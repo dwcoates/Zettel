@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/shimclient"
-	"agentrepl/logging/logsite"
+	"zettel/internal/dlog"
+	"zettel/internal/shimclient"
+	"zettel/logging/logsite"
 )
 
 func TestShimCallFailedTriagesTheFailure(t *testing.T) {

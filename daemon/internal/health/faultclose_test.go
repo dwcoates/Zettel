@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // closedAt is the instant every edge in these tests fires at.

@@ -22,7 +22,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   FoldMergeBubbleRequestSchema,
   FoldMergeBubbleResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_fold_merge_bubble_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_fold_merge_bubble_pb";
 import type { FeedId } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { createLogger } from "../log.js";
 import type { AppContext } from "../rpc/context.js";

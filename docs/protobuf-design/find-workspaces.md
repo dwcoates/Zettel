@@ -1,6 +1,6 @@
 # FindWorkspaces: finding workspaces, open or closed
 
-The owner asked (2026-10-26) that `agent-repld` and its harness support finding
+The owner asked (2026-10-26) that `zettel` and its harness support finding
 workspaces, including ones no longer open: a list of workspaces, narrowed by a
 specification such as a timeframe or a repository, each with its name and its
 summary (the line the webapp's topbar draws as the title). The roster only
@@ -13,11 +13,11 @@ shapes below were decided in-session rather than iterated with the owner.
 
 ## Landed changes
 
-### `agentrepl.v1.FindWorkspaces`, an AGENT API read
+### `zettel.v1.FindWorkspaces`, an AGENT API read
 
 - WHAT: a new unary rpc in the AGENT API section of `service.proto`, declared
   in `endpoint_find_workspaces.proto`, marked `NO_SIDE_EFFECTS` so
-  `agent-repld -dry-run` lets it through. The request narrows by repository,
+  `zettel -dry-run` lets it through. The request narrows by repository,
   activity window, standing (open, closed, landed) and case-insensitive text
   over name, branch and summary, with an optional limit. The answer is the
   matches, most recently active first, each with its ref, name, branch,
@@ -43,7 +43,7 @@ shapes below were decided in-session rather than iterated with the owner.
   - Implementation: `daemon/internal/workspacefind` is the pure filter, fed by
     `wsm.ListWorkspaces`, `wsm.ListRepositories` and the new
     `wsm.ListWorkspaceSummaries`; `daemon/internal/server/findworkspaces.go`
-    serves it; `agent-repld workspace find` calls it.
+    serves it; `zettel workspace find` calls it.
 
 ### Login by account root, and the turn filter (2026-11-24)
 

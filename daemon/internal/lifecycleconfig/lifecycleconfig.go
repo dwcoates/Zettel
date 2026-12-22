@@ -1,4 +1,4 @@
-// Package lifecycleconfig reads a repository's `.agent-repl/lifecycle.yaml`:
+// Package lifecycleconfig reads a repository's `.zettel/lifecycle.yaml`:
 // what happens at each point of one of its workspaces' lives
 // (repoconfig.v1.LifecycleConfig), and which hooks each stage runs for each
 // kind of workspace, the built-in defaults included (stages.go).
@@ -20,17 +20,17 @@ import (
 	"regexp"
 	"strings"
 
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"go.yaml.in/yaml/v3"
 	"google.golang.org/protobuf/encoding/protojson"
 
-	"agent-repld/internal/gitlayout"
+	"zettel/internal/gitlayout"
 )
 
 // Rel is the config's path relative to a repository's main checkout root, as
 // an author writes it.
-const Rel = ".agent-repl/lifecycle.yaml"
+const Rel = ".zettel/lifecycle.yaml"
 
 // Path is repoRoot's config file.
 func Path(repoRoot string) string {
@@ -182,13 +182,13 @@ func check(cfg *repoconfigv1.LifecycleConfig) error {
 	}
 	if lm := cfg.GetPreDeploy().GetLocalMerge(); lm != nil {
 		switch kind := lm.GetTests().GetKind().(type) {
-		case *repoconfigv1.DeployLocalMergeTests_AgentReplSuites:
-			if strings.TrimSpace(kind.AgentReplSuites.GetScriptPath()) == "" {
-				return errors.New("pre_deploy.local_merge.tests.agent_repl_suites.script_path is required")
+		case *repoconfigv1.DeployLocalMergeTests_ZettelSuites:
+			if strings.TrimSpace(kind.ZettelSuites.GetScriptPath()) == "" {
+				return errors.New("pre_deploy.local_merge.tests.zettel_suites.script_path is required")
 			}
 		case *repoconfigv1.DeployLocalMergeTests_Untested:
 		default:
-			return errors.New("pre_deploy.local_merge.tests names no test kind: `agent_repl_suites: {script_path: ...}` or `untested: {}`")
+			return errors.New("pre_deploy.local_merge.tests names no test kind: `zettel_suites: {script_path: ...}` or `untested: {}`")
 		}
 	}
 	for i, script := range cfg.GetQueueDrained() {
@@ -299,7 +299,7 @@ func ScriptHook(path string, timeoutSeconds uint32) *repoconfigv1.Hook {
 
 // ScriptArgv is the command a script hook runs as from the repository's main
 // checkout root REPOROOT. A config's script is relative to that root; a
-// built-in default's is absolute, in agent-repl's own checkout (stages.go),
+// built-in default's is absolute, in Zettel's own checkout (stages.go),
 // which no config can name because checkScript refuses an absolute path.
 // EVERY RUNNER OF A SCRIPT HOOK BUILDS ITS COMMAND HERE, so the two kinds of
 // path resolve one way.
@@ -311,11 +311,11 @@ func ScriptArgv(repoRoot string, script *repoconfigv1.HookScript) []string {
 	return []string{"bash", path}
 }
 
-// TestScript is the config's agent_repl_suites test runner, relative to a
+// TestScript is the config's zettel_suites test runner, relative to a
 // checkout's root: the script the merge queue gates on and the daemon runs an
 // agent's selected tests with. "" is a config that names none.
 func TestScript(cfg *repoconfigv1.LifecycleConfig) string {
-	return cfg.GetPreDeploy().GetLocalMerge().GetTests().GetAgentReplSuites().GetScriptPath()
+	return cfg.GetPreDeploy().GetLocalMerge().GetTests().GetZettelSuites().GetScriptPath()
 }
 
 // Untested reports whether the config's local merge lands its branch with no
@@ -343,7 +343,7 @@ const SlackThreadPlaceholder = "{{slack_thread}}"
 
 // EnvSlackThread is the environment variable a script hook reads the same
 // link from, set only for a workspace with a Slack origin.
-const EnvSlackThread = "AGENT_REPL_SLACK_THREAD"
+const EnvSlackThread = "ZETTEL_SLACK_THREAD"
 
 // placeholderPattern is any `{{...}}` token in a prompt.
 var placeholderPattern = regexp.MustCompile(`\{\{[^{}]*\}\}`)

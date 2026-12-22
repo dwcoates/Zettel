@@ -26,7 +26,7 @@ separate manual step that an orchestrating agent forgot in practice:
 
 ### 1. The rpc, its request arms and its refusals
 
-- **What**: `agentrepl.v1.SetWorkspaceParent` in the SIDEBAR section, with
+- **What**: `zettel.v1.SetWorkspaceParent` in the SIDEBAR section, with
   `endpoint_set_workspace_parent.proto`. The request's `parent` oneof is
   `child_of` (a `WorkspaceRef` of the new parent) or `top_level`. Refusal arms:
   `unknown_workspace`, `workspace_ref_mismatch`, `transferring_away`,
@@ -72,12 +72,12 @@ separate manual step that an orchestrating agent forgot in practice:
   drawn as an ordinary prompt bubble.
 - **Why**: principle above; one origin per daemon submit site.
 - **Consequences**: `lisp/wire-common.el`'s
-  `agent-repl-wire-shim-only-prompt-origins` lists it, since no client sends
+  `zettel-workspace-wire-shim-only-prompt-origins` lists it, since no client sends
   it.
 
 ### 3. A parent of another repository nests and owns, and `parent_in_other_repository` is retired
 
-- **What**: `agentrepl.v1.SetWorkspaceParentError.parent_in_other_repository`
+- **What**: `zettel.v1.SetWorkspaceParentError.parent_in_other_repository`
   (field 7) and its message `SetWorkspaceParentParentInOtherRepository` are
   retired (`reserved 7; reserved "parent_in_other_repository";`). A parent of
   another repository is recorded as the workspace's parent: the roster nests

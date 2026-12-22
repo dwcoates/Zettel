@@ -4,31 +4,31 @@ import (
 	"context"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/internal/merge"
-	"agent-repld/internal/wsm"
+	"zettel/internal/merge"
+	"zettel/internal/wsm"
 )
 
 // productionDispatch is a decision dispatching one remediation child.
-func productionDispatch() *agentreplv1.UpdateProductionCheckRequest {
-	return &agentreplv1.UpdateProductionCheckRequest{Lead: ref(), Action: &agentreplv1.UpdateProductionCheckRequest_Decide{Decide: &agentreplv1.ProductionCheckDecision{
+func productionDispatch() *zettelv1.UpdateProductionCheckRequest {
+	return &zettelv1.UpdateProductionCheckRequest{Lead: ref(), Action: &zettelv1.UpdateProductionCheckRequest_Decide{Decide: &zettelv1.ProductionCheckDecision{
 		Summary: "one problem",
-		Decision: &agentreplv1.ProductionCheckDecision_Dispatch{Dispatch: &agentreplv1.ProductionCheckDispatch{Children: []*agentreplv1.ProductionChild{{
-			Work: &agentreplv1.ProductionChild_Remediation{Remediation: &agentreplv1.ProductionChildRemediation{}},
-			Findings: []*agentreplv1.ProductionFinding{{
-				Statement: "the tail lags", Sites: []*agentreplv1.LogSiteKey{{Hex: "0123456789ab"}}, Evidence: []string{"tail lag 9s"},
+		Decision: &zettelv1.ProductionCheckDecision_Dispatch{Dispatch: &zettelv1.ProductionCheckDispatch{Children: []*zettelv1.ProductionChild{{
+			Work: &zettelv1.ProductionChild_Remediation{Remediation: &zettelv1.ProductionChildRemediation{}},
+			Findings: []*zettelv1.ProductionFinding{{
+				Statement: "the tail lags", Sites: []*zettelv1.LogSiteKey{{Hex: "0123456789ab"}}, Evidence: []string{"tail lag 9s"},
 			}},
 		}}}},
 	}}}
 }
 
 // productionApprovedDispatch is an approved dispatch of the same child.
-func productionApprovedDispatch() *agentreplv1.UpdateProductionCheckRequest {
-	return &agentreplv1.UpdateProductionCheckRequest{Lead: ref(), Action: &agentreplv1.UpdateProductionCheckRequest_DispatchApproved{DispatchApproved: &agentreplv1.ProductionCheckApprovedDispatch{
+func productionApprovedDispatch() *zettelv1.UpdateProductionCheckRequest {
+	return &zettelv1.UpdateProductionCheckRequest{Lead: ref(), Action: &zettelv1.UpdateProductionCheckRequest_DispatchApproved{DispatchApproved: &zettelv1.ProductionCheckApprovedDispatch{
 		Summary: "the user approved it", Dispatch: productionDispatch().GetDecide().GetDispatch(),
 	}}}
 }
@@ -66,19 +66,19 @@ func TestUpdateProductionCheckAnswersAnApprovedDispatchsRefusalOnItsArm(t *testi
 }
 
 func TestUpdateProductionCheckAnswersEachDecision(t *testing.T) {
-	nothing := &agentreplv1.UpdateProductionCheckRequest{Lead: ref(), Action: &agentreplv1.UpdateProductionCheckRequest_Decide{Decide: &agentreplv1.ProductionCheckDecision{
-		Summary: "quiet", Decision: &agentreplv1.ProductionCheckDecision_NothingToDo{NothingToDo: &agentreplv1.ProductionCheckNothingToDo{}},
+	nothing := &zettelv1.UpdateProductionCheckRequest{Lead: ref(), Action: &zettelv1.UpdateProductionCheckRequest_Decide{Decide: &zettelv1.ProductionCheckDecision{
+		Summary: "quiet", Decision: &zettelv1.ProductionCheckDecision_NothingToDo{NothingToDo: &zettelv1.ProductionCheckNothingToDo{}},
 	}}}
 	tests := []struct {
 		name string
-		req  *agentreplv1.UpdateProductionCheckRequest
-		want func(*agentreplv1.UpdateProductionCheckSuccess) bool
+		req  *zettelv1.UpdateProductionCheckRequest
+		want func(*zettelv1.UpdateProductionCheckSuccess) bool
 		// wantChildren is how many children the orchestrator was asked for.
 		wantChildren int
 	}{
-		{name: "nothing to do", req: nothing, want: func(s *agentreplv1.UpdateProductionCheckSuccess) bool { return s.GetDecidedNothing() != nil }},
+		{name: "nothing to do", req: nothing, want: func(s *zettelv1.UpdateProductionCheckSuccess) bool { return s.GetDecidedNothing() != nil }},
 		{name: "a dispatch answers its children", req: productionDispatch(), wantChildren: 1,
-			want: func(s *agentreplv1.UpdateProductionCheckSuccess) bool {
+			want: func(s *zettelv1.UpdateProductionCheckSuccess) bool {
 				return len(s.GetDispatched().GetChildren()) == 1 && s.GetDispatched().GetChildren()[0].GetId() == "child-1"
 			}},
 	}
@@ -122,26 +122,26 @@ func TestUpdateProductionCheckAnswersTheOrchestratorsRefusalsOnTheirArms(t *test
 	tests := []struct {
 		name string
 		err  error
-		got  func(*agentreplv1.UpdateProductionCheckError) bool
+		got  func(*zettelv1.UpdateProductionCheckError) bool
 	}{
 		{name: "not the repository lead", err: &merge.RefusalError{Arm: merge.ArmNotRepositoryLead, Reason: "no"},
-			got: func(e *agentreplv1.UpdateProductionCheckError) bool { return e.GetNotRepositoryLead() != nil }},
+			got: func(e *zettelv1.UpdateProductionCheckError) bool { return e.GetNotRepositoryLead() != nil }},
 		{name: "no check owed", err: &merge.RefusalError{Arm: merge.ArmNoProductionCheckOwed, Reason: "no"},
-			got: func(e *agentreplv1.UpdateProductionCheckError) bool { return e.GetNoCheckOwed() != nil }},
+			got: func(e *zettelv1.UpdateProductionCheckError) bool { return e.GetNoCheckOwed() != nil }},
 		{name: "a site an open child owns", err: &merge.RefusalError{Arm: merge.ArmSiteOwned, Reason: "owned", Fields: map[string]any{"site": "0123456789ab", "holder": "child-9"}},
-			got: func(e *agentreplv1.UpdateProductionCheckError) bool {
+			got: func(e *zettelv1.UpdateProductionCheckError) bool {
 				return e.GetSiteOwned().GetSite().GetHex() == "0123456789ab" && e.GetSiteOwned().GetOpenChild().GetId() == "child-9"
 			}},
 		{name: "a site two children name", err: &merge.RefusalError{Arm: merge.ArmSiteOwned, Reason: "twice", Fields: map[string]any{"site": "0123456789ab", "index": 1}},
-			got: func(e *agentreplv1.UpdateProductionCheckError) bool {
+			got: func(e *zettelv1.UpdateProductionCheckError) bool {
 				return e.GetSiteOwned().GetRepeatedInChild() == 1
 			}},
 		{name: "a child refused", err: &merge.RefusalError{Arm: merge.ArmChildRefused, Reason: "the name is taken", Fields: map[string]any{"child": 0}},
-			got: func(e *agentreplv1.UpdateProductionCheckError) bool {
+			got: func(e *zettelv1.UpdateProductionCheckError) bool {
 				return e.GetChildRefused().GetDetail() == "the name is taken" && e.GetChildRefused().GetChild() == 0
 			}},
 		{name: "paused production checks", err: &merge.RefusalError{Arm: merge.ArmProductionPaused, Reason: "paused"},
-			got: func(e *agentreplv1.UpdateProductionCheckError) bool { return e.GetPaused() != nil }},
+			got: func(e *zettelv1.UpdateProductionCheckError) bool { return e.GetPaused() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -163,7 +163,7 @@ func TestUpdateProductionCheckAnswersTheOrchestratorsRefusalsOnTheirArms(t *test
 func TestUpdateProductionCheckFoldsOneChildIntoAnother(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	req := &agentreplv1.UpdateProductionCheckRequest{Lead: ref(), Action: &agentreplv1.UpdateProductionCheckRequest_Fold{Fold: &agentreplv1.ProductionCheckFold{Folded: ref(), Surviving: ref()}}}
+	req := &zettelv1.UpdateProductionCheckRequest{Lead: ref(), Action: &zettelv1.UpdateProductionCheckRequest_Fold{Fold: &zettelv1.ProductionCheckFold{Folded: ref(), Surviving: ref()}}}
 
 	// Act
 	resp, err := h.Client.UpdateProductionCheck(context.Background(), connect.NewRequest(req))
@@ -180,12 +180,12 @@ func TestUpdateProductionCheckRefusesAMalformedRequestAsInvalid(t *testing.T) {
 	noEvidence := productionDispatch()
 	noEvidence.GetDecide().GetDispatch().GetChildren()[0].GetFindings()[0].Evidence = nil
 	badSite := productionDispatch()
-	badSite.GetDecide().GetDispatch().GetChildren()[0].GetFindings()[0].Sites = []*agentreplv1.LogSiteKey{{Hex: "XYZ"}}
+	badSite.GetDecide().GetDispatch().GetChildren()[0].GetFindings()[0].Sites = []*zettelv1.LogSiteKey{{Hex: "XYZ"}}
 	noKind := productionDispatch()
 	noKind.GetDecide().GetDispatch().GetChildren()[0].Work = nil
 	noChildren := productionDispatch()
 	noChildren.GetDecide().GetDispatch().Children = nil
-	noAction := &agentreplv1.UpdateProductionCheckRequest{Lead: ref()}
+	noAction := &zettelv1.UpdateProductionCheckRequest{Lead: ref()}
 	approvedBlank := productionApprovedDispatch()
 	approvedBlank.GetDispatchApproved().Summary = ""
 	approvedNoChildren := productionApprovedDispatch()
@@ -194,7 +194,7 @@ func TestUpdateProductionCheckRefusesAMalformedRequestAsInvalid(t *testing.T) {
 	noLead.Lead = &workspacev1.WorkspaceRef{}
 	tests := []struct {
 		name string
-		req  *agentreplv1.UpdateProductionCheckRequest
+		req  *zettelv1.UpdateProductionCheckRequest
 	}{
 		{name: "a blank summary", req: blank},
 		{name: "a finding with no evidence", req: noEvidence},

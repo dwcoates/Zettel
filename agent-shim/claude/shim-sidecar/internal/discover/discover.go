@@ -69,9 +69,9 @@ import (
 	"syscall"
 	"time"
 
-	"agentrepl/logging/logsite"
-	"agentrepl/shim-claude-sidecar/internal/logging"
-	"agentrepl/shim-claude-sidecar/internal/tail"
+	"zettel/logging/logsite"
+	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/tail"
 )
 
 // Target is one discovered file plus the attribution the tailer and handler

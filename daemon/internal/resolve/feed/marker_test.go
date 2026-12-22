@@ -6,11 +6,11 @@ import (
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/resolve/turnfault"
-	"agent-repld/internal/wsm"
+	"zettel/internal/resolve/turnfault"
+	"zettel/internal/wsm"
 )
 
 // THE OUTCOME MARKER (owner ruling, 2026-10-06): each ending's marker family
@@ -34,8 +34,8 @@ func markerFamily(m *frontendv1.FeedOutcomeMarker) string {
 		return "neutral"
 	case *frontendv1.FeedOutcomeMarker_VendorFault:
 		return "vendor_fault"
-	case *frontendv1.FeedOutcomeMarker_AgentReplFault:
-		return "agent_repl_fault"
+	case *frontendv1.FeedOutcomeMarker_ZettelFault:
+		return "zettel_fault"
 	}
 	return "unset"
 }
@@ -48,7 +48,7 @@ func TestEveryFailureArmDrawsTheMarkerFamilyItsFaultTakes(t *testing.T) {
 	oneof := (&conversationv1.AgentFailure{}).ProtoReflect().Descriptor().Oneofs().ByName("failure")
 	fields := oneof.Fields()
 	want := map[string]string{
-		"query_died":          "agent_repl_fault",
+		"query_died":          "zettel_fault",
 		"stop_hook_prevented": "neutral",
 		"tool_deferred":       "neutral",
 	}
@@ -372,10 +372,10 @@ func TestAQueryDeathExpandsToWhatDiedAndWhatItThrew(t *testing.T) {
 
 	// Assert
 	m := h.markerOf("turn-1")
-	if m.GetLabel().GetText() != "agent-repl" || m.GetDetail().GetText() != "query died" {
-		t.Fatalf("marker = %q · %q, want agent-repl · query died", m.GetLabel().GetText(), m.GetDetail().GetText())
+	if m.GetLabel().GetText() != "zettel" || m.GetDetail().GetText() != "query died" {
+		t.Fatalf("marker = %q · %q, want zettel · query died", m.GetLabel().GetText(), m.GetDetail().GetText())
 	}
-	query := m.GetAgentReplFault().GetExpansion().GetWhatDied().GetQuery()
+	query := m.GetZettelFault().GetExpansion().GetWhatDied().GetQuery()
 	if query.GetThrown().GetText() != "socket hang up" || query.GetLine().GetText() == "" {
 		t.Fatalf("what died = %+v, want the query with what it threw", query)
 	}
@@ -392,9 +392,9 @@ func TestAnAgentProcessDeathExpandsToTheProcess(t *testing.T) {
 	// Assert
 	m := h.markerOf("turn-1")
 	want, _ := turnfault.OfClose(wsm.CloseAgentDied)
-	process := m.GetAgentReplFault().GetExpansion().GetWhatDied().GetProcess()
+	process := m.GetZettelFault().GetExpansion().GetWhatDied().GetProcess()
 	if m.GetDetail().GetText() != "process died" || process.GetLine().GetText() != want.Sentence {
-		t.Fatalf("marker = %+v, want agent-repl · process died expanding to the process", m)
+		t.Fatalf("marker = %+v, want zettel · process died expanding to the process", m)
 	}
 }
 
@@ -423,7 +423,7 @@ func TestTheSessionsNextStartSaysTheRestartWorked(t *testing.T) {
 	h.resolver.OnSessionStarted(testWorkspace, &conversationv1.SessionStarted{VendorSessionId: "vendor-2"})
 
 	// Assert
-	restarted := h.markerOf("turn-1").GetAgentReplFault().GetExpansion().GetRestarted()
+	restarted := h.markerOf("turn-1").GetZettelFault().GetExpansion().GetRestarted()
 	if restarted.GetAtMs() != h.nowMs {
 		t.Fatalf("restarted = %+v, want the start's instant", restarted)
 	}
@@ -438,7 +438,7 @@ func TestNoRestartIsClaimedBeforeTheSessionStartsAgain(t *testing.T) {
 	h.queryDied(&conversationv1.SessionQueryDied{})
 
 	// Assert
-	if x := h.markerOf("turn-1").GetAgentReplFault().GetExpansion(); x.Restarted != nil {
+	if x := h.markerOf("turn-1").GetZettelFault().GetExpansion(); x.Restarted != nil {
 		t.Fatalf("restarted = %+v, want none until a start is seen", x.Restarted)
 	}
 }

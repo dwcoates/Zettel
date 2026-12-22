@@ -8,14 +8,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
+	"zettel/logging/logsite"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 
-	"agent-repld/internal/deploy"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
+	"zettel/internal/deploy"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
 )
 
 // THE PAGE MUX: one stream per browser page, however many views it watches.
@@ -67,7 +67,7 @@ type pageStream struct {
 	cancel context.CancelFunc
 	// out carries pushes to the single writer goroutine. UNBUFFERED, so a
 	// subscription's pump blocks until the writer has taken its push.
-	out chan *agentreplv1.WatchPageResponse
+	out chan *zettelv1.WatchPageResponse
 	// ctx ends when the page's stream ends, which ends every subscription on it.
 	ctx context.Context
 	// writerGone closes when the page's writer stops taking frames, which is
@@ -118,7 +118,7 @@ type pageSubscription struct {
 }
 
 // send hands one frame to the page's writer, or reports that the page is gone.
-func (p *pageStream) send(msg *agentreplv1.WatchPageResponse) error {
+func (p *pageStream) send(msg *zettelv1.WatchPageResponse) error {
 	select {
 	case p.out <- msg:
 		return nil
@@ -134,14 +134,14 @@ type pageSink[R any] struct {
 	sub  string
 	// wrap puts one response into the `PageFrame` arm its rpc owns. It is a
 	// function because the generated oneof wrappers are distinct types.
-	wrap func(*R) *agentreplv1.PageFrame
+	wrap func(*R) *zettelv1.PageFrame
 }
 
 func (s pageSink[R]) Send(msg *R) error {
 	frame := s.wrap(msg)
 	frame.Subscription = s.sub
-	return s.page.send(&agentreplv1.WatchPageResponse{
-		Frame: &agentreplv1.WatchPageResponse_Push{Push: frame},
+	return s.page.send(&zettelv1.WatchPageResponse{
+		Frame: &zettelv1.WatchPageResponse_Push{Push: frame},
 	})
 }
 
@@ -166,7 +166,7 @@ func (s *server) attachPage(id string, ctx context.Context, cancel context.Cance
 		id:         id,
 		sequence:   s.pageSeq,
 		cancel:     cancel,
-		out:        make(chan *agentreplv1.WatchPageResponse),
+		out:        make(chan *zettelv1.WatchPageResponse),
 		ctx:        ctx,
 		writerGone: make(chan struct{}),
 		subs:       make(map[string]*pageSubscription),
@@ -279,8 +279,8 @@ func (s *server) pageFor(id string) (*pageStream, bool) {
 // never arrive.
 func (s *server) WatchPage(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchPageRequest],
-	out *connect.ServerStream[agentreplv1.WatchPageResponse],
+	req *connect.Request[zettelv1.WatchPageRequest],
+	out *connect.ServerStream[zettelv1.WatchPageResponse],
 ) error {
 	const rpc = "WatchPage"
 	if req.Msg.GetPage() == "" {
@@ -336,10 +336,10 @@ func (s *server) WatchPage(
 	s.acceptStream(ctx, rpc)
 	s.log.Info(rpc, "attached a page's one standing stream",
 		dlog.Context{"page": page.id, "webapp_build": webapp, "sequence": page.sequence})
-	if err := out.Send(&agentreplv1.WatchPageResponse{
-		Frame: &agentreplv1.WatchPageResponse_Attached{Attached: &agentreplv1.PageAttached{
+	if err := out.Send(&zettelv1.WatchPageResponse{
+		Frame: &zettelv1.WatchPageResponse_Attached{Attached: &zettelv1.PageAttached{
 			WebappBuild: webapp,
-			Attachment:  &agentreplv1.PageAttachment{Instance: string(s.deps.Instance), Sequence: page.sequence},
+			Attachment:  &zettelv1.PageAttachment{Instance: string(s.deps.Instance), Sequence: page.sequence},
 		}},
 	}); err != nil {
 		s.log.Debug(rpc, "the page went away before it was told it was attached",
@@ -409,8 +409,8 @@ func (s *server) EndPageStreams() {
 // dedicated rpc's open would have refused with, unchanged.
 func (s *server) SubscribePage(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SubscribePageRequest],
-) (*connect.Response[agentreplv1.SubscribePageResponse], error) {
+	req *connect.Request[zettelv1.SubscribePageRequest],
+) (*connect.Response[zettelv1.SubscribePageResponse], error) {
 	const rpc = "SubscribePage"
 	switch {
 	case req.Msg.GetPage() == "":
@@ -572,7 +572,7 @@ func (s *server) SubscribePage(
 // attachment is over: the daemon that issued it is not this one (which a call
 // reaches only when that daemon no longer runs: forward.go instanceTarget),
 // the page holds no stream here, or it was issued a newer attachment.
-func (s *server) pageUnder(id string, attachment *agentreplv1.PageAttachment) (*pageStream, string) {
+func (s *server) pageUnder(id string, attachment *zettelv1.PageAttachment) (*pageStream, string) {
 	if attachment.GetInstance() != string(s.deps.Instance) {
 		return nil, "the daemon that issued the attachment no longer runs"
 	}
@@ -589,23 +589,23 @@ func (s *server) pageUnder(id string, attachment *agentreplv1.PageAttachment) (*
 // pageGone answers a subscribe whose attachment is over, and records it. It
 // is a planned outcome, recorded at INFO: the page ends that attachment and
 // subscribes again under its next one.
-func (s *server) pageGone(rpc string, req *agentreplv1.SubscribePageRequest, why string) *connect.Response[agentreplv1.SubscribePageResponse] {
+func (s *server) pageGone(rpc string, req *zettelv1.SubscribePageRequest, why string) *connect.Response[zettelv1.SubscribePageResponse] {
 	s.log.Info("daemon.server.page_gone", "a page call carried an attachment that is over; it was answered page_gone", dlog.Context{
 		"rpc": rpc, "page": req.GetPage(), "subscription": req.GetSubscription(),
 		"instance": req.GetAttachment().GetInstance(), "sequence": req.GetAttachment().GetSequence(), "why": why,
 	})
-	return connect.NewResponse(&agentreplv1.SubscribePageResponse{
-		Result: &agentreplv1.SubscribePageResponse_Success{Success: &agentreplv1.SubscribePageSuccess{
-			Outcome: &agentreplv1.SubscribePageSuccess_PageGone{PageGone: &agentreplv1.SubscribePagePageGone{}},
+	return connect.NewResponse(&zettelv1.SubscribePageResponse{
+		Result: &zettelv1.SubscribePageResponse_Success{Success: &zettelv1.SubscribePageSuccess{
+			Outcome: &zettelv1.SubscribePageSuccess_PageGone{PageGone: &zettelv1.SubscribePagePageGone{}},
 		}},
 	})
 }
 
 // subscribedAnswer is the answer of a subscription that exists.
-func subscribedAnswer() *agentreplv1.SubscribePageResponse {
-	return &agentreplv1.SubscribePageResponse{
-		Result: &agentreplv1.SubscribePageResponse_Success{Success: &agentreplv1.SubscribePageSuccess{
-			Outcome: &agentreplv1.SubscribePageSuccess_Subscribed{Subscribed: &agentreplv1.SubscribePageSubscribed{}},
+func subscribedAnswer() *zettelv1.SubscribePageResponse {
+	return &zettelv1.SubscribePageResponse{
+		Result: &zettelv1.SubscribePageResponse_Success{Success: &zettelv1.SubscribePageSuccess{
+			Outcome: &zettelv1.SubscribePageSuccess_Subscribed{Subscribed: &zettelv1.SubscribePageSubscribed{}},
 		}},
 	}
 }
@@ -622,8 +622,8 @@ func subscribedAnswer() *agentreplv1.SubscribePageResponse {
 // under an attachment that is itself over, is that state.
 func (s *server) UnsubscribePage(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UnsubscribePageRequest],
-) (*connect.Response[agentreplv1.UnsubscribePageResponse], error) {
+	req *connect.Request[zettelv1.UnsubscribePageRequest],
+) (*connect.Response[zettelv1.UnsubscribePageResponse], error) {
 	const rpc = "UnsubscribePage"
 	switch {
 	case req.Msg.GetPage() == "":
@@ -636,7 +636,7 @@ func (s *server) UnsubscribePage(
 		return nil, connect.NewError(connect.CodeInvalidArgument,
 			fmt.Errorf("%s: attachment is required", rpc))
 	}
-	answer := connect.NewResponse(&agentreplv1.UnsubscribePageResponse{})
+	answer := connect.NewResponse(&zettelv1.UnsubscribePageResponse{})
 
 	page, gone := s.pageUnder(req.Msg.GetPage(), req.Msg.GetAttachment())
 	if gone != "" {
@@ -699,8 +699,8 @@ func (s *server) endPageSubscription(page *pageStream, id string, err error) {
 	ended, arm := endedFrame(id, unsubscribed, err)
 	// The page's writer may already be gone; a failed send here means the page
 	// itself ended, which is the strongest form of the same news.
-	if sendErr := page.send(&agentreplv1.WatchPageResponse{
-		Frame: &agentreplv1.WatchPageResponse_Ended{Ended: ended},
+	if sendErr := page.send(&zettelv1.WatchPageResponse{
+		Frame: &zettelv1.WatchPageResponse_Ended{Ended: ended},
 	}); sendErr != nil {
 		return
 	}
@@ -720,27 +720,27 @@ func (s *server) endPageSubscription(page *pageStream, id string, err error) {
 // the subscription's context and the body then reports whatever its source
 // reports on cancellation; calling that a failure would turn every ordinary
 // collapse of a subagent bubble into an error drawn on the page.
-func endedFrame(id string, unsubscribed bool, err error) (*agentreplv1.PageSubscriptionEnded, string) {
-	ended := &agentreplv1.PageSubscriptionEnded{Subscription: id}
+func endedFrame(id string, unsubscribed bool, err error) (*zettelv1.PageSubscriptionEnded, string) {
+	ended := &zettelv1.PageSubscriptionEnded{Subscription: id}
 	switch {
 	case unsubscribed:
-		ended.How = &agentreplv1.PageSubscriptionEnded_Unsubscribed{
-			Unsubscribed: &agentreplv1.PageSubscriptionUnsubscribed{},
+		ended.How = &zettelv1.PageSubscriptionEnded_Unsubscribed{
+			Unsubscribed: &zettelv1.PageSubscriptionUnsubscribed{},
 		}
 		return ended, "unsubscribed"
 	case errors.Is(err, errSubscriptionMoved):
 		// THE SERVING DAEMON ENDED THE VIEW CLEANLY (relayWatch): nothing
 		// failed and the view is still wanted, so the page subscribes again.
-		ended.How = &agentreplv1.PageSubscriptionEnded_Moved{
-			Moved: &agentreplv1.PageSubscriptionMoved{},
+		ended.How = &zettelv1.PageSubscriptionEnded_Moved{
+			Moved: &zettelv1.PageSubscriptionMoved{},
 		}
 		return ended, "moved"
 	case err != nil:
-		ended.How = &agentreplv1.PageSubscriptionEnded_Failed{Failed: failedAs(err)}
+		ended.How = &zettelv1.PageSubscriptionEnded_Failed{Failed: failedAs(err)}
 		return ended, "failed"
 	default:
-		ended.How = &agentreplv1.PageSubscriptionEnded_SourceEnded{
-			SourceEnded: &agentreplv1.PageSubscriptionSourceEnded{},
+		ended.How = &zettelv1.PageSubscriptionEnded_SourceEnded{
+			SourceEnded: &zettelv1.PageSubscriptionSourceEnded{},
 		}
 		return ended, "source_ended"
 	}
@@ -752,26 +752,26 @@ func endedFrame(id string, unsubscribed bool, err error) (*agentreplv1.PageSubsc
 // An error that is not a Connect error at all is `internal`, which is exactly
 // what connect-go itself would have stamped on it had it reached the wire as a
 // dedicated stream's status.
-func failedAs(err error) *agentreplv1.PageSubscriptionFailed {
+func failedAs(err error) *zettelv1.PageSubscriptionFailed {
 	var coded *connect.Error
 	if errors.As(err, &coded) {
-		failed := &agentreplv1.PageSubscriptionFailed{
+		failed := &zettelv1.PageSubscriptionFailed{
 			Code: coded.Code().String(), Message: coded.Message(),
 		}
 		// A HANDOVER IS NOT A FAULT: the successor rides the error's metadata
 		// (SuccessorHeader), and the page draws a move from it rather than an
 		// outage.
 		if successor := coded.Meta().Get(SuccessorHeader); successor != "" {
-			failed.HandedAway = &agentreplv1.PageSubscriptionHandedAway{Address: successor}
+			failed.HandedAway = &zettelv1.PageSubscriptionHandedAway{Address: successor}
 		}
 		// NEITHER IS A STREAM WITHHELD FROM A WORKSPACE THAT IS NOT VISIBLE
 		// (WithheldHeader): the page files no failure for it.
 		if coded.Meta().Get(WithheldHeader) != "" {
-			failed.Withheld = &agentreplv1.PageSubscriptionWithheld{}
+			failed.Withheld = &zettelv1.PageSubscriptionWithheld{}
 		}
 		return failed
 	}
-	return &agentreplv1.PageSubscriptionFailed{
+	return &zettelv1.PageSubscriptionFailed{
 		Code: connect.CodeInternal.String(), Message: err.Error(),
 	}
 }
@@ -806,132 +806,132 @@ type pageWatch struct {
 // An arm with nothing behind it answers false, which its caller raises.
 func (s *server) pageWatchFor(
 	page *pageStream,
-	req *agentreplv1.SubscribePageRequest,
+	req *zettelv1.SubscribePageRequest,
 ) (pageWatch, bool) {
 	sub := req.GetSubscription()
 	switch watch := req.GetRequest().(type) {
-	case *agentreplv1.SubscribePageRequest_Roster:
-		sink := pageSink[agentreplv1.WatchWorkspaceRosterResponse]{page: page, sub: sub,
-			wrap: func(m *agentreplv1.WatchWorkspaceRosterResponse) *agentreplv1.PageFrame {
-				return &agentreplv1.PageFrame{Payload: &agentreplv1.PageFrame_Roster{Roster: m}}
+	case *zettelv1.SubscribePageRequest_Roster:
+		sink := pageSink[zettelv1.WatchWorkspaceRosterResponse]{page: page, sub: sub,
+			wrap: func(m *zettelv1.WatchWorkspaceRosterResponse) *zettelv1.PageFrame {
+				return &zettelv1.PageFrame{Payload: &zettelv1.PageFrame_Roster{Roster: m}}
 			}}
 		return pageWatch{Name: "WatchWorkspaceRoster", Run: func(ctx context.Context) error {
 			return serveThenEnd(s, "WatchWorkspaceRoster", sink, rosterEnding(), func() error { return s.watchWorkspaceRoster(ctx, watch.Roster, sink) })
 		}}, true
-	case *agentreplv1.SubscribePageRequest_WebWorkspace:
-		sink := pageSink[agentreplv1.WatchWebWorkspaceResponse]{page: page, sub: sub,
-			wrap: func(m *agentreplv1.WatchWebWorkspaceResponse) *agentreplv1.PageFrame {
-				return &agentreplv1.PageFrame{Payload: &agentreplv1.PageFrame_WebWorkspace{WebWorkspace: m}}
+	case *zettelv1.SubscribePageRequest_WebWorkspace:
+		sink := pageSink[zettelv1.WatchWebWorkspaceResponse]{page: page, sub: sub,
+			wrap: func(m *zettelv1.WatchWebWorkspaceResponse) *zettelv1.PageFrame {
+				return &zettelv1.PageFrame{Payload: &zettelv1.PageFrame_WebWorkspace{WebWorkspace: m}}
 			}}
 		return pageWatch{Name: "WatchWebWorkspace", Run: func(ctx context.Context) error {
 			return s.watchWebWorkspace(ctx, watch.WebWorkspace, sink)
 		},
 			Workspace: ids.WorkspaceID(watch.WebWorkspace.GetWorkspace().GetId()),
 			Relay: func(ctx context.Context, target string) error {
-				return relayWatch(ctx, s, "WatchWebWorkspace", agentreplv1connect.AgentReplWatchWebWorkspaceProcedure, target, page.id, watch.WebWorkspace, sink)
+				return relayWatch(ctx, s, "WatchWebWorkspace", zettelv1connect.ZettelWatchWebWorkspaceProcedure, target, page.id, watch.WebWorkspace, sink)
 			}}, true
-	case *agentreplv1.SubscribePageRequest_Daemon:
-		sink := pageSink[agentreplv1.WatchDaemonResponse]{page: page, sub: sub,
-			wrap: func(m *agentreplv1.WatchDaemonResponse) *agentreplv1.PageFrame {
-				return &agentreplv1.PageFrame{Payload: &agentreplv1.PageFrame_Daemon{Daemon: m}}
+	case *zettelv1.SubscribePageRequest_Daemon:
+		sink := pageSink[zettelv1.WatchDaemonResponse]{page: page, sub: sub,
+			wrap: func(m *zettelv1.WatchDaemonResponse) *zettelv1.PageFrame {
+				return &zettelv1.PageFrame{Payload: &zettelv1.PageFrame_Daemon{Daemon: m}}
 			}}
 		return pageWatch{Name: "WatchDaemon", Run: func(ctx context.Context) error {
 			return serveThenEnd(s, "WatchDaemon", sink, daemonEnding(), func() error { return s.watchDaemon(ctx, watch.Daemon, sink) })
 		}}, true
-	case *agentreplv1.SubscribePageRequest_Topbar:
-		sink := pageSink[agentreplv1.WatchTopbarResponse]{page: page, sub: sub,
-			wrap: func(m *agentreplv1.WatchTopbarResponse) *agentreplv1.PageFrame {
-				return &agentreplv1.PageFrame{Payload: &agentreplv1.PageFrame_Topbar{Topbar: m}}
+	case *zettelv1.SubscribePageRequest_Topbar:
+		sink := pageSink[zettelv1.WatchTopbarResponse]{page: page, sub: sub,
+			wrap: func(m *zettelv1.WatchTopbarResponse) *zettelv1.PageFrame {
+				return &zettelv1.PageFrame{Payload: &zettelv1.PageFrame_Topbar{Topbar: m}}
 			}}
 		return pageWatch{Name: "WatchTopbar", Run: func(ctx context.Context) error {
 			return s.watchTopbar(ctx, watch.Topbar, sink)
 		},
 			Workspace: ids.WorkspaceID(watch.Topbar.GetWorkspace().GetId()),
 			Relay: func(ctx context.Context, target string) error {
-				return relayWatch(ctx, s, "WatchTopbar", agentreplv1connect.AgentReplWatchTopbarProcedure, target, page.id, watch.Topbar, sink)
+				return relayWatch(ctx, s, "WatchTopbar", zettelv1connect.ZettelWatchTopbarProcedure, target, page.id, watch.Topbar, sink)
 			}}, true
-	case *agentreplv1.SubscribePageRequest_WorkspaceMentions:
-		sink := pageSink[agentreplv1.WatchWorkspaceMentionsResponse]{page: page, sub: sub,
-			wrap: func(m *agentreplv1.WatchWorkspaceMentionsResponse) *agentreplv1.PageFrame {
-				return &agentreplv1.PageFrame{Payload: &agentreplv1.PageFrame_WorkspaceMentions{WorkspaceMentions: m}}
+	case *zettelv1.SubscribePageRequest_WorkspaceMentions:
+		sink := pageSink[zettelv1.WatchWorkspaceMentionsResponse]{page: page, sub: sub,
+			wrap: func(m *zettelv1.WatchWorkspaceMentionsResponse) *zettelv1.PageFrame {
+				return &zettelv1.PageFrame{Payload: &zettelv1.PageFrame_WorkspaceMentions{WorkspaceMentions: m}}
 			}}
 		return pageWatch{Name: "WatchWorkspaceMentions", Run: func(ctx context.Context) error {
 			return serveThenEnd(s, "WatchWorkspaceMentions", sink, workspaceMentionsEnding(), func() error { return s.watchWorkspaceMentions(ctx, watch.WorkspaceMentions, sink) })
 		},
 			Workspace: ids.WorkspaceID(watch.WorkspaceMentions.GetViewer().GetId()),
 			Relay: func(ctx context.Context, target string) error {
-				return relayWatch(ctx, s, "WatchWorkspaceMentions", agentreplv1connect.AgentReplWatchWorkspaceMentionsProcedure, target, page.id, watch.WorkspaceMentions, sink)
+				return relayWatch(ctx, s, "WatchWorkspaceMentions", zettelv1connect.ZettelWatchWorkspaceMentionsProcedure, target, page.id, watch.WorkspaceMentions, sink)
 			}}, true
-	case *agentreplv1.SubscribePageRequest_Chat:
-		sink := pageSink[agentreplv1.WatchChatResponse]{page: page, sub: sub,
-			wrap: func(m *agentreplv1.WatchChatResponse) *agentreplv1.PageFrame {
-				return &agentreplv1.PageFrame{Payload: &agentreplv1.PageFrame_Chat{Chat: m}}
+	case *zettelv1.SubscribePageRequest_Chat:
+		sink := pageSink[zettelv1.WatchChatResponse]{page: page, sub: sub,
+			wrap: func(m *zettelv1.WatchChatResponse) *zettelv1.PageFrame {
+				return &zettelv1.PageFrame{Payload: &zettelv1.PageFrame_Chat{Chat: m}}
 			}}
 		return pageWatch{Name: "WatchChat", Run: func(ctx context.Context) error {
 			return s.watchChat(ctx, watch.Chat, sink)
 		},
 			Workspace: ids.WorkspaceID(watch.Chat.GetThread().GetId()),
 			Relay: func(ctx context.Context, target string) error {
-				return relayWatch(ctx, s, "WatchChat", agentreplv1connect.AgentReplWatchChatProcedure, target, page.id, watch.Chat, sink)
+				return relayWatch(ctx, s, "WatchChat", zettelv1connect.ZettelWatchChatProcedure, target, page.id, watch.Chat, sink)
 			}}, true
-	case *agentreplv1.SubscribePageRequest_Footer:
-		sink := pageSink[agentreplv1.WatchFooterResponse]{page: page, sub: sub,
-			wrap: func(m *agentreplv1.WatchFooterResponse) *agentreplv1.PageFrame {
-				return &agentreplv1.PageFrame{Payload: &agentreplv1.PageFrame_Footer{Footer: m}}
+	case *zettelv1.SubscribePageRequest_Footer:
+		sink := pageSink[zettelv1.WatchFooterResponse]{page: page, sub: sub,
+			wrap: func(m *zettelv1.WatchFooterResponse) *zettelv1.PageFrame {
+				return &zettelv1.PageFrame{Payload: &zettelv1.PageFrame_Footer{Footer: m}}
 			}}
 		return pageWatch{Name: "WatchFooter", Run: func(ctx context.Context) error {
 			return s.watchFooter(ctx, watch.Footer, sink)
 		},
 			Workspace: ids.WorkspaceID(watch.Footer.GetWorkspace().GetId()),
 			Relay: func(ctx context.Context, target string) error {
-				return relayWatch(ctx, s, "WatchFooter", agentreplv1connect.AgentReplWatchFooterProcedure, target, page.id, watch.Footer, sink)
+				return relayWatch(ctx, s, "WatchFooter", zettelv1connect.ZettelWatchFooterProcedure, target, page.id, watch.Footer, sink)
 			}}, true
-	case *agentreplv1.SubscribePageRequest_Feed:
-		sink := pageSink[agentreplv1.WatchFeedResponse]{page: page, sub: sub,
-			wrap: func(m *agentreplv1.WatchFeedResponse) *agentreplv1.PageFrame {
-				return &agentreplv1.PageFrame{Payload: &agentreplv1.PageFrame_Feed{Feed: m}}
+	case *zettelv1.SubscribePageRequest_Feed:
+		sink := pageSink[zettelv1.WatchFeedResponse]{page: page, sub: sub,
+			wrap: func(m *zettelv1.WatchFeedResponse) *zettelv1.PageFrame {
+				return &zettelv1.PageFrame{Payload: &zettelv1.PageFrame_Feed{Feed: m}}
 			}}
 		return pageWatch{Name: "WatchFeed", Run: func(ctx context.Context) error {
 			return s.watchFeed(ctx, watch.Feed, sink)
 		},
 			Minter: watch.Feed.GetWatch().GetInstance(),
 			Relay: func(ctx context.Context, target string) error {
-				return relayWatch(ctx, s, "WatchFeed", agentreplv1connect.AgentReplWatchFeedProcedure, target, page.id, watch.Feed, sink)
+				return relayWatch(ctx, s, "WatchFeed", zettelv1connect.ZettelWatchFeedProcedure, target, page.id, watch.Feed, sink)
 			}}, true
-	case *agentreplv1.SubscribePageRequest_LoginTerminal:
-		sink := pageSink[agentreplv1.LoginTerminalOutput]{page: page, sub: sub,
-			wrap: func(m *agentreplv1.LoginTerminalOutput) *agentreplv1.PageFrame {
-				return &agentreplv1.PageFrame{Payload: &agentreplv1.PageFrame_LoginTerminal{LoginTerminal: m}}
+	case *zettelv1.SubscribePageRequest_LoginTerminal:
+		sink := pageSink[zettelv1.LoginTerminalOutput]{page: page, sub: sub,
+			wrap: func(m *zettelv1.LoginTerminalOutput) *zettelv1.PageFrame {
+				return &zettelv1.PageFrame{Payload: &zettelv1.PageFrame_LoginTerminal{LoginTerminal: m}}
 			}}
 		return pageWatch{Name: "WatchLoginTerminal", Run: func(ctx context.Context) error {
 			return s.watchLoginTerminal(ctx, watch.LoginTerminal, sink)
 		},
 			Workspace: ids.WorkspaceID(watch.LoginTerminal.GetWorkspace().GetId()),
 			Relay: func(ctx context.Context, target string) error {
-				return relayWatch(ctx, s, "WatchLoginTerminal", agentreplv1connect.AgentReplWatchLoginTerminalProcedure, target, page.id, watch.LoginTerminal, sink)
+				return relayWatch(ctx, s, "WatchLoginTerminal", zettelv1connect.ZettelWatchLoginTerminalProcedure, target, page.id, watch.LoginTerminal, sink)
 			}}, true
-	case *agentreplv1.SubscribePageRequest_SidebarPopups:
-		sink := pageSink[agentreplv1.WatchSidebarPopupsResponse]{page: page, sub: sub,
-			wrap: func(m *agentreplv1.WatchSidebarPopupsResponse) *agentreplv1.PageFrame {
-				return &agentreplv1.PageFrame{Payload: &agentreplv1.PageFrame_SidebarPopups{SidebarPopups: m}}
+	case *zettelv1.SubscribePageRequest_SidebarPopups:
+		sink := pageSink[zettelv1.WatchSidebarPopupsResponse]{page: page, sub: sub,
+			wrap: func(m *zettelv1.WatchSidebarPopupsResponse) *zettelv1.PageFrame {
+				return &zettelv1.PageFrame{Payload: &zettelv1.PageFrame_SidebarPopups{SidebarPopups: m}}
 			}}
 		// NEVER RELAYED: the sidebar and every page attach here, the newest
 		// daemon, so the relay is local (internal/popuprelay).
 		return pageWatch{Name: "WatchSidebarPopups", Run: func(ctx context.Context) error {
 			return serveThenEnd(s, "WatchSidebarPopups", sink, sidebarPopupsEnding(), func() error { return s.watchSidebarPopups(ctx, watch.SidebarPopups, sink) })
 		}}, true
-	case *agentreplv1.SubscribePageRequest_SidebarPopupReplies:
-		sink := pageSink[agentreplv1.WatchSidebarPopupRepliesResponse]{page: page, sub: sub,
-			wrap: func(m *agentreplv1.WatchSidebarPopupRepliesResponse) *agentreplv1.PageFrame {
-				return &agentreplv1.PageFrame{Payload: &agentreplv1.PageFrame_SidebarPopupReplies{SidebarPopupReplies: m}}
+	case *zettelv1.SubscribePageRequest_SidebarPopupReplies:
+		sink := pageSink[zettelv1.WatchSidebarPopupRepliesResponse]{page: page, sub: sub,
+			wrap: func(m *zettelv1.WatchSidebarPopupRepliesResponse) *zettelv1.PageFrame {
+				return &zettelv1.PageFrame{Payload: &zettelv1.PageFrame_SidebarPopupReplies{SidebarPopupReplies: m}}
 			}}
 		return pageWatch{Name: "WatchSidebarPopupReplies", Run: func(ctx context.Context) error {
 			return serveThenEnd(s, "WatchSidebarPopupReplies", sink, sidebarPopupRepliesEnding(), func() error { return s.watchSidebarPopupReplies(ctx, watch.SidebarPopupReplies, sink) })
 		}}, true
-	case *agentreplv1.SubscribePageRequest_SidebarTextScale:
-		sink := pageSink[agentreplv1.WatchSidebarTextScaleResponse]{page: page, sub: sub,
-			wrap: func(m *agentreplv1.WatchSidebarTextScaleResponse) *agentreplv1.PageFrame {
-				return &agentreplv1.PageFrame{Payload: &agentreplv1.PageFrame_SidebarTextScale{SidebarTextScale: m}}
+	case *zettelv1.SubscribePageRequest_SidebarTextScale:
+		sink := pageSink[zettelv1.WatchSidebarTextScaleResponse]{page: page, sub: sub,
+			wrap: func(m *zettelv1.WatchSidebarTextScaleResponse) *zettelv1.PageFrame {
+				return &zettelv1.PageFrame{Payload: &zettelv1.PageFrame_SidebarTextScale{SidebarTextScale: m}}
 			}}
 		// NEVER RELAYED: the scale is daemon-global, and the daemon the page
 		// attached to holds it as every daemon does.
@@ -947,7 +947,7 @@ func (s *server) pageWatchFor(
 // until every subscription on the page has sent its last one (its kind's
 // planned ending, where its rpc has one), then sends the page's own ending.
 // A page whose client goes away meanwhile is owed nothing more.
-func (s *server) drainPageForExit(rpc string, page *pageStream, ctx context.Context, out streamSink[agentreplv1.WatchPageResponse]) {
+func (s *server) drainPageForExit(rpc string, page *pageStream, ctx context.Context, out streamSink[zettelv1.WatchPageResponse]) {
 	clientGone := logsite.Msg("the page's client went away while its exit drained")
 	// CLOSING IS SET BEFORE ANY SUBSCRIPTION ENDS, so each one's end reads it
 	// and leaves its ending to the page's own (endPageSubscription). A
@@ -991,8 +991,8 @@ func (s *server) drainPageForExit(rpc string, page *pageStream, ctx context.Cont
 }
 
 // pageEnding is the page stream's planned ending frame.
-func pageEnding() *agentreplv1.WatchPageResponse {
-	return &agentreplv1.WatchPageResponse{
-		Frame: &agentreplv1.WatchPageResponse_Ending{Ending: &agentreplv1.DaemonStreamEnding{}},
+func pageEnding() *zettelv1.WatchPageResponse {
+	return &zettelv1.WatchPageResponse{
+		Frame: &zettelv1.WatchPageResponse_Ending{Ending: &zettelv1.DaemonStreamEnding{}},
 	}
 }

@@ -19,9 +19,9 @@ import (
 	"strings"
 	"syscall"
 
-	"agent-repld/internal/dirpath"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/inflight"
+	"zettel/internal/dirpath"
+	"zettel/internal/dlog"
+	"zettel/internal/inflight"
 )
 
 // HolderBinary is the name of the binary the shim spawns to hold each kernel
@@ -30,11 +30,11 @@ import (
 const HolderBinary = "shim-lock"
 
 // RunDir is the directory the kernel locks live in.
-const RunDir = "~/.cache/agent-repl/run"
+const RunDir = "~/.cache/zettel/run"
 
 // RunDirEnv overrides RunDir. It exists for tests, which must never touch the
 // real run directory of a live machine.
-const RunDirEnv = "AGENT_REPL_LOCK_DIR"
+const RunDirEnv = "ZETTEL_LOCK_DIR"
 
 // State is what a probe could determine.
 type State int

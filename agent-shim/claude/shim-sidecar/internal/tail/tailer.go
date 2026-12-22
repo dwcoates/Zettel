@@ -9,8 +9,8 @@ import (
 	"strings"
 	"syscall"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // MaxBatchBytes bounds one Poll's physical read, and so the bytes ONE store

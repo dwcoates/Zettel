@@ -7,16 +7,16 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/prompthandler"
+	"zettel/internal/prompthandler"
 )
 
 // updateRequest is a submission asking for the update delivery with TEXT.
-func updateRequest(text string) *agentreplv1.SubmitPromptRequest {
+func updateRequest(text string) *zettelv1.SubmitPromptRequest {
 	req := submitRequest()
 	req.Said = said(text)
-	delivery := agentreplv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_UPDATE_RESPONSE
+	delivery := zettelv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_UPDATE_RESPONSE
 	req.Delivery = &delivery
 	return req
 }
@@ -133,10 +133,10 @@ func TestAnUpdatePromptIsRefusedWhileAPromptIsSelected(t *testing.T) {
 func TestAnUpdatePromptSentByAnAgentOrToAFeedIsInvalid(t *testing.T) {
 	cases := []struct {
 		name  string
-		shape func(req *agentreplv1.SubmitPromptRequest)
+		shape func(req *zettelv1.SubmitPromptRequest)
 	}{
-		{"agent sent", func(req *agentreplv1.SubmitPromptRequest) { req.SentBy = ref() }},
-		{"a subagent feed", func(req *agentreplv1.SubmitPromptRequest) { req.Feed = feedIDFor(testWorkspaceID) }},
+		{"agent sent", func(req *zettelv1.SubmitPromptRequest) { req.SentBy = ref() }},
+		{"a subagent feed", func(req *zettelv1.SubmitPromptRequest) { req.Feed = feedIDFor(testWorkspaceID) }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

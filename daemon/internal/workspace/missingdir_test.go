@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
-	"agent-repld/internal/wsm/wsmtest"
+	"zettel/internal/dlog"
+	"zettel/internal/wsm"
+	"zettel/internal/wsm/wsmtest"
 )
 
 // testMissingDirOp is the operation the tests' settlements are recorded under.

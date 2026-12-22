@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // LayoutVersion is this build's layout of the Watcher's file. A file built by

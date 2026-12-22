@@ -8,16 +8,16 @@ import (
 	"sync"
 	"time"
 
-	"agentrepl/logging/logsite"
-	persistentwifiv1 "agentrepl/proto/persistentwifi/v1"
+	"zettel/logging/logsite"
+	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/clock"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/kernelevent"
-	"agent-repld/internal/protoarm"
-	"agent-repld/internal/publish"
+	"zettel/internal/clock"
+	"zettel/internal/dlog"
+	"zettel/internal/kernelevent"
+	"zettel/internal/protoarm"
+	"zettel/internal/publish"
 )
 
 // Operations every record of this package carries.
@@ -346,7 +346,7 @@ func (c *Controller) Run(ctx context.Context) error {
 			c.tick(ctx)
 		case err := <-power:
 			if err != nil {
-				c.log.Error(opProbe, "the power settings could not be followed; a mode changed outside agent-repl is heard only on the next network change",
+				c.log.Error(opProbe, "the power settings could not be followed; a mode changed outside zettel is heard only on the next network change",
 					dlog.Context{"source": c.cfg.PowerChangesSource(), "cause": err.Error()})
 				power = nil
 				continue

@@ -6,11 +6,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/ghclient"
-	"agent-repld/internal/prwatch"
-	"agent-repld/internal/watcherstore"
+	"zettel/internal/ghclient"
+	"zettel/internal/prwatch"
+	"zettel/internal/watcherstore"
 )
 
 var runKey = watcherstore.GithubWorkflowRunKey{Owner: "o", Repo: "r", RunID: 43}

@@ -6,9 +6,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"agent-repld/internal/dirpath"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dirpath"
+	"zettel/internal/dlog"
+	"zettel/internal/wsm"
 )
 
 // opRegisterRepository is the operation every record this verb writes is filed

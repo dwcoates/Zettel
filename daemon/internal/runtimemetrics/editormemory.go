@@ -3,18 +3,18 @@ package runtimemetrics
 import (
 	"fmt"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // The editor's memory counters, each fed by the windows Emacs reports
-// (agentrepl.v1.ReportedEditorMemory): how many garbage collections ran, how
+// (zettel.v1.ReportedEditorMemory): how many garbage collections ran, how
 // long they took together, and how many bytes the editor allocated. A
 // collection's mean length over a range is the seconds counter's increase
 // over the collections counter's.
 const (
-	EditorGCCollectionsName  = "agentrepl_editor_gc_collections_total"
-	EditorGCSecondsName      = "agentrepl_editor_gc_seconds_total"
-	EditorAllocatedBytesName = "agentrepl_editor_allocated_bytes_total"
+	EditorGCCollectionsName  = "zettel_editor_gc_collections_total"
+	EditorGCSecondsName      = "zettel_editor_gc_seconds_total"
+	EditorAllocatedBytesName = "zettel_editor_allocated_bytes_total"
 )
 
 // EditorMemory is one validated window of the editor's memory work.
@@ -26,7 +26,7 @@ type EditorMemory struct {
 // ValidateEditorMemory checks one window Emacs reported. Every error wraps
 // ErrInvalidLatency, the one refusal ReportLatencies answers for a malformed
 // figure.
-func ValidateEditorMemory(m *agentreplv1.ReportedEditorMemory) (EditorMemory, error) {
+func ValidateEditorMemory(m *zettelv1.ReportedEditorMemory) (EditorMemory, error) {
 	if sec := m.GetCollectionSeconds(); !validSeconds(sec) {
 		return EditorMemory{}, fmt.Errorf("%w: the editor's collections took %v seconds", ErrInvalidLatency, sec)
 	}

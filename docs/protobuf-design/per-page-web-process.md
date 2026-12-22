@@ -17,7 +17,7 @@ Designed autonomously (no co-design was asked for).
   existing code (`server.EndPageStreams` ends every page stream at the
   successor's promotion, so a page reattaches only to the newest daemon).
 - ASSUMPTION: the sidebar knows which workspace Emacs shows (it marks that row,
-  `agent-repl-sidebar-view-mark-shown`), so it can address the shown page.
+  `zettel-workspace-sidebar-view-mark-shown`), so it can address the shown page.
   Evidence tier: existing code.
 - ASSUMPTION: WebKit reports a view's web content pid (`_webProcessIdentifier`
   on NS), which the zettel-emacs patch exposes as `xwidget-webkit-process-id`.
@@ -34,7 +34,7 @@ the popup relay.
 
 ### 1. The page document on WatchPage
 
-WHAT: `agentrepl.v1.WatchPageRequest` gains a `document` oneof holding the
+WHAT: `zettel.v1.WatchPageRequest` gains a `document` oneof holding the
 existing `webhost` (field 2, unchanged on the wire) and a new `workspace_page`
 (`WorkspacePageDocument`, naming the workspace).
 

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/shim-claude-sidecar/internal/logging"
-	"agentrepl/shim-claude-sidecar/internal/testclose"
+	sharedlogging "zettel/logging"
+	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/testclose"
 )
 
 // sidecarPprofSock keeps a socket path inside the platform's sun_path limit.

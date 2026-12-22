@@ -5,8 +5,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 func TestTheRosterRevisionRisesWithEveryResolvedRoster(t *testing.T) {

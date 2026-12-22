@@ -9,19 +9,19 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
-	_ "agentrepl/proto/agentrepl/v1"
-	_ "agentrepl/proto/conversation/v1"
-	_ "agentrepl/proto/frontend/v1"
-	_ "agentrepl/proto/learn/v1"
-	_ "agentrepl/proto/repoconfig/v1"
-	_ "agentrepl/proto/shim/v1"
-	_ "agentrepl/proto/store/v1"
-	_ "agentrepl/proto/storeread/v1"
-	_ "agentrepl/proto/testrun/v1"
-	_ "agentrepl/proto/testservice/v1"
-	_ "agentrepl/proto/workspace/v1"
+	_ "zettel/proto/conversation/v1"
+	_ "zettel/proto/frontend/v1"
+	_ "zettel/proto/learn/v1"
+	_ "zettel/proto/repoconfig/v1"
+	_ "zettel/proto/shim/v1"
+	_ "zettel/proto/store/v1"
+	_ "zettel/proto/storeread/v1"
+	_ "zettel/proto/testrun/v1"
+	_ "zettel/proto/testservice/v1"
+	_ "zettel/proto/workspace/v1"
+	_ "zettel/proto/zettel/v1"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // lispDir is the module's elisp, from this package's directory.
@@ -33,7 +33,7 @@ var narrowings = map[string]map[string]string{
 	// Sent ONLY on a webview stream (endpoint_watch_daemon.proto).
 	"WatchDaemonResponse": {"newsDigest": "a webview-only push"},
 	// The Recently Merged and Merge Queue headers carry no count
-	// (wire-roster.el's agent-repl-wire-decode-roster-merged-section-header).
+	// (wire-roster.el's zettel-workspace-wire-decode-roster-merged-section-header).
 	"RosterSectionHeader": {"count": "the merged and queue headers' variant"},
 }
 
@@ -72,27 +72,27 @@ func TestClaims(t *testing.T) {
 	}{
 		{
 			name:   "an allowlist is the fields it names",
-			source: `(agent-repl-wire--check-keys "RosterMergeQueueMode" object '(sync async))`,
+			source: `(zettel-workspace-wire--check-keys "RosterMergeQueueMode" object '(sync async))`,
 			want:   []Claim{{File: "f.el", Message: "RosterMergeQueueMode", Fields: []string{"sync", "async"}}},
 		},
 		{
 			name:   "an allowlist spans lines",
-			source: "(agent-repl-wire--check-keys \"Row\" object\n  '(workspace\n    name))",
+			source: "(zettel-workspace-wire--check-keys \"Row\" object\n  '(workspace\n    name))",
 			want:   []Claim{{File: "f.el", Message: "Row", Fields: []string{"workspace", "name"}}},
 		},
 		{
 			name:   "an empty allowlist lets nothing through",
-			source: `(agent-repl-wire--check-keys "Empty" object '())`,
+			source: `(zettel-workspace-wire--check-keys "Empty" object '())`,
 			want:   []Claim{{File: "f.el", Message: "Empty", Fields: []string{}}},
 		},
 		{
 			name:   "an empty decode lets nothing through",
-			source: `(lambda (v) (agent-repl-wire--decode-empty "RosterMergeQueueModeSync" v))`,
+			source: `(lambda (v) (zettel-workspace-wire--decode-empty "RosterMergeQueueModeSync" v))`,
 			want:   []Claim{{File: "f.el", Message: "RosterMergeQueueModeSync", Fields: []string{}}},
 		},
 		{
 			name:   "a helper's own call names no literal message and is not read",
-			source: `(agent-repl-wire--check-keys message-name object fields)`,
+			source: `(zettel-workspace-wire--check-keys message-name object fields)`,
 			want:   nil,
 		},
 	}

@@ -32,9 +32,9 @@ const warnings = `(\.warn)?`
 // directory (logging-contract.md "Persistence layout"): the run logs, the
 // Emacs central log, and every workspace target of every runtime, each with
 // its warnings file.
-var stateLogFile = regexp.MustCompile(`^((daemon|thaw-guard)\.run|emacs\.central|agent-repl-[0-9a-f]+-(daemon|shim|webapp|sidecar|emacs)-[A-Za-z0-9]+)` + warnings + `\.log` + generation + `$`)
+var stateLogFile = regexp.MustCompile(`^((daemon|thaw-guard)\.run|emacs\.central|zettel-[0-9a-f]+-(daemon|shim|webapp|sidecar|emacs)-[A-Za-z0-9]+)` + warnings + `\.log` + generation + `$`)
 
-// cacheLogFile matches every agent-repl service's own JSONL log under the
+// cacheLogFile matches every Zettel service's own JSONL log under the
 // cache root's log directory: the store, the sidecar, learn, the Zettel launcher, the test
 // service and the socket holders, each with its warnings file.
 var cacheLogFile = regexp.MustCompile(`^(shim-store|shim-claude-sidecar|learn|launcher|tests|sockethold-[a-z]+)` + warnings + `\.log` + generation + `$`)

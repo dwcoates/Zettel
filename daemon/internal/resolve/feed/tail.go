@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/publish"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/publish"
 )
 
 // The tail is publish's never-miss guarantee in the feed's spelling. The
@@ -28,11 +28,11 @@ type tail struct {
 	r     *resolver
 	f     *feedState
 	sub   *tailSub
-	token *agentreplv1.FeedWatchToken
+	token *zettelv1.FeedWatchToken
 }
 
 // Token is the watch token this tail answers to.
-func (t *tail) Token() *agentreplv1.FeedWatchToken { return t.token }
+func (t *tail) Token() *zettelv1.FeedWatchToken { return t.token }
 
 // Publications yields every publication from the pinned start, in order,
 // closing only when ctx is cancelled. The reader calls ack once per
@@ -53,7 +53,7 @@ func (t *tail) Publications(ctx context.Context) (<-chan Publication, func()) {
 
 // Tail opens the live row stream for one feed, pinned to the token minted by
 // the OpenFeed that served this reader's page.
-func (r *resolver) Tail(ctx context.Context, ws ids.WorkspaceID, feed feedid.Feed, token *agentreplv1.FeedWatchToken) (Tail, error) {
+func (r *resolver) Tail(ctx context.Context, ws ids.WorkspaceID, feed feedid.Feed, token *zettelv1.FeedWatchToken) (Tail, error) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -123,9 +123,9 @@ func (r *resolver) Tail(ctx context.Context, ws ids.WorkspaceID, feed feedid.Fee
 }
 
 // mintToken records a tail address pinned to a feed's current publication.
-func (r *resolver) mintToken(ws ids.WorkspaceID, f *feedState) *agentreplv1.FeedWatchToken {
+func (r *resolver) mintToken(ws ids.WorkspaceID, f *feedState) *zettelv1.FeedWatchToken {
 	r.tokenSeq++
 	value := fmt.Sprintf("ft-%d", r.tokenSeq)
 	r.tokens[value] = &watchToken{ws: ws, feedKey: f.key, afterSeq: f.seq}
-	return &agentreplv1.FeedWatchToken{Value: value, Instance: string(r.deps.Instance)}
+	return &zettelv1.FeedWatchToken{Value: value, Instance: string(r.deps.Instance)}
 }

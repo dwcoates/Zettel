@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/wsm"
 )
 
 // NOTHING IS DELIVERED INTO A SESSION THAT DOES NOT SERVE IT, AND NOTHING THAT

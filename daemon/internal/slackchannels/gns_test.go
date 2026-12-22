@@ -8,9 +8,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/gnsclient"
+	"zettel/internal/gnsclient"
 )
 
 // fakeLister answers one channel list, as gnsclient would.
@@ -43,9 +43,9 @@ func TestGNSReaderReadsChannels(t *testing.T) {
 		t.Fatalf("read: %v", err)
 	}
 	purpose := "Company-wide announcements."
-	want := []*agentreplv1.SlackChannel{
-		{Id: "C1", Name: "general", Purpose: &purpose, Visibility: &agentreplv1.SlackChannel_PublicChannel{PublicChannel: &agentreplv1.SlackChannelPublic{}}},
-		{Id: "C2", Name: "team-secret", Visibility: &agentreplv1.SlackChannel_PrivateChannel{PrivateChannel: &agentreplv1.SlackChannelPrivate{}}},
+	want := []*zettelv1.SlackChannel{
+		{Id: "C1", Name: "general", Purpose: &purpose, Visibility: &zettelv1.SlackChannel_PublicChannel{PublicChannel: &zettelv1.SlackChannelPublic{}}},
+		{Id: "C2", Name: "team-secret", Visibility: &zettelv1.SlackChannel_PrivateChannel{PrivateChannel: &zettelv1.SlackChannelPrivate{}}},
 	}
 	if lister.calls != 1 || len(got) != len(want) {
 		t.Fatalf("listed %d times; channels = %v, want %v", lister.calls, got, want)

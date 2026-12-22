@@ -9,10 +9,10 @@ import (
 
 	"github.com/creack/pty"
 
-	"agent-repld/internal/childproc"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/envc"
-	"agent-repld/internal/inflight"
+	"zettel/internal/childproc"
+	"zettel/internal/dlog"
+	"zettel/internal/envc"
+	"zettel/internal/inflight"
 )
 
 // guardSite is the name the vendor guard records for this call site.
@@ -102,9 +102,9 @@ func (m *manager) Open(ctx context.Context, configDir string) error {
 
 // spawn runs `<vendor bin> /login` on a fresh pty under configDir.
 //
-// THE GUARD REFUSES ONLY THE DEFAULT BINARY. AGENT_REPL_FORBID_VENDOR_CALLS
+// THE GUARD REFUSES ONLY THE DEFAULT BINARY. ZETTEL_FORBID_VENDOR_CALLS
 // forbids invoking the vendor, and `claude` on PATH is the vendor; an explicit
-// path (from the constructor or $AGENT_REPL_CLAUDE_BIN) is by construction
+// path (from the constructor or $ZETTEL_CLAUDE_BIN) is by construction
 // something else — a fake script in a test — so refusing it would forbid the
 // very thing the knob exists to allow. AGENTS.md spells the same rule as
 // "login pty with the default binary".

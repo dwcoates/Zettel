@@ -67,13 +67,13 @@ import (
 // The literal must be at the very start of the prompt's first text block: the
 // same bytes anywhere else are ordinary prose, and a person quoting the marker
 // must not have their own turn withheld.
-const KeepaliveMarker = "<!--agent-repl:keepalive-->"
+const KeepaliveMarker = "<!--zettel:keepalive-->"
 
 // keepaliveProbeNeedle is what a line must contain to be a keep-alive prompt at
 // all. It is the marker WITHOUT its angle brackets, so a writer that escapes
 // `<` and `>` in JSON strings still matches: the prefilter may only ever admit
 // more lines than the rule does, never fewer.
-var keepaliveProbeNeedle = []byte("agent-repl:keepalive")
+var keepaliveProbeNeedle = []byte("zettel:keepalive")
 
 // keepaliveFacts is everything the rule reads from one record.
 type keepaliveFacts struct {

@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
 )
 
 // OpenMergeLedger opens a workspace's ledger for one merge lease. Reopening the

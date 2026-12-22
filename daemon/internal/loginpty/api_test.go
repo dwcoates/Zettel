@@ -3,9 +3,9 @@ package loginpty_test
 import (
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/envc"
-	"agent-repld/internal/loginpty"
+	"zettel/internal/dlog"
+	"zettel/internal/envc"
+	"zettel/internal/loginpty"
 )
 
 func TestNewRejectsAMissingLogger(t *testing.T) {

@@ -1,10 +1,10 @@
 // Package wifirpc is the persistent-wifi service's Connect surface
 // (persistentwifi.v1.PersistentWifi) and the daemon's client of it.
 //
-// The service (cmd/agent-repl-wifi) owns the persistent-wifi controller
+// The service (cmd/zettel-wifi) owns the persistent-wifi controller
 // (internal/persistentwifi); the daemon passes the topbar's mode change
 // through to it and follows the standing it publishes. The messages carried
-// are agentrepl.v1's, whole, so nothing is respelled between the topbar's
+// are zettel.v1's, whole, so nothing is respelled between the topbar's
 // request and the controller's answer.
 package wifirpc
 
@@ -17,27 +17,27 @@ import (
 
 	"connectrpc.com/connect"
 
-	persistentwifiv1 "agentrepl/proto/persistentwifi/v1"
-	"agentrepl/proto/persistentwifi/v1/persistentwifiv1connect"
+	persistentwifiv1 "zettel/proto/persistentwifi/v1"
+	"zettel/proto/persistentwifi/v1/persistentwifiv1connect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/h2cserver"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/persistentwifi"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/servicemain"
+	"zettel/internal/dlog"
+	"zettel/internal/h2cserver"
+	"zettel/internal/inflight"
+	"zettel/internal/persistentwifi"
+	"zettel/internal/publish"
+	"zettel/internal/servicemain"
 )
 
 // EnvSocket overrides the service socket's default path, so a test harness
 // can point the daemon and the service at a private socket without editing a
 // command line. The daemon's --wifi-socket beats it.
-const EnvSocket = "AGENT_REPL_PERSISTENT_WIFI_SOCKET"
+const EnvSocket = "ZETTEL_PERSISTENT_WIFI_SOCKET"
 
 // SocketUnder is THE ONE default path of the service's socket under HOME:
 // the service serves it and every follower dials it (the daemon spells it
-// with `~`, agent-repld's defaultWifiSocket).
+// with `~`, zettel's defaultWifiSocket).
 func SocketUnder(home string) string {
-	return filepath.Join(home, ".cache", "agent-repl", "sock", "persistent-wifi.sock")
+	return filepath.Join(home, ".cache", "zettel", "sock", "persistent-wifi.sock")
 }
 
 // errDraining refuses a watch asked of a server that is shutting down.

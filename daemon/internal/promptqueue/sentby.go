@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/wsm"
 )
 
 // opSentBy is the operation every record of reading a prompt's sender carries.

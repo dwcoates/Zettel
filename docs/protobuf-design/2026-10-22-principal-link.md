@@ -14,7 +14,7 @@ this record is written without per-increment selections.
 
 ## Landed changes
 
-### `agentrepl.v1.SetWorkspacePrincipalLink` (new rpc)
+### `zettel.v1.SetWorkspacePrincipalLink` (new rpc)
 
 - WHAT: a new endpoint file `endpoint_set_workspace_principal_link.proto` and
   its rpc in `service.proto`. The request names the workspace and a `change`
@@ -23,7 +23,7 @@ this record is written without per-increment selections.
   rpc shares (`unknown_workspace`, `workspace_ref_mismatch`,
   `transferring_away`, `not_yet_adopted`) plus `invalid_link { url, reason }`.
 - WHY: the brief asked that the setter ride an existing workspace-attribute
-  setter if one existed. None does: `agent-repld workspace set` calls one rpc
+  setter if one existed. None does: `zettel workspace set` calls one rpc
   per attribute (`SetWorkspaceBacklogged`, `SetWorkspacePriority`,
   `SetWorkspaceParent`, `SetWorkspaceOneShot`, `SetWorkspaceCorrespondence`),
   so a dedicated rpc is the existing pattern. The brief required that clearing
@@ -56,10 +56,10 @@ this record is written without per-increment selections.
   `OpenExternal`), whose click handler already stops propagation, so the
   heading's session-line reveal does not also fire.
 
-### `agentrepl.v1.WorkspaceStatus.principal_link` (new field)
+### `zettel.v1.WorkspaceStatus.principal_link` (new field)
 
 - WHAT: `optional string principal_link = 10`.
-- WHY: `agent-repld workspace status` must show the link, and an agent judges
+- WHY: `zettel workspace status` must show the link, and an agent judges
   a new link against the standing one by reading it. A bare optional string
   matches the message's own spelling (`name`, `branch`); `WorkspaceStatus` is
   not a figma→idl view.

@@ -7,7 +7,7 @@ package store.v1;
 
 import "store/v1/store.proto";
 
-option go_package = "agentrepl/proto/store/v1;storev1";
+option go_package = "zettel/proto/store/v1;storev1";
 
 // Startup recovery: the sidecar asks the store for its persisted cursors.
 message GetSidecarCursorsRequest {

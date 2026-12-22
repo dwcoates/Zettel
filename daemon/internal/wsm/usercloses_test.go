@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // userSubsectionPair registers workspaces a and b in a new repository and

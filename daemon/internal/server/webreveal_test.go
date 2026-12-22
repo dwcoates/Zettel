@@ -6,17 +6,17 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // openWeb opens the test workspace's web stream for as long as the test runs.
-func openWeb(t *testing.T, h *harness) *connect.ServerStreamForClient[agentreplv1.WatchWebWorkspaceResponse] {
+func openWeb(t *testing.T, h *harness) *connect.ServerStreamForClient[zettelv1.WatchWebWorkspaceResponse] {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	stream, err := h.Client.WatchWebWorkspace(ctx,
-		connect.NewRequest(&agentreplv1.WatchWebWorkspaceRequest{Workspace: ref(), WebappBuild: "webapp-test"}))
+		connect.NewRequest(&zettelv1.WatchWebWorkspaceRequest{Workspace: ref(), WebappBuild: "webapp-test"}))
 	if err != nil {
 		t.Fatalf("open the web stream: %v", err)
 	}
@@ -26,7 +26,7 @@ func openWeb(t *testing.T, h *harness) *connect.ServerStreamForClient[agentreplv
 // selectRevealing selects the test workspace, naming ROW to reveal ("" names none).
 func selectRevealing(t *testing.T, h *harness, row string) {
 	t.Helper()
-	req := &agentreplv1.SelectWorkspaceRequest{Workspace: ref()}
+	req := &zettelv1.SelectWorkspaceRequest{Workspace: ref()}
 	if row != "" {
 		req.Reveal = &frontendv1.FeedId{Value: row}
 	}
@@ -47,7 +47,7 @@ func TestASelectionNamingARowRevealsItOnThePage(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			var stream *connect.ServerStreamForClient[agentreplv1.WatchWebWorkspaceResponse]
+			var stream *connect.ServerStreamForClient[zettelv1.WatchWebWorkspaceResponse]
 			if tt.attachedFirst {
 				stream = openWeb(t, h)
 			}

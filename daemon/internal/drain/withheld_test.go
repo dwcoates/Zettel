@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/sessionwhy"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/sessionwhy"
+	"zettel/internal/shimlife"
+	"zettel/internal/wsm"
 )
 
 // backlogged registers one workspace with a live, free session, and hides it.

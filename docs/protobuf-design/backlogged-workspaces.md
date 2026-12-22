@@ -18,13 +18,13 @@ for, and the workspaces it moved stay backlogged.
 
 The owner asked for the work to be planned and executed without waiting on
 design rounds, so the shapes below were settled by following the nearest
-precedents (`frontend.v1.RosterMergedSection`, `agentrepl.v1.SetWorkspacePriority`,
-`agentrepl.v1.SidebarViewRecentlyMerged`) rather than through per-increment
+precedents (`frontend.v1.RosterMergedSection`, `zettel.v1.SetWorkspacePriority`,
+`zettel.v1.SidebarViewRecentlyMerged`) rather than through per-increment
 agreement.
 
 ## Landed changes
 
-### `agentrepl.v1.SetWorkspaceBacklogged`
+### `zettel.v1.SetWorkspaceBacklogged`
 
 - WHAT: a new SIDEBAR rpc whose request carries the `workspace.v1.WorkspaceRef`
   and a `visibility` oneof of `hide` / `show`. Its error arms are the same four
@@ -62,7 +62,7 @@ agreement.
   - the Emacs roster decoder (`lisp/wire-roster.el`) refuses unknown fields, so
     it learns the new field in the same change.
 
-### `agentrepl.v1.SidebarViewFoldSection.backlog`
+### `zettel.v1.SidebarViewFoldSection.backlog`
 
 - WHAT: a `SidebarViewBacklog` arm on the fold's section oneof.
 - WHY: the section folds like every other, and folds are the daemon's.

@@ -5,9 +5,9 @@ import (
 	"database/sql"
 	"fmt"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // LAYOUT 229 RE-ENCODES EVERY STORED ROW WHOSE ORDER KEY DISAGREES WITH ITS

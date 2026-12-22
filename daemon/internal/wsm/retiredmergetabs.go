@@ -4,13 +4,13 @@ import (
 	"context"
 	"database/sql"
 
-	"agentrepl/logging/logsite"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // LAYOUT 79 DROPS THE STORED MERGE TABS OF RETIRED KINDS. A merge bubble

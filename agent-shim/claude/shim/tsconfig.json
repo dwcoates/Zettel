@@ -6,7 +6,7 @@
     "lib": ["ES2022"],
     "types": ["node"],
     "outDir": "dist",
-    // rootDir spans agent-repl/ so the committed protobuf TS stubs at
+    // rootDir spans zettel/ so the committed protobuf TS stubs at
     // proto/gen/ts (imported relatively by src/uds and src/proto) are legal
     // program inputs. The stubs live outside this package by design (one
     // generated set shared by claude-shim + webapp), so a src-only rootDir

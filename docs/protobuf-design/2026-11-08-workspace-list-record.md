@@ -1,8 +1,8 @@
 # `workspace list` answers the FindWorkspaces record
 
-The owner wants `agentrepld workspace list` to return each workspace's summary
+The owner wants `zetteld workspace list` to return each workspace's summary
 (the purple topbar title) so workspaces understand each other better. It does so
-by emitting the SAME record `workspace find` answers (agentrepl.v1.FoundWorkspace),
+by emitting the SAME record `workspace find` answers (zettel.v1.FoundWorkspace),
 one shared shape, and it must lose no information: every fact a `list` line
 carried (name, id, dir, live status, section, calling) is still answered.
 
@@ -12,7 +12,7 @@ Mode: autonomous (owner pre-approved the proto change).
 
 - Objective: one workspace record for `list` and `find`, gaining summary,
   branch, repository, standing and timestamps for `list`.
-- Systems: the daemon (FindWorkspaces handler, `agent-repld workspace list` and
+- Systems: the daemon (FindWorkspaces handler, `zettel workspace list` and
   `workspace find` CLI). No frontend component: the record is an agent-API
   answer, not a drawn view, so figma→idl does not govern it.
 - Non-additive changes: `workspace list`'s output changes shape from its

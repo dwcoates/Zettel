@@ -11,7 +11,7 @@ import { TOOL_CONVERTERS } from "../../../src/convert/tools/registry.js";
 import { dispositionOf } from "../../../src/convert/tool-calls.js";
 import { toolResultText } from "../../../src/convert/entries.js";
 import type { PendingCall, ToolOutcome } from "../../../src/convert/tool-calls.js";
-import { SHOW_CHESS_BOARD_TOOL_NAME } from "../../../src/sdk/agent-repl-mcp.js";
+import { SHOW_CHESS_BOARD_TOOL_NAME } from "../../../src/sdk/zettel-mcp.js";
 import { logRecordsSince, logSinkMark } from "../../log-records.js";
 
 const INPUT = { session_id: "agent-a", game_id: "g-1" };

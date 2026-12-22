@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"agentrepl/logging/procstat"
+	"zettel/logging/procstat"
 )
 
 // host is the host's /proc.

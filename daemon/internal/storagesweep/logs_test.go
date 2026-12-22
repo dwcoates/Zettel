@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsrecord"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsrecord"
 )
 
 // discardCall is one DiscardWorkspace the sweep made.
@@ -36,7 +36,7 @@ func (w *world) logged(id string, ago time.Duration, report dlog.DiscardReport) 
 	w.t.Helper()
 	ws := wsrecord.Workspace{ID: ids.WorkspaceID(id), Name: "ws-" + id, Dir: "/ws/" + id, CreatedAt: now.Add(-ago), Closed: true}
 	w.reg.workspaces = append(w.reg.workspaces, ws)
-	w.write(filepath.Join(w.logsDir(), "agent-repl-"+id+"-daemon-1.log"), "x", now)
+	w.write(filepath.Join(w.logsDir(), "zettel-"+id+"-daemon-1.log"), "x", now)
 	if w.logs.reports == nil {
 		w.logs.reports = map[string]dlog.DiscardReport{}
 	}
@@ -124,7 +124,7 @@ func TestTheLogsRuleAsksOnlyAboutWorkspacesWithLogFiles(t *testing.T) {
 	// a file of a workspace the registry does not know.
 	w := newWorld(t)
 	w.reg.workspaces = append(w.reg.workspaces, wsrecord.Workspace{ID: "00000000000000bb", Dir: "/ws/b", CreatedAt: now.Add(-40 * day)})
-	w.write(filepath.Join(w.logsDir(), "agent-repl-00000000000000cc-daemon-1.log"), "x", now)
+	w.write(filepath.Join(w.logsDir(), "zettel-00000000000000cc-daemon-1.log"), "x", now)
 	w.write(filepath.Join(w.logsDir(), "daemon.run.log"), "x", now)
 
 	// Act.
@@ -140,7 +140,7 @@ func TestTheLogsRuleReadsTheIdOfAGeneration(t *testing.T) {
 	// Arrange: the workspace's only file is a rolled generation.
 	w := newWorld(t)
 	w.reg.workspaces = append(w.reg.workspaces, wsrecord.Workspace{ID: "00000000000000aa", Dir: "/ws/a", Closed: true, CreatedAt: now.Add(-40 * day)})
-	w.write(filepath.Join(w.logsDir(), "agent-repl-00000000000000aa-webapp-9Zx.log.2"), "x", now)
+	w.write(filepath.Join(w.logsDir(), "zettel-00000000000000aa-webapp-9Zx.log.2"), "x", now)
 
 	// Act.
 	w.sweep(false)

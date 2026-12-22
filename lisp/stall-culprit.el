@@ -4,9 +4,9 @@
 
 ;; A STALL IS NAMED BY THE WORK THAT HELD THE LOOP.  stall.el's sampler only
 ;; sees that it ran late; it cannot see what ran instead.  So every unit of
-;; work the command loop runs on agent-repl's behalf or the editor's is TIMED
+;; work the command loop runs on Zettel's behalf or the editor's is TIMED
 ;; here, and each sampler run asks which unit ran longest since the run
-;; before it (`agent-repl-stall-culprit-take').
+;; before it (`zettel-workspace-stall-culprit-take').
 ;;
 ;; THE UNITS:
 ;;
@@ -17,7 +17,7 @@
 ;;                    command loop's, and each special event's), named by
 ;;                    the command
 ;;   process-filter   a daemon connection's filter and sentinel, wrapped
-;;   process-sentinel by connect.el (`agent-repl-stall-culprit-wrap'),
+;;   process-sentinel by connect.el (`zettel-workspace-stall-culprit-wrap'),
 ;;                    named by the rpc method the connection carries
 ;;
 ;; EACH UNIT IS CHARGED ONLY THE TIME IT RAN ITSELF.  A unit run inside
@@ -34,14 +34,14 @@
 ;; page's widget, a process that is not a daemon connection).  The largest
 ;; candidate is the culprit.
 ;;
-;; WHAT THE TIMING COSTS.  A unit costs two `agent-repl--now' reads, one
+;; WHAT THE TIMING COSTS.  A unit costs two `zettel-workspace--now' reads, one
 ;; `assoc' over the window's few keys and one cons, all on the loop it
 ;; measures.  Measured 2026-11-25 in batch on the owner's host (Emacs
 ;; 30.2, `benchmark-run' of 200000 wrapped no-op calls against unwrapped
 ;; ones): 0.73 microseconds a unit byte-compiled, as bytecode.el loads it
 ;; (3.3 interpreted), so a burst of a thousand units a second costs the loop
 ;; under a millisecond of every second.  The sampler itself is a timer, so its own
-;; time is charged to `agent-repl-stall-sample' like any other unit's, and a
+;; time is charged to `zettel-workspace-stall-sample' like any other unit's, and a
 ;; sampler grown costly would name itself.
 ;;
 ;; EACH UNIT IS ALSO CHARGED WHAT IT ALLOCATED.  Garbage collection held the
@@ -63,50 +63,50 @@
 ;; file is expanded; config.el loads it first.
 (require 'log-site)
 
-(declare-function agent-repl--now "core" ())
-(declare-function agent-repl--register-timer "core" (key timer))
-(declare-function agent-repl-latency-report-memory "latency-report" (collections seconds bytes))
+(declare-function zettel-workspace--now "core" ())
+(declare-function zettel-workspace--register-timer "core" (key timer))
+(declare-function zettel-workspace-latency-report-memory "latency-report" (collections seconds bytes))
 (declare-function timer--function "timer" (timer))
 
-(defconst agent-repl-stall-culprit--central
-  '(:agent-repl-central "the editor's allocation spans every workspace")
+(defconst zettel-workspace-stall-culprit--central
+  '(:zettel-workspace-central "the editor's allocation spans every workspace")
   "The log scope of every allocation record.")
 
-(defconst agent-repl-stall-culprit-report-interval 60
+(defconst zettel-workspace-stall-culprit-report-interval 60
   "Seconds between two records of the minute's allocation.")
 
-(defconst agent-repl-stall-culprit-report-top 8
+(defconst zettel-workspace-stall-culprit-report-top 8
   "How many of the minute's allocators its record names.")
 
-(defvar agent-repl-stall-culprit--current nil
+(defvar zettel-workspace-stall-culprit--current nil
   "The key of the unit the loop is running now, `:idle', or nil for none.
 A key is (SOURCE . NAME): SOURCE `timer', `command', `process-filter' or
 `process-sentinel'; NAME a function symbol, `:anonymous', or an rpc
 method's name.")
 
-(defvar agent-repl-stall-culprit--since 0.0
-  "The `agent-repl--now' from which the current unit is next charged.")
+(defvar zettel-workspace-stall-culprit--since 0.0
+  "The `zettel-workspace--now' from which the current unit is next charged.")
 
-(defvar agent-repl-stall-culprit--window nil
+(defvar zettel-workspace-stall-culprit--window nil
   "Each unit's time in the current window, an alist of (KEY . SECONDS).")
 
-(defvar agent-repl-stall-culprit--gc-at gc-elapsed
+(defvar zettel-workspace-stall-culprit--gc-at gc-elapsed
   "`gc-elapsed' at the current window's start.")
 
-(defvar agent-repl-stall-culprit--suspended nil
+(defvar zettel-workspace-stall-culprit--suspended nil
   "The units a minibuffer wait suspended, innermost first.")
 
-(defvar agent-repl-stall-culprit--allocated-at 0
-  "`agent-repl-stall-culprit--allocated' at the last charge.")
+(defvar zettel-workspace-stall-culprit--allocated-at 0
+  "`zettel-workspace-stall-culprit--allocated' at the last charge.")
 
-(defvar agent-repl-stall-culprit--allocations nil
+(defvar zettel-workspace-stall-culprit--allocations nil
   "Each unit's allocation since the last minute's record, an alist (KEY . BYTES).
 Allocation while no unit runs is under the key `(untimed)'.")
 
-(defvar agent-repl-stall-culprit--report-from nil
+(defvar zettel-workspace-stall-culprit--report-from nil
   "`(GCS-DONE . GC-ELAPSED)' when the current minute's record began.")
 
-(defun agent-repl-stall-culprit--allocated ()
+(defun zettel-workspace-stall-culprit--allocated ()
   "Answer the bytes Emacs has allocated since it started, by its counters.
 Each counter is weighed by the size of what it counts on a 64-bit build:
 a cons or a float 16 bytes, a vector cell 8, a symbol 48, a string header
@@ -115,50 +115,50 @@ a cons or a float 16 bytes, a vector cell 8, a symbol 48, a string header
      (* 48 symbols-consed) (* 32 strings-consed) (* 56 intervals-consed)
      string-chars-consed))
 
-(defun agent-repl-stall-culprit--charge (now)
+(defun zettel-workspace-stall-culprit--charge (now)
   "Charge the current unit its time up to NOW and what it allocated meanwhile.
 The allocation is the bytes since the last charge.  Restarts its clock
 at NOW."
-  (let ((key agent-repl-stall-culprit--current)
-        (allocated (agent-repl-stall-culprit--allocated)))
+  (let ((key zettel-workspace-stall-culprit--current)
+        (allocated (zettel-workspace-stall-culprit--allocated)))
     (when (consp key)
-      (let ((ran (- now agent-repl-stall-culprit--since))
-            (cell (assoc key agent-repl-stall-culprit--window)))
+      (let ((ran (- now zettel-workspace-stall-culprit--since))
+            (cell (assoc key zettel-workspace-stall-culprit--window)))
         (if cell
             (setcdr cell (+ (cdr cell) ran))
-          (push (cons key ran) agent-repl-stall-culprit--window))))
+          (push (cons key ran) zettel-workspace-stall-culprit--window))))
     (let* ((owner (if (consp key) key '(untimed)))
-           (bytes (- allocated agent-repl-stall-culprit--allocated-at))
-           (cell (assoc owner agent-repl-stall-culprit--allocations)))
+           (bytes (- allocated zettel-workspace-stall-culprit--allocated-at))
+           (cell (assoc owner zettel-workspace-stall-culprit--allocations)))
       (if cell
           (setcdr cell (+ (cdr cell) bytes))
-        (push (cons owner bytes) agent-repl-stall-culprit--allocations)))
-    (setq agent-repl-stall-culprit--since now
-          agent-repl-stall-culprit--allocated-at allocated)))
+        (push (cons owner bytes) zettel-workspace-stall-culprit--allocations)))
+    (setq zettel-workspace-stall-culprit--since now
+          zettel-workspace-stall-culprit--allocated-at allocated)))
 
-(defun agent-repl-stall-culprit--key-name (key)
+(defun zettel-workspace-stall-culprit--key-name (key)
   "Answer unit KEY as it reads in a record: SOURCE:NAME, or `untimed'."
   (if (cdr key)
       (format "%s:%s" (car key) (cdr key))
     (symbol-name (car key))))
 
-(defun agent-repl-stall-culprit-report-allocations ()
+(defun zettel-workspace-stall-culprit-report-allocations ()
   "Record at INFO the allocation since the last record, by unit, and start afresh.
-Names the `agent-repl-stall-culprit-report-top' largest allocators in
+Names the `zettel-workspace-stall-culprit-report-top' largest allocators in
 megabytes, the untimed remainder, the total, and the collections and their
 seconds since the last record.  The same collections, seconds and total
 are reported to the daemon as one memory window
-\(`agent-repl-latency-report-memory'), which feeds its editor memory
+\(`zettel-workspace-latency-report-memory'), which feeds its editor memory
 counters."
-  (agent-repl-stall-culprit--charge (agent-repl--now))
-  (let* ((from (or agent-repl-stall-culprit--report-from (cons gcs-done gc-elapsed)))
-         (allocations (sort (copy-sequence agent-repl-stall-culprit--allocations)
+  (zettel-workspace-stall-culprit--charge (zettel-workspace--now))
+  (let* ((from (or zettel-workspace-stall-culprit--report-from (cons gcs-done gc-elapsed)))
+         (allocations (sort (copy-sequence zettel-workspace-stall-culprit--allocations)
                             (lambda (a b) (> (cdr a) (cdr b)))))
          (total (apply #'+ 0 (mapcar #'cdr allocations)))
          (collections (- gcs-done (car from)))
          (seconds (- gc-elapsed (cdr from)))
          (mb (lambda (bytes) (format "%.1f" (/ bytes 1048576.0)))))
-    (agent-repl--info agent-repl-stall-culprit--central
+    (zettel-workspace--info zettel-workspace-stall-culprit--central
                       "elisp.alloc.minute allocated-mb={allocated} untimed-mb={untimed} gcs={gcs} gc-seconds={gc} threshold={threshold} top={top}"
                       :allocated (funcall mb total)
                       :untimed (funcall mb (or (cdr (assoc '(untimed) allocations)) 0))
@@ -166,113 +166,113 @@ counters."
                       :gc (format "%.3f" seconds)
                       :threshold gc-cons-threshold
                       :top (mapconcat (lambda (cell)
-                                        (format "%s=%s" (agent-repl-stall-culprit--key-name (car cell))
+                                        (format "%s=%s" (zettel-workspace-stall-culprit--key-name (car cell))
                                                 (funcall mb (cdr cell))))
-                                      (seq-take allocations agent-repl-stall-culprit-report-top)
+                                      (seq-take allocations zettel-workspace-stall-culprit-report-top)
                                       ","))
-    (agent-repl-latency-report-memory collections seconds total)
-    (setq agent-repl-stall-culprit--allocations nil
-          agent-repl-stall-culprit--report-from (cons gcs-done gc-elapsed))))
+    (zettel-workspace-latency-report-memory collections seconds total)
+    (setq zettel-workspace-stall-culprit--allocations nil
+          zettel-workspace-stall-culprit--report-from (cons gcs-done gc-elapsed))))
 
-(defun agent-repl-stall-culprit-run (key fn &rest args)
+(defun zettel-workspace-stall-culprit-run (key fn &rest args)
   "Run FN on ARGS as the unit KEY, timing it; answer what FN answers.
 The unit running before it is paused for its length and resumed after,
 however FN exits."
-  (let ((outer agent-repl-stall-culprit--current))
-    (agent-repl-stall-culprit--charge (agent-repl--now))
-    (setq agent-repl-stall-culprit--current key)
+  (let ((outer zettel-workspace-stall-culprit--current))
+    (zettel-workspace-stall-culprit--charge (zettel-workspace--now))
+    (setq zettel-workspace-stall-culprit--current key)
     (unwind-protect (apply fn args)
-      (agent-repl-stall-culprit--charge (agent-repl--now))
-      (setq agent-repl-stall-culprit--current outer))))
+      (zettel-workspace-stall-culprit--charge (zettel-workspace--now))
+      (setq zettel-workspace-stall-culprit--current outer))))
 
-(defun agent-repl-stall-culprit-cost (fn &rest args)
+(defun zettel-workspace-stall-culprit-cost (fn &rest args)
   "Run FN on ARGS; answer (VALUE . COST), VALUE what FN answers.
 COST is the plist (:elapsed-ms MS :allocated-kb KB): the call's wall-clock
 milliseconds to a tenth and the whole kilobytes it allocated, read from the
 same counters a unit is charged by, so a collection inside the call takes
 nothing off it."
-  (let* ((start (agent-repl--now))
-         (from (agent-repl-stall-culprit--allocated))
+  (let* ((start (zettel-workspace--now))
+         (from (zettel-workspace-stall-culprit--allocated))
          (value (apply fn args)))
     (cons value
-          (list :elapsed-ms (/ (round (* 10000 (- (agent-repl--now) start))) 10.0)
-                :allocated-kb (/ (- (agent-repl-stall-culprit--allocated) from) 1024)))))
+          (list :elapsed-ms (/ (round (* 10000 (- (zettel-workspace--now) start))) 10.0)
+                :allocated-kb (/ (- (zettel-workspace-stall-culprit--allocated) from) 1024)))))
 
-(defun agent-repl-stall-culprit-wrap (source method fn)
+(defun zettel-workspace-stall-culprit-wrap (source method fn)
   "Answer FN timed as a unit of SOURCE named by rpc METHOD.
 SOURCE is `process-filter' or `process-sentinel': connect.el wraps each
 daemon connection's filter and sentinel with it."
   (let ((key (cons source method)))
-    (lambda (&rest args) (apply #'agent-repl-stall-culprit-run key fn args))))
+    (lambda (&rest args) (apply #'zettel-workspace-stall-culprit-run key fn args))))
 
-(defun agent-repl-stall-culprit--function-name (fn)
+(defun zettel-workspace-stall-culprit--function-name (fn)
   "Answer FN's name for a unit key: its symbol, or `:anonymous'."
   (if (and fn (symbolp fn)) fn :anonymous))
 
-(defun agent-repl-stall-culprit--around-timer (handler timer)
+(defun zettel-workspace-stall-culprit--around-timer (handler timer)
   "Run HANDLER on TIMER as a unit named by the timer's function."
-  (agent-repl-stall-culprit-run
-   (cons 'timer (agent-repl-stall-culprit--function-name (timer--function timer)))
+  (zettel-workspace-stall-culprit-run
+   (cons 'timer (zettel-workspace-stall-culprit--function-name (timer--function timer)))
    handler timer))
 
-(defun agent-repl-stall-culprit--around-command (execute cmd &rest args)
+(defun zettel-workspace-stall-culprit--around-command (execute cmd &rest args)
   "Run EXECUTE on CMD and ARGS as a unit named by the command."
-  (apply #'agent-repl-stall-culprit-run
-         (cons 'command (agent-repl-stall-culprit--function-name cmd))
+  (apply #'zettel-workspace-stall-culprit-run
+         (cons 'command (zettel-workspace-stall-culprit--function-name cmd))
          execute cmd args))
 
-(defun agent-repl-stall-culprit--minibuffer-entered ()
+(defun zettel-workspace-stall-culprit--minibuffer-entered ()
   "Suspend the current unit while a minibuffer waits for a person."
-  (agent-repl-stall-culprit--charge (agent-repl--now))
-  (push agent-repl-stall-culprit--current agent-repl-stall-culprit--suspended)
-  (setq agent-repl-stall-culprit--current :idle))
+  (zettel-workspace-stall-culprit--charge (zettel-workspace--now))
+  (push zettel-workspace-stall-culprit--current zettel-workspace-stall-culprit--suspended)
+  (setq zettel-workspace-stall-culprit--current :idle))
 
-(defun agent-repl-stall-culprit--minibuffer-exited ()
+(defun zettel-workspace-stall-culprit--minibuffer-exited ()
   "Resume the unit the minibuffer suspended."
-  (agent-repl-stall-culprit--charge (agent-repl--now))
-  (setq agent-repl-stall-culprit--current (pop agent-repl-stall-culprit--suspended)))
+  (zettel-workspace-stall-culprit--charge (zettel-workspace--now))
+  (setq zettel-workspace-stall-culprit--current (pop zettel-workspace-stall-culprit--suspended)))
 
-(defun agent-repl-stall-culprit-reset (now)
+(defun zettel-workspace-stall-culprit-reset (now)
   "Open a new window at NOW, forgetting the last one."
-  (agent-repl-stall-culprit--charge now)
-  (setq agent-repl-stall-culprit--window nil
-        agent-repl-stall-culprit--gc-at gc-elapsed))
+  (zettel-workspace-stall-culprit--charge now)
+  (setq zettel-workspace-stall-culprit--window nil
+        zettel-workspace-stall-culprit--gc-at gc-elapsed))
 
-(defun agent-repl-stall-culprit--culprit (key)
+(defun zettel-workspace-stall-culprit--culprit (key)
   "Answer the culprit plist of candidate KEY."
   (pcase (car key)
     ((or 'timer 'command) (list :source (car key) :function (cdr key)))
     ((or 'process-filter 'process-sentinel) (list :source (car key) :method (cdr key)))
     (source (list :source source))))
 
-(defun agent-repl-stall-culprit-take (now stall)
+(defun zettel-workspace-stall-culprit-take (now stall)
   "Answer the culprit of a STALL seconds long ending at NOW; open a new window.
 The answer is a plist: `:culprit', the culprit for
-`agent-repl-wire-encode-editor-stall-culprit'; `:ran', the seconds it ran;
+`zettel-workspace-wire-encode-editor-stall-culprit'; `:ran', the seconds it ran;
 `:timed', the seconds every timed unit ran together; `:gc', the seconds
 garbage collection ran."
-  (agent-repl-stall-culprit--charge now)
-  (let* ((window agent-repl-stall-culprit--window)
+  (zettel-workspace-stall-culprit--charge now)
+  (let* ((window zettel-workspace-stall-culprit--window)
          (timed (apply #'+ 0.0 (mapcar #'cdr window)))
-         (gc (- gc-elapsed agent-repl-stall-culprit--gc-at))
+         (gc (- gc-elapsed zettel-workspace-stall-culprit--gc-at))
          (best (cons '(unattributed) (max 0.0 (- stall timed)))))
     (dolist (candidate (cons (cons '(garbage-collection) gc) window))
       (when (> (cdr candidate) (cdr best))
         (setq best candidate)))
-    (agent-repl-stall-culprit-reset now)
-    (list :culprit (agent-repl-stall-culprit--culprit (car best))
+    (zettel-workspace-stall-culprit-reset now)
+    (list :culprit (zettel-workspace-stall-culprit--culprit (car best))
           :ran (cdr best) :timed timed :gc gc)))
 
-(setq agent-repl-stall-culprit--allocated-at (agent-repl-stall-culprit--allocated))
-(agent-repl--register-timer
+(setq zettel-workspace-stall-culprit--allocated-at (zettel-workspace-stall-culprit--allocated))
+(zettel-workspace--register-timer
  :allocation-report
- (run-at-time agent-repl-stall-culprit-report-interval agent-repl-stall-culprit-report-interval
-              #'agent-repl-stall-culprit-report-allocations))
+ (run-at-time zettel-workspace-stall-culprit-report-interval zettel-workspace-stall-culprit-report-interval
+              #'zettel-workspace-stall-culprit-report-allocations))
 
-(advice-add 'timer-event-handler :around #'agent-repl-stall-culprit--around-timer)
-(advice-add 'command-execute :around #'agent-repl-stall-culprit--around-command)
-(add-hook 'minibuffer-setup-hook #'agent-repl-stall-culprit--minibuffer-entered)
-(add-hook 'minibuffer-exit-hook #'agent-repl-stall-culprit--minibuffer-exited)
+(advice-add 'timer-event-handler :around #'zettel-workspace-stall-culprit--around-timer)
+(advice-add 'command-execute :around #'zettel-workspace-stall-culprit--around-command)
+(add-hook 'minibuffer-setup-hook #'zettel-workspace-stall-culprit--minibuffer-entered)
+(add-hook 'minibuffer-exit-hook #'zettel-workspace-stall-culprit--minibuffer-exited)
 
 (provide 'stall-culprit)
 

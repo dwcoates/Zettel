@@ -3,7 +3,7 @@
  *
  * BOTH DIRECTIONS: every scenario's golden matches its drive byte for byte, and
  * the goldens directory holds a golden for no scenario the table does not
- * drive. `AGENT_REPL_SCENARIO_GOLDENS_WRITE=1` rewrites them instead.
+ * drive. `ZETTEL_SCENARIO_GOLDENS_WRITE=1` rewrites them instead.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";

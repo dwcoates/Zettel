@@ -8,7 +8,7 @@ Recently Merged's "(K today)". From here on, documentation calls that list
 the OPEN WORKSPACES SECTION of the sidebar.
 
 The shapes follow the nearest precedents (`frontend.v1.RosterBacklogSection`,
-`agentrepl.v1.SidebarViewBacklog`), as `backlogged-workspaces.md` did.
+`zettel.v1.SidebarViewBacklog`), as `backlogged-workspaces.md` did.
 
 ## Landed changes
 
@@ -33,9 +33,9 @@ The shapes follow the nearest precedents (`frontend.v1.RosterBacklogSection`,
   nested family rows included, a folded section's included. That is the number
   a person arrives at by counting the section's entries.
 
-### `agentrepl.v1.SidebarViewFoldSection.open`
+### `zettel.v1.SidebarViewFoldSection.open`
 
-- WHAT: a `agentrepl.v1.SidebarViewOpen` arm on the fold's section oneof.
+- WHAT: a `zettel.v1.SidebarViewOpen` arm on the fold's section oneof.
 - Stored on the `sidebar_view` singleton as `open_folded` (layout 46, additive).
 
 ### `frontend.v1.RosterRowWhen.turn_running` / `.no_turn_running`

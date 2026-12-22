@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // A PROMPT IS HELD FOR A COLD GATE IF AND ONLY IF THE GATE STANDS (owner

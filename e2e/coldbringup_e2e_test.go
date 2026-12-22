@@ -25,11 +25,11 @@
 package e2e
 
 import (
-	"agentrepl/e2e/kit/stack"
 	"strings"
 	"testing"
+	"zettel/e2e/kit/stack"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 )
 
 // cbuStoreOpenRefusals is every `unknown_agent` refusal the REAL store logged

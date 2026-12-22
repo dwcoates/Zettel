@@ -7,12 +7,12 @@ import (
 	"io/fs"
 	"os"
 
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/wsm"
 )
 
 // Resolve turns a client's echoed WorkspaceRef into a workspace. It keys on
@@ -86,7 +86,7 @@ func sidebarRegistry(log dlog.Logger, arrangement wsm.Arrangement, tasks []wsm.T
 // A REPOSITORY THAT IS NOT THERE IS NOT A PLACE TO WORK. The roster's
 // repository sections are also the CREATE TARGETS -- `SPC TAB n' reads its
 // repository straight out of them (lisp/verbs.el's
-// `agent-repl-verbs--read-repository') -- and nothing ever forgets a
+// `zettel-workspace-verbs--read-repository') -- and nothing ever forgets a
 // repository row, so a repository whose tree has been deleted stayed in the
 // picker for the life of the registry. Two repositories with the same base
 // name then draw the SAME label, one of them dead, and choosing the label

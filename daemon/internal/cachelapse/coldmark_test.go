@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // overdue is a visible workspace whose last turn ended more than an interval

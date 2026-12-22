@@ -3,7 +3,7 @@
 // (`@chesscom/cee-web-widget`), at the place in the turn where the agent asked
 // for it (conversation.v1.AgentChessBoard).
 //
-// agent-repl ONLY RENDERS THE WIDGET. It reads no chess data: the daemon asks
+// Zettel ONLY RENDERS THE WIDGET. It reads no chess data: the daemon asks
 // the CEE CLI's webapp backend (cee-webapp) for the widget's data, the webapp
 // mounts the widget from it verbatim, and a square the reader clicks is
 // answered by the daemon asking cee-webapp again and handing the answer back
@@ -35,7 +35,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file frontend/v1/chess_board.proto.
  */
 export const file_frontend_v1_chess_board: GenFile = /*@__PURE__*/
-  fileDesc("Ch1mcm9udGVuZC92MS9jaGVzc19ib2FyZC5wcm90bxILZnJvbnRlbmQudjEi+wEKDkZlZWRDaGVzc0JvYXJkEjMKB2hlYWRpbmcYASABKAsyIi5mcm9udGVuZC52MS5GZWVkQ2hlc3NCb2FyZEhlYWRpbmcSOQoJcHJlcGFyaW5nGAIgASgLMiQuZnJvbnRlbmQudjEuRmVlZENoZXNzQm9hcmRQcmVwYXJpbmdIABI9Cgt1bmF2YWlsYWJsZRgDIAEoCzImLmZyb250ZW5kLnYxLkZlZWRDaGVzc0JvYXJkVW5hdmFpbGFibGVIABIxCgVyZWFkeRgEIAEoCzIgLmZyb250ZW5kLnYxLkZlZWRDaGVzc0JvYXJkUmVhZHlIAEIHCgVzdGF0ZSIlChVGZWVkQ2hlc3NCb2FyZEhlYWRpbmcSDAoEdGV4dBgBIAEoCSJRChdGZWVkQ2hlc3NCb2FyZFByZXBhcmluZxI2CgRzdGVwGAEgASgLMiguZnJvbnRlbmQudjEuRmVlZENoZXNzQm9hcmRQcmVwYXJpbmdTdGVwIisKG0ZlZWRDaGVzc0JvYXJkUHJlcGFyaW5nU3RlcBIMCgR0ZXh0GAEgASgJIlkKGUZlZWRDaGVzc0JvYXJkVW5hdmFpbGFibGUSPAoGcmVhc29uGAEgASgLMiwuZnJvbnRlbmQudjEuRmVlZENoZXNzQm9hcmRVbmF2YWlsYWJsZVJlYXNvbiIvCh9GZWVkQ2hlc3NCb2FyZFVuYXZhaWxhYmxlUmVhc29uEgwKBHRleHQYASABKAki+wEKE0ZlZWRDaGVzc0JvYXJkUmVhZHkSMQoGd2lkZ2V0GAEgASgLMiEuZnJvbnRlbmQudjEuRmVlZENoZXNzQm9hcmRXaWRnZXQSMQoGYnVuZGxlGAIgASgLMiEuZnJvbnRlbmQudjEuRmVlZENoZXNzQm9hcmRCdW5kbGUSPAoMc3F1YXJlX3Rva2VuGAMgASgLMiYuZnJvbnRlbmQudjEuRmVlZENoZXNzQm9hcmRTcXVhcmVUb2tlbhJACg5zdGFydF9wb3NpdGlvbhgEIAEoCzIoLmZyb250ZW5kLnYxLkZlZWRDaGVzc0JvYXJkU3RhcnRQb3NpdGlvbiIxChtGZWVkQ2hlc3NCb2FyZFN0YXJ0UG9zaXRpb24SEgoKZ2FtZV9wb2ludBgBIAEoAyIuChRGZWVkQ2hlc3NCb2FyZFdpZGdldBIWCg5jZWVfd2ViX3dpZGdldBgBIAEoDCJCChRGZWVkQ2hlc3NCb2FyZEJ1bmRsZRISCgpzY3JpcHRfdXJsGAEgASgJEhYKDnN0eWxlc2hlZXRfdXJsGAIgASgJIioKGUZlZWRDaGVzc0JvYXJkU3F1YXJlVG9rZW4SDQoFdmFsdWUYASABKAlCKFomYWdlbnRyZXBsL3Byb3RvL2Zyb250ZW5kL3YxO2Zyb250ZW5kdjFiBnByb3RvMw");
+  fileDesc("Ch1mcm9udGVuZC92MS9jaGVzc19ib2FyZC5wcm90bxILZnJvbnRlbmQudjEi+wEKDkZlZWRDaGVzc0JvYXJkEjMKB2hlYWRpbmcYASABKAsyIi5mcm9udGVuZC52MS5GZWVkQ2hlc3NCb2FyZEhlYWRpbmcSOQoJcHJlcGFyaW5nGAIgASgLMiQuZnJvbnRlbmQudjEuRmVlZENoZXNzQm9hcmRQcmVwYXJpbmdIABI9Cgt1bmF2YWlsYWJsZRgDIAEoCzImLmZyb250ZW5kLnYxLkZlZWRDaGVzc0JvYXJkVW5hdmFpbGFibGVIABIxCgVyZWFkeRgEIAEoCzIgLmZyb250ZW5kLnYxLkZlZWRDaGVzc0JvYXJkUmVhZHlIAEIHCgVzdGF0ZSIlChVGZWVkQ2hlc3NCb2FyZEhlYWRpbmcSDAoEdGV4dBgBIAEoCSJRChdGZWVkQ2hlc3NCb2FyZFByZXBhcmluZxI2CgRzdGVwGAEgASgLMiguZnJvbnRlbmQudjEuRmVlZENoZXNzQm9hcmRQcmVwYXJpbmdTdGVwIisKG0ZlZWRDaGVzc0JvYXJkUHJlcGFyaW5nU3RlcBIMCgR0ZXh0GAEgASgJIlkKGUZlZWRDaGVzc0JvYXJkVW5hdmFpbGFibGUSPAoGcmVhc29uGAEgASgLMiwuZnJvbnRlbmQudjEuRmVlZENoZXNzQm9hcmRVbmF2YWlsYWJsZVJlYXNvbiIvCh9GZWVkQ2hlc3NCb2FyZFVuYXZhaWxhYmxlUmVhc29uEgwKBHRleHQYASABKAki+wEKE0ZlZWRDaGVzc0JvYXJkUmVhZHkSMQoGd2lkZ2V0GAEgASgLMiEuZnJvbnRlbmQudjEuRmVlZENoZXNzQm9hcmRXaWRnZXQSMQoGYnVuZGxlGAIgASgLMiEuZnJvbnRlbmQudjEuRmVlZENoZXNzQm9hcmRCdW5kbGUSPAoMc3F1YXJlX3Rva2VuGAMgASgLMiYuZnJvbnRlbmQudjEuRmVlZENoZXNzQm9hcmRTcXVhcmVUb2tlbhJACg5zdGFydF9wb3NpdGlvbhgEIAEoCzIoLmZyb250ZW5kLnYxLkZlZWRDaGVzc0JvYXJkU3RhcnRQb3NpdGlvbiIxChtGZWVkQ2hlc3NCb2FyZFN0YXJ0UG9zaXRpb24SEgoKZ2FtZV9wb2ludBgBIAEoAyIuChRGZWVkQ2hlc3NCb2FyZFdpZGdldBIWCg5jZWVfd2ViX3dpZGdldBgBIAEoDCJCChRGZWVkQ2hlc3NCb2FyZEJ1bmRsZRISCgpzY3JpcHRfdXJsGAEgASgJEhYKDnN0eWxlc2hlZXRfdXJsGAIgASgJIioKGUZlZWRDaGVzc0JvYXJkU3F1YXJlVG9rZW4SDQoFdmFsdWUYASABKAlCJVojemV0dGVsL3Byb3RvL2Zyb250ZW5kL3YxO2Zyb250ZW5kdjFiBnByb3RvMw");
 
 /**
  * The chess board bubble. The daemon re-publishes it, under the same row id,
@@ -282,7 +282,7 @@ export type FeedChessBoardWidget = Message<"frontend.v1.FeedChessBoardWidget"> &
    * as cee-webapp's `GetCeeWebWidget` answered it.
    *
    * UNTYPED BY NECESSITY: the schema is the CEE CLI's, in another repository,
-   * and agent-repl relays the message without reading it; the widget's own
+   * and Zettel relays the message without reading it; the widget's own
    * host contract takes these bytes. A client hands them to the widget
    * unchanged and never decodes them.
    *
@@ -299,7 +299,7 @@ export const FeedChessBoardWidgetSchema: GenMessage<FeedChessBoardWidget> = /*@_
   messageDesc(file_frontend_v1_chess_board, 8);
 
 /**
- * The widget bundle's two files, served by the agent-repl daemon from the
+ * The widget bundle's two files, served by the Zettel daemon from the
  * widget build it made. Both URLs are paths on the daemon's own origin and
  * carry the build's stamp, so a rebuilt widget is a new URL and a page never
  * keeps running a stale module.
@@ -333,7 +333,7 @@ export const FeedChessBoardBundleSchema: GenMessage<FeedChessBoardBundle> = /*@_
 /**
  * THE BOARD'S ECHO TOKEN: minted by the daemon from the board's CEE session,
  * carried on the ready board, and handed back unchanged on every square click
- * (agentrepl.v1.InspectChessBoardSquareRequest.board). Opaque: a client
+ * (zettel.v1.InspectChessBoardSquareRequest.board). Opaque: a client
  * never parses or constructs one.
  *
  * @generated from message frontend.v1.FeedChessBoardSquareToken

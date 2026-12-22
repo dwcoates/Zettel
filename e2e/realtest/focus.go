@@ -25,8 +25,8 @@ import (
 //
 // So the focus edge is read from the same place the product reads it:
 // `frame-focus-state` over every live frame, which is exactly what
-// `agent-repl--emacs-focused-p` (lisp/notifications.el) scans and therefore
-// exactly what `agent-repl--webview-precreate-hold-p` is holding on. If that
+// `zettel-workspace--emacs-focused-p` (lisp/notifications.el) scans and therefore
+// exactly what `zettel-workspace--webview-precreate-hold-p` is holding on. If that
 // says unfocused while the driver believes it activated Emacs, the activation
 // was declined and no amount of waiting will drain the queue.
 //
@@ -85,7 +85,7 @@ func (f FocusReading) Describe() string {
 
 // emacsFocusForm is the probe, and it MIRRORS THE PRODUCT'S OWN PREDICATE.
 //
-// `agent-repl--emacs-focused-p` scans `frame-focus-state` across every live
+// `zettel-workspace--emacs-focused-p` scans `frame-focus-state` across every live
 // frame rather than the selected one, and the pre-creation hold is built on
 // that answer. Asking a different question — the selected frame, the window
 // server's idea of frontmost — would let the harness call a focus edge real on

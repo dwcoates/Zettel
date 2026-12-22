@@ -38,13 +38,13 @@ import (
 	"path/filepath"
 	"time"
 
-	"agent-repld/internal/clock"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/sweepguard"
-	"agent-repld/internal/wsrecord"
-	"agentrepl/logging/logsite"
+	"zettel/internal/clock"
+	"zettel/internal/dlog"
+	"zettel/internal/gitclient"
+	"zettel/internal/ids"
+	"zettel/internal/sweepguard"
+	"zettel/internal/wsrecord"
+	"zettel/logging/logsite"
 )
 
 // The records this package writes.
@@ -765,7 +765,7 @@ func (s *repoSweep) expire(ctx context.Context, wt gitclient.Worktree, admin str
 	default:
 		panic("worktreereap: a worktree was expired under no rule")
 	}
-	message := fmt.Sprintf("agent-repl: %s (branch %q, head %s) preserved before its removal: %s", wt.Dir, wt.Branch, wt.Head, why)
+	message := fmt.Sprintf("zettel: %s (branch %q, head %s) preserved before its removal: %s", wt.Dir, wt.Branch, wt.Head, why)
 	taken := &s.report.Expired
 	if rule == expiryForced {
 		taken = &s.report.Forced

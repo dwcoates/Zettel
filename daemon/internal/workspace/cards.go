@@ -1,13 +1,13 @@
 package workspace
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/resolve/topbar"
-	"agent-repld/internal/sessionwatcher"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/feed"
+	"zettel/internal/resolve/topbar"
+	"zettel/internal/sessionwatcher"
 )
 
 // THE SERVED-CARD RECORD.

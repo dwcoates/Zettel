@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"time"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 
 	_ "modernc.org/sqlite"
 )

@@ -4,9 +4,9 @@
 // durable in its store; the next poll reads them.
 //
 // THE DAEMON'S PASSTHROUGH. The daemon answers the agent API's
-// agentrepl.v1 rpc of the same name by resolving the caller's references
+// zettel.v1 rpc of the same name by resolving the caller's references
 // and calling this one. The request carries only what the daemon resolved;
-// the response MIRRORS agentrepl.v1's response message for message, field
+// the response MIRRORS zettel.v1's response message for message, field
 // for field, so the daemon translates it on the wire.
 
 syntax = "proto3";
@@ -16,7 +16,7 @@ package watcher.v1;
 import "watcher/v1/slack_reactions.proto";
 import "watcher/v1/workspace.proto";
 
-option go_package = "agentrepl/proto/watcher/v1;watcherv1";
+option go_package = "zettel/proto/watcher/v1;watcherv1";
 
 // One resolved change to the reaction initiator's settings: the daemon has
 // resolved a repository named by directory to its id.

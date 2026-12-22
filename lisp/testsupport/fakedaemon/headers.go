@@ -18,7 +18,7 @@ import (
 
 type headersKey struct{}
 
-// withHeaderCapture carries each agentrepl.v1 request's headers to `record'
+// withHeaderCapture carries each zettel.v1 request's headers to `record'
 // through the request context.  It reads only; the handler is untouched.
 func withHeaderCapture(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

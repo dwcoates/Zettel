@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/wsm"
 )
 
 func TestLinkedTreeOf(t *testing.T) {

@@ -10,31 +10,31 @@ import {
   OpenWorkspaceResponseSchema,
   OpenWorkspaceLockHolderUnavailableSchema,
   OpenWorkspaceVendorStartFailedSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_workspace_pb";
 import {
   KillWorkspaceErrorSchema,
   KillWorkspaceResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_kill_workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_kill_workspace_pb";
 import {
   SetWorkspaceBackloggedErrorSchema,
   SetWorkspaceBackloggedResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_workspace_backlogged_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_backlogged_pb";
 import {
   FinishWorkspaceErrorSchema,
   FinishWorkspaceResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_finish_workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
 import {
   RestartWorkspaceErrorSchema,
   RestartWorkspaceResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_restart_workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_restart_workspace_pb";
 import {
   SelectInEditorErrorSchema,
   SelectInEditorResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_select_in_editor_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
 import {
   SetWorkspacePriorityErrorSchema,
   SetWorkspacePriorityResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_workspace_priority_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_priority_pb";
 import { FeedIdSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { LockHolderFailureSchema } from "../../../proto/gen/ts/conversation/v1/session_pb";
@@ -295,8 +295,8 @@ const CAUSE_FILL: Readonly<Record<string, Record<string, unknown>>> = {
     failure: { binary: "/b/shim-lock", how: { case: "exited", value: { code: 1, stderr: "EACCES" } } },
   },
   uncommittedChanges: { dir: "/w/seven", detail: "M a.go" },
-  noDeployConfig: { path: "/r/.agent-repl/deploy.yaml" },
-  deployConfigInvalid: { path: "/r/.agent-repl/deploy.yaml", detail: "pre_deploy is required" },
+  noDeployConfig: { path: "/r/.zettel/deploy.yaml" },
+  deployConfigInvalid: { path: "/r/.zettel/deploy.yaml", detail: "pre_deploy is required" },
   briefMissing: { detail: "the workspace-merge-revert brief is unreadable" },
   hasOpenChildren: { parent: { id: "p", dir: "/w/parent" }, children: [{ id: "c", dir: "/w/child" }] },
   parentNotOpen: { parent: { id: "p", dir: "/w/parent" }, state: { case: "backlogged", value: {} } },

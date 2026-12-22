@@ -16,12 +16,12 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/internal/kernelevent"
+	"zettel/integration/grantedclock"
+	"zettel/internal/kernelevent"
 
 	"google.golang.org/protobuf/proto"
 )

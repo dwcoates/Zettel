@@ -4,7 +4,7 @@
 
 ;; ONE WEB VIEW PER PAGE (owner ruling, 2026-12-14).  Every loaded
 ;; workspace page is an xwidget of its own, in a WebKit web content process
-;; of its own (`agent-repl--webhost-views'), so a page's memory ends with its
+;; of its own (`zettel-workspace--webhost-views'), so a page's memory ends with its
 ;; process when the page unloads.  Until then every page was an iframe of
 ;; one host web view: after about 1400 page loads that one process held
 ;; 1.2GB with one page loaded, above WebKit's memory-pressure line, and its
@@ -15,7 +15,7 @@
 ;; no window, and a frozen page woke and replayed everything it missed on
 ;; the switch to it (0.7 to 2.6s, measured 2026-10-12).  So each view is
 ;; attached, hidden, to the frame's window the moment it is created
-;; (`agent-repl--webhost-attach', zettel-emacs's `xwidget-webkit-attach-hidden'),
+;; (`zettel-workspace--webhost-attach', zettel-emacs's `xwidget-webkit-attach-hidden'),
 ;; and again whenever a window change leaves it in none: an attached view
 ;; runs as visible, at 60 frames a second (measured 2026-12-14), so a page
 ;; not shown pauses its own animations and rendering
@@ -26,7 +26,7 @@
 ;; owner stamp and its place in the workspace's window layout.  It is a
 ;; SLOT: one character displaying an xwidget, the workspace's own page once
 ;; that page has drawn, and the webhost's CHROME VIEW while it has none
-;; (`agent-repl-webhost-slot-xwidget').  A switch is a window showing
+;; (`zettel-workspace-webhost-slot-xwidget').  A switch is a window showing
 ;; another slot.  Each page view's own buffer is hidden (its name starts
 ;; with a space) and refuses to be killed by anything but this module.
 ;;
@@ -38,11 +38,11 @@
 ;; EMACS OWNS THE DESIRED STATE AND THE VIEWS.  Which pages exist (and at
 ;; which URL), which one is shown, and the gates' height and each page's held
 ;; ingress are recorded here.  A page says hello when it boots and is handed
-;; everything it should know (`agent-repl--webhost-send-state'); a call made
+;; everything it should know (`zettel-workspace--webhost-send-state'); a call made
 ;; before its script has started is queued ON THE PAGE and run when it
 ;; starts (webapp/src/host/embed.ts), so no call is lost to timing.  A page
 ;; speaks to Emacs only through its view's script messages
-;; (`agent-repl--webhost-on-page-message'), and Emacs mirrors the facts it
+;; (`zettel-workspace--webhost-on-page-message'), and Emacs mirrors the facts it
 ;; pushes (its drawn conversation, its selection, its held highlight).
 ;;
 ;; EVERY CALL IS ANSWERED, AND THE ANSWER IS LOGGED.  The chrome view's and
@@ -59,228 +59,230 @@
 (require 'json)
 (require 'url-parse)
 
-(declare-function agent-repl-persistent-wifi-quiet-p "persistent-wifi" ())
-(declare-function agent-repl-sidebar-view-set-quiet "sidebar-view" (quiet))
-(defvar agent-repl-persistent-wifi-quiet-functions)
-(declare-function agent-repl-host-report-page-unloading "host" (ws on-reported on-not-reported))
-(declare-function agent-repl--kill-buffer-unasked "core" (buf))
-(declare-function agent-repl--now-unix-ms "agent-repl-core" ())
-(declare-function agent-repl-host-ref "host" (ws))
-(declare-function agent-repl-link-live "daemon-link" ())
-(declare-function agent-repl-link-successor "daemon-link" ())
-(declare-function agent-repl-connect-connection-address "connect" (conn))
-(declare-function agent-repl--frontend-make-webview-buffer "frontend" (url))
-(declare-function agent-repl-dividers-fix-fringes "dividers" (buf width))
-(declare-function agent-repl--frontend-owned-widget "frontend" (buf))
-(defvar agent-repl--owning-workspace)
-(declare-function agent-repl--frontend-webview-execute-script-value "frontend" (xw script callback))
-(declare-function agent-repl--frontend-webview-navigate-widget "frontend" (xwidget uri))
-(declare-function agent-repl--frontend-webview-uri "frontend" (xwidget))
-(declare-function agent-repl--frontend-resize-widget "frontend" (xw width height))
-(declare-function agent-repl--frontend-slot-display "frontend" (buf xw))
-(declare-function agent-repl--frontend-attach-hidden "frontend" (xw window))
-(declare-function agent-repl--frontend-webview-process-id "frontend" (xw))
-(declare-function agent-repl--frontend-widget-view-window "frontend" (xw))
-(declare-function agent-repl--frontend-delete-dead-views "frontend" (xw))
-(declare-function agent-repl--ws-get "workspace" (ws key))
-(declare-function agent-repl-page-report-restate "page-report" (ws))
-(declare-function agent-repl--frontend-kill-webview "frontend" (buf))
-(declare-function agent-repl-frontend-webview-url "frontend" (ws))
-(declare-function agent-repl--ws-by-ref-id "workspace" (id))
-(declare-function agent-repl-page-unload-wanted-p "page-unload" (ws))
-(declare-function agent-repl-page-unload-note-shown "page-unload" (ws))
-(declare-function agent-repl-roster-drawn-tab-order "roster" ())
-(declare-function agent-repl--ws-current-name "workspace" ())
-(declare-function agent-repl-sidebar-view-mark-shown "sidebar-view" (id))
-(declare-function agent-repl-sidebar-view-follow-daemon "sidebar-view" (origin))
-(declare-function agent-repl-sidebar-view-set-log-level "sidebar-view" (level until-ms))
-(declare-function agent-repl-sidebar-view-focus-moved "sidebar-view" (cause))
-(declare-function agent-repl-sidebar-view-navigate "sidebar-view" (conn))
-(declare-function agent-repl-sidebar-view-kill "sidebar-view" ())
+(declare-function zettel-workspace-persistent-wifi-quiet-p "persistent-wifi" ())
+(declare-function zettel-workspace-sidebar-view-set-quiet "sidebar-view" (quiet))
+(defvar zettel-workspace-persistent-wifi-quiet-functions)
+(declare-function zettel-workspace-host-report-page-unloading "host" (ws on-reported on-not-reported))
+(declare-function zettel-workspace--kill-buffer-unasked "core" (buf))
+(declare-function zettel-workspace--now-unix-ms "zettel-workspace-core" ())
+(declare-function zettel-workspace-host-ref "host" (ws))
+(declare-function zettel-workspace-link-live "daemon-link" ())
+(declare-function zettel-workspace-link-successor "daemon-link" ())
+(declare-function zettel-workspace-connect-connection-address "connect" (conn))
+(declare-function zettel-workspace--frontend-make-webview-buffer "frontend" (url))
+(declare-function zettel-workspace-dividers-fix-fringes "dividers" (buf width))
+(declare-function zettel-workspace--frontend-owned-widget "frontend" (buf))
+(defvar zettel-workspace--owning-workspace)
+(declare-function zettel-workspace--frontend-webview-execute-script-value "frontend" (xw script callback))
+(declare-function zettel-workspace--frontend-webview-navigate-widget "frontend" (xwidget uri))
+(declare-function zettel-workspace--frontend-webview-uri "frontend" (xwidget))
+(declare-function zettel-workspace--frontend-resize-widget "frontend" (xw width height))
+(declare-function zettel-workspace--frontend-slot-display "frontend" (buf xw))
+(declare-function zettel-workspace--frontend-attach-hidden "frontend" (xw window))
+(declare-function zettel-workspace--frontend-webview-process-id "frontend" (xw))
+(declare-function zettel-workspace--frontend-widget-view-window "frontend" (xw))
+(declare-function zettel-workspace--frontend-delete-dead-views "frontend" (xw))
+(declare-function zettel-workspace--ws-get "workspace" (ws key))
+(declare-function zettel-workspace-page-report-restate "page-report" (ws))
+(declare-function zettel-workspace--frontend-kill-webview "frontend" (buf))
+(declare-function zettel-workspace-frontend-webview-url "frontend" (ws))
+(declare-function zettel-workspace--ws-by-ref-id "workspace" (id))
+(declare-function zettel-workspace-page-unload-wanted-p "page-unload" (ws))
+(declare-function zettel-workspace-page-unload-note-shown "page-unload" (ws))
+(declare-function zettel-workspace-roster-drawn-tab-order "roster" ())
+(declare-function zettel-workspace--ws-current-name "workspace" ())
+(declare-function zettel-workspace-sidebar-view-mark-shown "sidebar-view" (id))
+(declare-function zettel-workspace-sidebar-view-follow-daemon "sidebar-view" (origin))
+(declare-function zettel-workspace-sidebar-view-set-log-level "sidebar-view" (level until-ms))
+(declare-function zettel-workspace-sidebar-view-focus-moved "sidebar-view" (cause))
+(declare-function zettel-workspace-sidebar-view-navigate "sidebar-view" (conn))
+(declare-function zettel-workspace-sidebar-view-kill "sidebar-view" ())
 (declare-function xwidget-get "xwidget" (xwidget propname))
 (declare-function xwidget-put "xwidget" (xwidget propname value))
 
 ;; The reasons a held page may carry are page-report.el's, which loads after
 ;; this file; they are read only when a page's reason is asked for.
-(defvar agent-repl-page-report-held-reasons)
+(defvar zettel-workspace-page-report-held-reasons)
 
 (defvar xwidget-webkit-buffer-name-format)
-(defvar agent-repl-frontend-webview-mode)
+(defvar zettel-workspace-frontend-webview-mode)
 
-(defconst agent-repl-webhost-buffer-name " *agent-webview-host*"
+(defconst zettel-workspace-webhost-buffer-name " *agent-webview-host*"
   "The host's buffer.  The leading space hides it from buffer lists, and it
 matches no workspace buffer pattern, so no panel machinery mistakes it for a
 workspace's own.")
 
-(defconst agent-repl--webhost-central
-  '(:agent-repl-central "the web view host spans every workspace")
+(defconst zettel-workspace--webhost-central
+  '(:zettel-workspace-central "the web view host spans every workspace")
   "The log scope of a host record that names no workspace.")
 
 ;;;; ---- Desired state ---------------------------------------------------------
 
-(defvar agent-repl-webhost-page-removed-functions nil
+(defvar zettel-workspace-webhost-page-removed-functions nil
   "Functions called with WS each time the host drops a page it held for WS.
-Every drop of a page comes through `agent-repl-webhost-remove', so a
+Every drop of a page comes through `zettel-workspace-webhost-remove', so a
 caller that relied on the page drawing hears here that it never will.")
 
-(defvar agent-repl--webhost-pages (make-hash-table :test #'equal)
+(defvar zettel-workspace--webhost-pages (make-hash-table :test #'equal)
   "Workspace id -> its held page, (:url URL :why WHY), deferred or not.
 What the host should hold.  URL is where the page is held; WHY is the
-reason it was loaded for \(`agent-repl-page-report-load-reasons').  A
+reason it was loaded for \(`zettel-workspace-page-report-load-reasons').  A
 DEFERRED page is held but was not handed to the host since its last reload:
-it is handed over when it is shown (`agent-repl--webhost-replay').
+it is handed over when it is shown (`zettel-workspace--webhost-replay').
 THE REASON LIVES WITH THE PAGE, so no page is held without one: a
 restatement reads it here
-\(`agent-repl-page-report-restate'), whatever connection asks.")
+\(`zettel-workspace-page-report-restate'), whatever connection asks.")
 
-(defun agent-repl--webhost-page-url (id)
+(defun zettel-workspace--webhost-page-url (id)
   "The URL page ID is held at, or nil when no page is held for ID."
-  (plist-get (gethash id agent-repl--webhost-pages) :url))
+  (plist-get (gethash id zettel-workspace--webhost-pages) :url))
 
-(defvar agent-repl--webhost-held-back (make-hash-table :test #'equal)
+(defvar zettel-workspace--webhost-held-back (make-hash-table :test #'equal)
   "Workspace id -> its dir, for each page held back until the user asks.
 A cold-gated workspace\='s page is not loaded when it is shown
-\(`agent-repl-page-unload-note-shown'): the host draws a load button in
+\(`zettel-workspace-page-unload-note-shown'): the host draws a load button in
 its place (webapp/src/host/load-button.ts), whose click reaches Emacs as
 the host stream\='s `load_page_requested'.  The dir completes the
 workspace ref the button\='s call names.  Holding the page drops the
 entry, as does removing it.")
 
-(defvar agent-repl--webhost-shown nil
+(defvar zettel-workspace--webhost-shown nil
   "The workspace id whose page is shown, or nil.")
 
-(defvar agent-repl--webhost-views)
-(defvar agent-repl--webhost-incoming)
+(defvar zettel-workspace--webhost-views)
+(defvar zettel-workspace--webhost-incoming)
 
-(defconst agent-repl--webhost-channel "agent-repl-host"
+(defconst zettel-workspace--webhost-channel "zettel-workspace-host"
   "The tag every message of the page protocol carries.
 As webapp/src/host/protocol.ts names it.")
 
-(defvar agent-repl--webhost-chrome-selection nil
+(defvar zettel-workspace--webhost-chrome-selection nil
   "What the chrome view last said it holds selected: (:text TEXT :focused BOOL).")
 
-(defvar agent-repl--webhost-gate-height nil
+(defvar zettel-workspace--webhost-gate-height nil
   "The PIXELS every cold gate takes, border included, or nil before it is told.
 ONE HEIGHT FOR EVERY WORKSPACE, the composer's own
-\(`agent-repl-window-sync-gate-height').  Replayed to the chrome view when it
+(`zettel-workspace-window-sync-gate-height').  Replayed to the chrome view when
+it
 loads, and to a page when it says hello.")
 
-(defvar agent-repl--webhost-gates-admitted (make-hash-table :test #'equal)
+(defvar zettel-workspace--webhost-gates-admitted (make-hash-table :test #'equal)
   "The id of each workspace whose gate may be drawn -> t.
-Written only by `agent-repl-webhost-set-gate-admitted'.  Kept while the
+Written only by `zettel-workspace-webhost-set-gate-admitted'.  Kept while the
 workspace\='s page is unloaded: the chrome view draws the gate of a
 workspace with no page (webapp/src/host/gate.ts).  Every id is replayed to
 the chrome view when it loads, and to its page when it says hello.")
 
-(defvar agent-repl--webhost-daemon-origin nil
+(defvar zettel-workspace--webhost-daemon-origin nil
   "The daemon origin the host's own calls were last pointed at, or nil.
 Nil until a handover first moves them; a host load starts on the daemon
 that served it.")
 
-(defvar agent-repl--webhost-reloaded-for-call nil
+(defvar zettel-workspace--webhost-reloaded-for-call nil
   "The host URL a reload for an unknown call last loaded, or nil.
 A host loaded from that URL that still lacks a call is not stale: the
 daemon serves a webapp older than this elisp, which no reload fixes.")
 
-(defvar agent-repl--webhost-predates-reload-pending nil
+(defvar zettel-workspace--webhost-predates-reload-pending nil
   "Non-nil from a reload for an unknown call until the reloaded host loads.
 Answers that arrive meanwhile come from the document being left, which was
 already found stale, so they ask for nothing more.")
 
-(defvar agent-repl--webhost-sidebar-offset 0
+(defvar zettel-workspace--webhost-sidebar-offset 0
   "How far below a page's window top the sidebar's window content starts,
-in pixels, as last measured (`agent-repl-sidebar-view-tell-offset').
+in pixels, as last measured (`zettel-workspace-sidebar-view-tell-offset').
 Handed to each page on its hello.")
 
-(defvar agent-repl--webhost-held-ingress (make-hash-table :test #'equal)
+(defvar zettel-workspace--webhost-held-ingress (make-hash-table :test #'equal)
   "Workspace id -> the vector of its held-prompt ingress entries the page draws
-while it cannot reach the daemon (`agent-repl-webhost-set-held-ingress').")
+while it cannot reach the daemon (`zettel-workspace-webhost-set-held-ingress').")
 
-(defvar agent-repl--webhost-log-level nil
+(defvar zettel-workspace--webhost-log-level nil
   "The log level window the chrome view and every page record at, or nil: a
 cons \(LEVEL . UNTIL-MS), LEVEL a symbol and UNTIL-MS the window's end in
 epoch milliseconds.  Handed to every view that loads before it ends.")
 
-(defvar agent-repl--webhost-reload-timer nil
+(defvar zettel-workspace--webhost-reload-timer nil
   "The pending webapp reload of a rollout burst, or nil.")
 
-(defvar agent-repl--webhost-build nil
+(defvar zettel-workspace--webhost-build nil
   "The webapp build a deploy last reloaded the host onto, or nil.
 Nil too after any other reload, whose build nobody named
-\(`agent-repl-webhost-reload-onto').")
+\(`zettel-workspace-webhost-reload-onto').")
 
-(defvar agent-repl--webhost-url nil
+(defvar zettel-workspace--webhost-url nil
   "The URL the host was last loaded at, which names the daemon it talks to.
 A handover moves the host's calls off it without a reload
-\(`agent-repl-webhost-follow-daemon').")
+\(`zettel-workspace-webhost-follow-daemon').")
 
-(defvar agent-repl--webhost-killing nil
+(defvar zettel-workspace--webhost-killing nil
   "Non-nil only while this module itself kills the host buffer.")
 
 ;;;; ---- The chrome view ---------------------------------------------------------
 
-(defvar agent-repl--webhost-buffer nil
+(defvar zettel-workspace--webhost-buffer nil
   "The host's buffer, held by identity: the one this module created.
 A buffer that merely carries the host's name is not the host.")
 
-(defun agent-repl-webhost-buffer ()
+(defun zettel-workspace-webhost-buffer ()
   "Return the live chrome view's buffer, or nil."
-  (and (buffer-live-p agent-repl--webhost-buffer) agent-repl--webhost-buffer))
+  (and (buffer-live-p zettel-workspace--webhost-buffer) zettel-workspace--webhost-buffer))
 
-(defun agent-repl-webhost-xwidget ()
+(defun zettel-workspace-webhost-xwidget ()
   "Return the chrome view's live xwidget, or nil when there is none.
-The xwidget its buffer owns (`agent-repl--frontend-owned-widget'): a host
+The xwidget its buffer owns (`zettel-workspace--frontend-owned-widget'): a host
 read through its display spec was lost when a slot's kill blanked that
 spec, and was created again, the last one left alive (2026-12-15: 23
 chrome views, each with its web content process)."
-  (when-let ((buf (agent-repl-webhost-buffer)))
-    (agent-repl--frontend-owned-widget buf)))
+  (when-let ((buf (zettel-workspace-webhost-buffer)))
+    (zettel-workspace--frontend-owned-widget buf)))
 
-(defun agent-repl-webhost-origin (conn)
+(defun zettel-workspace-webhost-origin (conn)
   "Return the host page's origin on CONN's daemon.
   http://host.localhost:<daemon port>
 The host page is the webapp's own bundle, served by the daemon like a
 workspace's page, at a host name of its own so its loads share no
 connection budget with any workspace's page (frontend.el's page origin)."
-  (let* ((address (and conn (agent-repl-connect-connection-address conn)))
+  (let* ((address (and conn (zettel-workspace-connect-connection-address conn)))
          (port (and address (string-match ":\\([0-9]+\\)\\'" address)
                     (match-string 1 address))))
     (unless port
-      (error "agent-repl: the web view host has no daemon address to load from (address=%S)" address))
+      (error "zettel: the web view host has no daemon address to load from (address=%S)" address))
     (format "http://host.localhost:%s" port)))
 
-(defun agent-repl-webhost-url (conn)
+(defun zettel-workspace-webhost-url (conn)
   "Return the host page's URL on CONN's daemon.
   http://host.localhost:<daemon port>/?host=1"
-  (concat (agent-repl-webhost-origin conn) "/?host=1"))
+  (concat (zettel-workspace-webhost-origin conn) "/?host=1"))
 
-(defvar agent-repl--webhost-reload-generation 0
+(defvar zettel-workspace--webhost-reload-generation 0
   "How many times this Emacs has reloaded the host since it created it.
-THE HOST'S RELOAD GENERATION (agentrepl.v1.WebhostPage.reload_generation):
-0 at the host\='s creation, raised by every load of the host after it
-\=(`agent-repl--webhost-load').  The sidebar reloads with the host and loads
+THE HOST'S RELOAD GENERATION (zettel.v1.WebhostPage.reload_generation):
+0 at the host='s creation, raised by every load of the host after it
+=(`zettel-workspace--webhost-load').  The sidebar reloads with the host and
+loads
 at the same generation.  Each document reads it off its URL
-\=(`agent-repl-webhost-document-url') and states it on its page stream, so
+=(`zettel-workspace-webhost-document-url') and states it on its page stream, so
 the daemon can tell a host that has not reloaded yet from one that reloaded
 and still runs another webapp.")
 
-(defun agent-repl-webhost-document-url (url)
+(defun zettel-workspace-webhost-document-url (url)
   "Return URL, a host or sidebar page URL, at the host\='s reload generation.
 Every load of either document goes through here, so each document states
 the generation it was loaded at."
-  (format "%s&reload=%d" url agent-repl--webhost-reload-generation))
+  (format "%s&reload=%d" url zettel-workspace--webhost-reload-generation))
 
-(defun agent-repl--webhost-load (xw)
+(defun zettel-workspace--webhost-load (xw)
   "Load the host XW at its URL again, one reload generation later."
-  (setq agent-repl--webhost-reload-generation (1+ agent-repl--webhost-reload-generation))
-  (agent-repl--info agent-repl--webhost-central "elisp.webhost.load generation={generation}"
-                    :generation agent-repl--webhost-reload-generation)
-  (agent-repl--frontend-webview-navigate-widget xw (agent-repl-webhost-document-url agent-repl--webhost-url)))
+  (setq zettel-workspace--webhost-reload-generation (1+ zettel-workspace--webhost-reload-generation))
+  (zettel-workspace--info zettel-workspace--webhost-central "elisp.webhost.load generation={generation}"
+                    :generation zettel-workspace--webhost-reload-generation)
+  (zettel-workspace--frontend-webview-navigate-widget xw (zettel-workspace-webhost-document-url zettel-workspace--webhost-url)))
 
-(defun agent-repl-webhost-daemon-conn ()
+(defun zettel-webhost-daemon-conn ()
   "Return the connection to the daemon the host and the sidebar belong on, or nil.
 THE NEWEST DAEMON THE LINK KNOWS: the accepted successor during a
-handover, else the live primary (`agent-repl-link-live').  The host and
+handover, else the live primary (`zettel-workspace-link-live').  The host and
 the sidebar are daemon-wide, like the roster (roster.el), so they follow
 the link and never a workspace\='s own connection.  Mid-handover the
 workspaces are split across the daemon being left and its successor, and
@@ -289,22 +291,23 @@ the host used to follow whichever one\='s page reloaded last: on
 sidebar at a daemon that had exited 240ms before, and every stream it
 held failed for four seconds.  Every load and move of the host and the
 sidebar is decided here.  Nil only when no link stands."
-  (or (agent-repl-link-successor) (agent-repl-link-live)))
+  (or (zettel-workspace-link-successor) (zettel-workspace-link-live)))
 
-(defun agent-repl--webhost-refuse-kill ()
+(defun zettel-workspace--webhost-refuse-kill ()
   "Keep the host buffer alive against every kill but this module's own.
 On `kill-buffer-query-functions' in the host buffer only: a perspective that
 kills its buffers would otherwise take every workspace's page with it.
 The refusal is by design, so it is recorded at info, never warn."
-  (or agent-repl--webhost-killing
+  (or zettel-workspace--webhost-killing
       (progn
-        (agent-repl--info agent-repl--webhost-central
+        (zettel-workspace--info zettel-workspace--webhost-central
                           "elisp.webhost.kill-refused command={command}" :command (prin1-to-string this-command))
         nil)))
 
-(defun agent-repl--webhost-on-load (event-type)
+(defun zettel-workspace--webhost-on-load (event-type)
   "Replay the desired state when the host's EVENT-TYPE is `load-changed'.
-At the load's finish the host's boot is read (`agent-repl--webview-on-finish').
+At the load's finish the host's boot is read
+(`zettel-workspace--webview-on-finish').
 ONE REPLAY PER DOCUMENT, when it is committed.  A navigation reports
 `load-started', `load-committed' and `load-finished' (and a redirect),
 and a replay at each ran it three times per load (2026-10-17).  A call
@@ -316,48 +319,50 @@ The stage rides only the event itself, as `xwidget-webkit-callback'
 reads it, so it is read here off `last-input-event' rather than passed."
   (when (eq event-type 'load-changed)
     (let ((status (nth 3 last-input-event)))
-      (agent-repl--info agent-repl--webhost-central "elisp.webhost.load-changed status={status} pages={pages} shown={shown}"
-                        :status status :pages (hash-table-count agent-repl--webhost-pages) :shown agent-repl--webhost-shown)
-      (agent-repl--webview-on-commit
-       status agent-repl--webhost-url (agent-repl--webhost-current-uri)
-       #'agent-repl--webhost-take-back
+      (zettel-workspace--info zettel-workspace--webhost-central "elisp.webhost.load-changed status={status} pages={pages} shown={shown}"
+                        :status status :pages (hash-table-count zettel-workspace--webhost-pages) :shown zettel-workspace--webhost-shown)
+      (zettel-workspace--webview-on-commit
+       status zettel-workspace--webhost-url (zettel-workspace--webhost-current-uri)
+       #'zettel-workspace--webhost-take-back
        (lambda ()
          ;; From here on every answer is the new document's.
-         (setq agent-repl--webhost-predates-reload-pending nil)
-         (agent-repl--webhost-replay)))
-      (agent-repl--webview-on-finish
-       status agent-repl--webhost-url (agent-repl--webhost-current-uri) (agent-repl-webhost-xwidget)
-       "agentReplHost" 'agent-repl--webhost-on-boot))))
+         (setq zettel-workspace--webhost-predates-reload-pending nil)
+         (zettel-workspace--webhost-replay)))
+      (zettel-workspace--webview-on-finish
+       status zettel-workspace--webhost-url (zettel-workspace--webhost-current-uri) (zettel-workspace-webhost-xwidget)
+       "zettelHost" 'zettel-workspace--webhost-on-boot))))
 
-(defun agent-repl--webview-on-commit (status own-url uri take-back replay)
+(defun zettel-workspace--webview-on-commit (status own-url uri take-back replay)
   "Act on one load stage STATUS of a web view loaded at OWN-URL, now showing URI.
-ONE REPLAY PER DOCUMENT, at `load-committed' (`agent-repl--webhost-on-load'),
+ONE REPLAY PER DOCUMENT, at `load-committed'
+(`zettel-workspace--webhost-on-load'),
 and never into the blank document WebKit commits ahead of the first load
-\(`agent-repl--webhost-blank-uri-p').  A committed URI off OWN-URL's origin
+(`zettel-workspace--webhost-blank-uri-p').  A committed URI off OWN-URL's origin
 is an outward link that navigated the whole view, handed to TAKE-BACK;
 anything else is the view's own page, which REPLAY hands its state.  Every
 other stage does nothing."
-  (when (and (equal status "load-committed") (not (agent-repl--webhost-blank-uri-p uri)))
-    (if-let ((strayed (agent-repl--webview-strayed-uri own-url uri)))
+  (when (and (equal status "load-committed") (not (zettel-workspace--webhost-blank-uri-p uri)))
+    (if-let ((strayed (zettel-workspace--webview-strayed-uri own-url uri)))
         (funcall take-back strayed)
       (funcall replay))))
 
-(defun agent-repl--webview-boot-script (global)
+(defun zettel-workspace--webview-boot-script (global)
   "The script answering whether the page defining GLOBAL started, and its errors.
 The errors are the page\='s earliest ones.
 GLOBAL names the object the page hands Emacs once it has started
-\(`agentReplHost', `agentReplSidebar').  `hooked' is false for a page from
+\(`zettelHost', `zettelSidebar').  `hooked' is false for a page from
 a build before the error hook (webapp/index.html), which has kept none."
   (format (concat "JSON.stringify({started:!!window.%s,"
-                  "hooked:Array.isArray(window.__agentReplPageErrors),"
-                  "errors:Array.isArray(window.__agentReplPageErrors)?window.__agentReplPageErrors:[]})")
+                  "hooked:Array.isArray(window.__zettelPageErrors),"
+                  "errors:Array.isArray(window.__zettelPageErrors)?window.__zettelPageErrors:[]})")
           global))
 
-(defun agent-repl--webview-on-finish (status own-url uri xw global callback)
+(defun zettel-workspace--webview-on-finish (status own-url uri xw global callback)
   "Read the boot of the page XW finished loading at URI, when it is its own.
 At STATUS `load-finished' of the view's own page (not WebKit's blank
 document, not a site off OWN-URL's origin) the page is asked whether it
-started, as GLOBAL says, and what it threw (`agent-repl--webview-boot-script');
+started, as GLOBAL says, and what it threw
+(`zettel-workspace--webview-boot-script');
 the answer goes to CALLBACK, a symbol (the read channel's crash invariant).
 Every other stage does nothing.
 
@@ -369,35 +374,35 @@ first line with nothing recorded anywhere.  Its earliest errors are kept on
 the page (webapp/index.html) and read here."
   (when (and xw
              (equal status "load-finished")
-             (not (agent-repl--webhost-blank-uri-p uri))
-             (not (agent-repl--webview-strayed-uri own-url uri)))
-    (agent-repl--frontend-webview-execute-script-value xw (agent-repl--webview-boot-script global) callback)))
+             (not (zettel-workspace--webhost-blank-uri-p uri))
+             (not (zettel-workspace--webview-strayed-uri own-url uri)))
+    (zettel-workspace--frontend-webview-execute-script-value xw (zettel-workspace--webview-boot-script global) callback)))
 
-(defun agent-repl--webview-record-boot (scope view raw)
-  "Record VIEW's RAW answer to `agent-repl--webview-boot-script' under SCOPE.
+(defun zettel-workspace--webview-record-boot (scope view raw)
+  "Record VIEW's RAW answer to `zettel-workspace--webview-boot-script' under SCOPE.
 An error the page kept is an ERROR, naming every one: a page that threw
 while booting is a defect.  Otherwise whether the page has started is
 recorded at INFO: its code arrives by a dynamic import, which can settle
 after the load, and its own records say how it went from there.  VIEW
 names the web view in the record (`host', `sidebar')."
   (condition-case err
-      (let* ((state (agent-repl-webhost-parse-answer raw))
+      (let* ((state (zettel-workspace-webhost-parse-answer raw))
              (errors (plist-get state :errors)))
         (if errors
-            (agent-repl--error scope "elisp.webview.boot-errors view={view} started={started} errors={errors}"
+            (zettel-workspace--error scope "elisp.webview.boot-errors view={view} started={started} errors={errors}"
                                :view view :started (plist-get state :started) :errors (prin1-to-string errors))
-          (agent-repl--info scope "elisp.webview.boot-state view={view} started={started} hooked={hooked}"
+          (zettel-workspace--info scope "elisp.webview.boot-state view={view} started={started} hooked={hooked}"
                             :view view :started (plist-get state :started) :hooked (plist-get state :hooked))))
     (error
-     (agent-repl--error scope "elisp.webview.boot-unreadable view={view} raw={raw} error={error}" :view view :raw (prin1-to-string raw) :error (prin1-to-string err)))))
+     (zettel-workspace--error scope "elisp.webview.boot-unreadable view={view} raw={raw} error={error}" :view view :raw (prin1-to-string raw) :error (prin1-to-string err)))))
 
-(defun agent-repl--webhost-on-boot (raw)
-  "Record the host's RAW boot answer (`agent-repl--webview-record-boot').
+(defun zettel-workspace--webhost-on-boot (raw)
+  "Record the host's RAW boot answer (`zettel-workspace--webview-record-boot').
 Called BY SYMBOL from the read channel
-\(`agent-repl--frontend-webview-read-script')."
-  (agent-repl--webview-record-boot agent-repl--webhost-central "host" raw))
+\(`zettel-workspace--frontend-webview-read-script')."
+  (zettel-workspace--webview-record-boot zettel-workspace--webhost-central "host" raw))
 
-(defun agent-repl--webhost-blank-uri-p (uri)
+(defun zettel-workspace--webhost-blank-uri-p (uri)
   "Return non-nil when URI is the blank document a web view holds before a load.
 WebKit commits `about:blank' ahead of the host's first navigation (and the
 host's page is not that document), so the commit is neither an outward link
@@ -407,12 +412,12 @@ page load still in flight, and the host's page never attached (2026-10-29,
 into.  The host's own page commits after it."
   (equal uri "about:blank"))
 
-(defun agent-repl--webhost-current-uri ()
+(defun zettel-workspace--webhost-current-uri ()
   "Return the URI the host's main frame shows, or nil when there is no host."
-  (when-let ((xw (agent-repl-webhost-xwidget)))
+  (when-let ((xw (zettel-workspace-webhost-xwidget)))
     (xwidget-webkit-uri xw)))
 
-(defun agent-repl--webview-strayed-uri (own-url uri)
+(defun zettel-workspace--webview-strayed-uri (own-url uri)
   "Return URI when a web view loaded at OWN-URL committed it outside its origin.
 Each of Emacs's web views (the host, and the sidebar, sidebar-view.el) only
 ever loads its own page; any other origin is an outward link that navigated
@@ -424,12 +429,12 @@ OWN-URL's origin."
       (unless (or (string= uri origin) (string-prefix-p (concat origin "/") uri))
         uri))))
 
-(defun agent-repl--webhost-strayed-uri (uri)
+(defun zettel-workspace--webhost-strayed-uri (uri)
   "Return URI when the host committed it outside its own origin, else nil.
-The host only ever loads its own page (`agent-repl--webhost-url')."
-  (agent-repl--webview-strayed-uri agent-repl--webhost-url uri))
+The host only ever loads its own page (`zettel-workspace--webhost-url')."
+  (zettel-workspace--webview-strayed-uri zettel-workspace--webhost-url uri))
 
-(defun agent-repl--webhost-take-back (uri)
+(defun zettel-workspace--webhost-take-back (uri)
   "Navigate the host, which strayed to URI, back to its own page.
 AN OUTWARD LINK NEVER OPENS IN THE WEBVIEW (owner ruling, 2026-10-26 -- an
 intentional feature, do not change): every http(s) link opens in the Chrome
@@ -438,29 +443,29 @@ profile the workspace's login signs in as, through the daemon's OpenExternal
 every workspace's page with the site (2026-10-26, 17:06), so it is taken back
 at once and recorded at ERROR: the page that let the link through has a
 defect to fix, and the link itself was not opened."
-  (agent-repl--error agent-repl--webhost-central
+  (zettel-workspace--error zettel-workspace--webhost-central
                      "elisp.webhost.navigated-away uri={uri}: an outward link escaped the page's routing; the host is taken back and the link was not opened"
                      :uri uri)
-  (agent-repl--webhost-load (agent-repl-webhost-xwidget)))
+  (zettel-workspace--webhost-load (zettel-workspace-webhost-xwidget)))
 
-(defun agent-repl--webhost-callback (xwidget event-type)
+(defun zettel-workspace--webhost-callback (xwidget event-type)
   "The chrome view XWIDGET's `callback': its prior handler, then its own.
 A `load-changed' replays its state; a `script-message' is the chrome view
-speaking (`agent-repl--webhost-on-chrome-message').
+speaking (`zettel-workspace--webhost-on-chrome-message').
 INSTALLED BY NAME, never as a closure.  The xwidget keeps its callback for
 the session, so a closure installed on it is code a hot reload cannot
-reach: a closure calling `agent-repl--webhost-on-load' with one argument
+reach: a closure calling `zettel-workspace--webhost-on-load' with one argument
 broke when that function took two, and one calling it with two broke when
 it went back to one, every load signalling \"Wrong number of arguments\"
 and replaying nothing (2026-10-17).  By name, the host runs whatever this
 module's current definitions are, and the prior handler rides the xwidget's
-`agent-repl-prior-callback' property."
-  (agent-repl--webview-call-prior xwidget event-type)
+`zettel-workspace-prior-callback' property."
+  (zettel-workspace--webview-call-prior xwidget event-type)
   (if (eq event-type 'script-message)
-      (agent-repl--webhost-on-chrome-message (nth 3 last-input-event))
-    (agent-repl--webhost-on-load event-type)))
+      (zettel-workspace--webhost-on-chrome-message (nth 3 last-input-event))
+    (zettel-workspace--webhost-on-load event-type)))
 
-(defun agent-repl--webhost-script-message (raw view)
+(defun zettel-workspace--webhost-script-message (raw view)
   "RAW, a script message VIEW posted, as a plist; nil when it is not ours.
 VIEW names the posting web view in the records (\"chrome\", or a page's
 workspace id).  The one reader of every view's script messages: one that is
@@ -468,106 +473,108 @@ not JSON is recorded at ERROR, and one on no channel of the page protocol
 \(webapp/src/host/protocol.ts) at WARN."
   (let ((parsed (condition-case err
                      (if (stringp raw)
-                         (agent-repl-webhost-parse-answer raw)
+                         (zettel-workspace-webhost-parse-answer raw)
                        (error "a script message must be a string, got %S" raw))
                    (error
-                    (agent-repl--error agent-repl--webhost-central
+                    (zettel-workspace--error zettel-workspace--webhost-central
                                        "elisp.webhost.script-message-unreadable view={view} raw={raw} error={error}"
                                        :view view :raw (prin1-to-string raw) :error (prin1-to-string err))
                     nil))))
     (cond
      ((null parsed) nil)
-     ((equal (plist-get parsed :channel) agent-repl--webhost-channel) parsed)
+     ((equal (plist-get parsed :channel) zettel-workspace--webhost-channel) parsed)
      (t
-      (agent-repl--warn agent-repl--webhost-central
+      (zettel-workspace--warn zettel-workspace--webhost-central
                         "elisp.webhost.script-message-off-channel view={view} raw={raw}"
                         :view view :raw raw)
       nil))))
 
-(defun agent-repl--webhost-on-chrome-message (raw)
+(defun zettel-workspace--webhost-on-chrome-message (raw)
   "Take RAW, a message the chrome view posted (webapp/src/host/host.ts).
 `pressed': the reader pressed it, a click outside every page, which every
 page is told (`webhostPressed', webapp/src/webhost-pressed.ts).
 `selection': what it holds selected, mirrored for the copy keys."
-  (when-let ((told (agent-repl--webhost-script-message raw "chrome")))
+  (when-let ((told (zettel-workspace--webhost-script-message raw "chrome")))
     (pcase (plist-get told :kind)
       ("pressed"
-       (agent-repl--webhost-broadcast (agent-repl--webhost-message "webhostPressed")))
+       (zettel-workspace--webhost-broadcast (zettel-workspace--webhost-message "webhostPressed")))
       ("selection"
-       (setq agent-repl--webhost-chrome-selection
+       (setq zettel-workspace--webhost-chrome-selection
              (list :text (plist-get told :text) :focused (plist-get told :focused))))
       (kind
-       (agent-repl--info agent-repl--webhost-central
+       (zettel-workspace--info zettel-workspace--webhost-central
                          "elisp.webhost.chrome-message-unknown kind={kind}" :kind kind)))))
 
-(defun agent-repl--webview-call-prior (xwidget event-type)
+(defun zettel-workspace--webview-call-prior (xwidget event-type)
   "Hand EVENT-TYPE to the handler XWIDGET had before Emacs's own wrapped it.
 Every one of Emacs's web views wraps its xwidget's `callback' by name
-\(`agent-repl--webview-watch-load'), keeping the prior handler on the
-xwidget's `agent-repl-prior-callback' property; the webkit machinery still
+\(`zettel-workspace--webview-watch-load'), keeping the prior handler on the
+xwidget's `zettel-workspace-prior-callback' property; the webkit machinery still
 gets every event through it."
-  (let ((prior (xwidget-get xwidget 'agent-repl-prior-callback)))
+  (let ((prior (xwidget-get xwidget 'zettel-workspace-prior-callback)))
     (when (functionp prior) (funcall prior xwidget event-type))))
 
-(defun agent-repl--webview-watch-load (xw callback)
+(defun zettel-workspace--webview-watch-load (xw callback)
   "Make XW's events reach CALLBACK, a symbol, keeping its own handler.
 The xwidget event handler calls the widget's `callback' property, so the
 existing one is WRAPPED rather than replaced: it is kept on
-`agent-repl-prior-callback' for CALLBACK to hand on
-\(`agent-repl--webview-call-prior').  CALLBACK is installed BY NAME, never as
-a closure, so a hot reload reaches it (`agent-repl--webhost-callback')."
-  (xwidget-put xw 'agent-repl-prior-callback (xwidget-get xw 'callback))
+`zettel-workspace-prior-callback' for CALLBACK to hand on
+(`zettel-workspace--webview-call-prior').  CALLBACK is installed BY NAME, never
+as
+a closure, so a hot reload reaches it (`zettel-workspace--webhost-callback')."
+  (xwidget-put xw 'zettel-workspace-prior-callback (xwidget-get xw 'callback))
   (xwidget-put xw 'callback callback))
 
-(defun agent-repl--webhost-watch-load (xw)
+(defun zettel-workspace--webhost-watch-load (xw)
   "Make XW replay the desired state on every load, keeping its own handler.
 The xwidget event handler calls the widget's `callback' property, so the
 existing one is WRAPPED rather than replaced: the webkit machinery still gets
-every event it needs.  The wrapper is `agent-repl--webhost-callback', by
+every event it needs.  The wrapper is `zettel-workspace--webhost-callback', by
 name (see that function)."
-  (agent-repl--webview-watch-load xw 'agent-repl--webhost-callback))
+  (zettel-workspace--webview-watch-load xw 'zettel-workspace--webhost-callback))
 
-(defun agent-repl--webhost-rewatch ()
-  "Put the live host's callback back on `agent-repl--webhost-callback'.
+(defun zettel-workspace--webhost-rewatch ()
+  "Put the live host's callback back on `zettel-workspace--webhost-callback'.
 Run each time this file loads, so a hot reload heals a host that an
-earlier build wrapped in a closure (see `agent-repl--webhost-callback').  That
+earlier build wrapped in a closure (see `zettel-workspace--webhost-callback'). 
+That
 closure held the creator's handler, `xwidget-webkit-callback' (the host is
-created with no handler of its own, `agent-repl-webhost-ensure'), so that
+created with no handler of its own, `zettel-workspace-webhost-ensure'), so that
 handler is the prior one again."
-  (when-let ((xw (agent-repl-webhost-xwidget)))
+  (when-let ((xw (zettel-workspace-webhost-xwidget)))
     (let ((installed (xwidget-get xw 'callback)))
-      (unless (eq installed 'agent-repl--webhost-callback)
-        (xwidget-put xw 'agent-repl-prior-callback 'xwidget-webkit-callback)
-        (xwidget-put xw 'callback 'agent-repl--webhost-callback)
-        (agent-repl--info agent-repl--webhost-central "elisp.webhost.rewatched replaced={replaced}"
+      (unless (eq installed 'zettel-workspace--webhost-callback)
+        (xwidget-put xw 'zettel-workspace-prior-callback 'xwidget-webkit-callback)
+        (xwidget-put xw 'callback 'zettel-workspace--webhost-callback)
+        (zettel-workspace--info zettel-workspace--webhost-central "elisp.webhost.rewatched replaced={replaced}"
                           :replaced (if (symbolp installed) installed (type-of installed)))))))
 
-(defun agent-repl-webhost-ensure ()
+(defun zettel-workspace-webhost-ensure ()
   "Return the chrome view's live xwidget, creating it if needed.
-It is created on the daemon it belongs on (`agent-repl-webhost-daemon-conn'),
+It is created on the daemon it belongs on (`zettel-webhost-daemon-conn'),
 once, and lives for the session.  No window is touched: its buffer is never
 displayed itself; a workspace slot displays it while the workspace has no
-page drawn (`agent-repl-webhost-slot-xwidget')."
-  (or (agent-repl-webhost-xwidget)
-      (let* ((url (agent-repl-webhost-url (agent-repl-webhost-daemon-conn)))
+page drawn (`zettel-workspace-webhost-slot-xwidget')."
+  (or (zettel-workspace-webhost-xwidget)
+      (let* ((url (zettel-workspace-webhost-url (zettel-webhost-daemon-conn)))
              (buf (progn
                     ;; A NEW HOST STARTS AT GENERATION 0.
-                    (setq agent-repl--webhost-reload-generation 0)
-                    (agent-repl--webview-make-hidden
-                     (agent-repl-webhost-document-url url)
-                     agent-repl-webhost-buffer-name #'agent-repl--webhost-refuse-kill
+                    (setq zettel-workspace--webhost-reload-generation 0)
+                    (zettel-workspace--webview-make-hidden
+                     (zettel-workspace-webhost-document-url url)
+                     zettel-workspace-webhost-buffer-name #'zettel-workspace--webhost-refuse-kill
                      (lambda (buf)
-                       (let ((agent-repl--webhost-killing t))
-                         (agent-repl--frontend-kill-webview buf)))
+                       (let ((zettel-workspace--webhost-killing t))
+                         (zettel-workspace--frontend-kill-webview buf)))
                      "the webhost's chrome view")))
-             (xw (agent-repl--frontend-owned-widget buf)))
-        (setq agent-repl--webhost-buffer buf
-              agent-repl--webhost-url url)
-        (agent-repl--webhost-watch-load xw)
-        (agent-repl--info agent-repl--webhost-central "elisp.webhost.created url={url}" :url url)
+             (xw (zettel-workspace--frontend-owned-widget buf)))
+        (setq zettel-workspace--webhost-buffer buf
+              zettel-workspace--webhost-url url)
+        (zettel-workspace--webhost-watch-load xw)
+        (zettel-workspace--info zettel-workspace--webhost-central "elisp.webhost.created url={url}" :url url)
         xw)))
 
-(defun agent-repl--webview-make-hidden (url name refuse-kill kill what)
+(defun zettel-workspace--webview-make-hidden (url name refuse-kill kill what)
   "Create a hidden web view buffer NAME at URL, guarded by REFUSE-KILL.
 The shape every one of Emacs's own web views shares (the host, and the
 sidebar, sidebar-view.el): no window is touched, the buffer has no header or
@@ -575,38 +582,38 @@ mode line and no fringes (dividers.el), and REFUSE-KILL stands on its
 `kill-buffer-query-functions'.
 A buffer created without a live xwidget is killed through KILL, a function
 of the buffer, and signals an error naming WHAT.  Returns the buffer."
-  (let ((buf (save-window-excursion (agent-repl--frontend-make-webview-buffer url))))
+  (let ((buf (save-window-excursion (zettel-workspace--frontend-make-webview-buffer url))))
     (with-current-buffer buf
       (setq-local xwidget-webkit-buffer-name-format name)
       (setq-local header-line-format nil)
       (setq-local mode-line-format nil)
       (rename-buffer name t)
       (add-hook 'kill-buffer-query-functions refuse-kill nil t))
-    (agent-repl-dividers-fix-fringes buf 0)
-    (unless (agent-repl--frontend-owned-widget buf)
+    (zettel-workspace-dividers-fix-fringes buf 0)
+    (unless (zettel-workspace--frontend-owned-widget buf)
       (funcall kill buf)
-      (error "agent-repl: %s was created without a live xwidget" what))
+      (error "zettel: %s was created without a live xwidget" what))
     buf))
 
-(defun agent-repl-webhost-kill ()
+(defun zettel-workspace-webhost-kill ()
   "Kill the chrome view, every page view, and the sidebar."
   (let (ids)
-    (maphash (lambda (id _view) (push id ids)) agent-repl--webhost-views)
-    (dolist (id ids) (agent-repl--webhost-drop-views id "killed")))
-  (when-let ((buf (agent-repl-webhost-buffer)))
-    (let ((agent-repl--webhost-killing t))
-      (agent-repl--frontend-kill-webview buf))
-    (setq agent-repl--webhost-buffer nil
-          agent-repl--webhost-url nil)
-    (agent-repl-sidebar-view-kill)
-    (agent-repl--info agent-repl--webhost-central "elisp.webhost.killed")))
+    (maphash (lambda (id _view) (push id ids)) zettel-workspace--webhost-views)
+    (dolist (id ids) (zettel-workspace--webhost-drop-views id "killed")))
+  (when-let ((buf (zettel-workspace-webhost-buffer)))
+    (let ((zettel-workspace--webhost-killing t))
+      (zettel-workspace--frontend-kill-webview buf))
+    (setq zettel-workspace--webhost-buffer nil
+          zettel-workspace--webhost-url nil)
+    (zettel-workspace-sidebar-view-kill)
+    (zettel-workspace--info zettel-workspace--webhost-central "elisp.webhost.killed")))
 
 ;;;; ---- Calls -----------------------------------------------------------------
 
-(defun agent-repl--webview-script (global pending method args)
+(defun zettel-workspace--webview-script (global pending method args)
   "The script calling METHOD with ARGS on the page object at window.GLOBAL.
 Each of Emacs's own web views hands Emacs one such object (the host's
-`agentReplHost', the sidebar's `agentReplSidebar').  A call made before the
+`zettelHost', the sidebar's `zettelSidebar').  A call made before the
 page has started is queued on window.PENDING and run when it starts.
 Each of ARGS is JSON-encoded, so nothing is spliced into the script unquoted.
 A queued call answers `queued', naming the workspace id when the first of
@@ -625,50 +632,50 @@ The answer is always a string: a null answer is dropped without a callback."
                     "return JSON.stringify({op:%s,id:%s,outcome:\"queued\",notes:[]});})()")
             op call op id global pending pending op id)))
 
-(defun agent-repl--webhost-script (method &rest args)
+(defun zettel-workspace--webhost-script (method &rest args)
   "The script calling the host's METHOD with ARGS, queued until the host starts.
-See `agent-repl--webview-script'; an unknown call is handled by
-`agent-repl--webhost-answered'."
-  (agent-repl--webview-script "agentReplHost" "__agentReplHostPending" method args))
+See `zettel-workspace--webview-script'; an unknown call is handled by
+`zettel-workspace--webhost-answered'."
+  (zettel-workspace--webview-script "zettelHost" "__zettelHostPending" method args))
 
-(defun agent-repl--webhost-predates-call (op)
+(defun zettel-workspace--webhost-predates-call (op)
   "The host has no OP: it was loaded from a build older than this elisp.
 EMACS AND THE HOST SPEAK ONE PROTOCOL.  A host that predates a call Emacs
 makes is reloaded on the daemon it belongs on
-\(`agent-repl-webhost-daemon-conn'), never on the daemon a handover is
+\(`zettel-webhost-daemon-conn'), never on the daemon a handover is
 leaving.  One that still lacks the call after that reload is a daemon
 serving an older webapp than this elisp, an ERROR no reload heals."
-  (let* ((conn (agent-repl-webhost-daemon-conn))
-         (url (and conn (agent-repl-webhost-url conn))))
+  (let* ((conn (zettel-webhost-daemon-conn))
+         (url (and conn (zettel-workspace-webhost-url conn))))
     (cond
-     (agent-repl--webhost-predates-reload-pending
-      (agent-repl--info agent-repl--webhost-central
+     (zettel-workspace--webhost-predates-reload-pending
+      (zettel-workspace--info zettel-workspace--webhost-central
                         "elisp.webhost.predates-call op={op} action=none reason=reload-pending" :op op))
      ((null conn)
-      (agent-repl--warn agent-repl--webhost-central
+      (zettel-workspace--warn zettel-workspace--webhost-central
                         "elisp.webhost.predates-call op={op} action=none reason=no-link" :op op))
-     ((equal url agent-repl--webhost-reloaded-for-call)
-      (agent-repl--error agent-repl--webhost-central
+     ((equal url zettel-workspace--webhost-reloaded-for-call)
+      (zettel-workspace--error zettel-workspace--webhost-central
                          "elisp.webhost.predates-call op={op} action=none reason=served-webapp-predates-elisp url={url}"
                          :op op :url url))
      (t
-      (setq agent-repl--webhost-reloaded-for-call url
-            agent-repl--webhost-predates-reload-pending t)
-      (agent-repl--info agent-repl--webhost-central
+      (setq zettel-workspace--webhost-reloaded-for-call url
+            zettel-workspace--webhost-predates-reload-pending t)
+      (zettel-workspace--info zettel-workspace--webhost-central
                         "elisp.webhost.predates-call op={op} action=reload url={url}" :op op :url url)
-      (agent-repl-webhost-reload)))))
+      (zettel-workspace-webhost-reload)))))
 
-(defun agent-repl--webhost-ws-of (id)
+(defun zettel-workspace--webhost-ws-of (id)
   "The workspace whose ref id is ID, or nil when none is known by it."
-  (and (fboundp 'agent-repl--ws-by-ref-id) (agent-repl--ws-by-ref-id id)))
+  (and (fboundp 'zettel-workspace--ws-by-ref-id) (zettel-workspace--ws-by-ref-id id)))
 
-(defun agent-repl--webhost-answer-ws (answer)
+(defun zettel-workspace--webhost-answer-ws (answer)
   "The log scope for ANSWER: the workspace it names, or the central scope."
   (let ((id (plist-get answer :id)))
-    (or (and (stringp id) (agent-repl--webhost-ws-of id))
-        agent-repl--webhost-central)))
+    (or (and (stringp id) (zettel-workspace--webhost-ws-of id))
+        zettel-workspace--webhost-central)))
 
-(defun agent-repl--webhost-record-note (scope op note)
+(defun zettel-workspace--webhost-record-note (scope op note)
   "Record NOTE, which the host attached to its answer to OP, under SCOPE.
 NOTE is (:level LEVEL :text TEXT): LEVEL \"info\" for what a working host
 does (a page cooling, a page from another build mid-rollout) and \"warn\"
@@ -680,19 +687,19 @@ level this build does not know is an ERROR naming it, never dropped."
                      ((equal (plist-get note :level) "warn") 'warn))))
     (if level
         ;; One site for every note: its level tells a host's notes apart.
-        (agent-repl--log-at level scope "elisp.webhost.note op={op} note={note}"
+        (zettel-workspace--log-at level scope "elisp.webhost.note op={op} note={note}"
                             :op op :note (if (stringp note) note (plist-get note :text)))
-      (agent-repl--error scope "elisp.webhost.note-unknown-level op={op} note={note}"
+      (zettel-workspace--error scope "elisp.webhost.note-unknown-level op={op} note={note}"
                          :op op :note (prin1-to-string note)))))
 
-(defun agent-repl-webhost-parse-answer (raw)
+(defun zettel-workspace-webhost-parse-answer (raw)
   "The host\='s RAW answer to a call or a read, as a plist.
 JSON null and false read as nil, arrays as lists.  Signals when RAW is not
 JSON; every reader of a host answer parses it here."
   (json-parse-string raw :object-type 'plist :array-type 'list
                      :null-object nil :false-object nil))
 
-(defun agent-repl--webview-answered (raw prefix scope-of central predates)
+(defun zettel-workspace--webview-answered (raw prefix scope-of central predates)
   "Record RAW, one of Emacs's web views' answers to a call, and its notes.
 The one shape every view's answer takes (webapp/src/host/answers.ts): the
 call, its outcome and its notes are recorded under the scope SCOPE-OF answers
@@ -700,48 +707,48 @@ for the parsed answer, as PREFIX.answer; a view that lacks the call
 \(`unknown-call') is handed to PREDATES with the call's name; an answer that
 cannot be read is recorded at ERROR under CENTRAL as PREFIX.answer-unreadable."
   (condition-case err
-      (let* ((answer (agent-repl-webhost-parse-answer raw))
+      (let* ((answer (zettel-workspace-webhost-parse-answer raw))
              (scope (funcall scope-of answer))
              (op (plist-get answer :op)))
-        (agent-repl--log scope "{prefix}.answer op={op} id={id} outcome={outcome}"
+        (zettel-workspace--log scope "{prefix}.answer op={op} id={id} outcome={outcome}"
                          :prefix prefix :op op :id (plist-get answer :id) :outcome (plist-get answer :outcome))
         (when (equal (plist-get answer :outcome) "unknown-call")
           (funcall predates op))
         (dolist (note (plist-get answer :notes))
-          (agent-repl--webhost-record-note scope op note)))
+          (zettel-workspace--webhost-record-note scope op note)))
     (error
-     (agent-repl--error central "{prefix}.answer-unreadable raw={raw} error={error}" :prefix prefix :raw (prin1-to-string raw) :error (prin1-to-string err)))))
+     (zettel-workspace--error central "{prefix}.answer-unreadable raw={raw} error={error}" :prefix prefix :raw (prin1-to-string raw) :error (prin1-to-string err)))))
 
-(defun agent-repl--webhost-answered (raw)
+(defun zettel-workspace--webhost-answered (raw)
   "Record the host's RAW answer to a call, and every note it carries.
 The xwidget `javascript-callback' handler calls this BY SYMBOL: see
-`agent-repl--frontend-webview-read-script' for why a closure would crash."
-  (agent-repl--webview-answered raw "elisp.webhost" #'agent-repl--webhost-answer-ws
-                                agent-repl--webhost-central #'agent-repl--webhost-predates-call))
+`zettel-workspace--frontend-webview-read-script' for why a closure would crash."
+  (zettel-workspace--webview-answered raw "elisp.webhost" #'zettel-workspace--webhost-answer-ws
+                                zettel-workspace--webhost-central #'zettel-workspace--webhost-predates-call))
 
-(defun agent-repl--webhost-call (method &rest args)
+(defun zettel-workspace--webhost-call (method &rest args)
   "Call the host's METHOD with ARGS; non-nil when the call was sent.
 A call with no host to send it to sends nothing: the desired state it served
 is recorded by the caller and replayed when the host loads."
-  (if-let ((xw (agent-repl-webhost-xwidget)))
+  (if-let ((xw (zettel-workspace-webhost-xwidget)))
       (progn
-        (agent-repl--frontend-webview-execute-script-value
-         xw (apply #'agent-repl--webhost-script method args) 'agent-repl--webhost-answered)
+        (zettel-workspace--frontend-webview-execute-script-value
+         xw (apply #'zettel-workspace--webhost-script method args) 'zettel-workspace--webhost-answered)
         t)
-    (agent-repl--log agent-repl--webhost-central "elisp.webhost.call-skipped method={method} reason=no-host" :method method)
+    (zettel-workspace--log zettel-workspace--webhost-central "elisp.webhost.call-skipped method={method} reason=no-host" :method method)
     nil))
 
 ;;;; ---- Page views ------------------------------------------------------------
 ;;
-;; ONE XWIDGET PER LOADED PAGE.  Each held page (`agent-repl--webhost-pages')
+;; ONE XWIDGET PER LOADED PAGE.  Each held page (`zettel-workspace--webhost-pages')
 ;; that is not deferred has a view: a hidden buffer of its own holding the
 ;; page's xwidget at its URL, in a WebKit web content process of its own.
 ;; The workspace's slot displays that xwidget once the page has drawn
-;; (`agent-repl-webhost-slot-xwidget'), so a switch is a window showing
+;; (`zettel-workspace-webhost-slot-xwidget'), so a switch is a window showing
 ;; another buffer, and the page it shows is already live and drawn.
 
-(cl-defstruct (agent-repl-webhost-view
-               (:constructor agent-repl-webhost--view-create)
+(cl-defstruct (zettel-workspace-webhost-view
+               (:constructor zettel-workspace-webhost--view-create)
                (:copier nil))
   "One workspace page's web view, and what Emacs mirrors of it."
   id url buffer
@@ -760,18 +767,19 @@ is recorded by the caller and replayed when the host loads."
   ;; What its next hello's presence carries, then forgets.
   pending-switch pending-reload pending-downtime)
 
-(defvar agent-repl--webhost-views (make-hash-table :test #'equal)
-  "Workspace id -> its page's view (`agent-repl-webhost-view').")
+(defvar zettel-workspace--webhost-views (make-hash-table :test #'equal)
+  "Workspace id -> its page's view (`zettel-workspace-webhost-view').")
 
-(defvar agent-repl--webhost-incoming (make-hash-table :test #'equal)
+(defvar zettel-workspace--webhost-incoming (make-hash-table :test #'equal)
   "Workspace id -> the view replacing its shown page, until it draws.
 THE SHOWN PAGE STAYS ON SCREEN UNTIL ITS REPLACEMENT HAS DRAWN.  A page
 re-pointed while it is shown (a handover moving its workspace to the
 successor) loads in a view of its own, and the two change places when the
 replacement says it has drawn, so the person looking at the page never
-sees it blank.  The bound is `agent-repl-webhost-replacement-bound-seconds'.")
+sees it blank.  The bound is
+`zettel-workspace-webhost-replacement-bound-seconds'.")
 
-(defconst agent-repl-webhost-first-draw-bound-seconds 10
+(defconst zettel-workspace-webhost-first-draw-bound-seconds 10
   "How long a new page view may take to say it has drawn before its slot
 shows it as it is.  Until it draws, its slot shows the chrome view, which
 paints the background every page shares, so a page still booting never
@@ -779,7 +787,7 @@ flashes WebKit's white sheet; a page that never says so is recorded at
 WARN and shown.  The bound is the one the host held a page loading in turn
 to (`IN_TURN_BOUND_MS', 10s): a page boot to its conversation drawn.")
 
-(defconst agent-repl-webhost-replacement-bound-seconds 30
+(defconst zettel-workspace-webhost-replacement-bound-seconds 30
   "How long a shown page's replacement may take to say it has drawn before
 it is shown as it is.  A replacement is a handover's re-pointed page, so it
 draws only once the successor has adopted its workspace: the adoption from
@@ -788,79 +796,79 @@ of 2026-11-14 and 2026-11-15, the worst 13.6s, and the draw after it 1.0s
 \(2026-11-16 01:20).  30s is a little over twice the worst adoption and
 its draw.")
 
-(defconst agent-repl--webhost-page-view-loads
-  '(agent-repl--webhost-make-view agent-repl--webhost-reload-view agent-repl--webhost-take-page-back)
+(defconst zettel-workspace--webhost-page-view-loads
+  '(zettel-workspace--webhost-make-view zettel-workspace--webhost-reload-view zettel-workspace--webhost-take-page-back)
   "The functions that load a page view, each at its workspace's own URL.
 A page URL carries no reload generation, which only the chrome view's and
-the sidebar's documents state (`agent-repl-webhost-document-url').")
+the sidebar's documents state (`zettel-workspace-webhost-document-url').")
 
-(defconst agent-repl--webhost-page-buffer-prefix " *agent-page-"
+(defconst zettel-workspace--webhost-page-buffer-prefix " *agent-page-"
   "What every page view buffer's name starts with.")
 
-(defun agent-repl--webhost-page-buffer-name (id)
+(defun zettel-workspace--webhost-page-buffer-name (id)
   "The hidden buffer page ID's view lives in."
-  (format "%s%s*" agent-repl--webhost-page-buffer-prefix id))
+  (format "%s%s*" zettel-workspace--webhost-page-buffer-prefix id))
 
-(defun agent-repl--webhost-page-buffer-id (buf)
+(defun zettel-workspace--webhost-page-buffer-id (buf)
   "The page id page view buffer BUF is named for.
 A name `rename-buffer' made unique keeps the id before its suffix."
   (let ((name (buffer-name buf)))
-    (unless (string-match (concat "\\`" (regexp-quote agent-repl--webhost-page-buffer-prefix)
+    (unless (string-match (concat "\\`" (regexp-quote zettel-workspace--webhost-page-buffer-prefix)
                                   "\\([^*]+\\)\\*")
                           name)
-      (error "agent-repl webhost: %s is not a page view buffer" name))
+      (error "zettel webhost: %s is not a page view buffer" name))
     (match-string 1 name)))
 
-(defun agent-repl--webhost-refuse-page-kill ()
+(defun zettel-workspace--webhost-refuse-page-kill ()
   "Keep a page view's buffer alive against every kill but this module's own.
 A perspective that kills its buffers would otherwise end a page Emacs holds."
-  (or agent-repl--webhost-killing
+  (or zettel-workspace--webhost-killing
       (progn
-        (agent-repl--info agent-repl--webhost-central
+        (zettel-workspace--info zettel-workspace--webhost-central
                           "elisp.webhost.page-kill-refused buffer={buffer} command={command}"
                           :buffer (buffer-name) :command (prin1-to-string this-command))
         nil)))
 
-(defun agent-repl--webhost-view-xwidget (view)
+(defun zettel-workspace--webhost-view-xwidget (view)
   "VIEW's live xwidget, or nil when its buffer holds none."
-  (let ((buf (agent-repl-webhost-view-buffer view)))
-    (and (buffer-live-p buf) (agent-repl--frontend-owned-widget buf))))
+  (let ((buf (zettel-workspace-webhost-view-buffer view)))
+    (and (buffer-live-p buf) (zettel-workspace--frontend-owned-widget buf))))
 
-(defun agent-repl--webhost-anchor-window ()
+(defun zettel-workspace--webhost-anchor-window ()
   "The window a page view is attached to while hidden.
 The selected frame's window showing a workspace slot, the feed's, when one
 stands; otherwise the frame's first window.  Any live window keeps the view
 live: it is the frame's view hierarchy WebKit reads."
   (or (seq-find (lambda (window)
-                  (buffer-local-value 'agent-repl-frontend-webview-mode (window-buffer window)))
+                  (buffer-local-value 'zettel-workspace-frontend-webview-mode (window-buffer window)))
                 (window-list nil 'no-minibuf))
       (frame-first-window)))
 
-(defun agent-repl--webhost-attach (view)
+(defun zettel-workspace--webhost-attach (view)
   "Attach VIEW's xwidget, hidden, when it is in no window, so WebKit runs it.
 A view drawn once stays in its window while hidden, and a deleted window
 takes its views with it; so this runs at a view's creation and on every
-window change (`agent-repl--webhost-reattach-pages').  Non-nil when it
+window change (`zettel-workspace--webhost-reattach-pages').  Non-nil when it
 attached."
-  (when-let ((xw (agent-repl--webhost-view-xwidget view)))
+  (when-let ((xw (zettel-workspace--webhost-view-xwidget view)))
     ;; A VIEW IN A DELETED WINDOW IS GONE, and is deleted before the attach.
     ;; Left standing, Emacs refused the attach ("XWIDGET is shown in another
     ;; window"), the error ended `window-configuration-change-hook' before
     ;; `xwidget-delete-zombies' ran, and the dead window's views stayed drawn
     ;; over whatever replaced it (2026-12-19 on: `SPC .' from a workspace
     ;; hid the sidebar window the hidden pages were attached to).
-    (let ((deleted (agent-repl--frontend-delete-dead-views xw)))
+    (let ((deleted (zettel-workspace--frontend-delete-dead-views xw)))
       (when (> deleted 0)
-        (agent-repl--log agent-repl--webhost-central "elisp.webhost.dead-views-deleted id={id} deleted={deleted}"
-                         :id (agent-repl-webhost-view-id view) :deleted deleted)))
-    (unless (agent-repl--frontend-widget-view-window xw)
-      (let ((window (agent-repl--webhost-anchor-window)))
-        (agent-repl--frontend-attach-hidden xw window)
-        (agent-repl--log agent-repl--webhost-central "elisp.webhost.page-attached id={id} window={window}"
-                         :id (agent-repl-webhost-view-id view) :window (prin1-to-string window))
+        (zettel-workspace--log zettel-workspace--webhost-central "elisp.webhost.dead-views-deleted id={id} deleted={deleted}"
+                         :id (zettel-workspace-webhost-view-id view) :deleted deleted)))
+    (unless (zettel-workspace--frontend-widget-view-window xw)
+      (let ((window (zettel-workspace--webhost-anchor-window)))
+        (zettel-workspace--frontend-attach-hidden xw window)
+        (zettel-workspace--log zettel-workspace--webhost-central "elisp.webhost.page-attached id={id} window={window}"
+                         :id (zettel-workspace-webhost-view-id view) :window (prin1-to-string window))
         t))))
 
-(defun agent-repl--webhost-reattach-pages (&rest _)
+(defun zettel-workspace--webhost-reattach-pages (&rest _)
   "Attach every page view that a window change left in no window.
 On `window-configuration-change-hook': a window deleted (a layout change, a
 perspective switch) deletes the views in it, and a page in no window is
@@ -872,418 +880,421 @@ board popup split a window, a nested redisplay made the view lookup transiently
 nil, and `xwidget-webkit-attach-hidden' signaled \"shown in another window\",
 killing the caller's buffer).  Each failure is recorded at ERROR with the view
 and the anchor window, and the next window change attaches the view again."
-  (dolist (table (list agent-repl--webhost-views agent-repl--webhost-incoming))
+  (dolist (table (list zettel-workspace--webhost-views zettel-workspace--webhost-incoming))
     (maphash (lambda (id view)
                (condition-case err
-                   (agent-repl--webhost-attach view)
+                   (zettel-workspace--webhost-attach view)
                  (error
-                  (agent-repl--error agent-repl--webhost-central
+                  (zettel-workspace--error zettel-workspace--webhost-central
                                      "elisp.webhost.reattach-failed id={id} window={window} error={error}: the page view stays unattached until the next window change"
                                      :id id
-                                     :window (prin1-to-string (agent-repl--webhost-anchor-window))
+                                     :window (prin1-to-string (zettel-workspace--webhost-anchor-window))
                                      :error (error-message-string err)))))
              table)))
 
-(add-hook 'window-configuration-change-hook #'agent-repl--webhost-reattach-pages)
+(add-hook 'window-configuration-change-hook #'zettel-workspace--webhost-reattach-pages)
 
-(defun agent-repl--webhost-make-view (id url)
+(defun zettel-workspace--webhost-make-view (id url)
   "Create, attach and size a view of page ID at URL, and answer it.
 The view is NOT recorded in any table; the caller places it."
-  (let* ((buf (agent-repl--webview-make-hidden
-               url (agent-repl--webhost-page-buffer-name id)
-               #'agent-repl--webhost-refuse-page-kill
+  (let* ((buf (zettel-workspace--webview-make-hidden
+               url (zettel-workspace--webhost-page-buffer-name id)
+               #'zettel-workspace--webhost-refuse-page-kill
                (lambda (buf)
-                 (let ((agent-repl--webhost-killing t))
-                   (agent-repl--frontend-kill-webview buf)))
+                 (let ((zettel-workspace--webhost-killing t))
+                   (zettel-workspace--frontend-kill-webview buf)))
                (format "workspace page %s" id)))
-         (view (agent-repl-webhost--view-create :id id :url url :buffer buf))
-         (xw (agent-repl--webhost-view-xwidget view))
-         (window (agent-repl--webhost-anchor-window)))
-    (agent-repl--webview-watch-load xw 'agent-repl--webhost-page-callback)
+         (view (zettel-workspace-webhost--view-create :id id :url url :buffer buf))
+         (xw (zettel-workspace--webhost-view-xwidget view))
+         (window (zettel-workspace--webhost-anchor-window)))
+    (zettel-workspace--webview-watch-load xw 'zettel-workspace--webhost-page-callback)
     ;; A NEW VIEW TAKES THE FEED WINDOW'S SIZE, not the size of whatever
     ;; window was selected when it was made, so it lays out once.
     (let ((edges (window-inside-pixel-edges window)))
-      (agent-repl--frontend-resize-widget xw (- (nth 2 edges) (nth 0 edges)) (- (nth 3 edges) (nth 1 edges))))
-    (agent-repl--webhost-attach view)
-    (agent-repl--info (agent-repl--webhost-answer-ws (list :id id))
+      (zettel-workspace--frontend-resize-widget xw (- (nth 2 edges) (nth 0 edges)) (- (nth 3 edges) (nth 1 edges))))
+    (zettel-workspace--webhost-attach view)
+    (zettel-workspace--info (zettel-workspace--webhost-answer-ws (list :id id))
                       "elisp.webhost.page-view-created id={id} url={url}" :id id :url url)
     view))
 
-(defun agent-repl--webhost-kill-view (view why)
+(defun zettel-workspace--webhost-kill-view (view why)
   "End VIEW: its timer, its buffer, and so its page and its process.
 WHY names the end in the record."
-  (when-let ((timer (agent-repl-webhost-view-timer view)))
+  (when-let ((timer (zettel-workspace-webhost-view-timer view)))
     (cancel-timer timer))
-  (let ((buf (agent-repl-webhost-view-buffer view)))
-    (unless (let ((agent-repl--webhost-killing t))
-              (agent-repl--frontend-kill-webview buf))
+  (let ((buf (zettel-workspace-webhost-view-buffer view)))
+    (unless (let ((zettel-workspace--webhost-killing t))
+              (zettel-workspace--frontend-kill-webview buf))
       ;; A KILL THAT LEAVES THE BUFFER ALIVE LEAKS ITS PROCESS: it is
       ;; recorded and signalled, and the caller still holds the view.
-      (agent-repl--error (agent-repl--webhost-answer-ws (list :id (agent-repl-webhost-view-id view)))
+      (zettel-workspace--error (zettel-workspace--webhost-answer-ws (list :id (zettel-workspace-webhost-view-id view)))
                          "elisp.webhost.page-view-kill-failed id={id} why={why} buffer={buffer}"
-                         :id (agent-repl-webhost-view-id view) :why why
+                         :id (zettel-workspace-webhost-view-id view) :why why
                          :buffer (buffer-name buf))
-      (error "agent-repl webhost: page view %s outlived its kill (%s)"
-             (agent-repl-webhost-view-id view) why)))
+      (error "zettel webhost: page view %s outlived its kill (%s)"
+             (zettel-workspace-webhost-view-id view) why)))
   ;; THE KILL POINTED EVERY SLOT THAT DISPLAYED THE VIEW at what outlives
-  ;; it, in the same command (`agent-repl--frontend-release-slots').
-  (agent-repl--log agent-repl--webhost-central "elisp.webhost.page-view-ended id={id} why={why}"
-                   :id (agent-repl-webhost-view-id view) :why why))
+  ;; it, in the same command (`zettel-workspace--frontend-release-slots').
+  (zettel-workspace--log zettel-workspace--webhost-central "elisp.webhost.page-view-ended id={id} why={why}"
+                   :id (zettel-workspace-webhost-view-id view) :why why))
 
-(defun agent-repl--webhost-arm-first-draw (view)
+(defun zettel-workspace--webhost-arm-first-draw (view)
   "Bound VIEW's first draw: its slot shows it once it draws, or at the bound."
-  (setf (agent-repl-webhost-view-timer view)
-        (run-at-time agent-repl-webhost-first-draw-bound-seconds nil
-                     #'agent-repl--webhost-first-draw-overdue view)))
+  (setf (zettel-workspace-webhost-view-timer view)
+        (run-at-time zettel-workspace-webhost-first-draw-bound-seconds nil
+                     #'zettel-workspace--webhost-first-draw-overdue view)))
 
-(defun agent-repl--webhost-first-draw-overdue (view)
+(defun zettel-workspace--webhost-first-draw-overdue (view)
   "VIEW did not draw within its bound: its slot shows it as it is."
-  (setf (agent-repl-webhost-view-timer view) nil)
-  (unless (agent-repl-webhost-view-ready view)
-    (agent-repl--warn agent-repl--webhost-central
+  (setf (zettel-workspace-webhost-view-timer view) nil)
+  (unless (zettel-workspace-webhost-view-ready view)
+    (zettel-workspace--warn zettel-workspace--webhost-central
                       "elisp.webhost.page-draw-overdue id={id} bound_s={bound}: the page did not say it had drawn; its slot shows it as it is"
-                      :id (agent-repl-webhost-view-id view) :bound agent-repl-webhost-first-draw-bound-seconds)
-    (agent-repl--webhost-set-ready view)))
+                      :id (zettel-workspace-webhost-view-id view) :bound zettel-workspace-webhost-first-draw-bound-seconds)
+    (zettel-workspace--webhost-set-ready view)))
 
-(defun agent-repl--webhost-set-ready (view)
+(defun zettel-workspace--webhost-set-ready (view)
   "Let VIEW's slot display it, and display it there."
-  (setf (agent-repl-webhost-view-ready view) t)
-  (agent-repl--webhost-refresh-slot (agent-repl-webhost-view-id view)))
+  (setf (zettel-workspace-webhost-view-ready view) t)
+  (zettel-workspace--webhost-refresh-slot (zettel-workspace-webhost-view-id view)))
 
-(defun agent-repl--webhost-create-view (id url pending)
+(defun zettel-workspace--webhost-create-view (id url pending)
   "Make page ID's view at URL its view, handing it PENDING, and answer it.
 PENDING is (:switch MS :reload MS :downtime MS), what its first hello's
 presence carries."
-  (let ((view (agent-repl--webhost-make-view id url)))
-    (setf (agent-repl-webhost-view-pending-switch view) (plist-get pending :switch)
-          (agent-repl-webhost-view-pending-reload view) (plist-get pending :reload)
-          (agent-repl-webhost-view-pending-downtime view) (plist-get pending :downtime))
-    (puthash id view agent-repl--webhost-views)
-    (agent-repl--webhost-arm-first-draw view)
-    (agent-repl--webhost-refresh-slot id)
+  (let ((view (zettel-workspace--webhost-make-view id url)))
+    (setf (zettel-workspace-webhost-view-pending-switch view) (plist-get pending :switch)
+          (zettel-workspace-webhost-view-pending-reload view) (plist-get pending :reload)
+          (zettel-workspace-webhost-view-pending-downtime view) (plist-get pending :downtime))
+    (puthash id view zettel-workspace--webhost-views)
+    (zettel-workspace--webhost-arm-first-draw view)
+    (zettel-workspace--webhost-refresh-slot id)
     view))
 
-(defun agent-repl--webhost-drop-views (id why)
+(defun zettel-workspace--webhost-drop-views (id why)
   "End page ID's view and any replacement, forgetting each once it is dead.
 A view is forgotten only after its kill: a kill that fails signals, and the
 view stays held rather than leaking an untracked buffer and process."
-  (when-let ((incoming (gethash id agent-repl--webhost-incoming)))
-    (agent-repl--webhost-kill-view incoming why)
-    (remhash id agent-repl--webhost-incoming))
-  (when-let ((view (gethash id agent-repl--webhost-views)))
-    (agent-repl--webhost-kill-view view why)
-    (remhash id agent-repl--webhost-views)))
+  (when-let ((incoming (gethash id zettel-workspace--webhost-incoming)))
+    (zettel-workspace--webhost-kill-view incoming why)
+    (remhash id zettel-workspace--webhost-incoming))
+  (when-let ((view (gethash id zettel-workspace--webhost-views)))
+    (zettel-workspace--webhost-kill-view view why)
+    (remhash id zettel-workspace--webhost-views)))
 
-(defun agent-repl--webhost-view-of-xwidget (xw)
+(defun zettel-workspace--webhost-view-of-xwidget (xw)
   "The view, current or replacing, whose xwidget is XW, or nil."
   (catch 'found
-    (dolist (table (list agent-repl--webhost-views agent-repl--webhost-incoming))
+    (dolist (table (list zettel-workspace--webhost-views zettel-workspace--webhost-incoming))
       (maphash (lambda (_id view)
-                 (when (eq (agent-repl--webhost-view-xwidget view) xw)
+                 (when (eq (zettel-workspace--webhost-view-xwidget view) xw)
                    (throw 'found view)))
                table))
     nil))
 
 ;;;; ---- Slots -------------------------------------------------------------------
 
-(defun agent-repl--webhost-ready-page-xwidget (ws)
+(defun zettel-workspace--webhost-ready-page-xwidget (ws)
   "The live xwidget of WS's page once it has drawn, or nil."
-  (let* ((id (agent-repl--webhost-id ws))
-         (view (and id (gethash id agent-repl--webhost-views))))
-    (and view (agent-repl-webhost-view-ready view) (agent-repl--webhost-view-xwidget view))))
+  (let* ((id (zettel-workspace--webhost-id ws))
+         (view (and id (gethash id zettel-workspace--webhost-views))))
+    (and view (zettel-workspace-webhost-view-ready view) (zettel-workspace--webhost-view-xwidget view))))
 
-(defun agent-repl-webhost-slot-xwidget (ws)
+(defun zettel-workspace-webhost-slot-xwidget (ws)
   "The xwidget WS's slot displays: its page once ready, else the chrome view.
 A page not yet drawn, or none at all, is the chrome view's place: it draws
 the background every page shares, a held-back page's load button, and a
 gate standing on a workspace with no page (webapp/src/host/host.ts).  The
 chrome view is created when it is first needed."
-  (or (agent-repl--webhost-ready-page-xwidget ws)
-      (agent-repl-webhost-ensure)))
+  (or (zettel-workspace--webhost-ready-page-xwidget ws)
+      (zettel-workspace-webhost-ensure)))
 
-(defun agent-repl-webhost-slot-successor (ws dying)
+(defun zettel-workspace-webhost-slot-successor (ws dying)
   "What WS's slot displays once the xwidget DYING is gone, or nil for nothing.
-The choice `agent-repl-webhost-slot-xwidget' makes, less DYING, and
+The choice `zettel-workspace-webhost-slot-xwidget' makes, less DYING, and
 creating nothing: the chrome view dying is the host going down
-\(`agent-repl-webhost-kill'), which must not raise a new one."
+\(`zettel-workspace-webhost-kill'), which must not raise a new one."
   (seq-find (lambda (xw) (and xw (not (eq xw dying))))
-            (list (agent-repl--webhost-ready-page-xwidget ws)
-                  (agent-repl-webhost-xwidget))))
+            (list (zettel-workspace--webhost-ready-page-xwidget ws)
+                  (zettel-workspace-webhost-xwidget))))
 
-(defun agent-repl--webhost-point-slot (ws)
+(defun zettel-workspace--webhost-point-slot (ws)
   "Make WS's slot display what it should now, when it stands."
-  (when-let* ((buf (agent-repl--ws-get ws :frontend-buffer))
+  (when-let* ((buf (zettel-workspace--ws-get ws :frontend-buffer))
               ((buffer-live-p buf)))
-    (when (agent-repl--frontend-slot-display buf (agent-repl-webhost-slot-xwidget ws))
-      (agent-repl--log ws "elisp.webhost.slot-displays ws={ws} what={what}"
-                       :ws ws :what (if (agent-repl-webhost-page-ready-p ws) "page" "chrome")))))
+    (when (zettel-workspace--frontend-slot-display buf (zettel-workspace-webhost-slot-xwidget ws))
+      (zettel-workspace--log ws "elisp.webhost.slot-displays ws={ws} what={what}"
+                       :ws ws :what (if (zettel-workspace-webhost-page-ready-p ws) "page" "chrome")))))
 
-(defun agent-repl--webhost-refresh-slot (id)
+(defun zettel-workspace--webhost-refresh-slot (id)
   "Make page ID's workspace's slot display what it should now, when it stands."
-  (when-let ((ws (agent-repl--webhost-ws-of id)))
-    (agent-repl--webhost-point-slot ws)))
+  (when-let ((ws (zettel-workspace--webhost-ws-of id)))
+    (zettel-workspace--webhost-point-slot ws)))
 
-(defun agent-repl-webhost-page-ready-p (ws)
+(defun zettel-workspace-webhost-page-ready-p (ws)
   "Non-nil when WS's slot displays WS's own page."
-  (let* ((id (agent-repl--webhost-id ws))
-         (view (and id (gethash id agent-repl--webhost-views))))
-    (and view (agent-repl-webhost-view-ready view) t)))
+  (let* ((id (zettel-workspace--webhost-id ws))
+         (view (and id (gethash id zettel-workspace--webhost-views))))
+    (and view (zettel-workspace-webhost-view-ready view) t)))
 
 ;;;; ---- Speaking to a page ------------------------------------------------------
 
-(defun agent-repl--webhost-message (kind &rest fields)
+(defun zettel-workspace--webhost-message (kind &rest fields)
   "A page message of KIND with FIELDS, a plist, as the alist JSON encodes."
   (let (out)
     (while fields
       (push (cons (intern (substring (symbol-name (pop fields)) 1)) (pop fields)) out))
-    (cons (cons 'channel agent-repl--webhost-channel) (cons (cons 'kind kind) (nreverse out)))))
+    (cons (cons 'channel zettel-workspace--webhost-channel) (cons (cons 'kind kind) (nreverse out)))))
 
-(defun agent-repl--webhost-page-answered (raw)
+(defun zettel-workspace--webhost-page-answered (raw)
   "Record a page's RAW answer to a message, and every note it carries.
 Called BY SYMBOL from the read channel
-\(`agent-repl--frontend-webview-read-script')."
-  (agent-repl--webview-answered raw "elisp.webhost.page" #'agent-repl--webhost-answer-ws
-                                agent-repl--webhost-central #'ignore))
+\(`zettel-workspace--frontend-webview-read-script')."
+  (zettel-workspace--webview-answered raw "elisp.webhost.page" #'zettel-workspace--webhost-answer-ws
+                                zettel-workspace--webhost-central #'ignore))
 
-(defun agent-repl--webhost-post (view message)
-  "Hand VIEW's page MESSAGE (`agent-repl--webhost-message'); non-nil when sent.
+(defun zettel-workspace--webhost-post (view message)
+  "Hand VIEW's page MESSAGE (`zettel-workspace--webhost-message'); non-nil when
+sent.
 A message Emacs sends before the page connected is queued on the page and
 run when it does (webapp/src/host/embed.ts)."
-  (if-let ((xw (agent-repl--webhost-view-xwidget view)))
+  (if-let ((xw (zettel-workspace--webhost-view-xwidget view)))
       (progn
-        (agent-repl--frontend-webview-execute-script-value
-         xw (agent-repl--webview-script "agentReplPage" "__agentReplPagePending" "post" (list message))
-         'agent-repl--webhost-page-answered)
+        (zettel-workspace--frontend-webview-execute-script-value
+         xw (zettel-workspace--webview-script "zettelPage" "__zettelPagePending" "post" (list message))
+         'zettel-workspace--webhost-page-answered)
         t)
-    (agent-repl--log agent-repl--webhost-central "elisp.webhost.post-skipped id={id} kind={kind} reason=no-view"
-                     :id (agent-repl-webhost-view-id view) :kind (alist-get 'kind message))
+    (zettel-workspace--log zettel-workspace--webhost-central "elisp.webhost.post-skipped id={id} kind={kind} reason=no-view"
+                     :id (zettel-workspace-webhost-view-id view) :kind (alist-get 'kind message))
     nil))
 
-(defun agent-repl--webhost-post-id (id message)
+(defun zettel-workspace--webhost-post-id (id message)
   "Hand page ID MESSAGE, and its replacement too; non-nil when its view stood.
 A replacement comes on screen holding everything the page it replaces was told."
-  (when-let ((incoming (gethash id agent-repl--webhost-incoming)))
-    (agent-repl--webhost-post incoming message))
-  (when-let ((view (gethash id agent-repl--webhost-views)))
-    (agent-repl--webhost-post view message)))
+  (when-let ((incoming (gethash id zettel-workspace--webhost-incoming)))
+    (zettel-workspace--webhost-post incoming message))
+  (when-let ((view (gethash id zettel-workspace--webhost-views)))
+    (zettel-workspace--webhost-post view message)))
 
-(defun agent-repl--webhost-broadcast (message)
+(defun zettel-workspace--webhost-broadcast (message)
   "Hand every page view MESSAGE."
-  (dolist (table (list agent-repl--webhost-views agent-repl--webhost-incoming))
-    (maphash (lambda (_id view) (agent-repl--webhost-post view message)) table)))
+  (dolist (table (list zettel-workspace--webhost-views zettel-workspace--webhost-incoming))
+    (maphash (lambda (_id view) (zettel-workspace--webhost-post view message)) table)))
 
-(defun agent-repl--webhost-presence (shown &optional switch reload downtime)
+(defun zettel-workspace--webhost-presence (shown &optional switch reload downtime)
   "A page's presence message: SHOWN, and the instants it carries."
-  (apply #'agent-repl--webhost-message "presence"
+  (apply #'zettel-workspace--webhost-message "presence"
          :shown (if shown t :json-false)
          (append (and switch (list :switchStartedAtMs switch))
                  (and reload (list :reloadStartedAtMs reload))
                  (and downtime (list :downtimeStartedAtMs downtime)))))
 
-(defun agent-repl--webhost-send-state (view)
+(defun zettel-workspace--webhost-send-state (view)
   "Hand VIEW's page, which just said hello, everything it should know.
 THE INSTANTS RIDE ONCE: the switch that showed it, the reload that loaded
 it and the daemon change before it are forgotten once handed."
-  (let* ((id (agent-repl-webhost-view-id view))
-         (shown (equal id agent-repl--webhost-shown)))
-    (agent-repl--webhost-post
-     view (agent-repl--webhost-presence
+  (let* ((id (zettel-workspace-webhost-view-id view))
+         (shown (equal id zettel-workspace--webhost-shown)))
+    (zettel-workspace--webhost-post
+     view (zettel-workspace--webhost-presence
            shown
-           (and shown (agent-repl-webhost-view-pending-switch view))
-           (agent-repl-webhost-view-pending-reload view)
-           (agent-repl-webhost-view-pending-downtime view)))
-    (setf (agent-repl-webhost-view-pending-switch view) nil
-          (agent-repl-webhost-view-pending-reload view) nil
-          (agent-repl-webhost-view-pending-downtime view) nil)
-    (when (and agent-repl--webhost-log-level
-               (> (cdr agent-repl--webhost-log-level) (agent-repl--now-unix-ms)))
-      (agent-repl--webhost-post view (agent-repl--webhost-message
-                                      "logLevel" :level (symbol-name (car agent-repl--webhost-log-level))
-                                      :untilMs (cdr agent-repl--webhost-log-level))))
-    (when-let ((entries (gethash id agent-repl--webhost-held-ingress)))
-      (agent-repl--webhost-post view (agent-repl--webhost-message "heldIngress" :entries entries)))
-    (when (agent-repl-persistent-wifi-quiet-p)
-      (agent-repl--webhost-post view (agent-repl--webhost-message "quiet" :quiet t)))
-    (when agent-repl--webhost-gate-height
-      (agent-repl--webhost-post view (agent-repl--webhost-message
-                                      "gateDock" :pixels agent-repl--webhost-gate-height)))
-    (when (gethash id agent-repl--webhost-gates-admitted)
-      (agent-repl--webhost-post view (agent-repl--webhost-gate-admitted-message t)))
-    (unless (zerop agent-repl--webhost-sidebar-offset)
-      (agent-repl--webhost-post view (agent-repl--webhost-message
-                                      "sidebarOffset" :pixels agent-repl--webhost-sidebar-offset)))))
+           (and shown (zettel-workspace-webhost-view-pending-switch view))
+           (zettel-workspace-webhost-view-pending-reload view)
+           (zettel-workspace-webhost-view-pending-downtime view)))
+    (setf (zettel-workspace-webhost-view-pending-switch view) nil
+          (zettel-workspace-webhost-view-pending-reload view) nil
+          (zettel-workspace-webhost-view-pending-downtime view) nil)
+    (when (and zettel-workspace--webhost-log-level
+               (> (cdr zettel-workspace--webhost-log-level) (zettel-workspace--now-unix-ms)))
+      (zettel-workspace--webhost-post view (zettel-workspace--webhost-message
+                                      "logLevel" :level (symbol-name (car zettel-workspace--webhost-log-level))
+                                      :untilMs (cdr zettel-workspace--webhost-log-level))))
+    (when-let ((entries (gethash id zettel-workspace--webhost-held-ingress)))
+      (zettel-workspace--webhost-post view (zettel-workspace--webhost-message "heldIngress" :entries entries)))
+    (when (zettel-workspace-persistent-wifi-quiet-p)
+      (zettel-workspace--webhost-post view (zettel-workspace--webhost-message "quiet" :quiet t)))
+    (when zettel-workspace--webhost-gate-height
+      (zettel-workspace--webhost-post view (zettel-workspace--webhost-message
+                                      "gateDock" :pixels zettel-workspace--webhost-gate-height)))
+    (when (gethash id zettel-workspace--webhost-gates-admitted)
+      (zettel-workspace--webhost-post view (zettel-workspace--webhost-gate-admitted-message t)))
+    (unless (zerop zettel-workspace--webhost-sidebar-offset)
+      (zettel-workspace--webhost-post view (zettel-workspace--webhost-message
+                                      "sidebarOffset" :pixels zettel-workspace--webhost-sidebar-offset)))))
 
 ;;;; ---- Hearing a page ----------------------------------------------------------
 
-(defun agent-repl--webhost-page-callback (xwidget event-type)
+(defun zettel-workspace--webhost-page-callback (xwidget event-type)
   "A page view XWIDGET's `callback': its prior handler, then the page's own.
-INSTALLED BY NAME, never as a closure (see `agent-repl--webhost-callback').
+INSTALLED BY NAME, never as a closure (see
+`zettel-workspace--webhost-callback').
 A `script-message' is the page speaking (webapp/src/host/embed.ts); a
 `load-changed' is its load, read for its boot and its process."
-  (agent-repl--webview-call-prior xwidget event-type)
+  (zettel-workspace--webview-call-prior xwidget event-type)
   (pcase event-type
-    ('script-message (agent-repl--webhost-on-page-message xwidget (nth 3 last-input-event)))
-    ('load-changed (agent-repl--webhost-on-page-load xwidget (nth 3 last-input-event)))))
+    ('script-message (zettel-workspace--webhost-on-page-message xwidget (nth 3 last-input-event)))
+    ('load-changed (zettel-workspace--webhost-on-page-load xwidget (nth 3 last-input-event)))))
 
-(defun agent-repl--webhost-on-page-load (xw status)
+(defun zettel-workspace--webhost-on-page-load (xw status)
   "Act on page view XW's load stage STATUS.
 At commit, a page off its own origin (an outward link that navigated the
 view) is taken back, and the view's process is read: a new process is
-reported (`agent-repl--webhost-note-process').  At finish its boot is read."
-  (when-let ((view (agent-repl--webhost-view-of-xwidget xw)))
-    (let ((uri (agent-repl--frontend-webview-uri xw))
-          (url (agent-repl-webhost-view-url view)))
-      (agent-repl--webview-on-commit
+reported (`zettel-workspace--webhost-note-process').  At finish its boot is
+read."
+  (when-let ((view (zettel-workspace--webhost-view-of-xwidget xw)))
+    (let ((uri (zettel-workspace--frontend-webview-uri xw))
+          (url (zettel-workspace-webhost-view-url view)))
+      (zettel-workspace--webview-on-commit
        status url uri
-       (lambda (strayed) (agent-repl--webhost-take-page-back view strayed))
-       (lambda () (agent-repl--webhost-note-process view)))
-      (agent-repl--webview-on-finish status url uri xw "agentReplPage" 'agent-repl--webhost-on-page-boot))))
+       (lambda (strayed) (zettel-workspace--webhost-take-page-back view strayed))
+       (lambda () (zettel-workspace--webhost-note-process view)))
+      (zettel-workspace--webview-on-finish status url uri xw "zettelPage" 'zettel-workspace--webhost-on-page-boot))))
 
-(defun agent-repl--webhost-on-page-boot (raw)
-  "Record a page's RAW boot answer (`agent-repl--webview-record-boot').
+(defun zettel-workspace--webhost-on-page-boot (raw)
+  "Record a page's RAW boot answer (`zettel-workspace--webview-record-boot').
 Called BY SYMBOL from the read channel."
-  (agent-repl--webview-record-boot agent-repl--webhost-central "page" raw))
+  (zettel-workspace--webview-record-boot zettel-workspace--webhost-central "page" raw))
 
-(defun agent-repl--webhost-take-page-back (view uri)
+(defun zettel-workspace--webhost-take-page-back (view uri)
   "Navigate VIEW, which strayed to URI, back to its page.
 AN OUTWARD LINK NEVER OPENS IN A WEB VIEW (owner ruling, 2026-10-26): it is
 taken back at once and recorded at ERROR, since the page that let it
-through has a defect to fix (`agent-repl--webhost-take-back')."
-  (agent-repl--error agent-repl--webhost-central
+through has a defect to fix (`zettel-workspace--webhost-take-back')."
+  (zettel-workspace--error zettel-workspace--webhost-central
                      "elisp.webhost.page-navigated-away id={id} uri={uri}: an outward link escaped the page's routing; the page is taken back and the link was not opened"
-                     :id (agent-repl-webhost-view-id view) :uri uri)
-  (agent-repl--frontend-webview-navigate-widget (agent-repl--webhost-view-xwidget view)
-                                                (agent-repl-webhost-view-url view)))
+                     :id (zettel-workspace-webhost-view-id view) :uri uri)
+  (zettel-workspace--frontend-webview-navigate-widget (zettel-workspace--webhost-view-xwidget view)
+                                                (zettel-workspace-webhost-view-url view)))
 
-(defun agent-repl--webhost-note-process (view)
+(defun zettel-workspace--webhost-note-process (view)
   "Read VIEW's web content process, and report it when it changed.
 A view's first load starts its process, and a reload or a crash relaunch
 may move it to another: each new pid is restated
-\(`agent-repl-page-report-restate')."
-  (let ((pid (agent-repl--frontend-webview-process-id (agent-repl--webhost-view-xwidget view)))
-        (id (agent-repl-webhost-view-id view)))
-    (unless (or (null pid) (eql pid (agent-repl-webhost-view-pid view)))
-      (setf (agent-repl-webhost-view-pid view) pid)
-      (agent-repl--info (agent-repl--webhost-answer-ws (list :id id))
+\(`zettel-workspace-page-report-restate')."
+  (let ((pid (zettel-workspace--frontend-webview-process-id (zettel-workspace--webhost-view-xwidget view)))
+        (id (zettel-workspace-webhost-view-id view)))
+    (unless (or (null pid) (eql pid (zettel-workspace-webhost-view-pid view)))
+      (setf (zettel-workspace-webhost-view-pid view) pid)
+      (zettel-workspace--info (zettel-workspace--webhost-answer-ws (list :id id))
                         "elisp.webhost.page-process id={id} pid={pid}" :id id :pid pid)
-      (when (and (eq view (gethash id agent-repl--webhost-views))
-                 (fboundp 'agent-repl-page-report-restate))
-        (when-let ((ws (agent-repl--webhost-ws-of id)))
-          (agent-repl-page-report-restate ws))))))
+      (when (and (eq view (gethash id zettel-workspace--webhost-views))
+                 (fboundp 'zettel-workspace-page-report-restate))
+        (when-let ((ws (zettel-workspace--webhost-ws-of id)))
+          (zettel-workspace-page-report-restate ws))))))
 
-(defun agent-repl-webhost-page-buffers ()
+(defun zettel-workspace-webhost-page-buffers ()
   "Answers (NAME . BUFFER) for every page view standing, replacements too.
 NAME is the page's workspace, or its id when no workspace is known by it."
   (let (out)
-    (dolist (table (list agent-repl--webhost-views agent-repl--webhost-incoming))
+    (dolist (table (list zettel-workspace--webhost-views zettel-workspace--webhost-incoming))
       (maphash (lambda (id view)
-                 (let ((buf (agent-repl-webhost-view-buffer view)))
+                 (let ((buf (zettel-workspace-webhost-view-buffer view)))
                    (when (buffer-live-p buf)
-                     (push (cons (or (agent-repl--webhost-ws-of id) id) buf) out))))
+                     (push (cons (or (zettel-workspace--webhost-ws-of id) id) buf) out))))
                table))
     (nreverse out)))
 
-(defun agent-repl-webhost-page-pid (ws)
+(defun zettel-workspace-webhost-page-pid (ws)
   "The pid of WS's page view's web content process, or nil."
-  (let* ((id (agent-repl--webhost-id ws))
-         (view (and id (gethash id agent-repl--webhost-views))))
-    (and view (agent-repl-webhost-view-pid view))))
+  (let* ((id (zettel-workspace--webhost-id ws))
+         (view (and id (gethash id zettel-workspace--webhost-views))))
+    (and view (zettel-workspace-webhost-view-pid view))))
 
-(defun agent-repl--webhost-on-page-message (xw raw)
+(defun zettel-workspace--webhost-on-page-message (xw raw)
   "Take RAW, a message page view XW posted (webapp/src/host/protocol.ts)."
-  (let ((view (agent-repl--webhost-view-of-xwidget xw)))
+  (let ((view (zettel-workspace--webhost-view-of-xwidget xw)))
     (if (null view)
         ;; A VIEW THIS MODULE ENDED can still deliver its last word.
-        (agent-repl--info agent-repl--webhost-central
+        (zettel-workspace--info zettel-workspace--webhost-central
                           "elisp.webhost.page-message-from-ended-view raw={raw}" :raw (prin1-to-string raw))
-      (when-let ((told (agent-repl--webhost-script-message raw (agent-repl-webhost-view-id view))))
-        (agent-repl--webhost-take view told)))))
+      (when-let ((told (zettel-workspace--webhost-script-message raw (zettel-workspace-webhost-view-id view))))
+        (zettel-workspace--webhost-take view told)))))
 
-(defun agent-repl--webhost-take (view message)
+(defun zettel-workspace--webhost-take (view message)
   "Apply MESSAGE, which VIEW's page sent: its hello, or a fact it pushed."
-  (let ((id (agent-repl-webhost-view-id view)))
+  (let ((id (zettel-workspace-webhost-view-id view)))
     (pcase (plist-get message :kind)
       ("hello"
-       (setf (agent-repl-webhost-view-hello view) t
-             (agent-repl-webhost-view-drawn view) nil
-             (agent-repl-webhost-view-selection-text view) ""
-             (agent-repl-webhost-view-selection-focused view) nil
-             (agent-repl-webhost-view-highlight view) nil
-             (agent-repl-webhost-view-editing view) nil)
-       (agent-repl--webhost-send-state view))
+       (setf (zettel-workspace-webhost-view-hello view) t
+             (zettel-workspace-webhost-view-drawn view) nil
+             (zettel-workspace-webhost-view-selection-text view) ""
+             (zettel-workspace-webhost-view-selection-focused view) nil
+             (zettel-workspace-webhost-view-highlight view) nil
+             (zettel-workspace-webhost-view-editing view) nil)
+       (zettel-workspace--webhost-send-state view))
       ("drawn"
-       (setf (agent-repl-webhost-view-drawn view) (plist-get message :what))
+       (setf (zettel-workspace-webhost-view-drawn view) (plist-get message :what))
        (cond
-        ((eq view (gethash id agent-repl--webhost-incoming))
-         (agent-repl--webhost-swap-in id))
-        ((not (agent-repl-webhost-view-ready view))
-         (when-let ((timer (agent-repl-webhost-view-timer view)))
+        ((eq view (gethash id zettel-workspace--webhost-incoming))
+         (zettel-workspace--webhost-swap-in id))
+        ((not (zettel-workspace-webhost-view-ready view))
+         (when-let ((timer (zettel-workspace-webhost-view-timer view)))
            (cancel-timer timer)
-           (setf (agent-repl-webhost-view-timer view) nil))
-         (agent-repl--webhost-set-ready view))))
+           (setf (zettel-workspace-webhost-view-timer view) nil))
+         (zettel-workspace--webhost-set-ready view))))
       ("selection"
-       (setf (agent-repl-webhost-view-selection-text view) (plist-get message :text)
-             (agent-repl-webhost-view-selection-focused view) (plist-get message :focused)))
+       (setf (zettel-workspace-webhost-view-selection-text view) (plist-get message :text)
+             (zettel-workspace-webhost-view-selection-focused view) (plist-get message :focused)))
       ("responseHighlight"
-       (setf (agent-repl-webhost-view-highlight view) (plist-get message :words)))
+       (setf (zettel-workspace-webhost-view-highlight view) (plist-get message :words)))
       ("editing"
-       (setf (agent-repl-webhost-view-editing view) (plist-get message :editing)))
+       (setf (zettel-workspace-webhost-view-editing view) (plist-get message :editing)))
       (kind
        ;; A PAGE FROM ANOTHER BUILD, which a rollout makes for a moment.
-       (agent-repl--info agent-repl--webhost-central
+       (zettel-workspace--info zettel-workspace--webhost-central
                          "elisp.webhost.page-message-unknown id={id} kind={kind}" :id id :kind kind)))))
 
-(defun agent-repl--webhost-swap-in (id)
+(defun zettel-workspace--webhost-swap-in (id)
   "Page ID's replacement takes the old view's place, on screen if it is shown."
-  (when-let ((fresh (gethash id agent-repl--webhost-incoming)))
-    (remhash id agent-repl--webhost-incoming)
-    (when-let ((timer (agent-repl-webhost-view-timer fresh)))
+  (when-let ((fresh (gethash id zettel-workspace--webhost-incoming)))
+    (remhash id zettel-workspace--webhost-incoming)
+    (when-let ((timer (zettel-workspace-webhost-view-timer fresh)))
       (cancel-timer timer)
-      (setf (agent-repl-webhost-view-timer fresh) nil))
-    (let ((old (gethash id agent-repl--webhost-views)))
-      (setf (agent-repl-webhost-view-ready fresh) t)
-      (puthash id fresh agent-repl--webhost-views)
-      (agent-repl--webhost-refresh-slot id)
-      (when old (agent-repl--webhost-kill-view old "replaced"))
-      (agent-repl--info (agent-repl--webhost-answer-ws (list :id id))
+      (setf (zettel-workspace-webhost-view-timer fresh) nil))
+    (let ((old (gethash id zettel-workspace--webhost-views)))
+      (setf (zettel-workspace-webhost-view-ready fresh) t)
+      (puthash id fresh zettel-workspace--webhost-views)
+      (zettel-workspace--webhost-refresh-slot id)
+      (when old (zettel-workspace--webhost-kill-view old "replaced"))
+      (zettel-workspace--info (zettel-workspace--webhost-answer-ws (list :id id))
                         "elisp.webhost.page-replaced id={id} drawn={drawn}"
-                        :id id :drawn (agent-repl-webhost-view-drawn fresh))
-      (agent-repl--webhost-post fresh (agent-repl--webhost-presence (equal id agent-repl--webhost-shown)))
-      (agent-repl--webhost-note-process fresh))))
+                        :id id :drawn (zettel-workspace-webhost-view-drawn fresh))
+      (zettel-workspace--webhost-post fresh (zettel-workspace--webhost-presence (equal id zettel-workspace--webhost-shown)))
+      (zettel-workspace--webhost-note-process fresh))))
 
-(defun agent-repl--webhost-replacement-overdue (id)
+(defun zettel-workspace--webhost-replacement-overdue (id)
   "Page ID's replacement did not draw within its bound: it is shown as it is."
-  (when (gethash id agent-repl--webhost-incoming)
-    (agent-repl--warn agent-repl--webhost-central
+  (when (gethash id zettel-workspace--webhost-incoming)
+    (zettel-workspace--warn zettel-workspace--webhost-central
                       "elisp.webhost.replacement-overdue id={id} bound_s={bound}: the replacement did not say it had drawn; it is shown as it is"
-                      :id id :bound agent-repl-webhost-replacement-bound-seconds)
-    (agent-repl--webhost-swap-in id)))
+                      :id id :bound zettel-workspace-webhost-replacement-bound-seconds)
+    (zettel-workspace--webhost-swap-in id)))
 
-(defun agent-repl-webhost-selection (ws)
+(defun zettel-workspace-webhost-selection (ws)
   "What WS's slot holds selected: (:text TEXT :focused BOOL :held WORDS), or nil.
 From the mirror of what WS's view pushed (webapp/src/host/embed.ts): its
 page's when the slot displays its page, the chrome view's when it displays
 the chrome view.  Nil when WS has no slot standing."
-  (when-let* ((buf (agent-repl--ws-get ws :frontend-buffer))
+  (when-let* ((buf (zettel-workspace--ws-get ws :frontend-buffer))
               ((buffer-live-p buf)))
-    (if (agent-repl-webhost-page-ready-p ws)
-        (let ((view (gethash (agent-repl--webhost-id ws) agent-repl--webhost-views)))
-          (list :text (agent-repl-webhost-view-selection-text view)
-                :focused (agent-repl-webhost-view-selection-focused view)
-                :held (agent-repl-webhost-view-highlight view)))
-      (list :text (plist-get agent-repl--webhost-chrome-selection :text)
-            :focused (plist-get agent-repl--webhost-chrome-selection :focused)
+    (if (zettel-workspace-webhost-page-ready-p ws)
+        (let ((view (gethash (zettel-workspace--webhost-id ws) zettel-workspace--webhost-views)))
+          (list :text (zettel-workspace-webhost-view-selection-text view)
+                :focused (zettel-workspace-webhost-view-selection-focused view)
+                :held (zettel-workspace-webhost-view-highlight view)))
+      (list :text (plist-get zettel-workspace--webhost-chrome-selection :text)
+            :focused (plist-get zettel-workspace--webhost-chrome-selection :focused)
             :held nil))))
 
 ;;;; ---- Pages -------------------------------------------------------------------
 
-(defun agent-repl--webhost-id (ws)
+(defun zettel-workspace--webhost-id (ws)
   "WS's workspace id, the key its page is held under; nil without a ref."
-  (plist-get (and (fboundp 'agent-repl-host-ref) (agent-repl-host-ref ws)) :id))
+  (plist-get (and (fboundp 'zettel-workspace-host-ref) (zettel-workspace-host-ref ws)) :id))
 
-(defun agent-repl--webhost-point (id url pending)
+(defun zettel-workspace--webhost-point (id url pending)
   "Make page ID's view stand at URL, handing a page this loads PENDING.
-PENDING is as `agent-repl--webhost-create-view' takes it.  Answers what
+PENDING is as `zettel-workspace--webhost-create-view' takes it.  Answers what
 was done: `created', `unchanged', `replacing' or `navigated'.
 
 A RE-POINTED PAGE IS A NEW VIEW.  Navigating the old view left its
@@ -1291,245 +1302,245 @@ document running until the new one committed, so a page re-pointed while
 it loaded still booted against the address it was leaving (2026-10-22
 11:14).  Ending the old view ends that document now.  A page shown and
 ready stays on screen until its replacement has drawn
-\(`agent-repl--webhost-incoming')."
-  (let ((view (gethash id agent-repl--webhost-views))
-        (incoming (gethash id agent-repl--webhost-incoming)))
+\(`zettel-workspace--webhost-incoming')."
+  (let ((view (gethash id zettel-workspace--webhost-views))
+        (incoming (gethash id zettel-workspace--webhost-incoming)))
     (cond
      ((null view)
-      (agent-repl--webhost-create-view id url pending)
+      (zettel-workspace--webhost-create-view id url pending)
       'created)
      ((if incoming
-          (equal (agent-repl-webhost-view-url incoming) url)
-        (equal (agent-repl-webhost-view-url view) url))
+          (equal (zettel-workspace-webhost-view-url incoming) url)
+        (equal (zettel-workspace-webhost-view-url view) url))
       'unchanged)
-     ((and (equal id agent-repl--webhost-shown) (agent-repl-webhost-view-ready view))
+     ((and (equal id zettel-workspace--webhost-shown) (zettel-workspace-webhost-view-ready view))
       (when incoming
-        (remhash id agent-repl--webhost-incoming)
-        (agent-repl--webhost-kill-view incoming "superseded"))
-      (let ((fresh (agent-repl--webhost-make-view id url)))
-        (setf (agent-repl-webhost-view-pending-reload fresh) (plist-get pending :reload)
-              (agent-repl-webhost-view-pending-downtime fresh) (plist-get pending :downtime)
-              (agent-repl-webhost-view-timer fresh)
-              (run-at-time agent-repl-webhost-replacement-bound-seconds nil
-                           #'agent-repl--webhost-replacement-overdue id))
-        (puthash id fresh agent-repl--webhost-incoming))
+        (remhash id zettel-workspace--webhost-incoming)
+        (zettel-workspace--webhost-kill-view incoming "superseded"))
+      (let ((fresh (zettel-workspace--webhost-make-view id url)))
+        (setf (zettel-workspace-webhost-view-pending-reload fresh) (plist-get pending :reload)
+              (zettel-workspace-webhost-view-pending-downtime fresh) (plist-get pending :downtime)
+              (zettel-workspace-webhost-view-timer fresh)
+              (run-at-time zettel-workspace-webhost-replacement-bound-seconds nil
+                           #'zettel-workspace--webhost-replacement-overdue id))
+        (puthash id fresh zettel-workspace--webhost-incoming))
       'replacing)
      (t
-      (let ((switch (agent-repl-webhost-view-pending-switch view)))
-        (agent-repl--webhost-drop-views id "re-pointed")
-        (agent-repl--webhost-create-view id url (plist-put (copy-sequence pending) :switch switch)))
+      (let ((switch (zettel-workspace-webhost-view-pending-switch view)))
+        (zettel-workspace--webhost-drop-views id "re-pointed")
+        (zettel-workspace--webhost-create-view id url (plist-put (copy-sequence pending) :switch switch)))
       'navigated))))
 
-(defun agent-repl-webhost-ensure-page (ws why)
+(defun zettel-workspace-webhost-ensure-page (ws why)
   "Hold WS's page at WS's URL, loaded for WHY, in a view of its own.
-WHY, a load reason (`agent-repl-page-report-load-reasons'), is kept with
-the page (`agent-repl-webhost-page-reason').  Answers WS's id.  Signals
+WHY, a load reason (`zettel-workspace-page-report-load-reasons'), is kept with
+the page (`zettel-workspace-webhost-page-reason').  Answers WS's id.  Signals
 when WS has no ref or no connection: its URL cannot be built
-\(`agent-repl-frontend-webview-url')."
-  (let* ((url (agent-repl-frontend-webview-url ws))
-         (id (agent-repl--webhost-id ws))
-         (was (gethash id agent-repl--webhost-pages)))
+\(`zettel-workspace-frontend-webview-url')."
+  (let* ((url (zettel-workspace-frontend-webview-url ws))
+         (id (zettel-workspace--webhost-id ws))
+         (was (gethash id zettel-workspace--webhost-pages)))
     ;; AN ENSURE LOADS THE PAGE, so it is no longer deferred.
     (unless (and (equal (plist-get was :url) url) (eq (plist-get was :why) why)
                  (not (plist-get was :deferred)))
-      (puthash id (agent-repl--webhost-page-entry url why) agent-repl--webhost-pages)
-      (agent-repl--info ws "elisp.webhost.page-ensured ws={ws} id={id} why={why}" :ws ws :id id :why why))
+      (puthash id (zettel-workspace--webhost-page-entry url why) zettel-workspace--webhost-pages)
+      (zettel-workspace--info ws "elisp.webhost.page-ensured ws={ws} id={id} why={why}" :ws ws :id id :why why))
     ;; A HELD PAGE IS NO LONGER HELD BACK: the chrome view drops its load button.
-    (when (gethash id agent-repl--webhost-held-back)
-      (remhash id agent-repl--webhost-held-back)
-      (agent-repl--webhost-call "endHoldBack" id))
-    (let ((outcome (agent-repl--webhost-point
-                    id url (list :downtime (agent-repl--webhost-take-downtime id)))))
-      (agent-repl--log ws "elisp.webhost.page-pointed ws={ws} id={id} outcome={outcome}"
+    (when (gethash id zettel-workspace--webhost-held-back)
+      (remhash id zettel-workspace--webhost-held-back)
+      (zettel-workspace--webhost-call "endHoldBack" id))
+    (let ((outcome (zettel-workspace--webhost-point
+                    id url (list :downtime (zettel-workspace--webhost-take-downtime id)))))
+      (zettel-workspace--log ws "elisp.webhost.page-pointed ws={ws} id={id} outcome={outcome}"
                        :ws ws :id id :outcome outcome))
     id))
 
-(defun agent-repl-webhost-hold-back (ws)
+(defun zettel-workspace-webhost-hold-back (ws)
   "Hold WS\='s page back until the user asks for it.
 The chrome view draws a load button in its place while WS is shown.
 Signals when WS has no ref: a workspace Emacs shows is always registered."
-  (let* ((ref (agent-repl-host-ref ws))
+  (let* ((ref (zettel-workspace-host-ref ws))
          (id (plist-get ref :id))
          (dir (plist-get ref :dir)))
     (unless (and id dir)
-      (agent-repl--error ws "elisp.webhost.hold-back-unregistered ws={ws} ref={ref}" :ws ws :ref (prin1-to-string ref))
+      (zettel-workspace--error ws "elisp.webhost.hold-back-unregistered ws={ws} ref={ref}" :ws ws :ref (prin1-to-string ref))
       (error "webhost: %s has no workspace ref to hold its page back under" ws))
-    (unless (equal (gethash id agent-repl--webhost-held-back) dir)
-      (puthash id dir agent-repl--webhost-held-back)
-      (agent-repl--info ws "elisp.webhost.page-held-back ws={ws} id={id}" :ws ws :id id))
-    (agent-repl-webhost-ensure)
-    (agent-repl--webhost-call "holdBack" id dir)
+    (unless (equal (gethash id zettel-workspace--webhost-held-back) dir)
+      (puthash id dir zettel-workspace--webhost-held-back)
+      (zettel-workspace--info ws "elisp.webhost.page-held-back ws={ws} id={id}" :ws ws :id id))
+    (zettel-workspace-webhost-ensure)
+    (zettel-workspace--webhost-call "holdBack" id dir)
     id))
 
-(defun agent-repl-webhost-held-back-p (ws)
+(defun zettel-workspace-webhost-held-back-p (ws)
   "Non-nil when WS\='s page is held back."
-  (let ((id (agent-repl--webhost-id ws)))
-    (and id (gethash id agent-repl--webhost-held-back) t)))
+  (let ((id (zettel-workspace--webhost-id ws)))
+    (and id (gethash id zettel-workspace--webhost-held-back) t)))
 
-(defvar agent-repl--webhost-switch-started nil
+(defvar zettel-workspace--webhost-switch-started nil
   "The user\='s latest switch not yet handed to a show: (WS . UNIX-MS), or nil.
-Set by `agent-repl-webhost-note-switch\=' at the switch keystroke, taken by
-the next `agent-repl-webhost-show\=' whatever workspace it shows, so an
+Set by `zettel-workspace-webhost-note-switch\=' at the switch keystroke, taken by
+the next `zettel-workspace-webhost-show\=' whatever workspace it shows, so an
 instant can never be charged to a later show it did not cause.")
 
-(defun agent-repl-webhost-note-switch (ws)
+(defun zettel-workspace-webhost-note-switch (ws)
   "Note that the user\='s switch to WS began now, for the page to measure.
 The page times the switch from this instant to its first shown frame, or to
 its conversation drawn on a first show (webapp/src/switch-latency.ts), and
 reports it to the daemon\='s metrics.  The instant is the wall clock in Unix
 milliseconds, the clock the page reads too.  Answers the instant, which the
 switch\='s select carries to the sidebar."
-  (let ((started (agent-repl--now-unix-ms)))
-    (setq agent-repl--webhost-switch-started (cons ws started))
+  (let ((started (zettel-workspace--now-unix-ms)))
+    (setq zettel-workspace--webhost-switch-started (cons ws started))
     started))
 
-(defun agent-repl--webhost-take-switch-start (ws)
+(defun zettel-workspace--webhost-take-switch-start (ws)
   "The noted switch start for WS in Unix milliseconds, or nil; always cleared."
-  (let ((noted agent-repl--webhost-switch-started))
-    (setq agent-repl--webhost-switch-started nil)
+  (let ((noted zettel-workspace--webhost-switch-started))
+    (setq zettel-workspace--webhost-switch-started nil)
     (and noted (equal (car noted) ws) (cdr noted))))
 
-(defun agent-repl-webhost-downtime-start (ws)
+(defun zettel-workspace-webhost-downtime-start (ws)
   "The instant a daemon change took WS\='s daemon, in epoch ms, or nil.
 Answered only when the user is viewing WS: nobody feels the outage of a
 workspace not shown.  The reattach walk that found the outage carries the
-instant (`agent-repl-host--begin-walk'), so it cannot outlive that walk:
+instant (`zettel-workspace-host--begin-walk'), so it cannot outlive that walk:
 the page measures from it to its conversation drawn
 \(webapp/src/viewed-downtime.ts) when a load takes it
-\(`agent-repl--webhost-take-downtime'), and Emacs measures it when the walk
-lands with no load having taken it (`agent-repl-host--measure-downtime')."
-  (when (agent-repl-webhost-shown-p ws)
-    (let ((started (agent-repl--now-unix-ms)))
-      (agent-repl--info ws "elisp.webhost.downtime-noted ws={ws} id={id}"
-                        :ws ws :id (agent-repl--webhost-id ws))
+\(`zettel-workspace--webhost-take-downtime'), and Emacs measures it when the walk
+lands with no load having taken it (`zettel-workspace-host--measure-downtime')."
+  (when (zettel-workspace-webhost-shown-p ws)
+    (let ((started (zettel-workspace--now-unix-ms)))
+      (zettel-workspace--info ws "elisp.webhost.downtime-noted ws={ws} id={id}"
+                        :ws ws :id (zettel-workspace--webhost-id ws))
       started)))
 
-(defun agent-repl--webhost-take-downtime (id)
+(defun zettel-workspace--webhost-take-downtime (id)
   "The downtime start the walk of page ID\='s workspace carries, or nil.
-The walk gives it up once (`agent-repl-host-take-downtime')."
-  (let ((ws (agent-repl--webhost-ws-of id)))
-    (and ws (fboundp 'agent-repl-host-take-downtime)
-         (agent-repl-host-take-downtime ws))))
+The walk gives it up once (`zettel-workspace-host-take-downtime')."
+  (let ((ws (zettel-workspace--webhost-ws-of id)))
+    (and ws (fboundp 'zettel-workspace-host-take-downtime)
+         (zettel-workspace-host-take-downtime ws))))
 
-(defun agent-repl-webhost-show (ws)
+(defun zettel-workspace-webhost-show (ws)
   "Show WS's page.  Nothing is sent when it is already the one shown.
 The window showing WS's slot displays the page; this tells the page it is
 shown and the page it replaces that it is not, and tells the chrome view.
-A switch the user began to WS (`agent-repl-webhost-note-switch\=') rides
+A switch the user began to WS (`zettel-workspace-webhost-note-switch\=') rides
 the show, so the page can measure it."
-  (let ((id (agent-repl--webhost-id ws))
-        (switch-started (agent-repl--webhost-take-switch-start ws)))
+  (let ((id (zettel-workspace--webhost-id ws))
+        (switch-started (zettel-workspace--webhost-take-switch-start ws)))
     ;; A SHOWN SLOT DISPLAYS WHAT IT SHOULD, page or no page, so nothing
     ;; that left it displaying nothing outlives the workspace's next show.
-    (agent-repl--webhost-point-slot ws)
-    (when (fboundp 'agent-repl-page-unload-note-shown)
-      (agent-repl-page-unload-note-shown ws))
-    (when (and id (not (equal id agent-repl--webhost-shown)))
-      (let ((previous (and agent-repl--webhost-shown
-                           (gethash agent-repl--webhost-shown agent-repl--webhost-views))))
-        (setq agent-repl--webhost-shown id)
-        (agent-repl--info ws "elisp.webhost.show ws={ws} id={id}" :ws ws :id id)
+    (zettel-workspace--webhost-point-slot ws)
+    (when (fboundp 'zettel-workspace-page-unload-note-shown)
+      (zettel-workspace-page-unload-note-shown ws))
+    (when (and id (not (equal id zettel-workspace--webhost-shown)))
+      (let ((previous (and zettel-workspace--webhost-shown
+                           (gethash zettel-workspace--webhost-shown zettel-workspace--webhost-views))))
+        (setq zettel-workspace--webhost-shown id)
+        (zettel-workspace--info ws "elisp.webhost.show ws={ws} id={id}" :ws ws :id id)
         ;; A PAGE A RELOAD DEFERRED BOOTS NOW, the one page the show asks for.
-        (agent-repl--webhost-hand-over-deferred id)
+        (zettel-workspace--webhost-hand-over-deferred id)
         (when previous
-          (setf (agent-repl-webhost-view-pending-switch previous) nil)
-          (agent-repl--webhost-post-id (agent-repl-webhost-view-id previous)
-                                       (agent-repl--webhost-presence nil)))
-        (when-let ((next (gethash id agent-repl--webhost-views)))
+          (setf (zettel-workspace-webhost-view-pending-switch previous) nil)
+          (zettel-workspace--webhost-post-id (zettel-workspace-webhost-view-id previous)
+                                       (zettel-workspace--webhost-presence nil)))
+        (when-let ((next (gethash id zettel-workspace--webhost-views)))
           ;; A LISTENING PAGE IS TOLD THE SWITCH NOW; one still loading is
           ;; told with the presence its hello replays.
-          (if (agent-repl-webhost-view-hello next)
-              (agent-repl--webhost-post-id id (agent-repl--webhost-presence t switch-started))
-            (setf (agent-repl-webhost-view-pending-switch next) switch-started)))
-        (when (agent-repl-webhost-xwidget)
-          (agent-repl--webhost-call "show" id))
+          (if (zettel-workspace-webhost-view-hello next)
+              (zettel-workspace--webhost-post-id id (zettel-workspace--webhost-presence t switch-started))
+            (setf (zettel-workspace-webhost-view-pending-switch next) switch-started)))
+        (when (zettel-workspace-webhost-xwidget)
+          (zettel-workspace--webhost-call "show" id))
         ;; THE SIDEBAR'S HIGHLIGHT MOVES WITH THE PAGE, in the same command:
         ;; the sidebar is a web view of its own (sidebar-view.el).
-        (agent-repl-sidebar-view-mark-shown id)))))
+        (zettel-workspace-sidebar-view-mark-shown id)))))
 
-(defun agent-repl-webhost-remove (ws &optional unloading)
+(defun zettel-workspace-webhost-remove (ws &optional unloading)
   "Drop WS's page, and everything held for it.
 UNLOADING keeps WS's gate admitted: the chrome view draws the gate of a
 workspace with no page, so an unloaded page's workspace still shows its
 gate at the composer's height (webapp/src/host/gate.ts).  Answers non-nil
 when a page was held and is now dropped, so the caller reports the unload
-\(`agent-repl-page-report-unloaded'), and runs
-`agent-repl-webhost-page-removed-functions' with WS.
+\(`zettel-workspace-page-report-unloaded'), and runs
+`zettel-workspace-webhost-page-removed-functions' with WS.
 
 A REMOVAL WITH NOTHING HELD SENDS NOTHING.  Every teardown of a workspace
 calls this, held page or not, so a workspace whose tab is torn down and
 revived over and over wrote a `page-removed' record per teardown for a
 page already gone (2026-11-23: 1,870 records in 90 minutes).  The skip is
 recorded at DEBUG with its cause, so the teardown that asked stays visible."
-  (when-let ((id (agent-repl--webhost-id ws)))
-    (let ((page (gethash id agent-repl--webhost-pages))
-          (held-back (gethash id agent-repl--webhost-held-back))
+  (when-let ((id (zettel-workspace--webhost-id ws)))
+    (let ((page (gethash id zettel-workspace--webhost-pages))
+          (held-back (gethash id zettel-workspace--webhost-held-back))
           (dock (and (not unloading)
-                     (gethash id agent-repl--webhost-gates-admitted)))
-          (ingress (gethash id agent-repl--webhost-held-ingress))
-          (shown (equal id agent-repl--webhost-shown)))
+                     (gethash id zettel-workspace--webhost-gates-admitted)))
+          (ingress (gethash id zettel-workspace--webhost-held-ingress))
+          (shown (equal id zettel-workspace--webhost-shown)))
       (if (not (or page held-back dock ingress shown))
           (progn
-            (agent-repl--log ws "elisp.webhost.page-remove-skipped ws={ws} id={id} cause=nothing-held" :ws ws :id id)
+            (zettel-workspace--log ws "elisp.webhost.page-remove-skipped ws={ws} id={id} cause=nothing-held" :ws ws :id id)
             nil)
-        (remhash id agent-repl--webhost-pages)
-        (remhash id agent-repl--webhost-held-back)
-        (when dock (agent-repl-webhost-set-gate-admitted ws nil))
-        (remhash id agent-repl--webhost-held-ingress)
+        (remhash id zettel-workspace--webhost-pages)
+        (remhash id zettel-workspace--webhost-held-back)
+        (when dock (zettel-workspace-webhost-set-gate-admitted ws nil))
+        (remhash id zettel-workspace--webhost-held-ingress)
         (when shown
-          (setq agent-repl--webhost-shown nil))
-        (agent-repl--webhost-drop-views id "removed")
-        (when (and held-back (agent-repl-webhost-xwidget))
-          (agent-repl--webhost-call "endHoldBack" id))
-        (agent-repl--webhost-refresh-slot id)
-        (agent-repl--info ws "elisp.webhost.page-removed ws={ws} id={id}" :ws ws :id id)
+          (setq zettel-workspace--webhost-shown nil))
+        (zettel-workspace--webhost-drop-views id "removed")
+        (when (and held-back (zettel-workspace-webhost-xwidget))
+          (zettel-workspace--webhost-call "endHoldBack" id))
+        (zettel-workspace--webhost-refresh-slot id)
+        (zettel-workspace--info ws "elisp.webhost.page-removed ws={ws} id={id}" :ws ws :id id)
         (when page
-          (run-hook-with-args 'agent-repl-webhost-page-removed-functions ws))
+          (run-hook-with-args 'zettel-workspace-webhost-page-removed-functions ws))
         (and page t)))))
 
-(defun agent-repl-webhost-shown-p (ws)
+(defun zettel-workspace-webhost-shown-p (ws)
   "Non-nil when WS's page is the one shown."
-  (let ((id (agent-repl--webhost-id ws)))
-    (and id (equal id agent-repl--webhost-shown))))
+  (let ((id (zettel-workspace--webhost-id ws)))
+    (and id (equal id zettel-workspace--webhost-shown))))
 
-(defun agent-repl-webhost-has-page-p (ws)
+(defun zettel-workspace-webhost-has-page-p (ws)
   "Non-nil when WS's page is held."
-  (let ((id (agent-repl--webhost-id ws)))
-    (and id (gethash id agent-repl--webhost-pages) t)))
+  (let ((id (zettel-workspace--webhost-id ws)))
+    (and id (gethash id zettel-workspace--webhost-pages) t)))
 
-(defun agent-repl-webhost-page-reason (ws)
+(defun zettel-workspace-webhost-page-reason (ws)
   "The reason WS's held page was loaded for, or nil when no page is held.
 A STORED REASON THE RUNNING BUILD NO LONGER NAMES is a page held before the
 current reasons existed: a running Emacs hot-loads new code over the pages
 it holds, and a landing that renames a reason leaves each page with the old
 name (2026-11-25 12:33).  Such a page is rewritten to
 `held-before-reasons', once, and recorded at INFO.  The reasons the build
-names are page-report.el's (`agent-repl-page-report-held-reasons'); they
+names are page-report.el's (`zettel-workspace-page-report-held-reasons'); they
 are read here, when the reason is asked for, so the order the two files
 load in during a reload does not matter."
-  (let* ((id (agent-repl--webhost-id ws))
-         (page (and id (gethash id agent-repl--webhost-pages)))
+  (let* ((id (zettel-workspace--webhost-id ws))
+         (page (and id (gethash id zettel-workspace--webhost-pages)))
          (why (plist-get page :why)))
-    (when (and why (not (memq why agent-repl-page-report-held-reasons)))
+    (when (and why (not (memq why zettel-workspace-page-report-held-reasons)))
       (puthash id (plist-put (copy-sequence page) :why 'held-before-reasons)
-               agent-repl--webhost-pages)
-      (agent-repl--info ws "elisp.webhost.page-reason-retired ws={ws} id={id} why={why}"
+               zettel-workspace--webhost-pages)
+      (zettel-workspace--info ws "elisp.webhost.page-reason-retired ws={ws} id={id} why={why}"
                         :ws ws :id id :why why)
       (setq why 'held-before-reasons))
     why))
 
-(defun agent-repl--webhost-reload-view (view started downtime)
+(defun zettel-workspace--webhost-reload-view (view started downtime)
   "Load VIEW's page again at its URL, in its own view, from STARTED.
 Its facts are forgotten until it says hello again."
-  (setf (agent-repl-webhost-view-hello view) nil
-        (agent-repl-webhost-view-drawn view) nil
-        (agent-repl-webhost-view-pending-switch view) nil
-        (agent-repl-webhost-view-pending-reload view) started
-        (agent-repl-webhost-view-pending-downtime view) downtime)
-  (agent-repl--frontend-webview-navigate-widget (agent-repl--webhost-view-xwidget view)
-                                                (agent-repl-webhost-view-url view)))
+  (setf (zettel-workspace-webhost-view-hello view) nil
+        (zettel-workspace-webhost-view-drawn view) nil
+        (zettel-workspace-webhost-view-pending-switch view) nil
+        (zettel-workspace-webhost-view-pending-reload view) started
+        (zettel-workspace-webhost-view-pending-downtime view) downtime)
+  (zettel-workspace--frontend-webview-navigate-widget (zettel-workspace--webhost-view-xwidget view)
+                                                (zettel-workspace-webhost-view-url view)))
 
-(defun agent-repl-webhost-reload-page (ws)
+(defun zettel-workspace-webhost-reload-page (ws)
   "Load WS's page again, at its URL now: re-point it when the URL moved
 \(a daemon handover), reload it in place otherwise.  The page keeps the
 reason it was loaded for.  WS's page is held: a page not held is a defect,
@@ -1540,175 +1551,175 @@ pointed it to, and the shown page stays until that replacement has drawn.
 Reloading the shown view instead booted the page against the address it
 was leaving (2026-10-30 17:35: 617 boots on the departing daemon, and the
 handover never finished)."
-  (let* ((url (agent-repl-frontend-webview-url ws))
-         (id (agent-repl--webhost-id ws))
-         (started (agent-repl--now-unix-ms)))
+  (let* ((url (zettel-workspace-frontend-webview-url ws))
+         (id (zettel-workspace--webhost-id ws))
+         (started (zettel-workspace--now-unix-ms)))
     ;; ONLY A HELD PAGE IS RELOADED: an unloaded one is not loaded by a reload
-    ;; (`agent-repl-frontend-reload-webview'), so it has no reason to keep.
-    (unless (gethash id agent-repl--webhost-pages)
-      (agent-repl--error ws "elisp.webhost.reload-unheld ws={ws} id={id}" :ws ws :id id)
+    ;; (`zettel-workspace-frontend-reload-webview'), so it has no reason to keep.
+    (unless (gethash id zettel-workspace--webhost-pages)
+      (zettel-workspace--error ws "elisp.webhost.reload-unheld ws={ws} id={id}" :ws ws :id id)
       (error "webhost: %s holds no page to reload" ws))
-    (let ((downtime (agent-repl--webhost-take-downtime id))
-          (target (agent-repl--webhost-current-view id)))
+    (let ((downtime (zettel-workspace--webhost-take-downtime id))
+          (target (zettel-workspace--webhost-current-view id)))
       (cond
        ;; A DEFERRED PAGE HAS NO VIEW TO RELOAD: it is re-pointed here alone,
        ;; and loads at its URL when it is shown.
-       ((agent-repl--webhost-deferred-p id)
-        (puthash id (plist-put (copy-sequence (gethash id agent-repl--webhost-pages)) :url url)
-                 agent-repl--webhost-pages))
-       ((and target (equal (agent-repl-webhost-view-url target) url))
-        (agent-repl--webhost-reload-view target started downtime))
+       ((zettel-workspace--webhost-deferred-p id)
+        (puthash id (plist-put (copy-sequence (gethash id zettel-workspace--webhost-pages)) :url url)
+                 zettel-workspace--webhost-pages))
+       ((and target (equal (zettel-workspace-webhost-view-url target) url))
+        (zettel-workspace--webhost-reload-view target started downtime))
        (t
         ;; A RE-POINTED PAGE KEEPS THE REASON IT WAS LOADED FOR: it is the same
         ;; page, held at the daemon WS moved to.
-        (puthash id (agent-repl--webhost-page-entry url (agent-repl-webhost-page-reason ws))
-                 agent-repl--webhost-pages)
-        (agent-repl--webhost-point id url (list :reload started :downtime downtime)))))
-    (agent-repl--info ws "elisp.webhost.page-reloaded ws={ws} id={id} deferred={deferred}"
-                      :ws ws :id id :deferred (and (agent-repl--webhost-deferred-p id) t))
+        (puthash id (zettel-workspace--webhost-page-entry url (zettel-workspace-webhost-page-reason ws))
+                 zettel-workspace--webhost-pages)
+        (zettel-workspace--webhost-point id url (list :reload started :downtime downtime)))))
+    (zettel-workspace--info ws "elisp.webhost.page-reloaded ws={ws} id={id} deferred={deferred}"
+                      :ws ws :id id :deferred (and (zettel-workspace--webhost-deferred-p id) t))
     id))
 
-(defun agent-repl-webhost-follow-daemon ()
+(defun zettel-workspace-webhost-follow-daemon ()
   "Point the chrome view's calls, and the sidebar's, at the daemon they belong on.
-That daemon is the link\='s newest (`agent-repl-webhost-daemon-conn').
+That daemon is the link\='s newest (`zettel-webhost-daemon-conn').
 Only where their services\=' calls go moves (`setDaemon'); each page is on
 its own workspace\='s daemon, which a re-point moves
-\(`agent-repl-webhost-reload-page').  Run by the link\='s up, handover and
+\(`zettel-workspace-webhost-reload-page').  Run by the link\='s up, handover and
 promotion edges, never by a page."
-  (let ((origin (agent-repl-webhost-origin (agent-repl-webhost-daemon-conn))))
-    (unless (equal origin (or agent-repl--webhost-daemon-origin
-                              (and agent-repl--webhost-url
-                                   (agent-repl--webhost-url-origin agent-repl--webhost-url))))
-      (setq agent-repl--webhost-daemon-origin origin)
-      (agent-repl--info agent-repl--webhost-central "elisp.webhost.follows-daemon to={to}" :to origin)
-      (agent-repl--webhost-call "setDaemon" origin)
-      (agent-repl-sidebar-view-follow-daemon origin))))
+  (let ((origin (zettel-workspace-webhost-origin (zettel-webhost-daemon-conn))))
+    (unless (equal origin (or zettel-workspace--webhost-daemon-origin
+                              (and zettel-workspace--webhost-url
+                                   (zettel-workspace--webhost-url-origin zettel-workspace--webhost-url))))
+      (setq zettel-workspace--webhost-daemon-origin origin)
+      (zettel-workspace--info zettel-workspace--webhost-central "elisp.webhost.follows-daemon to={to}" :to origin)
+      (zettel-workspace--webhost-call "setDaemon" origin)
+      (zettel-workspace-sidebar-view-follow-daemon origin))))
 
-(defun agent-repl-webhost-on-link-up (_conn)
+(defun zettel-workspace-webhost-on-link-up (_conn)
   "Move the chrome view and the sidebar onto the daemon the link just came up on."
-  (agent-repl-webhost-follow-daemon))
+  (zettel-workspace-webhost-follow-daemon))
 
-(defun agent-repl-webhost-on-link-handover (_old _new)
+(defun zettel-workspace-webhost-on-link-handover (_old _new)
   "Move the chrome view and the sidebar onto the successor the link just accepted."
-  (agent-repl-webhost-follow-daemon))
+  (zettel-workspace-webhost-follow-daemon))
 
-(defun agent-repl-webhost-on-link-promote (_old _new)
+(defun zettel-workspace-webhost-on-link-promote (_old _new)
   "Keep the chrome view and the sidebar on the successor the link just promoted."
-  (agent-repl-webhost-follow-daemon))
+  (zettel-workspace-webhost-follow-daemon))
 
-(add-hook 'agent-repl-link-up-functions #'agent-repl-webhost-on-link-up)
-(add-hook 'agent-repl-link-handover-functions #'agent-repl-webhost-on-link-handover)
-(add-hook 'agent-repl-link-promote-functions #'agent-repl-webhost-on-link-promote)
+(add-hook 'zettel-workspace-link-up-functions #'zettel-workspace-webhost-on-link-up)
+(add-hook 'zettel-workspace-link-handover-functions #'zettel-workspace-webhost-on-link-handover)
+(add-hook 'zettel-workspace-link-promote-functions #'zettel-workspace-webhost-on-link-promote)
 
-(defun agent-repl--webhost-url-origin (url)
+(defun zettel-workspace--webhost-url-origin (url)
   "The scheme, host and port of URL, as a page reads its own origin."
   (let ((parsed (url-generic-parse-url url)))
     (format "%s://%s:%d" (url-type parsed) (url-host parsed) (url-port parsed))))
 
-(defun agent-repl-webhost-set-gate-height (pixels)
+(defun zettel-workspace-webhost-set-gate-height (pixels)
   "Tell every page and the chrome view the PIXELS every cold gate takes.
 A loaded page docks its own gate and the chrome view draws a workspace\='s
 with no page, so both are told, whether or not a gate stands.  Kept for
 each one\='s load.  Nothing is sent when PIXELS is the height already told."
-  (unless (equal pixels agent-repl--webhost-gate-height)
-    (setq agent-repl--webhost-gate-height pixels)
-    (agent-repl--info agent-repl--webhost-central "elisp.webhost.gate-height pixels={pixels}" :pixels pixels)
-    (agent-repl--webhost-broadcast (agent-repl--webhost-message "gateDock" :pixels pixels))
-    (agent-repl--webhost-call "setGateHeight" pixels)))
+  (unless (equal pixels zettel-workspace--webhost-gate-height)
+    (setq zettel-workspace--webhost-gate-height pixels)
+    (zettel-workspace--info zettel-workspace--webhost-central "elisp.webhost.gate-height pixels={pixels}" :pixels pixels)
+    (zettel-workspace--webhost-broadcast (zettel-workspace--webhost-message "gateDock" :pixels pixels))
+    (zettel-workspace--webhost-call "setGateHeight" pixels)))
 
-(defun agent-repl-webhost-set-gate-admitted (ws admitted)
+(defun zettel-workspace-webhost-set-gate-admitted (ws admitted)
   "Say whether WS\='s gate may be drawn: ADMITTED, or withdrawn when nil.
-The one caller is `agent-repl-window-sync-gate-admission', which reads it
+The one caller is `zettel-workspace-window-sync-gate-admission', which reads it
 off WS\='s input window.  Both surfaces that draw a gate are told, WS\='s page
 and the chrome view (which draws the gate of a workspace with no page), and
 it is kept for their reloads.  Non-nil when it changed; an admission
 already told is not told again."
-  (when-let ((id (agent-repl--webhost-id ws)))
+  (when-let ((id (zettel-workspace--webhost-id ws)))
     (let ((admitted (and admitted t))
-          (told (gethash id agent-repl--webhost-gates-admitted)))
+          (told (gethash id zettel-workspace--webhost-gates-admitted)))
       (unless (eq admitted told)
         (if admitted
-            (puthash id t agent-repl--webhost-gates-admitted)
-          (remhash id agent-repl--webhost-gates-admitted))
-        (agent-repl--info ws "elisp.webhost.gate-admission ws={ws} id={id} admitted={admitted}"
+            (puthash id t zettel-workspace--webhost-gates-admitted)
+          (remhash id zettel-workspace--webhost-gates-admitted))
+        (zettel-workspace--info ws "elisp.webhost.gate-admission ws={ws} id={id} admitted={admitted}"
                           :ws ws :id id :admitted admitted)
-        (agent-repl--webhost-post-id id (agent-repl--webhost-gate-admitted-message admitted))
-        (agent-repl--webhost-call "setGateAdmitted" id (if admitted t :json-false))
+        (zettel-workspace--webhost-post-id id (zettel-workspace--webhost-gate-admitted-message admitted))
+        (zettel-workspace--webhost-call "setGateAdmitted" id (if admitted t :json-false))
         t))))
 
-(defun agent-repl--webhost-gate-admitted-message (admitted)
+(defun zettel-workspace--webhost-gate-admitted-message (admitted)
   "The page message saying whether its gate may be drawn: ADMITTED or not."
-  (agent-repl--webhost-message "gateAdmitted" :admitted (if admitted t :json-false)))
+  (zettel-workspace--webhost-message "gateAdmitted" :admitted (if admitted t :json-false)))
 
-(defun agent-repl-webhost-set-sidebar-offset (pixels)
+(defun zettel-workspace-webhost-set-sidebar-offset (pixels)
   "Tell every page the sidebar's window starts PIXELS below its own.
 Kept for each page's hello.  A page draws the sidebar's row popups beside
 it, at the row's height plus this (webapp/src/host/sidebar-offset.ts).
 Nothing is sent when PIXELS is the offset already told."
-  (unless (equal pixels agent-repl--webhost-sidebar-offset)
-    (setq agent-repl--webhost-sidebar-offset pixels)
-    (agent-repl--info agent-repl--webhost-central "elisp.webhost.sidebar-offset pixels={pixels}" :pixels pixels)
-    (agent-repl--webhost-broadcast (agent-repl--webhost-message "sidebarOffset" :pixels pixels))))
+  (unless (equal pixels zettel-workspace--webhost-sidebar-offset)
+    (setq zettel-workspace--webhost-sidebar-offset pixels)
+    (zettel-workspace--info zettel-workspace--webhost-central "elisp.webhost.sidebar-offset pixels={pixels}" :pixels pixels)
+    (zettel-workspace--webhost-broadcast (zettel-workspace--webhost-message "sidebarOffset" :pixels pixels))))
 
-(defun agent-repl-webhost-set-held-ingress (ws entries)
+(defun zettel-workspace-webhost-set-held-ingress (ws entries)
   "Tell WS's page the held-prompt ingress ENTRIES for WS; kept for its reloads.
 ENTRIES is a vector of hash tables, each an entry's `key', `queuedAt' and
 `said' (webapp/src/host/protocol.ts `HeldIngressWireEntry'), the whole list.
 The page draws them while it cannot reach the daemon, so a prompt sent
 during an outage is seen as taken."
-  (when-let ((id (agent-repl--webhost-id ws)))
-    (puthash id entries agent-repl--webhost-held-ingress)
-    (agent-repl--webhost-post-id id (agent-repl--webhost-message "heldIngress" :entries entries))))
+  (when-let ((id (zettel-workspace--webhost-id ws)))
+    (puthash id entries zettel-workspace--webhost-held-ingress)
+    (zettel-workspace--webhost-post-id id (zettel-workspace--webhost-message "heldIngress" :entries entries))))
 
-(defun agent-repl-webhost-show-editor-notice (ws text)
+(defun zettel-workspace-webhost-show-editor-notice (ws text)
   "Hand WS's page TEXT, a notice from its composer; non-nil when sent.
 The page's footer draws it for five seconds (webapp/src/footer/
 editor-notice.ts).  Not kept for the page's reloads: a notice is over
 once its window passes, so a page that loads later has nothing to draw."
-  (when-let ((id (agent-repl--webhost-id ws)))
-    (agent-repl--webhost-post-id id (agent-repl--webhost-message "editorNotice" :text text))))
+  (when-let ((id (zettel-workspace--webhost-id ws)))
+    (zettel-workspace--webhost-post-id id (zettel-workspace--webhost-message "editorNotice" :text text))))
 
-(defun agent-repl-webhost-set-log-level (level until-ms)
+(defun zettel-workspace-webhost-set-log-level (level until-ms)
   "Raise the chrome view, the sidebar and every page to LEVEL until UNTIL-MS.
 UNTIL-MS is epoch ms; LEVEL `info', with UNTIL-MS nil, closes the window.
 Kept for every view's load while the window lasts.  Non-nil when the
 chrome view was told."
-  (setq agent-repl--webhost-log-level (unless (eq level 'info) (cons level until-ms)))
-  (agent-repl-sidebar-view-set-log-level level until-ms)
-  (agent-repl--webhost-broadcast (agent-repl--webhost-message
+  (setq zettel-workspace--webhost-log-level (unless (eq level 'info) (cons level until-ms)))
+  (zettel-workspace-sidebar-view-set-log-level level until-ms)
+  (zettel-workspace--webhost-broadcast (zettel-workspace--webhost-message
                                   "logLevel" :level (symbol-name level) :untilMs until-ms))
-  (agent-repl--webhost-call "setLogLevel" (symbol-name level) until-ms))
+  (zettel-workspace--webhost-call "setLogLevel" (symbol-name level) until-ms))
 
-(defun agent-repl-webhost-dismiss-overlays (ws)
+(defun zettel-workspace-webhost-dismiss-overlays (ws)
   "Ask WS's page to close every overlay over its feed, its news digest among them."
-  (when-let ((id (agent-repl--webhost-id ws)))
-    (agent-repl--webhost-post-id id (agent-repl--webhost-message "dismissOverlays"))))
+  (when-let ((id (zettel-workspace--webhost-id ws)))
+    (zettel-workspace--webhost-post-id id (zettel-workspace--webhost-message "dismissOverlays"))))
 
-(defun agent-repl-webhost-set-quiet (quiet)
+(defun zettel-workspace-webhost-set-quiet (quiet)
   "Tell the sidebar, the chrome view and every page whether QUIET stands.
 QUIET is persistent wifi's lid-closed quiet state: while it stands each
 page stops its animation, clocks and polling, and leaving it lets each draw
 what the daemon resyncs.  Followed on
-`agent-repl-persistent-wifi-quiet-functions'; a view that loads is told
+`zettel-workspace-persistent-wifi-quiet-functions'; a view that loads is told
 again by its hello or its replay."
-  (agent-repl-sidebar-view-set-quiet quiet)
-  (agent-repl--webhost-broadcast (agent-repl--webhost-message "quiet" :quiet (if quiet t :json-false)))
-  (when (agent-repl-webhost-xwidget)
-    (agent-repl--webhost-call "setQuiet" (if quiet t :json-false))))
+  (zettel-workspace-sidebar-view-set-quiet quiet)
+  (zettel-workspace--webhost-broadcast (zettel-workspace--webhost-message "quiet" :quiet (if quiet t :json-false)))
+  (when (zettel-workspace-webhost-xwidget)
+    (zettel-workspace--webhost-call "setQuiet" (if quiet t :json-false))))
 
-(add-hook 'agent-repl-persistent-wifi-quiet-functions #'agent-repl-webhost-set-quiet)
+(add-hook 'zettel-workspace-persistent-wifi-quiet-functions #'zettel-workspace-webhost-set-quiet)
 
-(defun agent-repl--webhost-tell-focus-moved (cause)
+(defun zettel-workspace--webhost-tell-focus-moved (cause)
   "Tell the sidebar, the chrome view and every page that Emacs moved its focus.
 CAUSE is \"window\" or \"composer\" (webapp/src/focus-left.ts
 `FocusMovedCause'): each lets go of every notice and popup the pointer
 raised on it, and records CAUSE as why."
-  (agent-repl-sidebar-view-focus-moved cause)
-  (agent-repl--webhost-broadcast (agent-repl--webhost-message "focusMoved" :cause cause))
-  (when (agent-repl-webhost-xwidget)
-    (agent-repl--webhost-call "focusMoved" cause)))
+  (zettel-workspace-sidebar-view-focus-moved cause)
+  (zettel-workspace--webhost-broadcast (zettel-workspace--webhost-message "focusMoved" :cause cause))
+  (when (zettel-workspace-webhost-xwidget)
+    (zettel-workspace--webhost-call "focusMoved" cause)))
 
-(defun agent-repl-webhost-focus-moved (&rest _)
+(defun zettel-workspace-webhost-focus-moved (&rest _)
   "Tell every page that Emacs moved its focus.
 Run from `window-selection-change-functions' and `after-focus-change-function',
 so the selected window changing, or the frame gaining or losing the focus,
@@ -1717,103 +1728,104 @@ reaches the pages: each lets go of every notice the pointer raised on it
 footer.  A key the web view forwards to Emacs selects another window without
 the web view ever losing the focus, so the pages cannot see this for
 themselves."
-  (agent-repl--webhost-tell-focus-moved "window"))
+  (zettel-workspace--webhost-tell-focus-moved "window"))
 
-(defun agent-repl-webhost-composer-used ()
+(defun zettel-workspace-webhost-composer-used ()
   "Tell the sidebar and every page the user used the composer.
 THE COMPOSER CLOSES EVERY POPUP (owner request, 2026-11-19): a key or a
 click in the composer lets go of every hover panel and click menu the
 pointer raised in the sidebar or a page, as Emacs moving its focus does.
 The composer already holds Emacs's focus while such a popup stands, so
-neither gesture moves a focus `agent-repl-webhost-focus-moved' or the pages
+neither gesture moves a focus `zettel-workspace-webhost-focus-moved' or the
+pages
 see.  The composer's buffer-local `post-command-hook' entry; unlogged, as it
 runs per keystroke."
-  (agent-repl--webhost-tell-focus-moved "composer"))
+  (zettel-workspace--webhost-tell-focus-moved "composer"))
 
-(add-hook 'window-selection-change-functions #'agent-repl-webhost-focus-moved)
-(add-function :after after-focus-change-function #'agent-repl-webhost-focus-moved)
+(add-hook 'window-selection-change-functions #'zettel-workspace-webhost-focus-moved)
+(add-function :after after-focus-change-function #'zettel-workspace-webhost-focus-moved)
 
 ;;;; ---- The chrome view's replay, and reloads ----------------------------------
 
-(defun agent-repl--webhost-set-deferred (id deferred)
+(defun zettel-workspace--webhost-set-deferred (id deferred)
   "Mark page ID's held entry DEFERRED, or no longer, keeping its URL and reason.
 A DEFERRED PAGE IS HELD HERE WITH NO VIEW: a webapp reload loaded only the
-shown page (`agent-repl--webhost-reload-pages'), and this one is loaded
-when it is shown (`agent-repl--webhost-hand-over-deferred')."
-  (when-let ((page (gethash id agent-repl--webhost-pages)))
+shown page (`zettel-workspace--webhost-reload-pages'), and this one is loaded
+when it is shown (`zettel-workspace--webhost-hand-over-deferred')."
+  (when-let ((page (gethash id zettel-workspace--webhost-pages)))
     (puthash id (if deferred
                     (plist-put (copy-sequence page) :deferred t)
-                  (agent-repl--webhost-page-entry (plist-get page :url) (plist-get page :why)))
-             agent-repl--webhost-pages)))
+                  (zettel-workspace--webhost-page-entry (plist-get page :url) (plist-get page :why)))
+             zettel-workspace--webhost-pages)))
 
-(defun agent-repl--webhost-page-entry (url why)
+(defun zettel-workspace--webhost-page-entry (url why)
   "A held page's entry: held at URL, loaded for WHY, with a view."
   (list :url url :why why))
 
-(defun agent-repl--webhost-deferred-p (id)
+(defun zettel-workspace--webhost-deferred-p (id)
   "Non-nil when page ID is held here with no view since a reload."
-  (plist-get (gethash id agent-repl--webhost-pages) :deferred))
+  (plist-get (gethash id zettel-workspace--webhost-pages) :deferred))
 
-(defun agent-repl-webhost-page-deferred-p (ws)
+(defun zettel-workspace-webhost-page-deferred-p (ws)
   "Non-nil when WS's page is held here with no view since a reload."
-  (let ((id (agent-repl--webhost-id ws)))
-    (and id (agent-repl--webhost-deferred-p id))))
+  (let ((id (zettel-workspace--webhost-id ws)))
+    (and id (zettel-workspace--webhost-deferred-p id))))
 
-(defun agent-repl--webhost-restate-page (id)
+(defun zettel-workspace--webhost-restate-page (id)
   "Restate to the daemon what Emacs holds of page ID's workspace.
 A deferred page has no view, so its deferral and its hand-over each
-restate it (`agent-repl-page-report-restate'), uncounted.  A page whose
+restate it (`zettel-workspace-page-report-restate'), uncounted.  A page whose
 workspace is not known by its id has no ref to report under, and restates
 nothing."
-  (when-let ((ws (agent-repl--webhost-ws-of id)))
-    (agent-repl-page-report-restate ws)))
+  (when-let ((ws (zettel-workspace--webhost-ws-of id)))
+    (zettel-workspace-page-report-restate ws)))
 
-(defun agent-repl--webhost-defer-page (id)
+(defun zettel-workspace--webhost-defer-page (id)
   "End page ID's view and keep the page held, until it is shown."
-  (agent-repl--webhost-drop-views id "deferred")
-  (agent-repl--webhost-set-deferred id t)
-  (agent-repl--webhost-refresh-slot id)
-  (agent-repl--info (agent-repl--webhost-answer-ws (list :id id))
+  (zettel-workspace--webhost-drop-views id "deferred")
+  (zettel-workspace--webhost-set-deferred id t)
+  (zettel-workspace--webhost-refresh-slot id)
+  (zettel-workspace--info (zettel-workspace--webhost-answer-ws (list :id id))
                     "elisp.webhost.page-deferred id={id}" :id id)
-  (agent-repl--webhost-restate-page id))
+  (zettel-workspace--webhost-restate-page id))
 
-(defun agent-repl--webhost-hand-over-deferred (id)
+(defun zettel-workspace--webhost-hand-over-deferred (id)
   "Load page ID now that it is shown, when a reload deferred it.
 Non-nil when it was loaded."
-  (when (agent-repl--webhost-deferred-p id)
-    (agent-repl--info (agent-repl--webhost-answer-ws (list :id id))
+  (when (zettel-workspace--webhost-deferred-p id)
+    (zettel-workspace--info (zettel-workspace--webhost-answer-ws (list :id id))
                       "elisp.webhost.page-handed-over id={id} why=shown" :id id)
-    (agent-repl--webhost-set-deferred id nil)
-    (agent-repl--webhost-point id (agent-repl--webhost-page-url id)
-                               (list :downtime (agent-repl--webhost-take-downtime id)))
-    (agent-repl--webhost-restate-page id)
+    (zettel-workspace--webhost-set-deferred id nil)
+    (zettel-workspace--webhost-point id (zettel-workspace--webhost-page-url id)
+                               (list :downtime (zettel-workspace--webhost-take-downtime id)))
+    (zettel-workspace--webhost-restate-page id)
     t))
 
-(defun agent-repl--webhost-adopting-p (id)
+(defun zettel-workspace--webhost-adopting-p (id)
   "Non-nil when page ID\='s workspace has an adopt waiting on its page."
-  (let ((ws (agent-repl--webhost-ws-of id)))
-    (and ws (fboundp 'agent-repl-host-adopting-p) (agent-repl-host-adopting-p ws))))
+  (let ((ws (zettel-workspace--webhost-ws-of id)))
+    (and ws (fboundp 'zettel-workspace-host-adopting-p) (zettel-workspace-host-adopting-p ws))))
 
-(defun agent-repl--webhost-replay ()
+(defun zettel-workspace--webhost-replay ()
   "Hand the chrome view everything it should hold, after a load: it starts empty.
 The gates' height, the gates admitted, its held-back pages, the workspace
 shown, and the log level and quiet state standing."
-  (when agent-repl--webhost-gate-height
-    (agent-repl--webhost-call "setGateHeight" agent-repl--webhost-gate-height))
-  (maphash (lambda (id _) (agent-repl--webhost-call "setGateAdmitted" id t))
-           agent-repl--webhost-gates-admitted)
-  (maphash (lambda (id dir) (agent-repl--webhost-call "holdBack" id dir))
-           agent-repl--webhost-held-back)
-  (when agent-repl--webhost-shown
-    (agent-repl--webhost-call "show" agent-repl--webhost-shown))
-  (when (and agent-repl--webhost-log-level
-             (> (cdr agent-repl--webhost-log-level) (agent-repl--now-unix-ms)))
-    (agent-repl--webhost-call "setLogLevel" (symbol-name (car agent-repl--webhost-log-level))
-                              (cdr agent-repl--webhost-log-level)))
-  (when (agent-repl-persistent-wifi-quiet-p)
-    (agent-repl--webhost-call "setQuiet" t)))
+  (when zettel-workspace--webhost-gate-height
+    (zettel-workspace--webhost-call "setGateHeight" zettel-workspace--webhost-gate-height))
+  (maphash (lambda (id _) (zettel-workspace--webhost-call "setGateAdmitted" id t))
+           zettel-workspace--webhost-gates-admitted)
+  (maphash (lambda (id dir) (zettel-workspace--webhost-call "holdBack" id dir))
+           zettel-workspace--webhost-held-back)
+  (when zettel-workspace--webhost-shown
+    (zettel-workspace--webhost-call "show" zettel-workspace--webhost-shown))
+  (when (and zettel-workspace--webhost-log-level
+             (> (cdr zettel-workspace--webhost-log-level) (zettel-workspace--now-unix-ms)))
+    (zettel-workspace--webhost-call "setLogLevel" (symbol-name (car zettel-workspace--webhost-log-level))
+                              (cdr zettel-workspace--webhost-log-level)))
+  (when (zettel-workspace-persistent-wifi-quiet-p)
+    (zettel-workspace--webhost-call "setQuiet" t)))
 
-(defun agent-repl--webhost-reload-pages (started)
+(defun zettel-workspace--webhost-reload-pages (started)
   "Load the shown page and every page an adopt waits on again, from STARTED,
 and defer every other.
 A RELOAD LOADS THE SHOWN PAGE NOW.  Every other page held before the reload
@@ -1823,7 +1835,7 @@ ruling, 2026-11-23).  A PAGE WHOSE WORKSPACE IS MID-ADOPT LOADS AT ONCE TOO:
 the successor\='s rendezvous completes only once the page has called it
 \(2026-10-22 11:14, two adopts timed out behind deferred pages)."
   (let (ids)
-    (maphash (lambda (id _page) (push id ids)) agent-repl--webhost-pages)
+    (maphash (lambda (id _page) (push id ids)) zettel-workspace--webhost-pages)
     (let ((reloaded 0) (deferred 0))
       (dolist (id ids)
         (cond
@@ -1832,61 +1844,61 @@ the successor\='s rendezvous completes only once the page has called it
          ;; (2026-12-15 11:00, a page held with no view from the build
          ;; before each page had its own was shown dead, and Emacs reported
          ;; it held with no page view standing).
-         ((and (equal id agent-repl--webhost-shown) (agent-repl--webhost-deferred-p id))
-          (agent-repl--webhost-hand-over-deferred id)
+         ((and (equal id zettel-workspace--webhost-shown) (zettel-workspace--webhost-deferred-p id))
+          (zettel-workspace--webhost-hand-over-deferred id)
           (setq reloaded (1+ reloaded)))
-         ((agent-repl--webhost-deferred-p id))
-         ((or (equal id agent-repl--webhost-shown) (agent-repl--webhost-adopting-p id))
-          (agent-repl--webhost-reload-view (agent-repl--webhost-held-view id) started nil)
+         ((zettel-workspace--webhost-deferred-p id))
+         ((or (equal id zettel-workspace--webhost-shown) (zettel-workspace--webhost-adopting-p id))
+          (zettel-workspace--webhost-reload-view (zettel-workspace--webhost-held-view id) started nil)
           (setq reloaded (1+ reloaded)))
          (t
-          (agent-repl--webhost-defer-page id)
+          (zettel-workspace--webhost-defer-page id)
           (setq deferred (1+ deferred)))))
-      (agent-repl--info agent-repl--webhost-central
+      (zettel-workspace--info zettel-workspace--webhost-central
                         "elisp.webhost.pages-reloaded reloaded={reloaded} deferred={deferred} reload-started-ms={started}"
                         :reloaded reloaded :deferred deferred :started started))))
 
-(defun agent-repl--webhost-current-view (id)
+(defun zettel-workspace--webhost-current-view (id)
   "Page ID\='s view a reload loads: its replacement while one loads, else its view.
 Nil when the page has neither, as a deferred page has."
-  (or (gethash id agent-repl--webhost-incoming)
-      (gethash id agent-repl--webhost-views)))
+  (or (gethash id zettel-workspace--webhost-incoming)
+      (gethash id zettel-workspace--webhost-views)))
 
-(defun agent-repl--webhost-held-view (id)
+(defun zettel-workspace--webhost-held-view (id)
   "The view of page ID, held and not deferred: its replacement, else its view.
 A HELD PAGE NOT DEFERRED HAS A VIEW: a page is held only through
-`agent-repl-webhost-ensure-page', which makes its view, and a deferral
-ends it (`agent-repl--webhost-defer-page').  A page with neither breaks
+`zettel-workspace-webhost-ensure-page', which makes its view, and a deferral
+ends it (`zettel-workspace--webhost-defer-page').  A page with neither breaks
 that invariant: it is recorded at ERROR and signalled."
-  (or (agent-repl--webhost-current-view id)
+  (or (zettel-workspace--webhost-current-view id)
       (progn
-        (agent-repl--error (agent-repl--webhost-answer-ws (list :id id))
+        (zettel-workspace--error (zettel-workspace--webhost-answer-ws (list :id id))
                            "elisp.webhost.held-without-view id={id}" :id id)
         (error "webhost: page %s is held, not deferred, and has no view" id))))
 
-(defun agent-repl--webhost-reload-now ()
+(defun zettel-workspace--webhost-reload-now ()
   "Reload the webapp in every view: the chrome view, the shown page, the sidebar.
 THE DAEMON IS TOLD FIRST that each page is unloading on purpose
-\(`agent-repl--webhost-report-pages-unloading'), so a page's stream that
+\(`zettel-workspace--webhost-report-pages-unloading'), so a page's stream that
 ends with the reload is an awaited hop, never a hop down."
-  (setq agent-repl--webhost-reload-timer nil)
-  (agent-repl--webhost-report-pages-unloading
-   (agent-repl--webhost-page-workspaces)
-   #'agent-repl--webhost-navigate))
+  (setq zettel-workspace--webhost-reload-timer nil)
+  (zettel-workspace--webhost-report-pages-unloading
+   (zettel-workspace--webhost-page-workspaces)
+   #'zettel-workspace--webhost-navigate))
 
-(defun agent-repl--webhost-page-workspaces ()
+(defun zettel-workspace--webhost-page-workspaces ()
   "Every workspace a page view stands for, by name."
   (let (out)
     (maphash (lambda (id _view)
-               (when-let ((ws (agent-repl--webhost-ws-of id)))
+               (when-let ((ws (zettel-workspace--webhost-ws-of id)))
                  (push ws out)))
-             agent-repl--webhost-views)
+             zettel-workspace--webhost-views)
     (nreverse out)))
 
-(defun agent-repl--webhost-report-pages-unloading (workspaces then)
+(defun zettel-workspace--webhost-report-pages-unloading (workspaces then)
   "Tell the daemon each of WORKSPACES' pages is unloading on purpose, then THEN.
 THE DAEMON IS TOLD FIRST, as a page unload tells it
-\(`agent-repl-host-report-page-unloading'): a page's web stream that ends
+\(`zettel-workspace-host-report-page-unloading'): a page's web stream that ends
 with the reload is then an awaited hop, never a hop down, and its row is
 not drawn severed (2026-10-24, seven rows on every webapp deploy).  THEN
 runs once every report has answered, landed or not: the reload is the
@@ -1898,129 +1910,129 @@ deploy's, and a page whose report did not land is recorded."
         (let ((answered (lambda ()
                           (setq left (1- left))
                           (when (zerop left) (funcall then)))))
-          (agent-repl-host-report-page-unloading
+          (zettel-workspace-host-report-page-unloading
            ws answered
            (lambda ()
-             (agent-repl--info ws "elisp.webhost.reload-unloading-unreported ws={ws}" :ws ws)
+             (zettel-workspace--info ws "elisp.webhost.reload-unloading-unreported ws={ws}" :ws ws)
              (funcall answered))))))))
 
-(defun agent-repl--webhost-navigate ()
+(defun zettel-workspace--webhost-navigate ()
   "Reload every view onto the daemon each belongs on.
 The chrome view and the sidebar go to the link\='s daemon
-\(`agent-repl-webhost-daemon-conn'), read as the navigation runs, never
+\(`zettel-webhost-daemon-conn'), read as the navigation runs, never
 when the reload was asked for, so a handover in between cannot land them on
 the daemon it left; the pages reload at their own URLs
-\(`agent-repl--webhost-reload-pages').  With no link standing the chrome
+\(`zettel-workspace--webhost-reload-pages').  With no link standing the chrome
 view is left where it is, at WARN: the daemon the link next reaches pushes
 the reload itself when it serves another webapp."
-  (let ((xw (agent-repl-webhost-xwidget))
-        (conn (agent-repl-webhost-daemon-conn))
-        (started (agent-repl--now-unix-ms)))
-    (agent-repl--webhost-reload-pages started)
+  (let ((xw (zettel-workspace-webhost-xwidget))
+        (conn (zettel-webhost-daemon-conn))
+        (started (zettel-workspace--now-unix-ms)))
+    (zettel-workspace--webhost-reload-pages started)
     (cond
      ((null xw)
-      (agent-repl--log agent-repl--webhost-central "elisp.webhost.reload-skipped reason=no-chrome-view"))
+      (zettel-workspace--log zettel-workspace--webhost-central "elisp.webhost.reload-skipped reason=no-chrome-view"))
      ((null conn)
-      (agent-repl--warn agent-repl--webhost-central "elisp.webhost.reload-skipped reason=no-link"))
+      (zettel-workspace--warn zettel-workspace--webhost-central "elisp.webhost.reload-skipped reason=no-link"))
      (t
-      (setq agent-repl--webhost-url (agent-repl-webhost-url conn)
-            agent-repl--webhost-daemon-origin nil)
-      (agent-repl--webhost-load xw)
+      (setq zettel-workspace--webhost-url (zettel-workspace-webhost-url conn)
+            zettel-workspace--webhost-daemon-origin nil)
+      (zettel-workspace--webhost-load xw)
       ;; THE SIDEBAR RELOADS WITH THE CHROME VIEW, onto the same daemon, so
       ;; the two documents run one build (sidebar-view.el).
-      (agent-repl-sidebar-view-navigate conn)
-      (agent-repl--info agent-repl--webhost-central "elisp.webhost.reloaded")))))
+      (zettel-workspace-sidebar-view-navigate conn)
+      (zettel-workspace--info zettel-workspace--webhost-central "elisp.webhost.reloaded")))))
 
-(defun agent-repl-webhost-reload ()
+(defun zettel-workspace-webhost-reload ()
   "Reload the webapp in every view, once per turn of the command loop.
 Every reload asked for in one turn of the command loop runs once, on the
 next turn.  The build the views come onto is nobody's to name, so the
 build a deploy brought is forgotten."
-  (setq agent-repl--webhost-build nil)
-  (unless agent-repl--webhost-reload-timer
-    (setq agent-repl--webhost-reload-timer
-          (run-at-time 0 nil #'agent-repl--webhost-reload-now))))
+  (setq zettel-workspace--webhost-build nil)
+  (unless zettel-workspace--webhost-reload-timer
+    (setq zettel-workspace--webhost-reload-timer
+          (run-at-time 0 nil #'zettel-workspace--webhost-reload-now))))
 
-(defun agent-repl-webhost-reload-onto (build)
+(defun zettel-workspace-webhost-reload-onto (build)
   "Reload the webapp in every view onto the BUILD a deploy brings.
 THE VIEWS RELOAD ONCE PER BUILD.  A deploy tells every workspace with a
 stale page, each on its own stream, so the pushes arrive over several
 turns of the command loop (eight in 100ms, 2026-10-17), and a push naming
 the build the views were last reloaded onto is already met."
-  (if (equal build agent-repl--webhost-build)
-      (agent-repl--info agent-repl--webhost-central "elisp.webhost.reload-met build={build}" :build build)
-    (agent-repl-webhost-reload)
-    (setq agent-repl--webhost-build build)
-    (agent-repl--info agent-repl--webhost-central "elisp.webhost.reload-onto build={build}" :build build)))
+  (if (equal build zettel-workspace--webhost-build)
+      (zettel-workspace--info zettel-workspace--webhost-central "elisp.webhost.reload-met build={build}" :build build)
+    (zettel-workspace-webhost-reload)
+    (setq zettel-workspace--webhost-build build)
+    (zettel-workspace--info zettel-workspace--webhost-central "elisp.webhost.reload-onto build={build}" :build build)))
 
 ;;;; ---- Page entries held before reasons were kept ----
 
-(defun agent-repl--webhost-held-page-reason (id)
+(defun zettel-workspace--webhost-held-page-reason (id)
   "The reason page ID's workspace holds its page now, by the load rules.
 `shown' when the host shows it, `slot' when its page is wanted
-\(`agent-repl-page-unload-wanted-p'), and `held-before-reasons' when no
+\(`zettel-workspace-page-unload-wanted-p'), and `held-before-reasons' when no
 load rule explains it."
-  (let ((ws (agent-repl--webhost-ws-of id)))
+  (let ((ws (zettel-workspace--webhost-ws-of id)))
     (cond
-     ((equal id agent-repl--webhost-shown) 'shown)
-     ((and ws (agent-repl-page-unload-wanted-p ws)) 'slot)
+     ((equal id zettel-workspace--webhost-shown) 'shown)
+     ((and ws (zettel-workspace-page-unload-wanted-p ws)) 'slot)
      (t 'held-before-reasons))))
 
-(defun agent-repl--webhost-migrate-page-entries ()
+(defun zettel-workspace--webhost-migrate-page-entries ()
   "Convert every page entry held as a bare URL into (:url URL :why WHY), once.
 A RUNNING EMACS HOT-LOADS THIS FILE OVER ITS OWN STATE: the pages it held
 before each page kept its reason are bare URLs, and a restatement of one
 found no reason (2026-11-24 06:21, seven held-without-reason ERRORs at a
 handover).  Each is given the reason its workspace's state shows now
-\(`agent-repl--webhost-held-page-reason').  A fresh Emacs holds no page
+\(`zettel-workspace--webhost-held-page-reason').  A fresh Emacs holds no page
 when this runs, so it converts nothing."
   (let (converted)
     (maphash (lambda (id page)
                (when (stringp page)
-                 (push (cons id (agent-repl--webhost-page-entry page (agent-repl--webhost-held-page-reason id)))
+                 (push (cons id (zettel-workspace--webhost-page-entry page (zettel-workspace--webhost-held-page-reason id)))
                        converted)))
-             agent-repl--webhost-pages)
+             zettel-workspace--webhost-pages)
     (pcase-dolist (`(,id . ,entry) converted)
-      (puthash id entry agent-repl--webhost-pages)
-      (agent-repl--info agent-repl--webhost-central
+      (puthash id entry zettel-workspace--webhost-pages)
+      (zettel-workspace--info zettel-workspace--webhost-central
                         "elisp.webhost.page-entry-converted id={id} why={why}"
                         :id id :why (plist-get entry :why)))))
 
-(defun agent-repl--webhost-migrate-viewless-pages ()
+(defun zettel-workspace--webhost-migrate-viewless-pages ()
   "Defer every page held with no view, once.
 A RUNNING EMACS HOT-LOADS THIS FILE OVER ITS OWN STATE: the build before
 each page had a view of its own (2026-12-14) held its pages in the chrome
 view, so the pages it holds have no view here.  Left so, a page was
 restated held while no page view stood for it, and the shown page was never
 reloaded (2026-12-15 11:00, `daemon.pageheld.views' cause=emacs_only).
-Each is deferred (`agent-repl--webhost-defer-page'), the state this build
+Each is deferred (`zettel-workspace--webhost-defer-page'), the state this build
 gives a page held with no view: it is restated not held, and loaded when it
 is shown, or by the next reload if it is the shown page
-\(`agent-repl--webhost-reload-pages').  A fresh Emacs holds no page when
+\(`zettel-workspace--webhost-reload-pages').  A fresh Emacs holds no page when
 this runs, so it defers nothing."
   (let (viewless)
     (maphash (lambda (id _page)
-               (unless (or (agent-repl--webhost-deferred-p id)
-                           (gethash id agent-repl--webhost-views)
-                           (gethash id agent-repl--webhost-incoming))
+               (unless (or (zettel-workspace--webhost-deferred-p id)
+                           (gethash id zettel-workspace--webhost-views)
+                           (gethash id zettel-workspace--webhost-incoming))
                  (push id viewless)))
-             agent-repl--webhost-pages)
+             zettel-workspace--webhost-pages)
     (dolist (id viewless)
-      (agent-repl--webhost-defer-page id))))
+      (zettel-workspace--webhost-defer-page id))))
 
-(agent-repl--webhost-migrate-page-entries)
+(zettel-workspace--webhost-migrate-page-entries)
 
-(agent-repl--webhost-migrate-viewless-pages)
+(zettel-workspace--webhost-migrate-viewless-pages)
 
-(defun agent-repl--webhost-untracked-kind (buf tracked)
+(defun zettel-workspace--webhost-untracked-kind (buf tracked)
   "The kind of web view BUF is when nothing holds it: `page', `chrome', or nil.
 TRACKED lists the buffers this module holds."
   (unless (memq buf tracked)
     (let ((name (buffer-name buf)))
-      (cond ((string-prefix-p agent-repl--webhost-page-buffer-prefix name) 'page)
-            ((string-prefix-p agent-repl-webhost-buffer-name name) 'chrome)))))
+      (cond ((string-prefix-p zettel-workspace--webhost-page-buffer-prefix name) 'page)
+            ((string-prefix-p zettel-workspace-webhost-buffer-name name) 'chrome)))))
 
-(defun agent-repl--webhost-kill-untracked-buffers ()
+(defun zettel-workspace--webhost-kill-untracked-buffers ()
   "Kill every page or chrome view buffer nothing holds; answer how many.
 A LOAD OF THIS FILE OVER EARLIER STATE CAN FIND WEB VIEWS NOTHING HOLDS:
 a build whose kill could stop to ask forgot each page view before its
@@ -2030,25 +2042,25 @@ read the chrome view through its display spec lost it when a slot's kill
 blanked that spec, and created another (2026-12-15: 23 chrome views).
 Each is recorded and killed, so its process ends with it, and the slots
 displaying it are pointed at what outlives it in the same kill
-\(`agent-repl--frontend-release-slots').  A fresh Emacs has none, so it
+\(`zettel-workspace--frontend-release-slots').  A fresh Emacs has none, so it
 kills nothing."
-  (let ((tracked (delq nil (list (agent-repl-webhost-buffer))))
+  (let ((tracked (delq nil (list (zettel-workspace-webhost-buffer))))
         (killed 0))
-    (dolist (table (list agent-repl--webhost-views agent-repl--webhost-incoming))
-      (maphash (lambda (_id view) (push (agent-repl-webhost-view-buffer view) tracked)) table))
+    (dolist (table (list zettel-workspace--webhost-views zettel-workspace--webhost-incoming))
+      (maphash (lambda (_id view) (push (zettel-workspace-webhost-view-buffer view) tracked)) table))
     (dolist (buf (buffer-list))
-      (when-let ((kind (agent-repl--webhost-untracked-kind buf tracked)))
-        (agent-repl--info agent-repl--webhost-central
+      (when-let ((kind (zettel-workspace--webhost-untracked-kind buf tracked)))
+        (zettel-workspace--info zettel-workspace--webhost-central
                           "elisp.webhost.untracked-view-buffer-killed buffer={buffer} kind={kind}"
                           :buffer (buffer-name buf) :kind kind)
-        (let ((agent-repl--webhost-killing t))
-          (agent-repl--frontend-kill-webview buf))
+        (let ((zettel-workspace--webhost-killing t))
+          (zettel-workspace--frontend-kill-webview buf))
         (setq killed (1+ killed))))
     killed))
 
-(agent-repl--webhost-kill-untracked-buffers)
+(zettel-workspace--webhost-kill-untracked-buffers)
 
-(defun agent-repl--webhost-point-every-slot ()
+(defun zettel-workspace--webhost-point-every-slot ()
   "Point every standing workspace slot at its display; answer how many changed.
 A LOAD OF THIS FILE OVER EARLIER STATE CAN FIND SLOTS DISPLAYING NOTHING: a
 build whose slot release took a slot's kill for the chrome view's left every
@@ -2056,16 +2068,16 @@ pageless workspace's slot blank (2026-12-15), and nothing pointed them
 again.  A fresh Emacs has no slot, so it points nothing."
   (let ((pointed 0))
     (dolist (buf (buffer-list))
-      (when-let ((ws (buffer-local-value 'agent-repl--owning-workspace buf)))
-        (when (and (eq buf (agent-repl--ws-get ws :frontend-buffer))
-                   (agent-repl--frontend-slot-display buf (agent-repl-webhost-slot-xwidget ws)))
-          (agent-repl--info ws "elisp.webhost.slot-repointed ws={ws}" :ws ws)
+      (when-let ((ws (buffer-local-value 'zettel-workspace--owning-workspace buf)))
+        (when (and (eq buf (zettel-workspace--ws-get ws :frontend-buffer))
+                   (zettel-workspace--frontend-slot-display buf (zettel-workspace-webhost-slot-xwidget ws)))
+          (zettel-workspace--info ws "elisp.webhost.slot-repointed ws={ws}" :ws ws)
           (setq pointed (1+ pointed)))))
     pointed))
 
-(agent-repl--webhost-point-every-slot)
+(zettel-workspace--webhost-point-every-slot)
 
-(agent-repl--webhost-rewatch)
+(zettel-workspace--webhost-rewatch)
 
 (provide 'webhost)
 

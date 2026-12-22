@@ -85,7 +85,7 @@ describe("the keep-alive-shaped turn", () => {
   it("neither adds nor strips the shim's keep-alive marker", async () => {
     // Arrange + Act. The marker is the SHIM's; a mock that touched it would let
     // a broken shim pass.
-    const marker = "<!--agent-repl:keepalive-->";
+    const marker = "<!--zettel:keepalive-->";
     const driven = await driveScenario([`${marker}!keepalive`]);
     const prompt = driven.transcript().find((l) => l.promptSource === "sdk");
 

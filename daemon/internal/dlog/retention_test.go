@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/logging"
+	"zettel/logging"
 
 	"golang.org/x/sys/unix"
 )
@@ -20,16 +20,16 @@ func TestIsDaemonLogFamily(t *testing.T) {
 	}{
 		{"daemon.run.log", true},
 		{"daemon.stdio.log", true},
-		{"agent-repl-0054899b8c24410e-daemon-4268611927.log", true},
-		{"agent-repl-0054899b8c24410e-shim-1.log", true},
-		{"agent-repl-0054899b8c24410e-webapp-1.log", true},
-		{"agent-repl-0054899b8c24410e-sidecar-1.log", true},
-		{"agent-repl-9e138edb-daemon-1.log", true},
+		{"zettel-0054899b8c24410e-daemon-4268611927.log", true},
+		{"zettel-0054899b8c24410e-shim-1.log", true},
+		{"zettel-0054899b8c24410e-webapp-1.log", true},
+		{"zettel-0054899b8c24410e-sidecar-1.log", true},
+		{"zettel-9e138edb-daemon-1.log", true},
 		{"daemon.run.warn.log", true},
-		{"agent-repl-0054899b8c24410e-daemon-4268611927.warn.log", true},
-		{"agent-repl-0054899b8c24410e-shim-1.warn.log", true},
-		{"agent-repl-0054899b8c24410e-emacs-9A8fUl.warn.log", false},
-		{"agent-repl-0054899b8c24410e-emacs-9A8fUl.log", false},
+		{"zettel-0054899b8c24410e-daemon-4268611927.warn.log", true},
+		{"zettel-0054899b8c24410e-shim-1.warn.log", true},
+		{"zettel-0054899b8c24410e-emacs-9A8fUl.warn.log", false},
+		{"zettel-0054899b8c24410e-emacs-9A8fUl.log", false},
 		{"emacs.central.log", false},
 		{"daemon.run.log.1", false},
 		{"merge-diag.txt", false},
@@ -93,11 +93,11 @@ func TestRetainOnceRemovesOnlyExpiredDaemonFamiliesNobodyHolds(t *testing.T) {
 		stale    bool
 		wantKept bool
 	}{
-		{name: "an expired orphan workspace target", file: "agent-repl-0054899b8c24410e-daemon-1.log", stale: true},
-		{name: "an expired orphan generation", file: "agent-repl-0054899b8c24410e-shim-1.log.3", stale: true},
+		{name: "an expired orphan workspace target", file: "zettel-0054899b8c24410e-daemon-1.log", stale: true},
+		{name: "an expired orphan generation", file: "zettel-0054899b8c24410e-shim-1.log.3", stale: true},
 		{name: "an expired run log generation", file: "daemon.run.log.4", stale: true},
-		{name: "a fresh orphan workspace target", file: "agent-repl-0054899b8c24410e-webapp-1.log", wantKept: true},
-		{name: "an expired Emacs target", file: "agent-repl-0054899b8c24410e-emacs-9A8fUl.log", stale: true, wantKept: true},
+		{name: "a fresh orphan workspace target", file: "zettel-0054899b8c24410e-webapp-1.log", wantKept: true},
+		{name: "an expired Emacs target", file: "zettel-0054899b8c24410e-emacs-9A8fUl.log", stale: true, wantKept: true},
 		{name: "an expired Emacs central generation", file: "emacs.central.log.2", stale: true, wantKept: true},
 	}
 	for _, tc := range cases {
@@ -328,7 +328,7 @@ func TestEveryMintedTargetIsADaemonLogFamily(t *testing.T) {
 func TestRetainOnceRunsTheBeforePruneFunctionWhileItsFilesStillExist(t *testing.T) {
 	// Arrange.
 	f := newRetentionFixture(t)
-	path := f.file(t, "agent-repl-0054899b8c24410e-daemon-1.log", f.stale())
+	path := f.file(t, "zettel-0054899b8c24410e-daemon-1.log", f.stale())
 	var reasons []string
 	existed := false
 	f.s.BindBeforePrune(func(reason string) {

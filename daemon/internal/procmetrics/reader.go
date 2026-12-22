@@ -1,15 +1,15 @@
 // Package procmetrics is the Resource Manager's PROCESS COLLECTOR
 // (docs/PLAN-runtime-metrics.md; docs/protobuf-design/resource-manager.md):
 // CPU, memory, disk, energy, threads and descriptors for every process
-// agent-repl runs, and the host's own CPU, memory, disk and power, read from
+// Zettel runs, and the host's own CPU, memory, disk and power, read from
 // the kernel at scrape time.
 //
-// It runs in the Resource Manager service (daemon/cmd/agent-repl-resources),
+// It runs in the Resource Manager service (daemon/cmd/zettel-resources),
 // never in the daemon, and reads the kernel and, once per sample, the two pids
 // only the daemon knows (Host). A slow kernel read therefore never stalls a
 // prompt or a switch, and a daemon deploy never cuts its counters.
 //
-// WHAT IS AGENT-REPL'S is decided from the kernel's own records, so a shim
+// WHAT IS ZETTEL'S is decided from the kernel's own records, so a shim
 // adopted from a previous daemon or a process a successor inherited is
 // counted exactly like one this daemon spawned:
 //   - the Resource Manager is this process, and the daemon the pid the daemon
@@ -36,7 +36,7 @@ import (
 	"errors"
 	"fmt"
 
-	"agentrepl/logging/hostcpu"
+	"zettel/logging/hostcpu"
 )
 
 // ErrGone is a process that exited between the listing and the read: an
@@ -56,7 +56,7 @@ type Identity struct {
 	StartUnixMicros int64
 }
 
-// Usage is what is measured, read only for agent-repl's processes.
+// Usage is what is measured, read only for Zettel's processes.
 type Usage struct {
 	CPUSeconds float64
 	// ChildCPUSeconds is the CPU (user and system) of every child the

@@ -11,19 +11,19 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ids"
+	"zettel/internal/merge"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/wsm"
 )
 
 // subscribeRequest subscribes the harness workspace, scoped to REPO when it
 // is set.
-func subscribeRequest(repo *workspacev1.RepositoryRef) *connect.Request[agentreplv1.SubscribeMergeQueueRequest] {
-	return connect.NewRequest(&agentreplv1.SubscribeMergeQueueRequest{Subscriber: ref(), Repository: repo})
+func subscribeRequest(repo *workspacev1.RepositoryRef) *connect.Request[zettelv1.SubscribeMergeQueueRequest] {
+	return connect.NewRequest(&zettelv1.SubscribeMergeQueueRequest{Subscriber: ref(), Repository: repo})
 }
 
 // aQueue is a repository's queue with one merge running and one waiting at
@@ -44,7 +44,7 @@ func TestGetMergeQueueStatusRendersEachQueue(t *testing.T) {
 	h.Merge.statuses = []merge.QueueStatus{aQueue()}
 
 	// Act
-	resp, err := h.Client.GetMergeQueueStatus(context.Background(), connect.NewRequest(&agentreplv1.GetMergeQueueStatusRequest{}))
+	resp, err := h.Client.GetMergeQueueStatus(context.Background(), connect.NewRequest(&zettelv1.GetMergeQueueStatusRequest{}))
 
 	// Assert
 	if err != nil {
@@ -74,14 +74,14 @@ func TestGetMergeQueueStatusListsEachRepairSlotAfterTheLine(t *testing.T) {
 	cases := []struct {
 		name   string
 		repair merge.QueueRepair
-		want   func(*agentreplv1.MergeQueueStatusEntryStage) bool
+		want   func(*zettelv1.MergeQueueStatusEntryStage) bool
 	}{
 		{name: "the merge holding the fixing-tests slot", repair: merge.RepairFixingTests,
-			want: func(s *agentreplv1.MergeQueueStatusEntryStage) bool { return s.GetFixingTests() != nil }},
+			want: func(s *zettelv1.MergeQueueStatusEntryStage) bool { return s.GetFixingTests() != nil }},
 		{name: "the merge holding the resolving-conflicts slot", repair: merge.RepairResolvingConflicts,
-			want: func(s *agentreplv1.MergeQueueStatusEntryStage) bool { return s.GetResolvingConflicts() != nil }},
+			want: func(s *zettelv1.MergeQueueStatusEntryStage) bool { return s.GetResolvingConflicts() != nil }},
 		{name: "a merge awaiting the fixing-tests slot", repair: merge.RepairAwaitingFixingTests,
-			want: func(s *agentreplv1.MergeQueueStatusEntryStage) bool {
+			want: func(s *zettelv1.MergeQueueStatusEntryStage) bool {
 				return s.GetAwaitingRepair().GetSlot().GetFixingTests() != nil && s.GetAwaitingRepair().GetPlace() == 1
 			}},
 	}
@@ -94,7 +94,7 @@ func TestGetMergeQueueStatusListsEachRepairSlotAfterTheLine(t *testing.T) {
 			h.Merge.statuses = []merge.QueueStatus{queue}
 
 			// Act
-			resp, err := h.Client.GetMergeQueueStatus(context.Background(), connect.NewRequest(&agentreplv1.GetMergeQueueStatusRequest{}))
+			resp, err := h.Client.GetMergeQueueStatus(context.Background(), connect.NewRequest(&zettelv1.GetMergeQueueStatusRequest{}))
 
 			// Assert
 			if err != nil {
@@ -121,7 +121,7 @@ func TestGetMergeQueueStatusListsTheHoldersBeforeTheMergesAwaitingInOrder(t *tes
 	h.Merge.statuses = []merge.QueueStatus{queue}
 
 	// Act
-	resp, err := h.Client.GetMergeQueueStatus(context.Background(), connect.NewRequest(&agentreplv1.GetMergeQueueStatusRequest{}))
+	resp, err := h.Client.GetMergeQueueStatus(context.Background(), connect.NewRequest(&zettelv1.GetMergeQueueStatusRequest{}))
 
 	// Assert
 	if err != nil {
@@ -142,7 +142,7 @@ func TestGetMergeQueueStatusAnswersAnUnknownRepository(t *testing.T) {
 	h.Merge.statusErr = &merge.RefusalError{Arm: merge.ArmUnknownRepository, Reason: "no such repository"}
 
 	// Act
-	resp, err := h.Client.GetMergeQueueStatus(context.Background(), connect.NewRequest(&agentreplv1.GetMergeQueueStatusRequest{
+	resp, err := h.Client.GetMergeQueueStatus(context.Background(), connect.NewRequest(&zettelv1.GetMergeQueueStatusRequest{
 		Repository: &workspacev1.RepositoryRef{Id: "repo-9"}}))
 
 	// Assert
@@ -209,14 +209,14 @@ func TestSubscribeMergeQueueRefuses(t *testing.T) {
 	tests := []struct {
 		name    string
 		arrange func(h *harness)
-		got     func(*agentreplv1.SubscribeMergeQueueError) bool
+		got     func(*zettelv1.SubscribeMergeQueueError) bool
 	}{
 		{name: "a closed subscriber", arrange: func(h *harness) {
 			h.Merge.subscribeErr = &merge.RefusalError{Arm: merge.ArmSubscriberClosed, Reason: "closed"}
-		}, got: func(e *agentreplv1.SubscribeMergeQueueError) bool { return e.GetSubscriberFinished() != nil }},
+		}, got: func(e *zettelv1.SubscribeMergeQueueError) bool { return e.GetSubscriberFinished() != nil }},
 		{name: "an unknown repository", arrange: func(h *harness) {
 			h.Merge.subscribeErr = &merge.RefusalError{Arm: merge.ArmUnknownRepository, Reason: "none"}
-		}, got: func(e *agentreplv1.SubscribeMergeQueueError) bool { return e.GetUnknownRepository() != nil }},
+		}, got: func(e *zettelv1.SubscribeMergeQueueError) bool { return e.GetUnknownRepository() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -240,7 +240,7 @@ func TestSubscribeMergeQueueOfAnUnknownSubscriberIsAnAnswer(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	resp, err := h.Client.SubscribeMergeQueue(context.Background(), connect.NewRequest(&agentreplv1.SubscribeMergeQueueRequest{
+	resp, err := h.Client.SubscribeMergeQueue(context.Background(), connect.NewRequest(&zettelv1.SubscribeMergeQueueRequest{
 		Subscriber: &workspacev1.WorkspaceRef{Id: "ws-none"}}))
 
 	// Assert
@@ -255,11 +255,11 @@ func TestAMergeQueueSubscriptionMissingAFieldIsInvalid(t *testing.T) {
 		call func(h *harness) error
 	}{
 		{name: "a subscribe with no subscriber", call: func(h *harness) error {
-			_, err := h.Client.SubscribeMergeQueue(context.Background(), connect.NewRequest(&agentreplv1.SubscribeMergeQueueRequest{}))
+			_, err := h.Client.SubscribeMergeQueue(context.Background(), connect.NewRequest(&zettelv1.SubscribeMergeQueueRequest{}))
 			return err
 		}},
 		{name: "an unsubscribe with no subscriber", call: func(h *harness) error {
-			_, err := h.Client.UnsubscribeMergeQueue(context.Background(), connect.NewRequest(&agentreplv1.UnsubscribeMergeQueueRequest{}))
+			_, err := h.Client.UnsubscribeMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UnsubscribeMergeQueueRequest{}))
 			return err
 		}},
 	}
@@ -298,7 +298,7 @@ func TestUnsubscribeMergeQueueAnswersWhetherOneStood(t *testing.T) {
 			h.Merge.unsubscribeErr = tt.err
 
 			// Act
-			resp, err := h.Client.UnsubscribeMergeQueue(context.Background(), connect.NewRequest(&agentreplv1.UnsubscribeMergeQueueRequest{Subscriber: ref()}))
+			resp, err := h.Client.UnsubscribeMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UnsubscribeMergeQueueRequest{Subscriber: ref()}))
 
 			// Assert
 			if err != nil {
@@ -322,7 +322,7 @@ func TestUnsubscribeMergeQueueFailureIsATransportError(t *testing.T) {
 	h.Merge.unsubscribeErr = errors.New("db gone")
 
 	// Act
-	_, err := h.Client.UnsubscribeMergeQueue(context.Background(), connect.NewRequest(&agentreplv1.UnsubscribeMergeQueueRequest{Subscriber: ref()}))
+	_, err := h.Client.UnsubscribeMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UnsubscribeMergeQueueRequest{Subscriber: ref()}))
 
 	// Assert
 	if err == nil {
@@ -364,20 +364,20 @@ func TestMergeQueueStatusOfSaysHowTheQueueAdvances(t *testing.T) {
 			// Assert
 			var got string
 			switch state := advance.GetState().(type) {
-			case *agentreplv1.MergeQueueStatusAdvance_Running:
+			case *zettelv1.MergeQueueStatusAdvance_Running:
 				got = "running"
-			case *agentreplv1.MergeQueueStatusAdvance_Paused:
+			case *zettelv1.MergeQueueStatusAdvance_Paused:
 				got = "paused"
-			case *agentreplv1.MergeQueueStatusAdvance_Checking:
+			case *zettelv1.MergeQueueStatusAdvance_Checking:
 				m := state.Checking
 				switch m.GetStage().(type) {
-				case *agentreplv1.MergeQueueStatusAdvanceChecking_RollingOut:
+				case *zettelv1.MergeQueueStatusAdvanceChecking_RollingOut:
 					got = "rolling_out"
-				case *agentreplv1.MergeQueueStatusAdvanceChecking_Assessing:
+				case *zettelv1.MergeQueueStatusAdvanceChecking_Assessing:
 					got = "assessing"
-				case *agentreplv1.MergeQueueStatusAdvanceChecking_Fixing:
+				case *zettelv1.MergeQueueStatusAdvanceChecking_Fixing:
 					got = "fixing"
-				case *agentreplv1.MergeQueueStatusAdvanceChecking_Escalated:
+				case *zettelv1.MergeQueueStatusAdvanceChecking_Escalated:
 					got = "escalated"
 				}
 				got = strings.TrimSpace(got+" "+m.GetMergeQueueLead().GetId()) + fmt.Sprintf(": in a row %d", m.GetRemediationsInARow())
@@ -402,7 +402,7 @@ func TestGetMergeQueueStatusCountsTheQueueFromItsEntries(t *testing.T) {
 	h.Merge.statuses = []merge.QueueStatus{queue}
 
 	// Act
-	resp, err := h.Client.GetMergeQueueStatus(context.Background(), connect.NewRequest(&agentreplv1.GetMergeQueueStatusRequest{}))
+	resp, err := h.Client.GetMergeQueueStatus(context.Background(), connect.NewRequest(&zettelv1.GetMergeQueueStatusRequest{}))
 
 	// Assert
 	if err != nil {

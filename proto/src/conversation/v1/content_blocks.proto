@@ -23,7 +23,7 @@ package conversation.v1;
 
 import "google/protobuf/struct.proto";
 
-option go_package = "agentrepl/proto/conversation/v1;conversationv1";
+option go_package = "zettel/proto/conversation/v1;conversationv1";
 
 // Words meant to be read as they are.
 message TextBlock {

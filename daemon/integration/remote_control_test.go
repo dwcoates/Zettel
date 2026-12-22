@@ -7,19 +7,19 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 )
 
 // toggleRemoteControl turns the fixture workspace's remote control over and
 // answers the mode the daemon says it left.
 func toggleRemoteControl(t *testing.T, f *fixture) bool {
 	t.Helper()
-	resp, err := f.d.Client().UpdateRemoteControlMode(f.d.Ctx(), connect.NewRequest(&agentreplv1.UpdateRemoteControlModeRequest{
+	resp, err := f.d.Client().UpdateRemoteControlMode(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateRemoteControlModeRequest{
 		Workspace: f.ws,
-		Action:    &agentreplv1.UpdateRemoteControlModeRequest_Toggle{Toggle: &agentreplv1.UpdateRemoteControlModeToggle{}},
+		Action:    &zettelv1.UpdateRemoteControlModeRequest_Toggle{Toggle: &zettelv1.UpdateRemoteControlModeToggle{}},
 	}))
 	if err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("UpdateRemoteControlMode(toggle) = (%v, %v), want a success", resp, err)

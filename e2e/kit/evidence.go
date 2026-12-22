@@ -9,7 +9,7 @@ import (
 // ArtifactsEnv names the directory a failing test copies its structured logs
 // into. Unset (the default) means the logs are emitted as bounded tails into
 // the test's own t.Log output instead — never nothing.
-const ArtifactsEnv = "AGENT_REPL_E2E_ARTIFACTS"
+const ArtifactsEnv = "ZETTEL_E2E_ARTIFACTS"
 
 // TailBytes answers the last limit bytes of body, cut forward to the next
 // newline so the tail never opens mid-record and read as a broken JSONL line.

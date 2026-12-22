@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // fakeDB holds the leads and records each settle.

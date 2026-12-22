@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"os"
 
-	"agent-repld/integration/fakegit"
+	"zettel/integration/fakegit"
 )
 
 func main() {

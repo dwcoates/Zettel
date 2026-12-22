@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
 	"connectrpc.com/connect"
+	conversationv1 "zettel/proto/conversation/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 func TestRegisterWorkspaceMintsRefFromCleanedDir(t *testing.T) {
@@ -20,7 +20,7 @@ func TestRegisterWorkspaceMintsRefFromCleanedDir(t *testing.T) {
 
 	// Act.
 	resp, err := client.RegisterWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.RegisterWorkspaceRequest{Dir: "/tmp/ws/./one"}))
+		connect.NewRequest(&zettelv1.RegisterWorkspaceRequest{Dir: "/tmp/ws/./one"}))
 	if err != nil {
 		t.Fatalf("RegisterWorkspace: %v", err)
 	}
@@ -43,12 +43,12 @@ func TestRegisterWorkspaceIsIdempotentByDir(t *testing.T) {
 
 	// Act.
 	first, err := client.RegisterWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.RegisterWorkspaceRequest{Dir: "/tmp/ws/one"}))
+		connect.NewRequest(&zettelv1.RegisterWorkspaceRequest{Dir: "/tmp/ws/one"}))
 	if err != nil {
 		t.Fatalf("first RegisterWorkspace: %v", err)
 	}
 	second, err := client.RegisterWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.RegisterWorkspaceRequest{Dir: "/tmp/ws/two/../one"}))
+		connect.NewRequest(&zettelv1.RegisterWorkspaceRequest{Dir: "/tmp/ws/two/../one"}))
 	if err != nil {
 		t.Fatalf("second RegisterWorkspace: %v", err)
 	}
@@ -69,7 +69,7 @@ func TestDefaultDaemonHealthIsHealthy(t *testing.T) {
 
 	// Act.
 	resp, err := client.DaemonHealth(context.Background(),
-		connect.NewRequest(&agentreplv1.DaemonHealthRequest{}))
+		connect.NewRequest(&zettelv1.DaemonHealthRequest{}))
 	if err != nil {
 		t.Fatalf("DaemonHealth: %v", err)
 	}
@@ -88,7 +88,7 @@ func TestDefaultAwaitIdleIsIdle(t *testing.T) {
 
 	// Act.
 	resp, err := client.AwaitIdle(context.Background(),
-		connect.NewRequest(&agentreplv1.AwaitIdleRequest{}))
+		connect.NewRequest(&zettelv1.AwaitIdleRequest{}))
 	if err != nil {
 		t.Fatalf("AwaitIdle: %v", err)
 	}
@@ -106,7 +106,7 @@ func TestDefaultSelectWorkspaceIsSuccess(t *testing.T) {
 
 	// Act.
 	resp, err := client.SelectWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{
+		connect.NewRequest(&zettelv1.SelectWorkspaceRequest{
 			Workspace: &workspaceRef}))
 	if err != nil {
 		t.Fatalf("SelectWorkspace: %v", err)
@@ -125,9 +125,9 @@ func TestDefaultUpdateTreeWrapColumnsIsSuccess(t *testing.T) {
 
 	// Act.
 	resp, err := client.UpdateTreeWrapColumns(context.Background(),
-		connect.NewRequest(&agentreplv1.UpdateTreeWrapColumnsRequest{
+		connect.NewRequest(&zettelv1.UpdateTreeWrapColumnsRequest{
 			Workspace: &workspaceRef,
-			Action:    &agentreplv1.UpdateTreeWrapColumnsRequest_Clear{Clear: &agentreplv1.UpdateTreeWrapColumnsClear{}}}))
+			Action:    &zettelv1.UpdateTreeWrapColumnsRequest_Clear{Clear: &zettelv1.UpdateTreeWrapColumnsClear{}}}))
 	if err != nil {
 		t.Fatalf("UpdateTreeWrapColumns: %v", err)
 	}
@@ -145,9 +145,9 @@ func TestDefaultUpdateRemoteControlModeIsSuccess(t *testing.T) {
 
 	// Act.
 	resp, err := client.UpdateRemoteControlMode(context.Background(),
-		connect.NewRequest(&agentreplv1.UpdateRemoteControlModeRequest{
+		connect.NewRequest(&zettelv1.UpdateRemoteControlModeRequest{
 			Workspace: &workspaceRef,
-			Action:    &agentreplv1.UpdateRemoteControlModeRequest_Toggle{Toggle: &agentreplv1.UpdateRemoteControlModeToggle{}}}))
+			Action:    &zettelv1.UpdateRemoteControlModeRequest_Toggle{Toggle: &zettelv1.UpdateRemoteControlModeToggle{}}}))
 	if err != nil {
 		t.Fatalf("UpdateRemoteControlMode: %v", err)
 	}
@@ -165,9 +165,9 @@ func TestDefaultUpdateQueueBypassModeIsSuccess(t *testing.T) {
 
 	// Act.
 	resp, err := client.UpdateQueueBypassMode(context.Background(),
-		connect.NewRequest(&agentreplv1.UpdateQueueBypassModeRequest{
+		connect.NewRequest(&zettelv1.UpdateQueueBypassModeRequest{
 			Workspace: &workspaceRef,
-			Action:    &agentreplv1.UpdateQueueBypassModeRequest_Toggle{Toggle: &agentreplv1.UpdateQueueBypassModeToggle{}}}))
+			Action:    &zettelv1.UpdateQueueBypassModeRequest_Toggle{Toggle: &zettelv1.UpdateQueueBypassModeToggle{}}}))
 	if err != nil {
 		t.Fatalf("UpdateQueueBypassMode: %v", err)
 	}
@@ -203,9 +203,9 @@ func TestDefaultPlanRollbackCarriesAToken(t *testing.T) {
 
 	// Act.
 	resp, err := client.PlanRollback(context.Background(),
-		connect.NewRequest(&agentreplv1.PlanRollbackRequest{
+		connect.NewRequest(&zettelv1.PlanRollbackRequest{
 			Workspace: &workspaceRef,
-			Files:     &agentreplv1.PlanRollbackRequest_KeepFiles{KeepFiles: &agentreplv1.PlanRollbackKeepFiles{}},
+			Files:     &zettelv1.PlanRollbackRequest_KeepFiles{KeepFiles: &zettelv1.PlanRollbackKeepFiles{}},
 		}))
 	if err != nil {
 		t.Fatalf("PlanRollback: %v", err)
@@ -220,29 +220,29 @@ func TestDefaultPlanRollbackCarriesAToken(t *testing.T) {
 func TestDefaultFinishWorkspaceAnswersEachOutcome(t *testing.T) {
 	tests := []struct {
 		name    string
-		request *agentreplv1.FinishWorkspaceRequest
+		request *zettelv1.FinishWorkspaceRequest
 		want    string
 	}{
 		{
 			name: "a landing is queued",
-			request: &agentreplv1.FinishWorkspaceRequest{
-				Outcome: &agentreplv1.FinishWorkspaceRequest_Land{Land: &agentreplv1.FinishWorkspaceLand{
-					Placement: &agentreplv1.MergeQueuePlacement{Place: &agentreplv1.MergeQueuePlacement_Back{Back: &agentreplv1.MergeQueuePlacementBack{}}},
+			request: &zettelv1.FinishWorkspaceRequest{
+				Outcome: &zettelv1.FinishWorkspaceRequest_Land{Land: &zettelv1.FinishWorkspaceLand{
+					Placement: &zettelv1.MergeQueuePlacement{Place: &zettelv1.MergeQueuePlacement_Back{Back: &zettelv1.MergeQueuePlacementBack{}}},
 				}},
 			},
 			want: "queued",
 		},
 		{
 			name: "a delivered finish is finished",
-			request: &agentreplv1.FinishWorkspaceRequest{
-				Outcome: &agentreplv1.FinishWorkspaceRequest_Delivered{Delivered: &agentreplv1.FinishWorkspaceDelivered{}},
+			request: &zettelv1.FinishWorkspaceRequest{
+				Outcome: &zettelv1.FinishWorkspaceRequest_Delivered{Delivered: &zettelv1.FinishWorkspaceDelivered{}},
 			},
 			want: "finished",
 		},
 		{
 			name: "an abandoned finish is finished",
-			request: &agentreplv1.FinishWorkspaceRequest{
-				Outcome: &agentreplv1.FinishWorkspaceRequest_Abandoned{Abandoned: &agentreplv1.FinishWorkspaceAbandoned{}},
+			request: &zettelv1.FinishWorkspaceRequest{
+				Outcome: &zettelv1.FinishWorkspaceRequest_Abandoned{Abandoned: &zettelv1.FinishWorkspaceAbandoned{}},
 			},
 			want: "finished",
 		},
@@ -253,7 +253,7 @@ func TestDefaultFinishWorkspaceAnswersEachOutcome(t *testing.T) {
 			_, baseURL := newTestServer(t)
 			client := newTestClient(t, baseURL)
 			tc.request.Workspace = &workspaceRef
-			tc.request.Requester = &agentreplv1.WorkspaceRequester{Asker: &agentreplv1.WorkspaceRequester_User{User: &agentreplv1.WorkspaceRequesterUser{}}}
+			tc.request.Requester = &zettelv1.WorkspaceRequester{Asker: &zettelv1.WorkspaceRequester_User{User: &zettelv1.WorkspaceRequesterUser{}}}
 
 			// Act.
 			resp, err := client.FinishWorkspace(context.Background(), connect.NewRequest(tc.request))
@@ -264,9 +264,9 @@ func TestDefaultFinishWorkspaceAnswersEachOutcome(t *testing.T) {
 			// Assert.
 			got := ""
 			switch resp.Msg.GetSuccess().GetOutcome().(type) {
-			case *agentreplv1.FinishWorkspaceSuccess_Queued:
+			case *zettelv1.FinishWorkspaceSuccess_Queued:
 				got = "queued"
-			case *agentreplv1.FinishWorkspaceSuccess_Finished:
+			case *zettelv1.FinishWorkspaceSuccess_Finished:
 				got = "finished"
 			}
 			if got != tc.want {
@@ -283,9 +283,9 @@ func TestDefaultRollBackIsSuccess(t *testing.T) {
 
 	// Act.
 	resp, err := client.RollBack(context.Background(),
-		connect.NewRequest(&agentreplv1.RollBackRequest{
+		connect.NewRequest(&zettelv1.RollBackRequest{
 			Workspace: &workspaceRef,
-			Token:     &agentreplv1.RollbackToken{Value: defaultRollbackToken},
+			Token:     &zettelv1.RollbackToken{Value: defaultRollbackToken},
 		}))
 	if err != nil {
 		t.Fatalf("RollBack: %v", err)
@@ -309,7 +309,7 @@ func TestScriptedResponseWinsOverTheDefault(t *testing.T) {
 
 	// Act.
 	resp, err := client.RegisterWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.RegisterWorkspaceRequest{Dir: "/tmp/ws"}))
+		connect.NewRequest(&zettelv1.RegisterWorkspaceRequest{Dir: "/tmp/ws"}))
 	if err != nil {
 		t.Fatalf("RegisterWorkspace: %v", err)
 	}
@@ -370,11 +370,11 @@ func TestCallsAreRecordedInOrder(t *testing.T) {
 
 	// Act.
 	if _, err := client.RegisterWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.RegisterWorkspaceRequest{Dir: "/a"})); err != nil {
+		connect.NewRequest(&zettelv1.RegisterWorkspaceRequest{Dir: "/a"})); err != nil {
 		t.Fatalf("RegisterWorkspace: %v", err)
 	}
 	if _, err := client.SelectWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: &workspaceRef})); err != nil {
+		connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: &workspaceRef})); err != nil {
 		t.Fatalf("SelectWorkspace: %v", err)
 	}
 
@@ -396,7 +396,7 @@ func TestRecordedBodyIsTheRequestProtojson(t *testing.T) {
 
 	// Act.
 	if _, err := client.RegisterWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.RegisterWorkspaceRequest{Dir: "/a/b"})); err != nil {
+		connect.NewRequest(&zettelv1.RegisterWorkspaceRequest{Dir: "/a/b"})); err != nil {
 		t.Fatalf("RegisterWorkspace: %v", err)
 	}
 
@@ -431,7 +431,7 @@ func TestWebappStreamIsRefusedAsUnimplemented(t *testing.T) {
 	// Act: WatchFooter belongs to the webapp; this fake mocks Emacs's
 	// neighbor only, and never composes another system.
 	stream, err := client.WatchFooter(context.Background(),
-		connect.NewRequest(&agentreplv1.WatchFooterRequest{Workspace: &workspaceRef}))
+		connect.NewRequest(&zettelv1.WatchFooterRequest{Workspace: &workspaceRef}))
 	if err != nil {
 		t.Fatalf("open WatchFooter: %v", err)
 	}
@@ -521,12 +521,12 @@ func TestRequestRefusedForAnUnsetNestedField(t *testing.T) {
 func TestEveryWebappStreamIsRefusedAsUnimplemented(t *testing.T) {
 	tests := []struct {
 		name string
-		open func(context.Context, agentreplv1connectClient) (interface{ Err() error }, func() error)
+		open func(context.Context, zettelv1connectClient) (interface{ Err() error }, func() error)
 	}{
 		{
 			name: "WatchFeed",
-			open: func(ctx context.Context, c agentreplv1connectClient) (interface{ Err() error }, func() error) {
-				s, err := c.WatchFeed(ctx, connect.NewRequest(&agentreplv1.WatchFeedRequest{}))
+			open: func(ctx context.Context, c zettelv1connectClient) (interface{ Err() error }, func() error) {
+				s, err := c.WatchFeed(ctx, connect.NewRequest(&zettelv1.WatchFeedRequest{}))
 				if err != nil {
 					t.Fatalf("open WatchFeed: %v", err)
 				}
@@ -536,8 +536,8 @@ func TestEveryWebappStreamIsRefusedAsUnimplemented(t *testing.T) {
 		},
 		{
 			name: "WatchTopbar",
-			open: func(ctx context.Context, c agentreplv1connectClient) (interface{ Err() error }, func() error) {
-				s, err := c.WatchTopbar(ctx, connect.NewRequest(&agentreplv1.WatchTopbarRequest{}))
+			open: func(ctx context.Context, c zettelv1connectClient) (interface{ Err() error }, func() error) {
+				s, err := c.WatchTopbar(ctx, connect.NewRequest(&zettelv1.WatchTopbarRequest{}))
 				if err != nil {
 					t.Fatalf("open WatchTopbar: %v", err)
 				}
@@ -547,8 +547,8 @@ func TestEveryWebappStreamIsRefusedAsUnimplemented(t *testing.T) {
 		},
 		{
 			name: "WatchWebWorkspace",
-			open: func(ctx context.Context, c agentreplv1connectClient) (interface{ Err() error }, func() error) {
-				s, err := c.WatchWebWorkspace(ctx, connect.NewRequest(&agentreplv1.WatchWebWorkspaceRequest{}))
+			open: func(ctx context.Context, c zettelv1connectClient) (interface{ Err() error }, func() error) {
+				s, err := c.WatchWebWorkspace(ctx, connect.NewRequest(&zettelv1.WatchWebWorkspaceRequest{}))
 				if err != nil {
 					t.Fatalf("open WatchWebWorkspace: %v", err)
 				}
@@ -558,8 +558,8 @@ func TestEveryWebappStreamIsRefusedAsUnimplemented(t *testing.T) {
 		},
 		{
 			name: "RunTests",
-			open: func(ctx context.Context, c agentreplv1connectClient) (interface{ Err() error }, func() error) {
-				s, err := c.RunTests(ctx, connect.NewRequest(&agentreplv1.RunTestsRequest{}))
+			open: func(ctx context.Context, c zettelv1connectClient) (interface{ Err() error }, func() error) {
+				s, err := c.RunTests(ctx, connect.NewRequest(&zettelv1.RunTestsRequest{}))
 				if err != nil {
 					t.Fatalf("open RunTests: %v", err)
 				}
@@ -569,8 +569,8 @@ func TestEveryWebappStreamIsRefusedAsUnimplemented(t *testing.T) {
 		},
 		{
 			name: "RunRedundancy",
-			open: func(ctx context.Context, c agentreplv1connectClient) (interface{ Err() error }, func() error) {
-				s, err := c.RunRedundancy(ctx, connect.NewRequest(&agentreplv1.RunRedundancyRequest{}))
+			open: func(ctx context.Context, c zettelv1connectClient) (interface{ Err() error }, func() error) {
+				s, err := c.RunRedundancy(ctx, connect.NewRequest(&zettelv1.RunRedundancyRequest{}))
 				if err != nil {
 					t.Fatalf("open RunRedundancy: %v", err)
 				}
@@ -580,8 +580,8 @@ func TestEveryWebappStreamIsRefusedAsUnimplemented(t *testing.T) {
 		},
 		{
 			name: "WatchLoginTerminal",
-			open: func(ctx context.Context, c agentreplv1connectClient) (interface{ Err() error }, func() error) {
-				s, err := c.WatchLoginTerminal(ctx, connect.NewRequest(&agentreplv1.WatchLoginTerminalRequest{}))
+			open: func(ctx context.Context, c zettelv1connectClient) (interface{ Err() error }, func() error) {
+				s, err := c.WatchLoginTerminal(ctx, connect.NewRequest(&zettelv1.WatchLoginTerminalRequest{}))
 				if err != nil {
 					t.Fatalf("open WatchLoginTerminal: %v", err)
 				}
@@ -651,7 +651,7 @@ func TestCreateWorkspaceIdIsDistinctFromTheRegisteredIdForOneDir(t *testing.T) {
 		t.Fatalf("CreateWorkspace: %v", err)
 	}
 	registered, err := client.RegisterWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.RegisterWorkspaceRequest{Dir: "/tmp/repo/one"}))
+		connect.NewRequest(&zettelv1.RegisterWorkspaceRequest{Dir: "/tmp/repo/one"}))
 	if err != nil {
 		t.Fatalf("RegisterWorkspace: %v", err)
 	}
@@ -670,7 +670,7 @@ func TestDefaultListRollbackPromptsIsAnEmptySuccess(t *testing.T) {
 
 	// Act.
 	resp, err := client.ListRollbackPrompts(context.Background(),
-		connect.NewRequest(&agentreplv1.ListRollbackPromptsRequest{Workspace: &workspaceRef}))
+		connect.NewRequest(&zettelv1.ListRollbackPromptsRequest{Workspace: &workspaceRef}))
 	if err != nil {
 		t.Fatalf("ListRollbackPrompts: %v", err)
 	}
@@ -683,24 +683,24 @@ func TestDefaultListRollbackPromptsIsAnEmptySuccess(t *testing.T) {
 
 // userPrimaryCreate is the user's fresh standard create of a peer in the
 // repository at DIR: every fact the request requires, and nothing else.
-func userPrimaryCreate(dir string) *agentreplv1.CreateWorkspaceRequest {
-	return &agentreplv1.CreateWorkspaceRequest{
+func userPrimaryCreate(dir string) *zettelv1.CreateWorkspaceRequest {
+	return &zettelv1.CreateWorkspaceRequest{
 		Repository: &workspacev1.RepositoryRef{Dir: dir},
-		Form: &agentreplv1.CreateWorkspaceRequest_Standard{
-			Standard: &agentreplv1.CreateWorkspaceStandard{
-				Relationship: &agentreplv1.WorkspaceRelationship{
-					Kind: &agentreplv1.WorkspaceRelationship_Peer{Peer: &agentreplv1.WorkspaceRelationshipPeer{}},
+		Form: &zettelv1.CreateWorkspaceRequest_Standard{
+			Standard: &zettelv1.CreateWorkspaceStandard{
+				Relationship: &zettelv1.WorkspaceRelationship{
+					Kind: &zettelv1.WorkspaceRelationship_Peer{Peer: &zettelv1.WorkspaceRelationshipPeer{}},
 				},
 			},
 		},
-		Requester: &agentreplv1.WorkspaceRequester{
-			Asker: &agentreplv1.WorkspaceRequester_User{User: &agentreplv1.WorkspaceRequesterUser{}},
+		Requester: &zettelv1.WorkspaceRequester{
+			Asker: &zettelv1.WorkspaceRequester_User{User: &zettelv1.WorkspaceRequesterUser{}},
 		},
-		Originator: &agentreplv1.WorkspaceOriginator{
-			Originator: &agentreplv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &agentreplv1.WorkspaceOriginatorUserOrWorkspace{}},
+		Originator: &zettelv1.WorkspaceOriginator{
+			Originator: &zettelv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &zettelv1.WorkspaceOriginatorUserOrWorkspace{}},
 		},
-		ContextOrigin: &agentreplv1.WorkspaceContextOrigin{
-			Origin: &agentreplv1.WorkspaceContextOrigin_Fresh{Fresh: &agentreplv1.WorkspaceContextOriginFresh{}},
+		ContextOrigin: &zettelv1.WorkspaceContextOrigin{
+			Origin: &zettelv1.WorkspaceContextOrigin_Fresh{Fresh: &zettelv1.WorkspaceContextOriginFresh{}},
 		},
 	}
 }
@@ -711,7 +711,7 @@ func userPrimaryCreate(dir string) *agentreplv1.CreateWorkspaceRequest {
 func TestWebappStreamNotMockedRecordsAndRefuses(t *testing.T) {
 	// Arrange.
 	server := newFakeServer()
-	msg := &agentreplv1.WatchWorkspaceMentionsRequest{Viewer: &workspacev1.WorkspaceRef{Id: "ws-1"}}
+	msg := &zettelv1.WatchWorkspaceMentionsRequest{Viewer: &workspacev1.WorkspaceRef{Id: "ws-1"}}
 
 	// Act.
 	err := server.webappStreamNotMocked(context.Background(), "WatchWorkspaceMentions", msg)
@@ -757,14 +757,14 @@ func TestRegisterWorkspacesMintsEachDirAsRegisterWorkspaceWould(t *testing.T) {
 	_, baseURL := newTestServer(t)
 	client := newTestClient(t, baseURL)
 	single, err := client.RegisterWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.RegisterWorkspaceRequest{Dir: "/tmp/ws/one"}))
+		connect.NewRequest(&zettelv1.RegisterWorkspaceRequest{Dir: "/tmp/ws/one"}))
 	if err != nil {
 		t.Fatalf("RegisterWorkspace: %v", err)
 	}
 
 	// Act.
 	batch, err := client.RegisterWorkspaces(context.Background(),
-		connect.NewRequest(&agentreplv1.RegisterWorkspacesRequest{Dirs: []string{"/tmp/ws/./one", "/tmp/ws/two"}}))
+		connect.NewRequest(&zettelv1.RegisterWorkspacesRequest{Dirs: []string{"/tmp/ws/./one", "/tmp/ws/two"}}))
 	if err != nil {
 		t.Fatalf("RegisterWorkspaces: %v", err)
 	}
@@ -783,16 +783,16 @@ func TestRegisterWorkspacesMintsEachDirAsRegisterWorkspaceWould(t *testing.T) {
 func TestTheGatherVerbsAreServedAsUnaries(t *testing.T) {
 	tests := []struct {
 		name string
-		call func(agentreplv1connectClient) error
+		call func(zettelv1connectClient) error
 	}{
-		{"GatherWorkspaces", func(c agentreplv1connectClient) error {
-			_, err := c.GatherWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.GatherWorkspacesRequest{
+		{"GatherWorkspaces", func(c zettelv1connectClient) error {
+			_, err := c.GatherWorkspaces(context.Background(), connect.NewRequest(&zettelv1.GatherWorkspacesRequest{
 				Caller: &workspacev1.WorkspaceRef{Id: "ws-1", Dir: "/tmp/ws-1"}, TargetNames: []string{"peer"},
 				Said: &conversationv1.UserSaid{Content: &conversationv1.UserContent{}}, IdempotencyKey: "gather-1"}))
 			return err
 		}},
-		{"GetGatherStatus", func(c agentreplv1connectClient) error {
-			_, err := c.GetGatherStatus(context.Background(), connect.NewRequest(&agentreplv1.GetGatherStatusRequest{Gather: &agentreplv1.GatherRef{Id: "gather-1"}}))
+		{"GetGatherStatus", func(c zettelv1connectClient) error {
+			_, err := c.GetGatherStatus(context.Background(), connect.NewRequest(&zettelv1.GetGatherStatusRequest{Gather: &zettelv1.GatherRef{Id: "gather-1"}}))
 			return err
 		}},
 	}

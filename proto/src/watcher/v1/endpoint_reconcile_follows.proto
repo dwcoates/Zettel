@@ -15,7 +15,7 @@ syntax = "proto3";
 
 package watcher.v1;
 
-option go_package = "agentrepl/proto/watcher/v1;watcherv1";
+option go_package = "zettel/proto/watcher/v1;watcherv1";
 
 // The wake. It carries nothing: the reconcile reads the daemon's tables
 // itself, so a wake can never disagree with them.

@@ -1,6 +1,6 @@
 package footer
 
-import "agent-repld/internal/clock"
+import "zettel/internal/clock"
 
 // Clock is the resolver's whole dependency on time. It exists because the R1
 // dwell — the one-shot successor push that retires a momentary status — is a

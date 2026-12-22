@@ -15,7 +15,7 @@
  * answered, or could not be reached; the record says which, and the user may
  * click again.
  */
-import { LoadPageInEditorResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_load_page_in_editor_pb";
+import { LoadPageInEditorResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_load_page_in_editor_pb";
 import { createControl } from "../control.js";
 import { createLogger } from "../log.js";
 import { requireCase } from "../rpc/strict.js";

@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"

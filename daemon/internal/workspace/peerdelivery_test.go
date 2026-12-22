@@ -5,11 +5,11 @@ import (
 	"errors"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/shimclient"
+	"zettel/internal/resolve/feed"
+	"zettel/internal/shimclient"
 )
 
 // fakePeerDeliveryResolver answers one scripted ResolvePeerDelivery and records

@@ -14,16 +14,16 @@ Contract changes are pre-approved by the owner (2026-10-13 ruling: decide and ca
    - Why one entry per row rather than runs of rows: a run would need an empty run between two adjacent subsections to say where a dropped row lands. A row entry is one drawn box, which is the figma-to-IDL rule.
    - Considered and rejected: `uint32 after_rows` on `frontend.v1.RosterSubsection`. A count can be out of range, and the order would still be a fact a reader must assemble.
 
-2. `agentrepl.v1.ArrangeMoveSubsection.to` gains `workspace.v1.WorkspaceRef before_workspace = 4`, which must be a root in no subsection of the same repository.
-   - `agentrepl.v1.ArrangePlaceWorkspace.at` and `agentrepl.v1.ArrangePlaceWorkspaces.at` gain `agentrepl.v1.SubsectionRef before_subsection = 6`, legal only into `no_subsection`.
+2. `zettel.v1.ArrangeMoveSubsection.to` gains `workspace.v1.WorkspaceRef before_workspace = 4`, which must be a root in no subsection of the same repository.
+   - `zettel.v1.ArrangePlaceWorkspace.at` and `zettel.v1.ArrangePlaceWorkspaces.at` gain `zettel.v1.SubsectionRef before_subsection = 6`, legal only into `no_subsection`.
    - `end` now means after every entry of the destination: the bottom of the repository for `no_subsection`.
    - Why: these are the two drops the interleave adds, a subsection onto a row's line and a row just above a subsection.
 
-3. `agentrepl.v1.ArrangedRepository` retires `workspaces` (3) and `subsections` (4) for `repeated agentrepl.v1.ArrangedEntry entries = 5`, for the same reason as change 1.
+3. `zettel.v1.ArrangedRepository` retires `workspaces` (3) and `subsections` (4) for `repeated zettel.v1.ArrangedEntry entries = 5`, for the same reason as change 1.
 
 ## Behavior decided with the contract
 
-- `agentrepl.v1.ArrangeDeleteSubsection` now leaves the subsection's workspaces where it stood. Before, they moved to after the repository's other unsectioned workspaces.
+- `zettel.v1.ArrangeDeleteSubsection` now leaves the subsection's workspaces where it stood. Before, they moved to after the repository's other unsectioned workspaces.
 - A new subsection still lands at the bottom of its repository. A new workspace lands at its registry place, so it stands wherever that place falls among the subsections.
 
 ## Store

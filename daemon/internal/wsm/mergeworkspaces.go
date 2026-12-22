@@ -1,7 +1,7 @@
 package wsm
 
 // This file is the durable half of DETACHED MERGES
-// (agentrepl.v1.MergeWorkspaceSourceOwnBranchDetached): the detached request's
+// (zettel.v1.MergeWorkspaceSourceOwnBranchDetached): the detached request's
 // identity on its queue row, the merge workspace's record of what it was forked
 // for, the hand-off of the request to that workspace, and the record of a merge
 // workspace the inactivity sweep removed.

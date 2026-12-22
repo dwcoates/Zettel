@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 func leadIDs(leads []wsm.Workspace) []string {

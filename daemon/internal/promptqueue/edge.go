@@ -3,7 +3,7 @@ package promptqueue
 import (
 	"errors"
 
-	"agent-repld/internal/bounce"
+	"zettel/internal/bounce"
 )
 
 // freenessEdge is what occasioned a registry check: the event that might have

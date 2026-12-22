@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agentrepl/testrun/gofunc"
+	"zettel/testrun/gofunc"
 )
 
 // TestFuncs are the top-level tests the named test files of dir declare.

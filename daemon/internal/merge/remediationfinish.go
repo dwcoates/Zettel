@@ -9,18 +9,18 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/lifecycleconfig"
+	"zettel/internal/wsm"
 )
 
-// THE REMEDIATION'S FINISH (agentrepl.v1.FinishWorkspaceSuccess
+// THE REMEDIATION'S FINISH (zettel.v1.FinishWorkspaceSuccess
 // .landing_directly; owner ruling, 2026-11-14). A merge queue lead's
 // `workspace finished` never joins the queue: THE FINISH HOLDS THE QUEUE
 // ITSELF (owner ruling, 2026-11-22; deployHold), from its record until its
@@ -86,7 +86,7 @@ const (
 	RemediationGateGivenUp = "given_up"
 )
 
-// landDirectScript is the direct landing's script, relative to agent-repl's
+// landDirectScript is the direct landing's script, relative to Zettel's
 // module root.
 const landDirectScript = "bin/land-direct.sh"
 

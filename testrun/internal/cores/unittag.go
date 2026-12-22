@@ -8,7 +8,7 @@ import "fmt"
 // mark (NestedEnv). Two readers count CPU by it: the CPU governor, which
 // tells a just-started unit's measured use from the rest of the tests'
 // (Governor.Units), and each test's CPU share (cputime).
-const UnitEnv = "AGENT_REPL_TESTRUN_UNIT"
+const UnitEnv = "ZETTEL_TESTRUN_UNIT"
 
 // UnitTag is unit ID's tag in the run whose process is PID: the ONE shape of
 // a unit's tag, so the runner that sets it, the ledger that states it and

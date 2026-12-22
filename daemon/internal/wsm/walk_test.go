@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // subsectionAt is a subsection named NAME at PLACE.

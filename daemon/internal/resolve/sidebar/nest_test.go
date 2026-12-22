@@ -1,17 +1,17 @@
 package sidebar_test
 
 import (
-	"agentrepl/protohelpers/rosterwalk"
 	"slices"
 	"strings"
 	"testing"
+	"zettel/protohelpers/rosterwalk"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/wsm"
 )
 
 func TestRosterDoesNotNestAWorkspaceUnderTheBranchItWasCutFrom(t *testing.T) {

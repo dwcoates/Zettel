@@ -1,8 +1,6 @@
 package merge
 
 import (
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"unsafe"
+	"zettel/internal/dlog"
+	"zettel/internal/wsm"
 )
 
 // recordedDoc reads the harness workspace's progress record.

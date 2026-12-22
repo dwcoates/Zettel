@@ -10,10 +10,10 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	rmv1 "agentrepl/proto/resourcemanager/v1"
+	rmv1 "zettel/proto/resourcemanager/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 func TestPruneStoragePassesTheSweepsReportThroughOneToOne(t *testing.T) {
@@ -30,20 +30,20 @@ func TestPruneStoragePassesTheSweepsReportThroughOneToOne(t *testing.T) {
 		Failures: 1,
 		Measured: []*rmv1.PruneStorageMeasured{{Name: "go-build", Dir: "/c/go-build", Bytes: 107, Bound: 100}},
 	}}}
-	want := &agentreplv1.PruneStorageSuccess{
+	want := &zettelv1.PruneStorageSuccess{
 		DryRun: true,
-		Removed: []*agentreplv1.PruneStorageRemoval{
-			{Path: "/s/shim/aaaa", Reason: agentreplv1.PruneStorageReason_PRUNE_STORAGE_REASON_NO_WORKSPACE, Bytes: 10},
-			{Path: "/c/go-build/0a", Reason: agentreplv1.PruneStorageReason_PRUNE_STORAGE_REASON_UNUSED_BUILD_CACHE, Bytes: 7, Entries: 3},
+		Removed: []*zettelv1.PruneStorageRemoval{
+			{Path: "/s/shim/aaaa", Reason: zettelv1.PruneStorageReason_PRUNE_STORAGE_REASON_NO_WORKSPACE, Bytes: 10},
+			{Path: "/c/go-build/0a", Reason: zettelv1.PruneStorageReason_PRUNE_STORAGE_REASON_UNUSED_BUILD_CACHE, Bytes: 7, Entries: 3},
 		},
 		Bytes:    17,
-		Kept:     []*agentreplv1.PruneStorageKept{{Reason: agentreplv1.PruneStorageKeepReason_PRUNE_STORAGE_KEEP_REASON_YOUNG, Count: 3}},
+		Kept:     []*zettelv1.PruneStorageKept{{Reason: zettelv1.PruneStorageKeepReason_PRUNE_STORAGE_KEEP_REASON_YOUNG, Count: 3}},
 		Failures: 1,
-		Measured: []*agentreplv1.PruneStorageMeasured{{Name: "go-build", Dir: "/c/go-build", Bytes: 107, Bound: 100}},
+		Measured: []*zettelv1.PruneStorageMeasured{{Name: "go-build", Dir: "/c/go-build", Bytes: 107, Bound: 100}},
 	}
 
 	// Act.
-	resp, err := h.Client.PruneStorage(context.Background(), connect.NewRequest(&agentreplv1.PruneStorageRequest{DryRun: true}))
+	resp, err := h.Client.PruneStorage(context.Background(), connect.NewRequest(&zettelv1.PruneStorageRequest{DryRun: true}))
 
 	// Assert.
 	if err != nil || !proto.Equal(resp.Msg.GetSuccess(), want) {
@@ -58,14 +58,14 @@ func TestPruneStoragePassesEachRefusalThroughOneToOne(t *testing.T) {
 	tests := []struct {
 		name string
 		in   *rmv1.PruneStorageError
-		want *agentreplv1.PruneStorageError
+		want *zettelv1.PruneStorageError
 	}{
 		{"a sweep already running", &rmv1.PruneStorageError{Cause: &rmv1.PruneStorageError_AlreadyRunning{AlreadyRunning: &rmv1.PruneStorageAlreadyRunning{}}},
-			&agentreplv1.PruneStorageError{Cause: &agentreplv1.PruneStorageError_AlreadyRunning{AlreadyRunning: &agentreplv1.PruneStorageAlreadyRunning{}}}},
+			&zettelv1.PruneStorageError{Cause: &zettelv1.PruneStorageError_AlreadyRunning{AlreadyRunning: &zettelv1.PruneStorageAlreadyRunning{}}}},
 		{"another service sweeping", &rmv1.PruneStorageError{Cause: &rmv1.PruneStorageError_HeldElsewhere{HeldElsewhere: &rmv1.PruneStorageHeldElsewhere{}}},
-			&agentreplv1.PruneStorageError{Cause: &agentreplv1.PruneStorageError_HeldElsewhere{HeldElsewhere: &agentreplv1.PruneStorageHeldElsewhere{}}}},
+			&zettelv1.PruneStorageError{Cause: &zettelv1.PruneStorageError_HeldElsewhere{HeldElsewhere: &zettelv1.PruneStorageHeldElsewhere{}}}},
 		{"a sweep that ended early", &rmv1.PruneStorageError{Cause: &rmv1.PruneStorageError_Failed{Failed: &rmv1.PruneStorageFailed{Detail: "db gone"}}},
-			&agentreplv1.PruneStorageError{Cause: &agentreplv1.PruneStorageError_Failed{Failed: &agentreplv1.PruneStorageFailed{Detail: "db gone"}}}},
+			&zettelv1.PruneStorageError{Cause: &zettelv1.PruneStorageError_Failed{Failed: &zettelv1.PruneStorageFailed{Detail: "db gone"}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -74,7 +74,7 @@ func TestPruneStoragePassesEachRefusalThroughOneToOne(t *testing.T) {
 			h.Resources.prune = &rmv1.PruneStorageResponse{Result: &rmv1.PruneStorageResponse_Error{Error: tt.in}}
 
 			// Act.
-			resp, err := h.Client.PruneStorage(context.Background(), connect.NewRequest(&agentreplv1.PruneStorageRequest{}))
+			resp, err := h.Client.PruneStorage(context.Background(), connect.NewRequest(&zettelv1.PruneStorageRequest{}))
 
 			// Assert.
 			if err != nil || !proto.Equal(resp.Msg.GetError(), tt.want) {
@@ -88,7 +88,7 @@ func TestPruneStorageOnAnUnreachableServiceIsUnavailable(t *testing.T) {
 	h := newHarness(t)
 	h.Resources.err = errors.New("the Resource Manager is unavailable")
 
-	_, err := h.Client.PruneStorage(context.Background(), connect.NewRequest(&agentreplv1.PruneStorageRequest{}))
+	_, err := h.Client.PruneStorage(context.Background(), connect.NewRequest(&zettelv1.PruneStorageRequest{}))
 
 	if connect.CodeOf(err) != connect.CodeUnavailable || !strings.Contains(err.Error(), "the Resource Manager is unavailable") {
 		t.Fatalf("PruneStorage = %v, want Unavailable carrying the cause", err)
@@ -107,7 +107,7 @@ func TestAPruneAnswerTheContractDoesNotDrawIsRefused(t *testing.T) {
 			h.Resources.prune = resp
 
 			// Act.
-			_, err := h.Client.PruneStorage(context.Background(), connect.NewRequest(&agentreplv1.PruneStorageRequest{}))
+			_, err := h.Client.PruneStorage(context.Background(), connect.NewRequest(&zettelv1.PruneStorageRequest{}))
 
 			// Assert.
 			if connect.CodeOf(err) != connect.CodeInternal {
@@ -137,6 +137,6 @@ func requireSameEnum(t *testing.T, a, b protoreflect.EnumDescriptor) {
 }
 
 func TestThePruneEnumsAreOneToOne(t *testing.T) {
-	requireSameEnum(t, rmv1.PruneStorageReason(0).Descriptor(), agentreplv1.PruneStorageReason(0).Descriptor())
-	requireSameEnum(t, rmv1.PruneStorageKeepReason(0).Descriptor(), agentreplv1.PruneStorageKeepReason(0).Descriptor())
+	requireSameEnum(t, rmv1.PruneStorageReason(0).Descriptor(), zettelv1.PruneStorageReason(0).Descriptor())
+	requireSameEnum(t, rmv1.PruneStorageKeepReason(0).Descriptor(), zettelv1.PruneStorageKeepReason(0).Descriptor())
 }

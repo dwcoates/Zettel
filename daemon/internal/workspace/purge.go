@@ -8,12 +8,12 @@ import (
 	"sync"
 	"time"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ctxend"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 const opPurge = "daemon.workspace.purge"

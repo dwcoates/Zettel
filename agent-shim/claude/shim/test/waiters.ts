@@ -4,7 +4,7 @@
  * A fake that a test waits on owns one `Waiters` and calls `notify` at each
  * event that may change what a waiter waits for (a push, a write, a read, an
  * arrival). Each wait is judged at once and again at every notify, so the
- * event is what ends it (the agent-repl-tests skill, "Synchronization:
+ * event is what ends it (the zettel-tests skill, "Synchronization:
  * events, never time"). A source that can end calls `end`, which rejects
  * every pending wait at once, since nothing can satisfy it any more.
  */

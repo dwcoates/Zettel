@@ -5,22 +5,22 @@ package integration
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // TestRosterAndFooterAgreeOnBlocked is the executable form of the owner's
 // rulings that the roster agrees with the footer (2026-09-14) and that
 // vendor_blocked is ONLY for the vendor or the account (2026-09-28).
 //
-// The footer's `vendor_fault` and `agent_repl_fault · turn_died` and the
+// The footer's `vendor_fault` and `zettel_fault · turn_died` and the
 // roster's `vendor_blocked` and `turn_died` decide the same failure through
 // ONE classifier (ladder.ClassifyFailure, ladder.ResolveTurnFault), so they
 // cannot drift. This drives failures from each class through a real turn on
 // the same workspace and asserts BOTH surfaces draw the class: a vendor or
 // account refusal as `vendor_fault` and `vendor_blocked`; every other cause
 // the vendor ended (owner ruling, 2026-10-06) as `vendor_fault · vendor_error`
-// and `vendor_blocked`; the query dying as `agent_repl_fault · turn_died` and
+// and `vendor_blocked`; the query dying as `zettel_fault · turn_died` and
 // `turn_died`; an expected stop as `idle · done` and `done`. The regression
 // it first guarded is the one the 2026-09-14 ruling named: an
 // authentication_failed failure the footer painted `blocked` used to fall
@@ -73,7 +73,7 @@ func TestRosterAndFooterAgreeOnBlocked(t *testing.T) {
 		{"prompt_too_long", &conversationv1.AgentFailure{Failure: &conversationv1.AgentFailure_PromptTooLong{
 			PromptTooLong: &conversationv1.AgentPromptTooLong{}}}, "vendor_turn", false},
 		{"query_died", &conversationv1.AgentFailure{Failure: &conversationv1.AgentFailure_QueryDied{
-			QueryDied: &conversationv1.SessionQueryDied{}}}, "agent_repl", false},
+			QueryDied: &conversationv1.SessionQueryDied{}}}, "zettel", false},
 	}
 
 	for _, tc := range tests {
@@ -115,11 +115,11 @@ func TestRosterAndFooterAgreeOnBlocked(t *testing.T) {
 				awaitRoster(t, f.d, roster, "the roster paints vendor_blocked", func(r *frontendv1.RosterPush) bool {
 					return rosterRow(r, f.ws.GetId()).GetVendorBlocked() != nil
 				})
-			case "agent_repl":
-				// A TURN THE QUERY'S DEATH ENDED IS AN AGENT-REPL FAULT (owner
-				// ruling, 2026-10-06): agent_repl_fault · turn_died and turn_died.
-				awaitFooter(t, f, footer, "the footer draws agent_repl_fault · turn_died", func(v *frontendv1.FooterView) bool {
-					return v.GetStrip().GetStatus().GetAgentReplFault().GetTurnDied() != nil
+			case "zettel":
+				// A TURN THE QUERY'S DEATH ENDED IS AN ZETTEL FAULT (owner
+				// ruling, 2026-10-06): zettel_fault · turn_died and turn_died.
+				awaitFooter(t, f, footer, "the footer draws zettel_fault · turn_died", func(v *frontendv1.FooterView) bool {
+					return v.GetStrip().GetStatus().GetZettelFault().GetTurnDied() != nil
 				})
 				awaitRoster(t, f.d, roster, "the roster paints turn_died", func(r *frontendv1.RosterPush) bool {
 					return rosterRow(r, f.ws.GetId()).GetTurnDied() != nil

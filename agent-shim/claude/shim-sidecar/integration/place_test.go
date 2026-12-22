@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // SUBJECT — the conversation place.

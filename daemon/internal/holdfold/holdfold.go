@@ -12,13 +12,13 @@ package holdfold
 import (
 	"errors"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/promptorigin"
-	"agent-repld/internal/sessioncommand"
-	"agent-repld/internal/wsm"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
+	"zettel/internal/promptorigin"
+	"zettel/internal/sessioncommand"
+	"zettel/internal/wsm"
 )
 
 // SaidText renders a submission's text: the text blocks, joined by a newline.

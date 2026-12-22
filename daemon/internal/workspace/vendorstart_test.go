@@ -11,15 +11,15 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/netstate"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
+	"zettel/internal/netstate"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/rollout"
+	"zettel/internal/wsm"
 )
 
 func TestVendorRetryDelayFollowsTheOwnersSchedule(t *testing.T) {

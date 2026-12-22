@@ -13,7 +13,7 @@ Agent SDK.
 | `conversation.v1` | the shim **PRODUCES** it into the store | `proto/src/conversation/v1/` |
 | the Claude Agent SDK | the shim **DRIVES** it | `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` |
 | the vendor's files | the shim's transcript backup **READS** them; `--fake` **WRITES** them | `docs/overhaul/shim.md`, mock section |
-| the kernel locks | the shim **HOLDS** them; the daemon **PROBES** them | `~/.cache/agent-repl/run/` (`$AGENT_REPL_LOCK_DIR`) |
+| the kernel locks | the shim **HOLDS** them; the daemon **PROBES** them | `~/.cache/zettel/run/` (`$ZETTEL_LOCK_DIR`) |
 
 Everything the shim says on the wire is one of the first three. Nothing
 vendor-shaped leaves this process: the vendor's uuids, message ids and record
@@ -144,7 +144,7 @@ means the daemon and this build disagree about the contract.
   `permission_mode_changed` update, logged as before.
 - **Environment**, all refusals rather than defaults:
   - `CLAUDE_CONFIG_DIR` (required) — which ACCOUNT the session runs as.
-  - `AGENT_REPL_OWNED=1` (required) — the daemon's mark; a shim refuses to run
+  - `ZETTEL_OWNED=1` (required) — the daemon's mark; a shim refuses to run
     unowned.
   - `SHIM_BUILD_SHA` (required) — the content hash (lowercase hex SHA-256) of
     the `dist/main.js` bundle the daemon spawned this process from, stated by
@@ -152,13 +152,13 @@ means the daemon and this build disagree about the contract.
     `SessionDiagnostics` frame (including a session-less shim's opening
     WatchSession frame); the daemon's deploy compares it against a freshly
     built bundle's own hash and bounces a shim whose reported hash differs.
-  - `AGENT_REPL_STATE_DIR` (default `~/.claude-emacs`) — the one state root.
-  - `AGENT_REPL_STORE_SOCKET` — the store socket when `--store-socket` is
+  - `ZETTEL_STATE_DIR` (default `~/.claude-emacs`) — the one state root.
+  - `ZETTEL_STORE_SOCKET` — the store socket when `--store-socket` is
     absent. **The flag beats the env.**
-  - `AGENT_REPL_LOCK_DIR` (default `~/.cache/agent-repl/run`) — the kernel-lock
+  - `ZETTEL_LOCK_DIR` (default `~/.cache/zettel/run`) — the kernel-lock
     directory. Both the shim and the daemon's probe read it, which is what makes
     relocation safe.
-  - `AGENT_REPL_SHIM_LOCK_BIN` (default `~/.cache/agent-repl/bin/shim-lock`) —
+  - `ZETTEL_SHIM_LOCK_BIN` (default `~/.cache/zettel/bin/shim-lock`) —
     the lock-holder binary. Node cannot take a `flock`, so each kernel claim is
     a `shim-lock` CHILD PROCESS this shim keeps the stdin pipe of; see
     `agent-shim/shim-lock/AGENTS.md`. Every suite that spawns a real shim
@@ -170,14 +170,14 @@ means the daemon and this build disagree about the contract.
       alone", the module's `AGENTS.md`).
     - Only the cases about the lock itself (`process.test.ts`, "the workspace
       lock") spawn the real `shim-lock` built by `pretest:integration`.
-  - `AGENT_REPL_VENDOR_HOLDER_BIN` (default
-    `~/.cache/agent-repl/bin/vendor-holder`) — the process that holds the vendor
+  - `ZETTEL_VENDOR_HOLDER_BIN` (default
+    `~/.cache/zettel/bin/vendor-holder`) — the process that holds the vendor
     child (`agent-shim/vendor-holder/AGENTS.md`). A missing binary refuses the
     session.
-  - `AGENT_REPL_FORBID_VENDOR_CALLS` — the guard (see below).
-  - `AGENT_REPL_FAKE_TURN_GATE`, `AGENT_REPL_FAKE_TURN_GATE_TEXT`,
-    `AGENT_REPL_FAKE_SPOOL_ROOT`, `AGENT_REPL_FAKE_REFUSE`,
-    `AGENT_REPL_FAKE_INIT_TIMING` — `--fake` only.
+  - `ZETTEL_FORBID_VENDOR_CALLS` — the guard (see below).
+  - `ZETTEL_FAKE_TURN_GATE`, `ZETTEL_FAKE_TURN_GATE_TEXT`,
+    `ZETTEL_FAKE_SPOOL_ROOT`, `ZETTEL_FAKE_REFUSE`,
+    `ZETTEL_FAKE_INIT_TIMING` — `--fake` only.
 - **Startup order**: parse argv → resolve env → configure the log on fd 3 →
   bind the UDS → serve. **NO LOCK IS TAKEN AT STARTUP.** A shim that has served
   but has no session is **INERT** and holds neither kernel lock, which is what
@@ -313,7 +313,7 @@ means the daemon and this build disagree about the contract.
 ## Mock levers that are NOT prompts
 
 Some shim.v1 refusals are the shim relaying a vendor that said no to a CONTROL
-CALL, so no prompt can reach them. `AGENT_REPL_FAKE_REFUSE` names those verbs,
+CALL, so no prompt can reach them. `ZETTEL_FAKE_REFUSE` names those verbs,
 comma-separated:
 
 | Value | What the mocked vendor does | The arm it makes reachable |
@@ -331,7 +331,7 @@ comma-separated:
 
 An unrecognized verb is a refusal to start, never a silently ignored knob.
 
-`AGENT_REPL_FAKE_INIT_TIMING` is the other whole-process lever, and it is not a
+`ZETTEL_FAKE_INIT_TIMING` is the other whole-process lever, and it is not a
 refusal at all: it says WHEN the mocked vendor announces its `system:init`.
 
 | Value | What the mocked vendor does | What it reaches |
@@ -360,11 +360,11 @@ A prompt selects a scenario by an exact `!name` prefix followed by whitespace or
 end-of-string; the longest matching name wins. Anything else is plain prose,
 EXCEPT a prompt containing the literal `e2e-fail-this-turn`, which fails the
 turn (the daemon's merge-pipeline gate spells it identically). Env:
-`AGENT_REPL_FAKE_TURN_GATE` + `_TEXT` park a matching turn until the named path
-appears; `AGENT_REPL_FAKE_DETACH_GATE` parks `!bash-detach`'s detached work,
+`ZETTEL_FAKE_TURN_GATE` + `_TEXT` park a matching turn until the named path
+appears; `ZETTEL_FAKE_DETACH_GATE` parks `!bash-detach`'s detached work,
 after its first spool line, until the named path appears — no `_TEXT`
 companion, since the gate applies to that one scenario rather than to a
-matched prompt; `AGENT_REPL_FAKE_SPOOL_ROOT` roots the spool tree.
+matched prompt; `ZETTEL_FAKE_SPOOL_ROOT` roots the spool tree.
 
 ### Which rows are capture-grounded, and which are only declared
 
@@ -440,7 +440,7 @@ is still a contract — but nothing has confirmed the vendor spells them this wa
 | `!bash-timeout` | a foreground `Bash` that hits its timeout: `task_started`, then a result carrying `timedOutAfterMs` and `backgroundTaskId` — the vendor auto-backgrounds rather than killing | the tool_use line, the tool_result line, an incremental spool with NO `EXIT=` line, the closing text line | AgentBashInterrupted.cause=timed_out; the run stays live as detached work |
 | `!bash-spill` | a foreground `Bash` whose output was too large for the message and spilled to a file on disk | the tool_use line, the tool_result line carrying `persistedOutputPath`/`persistedOutputSize`, the closing text line | AgentBashOutputPartial — the partial extent with the omitted byte count |
 | `!bash-image` | a foreground `Bash` whose stdout IS image data (`isImage: true`), answered with an image content block | the tool_use line, the image tool_result line, the closing text line | AgentBashOutput.form=image |
-| `!bash-detach` | a `Bash` with `run_in_background`, `task_started`, `background_tasks_changed`, a result carrying only `backgroundTaskId`, then — after the turn — `task_updated` and a completed `task_notification`. When `AGENT_REPL_FAKE_DETACH_GATE` names a path, the run PARKS after its first spool line until that path exists, so a test can observe the turn concluded and the detached work still going | the tool_use and tool_result lines, and `<spool-root>/<slug>/<session>/tasks/b<hex>.output` written INCREMENTALLY (the first line before any detach gate, the rest after it) and terminated by `EXIT=0` | AgentBash detached_work + the AgentBashTail snapshot fed by the sidecar tailing the spool |
+| `!bash-detach` | a `Bash` with `run_in_background`, `task_started`, `background_tasks_changed`, a result carrying only `backgroundTaskId`, then — after the turn — `task_updated` and a completed `task_notification`. When `ZETTEL_FAKE_DETACH_GATE` names a path, the run PARKS after its first spool line until that path exists, so a test can observe the turn concluded and the detached work still going | the tool_use and tool_result lines, and `<spool-root>/<slug>/<session>/tasks/b<hex>.output` written INCREMENTALLY (the first line before any detach gate, the rest after it) and terminated by `EXIT=0` | AgentBash detached_work + the AgentBashTail snapshot fed by the sidecar tailing the spool |
 | `!bash-detach-poll [command]` | a `Bash` with `run_in_background`, then — in the SAME turn — explicit `TaskOutput` poll tool_use/tool_result pairs: two reporting RUNNING with growing output, then one reporting a terminal exit code and status. UNGROUNDED, INVENTED: no capture ever calls `TaskOutput`, only lists it in `init.tools` | the tool_use/tool_result lines for the background and for each poll, and the spool terminated by `EXIT=0` | AgentBash detached_work; the polls themselves reach no converter arm — `TaskOutput` is in `EXEMPT_TOOLS`, so each poll is dropped SILENTLY: no unit, no `AgentUnmodeled`, no unmodeled warning |
 | `!bash-detach-fail` | a detached `Bash` that ends non-zero: `task_updated{status:"failed"}` and a failed `task_notification` | the tool_use and tool_result lines, and a spool terminated by `EXIT=3` | AgentBash detached_work terminating in a non-zero exit |
 | `!bash-detach-live` | a detached `Bash` that NEVER finishes: no terminal notification, and the task stays in the live set | an unterminated spool with no `EXIT=` line — the corpus's `bash-midoutput.output` shape | AgentBash detached_work still live; what a fan-wide cancel and a StopBash act on |
@@ -468,12 +468,12 @@ is still a contract — but nothing has confirmed the vendor spells them this wa
 | `!subagent-detached-utterance` | a detached `Agent` left LIVE after the turn ends, whose only post-turn activity is ONE ordinary sidechain assistant text line — a mid-flight utterance with `IsSidechain`/`AgentId`/`SourceToolUseId` set and NO completion. Nothing here ever finishes the agent | the agent's `.meta.json` and `agent-<id>.jsonl` (the utterance lands there too), its spool, and the main transcript's lines | AgentSubagent detached_work left live; the utterance itself proves the router keeps a live subagent's prose OUT of the top-level feed rather than adding a new arm |
 | `!subagent-failed` | a detached `Agent` that ends in failure: `task_updated{status:"failed"}` and a failed `task_notification` | the agent's `.meta.json` and transcript, its spool, and the main transcript's lines | AgentSubagentFailure |
 | `!subagent-network-failed` | a detached `Agent` the vendor ENDS because the API was unreachable, in the 2026-09-27 incident's shape: after the turn, the agent's own SYNTHETIC error message (`model: "<synthetic>"`, `error: "server_error"`, the vendor's ENOTFOUND notice) and then a failed `task_notification` whose summary carries the same notice and `(error type server_error)` | the agent's `.meta.json` and transcript (the synthetic error record lands there, as it did in the incident's transcript), its spool, and the main transcript's lines | AgentSubagentFailure — and the shim's network resume: the agent waits for the API and is then continued |
-| `<!--agent-repl:network-resume-->` | the MAIN agent answering the shim's own network-resume prompt: one `SendMessage` per agent the prompt names, each answered WITH `resumedAgentId` (the vendor resuming that SAME agent from its transcript) after that agent's `task_started` under the `SendMessage` call, and — after the turn — one model-authored message of the resumed agent and its completed `task_notification` | the tool_use and tool_result lines, the closing text line, and each resumed agent's reply in its own transcript | AgentSendMessage.delivery=resumed_recipient per agent, then AgentSubagentSuccess for the SAME agent the outage failed |
+| `<!--zettel:network-resume-->` | the MAIN agent answering the shim's own network-resume prompt: one `SendMessage` per agent the prompt names, each answered WITH `resumedAgentId` (the vendor resuming that SAME agent from its transcript) after that agent's `task_started` under the `SendMessage` call, and — after the turn — one model-authored message of the resumed agent and its completed `task_notification` | the tool_use and tool_result lines, the closing text line, and each resumed agent's reply in its own transcript | AgentSendMessage.delivery=resumed_recipient per agent, then AgentSubagentSuccess for the SAME agent the outage failed |
 | `!cancel-all` | THREE detached items launched in one turn — two agents and a shell — left LIVE. The cancel is the caller's `stopTask` per item; emptying the live set makes the engine write the vendor's `agents_killed` record | both agents' `.meta.json` and transcripts (each its commission and one response), the shell's spool, and the main transcript's lines | the fan-wide cancel: AgentSubagentFailure.cause=stopped_by_user per item, plus the agents_killed record |
 | `!usage-historical` | prose only on the main stream. The historical usage record itself is written ONLY to a NESTED subagent's own transcript file (spawnDepth 2), as a FILE-plane assistant record with NO paired STREAM-plane `message_start` — the historical case that must retain usage without inventing a generation duration. UNGROUNDED, INVENTED: no capture carries a file-plane-only historical usage record with nested-subagent attribution and this sub-field set | the nested subagent's `agent-<id>.meta.json` and `agent-<id>.jsonl` carrying one untimed assistant record, plus the main turn's ordinary lines | ungrounded — see MANIFEST.md; the usage sub-fields (cache_creation split, server_tool_use, service_tier, speed, inference_geo) are the ones a session-usage aggregation would need to attribute to an untimed nested actor |
 | `!plan` | an `EnterPlanMode` call, prose written under plan mode, then an `ExitPlanMode` answered with the plan and the path it was saved to, plus the vendor's `plan_mode_exit` attachment | the tool_use and tool_result lines for both calls, a `plan_mode_exit` attachment line, the closing text line | AgentPlanMode.act=enter/exit with AgentPlanModeEntered and AgentPlanModeExited |
 | `!findings` | a `ReportFindings` carrying THREE findings — one confirmed, one plausible, and one re-reported with an `outcome` — so every verdict and every outcome arm is reachable from one call | the tool_use line, the tool_result line, the closing text line | AgentReportFindings.start + Success with verdict=confirmed/plausible and outcome=fixed/skipped/no_change_needed |
-| `!chess-board` | a call of agent-repl's own `show_chess_board` tool naming a CEE session and its game, answered the way the shim's in-process handler answers it | the tool_use line, the tool_result line, the closing text line | AgentChessBoard.start + Success with the session restated |
+| `!chess-board` | a call of Zettel's own `show_chess_board` tool naming a CEE session and its game, answered the way the shim's in-process handler answers it | the tool_use line, the tool_result line, the closing text line | AgentChessBoard.start + Success with the session restated |
 | `!worktree-keep` | an `EnterWorktree` then an `ExitWorktree` with `action: "keep"` — the worktree and branch stay on disk | the tool_use and tool_result lines for both calls, the closing text line | AgentWorktree.act=enter/exit with outcome=kept |
 | `!worktree-remove` | an `ExitWorktree` with `action: "remove"` reporting the discarded file and commit counts | the tool_use and tool_result lines, the closing text line | AgentWorktree.act=exit with outcome=removed |
 | `!cron` | a `CronCreate`, a `CronList` and a `CronDelete` — all three acts in one turn | the tool_use and tool_result lines for all three calls, the closing text line | AgentCron.act=create/list/delete with created/listed/deleted |
@@ -527,7 +527,7 @@ is still a contract — but nothing has confirmed the vendor spells them this wa
 | `!compact-failed` | a compaction that FAILS: `status{compacting}` then `status{compact_result:"failed", compact_error}` and NO boundary | nothing but the prompt line and the turn record — a failed compaction cut nothing | AgentUpdate.context_cut(ContextCompactionFailed) |
 | `!away-summary` | prose only; the vendor's recap is a `system:away_summary` transcript record | a `system:away_summary` line | vendor_specific residue — `system/away_summary`, which no conversation.v1 arm models |
 | `!residue` | prose only; it writes the two attachment records BOTH planes agree are vendor bookkeeping, not context | `deferred_tools_delta` and `agent_listing_delta` attachment lines | NONE — these are `StoreUnservedItem.vendor_specific{kind:"attachment/deferred_tools_delta"}` and `attachment/agent_listing_delta`, dropped from every page by both planes |
-| `!cold-seed` | an ordinary turn whose assistant line reports a context ABOVE the cold-gate floor, so a resume the cold gate judges lapsed (AGENT_REPL_FAKE_COLD_GATE_LATER_MS) or a model switch is refused rather than let through | the assistant line (with its usage), the prompt line and the turn record, all stamped at the fake's own now | SessionColdLapsed on a resume judged later than the cache window; SessionCold on a model switch |
+| `!cold-seed` | an ordinary turn whose assistant line reports a context ABOVE the cold-gate floor, so a resume the cold gate judges lapsed (ZETTEL_FAKE_COLD_GATE_LATER_MS) or a model switch is refused rather than let through | the assistant line (with its usage), the prompt line and the turn record, all stamped at the fake's own now | SessionColdLapsed on a resume judged later than the cache window; SessionCold on a model switch |
 | `!fail-execution` | a reasoning block and a partial answer, then an error `result` with subtype `error_during_execution` and NO `terminal_reason` — the subtype alone is the vendor's whole account | the assistant lines for the work it did reach, the prompt line and the turn record | AgentThinking + AgentResponse, then AgentFailure.execution_error — DECLARED-ONLY: no capture grounds this terminal (`turn-stop-error-during-execution` ended `success.interrupted` after an `aborted_streaming`), so the mock keeps the declared arm and the evidence gap is listed in testdata/captures/MANIFEST.md |
 | `!fail-max-turns` | a reasoning block and a partial answer, then an error `result` with subtype `error_max_turns` and `terminal_reason: "max_turns"` | the assistant lines for the work it did reach, the prompt line and the turn record | AgentThinking + AgentResponse, then AgentFailure.max_turns |
 | `!fail-budget` | a reasoning block and a partial answer, then an error `result` with subtype `error_max_budget_usd` and `terminal_reason: "budget_exhausted"` | the assistant lines for the work it did reach, the prompt line and the turn record | AgentThinking + AgentResponse, then AgentFailure.budget_exhausted |
@@ -569,7 +569,7 @@ is still a contract — but nothing has confirmed the vendor spells them this wa
 | `!query-eof` | NOTHING, and then the iterable ENDS — the turn never terminates. The CLI going away cleanly mid-turn | the prompt line only; there is no turn record because there was no turn end | SessionQueryDied.cause=unexpected_eof |
 | `!query-eof-mid-ask` | a gated `Bash` whose `canUseTool` ask is opened and then NEVER answered by the vendor: the iterable ENDS with the callback still pending. THE ASK IS OPENED BEFORE THE DEATH, which is the whole point — an unresolved `canUseTool` promise wedges the vendor process, so the query-death path owes every pending callback a denial | the tool_use line and the prompt line; there is no turn record because there was no turn end | SessionQueryDied.cause=unexpected_eof with an AgentPermission settling denied |
 | `!query-fail` | NOTHING, and then the iterable REJECTS — the producer died rather than finished | the prompt line only | SessionQueryDied.cause=iterator_failure |
-| `!keepalive` | an ordinary short turn. It exists so a test can drive a keep-alive-shaped turn deterministically; the `<!--agent-repl:keepalive-->` marker is the SHIM's, and the mock never adds or removes it | the assistant line, the prompt line (marker and all) and the turn record | AgentResponse.from_model, AgentSuccess.completed — classified keep-alive by the marker on the PROMPT |
+| `!keepalive` | an ordinary short turn. It exists so a test can drive a keep-alive-shaped turn deterministically; the `<!--zettel:keepalive-->` marker is the SHIM's, and the mock never adds or removes it | the assistant line, the prompt line (marker and all) and the turn record | AgentResponse.from_model, AgentSuccess.completed — classified keep-alive by the marker on the PROMPT |
 | `!queue-vendor-turn` | an ordinary short turn, and then — ahead of the NEXT send's own turn — a turn the vendor runs ON ITS OWN, the way a background task's notification starts one: an assistant answer and a result with `origin: {kind: "task-notification"}`, and NO `user_message_uuid` anywhere, because no send asked for it | the assistant line, the prompt line and the turn record, then the vendor turn's assistant line and record | AgentResponse.from_model, AgentSuccess.completed — twice, the second answering nobody. Grounded in the 2026-09-23 keep-alive leak, where such a turn's result closed the shim's keep-alive early |
 | `!stop-on-rewind` | an ordinary short turn, and it ARMS the session: from then on every truncating resume (a keep-alive rewind's `resumeSessionAt`) reports, ahead of that query's first send, a background shell the previous process left unfinished: `task_notification{status:"stopped"}` naming no task kind, then a turn the vendor runs ON ITS OWN that answers nothing (a lone result with `origin: {kind: "task-notification"}`) | the assistant line, the prompt line and the turn record, a per-session mark under the account root, and on each replay an enqueue/dequeue pair and a TRANSCRIPT-ONLY task-notification user record (`queueTranscriptOnly`, `promptSource: system`) parented on the fork point, which the next send's prompt parents on; no reply, no turn record | AgentResponse.from_model, AgentSuccess.completed — and on each rewind a reply-less turn answering nobody. Grounded in the ship-gns transcript and shim log of 2026-10-02 15:17:08Z (CLI 2.1.280), where every keep-alive rewind replayed the stop |
 | `!remote-prompt` | this turn's own conclusion; then, with the Remote Control bridge on, a prompt typed on claude.ai (the args, else a default) that the vendor queues itself and runs as a turn of its own, echoed under a uuid the shim never sent | the closing text line; the remote prompt's user line (origin human) and its turn's lines | PROMPT_ORIGIN_REMOTE_CONTROL with `said` (the adopted turn the remote prompt starts) |
@@ -599,7 +599,7 @@ JSONL and carry no terminator.
 
 `src/vendor-guard.ts` is the ONLY place that may dynamically import
 `@anthropic-ai/claude-agent-sdk`; every call site goes through `importRealSDK`.
-When `AGENT_REPL_FORBID_VENDOR_CALLS` is set to any non-empty value the guard
+When `ZETTEL_FORBID_VENDOR_CALLS` is set to any non-empty value the guard
 throws and the shim exits nonzero — never a silent no-op, never a fake fallback.
 `test/setup.ts` sets it for the whole vitest suite, so a test needing offline
 behavior must pass `--fake`. Production must never set it.
@@ -629,8 +629,8 @@ at build time and is not a vendor import site.
   silently swallowed; the stderr mirror is a convenience that retires itself
   once, durably recorded.
 - Every record carries the shim `pid`, the workspace dir and its id, and every
-  known agent-repl and Claude session identifier. Before a session exists the
-  `agent_repl_session_id` is the process's own `shim-<workspace id>-<pid>`,
+  known Zettel and Claude session identifier. Before a session exists the
+  `zettel_session_id` is the process's own `shim-<workspace id>-<pid>`,
   which joins the daemon's own records for the same workspace.
 - **`workspace_id` IS THE DAEMON'S 16-HEX WORKSPACE ID, and nothing else.**
   `bin/logs.sh --workspace` and the realtest harvest group records by it, so a
@@ -647,14 +647,14 @@ at build time and is not a vendor import site.
   `shim_workspace_hash` CONTEXT key. It is what the workspace lock FILE is
   named after, so it is the only thing joining a record to that file on disk —
   it is simply not the fleet's workspace identity.
-- `AGENT_REPL_LOG_LEVEL` is the process-startup threshold for both durable
+- `ZETTEL_LOG_LEVEL` is the process-startup threshold for both durable
   persistence and stderr mirroring. It accepts exactly `debug`, `info`, `warn`,
   or `error` and defaults to `info`. An invalid value aborts logger setup. A
   level other than `info` is a window: it holds only with an unexpired
-  `AGENT_REPL_LOG_LEVEL_UNTIL` at most five minutes away and reverts to `info`
+  `ZETTEL_LOG_LEVEL_UNTIL` at most five minutes away and reverts to `info`
   by itself (`agent-shim/logging/ts/level-window.ts`,
   `shim.logging.level-window`).
-  `AGENT_REPL_LOG_VERBOSE=1` only permits verbose-class records to mirror to
+  `ZETTEL_LOG_VERBOSE=1` only permits verbose-class records to mirror to
   stderr after the level threshold admits them. It never changes persistence.
 - **Every logical branch logs.** Request boundaries, store round-trips, and
   ordinary state transitions are `debug`. Session and turn start/end, kill,
@@ -670,7 +670,7 @@ at build time and is not a vendor import site.
   `src/log.ts`.
 - Every `warn` call is immediately preceded by `// warn: a defect because …`
   or `// warn: a decision because …`; ESLint rejects a warning without one.
-- The full contract is `modules/app/agent-repl/logging-contract.md`.
+- The full contract is `modules/app/zettel/logging-contract.md`.
 
 Read shim records and harvest run windows through `../../../bin/logs.sh`; the
 full path, rotation, attribution, and level-switch table is in
@@ -1398,7 +1398,7 @@ list (`src/engine/session.ts`); the contract is the comment on
   one in turn.
 - **A `vendor_note` RIDES ONLY TO THE VENDOR** (`vendorSaid`): a closing
   `<system-reminder>` block after what was said, never on the prompt row. The
-  sidecar withholds agent-repl's own prompts from the transcript plane, so the
+  sidecar withholds Zettel's own prompts from the transcript plane, so the
   feed never draws it.
 
 ## Remote Control: a session reached from claude.ai (2026-10-31)
@@ -1610,9 +1610,9 @@ every shim-authored prompt shares, `src/engine/shim-prompt.ts`).
 
 | Env | Meaning |
 | --- | --- |
-| `AGENT_REPL_FAKE_API_REACHABLE_GATE` | a path whose existence is the API being reachable; unset means always reachable |
-| `AGENT_REPL_FAKE_NETWORK_RESUME_INTERVAL_MS` | the probe beat |
-| `AGENT_REPL_FAKE_NETWORK_RESUME_WINDOW_MS` | the give-up window |
+| `ZETTEL_FAKE_API_REACHABLE_GATE` | a path whose existence is the API being reachable; unset means always reachable |
+| `ZETTEL_FAKE_NETWORK_RESUME_INTERVAL_MS` | the probe beat |
+| `ZETTEL_FAKE_NETWORK_RESUME_WINDOW_MS` | the give-up window |
 
 ## The account's plan usage is read with the transcript scan skipped (2026-11-08)
 
@@ -1632,7 +1632,7 @@ is up and at every turn end that is not a keep-alive's, and pushes
   read is a fault on the `vendor-plan-usage` component, cleared by the next
   read that answers.
 
-## A main turn the vendor failed is retried by agent-repl (2026-10-14, 2026-10-20)
+## A main turn the vendor failed is retried by Zettel (2026-10-14, 2026-10-20)
 
 Owner rulings. `src/engine/vendor-error-retry.ts` owns the rule, and
 `deliverShimPrompt` in `src/engine/session.ts` the delivery, the same one the
@@ -1640,7 +1640,7 @@ network resume uses.
 
 - **The vendor makes no API retry of its own** (owner ruling, 2026-10-20).
   `src/sdk/real-query.ts` starts it with `CLAUDE_CODE_MAX_RETRIES=0`, so a
-  failed call ends the turn at once and every retry is agent-repl's, where the
+  failed call ends the turn at once and every retry is Zettel's, where the
   footer counts down to it and the user can ask for it now.
 - **A retryable API failure is retried every thirty seconds for two hours.**
   A main turn qualifies when its terminal is `AgentFailure.api_request_failed`
@@ -1670,7 +1670,7 @@ network resume uses.
   was busy; asked again shortly) or `ended` (the chain could not deliver and
   ended).
 - **The retry is an adopted turn with a marked prompt**
-  (`src/engine/vendor-error-retry-prompt.ts`, `<!--agent-repl:vendor-error-retry-->`)
+  (`src/engine/vendor-error-retry-prompt.ts`, `<!--zettel:vendor-error-retry-->`)
   asking the main agent to continue where it left off. It is delivered only on
   an idle main agent; a busy one makes it ask again five seconds later.
 - **A chain ends** on a retry turn that ends any other way, on a `StartTurn`
@@ -1931,10 +1931,10 @@ npm run build         # esbuild -> dist/main.js (the entry the daemon spawns)
 npm run smoke         # spawn and dial dist/main.js for real (needs a build first)
 ```
 
-Tests run through the daemon, naming only the tests the change added or changed (`agent-repld test run`); the `agent-repl-tests` skill says how, and the full suite is the merge queue's gate. The package's coverage is a coverage run of its suite (`agent-repld test run -suite shim -coverage`); its `coverage` and `coverage:verify` scripts are what that run executes.
+Tests run through the daemon, naming only the tests the change added or changed (`zettel test run`); the `zettel-tests` skill says how, and the full suite is the merge queue's gate. The package's coverage is a coverage run of its suite (`zettel test run -suite shim -coverage`); its `coverage` and `coverage:verify` scripts are what that run executes.
 
 Dependencies come from the SELF-HEALING shared node store, exactly as the
-webapp's do: `node_modules` links `~/.cache/agent-repl/node-store/shim-<lockhash>`,
+webapp's do: `node_modules` links `~/.cache/zettel/node-store/shim-<lockhash>`,
 every `pre*` hook runs `../../../bin/ensure-deps.sh`, and an entry that exists
 but fails `npm ls --depth=0` is repaired in place under its own lock and swapped
 in atomically, never reinstalled through the link. `webapp/AGENTS.md`
@@ -1948,8 +1948,8 @@ in atomically, never reinstalled through the link. `webapp/AGENTS.md`
   disagree with a rule there, in one place, rather than with an inline disable.
   An inline disable is legitimate when it carries a `--` reason a reviewer would
   accept, and unused ones fail the run.
-- `AGENT_REPL_FORBID_VENDOR_CALLS=1` in every shell you run tests in.
-- `modules/app/agent-repl/bin/test-all.sh` (from the repository root) runs every
+- `ZETTEL_FORBID_VENDOR_CALLS=1` in every shell you run tests in.
+- `modules/app/zettel/bin/test-all.sh` (from the repository root) runs every
   tracked suite across the module.
 - Maintain at least 90% statement coverage. Never reduce the measured baseline,
   and add focused tests for every critical branch and every error path changed.
@@ -1974,14 +1974,14 @@ in atomically, never reinstalled through the link. `webapp/AGENTS.md`
   suite, which a coverage run of every suite includes; after any change to the
   provider, its version, or this config's isolation (which the istanbul
   provider needs and vitest gives by default), run it by name:
-  `agent-repld test run -suite shim-coverage-honesty -coverage`.
-- `modules/app/agent-repl/bin/report-logging-density.sh shim` is a rough review
+  `zettel test run -suite shim-coverage-honesty -coverage`.
+- `modules/app/zettel/bin/report-logging-density.sh shim` is a rough review
   aid, not semantic coverage: audit critical branches and errors directly even
   when the ratio rises.
 
 ### Integration cases share the canonical shim
 
-The rule is `modules/app/agent-repl/AGENTS.md` "Integration tests share one
+The rule is `modules/app/zettel/AGENTS.md` "Integration tests share one
 canonical process, each case on its own slice"; these are its mechanics in this
 suite (`test/integration-support/canonical.ts`).
 
@@ -2103,15 +2103,15 @@ how long the process idles.
 Each therefore has a `--fake`-ONLY environment override
 (`resolveFakeMsOverride` in `src/main.ts`): REFUSED for a real session, refused
 when malformed, every refusal reported. (The keep-alive interval had one too,
-`AGENT_REPL_FAKE_KEEPALIVE_INTERVAL_MS`, retired once the daemon drove every
+`ZETTEL_FAKE_KEEPALIVE_INTERVAL_MS`, retired once the daemon drove every
 beat: a test asks for each beat over `SendKeepalive`, and an end-to-end test
 compresses the daemon's cadence through `cachelapse.EnvTestKeepaliveInterval`.) **The production
 defaults are unchanged, and a real session cannot reach any of them.**
 
 | Constant | Where | Production default | Override | Harness value |
 | --- | --- | --- | --- | --- |
-| `WATCHER_CONCLUSION_BUDGET_MS` | `src/engine/session.ts` | 5,000ms | `AGENT_REPL_FAKE_WATCHER_CONCLUSION_BUDGET_MS` | 500ms |
-| `DEFAULT_RETRY_POLICY.backoffMs` | `src/store/persistence.ts` | `[50, 200, 800, 3000]` | `AGENT_REPL_FAKE_STORE_BACKOFF_MS` | `5,20,80,300` |
+| `WATCHER_CONCLUSION_BUDGET_MS` | `src/engine/session.ts` | 5,000ms | `ZETTEL_FAKE_WATCHER_CONCLUSION_BUDGET_MS` | 500ms |
+| `DEFAULT_RETRY_POLICY.backoffMs` | `src/store/persistence.ts` | `[50, 200, 800, 3000]` | `ZETTEL_FAKE_STORE_BACKOFF_MS` | `5,20,80,300` |
 
 `test/integration-support/harness.ts` sets both in every spawn's standard
 env; a test that wants a production window back overrides it per-spawn through
@@ -2135,8 +2135,8 @@ THIS SECTION IS A LIVING DOCUMENT. Whenever an important performance lesson
 about the shim is found -- at runtime or in its tests -- add or update an entry
 here: what was slow or heavy, the evidence with numbers and the date, the fix
 and its commit (or the open item). Test-performance lessons also go into the
-`/agent-repl-tests` skill; runtime profiling and the perf-sensitive list live in
-`/agent-repl-profile`.
+`/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
+`/zettel-profile`.
 
 - A shim starts in ~70ms to its argv refusal; ~17ms of it is compiling the 2.3MB bundle, most of the rest Node's own builtins. The protobuf registry guard took ~43ms off a 108ms start. NODE_COMPILE_CACHE trims ~13%; not adopted alone.
 - shim integration (412 tests) is CPU-bound, each test spawning a real node shim; a test that re-imports the engine's whole module graph needs ~1.2s even idle, so its bound is its own (bf7a42269).

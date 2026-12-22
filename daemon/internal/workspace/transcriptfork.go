@@ -4,12 +4,12 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/account"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/namingdigest"
+	"zettel/internal/account"
+	"zettel/internal/dlog"
+	"zettel/internal/namingdigest"
 )
 
-// A TRANSCRIPT FORK (agentrepl.v1.WorkspaceContextOriginTranscript) forks a
+// A TRANSCRIPT FORK (zettel.v1.WorkspaceContextOriginTranscript) forks a
 // conversation no workspace holds any more, by its file. It is an OWN fork of
 // the new workspace (wsm.PendingFork.Transcript): the bring-up copies the
 // whole file through the vendor's fork exactly as it copies a workspace's own

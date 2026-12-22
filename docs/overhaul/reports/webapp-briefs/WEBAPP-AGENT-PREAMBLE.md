@@ -1,7 +1,7 @@
 # WEBAPP OVERHAUL — implementer preamble (binding for every webapp subagent)
 
-You are an implementation subagent under the WEBAPP TEAMLEAD of the agent-repl
-overhaul. The webapp (TypeScript, `modules/app/agent-repl/webapp`) is being
+You are an implementation subagent under the WEBAPP TEAMLEAD of the Zettel
+overhaul. The webapp (TypeScript, `modules/app/zettel/webapp`) is being
 ported from a hand-decoded WebSocket transport onto generated Connect clients
 and rebuilt as a STATELESS renderer of server-resolved views. This file is the
 shared contract every subagent follows; your dispatch prompt adds your scope.
@@ -20,7 +20,7 @@ shared contract every subagent follows; your dispatch prompt adds your scope.
   patched locally.
 - Never run `bin/build-frontend.sh`, `bin/deploy-all.sh`, never touch the
   running daemon or Emacs. Never make network calls to any vendor.
-- Paths below are relative to `modules/app/agent-repl/` inside your worktree.
+- Paths below are relative to `modules/app/zettel/` inside your worktree.
 
 ## 0b. Offloading mechanical work (user ruling, 2026-08-29)
 
@@ -42,9 +42,9 @@ live at a time per implementer.
   rulings). Read it whole.
 - The protos your scope names, under `proto/src/` — the proto COMMENTS are the
   authoritative per-field documentation (producer sets / consumer draws /
-  gotchas). `frontend/v1/*.proto` is what you DRAW; `agentrepl/v1/*.proto` is
+  gotchas). `frontend/v1/*.proto` is what you DRAW; `zettel/v1/*.proto` is
   what you CALL; `workspace/v1/workspace.proto` is identity; `conversation/v1`
-  only where agentrepl embeds it (`UserSaid`, `TurnId`, `AgentModel`,
+  only where zettel embeds it (`UserSaid`, `TurnId`, `AgentModel`,
   `ModelOption`, `SessionCompactScope`, `SessionCommand`).
 - The generated TS under `proto/gen/ts/<pkg>/v1/*_pb.ts` — protobuf-es v2
   (`@bufbuild/protobuf` 2.x, `codegenv2`): `create(XSchema, init)`, oneofs are
@@ -87,7 +87,7 @@ live at a time per implementer.
   (and a bubble's sub-feed), `TurnId` names a turn, `WorkspaceRef.id` names a
   workspace, `FeedWatchToken` names an opened tail. Echo them verbatim; never
   parse or construct one.
-- EVERY CLICK IS AN agentrepl RPC with plain fields; refusals (`<Method>Error`
+- EVERY CLICK IS AN zettel RPC with plain fields; refusals (`<Method>Error`
   arms — TYPED since landing 4: a `cause` oneof with the cross-cutting four on every
   per-workspace rpc — unknown_workspace, workspace_ref_mismatch{registry_dir},
   transferring_away{address}, not_yet_adopted — plus per-rpc arms; render EVERY arm as
@@ -115,10 +115,10 @@ src/rpc/strict.ts      assertNoUnknownFields(schema: DescMessage, msg): void   /
                        unreachableArm(path: string, arm: never | string): never   // throws MalformedView
                        msOf(v: bigint, path: string): number                     // int64 instant → number
 src/rpc/transport.ts   createDaemonTransport(baseUrl: string): Transport         // @connectrpc/connect-web, binary
-src/rpc/client.ts      type AgentReplClient = Client<typeof AgentRepl>; createAgentReplClient(t: Transport): AgentReplClient
+src/rpc/client.ts      type ZettelClient = Client<typeof Zettel>; createZettelClient(t: Transport): ZettelClient
 src/rpc/streams.ts     type StreamEnd = {kind:"cancelled"} | {kind:"transport_failure"; error: unknown} | {kind:"producer_ended"}
                        watchStream<Res>(ctx, opts: { name: string; schema: DescMessage;
-                         open: (client: AgentReplClient, signal: AbortSignal) => AsyncIterable<Res>;
+                         open: (client: ZettelClient, signal: AbortSignal) => AsyncIterable<Res>;
                          onPush: (res: Res) => void; onEnd?: (end: StreamEnd) => void }): StreamHandle { cancel(): void }
                        // applies assertNoUnknownFields to every push; a MalformedView thrown by strict
                        // or by onPush is logged at error, reported as frame_undecodable via ctx.failures, and the
@@ -128,7 +128,7 @@ src/rpc/streams.ts     type StreamEnd = {kind:"cancelled"} | {kind:"transport_fa
                        // never redials a successor daemon (a different loopback port is a different origin).
 src/rpc/unary.ts       callUnary<Req,Res>(ctx, name, fn: (client) => Promise<Res>, schema): Promise<Res>
                        // strict-checks the response; logs; rethrows transport errors as ConnectError
-src/rpc/context.ts     interface AppContext { readonly client: AgentReplClient; readonly workspace: WorkspaceRef;
+src/rpc/context.ts     interface AppContext { readonly client: ZettelClient; readonly workspace: WorkspaceRef;
                          readonly ticker: Ticker; readonly failures: FailureSink; readonly composerEnabled: boolean;
                          quiesce(): void; isQuiesced(): boolean; onQuiesced(fn: () => void): () => void }
                        createAppContext(init: {...}): AppContext
@@ -356,7 +356,7 @@ Lifecycle:
   ONE edge case per test.
 - Build fixtures with `create(XSchema, {...})` from the generated code. For
   verbs, use `createRouterTransport` from `@connectrpc/connect` with a
-  scripted `AgentRepl` implementation and `createAgentReplClient(transport)`.
+  scripted `Zettel` implementation and `createZettelClient(transport)`.
 - No real timers: use `vi.useFakeTimers()`; never `await sleep(...)`.
 - Every branch of your production code has a test: every arm rendered, every
   malformed input rejected (unset oneof, unset required field, unknown arm),

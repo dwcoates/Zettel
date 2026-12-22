@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	testrunv1 "agentrepl/proto/testrun/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/sched"
-	"agentrepl/testrun/internal/testtimes"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/sched"
+	"zettel/testrun/internal/testtimes"
 )
 
 func readAll(t *testing.T, buf *bytes.Buffer) []*testrunv1.TestRunEvent {

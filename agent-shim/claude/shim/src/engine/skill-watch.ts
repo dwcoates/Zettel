@@ -169,7 +169,7 @@ export const REAL_SKILL_WATCH_FS: SkillWatchFs = {
     }
   },
   probeDir() {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agent-repl-skill-probe-"));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "zettel-skill-probe-"));
     let written = 0;
     return {
       dir,

@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; When the Agent REPL panels fill the frame and the user opens a
+;; When the Zettel panels fill the frame and the user opens a
 ;; buffer or file by any of the usual means (`SPC ,', `SPC <', `SPC .',
 ;; `SPC f f', `SPC p f', `M-x switch-to-buffer', `M-x find-file', etc.),
 ;; the panels should first close — restoring the pre-panel layout — and
@@ -29,7 +29,7 @@
 ;; Three guards keep panel machinery itself unaffected:
 ;;
 ;;   1. No-op unless both panels are currently visible
-;;      (`agent-repl--panels-visible-p').
+;;      (`zettel-workspace--panels-visible-p').
 ;;   2. No-op when the open target is itself a Claude panel buffer — this
 ;;      is how the machinery places panels into their dedicated windows
 ;;      via `switch-to-buffer'/`pop-to-buffer-same-window' (see
@@ -38,7 +38,7 @@
 ;;      switches buffers and so re-enters the advised primitives — does
 ;;      not recurse back into this advice.
 ;;
-;; The close routes through `agent-repl--simple-hide-and-preserve-status'
+;; The close routes through `zettel-workspace--simple-hide-and-preserve-status'
 ;; — the same plain close bound to `SPC o c' — so the pre-panel layout is
 ;; restored (the panels fill the frame, so a bare window delete would
 ;; strand a panel) and `:repl-state' becomes :inactive.
@@ -52,32 +52,32 @@
 ;; Cross-file forward declarations.  These sources load in the dependency
 ;; order config.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
-(declare-function agent-repl--agent-panel-buffer-p "core")
-(declare-function agent-repl--panels-visible-p "panels")
-(declare-function agent-repl--simple-hide-and-preserve-status "panels")
-(declare-function agent-repl--ws-current-name "workspace")
+(declare-function zettel-workspace--agent-panel-buffer-p "core")
+(declare-function zettel-workspace--panels-visible-p "panels")
+(declare-function zettel-workspace--simple-hide-and-preserve-status "panels")
+(declare-function zettel-workspace--ws-current-name "workspace")
 
 (require 'cl-lib)
 
-(defcustom agent-repl-close-panels-on-open-fns
+(defcustom zettel-workspace-close-panels-on-open-fns
   '(switch-to-buffer
     pop-to-buffer-same-window
     find-file)
   "Functions that should close visible Claude panels before opening.
-Each is advised :before with `agent-repl--close-panels-before-open'.
+Each is advised :before with `zettel-workspace--close-panels-before-open'.
 These three primitives are the funnel for essentially every
 interactive buffer/file open — see the commentary at the top of
 close-panels-on-open.el for the key-to-primitive mapping."
   :type '(repeat symbol)
-  :group 'agent-repl)
+  :group 'zettel-workspace)
 
-(defvar agent-repl--closing-panels-for-open nil
-  "Non-nil while `agent-repl--close-panels-before-open' is closing panels.
+(defvar zettel-workspace--closing-panels-for-open nil
+  "Non-nil while `zettel-workspace--close-panels-before-open' is closing panels.
 Prevents the layout-restoring close — which switches buffers and so
 re-enters the advised primitives — from recursing back into the
 advice.")
 
-(defun agent-repl--open-target-is-panel-p (args &optional ws)
+(defun zettel-workspace--open-target-is-panel-p (args &optional ws)
   "Return non-nil when ARGS's first element resolves to a live Claude panel buffer.
 ARGS is the argument list passed to an advised open function.  Only a
 buffer object or the name of an existing buffer counts as a target — a
@@ -94,51 +94,51 @@ machinery uses to place panels into their own windows."
          (buf (cond ((bufferp arg) arg)
                     ((stringp arg) (get-buffer arg))))
          (live-p (and buf (buffer-live-p buf)))
-         (panel-p (and live-p (agent-repl--agent-panel-buffer-p buf))))
-    (agent-repl--log
+         (panel-p (and live-p (zettel-workspace--agent-panel-buffer-p buf))))
+    (zettel-workspace--log
      ws
      "close-panels-open: classified target arg={arg} kind={kind} resolved-buffer={resolved_buffer} live={live} panel={panel}"
      :arg (prin1-to-string arg) :kind (prin1-to-string arg-kind) :resolved_buffer (prin1-to-string (and live-p (buffer-name buf))) :live live-p :panel panel-p)
     panel-p))
 
-(defun agent-repl--close-panels-before-open (&rest args)
-  "Close Agent REPL panels before an interactive buffer/file open.
-Installed as :before advice on `agent-repl-close-panels-on-open-fns'.
+(defun zettel-workspace--close-panels-before-open (&rest args)
+  "Close Zettel panels before an interactive buffer/file open.
+Installed as :before advice on `zettel-workspace-close-panels-on-open-fns'.
 No-op unless both panels are currently visible and the open target is
 not itself a Claude panel buffer (see
-`agent-repl--open-target-is-panel-p').  Routes through
-`agent-repl--simple-hide-and-preserve-status' (the `SPC o c' close)
+`zettel-workspace--open-target-is-panel-p').  Routes through
+`zettel-workspace--simple-hide-and-preserve-status' (the `SPC o c' close)
 so the pre-panel layout is restored and `:repl-state' becomes
 :inactive; the wrapped open then displays in whatever window that
 close leaves selected."
-  (let ((ws (agent-repl--ws-current-name)))
-    (if agent-repl--closing-panels-for-open
-        (agent-repl--log ws
+  (let ((ws (zettel-workspace--ws-current-name)))
+    (if zettel-workspace--closing-panels-for-open
+        (zettel-workspace--log ws
                          "close-panels-open: skipped re-entrant advice args={args}"
                          :args (prin1-to-string args))
-      (let ((panels-visible-p (agent-repl--panels-visible-p)))
+      (let ((panels-visible-p (zettel-workspace--panels-visible-p)))
         (if (not panels-visible-p)
-            (agent-repl--log ws
+            (zettel-workspace--log ws
                              "close-panels-open: skipped hidden panels args={args} visible={visible}"
                              :args (prin1-to-string args) :visible panels-visible-p)
-          (let ((target-is-panel-p (agent-repl--open-target-is-panel-p args ws)))
+          (let ((target-is-panel-p (zettel-workspace--open-target-is-panel-p args ws)))
             (if target-is-panel-p
-                (agent-repl--log
+                (zettel-workspace--log
                  ws
                  "close-panels-open: skipped panel target args={args} visible={visible} panel-target={panel_target}"
                  :args (prin1-to-string args) :visible panels-visible-p :panel_target target-is-panel-p)
-              (let ((agent-repl--closing-panels-for-open t))
-                (agent-repl--log
+              (let ((zettel-workspace--closing-panels-for-open t))
+                (zettel-workspace--log
                  ws
                  "close-panels-open: closing panels before target open args={args} visible={visible} panel-target={panel_target}"
                  :args (prin1-to-string args) :visible panels-visible-p :panel_target target-is-panel-p)
-                (agent-repl--simple-hide-and-preserve-status)
-                (agent-repl--log ws
+                (zettel-workspace--simple-hide-and-preserve-status)
+                (zettel-workspace--log ws
                                  "close-panels-open: panel close completed args={args}"
                                  :args (prin1-to-string args))))))))))
 
-(dolist (fn agent-repl-close-panels-on-open-fns)
-  (advice-add fn :before #'agent-repl--close-panels-before-open))
+(dolist (fn zettel-workspace-close-panels-on-open-fns)
+  (advice-add fn :before #'zettel-workspace--close-panels-before-open))
 
 (provide 'close-panels-on-open)
 

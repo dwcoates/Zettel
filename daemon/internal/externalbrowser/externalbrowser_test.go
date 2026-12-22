@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/externalbrowser"
-	"agent-repld/internal/unconfigured"
-	"agent-repld/internal/unconfigured/unconfiguredtest"
-	"agent-repld/internal/usersetup"
+	"zettel/internal/dlog"
+	"zettel/internal/externalbrowser"
+	"zettel/internal/unconfigured"
+	"zettel/internal/unconfigured/unconfiguredtest"
+	"zettel/internal/usersetup"
 )
 
 func TestValidate(t *testing.T) {

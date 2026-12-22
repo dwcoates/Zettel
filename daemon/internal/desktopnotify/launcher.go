@@ -11,11 +11,11 @@ import (
 
 	"google.golang.org/protobuf/encoding/protodelim"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	launcherv1 "agentrepl/proto/launcher/v1"
+	launcherv1 "zettel/proto/launcher/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/wsm"
 )
 
 // opLauncher is the operation every post to the launcher is recorded under.
@@ -26,11 +26,11 @@ const LauncherProgram = "Zettel.app"
 
 // EnvLauncherSocket names the launcher's socket, overriding
 // DefaultLauncherSocket; the daemon's -launcher-socket flag beats it.
-const EnvLauncherSocket = "AGENT_REPL_LAUNCHER_SOCKET"
+const EnvLauncherSocket = "ZETTEL_LAUNCHER_SOCKET"
 
 // DefaultLauncherSocket is the socket the launcher's socket holder keeps
 // (app.zettel.sockethold.launcher, launcher/requirements.json).
-const DefaultLauncherSocket = "~/.cache/agent-repl/sock/launcher.sock"
+const DefaultLauncherSocket = "~/.cache/zettel/sock/launcher.sock"
 
 // LauncherPostBound bounds one post: the dial, the request, and the
 // launcher's answer, which it writes once macOS's notification center took
@@ -106,11 +106,11 @@ func (l *Launcher) Post(ctx context.Context, target Target, banner Banner, made 
 	ctx, cancel := context.WithTimeout(ctx, l.bound)
 	defer cancel()
 	outcome, err := l.exchange(ctx, &launcherv1.PostBannerRequest{
-		Banner: &agentreplv1.DesktopBanner{
-			Title: &agentreplv1.DesktopBannerTitle{Text: banner.Title},
-			Body:  &agentreplv1.DesktopBannerBody{Text: banner.Body},
-			Group: &agentreplv1.DesktopBannerGroup{Id: bannerGroup(target.ID)},
-			Click: &agentreplv1.DesktopBannerClickToken{Workspace: wsm.FamilyRef{ID: target.ID, Dir: target.Dir}.Ref()},
+		Banner: &zettelv1.DesktopBanner{
+			Title: &zettelv1.DesktopBannerTitle{Text: banner.Title},
+			Body:  &zettelv1.DesktopBannerBody{Text: banner.Body},
+			Group: &zettelv1.DesktopBannerGroup{Id: bannerGroup(target.ID)},
+			Click: &zettelv1.DesktopBannerClickToken{Workspace: wsm.FamilyRef{ID: target.ID, Dir: target.Dir}.Ref()},
 		},
 		Daemon: &launcherv1.PostingDaemon{Pid: l.pid},
 	})
@@ -119,22 +119,22 @@ func (l *Launcher) Post(ctx context.Context, target Target, banner Banner, made 
 		return Unclicked, err
 	}
 	switch arm := outcome.GetOutcome().(type) {
-	case *agentreplv1.DesktopBannerPostOutcome_Posted:
+	case *zettelv1.DesktopBannerPostOutcome_Posted:
 		l.log.Debug(opLauncher, "the launcher posted the banner", fields)
 		made()
 		return Handed, nil
-	case *agentreplv1.DesktopBannerPostOutcome_NotAllowed:
+	case *zettelv1.DesktopBannerPostOutcome_NotAllowed:
 		return Unclicked, fmt.Errorf("%w: %s", ErrNotAllowed, arm.NotAllowed.GetSetting())
-	case *agentreplv1.DesktopBannerPostOutcome_Silenced:
+	case *zettelv1.DesktopBannerPostOutcome_Silenced:
 		switch cause := arm.Silenced.GetCause().(type) {
-		case *agentreplv1.DesktopBannerPostOutcomeSilenced_Focus:
+		case *zettelv1.DesktopBannerPostOutcomeSilenced_Focus:
 			return Unclicked, &SilencedError{Focus: cause.Focus}
-		case *agentreplv1.DesktopBannerPostOutcomeSilenced_FocusUnreadable:
+		case *zettelv1.DesktopBannerPostOutcomeSilenced_FocusUnreadable:
 			return Unclicked, &SilencedError{Unreadable: cause.FocusUnreadable}
 		default:
 			return Unclicked, fmt.Errorf("the launcher answered a silenced banner with no cause this daemon knows (%T)", cause)
 		}
-	case *agentreplv1.DesktopBannerPostOutcome_Failed:
+	case *zettelv1.DesktopBannerPostOutcome_Failed:
 		return Unclicked, fmt.Errorf("macOS refused the banner: %s", arm.Failed.GetPlatformError())
 	default:
 		return Unclicked, fmt.Errorf("the launcher answered the banner with no outcome this daemon knows (%T)", arm)
@@ -142,7 +142,7 @@ func (l *Launcher) Post(ctx context.Context, target Target, banner Banner, made 
 }
 
 // exchange is one connection: the request written, the answer read.
-func (l *Launcher) exchange(ctx context.Context, req *launcherv1.PostBannerRequest) (*agentreplv1.DesktopBannerPostOutcome, error) {
+func (l *Launcher) exchange(ctx context.Context, req *launcherv1.PostBannerRequest) (*zettelv1.DesktopBannerPostOutcome, error) {
 	conn, err := l.dial(ctx, l.socket)
 	if err != nil {
 		return nil, fmt.Errorf("could not reach the launcher at %s; is app.zettel.sockethold.launcher loaded? %w", l.socket, err)

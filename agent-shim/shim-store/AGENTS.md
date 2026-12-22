@@ -43,7 +43,7 @@ read them at the symbol you are implementing. Nothing here ever changes a
 - **THERE IS NO HEALTH VERB, BY DESIGN.** Streams and the transport own
   liveness. `agent-shim-doctor` probes the Connect endpoints directly. The old
   `Subscribe`/`EntryDelivery`/`ConnectionHeartbeat`/`HealthCheck` dial
-  protocol, the `agentrepl/wire` framing, `internal/healthcheck` and the
+  protocol, the `zettel/wire` framing, `internal/healthcheck` and the
   `-health-check`/`-health-request-id`/`-health-timeout` trio are all DELETED.
   Do not reintroduce a health rpc, a heartbeat, or a write ack.
 - **The Serve/Close race is gone.** Nothing tracks connections by hand
@@ -71,13 +71,13 @@ read them at the symbol you are implementing. Nothing here ever changes a
 
 | flag | default |
 | --- | --- |
-| `--socket` | `$AGENT_REPL_STORE_SOCKET`, else `~/.cache/agent-repl/sock/store.sock` (`XDG_CACHE_HOME` honored) |
+| `--socket` | `$ZETTEL_STORE_SOCKET`, else `~/.cache/zettel/sock/store.sock` (`XDG_CACHE_HOME` honored) |
 | `--db` | `…/store/events.db` |
 | `--log` | `…/log/shim-store.log` (size-capped, N generations; NOT mirrored to stderr) |
-| `--pprof` | `$AGENT_REPL_STORE_PPROF_ADDR`, else OFF |
+| `--pprof` | `$ZETTEL_STORE_PPROF_ADDR`, else OFF |
 | `--watch-buffer` | `8192` frames per subscriber |
 
-`--log` is opened through `agentrepl/logging`.`OpenRotating`: it appends to
+`--log` is opened through `zettel/logging`.`OpenRotating`: it appends to
 what it finds and ROLLS AT A BYTE CAP into a fixed number of generations
 (`<path>.1` newest through `<path>.N` oldest), so the store's disk footprint is
 `(N+1) x cap` however long the process runs. It does NOT roll on open, because
@@ -91,7 +91,7 @@ already-rotated log. The terminal keeps the BOOTSTRAP errors written before a
 logger exists and the SINK-FAILURE record, which is the one thing the durable
 sink cannot report about itself.
 
-`AGENT_REPL_STORE_SOCKET` is only the flag's DEFAULT, so an explicit `--socket`
+`ZETTEL_STORE_SOCKET` is only the flag's DEFAULT, so an explicit `--socket`
 always beats it. That is how a test harness points every participant at a
 private store without editing a command line.
 
@@ -125,8 +125,8 @@ The store has no connection to the daemon at all, so it reports the build it
 is running through a FILE: `reportBuild` (`buildreport.go`) writes
 `<run dir>/shim-store.build.json` — this process's pid and the content hash
 of its own executable — as soon as the canonical logger exists and before
-the store starts serving. The run dir is `agentrepl/logging/buildreport`'s
-`ResolveDir` (`$AGENT_REPL_LOCK_DIR`, else `~/.cache/agent-repl/run`), the
+the store starts serving. The run dir is `zettel/logging/buildreport`'s
+`ResolveDir` (`$ZETTEL_LOCK_DIR`, else `~/.cache/zettel/run`), the
 same directory the kernel locks already live under.
 
 The daemon's deploy reads this file and compares it against the build it just
@@ -138,9 +138,9 @@ service that cannot report its own build still has every reason to keep
 serving the one it has. The daemon simply reads the missing or stale report
 as "not running the fresh build".
 
-**Every harness that boots a real store must set `AGENT_REPL_LOCK_DIR` to a
+**Every harness that boots a real store must set `ZETTEL_LOCK_DIR` to a
 private directory.** Without it, a real `shim-store` spawned by a test
-resolves the run dir to the developer's actual `~/.cache/agent-repl/run` and
+resolves the run dir to the developer's actual `~/.cache/zettel/run` and
 overwrites their real `shim-store.build.json`.
 
 ## The tables
@@ -483,7 +483,7 @@ starts the store, waits for `store.sock`, and starts the sidecar.
   the signal is delivered, and unlinking the file out from under a store still
   draining a transaction is the race the script exists to avoid. A service that
   will not exit fails the reset with nothing removed.
-- **THE GUARD IS `AGENT_REPL_STORE_RESET=1`, AN EXACT MATCH.** The intent is
+- **THE GUARD IS `ZETTEL_STORE_RESET=1`, AN EXACT MATCH.** The intent is
   stated twice — the script must be asked AND the environment must say yes —
   because this deletes every stored record and the re-read afterwards is the
   owner's whole corpus. `0` and `no` are somebody saying no, which a truthiness
@@ -494,7 +494,7 @@ starts the store, waits for `store.sock`, and starts the sidecar.
 - `--keep-down` removes the files and leaves both services stopped.
 - The hermetic harness is `../../bin/test-store-reset.sh` (suite
   `store-reset-harness` in `bin/test-all.sh`); it drives a `launchctl` stub
-  through `AGENT_REPL_LAUNCHCTL` and a fixture `XDG_CACHE_HOME`, so no test run
+  through `ZETTEL_LAUNCHCTL` and a fixture `XDG_CACHE_HOME`, so no test run
   can ever reach the live launchd or the live database.
 
 **A `--db` FILE THAT IS NOT A DATABASE IS IN THE WAY, SO IT GOES** — the same
@@ -1158,17 +1158,17 @@ arms are derived from, and each one is logged once with `refusal_site`.
   path. `logging_bypass_test.go` enforces that boundary; its only sanctioned
   writers are `main.go:reportFatal` and
   `internal/logging/logging.go:writeFull`.
-- `AGENT_REPL_LOG_LEVEL` is the ONE process-wide threshold:
+- `ZETTEL_LOG_LEVEL` is the ONE process-wide threshold:
   `debug|info|warn|error`, default `info`. An invalid value is a bootstrap
   failure before the log directory or file is created. A level other than
   `info` is a window: it holds only with an unexpired
-  `AGENT_REPL_LOG_LEVEL_UNTIL` at most five minutes away and reverts to `info`
+  `ZETTEL_LOG_LEVEL_UNTIL` at most five minutes away and reverts to `info`
   by itself (`store.logging.level-window`). Production passes the
-  `agentrepl/logging.Window` to `logging.NewDurableOnlyWindow`; tests and
+  `zettel/logging.Window` to `logging.NewDurableOnlyWindow`; tests and
   foreground harnesses may use `logging.NewAtLevel`.
 - The canonical store sink is
-  `$XDG_CACHE_HOME/agent-repl/log/shim-store.log` (or
-  `~/.cache/agent-repl/log/shim-store.log` when `XDG_CACHE_HOME` is unset),
+  `$XDG_CACHE_HOME/zettel/log/shim-store.log` (or
+  `~/.cache/zettel/log/shim-store.log` when `XDG_CACHE_HOME` is unset),
   unless `--log` overrides it. Production does not mirror ordinary records to
   launchd stderr.
 - Every logical branch logs its selection: verbose for the ordinary path,
@@ -1220,7 +1220,7 @@ arms are derived from, and each one is logged once with `refusal_site`.
   message text: `producer`, `agent_id`, `vendor_session_id`, `book_agent_id`,
   `write_id`, `upsert_key`, `position`, `write_seq`, `watch_token_hash`, `rpc`,
   `refusal_site`, `refusal_kind`, `file_id`, `path`, `offset`, `task_id`,
-  `activity_id`, `turn_id`. Top-level `request_id` comes from the `X-Agent-Repl-Request-Id`
+  `activity_id`, `turn_id`. Top-level `request_id` comes from the `X-Zettel-Request-Id`
   header when a caller sends one. `rpc` is the Connect procedure spelled
   exactly as Connect spells it, leading slash included
   (`/store.v1.ShimStore/WriteBatch`).
@@ -1254,13 +1254,13 @@ arms are derived from, and each one is logged once with `refusal_site`.
   `duration_ms`, `lock_wait_ms`, `rows`, `threshold_ms` and
   `over_budget_recent`/`over_budget_window`, because by the time an operator
   knows to look the stall is over. The budget is NOT one fixed number. A point query's budget is the fixed
-  `AGENT_REPL_STORE_SLOW_QUERY_MS` (default 250ms). A `write_batch` is bulk
+  `ZETTEL_STORE_SLOW_QUERY_MS` (default 250ms). A `write_batch` is bulk
   background I/O, not a point query — every write-path statement is fully
   indexed (`MAX(write_seq)` is a covering-index seek; the `write_id` and
   `upsert_key` probes and the upsert's conflict target ride unique indexes), so
   a slow batch is index-maintenance and WAL I/O scaling with the row count, not
-  a query defect. Its budget is therefore `AGENT_REPL_STORE_BULK_BASE_MS`
-  (default 250ms) plus `AGENT_REPL_STORE_BULK_PER_ROW_MS` (default 5ms) per row,
+  a query defect. Its budget is therefore `ZETTEL_STORE_BULK_BASE_MS`
+  (default 250ms) plus `ZETTEL_STORE_BULK_PER_ROW_MS` (default 5ms) per row,
   floored at the interactive threshold, so a healthy large batch on a large
   database does not warn while a pathological per-row cost (a reintroduced scan,
   a lost index) still does; `threshold_ms` on the record is the budget actually
@@ -1310,17 +1310,17 @@ full path, rotation, attribution, and level-switch table is in
 ## Suites
 
 ```bash
-cd modules/app/agent-repl/agent-shim/shim-store
+cd modules/app/zettel/agent-shim/shim-store
 go build ./... && go vet ./...
 ```
 
-Tests run through the daemon, naming only the tests the change added or changed (`agent-repld test run`); the `agent-repl-tests` skill says how, and the full suite is the merge queue's gate. The packages: `internal/server` (the Connect service, with a fake
+Tests run through the daemon, naming only the tests the change added or changed (`zettel test run`); the `zettel-tests` skill says how, and the full suite is the merge queue's gate. The packages: `internal/server` (the Connect service, with a fake
 Store), `internal/db` (the schema, routing and reads), and `integration` (the
 whole module end to end over a socket).
 
 - Go tests are table-driven, AAA, one edge case per test function, one
   `_test.go` per source file.
-- Synchronization is the `agent-repl-tests` skill, "Synchronization: events, never time"; a Connect stream delivering a frame is a
+- Synchronization is the `zettel-tests` skill, "Synchronization: events, never time"; a Connect stream delivering a frame is a
   legitimate event. `internal/server`'s fake `Store` gates `LinesSince`,
   which is entered strictly after the handler subscribes; that gate is how the
   replay-to-live handoff, buffer overflow and shutdown paths are driven
@@ -1329,7 +1329,7 @@ whole module end to end over a socket).
   never build one under `t.TempDir()`; use
   `filepath.Join(os.TempDir(), "ar-"+<8 random hex>+".sock")` and remove it in
   cleanup.
-- Every test process exports `AGENT_REPL_FORBID_VENDOR_CALLS=1` from `TestMain`.
+- Every test process exports `ZETTEL_FORBID_VENDOR_CALLS=1` from `TestMain`.
   Nothing here ever calls a vendor.
 - **`integration/` asserts on record KIND AND FIELD SET, never on detail prose.**
   A refusal subject scopes to the operation that owns it (`recordsAtOperation`),
@@ -1385,7 +1385,7 @@ whole module end to end over a socket).
 - Maintain at least 90% statement coverage. Until the measured store baseline
   reaches that target, never reduce it, report the gap explicitly, and add
   focused tests for every critical branch and every error path changed.
-- `modules/app/agent-repl/bin/test-all.sh` (from the repository root) runs
+- `modules/app/zettel/bin/test-all.sh` (from the repository root) runs
   every tracked suite across the module;
   `bin/report-logging-density.sh store` is a rough review aid, not semantic
   coverage — audit critical branches and errors directly even when its ratio
@@ -1422,8 +1422,8 @@ Per-site exception, deliberately NOT tightened by this pass:
 
 ## Dependencies
 
-`agentrepl/proto` (generated Go for `store.v1` and `conversation.v1`, plus the
-`storev1connect` handlers and clients), `agentrepl/logging`,
+`zettel/proto` (generated Go for `store.v1` and `conversation.v1`, plus the
+`storev1connect` handlers and clients), `zettel/logging`,
 `connectrpc.com/connect` **v1.17.0**, `golang.org/x/net` **v0.43.0**,
 `modernc.org/sqlite`. Both pins are project rulings: keep them, keep the module
 at `go 1.23.0` with no `toolchain` line so the host toolchain builds it without
@@ -1439,7 +1439,7 @@ checkpoint, a reader overlapping a held write lock, the full-size-corpus
 budgets and the connections' pragmas open real files (`newFileStore`, and
 `newDurableFileStore` for the pragma pins). File-backed test stores skip
 SQLite's forced flushes; a spawned store does so only with
-`AGENT_REPL_TEST_SQLITE_UNSYNCED=1` beside `AGENT_REPL_FORBID_VENDOR_CALLS`,
+`ZETTEL_TEST_SQLITE_UNSYNCED=1` beside `ZETTEL_FORBID_VENDOR_CALLS`,
 and refuses to open its database with the flag alone. The module's
 `AGENTS.md` ("Test databases stay off the SSD") has the whole rule.
 
@@ -1449,7 +1449,7 @@ THIS SECTION IS A LIVING DOCUMENT. Whenever an important performance lesson
 about the store is found -- at runtime or in its tests -- add or update an entry
 here: what was slow or heavy, the evidence with numbers and the date, the fix
 and its commit (or the open item). Test-performance lessons also go into the
-`/agent-repl-tests` skill; runtime profiling and the perf-sensitive list live in
-`/agent-repl-profile`.
+`/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
+`/zettel-profile`.
 
 - The store's own db tests already use the in-memory store in 357 of 394 constructions; the checkpoint tests that write ~209MB are file-subject on purpose (their subject is the WAL). The store is not mocked where it is the subject.

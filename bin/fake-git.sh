@@ -115,7 +115,7 @@ fingerprint="$(cksum "$SOURCE")" || fail "could not fingerprint the fake git's s
 checksum="${fingerprint%% *}"
 remainder="${fingerprint#* }"
 size="${remainder%% *}"
-build_root="${AGENT_REPL_FAKE_GIT_BUILD_DIR:-${TMPDIR:-/tmp}/agent-repl-fake-git-$(id -u)}"
+build_root="${ZETTEL_FAKE_GIT_BUILD_DIR:-${TMPDIR:-/tmp}/zettel-fake-git-$(id -u)}"
 binary="$build_root/fake-git-$checksum-$size"
 if [ ! -x "$binary" ]; then
     mkdir -p "$build_root" || fail "could not create the fake git's build directory: $build_root"

@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/wsm"
+	"zettel/internal/wsm"
 )
 
 // backloggedLapsing is the one workspace, backlogged, its cache lapsing D after the

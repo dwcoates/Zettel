@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // owedRevisionsDDL is the layout-145 addition: the revised final responses

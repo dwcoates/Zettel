@@ -12,7 +12,7 @@ import (
 // once, no matter what `-parallel` or `-p` the run was invoked with.
 //
 // WHY THE HARNESS OWNS THIS AND NOT THE MAKEFILE. Every test in this suite
-// owns a real agent-repld process plus a fake shim, and every wait it makes
+// owns a real zettel process plus a fake shim, and every wait it makes
 // is bounded by DefaultTimeout — a failure bound sized at ~1.8x the slowest
 // ordinary test measured at eight concurrent daemons. `make integration`
 // passes `-parallel 8` for exactly that reason, but a flag is not a
@@ -33,7 +33,7 @@ const DefaultDaemonSlots = 8
 // DaemonSlotsEnv overrides DefaultDaemonSlots. A bigger host can raise it,
 // and the Makefile's measured basis (AGENTS.md) applies: past eight the suite
 // stops getting faster while the per-test load keeps climbing.
-const DaemonSlotsEnv = "AGENT_REPL_ITEST_DAEMON_SLOTS"
+const DaemonSlotsEnv = "ZETTEL_ITEST_DAEMON_SLOTS"
 
 var daemonSlots = make(chan struct{}, daemonSlotCount())
 

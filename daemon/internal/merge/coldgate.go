@@ -5,12 +5,12 @@ import (
 	"errors"
 	"fmt"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/wsm"
 )
 
 // This file is a merge whose workspace stands at its COLD GATE (owner ruling,

@@ -633,7 +633,7 @@ const file_newsdigest_v1_endpoint_refresh_digest_proto_rawDesc = "" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\"\x1b\n" +
 	"\x19RefreshDigestNoSourceRead\"-\n" +
 	"\x13RefreshDigestFailed\x12\x16\n" +
-	"\x06reason\x18\x01 \x01(\tR\x06reasonB,Z*agentrepl/proto/newsdigest/v1;newsdigestv1b\x06proto3"
+	"\x06reason\x18\x01 \x01(\tR\x06reasonB)Z'zettel/proto/newsdigest/v1;newsdigestv1b\x06proto3"
 
 var (
 	file_newsdigest_v1_endpoint_refresh_digest_proto_rawDescOnce sync.Once

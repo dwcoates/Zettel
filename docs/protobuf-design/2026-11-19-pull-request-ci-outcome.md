@@ -1,7 +1,7 @@
 # A pull request's whole CI run, told once per outcome
 
 A workspace following a pull request was told one notice line per finished
-check run (`agentrepl.v1.PullRequestActivity.check_finished`), and only once
+check run (`zettel.v1.PullRequestActivity.check_finished`), and only once
 every run on the head had finished. A pull request with about fifty checks
 (explanation-engine) produced about fifty lines, and nothing ever said whether
 the run as a whole passed or failed. Some repositories also run a check that
@@ -28,12 +28,12 @@ Designed autonomously (no collaborative design was asked for).
 
 ### 1. `checks_concluded` and `merge_group_checks_concluded` replace the per-run arms
 
-- WHAT: `agentrepl.v1.PullRequestActivity` reserves tags 7 and 12
+- WHAT: `zettel.v1.PullRequestActivity` reserves tags 7 and 12
   (`check_finished`, `merge_group_check_finished`) and gains
   `checks_concluded = 13` and `merge_group_checks_concluded = 14`, each an
-  `agentrepl.v1.PullRequestActivityChecksConcluded`: the commit, and a oneof of
+  `zettel.v1.PullRequestActivityChecksConcluded`: the commit, and a oneof of
   `passed` (the count judged) and `failed` (each failed run's name and
-  conclusion, reusing `agentrepl.v1.PullRequestActivityCheckFinished`).
+  conclusion, reusing `zettel.v1.PullRequestActivityCheckFinished`).
 - WHY: one short notice per outcome. A failure is told as soon as one run
   fails, while the rest still run, so the agent can start on it at once.
 - WHY NOT KEEP PER-RUN NOTICES OPT-IN: no consumer acts on a single pass, and

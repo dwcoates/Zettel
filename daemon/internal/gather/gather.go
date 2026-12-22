@@ -1,4 +1,4 @@
-// Package gather runs WORKSPACE GATHERS (agentrepl.v1.GatherWorkspaces): one
+// Package gather runs WORKSPACE GATHERS (zettel.v1.GatherWorkspaces): one
 // workspace (the CALLER) asks many workspaces the same question and is told
 // their answers as ONE update, then each later answer as its own notice.
 //
@@ -28,7 +28,7 @@
 // subscriptions and parent updates take: a deferred prompt that waits behind a
 // running turn, wakes an idle agent, and is drawn in the feed as the Workspace
 // Monitor's notice. Its words carry
-// the agentrepl.v1.GatherNotice as protojson.
+// the zettel.v1.GatherNotice as protojson.
 package gather
 
 import (
@@ -40,19 +40,19 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/briefprompt"
-	"agent-repld/internal/clock"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/noticeloop"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/wsm"
+	"zettel/internal/briefprompt"
+	"zettel/internal/clock"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/merge"
+	"zettel/internal/noticeloop"
+	"zettel/internal/prompthandler"
+	"zettel/internal/wsm"
 )
 
 // op is the operation every record of this package carries.
@@ -95,7 +95,7 @@ type Deps struct {
 	DB Store
 	// Status answers a workspace's status as an agent reads it
 	// (workspace.Verbs.Status).
-	Status func(ctx context.Context, ws ids.WorkspaceID) (*agentreplv1.WorkspaceStatus, error)
+	Status func(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.WorkspaceStatus, error)
 	// Briefs loads and splices a brief at use time.
 	Briefs merge.BriefLoader
 	// Notices measures every notice this service submits
@@ -107,10 +107,10 @@ type Deps struct {
 }
 
 // Submit prompts one target with the gather's prompt under KEY, exactly as
-// `workspace prompt` would (agentrepl.v1.SubmitPrompt), answering the turn it
+// `workspace prompt` would (zettel.v1.SubmitPrompt), answering the turn it
 // was minted, or the submission's typed refusal. An error is a failure to
 // submit at all.
-type Submit func(ctx context.Context, target wsm.Workspace, key string) (ids.TurnID, *agentreplv1.SubmitPromptError, error)
+type Submit func(ctx context.Context, target wsm.Workspace, key string) (ids.TurnID, *zettelv1.SubmitPromptError, error)
 
 // Request is one gather to make.
 type Request struct {
@@ -242,7 +242,7 @@ func (Edges) Retargeted(wsm.ParentChange) {}
 
 // createReply is the loop's answer to a create.
 type createReply struct {
-	resp *agentreplv1.GatherWorkspacesResponse
+	resp *zettelv1.GatherWorkspacesResponse
 	err  error
 }
 
@@ -252,7 +252,7 @@ type createEvent struct {
 }
 
 // Create makes a gather on the loop and answers it, or ctx's end.
-func (s *Service) Create(ctx context.Context, req Request) (*agentreplv1.GatherWorkspacesResponse, error) {
+func (s *Service) Create(ctx context.Context, req Request) (*zettelv1.GatherWorkspacesResponse, error) {
 	reply := make(chan createReply, 1)
 	s.loop.Report(createEvent{req: req, reply: reply})
 	select {
@@ -269,18 +269,18 @@ func (e createEvent) handle(ctx context.Context, s *Service, prompts prompthandl
 }
 
 // create makes the gather REQ asks for.
-func (s *Service) create(ctx context.Context, req Request) (*agentreplv1.GatherWorkspacesResponse, error) {
+func (s *Service) create(ctx context.Context, req Request) (*zettelv1.GatherWorkspacesResponse, error) {
 	log := s.deps.Log.Global()
 	fields := dlog.Context{"caller": string(req.Caller), "key": req.Key, "targets": len(req.Names)}
 	caller, err := s.deps.DB.Workspace(ctx, req.Caller)
 	switch {
 	case errors.Is(err, wsm.ErrNotFound):
-		return gatherError(&agentreplv1.GatherWorkspacesError{Cause: &agentreplv1.GatherWorkspacesError_UnknownCaller{UnknownCaller: &agentreplv1.GatherWorkspacesUnknownCaller{}}}), nil
+		return gatherError(&zettelv1.GatherWorkspacesError{Cause: &zettelv1.GatherWorkspacesError_UnknownCaller{UnknownCaller: &zettelv1.GatherWorkspacesUnknownCaller{}}}), nil
 	case err != nil:
 		log.Error(op, "could not read the gather's caller; no gather is made", dlog.WithCause(fields, err))
 		return nil, fmt.Errorf("read the caller %q: %w", req.Caller, err)
 	case caller.Finished:
-		return gatherError(&agentreplv1.GatherWorkspacesError{Cause: &agentreplv1.GatherWorkspacesError_CallerFinished{CallerFinished: &agentreplv1.GatherWorkspacesCallerFinished{}}}), nil
+		return gatherError(&zettelv1.GatherWorkspacesError{Cause: &zettelv1.GatherWorkspacesError_CallerFinished{CallerFinished: &zettelv1.GatherWorkspacesCallerFinished{}}}), nil
 	}
 	if made, found, err := s.deps.DB.GatherByKey(ctx, req.Key); err != nil {
 		log.Error(op, "could not read whether the key already made a gather; no gather is made", dlog.WithCause(fields, err))
@@ -298,7 +298,7 @@ func (s *Service) create(ctx context.Context, req Request) (*agentreplv1.GatherW
 	g := wsm.Gather{ID: wsm.NewGatherID(), Caller: caller.ID, CallerName: caller.Name, CallerDir: caller.Dir, Key: req.Key,
 		PromptText: req.PromptText, CreatedAt: now, DeadlineAt: now.Add(Timeout)}
 	fields["gather"] = string(g.ID)
-	var refused []*agentreplv1.GatherRefusedTarget
+	var refused []*zettelv1.GatherRefusedTarget
 	for _, name := range dedupe(req.Names) {
 		target, cause := resolveName(registry, name, caller.ID)
 		if cause == nil {
@@ -316,17 +316,17 @@ func (s *Service) create(ctx context.Context, req Request) (*agentreplv1.GatherW
 					dlog.WithCause(dlog.Merge(fields, dlog.Context{"target": name, "prompted": len(g.Targets)}), err))
 				return nil, fmt.Errorf("submit to %q: %w", name, err)
 			case refusal != nil:
-				cause = &agentreplv1.GatherRefusal{Cause: &agentreplv1.GatherRefusal_PromptRefused{PromptRefused: refusal}}
+				cause = &zettelv1.GatherRefusal{Cause: &zettelv1.GatherRefusal_PromptRefused{PromptRefused: refusal}}
 			default:
 				g.Targets = append(g.Targets, wsm.GatherTarget{Workspace: target.ID, Name: target.Name, Dir: target.Dir, Turn: turn})
 				continue
 			}
 		}
-		refused = append(refused, &agentreplv1.GatherRefusedTarget{Name: name, Cause: cause})
+		refused = append(refused, &zettelv1.GatherRefusedTarget{Name: name, Cause: cause})
 	}
 	if len(g.Targets) == 0 {
 		log.Info(op, "every target refused the gather's prompt; no gather is made", dlog.Merge(fields, dlog.Context{"refused": len(refused)}))
-		return gatherError(&agentreplv1.GatherWorkspacesError{Cause: &agentreplv1.GatherWorkspacesError_NoneAccepted{NoneAccepted: &agentreplv1.GatherWorkspacesNoneAccepted{Refused: refused}}}), nil
+		return gatherError(&zettelv1.GatherWorkspacesError{Cause: &zettelv1.GatherWorkspacesError_NoneAccepted{NoneAccepted: &zettelv1.GatherWorkspacesNoneAccepted{Refused: refused}}}), nil
 	}
 	if err := s.deps.DB.PutGather(ctx, g); err != nil {
 		log.Error(op, "could not record the gather; its targets were prompted but their answers reach nobody", dlog.WithCause(dlog.Merge(fields, dlog.Context{"prompted": len(g.Targets)}), err))
@@ -353,7 +353,7 @@ func dedupe(names []string) []string {
 // resolveName answers the workspace NAME names in REGISTRY, or why it names
 // none: an open workspace is preferred, and a name only closed workspaces have
 // is closed.
-func resolveName(registry []wsm.Workspace, name string, caller ids.WorkspaceID) (wsm.Workspace, *agentreplv1.GatherRefusal) {
+func resolveName(registry []wsm.Workspace, name string, caller ids.WorkspaceID) (wsm.Workspace, *zettelv1.GatherRefusal) {
 	var open []wsm.Workspace
 	closed := false
 	for _, w := range registry {
@@ -368,7 +368,7 @@ func resolveName(registry []wsm.Workspace, name string, caller ids.WorkspaceID) 
 	}
 	switch {
 	case len(open) == 1 && open[0].ID == caller:
-		return wsm.Workspace{}, &agentreplv1.GatherRefusal{Cause: &agentreplv1.GatherRefusal_IsCaller{IsCaller: &agentreplv1.GatherRefusalIsCaller{}}}
+		return wsm.Workspace{}, &zettelv1.GatherRefusal{Cause: &zettelv1.GatherRefusal_IsCaller{IsCaller: &zettelv1.GatherRefusalIsCaller{}}}
 	case len(open) == 1:
 		return open[0], nil
 	case len(open) > 1:
@@ -376,41 +376,41 @@ func resolveName(registry []wsm.Workspace, name string, caller ids.WorkspaceID) 
 		for _, w := range open {
 			refs = append(refs, w.Ref())
 		}
-		return wsm.Workspace{}, &agentreplv1.GatherRefusal{Cause: &agentreplv1.GatherRefusal_AmbiguousName{AmbiguousName: &agentreplv1.GatherRefusalAmbiguousName{Workspaces: refs}}}
+		return wsm.Workspace{}, &zettelv1.GatherRefusal{Cause: &zettelv1.GatherRefusal_AmbiguousName{AmbiguousName: &zettelv1.GatherRefusalAmbiguousName{Workspaces: refs}}}
 	case closed:
-		return wsm.Workspace{}, &agentreplv1.GatherRefusal{Cause: &agentreplv1.GatherRefusal_Finished{Finished: &agentreplv1.GatherRefusalFinished{}}}
+		return wsm.Workspace{}, &zettelv1.GatherRefusal{Cause: &zettelv1.GatherRefusal_Finished{Finished: &zettelv1.GatherRefusalFinished{}}}
 	}
-	return wsm.Workspace{}, &agentreplv1.GatherRefusal{Cause: &agentreplv1.GatherRefusal_UnknownWorkspace{UnknownWorkspace: &agentreplv1.GatherRefusalUnknownWorkspace{}}}
+	return wsm.Workspace{}, &zettelv1.GatherRefusal{Cause: &zettelv1.GatherRefusal_UnknownWorkspace{UnknownWorkspace: &zettelv1.GatherRefusalUnknownWorkspace{}}}
 }
 
 // precheck answers why TARGET's status refuses the gather before anything is
 // submitted: an ask waiting on the user, or a merge in progress, each of which
 // would hold the prompt on something other than the target's own work.
-func (s *Service) precheck(ctx context.Context, target wsm.Workspace) (*agentreplv1.GatherRefusal, error) {
+func (s *Service) precheck(ctx context.Context, target wsm.Workspace) (*zettelv1.GatherRefusal, error) {
 	status, err := s.deps.Status(ctx, target.ID)
 	if err != nil {
 		return nil, fmt.Errorf("read the status of %q: %w", target.Name, err)
 	}
 	switch status.GetStanding().GetOpen().GetActivity().GetActivity().(type) {
-	case *agentreplv1.WorkspaceStatusActivity_NeedsInput:
-		return &agentreplv1.GatherRefusal{Cause: &agentreplv1.GatherRefusal_NeedsInput{NeedsInput: &agentreplv1.GatherRefusalNeedsInput{}}}, nil
-	case *agentreplv1.WorkspaceStatusActivity_Merging:
-		return &agentreplv1.GatherRefusal{Cause: &agentreplv1.GatherRefusal_Merging{Merging: &agentreplv1.GatherRefusalMerging{}}}, nil
+	case *zettelv1.WorkspaceStatusActivity_NeedsInput:
+		return &zettelv1.GatherRefusal{Cause: &zettelv1.GatherRefusal_NeedsInput{NeedsInput: &zettelv1.GatherRefusalNeedsInput{}}}, nil
+	case *zettelv1.WorkspaceStatusActivity_Merging:
+		return &zettelv1.GatherRefusal{Cause: &zettelv1.GatherRefusal_Merging{Merging: &zettelv1.GatherRefusalMerging{}}}, nil
 	}
 	return nil, nil
 }
 
-func gatherError(e *agentreplv1.GatherWorkspacesError) *agentreplv1.GatherWorkspacesResponse {
-	return &agentreplv1.GatherWorkspacesResponse{Result: &agentreplv1.GatherWorkspacesResponse_Error{Error: e}}
+func gatherError(e *zettelv1.GatherWorkspacesError) *zettelv1.GatherWorkspacesResponse {
+	return &zettelv1.GatherWorkspacesResponse{Result: &zettelv1.GatherWorkspacesResponse_Error{Error: e}}
 }
 
-func gatherSuccess(g wsm.Gather, refused []*agentreplv1.GatherRefusedTarget) *agentreplv1.GatherWorkspacesResponse {
-	accepted := make([]*agentreplv1.GatherTarget, 0, len(g.Targets))
+func gatherSuccess(g wsm.Gather, refused []*zettelv1.GatherRefusedTarget) *zettelv1.GatherWorkspacesResponse {
+	accepted := make([]*zettelv1.GatherTarget, 0, len(g.Targets))
 	for _, t := range g.Targets {
 		accepted = append(accepted, targetProto(t))
 	}
-	return &agentreplv1.GatherWorkspacesResponse{Result: &agentreplv1.GatherWorkspacesResponse_Success{Success: &agentreplv1.GatherWorkspacesSuccess{
-		Gather: &agentreplv1.GatherRef{Id: string(g.ID)}, Accepted: accepted, Refused: refused, DeadlineAtUnixMs: g.DeadlineAt.UnixMilli(),
+	return &zettelv1.GatherWorkspacesResponse{Result: &zettelv1.GatherWorkspacesResponse_Success{Success: &zettelv1.GatherWorkspacesSuccess{
+		Gather: &zettelv1.GatherRef{Id: string(g.ID)}, Accepted: accepted, Refused: refused, DeadlineAtUnixMs: g.DeadlineAt.UnixMilli(),
 	}}}
 }
 
@@ -569,7 +569,7 @@ func (s *Service) tellFirst(ctx context.Context, prompts prompthandler.Submitter
 		s.deps.Log.Global().Error(op, "could not read where the gather's targets stand; its first update is told at the next event or boot", dlog.WithCause(fields, err))
 		return
 	}
-	notice := &agentreplv1.GatherNotice{Gather: &agentreplv1.GatherRef{Id: string(g.ID)}, Notice: &agentreplv1.GatherNotice_FirstUpdate{FirstUpdate: &agentreplv1.GatherNoticeFirstUpdate{
+	notice := &zettelv1.GatherNotice{Gather: &zettelv1.GatherRef{Id: string(g.ID)}, Notice: &zettelv1.GatherNotice_FirstUpdate{FirstUpdate: &zettelv1.GatherNoticeFirstUpdate{
 		Trigger: triggerProto(trigger), Resolved: resolved, Outstanding: outstanding,
 	}}}
 	headline := fmt.Sprintf("gather `%s`: %d of %d answered", g.ID, len(resolved), len(g.Targets))
@@ -593,7 +593,7 @@ func (s *Service) tellLater(ctx context.Context, prompts prompthandler.Submitter
 			remaining++
 		}
 	}
-	notice := &agentreplv1.GatherNotice{Gather: &agentreplv1.GatherRef{Id: string(g.ID)}, Notice: &agentreplv1.GatherNotice_LaterAnswer{LaterAnswer: &agentreplv1.GatherNoticeLaterAnswer{
+	notice := &zettelv1.GatherNotice{Gather: &zettelv1.GatherRef{Id: string(g.ID)}, Notice: &zettelv1.GatherNotice_LaterAnswer{LaterAnswer: &zettelv1.GatherNoticeLaterAnswer{
 		Resolved: resolvedProto(t), OutstandingCount: uint32(remaining),
 	}}}
 	headline := fmt.Sprintf("gather `%s`: `%s` %s; %d still outstanding", g.ID, t.Name, resolvedWords(t), remaining)
@@ -609,7 +609,7 @@ func (s *Service) tellLater(ctx context.Context, prompts prompthandler.Submitter
 // stands told: submitted, or refused as a duplicate of one already submitted.
 // A caller that closed is told nothing and stands told, since a closed
 // workspace runs no agent and the status read still answers it.
-func (s *Service) tell(ctx context.Context, prompts prompthandler.Submitter, g wsm.Gather, notice *agentreplv1.GatherNotice, headline, key string, fields dlog.Context) bool {
+func (s *Service) tell(ctx context.Context, prompts prompthandler.Submitter, g wsm.Gather, notice *zettelv1.GatherNotice, headline, key string, fields dlog.Context) bool {
 	log := s.deps.Log.Global()
 	caller, err := s.deps.DB.Workspace(ctx, g.Caller)
 	if err != nil {
@@ -689,12 +689,12 @@ func (bootEvent) handle(ctx context.Context, s *Service, prompts prompthandler.S
 // ---- the status read ----
 
 // Status answers one gather as it stands now.
-func (s *Service) Status(ctx context.Context, id wsm.GatherID) (*agentreplv1.GetGatherStatusResponse, error) {
+func (s *Service) Status(ctx context.Context, id wsm.GatherID) (*zettelv1.GetGatherStatusResponse, error) {
 	g, err := s.deps.DB.Gather(ctx, id)
 	switch {
 	case errors.Is(err, wsm.ErrNotFound):
-		return &agentreplv1.GetGatherStatusResponse{Result: &agentreplv1.GetGatherStatusResponse_Error{Error: &agentreplv1.GetGatherStatusError{
-			Cause: &agentreplv1.GetGatherStatusError_UnknownGather{UnknownGather: &agentreplv1.GetGatherStatusUnknownGather{}}}}}, nil
+		return &zettelv1.GetGatherStatusResponse{Result: &zettelv1.GetGatherStatusResponse_Error{Error: &zettelv1.GetGatherStatusError{
+			Cause: &zettelv1.GetGatherStatusError_UnknownGather{UnknownGather: &zettelv1.GetGatherStatusUnknownGather{}}}}}, nil
 	case err != nil:
 		s.deps.Log.Global().Error(op, "could not read a gather for its status", dlog.WithCause(dlog.Context{"gather": string(id)}, err))
 		return nil, err
@@ -704,23 +704,23 @@ func (s *Service) Status(ctx context.Context, id wsm.GatherID) (*agentreplv1.Get
 		s.deps.Log.Global().Error(op, "could not read where a gather's targets stand for its status", dlog.WithCause(dlog.Context{"gather": string(id)}, err))
 		return nil, err
 	}
-	status := &agentreplv1.GatherStatus{
-		Gather:          &agentreplv1.GatherRef{Id: string(g.ID)},
-		Caller:          &agentreplv1.GatherTarget{Name: g.CallerName, Workspace: &workspacev1.WorkspaceRef{Id: string(g.Caller), Dir: g.CallerDir}},
+	status := &zettelv1.GatherStatus{
+		Gather:          &zettelv1.GatherRef{Id: string(g.ID)},
+		Caller:          &zettelv1.GatherTarget{Name: g.CallerName, Workspace: &workspacev1.WorkspaceRef{Id: string(g.Caller), Dir: g.CallerDir}},
 		PromptText:      g.PromptText,
 		CreatedAtUnixMs: g.CreatedAt.UnixMilli(),
 		FirstUpdate:     firstStandingProto(g),
 		Resolved:        resolved,
 		Outstanding:     outstanding,
 	}
-	return &agentreplv1.GetGatherStatusResponse{Result: &agentreplv1.GetGatherStatusResponse_Success{Success: &agentreplv1.GetGatherStatusSuccess{Status: status}}}, nil
+	return &zettelv1.GetGatherStatusResponse{Result: &zettelv1.GetGatherStatusResponse_Success{Success: &zettelv1.GetGatherStatusSuccess{Status: status}}}, nil
 }
 
 // standing answers G's resolved targets, in the order they resolved, and its
 // outstanding ones with why, in the order named.
-func (s *Service) standing(ctx context.Context, g wsm.Gather) ([]*agentreplv1.GatherResolvedTarget, []*agentreplv1.GatherOutstandingTarget, error) {
+func (s *Service) standing(ctx context.Context, g wsm.Gather) ([]*zettelv1.GatherResolvedTarget, []*zettelv1.GatherOutstandingTarget, error) {
 	var done []wsm.GatherTarget
-	var outstanding []*agentreplv1.GatherOutstandingTarget
+	var outstanding []*zettelv1.GatherOutstandingTarget
 	for _, t := range g.Targets {
 		if !t.Outstanding() {
 			done = append(done, t)
@@ -733,7 +733,7 @@ func (s *Service) standing(ctx context.Context, g wsm.Gather) ([]*agentreplv1.Ga
 		outstanding = append(outstanding, o)
 	}
 	sort.SliceStable(done, func(i, j int) bool { return done[i].Resolution.At.Before(done[j].Resolution.At) })
-	resolved := make([]*agentreplv1.GatherResolvedTarget, 0, len(done))
+	resolved := make([]*zettelv1.GatherResolvedTarget, 0, len(done))
 	for _, t := range done {
 		resolved = append(resolved, resolvedProto(t))
 	}
@@ -743,21 +743,21 @@ func (s *Service) standing(ctx context.Context, g wsm.Gather) ([]*agentreplv1.Ga
 // outstanding answers why T has not answered, as it stands now: what waits on
 // the user or stops the session first, then the prompt still held, then a turn
 // that ended without a response, and otherwise its work running.
-func (s *Service) outstanding(ctx context.Context, t wsm.GatherTarget) (*agentreplv1.GatherOutstandingTarget, error) {
-	out := &agentreplv1.GatherOutstandingTarget{Target: targetProto(t)}
+func (s *Service) outstanding(ctx context.Context, t wsm.GatherTarget) (*zettelv1.GatherOutstandingTarget, error) {
+	out := &zettelv1.GatherOutstandingTarget{Target: targetProto(t)}
 	status, err := s.deps.Status(ctx, t.Workspace)
 	if err != nil {
 		return nil, fmt.Errorf("read the status of %q: %w", t.Name, err)
 	}
 	switch a := status.GetStanding().GetOpen().GetActivity().GetActivity().(type) {
-	case *agentreplv1.WorkspaceStatusActivity_ColdGate:
-		out.Reason = &agentreplv1.GatherOutstandingTarget_ColdGate{ColdGate: &agentreplv1.GatherOutstandingTargetColdGate{}}
+	case *zettelv1.WorkspaceStatusActivity_ColdGate:
+		out.Reason = &zettelv1.GatherOutstandingTarget_ColdGate{ColdGate: &zettelv1.GatherOutstandingTargetColdGate{}}
 		return out, nil
-	case *agentreplv1.WorkspaceStatusActivity_NeedsInput:
-		out.Reason = &agentreplv1.GatherOutstandingTarget_NeedsInput{NeedsInput: &agentreplv1.GatherOutstandingTargetNeedsInput{}}
+	case *zettelv1.WorkspaceStatusActivity_NeedsInput:
+		out.Reason = &zettelv1.GatherOutstandingTarget_NeedsInput{NeedsInput: &zettelv1.GatherOutstandingTargetNeedsInput{}}
 		return out, nil
-	case *agentreplv1.WorkspaceStatusActivity_Fault:
-		out.Reason = &agentreplv1.GatherOutstandingTarget_Faulted{Faulted: &agentreplv1.GatherOutstandingTargetFaulted{Description: a.Fault.GetDescription()}}
+	case *zettelv1.WorkspaceStatusActivity_Fault:
+		out.Reason = &zettelv1.GatherOutstandingTarget_Faulted{Faulted: &zettelv1.GatherOutstandingTargetFaulted{Description: a.Fault.GetDescription()}}
 		return out, nil
 	}
 	carrying, err := s.deps.DB.SucceedingTurn(ctx, t.Turn)
@@ -770,40 +770,40 @@ func (s *Service) outstanding(ctx context.Context, t wsm.GatherTarget) (*agentre
 	}
 	for _, h := range held {
 		if h.Turn == carrying {
-			out.Reason = &agentreplv1.GatherOutstandingTarget_Held{Held: &agentreplv1.GatherOutstandingTargetHeld{}}
+			out.Reason = &zettelv1.GatherOutstandingTarget_Held{Held: &zettelv1.GatherOutstandingTargetHeld{}}
 			return out, nil
 		}
 	}
 	turn, err := s.deps.DB.Turn(ctx, t.Workspace, carrying)
 	switch {
 	case err == nil && turn.ClosedAt != nil:
-		out.Reason = &agentreplv1.GatherOutstandingTarget_EndedWithoutResponse{EndedWithoutResponse: &agentreplv1.GatherOutstandingTargetEndedWithoutResponse{}}
+		out.Reason = &zettelv1.GatherOutstandingTarget_EndedWithoutResponse{EndedWithoutResponse: &zettelv1.GatherOutstandingTargetEndedWithoutResponse{}}
 		return out, nil
 	case err != nil && !errors.Is(err, wsm.ErrNotFound):
 		return nil, fmt.Errorf("read the turn carrying the prompt of %q: %w", t.Name, err)
 	}
-	out.Reason = &agentreplv1.GatherOutstandingTarget_Working{Working: &agentreplv1.GatherOutstandingTargetWorking{}}
+	out.Reason = &zettelv1.GatherOutstandingTarget_Working{Working: &zettelv1.GatherOutstandingTargetWorking{}}
 	return out, nil
 }
 
 // ---- the contract's spellings ----
 
-func targetProto(t wsm.GatherTarget) *agentreplv1.GatherTarget {
-	return &agentreplv1.GatherTarget{Name: t.Name, Workspace: &workspacev1.WorkspaceRef{Id: string(t.Workspace), Dir: t.Dir}}
+func targetProto(t wsm.GatherTarget) *zettelv1.GatherTarget {
+	return &zettelv1.GatherTarget{Name: t.Name, Workspace: &workspacev1.WorkspaceRef{Id: string(t.Workspace), Dir: t.Dir}}
 }
 
 // resolvedProto spells a resolved target. A target with no resolution is a
 // caller's defect, and fails hard.
-func resolvedProto(t wsm.GatherTarget) *agentreplv1.GatherResolvedTarget {
+func resolvedProto(t wsm.GatherTarget) *zettelv1.GatherResolvedTarget {
 	if t.Resolution == nil {
 		panic(fmt.Sprintf("gather: target %q spelled resolved while outstanding", t.Name))
 	}
-	out := &agentreplv1.GatherResolvedTarget{Target: targetProto(t), ResolvedAtUnixMs: t.Resolution.At.UnixMilli()}
+	out := &zettelv1.GatherResolvedTarget{Target: targetProto(t), ResolvedAtUnixMs: t.Resolution.At.UnixMilli()}
 	switch t.Resolution.Kind {
 	case wsm.GatherAnswered:
-		out.Resolution = &agentreplv1.GatherResolvedTarget_Answered{Answered: &agentreplv1.GatherResolvedTargetAnswered{Text: t.Resolution.Text}}
+		out.Resolution = &zettelv1.GatherResolvedTarget_Answered{Answered: &zettelv1.GatherResolvedTargetAnswered{Text: t.Resolution.Text}}
 	case wsm.GatherClosed:
-		out.Resolution = &agentreplv1.GatherResolvedTarget_Finished{Finished: &agentreplv1.GatherResolvedTargetFinished{}}
+		out.Resolution = &zettelv1.GatherResolvedTarget_Finished{Finished: &zettelv1.GatherResolvedTargetFinished{}}
 	default:
 		panic(fmt.Sprintf("gather: undeclared resolution %q", t.Resolution.Kind))
 	}
@@ -817,20 +817,20 @@ func resolvedWords(t wsm.GatherTarget) string {
 	return "answered"
 }
 
-func triggerProto(t wsm.GatherTrigger) *agentreplv1.GatherFirstUpdateTrigger {
+func triggerProto(t wsm.GatherTrigger) *zettelv1.GatherFirstUpdateTrigger {
 	switch t {
 	case wsm.GatherAllResolved:
-		return &agentreplv1.GatherFirstUpdateTrigger{Trigger: &agentreplv1.GatherFirstUpdateTrigger_AllResolved{AllResolved: &agentreplv1.GatherFirstUpdateTriggerAllResolved{}}}
+		return &zettelv1.GatherFirstUpdateTrigger{Trigger: &zettelv1.GatherFirstUpdateTrigger_AllResolved{AllResolved: &zettelv1.GatherFirstUpdateTriggerAllResolved{}}}
 	case wsm.GatherTimedOut:
-		return &agentreplv1.GatherFirstUpdateTrigger{Trigger: &agentreplv1.GatherFirstUpdateTrigger_TimedOut{TimedOut: &agentreplv1.GatherFirstUpdateTriggerTimedOut{}}}
+		return &zettelv1.GatherFirstUpdateTrigger{Trigger: &zettelv1.GatherFirstUpdateTrigger_TimedOut{TimedOut: &zettelv1.GatherFirstUpdateTriggerTimedOut{}}}
 	}
 	panic(fmt.Sprintf("gather: undeclared trigger %q", t))
 }
 
-func firstStandingProto(g wsm.Gather) *agentreplv1.GatherFirstUpdateStanding {
+func firstStandingProto(g wsm.Gather) *zettelv1.GatherFirstUpdateStanding {
 	if g.FirstTold == nil {
-		return &agentreplv1.GatherFirstUpdateStanding{Standing: &agentreplv1.GatherFirstUpdateStanding_Pending{Pending: &agentreplv1.GatherFirstUpdateStandingPending{DeadlineAtUnixMs: g.DeadlineAt.UnixMilli()}}}
+		return &zettelv1.GatherFirstUpdateStanding{Standing: &zettelv1.GatherFirstUpdateStanding_Pending{Pending: &zettelv1.GatherFirstUpdateStandingPending{DeadlineAtUnixMs: g.DeadlineAt.UnixMilli()}}}
 	}
-	return &agentreplv1.GatherFirstUpdateStanding{Standing: &agentreplv1.GatherFirstUpdateStanding_Told{Told: &agentreplv1.GatherFirstUpdateStandingTold{
+	return &zettelv1.GatherFirstUpdateStanding{Standing: &zettelv1.GatherFirstUpdateStanding_Told{Told: &zettelv1.GatherFirstUpdateStandingTold{
 		ToldAtUnixMs: g.FirstTold.At.UnixMilli(), Trigger: triggerProto(g.FirstTold.Trigger)}}}
 }

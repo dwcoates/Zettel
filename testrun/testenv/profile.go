@@ -13,13 +13,13 @@ import (
 // in it, and every harness points the production processes it starts (the
 // daemon, shims, the store, the sidecar) at a directory under it, named by the
 // test that started them (ProfileDirFor). Unset, the run is not profiling.
-const ProfileDir = "AGENT_REPL_TEST_PROFILE_DIR"
+const ProfileDir = "ZETTEL_TEST_PROFILE_DIR"
 
 // ExitProfileEnv is the variable a production process (the daemon, a shim,
 // the store, the sidecar) reads at its start to profile its whole life into a
 // directory, writing the profile when it stops: proto/vocab/profile-session.json
 // `exit_profile_env`, which this package's test asserts it against.
-const ExitProfileEnv = "AGENT_REPL_EXIT_PROFILE_DIR"
+const ExitProfileEnv = "ZETTEL_EXIT_PROFILE_DIR"
 
 // unsafeName is every character a profile's file or directory name never
 // carries: a unit id's ':' and '/', a test path's '/', and anything a shell

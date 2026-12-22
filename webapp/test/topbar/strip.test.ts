@@ -15,8 +15,8 @@ import {
 import {
   OpenExternalResponseSchema,
   type OpenExternalRequest,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_external_pb";
-import { SelectInEditorResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_select_in_editor_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
+import { SelectInEditorResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
 import type { AppContext } from "../../src/rpc/context.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import {

@@ -7,11 +7,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 )
 
 func TestTheEffortSelectorStartsAtTheConfigRootsLevelAndMovesOnTheShimsConfirmation(t *testing.T) {
@@ -25,7 +25,7 @@ func TestTheEffortSelectorStartsAtTheConfigRootsLevelAndMovesOnTheShimsConfirmat
 	})
 
 	// Act.
-	resp, err := f.d.Client().SetEffort(f.d.Ctx(), connect.NewRequest(&agentreplv1.SetEffortRequest{
+	resp, err := f.d.Client().SetEffort(f.d.Ctx(), connect.NewRequest(&zettelv1.SetEffortRequest{
 		Workspace: f.ws,
 		Effort:    conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_HIGH,
 	}))

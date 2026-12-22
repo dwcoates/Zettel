@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 // outgoingPrevious is the incumbent writeHandoverManifest names.

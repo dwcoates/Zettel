@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	learnv1 "agentrepl/proto/learn/v1"
-	"agentrepl/proto/learn/v1/learnv1connect"
+	learnv1 "zettel/proto/learn/v1"
+	"zettel/proto/learn/v1/learnv1connect"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/internal/h2cclient/h2ctest"
-	"agent-repld/internal/wsm"
+	"zettel/internal/h2cclient/h2ctest"
+	"zettel/internal/wsm"
 )
 
 // fakeLearn answers each call with what the test set.

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/wsrecord"
+	"zettel/internal/gitclient"
+	"zettel/internal/wsrecord"
 )
 
 // activityOf reads one worktree's last activity out of the world.

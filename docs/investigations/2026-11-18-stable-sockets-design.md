@@ -28,7 +28,7 @@ Owner rulings of 2026-11-18. The deploy mediator builds this in its own session.
 - FORWARDING FOLLOWS THE SERVING ROW. The accepting daemon reads the serving owner of the call's workspace; a call for a workspace another live instance serves is forwarded (reverse-proxied, streams included) to that instance's private listener. Before the yield that is incumbent to successor (workspaces already transferred); after it, newest to elder (holdouts). The target is alive by invariant (a serving row names a live instance: the successor is serving in joining mode, and an elder lives while it serves any workspace); a forward that finds the instance dead is an invariant violation, recorded at ERROR and failed loudly.
 - Each daemon keeps a private loopback listener for forwards, recorded per instance in the state root beside its life lock.
 - THE DAEMON'S SHARED ADDRESS IS TCP, because the webapp's pages reach the daemon over HTTP and cannot dial a unix socket. Its holder binds 127.0.0.1 once; daemon.addr advertises the holder's address for the holder's life.
-- Emacs addresses every call to the one address. The per-workspace daemon resolution (lisp/host.el agent-repl-host-conn, the link's successor promotion) collapses to the one link; a `transferred` push ends a stream that the client re-opens on the same address, which routes to the new owner. The per-daemon address machinery it replaces is removed.
+- Emacs addresses every call to the one address. The per-workspace daemon resolution (lisp/host.el zettel-workspace-host-conn, the link's successor promotion) collapses to the one link; a `transferred` push ends a stream that the client re-opens on the same address, which routes to the new owner. The per-daemon address machinery it replaces is removed.
 
 ## Build order
 
@@ -46,14 +46,14 @@ Owner rulings of 2026-11-18. The deploy mediator builds this in its own session.
 
 ## Progress
 
-- Done: the sockethold library (agentrepl/logging/sockethold), activation (sockethold/activate), the holder program (agent-shim/sockethold), its roster suite.
+- Done: the sockethold library (zettel/logging/sockethold), activation (sockethold/activate), the holder program (agent-shim/sockethold), its roster suite.
 - Done: the `socket_holder` requirement kind, its pinned renderer and tests; the build target; the store's holder entry; the store taking its listeners (`--holder`) and its database flock; lib-service's load no longer kickstarts after its bootstrap (that kickstart was the 10s outage at every reload).
 - Migration: the first install loads the store's holder (launchd takes over the socket paths) and then restarts the store onto it; the entries are ordered holder first.
 - Next: the daemon (its holder entry with the tcp socket; the shared listener taken under the boot claim; the per-instance private listener; forwarding by serving row; the accept loop dropped before the claim is released), then the clients (Emacs, webapp, CLI, sidecar) on the one address.
 
 ## The daemon's build plan (forwarding replaces the redirects)
 
-Today a call for a workspace this daemon does not serve is REFUSED with a typed redirect (`transferring_away{address}` naming the successor, `not_yet_adopted{address}` naming the incumbent; internal/server/refuse.go fill), and the client follows it (cmd/agent-repld/daemonclient.go successorRedirect, lisp/host.el's transferred and reattach path). With one shared address a redirect cannot work, so the daemon FORWARDS instead, to the same target the refusal names.
+Today a call for a workspace this daemon does not serve is REFUSED with a typed redirect (`transferring_away{address}` naming the successor, `not_yet_adopted{address}` naming the incumbent; internal/server/refuse.go fill), and the client follows it (cmd/zettel/daemonclient.go successorRedirect, lisp/host.el's transferred and reattach path). With one shared address a redirect cannot work, so the daemon FORWARDS instead, to the same target the refusal names.
 
 - D1. Each daemon records its private address beside its life lock (`daemons/<instance>.addr` in the state root, written when its listener binds, removed at exit; daemonaddr), so any daemon can reach any live instance by name.
 - D2. The shared listener. A daemon holding the boot claim (a fresh boot, or a successor once AwaitBootClaim returns) takes the shared listener from the daemon's holder (socket name `daemon`) and serves the same handler on it beside its private listener; daemon.addr advertises the shared address. Before it releases the boot claim (Yield, or exit), it stops accepting on the shared listener and closes it.
@@ -65,20 +65,20 @@ Today a call for a workspace this daemon does not serve is REFUSED with a typed 
 - Done: D1 (instance addresses), D2 (the shared listener under the boot claim, advertised, stopped first at shutdown), D3 (forwarding by standing, unary and streams, the loop guard), Emacs passing `--holder`, the daemon holder's manifest entry.
 - Next, D4, in this order:
   1. The daemon announces the SHARED address to clients: the stand-down announcement (`DaemonShutdownAnnounced.address`, internal/rollout/handover.go) and the web stream's `transferred{address}` name the advertised shared address whenever a holder is in use, while `recordTransfer` keeps the successor's private address as the forwarding target. No client ever learns a private address.
-  2. Emacs, on an announcement naming its own primary's address (lisp/daemon-link.el `agent-repl-link--attach-successor` already logs `successor-is-primary` and attaches nothing): a `transferred` push (lisp/host.el `agent-repl-host--transferred`) re-attaches the workspace on the primary link, whose adopt call the incumbent forwards to the successor. Today it would wait on a successor acceptance that never comes.
+  2. Emacs, on an announcement naming its own primary's address (lisp/daemon-link.el `zettel-workspace-link--attach-successor` already logs `successor-is-primary` and attaches nothing): a `transferred` push (lisp/host.el `zettel-workspace-host--transferred`) re-attaches the workspace on the primary link, whose adopt call the incumbent forwards to the successor. Today it would wait on a successor acceptance that never comes.
   3. The primary link's end at the incumbent's exit reconnects to the same shared address, which the successor then accepts; check that path promotes nothing and respawns nothing.
   4. The CLI's successorRedirect and Emacs's successor link are removed once nothing dials a private address.
      - Done for the CLI: every verb dials the shared address and follows no refusal (the unary redirect, the test run's and the redundancy measurement's resends are gone).
-     - Emacs's successor link stays: on the shared address the primary's end redials the same address as a pending successor (`agent-repl-link--shared-reconnect`), and its acceptance is the promotion.
-     - The webapp's move notice stays: Emacs reloads the page at the primary's shared address once the adopt lands (`agent-repl-host--handover-reload-webview`), so the quiesced page is replaced, never redialed.
+     - Emacs's successor link stays: on the shared address the primary's end redials the same address as a pending successor (`zettel-workspace-link--shared-reconnect`), and its acceptance is the promotion.
+     - The webapp's move notice stays: Emacs reloads the page at the primary's shared address once the adopt lands (`zettel-host--handover-reload-webview`), so the quiesced page is replaced, never redialed.
   5. e2e: `TestEmacsHandoverTransfersAtFreeness` and the rollout e2e run against a holder, so a handover is proved end to end on the shared address.
 
 ## The transition onto the holders (owner ruling, 2026-11-18)
 
-- agent-repl brings a socket holder up itself, so no machine is left without one; the check is cheap, the install rare.
+- Zettel brings a socket holder up itself, so no machine is left without one; the check is cheap, the install rare.
   - The check is one probe of the holder's control socket (sockethold.Probe: an empty request answered StatusOK, within sockethold.TakeBound). A control socket nothing serves is sockethold.ErrNoHolder.
   - Only then does the installer run, `bin/requirements.sh ensure-holder ID`, which leaves a loaded, current holder alone (daemon/internal/holderensure, bounded by InstallBound).
-  - agent-repl installs only the holders its requirements declare (holderensure.Declared reads the root manifest and its includes).
+  - Zettel installs only the holders its requirements declare (holderensure.Declared reads the root manifest and its includes).
 - The daemon takes the holder its requirement declares (socket-holder-daemon) unless `--holder` names another, so a successor spawned from an incumbent's argv that predates the flag still reaches it. Emacs passes no `--holder`. The daemon ensures its holder before the take.
 - The store takes its sockets from the declared holder that holds its socket (holderensure.HolderOfSocket). The deploy ensures that holder before the store starts or restarts.
 - Every service restart runs the definition its requirements render now: the definition is rewritten (define-service), and a changed one is reloaded (launchd bootout and bootstrap; systemd daemon-reload and restart) instead of restarted in place. So the store moves onto its holder at its next restart, never only at the next install.

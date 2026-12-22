@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/testrun/testenv"
+	"zettel/testrun/testenv"
 )
 
 // phaseLog records each phase handed to it, or answers err.

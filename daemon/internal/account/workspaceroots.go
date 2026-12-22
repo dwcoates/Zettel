@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 // WorkspaceConfigDirs answers the account root a workspace's headless calls

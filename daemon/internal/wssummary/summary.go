@@ -1,9 +1,9 @@
 // Package wssummary keeps the workspace summary the topbar draws: the long
 // summary of two to four sentences and the one imperative sentence distilled
 // from it that a workspace's own agent sets to state its task
-// (agentrepl.v1.SetWorkspaceSummary). It keeps the workspace's ACTIVITY too:
+// (zettel.v1.SetWorkspaceSummary). It keeps the workspace's ACTIVITY too:
 // the summary at turn resolution, the one short sentence the agent sets to
-// say what its last turn did (agentrepl.v1.SetWorkspaceActivity), which the
+// say what its last turn did (zettel.v1.SetWorkspaceActivity), which the
 // settled footer draws and its status reads answer (activity.go). Both are dropped at a
 // /clear.
 //
@@ -25,11 +25,11 @@ import (
 	"fmt"
 	"strings"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/textline"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/prompts"
+	"zettel/internal/textline"
+	"zettel/internal/wsm"
 )
 
 // BriefOwed is the note a prompt to a workspace with no summary closes with.

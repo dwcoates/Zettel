@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/reposcans/internal/sourcescan"
 )
 
 // integrationHarnessDir is the package these rules hold, under the daemon module's root.
@@ -50,7 +50,7 @@ func TestEveryDaemonKeepsItsFailureLogsThroughOneHelper(t *testing.T) {
 
 func TestNoTestSetsTheRetiredTestAllVariable(t *testing.T) {
 	sourcescan.InPackage(t, integrationHarnessDir)
-	// Arrange: the daemon no longer reads AGENT_REPL_TEST_ALL_SCRIPT; a merge
+	// Arrange: the daemon no longer reads ZETTEL_TEST_ALL_SCRIPT; a merge
 	// gate runs the script checked in to the tree it tests
 	// (Repo.TestAllScript), so a test still setting it would set nothing.
 	var files []string
@@ -72,7 +72,7 @@ func TestNoTestSetsTheRetiredTestAllVariable(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
 		}
-		if strings.Contains(string(body), "AGENT_REPL_TEST_ALL"+"_SCRIPT") {
+		if strings.Contains(string(body), "ZETTEL_TEST_ALL"+"_SCRIPT") {
 			offenders = append(offenders, file)
 		}
 	}
@@ -160,7 +160,7 @@ var suiteWallBound = regexp.MustCompile(`context\.WithTimeout\(|context\.WithDea
 // right clock for it.
 var wallBoundAllowed = map[string]map[string]string{
 	"harness/daemon.go": {
-		`AGENT_REPL_LOG_LEVEL_UNTIL=%d", time.Now().Add(5*time.Minute)`:            "an instant handed to the daemon as configuration, not a bound on a wait",
+		`ZETTEL_LOG_LEVEL_UNTIL=%d", time.Now().Add(5*time.Minute)`:                "an instant handed to the daemon as configuration, not a bound on a wait",
 		`ctx, cancel := context.WithTimeout(context.Background(), DefaultTimeout)`: "the coverage-only stand-down of strays, best effort and reporting nothing; a stray launchd has adopted is outside this binary's process tree",
 	},
 	"harness/procstate.go": {
@@ -461,7 +461,7 @@ func TestEveryDaemonTestHolderIsHoldtests(t *testing.T) {
 		dir  string
 	}{
 		{name: "the integration harness", dir: "."},
-		{name: "the command's tests", dir: "../../cmd/agent-repld"},
+		{name: "the command's tests", dir: "../../cmd/zettel"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

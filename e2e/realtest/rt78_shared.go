@@ -354,7 +354,7 @@ func rt78ProcessAlive(ctx context.Context, pid string) bool {
 // Realtest 7 has to give a workspace a conversation before it can fork one,
 // because the daemon refuses a fork whose parent has none
 // (`fork_parent_has_no_conversation`), and submitting a prompt is what reaches
-// the vendor. That used to demand AGENT_REPL_FAKE_SHIMS=1 on the Emacs process
+// the vendor. That used to demand ZETTEL_FAKE_SHIMS=1 on the Emacs process
 // beside the vendor guard, stated with `open --env`, because a guarded daemon
 // REFUSED the shim spawn outright and a real-vendor shim would have thrown at
 // `createRealQuery`.

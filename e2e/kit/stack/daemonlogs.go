@@ -1,11 +1,11 @@
 package stack
 
 import (
-	"agent-repld/integration/harness"
 	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
+	"zettel/integration/harness"
 )
 
 // The daemon's own idle-sweep log operation and the two message strings this

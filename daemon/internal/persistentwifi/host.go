@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"agent-repld/internal/kernelevent"
+	"zettel/internal/kernelevent"
 )
 
 // THE HOST'S STANDING IS HEARD, NEVER RE-READ ON A BEAT (owner ruling,
@@ -17,7 +17,7 @@ import (
 //   - the mode: `pmset` writes the power settings into the power-management
 //     preference files, which the kernel follows (PowerChanges).
 //
-// Each change reads the standing at once, so a change made outside agent-repl
+// Each change reads the standing at once, so a change made outside Zettel
 // reaches the topbar as it happens rather than within a cadence, and a lost
 // network is answered by the Wi-Fi failover the moment it is lost.
 

@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/clock/clocktest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/powerlabels"
-	"agent-repld/internal/powerlabels/powerlabelstest"
-	"agent-repld/internal/restarttiming"
+	"zettel/internal/clock/clocktest"
+	"zettel/internal/dlog"
+	"zettel/internal/powerlabels"
+	"zettel/internal/powerlabels/powerlabelstest"
+	"zettel/internal/restarttiming"
 )
 
 var windowEpoch = time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)

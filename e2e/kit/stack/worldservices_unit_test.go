@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 
-	"agentrepl/testrun/testenv"
+	"zettel/testrun/testenv"
 )
 
 // exitedProcess is a processExit for a process that has already left.

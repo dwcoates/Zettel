@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 func TestDo(t *testing.T) {

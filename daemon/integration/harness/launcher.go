@@ -18,10 +18,10 @@ import (
 
 	"google.golang.org/protobuf/encoding/protodelim"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	launcherv1 "agentrepl/proto/launcher/v1"
+	launcherv1 "zettel/proto/launcher/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agentrepl/logging/buildreport"
+	"zettel/logging/buildreport"
 )
 
 // fakeLauncherExecutable is the bytes the fake deploy build stages as the
@@ -45,13 +45,13 @@ var FakeLauncherBuild = func() string {
 // outlives every daemon: a daemon standing down, and both daemons of a
 // handover, post to it like a serving one.
 type FakeLauncher struct {
-	// Socket is the socket it accepts on (AGENT_REPL_LAUNCHER_SOCKET).
+	// Socket is the socket it accepts on (ZETTEL_LAUNCHER_SOCKET).
 	Socket string
 
 	ln net.Listener
 
 	mu      sync.Mutex
-	banners []*agentreplv1.DesktopBanner
+	banners []*zettelv1.DesktopBanner
 }
 
 // Close stops accepting. It is safe to call twice.
@@ -111,8 +111,8 @@ func (l *FakeLauncher) serve(t testing.TB, conn net.Conn) {
 	l.banners = append(l.banners, req.GetBanner())
 	l.mu.Unlock()
 	if _, err := protodelim.MarshalTo(conn, &launcherv1.PostBannerResponse{Result: &launcherv1.PostBannerResponse_Outcome{
-		Outcome: &agentreplv1.DesktopBannerPostOutcome{Outcome: &agentreplv1.DesktopBannerPostOutcome_Posted{
-			Posted: &agentreplv1.DesktopBannerPostOutcomePosted{},
+		Outcome: &zettelv1.DesktopBannerPostOutcome{Outcome: &zettelv1.DesktopBannerPostOutcome_Posted{
+			Posted: &zettelv1.DesktopBannerPostOutcomePosted{},
 		}},
 	}}); err != nil {
 		if daemonHungUp(err) {
@@ -132,14 +132,14 @@ func daemonHungUp(err error) bool {
 }
 
 // Banners answers every banner the launcher was handed, in order.
-func (l *FakeLauncher) Banners() []*agentreplv1.DesktopBanner { return l.BannersFor("") }
+func (l *FakeLauncher) Banners() []*zettelv1.DesktopBanner { return l.BannersFor("") }
 
 // BannersFor answers the banners of GROUP (a workspace's banner group), or
 // every banner when GROUP is empty.
-func (l *FakeLauncher) BannersFor(group string) []*agentreplv1.DesktopBanner {
+func (l *FakeLauncher) BannersFor(group string) []*zettelv1.DesktopBanner {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	var out []*agentreplv1.DesktopBanner
+	var out []*zettelv1.DesktopBanner
 	for _, b := range l.banners {
 		if group == "" || b.GetGroup().GetId() == group {
 			out = append(out, b)
@@ -159,7 +159,7 @@ func (d *Daemon) PostedBanners() [][]string {
 
 // PostedBannersFor answers PostedBanners's words for the banners of one
 // workspace alone, so a case on a shared daemon reads none of another's.
-// Every banner names its workspace's group, "agent-repl:<workspace id>".
+// Every banner names its workspace's group, "zettel:<workspace id>".
 func (d *Daemon) PostedBannersFor(workspaceID string) [][]string {
 	d.t.Helper()
 	return d.postedBanners(bannerGroupPrefix + workspaceID)
@@ -167,7 +167,7 @@ func (d *Daemon) PostedBannersFor(workspaceID string) [][]string {
 
 // bannerGroupPrefix is what the daemon prefixes a workspace's id with to make
 // its banners' group (desktopnotify's bannerGroupPrefix).
-const bannerGroupPrefix = "agent-repl:"
+const bannerGroupPrefix = "zettel:"
 
 // postedBanners answers every banner's words, or only those of GROUP when it
 // is not empty.

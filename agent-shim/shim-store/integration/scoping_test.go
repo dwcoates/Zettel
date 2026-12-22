@@ -9,12 +9,12 @@
 package integration
 
 import (
-	"agentrepl/shim-store/internal/db"
-	"agentrepl/shim-store/internal/testclose"
 	"fmt"
 	"testing"
+	"zettel/shim-store/internal/db"
+	"zettel/shim-store/internal/testclose"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // TestAnUnservedRowBetweenTwoRealRowsNeverAppears: the unserved row sits in the

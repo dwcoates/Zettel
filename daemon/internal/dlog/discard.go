@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"syscall"
 
-	"agentrepl/logging"
+	"zettel/logging"
 )
 
 // DiscardedLog is one log file DiscardWorkspace removed.
@@ -33,7 +33,7 @@ type DiscardReport struct {
 // workspaceLogFamily matches the base of every daemon-written log family of
 // one workspace: the targets createTarget mints under its minted id.
 func workspaceLogFamily(id string) *regexp.Regexp {
-	return regexp.MustCompile(`^agent-repl-` + regexp.QuoteMeta(id) + `-(daemon|shim|webapp|sidecar)-[A-Za-z0-9]+\.log$`)
+	return regexp.MustCompile(`^zettel-` + regexp.QuoteMeta(id) + `-(daemon|shim|webapp|sidecar)-[A-Za-z0-9]+\.log$`)
 }
 
 // DiscardWorkspace implements Surfaces.
@@ -48,7 +48,7 @@ func workspaceLogFamily(id string) *regexp.Regexp {
 // so a judgement reports exactly what a removal would take. Releasing them
 // costs nothing: the workspace's next record opens its sink afresh.
 //
-// EMACS'S OWN FILES (`agent-repl-<id>-emacs-*.log`) ARE NOT TOUCHED: Emacs
+// EMACS'S OWN FILES (`zettel-<id>-emacs-*.log`) ARE NOT TOUCHED: Emacs
 // opens them per write and holds no lock, so nothing can prove them unheld,
 // and Emacs ages them itself (lisp/core.el).
 func (s *surfaces) DiscardWorkspace(dir, id string, judgeOnly bool) (DiscardReport, error) {

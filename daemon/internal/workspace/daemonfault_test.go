@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 const daemonFaultTestOp = "daemon.workspace.daemon_fault_test"

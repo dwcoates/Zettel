@@ -380,7 +380,7 @@ The wire, proposed:
 - A merge queue member is a `frontend.v1.RosterRow` with a queue annotation:
   its word, its place, and whether it offers re-enqueue.
 - A fold request names a workspace, the space's lead. The other targets of
-  `agentrepl.v1.SidebarViewFoldSection`, and `agentrepl.v1.FoldRepositoryRequest`,
+  `zettel.v1.SidebarViewFoldSection`, and `zettel.v1.FoldRepositoryRequest`,
   go away. Narrowing the keys is a new request of the same kind.
 
 The agent API, proposed:
@@ -493,7 +493,7 @@ queue's lines onto the row.
 | storage of the fold | three places: `repositories.folded`, `subsections.folded`, `workspaces.children_folded` |
 | daemon's fold rule | one, for tabs and visibility (`daemon/internal/resolve/sidebar/taborder.go`) |
 | wire, daemon to webapp | three messages: `frontend.v1.RosterRepoSection`, `frontend.v1.RosterSubsection`, `frontend.v1.RosterOpenRow.children_fold` |
-| wire, fold request | one message naming its target, `agentrepl.v1.SidebarViewFoldSection`, beside a second repository-only endpoint, `agentrepl.v1.FoldRepositoryRequest` |
+| wire, fold request | one message naming its target, `zettel.v1.SidebarViewFoldSection`, beside a second repository-only endpoint, `zettel.v1.FoldRepositoryRequest` |
 | webapp | repository and subsection share `webapp/src/sidebar/section-fold.ts`; a parent's children have their own `webapp/src/sidebar/children-fold.ts` |
 | agent API | separate verbs per kind: `workspace subsections` and `place`, parent through `create` and `adopt`, `repository register` |
 | selection | none at any layer |
@@ -572,7 +572,7 @@ Needs stage 1.
 
 - `workspace set WS -parent SPACE` files, moves and adopts. `workspace place`
   and its subsection flags go away, and the filing brief and the
-  `agent-repl-workspaces` skill are rewritten for it.
+  `zettel-workspaces` skill are rewritten for it.
 - A space is addressed by its name, which reaches its lead. `SPC p p` lists
   the repository by its name with a kind mark (B3).
 

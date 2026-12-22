@@ -7,7 +7,7 @@ package store.v1;
 
 import "store/v1/store.proto";
 
-option go_package = "agentrepl/proto/store/v1;storev1";
+option go_package = "zettel/proto/store/v1;storev1";
 
 // One producer's write. The rpc is the envelope: no separate carrier message
 // exists, so the write's shape has exactly one spelling.

@@ -8,8 +8,8 @@ refusal becomes a y/n question, and a yes closes over the work.
 
 ### `force` on the delivered and abandoned arms
 
-- WHAT: `agentrepl.v1.FinishWorkspaceDelivered.force` and
-  `agentrepl.v1.FinishWorkspaceAbandoned.force`, both `bool`, tag 3.
+- WHAT: `zettel.v1.FinishWorkspaceDelivered.force` and
+  `zettel.v1.FinishWorkspaceAbandoned.force`, both `bool`, tag 3.
 - WHY: the daemon's refusals stay as they are, so an agent's or a first ask
   still loses nothing; only the user's confirmed resend destroys work.
 - A bool beside `deparent_children`, since it selects no other data. FALSE is

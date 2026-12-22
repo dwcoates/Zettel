@@ -23,7 +23,7 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // Roots are the two config roots the daemon routes between.

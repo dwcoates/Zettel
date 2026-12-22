@@ -6,14 +6,14 @@ import (
 	"strings"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 )
 
 // A FORK READS ITS INHERITED PAST FROM ITS PARENT'S BOOK. The child's own book
@@ -152,12 +152,12 @@ func forkIndexOf(texts []string, want string) int {
 // forkOf forks the fixture's workspace and answers the child.
 func forkOf(t *testing.T, f *fixture) *workspacev1.WorkspaceRef {
 	t.Helper()
-	resp, err := f.d.Client().CreateWorkspace(f.d.Ctx(), connect.NewRequest(&agentreplv1.CreateWorkspaceRequest{
-		Originator:    &agentreplv1.WorkspaceOriginator{Originator: &agentreplv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &agentreplv1.WorkspaceOriginatorUserOrWorkspace{}}},
+	resp, err := f.d.Client().CreateWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.CreateWorkspaceRequest{
+		Originator:    &zettelv1.WorkspaceOriginator{Originator: &zettelv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &zettelv1.WorkspaceOriginatorUserOrWorkspace{}}},
 		Repository:    createRepositoryRef(t, f.d, f.repo),
 		Requester:     harness.User(),
 		ContextOrigin: harness.Fork(f.ws),
-		Form:          &agentreplv1.CreateWorkspaceRequest_Standard{Standard: &agentreplv1.CreateWorkspaceStandard{Relationship: harness.Child(f.ws)}},
+		Form:          &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{Relationship: harness.Child(f.ws)}},
 	}))
 	if err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("CreateWorkspace(fork) = (%v, %v), want a success", resp, err)

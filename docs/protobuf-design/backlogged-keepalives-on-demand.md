@@ -46,7 +46,7 @@ countdown to it) moves later. Contracts are the owner's standing delegation
     `conversation.v1.SessionCacheLapse` on the session stream once the
     keep-alive's response re-anchors the cache, through the one existing path.
 
-### `agentrepl.v1.SendBackloggedKeepalives`
+### `zettel.v1.SendBackloggedKeepalives`
 
 - WHAT: a daemon-scoped rpc (SIDEBAR section) with an empty request.
   - The daemon reads the backlog (`wsm.Workspace.InBacklog`),
@@ -60,7 +60,7 @@ countdown to it) moves later. Contracts are the owner's standing delegation
   - `not_running` is an answer, not a failure: a backlogged workspace whose lapse
     already came has no session and no cache to keep. A shim answering
     `no_session` maps to it too.
-  - The skip vocabulary is re-spelled in `agentrepl.v1` rather than importing
+  - The skip vocabulary is re-spelled in `zettel.v1` rather than importing
     `shim.v1`, because `shim.v1` is the daemon↔shim boundary only
     (`proto/AGENTS.md`). The daemon owns the one mapping
     (`daemon/internal/cachelapse`), with a test that fails when a shim skip
@@ -73,5 +73,5 @@ countdown to it) moves later. Contracts are the owner's standing delegation
 - Daemon: `cachelapse.Keepalives` gains `Beat`; the Keeper gains the fleet
   fan-out; the server gains the handler and its validation and request log.
 - Emacs: a command on `SPC j R`, its wire verb, and the fake daemon's handler.
-  - Owner ruling, 2026-10-14: `SPC j R` was `agent-repl-reload-config`; reload
+  - Owner ruling, 2026-10-14: `SPC j R` was `zettel-workspace-reload-config`; reload
     moved to `SPC j C-r` so the keep-alive takes the key asked for.

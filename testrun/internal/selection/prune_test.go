@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	testrunv1 "agentrepl/proto/testrun/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agentrepl/testrun/internal/suites"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/suites"
+	"zettel/testrun/roster"
 )
 
 // fakeLister answers listings from fixed tables, counting its vitest calls.
@@ -66,13 +66,13 @@ func (f *fakeLister) HarnessGroups(_ suites.Layout, s roster.Suite) ([]string, e
 func pruneTree(t *testing.T) suites.Layout {
 	t.Helper()
 	repo := t.TempDir()
-	module := filepath.Join(repo, "modules", "app", "agent-repl")
+	module := filepath.Join(repo, "modules", "app", "zettel")
 	files := map[string]string{
 		"daemon/internal/merge/merge_test.go": "package merge\n",
 		"daemon/internal/empty/empty.go":      "package empty\n",
 		"webapp/test/feed.test.ts":            "",
 		"webapp/test/uncollected.test.ts":     "",
-		"lisp/test-agent-repl.el":             `(load (expand-file-name "test-helpers.el" dir)) (load (expand-file-name "test-wire.el" dir))`,
+		"lisp/test-zettel.el":                 `(load (expand-file-name "test-helpers.el" dir)) (load (expand-file-name "test-wire.el" dir))`,
 		"lisp/test-helpers.el":                "",
 		"lisp/test-wire.el":                   "",
 		"lisp/test-orphan.el":                 "",

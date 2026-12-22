@@ -6,12 +6,12 @@ import (
 	"strconv"
 	"time"
 
-	"agentrepl/shim-store/internal/logging"
+	"zettel/shim-store/internal/logging"
 )
 
 // EnvSlowQueryMs is the store's one configuration surface for the slow-query
 // threshold, in milliseconds.
-const EnvSlowQueryMs = "AGENT_REPL_STORE_SLOW_QUERY_MS"
+const EnvSlowQueryMs = "ZETTEL_STORE_SLOW_QUERY_MS"
 
 // DefaultSlowQuery is the duration past which a statement is reported.
 //
@@ -23,8 +23,8 @@ const DefaultSlowQuery = 250 * time.Millisecond
 
 // EnvBulkBaseMs and EnvBulkPerRowMs configure the write_batch bulk budget.
 const (
-	EnvBulkBaseMs   = "AGENT_REPL_STORE_BULK_BASE_MS"
-	EnvBulkPerRowMs = "AGENT_REPL_STORE_BULK_PER_ROW_MS"
+	EnvBulkBaseMs   = "ZETTEL_STORE_BULK_BASE_MS"
+	EnvBulkPerRowMs = "ZETTEL_STORE_BULK_PER_ROW_MS"
 )
 
 // DefaultBulkBase and DefaultBulkPerRow size the write_batch bulk budget, which
@@ -92,7 +92,7 @@ const (
 	// StatementPeerDelivery is the delivery index lookup by delivery id.
 	StatementPeerDelivery = "peer_delivery"
 	// StatementPeerMessageEnds is the count of each end of the cross-session
-	// messages the delivery index holds (agentrepl_peer_messages).
+	// messages the delivery index holds (zettel_peer_messages).
 	StatementPeerMessageEnds = "peer_message_ends"
 	// StatementDetachedWorkByUnit is the shim's detached-work lookup by unit.
 	StatementDetachedWorkByUnit = "detached_work_by_unit"
@@ -111,7 +111,7 @@ const (
 // SlowQueryFromEnv resolves the slow-query threshold from the environment.
 //
 // A malformed or non-positive value is an ERROR, never a silent fall back to
-// the default: an operator who set AGENT_REPL_STORE_SLOW_QUERY_MS=0 meant
+// the default: an operator who set ZETTEL_STORE_SLOW_QUERY_MS=0 meant
 // something by it, and running the shipped quarter second while they believe
 // they changed the knob is the failure a loud refusal exists to prevent.
 func SlowQueryFromEnv() (time.Duration, error) {

@@ -61,8 +61,8 @@ owner was not asked about protobuf shapes.
 
 ### D1 — the held section rides the ROOT feed's own connection
 
-- WHAT: `agentrepl.v1.OpenFeedSuccess` gains the held section (set for the root
-  feed only), and `agentrepl.v1.WatchFeedResponse` gains a held-section frame.
+- WHAT: `zettel.v1.OpenFeedSuccess` gains the held section (set for the root
+  feed only), and `zettel.v1.WatchFeedResponse` gains a held-section frame.
   `WatchDaemonHolds`, its two `WatchPage` multiplex arms, `DaemonHoldTray` and
   `DaemonHoldItem` are retired.
 - WHY: the owner wants one section of the FEED for held items, and a settle
@@ -143,10 +143,10 @@ owner was not asked about protobuf shapes.
   `activity.merge` carries, so one renderer draws both. It is not a whole
   `FeedRow`, because a held item has no order key yet and `FeedRow.order` is
   required on every row.
-- `agentrepl.v1.WatchFeedResponse.held` (tag 4) carries
-  `agentrepl.v1.WatchFeedHeldChange { FeedHeld held; repeated FeedRow rows; }`,
+- `zettel.v1.WatchFeedResponse.held` (tag 4) carries
+  `zettel.v1.WatchFeedHeldChange { FeedHeld held; repeated FeedRow rows; }`,
   declared in the endpoint file because only WatchFeed carries it.
-- `agentrepl.v1.OpenFeedSuccess.held` (tag 3) is set for the root feed only.
+- `zettel.v1.OpenFeedSuccess.held` (tag 3) is set for the root feed only.
 - `WatchDaemonHolds`, `endpoint_watch_daemon_holds.proto`, and the page
   multiplex arms `PageFrame.holds` (7) and `SubscribePageRequest.holds` (8)
   are retired; the tags are reserved.

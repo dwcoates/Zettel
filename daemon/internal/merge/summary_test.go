@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/semver"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/semver"
+	"zettel/internal/wsm"
 )
 
 // summaryOf reads the one queue's summary facts, failing the test on an error.

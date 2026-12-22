@@ -1,7 +1,7 @@
 # Option E: skip a system's unit and integration suites when their inputs are unchanged
 
-Workspace `test-suite-skip-hdv`, a child of `agent-repl-test-slimming` (the
-owner's program to make the agent-repl suites cheaper and faster without
+Workspace `test-suite-skip-hdv`, a child of `zettel-test-slimming` (the
+owner's program to make the Zettel suites cheaper and faster without
 losing coverage). Branch `test-suite-skip-hdv`.
 
 ## What was built
@@ -10,7 +10,7 @@ Every run (`bin/test-all.sh`, the merge gate, a development run) now skips a
 KEYED suite whose exact inputs an earlier run passed whole, and says so:
 
 ```text
-[agent-repl-tests] daemon: reused a green run (inputs f08c8dfa2ea5, passed 2026-10-15 00:19 on test-suite-skip-hdv 77ace18934 with uncommitted changes)
+[zettel-tests] daemon: reused a green run (inputs f08c8dfa2ea5, passed 2026-10-15 00:19 on test-suite-skip-hdv 77ace18934 with uncommitted changes)
 ```
 
 - **The key is content.** `testrun/internal/reuse` hashes the following:

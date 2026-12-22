@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
 )
 
 // A CHAT THREAD'S NAME IS ITS FIRST QUESTION'S ABBREVIATION (owner ruling,

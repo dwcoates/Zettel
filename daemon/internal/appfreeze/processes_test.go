@@ -9,7 +9,7 @@ import (
 	"sort"
 	"testing"
 
-	"agentrepl/logging/procstat"
+	"zettel/logging/procstat"
 )
 
 type fakeRunner struct {

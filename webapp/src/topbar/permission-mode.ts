@@ -16,7 +16,7 @@
 import { createControl, type Control } from "../control.js";
 import {
   SetPermissionModeResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_permission_mode_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_set_permission_mode_pb";
 import type {
   TopbarPermissionModeOption,
   TopbarPermissionModePicker,

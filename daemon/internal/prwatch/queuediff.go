@@ -5,7 +5,7 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 )
 
 // prQueueSnapshot is a pull request's way through its merge queue, as one

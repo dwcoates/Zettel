@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"strings"
 
-	"agentrepl/testrun/emacsapp"
+	"zettel/testrun/emacsapp"
 )
 
 // THE RUNNER SETS ITS OWN PATH. A run inherits whatever PATH started it (the

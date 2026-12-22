@@ -10,21 +10,21 @@ import (
 	"fmt"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // Reporter answers the two health verbs and records faults.
 type Reporter interface {
 	// Daemon answers DaemonHealth. An unhealthy daemon answers; it does not
 	// error.
-	Daemon(ctx context.Context) (*agentreplv1.DaemonHealthResponse, error)
+	Daemon(ctx context.Context) (*zettelv1.DaemonHealthResponse, error)
 	// Session answers SessionHealth for one workspace. An unhealthy or absent
 	// session answers; it does not error.
-	Session(ctx context.Context, ws ids.WorkspaceID) (*agentreplv1.SessionHealthResponse, error)
+	Session(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.SessionHealthResponse, error)
 	// OpenFault records a fault and returns its id. Faults stay open until
 	// they are explicitly closed.
 	OpenFault(ctx context.Context, f wsm.Fault) (ids.FaultID, error)

@@ -7,15 +7,15 @@ import (
 	"slices"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/bringup"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycle/remote"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/internal/bringup"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/lifecycle/remote"
+	"zettel/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // This file is the daemon's keep-alive drive (owner ruling, 2026-10-26). A
@@ -534,8 +534,8 @@ func (k *Keeper) sendBeat(ctx context.Context, ws ids.WorkspaceID, now time.Time
 		log.Info(opDrive, "the cache had already lapsed; no keep-alive is sent until a turn moves its clock",
 			dlog.Merge(fields, dlog.Context{"lapsed_at_ms": lapsed.UnixMilli()}))
 		k.missed(ctx, log, ws, due, lapsed)
-		k.keepLiveFailed(ws, "cache_lapsed", &agentreplv1.KeepLiveWorkspaceError{Cause: &agentreplv1.KeepLiveWorkspaceError_CacheLapsed{
-			CacheLapsed: &agentreplv1.KeepLiveWorkspaceCacheLapsed{LapsedAtMs: lapsed.UnixMilli()},
+		k.keepLiveFailed(ws, "cache_lapsed", &zettelv1.KeepLiveWorkspaceError{Cause: &zettelv1.KeepLiveWorkspaceError_CacheLapsed{
+			CacheLapsed: &zettelv1.KeepLiveWorkspaceCacheLapsed{LapsedAtMs: lapsed.UnixMilli()},
 		}}, false)
 		if k.markCold(ctx, ws, "the shim judged the cache lapsed") != nil {
 			// UNMARKED, the beat would be asked again at once and judged lapsed

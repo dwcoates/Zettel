@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"agent-repld/internal/wsm"
+	"zettel/internal/wsm"
 )
 
 // A Site is one log site at one level, as it fired in a window.

@@ -14,22 +14,22 @@ import (
 	"sync"
 	"time"
 
-	testrunv1 "agentrepl/proto/testrun/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
-	"agentrepl/testrun/internal/cores"
-	"agentrepl/testrun/internal/cover"
-	"agentrepl/testrun/internal/events"
-	"agentrepl/testrun/internal/history"
-	"agentrepl/testrun/internal/plan"
-	"agentrepl/testrun/internal/profile"
-	"agentrepl/testrun/internal/protofile"
-	"agentrepl/testrun/internal/ramdisk"
-	"agentrepl/testrun/internal/reuse"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/selection"
-	"agentrepl/testrun/internal/suites"
-	"agentrepl/testrun/internal/testtimes"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/cores"
+	"zettel/testrun/internal/cover"
+	"zettel/testrun/internal/events"
+	"zettel/testrun/internal/history"
+	"zettel/testrun/internal/plan"
+	"zettel/testrun/internal/profile"
+	"zettel/testrun/internal/protofile"
+	"zettel/testrun/internal/ramdisk"
+	"zettel/testrun/internal/reuse"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/selection"
+	"zettel/testrun/internal/suites"
+	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/roster"
 )
 
 // Deps are the run's seams to the outside.
@@ -63,7 +63,7 @@ type Deps struct {
 	Pid int
 	// Reuse cuts each selected suite into its units, decides which an
 	// earlier run's pass covers, confines the rest, and records their
-	// outcomes (agentrepl/testrun/internal/reuse).
+	// outcomes (zettel/testrun/internal/reuse).
 	Reuse Reuser
 	// RunLog is the run's own log file; a coverage run writes its merged
 	// baseline beside it. "" when testrun was started directly.
@@ -389,7 +389,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	// units (the history, the metrics store, the reuse record, the placement
 	// check, the staged timing record) can still fail the run, and a run that
 	// exits 1 must never have said it passed: on 2026-11-14 every merge gate
-	// failed its placement check while `agent-repld test run -every-suite`
+	// failed its placement check while `zettel test run -every-suite`
 	// reported ended passed.
 	code, runFailure := settleRun(ctx, d, a, settleInputs{
 		results: results, suiteResults: inRosterOrder(append(unbuilt, suiteResults...)),
@@ -473,7 +473,7 @@ func settleRun(ctx context.Context, d Deps, a Args, in settleInputs) (int, strin
 }
 
 // repoRoot is the checkout root a module root sits three directories under
-// (modules/app/agent-repl).
+// (modules/app/zettel).
 func repoRoot(moduleRoot string) string {
 	return filepath.Clean(filepath.Join(moduleRoot, "..", "..", ".."))
 }
@@ -784,10 +784,10 @@ func FinishRecord(d Deps, moduleRoot, recordOut string) int {
 // ones it did not select.
 func printClosing(log *run.Log, a Args) {
 	if len(a.Selected) == 0 {
-		log.Infof("all agent-repl test suites passed")
+		log.Infof("all zettel test suites passed")
 		return
 	}
-	log.Infof("selected agent-repl suites passed: %s", strings.Join(a.Selected, " "))
+	log.Infof("selected zettel suites passed: %s", strings.Join(a.Selected, " "))
 	var skipped []string
 	for _, s := range roster.Suites {
 		if !a.Selects(s.Name) {

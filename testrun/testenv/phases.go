@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"syscall"
 
-	"agentrepl/testrun/internal/proctable"
+	"zettel/testrun/internal/proctable"
 )
 
 // PhasesOut names the file a test run gives each Go unit for the CPU its
@@ -14,7 +14,7 @@ import (
 // first test and teardown after its last. The harness appends one line per
 // measurement (RecordPhase) and the runner sums them by phase for the unit
 // (ReadPhases). Unset, nothing is recorded.
-const PhasesOut = "AGENT_REPL_TEST_PHASES_OUT"
+const PhasesOut = "ZETTEL_TEST_PHASES_OUT"
 
 // THE PHASE IS A CLOSED VOCABULARY, the label of the unit's phase series.
 const (

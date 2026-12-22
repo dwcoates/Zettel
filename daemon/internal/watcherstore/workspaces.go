@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // WorkspaceRecord is what the Watcher reads of a workspace in the daemon's

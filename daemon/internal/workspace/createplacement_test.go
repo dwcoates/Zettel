@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/lifecycleconfig"
+	"zettel/internal/wsm"
 )
 
 // placedSpec is a standard create asked for by workspace REQUESTER and filed

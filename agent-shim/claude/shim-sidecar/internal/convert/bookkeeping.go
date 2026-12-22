@@ -48,8 +48,8 @@ package convert
 import (
 	"strings"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // The vendor_specific kinds this file withholds under. Each is a DECLARED

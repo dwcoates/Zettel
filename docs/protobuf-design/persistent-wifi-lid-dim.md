@@ -12,11 +12,11 @@ Design mode: AUTONOMOUS (owner pre-approved contract changes).
 ## Assumptions (step 1)
 
 - Objective: the display follows the lid, not the mode switch, while the mode is on.
-- Built: a lid watcher inside agent-repld (IOKit clamshell interest notification
+- Built: a lid watcher inside zettel (IOKit clamshell interest notification
   through cgo), a durable pre-close brightness, a reconciled display step.
 - Frontend: yes. The topbar's persistent-wifi chip and the Emacs standing
   echo both state the lid.
-- Systems: proto (agentrepl.v1, frontend.v1), daemon (persistentwifi, wsm,
+- Systems: proto (zettel.v1, frontend.v1), daemon (persistentwifi, wsm,
   topbar resolver, composition root), webapp topbar chip, Emacs
   `lisp/persistent-wifi.el`, the integration harness, the e2e Emacs world.
 - Non-additive changes: the display step's two arms change meaning
@@ -25,8 +25,8 @@ Design mode: AUTONOMOUS (owner pre-approved contract changes).
 
 ## Iteration sequence
 
-1. `agentrepl.v1.PersistentWifiState` (the shared standing).
-2. `agentrepl.v1.UpdatePersistentWifiModeDisplay` (the step outcome).
+1. `zettel.v1.PersistentWifiState` (the shared standing).
+2. `zettel.v1.UpdatePersistentWifiModeDisplay` (the step outcome).
 3. `frontend.v1.TopbarPersistentWifi` (the chip).
 
 ## Landed changes
@@ -51,7 +51,7 @@ Consequences:
 - No-lid hosts (desktops) are a real configuration, so `no_lid` is an arm
   rather than a degraded state.
 - The pre-close level persists in the daemon's wsm store (a singleton row),
-  the daemon's one durable store; the mode itself keeps no agent-repl state
+  the daemon's one durable store; the mode itself keeps no Zettel state
   (its truth is `pmset`), so wsm is the only home that survives a restart and
   a handover alike.
 

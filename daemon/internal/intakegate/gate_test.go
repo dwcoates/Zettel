@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 func TestAdmitsAnswersWhetherThisDaemonServes(t *testing.T) {

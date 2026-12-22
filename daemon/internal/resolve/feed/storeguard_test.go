@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/pullrefs"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ids"
+	"zettel/internal/pullrefs"
+	"zettel/internal/wsm"
 )
 
 // THE RESOLVER NEVER HOLDS ITS MUTEX ACROSS A STATE-DATABASE CALL, nor across

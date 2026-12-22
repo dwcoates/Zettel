@@ -2,17 +2,17 @@
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import {
-  TopbarAgentReplSessionSchema,
+  TopbarZettelSessionSchema,
   TopbarConnectivitySchema,
   TopbarSessionBeganEditorStartSchema,
   TopbarSessionBeganLoginSchema,
-  type TopbarAgentReplSession,
+  type TopbarZettelSession,
 } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import {
   SESSION_REVEAL,
-  bindAgentReplSessionReveal,
-  drawAgentReplSession,
+  bindZettelSessionReveal,
+  drawZettelSession,
 } from "../../src/topbar/session.js";
 import { drawTopbarConnectivity } from "../../src/topbar/strip.js";
 import { NOW, appContext, fakeTicker, openPanel, topbarContext } from "./fixtures.js";
@@ -24,8 +24,8 @@ const LOGIN = { case: "login" as const, value: create(TopbarSessionBeganLoginSch
 const EDITOR_START = { case: "editorStart" as const, value: create(TopbarSessionBeganEditorStartSchema, {}) };
 
 /** A session a login began 72 minutes before NOW. */
-function session(overrides: Partial<TopbarAgentReplSession> = {}): TopbarAgentReplSession {
-  const base = create(TopbarAgentReplSessionSchema, {
+function session(overrides: Partial<TopbarZettelSession> = {}): TopbarZettelSession {
+  const base = create(TopbarZettelSessionSchema, {
     startedAtMs: BigInt(NOW - 72 * MINUTE),
     began: { case: "login", value: {} },
   });
@@ -33,12 +33,12 @@ function session(overrides: Partial<TopbarAgentReplSession> = {}): TopbarAgentRe
 }
 
 /** A glyph in a mounted host, its reveal bound, and the host's ticker. */
-function boundGlyph(u: TopbarAgentReplSession | undefined) {
+function boundGlyph(u: TopbarZettelSession | undefined) {
   const ticker = fakeTicker();
   const { host, tc } = topbarContext(appContext({}, undefined, ticker));
   const glyph = drawTopbarConnectivity(create(TopbarConnectivitySchema, { tone: "green", glyph: "●", title: "connected" }));
   host.append(glyph);
-  bindAgentReplSessionReveal(glyph, u, tc);
+  bindZettelSessionReveal(glyph, u, tc);
   return { host, tc, glyph, ticker };
 }
 
@@ -47,7 +47,7 @@ function click(el: Element): void {
   el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 }
 
-describe("bindAgentReplSessionReveal", () => {
+describe("bindZettelSessionReveal", () => {
   it("opens the session dropdown from the glyph", () => {
     // ARRANGE
     const { host, glyph } = boundGlyph(session());
@@ -93,7 +93,7 @@ describe("bindAgentReplSessionReveal", () => {
     const { host, tc, glyph } = boundGlyph(session());
     click(glyph);
     // ACT
-    bindAgentReplSessionReveal(glyph, session({ began: EDITOR_START }), tc);
+    bindZettelSessionReveal(glyph, session({ began: EDITOR_START }), tc);
     tc.reveals.refresh();
     // ASSERT
     expect(openPanel(host)?.querySelector(".topbar-session-duration .topbar-session-label")?.textContent).toBe(
@@ -134,7 +134,7 @@ describe("bindAgentReplSessionReveal", () => {
   });
 });
 
-describe("drawAgentReplSession", () => {
+describe("drawZettelSession", () => {
   it("draws the session's span from its start against the reader's now", () => {
     // ARRANGE
     const { host, glyph } = boundGlyph(session());
@@ -174,20 +174,20 @@ describe("drawAgentReplSession", () => {
     // ARRANGE
     const { tc } = topbarContext();
     // ACT
-    const panel = drawAgentReplSession(session({ began }), tc);
+    const panel = drawZettelSession(session({ began }), tc);
     // ASSERT
     expect(panel.querySelector(".topbar-session-duration .topbar-session-label")?.textContent).toBe(want);
   });
 
   it("carries the cause as a hook", () => {
     const { tc } = topbarContext();
-    const panel = drawAgentReplSession(session({ began: EDITOR_START }), tc);
+    const panel = drawZettelSession(session({ began: EDITOR_START }), tc);
     expect(panel.getAttribute("data-began")).toBe("editorStart");
   });
 
   it("refuses a session naming no cause", () => {
     const { tc } = topbarContext();
-    expect(() => drawAgentReplSession(session({ began: { case: undefined } }), tc)).toThrow(MalformedView);
+    expect(() => drawZettelSession(session({ began: { case: undefined } }), tc)).toThrow(MalformedView);
   });
 
   it("refuses a cause this build cannot draw", () => {
@@ -196,13 +196,13 @@ describe("drawAgentReplSession", () => {
     const future = session();
     (future.began as { case: string }).case = "deploy";
     // ACT / ASSERT
-    expect(() => drawAgentReplSession(future, tc)).toThrow(/TopbarAgentReplSession.began.*deploy/);
+    expect(() => drawZettelSession(future, tc)).toThrow(/TopbarZettelSession.began.*deploy/);
   });
 
   it("refuses a start no clock can hold", () => {
     const { tc } = topbarContext();
     expect(() =>
-      drawAgentReplSession(session({ startedAtMs: BigInt(Number.MAX_SAFE_INTEGER) + 1n }), tc),
+      drawZettelSession(session({ startedAtMs: BigInt(Number.MAX_SAFE_INTEGER) + 1n }), tc),
     ).toThrow(MalformedView);
   });
 });

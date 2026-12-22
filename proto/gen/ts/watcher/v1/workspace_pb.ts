@@ -19,7 +19,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file watcher/v1/workspace.proto.
  */
 export const file_watcher_v1_workspace: GenFile = /*@__PURE__*/
-  fileDesc("Chp3YXRjaGVyL3YxL3dvcmtzcGFjZS5wcm90bxIKd2F0Y2hlci52MSIXCglXb3Jrc3BhY2USCgoCaWQYASABKAkiGAoKUmVwb3NpdG9yeRIKCgJpZBgBIAEoCSIfCg1Xb3Jrc3BhY2VMaWZlEg4KBm51bWJlchgBIAEoBEImWiRhZ2VudHJlcGwvcHJvdG8vd2F0Y2hlci92MTt3YXRjaGVydjFiBnByb3RvMw");
+  fileDesc("Chp3YXRjaGVyL3YxL3dvcmtzcGFjZS5wcm90bxIKd2F0Y2hlci52MSIXCglXb3Jrc3BhY2USCgoCaWQYASABKAkiGAoKUmVwb3NpdG9yeRIKCgJpZBgBIAEoCSIfCg1Xb3Jrc3BhY2VMaWZlEg4KBm51bWJlchgBIAEoBEIjWiF6ZXR0ZWwvcHJvdG8vd2F0Y2hlci92MTt3YXRjaGVydjFiBnByb3RvMw");
 
 /**
  * A workspace, by the daemon-minted id the daemon resolved. Opaque to the

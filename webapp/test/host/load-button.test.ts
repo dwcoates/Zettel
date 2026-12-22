@@ -3,15 +3,15 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { ConnectError, Code, createRouterTransport } from "@connectrpc/connect";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   LoadPageInEditorResponseSchema,
   type LoadPageInEditorRequest,
   type LoadPageInEditorResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_load_page_in_editor_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_load_page_in_editor_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createTicker } from "../../src/clock.js";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { CONTROL_SELECTOR, type Control } from "../../src/control.js";
 import {
   LOAD_BUTTON_LABEL,
@@ -37,7 +37,7 @@ beforeEach(() => {
   asked = [];
   answer = SUCCESS;
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       loadPageInEditor: (req) => {
         asked.push(req);
         return answer();
@@ -45,7 +45,7 @@ beforeEach(() => {
     });
   });
   const ctx = testAppContext({
-    client: createAgentReplClient(transport),
+    client: createZettelClient(transport),
     ticker: createTicker(),
     failures: { report: () => {}, retract: () => {} },
     workspace: create(WorkspaceRefSchema, { id: "webhost", dir: "" }),

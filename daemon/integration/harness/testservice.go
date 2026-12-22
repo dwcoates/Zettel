@@ -14,14 +14,14 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/logging/childgroup"
+	"zettel/logging/childgroup"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/internal/testsclient"
+	"zettel/integration/grantedclock"
+	"zettel/internal/testsclient"
 )
 
 // EVERY DAEMON'S MERGE GATES RUN ON A REAL TEST SERVICE OF ITS TEST, never
-// the owner's (~/.cache/agent-repl/sock/tests.sock): a test daemon pointed at
+// the owner's (~/.cache/zettel/sock/tests.sock): a test daemon pointed at
 // the owner's service would run its scripted gates there.
 //
 // The service is keyed to the STATE ROOT, as the lock directory is
@@ -81,8 +81,8 @@ func ensureTestService(t testing.TB, stateDir, lockDir string) string {
 	cmd := exec.Command(TestServiceBinary(t), "--socket", socket, "--runs", runs, "--log", logPath, "--listen-fd", "3")
 	cmd.ExtraFiles = []*os.File{file}
 	// Its build report goes to the daemons' lock directory, never the
-	// owner's ~/.cache/agent-repl/run.
-	cmd.Env = append(cleanGitEnv(os.Environ()), "AGENT_REPL_LOCK_DIR="+lockDir, testsclient.EnvSocket+"="+socket)
+	// owner's ~/.cache/zettel/run.
+	cmd.Env = append(cleanGitEnv(os.Environ()), "ZETTEL_LOCK_DIR="+lockDir, testsclient.EnvSocket+"="+socket)
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("harness: start the test service: %v", err)

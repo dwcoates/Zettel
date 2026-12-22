@@ -18,7 +18,7 @@
     "result.terminal_reason \"structured_output_retry_exhausted\"",
     "the vendor's retry attempts visible in the stream"
   ],
-  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-turn-stop-max-structured-output-retries-XYZeWr-cwd",
+  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-turn-stop-max-structured-output-retries-XYZeWr-cwd",
   "api_key_source": "none",
   "auth_mode": "config_root",
   "captured_at": "2026-09-01T21:40:13.116Z",

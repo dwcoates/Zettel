@@ -1,13 +1,13 @@
 package sidebar
 
 import (
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // ArrangedRepository is one repository of the arrangement as an agent reads
-// it (agentrepl.v1.GetSidebarArrangement): its entries in walk order.
+// it (zettel.v1.GetSidebarArrangement): its entries in walk order.
 type ArrangedRepository struct {
 	Repository wsm.Repository
 	Entries    []ArrangedEntry

@@ -31,7 +31,7 @@ import {
   type UpdateClassifierPromptRewriteRejected,
   type UpdateClassifierPromptUncommittedChanges,
   type UpdateClassifierPromptUnchanged,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_classifier_prompt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_update_classifier_prompt_pb";
 import type { HeldPrompt } from "../../../proto/gen/ts/frontend/v1/feed_held_pb";
 import { labelledControl, type Control } from "../control.js";
 import { controlPlaneFailed } from "../failure/sink.js";

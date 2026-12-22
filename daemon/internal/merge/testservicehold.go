@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // THE DAEMON'S OWN RESTART OF THE TEST SERVICE TAKES EVERY RUN THE

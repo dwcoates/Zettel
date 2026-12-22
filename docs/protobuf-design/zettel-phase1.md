@@ -1,6 +1,6 @@
 # zettel phase 1: chat threads — protobuf design record
 
-The owner wants agent-repl to also be a general knowledge tool: a chat, in the
+The owner wants Zettel to also be a general knowledge tool: a chat, in the
 style of claude.ai, whose questions and answers land in a knowledge graph
 (zettel). Phase 1 gets chats working locally in Emacs and its xwidget webapp.
 The planning record is `docs/knowledge-graph/PLAN.md`; this file records the
@@ -21,7 +21,7 @@ implementer's call, recorded with its reasoning.
   copies its question and answer, because answers become revisable and store
   entries never change. Nothing in zettel.v1 points into the store for
   content.
-- **The webapp derives nothing** (standing agent-repl rule). Which branch is
+- **The webapp derives nothing** (standing Zettel rule). Which branch is
   shown, sibling labels, which words are marked, which app the sidebar shows:
   all daemon-resolved.
 
@@ -112,7 +112,7 @@ Consequences: threads appear in no repository section, band or tab. The
 thread section is always set (Emacs reads it to pick threads by name and to
 find the most recent).
 
-### 5. `agentrepl.v1` chat verbs
+### 5. `zettel.v1` chat verbs
 
 What: ShowSidebarApp (sidebar), and a CHAT section: CreateThread,
 RequestNewThread, WatchChat, SwitchChatSibling, ReportChatSightings,
@@ -181,7 +181,7 @@ root). The refusal keeps the text in the composer, which says why.
 
 ### 9. zettel in the deploy vocabulary
 
-What: `agentrepl.v1.DeployComponent.DEPLOY_COMPONENT_ZETTEL` and
+What: `zettel.v1.DeployComponent.DEPLOY_COMPONENT_ZETTEL` and
 `frontend.v1.FooterStatusActivityUpdateComponent.zettel`.
 
 Why: zettel is a third launchd service a deploy builds, installs and

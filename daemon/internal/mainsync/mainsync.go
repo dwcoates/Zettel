@@ -5,7 +5,7 @@
 // fast-forward that fails in the index or the worktree (the branch diverged,
 // local changes in the way, git itself failing) is told to the repository's
 // main workspace, as a deferred prompt asking it to repair the checkout
-// (agentrepl/v1/main_sync.proto). A fetch that failed for want of a network
+// (zettel/v1/main_sync.proto). A fetch that failed for want of a network
 // is the sweep's to log, and is told to no workspace.
 //
 // NOTHING ELSE WRITES THE CHECKOUT WHILE IT IS FAST-FORWARDED, BY
@@ -32,21 +32,21 @@ import (
 	"strings"
 	"sync"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/briefprompt"
-	"agent-repld/internal/clock"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/intakegate"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/repodivergence"
-	"agent-repld/internal/wsm"
+	"zettel/internal/briefprompt"
+	"zettel/internal/clock"
+	"zettel/internal/dlog"
+	"zettel/internal/gitclient"
+	"zettel/internal/ids"
+	"zettel/internal/intakegate"
+	"zettel/internal/merge"
+	"zettel/internal/prompthandler"
+	"zettel/internal/promptqueue"
+	"zettel/internal/repodivergence"
+	"zettel/internal/wsm"
 )
 
 // The operations this package records under.
@@ -209,7 +209,7 @@ func (s *Syncer) Sync(ctx context.Context, prompts prompthandler.Submitter, repo
 		s.deps.Log.Info(opSync, "the upstream could not be resolved; the next sweep tries again", dlog.WithCause(fields, err))
 		return
 	}
-	failure := &agentreplv1.MainSyncFailure{Repository: &workspacev1.RepositoryRef{Id: string(repo.ID), Dir: repo.Dir},
+	failure := &zettelv1.MainSyncFailure{Repository: &workspacev1.RepositoryRef{Id: string(repo.ID), Dir: repo.Dir},
 		Branch: m.Branch, Upstream: m.Upstream, LocalSha: local, UpstreamSha: upstream}
 	fields["local_sha"], fields["upstream_sha"] = local, upstream
 	main, err := s.deps.Store.WorkspaceByDir(ctx, repo.Dir)
@@ -219,7 +219,7 @@ func (s *Syncer) Sync(ctx context.Context, prompts prompthandler.Submitter, repo
 	}
 	fields["workspace"] = string(main.ID)
 	if m.Ahead > 0 {
-		failure.Cause = &agentreplv1.MainSyncFailureCause{Cause: &agentreplv1.MainSyncFailureCause_Diverged{Diverged: &agentreplv1.MainSyncFailureDiverged{
+		failure.Cause = &zettelv1.MainSyncFailureCause{Cause: &zettelv1.MainSyncFailureCause_Diverged{Diverged: &zettelv1.MainSyncFailureDiverged{
 			Ahead: uint32(m.Ahead), Behind: uint32(m.Behind)}}}
 		s.tell(ctx, prompts, main, failure, fields)
 		return
@@ -279,16 +279,16 @@ func (s *Syncer) fastForward(ctx context.Context, main wsm.Workspace, dir, upstr
 
 // causeOf is a failed fast-forward's cause: local changes git refused to
 // overwrite, with the paths it named, or git failing otherwise.
-func causeOf(err error, upstream string) *agentreplv1.MainSyncFailureCause {
+func causeOf(err error, upstream string) *zettelv1.MainSyncFailureCause {
 	var gitErr *gitclient.Error
 	if !errors.As(err, &gitErr) {
-		return &agentreplv1.MainSyncFailureCause{Cause: &agentreplv1.MainSyncFailureCause_GitFailed{GitFailed: &agentreplv1.MainSyncFailureGitFailed{
+		return &zettelv1.MainSyncFailureCause{Cause: &zettelv1.MainSyncFailureCause_GitFailed{GitFailed: &zettelv1.MainSyncFailureGitFailed{
 			Command: "git merge --ff-only " + upstream, ExitStatus: -1, Stderr: err.Error()}}}
 	}
 	if paths := overwrittenPaths(gitErr.Stderr); len(paths) > 0 {
-		return &agentreplv1.MainSyncFailureCause{Cause: &agentreplv1.MainSyncFailureCause_LocalChanges{LocalChanges: &agentreplv1.MainSyncFailureLocalChanges{Paths: paths}}}
+		return &zettelv1.MainSyncFailureCause{Cause: &zettelv1.MainSyncFailureCause_LocalChanges{LocalChanges: &zettelv1.MainSyncFailureLocalChanges{Paths: paths}}}
 	}
-	return &agentreplv1.MainSyncFailureCause{Cause: &agentreplv1.MainSyncFailureCause_GitFailed{GitFailed: &agentreplv1.MainSyncFailureGitFailed{
+	return &zettelv1.MainSyncFailureCause{Cause: &zettelv1.MainSyncFailureCause_GitFailed{GitFailed: &zettelv1.MainSyncFailureGitFailed{
 		Command: "git " + strings.Join(gitErr.Args, " "), ExitStatus: int32(gitErr.ExitCode), Stderr: gitErr.Stderr}}}
 }
 
@@ -312,13 +312,13 @@ func overwrittenPaths(stderr string) []string {
 }
 
 // kindOf names a failure's cause for the told record.
-func kindOf(f *agentreplv1.MainSyncFailure) string {
+func kindOf(f *zettelv1.MainSyncFailure) string {
 	switch f.GetCause().GetCause().(type) {
-	case *agentreplv1.MainSyncFailureCause_Diverged:
+	case *zettelv1.MainSyncFailureCause_Diverged:
 		return "diverged"
-	case *agentreplv1.MainSyncFailureCause_LocalChanges:
+	case *zettelv1.MainSyncFailureCause_LocalChanges:
 		return "local_changes"
-	case *agentreplv1.MainSyncFailureCause_GitFailed:
+	case *zettelv1.MainSyncFailureCause_GitFailed:
 		return "git_failed"
 	}
 	panic(fmt.Sprintf("mainsync: cause %T has no kind", f.GetCause().GetCause()))
@@ -326,7 +326,7 @@ func kindOf(f *agentreplv1.MainSyncFailure) string {
 
 // tell asks MAIN to repair its checkout, once per upstream commit and cause,
 // reopening it first when it is closed.
-func (s *Syncer) tell(ctx context.Context, prompts prompthandler.Submitter, main wsm.Workspace, f *agentreplv1.MainSyncFailure, fields dlog.Context) {
+func (s *Syncer) tell(ctx context.Context, prompts prompthandler.Submitter, main wsm.Workspace, f *zettelv1.MainSyncFailure, fields dlog.Context) {
 	kind := kindOf(f)
 	fields["cause"] = kind
 	repo := ids.RepoID(f.GetRepository().GetId())
@@ -385,16 +385,16 @@ func coldGateDetail(err error) string {
 }
 
 // briefValues are the repair brief's placeholders.
-func briefValues(f *agentreplv1.MainSyncFailure) map[string]string {
+func briefValues(f *zettelv1.MainSyncFailure) map[string]string {
 	var cause string
 	switch c := f.GetCause().GetCause().(type) {
-	case *agentreplv1.MainSyncFailureCause_Diverged:
+	case *zettelv1.MainSyncFailureCause_Diverged:
 		cause = fmt.Sprintf("`%s` has diverged from `%s`: it holds %d commit(s) the upstream lacks, and lacks %d of the upstream's.",
 			f.GetBranch(), f.GetUpstream(), c.Diverged.GetAhead(), c.Diverged.GetBehind())
-	case *agentreplv1.MainSyncFailureCause_LocalChanges:
+	case *zettelv1.MainSyncFailureCause_LocalChanges:
 		cause = "Local changes in the checkout touch files the fast-forward would change, so git refused and changed nothing:\n- `" +
 			strings.Join(c.LocalChanges.GetPaths(), "`\n- `") + "`"
-	case *agentreplv1.MainSyncFailureCause_GitFailed:
+	case *zettelv1.MainSyncFailureCause_GitFailed:
 		cause = fmt.Sprintf("`%s` exited %d:\n~~~text\n%s\n~~~", c.GitFailed.GetCommand(), c.GitFailed.GetExitStatus(), strings.TrimSpace(c.GitFailed.GetStderr()))
 	}
 	return map[string]string{

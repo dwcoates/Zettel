@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/wsm"
 )
 
 // A SHIM COMES BACK AT A BOOT ONLY IF IT WAS UP WHEN THE LAST DAEMON STOPPED

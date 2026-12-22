@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 )
 
 // THE CANONICAL DAEMON AND ITS GROUPS: one daemon per test process, which

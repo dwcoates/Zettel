@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/shimsocket"
+	"zettel/internal/dlog"
+	"zettel/internal/sessionlock"
+	"zettel/internal/shimsocket"
 )
 
 // TestProbeWorkspaceLockRecordsAnOrdinaryProbe pins that the production probe

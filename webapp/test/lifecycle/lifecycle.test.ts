@@ -3,36 +3,36 @@ import { createRevealRelay } from "../../src/lifecycle/reveal-relay.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   AdoptWebWorkspaceErrorSchema,
   AdoptWebWorkspaceResponseSchema,
   WebWorkspacePageSchema,
   type AdoptWebWorkspaceResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_adopt_web_workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_adopt_web_workspace_pb";
 import {
   DaemonShutdownAnnouncedSchema,
   WatchDaemonResponseSchema,
   type DaemonDrainScheduled,
   type DaemonShutdownAnnounced,
   type WatchDaemonResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_daemon_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
 import {
   DaemonDrainScheduledSchema,
   type NewsDigestStanding,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_daemon_pb";
-import { WatchWebWorkspaceResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_web_workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
+import { WatchWebWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_web_workspace_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import {
   OpenExternalResponseSchema,
   type OpenExternalResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_external_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
 import { callUnary } from "../../src/rpc/unary.js";
 import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
 import type { Ticker } from "../../src/clock.js";
 import type { ClientFailureArm, FailureSink } from "../../src/failure/sink.js";
 import type { NewsDigestHandle } from "../../src/news-digest/news-digest.js";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { type AppContext } from "../../src/rpc/context.js";
 import { testAppContext } from "../rpc/app-context.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
@@ -58,7 +58,7 @@ import {
 import type { PromptEcho } from "../../src/prompt-echo.js";
 import { createWorkspaceMove, type WorkspaceMove } from "../../src/footer/moved.js";
 import { createRestartStanding, type RestartStanding } from "../../src/footer/restart-line.js";
-import { WebWorkspaceSessionIdentitySchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_web_workspace_pb";
+import { WebWorkspaceSessionIdentitySchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_web_workspace_pb";
 import { createLogger } from "../../src/log.js";
 import { captureLogRecords, forwardedRecords, recordFor } from "../log-capture.js";
 import { WebappBuildUnknown } from "../../src/webapp-build.js";
@@ -271,7 +271,7 @@ describe("restartingLine", () => {
 
 function restartContext(failures: FailureSink = new RecordingSink()): AppContext {
   return testAppContext({
-    client: createAgentReplClient(createRouterTransport(({ service }) => service(AgentRepl, {}))),
+    client: createZettelClient(createRouterTransport(({ service }) => service(Zettel, {}))),
     workspace: WORKSPACE,
     ticker: fakeTicker(),
     failures,
@@ -416,7 +416,7 @@ function lifecycleClient(script: {
     daemonRequests: [] as Array<{ client: string | undefined }>,
   };
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       watchWebWorkspace: async function* (request) {
         state.webRequests.push({ webappBuild: request.webappBuild });
         for await (const push of script.web?.() ?? []) {
@@ -441,7 +441,7 @@ function lifecycleClient(script: {
       },
     });
   });
-  return { client: createAgentReplClient(transport), state };
+  return { client: createZettelClient(transport), state };
 }
 
 type WatchWebWorkspaceResponseInit =
@@ -451,7 +451,7 @@ type WatchWebWorkspaceResponseInit =
   | {
       push: {
         case: "sessionIdentity";
-        value: { agentReplSessionId: string; claudeSessionId: string };
+        value: { zettelSessionId: string; claudeSessionId: string };
       };
     };
 
@@ -1471,14 +1471,14 @@ describe("adoptAtBoot", () => {
 
   it("fails the boot on a transport failure rather than waiting on nothing", async () => {
     const transport = createRouterTransport(({ service }) => {
-      service(AgentRepl, {
+      service(Zettel, {
         adoptWebWorkspace: () => {
           throw new ConnectError("no route", Code.Unavailable);
         },
       });
     });
     const ctx = testAppContext({
-      client: createAgentReplClient(transport),
+      client: createZettelClient(transport),
       workspace: WORKSPACE,
       ticker: fakeTicker(),
       failures: new RecordingSink(),
@@ -1602,7 +1602,7 @@ describe("startLifecycle: the daemon answering again", () => {
     const restart = createRestartStanding();
     let runs = 0;
     const transport = createRouterTransport(({ service }) => {
-      service(AgentRepl, {
+      service(Zettel, {
         watchWebWorkspace: async function* () {
           await new Promise<never>(() => undefined);
         },
@@ -1627,7 +1627,7 @@ describe("startLifecycle: the daemon answering again", () => {
       });
     });
     const ctx = lifecycleContext(
-      createAgentReplClient(transport),
+      createZettelClient(transport),
       new RecordingSink(),
       fakeTicker(),
     );
@@ -1649,8 +1649,8 @@ describe("startLifecycle: the daemon answering again", () => {
 // joined to a workspace and no further.
 // ---------------------------------------------------------------------------
 
-function identityPush(agentReplSessionId: string, claudeSessionId = "") {
-  return create(WebWorkspaceSessionIdentitySchema, { agentReplSessionId, claudeSessionId });
+function identityPush(zettelSessionId: string, claudeSessionId = "") {
+  return create(WebWorkspaceSessionIdentitySchema, { zettelSessionId, claudeSessionId });
 }
 
 describe("bindSessionIdentity", () => {
@@ -1673,7 +1673,7 @@ describe("bindSessionIdentity", () => {
     // ASSERT
     const records = await forwardedRecords(h);
     const after = recordFor(records, "test.after");
-    expect(after.context).toMatchObject({ agent_repl_session_id: "sess-1" });
+    expect(after.context).toMatchObject({ zettel_session_id: "sess-1" });
   });
 
   it("stamps the vendor conversation the same frame named", async () => {
@@ -1696,7 +1696,7 @@ describe("bindSessionIdentity", () => {
     const records = await forwardedRecords(h);
     // ASSERT
     const before = recordFor(records, "test.before");
-    expect(before.context).not.toHaveProperty("agent_repl_session_id");
+    expect(before.context).not.toHaveProperty("zettel_session_id");
   });
 
   it("rebinds when a rotation mints a new session", async () => {
@@ -1709,7 +1709,7 @@ describe("bindSessionIdentity", () => {
     // ASSERT
     const records = await forwardedRecords(h);
     const rotated = recordFor(records, "test.rotated");
-    expect(rotated.context).toMatchObject({ agent_repl_session_id: "sess-2" });
+    expect(rotated.context).toMatchObject({ zettel_session_id: "sess-2" });
   });
 
   it("drops the identity when the frame names none, rather than keeping the retired one", async () => {
@@ -1722,7 +1722,7 @@ describe("bindSessionIdentity", () => {
     // ASSERT
     const records = await forwardedRecords(h);
     const sessionless = recordFor(records, "test.sessionless");
-    expect(sessionless.context).not.toHaveProperty("agent_repl_session_id");
+    expect(sessionless.context).not.toHaveProperty("zettel_session_id");
   });
 });
 
@@ -1743,7 +1743,7 @@ describe("startLifecycle: the session identity", () => {
         yield {
           push: {
             case: "sessionIdentity",
-            value: { agentReplSessionId: "sess-1", claudeSessionId: "claude-1" },
+            value: { zettelSessionId: "sess-1", claudeSessionId: "claude-1" },
           },
         };
       },
@@ -1757,7 +1757,7 @@ describe("startLifecycle: the session identity", () => {
     h.logger.flush();
     await settle();
     const after = recordFor(h.sent, "test.after-push");
-    expect(after.context).toMatchObject({ agent_repl_session_id: "sess-1" });
+    expect(after.context).toMatchObject({ zettel_session_id: "sess-1" });
     handle.dispose();
   });
 });

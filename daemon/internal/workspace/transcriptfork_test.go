@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/account"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/wsm"
+	"zettel/internal/account"
+	"zettel/internal/dlog"
+	"zettel/internal/shimlife"
+	"zettel/internal/wsm"
 )
 
 // forgottenSession is the vendor session id every transcript fork files.

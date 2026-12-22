@@ -61,7 +61,7 @@ branch into the target as a non-fast-forward merge.
   - Consequences for the contract: a merge request names the requesting
     workspace AND what it merges (its own branch, another workspace's branch,
     a branch that is no workspace, or its own branch already merged upstream).
-  - Reopens: the `agent-repld merge-queue -branch` landing workspace
+  - Reopens: the `zettel merge-queue -branch` landing workspace
     (`merge-queue/<bare>-landing`), which exists only because the queue could
     merge nothing but a workspace.
   - Does not claim: where the rebase's files live. The lead ruled (below)
@@ -76,7 +76,7 @@ branch into the target as a non-fast-forward merge.
 - **The test log is a link (owner, 2026-09-30).** The merge bubble's tests
   tab names the failure log statically and draws it in the link blue;
   clicking it opens the log in Emacs in a split on the right, beside the
-  agent-repl panels.
+  Zettel panels.
 - **The owner pre-authorized every remaining design decision on this change
   (2026-09-30: "everything else you can implement as you see fit").** The
   lead's rulings are recorded below as they are made, each with its reason.
@@ -193,11 +193,11 @@ branch into the target as a non-fast-forward merge.
 - **Decided by** the owner's rulings of 2026-09-29 and 2026-09-30 above,
   with the lead's rulings under the owner's pre-authorization.
 - **What changed, on the wire:**
-  - `agentrepl.v1.MergeWorkspaceRequest.source` names what the requesting
+  - `zettel.v1.MergeWorkspaceRequest.source` names what the requesting
     workspace merges: its own branch (with `keep_open`), another workspace,
     a branch that is no workspace, or its own branch already merged upstream.
     New refusals: `unknown_source_workspace`, `unknown_branch`.
-  - `agentrepl.v1.OpenInEditorRequest` takes a `target` oneof: a workspace
+  - `zettel.v1.OpenInEditorRequest` takes a `target` oneof: a workspace
     file (the old path and line), or a merge test log named by the
     `frontend.v1.FeedMergeTestLogToken` the bubble served. The log lives in
     the daemon's state, outside the worktree, so it is named by token rather
@@ -224,7 +224,7 @@ branch into the target as a non-fast-forward merge.
     popup (`lisp/popup.el`) already opens a right side window at half the
     frame; only the request's target changes.
   - A merge of a branch that is no workspace no longer makes a landing
-    workspace, so `agent-repld merge-queue -branch` and the merge-queue
+    workspace, so `zettel merge-queue -branch` and the merge-queue
     skill send `source.branch` from the calling workspace instead.
   - `fixes` round and `attempt` agree by construction only if the daemon
     uses one bound for both; the daemon states that bound once.
@@ -263,7 +263,7 @@ branch into the target as a non-fast-forward merge.
     runs in the workspace that asked for it".
   - The shutdown drain counts in-flight admission steps under the lock that
     sets `draining` (the race fixed on master first).
-- **The verb and the skill:** `agent-repld merge-queue -own [-keep-open] |
+- **The verb and the skill:** `zettel merge-queue -own [-keep-open] |
   -dir | -branch | -pr-merged` asks from the calling workspace, found as the
   roster row whose worktree holds the cwd. Exits: 0 landed or requested, 5
   failed, 6 refused, 2 verb failure; `-wait` is refused while the requester's

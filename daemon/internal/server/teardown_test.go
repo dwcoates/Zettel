@@ -8,18 +8,18 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/workspace"
+	"zettel/internal/dlog"
+	"zettel/internal/workspace"
 )
 
 // ---- a kill acknowledges at once when the request carries an op_id ----
 
 // receiveProgress reads the next mutation-progress push off STREAM.
-func receiveProgress(t *testing.T, stream *connect.ServerStreamForClient[agentreplv1.WatchDaemonResponse]) *agentreplv1.WorkspaceMutationProgress {
+func receiveProgress(t *testing.T, stream *connect.ServerStreamForClient[zettelv1.WatchDaemonResponse]) *zettelv1.WorkspaceMutationProgress {
 	t.Helper()
-	return receivePush(t, stream, "mutation progress", (*agentreplv1.WatchDaemonResponse).GetMutationProgress)
+	return receivePush(t, stream, "mutation progress", (*zettelv1.WatchDaemonResponse).GetMutationProgress)
 }
 
 // hasRecordAt reports whether LOG holds a record at LEVEL for OPERATION.
@@ -48,7 +48,7 @@ func TestAKillWithAnOpIDIsAcceptedAndItsEndPushed(t *testing.T) {
 
 			// Act.
 			resp, err := h.Client.KillWorkspace(context.Background(),
-				connect.NewRequest(&agentreplv1.KillWorkspaceRequest{Workspace: ref(), OpId: proto.String("op-kill")}))
+				connect.NewRequest(&zettelv1.KillWorkspaceRequest{Workspace: ref(), OpId: proto.String("op-kill")}))
 
 			// Assert.
 			if err != nil {
@@ -86,7 +86,7 @@ func TestAnAcceptedTeardownOutlivesTheRequestThatAcceptedIt(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.KillWorkspace(reqCtx,
-		connect.NewRequest(&agentreplv1.KillWorkspaceRequest{Workspace: ref(), OpId: proto.String("op-kill")}))
+		connect.NewRequest(&zettelv1.KillWorkspaceRequest{Workspace: ref(), OpId: proto.String("op-kill")}))
 	if err != nil || resp.Msg.GetAccepted() == nil {
 		t.Fatalf("KillWorkspace = (%v, %v), want accepted", resp, err)
 	}
@@ -107,7 +107,7 @@ func TestARefusedFastHalfIsAnsweredOnTheRPC(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.KillWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.KillWorkspaceRequest{Workspace: ref(), OpId: proto.String("op-kill")}))
+		connect.NewRequest(&zettelv1.KillWorkspaceRequest{Workspace: ref(), OpId: proto.String("op-kill")}))
 
 	// Assert.
 	if err != nil {
@@ -140,7 +140,7 @@ func TestAKillWithoutAnOpIDAnswersOnceTheTeardownIsDone(t *testing.T) {
 
 			// Act.
 			resp, err := h.Client.KillWorkspace(context.Background(),
-				connect.NewRequest(&agentreplv1.KillWorkspaceRequest{Workspace: ref()}))
+				connect.NewRequest(&zettelv1.KillWorkspaceRequest{Workspace: ref()}))
 
 			// Assert.
 			if tt.wantSuccess {

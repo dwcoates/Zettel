@@ -3,7 +3,7 @@
 On 2026-11-20 an agent switched 37 parked workspaces to sonnet with SetModel;
 each call started the workspace's shim and nothing stood those shims down for
 hours (about 390MB each, 24 idle at once). The owner asked for an agent API
-verb, `agent-repld workspace keep-live WS`, that touches a workspace's session
+verb, `zettel workspace keep-live WS`, that touches a workspace's session
 through the daemon's normal keep-alive subroutine and always ends with the
 shim down again: start it if parked and not cold-gated, send the keep-alive,
 wait for the vendor's ack, stand it down.
@@ -23,7 +23,7 @@ Design ran autonomously (no co-design was asked for).
 
 ## Landed changes
 
-### `agentrepl.v1.KeepLiveWorkspace` (endpoint_keep_live_workspace.proto)
+### `zettel.v1.KeepLiveWorkspace` (endpoint_keep_live_workspace.proto)
 
 - WHAT: a new AGENT API rpc. Request names one `workspace.v1.WorkspaceRef`.
   Success is `beaten` (how the session came up: `started` or `already_up`;
@@ -53,7 +53,7 @@ Design ran autonomously (no co-design was asked for).
 
 ## Measured bounds (2026-11-20)
 
-- Start (restore through the beat going out): `agentrepl_shim_start_seconds`
+- Start (restore through the beat going out): `zettel_shim_start_seconds`
   with `cause="keepalive"`, `outcome="ok"`: p99 7.8s over 1,990 starts in 7
   days, p99.9 27.3s over 30 days. Bound 60s.
 - Ack: the keeper's existing `AnswerBound`, 2m (p99 57s over 2,798

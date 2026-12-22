@@ -8,12 +8,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ids"
+	"zettel/internal/workspace"
+	"zettel/internal/wsm"
 )
 
 // openBound is how long a test waits on one open's next frame: a small
@@ -21,18 +21,18 @@ import (
 const openBound = 5 * time.Second
 
 // noPage and loadingPage build one workspace of an open.
-func noPage(r *workspacev1.WorkspaceRef) *agentreplv1.OpenTabsWorkspace {
-	return &agentreplv1.OpenTabsWorkspace{Workspace: r, Page: &agentreplv1.OpenTabsWorkspace_None{None: &agentreplv1.OpenTabsPageNone{}}}
+func noPage(r *workspacev1.WorkspaceRef) *zettelv1.OpenTabsWorkspace {
+	return &zettelv1.OpenTabsWorkspace{Workspace: r, Page: &zettelv1.OpenTabsWorkspace_None{None: &zettelv1.OpenTabsPageNone{}}}
 }
 
-func loadingPage(r *workspacev1.WorkspaceRef) *agentreplv1.OpenTabsWorkspace {
-	return &agentreplv1.OpenTabsWorkspace{Workspace: r, Page: &agentreplv1.OpenTabsWorkspace_Loading{Loading: &agentreplv1.OpenTabsPageLoading{}}}
+func loadingPage(r *workspacev1.WorkspaceRef) *zettelv1.OpenTabsWorkspace {
+	return &zettelv1.OpenTabsWorkspace{Workspace: r, Page: &zettelv1.OpenTabsWorkspace_Loading{Loading: &zettelv1.OpenTabsPageLoading{}}}
 }
 
 // openTabs opens one OpenTabs stream.
-func openTabs(t *testing.T, h *harness, ctx context.Context, workspaces ...*agentreplv1.OpenTabsWorkspace) *connect.ServerStreamForClient[agentreplv1.OpenTabsResponse] {
+func openTabs(t *testing.T, h *harness, ctx context.Context, workspaces ...*zettelv1.OpenTabsWorkspace) *connect.ServerStreamForClient[zettelv1.OpenTabsResponse] {
 	t.Helper()
-	stream, err := h.Client.OpenTabs(ctx, connect.NewRequest(&agentreplv1.OpenTabsRequest{Workspaces: workspaces}))
+	stream, err := h.Client.OpenTabs(ctx, connect.NewRequest(&zettelv1.OpenTabsRequest{Workspaces: workspaces}))
 	if err != nil {
 		t.Fatalf("OpenTabs: %v", err)
 	}
@@ -40,7 +40,7 @@ func openTabs(t *testing.T, h *harness, ctx context.Context, workspaces ...*agen
 }
 
 // nextOpenFrame reads the open's next frame, failing when the stream ends.
-func nextOpenFrame(t *testing.T, stream *connect.ServerStreamForClient[agentreplv1.OpenTabsResponse]) *agentreplv1.OpenTabsResponse {
+func nextOpenFrame(t *testing.T, stream *connect.ServerStreamForClient[zettelv1.OpenTabsResponse]) *zettelv1.OpenTabsResponse {
 	t.Helper()
 	if !stream.Receive() {
 		t.Fatalf("the open ended early: %v", stream.Err())
@@ -49,7 +49,7 @@ func nextOpenFrame(t *testing.T, stream *connect.ServerStreamForClient[agentrepl
 }
 
 // openedOf reads frames until the first `opened`, answering it.
-func openedOf(t *testing.T, stream *connect.ServerStreamForClient[agentreplv1.OpenTabsResponse]) *agentreplv1.OpenTabsOpened {
+func openedOf(t *testing.T, stream *connect.ServerStreamForClient[zettelv1.OpenTabsResponse]) *zettelv1.OpenTabsOpened {
 	t.Helper()
 	for {
 		if opened := nextOpenFrame(t, stream).GetOpened(); opened != nil {
@@ -59,7 +59,7 @@ func openedOf(t *testing.T, stream *connect.ServerStreamForClient[agentreplv1.Op
 }
 
 // openError answers the error an open ends with before any frame.
-func openError(t *testing.T, h *harness, workspaces ...*agentreplv1.OpenTabsWorkspace) error {
+func openError(t *testing.T, h *harness, workspaces ...*zettelv1.OpenTabsWorkspace) error {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), openBound)
 	defer cancel()
@@ -73,12 +73,12 @@ func openError(t *testing.T, h *harness, workspaces ...*agentreplv1.OpenTabsWork
 func TestOpenTabsRefusesAMalformedRequest(t *testing.T) {
 	cases := []struct {
 		name       string
-		workspaces []*agentreplv1.OpenTabsWorkspace
+		workspaces []*zettelv1.OpenTabsWorkspace
 	}{
 		{name: "no workspace", workspaces: nil},
-		{name: "a workspace with no ref", workspaces: []*agentreplv1.OpenTabsWorkspace{noPage(nil)}},
-		{name: "a workspace with no page arm", workspaces: []*agentreplv1.OpenTabsWorkspace{{Workspace: ref()}}},
-		{name: "a workspace named twice", workspaces: []*agentreplv1.OpenTabsWorkspace{noPage(ref()), noPage(ref())}},
+		{name: "a workspace with no ref", workspaces: []*zettelv1.OpenTabsWorkspace{noPage(nil)}},
+		{name: "a workspace with no page arm", workspaces: []*zettelv1.OpenTabsWorkspace{{Workspace: ref()}}},
+		{name: "a workspace named twice", workspaces: []*zettelv1.OpenTabsWorkspace{noPage(ref()), noPage(ref())}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -100,19 +100,19 @@ func TestOpenTabsRefusesAWorkspaceItWillNotOpen(t *testing.T) {
 	cases := []struct {
 		name    string
 		arrange func(h *harness) *workspacev1.WorkspaceRef
-		want    func(*agentreplv1.OpenTabsOpenedRefused) bool
+		want    func(*zettelv1.OpenTabsOpenedRefused) bool
 	}{
 		{
 			name:    "an unknown workspace",
 			arrange: func(*harness) *workspacev1.WorkspaceRef { return &workspacev1.WorkspaceRef{Id: "nobody"} },
-			want:    func(r *agentreplv1.OpenTabsOpenedRefused) bool { return r.GetUnknownWorkspace() != nil },
+			want:    func(r *zettelv1.OpenTabsOpenedRefused) bool { return r.GetUnknownWorkspace() != nil },
 		},
 		{
 			name: "a ref whose dir disagrees",
 			arrange: func(*harness) *workspacev1.WorkspaceRef {
 				return &workspacev1.WorkspaceRef{Id: string(testWorkspaceID), Dir: "/elsewhere"}
 			},
-			want: func(r *agentreplv1.OpenTabsOpenedRefused) bool {
+			want: func(r *zettelv1.OpenTabsOpenedRefused) bool {
 				return r.GetWorkspaceRefMismatch().GetRegistryDir() == testWorkspaceDir
 			},
 		},
@@ -122,7 +122,7 @@ func TestOpenTabsRefusesAWorkspaceItWillNotOpen(t *testing.T) {
 				h.Ownership.standing = workspace.StandingTransferringAway
 				return ref()
 			},
-			want: func(r *agentreplv1.OpenTabsOpenedRefused) bool {
+			want: func(r *zettelv1.OpenTabsOpenedRefused) bool {
 				return r.GetTransferringAway().GetAddress() == "127.0.0.1:9999"
 			},
 		},
@@ -132,7 +132,7 @@ func TestOpenTabsRefusesAWorkspaceItWillNotOpen(t *testing.T) {
 				h.Ownership.standing = workspace.StandingNotYetAdopted
 				return ref()
 			},
-			want: func(r *agentreplv1.OpenTabsOpenedRefused) bool { return r.GetNotYetAdopted() != nil },
+			want: func(r *zettelv1.OpenTabsOpenedRefused) bool { return r.GetNotYetAdopted() != nil },
 		},
 	}
 	for _, tc := range cases {
@@ -270,12 +270,12 @@ func TestOpenTabsWaitsForTheWorkspacesPageToConnectAndDraw(t *testing.T) {
 	}
 
 	// Act: the page's footer subscription names the workspace, then it draws.
-	subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{
+	subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{
 		Page: "page-1", Subscription: "footer-1",
-		Request: &agentreplv1.SubscribePageRequest_Footer{Footer: &agentreplv1.WatchFooterRequest{Workspace: ref()}},
+		Request: &zettelv1.SubscribePageRequest_Footer{Footer: &zettelv1.WatchFooterRequest{Workspace: ref()}},
 	})
 	connected := nextOpenFrame(t, stream).GetStep().GetPageConnected()
-	if _, err := h.Client.ReportPageDrawn(ctx, connect.NewRequest(&agentreplv1.ReportPageDrawnRequest{Workspace: ref(), Page: "page-1"})); err != nil {
+	if _, err := h.Client.ReportPageDrawn(ctx, connect.NewRequest(&zettelv1.ReportPageDrawnRequest{Workspace: ref(), Page: "page-1"})); err != nil {
 		t.Fatalf("ReportPageDrawn: %v", err)
 	}
 
@@ -297,9 +297,9 @@ func TestATopbarSubscriptionServesItsWorkspace(t *testing.T) {
 	nextOpenFrame(t, stream) // conversation read
 
 	// Act
-	subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{
+	subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{
 		Page: "page-1", Subscription: "topbar-1",
-		Request: &agentreplv1.SubscribePageRequest_Topbar{Topbar: &agentreplv1.WatchTopbarRequest{Workspace: ref()}},
+		Request: &zettelv1.SubscribePageRequest_Topbar{Topbar: &zettelv1.WatchTopbarRequest{Workspace: ref()}},
 	})
 
 	// Assert
@@ -311,14 +311,14 @@ func TestATopbarSubscriptionServesItsWorkspace(t *testing.T) {
 func TestPageSubscriptionWorkspaceNamesOnlyAWorkspacesConversationSurfaces(t *testing.T) {
 	cases := []struct {
 		name string
-		req  *agentreplv1.SubscribePageRequest
+		req  *zettelv1.SubscribePageRequest
 		want bool
 	}{
-		{"web workspace", &agentreplv1.SubscribePageRequest{Request: &agentreplv1.SubscribePageRequest_WebWorkspace{WebWorkspace: &agentreplv1.WatchWebWorkspaceRequest{Workspace: ref()}}}, true},
-		{"topbar", &agentreplv1.SubscribePageRequest{Request: &agentreplv1.SubscribePageRequest_Topbar{Topbar: &agentreplv1.WatchTopbarRequest{Workspace: ref()}}}, true},
-		{"footer", &agentreplv1.SubscribePageRequest{Request: &agentreplv1.SubscribePageRequest_Footer{Footer: &agentreplv1.WatchFooterRequest{Workspace: ref()}}}, true},
-		{"roster", &agentreplv1.SubscribePageRequest{Request: &agentreplv1.SubscribePageRequest_Roster{Roster: &agentreplv1.WatchWorkspaceRosterRequest{}}}, false},
-		{"login terminal", &agentreplv1.SubscribePageRequest{Request: &agentreplv1.SubscribePageRequest_LoginTerminal{LoginTerminal: &agentreplv1.WatchLoginTerminalRequest{Workspace: ref()}}}, false},
+		{"web workspace", &zettelv1.SubscribePageRequest{Request: &zettelv1.SubscribePageRequest_WebWorkspace{WebWorkspace: &zettelv1.WatchWebWorkspaceRequest{Workspace: ref()}}}, true},
+		{"topbar", &zettelv1.SubscribePageRequest{Request: &zettelv1.SubscribePageRequest_Topbar{Topbar: &zettelv1.WatchTopbarRequest{Workspace: ref()}}}, true},
+		{"footer", &zettelv1.SubscribePageRequest{Request: &zettelv1.SubscribePageRequest_Footer{Footer: &zettelv1.WatchFooterRequest{Workspace: ref()}}}, true},
+		{"roster", &zettelv1.SubscribePageRequest{Request: &zettelv1.SubscribePageRequest_Roster{Roster: &zettelv1.WatchWorkspaceRosterRequest{}}}, false},
+		{"login terminal", &zettelv1.SubscribePageRequest{Request: &zettelv1.SubscribePageRequest_LoginTerminal{LoginTerminal: &zettelv1.WatchLoginTerminalRequest{Workspace: ref()}}}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -336,10 +336,10 @@ func TestPageSubscriptionWorkspaceNamesOnlyAWorkspacesConversationSurfaces(t *te
 func TestReportPageDrawnRefusesAMalformedRequest(t *testing.T) {
 	cases := []struct {
 		name string
-		req  *agentreplv1.ReportPageDrawnRequest
+		req  *zettelv1.ReportPageDrawnRequest
 	}{
-		{name: "no workspace", req: &agentreplv1.ReportPageDrawnRequest{Page: "page-1"}},
-		{name: "a blank page", req: &agentreplv1.ReportPageDrawnRequest{Workspace: ref()}},
+		{name: "no workspace", req: &zettelv1.ReportPageDrawnRequest{Page: "page-1"}},
+		{name: "a blank page", req: &zettelv1.ReportPageDrawnRequest{Workspace: ref()}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -361,24 +361,24 @@ func TestReportPageDrawnAnswersItsRefusals(t *testing.T) {
 	cases := []struct {
 		name string
 		ref  *workspacev1.WorkspaceRef
-		want func(*agentreplv1.ReportPageDrawnError) bool
+		want func(*zettelv1.ReportPageDrawnError) bool
 	}{
 		{
 			name: "an unknown workspace",
 			ref:  &workspacev1.WorkspaceRef{Id: "nobody"},
-			want: func(e *agentreplv1.ReportPageDrawnError) bool { return e.GetUnknownWorkspace() != nil },
+			want: func(e *zettelv1.ReportPageDrawnError) bool { return e.GetUnknownWorkspace() != nil },
 		},
 		{
 			name: "a ref whose dir disagrees",
 			ref:  &workspacev1.WorkspaceRef{Id: string(testWorkspaceID), Dir: "/elsewhere"},
-			want: func(e *agentreplv1.ReportPageDrawnError) bool {
+			want: func(e *zettelv1.ReportPageDrawnError) bool {
 				return e.GetWorkspaceRefMismatch().GetRegistryDir() == testWorkspaceDir
 			},
 		},
 		{
 			name: "a page no stream holds",
 			ref:  ref(),
-			want: func(e *agentreplv1.ReportPageDrawnError) bool { return e.GetUnknownPage() != nil },
+			want: func(e *zettelv1.ReportPageDrawnError) bool { return e.GetUnknownPage() != nil },
 		},
 	}
 	for _, tc := range cases {
@@ -387,7 +387,7 @@ func TestReportPageDrawnAnswersItsRefusals(t *testing.T) {
 			h := newHarness(t)
 
 			// Act
-			resp, err := h.Client.ReportPageDrawn(context.Background(), connect.NewRequest(&agentreplv1.ReportPageDrawnRequest{Workspace: tc.ref, Page: "page-1"}))
+			resp, err := h.Client.ReportPageDrawn(context.Background(), connect.NewRequest(&zettelv1.ReportPageDrawnRequest{Workspace: tc.ref, Page: "page-1"}))
 
 			// Assert
 			if err != nil {
@@ -408,7 +408,7 @@ func TestReportPageDrawnRecordsAnAttachedPage(t *testing.T) {
 	attachPageStream(t, h, ctx, "page-1")
 
 	// Act
-	resp, err := h.Client.ReportPageDrawn(ctx, connect.NewRequest(&agentreplv1.ReportPageDrawnRequest{Workspace: ref(), Page: "page-1"}))
+	resp, err := h.Client.ReportPageDrawn(ctx, connect.NewRequest(&zettelv1.ReportPageDrawnRequest{Workspace: ref(), Page: "page-1"}))
 
 	// Assert
 	if err != nil || resp.Msg.GetSuccess() == nil {

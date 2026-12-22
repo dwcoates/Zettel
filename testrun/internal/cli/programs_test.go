@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"agentrepl/testrun/internal/suites"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/suites"
+	"zettel/testrun/roster"
 )
 
 func TestProgramUnitsAreReportedUnderTheirOwnersOrTheFirstConsumer(t *testing.T) {
@@ -16,11 +16,11 @@ func TestProgramUnitsAreReportedUnderTheirOwnersOrTheFirstConsumer(t *testing.T)
 		want    map[string]string
 	}{
 		{name: "an owner in the run takes its program", running: []string{"daemon", "store", "e2e"},
-			want: map[string]string{"program:shim-store": "store", "program:agent-repld": "daemon"}},
+			want: map[string]string{"program:shim-store": "store", "program:zettel": "daemon"}},
 		{name: "an owner outside the run hands it to the first consumer", running: []string{"e2e"},
-			want: map[string]string{"program:shim-store": "e2e", "program:agent-repld": "e2e"}},
+			want: map[string]string{"program:shim-store": "e2e", "program:zettel": "e2e"}},
 		{name: "an owner the run reuses hands it to the first consumer", running: []string{"store", "e2e"},
-			want: map[string]string{"program:shim-store": "store", "program:agent-repld": "e2e"}},
+			want: map[string]string{"program:shim-store": "store", "program:zettel": "e2e"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -29,7 +29,7 @@ func TestProgramUnitsAreReportedUnderTheirOwnersOrTheFirstConsumer(t *testing.T)
 			units := map[string]suites.Units{
 				"daemon": {},
 				"store":  {Programs: []string{"shim-store"}},
-				"e2e":    {Programs: []string{"agent-repld", "shim-store"}},
+				"e2e":    {Programs: []string{"zettel", "shim-store"}},
 			}
 			var selected []roster.Suite
 			var built []suites.Units

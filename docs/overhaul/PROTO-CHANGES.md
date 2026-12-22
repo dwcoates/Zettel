@@ -122,7 +122,7 @@ OWN ACCORD:
   line" while history.proto required it for replay and GetLiveWork's
   live_detached had no other source.
 - Deferred to landing 4: the daemon's derived error arms (every empty
-  `<Rpc>Error` in agentrepl.v1, `transferring_away`, `not_yet_adopted`, the
+  `<Rpc>Error` in zettel.v1, `transferring_away`, `not_yet_adopted`, the
   DaemonFault/SessionFault/HostFault kind oneofs).
 
 ## Landing 4 — overhaul/integration 78479349f (2026-08-29; protos e226e9d4f, 882e1208b, 662bb16ad, 7983d2601, 728c3e016)
@@ -135,7 +135,7 @@ OWN ACCORD:
 - Comment-only: DetachedWorkId carries the MINTING RULE (value == the unit's
   AgentActivityId, i.e. the spawning call's tool_use_id) so a `created`-origin
   monitor/bash/subagent is retired by its own terminal frame.
-- agentrepl.v1 error arms, DERIVED from the daemon lead's refusal-site
+- zettel.v1 error arms, DERIVED from the daemon lead's refusal-site
   batch (settled sites landed as-is; sites still prescribed in unlanded
   briefs landed too, to spare consumers a later re-work — any that end up
   unused get retired): cross-cutting unknown_workspace /
@@ -202,7 +202,7 @@ RULED, no change:
 
 OWN ACCORD (plain-data fields and arms, each with a recorded producer or
 refusal site; raised by the leads' final reports and the daemon handoff):
-- agentrepl SubmitPromptError.bubble_refused (tag 11) = SubmitPromptBubbleRefused
+- zettel SubmitPromptError.bubble_refused (tag 11) = SubmitPromptBubbleRefused
   {detail; kind: not_deliverable (2) | agent_busy (3)} — the shim's refusal of
   a bubble-addressed prompt, relayed by kind (the daemon never judges a
   subagent's turn; why tag 8 retired).
@@ -214,7 +214,7 @@ refusal site; raised by the leads' final reports and the daemon handoff):
   adopting daemon (crash boot, handover) attaches purely. Tag 1 unchanged.
 - shim.v1 UpdateAgentFailure.agent_busy (tag 8, empty) — prompt to a subagent
   whose own turn is running; the daemon relays it as bubble_refused{agent_busy}.
-- agentrepl CloseWorkspaceBlocked gains {bool turn_in_flight=1; uint32
+- zettel CloseWorkspaceBlocked gains {bool turn_in_flight=1; uint32
   live_work=2; uint32 held_prompts=3; bool merge_queued=4; string summary=5}
   — the footer's close-blocked evidence, so a caller with no footer can say why.
 - store.v1 OpenAgentSessionFailure.unknown_agent (tag 5, empty) — a well-formed
@@ -267,13 +267,13 @@ given a frontend surface (owner ruling: "no fast mode").
 - frontend.v1 FeedTurnErrorQueryDied.cause oneof (tags 1-2):
   FeedTurnErrorQueryUnexpectedEof | FeedTurnErrorQueryIteratorFailure —
   mirrors conversation.v1 SessionQueryDied.
-- agentrepl.v1 SetModelError.cold (tag 8) = SetModelCold{} — the shim's
+- zettel.v1 SetModelError.cold (tag 8) = SetModelCold{} — the shim's
   SetSessionModelFailure.cold relayed by name; the remediation menu is the
   cold gate row's (AnswerColdGate). Closes the ERROR-ARMS row.
 
 ## Landing 9 — overhaul/integration (2026-09-03; USER-APPROVED)
 
-- agentrepl.v1 OpenWorkspaceError.vendor_start_failed (tag 8) =
+- zettel.v1 OpenWorkspaceError.vendor_start_failed (tag 8) =
   OpenWorkspaceVendorStartFailed{detail} — the shim's
   StartSessionFailure.vendor_start_failed relayed by name. Previously the
   daemon relayed it through the unlanded-arm convention (failed_precondition
@@ -466,14 +466,14 @@ feed (no change).
 OWNER-DELEGATED LEAD RULING (the project lead ruled this in on the owner's
 behalf).
 
-- agentrepl.v1 WatchWebWorkspaceResponse.push gains `session_identity` (tag 2,
+- zettel.v1 WatchWebWorkspaceResponse.push gains `session_identity` (tag 2,
   WebWorkspaceSessionIdentity), a new message carrying
-  `agent_repl_session_id` (tag 1) and `claude_session_id` (tag 2). Both may be
+  `zettel_session_id` (tag 1) and `claude_session_id` (tag 2). Both may be
   empty: a workspace with no session yet, and a session with no vendor
   conversation yet, are legitimate states.
 
 WHY. Four of the five runtimes stamp a correlation identity on their records —
-the daemon `agent_repl_session_id`, the shim the SDK `request_id`, Emacs
+the daemon `zettel_session_id`, the shim the SDK `request_id`, Emacs
 `claude_session_id` off HostSessionLive, the sidecar its own. The webapp was
 the exception: `bindLogContext` knew only `connection_id`, so a browser-side
 ClientLog record could not be joined to the daemon session it was logged
@@ -482,7 +482,7 @@ session behind it. The webapp logger was already built for this — its
 RuntimeLogContext has both identity fields and `restampRecordIdentity` restamps
 both — and nothing ever bound them.
 
-WHY THIS FRAME. failure.proto states the rule that "an agent-repl session
+WHY THIS FRAME. failure.proto states the rule that "an Zettel session
 identity is a vocabulary a rendering frontend does not have", which bars
 frontend/v1 (the topbar's session line included). WatchWebWorkspace is the
 page's standing, per-workspace, explicitly NOT DRAWN link stream — the
@@ -497,7 +497,7 @@ late subscriber whichever came last. The daemon composes it before subscribing
 republishes the host view, so a restart or a handover that mints a new identity
 is followed rather than remembered from boot.
 
-NO OTHER RUNTIME CHANGES. The daemon already promotes `agent_repl_session_id`
+NO OTHER RUNTIME CHANGES. The daemon already promotes `zettel_session_id`
 and `claude_session_id` out of a forwarded ClientLog record's context into the
 persisted record's own fields (dlog.promote), so the field names the page
 stamps are the ones the other four runtimes are already grepped by.
@@ -610,14 +610,14 @@ clears (selection, and the last open ask settling).
 
 ## Logging plain-data fields (2026-09-10/11)
 
-- agentrepl.v1 ClientLogRecord gains `timestamp` (8, the client's own RFC 3339
+- zettel.v1 ClientLogRecord gains `timestamp` (8, the client's own RFC 3339
   instant; unset = daemon arrival clock), `verbose` (9, the record's own
   verbosity class), and `oneof runtime { webapp = 10; sidecar = 11 }` (which
   client wrote it, so the daemon files it in that runtime's per-workspace
   sink; unset = webapp). Why: every forwarded record persisted with the
   arrival clock and a recomputed class, and `sidecar.log` was never written
   because the daemon hardcoded the webapp.
-- agentrepl.v1 DaemonHealth gains `DaemonIdentity identity` (instance_id, pid,
+- zettel.v1 DaemonHealth gains `DaemonIdentity identity` (instance_id, pid,
   build_sha). Why: Emacs's restart verb answered "completed" on a link cycle
   with no new daemon; completion now requires observing a different instance.
 
@@ -635,7 +635,7 @@ removed or repurposed, and no existing message was reshaped.
 
 ### The five armless session fault kinds
 
-`agentrepl.v1 SessionFault.kind` gains five arms, and `HostFault.kind` gains
+`zettel.v1 SessionFault.kind` gains five arms, and `HostFault.kind` gains
 the SAME five messages, because a session's fault classes do not change
 because the host stream is what reports them:
 
@@ -919,14 +919,14 @@ its line is a shape no re-read will ever observe again.
 
 Claude-Session: https://claude.ai/code/session_01GEXRT62v8zC9WXtBtZBjp4
 
-### `frontend.v1` + `agentrepl.v1` — the account cell's dropdown
+### `frontend.v1` + `zettel.v1` — the account cell's dropdown
 
 `TopbarAccount` gains `repeated TopbarAccountOption options = 3`, with the new
 message `TopbarAccountOption { string config_dir = 1; oneof state {
 TopbarAccountLoggedIn logged_in = 2; TopbarAccountLoggedOut logged_out = 3; }
 bool current = 4; }` — the existing logged-in/out messages reused, the daemon
 composing the list from the account package's known roots. A new unary
-`AgentRepl.SelectAccount` (`endpoint_select_account.proto`: request
+`Zettel.SelectAccount` (`endpoint_select_account.proto`: request
 `{WorkspaceRef workspace, string config_dir}`, success `{bool logged_in}`, and
 an error union carrying `unknown_account` beside the four cross-cutting
 workspace arms every verb carries) switches the workspace's session to a root.
@@ -952,7 +952,7 @@ fixed schema and the vendor's title").
 same day — are REVERSED. Both tags are reserved per the file's retired-tag
 convention and both messages are deleted. No whole-view state may replace,
 suppress or rearrange the strip ever again; the invariant is stated at the top
-of `topbar.proto` and in `modules/app/agent-repl/AGENTS.md`.
+of `topbar.proto` and in `modules/app/zettel/AGENTS.md`.
 
 In their place: `model_selector` (3), `permission_mode_picker` (9) and
 `fast_mode` (10) become `optional` — absent is "no session has stated this",
@@ -1003,7 +1003,7 @@ activity least.
   and stand as the activity line, because the shim answered in every one of
   them and `disconnected` closes the webapp's composer.
 
-### `agentrepl.v1` — endpoint_answer_cold_gate.proto
+### `zettel.v1` — endpoint_answer_cold_gate.proto
 
 - `AnswerColdGateError.reopen_failed` (tag 8, `AnswerColdGateReopenFailed
   { string detail = 1; }`) — the failed re-open is a REFUSAL with an arm, not

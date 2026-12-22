@@ -3,16 +3,16 @@ import { type Control } from "../../../src/control.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { Code } from "@connectrpc/connect";
-import { FinishWorkspaceResponseSchema } from "../../../../proto/gen/ts/agentrepl/v1/endpoint_finish_workspace_pb";
+import { FinishWorkspaceResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
 import {
   SetWorkspaceBackloggedErrorSchema,
   SetWorkspaceBackloggedResponseSchema,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_set_workspace_backlogged_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_backlogged_pb";
 import {
   AnswerColdGateErrorSchema,
   AnswerColdGateResponseSchema,
   type AnswerColdGateResponse,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_answer_cold_gate_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_cold_gate_pb";
 import { SessionCompactScope } from "../../../../proto/gen/ts/conversation/v1/session_pb";
 import {
   FeedColdGateSchema,
@@ -22,7 +22,7 @@ import {
 } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { FailureKind } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
 import { createTicker } from "../../../src/clock.js";
-import type { AgentReplClient } from "../../../src/rpc/client.js";
+import type { ZettelClient } from "../../../src/rpc/client.js";
 import { testAppContext } from "../../rpc/app-context.js";
 import type { RowContext } from "../../../src/feed/renderers.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";
@@ -953,7 +953,7 @@ function unalteredColdGate(answer: AnswerColdGateResponse): {
       ctx: testAppContext({
         client: {
           answerColdGate: () => Promise.resolve(answer),
-        } as unknown as AgentReplClient,
+        } as unknown as ZettelClient,
         workspace: WORKSPACE,
         ticker: createTicker(1000),
         failures,

@@ -1,10 +1,10 @@
 package feed
 
 import (
-	"agent-repld/internal/codespans"
-	"agent-repld/internal/ids"
+	"zettel/internal/codespans"
+	"zettel/internal/ids"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // drawLinks draws every link of PARSED, workspace WS's text: first every link

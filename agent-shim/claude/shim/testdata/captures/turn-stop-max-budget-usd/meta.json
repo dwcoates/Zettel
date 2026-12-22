@@ -16,7 +16,7 @@
   "expect": [
     "result:error_max_budget_usd"
   ],
-  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-turn-stop-max-budget-usd-5RR7lS-cwd",
+  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-turn-stop-max-budget-usd-5RR7lS-cwd",
   "api_key_source": "none",
   "auth_mode": "config_root",
   "captured_at": "2026-09-01T21:36:39.931Z",

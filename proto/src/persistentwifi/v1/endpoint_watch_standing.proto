@@ -7,7 +7,7 @@ package persistentwifi.v1;
 
 import "persistentwifi/v1/standing.proto";
 
-option go_package = "agentrepl/proto/persistentwifi/v1;persistentwifiv1";
+option go_package = "zettel/proto/persistentwifi/v1;persistentwifiv1";
 
 // Opens the standing watch. It carries nothing: the standing is the machine's,
 // never a caller's.

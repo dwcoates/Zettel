@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/promptorigin"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/promptorigin"
+	"zettel/internal/sqlrows"
 )
 
 // A PROMPT DELIVERED ON ARRIVAL IS NEVER HELD (owner ruling, 2026-11-21).

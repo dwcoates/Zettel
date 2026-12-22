@@ -9,10 +9,10 @@ import (
 	"regexp"
 	"sort"
 
-	"agentrepl/logging"
+	"zettel/logging"
 )
 
-// WHERE THE LOGS ARE is settled by modules/app/agent-repl/logging-contract.md,
+// WHERE THE LOGS ARE is settled by modules/app/zettel/logging-contract.md,
 // and this file is nothing but that document's persistence layout read into Go.
 // Nothing here may invent a path. A separate logging track owns the operator's
 // reader (bin/logs.sh, docs/LOGGING.md); the harvester below stays deliberately
@@ -29,7 +29,7 @@ import (
 //   - Each runtime's canonical GLOBAL sink, for records that genuinely have no
 //     workspace: the module's own elisp log, the daemon's `daemon.run.log` with
 //     its rotation siblings, and the store's and sidecar's logs under
-//     ~/.cache/agent-repl/log.
+//     ~/.cache/zettel/log.
 //
 // The per-workspace targets themselves live under ~/.claude-emacs/logs and
 // under the OS temporary directory. They are NOT enumerated: every one of them
@@ -108,10 +108,10 @@ var workspaceSinks = []string{
 type Env struct {
 	// StateDir is ~/.claude-emacs, which holds the daemon's global sink.
 	StateDir string
-	// ModuleLog is the elisp global sink, `agent-repl-log-file-name` in
+	// ModuleLog is the elisp global sink, `zettel-workspace-log-file-name` in
 	// lisp/core.el. Its rotation sibling is `<path>.prev`.
 	ModuleLog string
-	// CacheLogDir is ~/.cache/agent-repl/log: the store's and the sidecar's
+	// CacheLogDir is ~/.cache/zettel/log: the store's and the sidecar's
 	// global sinks, structured and stderr.
 	CacheLogDir string
 	// Workspaces is what the state database holds. Each contributes its five
@@ -123,16 +123,16 @@ type Env struct {
 //
 // The module log resolves the way lisp/core.el resolves it — the durable
 // central sink `logs/emacs.central.log` under the state root, beside the
-// daemon's own run log. Both earlier defaults (`doom-agent-repl.log` at the
+// daemon's own run log. Both earlier defaults (`doom-zettel.log` at the
 // state root, then under the UID-qualified `temporary-file-directory`) are
-// RETIRED and redirected by `agent-repl--normalize-log-file-name`, so files
+// RETIRED and redirected by `zettel-workspace--normalize-log-file-name`, so files
 // still standing at those paths hold only historical records and no run may
 // harvest them.
 func RealEnv(home string, workspaces []Workspace) Env {
 	return Env{
 		StateDir:    filepath.Join(home, ".claude-emacs"),
 		ModuleLog:   filepath.Join(home, ".claude-emacs", "logs", "emacs.central.log"),
-		CacheLogDir: filepath.Join(home, ".cache", "agent-repl", "log"),
+		CacheLogDir: filepath.Join(home, ".cache", "zettel", "log"),
 		Workspaces:  workspaces,
 	}
 }

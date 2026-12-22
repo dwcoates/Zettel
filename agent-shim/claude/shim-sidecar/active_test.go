@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-claude-sidecar/internal/convert"
+	sharedlogging "zettel/logging"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/convert"
 )
 
 // active_test.go — ONLY FILES THAT BELONG TO AN ACTIVE WORKSPACE ARE WATCHED.
@@ -84,7 +84,7 @@ func TestAnExternalSessionsFileIsNotWatched(t *testing.T) {
 
 	// Assert.
 	if _, watched := h.sc.watchers[path]; watched {
-		t.Fatal("a session run outside agent-repl is watched")
+		t.Fatal("a session run outside zettel is watched")
 	}
 }
 

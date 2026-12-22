@@ -13,7 +13,7 @@ import type { LevelWindow } from "../../agent-shim/logging/ts/level-window.js";
 import { mintConnectionId } from "./connection-id.js";
 import { bindLogContext, defaultConsole, ForwardingLogger, setLogger, type ClientLogLevel, type RuntimeLogContext } from "./log.js";
 import { beginPage } from "./page-teardown.js";
-import { createAgentReplClient, type AgentReplClient } from "./rpc/client.js";
+import { createZettelClient, type ZettelClient } from "./rpc/client.js";
 import { clientLogSink, type ClientLogSource } from "./rpc/client-log-sink.js";
 import type { DaemonOrigin } from "./rpc/daemon-origin.js";
 import { createPageTransport, type PageClient } from "./rpc/transport.js";
@@ -32,7 +32,7 @@ export interface PageRuntimeSpec {
   /** The document's live log threshold. */
   readonly level: ClientLogLevel | LevelWindow;
   /** The document's client; one on the page's transport, on the minted connection, when absent. */
-  readonly client?: AgentReplClient;
+  readonly client?: ZettelClient;
   /** Install the document's logger; the page-wide logger slot when absent. */
   readonly installLogger?: (logger: ForwardingLogger) => void;
   /** Told every record written, after the console has it. */
@@ -49,10 +49,10 @@ export interface PageRuntimeSpec {
  * end (page-teardown.ts), which `beginPage` renews, so it must precede the
  * transport. NOTHING HERE LOGS, so it is safe to run before the logger exists.
  */
-export function startPageRuntime(spec: PageRuntimeSpec): { connectionId: string; client: AgentReplClient } {
+export function startPageRuntime(spec: PageRuntimeSpec): { connectionId: string; client: ZettelClient } {
   beginPage();
   const connectionId = mintConnectionId();
-  const client = spec.client ?? createAgentReplClient(createPageTransport(spec.daemon, spec.kind, connectionId));
+  const client = spec.client ?? createZettelClient(createPageTransport(spec.daemon, spec.kind, connectionId));
   bindLogContext({ ...spec.context, connection_id: connectionId });
   installForwardingLogger(() => client, spec.source, spec.level, spec.installLogger ?? setLogger, spec.onRecord);
   return { connectionId, client };
@@ -66,7 +66,7 @@ export function startPageRuntime(spec: PageRuntimeSpec): { connectionId: string;
  * installed.
  */
 export function installForwardingLogger(
-  getClient: () => AgentReplClient,
+  getClient: () => ZettelClient,
   source: ClientLogSource,
   threshold: ClientLogLevel | LevelWindow = "info",
   install: (logger: ForwardingLogger) => void = setLogger,

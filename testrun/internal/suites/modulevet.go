@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"agentrepl/testrun/internal/govet"
-	"agentrepl/testrun/internal/run"
+	"zettel/testrun/internal/govet"
+	"zettel/testrun/internal/run"
 )
 
 // GoVet is one Go module pass's vet (internal/govet): every package of the

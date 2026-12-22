@@ -54,13 +54,13 @@
 package frontendv1
 
 import (
-	v1 "agentrepl/proto/conversation/v1"
-	v11 "agentrepl/proto/workspace/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
+	v11 "zettel/proto/workspace/v1"
 )
 
 const (
@@ -141,7 +141,7 @@ func (x *FeedId) GetValue() string {
 // tail, so a newly arriving row does not pull the viewport
 // off it. A selection that is no longer visible is ended: the webapp reports
 // a selected row that has left the viewport entirely
-// (agentrepl.v1.SelectFeedRowLeftView), and the daemon answers with `none`.
+// (zettel.v1.SelectFeedRowLeftView), and the daemon answers with `none`.
 type FeedSelection struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Which row is selected, if any. Exactly one arm is set on every push.
@@ -598,14 +598,14 @@ type FeedSelectionRowViewport_Hold struct {
 
 type FeedSelectionRowViewport_Reveal struct {
 	// The reader clicked a label this prompt's entry answers
-	// (agentrepl.v1.SelectFeedRowAnswer): center the row, as a step does, and
+	// (zettel.v1.SelectFeedRowAnswer): center the row, as a step does, and
 	// flash the entry answering the label so the reader sees which one.
 	Reveal *FeedSelectionRowViewportReveal `protobuf:"bytes,3,opt,name=reveal,proto3,oneof"`
 }
 
 type FeedSelectionRowViewport_RevealNode struct {
 	// The reader clicked a prompt's entry answering a node of this response's
-	// tree (agentrepl.v1.SelectFeedRowEntry): center the row, as a step does,
+	// tree (zettel.v1.SelectFeedRowEntry): center the row, as a step does,
 	// and box the node with its subtree for as long as this selection stands.
 	RevealNode *FeedSelectionRowViewportRevealNode `protobuf:"bytes,4,opt,name=reveal_node,json=revealNode,proto3,oneof"`
 }
@@ -1115,7 +1115,7 @@ type FeedRow struct {
 	// field of this row, stated on every publication. Two publications of one
 	// row carry equal revisions exactly when they are equal rows, whichever
 	// daemon published them, so a reader that hands back the revision it holds
-	// (agentrepl.v1.FeedResume) is sent the row again only when it changed.
+	// (zettel.v1.FeedResume) is sent the row again only when it changed.
 	// REQUIRED on every row a page or a push carries but a removal, which
 	// states no content. Opaque: echoed, never parsed or compared for order.
 	Revision      *FeedRowRevision `protobuf:"bytes,26,opt,name=revision,proto3,oneof" json:"revision,omitempty"`
@@ -1884,7 +1884,7 @@ func (*FeedTurnEarlierSteps) Descriptor() ([]byte, []int) {
 type FeedRowRemoved struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// PRESENT EXACTLY WHEN THE ROW WAS REMOVED BECAUSE ITS TURN IS BEING ROLLED
-	// BACK (agentrepl.v1.RollBack): withheld when the cut is made, or retired
+	// BACK (zettel.v1.RollBack): withheld when the cut is made, or retired
 	// for good when the rollback settles. The client parks the ROOT feed at its
 	// tail on one, so the reader lands where the conversation now ends (owner
 	// request, 2026-10-20). Every other retirement leaves it UNSET and moves
@@ -2176,7 +2176,7 @@ type FeedPeerMessageFrom struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The name drawn after the arrow, resolved by the daemon. Only a name: never
 	// a socket path, and never the vendor's per-process session suffix for a
-	// sender that is one of agent-repl's own workspaces.
+	// sender that is one of Zettel's own workspaces.
 	Name *FeedPeerMessageFromName `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// WHAT THE NAME NAMES. THE ARM IS HOW FAR THE SENDER IS RESOLVED.
 	//
@@ -2276,14 +2276,14 @@ type isFeedPeerMessageFrom_Sender interface {
 }
 
 type FeedPeerMessageFrom_Workspace struct {
-	// The sender is one of agent-repl's own workspaces, and `name` is its
+	// The sender is one of Zettel's own workspaces, and `name` is its
 	// workspace name, the one the sidebar draws.
 	Workspace *FeedPeerMessageFromWorkspace `protobuf:"bytes,2,opt,name=workspace,proto3,oneof"`
 }
 
 type FeedPeerMessageFrom_Unresolved struct {
-	// No agent-repl workspace is known to have sent the message: the sender is
-	// a session outside agent-repl, or its own record of the send has not
+	// No Zettel workspace is known to have sent the message: the sender is
+	// a session outside Zettel, or its own record of the send has not
 	// landed yet. `name` is the session name the sender gave itself. The
 	// daemon redraws the row in place, as `workspace`, when the sender's
 	// record lands in a workspace.
@@ -2291,7 +2291,7 @@ type FeedPeerMessageFrom_Unresolved struct {
 }
 
 type FeedPeerMessageFrom_Unnamed struct {
-	// No agent-repl workspace is known to have sent the message, and the
+	// No Zettel workspace is known to have sent the message, and the
 	// sender stated no session name, so `name` is the daemon's generic
 	// stand-in for another session.
 	Unnamed *FeedPeerMessageFromUnnamed `protobuf:"bytes,4,opt,name=unnamed,proto3,oneof"`
@@ -2574,7 +2574,7 @@ func (x *FeedPeerMessageFromName) GetText() string {
 	return ""
 }
 
-// The sender is one of agent-repl's workspaces.
+// The sender is one of Zettel's workspaces.
 type FeedPeerMessageFromWorkspace struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -2611,7 +2611,7 @@ func (*FeedPeerMessageFromWorkspace) Descriptor() ([]byte, []int) {
 	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{32}
 }
 
-// No agent-repl workspace is known to have sent the message; the sender is
+// No Zettel workspace is known to have sent the message; the sender is
 // named by its own session name.
 type FeedPeerMessageFromUnresolved struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -2649,7 +2649,7 @@ func (*FeedPeerMessageFromUnresolved) Descriptor() ([]byte, []int) {
 	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{33}
 }
 
-// No agent-repl workspace is known to have sent the message, and it stated no
+// No Zettel workspace is known to have sent the message, and it stated no
 // name.
 type FeedPeerMessageFromUnnamed struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -5889,7 +5889,7 @@ type FeedResponse struct {
 	Answers []*FeedResponseAnswer `protobuf:"bytes,10,rep,name=answers,proto3" json:"answers,omitempty"`
 	// WHERE A REVISION OF THIS FINAL RESPONSE STANDS: the user highlighted words
 	// in it and sent a prompt while they were highlighted, so the daemon asked
-	// for the response rewritten to answer it (agentrepl.v1.SelectResponseText).
+	// for the response rewritten to answer it (zettel.v1.SelectResponseText).
 	// UNSET while no revision is pending and the last one did not fail. The
 	// revised prose itself arrives in the ordinary `success` arm, with a reveal
 	// pace, so the client types out what the revision changed.
@@ -9895,7 +9895,7 @@ type FeedTurnEndedErrored struct {
 	//
 	// ITS FAMILY FOLLOWS THE CAUSE: every cause the vendor ended or refused is a
 	// `vendor_fault` marker; a query death and an agent-process death are an
-	// `agent_repl_fault` marker; a Stop hook that ended the run is `neutral`.
+	// `zettel_fault` marker; a Stop hook that ended the run is `neutral`.
 	Marker        *FeedOutcomeMarker `protobuf:"bytes,25,opt,name=marker,proto3" json:"marker,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -11516,7 +11516,7 @@ func (*FeedTurnEndedInterruptedInterjection) Descriptor() ([]byte, []int) {
 // the SHARED vocabulary (proto/vocab/render-colors.json
 // `feed_outcome_marker` and `feed_outcome_marker_glyphs`): neutral grey for
 // the user's own acts, hooks and a notice on its own, turquoise for a vendor
-// fault, blue for an agent-repl fault. Those are the colors the workspace
+// fault, blue for an Zettel fault. Those are the colors the workspace
 // status takes for the same event, so a card's border always matches the
 // status its event raised. The client holds no table of its own.
 //
@@ -11526,7 +11526,7 @@ func (*FeedTurnEndedInterruptedInterjection) Descriptor() ([]byte, []int) {
 // SOURCE EXISTS: absent is "the daemon has no such fact", never a default.
 type FeedOutcomeMarker struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The short label ("interrupted", "vendor error", "agent-repl", "Stop hook
+	// The short label ("interrupted", "vendor error", "zettel", "Stop hook
 	// ended the run"), drawn verbatim.
 	Label *FeedOutcomeMarkerLabel `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
 	// The detail drawn after the label ("rate limited", "process died"). UNSET
@@ -11539,7 +11539,7 @@ type FeedOutcomeMarker struct {
 	//
 	//	*FeedOutcomeMarker_Neutral
 	//	*FeedOutcomeMarker_VendorFault
-	//	*FeedOutcomeMarker_AgentReplFault
+	//	*FeedOutcomeMarker_ZettelFault
 	Family isFeedOutcomeMarker_Family `protobuf_oneof:"family"`
 	// The VENDOR'S OWN NOTICES about this event, verbatim, oldest first: the
 	// prose the vendor's tooling wrote into the conversation as if the agent
@@ -11623,10 +11623,10 @@ func (x *FeedOutcomeMarker) GetVendorFault() *FeedOutcomeMarkerVendorFault {
 	return nil
 }
 
-func (x *FeedOutcomeMarker) GetAgentReplFault() *FeedOutcomeMarkerAgentReplFault {
+func (x *FeedOutcomeMarker) GetZettelFault() *FeedOutcomeMarkerZettelFault {
 	if x != nil {
-		if x, ok := x.Family.(*FeedOutcomeMarker_AgentReplFault); ok {
-			return x.AgentReplFault
+		if x, ok := x.Family.(*FeedOutcomeMarker_ZettelFault); ok {
+			return x.ZettelFault
 		}
 	}
 	return nil
@@ -11655,18 +11655,18 @@ type FeedOutcomeMarker_VendorFault struct {
 	VendorFault *FeedOutcomeMarkerVendorFault `protobuf:"bytes,4,opt,name=vendor_fault,json=vendorFault,proto3,oneof"`
 }
 
-type FeedOutcomeMarker_AgentReplFault struct {
-	// agent-repl's own machinery died under the work: the vendor query or the
-	// agent process (the workspace status takes an `agent_repl_fault`). Blue;
+type FeedOutcomeMarker_ZettelFault struct {
+	// Zettel's own machinery died under the work: the vendor query or the
+	// agent process (the workspace status takes an `zettel_fault`). Blue;
 	// expands.
-	AgentReplFault *FeedOutcomeMarkerAgentReplFault `protobuf:"bytes,5,opt,name=agent_repl_fault,json=agentReplFault,proto3,oneof"`
+	ZettelFault *FeedOutcomeMarkerZettelFault `protobuf:"bytes,5,opt,name=zettel_fault,json=zettelFault,proto3,oneof"`
 }
 
 func (*FeedOutcomeMarker_Neutral) isFeedOutcomeMarker_Family() {}
 
 func (*FeedOutcomeMarker_VendorFault) isFeedOutcomeMarker_Family() {}
 
-func (*FeedOutcomeMarker_AgentReplFault) isFeedOutcomeMarker_Family() {}
+func (*FeedOutcomeMarker_ZettelFault) isFeedOutcomeMarker_Family() {}
 
 // One vendor notice, folded into a marker.
 type FeedOutcomeNotice struct {
@@ -11891,29 +11891,29 @@ func (x *FeedOutcomeMarkerVendorFault) GetExpansion() *FeedOutcomeVendorFaultExp
 	return nil
 }
 
-// The agent-repl-fault family.
-type FeedOutcomeMarkerAgentReplFault struct {
+// The zettel-fault family.
+type FeedOutcomeMarkerZettelFault struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// What the marker expands to. Always set.
-	Expansion     *FeedOutcomeAgentReplFaultExpansion `protobuf:"bytes,1,opt,name=expansion,proto3" json:"expansion,omitempty"`
+	Expansion     *FeedOutcomeZettelFaultExpansion `protobuf:"bytes,1,opt,name=expansion,proto3" json:"expansion,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *FeedOutcomeMarkerAgentReplFault) Reset() {
-	*x = FeedOutcomeMarkerAgentReplFault{}
+func (x *FeedOutcomeMarkerZettelFault) Reset() {
+	*x = FeedOutcomeMarkerZettelFault{}
 	mi := &file_frontend_v1_feed_proto_msgTypes[180]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *FeedOutcomeMarkerAgentReplFault) String() string {
+func (x *FeedOutcomeMarkerZettelFault) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*FeedOutcomeMarkerAgentReplFault) ProtoMessage() {}
+func (*FeedOutcomeMarkerZettelFault) ProtoMessage() {}
 
-func (x *FeedOutcomeMarkerAgentReplFault) ProtoReflect() protoreflect.Message {
+func (x *FeedOutcomeMarkerZettelFault) ProtoReflect() protoreflect.Message {
 	mi := &file_frontend_v1_feed_proto_msgTypes[180]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -11925,12 +11925,12 @@ func (x *FeedOutcomeMarkerAgentReplFault) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FeedOutcomeMarkerAgentReplFault.ProtoReflect.Descriptor instead.
-func (*FeedOutcomeMarkerAgentReplFault) Descriptor() ([]byte, []int) {
+// Deprecated: Use FeedOutcomeMarkerZettelFault.ProtoReflect.Descriptor instead.
+func (*FeedOutcomeMarkerZettelFault) Descriptor() ([]byte, []int) {
 	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{180}
 }
 
-func (x *FeedOutcomeMarkerAgentReplFault) GetExpansion() *FeedOutcomeAgentReplFaultExpansion {
+func (x *FeedOutcomeMarkerZettelFault) GetExpansion() *FeedOutcomeZettelFaultExpansion {
 	if x != nil {
 		return x.Expansion
 	}
@@ -11972,7 +11972,7 @@ type FeedOutcomeVendorFaultExpansion struct {
 	Account *FeedOutcomeAccount `protobuf:"bytes,7,opt,name=account,proto3,oneof" json:"account,omitempty"`
 	// THE SIGN-IN ACTION, for an account cause (the credential was rejected,
 	// the organization is not allowed). Its click starts the existing login
-	// flow (agentrepl.v1.OpenLogin), the same request the topbar's account cell
+	// flow (zettel.v1.OpenLogin), the same request the topbar's account cell
 	// makes. UNSET for every other cause.
 	SignIn *FeedOutcomeSignIn `protobuf:"bytes,8,opt,name=sign_in,json=signIn,proto3,oneof" json:"sign_in,omitempty"`
 	// THE RESEND ACTION, when the turn produced nothing. UNSET otherwise.
@@ -12074,12 +12074,12 @@ func (x *FeedOutcomeVendorFaultExpansion) GetResend() *FeedOutcomeResend {
 	return nil
 }
 
-// An AGENT-REPL FAULT'S EXPANSION, line by line, top to bottom.
+// An ZETTEL FAULT'S EXPANSION, line by line, top to bottom.
 //
 // NO EXIT CODE, NO PRINTED OUTPUT AND NO "OPEN LOG" LINE: a turn's close
 // carries only how and when it closed, and no request opens a workspace's
 // log, so none of the three has a source.
-type FeedOutcomeAgentReplFaultExpansion struct {
+type FeedOutcomeZettelFaultExpansion struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// When it happened.
 	Time *FeedOutcomeTime `protobuf:"bytes,1,opt,name=time,proto3" json:"time,omitempty"`
@@ -12095,20 +12095,20 @@ type FeedOutcomeAgentReplFaultExpansion struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *FeedOutcomeAgentReplFaultExpansion) Reset() {
-	*x = FeedOutcomeAgentReplFaultExpansion{}
+func (x *FeedOutcomeZettelFaultExpansion) Reset() {
+	*x = FeedOutcomeZettelFaultExpansion{}
 	mi := &file_frontend_v1_feed_proto_msgTypes[182]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *FeedOutcomeAgentReplFaultExpansion) String() string {
+func (x *FeedOutcomeZettelFaultExpansion) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*FeedOutcomeAgentReplFaultExpansion) ProtoMessage() {}
+func (*FeedOutcomeZettelFaultExpansion) ProtoMessage() {}
 
-func (x *FeedOutcomeAgentReplFaultExpansion) ProtoReflect() protoreflect.Message {
+func (x *FeedOutcomeZettelFaultExpansion) ProtoReflect() protoreflect.Message {
 	mi := &file_frontend_v1_feed_proto_msgTypes[182]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -12120,33 +12120,33 @@ func (x *FeedOutcomeAgentReplFaultExpansion) ProtoReflect() protoreflect.Message
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FeedOutcomeAgentReplFaultExpansion.ProtoReflect.Descriptor instead.
-func (*FeedOutcomeAgentReplFaultExpansion) Descriptor() ([]byte, []int) {
+// Deprecated: Use FeedOutcomeZettelFaultExpansion.ProtoReflect.Descriptor instead.
+func (*FeedOutcomeZettelFaultExpansion) Descriptor() ([]byte, []int) {
 	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{182}
 }
 
-func (x *FeedOutcomeAgentReplFaultExpansion) GetTime() *FeedOutcomeTime {
+func (x *FeedOutcomeZettelFaultExpansion) GetTime() *FeedOutcomeTime {
 	if x != nil {
 		return x.Time
 	}
 	return nil
 }
 
-func (x *FeedOutcomeAgentReplFaultExpansion) GetWhatDied() *FeedOutcomeWhatDied {
+func (x *FeedOutcomeZettelFaultExpansion) GetWhatDied() *FeedOutcomeWhatDied {
 	if x != nil {
 		return x.WhatDied
 	}
 	return nil
 }
 
-func (x *FeedOutcomeAgentReplFaultExpansion) GetRestarted() *FeedOutcomeRestarted {
+func (x *FeedOutcomeZettelFaultExpansion) GetRestarted() *FeedOutcomeRestarted {
 	if x != nil {
 		return x.Restarted
 	}
 	return nil
 }
 
-func (x *FeedOutcomeAgentReplFaultExpansion) GetResend() *FeedOutcomeResend {
+func (x *FeedOutcomeZettelFaultExpansion) GetResend() *FeedOutcomeResend {
 	if x != nil {
 		return x.Resend
 	}
@@ -12514,7 +12514,7 @@ func (*FeedOutcomeSignIn) Descriptor() ([]byte, []int) {
 }
 
 // THE RESEND ACTION. Its click submits `said` again through the ordinary
-// submission (agentrepl.v1.SubmitPrompt, origin WEBAPP_CARD_ACTION), so the
+// submission (zettel.v1.SubmitPrompt, origin WEBAPP_CARD_ACTION), so the
 // prompt is held, classified and delivered exactly as a typed one is.
 type FeedOutcomeResend struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -15199,10 +15199,10 @@ func (*FeedShellLostProcessEnded) Descriptor() ([]byte, []int) {
 }
 
 // The consent card: the turn blocked on the user's permission for one gated
-// call. Buttons (allow once / always allow / deny) are agentrepl verbs
+// call. Buttons (allow once / always allow / deny) are zettel verbs
 // echoing this row's FeedId; the card's state change arrives as this row's
 // re-push. A deny WITH A REASON is typed in the editor's composer
-// (agentrepl.v1.SubmitPromptAskAnswered), never on the card.
+// (zettel.v1.SubmitPromptAskAnswered), never on the card.
 type FeedPermission struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The vendor's rendered sentence ("Claude wants to read foo.txt") —
@@ -16018,7 +16018,7 @@ func (*FeedPermissionAbandoned) Descriptor() ([]byte, []int) {
 
 // The question card: the turn blocked on a choice the agent posed — a batch
 // of one to four questions, radios or checkboxes per question. Answers are
-// an agentrepl verb echoing this row's FeedId plus the SERVED VALUES
+// an zettel verb echoing this row's FeedId plus the SERVED VALUES
 // (question text, option labels — the echo-the-value convention); the
 // card's state change arrives as this row's re-push. The free-text "Other"
 // escape is ALWAYS available, whether or not the agent asked for one: it is
@@ -16601,8 +16601,8 @@ func (x *FeedQuestionOptionDescription) GetText() string {
 
 // Open: awaiting the user's choices. THE DAEMON OWNS THE DRAFT: which
 // question is shown and what each has been given so far live daemon-side, so
-// a click on the card (agentrepl.v1.UpdateQuestionDraft) and a typed answer
-// from the editor (agentrepl.v1.SubmitPromptAskAnswered) edit one record. The
+// a click on the card (zettel.v1.UpdateQuestionDraft) and a typed answer
+// from the editor (zettel.v1.SubmitPromptAskAnswered) edit one record. The
 // batch is delivered by the daemon the moment every draft is answered; there
 // is no submit.
 type FeedQuestionOpen struct {
@@ -18215,8 +18215,8 @@ type FeedAgentPromptAddress_Sent struct {
 
 type FeedAgentPromptAddress_Received struct {
 	// It came IN to the agent whose feed draws it: an agent of this session
-	// prompted it, or another agent-repl workspace's agent did through the
-	// agent API (agentrepl.v1.SubmitPromptRequest.sent_by). A message IN from
+	// prompted it, or another Zettel workspace's agent did through the
+	// agent API (zettel.v1.SubmitPromptRequest.sent_by). A message IN from
 	// another Claude session by the vendor's own messaging is a
 	// FeedPeerMessage, never this: it opens no turn, while a prompt does.
 	Received *FeedAgentPromptAddressReceived `protobuf:"bytes,4,opt,name=received,proto3,oneof"`
@@ -18458,8 +18458,8 @@ type FeedAgentPromptAddressReceived_Agent struct {
 }
 
 type FeedAgentPromptAddressReceived_Workspace struct {
-	// Another agent-repl workspace's agent, through the agent API
-	// (`agent-repld workspace prompt`). See FeedAgentPromptAddressWorkspace.
+	// Another Zettel workspace's agent, through the agent API
+	// (`zettel workspace prompt`). See FeedAgentPromptAddressWorkspace.
 	Workspace *FeedAgentPromptAddressWorkspace `protobuf:"bytes,2,opt,name=workspace,proto3,oneof"`
 }
 
@@ -18467,7 +18467,7 @@ func (*FeedAgentPromptAddressReceived_Agent) isFeedAgentPromptAddressReceived_Se
 
 func (*FeedAgentPromptAddressReceived_Workspace) isFeedAgentPromptAddressReceived_Sender() {}
 
-// An agent-repl workspace at the other end: WHAT `name` IS.
+// An Zettel workspace at the other end: WHAT `name` IS.
 type FeedAgentPromptAddressWorkspace struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// THE ARM IS HOW FAR THE WORKSPACE IS NAMED.
@@ -18922,14 +18922,14 @@ type isFeedAgentPromptAddressPeerSession_Recipient interface {
 }
 
 type FeedAgentPromptAddressPeerSession_Workspace struct {
-	// The message reached one of agent-repl's own workspaces, and `name` is
+	// The message reached one of Zettel's own workspaces, and `name` is
 	// its workspace name, the one the sidebar draws.
 	Workspace *FeedAgentPromptAddressPeerSessionWorkspace `protobuf:"bytes,1,opt,name=workspace,proto3,oneof"`
 }
 
 type FeedAgentPromptAddressPeerSession_Unresolved struct {
-	// No agent-repl workspace is known to hold the message: the recipient is
-	// a session outside agent-repl, or its copy has not landed yet. `name` is
+	// No Zettel workspace is known to hold the message: the recipient is
+	// a session outside Zettel, or its copy has not landed yet. `name` is
 	// the address the caller wrote. The daemon redraws the row in place, as
 	// `workspace`, when the recipient's copy lands in a workspace.
 	Unresolved *FeedAgentPromptAddressPeerSessionUnresolved `protobuf:"bytes,2,opt,name=unresolved,proto3,oneof"`
@@ -18940,7 +18940,7 @@ func (*FeedAgentPromptAddressPeerSession_Workspace) isFeedAgentPromptAddressPeer
 func (*FeedAgentPromptAddressPeerSession_Unresolved) isFeedAgentPromptAddressPeerSession_Recipient() {
 }
 
-// The recipient is one of agent-repl's workspaces.
+// The recipient is one of Zettel's workspaces.
 type FeedAgentPromptAddressPeerSessionWorkspace struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -18977,7 +18977,7 @@ func (*FeedAgentPromptAddressPeerSessionWorkspace) Descriptor() ([]byte, []int) 
 	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{297}
 }
 
-// No agent-repl workspace is known to hold the message.
+// No Zettel workspace is known to hold the message.
 type FeedAgentPromptAddressPeerSessionUnresolved struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -20182,7 +20182,7 @@ type FeedContextForked struct {
 	// generation, the grandparent for the next, and so on. The label names it
 	// (`FeedContextForkedSource.name` appears verbatim in the label's text), the
 	// client draws that name in the canonical purple, and a click on it calls
-	// agentrepl.v1.SelectWorkspace with `workspace`. UNSET when the daemon
+	// zettel.v1.SelectWorkspace with `workspace`. UNSET when the daemon
 	// cannot name the workspace (the read is recorded at ERROR): the label then
 	// carries no name and nothing is clickable.
 	Source        *FeedContextForkedSource `protobuf:"bytes,1,opt,name=source,proto3,oneof" json:"source,omitempty"`
@@ -20847,7 +20847,7 @@ func (x *FeedWorktreeBranch) GetText() string {
 // ⑦ A CHILD WORKSPACE'S BUBBLE: the door to a child from the workspace that
 // made it. A BUBBLE ROW, like a subagent's: this message is its HEAD, and its
 // SUB-FEED is the CHILD'S OWN ROOT FEED, opened on the row's own FeedId
-// (agentrepl.v1.OpenFeedRequest.feed) and served from the child's workspace,
+// (zettel.v1.OpenFeedRequest.feed) and served from the child's workspace,
 // never copied into this one. A click on the child's name selects the child.
 //
 //	┌─────────────────────────────────────────────────────────────────────┐
@@ -20874,7 +20874,7 @@ type FeedChild struct {
 	// clock.
 	Head *FeedChildHead `protobuf:"bytes,1,opt,name=head,proto3" json:"head,omitempty"`
 	// The child's summaries, drawn beneath the head. UNSET until the child's
-	// agent has set a summary (agentrepl.v1.SetWorkspaceSummary); the bubble
+	// agent has set a summary (zettel.v1.SetWorkspaceSummary); the bubble
 	// is then the head alone.
 	Summary       *FeedChildSummary `protobuf:"bytes,2,opt,name=summary,proto3,oneof" json:"summary,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -21318,7 +21318,7 @@ func (x *FeedChildName) GetSelect() *FeedChildNameSelect {
 	return nil
 }
 
-// A click on the name selects the child: agentrepl.v1.SelectWorkspace with
+// A click on the name selects the child: zettel.v1.SelectWorkspace with
 // `target`, the same switch the sidebar row makes. A closed child is reopened
 // by that call, so the name never needs a second verb.
 type FeedChildNameSelect struct {
@@ -21377,7 +21377,7 @@ type FeedChildTarget struct {
 	Text string `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
 	// The pull request the child's deploy goes through. PRESENT only when the
 	// child owns exactly one GitHub pull request that was not closed unmerged,
-	// stored as an owned link (agentrepl.v1.WorkspaceLinkOwned). UNSET on every
+	// stored as an owned link (zettel.v1.WorkspaceLinkOwned). UNSET on every
 	// other child, and until the link is stored.
 	PullRequest   *FeedChildTargetPullRequest `protobuf:"bytes,2,opt,name=pull_request,json=pullRequest,proto3,oneof" json:"pull_request,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -21429,7 +21429,7 @@ func (x *FeedChildTarget) GetPullRequest() *FeedChildTargetPullRequest {
 }
 
 // The pull request a child's target opens, through
-// agentrepl.v1.AgentRepl.OpenExternal in the Chrome profile of the child's
+// zettel.v1.Zettel.OpenExternal in the Chrome profile of the child's
 // login, never in the page.
 type FeedChildTargetPullRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -21821,8 +21821,8 @@ func (*FeedChildStandingMergingMerging) Descriptor() ([]byte, []int) {
 // The child landed. Badge word "merged", in green.
 type FeedChildStandingMerged struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The agent-repl version the landing produced. PRESENT once a landing onto
-	// agent-repl's own master that carried a version increment has its version
+	// The Zettel version the landing produced. PRESENT once a landing onto
+	// Zettel's own master that carried a version increment has its version
 	// tag; UNSET on every other landing.
 	Version       *FeedChildVersion `protobuf:"bytes,1,opt,name=version,proto3,oneof" json:"version,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -22401,7 +22401,7 @@ type FeedMerge struct {
 	Result isFeedMerge_Result `protobuf_oneof:"result"`
 	// The question an interrupt of this merge's workspace raised: what to do
 	// with the merge's place in the queue. PRESENT from the interrupt until it
-	// is answered (agentrepl.v1.AnswerMergeQueueOffer) or the merge ends; UNSET
+	// is answered (zettel.v1.AnswerMergeQueueOffer) or the merge ends; UNSET
 	// otherwise. Raised only on a SYNC merge's bubble while it is pinned, and
 	// only by an interrupt that found no turn running: the merge's place in the
 	// queue is then the one thing the interrupt can be about.
@@ -22613,8 +22613,8 @@ type FeedMergeHead struct {
 	Glyph   *FeedMergeGlyph        `protobuf:"bytes,1,opt,name=glyph,proto3" json:"glyph,omitempty"`
 	Runtime *FeedMergeRuntime      `protobuf:"bytes,3,opt,name=runtime,proto3" json:"runtime,omitempty"`
 	Fold    *FeedMergeFold         `protobuf:"bytes,4,opt,name=fold,proto3" json:"fold,omitempty"`
-	// The agent-repl version this merge landed as. PRESENT once a merge onto
-	// agent-repl's own master that carried a version increment has landed and
+	// The Zettel version this merge landed as. PRESENT once a merge onto
+	// Zettel's own master that carried a version increment has landed and
 	// its version tag exists, and from then on for the bubble's whole life,
 	// folded or not; UNSET on every other merge, and while the merge runs.
 	Version *FeedMergeVersion `protobuf:"bytes,6,opt,name=version,proto3,oneof" json:"version,omitempty"`
@@ -23054,10 +23054,10 @@ type FeedMergeBranchLineTarget struct {
 	Text string `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
 	// The pull request the merge deploys. PRESENT only when the merging
 	// workspace owns exactly one GitHub pull request that was not closed unmerged, stored as
-	// an owned link (agentrepl.v1.WorkspaceLinkOwned): a repository whose
+	// an owned link (zettel.v1.WorkspaceLinkOwned): a repository whose
 	// finish stage opens a pull request and whose deploy adds it to the GitHub
 	// merge queue stores it that way. UNSET on every other merge, so
-	// agent-repl's own merges onto master draw a plain target. UNSET too until
+	// Zettel's own merges onto master draw a plain target. UNSET too until
 	// the finish stage stores the link; the daemon draws the head again the
 	// moment a workspace's links change.
 	PullRequest   *FeedMergeBranchLineTargetPullRequest `protobuf:"bytes,2,opt,name=pull_request,json=pullRequest,proto3,oneof" json:"pull_request,omitempty"`
@@ -23110,7 +23110,7 @@ func (x *FeedMergeBranchLineTarget) GetPullRequest() *FeedMergeBranchLineTargetP
 }
 
 // The pull request a merge's target opens. The client draws the target as a
-// link that opens URL through agentrepl.v1.AgentRepl.OpenExternal, in the
+// link that opens URL through zettel.v1.Zettel.OpenExternal, in the
 // Chrome profile of the workspace's login, never in the page.
 type FeedMergeBranchLineTargetPullRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -23476,7 +23476,7 @@ type FeedMergeSuccess struct {
 	Commit    string                 `protobuf:"bytes,2,opt,name=commit,proto3" json:"commit,omitempty"`
 	// WHERE THE COMMIT LANDED, which makes the head's commit a link: clicking it
 	// opens the target branch's log in the editor with the commit selected
-	// (agentrepl.v1.OpenInEditorRequest.commit_log, echoed from here). UNSET on
+	// (zettel.v1.OpenInEditorRequest.commit_log, echoed from here). UNSET on
 	// a head recorded before heads carried it, whose commit draws as plain text.
 	LandedOn      *FeedMergeLandedOn `protobuf:"bytes,3,opt,name=landed_on,json=landedOn,proto3,oneof" json:"landed_on,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -23849,7 +23849,7 @@ func (x *FeedContextCutCompactionFailed) GetMarker() *FeedOutcomeMarker {
 // site (daemon/internal/resolve/feed/mergefold.go).
 //
 // THE READER'S FOLD ALWAYS WINS. Each fold or unfold the reader makes
-// (agentrepl.v1.FoldMergeBubble) is recorded on this durable row with the
+// (zettel.v1.FoldMergeBubble) is recorded on this durable row with the
 // `reader` arm, and from then on every push, page, reload and restart carries
 // it, over any default, a success included. A client applies this message at
 // the bubble's first draw and again whenever a push CHANGES `folded`.
@@ -23942,7 +23942,7 @@ type FeedMergeFold_Daemon struct {
 
 type FeedMergeFold_Reader struct {
 	// The reader's explicit fold or unfold, recorded through
-	// agentrepl.v1.FoldMergeBubble; it outranks every default.
+	// zettel.v1.FoldMergeBubble; it outranks every default.
 	Reader *FeedMergeFoldByReader `protobuf:"bytes,3,opt,name=reader,proto3,oneof"`
 }
 
@@ -24084,7 +24084,7 @@ func (*FeedMergeFoldByReader) Descriptor() ([]byte, []int) {
 // committing when the config has a local merge, then the `deploy` hook's tab
 // (absent when the repository is held or has none), then one per `post_deploy`
 // hook.
-// agent-repl's own deploy is queue | rebasing | tests | committing | deploy.
+// Zettel's own deploy is queue | rebasing | tests | committing | deploy.
 //
 // NOTHING PARKS. A conflict resolution or a fixing loop that gives up FAILS
 // the merge and hands the workspace back to the user (the bubble's error
@@ -25224,7 +25224,7 @@ func (*FeedMergeRebaseLine_Replaying) isFeedMergeRebaseLine_Line() {}
 // One replay beginning: how many commits of which branch are replayed onto
 // which target, at which of the target's commits. The branch and the target
 // are drawn in the merge purple; the tip is a link to the target branch's log
-// with the tip selected (agentrepl.v1.OpenInEditorRequest.commit_log, echoed
+// with the tip selected (zettel.v1.OpenInEditorRequest.commit_log, echoed
 // from `target`), drawn underlined in a slightly darker grey; the target is a
 // link that switches to the target's workspace, opening it first, when the
 // target's checkout is one.
@@ -26262,7 +26262,7 @@ func (x *FeedMergeTestsRunOutput) GetSeatWait() *FeedMergeTestsRunSeatWait {
 
 // A DEPLOY MEDIATOR'S FIX AT ITS GATE (owner ruling, 2026-11-19): the full
 // suite the daemon runs on the lead's branch once its fix finishes,
-// before the fix lands directly (agentrepl.v1.FinishWorkspaceSuccess
+// before the fix lands directly (zettel.v1.FinishWorkspaceSuccess
 // .landing_directly). Drawn in the MEDIATOR'S OWN FEED, in the merge bubble's
 // frame (head, badge, clock) with no tab strip: its body is the tests tab's
 // run output and nothing else. ONE ROW PER GATE ATTEMPT, keyed by the
@@ -28211,13 +28211,13 @@ type isFeedMergeTestsRunSeatHolder_Holder interface {
 }
 
 type FeedMergeTestsRunSeatHolder_Workspace struct {
-	// A run an agent-repl workspace started: its own tests, or its merge's
+	// A run an Zettel workspace started: its own tests, or its merge's
 	// gate.
 	Workspace *FeedMergeTestsRunSeatHolderWorkspace `protobuf:"bytes,1,opt,name=workspace,proto3,oneof"`
 }
 
 type FeedMergeTestsRunSeatHolder_Outside struct {
-	// A run started outside agent-repl, by hand: no workspace names it.
+	// A run started outside Zettel, by hand: no workspace names it.
 	Outside *FeedMergeTestsRunSeatHolderOutside `protobuf:"bytes,2,opt,name=outside,proto3,oneof"`
 }
 
@@ -28225,7 +28225,7 @@ func (*FeedMergeTestsRunSeatHolder_Workspace) isFeedMergeTestsRunSeatHolder_Hold
 
 func (*FeedMergeTestsRunSeatHolder_Outside) isFeedMergeTestsRunSeatHolder_Holder() {}
 
-// A holding run an agent-repl workspace started.
+// A holding run an Zettel workspace started.
 type FeedMergeTestsRunSeatHolderWorkspace struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The workspace's name, drawn verbatim.
@@ -28271,7 +28271,7 @@ func (x *FeedMergeTestsRunSeatHolderWorkspace) GetWorkspaceName() string {
 	return ""
 }
 
-// A holding run started outside agent-repl.
+// A holding run started outside Zettel.
 type FeedMergeTestsRunSeatHolderOutside struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The holding runner's process id: the only name such a run has.
@@ -28639,7 +28639,7 @@ func (x *FeedMergeTestLog) GetLabel() *FeedMergeTestLogLabel {
 
 // Names one test log the daemon holds for the workspace. Opaque to every
 // client: minted by the daemon, echoed back unchanged in
-// agentrepl.v1.OpenInEditorRequest.merge_test_log, never constructed.
+// zettel.v1.OpenInEditorRequest.merge_test_log, never constructed.
 type FeedMergeTestLogToken struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The daemon's own spelling of the log; never parsed by a client.
@@ -30122,7 +30122,7 @@ type FeedMergeTabHookScript struct {
 	// The script that runs.
 	Path *FeedMergeHookScriptPath `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
 	// The log holding its standard output and error, drawn as its path: no
-	// agentrepl.v1.OpenInEditorRequest target opens a hook log yet (see
+	// zettel.v1.OpenInEditorRequest target opens a hook log yet (see
 	// docs/protobuf-design/deploy-queue.md, "Open gaps").
 	Log *FeedMergeHookScriptLog `protobuf:"bytes,4,opt,name=log,proto3" json:"log,omitempty"`
 	// The last lines of its output so far, oldest first. Empty until it writes.
@@ -31043,7 +31043,7 @@ func (x *FeedMergeQueueWaiting) GetStageEnteredAtMs() int64 {
 	return 0
 }
 
-// The workspace's question about a card of the feed (agentrepl.v1
+// The workspace's question about a card of the feed (zettel.v1
 // .AskAboutResponse): which card's question-mark control the webapp draws
 // pressed. STATE, not an event: the root feed's watch carries it whenever it
 // changes and the moment a root watch is accepted, so a page that opens while
@@ -31220,7 +31220,7 @@ func (x *FeedResponseQuestionAsking) GetRow() *FeedId {
 	return nil
 }
 
-// The workspace's highlight of words in a final response (agentrepl.v1
+// The workspace's highlight of words in a final response (zettel.v1
 // .SelectResponseText), as the daemon holds it. STATE, not an event: the root
 // feed's watch carries it whenever it changes and the moment a root watch is
 // accepted. The PAGE makes the highlight and paints it; this is how the page
@@ -31428,7 +31428,7 @@ func (x *FeedResponseHighlightWords) GetWords() string {
 }
 
 // The node of a response's tree the entry point is on in the composer answers,
-// while the person types it (agentrepl.v1.ReportComposerEntries). The webapp
+// while the person types it (zettel.v1.ReportComposerEntries). The webapp
 // highlights that node's whole subtree, the node's lines and every node's
 // beneath it, until the state says otherwise. STATE, not an event: the root
 // feed's watch carries it whenever it changes and the moment a root watch is
@@ -31443,7 +31443,7 @@ type FeedComposerEntry struct {
 	//	*FeedComposerEntry_None
 	//	*FeedComposerEntry_Node
 	At isFeedComposerEntry_At `protobuf_oneof:"at"`
-	// How many text edits the composer has had (agentrepl.v1.ReportComposerEntriesRequest.edits),
+	// How many text edits the composer has had (zettel.v1.ReportComposerEntriesRequest.edits),
 	// as the last report stated it. The webapp takes down a hover box when it rises:
 	// the person is typing, not pointing.
 	Edits         uint64 `protobuf:"varint,3,opt,name=edits,proto3" json:"edits,omitempty"`
@@ -32234,13 +32234,13 @@ const file_frontend_v1_feed_proto_rawDesc = "" +
 	"\acommandB\t\n" +
 	"\a_marker\" \n" +
 	"\x1eFeedTurnEndedInterruptedDirect\"&\n" +
-	"$FeedTurnEndedInterruptedInterjection\"\xcd\x03\n" +
+	"$FeedTurnEndedInterruptedInterjection\"\xc3\x03\n" +
 	"\x11FeedOutcomeMarker\x129\n" +
 	"\x05label\x18\x01 \x01(\v2#.frontend.v1.FeedOutcomeMarkerLabelR\x05label\x12A\n" +
 	"\x06detail\x18\x02 \x01(\v2$.frontend.v1.FeedOutcomeMarkerDetailH\x01R\x06detail\x88\x01\x01\x12A\n" +
 	"\aneutral\x18\x03 \x01(\v2%.frontend.v1.FeedOutcomeMarkerNeutralH\x00R\aneutral\x12N\n" +
-	"\fvendor_fault\x18\x04 \x01(\v2).frontend.v1.FeedOutcomeMarkerVendorFaultH\x00R\vvendorFault\x12X\n" +
-	"\x10agent_repl_fault\x18\x05 \x01(\v2,.frontend.v1.FeedOutcomeMarkerAgentReplFaultH\x00R\x0eagentReplFault\x128\n" +
+	"\fvendor_fault\x18\x04 \x01(\v2).frontend.v1.FeedOutcomeMarkerVendorFaultH\x00R\vvendorFault\x12N\n" +
+	"\fzettel_fault\x18\x05 \x01(\v2).frontend.v1.FeedOutcomeMarkerZettelFaultH\x00R\vzettelFault\x128\n" +
 	"\anotices\x18\x06 \x03(\v2\x1e.frontend.v1.FeedOutcomeNoticeR\anoticesB\b\n" +
 	"\x06familyB\t\n" +
 	"\a_detail\"'\n" +
@@ -32252,9 +32252,9 @@ const file_frontend_v1_feed_proto_rawDesc = "" +
 	"\x04text\x18\x01 \x01(\tR\x04text\"\x1a\n" +
 	"\x18FeedOutcomeMarkerNeutral\"j\n" +
 	"\x1cFeedOutcomeMarkerVendorFault\x12J\n" +
-	"\texpansion\x18\x01 \x01(\v2,.frontend.v1.FeedOutcomeVendorFaultExpansionR\texpansion\"p\n" +
-	"\x1fFeedOutcomeMarkerAgentReplFault\x12M\n" +
-	"\texpansion\x18\x01 \x01(\v2/.frontend.v1.FeedOutcomeAgentReplFaultExpansionR\texpansion\"\xbb\x05\n" +
+	"\texpansion\x18\x01 \x01(\v2,.frontend.v1.FeedOutcomeVendorFaultExpansionR\texpansion\"j\n" +
+	"\x1cFeedOutcomeMarkerZettelFault\x12J\n" +
+	"\texpansion\x18\x01 \x01(\v2,.frontend.v1.FeedOutcomeZettelFaultExpansionR\texpansion\"\xbb\x05\n" +
 	"\x1fFeedOutcomeVendorFaultExpansion\x125\n" +
 	"\x04time\x18\x01 \x01(\v2\x1c.frontend.v1.FeedOutcomeTimeH\x00R\x04time\x88\x01\x01\x12F\n" +
 	"\n" +
@@ -32277,8 +32277,8 @@ const file_frontend_v1_feed_proto_rawDesc = "" +
 	"\b_accountB\n" +
 	"\n" +
 	"\b_sign_inB\t\n" +
-	"\a_resend\"\xb1\x02\n" +
-	"\"FeedOutcomeAgentReplFaultExpansion\x120\n" +
+	"\a_resend\"\xae\x02\n" +
+	"\x1fFeedOutcomeZettelFaultExpansion\x120\n" +
 	"\x04time\x18\x01 \x01(\v2\x1c.frontend.v1.FeedOutcomeTimeR\x04time\x12=\n" +
 	"\twhat_died\x18\x02 \x01(\v2 .frontend.v1.FeedOutcomeWhatDiedR\bwhatDied\x12D\n" +
 	"\trestarted\x18\x03 \x01(\v2!.frontend.v1.FeedOutcomeRestartedH\x00R\trestarted\x88\x01\x01\x12;\n" +
@@ -33300,7 +33300,7 @@ const file_frontend_v1_feed_proto_rawDesc = "" +
 	"\x15FeedComposerEntryNone\"T\n" +
 	"\x15FeedComposerEntryNode\x12%\n" +
 	"\x03row\x18\x01 \x01(\v2\x13.frontend.v1.FeedIdR\x03row\x12\x14\n" +
-	"\x05label\x18\x02 \x01(\tR\x05labelB(Z&agentrepl/proto/frontend/v1;frontendv1b\x06proto3"
+	"\x05label\x18\x02 \x01(\tR\x05labelB%Z#zettel/proto/frontend/v1;frontendv1b\x06proto3"
 
 var (
 	file_frontend_v1_feed_proto_rawDescOnce sync.Once
@@ -33496,9 +33496,9 @@ var file_frontend_v1_feed_proto_goTypes = []any{
 	(*FeedOutcomeMarkerDetail)(nil),                     // 177: frontend.v1.FeedOutcomeMarkerDetail
 	(*FeedOutcomeMarkerNeutral)(nil),                    // 178: frontend.v1.FeedOutcomeMarkerNeutral
 	(*FeedOutcomeMarkerVendorFault)(nil),                // 179: frontend.v1.FeedOutcomeMarkerVendorFault
-	(*FeedOutcomeMarkerAgentReplFault)(nil),             // 180: frontend.v1.FeedOutcomeMarkerAgentReplFault
+	(*FeedOutcomeMarkerZettelFault)(nil),                // 180: frontend.v1.FeedOutcomeMarkerZettelFault
 	(*FeedOutcomeVendorFaultExpansion)(nil),             // 181: frontend.v1.FeedOutcomeVendorFaultExpansion
-	(*FeedOutcomeAgentReplFaultExpansion)(nil),          // 182: frontend.v1.FeedOutcomeAgentReplFaultExpansion
+	(*FeedOutcomeZettelFaultExpansion)(nil),             // 182: frontend.v1.FeedOutcomeZettelFaultExpansion
 	(*FeedOutcomeTime)(nil),                             // 183: frontend.v1.FeedOutcomeTime
 	(*FeedOutcomeVendorErrorType)(nil),                  // 184: frontend.v1.FeedOutcomeVendorErrorType
 	(*FeedOutcomeVendorMessage)(nil),                    // 185: frontend.v1.FeedOutcomeVendorMessage
@@ -34061,10 +34061,10 @@ var file_frontend_v1_feed_proto_depIdxs = []int32{
 	177, // 232: frontend.v1.FeedOutcomeMarker.detail:type_name -> frontend.v1.FeedOutcomeMarkerDetail
 	178, // 233: frontend.v1.FeedOutcomeMarker.neutral:type_name -> frontend.v1.FeedOutcomeMarkerNeutral
 	179, // 234: frontend.v1.FeedOutcomeMarker.vendor_fault:type_name -> frontend.v1.FeedOutcomeMarkerVendorFault
-	180, // 235: frontend.v1.FeedOutcomeMarker.agent_repl_fault:type_name -> frontend.v1.FeedOutcomeMarkerAgentReplFault
+	180, // 235: frontend.v1.FeedOutcomeMarker.zettel_fault:type_name -> frontend.v1.FeedOutcomeMarkerZettelFault
 	175, // 236: frontend.v1.FeedOutcomeMarker.notices:type_name -> frontend.v1.FeedOutcomeNotice
 	181, // 237: frontend.v1.FeedOutcomeMarkerVendorFault.expansion:type_name -> frontend.v1.FeedOutcomeVendorFaultExpansion
-	182, // 238: frontend.v1.FeedOutcomeMarkerAgentReplFault.expansion:type_name -> frontend.v1.FeedOutcomeAgentReplFaultExpansion
+	182, // 238: frontend.v1.FeedOutcomeMarkerZettelFault.expansion:type_name -> frontend.v1.FeedOutcomeZettelFaultExpansion
 	183, // 239: frontend.v1.FeedOutcomeVendorFaultExpansion.time:type_name -> frontend.v1.FeedOutcomeTime
 	184, // 240: frontend.v1.FeedOutcomeVendorFaultExpansion.error_type:type_name -> frontend.v1.FeedOutcomeVendorErrorType
 	185, // 241: frontend.v1.FeedOutcomeVendorFaultExpansion.message:type_name -> frontend.v1.FeedOutcomeVendorMessage
@@ -34074,10 +34074,10 @@ var file_frontend_v1_feed_proto_depIdxs = []int32{
 	189, // 245: frontend.v1.FeedOutcomeVendorFaultExpansion.account:type_name -> frontend.v1.FeedOutcomeAccount
 	190, // 246: frontend.v1.FeedOutcomeVendorFaultExpansion.sign_in:type_name -> frontend.v1.FeedOutcomeSignIn
 	191, // 247: frontend.v1.FeedOutcomeVendorFaultExpansion.resend:type_name -> frontend.v1.FeedOutcomeResend
-	183, // 248: frontend.v1.FeedOutcomeAgentReplFaultExpansion.time:type_name -> frontend.v1.FeedOutcomeTime
-	192, // 249: frontend.v1.FeedOutcomeAgentReplFaultExpansion.what_died:type_name -> frontend.v1.FeedOutcomeWhatDied
-	197, // 250: frontend.v1.FeedOutcomeAgentReplFaultExpansion.restarted:type_name -> frontend.v1.FeedOutcomeRestarted
-	191, // 251: frontend.v1.FeedOutcomeAgentReplFaultExpansion.resend:type_name -> frontend.v1.FeedOutcomeResend
+	183, // 248: frontend.v1.FeedOutcomeZettelFaultExpansion.time:type_name -> frontend.v1.FeedOutcomeTime
+	192, // 249: frontend.v1.FeedOutcomeZettelFaultExpansion.what_died:type_name -> frontend.v1.FeedOutcomeWhatDied
+	197, // 250: frontend.v1.FeedOutcomeZettelFaultExpansion.restarted:type_name -> frontend.v1.FeedOutcomeRestarted
+	191, // 251: frontend.v1.FeedOutcomeZettelFaultExpansion.resend:type_name -> frontend.v1.FeedOutcomeResend
 	503, // 252: frontend.v1.FeedOutcomeResend.said:type_name -> conversation.v1.UserSaid
 	193, // 253: frontend.v1.FeedOutcomeWhatDied.query:type_name -> frontend.v1.FeedOutcomeQueryDied
 	194, // 254: frontend.v1.FeedOutcomeWhatDied.process:type_name -> frontend.v1.FeedOutcomeProcessDied
@@ -34687,7 +34687,7 @@ func file_frontend_v1_feed_proto_init() {
 	file_frontend_v1_feed_proto_msgTypes[174].OneofWrappers = []any{
 		(*FeedOutcomeMarker_Neutral)(nil),
 		(*FeedOutcomeMarker_VendorFault)(nil),
-		(*FeedOutcomeMarker_AgentReplFault)(nil),
+		(*FeedOutcomeMarker_ZettelFault)(nil),
 	}
 	file_frontend_v1_feed_proto_msgTypes[181].OneofWrappers = []any{}
 	file_frontend_v1_feed_proto_msgTypes[182].OneofWrappers = []any{}

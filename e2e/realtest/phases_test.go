@@ -19,7 +19,7 @@ import (
 // fixture exactly as a real cold start reads its own fresh records.
 func phaseFixture(t *testing.T, lines ...string) (Source, Snapshot, time.Time) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "doom-agent-repl.log")
+	path := filepath.Join(t.TempDir(), "doom-zettel.log")
 	src := Source{Name: "emacs.global", Path: path, Kind: KindJSONL}
 	snap := TakeSnapshot([]Source{src})
 	writeLines(t, path, lines...)
@@ -31,7 +31,7 @@ func phaseFixture(t *testing.T, lines ...string) (Source, Snapshot, time.Time) {
 }
 
 func elisp(timestamp, level, message string, extra string) string {
-	return rec(timestamp, "emacs", level, "agent-repl.derived", message, extra)
+	return rec(timestamp, "emacs", level, "zettel.derived", message, extra)
 }
 
 func measurementFor(measurements []Measurement, phase PhaseName, workspace string) (Measurement, bool) {
@@ -113,7 +113,7 @@ func TestPhasesReadTheDaemonSpawnPath(t *testing.T) {
 	// Arrange: a spawned daemon is different work from an adopted one, and
 	// comparing their times would be comparing different things.
 	src, snap, spawned := phaseFixture(t,
-		elisp("2026-09-10T12:00:09.000000-04:00", "info", `elisp.daemon.started argv=("agent-repld") state-dir="/s"`, ""))
+		elisp("2026-09-10T12:00:09.000000-04:00", "info", `elisp.daemon.started argv=("zettel") state-dir="/s"`, ""))
 
 	// Act.
 	phases, err := ReadPhases([]Source{src}, snap, spawned)
@@ -395,7 +395,7 @@ func TestPhasesReadPerWorkspaceMarkersFromTheWorkspaceSink(t *testing.T) {
 	// the global module log, so a phase reader that opened only the global log
 	// would report a startup that drew every tab as "no tab drawn".
 	dir := t.TempDir()
-	global := filepath.Join(dir, "doom-agent-repl.log")
+	global := filepath.Join(dir, "doom-zettel.log")
 	globalSrc := Source{Name: "emacs.global", Path: global, Kind: KindJSONL}
 	link := filepath.Join(dir, "ws", ".claude", "emacs", "emacs.log")
 	target := filepath.Join(dir, "ws-target.log")
@@ -489,7 +489,7 @@ func TestPhasesReadFromTheSnapshotOffset(t *testing.T) {
 	// previous run, even when its timestamps are indistinguishable. The
 	// snapshot is taken AFTER the previous run's line and BEFORE this run's, so
 	// the offset it records is the inode's size at that moment.
-	path := filepath.Join(t.TempDir(), "doom-agent-repl.log")
+	path := filepath.Join(t.TempDir(), "doom-zettel.log")
 	src := Source{Name: "emacs.global", Path: path, Kind: KindJSONL}
 	writeLines(t, path,
 		elisp("2026-09-10T12:00:02.000000-04:00", "info", `elisp.link.up address="previous run"`, ""))
@@ -574,7 +574,7 @@ func TestPhasesSkipALineThatIsNotARecord(t *testing.T) {
 
 func TestPhasesMeasureModuleLoadedFromTheScheduledEnsure(t *testing.T) {
 	// Arrange: `elisp.daemon.ensure-scheduled` is what the startup path
-	// actually writes — config.el registers agent-repl-daemon-schedule-ensure
+	// actually writes — config.el registers zettel-workspace-daemon-schedule-ensure
 	// on emacs-startup-hook — so it is what ends this phase.
 	src, snap, spawned := phaseFixture(t,
 		elisp("2026-09-10T12:00:02.900000-04:00", "info", "elisp.daemon.ensure-scheduled idle=0", ""))

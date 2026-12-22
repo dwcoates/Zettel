@@ -1,21 +1,21 @@
 package merge
 
 import (
-	"agent-repld/internal/standdown"
 	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"sync"
+	"zettel/internal/standdown"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/wsm"
 )
 
 // This file is the STEP ASIDE and the queue's two REPAIR SLOTS (owner

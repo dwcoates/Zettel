@@ -5,7 +5,7 @@ import "errors"
 // EVERY RUN OF THIS HARNESS HAPPENS AT BACKGROUND PRIORITY.
 //
 // A run built on this harness is the heaviest thing a test can do on the
-// host: at `-parallel 8` each test owns a real agent-repld plus a fake shim,
+// host: at `-parallel 8` each test owns a real zettel plus a fake shim,
 // and the e2e suite (which runs through MainAt too) owns a whole quartet per
 // test. Several of those at normal priority took the host to a load average
 // of 281 while the owner's live shim fell four minutes behind and a store
@@ -17,7 +17,7 @@ import "errors"
 
 // BackgroundPriorityEnv is the marker bin/background.sh exports after it has
 // put the run at background priority. Only that script sets it.
-const BackgroundPriorityEnv = "AGENT_REPL_BACKGROUND_PRIORITY"
+const BackgroundPriorityEnv = "ZETTEL_BACKGROUND_PRIORITY"
 
 // errNotBackground is the refusal: it names the helper and the entry points
 // that already route through it, so the reader knows how to rerun.

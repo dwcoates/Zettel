@@ -3,8 +3,8 @@ package e2e
 import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
-	"agentrepl/protohelpers/oneofarm"
+	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/protohelpers/oneofarm"
 )
 
 // THE FOOTER'S ACTIVITY CELL, READ WHICHEVER STATUS ARM STANDS. Every status

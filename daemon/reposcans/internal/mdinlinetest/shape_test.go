@@ -9,7 +9,7 @@ import (
 
 const source = `package x
 
-import "agent-repld/internal/mdinline"
+import "zettel/internal/mdinline"
 
 func Shared(md string) string {
 	return mdinline.RewriteProse(md, false, nil)

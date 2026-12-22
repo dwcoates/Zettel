@@ -12,11 +12,11 @@ component change.
 
 ## Landed changes
 
-### `agentrepl.v1.SelectWorkspaceRequest.rollback`
+### `zettel.v1.SelectWorkspaceRequest.rollback`
 
-- WHAT: an optional `agentrepl.v1.SelectionRollback` on the select request,
+- WHAT: an optional `zettel.v1.SelectionRollback` on the select request,
   naming the unshown workspace and a typed cause
-  (`agentrepl.v1.SelectionRollbackCause`: no perspective, or the switch
+  (`zettel.v1.SelectionRollbackCause`: no perspective, or the switch
   signalled with its error text).
 - WHY: the rollback must be conditional on the unshown workspace still being
   current, or it races a newer switch; the daemon already has that conditional

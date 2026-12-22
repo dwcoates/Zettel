@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/merge"
-	"agentrepl/testrun/roster"
+	"zettel/internal/merge"
+	"zettel/testrun/roster"
 )
 
 // shellcheckOutput runs bin/shellcheck.sh with arg and answers its lines.

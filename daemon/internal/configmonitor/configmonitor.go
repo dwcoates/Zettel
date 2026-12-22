@@ -1,10 +1,10 @@
 // Package configmonitor is the Configuration Monitor: it tells a workspace,
 // once per feature, that something the workspace did met a feature of
-// agent-repl the user has not configured (agentrepl.v1.UnconfiguredFeature).
+// Zettel the user has not configured (zettel.v1.UnconfiguredFeature).
 //
 // WHO REPORTS. Every daemon site that meets an unconfigured feature while
 // serving a workspace reports it through the Gaps it is handed (For), and
-// every other system reports through agentrepl.v1.ReportUnconfiguredFeature.
+// every other system reports through zettel.v1.ReportUnconfiguredFeature.
 // The site keeps surfacing its own outcome as before (an error, a link that
 // went to the browser); the report is in addition, never instead.
 //
@@ -12,7 +12,7 @@
 // PROMPT_ORIGIN_CONFIGURATION_NOTICE, composed from the
 // configuration-notice brief: the feed draws it as a red-bordered bubble
 // headed "Zettel Configuration Monitor", and the agent reads it as a request
-// to tell the user and to offer /agent-repl-install if the user agrees.
+// to tell the user and to offer /zettel-install if the user agrees.
 //
 // ONCE PER WORKSPACE PER FEATURE. The notice is claimed durably before it is
 // submitted (wsm configuration_notices), so a workspace is told of a feature
@@ -29,18 +29,18 @@ import (
 	"fmt"
 	"sync"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/briefprompt"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/noticeloop"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/unconfigured"
-	"agent-repld/internal/usersetup"
-	"agent-repld/internal/wsm"
+	"zettel/internal/briefprompt"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/merge"
+	"zettel/internal/noticeloop"
+	"zettel/internal/prompthandler"
+	"zettel/internal/unconfigured"
+	"zettel/internal/usersetup"
+	"zettel/internal/wsm"
 )
 
 // op is the operation every record of this package carries.
@@ -76,7 +76,7 @@ type Deps struct {
 // meeting is one report: a workspace met a feature.
 type meeting struct {
 	ws          ids.WorkspaceID
-	feature     *agentreplv1.UnconfiguredFeature
+	feature     *zettelv1.UnconfiguredFeature
 	description Description
 }
 
@@ -114,7 +114,7 @@ func New(deps Deps) *Monitor {
 // Validate answers the description of FEATURE, or why it names no feature
 // this daemon knows (Describe): the check a reporter from outside the daemon
 // is held to before Report.
-func Validate(feature *agentreplv1.UnconfiguredFeature) (Description, error) {
+func Validate(feature *zettelv1.UnconfiguredFeature) (Description, error) {
 	return Describe(feature)
 }
 
@@ -122,7 +122,7 @@ func Validate(feature *agentreplv1.UnconfiguredFeature) (Description, error) {
 // Describe refuses is a defect in the reporting site, which builds the
 // feature itself: it panics. A reporter from outside the daemon is checked
 // with Validate first.
-func (m *Monitor) Report(ws ids.WorkspaceID, feature *agentreplv1.UnconfiguredFeature) {
+func (m *Monitor) Report(ws ids.WorkspaceID, feature *zettelv1.UnconfiguredFeature) {
 	description, err := Describe(feature)
 	if err != nil {
 		panic(fmt.Sprintf("configmonitor: a site reported an unconfigured feature it did not build whole: %v", err))
@@ -161,7 +161,7 @@ type gaps struct {
 }
 
 // Unconfigured implements unconfigured.Gaps.
-func (g gaps) Unconfigured(feature *agentreplv1.UnconfiguredFeature) { g.m.Report(g.ws, feature) }
+func (g gaps) Unconfigured(feature *zettelv1.UnconfiguredFeature) { g.m.Report(g.ws, feature) }
 
 // Run delivers every reported meeting until ctx ends, then every one still
 // pending.

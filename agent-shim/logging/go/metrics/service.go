@@ -3,7 +3,7 @@ package metrics
 import (
 	"github.com/prometheus/client_golang/prometheus"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 )
 
 // Record is a launchd service's canonical logger, as its metrics surface

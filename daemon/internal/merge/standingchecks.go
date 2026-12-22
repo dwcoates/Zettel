@@ -5,12 +5,12 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/wsm"
+	"zettel/logging/logsite"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 )
 
 // THE STANDING MEDIATORS. The merge queue lead (owner rulings, 2026-11-17):

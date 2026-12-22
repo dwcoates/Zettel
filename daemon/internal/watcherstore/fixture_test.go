@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/tempdirs"
-	"agent-repld/internal/watcherstore/watcherstoretest"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/tempdirs"
+	"zettel/internal/watcherstore/watcherstoretest"
+	"zettel/internal/wsm"
 )
 
 // THE DAEMON'S SIDE OF EVERY CASE IS THE REAL STATE STORE

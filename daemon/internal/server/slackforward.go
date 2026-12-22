@@ -4,14 +4,14 @@ import (
 	"context"
 	"fmt"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/lifecycleconfig"
 )
 
-// THE SLACK FORWARD (agentrepl.v1.SubmitPromptRequest.slack_forward): the
+// THE SLACK FORWARD (zettel.v1.SubmitPromptRequest.slack_forward): the
 // emoji-ack intake hands a reacted Slack message to an open workspace on the
 // same task instead of creating one. The prompt carries the daemon's
 // directive to tell the thread which workspace took it, and once the prompt

@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
+	storev1 "zettel/proto/store/v1"
 )
 
 func TestCursorsReturnsRecoveredCursors(t *testing.T) {

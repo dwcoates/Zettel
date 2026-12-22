@@ -9,7 +9,7 @@
  * nested-content loader is a defect by ruling, and the way to catch it is to
  * compare the two rpc sequences directly.
  */
-import type { GetFeedPageRequest } from "../../../proto/gen/ts/agentrepl/v1/endpoint_get_feed_page_pb";
+import type { GetFeedPageRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { bootColdOnce, sharedMount, startHarness, type Harness } from "./harness";

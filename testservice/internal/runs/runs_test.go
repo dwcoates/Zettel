@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/logging/childgroup"
-	"agentrepl/logging/recordlog"
+	sharedlogging "zettel/logging"
+	"zettel/logging/childgroup"
+	"zettel/logging/recordlog"
 )
 
 // waitBound bounds every wait a test makes on a run: each run here writes a

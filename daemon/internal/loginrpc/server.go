@@ -1,7 +1,7 @@
 // Package loginrpc is the Login service's Connect surface (login.v1.Login)
 // and the daemon's client of it.
 //
-// The service (cmd/agent-repl-login) owns the login terminal per account root
+// The service (cmd/zettel-login) owns the login terminal per account root
 // (internal/loginpty); the daemon routes a workspace to its account root and
 // passes OpenLogin, SendLoginInput, CloseLogin and WatchLoginTerminal through
 // to it. Everything this package says is login.v1's own messages, so it
@@ -16,20 +16,20 @@ import (
 
 	"connectrpc.com/connect"
 
-	loginv1 "agentrepl/proto/login/v1"
-	"agentrepl/proto/login/v1/loginv1connect"
+	loginv1 "zettel/proto/login/v1"
+	"zettel/proto/login/v1/loginv1connect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/h2cserver"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/loginpty"
-	"agent-repld/internal/servicemain"
+	"zettel/internal/dlog"
+	"zettel/internal/h2cserver"
+	"zettel/internal/inflight"
+	"zettel/internal/loginpty"
+	"zettel/internal/servicemain"
 )
 
 // EnvSocket overrides the service socket's default path, so a test harness
 // can point the daemon and the service at a private socket without editing a
 // command line. The daemon's --login-socket beats it.
-const EnvSocket = "AGENT_REPL_LOGIN_SOCKET"
+const EnvSocket = "ZETTEL_LOGIN_SOCKET"
 
 // errDraining refuses a stream asked of a server that is shutting down.
 var errDraining = errors.New("loginrpc: the login service is shutting down")

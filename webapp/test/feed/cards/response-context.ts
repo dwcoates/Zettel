@@ -5,12 +5,12 @@
  */
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
-import { AgentRepl } from "../../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
 import { FeedIdSchema, FeedResponseSchema, FeedRowSchema, type FeedResponse } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createTicker } from "../../../src/clock.js";
 import type { FailureSink } from "../../../src/failure/sink.js";
-import { createAgentReplClient } from "../../../src/rpc/client.js";
+import { createZettelClient } from "../../../src/rpc/client.js";
 import type { RowContext } from "../../../src/feed/cards/context.js";
 import type { PageSeen } from "../../../src/page-seen.js";
 import { testAppContext } from "../../rpc/app-context.js";
@@ -25,11 +25,11 @@ export const PACE = { minCharsPerSecond: 45, maxCharsPerSecond: 55, bankLimitMs:
 /** A row context on a page SEEN says; the response card calls no verb of its own. */
 export function rowContext(previous?: HTMLElement, seen: PageSeen = fakePageSeen()): RowContext {
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {});
+    service(Zettel, {});
   });
   return {
     ctx: testAppContext({
-      client: createAgentReplClient(transport),
+      client: createZettelClient(transport),
       workspace: create(WorkspaceRefSchema, { id: "ws-1", dir: "/w" }),
       ticker: createTicker(1000),
       failures: SINK,

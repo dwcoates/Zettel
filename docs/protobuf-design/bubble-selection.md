@@ -2,23 +2,23 @@
 
 > **Retired 2026-11-10:** the response view and its `/`, `?` and `C-s`
 > search of a selected bubble are removed, because they took the composer's
-> own search keys while a row was selected. `agentrepl.v1.HostWorkspaceSelection`'s
+> own search keys while a row was selected. `zettel.v1.HostWorkspaceSelection`'s
 > arms are empty again, their `markdown` field `reserved`, and
-> `agentrepl.v1.HostWorkspaceSelectionMarkdown` is gone. The selection itself,
+> `zettel.v1.HostWorkspaceSelectionMarkdown` is gone. The selection itself,
 > and `RET` on it, stand as designed below.
 
 This rebuilds the feature first designed in
 `docs/protobuf-design/response-search.md` (branch `response-search`). Read that
 record for the owner's rulings and the reasoning behind them. While that
 branch was in progress, `master` landed its own redesign of the same contract:
-`agentrepl.v1.SelectFeedRow` replaced `agentrepl.v1.SelectResponse`, and
+`zettel.v1.SelectFeedRow` replaced `zettel.v1.SelectResponse`, and
 `frontend.v1.FeedSelection` became a `none` / `response` / `prompt` oneof,
 where a selected prompt arms the rollback keys. The branch could not be
 rebased onto that, so the feature is rebuilt here on `master`'s model.
 
 ## Core design principles
 
-### Every agent-repl view of information opens through one shared opener
+### Every Zettel view of information opens through one shared opener
 
 Carried over unchanged, and already landed on `master` (`lisp/popup.el`).
 Every vertical-split popup is one Doom popup: on the right, 40% of the frame
@@ -75,7 +75,7 @@ the daemon's own selection.
   does.
   - Because selected means expanded, that also collapses the bubble.
 - **Emacs gets the selected bubble's text on the host push**
-  (`agentrepl.v1.HostWorkspaceSelection`).
+  (`zettel.v1.HostWorkspaceSelection`).
   - Emacs needs it for `/` and `?`.
   - The ack carries nothing new, since `master` already writes Emacs's
     selection from the push alone.
@@ -94,13 +94,13 @@ the daemon's own selection.
     tag 22) marks landed root-feed prompts and response bubbles.
   - `frontend.v1.FeedSelection.selection` gains the `bubble` arm
     (`frontend.v1.FeedSelectionBubble`, tag 7).
-  - `agentrepl.v1.SelectFeedRowRequest.move` gains `bubble`
-    (`agentrepl.v1.SelectFeedRowBubble`, tag 6), a click.
-  - `agentrepl.v1.SelectFeedRowError.cause` gains `not_selectable`
-    (`agentrepl.v1.SelectFeedRowNotSelectable`, tag 5).
-  - `agentrepl.v1.HostWorkspaceSelection` gains the `bubble` arm (tag 4).
+  - `zettel.v1.SelectFeedRowRequest.move` gains `bubble`
+    (`zettel.v1.SelectFeedRowBubble`, tag 6), a click.
+  - `zettel.v1.SelectFeedRowError.cause` gains `not_selectable`
+    (`zettel.v1.SelectFeedRowNotSelectable`, tag 5).
+  - `zettel.v1.HostWorkspaceSelection` gains the `bubble` arm (tag 4).
     - Each selected arm now carries the bubble's text
-      (`agentrepl.v1.HostWorkspaceSelectionMarkdown`).
+      (`zettel.v1.HostWorkspaceSelectionMarkdown`).
 - **Why:** this is the owner's widened selection, expressed as additions to
   `master`'s model (see "Decisions the implementer made").
 - **Consequences:**
@@ -141,7 +141,7 @@ the daemon's own selection.
       selected.
 - **Emacs:**
   - The host push decodes to the kind plus the text.
-  - The composer follows it through `agent-repl--input-selection-changed`.
+  - The composer follows it through `zettel-workspace--input-selection-changed`.
   - `/` and `?` open the selected bubble in a read-only `markdown-mode`
     popup and run `evil-ex-search-forward` or `evil-ex-search-backward`.
 - **Owner-ruled behavior this changes on `master`:**

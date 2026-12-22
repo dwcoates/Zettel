@@ -28,10 +28,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"agent-repld/internal/clock"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/kernelevent"
-	"agent-repld/internal/shimsocket"
+	"zettel/internal/clock"
+	"zettel/internal/ids"
+	"zettel/internal/kernelevent"
+	"zettel/internal/shimsocket"
 )
 
 // Clock is this package's view of time; see internal/clock.

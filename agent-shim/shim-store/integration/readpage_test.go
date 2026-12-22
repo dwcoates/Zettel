@@ -9,8 +9,8 @@ package integration
 import (
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-store/internal/db"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-store/internal/db"
 )
 
 // TestReadAgentPageWalksOlderNewestFirst is the ordinary continuation.

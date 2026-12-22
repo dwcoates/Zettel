@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/envc"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/shimclient"
+	"zettel/internal/dlog"
+	"zettel/internal/envc"
+	"zettel/internal/ids"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/shimclient"
 )
 
 // holdSocketPath is a socket path SHORT enough for AF_UNIX: t.TempDir()

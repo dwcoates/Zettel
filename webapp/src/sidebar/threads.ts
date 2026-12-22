@@ -17,10 +17,10 @@
  * workspaces, and its "⋯" opens the workspace verbs a thread shares under
  * the thread's names for them (`verbs.ts`): archive or restore, and delete.
  */
-import { RequestNewThreadResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_request_new_thread_pb.js";
-import { SelectInEditorResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_select_in_editor_pb.js";
-import { ShowChatNodeResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_show_chat_node_pb.js";
-import { ShowSidebarAppResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_show_sidebar_app_pb.js";
+import { RequestNewThreadResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_request_new_thread_pb.js";
+import { SelectInEditorResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb.js";
+import { ShowChatNodeResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_show_chat_node_pb.js";
+import { ShowSidebarAppResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_show_sidebar_app_pb.js";
 import type {
   RosterAppSwitcher,
   RosterThreadOutline,

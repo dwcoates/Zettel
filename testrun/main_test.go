@@ -1,7 +1,6 @@
 package main
 
 import (
-	testrunv1 "agentrepl/proto/testrun/v1"
 	"bytes"
 	"google.golang.org/protobuf/proto"
 	"os"
@@ -11,9 +10,10 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	testrunv1 "zettel/proto/testrun/v1"
 
-	"agentrepl/testrun/internal/gobuild"
-	"agentrepl/testrun/internal/run"
+	"zettel/testrun/internal/gobuild"
+	"zettel/testrun/internal/run"
 )
 
 func TestForwardEvents(t *testing.T) {

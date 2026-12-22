@@ -41,7 +41,7 @@ import "shim/v1/endpoint_watch_bash.proto";
 import "shim/v1/endpoint_watch_session.proto";
 import "shim/v1/endpoint_watch_workflow.proto";
 
-option go_package = "agentrepl/proto/shim/v1;shimv1";
+option go_package = "zettel/proto/shim/v1;shimv1";
 
 // The shim: the vendor adapter the daemon drives, one per session. Sessions
 // and turns OUTLIVE the daemon, so for each the three acts are decoupled:

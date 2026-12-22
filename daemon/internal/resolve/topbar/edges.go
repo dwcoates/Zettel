@@ -1,10 +1,10 @@
 package topbar
 
 import (
-	"agentrepl/logging/logsite"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // sourceEdge is one record of where a drawn fact now comes from.

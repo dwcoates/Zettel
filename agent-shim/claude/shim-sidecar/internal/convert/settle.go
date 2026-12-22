@@ -14,9 +14,9 @@ package convert
 // restart a lost settle is a real gap and the integration loop must see it.
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // resultBlockTypes are the vendor's spellings of "a tool answered".

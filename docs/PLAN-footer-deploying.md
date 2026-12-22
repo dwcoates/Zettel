@@ -204,7 +204,7 @@ In every combination the client sees ONE transfer, from step 3 to step 6 (`deplo
     staging, finds the difference, and stops before installing.
   - An unchanged service is never restarted.
 - While blocked, the footer shows an ENDURING activity line,
-  `Full emacs restart needed to unblock automatic agent-repl hot reloads` (see "Enduring lines").
+  `Full emacs restart needed to unblock automatic zettel hot reloads` (see "Enduring lines").
 - Required: a full Emacs restart builds and installs EVERY component, and starts each stale one
   on the current build: the store, the sidecar, the daemon, every shim and the webapp.
   - With working hot reloads the last three are never stale at a restart, but the restart is the
@@ -265,7 +265,7 @@ In every combination the client sees ONE transfer, from step 3 to step 6 (`deplo
 ## Emacs connections during a daemon swap
 
 - While some workspaces have moved and others are still draining, Emacs holds TWO main
-  connections, one to each daemon (`agent-repl-host-route-handover`, `lisp/host.el:1224`).
+  connections, one to each daemon (`zettel-workspace-host-route-handover`, `lisp/host.el:1224`).
 - "The old daemon has exited" means the old connection is gone and only the new one remains;
   that is when the Emacs lisp reloads.
 
@@ -311,7 +311,7 @@ the canonical log record), and keep the tracked suites green.
   `merge-queue-rework`, and the failure never reached this session. Owner-approved fixes:
   1. DONE (`29aa8c782`, `866fc7f0e`, skill `959b3cfa6`): own-branch, workspace and pr-merged
      requests record the branch CHECKED OUT in the worktree at request time; a detached HEAD is
-     refused at once (`unknown_branch`); the `/agent-repl-merge-queue` skill says so and forbids requesting
+     refused at once (`unknown_branch`); the `/zettel-merge-queue` skill says so and forbids requesting
      a branch that is not checked out.
   2. TODO, FIRST after compaction: a merge that fails (any area, including before its first
      step) automatically prompts the requesting workspace to analyze the failure.

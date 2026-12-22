@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // leadsFixture is a store holding a repository's lead (its main workspace)

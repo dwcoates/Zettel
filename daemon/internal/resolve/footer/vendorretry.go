@@ -3,14 +3,14 @@ package footer
 import (
 	"time"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
-// AGENT-REPL'S RETRY OF A TURN THE VENDOR FAILED (owner ruling, 2026-10-20).
+// ZETTEL'S RETRY OF A TURN THE VENDOR FAILED (owner ruling, 2026-10-20).
 //
 // The shim runs the vendor with its own API retries off and retries a turn
 // that failed retryably itself, every 30 seconds, at an exhausted usage
@@ -45,7 +45,7 @@ func (r *resolver) observeVendorRetry(ws ids.WorkspaceID, s *wsState, stated *co
 		r.observeUntimedRetry(ws, s, untimedRetry{
 			attempt: attempting.GetAttempt(), status: attempting.GetStatus(), now: true,
 			what:  "a vendor-error retry being made",
-			drawn: logsite.Msg("agent-repl is making its vendor-error retry now; the line says so"),
+			drawn: logsite.Msg("zettel is making its vendor-error retry now; the line says so"),
 		})
 		return
 	}
@@ -55,7 +55,7 @@ func (r *resolver) observeVendorRetry(ws ids.WorkspaceID, s *wsState, stated *co
 		r.observeUntimedRetry(ws, s, untimedRetry{
 			attempt: awaiting.GetAttempt(), status: awaiting.GetStatus(), awaitingNetwork: true,
 			what:  "a vendor-error retry waiting for the network",
-			drawn: logsite.Msg("agent-repl's vendor-error retry waits for the network; the line counts down to nothing"),
+			drawn: logsite.Msg("zettel's vendor-error retry waits for the network; the line counts down to nothing"),
 		})
 		return
 	}
@@ -84,7 +84,7 @@ func (r *resolver) observeVendorRetry(ws ids.WorkspaceID, s *wsState, stated *co
 		at:      r.opts.clock.Now(),
 		nextAt:  &nextAt,
 	}
-	r.logOf(ws, s).Info("daemon.footer.vendor_retry", "the footer counts down to agent-repl's scheduled vendor-error retry",
+	r.logOf(ws, s).Info("daemon.footer.vendor_retry", "the footer counts down to zettel's scheduled vendor-error retry",
 		dlog.Context{"attempt": scheduled.GetAttempt(), "next_attempt_at_ms": scheduled.GetNextAttemptAtMs(), "status": scheduled.GetStatus()})
 }
 
@@ -124,7 +124,7 @@ func (r *resolver) observeUntimedRetry(ws ids.WorkspaceID, s *wsState, u untimed
 // attemptOfRetry is the footer's attempt number for the RETRY-th retry
 // (1-based). THE FOOTER COUNTS ATTEMPTS, a retry schedule counts retries: the
 // first retry is the second attempt. Both schedules the retrying line draws,
-// the vendor's (`conversation.v1.ApiRetry.attempt`) and agent-repl's
+// the vendor's (`conversation.v1.ApiRetry.attempt`) and Zettel's
 // (`conversation.v1.SessionVendorErrorRetryScheduled.attempt`), count this
 // way, so both convert here.
 func attemptOfRetry(retry uint32) int32 {

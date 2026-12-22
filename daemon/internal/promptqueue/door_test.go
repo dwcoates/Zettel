@@ -1,20 +1,20 @@
 package promptqueue
 
 import (
-	"agent-repld/internal/tempdirs/tempdirstest"
 	"context"
 	"reflect"
 	"testing"
 	"time"
+	"zettel/internal/tempdirs/tempdirstest"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/feed"
+	"zettel/internal/wsm"
 )
 
 // THE ONE-DOOR INVARIANT: every turn that opens gets exactly one ending row in

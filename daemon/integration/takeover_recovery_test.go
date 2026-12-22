@@ -5,7 +5,7 @@ package integration
 import (
 	"testing"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 )
 
 // TestASuccessorHandedNothingRecoversTheShimNobodyServes is the live deploy of
@@ -30,7 +30,7 @@ func TestASuccessorHandedNothingRecoversTheShimNobodyServes(t *testing.T) {
 	successor := harness.StartDaemon(t, harness.Opts{
 		StateDir: f.d.StateDir,
 		Joining:  f.d.Addr,
-		ExtraEnv: []string{"AGENT_REPL_LOCK_DIR=" + f.d.LockDir},
+		ExtraEnv: []string{"ZETTEL_LOCK_DIR=" + f.d.LockDir},
 	})
 
 	// Act: the incumbent dies having handed nothing over.

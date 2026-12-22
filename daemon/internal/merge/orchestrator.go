@@ -10,13 +10,13 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/keyedmutex"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/keyedmutex"
+	"zettel/internal/lifecycleconfig"
+	"zettel/internal/wsm"
 
-	"agentrepl/testrun/seatwait"
+	"zettel/testrun/seatwait"
 )
 
 // This file holds the orchestrator's shape: its state, its construction, and
@@ -63,7 +63,7 @@ const (
 //
 // THE INTENDED DESIGN, OWNER-RULED (2026-10-12; 2026-10-26 for one;
 // 2026-11-09 for four, so five failed runs fail the merge):
-// modules/app/agent-repl/AGENTS.md, "The merge queue's test gate and
+// modules/app/zettel/AGENTS.md, "The merge queue's test gate and
 // remediation contract". A merge whose gate fails gets up to FOUR fixing
 // attempts; if the gate fails a fifth time in a row the merge fails and
 // leaves the queue, so a merge that cannot get green stops holding the next
@@ -690,7 +690,7 @@ func (o *orchestrator) layoutFor(ctx context.Context, ws ids.WorkspaceID) (wsm.C
 // TestRunMarkerEnv marks a test run the daemon started. bin/background.sh
 // refuses every test run without it (owner ruling, 2026-10-24: no test runs
 // by hand), and every process of the run inherits it.
-const TestRunMarkerEnv = "AGENT_REPL_TEST_RUN_BY_DAEMON"
+const TestRunMarkerEnv = "ZETTEL_TEST_RUN_BY_DAEMON"
 
 // TestCommandFor resolves a test run's command line for the tree it tests:
 // the tree's OWN copy of the deploy config's test script (SCRIPT, relative to

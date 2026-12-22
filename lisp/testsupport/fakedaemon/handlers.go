@@ -1,6 +1,6 @@
 package main
 
-// Code in this file mirrors agentreplv1connect.AgentReplHandler one method
+// Code in this file mirrors zettelv1connect.ZettelHandler one method
 // per rpc.  Unary methods all delegate to handleUnary (record, then answer
 // from the scripted table or the default synthesis).  The three streams
 // Emacs holds are implemented against the subscriber registry; every other
@@ -12,8 +12,8 @@ import (
 	"context"
 	"fmt"
 
-	v1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	v1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"

@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package frontend.v1;
 
-option go_package = "agentrepl/proto/frontend/v1;frontendv1";
+option go_package = "zettel/proto/frontend/v1;frontendv1";
 
 // THE /todos PANEL: the task tracker's checklist, printed. Filled from the
 // DAEMON'S OWN tracker state (no vendor route exists or is needed); the

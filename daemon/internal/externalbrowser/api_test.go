@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/externalbrowser"
+	"zettel/internal/dlog"
+	"zettel/internal/externalbrowser"
 )
 
 func TestNewRejectsMissingLogger(t *testing.T) {

@@ -5,7 +5,7 @@ package startingshim
 import (
 	"fmt"
 
-	"agent-repld/internal/procgroup"
+	"zettel/internal/procgroup"
 )
 
 // startStamp reads the kernel's start stamp of PID, false when no process

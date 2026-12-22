@@ -1,5 +1,5 @@
 // Package request turns a testrun.v1.RedundancyRequest (the daemon's
-// agentrepl.v1.RunRedundancy) into `testrun redundancy`'s own command line.
+// zettel.v1.RunRedundancy) into `testrun redundancy`'s own command line.
 //
 // THE FLAGS STAY THE ONE PARSER. Each adapter already parses, defaults and
 // validates its flags; the request is lowered onto exactly those flags, so a
@@ -22,9 +22,9 @@ import (
 	"strings"
 	"time"
 
-	testrunv1 "agentrepl/proto/testrun/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
-	"agentrepl/testrun/internal/redundancy/gomeasure"
+	"zettel/testrun/internal/redundancy/gomeasure"
 )
 
 // Argv answers the `testrun redundancy` command line req asks for: its

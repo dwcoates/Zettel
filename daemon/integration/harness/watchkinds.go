@@ -1,7 +1,7 @@
 package harness
 
 import (
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
 	"google.golang.org/protobuf/proto"
 )

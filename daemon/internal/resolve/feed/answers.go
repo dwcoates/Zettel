@@ -15,11 +15,11 @@ package feed
 import (
 	"slices"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
 )
 
 // responseLabels answers the labels of every node of ROW's trees, when ROW is

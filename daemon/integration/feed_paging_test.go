@@ -7,11 +7,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 )
 
 // FEED PAGING ON DEMAND (docs/protobuf-design/feed-paging-on-demand.md): a
@@ -61,11 +61,11 @@ func pagedFeedRows(t *testing.T) (*fixture, map[string]*frontendv1.FeedRow) {
 // above the oldest row the fixture's pages served it (f.oldestHeld).
 func (f *fixture) feedPage(first bool) *frontendv1.FeedPage {
 	f.t.Helper()
-	req := &agentreplv1.GetFeedPageRequest{Workspace: f.ws, Page: &agentreplv1.GetFeedPageRequest_OlderThan{
-		OlderThan: &agentreplv1.GetFeedPageOlderThan{OldestHeld: f.oldestHeld},
+	req := &zettelv1.GetFeedPageRequest{Workspace: f.ws, Page: &zettelv1.GetFeedPageRequest_OlderThan{
+		OlderThan: &zettelv1.GetFeedPageOlderThan{OldestHeld: f.oldestHeld},
 	}}
 	if first {
-		req.Page = &agentreplv1.GetFeedPageRequest_First{First: &agentreplv1.GetFeedPageFirst{}}
+		req.Page = &zettelv1.GetFeedPageRequest_First{First: &zettelv1.GetFeedPageFirst{}}
 	}
 	resp, err := f.d.Client().GetFeedPage(f.d.Ctx(), connect.NewRequest(req))
 	if err != nil || resp.Msg.GetSuccess().GetSuccess() == nil {

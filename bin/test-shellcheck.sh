@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Hermetic tests for bin/shellcheck.sh, the shell scripts' lint gate: each
-# case copies the script into a fixture repository (repo/modules/app/agent-repl)
+# case copies the script into a fixture repository (repo/modules/app/zettel)
 # whose roots hold the scripts the case names, and runs the real shellcheck.
 
 # shellcheck disable=SC2329
@@ -8,7 +8,7 @@
 # no caller for them.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -25,13 +25,13 @@ echo "clean"'
 WARNS='#!/usr/bin/env bash
 for x in one; do echo "$x"; done'
 
-# fixture PATH=BODY...: a repository whose agent-repl module holds the gate,
+# fixture PATH=BODY...: a repository whose Zettel module holds the gate,
 # with every root the gate reads present and PATH (relative to the
 # repository) holding BODY for each argument. Prints the module's path.
 fixture() {
   local repo module root pair
   repo="$(mktemp -d "$TMP/repo.XXXXXX")"
-  module="$repo/modules/app/agent-repl"
+  module="$repo/modules/app/zettel"
   mkdir -p "$module/bin"
   cp "$THIS_DIR/shellcheck.sh" "$module/bin/"
   while IFS= read -r root; do
@@ -69,12 +69,12 @@ test_the_roots_are_the_ones_the_roster_declares() {
 test_files_lists_scripts_and_bin_shebang_files_alone() {
   local module want
   module="$(fixture \
-    "modules/app/agent-repl/bin/a.sh=$CLEAN" \
-    "modules/app/agent-repl/bin/tool=$CLEAN" \
-    "modules/app/agent-repl/bin/data.txt=plain text" \
-    "modules/app/agent-repl/bin/helper.py=#!/usr/bin/env python3" \
-    "modules/app/agent-repl/skills/s/run.sh=$CLEAN" \
-    "modules/app/agent-repl/skills/s/node_modules/dep/x.sh=$WARNS" \
+    "modules/app/zettel/bin/a.sh=$CLEAN" \
+    "modules/app/zettel/bin/tool=$CLEAN" \
+    "modules/app/zettel/bin/data.txt=plain text" \
+    "modules/app/zettel/bin/helper.py=#!/usr/bin/env python3" \
+    "modules/app/zettel/skills/s/run.sh=$CLEAN" \
+    "modules/app/zettel/skills/s/node_modules/dep/x.sh=$WARNS" \
     ".githooks/pre-commit=$CLEAN" \
     ".claude/install.sh=$CLEAN" \
     "bin/workspace=$CLEAN")"
@@ -82,10 +82,10 @@ test_files_lists_scripts_and_bin_shebang_files_alone() {
   want='.claude/install.sh
 .githooks/pre-commit
 bin/workspace
-modules/app/agent-repl/bin/a.sh
-modules/app/agent-repl/bin/shellcheck.sh
-modules/app/agent-repl/bin/tool
-modules/app/agent-repl/skills/s/run.sh'
+modules/app/zettel/bin/a.sh
+modules/app/zettel/bin/shellcheck.sh
+modules/app/zettel/bin/tool
+modules/app/zettel/skills/s/run.sh'
   if [ "$RC" -eq 0 ] && [ "$OUT" = "$want" ]; then
     pass "--files lists every *.sh and every sh shebang file of a bin/ or hooks directory, sorted, skipping node_modules"
   else
@@ -110,7 +110,7 @@ test_files_never_descends_into_another_checkout() {
 
 test_a_clean_tree_passes_and_counts_its_scripts() {
   local module
-  module="$(fixture "modules/app/agent-repl/bin/a.sh=$CLEAN" ".githooks/pre-push=$CLEAN")"
+  module="$(fixture "modules/app/zettel/bin/a.sh=$CLEAN" ".githooks/pre-push=$CLEAN")"
   run_gate "$module"
   if [ "$RC" -eq 0 ] && grep -qF 'shellcheck.sh: 3 scripts are clean' <<<"$OUT"; then
     pass "a clean tree exits 0 and counts the scripts it checked"
@@ -121,7 +121,7 @@ test_a_clean_tree_passes_and_counts_its_scripts() {
 
 test_a_warning_fails_the_gate_naming_its_script() {
   local module
-  module="$(fixture "modules/app/agent-repl/bin/a.sh=$CLEAN" ".claude/loop.sh=$WARNS")"
+  module="$(fixture "modules/app/zettel/bin/a.sh=$CLEAN" ".claude/loop.sh=$WARNS")"
   run_gate "$module"
   if [ "$RC" -eq 1 ] && grep -qF '.claude/loop.sh' <<<"$OUT" && grep -qF 'SC2043' <<<"$OUT" && grep -qF 'shellcheck reported the warnings above' <<<"$OUT"; then
     pass "a script that warns fails the gate, which names the script and the warning"
@@ -144,7 +144,7 @@ test_a_missing_root_is_an_error_naming_it() {
 
 test_a_missing_shellcheck_is_an_error_naming_the_installer() {
   local module bin rc=0 out
-  module="$(fixture "modules/app/agent-repl/bin/a.sh=$CLEAN")"
+  module="$(fixture "modules/app/zettel/bin/a.sh=$CLEAN")"
   bin="$(mktemp -d "$TMP/bin.XXXXXX")"
   ln -s "$(command -v dirname)" "$bin/dirname"
   out="$(PATH="$bin" "$BASH" "$module/bin/shellcheck.sh" 2>&1)" || rc=$?

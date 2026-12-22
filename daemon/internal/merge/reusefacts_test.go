@@ -12,7 +12,7 @@ import (
 
 // reuseLog is a gate log whose run reused REUSED of UNITS.
 func reuseLog(units, reused int) string {
-	return fmt.Sprintf("[agent-repl-tests] daemon: reuse: %d units, %d reused, %d run (%d inputs changed)\n[agent-repl-tests] reuse: %d units, %d reused, %d run (%d inputs changed)\n",
+	return fmt.Sprintf("[zettel-tests] daemon: reuse: %d units, %d reused, %d run (%d inputs changed)\n[zettel-tests] reuse: %d units, %d reused, %d run (%d inputs changed)\n",
 		units, reused, units-reused, units-reused, units, reused, units-reused, units-reused)
 }
 
@@ -36,12 +36,12 @@ func TestParseGateReuseReadsTheRunsReuse(t *testing.T) {
 		wantOK bool
 	}{
 		{name: "the run's total line wins over its suites'", wantOK: true,
-			text: "[agent-repl-tests] a: reuse: 4 units, 1 reused, 3 run (3 inputs changed)\n[agent-repl-tests] reuse: 10 units, 6 reused, 4 run (1 failed before, 3 inputs changed)\n",
+			text: "[zettel-tests] a: reuse: 4 units, 1 reused, 3 run (3 inputs changed)\n[zettel-tests] reuse: 10 units, 6 reused, 4 run (1 failed before, 3 inputs changed)\n",
 			want: GateReuse{Units: 10, Reused: 6, Run: 4, Why: map[string]int{"failed before": 1, "inputs changed": 3}}},
 		{name: "a run that printed no total sums its suites", wantOK: true,
-			text: "[agent-repl-tests] a: reuse: 4 units, 1 reused, 3 run (3 inputs changed)\n[agent-repl-tests] b: reuse: 1 units, 0 reused, 1 run (1 never reused)\n",
+			text: "[zettel-tests] a: reuse: 4 units, 1 reused, 3 run (3 inputs changed)\n[zettel-tests] b: reuse: 1 units, 0 reused, 1 run (1 never reused)\n",
 			want: GateReuse{Units: 5, Reused: 1, Run: 4, Why: map[string]int{"inputs changed": 3, "never reused": 1}}},
-		{name: "a log with no reuse line", text: "[agent-repl-tests] the run's session is 1\n"},
+		{name: "a log with no reuse line", text: "[zettel-tests] the run's session is 1\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -1,4 +1,4 @@
-;;; compile-prelude.el --- byte-compile environment for agent-repl -*- lexical-binding: t; -*-
+;;; compile-prelude.el --- byte-compile environment for Zettel -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 

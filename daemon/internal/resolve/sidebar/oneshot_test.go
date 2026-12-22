@@ -3,8 +3,8 @@ package sidebar_test
 import (
 	"testing"
 
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/wsm"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/wsm"
 )
 
 // oneShotWorkspace is the test workspace, created as a one-shot.

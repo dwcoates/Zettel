@@ -15,13 +15,13 @@ import (
 	"sync"
 	"time"
 
-	"agentrepl/logging/buildreport"
-	"agentrepl/logging/logsite"
+	"zettel/logging/buildreport"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/inflight"
-	"agentrepl/logging/singletonsocket"
-	"agentrepl/logging/sockethold"
+	"zettel/internal/dlog"
+	"zettel/internal/inflight"
+	"zettel/logging/singletonsocket"
+	"zettel/logging/sockethold"
 )
 
 // Service names one auxiliary service to the shared steps.

@@ -1,13 +1,13 @@
 package workspace
 
 import (
-	"agent-repld/internal/inflight"
 	"context"
+	"zettel/internal/inflight"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/shimclient"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/shimclient"
 )
 
 // HISTORY IS REPLAYED ONLY WHEN A WORKSPACE IS OPENED OR A TRANSCRIPT IS

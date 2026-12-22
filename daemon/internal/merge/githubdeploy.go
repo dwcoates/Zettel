@@ -6,11 +6,11 @@ import (
 	"slices"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/wsm"
 )
 
 // This file is the GITHUB MERGE QUEUE'S SHARE of the merge queue: a workspace
@@ -19,10 +19,10 @@ import (
 // GitHub place. GitHub lands it, so nothing here runs a merge; the
 // pull-request watcher (prwatch, deployments.go) tells the orchestrator every
 // such pull request after each poll, and the orchestrator is the ONE place it
-// meets the merges agent-repl runs:
+// meets the merges Zettel runs:
 //
 //   - the merge facts every surface reads are composed here (surfaceFacts):
-//     a merge agent-repl runs for the workspace wins, since it is what the
+//     a merge Zettel runs for the workspace wins, since it is what the
 //     workspace's session is doing; otherwise the GitHub standing;
 //   - the orchestrator's own facts (o.facts) stay the merges it runs, so its
 //     admission, notices and composer gate never see a GitHub standing.

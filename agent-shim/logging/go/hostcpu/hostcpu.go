@@ -1,6 +1,6 @@
 // Package hostcpu reads the time every processor of the host has spent in
 // each CPU state since boot: the one reader of the host's CPU load for every
-// agent-repl program that needs it (the daemon's runtime metrics, testrun's
+// Zettel program that needs it (the daemon's runtime metrics, testrun's
 // CPU governor).
 //
 // The counters are cumulative. What a reader wants is almost always the share

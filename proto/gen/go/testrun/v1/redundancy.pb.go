@@ -4,8 +4,8 @@
 // catches, and "catches" is measured by mutants killed (owner ruling,
 // 2026-10-14). `testrun redundancy` is the one tool that measures it; this is
 // its request, which the daemon hands the workspace's runner whole
-// (agentrepl.v1.RunRedundancy). Every field is one of the tool's flags,
-// documented in modules/app/agent-repl/AGENTS.md, "Which tests are redundant".
+// (zettel.v1.RunRedundancy). Every field is one of the tool's flags,
+// documented in modules/app/zettel/AGENTS.md, "Which tests are redundant".
 //
 // Every path is RELATIVE TO THE REPOSITORY ROOT, as a selection's is, except
 // `out_dir`, which is absolute: the measurement writes outside the checkout.
@@ -203,7 +203,7 @@ type RedundancyMeasurement struct {
 	// (-max-coverage-drop).
 	MaxCoverageDrop *float64 `protobuf:"fixed64,3,opt,name=max_coverage_drop,json=maxCoverageDrop,proto3,oneof" json:"max_coverage_drop,omitempty"`
 	// The pinned coverage baseline, e.g.
-	// "modules/app/agent-repl/testrun/coverage-baseline.json" (-baseline); ""
+	// "modules/app/zettel/testrun/coverage-baseline.json" (-baseline); ""
 	// holds each system to the measured population's own coverage.
 	Baseline string `protobuf:"bytes,4,opt,name=baseline,proto3" json:"baseline,omitempty"`
 	// A deletion set to VERIFY instead of minimizing, one case each (-delete).
@@ -339,7 +339,7 @@ type RedundancyGo struct {
 	// REQUIRED. The common measurement settings.
 	Measurement *RedundancyMeasurement `protobuf:"bytes,1,opt,name=measurement,proto3" json:"measurement,omitempty"`
 	// The Go module whose packages are mutated (-module), e.g.
-	// "modules/app/agent-repl/daemon". "" is the one roster suite's own module,
+	// "modules/app/zettel/daemon". "" is the one roster suite's own module,
 	// and only with `roster_suites` naming one suite.
 	ModuleDir string `protobuf:"bytes,2,opt,name=module_dir,json=moduleDir,proto3" json:"module_dir,omitempty"`
 	// REQUIRED. What is measured.
@@ -685,7 +685,7 @@ type RedundancyGoSuite struct {
 	Programs []string `protobuf:"bytes,4,rep,name=programs,proto3" json:"programs,omitempty"`
 	// The kept population: measured so what it catches counts, never removed.
 	Kept bool `protobuf:"varint,5,opt,name=kept,proto3" json:"kept,omitempty"`
-	// Its Go module, relative to the agent-repl module, when it is not the
+	// Its Go module, relative to the Zettel module, when it is not the
 	// measurement's own.
 	Module        string `protobuf:"bytes,6,opt,name=module,proto3" json:"module,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -815,7 +815,7 @@ type RedundancyVitest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// REQUIRED. The common measurement settings.
 	Measurement *RedundancyMeasurement `protobuf:"bytes,1,opt,name=measurement,proto3" json:"measurement,omitempty"`
-	// REQUIRED. The npm package directory, e.g. "modules/app/agent-repl/webapp"
+	// REQUIRED. The npm package directory, e.g. "modules/app/zettel/webapp"
 	// (-package).
 	PackageDir string `protobuf:"bytes,2,opt,name=package_dir,json=packageDir,proto3" json:"package_dir,omitempty"`
 	// Its coverage system's name in the baseline (-system); "" is the package
@@ -1075,7 +1075,7 @@ const file_testrun_v1_redundancy_proto_rawDesc = "" +
 	"\x12RedundancyUniverse\x12#\n" +
 	"\x1fREDUNDANCY_UNIVERSE_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eREDUNDANCY_UNIVERSE_KILLS_ONLY\x10\x01\x12\x1e\n" +
-	"\x1aREDUNDANCY_UNIVERSE_STRICT\x10\x02B&Z$agentrepl/proto/testrun/v1;testrunv1b\x06proto3"
+	"\x1aREDUNDANCY_UNIVERSE_STRICT\x10\x02B#Z!zettel/proto/testrun/v1;testrunv1b\x06proto3"
 
 var (
 	file_testrun_v1_redundancy_proto_rawDescOnce sync.Once

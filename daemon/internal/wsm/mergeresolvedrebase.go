@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
 )
 
 // A REBASE A MERGE'S OWN CONFLICT REPAIR WORKED ON IS THE QUEUE'S DURABLE

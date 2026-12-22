@@ -6,11 +6,11 @@
 package shimfacts
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
 	"fmt"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/integration/fakestore"
+	"zettel/integration/fakestore"
 )
 
 // The fake's default session facts. They are the ones SPEC.md fixes, so a

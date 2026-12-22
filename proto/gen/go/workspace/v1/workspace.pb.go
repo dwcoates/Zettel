@@ -1,6 +1,6 @@
 // workspace.proto — THE WORKSPACE IDENTITY VOCABULARY: the leaf package for
 // facts specific to a workspace that more than one surface shares. Imported
-// by frontend.v1 (join keys on drawn elements) and agentrepl.v1 (request
+// by frontend.v1 (join keys on drawn elements) and zettel.v1 (request
 // addressing) alike; imports nothing.
 //
 // IDENTITIES ARE DAEMON-MINTED ECHO TOKENS. A path has many spellings
@@ -157,7 +157,7 @@ const file_workspace_v1_workspace_proto_rawDesc = "" +
 	"\x03dir\x18\x02 \x01(\tR\x03dir\"1\n" +
 	"\rRepositoryRef\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
-	"\x03dir\x18\x02 \x01(\tR\x03dirB*Z(agentrepl/proto/workspace/v1;workspacev1b\x06proto3"
+	"\x03dir\x18\x02 \x01(\tR\x03dirB'Z%zettel/proto/workspace/v1;workspacev1b\x06proto3"
 
 var (
 	file_workspace_v1_workspace_proto_rawDescOnce sync.Once

@@ -49,7 +49,7 @@ import (
 // bin/realtest.sh's second refusal. The script reads it before the run and the
 // operator's shell is what sets it, so `go test` inherits the same value the
 // script saw: there is one flag, not two.
-const takeoverEnv = "AGENT_REPL_REALTEST_TAKEOVER"
+const takeoverEnv = "ZETTEL_REALTEST_TAKEOVER"
 
 // quitCeiling is how long a standing Emacs may take to stop answering its
 // socket after `(kill-emacs)`. It matches bin/realtest.sh's own wait (60
@@ -83,7 +83,7 @@ func requireMeasuredBudgets(t *testing.T, measureOnly bool) {
 // startupRunDir resolves the directory a startup realtest writes its manifest,
 // probe answers and compiled key helper into.
 //
-// AGENT_REPL_REALTEST_OUT wins when bin/realtest.sh set it, so the script's
+// ZETTEL_REALTEST_OUT wins when bin/realtest.sh set it, so the script's
 // readiness.json and backups.txt sit beside the run's own artifacts; slug is
 // only used for the fallback name, which is what a run started by hand gets.
 func startupRunDir(t *testing.T, home, slug string) string {
@@ -156,7 +156,7 @@ func quitStandingEmacs(ctx context.Context, t *testing.T, client *Client, why st
 // daemonPattern is what a resident daemon looks like to pgrep. It matches
 // bin/realtest.sh's own vendor-guard enumeration and realtest 1's
 // verifyVendorGuard, so all three agree on what "the daemon is running" means.
-const daemonPattern = "agent-repld"
+const daemonPattern = "zettel"
 
 // daemonPIDs is every resident daemon currently running.
 //
@@ -211,16 +211,16 @@ func processAlive(pid int) bool {
 // WHAT THE OWNER WATCHES DURING A BRING-UP, and what realtest 3 asserts was
 // actually produced. The module reports its own startup in two places, and
 // both of them leave a record on the module log because both go through the
-// one log function (lisp/core.el, `agent-repl--emit-log-record`):
+// one log function (lisp/core.el, `zettel-workspace--emit-log-record`):
 //
-//	THE MODE-LINE SEGMENT. `agent-repl-daemon--set-lifecycle` (lisp/daemon.el)
+//	THE MODE-LINE SEGMENT. `zettel-workspace-daemon--set-lifecycle` (lisp/daemon.el)
 //	is the single chokepoint the lifecycle state moves through, and it writes
 //	`elisp.daemon.lifecycle state=STATE` on every transition before repainting
 //	the segment. So the segment's states are assertable from the log without
 //	asking Emacs what its mode line says — which would answer only what it says
 //	NOW, long after the transition it is being asked about.
 //
-//	THE MINIBUFFER ECHO. The same chokepoint calls `agent-repl--phase-echo`
+//	THE MINIBUFFER ECHO. The same chokepoint calls `zettel-workspace--phase-echo`
 //	(lisp/core.el), which produces the record and the echo-area line in ONE
 //	call. The record is written whether or not the line is echoed — a phase
 //	reached while the user is typing is recorded quietly rather than dropped —
@@ -280,7 +280,7 @@ var (
 		What: "the mode-line segment reporting the daemon spawn",
 	}
 	// feedbackLifecycleLinking is the segment entering "daemon: linking…",
-	// which BOTH paths pass through: `agent-repl-daemon--report-provenance`
+	// which BOTH paths pass through: `zettel-workspace-daemon--report-provenance`
 	// sets it the moment an address exists, whether it was adopted or booted.
 	feedbackLifecycleLinking = startupFeedbackMarker{
 		ID:   "lifecycle:linking",
@@ -324,7 +324,7 @@ var (
 		What: `the minibuffer echo "daemon ready"`,
 	}
 	// feedbackEchoLoadingWorkspaces is the per-workspace progress line. It is
-	// emitted from `agent-repl-daemon-on-open-progress-change` only when the
+	// emitted from `zettel-workspace-daemon-on-open-progress-change` only when the
 	// painted count MOVES while workspaces are still opening, which is why
 	// realtest 2 and 3 read the feedback AFTER the show phase: a panel does
 	// not paint until Emacs is brought forward, so the count that this line

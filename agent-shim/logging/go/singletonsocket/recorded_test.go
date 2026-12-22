@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/logging/recordlog"
+	sharedlogging "zettel/logging"
+	"zettel/logging/recordlog"
 )
 
 func TestListenRecordedNamesItsRuntimeInEveryOutcome(t *testing.T) {

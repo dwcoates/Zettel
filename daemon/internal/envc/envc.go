@@ -1,6 +1,6 @@
 // Package envc is the daemon's four environment contracts, typed.
 //
-// The contracts are read once at boot (cmd/agent-repld) and passed down as a
+// The contracts are read once at boot (cmd/zettel) and passed down as a
 // value; nothing below boot reads os.Getenv for them. See
 // docs/overhaul/daemon.md "Contract context (for implementers)" and the
 // ARCHITECTURE.md shim-spawn contract, which reproduces the same four names on
@@ -17,15 +17,15 @@ import (
 const (
 	// EnvFake requests the whole stack's fake mode (no vendor process, no
 	// vendor calls). The -fake flag overrides it.
-	EnvFake = "AGENT_REPL_FAKE"
+	EnvFake = "ZETTEL_FAKE"
 	// EnvForbidVendorCalls makes any vendor invocation an error rather than a
 	// call. Every test sets it; VendorGuard enforces it.
-	EnvForbidVendorCalls = "AGENT_REPL_FORBID_VENDOR_CALLS"
+	EnvForbidVendorCalls = "ZETTEL_FORBID_VENDOR_CALLS"
 	// EnvStateDir relocates the state root. The -state-dir flag overrides it.
-	EnvStateDir = "AGENT_REPL_STATE_DIR"
+	EnvStateDir = "ZETTEL_STATE_DIR"
 	// EnvOwned marks a process as launched by the daemon rather than by a
 	// human at a shell.
-	EnvOwned = "AGENT_REPL_OWNED"
+	EnvOwned = "ZETTEL_OWNED"
 )
 
 // Contracts is the resolved value of the four environment contracts. It is

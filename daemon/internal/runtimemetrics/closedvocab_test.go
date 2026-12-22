@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/pageheld"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/internal/pageheld"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/wsm"
 )
 
 func TestAClosedVocabResolvesEveryValueOnce(t *testing.T) {
@@ -24,11 +24,11 @@ func TestAClosedVocabResolvesEveryValueOnce(t *testing.T) {
 
 func TestAClosedVocabPanicsOnAValueItDoesNotHoldNamingItsMetric(t *testing.T) {
 	// Arrange
-	vocab := newClosedVocab("agentrepl_x_total", []string{"a"}, func(v string) string { return v })
+	vocab := newClosedVocab("zettel_x_total", []string{"a"}, func(v string) string { return v })
 	defer func() {
 		// Assert
 		got, _ := recover().(string)
-		if !strings.Contains(got, "agentrepl_x_total") || !strings.Contains(got, "z") {
+		if !strings.Contains(got, "zettel_x_total") || !strings.Contains(got, "z") {
 			t.Fatalf("panic = %q, want one naming the metric and the value", got)
 		}
 	}()

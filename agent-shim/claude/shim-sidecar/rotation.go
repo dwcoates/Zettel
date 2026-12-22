@@ -57,11 +57,11 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/shim-claude-sidecar/internal/convert"
-	"agentrepl/shim-claude-sidecar/internal/discover"
-	"agentrepl/shim-claude-sidecar/internal/identity"
-	"agentrepl/shim-claude-sidecar/internal/logging"
-	"agentrepl/shim-claude-sidecar/internal/tail"
+	"zettel/shim-claude-sidecar/internal/convert"
+	"zettel/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/identity"
+	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/tail"
 )
 
 // transcriptOpening is what a transcript's first user record says about it.

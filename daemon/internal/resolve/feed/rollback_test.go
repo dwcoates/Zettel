@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	kinds "agent-repld/internal/detachedkindtest"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/feedorder"
-	"agent-repld/internal/ids"
+	kinds "zettel/internal/detachedkindtest"
+	"zettel/internal/feedid"
+	"zettel/internal/feedorder"
+	"zettel/internal/ids"
 )
 
 // fakeTurnSet is an in-memory durable turn set: a RolledBackTurnStore, a

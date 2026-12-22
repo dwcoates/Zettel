@@ -5,13 +5,13 @@ import (
 
 	"connectrpc.com/connect"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/proto/store/v1/storev1connect"
-	storereadv1 "agentrepl/proto/storeread/v1"
-	"agentrepl/proto/storeread/v1/storereadv1connect"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
+	"zettel/proto/store/v1/storev1connect"
+	storereadv1 "zettel/proto/storeread/v1"
+	"zettel/proto/storeread/v1/storereadv1connect"
 
-	"agentrepl/logging/storesocket"
+	"zettel/logging/storesocket"
 )
 
 // readClient is the read-only face's client, dialled where the daemon dials

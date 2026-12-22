@@ -5,13 +5,13 @@ import (
 	"errors"
 	"time"
 
-	"agent-repld/internal/bringup"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/sessionwhy"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/internal/bringup"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/sessionwhy"
+	"zettel/internal/shimlife"
+	"zettel/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // opCycle is the operation a keep-alive cycle's stand-down records under.

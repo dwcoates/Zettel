@@ -1,15 +1,15 @@
-// Command agent-repl-tests is the test service: a singleton process the
+// Command zettel-tests is the test service: a singleton process the
 // platform's service manager keeps running, like the store and the sidecar,
 // that owns every merge gate's run and serves testservice.v1.Tests to the
-// agent-repl daemon over a unix domain socket with Connect. A daemon deploy
+// Zettel daemon over a unix domain socket with Connect. A daemon deploy
 // never cuts a gate: the gate's run lives here, and the new daemon watches it
 // by its id.
 //
 // Flags (every path is injectable, so a test can point it at a temp dir):
 //
-//	--socket  UDS path to serve on  (env AGENT_REPL_TESTS_SOCKET, else ~/.cache/agent-repl/sock/tests.sock)
-//	--runs    run registry root     (~/.cache/agent-repl/tests/runs)
-//	--log     size-capped rotating log file (~/.cache/agent-repl/log/tests.log)
+//	--socket  UDS path to serve on  (env ZETTEL_TESTS_SOCKET, else ~/.cache/zettel/sock/tests.sock)
+//	--runs    run registry root     (~/.cache/zettel/tests/runs)
+//	--log     size-capped rotating log file (~/.cache/zettel/log/tests.log)
 //	--listen-fd  an inherited unix socket, already listening, to serve on
 //	          instead of binding --socket (unset: -1). A test harness binds the
 //	          socket itself and hands it over, so a client's connect queues in
@@ -29,11 +29,11 @@ import (
 	"syscall"
 	"time"
 
-	"agentrepl/logging/buildreport"
-	"agentrepl/logging/recordlog"
-	"agentrepl/logging/singletonsocket"
-	"agentrepl/testservice/internal/runs"
-	"agentrepl/testservice/internal/server"
+	"zettel/logging/buildreport"
+	"zettel/logging/recordlog"
+	"zettel/logging/singletonsocket"
+	"zettel/testservice/internal/runs"
+	"zettel/testservice/internal/server"
 )
 
 // Runtime is the name every record of the test service carries.
@@ -50,7 +50,7 @@ const probeTimeout = 2 * time.Second
 func main() {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "agent-repl-tests: resolving the home directory failed: %v\n", err)
+		fmt.Fprintf(os.Stderr, "zettel-tests: resolving the home directory failed: %v\n", err)
 		os.Exit(1)
 	}
 	cache := cacheDir(home)
@@ -70,7 +70,7 @@ func main() {
 func run(socketPath, runsRoot, logPath string, listenFD int) (err error) {
 	log, closeLog, err := recordlog.Open(Runtime, logPath, os.Stderr, os.Getenv, time.Now)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "agent-repl-tests: opening the log failed: %v\n", err)
+		fmt.Fprintf(os.Stderr, "zettel-tests: opening the log failed: %v\n", err)
 		return err
 	}
 	defer func() { _ = closeLog() }()
@@ -133,7 +133,7 @@ func listen(socketPath string, listenFD int, log *recordlog.Logger) (net.Listene
 	ln, err := net.FileListener(file)
 	if err != nil {
 		log.Error("tests.listen", "the inherited listener could not be opened", recordlog.Context{"fd": listenFD, "cause": err.Error()})
-		return nil, fmt.Errorf("agent-repl-tests: --listen-fd %d: %w", listenFD, err)
+		return nil, fmt.Errorf("zettel-tests: --listen-fd %d: %w", listenFD, err)
 	}
 	log.Info("tests.listen", "serving on the inherited listener", recordlog.Context{"fd": listenFD})
 	return ln, nil
@@ -141,9 +141,9 @@ func listen(socketPath string, listenFD int, log *recordlog.Logger) (net.Listene
 
 func cacheDir(home string) string {
 	if d := os.Getenv("XDG_CACHE_HOME"); d != "" {
-		return filepath.Join(d, "agent-repl")
+		return filepath.Join(d, "zettel")
 	}
-	return filepath.Join(home, ".cache", "agent-repl")
+	return filepath.Join(home, ".cache", "zettel")
 }
 
 func envOr(name, def string) string {

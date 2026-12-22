@@ -6,10 +6,10 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/clock"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/powerlabels"
-	"agent-repld/internal/restarttiming"
+	"zettel/internal/clock"
+	"zettel/internal/dlog"
+	"zettel/internal/powerlabels"
+	"zettel/internal/restarttiming"
 
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -18,10 +18,10 @@ import (
 const (
 	// WindowCPUName is the CPU, in cores, a process group used while a
 	// restart's phase ran: its mean over the window, and its peak sample.
-	WindowCPUName = "agentrepl_restart_window_cpu_cores"
+	WindowCPUName = "zettel_restart_window_cpu_cores"
 	// WindowResidentName is a process group's resident memory while a
 	// restart's phase ran: its mean over the window, and its peak sample.
-	WindowResidentName = "agentrepl_restart_window_resident_bytes"
+	WindowResidentName = "zettel_restart_window_resident_bytes"
 )
 
 // WindowSampleEvery is how often the watched processes are read while any

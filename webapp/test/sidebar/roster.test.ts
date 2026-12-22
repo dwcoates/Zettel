@@ -5,7 +5,7 @@ import {
   UpdateSidebarViewResponseSchema,
   type UpdateSidebarViewRequest,
   type UpdateSidebarViewResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_sidebar_view_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
 import {
   RosterLabelSchema,
   RosterOpenRowRecencyGutterSchema,
@@ -22,7 +22,7 @@ import {
 import { FOLD_HIDES_ATTRIBUTE, FOLD_HIDES_CLASS } from "../../src/sidebar/fold-hides.js";
 import { SPACE_COUNT_CLASS } from "../../src/sidebar/space-count.js";
 import { ADD_CONTROL_CLASS } from "../../src/sidebar/add-control.js";
-import { SetWorkspaceBackloggedResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_workspace_backlogged_pb";
+import { SetWorkspaceBackloggedResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_backlogged_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import type { MergedPages } from "../../src/sidebar/context.js";
 import { MERGED_MORE_CLASS, MERGED_PAGE_CLASS, MERGED_PAGE_SIZE } from "../../src/sidebar/merged-pages.js";

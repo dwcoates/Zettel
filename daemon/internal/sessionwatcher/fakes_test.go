@@ -1,7 +1,6 @@
 package sessionwatcher
 
 import (
-	"agent-repld/internal/sessionwatcher/watchtest"
 	"context"
 	"errors"
 	"slices"
@@ -10,18 +9,19 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zettel/internal/sessionwatcher/watchtest"
 
 	"connectrpc.com/connect"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/commandcatalog/catalogtest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lockwatch"
-	"agent-repld/internal/shimclient"
+	"zettel/internal/commandcatalog/catalogtest"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
+	"zettel/internal/lockwatch"
+	"zettel/internal/shimclient"
 )
 
 // waitDeadline is how long a test waits for a frame to reach a sink before it

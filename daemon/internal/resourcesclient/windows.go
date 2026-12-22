@@ -8,11 +8,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	rmv1 "agentrepl/proto/resourcemanager/v1"
+	rmv1 "zettel/proto/resourcemanager/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/restarttiming"
+	"zettel/internal/dlog"
+	"zettel/internal/inflight"
+	"zettel/internal/restarttiming"
 )
 
 // WindowCallBound bounds one OpenWindow or CloseWindow call, each answered

@@ -3,7 +3,7 @@ package topbar
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // mcpServer is one mcp_server session update, at the given health.

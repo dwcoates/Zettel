@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/scriptrunner"
+	"zettel/internal/scriptrunner"
 )
 
 // This file holds the synchronization every fake in the package shares: the
@@ -371,7 +371,7 @@ func TestAMergeStillHeldWhenItsTestEndsIsEndedAndWaitedForBeforeItsDirectoriesGo
 		repoRoot = h.repoRoot
 		h.emacsRepo()
 		h.landsCleanly("abc123def4567")
-		h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+		h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 		inGate, _ := holdTheGate(h)
 		enqueue(t, h)
 

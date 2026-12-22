@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // keepaliveRunDDL is the layout-152 addition: the workspace's KEEP-ALIVE RUN,

@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"strings"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
+	"zettel/internal/ids"
+	"zettel/internal/lifecycleconfig"
+	"zettel/internal/wsm"
 )
 
 // RequestCommandSupport answers the add-support offer on an unsupported slash

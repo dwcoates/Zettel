@@ -17,20 +17,20 @@ decision there stands unless the new record reopens it by name.
 |---|---|---|---|
 | `conversation.v1` | `conversation/v1/` | the message model — `MessageEntry`, `MessagePayload`, the content model, `TokenUsage`. Imports nothing; the leaf everything shares | everyone |
 | `frontend.v1` | `frontend/v1/` | the UI components the webapp renders — `feed`, `topbar`, `sidebar`, `footer` | daemon, webapp |
-| `agentrepl.v1` | `agentrepl/v1/` | the agent-repl API surface — `service AgentRepl` (the endpoints clients call), the frame envelope a subscriber receives, the connect snapshot, and the acks | daemon, webapp; the launcher (`launcher/`, Swift) its DESKTOP BANNERS section and that section's imports |
+| `zettel.v1` | `zettel/v1/` | the Zettel API surface — `service Zettel` (the endpoints clients call), the frame envelope a subscriber receives, the connect snapshot, and the acks | daemon, webapp; the launcher (`launcher/`, Swift) its DESKTOP BANNERS section and that section's imports |
 | `shim.v1` | `shim/v1/` | what traverses the daemon↔shim boundary and only that boundary: handshakes, commands, receipts, health, replay and page requests, `BookkeepingEntry`, and the `ExternalEntry`/`EntryDelivery`/`MessagePage` read half | shim, daemon |
 | `store.v1` | `store/v1/` | the producer-side internal half: which plane observed a record, the store's write identity, anything a producer could not convert | shim, sidecar, store ONLY |
 | `state.v1` | `state/v1/` | daemon-internal only, including the schema the daemon marshals into its own SQLite store | daemon |
-| `learn.v1` | `learn/v1/` | the learn service's API: the knowledge graph's threads, nodes, exchanges and sightings (`service Learn`). The daemon is its only caller; `frontend.v1` imports its identities (`NodeId`, `NodeQuote`) as join keys the webapp echoes back | daemon, learn service; identities: frontend.v1, agentrepl.v1, webapp |
+| `learn.v1` | `learn/v1/` | the learn service's API: the knowledge graph's threads, nodes, exchanges and sightings (`service Learn`). The daemon is its only caller; `frontend.v1` imports its identities (`NodeId`, `NodeQuote`) as join keys the webapp echoes back | daemon, learn service; identities: frontend.v1, zettel.v1, webapp |
 | `launcher.v1` | `launcher/v1/` | what a daemon says to the launcher (Zettel.app): each desktop banner to post and what macOS did with it, one length-delimited exchange per connection on the launcher's own socket, since the launcher serves no Connect | daemon, launcher |
 | `testservice.v1` | `testservice/v1/` | the test service's API: test gate runs started, watched by line and stopped (`service Tests`). The daemon is its only caller, so a daemon deploy never cuts a gate the service runs | daemon, test service |
 | `persistentwifi.v1` | `persistentwifi/v1/` | the persistent-wifi service's API: the mode change and the standing watch (`service PersistentWifi`). The daemon is its only caller | daemon, persistent-wifi service |
 | `login.v1` | `login/v1/` | the Login service's own API: `service Login` (open, send input, close and the terminal watch, all called by the daemon) and its flow watch (`WatchFlows`, which tells the daemon when an account root's login opens and ends). Imports no core package | daemon, login service |
 | `chessboard.v1` | `chessboard/v1/` | the chess board service's API: a feed board's state and its changes, a square click, and the widget bundle's files (`service ChessBoard`). The daemon is its only caller | daemon, chess board service |
 | `resourcemanager.v1` | `resourcemanager/v1/` | the Resource Manager service's API, both directions and importing no other package: the process snapshot, the storage prune, the worktree reap and the restart windows (`service ResourceManager`, the daemon its only caller), and the daemon's one host verb for it (`service ResourceManagerHost`, the service its only caller) | daemon, Resource Manager service |
-| `workspace.v1` | `workspace/v1/` | a workspace as the daemon identifies it | imported by `agentrepl.v1` and `frontend.v1`; daemon, webapp |
-| `repoconfig.v1` | `repoconfig/v1/` | a repository's lifecycle, the whole of `.agent-repl/lifecycle.yaml` | imported by `agentrepl.v1`; daemon |
-| `testrun.v1` | `testrun/v1/` | what one test run is asked to run and what it reports | imported by `agentrepl.v1`; daemon, test runner |
+| `workspace.v1` | `workspace/v1/` | a workspace as the daemon identifies it | imported by `zettel.v1` and `frontend.v1`; daemon, webapp |
+| `repoconfig.v1` | `repoconfig/v1/` | a repository's lifecycle, the whole of `.zettel/lifecycle.yaml` | imported by `zettel.v1`; daemon |
+| `testrun.v1` | `testrun/v1/` | what one test run is asked to run and what it reports | imported by `zettel.v1`; daemon, test runner |
 | `storeread.v1` | `storeread/v1/` | the daemon's read-only view of the store (invariant I8) | daemon, store |
 
 **What decides membership is who produces a message and where it is routed** —
@@ -136,9 +136,9 @@ of what the service and the daemon say to each other:
   calls, and, when the service must call the daemon (to prompt, create or
   close a workspace), a host `service` in the same package that the daemon
   serves to that service alone. A service never calls the agent API in
-  `agentrepl.v1`.
+  `zettel.v1`.
 - It imports no core package (`conversation.v1`, `frontend.v1`,
-  `agentrepl.v1`, `shim.v1`, `state.v1`, `workspace.v1`, `repoconfig.v1`,
+  `zettel.v1`, `shim.v1`, `state.v1`, `workspace.v1`, `repoconfig.v1`,
   `testrun.v1`) and no other service's package. A field a service needs that
   a core message already has is spelled again in the service's own message.
 - The daemon is a PASSTHROUGH for a feature a service owns: it holds no
@@ -156,7 +156,7 @@ of what the service and the daemon say to each other:
 Why frontends never import a service's package is the repository
 `AGENTS.md`'s "Frontends connect only to the daemon; auxiliary services sit
 behind it". The persistent-wifi package does not keep this contract yet: it
-carries `agentrepl.v1`'s messages whole.
+carries `zettel.v1`'s messages whole.
 
 ## Codegen
 
@@ -174,13 +174,13 @@ Dependencies: protoc, protoc-gen-go, protoc-gen-connect-go,
 
 `gen/go` is generated output only (`make clean` deletes it), so Go helpers
 over the generated types that more than one module needs live in their own
-module, `helpers/go` (`agentrepl/protohelpers`), which every consumer requires
-and replaces by path exactly as it does `agentrepl/proto`.
+module, `helpers/go` (`zettel/protohelpers`), which every consumer requires
+and replaces by path exactly as it does `zettel/proto`.
 
 - `rosterwalk` is THE ONE WALK over a `frontend.v1.WorkspaceRoster`'s rows:
   `FlattenRows` (a rows region, children depth-first) and `AllRows` (every
   grouping). The daemon and the sidecar both read the roster through it, and
-  its test fails if any Go file in agent-repl walks `RosterRow.children` by
+  its test fails if any Go file in Zettel walks `RosterRow.children` by
   hand, which is how the merge-queue verb once missed every child workspace.
 - It sits under `proto/`, so the deploy staleness pathspec that already covers
   the proto tree covers it too; `bin/build-frontend.sh` checks it is present.
@@ -259,7 +259,7 @@ without each having to be wired into every emitting target.
 ## Validation and coverage
 
 For every `.proto` or `gen/` change, run the `proto` suite through the daemon
-(`agent-repld test run -suite proto`), plus the tests of every consumer the
+(`zettel test run -suite proto`), plus the tests of every consumer the
 change touches. The suite runs `scripts/test-validate.sh`, which runs `make
 validate`: it lints, regenerates, and rejects stale committed or untracked
 stubs. It must pass. Generated `gen/go` and `gen/ts` files are contract artifacts,
@@ -272,7 +272,7 @@ THIS SECTION IS A LIVING DOCUMENT. Whenever an important performance lesson
 about the protos and their generated code is found -- at runtime or in its tests -- add or update an entry
 here: what was slow or heavy, the evidence with numbers and the date, the fix
 and its commit (or the open item). Test-performance lessons also go into the
-`/agent-repl-tests` skill; runtime profiling and the perf-sensitive list live in
-`/agent-repl-profile`.
+`/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
+`/zettel-profile`.
 
 - protobuf-es re-walks every booted dependency's closure for each file it boots; the build-time registry guard (proto/ts/registry-guard.mjs, 2ab3f843f) cut the shim's start from ~108ms to ~70ms and the webapp's 153-file boot from 0.20s to 0.13s of CPU.

@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"strings"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/wsm"
 )
 
 // This file is a repository's CHAIN: the deploys waiting in its queue that
@@ -546,14 +546,14 @@ func (r *run) reuseTested(ctx context.Context, tip, head string) (bool, error) {
 }
 
 // THE GATE HAS THE PROCESSOR AHEAD OF AD-HOC RUNS. Every test run is demoted
-// by bin/background.sh to the niceness AGENT_REPL_TEST_NICENESS names, 19 by
+// by bin/background.sh to the niceness ZETTEL_TEST_NICENESS names, 19 by
 // default; the gate names a better one, so under contention the queue's head
 // yields only to the owner's live runtime and every ad-hoc run yields to it.
 // No processor is reserved and no run waits for another: priority only
 // orders who runs first when the processors are contended.
 
 // testNicenessEnv names the niceness bin/background.sh demotes a test run to.
-const testNicenessEnv = "AGENT_REPL_TEST_NICENESS"
+const testNicenessEnv = "ZETTEL_TEST_NICENESS"
 
 // HeadNice is the niceness the gate runs at: ahead of every other test run,
 // behind the owner's processes.
@@ -564,10 +564,10 @@ const HeadNice = 10
 // HeadNice, behind only the owner's own processes.
 const UngovernedNice = 1
 
-// TestUngovernedEnv tells agent-repl's test runner (testrun's
+// TestUngovernedEnv tells Zettel's test runner (testrun's
 // cores.UngovernedEnv, the same name) to give its run every core of the host
 // from a pool of its own, with no CPU governor holding its units back.
-const TestUngovernedEnv = "AGENT_REPL_TEST_UNGOVERNED"
+const TestUngovernedEnv = "ZETTEL_TEST_UNGOVERNED"
 
 // UngovernedTestArgv is an ungoverned test run's command line, which only the
 // user asks for: ARGV under UngovernedNice and TestUngovernedEnv.
@@ -575,19 +575,19 @@ func UngovernedTestArgv(argv []string) []string {
 	return append([]string{"env", fmt.Sprintf("%s=%d", testNicenessEnv, UngovernedNice), TestUngovernedEnv + "=1"}, argv...)
 }
 
-// testMetricsRootEnv and testMetricsTriggerEnv tell agent-repl's test runner
+// testMetricsRootEnv and testMetricsTriggerEnv tell Zettel's test runner
 // (testrun) where to push every test's time when its run ends, and what ran
 // it: the merge queue's gate. A gate whose daemon records no metrics names
 // neither, and the runner pushes nothing.
 const (
-	testMetricsRootEnv    = "AGENT_REPL_TEST_METRICS_ROOT"
-	testMetricsTriggerEnv = "AGENT_REPL_TEST_METRICS_TRIGGER"
+	testMetricsRootEnv    = "ZETTEL_TEST_METRICS_ROOT"
+	testMetricsTriggerEnv = "ZETTEL_TEST_METRICS_TRIGGER"
 	// testMetricsMergeEnv, testMetricsWorkspaceEnv and testMetricsGateEnv name
 	// the merge entry a gate's run belongs to (testrun's testtimes.EnvMerge,
 	// EnvWorkspace and EnvGate): the run's series carry them as labels.
-	testMetricsMergeEnv     = "AGENT_REPL_TEST_METRICS_MERGE"
-	testMetricsWorkspaceEnv = "AGENT_REPL_TEST_METRICS_WORKSPACE"
-	testMetricsGateEnv      = "AGENT_REPL_TEST_METRICS_GATE"
+	testMetricsMergeEnv     = "ZETTEL_TEST_METRICS_MERGE"
+	testMetricsWorkspaceEnv = "ZETTEL_TEST_METRICS_WORKSPACE"
+	testMetricsGateEnv      = "ZETTEL_TEST_METRICS_GATE"
 )
 
 // The kinds of gate run a merge has, which testrun labels its run series
@@ -625,7 +625,7 @@ func gateKind(phase, phases, attempt int) string {
 // events to (bin/test-all.sh), each unit's per-test results under its inputs
 // digest, which the queue reads its race findings from (racefindings.go). It
 // rides the environment so a script from before it ignores it.
-const testEventsFileEnv = "AGENT_REPL_TEST_EVENTS_FILE"
+const testEventsFileEnv = "ZETTEL_TEST_EVENTS_FILE"
 
 // TriggerMergeQueue is the trigger the gate names (testMetricsTriggerEnv).
 const TriggerMergeQueue = "merge_queue"

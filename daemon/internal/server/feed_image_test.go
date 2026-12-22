@@ -8,18 +8,18 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // composerOpen is an OpenFeedImage naming an image in the Emacs input window.
-func composerOpen() *agentreplv1.OpenFeedImageRequest {
-	return &agentreplv1.OpenFeedImageRequest{
+func composerOpen() *zettelv1.OpenFeedImageRequest {
+	return &zettelv1.OpenFeedImageRequest{
 		Workspace: ref(),
-		Image: &agentreplv1.OpenFeedImageRequest_Composer{Composer: &agentreplv1.OpenFeedImageComposer{
+		Image: &zettelv1.OpenFeedImageRequest_Composer{Composer: &zettelv1.OpenFeedImageComposer{
 			Image: &conversationv1.ImageBlock{
 				Location:  &conversationv1.ImageBlock_Path{Path: &conversationv1.ImageBlockPath{Path: "/w/clip.png"}},
 				MediaType: "image/png",
@@ -29,10 +29,10 @@ func composerOpen() *agentreplv1.OpenFeedImageRequest {
 }
 
 // drawnOpen is an OpenFeedImage echoing an image the webapp drew.
-func drawnOpen(src string) *agentreplv1.OpenFeedImageRequest {
-	return &agentreplv1.OpenFeedImageRequest{
+func drawnOpen(src string) *zettelv1.OpenFeedImageRequest {
+	return &zettelv1.OpenFeedImageRequest{
 		Workspace: ref(),
-		Image: &agentreplv1.OpenFeedImageRequest_Drawn{Drawn: &agentreplv1.OpenFeedImageDrawn{
+		Image: &zettelv1.OpenFeedImageRequest_Drawn{Drawn: &zettelv1.OpenFeedImageDrawn{
 			Image: &frontendv1.FeedImageBlock{Src: src, Alt: "clip.png"},
 		}},
 	}
@@ -52,7 +52,7 @@ func openedImage(t *testing.T, h *harness) *frontendv1.FeedImageBlock {
 func TestOpenFeedImage(t *testing.T) {
 	tests := []struct {
 		name    string
-		req     *agentreplv1.OpenFeedImageRequest
+		req     *zettelv1.OpenFeedImageRequest
 		wantSrc string
 	}{
 		{"a composer image opens as the feed resolves it", composerOpen(), "/feed-images/abc"},
@@ -84,14 +84,14 @@ func TestOpenFeedImageRefusals(t *testing.T) {
 	tests := []struct {
 		name    string
 		arrange func(*harness)
-		req     *agentreplv1.OpenFeedImageRequest
-		want    func(*agentreplv1.OpenFeedImageError) bool
+		req     *zettelv1.OpenFeedImageRequest
+		want    func(*zettelv1.OpenFeedImageError) bool
 	}{
 		{
 			name:    "an unservable composer image",
 			arrange: func(h *harness) { h.Images.composerErr = errors.New("feed: the image path is not absolute") },
 			req:     composerOpen(),
-			want: func(e *agentreplv1.OpenFeedImageError) bool {
+			want: func(e *zettelv1.OpenFeedImageError) bool {
 				return strings.Contains(e.GetUnservable().GetDetail(), "not absolute")
 			},
 		},
@@ -99,7 +99,7 @@ func TestOpenFeedImageRefusals(t *testing.T) {
 			name:    "a drawn image the feed would not draw",
 			arrange: func(h *harness) { h.Images.drawnErr = errors.New("feed: not a source the feed serves") },
 			req:     drawnOpen("file:///etc/passwd"),
-			want: func(e *agentreplv1.OpenFeedImageError) bool {
+			want: func(e *zettelv1.OpenFeedImageError) bool {
 				return e.GetNotDrawn().GetSrc() == "file:///etc/passwd"
 			},
 		},
@@ -131,7 +131,7 @@ func TestOpenFeedImageNamingNoImageIsInvalid(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	_, err := h.Client.OpenFeedImage(context.Background(), connect.NewRequest(&agentreplv1.OpenFeedImageRequest{Workspace: ref()}))
+	_, err := h.Client.OpenFeedImage(context.Background(), connect.NewRequest(&zettelv1.OpenFeedImageRequest{Workspace: ref()}))
 
 	// Assert.
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -190,7 +190,7 @@ func TestCloseFeedImageClosesTheOverlay(t *testing.T) {
 	}
 
 	// Act.
-	resp, err := h.Client.CloseFeedImage(context.Background(), connect.NewRequest(&agentreplv1.CloseFeedImageRequest{Workspace: ref()}))
+	resp, err := h.Client.CloseFeedImage(context.Background(), connect.NewRequest(&zettelv1.CloseFeedImageRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil || resp.Msg.GetSuccess() == nil {
@@ -209,7 +209,7 @@ func TestCloseFeedImageWithNothingOpenAnswersSuccess(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	resp, err := h.Client.CloseFeedImage(context.Background(), connect.NewRequest(&agentreplv1.CloseFeedImageRequest{Workspace: ref()}))
+	resp, err := h.Client.CloseFeedImage(context.Background(), connect.NewRequest(&zettelv1.CloseFeedImageRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil || resp.Msg.GetSuccess() == nil {
@@ -236,10 +236,10 @@ func TestNewRefusesMissingImageSources(t *testing.T) {
 // receiveOverlay reads the watch stream until an image-overlay frame arrives.
 func receiveOverlay(
 	t *testing.T,
-	stream *connect.ServerStreamForClient[agentreplv1.WatchFeedResponse],
+	stream *connect.ServerStreamForClient[zettelv1.WatchFeedResponse],
 ) *frontendv1.FeedImageOverlay {
 	t.Helper()
-	return receivePush(t, stream, "an image overlay", (*agentreplv1.WatchFeedResponse).GetImageOverlay)
+	return receivePush(t, stream, "an image overlay", (*zettelv1.WatchFeedResponse).GetImageOverlay)
 }
 
 // TestWatchFeedPushesTheOpenedImageOnTheRootFeed pins that an open reaches the
@@ -298,7 +298,7 @@ func TestWatchFeedPushesTheClosedOverlay(t *testing.T) {
 	receiveOverlay(t, stream)
 
 	// Act.
-	if _, err := h.Client.CloseFeedImage(context.Background(), connect.NewRequest(&agentreplv1.CloseFeedImageRequest{Workspace: ref()})); err != nil {
+	if _, err := h.Client.CloseFeedImage(context.Background(), connect.NewRequest(&zettelv1.CloseFeedImageRequest{Workspace: ref()})); err != nil {
 		t.Fatalf("CloseFeedImage: %v", err)
 	}
 	overlay := receiveOverlay(t, stream)

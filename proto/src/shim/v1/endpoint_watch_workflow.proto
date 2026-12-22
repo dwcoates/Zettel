@@ -7,7 +7,7 @@ package shim.v1;
 import "conversation/v1/agent.proto";
 import "shim/v1/endpoint_get_workflow.proto";
 
-option go_package = "agentrepl/proto/shim/v1;shimv1";
+option go_package = "zettel/proto/shim/v1;shimv1";
 
 // Follow one run.
 message WatchWorkflowRequest {

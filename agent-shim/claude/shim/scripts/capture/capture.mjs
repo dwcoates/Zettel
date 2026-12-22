@@ -15,7 +15,7 @@
  * pinned SDK's declared types, and `test/sdk-canary.test.ts` guards the pin.
  *
  * THE REFUSAL IS THE POINT. Running it is a deliberate, two-key act: the
- * ordinary test-mode variable AGENT_REPL_FORBID_VENDOR_CALLS must be UNSET and
+ * ordinary test-mode variable ZETTEL_FORBID_VENDOR_CALLS must be UNSET and
  * the operator must pass `--i-am-the-project-lead-capture-run`. Anything else
  * exits 2 with a loud explanation and never loads the SDK. The refusal is
  * unit-tested by spawning this file (`capture-refusal.test.mjs`), which is why
@@ -79,7 +79,7 @@ import {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 /** The environment variable that forbids real vendor calls (src/vendor-guard.ts). */
-export const FORBID_VENDOR_CALLS_ENV = "AGENT_REPL_FORBID_VENDOR_CALLS";
+export const FORBID_VENDOR_CALLS_ENV = "ZETTEL_FORBID_VENDOR_CALLS";
 
 /** The deliberately unmistakable flag the project lead must pass. */
 export const CAPTURE_FLAG = "--i-am-the-project-lead-capture-run";
@@ -824,7 +824,7 @@ export function lateReclaimAll(auth, reclaims, log) {
  * not when it FINISHES — so a reclaim run immediately after `close()` can
  * still be racing a live vendor process that goes on to flush one more
  * transcript write into the account root after the reclaim already ran. That
- * is exactly the seven `*agent-repl-capture-*` residue directories
+ * is exactly the seven `*zettel-capture-*` residue directories
  * `testdata/captures/MANIFEST.md` records: one late-flushed file each,
  * written after both the per-scenario reclaim AND the sweep-end
  * `lateReclaimAll` had already completed.
@@ -907,7 +907,7 @@ export async function waitForVendorChildExit({
 }
 
 /**
- * Any `*agent-repl-capture-*` directory still under `<accountRoot>/projects/`.
+ * Any `*zettel-capture-*` directory still under `<accountRoot>/projects/`.
  *
  * The final verification behind the "LEAVE THE ACCOUNT AS FOUND" promise: even
  * with {@link waitForVendorChildExit} closing the ordering hole, this is what
@@ -918,13 +918,13 @@ export function findCaptureResidue(accountRoot) {
   const projectsDir = path.join(accountRoot, "projects");
   if (!existsSync(projectsDir)) return [];
   return readdirSync(projectsDir)
-    .filter((name) => name.includes("agent-repl-capture-"))
+    .filter((name) => name.includes("zettel-capture-"))
     .map((name) => path.join(projectsDir, name));
 }
 
 /**
  * Verify every distinct account root this run touched is clean, and throw —
- * loud, never silent — if any `agent-repl-capture-*` directory remains.
+ * loud, never silent — if any `zettel-capture-*` directory remains.
  */
 export function assertNoCaptureResidue(auth, reclaims) {
   if (auth.mode !== AUTH_CONFIG_ROOT) return [];
@@ -932,7 +932,7 @@ export function assertNoCaptureResidue(auth, reclaims) {
   const residue = roots.flatMap((root) => findCaptureResidue(root));
   if (residue.length > 0) {
     throw new Error(
-      `capture: ${residue.length} agent-repl-capture-* residue director${
+      `capture: ${residue.length} zettel-capture-* residue director${
         residue.length === 1 ? "y" : "ies"
       } remain under the account root's projects/ after reclaim:\n` +
         `${residue.map((p) => `  ${p}`).join("\n")}\n` +
@@ -1044,14 +1044,14 @@ export function seedResumableSession(auth, accountRoot, seed) {
 }
 
 /**
- * The environment variables that name agent-repl's state root.
+ * The environment variables that name Zettel's state root.
  *
- * `AGENT_REPL_STATE_DIR` is the daemon's own contract (daemon/internal/envc)
+ * `ZETTEL_STATE_DIR` is the daemon's own contract (daemon/internal/envc)
  * and what every in-repo producer of the command-file ingress honors;
  * `CLAUDE_REPL_STATE_DIR` is the older spelling the user-level workspace skill
  * still reads.
  */
-export const AGENT_REPL_STATE_ENV_VARS = ["AGENT_REPL_STATE_DIR", "CLAUDE_REPL_STATE_DIR"];
+export const ZETTEL_STATE_ENV_VARS = ["ZETTEL_STATE_DIR", "CLAUDE_REPL_STATE_DIR"];
 
 /** The operator's live state root when nothing relocates it. */
 export const LIVE_STATE_DIR_NAME = ".claude-emacs";
@@ -1059,31 +1059,31 @@ export const LIVE_STATE_DIR_NAME = ".claude-emacs";
 /**
  * The environment of the vendor child: the operator's environment, the
  * account root, the daemon's ownership mark, the inherited token, and LAST the
- * world's own agent-repl state root.
+ * world's own Zettel state root.
  *
  * Last, because a capture must never reach the live daemon or its registry:
  * the vendor runs the operator's user-level skills and hooks under
  * `--config-root`, and a skill that dispatches a workspace command (the
  * worktree scenario's model reached for create-or-update-workspace) writes it
  * into whichever state root its environment names. An inherited
- * AGENT_REPL_STATE_DIR pointing at the live root must lose to the scratch one.
+ * ZETTEL_STATE_DIR pointing at the live root must lose to the scratch one.
  */
 export function childEnvFor(auth, world, env) {
   const out = {
     ...accountRootEnvFor(auth, world.configDir, env),
-    AGENT_REPL_OWNED: "1",
+    ZETTEL_OWNED: "1",
     ...sdkEnvFor(auth, env),
   };
-  for (const name of AGENT_REPL_STATE_ENV_VARS) out[name] = world.agentReplStateDir;
+  for (const name of ZETTEL_STATE_ENV_VARS) out[name] = world.zettelStateDir;
   return out;
 }
 
 /**
- * The operator's live agent-repl state root, resolved the way the daemon
- * resolves it: AGENT_REPL_STATE_DIR when set, else ~/.claude-emacs.
+ * The operator's live Zettel state root, resolved the way the daemon
+ * resolves it: ZETTEL_STATE_DIR when set, else ~/.claude-emacs.
  */
-export function liveAgentReplStateDir(env, home = homedir()) {
-  const named = env.AGENT_REPL_STATE_DIR;
+export function liveZettelStateDir(env, home = homedir()) {
+  const named = env.ZETTEL_STATE_DIR;
   if (typeof named === "string" && named !== "") return path.resolve(named);
   return path.join(home, LIVE_STATE_DIR_NAME);
 }
@@ -1132,24 +1132,24 @@ export function createWorld(auth, label, seedCwd = null) {
   // realpath, not the mkdtemp spelling: the vendor slugs the project directory
   // from the cwd's RESOLVED path (macOS `/var` is `/private/var`), and the
   // reclaim step must compute the same slug or it misses the transcripts.
-  const scratch = realpathSync(mkdtempSync(path.join(tmpdir(), `agent-repl-capture-${label}-`)));
+  const scratch = realpathSync(mkdtempSync(path.join(tmpdir(), `zettel-capture-${label}-`)));
   // A RESUMED world keeps the ORIGINAL capture's cwd: the vendor slugs its
   // project directory from the cwd, so resuming from anywhere else looks up a
   // project holding no such session and quietly starts a fresh one instead.
   const cwd = seedCwd === null ? path.join(scratch, "cwd") : seedCwd;
   const scratchConfigDir = path.join(scratch, "config");
   const spoolRoot = path.join(scratch, "spool");
-  const agentReplStateDir = path.join(scratch, "agent-repl-state");
+  const zettelStateDir = path.join(scratch, "zettel-workspace-state");
   mkdirSync(cwd, { recursive: true });
   mkdirSync(spoolRoot, { recursive: true });
-  mkdirSync(agentReplStateDir, { recursive: true });
+  mkdirSync(zettelStateDir, { recursive: true });
   return {
     world: label,
     scratch,
     cwd,
     scratchConfigDir,
     spoolRoot,
-    agentReplStateDir,
+    zettelStateDir,
     configDir: prepareAccountRoot(auth, scratchConfigDir),
   };
 }
@@ -1264,7 +1264,7 @@ async function runScenario(sdk, scenario, opts, auth, world) {
   // and silent, exactly as src/metaprompt.ts rules.
   const metapromptPath = path.join(
     homedir(),
-    ".config/doom/modules/app/agent-repl/metaprompt.md",
+    ".config/doom/modules/app/zettel/metaprompt.md",
   );
   if (existsSync(metapromptPath)) {
     const append = readFileSync(metapromptPath, "utf8").trim();
@@ -1382,15 +1382,15 @@ async function runScenario(sdk, scenario, opts, auth, world) {
   // rather than let the reclaim below race it.
   await waitForVendorChildExit();
 
-  // THE LIVE-REGISTRY TRIPWIRE. childEnvFor points every agent-repl state
+  // THE LIVE-REGISTRY TRIPWIRE. childEnvFor points every Zettel state
   // variable at this world's scratch root, but a producer that prefers
   // ~/.claude-emacs over an explicit override (the out-of-repo
   // create-or-update-workspace skill does) still reaches the operator's live
   // ingress. Such a leak quarantines the scenario, loudly, by name.
-  for (const file of liveDispatchesNaming(liveAgentReplStateDir(process.env), world.scratch)) {
+  for (const file of liveDispatchesNaming(liveZettelStateDir(process.env), world.scratch)) {
     report.errors.push({
       stage: "isolation",
-      error: `the capture reached the LIVE agent-repl ingress: ${file} names this world's scratch ${world.scratch}`,
+      error: `the capture reached the LIVE zettel ingress: ${file} names this world's scratch ${world.scratch}`,
     });
   }
 
@@ -1587,7 +1587,7 @@ async function main(argv, env) {
   lateReclaimAll(auth, reclaims, (line) => process.stderr.write(line));
   // THE FINAL VERIFICATION. Never trust that the sweep above actually left
   // the account as found — check, and fail loudly, never silently, if any
-  // `agent-repl-capture-*` directory remains under its projects/.
+  // `zettel-capture-*` directory remains under its projects/.
   assertNoCaptureResidue(auth, reclaims);
   writeFileSync(
     path.join(opts.outDir, "SKIPPED.json"),

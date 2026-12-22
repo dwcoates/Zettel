@@ -5,8 +5,8 @@ forward landed long after the refocus. The owner's target is tens of
 milliseconds. Measured from the 2026-10-23 logs, the chain from Emacs's focus
 event to its frame move was three serial steps:
 
-1. `agentrepl.v1.ReportEditorFocus` (focused), answered in ~10ms.
-2. Only on that answer, `agentrepl.v1.ClaimLiveNotification`, which ran
+1. `zettel.v1.ReportEditorFocus` (focused), answered in ~10ms.
+2. Only on that answer, `zettel.v1.ClaimLiveNotification`, which ran
    `terminal-notifier -list ALL` to ask which banners Notification Center
    still lists: 77-160ms, killed at its 160ms bound under load (three claims
    failed that way at 15:13), so no switch at all.
@@ -20,10 +20,10 @@ Every proto change here is pre-approved by the owner's standing ruling
 
 ## Landed changes
 
-### `agentrepl.v1.ReportEditorFocusSuccess.claim` (new oneof)
+### `zettel.v1.ReportEditorFocusSuccess.claim` (new oneof)
 
 - WHAT: `no_gain` (1), `nothing_held` (2), `banner` (3, carrying
-  `agentrepl.v1.ReportEditorFocusBannerClaimed.workspace`).
+  `zettel.v1.ReportEditorFocusBannerClaimed.workspace`).
 - WHY IN THE REPORT: the gain is the report's own edge. The daemon reads the
   previous focus under the same slot lock it writes the new one under
   (`streamslot.Slot.Update` answers the value it replaced), so the claim is
@@ -32,9 +32,9 @@ Every proto change here is pre-approved by the owner's standing ruling
   rare. And the switch costs one round trip.
 - WHY THE DAEMON DECIDES THE GAIN, not Emacs: the daemon holds the focus the
   banners are decided on. Emacs's own accepted-focus tracking
-  (`agent-repl--focus-accepted`) is gone with the call it gated.
+  (`zettel-workspace--focus-accepted`) is gone with the call it gated.
 
-### `agentrepl.v1.ClaimLiveNotification` (removed)
+### `zettel.v1.ClaimLiveNotification` (removed)
 
 - The rpc and its messages are retired. A peer still calling it is answered
   Unimplemented, loudly, during a rollout's mixed window only.
@@ -42,7 +42,7 @@ Every proto change here is pre-approved by the owner's standing ruling
 ### No platform query at the claim
 
 - WHAT: `desktopnotify.Backend.Delivered`, the `-list ALL` parse and the
-  `AGENT_REPL_NOTIFIER_LIST_BOUND` knob are gone. A handed (macOS) banner is
+  `ZETTEL_NOTIFIER_LIST_BOUND` knob are gone. A handed (macOS) banner is
   held until a claim, a selection, or a later banner of its workspace lets it
   go.
 - WHY: the query is a program run on the path from focus to switch, and its

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/workspace"
+	"zettel/internal/workspace"
 )
 
 // dialHoldLikeTheDaemon connects to a hold and reads until it is released,

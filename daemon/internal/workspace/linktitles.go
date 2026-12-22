@@ -7,11 +7,11 @@ import (
 	"strconv"
 	"strings"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ghrefs"
-	"agent-repld/internal/headless"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ghrefs"
+	"zettel/internal/headless"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // A WEB LINK A RESPONSE NAMES IS TITLED BY THE MODEL (owner ruling,

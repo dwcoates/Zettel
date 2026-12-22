@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
 	"connectrpc.com/connect"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // connectStreamBody frames one protojson message as a connect streaming
@@ -31,7 +31,7 @@ func openRawStream(t *testing.T, baseURL, method, payload string, deadline time.
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), deadline)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		baseURL+"/agentrepl.v1.AgentRepl/"+method, connectStreamBody(payload))
+		baseURL+"/zettel.v1.Zettel/"+method, connectStreamBody(payload))
 	if err != nil {
 		cancel()
 		t.Fatalf("build %s request: %v", method, err)
@@ -156,7 +156,7 @@ func TestUnaryStillWritesItsOwnHeaders(t *testing.T) {
 
 	// Act.
 	_, err := client.DaemonHealth(context.Background(),
-		connect.NewRequest(&agentreplv1.DaemonHealthRequest{}))
+		connect.NewRequest(&zettelv1.DaemonHealthRequest{}))
 
 	// Assert.
 	if err != nil {

@@ -5,7 +5,7 @@ Status: plan, not started (2026-10-31).
 ## Today: two windows
 
 Emacs lays out two windows per workspace (`lisp/frontend.el`
-`agent-repl--frontend-display-webview`): the webview window filling the main
+`zettel-workspace--frontend-display-webview`): the webview window filling the main
 area, and the composer (input) window split below it. The webview window shows
 the ONE host web view (`lisp/webhost.el`, `webapp/src/host/host.ts`), which
 holds every workspace page as an iframe and draws the workspaces sidebar
@@ -53,7 +53,7 @@ ends above the composer (or above a docked cold gate's band).
 
 One xwidget cannot show in two windows on macOS. Emacs's NS port has ONE
 `xwWindow` per xwidget and re-parents it into whichever window displayed it
-last (`~/src/emacs-agent-repl-patched/src/nsxwidget.m:579`,
+last (`~/src/emacs-zettel-patched/src/nsxwidget.m:579`,
 `[xv->xvWindow addSubview:xw->xwWindow]`). So the sidebar window needs a
 SECOND web view loading its own sidebar page. It is always on screen, so
 WebKit never suspends it. It costs one more WebKit content process.
@@ -72,7 +72,7 @@ WebKit never suspends it. It costs one more WebKit content process.
    - It is global, not per-workspace, matching the sidebar, which is the same
      for every workspace.
    - The per-workspace panel PAIR (view + input) stays a pair in the main
-     area, so `agent-repl-window--ensure-layout`, the mount recipe, persp
+     area, so `zettel-workspace-window--ensure-layout`, the mount recipe, persp
      save/restore and `--delete-where` (which already skips side windows) keep
      their invariant. The alternative (a third per-workspace window in the
      main area) turns every one of those into a triple and fights
@@ -91,7 +91,7 @@ WebKit never suspends it. It costs one more WebKit content process.
    from `host.onShown`). Both calls go out in the same Emacs command, so
    the switch latency target (low tens of ms) holds.
 6. Keyboard focus: clicking the sidebar selects its Emacs window. Every
-   "focus the input" path (`agent-repl-window-focus-input-when-panels-alone`,
+   "focus the input" path (`zettel-workspace-window-focus-input-when-panels-alone`,
    the row click's `SelectInEditor`) must move focus back to the composer.
 
 ### Webapp side
@@ -120,13 +120,13 @@ WebKit never suspends it. It costs one more WebKit content process.
 
 ### Contract (proto)
 
-- `agentrepl.v1.ClientLogRequest.source` gains a `sidebar` arm
-  (`proto/src/agentrepl/v1/endpoint_client_log.proto`), so the daemon files
+- `zettel.v1.ClientLogRequest.source` gains a `sidebar` arm
+  (`proto/src/zettel/v1/endpoint_client_log.proto`), so the daemon files
   the sidebar's logs apart from the host's.
-- `agentrepl.v1.WatchPageRequest.webhost`
+- `zettel.v1.WatchPageRequest.webhost`
   (`endpoint_watch_page.proto:69`) gains a sibling for the sidebar page, so
   the daemon counts both pages and reloads both on a build change
-  (`agentrepl.v1.DaemonReloadWebhost` gets a sidebar counterpart, or names
+  (`zettel.v1.DaemonReloadWebhost` gets a sidebar counterpart, or names
   which page).
 
 ### Tests

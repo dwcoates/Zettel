@@ -9,7 +9,7 @@ import "conversation/v1/agent.proto";
 import "conversation/v1/detached_work.proto";
 import "conversation/v1/workflow.proto";
 
-option go_package = "agentrepl/proto/store/v1;storev1";
+option go_package = "zettel/proto/store/v1;storev1";
 
 // Which run: the announced handle, the workflow table's key.
 message GetWorkflowRequest {

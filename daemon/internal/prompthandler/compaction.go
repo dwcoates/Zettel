@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"strings"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/sessioncommand"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/feed"
+	"zettel/internal/sessioncommand"
+	"zettel/internal/wsm"
 )
 
 // ErrCompactionKey is a compaction whose idempotency key could not be minted:

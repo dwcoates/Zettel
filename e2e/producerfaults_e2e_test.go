@@ -47,14 +47,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	"agentrepl/e2e/kit/stack"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/e2e/kit/stack"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
+	"zettel/integration/grantedclock"
+	"zettel/integration/harness"
 )
 
 // ===========================================================================
@@ -214,9 +214,9 @@ func pfAwaitVerdictFolded(t *testing.T, w *stack.World, ws *workspacev1.Workspac
 }
 
 // pfSessionHealth answers the daemon's SessionHealth verdict for WS.
-func pfSessionHealth(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef) *agentreplv1.SessionHealthSuccess {
+func pfSessionHealth(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef) *zettelv1.SessionHealthSuccess {
 	t.Helper()
-	resp, err := w.Client().SessionHealth(w.Ctx(), connect.NewRequest(&agentreplv1.SessionHealthRequest{Workspace: ws}))
+	resp, err := w.Client().SessionHealth(w.Ctx(), connect.NewRequest(&zettelv1.SessionHealthRequest{Workspace: ws}))
 	if err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("SessionHealth = (%v, %v), want a verdict", resp, err)
 	}

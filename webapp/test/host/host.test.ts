@@ -24,7 +24,7 @@ let posted: string[];
 /** The chrome view's window, carrying the message handler Emacs registers on every web view. */
 function chromeWindow(): Window {
   return Object.assign(Object.create(window) as Window, {
-    webkit: { messageHandlers: { agentRepl: { postMessage: (body: string) => posted.push(body) } } },
+    webkit: { messageHandlers: { zettel: { postMessage: (body: string) => posted.push(body) } } },
   });
 }
 

@@ -3,7 +3,7 @@
 // workspace it forks into (SlackReactionAction.priority).
 //
 // THE MIRROR OF
-// agentrepl.v1's workspace_priority.proto: every message, field name and number is the
+// zettel.v1's workspace_priority.proto: every message, field name and number is the
 // same, so the daemon translates between the two on the wire, and its
 // descriptor-parity test fails the moment either side changes alone
 // (proto/AGENTS.md, "An auxiliary service's protos are its own").
@@ -22,7 +22,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file watcher/v1/workspace_priority.proto.
  */
 export const file_watcher_v1_workspace_priority: GenFile = /*@__PURE__*/
-  fileDesc("CiN3YXRjaGVyL3YxL3dvcmtzcGFjZV9wcmlvcml0eS5wcm90bxIKd2F0Y2hlci52MSLaAQoRV29ya3NwYWNlUHJpb3JpdHkSLwoDcDA1GAEgASgLMiAud2F0Y2hlci52MS5Xb3Jrc3BhY2VQcmlvcml0eVAwNUgAEi0KAnAxGAIgASgLMh8ud2F0Y2hlci52MS5Xb3Jrc3BhY2VQcmlvcml0eVAxSAASLQoCcDIYAyABKAsyHy53YXRjaGVyLnYxLldvcmtzcGFjZVByaW9yaXR5UDJIABItCgJwMxgEIAEoCzIfLndhdGNoZXIudjEuV29ya3NwYWNlUHJpb3JpdHlQM0gAQgcKBWxldmVsIhYKFFdvcmtzcGFjZVByaW9yaXR5UDA1IhUKE1dvcmtzcGFjZVByaW9yaXR5UDEiFQoTV29ya3NwYWNlUHJpb3JpdHlQMiIVChNXb3Jrc3BhY2VQcmlvcml0eVAzQiZaJGFnZW50cmVwbC9wcm90by93YXRjaGVyL3YxO3dhdGNoZXJ2MWIGcHJvdG8z");
+  fileDesc("CiN3YXRjaGVyL3YxL3dvcmtzcGFjZV9wcmlvcml0eS5wcm90bxIKd2F0Y2hlci52MSLaAQoRV29ya3NwYWNlUHJpb3JpdHkSLwoDcDA1GAEgASgLMiAud2F0Y2hlci52MS5Xb3Jrc3BhY2VQcmlvcml0eVAwNUgAEi0KAnAxGAIgASgLMh8ud2F0Y2hlci52MS5Xb3Jrc3BhY2VQcmlvcml0eVAxSAASLQoCcDIYAyABKAsyHy53YXRjaGVyLnYxLldvcmtzcGFjZVByaW9yaXR5UDJIABItCgJwMxgEIAEoCzIfLndhdGNoZXIudjEuV29ya3NwYWNlUHJpb3JpdHlQM0gAQgcKBWxldmVsIhYKFFdvcmtzcGFjZVByaW9yaXR5UDA1IhUKE1dvcmtzcGFjZVByaW9yaXR5UDEiFQoTV29ya3NwYWNlUHJpb3JpdHlQMiIVChNXb3Jrc3BhY2VQcmlvcml0eVAzQiNaIXpldHRlbC9wcm90by93YXRjaGVyL3YxO3dhdGNoZXJ2MWIGcHJvdG8z");
 
 /**
  * THE ARM IS THE PRIORITY LEVEL — highest first.

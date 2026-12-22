@@ -12,15 +12,15 @@ the workspace every "current workspace" verb acts on are one workspace.
   different.
 - Every switch, whoever starts it (a key, a picker, a sidebar row, an agent, a
   hide or fold landing), ends as a `SelectWorkspace` and reaches the frame
-  through one function, `agent-repl-roster-move-frame`.
+  through one function, `zettel-workspace-roster-move-frame`.
 
 ## A selection Emacs cannot show is rolled back
 
 - Chosen: roll back, not "publish only once shown".
 - Every move of the frame onto a selected workspace has exactly two outcomes,
   decided at the one move site: the frame shows it, or Emacs sends
-  `agentrepl.v1.SelectWorkspaceRequest` for the workspace it still shows with
-  `agentrepl.v1.SelectWorkspaceRequest.rollback` naming the one it could not
+  `zettel.v1.SelectWorkspaceRequest` for the workspace it still shows with
+  `zettel.v1.SelectWorkspaceRequest.rollback` naming the one it could not
   show. There is no third outcome, so no settled state has the highlight on a
   workspace Emacs is not showing. That is what makes the disagreement
   impossible rather than unlikely: it does not rest on the failure being rare.
@@ -44,7 +44,7 @@ the workspace every "current workspace" verb acts on are one workspace.
 
 ## One switch entry point in Emacs
 
-- `agent-repl-host-request-switch` is the one entry point for every switch
+- `zettel-workspace-host-request-switch` is the one entry point for every switch
   command. It takes a workspace name or a `workspace.v1.WorkspaceRef`, held tab
   or not, and records one `elisp.host.switch-requested` line carrying
   `held=`. The separate by-ref entry point and its
@@ -53,13 +53,13 @@ the workspace every "current workspace" verb acts on are one workspace.
 ## The order cycle and walk commands step through
 
 - Not decided here. The recency walk's order belongs to
-  `agent-repl--recency-ring` and the tab cycle's to the sidebar's drawn rows;
+  `zettel-workspace--recency-ring` and the tab cycle's to the sidebar's drawn rows;
   both reach the daemon through the one entry point above.
 
 ## A perspective kill behind the daemon's back is refused
 
-- A tab's perspective is ended only by agent-repl's own teardown
-  (`agent-repl--ws-persp-kill`). Any other kill of a roster-owned workspace's
+- A tab's perspective is ended only by Zettel's own teardown
+  (`zettel-workspace--ws-persp-kill`). Any other kill of a roster-owned workspace's
   perspective (Doom's `+workspace/kill`, `+workspace/kill-session`,
   `persp-kill`, persp-mode's autokill) is refused at persp-mode's kill hook
   with a message naming `SPC j d` (finish) and `SPC j x` (kill the session).
@@ -75,11 +75,11 @@ the workspace every "current workspace" verb acts on are one workspace.
 ## Verbs act on the one selection
 
 - Every verb in `verbs.el` that acts on "the current workspace" resolves it
-  through `agent-repl-roster-selection`: the roster's selection, required to
+  through `zettel-workspace-roster-selection`: the roster's selection, required to
   be the workspace the frame shows. While a switch is still settling (the two
   differ) the verb is refused with a message, so a verb can never act on a
   workspace other than the one highlighted. A read that only defaults
   something to where the user is (a create's repository) takes the settled
-  selection or nothing (`agent-repl-roster-selected-workspace`).
+  selection or nothing (`zettel-workspace-roster-selected-workspace`).
 - With no daemon roster naming a selection, a verb asks the user to pick a
   workspace rather than guessing one.

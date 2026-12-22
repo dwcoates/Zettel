@@ -7,28 +7,28 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/wsm"
+	"zettel/internal/wsm"
 )
 
-func treeWrapSetRequest(columns uint32) *agentreplv1.UpdateTreeWrapColumnsRequest {
-	return &agentreplv1.UpdateTreeWrapColumnsRequest{Workspace: ref(), Action: &agentreplv1.UpdateTreeWrapColumnsRequest_Set{
-		Set: &agentreplv1.UpdateTreeWrapColumnsSet{Columns: columns},
+func treeWrapSetRequest(columns uint32) *zettelv1.UpdateTreeWrapColumnsRequest {
+	return &zettelv1.UpdateTreeWrapColumnsRequest{Workspace: ref(), Action: &zettelv1.UpdateTreeWrapColumnsRequest_Set{
+		Set: &zettelv1.UpdateTreeWrapColumnsSet{Columns: columns},
 	}}
 }
 
-func treeWrapClearRequest() *agentreplv1.UpdateTreeWrapColumnsRequest {
-	return &agentreplv1.UpdateTreeWrapColumnsRequest{Workspace: ref(), Action: &agentreplv1.UpdateTreeWrapColumnsRequest_Clear{
-		Clear: &agentreplv1.UpdateTreeWrapColumnsClear{},
+func treeWrapClearRequest() *zettelv1.UpdateTreeWrapColumnsRequest {
+	return &zettelv1.UpdateTreeWrapColumnsRequest{Workspace: ref(), Action: &zettelv1.UpdateTreeWrapColumnsRequest_Clear{
+		Clear: &zettelv1.UpdateTreeWrapColumnsClear{},
 	}}
 }
 
 func TestUpdateTreeWrapColumnsRelaysEachActionToTheVerb(t *testing.T) {
 	tests := []struct {
 		name        string
-		req         *agentreplv1.UpdateTreeWrapColumnsRequest
+		req         *zettelv1.UpdateTreeWrapColumnsRequest
 		wantColumns *uint32
 		wantAuto    bool
 	}{
@@ -99,7 +99,7 @@ func TestUpdateTreeWrapColumnsErrors(t *testing.T) {
 	t.Run("a request naming no action is invalid", func(t *testing.T) {
 		h := newHarness(t)
 
-		_, err := h.Client.UpdateTreeWrapColumns(context.Background(), connect.NewRequest(&agentreplv1.UpdateTreeWrapColumnsRequest{Workspace: ref()}))
+		_, err := h.Client.UpdateTreeWrapColumns(context.Background(), connect.NewRequest(&zettelv1.UpdateTreeWrapColumnsRequest{Workspace: ref()}))
 
 		if connect.CodeOf(err) != connect.CodeInvalidArgument || len(h.Verbs.treeWrapAsks) != 0 {
 			t.Fatalf("err = %v, want invalid_argument and no ask", err)

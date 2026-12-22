@@ -37,9 +37,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"agentrepl/logging/logsite"
-	"agentrepl/shim-store/internal/logging"
 	_ "modernc.org/sqlite"
+	"zettel/logging/logsite"
+	"zettel/shim-store/internal/logging"
 )
 
 // SchemaVersion is the shape this binary creates. A database stamped at any

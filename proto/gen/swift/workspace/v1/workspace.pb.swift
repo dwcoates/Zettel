@@ -10,7 +10,7 @@
 
 // workspace.proto — THE WORKSPACE IDENTITY VOCABULARY: the leaf package for
 // facts specific to a workspace that more than one surface shares. Imported
-// by frontend.v1 (join keys on drawn elements) and agentrepl.v1 (request
+// by frontend.v1 (join keys on drawn elements) and zettel.v1 (request
 // addressing) alike; imports nothing.
 //
 // IDENTITIES ARE DAEMON-MINTED ECHO TOKENS. A path has many spellings

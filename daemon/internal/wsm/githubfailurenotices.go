@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
 )
 
 // THE GITHUB FAILURE NOTICES ARE RETIRED (owner ruling, 2026-11-10): a read

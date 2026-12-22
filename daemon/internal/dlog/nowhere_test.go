@@ -3,7 +3,7 @@ package dlog
 import (
 	"testing"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 )
 
 func TestNowhereTakesEveryCallAndRecordsNothing(t *testing.T) {

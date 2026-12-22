@@ -1,5 +1,5 @@
 /**
- * The generated AgentRepl client, and the one place it is constructed.
+ * The generated Zettel client, and the one place it is constructed.
  *
  * Every verb the webapp calls and every stream it watches goes through this
  * type. It is threaded on the AppContext rather than imported as a singleton
@@ -8,12 +8,12 @@
  * its own client would keep talking to the old one.
  */
 import { createClient, type Client, type Transport } from "@connectrpc/connect";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 
-/** Every AgentRepl verb and stream, typed from the generated service. */
-export type AgentReplClient = Client<typeof AgentRepl>;
+/** Every Zettel verb and stream, typed from the generated service. */
+export type ZettelClient = Client<typeof Zettel>;
 
 /** Bind the generated service to a transport. */
-export function createAgentReplClient(transport: Transport): AgentReplClient {
-  return createClient(AgentRepl, transport);
+export function createZettelClient(transport: Transport): ZettelClient {
+  return createClient(Zettel, transport);
 }

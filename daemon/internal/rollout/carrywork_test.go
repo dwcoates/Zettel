@@ -9,12 +9,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/restarttiming"
+	"zettel/internal/bounce"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/restarttiming"
 )
 
 // carry is one unforced bounce of a shim whose session has a turn running.

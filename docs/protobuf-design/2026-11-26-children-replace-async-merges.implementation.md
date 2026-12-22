@@ -9,7 +9,7 @@ ticked when its commit lands on the branch `main-white-foreground-selection`.
 ## Phase A: retire the async merge from the daemon
 
 - [x] A1. CLI and server
-  - The `workspace async-merge` verb (`cmd/agent-repld/agentcli.go`,
+  - The `workspace async-merge` verb (`cmd/zettel/agentcli.go`,
     `forward.go`, `graph.go`, `createrefusal.go`, `refusalsentences.go`)
   - `internal/server/asyncmerge.go`, and the async arms in
     `internal/server/validate.go` and `workspaces.go`
@@ -78,7 +78,7 @@ ticked when its commit lands on the branch `main-white-foreground-selection`.
   - Every `workspace async-merge` rule becomes a one-shot child cut from the
     branch
   - Remove the hidden merge workspace
-- [ ] E2. The `agent-repl-merge-queue` and `agent-repl-workspaces` skills,
+- [ ] E2. The `zettel-merge-queue` and `zettel-workspaces` skills,
   through `/create-or-update-skill`
 - [ ] E3. `docs/USER-GUIDE.md`, the `AGENTS.md` files, and
   `daemon/ARCHITECTURE.md`
@@ -177,7 +177,7 @@ log of the branch first.
     `sourceWorktreeToCleanUp`
   - `CleanupSourceWorktree` and `ForkSubagent`
   - the server's `closeAfterOf` and `subagentSpawner`
-- `agentrepl.v1.CreateWorkspaceError.name_reserved` (tag 18) is reinstated,
+- `zettel.v1.CreateWorkspaceError.name_reserved` (tag 18) is reinstated,
   re-documented as a name another create in flight claims.
 - Still to do
   - Unit tests: `go vet ./...` lists the failing packages.

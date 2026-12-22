@@ -41,7 +41,7 @@ submitter's own — no pushed view carries it.
 ## Removals ruled 2026-08-29 (final-audit triage)
 - The chess-board widget (chess-game.ts) and its marker-splitting: DEAD
   with the daemon's widget surface; /show-chess-game degrades to text.
-- The ENTIRE window.agentRepl* host-hook surface (host.ts, nav.ts hooks,
+- The ENTIRE window.zettel* host-hook surface (host.ts, nav.ts hooks,
   search.ts hook, recovery-probe.ts hook): DEAD — the webview is purely
   daemon-driven; Emacs never drives it by JS eval.
 - Incremental in-feed search (search.ts, 857 lines): DEAD.
@@ -184,7 +184,7 @@ frozen; anything that looks like a schema gap is surfaced upward, never patched 
 
 ### Where the truth lives
 
-- The protos live under `proto/src/` — packages `frontend/v1`, `agentrepl/v1`,
+- The protos live under `proto/src/` — packages `frontend/v1`, `zettel/v1`,
   `conversation/v1`, `workspace/v1` (plus `shim/v1` and `store/v1`, which the webapp never
   speaks).
 - Proto comments are the authoritative per-field documentation: every oneof arm states when a
@@ -212,8 +212,8 @@ frozen; anything that looks like a schema gap is surfaced upward, never patched 
 - Accumulate daemon-side; complete snapshots. Resolver state is daemon-memory; the client is
   never expected to assemble partial state. Reconnect = re-open the stream (state is "now"),
   no resume tokens, no fences, no epochs — a stream's own order is the only order.
-- Drawn vs called. `frontend.v1` is what is DRAWN; `agentrepl.v1` is what is CALLED. A click
-  is always an agentrepl request with plain fields; a request type is never frontend.
+- Drawn vs called. `frontend.v1` is what is DRAWN; `zettel.v1` is what is CALLED. A click
+  is always an zettel request with plain fields; a request type is never frontend.
 - Liveness is structural, in the data. No keepalive frames exist anywhere. The current turn
   is live precisely while its feed has no `turn_ended` row; a connection dying without a
   terminal frame is a transport failure, never meaning.
@@ -231,13 +231,13 @@ frozen; anything that looks like a schema gap is surfaced upward, never patched 
 ### Package layout and relationships
 
 - `workspace/v1` — the leaf identity vocabulary: daemon-minted opaque `WorkspaceRef` /
-  `RepositoryRef` echo tokens, imported by both frontend and agentrepl; imports nothing.
+  `RepositoryRef` echo tokens, imported by both frontend and zettel; imports nothing.
 - `frontend/v1` — the drawn components (see map below). Flows daemon→client only. May not
-  import `agentrepl.v1`; `agentrepl.v1` may import it.
-- `agentrepl/v1` — the Connect service the webapp calls: `service.proto` lists every RPC,
+  import `zettel.v1`; `zettel.v1` may import it.
+- `zettel/v1` — the Connect service the webapp calls: `service.proto` lists every RPC,
   one `endpoint_<method>.proto` per RPC, shared tokens (e.g. `feed_token.proto`) alongside.
 - `conversation/v1` — the vendor-fidelity record layer (turns, content blocks, tool calls,
-  session facts). The webapp meets it only where agentrepl requests/responses embed it:
+  session facts). The webapp meets it only where zettel requests/responses embed it:
   `UserSaid` (the prompt form), `TurnId`, `AgentModel`, `SessionCompactScope`. Fields marked
   "EXPECTED UNMAPPED" are real vendor data with no UI yet — never build speculative UI for
   them.
@@ -301,13 +301,13 @@ One file per drawn component; each file's header comment is its spec.
   `conversation.v1.UserSaid` the daemon has not yet delivered — never a feed row.
 - **Failure vocabulary** (`failure.proto`) — not a component: the closed kind oneof plus
   typed evidence for spontaneous failures. The arm carries the machinery-vs-vendor side; the
-  same evidence messages are named by agentrepl error arms for answer-shaped failures.
+  same evidence messages are named by zettel error arms for answer-shaped failures.
 - **Command panels** (`status_panel.proto`, `context_panel.proto`, `mcp_panel.proto`,
   `todos_panel.proto`, `agents_panel.proto`, `help_panel.proto`) — daemon-resolved rows for
   programmatically answered slash commands; the webapp owns only the rendering. They arrive
   as `SubmitPrompt` success arms, never via a stream.
 
-### agentrepl/v1 — the verbs the webapp calls
+### zettel/v1 — the verbs the webapp calls
 
 `service.proto` is the index; sections mirror the components.
 
@@ -403,21 +403,21 @@ One file per drawn component; each file's header comment is its spec.
   (the daemon's) are the color and paint-class vocabularies.
 
 - CROSS-SYSTEM PROCESS CONTRACTS (project lead, kickoff): one state root
-  `$AGENT_REPL_STATE_DIR` (default ~/.claude-emacs); the daemon binds ONE
+  `$ZETTEL_STATE_DIR` (default ~/.claude-emacs); the daemon binds ONE
   loopback TCP listener serving Connect (HTTP/1.1 + h2c, binary + JSON) and
   the webapp assets on one origin, writes `127.0.0.1:<port>` to
-  `$AGENT_REPL_STATE_DIR/daemon.addr` (atomic replace; removed on orderly
+  `$ZETTEL_STATE_DIR/daemon.addr` (atomic replace; removed on orderly
   exit; a joining successor writes it only after it owns every workspace);
   the webview URL is `http://<daemon.addr>/?workspace=<id>&dir=<dir>`
   (`&composer=1` only in dev mode); the shim is spawned as `node
   agent-shim/claude/shim/dist/main.js --listen <uds> --store-socket <uds>
-  --log-fd 3 [--fake]` with CLAUDE_CONFIG_DIR, AGENT_REPL_OWNED=1,
-  AGENT_REPL_STATE_DIR, SHIM_BUILD_SHA (tests add
-  AGENT_REPL_FORBID_VENDOR_CALLS=1), cwd = the workspace; session facts
+  --log-fd 3 [--fake]` with CLAUDE_CONFIG_DIR, ZETTEL_OWNED=1,
+  ZETTEL_STATE_DIR, SHIM_BUILD_SHA (tests add
+  ZETTEL_FORBID_VENDOR_CALLS=1), cwd = the workspace; session facts
   travel only in StartSession; readiness = the first healthy `diagnostics`
-  push on WatchSession; the store serves on ~/.cache/agent-repl/sock/
-  store.sock (tests: env AGENT_REPL_STORE_SOCKET, a flag beats it); kernel
-  locks live in ~/.cache/agent-repl/run/ — `workspace-<md5hex(clean abs
+  push on WatchSession; the store serves on ~/.cache/zettel/sock/
+  store.sock (tests: env ZETTEL_STORE_SOCKET, a flag beats it); kernel
+  locks live in ~/.cache/zettel/run/ — `workspace-<md5hex(clean abs
   dir)[:8]>.lock` (shim-held from startup; the daemon probes ONLY this one,
   flock LOCK_EX|LOCK_NB) and `session-<vendor session id>.lock` (taken
   inside StartSession; pre-minted on a fresh start); proto/vocab/
@@ -433,7 +433,7 @@ One file per drawn component; each file's header comment is its spec.
 
 ## Landing 4 relay (2026-08-29, project lead)
 
-- Every agentrepl.v1 refusal is typed; refusal rendering and arm-coverage guards cover the new arms (cross-cutting four on every per-workspace rpc; per-rpc arms).
+- Every zettel.v1 refusal is typed; refusal rendering and arm-coverage guards cover the new arms (cross-cutting four on every per-workspace rpc; per-rpc arms).
 - DaemonFault/SessionFault/HostFault kinds are typed; the failure overlay and footer fault rows draw by arm.
 - FooterAllowance.status is a typed oneof; color by arm from render-colors.json.
 

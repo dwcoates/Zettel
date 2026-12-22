@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"time"
 
-	"agentrepl/shim-store/internal/logging"
+	"zettel/shim-store/internal/logging"
 )
 
 // THE WRITE LEDGER IS RETAINED ONLY AS LONG AS ABSORPTION CAN STILL ASK ABOUT

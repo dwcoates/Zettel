@@ -17,7 +17,7 @@
     "tool:AskUserQuestion",
     "answer string containing text matching NO offered label"
   ],
-  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-question-free-text-6KfkwK-cwd",
+  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-question-free-text-6KfkwK-cwd",
   "api_key_source": "none",
   "auth_mode": "config_root",
   "captured_at": "2026-09-01T21:22:00.438Z",

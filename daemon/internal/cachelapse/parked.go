@@ -5,12 +5,12 @@ import (
 	"errors"
 	"time"
 
-	"agentrepl/logging/logsite"
-	shimv1 "agentrepl/proto/shim/v1"
+	"zettel/logging/logsite"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
 )
 
 // A PARKED CONVERSATION IS KEPT WARM IN TANDEM WITH THE ONE THE SESSION RUNS

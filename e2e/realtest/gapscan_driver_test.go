@@ -27,11 +27,11 @@ import (
 
 // gapScanEnv puts the between-sweeps scan in gear. bin/realtest.sh sets it
 // once, before the first realtest.
-const gapScanEnv = "AGENT_REPL_REALTEST_GAP_SCAN"
+const gapScanEnv = "ZETTEL_REALTEST_GAP_SCAN"
 
 // sweepMarkEnv asks for the high-water mark to be written. bin/realtest.sh
 // sets it at the end of the sweep, however the sweep ended.
-const sweepMarkEnv = "AGENT_REPL_REALTEST_SWEEP_MARK"
+const sweepMarkEnv = "ZETTEL_REALTEST_SWEEP_MARK"
 
 // gapScanFindingName is the ONE name this finding is reported under, wherever
 // it is reported.

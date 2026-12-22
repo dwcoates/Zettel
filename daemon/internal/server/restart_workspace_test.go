@@ -7,9 +7,9 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/workspace"
+	"zettel/internal/workspace"
 )
 
 func TestRestartWorkspaceChoosesItsMode(t *testing.T) {
@@ -29,7 +29,7 @@ func TestRestartWorkspaceChoosesItsMode(t *testing.T) {
 
 			// Act.
 			resp, err := h.Client.RestartWorkspace(context.Background(),
-				connect.NewRequest(&agentreplv1.RestartWorkspaceRequest{Workspace: ref(), WhenIdle: tt.whenIdle}))
+				connect.NewRequest(&zettelv1.RestartWorkspaceRequest{Workspace: ref(), WhenIdle: tt.whenIdle}))
 
 			// Assert.
 			if err != nil || resp.Msg.GetSuccess() == nil {
@@ -49,10 +49,10 @@ func TestRestartWorkspaceWhenIdleAnswersScheduled(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.RestartWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.RestartWorkspaceRequest{Workspace: ref(), WhenIdle: true}))
+		connect.NewRequest(&zettelv1.RestartWorkspaceRequest{Workspace: ref(), WhenIdle: true}))
 
 	// Assert.
-	want := &agentreplv1.RestartWorkspaceScheduled{TurnInFlight: true, DetachedWork: 3, AlreadyPending: true}
+	want := &zettelv1.RestartWorkspaceScheduled{TurnInFlight: true, DetachedWork: 3, AlreadyPending: true}
 	if err != nil || !proto.Equal(resp.Msg.GetScheduled(), want) {
 		t.Fatalf("RestartWorkspace = %v, %v; want scheduled %v", resp, err, want)
 	}
@@ -68,7 +68,7 @@ func TestRestartWorkspaceWhenIdleAnswersARelaunchFailure(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.RestartWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.RestartWorkspaceRequest{Workspace: ref(), WhenIdle: true}))
+		connect.NewRequest(&zettelv1.RestartWorkspaceRequest{Workspace: ref(), WhenIdle: true}))
 
 	// Assert.
 	if err != nil || resp.Msg.GetError().GetRelaunchFailed().GetDetail() != "prelaunch failed" {

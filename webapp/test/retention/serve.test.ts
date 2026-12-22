@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { ClientLogRequestSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_client_log_pb";
+import { ClientLogRequestSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 import { readWebappBuild } from "../../src/webapp-build";
 import {
   bundleBuildOf,

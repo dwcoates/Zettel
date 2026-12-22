@@ -9,10 +9,10 @@ import (
 	"fmt"
 	"sync"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/watcherhost"
+	"zettel/internal/lifecycleconfig"
+	"zettel/internal/watcherhost"
 )
 
 // Host records every host call. The zero value answers every call as a

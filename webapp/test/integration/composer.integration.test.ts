@@ -19,9 +19,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { ConnectError, Code } from "@connectrpc/connect";
 
-import { SubmitPromptResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_submit_prompt_pb";
-import { SubmitPromptSuccessSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_submit_prompt_pb";
-import { SubmitPromptCommandPanelSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_submit_prompt_pb";
+import { SubmitPromptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+import { SubmitPromptSuccessSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+import { SubmitPromptCommandPanelSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import { PromptOrigin } from "../../../proto/gen/ts/conversation/v1/prompt_origin_pb";
 
 import { bootColdOnce, sharedMount, startHarness, type Harness } from "./harness";
@@ -432,7 +432,7 @@ describe("the bubble composer's gate", () => {
     ).toBe(false);
   });
 
-  it.each(["finishing", "agentReplFault", "networkFault"])("closes while the footer is %s", async (status) => {
+  it.each(["finishing", "zettelFault", "networkFault"])("closes while the footer is %s", async (status) => {
     // Arrange / Act
     await withBubble(status);
     // Assert
@@ -450,9 +450,9 @@ describe("the bubble composer's gate", () => {
     ).toBe(false);
   });
 
-  it("re-opens when the footer leaves an agent-repl fault", async () => {
+  it("re-opens when the footer leaves an zettel fault", async () => {
     // Arrange
-    await withBubble("agentReplFault");
+    await withBubble("zettelFault");
     // Act
     harness.fake.setFooter(WORKSPACE_ID, footerView({ status: "idle", substatus: "ready" }));
     await harness.settle();

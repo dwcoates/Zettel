@@ -1,12 +1,12 @@
 package wsm
 
 import (
-	"agent-repld/internal/sqlrows"
 	"context"
 	"database/sql"
 	"errors"
 	"testing"
 	"time"
+	"zettel/internal/sqlrows"
 )
 
 func TestAdvanceInstantOnlyMovesForward(t *testing.T) {

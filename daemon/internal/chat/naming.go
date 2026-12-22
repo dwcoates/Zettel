@@ -3,9 +3,9 @@ package chat
 import (
 	"strings"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
 )
 
 // A THREAD'S NAME IS ITS FIRST QUESTION'S ABBREVIATION (owner ruling,

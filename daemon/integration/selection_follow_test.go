@@ -5,10 +5,10 @@ package integration
 import (
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 
 	"connectrpc.com/connect"
 )
@@ -31,13 +31,13 @@ func TestASelectOnTheSuccessorReachesTheIncumbentsRosterMidHandover(t *testing.T
 	moved := drainOpenWorkspace(t, d)
 	moved.shim.ExpectStartSession()
 	moved.shim.ExpectWatchSession()
-	webs := map[string]*harness.Stream[*agentreplv1.WatchWebWorkspaceResponse]{}
+	webs := map[string]*harness.Stream[*zettelv1.WatchWebWorkspaceResponse]{}
 	for _, f := range []*fixture{held, moved} {
 		host := d.WatchHost(f.ws)
 		webs[f.ws.GetId()] = d.WatchWeb(f.ws)
 		harness.AwaitHostView(t, d.Ctx(), host, "the fresh host push")
 	}
-	if _, err := d.Client().SelectWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: held.ws})); err != nil {
+	if _, err := d.Client().SelectWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: held.ws})); err != nil {
 		t.Fatalf("SelectWorkspace(held) on the incumbent = error %v, want a success", err)
 	}
 	roster := d.WatchRoster()
@@ -46,11 +46,11 @@ func TestASelectOnTheSuccessorReachesTheIncumbentsRosterMidHandover(t *testing.T
 	})
 	daemonStream := d.WatchDaemonStream()
 	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemon)
-	addr := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *agentreplv1.WatchDaemonResponse) bool {
+	addr := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetShutdownAnnounced() != nil
 	}).GetShutdownAnnounced().GetAddress()
 	successor := drainDial(addr)
-	harness.AwaitView(t, d.Ctx(), webs[moved.ws.GetId()], "transferred", func(r *agentreplv1.WatchWebWorkspaceResponse) bool {
+	harness.AwaitView(t, d.Ctx(), webs[moved.ws.GetId()], "transferred", func(r *zettelv1.WatchWebWorkspaceResponse) bool {
 		return r.GetTransferred() != nil
 	})
 	if o := adoptBothParticipants(d, successor, moved.ws); o.hostErr != nil || o.webErr != nil {
@@ -58,7 +58,7 @@ func TestASelectOnTheSuccessorReachesTheIncumbentsRosterMidHandover(t *testing.T
 	}
 
 	// Act: the user switches to the moved workspace, which the successor owns.
-	resp, err := successor.SelectWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: moved.ws}))
+	resp, err := successor.SelectWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: moved.ws}))
 	if err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("SelectWorkspace(moved) on the successor = (%v, %v), want a success", resp, err)
 	}
@@ -70,7 +70,7 @@ func TestASelectOnTheSuccessorReachesTheIncumbentsRosterMidHandover(t *testing.T
 
 	// Cleanup: the held workspace transfers too, so the incumbent leaves in
 	// order rather than at the test's end.
-	harness.AwaitView(t, d.Ctx(), webs[held.ws.GetId()], "transferred", func(r *agentreplv1.WatchWebWorkspaceResponse) bool {
+	harness.AwaitView(t, d.Ctx(), webs[held.ws.GetId()], "transferred", func(r *zettelv1.WatchWebWorkspaceResponse) bool {
 		return r.GetTransferred() != nil
 	})
 	if o := adoptBothParticipants(d, successor, held.ws); o.hostErr != nil || o.webErr != nil {

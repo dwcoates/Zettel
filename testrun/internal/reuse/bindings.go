@@ -15,7 +15,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/descriptorpb"
 
-	"agentrepl/testrun/internal/command"
+	"zettel/testrun/internal/command"
 )
 
 // THE GENERATED PROTOBUF CODE IS READ BY ITS SYMBOLS, NEVER BY ITS BYTES

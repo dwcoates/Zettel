@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"agent-repld/internal/deployprogress"
-	"agent-repld/internal/dlog"
+	"zettel/internal/deployprogress"
+	"zettel/internal/dlog"
 )
 
 func TestRestartOntoStatesThePhaseRecordsTheAskAndAnswersTheOutcome(t *testing.T) {

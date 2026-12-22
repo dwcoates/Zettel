@@ -46,7 +46,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   WatchWorkspaceMentionsResponseSchema,
   type WatchWorkspaceMentionsResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_workspace_mentions_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_mentions_pb";
 import type { WorkspaceMentionTarget, WorkspaceMentionTargets } from "../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
 import { WorkspaceRefSchema, type WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { queryAll } from "../dom.js";

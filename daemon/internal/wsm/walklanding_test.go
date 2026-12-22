@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // selectionWalkWorld is three workspaces selected in order: from (oldest), mid, and

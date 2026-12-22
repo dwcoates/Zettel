@@ -9,7 +9,7 @@ package conversation.v1;
 
 import "conversation/v1/agent_activity.proto";
 
-option go_package = "agentrepl/proto/conversation/v1;conversationv1";
+option go_package = "zettel/proto/conversation/v1;conversationv1";
 
 // The agent asking the user to choose, and waiting for the answer.
 //

@@ -6,17 +6,17 @@ import (
 	"fmt"
 	"slices"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/holdfold"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/sessioncommand"
-	"agent-repld/internal/wsm"
+	"zettel/internal/bounce"
+	"zettel/internal/dlog"
+	"zettel/internal/holdfold"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/sessioncommand"
+	"zettel/internal/wsm"
 )
 
 // SubmitSessionAct sends a session act down the ONE delivery path, so it cannot

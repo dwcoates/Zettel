@@ -2,7 +2,7 @@
 
 A repository's hooks ran only after `workspace finished`: four stages
 (`pre_deploy`, `deploy`, `post_deploy`, `queue_drained`) in
-`.agent-repl/deploy.yaml`. The owner settled an overhaul:
+`.zettel/deploy.yaml`. The owner settled an overhaul:
 
 - two new stages, one when a workspace first comes online (creation) and one
   when it calls `workspace finished` (finish);
@@ -24,7 +24,7 @@ the designer's, recorded for review after the fact.
   life, per kind of workspace, and the daemon stops speaking in Slack itself.
 - SYSTEMS: the daemon (config reader, create verb, merge queue, links, CLI),
   the elisp client (its CreateWorkspaceRequest encoder), the skills and the
-  metaprompt, agent-repl's own config. No webapp component changes: the
+  metaprompt, Zettel's own config. No webapp component changes: the
   finish stage draws no bubble (see the finish-stage entry).
 - NON-ADDITIVE: the config file is renamed; `repoconfig.v1.DeployConfig`
   becomes `repoconfig.v1.LifecycleConfig`, its stage fields change shape
@@ -46,7 +46,7 @@ refusals, (6) the announcing link relation, (7) the finish-hook prompt origin.
 
 ## Landed changes
 
-### 1. The file is `.agent-repl/lifecycle.yaml`; the message is `repoconfig.v1.LifecycleConfig`
+### 1. The file is `.zettel/lifecycle.yaml`; the message is `repoconfig.v1.LifecycleConfig`
 
 - WHAT: `repoconfig/v1/deploy_config.proto` became `lifecycle_config.proto`;
   `DeployConfig` became `LifecycleConfig`; the hook messages lost their
@@ -54,7 +54,7 @@ refusals, (6) the announcing link relation, (7) the finish-hook prompt origin.
   `HookRunsFor*`), because creation and finish hooks are not deploy hooks.
   The stage-specific messages (`DeployPreDeployStage`, `DeployLocalMerge`,
   `DeployConcurrentStages`, ...) keep their names: they ARE about the deploy.
-  `agentrepl.v1.DeployConfigMissing`/`DeployConfigInvalid` became
+  `zettel.v1.DeployConfigMissing`/`DeployConfigInvalid` became
   `LifecycleConfigMissing`/`LifecycleConfigInvalid`; the oneof ARM names that
   carry them (`no_deploy_config`, `deploy_config_invalid`,
   `async_merge_no_deploy_config`, `async_merge_deploy_config_invalid`) keep
@@ -68,7 +68,7 @@ refusals, (6) the announcing link relation, (7) the finish-hook prompt origin.
 - CONSEQUENCES: the daemon reads ONLY the new path. A repository still holding
   `deploy.yaml` is refused as having no config (`no_deploy_config`, naming
   `lifecycle.yaml`), loudly, until it migrates; no fallback read of the old
-  path exists. agent-repl's own config and its second clone migrate with this
+  path exists. Zettel's own config and its second clone migrate with this
   change. explanation-engine migrates in its own follow-up (it may not be
   edited here), and until then its `workspace finished` is refused.
 - The repoconfig package version stays `v1`: the old stage tags are
@@ -95,7 +95,7 @@ refusals, (6) the announcing link relation, (7) the finish-hook prompt origin.
   disjoint kinds).
 - `queue_drained` has no kind: it runs when a repository's queue empties, for
   no workspace.
-- The deploy hold's release (`agentrepl.v1.UpdateDeployHold`) runs the deploy
+- The deploy hold's release (`zettel.v1.UpdateDeployHold`) runs the deploy
   stage's script ONCE for skipped deploys of either kind: it runs the
   `user_or_workspace` script when it is a main-scoped script, else the
   emoji-ack one. CONSEQUENCE accepted: a repository whose two kinds name
@@ -107,7 +107,7 @@ refusals, (6) the announcing link relation, (7) the finish-hook prompt origin.
   (`HookBuiltIn`, empty): "run this stage's built-in emoji-ack default here".
   Valid only in an `emoji_ack` list of a stage that has a default; refused
   anywhere else, and refused in a request's own hooks
-  (`agentrepl.v1.CreateWorkspaceDeployHooks`).
+  (`zettel.v1.CreateWorkspaceDeployHooks`).
 - WHY: a repository overriding the emoji-ack finish stage (explanation-engine
   creating its pull request there) can keep the default Slack announcement
   after its own hook without copying its text.
@@ -119,19 +119,19 @@ refusals, (6) the announcing link relation, (7) the finish-hook prompt origin.
     as an owned link announcing the PR
     (`workspace link here -url <permalink> -label ... -owned -announces <PR>`);
   - post_deploy: the script `bin/hooks/slack-merged-reaction.sh` in the
-    daemon's agent-repl checkout, which reads the workspace's links, and for
+    daemon's Zettel checkout, which reads the workspace's links, and for
     every owned link announcing a pull request that GitHub reports merged,
     adds `:merged:` to that Slack message. It never searches the thread.
   - every default runs for `any_target`.
 - THE PLACEHOLDER `{{slack_thread}}` is the one placeholder a prompt hook may
-  carry; scripts get `AGENT_REPL_SLACK_THREAD`. Both are set only for a
+  carry; scripts get `ZETTEL_SLACK_THREAD`. Both are set only for a
   workspace with a Slack origin. A prompt carrying the placeholder for a
   workspace without one FAILS its hook (a creation hook fails the create);
   any other `{{...}}` in a prompt is refused when the config is read.
 
 ### 4. `CreateWorkspaceRequest.originator` is REQUIRED
 
-- WHAT: `agentrepl.v1.WorkspaceOriginator` (oneof `emoji_ack` /
+- WHAT: `zettel.v1.WorkspaceOriginator` (oneof `emoji_ack` /
   `user_or_workspace`), field 14, REQUIRED on every form. `emoji_ack` requires
   `slack_origin` and is refused beside `async_merge`. Recorded on the
   workspace (`workspaces.originator`, an additive column defaulting to
@@ -165,7 +165,7 @@ refusals, (6) the announcing link relation, (7) the finish-hook prompt origin.
 
 ### 6. An owned link may announce another link (`WorkspaceLinkOwned.announces`)
 
-- WHAT: `agentrepl.v1.WorkspaceLinkAnnouncement { url }` as an optional field
+- WHAT: `zettel.v1.WorkspaceLinkAnnouncement { url }` as an optional field
   of `WorkspaceLinkOwned`, read and written; refusal
   `ChangeWorkspaceLinksError.unknown_announced_link` when the announced url is
   not a link the workspace holds. Recorded as `workspace_links.announces`, an

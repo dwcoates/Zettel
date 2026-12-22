@@ -4,7 +4,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   InterruptResponseSchema,
   type InterruptSuccess,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_interrupt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import {
   STOP_GLYPH,

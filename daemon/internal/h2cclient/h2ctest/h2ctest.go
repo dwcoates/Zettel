@@ -4,11 +4,11 @@
 package h2ctest
 
 import (
-	"agent-repld/internal/tempdirs/tempdirstest"
 	"net"
 	"net/http"
 	"path/filepath"
 	"testing"
+	"zettel/internal/tempdirs/tempdirstest"
 
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"

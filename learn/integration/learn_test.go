@@ -21,10 +21,10 @@ import (
 	"testing"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	learnv1 "agentrepl/proto/learn/v1"
-	"agentrepl/proto/learn/v1/learnv1connect"
-	"agentrepl/testrun/testenv"
+	sharedlogging "zettel/logging"
+	learnv1 "zettel/proto/learn/v1"
+	"zettel/proto/learn/v1/learnv1connect"
+	"zettel/testrun/testenv"
 
 	"connectrpc.com/connect"
 	"golang.org/x/net/http2"
@@ -80,7 +80,7 @@ func start(t *testing.T, db string) *process {
 	work := t.TempDir()
 	p := &process{socket: filepath.Join(sockDir, "z.sock"), log: filepath.Join(work, "learn.log"), db: db, done: make(chan error, 1)}
 	p.cmd = exec.Command(binary, "--socket", p.socket, "--db", db, "--log", p.log)
-	p.cmd.Env = append(os.Environ(), "AGENT_REPL_LOCK_DIR="+filepath.Join(work, "run"), "XDG_CACHE_HOME="+work)
+	p.cmd.Env = append(os.Environ(), "ZETTEL_LOCK_DIR="+filepath.Join(work, "run"), "XDG_CACHE_HOME="+work)
 	if err := p.cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestRefusesASecondInstanceOnALiveSocket(t *testing.T) {
 	work := t.TempDir()
 	logPath := filepath.Join(work, "second.log")
 	cmd := exec.Command(binary, "--socket", first.socket, "--db", filepath.Join(work, "b.db"), "--log", logPath)
-	cmd.Env = append(os.Environ(), "AGENT_REPL_LOCK_DIR="+filepath.Join(work, "run"))
+	cmd.Env = append(os.Environ(), "ZETTEL_LOCK_DIR="+filepath.Join(work, "run"))
 
 	// Act
 	err := cmd.Run()

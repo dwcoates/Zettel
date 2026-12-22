@@ -8,7 +8,7 @@ WAIT for the owner's go-ahead before starting.
 - Both earlier workstreams are on local `master` (tip `c5598cdb6`):
   daemon-owned desktop notifications, and the footer `working` status with the
   quiet-stretch line. Full `bin/test-all.sh` was green (26 suites, `e2e` and
-  `e2e-emacs` included). Deployed with `daemon/bin/agent-repld deploy`
+  `e2e-emacs` included). Deployed with `daemon/bin/zettel deploy`
   (unforced; 7 workspaces handed over to successor pid 54811; sidecar
   restarted; elisp reload pushed). Emacs restarted (pid 55349), linked, and
   reporting focus.
@@ -27,7 +27,7 @@ WAIT for the owner's go-ahead before starting.
   `e2e-emacs` included), PROCEED AUTOMATICALLY: cherry-pick the branch's
   commits onto local `master` (`git -C ~/.config/doom cherry-pick
   master..workspace-turn-notifications`; the merge queue stays bypassed), then
-  deploy (`~/.config/doom/modules/app/agent-repl/daemon/bin/agent-repld
+  deploy (`~/.config/doom/modules/app/zettel/daemon/bin/zettel
   deploy`, unforced) and restart Emacs (check for unsaved file buffers first;
   `emacsclient --eval '(kill-emacs)'`, then `open -a Emacs`; emacsclient is
   `/Applications/Zettel Emacs.app/Contents/MacOS/bin/emacsclient`). Then read the
@@ -84,10 +84,10 @@ Evidence that triggered it: after the handover Emacs re-registered two
 workspaces whose worktrees no longer exist, and the successor refused them:
 
 ```
-17:15:29.053 ERROR emacs elisp.host.register-refused dir=".../doom-worktrees/agent-repl-perf" error=(:cause (:arm :not-a-worktree :value nil))
-17:15:29.053 ERROR emacs elisp.host.promotion-register-failed ws=agent-repl-perf ... address="127.0.0.1:62511"
+17:15:29.053 ERROR emacs elisp.host.register-refused dir=".../doom-worktrees/zettel-perf" error=(:cause (:arm :not-a-worktree :value nil))
+17:15:29.053 ERROR emacs elisp.host.promotion-register-failed ws=zettel-perf ... address="127.0.0.1:62511"
 (same pair for response-duration-tick)
-17:15:28.838 WARN  emacs elisp.core.log-central-fallback workspace="response-duration-tick" reason=agent-repl log routing invariant violated: ...
+17:15:28.838 WARN  emacs elisp.core.log-central-fallback workspace="response-duration-tick" reason=zettel log routing invariant violated: ...
 ```
 
 Owner requirements (verbatim intent):
@@ -107,7 +107,7 @@ host.el promotion register path), the daemon's close/kill/nuke rpc answers
 (does the proto answer before the teardown finishes? if not, the proto may
 need an ack-then-progress shape — protobuf changes go through the
 create-or-update-protobufs flow; no new RPCs unless required), and how the
-roster push removes the row. Also why `agent-repl-perf` /
+roster push removes the row. Also why `zettel-perf` /
 `response-duration-tick` stayed in Emacs's registry (they were merged/removed
 earlier by other sessions).
 
@@ -126,15 +126,15 @@ earlier by other sessions).
   final-answer resolution (`grep -rn final-answer-row-absent webapp/src`) and
   the daemon's feed paging on a fresh WatchFeed/OpenFeed.
 
-### E. On Emacs startup the first (auto-selected) workspace has no agent-repl panel (owner: new)
+### E. On Emacs startup the first (auto-selected) workspace has no Zettel panel (owner: new)
 
 - When Emacs opens, the automatically selected workspace (the first one) does
-  not show the agent-repl panel until the user switches away and back. It must
+  not show the Zettel panel until the user switches away and back. It must
   already be open by the time the user sees the workspace.
 - Log context from the restart: `elisp.webview-recovery.precreate-created
   ws=<name> reason=focused` records for several workspaces at 17:16:22 — look
   at the startup path (config.el load order, the landing / panel-open on
-  workspace activation, `agent-repl-frontend-open-panel`, persp activation
+  workspace activation, `zettel-workspace-frontend-open-panel`, persp activation
   hooks) for why the initially selected workspace never gets its panel opened.
 
 ## Order

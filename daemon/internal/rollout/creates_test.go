@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"agent-repld/internal/creategate"
+	"zettel/internal/creategate"
 )
 
 func refusedSuccessor(t *testing.T, g *creategate.Gate) (string, bool) {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"agent-repld/internal/kernelevent"
+	"zettel/internal/kernelevent"
 )
 
 // The harness waits on process exits through the daemon's own kernel-event

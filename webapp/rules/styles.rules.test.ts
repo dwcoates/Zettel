@@ -4833,7 +4833,7 @@ describe("the tool card's command grey", () => {
   });
 
   // Emacs's input window is the host-native composer, so its
-  // `agent-repl-input-background' (lisp/input.el) wears the dark shared
+  // `zettel-workspace-input-background' (lisp/input.el) wears the dark shared
   // ground. Neither suite may read the other's file, so lisp/test-input.el
   // pins #1a1713 too.
   it("defines the dark theme's shared ground as Emacs's input background, #1a1713", () => {
@@ -4885,7 +4885,7 @@ describe("the tool card's command grey", () => {
 
   // The cold gate's card wears the composer's fill (owner request,
   // 2026-12-21), inline and docked alike. Emacs's composer lifts the shared
-  // ground (`agent-repl--input-fill-color'), and lisp/test-input.el pins the
+  // ground (`zettel-workspace--input-fill-color'), and lisp/test-input.el pins the
   // same hex.
   it("defines the dark theme's composer fill as Emacs's composer text area, #211e1a", () => {
     // Arrange / Act
@@ -4918,7 +4918,7 @@ describe("the tool card's command grey", () => {
   // THE ONE SHARED GROUND (owner request, 2026-11-02): every visible surface of
   // the sidebar, the footer and this page's composers paint --sidebar-ground.
   it.each([
-    ["the sidebar page", sidebarPageStylesheet, "html.agent-repl-sidebar body"],
+    ["the sidebar page", sidebarPageStylesheet, "html.zettel-sidebar body"],
     ["the rail", stylesheet, "#ws-sidebar"],
     ["a subsection's header band", stylesheet, "#ws-sidebar .sb-subsection-head"],
     ["the footer", stylesheet, ".pfooter"],
@@ -4975,7 +4975,7 @@ describe("the tool card's command grey", () => {
     expect(tint).toEqual([0x31, 0x30, 0x2f]);
   });
 
-  // The Settings page (lisp/settings.el, agent-repl-settings--colors) wears the
+  // The Settings page (lisp/settings.el, zettel-workspace-settings--colors) wears the
   // dark theme's ink, muted ink, card, border and selected-entry accent.
   // Neither suite may read the other's file, so lisp/test-settings.el pins
   // these colors too.

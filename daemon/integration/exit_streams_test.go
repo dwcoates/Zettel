@@ -5,10 +5,10 @@ package integration
 import (
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 
 	"connectrpc.com/connect"
 )
@@ -56,10 +56,10 @@ func TestEveryStandingStreamEndsWithItsEndFrameWhenTheDaemonExits(t *testing.T) 
 	t.Parallel()
 	type transport struct {
 		name string
-		dial func(d *harness.Daemon) agentreplv1connect.AgentReplClient
+		dial func(d *harness.Daemon) zettelv1connect.ZettelClient
 	}
-	h2c := transport{name: "h2c", dial: func(d *harness.Daemon) agentreplv1connect.AgentReplClient { return d.Client() }}
-	http1 := transport{name: "HTTP/1.1, as Emacs speaks", dial: func(d *harness.Daemon) agentreplv1connect.AgentReplClient { return d.DialHTTP1() }}
+	h2c := transport{name: "h2c", dial: func(d *harness.Daemon) zettelv1connect.ZettelClient { return d.Client() }}
+	http1 := transport{name: "HTTP/1.1, as Emacs speaks", dial: func(d *harness.Daemon) zettelv1connect.ZettelClient { return d.DialHTTP1() }}
 	// EACH STREAM ONCE, EACH TRANSPORT TWICE: a covering set, not the
 	// product (AGENTS.md, "A table's cases are chosen, never enumerated").
 	// How a stream ends is its own (server's endStandingStream, unit-pinned
@@ -70,7 +70,7 @@ func TestEveryStandingStreamEndsWithItsEndFrameWhenTheDaemonExits(t *testing.T) 
 	streams := []struct {
 		name string
 		over transport
-		open func(f *fixture, client agentreplv1connect.AgentReplClient) func() streamEnd
+		open func(f *fixture, client zettelv1connect.ZettelClient) func() streamEnd
 		// wantEnding is whether the stream's contract carries the planned
 		// ending arm, which a planned exit must send as its last frame.
 		wantEnding bool
@@ -78,7 +78,7 @@ func TestEveryStandingStreamEndsWithItsEndFrameWhenTheDaemonExits(t *testing.T) 
 		{
 			name: "WatchHostWorkspace",
 			over: http1,
-			open: func(f *fixture, client agentreplv1connect.AgentReplClient) func() streamEnd {
+			open: func(f *fixture, client zettelv1connect.ZettelClient) func() streamEnd {
 				s := f.d.WatchHostOn(client, f.ws)
 				s.AwaitHeaders(f.t, f.d.Ctx(), "the host stream")
 				return func() streamEnd {
@@ -91,7 +91,7 @@ func TestEveryStandingStreamEndsWithItsEndFrameWhenTheDaemonExits(t *testing.T) 
 		{
 			name: "WatchWorkspaceRoster",
 			over: h2c,
-			open: func(f *fixture, client agentreplv1connect.AgentReplClient) func() streamEnd {
+			open: func(f *fixture, client zettelv1connect.ZettelClient) func() streamEnd {
 				s := f.d.WatchRosterFramesOn(client)
 				s.AwaitHeaders(f.t, f.d.Ctx(), "the roster stream")
 				return func() streamEnd {
@@ -104,7 +104,7 @@ func TestEveryStandingStreamEndsWithItsEndFrameWhenTheDaemonExits(t *testing.T) 
 		{
 			name: "WatchDaemon",
 			over: http1,
-			open: func(f *fixture, client agentreplv1connect.AgentReplClient) func() streamEnd {
+			open: func(f *fixture, client zettelv1connect.ZettelClient) func() streamEnd {
 				s := f.d.WatchDaemonStreamOn(client)
 				s.AwaitHeaders(f.t, f.d.Ctx(), "the daemon stream")
 				return func() streamEnd {
@@ -117,7 +117,7 @@ func TestEveryStandingStreamEndsWithItsEndFrameWhenTheDaemonExits(t *testing.T) 
 		{
 			name: "WatchWebWorkspace",
 			over: h2c,
-			open: func(f *fixture, client agentreplv1connect.AgentReplClient) func() streamEnd {
+			open: func(f *fixture, client zettelv1connect.ZettelClient) func() streamEnd {
 				s := f.d.WatchWebOn(client, f.ws)
 				s.AwaitHeaders(f.t, f.d.Ctx(), "the web stream")
 				return func() streamEnd {
@@ -136,8 +136,8 @@ func TestEveryStandingStreamEndsWithItsEndFrameWhenTheDaemonExits(t *testing.T) 
 			ended := stream.open(f, transport.dial(f.d))
 
 			// Act
-			if _, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-				Action: &agentreplv1.UpdateShutdownScheduleRequest_Now{Now: &agentreplv1.UpdateShutdownScheduleNow{
+			if _, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+				Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
 					Reason: drainReasonOperator("the exit under test"),
 				}},
 			})); err != nil {

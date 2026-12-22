@@ -5,11 +5,11 @@ import (
 	"strconv"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/outputtext"
-	"agent-repld/internal/wsm"
+	"zettel/internal/outputtext"
+	"zettel/internal/wsm"
 )
 
 // The DAEMON-scope fault kinds, spelled exactly as DaemonFault's kind oneof
@@ -153,51 +153,51 @@ func ArmlessSessionKind(kind string) bool {
 // DaemonFaultOf renders one recorded daemon-scoped fault as the typed
 // DaemonFault every wire that carries one states: DaemonHealth's answer, and
 // the standing loud faults WatchDaemon tells Emacs.
-func DaemonFaultOf(f wsm.Fault) *agentreplv1.DaemonFault {
+func DaemonFaultOf(f wsm.Fault) *zettelv1.DaemonFault {
 	return daemonFault(f)
 }
 
 // daemonFault renders one recorded fault as the typed DaemonFault the wire
 // carries. A kind with no typed arm answers with the detail line alone rather
 // than being dropped: an unreportable fault is still a fault.
-func daemonFault(f wsm.Fault) *agentreplv1.DaemonFault {
-	out := &agentreplv1.DaemonFault{Detail: faultDetail(f)}
+func daemonFault(f wsm.Fault) *zettelv1.DaemonFault {
+	out := &zettelv1.DaemonFault{Detail: faultDetail(f)}
 	switch f.Kind {
 	case KindAdoptionWindowExpired:
-		arm := &agentreplv1.DaemonFaultAdoptionWindowExpired{}
+		arm := &zettelv1.DaemonFaultAdoptionWindowExpired{}
 		if id := f.Evidence["workspace"]; id != "" {
 			arm.Workspace = &workspacev1.WorkspaceRef{Id: id, Dir: f.Evidence["workspace_dir"]}
 		}
-		out.Kind = &agentreplv1.DaemonFault_AdoptionWindowExpired{AdoptionWindowExpired: arm}
+		out.Kind = &zettelv1.DaemonFault_AdoptionWindowExpired{AdoptionWindowExpired: arm}
 	case KindLogSinkPoisoned:
-		out.Kind = &agentreplv1.DaemonFault_LogSinkPoisoned{
-			LogSinkPoisoned: &agentreplv1.DaemonFaultLogSinkPoisoned{Sink: f.Evidence["sink"]},
+		out.Kind = &zettelv1.DaemonFault_LogSinkPoisoned{
+			LogSinkPoisoned: &zettelv1.DaemonFaultLogSinkPoisoned{Sink: f.Evidence["sink"]},
 		}
 	case KindSuccessorSpawnFailed:
-		out.Kind = &agentreplv1.DaemonFault_SuccessorSpawnFailed{
-			SuccessorSpawnFailed: &agentreplv1.DaemonFaultSuccessorSpawnFailed{Detail: evidenceDetail(f)},
+		out.Kind = &zettelv1.DaemonFault_SuccessorSpawnFailed{
+			SuccessorSpawnFailed: &zettelv1.DaemonFaultSuccessorSpawnFailed{Detail: evidenceDetail(f)},
 		}
 	case KindPromptsDirMissing:
-		out.Kind = &agentreplv1.DaemonFault_PromptsDirMissing{
-			PromptsDirMissing: &agentreplv1.DaemonFaultPromptsDirMissing{Path: f.Evidence["path"]},
+		out.Kind = &zettelv1.DaemonFault_PromptsDirMissing{
+			PromptsDirMissing: &zettelv1.DaemonFaultPromptsDirMissing{Path: f.Evidence["path"]},
 		}
 	case KindWsmReadOnly:
-		out.Kind = &agentreplv1.DaemonFault_WsmReadOnly{WsmReadOnly: &agentreplv1.DaemonFaultWsmReadOnly{}}
+		out.Kind = &zettelv1.DaemonFault_WsmReadOnly{WsmReadOnly: &zettelv1.DaemonFaultWsmReadOnly{}}
 	case KindStateUnreadable:
-		out.Kind = &agentreplv1.DaemonFault_DaemonStateUnreadable{
-			DaemonStateUnreadable: &agentreplv1.DaemonFaultDaemonStateUnreadable{Cause: evidenceCause(f)},
+		out.Kind = &zettelv1.DaemonFault_DaemonStateUnreadable{
+			DaemonStateUnreadable: &zettelv1.DaemonFaultDaemonStateUnreadable{Cause: evidenceCause(f)},
 		}
 	case KindBriefUnsplicable:
-		out.Kind = &agentreplv1.DaemonFault_BriefUnsplicable{
-			BriefUnsplicable: &agentreplv1.DaemonFaultBriefUnsplicable{Brief: f.Evidence["brief"], Cause: evidenceCause(f)},
+		out.Kind = &zettelv1.DaemonFault_BriefUnsplicable{
+			BriefUnsplicable: &zettelv1.DaemonFaultBriefUnsplicable{Brief: f.Evidence["brief"], Cause: evidenceCause(f)},
 		}
 	case KindDeployFailed:
 		if arm := DeployFailureOf(f).arm(); arm != nil {
-			out.Kind = &agentreplv1.DaemonFault_DeployFailed{DeployFailed: arm}
+			out.Kind = &zettelv1.DaemonFault_DeployFailed{DeployFailed: arm}
 		}
 	case KindKeepaliveDriveStopped:
-		out.Kind = &agentreplv1.DaemonFault_KeepaliveDriveStopped{
-			KeepaliveDriveStopped: &agentreplv1.DaemonFaultKeepaliveDriveStopped{Cause: evidenceCause(f)},
+		out.Kind = &zettelv1.DaemonFault_KeepaliveDriveStopped{
+			KeepaliveDriveStopped: &zettelv1.DaemonFaultKeepaliveDriveStopped{Cause: evidenceCause(f)},
 		}
 	}
 	return out
@@ -211,87 +211,87 @@ func daemonFault(f wsm.Fault) *agentreplv1.DaemonFault {
 // a malformed message that costs the consumer the WHOLE response. A kind with
 // no arm is therefore withheld from the wire and answered false; it stays
 // recorded, and loud, at the site that opened it.
-func sessionFault(f wsm.Fault) (*agentreplv1.SessionFault, bool) {
-	out := &agentreplv1.SessionFault{Detail: faultDetail(f)}
+func sessionFault(f wsm.Fault) (*zettelv1.SessionFault, bool) {
+	out := &zettelv1.SessionFault{Detail: faultDetail(f)}
 	switch f.Kind {
 	case KindShimStartFailed:
-		out.Kind = &agentreplv1.SessionFault_ShimStartFailed{
-			ShimStartFailed: &agentreplv1.SessionFaultShimStartFailed{
+		out.Kind = &zettelv1.SessionFault_ShimStartFailed{
+			ShimStartFailed: &zettelv1.SessionFaultShimStartFailed{
 				ExitCode:   exitCode(f),
 				StderrTail: f.Evidence["stderr_tail"],
 			},
 		}
 	case KindShimDied:
-		out.Kind = &agentreplv1.SessionFault_ShimDied{
-			ShimDied: &agentreplv1.SessionFaultShimDied{ExitCode: exitCode(f)},
+		out.Kind = &zettelv1.SessionFault_ShimDied{
+			ShimDied: &zettelv1.SessionFaultShimDied{ExitCode: exitCode(f)},
 		}
 	case KindLinkSevered:
-		out.Kind = &agentreplv1.SessionFault_LinkSevered{LinkSevered: &agentreplv1.SessionFaultLinkSevered{}}
+		out.Kind = &zettelv1.SessionFault_LinkSevered{LinkSevered: &zettelv1.SessionFaultLinkSevered{}}
 	case KindResumeFailed, KindRelaunchResumeFailed:
-		out.Kind = &agentreplv1.SessionFault_ResumeFailed{
-			ResumeFailed: &agentreplv1.SessionFaultResumeFailed{Cause: evidenceCause(f)},
+		out.Kind = &zettelv1.SessionFault_ResumeFailed{
+			ResumeFailed: &zettelv1.SessionFaultResumeFailed{Cause: evidenceCause(f)},
 		}
 	case KindBounceDied:
-		out.Kind = &agentreplv1.SessionFault_BounceDied{BounceDied: &agentreplv1.SessionFaultBounceDied{}}
+		out.Kind = &zettelv1.SessionFault_BounceDied{BounceDied: &zettelv1.SessionFaultBounceDied{}}
 	case KindBounceUnknown:
-		out.Kind = &agentreplv1.SessionFault_BounceUnknown{BounceUnknown: &agentreplv1.SessionFaultBounceUnknown{}}
+		out.Kind = &zettelv1.SessionFault_BounceUnknown{BounceUnknown: &zettelv1.SessionFaultBounceUnknown{}}
 	case KindClassifierFailed:
-		out.Kind = &agentreplv1.SessionFault_ClassifierFailed{
-			ClassifierFailed: &agentreplv1.SessionFaultClassifierFailed{Detail: evidenceDetail(f)},
+		out.Kind = &zettelv1.SessionFault_ClassifierFailed{
+			ClassifierFailed: &zettelv1.SessionFaultClassifierFailed{Detail: evidenceDetail(f)},
 		}
 	case KindShimReported, KindNetworkUnreachable:
 		// THE NETWORK FAULT IS A SHIM-REPORTED FAULT on the host and health
 		// wires, which carry it under the shim's own kind; only the footer and
 		// the roster draw it as its own domain.
-		out.Kind = &agentreplv1.SessionFault_ShimReported{
-			ShimReported: &agentreplv1.SessionFaultShimReported{
+		out.Kind = &zettelv1.SessionFault_ShimReported{
+			ShimReported: &zettelv1.SessionFaultShimReported{
 				Component: f.Evidence["component"],
 				Kind:      f.Evidence["kind"],
 			},
 		}
 	case KindConversationAbandoned:
-		out.Kind = &agentreplv1.SessionFault_ConversationAbandoned{
-			ConversationAbandoned: &agentreplv1.SessionFaultConversationAbandoned{
+		out.Kind = &zettelv1.SessionFault_ConversationAbandoned{
+			ConversationAbandoned: &zettelv1.SessionFaultConversationAbandoned{
 				VendorSessionId: f.Evidence["vendor_session_id"],
 			},
 		}
 	case KindSessionAbsent:
-		out.Kind = &agentreplv1.SessionFault_SessionAbsent{
-			SessionAbsent: &agentreplv1.SessionFaultSessionAbsent{},
+		out.Kind = &zettelv1.SessionFault_SessionAbsent{
+			SessionAbsent: &zettelv1.SessionFaultSessionAbsent{},
 		}
 	case KindWatchOpenRefused:
-		out.Kind = &agentreplv1.SessionFault_WatchOpenRefused{
-			WatchOpenRefused: &agentreplv1.SessionFaultWatchOpenRefused{
+		out.Kind = &zettelv1.SessionFault_WatchOpenRefused{
+			WatchOpenRefused: &zettelv1.SessionFaultWatchOpenRefused{
 				Operation: f.Evidence["operation"],
 				Handle:    f.Evidence["handle"],
 			},
 		}
 	case KindStateUnreadable:
-		out.Kind = &agentreplv1.SessionFault_DaemonStateUnreadable{
-			DaemonStateUnreadable: &agentreplv1.SessionFaultDaemonStateUnreadable{Cause: evidenceCause(f)},
+		out.Kind = &zettelv1.SessionFault_DaemonStateUnreadable{
+			DaemonStateUnreadable: &zettelv1.SessionFaultDaemonStateUnreadable{Cause: evidenceCause(f)},
 		}
 	case KindAdoptionWindowExpired:
-		out.Kind = &agentreplv1.SessionFault_AdoptionWindowExpired{
-			AdoptionWindowExpired: &agentreplv1.SessionFaultAdoptionWindowExpired{
+		out.Kind = &zettelv1.SessionFault_AdoptionWindowExpired{
+			AdoptionWindowExpired: &zettelv1.SessionFaultAdoptionWindowExpired{
 				AdoptionWindow: f.Evidence["adoption_window"],
 			},
 		}
 	case KindFinalAnswerUnresolved:
-		out.Kind = &agentreplv1.SessionFault_FinalAnswerUnresolved{
-			FinalAnswerUnresolved: &agentreplv1.SessionFaultFinalAnswerUnresolved{
+		out.Kind = &zettelv1.SessionFault_FinalAnswerUnresolved{
+			FinalAnswerUnresolved: &zettelv1.SessionFaultFinalAnswerUnresolved{
 				Turn: f.Evidence["turn"],
 				Unit: f.Evidence["unit"],
 				Why:  f.Evidence["why"],
 			},
 		}
 	case KindVendorStartRetrying:
-		out.Kind = &agentreplv1.SessionFault_VendorStartRetrying{VendorStartRetrying: VendorStartRetryingArm(f)}
+		out.Kind = &zettelv1.SessionFault_VendorStartRetrying{VendorStartRetrying: VendorStartRetryingArm(f)}
 	case KindVendorStartRejected:
-		out.Kind = &agentreplv1.SessionFault_VendorStartRejected{VendorStartRejected: VendorStartRejectedArm(f)}
+		out.Kind = &zettelv1.SessionFault_VendorStartRejected{VendorStartRejected: VendorStartRejectedArm(f)}
 	case KindVendorStartFailed:
-		out.Kind = &agentreplv1.SessionFault_VendorStartFailed{VendorStartFailed: VendorStartFailedArm(f)}
+		out.Kind = &zettelv1.SessionFault_VendorStartFailed{VendorStartFailed: VendorStartFailedArm(f)}
 	case KindKeepaliveUndelivered:
-		out.Kind = &agentreplv1.SessionFault_KeepaliveUndelivered{KeepaliveUndelivered: KeepaliveUndeliveredArm(f)}
+		out.Kind = &zettelv1.SessionFault_KeepaliveUndelivered{KeepaliveUndelivered: KeepaliveUndeliveredArm(f)}
 	default:
 		return nil, false
 	}
@@ -301,8 +301,8 @@ func sessionFault(f wsm.Fault) (*agentreplv1.SessionFault, bool) {
 // VendorStartRetryingArm renders a `vendor_start_retrying` fault's evidence as
 // its typed arm. The SessionFault and the host stream's HostFault carry the
 // same message, and both read it here so they cannot disagree.
-func VendorStartRetryingArm(f wsm.Fault) *agentreplv1.SessionFaultVendorStartRetrying {
-	return &agentreplv1.SessionFaultVendorStartRetrying{
+func VendorStartRetryingArm(f wsm.Fault) *zettelv1.SessionFaultVendorStartRetrying {
+	return &zettelv1.SessionFaultVendorStartRetrying{
 		FailedAttempts: evidenceUint32(f, EvidenceFailedAttempts),
 		Cause:          f.Evidence[EvidenceCause],
 		FailingSinceMs: evidenceInt64(f, EvidenceFailingSinceMs),
@@ -310,14 +310,14 @@ func VendorStartRetryingArm(f wsm.Fault) *agentreplv1.SessionFaultVendorStartRet
 }
 
 // VendorStartRejectedArm renders a `vendor_start_rejected` fault's evidence.
-func VendorStartRejectedArm(f wsm.Fault) *agentreplv1.SessionFaultVendorStartRejected {
-	return &agentreplv1.SessionFaultVendorStartRejected{Cause: f.Evidence[EvidenceCause]}
+func VendorStartRejectedArm(f wsm.Fault) *zettelv1.SessionFaultVendorStartRejected {
+	return &zettelv1.SessionFaultVendorStartRejected{Cause: f.Evidence[EvidenceCause]}
 }
 
 // VendorStartFailedArm renders a `vendor_start_failed` fault's evidence. Its
 // `cause` evidence is the LAST attempt's, which the arm names last_cause.
-func VendorStartFailedArm(f wsm.Fault) *agentreplv1.SessionFaultVendorStartFailed {
-	return &agentreplv1.SessionFaultVendorStartFailed{
+func VendorStartFailedArm(f wsm.Fault) *zettelv1.SessionFaultVendorStartFailed {
+	return &zettelv1.SessionFaultVendorStartFailed{
 		FailedAttempts: evidenceUint32(f, EvidenceFailedAttempts),
 		LastCause:      f.Evidence[EvidenceCause],
 		FailingSinceMs: evidenceInt64(f, EvidenceFailingSinceMs),
@@ -465,11 +465,11 @@ func faultDetail(f wsm.Fault) string {
 // the `kind' oneof unset, and every consumer reads an unset kind as a contract
 // breach -- so the one fault the daemon can always report about itself was the
 // one it could not report at all.
-func selfCheckFault(err error) *agentreplv1.DaemonFault {
-	return &agentreplv1.DaemonFault{
+func selfCheckFault(err error) *zettelv1.DaemonFault {
+	return &zettelv1.DaemonFault{
 		Detail: fmt.Sprintf("%s: %v", KindStateUnreadable, err),
-		Kind: &agentreplv1.DaemonFault_DaemonStateUnreadable{
-			DaemonStateUnreadable: &agentreplv1.DaemonFaultDaemonStateUnreadable{Cause: err.Error()},
+		Kind: &zettelv1.DaemonFault_DaemonStateUnreadable{
+			DaemonStateUnreadable: &zettelv1.DaemonFaultDaemonStateUnreadable{Cause: err.Error()},
 		},
 	}
 }
@@ -481,8 +481,8 @@ const EvidenceDueAtMs = "due_at_ms"
 // KeepaliveUndeliveredArm renders a `keepalive_undelivered` fault's evidence
 // as its arm, for SessionFault and HostFault alike: the ONE reading of the
 // evidence KeepaliveUndeliveredEvidence writes.
-func KeepaliveUndeliveredArm(f wsm.Fault) *agentreplv1.SessionFaultKeepaliveUndelivered {
-	return &agentreplv1.SessionFaultKeepaliveUndelivered{Cause: evidenceCause(f), DueAtMs: evidenceInt64(f, EvidenceDueAtMs)}
+func KeepaliveUndeliveredArm(f wsm.Fault) *zettelv1.SessionFaultKeepaliveUndelivered {
+	return &zettelv1.SessionFaultKeepaliveUndelivered{Cause: evidenceCause(f), DueAtMs: evidenceInt64(f, EvidenceDueAtMs)}
 }
 
 // KeepaliveUndeliveredEvidence is the evidence a `keepalive_undelivered`

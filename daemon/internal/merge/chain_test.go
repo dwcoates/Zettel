@@ -1,8 +1,6 @@
 package merge
 
 import (
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/wsm"
 	"context"
 	"errors"
 	"fmt"
@@ -13,12 +11,14 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zettel/internal/promptqueue"
+	"zettel/internal/wsm"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/scriptrunner"
+	"zettel/internal/gitclient"
+	"zettel/internal/ids"
+	"zettel/internal/scriptrunner"
 )
 
 // This file tests the chain: chained rebasing, restacks, speculative gates and
@@ -562,7 +562,7 @@ func newChain(t *testing.T) *chain {
 	t.Helper()
 	h := newHarness(t)
 	h.emacsRepo()
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	c := &chain{h: h, git: newChainGit(h.git), runner: newChainRunner(),
 		idle: make(chan ids.WorkspaceID, 1024), kicks: make(chan wsm.RepoKey, 1),
 		dirs: map[ids.WorkspaceID]string{theWorkspace: h.sourceD}, branches: map[ids.WorkspaceID]string{theWorkspace: "feature"}}
@@ -697,7 +697,7 @@ func (c *chain) recorded(level, op, message string) bool {
 var broken = scriptedRun{Output: "bash: test-all.sh: command not found\n", Code: 127}
 
 // failing scripts a failing gate.
-var failing = scriptedRun{Output: "[agent-repl-tests] ERROR: daemon failed after 4s with exit code 1\n", Code: 1}
+var failing = scriptedRun{Output: "[zettel-tests] ERROR: daemon failed after 4s with exit code 1\n", Code: 1}
 
 func TestEveryGateNamesTheNicenessItsTreeRunsAt(t *testing.T) {
 	// Arrange.
@@ -707,14 +707,14 @@ func TestEveryGateNamesTheNicenessItsTreeRunsAt(t *testing.T) {
 		id          *gateIdentity
 		want        []string
 	}{
-		{name: "a daemon recording no metrics", want: []string{"env", "AGENT_REPL_TEST_NICENESS=10", "AGENT_REPL_TEST_EVENTS_FILE=/l/e", "bash", "s"}},
+		{name: "a daemon recording no metrics", want: []string{"env", "ZETTEL_TEST_NICENESS=10", "ZETTEL_TEST_EVENTS_FILE=/l/e", "bash", "s"}},
 		{name: "a daemon recording metrics", metricsRoot: "/m", want: []string{
-			"env", "AGENT_REPL_TEST_NICENESS=10", "AGENT_REPL_TEST_EVENTS_FILE=/l/e", "AGENT_REPL_TEST_METRICS_ROOT=/m", "AGENT_REPL_TEST_METRICS_TRIGGER=merge_queue", "bash", "s"}},
+			"env", "ZETTEL_TEST_NICENESS=10", "ZETTEL_TEST_EVENTS_FILE=/l/e", "ZETTEL_TEST_METRICS_ROOT=/m", "ZETTEL_TEST_METRICS_TRIGGER=merge_queue", "bash", "s"}},
 		{name: "a merge's gate names its entry and its kind of run", metricsRoot: "/m", id: &gateIdentity{Merge: "lease-1", Workspace: "ws-one", Kind: GateRerun}, want: []string{
-			"env", "AGENT_REPL_TEST_NICENESS=10", "AGENT_REPL_TEST_EVENTS_FILE=/l/e", "AGENT_REPL_TEST_METRICS_ROOT=/m", "AGENT_REPL_TEST_METRICS_TRIGGER=merge_queue",
-			"AGENT_REPL_TEST_METRICS_MERGE=lease-1", "AGENT_REPL_TEST_METRICS_WORKSPACE=ws-one", "AGENT_REPL_TEST_METRICS_GATE=rerun", "bash", "s"}},
+			"env", "ZETTEL_TEST_NICENESS=10", "ZETTEL_TEST_EVENTS_FILE=/l/e", "ZETTEL_TEST_METRICS_ROOT=/m", "ZETTEL_TEST_METRICS_TRIGGER=merge_queue",
+			"ZETTEL_TEST_METRICS_MERGE=lease-1", "ZETTEL_TEST_METRICS_WORKSPACE=ws-one", "ZETTEL_TEST_METRICS_GATE=rerun", "bash", "s"}},
 		{name: "a daemon recording no metrics names no entry even for a merge's gate", id: &gateIdentity{Merge: "lease-1", Workspace: "ws-one", Kind: GateMain}, want: []string{
-			"env", "AGENT_REPL_TEST_NICENESS=10", "AGENT_REPL_TEST_EVENTS_FILE=/l/e", "bash", "s"}},
+			"env", "ZETTEL_TEST_NICENESS=10", "ZETTEL_TEST_EVENTS_FILE=/l/e", "bash", "s"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -886,13 +886,13 @@ func headHeldInGate(t *testing.T) (*chain, <-chan error, chan struct{}) {
 
 func TestUngovernedTestArgvRunsTheCommandUngovernedAtNicenessOne(t *testing.T) {
 	// Arrange
-	command := []string{"env", "AGENT_REPL_TEST_RUN_BY_DAEMON=1", "bash", "/w/bin/test-all.sh"}
+	command := []string{"env", "ZETTEL_TEST_RUN_BY_DAEMON=1", "bash", "/w/bin/test-all.sh"}
 
 	// Act
 	got := UngovernedTestArgv(command)
 
 	// Assert
-	want := []string{"env", "AGENT_REPL_TEST_NICENESS=1", "AGENT_REPL_TEST_UNGOVERNED=1", "env", "AGENT_REPL_TEST_RUN_BY_DAEMON=1", "bash", "/w/bin/test-all.sh"}
+	want := []string{"env", "ZETTEL_TEST_NICENESS=1", "ZETTEL_TEST_UNGOVERNED=1", "env", "ZETTEL_TEST_RUN_BY_DAEMON=1", "bash", "/w/bin/test-all.sh"}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("UngovernedTestArgv = %q, want %q", got, want)
 	}

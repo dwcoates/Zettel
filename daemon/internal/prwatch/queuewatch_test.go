@@ -9,12 +9,12 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ghclient"
-	"agent-repld/internal/watcherhost"
-	"agent-repld/internal/watcherstore"
+	"zettel/internal/dlog"
+	"zettel/internal/ghclient"
+	"zettel/internal/watcherhost"
+	"zettel/internal/watcherstore"
 )
 
 var mainQueue = watcherstore.GithubMergeQueueKey{Owner: "o", Repo: "r", Branch: "main"}
@@ -204,7 +204,7 @@ func TestAQueueWhoseCredentialsAreRejectedIsToldOnce(t *testing.T) {
 	r.tick()
 
 	// Assert
-	if told := r.told(); len(told) != 1 || !contains(told[0], "GitHub rejected agent-repl's credentials") {
+	if told := r.told(); len(told) != 1 || !contains(told[0], "GitHub rejected zettel's credentials") {
 		t.Fatalf("told = %v, want one notice of the rejected credentials", told)
 	}
 }

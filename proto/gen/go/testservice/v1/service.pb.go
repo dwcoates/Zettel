@@ -36,7 +36,7 @@ const file_testservice_v1_service_proto_rawDesc = "" +
 	"\x05Tests\x12M\n" +
 	"\bStartRun\x12\x1f.testservice.v1.StartRunRequest\x1a .testservice.v1.StartRunResponse\x12O\n" +
 	"\bWatchRun\x12\x1f.testservice.v1.WatchRunRequest\x1a .testservice.v1.WatchRunResponse0\x01\x12J\n" +
-	"\aStopRun\x12\x1e.testservice.v1.StopRunRequest\x1a\x1f.testservice.v1.StopRunResponseB.Z,agentrepl/proto/testservice/v1;testservicev1b\x06proto3"
+	"\aStopRun\x12\x1e.testservice.v1.StopRunRequest\x1a\x1f.testservice.v1.StopRunResponseB+Z)zettel/proto/testservice/v1;testservicev1b\x06proto3"
 
 var file_testservice_v1_service_proto_goTypes = []any{
 	(*StartRunRequest)(nil),  // 0: testservice.v1.StartRunRequest

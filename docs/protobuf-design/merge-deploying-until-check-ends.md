@@ -20,7 +20,7 @@ the repository's name.
 
 ### Comment-only clarification of three surfaces
 
-- WHAT: the comments on `agentrepl.v1.MergeQueueStatus` (and its `entries`),
+- WHAT: the comments on `zettel.v1.MergeQueueStatus` (and its `entries`),
   `frontend.v1.RosterRepoMergeQueue.head` and `frontend.v1.FeedMergeQueue.ahead`
   now say that a landed merge whose deploy's check is still owed stands at the
   front, running or merging, until the check ends. No shape changed.

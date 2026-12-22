@@ -2,17 +2,17 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   ClassifierRoute,
   UpdateClassifierPromptErrorSchema,
   UpdateClassifierPromptResponseSchema,
   type UpdateClassifierPromptRequest,
   type UpdateClassifierPromptResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_classifier_prompt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_update_classifier_prompt_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import type { AppContext } from "../../src/rpc/context.js";
 import { testAppContext } from "../rpc/app-context.js";
 import { createTicker } from "../../src/clock.js";
@@ -63,7 +63,7 @@ function forms(answer: () => UpdateClassifierPromptResponse | Promise<UpdateClas
   const seen: UpdateClassifierPromptRequest[] = [];
   const failures = recordingFailures();
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       updateClassifierPrompt: (request) => {
         seen.push(request);
         return answer();
@@ -71,7 +71,7 @@ function forms(answer: () => UpdateClassifierPromptResponse | Promise<UpdateClas
     });
   });
   const ctx = testAppContext({
-    client: createAgentReplClient(transport),
+    client: createZettelClient(transport),
     workspace: WORKSPACE,
     ticker: createTicker(60_000),
     failures,

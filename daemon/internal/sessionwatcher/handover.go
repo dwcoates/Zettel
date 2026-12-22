@@ -1,9 +1,9 @@
 package sessionwatcher
 
 import (
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/shimclient"
+	"zettel/internal/dlog"
+	"zettel/internal/inflight"
+	"zettel/internal/shimclient"
 )
 
 // A RUNNING SESSION MOVES BETWEEN SHIMS UNDER ONE WATCHER. A stale shim is

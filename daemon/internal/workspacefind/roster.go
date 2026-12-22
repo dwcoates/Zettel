@@ -3,11 +3,11 @@ package workspacefind
 import (
 	"fmt"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
-	"agentrepl/protohelpers/rosterwalk"
+	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/protohelpers/rosterwalk"
 
-	"agent-repld/internal/protoarm"
-	"agent-repld/internal/wsm"
+	"zettel/internal/protoarm"
+	"zettel/internal/wsm"
 )
 
 // Section is the roster section a workspace's row is drawn in.
@@ -19,11 +19,11 @@ const (
 	// BacklogSection is the roster's backlog.
 	BacklogSection
 	// MergedSection is the roster's recently merged band, whose rows are
-	// paged on demand (agentrepl.v1.ListMergedWorkspaces).
+	// paged on demand (zettel.v1.ListMergedWorkspaces).
 	MergedSection
 )
 
-// String names the section as agentrepl.v1.FoundWorkspaceRosterSection names
+// String names the section as zettel.v1.FoundWorkspaceRosterSection names
 // its arm.
 func (s Section) String() string {
 	switch s {

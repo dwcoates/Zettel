@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resourcesclient"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/resourcesclient"
 )
 
 // base is a moment on phase 0 of the cycle.

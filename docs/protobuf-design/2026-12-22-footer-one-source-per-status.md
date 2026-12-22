@@ -24,7 +24,7 @@ marked with who made it, so the owner can reverse any of the agent's.
 
 - The page is served by the daemon it talks to, so no older page decodes these
   frames. Retired fields need reserving, not keeping.
-- `agentrepl.v1.WatchDaemon` already tells every page about a restart and a
+- `zettel.v1.WatchDaemon` already tells every page about a restart and a
   scheduled restart, so the restart line needs no field here.
 - The workspace's activity sentence is already stored per workspace by the
   daemon and dropped when the conversation is cleared.

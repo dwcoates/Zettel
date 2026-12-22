@@ -1,7 +1,6 @@
 package storereader
 
 import (
-	"agent-repld/internal/tempdirs/tempdirstest"
 	"context"
 	"errors"
 	"net"
@@ -9,15 +8,16 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"zettel/internal/tempdirs/tempdirstest"
 
 	"connectrpc.com/connect"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 	"google.golang.org/protobuf/proto"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storereadv1 "agentrepl/proto/storeread/v1"
-	"agentrepl/proto/storeread/v1/storereadv1connect"
+	conversationv1 "zettel/proto/conversation/v1"
+	storereadv1 "zettel/proto/storeread/v1"
+	"zettel/proto/storeread/v1/storereadv1connect"
 )
 
 // fakeStore is a read-only store answering one scripted response and keeping

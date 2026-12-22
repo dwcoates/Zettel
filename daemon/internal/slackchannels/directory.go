@@ -1,6 +1,6 @@
 // Package slackchannels holds the Slack channels the user is a member of on
 // their work Slack, which the Emacs composer completes after a `#`
-// (agentrepl.v1.ListSlackChannels) and the feed links a `#<channel-name>` of
+// (zettel.v1.ListSlackChannels) and the feed links a `#<channel-name>` of
 // a workspace's text to (ChannelIDs, slackrefs).
 //
 // THE LIST IS THE USER'S. One Directory serves every composer of the daemon:
@@ -32,12 +32,12 @@ import (
 	"sync"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/backoff"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gnsclient"
-	"agent-repld/internal/inflight"
+	"zettel/internal/backoff"
+	"zettel/internal/dlog"
+	"zettel/internal/gnsclient"
+	"zettel/internal/inflight"
 )
 
 // opRead is the operation of every record about a read of the channels.
@@ -62,7 +62,7 @@ const ReadBound = gnsclient.ChannelsBound
 
 // Reader reads every channel the user is a member of, once. It honors ctx,
 // which carries ReadBound.
-type Reader func(ctx context.Context) ([]*agentreplv1.SlackChannel, error)
+type Reader func(ctx context.Context) ([]*zettelv1.SlackChannel, error)
 
 // Deps is what a Directory reads with.
 type Deps struct {
@@ -89,7 +89,7 @@ type Directory struct {
 	mu sync.Mutex
 	// channels is the last successful read's answer; listed says whether
 	// any read has succeeded (an empty membership is still a list).
-	channels []*agentreplv1.SlackChannel
+	channels []*zettelv1.SlackChannel
 	listed   bool
 	// ids is each channel's id keyed by its name, rebuilt by every
 	// successful read and never written after: ChannelIDs hands it out.
@@ -130,27 +130,27 @@ func New(deps Deps) (*Directory, error) {
 // Response answers what the Directory knows of the channels, as
 // ListSlackChannels answers it, and starts a read when none is in flight and
 // the list is missing, MaxAge old, or failed and its back-off is over.
-func (d *Directory) Response() *agentreplv1.ListSlackChannelsResponse {
+func (d *Directory) Response() *zettelv1.ListSlackChannelsResponse {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.startDueLocked()
 	switch {
 	case d.listed:
-		return &agentreplv1.ListSlackChannelsResponse{Result: &agentreplv1.ListSlackChannelsResponse_Success{
-			Success: &agentreplv1.ListSlackChannelsSuccess{Listing: &agentreplv1.ListSlackChannelsSuccess_Listed{
-				Listed: &agentreplv1.ListSlackChannelsListed{Channels: d.channels},
+		return &zettelv1.ListSlackChannelsResponse{Result: &zettelv1.ListSlackChannelsResponse_Success{
+			Success: &zettelv1.ListSlackChannelsSuccess{Listing: &zettelv1.ListSlackChannelsSuccess_Listed{
+				Listed: &zettelv1.ListSlackChannelsListed{Channels: d.channels},
 			}},
 		}}
 	case d.failure != nil:
-		return &agentreplv1.ListSlackChannelsResponse{Result: &agentreplv1.ListSlackChannelsResponse_Error{
-			Error: &agentreplv1.ListSlackChannelsError{Cause: &agentreplv1.ListSlackChannelsError_ReadFailed{
-				ReadFailed: &agentreplv1.ListSlackChannelsReadFailed{Detail: d.failure.Error()},
+		return &zettelv1.ListSlackChannelsResponse{Result: &zettelv1.ListSlackChannelsResponse_Error{
+			Error: &zettelv1.ListSlackChannelsError{Cause: &zettelv1.ListSlackChannelsError_ReadFailed{
+				ReadFailed: &zettelv1.ListSlackChannelsReadFailed{Detail: d.failure.Error()},
 			}},
 		}}
 	default:
-		return &agentreplv1.ListSlackChannelsResponse{Result: &agentreplv1.ListSlackChannelsResponse_Success{
-			Success: &agentreplv1.ListSlackChannelsSuccess{Listing: &agentreplv1.ListSlackChannelsSuccess_Pending{
-				Pending: &agentreplv1.ListSlackChannelsPending{},
+		return &zettelv1.ListSlackChannelsResponse{Result: &zettelv1.ListSlackChannelsResponse_Success{
+			Success: &zettelv1.ListSlackChannelsSuccess{Listing: &zettelv1.ListSlackChannelsSuccess_Pending{
+				Pending: &zettelv1.ListSlackChannelsPending{},
 			}},
 		}}
 	}
@@ -260,7 +260,7 @@ func (d *Directory) read() {
 // idsByName answers each of CHANNELS' ids keyed by its name. A name Slack
 // answers twice (a channel shared in from another organization) keeps its
 // first channel, in Slack's order.
-func idsByName(channels []*agentreplv1.SlackChannel) map[string]string {
+func idsByName(channels []*zettelv1.SlackChannel) map[string]string {
 	ids := make(map[string]string, len(channels))
 	for _, c := range channels {
 		if _, seen := ids[c.GetName()]; !seen {

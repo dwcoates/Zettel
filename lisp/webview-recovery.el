@@ -29,50 +29,50 @@
 
 (require 'cl-lib)
 
-(declare-function agent-repl--panels-mount-awaited-view "panels" (ws))
-(declare-function agent-repl--with-deferred-quit "agent-repl-core")
-(declare-function agent-repl--live-ws-names "agent-repl-workspace" ())
-(declare-function agent-repl--frontend-precreate-refusal "agent-repl-frontend" (ws))
+(declare-function zettel-workspace--panels-mount-awaited-view "panels" (ws))
+(declare-function zettel-workspace--with-deferred-quit "zettel-workspace-core")
+(declare-function zettel-workspace--live-ws-names "zettel-workspace-workspace" ())
+(declare-function zettel-workspace--frontend-precreate-refusal "zettel-workspace-frontend" (ws))
 
-(defvar agent-repl-link-up-functions)
-(defvar agent-repl-roster-update-functions)
+(defvar zettel-workspace-link-up-functions)
+(defvar zettel-workspace-roster-update-functions)
 
-(defconst agent-repl--webview-precreate-central
-  '(:agent-repl-central "webview recovery spans workspaces")
+(defconst zettel-workspace--webview-precreate-central
+  '(:zettel-workspace-central "webview recovery spans workspaces")
   "The log scope of a pre-creation record.")
 
-(defun agent-repl--webview-precreate-needed-p (ws)
+(defun zettel-workspace--webview-precreate-needed-p (ws)
   "Return non-nil when WS is owed a webview slot and page and has none.
-Answered by `agent-repl--frontend-precreate-refusal' -- the SAME
+Answered by `zettel-workspace--frontend-precreate-refusal' -- the SAME
 eligibility the mount itself applies -- so a pass can never make a page the
 mount would refuse, nor skip one it would accept."
-  (null (agent-repl--frontend-precreate-refusal ws)))
+  (null (zettel-workspace--frontend-precreate-refusal ws)))
 
-(defun agent-repl--webview-precreate-missing ()
+(defun zettel-workspace--webview-precreate-missing ()
   "Return every live workspace owed a webview slot and page it does not have."
-  (cl-remove-if-not #'agent-repl--webview-precreate-needed-p
-                    (agent-repl--live-ws-names)))
+  (cl-remove-if-not #'zettel-workspace--webview-precreate-needed-p
+                    (zettel-workspace--live-ws-names)))
 
-(defun agent-repl--webview-precreate-pass ()
+(defun zettel-workspace--webview-precreate-pass ()
   "Make every owed workspace's slot and page now; return how many were made.
-The body of `agent-repl-webview-precreate-all'.  A workspace whose mount
+The body of `zettel-workspace-webview-precreate-all'.  A workspace whose mount
 signals is warned about and the pass goes on: one workspace's failure must
 not cost the rest their pages."
   (let ((made 0))
-    (dolist (ws (agent-repl--webview-precreate-missing))
+    (dolist (ws (zettel-workspace--webview-precreate-missing))
       (condition-case err
           (progn
             ;; The workspace the user stands on may have declined its
             ;; panel restore for want of exactly this view.
-            (agent-repl--panels-mount-awaited-view ws)
+            (zettel-workspace--panels-mount-awaited-view ws)
             (setq made (1+ made))
-            (agent-repl--info agent-repl--webview-precreate-central
+            (zettel-workspace--info zettel-workspace--webview-precreate-central
                               "elisp.webview-recovery.precreate-created ws={ws}" :ws ws))
-        (error (agent-repl--warn ws "webview-precreate: ws={ws} outcome=failed err={err}"
+        (error (zettel-workspace--warn ws "webview-precreate: ws={ws} outcome=failed err={err}"
                                  :ws ws :err (prin1-to-string err)))))
     made))
 
-(defun agent-repl-webview-precreate-all ()
+(defun zettel-workspace-webview-precreate-all ()
   "Make every live workspace's owed slot and page, returning how many were made.
 
 A PASS IS A CRITICAL SECTION FOR QUITS.  A pass can run at the same
@@ -80,35 +80,35 @@ instant a keypress arrives; a `C-g' landing here
 found Emacs BUSY rather than waiting in `read_char', so it could only arm
 `quit-flag', which a checkpoint inside the pass then took inside a standing
 minibuffer's own recursive edit.  So the pass runs under
-`agent-repl--with-deferred-quit', which holds the quit off and LEAVES IT
+`zettel-workspace--with-deferred-quit', which holds the quit off and LEAVES IT
 ARMED for Emacs's own input wait to turn into the `C-g' the read aborts on."
-  (let ((made (agent-repl--with-deferred-quit "webview-precreate-pass"
-                (agent-repl--webview-precreate-pass))))
+  (let ((made (zettel-workspace--with-deferred-quit "webview-precreate-pass"
+                (zettel-workspace--webview-precreate-pass))))
     (when (> made 0)
-      (agent-repl--info agent-repl--webview-precreate-central
+      (zettel-workspace--info zettel-workspace--webview-precreate-central
                         "elisp.webview-recovery.precreate-all: made={made}" :made made))
     made))
 
-(defun agent-repl--webview-precreate-on-link-up (&optional _conn)
+(defun zettel-workspace--webview-precreate-on-link-up (&optional _conn)
   "Make the pages the link-up made buildable.
-Registered on `agent-repl-link-up-functions': before the link is up there
+Registered on `zettel-workspace-link-up-functions': before the link is up there
 is no daemon address to build a URL from, and this edge is the first
 moment every open workspace is buildable."
-  (agent-repl-webview-precreate-all))
+  (zettel-workspace-webview-precreate-all))
 
-(add-hook 'agent-repl-link-up-functions #'agent-repl--webview-precreate-on-link-up)
+(add-hook 'zettel-workspace-link-up-functions #'zettel-workspace--webview-precreate-on-link-up)
 
-(defun agent-repl--webview-precreate-on-roster-update (&optional _roster)
+(defun zettel-workspace--webview-precreate-on-roster-update (&optional _roster)
   "Make the pages a roster push made buildable.
-Registered on `agent-repl-roster-update-functions'.  A COLD start has no
+Registered on `zettel-workspace-roster-update-functions'.  A COLD start has no
 workspaces registered at link-up -- their `WorkspaceRef's arrive on the
 first roster push, and until then every workspace refuses with `:no-ref'
 -- so this edge is the first moment a cold workspace is buildable.  A
 workspace that already has its page is not owed one, so running on both
 hooks makes nothing twice."
-  (agent-repl-webview-precreate-all))
+  (zettel-workspace-webview-precreate-all))
 
-(add-hook 'agent-repl-roster-update-functions #'agent-repl--webview-precreate-on-roster-update)
+(add-hook 'zettel-workspace-roster-update-functions #'zettel-workspace--webview-precreate-on-roster-update)
 
 (provide 'webview-recovery)
 ;;; webview-recovery.el ends here

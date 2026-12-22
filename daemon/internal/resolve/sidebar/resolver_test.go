@@ -10,19 +10,19 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	"agentrepl/protohelpers/rosterwalk"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/protohelpers/rosterwalk"
 
-	"agent-repld/internal/deployedversion"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/semver"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/vocab"
-	"agent-repld/internal/wsm"
+	"zettel/internal/deployedversion"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/semver"
+	"zettel/internal/shimclient"
+	"zettel/internal/vocab"
+	"zettel/internal/wsm"
 
 	"google.golang.org/protobuf/proto"
 )

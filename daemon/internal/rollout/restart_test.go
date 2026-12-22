@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/ids"
+	"zettel/internal/bounce"
+	"zettel/internal/ids"
 )
 
 // runRestart runs a restart of every workspace and joins it to its end.

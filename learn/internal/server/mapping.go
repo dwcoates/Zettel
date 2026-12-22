@@ -1,8 +1,8 @@
 package server
 
 import (
-	"agentrepl/learn/internal/graph"
-	learnv1 "agentrepl/proto/learn/v1"
+	"zettel/learn/internal/graph"
+	learnv1 "zettel/proto/learn/v1"
 )
 
 // THE ONE MAPPING between learn.v1 (the protocol) and package graph (the

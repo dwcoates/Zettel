@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	newsdigestv1 "agentrepl/proto/newsdigest/v1"
+	newsdigestv1 "zettel/proto/newsdigest/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/headless"
-	"agent-repld/internal/prompts"
+	"zettel/internal/headless"
+	"zettel/internal/prompts"
 )
 
 // ipoGuessJSON is one well-formed company guess.

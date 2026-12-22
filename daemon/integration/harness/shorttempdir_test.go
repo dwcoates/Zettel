@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/stateroot"
+	"zettel/internal/stateroot"
 )
 
 // TestShortTempDirYieldsASocketPathBudgetEvenUnderARidiculouslyLongTestNameThatWouldOtherwiseOverflowTheUnixDomainSocketLimit

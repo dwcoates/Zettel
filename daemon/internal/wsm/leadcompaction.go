@@ -4,8 +4,8 @@ import (
 	"context"
 	"database/sql"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
 )
 
 // A WORKSPACE'S AUTO-COMPACTION (ruling B33). Every workspace's session

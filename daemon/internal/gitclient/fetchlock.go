@@ -6,7 +6,7 @@ import (
 	"os/exec"
 	"syscall"
 
-	"agent-repld/internal/recordlock"
+	"zettel/internal/recordlock"
 )
 
 // THE FETCH LOCK IS WAITED FOR IN A PROCESS THAT HOLDS NO OTHER LOCK.
@@ -28,11 +28,11 @@ import (
 
 // fetchLockEnv names the lock file the helper takes; set, it makes this
 // executable the helper (runFetchLockHelper).
-const fetchLockEnv = "AGENT_REPL_GITCLIENT_FETCH_LOCK"
+const fetchLockEnv = "ZETTEL_GITCLIENT_FETCH_LOCK"
 
 // fetchGitEnv names the git executable the helper execs once it holds the
 // lock: the client's gitBinary, which a test build points at its mocked git.
-const fetchGitEnv = "AGENT_REPL_GITCLIENT_FETCH_GIT"
+const fetchGitEnv = "ZETTEL_GITCLIENT_FETCH_GIT"
 
 // fetchLockHelperFailed is the exit status the helper answers when it could
 // not take the lock or exec git; its stderr says which, and run records it.
@@ -70,6 +70,6 @@ func runFetchLockHelper(path, git string, args []string) int {
 // child for one fetch, and the daemon records the stderr of a git that failed
 // in its own ERROR record (client.run), so stderr is the failure's one channel.
 func helperFailed(format string, args ...any) int {
-	fmt.Fprintf(os.Stderr, "agent-repl fetch lock: "+format+"\n", args...)
+	fmt.Fprintf(os.Stderr, "zettel fetch lock: "+format+"\n", args...)
 	return fetchLockHelperFailed
 }

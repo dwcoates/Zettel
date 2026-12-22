@@ -9,9 +9,9 @@ import (
 	"sort"
 	"strings"
 
-	"agentrepl/testrun/internal/gobuild"
-	"agentrepl/testrun/internal/suites"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/gobuild"
+	"zettel/testrun/internal/suites"
+	"zettel/testrun/roster"
 )
 
 // Derive cuts suite s, whose units the run built as u, into its reuse units,
@@ -215,7 +215,7 @@ func declaredSet(d Deps, s roster.Suite, name string, members []string) (*InputS
 }
 
 // rosterPackage is the roster's import path, which runnerPackages leaves out.
-const rosterPackage = "agentrepl/testrun/roster"
+const rosterPackage = "zettel/testrun/roster"
 
 // runnerPackages is the runner's own build graph, but for the roster.
 //

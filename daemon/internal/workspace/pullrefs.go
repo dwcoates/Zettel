@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ghrefs"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ghrefs"
+	"zettel/internal/wsm"
 )
 
 // opPullTarget is the operation a workspace's pull request target is bound

@@ -472,7 +472,7 @@ func TestATrackedFileBesideAnIgnoredOneStillMovesTheKey(t *testing.T) {
 }
 
 func TestIgnoredHas(t *testing.T) {
-	ignored := Ignored{".claude/emacs/", "daemon/cmd/agent-repld/agent-repld"}
+	ignored := Ignored{".claude/emacs/", "daemon/cmd/zettel/zettel"}
 	tests := []struct {
 		rel  string
 		want bool
@@ -481,8 +481,8 @@ func TestIgnoredHas(t *testing.T) {
 		{rel: ".claude/emacs/daemon.log", want: true},
 		{rel: ".claude/emacsy", want: false},
 		{rel: ".claude/install.sh", want: false},
-		{rel: "daemon/cmd/agent-repld/agent-repld", want: true},
-		{rel: "daemon/cmd/agent-repld/main.go", want: false},
+		{rel: "daemon/cmd/zettel/zettel", want: true},
+		{rel: "daemon/cmd/zettel/main.go", want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.rel, func(t *testing.T) {
@@ -499,10 +499,10 @@ func TestIgnoredHas(t *testing.T) {
 
 func TestParseIgnoredReadsEveryNULSeparatedPath(t *testing.T) {
 	// Act
-	got := parseIgnored(".claude/emacs/\x00webapp/dist/\x00daemon/cmd/agent-repld/agent-repld\x00")
+	got := parseIgnored(".claude/emacs/\x00webapp/dist/\x00daemon/cmd/zettel/zettel\x00")
 
 	// Assert
-	want := Ignored{".claude/emacs/", "webapp/dist/", "daemon/cmd/agent-repld/agent-repld"}
+	want := Ignored{".claude/emacs/", "webapp/dist/", "daemon/cmd/zettel/zettel"}
 	if len(got) != len(want) {
 		t.Fatalf("parseIgnored = %v, want %v", got, want)
 	}

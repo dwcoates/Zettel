@@ -28,7 +28,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"agentrepl/logging/recordlog"
+	"zettel/logging/recordlog"
 )
 
 // The services that report through this package, by the name their report
@@ -41,28 +41,28 @@ const (
 	// ServiceLearn is learn, the knowledge graph service.
 	ServiceLearn = "learn"
 	// ServiceTests is the test service, which runs every merge gate.
-	ServiceTests = "agent-repl-tests"
+	ServiceTests = "zettel-tests"
 	// ServicePersistentWifi is the persistent-wifi service
-	// (daemon/cmd/agent-repl-wifi), which holds the persistent-wifi mode.
-	ServicePersistentWifi = "agent-repl-wifi"
-	// ServiceWatcher is the Watcher service (daemon/cmd/agent-repl-watcher),
+	// (daemon/cmd/zettel-wifi), which holds the persistent-wifi mode.
+	ServicePersistentWifi = "zettel-wifi"
+	// ServiceWatcher is the Watcher service (daemon/cmd/zettel-watcher),
 	// which follows GitHub and Slack for workspaces.
-	ServiceWatcher = "agent-repl-watcher"
-	// ServiceLogin is the Login service (daemon/cmd/agent-repl-login), which
+	ServiceWatcher = "zettel-watcher"
+	// ServiceLogin is the Login service (daemon/cmd/zettel-login), which
 	// owns the vendor's login terminal per account root.
-	ServiceLogin = "agent-repl-login"
+	ServiceLogin = "zettel-login"
 	// ServiceChessboard is the chess board service
-	// (daemon/cmd/agent-repl-chessboard), which builds and runs the CEE CLI
+	// (daemon/cmd/zettel-chessboard), which builds and runs the CEE CLI
 	// webapp for the feed's chess boards.
-	ServiceChessboard = "agent-repl-chessboard"
+	ServiceChessboard = "zettel-chessboard"
 	// ServiceNewsDigest is the news digest service
-	// (daemon/cmd/agent-repl-newsdigest), which makes and stands the daily
+	// (daemon/cmd/zettel-newsdigest), which makes and stands the daily
 	// Claude news digest.
-	ServiceNewsDigest = "agent-repl-newsdigest"
+	ServiceNewsDigest = "zettel-newsdigest"
 	// ServiceResources is the Resource Manager service
-	// (daemon/cmd/agent-repl-resources): the process collector, the storage
+	// (daemon/cmd/zettel-resources): the process collector, the storage
 	// sweep and the landed-worktree reaper.
-	ServiceResources = "agent-repl-resources"
+	ServiceResources = "zettel-resources"
 	// ServiceLauncher is the launcher, Zettel.app (launcher/), which writes
 	// its report from Swift in this same shape (Sources/ZettelLauncher/
 	// BuildReport.swift).
@@ -85,13 +85,13 @@ type Report struct {
 }
 
 // DirEnv redirects the run directory. It is the variable that already
-// redirects ~/.cache/agent-repl/run for the kernel locks, because the reports
+// redirects ~/.cache/zettel/run for the kernel locks, because the reports
 // live beside them: a harness that isolates one isolates the other, and a test
 // service can never overwrite the report the owner's own store wrote.
-const DirEnv = "AGENT_REPL_LOCK_DIR"
+const DirEnv = "ZETTEL_LOCK_DIR"
 
 // ResolveDir is the run directory the reports live in: DirEnv when it is set,
-// else ~/.cache/agent-repl/run. getenv is os.Getenv in production.
+// else ~/.cache/zettel/run. getenv is os.Getenv in production.
 func ResolveDir(getenv func(string) string) (string, error) {
 	if dir := getenv(DirEnv); dir != "" {
 		return dir, nil
@@ -100,7 +100,7 @@ func ResolveDir(getenv func(string) string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("buildreport: resolve the home directory: %w", err)
 	}
-	return filepath.Join(home, ".cache", "agent-repl", "run"), nil
+	return filepath.Join(home, ".cache", "zettel", "run"), nil
 }
 
 // Path is where SERVICE's report lives under DIR.

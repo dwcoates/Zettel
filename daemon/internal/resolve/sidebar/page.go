@@ -5,12 +5,12 @@ import (
 	"slices"
 	"time"
 
-	"agentrepl/logging/logsite"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // THE PAGE VERDICT IS THE PAGE HALF OF WORKSPACE RESOURCE ALLOCATION (owner

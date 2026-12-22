@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 func TestDied(t *testing.T) {

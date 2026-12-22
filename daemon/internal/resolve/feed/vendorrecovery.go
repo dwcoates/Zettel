@@ -1,18 +1,18 @@
 package feed
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/feedorder"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/feedorder"
 )
 
 // A CARD WHOSE CAUSE IS ANSWERED LEAVES THE FEED. The vendor reports trouble
 // two ways: a turn's vendor-fault ending, and a vendor notice drawn on its own
 // (the prose the vendor's tooling writes into the conversation, notice.go).
-// While the vendor is down every turn ends on a card, and agent-repl's retry
+// While the vendor is down every turn ends on a card, and Zettel's retry
 // makes a turn every 30 seconds (the shim's vendor-error retry), so the cards
 // pile up. The moment the cause is answered, the reader is told so by the
 // cards leaving the feed: a card still on screen would report a fault that no
@@ -35,7 +35,7 @@ import (
 // model produced (a response, a tool call, a skill, a subagent, a plan,
 // findings, an artifact) or a turn that concluded. A vendor notice, a broken
 // response bubble, a hook and a merge bubble are not: the vendor's tooling
-// wrote the first, the second is the failure itself, and agent-repl makes the
+// wrote the first, the second is the failure itself, and Zettel makes the
 // last two. Another turn's evidence answers a card, and so does a row the
 // model produced later in the card's OWN turn (the vendor recovered inside the
 // turn); the card's own turn concluding is no evidence, since a turn the

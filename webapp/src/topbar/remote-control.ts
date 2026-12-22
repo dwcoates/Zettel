@@ -16,15 +16,15 @@
  * wifi chip's does: the answer is the one signal of "settled" this end has.
  *
  * A CONTROL AS WELL AS A STATUS, in every workspace's strip alike: clicking
- * the glyph turns the mode over through `agentrepl.v1.UpdateRemoteControlMode`'s
+ * the glyph turns the mode over through `zettel.v1.UpdateRemoteControlMode`'s
  * `toggle` arm, for THIS page's workspace, the same endpoint and arm
- * `agent-repl-remote-control-toggle` sends from Emacs. The DAEMON resolves the
+ * `zettel-workspace-remote-control-toggle` sends from Emacs. The DAEMON resolves the
  * toggle from the mode it reads at that moment, so this end decides nothing: it
  * sends the arm, states a refusal at the chip, and the chip redraws from the
  * push the change causes.
  */
 import { createControl, type Control } from "../control.js";
-import { UpdateRemoteControlModeResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_remote_control_mode_pb";
+import { UpdateRemoteControlModeResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_remote_control_mode_pb";
 import type { TopbarRemoteControl } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { createLogger } from "../log.js";
 import type { SentenceTable } from "../rpc/refuse.js";

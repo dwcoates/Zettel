@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	"agent-repld/internal/account"
-	"agent-repld/internal/dlog"
+	"zettel/internal/account"
+	"zettel/internal/dlog"
 )
 
 // newResolver builds a resolver over the two roots for a test.

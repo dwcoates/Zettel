@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 func TestRegisteredLeads(t *testing.T) {

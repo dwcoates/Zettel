@@ -59,19 +59,19 @@ const MISSING_LOCK_HOLDER = path.join(os.tmpdir(), "no-such-shim-lock-for-itest"
 
 /** The "missing-lock-holder" group shim. */
 function missingLockHolderShim(): ReturnType<typeof spawnShim> {
-  return groupShim("missing-lock-holder", { env: { AGENT_REPL_SHIM_LOCK_BIN: MISSING_LOCK_HOLDER } });
+  return groupShim("missing-lock-holder", { env: { ZETTEL_SHIM_LOCK_BIN: MISSING_LOCK_HOLDER } });
 }
 
 /** The env a serving shim needs, for the spawns that build it by hand. */
 function servingEnv(dirs: ReturnType<typeof makeDirectories>): Record<string, string> {
   return {
     CLAUDE_CONFIG_DIR: dirs.configDir,
-    AGENT_REPL_OWNED: "1",
-    AGENT_REPL_STATE_DIR: dirs.stateDir,
-    AGENT_REPL_LOCK_DIR: dirs.lockDir,
-    AGENT_REPL_SHIM_LOCK_BIN: SHIM_LOCK_BINARY,
+    ZETTEL_OWNED: "1",
+    ZETTEL_STATE_DIR: dirs.stateDir,
+    ZETTEL_LOCK_DIR: dirs.lockDir,
+    ZETTEL_SHIM_LOCK_BIN: SHIM_LOCK_BINARY,
     SHIM_BUILD_SHA: ITEST_BUILD_SHA,
-    AGENT_REPL_STORE_SOCKET: dirs.storeSocket,
+    ZETTEL_STORE_SOCKET: dirs.storeSocket,
   };
 }
 
@@ -81,9 +81,9 @@ describe("--version", () => {
     // none. Every required variable is deliberately absent.
     const bare = {
       CLAUDE_CONFIG_DIR: undefined,
-      AGENT_REPL_OWNED: undefined,
+      ZETTEL_OWNED: undefined,
       SHIM_BUILD_SHA: undefined,
-      AGENT_REPL_STORE_SOCKET: undefined,
+      ZETTEL_STORE_SOCKET: undefined,
     };
 
     // Act.
@@ -96,9 +96,9 @@ describe("--version", () => {
 });
 
 describe("required environment", () => {
-  test("a missing AGENT_REPL_OWNED refuses to start", async () => {
+  test("a missing ZETTEL_OWNED refuses to start", async () => {
     const dirs = makeDirectories();
-    const env = { ...servingEnv(dirs), AGENT_REPL_OWNED: undefined };
+    const env = { ...servingEnv(dirs), ZETTEL_OWNED: undefined };
 
     const run = await runShim(
       ["--listen", dirs.listen, "--store-socket", dirs.storeSocket, "--log-fd", "3", "--warnings-fd", "6", "--fake"],
@@ -106,7 +106,7 @@ describe("required environment", () => {
     );
 
     expect(run.exit.code).not.toBe(0);
-    expect(run.stderr).toContain("AGENT_REPL_OWNED");
+    expect(run.stderr).toContain("ZETTEL_OWNED");
   });
 
   test("a missing CLAUDE_CONFIG_DIR refuses to start", async () => {
@@ -139,7 +139,7 @@ describe("required environment", () => {
     // The daemon reads the shim's record, not its prose: a refusal that logged
     // nothing structured would be invisible to the supervisor that spawned it.
     const dirs = makeDirectories();
-    const env = { ...servingEnv(dirs), AGENT_REPL_OWNED: undefined };
+    const env = { ...servingEnv(dirs), ZETTEL_OWNED: undefined };
 
     const run = await runShim(
       ["--listen", dirs.listen, "--store-socket", dirs.storeSocket, "--log-fd", "3", "--warnings-fd", "6", "--fake"],
@@ -238,7 +238,7 @@ describe("the workspace lock", () => {
    * the kernel lock itself, which the suite's stand-in does not take.
    */
   function spawnRealLockShim(options: Parameters<typeof spawnShim>[0] = {}): ReturnType<typeof spawnShim> {
-    return spawnShim({ ...options, env: { ...options.env, AGENT_REPL_SHIM_LOCK_BIN: SHIM_LOCK_BINARY } });
+    return spawnShim({ ...options, env: { ...options.env, ZETTEL_SHIM_LOCK_BIN: SHIM_LOCK_BINARY } });
   }
 
 
@@ -339,7 +339,7 @@ describe("the workspace lock", () => {
    * observe ONE start (`realLockStart`).
    */
   function realLockShim(): Promise<Awaited<ReturnType<typeof spawnShim>>> {
-    return groupShim("real-lock", { env: { AGENT_REPL_SHIM_LOCK_BIN: SHIM_LOCK_BINARY } });
+    return groupShim("real-lock", { env: { ZETTEL_SHIM_LOCK_BIN: SHIM_LOCK_BINARY } });
   }
 
   /** What the real-lock group's one start left: the lock directory before and after it. */
@@ -383,7 +383,7 @@ describe("the workspace lock", () => {
     expect(readdirSync(shim.dirs.lockDir)).toEqual([]);
   });
 
-  test("AGENT_REPL_LOCK_DIR is honored: the workspace lock file appears there once a session exists", async () => {
+  test("ZETTEL_LOCK_DIR is honored: the workspace lock file appears there once a session exists", async () => {
     // The lock directory is a CROSS-SYSTEM rendezvous (the daemon probes the
     // workspace lock by path), so the override is what lets a test run private
     // locks instead of contending with the developer's own running shim.
@@ -518,27 +518,27 @@ describe("signals", () => {
 });
 
 describe("the durable log sink", () => {
-  test("AGENT_REPL_SESSION_ID names the records when the daemon set it", async () => {
+  test("ZETTEL_SESSION_ID names the records when the daemon set it", async () => {
     // Log correlation ONLY: the daemon's host session id is never a session
     // fact (StartSession stays the only carrier of those).
-    const shim = await spawnShim({ env: { AGENT_REPL_SESSION_ID: "host-correlation-probe" } });
+    const shim = await spawnShim({ env: { ZETTEL_SESSION_ID: "host-correlation-probe" } });
 
     const serving = await shim.log.record((record) => record.context.outcome === "serving");
 
-    expect(serving.agent_repl_session_id).toBe("host-correlation-probe");
+    expect(serving.zettel_session_id).toBe("host-correlation-probe");
   });
 
-  test("without AGENT_REPL_SESSION_ID the shim names itself shim-<workspace-id>-<pid>", async () => {
+  test("without ZETTEL_SESSION_ID the shim names itself shim-<workspace-id>-<pid>", async () => {
     // The self-name CORRELATES WITH THE DAEMON: it is keyed by the daemon's own
     // workspace id -- the one this shim's listen socket is named after and the
     // one every record's `workspace_id` carries -- so a self-named record joins
     // the daemon's records for the same workspace with no session id in play.
     // Keyed by the shim's md5 prefix it joined nothing outside this process.
-    const shim = await spawnShim({ env: { AGENT_REPL_SESSION_ID: undefined } });
+    const shim = await spawnShim({ env: { ZETTEL_SESSION_ID: undefined } });
 
     const serving = await shim.log.record((record) => record.context.outcome === "serving");
 
-    expect(serving.agent_repl_session_id).toBe(
+    expect(serving.zettel_session_id).toBe(
       `shim-${path.basename(shim.dirs.listen, ".sock")}-${String(shim.child.pid)}`,
     );
   });
@@ -634,9 +634,9 @@ describe("the durable log sink", () => {
 });
 
 describe("the store socket", () => {
-  test("neither --store-socket nor AGENT_REPL_STORE_SOCKET refuses to start", async () => {
+  test("neither --store-socket nor ZETTEL_STORE_SOCKET refuses to start", async () => {
     const dirs = makeDirectories();
-    const env = { ...servingEnv(dirs), AGENT_REPL_STORE_SOCKET: undefined };
+    const env = { ...servingEnv(dirs), ZETTEL_STORE_SOCKET: undefined };
 
     const run = await runShim(["--listen", dirs.listen, "--log-fd", "3", "--warnings-fd", "6", "--fake"], env);
 
@@ -648,7 +648,7 @@ describe("the store socket", () => {
     // A caller that stated the socket explicitly meant it; the env exists so a
     // harness can redirect every process it starts without rewriting each spawn.
     const shim = await spawnShim({
-      env: { AGENT_REPL_STORE_SOCKET: "/nonexistent/decoy.sock" },
+      env: { ZETTEL_STORE_SOCKET: "/nonexistent/decoy.sock" },
     });
 
     const serving = await shim.log.record((record) => record.context.outcome === "serving");

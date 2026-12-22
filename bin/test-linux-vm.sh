@@ -8,7 +8,7 @@
 # stub runs. SC2329: the tests are found and run by name (declare -F).
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -35,7 +35,7 @@ new_case() {
 state="$STUB_DIR/.."
 case "$1" in
   list)
-    if [ "$2" = --quiet ]; then [ "$(cat "$state/exists")" = 1 ] && echo agent-repl-linux; exit 0; fi
+    if [ "$2" = --quiet ]; then [ "$(cat "$state/exists")" = 1 ] && echo zettel-linux; exit 0; fi
     printf "{\"status\":\"%s\",\"config\":{\"mounts\":%s}}\n" "$(cat "$state/status")" "$(cat "$state/mounts")" ;;
   start) echo Running >"$state/status" ;;
   stop) echo Stopped >"$state/status" ;;
@@ -134,7 +134,7 @@ test_create_makes_a_vm_with_no_mounts() {
   new_case
   echo 0 >"$CASE/exists"
   run create
-  if [ "$RC" -eq 0 ] && ran "limactl create --name=agent-repl-linux" && ran "--mount-none"; then
+  if [ "$RC" -eq 0 ] && ran "limactl create --name=zettel-linux" && ran "--mount-none"; then
     pass "create makes the VM with every mount removed"
   else fail "create" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
 }

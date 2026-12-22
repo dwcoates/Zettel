@@ -8,7 +8,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import {
   SelectFeedRowRequestSchema,
   SelectFeedRowResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_select_feed_row_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_select_feed_row_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
 import { controlCall, reportedUnary } from "../../src/rpc/control-call.js";

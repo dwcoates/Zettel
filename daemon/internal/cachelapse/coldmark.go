@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 // This file is the cold mark (wsm.Workspace.CacheKnownCold): the turn clock at

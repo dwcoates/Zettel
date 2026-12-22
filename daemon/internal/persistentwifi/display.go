@@ -5,9 +5,9 @@ import (
 	"errors"
 	"strconv"
 
-	persistentwifiv1 "agentrepl/proto/persistentwifi/v1"
+	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 const opDisplay = "daemon.persistentwifi.display"

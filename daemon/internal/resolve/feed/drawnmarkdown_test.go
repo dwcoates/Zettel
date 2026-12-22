@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/prose"
+	"zettel/internal/dlog"
+	"zettel/internal/prose"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 func TestEachDrawnMarkdown(t *testing.T) {

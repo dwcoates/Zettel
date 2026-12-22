@@ -79,12 +79,12 @@ import { installFeedInteractionReport } from "./interaction-report.js";
 import {
   OpenFeedResponseSchema,
   type OpenFeedResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_feed_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
 import {
   WatchFeedResponseSchema,
   type WatchFeedHeldChange,
   type WatchFeedResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_feed_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
 import {
   FeedRowSchema,
   type FeedBreadcrumb,
@@ -96,7 +96,7 @@ import {
   type FeedSubagent,
 } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { AppContext } from "../rpc/context.js";
-import type { AgentReplClient } from "../rpc/client.js";
+import type { ZettelClient } from "../rpc/client.js";
 import { buildOpenFeedRequest, buildWatchFeedRequest } from "./requests.js";
 import { mountBubble, type WireFold } from "./bubble.js";
 import { isMergeBubble } from "./merge-bubble.js";
@@ -593,7 +593,7 @@ export function mountFeed(
    * reaches it, and a refusal here is a defect.
    */
   async function* openAndTail(
-    client: AgentReplClient,
+    client: ZettelClient,
     signal: AbortSignal,
   ): AsyncGenerator<WatchFeedResponse> {
     // THE OPEN IS TIMED AT THE PAGE: what a page waits between asking for

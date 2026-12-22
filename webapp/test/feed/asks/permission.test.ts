@@ -6,7 +6,7 @@ import {
   AnswerPermissionErrorSchema,
   AnswerPermissionResponseSchema,
   type AnswerPermissionResponse,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_answer_permission_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_permission_pb";
 import {
   FeedIdSchema,
   FeedPermissionAnsweredSchema,
@@ -16,7 +16,7 @@ import {
 } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { FailureKind } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
 import { createTicker } from "../../../src/clock.js";
-import type { AgentReplClient } from "../../../src/rpc/client.js";
+import type { ZettelClient } from "../../../src/rpc/client.js";
 import { testAppContext } from "../../rpc/app-context.js";
 import type { RowContext } from "../../../src/feed/renderers.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";
@@ -583,7 +583,7 @@ function unalteredPermission(answer: AnswerPermissionResponse): {
       ctx: testAppContext({
         client: {
           answerPermission: () => Promise.resolve(answer),
-        } as unknown as AgentReplClient,
+        } as unknown as ZettelClient,
         workspace: WORKSPACE,
         ticker: createTicker(1000),
         failures,

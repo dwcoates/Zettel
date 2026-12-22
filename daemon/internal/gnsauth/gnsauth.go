@@ -35,13 +35,13 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/clock"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/outputtext"
-	"agent-repld/internal/scriptrunner"
-	"agent-repld/internal/unconfigured"
-	"agent-repld/internal/usersetup"
+	"zettel/internal/clock"
+	"zettel/internal/dlog"
+	"zettel/internal/inflight"
+	"zettel/internal/outputtext"
+	"zettel/internal/scriptrunner"
+	"zettel/internal/unconfigured"
+	"zettel/internal/usersetup"
 )
 
 const (

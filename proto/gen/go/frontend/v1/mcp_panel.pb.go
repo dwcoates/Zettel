@@ -474,7 +474,7 @@ const file_frontend_v1_mcp_panel_proto_rawDesc = "" +
 	"\x04text\x18\x01 \x01(\tR\x04text\"\x13\n" +
 	"\x11McpPanelNeedsAuth\"\x11\n" +
 	"\x0fMcpPanelPending\"\x12\n" +
-	"\x10McpPanelDisabledB(Z&agentrepl/proto/frontend/v1;frontendv1b\x06proto3"
+	"\x10McpPanelDisabledB%Z#zettel/proto/frontend/v1;frontendv1b\x06proto3"
 
 var (
 	file_frontend_v1_mcp_panel_proto_rawDescOnce sync.Once

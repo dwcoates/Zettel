@@ -2492,7 +2492,7 @@ export function landChatAtEnd(
 /**
  * Bring a chat EXCHANGE into view in its scroll BOX: its top a sixth of the
  * box below the box's top, as far as the box can scroll. The chat's one move
- * for a node the user asked to see (agentrepl.v1.ShowChatNode's reveal).
+ * for a node the user asked to see (zettel.v1.ShowChatNode's reveal).
  */
 export function revealChatExchange(box: HTMLElement, exchange: HTMLElement): void {
   const from = box.scrollTop;

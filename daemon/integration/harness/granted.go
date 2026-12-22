@@ -3,7 +3,7 @@ package harness
 import (
 	"testing"
 
-	"agent-repld/integration/grantedclock"
+	"zettel/integration/grantedclock"
 )
 
 // THE HARNESS'S BOUNDS ARE KEPT ON THE GRANTED CLOCK (grantedclock), never on

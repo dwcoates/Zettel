@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/command"
+	"zettel/testrun/internal/command"
 )
 
 // Hang is a script that never answers.

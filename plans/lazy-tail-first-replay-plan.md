@@ -661,8 +661,8 @@ independently, in any order among themselves.
 9. **Documentation**: `frontend.proto`'s `through_seq` comment, `sessioncontroller.go`'s
    seq-holder inventory, `session-rebase.ts`'s header.
 
-Deploy per `modules/app/agent-repl/AGENTS.md`: `bin/build-frontend.sh` then
-bounce `agent-repld` for every step; the store and sidecar are untouched, so
+Deploy per `modules/app/zettel/AGENTS.md`: `bin/build-frontend.sh` then
+bounce `zettel` for every step; the store and sidecar are untouched, so
 their hand-deploy path is not involved.
 
 ### Risk register

@@ -6,7 +6,7 @@ import (
 	"context"
 	"sync"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // Stream is a rostermirror.Stream the test pushes frames on. It ends when the
@@ -15,11 +15,11 @@ type Stream struct {
 	// Ctx is the context the mirror dialed the stream with.
 	Ctx context.Context
 	// Frames carries each frame the test pushes.
-	Frames chan *agentreplv1.WatchWorkspaceRosterResponse
+	Frames chan *zettelv1.WatchWorkspaceRosterResponse
 	// Closed closes when the mirror closes the stream.
 	Closed chan struct{}
 
-	msg  *agentreplv1.WatchWorkspaceRosterResponse
+	msg  *zettelv1.WatchWorkspaceRosterResponse
 	mu   sync.Mutex
 	err  error
 	once sync.Once
@@ -29,7 +29,7 @@ type Stream struct {
 func New(ctx context.Context) *Stream {
 	return &Stream{
 		Ctx:    ctx,
-		Frames: make(chan *agentreplv1.WatchWorkspaceRosterResponse, 8),
+		Frames: make(chan *zettelv1.WatchWorkspaceRosterResponse, 8),
 		Closed: make(chan struct{}),
 	}
 }
@@ -61,7 +61,7 @@ func (s *Stream) Receive() bool {
 }
 
 // Msg implements rostermirror.Stream.
-func (s *Stream) Msg() *agentreplv1.WatchWorkspaceRosterResponse { return s.msg }
+func (s *Stream) Msg() *zettelv1.WatchWorkspaceRosterResponse { return s.msg }
 
 // Err implements rostermirror.Stream.
 func (s *Stream) Err() error {

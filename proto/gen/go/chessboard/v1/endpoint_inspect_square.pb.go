@@ -427,7 +427,7 @@ const file_chessboard_v1_endpoint_inspect_square_proto_rawDesc = "" +
 	"detailText\"G\n" +
 	"$InspectSquareErrorBackendUnreachable\x12\x1f\n" +
 	"\vdetail_text\x18\x01 \x01(\tR\n" +
-	"detailTextB,Z*agentrepl/proto/chessboard/v1;chessboardv1b\x06proto3"
+	"detailTextB)Z'zettel/proto/chessboard/v1;chessboardv1b\x06proto3"
 
 var (
 	file_chessboard_v1_endpoint_inspect_square_proto_rawDescOnce sync.Once

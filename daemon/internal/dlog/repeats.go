@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 )
 
 // RepeatFilter is a render's Logger that logs a workspace's debug decisions

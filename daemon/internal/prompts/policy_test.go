@@ -26,7 +26,7 @@ func TestPolicyDirIsBeneathTheRepositoryRoot(t *testing.T) {
 	got := PolicyDir(root)
 
 	// Assert.
-	want := filepath.Join(root, ".agent-repl", "prompts")
+	want := filepath.Join(root, ".zettel", "prompts")
 	if got != want {
 		t.Fatalf("PolicyDir = %q, want %q", got, want)
 	}
@@ -36,7 +36,7 @@ func TestSourceForAnswersTheCorpusForTheRepositoryTheCheckoutLivesIn(t *testing.
 	// Arrange: the module checkout is a directory INSIDE the repository, which
 	// is what a real deployment looks like.
 	repo := filepath.Join("/src", "doom")
-	checkout := filepath.Join(repo, "modules", "app", "agent-repl")
+	checkout := filepath.Join(repo, "modules", "app", "zettel")
 	corpus := filepath.Join(checkout, "prompts")
 
 	// Act.
@@ -54,7 +54,7 @@ func TestSourceForAnswersTheCorpusForTheRepositoryTheCheckoutLivesIn(t *testing.
 func TestSourceForAnswersTheRepositorysOwnDirectoryForEveryOtherRepository(t *testing.T) {
 	// Arrange.
 	repo := filepath.Join("/src", "some-other-project")
-	checkout := filepath.Join("/src", "doom", "modules", "app", "agent-repl")
+	checkout := filepath.Join("/src", "doom", "modules", "app", "zettel")
 
 	// Act.
 	got := SourceFor(repo, checkout, filepath.Join(checkout, "prompts"))
@@ -72,7 +72,7 @@ func TestSourceForNeverFallsBackToTheCorpusForAnotherRepository(t *testing.T) {
 	// Arrange: a repository whose path merely SHARES A PREFIX with the
 	// checkout's repository is a different repository, not a parent of it.
 	repo := filepath.Join("/src", "doom-fork")
-	checkout := filepath.Join("/src", "doom", "modules", "app", "agent-repl")
+	checkout := filepath.Join("/src", "doom", "modules", "app", "zettel")
 
 	// Act.
 	got := SourceFor(repo, checkout, filepath.Join(checkout, "prompts"))
@@ -85,7 +85,7 @@ func TestSourceForNeverFallsBackToTheCorpusForAnotherRepository(t *testing.T) {
 
 func TestIsModuleRepositoryAcceptsACheckoutDeployedAtTheRepositoryRoot(t *testing.T) {
 	// Arrange.
-	root := filepath.Join("/src", "agent-repl")
+	root := filepath.Join("/src", "zettel")
 
 	// Act.
 	got := IsModuleRepository(root, root+string(filepath.Separator))
@@ -110,7 +110,7 @@ func TestIsModuleRepositoryRefusesAnUnresolvedRoot(t *testing.T) {
 
 func TestOnDiskMissingNamesEveryAbsentBriefByFileName(t *testing.T) {
 	// Arrange.
-	dir := filepath.Join(t.TempDir(), ".agent-repl", "prompts")
+	dir := filepath.Join(t.TempDir(), ".zettel", "prompts")
 	policyBrief(t, dir, "present", "<!-- used by: policy; placeholders: none -->\nbody\n")
 
 	// Act.
@@ -125,7 +125,7 @@ func TestOnDiskMissingNamesEveryAbsentBriefByFileName(t *testing.T) {
 
 func TestOnDiskMissingAnswersNothingWhenEveryBriefIsPresent(t *testing.T) {
 	// Arrange.
-	dir := filepath.Join(t.TempDir(), ".agent-repl", "prompts")
+	dir := filepath.Join(t.TempDir(), ".zettel", "prompts")
 	policyBrief(t, dir, "one", "<!-- used by: policy; placeholders: none -->\nfirst\n")
 	policyBrief(t, dir, "two", "<!-- used by: policy; placeholders: none -->\nsecond\n")
 
@@ -140,7 +140,7 @@ func TestOnDiskMissingAnswersNothingWhenEveryBriefIsPresent(t *testing.T) {
 
 func TestOnDiskMissingCountsADirectoryNamedLikeABriefAsAbsent(t *testing.T) {
 	// Arrange: only a regular file is a brief.
-	dir := filepath.Join(t.TempDir(), ".agent-repl", "prompts")
+	dir := filepath.Join(t.TempDir(), ".zettel", "prompts")
 	if err := os.MkdirAll(filepath.Join(dir, "merge-before"+Suffix), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
@@ -156,7 +156,7 @@ func TestOnDiskMissingCountsADirectoryNamedLikeABriefAsAbsent(t *testing.T) {
 
 func TestOnDiskTextAnswersTheBriefBody(t *testing.T) {
 	// Arrange.
-	dir := filepath.Join(t.TempDir(), ".agent-repl", "prompts")
+	dir := filepath.Join(t.TempDir(), ".zettel", "prompts")
 	policyBrief(t, dir, PolicyMergeAfter, "<!-- used by: merge; placeholders: none -->\nrun the checks\n")
 
 	// Act.
@@ -174,7 +174,7 @@ func TestOnDiskTextAnswersTheBriefBody(t *testing.T) {
 func TestOnDiskTextRefusesABriefThatDeclaresPlaceholders(t *testing.T) {
 	// Arrange: a policy brief is submitted verbatim, so a hole in it has
 	// nothing to fill it from.
-	dir := filepath.Join(t.TempDir(), ".agent-repl", "prompts")
+	dir := filepath.Join(t.TempDir(), ".zettel", "prompts")
 	policyBrief(t, dir, PolicyMergeBefore, "<!-- used by: merge; placeholders: {{who}} -->\nask {{who}}\n")
 
 	// Act.
@@ -188,7 +188,7 @@ func TestOnDiskTextRefusesABriefThatDeclaresPlaceholders(t *testing.T) {
 
 func TestOnDiskTextSurfacesAnAbsentBrief(t *testing.T) {
 	// Arrange.
-	dir := filepath.Join(t.TempDir(), ".agent-repl", "prompts")
+	dir := filepath.Join(t.TempDir(), ".zettel", "prompts")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}

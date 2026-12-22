@@ -10,44 +10,44 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/logging/buildreport"
-	"agentrepl/logging/logsite"
+	"zettel/logging/buildreport"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/buildid"
-	"agent-repld/internal/deployprogress"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/features"
-	"agent-repld/internal/holderensure"
-	"agent-repld/internal/kernelevent"
-	"agent-repld/internal/restarttiming"
+	"zettel/internal/buildid"
+	"zettel/internal/deployprogress"
+	"zettel/internal/dlog"
+	"zettel/internal/features"
+	"zettel/internal/holderensure"
+	"zettel/internal/kernelevent"
+	"zettel/internal/restarttiming"
 )
 
 // The labels of the services a deploy restarts: each is the launchd label,
 // and the systemd unit's name before its `.service`.
 const (
-	StoreLabel   = "com.agentrepl.shim-store"
-	SidecarLabel = "com.agentrepl.shim-claude-sidecar"
-	LearnLabel   = "com.agentrepl.learn"
-	TestsLabel   = "com.agentrepl.tests"
+	StoreLabel   = "com.zettel.shim-store"
+	SidecarLabel = "com.zettel.shim-claude-sidecar"
+	LearnLabel   = "com.zettel.learn"
+	TestsLabel   = "com.zettel.tests"
 	// WifiLabel is the persistent-wifi service.
-	WifiLabel = "com.agentrepl.persistent-wifi"
+	WifiLabel = "com.zettel.persistent-wifi"
 	// WatcherLabel is the Watcher service.
-	WatcherLabel = "com.agentrepl.watcher"
+	WatcherLabel = "com.zettel.watcher"
 	// LoginLabel is the Login service.
-	LoginLabel = "com.agentrepl.login"
+	LoginLabel = "com.zettel.login"
 	// ChessboardLabel is the chess board service.
-	ChessboardLabel = "com.agentrepl.chessboard"
+	ChessboardLabel = "com.zettel.chessboard"
 	// NewsDigestLabel is the news digest service.
-	NewsDigestLabel = "com.agentrepl.news-digest"
+	NewsDigestLabel = "com.zettel.news-digest"
 	// ResourcesLabel is the Resource Manager service.
-	ResourcesLabel = "com.agentrepl.resources"
+	ResourcesLabel = "com.zettel.resources"
 	// LauncherLabel is the launcher's launchd agent.
 	LauncherLabel = "app.zettel.launcher"
 	// RetiredNotifierLabel is the launch agent the launcher replaced. Both
 	// ran the same Zettel.app --resident, so a machine still holding the old
 	// one saw it lose the run lock and exit, and launchd (KeepAlive) start it
 	// again every ThrottleInterval, forever.
-	RetiredNotifierLabel = "com.agentrepl.notifier"
+	RetiredNotifierLabel = "com.zettel.notifier"
 )
 
 // Standalone is a service no other service's restart moves, and that moves

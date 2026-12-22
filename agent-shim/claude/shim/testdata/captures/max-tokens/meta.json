@@ -17,7 +17,7 @@
     "stream_event:message_delta with stop_reason max_tokens",
     "result carrying the truncated response"
   ],
-  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-max-tokens-9bed4N-cwd",
+  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-max-tokens-9bed4N-cwd",
   "api_key_source": "none",
   "auth_mode": "config_root",
   "captured_at": "2026-09-01T21:58:44.023Z",

@@ -4,11 +4,11 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/logging/logsite"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 // THE VENDOR'S SILENCE.

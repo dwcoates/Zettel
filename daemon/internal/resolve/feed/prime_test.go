@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 func TestPrimingReadsAWorkspacesFactsOnce(t *testing.T) {

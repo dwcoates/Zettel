@@ -8,15 +8,15 @@ import (
 	"strings"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
+	"zettel/internal/ids"
+	"zettel/internal/prompts"
+	"zettel/internal/shimclient"
+	"zettel/internal/wsm"
 )
 
 // mainWorkspaceID is the main-worktree workspace a failed create reports to.
@@ -36,8 +36,8 @@ func failingCreate(t *testing.T, f *fixture, closed bool) CreateSpec {
 	f.db.with(wsm.Workspace{ID: mainWorkspaceID, Dir: spec.RepoDir, Repo: "repo-main", Name: "main", Finished: closed})
 	f.briefs[BriefCreateFailed] = prompts.Prompt{
 		Name:         BriefCreateFailed,
-		Body:         "in {{repository}} asked {{request}} failed {{cause}} see {{agent_repl_dir}}",
-		Placeholders: []string{"repository", "request", "cause", "agent_repl_dir"},
+		Body:         "in {{repository}} asked {{request}} failed {{cause}} see {{zettel_dir}}",
+		Placeholders: []string{"repository", "request", "cause", "zettel_dir"},
 	}
 	return spec
 }
@@ -161,7 +161,7 @@ func classifiedArms(want bool) []string {
 // failed create because nobody remembered to exclude it.
 func TestCreateRefusalArmsClassifyEveryArm(t *testing.T) {
 	// Arrange.
-	fields := (&agentreplv1.CreateWorkspaceError{}).ProtoReflect().Descriptor().Oneofs().ByName("cause").Fields()
+	fields := (&zettelv1.CreateWorkspaceError{}).ProtoReflect().Descriptor().Oneofs().ByName("cause").Fields()
 	var contract []string
 	for i := 0; i < fields.Len(); i++ {
 		contract = append(contract, string(fields.Get(i).Name()))
@@ -534,14 +534,14 @@ func TestTheShippedCreateFailedBriefSplices(t *testing.T) {
 
 	// Act.
 	text, err := brief.Splice(map[string]string{
-		"repository": "/repo", "request": "- initial prompt: none", "cause": "```\nboom\n```", "agent_repl_dir": "/agent-repl",
+		"repository": "/repo", "request": "- initial prompt: none", "cause": "```\nboom\n```", "zettel_dir": "/zettel",
 	})
 
 	// Assert.
 	if err != nil {
 		t.Fatalf("Splice: %v", err)
 	}
-	assertCarries(t, "brief", text, "/repo", "- initial prompt: none", "```\nboom\n```", "/agent-repl")
+	assertCarries(t, "brief", text, "/repo", "- initial prompt: none", "```\nboom\n```", "/zettel")
 }
 
 func TestTheShippedCreateFailedBriefHandsTheFixToAChild(t *testing.T) {

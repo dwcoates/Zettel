@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 var errScripted = errors.New("scripted failure")

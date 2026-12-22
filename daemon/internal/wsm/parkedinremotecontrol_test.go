@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // forgePark writes a park straight onto WS's session row, as an earlier build

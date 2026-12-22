@@ -22,8 +22,8 @@ import (
 	"sync"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/logging/logsite"
+	sharedlogging "zettel/logging"
+	"zettel/logging/logsite"
 )
 
 // Runtime is the runtime every store record names, and part of every site
@@ -63,8 +63,8 @@ type Fields struct {
 	Level        string
 
 	// ---- Top-level record identity ----
-	AgentReplSessionID string
-	RequestID          string
+	ZettelSessionID string
+	RequestID       string
 
 	// ---- The correlation vocabulary ----
 
@@ -127,7 +127,7 @@ type Fields struct {
 	// ---- Log level window ----
 
 	// LevelWindow is the evidence of a log level window decision: a startup
-	// selection or a window that ended (agentrepl/logging Selection.Context
+	// selection or a window that ended (zettel/logging Selection.Context
 	// and Expiry.Context). Its keys land in the record's context as given.
 	LevelWindow map[string]any
 
@@ -200,21 +200,21 @@ type WALState struct {
 }
 
 type record struct {
-	Timestamp          string         `json:"timestamp"`
-	Runtime            string         `json:"runtime"`
-	PID                int            `json:"pid"`
-	Level              string         `json:"level"`
-	Verbosity          string         `json:"verbosity"`
-	Operation          string         `json:"operation"`
-	Message            string         `json:"message"`
-	Site               string         `json:"site"`
-	Template           string         `json:"template"`
-	AgentReplSessionID string         `json:"agent_repl_session_id,omitempty"`
-	RequestID          string         `json:"request_id,omitempty"`
-	Context            map[string]any `json:"context"`
+	Timestamp       string         `json:"timestamp"`
+	Runtime         string         `json:"runtime"`
+	PID             int            `json:"pid"`
+	Level           string         `json:"level"`
+	Verbosity       string         `json:"verbosity"`
+	Operation       string         `json:"operation"`
+	Message         string         `json:"message"`
+	Site            string         `json:"site"`
+	Template        string         `json:"template"`
+	ZettelSessionID string         `json:"zettel_session_id,omitempty"`
+	RequestID       string         `json:"request_id,omitempty"`
+	Context         map[string]any `json:"context"`
 }
 
-// Logger writes records at or above its configured AGENT_REPL_LOG_LEVEL to the
+// Logger writes records at or above its configured ZETTEL_LOG_LEVEL to the
 // persistent log and, when configured, the interactive sink.
 type Logger struct {
 	file   io.Writer
@@ -235,7 +235,7 @@ type Logger struct {
 }
 
 // LevelWindow is the process's live threshold, shared by every With copy: a
-// profiling session raises it (agentrepl/logging/profiling).
+// profiling session raises it (zettel/logging/profiling).
 func (l *Logger) LevelWindow() *sharedlogging.Window { return l.threshold }
 
 type sinkState struct {
@@ -334,7 +334,7 @@ func (l *Logger) Log(fields Fields, message template, values Values) {
 	l.write("normal", fields, string(message), logsite.Caller(), values)
 }
 
-// LogVerbose records a debug-level verbose diagnostic. AGENT_REPL_LOG_LEVEL
+// LogVerbose records a debug-level verbose diagnostic. ZETTEL_LOG_LEVEL
 // decides whether the record reaches either sink.
 func (l *Logger) LogVerbose(fields Fields, message template, values Values) {
 	l.write("verbose", fields, string(message), logsite.Caller(), values)
@@ -460,18 +460,18 @@ func (l *Logger) write(verbosity string, fields Fields, template, function strin
 	message := logsite.MustRender(merged.Operation, template, context)
 	now := sharedlogging.Timestamp(l.clock())
 	entry := record{
-		Timestamp:          now,
-		Runtime:            Runtime,
-		PID:                l.pid(),
-		Level:              level,
-		Verbosity:          verbosity,
-		Operation:          merged.Operation,
-		Message:            message,
-		Site:               logsite.Key(Runtime, function, template),
-		Template:           template,
-		AgentReplSessionID: merged.AgentReplSessionID,
-		RequestID:          merged.RequestID,
-		Context:            context,
+		Timestamp:       now,
+		Runtime:         Runtime,
+		PID:             l.pid(),
+		Level:           level,
+		Verbosity:       verbosity,
+		Operation:       merged.Operation,
+		Message:         message,
+		Site:            logsite.Key(Runtime, function, template),
+		Template:        template,
+		ZettelSessionID: merged.ZettelSessionID,
+		RequestID:       merged.RequestID,
+		Context:         context,
 	}
 	payload, err := json.Marshal(entry)
 	if err != nil {
@@ -545,7 +545,7 @@ func merge(base, extra Fields) Fields {
 		{&base.Transaction, &extra.Transaction},
 		{&base.Operation, &extra.Operation},
 		{&base.Level, &extra.Level},
-		{&base.AgentReplSessionID, &extra.AgentReplSessionID},
+		{&base.ZettelSessionID, &extra.ZettelSessionID},
 		{&base.RequestID, &extra.RequestID},
 		{&base.Producer, &extra.Producer},
 		{&base.WriteClass, &extra.WriteClass},

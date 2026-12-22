@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/wsm"
 )
 
 // deployingSince is when the harness's seeded landing began deploying.
@@ -226,7 +226,7 @@ func landsOwnCheckout(t *testing.T, h *harness, checks bool) {
 		h.mu.Unlock()
 	}
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gatePasses("daemon")
 }
 

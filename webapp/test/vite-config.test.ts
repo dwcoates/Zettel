@@ -154,7 +154,7 @@ function manualChunkFor(id: string): string | undefined {
 
 describe("vite.config.ts manualChunks", () => {
   const cases: { name: string; id: string; want: string | undefined }[] = [
-    { name: "generated protobuf code the entry never reaches is left to rollup", id: "/r/proto/gen/ts/agentrepl/v1/api_pb.ts", want: undefined },
+    { name: "generated protobuf code the entry never reaches is left to rollup", id: "/r/proto/gen/ts/zettel/v1/api_pb.ts", want: undefined },
     { name: "the protobuf-es runtime goes to protobuf", id: "/r/node_modules/@bufbuild/protobuf/dist/esm/index.js", want: "protobuf" },
     { name: "the connect client goes to connect", id: "/r/node_modules/@connectrpc/connect-web/dist/esm/index.js", want: "connect" },
     { name: "xterm goes to xterm", id: "/r/node_modules/@xterm/xterm/lib/xterm.js", want: "xterm" },

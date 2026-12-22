@@ -7,11 +7,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/resolve/topbar"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/resolve/topbar"
+	"zettel/internal/wsm"
 )
 
 // ListRollbackPrompts answers the prompts a rollback can reach, newest first,
@@ -19,13 +19,13 @@ import (
 // endpoint_list_rollback_prompts.proto.
 func (s *server) ListRollbackPrompts(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ListRollbackPromptsRequest],
-) (*connect.Response[agentreplv1.ListRollbackPromptsResponse], error) {
+	req *connect.Request[zettelv1.ListRollbackPromptsRequest],
+) (*connect.Response[zettelv1.ListRollbackPromptsResponse], error) {
 	const rpc = "ListRollbackPrompts"
 	if err := validateWorkspaceRef("workspace", req.Msg.GetWorkspace()); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.ListRollbackPromptsResponse{}
+	resp := &zettelv1.ListRollbackPromptsResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -35,9 +35,9 @@ func (s *server) ListRollbackPrompts(
 	// THE CHIP'S WINDOW: each figure is colored as the topbar's context chip
 	// would color the same count.
 	window := s.deps.Topbar.ContextWindow(ws)
-	success := &agentreplv1.ListRollbackPromptsSuccess{}
+	success := &zettelv1.ListRollbackPromptsSuccess{}
 	for _, choice := range slices.Backward(choices) {
-		entry := &agentreplv1.RollbackPromptEntry{
+		entry := &zettelv1.RollbackPromptEntry{
 			Prompt:        choice.Row,
 			Text:          composerText(subject.Log, choice.Said),
 			ContextTokens: choice.ContextTokens,
@@ -61,6 +61,6 @@ func (s *server) ListRollbackPrompts(
 	}
 	subject.Log.Info(opRollback, "listed the prompts a rollback can reach for the reader to choose among",
 		dlog.Context{"prompts": len(success.Prompts), "context_window": window})
-	resp.Result = &agentreplv1.ListRollbackPromptsResponse_Success{Success: success}
+	resp.Result = &zettelv1.ListRollbackPromptsResponse_Success{Success: success}
 	return connect.NewResponse(resp), nil
 }

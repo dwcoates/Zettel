@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // ContextBuckets are the context buckets' inclusive upper bounds, in tokens,
@@ -49,7 +49,7 @@ func ContextLabel(e *conversationv1.VendorSpend) string {
 // it. The outcome rule compares them, and the keep-alive run cap derives its
 // break-even from them (cachelapse.KeepaliveRunCap). The shim's coverage rule
 // names the same two (shim.engine.cold.CACHE_READ_PRICE, CACHE_WRITE_PRICE),
-// and the skill's weights state them (skills/agent-repl-metrics
+// and the skill's weights state them (skills/zettel-metrics
 // spend-weights.json); the vocabulary test pins the weights file to these.
 const (
 	CacheReadPriceTenths  = 1

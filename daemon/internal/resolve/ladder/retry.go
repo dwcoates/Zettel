@@ -1,7 +1,7 @@
 package ladder
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // A STANDING API RETRY IS A VENDOR FAULT (owner ruling, 2026-10-02,

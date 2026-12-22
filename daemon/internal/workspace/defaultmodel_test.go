@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"agent-repld/internal/wsm"
+	"zettel/internal/wsm"
 )
 
 func TestLoginDefaultModel(t *testing.T) {

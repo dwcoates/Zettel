@@ -5,9 +5,9 @@ package integration
 import (
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 )
@@ -38,10 +38,10 @@ func TestAnAllowStandingAnswerSettlesTheAskAllowedStandingAndTheGatedBashDrawsSu
 
 	// Act: the user allows it standing, and the shim reports the ask settled
 	// and the gated call run.
-	resp, err := f.d.Client().AnswerPermission(f.d.Ctx(), connect.NewRequest(&agentreplv1.AnswerPermissionRequest{
+	resp, err := f.d.Client().AnswerPermission(f.d.Ctx(), connect.NewRequest(&zettelv1.AnswerPermissionRequest{
 		Workspace:  f.ws,
 		Permission: ask.GetId(),
-		Answer:     &agentreplv1.AnswerPermissionRequest_AllowStanding{AllowStanding: &agentreplv1.AnswerPermissionAllowStanding{}},
+		Answer:     &zettelv1.AnswerPermissionRequest_AllowStanding{AllowStanding: &zettelv1.AnswerPermissionAllowStanding{}},
 	}))
 	if err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("AnswerPermission{allow_standing} = %v, %v, want a success", resp, err)

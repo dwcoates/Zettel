@@ -10,12 +10,12 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/shimsocket"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/sessionlock"
+	"zettel/internal/shimlife"
+	"zettel/internal/shimsocket"
+	"zettel/internal/wsm"
 )
 
 // recordedGate is the gate a shim judged for vendor-1, as recorded.

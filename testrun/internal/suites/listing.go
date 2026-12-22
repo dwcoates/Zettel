@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"strings"
 
-	"agentrepl/testrun/internal/command"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/command"
+	"zettel/testrun/roster"
 )
 
 // THE TREE'S OWN LISTING OF ITS CASES, for a rerun's existence check
@@ -130,7 +130,7 @@ func parseVitestNames(dir string, out []byte) (map[string][]string, error) {
 }
 
 // ertNameLine is the ERT driver's line naming one test a listed file
-// defines (agent-repl-testrun-ert-list).
+// defines (zettel-workspace-testrun-ert-list).
 const ertNameLine = "TESTRUN-NAME "
 
 // ERTNames answers the tests each of FILES (bare names in LISPDIR, the ERT
@@ -139,7 +139,7 @@ const ertNameLine = "TESTRUN-NAME "
 // A file that defines none is absent.
 func (Lister) ERTNames(module, lispDir string, files []string) (map[string][]string, error) {
 	driver := filepath.Join(module, "testrun", "ert", "driver.el")
-	form := fmt.Sprintf("(agent-repl-testrun-ert-list %q %s)", lispDir+"/", lispList(files))
+	form := fmt.Sprintf("(zettel-workspace-testrun-ert-list %q %s)", lispDir+"/", lispList(files))
 	out, err := command.Output(command.Call{
 		What: "list the ERT tests of " + strings.Join(files, ", "), Limit: ertNamesLimit,
 		Dir: lispDir, Env: os.Environ(), Name: "emacs", Args: []string{"-batch", "-Q", "-l", "ert", "-l", driver, "--eval", form},

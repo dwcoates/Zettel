@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // TestStreamDrainKeepsAPumpFromWedging pins the property a PARTICIPANT HOLD
@@ -137,13 +137,13 @@ func TestPendingPushMatching(t *testing.T) {
 func TestBootWifiStanding(t *testing.T) {
 	tests := []struct {
 		name string
-		push *agentreplv1.WatchDaemonResponse
+		push *zettelv1.WatchDaemonResponse
 		want bool
 	}{
-		{name: "a push that is no standing is not it", push: &agentreplv1.WatchDaemonResponse{}, want: false},
-		{name: "a standing with the lid unheard is not it", push: wifiPush(&agentreplv1.PersistentWifiState{}), want: false},
-		{name: "a standing with the lid heard closed is not it", push: wifiPush(&agentreplv1.PersistentWifiState{
-			Lid: &agentreplv1.PersistentWifiState_LidClosed{LidClosed: &agentreplv1.PersistentWifiLidClosed{}},
+		{name: "a push that is no standing is not it", push: &zettelv1.WatchDaemonResponse{}, want: false},
+		{name: "a standing with the lid unheard is not it", push: wifiPush(&zettelv1.PersistentWifiState{}), want: false},
+		{name: "a standing with the lid heard closed is not it", push: wifiPush(&zettelv1.PersistentWifiState{
+			Lid: &zettelv1.PersistentWifiState_LidClosed{LidClosed: &zettelv1.PersistentWifiLidClosed{}},
 		}), want: false},
 		{name: "a standing with the lid heard open is it", push: wifiPush(lidOpenStanding()), want: true},
 	}
@@ -190,10 +190,10 @@ func TestTopbarBootWifiStanding(t *testing.T) {
 
 func TestAwaitBootWifiStandingPassesOverTheStandingWithTheLidUnheard(t *testing.T) {
 	// Arrange: the stream is told the boot's first read, then the lid's.
-	ch := make(chan *agentreplv1.WatchDaemonResponse, 2)
-	ch <- wifiPush(&agentreplv1.PersistentWifiState{})
+	ch := make(chan *zettelv1.WatchDaemonResponse, 2)
+	ch <- wifiPush(&zettelv1.PersistentWifiState{})
 	ch <- wifiPush(lidOpenStanding())
-	s := &Stream[*agentreplv1.WatchDaemonResponse]{C: ch, t: t, cancel: func() {}}
+	s := &Stream[*zettelv1.WatchDaemonResponse]{C: ch, t: t, cancel: func() {}}
 
 	// Act
 	got := AwaitBootWifiStanding(t, context.Background(), s)
@@ -207,12 +207,12 @@ func TestAwaitBootWifiStandingPassesOverTheStandingWithTheLidUnheard(t *testing.
 	}
 }
 
-func wifiPush(s *agentreplv1.PersistentWifiState) *agentreplv1.WatchDaemonResponse {
-	return &agentreplv1.WatchDaemonResponse{Push: &agentreplv1.WatchDaemonResponse_PersistentWifi{PersistentWifi: s}}
+func wifiPush(s *zettelv1.PersistentWifiState) *zettelv1.WatchDaemonResponse {
+	return &zettelv1.WatchDaemonResponse{Push: &zettelv1.WatchDaemonResponse_PersistentWifi{PersistentWifi: s}}
 }
 
-func lidOpenStanding() *agentreplv1.PersistentWifiState {
-	return &agentreplv1.PersistentWifiState{
-		Lid: &agentreplv1.PersistentWifiState_LidOpen{LidOpen: &agentreplv1.PersistentWifiLidOpen{}},
+func lidOpenStanding() *zettelv1.PersistentWifiState {
+	return &zettelv1.PersistentWifiState{
+		Lid: &zettelv1.PersistentWifiState_LidOpen{LidOpen: &zettelv1.PersistentWifiLidOpen{}},
 	}
 }

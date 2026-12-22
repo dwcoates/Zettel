@@ -9,17 +9,17 @@ import (
 	"sort"
 	"sync"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/intakegate"
-	"agent-repld/internal/kernelevent"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/recordlock"
-	"agent-repld/internal/resolve/holds"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/internal/bounce"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/intakegate"
+	"zettel/internal/kernelevent"
+	"zettel/internal/prompthandler"
+	"zettel/internal/promptqueue"
+	"zettel/internal/recordlock"
+	"zettel/internal/resolve/holds"
+	"zettel/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // The operation names this package's records carry.

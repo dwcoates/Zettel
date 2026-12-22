@@ -10,15 +10,15 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	newsdigestv1 "agentrepl/proto/newsdigest/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	newsdigestv1 "zettel/proto/newsdigest/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/clock/clocktest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/newsdigestrpc"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/tempdirs/tempdirstest"
+	"zettel/internal/clock/clocktest"
+	"zettel/internal/dlog"
+	"zettel/internal/newsdigestrpc"
+	"zettel/internal/publish"
+	"zettel/internal/tempdirs/tempdirstest"
 )
 
 // fakeDigest is the service's digest with scripted answers.
@@ -120,7 +120,7 @@ func TestDismissPassesTheRequestAndTheAnswerThrough(t *testing.T) {
 		Result: &newsdigestv1.DismissDigestResponse_Success{Success: &newsdigestv1.DismissDigestSuccess{}}}}
 	w := newWorld(t, digest)
 	// Act
-	resp, err := w.client.Dismiss(context.Background(), &agentreplv1.DismissNewsDigestRequest{Id: &frontendv1.NewsDigestId{Value: "d1"}})
+	resp, err := w.client.Dismiss(context.Background(), &zettelv1.DismissNewsDigestRequest{Id: &frontendv1.NewsDigestId{Value: "d1"}})
 	// Assert
 	if err != nil || resp.GetSuccess() == nil || <-digest.dismissed != "d1" {
 		t.Fatalf("Dismiss = %v, %v, want success for d1", resp, err)
@@ -138,7 +138,7 @@ func TestAServiceFailureIsSurfacedAsAFailureAndRecorded(t *testing.T) {
 		call func(*Client) error
 	}{
 		{name: "dismiss", op: opDismiss, call: func(c *Client) error {
-			_, err := c.Dismiss(context.Background(), &agentreplv1.DismissNewsDigestRequest{Id: &frontendv1.NewsDigestId{Value: "d1"}})
+			_, err := c.Dismiss(context.Background(), &zettelv1.DismissNewsDigestRequest{Id: &frontendv1.NewsDigestId{Value: "d1"}})
 			return err
 		}},
 		{name: "refresh", op: opRefresh, call: func(c *Client) error { _, err := c.Refresh(context.Background()); return err }},
@@ -170,7 +170,7 @@ func TestACallThatCannotReachTheServiceIsUnavailableAndRecorded(t *testing.T) {
 		call func(*Client) error
 	}{
 		{name: "dismiss", op: opDismiss, call: func(c *Client) error {
-			_, err := c.Dismiss(context.Background(), &agentreplv1.DismissNewsDigestRequest{Id: &frontendv1.NewsDigestId{Value: "d1"}})
+			_, err := c.Dismiss(context.Background(), &zettelv1.DismissNewsDigestRequest{Id: &frontendv1.NewsDigestId{Value: "d1"}})
 			return err
 		}},
 		{name: "refresh", op: opRefresh, call: func(c *Client) error { _, err := c.Refresh(context.Background()); return err }},

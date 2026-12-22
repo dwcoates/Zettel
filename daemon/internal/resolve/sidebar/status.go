@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"time"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/protoarm"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/ladder"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/protoarm"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/resolve/ladder"
+	"zettel/internal/wsm"
 )
 
 // statusArm resolves the row's status arm by PROJECTING THE FOOTER'S STATUS.
@@ -170,8 +170,8 @@ func projectArm(status *frontendv1.FooterStatus, log dlog.Logger) string {
 		return "merge_failed"
 	case *frontendv1.FooterStatus_Merged:
 		return "merged"
-	case *frontendv1.FooterStatus_AgentReplFault:
-		return agentReplFaultArm(arm.AgentReplFault)
+	case *frontendv1.FooterStatus_ZettelFault:
+		return zettelFaultArm(arm.ZettelFault)
 	case *frontendv1.FooterStatus_Starting:
 		return "init"
 	case *frontendv1.FooterStatus_NetworkFault:
@@ -233,18 +233,18 @@ func projectArm(status *frontendv1.FooterStatus, log dlog.Logger) string {
 	}
 }
 
-// agentReplFaultArm projects the footer's agent-repl fault step.
-func agentReplFaultArm(fault *frontendv1.FooterStatusAgentReplFault) string {
+// zettelFaultArm projects the footer's Zettel fault step.
+func zettelFaultArm(fault *frontendv1.FooterStatusZettelFault) string {
 	switch fault.GetSubstatus().(type) {
-	case *frontendv1.FooterStatusAgentReplFault_Severed:
+	case *frontendv1.FooterStatusZettelFault_Severed:
 		return "severed"
-	case *frontendv1.FooterStatusAgentReplFault_Dead:
+	case *frontendv1.FooterStatusZettelFault_Dead:
 		return "dead"
-	case *frontendv1.FooterStatusAgentReplFault_StartFailed:
+	case *frontendv1.FooterStatusZettelFault_StartFailed:
 		return "start_failed"
-	case *frontendv1.FooterStatusAgentReplFault_TurnDied:
+	case *frontendv1.FooterStatusZettelFault_TurnDied:
 		return "turn_died"
-	case *frontendv1.FooterStatusAgentReplFault_DaemonImpaired:
+	case *frontendv1.FooterStatusZettelFault_DaemonImpaired:
 		return "daemon_impaired"
 	default:
 		return ""

@@ -147,10 +147,10 @@ func TestNormalizeFunctionKeepsOnlyTheEnclosingNamedFunction(t *testing.T) {
 	tests := []struct {
 		name, full, want string
 	}{
-		{name: "function", full: "agent-repld/internal/merge.dispatch", want: "agent-repld/internal/merge.dispatch"},
-		{name: "pointer method", full: "agent-repld/internal/merge.(*orchestrator).Mediate", want: "agent-repld/internal/merge.(*orchestrator).Mediate"},
-		{name: "value method", full: "agentrepl/logging.Selection.Note", want: "agentrepl/logging.Selection.Note"},
-		{name: "closure", full: "agent-repld/internal/merge.(*orchestrator).Mediate.func1", want: "agent-repld/internal/merge.(*orchestrator).Mediate"},
+		{name: "function", full: "zettel/internal/merge.dispatch", want: "zettel/internal/merge.dispatch"},
+		{name: "pointer method", full: "zettel/internal/merge.(*orchestrator).Mediate", want: "zettel/internal/merge.(*orchestrator).Mediate"},
+		{name: "value method", full: "zettel/logging.Selection.Note", want: "zettel/logging.Selection.Note"},
+		{name: "closure", full: "zettel/internal/merge.(*orchestrator).Mediate.func1", want: "zettel/internal/merge.(*orchestrator).Mediate"},
 		{name: "nested closure", full: "a/b.F.func2.3", want: "a/b.F"},
 		{name: "go wrapper", full: "a/b.F.gowrap1", want: "a/b.F"},
 		{name: "defer wrapper", full: "a/b.(*T).M.deferwrap2", want: "a/b.(*T).M"},
@@ -194,12 +194,12 @@ func TestCallerAnswersTheFunctionCallingTheEntryPoint(t *testing.T) {
 		{
 			name: "a call from a closure is keyed by its enclosing function",
 			call: func() string { return entryPoint() },
-			want: "agentrepl/logging/logsite.TestCallerAnswersTheFunctionCallingTheEntryPoint",
+			want: "zettel/logging/logsite.TestCallerAnswersTheFunctionCallingTheEntryPoint",
 		},
 		{
 			name: "a call written in the helper's own package is keyed by its own function",
 			call: inPackageSite,
-			want: "agentrepl/logging/logsite.inPackageSite",
+			want: "zettel/logging/logsite.inPackageSite",
 		},
 	}
 	for _, tc := range tests {

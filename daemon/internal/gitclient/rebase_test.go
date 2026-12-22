@@ -1,7 +1,6 @@
 package gitclient
 
 import (
-	"agent-repld/internal/dlog"
 	"context"
 	"errors"
 	"os"
@@ -9,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"zettel/internal/dlog"
 )
 
 // rebaseDirFixture answers `rev-parse --git-path rebase-merge` with a path

@@ -14,10 +14,10 @@
 # is its own error to report.
 
 # stat_field BSD-FORMAT GNU-FORMAT FILE: one field of FILE's stat, asked in the
-# platform's own spelling (AGENT_REPL_STAT_PLATFORM names a platform for a
+# platform's own spelling (ZETTEL_STAT_PLATFORM names a platform for a
 # hermetic harness).
 stat_field() {
-    case "${AGENT_REPL_STAT_PLATFORM:-$(uname -s)}" in
+    case "${ZETTEL_STAT_PLATFORM:-$(uname -s)}" in
         Darwin|darwin) stat -f "$1" "$3" ;;
         *) stat -c "$2" "$3" ;;
     esac

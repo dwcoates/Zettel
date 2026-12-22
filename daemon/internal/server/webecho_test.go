@@ -7,15 +7,15 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/wsm"
+	"zettel/internal/prompthandler"
+	"zettel/internal/promptqueue"
+	"zettel/internal/wsm"
 )
 
 // stampedSubmit is a well-formed submission the editor stamped at AT.
-func stampedSubmit(at int64) *agentreplv1.SubmitPromptRequest {
+func stampedSubmit(at int64) *zettelv1.SubmitPromptRequest {
 	req := submitRequest()
 	req.SubmittedAtUnixMs = proto.Int64(at)
 	return req
@@ -36,7 +36,7 @@ func TestPromptEchoOfHandsBackOnlyAStampedPromptDrawnAtSubmit(t *testing.T) {
 	turnlessAct := prompthandler.Outcome{Recognition: prompthandler.RecognizedAct}
 	tests := []struct {
 		name    string
-		req     *agentreplv1.SubmitPromptRequest
+		req     *zettelv1.SubmitPromptRequest
 		outcome prompthandler.Outcome
 		want    bool
 	}{
@@ -67,7 +67,7 @@ func TestPromptEchoOfHandsBackOnlyAStampedPromptDrawnAtSubmit(t *testing.T) {
 // serving loop runs, so every event emitted afterwards reaches it: the
 // transfer notice is replayed to a late subscriber, and the loop reads it only
 // after every topic of the stream is subscribed.
-func openWebAttached(t *testing.T, h *harness) *connect.ServerStreamForClient[agentreplv1.WatchWebWorkspaceResponse] {
+func openWebAttached(t *testing.T, h *harness) *connect.ServerStreamForClient[zettelv1.WatchWebWorkspaceResponse] {
 	t.Helper()
 	h.Server.PushTransferred(testWorkspaceID, "127.0.0.1:4242")
 	stream := openWeb(t, h)

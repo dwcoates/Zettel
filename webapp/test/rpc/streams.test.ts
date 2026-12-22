@@ -1,17 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   WatchFooterResponseSchema,
   type WatchFooterResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_footer_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_footer_pb";
 import { FooterViewSchema } from "../../../proto/gen/ts/frontend/v1/footer_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
 import { ForwardingLogger, setLogger } from "../../src/log.js";
 import type { ClientFailureArm, FailureSink } from "../../src/failure/sink.js";
-import { createAgentReplClient, type AgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient, type ZettelClient } from "../../src/rpc/client.js";
 import { type AppContext } from "../../src/rpc/context.js";
 import { testAppContext } from "./app-context.js";
 import { MalformedView, UnknownPushArm } from "../../src/rpc/malformed.js";
@@ -80,7 +80,7 @@ function undecodablePush(): WatchFooterResponse {
 function scriptedClient(script: ReadonlyArray<ReadonlyArray<WatchFooterResponse> | Error>) {
   const state = { openCount: 0 };
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       watchFooter: async function* () {
         const run = script[Math.min(state.openCount, script.length - 1)];
         state.openCount += 1;
@@ -89,10 +89,10 @@ function scriptedClient(script: ReadonlyArray<ReadonlyArray<WatchFooterResponse>
       },
     });
   });
-  return { client: createAgentReplClient(transport), state };
+  return { client: createZettelClient(transport), state };
 }
 
-function contextFor(client: AgentReplClient, failures: FailureSink): AppContext {
+function contextFor(client: ZettelClient, failures: FailureSink): AppContext {
   return testAppContext({
     client,
     workspace: WORKSPACE,
@@ -629,7 +629,7 @@ describe("watchStream: a planned ending", () => {
     const sink = new RecordingSink();
     let opens = 0;
     const transport = createRouterTransport(({ service }) => {
-      service(AgentRepl, {
+      service(Zettel, {
         watchFooter: async function* () {
           opens += 1;
           if (opens === 1) {
@@ -642,7 +642,7 @@ describe("watchStream: a planned ending", () => {
       });
     });
     // ACT
-    const handle = openWithEnding(contextFor(createAgentReplClient(transport), sink), () => {});
+    const handle = openWithEnding(contextFor(createZettelClient(transport), sink), () => {});
     await settle();
     handle.cancel();
     // ASSERT
@@ -693,7 +693,7 @@ describe("watchStream: a planned ending", () => {
     const sink = new RecordingSink();
     const ending = endingPush();
     const transport = createRouterTransport(({ service }) => {
-      service(AgentRepl, {
+      service(Zettel, {
         watchFooter: async function* () {
           yield ending;
           throw new ConnectError("gone", Code.Unavailable);
@@ -701,7 +701,7 @@ describe("watchStream: a planned ending", () => {
       });
     });
     // ACT
-    const handle = openWithEnding(contextFor(createAgentReplClient(transport), sink), () => {});
+    const handle = openWithEnding(contextFor(createZettelClient(transport), sink), () => {});
     await settle();
     handle.cancel();
     // ASSERT
@@ -1041,7 +1041,7 @@ describe("watchStream: logging", () => {
 function standingClient() {
   const state = { openCount: 0 };
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       watchFooter: async function* () {
         state.openCount += 1;
         yield push();
@@ -1049,11 +1049,11 @@ function standingClient() {
       },
     });
   });
-  return { client: createAgentReplClient(transport), state };
+  return { client: createZettelClient(transport), state };
 }
 
 /** A context over CLIENT whose daemon is DAEMON, which a test moves. */
-function movableContextFor(client: AgentReplClient, failures: FailureSink, daemon: DaemonOrigin): AppContext {
+function movableContextFor(client: ZettelClient, failures: FailureSink, daemon: DaemonOrigin): AppContext {
   return testAppContext({
     client,
     workspace: WORKSPACE,
@@ -1132,7 +1132,7 @@ describe("watchStream: the daemon moving", () => {
     const daemon = createDaemonOrigin("http://host.localhost:1");
     let opens = 0;
     const transport = createRouterTransport(({ service }) => {
-      service(AgentRepl, {
+      service(Zettel, {
         watchFooter: async function* () {
           opens += 1;
           yield push();
@@ -1140,7 +1140,7 @@ describe("watchStream: the daemon moving", () => {
         },
       });
     });
-    const handle = open(movableContextFor(createAgentReplClient(transport), sink, daemon), () => undefined);
+    const handle = open(movableContextFor(createZettelClient(transport), sink, daemon), () => undefined);
     await settle();
     // ACT
     daemon.set("http://host.localhost:2");

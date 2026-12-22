@@ -387,7 +387,7 @@ const file_testservice_v1_endpoint_stop_run_proto_rawDesc = "" +
 	"\x04kind\"-\n" +
 	"\x15StopRunInvalidRequest\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\"\x13\n" +
-	"\x11StopRunUnknownRunB.Z,agentrepl/proto/testservice/v1;testservicev1b\x06proto3"
+	"\x11StopRunUnknownRunB+Z)zettel/proto/testservice/v1;testservicev1b\x06proto3"
 
 var (
 	file_testservice_v1_endpoint_stop_run_proto_rawDescOnce sync.Once

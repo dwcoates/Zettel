@@ -1,16 +1,16 @@
-# DESIGN: the figma→idl redesign of the agent-repl contract
+# DESIGN: the figma→idl redesign of the Zettel contract
 
 ## The problem, in the user's terms
 
 `frontend.v1` is the figma→idl specification for the frontend: one file per UI
 component, each component's props one message, resolved by the server and
-rendered verbatim. `agentrepl.v1` is the API the webapp actually talks to.
-Therefore `agentrepl.v1` should be COMPOSED of `frontend.v1` messages, passed
+rendered verbatim. `zettel.v1` is the API the webapp actually talks to.
+Therefore `zettel.v1` should be COMPOSED of `frontend.v1` messages, passed
 along component-dedicated endpoints — the sidebar talks to an endpoint that
 ships `frontend.v1` sidebar messages, likewise the topbar, the footer, the feed
 — not a god-endpoint that handles all shapes.
 
-That is NOT how it works today. `service AgentRepl` is a pure command surface:
+That is NOT how it works today. `service Zettel` is a pure command surface:
 34 unary RPCs, 30 of them returning an empty `Success`, none returning a
 component view. With the one multiplexed push stream deleted (see the
 superseded record), no `frontend.v1` component data has any path to the webapp
@@ -18,7 +18,7 @@ at all. The composition rule is nowhere in force.
 
 The redesign walks every surface, ONE `.proto` FILE AT A TIME, in the order
 settled under "The iteration sequence, as walked" below (`conversation.v1`
-first, then `frontend.v1`, `agentrepl.v1`, `shim.v1`, `store.v1`, `state.v1`). For `agentrepl.v1` the RPC inventory is hashed out explicitly first,
+first, then `frontend.v1`, `zettel.v1`, `shim.v1`, `store.v1`, `state.v1`). For `zettel.v1` the RPC inventory is hashed out explicitly first,
 then the shapes.
 
 ## The record this supersedes
@@ -30,8 +30,8 @@ re-litigated here:
 
 - The six surfaces and the package-boundary-is-surface-boundary rule.
 - Package names encode ownership, not routing; the drawn/called test between
-  `frontend` and `agentrepl`.
-- `agentrepl.v1` is a Connect service, not gRPC, because of the clients (an
+  `frontend` and `zettel`.
+- `zettel.v1` is a Connect service, not gRPC, because of the clients (an
   xwidget WebKit view and elisp).
 - Every endpoint owns its request and response, one `endpoint_` file each.
 - Every response is a two-arm `oneof { success; error }`; errors are typed
@@ -58,7 +58,7 @@ downstream of it, enumerated by name.
    on its turn; originally `message` → `payloads` → `content` → `tokens` →
    `session_command`).
 2. **`frontend.v1`** — `sidebar` → `topbar` → `footer` → `failure` → `feed`.
-3. **`agentrepl.v1`**, from the empty service, in three sub-stages:
+3. **`zettel.v1`**, from the empty service, in three sub-stages:
    - 3a. RPC inventory — every method by name and one-line purpose, no
      shapes, each ruled on one at a time.
    - 3b. Cross-endpoint conventions — including the invariants the deleted
@@ -119,9 +119,9 @@ was proposed by the orchestrator. The user moved `conversation.v1` FIRST
 because the consumer-first order would have had every `frontend.v1` message
 that embeds a `conversation.v1` type reopened by the leaf changing underneath
 it — the leaf every other surface imports is settled before its importers.
-The user also ordered the `agentrepl.v1` clean slate BEFORE the sequence was
+The user also ordered the `zettel.v1` clean slate BEFORE the sequence was
 settled (see the landed change below), so stage 3 begins from
-`service AgentRepl {}` rather than from the old method table. The remaining
+`service Zettel {}` rather than from the old method table. The remaining
 orders were accepted as proposed. The stage-1 transport decision from the
 superseded record — Connect, one server-streaming endpoint per component —
 is carried in, not re-walked; the sequence's stage 3 designs endpoints on
@@ -1076,7 +1076,7 @@ generalized wording; the frontend-state live-branch guard dies with the
 decoder; teal dies (palette contracts to five, cross-system);
 log/diagnostic prose kept and reworded lazily.
 
-### HIBERNATION LEAVES THE CONTRACT ENTIRELY — an agentrepl implementation detail; revival is implicit
+### HIBERNATION LEAVES THE CONTRACT ENTIRELY — an zettel implementation detail; revival is implicit
 
 **The user's ruling.** "I'm not sure that emacs should know about
 hibernation at all… all the useful information that's practically cared
@@ -1156,10 +1156,10 @@ work is a USER-FACING ERROR, and that error MANIFESTS IN THE FOOTER (shape
 to be designed). (2) Killing a turn/session in flight KILLS IT — never an
 error; kill is the stated intent, so no refusal exists on that path. (3)
 The vocabulary discrepancy is settled by renaming DOOM-SPEAK to match
-agent-repl-speak: doom's "kill" (remove the workspace from the editor —
+zettel-speak: doom's "kill" (remove the workspace from the editor —
 tab-bar, buffers, editor state; worktree survives) becomes "close"; doom's
 "nuke" (the harder destroy) becomes "kill". An Opus subagent is executing
-the elisp-only symbol rename in modules/app/agent-repl (Go/TS/protos
+the elisp-only symbol rename in modules/app/zettel (Go/TS/protos
 untouched — their vocabulary was already right).
 
 **The distinction that motivated it (from the compare/contrast).** Kill
@@ -1484,11 +1484,11 @@ marker on success if kept, possibly redundant beside the terminal row.
 "that looks correct" / "great").** NEW endpoint_open_feed.proto —
 OpenFeed { WorkspaceRef; optional frontend.v1.FeedId feed (UNSET = the root
 feed; SET = a subagent bubble's sub-feed) } → success { the newest FeedPage;
-FeedWatchToken } | failure (arms derived). NEW agentrepl/v1/feed_token.proto
+FeedWatchToken } | failure (arms derived). NEW zettel/v1/feed_token.proto
 (shared file — two endpoints need it): FeedWatchToken, opaque, minted by the
 open, pinning the tail exactly after the answered page — the store's
 open/watch bifurcation paralleled at the frontend boundary, discharging the
-reopen recorded at the store's OpenAgentSession landing ("the agentrepl.v1
+reopen recorded at the store's OpenAgentSession landing ("the zettel.v1
 feed surface at the frontend remediation pass"). endpoint_watch_feed.proto
 REWRITTEN: request is the echoed token alone (workspace-scoped by mint);
 response unchanged (one whole FeedRow per frame); the stream is STANDING
@@ -1530,7 +1530,7 @@ bubble row's own FeedId IS the sub-feed's address (a FeedContainer element
 was proposed and dropped as a second copy of the row's id). TWO KINDS OF
 NESTING: real sub-feeds (agent bubbles; connection = placement, rows carry
 no parent) vs PRESENTATION nesting (`parent`: merge-phase rows, work under
-a skill heading). The agentrepl feed verbs follow at their repoint:
+a skill heading). The zettel feed verbs follow at their repoint:
 OpenFeed { workspace; optional FeedId } → first page + FeedWatchToken;
 WatchFeed { token } → pure tail of one feed (response unchanged: one
 FeedRow per frame); GetFeedPage keeps the older-pages walk — shapes agreed
@@ -1609,7 +1609,7 @@ switches per DetachableWork arm to the kind components (subagent arm and
 sync spawn converge on FeedSubagent; bash → FeedShell; workflow → nothing,
 deferred; unmodeled → topbar). The webapp routes strictly by FeedId, opens
 one connection per expanded bubble, and its parent-routing applies only to
-presentation nesting. agentrepl.v1's endpoint_watch_feed / endpoint_get_feed_page /
+presentation nesting. zettel.v1's endpoint_watch_feed / endpoint_get_feed_page /
 endpoint_interrupt do not compile until their repoint increment (interrupt's
 detached target becomes a FeedId echo).
 
@@ -2040,7 +2040,7 @@ the caller always holds a current mark.
 **REOPENED BY NAME, for their stages.** (1) Stage 4's `WatchTurn` "opens by
 replaying from the turn's beginning" — under this pattern the shim boundary
 gets the same open/watch split and the watch carries only new lines. (2) The
-`agentrepl.v1` feed surface at the frontend remediation pass: open/resume
+`zettel.v1` feed surface at the frontend remediation pass: open/resume
 answers with the first page; `WatchFeed` becomes tail-only. The user: the
 same pattern "should be paralleled at the shim boundary … and when the
 frontend creates or resumes a workspace".
@@ -2664,7 +2664,7 @@ and every stream response wraps its kind's frame whole. One handler per kind.
 
 **THE RENAME, the user's.** `SubmitPrompt`/`UpdatePrompt` named the prompt;
 the rpcs act on the TURN. `StartTurn` opens it (the stream is the turn),
-`UpdateTurn` writes to it. `agentrepl.v1.SubmitPrompt` keeps its name: there
+`UpdateTurn` writes to it. `zettel.v1.SubmitPrompt` keeps its name: there
 a user really submits a prompt and the daemon decides what it becomes.
 
 **THE PERMISSION IDENTITY, the user's second catch.** `AgentActivityId` was
@@ -2849,7 +2849,7 @@ The permission MODE as SESSION state (setPermissionMode) is the SESSION
 section's; it appears here only as a value inside an echoed standing.
 
 **Consequences.** `frontend.v1`'s `FeedPermission` and
-`agentrepl.v1.AnswerPermission` repoint to this unit at their turns (the
+`zettel.v1.AnswerPermission` repoint to this unit at their turns (the
 answer's arms — once / standing / deny / question answers — now have a typed
 source). The shim must emit `AgentPermission.start` from `canUseTool` and
 `success` from its own resolve, and `denied.policy` from the system message.
@@ -2949,7 +2949,7 @@ transcript block, so no arm announces "awaiting permission"), and
 `ApiRequestFailed`'s placement in the activity vocabulary.
 
 **Consequences.** `frontend/v1/feed.proto` and `footer.proto`,
-`agentrepl/v1/endpoint_get_feed_page/interrupt/answer_permission.proto` and
+`zettel/v1/endpoint_get_feed_page/interrupt/answer_permission.proto` and
 `shim/v1/external.proto` import deleted files — the stage-2/3 repoints already
 owed as vetting item F, now widened to these types. `AnswerPermission`'s
 `ToolCallId` becomes `AgentActivityId` at its repoint.
@@ -4520,7 +4520,7 @@ sequence exists to prevent.
   `AgentSaid`, `AgentContent`, `ToolCallId`, `ToolCallBlock`, `ToolReturned`,
   the `Permission*` family, `ApiRequestFailed`, `ContextCut`, the
   `DetachedWork*` family, `ContentArriving`, `StopReason`. Consumers in
-  frontend.v1 (feed, footer, topbar, daemon_hold) and agentrepl.v1
+  frontend.v1 (feed, footer, topbar, daemon_hold) and zettel.v1
   (submit_prompt, get_feed_page, interrupt, answer_permission, set_model) are
   repointed as each family settles.
 - STAGE 4's turn-stream content arm, which was mid-sketch. Its content frame is
@@ -4868,7 +4868,7 @@ correction, not of the original claim.
 ### STAGE 4 AMENDED: shim.v1 is designed as an RPC SERVICE, walked suites -> inventory -> shapes; FOUR sections settled
 
 **The user's amendment.** "I'm thinking we should give shim.v1 the same
-treatment as agentrepl.v1: Connect RPC service + endpoint_*.proto files. We
+treatment as zettel.v1: Connect RPC service + endpoint_*.proto files. We
 devise the RPC suites first, then the RPCs within each, then the
 request/response protobufs for each RPC one at a time, landing after each."
 
@@ -4967,10 +4967,10 @@ standing in for a fact nobody observed. The 3b layering (the party that can see
 the silence reports it) is untouched.
 
 
-### shared.proto DELETED; HeldOfferMergeDequeue gets its body — STAGE 3 (agentrepl.v1) COMPLETE
+### shared.proto DELETED; HeldOfferMergeDequeue gets its body — STAGE 3 (zettel.v1) COMPLETE
 
 **What changed ("1 - yes, drop; 2 - okay let's handle").**
-agentrepl/v1/shared.proto deleted — imported by nothing; its contents all
+zettel/v1/shared.proto deleted — imported by nothing; its contents all
 superseded (MergeStatus → the feed bubble; MergeDequeueOffer → the tray's
 HeldOffer; HibernationDetail → HostHibernation; the Refusal* messages remain
 reference material in git history for deriving error arms at the wave).
@@ -4978,12 +4978,12 @@ frontend.v1 HeldOfferMergeDequeue = { HeldOfferHeadline {text} } — the daemon
 composes the sentence; the two answers are AnswerHeldOffer's arms, never
 fields of the card.
 
-**Stage 3 closes**: agentrepl.v1 is service.proto (27 rpcs, seven sections),
+**Stage 3 closes**: zettel.v1 is service.proto (27 rpcs, seven sections),
 one endpoint_*.proto per rpc, and nothing else; workspace.v1 is the identity
 leaf. Stages remaining per the settled sequence: 4 (shim.v1), 5 (store.v1),
 6 (state.v1).
 
-### 3c: WatchHostWorkspace lands; `host_surface_pending.proto` is DELETED — every agentrepl.v1 section complete
+### 3c: WatchHostWorkspace lands; `host_surface_pending.proto` is DELETED — every zettel.v1 section complete
 
 **What changed ("okay looks good", after three user restructurings).**
 endpoint_watch_host_workspace.proto: request { workspace.v1.WorkspaceRef };
@@ -5020,7 +5020,7 @@ user — workspace-dependent and workspace-independent channels must be
 distinct types; the ref moved from the entries into the request, and no
 daemon-level host stream exists until a daemon-level pushed fact needs one.
 
-**Left dangling, surfaced**: agentrepl/v1/shared.proto is now imported by
+**Left dangling, surfaced**: zettel/v1/shared.proto is now imported by
 NOTHING (its MergeStatus/MergeDequeueOffer/Refusal*/HibernationDetail all
 superseded or carried); and frontend.v1's HeldOfferMergeDequeue body is
 still empty-on-purpose awaiting its walk.
@@ -5033,14 +5033,14 @@ dir, any spelling) and the daemon MINTS the identifier, returned on success.
 (2) WorkspaceRef = { id (sole supported identifier, opaque); dir (normalized
 directory, NOT to be used as an identifier) }. (3) Workspace-specific shared
 dependencies live in a LEAF PACKAGE — frontend.v1 must not import
-agentrepl.v1 (confirmed it does not today; that direction was already
+zettel.v1 (confirmed it does not today; that direction was already
 removed in stage 2 and stays removed).
 
 **What changed.** NEW proto/src/workspace/v1/workspace.proto: WorkspaceRef
 {id, dir} and RepositoryRef {id, dir} (same minting logic — a repo's
 main-worktree path has the same spelling problem; clients get one from the
-roster's repo sections). agentrepl/v1/workspace.proto DELETED; every
-agentrepl.v1 endpoint repoints to workspace.v1 (qualified). RegisterWorkspace:
+roster's repo sections). zettel/v1/workspace.proto DELETED; every
+zettel.v1 endpoint repoints to workspace.v1 (qualified). RegisterWorkspace:
 request { string dir }, success { workspace.v1.WorkspaceRef } — the echo-token
 loop for workspace identity. frontend.v1 imports the leaf: RosterRowWorkspace,
 RosterCurrentWorkspace, RosterRepoKey and FeedMergeQueueWorkspace now EMBED
@@ -5148,7 +5148,7 @@ No UX motivation exists — it is DEPLOY TOOLING's drain-and-exit control,
 purely inbound; elisp is merely today's plumbing to reach it, and nothing
 about the schedule is pushed outward on this verb. The user-visible
 consequences ride surfaces already modeled: held prompts in the tray during
-the drain, footer status. Kept in agentrepl.v1 (typed, one service) rather
+the drain, footer status. Kept in zettel.v1 (typed, one service) rather
 than a side mechanism. Review discipline correction, also applied from here
 on: an RPC is presented with BOTH its request and response, one RPC at a
 time unless RPCs genuinely share messages.
@@ -5238,7 +5238,7 @@ never the daemon. The sidebar section's eight RPCs are all on the service.
 
 ### 3c: CreateWorkspace lands — the daemon names AND creates; the package file model settled (`workspace.proto` shared vocabulary)
 
-**File model (the user's ruling).** agentrepl.v1 is exactly: service.proto
+**File model (the user's ruling).** zettel.v1 is exactly: service.proto
 (all RPC signatures), endpoint_<rpc>.proto (that RPC's request/response), and
 <shared-package>.proto files for what MORE THAN ONE endpoint needs. So
 workspace_ref.proto is FOLDED into a new workspace.proto (WorkspaceRef +
@@ -5411,7 +5411,7 @@ orchestrator's recommendations for 3–6).**
    the guarded failure is a wedged publisher, which only an in-band frame
    disproves. C and T are implementation-wave constants, not schema.
 4. WORKSPACE ADDRESSING: a shared typed identity `WorkspaceRef { string dir }`
-   in agentrepl.v1, a field on every per-workspace request and stream-open.
+   in zettel.v1, a field on every per-workspace request and stream-open.
    Requests are CALLED, not drawn, so a shared identity type is right here
    (the stage-2 flag answered); the URL-param approach left addressing
    outside the schema.
@@ -5429,7 +5429,7 @@ orchestrator's recommendations for 3–6).**
 
 **Consequences.** Every stream message defined at 3c is a two-arm oneof
 (view | keepalive). SubmitPromptRequest gains `idempotency_key` at its 3c
-turn. WorkspaceRef is declared once in agentrepl.v1 when the first
+turn. WorkspaceRef is declared once in zettel.v1 when the first
 per-workspace endpoint lands at 3c.
 
 ### Stage 3, HOST and DAEMON-ADMIN sections settled — the section walk is COMPLETE (seven sections)
@@ -5473,7 +5473,7 @@ carried vs re-homed vs deleted) was walked with the user in conversation and
 is the 3c worksheet for WatchHost; the pending file is deleted when 3c has
 placed or deleted every message in it.
 
-### COMMAND PANELS section dissolves into the feed's SubmitPrompt; the endpoint lands (the first agentrepl.v1 RPC)
+### COMMAND PANELS section dissolves into the feed's SubmitPrompt; the endpoint lands (the first zettel.v1 RPC)
 
 **The user's model.** "The client sends normal user requests, and the daemon
 MIGHT respond with a 'this is a programmatically handled command' message —
@@ -5487,7 +5487,7 @@ rpc on the empty service. SubmitPromptRequest { UserSaid }; response
 result { success | error }; success outcome { turn { TurnId } | command_panel
 { oneof panel { frontend.v1.StatusPanelView status } } } — both ANSWERS per
 the domain-outcome rule; a HELD prompt is a `turn` success (the tray shows
-the hold, not an error). agentrepl.v1 composing frontend.v1 is the
+the hold, not an error). zettel.v1 composing frontend.v1 is the
 composition rule in force. The error arm set is DELIBERATELY EMPTY until this
 endpoint's 3c turn (derived from the daemon's real refusal sites, spelled per
 3b). Deliberately absent: a client idempotency key (3b question), workspace
@@ -5608,7 +5608,7 @@ pair), or CloseWorkspace is the only teardown.
 **Consequences.** CancelDetachedAgents does not return; the daemon routes the
 target arm to the vendor query interrupt or the task stop respectively.
 
-### STAGE 3a SETTLED: `agentrepl.v1`'s seven sections, the walk order
+### STAGE 3a SETTLED: `zettel.v1`'s seven sections, the walk order
 
 **Settled ("looks good, let's settle").** The service is organized by
 COMPONENT, not by mechanism — each drawn component owns its stream, its pulls
@@ -5635,7 +5635,7 @@ feed's connection ("one connection for feed, along which commands are sent
 and updates received") and whether Connect forgoes bidirectional RPC. Answers
 recorded: browser fetch cannot do gRPC bidi (no duplex request in WebKit, no
 trailers, no half-close — the page never owns the connection); the
-"protobuf-powered WebSocket" is what agent-repl HAS today, and its cost is
+"protobuf-powered WebSocket" is what Zettel HAS today, and its cost is
 the hand-rolled correlation layer (requestId, pending-ack map, ack-vs-push
 races) that Connect deletes by making commands ordinary unary requests; all
 endpoints multiplex over the ONE HTTP/2 connection, so one-connection is true
@@ -5901,7 +5901,7 @@ found is the `ended_at_ms` fix above.
 
 **Consequences.** `FailureKind` is embedded as the drawn evidence — the one
 place the shared vocabulary type rightly sits inside a frontend element,
-because it IS what is drawn and `agentrepl.v1` names the same arms.
+because it IS what is drawn and `zettel.v1` names the same arms.
 
 ### `feed.proto`: kind suffixes dropped (`FeedUser`, `FeedAgent`, `FeedDetached`, `FeedTool`, …); kind ④ `FeedPermission`
 
@@ -5927,7 +5927,7 @@ a top-level row, and an intermediate node must be a drawn box).
 **What changed.** `FeedPermission { ToolCallId call; FeedPermissionHeadline;
 FeedPermissionArguments {lines}; oneof state { open {} | answered { oneof
 answer { allowed_once | allowed_for_session | denied{reason} | abandoned };
-at_ms } } }`. Buttons are `agentrepl.v1` requests (stage 3).
+at_ms } } }`. Buttons are `zettel.v1` requests (stage 3).
 
 ### `feed.proto` kind ③: `FeedDetachedBubble`; child naming settled as FAMILY prefix
 
@@ -6040,7 +6040,7 @@ we need to change anything here on the UI organization front."
 
 **Consequences.** Nine kind increments follow, one at a time, each judged
 under the precedence principle (a resolved element, not an embedded record).
-The `agentrepl.v1` holding file compiles now that `feed.proto` does.
+The `zettel.v1` holding file compiles now that `feed.proto` does.
 
 ### `workspace` and `fence` leave every `frontend.v1` view (YAGNI); the feed page carries no `scope`
 
@@ -6096,7 +6096,7 @@ evidence message unchanged. Compiles.
 
 **Why, in the user's terms.** It stays a shared vocabulary file (the user:
 "unless failure needs to be reused in other files, I don't see the point" —
-it IS reused: `agentrepl.v1` error arms name its evidence), so the feed's
+it IS reused: `zettel.v1` error arms name its evidence), so the feed's
 card stays in `feed.proto` and there are no `*_card.proto` files. The vendor
 cut: a vendor API failure the vendor RECORDED is a
 `conversation.v1.ApiRequestFailed` record and reaches the feed as its own row
@@ -6116,7 +6116,7 @@ the query on its own terms, or no response at all — is a card kind here.
 - The wave must VERIFY that every vendor API failure the daemon sees LIVE
   also lands as a transcript record; if some do not, the feed would miss
   them and this decision reopens.
-- `agentrepl.v1` error arms (stage 3) that named the deleted vendor evidence
+- `zettel.v1` error arms (stage 3) that named the deleted vendor evidence
   now name `FailureVendor*` or the record type.
 - The user asked to PAUSE at the end of stage 2 for approval before
   continuing to stage 3.
@@ -6158,7 +6158,7 @@ at `feed.proto`'s turn, not kept by default.
   `FooterStatus`/`FooterSubStatus`, the sidebar's `RosterRowStatus` and the
   topbar's `TopbarConnectivity`. And `HeartbeatView` — its own comment said it
   had nothing to tick with.
-- MOVED VERBATIM to `agentrepl/v1/host_surface_pending.proto` — a HOLDING
+- MOVED VERBATIM to `zettel/v1/host_surface_pending.proto` — a HOLDING
   FILE, explicitly not a design, deleted when stage 3 has placed or deleted
   every message in it: `RuntimeFault`, `WorkspaceState` (with the three enum
   fields `reserved` and marked "STAGE 3"), `SessionView`, `BackfillState`,
@@ -6168,7 +6168,7 @@ at `feed.proto`'s turn, not kept by default.
   one RPC ack payload — none is drawn.
 - `footer.proto` now imports only `conversation/v1/message.proto` and
   `conversation/v1/turn.proto`; `frontend.v1` no longer imports `shim.v1` or
-  `agentrepl.v1` from the footer. Every `frontend.v1` file except `feed.proto`
+  `zettel.v1` from the footer. Every `frontend.v1` file except `feed.proto`
   and `failure.proto` (their turns next) compiles.
 
 **Why, in the user's terms.** "Your read sounds good." On heartbeats: "still
@@ -6415,7 +6415,7 @@ anything. There is no shared hold type; the hold oneof stays on the entry.
 - NEW `HeldOffer { oneof offer { HeldOfferMergeDequeue merge_dequeue } }` —
   a question the daemon holds for the user's answer; the merge-dequeue card's
   home. `HeldOfferMergeDequeue` is EMPTY ON PURPOSE: its body is decided when
-  `agentrepl.v1.MergeDequeueOffer` is walked (stage 3), not guessed here.
+  `zettel.v1.MergeDequeueOffer` is walked (stage 3), not guessed here.
 - NEW `conversation/v1/turn.proto` — `TurnId { string value }`, reopening
   stage 1 additively. Shared vocabulary in the leaf (the `SessionCommand`
   argument): a submission's response returns one, the tray holds under one,
@@ -6574,7 +6574,7 @@ the user; both corrections are the convention now.
   is gone — the selection is the whole option, presence = selected.
 - `DaemonHealthView` and `SessionHealthView` DELETED from `frontend.v1`: not
   drawn by anything, they are the answers to two host commands and become
-  `agentrepl.v1` responses at stage 3 (`bool healthy + string reason` → a
+  `zettel.v1` responses at stage 3 (`bool healthy + string reason` → a
   healthy/unhealthy oneof there).
 - `shim.v1.ModelOption` DELETED; `conversation.v1.ModelOption` ADDED to
   `api.proto` (an API fact: the models the vendor offers), reopening stage 1
@@ -6611,7 +6611,7 @@ the two corrections above.
 - The typed workspace identity question (one `WorkspaceRef` type vs
   per-component wrappers) is ANSWERED by the convention: per-component
   wrappers, because they name subcomponents. A shared identity TYPE may still
-  be wanted for `agentrepl.v1` requests (stage 3), where nothing is drawn.
+  be wanted for `zettel.v1` requests (stage 3), where nothing is drawn.
 
 ### `frontend.v1/sidebar.proto`: daemon-resolved, global, view-only; `revision`/`boot_id` gone; `RosterSection` shared
 
@@ -6630,8 +6630,8 @@ the two corrections above.
   already opens.
 - FILE CONTENTS — VIEW ONLY. The user chose AGAINST the orchestrator's
   recommendation (view + events per figma→idl). The superseded record's
-  "a request type is `agentrepl`, never `frontend`" (drawn/called) STANDS,
-  unreopened: sidebar clicks are `agentrepl.v1` requests with plain fields.
+  "a request type is `zettel`, never `frontend`" (drawn/called) STANDS,
+  unreopened: sidebar clicks are `zettel.v1` requests with plain fields.
   Recorded so the figma→idl "events in the same file" reading is not
   re-proposed for the other components: in this tree, events are called,
   not drawn.
@@ -6652,7 +6652,7 @@ the two corrections above.
   third face" sentence is gone. Arm set unchanged (26 empty arms); `none`
   re-described as "registered, no session ever created".
 - Kept, marked for stage 3a: `nav_dir` and `folded` — UI preference the
-  daemon holds only if an `agentrepl.v1` verb tells it; else deleted or made
+  daemon holds only if an `zettel.v1` verb tells it; else deleted or made
   webview-local there.
 
 **Why, in the user's terms.** "Looks good", with the `RosterSection` reuse.
@@ -6664,7 +6664,7 @@ for the frontend."
 **Consequences.**
 
 - `frontend.v1` sidebar messages now flow in exactly ONE direction, daemon →
-  webapp; the old inbound `agentrepl.v1` import of `sidebar.proto` for
+  webapp; the old inbound `zettel.v1` import of `sidebar.proto` for
   `PublishWorkspaceRosterRequest.roster` never returns.
 - The webapp's `rosterFromFrame` staleness check on `revision`/`boot_id`, the
   elisp publisher and the daemon roster retainer are deleted in the wave.
@@ -6679,7 +6679,7 @@ for the frontend."
 
 **Decided (stage 2, `sidebar.proto`, above any shape).** `WorkspaceRoster`
 becomes a daemon-RESOLVED `frontend.v1` view. Emacs's contribution collapses
-to commands over `agentrepl.v1` — in the user's words, "Emacs only needs to
+to commands over `zettel.v1` — in the user's words, "Emacs only needs to
 REGISTER a workspace (subsequently the daemon tracks the information like
 parentage, dir, etc.), and to SELECT a workspace (when the user switches tabs
 in Emacs) … two separate messages passed along two separate RPCs, like
@@ -7068,7 +7068,7 @@ banners, every message VERBATIM, into:
 `frontend/v1/feed.proto` now imports the four body files it actually
 references (`agent`, `detached_work`, `tool_call`, `user`)
 instead of `message.proto`, which it did not use. Every package except the
-deliberately empty `agentrepl.v1` compiles.
+deliberately empty `zettel.v1` compiles.
 
 **Why, in the user's terms.** "The message.proto that contains the message +
 payload arm, but the arm implementations themselves are in dedicated files —
@@ -7208,19 +7208,19 @@ increment.
 **Verified.** `protoc` compiles `conversation/v1/*.proto` after the fold.
 Nothing outside `conversation.v1` referenced `MessageAuthor` or its arms.
 
-### `agentrepl.v1` starts from a clean slate: every RPC and every `endpoint_*.proto` is deleted
+### `zettel.v1` starts from a clean slate: every RPC and every `endpoint_*.proto` is deleted
 
-**What changed.** All 34 `endpoint_*.proto` files under `src/agentrepl/v1/`
-are deleted, and `service AgentRepl` is emptied to `{}`. `service.proto`
+**What changed.** All 34 `endpoint_*.proto` files under `src/zettel/v1/`
+are deleted, and `service Zettel` is emptied to `{}`. `service.proto`
 survives as the file the RPCs will be re-added to, one at a time, each with
 its own `endpoint_<snake_case_method>.proto`. `shared.proto` is NOT deleted:
-it is the only `agentrepl.v1` file anything outside the package imports
+it is the only `zettel.v1` file anything outside the package imports
 (`frontend/v1/footer.proto` reads it for `MergeStatus`, `MergeDequeueOffer`,
 `HibernationDetail`), and its fate is decided at the `frontend.v1` footer step
-and the `agentrepl.v1` conventions step, not by this deletion.
+and the `zettel.v1` conventions step, not by this deletion.
 
 **Why, in the user's terms.** We are going to end up nuking a lot of
-`agentrepl.v1` RPCs and their `endpoint_*` files anyway; what is there now is
+`zettel.v1` RPCs and their `endpoint_*` files anyway; what is there now is
 so far removed from what we want to land that it is better to start from
 scratch than to confuse ourselves with preexisting junk.
 
@@ -7230,7 +7230,7 @@ scratch than to confuse ourselves with preexisting junk.
   automatically carried forward: the "no paint attestation on this service"
   invariant, the `request_id`/`workspace`/`client_id` envelope-field
   semantics, and the protojson-on-the-wire note. Each re-enters at the
-  `agentrepl.v1` conventions sub-stage as its own question. None is settled
+  `zettel.v1` conventions sub-stage as its own question. None is settled
   by having once been written.
 - The 34 deleted files were the ONLY spelling of the per-method error arms
   (`Refusal*` messages derived from daemon handlers, per the superseded
@@ -7563,7 +7563,7 @@ knowledge lives — the daemon never asks "is Emacs focused."
   no_transport}. The vendor's phone push is independent of our local
   presentation; the input's "proactive" literal is not carried (a constant
   is not a fact).
-- agentrepl.v1 `WatchHostWorkspaceResponse` becomes a push oneof: the
+- zettel.v1 `WatchHostWorkspaceResponse` becomes a push oneof: the
   whole-state `host` arm as before, plus the `notification` EVENT arm
   {text, at_ms}. EMACS OWNS PRESENTATION POLICY (stated at the arm):
   unfocused → OS notification whose click raises the frame and selects the
@@ -7809,7 +7809,7 @@ ruling owed. Findings absorbed at the orchestrator: the binding regen had
 dropped proto/gen/go's hand-written go.mod/go.sum (restored);
 protoc-gen-connect-go joins the Makefile's go target, because
 protoc-gen-go emits message types only and NOTHING could serve the three
-Connect services — agentreplv1connect/shimv1connect/storev1connect
+Connect services — zettelv1connect/shimv1connect/storev1connect
 handler interfaces now generate.
 
 ### SubmitPrompt gains its FIRST refusal arm: merge-in-flight is an ERROR, never a hold

@@ -17,8 +17,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/testenv"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/testenv"
 )
 
 // GoProfile is the file a Go test binary writes its CPU profile to, in its

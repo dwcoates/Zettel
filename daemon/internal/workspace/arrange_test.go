@@ -7,12 +7,12 @@ import (
 	"slices"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/wsm"
 )
 
 func subsectionID(id string) *ids.SubsectionID {
@@ -163,7 +163,7 @@ func TestAnUnknownSubsectionRefusalNamesTheSubsection(t *testing.T) {
 
 	// Assert
 	refusal := asRefusal(t, err, ArmUnknownSubsection)
-	ref, ok := refusal.Fields["subsection"].(*agentreplv1.SubsectionRef)
+	ref, ok := refusal.Fields["subsection"].(*zettelv1.SubsectionRef)
 	if !ok || ref.GetId() != "sub-gone" {
 		t.Fatalf("refusal fields = %v, want the subsection ref sub-gone", refusal.Fields)
 	}

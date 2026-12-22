@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/bringup"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/shimclient"
+	"zettel/internal/bringup"
+	"zettel/internal/dlog"
+	"zettel/internal/shimclient"
 )
 
 // A START IN FLIGHT WHEN ITS WORKSPACE IS HANDED OVER serves nothing: the

@@ -3,7 +3,7 @@ package handler
 // testsupport_test.go — the suite's shared arrangement.
 //
 // NOTHING HERE TOUCHES A VENDOR. Every test drives decoded records through the
-// pure conversion layer; AGENT_REPL_FORBID_VENDOR_CALLS is exported so a
+// pure conversion layer; ZETTEL_FORBID_VENDOR_CALLS is exported so a
 // regression that reached for one would fail loudly rather than run.
 
 import (
@@ -16,14 +16,14 @@ import (
 	"strings"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-claude-sidecar/internal/logging"
-	"agentrepl/shim-claude-sidecar/internal/tail"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/tail"
 )
 
 func TestMain(m *testing.M) {
-	if err := os.Setenv("AGENT_REPL_FORBID_VENDOR_CALLS", "1"); err != nil {
+	if err := os.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1"); err != nil {
 		panic(err)
 	}
 	// The verbose helper is exercised too: a verbose-only log statement that
@@ -87,7 +87,7 @@ func projectsRoot(t *testing.T) string {
 	return filepath.Join(repoModuleRoot(t), "testdata", "projects")
 }
 
-// repoModuleRoot walks up to modules/app/agent-repl, which holds both testdata
+// repoModuleRoot walks up to modules/app/zettel, which holds both testdata
 // and projects.
 func repoModuleRoot(t *testing.T) string {
 	t.Helper()
@@ -105,7 +105,7 @@ func repoModuleRoot(t *testing.T) string {
 		}
 		dir = parent
 	}
-	t.Fatalf("could not locate modules/app/agent-repl from %s", dir)
+	t.Fatalf("could not locate modules/app/zettel from %s", dir)
 	return ""
 }
 

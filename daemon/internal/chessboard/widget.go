@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // THE WIDGET BUILD. cee-webapp and this daemon both serve the widget from the
@@ -42,7 +42,7 @@ const (
 )
 
 // widgetStampFile is the stamp a build leaves beside its output.
-const widgetStampFile = ".agent-repl-build-stamp"
+const widgetStampFile = ".zettel-build-stamp"
 
 // widgetInputs are what a widget build reads, relative to the CEE CLI
 // directory: single files, and directories read whole. The lockfile and the

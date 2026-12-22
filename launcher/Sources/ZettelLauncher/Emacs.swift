@@ -1,7 +1,7 @@
 import Foundation
 
 /// The Info.plist key under which bin/build-launcher.sh bakes the path of the
-/// Emacs app agent-repl's installer pins (requirements.json, the `emacs`
+/// Emacs app Zettel's installer pins (requirements.json, the `emacs`
 /// entry's install.source.darwin.app) into Zettel.app.
 public let emacsApplicationKey = "ZettelEmacsApplication"
 
@@ -15,9 +15,9 @@ public struct EmacsApplicationError: Error, Equatable, CustomStringConvertible {
 /// NEVER RESOLVED BY BUNDLE ID: every Emacs build is `org.gnu.Emacs`, and
 /// LaunchServices answered a build without xwidgets
 /// (Emacs-30.2-noxwidgets.app) among a machine's eleven, so each banner click
-/// launched that Emacs, which loaded agent-repl and could not host its gui
+/// launched that Emacs, which loaded Zettel and could not host its gui
 /// (2026-12-15, elisp.frontend.editor-cannot-host-gui). The pinned path names
-/// the one app agent-repl runs in, and opening it activates that app when it
+/// the one app Zettel runs in, and opening it activates that app when it
 /// already runs.
 public func emacsApplication(info: [String: Any]?) throws -> URL {
     guard let path = info?[emacsApplicationKey] as? String, !path.isEmpty else {

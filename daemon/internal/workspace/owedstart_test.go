@@ -7,14 +7,14 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/headless"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/headless"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // wantSummarizer is the cold gate's default compaction choice.
@@ -48,7 +48,7 @@ func TestDefaultSummarizerAnswerIsTheDefaultSummarizersCompaction(t *testing.T) 
 	got := defaultSummarizerAnswer()
 
 	// Assert.
-	want := &agentreplv1.AnswerColdGateCompact{Model: wantSummarizer.GetModel(), Scope: wantSummarizer.GetScope()}
+	want := &zettelv1.AnswerColdGateCompact{Model: wantSummarizer.GetModel(), Scope: wantSummarizer.GetScope()}
 	if !proto.Equal(got, want) {
 		t.Fatalf("defaultSummarizerAnswer() = %v, want %v", got, want)
 	}

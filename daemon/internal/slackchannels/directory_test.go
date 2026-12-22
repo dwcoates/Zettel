@@ -10,9 +10,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // awaitBound bounds a test's wait for a read it started to be recorded. The
@@ -32,11 +32,11 @@ type fakeReads struct {
 }
 
 type readAnswer struct {
-	channels []*agentreplv1.SlackChannel
+	channels []*zettelv1.SlackChannel
 	err      error
 }
 
-func (f *fakeReads) read(ctx context.Context) ([]*agentreplv1.SlackChannel, error) {
+func (f *fakeReads) read(ctx context.Context) ([]*zettelv1.SlackChannel, error) {
 	f.mu.Lock()
 	f.calls++
 	answer := f.answers[0]
@@ -76,9 +76,9 @@ func (c *fakeClock) advance(d time.Duration) {
 	c.now = c.now.Add(d)
 }
 
-func channel(id, name string) *agentreplv1.SlackChannel {
-	return &agentreplv1.SlackChannel{Id: id, Name: name, Visibility: &agentreplv1.SlackChannel_PublicChannel{
-		PublicChannel: &agentreplv1.SlackChannelPublic{},
+func channel(id, name string) *zettelv1.SlackChannel {
+	return &zettelv1.SlackChannel{Id: id, Name: name, Visibility: &zettelv1.SlackChannel_PublicChannel{
+		PublicChannel: &zettelv1.SlackChannelPublic{},
 	}}
 }
 
@@ -138,7 +138,7 @@ func (f *fixture) awaitReads(t *testing.T, n int) []dlog.Record {
 
 func TestNewRefusesMissingDeps(t *testing.T) {
 	full := Deps{
-		Read:     func(context.Context) ([]*agentreplv1.SlackChannel, error) { return nil, nil },
+		Read:     func(context.Context) ([]*zettelv1.SlackChannel, error) { return nil, nil },
 		Now:      time.Now,
 		Life:     context.Background(),
 		Log:      dlog.NewTestLogger(),
@@ -173,7 +173,7 @@ func TestNewRefusesMissingDeps(t *testing.T) {
 
 func TestFirstAskIsPendingAndStartsARead(t *testing.T) {
 	// Arrange.
-	f := newFixture(t, readAnswer{channels: []*agentreplv1.SlackChannel{channel("C1", "general")}})
+	f := newFixture(t, readAnswer{channels: []*zettelv1.SlackChannel{channel("C1", "general")}})
 	f.reads.gate = make(chan struct{})
 
 	// Act.
@@ -189,7 +189,7 @@ func TestFirstAskIsPendingAndStartsARead(t *testing.T) {
 
 func TestAskAfterAReadAnswersTheChannels(t *testing.T) {
 	// Arrange.
-	want := []*agentreplv1.SlackChannel{channel("C1", "general"), channel("C2", "random")}
+	want := []*zettelv1.SlackChannel{channel("C1", "general"), channel("C2", "random")}
 	f := newFixture(t, readAnswer{channels: want})
 	f.dir.Response()
 	records := f.awaitReads(t, 1)
@@ -212,7 +212,7 @@ func TestAskAfterAReadAnswersTheChannels(t *testing.T) {
 
 func TestOnlyOneReadRunsAtATime(t *testing.T) {
 	// Arrange.
-	f := newFixture(t, readAnswer{channels: []*agentreplv1.SlackChannel{channel("C1", "general")}})
+	f := newFixture(t, readAnswer{channels: []*zettelv1.SlackChannel{channel("C1", "general")}})
 	f.reads.gate = make(chan struct{})
 
 	// Act.
@@ -231,8 +231,8 @@ func TestOnlyOneReadRunsAtATime(t *testing.T) {
 func TestAListMaxAgeOldIsReadAgain(t *testing.T) {
 	// Arrange.
 	f := newFixture(t,
-		readAnswer{channels: []*agentreplv1.SlackChannel{channel("C1", "general")}},
-		readAnswer{channels: []*agentreplv1.SlackChannel{channel("C1", "general"), channel("C3", "new")}})
+		readAnswer{channels: []*zettelv1.SlackChannel{channel("C1", "general")}},
+		readAnswer{channels: []*zettelv1.SlackChannel{channel("C1", "general"), channel("C3", "new")}})
 	f.dir.Response()
 	f.awaitReads(t, 1)
 	f.clock.advance(MaxAge - time.Second)
@@ -310,7 +310,7 @@ func failFirstReads(n int, err error) []readAnswer {
 	for range n {
 		answers = append(answers, readAnswer{err: err})
 	}
-	return append(answers, readAnswer{channels: []*agentreplv1.SlackChannel{channel("C1", "general")}})
+	return append(answers, readAnswer{channels: []*zettelv1.SlackChannel{channel("C1", "general")}})
 }
 
 func TestAFailingReadWithNoListBacksOff(t *testing.T) {

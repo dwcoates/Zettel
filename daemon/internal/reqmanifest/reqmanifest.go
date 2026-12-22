@@ -1,4 +1,4 @@
-// Package reqmanifest reads the shape of agent-repl's requirements manifests
+// Package reqmanifest reads the shape of Zettel's requirements manifests
 // that the daemon and its harness share: the root manifest (requirements.json
 // at the module root) and the manifests it includes, as bin/requirements.sh
 // loads them. Every reader of a manifest in the daemon reads it through

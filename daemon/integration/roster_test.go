@@ -3,16 +3,16 @@
 package integration
 
 import (
-	"agentrepl/protohelpers/oneofarm"
-	"agentrepl/protohelpers/rosterwalk"
 	"testing"
+	"zettel/protohelpers/oneofarm"
+	"zettel/protohelpers/rosterwalk"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 
 	"connectrpc.com/connect"
 )
@@ -119,8 +119,8 @@ func TestSettingAPriorityMovesTheWorkspaceSecondToLast(t *testing.T) {
 
 	// Act: b takes a priority nobody else has, so it lands second-to-last
 	// among the others.
-	setPriority(t, d, b, &agentreplv1.WorkspacePriority{
-		Level: &agentreplv1.WorkspacePriority_P05{P05: &agentreplv1.WorkspacePriorityP05{}},
+	setPriority(t, d, b, &zettelv1.WorkspacePriority{
+		Level: &zettelv1.WorkspacePriority_P05{P05: &zettelv1.WorkspacePriorityP05{}},
 	})
 
 	// Assert.
@@ -131,7 +131,7 @@ func TestSettingAPriorityMovesTheWorkspaceSecondToLast(t *testing.T) {
 }
 
 // arrange sends one ArrangeSidebar change and requires its success.
-func arrange(t *testing.T, d *harness.Daemon, req *agentreplv1.ArrangeSidebarRequest) *agentreplv1.ArrangeSidebarSuccess {
+func arrange(t *testing.T, d *harness.Daemon, req *zettelv1.ArrangeSidebarRequest) *zettelv1.ArrangeSidebarSuccess {
 	t.Helper()
 	resp, err := d.Client().ArrangeSidebar(d.Ctx(), connect.NewRequest(req))
 	if err != nil || resp.Msg.GetSuccess() == nil {
@@ -155,19 +155,19 @@ func TestASubsectionMovedBeforeAWorkspaceIsRefusedAndTheRowsStayFirst(t *testing
 	for _, open := range rosterwalk.OpenRows(first.GetWorkspaces()) {
 		refs[open.GetRow().GetWorkspace().GetWorkspace().GetId()] = open.GetRow().GetWorkspace().GetWorkspace()
 	}
-	created := arrange(t, d, &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_CreateSubsection{
-		CreateSubsection: &agentreplv1.ArrangeCreateSubsection{Repository: spaceKey(first.GetWorkspaces().GetRepository().GetSpaces()[0]), Name: "foo"}}}).GetCreated()
-	arrange(t, d, &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_PlaceWorkspace{
-		PlaceWorkspace: &agentreplv1.ArrangePlaceWorkspace{
+	created := arrange(t, d, &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_CreateSubsection{
+		CreateSubsection: &zettelv1.ArrangeCreateSubsection{Repository: spaceKey(first.GetWorkspaces().GetRepository().GetSpaces()[0]), Name: "foo"}}}).GetCreated()
+	arrange(t, d, &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_PlaceWorkspace{
+		PlaceWorkspace: &zettelv1.ArrangePlaceWorkspace{
 			Workspace: refs[order[3]],
-			Into:      &agentreplv1.ArrangePlaceWorkspace_Subsection{Subsection: created},
-			At:        &agentreplv1.ArrangePlaceWorkspace_End{End: &agentreplv1.ArrangeEnd{}},
+			Into:      &zettelv1.ArrangePlaceWorkspace_Subsection{Subsection: created},
+			At:        &zettelv1.ArrangePlaceWorkspace_End{End: &zettelv1.ArrangeEnd{}},
 		}}})
 
 	// Act: the subsection, dragged onto the second workspace's line.
-	resp, err := d.Client().ArrangeSidebar(d.Ctx(), connect.NewRequest(&agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_MoveSubsection{
-		MoveSubsection: &agentreplv1.ArrangeMoveSubsection{Subsection: created,
-			To: &agentreplv1.ArrangeMoveSubsection_BeforeWorkspace{BeforeWorkspace: refs[order[1]]}}}}))
+	resp, err := d.Client().ArrangeSidebar(d.Ctx(), connect.NewRequest(&zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_MoveSubsection{
+		MoveSubsection: &zettelv1.ArrangeMoveSubsection{Subsection: created,
+			To: &zettelv1.ArrangeMoveSubsection_BeforeWorkspace{BeforeWorkspace: refs[order[1]]}}}}))
 
 	// Assert: refused on its arm, and the repository's own rows still stand
 	// above the subsection, on the sidebar and on the tab bar.
@@ -195,20 +195,20 @@ func TestFoldingASubsectionFoldsItsWorkspacesTabs(t *testing.T) {
 	// a fold, and this test folds an idle one.
 	harness.OpenAndStart(t, d, b)
 	first := awaitRoster(t, d, roster, "two tabs", func(r *frontendv1.RosterPush) bool { return len(tabBarIDs(r)) == 2 })
-	created := arrange(t, d, &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_CreateSubsection{
-		CreateSubsection: &agentreplv1.ArrangeCreateSubsection{Repository: spaceKey(first.GetWorkspaces().GetRepository().GetSpaces()[0]), Name: "later"}}}).GetCreated()
-	arrange(t, d, &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_PlaceWorkspace{
-		PlaceWorkspace: &agentreplv1.ArrangePlaceWorkspace{
+	created := arrange(t, d, &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_CreateSubsection{
+		CreateSubsection: &zettelv1.ArrangeCreateSubsection{Repository: spaceKey(first.GetWorkspaces().GetRepository().GetSpaces()[0]), Name: "later"}}}).GetCreated()
+	arrange(t, d, &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_PlaceWorkspace{
+		PlaceWorkspace: &zettelv1.ArrangePlaceWorkspace{
 			Workspace: b,
-			Into:      &agentreplv1.ArrangePlaceWorkspace_Subsection{Subsection: created},
-			At:        &agentreplv1.ArrangePlaceWorkspace_End{End: &agentreplv1.ArrangeEnd{}},
+			Into:      &zettelv1.ArrangePlaceWorkspace_Subsection{Subsection: created},
+			At:        &zettelv1.ArrangePlaceWorkspace_End{End: &zettelv1.ArrangeEnd{}},
 		}}})
 
 	// Act.
-	resp, err := d.Client().UpdateSidebarView(d.Ctx(), connect.NewRequest(&agentreplv1.UpdateSidebarViewRequest{
-		Change: &agentreplv1.UpdateSidebarViewRequest_FoldSection{FoldSection: &agentreplv1.SidebarViewFoldSection{
-			Section: &agentreplv1.SidebarViewFoldSection_Space{Space: &workspacev1.WorkspaceRef{Id: created.GetId()}},
-			Fold:    &agentreplv1.SidebarViewFoldSection_Collapse{Collapse: &agentreplv1.SidebarViewCollapse{}},
+	resp, err := d.Client().UpdateSidebarView(d.Ctx(), connect.NewRequest(&zettelv1.UpdateSidebarViewRequest{
+		Change: &zettelv1.UpdateSidebarViewRequest_FoldSection{FoldSection: &zettelv1.SidebarViewFoldSection{
+			Section: &zettelv1.SidebarViewFoldSection_Space{Space: &workspacev1.WorkspaceRef{Id: created.GetId()}},
+			Fold:    &zettelv1.SidebarViewFoldSection_Collapse{Collapse: &zettelv1.SidebarViewCollapse{}},
 		}}}))
 
 	// Assert: the subsection is collapsed and b's tab folded, a numbered 1.

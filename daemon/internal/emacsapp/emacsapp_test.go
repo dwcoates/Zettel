@@ -10,7 +10,7 @@ import (
 const manifestWithApp = `{"requirements": [
   {"id": "git", "kind": "program", "command": "git"},
   {"id": "release", "kind": "download", "install": {"source": "https://example.invalid/release.zip"}},
-  {"id": "agent-repld-on-path", "kind": "command_link", "source": {"repo": "bin/agent-repld"}},
+  {"id": "zettel-on-path", "kind": "command_link", "source": {"repo": "bin/zettel"}},
   {"id": "emacs", "kind": "emacs", "command": "emacs", "install": {"source": {
     "repo": "https://github.com/dwcoates/zettel-emacs.git",
     "darwin": {"app": "/Applications/Zettel Emacs.app"},

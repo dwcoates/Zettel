@@ -321,7 +321,7 @@ interface Waiting {
    * ONE place a wait leaves the standing set on the wire, so a second ending
    * (a delivery that completes after `expire()` already gave the wait up) is
    * seen and never stated. `superseded` is a wait a newer failure of the same
-   * agent replaced while it stood (see {@link NetworkResume.enqueue}); the
+   * Zettelaced while it stood (see {@link NetworkResume.enqueue}); the
    * session stream has no arm for it, so it is recorded and never stated.
    */
   ended?: WaitEnd["case"] | "superseded";

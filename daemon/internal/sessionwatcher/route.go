@@ -3,17 +3,17 @@ package sessionwatcher
 import (
 	"time"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/contextcut"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/promptorigin"
-	"agent-repld/internal/wsm"
+	"zettel/internal/contextcut"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/promptorigin"
+	"zettel/internal/wsm"
 )
 
 // ---- the session's standing stream ----
@@ -229,7 +229,7 @@ func (w *watcher) routeSessionUpdateArmLocked(update *conversationv1.SessionUpda
 		w.sinks.Footer.OnSessionUpdate(w.ws, update)
 
 	case *conversationv1.SessionUpdate_VendorErrorRetry:
-		// THE SCHEDULE OF AGENT-REPL'S RETRY OF A FAILED TURN is the footer's
+		// THE SCHEDULE OF ZETTEL'S RETRY OF A FAILED TURN is the footer's
 		// to draw (its countdown) and to read (a scheduled retry holds no
 		// prompt, footer.Resolver.VendorBlock), and the feed's for one fact: a
 		// promised retry abandoned draws the failure the feed withheld for it
@@ -1138,7 +1138,7 @@ func (w *watcher) routeUpdateLocked(agent *conversationv1.AgentId, update *conve
 	case update.GetApiError() != nil:
 		w.log.Debug("daemon.sessionwatcher.routing_decision", "selected a session routing branch: case update.GetApiError() != nil", dlog.Context{"function": "routeUpdateLocked", "branch": "case update.GetApiError() != nil"})
 		// INFO, NOT WARN: the vendor's own request failed and the vendor
-		// retries it; nobody in agent-repl can act on it, and the feed, the
+		// retries it; nobody in Zettel can act on it, and the feed, the
 		// footer and the sidebar draw it for the user (AGENTS.md, levels).
 		w.log.Info("daemon.sessionwatcher.api_error", "a vendor request failed mid-turn", dlog.Context{
 			"agent_id": agent.GetValue(), "message": update.GetApiError().GetMessage(),
@@ -2295,9 +2295,9 @@ func ActivityToolName(act *conversationv1.AgentActivity) string {
 	}
 }
 
-// ShowChessBoardToolName is agent-repl's own board tool as the agent names
-// it, pinned across languages by proto/vocab/agent-repl-tools.json.
-const ShowChessBoardToolName = "mcp__agent-repl__show_chess_board"
+// ShowChessBoardToolName is Zettel's own board tool as the agent names
+// it, pinned across languages by proto/vocab/zettel-tools.json.
+const ShowChessBoardToolName = "mcp__zettel__show_chess_board"
 
 // mcpToolName is the tool an MCP call named, from whichever of its frames
 // carried it. A progress beat names none.

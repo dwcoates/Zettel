@@ -1,6 +1,6 @@
 # Shared expensive setup (Option C): which tests can pay for their setup once
 
-Workspace `test-shared-setup-lzb`, child of `agent-repl-test-slimming`, 2026-10-14.
+Workspace `test-shared-setup-lzb`, child of `zettel-test-slimming`, 2026-10-14.
 
 This is an INVESTIGATION. No test was deleted, moved or merged. Every proposal below is
 **semantically judged and unconfirmed**. It becomes confirmed only once test-redundancy-measure's
@@ -36,7 +36,7 @@ not on master when this report was written.
 
 ## Method
 
-- **Timing history.** `~/.cache/agent-repl/test-history.ramdisk-io-default.json` was used only to rank tests.
+- **Timing history.** `~/.cache/zettel/test-history.ramdisk-io-default.json` was used only to rank tests.
   - Its `item:` values are each test's wall time inside a full run.
 - **Solo costs.** Throwaway `zz_probe_scratch_test.go` files, never committed and deleted after each run.
   - Each was run once, through `bin/background.sh`, at targeted granularity.
@@ -89,7 +89,7 @@ Ten of the costliest tests and eight random tests with a median history time, ru
 - **Production-bound waits, a separate lever already routed to the owner:**
   - `TestSecondDaemonOnTheSameStateRootRefusesToBoot`: 12.8s solo.
     - It waits the whole `daemonaddr.ClaimWaitBound` (12.32s).
-    - `harness.ClaimRefusalTimeout` is defined at `~/.config/doom-worktrees/test-shared-setup-lzb/modules/app/agent-repl/daemon/integration/harness/daemon.go:122`.
+    - `harness.ClaimRefusalTimeout` is defined at `~/.config/doom-worktrees/test-shared-setup-lzb/modules/app/zettel/daemon/integration/harness/daemon.go:122`.
   - One subtest of `TestAColdStartedDaemonHandsOverTheSessionsItBroughtUp`: 15.8s solo.
 - **No fixed poll interval dominated any sampled test.**
 
@@ -103,7 +103,7 @@ Ten of the costliest tests and eight random tests with a median history time, ru
   - `buildMockShim` runs under `mockShimOnce`: `npm run ensure-deps`, the esbuild bundle and the fake-store build.
   - That cost is paid once per testrun chunk process that runs a shard, and history books it to that chunk's first row.
   - `overhead:sidecar:integration` is recorded as 0, so the planner cannot see the cost.
-  - Side finding: the e2e package's `sharePrebuilt` (`~/.config/doom-worktrees/test-shared-setup-lzb/modules/app/agent-repl/testrun/internal/suites/gopkg.go`) is the existing fix shape.
+  - Side finding: the e2e package's `sharePrebuilt` (`~/.config/doom-worktrees/test-shared-setup-lzb/modules/app/zettel/testrun/internal/suites/gopkg.go`) is the existing fix shape.
     - It builds once in the build unit and points every chunk at the result.
     - It loses no coverage.
     - Contingent: the shards are slated to become unit-level golden checks (test-tier-audit-integration), so this matters only if some survive.
@@ -114,7 +114,7 @@ Ten of the costliest tests and eight random tests with a median history time, ru
 - **webapp integration:** `feed-kinds` has 418 cases in 14.5s solo, and `refusals` has 364 cases in 15.1s. Each case costs 35-40ms. There is no cluster worth its loss of isolation.
 - **ERT:** the integration files already share ONE fake daemon per suite run, through the AGENTS.md section "ONE fake daemon serves a whole suite run". The unit files have no expensive fixture.
 - **e2e-emacs:** 66 `TestEmacs*` funcs.
-  - Each scenario costs about 2.6 slot-seconds (78s on 2 slots, `~/.config/doom-worktrees/test-shared-setup-lzb/modules/app/agent-repl/e2e/EMACS-LAYER-SPEC.md`).
+  - Each scenario costs about 2.6 slot-seconds (78s on 2 slots, `~/.config/doom-worktrees/test-shared-setup-lzb/modules/app/zettel/e2e/EMACS-LAYER-SPEC.md`).
   - None of the 6 KEEP rows share an act, because the launcher-argv test uses `coldStartWorld` and proof of life uses `NewEmacsWorld`.
   - See conditional cluster C-E1 below.
 
@@ -159,7 +159,7 @@ Common to every e2e cluster:
   - `TestConverterRecoveryClosesTheDegradedWindow`, which declares `daemon.health.open_fault`;
   - `TestBubbleRefusedNotDeliverable`, which declares `daemon.promptqueue.deliver`;
   - `TestApiRateLimitedCarriesTheVendorWait`, which declares `faApiErrorWarnings`.
-- **Why a condition:** `harness.Daemon.ExpectWarnings` (`~/.config/doom-worktrees/test-shared-setup-lzb/modules/app/agent-repl/daemon/integration/harness/logs.go:387`) widens the sweep for the WHOLE daemon.
+- **Why a condition:** `harness.Daemon.ExpectWarnings` (`~/.config/doom-worktrees/test-shared-setup-lzb/modules/app/zettel/daemon/integration/harness/logs.go:387`) widens the sweep for the WHOLE daemon.
   - In a shared `World`, one case's declared warning would license the same warning from every other case. That is a coverage loss.
   - They join K1 only once the harness has `ExpectWarningsFor(ws, ...)`, which matches the operation AND the record's workspace.
   - Ruling, 2026-10-14: `ExpectWarningsFor(ws, ...)` is approved in principle, as a structural improvement on its own.
@@ -254,7 +254,7 @@ Common to every e2e cluster:
 
 Reconcile these with test-tier-audit-integration before acting on them, because its report was not committed when this one was written.
 
-- **D1, one act with several observers (`~/.config/doom-worktrees/test-shared-setup-lzb/modules/app/agent-repl/daemon/integration/merge_test.go`):**
+- **D1, one act with several observers (`~/.config/doom-worktrees/test-shared-setup-lzb/modules/app/zettel/daemon/integration/merge_test.go`):**
   - `TestTheTestGatePassingSettlesTheTestsTab`, `TestALandedMergeProducesSuccessFooterRosterAndRemovesTheWorktree` and `TestALandedMergeRaisesOnlyItsQueuedAndLandedBanners` perform the byte-identical act:
     - `mergeCleanRepo`;
     - the script exits 0 with `daemon: passed in 1s`;
@@ -315,7 +315,7 @@ The saving in every e2e cluster comes from building fewer `World`s, not from hav
 
 ### Where the rules conflict today
 
-- **`modules/app/agent-repl/AGENTS.md`, via write-tests:** "one edge case per test".
+- **`modules/app/zettel/AGENTS.md`, via write-tests:** "one edge case per test".
   - The same rule is in `~/.config/doom-worktrees/test-shared-setup-lzb/CLAUDE.md:112` ("One test per edge case -- no test should cover more than one edge case"), `daemon/AGENTS.md:2225` and `lisp/AGENTS.md:249`.
 - **`skills/write-tests/SKILL.md`, "Changes that LOOK faster and are refused":** "Sharing mutable state across tests to save setup: hides order-dependent failures; isolation is the contract."
 
@@ -329,7 +329,7 @@ The saving in every e2e cluster comes from building fewer `World`s, not from hav
 
 > - Sharing state that more than one case READS or CHANGES: hides order-dependent failures. Sharing an expensive fixture in which every case owns its own slice is allowed, under AGENTS.md "A case may share an expensive fixture, never a slice another case reads".
 
-**3.** Add a new section to `modules/app/agent-repl/AGENTS.md`, after "ONE fake daemon serves a whole suite run":
+**3.** Add a new section to `modules/app/zettel/AGENTS.md`, after "ONE fake daemon serves a whole suite run":
 
 > ### A case may share an expensive fixture, never a slice another case reads
 >

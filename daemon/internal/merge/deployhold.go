@@ -5,15 +5,15 @@ import (
 	"fmt"
 	"path/filepath"
 
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/lifecycleconfig"
+	"zettel/internal/dlog"
+	"zettel/internal/lifecycleconfig"
 )
 
-// A repository's DEPLOY HOLD (agentrepl.v1.UpdateDeployHold) skips its
+// A repository's DEPLOY HOLD (zettel.v1.UpdateDeployHold) skips its
 // deploys' deploy hook while their pre- and post-deploy stages run as they do:
-// for agent-repl, merges keep landing on master and the runtime is not
+// for Zettel, merges keep landing on master and the runtime is not
 // redeployed, so a hand-deployed build (a profiling build) is kept. It is
 // DURABLE and per repository (wsm's merge_queue_repos), read at each deploy
 // stage rather than cached, so a successor answers the hold its predecessor
@@ -133,8 +133,8 @@ func (o *orchestrator) ReleaseDeploys(ctx context.Context, scope RepositoryScope
 }
 
 // runReleasedScript runs a repository's script deploy hook once for the
-// deploys its hold skipped, with no owner: AGENT_REPL_CALLING_WORKSPACE and
-// AGENT_REPL_DEPLOY_LEDGER are unset, so a script that calls back into the
+// deploys its hold skipped, with no owner: ZETTEL_CALLING_WORKSPACE and
+// ZETTEL_DEPLOY_LEDGER are unset, so a script that calls back into the
 // daemon names no deploy.
 func (o *orchestrator) runReleasedScript(ctx context.Context, repoDir string, script *repoconfigv1.HookScript, release DeployRelease, fields dlog.Context) DeployRelease {
 	log := o.deps.Log.Global()

@@ -33,9 +33,9 @@ Each entry says what was decided, why, and what it departs from.
   version would change every binary's hash on every landing and bounce every
   service for nothing.
 - Decided:
-  - `agentrepl_build_info{program, build}` carries the content hash only.
+  - `zettel_build_info{program, build}` carries the content hash only.
   - The daemon resolves its checkout's version itself and exposes
-    `agentrepl_deployed_version_info{version}`:
+    `zettel_deployed_version_info{version}`:
     - the greatest version tag on HEAD (`0.129.0`), or, when HEAD carries
       none, the greatest reachable one with HEAD as semver build metadata
       (`0.129.0+0123456789ab`);
@@ -56,7 +56,7 @@ Each entry says what was decided, why, and what it departs from.
 ## 4. The shared package lives in the shared logging module
 
 - Plan said: a new module beside `agent-shim/logging/go`.
-- Decided: `agentrepl/logging/metrics`, a package inside that module.
+- Decided: `zettel/logging/metrics`, a package inside that module.
 - Why: the deploy's staleness pathspecs (`bin/lib-deploy-stamp.sh`) and the
   build's pre-flight (`bin/build-frontend.sh` `require_go_source_dirs`)
   already cover `agent-shim/logging/` for every Go runtime, and the module
@@ -78,17 +78,17 @@ Each entry says what was decided, why, and what it departs from.
   in a program's version output, and `victoria-metrics -version` begins with
   its build date (`victoria-metrics-20260925-134715-tags-v1.153.0`), so any
   minimum would always pass. A check that cannot fail is worse than none.
-- Its log goes to `~/.cache/agent-repl/log/victoriametrics.log` through
+- Its log goes to `~/.cache/zettel/log/victoriametrics.log` through
   launchd's standard out and error. launchd does not rotate it; VictoriaMetrics
   logs little at its default level, but the file is unbounded.
 - Verified against the real v1.153.0 binary (outside the repo, in a temporary
-  directory): the `%{AGENT_REPL_METRICS_ROOT}` placeholder resolves, the file
+  directory): the `%{ZETTEL_METRICS_ROOT}` placeholder resolves, the file
   targets are discovered, and a scraped series is queryable. That run found
   the target files' `program` label colliding with the build info's own
   (`exported_program`), so targets now carry `instance` alone.
 - Not done on the owner's machine: installing VictoriaMetrics and loading the
   service. Both are outside the repository; `bin/requirements.sh install` (or
-  `/install-agent-repl`) does them.
+  `/install-zettel`) does them.
 
 ## 6. Vendor bytes are not counted yet: the owner's call
 
@@ -112,13 +112,13 @@ Each entry says what was decided, why, and what it departs from.
 ## 7. The profile tool keeps its own 2-second sampler
 
 - Plan said: the process collector replaces the `ps` sampler in
-  `bin/profile-agent-repl.sh`.
+  `bin/profile-zettel.sh`.
 - Decided: both stay, each for its own question.
   - The profile session samples every 2 seconds for its 30-minute window
     and ranks individual processes, every WebKit process on the host
     included (its report tells the reader to close Safari for a clean
     reading). The metrics sample every 15 seconds, forever, and fold
-    processes into agent-repl's groups (a shim and its tools by workspace,
+    processes into Zettel's groups (a shim and its tools by workspace,
     only Emacs's WebKit).
   - Reading the daemon's `/metrics` every 2 seconds instead would make the
     profile depend on the metrics surface being on, and a profile taken on a
@@ -134,7 +134,7 @@ Each entry says what was decided, why, and what it departs from.
   as a reporter.
 - Every latency whose end Emacs sees is today measured elsewhere: a switch
   is measured by the page from the instant Emacs hands it
-  (`agent-repl-webhost-note-switch`), and Emacs's CPU and memory come from
+  (`zettel-workspace-webhost-note-switch`), and Emacs's CPU and memory come from
   the daemon's process collector. So no Emacs encoder for the rpc was
   written; the first Emacs-measured latency adds one to `lisp/rpc.el`.
 
@@ -173,7 +173,7 @@ Each entry says what was decided, why, and what it departs from.
   `handover_transfer`) feed one histogram per phase without a `workspace`
   label, so a regression is read across every workspace at once and a
   closed workspace leaves no histogram behind.
-- Which workspace was slow is `agentrepl_workspace_restart_last_seconds`, the
+- Which workspace was slow is `zettel_workspace_restart_last_seconds`, the
   latest duration of each phase per workspace, deleted when the workspace
   leaves the registry.
 
@@ -187,7 +187,7 @@ Each entry says what was decided, why, and what it departs from.
   a program wrote one series, while every counter starts from zero with its
   process. A restart was visible only when a counter went down.
 - Decided: every target also carries `run`, the process's pid and start
-  instant (`agentrepl/logging/metrics.Run`). Each run starts its own series
+  instant (`zettel/logging/metrics.Run`). Each run starts its own series
   from zero, which is exactly what `increase_pure` reads, and a version is
   joined to the series of its own run (`on(run)`).
 - Cost: a program's series are minted again at each of its restarts, mostly
@@ -226,7 +226,7 @@ Each entry says what was decided, why, and what it departs from.
   (expecting each webview it was pushed to). A stream nothing expected (a
   switch, a page opened later) is not timed.
 - The time every workspace took to come back is the slowest workspace's,
-  the largest `agentrepl_workspace_restart_last_seconds` of the restart, so no
+  the largest `zettel_workspace_restart_last_seconds` of the restart, so no
   separate "all connected" series exists to disagree with it. The skill's
   `--restarts` prints the mean, p50, p90 and p99 of every phase.
 - Not timed: an elisp reload (Emacs keeps its streams across it, so there is
@@ -237,7 +237,7 @@ Each entry says what was decided, why, and what it departs from.
 
 - Found 2026-10-20: between 15:17 and 15:40 UTC, 37 to 87 daemon runs
   reported at once and their shim counts summed to 2,523. They were e2e
-  scenario daemons: Emacs passed them `agent-repl-daemon-metrics-root`'s
+  scenario daemons: Emacs passed them `zettel-workspace-daemon-metrics-root`'s
   default, the live root, so each advertised itself in the live targets
   directory (the store then scraped it instead of the person's daemon) and
   pushed its last values into the live history at exit.
@@ -303,8 +303,8 @@ Each entry says what was decided, why, and what it departs from.
   - `service_restart` for the holder, learn, tests, persistent-wifi,
     watcher, login, chess board, news digest and launcher, which only the
     store and the sidecar had.
-  - `agentrepl_deploy_mediator_activity_seconds` (`testing`, `fixing`,
-    `landing`) and `agentrepl_deploy_hold_seconds`.
+  - `zettel_deploy_mediator_activity_seconds` (`testing`, `fixing`,
+    `landing`) and `zettel_deploy_hold_seconds`.
 - `build` is timed from the build's own start. It was timed from the deploy's
   commit before, so it included the glue now in `setup`; a deploy's `build`
   from before this change reads longer than its after, by the setup.
@@ -320,7 +320,7 @@ Each entry says what was decided, why, and what it departs from.
 - An escalation is not its own activity. The check's record keeps no
   instant for the escalation (adding one is a schema migration of the
   merge queue's repository row), so the time the queue waits on the user is
-  the `escalated` rows of `agentrepl_deploy_remediation_chain_seconds`, whose
+  the `escalated` rows of `zettel_deploy_remediation_chain_seconds`, whose
   chain ends when the user releases the queue.
 - The queue's hold for a deploy is two existing series, each from its own
   start: the deploying merge step (landing teardown to the check's end) and

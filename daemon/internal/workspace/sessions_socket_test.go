@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/health"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/shimsocket"
-	"agent-repld/internal/wsm"
+	"zettel/internal/health"
+	"zettel/internal/sessionlock"
+	"zettel/internal/shimsocket"
+	"zettel/internal/wsm"
 )
 
 // TestStartAdoptsASurvivorTheSocketReachesWhenTheLockReadsFree pins the run-9

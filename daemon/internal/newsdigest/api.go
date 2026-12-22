@@ -33,14 +33,14 @@ import (
 	"sync"
 	"time"
 
-	newsdigestv1 "agentrepl/proto/newsdigest/v1"
+	newsdigestv1 "zettel/proto/newsdigest/v1"
 
-	"agent-repld/internal/clock"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/headless"
-	store "agent-repld/internal/newsdigeststore"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/sweepguard"
+	"zettel/internal/clock"
+	"zettel/internal/dlog"
+	"zettel/internal/headless"
+	store "zettel/internal/newsdigeststore"
+	"zettel/internal/publish"
+	"zettel/internal/sweepguard"
 )
 
 // The records this package writes.
@@ -59,7 +59,7 @@ const (
 // EnvStartDelay names the TEST knob that replaces DefaultStartDelay (a Go
 // duration). The harness states it beyond any test's lifetime for every
 // daemon it starts, so no test daemon's schedule ever reaches a source.
-const EnvStartDelay = "AGENT_REPL_NEWS_DIGEST_START_DELAY"
+const EnvStartDelay = "ZETTEL_NEWS_DIGEST_START_DELAY"
 
 // Production windows.
 const (

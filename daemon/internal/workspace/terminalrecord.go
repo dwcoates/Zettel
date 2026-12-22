@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/shimlife"
+	"zettel/internal/wsm"
 )
 
 // THE LIVE-SHIM INVARIANT: A WORKSPACE WHOSE SHIM IS LIVE IN THE FLEET CARRIES

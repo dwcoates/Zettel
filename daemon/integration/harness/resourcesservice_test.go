@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"agent-repld/integration/fakegit"
+	"zettel/integration/fakegit"
 )
 
 func TestTheResourcesSocketIsASiblingOfTheStateRoot(t *testing.T) {
@@ -30,19 +30,19 @@ func TestTwoStateRootsUnderOneParentGetTwoResourcesSockets(t *testing.T) {
 
 func TestTheResourceManagersEnvironment(t *testing.T) {
 	d := &Daemon{StateDir: "/tmp/w/state", LockDir: "/tmp/w/locks", Git: &GitWorld{StateFile: "/tmp/w/git.json"}}
-	extra := []string{"AGENT_REPL_WORKTREE_REAP_EVERY=200ms", "HOME=/from/the/test"}
+	extra := []string{"ZETTEL_WORKTREE_REAP_EVERY=200ms", "HOME=/from/the/test"}
 	env := resourcesEnv(d, "/tmp/w/home", "/tmp/w/bin", extra)
 	tests := []struct {
 		name   string
 		assert func(t *testing.T)
 	}{
 		{name: "it runs over the daemon's state root", assert: func(t *testing.T) {
-			if !slices.Contains(env, "AGENT_REPL_STATE_DIR=/tmp/w/state") {
+			if !slices.Contains(env, "ZETTEL_STATE_DIR=/tmp/w/state") {
 				t.Fatalf("env %v names no state root", env)
 			}
 		}},
 		{name: "its build report and sweep locks go to the daemons' lock directory", assert: func(t *testing.T) {
-			if !slices.Contains(env, "AGENT_REPL_LOCK_DIR=/tmp/w/locks") {
+			if !slices.Contains(env, "ZETTEL_LOCK_DIR=/tmp/w/locks") {
 				t.Fatalf("env %v names no lock directory", env)
 			}
 		}},
@@ -57,7 +57,7 @@ func TestTheResourceManagersEnvironment(t *testing.T) {
 			}
 		}},
 		{name: "the test's knobs reach the service", assert: func(t *testing.T) {
-			if !slices.Contains(env, "AGENT_REPL_WORKTREE_REAP_EVERY=200ms") {
+			if !slices.Contains(env, "ZETTEL_WORKTREE_REAP_EVERY=200ms") {
 				t.Fatalf("env %v carries no knob of the test's", env)
 			}
 		}},

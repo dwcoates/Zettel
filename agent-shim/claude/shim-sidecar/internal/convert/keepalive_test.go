@@ -28,7 +28,7 @@ func kaLine(t *testing.T, fields map[string]any) string {
 	return string(out)
 }
 
-// kaPrompt is a prompt agent-repl submitted, opening the turn `promptID`.
+// kaPrompt is a prompt Zettel submitted, opening the turn `promptID`.
 func kaPrompt(t *testing.T, uuid, parent, promptID, text string) string {
 	t.Helper()
 	fields := map[string]any{

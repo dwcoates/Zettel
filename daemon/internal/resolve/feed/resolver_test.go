@@ -8,18 +8,18 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/commandcatalog"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lockwatch"
-	"agent-repld/internal/paint"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/wsm"
+	"zettel/internal/commandcatalog"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
+	"zettel/internal/lockwatch"
+	"zettel/internal/paint"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/wsm"
 )
 
 // ---- the harness ----
@@ -1063,7 +1063,7 @@ type testReader string
 
 // openPage opens a reader's page, failing the test on a refusal. The reader
 // then holds the page's rows, and holds nothing when it served none.
-func (h *harness) openPage(feed feedid.Feed, reader testReader) (*frontendv1.FeedPage, *agentreplv1.FeedWatchToken) {
+func (h *harness) openPage(feed feedid.Feed, reader testReader) (*frontendv1.FeedPage, *zettelv1.FeedWatchToken) {
 	h.t.Helper()
 	page, token, _, err := h.resolver.OpenPage(context.Background(), testWorkspace, feed)
 	if err != nil {

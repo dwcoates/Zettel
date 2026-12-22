@@ -1,8 +1,6 @@
 package rollout
 
 import (
-	"agent-repld/internal/creategate"
-	"agent-repld/internal/tempdirs/tempdirstest"
 	"context"
 	"errors"
 	"fmt"
@@ -11,24 +9,26 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zettel/internal/creategate"
+	"zettel/internal/tempdirs/tempdirstest"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/deployprogress"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/hotreload"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/restarttiming/restarttimingtest"
-	"agent-repld/internal/rostermirror"
-	"agent-repld/internal/rostermirror/rostermirrortest"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/internal/bounce"
+	"zettel/internal/deployprogress"
+	"zettel/internal/dlog"
+	"zettel/internal/hotreload"
+	"zettel/internal/ids"
+	"zettel/internal/restarttiming"
+	"zettel/internal/restarttiming/restarttimingtest"
+	"zettel/internal/rostermirror"
+	"zettel/internal/rostermirror/rostermirrortest"
+	"zettel/internal/sessionlock"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/shimclient"
+	"zettel/internal/wsm"
 )
 
 // instant is the fixed instant every test's arithmetic starts from: no test in
@@ -337,19 +337,19 @@ func (c *fakeSuccessor) Stop(context.Context) error {
 // fakeAnnouncer captures the WatchDaemon shutdown announcement.
 type fakeAnnouncer struct {
 	mu   sync.Mutex
-	sent []*agentreplv1.DaemonShutdownAnnounced
+	sent []*zettelv1.DaemonShutdownAnnounced
 }
 
-func (a *fakeAnnouncer) ShutdownAnnounced(push *agentreplv1.DaemonShutdownAnnounced) {
+func (a *fakeAnnouncer) ShutdownAnnounced(push *zettelv1.DaemonShutdownAnnounced) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.sent = append(a.sent, push)
 }
 
-func (a *fakeAnnouncer) Sent() []*agentreplv1.DaemonShutdownAnnounced {
+func (a *fakeAnnouncer) Sent() []*zettelv1.DaemonShutdownAnnounced {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return append([]*agentreplv1.DaemonShutdownAnnounced(nil), a.sent...)
+	return append([]*zettelv1.DaemonShutdownAnnounced(nil), a.sent...)
 }
 
 // pushCall is one recorded per-workspace push.
@@ -1600,7 +1600,7 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps)) *harness {
 		Merges:                h.merges,
 		Moves:                 h.moves,
 		QueuedCreates:         h.queuedCreates,
-		SelfExe:               filepath.Join(state, "agent-repld"),
+		SelfExe:               filepath.Join(state, "zettel"),
 		SelfAddress:           "127.0.0.1:7777",
 		Instance:              selfInstance,
 		StateDir:              state,

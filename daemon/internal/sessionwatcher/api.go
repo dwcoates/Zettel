@@ -10,20 +10,20 @@
 package sessionwatcher
 
 import (
-	"agent-repld/internal/clock"
 	"context"
 	"sort"
 	"time"
+	"zettel/internal/clock"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lockwatch"
-	"agent-repld/internal/proflabel"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/lockwatch"
+	"zettel/internal/proflabel"
+	"zettel/internal/shimclient"
+	"zettel/internal/wsm"
 )
 
 // LinkState is the daemon-to-shim hop of connectivity truth, as the watcher
@@ -285,7 +285,7 @@ type FeedSink interface {
 	OnHistoryPage(ws ids.WorkspaceID, agent *conversationv1.AgentId, page *conversationv1.HistoryPage)
 	// OnSessionStarted is the session's start: the model it runs (which a
 	// failed turn's outcome marker names), and the edge on which an
-	// agent-repl fault's marker learns the restart that followed it worked.
+	// Zettel fault's marker learns the restart that followed it worked.
 	OnSessionStarted(ws ids.WorkspaceID, started *conversationv1.SessionStarted)
 }
 
@@ -811,7 +811,7 @@ type Watcher interface {
 	AwaitTurnEnd(ctx context.Context, turn ids.TurnID) (TurnClose, error)
 	// AwaitTurnSettled blocks until the WORK the named turn was opened for
 	// ends, and reports how its last turn closed. It is AwaitTurnEnd for every
-	// turn but one that failed with a retry agent-repl promised
+	// turn but one that failed with a retry Zettel promised
 	// (conversation.v1.AgentFailure.retry_promised): that failure ends
 	// nothing, and the wait goes on to the turn that ends next on the session,
 	// which continues the work, or to the chain's abandonment

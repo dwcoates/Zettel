@@ -5,7 +5,7 @@ package integration
 import (
 	"testing"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // support_merge_test.go holds helpers shared only by this suite's newly added

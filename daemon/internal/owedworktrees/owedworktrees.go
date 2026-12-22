@@ -28,10 +28,10 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/standdown"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/standdown"
+	"zettel/internal/wsm"
 )
 
 // op is the operation every record of this package carries.

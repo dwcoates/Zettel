@@ -503,33 +503,33 @@ purpose).
   id>". Shim-synthesized session facts (diagnostics, context_usage) are
   never written to the store.
 - KEEP-ALIVE MARKER: every keep-alive prompt begins with the literal
-  `<!--agent-repl:keepalive-->`; the sidecar classifies that turn's records
+  `<!--zettel:keepalive-->`; the sidecar classifies that turn's records
   never-served until the next non-keep-alive prompt.
 - R9 default: main AgentId = the conversation's ORIGINAL vendor session id
   (the shim lead settles the final rule against real file behavior). R15:
   the shim's AgentPrompt row is the ONE served prompt; it is durably acked
   before the turn's first activity frame. /agents and /help never reach the
-  shim. The mock's spools go under `$AGENT_REPL_FAKE_SPOOL_ROOT` (default
+  shim. The mock's spools go under `$ZETTEL_FAKE_SPOOL_ROOT` (default
   /tmp/claude-<uid>) and transcripts under `$CLAUDE_CONFIG_DIR/projects/
   <cwd-slug>/`. The one-time real capture run is APPROVED; the project lead
   dispatches it when the harness is ready.
 
 - CROSS-SYSTEM PROCESS CONTRACTS (project lead, kickoff): one state root
-  `$AGENT_REPL_STATE_DIR` (default ~/.claude-emacs); the daemon binds ONE
+  `$ZETTEL_STATE_DIR` (default ~/.claude-emacs); the daemon binds ONE
   loopback TCP listener serving Connect (HTTP/1.1 + h2c, binary + JSON) and
   the webapp assets on one origin, writes `127.0.0.1:<port>` to
-  `$AGENT_REPL_STATE_DIR/daemon.addr` (atomic replace; removed on orderly
+  `$ZETTEL_STATE_DIR/daemon.addr` (atomic replace; removed on orderly
   exit; a joining successor writes it only after it owns every workspace);
   the webview URL is `http://<daemon.addr>/?workspace=<id>&dir=<dir>`
   (`&composer=1` only in dev mode); the shim is spawned as `node
   agent-shim/claude/shim/dist/main.js --listen <uds> --store-socket <uds>
-  --log-fd 3 [--fake]` with CLAUDE_CONFIG_DIR, AGENT_REPL_OWNED=1,
-  AGENT_REPL_STATE_DIR, SHIM_BUILD_SHA (tests add
-  AGENT_REPL_FORBID_VENDOR_CALLS=1), cwd = the workspace; session facts
+  --log-fd 3 [--fake]` with CLAUDE_CONFIG_DIR, ZETTEL_OWNED=1,
+  ZETTEL_STATE_DIR, SHIM_BUILD_SHA (tests add
+  ZETTEL_FORBID_VENDOR_CALLS=1), cwd = the workspace; session facts
   travel only in StartSession; readiness = the first healthy `diagnostics`
-  push on WatchSession; the store serves on ~/.cache/agent-repl/sock/
-  store.sock (tests: env AGENT_REPL_STORE_SOCKET, a flag beats it); kernel
-  locks live in ~/.cache/agent-repl/run/ — `workspace-<md5hex(symlink-resolved
+  push on WatchSession; the store serves on ~/.cache/zettel/sock/
+  store.sock (tests: env ZETTEL_STORE_SOCKET, a flag beats it); kernel
+  locks live in ~/.cache/zettel/run/ — `workspace-<md5hex(symlink-resolved
   abs dir)[:8]>.lock` (shim-held from StartSession to process death, per the
   2026-09-02 relay ruling below; the daemon probes ONLY this one,
   flock LOCK_EX|LOCK_NB) and `session-<vendor session id>.lock` (taken
@@ -627,7 +627,7 @@ The final rule, one case at a time:
 
 1. FRESH START. The shim pre-mints a uuid, passes it as `Options.sessionId`,
    and adopts it as the AgentId. It is persisted at
-   `$AGENT_REPL_STATE_DIR/shim/<workspace-key>/agent-id.json` (atomic replace,
+   `$ZETTEL_STATE_DIR/shim/<workspace-key>/agent-id.json` (atomic replace,
    `{original_vendor_session_id, workspace_key, minted_at_ms}`) BEFORE the
    query is created, so a crash between mint and first record still leaves the
    identity recoverable.
@@ -639,7 +639,7 @@ The final rule, one case at a time:
 
 3. ROTATION AND FORK. FILES ALONE DO NOT SUFFICE, so the shim writes the link
    they lack: one pointer file per rotated id at
-   `$AGENT_REPL_STATE_DIR/shim/<workspace-key>/vendor-id/<vendor-session-id>.json`
+   `$ZETTEL_STATE_DIR/shim/<workspace-key>/vendor-id/<vendor-session-id>.json`
    holding `{vendor_session_id, original_vendor_session_id, linked_at_ms}`.
    `engine/identity.ts:resolveOriginal(stateDir, workspaceKey, vendorSessionId)`
    is the file-plane reader: a rotated id answers from its link file, an
@@ -800,7 +800,7 @@ Five families joined the mocked vendor for the e2e suite. Each is a registered
 - StartTurnSuccess.page is the opening page (required; empty page ≠ absent).
 - UpdateAgent to a subagent with a prompt refuses `not_deliverable`; DetachForeground on a live, detachable unit that the SDK cannot detach refuses `unsupported` (never `not_detachable`).
 - AgentId minting rule is binding and in the proto comment: main = original vendor session id; subagent = spawning call's tool_use_id.
-- R9 settled as proposed: rotation/fork link file `$AGENT_REPL_STATE_DIR/shim/<workspace-key>/vendor-id/<vendor-id>.json` → {vendor_session_id, original_vendor_session_id, linked_at_ms}; absent file ⇒ the id is its own original.
+- R9 settled as proposed: rotation/fork link file `$ZETTEL_STATE_DIR/shim/<workspace-key>/vendor-id/<vendor-id>.json` → {vendor_session_id, original_vendor_session_id, linked_at_ms}; absent file ⇒ the id is its own original.
 - ReadAgentPage lines now carry pointers (StoreLineAt); placeholder marks go.
 - store.v1 WatchBashRun serves the sidecar-written bash rows; WatchBash serves a run from it when the shim did not write the run itself.
 - The detached-work announcement is a page line keyed `detached:<work id>`; the run's rows live in the lifecycle table only.
@@ -837,7 +837,7 @@ Adapt to protos ab7e681f2 / bindings c10714a41 (see PROTO-CHANGES.md):
 
 ## Landing 10 relay (2026-09-04)
 
-- No shim change: every landing-10 shape is a frontend/agentrepl relay of a
+- No shim change: every landing-10 shape is a frontend/zettel relay of a
   fact the shim already states (AgentSendMessageSuccess arms,
   AgentPermissionDenied.undecidable, SessionQueryDied.cause,
   SetSessionModelFailure.cold).

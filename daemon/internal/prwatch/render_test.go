@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // concluded is the head's CI run on H reaching the outcome RUNS make.

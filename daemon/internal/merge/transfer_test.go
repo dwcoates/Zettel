@@ -12,10 +12,10 @@ import (
 
 	"google.golang.org/protobuf/encoding/prototext"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // heldInGateForTransfer runs the harness's merge into its test gate and

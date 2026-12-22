@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# test-all.sh — run every agent-repl test suite from one command,
+# test-all.sh — run every Zettel test suite from one command,
 # spread across this host's cores.
 #
 # Usage:
@@ -9,10 +9,10 @@
 #   bin/test-all.sh --coverage
 #   bin/test-all.sh --suites webapp,build-frontend-harness
 #   bin/test-all.sh --selection REQUEST.pb [--events-fd N]
-#   AGENT_REPL_TEST_EVENTS_FILE=PATH bin/test-all.sh [--suites a,b]
+#   ZETTEL_TEST_EVENTS_FILE=PATH bin/test-all.sh [--suites a,b]
 #   bin/test-all.sh --redundancy REQUEST.pb
 #
-# The daemon is the one caller (agentrepl.v1.RunTests, RunRedundancy, and the
+# The daemon is the one caller (zettel.v1.RunTests, RunRedundancy, and the
 # merge queue's gate): bin/background.sh refuses a test run it did not start.
 # --redundancy runs `testrun redundancy` on a testrun.v1.RedundancyRequest
 # from the module root, inside the same git-state net.
@@ -26,7 +26,7 @@
 # the host),
 # longest chain first. How many chunks a suite is cut into
 # is chosen per run by simulating the schedule against this host's measured
-# timings (~/.cache/agent-repl/test-history.json). ../AGENTS.md has the whole
+# timings (~/.cache/zettel/test-history.json). ../AGENTS.md has the whole
 # model.
 #
 # The output contract: one "<suite>: starting" line followed by its
@@ -69,7 +69,7 @@
 # See testrun/internal/cli/run.go's "testrun run only STAGES --record".
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -78,14 +78,14 @@ set -euo pipefail
 # into a path of its own choosing: two agents that both chose
 # `<shared scratchpad>/testall.log` read each other's runs (2026-10-06, a
 # report that named suites the caller never selected). The directory is
-# <AGENT_REPL_TEST_LOG_ROOT>/<UTC timestamp>-<pid>; the newest
+# <ZETTEL_TEST_LOG_ROOT>/<UTC timestamp>-<pid>; the newest
 # TEST_LOG_KEEP runs are kept and older ones are removed as each run starts.
 #
 # The script runs itself once more as the logged run; the marker says which of
 # the two this is, and the logged run drops it at once so nothing it starts (a
 # harness running a copy of this script) inherits it.
-if [ -z "${AGENT_REPL_TEST_ALL_LOGGED:-}" ]; then
-    TEST_LOG_ROOT="${AGENT_REPL_TEST_LOG_ROOT:-/tmp/agent-repl-test-runs}"
+if [ -z "${ZETTEL_TEST_ALL_LOGGED:-}" ]; then
+    TEST_LOG_ROOT="${ZETTEL_TEST_LOG_ROOT:-/tmp/zettel-test-runs}"
     TEST_LOG_KEEP=100
     RUN_LOG_DIR="$TEST_LOG_ROOT/$(date -u +%Y%m%dT%H%M%SZ)-$$"
     mkdir -p "$RUN_LOG_DIR"
@@ -99,26 +99,26 @@ if [ -z "${AGENT_REPL_TEST_ALL_LOGGED:-}" ]; then
         rm -rf "${LOG_DIRS[$i]}"
     done
 
-    printf "[agent-repl-tests] this run's full log: %s\n" "$RUN_LOG" | tee -a "$RUN_LOG"
+    printf "[zettel-tests] this run's full log: %s\n" "$RUN_LOG" | tee -a "$RUN_LOG"
     set +e
-    # The runner is told its log (AGENT_REPL_TEST_RUN_LOG), so a run that falls
+    # The runner is told its log (ZETTEL_TEST_RUN_LOG), so a run that falls
     # back from its RAM disk names this file to the workspace that investigates.
-    AGENT_REPL_TEST_ALL_LOGGED=1 AGENT_REPL_TEST_RUN_LOG="$RUN_LOG" bash "${BASH_SOURCE[0]}" "$@" 2>&1 | tee -a "$RUN_LOG"
+    ZETTEL_TEST_ALL_LOGGED=1 ZETTEL_TEST_RUN_LOG="$RUN_LOG" bash "${BASH_SOURCE[0]}" "$@" 2>&1 | tee -a "$RUN_LOG"
     RUN_RC=${PIPESTATUS[0]}
     set -e
-    printf "[agent-repl-tests] exit %d; this run's full log: %s\n" "$RUN_RC" "$RUN_LOG" | tee -a "$RUN_LOG"
+    printf "[zettel-tests] exit %d; this run's full log: %s\n" "$RUN_RC" "$RUN_LOG" | tee -a "$RUN_LOG"
     exit "$RUN_RC"
 fi
-unset AGENT_REPL_TEST_ALL_LOGGED
+unset ZETTEL_TEST_ALL_LOGGED
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MODULE_ROOT="$(cd "$THIS_DIR/.." && pwd)"
 REPO_ROOT="$(cd "$MODULE_ROOT/../../.." && pwd)"
-RUN_TMP="$(mktemp -d "${TMPDIR:-/tmp}/agent-repl-test-all.XXXXXX")"
+RUN_TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-test-all.XXXXXX")"
 trap 'rm -rf "$RUN_TMP"' EXIT
 
 err() {
-    printf '[agent-repl-tests] ERROR: %s\n' "$*" >&2
+    printf '[zettel-tests] ERROR: %s\n' "$*" >&2
 }
 
 # RUNNER_UNAVAILABLE is the exit status of a run whose runner could not be
@@ -205,7 +205,7 @@ fi
 # not record never writes it.
 RECORD_OUT="$RUN_TMP/pending-record.json"
 
-# AGENT_REPL_TEST_EVENTS_FILE WRITES THE RUN'S EVENTS TO A FILE (the merge
+# ZETTEL_TEST_EVENTS_FILE WRITES THE RUN'S EVENTS TO A FILE (the merge
 # gate): the gate's run is relayed by the test service as lines alone, so the
 # typed testrun.v1.TestRunEvent stream, with every unit's per-test results and
 # inputs digest, is read from this file once the run ends. It is the runner's
@@ -214,11 +214,11 @@ RECORD_OUT="$RUN_TMP/pending-record.json"
 # always did; and it is unset before the runner starts, so a test that runs
 # this script itself never writes the gate's file.
 RUN_ARGS=("$@")
-if [ -n "${AGENT_REPL_TEST_EVENTS_FILE:-}" ]; then
-    exec 9>"$AGENT_REPL_TEST_EVENTS_FILE"
+if [ -n "${ZETTEL_TEST_EVENTS_FILE:-}" ]; then
+    exec 9>"$ZETTEL_TEST_EVENTS_FILE"
     RUN_ARGS+=(--events-fd 9)
 fi
-unset AGENT_REPL_TEST_EVENTS_FILE
+unset ZETTEL_TEST_EVENTS_FILE
 
 set +e
 "$REPO_ROOT/.claude/safe-test-run.sh" -- \

@@ -5,11 +5,11 @@ import { create } from "@bufbuild/protobuf";
 import {
   SetModelErrorSchema,
   SetModelResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_model_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_set_model_pb";
 import {
   SetDefaultModelErrorSchema,
   SetDefaultModelResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_default_model_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_set_default_model_pb";
 import { cascadedValue, inDocument } from "../stylesheet.js";
 import {
   AgentEffortLevel,

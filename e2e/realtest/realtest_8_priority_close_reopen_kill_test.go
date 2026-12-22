@@ -21,7 +21,7 @@ import (
 //   - PRIORITY REORDERS THE DRAWN TAB BAR. Two workspaces of this run's own are
 //     given priorities that contradict the order they are currently drawn in,
 //     and the DRAWN ORDER is asserted to have swapped, read out of
-//     `agent-repl-roster--tab-order`, the one list the bar is drawn from. The
+//     `zettel-workspace-roster--tab-order`, the one list the bar is drawn from. The
 //     stored `workspaces.priority` is checked first and separately, because
 //     "the verb did not land" and "it landed and the bar did not follow" send a
 //     reader to two different places.
@@ -91,7 +91,7 @@ import (
 //     `M-<n>`). Driving it by numeral here would make this test's outcome
 //     depend on which slot of the whole bar the run's workspace landed in,
 //     which is a fact about the owner's registry. The switch enters
-//     `agent-repl-switch-to-project`, the module's own command, through its own
+//     `zettel-workspace-switch-to-project`, the module's own command, through its own
 //     project-root argument, and the run then asserts the editor really is
 //     standing where it asked.
 //   - THE PRIORITY PICKER. `SPC j m p`'s chord is real and proven by its own
@@ -140,13 +140,13 @@ var (
 		Why: "the modify-workspace prefix; on its own it only opens that prefix",
 	}
 	// rt8PriorityKey is the `p` of `SPC j m p`, bound to
-	// `agent-repl-set-priority`.
+	// `zettel-workspace-set-priority`.
 	rt8PriorityKey = Chord{
 		Emacs: "p", Keycode: 35,
 		Why: "completes `SPC j m p`, which opens the priority picker",
 	}
 	// rt8CloseKey is the `d` of `SPC j d`, bound to
-	// `agent-repl-finish-workspace`.
+	// `zettel-workspace-finish-workspace`.
 	rt8CloseKey = Chord{
 		Emacs: "d", Keycode: 2,
 		Why: "completes `SPC j d`, which finishes the current workspace, asking whether its work was delivered or abandoned",
@@ -167,7 +167,7 @@ var (
 		{Emacs: "RET", Keycode: 36, Why: "answers the outcome question, finishing the workspace as abandoned"},
 	}
 	// rt8KillKey is the `x` of `SPC j x`, bound to
-	// `agent-repl-kill-workspace`, which ends the session alone: the
+	// `zettel-workspace-kill-workspace`, which ends the session alone: the
 	// workspace stays open with its tab.
 	rt8KillKey = Chord{
 		Emacs: "x", Keycode: 7,
@@ -498,7 +498,7 @@ func rt8AssertPriorityReordersTheBar(ctx context.Context, t *testing.T, client *
 }
 
 // rt8ProvePriorityChord presses `SPC j m p` as real key events and proves it
-// reached `agent-repl-set-priority` through the command's own "Priority: "
+// reached `zettel-workspace-set-priority` through the command's own "Priority: "
 // prompt, which no other command in the leader map raises.
 //
 // The editor is stood on the workspace first, because the command acts on the
@@ -517,7 +517,7 @@ func rt8ProvePriorityChord(ctx context.Context, t *testing.T, client *Client, dr
 // The workspace is named by the command's own optional argument, which exists
 // so a caller with a workspace in hand does not go through a picker, and only
 // the priority `completing-read` is answered. The label is one the picker
-// actually offers (`agent-repl-verbs-priority-levels`), because the read is a
+// actually offers (`zettel-workspace-verbs-priority-levels`), because the read is a
 // `require-match` and an invented candidate would be refused.
 func rt8SetPriority(ctx context.Context, t *testing.T, client *Client, ws rt8Named, label string) {
 	t.Helper()
@@ -528,7 +528,7 @@ func rt8SetPriority(ctx context.Context, t *testing.T, client *Client, ws rt8Nam
                (if (string-prefix-p "Priority:" prompt)
                    %q
                  (error "realtest: unexpected completing-read prompt %%S" prompt)))))
-    (agent-repl-set-priority %q))
+    (zettel-workspace-set-priority %q))
   t)`, label, ws.Name)
 	if _, err := client.Read(ctx, form); err != nil {
 		t.Fatalf("give the workspace %q priority %s through `SPC j m p`'s command: %v", ws.Name, label, err)
@@ -862,19 +862,19 @@ func rt8PressAct(ctx context.Context, t *testing.T, client *Client, driver *KeyD
 // realtest 4's subject rather than this one's. Worse, a numeral names a SLOT OF
 // THE WHOLE DRAWN BAR, so driving the selection that way would make this test's
 // outcome depend on where in the owner's registry the run's workspaces landed.
-// The switch enters `agent-repl-switch-to-project`, the module's own command,
+// The switch enters `zettel-workspace-switch-to-project`, the module's own command,
 // through its own project-root argument, and the run asserts afterwards that
 // the editor really is standing where it asked.
 func rt8StandOn(ctx context.Context, t *testing.T, client *Client, ws rt8Named) {
 	t.Helper()
 	if _, err := client.Read(ctx, fmt.Sprintf(
-		`(progn (agent-repl-switch-to-project %q) t)`, ws.Dir)); err != nil {
+		`(progn (zettel-workspace-switch-to-project %q) t)`, ws.Dir)); err != nil {
 		t.Fatalf("stand on the workspace %q at %s: %v", ws.Name, ws.Dir, err)
 	}
 
 	var current string
 	waitUntil(ctx, t, "the editor to be standing on "+ws.Name, wsActActCeiling, func() bool {
-		read, err := client.ReadString(ctx, `(or (agent-repl--ws-current-name) "")`)
+		read, err := client.ReadString(ctx, `(or (zettel-workspace--ws-current-name) "")`)
 		if err != nil {
 			return false
 		}

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // owedStartWorkDDL is the layout-123 addition: the work a queue-bypass switch

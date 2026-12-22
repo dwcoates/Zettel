@@ -6,22 +6,22 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/popuprelay"
+	"zettel/internal/dlog"
+	"zettel/internal/popuprelay"
 )
 
-func popupShow(sidebar, key string) *agentreplv1.SidebarPopupToPage {
-	return &agentreplv1.SidebarPopupToPage{Sidebar: &agentreplv1.SidebarPopupSidebar{Page: sidebar}, Change: &agentreplv1.SidebarPopupToPage_Show{Show: &agentreplv1.SidebarPopupShow{
+func popupShow(sidebar, key string) *zettelv1.SidebarPopupToPage {
+	return &zettelv1.SidebarPopupToPage{Sidebar: &zettelv1.SidebarPopupSidebar{Page: sidebar}, Change: &zettelv1.SidebarPopupToPage_Show{Show: &zettelv1.SidebarPopupShow{
 		Key: key, Revision: 1, Markup: "<div class=\"detail\"></div>",
-		RowLine: &agentreplv1.SidebarPopupRowLine{Top: 10, Bottom: 30},
+		RowLine: &zettelv1.SidebarPopupRowLine{Top: 10, Bottom: 30},
 	}}}
 }
 
-func popupPointerEntered(key string) *agentreplv1.SidebarPopupToSidebar {
-	return &agentreplv1.SidebarPopupToSidebar{Gesture: &agentreplv1.SidebarPopupToSidebar_Pointer{Pointer: &agentreplv1.SidebarPopupPointer{
-		Key: key, Crossing: &agentreplv1.SidebarPopupPointer_Entered{Entered: &agentreplv1.SidebarPopupPointerEntered{}},
+func popupPointerEntered(key string) *zettelv1.SidebarPopupToSidebar {
+	return &zettelv1.SidebarPopupToSidebar{Gesture: &zettelv1.SidebarPopupToSidebar_Pointer{Pointer: &zettelv1.SidebarPopupPointer{
+		Key: key, Crossing: &zettelv1.SidebarPopupPointer_Entered{Entered: &zettelv1.SidebarPopupPointerEntered{}},
 	}}}
 }
 
@@ -34,13 +34,13 @@ func TestRelaySidebarPopupReachesTheShownPage(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stream := attachPageStream(t, h, ctx, "page-1")
-	subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{
+	subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{
 		Page: "page-1", Subscription: "popups-1",
-		Request: &agentreplv1.SubscribePageRequest_SidebarPopups{SidebarPopups: &agentreplv1.WatchSidebarPopupsRequest{}},
+		Request: &zettelv1.SubscribePageRequest_SidebarPopups{SidebarPopups: &zettelv1.WatchSidebarPopupsRequest{}},
 	})
 
 	// Act.
-	resp, err := h.Client.RelaySidebarPopup(ctx, connect.NewRequest(&agentreplv1.RelaySidebarPopupRequest{
+	resp, err := h.Client.RelaySidebarPopup(ctx, connect.NewRequest(&zettelv1.RelaySidebarPopupRequest{
 		Change: popupShow("sidebar-1", "row:a"),
 	}))
 
@@ -71,7 +71,7 @@ func TestRelaySidebarPopupAnswersNoPage(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	resp, err := h.Client.RelaySidebarPopup(context.Background(), connect.NewRequest(&agentreplv1.RelaySidebarPopupRequest{
+	resp, err := h.Client.RelaySidebarPopup(context.Background(), connect.NewRequest(&zettelv1.RelaySidebarPopupRequest{
 		Change: popupShow("sidebar-1", "row:a"),
 	}))
 
@@ -89,17 +89,17 @@ func TestRelaySidebarPopupAnswersNoPage(t *testing.T) {
 func TestRelaySidebarPopupRefusesAMalformedRequest(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.RelaySidebarPopupRequest
+		req  *zettelv1.RelaySidebarPopupRequest
 	}{
-		{name: "no change", req: &agentreplv1.RelaySidebarPopupRequest{}},
-		{name: "a change naming no sidebar", req: &agentreplv1.RelaySidebarPopupRequest{Change: popupShow("", "row:a")}},
-		{name: "a show naming no popup", req: &agentreplv1.RelaySidebarPopupRequest{Change: popupShow("sidebar-1", "")}},
-		{name: "a hide naming no popup", req: &agentreplv1.RelaySidebarPopupRequest{Change: &agentreplv1.SidebarPopupToPage{
-			Sidebar: &agentreplv1.SidebarPopupSidebar{Page: "sidebar-1"},
-			Change:  &agentreplv1.SidebarPopupToPage_Hide{Hide: &agentreplv1.SidebarPopupHide{}},
+		{name: "no change", req: &zettelv1.RelaySidebarPopupRequest{}},
+		{name: "a change naming no sidebar", req: &zettelv1.RelaySidebarPopupRequest{Change: popupShow("", "row:a")}},
+		{name: "a show naming no popup", req: &zettelv1.RelaySidebarPopupRequest{Change: popupShow("sidebar-1", "")}},
+		{name: "a hide naming no popup", req: &zettelv1.RelaySidebarPopupRequest{Change: &zettelv1.SidebarPopupToPage{
+			Sidebar: &zettelv1.SidebarPopupSidebar{Page: "sidebar-1"},
+			Change:  &zettelv1.SidebarPopupToPage_Hide{Hide: &zettelv1.SidebarPopupHide{}},
 		}}},
-		{name: "a change of no arm", req: &agentreplv1.RelaySidebarPopupRequest{Change: &agentreplv1.SidebarPopupToPage{
-			Sidebar: &agentreplv1.SidebarPopupSidebar{Page: "sidebar-1"},
+		{name: "a change of no arm", req: &zettelv1.RelaySidebarPopupRequest{Change: &zettelv1.SidebarPopupToPage{
+			Sidebar: &zettelv1.SidebarPopupSidebar{Page: "sidebar-1"},
 		}}},
 	}
 	for _, tt := range tests {
@@ -127,16 +127,16 @@ func TestReplyToSidebarPopupReachesTheSidebar(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stream := attachPageStream(t, h, ctx, "sidebar-1")
-	subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{
+	subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{
 		Page: "sidebar-1", Subscription: "replies-1",
-		Request: &agentreplv1.SubscribePageRequest_SidebarPopupReplies{SidebarPopupReplies: &agentreplv1.WatchSidebarPopupRepliesRequest{
-			Sidebar: &agentreplv1.SidebarPopupSidebar{Page: "sidebar-1"},
+		Request: &zettelv1.SubscribePageRequest_SidebarPopupReplies{SidebarPopupReplies: &zettelv1.WatchSidebarPopupRepliesRequest{
+			Sidebar: &zettelv1.SidebarPopupSidebar{Page: "sidebar-1"},
 		}},
 	})
 
 	// Act.
-	resp, err := h.Client.ReplyToSidebarPopup(ctx, connect.NewRequest(&agentreplv1.ReplyToSidebarPopupRequest{
-		Sidebar: &agentreplv1.SidebarPopupSidebar{Page: "sidebar-1"}, Gesture: popupPointerEntered("row:a"),
+	resp, err := h.Client.ReplyToSidebarPopup(ctx, connect.NewRequest(&zettelv1.ReplyToSidebarPopupRequest{
+		Sidebar: &zettelv1.SidebarPopupSidebar{Page: "sidebar-1"}, Gesture: popupPointerEntered("row:a"),
 	}))
 
 	// Assert.
@@ -162,8 +162,8 @@ func TestReplyToSidebarPopupAnswersNoSidebar(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	resp, err := h.Client.ReplyToSidebarPopup(context.Background(), connect.NewRequest(&agentreplv1.ReplyToSidebarPopupRequest{
-		Sidebar: &agentreplv1.SidebarPopupSidebar{Page: "sidebar-1"}, Gesture: popupPointerEntered("row:a"),
+	resp, err := h.Client.ReplyToSidebarPopup(context.Background(), connect.NewRequest(&zettelv1.ReplyToSidebarPopupRequest{
+		Sidebar: &zettelv1.SidebarPopupSidebar{Page: "sidebar-1"}, Gesture: popupPointerEntered("row:a"),
 	}))
 
 	// Assert.
@@ -180,10 +180,10 @@ func TestReplyToSidebarPopupAnswersNoSidebar(t *testing.T) {
 func TestReplyToSidebarPopupRefusesAMalformedRequest(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.ReplyToSidebarPopupRequest
+		req  *zettelv1.ReplyToSidebarPopupRequest
 	}{
-		{name: "no sidebar", req: &agentreplv1.ReplyToSidebarPopupRequest{Gesture: popupPointerEntered("row:a")}},
-		{name: "no gesture", req: &agentreplv1.ReplyToSidebarPopupRequest{Sidebar: &agentreplv1.SidebarPopupSidebar{Page: "sidebar-1"}}},
+		{name: "no sidebar", req: &zettelv1.ReplyToSidebarPopupRequest{Gesture: popupPointerEntered("row:a")}},
+		{name: "no gesture", req: &zettelv1.ReplyToSidebarPopupRequest{Sidebar: &zettelv1.SidebarPopupSidebar{Page: "sidebar-1"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -208,15 +208,15 @@ func TestAPageThatSubscribesDrawsTheStandingPopup(t *testing.T) {
 	h := newHarness(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if _, err := h.Client.RelaySidebarPopup(ctx, connect.NewRequest(&agentreplv1.RelaySidebarPopupRequest{Change: popupShow("sidebar-1", "row:a")})); err != nil {
+	if _, err := h.Client.RelaySidebarPopup(ctx, connect.NewRequest(&zettelv1.RelaySidebarPopupRequest{Change: popupShow("sidebar-1", "row:a")})); err != nil {
 		t.Fatalf("RelaySidebarPopup: %v", err)
 	}
 	stream := attachPageStream(t, h, ctx, "page-1")
 
 	// Act.
-	subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{
+	subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{
 		Page: "page-1", Subscription: "popups-1",
-		Request: &agentreplv1.SubscribePageRequest_SidebarPopups{SidebarPopups: &agentreplv1.WatchSidebarPopupsRequest{}},
+		Request: &zettelv1.SubscribePageRequest_SidebarPopups{SidebarPopups: &zettelv1.WatchSidebarPopupsRequest{}},
 	})
 
 	// Assert.
@@ -238,9 +238,9 @@ func TestASidebarPopupRepliesSubscriptionNamingNoSidebarIsRefused(t *testing.T) 
 	attachPageStream(t, h, ctx, "sidebar-1")
 
 	// Act.
-	_, err := h.Client.SubscribePage(ctx, connect.NewRequest(&agentreplv1.SubscribePageRequest{
+	_, err := h.Client.SubscribePage(ctx, connect.NewRequest(&zettelv1.SubscribePageRequest{
 		Page: "sidebar-1", Subscription: "replies-1",
-		Request: &agentreplv1.SubscribePageRequest_SidebarPopupReplies{SidebarPopupReplies: &agentreplv1.WatchSidebarPopupRepliesRequest{}},
+		Request: &zettelv1.SubscribePageRequest_SidebarPopupReplies{SidebarPopupReplies: &zettelv1.WatchSidebarPopupRepliesRequest{}},
 	}))
 
 	// Assert.
@@ -256,13 +256,13 @@ type subscribedRelay struct {
 	subscribed chan struct{}
 }
 
-func (r subscribedRelay) WatchPopups() (<-chan *agentreplv1.SidebarPopupToPage, func()) {
+func (r subscribedRelay) WatchPopups() (<-chan *zettelv1.SidebarPopupToPage, func()) {
 	queue, release := r.Hub.WatchPopups()
 	r.subscribed <- struct{}{}
 	return queue, release
 }
 
-func (r subscribedRelay) WatchReplies(sidebar string) (<-chan *agentreplv1.SidebarPopupToSidebar, func()) {
+func (r subscribedRelay) WatchReplies(sidebar string) (<-chan *zettelv1.SidebarPopupToSidebar, func()) {
 	queue, release := r.Hub.WatchReplies(sidebar)
 	r.subscribed <- struct{}{}
 	return queue, release
@@ -276,7 +276,7 @@ func TestTheDedicatedSidebarPopupsStreamCarriesARelayedChange(t *testing.T) {
 	h := newHarness(t, func(d *Deps) { d.PopupRelay = relay })
 	ctx, cancel := context.WithTimeout(context.Background(), openBound)
 	defer cancel()
-	stream, err := h.Client.WatchSidebarPopups(ctx, connect.NewRequest(&agentreplv1.WatchSidebarPopupsRequest{}))
+	stream, err := h.Client.WatchSidebarPopups(ctx, connect.NewRequest(&zettelv1.WatchSidebarPopupsRequest{}))
 	if err != nil {
 		t.Fatalf("WatchSidebarPopups: %v", err)
 	}
@@ -287,7 +287,7 @@ func TestTheDedicatedSidebarPopupsStreamCarriesARelayedChange(t *testing.T) {
 	}
 
 	// Act.
-	resp, err := h.Client.RelaySidebarPopup(ctx, connect.NewRequest(&agentreplv1.RelaySidebarPopupRequest{Change: popupShow("sidebar-1", "row:a")}))
+	resp, err := h.Client.RelaySidebarPopup(ctx, connect.NewRequest(&zettelv1.RelaySidebarPopupRequest{Change: popupShow("sidebar-1", "row:a")}))
 
 	// Assert.
 	if err != nil || resp.Msg.GetSuccess().GetDelivered().GetPages() != 1 {
@@ -310,8 +310,8 @@ func TestTheDedicatedSidebarPopupRepliesStreamCarriesAGesture(t *testing.T) {
 	h := newHarness(t, func(d *Deps) { d.PopupRelay = relay })
 	ctx, cancel := context.WithTimeout(context.Background(), openBound)
 	defer cancel()
-	sidebar := &agentreplv1.SidebarPopupSidebar{Page: "sidebar-1"}
-	stream, err := h.Client.WatchSidebarPopupReplies(ctx, connect.NewRequest(&agentreplv1.WatchSidebarPopupRepliesRequest{Sidebar: sidebar}))
+	sidebar := &zettelv1.SidebarPopupSidebar{Page: "sidebar-1"}
+	stream, err := h.Client.WatchSidebarPopupReplies(ctx, connect.NewRequest(&zettelv1.WatchSidebarPopupRepliesRequest{Sidebar: sidebar}))
 	if err != nil {
 		t.Fatalf("WatchSidebarPopupReplies: %v", err)
 	}
@@ -322,7 +322,7 @@ func TestTheDedicatedSidebarPopupRepliesStreamCarriesAGesture(t *testing.T) {
 	}
 
 	// Act.
-	resp, err := h.Client.ReplyToSidebarPopup(ctx, connect.NewRequest(&agentreplv1.ReplyToSidebarPopupRequest{Sidebar: sidebar, Gesture: popupPointerEntered("row:a")}))
+	resp, err := h.Client.ReplyToSidebarPopup(ctx, connect.NewRequest(&zettelv1.ReplyToSidebarPopupRequest{Sidebar: sidebar, Gesture: popupPointerEntered("row:a")}))
 
 	// Assert.
 	if err != nil || resp.Msg.GetSuccess().GetDelivered() == nil {

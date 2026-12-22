@@ -3,7 +3,7 @@ package watchkeys
 import (
 	"testing"
 
-	"agent-repld/internal/slacklink"
+	"zettel/internal/slacklink"
 )
 
 func TestPullRequestKeyRoundTripsItsSpelling(t *testing.T) {

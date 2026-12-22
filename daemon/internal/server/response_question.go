@@ -7,17 +7,17 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/replyquote"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/publish"
+	"zettel/internal/replyquote"
+	"zettel/internal/resolve/feed"
+	"zettel/internal/workspace"
+	"zettel/internal/wsm"
 )
 
 const opResponseQuestion = "daemon.server.response_question"
@@ -85,13 +85,13 @@ func (q *responseQuestions) take(ws ids.WorkspaceID) (*frontendv1.FeedId, bool) 
 // See endpoint_ask_about_response.proto.
 func (s *server) AskAboutResponse(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AskAboutResponseRequest],
-) (*connect.Response[agentreplv1.AskAboutResponseResponse], error) {
+	req *connect.Request[zettelv1.AskAboutResponseRequest],
+) (*connect.Response[zettelv1.AskAboutResponseResponse], error) {
 	const rpc = "AskAboutResponse"
 	if err := validateAskAboutResponseRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.AskAboutResponseResponse{}
+	resp := &zettelv1.AskAboutResponseResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -105,25 +105,25 @@ func (s *server) AskAboutResponse(
 		}))
 	}
 	change := s.questions.toggle(ws, row)
-	success := &agentreplv1.AskAboutResponseSuccess{}
+	success := &zettelv1.AskAboutResponseSuccess{}
 	switch change {
 	case questionAsked, questionMoved:
-		success.State = &agentreplv1.AskAboutResponseSuccess_Asking{Asking: &agentreplv1.AskAboutResponseAsking{Row: row}}
+		success.State = &zettelv1.AskAboutResponseSuccess_Asking{Asking: &zettelv1.AskAboutResponseAsking{Row: row}}
 		s.publishQuestion(ws, row)
 	case questionWithdrawn:
-		success.State = &agentreplv1.AskAboutResponseSuccess_Withdrawn{Withdrawn: &agentreplv1.AskAboutResponseWithdrawn{}}
+		success.State = &zettelv1.AskAboutResponseSuccess_Withdrawn{Withdrawn: &zettelv1.AskAboutResponseWithdrawn{}}
 		s.publishQuestion(ws, nil)
 	}
 	s.questionChanged(subject.Log, ws, hostQuestionChangeOf(change))
 	subject.Log.Info(opResponseQuestion, "the question about a card was toggled", dlog.Context{
 		"row": row.GetValue(), "change": hostQuestionChangeName(hostQuestionChangeOf(change)),
 	})
-	resp.Result = &agentreplv1.AskAboutResponseResponse_Success{Success: success}
+	resp.Result = &zettelv1.AskAboutResponseResponse_Success{Success: success}
 	return connect.NewResponse(resp), nil
 }
 
 // validateAskAboutResponseRequest requires the workspace and the row.
-func validateAskAboutResponseRequest(req *agentreplv1.AskAboutResponseRequest) *connect.Error {
+func validateAskAboutResponseRequest(req *zettelv1.AskAboutResponseRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -159,17 +159,17 @@ func hostQuestionChangeName(change hostQuestionChange) string {
 }
 
 // hostQuestionPush is CHANGE as the host watch's push.
-func hostQuestionPush(change hostQuestionChange) *agentreplv1.HostWorkspaceResponseQuestion {
-	push := &agentreplv1.HostWorkspaceResponseQuestion{}
+func hostQuestionPush(change hostQuestionChange) *zettelv1.HostWorkspaceResponseQuestion {
+	push := &zettelv1.HostWorkspaceResponseQuestion{}
 	switch change {
 	case hostQuestionAsked:
-		push.Change = &agentreplv1.HostWorkspaceResponseQuestion_Asked{Asked: &agentreplv1.HostWorkspaceResponseQuestionAsked{}}
+		push.Change = &zettelv1.HostWorkspaceResponseQuestion_Asked{Asked: &zettelv1.HostWorkspaceResponseQuestionAsked{}}
 	case hostQuestionMoved:
-		push.Change = &agentreplv1.HostWorkspaceResponseQuestion_Moved{Moved: &agentreplv1.HostWorkspaceResponseQuestionMoved{}}
+		push.Change = &zettelv1.HostWorkspaceResponseQuestion_Moved{Moved: &zettelv1.HostWorkspaceResponseQuestionMoved{}}
 	case hostQuestionWithdrawn:
-		push.Change = &agentreplv1.HostWorkspaceResponseQuestion_Withdrawn{Withdrawn: &agentreplv1.HostWorkspaceResponseQuestionWithdrawn{}}
+		push.Change = &zettelv1.HostWorkspaceResponseQuestion_Withdrawn{Withdrawn: &zettelv1.HostWorkspaceResponseQuestionWithdrawn{}}
 	case hostQuestionTaken:
-		push.Change = &agentreplv1.HostWorkspaceResponseQuestion_Taken{Taken: &agentreplv1.HostWorkspaceResponseQuestionTaken{}}
+		push.Change = &zettelv1.HostWorkspaceResponseQuestion_Taken{Taken: &zettelv1.HostWorkspaceResponseQuestionTaken{}}
 	}
 	return push
 }
@@ -179,8 +179,8 @@ func hostQuestionPush(change hostQuestionChange) *agentreplv1.HostWorkspaceRespo
 // reconnect must not repeat.
 func (s *server) questionChanged(log dlog.Logger, ws ids.WorkspaceID, change hostQuestionChange) {
 	log.Debug(opResponseQuestion, "told the host how the question changed", dlog.Context{"change": hostQuestionChangeName(change)})
-	s.hostEventStream(ws).Emit(&agentreplv1.WatchHostWorkspaceResponse{
-		Push: &agentreplv1.WatchHostWorkspaceResponse_ResponseQuestion{ResponseQuestion: hostQuestionPush(change)},
+	s.hostEventStream(ws).Emit(&zettelv1.WatchHostWorkspaceResponse{
+		Push: &zettelv1.WatchHostWorkspaceResponse_ResponseQuestion{ResponseQuestion: hostQuestionPush(change)},
 	})
 }
 
@@ -214,10 +214,10 @@ func (s *server) responseQuestionTopic(ws ids.WorkspaceID) *publish.Topic[*front
 func (s *server) submitQuestion(
 	ctx context.Context,
 	subject resolved,
-	req *agentreplv1.SubmitPromptRequest,
-	resp *agentreplv1.SubmitPromptResponse,
+	req *zettelv1.SubmitPromptRequest,
+	resp *zettelv1.SubmitPromptResponse,
 	row *frontendv1.FeedId,
-) (*connect.Response[agentreplv1.SubmitPromptResponse], error) {
+) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
 	const rpc = "SubmitPrompt"
 	ws := subject.Record.ID
 	s.publishQuestion(ws, nil)
@@ -242,14 +242,14 @@ func (s *server) submitQuestion(
 	if answer.Refused != nil {
 		// THE ADDRESSEE'S REFUSAL IS THE ASKER'S: the question was for it, so
 		// the composer keeps the text exactly as that refusal says.
-		resp.Result = &agentreplv1.SubmitPromptResponse_Error{Error: answer.Refused}
+		resp.Result = &zettelv1.SubmitPromptResponse_Error{Error: answer.Refused}
 		return connect.NewResponse(resp), nil
 	}
 	subject.Log.Info(opResponseQuestion, "the prompt asks about a card; handed it to the workspace addressing the card", dlog.Context{
 		"row": row.GetValue(), "card": card.Arm, "recipient": string(recipient.ID), "recipient_name": recipient.Name,
 	})
-	resp.Result = &agentreplv1.SubmitPromptResponse_Success{Success: &agentreplv1.SubmitPromptSuccess{
-		Outcome: &agentreplv1.SubmitPromptSuccess_QuestionSent{QuestionSent: &agentreplv1.SubmitPromptQuestionSent{Row: row, Recipient: recipient.Name}},
+	resp.Result = &zettelv1.SubmitPromptResponse_Success{Success: &zettelv1.SubmitPromptSuccess{
+		Outcome: &zettelv1.SubmitPromptSuccess_QuestionSent{QuestionSent: &zettelv1.SubmitPromptQuestionSent{Row: row, Recipient: recipient.Name}},
 	}}
 	return connect.NewResponse(resp), nil
 }
@@ -281,7 +281,7 @@ func (s *server) questionStaysHere(ctx context.Context, subject resolved) (bool,
 // same quoted question an intake workspace would have been handed
 // (questionPrompt). A card gone since it was asked is refused as
 // submitQuestion refuses it.
-func (s *server) directQuestionSaid(subject resolved, req *agentreplv1.SubmitPromptRequest, row *frontendv1.FeedId) (*conversationv1.UserSaid, *refusal) {
+func (s *server) directQuestionSaid(subject resolved, req *zettelv1.SubmitPromptRequest, row *frontendv1.FeedId) (*conversationv1.UserSaid, *refusal) {
 	ws := subject.Record.ID
 	s.publishQuestion(ws, nil)
 	s.questionChanged(subject.Log, ws, hostQuestionTaken)
@@ -306,8 +306,8 @@ func (s *server) directQuestionSaid(subject resolved, req *agentreplv1.SubmitPro
 // `workspace prompt` meets and both feeds draw the send. The person pressed
 // `?`, so the send is the user's (as_user), and its key is derived from the
 // asker's, so a resent submission is not delivered twice.
-func (s *server) cardQuestionSend(subject resolved, req *agentreplv1.SubmitPromptRequest, question string) workspace.CardQuestionSend {
-	return func(ctx context.Context, to wsm.Workspace) (*agentreplv1.SubmitPromptError, error) {
+func (s *server) cardQuestionSend(subject resolved, req *zettelv1.SubmitPromptRequest, question string) workspace.CardQuestionSend {
+	return func(ctx context.Context, to wsm.Workspace) (*zettelv1.SubmitPromptError, error) {
 		resp, err := s.SubmitPrompt(ctx, connect.NewRequest(agentSentPrompt(to, subject.Record.Ref(), feed.SaidText(question), req.GetIdempotencyKey()+":card-question", true)))
 		if err != nil {
 			return nil, err

@@ -18,7 +18,7 @@ who delegated it to this workspace; it was designed autonomously.
   `daemon`, `webapp/src`, `lisp` and `testservice` for every retired message.
 - ASSUMPTION: Emacs sends no repository, subsection or children fold. Verified:
   `lisp/wire-verbs.el` encodes only the backlog, open and recently merged arms.
-- ASSUMPTION: no client calls `agentrepl.v1.FoldRepository` (its own file said
+- ASSUMPTION: no client calls `zettel.v1.FoldRepository` (its own file said
   so). Verified by grep.
 
 ## Iteration sequence
@@ -46,7 +46,7 @@ sweep.
   the repository key (the join key drags, the new-workspace control and the
   merge queue groups hand back) and the divergence hover. The subsection and
   one-shots arms carry the `RosterSubsectionKey` that
-  `agentrepl.v1.ArrangeSidebar` echoes back as `SubsectionRef` (stage 3 replaces
+  `zettel.v1.ArrangeSidebar` echoes back as `SubsectionRef` (stage 3 replaces
   that verb; until then the key is the lead's id, as stage 1 stores it).
 - Indentation is the decoration's to choose, and the contract states the one
   rule: a child stands one step in from its parent along a guide, except a
@@ -97,17 +97,17 @@ sweep.
 
 ### 5. One fold request, naming the lead
 
-- WHAT: `agentrepl.v1.SidebarViewFoldSection`'s `repository` and `subsection`
+- WHAT: `zettel.v1.SidebarViewFoldSection`'s `repository` and `subsection`
   arms are retired, and its `workspace` arm (field 12) is renamed `space`, the
   lead's `workspace.v1.WorkspaceRef`. `UpdateSidebarViewError` keeps only
-  `unknown_workspace`. `agentrepl.v1.FoldRepository` and its endpoint file are
+  `unknown_workspace`. `zettel.v1.FoldRepository` and its endpoint file are
   removed.
 - WHY: 2b.3 of the plan, and S2. Field 12 keeps its number, so the binary wire
   of a children fold is unchanged.
 
 ### 6. Sweep
 
-- `agentrepl/v1/subsection.proto` is still imported by
+- `zettel/v1/subsection.proto` is still imported by
   `endpoint_arrange_sidebar.proto` (stage 3's), so it stays.
 - `RosterRepoKey`, `RosterRepoDivergence`, `RosterSubsectionKey`,
   `RosterFoldHides`, `RosterOpenCount` and `RosterLabel` are each still named
@@ -152,10 +152,10 @@ sweep.
   `RosterSubsection` and its arms, `RosterOpenRows`, `RosterOpenHeader`) are
   restored, verbatim from the build before spaces, under a banner naming them
   that build's shape. `frontend.v1.RosterOpenRowChildrenExpanded.collapse`
-  (`collapsible`, `holds_current`) is restored. `agentrepl.v1.FoldRepository`
-  and its endpoint file are restored. `agentrepl.v1.SidebarViewFoldSection`'s
+  (`collapsible`, `holds_current`) is restored. `zettel.v1.FoldRepository`
+  and its endpoint file are restored. `zettel.v1.SidebarViewFoldSection`'s
   `repository` (1) and `subsection` (10) arms and
-  `agentrepl.v1.UpdateSidebarViewError`'s `unknown_repository` (1) and
+  `zettel.v1.UpdateSidebarViewError`'s `unknown_repository` (1) and
   `unknown_subsection` (3) arms are restored; `holds_current` (4) stays
   reserved, since no daemon that draws spaces refuses a collapse and the
   build before spaces decodes a response arm it never receives without harm.
@@ -227,7 +227,7 @@ sweep.
 
 - WHAT: everything entry 8 restored is removed again and reserved:
   `frontend.v1.RosterRepositoryView.sections` and its messages,
-  `RosterOpenRowChildrenExpanded.collapse`, `agentrepl.v1.FoldRepository`
+  `RosterOpenRowChildrenExpanded.collapse`, `zettel.v1.FoldRepository`
   and its endpoint file, `SidebarViewFoldSection`'s `repository` and
   `subsection` arms, and `UpdateSidebarViewError`'s `unknown_repository`
   and `unknown_subsection` arms. The daemon's projection

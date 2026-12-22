@@ -38,7 +38,7 @@ green every run, with no host-wide test locks (owner ruling 2026-10-14).
 1. The daemon-suite host flock removed (it serialized one run's own six
    daemon-harness processes).
 2. bin/suite-slot.sh retired; the merge gate no longer sets
-   AGENT_REPL_SUITE_PRIORITY.
+   ZETTEL_SUITE_PRIORITY.
 3. testrun sizes a run to NumCPU-3 slots.
 4. The exit's stream-end waits share the exit's grace as one deadline.
 5. shimclient.Died reads the shim's process state (P_WEXIT/SZOMB,
@@ -47,7 +47,7 @@ green every run, with no host-wide test locks (owner ruling 2026-10-14).
 7. The perf-tagged e2e files compile again; e2e is vetted under perf and
    realtest (roster VetTags).
 8. protohelpers/oneofarm replaces three hand-written WhichOneof readers.
-9. The perf baseline writer runs no git (AGENT_REPL_E2E_PERF_TIP).
+9. The perf baseline writer runs no git (ZETTEL_E2E_PERF_TIP).
 10. Failure artifacts live beside the run log (<run>/artifacts/), so a run
     no longer evicts its own.
 11. harness.TimedStep: every prebuild and TestMain setup step states its
@@ -110,9 +110,9 @@ Throttled-I/O artifacts (absent in all default-tier runs; verify after R1):
   - a source-scan test fails any integration directory that references
     another system's binary or tree (the mock rule, enforced).
 - R6 Build each program once per run: one prebuild unit per binary
-  (agent-repld, fakeshim, fake git, shim-store, shim-claude-sidecar,
+  (zettel, fakeshim, fake git, shim-store, shim-claude-sidecar,
   shim-lock, the shim bundle) that every suite consumes; today the
-  daemon-integration and e2e prebuilds both build agent-repld, fakeshim and
+  daemon-integration and e2e prebuilds both build zettel, fakeshim and
   git, and the sidecar suite builds the store again.
 - R7 The sidecar integration suite stops running the real store:
   - cursor-only tests move to the fake store as they are;
@@ -175,7 +175,7 @@ Throttled-I/O artifacts (absent in all default-tier runs; verify after R1):
   master's machine-wide budget and this branch's no-gate ruling): no
   processor is reserved and no run limit stands; the queue's head gate runs at
   niceness 10 and the merge behind it at 15 (bin/background.sh's
-  AGENT_REPL_TEST_NICENESS), ad-hoc runs at 19; and every RAM disk holds a
+  ZETTEL_TEST_NICENESS), ad-hoc runs at 19; and every RAM disk holds a
   memory seat, so overlapping runs never wire more than half the host's
   memory.
 

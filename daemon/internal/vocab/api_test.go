@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // repoVocabDir is the checked-in vocabulary directory, which is the contract
@@ -720,7 +720,7 @@ func TestTheColorAssignmentsFollowTheOwnersColorMeaningsWithNothingParked(t *tes
 		{name: "a booting session is grey on the footer", table: "footer", arm: "starting", want: "none"},
 		{name: "a degraded view is turquoise on the footer", table: "footer", arm: "degraded", want: "turquoise"},
 		{name: "a vendor fault is turquoise on the footer", table: "footer", arm: "vendor_fault", want: "turquoise"},
-		{name: "an agent-repl fault is blue on the footer", table: "footer", arm: "agent_repl_fault", want: "blue"},
+		{name: "an zettel fault is blue on the footer", table: "footer", arm: "zettel_fault", want: "blue"},
 		{name: "a network fault is blue on the footer", table: "footer", arm: "network_fault", want: "blue"},
 	}
 	for _, tc := range tests {
@@ -745,14 +745,14 @@ func TestTheColorAssignmentsFollowTheOwnersColorMeaningsWithNothingParked(t *tes
 
 // A VENDOR FAULT OPENS THE COMPOSER BY ITS COLOR (owner ruling, 2026-10-02),
 // so the one exception there was (`blocked · api_retrying`) is gone. Two are
-// declared today: `agent_repl_fault · turn_died` (owner ruling, 2026-10-06),
+// declared today: `zettel_fault · turn_died` (owner ruling, 2026-10-06),
 // whose fault stands until the next turn starts, so a closed composer would
 // make it permanent; and `finishing · waiting`, a standing close request, which
 // a prompt the user sends withdraws.
 func TestTheDeclaredComposerOpenSubstatuses(t *testing.T) {
 	// Arrange.
 	c := loadColors(t)
-	want := map[string][]string{"agent_repl_fault": {"turn_died"}, "finishing": {"waiting"}}
+	want := map[string][]string{"zettel_fault": {"turn_died"}, "finishing": {"waiting"}}
 
 	// Act.
 	got := c.ComposerOpenSubstatuses
@@ -778,7 +778,7 @@ func TestComposerOpenSubstatusesNameRealSubstatusArms(t *testing.T) {
 
 func TestAssertComposerOpenSubstatusArmsRefusesAnInventedSubstatus(t *testing.T) {
 	// Arrange.
-	c := RenderColors{ComposerOpenSubstatuses: map[string][]string{"agent_repl_fault": {"invented"}}}
+	c := RenderColors{ComposerOpenSubstatuses: map[string][]string{"zettel_fault": {"invented"}}}
 
 	// Act.
 	err := c.AssertComposerOpenSubstatusArms(func(string) ([]string, error) { return []string{"starting"}, nil })
@@ -796,8 +796,8 @@ func TestLoadRenderColorsRefusesABadComposerOpenSubstatuses(t *testing.T) {
 	}{
 		{name: "a status that is not a footer arm", value: map[string]any{"invented": []any{"api_retrying"}}},
 		{name: "a status whose color leaves the composer open", value: map[string]any{"working": []any{"api_retrying"}}},
-		{name: "an empty substatus list", value: map[string]any{"agent_repl_fault": []any{}}},
-		{name: "the empty substatus", value: map[string]any{"agent_repl_fault": []any{""}}},
+		{name: "an empty substatus list", value: map[string]any{"zettel_fault": []any{}}},
+		{name: "the empty substatus", value: map[string]any{"zettel_fault": []any{""}}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

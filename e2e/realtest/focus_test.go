@@ -25,7 +25,7 @@ func TestEmacsFocusFormScansEveryFrame(t *testing.T) {
 
 	// Assert
 	if !strings.Contains(form, "(frame-list)") {
-		t.Errorf("the probe must scan every frame, because that is what `agent-repl--emacs-focused-p` does "+
+		t.Errorf("the probe must scan every frame, because that is what `zettel-workspace--emacs-focused-p` does "+
 			"and therefore what the pre-creation hold is built on; the form was %q", form)
 	}
 }

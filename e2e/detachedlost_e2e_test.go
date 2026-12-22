@@ -53,12 +53,12 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/e2e/kit/stack"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/e2e/kit/stack"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
+	"zettel/integration/grantedclock"
+	"zettel/integration/harness"
 )
 
 // ===========================================================================

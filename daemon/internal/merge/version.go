@@ -4,18 +4,18 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/refusalarm"
-	"agent-repld/internal/semver"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/refusalarm"
+	"zettel/internal/semver"
+	"zettel/internal/wsm"
 
-	"agentrepl/logging/logsite"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // This file is a deploy's VERSION INCREMENT
-// (agentrepl.v1.MergeWorkspaceVersionIncrement): the check that a request
+// (zettel.v1.MergeWorkspaceVersionIncrement): the check that a request
 // carries one exactly where it must, and the annotated version tag the
 // landing creates (docs/protobuf-design/merge-version-increment.md).
 //
@@ -27,7 +27,7 @@ import (
 // which creates the tag if it is still missing. A landed merge therefore never
 // stays without the tag it asked for.
 
-// The version refusals' arms (agentrepl.v1.FinishWorkspaceError).
+// The version refusals' arms (zettel.v1.FinishWorkspaceError).
 const (
 	// ArmVersionIncrementRequired is an agent's deploy onto a versioned
 	// repository's main branch that carries no increment.
@@ -38,7 +38,7 @@ const (
 )
 
 // The reasons an increment is unexpected, spelled as the
-// agentrepl.v1.MergeWorkspaceVersionIncrementUnexpected.reason arms.
+// zettel.v1.MergeWorkspaceVersionIncrementUnexpected.reason arms.
 const (
 	reasonUnversionedRepository = refusalarm.Nested("unversioned_repository")
 	reasonNotDefaultBranch      = refusalarm.Nested("not_default_branch")

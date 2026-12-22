@@ -18,7 +18,7 @@
     "SDKControlGetUsageResponse.session",
     "SDKControlGetUsageResponse.rate_limits (five_hour / seven_day / model_scoped)"
   ],
-  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-account-usage-aLQub9-cwd",
+  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-account-usage-aLQub9-cwd",
   "api_key_source": "none",
   "auth_mode": "config_root",
   "captured_at": "2026-09-02T00:33:59.876Z",

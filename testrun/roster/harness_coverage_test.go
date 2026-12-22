@@ -1,13 +1,13 @@
 package roster
 
 import (
-	"agentrepl/testrun/internal/testdir"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"zettel/testrun/internal/testdir"
 )
 
 // harnessScripts answers every test-named shell harness in the places the

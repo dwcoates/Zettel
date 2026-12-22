@@ -243,7 +243,7 @@ const file_watcher_v1_endpoint_watch_hotspot_proto_rawDesc = "" +
 	"\x03off\x18\x02 \x01(\v2\x1b.watcher.v1.WatchHotspotOffH\x00R\x03offB\t\n" +
 	"\areading\"\x10\n" +
 	"\x0eWatchHotspotOn\"\x11\n" +
-	"\x0fWatchHotspotOffB&Z$agentrepl/proto/watcher/v1;watcherv1b\x06proto3"
+	"\x0fWatchHotspotOffB#Z!zettel/proto/watcher/v1;watcherv1b\x06proto3"
 
 var (
 	file_watcher_v1_endpoint_watch_hotspot_proto_rawDescOnce sync.Once

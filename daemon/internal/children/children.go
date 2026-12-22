@@ -45,18 +45,18 @@ import (
 	"sync"
 	"time"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/resolve/topbar"
-	"agent-repld/internal/textline"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/resolve/topbar"
+	"zettel/internal/textline"
+	"zettel/internal/wsm"
 )
 
 // op is the operation every record of this package carries.

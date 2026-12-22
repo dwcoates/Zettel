@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/netstate"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/netstate"
+	"zettel/internal/wsm"
 )
 
 // longOutage is an outage long enough to pull beats forward.

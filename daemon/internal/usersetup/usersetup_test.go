@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/usersetup"
+	"zettel/internal/usersetup"
 )
 
 func TestErrorf(t *testing.T) {

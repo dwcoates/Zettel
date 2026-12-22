@@ -445,7 +445,7 @@ const file_conversation_v1_workflow_proto_rawDesc = "" +
 	"\x13AgentWorkflowNotice\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\"*\n" +
 	"\x14AgentWorkflowSummary\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04textB0Z.agentrepl/proto/conversation/v1;conversationv1b\x06proto3"
+	"\x04text\x18\x01 \x01(\tR\x04textB-Z+zettel/proto/conversation/v1;conversationv1b\x06proto3"
 
 var (
 	file_conversation_v1_workflow_proto_rawDescOnce sync.Once

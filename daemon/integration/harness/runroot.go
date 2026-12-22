@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"agent-repld/internal/tempdirs/tempdirstest"
-	"agentrepl/testrun/reap"
+	"zettel/internal/tempdirs/tempdirstest"
+	"zettel/testrun/reap"
 )
 
 // A RUN ROOT IS ONE `go test` PROCESS'S WHOLE FOOTPRINT ON DISK, AND ITS
@@ -78,7 +78,7 @@ func hostRunRoots() (runRootSpace, error) {
 	if err != nil {
 		return runRootSpace{}, err
 	}
-	return runRootSpace{base: base, creationLock: filepath.Join(base, "agent-repl-itest-runroot.lock")}, nil
+	return runRootSpace{base: base, creationLock: filepath.Join(base, "zettel-itest-runroot.lock")}, nil
 }
 
 // withCreationLock runs body holding the space's creation lock exclusively.

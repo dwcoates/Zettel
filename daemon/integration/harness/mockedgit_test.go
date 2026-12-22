@@ -1,13 +1,13 @@
 package harness
 
 import (
-	"agentrepl/testrun/roster"
 	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"zettel/testrun/roster"
 )
 
 func TestMockedGitLinkNamesTheGitclientSeam(t *testing.T) {
@@ -15,7 +15,7 @@ func TestMockedGitLinkNamesTheGitclientSeam(t *testing.T) {
 	got := MockedGitLink("/tmp/x/git")
 
 	// Assert.
-	if got != "-X agent-repld/internal/gitclient.gitBinary=/tmp/x/git" {
+	if got != "-X zettel/internal/gitclient.gitBinary=/tmp/x/git" {
 		t.Fatalf("MockedGitLink = %q", got)
 	}
 }
@@ -40,7 +40,7 @@ func TestTheMockedGitLinkReachesTheSeam(t *testing.T) {
 import (
 	"fmt"
 
-	"agent-repld/internal/gitclient"
+	"zettel/internal/gitclient"
 )
 
 func main() { fmt.Print(gitclient.Binary()) }
@@ -79,9 +79,9 @@ func main() { fmt.Print(gitclient.Binary()) }
 // harness builds itself.
 func TestTheRunsDaemonProgramLinksTheMockedGitAsThisHarnessDoes(t *testing.T) {
 	// Arrange.
-	program, ok := roster.LookupProgram("agent-repld")
+	program, ok := roster.LookupProgram("zettel")
 	if !ok || len(program.Links) != 1 {
-		t.Fatalf("roster program agent-repld = %+v, %v; want one link", program, ok)
+		t.Fatalf("roster program zettel = %+v, %v; want one link", program, ok)
 	}
 	link := program.Links[0]
 
@@ -99,7 +99,7 @@ func TestNoGitHubLinkNamesTheLeafsBinaryAndNoFile(t *testing.T) {
 	got := NoGitHubLink
 
 	// Assert
-	if got != "-X agent-repld/internal/ghclient.ghBinary=/dev/null/no-github-in-tests" {
+	if got != "-X zettel/internal/ghclient.ghBinary=/dev/null/no-github-in-tests" {
 		t.Fatalf("NoGitHubLink = %q", got)
 	}
 	if _, err := os.Stat("/dev/null/no-github-in-tests"); err == nil {
@@ -112,7 +112,7 @@ func TestNoSlackLinkNamesTheLeafsBinaryAndNoFile(t *testing.T) {
 	got := NoSlackLink
 
 	// Assert
-	if got != "-X agent-repld/internal/gnsclient.gnsBinary=/dev/null/no-slack-in-tests" {
+	if got != "-X zettel/internal/gnsclient.gnsBinary=/dev/null/no-slack-in-tests" {
 		t.Fatalf("NoSlackLink = %q", got)
 	}
 	if _, err := os.Stat("/dev/null/no-slack-in-tests"); err == nil {

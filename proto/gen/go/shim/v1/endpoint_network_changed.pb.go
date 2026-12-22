@@ -250,7 +250,7 @@ const file_shim_v1_endpoint_network_changed_proto_rawDesc = "" +
 	"\x04idle\x18\x02 \x01(\v2\x1b.shim.v1.NetworkChangedIdleH\x00R\x04idleB\t\n" +
 	"\aoutcome\"\x17\n" +
 	"\x15NetworkChangedProbing\"\x14\n" +
-	"\x12NetworkChangedIdleB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"\x12NetworkChangedIdleB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_network_changed_proto_rawDescOnce sync.Once

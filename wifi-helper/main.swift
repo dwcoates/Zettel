@@ -1,4 +1,4 @@
-// agent-repl's Wi-Fi helper (owner rulings, 2026-11-14 and 2026-11-26):
+// Zettel's Wi-Fi helper (owner rulings, 2026-11-14 and 2026-11-26):
 // macOS names Wi-Fi networks only to an app the owner allowed Location
 // Services, and persistent wifi's hotspot join needs them named. This app is
 // that app: it reads the joined network and the visible ones through
@@ -66,7 +66,7 @@ func write(_ answer: Answer, to path: String) {
         // ATOMIC, so the daemon never reads half an answer.
         try data.write(to: URL(fileURLWithPath: path), options: .atomic)
     } catch {
-        FileHandle.standardError.write("agent-repl-wifi: could not write \(path): \(error)\n".data(using: .utf8)!)
+        FileHandle.standardError.write("zettel-wifi: could not write \(path): \(error)\n".data(using: .utf8)!)
         exit(3)
     }
 }
@@ -196,7 +196,7 @@ func fail(verb: String, out: String, _ error: String, code: Int32) -> Never {
 
 let args = CommandLine.arguments
 guard let parsed = parseArgs(Array(args.dropFirst())) else {
-    FileHandle.standardError.write("usage: agent-repl-wifi scan|authorize --out FILE | hotspot|join --name NAME [--from NETWORK] --out FILE\n".data(using: .utf8)!)
+    FileHandle.standardError.write("usage: zettel-wifi scan|authorize --out FILE | hotspot|join --name NAME [--from NETWORK] --out FILE\n".data(using: .utf8)!)
     exit(2)
 }
 let verb = parsed.verb

@@ -157,7 +157,7 @@ func TestRankTrafficLinuxSkipsACounterThatWentDown(t *testing.T) {
 func TestProposeTrafficExclusionsAndVPNNote(t *testing.T) {
 	// Arrange
 	ranked := []TrafficCandidate{
-		{"Cloudflare WARP", 8_000_000}, {"claude", 7_000_000}, {"agent-repld", 6_000_000}, {"agent-repl-wifi", 6_000_000},
+		{"Cloudflare WARP", 8_000_000}, {"claude", 7_000_000}, {"zettel", 6_000_000}, {"zettel-wifi", 6_000_000},
 		{"shim-store", 5_000_000}, {"Emacs", 4_000_000}, {"Slack", 3_000_000}, {"Zoom", 2_000_000}, {"Acme VPN", 1_000_000},
 	}
 
@@ -174,7 +174,7 @@ func TestProposeTrafficExclusionsAndVPNNote(t *testing.T) {
 }
 
 func TestProposeNeverProposesOwnProcessesClaudeOrAVPN(t *testing.T) {
-	ranked := []Candidate{{"claude", 9}, {"Claude", 8}, {"agent-repld", 7}, {"shim-claude-sid", 6}, {"warp-svc", 5}, {"Zoom", 1}}
+	ranked := []Candidate{{"claude", 9}, {"Claude", 8}, {"zettel", 7}, {"shim-claude-sid", 6}, {"warp-svc", 5}, {"Zoom", 1}}
 	if got := Propose(ranked, nil); !reflect.DeepEqual(got, []Candidate{{"Zoom", 1}}) {
 		t.Fatalf("Propose() = %v", got)
 	}

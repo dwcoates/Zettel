@@ -342,7 +342,7 @@ const file_watcher_v1_endpoint_report_pull_request_ended_proto_rawDesc = "" +
 	"\x1eReportPullRequestEndedResponse\x12E\n" +
 	"\asuccess\x18\x01 \x01(\v2).watcher.v1.ReportPullRequestEndedSuccessH\x00R\asuccessB\b\n" +
 	"\x06result\"\x1f\n" +
-	"\x1dReportPullRequestEndedSuccessB&Z$agentrepl/proto/watcher/v1;watcherv1b\x06proto3"
+	"\x1dReportPullRequestEndedSuccessB#Z!zettel/proto/watcher/v1;watcherv1b\x06proto3"
 
 var (
 	file_watcher_v1_endpoint_report_pull_request_ended_proto_rawDescOnce sync.Once

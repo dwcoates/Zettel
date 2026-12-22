@@ -11,9 +11,9 @@
  */
 import type { ServiceImpl } from "@connectrpc/connect";
 import { createRouterTransport } from "@connectrpc/connect";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import { createTicker } from "../../src/clock.js";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { createAppContext, type AppContext, type AppContextInit } from "../../src/rpc/context.js";
 import type { FailureSink } from "../../src/failure/sink.js";
 import { directPageStreams } from "./direct-page-streams.js";
@@ -52,14 +52,14 @@ export interface ScriptedAppContextOptions {
  * so every such test builds its client the same way.
  */
 export function scriptedAppContext(
-  rpcs: Partial<ServiceImpl<typeof AgentRepl>>,
+  rpcs: Partial<ServiceImpl<typeof Zettel>>,
   opts: ScriptedAppContextOptions,
 ): AppContext {
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, rpcs);
+    service(Zettel, rpcs);
   });
   return testAppContext({
-    client: createAgentReplClient(transport),
+    client: createZettelClient(transport),
     workspace: opts.workspace,
     ticker: createTicker(opts.tickMs ?? 1000),
     failures: opts.failures,

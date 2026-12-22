@@ -1,7 +1,6 @@
 package deploy
 
 import (
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
 	"context"
 	"fmt"
 	"os"
@@ -11,20 +10,21 @@ import (
 	"sync"
 	"testing"
 	"time"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agentrepl/logging/buildreport"
+	"zettel/logging/buildreport"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/buildid"
-	"agent-repld/internal/deployprogress"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/features"
-	"agent-repld/internal/holderensure"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/restarttiming/restarttimingtest"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/wsm"
+	"zettel/internal/bounce"
+	"zettel/internal/buildid"
+	"zettel/internal/deployprogress"
+	"zettel/internal/dlog"
+	"zettel/internal/features"
+	"zettel/internal/holderensure"
+	"zettel/internal/ids"
+	"zettel/internal/restarttiming"
+	"zettel/internal/restarttiming/restarttimingtest"
+	"zettel/internal/rollout"
+	"zettel/internal/wsm"
 )
 
 // instant is the fixed instant every test's arithmetic starts from.
@@ -381,7 +381,7 @@ type fakeClients struct {
 	// unhosted are the workspaces no Emacs host stream serves: a webapp
 	// reload pushed to one reaches nothing.
 	unhosted    map[ids.WorkspaceID]bool
-	webhosts    []*agentreplv1.WebhostPage
+	webhosts    []*zettelv1.WebhostPage
 	webhostPush []string
 	// webhostReach is how many Emacs streams a host reload reaches.
 	webhostReach int
@@ -389,24 +389,24 @@ type fakeClients struct {
 
 // hostPages are standing web view host page streams on BUILDS, stating no
 // reload generation.
-func hostPages(builds ...string) []*agentreplv1.WebhostPage {
-	var out []*agentreplv1.WebhostPage
+func hostPages(builds ...string) []*zettelv1.WebhostPage {
+	var out []*zettelv1.WebhostPage
 	for _, build := range builds {
-		out = append(out, &agentreplv1.WebhostPage{WebappBuild: build})
+		out = append(out, &zettelv1.WebhostPage{WebappBuild: build})
 	}
 	return out
 }
 
 // hostPageAt is a standing web view host page stream on BUILD at reload
 // GENERATION.
-func hostPageAt(build string, generation uint32) *agentreplv1.WebhostPage {
-	return &agentreplv1.WebhostPage{WebappBuild: build, ReloadGeneration: &generation}
+func hostPageAt(build string, generation uint32) *zettelv1.WebhostPage {
+	return &zettelv1.WebhostPage{WebappBuild: build, ReloadGeneration: &generation}
 }
 
-func (c *fakeClients) WebhostPages() []*agentreplv1.WebhostPage {
+func (c *fakeClients) WebhostPages() []*zettelv1.WebhostPage {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return append([]*agentreplv1.WebhostPage(nil), c.webhosts...)
+	return append([]*zettelv1.WebhostPage(nil), c.webhosts...)
 }
 
 func (c *fakeClients) PushReloadWebhost(build string) int {
@@ -816,20 +816,20 @@ var (
 
 // theHolders are the harness's declared socket holders.
 var theHolders = []holderensure.Holder{
-	{ID: "socket-holder-daemon", Label: "com.agentrepl.sockethold.daemon", Service: "sockethold-daemon"},
-	{ID: "socket-holder-store", Label: "com.agentrepl.sockethold.store", Service: "sockethold-store"},
+	{ID: "socket-holder-daemon", Label: "com.zettel.sockethold.daemon", Service: "sockethold-daemon"},
+	{ID: "socket-holder-store", Label: "com.zettel.sockethold.store", Service: "sockethold-store"},
 }
 
 // withWifiHelper is a harness on the platform with a Wi-Fi helper: its live
 // layout names the app (Live.WifiApp), and the old build installed one.
 func withWifiHelper(t *testing.T) func(*Live) {
-	return func(l *Live) { l.WifiApp = filepath.Join(t.TempDir(), "AgentReplWifi.app") }
+	return func(l *Live) { l.WifiApp = filepath.Join(t.TempDir(), "ZettelWifi.app") }
 }
 
 func newHarness(t *testing.T, opts ...func(*Live)) *harness {
 	t.Helper()
 	root := t.TempDir()
-	writeFile(t, filepath.Join(root, "config.el"), "(agent-repl--load-module \"core\")\n")
+	writeFile(t, filepath.Join(root, "config.el"), "(zettel-workspace--load-module \"core\")\n")
 	writeFile(t, filepath.Join(root, "lisp", "core.el"), "(provide 'core)\n")
 	elisp, err := buildid.Elisp(root)
 	if err != nil {

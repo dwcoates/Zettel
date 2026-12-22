@@ -5,12 +5,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/merge"
 )
 
 // The merges off their queues (merge/offqueue.go): putting one back in line
@@ -20,13 +20,13 @@ import (
 // as itself.
 func (s *server) RequeueMerge(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RequeueMergeRequest],
-) (*connect.Response[agentreplv1.RequeueMergeResponse], error) {
+	req *connect.Request[zettelv1.RequeueMergeRequest],
+) (*connect.Response[zettelv1.RequeueMergeResponse], error) {
 	const rpc = "RequeueMerge"
 	if err := validateRequeueMergeRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.RequeueMergeResponse{}
+	resp := &zettelv1.RequeueMergeResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -44,17 +44,17 @@ func (s *server) RequeueMerge(
 	if err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
-	success := &agentreplv1.RequeueMergeSuccess{}
+	success := &zettelv1.RequeueMergeSuccess{}
 	if requeued.InLine {
 		position := uint32(requeued.Position)
 		success.Position = &position
 	}
-	resp.Result = &agentreplv1.RequeueMergeResponse_Success{Success: success}
+	resp.Result = &zettelv1.RequeueMergeResponse_Success{Success: success}
 	return connect.NewResponse(resp), nil
 }
 
 // requeueOf reads the request into the orchestrator's requeue of WS.
-func requeueOf(ws ids.WorkspaceID, req *agentreplv1.RequeueMergeRequest) merge.Requeue {
+func requeueOf(ws ids.WorkspaceID, req *zettelv1.RequeueMergeRequest) merge.Requeue {
 	out := merge.Requeue{Workspace: ws, Model: req.GetModel().GetName()}
 	out.By, out.Asker = askerOf(req.GetRequester())
 	out.Front = req.GetPlacement().GetFront() != nil
@@ -66,13 +66,13 @@ func requeueOf(ws ids.WorkspaceID, req *agentreplv1.RequeueMergeRequest) merge.R
 // the request goes.
 func (s *server) DiscardMerge(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.DiscardMergeRequest],
-) (*connect.Response[agentreplv1.DiscardMergeResponse], error) {
+	req *connect.Request[zettelv1.DiscardMergeRequest],
+) (*connect.Response[zettelv1.DiscardMergeResponse], error) {
 	const rpc = "DiscardMerge"
 	if err := validateDiscardMergeRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.DiscardMergeResponse{}
+	resp := &zettelv1.DiscardMergeResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -82,13 +82,13 @@ func (s *server) DiscardMerge(
 	if err := s.deps.Merge.Discard(ctx, ws); err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
-	resp.Result = &agentreplv1.DiscardMergeResponse_Success{Success: &agentreplv1.DiscardMergeSuccess{}}
+	resp.Result = &zettelv1.DiscardMergeResponse_Success{Success: &zettelv1.DiscardMergeSuccess{}}
 	return connect.NewResponse(resp), nil
 }
 
 // recordOffQueueAsk records WHO asked to requeue or discard a merge, before
 // it is acted on, as recordMergeQueueAsk records every other queue action.
-func (s *server) recordOffQueueAsk(rpc string, ws ids.WorkspaceID, requester *agentreplv1.WorkspaceRequester) {
+func (s *server) recordOffQueueAsk(rpc string, ws ids.WorkspaceID, requester *zettelv1.WorkspaceRequester) {
 	by, asker := askerOf(requester)
 	fields := dlog.Context{"rpc": rpc, "target": string(ws), "requested_by": by.String()}
 	if asker != "" {
@@ -98,11 +98,11 @@ func (s *server) recordOffQueueAsk(rpc string, ws ids.WorkspaceID, requester *ag
 }
 
 // offQueueStatusOf renders one repository's merges off its queue
-// (agentrepl.v1.MergeQueueStatus.off_queue).
-func offQueueStatusOf(members []merge.OffQueueMember) []*agentreplv1.MergeQueueStatusOffQueue {
-	out := make([]*agentreplv1.MergeQueueStatusOffQueue, 0, len(members))
+// (zettel.v1.MergeQueueStatus.off_queue).
+func offQueueStatusOf(members []merge.OffQueueMember) []*zettelv1.MergeQueueStatusOffQueue {
+	out := make([]*zettelv1.MergeQueueStatusOffQueue, 0, len(members))
 	for _, member := range members {
-		out = append(out, &agentreplv1.MergeQueueStatusOffQueue{
+		out = append(out, &zettelv1.MergeQueueStatusOffQueue{
 			Workspace: &workspacev1.WorkspaceRef{Id: string(member.Workspace)},
 			Name:      member.Name,
 			Branch:    member.Branch,

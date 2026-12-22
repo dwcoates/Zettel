@@ -6,9 +6,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
-	"agentrepl/protohelpers/rosterwalk"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	"zettel/protohelpers/rosterwalk"
 )
 
 // rowNamed is a whole roster row for workspace ID carrying NAME.

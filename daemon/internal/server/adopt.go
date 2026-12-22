@@ -1,21 +1,21 @@
 package server
 
 import (
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/wsm"
 	"context"
 	"fmt"
 	"net/http"
 	"time"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/rollout"
+	"zettel/internal/wsm"
 
 	"connectrpc.com/connect"
 
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // The handover rendezvous, called ON THE NEW DAEMON by each participant.
@@ -30,11 +30,11 @@ import (
 // AdoptHostWorkspace is Emacs's half of the rendezvous.
 func (s *server) AdoptHostWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AdoptHostWorkspaceRequest],
-) (*connect.Response[agentreplv1.AdoptHostWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.AdoptHostWorkspaceRequest],
+) (*connect.Response[zettelv1.AdoptHostWorkspaceResponse], error) {
 	const rpc = "AdoptHostWorkspace"
 	began := s.now()
-	resp := &agentreplv1.AdoptHostWorkspaceResponse{}
+	resp := &zettelv1.AdoptHostWorkspaceResponse{}
 	subject, cerr, done := s.subjectForAdoption(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -51,8 +51,8 @@ func (s *server) AdoptHostWorkspace(
 		return answer(resp, s.refuse(subject.Log, rpc, resp, refused))
 	}
 	subject.Log.Info("daemon.server.adopt_host", "the host adopted the workspace", s.adoptionCall(req.Header(), began))
-	resp.Result = &agentreplv1.AdoptHostWorkspaceResponse_Success{
-		Success: &agentreplv1.AdoptHostWorkspaceSuccess{},
+	resp.Result = &zettelv1.AdoptHostWorkspaceResponse_Success{
+		Success: &zettelv1.AdoptHostWorkspaceSuccess{},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -61,13 +61,13 @@ func (s *server) AdoptHostWorkspace(
 // to move a workspace here (several-daemons plan, phase 3).
 func (s *server) AcceptHandedWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AcceptHandedWorkspaceRequest],
-) (*connect.Response[agentreplv1.AcceptHandedWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.AcceptHandedWorkspaceRequest],
+) (*connect.Response[zettelv1.AcceptHandedWorkspaceResponse], error) {
 	const rpc = "AcceptHandedWorkspace"
 	if err := validateAcceptHandedWorkspaceRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.AcceptHandedWorkspaceResponse{}
+	resp := &zettelv1.AcceptHandedWorkspaceResponse{}
 	subject, cerr, done := s.subjectForAdoption(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -81,7 +81,7 @@ func (s *server) AcceptHandedWorkspace(
 		refused.Info = true
 		return answer(resp, s.refuse(subject.Log, rpc, resp, refused))
 	}
-	resp.Result = &agentreplv1.AcceptHandedWorkspaceResponse_Success{Success: &agentreplv1.AcceptHandedWorkspaceSuccess{}}
+	resp.Result = &zettelv1.AcceptHandedWorkspaceResponse_Success{Success: &zettelv1.AcceptHandedWorkspaceSuccess{}}
 	return connect.NewResponse(resp), nil
 }
 
@@ -89,11 +89,11 @@ func (s *server) AcceptHandedWorkspace(
 // call from ANY connection satisfies the web participant.
 func (s *server) AdoptWebWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AdoptWebWorkspaceRequest],
-) (*connect.Response[agentreplv1.AdoptWebWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.AdoptWebWorkspaceRequest],
+) (*connect.Response[zettelv1.AdoptWebWorkspaceResponse], error) {
 	const rpc = "AdoptWebWorkspace"
 	began := s.now()
-	resp := &agentreplv1.AdoptWebWorkspaceResponse{}
+	resp := &zettelv1.AdoptWebWorkspaceResponse{}
 	subject, cerr, done := s.subjectForAdoption(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -125,8 +125,8 @@ func (s *server) AdoptWebWorkspace(
 	}
 	subject.Log.Info("daemon.server.adopt_web", "the webview adopted the workspace",
 		dlog.Merge(s.adoptionCall(req.Header(), began), dlog.Context{"thread": subject.Record.IsThread(), "webapp_build": webapp}))
-	resp.Result = &agentreplv1.AdoptWebWorkspaceResponse_Success{
-		Success: &agentreplv1.AdoptWebWorkspaceSuccess{Page: webPageOf(subject.Record), WebappBuild: webapp},
+	resp.Result = &zettelv1.AdoptWebWorkspaceResponse_Success{
+		Success: &zettelv1.AdoptWebWorkspaceSuccess{Page: webPageOf(subject.Record), WebappBuild: webapp},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -186,9 +186,9 @@ func (s *server) subjectForAdoption(
 
 // webPageOf is the page a webview mounts for a workspace: a chat thread's
 // chat view, or an agent workspace's feed.
-func webPageOf(record wsm.WorkspaceHead) *agentreplv1.WebWorkspacePage {
+func webPageOf(record wsm.WorkspaceHead) *zettelv1.WebWorkspacePage {
 	if record.IsThread() {
-		return &agentreplv1.WebWorkspacePage{Kind: &agentreplv1.WebWorkspacePage_Thread{Thread: &agentreplv1.WebWorkspacePageThread{}}}
+		return &zettelv1.WebWorkspacePage{Kind: &zettelv1.WebWorkspacePage_Thread{Thread: &zettelv1.WebWorkspacePageThread{}}}
 	}
-	return &agentreplv1.WebWorkspacePage{Kind: &agentreplv1.WebWorkspacePage_Agent{Agent: &agentreplv1.WebWorkspacePageAgent{}}}
+	return &zettelv1.WebWorkspacePage{Kind: &zettelv1.WebWorkspacePage_Agent{Agent: &zettelv1.WebWorkspacePageAgent{}}}
 }

@@ -6,18 +6,18 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // loadPageInEditor calls LoadPageInEditor for the harness's workspace,
 // failing the test on a transport error.
-func loadPageInEditor(t *testing.T, h *harness) *agentreplv1.LoadPageInEditorResponse {
+func loadPageInEditor(t *testing.T, h *harness) *zettelv1.LoadPageInEditorResponse {
 	t.Helper()
 	resp, err := h.Client.LoadPageInEditor(context.Background(),
-		connect.NewRequest(&agentreplv1.LoadPageInEditorRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.LoadPageInEditorRequest{Workspace: ref()}))
 	if err != nil {
 		t.Fatalf("LoadPageInEditor: %v", err)
 	}
@@ -112,7 +112,7 @@ func TestLoadPageInEditorOfAnUnknownWorkspaceIsRefusedByArm(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.LoadPageInEditor(context.Background(),
-		connect.NewRequest(&agentreplv1.LoadPageInEditorRequest{
+		connect.NewRequest(&zettelv1.LoadPageInEditorRequest{
 			Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"},
 		}))
 
@@ -131,7 +131,7 @@ func TestLoadPageInEditorWithNoRefIsInvalidArgument(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.LoadPageInEditor(context.Background(),
-		connect.NewRequest(&agentreplv1.LoadPageInEditorRequest{}))
+		connect.NewRequest(&zettelv1.LoadPageInEditorRequest{}))
 
 	// Assert.
 	if got := connectCode(t, err); got != connect.CodeInvalidArgument {

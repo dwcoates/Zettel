@@ -116,7 +116,7 @@ func SessionKey(arm, recordUUID string) string { return "session:" + arm + ":" +
 // reader emits (an ADOPTED external transcript's, whose turn id is derived from
 // the record uuid) uses the identical spelling so the two planes would collapse
 // onto ONE row if they ever named the same turn. They do not for an adopted
-// prompt — agent-repl's own prompts are still withheld here and drawn live —
+// prompt — Zettel's own prompts are still withheld here and drawn live —
 // but the key stays in the one space so a producer that does mint both agrees.
 func PromptKey(turn string) string { return "prompt:" + turn }
 

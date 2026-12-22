@@ -40,15 +40,15 @@ final class RecordingLogger: Logger, @unchecked Sendable {
 final class FakeDaemon: Daemon, @unchecked Sendable {
     let address: String
     private let lock = NSLock()
-    private var clicked: [Agentrepl_V1_ReportDesktopBannerClickedRequest] = []
-    var clickAnswer = Agentrepl_V1_ReportDesktopBannerClickedResponse.with { $0.success = .init() }
+    private var clicked: [Zettel_V1_ReportDesktopBannerClickedRequest] = []
+    var clickAnswer = Zettel_V1_ReportDesktopBannerClickedResponse.with { $0.success = .init() }
     var clickError: Error?
 
     init(address: String) {
         self.address = address
     }
 
-    func reportClicked(_ request: Agentrepl_V1_ReportDesktopBannerClickedRequest) async throws -> Agentrepl_V1_ReportDesktopBannerClickedResponse {
+    func reportClicked(_ request: Zettel_V1_ReportDesktopBannerClickedRequest) async throws -> Zettel_V1_ReportDesktopBannerClickedResponse {
         let (answer, failure) = lock.withLock {
             clicked.append(request)
             return (clickAnswer, clickError)
@@ -57,7 +57,7 @@ final class FakeDaemon: Daemon, @unchecked Sendable {
         return answer
     }
 
-    var clicks: [Agentrepl_V1_ReportDesktopBannerClickedRequest] { lock.lock(); defer { lock.unlock() }; return clicked }
+    var clicks: [Zettel_V1_ReportDesktopBannerClickedRequest] { lock.lock(); defer { lock.unlock() }; return clicked }
 }
 
 /// Dials one FakeDaemon per address, the same one every time.
@@ -90,17 +90,17 @@ final class FakeDialer: @unchecked Sendable {
 /// A BannerCenter answering one scripted result and keeping what it posted.
 final class FakeCenter: BannerCenter, @unchecked Sendable {
     private let lock = NSLock()
-    private var taken: [Agentrepl_V1_DesktopBanner] = []
+    private var taken: [Zettel_V1_DesktopBanner] = []
     var result: PostResult = .posted
 
-    func post(_ banner: Agentrepl_V1_DesktopBanner) async -> PostResult {
+    func post(_ banner: Zettel_V1_DesktopBanner) async -> PostResult {
         lock.withLock {
             taken.append(banner)
             return result
         }
     }
 
-    var posted: [Agentrepl_V1_DesktopBanner] { lock.lock(); defer { lock.unlock() }; return taken }
+    var posted: [Zettel_V1_DesktopBanner] { lock.lock(); defer { lock.unlock() }; return taken }
 }
 
 /// Named events the fakes raise, which a test awaits: the relay works on
@@ -125,7 +125,7 @@ actor Signals {
 }
 
 /// A banner request as a daemon sends it.
-func bannerRequest(group: String = "agent-repl:ws1", workspace: String = "ws1") -> Launcher_V1_PostBannerRequest {
+func bannerRequest(group: String = "zettel:ws1", workspace: String = "ws1") -> Launcher_V1_PostBannerRequest {
     .with {
         $0.banner = .with { b in
             b.title.text = "✅ ws"

@@ -14,7 +14,7 @@ import "testservice/v1/endpoint_start_run.proto";
 import "testservice/v1/endpoint_stop_run.proto";
 import "testservice/v1/endpoint_watch_run.proto";
 
-option go_package = "agentrepl/proto/testservice/v1;testservicev1";
+option go_package = "zettel/proto/testservice/v1;testservicev1";
 
 service Tests {
   // Start one run of a command in a directory; answers the run's id.

@@ -31,7 +31,7 @@
  */
 import { FOLDED_CLASS } from "./folded-class.js";
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import type { SidebarViewSectionSizeSchema, UpdateSidebarViewRequestSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_sidebar_view_pb";
+import type { SidebarViewSectionSizeSchema, UpdateSidebarViewRequestSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
 import { DRAGGING_CLASS } from "../drag.js";
 import { createLogger } from "../log.js";
 import { requireCase, unreachableArm } from "../rpc/strict.js";

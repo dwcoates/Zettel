@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"agent-repld/internal/features"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/watcherstore"
+	"zettel/internal/features"
+	"zettel/internal/ids"
+	"zettel/internal/watcherstore"
 )
 
 // ErrOff is every Slack verb of a Watcher whose Slack features are off. The

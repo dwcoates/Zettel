@@ -2,7 +2,7 @@
 // revisions, and how often each node was seen.
 //
 // THE GRAPH IS THE USER'S DATA, AND IT IS CARRIED FORWARD, NEVER THROWN AWAY.
-// Unlike agent-repl's record store (a cache of transcripts the vendor keeps
+// Unlike Zettel's record store (a cache of transcripts the vendor keeps
 // anyway), nothing else holds what this database holds, so a layout change is a
 // migration step, and a file stamped newer than this build is refused rather
 // than rewritten.
@@ -23,7 +23,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"agentrepl/learn/internal/zlog"
+	"zettel/learn/internal/zlog"
 
 	_ "modernc.org/sqlite"
 )

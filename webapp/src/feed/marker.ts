@@ -26,13 +26,13 @@
  * them and the formatting of an instant are this renderer's.
  *
  * TWO ACTIONS REUSE EXISTING REQUESTS: "sign in" opens the workspace's login
- * flow (agentrepl.v1.OpenLogin, the topbar account cell's request, reached
+ * flow (zettel.v1.OpenLogin, the topbar account cell's request, reached
  * through the page's login overlay), and "resend this prompt" submits the
  * prompt as said through the ordinary SubmitPrompt.
  */
 import { create } from "@bufbuild/protobuf";
 import type {
-  FeedOutcomeAgentReplFaultExpansion,
+  FeedOutcomeZettelFaultExpansion,
   FeedOutcomeMarker,
   FeedOutcomeResend,
   FeedOutcomeVendorFaultExpansion,
@@ -42,7 +42,7 @@ import { PromptOrigin } from "../../../proto/gen/ts/conversation/v1/prompt_origi
 import {
   SubmitPromptRequestSchema,
   SubmitPromptResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_submit_prompt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import { submitPromptRefusal } from "../composer/composer.js";
 import { formatDurationCeil } from "../duration.js";
 import { createLogger } from "../log.js";
@@ -145,9 +145,9 @@ export function drawOutcomeCard(
       )));
       root.classList.add("tool-fold");
       break;
-    case "agentReplFault":
-      root.append(foldExpansion(drawAgentReplExpansion(
-        requireMessage(family.value.expansion, `${path}.agent_repl_fault.expansion`), mc, `${path}.agent_repl_fault.expansion`,
+    case "zettelFault":
+      root.append(foldExpansion(drawZettelExpansion(
+        requireMessage(family.value.expansion, `${path}.zettel_fault.expansion`), mc, `${path}.zettel_fault.expansion`,
       )));
       root.classList.add("tool-fold");
       break;
@@ -258,8 +258,8 @@ function drawVendorExpansion(x: FeedOutcomeVendorFaultExpansion, mc: MarkerConte
   return box;
 }
 
-/** An agent-repl fault's expansion. */
-function drawAgentReplExpansion(x: FeedOutcomeAgentReplFaultExpansion, mc: MarkerContext, path: string): HTMLElement {
+/** An Zettel fault's expansion. */
+function drawZettelExpansion(x: FeedOutcomeZettelFaultExpansion, mc: MarkerContext, path: string): HTMLElement {
   const box = expansionBox();
   box.append(line("time", "time", formatMarkerTime(msOf(requireMessage(x.time, `${path}.time`).atMs, `${path}.time.at_ms`))));
   drawWhatDied(box, requireMessage(x.whatDied, `${path}.what_died`), `${path}.what_died`);

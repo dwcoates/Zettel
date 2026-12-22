@@ -8,7 +8,7 @@ is gone. The user follows the revert from the workspace's own feed.
 
 ## Landed changes
 
-### `agentrepl.v1.OpenWorkspaceRequest.revert_merge`
+### `zettel.v1.OpenWorkspaceRequest.revert_merge`
 
 - **What.** An optional, empty `OpenWorkspaceRevertMerge` on the open request.
   Present means "reopen this merged workspace and revert its merge"; absent

@@ -6,15 +6,15 @@ import (
 	"slices"
 	"testing"
 
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/opentabs"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/shimsocket"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
+	"zettel/internal/opentabs"
+	"zettel/internal/sessionlock"
+	"zettel/internal/shimclient"
+	"zettel/internal/shimsocket"
+	"zettel/internal/wsm"
 )
 
 // stepNames is the fixture's reported steps by name, with a vendor retry's

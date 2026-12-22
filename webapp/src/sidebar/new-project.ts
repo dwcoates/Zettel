@@ -1,6 +1,6 @@
 /**
  * new-project — the "+" at the right of the Open section's header, which
- * makes a NEW project (agentrepl.v1.CreateProject).
+ * makes a NEW project (zettel.v1.CreateProject).
  *
  * It opens the sidebar's one name popup (`name-popup.ts`) asking the
  * project's name, which the user types, and whether it is personal or work.
@@ -9,10 +9,10 @@
  * open; no agent and no model takes part. A refusal is drawn beside the
  * popup's button and keeps the popup open. On success the popup closes, the
  * roster push draws the new repository, and Emacs lands on its workspace
- * (agentrepl.v1.DaemonProjectCreated): nothing here moves the user.
+ * (zettel.v1.DaemonProjectCreated): nothing here moves the user.
  *
  * The popup's "Add existing" button registers a repository already on disk
- * instead (agentrepl.v1.RequestAddRepository). A page cannot pick a
+ * instead (zettel.v1.RequestAddRepository). A page cannot pick a
  * directory, so the daemon asks Emacs to open its repository picker, which
  * completes through the same interface `SPC .` finds files with and registers
  * the pick; the roster push draws the repository, and Emacs lands on it.
@@ -24,11 +24,11 @@ import {
   CreateProjectResponseSchema,
   type CreateProjectError,
   type CreateProjectRequest,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_create_project_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_create_project_pb";
 import {
   RequestAddRepositoryResponseSchema,
   type RequestAddRepositoryError,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_request_add_repository_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_request_add_repository_pb";
 import type { Control } from "../control.js";
 import { createLogger } from "../log.js";
 import { requireCase, unreachableArm } from "../rpc/strict.js";

@@ -1,6 +1,6 @@
 // Package shimlife names why a workspace's shim starts and why it is stood
 // down, the two vocabularies the shim lifecycle series count by
-// (agentrepl_shim_start_seconds, agentrepl_shim_stand_downs_total). The caller
+// (zettel_shim_start_seconds, zettel_shim_stand_downs_total). The caller
 // that decides a start or a stand-down states its reason on the context it
 // hands the fleet; the fleet reads it where it starts or tears a shim down,
 // so no start path or stand-down path has to grow a parameter for it.

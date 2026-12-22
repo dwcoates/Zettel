@@ -19,8 +19,8 @@ package skillrefs
 import (
 	"strings"
 
-	"agent-repld/internal/dirpath"
-	"agent-repld/internal/mdinline"
+	"zettel/internal/dirpath"
+	"zettel/internal/mdinline"
 )
 
 // Files answers the `SKILL.md` the skill NAME resolves to, and false for a

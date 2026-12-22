@@ -7,10 +7,10 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/backoff"
-	"agent-repld/internal/clock"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ghclient"
+	"zettel/internal/backoff"
+	"zettel/internal/clock"
+	"zettel/internal/dlog"
+	"zettel/internal/ghclient"
 )
 
 // opReach is the operation the watcher's back-off is recorded under.

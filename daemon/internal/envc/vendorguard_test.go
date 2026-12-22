@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/envc"
+	"zettel/internal/envc"
 )
 
 func TestVendorGuardCheckPermitted(t *testing.T) {

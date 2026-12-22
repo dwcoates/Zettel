@@ -1,12 +1,12 @@
-module agentrepl/shim-store
+module zettel/shim-store
 
 go 1.24.0
 
 require (
-	agentrepl/logging v0.0.0
-	agentrepl/proto v0.0.0
-	agentrepl/protohelpers v0.0.0
-	agentrepl/testrun v0.0.0
+	zettel/logging v0.0.0
+	zettel/proto v0.0.0
+	zettel/protohelpers v0.0.0
+	zettel/testrun v0.0.0
 	connectrpc.com/connect v1.17.0
 	github.com/prometheus/client_golang v1.23.2
 	golang.org/x/net v0.43.0
@@ -35,10 +35,10 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 )
 
-replace agentrepl/proto => ../../proto/gen/go
+replace zettel/proto => ../../proto/gen/go
 
-replace agentrepl/logging => ../logging/go
+replace zettel/logging => ../logging/go
 
-replace agentrepl/protohelpers => ../../proto/helpers/go
+replace zettel/protohelpers => ../../proto/helpers/go
 
-replace agentrepl/testrun => ../../testrun
+replace zettel/testrun => ../../testrun

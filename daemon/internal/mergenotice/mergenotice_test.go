@@ -9,17 +9,17 @@ import (
 	"sync"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/briefprompt/briefprompttest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/wsm"
+	"zettel/internal/briefprompt/briefprompttest"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
+	"zettel/internal/merge"
+	"zettel/internal/prompthandler"
+	"zettel/internal/prompts"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/wsm"
 )
 
 // The repositories and workspaces the tests name.

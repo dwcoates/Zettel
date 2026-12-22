@@ -15,14 +15,14 @@
 //
 // Flags (the launchd plists reference these):
 //
-//	--store-socket     store UDS path (default $AGENT_REPL_STORE_SOCKET, else …/sock/store.sock)
-//	--state-dir        agent-repl state root (default $AGENT_REPL_STATE_DIR, else ~/.claude-emacs)
+//	--store-socket     store UDS path (default $ZETTEL_STORE_SOCKET, else …/sock/store.sock)
+//	--state-dir        Zettel state root (default $ZETTEL_STATE_DIR, else ~/.claude-emacs)
 //	--config-roots     comma-separated config roots (default ~/.claude; the service passes every root, requirements.json)
 //	--spool-root       task-spool root (/tmp; resolves claude-<uid>/… itself)
 //	--log              size-capped rotating log file
 //	--poll-interval    how often each watched file is polled, and how often the
 //	                   directory-change probe looks for NEW files (1s)
-//	--pprof            OPT-IN local-only profiling surface (env AGENT_REPL_SIDECAR_PPROF_ADDR; OFF by default)
+//	--pprof            OPT-IN local-only profiling surface (env ZETTEL_SIDECAR_PPROF_ADDR; OFF by default)
 //	--metrics-root     ALWAYS-ON metrics surface root (empty = off; the plist passes it)
 //	--rescan-interval  how often the FULL discovery enumeration runs (30s)
 //
@@ -31,13 +31,13 @@
 // waiting out a production window. Each takes Go duration syntax, each has an
 // env var standing in for it, and an explicit flag beats the env:
 //
-//	--stale-grace             $AGENT_REPL_STALE_GRACE             (30s)
-//	--stale-shell-silence     $AGENT_REPL_STALE_SHELL_SILENCE     (30m)
-//	--stale-agent-silence     $AGENT_REPL_STALE_AGENT_SILENCE     (60m)
-//	--stale-workflow-silence  $AGENT_REPL_STALE_WORKFLOW_SILENCE  (60m)
-//	--unowned-spool-window    $AGENT_REPL_UNOWNED_SPOOL_WINDOW    (60s)
-//	--recover-backoff-min     $AGENT_REPL_RECOVER_BACKOFF_MIN     (250ms)
-//	--recover-backoff-max     $AGENT_REPL_RECOVER_BACKOFF_MAX     (10s)
+//	--stale-grace             $ZETTEL_STALE_GRACE             (30s)
+//	--stale-shell-silence     $ZETTEL_STALE_SHELL_SILENCE     (30m)
+//	--stale-agent-silence     $ZETTEL_STALE_AGENT_SILENCE     (60m)
+//	--stale-workflow-silence  $ZETTEL_STALE_WORKFLOW_SILENCE  (60m)
+//	--unowned-spool-window    $ZETTEL_UNOWNED_SPOOL_WINDOW    (60s)
+//	--recover-backoff-min     $ZETTEL_RECOVER_BACKOFF_MIN     (250ms)
+//	--recover-backoff-max     $ZETTEL_RECOVER_BACKOFF_MAX     (10s)
 //
 // The last two are the store-recovery ladder's floor and ceiling. They were
 // the only windows in this process with no override, which left the outage
@@ -63,13 +63,13 @@ import (
 	"syscall"
 	"time"
 
-	"agentrepl/shim-claude-sidecar/internal/daemonclient"
-	"agentrepl/shim-claude-sidecar/internal/logging"
-	"agentrepl/shim-claude-sidecar/internal/pprofsurface"
-	"agentrepl/shim-claude-sidecar/internal/stale"
+	"zettel/shim-claude-sidecar/internal/daemonclient"
+	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/pprofsurface"
+	"zettel/shim-claude-sidecar/internal/stale"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/logging/buildreport"
+	sharedlogging "zettel/logging"
+	"zettel/logging/buildreport"
 )
 
 // Defaults for the two loop intervals. Polling is frequent because it is what
@@ -83,16 +83,16 @@ const (
 // StoreSocketEnv names the store's socket for both the store and the sidecar.
 // An explicit --store-socket beats it; it is what lets a test store live
 // somewhere private without either side hard-coding the path.
-const StoreSocketEnv = "AGENT_REPL_STORE_SOCKET"
+const StoreSocketEnv = "ZETTEL_STORE_SOCKET"
 
-// StateDirEnv names the agent-repl state root — the same variable the daemon
+// StateDirEnv names the Zettel state root — the same variable the daemon
 // resolves and exports into every shim it spawns. The sidecar reads it because
 // the shim's identity records live under it: `shim/<workspace-key>/agent-id.json`
 // and `shim/<workspace-key>/vendor-id/<vendor-session-id>.json` are the ONLY
 // place the link between a rotated vendor session id and the conversation's
 // original one exists — the vendor's own transcripts carry no lineage.
 // An explicit --state-dir beats it, exactly as --store-socket beats its env.
-const StateDirEnv = "AGENT_REPL_STATE_DIR"
+const StateDirEnv = "ZETTEL_STATE_DIR"
 
 // DefaultStateDirName is the state root's location under the home directory
 // when neither the flag nor the environment names one. It is the daemon's
@@ -103,28 +103,28 @@ const DefaultStateDirName = ".claude-emacs"
 // The env vars that stand in for the LOST policy's four window flags. An
 // explicit flag beats the env, exactly as --store-socket does.
 const (
-	StaleGraceEnv           = "AGENT_REPL_STALE_GRACE"
-	StaleShellSilenceEnv    = "AGENT_REPL_STALE_SHELL_SILENCE"
-	StaleAgentSilenceEnv    = "AGENT_REPL_STALE_AGENT_SILENCE"
-	StaleWorkflowSilenceEnv = "AGENT_REPL_STALE_WORKFLOW_SILENCE"
+	StaleGraceEnv           = "ZETTEL_STALE_GRACE"
+	StaleShellSilenceEnv    = "ZETTEL_STALE_SHELL_SILENCE"
+	StaleAgentSilenceEnv    = "ZETTEL_STALE_AGENT_SILENCE"
+	StaleWorkflowSilenceEnv = "ZETTEL_STALE_WORKFLOW_SILENCE"
 
 	// UnownedSpoolWindowEnv names how long an unclaimed spool is held before
 	// its bytes are ingested as residue. It sits with the LOST windows because
 	// it is the other wall-clock wait the file plane makes a caller sit through.
-	UnownedSpoolWindowEnv = "AGENT_REPL_UNOWNED_SPOOL_WINDOW"
+	UnownedSpoolWindowEnv = "ZETTEL_UNOWNED_SPOOL_WINDOW"
 
 	// RecoverBackoffMinEnv and RecoverBackoffMaxEnv name the store-recovery
 	// ladder's floor and ceiling — the delay before the first retry of a
 	// suspended cycle, and the ceiling the doubling holds forever.
-	RecoverBackoffMinEnv = "AGENT_REPL_RECOVER_BACKOFF_MIN"
-	RecoverBackoffMaxEnv = "AGENT_REPL_RECOVER_BACKOFF_MAX"
+	RecoverBackoffMinEnv = "ZETTEL_RECOVER_BACKOFF_MIN"
+	RecoverBackoffMaxEnv = "ZETTEL_RECOVER_BACKOFF_MAX"
 )
 
 func main() {
 	base := defaultCacheDir()
 	storeSocket := flag.String("store-socket", defaultStoreSocket(base), "store UDS path (default $"+StoreSocketEnv+")")
 	stateDir := flag.String("state-dir", "",
-		"agent-repl state root holding the shim's identity records (default $"+StateDirEnv+", else ~/"+DefaultStateDirName+")")
+		"zettel state root holding the shim's identity records (default $"+StateDirEnv+", else ~/"+DefaultStateDirName+")")
 	configRoots := flag.String("config-roots", "~/.claude", "comma-separated config roots (the service passes every Claude config root the installer knows)")
 	spoolRoot := flag.String("spool-root", "/tmp", "task-spool root (resolves claude-<uid>/ itself)")
 	logPath := flag.String("log", filepath.Join(base, "log", "shim-claude-sidecar.log"), "log file path (size-capped, rotated into N generations)")
@@ -201,7 +201,7 @@ func main() {
 // Options is the sidecar's whole configuration, after flag and env resolution.
 type Options struct {
 	StoreSocket string
-	// StateDir is the agent-repl state root that holds the shim's identity
+	// StateDir is the Zettel state root that holds the shim's identity
 	// records and the daemon's current address. It is required before the
 	// process opens its durable log because file-scoped diagnostics cannot be
 	// persisted without it.
@@ -226,7 +226,7 @@ type Options struct {
 	// MetricsRoot is the always-on metrics surface's root. Empty is OFF.
 	MetricsRoot string
 	// LockDir is the kernel-lock directory the shims hold their workspace locks
-	// in ($AGENT_REPL_LOCK_DIR, else ~/.cache/agent-repl/run). A held lock is
+	// in ($ZETTEL_LOCK_DIR, else ~/.cache/zettel/run). A held lock is
 	// what makes a workspace ACTIVE, and only an active workspace's files are
 	// watched (active.go). Required.
 	LockDir string
@@ -355,7 +355,7 @@ func resolveBackoffOptions(min, max durationSource) (time.Duration, time.Duratio
 }
 
 // resolveStateDir answers the state root: the flag when the operator passed one,
-// else $AGENT_REPL_STATE_DIR, else $HOME/.claude-emacs — the same precedence the
+// else $ZETTEL_STATE_DIR, else $HOME/.claude-emacs — the same precedence the
 // daemon's stateroot.Root applies, so both processes resolve one root.
 //
 // A HOME THAT CANNOT BE RESOLVED answers empty. openLogger refuses that state
@@ -459,15 +459,15 @@ func openLogger(storeSocket, stateDir, logPath string) (*logging.Bound, func(), 
 // launchd is an append-only file nobody rolls, and "the durable sink is the only
 // copy" is a property worth a test rather than a comment.
 func openLoggerTo(terminal io.Writer, storeSocket, stateDir, logPath string) (*logging.Bound, func(), error) {
-	selection, err := sharedlogging.SelectLevel(os.Getenv("AGENT_REPL_LOG_LEVEL"),
+	selection, err := sharedlogging.SelectLevel(os.Getenv("ZETTEL_LOG_LEVEL"),
 		os.Getenv(sharedlogging.UntilEnvironment), time.Now())
 	if err != nil {
 		return nil, nil, bootstrapError{err}
 	}
 	if strings.TrimSpace(stateDir) == "" {
-		return nil, nil, bootstrapError{fmt.Errorf("agent-repl state directory is empty; daemon.addr cannot be resolved")}
+		return nil, nil, bootstrapError{fmt.Errorf("zettel state directory is empty; daemon.addr cannot be resolved")}
 	}
-	// WARN AND ERROR RECORDS GO TO THEIR OWN FILE (agentrepl/logging
+	// WARN AND ERROR RECORDS GO TO THEIR OWN FILE (zettel/logging
 	// warnings.go), each file rotated and aged on its own.
 	file, err := sharedlogging.OpenRotatingPair(logPath, sharedlogging.DefaultCapBytes, sharedlogging.DefaultBackups)
 	if err != nil {
@@ -493,7 +493,7 @@ func openLoggerTo(terminal io.Writer, storeSocket, stateDir, logPath string) (*l
 }
 
 // reportLogExpiry records one hourly aging of the sidecar's own log
-// (agentrepl/logging retention.go): a failure at error, and anything it rolled
+// (zettel/logging retention.go): a failure at error, and anything it rolled
 // or removed at info. A pass that found nothing to age writes nothing.
 func reportLogExpiry(logf *logging.Bound, logPath string) func(sharedlogging.ExpireResult, error) {
 	return func(result sharedlogging.ExpireResult, err error) {
@@ -565,7 +565,7 @@ func runWithLogger(options Options, logf *logging.Bound, stop <-chan os.Signal) 
 	}
 	defer closeMetricsSurface(metricsSurface, logf)
 	// RUNTIME PROFILING is armed beside the surface: a session the collector
-	// opens (bin/profile-agent-repl.sh) starts it on SIGWINCH without a restart.
+	// opens (bin/profile-zettel.sh) starts it on SIGWINCH without a restart.
 	stopProfiling, err := startRuntimeProfiling(logf, os.Getenv, os.UserHomeDir)
 	if err != nil {
 		logf.With(logging.Context{Operation: "profiling.arm", Level: "error"}).Log("arming the runtime profiler failed: {cause}", logging.Values{"cause": err.Error()})
@@ -626,11 +626,11 @@ func expandHome(path string) string {
 
 func defaultCacheDir() string {
 	if dir := os.Getenv("XDG_CACHE_HOME"); dir != "" {
-		return filepath.Join(dir, "agent-repl")
+		return filepath.Join(dir, "zettel")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		home = os.TempDir()
 	}
-	return filepath.Join(home, ".cache", "agent-repl")
+	return filepath.Join(home, ".cache", "zettel")
 }

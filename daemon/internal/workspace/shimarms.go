@@ -4,10 +4,10 @@ import (
 	"errors"
 	"fmt"
 
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/shimclient"
+	"zettel/internal/promptqueue"
+	"zettel/internal/shimclient"
 )
 
 // The shim's own refusal arm names, spelled exactly as the shim.v1 failure

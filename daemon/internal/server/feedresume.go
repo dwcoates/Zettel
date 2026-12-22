@@ -1,8 +1,8 @@
 package server
 
 import (
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // A REOPENED FEED RESUMES FROM WHAT ITS READER HOLDS (OpenFeedRequest.resume).
@@ -16,8 +16,8 @@ import (
 // rows RESUME does not hold at their revision, and answers the standing ids
 // of the whole page. A page that failed is answered whole: its error is drawn
 // where the rows would be, whatever the reader holds.
-func resumePage(page *frontendv1.FeedPage, resume *agentreplv1.FeedResume) *agentreplv1.OpenFeedResumed {
-	resumed := &agentreplv1.OpenFeedResumed{}
+func resumePage(page *frontendv1.FeedPage, resume *zettelv1.FeedResume) *zettelv1.OpenFeedResumed {
+	resumed := &zettelv1.OpenFeedResumed{}
 	success := page.GetSuccess()
 	if success == nil {
 		return resumed

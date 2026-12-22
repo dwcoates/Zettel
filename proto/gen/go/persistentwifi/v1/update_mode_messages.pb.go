@@ -1,6 +1,6 @@
 // update_mode_messages.proto — the persistent-wifi service's own spelling of the
 // mode change and its outcomes, carried by UpdateMode. The daemon translates
-// them one to one from and to agentrepl.v1's UpdatePersistentWifiMode*. Turn
+// them one to one from and to zettel.v1's UpdatePersistentWifiMode*. Turn
 // the host machine's persistent wifi mode (lid-closed operation) on, off, or
 // over. Machine-scoped: nothing here names a workspace.
 //
@@ -1370,7 +1370,7 @@ const file_persistentwifi_v1_update_mode_messages_proto_rawDesc = "" +
 	",UpdatePersistentWifiModePowerSettingsRefused\x12\x16\n" +
 	"\x06detail\x18\x01 \x01(\tR\x06detail\"@\n" +
 	"&UpdatePersistentWifiModeModeUnreadable\x12\x16\n" +
-	"\x06detail\x18\x01 \x01(\tR\x06detailB4Z2agentrepl/proto/persistentwifi/v1;persistentwifiv1b\x06proto3"
+	"\x06detail\x18\x01 \x01(\tR\x06detailB1Z/zettel/proto/persistentwifi/v1;persistentwifiv1b\x06proto3"
 
 var (
 	file_persistentwifi_v1_update_mode_messages_proto_rawDescOnce sync.Once

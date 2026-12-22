@@ -7,13 +7,13 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 )
 
 // standingclose_test.go exercises the standing finish request end to end
-// (agentrepl.v1.FinishWorkspaceDelivered.stand): a parent whose delivered
+// (zettel.v1.FinishWorkspaceDelivered.stand): a parent whose delivered
 // finish its open child blocks stands, the workspace status reports it, and the
 // daemon finishes the parent on the edges that clear the child, with no further
 // ask; a withdrawn request is never carried out.
@@ -46,9 +46,9 @@ func finishChild(t *testing.T, f *retargetFamily) {
 }
 
 // parentStatus reads F's parent's status.
-func parentStatus(t *testing.T, f *retargetFamily) *agentreplv1.WorkspaceStatus {
+func parentStatus(t *testing.T, f *retargetFamily) *zettelv1.WorkspaceStatus {
 	t.Helper()
-	resp, err := f.d.Client().GetWorkspaceStatus(f.d.Ctx(), connect.NewRequest(&agentreplv1.GetWorkspaceStatusRequest{Workspace: f.parent}))
+	resp, err := f.d.Client().GetWorkspaceStatus(f.d.Ctx(), connect.NewRequest(&zettelv1.GetWorkspaceStatusRequest{Workspace: f.parent}))
 	if err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("GetWorkspaceStatus = (%v, %v), want a status", resp, err)
 	}
@@ -100,7 +100,7 @@ func TestAWithdrawnStandingFinishIsNotCarriedOut(t *testing.T) {
 	f := newRetargetFamily(t, harness.Opts{}, nil)
 	settleParentNotice(t, f, "created-notice", 1)
 	standParentFinish(t, f)
-	withdrawn, err := f.d.Client().WithdrawWorkspaceFinish(f.d.Ctx(), connect.NewRequest(&agentreplv1.WithdrawWorkspaceFinishRequest{Requester: harness.User(), Workspace: f.parent}))
+	withdrawn, err := f.d.Client().WithdrawWorkspaceFinish(f.d.Ctx(), connect.NewRequest(&zettelv1.WithdrawWorkspaceFinishRequest{Requester: harness.User(), Workspace: f.parent}))
 	if err != nil || withdrawn.Msg.GetSuccess().GetWithdrawn() == nil {
 		t.Fatalf("WithdrawWorkspaceFinish = (%v, %v), want withdrawn", withdrawn, err)
 	}

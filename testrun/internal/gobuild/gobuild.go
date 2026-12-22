@@ -10,7 +10,7 @@
 // command over all 166 packages costs about 88 CPU-seconds.
 //
 // `go test -c -o DIR` cannot build them, since it refuses two packages whose
-// binaries share a name (agent-repld and agent-repld/cmd/agent-repld). So the
+// binaries share a name (zettel and zettel/cmd/zettel). So the
 // build runs `go test -exec STASH -run '^$'` over every package: the go
 // command compiles and links each test binary and, instead of running it,
 // runs STASH (`testrun stash-test`) in the package's directory, which hard
@@ -41,8 +41,8 @@ import (
 	"syscall"
 	"time"
 
-	"agentrepl/testrun/internal/outtail"
-	"agentrepl/testrun/internal/testtimes"
+	"zettel/testrun/internal/outtail"
+	"zettel/testrun/internal/testtimes"
 )
 
 // Options is one module build.

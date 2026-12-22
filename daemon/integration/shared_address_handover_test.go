@@ -5,9 +5,9 @@ package integration
 import (
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 
 	"connectrpc.com/connect"
 )
@@ -27,7 +27,7 @@ func TestAHandoverOnASharedAddressIsReachedOnlyThroughThatAddress(t *testing.T) 
 	script := selfRepo.TestAllScript()
 	script.SetExitCode(0)
 	script.SetStdout("daemon: passed in 1s\n")
-	selfRepo.DeploysAsAgentRepl()
+	selfRepo.DeploysAsZettel()
 	d := harness.StartDaemon(t, harness.Opts{
 		DurableState: true,
 		Holder:       holder,
@@ -44,7 +44,7 @@ func TestAHandoverOnASharedAddressIsReachedOnlyThroughThatAddress(t *testing.T) 
 
 	// Act: hand over.
 	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemon)
-	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *agentreplv1.WatchDaemonResponse) bool {
+	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetShutdownAnnounced() != nil
 	}).GetShutdownAnnounced()
 
@@ -52,14 +52,14 @@ func TestAHandoverOnASharedAddressIsReachedOnlyThroughThatAddress(t *testing.T) 
 	if got := announced.GetAddress(); got != holder.Address {
 		t.Fatalf("the stand-down named %q, want the shared address %q", got, holder.Address)
 	}
-	harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+	harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 		return r.GetTransferred() != nil
 	})
 
 	// Act: the host adopts through the shared address (the workspace has no
 	// page, so the host is its one participant); the incumbent forwards it
 	// to the successor.
-	adopt, err := shared.AdoptHostWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.AdoptHostWorkspaceRequest{Workspace: f.ws}))
+	adopt, err := shared.AdoptHostWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{Workspace: f.ws}))
 
 	// Assert
 	if err != nil || adopt.Msg.GetSuccess() == nil {
@@ -70,7 +70,7 @@ func TestAHandoverOnASharedAddressIsReachedOnlyThroughThatAddress(t *testing.T) 
 	}
 
 	// Assert: the same address is the successor's now, and daemon.addr names it.
-	if resp, err := shared.DaemonHealth(d.Ctx(), connect.NewRequest(&agentreplv1.DaemonHealthRequest{})); err != nil || resp == nil {
+	if resp, err := shared.DaemonHealth(d.Ctx(), connect.NewRequest(&zettelv1.DaemonHealthRequest{})); err != nil || resp == nil {
 		t.Fatalf("DaemonHealth through the shared address after the handover = (%v, %v), want the successor's answer", resp, err)
 	}
 	d.AwaitAddrMatching(holder.Address, func(addr string) bool { return addr == holder.Address })

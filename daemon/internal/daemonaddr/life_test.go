@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/recordlock/locktest"
+	"zettel/internal/recordlock/locktest"
 )
 
 // TestHoldLifeLocksUnderLifePendingPathFirst pins LifePendingPath to the name

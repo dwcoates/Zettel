@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/wsm"
 )
 
 // opStanding is the operation every record of the queue's standing is filed

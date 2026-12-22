@@ -31,7 +31,7 @@ import "conversation/v1/peer.proto";
 import "conversation/v1/session.proto";
 import "conversation/v1/turn.proto";
 
-option go_package = "agentrepl/proto/store/v1;storev1";
+option go_package = "zettel/proto/store/v1;storev1";
 
 // One write: a conversation.v1 fact inside the storage envelope.
 message StoreEntry {

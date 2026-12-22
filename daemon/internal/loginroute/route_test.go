@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/loginrpc"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/loginrpc"
 )
 
 // fakeService records the verbs the router passes through.

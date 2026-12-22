@@ -26,25 +26,25 @@ import (
 	"errors"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/bringup"
-	"agent-repld/internal/clock"
-	"agent-repld/internal/creategate"
-	"agent-repld/internal/deployprogress"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/drain"
-	"agent-repld/internal/hotreload"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/rostermirror"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/internal/bounce"
+	"zettel/internal/bringup"
+	"zettel/internal/clock"
+	"zettel/internal/creategate"
+	"zettel/internal/deployprogress"
+	"zettel/internal/dlog"
+	"zettel/internal/drain"
+	"zettel/internal/hotreload"
+	"zettel/internal/ids"
+	"zettel/internal/restarttiming"
+	"zettel/internal/rostermirror"
+	"zettel/internal/sessionlock"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/shimclient"
+	"zettel/internal/wsm"
 )
 
 // RelaunchReason names why the bounce engine was invoked. The engine is one
@@ -99,7 +99,7 @@ const (
 	// a bounce of what SERVES the workspace (the daemon), not of its shim, and
 	// it keeps the workspace drained on this daemon afterwards.
 	ReasonHandoverTransfer RelaunchReason = "handover_transfer"
-	// ReasonRename is a rename's move (agentrepl.v1.SetWorkspaceName): the
+	// ReasonRename is a rename's move (zettel.v1.SetWorkspaceName): the
 	// workspace's branch and worktree directory move with its name, which
 	// needs its shim down. Unforced, it waits for the session's freeness,
 	// and behind a merge holding the workspace.
@@ -734,7 +734,7 @@ type Successor interface {
 // Announcer publishes this daemon's WatchDaemon shutdown announcement.
 type Announcer interface {
 	// ShutdownAnnounced publishes the stand-down, address and all.
-	ShutdownAnnounced(push *agentreplv1.DaemonShutdownAnnounced)
+	ShutdownAnnounced(push *zettelv1.DaemonShutdownAnnounced)
 }
 
 // WorkspacePusher relays the per-workspace pushes of a rollout. Both are
@@ -952,7 +952,7 @@ type SystemClock = clock.System
 var (
 	// EnvTestAdoptAwaitsParticipants names the test-run seam behind
 	// Deps.AdoptAwaitsParticipants: "1" sets it, and only a test run may.
-	EnvTestAdoptAwaitsParticipants = "AGENT_REPL_TEST_ADOPT_AWAITS_PARTICIPANTS"
+	EnvTestAdoptAwaitsParticipants = "ZETTEL_TEST_ADOPT_AWAITS_PARTICIPANTS"
 	// ErrNoTransferAnnounced is the ORDINARY answer on every non-handover boot:
 	// no transfer was announced for this workspace.
 	ErrNoTransferAnnounced = errors.New("rollout: no transfer was announced for this workspace")

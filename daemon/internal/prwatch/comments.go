@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"strings"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 // opBanner is the operation a comment's desktop banner records under.
@@ -51,7 +51,7 @@ func commentsOf(told []*watcherv1.PullRequestActivity) []postedComment {
 // TOLD that someone other than the user wrote. TOLD is what the subscription's
 // compare-and-set just owed it, so each comment raises its banner once.
 //
-// THE USER IS THE ACCOUNT agent-repl READS GITHUB AS: its agents' own replies
+// THE USER IS THE ACCOUNT Zettel READS GITHUB AS: its agents' own replies
 // (`pr-comment`) post as that account too, so neither the user's comments nor
 // their agents' raise a banner.
 func (w *Watcher) bannerComments(ctx context.Context, subscriber ids.WorkspaceID, told []*watcherv1.PullRequestActivity, fields dlog.Context) {
@@ -80,7 +80,7 @@ func (w *Watcher) bannerComments(ctx context.Context, subscriber ids.WorkspaceID
 	w.deps.Log.Info(opBanner, "raised the desktop banners of the comments someone other than the user wrote", dlog.Merge(fields, dlog.Context{"raised": raised, "viewer": viewer}))
 }
 
-// viewer answers the login agent-repl reads GitHub as. The read is
+// viewer answers the login Zettel reads GitHub as. The read is
 // conditional, as every page's is, so an unchanged account costs a 304.
 func (w *Watcher) viewer(ctx context.Context) (string, error) {
 	body, err := w.reader.get(ctx, "user")

@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/wsm"
 )
 
 // sinkRecord is a record of the durable log sink warning, the problem the
 // deploy checks never kept before (2026-11-16).
-var sinkRecord = rec("warn", "agent-repl.elisp-core-log-central-fallback", "elisp.core.log-central-fallback")
+var sinkRecord = rec("warn", "zettel.elisp-core-log-central-fallback", "elisp.core.log-central-fallback")
 
 // sinkKey is sinkRecord's problem key.
 var sinkKey = wsm.ProblemKey{Operation: sinkRecord.Operation, Message: sinkRecord.Message}

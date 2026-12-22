@@ -10,16 +10,16 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 const (
-	older = agentreplv1.SelectFeedRowDirection_SELECT_FEED_ROW_DIRECTION_OLDER
-	newer = agentreplv1.SelectFeedRowDirection_SELECT_FEED_ROW_DIRECTION_NEWER
+	older = zettelv1.SelectFeedRowDirection_SELECT_FEED_ROW_DIRECTION_OLDER
+	newer = zettelv1.SelectFeedRowDirection_SELECT_FEED_ROW_DIRECTION_NEWER
 )
 
 // feedIDs renders values as an ordered selectable row slice, oldest first.
@@ -32,29 +32,29 @@ func feedIDs(values ...string) []*frontendv1.FeedId {
 }
 
 // boundaryStep builds a SelectFeedRow request stepping the turn boundaries.
-func boundaryStep(direction agentreplv1.SelectFeedRowDirection) *agentreplv1.SelectFeedRowRequest {
-	return &agentreplv1.SelectFeedRowRequest{
+func boundaryStep(direction zettelv1.SelectFeedRowDirection) *zettelv1.SelectFeedRowRequest {
+	return &zettelv1.SelectFeedRowRequest{
 		Workspace: ref(),
-		Move: &agentreplv1.SelectFeedRowRequest_TurnBoundary{
-			TurnBoundary: &agentreplv1.SelectFeedRowStep{Direction: direction},
+		Move: &zettelv1.SelectFeedRowRequest_TurnBoundary{
+			TurnBoundary: &zettelv1.SelectFeedRowStep{Direction: direction},
 		},
 	}
 }
 
 // clearMove builds a SelectFeedRow request that clears the selection.
-func clearMove() *agentreplv1.SelectFeedRowRequest {
-	return &agentreplv1.SelectFeedRowRequest{
+func clearMove() *zettelv1.SelectFeedRowRequest {
+	return &zettelv1.SelectFeedRowRequest{
 		Workspace: ref(),
-		Move:      &agentreplv1.SelectFeedRowRequest_Clear{Clear: &agentreplv1.SelectFeedRowClear{}},
+		Move:      &zettelv1.SelectFeedRowRequest_Clear{Clear: &zettelv1.SelectFeedRowClear{}},
 	}
 }
 
 // leftViewMove builds a SelectFeedRow request reporting a row left the
 // viewport.
-func leftViewMove(row *frontendv1.FeedId) *agentreplv1.SelectFeedRowRequest {
-	return &agentreplv1.SelectFeedRowRequest{
+func leftViewMove(row *frontendv1.FeedId) *zettelv1.SelectFeedRowRequest {
+	return &zettelv1.SelectFeedRowRequest{
 		Workspace: ref(),
-		Move:      &agentreplv1.SelectFeedRowRequest_LeftView{LeftView: &agentreplv1.SelectFeedRowLeftView{Row: row}},
+		Move:      &zettelv1.SelectFeedRowRequest_LeftView{LeftView: &zettelv1.SelectFeedRowLeftView{Row: row}},
 	}
 }
 
@@ -68,7 +68,7 @@ func TestStepIndex(t *testing.T) {
 		at        int
 		n         int
 		held      bool
-		direction agentreplv1.SelectFeedRowDirection
+		direction zettelv1.SelectFeedRowDirection
 		want      int
 		wantEnded bool
 	}{
@@ -126,7 +126,7 @@ func TestSelectFeedRowTurnBoundaryStepWalksPromptsAndResponsesInFeedOrder(t *tes
 	}
 	tests := []struct {
 		name      string
-		direction agentreplv1.SelectFeedRowDirection
+		direction zettelv1.SelectFeedRowDirection
 		want      []landed
 	}{
 		{
@@ -171,7 +171,7 @@ func TestSelectFeedRowTurnBoundaryStepWalksPromptsAndResponsesInFeedOrder(t *tes
 // that a step from a selected bubble the walk does not hold starts at the
 // newest turn boundary, in either direction.
 func TestSelectFeedRowTurnBoundaryStepFromAClickedBubbleStartsAtTheNewest(t *testing.T) {
-	for _, direction := range []agentreplv1.SelectFeedRowDirection{older, newer} {
+	for _, direction := range []zettelv1.SelectFeedRowDirection{older, newer} {
 		t.Run(direction.String(), func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
@@ -337,10 +337,10 @@ func TestSelectFeedRowLeftViewOfANonSelectedRowKeepsTheSelection(t *testing.T) {
 func TestSelectFeedRowValidation(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.SelectFeedRowRequest
+		req  *zettelv1.SelectFeedRowRequest
 	}{
-		{name: "unset move", req: &agentreplv1.SelectFeedRowRequest{Workspace: ref()}},
-		{name: "unspecified direction on a turn-boundary step", req: boundaryStep(agentreplv1.SelectFeedRowDirection_SELECT_FEED_ROW_DIRECTION_UNSPECIFIED)},
+		{name: "unset move", req: &zettelv1.SelectFeedRowRequest{Workspace: ref()}},
+		{name: "unspecified direction on a turn-boundary step", req: boundaryStep(zettelv1.SelectFeedRowDirection_SELECT_FEED_ROW_DIRECTION_UNSPECIFIED)},
 		{name: "left_view without a row", req: leftViewMove(nil)},
 		{name: "bubble without a row", req: bubbleMove(nil)},
 	}
@@ -459,15 +459,15 @@ func TestSelectFeedRowEndStoresNoneAsAbsence(t *testing.T) {
 }
 
 // bubbleMove is the click move naming ROW.
-func bubbleMove(row *frontendv1.FeedId) *agentreplv1.SelectFeedRowRequest {
-	return &agentreplv1.SelectFeedRowRequest{
+func bubbleMove(row *frontendv1.FeedId) *zettelv1.SelectFeedRowRequest {
+	return &zettelv1.SelectFeedRowRequest{
 		Workspace: ref(),
-		Move:      &agentreplv1.SelectFeedRowRequest_Bubble{Bubble: &agentreplv1.SelectFeedRowBubble{Row: row}},
+		Move:      &zettelv1.SelectFeedRowRequest_Bubble{Bubble: &zettelv1.SelectFeedRowBubble{Row: row}},
 	}
 }
 
 // clickRow sends the click move for ROW and answers the response.
-func clickRow(t *testing.T, h *harness, row string) *connect.Response[agentreplv1.SelectFeedRowResponse] {
+func clickRow(t *testing.T, h *harness, row string) *connect.Response[zettelv1.SelectFeedRowResponse] {
 	t.Helper()
 	resp, err := h.Client.SelectFeedRow(context.Background(), connect.NewRequest(bubbleMove(&frontendv1.FeedId{Value: row})))
 	if err != nil {
@@ -517,7 +517,7 @@ func TestSelectFeedRowBubbleSelectsAsTheRowsKind(t *testing.T) {
 func TestSelectFeedRowSelectionViewportNamesTheGesture(t *testing.T) {
 	tests := []struct {
 		name string
-		move *agentreplv1.SelectFeedRowRequest
+		move *zettelv1.SelectFeedRowRequest
 		want string
 	}{
 		{name: "a click on a final response holds", move: bubbleMove(&frontendv1.FeedId{Value: "final-1"}), want: "hold"},
@@ -707,7 +707,7 @@ func TestSelectFeedRowNewerAfterRunningPastTheNewestRollsRoundToTheOldest(t *tes
 	// Arrange.
 	h := newHarness(t)
 	h.Feed.prompts = feedIDs("p1", "p2", "p3")
-	for _, dir := range []agentreplv1.SelectFeedRowDirection{older, newer} {
+	for _, dir := range []zettelv1.SelectFeedRowDirection{older, newer} {
 		if _, err := h.Client.SelectFeedRow(context.Background(), connect.NewRequest(boundaryStep(dir))); err != nil {
 			t.Fatalf("SelectFeedRow %v: %v", dir, err)
 		}
@@ -759,7 +759,7 @@ func TestSelectFeedRowNewerPastTheNewestIsRecordedAtInfo(t *testing.T) {
 func TestSelectFeedRowBubbleOnTheSelectedRowDeselectsWithHold(t *testing.T) {
 	tests := []struct {
 		name string
-		seed *agentreplv1.SelectFeedRowRequest
+		seed *zettelv1.SelectFeedRowRequest
 		row  string
 	}{
 		{name: "a response selected by a step", seed: boundaryStep(newer), row: "final-1"},
@@ -865,10 +865,10 @@ func TestSelectFeedRowStepFailsOnAnUnreadableFinal(t *testing.T) {
 // receiveHostSelection reads the host stream until a selection push.
 func receiveHostSelection(
 	t *testing.T,
-	stream *connect.ServerStreamForClient[agentreplv1.WatchHostWorkspaceResponse],
-) *agentreplv1.HostWorkspaceSelection {
+	stream *connect.ServerStreamForClient[zettelv1.WatchHostWorkspaceResponse],
+) *zettelv1.HostWorkspaceSelection {
 	t.Helper()
-	return receivePush(t, stream, "a selection", (*agentreplv1.WatchHostWorkspaceResponse).GetSelection)
+	return receivePush(t, stream, "a selection", (*zettelv1.WatchHostWorkspaceResponse).GetSelection)
 }
 
 // TestHostSelectionCarriesTheSelectedKind pins what Emacs is handed for each
@@ -877,14 +877,14 @@ func TestHostSelectionCarriesTheSelectedKind(t *testing.T) {
 	tests := []struct {
 		name string
 		row  string
-		want *agentreplv1.HostWorkspaceSelection
+		want *zettelv1.HostWorkspaceSelection
 	}{
-		{name: "a final response", row: "final-1", want: &agentreplv1.HostWorkspaceSelection{
-			Selection: &agentreplv1.HostWorkspaceSelection_Response{Response: &agentreplv1.HostWorkspaceSelectionResponse{}}}},
-		{name: "a rollback prompt", row: "prompt-1", want: &agentreplv1.HostWorkspaceSelection{
-			Selection: &agentreplv1.HostWorkspaceSelection_Prompt{Prompt: &agentreplv1.HostWorkspaceSelectionPrompt{}}}},
-		{name: "another bubble", row: "interim-1", want: &agentreplv1.HostWorkspaceSelection{
-			Selection: &agentreplv1.HostWorkspaceSelection_Bubble{Bubble: &agentreplv1.HostWorkspaceSelectionBubble{}}}},
+		{name: "a final response", row: "final-1", want: &zettelv1.HostWorkspaceSelection{
+			Selection: &zettelv1.HostWorkspaceSelection_Response{Response: &zettelv1.HostWorkspaceSelectionResponse{}}}},
+		{name: "a rollback prompt", row: "prompt-1", want: &zettelv1.HostWorkspaceSelection{
+			Selection: &zettelv1.HostWorkspaceSelection_Prompt{Prompt: &zettelv1.HostWorkspaceSelectionPrompt{}}}},
+		{name: "another bubble", row: "interim-1", want: &zettelv1.HostWorkspaceSelection{
+			Selection: &zettelv1.HostWorkspaceSelection_Bubble{Bubble: &zettelv1.HostWorkspaceSelectionBubble{}}}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1116,9 +1116,9 @@ func TestSelectFeedRowStepOlderPastTheOldestPromptLoadsTheOlderPage(t *testing.T
 // selectResponse selects one final response by clicking it.
 func (h *harness) selectResponse(t *testing.T, row string) {
 	t.Helper()
-	if _, err := h.Client.SelectFeedRow(context.Background(), connect.NewRequest(&agentreplv1.SelectFeedRowRequest{
+	if _, err := h.Client.SelectFeedRow(context.Background(), connect.NewRequest(&zettelv1.SelectFeedRowRequest{
 		Workspace: ref(),
-		Move: &agentreplv1.SelectFeedRowRequest_Bubble{Bubble: &agentreplv1.SelectFeedRowBubble{
+		Move: &zettelv1.SelectFeedRowRequest_Bubble{Bubble: &zettelv1.SelectFeedRowBubble{
 			Row: &frontendv1.FeedId{Value: row},
 		}},
 	})); err != nil {
@@ -1162,10 +1162,10 @@ func TestNewLoggedHarnessRecordsTheWorkspaceLog(t *testing.T) {
 // neither the host state nor the selection: the next EVENT.
 func receiveHostEventPastSelection(
 	t *testing.T,
-	stream *connect.ServerStreamForClient[agentreplv1.WatchHostWorkspaceResponse],
-) *agentreplv1.WatchHostWorkspaceResponse {
+	stream *connect.ServerStreamForClient[zettelv1.WatchHostWorkspaceResponse],
+) *zettelv1.WatchHostWorkspaceResponse {
 	t.Helper()
-	return receivePush(t, stream, "an event", func(r *agentreplv1.WatchHostWorkspaceResponse) *agentreplv1.WatchHostWorkspaceResponse {
+	return receivePush(t, stream, "an event", func(r *zettelv1.WatchHostWorkspaceResponse) *zettelv1.WatchHostWorkspaceResponse {
 		if hostStandingState(r) || r.GetSelection() != nil {
 			return nil
 		}
@@ -1181,8 +1181,8 @@ func receiveHostEventPastSelection(
 func TestSelectFeedRowClickOnAFinalResponseAsksTheHostToFocusTheComposer(t *testing.T) {
 	tests := []struct {
 		name      string
-		seed      *agentreplv1.SelectFeedRowRequest
-		move      *agentreplv1.SelectFeedRowRequest
+		seed      *zettelv1.SelectFeedRowRequest
+		move      *zettelv1.SelectFeedRowRequest
 		wantFocus bool
 	}{
 		{name: "a click selecting a final response", move: bubbleMove(&frontendv1.FeedId{Value: "final-1"}), wantFocus: true},
@@ -1269,26 +1269,26 @@ func TestSelectFeedRowFinalResponseClickIsRecordedAtInfo(t *testing.T) {
 
 // answerMove builds a SelectFeedRow request for a click on a response's label
 // LABEL that the prompt ROW answers.
-func answerMove(row, label string) *agentreplv1.SelectFeedRowRequest {
-	return &agentreplv1.SelectFeedRowRequest{
+func answerMove(row, label string) *zettelv1.SelectFeedRowRequest {
+	return &zettelv1.SelectFeedRowRequest{
 		Workspace: ref(),
-		Move: &agentreplv1.SelectFeedRowRequest_Answer{Answer: &agentreplv1.SelectFeedRowAnswer{
+		Move: &zettelv1.SelectFeedRowRequest_Answer{Answer: &zettelv1.SelectFeedRowAnswer{
 			Row: &frontendv1.FeedId{Value: row}, Label: label}},
 	}
 }
 
 // entryMove builds a SelectFeedRow request for a click on the entry LABEL of
 // the prompt ROW.
-func entryMove(row, label string) *agentreplv1.SelectFeedRowRequest {
-	return &agentreplv1.SelectFeedRowRequest{
+func entryMove(row, label string) *zettelv1.SelectFeedRowRequest {
+	return &zettelv1.SelectFeedRowRequest{
 		Workspace: ref(),
-		Move: &agentreplv1.SelectFeedRowRequest_Entry{Entry: &agentreplv1.SelectFeedRowEntry{
+		Move: &zettelv1.SelectFeedRowRequest_Entry{Entry: &zettelv1.SelectFeedRowEntry{
 			Row: &frontendv1.FeedId{Value: row}, Label: label}},
 	}
 }
 
 // sendMove sends REQ, failing on a transport error.
-func sendMove(t *testing.T, h *harness, req *agentreplv1.SelectFeedRowRequest) *connect.Response[agentreplv1.SelectFeedRowResponse] {
+func sendMove(t *testing.T, h *harness, req *zettelv1.SelectFeedRowRequest) *connect.Response[zettelv1.SelectFeedRowResponse] {
 	t.Helper()
 	resp, err := h.Client.SelectFeedRow(context.Background(), connect.NewRequest(req))
 	if err != nil {
@@ -1495,7 +1495,7 @@ func TestSelectFeedRowEntryClickIsRecordedAtInfo(t *testing.T) {
 func TestSelectFeedRowAnswerAndEntryRequireALabel(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.SelectFeedRowRequest
+		req  *zettelv1.SelectFeedRowRequest
 	}{
 		{name: "an answer", req: answerMove("prompt-1", "")},
 		{name: "an entry", req: entryMove("prompt-1", "")},
@@ -1518,10 +1518,10 @@ func TestSelectFeedRowAnswerAndEntryRequireALabel(t *testing.T) {
 
 // branchMove builds a SelectFeedRow request for a click on the node LABEL of
 // the response ROW's tree.
-func branchMove(row, label string) *agentreplv1.SelectFeedRowRequest {
-	return &agentreplv1.SelectFeedRowRequest{
+func branchMove(row, label string) *zettelv1.SelectFeedRowRequest {
+	return &zettelv1.SelectFeedRowRequest{
 		Workspace: ref(),
-		Move: &agentreplv1.SelectFeedRowRequest_Branch{Branch: &agentreplv1.SelectFeedRowBranch{
+		Move: &zettelv1.SelectFeedRowRequest_Branch{Branch: &zettelv1.SelectFeedRowBranch{
 			Row: &frontendv1.FeedId{Value: row}, Label: label}},
 	}
 }
@@ -1754,14 +1754,14 @@ func TestUnchangedNamesTheSelectionInForce(t *testing.T) {
 	tests := []struct {
 		name string
 		sel  *frontendv1.FeedSelection
-		want func(*agentreplv1.SelectFeedRowSuccess) bool
+		want func(*zettelv1.SelectFeedRowSuccess) bool
 	}{
-		{name: "a held selection", sel: held, want: func(s *agentreplv1.SelectFeedRowSuccess) bool {
+		{name: "a held selection", sel: held, want: func(s *zettelv1.SelectFeedRowSuccess) bool {
 			return s.GetSelected().GetSelection() == held
 		}},
-		{name: "no selection", sel: nil, want: func(s *agentreplv1.SelectFeedRowSuccess) bool { return s.GetNone() != nil }},
+		{name: "no selection", sel: nil, want: func(s *zettelv1.SelectFeedRowSuccess) bool { return s.GetNone() != nil }},
 		{name: "a none selection", sel: &frontendv1.FeedSelection{Selection: &frontendv1.FeedSelection_None{None: returnToTail()}},
-			want: func(s *agentreplv1.SelectFeedRowSuccess) bool { return s.GetNone() != nil }},
+			want: func(s *zettelv1.SelectFeedRowSuccess) bool { return s.GetNone() != nil }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

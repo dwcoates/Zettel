@@ -1,5 +1,5 @@
 // Package zlog is learn's one logging helper: learn's records are written
-// by the shared record writer (agentrepl/logging/recordlog) under the
+// by the shared record writer (zettel/logging/recordlog) under the
 // runtime "learn".
 package zlog
 
@@ -7,8 +7,8 @@ import (
 	"io"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/logging/recordlog"
+	sharedlogging "zettel/logging"
+	"zettel/logging/recordlog"
 )
 
 // Runtime is the name every learn record carries in its `runtime` field.

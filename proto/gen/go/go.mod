@@ -1,4 +1,4 @@
-module agentrepl/proto
+module zettel/proto
 
 go 1.23.0
 

@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-claude-sidecar/internal/discover"
-	"agentrepl/shim-claude-sidecar/internal/stale"
-	"agentrepl/shim-claude-sidecar/internal/tail"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/stale"
+	"zettel/shim-claude-sidecar/internal/tail"
 )
 
 // ---- a settled run is never tracked again, by this process or a later one ----

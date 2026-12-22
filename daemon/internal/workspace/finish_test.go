@@ -10,14 +10,14 @@ import (
 	"sync/atomic"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/prompts"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/wsm"
 )
 
 func TestFinishSucceedsOnAQuietWorkspace(t *testing.T) {

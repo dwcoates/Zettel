@@ -20,7 +20,7 @@ Design mode: autonomous.
 - ASSUMPTION: the declaration is branch-wide, not per commit. A branch with
   some redundant and some new commits needs no declaration: its kept commits
   pass keptCommits normally.
-- Involved systems: the daemon (wsm, merge, server, the `agent-repld` command
+- Involved systems: the daemon (wsm, merge, server, the `zettel` command
   line) and the conflict brief. No frontend component.
 - Non-additive changes: none to the contract. keptCommits's ERROR records were
   merged into one put-back site serving both refusal kinds.

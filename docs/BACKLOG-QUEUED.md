@@ -1,4 +1,4 @@
-# Agent-repl — queued backlog (owner-held)
+# Zettel — queued backlog (owner-held)
 
 Items the owner has asked for or approved but told the lead to HOLD (not dispatch
 yet). Kept here so they survive compaction. Remove an item when it lands.
@@ -60,7 +60,7 @@ Last updated: 2026-09-16.
    - Add webapp debug log where a thinking bubble is drawn/marked
      (feed/cards/response.ts where THINKING_BUBBLE_CLASS is applied) —
      `feed.draw-thinking`.
-   - Turn debug on: `AGENT_REPL_LOG_LEVEL=debug` for daemon/shim/webapp; deploy.
+   - Turn debug on: `ZETTEL_LOG_LEVEL=debug` for daemon/shim/webapp; deploy.
    - Purpose (owner): check whether thinking responses ever land in the webapp —
      correlate `thinking_emitted` (daemon) vs `feed.draw-thinking` (webapp).
    - SEQUENCING: both files are edited by the in-flight final-answer-flag agent

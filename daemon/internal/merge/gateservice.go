@@ -1,16 +1,16 @@
 package merge
 
 import (
-	"agent-repld/internal/standdown"
 	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"strings"
+	"zettel/internal/standdown"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/scriptrunner"
-	"agent-repld/internal/testsclient"
+	"zettel/internal/dlog"
+	"zettel/internal/scriptrunner"
+	"zettel/internal/testsclient"
 )
 
 // THE GATE RUNS ON THE TEST SERVICE (testsclient), NEVER IN THE DAEMON. A

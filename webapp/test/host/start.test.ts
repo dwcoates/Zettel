@@ -33,8 +33,8 @@ afterEach(() => {
   started?.dispose();
   started = null;
   document.documentElement.classList.remove(HOST_ROOT_CLASS);
-  delete window.agentReplHost;
-  delete window.__agentReplHostPending;
+  delete window.zettelHost;
+  delete window.__zettelHostPending;
   document.body.replaceChildren();
   document.head.replaceChildren();
 });
@@ -132,7 +132,7 @@ describe("startHost", () => {
   it("starts the services before the queued calls run", () => {
     // Arrange
     const order: string[] = [];
-    window.__agentReplHostPending = [() => order.push("queued call")];
+    window.__zettelHostPending = [() => order.push("queued call")];
 
     // Act
     started = startHost(document, window, {
@@ -148,7 +148,7 @@ describe("startHost", () => {
 
   it("runs a queued call that logs with the logger its runtime installed", () => {
     // Arrange
-    window.__agentReplHostPending = [(host) => host.focusMoved()];
+    window.__zettelHostPending = [(host) => host.focusMoved()];
 
     // Act
     started = startHost(document, window, { runtime: quiet(), startServices: noServices });
@@ -160,7 +160,7 @@ describe("startHost", () => {
 
   it("runs every call queued after one that logs", () => {
     // Arrange
-    window.__agentReplHostPending = [
+    window.__zettelHostPending = [
       (host) => host.focusMoved(),
       (host) => host.holdBack("a", "/ws/a"),
     ];
@@ -177,7 +177,7 @@ describe("startHost", () => {
 
   it("records what each call Emacs queued answered once it has run them", async () => {
     // Arrange
-    window.__agentReplHostPending = [
+    window.__zettelHostPending = [
       (host) => host.holdBack("a", "/ws/a"),
       (host) => host.show("a"),
     ];
@@ -197,7 +197,7 @@ describe("startHost", () => {
 
   it("names the queued call that threw", () => {
     // Arrange
-    window.__agentReplHostPending = [() => undefined, throwingCall];
+    window.__zettelHostPending = [() => undefined, throwingCall];
 
     // Act
     const act = () => startHost(document, window, { runtime: quiet(), startServices: noServices });
@@ -256,13 +256,13 @@ describe("startHost", () => {
       runtime: quiet(), startServices: noServices });
 
     // Assert
-    expect(window.agentReplHost).toBe(started);
+    expect(window.zettelHost).toBe(started);
   });
 
   it("runs the calls Emacs queued before it started, in order", () => {
     // Arrange
     const order: string[] = [];
-    window.__agentReplHostPending = [
+    window.__zettelHostPending = [
       (host) => order.push(host.holdBack("a", "/ws/a")),
       (host) => order.push(host.show("a")),
     ];
@@ -277,13 +277,13 @@ describe("startHost", () => {
 
   it("leaves no queue behind once it has run it", () => {
     // Arrange
-    window.__agentReplHostPending = [];
+    window.__zettelHostPending = [];
 
     // Act
     started = startHost(document, window, {
       runtime: quiet(), startServices: noServices });
 
     // Assert
-    expect(window.__agentReplHostPending).toBeUndefined();
+    expect(window.__zettelHostPending).toBeUndefined();
   });
 });

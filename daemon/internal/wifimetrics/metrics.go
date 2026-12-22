@@ -9,13 +9,13 @@ import "github.com/prometheus/client_golang/prometheus"
 // service's metrics surface (metrics.ProgramPersistentWifi).
 const (
 	// LidQuietName is 1 while the lid-closed quiet state stands, 0 otherwise.
-	LidQuietName = "agentrepl_lid_quiet"
+	LidQuietName = "zettel_lid_quiet"
 	// AppFreezesName counts each application the quiet state froze, by
 	// application.
-	AppFreezesName = "agentrepl_app_freezes_total"
+	AppFreezesName = "zettel_app_freezes_total"
 	// AppThawsName counts each application the quiet state thawed, by
 	// application.
-	AppThawsName = "agentrepl_app_thaws_total"
+	AppThawsName = "zettel_app_thaws_total"
 )
 
 // Metrics holds the quiet state's series. It is the controller's

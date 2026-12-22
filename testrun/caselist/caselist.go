@@ -1,6 +1,6 @@
 // Package caselist reads the case lists `testrun redundancy` takes: a
 // comma-separated flag and a -delete file. It is public because the daemon's
-// command line (agent-repld test redundancy) reads the same lists into its
+// command line (zettel test redundancy) reads the same lists into its
 // request, and the two must read them alike.
 package caselist
 

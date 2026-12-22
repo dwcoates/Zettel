@@ -1,6 +1,6 @@
 /**
  * family-refusal — the words for the two refusals that keep a workspace
- * family in one list of the roster (agentrepl.v1 family.proto).
+ * family in one list of the roster (zettel.v1 family.proto).
  *
  * A child workspace is coordinated by its parent and is drawn and tabbed right
  * after it, and a workspace landing into another needs that branch to stay, so
@@ -13,7 +13,7 @@
 import type {
   WorkspaceHasOpenChildren,
   WorkspaceParentNotOpen,
-} from "../../../proto/gen/ts/agentrepl/v1/family_pb";
+} from "../../../proto/gen/ts/zettel/v1/family_pb";
 import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { MalformedView } from "./malformed.js";
 import { requireCase, requireMessage, unreachableArm } from "./strict.js";

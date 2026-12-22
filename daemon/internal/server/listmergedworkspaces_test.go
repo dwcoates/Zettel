@@ -13,16 +13,16 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/vocab"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/vocab"
+	"zettel/internal/wsm"
 )
 
 // mergedRow is a merged page's row of workspace ID.
@@ -31,8 +31,8 @@ func mergedRow(id string) *frontendv1.RosterMergedRow {
 }
 
 // byMerge is the most-recently-merged order.
-func byMerge() *agentreplv1.ListMergedWorkspacesOrder {
-	return &agentreplv1.ListMergedWorkspacesOrder{Order: &agentreplv1.ListMergedWorkspacesOrder_MostRecentlyMerged{MostRecentlyMerged: &agentreplv1.ListMergedWorkspacesOrderMerged{}}}
+func byMerge() *zettelv1.ListMergedWorkspacesOrder {
+	return &zettelv1.ListMergedWorkspacesOrder{Order: &zettelv1.ListMergedWorkspacesOrder_MostRecentlyMerged{MostRecentlyMerged: &zettelv1.ListMergedWorkspacesOrderMerged{}}}
 }
 
 // mergedHarness is a harness whose sidebar answers every page with PAGE and
@@ -49,27 +49,27 @@ func TestListMergedWorkspacesAnswersThePage(t *testing.T) {
 	tests := []struct {
 		name string
 		page sidebar.MergedPage
-		want *agentreplv1.ListMergedWorkspacesSuccess
+		want *zettelv1.ListMergedWorkspacesSuccess
 	}{
 		{
 			name: "a page with more after it is the more arm",
 			page: sidebar.MergedPage{Revision: 4, Rows: []*frontendv1.RosterMergedRow{mergedRow("a")}, More: true, Omitted: 3},
-			want: &agentreplv1.ListMergedWorkspacesSuccess{Revision: &frontendv1.RosterMergedRevision{Revision: 4},
-				Extent: &agentreplv1.ListMergedWorkspacesSuccess_More{More: &agentreplv1.ListMergedWorkspacesSuccessMore{
+			want: &zettelv1.ListMergedWorkspacesSuccess{Revision: &frontendv1.RosterMergedRevision{Revision: 4},
+				Extent: &zettelv1.ListMergedWorkspacesSuccess_More{More: &zettelv1.ListMergedWorkspacesSuccessMore{
 					Rows: &frontendv1.RosterMergedRows{Rows: []*frontendv1.RosterMergedRow{mergedRow("a")}}, Omitted: 3}}},
 		},
 		{
 			name: "the last page is the last arm",
 			page: sidebar.MergedPage{Revision: 4, Rows: []*frontendv1.RosterMergedRow{mergedRow("a")}},
-			want: &agentreplv1.ListMergedWorkspacesSuccess{Revision: &frontendv1.RosterMergedRevision{Revision: 4},
-				Extent: &agentreplv1.ListMergedWorkspacesSuccess_Last{Last: &agentreplv1.ListMergedWorkspacesSuccessLast{
+			want: &zettelv1.ListMergedWorkspacesSuccess{Revision: &frontendv1.RosterMergedRevision{Revision: 4},
+				Extent: &zettelv1.ListMergedWorkspacesSuccess_Last{Last: &zettelv1.ListMergedWorkspacesSuccessLast{
 					Rows: &frontendv1.RosterMergedRows{Rows: []*frontendv1.RosterMergedRow{mergedRow("a")}}}}},
 		},
 		{
 			name: "a page past the end is a last page with no rows",
 			page: sidebar.MergedPage{Revision: 4},
-			want: &agentreplv1.ListMergedWorkspacesSuccess{Revision: &frontendv1.RosterMergedRevision{Revision: 4},
-				Extent: &agentreplv1.ListMergedWorkspacesSuccess_Last{Last: &agentreplv1.ListMergedWorkspacesSuccessLast{
+			want: &zettelv1.ListMergedWorkspacesSuccess{Revision: &frontendv1.RosterMergedRevision{Revision: 4},
+				Extent: &zettelv1.ListMergedWorkspacesSuccess_Last{Last: &zettelv1.ListMergedWorkspacesSuccessLast{
 					Rows: &frontendv1.RosterMergedRows{}}}},
 		},
 	}
@@ -79,7 +79,7 @@ func TestListMergedWorkspacesAnswersThePage(t *testing.T) {
 			h, _ := mergedHarness(t, tt.page, nil)
 
 			// Act.
-			resp, err := h.Client.ListMergedWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.ListMergedWorkspacesRequest{Order: byMerge(), Page: 2}))
+			resp, err := h.Client.ListMergedWorkspaces(context.Background(), connect.NewRequest(&zettelv1.ListMergedWorkspacesRequest{Order: byMerge(), Page: 2}))
 
 			// Assert.
 			if err != nil || !proto.Equal(resp.Msg.GetSuccess(), tt.want) {
@@ -92,22 +92,22 @@ func TestListMergedWorkspacesAnswersThePage(t *testing.T) {
 func TestListMergedWorkspacesAsksTheSidebarWhatTheRequestNames(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.ListMergedWorkspacesRequest
+		req  *zettelv1.ListMergedWorkspacesRequest
 		want sidebar.MergedPageQuery
 	}{
-		{name: "every repository by merge", req: &agentreplv1.ListMergedWorkspacesRequest{Order: byMerge(), Page: 1},
+		{name: "every repository by merge", req: &zettelv1.ListMergedWorkspacesRequest{Order: byMerge(), Page: 1},
 			want: sidebar.MergedPageQuery{Order: sidebar.MergedByMerge, Page: 1}},
-		{name: "one repository by creation", req: &agentreplv1.ListMergedWorkspacesRequest{
+		{name: "one repository by creation", req: &zettelv1.ListMergedWorkspacesRequest{
 			Repository: &workspacev1.RepositoryRef{Id: "repo-1"},
-			Order: &agentreplv1.ListMergedWorkspacesOrder{Order: &agentreplv1.ListMergedWorkspacesOrder_MostRecentlyCreated{
-				MostRecentlyCreated: &agentreplv1.ListMergedWorkspacesOrderCreated{}}}},
+			Order: &zettelv1.ListMergedWorkspacesOrder{Order: &zettelv1.ListMergedWorkspacesOrder_MostRecentlyCreated{
+				MostRecentlyCreated: &zettelv1.ListMergedWorkspacesOrderCreated{}}}},
 			want: sidebar.MergedPageQuery{Repository: &workspacev1.RepositoryRef{Id: "repo-1"}, Order: sidebar.MergedByCreation}},
-		{name: "a reach of pages", req: &agentreplv1.ListMergedWorkspacesRequest{Order: byMerge(), Page: 1,
-			Reach: &agentreplv1.ListMergedWorkspacesReach{Reach: &agentreplv1.ListMergedWorkspacesReach_Pages{Pages: 3}}},
+		{name: "a reach of pages", req: &zettelv1.ListMergedWorkspacesRequest{Order: byMerge(), Page: 1,
+			Reach: &zettelv1.ListMergedWorkspacesReach{Reach: &zettelv1.ListMergedWorkspacesReach_Pages{Pages: 3}}},
 			want: sidebar.MergedPageQuery{Order: sidebar.MergedByMerge, Page: 1, Pages: 3}},
-		{name: "a reach to the last", req: &agentreplv1.ListMergedWorkspacesRequest{Order: byMerge(),
-			Reach: &agentreplv1.ListMergedWorkspacesReach{Reach: &agentreplv1.ListMergedWorkspacesReach_ToLast{
-				ToLast: &agentreplv1.ListMergedWorkspacesReachToLast{}}}},
+		{name: "a reach to the last", req: &zettelv1.ListMergedWorkspacesRequest{Order: byMerge(),
+			Reach: &zettelv1.ListMergedWorkspacesReach{Reach: &zettelv1.ListMergedWorkspacesReach_ToLast{
+				ToLast: &zettelv1.ListMergedWorkspacesReachToLast{}}}},
 			want: sidebar.MergedPageQuery{Order: sidebar.MergedByMerge, ToLast: true}},
 	}
 	for _, tt := range tests {
@@ -138,14 +138,14 @@ func TestListMergedWorkspacesRefusals(t *testing.T) {
 	tests := []struct {
 		name    string
 		err     error
-		check   func(*agentreplv1.ListMergedWorkspacesError) bool
+		check   func(*zettelv1.ListMergedWorkspacesError) bool
 		message string
 	}{
 		{name: "no registry yet is not_ready", err: sidebar.ErrMergedNotReady,
-			check:   func(e *agentreplv1.ListMergedWorkspacesError) bool { return e.GetNotReady() != nil },
+			check:   func(e *zettelv1.ListMergedWorkspacesError) bool { return e.GetNotReady() != nil },
 			message: "answered not_ready: the roster has published no registry yet"},
 		{name: "an unregistered repository is unknown_repository", err: &sidebar.UnknownRepositoryError{Ref: ref},
-			check: func(e *agentreplv1.ListMergedWorkspacesError) bool {
+			check: func(e *zettelv1.ListMergedWorkspacesError) bool {
 				return proto.Equal(e.GetUnknownRepository().GetRepository(), ref)
 			},
 			message: "answered unknown_repository: the registry holds no repository the request names"},
@@ -156,7 +156,7 @@ func TestListMergedWorkspacesRefusals(t *testing.T) {
 			h, log := mergedHarness(t, sidebar.MergedPage{}, tt.err)
 
 			// Act.
-			resp, err := h.Client.ListMergedWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.ListMergedWorkspacesRequest{Repository: ref, Order: byMerge()}))
+			resp, err := h.Client.ListMergedWorkspaces(context.Background(), connect.NewRequest(&zettelv1.ListMergedWorkspacesRequest{Repository: ref, Order: byMerge()}))
 
 			// Assert: the typed answer, and its record with the request's context.
 			if err != nil || !tt.check(resp.Msg.GetError()) {
@@ -175,7 +175,7 @@ func TestListMergedWorkspacesFailsAndRecordsAnUnexpectedError(t *testing.T) {
 	h, log := mergedHarness(t, sidebar.MergedPage{}, errors.New("the resolver broke"))
 
 	// Act.
-	resp, err := h.Client.ListMergedWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.ListMergedWorkspacesRequest{Order: byMerge(), Page: 3}))
+	resp, err := h.Client.ListMergedWorkspaces(context.Background(), connect.NewRequest(&zettelv1.ListMergedWorkspacesRequest{Order: byMerge(), Page: 3}))
 
 	// Assert.
 	if connectCode(t, err) != connect.CodeInternal || resp != nil {
@@ -190,14 +190,14 @@ func TestListMergedWorkspacesFailsAndRecordsAnUnexpectedError(t *testing.T) {
 func TestListMergedWorkspacesRefusesAMalformedRequest(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.ListMergedWorkspacesRequest
+		req  *zettelv1.ListMergedWorkspacesRequest
 	}{
-		{name: "no order", req: &agentreplv1.ListMergedWorkspacesRequest{}},
-		{name: "an order that names no arm", req: &agentreplv1.ListMergedWorkspacesRequest{Order: &agentreplv1.ListMergedWorkspacesOrder{}}},
-		{name: "a repository ref naming nothing", req: &agentreplv1.ListMergedWorkspacesRequest{Repository: &workspacev1.RepositoryRef{}, Order: byMerge()}},
-		{name: "a reach that names no arm", req: &agentreplv1.ListMergedWorkspacesRequest{Order: byMerge(), Reach: &agentreplv1.ListMergedWorkspacesReach{}}},
-		{name: "a reach of zero pages", req: &agentreplv1.ListMergedWorkspacesRequest{Order: byMerge(),
-			Reach: &agentreplv1.ListMergedWorkspacesReach{Reach: &agentreplv1.ListMergedWorkspacesReach_Pages{Pages: 0}}}},
+		{name: "no order", req: &zettelv1.ListMergedWorkspacesRequest{}},
+		{name: "an order that names no arm", req: &zettelv1.ListMergedWorkspacesRequest{Order: &zettelv1.ListMergedWorkspacesOrder{}}},
+		{name: "a repository ref naming nothing", req: &zettelv1.ListMergedWorkspacesRequest{Repository: &workspacev1.RepositoryRef{}, Order: byMerge()}},
+		{name: "a reach that names no arm", req: &zettelv1.ListMergedWorkspacesRequest{Order: byMerge(), Reach: &zettelv1.ListMergedWorkspacesReach{}}},
+		{name: "a reach of zero pages", req: &zettelv1.ListMergedWorkspacesRequest{Order: byMerge(),
+			Reach: &zettelv1.ListMergedWorkspacesReach{Reach: &zettelv1.ListMergedWorkspacesReach_Pages{Pages: 0}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -276,7 +276,7 @@ func liveShapeRegistry() sidebar.Registry {
 // mergedPageServer serves ListMergedWorkspaces from a real sidebar resolver
 // holding the live-shaped registry, over httptest with h2c, and answers a
 // real Connect client dialed to it.
-func mergedPageServer(b *testing.B) agentreplv1connect.AgentReplClient {
+func mergedPageServer(b *testing.B) zettelv1connect.ZettelClient {
 	b.Helper()
 	colors, err := vocab.LoadRenderColors("../../../proto/vocab")
 	if err != nil {
@@ -300,22 +300,22 @@ func mergedPageServer(b *testing.B) agentreplv1connect.AgentReplClient {
 	}
 	roster.SetRegistry(reg)
 	s := &server{deps: Deps{Sidebar: roster}, log: surfaces.Global()}
-	path, handler := agentreplv1connect.NewAgentReplHandler(mergedOnly{s: s})
+	path, handler := zettelv1connect.NewZettelHandler(mergedOnly{s: s})
 	mux := http.NewServeMux()
 	mux.Handle(path, handler)
 	srv := httptest.NewServer(H2C(mux, surfaces.Global()))
 	b.Cleanup(srv.Close)
-	return agentreplv1connect.NewAgentReplClient(h2cClient(), srv.URL)
+	return zettelv1connect.NewZettelClient(h2cClient(), srv.URL)
 }
 
-// mergedOnly is the AgentRepl service answering ListMergedWorkspaces alone,
+// mergedOnly is the Zettel service answering ListMergedWorkspaces alone,
 // through the real handler.
 type mergedOnly struct {
-	agentreplv1connect.UnimplementedAgentReplHandler
+	zettelv1connect.UnimplementedZettelHandler
 	s *server
 }
 
-func (m mergedOnly) ListMergedWorkspaces(ctx context.Context, req *connect.Request[agentreplv1.ListMergedWorkspacesRequest]) (*connect.Response[agentreplv1.ListMergedWorkspacesResponse], error) {
+func (m mergedOnly) ListMergedWorkspaces(ctx context.Context, req *connect.Request[zettelv1.ListMergedWorkspacesRequest]) (*connect.Response[zettelv1.ListMergedWorkspacesResponse], error) {
 	return m.s.ListMergedWorkspaces(ctx, req)
 }
 
@@ -325,16 +325,16 @@ func (m mergedOnly) ListMergedWorkspaces(ctx context.Context, req *connect.Reque
 // for the owner's 200-call figure.
 func BenchmarkListMergedWorkspaces(b *testing.B) {
 	client := mergedPageServer(b)
-	orders := map[string]*agentreplv1.ListMergedWorkspacesOrder{
+	orders := map[string]*zettelv1.ListMergedWorkspacesOrder{
 		"merged":  byMerge(),
-		"created": {Order: &agentreplv1.ListMergedWorkspacesOrder_MostRecentlyCreated{MostRecentlyCreated: &agentreplv1.ListMergedWorkspacesOrderCreated{}}},
+		"created": {Order: &zettelv1.ListMergedWorkspacesOrder_MostRecentlyCreated{MostRecentlyCreated: &zettelv1.ListMergedWorkspacesOrderCreated{}}},
 	}
 	scopes := map[string]*workspacev1.RepositoryRef{"every-repository": nil, "one-repository": {Id: "repo-3"}}
 	for _, scope := range []string{"every-repository", "one-repository"} {
 		for _, order := range []string{"merged", "created"} {
 			for _, page := range []uint32{0, 5, 1000} {
 				b.Run(fmt.Sprintf("%s/%s/page-%d", scope, order, page), func(b *testing.B) {
-					req := &agentreplv1.ListMergedWorkspacesRequest{Repository: scopes[scope], Order: orders[order], Page: page}
+					req := &zettelv1.ListMergedWorkspacesRequest{Repository: scopes[scope], Order: orders[order], Page: page}
 					took := make([]time.Duration, 0, b.N)
 					for b.Loop() {
 						start := time.Now()

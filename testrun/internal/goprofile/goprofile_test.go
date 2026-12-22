@@ -1,13 +1,13 @@
 package goprofile
 
 import (
-	"agentrepl/testrun/internal/testdir"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"zettel/testrun/internal/testdir"
 )
 
 func TestParseProfileSplitsReachedBlocksFromAll(t *testing.T) {
@@ -137,12 +137,12 @@ func TestNoOtherFileReadsAProfileItself(t *testing.T) {
 func TestCounterDirsFindsMetaFilesAtAnyDepth(t *testing.T) {
 	// Arrange
 	root := t.TempDir()
-	for _, d := range []string{"a/000", "spawned/x/agent-repld", "empty"} {
+	for _, d := range []string{"a/000", "spawned/x/zettel", "empty"} {
 		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, f := range []string{"a/000/covmeta.1", "a/000/covcounters.1.2", "spawned/x/agent-repld/covmeta.2", "empty/notes.txt"} {
+	for _, f := range []string{"a/000/covmeta.1", "a/000/covcounters.1.2", "spawned/x/zettel/covmeta.2", "empty/notes.txt"} {
 		if err := os.WriteFile(filepath.Join(root, f), nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -155,7 +155,7 @@ func TestCounterDirsFindsMetaFilesAtAnyDepth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{filepath.Join(root, "a/000"), filepath.Join(root, "spawned/x/agent-repld")}
+	want := []string{filepath.Join(root, "a/000"), filepath.Join(root, "spawned/x/zettel")}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("CounterDirs = %v, want %v", got, want)
 	}

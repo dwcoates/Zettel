@@ -9,7 +9,7 @@
 // deploys is the request's SOURCE: its own branch, another workspace's, or a
 // branch that is no workspace.
 //
-// WHAT A DEPLOY DOES IS THE REPOSITORY'S. Its `.agent-repl/lifecycle.yaml`
+// WHAT A DEPLOY DOES IS THE REPOSITORY'S. Its `.zettel/lifecycle.yaml`
 // (repoconfig.v1.LifecycleConfig, read at every use by lifecycleconfig) names three
 // stages: pre-deploy hooks and, optionally, the built-in local merge (rebase
 // with conflict resolution, tests with fixing, the non-fast-forward merge
@@ -23,28 +23,28 @@
 package merge
 
 import (
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
-	testrunv1 "agentrepl/proto/testrun/v1"
 	"context"
 	"fmt"
 	"time"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
-	"agent-repld/internal/desktopnotify"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/handovercheck"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/paint"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/scriptrunner"
-	"agent-repld/internal/testsclient"
-	"agent-repld/internal/wsm"
+	"zettel/internal/desktopnotify"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/gitclient"
+	"zettel/internal/handovercheck"
+	"zettel/internal/ids"
+	"zettel/internal/lifecycleconfig"
+	"zettel/internal/paint"
+	"zettel/internal/promptqueue"
+	"zettel/internal/prompts"
+	"zettel/internal/resolve/feed"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/scriptrunner"
+	"zettel/internal/testsclient"
+	"zettel/internal/wsm"
 )
 
 // MergeFacts is what the footer and the sidebar read back. It aliases the
@@ -79,7 +79,7 @@ const (
 const MaxCommitPrompts = 2
 
 // QueueOfferAnswer is the user's answer to the merge-queue question
-// (agentrepl.v1.AnswerMergeQueueOfferRequest's decision arms).
+// (zettel.v1.AnswerMergeQueueOfferRequest's decision arms).
 type QueueOfferAnswer int
 
 // The answers. The zero value is no answer, so an answer left unset is never
@@ -175,7 +175,7 @@ type Orchestrator interface {
 	// PauseProduction pauses the production checks of the repository SCOPE
 	// names: its undecided spans are dropped, a span brief still held for its
 	// repository lead is retired, and the lead's running turn is
-	// interrupted (agentrepl.v1.UpdateProductionPause.pause).
+	// interrupted (zettel.v1.UpdateProductionPause.pause).
 	PauseProduction(ctx context.Context, scope RepositoryScope) (ProductionPaused, error)
 	// PauseProductionForUser pauses the production checks of the repository
 	// WS leads for the user's prompt to it, answering checks already paused
@@ -186,12 +186,12 @@ type Orchestrator interface {
 	// its queue key, and whether WS leads its repository.
 	ProductionPauseOfLead(ctx context.Context, ws ids.WorkspaceID) (wsm.ProductionPause, wsm.RepoKey, bool, error)
 	// ResumeProduction resumes them; the first landing after it starts them
-	// again (agentrepl.v1.UpdateProductionPause.resume).
+	// again (zettel.v1.UpdateProductionPause.resume).
 	ResumeProduction(ctx context.Context, scope RepositoryScope) error
 	// RunProduction tells the repository lead of the repository SCOPE
 	// names to run an on-demand check of everything the log-site tally
 	// keeps, and answers the lead told (productionrun.go;
-	// agentrepl.v1.RunProductionCheck). Offered whatever the pause.
+	// zettel.v1.RunProductionCheck). Offered whatever the pause.
 	RunProduction(ctx context.Context, scope RepositoryScope) (ids.WorkspaceID, error)
 	// ProductionStandings answers, for every registered repository that
 	// checks its production, whether its checks are paused and its
@@ -327,7 +327,7 @@ type Orchestrator interface {
 	// hook stores mid-merge.
 	WorkspaceLinksChanged(ws ids.WorkspaceID)
 	// InterruptTab stops the turn an AGENTIC merge tab of REQUESTER's feed
-	// draws (agentrepl.v1.InterruptRequest.merge_tab): the requester's own
+	// draws (zettel.v1.InterruptRequest.merge_tab): the requester's own
 	// turn. It answers whether a turn was running.
 	// A ref that names no live agentic tab of a merge drawn in REQUESTER's
 	// feed is refused (not_merge_tab).
@@ -491,7 +491,7 @@ type Request struct {
 	// requester's turn in flight (see Requester).
 	By Requester
 	// Asker is the workspace whose agent asked, set exactly when By is
-	// RequestedByAgent (agentrepl.v1.WorkspaceRequesterWorkspace). An
+	// RequestedByAgent (zettel.v1.WorkspaceRequesterWorkspace). An
 	// in-place merge lands only on the ask of the workspace itself, of its
 	// owner, of the workspace it lands into, or of the user (checkAsker).
 	Asker ids.WorkspaceID
@@ -651,12 +651,12 @@ type Requester int
 
 const (
 	// RequestedByAgent is a merge an agent's turn asked for over the agent
-	// API (agentrepl.v1.WorkspaceRequesterWorkspace). It is the zero value on purpose: a merge whose
+	// API (zettel.v1.WorkspaceRequesterWorkspace). It is the zero value on purpose: a merge whose
 	// requester is not known (one the boot recovery put back) never
 	// displaces anything either.
 	RequestedByAgent Requester = iota
 	// RequestedByUser is a merge the user asked for
-	// (agentrepl.v1.WorkspaceRequesterUser).
+	// (zettel.v1.WorkspaceRequesterUser).
 	RequestedByUser
 )
 
@@ -667,7 +667,7 @@ type Pauser struct {
 	// Asker is the asking workspace; empty for the user.
 	Asker ids.WorkspaceID
 	// ToLand marks a pause made to land a change
-	// (agentrepl.v1.UpdateMergeQueuePause.to_land), the only pause the queue
+	// (zettel.v1.UpdateMergeQueuePause.to_land), the only pause the queue
 	// bypass holder's end-of-turn let-through lifts (ResumeOwnPause).
 	ToLand bool
 }
@@ -735,7 +735,7 @@ type Deps struct {
 	// Prompts reads the briefs at use time. The field holds the directory,
 	// not a cached brief, because a brief is never cached across a use.
 	PromptsDir string
-	// DeployConfig reads a repository's `.agent-repl/lifecycle.yaml`, at every
+	// DeployConfig reads a repository's `.zettel/lifecycle.yaml`, at every
 	// deploy. nil means the real filesystem (lifecycleconfig.OnDisk).
 	DeployConfig lifecycleconfig.Files
 	// Builtins is what the stages' built-in defaults need: where the
@@ -832,7 +832,7 @@ type Deps struct {
 	// AwaitTurnEnd blocks until the work one submitted turn was opened for
 	// ends, reporting how its last turn closed. The orchestrator continues a
 	// phase only on a real turn end, never a timer. A TURN THAT FAILED WITH
-	// A RETRY AGENT-REPL PROMISED ENDS NO WORK (workspace.Fleet.AwaitTurnSettled):
+	// A RETRY ZETTEL PROMISED ENDS NO WORK (workspace.Fleet.AwaitTurnSettled):
 	// the wait goes on through the retry, so a brief's answer is the retry's,
 	// and a lead's network failure neither spends its one resume nor
 	// leaves its check unanswered (2026-11-27 23:32:56Z: a failure the shim
@@ -979,7 +979,7 @@ type DeployCheckWorkspaces interface {
 // Meter records the merge queue's metrics. Each call is an atomic add and
 // never blocks the merge. Every merge's, deploy check's and race finding's
 // call names its REPOSITORY, the registered repository's name
-// (wsm.Repository.Name, the `repository` label of agentrepl_workspaces), so
+// (wsm.Repository.Name, the `repository` label of zettel_workspaces), so
 // one repository's queue is told from another's.
 type Meter interface {
 	// ObserveMergeStep records how long a run spent on one step before it

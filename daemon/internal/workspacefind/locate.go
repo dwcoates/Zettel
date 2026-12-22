@@ -5,21 +5,21 @@ import (
 	"path/filepath"
 	"slices"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
-	"agentrepl/protohelpers/rosterwalk"
+	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/protohelpers/rosterwalk"
 
-	"agent-repld/internal/dirpath"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dirpath"
+	"zettel/internal/wsm"
 )
 
-// Locating answers agentrepl.v1.LocateWorkspace: which workspace a name, a
+// Locating answers zettel.v1.LocateWorkspace: which workspace a name, a
 // directory, or a directory inside a worktree names.
 //
 // THE REGISTRY ANSWERS, NOT THE ROSTER. A workspace is locatable when it is
 // open, hidden merge workspaces and undrawn children included, when the
 // roster's streams draw it (a closed row), or when it is merged: closed with
 // its merge landed, which no stream carries (its row is paged by
-// agentrepl.v1.ListMergedWorkspaces), so the registry says so. The agent
+// zettel.v1.ListMergedWorkspaces), so the registry says so. The agent
 // CLI resolved its caller off the roster alone until 2026-11-14, so a merge
 // workspace's fixing turn, and every open workspace the sidebar did not draw,
 // was refused "inside no workspace the daemon serves" from its own worktree.

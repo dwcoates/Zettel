@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // scriptedRunner answers each Run with the next of its answers.

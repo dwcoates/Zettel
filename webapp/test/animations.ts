@@ -14,7 +14,7 @@
  * WINDOW (which outlives every file of an un-isolated run) so every file's
  * install finds the same one.
  */
-const SUBSTITUTED = Symbol.for("agent-repl.test.pseudo-aware-computed-style");
+const SUBSTITUTED = Symbol.for("zettel.test.pseudo-aware-computed-style");
 
 /**
  * Install the substitution on the window, replacing whatever `getComputedStyle`

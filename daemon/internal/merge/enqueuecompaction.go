@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/internal/bounce"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // A WORKSPACE ENTERS THE MERGE QUEUE COMPACTED, ON SONNET (owner ruling,

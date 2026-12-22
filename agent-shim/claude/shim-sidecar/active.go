@@ -36,7 +36,7 @@ package main
 //     has claimed yet belongs to nobody and goes on to the hold, which never
 //     reads it either.
 //
-// A session run outside agent-repl has no identity record, resolves to itself,
+// A session run outside Zettel has no identity record, resolves to itself,
 // and is never an active conversation, so it is never watched.
 //
 // ACTIVATION CATCHES UP FROM THE CURSOR. A file gated out is kept, unread, in
@@ -71,10 +71,10 @@ import (
 	"sort"
 	"time"
 
-	"agentrepl/shim-claude-sidecar/internal/discover"
-	"agentrepl/shim-claude-sidecar/internal/livelock"
-	"agentrepl/shim-claude-sidecar/internal/logging"
-	"agentrepl/shim-claude-sidecar/internal/tail"
+	"zettel/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/livelock"
+	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/tail"
 )
 
 // drainingConversation is a conversation whose lock was released: its

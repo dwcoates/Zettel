@@ -12,7 +12,7 @@ import {
   UpdateRemoteControlModeResponseSchema,
   type UpdateRemoteControlModeResponse,
   type UpdateRemoteControlModeSuccess,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_remote_control_mode_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_update_remote_control_mode_pb";
 import { createControl, type Control } from "../../src/control.js";
 import { sendChipToggle } from "../../src/topbar/chip-toggle.js";
 import { RecordingSink, appContext, topbarContext } from "./fixtures.js";

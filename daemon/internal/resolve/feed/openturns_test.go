@@ -4,9 +4,9 @@ import (
 	"errors"
 	"testing"
 
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // A TURN AN EARLIER DAEMON OPENED IS DRAWN FROM ITS RECORD (openturns.go): its

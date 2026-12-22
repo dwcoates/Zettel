@@ -5,14 +5,14 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/latestmodel"
-	"agent-repld/internal/resolve/ladder"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/latestmodel"
+	"zettel/internal/resolve/ladder"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/wsm"
 )
 
 // standing is one composed line plus the instant it began standing. Every
@@ -144,10 +144,10 @@ type retryState struct {
 	// maxAttempt is the last attempt the vendor will make, zero when it stated
 	// no schedule.
 	maxAttempt int32
-	// now is agent-repl's own retry being made at this moment, drawn as
+	// now is Zettel's own retry being made at this moment, drawn as
 	// "retrying now" in place of a countdown.
 	now bool
-	// awaitingNetwork is agent-repl's own retry waiting for the network to
+	// awaitingNetwork is Zettel's own retry waiting for the network to
 	// return, drawn as "waits for the network" in place of a countdown: it
 	// has no instant (conversation.v1.SessionVendorErrorRetryAwaitingNetwork).
 	awaitingNetwork bool
@@ -614,7 +614,7 @@ type wsState struct {
 	// the next turn opens; while it stands with a turn in flight the status is
 	// `blocked · api_retrying` (retryBlocks).
 	retrying *retryState
-	// vendorRetry is agent-repl's own scheduled retry of a turn the vendor
+	// vendorRetry is Zettel's own scheduled retry of a turn the vendor
 	// failed, as the shim last stated it (vendorretry.go); nil while none is
 	// scheduled.
 	vendorRetry *retryState

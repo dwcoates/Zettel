@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 // This file is the ONE place a workspace name is HANDED OUT.

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-store/internal/server"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-store/internal/server"
 )
 
 // AN EMPTY CATALOG SAYS SO. "No shapes" and "the tool did not run" must not
@@ -148,7 +148,7 @@ func TestTheSocketDefaultFallsBackToTheCacheDirectory(t *testing.T) {
 	got := socketDefault()
 
 	// Assert.
-	if got != "/tmp/cache/agent-repl/sock/store.sock" {
+	if got != "/tmp/cache/zettel/sock/store.sock" {
 		t.Fatalf("socketDefault = %q, want the cache-dir path", got)
 	}
 }

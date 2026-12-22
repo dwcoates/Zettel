@@ -4,10 +4,10 @@ import (
 	"context"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/internal/dlog"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // THE DEPLOY MEDIATOR'S METRICS (owner request, 2026-11-20). A RUN of the

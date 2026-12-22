@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // ---- the shell run claim: persistence ----

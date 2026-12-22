@@ -6,16 +6,16 @@ import (
 	"fmt"
 	"strings"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/opentabs"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ctxend"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/opentabs"
+	"zettel/internal/shimlife"
+	"zettel/internal/wsm"
 )
 
 // A WORKSPACE AT ITS COLD GATE RUNS NO SHIM until the user answers the gate

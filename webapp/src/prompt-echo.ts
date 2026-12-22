@@ -17,7 +17,7 @@
  * sent into a subagent's feed) would otherwise wait forever. The oldest go
  * first; the latest prompt is the one being timed.
  */
-import { ReportedLatencyKind } from "../../proto/gen/ts/agentrepl/v1/endpoint_report_latencies_pb";
+import { ReportedLatencyKind } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import { createLogger } from "./log.js";
 import { recordWallLatency, type RecordLatency } from "./wall-latency.js";
 

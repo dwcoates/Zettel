@@ -13,7 +13,7 @@ package handler
 import (
 	"testing"
 
-	"agentrepl/shim-claude-sidecar/internal/tail"
+	"zettel/shim-claude-sidecar/internal/tail"
 )
 
 // workflowContext is the attribution a workflow file is read under.

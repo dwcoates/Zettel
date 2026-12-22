@@ -35,9 +35,9 @@ hole. This change moves the walk's position to the reader.
 - Consequences for the contract: an older page is asked for by the order of the
   reader's oldest held row; the daemon keeps no walk position and no walk
   identity; LoadFeedThrough starts from the same anchor.
-- Reopens: `agentrepl.v1.GetFeedPageNext`, `frontend.v1.FeedWalkId`,
-  `frontend.v1.FeedPageHasMore.walk`, `agentrepl.v1.GetFeedPageError.no_walk_standing`,
-  `agentrepl.v1.LoadFeedThroughRequest.walk`.
+- Reopens: `zettel.v1.GetFeedPageNext`, `frontend.v1.FeedWalkId`,
+  `frontend.v1.FeedPageHasMore.walk`, `zettel.v1.GetFeedPageError.no_walk_standing`,
+  `zettel.v1.LoadFeedThroughRequest.walk`.
 - Does not claim: anything about the tail (WatchFeed and its token are
   unchanged), or about which rows a page keeps (that is the webapp's rule above).
 
@@ -45,7 +45,7 @@ hole. This change moves the walk's position to the reader.
 
 ### 1. GetFeedPage asks for the page older than the reader's oldest held row (2026-10-15)
 
-- WHAT: `agentrepl.v1.GetFeedPageRequest.page` gains `older_than`
+- WHAT: `zettel.v1.GetFeedPageRequest.page` gains `older_than`
   (`GetFeedPageOlderThan`, carrying the oldest held row's `frontend.v1.FeedRowOrder`).
   `next` (4) and `GetFeedPageNext` are deleted and reserved;
   `GetFeedPageError.no_walk_standing` (5) and its message are deleted and
@@ -71,7 +71,7 @@ hole. This change moves the walk's position to the reader.
 
 ### 3. LoadFeedThrough starts from the reader's oldest held row (2026-10-15)
 
-- WHAT: `agentrepl.v1.LoadFeedThroughRequest.walk` (3) is reserved and replaced
+- WHAT: `zettel.v1.LoadFeedThroughRequest.walk` (3) is reserved and replaced
   by `optional frontend.v1.FeedRowOrder oldest_held = 4`; unset means the reader
   holds no row and the walk begins at the newest page.
 - WHY: LoadFeedThrough advanced the same daemon-held walk, so a freed page

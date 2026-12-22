@@ -1,6 +1,6 @@
 /**
  * sidebar-popup-relay — the two ends of the daemon's relay of the sidebar's
- * popups (agentrepl.v1 sidebar_popup_relay.proto, daemon/internal/popuprelay):
+ * popups (zettel.v1 sidebar_popup_relay.proto, daemon/internal/popuprelay):
  * the sidebar's, which posts each change of its popup and hears what the
  * reader does on the page's copy, and the shown page's, which hears the
  * changes and posts the gestures. Each end is a PopupTransport of
@@ -22,22 +22,22 @@
  */
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 
-import { RelaySidebarPopupResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_relay_sidebar_popup_pb";
-import { ReplyToSidebarPopupResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_reply_to_sidebar_popup_pb";
+import { RelaySidebarPopupResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_relay_sidebar_popup_pb";
+import { ReplyToSidebarPopupResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_reply_to_sidebar_popup_pb";
 import {
   WatchSidebarPopupRepliesResponseSchema,
   type WatchSidebarPopupRepliesResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_sidebar_popup_replies_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_popup_replies_pb";
 import {
   WatchSidebarPopupsResponseSchema,
   type WatchSidebarPopupsResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_sidebar_popups_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_popups_pb";
 import {
   type SidebarPopupToPageSchema,
   SidebarPopupToSidebarSchema,
   type SidebarPopupToPage,
   type SidebarPopupToSidebar,
-} from "../../../proto/gen/ts/agentrepl/v1/sidebar_popup_relay_pb";
+} from "../../../proto/gen/ts/zettel/v1/sidebar_popup_relay_pb";
 import { createListeners } from "../listeners.js";
 import { createLogger } from "../log.js";
 import type { Presence } from "../presence.js";
@@ -291,7 +291,7 @@ export function pagePopupRelay(
           operation: "page.sidebar-popup.no-sidebar",
           context: { gesture: message.kind, key: message.key },
         });
-        throw new Error(`agent-repl: a ${message.kind} on a sidebar popup copy no sidebar showed`);
+        throw new Error(`zettel: a ${message.kind} on a sidebar popup copy no sidebar showed`);
       }
       const gesture = create(SidebarPopupToSidebarSchema, toSidebarGesture(message));
       enqueue(async () => {

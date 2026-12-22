@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/envc"
-	"agent-repld/internal/vendorcall"
+	"zettel/internal/envc"
+	"zettel/internal/vendorcall"
 )
 
 // discardSpend is the spend sink of a test whose subject is not the spend.

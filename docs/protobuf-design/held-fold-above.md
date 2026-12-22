@@ -44,7 +44,7 @@ clearance to decide.
 
 ## Landed changes
 
-### 1. A new endpoint, `agentrepl.v1.FoldHeldPrompt`
+### 1. A new endpoint, `zettel.v1.FoldHeldPrompt`
 
 - What: `service.proto` (DAEMON-HOLD TRAY section) gains `FoldHeldPrompt`, in
   `endpoint_fold_held_prompt.proto`.

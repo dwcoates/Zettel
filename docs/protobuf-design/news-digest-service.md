@@ -1,6 +1,6 @@
 # The news digest service (newsdigest.v1)
 
-Extracts the daily news digest from the agent-repl daemon into its own auxiliary service, `daemon/cmd/agent-repl-newsdigest`, following `/agent-repl-extract-service` and plan section 5.5 (`docs/investigations/2026-11-26-daemon-refactor-plan.md`). The design was made autonomously; every assumption below is the agent's own reading of the code.
+Extracts the daily news digest from the Zettel daemon into its own auxiliary service, `daemon/cmd/zettel-newsdigest`, following `/zettel-extract-service` and plan section 5.5 (`docs/investigations/2026-11-26-daemon-refactor-plan.md`). The design was made autonomously; every assumption below is the agent's own reading of the code.
 
 ## Core design principles
 
@@ -37,7 +37,7 @@ Extracts the daily news digest from the agent-repl daemon into its own auxiliary
 
 ### The deploy's component list
 
-- `agentrepl.v1.DeployComponent` gained `DEPLOY_COMPONENT_NEWS_DIGEST = 14`, so a deploy reports the service as its own component. The Emacs wire vocabulary (`lisp/wire-verbs.el`) maps it to `:news-digest`.
+- `zettel.v1.DeployComponent` gained `DEPLOY_COMPONENT_NEWS_DIGEST = 14`, so a deploy reports the service as its own component. The Emacs wire vocabulary (`lisp/wire-verbs.el`) maps it to `:news-digest`.
   - A core proto change, made in the daemon's own surface: the service's package carries nothing of it.
 - `frontend.v1.FooterStatusActivityUpdateComponent` gains `news_digest` (13, `FooterStatusActivityUpdateComponentNewsDigest {}`), so the footer's update line names the service among what a deploy restarts. The webapp draws a component by its arm's name, so it needs nothing more.
   - The arm was missed when the service landed: the daemon sent a component with no arm set, which the webapp refused as undecodable during the service's first rollout. The footer's arm test (`TestEveryComponentDrawsAnArm`) now walks `deployprogress.All()`, the whole vocabulary, rather than a hand-picked list, so the next service's missing arm fails a test.
@@ -51,4 +51,4 @@ Extracts the daily news digest from the agent-repl daemon into its own auxiliary
   - Accepted cost: a user who customized the default account in Emacs without setting `CLAUDE_CONFIG_DIR` has the digest billed to the vendor CLI's own default account.
 - A daemon that cannot reach the service draws no digest (`newsdigestfront.Client` publishes `none` and records the absence at ERROR), never a stale one.
 - The service's schedule no longer waits on the daemon's serving gate (`rollout.Controller.ServesIntake`): there is one service process, so no incumbent and successor race to start a run.
-- Daemon unit tests of the former in-process wiring (`cmd/agent-repld/newsdigest_test.go`) and of the wsm digest store (`internal/wsm/newsdigest_test.go`) moved with their code: the digest's tests live in `internal/newsdigest`, its store's in `internal/newsdigeststore`; the tests of the editor instance table stayed in `internal/wsm/editorinstance_test.go`.
+- Daemon unit tests of the former in-process wiring (`cmd/zettel/newsdigest_test.go`) and of the wsm digest store (`internal/wsm/newsdigest_test.go`) moved with their code: the digest's tests live in `internal/newsdigest`, its store's in `internal/newsdigeststore`; the tests of the editor instance table stayed in `internal/wsm/editorinstance_test.go`.

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 // lineWatch answers a pool whose every lining is signalled on the channel.

@@ -1,10 +1,10 @@
 package feed
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 // ATTRIBUTION BY TURN ID. Every entry the shim serves carries the turn it was

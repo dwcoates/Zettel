@@ -3,7 +3,7 @@ package daemonrules
 import (
 	"testing"
 
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/reposcans/internal/sourcescan"
 )
 
 // TestEveryOneQueueDeployingMergeReadSharesDeployingMergeIn pins the one home

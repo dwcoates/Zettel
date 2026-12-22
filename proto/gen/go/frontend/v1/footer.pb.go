@@ -49,12 +49,12 @@
 package frontendv1
 
 import (
-	v1 "agentrepl/proto/workspace/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/workspace/v1"
 )
 
 const (
@@ -340,20 +340,20 @@ func (x *FooterStrip) GetDeploy() *FooterStatusActivityUpdate {
 //     1. an editor notice: a refusal, a rejection or a failure the editor's
 //     composer raised, drawn for five seconds;
 //     2. the daemon's restart, from its announcement until the daemon answers
-//     again, drawn from agentrepl.v1.WatchDaemon;
+//     again, drawn from zettel.v1.WatchDaemon;
 //     3. a deploy's progress on this workspace (FooterStrip.deploy).
 //
 // THE FAULT PARTITION — where every daemon fault kind lands on the strip.
 //
 // Three rules shape the mapping and are worked out here once.
 //
-//  1. STATUS IS THE FAULT'S DOMAIN. `agent_repl_fault` (BLUE, composer
-//     closed) carries the faults that mean one of agent-repl's own services
+//  1. STATUS IS THE FAULT'S DOMAIN. `zettel_fault` (BLUE, composer
+//     closed) carries the faults that mean one of Zettel's own services
 //     cannot serve the workspace; `network_fault` (BLUE) carries this
 //     machine being offline; `vendor_fault` (TURQUOISE, composer open,
 //     prompts held) carries everything the vendor (Claude, the Agent SDK)
-//     cannot do while agent-repl itself is fine. Precedence:
-//     agent_repl_fault > network_fault > vendor_fault.
+//     cannot do while Zettel itself is fine. Precedence:
+//     zettel_fault > network_fault > vendor_fault.
 //  2. SUBSTATUS IS A BUCKET, onto the activity values: several fault kinds
 //     land in one substatus, and no substatus was minted to match a kind
 //     one-for-one.
@@ -367,14 +367,14 @@ func (x *FooterStrip) GetDeploy() *FooterStatusActivityUpdate {
 //
 //	| status           | substatus        | fault kinds                        |
 //	|------------------|------------------|------------------------------------|
-//	| agent_repl_fault | start_failed     | shim_start_failed, resume_failed,  |
+//	| zettel_fault | start_failed     | shim_start_failed, resume_failed,  |
 //	|                  |                  | relaunch_resume_failed,            |
 //	|                  |                  | adoption_window_expired (session), |
 //	|                  |                  | cold_gate_reopen_failed            |
-//	| agent_repl_fault | dead             | shim_died, bounce_died,            |
+//	| zettel_fault | dead             | shim_died, bounce_died,            |
 //	|                  |                  | session_absent                     |
-//	| agent_repl_fault | severed          | link_severed, watch_open_refused   |
-//	| agent_repl_fault | daemon_impaired  | prompts_dir_missing, wsm_read_only,|
+//	| zettel_fault | severed          | link_severed, watch_open_refused   |
+//	| zettel_fault | daemon_impaired  | prompts_dir_missing, wsm_read_only,|
 //	|                  |                  | log_sink_poisoned,                 |
 //	|                  |                  | successor_spawn_failed,            |
 //	|                  |                  | daemon_state_unreadable,           |
@@ -403,8 +403,8 @@ func (x *FooterStrip) GetDeploy() *FooterStatusActivityUpdate {
 // shim that PUSHED a diagnostic is alive; a classifier run is a headless side
 // errand; an undetermined bounce disposition is an accounting question for a
 // human; an abandoned conversation is the record of what a SUCCESSFUL fresh
-// bring-up left behind. Saying `agent_repl_fault` of any of them would be false,
-// and it is not only a wording question: `agent_repl_fault` CLOSES THE COMPOSER
+// bring-up left behind. Saying `zettel_fault` of any of them would be false,
+// and it is not only a wording question: `zettel_fault` CLOSES THE COMPOSER
 // (webapp/src/main.ts), so escalating them would lock the user out of a
 // session that is serving perfectly.
 //
@@ -420,7 +420,7 @@ func (x *FooterStrip) GetDeploy() *FooterStatusActivityUpdate {
 // `deploy_failed` is daemon-scoped and joins them because the daemon that ran
 // the deploy KEEPS SERVING on the build it already runs: a build that failed
 // installed nothing, an install that failed restarted nothing, and a service
-// that did not come back has its own faults. `agent_repl_fault` would close no
+// that did not come back has its own faults. `zettel_fault` would close no
 // composer, but it would still say the daemon cannot serve a session it is
 // serving. The fault's record names the step and its last line of output.
 //
@@ -439,7 +439,7 @@ func (x *FooterStrip) GetDeploy() *FooterStatusActivityUpdate {
 //	|  the token ceiling, max turns, max      |  keeps its own `auth`,       |
 //	|  budget, a refusal, an execution error, |  `usage_limit` or `billing`) |
 //	|  every turn_failed stop reason)         |                              |
-//	| the vendor query died, or the agent     | agent_repl_fault · turn_died |
+//	| the vendor query died, or the agent     | zettel_fault · turn_died |
 //	|  process died, with the turn            |                              |
 //	| an interrupt, a Stop hook that ended    | no fault                     |
 //	|  the run, a deferred tool               |                              |
@@ -461,7 +461,7 @@ type FooterStatus struct {
 	//	*FooterStatus_Merging
 	//	*FooterStatus_Background
 	//	*FooterStatus_VendorFault
-	//	*FooterStatus_AgentReplFault
+	//	*FooterStatus_ZettelFault
 	//	*FooterStatus_Finishing
 	//	*FooterStatus_Loading
 	//	*FooterStatus_MergeFailed
@@ -578,10 +578,10 @@ func (x *FooterStatus) GetVendorFault() *FooterStatusVendorFault {
 	return nil
 }
 
-func (x *FooterStatus) GetAgentReplFault() *FooterStatusAgentReplFault {
+func (x *FooterStatus) GetZettelFault() *FooterStatusZettelFault {
 	if x != nil {
-		if x, ok := x.Status.(*FooterStatus_AgentReplFault); ok {
-			return x.AgentReplFault
+		if x, ok := x.Status.(*FooterStatus_ZettelFault); ok {
+			return x.ZettelFault
 		}
 	}
 	return nil
@@ -733,24 +733,24 @@ type FooterStatus_Background struct {
 }
 
 type FooterStatus_VendorFault struct {
-	// A VENDOR FAULT: agent-repl's own services serve this workspace, but
+	// A VENDOR FAULT: Zettel's own services serve this workspace, but
 	// the vendor (Claude, the Agent SDK) cannot: an auth prompt, an exhausted
 	// usage limit, a billing refusal, a vendor error, a retried API call, a
 	// dead vendor query, or a vendor start being retried, rejected or given
 	// up on. TURQUOISE: the workspace is USABLE — the composer stays OPEN and
 	// a prompt sent meanwhile is held until the vendor serves again. Outranked
-	// by `agent_repl_fault` and `network_fault`.
+	// by `zettel_fault` and `network_fault`.
 	VendorFault *FooterStatusVendorFault `protobuf:"bytes,7,opt,name=vendor_fault,json=vendorFault,proto3,oneof"`
 }
 
-type FooterStatus_AgentReplFault struct {
+type FooterStatus_ZettelFault struct {
 	// Tag 8 is RETIRED: the asleep status died with hibernation leaving
 	// the contract.
-	// AN AGENT-REPL FAULT: one of agent-repl's own services for this
+	// AN ZETTEL FAULT: one of Zettel's own services for this
 	// workspace is not serving — the shim is severed, dead or failed to
 	// start, or the daemon itself is impaired. BLUE: the workspace is
 	// unusable and the composer is CLOSED. It outranks every other fault.
-	AgentReplFault *FooterStatusAgentReplFault `protobuf:"bytes,9,opt,name=agent_repl_fault,json=agentReplFault,proto3,oneof"`
+	ZettelFault *FooterStatusZettelFault `protobuf:"bytes,9,opt,name=zettel_fault,json=zettelFault,proto3,oneof"`
 }
 
 type FooterStatus_Finishing struct {
@@ -787,7 +787,7 @@ type FooterStatus_Merged struct {
 type FooterStatus_TurnFailed struct {
 	// NO LONGER EMITTED: a failed turn's status is the fault its cause
 	// names (owner ruling, 2026-10-06): `vendor_fault · vendor_error` or
-	// `agent_repl_fault · turn_died`. Kept so an older frame still decodes.
+	// `zettel_fault · turn_died`. Kept so an older frame still decodes.
 	TurnFailed *FooterStatusTurnFailed `protobuf:"bytes,15,opt,name=turn_failed,json=turnFailed,proto3,oneof"`
 }
 
@@ -803,10 +803,10 @@ type FooterStatus_Degraded struct {
 
 type FooterStatus_NetworkFault struct {
 	// A NETWORK FAULT: this machine cannot reach the network, so nothing
-	// that needs it (the vendor above all) can work, though agent-repl's own
+	// that needs it (the vendor above all) can work, though Zettel's own
 	// services are up. Told apart from a vendor fault by the shim, which
 	// separates an unreachable network from an answer the vendor gave. BLUE:
-	// the composer is CLOSED. Outranked only by `agent_repl_fault`.
+	// the composer is CLOSED. Outranked only by `zettel_fault`.
 	NetworkFault *FooterStatusNetworkFault `protobuf:"bytes,17,opt,name=network_fault,json=networkFault,proto3,oneof"`
 }
 
@@ -834,7 +834,7 @@ type FooterStatus_Starting struct {
 	// ruling, 2026-10-13): GREY, and the composer stays OPEN, a prompt sent
 	// meanwhile is held until the session is up. It is the same coarse claim
 	// as the roster's `init` arm, and ranks directly beneath
-	// `agent_repl_fault`.
+	// `zettel_fault`.
 	Starting *FooterStatusStarting `protobuf:"bytes,20,opt,name=starting,proto3,oneof"`
 }
 
@@ -864,7 +864,7 @@ func (*FooterStatus_Background) isFooterStatus_Status() {}
 
 func (*FooterStatus_VendorFault) isFooterStatus_Status() {}
 
-func (*FooterStatus_AgentReplFault) isFooterStatus_Status() {}
+func (*FooterStatus_ZettelFault) isFooterStatus_Status() {}
 
 func (*FooterStatus_Finishing) isFooterStatus_Status() {}
 
@@ -3580,7 +3580,7 @@ type FooterStatusMerging_AwaitingFree struct {
 
 type FooterStatusMerging_GithubMergeQueue struct {
 	// The pull request this workspace owns stands in its repository's GitHub
-	// merge queue: GitHub, not agent-repl, lands it. The daemon follows the
+	// merge queue: GitHub, not Zettel, lands it. The daemon follows the
 	// queue and restates the place on each read; nothing here is the
 	// workspace's own doing beyond owning the pull request.
 	GithubMergeQueue *FooterSubStatusMergingGithubMergeQueue `protobuf:"bytes,27,opt,name=github_merge_queue,json=githubMergeQueue,proto3,oneof"`
@@ -5918,7 +5918,7 @@ type FooterStatusBackground struct {
 	// account's usage when none stands.
 	Activity *FooterActivitySettled `protobuf:"bytes,4,opt,name=activity,proto3" json:"activity,omitempty"`
 	// Set while the workspace AWAITS CORRESPONDENCE from another workspace
-	// (agentrepl.v1.SetWorkspaceCorrespondence) and no turn runs: the reason
+	// (zettel.v1.SetWorkspaceCorrespondence) and no turn runs: the reason
 	// the workspace stands in the background, whether or not detached work
 	// runs too. UNSET while it awaits nothing.
 	Awaiting      *FooterStatusBackgroundAwaiting `protobuf:"bytes,3,opt,name=awaiting,proto3,oneof" json:"awaiting,omitempty"`
@@ -6617,26 +6617,26 @@ func (x *FooterStatusVendorFaultCause) GetRetryAt() *FooterStatusActivityAt {
 }
 
 // The daemon itself is impaired; the fault line says how.
-type FooterSubStatusAgentReplFaultDaemonImpaired struct {
+type FooterSubStatusZettelFaultDaemonImpaired struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *FooterSubStatusAgentReplFaultDaemonImpaired) Reset() {
-	*x = FooterSubStatusAgentReplFaultDaemonImpaired{}
+func (x *FooterSubStatusZettelFaultDaemonImpaired) Reset() {
+	*x = FooterSubStatusZettelFaultDaemonImpaired{}
 	mi := &file_frontend_v1_footer_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *FooterSubStatusAgentReplFaultDaemonImpaired) String() string {
+func (x *FooterSubStatusZettelFaultDaemonImpaired) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*FooterSubStatusAgentReplFaultDaemonImpaired) ProtoMessage() {}
+func (*FooterSubStatusZettelFaultDaemonImpaired) ProtoMessage() {}
 
-func (x *FooterSubStatusAgentReplFaultDaemonImpaired) ProtoReflect() protoreflect.Message {
+func (x *FooterSubStatusZettelFaultDaemonImpaired) ProtoReflect() protoreflect.Message {
 	mi := &file_frontend_v1_footer_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -6648,8 +6648,8 @@ func (x *FooterSubStatusAgentReplFaultDaemonImpaired) ProtoReflect() protoreflec
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FooterSubStatusAgentReplFaultDaemonImpaired.ProtoReflect.Descriptor instead.
-func (*FooterSubStatusAgentReplFaultDaemonImpaired) Descriptor() ([]byte, []int) {
+// Deprecated: Use FooterSubStatusZettelFaultDaemonImpaired.ProtoReflect.Descriptor instead.
+func (*FooterSubStatusZettelFaultDaemonImpaired) Descriptor() ([]byte, []int) {
 	return file_frontend_v1_footer_proto_rawDescGZIP(), []int{96}
 }
 
@@ -7296,7 +7296,7 @@ type FooterStatusActivityUpdateComponent_NewsDigest struct {
 }
 
 type FooterStatusActivityUpdateComponent_Resources struct {
-	// The Resource Manager service, which measures every agent-repl process
+	// The Resource Manager service, which measures every Zettel process
 	// and runs the daily storage sweep and landed-worktree reaper.
 	Resources *FooterStatusActivityUpdateComponentResources `protobuf:"bytes,14,opt,name=resources,proto3,oneof"`
 }
@@ -7822,7 +7822,7 @@ func (*FooterStatusActivityUpdateComponentNewsDigest) Descriptor() ([]byte, []in
 	return file_frontend_v1_footer_proto_rawDescGZIP(), []int{116}
 }
 
-// The Resource Manager service, which measures every agent-repl process and
+// The Resource Manager service, which measures every Zettel process and
 // runs the daily storage sweep and landed-worktree reaper.
 type FooterStatusActivityUpdateComponentResources struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -7968,39 +7968,39 @@ func (*FooterStatusActivityUpdateNoteShimWhenIdle) Descriptor() ([]byte, []int) 
 }
 
 // The daemon's link to the session's shim is not serving.
-type FooterStatusAgentReplFault struct {
+type FooterStatusZettelFault struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The link's step.
 	//
 	// Types that are valid to be assigned to Substatus:
 	//
-	//	*FooterStatusAgentReplFault_Degraded
-	//	*FooterStatusAgentReplFault_Severed
-	//	*FooterStatusAgentReplFault_Dead
-	//	*FooterStatusAgentReplFault_StartFailed
-	//	*FooterStatusAgentReplFault_DaemonImpaired
-	//	*FooterStatusAgentReplFault_TurnDied
-	Substatus isFooterStatusAgentReplFault_Substatus `protobuf_oneof:"substatus"`
-	// THE ACTIVITY CELL. ALWAYS SET. Why agent-repl cannot serve the workspace.
+	//	*FooterStatusZettelFault_Degraded
+	//	*FooterStatusZettelFault_Severed
+	//	*FooterStatusZettelFault_Dead
+	//	*FooterStatusZettelFault_StartFailed
+	//	*FooterStatusZettelFault_DaemonImpaired
+	//	*FooterStatusZettelFault_TurnDied
+	Substatus isFooterStatusZettelFault_Substatus `protobuf_oneof:"substatus"`
+	// THE ACTIVITY CELL. ALWAYS SET. Why Zettel cannot serve the workspace.
 	Activity      *FooterActivityCause `protobuf:"bytes,12,opt,name=activity,proto3" json:"activity,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *FooterStatusAgentReplFault) Reset() {
-	*x = FooterStatusAgentReplFault{}
+func (x *FooterStatusZettelFault) Reset() {
+	*x = FooterStatusZettelFault{}
 	mi := &file_frontend_v1_footer_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *FooterStatusAgentReplFault) String() string {
+func (x *FooterStatusZettelFault) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*FooterStatusAgentReplFault) ProtoMessage() {}
+func (*FooterStatusZettelFault) ProtoMessage() {}
 
-func (x *FooterStatusAgentReplFault) ProtoReflect() protoreflect.Message {
+func (x *FooterStatusZettelFault) ProtoReflect() protoreflect.Message {
 	mi := &file_frontend_v1_footer_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8012,159 +8012,159 @@ func (x *FooterStatusAgentReplFault) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FooterStatusAgentReplFault.ProtoReflect.Descriptor instead.
-func (*FooterStatusAgentReplFault) Descriptor() ([]byte, []int) {
+// Deprecated: Use FooterStatusZettelFault.ProtoReflect.Descriptor instead.
+func (*FooterStatusZettelFault) Descriptor() ([]byte, []int) {
 	return file_frontend_v1_footer_proto_rawDescGZIP(), []int{120}
 }
 
-func (x *FooterStatusAgentReplFault) GetSubstatus() isFooterStatusAgentReplFault_Substatus {
+func (x *FooterStatusZettelFault) GetSubstatus() isFooterStatusZettelFault_Substatus {
 	if x != nil {
 		return x.Substatus
 	}
 	return nil
 }
 
-func (x *FooterStatusAgentReplFault) GetDegraded() *FooterSubStatusAgentReplFaultDegraded {
+func (x *FooterStatusZettelFault) GetDegraded() *FooterSubStatusZettelFaultDegraded {
 	if x != nil {
-		if x, ok := x.Substatus.(*FooterStatusAgentReplFault_Degraded); ok {
+		if x, ok := x.Substatus.(*FooterStatusZettelFault_Degraded); ok {
 			return x.Degraded
 		}
 	}
 	return nil
 }
 
-func (x *FooterStatusAgentReplFault) GetSevered() *FooterSubStatusAgentReplFaultSevered {
+func (x *FooterStatusZettelFault) GetSevered() *FooterSubStatusZettelFaultSevered {
 	if x != nil {
-		if x, ok := x.Substatus.(*FooterStatusAgentReplFault_Severed); ok {
+		if x, ok := x.Substatus.(*FooterStatusZettelFault_Severed); ok {
 			return x.Severed
 		}
 	}
 	return nil
 }
 
-func (x *FooterStatusAgentReplFault) GetDead() *FooterSubStatusAgentReplFaultDead {
+func (x *FooterStatusZettelFault) GetDead() *FooterSubStatusZettelFaultDead {
 	if x != nil {
-		if x, ok := x.Substatus.(*FooterStatusAgentReplFault_Dead); ok {
+		if x, ok := x.Substatus.(*FooterStatusZettelFault_Dead); ok {
 			return x.Dead
 		}
 	}
 	return nil
 }
 
-func (x *FooterStatusAgentReplFault) GetStartFailed() *FooterSubStatusAgentReplFaultStartFailed {
+func (x *FooterStatusZettelFault) GetStartFailed() *FooterSubStatusZettelFaultStartFailed {
 	if x != nil {
-		if x, ok := x.Substatus.(*FooterStatusAgentReplFault_StartFailed); ok {
+		if x, ok := x.Substatus.(*FooterStatusZettelFault_StartFailed); ok {
 			return x.StartFailed
 		}
 	}
 	return nil
 }
 
-func (x *FooterStatusAgentReplFault) GetDaemonImpaired() *FooterSubStatusAgentReplFaultDaemonImpaired {
+func (x *FooterStatusZettelFault) GetDaemonImpaired() *FooterSubStatusZettelFaultDaemonImpaired {
 	if x != nil {
-		if x, ok := x.Substatus.(*FooterStatusAgentReplFault_DaemonImpaired); ok {
+		if x, ok := x.Substatus.(*FooterStatusZettelFault_DaemonImpaired); ok {
 			return x.DaemonImpaired
 		}
 	}
 	return nil
 }
 
-func (x *FooterStatusAgentReplFault) GetTurnDied() *FooterSubStatusAgentReplFaultTurnDied {
+func (x *FooterStatusZettelFault) GetTurnDied() *FooterSubStatusZettelFaultTurnDied {
 	if x != nil {
-		if x, ok := x.Substatus.(*FooterStatusAgentReplFault_TurnDied); ok {
+		if x, ok := x.Substatus.(*FooterStatusZettelFault_TurnDied); ok {
 			return x.TurnDied
 		}
 	}
 	return nil
 }
 
-func (x *FooterStatusAgentReplFault) GetActivity() *FooterActivityCause {
+func (x *FooterStatusZettelFault) GetActivity() *FooterActivityCause {
 	if x != nil {
 		return x.Activity
 	}
 	return nil
 }
 
-type isFooterStatusAgentReplFault_Substatus interface {
-	isFooterStatusAgentReplFault_Substatus()
+type isFooterStatusZettelFault_Substatus interface {
+	isFooterStatusZettelFault_Substatus()
 }
 
-type FooterStatusAgentReplFault_Degraded struct {
+type FooterStatusZettelFault_Degraded struct {
 	// Tag 1 (`starting`) is RETIRED: a booting session is not a fault, and
 	// is the `starting` status arm (owner ruling, 2026-10-13).
 	// NO LONGER EMITTED: a link that serves with degradation is USABLE, so
 	// it is the `degraded` status arm (owner ruling, 2026-09-28), never
-	// `agent_repl_fault`. Kept so an older frame still decodes.
-	Degraded *FooterSubStatusAgentReplFaultDegraded `protobuf:"bytes,2,opt,name=degraded,proto3,oneof"`
+	// `zettel_fault`. Kept so an older frame still decodes.
+	Degraded *FooterSubStatusZettelFaultDegraded `protobuf:"bytes,2,opt,name=degraded,proto3,oneof"`
 }
 
-type FooterStatusAgentReplFault_Severed struct {
+type FooterStatusZettelFault_Severed struct {
 	// The link was severed and reconnection is being attempted.
-	Severed *FooterSubStatusAgentReplFaultSevered `protobuf:"bytes,3,opt,name=severed,proto3,oneof"`
+	Severed *FooterSubStatusZettelFaultSevered `protobuf:"bytes,3,opt,name=severed,proto3,oneof"`
 }
 
-type FooterStatusAgentReplFault_Dead struct {
+type FooterStatusZettelFault_Dead struct {
 	// The shim process is gone.
-	Dead *FooterSubStatusAgentReplFaultDead `protobuf:"bytes,4,opt,name=dead,proto3,oneof"`
+	Dead *FooterSubStatusZettelFaultDead `protobuf:"bytes,4,opt,name=dead,proto3,oneof"`
 }
 
-type FooterStatusAgentReplFault_StartFailed struct {
+type FooterStatusZettelFault_StartFailed struct {
 	// The shim PROCESS failed to start, or a bring-up failed for a reason
 	// that is not the vendor's. A vendor that did not start inside a healthy
 	// shim is a `vendor_fault`, never this one.
-	StartFailed *FooterSubStatusAgentReplFaultStartFailed `protobuf:"bytes,5,opt,name=start_failed,json=startFailed,proto3,oneof"`
+	StartFailed *FooterSubStatusZettelFaultStartFailed `protobuf:"bytes,5,opt,name=start_failed,json=startFailed,proto3,oneof"`
 }
 
-type FooterStatusAgentReplFault_DaemonImpaired struct {
+type FooterStatusZettelFault_DaemonImpaired struct {
 	// The DAEMON itself is impaired: a fault stands that costs this session
 	// something it needs from the daemon — its prompts directory, its state
 	// client, its durable log sink, its own redeploy.
-	DaemonImpaired *FooterSubStatusAgentReplFaultDaemonImpaired `protobuf:"bytes,10,opt,name=daemon_impaired,json=daemonImpaired,proto3,oneof"`
+	DaemonImpaired *FooterSubStatusZettelFaultDaemonImpaired `protobuf:"bytes,10,opt,name=daemon_impaired,json=daemonImpaired,proto3,oneof"`
 }
 
-type FooterStatusAgentReplFault_TurnDied struct {
-	// THE LAST TURN DIED WITH AGENT-REPL'S OWN MACHINERY: its vendor query
+type FooterStatusZettelFault_TurnDied struct {
+	// THE LAST TURN DIED WITH ZETTEL'S OWN MACHINERY: its vendor query
 	// died, or the agent process died under it (a TURN FAULT, owner ruling,
 	// 2026-10-06). It stands until the next turn starts, and the activity
 	// cell's cause says which. The composer stays OPEN under it
 	// (render-colors.json#composer_open_substatuses): the next prompt is what
 	// ends it, so a closed composer would make the fault permanent.
-	TurnDied *FooterSubStatusAgentReplFaultTurnDied `protobuf:"bytes,11,opt,name=turn_died,json=turnDied,proto3,oneof"`
+	TurnDied *FooterSubStatusZettelFaultTurnDied `protobuf:"bytes,11,opt,name=turn_died,json=turnDied,proto3,oneof"`
 }
 
-func (*FooterStatusAgentReplFault_Degraded) isFooterStatusAgentReplFault_Substatus() {}
+func (*FooterStatusZettelFault_Degraded) isFooterStatusZettelFault_Substatus() {}
 
-func (*FooterStatusAgentReplFault_Severed) isFooterStatusAgentReplFault_Substatus() {}
+func (*FooterStatusZettelFault_Severed) isFooterStatusZettelFault_Substatus() {}
 
-func (*FooterStatusAgentReplFault_Dead) isFooterStatusAgentReplFault_Substatus() {}
+func (*FooterStatusZettelFault_Dead) isFooterStatusZettelFault_Substatus() {}
 
-func (*FooterStatusAgentReplFault_StartFailed) isFooterStatusAgentReplFault_Substatus() {}
+func (*FooterStatusZettelFault_StartFailed) isFooterStatusZettelFault_Substatus() {}
 
-func (*FooterStatusAgentReplFault_DaemonImpaired) isFooterStatusAgentReplFault_Substatus() {}
+func (*FooterStatusZettelFault_DaemonImpaired) isFooterStatusZettelFault_Substatus() {}
 
-func (*FooterStatusAgentReplFault_TurnDied) isFooterStatusAgentReplFault_Substatus() {}
+func (*FooterStatusZettelFault_TurnDied) isFooterStatusZettelFault_Substatus() {}
 
 // The link serves with degradation.
-type FooterSubStatusAgentReplFaultDegraded struct {
+type FooterSubStatusZettelFaultDegraded struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *FooterSubStatusAgentReplFaultDegraded) Reset() {
-	*x = FooterSubStatusAgentReplFaultDegraded{}
+func (x *FooterSubStatusZettelFaultDegraded) Reset() {
+	*x = FooterSubStatusZettelFaultDegraded{}
 	mi := &file_frontend_v1_footer_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *FooterSubStatusAgentReplFaultDegraded) String() string {
+func (x *FooterSubStatusZettelFaultDegraded) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*FooterSubStatusAgentReplFaultDegraded) ProtoMessage() {}
+func (*FooterSubStatusZettelFaultDegraded) ProtoMessage() {}
 
-func (x *FooterSubStatusAgentReplFaultDegraded) ProtoReflect() protoreflect.Message {
+func (x *FooterSubStatusZettelFaultDegraded) ProtoReflect() protoreflect.Message {
 	mi := &file_frontend_v1_footer_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8176,32 +8176,32 @@ func (x *FooterSubStatusAgentReplFaultDegraded) ProtoReflect() protoreflect.Mess
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FooterSubStatusAgentReplFaultDegraded.ProtoReflect.Descriptor instead.
-func (*FooterSubStatusAgentReplFaultDegraded) Descriptor() ([]byte, []int) {
+// Deprecated: Use FooterSubStatusZettelFaultDegraded.ProtoReflect.Descriptor instead.
+func (*FooterSubStatusZettelFaultDegraded) Descriptor() ([]byte, []int) {
 	return file_frontend_v1_footer_proto_rawDescGZIP(), []int{121}
 }
 
 // The link was severed and reconnection is being attempted.
-type FooterSubStatusAgentReplFaultSevered struct {
+type FooterSubStatusZettelFaultSevered struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *FooterSubStatusAgentReplFaultSevered) Reset() {
-	*x = FooterSubStatusAgentReplFaultSevered{}
+func (x *FooterSubStatusZettelFaultSevered) Reset() {
+	*x = FooterSubStatusZettelFaultSevered{}
 	mi := &file_frontend_v1_footer_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *FooterSubStatusAgentReplFaultSevered) String() string {
+func (x *FooterSubStatusZettelFaultSevered) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*FooterSubStatusAgentReplFaultSevered) ProtoMessage() {}
+func (*FooterSubStatusZettelFaultSevered) ProtoMessage() {}
 
-func (x *FooterSubStatusAgentReplFaultSevered) ProtoReflect() protoreflect.Message {
+func (x *FooterSubStatusZettelFaultSevered) ProtoReflect() protoreflect.Message {
 	mi := &file_frontend_v1_footer_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8213,32 +8213,32 @@ func (x *FooterSubStatusAgentReplFaultSevered) ProtoReflect() protoreflect.Messa
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FooterSubStatusAgentReplFaultSevered.ProtoReflect.Descriptor instead.
-func (*FooterSubStatusAgentReplFaultSevered) Descriptor() ([]byte, []int) {
+// Deprecated: Use FooterSubStatusZettelFaultSevered.ProtoReflect.Descriptor instead.
+func (*FooterSubStatusZettelFaultSevered) Descriptor() ([]byte, []int) {
 	return file_frontend_v1_footer_proto_rawDescGZIP(), []int{122}
 }
 
 // The shim process is gone.
-type FooterSubStatusAgentReplFaultDead struct {
+type FooterSubStatusZettelFaultDead struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *FooterSubStatusAgentReplFaultDead) Reset() {
-	*x = FooterSubStatusAgentReplFaultDead{}
+func (x *FooterSubStatusZettelFaultDead) Reset() {
+	*x = FooterSubStatusZettelFaultDead{}
 	mi := &file_frontend_v1_footer_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *FooterSubStatusAgentReplFaultDead) String() string {
+func (x *FooterSubStatusZettelFaultDead) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*FooterSubStatusAgentReplFaultDead) ProtoMessage() {}
+func (*FooterSubStatusZettelFaultDead) ProtoMessage() {}
 
-func (x *FooterSubStatusAgentReplFaultDead) ProtoReflect() protoreflect.Message {
+func (x *FooterSubStatusZettelFaultDead) ProtoReflect() protoreflect.Message {
 	mi := &file_frontend_v1_footer_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8250,32 +8250,32 @@ func (x *FooterSubStatusAgentReplFaultDead) ProtoReflect() protoreflect.Message 
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FooterSubStatusAgentReplFaultDead.ProtoReflect.Descriptor instead.
-func (*FooterSubStatusAgentReplFaultDead) Descriptor() ([]byte, []int) {
+// Deprecated: Use FooterSubStatusZettelFaultDead.ProtoReflect.Descriptor instead.
+func (*FooterSubStatusZettelFaultDead) Descriptor() ([]byte, []int) {
 	return file_frontend_v1_footer_proto_rawDescGZIP(), []int{123}
 }
 
 // The shim failed to start.
-type FooterSubStatusAgentReplFaultStartFailed struct {
+type FooterSubStatusZettelFaultStartFailed struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *FooterSubStatusAgentReplFaultStartFailed) Reset() {
-	*x = FooterSubStatusAgentReplFaultStartFailed{}
+func (x *FooterSubStatusZettelFaultStartFailed) Reset() {
+	*x = FooterSubStatusZettelFaultStartFailed{}
 	mi := &file_frontend_v1_footer_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *FooterSubStatusAgentReplFaultStartFailed) String() string {
+func (x *FooterSubStatusZettelFaultStartFailed) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*FooterSubStatusAgentReplFaultStartFailed) ProtoMessage() {}
+func (*FooterSubStatusZettelFaultStartFailed) ProtoMessage() {}
 
-func (x *FooterSubStatusAgentReplFaultStartFailed) ProtoReflect() protoreflect.Message {
+func (x *FooterSubStatusZettelFaultStartFailed) ProtoReflect() protoreflect.Message {
 	mi := &file_frontend_v1_footer_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8287,32 +8287,32 @@ func (x *FooterSubStatusAgentReplFaultStartFailed) ProtoReflect() protoreflect.M
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FooterSubStatusAgentReplFaultStartFailed.ProtoReflect.Descriptor instead.
-func (*FooterSubStatusAgentReplFaultStartFailed) Descriptor() ([]byte, []int) {
+// Deprecated: Use FooterSubStatusZettelFaultStartFailed.ProtoReflect.Descriptor instead.
+func (*FooterSubStatusZettelFaultStartFailed) Descriptor() ([]byte, []int) {
 	return file_frontend_v1_footer_proto_rawDescGZIP(), []int{124}
 }
 
-// The last turn died with agent-repl's own machinery.
-type FooterSubStatusAgentReplFaultTurnDied struct {
+// The last turn died with Zettel's own machinery.
+type FooterSubStatusZettelFaultTurnDied struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *FooterSubStatusAgentReplFaultTurnDied) Reset() {
-	*x = FooterSubStatusAgentReplFaultTurnDied{}
+func (x *FooterSubStatusZettelFaultTurnDied) Reset() {
+	*x = FooterSubStatusZettelFaultTurnDied{}
 	mi := &file_frontend_v1_footer_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *FooterSubStatusAgentReplFaultTurnDied) String() string {
+func (x *FooterSubStatusZettelFaultTurnDied) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*FooterSubStatusAgentReplFaultTurnDied) ProtoMessage() {}
+func (*FooterSubStatusZettelFaultTurnDied) ProtoMessage() {}
 
-func (x *FooterSubStatusAgentReplFaultTurnDied) ProtoReflect() protoreflect.Message {
+func (x *FooterSubStatusZettelFaultTurnDied) ProtoReflect() protoreflect.Message {
 	mi := &file_frontend_v1_footer_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8324,8 +8324,8 @@ func (x *FooterSubStatusAgentReplFaultTurnDied) ProtoReflect() protoreflect.Mess
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FooterSubStatusAgentReplFaultTurnDied.ProtoReflect.Descriptor instead.
-func (*FooterSubStatusAgentReplFaultTurnDied) Descriptor() ([]byte, []int) {
+// Deprecated: Use FooterSubStatusZettelFaultTurnDied.ProtoReflect.Descriptor instead.
+func (*FooterSubStatusZettelFaultTurnDied) Descriptor() ([]byte, []int) {
 	return file_frontend_v1_footer_proto_rawDescGZIP(), []int{125}
 }
 
@@ -9180,7 +9180,7 @@ func (*FooterActivitySettled_Sentence) isFooterActivitySettled_Source() {}
 func (*FooterActivitySettled_Usage) isFooterActivitySettled_Source() {}
 
 // THE WORKSPACE'S ACTIVITY SENTENCE: what its last turn did, in the agent's
-// own words (agentrepl.v1.SetWorkspaceActivity). It stands until the agent
+// own words (zettel.v1.SetWorkspaceActivity). It stands until the agent
 // sets another or the conversation is cleared.
 type FooterActivitySentence struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -9547,13 +9547,13 @@ type FooterStatusActivityRetrying_NextAttempt struct {
 }
 
 type FooterStatusActivityRetrying_RetryingNow struct {
-	// The attempt is being made at this moment: agent-repl's own retry,
+	// The attempt is being made at this moment: Zettel's own retry,
 	// stated as it is made (conversation.v1.SessionVendorErrorRetryAttempting).
 	RetryingNow *FooterStatusActivityRetryingNow `protobuf:"bytes,6,opt,name=retrying_now,json=retryingNow,proto3,oneof"`
 }
 
 type FooterStatusActivityRetrying_AwaitingNetwork struct {
-	// agent-repl's own retry waits for the network to return
+	// Zettel's own retry waits for the network to return
 	// (conversation.v1.SessionVendorErrorRetryAwaitingNetwork): no instant
 	// exists to count down to.
 	AwaitingNetwork *FooterStatusActivityRetryingAwaitingNetwork `protobuf:"bytes,7,opt,name=awaiting_network,json=awaitingNetwork,proto3,oneof"`
@@ -11044,7 +11044,7 @@ type FooterLiveWorkChips struct {
 	// least one row.
 	Children *FooterChipChildren `protobuf:"bytes,8,opt,name=children,proto3,oneof" json:"children,omitempty"`
 	// ⇉ — the workspaces this workspace is SUBSCRIBED to
-	// (agentrepl.v1.SubscribeWorkspace), open or not. Set iff the
+	// (zettel.v1.SubscribeWorkspace), open or not. Set iff the
 	// subscriptions panel holds at least one row. It sits after the children
 	// chip, so the strip's fallback reaches it last.
 	Subscriptions *FooterChipSubscriptions `protobuf:"bytes,9,opt,name=subscriptions,proto3,oneof" json:"subscriptions,omitempty"`
@@ -12583,7 +12583,7 @@ func (x *FooterExpandedSubscriptions) GetRows() []*FooterChildRow {
 // the summary; every later element is a column of its own, and the tokens,
 // duration and model columns mean what the agents panel's columns of the same
 // name mean, for the child's own session. The row is one row tall: the
-// child's turn activity (agentrepl.v1.SetWorkspaceActivity) is not drawn here
+// child's turn activity (zettel.v1.SetWorkspaceActivity) is not drawn here
 // (owner ruling, 2026-12-01; it read as detached from its row).
 type FooterChildRow struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -12927,7 +12927,7 @@ func (x *FooterChildRowShortSummary) GetText() string {
 	return ""
 }
 
-// A click on the row selects the child: agentrepl.v1.SelectWorkspace with
+// A click on the row selects the child: zettel.v1.SelectWorkspace with
 // `target`, the same switch the sidebar row makes.
 type FooterChildRowSelect struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -15716,7 +15716,7 @@ type FooterStatusNetworkFaultActivity struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// That this machine cannot reach the network. ALWAYS SET.
 	Cause *FooterActivityCause `protobuf:"bytes,3,opt,name=cause,proto3" json:"cause,omitempty"`
-	// AGENT-REPL'S RETRY OF A FAILED TURN WAITS FOR THE NETWORK
+	// ZETTEL'S RETRY OF A FAILED TURN WAITS FOR THE NETWORK
 	// (conversation.v1.SessionVendorErrorRetryAwaitingNetwork): the line goes
 	// on to say the turn is retried when the network returns. UNSET when no
 	// retry waits. The feed draws no failure for a turn whose retry is pending,
@@ -15837,7 +15837,7 @@ const file_frontend_v1_footer_proto_rawDesc = "" +
 	"\x06tokens\x18\x05 \x01(\v2\x1d.frontend.v1.FooterTokensCellR\x06tokens\x12=\n" +
 	"\tlive_work\x18\x06 \x01(\v2 .frontend.v1.FooterLiveWorkChipsR\bliveWork\x12D\n" +
 	"\x06deploy\x18\a \x01(\v2'.frontend.v1.FooterStatusActivityUpdateH\x00R\x06deploy\x88\x01\x01B\t\n" +
-	"\a_deploy\"\xb7\n" +
+	"\a_deploy\"\xad\n" +
 	"\n" +
 	"\fFooterStatus\x123\n" +
 	"\x04idle\x18\x01 \x01(\v2\x1d.frontend.v1.FooterStatusIdleH\x00R\x04idle\x12<\n" +
@@ -15848,8 +15848,8 @@ const file_frontend_v1_footer_proto_rawDesc = "" +
 	"\n" +
 	"background\x18\x06 \x01(\v2#.frontend.v1.FooterStatusBackgroundH\x00R\n" +
 	"background\x12I\n" +
-	"\fvendor_fault\x18\a \x01(\v2$.frontend.v1.FooterStatusVendorFaultH\x00R\vvendorFault\x12S\n" +
-	"\x10agent_repl_fault\x18\t \x01(\v2'.frontend.v1.FooterStatusAgentReplFaultH\x00R\x0eagentReplFault\x12B\n" +
+	"\fvendor_fault\x18\a \x01(\v2$.frontend.v1.FooterStatusVendorFaultH\x00R\vvendorFault\x12I\n" +
+	"\fzettel_fault\x18\t \x01(\v2$.frontend.v1.FooterStatusZettelFaultH\x00R\vzettelFault\x12B\n" +
 	"\tfinishing\x18\n" +
 	" \x01(\v2\".frontend.v1.FooterStatusFinishingH\x00R\tfinishing\x12<\n" +
 	"\aloading\x18\v \x01(\v2 .frontend.v1.FooterStatusLoadingH\x00R\aloading\x12I\n" +
@@ -16145,8 +16145,8 @@ const file_frontend_v1_footer_proto_rawDesc = "" +
 	"\x1cFooterStatusVendorFaultCause\x126\n" +
 	"\x05cause\x18\x01 \x01(\v2 .frontend.v1.FooterActivityCauseR\x05cause\x12C\n" +
 	"\bretry_at\x18\x02 \x01(\v2#.frontend.v1.FooterStatusActivityAtH\x00R\aretryAt\x88\x01\x01B\v\n" +
-	"\t_retry_at\"-\n" +
-	"+FooterSubStatusAgentReplFaultDaemonImpaired\"\xa5\x04\n" +
+	"\t_retry_at\"*\n" +
+	"(FooterSubStatusZettelFaultDaemonImpaired\"\xa5\x04\n" +
 	"\x1aFooterStatusActivityUpdate\x12M\n" +
 	"\bbuilding\x18\x01 \x01(\v2/.frontend.v1.FooterStatusActivityUpdateBuildingH\x00R\bbuilding\x12S\n" +
 	"\n" +
@@ -16207,23 +16207,23 @@ const file_frontend_v1_footer_proto_rawDesc = "" +
 	"\x1eFooterStatusActivityUpdateNote\x12_\n" +
 	"\x0eshim_when_idle\x18\x01 \x01(\v27.frontend.v1.FooterStatusActivityUpdateNoteShimWhenIdleH\x00R\fshimWhenIdleB\x06\n" +
 	"\x04note\",\n" +
-	"*FooterStatusActivityUpdateNoteShimWhenIdle\"\xb9\x05\n" +
-	"\x1aFooterStatusAgentReplFault\x12P\n" +
-	"\bdegraded\x18\x02 \x01(\v22.frontend.v1.FooterSubStatusAgentReplFaultDegradedH\x00R\bdegraded\x12M\n" +
-	"\asevered\x18\x03 \x01(\v21.frontend.v1.FooterSubStatusAgentReplFaultSeveredH\x00R\asevered\x12D\n" +
-	"\x04dead\x18\x04 \x01(\v2..frontend.v1.FooterSubStatusAgentReplFaultDeadH\x00R\x04dead\x12Z\n" +
-	"\fstart_failed\x18\x05 \x01(\v25.frontend.v1.FooterSubStatusAgentReplFaultStartFailedH\x00R\vstartFailed\x12c\n" +
+	"*FooterStatusActivityUpdateNoteShimWhenIdle\"\xa4\x05\n" +
+	"\x17FooterStatusZettelFault\x12M\n" +
+	"\bdegraded\x18\x02 \x01(\v2/.frontend.v1.FooterSubStatusZettelFaultDegradedH\x00R\bdegraded\x12J\n" +
+	"\asevered\x18\x03 \x01(\v2..frontend.v1.FooterSubStatusZettelFaultSeveredH\x00R\asevered\x12A\n" +
+	"\x04dead\x18\x04 \x01(\v2+.frontend.v1.FooterSubStatusZettelFaultDeadH\x00R\x04dead\x12W\n" +
+	"\fstart_failed\x18\x05 \x01(\v22.frontend.v1.FooterSubStatusZettelFaultStartFailedH\x00R\vstartFailed\x12`\n" +
 	"\x0fdaemon_impaired\x18\n" +
-	" \x01(\v28.frontend.v1.FooterSubStatusAgentReplFaultDaemonImpairedH\x00R\x0edaemonImpaired\x12Q\n" +
-	"\tturn_died\x18\v \x01(\v22.frontend.v1.FooterSubStatusAgentReplFaultTurnDiedH\x00R\bturnDied\x12<\n" +
+	" \x01(\v25.frontend.v1.FooterSubStatusZettelFaultDaemonImpairedH\x00R\x0edaemonImpaired\x12N\n" +
+	"\tturn_died\x18\v \x01(\v2/.frontend.v1.FooterSubStatusZettelFaultTurnDiedH\x00R\bturnDied\x12<\n" +
 	"\bactivity\x18\f \x01(\v2 .frontend.v1.FooterActivityCauseR\bactivityB\v\n" +
 	"\tsubstatusJ\x04\b\x01\x10\x02J\x04\b\a\x10\bJ\x04\b\b\x10\tJ\x04\b\t\x10\n" +
-	"J\x04\b\x06\x10\aR\bstartingR\fvendor_retryR\x10vendor_rejectionR\rvendor_failed\"'\n" +
-	"%FooterSubStatusAgentReplFaultDegraded\"&\n" +
-	"$FooterSubStatusAgentReplFaultSevered\"#\n" +
-	"!FooterSubStatusAgentReplFaultDead\"*\n" +
-	"(FooterSubStatusAgentReplFaultStartFailed\"'\n" +
-	"%FooterSubStatusAgentReplFaultTurnDied\"'\n" +
+	"J\x04\b\x06\x10\aR\bstartingR\fvendor_retryR\x10vendor_rejectionR\rvendor_failed\"$\n" +
+	"\"FooterSubStatusZettelFaultDegraded\"#\n" +
+	"!FooterSubStatusZettelFaultSevered\" \n" +
+	"\x1eFooterSubStatusZettelFaultDead\"'\n" +
+	"%FooterSubStatusZettelFaultStartFailed\"$\n" +
+	"\"FooterSubStatusZettelFaultTurnDied\"'\n" +
 	"%FooterSubStatusVendorFaultVendorRetry\"+\n" +
 	")FooterSubStatusVendorFaultVendorRejection\"(\n" +
 	"&FooterSubStatusVendorFaultVendorFailed\"\x80\x02\n" +
@@ -16655,7 +16655,7 @@ const file_frontend_v1_footer_proto_rawDesc = "" +
 	"\x05retry\x18\x04 \x01(\v24.frontend.v1.FooterStatusActivityNetworkOfflineRetryH\x00R\x05retry\x88\x01\x01B\b\n" +
 	"\x06_retryJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03R\asalientR\bunpinned\"C\n" +
 	"'FooterStatusActivityNetworkOfflineRetry\x12\x18\n" +
-	"\aattempt\x18\x01 \x01(\rR\aattemptB(Z&agentrepl/proto/frontend/v1;frontendv1b\x06proto3"
+	"\aattempt\x18\x01 \x01(\rR\aattemptB%Z#zettel/proto/frontend/v1;frontendv1b\x06proto3"
 
 var (
 	file_frontend_v1_footer_proto_rawDescOnce sync.Once
@@ -16767,7 +16767,7 @@ var file_frontend_v1_footer_proto_goTypes = []any{
 	(*FooterSubStatusVendorFaultApiRetrying)(nil),             // 93: frontend.v1.FooterSubStatusVendorFaultApiRetrying
 	(*FooterStatusVendorFaultActivity)(nil),                   // 94: frontend.v1.FooterStatusVendorFaultActivity
 	(*FooterStatusVendorFaultCause)(nil),                      // 95: frontend.v1.FooterStatusVendorFaultCause
-	(*FooterSubStatusAgentReplFaultDaemonImpaired)(nil),       // 96: frontend.v1.FooterSubStatusAgentReplFaultDaemonImpaired
+	(*FooterSubStatusZettelFaultDaemonImpaired)(nil),          // 96: frontend.v1.FooterSubStatusZettelFaultDaemonImpaired
 	(*FooterStatusActivityUpdate)(nil),                        // 97: frontend.v1.FooterStatusActivityUpdate
 	(*FooterStatusActivityUpdateBuilding)(nil),                // 98: frontend.v1.FooterStatusActivityUpdateBuilding
 	(*FooterStatusActivityUpdateInstalling)(nil),              // 99: frontend.v1.FooterStatusActivityUpdateInstalling
@@ -16791,12 +16791,12 @@ var file_frontend_v1_footer_proto_goTypes = []any{
 	(*FooterStatusActivityUpdateComponentResources)(nil),      // 117: frontend.v1.FooterStatusActivityUpdateComponentResources
 	(*FooterStatusActivityUpdateNote)(nil),                    // 118: frontend.v1.FooterStatusActivityUpdateNote
 	(*FooterStatusActivityUpdateNoteShimWhenIdle)(nil),        // 119: frontend.v1.FooterStatusActivityUpdateNoteShimWhenIdle
-	(*FooterStatusAgentReplFault)(nil),                        // 120: frontend.v1.FooterStatusAgentReplFault
-	(*FooterSubStatusAgentReplFaultDegraded)(nil),             // 121: frontend.v1.FooterSubStatusAgentReplFaultDegraded
-	(*FooterSubStatusAgentReplFaultSevered)(nil),              // 122: frontend.v1.FooterSubStatusAgentReplFaultSevered
-	(*FooterSubStatusAgentReplFaultDead)(nil),                 // 123: frontend.v1.FooterSubStatusAgentReplFaultDead
-	(*FooterSubStatusAgentReplFaultStartFailed)(nil),          // 124: frontend.v1.FooterSubStatusAgentReplFaultStartFailed
-	(*FooterSubStatusAgentReplFaultTurnDied)(nil),             // 125: frontend.v1.FooterSubStatusAgentReplFaultTurnDied
+	(*FooterStatusZettelFault)(nil),                           // 120: frontend.v1.FooterStatusZettelFault
+	(*FooterSubStatusZettelFaultDegraded)(nil),                // 121: frontend.v1.FooterSubStatusZettelFaultDegraded
+	(*FooterSubStatusZettelFaultSevered)(nil),                 // 122: frontend.v1.FooterSubStatusZettelFaultSevered
+	(*FooterSubStatusZettelFaultDead)(nil),                    // 123: frontend.v1.FooterSubStatusZettelFaultDead
+	(*FooterSubStatusZettelFaultStartFailed)(nil),             // 124: frontend.v1.FooterSubStatusZettelFaultStartFailed
+	(*FooterSubStatusZettelFaultTurnDied)(nil),                // 125: frontend.v1.FooterSubStatusZettelFaultTurnDied
 	(*FooterSubStatusVendorFaultVendorRetry)(nil),             // 126: frontend.v1.FooterSubStatusVendorFaultVendorRetry
 	(*FooterSubStatusVendorFaultVendorRejection)(nil),         // 127: frontend.v1.FooterSubStatusVendorFaultVendorRejection
 	(*FooterSubStatusVendorFaultVendorFailed)(nil),            // 128: frontend.v1.FooterSubStatusVendorFaultVendorFailed
@@ -16947,7 +16947,7 @@ var file_frontend_v1_footer_proto_depIdxs = []int32{
 	45,  // 13: frontend.v1.FooterStatus.merging:type_name -> frontend.v1.FooterStatusMerging
 	85,  // 14: frontend.v1.FooterStatus.background:type_name -> frontend.v1.FooterStatusBackground
 	87,  // 15: frontend.v1.FooterStatus.vendor_fault:type_name -> frontend.v1.FooterStatusVendorFault
-	120, // 16: frontend.v1.FooterStatus.agent_repl_fault:type_name -> frontend.v1.FooterStatusAgentReplFault
+	120, // 16: frontend.v1.FooterStatus.zettel_fault:type_name -> frontend.v1.FooterStatusZettelFault
 	129, // 17: frontend.v1.FooterStatus.finishing:type_name -> frontend.v1.FooterStatusFinishing
 	136, // 18: frontend.v1.FooterStatus.loading:type_name -> frontend.v1.FooterStatusLoading
 	62,  // 19: frontend.v1.FooterStatus.merge_failed:type_name -> frontend.v1.FooterStatusMergeFailed
@@ -17086,13 +17086,13 @@ var file_frontend_v1_footer_proto_depIdxs = []int32{
 	116, // 152: frontend.v1.FooterStatusActivityUpdateComponent.news_digest:type_name -> frontend.v1.FooterStatusActivityUpdateComponentNewsDigest
 	117, // 153: frontend.v1.FooterStatusActivityUpdateComponent.resources:type_name -> frontend.v1.FooterStatusActivityUpdateComponentResources
 	119, // 154: frontend.v1.FooterStatusActivityUpdateNote.shim_when_idle:type_name -> frontend.v1.FooterStatusActivityUpdateNoteShimWhenIdle
-	121, // 155: frontend.v1.FooterStatusAgentReplFault.degraded:type_name -> frontend.v1.FooterSubStatusAgentReplFaultDegraded
-	122, // 156: frontend.v1.FooterStatusAgentReplFault.severed:type_name -> frontend.v1.FooterSubStatusAgentReplFaultSevered
-	123, // 157: frontend.v1.FooterStatusAgentReplFault.dead:type_name -> frontend.v1.FooterSubStatusAgentReplFaultDead
-	124, // 158: frontend.v1.FooterStatusAgentReplFault.start_failed:type_name -> frontend.v1.FooterSubStatusAgentReplFaultStartFailed
-	96,  // 159: frontend.v1.FooterStatusAgentReplFault.daemon_impaired:type_name -> frontend.v1.FooterSubStatusAgentReplFaultDaemonImpaired
-	125, // 160: frontend.v1.FooterStatusAgentReplFault.turn_died:type_name -> frontend.v1.FooterSubStatusAgentReplFaultTurnDied
-	143, // 161: frontend.v1.FooterStatusAgentReplFault.activity:type_name -> frontend.v1.FooterActivityCause
+	121, // 155: frontend.v1.FooterStatusZettelFault.degraded:type_name -> frontend.v1.FooterSubStatusZettelFaultDegraded
+	122, // 156: frontend.v1.FooterStatusZettelFault.severed:type_name -> frontend.v1.FooterSubStatusZettelFaultSevered
+	123, // 157: frontend.v1.FooterStatusZettelFault.dead:type_name -> frontend.v1.FooterSubStatusZettelFaultDead
+	124, // 158: frontend.v1.FooterStatusZettelFault.start_failed:type_name -> frontend.v1.FooterSubStatusZettelFaultStartFailed
+	96,  // 159: frontend.v1.FooterStatusZettelFault.daemon_impaired:type_name -> frontend.v1.FooterSubStatusZettelFaultDaemonImpaired
+	125, // 160: frontend.v1.FooterStatusZettelFault.turn_died:type_name -> frontend.v1.FooterSubStatusZettelFaultTurnDied
+	143, // 161: frontend.v1.FooterStatusZettelFault.activity:type_name -> frontend.v1.FooterActivityCause
 	130, // 162: frontend.v1.FooterStatusFinishing.blocked:type_name -> frontend.v1.FooterSubStatusFinishBlocked
 	131, // 163: frontend.v1.FooterStatusFinishing.waiting:type_name -> frontend.v1.FooterSubStatusFinishWaiting
 	133, // 164: frontend.v1.FooterStatusFinishing.activity:type_name -> frontend.v1.FooterStatusFinishingActivity
@@ -17252,7 +17252,7 @@ func file_frontend_v1_footer_proto_init() {
 		(*FooterStatus_Merging)(nil),
 		(*FooterStatus_Background)(nil),
 		(*FooterStatus_VendorFault)(nil),
-		(*FooterStatus_AgentReplFault)(nil),
+		(*FooterStatus_ZettelFault)(nil),
 		(*FooterStatus_Finishing)(nil),
 		(*FooterStatus_Loading)(nil),
 		(*FooterStatus_MergeFailed)(nil),
@@ -17415,12 +17415,12 @@ func file_frontend_v1_footer_proto_init() {
 		(*FooterStatusActivityUpdateNote_ShimWhenIdle)(nil),
 	}
 	file_frontend_v1_footer_proto_msgTypes[120].OneofWrappers = []any{
-		(*FooterStatusAgentReplFault_Degraded)(nil),
-		(*FooterStatusAgentReplFault_Severed)(nil),
-		(*FooterStatusAgentReplFault_Dead)(nil),
-		(*FooterStatusAgentReplFault_StartFailed)(nil),
-		(*FooterStatusAgentReplFault_DaemonImpaired)(nil),
-		(*FooterStatusAgentReplFault_TurnDied)(nil),
+		(*FooterStatusZettelFault_Degraded)(nil),
+		(*FooterStatusZettelFault_Severed)(nil),
+		(*FooterStatusZettelFault_Dead)(nil),
+		(*FooterStatusZettelFault_StartFailed)(nil),
+		(*FooterStatusZettelFault_DaemonImpaired)(nil),
+		(*FooterStatusZettelFault_TurnDied)(nil),
 	}
 	file_frontend_v1_footer_proto_msgTypes[129].OneofWrappers = []any{
 		(*FooterStatusFinishing_Blocked)(nil),

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/gitclient"
+	"zettel/internal/gitclient"
 )
 
 // This file is a run's GIT GATE: every git command a merge run makes goes

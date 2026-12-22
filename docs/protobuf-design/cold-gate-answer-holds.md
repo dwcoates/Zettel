@@ -37,7 +37,7 @@ compaction queued behind the kept prompt without end.
 - `frontend.v1.HeldPrompt.cold_gate_answered` (tag 25) and its badge arm
   (tag 16), with `wsm.HoldColdGate` and `wsm.HoldColdGateAnswered`. Stored
   rows move to the reconnect hold (layout 265).
-- `agentrepl.v1.AnswerColdGateRequest.compact_and_resume` (tag 6) and
+- `zettel.v1.AnswerColdGateRequest.compact_and_resume` (tag 6) and
   `frontend.v1.FeedColdGateStanding.compact_and_resume` (tag 5): `compact`
   does the same.
 

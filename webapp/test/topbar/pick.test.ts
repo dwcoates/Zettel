@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { SetEffortResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_effort_pb";
+import { SetEffortResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_effort_pb";
 import { AgentEffortLevel } from "../../../proto/gen/ts/conversation/v1/api_pb";
 import { createControl } from "../../src/control.js";
 import type { SentenceTable } from "../../src/rpc/refuse.js";

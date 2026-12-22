@@ -6,16 +6,16 @@
 # the fixture's, never the developer's), and asserts the exit status and the
 # file:line it names. No git is run. The last case runs the check against the
 # REAL module tree with the real HOME and requires it to pass: that case is the
-# gate that keeps every personal value out of agent-repl.
+# gate that keeps every personal value out of Zettel.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 CHECK="$THIS_DIR/check-personal-values.mjs"
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/agent-repl-check-personal-values-test.XXXXXX")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-check-personal-values-test.XXXXXX")"
 TMP="$(cd "$TMP" && pwd -P)"
 trap 'rm -rf "$TMP"' EXIT
 FAKE_HOME="$TMP/home-ann"
@@ -181,9 +181,9 @@ test_real_module_is_clean() {
     RUN_RC=$?
     set -e
     if [ "$RUN_RC" -eq 0 ]; then
-        pass "the real agent-repl module carries no personal value of whoever runs this"
+        pass "the real zettel module carries no personal value of whoever runs this"
     else
-        fail "the real agent-repl module carries no personal value of whoever runs this"
+        fail "the real zettel module carries no personal value of whoever runs this"
         printf '%s\n' "$out" >&2
     fi
 }

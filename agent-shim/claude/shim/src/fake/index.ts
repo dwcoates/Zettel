@@ -121,8 +121,8 @@ export { FAIL_TURN_MARKER } from "./registry.js";
 /**
  * THE TURN GATE. A test that must arrange "this turn is STILL RUNNING while
  * something else happens" cannot do it by winning a race with the mock, which
- * answers in microseconds. `AGENT_REPL_FAKE_TURN_GATE` names a path and
- * `AGENT_REPL_FAKE_TURN_GATE_TEXT` the prompt that parks on it: a turn carrying
+ * answers in microseconds. `ZETTEL_FAKE_TURN_GATE` names a path and
+ * `ZETTEL_FAKE_TURN_GATE_TEXT` the prompt that parks on it: a turn carrying
  * exactly that prompt does not begin emitting until the path exists, so the
  * test decides when the turn ends AND the turn still ends the ORDINARY way,
  * rather than through an interrupt that would change what it is.
@@ -143,7 +143,7 @@ export { FAIL_TURN_MARKER } from "./registry.js";
  * concludes its turn and then writes its whole spool across four scheduler
  * ticks, so detached work lives for microseconds after the foreground frees
  * up — no consumer can arrange "detached work is still running while the
- * foreground is free" against that. `AGENT_REPL_FAKE_DETACH_GATE` names a
+ * foreground is free" against that. `ZETTEL_FAKE_DETACH_GATE` names a
  * path: once set, `bash-detach` appends its first spool line and then PARKS
  * until that path exists before appending the rest and terminating the spool,
  * using the identical level-then-edge wait `awaitTurnGate` uses (both share
@@ -151,11 +151,11 @@ export { FAIL_TURN_MARKER } from "./registry.js";
  * started the detached work has already concluded, so there is nothing left
  * to interrupt.
  */
-export const TURN_GATE_PATH_ENV = "AGENT_REPL_FAKE_TURN_GATE";
-export const TURN_GATE_TEXT_ENV = "AGENT_REPL_FAKE_TURN_GATE_TEXT";
-export const DETACH_GATE_PATH_ENV = "AGENT_REPL_FAKE_DETACH_GATE";
+export const TURN_GATE_PATH_ENV = "ZETTEL_FAKE_TURN_GATE";
+export const TURN_GATE_TEXT_ENV = "ZETTEL_FAKE_TURN_GATE_TEXT";
+export const DETACH_GATE_PATH_ENV = "ZETTEL_FAKE_DETACH_GATE";
 /** Roots the spool tree; the default matches the vendor's `/tmp/claude-<uid>`. */
-export const SPOOL_ROOT_ENV = "AGENT_REPL_FAKE_SPOOL_ROOT";
+export const SPOOL_ROOT_ENV = "ZETTEL_FAKE_SPOOL_ROOT";
 
 /**
  * The control verbs the mocked vendor REFUSES, comma-separated.
@@ -192,7 +192,7 @@ export const SPOOL_ROOT_ENV = "AGENT_REPL_FAKE_SPOOL_ROOT";
  * failure (2026-09-13) was neither a refused `query()` nor a blocking hook: the
  * vendor simply stopped, and the shim sat out its whole init bound.
  */
-const REFUSE_ENV = "AGENT_REPL_FAKE_REFUSE";
+const REFUSE_ENV = "ZETTEL_FAKE_REFUSE";
 
 /** The control verbs {@link REFUSE_ENV} may name. */
 const REFUSABLE = new Set([
@@ -228,7 +228,7 @@ const REFUSABLE = new Set([
  * its own `CLAUDE_CONFIG_DIR`, so one world's spent refusal cannot reach
  * another's, and every shim of THAT world shares the one mark.
  */
-const START_ONCE_MARK = ".agent-repl-fake-start-once";
+const START_ONCE_MARK = ".zettel-fake-start-once";
 
 /** The previous process's background shell the stop replay names (a vendor-shaped shell id). */
 const STOP_REPLAY_TASK_ID = "bstop0001";
@@ -259,7 +259,7 @@ function stopReplayNotification(taskId: string, toolUseId: string): string {
  * module state would not reach it.
  */
 function stopOnRewindMark(configDir: string, sessionId: string): string {
-  return `${configDir}/.agent-repl-fake-stop-on-rewind-${sessionId}`;
+  return `${configDir}/.zettel-fake-stop-on-rewind-${sessionId}`;
 }
 
 /**
@@ -310,7 +310,7 @@ function refusedVerbs(env: NodeJS.ProcessEnv = process.env): ReadonlySet<string>
  * be reached from a prompt, because the timing is decided before any prompt
  * exists.
  */
-const INIT_TIMING_ENV = "AGENT_REPL_FAKE_INIT_TIMING";
+const INIT_TIMING_ENV = "ZETTEL_FAKE_INIT_TIMING";
 
 /** The values {@link INIT_TIMING_ENV} may take. */
 const INIT_TIMINGS = new Set(["at-start", "after-first-turn"]);

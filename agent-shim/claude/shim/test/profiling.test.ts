@@ -321,7 +321,7 @@ describe("armRuntimeProfiling", () => {
 
     // Act
     const p = armRuntimeProfiling(log, {
-      env: { AGENT_REPL_PROFILE_ROOT: root },
+      env: { ZETTEL_PROFILE_ROOT: root },
       home: "/unused",
       pid: 77,
       onSignal: (signal, handler) => {
@@ -554,7 +554,7 @@ describe("armRuntimeProfiling: a whole-life profile", () => {
 
     // Act
     const p = armRuntimeProfiling(log, {
-      env: { AGENT_REPL_PROFILE_ROOT: root, AGENT_REPL_EXIT_PROFILE_DIR: dir },
+      env: { ZETTEL_PROFILE_ROOT: root, ZETTEL_EXIT_PROFILE_DIR: dir },
       home: "/unused",
       pid: 77,
       onSignal: () => (signalHandlers += 1),

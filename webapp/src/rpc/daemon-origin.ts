@@ -62,7 +62,7 @@ export function isDaemonOrigin(value: unknown): value is string {
 /**
  * The web view host's origin on the daemon at ADDRESS (`127.0.0.1:<port>`):
  * `http://host.localhost:<port>`, the host name every daemon serves the host
- * under (lisp/webhost.el `agent-repl-webhost-origin`), so a call from the host
+ * under (lisp/webhost.el `zettel-workspace-webhost-origin`), so a call from the host
  * to a daemon it was not loaded from stays on that daemon's host origin and
  * shares no connection budget with any workspace's page.
  *

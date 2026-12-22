@@ -105,12 +105,12 @@ type Launch struct {
 // vendorGuardEnv is the ONE substitution a realtest makes: no real Claude call
 // can occur. It is exported onto the Emacs process, and inherited from there by
 // everything Emacs spawns — the daemon's launcher passes `process-environment`
-// through (lisp/daemon.el, `agent-repl-daemon--environment`, which strips only
-// AGENT_REPL_STATE_DIR and MULTI_REPO_ROOT to restate them), and the daemon
+// through (lisp/daemon.el, `zettel-workspace-daemon--environment`, which strips only
+// ZETTEL_STATE_DIR and MULTI_REPO_ROOT to restate them), and the daemon
 // passes `os.Environ()` through to each shim and sets the variable explicitly
 // on top when its own contracts carry it
 // (daemon/internal/shimclient/supervisor.go, `spawnEnv`).
-const vendorGuardEnv = "AGENT_REPL_FORBID_VENDOR_CALLS"
+const vendorGuardEnv = "ZETTEL_FORBID_VENDOR_CALLS"
 
 // LaunchOpenBackground starts Emacs.app hidden, without bringing it forward.
 //

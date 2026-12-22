@@ -6,12 +6,12 @@ import (
 	"io/fs"
 	"os"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/sessionlock"
+	"zettel/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // opOrphans is the operation the takeover's orphan recovery is recorded under.

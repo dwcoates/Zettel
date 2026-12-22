@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	newsdigestv1 "agentrepl/proto/newsdigest/v1"
+	newsdigestv1 "zettel/proto/newsdigest/v1"
 
-	"agent-repld/internal/headless"
-	"agent-repld/internal/prompts"
+	"zettel/internal/headless"
+	"zettel/internal/prompts"
 )
 
 // "IPO outlook": the best guess at when Anthropic and OpenAI go public, drawn

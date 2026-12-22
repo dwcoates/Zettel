@@ -18,7 +18,7 @@ import "chessboard/v1/endpoint_inspect_square.proto";
 import "chessboard/v1/endpoint_read_bundle_file.proto";
 import "chessboard/v1/endpoint_watch_changes.proto";
 
-option go_package = "agentrepl/proto/chessboard/v1;chessboardv1";
+option go_package = "zettel/proto/chessboard/v1;chessboardv1";
 
 service ChessBoard {
   // ---- Boards: the state of each board the feed draws ----

@@ -21,8 +21,8 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agentrepl/logging/logsite"
+	"zettel/internal/dlog"
+	"zettel/logging/logsite"
 )
 
 // fieldSep separates the fields of one commit in a --format template. It is
@@ -1448,7 +1448,7 @@ func (c *client) DeleteBranchAt(ctx context.Context, repoDir, branch, head strin
 func (c *client) PreserveWorktree(ctx context.Context, repoDir, worktreeDir, ref, message string) (string, error) {
 	const operation = "daemon.gitclient.preserve_worktree"
 
-	scratch, err := os.MkdirTemp("", "agent-repl-preserve-")
+	scratch, err := os.MkdirTemp("", "zettel-preserve-")
 	if err != nil {
 		c.log.Global().Error(operation, "the private index's directory could not be made; nothing is preserved", dlog.Context{
 			"dir": repoDir, "worktree_dir": worktreeDir, "ref": ref, "cause": err.Error(),

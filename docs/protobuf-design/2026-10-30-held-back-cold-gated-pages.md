@@ -21,11 +21,11 @@ never announced unloading to the daemon, and lost on the next replay. So the
 click goes to Emacs.
 
 The webhost reaches Emacs only through the daemon, as the rail's row click
-does (`agentrepl.v1.SelectInEditor`).
+does (`zettel.v1.SelectInEditor`).
 
 ## Landed changes
 
-### `agentrepl.v1.LoadPageInEditor` (new RPC)
+### `zettel.v1.LoadPageInEditor` (new RPC)
 
 - **What changed.** A new WEB-section RPC, `endpoint_load_page_in_editor.proto`.
   The request names the workspace. Success is empty. The error arms are the
@@ -36,10 +36,10 @@ does (`agentrepl.v1.SelectInEditor`).
   nobody hears is a webhost out of step with its editor: it is refused and
   recorded at warn, and the button is given back.
 
-### `agentrepl.v1.WatchHostWorkspaceResponse.load_page_requested` (new arm)
+### `zettel.v1.WatchHostWorkspaceResponse.load_page_requested` (new arm)
 
 - **What changed.** A new event arm carrying the empty
-  `agentrepl.v1.HostWorkspaceLoadPageRequested`. The stream it rides names the
+  `zettel.v1.HostWorkspaceLoadPageRequested`. The stream it rides names the
   workspace.
 - **Why an event.** A click belongs to the moment it was made, so it is never
   replayed to a late subscriber.

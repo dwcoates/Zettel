@@ -6,9 +6,9 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // editorPromptVerbs are every verb that relays an editor prompt, each called
@@ -19,31 +19,31 @@ var editorPromptVerbs = []struct {
 	rpc    string
 	prompt string
 	call   func(h *harness) (noEditor, success bool, err error)
-	pushed func(*agentreplv1.WatchDaemonResponse) bool
+	pushed func(*zettelv1.WatchDaemonResponse) bool
 }{
 	{
 		rpc:    "RequestNewThread",
 		prompt: "new-thread prompt",
 		call: func(h *harness) (bool, bool, error) {
-			resp, err := h.Client.RequestNewThread(context.Background(), connect.NewRequest(&agentreplv1.RequestNewThreadRequest{}))
+			resp, err := h.Client.RequestNewThread(context.Background(), connect.NewRequest(&zettelv1.RequestNewThreadRequest{}))
 			if err != nil {
 				return false, false, err
 			}
 			return resp.Msg.GetError().GetNoEditor() != nil, resp.Msg.GetSuccess() != nil, nil
 		},
-		pushed: func(m *agentreplv1.WatchDaemonResponse) bool { return m.GetNewThreadRequested() != nil },
+		pushed: func(m *zettelv1.WatchDaemonResponse) bool { return m.GetNewThreadRequested() != nil },
 	},
 	{
 		rpc:    "RequestAddRepository",
 		prompt: "repository picker",
 		call: func(h *harness) (bool, bool, error) {
-			resp, err := h.Client.RequestAddRepository(context.Background(), connect.NewRequest(&agentreplv1.RequestAddRepositoryRequest{}))
+			resp, err := h.Client.RequestAddRepository(context.Background(), connect.NewRequest(&zettelv1.RequestAddRepositoryRequest{}))
 			if err != nil {
 				return false, false, err
 			}
 			return resp.Msg.GetError().GetNoEditor() != nil, resp.Msg.GetSuccess() != nil, nil
 		},
-		pushed: func(m *agentreplv1.WatchDaemonResponse) bool { return m.GetAddRepositoryRequested() != nil },
+		pushed: func(m *zettelv1.WatchDaemonResponse) bool { return m.GetAddRepositoryRequested() != nil },
 	},
 }
 
@@ -110,7 +110,7 @@ func TestAnEditorPromptIsNeverPushedToAWebview(t *testing.T) {
 	openDaemonWatch(t, h, webviewWatch(), "sync-webview")
 
 	// Act
-	resp, err := h.Client.RequestAddRepository(context.Background(), connect.NewRequest(&agentreplv1.RequestAddRepositoryRequest{}))
+	resp, err := h.Client.RequestAddRepository(context.Background(), connect.NewRequest(&zettelv1.RequestAddRepositoryRequest{}))
 
 	// Assert
 	if err != nil || resp.Msg.GetError().GetNoEditor() == nil {

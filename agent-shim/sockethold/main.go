@@ -26,11 +26,11 @@ import (
 	"syscall"
 	"time"
 
-	"agentrepl/logging/buildreport"
-	"agentrepl/logging/logsite"
-	"agentrepl/logging/recordlog"
-	"agentrepl/logging/sockethold"
-	"agentrepl/logging/sockethold/activate"
+	"zettel/logging/buildreport"
+	"zettel/logging/logsite"
+	"zettel/logging/recordlog"
+	"zettel/logging/sockethold"
+	"zettel/logging/sockethold/activate"
 )
 
 // runtimeName is the runtime every holder record carries.
@@ -132,7 +132,7 @@ func run(ctx context.Context, control string, hold []string, activateSockets fun
 func defaultLog() string {
 	home, _ := os.UserHomeDir()
 	if d := os.Getenv("XDG_CACHE_HOME"); d != "" {
-		return filepath.Join(d, "agent-repl", "log", "sockethold.log")
+		return filepath.Join(d, "zettel", "log", "sockethold.log")
 	}
-	return filepath.Join(home, ".cache", "agent-repl", "log", "sockethold.log")
+	return filepath.Join(home, ".cache", "zettel", "log", "sockethold.log")
 }

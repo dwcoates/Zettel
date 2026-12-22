@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/logging/logsite"
+	sharedlogging "zettel/logging"
+	"zettel/logging/logsite"
 )
 
 type failingWriter struct{ err error }
@@ -62,15 +62,15 @@ func TestLogFormatsBoundAndRecordContext(t *testing.T) {
 func TestLogMarshalsCorrelationAndTerminalAttributionExactly(t *testing.T) {
 	var file, stderr bytes.Buffer
 	log := New(&file, &stderr, false).With(Fields{
-		AgentReplSessionID: "agent-1",
-		RequestID:          "request-1",
-		AgentID:            "agent-value",
-		BookAgentID:        "book-value",
-		WriteID:            "write-value",
-		UpsertKey:          "upsert-value",
-		Position:           "sip1-2a",
-		WriteSeq:           12,
-		Delivered:          2,
+		ZettelSessionID: "agent-1",
+		RequestID:       "request-1",
+		AgentID:         "agent-value",
+		BookAgentID:     "book-value",
+		WriteID:         "write-value",
+		UpsertKey:       "upsert-value",
+		Position:        "sip1-2a",
+		WriteSeq:        12,
+		Delivered:       2,
 	})
 	at := time.Date(2026, 7, 28, 12, 34, 56, 789000000, time.UTC)
 	log.clock = func() time.Time { return at }
@@ -89,17 +89,17 @@ func TestLogMarshalsCorrelationAndTerminalAttributionExactly(t *testing.T) {
 		t.Fatalf("record is not JSON: %v: %q", err, file.String())
 	}
 	want := map[string]any{
-		"timestamp":             at.Local().Format(sharedlogging.TimestampLayout),
-		"runtime":               "store",
-		"pid":                   float64(84),
-		"level":                 "info",
-		"verbosity":             "normal",
-		"operation":             "store.watch",
-		"message":               "replay finished",
-		"site":                  logsite.Key(Runtime, "agentrepl/shim-store/internal/logging.TestLogMarshalsCorrelationAndTerminalAttributionExactly", "replay finished"),
-		"template":              "replay finished",
-		"agent_repl_session_id": "agent-1",
-		"request_id":            "request-1",
+		"timestamp":         at.Local().Format(sharedlogging.TimestampLayout),
+		"runtime":           "store",
+		"pid":               float64(84),
+		"level":             "info",
+		"verbosity":         "normal",
+		"operation":         "store.watch",
+		"message":           "replay finished",
+		"site":              logsite.Key(Runtime, "zettel/shim-store/internal/logging.TestLogMarshalsCorrelationAndTerminalAttributionExactly", "replay finished"),
+		"template":          "replay finished",
+		"zettel_session_id": "agent-1",
+		"request_id":        "request-1",
 		"context": map[string]any{
 			"component":       "fanout",
 			"agent_id":        "agent-value",
@@ -180,7 +180,7 @@ func TestLogMarshalsZeroDeliveredForTerminalRecordExactly(t *testing.T) {
 		"verbosity": "normal",
 		"operation": "store.watch",
 		"message":   "replay finished",
-		"site":      logsite.Key(Runtime, "agentrepl/shim-store/internal/logging.TestLogMarshalsZeroDeliveredForTerminalRecordExactly", "replay finished"),
+		"site":      logsite.Key(Runtime, "zettel/shim-store/internal/logging.TestLogMarshalsZeroDeliveredForTerminalRecordExactly", "replay finished"),
 		"template":  "replay finished",
 		"context": map[string]any{
 			"delivered":       float64(0),
@@ -401,7 +401,7 @@ func capturePanic(t *testing.T, call func()) any {
 	return got
 }
 
-// canonicalTimestampPattern is the shared shape every agent-repl runtime emits:
+// canonicalTimestampPattern is the shared shape every Zettel runtime emits:
 // RFC 3339, 24-hour clock, fixed-width microseconds, explicit numeric offset.
 var canonicalTimestampPattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}[+-]\d{2}:\d{2}$`)
 
@@ -817,7 +817,7 @@ func TestLevelWindowRaisesEveryWithCopy(t *testing.T) {
 func forwardedNote() logsite.Message { return logsite.Msg("a forwarded note about {subject}") }
 
 func TestEveryRecordNamesItsSiteAndTemplate(t *testing.T) {
-	const testFunction = "agentrepl/shim-store/internal/logging.TestEveryRecordNamesItsSiteAndTemplate"
+	const testFunction = "zettel/shim-store/internal/logging.TestEveryRecordNamesItsSiteAndTemplate"
 	tests := []struct {
 		name         string
 		log          func(l *Logger)
@@ -856,14 +856,14 @@ func TestEveryRecordNamesItsSiteAndTemplate(t *testing.T) {
 			log: func(l *Logger) {
 				l.LogMessage(Fields{Operation: "store.test"}, forwardedNote(), Values{"subject": "x"})
 			},
-			wantFunction: "agentrepl/shim-store/internal/logging.forwardedNote", wantTemplate: "a forwarded note about {subject}", wantMessage: "a forwarded note about x",
+			wantFunction: "zettel/shim-store/internal/logging.forwardedNote", wantTemplate: "a forwarded note about {subject}", wantMessage: "a forwarded note about x",
 		},
 		{
 			name: "a forwarded verbose message is keyed by the function that made it",
 			log: func(l *Logger) {
 				l.LogVerboseMessage(Fields{Operation: "store.test"}, forwardedNote(), Values{"subject": "y"})
 			},
-			wantFunction: "agentrepl/shim-store/internal/logging.forwardedNote", wantTemplate: "a forwarded note about {subject}", wantMessage: "a forwarded note about y",
+			wantFunction: "zettel/shim-store/internal/logging.forwardedNote", wantTemplate: "a forwarded note about {subject}", wantMessage: "a forwarded note about y",
 		},
 	}
 	for _, tt := range tests {
@@ -917,7 +917,7 @@ func TestSiteAndTemplateFollowTheMessage(t *testing.T) {
 	log.Log(Fields{Operation: "store.test"}, "said", nil)
 
 	// Assert
-	want := fmt.Sprintf(`"message":"said","site":%q,"template":"said"`, logsite.Key(Runtime, "agentrepl/shim-store/internal/logging.TestSiteAndTemplateFollowTheMessage", "said"))
+	want := fmt.Sprintf(`"message":"said","site":%q,"template":"said"`, logsite.Key(Runtime, "zettel/shim-store/internal/logging.TestSiteAndTemplateFollowTheMessage", "said"))
 	if !strings.Contains(file.String(), want) {
 		t.Fatalf("record = %s, want %s", file.String(), want)
 	}
@@ -971,7 +971,7 @@ func TestTheSinkFailureRecordNamesItsSite(t *testing.T) {
 		t.Fatalf("emergency stderr is not JSON: %v: %q", err, stderr.String())
 	}
 	const template = "persistent log sink write failed"
-	if want := logsite.Key(Runtime, "agentrepl/shim-store/internal/logging.(*Logger).write", template); emergency.Site != want || emergency.Template != template {
+	if want := logsite.Key(Runtime, "zettel/shim-store/internal/logging.(*Logger).write", template); emergency.Site != want || emergency.Template != template {
 		t.Fatalf("emergency record = %#v, want site %q and template %q", emergency, want, template)
 	}
 }
@@ -994,7 +994,7 @@ func TestTheLevelWindowsRecordsAreKeyedWhereTheirNotesAreWritten(t *testing.T) {
 		t.Fatalf("record is not JSON: %v\n%s", err, file.String())
 	}
 	template := "log level {requested_level} ignored without {until_environment}; starting at info"
-	if want := logsite.Key(Runtime, "agentrepl/logging.Selection.Note", template); got.Site != want || got.Template != template {
+	if want := logsite.Key(Runtime, "zettel/logging.Selection.Note", template); got.Site != want || got.Template != template {
 		t.Fatalf("record = %#v, want site %q and template %q", got, want, template)
 	}
 }

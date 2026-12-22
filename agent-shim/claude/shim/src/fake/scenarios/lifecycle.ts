@@ -116,7 +116,7 @@ const KEEPALIVE_ECHO = scenario({
   prompt: "!keepalive",
   emits:
     "an ordinary short turn. It exists so a test can drive a keep-alive-shaped turn deterministically; the " +
-    "`<!--agent-repl:keepalive-->` marker is the SHIM's, and the mock never adds or removes it",
+    "`<!--zettel:keepalive-->` marker is the SHIM's, and the mock never adds or removes it",
   writes: "the assistant line, the prompt line (marker and all) and the turn record",
   arms: "AgentResponse.from_model, AgentSuccess.completed — classified keep-alive by the marker on the PROMPT",
   run(ctx) {

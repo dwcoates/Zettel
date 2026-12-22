@@ -6,14 +6,14 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // FILING A WORKSPACE INTO A SPACE (stage 3 of the spaces plan, rulings B18
 // and B35). A space's members are its lead's children, so filing is the one
 // move that makes a workspace a member of a space: of its repository's own
-// space, of a subsection, or of the one-shots. It is what `agent-repld
-// workspace set WS -parent SPACE` asks (agentrepl.v1.SetWorkspaceParent with
+// space, of a subsection, or of the one-shots. It is what `zettel
+// workspace set WS -parent SPACE` asks (zettel.v1.SetWorkspaceParent with
 // a space's lead as the new parent, or a new subsection).
 //
 //   - The workspace leaves any family it was in and joins the space's

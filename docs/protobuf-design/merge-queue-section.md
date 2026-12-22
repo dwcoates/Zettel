@@ -50,7 +50,7 @@ from the merge purple to the paused amber, as the retired toggle's glyph did.
 - `frontend.v1.RosterRepoSection` fields 10 and 11 (`shows`) and
   `frontend.v1.RosterRepoShowsWorkspaces`: a repository section's body is
   always its entries.
-- `agentrepl.v1.UpdateSidebarViewRequest.show_open` (field 3) and its
+- `zettel.v1.UpdateSidebarViewRequest.show_open` (field 3) and its
   messages, with the daemon verb behind it. The state store keeps the
   `sidebar_view.open_shows_merge_queues` column, unread: dropping it is a
   breaking migration, left for its own deploy.
@@ -86,7 +86,7 @@ for a repository to leave the section once its line empties.
   `frontend.v1.RosterMergedSection.header` now carries no count.
 - WHY: the owner asked for the count per repository.
 
-### `agentrepl.v1.UpdateMergeQueueRequest.move_to` / `agentrepl.v1.UpdateMergeQueueMoveTo`
+### `zettel.v1.UpdateMergeQueueRequest.move_to` / `zettel.v1.UpdateMergeQueueMoveTo`
 
 - WHAT: move a waiting merge directly ahead of or behind another waiting merge
   on its queue, taking that merge's front mark.

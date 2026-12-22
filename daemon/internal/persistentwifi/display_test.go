@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 func TestQuietWanted(t *testing.T) {

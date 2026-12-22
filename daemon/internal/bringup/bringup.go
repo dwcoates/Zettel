@@ -24,12 +24,12 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/restarttiming"
+	"zettel/internal/shimclient"
+	"zettel/internal/shimlife"
+	"zettel/internal/wsm"
 )
 
 // StartFunc brings ONE workspace's session up. workspace.Fleet.Start is the

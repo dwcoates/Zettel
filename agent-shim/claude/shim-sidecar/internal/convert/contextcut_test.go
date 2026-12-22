@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // clearEnvelope is what the harness ACTUALLY writes for `/clear`. The literal

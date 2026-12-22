@@ -24,15 +24,15 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
-import type { DesktopBanner, DesktopBannerPostOutcome } from "../../agentrepl/v1/desktop_banner_pb";
-import { file_agentrepl_v1_desktop_banner } from "../../agentrepl/v1/desktop_banner_pb";
+import type { DesktopBanner, DesktopBannerPostOutcome } from "../../zettel/v1/desktop_banner_pb";
+import { file_zettel_v1_desktop_banner } from "../../zettel/v1/desktop_banner_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file launcher/v1/launcher.proto.
  */
 export const file_launcher_v1_launcher: GenFile = /*@__PURE__*/
-  fileDesc("ChpsYXVuY2hlci92MS9sYXVuY2hlci5wcm90bxILbGF1bmNoZXIudjEibAoRUG9zdEJhbm5lclJlcXVlc3QSKwoGYmFubmVyGAEgASgLMhsuYWdlbnRyZXBsLnYxLkRlc2t0b3BCYW5uZXISKgoGZGFlbW9uGAIgASgLMhoubGF1bmNoZXIudjEuUG9zdGluZ0RhZW1vbiIcCg1Qb3N0aW5nRGFlbW9uEgsKA3BpZBgBIAEoBSKMAQoSUG9zdEJhbm5lclJlc3BvbnNlEjkKB291dGNvbWUYASABKAsyJi5hZ2VudHJlcGwudjEuRGVza3RvcEJhbm5lclBvc3RPdXRjb21lSAASMQoHcmVmdXNlZBgCIAEoCzIeLmxhdW5jaGVyLnYxLlBvc3RCYW5uZXJSZWZ1c2VkSABCCAoGcmVzdWx0IiMKEVBvc3RCYW5uZXJSZWZ1c2VkEg4KBnJlYXNvbhgBIAEoCUIoWiZhZ2VudHJlcGwvcHJvdG8vbGF1bmNoZXIvdjE7bGF1bmNoZXJ2MWIGcHJvdG8z", [file_agentrepl_v1_desktop_banner]);
+  fileDesc("ChpsYXVuY2hlci92MS9sYXVuY2hlci5wcm90bxILbGF1bmNoZXIudjEiaQoRUG9zdEJhbm5lclJlcXVlc3QSKAoGYmFubmVyGAEgASgLMhguemV0dGVsLnYxLkRlc2t0b3BCYW5uZXISKgoGZGFlbW9uGAIgASgLMhoubGF1bmNoZXIudjEuUG9zdGluZ0RhZW1vbiIcCg1Qb3N0aW5nRGFlbW9uEgsKA3BpZBgBIAEoBSKJAQoSUG9zdEJhbm5lclJlc3BvbnNlEjYKB291dGNvbWUYASABKAsyIy56ZXR0ZWwudjEuRGVza3RvcEJhbm5lclBvc3RPdXRjb21lSAASMQoHcmVmdXNlZBgCIAEoCzIeLmxhdW5jaGVyLnYxLlBvc3RCYW5uZXJSZWZ1c2VkSABCCAoGcmVzdWx0IiMKEVBvc3RCYW5uZXJSZWZ1c2VkEg4KBnJlYXNvbhgBIAEoCUIlWiN6ZXR0ZWwvcHJvdG8vbGF1bmNoZXIvdjE7bGF1bmNoZXJ2MWIGcHJvdG8z", [file_zettel_v1_desktop_banner]);
 
 /**
  * One banner for the launcher to post.
@@ -43,7 +43,7 @@ export type PostBannerRequest = Message<"launcher.v1.PostBannerRequest"> & {
   /**
    * The banner, as the user sees it. REQUIRED.
    *
-   * @generated from field: agentrepl.v1.DesktopBanner banner = 1;
+   * @generated from field: zettel.v1.DesktopBanner banner = 1;
    */
   banner?: DesktopBanner | undefined;
 
@@ -97,7 +97,7 @@ export type PostBannerResponse = Message<"launcher.v1.PostBannerResponse"> & {
     /**
      * What the platform's notification center did with the banner.
      *
-     * @generated from field: agentrepl.v1.DesktopBannerPostOutcome outcome = 1;
+     * @generated from field: zettel.v1.DesktopBannerPostOutcome outcome = 1;
      */
     value: DesktopBannerPostOutcome;
     case: "outcome";

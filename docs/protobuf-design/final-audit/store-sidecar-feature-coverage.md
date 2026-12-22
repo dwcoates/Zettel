@@ -5,7 +5,7 @@ Scope: every behavior-bearing feature found in `agent-shim/shim-store/` and
 `docs/overhaul/sidecar.md`. A FINDING is a real existing feature with no
 accounting in either doc (no port, no ruled removal, no deliberate ignore).
 Implicit coverage counts as accounted. Paths are repo-relative to
-`modules/app/agent-repl/`.
+`modules/app/zettel/`.
 
 ## Findings (most significant first)
 
@@ -115,7 +115,7 @@ Implicit coverage counts as accounted. Paths are repo-relative to
 8. **The store's opt-in, local-only pprof surface.**
    - Evidence: `internal/pprofsurface/pprofsurface.go:1-138` (unix-socket or
      loopback-only bind, non-socket path refused, 0600, private mux),
-     `main.go:44` (`-pprof` / `AGENT_REPL_STORE_PPROF_ADDR`), `main.go:139-167,
+     `main.go:44` (`-pprof` / `ZETTEL_STORE_PPROF_ADDR`), `main.go:139-167,
      218-229` (opened before the database so a wedged migration is profilable).
    - Doc that should account: `store.md`. Its dead-code list removes the UDS
      front end and the health verb but says nothing about the operator surfaces
@@ -125,7 +125,7 @@ Implicit coverage counts as accounted. Paths are repo-relative to
 
 9. **Slow-query observability: a threshold-driven warn record per statement
    family, with an env knob that refuses malformed values.**
-   - Evidence: `internal/db/slowquery.go:12-92` (`AGENT_REPL_STORE_SLOW_QUERY_MS`,
+   - Evidence: `internal/db/slowquery.go:12-92` (`ZETTEL_STORE_SLOW_QUERY_MS`,
      `DefaultSlowQuery = 250ms`, `observeQuery`), statement families at
      `slowquery.go:37-44` (already noting two families died with their queries),
      call sites `internal/db/ingest.go:71-73`, `internal/db/query.go:23,37,72`.

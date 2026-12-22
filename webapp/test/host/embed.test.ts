@@ -38,7 +38,7 @@ let capture: LogCapture;
 
 /**
  * A stand-in for the page's own window in its Emacs web view: it carries the
- * `agentRepl` script message handler Emacs registers on every web view, which
+ * `zettel` script message handler Emacs registers on every web view, which
  * records what the page posts. The page's DOCUMENT is the test's real one.
  */
 function pageWindow(pending?: PendingPageCall[]): Window {
@@ -47,14 +47,14 @@ function pageWindow(pending?: PendingPageCall[]): Window {
     getSelection: () => window.getSelection(),
     webkit: {
       messageHandlers: {
-        agentRepl: {
+        zettel: {
           postMessage: (body: string) => {
             received.push(JSON.parse(body) as PageToHost);
           },
         },
       },
     },
-    ...(pending === undefined ? {} : { __agentReplPagePending: pending }),
+    ...(pending === undefined ? {} : { __zettelPagePending: pending }),
   }) as unknown as Window;
 }
 
@@ -65,7 +65,7 @@ async function delivered(): Promise<void> {
 
 /** Hand the page DATA as Emacs's script does; answers the page's answer, parsed. */
 function fromHost(data: unknown): { op: string; outcome: string; kind?: string; notes: unknown[] } {
-  const endpoint = pageWin.agentReplPage;
+  const endpoint = pageWin.zettelPage;
   if (endpoint === undefined) throw new Error("the page handed Emacs no endpoint");
   return JSON.parse(endpoint.post(data)) as { op: string; outcome: string; kind?: string; notes: unknown[] };
 }
@@ -134,11 +134,11 @@ describe("joining", () => {
     const none = connect(window);
 
     // Assert
-    expect([none, window.agentReplPage]).toEqual([null, undefined]);
+    expect([none, window.zettelPage]).toEqual([null, undefined]);
   });
 
   it("hands Emacs its endpoint", () => {
-    expect(typeof pageWin.agentReplPage?.post).toBe("function");
+    expect(typeof pageWin.zettelPage?.post).toBe("function");
   });
 
   it("says hello to Emacs", async () => {
@@ -164,7 +164,7 @@ describe("joining", () => {
     link = connect(win);
 
     // Assert
-    expect([presence.shown(), quiet.quiet(), answers.length, received[0]?.kind, win.__agentReplPagePending]).toEqual([
+    expect([presence.shown(), quiet.quiet(), answers.length, received[0]?.kind, win.__zettelPagePending]).toEqual([
       true,
       true,
       2,
@@ -179,7 +179,7 @@ describe("joining", () => {
     link = null;
 
     // Assert
-    expect(pageWin.agentReplPage).toBeUndefined();
+    expect(pageWin.zettelPage).toBeUndefined();
   });
 
   it("records that it joined its host", async () => {

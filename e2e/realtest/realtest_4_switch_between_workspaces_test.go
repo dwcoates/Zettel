@@ -35,18 +35,18 @@ import (
 //     Doom or evil would otherwise have resolved the chord to. This is what
 //     separates "the chord reached the right keymap" from "something
 //     switched workspaces".
-//  4. THE CURSOR landed in the selected workspace's agent-repl input
+//  4. THE CURSOR landed in the selected workspace's Zettel input
 //     composer, in evil NORMAL (command) state
-//     (lisp/panels.el, `agent-repl--maybe-autoselect-input' and
-//     `agent-repl--input-enter-command-state').
+//     (lisp/panels.el, `zettel-workspace--maybe-autoselect-input' and
+//     `zettel-workspace--input-enter-command-state').
 //  5. THE TAB BAR carries the selection indicator on exactly the selected
 //     tab. Selection is an UNDERLINE and nothing else since lisp/status.el's
-//     `agent-repl--render-tab' stopped painting a background for it, so the
+//     `zettel-workspace--render-tab' stopped painting a background for it, so the
 //     assertion is that the underline is on one tab and that tab is the
 //     current one.
 //
 // WHY THE NUMERALS GET THEIR OWN ITEM. `M-1` .. `M-9` reach
-// `agent-repl-switch-to-workspace-N`, which indexes the DRAWN tab order, and
+// `zettel-workspace-switch-to-workspace-N`, which indexes the DRAWN tab order, and
 // that command exists because Doom's `+workspace/switch-to-N` indexes
 // persp-mode's perspective list instead - a list whose slot 0 is Doom's own
 // `main` and which carries `none` besides, so `M-1` landed on a splash screen
@@ -107,7 +107,7 @@ const (
 //
 // The underline is read off the RENDERED tab strings, not off a variable
 // saying which tab is selected, because the plan's assertion is about what the
-// bar draws. `agent-repl--render-tab' spells the marker as an inline
+// bar draws. `zettel-workspace--render-tab' spells the marker as an inline
 // `:underline t' on the separator, bracket and name runs of the selected entry
 // and omits the key entirely on every other entry, so a face-property scan for
 // it is exact: a face SYMBOL that happens to define an underline in its own
@@ -127,23 +127,23 @@ const rt4ProbeForm = `
                   (setq found t))
                 (setq pos (next-single-property-change pos 'face entry)))
               found)))
-         (drawn (and (fboundp 'agent-repl--ws-tabline-names)
-                     (agent-repl--ws-tabline-names)))
-         (roster (and (fboundp 'agent-repl-roster-tab-order)
-                      (agent-repl-roster-tab-order)))
-         (current-ws (and (fboundp 'agent-repl--ws-current-name)
-                          (agent-repl--ws-current-name)))
+         (drawn (and (fboundp 'zettel-workspace--ws-tabline-names)
+                     (zettel-workspace--ws-tabline-names)))
+         (roster (and (fboundp 'zettel-workspace-roster-tab-order)
+                      (zettel-workspace-roster-tab-order)))
+         (current-ws (and (fboundp 'zettel-workspace--ws-current-name)
+                          (zettel-workspace--ws-current-name)))
          (current (or current-ws ""))
          (entries (and drawn
-                       (fboundp 'agent-repl--tabline-rendered-entries)
-                       (agent-repl--tabline-rendered-entries drawn)))
+                       (fboundp 'zettel-workspace--tabline-rendered-entries)
+                       (zettel-workspace--tabline-rendered-entries drawn)))
          (underlined (cl-loop for name in drawn
                               for entry in entries
                               when (funcall underlinedp entry)
                               collect name))
-         (input-win (and (fboundp 'agent-repl-window--panel-window)
+         (input-win (and (fboundp 'zettel-workspace-window--panel-window)
                          current-ws
-                         (agent-repl-window--panel-window :input current-ws)))
+                         (zettel-workspace-window--panel-window :input current-ws)))
          (sel (selected-window)))
     (list (cons 'current current)
           (cons 'drawn (vconcat drawn))
@@ -200,7 +200,7 @@ func rt4ReadState(ctx context.Context, client *Client) (rt4State, error) {
 // defaults, which ~/.config/doom does not override), so `s-{` is
 // Command+Shift+[ and `M-1` is Option+1.
 var (
-	// rt4SwitchLeft is `s-{`, bound to `agent-repl-switch-left`
+	// rt4SwitchLeft is `s-{`, bound to `zettel-workspace-switch-left`
 	// (lisp/keybindings.el).
 	rt4SwitchLeft = Chord{
 		Emacs:     "s-{",
@@ -208,7 +208,7 @@ var (
 		Modifiers: []string{"command", "shift"},
 		Why:       "selects the previous workspace tab; it changes the selection and nothing else",
 	}
-	// rt4SwitchToFirst is `M-1`, bound to `agent-repl-switch-to-workspace-1`
+	// rt4SwitchToFirst is `M-1`, bound to `zettel-workspace-switch-to-workspace-1`
 	// through the numerals minor-mode map. It is the numeral Doom's own
 	// `+workspace/switch-to-N` got most visibly wrong, landing on the splash
 	// screen with no tab highlighted, so it is the second numeral this
@@ -247,7 +247,7 @@ func rt4Acts() []rt4Act {
 	return []rt4Act{
 		{
 			Chord:    SwitchRight,
-			Command:  "agent-repl-switch-right",
+			Command:  "zettel-workspace-switch-right",
 			RecordRe: regexp.MustCompile(`^elisp\.commands\.cycle n=1 target=(\S+)`),
 			Target:   func(before rt4State) (string, error) { return rt4Neighbor(before, 1) },
 			// `s-}` is unbound in a stock Doom, but evil's own
@@ -257,14 +257,14 @@ func rt4Acts() []rt4Act {
 		},
 		{
 			Chord:         rt4SwitchLeft,
-			Command:       "agent-repl-switch-left",
+			Command:       "zettel-workspace-switch-left",
 			RecordRe:      regexp.MustCompile(`^elisp\.commands\.cycle n=-1 target=(\S+)`),
 			Target:        func(before rt4State) (string, error) { return rt4Neighbor(before, -1) },
 			WrongCommands: []string{"+workspace/switch-left", "evil-prev-buffer", "previous-buffer"},
 		},
 		{
 			Chord:    SwitchToSecond,
-			Command:  "agent-repl-switch-to-workspace-2",
+			Command:  "zettel-workspace-switch-to-workspace-2",
 			RecordRe: regexp.MustCompile(`^elisp\.commands\.switch-to-workspace n=2 target=(\S+)`),
 			Target:   func(before rt4State) (string, error) { return rt4Slot(before, 2) },
 			// THE OFF-BY-ONE LAYER, BY NAME. `+workspace/switch-to-1` is
@@ -275,7 +275,7 @@ func rt4Acts() []rt4Act {
 		},
 		{
 			Chord:         rt4SwitchToFirst,
-			Command:       "agent-repl-switch-to-workspace-1",
+			Command:       "zettel-workspace-switch-to-workspace-1",
 			RecordRe:      regexp.MustCompile(`^elisp\.commands\.switch-to-workspace n=1 target=(\S+)`),
 			Target:        func(before rt4State) (string, error) { return rt4Slot(before, 1) },
 			WrongCommands: []string{"+workspace/switch-to-0", "digit-argument", "evil-digit-argument-or-evil-beginning-of-line"},
@@ -284,7 +284,7 @@ func rt4Acts() []rt4Act {
 }
 
 // rt4Neighbor is the tab `n` places from the current one along the DRAWN
-// order, wrapping, which is exactly what `agent-repl--workspace-cycle`
+// order, wrapping, which is exactly what `zettel-workspace--workspace-cycle`
 // computes. Computing it here from the drawn order rather than reading it out
 // of the module is the point: the expectation has to come from the picture,
 // not from the code under test.
@@ -335,7 +335,7 @@ func TestRealtestSwitchBetweenWorkspaces(t *testing.T) {
 	}
 
 	// ITS OWN RUN DIRECTORY, ALWAYS. bin/realtest.sh exports one
-	// AGENT_REPL_REALTEST_OUT for the whole invocation, so two realtests in
+	// ZETTEL_REALTEST_OUT for the whole invocation, so two realtests in
 	// one run would write two MANIFEST.md files to the same path and the
 	// second would erase the first. Each realtest takes a named subdirectory
 	// of it instead, so a full run leaves one manifest per realtest.
@@ -585,9 +585,9 @@ func rt4EnsureEditor(ctx context.Context, t *testing.T, client *Client, sources 
 // tab for every workspace the state database holds, and that the order
 // NAVIGATION counts along is the order the bar DRAWS.
 //
-// The two orders are separate reads on purpose. `agent-repl-roster-tab-order`
-// is what `agent-repl--workspace-cycle` and `agent-repl-switch-to-workspace`
-// index, and `agent-repl--ws-tabline-names` is that order filtered to the
+// The two orders are separate reads on purpose. `zettel-workspace-roster-tab-order`
+// is what `zettel-workspace--workspace-cycle` and `zettel-workspace-switch-to-workspace`
+// index, and `zettel-workspace--ws-tabline-names` is that order filtered to the
 // workspaces the perspective layer actually has, which is what the bar
 // renders. When they differ, every numeral is counting slots the user cannot
 // see, which is the same class of defect as the persp-list off-by-one and is
@@ -611,7 +611,7 @@ func rt4AssertBarMatchesState(ctx context.Context, t *testing.T, client *Client,
 	}
 	if strings.Join(state.Drawn, "\x1f") != strings.Join(state.Roster, "\x1f") {
 		t.Errorf("the order navigation counts along and the order the bar draws disagree: "+
-			"`agent-repl-roster-tab-order` is %v and `agent-repl--ws-tabline-names` is %v. "+
+			"`zettel-workspace-roster-tab-order` is %v and `zettel-workspace--ws-tabline-names` is %v. "+
 			"`M-<n>` and the cycle chords index the first and the user reads the second, so every numeral "+
 			"is off against the picture for as long as they differ", state.Roster, state.Drawn)
 	}
@@ -758,7 +758,7 @@ func rt4WaitForComposer(ctx context.Context, t *testing.T, client *Client) {
 	}
 	if state.InputBuffer == "" {
 		t.Fatalf("waited %s after bringing Emacs forward and workspace %q still has no input composer window "+
-			"(`agent-repl-window--panel-window :input` answers nothing). Every act below asserts the cursor "+
+			"(`zettel-workspace-window--panel-window :input` answers nothing). Every act below asserts the cursor "+
 			"lands in that composer, so there is nothing left to assert",
 			rt4ComposerCeiling, state.Current)
 	}
@@ -938,7 +938,7 @@ func rt4Diagnose(before rt4State, target, landed string) string {
 }
 
 // rt4AssertComposer is item 4: the cursor lands in the selected workspace's
-// agent-repl input composer, in evil NORMAL (command) state.
+// Zettel input composer, in evil NORMAL (command) state.
 //
 // Both halves are asserted, and the module's own record for the landing is
 // asserted beside them. The record is not redundant with the state: the state
@@ -949,15 +949,15 @@ func rt4AssertComposer(t *testing.T, sources []Source, snap Snapshot, since time
 	t.Helper()
 
 	if after.SelectedIsInput != "t" {
-		t.Errorf("%s: after selecting %q the cursor is in %q, not in that workspace's agent-repl input "+
+		t.Errorf("%s: after selecting %q the cursor is in %q, not in that workspace's zettel input "+
 			"composer (%s). A switch is navigation and lands the user in the composer "+
-			"(lisp/panels.el, `agent-repl--maybe-autoselect-input`)",
+			"(lisp/panels.el, `zettel-workspace--maybe-autoselect-input`)",
 			act.Chord.Emacs, target, after.SelectedBuffer, rt4OrNone(after.InputBuffer))
 	}
 	if after.EvilState != "normal" {
 		t.Errorf("%s: after selecting %q the composer is in evil `%s` state, not `normal`. A switch arrives "+
 			"in command state rather than mid-insert (lisp/panels.el, "+
-			"`agent-repl--input-enter-command-state`)",
+			"`zettel-workspace--input-enter-command-state`)",
 			act.Chord.Emacs, target, after.EvilState)
 	}
 
@@ -985,7 +985,7 @@ func rt4AssertComposer(t *testing.T, sources []Source, snap Snapshot, since time
 			"nothing says the switch is what moved the cursor into the composer",
 			act.Chord.Emacs, target, target)
 	case branch != "select":
-		t.Errorf("%s: selecting %q took the `%s` branch of `agent-repl--maybe-autoselect-input`, not `select`, "+
+		t.Errorf("%s: selecting %q took the `%s` branch of `zettel-workspace--maybe-autoselect-input`, not `select`, "+
 			"so the cursor was never moved into the composer. The record is: %s",
 			act.Chord.Emacs, target, branch, last.Message)
 	default:
@@ -1010,7 +1010,7 @@ func rt4AssertUnderline(t *testing.T, act rt4Act, after rt4State) {
 	if rt4IndexOf(after.Underlined, after.Current) < 0 {
 		t.Errorf("%s: the selected workspace is %q and the tab bar draws no selection underline on its tab "+
 			"(underlined: %v of %v). Selection is signalled by the underline alone since it stopped being a "+
-			"background (lisp/status.el, `agent-repl--render-tab`), so an un-underlined selected tab leaves "+
+			"background (lisp/status.el, `zettel-workspace--render-tab`), so an un-underlined selected tab leaves "+
 			"the user with no marker at all",
 			act.Chord.Emacs, after.Current, after.Underlined, after.Drawn)
 		return
@@ -1134,7 +1134,7 @@ type rt4Record struct {
 // for the reason ReadPhases spells out: lisp/core.el routes a record logged
 // against a workspace to that workspace's canonical sink and never to the
 // global log, and the two records this realtest reads land on opposite sides
-// of that split. `agent-repl--workspace-cycle` logs against the workspace it
+// of that split. `zettel-workspace--workspace-cycle` logs against the workspace it
 // is leaving, so the cycle record lands in a workspace sink, while a record
 // logged against a persp-mode pseudo perspective lands globally. A reader that
 // opened only one of the two would report a correctly recorded switch as an

@@ -12,7 +12,7 @@
 // EVERY MESSAGE HERE IS THE SERVICE'S OWN SPELLING of what the daemon serves
 // the frontends as frontend.v1.NewsDigestOverlay and its parts. The daemon
 // translates each one to one into the frontend's message, and adds the one
-// fact the service does not know: the Agent SDK version agent-repl runs. The
+// fact the service does not know: the Agent SDK version Zettel runs. The
 // two spellings keep the SAME field numbers, so a digest stored by the
 // daemon as a frontend.v1.NewsDigestOverlay decodes as a DigestOverlay.
 
@@ -28,7 +28,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file newsdigest/v1/digest.proto.
  */
 export const file_newsdigest_v1_digest: GenFile = /*@__PURE__*/
-  fileDesc("ChpuZXdzZGlnZXN0L3YxL2RpZ2VzdC5wcm90bxINbmV3c2RpZ2VzdC52MSKXAgoNRGlnZXN0T3ZlcmxheRIjCgJpZBgBIAEoCzIXLm5ld3NkaWdlc3QudjEuRGlnZXN0SWQSKwoGaGVhZGVyGAIgASgLMhsubmV3c2RpZ2VzdC52MS5EaWdlc3RIZWFkZXISLgoIc2VjdGlvbnMYAyADKAsyHC5uZXdzZGlnZXN0LnYxLkRpZ2VzdFNlY3Rpb24SLQoHc291cmNlcxgEIAEoCzIcLm5ld3NkaWdlc3QudjEuRGlnZXN0U291cmNlcxInCgR3ZWVrGAUgASgLMhkubmV3c2RpZ2VzdC52MS5EaWdlc3RXZWVrEiwKA2lwbxgGIAEoCzIfLm5ld3NkaWdlc3QudjEuRGlnZXN0SXBvT3V0bG9vayKpAQoQRGlnZXN0SXBvT3V0bG9vaxI0CgdoZWFkaW5nGAEgASgLMiMubmV3c2RpZ2VzdC52MS5EaWdlc3RTZWN0aW9uSGVhZGluZxIwCglhbnRocm9waWMYAiABKAsyHS5uZXdzZGlnZXN0LnYxLkRpZ2VzdElwb0d1ZXNzEi0KBm9wZW5haRgDIAEoCzIdLm5ld3NkaWdlc3QudjEuRGlnZXN0SXBvR3Vlc3MizgEKDkRpZ2VzdElwb0d1ZXNzEjAKB2NvbXBhbnkYASABKAsyHy5uZXdzZGlnZXN0LnYxLkRpZ2VzdElwb0NvbXBhbnkSMgoIZXN0aW1hdGUYAiABKAsyIC5uZXdzZGlnZXN0LnYxLkRpZ2VzdElwb0VzdGltYXRlEiwKBWJhc2lzGAMgASgLMh0ubmV3c2RpZ2VzdC52MS5EaWdlc3RJcG9CYXNpcxIoCgVsaW5rcxgEIAMoCzIZLm5ld3NkaWdlc3QudjEuRGlnZXN0TGluayIgChBEaWdlc3RJcG9Db21wYW55EgwKBHRleHQYASABKAkiIQoRRGlnZXN0SXBvRXN0aW1hdGUSDAoEdGV4dBgBIAEoCSIeCg5EaWdlc3RJcG9CYXNpcxIMCgR0ZXh0GAEgASgJIq8BCgpEaWdlc3RXZWVrEjQKB2hlYWRpbmcYASABKAsyIy5uZXdzZGlnZXN0LnYxLkRpZ2VzdFNlY3Rpb25IZWFkaW5nEi8KBXJpc2tzGAIgASgLMh4ubmV3c2RpZ2VzdC52MS5EaWdlc3RXZWVrUmlza3NIABIvCgVxdWlldBgDIAEoCzIeLm5ld3NkaWdlc3QudjEuRGlnZXN0V2Vla1F1aWV0SABCCQoHb3V0Y29tZSI/Cg9EaWdlc3RXZWVrUmlza3MSLAoFaXRlbXMYASADKAsyHS5uZXdzZGlnZXN0LnYxLkRpZ2VzdFJpc2tJdGVtImoKDkRpZ2VzdFJpc2tJdGVtEicKBGl0ZW0YASABKAsyGS5uZXdzZGlnZXN0LnYxLkRpZ2VzdEl0ZW0SLwoGcmVhc29uGAIgASgLMh8ubmV3c2RpZ2VzdC52MS5EaWdlc3RSaXNrUmVhc29uIiAKEERpZ2VzdFJpc2tSZWFzb24SDAoEdGV4dBgBIAEoCSIfCg9EaWdlc3RXZWVrUXVpZXQSDAoEdGV4dBgBIAEoCSIZCghEaWdlc3RJZBINCgV2YWx1ZRgBIAEoCSJsCgxEaWdlc3RIZWFkZXISKQoFdGl0bGUYASABKAsyGi5uZXdzZGlnZXN0LnYxLkRpZ2VzdFRpdGxlEisKBnBlcmlvZBgCIAEoCzIbLm5ld3NkaWdlc3QudjEuRGlnZXN0UGVyaW9kSgQIAxAEIhsKC0RpZ2VzdFRpdGxlEgwKBHRleHQYASABKAkiLgoMRGlnZXN0UGVyaW9kEg8KB2Zyb21fbXMYASABKAMSDQoFdG9fbXMYAiABKAMinwEKDURpZ2VzdFNlY3Rpb24SNAoHaGVhZGluZxgBIAEoCzIjLm5ld3NkaWdlc3QudjEuRGlnZXN0U2VjdGlvbkhlYWRpbmcSLgoEa2luZBgCIAEoCzIgLm5ld3NkaWdlc3QudjEuRGlnZXN0U2VjdGlvbktpbmQSKAoFaXRlbXMYAyADKAsyGS5uZXdzZGlnZXN0LnYxLkRpZ2VzdEl0ZW0iJAoURGlnZXN0U2VjdGlvbkhlYWRpbmcSDAoEdGV4dBgBIAEoCSLhAgoRRGlnZXN0U2VjdGlvbktpbmQSMwoHYmFja2VuZBgBIAEoCzIgLm5ld3NkaWdlc3QudjEuRGlnZXN0S2luZEJhY2tlbmRIABI7CgtkZXByZWNhdGlvbhgCIAEoCzIkLm5ld3NkaWdlc3QudjEuRGlnZXN0S2luZERlcHJlY2F0aW9uSAASMQoGcG9saWN5GAMgASgLMh8ubmV3c2RpZ2VzdC52MS5EaWdlc3RLaW5kUG9saWN5SAASMwoHZmVhdHVyZRgEIAEoCzIgLm5ld3NkaWdlc3QudjEuRGlnZXN0S2luZEZlYXR1cmVIABIzCgdyZWxlYXNlGAUgASgLMiAubmV3c2RpZ2VzdC52MS5EaWdlc3RLaW5kUmVsZWFzZUgAEjUKCGluY2lkZW50GAYgASgLMiEubmV3c2RpZ2VzdC52MS5EaWdlc3RLaW5kSW5jaWRlbnRIAEIGCgRraW5kIhMKEURpZ2VzdEtpbmRCYWNrZW5kIhcKFURpZ2VzdEtpbmREZXByZWNhdGlvbiISChBEaWdlc3RLaW5kUG9saWN5IhMKEURpZ2VzdEtpbmRGZWF0dXJlIhMKEURpZ2VzdEtpbmRSZWxlYXNlIhQKEkRpZ2VzdEtpbmRJbmNpZGVudCLiAQoKRGlnZXN0SXRlbRItCgV0aXRsZRgBIAEoCzIeLm5ld3NkaWdlc3QudjEuRGlnZXN0SXRlbVRpdGxlEjEKB3N1bW1hcnkYAiABKAsyIC5uZXdzZGlnZXN0LnYxLkRpZ2VzdEl0ZW1TdW1tYXJ5EjoKCWVmZmVjdGl2ZRgDIAEoCzIiLm5ld3NkaWdlc3QudjEuRGlnZXN0SXRlbUVmZmVjdGl2ZUgAiAEBEigKBWxpbmtzGAQgAygLMhkubmV3c2RpZ2VzdC52MS5EaWdlc3RMaW5rQgwKCl9lZmZlY3RpdmUiHwoPRGlnZXN0SXRlbVRpdGxlEgwKBHRleHQYASABKAkiIQoRRGlnZXN0SXRlbVN1bW1hcnkSDAoEdGV4dBgBIAEoCSIjChNEaWdlc3RJdGVtRWZmZWN0aXZlEgwKBHRleHQYASABKAkiKAoKRGlnZXN0TGluaxINCgVsYWJlbBgBIAEoCRILCgN1cmwYAiABKAkiPQoNRGlnZXN0U291cmNlcxIsCgdzb3VyY2VzGAEgAygLMhsubmV3c2RpZ2VzdC52MS5EaWdlc3RTb3VyY2UimgEKDERpZ2VzdFNvdXJjZRIMCgRuYW1lGAEgASgJEgsKA3VybBgCIAEoCRIvCgRyZWFkGAMgASgLMh8ubmV3c2RpZ2VzdC52MS5EaWdlc3RTb3VyY2VSZWFkSAASMwoGZmFpbGVkGAQgASgLMiEubmV3c2RpZ2VzdC52MS5EaWdlc3RTb3VyY2VGYWlsZWRIAEIJCgdvdXRjb21lIicKEERpZ2VzdFNvdXJjZVJlYWQSEwoLbmV3X2VudHJpZXMYASABKA0iJAoSRGlnZXN0U291cmNlRmFpbGVkEg4KBnJlYXNvbhgBIAEoCUIsWiphZ2VudHJlcGwvcHJvdG8vbmV3c2RpZ2VzdC92MTtuZXdzZGlnZXN0djFiBnByb3RvMw");
+  fileDesc("ChpuZXdzZGlnZXN0L3YxL2RpZ2VzdC5wcm90bxINbmV3c2RpZ2VzdC52MSKXAgoNRGlnZXN0T3ZlcmxheRIjCgJpZBgBIAEoCzIXLm5ld3NkaWdlc3QudjEuRGlnZXN0SWQSKwoGaGVhZGVyGAIgASgLMhsubmV3c2RpZ2VzdC52MS5EaWdlc3RIZWFkZXISLgoIc2VjdGlvbnMYAyADKAsyHC5uZXdzZGlnZXN0LnYxLkRpZ2VzdFNlY3Rpb24SLQoHc291cmNlcxgEIAEoCzIcLm5ld3NkaWdlc3QudjEuRGlnZXN0U291cmNlcxInCgR3ZWVrGAUgASgLMhkubmV3c2RpZ2VzdC52MS5EaWdlc3RXZWVrEiwKA2lwbxgGIAEoCzIfLm5ld3NkaWdlc3QudjEuRGlnZXN0SXBvT3V0bG9vayKpAQoQRGlnZXN0SXBvT3V0bG9vaxI0CgdoZWFkaW5nGAEgASgLMiMubmV3c2RpZ2VzdC52MS5EaWdlc3RTZWN0aW9uSGVhZGluZxIwCglhbnRocm9waWMYAiABKAsyHS5uZXdzZGlnZXN0LnYxLkRpZ2VzdElwb0d1ZXNzEi0KBm9wZW5haRgDIAEoCzIdLm5ld3NkaWdlc3QudjEuRGlnZXN0SXBvR3Vlc3MizgEKDkRpZ2VzdElwb0d1ZXNzEjAKB2NvbXBhbnkYASABKAsyHy5uZXdzZGlnZXN0LnYxLkRpZ2VzdElwb0NvbXBhbnkSMgoIZXN0aW1hdGUYAiABKAsyIC5uZXdzZGlnZXN0LnYxLkRpZ2VzdElwb0VzdGltYXRlEiwKBWJhc2lzGAMgASgLMh0ubmV3c2RpZ2VzdC52MS5EaWdlc3RJcG9CYXNpcxIoCgVsaW5rcxgEIAMoCzIZLm5ld3NkaWdlc3QudjEuRGlnZXN0TGluayIgChBEaWdlc3RJcG9Db21wYW55EgwKBHRleHQYASABKAkiIQoRRGlnZXN0SXBvRXN0aW1hdGUSDAoEdGV4dBgBIAEoCSIeCg5EaWdlc3RJcG9CYXNpcxIMCgR0ZXh0GAEgASgJIq8BCgpEaWdlc3RXZWVrEjQKB2hlYWRpbmcYASABKAsyIy5uZXdzZGlnZXN0LnYxLkRpZ2VzdFNlY3Rpb25IZWFkaW5nEi8KBXJpc2tzGAIgASgLMh4ubmV3c2RpZ2VzdC52MS5EaWdlc3RXZWVrUmlza3NIABIvCgVxdWlldBgDIAEoCzIeLm5ld3NkaWdlc3QudjEuRGlnZXN0V2Vla1F1aWV0SABCCQoHb3V0Y29tZSI/Cg9EaWdlc3RXZWVrUmlza3MSLAoFaXRlbXMYASADKAsyHS5uZXdzZGlnZXN0LnYxLkRpZ2VzdFJpc2tJdGVtImoKDkRpZ2VzdFJpc2tJdGVtEicKBGl0ZW0YASABKAsyGS5uZXdzZGlnZXN0LnYxLkRpZ2VzdEl0ZW0SLwoGcmVhc29uGAIgASgLMh8ubmV3c2RpZ2VzdC52MS5EaWdlc3RSaXNrUmVhc29uIiAKEERpZ2VzdFJpc2tSZWFzb24SDAoEdGV4dBgBIAEoCSIfCg9EaWdlc3RXZWVrUXVpZXQSDAoEdGV4dBgBIAEoCSIZCghEaWdlc3RJZBINCgV2YWx1ZRgBIAEoCSJsCgxEaWdlc3RIZWFkZXISKQoFdGl0bGUYASABKAsyGi5uZXdzZGlnZXN0LnYxLkRpZ2VzdFRpdGxlEisKBnBlcmlvZBgCIAEoCzIbLm5ld3NkaWdlc3QudjEuRGlnZXN0UGVyaW9kSgQIAxAEIhsKC0RpZ2VzdFRpdGxlEgwKBHRleHQYASABKAkiLgoMRGlnZXN0UGVyaW9kEg8KB2Zyb21fbXMYASABKAMSDQoFdG9fbXMYAiABKAMinwEKDURpZ2VzdFNlY3Rpb24SNAoHaGVhZGluZxgBIAEoCzIjLm5ld3NkaWdlc3QudjEuRGlnZXN0U2VjdGlvbkhlYWRpbmcSLgoEa2luZBgCIAEoCzIgLm5ld3NkaWdlc3QudjEuRGlnZXN0U2VjdGlvbktpbmQSKAoFaXRlbXMYAyADKAsyGS5uZXdzZGlnZXN0LnYxLkRpZ2VzdEl0ZW0iJAoURGlnZXN0U2VjdGlvbkhlYWRpbmcSDAoEdGV4dBgBIAEoCSLhAgoRRGlnZXN0U2VjdGlvbktpbmQSMwoHYmFja2VuZBgBIAEoCzIgLm5ld3NkaWdlc3QudjEuRGlnZXN0S2luZEJhY2tlbmRIABI7CgtkZXByZWNhdGlvbhgCIAEoCzIkLm5ld3NkaWdlc3QudjEuRGlnZXN0S2luZERlcHJlY2F0aW9uSAASMQoGcG9saWN5GAMgASgLMh8ubmV3c2RpZ2VzdC52MS5EaWdlc3RLaW5kUG9saWN5SAASMwoHZmVhdHVyZRgEIAEoCzIgLm5ld3NkaWdlc3QudjEuRGlnZXN0S2luZEZlYXR1cmVIABIzCgdyZWxlYXNlGAUgASgLMiAubmV3c2RpZ2VzdC52MS5EaWdlc3RLaW5kUmVsZWFzZUgAEjUKCGluY2lkZW50GAYgASgLMiEubmV3c2RpZ2VzdC52MS5EaWdlc3RLaW5kSW5jaWRlbnRIAEIGCgRraW5kIhMKEURpZ2VzdEtpbmRCYWNrZW5kIhcKFURpZ2VzdEtpbmREZXByZWNhdGlvbiISChBEaWdlc3RLaW5kUG9saWN5IhMKEURpZ2VzdEtpbmRGZWF0dXJlIhMKEURpZ2VzdEtpbmRSZWxlYXNlIhQKEkRpZ2VzdEtpbmRJbmNpZGVudCLiAQoKRGlnZXN0SXRlbRItCgV0aXRsZRgBIAEoCzIeLm5ld3NkaWdlc3QudjEuRGlnZXN0SXRlbVRpdGxlEjEKB3N1bW1hcnkYAiABKAsyIC5uZXdzZGlnZXN0LnYxLkRpZ2VzdEl0ZW1TdW1tYXJ5EjoKCWVmZmVjdGl2ZRgDIAEoCzIiLm5ld3NkaWdlc3QudjEuRGlnZXN0SXRlbUVmZmVjdGl2ZUgAiAEBEigKBWxpbmtzGAQgAygLMhkubmV3c2RpZ2VzdC52MS5EaWdlc3RMaW5rQgwKCl9lZmZlY3RpdmUiHwoPRGlnZXN0SXRlbVRpdGxlEgwKBHRleHQYASABKAkiIQoRRGlnZXN0SXRlbVN1bW1hcnkSDAoEdGV4dBgBIAEoCSIjChNEaWdlc3RJdGVtRWZmZWN0aXZlEgwKBHRleHQYASABKAkiKAoKRGlnZXN0TGluaxINCgVsYWJlbBgBIAEoCRILCgN1cmwYAiABKAkiPQoNRGlnZXN0U291cmNlcxIsCgdzb3VyY2VzGAEgAygLMhsubmV3c2RpZ2VzdC52MS5EaWdlc3RTb3VyY2UimgEKDERpZ2VzdFNvdXJjZRIMCgRuYW1lGAEgASgJEgsKA3VybBgCIAEoCRIvCgRyZWFkGAMgASgLMh8ubmV3c2RpZ2VzdC52MS5EaWdlc3RTb3VyY2VSZWFkSAASMwoGZmFpbGVkGAQgASgLMiEubmV3c2RpZ2VzdC52MS5EaWdlc3RTb3VyY2VGYWlsZWRIAEIJCgdvdXRjb21lIicKEERpZ2VzdFNvdXJjZVJlYWQSEwoLbmV3X2VudHJpZXMYASABKA0iJAoSRGlnZXN0U291cmNlRmFpbGVkEg4KBnJlYXNvbhgBIAEoCUIpWid6ZXR0ZWwvcHJvdG8vbmV3c2RpZ2VzdC92MTtuZXdzZGlnZXN0djFiBnByb3RvMw");
 
 /**
  * The whole digest the service stands. Always complete: a webview replaces whatever it
@@ -68,7 +68,7 @@ export type DigestOverlay = Message<"newsdigest.v1.DigestOverlay"> & {
 
   /**
    * "Since last week": the digest of the past seven days' digests, holding
-   * only what could regress agent-repl. Drawn after the IPO outlook and
+   * only what could regress Zettel. Drawn after the IPO outlook and
    * before the sections.
    * Set on every digest the daemon makes; UNSET only on a digest made before
    * the weekly section existed (kept standing across the deploy that added
@@ -239,7 +239,7 @@ export const DigestIpoBasisSchema: GenMessage<DigestIpoBasis> = /*@__PURE__*/
 
 /**
  * "Since last week": every item of the past seven days' digests that could
- * regress agent-repl (a breaking, deprecated, removed or changed-default
+ * regress Zettel (a breaking, deprecated, removed or changed-default
  * behavior of the Agent SDK, Claude Code or the Messages API; a pricing,
  * billing, plan or limit change; an auth or account change; a model
  * retirement or rename; a terms or policy change touching automated use),
@@ -262,7 +262,7 @@ export type DigestWeek = Message<"newsdigest.v1.DigestWeek"> & {
    */
   outcome: {
     /**
-     * Something in the past week could regress agent-repl.
+     * Something in the past week could regress Zettel.
      *
      * @generated from field: newsdigest.v1.DigestWeekRisks risks = 2;
      */
@@ -306,7 +306,7 @@ export const DigestWeekRisksSchema: GenMessage<DigestWeekRisks> = /*@__PURE__*/
   messageDesc(file_newsdigest_v1_digest, 7);
 
 /**
- * One piece of news that could regress agent-repl.
+ * One piece of news that could regress Zettel.
  *
  * @generated from message newsdigest.v1.DigestRiskItem
  */
@@ -320,7 +320,7 @@ export type DigestRiskItem = Message<"newsdigest.v1.DigestRiskItem"> & {
   item?: DigestItem | undefined;
 
   /**
-   * Why it could regress agent-repl, naming what in agent-repl it touches.
+   * Why it could regress Zettel, naming what in Zettel it touches.
    *
    * @generated from field: newsdigest.v1.DigestRiskReason reason = 2;
    */
@@ -335,7 +335,7 @@ export const DigestRiskItemSchema: GenMessage<DigestRiskItem> = /*@__PURE__*/
   messageDesc(file_newsdigest_v1_digest, 8);
 
 /**
- * Why an item could regress agent-repl: one line, drawn verbatim.
+ * Why an item could regress Zettel: one line, drawn verbatim.
  *
  * @generated from message newsdigest.v1.DigestRiskReason
  */
@@ -354,7 +354,7 @@ export const DigestRiskReasonSchema: GenMessage<DigestRiskReason> = /*@__PURE__*
   messageDesc(file_newsdigest_v1_digest, 9);
 
 /**
- * A week in which nothing could regress agent-repl. The daemon says so, and
+ * A week in which nothing could regress Zettel. The daemon says so, and
  * says over what span: when its record of digests began within the week, the
  * text names that start rather than claiming the whole week.
  *
@@ -362,7 +362,7 @@ export const DigestRiskReasonSchema: GenMessage<DigestRiskReason> = /*@__PURE__*
  */
 export type DigestWeekQuiet = Message<"newsdigest.v1.DigestWeekQuiet"> & {
   /**
-   * Drawn verbatim ("Nothing since last week could regress agent-repl.").
+   * Drawn verbatim ("Nothing since last week could regress zettel.").
    *
    * @generated from field: string text = 1;
    */
@@ -401,7 +401,7 @@ export const DigestIdSchema: GenMessage<DigestId> = /*@__PURE__*/
 
 /**
  * The overlay's header row: the title and the covered period. The Agent SDK
- * version agent-repl runs, drawn in the middle of the frontend's row, is the
+ * version Zettel runs, drawn in the middle of the frontend's row, is the
  * daemon's to state, so it is not here.
  *
  * @generated from message newsdigest.v1.DigestHeader
@@ -544,7 +544,7 @@ export type DigestSectionKind = Message<"newsdigest.v1.DigestSectionKind"> & {
    */
   kind: {
     /**
-     * Changes that affect agent-repl's own backend: the Claude Agent SDK and
+     * Changes that affect Zettel's own backend: the Claude Agent SDK and
      * Claude Code (removals, breaking changes, deprecations, changes to how
      * they may be paid for or used with a subscription). Ranked first and
      * drawn as a warning.
@@ -605,7 +605,7 @@ export const DigestSectionKindSchema: GenMessage<DigestSectionKind> = /*@__PURE_
   messageDesc(file_newsdigest_v1_digest, 17);
 
 /**
- * Affects agent-repl's backend.
+ * Affects Zettel's backend.
  *
  * @generated from message newsdigest.v1.DigestKindBackend
  */

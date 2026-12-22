@@ -11,9 +11,9 @@ import (
 	"syscall"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 
 	"connectrpc.com/connect"
 )
@@ -36,13 +36,13 @@ func TestStoppingTheDaemonInsideAMergesTerminalStampsTheLandingWithNoFailedWrite
 	rendezvous := filepath.Join(t.TempDir(), "merge-terminal")
 	selfRepo := harness.NewRepo(t) // distinct identity; never a target.
 	repo := harness.NewRepo(t)
-	selfRepo.DeploysAsAgentRepl()
+	selfRepo.DeploysAsZettel()
 	d := harness.StartDaemon(t, harness.Opts{
 		DurableState: true,
 		// The daemon's own MergeTerminalPauseEnv. It is spelled here rather
 		// than imported: the knob lives in package main, which no test binary
 		// can import.
-		ExtraEnv: []string{"AGENT_REPL_MERGE_PAUSE_IN_TERMINAL=" + rendezvous},
+		ExtraEnv: []string{"ZETTEL_MERGE_PAUSE_IN_TERMINAL=" + rendezvous},
 	})
 	repoRef := mergeRepositoryRef(t, d, repo)
 	f := mergeCreateChild(t, d, repoRef, "feature", "do the feature", nil)
@@ -120,7 +120,7 @@ func TestAMergeStoppedInItsTestGateResumesAfterARestartAndLands(t *testing.T) {
 	// and whose every later run passes.
 	repo := harness.NewRepo(t)
 	started, hold := firstRunHoldsGate(t, repo)
-	repo.DeploysAsAgentRepl()
+	repo.DeploysAsZettel()
 	// A merge-spanning wait chains dozens of subprocesses; see harness.MergeChainTimeout.
 	d := harness.StartDaemon(t, harness.Opts{DurableState: true, Timeout: harness.MergeChainTimeout})
 	repoRef := mergeRepositoryRef(t, d, repo)
@@ -142,9 +142,9 @@ func TestAMergeStoppedInItsTestGateResumesAfterARestartAndLands(t *testing.T) {
 	// Act: an orderly stop mid-gate, and a fresh daemon on the same state root.
 	d.Stop()
 	d.AwaitExit()
-	repo.DeploysAsAgentRepl()
+	repo.DeploysAsZettel()
 	d2 := harness.StartDaemon(t, harness.Opts{StateDir: d.StateDir, Timeout: harness.MergeChainTimeout,
-		ExtraEnv: []string{"AGENT_REPL_LOCK_DIR=" + d.LockDir}})
+		ExtraEnv: []string{"ZETTEL_LOCK_DIR=" + d.LockDir}})
 	f.d = d2
 
 	// Assert: the stop left the gate's run going and said so, the restart
@@ -223,7 +223,7 @@ func TestAMergeRunningThroughAHandoverResumesInTheSuccessorAndLands(t *testing.T
 	// Arrange: a merge held inside its test gate.
 	repo := harness.NewRepo(t)
 	started, hold := firstRunHoldsGate(t, repo)
-	repo.DeploysAsAgentRepl()
+	repo.DeploysAsZettel()
 	// The handover chains a second real daemon's boot onto this one's context.
 	d := harness.StartDaemon(t, harness.Opts{DurableState: true, Timeout: harness.HandoverChainTimeout})
 	repoRef := mergeRepositoryRef(t, d, repo)
@@ -243,13 +243,13 @@ func TestAMergeRunningThroughAHandoverResumesInTheSuccessorAndLands(t *testing.T
 
 	// Act: a deploy of a newer daemon hands every workspace over.
 	d.StageDeployBuild(harness.DeployStaleDaemon)
-	if _, err := d.Client().Deploy(d.Ctx(), connect.NewRequest(&agentreplv1.DeployRequest{})); err != nil {
+	if _, err := d.Client().Deploy(d.Ctx(), connect.NewRequest(&zettelv1.DeployRequest{})); err != nil {
 		t.Fatalf("Deploy = error %v, want the handover accepted", err)
 	}
-	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *agentreplv1.WatchDaemonResponse) bool {
+	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetShutdownAnnounced() != nil
 	}).GetShutdownAnnounced()
-	harness.AwaitView(t, d.Ctx(), f.host, "transferred", func(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+	harness.AwaitView(t, d.Ctx(), f.host, "transferred", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 		return r.GetTransferred() != nil
 	})
 	// THE RENDEZVOUS COMPLETES ON BOTH PARTICIPANTS' CALLS, so the two are
@@ -260,11 +260,11 @@ func TestAMergeRunningThroughAHandoverResumesInTheSuccessorAndLands(t *testing.T
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		_, hostErr = successor.AdoptHostWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.AdoptHostWorkspaceRequest{Workspace: f.ws}))
+		_, hostErr = successor.AdoptHostWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{Workspace: f.ws}))
 	}()
 	go func() {
 		defer wg.Done()
-		_, webErr = successor.AdoptWebWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.AdoptWebWorkspaceRequest{Workspace: f.ws}))
+		_, webErr = successor.AdoptWebWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: f.ws}))
 	}()
 	wg.Wait()
 	if hostErr != nil || webErr != nil {

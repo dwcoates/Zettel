@@ -17,7 +17,7 @@
     "SDKControlInterruptResponse (still_queued, or undefined on an older CLI)",
     "result:error_during_execution or the vendor's own interrupt terminal"
   ],
-  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-interrupt-W3J5aA-cwd",
+  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-interrupt-W3J5aA-cwd",
   "api_key_source": "none",
   "auth_mode": "config_root",
   "captured_at": "2026-09-01T21:32:56.915Z",

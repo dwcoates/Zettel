@@ -1,7 +1,7 @@
-// Package roster is THE list of agent-repl test suites: the names
+// Package roster is THE list of Zettel test suites: the names
 // bin/test-all.sh's --suites accepts and the merge gate selects from. It is
-// the one place the list lives; the runner (agentrepl/testrun) and the merge
-// gate (agent-repld's internal/merge) both import it, so the two can no
+// the one place the list lives; the runner (zettel/testrun) and the merge
+// gate (zettel's internal/merge) both import it, so the two can no
 // longer drift apart the way a hand-copied list did.
 package roster
 
@@ -76,12 +76,12 @@ type Suite struct {
 	// file names in Path. The suite runs exactly the files it matches, each
 	// chunk loading the shared helpers (test-helpers.el) first as every ERT
 	// chunk does, and the helpers' own tests stay the suite's whose roster is
-	// the aggregator's. Empty is every file lisp/test-agent-repl.el loads; that
+	// the aggregator's. Empty is every file lisp/test-zettel.el loads; that
 	// aggregator may load no file another ERT suite of its directory matches
 	// (suites.ERTFiles), so a file runs in one ERT suite alone. Any other kind
 	// declares none (Check).
 	ERTFiles string
-	// Path is relative to the agent-repl module root: the script for a Script
+	// Path is relative to the Zettel module root: the script for a Script
 	// suite (or, when it starts with "/", relative to the repository root),
 	// the module or package directory otherwise.
 	Path string
@@ -138,7 +138,7 @@ type Suite struct {
 	IntegrationEntries []string
 	// Slots is a Script suite's width: the core slots its one unit holds.
 	// Zero is one slot. A wider suite is told its width in
-	// AGENT_REPL_UNIT_SLOTS and must cap itself to exactly that many cores.
+	// ZETTEL_UNIT_SLOTS and must cap itself to exactly that many cores.
 	Slots int
 	// TestParallel names the Go packages (by path relative to Path, "." for
 	// the root) whose chunks overlap Tests of their top-level tests
@@ -166,10 +166,10 @@ type Suite struct {
 	// Programs names, per Go package (by path relative to Path, "." for the
 	// root), the shared programs (by Program.Name) that package's tests run.
 	// The run builds each program ONCE (Programs) and every chunk of a package
-	// named here waits for it and reads it from AGENT_REPL_TEST_PROGRAMS.
+	// named here waits for it and reads it from ZETTEL_TEST_PROGRAMS.
 	Programs map[string][]string
 	// Reuse declares what the suite's units read beyond what the runner
-	// derives (agentrepl/testrun/internal/reuse): a run skips every unit whose
+	// derives (zettel/testrun/internal/reuse): a run skips every unit whose
 	// inputs are byte-identical to inputs an earlier run passed that unit on.
 	// EVERY SUITE DECLARES IT, or names why it never can in NeverReused; Check
 	// refuses a suite with neither, or with both.
@@ -251,7 +251,7 @@ type Program struct {
 	// program's build under it when it is selected, and otherwise under the
 	// first selected suite that runs the program.
 	Owner string
-	// Module is the Go module directory, relative to the agent-repl module
+	// Module is the Go module directory, relative to the Zettel module
 	// root; Package is the package built, relative to Module.
 	Module, Package string
 	// Links are the -X bindings the build sets, each pointing a variable at
@@ -275,8 +275,8 @@ type ProgramLink struct {
 // the mocked git by construction (its gitclient seam, the daemon's integration
 // harness's MockedGitLink).
 var Programs = []Program{
-	{Name: "agent-repld", Owner: "daemon", Module: "daemon", Package: "./cmd/agent-repld",
-		Links: []ProgramLink{{Var: "agent-repld/internal/gitclient.gitBinary", Program: "git"}}},
+	{Name: "zettel", Owner: "daemon", Module: "daemon", Package: "./cmd/zettel",
+		Links: []ProgramLink{{Var: "zettel/internal/gitclient.gitBinary", Program: "git"}}},
 	{Name: "fakeshim", Owner: "daemon", Module: "daemon", Package: "./integration/fakeshim", Fake: true},
 	{Name: "git", Owner: "daemon", Module: "daemon", Package: "./integration/fakegit/git", Fake: true},
 	{Name: "shim-store", Owner: "store", Module: "agent-shim/shim-store", Package: "."},
@@ -284,15 +284,15 @@ var Programs = []Program{
 	{Name: "shim-lock", Owner: "lock", Module: "agent-shim/shim-lock", Package: "."},
 	{Name: "vendor-holder", Owner: "vendor-holder", Module: "agent-shim/vendor-holder", Package: "."},
 	{Name: "learn", Owner: "learn", Module: "learn", Package: "."},
-	{Name: "agent-repl-tests", Owner: "testservice", Module: "testservice", Package: "."},
-	{Name: "agent-repl-wifi", Owner: "daemon", Module: "daemon", Package: "./cmd/agent-repl-wifi"},
-	{Name: "agent-repl-login", Owner: "daemon", Module: "daemon", Package: "./cmd/agent-repl-login"},
-	{Name: "agent-repl-chessboard", Owner: "daemon", Module: "daemon", Package: "./cmd/agent-repl-chessboard"},
-	{Name: "agent-repl-newsdigest", Owner: "daemon", Module: "daemon", Package: "./cmd/agent-repl-newsdigest"},
+	{Name: "zettel-tests", Owner: "testservice", Module: "testservice", Package: "."},
+	{Name: "zettel-wifi", Owner: "daemon", Module: "daemon", Package: "./cmd/zettel-wifi"},
+	{Name: "zettel-login", Owner: "daemon", Module: "daemon", Package: "./cmd/zettel-login"},
+	{Name: "zettel-chessboard", Owner: "daemon", Module: "daemon", Package: "./cmd/zettel-chessboard"},
+	{Name: "zettel-newsdigest", Owner: "daemon", Module: "daemon", Package: "./cmd/zettel-newsdigest"},
 	// The Resource Manager's reaper runs git, so it is linked to the scripted
 	// git as the daemon is.
-	{Name: "agent-repl-resources", Owner: "daemon", Module: "daemon", Package: "./cmd/agent-repl-resources",
-		Links: []ProgramLink{{Var: "agent-repld/internal/gitclient.gitBinary", Program: "git"}}},
+	{Name: "zettel-resources", Owner: "daemon", Module: "daemon", Package: "./cmd/zettel-resources",
+		Links: []ProgramLink{{Var: "zettel/internal/gitclient.gitBinary", Program: "git"}}},
 }
 
 // CoverageSystems are the suites whose code is a system the coverage
@@ -314,7 +314,7 @@ func LookupProgram(name string) (Program, bool) {
 // Suites is the roster. Order is report order only; the scheduler decides run
 // order.
 var Suites = []Suite{
-	{Name: "orchestrator-harness", Kind: Script, Path: "bin/test-test-all.sh", Harness: true, Reuse: scripts(fakeGitScripts, "lisp/test-agent-repl.el", "test_time.csv", "testrun/")},
+	{Name: "orchestrator-harness", Kind: Script, Path: "bin/test-test-all.sh", Harness: true, Reuse: scripts(fakeGitScripts, "lisp/test-zettel.el", "test_time.csv", "testrun/")},
 	{Name: "logging-density-harness", Kind: Script, Path: "bin/test-report-logging-density.sh", Harness: true, Reuse: harness(append([]string{"bin/"}, loggingDensityInputs...)...)},
 	{Name: "build-frontend-harness", Kind: SplitScript, Path: "bin/test-build-frontend.sh", Harness: true,
 		Reuse: scripts(moduleScripts, "daemon/internal/checkout/checkout.go")},
@@ -338,14 +338,14 @@ var Suites = []Suite{
 	{Name: "wifi-helper-harness", Kind: Script, Path: "bin/test-wifi-helper.sh", Harness: true, Reuse: scripts(moduleScripts, "wifi-helper/")},
 	{Name: "harness-report-lib-harness", Kind: Script, Path: "bin/test-lib-harness-report.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "harness-stub-lib-harness", Kind: Script, Path: "bin/test-lib-harness-stub.sh", Harness: true, Reuse: scripts(moduleScripts)},
-	{Name: "runtime-harness", Kind: Script, Path: "bin/test-agent-repl-runtime.sh", Harness: true, Reuse: scripts(moduleScripts, "lisp/elisp-build.el")},
+	{Name: "runtime-harness", Kind: Script, Path: "bin/test-zettel-runtime.sh", Harness: true, Reuse: scripts(moduleScripts, "lisp/elisp-build.el")},
 	{Name: "contract-check-harness", Kind: Script, Path: "bin/test-daemon-contract-current.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "readiness-harness", Kind: SplitScript, Path: "bin/test-readiness-report.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "test-split-harness", Kind: Script, Path: "bin/test-lib-test-split.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "logs-harness", Kind: Script, Path: "bin/test-logs.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "deploy-hook-probe-harness", Kind: Script, Path: "bin/test-deploy-hook-probe.sh", Harness: true, Reuse: scripts(moduleScripts)},
-	{Name: "profile-agent-repl-harness", Kind: Script, Path: "bin/test-profile-agent-repl.sh", Harness: true, Reuse: scripts(moduleScripts, "proto/vocab/")},
-	{Name: "metrics-skill-harness", Kind: Script, Path: "skills/agent-repl-metrics/test-run.sh", Reuse: scripts(moduleScripts, "skills/agent-repl-metrics/", "proto/vocab/latencies.json")},
+	{Name: "profile-zettel-harness", Kind: Script, Path: "bin/test-profile-zettel.sh", Harness: true, Reuse: scripts(moduleScripts, "proto/vocab/")},
+	{Name: "metrics-skill-harness", Kind: Script, Path: "skills/zettel-metrics/test-run.sh", Reuse: scripts(moduleScripts, "skills/zettel-metrics/", "proto/vocab/latencies.json")},
 	{Name: "gns-auth-renew-skill-harness", Kind: Script, Path: "skills/gns-auth-renew/test-run.sh", Reuse: scripts(moduleScripts, "skills/gns-auth-renew/")},
 	// The launcher, Zettel.app (launcher/, Swift): its XCTest cases through
 	// SwiftPM. It reads its generated bindings and the shared timestamp
@@ -360,19 +360,19 @@ var Suites = []Suite{
 	{Name: "byte-compile-harness", Kind: Script, Path: "bin/test-byte-compile.sh", Harness: true, Reuse: scripts(moduleScripts, "bin/compile-prelude.el")},
 	{Name: "shellcheck-harness", Kind: Script, Path: "bin/test-shellcheck.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "doctor-harness", Kind: Script, Path: "scripts/test-agent-shim-doctor.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
-	{Name: "bounce-harness", Kind: Script, Path: "scripts/test-bounce-agent-repl-forcefully.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
-	{Name: "log-discovery-harness", Kind: Script, Path: "scripts/test-agent-repl-log-discovery.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
+	{Name: "bounce-harness", Kind: Script, Path: "scripts/test-bounce-zettel-forcefully.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
+	{Name: "log-discovery-harness", Kind: Script, Path: "scripts/test-zettel-log-discovery.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
 	{Name: "rename-harness", Kind: Script, Path: "scripts/rename/test-rename.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
 	{Name: "precommit-harness", Kind: Script, Path: "/.githooks/test-pre-commit.sh", Reuse: scripts(fakeGitScripts)},
-	{Name: "safe-test-run-harness", Kind: Script, Path: "/.claude/test-safe-test-run.sh", Reuse: scripts(fakeGitScripts, "lisp/test-agent-repl.el")},
+	{Name: "safe-test-run-harness", Kind: Script, Path: "/.claude/test-safe-test-run.sh", Reuse: scripts(fakeGitScripts, "lisp/test-zettel.el")},
 	{Name: "merge-queue-hook-harness", Kind: Script, Path: "/.githooks/test-reference-transaction.sh", Reuse: scripts(fakeGitScripts)},
 	{Name: "release-tag-hook-harness", Kind: Script, Path: "/.githooks/test-pre-push.sh", Reuse: scripts(fakeGitScripts)},
 	{Name: "install-harness", Kind: Script, Path: "/.claude/test-install.sh", Reuse: scripts(fakeGitScripts)},
-	{Name: "workspace-cli-harness", Kind: Script, Path: "/bin/test-agent_repl_workspace.sh", Reuse: scripts(fakeGitScripts)},
-	{Name: "workspace-open-cli-harness", Kind: Script, Path: "/bin/test-agent_repl_workspace_open.sh", Reuse: scripts(fakeGitScripts)},
+	{Name: "workspace-cli-harness", Kind: Script, Path: "/bin/test-zettel_workspace.sh", Reuse: scripts(fakeGitScripts)},
+	{Name: "workspace-open-cli-harness", Kind: Script, Path: "/bin/test-zettel_workspace_open.sh", Reuse: scripts(fakeGitScripts)},
 	{Name: "ert", Kind: ERT, Path: "lisp", Reuse: &Reuse{Units: map[string][]string{
 		// What a test file reads from the suite's directory as data.
-		"test-threads.el":      {"lisp/open-chats.agent-repl-chats"},
+		"test-threads.el":      {"lisp/open-chats.zettel-workspace-chats"},
 		"test-spell.el":        {"lisp/requirements.json"},
 		"test-test-helpers.el": {"lisp/"},
 	}, Inputs: ertInputs}},
@@ -391,7 +391,7 @@ var Suites = []Suite{
 		Inputs: []string{".", "testrun/"},
 		Units: map[string][]string{
 			"internal/cli":   {"test_time.csv"},
-			"caselist":       {"daemon/cmd/agent-repld/testredundancycli.go"},
+			"caselist":       {"daemon/cmd/zettel/testredundancycli.go"},
 			"internal/cover": {"e2e/kit/webapplayer.go"},
 			"reap":           {"daemon/integration/harness/runroot.go"},
 			// Their tests list the runner's ERT driver directory, the
@@ -419,7 +419,7 @@ var Suites = []Suite{
 	{Name: "daemon", Kind: GoModule, Path: "daemon",
 		IntegrationTags: "integration", IntegrationPackages: "./integration",
 		TestParallel: map[string]Parallel{"integration": {Tests: 8, Slots: 2}},
-		Programs:     map[string][]string{"integration": {"agent-repld", "fakeshim", "git", "agent-repl-tests", "agent-repl-wifi", "agent-repl-login", "agent-repl-chessboard", "agent-repl-newsdigest", "agent-repl-resources"}},
+		Programs:     map[string][]string{"integration": {"zettel", "fakeshim", "git", "zettel-tests", "zettel-wifi", "zettel-login", "zettel-chessboard", "zettel-newsdigest", "zettel-resources"}},
 		// EACH PACKAGE IS REUSED ON ITS OWN, keyed on the build graph `go list
 		// -deps -test` names for it; what its tests read beyond that graph is
 		// declared per package, and every other read in the checkout is
@@ -431,7 +431,7 @@ var Suites = []Suite{
 			// The root package's scans walk the sidecar's own tree.
 			".": {"agent-shim/claude/shim-sidecar/"},
 		}, Inputs: []string{
-			"proto/vocab/agent-repl-tools.json", "testdata/corpus/", "testdata/projects/", "logging-contract.md",
+			"proto/vocab/zettel-tools.json", "testdata/corpus/", "testdata/projects/", "logging-contract.md",
 			// The mocked vendor's scenarios, as the shim's suite generates and
 			// keeps them fresh: this suite reads their files and never boots
 			// the shim.
@@ -601,7 +601,7 @@ var Suites = []Suite{
 		// harness.MainAt, which takes the daemon and its fakes from the
 		// run's programs rather than building them; the rest are the
 		// programs a world spawns.
-		Programs: map[string][]string{"stack": {"agent-repld", "fakeshim", "git", "shim-store", "shim-claude-sidecar", "shim-lock", "learn", "agent-repl-tests", "agent-repl-wifi", "agent-repl-login", "agent-repl-chessboard", "agent-repl-newsdigest", "agent-repl-resources"}},
+		Programs: map[string][]string{"stack": {"zettel", "fakeshim", "git", "shim-store", "shim-claude-sidecar", "shim-lock", "learn", "zettel-tests", "zettel-wifi", "zettel-login", "zettel-chessboard", "zettel-newsdigest", "zettel-resources"}},
 		Reuse: &Reuse{Units: map[string][]string{
 			// The webapp layer's boot budget is held to its driver's.
 			".": {"webapp/test/webapp-layer/drive.ts"},
@@ -620,7 +620,7 @@ var Suites = []Suite{
 				"daemon/integration/", "agent-shim/claude/shim/test/"},
 		}}},
 	{Name: "e2e", Kind: E2E, Path: "e2e", TestParallel: map[string]Parallel{".": {Tests: 8, Slots: 2}}, VetTags: []string{"perf", "realtest"},
-		Programs:    map[string][]string{".": {"agent-repld", "fakeshim", "git", "shim-store", "shim-claude-sidecar", "shim-lock", "learn", "agent-repl-tests", "agent-repl-wifi", "agent-repl-login", "agent-repl-chessboard", "agent-repl-newsdigest", "agent-repl-resources"}},
+		Programs:    map[string][]string{".": {"zettel", "fakeshim", "git", "shim-store", "shim-claude-sidecar", "shim-lock", "learn", "zettel-tests", "zettel-wifi", "zettel-login", "zettel-chessboard", "zettel-newsdigest", "zettel-resources"}},
 		NeverReused: "its worlds build and run every system of the module from its source, every untracked build output in it included, so no input set short of the checkout covers it"},
 }
 
@@ -781,7 +781,7 @@ var daemonUnitInputs = map[string][]string{
 	// names, and that each API skill links the front door.
 	// Its successor-environment test reads the real module root's requirements
 	// manifest, the path paths.Checkout names.
-	"cmd/agent-repld": {"skills/", "prompts/", "bin/agent-repld", "requirements.json"},
+	"cmd/zettel": {"skills/", "prompts/", "bin/zettel", "requirements.json"},
 	// emacsapp reads the module's own requirements manifest, so the Emacs app
 	// every merge gate runs is held to the manifest as it is written.
 	"internal/emacsapp": {"requirements.json"},
@@ -789,7 +789,7 @@ var daemonUnitInputs = map[string][]string{
 	"internal/gitclient": {"/.githooks/reference-transaction"},
 	// lifecycleconfig pins the repository's own lifecycle config to the
 	// pipeline its queue runs, and to the scripts it names.
-	"internal/lifecycleconfig": {"/.agent-repl/", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/push-release.sh", "bin/hooks/"},
+	"internal/lifecycleconfig": {"/.zettel/", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/push-release.sh", "bin/hooks/"},
 	// The harness's deploy configuration reads the briefs and the landing
 	// script, and the pinned checkout copies the module's requirements
 	// manifest.
@@ -805,8 +805,8 @@ var daemonUnitInputs = map[string][]string{
 	// shim's goldens and keeps its own feed.json beside them. Every daemon it
 	// boots reads the module's requirements manifest (requireManifest), which
 	// the pinned checkout links in.
-	"integration[integration]": {"daemon/internal/wsm/testdata/layout3.sql", "prompts/", "proto/vocab/", "skills/", "bin/agent-repld",
-		"/.githooks/reference-transaction", "/.agent-repl/", "bin/test-all.sh", "bin/deploy-landing.sh",
+	"integration[integration]": {"daemon/internal/wsm/testdata/layout3.sql", "prompts/", "proto/vocab/", "skills/", "bin/zettel",
+		"/.githooks/reference-transaction", "/.zettel/", "bin/test-all.sh", "bin/deploy-landing.sh",
 		"bin/push-release.sh", "bin/hooks/", "testdata/scenario-goldens/", "requirements.json"},
 }
 
@@ -864,7 +864,7 @@ var ReadByNoSuite = []string{
 	"test-coverage-input.md", "test-coverage-keybindings.md", "test-coverage-notifications.md",
 	"test-coverage-overlay.md", "test-coverage-panels.md", "test-coverage-sentinel.md", "test-coverage-session.md",
 	"test-coverage-status.md", "test-coverage-worktree.md",
-	// The owner's own Doom configuration, which no agent-repl suite loads.
+	// The owner's own Doom configuration, which no Zettel suite loads.
 	"/config.el", "/init.el", "/packages.el", "/snippets/", "/modules/lang/", "/modules/config/", "/modules/app/chess/",
 	"/clean-emacs.sh", "/.claude-repl-history", "/.gitignore",
 	// The agents' sandbox's own state, which no suite reads.
@@ -1040,7 +1040,7 @@ func (s Suite) Batching() Batching {
 func (s Suite) Batched() bool { return s.Kind == Vitest || s.Kind == ERT }
 
 // Resolve turns a roster path into an absolute one: a path starting with "/"
-// is relative to the repository root REPO, any other to the agent-repl module
+// is relative to the repository root REPO, any other to the Zettel module
 // root MODULE. It is the one reading of the convention Suite.Path, Reuse's
 // paths and the placement lists are spelled in.
 func Resolve(repo, module, p string) string {

@@ -125,14 +125,14 @@ built_sha_commit() { printf '%s\n' "${1%-dirty}"; }
 binary_fingerprint() { shasum -a 256 "$1" | cut -d' ' -f1; }
 
 # service_report_dir — the run directory the services write their reports in:
-# $AGENT_REPL_LOCK_DIR when set, else ~/.cache/agent-repl/run. The same rule as
+# $ZETTEL_LOCK_DIR when set, else ~/.cache/zettel/run. The same rule as
 # buildreport.ResolveDir, so a harness that isolates the kernel locks isolates
 # the reports with them.
 service_report_dir() {
-    if [ -n "${AGENT_REPL_LOCK_DIR:-}" ]; then
-        printf '%s\n' "$AGENT_REPL_LOCK_DIR"
+    if [ -n "${ZETTEL_LOCK_DIR:-}" ]; then
+        printf '%s\n' "$ZETTEL_LOCK_DIR"
     else
-        printf '%s\n' "$HOME/.cache/agent-repl/run"
+        printf '%s\n' "$HOME/.cache/zettel/run"
     fi
 }
 
@@ -207,7 +207,7 @@ service_needs_bounce() {
 # deploy_stamp_rel_root REPO_ROOT MODULE_ROOT — where the module sits inside the
 # checkout, as a repo-relative prefix ("" when the module IS the top level).
 #
-# Derived rather than hardcoded as "modules/app/agent-repl": the layout is the
+# Derived rather than hardcoded as "modules/app/zettel": the layout is the
 # repo's to change, and a stale hardcoded prefix would make every pathspec
 # silently match nothing — which reads as "fully deployed".
 deploy_stamp_rel_root() {
@@ -225,7 +225,7 @@ deploy_stamp_prefix() {
 
 # DEPLOY_STAMP_LIFECYCLE_CONFIG is the repository's deploy config, relative to
 # the repository root as every pathspec here is.
-DEPLOY_STAMP_LIFECYCLE_CONFIG=".agent-repl/lifecycle.yaml"
+DEPLOY_STAMP_LIFECYCLE_CONFIG=".zettel/lifecycle.yaml"
 
 # DEPLOY_STAMP_DIR — where this library and source-files.mjs live.
 DEPLOY_STAMP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -345,7 +345,7 @@ deploy_stamp_system_files() {
         # the repository's own deploy config beside the binary
         # (build-frontend.sh build_daemon), so the config is an input: a
         # daemon acts on the config its own build carries.
-        daemon)              files="$(deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/agent-repld)" || return 1
+        daemon)              files="$(deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/zettel)" || return 1
                              printf '%s\n%s\n' "$files" "$DEPLOY_STAMP_LIFECYCLE_CONFIG" ;;
         shim)                deploy_stamp_js_files "$repo" "$mod/agent-shim/claude/shim" \
                                  --entry src/main.ts --entry build.mjs \
@@ -359,26 +359,26 @@ deploy_stamp_system_files() {
         vendor-holder)       deploy_stamp_go_files "$repo" "$mod/agent-shim/vendor-holder" . ;;
         sockethold)          deploy_stamp_go_files "$repo" "$mod/agent-shim/sockethold" . ;;
         learn)              deploy_stamp_go_files "$repo" "$mod/learn" . ;;
-        agent-repl-tests)    deploy_stamp_go_files "$repo" "$mod/testservice" . ;;
+        zettel-tests)    deploy_stamp_go_files "$repo" "$mod/testservice" . ;;
         # The persistent-wifi service is a command of the daemon's module, so
         # its set is its OWN package closure, never the daemon's: a daemon
         # change the service does not compile from leaves the service running.
-        agent-repl-wifi)     deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/agent-repl-wifi ;;
+        zettel-wifi)     deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/zettel-wifi ;;
         # So is the Watcher service, on the same terms.
-        agent-repl-watcher)  deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/agent-repl-watcher ;;
+        zettel-watcher)  deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/zettel-watcher ;;
         # The Login service is a command of the daemon's module too, and its
         # set is its OWN package closure: login.v1, the pty manager and the
         # leaf packages it links, never a core proto or the daemon's own code.
-        agent-repl-login)    deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/agent-repl-login ;;
+        zettel-login)    deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/zettel-login ;;
         # The chess board service is a command of the daemon's module too, and
         # its set is its own package closure: a daemon, frontend or core proto
         # change leaves it running.
-        agent-repl-chessboard) deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/agent-repl-chessboard ;;
+        zettel-chessboard) deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/zettel-chessboard ;;
         # The news digest service is the same: its closure holds newsdigest.v1
         # and no core proto, so a core proto change never rebuilds it.
-        agent-repl-newsdigest) deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/agent-repl-newsdigest ;;
+        zettel-newsdigest) deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/zettel-newsdigest ;;
         # So is the Resource Manager, on the same terms.
-        agent-repl-resources) deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/agent-repl-resources ;;
+        zettel-resources) deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/zettel-resources ;;
         # Its build script and bundle plist belong to it; the bindings it
         # links come out of the package's own source list.
         launcher)            files="$(deploy_stamp_swift_files "$repo" "$mod/launcher" \

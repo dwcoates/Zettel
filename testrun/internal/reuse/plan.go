@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/testrun/roster"
+	"zettel/testrun/roster"
 )
 
 // PlanVersion is the `testrun plan --json` shape's version. A field may be

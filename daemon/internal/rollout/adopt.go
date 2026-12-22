@@ -8,24 +8,24 @@ import (
 	"sync"
 	"time"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/backoff"
-	"agent-repld/internal/bringup"
-	"agent-repld/internal/daemonaddr"
-	"agent-repld/internal/deployprogress"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/kernelevent"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/rostermirror"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/standdown"
-	"agent-repld/internal/wsm"
+	"zettel/internal/backoff"
+	"zettel/internal/bringup"
+	"zettel/internal/daemonaddr"
+	"zettel/internal/deployprogress"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/kernelevent"
+	"zettel/internal/restarttiming"
+	"zettel/internal/rostermirror"
+	"zettel/internal/sessionlock"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/standdown"
+	"zettel/internal/wsm"
 )
 
 // Join is the JOINING daemon's half of the handover.
@@ -336,7 +336,7 @@ func (c *controller) awaitParticipantsForTest(ctx context.Context, ws ids.Worksp
 // IT RUNS ON A CONTEXT NO CALLER CAN CANCEL: the adoption is the daemon's
 // work, and an editor's 10s unary deadline expiring mid-adoption used to
 // leave serving ownership unclaimed and the rendezvous settled failed
-// (`lisp/connect.el' `agent-repl-connect-unary-timeout-seconds').
+// (`lisp/connect.el' `zettel-workspace-connect-unary-timeout-seconds').
 func (c *controller) driveAdoption(ctx context.Context, ws ids.WorkspaceID, source string) error {
 	c.mu.Lock()
 	e, armed := c.rendezvous[ws]

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/reposcans/internal/sourcescan"
 )
 
 // TestNoTestMakesItsOwnShortSocketDirectory pins the call sites to the one

@@ -4,21 +4,21 @@ import (
 	"context"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
 	"connectrpc.com/connect"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
-func openTabsWorkspace(id string) *agentreplv1.OpenTabsWorkspace {
-	return &agentreplv1.OpenTabsWorkspace{
+func openTabsWorkspace(id string) *zettelv1.OpenTabsWorkspace {
+	return &zettelv1.OpenTabsWorkspace{
 		Workspace: &workspacev1.WorkspaceRef{Id: id, Dir: "/w/" + id},
-		Page:      &agentreplv1.OpenTabsWorkspace_None{None: &agentreplv1.OpenTabsPageNone{}},
+		Page:      &zettelv1.OpenTabsWorkspace_None{None: &zettelv1.OpenTabsPageNone{}},
 	}
 }
 
 // receiveAll drains an OpenTabs stream, returning its frames and its end.
-func receiveAll(stream *connect.ServerStreamForClient[agentreplv1.OpenTabsResponse]) ([]*agentreplv1.OpenTabsResponse, error) {
-	var frames []*agentreplv1.OpenTabsResponse
+func receiveAll(stream *connect.ServerStreamForClient[zettelv1.OpenTabsResponse]) ([]*zettelv1.OpenTabsResponse, error) {
+	var frames []*zettelv1.OpenTabsResponse
 	for stream.Receive() {
 		frames = append(frames, stream.Msg())
 	}
@@ -31,7 +31,7 @@ func TestOpenTabsAnswersEveryWorkspaceReadyThenFinishes(t *testing.T) {
 	// Arrange.
 	_, baseURL := newTestServer(t)
 	client := newTestClient(t, baseURL)
-	req := &agentreplv1.OpenTabsRequest{Workspaces: []*agentreplv1.OpenTabsWorkspace{
+	req := &zettelv1.OpenTabsRequest{Workspaces: []*zettelv1.OpenTabsWorkspace{
 		openTabsWorkspace("a"), openTabsWorkspace("b"),
 	}}
 
@@ -50,7 +50,7 @@ func TestOpenTabsAnswersEveryWorkspaceReadyThenFinishes(t *testing.T) {
 	var got []string
 	for _, f := range frames {
 		switch frame := f.GetFrame().(type) {
-		case *agentreplv1.OpenTabsResponse_Opened:
+		case *zettelv1.OpenTabsResponse_Opened:
 			if frame.Opened.GetReady().GetRow().GetWorkspace().GetWorkspace().GetId() != frame.Opened.GetWorkspace().GetId() {
 				t.Fatalf("opened %s carries no row of its own: %v", frame.Opened.GetWorkspace().GetId(), frame.Opened)
 			}
@@ -58,7 +58,7 @@ func TestOpenTabsAnswersEveryWorkspaceReadyThenFinishes(t *testing.T) {
 				t.Fatalf("opened %s is not ready: %v", frame.Opened.GetWorkspace().GetId(), frame.Opened)
 			}
 			got = append(got, "opened:"+frame.Opened.GetWorkspace().GetId())
-		case *agentreplv1.OpenTabsResponse_Finished:
+		case *zettelv1.OpenTabsResponse_Finished:
 			got = append(got, "finished")
 		default:
 			t.Fatalf("unexpected frame %v", f)
@@ -74,11 +74,11 @@ func TestOpenTabsAnswersEveryWorkspaceReadyThenFinishes(t *testing.T) {
 func TestOpenTabsRefusesAMalformedRequest(t *testing.T) {
 	cases := []struct {
 		name string
-		req  *agentreplv1.OpenTabsRequest
+		req  *zettelv1.OpenTabsRequest
 	}{
-		{name: "no workspaces", req: &agentreplv1.OpenTabsRequest{}},
-		{name: "a workspace with no page arm", req: &agentreplv1.OpenTabsRequest{
-			Workspaces: []*agentreplv1.OpenTabsWorkspace{{Workspace: &workspacev1.WorkspaceRef{Id: "a", Dir: "/w/a"}}},
+		{name: "no workspaces", req: &zettelv1.OpenTabsRequest{}},
+		{name: "a workspace with no page arm", req: &zettelv1.OpenTabsRequest{
+			Workspaces: []*zettelv1.OpenTabsWorkspace{{Workspace: &workspacev1.WorkspaceRef{Id: "a", Dir: "/w/a"}}},
 		}},
 	}
 	for _, tc := range cases {

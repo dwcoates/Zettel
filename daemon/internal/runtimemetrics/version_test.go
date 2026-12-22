@@ -1,13 +1,13 @@
 package runtimemetrics
 
 import (
-	"agent-repld/internal/powerlabels/powerlabelstest"
 	"strings"
 	"testing"
+	"zettel/internal/powerlabels/powerlabelstest"
 
-	"agent-repld/internal/deployedversion"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/semver"
+	"zettel/internal/deployedversion"
+	"zettel/internal/dlog"
+	"zettel/internal/semver"
 )
 
 func TestTheSurfaceServesTheDeployedVersion(t *testing.T) {
@@ -17,8 +17,8 @@ func TestTheSurfaceServesTheDeployedVersion(t *testing.T) {
 		version *deployedversion.Version
 		want    string
 	}{
-		{name: "a landing is served bare", version: &deployedversion.Version{Release: release}, want: `agentrepl_deployed_version_info{version="0.129.0"} 1`},
-		{name: "a build past the landing carries its commit", version: &deployedversion.Version{Release: release, Past: "0123456789ab"}, want: `agentrepl_deployed_version_info{version="0.129.0+0123456789ab"} 1`},
+		{name: "a landing is served bare", version: &deployedversion.Version{Release: release}, want: `zettel_deployed_version_info{version="0.129.0"} 1`},
+		{name: "a build past the landing carries its commit", version: &deployedversion.Version{Release: release, Past: "0123456789ab"}, want: `zettel_deployed_version_info{version="0.129.0+0123456789ab"} 1`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

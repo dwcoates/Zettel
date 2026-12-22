@@ -12,12 +12,12 @@
 package shimv1
 
 import (
-	v1 "agentrepl/proto/conversation/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
 )
 
 const (
@@ -110,14 +110,14 @@ type StartTurnRequest struct {
 	// this prompt changing its work rather than as a rejection of it. UNSET for
 	// every other prompt.
 	VendorNote *string `protobuf:"bytes,7,opt,name=vendor_note,json=vendorNote,proto3,oneof" json:"vendor_note,omitempty"`
-	// THE WORKSPACE WHOSE AGENT SENT THIS PROMPT (agentrepl.v1
+	// THE WORKSPACE WHOSE AGENT SENT THIS PROMPT (zettel.v1
 	// SubmitPromptRequest.sent_by). SET EXACTLY WHEN `origin` IS
 	// PROMPT_ORIGIN_AGENT_SENT, and unset for every other origin; a request
 	// breaking either half is refused as InvalidArgument.
 	//
 	// SUCH A PROMPT REACHES THE AGENT AS ANOTHER SESSION'S MESSAGE, not as words
 	// the user typed: the shim delivers it in the vendor's own cross-session
-	// envelope, marked as a peer message from `agent-repl:<the sender's name>`
+	// envelope, marked as a peer message from `zettel:<the sender's name>`
 	// and declaring the SENDER's permission class (`permission_mode`). The
 	// prompt row still carries `said` exactly, under this request's id and
 	// origin, as every prompt's does; the shim's transcript readers never draw
@@ -261,10 +261,10 @@ type StartTurnSentBy struct {
 	// It is the vendor envelope's address only when `workspace_name` is unset.
 	WorkspaceId string `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
 	// The sending workspace's name, as the roster names it: the address the
-	// agent reads (`agent-repl:<name>`) and the one it answers through
-	// `agent-repld workspace prompt`. UNSET when the daemon can no longer name
+	// agent reads (`zettel:<name>`) and the one it answers through
+	// `zettel workspace prompt`. UNSET when the daemon can no longer name
 	// the sender (one forgotten since it sent), never a stand-in; the address
-	// is then `agent-repl:<workspace_id>`. Never empty when set.
+	// is then `zettel:<workspace_id>`. Never empty when set.
 	WorkspaceName *string `protobuf:"bytes,2,opt,name=workspace_name,json=workspaceName,proto3,oneof" json:"workspace_name,omitempty"`
 	// THE SENDER'S OWN permission mode, as the daemon holds it when it starts
 	// the turn: the sender's honest declaration, which the shim maps to the
@@ -1029,7 +1029,7 @@ const file_shim_v1_endpoint_start_turn_proto_rawDesc = "" +
 	"\x16StartTurnVendorRefused\"\x14\n" +
 	"\x12StartTurnQueryDead\"\x12\n" +
 	"\x10StartTurnAskOpen\"\x13\n" +
-	"\x11StartTurnTailOnlyB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"\x11StartTurnTailOnlyB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_start_turn_proto_rawDescOnce sync.Once

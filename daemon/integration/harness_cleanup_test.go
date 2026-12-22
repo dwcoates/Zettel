@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/integration/harness"
-	shimv1 "agentrepl/proto/shim/v1"
+	"zettel/integration/harness"
+	shimv1 "zettel/proto/shim/v1"
 )
 
 // TestAKilledDaemonLeavesNoProcessNamingItsStateDir proves the harness bounds

@@ -1,6 +1,6 @@
-# Async merges attempted from agent-repl-test-slimming, and why they failed
+# Async merges attempted from zettel-test-slimming, and why they failed
 
-A running ledger kept by the `agent-repl-test-slimming` workspace, which
+A running ledger kept by the `zettel-test-slimming` workspace, which
 coordinates the test-slimming child workspaces. One entry per async merge it
 requested or landed for a child. Failed entries carry a brief diagnosis, with
 the log records that show it, so the failures can be fixed at their source.
@@ -44,7 +44,7 @@ the log records that show it, so the failures can be fixed at their source.
 - Carries `316ae0bf59` (shared-fixture rule) and `bbf1d4e2cd` (table cases rule), on top of `d5637e2f78`.
 - Outcome reported to the requester: "the merge workspace could not be created: ... the fork could not be made: the child's shim refused it: the fork point's record `9c37bcb0-f395-527a-9e6d-8a3269bc2573` is not in the parent transcript."
 - Records:
-  - shim, 23:41:15.091, `shim.engine.fork_session` ERROR "the fork was refused: the fork point is not in the parent transcript", `point: throughRecord`, parent transcript `~/.claude/projects/-Users-owner--config-doom-worktrees-agent-repl-test-slimming/4393df14-642f-4751-b00a-072a473941b5.jsonl`.
+  - shim, 23:41:15.091, `shim.engine.fork_session` ERROR "the fork was refused: the fork point is not in the parent transcript", `point: throughRecord`, parent transcript `~/.claude/projects/-Users-owner--config-doom-worktrees-zettel-test-slimming/4393df14-642f-4751-b00a-072a473941b5.jsonl`.
   - daemon, 23:41:15.105, `daemon.merge.detached` ERROR "could not fork the merge workspace for a detached merge; the request is dropped and the requester told".
 - Diagnosis (confirmed from the transcript):
   - `9c37bcb0-…` is the record id of a prompt the owner sent MID-TURN.
@@ -69,7 +69,7 @@ the log records that show it, so the failures can be fixed at their source.
 
 - The e2e-emacs gate's sandbox staging died: rsync "Too many open files in system (23)", 188 "file has vanished" lines, `entrypoint.sh` exited 23, and no test ran. The branch did not cause it.
 - Measured 2026-10-15 01:08: `kern.num_files` 59,871 of `kern.maxfiles` 65,536. Docker's VM process (`com.apple.Virtualization.VirtualMachine`, pid 24424, up about 53 min) holds 51,851 of them.
-  - About 45,500 of those are files inside agent-repl checkouts, about 4,500 per checkout across 10 checkouts (measured by the merge workspace `tier-audit-e2e-step-c-merge`).
+  - About 45,500 of those are files inside Zettel checkouts, about 4,500 per checkout across 10 checkouts (measured by the merge workspace `tier-audit-e2e-step-c-merge`).
 - Cause: every e2e-emacs run bind-mounts its live checkout and rsyncs it inside the container, and Docker's file sharing never releases the host files it served. Each run permanently adds about 4,500 descriptors, so the table fills after about a dozen runs. Every e2e-emacs gate on the host fails from then on.
 - Immediate relief needs the owner: restarting Docker Desktop releases the descriptors. Agents may not cycle Docker. Docker's VM had in fact restarted by about 01:40 (new pid), and the table fell back to about 7,800.
 - Structural fix (entry 9, by `test-tier-audit-e2e`): no host path is mounted at all. `e2e-sandbox.sh` lists the allowlist host-side and streams it as one tar on `docker run -i` stdin; the entrypoint refuses a mounted checkout; artifacts leave through a VM-side volume and `docker cp`. Verified: the VM held 49 descriptors before and after each of three sandbox runs, staging 4,531 files. Pinned by `TestSandboxRunStreamsTheWorkingCopyAndMountsNoHostPath` and an in-container check rejecting host-shared file systems. Earlier plan: stream the staged allowlist into the container through the Docker API (a tar over `docker run -i`, or `docker cp`), so the VM never opens host files and the leak is impossible. A test pins that no checkout path is bind-mounted.
@@ -84,7 +84,7 @@ the log records that show it, so the failures can be fixed at their source.
 - Every merge gate's Go suites would fail to build, burning attempts and handing merges back. So I paused the doom repository's merge queue at about 01:30 (`/merge-queue pause ~/.config/doom`, outcome `paused`).
   - Resume with `/merge-queue resume ~/.config/doom` after the cache is cleaned.
 - Children verify locally with a private `GOCACHE` in the meantime.
-- Resolved 2026-10-15 ~10:00: the owner ran `go clean -cache`, and a `go vet` through the shared cache passed again. My resume request was refused `not_paused`, because the queue had already been resumed by then (by the owner or by `agent-repl-perf-regression`, which had asked about the pause).
+- Resolved 2026-10-15 ~10:00: the owner ran `go clean -cache`, and a `go vet` through the shared cache passed again. My resume request was refused `not_paused`, because the queue had already been resumed by then (by the owner or by `zettel-perf-regression`, which had asked about the pause).
 
 ## 12. `redundancy-tool` (landed as `c31781c36b`, without six later fixes)
 
@@ -109,7 +109,7 @@ the log records that show it, so the failures can be fixed at their source.
 - `test-shared-setup`'s shared-World work (22 commits): LANDED as `615c85c01a`. No system lost coverage beyond 0.07 points.
 - `redundancy-procs-land` (merge workspace `redundancy-procs`), from `test-redundancy-measure`: LANDED as `6c98fa4ca2`.
 - `test-shared-setup-d1-land`, from `test-shared-setup`: LANDED as `a159524c28`. Two identical merge tests became one act with an observer subtest each.
-- `test-cross-product-audit`'s daemon cuts: LANDED as `725b0d4363`. The 5040-row walk went to 44 rows, plus three integration tables and RegistryReads were cut. agent-repld coverage is 87.94, against a baseline of 87.85.
+- `test-cross-product-audit`'s daemon cuts: LANDED as `725b0d4363`. The 5040-row walk went to 44 rows, plus three integration tables and RegistryReads were cut. zettel coverage is 87.94, against a baseline of 87.85.
 - `webapp-baseline-land` (merge workspace `webapp-baseline`), from `test-redundancy-measure`: LANDED as `e8d41a2c19`. The webapp baseline is now measured across all tiers: 85.17% of 15,658 statements, against 52.47% from the unit tier alone.
 - `xprod-webapp-gate`, from `test-cross-product-audit`: LANDED as `3ca94d63c2`. main.test.ts gate rows went from 12 to 2. Webapp coverage is 84.77 against a baseline of 85.17 (-0.40, under the 0.5 line).
 - `webapp-layer-delete-land`, from `test-tier-audit-e2e`: LANDED as `7044754503`. It deletes the 8 TestWebappLayer* areas, costing 0.15 webapp points; webapp is now 84.62, 0.55 below baseline in all.

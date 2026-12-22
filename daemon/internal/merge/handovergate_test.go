@@ -9,15 +9,15 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/handovercheck"
-	"agent-repld/internal/resolve/footer"
+	"zettel/internal/dlog"
+	"zettel/internal/handovercheck"
+	"zettel/internal/resolve/footer"
 )
 
 // daemonChange is a change the state probe builds from.
-const daemonChange = "modules/app/agent-repl/daemon/internal/wsm/x.go"
+const daemonChange = "modules/app/zettel/daemon/internal/wsm/x.go"
 
-// handoverMerge is a merge of agent-repl's own repository whose suites pass
+// handoverMerge is a merge of Zettel's own repository whose suites pass
 // on CHANGED, with the handover check answering V and ERR.
 func handoverMerge(t *testing.T, changed string, v handovercheck.Verdict, err error) *harness {
 	t.Helper()
@@ -47,7 +47,7 @@ func TestTheHandoverCheckRunsOnceTheSuitesPass(t *testing.T) {
 		t.Fatalf("the check ran %d times, want once", len(asked))
 	}
 	req := asked[0]
-	if req.Module != "modules/app/agent-repl" || req.Tip == "" || req.Repo == "" || filepath.Dir(req.WorkDir) != LogsDir(h.stateDir) {
+	if req.Module != "modules/app/zettel" || req.Tip == "" || req.Repo == "" || filepath.Dir(req.WorkDir) != LogsDir(h.stateDir) {
 		t.Fatalf("the check was asked %+v, want the module, the tip, the branch and a work directory among the queue's logs", req)
 	}
 	if _, err := os.Stat(req.WorkDir); !os.IsNotExist(err) {
@@ -67,7 +67,7 @@ func TestTheHandoverCheckRunsOnceTheSuitesPass(t *testing.T) {
 
 func TestABranchChangingNothingTheProbeBuildsFromIsNotChecked(t *testing.T) {
 	// Arrange / Act
-	h := handoverMerge(t, "modules/app/agent-repl/webapp/src/App.tsx", handovercheck.Verdict{Failed: "never asked"}, nil)
+	h := handoverMerge(t, "modules/app/zettel/webapp/src/App.tsx", handovercheck.Verdict{Failed: "never asked"}, nil)
 
 	// Assert
 	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateMerged {

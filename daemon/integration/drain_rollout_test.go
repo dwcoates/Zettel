@@ -12,16 +12,16 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	shimv1 "agentrepl/proto/shim/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	shimv1 "zettel/proto/shim/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
-	"agent-repld/internal/rollout"
+	"zettel/integration/grantedclock"
+	"zettel/integration/harness"
+	"zettel/internal/rollout"
 
 	"connectrpc.com/connect"
 	"golang.org/x/net/http2"
@@ -31,7 +31,7 @@ import (
 
 // TestUpdateShutdownScheduleNowLeavesNoShimBehindEvenAtAPermissionGate is the
 // process-tree half of the host's stop, and the defect it pins was MEASURED:
-// over one 24-scenario Emacs e2e run the reaper found 17 leaked `agent-repld`
+// over one 24-scenario Emacs e2e run the reaper found 17 leaked `zettel`
 // processes, 24 leaked shims and 48 leaked `shim-lock` holders, and the
 // container's memory climbed from 0.5 GiB to 3.1 GiB across a full run.
 //
@@ -61,8 +61,8 @@ func TestUpdateShutdownScheduleNowLeavesNoShimBehindEvenAtAPermissionGate(t *tes
 	}
 
 	// Act
-	resp, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-		Action: &agentreplv1.UpdateShutdownScheduleRequest_Now{Now: &agentreplv1.UpdateShutdownScheduleNow{
+	resp, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+		Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
 			Reason: drainReasonOperator("emacs"),
 		}},
 	}))
@@ -121,8 +121,8 @@ func TestUpdateShutdownScheduleNowAfterACompletedTurnExitsRidingNoBound(t *testi
 	})
 
 	// Act: exactly what Emacs sends.
-	resp, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-		Action: &agentreplv1.UpdateShutdownScheduleRequest_Now{Now: &agentreplv1.UpdateShutdownScheduleNow{
+	resp, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+		Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
 			Reason: drainReasonOperator("emacs"),
 		}},
 	}))
@@ -171,14 +171,14 @@ func TestUpdateShutdownScheduleNowLeavesNoShimBehindThatIsStillBringingUp(t *tes
 	f.d.WriteShimProfile(f.ws.GetDir(), harness.ShimProfile{DelayDiagnostics: true})
 	// AN OPEN STARTS NO SHIM (owner ruling, 2026-10-28): the start under test
 	// is the restart's.
-	if opened, err := f.d.Client().OpenWorkspace(f.d.Ctx(), connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: f.ws})); err != nil || opened.Msg.GetSuccess() == nil {
+	if opened, err := f.d.Client().OpenWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: f.ws})); err != nil || opened.Msg.GetSuccess() == nil {
 		t.Fatalf("OpenWorkspace = (%v, %v), want a success", opened, err)
 	}
 
-	started := make(chan *agentreplv1.RestartWorkspaceResponse, 1)
+	started := make(chan *zettelv1.RestartWorkspaceResponse, 1)
 	startFailed := make(chan error, 1)
 	go func() {
-		resp, err := f.d.Client().RestartWorkspace(f.d.Ctx(), connect.NewRequest(&agentreplv1.RestartWorkspaceRequest{Workspace: f.ws}))
+		resp, err := f.d.Client().RestartWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.RestartWorkspaceRequest{Workspace: f.ws}))
 		if err != nil {
 			started <- nil
 			startFailed <- err
@@ -195,8 +195,8 @@ func TestUpdateShutdownScheduleNowLeavesNoShimBehindThatIsStillBringingUp(t *tes
 	}
 
 	// Act
-	resp, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-		Action: &agentreplv1.UpdateShutdownScheduleRequest_Now{Now: &agentreplv1.UpdateShutdownScheduleNow{
+	resp, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+		Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
 			Reason: drainReasonOperator("emacs"),
 		}},
 	}))
@@ -246,8 +246,8 @@ func TestAScheduledDrainDoesNotWaitOnADetachedSubagentThatHasSettled(t *testing.
 	stream := f.d.WatchDaemonStream()
 
 	// Act: schedule a drain and wait out its deadline.
-	if _, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-		Action: &agentreplv1.UpdateShutdownScheduleRequest_Schedule{Schedule: &agentreplv1.UpdateShutdownScheduleSchedule{
+	if _, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+		Action: &zettelv1.UpdateShutdownScheduleRequest_Schedule{Schedule: &zettelv1.UpdateShutdownScheduleSchedule{
 			AtMs: time.Now().Add(50 * time.Millisecond).UnixMilli(), Reason: drainReasonDeploy(),
 		}},
 	})); err != nil {
@@ -256,7 +256,7 @@ func TestAScheduledDrainDoesNotWaitOnADetachedSubagentThatHasSettled(t *testing.
 
 	// Assert: the drain reaches its announcement rather than standing on the
 	// settled run, and the orderly exit that closes it runs.
-	harness.AwaitView(t, f.d.Ctx(), stream, "shutdown_announced", func(r *agentreplv1.WatchDaemonResponse) bool {
+	harness.AwaitView(t, f.d.Ctx(), stream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetShutdownAnnounced().GetCause().GetScheduledDrain() != nil
 	})
 	if code := f.d.AwaitExit(); code != 0 {
@@ -292,8 +292,8 @@ func TestTheDaemonExitsAfterTheInFlightTurnEndsDuringADrainAndNeverInterruptsThe
 	f.shim.ExpectStartTurn()
 
 	// Act
-	if _, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-		Action: &agentreplv1.UpdateShutdownScheduleRequest_Schedule{Schedule: &agentreplv1.UpdateShutdownScheduleSchedule{
+	if _, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+		Action: &zettelv1.UpdateShutdownScheduleRequest_Schedule{Schedule: &zettelv1.UpdateShutdownScheduleSchedule{
 			AtMs:   time.Now().UnixMilli(),
 			Reason: drainReasonOperator("draining now"),
 		}},
@@ -341,7 +341,7 @@ func TestReloadWebappTriggerPushesWithNoAddress(t *testing.T) {
 	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleWebapp)
 
 	// Assert
-	harness.AwaitView(t, d.Ctx(), host, "reload_webapp", func(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+	harness.AwaitView(t, d.Ctx(), host, "reload_webapp", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 		return r.GetReloadWebapp() != nil
 	})
 	// The staged build succeeds and every other component is current, so the
@@ -374,7 +374,7 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemon)
 
 	// Assert: the announcement names the successor.
-	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *agentreplv1.WatchDaemonResponse) bool {
+	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetShutdownAnnounced() != nil
 	}).GetShutdownAnnounced()
 	if announced.GetCause().GetSelfMergeRollout() == nil {
@@ -399,10 +399,10 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 
 	// Assert: the free workspace transfers, and its watchers see the new
 	// address.
-	harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+	harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 		return r.GetTransferred() != nil
 	})
-	webTransfer := harness.AwaitView(t, d.Ctx(), web, "transferred", func(r *agentreplv1.WatchWebWorkspaceResponse) bool {
+	webTransfer := harness.AwaitView(t, d.Ctx(), web, "transferred", func(r *zettelv1.WatchWebWorkspaceResponse) bool {
 		return r.GetTransferred() != nil
 	}).GetTransferred()
 	if webTransfer.GetAddress() != addr {
@@ -411,7 +411,7 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 
 	// Assert: a per-workspace rpc on the OLD daemon is forwarded to the
 	// successor.
-	oldResp, err := d.PrivateClient().SubmitPrompt(d.Ctx(), connect.NewRequest(&agentreplv1.SubmitPromptRequest{
+	oldResp, err := d.PrivateClient().SubmitPrompt(d.Ctx(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
 		Workspace: f.ws, Said: said("hello"), IdempotencyKey: "k-old", Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT,
 	}))
 	if err != nil {
@@ -425,7 +425,7 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 
 	// Assert: the same rpc on the NEW daemon, before adoption, answers
 	// not_yet_adopted.
-	newResp, err := successor.SubmitPrompt(d.Ctx(), connect.NewRequest(&agentreplv1.SubmitPromptRequest{
+	newResp, err := successor.SubmitPrompt(d.Ctx(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
 		Workspace: f.ws, Said: said("hello"), IdempotencyKey: "k-new-early", Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT,
 	}))
 	if err != nil {
@@ -437,17 +437,17 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 
 	// Act: both participants adopt, together.
 	var wg sync.WaitGroup
-	var hostAdopt *connect.Response[agentreplv1.AdoptHostWorkspaceResponse]
-	var webAdopt *connect.Response[agentreplv1.AdoptWebWorkspaceResponse]
+	var hostAdopt *connect.Response[zettelv1.AdoptHostWorkspaceResponse]
+	var webAdopt *connect.Response[zettelv1.AdoptWebWorkspaceResponse]
 	var hostErr, webErr error
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		hostAdopt, hostErr = successor.AdoptHostWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.AdoptHostWorkspaceRequest{Workspace: f.ws}))
+		hostAdopt, hostErr = successor.AdoptHostWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{Workspace: f.ws}))
 	}()
 	go func() {
 		defer wg.Done()
-		webAdopt, webErr = successor.AdoptWebWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.AdoptWebWorkspaceRequest{Workspace: f.ws}))
+		webAdopt, webErr = successor.AdoptWebWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: f.ws}))
 	}()
 	wg.Wait()
 
@@ -508,7 +508,7 @@ func TestRegistryReadsAcrossTheSuccessorsPromotionAreServed(t *testing.T) {
 	const workspaces = 2
 	selfRepo, d := drainSelfRepoDaemon(t)
 	fixtures := make([]*fixture, workspaces)
-	webs := make([]*harness.Stream[*agentreplv1.WatchWebWorkspaceResponse], workspaces)
+	webs := make([]*harness.Stream[*zettelv1.WatchWebWorkspaceResponse], workspaces)
 	for i := range fixtures {
 		f := drainOpenWorkspace(t, d)
 		f.shim.ExpectStartSession()
@@ -520,7 +520,7 @@ func TestRegistryReadsAcrossTheSuccessorsPromotionAreServed(t *testing.T) {
 	}
 	daemonStream := d.WatchDaemonStream()
 	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemon)
-	addr := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *agentreplv1.WatchDaemonResponse) bool {
+	addr := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetShutdownAnnounced() != nil
 	}).GetShutdownAnnounced().GetAddress()
 	successor := drainDial(addr)
@@ -550,11 +550,11 @@ func TestRegistryReadsAcrossTheSuccessorsPromotionAreServed(t *testing.T) {
 					return
 				default:
 				}
-				if _, err := reader.ClientLog(d.Ctx(), connect.NewRequest(&agentreplv1.ClientLogRequest{
-					Source: &agentreplv1.ClientLogRequest_Workspace{Workspace: f.ws},
-					Record: &agentreplv1.ClientLogRecord{
+				if _, err := reader.ClientLog(d.Ctx(), connect.NewRequest(&zettelv1.ClientLogRequest{
+					Source: &zettelv1.ClientLogRequest_Workspace{Workspace: f.ws},
+					Record: &zettelv1.ClientLogRecord{
 						Site: "0123456789ab", Template: "a test record",
-						Level:     &agentreplv1.ClientLogRecord_Debug{Debug: &agentreplv1.ClientLogLevelDebug{}},
+						Level:     &zettelv1.ClientLogRecord_Debug{Debug: &zettelv1.ClientLogLevelDebug{}},
 						Operation: "integration.promotion-read",
 						Message:   "a registry read across the promotion",
 					},
@@ -566,7 +566,7 @@ func TestRegistryReadsAcrossTheSuccessorsPromotionAreServed(t *testing.T) {
 		}()
 	}
 	for i := range fixtures {
-		harness.AwaitView(t, d.Ctx(), webs[i], "transferred", func(r *agentreplv1.WatchWebWorkspaceResponse) bool {
+		harness.AwaitView(t, d.Ctx(), webs[i], "transferred", func(r *zettelv1.WatchWebWorkspaceResponse) bool {
 			return r.GetTransferred() != nil
 		})
 	}
@@ -605,25 +605,25 @@ func TestRegistryReadsAcrossTheSuccessorsPromotionAreServed(t *testing.T) {
 
 // adoptOutcome is one workspace's two adoption answers.
 type adoptOutcome struct {
-	host    *connect.Response[agentreplv1.AdoptHostWorkspaceResponse]
-	web     *connect.Response[agentreplv1.AdoptWebWorkspaceResponse]
+	host    *connect.Response[zettelv1.AdoptHostWorkspaceResponse]
+	web     *connect.Response[zettelv1.AdoptWebWorkspaceResponse]
 	hostErr error
 	webErr  error
 }
 
 // adoptBothParticipants makes a workspace's host and web adopt calls on the
 // successor together, as Emacs and the reloaded page do, and answers both.
-func adoptBothParticipants(d *harness.Daemon, successor agentreplv1connect.AgentReplClient, ws *workspacev1.WorkspaceRef) adoptOutcome {
+func adoptBothParticipants(d *harness.Daemon, successor zettelv1connect.ZettelClient, ws *workspacev1.WorkspaceRef) adoptOutcome {
 	var o adoptOutcome
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		o.host, o.hostErr = successor.AdoptHostWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.AdoptHostWorkspaceRequest{Workspace: ws}))
+		o.host, o.hostErr = successor.AdoptHostWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{Workspace: ws}))
 	}()
 	go func() {
 		defer wg.Done()
-		o.web, o.webErr = successor.AdoptWebWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.AdoptWebWorkspaceRequest{Workspace: ws}))
+		o.web, o.webErr = successor.AdoptWebWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: ws}))
 	}()
 	wg.Wait()
 	return o
@@ -660,21 +660,21 @@ func TestABusyWorkspaceIsTransferredMidTurnAndItsHeldIntakeDrainsInOrderOnTheSuc
 
 	// Act: hand over while the turn and the shell run.
 	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemon)
-	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *agentreplv1.WatchDaemonResponse) bool {
+	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetShutdownAnnounced() != nil
 	}).GetShutdownAnnounced()
 
 	// Assert: the workspace is transferred with its turn still running.
-	harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+	harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 		return r.GetTransferred() != nil
 	})
 
 	// Act: the participants adopt on the successor.
 	successor := drainDial(announced.GetAddress())
-	if resp, err := successor.AdoptHostWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.AdoptHostWorkspaceRequest{Workspace: f.ws})); err != nil || resp.Msg.GetSuccess() == nil {
+	if resp, err := successor.AdoptHostWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{Workspace: f.ws})); err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("AdoptHostWorkspace = (%v, %v), want a success mid-turn", resp, err)
 	}
-	if resp, err := successor.AdoptWebWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.AdoptWebWorkspaceRequest{Workspace: f.ws})); err != nil || resp.Msg.GetSuccess() == nil {
+	if resp, err := successor.AdoptWebWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: f.ws})); err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("AdoptWebWorkspace = (%v, %v), want a success mid-turn", resp, err)
 	}
 
@@ -734,15 +734,15 @@ func TestARestartAskedOfAMovedWorkspaceIsForwardedToTheSuccessor(t *testing.T) {
 	f.submit("long running work", "k-moved-restart", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT)
 	f.shim.ExpectStartTurn()
 	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemon)
-	harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+	harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 		return r.GetTransferred() != nil
 	})
-	moved := harness.AwaitView(t, d.Ctx(), web, "transferred", func(r *agentreplv1.WatchWebWorkspaceResponse) bool {
+	moved := harness.AwaitView(t, d.Ctx(), web, "transferred", func(r *zettelv1.WatchWebWorkspaceResponse) bool {
 		return r.GetTransferred() != nil
 	}).GetTransferred()
 
 	// Act
-	resp, err := d.PrivateClient().RestartWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.RestartWorkspaceRequest{Workspace: f.ws}))
+	resp, err := d.PrivateClient().RestartWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.RestartWorkspaceRequest{Workspace: f.ws}))
 
 	// Assert
 	if err != nil {
@@ -783,13 +783,13 @@ func TestAnEarlyAdoptionCallDuringATurnAdoptsTheWorkspaceWithoutEndingIt(t *test
 	f.shim.ExpectStartTurn()
 	daemonStream := d.WatchDaemonStream()
 	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemon)
-	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *agentreplv1.WatchDaemonResponse) bool {
+	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetShutdownAnnounced() != nil
 	}).GetShutdownAnnounced()
 	successor := drainDial(announced.GetAddress())
 
 	// Act
-	resp, err := successor.AdoptHostWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.AdoptHostWorkspaceRequest{Workspace: f.ws}))
+	resp, err := successor.AdoptHostWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{Workspace: f.ws}))
 
 	// Assert: the adoption lands mid-turn on the successor's own watch, and
 	// the turn was never ended to make way for it.
@@ -809,7 +809,7 @@ func TestAnEarlyAdoptionCallDuringATurnAdoptsTheWorkspaceWithoutEndingIt(t *test
 // offers it again MID-WORK (ae13c08bf3: a workspace whose detached work runs
 // for hours no longer holds the handover open until it ends); the second
 // offer's adoption lands with the turn still running. The
-// AGENT_REPL_HANDOVER_FACTS_BOUND test knob compresses the facts wait. The
+// ZETTEL_HANDOVER_FACTS_BOUND test knob compresses the facts wait. The
 // holdout is no longer asserted here: the re-offer can land before the
 // cadence's first tick, so whether it is named is a race, and its naming is
 // carry_test.go's (the refused workspace named a holdout).
@@ -820,15 +820,15 @@ func TestALateFactsRefusalIsOfferedAgainMidWork(t *testing.T) {
 	script := selfRepo.TestAllScript()
 	script.SetExitCode(0)
 	script.SetStdout("daemon: passed in 1s\n")
-	selfRepo.DeploysAsAgentRepl()
+	selfRepo.DeploysAsZettel()
 	d := harness.StartDaemon(t, harness.Opts{
 		DurableState: true,
 		// The re-offered workspace may be named a holdout on the cadence at
 		// WARN in the instant before the re-offer lands.
 		ExpectWarnings: []string{"daemon.rollout.handover"},
 		ExtraEnv: []string{
-			"AGENT_REPL_HOLDOUT_WARN_EVERY=25ms",
-			"AGENT_REPL_HANDOVER_FACTS_BOUND=300ms",
+			"ZETTEL_HOLDOUT_WARN_EVERY=25ms",
+			"ZETTEL_HANDOVER_FACTS_BOUND=300ms",
 		},
 		Timeout: harness.HandoverChainTimeout,
 	})
@@ -850,10 +850,10 @@ func TestALateFactsRefusalIsOfferedAgainMidWork(t *testing.T) {
 	daemonStream := d.WatchDaemonStream()
 	// Act: hand over mid-turn; the participants call the successor.
 	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemon)
-	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *agentreplv1.WatchDaemonResponse) bool {
+	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetShutdownAnnounced() != nil
 	}).GetShutdownAnnounced()
-	harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+	harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 		return r.GetTransferred() != nil
 	})
 	successor := drainDial(announced.GetAddress())
@@ -861,11 +861,11 @@ func TestALateFactsRefusalIsOfferedAgainMidWork(t *testing.T) {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		_, _ = successor.AdoptHostWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.AdoptHostWorkspaceRequest{Workspace: f.ws}))
+		_, _ = successor.AdoptHostWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{Workspace: f.ws}))
 	}()
 	go func() {
 		defer wg.Done()
-		_, _ = successor.AdoptWebWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.AdoptWebWorkspaceRequest{Workspace: f.ws}))
+		_, _ = successor.AdoptWebWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: f.ws}))
 	}()
 	wg.Wait()
 
@@ -905,7 +905,7 @@ func TestAHeadlessWorkspaceTransfersWithoutAnyAdoptCall(t *testing.T) {
 
 	// Act
 	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemon)
-	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *agentreplv1.WatchDaemonResponse) bool {
+	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetShutdownAnnounced() != nil
 	}).GetShutdownAnnounced()
 	addr := announced.GetAddress()
@@ -921,7 +921,7 @@ func TestAHeadlessWorkspaceTransfersWithoutAnyAdoptCall(t *testing.T) {
 	// ever having been the subject of AdoptHostWorkspace/AdoptWebWorkspace.
 	awaitAdoptedBySuccessor(t, d, ws, "the successor's adoption of the headless workspace")
 	successor := drainDial(addr)
-	resp, err := successor.SelectWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: ws}))
+	resp, err := successor.SelectWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ws}))
 	if err != nil {
 		t.Fatalf("SelectWorkspace on the successor for a headless workspace = error %v, want a success", err)
 	}
@@ -992,7 +992,7 @@ func TestASessionlessWorkspaceHandedOverDrawsItsFeedWithNoPrompt(t *testing.T) {
 	// Act: an unforced deploy hands the session-less workspace over.
 	f.d.StageDeployBuild(harness.DeployStaleDaemon)
 	deployHandsOver(t, f.d.Ctx(), f.d.Client(), "the incumbent")
-	addr := harness.AwaitView(t, f.d.Ctx(), daemonStream, "shutdown_announced", func(r *agentreplv1.WatchDaemonResponse) bool {
+	addr := harness.AwaitView(t, f.d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetShutdownAnnounced() != nil
 	}).GetShutdownAnnounced().GetAddress()
 	if code := f.d.AwaitExit(); code != 0 {
@@ -1009,8 +1009,8 @@ func TestASessionlessWorkspaceHandedOverDrawsItsFeedWithNoPrompt(t *testing.T) {
 	// Assert: and its feed draws the conversation from the stored history.
 	awaitAdoptedBySuccessor(t, f.d, f.ws, "the successor's adoption of the workspace")
 	successor := drainDial(addr)
-	open := func() (*frontendv1.FeedPage, *agentreplv1.FeedWatchToken) {
-		resp, err := successor.OpenFeed(f.d.Ctx(), connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: f.ws}))
+	open := func() (*frontendv1.FeedPage, *zettelv1.FeedWatchToken) {
+		resp, err := successor.OpenFeed(f.d.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: f.ws}))
 		if err != nil {
 			t.Fatalf("OpenFeed on the successor = error %v, want a page", err)
 		}
@@ -1053,7 +1053,7 @@ func TestAHandoverStartsNoSessionThatWasNotRunning(t *testing.T) {
 	// Act
 	d.StageDeployBuild(harness.DeployStaleDaemon)
 	deployHandsOver(t, d.Ctx(), d.Client(), "the incumbent")
-	addr := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *agentreplv1.WatchDaemonResponse) bool {
+	addr := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetShutdownAnnounced() != nil
 	}).GetShutdownAnnounced().GetAddress()
 	if code := d.AwaitExit(); code != 0 {
@@ -1064,9 +1064,9 @@ func TestAHandoverStartsNoSessionThatWasNotRunning(t *testing.T) {
 	awaitAdoptedBySuccessor(t, d, never, "the successor's adoption of the never-opened workspace")
 
 	successor := drainDial(addr)
-	openOn := func(ws *workspacev1.WorkspaceRef) func() (*frontendv1.FeedPage, *agentreplv1.FeedWatchToken) {
-		return func() (*frontendv1.FeedPage, *agentreplv1.FeedWatchToken) {
-			resp, err := successor.OpenFeed(d.Ctx(), connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ws}))
+	openOn := func(ws *workspacev1.WorkspaceRef) func() (*frontendv1.FeedPage, *zettelv1.FeedWatchToken) {
+		return func() (*frontendv1.FeedPage, *zettelv1.FeedWatchToken) {
+			resp, err := successor.OpenFeed(d.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws}))
 			if err != nil {
 				t.Fatalf("OpenFeed on the successor = error %v, want a page", err)
 			}
@@ -1120,7 +1120,7 @@ func TestAHandoverStartsNoSessionThatWasNotRunning(t *testing.T) {
 // instant the handover was announced is refused with participant_not_expected
 // when it tries to join the rendezvous — verified against
 // AdoptWebWorkspaceParticipantNotExpected
-// (proto/src/agentrepl/v1/endpoint_adopt_web_workspace.proto) and
+// (proto/src/zettel/v1/endpoint_adopt_web_workspace.proto) and
 // rollout.ErrParticipantNotExpected (internal/rollout/adopt.go).
 func TestAdoptWebWorkspaceRefusesParticipantNotExpectedForAClientNotOpenAtAnnouncement(t *testing.T) {
 	t.Parallel()
@@ -1153,7 +1153,7 @@ func TestAdoptWebWorkspaceRefusesParticipantNotExpectedForAClientNotOpenAtAnnoun
 
 	// Act: fire the handover with no web stream ever opened.
 	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemon)
-	harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *agentreplv1.WatchDaemonResponse) bool {
+	harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetShutdownAnnounced() != nil
 	})
 	// THE ANNOUNCEMENT PRECEDES THE MANIFEST. Handover spawns, announces,
@@ -1182,7 +1182,7 @@ func TestAdoptWebWorkspaceRefusesParticipantNotExpectedForAClientNotOpenAtAnnoun
 	// transfer and was answered transferring_away (2026-11-23). The host
 	// stream's transfer notice is still awaited as the edge that the handover
 	// has reached the participants, as every client is told of it.
-	harness.AwaitView(t, d.Ctx(), host, "the host stream's transfer notice", func(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+	harness.AwaitView(t, d.Ctx(), host, "the host stream's transfer notice", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 		return r.GetTransferred() != nil
 	})
 	// The successor itself, at its private address: the incumbent still
@@ -1190,7 +1190,7 @@ func TestAdoptWebWorkspaceRefusesParticipantNotExpectedForAClientNotOpenAtAnnoun
 	successor := d.OtherDaemonClient()
 
 	// Act: the never-open web client attempts to join anyway.
-	resp, err := successor.AdoptWebWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.AdoptWebWorkspaceRequest{Workspace: f.ws}))
+	resp, err := successor.AdoptWebWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: f.ws}))
 
 	// Assert
 	if err != nil {
@@ -1220,7 +1220,7 @@ func TestAdoptWebWorkspaceRefusesParticipantNotExpectedForAClientNotOpenAtAnnoun
 // only its own process's latest value to new subscribers) is therefore EMPTY
 // on a fresh process until something re-announces — and nothing does: there is
 // no boot caller of DrainSchedule()/Current() anywhere in
-// cmd/agent-repld/graph.go (where drainController is built, ~line 385) or
+// cmd/zettel/graph.go (where drainController is built, ~line 385) or
 // internal/boot/sequence.go (which never mentions drain at all). The missing
 // call site is exactly there: after drain.New in graph.go, nothing reads the
 // persisted schedule and forwards it to the Announcer before the server starts
@@ -1231,14 +1231,14 @@ func TestDrainScheduleSurvivesARestartAndTheStandingBannerReappears(t *testing.T
 	// test, and confirm it is standing before the restart.
 	d1 := newDaemon(t, harness.Opts{DurableState: true})
 	stream1 := d1.WatchDaemonStream()
-	if _, err := d1.Client().UpdateShutdownSchedule(d1.Ctx(), connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-		Action: &agentreplv1.UpdateShutdownScheduleRequest_Schedule{Schedule: &agentreplv1.UpdateShutdownScheduleSchedule{
+	if _, err := d1.Client().UpdateShutdownSchedule(d1.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+		Action: &zettelv1.UpdateShutdownScheduleRequest_Schedule{Schedule: &zettelv1.UpdateShutdownScheduleSchedule{
 			AtMs: time.Now().Add(time.Hour).UnixMilli(), Reason: drainReasonDeploy(),
 		}},
 	})); err != nil {
 		t.Fatalf("UpdateShutdownSchedule{schedule} = error %v, want a success", err)
 	}
-	harness.AwaitView(t, d1.Ctx(), stream1, "drain_scheduled", func(r *agentreplv1.WatchDaemonResponse) bool {
+	harness.AwaitView(t, d1.Ctx(), stream1, "drain_scheduled", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetDrainScheduled() != nil
 	})
 	d1.Stop()
@@ -1253,7 +1253,7 @@ func TestDrainScheduleSurvivesARestartAndTheStandingBannerReappears(t *testing.T
 	// expected to time out rather than succeed.
 	probeCtx, cancel := grantedclock.WithBound(d2.Ctx(), 2*time.Second)
 	defer cancel()
-	harness.AwaitView(t, probeCtx, stream2, "drain_scheduled reappearing after a restart", func(r *agentreplv1.WatchDaemonResponse) bool {
+	harness.AwaitView(t, probeCtx, stream2, "drain_scheduled reappearing after a restart", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetDrainScheduled() != nil
 	})
 }
@@ -1263,13 +1263,13 @@ func TestDrainScheduleSurvivesARestartAndTheStandingBannerReappears(t *testing.T
 // ---- drain/rollout helpers (prefixed drain* so they cannot collide) ----
 
 // drainReasonDeploy builds the deploy-tooling drain reason.
-func drainReasonDeploy() *agentreplv1.DrainReason {
-	return &agentreplv1.DrainReason{Kind: &agentreplv1.DrainReason_Deploy{Deploy: &agentreplv1.DrainReasonDeploy{}}}
+func drainReasonDeploy() *zettelv1.DrainReason {
+	return &zettelv1.DrainReason{Kind: &zettelv1.DrainReason_Deploy{Deploy: &zettelv1.DrainReasonDeploy{}}}
 }
 
 // drainReasonOperator builds an operator-supplied drain reason.
-func drainReasonOperator(note string) *agentreplv1.DrainReason {
-	return &agentreplv1.DrainReason{Kind: &agentreplv1.DrainReason_Operator{Operator: &agentreplv1.DrainReasonOperator{Note: note}}}
+func drainReasonOperator(note string) *zettelv1.DrainReason {
+	return &zettelv1.DrainReason{Kind: &zettelv1.DrainReason_Operator{Operator: &zettelv1.DrainReasonOperator{Note: note}}}
 }
 
 // drainOpenWorkspace registers and opens a fresh repository's workspace on an
@@ -1304,12 +1304,12 @@ func drainSelfRepoDaemon(t *testing.T, extraEnv ...string) (*harness.Repo, *harn
 	script := selfRepo.TestAllScript()
 	script.SetExitCode(0)
 	script.SetStdout("daemon: passed in 1s\n")
-	selfRepo.DeploysAsAgentRepl()
+	selfRepo.DeploysAsZettel()
 	d := harness.StartDaemon(t, harness.Opts{
 		DurableState: true,
 		ExtraEnv:     extraEnv,
 		// Every caller of this fixture drives a real self-reload handover
-		// (drainTriggerDeploy): a second real agent-repld boots and adopts
+		// (drainTriggerDeploy): a second real zettel boots and adopts
 		// every workspace within THIS daemon's one context, never a fresh one
 		// of its own, so it gets HandoverChainTimeout rather than the tighter
 		// single-boot default.
@@ -1331,7 +1331,7 @@ var adoptAwaitsParticipantsEnv = rollout.EnvTestAdoptAwaitsParticipants + "=1"
 func drainTriggerDeploy(t *testing.T, d *harness.Daemon, selfRepo *harness.Repo, build harness.DeployBuild) {
 	t.Helper()
 	d.StageDeployBuild(build)
-	path := "modules/app/agent-repl/daemon/cmd/agent-repld/main.go"
+	path := "modules/app/zettel/daemon/cmd/zettel/main.go"
 	// The trigger workspace is CREATED, never merely registered: a merge runs
 	// off the creation job's recorded geometry, and a registered worktree has
 	// none, so a registered one is refused with no_layout_facts and no merge
@@ -1369,8 +1369,8 @@ func drainAwaitAddrFileChange(t *testing.T, d *harness.Daemon, want string) {
 // drainDialPerRequest is drainDial over HTTP/1.1 with keep-alives off: every
 // request dials its own connection, so no connection idles across a daemon's
 // exit.
-func drainDialPerRequest(addr string) agentreplv1connect.AgentReplClient {
-	return agentreplv1connect.NewAgentReplClient(&http.Client{
+func drainDialPerRequest(addr string) zettelv1connect.ZettelClient {
+	return zettelv1connect.NewZettelClient(&http.Client{
 		Transport: &http.Transport{DisableKeepAlives: true},
 	}, "http://"+addr)
 }
@@ -1378,7 +1378,7 @@ func drainDialPerRequest(addr string) agentreplv1connect.AgentReplClient {
 // drainDial builds a raw Connect client against an arbitrary address, for the
 // tests that must reach a handover successor before it is discoverable any
 // other way (its address rides the announcement, never a harness field).
-func drainDial(addr string) agentreplv1connect.AgentReplClient {
+func drainDial(addr string) zettelv1connect.ZettelClient {
 	client := &http.Client{
 		Transport: &http2.Transport{
 			AllowHTTP: true,
@@ -1388,5 +1388,5 @@ func drainDial(addr string) agentreplv1connect.AgentReplClient {
 			},
 		},
 	}
-	return agentreplv1connect.NewAgentReplClient(client, "http://"+addr)
+	return zettelv1connect.NewZettelClient(client, "http://"+addr)
 }

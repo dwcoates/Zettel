@@ -251,7 +251,7 @@ const COMPOSER_OPEN_SUBSTATUSES: Readonly<Record<string, readonly string[]>> =
  *
  * The one way a closing color leaves the composer open is a substatus
  * DECLARED in `render-colors.json#composer_open_substatuses`: today
- * `agent_repl_fault · turn_died` alone (owner ruling, 2026-10-06), whose fault
+ * `zettel_fault · turn_died` alone (owner ruling, 2026-10-06), whose fault
  * the next prompt ends. SUBSTATUS is the substatus arm the footer drew, in the generated
  * spelling, or undefined for an arm with none.
  */

@@ -1,4 +1,4 @@
-// Package workspacefind answers agentrepl.v1.FindWorkspaces: which of the
+// Package workspacefind answers zettel.v1.FindWorkspaces: which of the
 // registry's agent workspaces, open or closed, match a caller's narrowing,
 // most recently active first. It is a pure filter over records the caller has
 // already read, so every narrowing rule is tested without a store.
@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/promptorigin"
-	"agent-repld/internal/wsm"
+	"zettel/internal/prompthandler"
+	"zettel/internal/promptorigin"
+	"zettel/internal/wsm"
 )
 
 // Standing narrows a find to one standing. AnyStanding narrows nothing.

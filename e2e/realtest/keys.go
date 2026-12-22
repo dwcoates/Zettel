@@ -209,7 +209,7 @@ func (c Chord) repeatWhy() string {
 // (the NS defaults, which ~/.config/doom does not override), so `s-}` is
 // Command+Shift+] and `M-2` is Option+2.
 var (
-	// SwitchRight is `s-}`, bound to `agent-repl-switch-right`
+	// SwitchRight is `s-}`, bound to `zettel-workspace-switch-right`
 	// (lisp/keybindings.el).
 	SwitchRight = Chord{
 		Emacs:     "s-}",
@@ -217,7 +217,7 @@ var (
 		Modifiers: []string{"command", "shift"},
 		Why:       "selects the next workspace tab; it changes the selection and nothing else",
 	}
-	// SwitchToSecond is `M-2`, bound to `agent-repl-switch-to-workspace-2`
+	// SwitchToSecond is `M-2`, bound to `zettel-workspace-switch-to-workspace-2`
 	// through the numerals minor-mode map.
 	SwitchToSecond = Chord{
 		Emacs:     "M-2",

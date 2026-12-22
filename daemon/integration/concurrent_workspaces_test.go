@@ -9,8 +9,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // THE CONCURRENCY CASES. Every case here drives several workspaces of one
@@ -94,7 +94,7 @@ func TestConcurrentSubmitsOfOneKeyToDifferentWorkspacesEachStartTheirOwnTurn(t *
 	const n = 4
 	fs := workspacesOnOneDaemon(t, n)
 	type outcome struct {
-		resp *connect.Response[agentreplv1.SubmitPromptResponse]
+		resp *connect.Response[zettelv1.SubmitPromptResponse]
 		err  error
 	}
 	outcomes := make([]outcome, n)
@@ -109,7 +109,7 @@ func TestConcurrentSubmitsOfOneKeyToDifferentWorkspacesEachStartTheirOwnTurn(t *
 			defer done.Done()
 			ready.Done()
 			<-start
-			outcomes[i].resp, outcomes[i].err = f.d.Client().SubmitPrompt(f.d.Ctx(), connect.NewRequest(&agentreplv1.SubmitPromptRequest{
+			outcomes[i].resp, outcomes[i].err = f.d.Client().SubmitPrompt(f.d.Ctx(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
 				Workspace: f.ws, Said: said("the same words"), IdempotencyKey: "k-shared-by-all", Origin: origin,
 			}))
 		}()

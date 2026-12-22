@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // A KEEP-ALIVE RUN'S SPEND IS ITS KEEP-ALIVES' OWN, READ AT EACH ANSWER.

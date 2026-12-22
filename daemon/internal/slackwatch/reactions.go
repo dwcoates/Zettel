@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/hotspotpace"
-	"agent-repld/internal/watcherstore"
+	"zettel/internal/dlog"
+	"zettel/internal/hotspotpace"
+	"zettel/internal/watcherstore"
 )
 
-// THE REACTION INITIATOR (agentrepl.v1 slack_reactions.proto): an emoji the
+// THE REACTION INITIATOR (zettel.v1 slack_reactions.proto): an emoji the
 // watch user types as a `:shortcode:` in their own message, or adds as a
 // reaction onto any message, creates the workspace its binding names. It
 // polls Slack's API through `gns`, because reactions do not travel on a
@@ -293,7 +293,7 @@ func (w *Watcher) fire(ctx context.Context, settings watcherstore.SlackReactionS
 // workspace for the message LINK, with only <NAME> and <PRESCRIPTION> left
 // for the intake to fill.
 func ForkCommand(b watcherstore.SlackReactionBinding, link string) string {
-	cmd := "agent-repld workspace create -repository here -relationship peer -lands-into main -origin-master -context fork -fork here -name <NAME> -prompt <PRESCRIPTION>"
+	cmd := "zettel workspace create -repository here -relationship peer -lands-into main -origin-master -context fork -fork here -name <NAME> -prompt <PRESCRIPTION>"
 	if b.Priority != nil {
 		cmd += " -priority " + b.Priority.Spelled()
 	}

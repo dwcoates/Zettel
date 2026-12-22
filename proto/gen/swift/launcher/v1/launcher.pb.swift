@@ -47,8 +47,8 @@ public nonisolated struct Launcher_V1_PostBannerRequest: Sendable {
   // methods supported on all messages.
 
   /// The banner, as the user sees it. REQUIRED.
-  public var banner: Agentrepl_V1_DesktopBanner {
-    get {_banner ?? Agentrepl_V1_DesktopBanner()}
+  public var banner: Zettel_V1_DesktopBanner {
+    get {_banner ?? Zettel_V1_DesktopBanner()}
     set {_banner = newValue}
   }
   /// Returns true if `banner` has been explicitly set.
@@ -71,7 +71,7 @@ public nonisolated struct Launcher_V1_PostBannerRequest: Sendable {
 
   public init() {}
 
-  fileprivate var _banner: Agentrepl_V1_DesktopBanner? = nil
+  fileprivate var _banner: Zettel_V1_DesktopBanner? = nil
   fileprivate var _daemon: Launcher_V1_PostingDaemon? = nil
 }
 
@@ -98,10 +98,10 @@ public nonisolated struct Launcher_V1_PostBannerResponse: Sendable {
   public var result: Launcher_V1_PostBannerResponse.OneOf_Result? = nil
 
   /// What the platform's notification center did with the banner.
-  public var outcome: Agentrepl_V1_DesktopBannerPostOutcome {
+  public var outcome: Zettel_V1_DesktopBannerPostOutcome {
     get {
       if case .outcome(let v)? = result {return v}
-      return Agentrepl_V1_DesktopBannerPostOutcome()
+      return Zettel_V1_DesktopBannerPostOutcome()
     }
     set {result = .outcome(newValue)}
   }
@@ -120,7 +120,7 @@ public nonisolated struct Launcher_V1_PostBannerResponse: Sendable {
 
   public nonisolated enum OneOf_Result: Equatable, Sendable {
     /// What the platform's notification center did with the banner.
-    case outcome(Agentrepl_V1_DesktopBannerPostOutcome)
+    case outcome(Zettel_V1_DesktopBannerPostOutcome)
     /// The request could not be read as a banner to post, so nothing was
     /// posted.
     case refused(Launcher_V1_PostBannerRefused)
@@ -228,7 +228,7 @@ nonisolated extension Launcher_V1_PostBannerResponse: SwiftProtobuf.Message, Swi
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try {
-        var v: Agentrepl_V1_DesktopBannerPostOutcome?
+        var v: Zettel_V1_DesktopBannerPostOutcome?
         var hadOneofValue = false
         if let current = self.result {
           hadOneofValue = true

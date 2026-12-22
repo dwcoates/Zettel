@@ -76,7 +76,7 @@ func TestRecordsAreStampedWithTheTurnTheirLinksName(t *testing.T) {
 			want: "p1",
 		},
 		{
-			name: "an agent-repl prompt's records name no turn",
+			name: "an zettel prompt's records name no turn",
 			lines: func(t *testing.T) []string {
 				return []string{
 					kaPrompt(t, "p1", "", "pid-1", "hello"),
@@ -86,7 +86,7 @@ func TestRecordsAreStampedWithTheTurnTheirLinksName(t *testing.T) {
 			want: "",
 		},
 		{
-			name: "an agent-repl prompt chained onto an external turn does not inherit it",
+			name: "an zettel prompt chained onto an external turn does not inherit it",
 			lines: func(t *testing.T) []string {
 				return []string{
 					turnExternalPrompt(t, "p1", "", "pid-1", "hello"),

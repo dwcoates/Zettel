@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/seats"
+	"zettel/testrun/internal/seats"
 )
 
 // useVolume is a volume whose Used answers from answers, one per call, the

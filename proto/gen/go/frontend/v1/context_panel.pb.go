@@ -328,7 +328,7 @@ const file_frontend_v1_context_panel_proto_rawDesc = "" +
 	"\bsections\x18\x04 \x03(\v2 .frontend.v1.ContextPanelSectionR\bsections\"@\n" +
 	"\x10ContextPanelItem\x12\x14\n" +
 	"\x05label\x18\x01 \x01(\tR\x05label\x12\x16\n" +
-	"\x06figure\x18\x02 \x01(\tR\x06figureB(Z&agentrepl/proto/frontend/v1;frontendv1b\x06proto3"
+	"\x06figure\x18\x02 \x01(\tR\x06figureB%Z#zettel/proto/frontend/v1;frontendv1b\x06proto3"
 
 var (
 	file_frontend_v1_context_panel_proto_rawDescOnce sync.Once

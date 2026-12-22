@@ -1,4 +1,4 @@
-// logs-reader.go parses, merges, filters, follows, and harvests agent-repl JSONL.
+// logs-reader.go parses, merges, filters, follows, and harvests Zettel JSONL.
 // bin/logs.sh owns path discovery and resolves a --workspace selector; this
 // helper owns record semantics and, for an --all read, enumerates every daemon
 // workspace's logs from the workspace table logs.sh hands it (--workspace-rows).
@@ -172,12 +172,12 @@ type record struct {
 	WorkspaceID  string         `json:"workspace_id"`
 	// WorkspaceName is SYNTHETIC: the daemon's current name for WorkspaceID,
 	// stamped by nameWorkspace as it is handed to its renderer. A record never writes it itself.
-	WorkspaceName      string `json:"workspace_name,omitempty"`
-	AgentReplSessionID string `json:"agent_repl_session_id"`
-	ClaudeSessionID    string `json:"claude_session_id"`
-	RequestID          string `json:"request_id"`
-	ConnectionID       string `json:"connection_id"`
-	PID                *int64 `json:"pid"`
+	WorkspaceName   string `json:"workspace_name,omitempty"`
+	ZettelSessionID string `json:"zettel_session_id"`
+	ClaudeSessionID string `json:"claude_session_id"`
+	RequestID       string `json:"request_id"`
+	ConnectionID    string `json:"connection_id"`
+	PID             *int64 `json:"pid"`
 
 	instant time.Time
 	raw     []byte
@@ -643,7 +643,7 @@ func linkAgedOut(link os.FileInfo, now time.Time) bool {
 // orphanSiblings answers the sibling unique targets an earlier daemon
 // instance minted for this same workspace sink before append-on-restart
 // (logging-contract.md) replaced per-restart minting. Every daemon-owned
-// workspace target is named "agent-repl-<workspaceID>-<runtime>-*.log"
+// workspace target is named "zettel-<workspaceID>-<runtime>-*.log"
 // (daemon/internal/dlog/sink.go createTarget); a workspace bounced across
 // several daemon instances before that fix can carry several such files
 // beside the one the canonical symlink currently names. They are distinct
@@ -657,7 +657,7 @@ func orphanSiblings(selectedSink sink, current string) ([]string, []sinkFinding)
 }
 
 // targetsByID answers every target in DIR named for the sink's workspace and
-// runtime ("agent-repl-<workspaceID>-<runtime>-*.log"), but EXCEPT, sorted.
+// runtime ("zettel-<workspaceID>-<runtime>-*.log"), but EXCEPT, sorted.
 // An empty DIR or workspace ID names none.
 func targetsByID(selectedSink sink, dir, except string) ([]string, []sinkFinding) {
 	if dir == "" || selectedSink.workspaceID == "" {
@@ -670,7 +670,7 @@ func targetsByID(selectedSink sink, dir, except string) ([]string, []sinkFinding
 		}
 		return nil, []sinkFinding{unreadableFinding(selectedSink, dir, err)}
 	}
-	prefix := "agent-repl-" + selectedSink.workspaceID + "-" + selectedSink.runtime + "-"
+	prefix := "zettel-" + selectedSink.workspaceID + "-" + selectedSink.runtime + "-"
 	var orphans []string
 	for _, name := range names {
 		// A sink's targets end ".log" and its warnings twin's ".warn.log":
@@ -1470,7 +1470,7 @@ func compactIdentity(rec record) string {
 		appendString("workspace_id", rec.WorkspaceID)
 		appendString("workspace_dir", rec.WorkspaceDir)
 	}
-	appendString("agent_repl_session_id", rec.AgentReplSessionID)
+	appendString("zettel_session_id", rec.ZettelSessionID)
 	appendString("claude_session_id", rec.ClaudeSessionID)
 	appendString("request_id", rec.RequestID)
 	appendString("connection_id", rec.ConnectionID)
@@ -1512,8 +1512,8 @@ func fieldValue(rec record, name string) string {
 		return rec.WorkspaceID
 	case "workspace_name":
 		return rec.WorkspaceName
-	case "agent_repl_session_id":
-		return rec.AgentReplSessionID
+	case "zettel_session_id":
+		return rec.ZettelSessionID
 	case "claude_session_id":
 		return rec.ClaudeSessionID
 	case "request_id":

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/logging"
+	"zettel/logging"
 
 	"golang.org/x/sys/unix"
 )

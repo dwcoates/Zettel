@@ -2,7 +2,7 @@
 import { createControl } from "../../src/control.js";
 import { describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { SelectAccountResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_select_account_pb";
+import { SelectAccountResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_select_account_pb";
 import {
   TopbarAccountSchema,
   type TopbarAccount,

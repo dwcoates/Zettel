@@ -1,11 +1,11 @@
 // Package workspacesubs tells each WORKSPACE SUBSCRIBER's agent about the
-// edges of the workspaces it follows (agentrepl.v1.SubscribeWorkspace).
+// edges of the workspaces it follows (zettel.v1.SubscribeWorkspace).
 //
 // It observes the lifecycle edges (wsedges.Observer). Each edge is kept in
 // order in memory, and one loop delivers it: it reads the followed
 // workspace's subscribers at delivery time, and submits ONE notice to each
 // whose subscription asks for that event, carrying the followed workspace's
-// status as it then stands (agentrepl.v1.WorkspaceStatus), so a notice can
+// status as it then stands (zettel.v1.WorkspaceStatus), so a notice can
 // never describe a workspace differently from a read.
 //
 // THE NOTICE TAKES THE PATH EVERY UNDER-THE-HOOD REPORT TO AN AGENT TAKES: a
@@ -36,19 +36,19 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/briefprompt"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ghrefs"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/noticeloop"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/untoldnotice"
-	"agent-repld/internal/wsm"
+	"zettel/internal/briefprompt"
+	"zettel/internal/dlog"
+	"zettel/internal/ghrefs"
+	"zettel/internal/ids"
+	"zettel/internal/merge"
+	"zettel/internal/noticeloop"
+	"zettel/internal/prompthandler"
+	"zettel/internal/untoldnotice"
+	"zettel/internal/wsm"
 )
 
 // op is the operation every record of this package carries.
@@ -107,7 +107,7 @@ type Deps struct {
 	Untold Untold
 	// Status answers a workspace's status as an agent reads it
 	// (workspace.Verbs.Status).
-	Status func(ctx context.Context, ws ids.WorkspaceID) (*agentreplv1.WorkspaceStatus, error)
+	Status func(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.WorkspaceStatus, error)
 	// Judging says which landings a parent's one update waits on the deploy
 	// lead's verdict for.
 	Judging Judging
@@ -305,7 +305,7 @@ func (s *Service) tell(ctx context.Context, prompts prompthandler.Submitter, e e
 // notify composes and submits one notice of edge E to SUBSCRIBER, saying first
 // every change of the subscriber's untold notice it supersedes, and records it
 // as the subscriber's untold notice about the workspace.
-func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, sub wsm.WorkspaceSubscription, e edge, status *agentreplv1.WorkspaceStatus, edgeFields dlog.Context) {
+func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, sub wsm.WorkspaceSubscription, e edge, status *zettelv1.WorkspaceStatus, edgeFields dlog.Context) {
 	log := s.deps.Log.Global()
 	subscriber := sub.Subscriber
 	fields := dlog.Merge(edgeFields, dlog.Context{"subscriber": string(subscriber), "parent_follows": sub.ParentFollows})
@@ -334,7 +334,7 @@ func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, s
 // submit composes the notice of SENTENCES, the latest being E's, about the
 // workspace standing STATUS, and submits it to SUBSCRIBER, answering the turn
 // it was submitted as, or the record a failure is written with and why.
-func (s *Service) submit(ctx context.Context, prompts prompthandler.Submitter, sub wsm.WorkspaceSubscription, e edge, sentences []string, status *agentreplv1.WorkspaceStatus) (ids.TurnID, logsite.Message, error) {
+func (s *Service) submit(ctx context.Context, prompts prompthandler.Submitter, sub wsm.WorkspaceSubscription, e edge, sentences []string, status *zettelv1.WorkspaceStatus) (ids.TurnID, logsite.Message, error) {
 	brief, values := BriefNotice, NoticeValues(e.event, e.detail, sentences, status, sub)
 	if sub.ParentFollows && e.event == wsm.WorkspaceEventDeployed && e.detail == "" {
 		brief, values = BriefChildDeployed, map[string]string{"child": status.GetName()}
@@ -372,17 +372,17 @@ func (s *Service) carried(ctx context.Context, subscriber, followed ids.Workspac
 // A PARENT IS TOLD AS THE PARENT (PARENTFOLLOWS): it follows its child without
 // subscribing, coordinates the child's work, and cannot unsubscribe from it --
 // the notices end when the child closes or stops being its child.
-func NoticeValues(event wsm.WorkspaceEvent, detail string, sentences []string, status *agentreplv1.WorkspaceStatus, sub wsm.WorkspaceSubscription) map[string]string {
+func NoticeValues(event wsm.WorkspaceEvent, detail string, sentences []string, status *zettelv1.WorkspaceStatus, sub wsm.WorkspaceSubscription) map[string]string {
 	name := status.GetName()
 	why := "A workspace you subscribed to changed."
-	stop := "Act on it only as far as the work you subscribed for calls for, and otherwise carry on with whatever you were doing. To stop these notices, unsubscribe through `agent-repld workspace unsubscribe`."
+	stop := "Act on it only as far as the work you subscribed for calls for, and otherwise carry on with whatever you were doing. To stop these notices, unsubscribe through `zettel workspace unsubscribe`."
 	switch {
 	case sub.QueueLeadFollows:
 		why = "The merge of `" + name + "`, a member of the merge queue you lead, left the queue without landing; you are told of every eviction from your queue and of nothing else its members do."
 		stop = "Read why it left, as your prescription's section on evictions says, and otherwise carry on with whatever you were doing."
 	case sub.ParentFollows:
 		why = "This is your child workspace `" + name + "`'s one update to you, its conclusion; its later turns, questions and answers are not reported to you."
-		stop = "Act on the conclusion as your own work calls for, and otherwise carry on with whatever you were doing. Only if you drive the child's work turn by turn, follow it continually with `agent-repld workspace subscribe " + name + " -events turn_ended,needs_input`."
+		stop = "Act on the conclusion as your own work calls for, and otherwise carry on with whatever you were doing. Only if you drive the child's work turn by turn, follow it continually with `zettel workspace subscribe " + name + " -events turn_ended,needs_input`."
 	}
 	return map[string]string{
 		"label":  "workspace `" + name + "`: " + labelWords(event, detail),
@@ -456,14 +456,14 @@ func EventSentence(name string, event wsm.WorkspaceEvent, pr wsm.PullRequestKey,
 		return subject + "parked at its cold gate: nothing runs there until the gate is answered."
 	case wsm.WorkspaceEventPullRequest:
 		url := ghrefs.URLOf(pr)
-		return subject + "owns pull request " + url + "; to be told when it merges, follow it with `agent-repld workspace pr-subscribe here -pr " + url + "`."
+		return subject + "owns pull request " + url + "; to be told when it merges, follow it with `zettel workspace pr-subscribe here -pr " + url + "`."
 	}
 	panic(fmt.Sprintf("workspacesubs: undeclared event %d", int(event)))
 }
 
 // StatusWords states a workspace's status in plain words, the sentence a
 // notice carries.
-func StatusWords(status *agentreplv1.WorkspaceStatus) string {
+func StatusWords(status *zettelv1.WorkspaceStatus) string {
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("Its status now: `%s`, on branch `%s`, ", status.GetName(), status.GetBranch()))
 	if into := status.GetMergeTarget().GetWorkspace(); into != nil {
@@ -484,24 +484,24 @@ func StatusWords(status *agentreplv1.WorkspaceStatus) string {
 	return b.String()
 }
 
-func activityWords(a *agentreplv1.WorkspaceStatusActivity) string {
+func activityWords(a *zettelv1.WorkspaceStatusActivity) string {
 	switch arm := a.GetActivity().(type) {
-	case *agentreplv1.WorkspaceStatusActivity_Starting:
+	case *zettelv1.WorkspaceStatusActivity_Starting:
 		return "starting"
-	case *agentreplv1.WorkspaceStatusActivity_Idle:
+	case *zettelv1.WorkspaceStatusActivity_Idle:
 		return "idle"
-	case *agentreplv1.WorkspaceStatusActivity_TurnRunning:
+	case *zettelv1.WorkspaceStatusActivity_TurnRunning:
 		return "running a turn"
-	case *agentreplv1.WorkspaceStatusActivity_NeedsInput:
+	case *zettelv1.WorkspaceStatusActivity_NeedsInput:
 		if arm.NeedsInput.GetPermission() != nil {
 			return "waiting on the user's permission"
 		}
 		return "waiting on the user's answer to a question"
-	case *agentreplv1.WorkspaceStatusActivity_Merging:
+	case *zettelv1.WorkspaceStatusActivity_Merging:
 		return "merging"
-	case *agentreplv1.WorkspaceStatusActivity_ColdGate:
+	case *zettelv1.WorkspaceStatusActivity_ColdGate:
 		return "parked at its cold gate"
-	case *agentreplv1.WorkspaceStatusActivity_Fault:
+	case *zettelv1.WorkspaceStatusActivity_Fault:
 		return "faulted (" + arm.Fault.GetDescription() + ")"
 	}
 	panic(fmt.Sprintf("workspacesubs: undeclared activity %T", a.GetActivity()))
@@ -518,27 +518,27 @@ func edgeFields(e edge) dlog.Context {
 	return fields
 }
 
-// EventProto is E's contract spelling (agentrepl.v1.WorkspaceNoticeEvent).
+// EventProto is E's contract spelling (zettel.v1.WorkspaceNoticeEvent).
 // An event with none is a store event added without its contract arm, and
 // fails hard.
-func EventProto(e wsm.WorkspaceEvent) agentreplv1.WorkspaceNoticeEvent {
+func EventProto(e wsm.WorkspaceEvent) zettelv1.WorkspaceNoticeEvent {
 	switch e {
 	case wsm.WorkspaceEventTurnStarted:
-		return agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_TURN_STARTED
+		return zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_TURN_STARTED
 	case wsm.WorkspaceEventTurnEnded:
-		return agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_TURN_ENDED
+		return zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_TURN_ENDED
 	case wsm.WorkspaceEventNeedsInput:
-		return agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_NEEDS_INPUT
+		return zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_NEEDS_INPUT
 	case wsm.WorkspaceEventFinished:
-		return agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_FINISHED
+		return zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_FINISHED
 	case wsm.WorkspaceEventPullRequest:
-		return agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_PULL_REQUEST
+		return zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_PULL_REQUEST
 	case wsm.WorkspaceEventDeployed:
-		return agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED
+		return zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED
 	case wsm.WorkspaceEventEvicted:
-		return agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_EVICTED
+		return zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_EVICTED
 	case wsm.WorkspaceEventColdGated:
-		return agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_COLD_GATED
+		return zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_COLD_GATED
 	}
 	panic(fmt.Sprintf("workspacesubs: event %d has no contract spelling", int(e)))
 }
@@ -548,14 +548,14 @@ func EventProto(e wsm.WorkspaceEvent) agentreplv1.WorkspaceNoticeEvent {
 // its events. A request's validation refused an unspecified or undeclared
 // one, so an event with no store event is a contract arm added without its
 // mapping, and fails hard.
-func EventsOf(events []agentreplv1.WorkspaceNoticeEvent) wsm.WorkspaceEvents {
+func EventsOf(events []zettelv1.WorkspaceNoticeEvent) wsm.WorkspaceEvents {
 	if len(events) == 0 {
 		return wsm.LifecycleWorkspaceEvents()
 	}
 	set := wsm.WorkspaceEvents(0)
 	var out []wsm.WorkspaceEvent
 	for _, e := range events {
-		if e == agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_LIFECYCLE {
+		if e == zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_LIFECYCLE {
 			set |= wsm.LifecycleWorkspaceEvents()
 			continue
 		}
@@ -569,8 +569,8 @@ func EventsOf(events []agentreplv1.WorkspaceNoticeEvent) wsm.WorkspaceEvents {
 }
 
 // storeEvents is EventProto inverted, so the two spellings have one mapping.
-var storeEvents = func() map[agentreplv1.WorkspaceNoticeEvent]wsm.WorkspaceEvent {
-	out := map[agentreplv1.WorkspaceNoticeEvent]wsm.WorkspaceEvent{}
+var storeEvents = func() map[zettelv1.WorkspaceNoticeEvent]wsm.WorkspaceEvent {
+	out := map[zettelv1.WorkspaceNoticeEvent]wsm.WorkspaceEvent{}
 	for _, e := range wsm.AllWorkspaceEvents().Members() {
 		out[EventProto(e)] = e
 	}

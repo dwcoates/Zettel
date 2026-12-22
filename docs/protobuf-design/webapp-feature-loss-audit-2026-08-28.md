@@ -5,7 +5,7 @@
 1. Read every `.proto` under `proto/src/frontend/v1/` in full (agents_panel,
    context_panel, daemon_hold, failure, feed, footer, help_panel, mcp_panel,
    sidebar, status_panel, todos_panel, topbar — 4,715 lines), plus every
-   `agentrepl/v1` endpoint the webapp calls and the `service.proto` rpc list
+   `zettel/v1` endpoint the webapp calls and the `service.proto` rpc list
    (39 rpcs), plus `conversation/v1/user.proto`, `api.proto` (ModelOption),
    and `workspace/v1/workspace.proto`.
 2. Read `docs/protobuf-design/digests/webapp.md` in full (876 lines) and
@@ -73,7 +73,7 @@ listed in the closing coverage section.
   `webapp/src/status.ts:75` (`/status` prints the mode).
 - **What is missing**: `TopbarView` has title, session line, model selector,
   connectivity, warnings, token breakdown — no permission-mode element; the
-  agentrepl service has `SetModel` but **no SetPermissionMode** (only
+  zettel service has `SetModel` but **no SetPermissionMode** (only
   `shim/v1/endpoint_set_session_permission_mode.proto`, which the webapp
   cannot call), and no view carries the mode in force. The record disposes of
   `/permissions` as a dropped PANEL and mentions permission mode only as a
@@ -90,7 +90,7 @@ listed in the closing coverage section.
   `webapp/src/main.ts:2401-2413,2522-2580`, `webapp/src/status.ts:66-75`.
 - **What is missing**: nothing in `frontend.v1` carries an account, an email
   or a config root (`config_dir` exists only on
-  `agentrepl.v1.HostVendorClaude`, inside Emacs's `WatchHostWorkspace`, which
+  `zettel.v1.HostVendorClaude`, inside Emacs's `WatchHostWorkspace`, which
   is explicitly not the webapp's stream), and there is no verb to switch or
   re-auth an account. Grep of the whole design record for "account switch",
   "email", "CLAUDE_CONFIG" returns nothing about this surface.
@@ -106,7 +106,7 @@ listed in the closing coverage section.
   `webapp/src/login-terminal.ts:59-136` (raw byte in/out, resize),
   `webapp/src/main.ts:2465-2492`.
 - **What is missing**: no bidirectional byte stream and no login verb anywhere
-  in `agentrepl.v1`; `frontend.v1` has no terminal component. The record
+  in `zettel.v1`; `frontend.v1` has no terminal component. The record
   classifies `/login` only as a NO-PANEL "act/flow command"
   (`figma-to-idl-redesign.md:358-360`), which disposes of the *panel*, not of
   the existing pty surface.
@@ -157,7 +157,7 @@ listed in the closing coverage section.
   (`webapp/src/frontend-proto.ts:1664`).
 - **What is missing**: `frontend/v1/sidebar.proto` *draws* the task grouping
   (`RosterTaskSection`, `RosterTaskSectionHeader`, `RosterTaskDone`) but the
-  agentrepl service has no task verb at all — the sidebar section is
+  zettel service has no task verb at all — the sidebar section is
   `CreateWorkspace / Open / Close / Merge / Restart / Kill / Nuke / Select`.
   The record deletes the daemon→Emacs command loop (`ReportHostAction` never
   exists) and moves fold/grouping preferences webview-local; it never

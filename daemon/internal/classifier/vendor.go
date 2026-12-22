@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/envc"
-	"agent-repld/internal/headless"
-	"agent-repld/internal/prompts"
+	"zettel/internal/envc"
+	"zettel/internal/headless"
+	"zettel/internal/prompts"
 )
 
 // BriefRouting is the routing question's brief, read from the prompts
@@ -37,7 +37,7 @@ const (
 )
 
 // VendorSite is the guard site name the classifier's run asks under. It is the
-// literal AGENTS.md names for AGENT_REPL_FORBID_VENDOR_CALLS.
+// literal AGENTS.md names for ZETTEL_FORBID_VENDOR_CALLS.
 const VendorSite = "classifier"
 
 // RunTimeout bounds one classification. The prompt queue holds an incoming

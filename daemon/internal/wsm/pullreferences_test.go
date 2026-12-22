@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/pullrefs"
+	"zettel/internal/pullrefs"
 )
 
 var (

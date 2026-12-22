@@ -8,9 +8,9 @@ import (
 	"slices"
 	"testing"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/wsm"
 )
 
 // forgettableRepository registers a repository of its own at a fresh main

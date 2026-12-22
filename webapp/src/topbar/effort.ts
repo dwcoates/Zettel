@@ -17,7 +17,7 @@
  */
 import {
   SetEffortResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_effort_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_set_effort_pb";
 import type {
   TopbarEffortOption,
   TopbarEffortSelector,

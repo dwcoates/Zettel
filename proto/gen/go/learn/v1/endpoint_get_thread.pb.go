@@ -399,7 +399,7 @@ const file_learn_v1_endpoint_get_thread_proto_rawDesc = "" +
 	"\x04kind\"\x19\n" +
 	"\x17GetThreadStorageFailure\"/\n" +
 	"\x17GetThreadInvalidRequest\x12\x14\n" +
-	"\x05field\x18\x01 \x01(\tR\x05fieldB\"Z agentrepl/proto/learn/v1;learnv1b\x06proto3"
+	"\x05field\x18\x01 \x01(\tR\x05fieldB\x1fZ\x1dzettel/proto/learn/v1;learnv1b\x06proto3"
 
 var (
 	file_learn_v1_endpoint_get_thread_proto_rawDescOnce sync.Once

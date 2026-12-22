@@ -5,14 +5,14 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/feedorder"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/feedorder"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // THE DOOR'S FEED HALF: a turn the prompt queue's door closed has exactly one

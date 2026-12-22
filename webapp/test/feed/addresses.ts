@@ -27,7 +27,7 @@ export function receivedFrom(name: string): FeedAgentPromptAddress {
   });
 }
 
-/** A prompt another agent-repl workspace NAME's agent sent, through the agent API. */
+/** A prompt another Zettel workspace NAME's agent sent, through the agent API. */
 export function receivedFromWorkspace(name: string): FeedAgentPromptAddress {
   return create(FeedAgentPromptAddressSchema, {
     name: { text: name },
@@ -38,7 +38,7 @@ export function receivedFromWorkspace(name: string): FeedAgentPromptAddress {
   });
 }
 
-/** A send that reached the agent-repl workspace NAME, in another session. */
+/** A send that reached the Zettel workspace NAME, in another session. */
 export function sentToWorkspace(name: string): FeedAgentPromptAddress {
   return create(FeedAgentPromptAddressSchema, {
     name: { text: name },

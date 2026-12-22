@@ -4,7 +4,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   OpenExternalResponseSchema,
   type OpenExternalRequest,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_open_external_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
 import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { scriptedAppContext } from "../../rpc/app-context.js";
 import {

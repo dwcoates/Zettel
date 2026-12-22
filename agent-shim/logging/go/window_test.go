@@ -1,12 +1,12 @@
 package logging
 
 import (
-	"agentrepl/logging/logsite"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+	"zettel/logging/logsite"
 )
 
 // windowFixturePath is the cross-language level window contract.

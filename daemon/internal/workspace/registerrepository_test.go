@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/wsm"
+	"zettel/internal/wsm"
 )
 
 // repoFile writes a FILE inside a directory and answers its path. It is the

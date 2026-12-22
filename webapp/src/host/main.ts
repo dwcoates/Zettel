@@ -5,9 +5,9 @@
  * (main.ts), so the page arrives with the workspace page's shell markup; it
  * clears it and marks the root, which is what its stylesheet keys on.
  *
- * Emacs reaches it through `window.agentReplHost` (lisp/webhost.el). A call
+ * Emacs reaches it through `window.zettelHost` (lisp/webhost.el). A call
  * Emacs makes before it has started is queued on
- * `window.__agentReplHostPending` by the call's own script, and run here, in
+ * `window.__zettelHostPending` by the call's own script, and run here, in
  * order, the moment it starts: its code arrives by a dynamic import, so no
  * call may depend on timing.
  *
@@ -30,13 +30,13 @@ type PendingCall = (host: Host) => unknown;
 
 declare global {
   interface Window {
-    agentReplHost?: Host;
-    __agentReplHostPending?: PendingCall[];
+    zettelHost?: Host;
+    __zettelHostPending?: PendingCall[];
   }
 }
 
 /** The class the host page's root wears. */
-export const HOST_ROOT_CLASS = "agent-repl-host";
+export const HOST_ROOT_CLASS = "zettel-workspace-host";
 
 /** What the start may have injected, for a suite that is not about the services. */
 export interface StartHostDeps {
@@ -88,9 +88,9 @@ export function startHost(doc: Document, win: Window, deps: StartHostDeps): Host
   // services installed: 2026-10-31. The logger is now the runtime's, made
   // before the host's code loaded.)
   (deps.startServices ?? startWebhostServices)(doc, win, host, runtime, { gate, load, topbar, login });
-  win.agentReplHost = host;
-  const pending = win.__agentReplHostPending;
-  delete win.__agentReplHostPending;
+  win.zettelHost = host;
+  const pending = win.__zettelHostPending;
+  delete win.__zettelHostPending;
   runQueuedCalls(pending, host);
   return host;
 }

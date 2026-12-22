@@ -3,7 +3,7 @@ package daemonaddr
 import (
 	"fmt"
 
-	"agent-repld/internal/recordlock"
+	"zettel/internal/recordlock"
 )
 
 // THE BOOT CLAIM AND THE SERVING LOCK ARE RECORD LOCKS (recordlock), held by

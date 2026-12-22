@@ -65,12 +65,12 @@ const progressReporter = {
 
 // COVERAGE, IN A COVERAGE RUN ONLY. e2e/kit/stack/webapplayer_server.go hands this
 // driver a directory of its own under the run's coverage root when the run
-// collects coverage (AGENT_REPL_E2E_COVERAGE); unset, nothing here changes
+// collects coverage (ZETTEL_E2E_COVERAGE); unset, nothing here changes
 // the run. vitest with watch off writes each run's coverage-final.json over
 // the last and clears its results, so each run's report is moved aside under
 // its own name (keepCoverage) for testrun's baseline to merge with the
 // webapp's other tiers.
-const COVERAGE_DIR = process.env.AGENT_REPL_WEBAPP_LAYER_COVERAGE;
+const COVERAGE_DIR = process.env.ZETTEL_WEBAPP_LAYER_COVERAGE;
 // ISOLATED, TOO: the istanbul provider snapshots and resets each module's
 // counters at the end of every file, and un-isolated a module the warm-up
 // loaded reports nothing for any later file (vitest.config.ts's coverage

@@ -2,7 +2,7 @@
 // it.
 //
 // THE PROMPT IS NOT A TURN. While words of a final response are highlighted
-// (agentrepl.v1.SelectResponseText), the prompt the user sends asks for that
+// (zettel.v1.SelectResponseText), the prompt the user sends asks for that
 // response rewritten to answer it: the daemon composes the revision brief
 // ahead of what the user said, asks the workspace's shim to run it on a side
 // query (shim.v1.ReviseResponse), and the revised prose lands as the
@@ -28,7 +28,7 @@
 // when it drains, both under the lane's own lock, so a lane started just as
 // another drained can never have its raise undone by the old lane's lower.
 //
-// A TURN STOP STOPS A WORKSPACE'S REVISIONS (agentrepl.v1.InterruptTurn):
+// A TURN STOP STOPS A WORKSPACE'S REVISIONS (zettel.v1.InterruptTurn):
 // Stop cancels the running one and drops every one queued behind it, and each
 // stopped response's revision state is cleared, so the response stands as it
 // was. The running revision's own outcome is written under the same lock Stop
@@ -43,17 +43,17 @@ import (
 	"sync"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/prompts"
+	"zettel/internal/resolve/feed"
+	"zettel/internal/shimclient"
+	"zettel/internal/wsm"
 )
 
 // Bound is how long one ReviseResponse call may take: just over twice its

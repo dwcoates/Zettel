@@ -7,9 +7,9 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	newsdigestv1 "agentrepl/proto/newsdigest/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	newsdigestv1 "zettel/proto/newsdigest/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // fullDigest is a digest with every part of the overlay set.
@@ -35,7 +35,7 @@ func fullDigest() *newsdigestv1.DigestOverlay {
 			Period: &newsdigestv1.DigestPeriod{FromMs: 1, ToMs: 2},
 		},
 		Sections: []*newsdigestv1.DigestSection{{
-			Heading: &newsdigestv1.DigestSectionHeading{Text: "Affects the agent-repl backend"},
+			Heading: &newsdigestv1.DigestSectionHeading{Text: "Affects the zettel backend"},
 			Kind:    &newsdigestv1.DigestSectionKind{Kind: &newsdigestv1.DigestSectionKind_Backend{Backend: &newsdigestv1.DigestKindBackend{}}},
 			Items:   []*newsdigestv1.DigestItem{item},
 		}},
@@ -135,7 +135,7 @@ func TestStandingToFrontend(t *testing.T) {
 
 func TestDismissToService(t *testing.T) {
 	// Arrange
-	req := &agentreplv1.DismissNewsDigestRequest{Id: &frontendv1.NewsDigestId{Value: "d1"}}
+	req := &zettelv1.DismissNewsDigestRequest{Id: &frontendv1.NewsDigestId{Value: "d1"}}
 	// Act
 	got := dismissToService(req)
 	// Assert
@@ -187,21 +187,21 @@ func TestRefreshToFrontend(t *testing.T) {
 	tests := []struct {
 		name    string
 		resp    *newsdigestv1.RefreshDigestResponse
-		check   func(*agentreplv1.RefreshNewsDigestResponse) bool
+		check   func(*zettelv1.RefreshNewsDigestResponse) bool
 		wantErr string
 	}{
 		{name: "a digest was made", resp: success(&newsdigestv1.RefreshDigestSuccess{Produced: &newsdigestv1.RefreshDigestSuccess_Shown{Shown: &newsdigestv1.RefreshDigestShown{Items: 4}}}),
-			check: func(r *agentreplv1.RefreshNewsDigestResponse) bool { return r.GetSuccess().GetShown().GetItems() == 4 }},
+			check: func(r *zettelv1.RefreshNewsDigestResponse) bool { return r.GetSuccess().GetShown().GetItems() == 4 }},
 		{name: "nothing was new", resp: success(&newsdigestv1.RefreshDigestSuccess{Produced: &newsdigestv1.RefreshDigestSuccess_NothingNew{NothingNew: &newsdigestv1.RefreshDigestNothingNew{}}}),
-			check: func(r *agentreplv1.RefreshNewsDigestResponse) bool { return r.GetSuccess().GetNothingNew() != nil }},
+			check: func(r *zettelv1.RefreshNewsDigestResponse) bool { return r.GetSuccess().GetNothingNew() != nil }},
 		{name: "a run is in progress", resp: failure(&newsdigestv1.RefreshDigestError{Cause: &newsdigestv1.RefreshDigestError_AlreadyRunning{AlreadyRunning: &newsdigestv1.RefreshDigestAlreadyRunning{}}}),
-			check: func(r *agentreplv1.RefreshNewsDigestResponse) bool { return r.GetError().GetAlreadyRunning() != nil }},
+			check: func(r *zettelv1.RefreshNewsDigestResponse) bool { return r.GetError().GetAlreadyRunning() != nil }},
 		{name: "the model failed", resp: failure(&newsdigestv1.RefreshDigestError{Cause: &newsdigestv1.RefreshDigestError_ModelFailed{ModelFailed: &newsdigestv1.RefreshDigestModelFailed{Reason: "timeout"}}}),
-			check: func(r *agentreplv1.RefreshNewsDigestResponse) bool {
+			check: func(r *zettelv1.RefreshNewsDigestResponse) bool {
 				return r.GetError().GetModelFailed().GetReason() == "timeout"
 			}},
 		{name: "no source was read", resp: failure(&newsdigestv1.RefreshDigestError{Cause: &newsdigestv1.RefreshDigestError_NoSourceRead{NoSourceRead: &newsdigestv1.RefreshDigestNoSourceRead{}}}),
-			check: func(r *agentreplv1.RefreshNewsDigestResponse) bool { return r.GetError().GetNoSourceRead() != nil }},
+			check: func(r *zettelv1.RefreshNewsDigestResponse) bool { return r.GetError().GetNoSourceRead() != nil }},
 		{name: "the service's own failure is a failure, not an answer", resp: failure(&newsdigestv1.RefreshDigestError{Cause: &newsdigestv1.RefreshDigestError_Failed{Failed: &newsdigestv1.RefreshDigestFailed{Reason: "locked"}}}), wantErr: "locked"},
 		{name: "a success naming no product is refused", resp: success(&newsdigestv1.RefreshDigestSuccess{}), wantErr: "no product"},
 		{name: "an answer naming nothing is refused", resp: &newsdigestv1.RefreshDigestResponse{}, wantErr: "no outcome"},

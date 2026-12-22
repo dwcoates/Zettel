@@ -131,7 +131,7 @@ that is trivially 0".
   projection for it.
   - Before this, a backlogged parked workspace counted UP from the hide, and its
     row drew `severed` once the hide dropped its participants (seen on
-    `metrics-o11y` and `agent-repl-test-governor`, 2026-10-17 20:11).
+    `metrics-o11y` and `zettel-test-governor`, 2026-10-17 20:11).
 - The keeper now records the STANDING GATE'S OWN LAPSE on a backlogged or closed
   row (`cachelapse.gateLapse`, from `workspace.Fleet.StandingColdGate`).
   - It is when the conversation went cold: a cache lifetime after the last

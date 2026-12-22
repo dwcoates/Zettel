@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/slacklink"
-	"agent-repld/internal/sqlrows"
-	"agent-repld/internal/watchkeys"
+	"zettel/internal/dlog"
+	"zettel/internal/slacklink"
+	"zettel/internal/sqlrows"
+	"zettel/internal/watchkeys"
 )
 
 // This file is the durable half of SLACK-THREAD SUBSCRIPTIONS
@@ -462,10 +462,10 @@ func CarriesNonce(text string, nonces []string) bool {
 func slackNonceMark(nonce string) string { return "ref " + nonce }
 
 // SlackPostFooter is the footer every post the Watcher makes for a
-// subscription ends with: an italic line naming agent-repl, the workspace and
+// subscription ends with: an italic line naming Zettel, the workspace and
 // the post's nonce, which CarriesNonce recognizes.
 func SlackPostFooter(workspace, nonce string) string {
-	return fmt.Sprintf("_via agent-repl · `%s` · %s_", workspace, slackNonceMark(nonce))
+	return fmt.Sprintf("_via zettel · `%s` · %s_", workspace, slackNonceMark(nonce))
 }
 
 // RecordSlackThreadStreamFailure records that a read of THREAD for

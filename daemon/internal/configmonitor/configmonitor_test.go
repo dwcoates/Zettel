@@ -8,25 +8,25 @@ import (
 	"sync"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/briefprompt"
-	"agent-repld/internal/briefprompt/briefprompttest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/usersetup"
-	"agent-repld/internal/wsm"
+	"zettel/internal/briefprompt"
+	"zettel/internal/briefprompt/briefprompttest"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
+	"zettel/internal/prompthandler"
+	"zettel/internal/usersetup"
+	"zettel/internal/wsm"
 )
 
 const ws = ids.WorkspaceID("ws-1")
 
 // slack is a feature every delivery test reports.
-func slack() *agentreplv1.UnconfiguredFeature {
-	return &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_SlackTeam{
-		SlackTeam: &agentreplv1.UnconfiguredSlackTeam{Subdomain: "acme"},
+func slack() *zettelv1.UnconfiguredFeature {
+	return &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_SlackTeam{
+		SlackTeam: &zettelv1.UnconfiguredSlackTeam{Subdomain: "acme"},
 	}}
 }
 
@@ -138,7 +138,7 @@ func newFixture() *fixture {
 }
 
 // deliverNow runs one meeting through the delivery path synchronously.
-func (f *fixture) deliverNow(t *testing.T, feature *agentreplv1.UnconfiguredFeature) {
+func (f *fixture) deliverNow(t *testing.T, feature *zettelv1.UnconfiguredFeature) {
 	t.Helper()
 	d, err := Describe(feature)
 	if err != nil {
@@ -169,30 +169,30 @@ func (f *fixture) record(t *testing.T, level, message string) dlog.Record {
 func TestDescribeNamesEveryFeature(t *testing.T) {
 	tests := []struct {
 		name     string
-		feature  *agentreplv1.UnconfiguredFeature
+		feature  *zettelv1.UnconfiguredFeature
 		key      string
 		mentions string
 		setupRow string
 	}{
-		{name: "persistent wifi hotspot", key: "persistent_wifi_hotspot", mentions: "AGENT_REPL_PERSISTENT_WIFI_HOTSPOT", setupRow: "`AGENT_REPL_PERSISTENT_WIFI_HOTSPOT`",
-			feature: &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_PersistentWifiHotspot{PersistentWifiHotspot: &agentreplv1.UnconfiguredPersistentWifiHotspot{}}}},
+		{name: "persistent wifi hotspot", key: "persistent_wifi_hotspot", mentions: "ZETTEL_PERSISTENT_WIFI_HOTSPOT", setupRow: "`ZETTEL_PERSISTENT_WIFI_HOTSPOT`",
+			feature: &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_PersistentWifiHotspot{PersistentWifiHotspot: &zettelv1.UnconfiguredPersistentWifiHotspot{}}}},
 		{name: "pmset sudo grant", key: "pmset_sudo_grant", mentions: "a password is required", setupRow: "A passwordless `sudo` grant for `pmset`",
-			feature: &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_PmsetSudoGrant{PmsetSudoGrant: &agentreplv1.UnconfiguredPmsetSudoGrant{Refusal: "a password is required"}}}},
+			feature: &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_PmsetSudoGrant{PmsetSudoGrant: &zettelv1.UnconfiguredPmsetSudoGrant{Refusal: "a password is required"}}}},
 		{name: "chrome profile", key: "chrome_profile", mentions: "a@example.com", setupRow: "A Chrome profile per account",
-			feature: &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_ChromeProfile{ChromeProfile: &agentreplv1.UnconfiguredChromeProfile{AccountEmail: "a@example.com"}}}},
-		{name: "slack team", key: "slack_team", mentions: "acme.slack.com", setupRow: "`AGENT_REPL_SLACK_TEAMS`", feature: slack()},
-		{name: "github owner", key: "github_owner", mentions: "/home/u/.claude", setupRow: "`AGENT_REPL_GITHUB_OWNERS`",
-			feature: &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_GithubOwner{GithubOwner: &agentreplv1.UnconfiguredGithubOwner{ConfigDir: "/home/u/.claude"}}}},
+			feature: &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_ChromeProfile{ChromeProfile: &zettelv1.UnconfiguredChromeProfile{AccountEmail: "a@example.com"}}}},
+		{name: "slack team", key: "slack_team", mentions: "acme.slack.com", setupRow: "`ZETTEL_SLACK_TEAMS`", feature: slack()},
+		{name: "github owner", key: "github_owner", mentions: "/home/u/.claude", setupRow: "`ZETTEL_GITHUB_OWNERS`",
+			feature: &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_GithubOwner{GithubOwner: &zettelv1.UnconfiguredGithubOwner{ConfigDir: "/home/u/.claude"}}}},
 		{name: "multi repo root", key: "multi_repo_root", mentions: "SPC TAB O", setupRow: "`MULTI_REPO_ROOT`",
-			feature: &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_MultiRepoRoot{MultiRepoRoot: &agentreplv1.UnconfiguredMultiRepoRoot{Refused: "SPC TAB O"}}}},
-		{name: "chesscom features", key: "chesscom_features", mentions: "the chess board of agent-a", setupRow: "`AGENT_REPL_CHESSCOM`",
-			feature: &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_ChesscomFeatures{ChesscomFeatures: &agentreplv1.UnconfiguredChesscomFeatures{Refused: "the chess board of agent-a"}}}},
-		{name: "slack features", key: "slack_features", mentions: "following a Slack thread", setupRow: "`AGENT_REPL_SLACK`",
-			feature: &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_SlackFeatures{SlackFeatures: &agentreplv1.UnconfiguredSlackFeatures{Refused: "following a Slack thread"}}}},
+			feature: &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_MultiRepoRoot{MultiRepoRoot: &zettelv1.UnconfiguredMultiRepoRoot{Refused: "SPC TAB O"}}}},
+		{name: "chesscom features", key: "chesscom_features", mentions: "the chess board of agent-a", setupRow: "`ZETTEL_CHESSCOM`",
+			feature: &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_ChesscomFeatures{ChesscomFeatures: &zettelv1.UnconfiguredChesscomFeatures{Refused: "the chess board of agent-a"}}}},
+		{name: "slack features", key: "slack_features", mentions: "following a Slack thread", setupRow: "`ZETTEL_SLACK`",
+			feature: &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_SlackFeatures{SlackFeatures: &zettelv1.UnconfiguredSlackFeatures{Refused: "following a Slack thread"}}}},
 		{name: "notification permission", key: "notification_permission", mentions: "Zettel", setupRow: "Zettel's notification permission",
-			feature: &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_NotificationPermission{NotificationPermission: &agentreplv1.UnconfiguredNotificationPermission{}}}},
+			feature: &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_NotificationPermission{NotificationPermission: &zettelv1.UnconfiguredNotificationPermission{}}}},
 		{name: "focus allowance", key: "focus_allowance", mentions: "Work", setupRow: "Zettel's notification permission",
-			feature: &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_FocusAllowance{FocusAllowance: &agentreplv1.UnconfiguredFocusAllowance{Focus: "Work"}}}},
+			feature: &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_FocusAllowance{FocusAllowance: &zettelv1.UnconfiguredFocusAllowance{Focus: "Work"}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -216,27 +216,27 @@ func TestDescribeNamesEveryFeature(t *testing.T) {
 func TestDescribeRefusesAFeatureItCannotName(t *testing.T) {
 	tests := []struct {
 		name    string
-		feature *agentreplv1.UnconfiguredFeature
+		feature *zettelv1.UnconfiguredFeature
 		want    error
 	}{
 		{name: "no feature at all", feature: nil, want: ErrUnknownFeature},
-		{name: "a feature with no arm set", feature: &agentreplv1.UnconfiguredFeature{}, want: ErrUnknownFeature},
+		{name: "a feature with no arm set", feature: &zettelv1.UnconfiguredFeature{}, want: ErrUnknownFeature},
 		{name: "a pmset grant naming no refusal", want: ErrMissingDetail,
-			feature: &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_PmsetSudoGrant{PmsetSudoGrant: &agentreplv1.UnconfiguredPmsetSudoGrant{}}}},
+			feature: &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_PmsetSudoGrant{PmsetSudoGrant: &zettelv1.UnconfiguredPmsetSudoGrant{}}}},
 		{name: "a chrome profile naming no email", want: ErrMissingDetail,
-			feature: &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_ChromeProfile{ChromeProfile: &agentreplv1.UnconfiguredChromeProfile{}}}},
+			feature: &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_ChromeProfile{ChromeProfile: &zettelv1.UnconfiguredChromeProfile{}}}},
 		{name: "a slack team naming no subdomain", want: ErrMissingDetail,
-			feature: &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_SlackTeam{SlackTeam: &agentreplv1.UnconfiguredSlackTeam{}}}},
+			feature: &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_SlackTeam{SlackTeam: &zettelv1.UnconfiguredSlackTeam{}}}},
 		{name: "a github owner naming no config dir", want: ErrMissingDetail,
-			feature: &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_GithubOwner{GithubOwner: &agentreplv1.UnconfiguredGithubOwner{}}}},
+			feature: &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_GithubOwner{GithubOwner: &zettelv1.UnconfiguredGithubOwner{}}}},
 		{name: "a multi repo root naming nothing refused", want: ErrMissingDetail,
-			feature: &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_MultiRepoRoot{MultiRepoRoot: &agentreplv1.UnconfiguredMultiRepoRoot{}}}},
+			feature: &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_MultiRepoRoot{MultiRepoRoot: &zettelv1.UnconfiguredMultiRepoRoot{}}}},
 		{name: "chesscom features naming nothing refused", want: ErrMissingDetail,
-			feature: &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_ChesscomFeatures{ChesscomFeatures: &agentreplv1.UnconfiguredChesscomFeatures{}}}},
+			feature: &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_ChesscomFeatures{ChesscomFeatures: &zettelv1.UnconfiguredChesscomFeatures{}}}},
 		{name: "slack features naming nothing refused", want: ErrMissingDetail,
-			feature: &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_SlackFeatures{SlackFeatures: &agentreplv1.UnconfiguredSlackFeatures{}}}},
+			feature: &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_SlackFeatures{SlackFeatures: &zettelv1.UnconfiguredSlackFeatures{}}}},
 		{name: "a focus allowance naming no focus", want: ErrMissingDetail,
-			feature: &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_FocusAllowance{FocusAllowance: &agentreplv1.UnconfiguredFocusAllowance{}}}},
+			feature: &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_FocusAllowance{FocusAllowance: &zettelv1.UnconfiguredFocusAllowance{}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -259,7 +259,7 @@ func TestValuesNameTheSetupRowOfTheUserGuide(t *testing.T) {
 	got := Values(d)
 
 	// Assert
-	if got["setup"] != "the `AGENT_REPL_SLACK_TEAMS` row of "+usersetup.Doc {
+	if got["setup"] != "the `ZETTEL_SLACK_TEAMS` row of "+usersetup.Doc {
 		t.Fatalf("setup = %q", got["setup"])
 	}
 	if got["feature"] != d.Name || got["missing"] != d.Missing || got["effect"] != d.Effect {
@@ -492,7 +492,7 @@ func TestReportingAFeatureNotBuiltWholePanics(t *testing.T) {
 	}()
 
 	// Act
-	f.m.Report(ws, &agentreplv1.UnconfiguredFeature{})
+	f.m.Report(ws, &zettelv1.UnconfiguredFeature{})
 }
 
 func TestStepWordPanicsOnNoStep(t *testing.T) {

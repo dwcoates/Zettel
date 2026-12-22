@@ -3,7 +3,7 @@
  *
  * A standing question's options and a standing permission's buttons are both
  * numbered from 1 in drawn order, because a number typed into the editor's
- * empty composer answers the choice it names (agentrepl.v1.HostWorkspace.ask).
+ * empty composer answers the choice it names (zettel.v1.HostWorkspace.ask).
  * Both cards draw the numeral here, so the two never disagree about how a
  * number looks.
  */

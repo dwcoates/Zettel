@@ -453,7 +453,7 @@ const file_learn_v1_endpoint_record_sightings_proto_rawDesc = "" +
 	"\x1dRecordSightingsInvalidRequest\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\"B\n" +
 	"\x1aRecordSightingsUnknownNode\x12$\n" +
-	"\x04node\x18\x01 \x01(\v2\x10.learn.v1.NodeIdR\x04nodeB\"Z agentrepl/proto/learn/v1;learnv1b\x06proto3"
+	"\x04node\x18\x01 \x01(\v2\x10.learn.v1.NodeIdR\x04nodeB\x1fZ\x1dzettel/proto/learn/v1;learnv1b\x06proto3"
 
 var (
 	file_learn_v1_endpoint_record_sightings_proto_rawDescOnce sync.Once

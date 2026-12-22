@@ -4,19 +4,19 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/ratelimittest"
-	"agent-repld/internal/resolve/turnfault"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/vocab"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
+	"zettel/internal/ids"
+	"zettel/internal/ratelimittest"
+	"zettel/internal/resolve/turnfault"
+	"zettel/internal/shimclient"
+	"zettel/internal/vocab"
+	"zettel/internal/wsm"
 )
 
 // connected puts a serving link under the workspace so the disconnected arm —
@@ -382,7 +382,7 @@ func TestAFailedAnswersFaultDrawsOverTheGateStandingAgain(t *testing.T) {
 	h.r.OpenFault(testWS, faultOf(t, "fault-1", health.KindColdGateReopenFailed, false))
 
 	// Assert
-	if h.view(t).GetStrip().GetStatus().GetAgentReplFault() == nil {
+	if h.view(t).GetStrip().GetStatus().GetZettelFault() == nil {
 		t.Fatalf("status = %+v, want the recorded fault drawn over the gate", h.view(t).GetStrip().GetStatus())
 	}
 }
@@ -552,8 +552,8 @@ func TestLoweringUpdatingReturnsTheStripToIdle(t *testing.T) {
 	}
 }
 
-// A DEAD QUERY IS AGENT-REPL'S FAULT, NOT A BLOCK (owner rulings, 2026-09-28
-// and 2026-10-06): the turn it cut raises `agent_repl_fault · turn_died` from
+// A DEAD QUERY IS ZETTEL'S FAULT, NOT A BLOCK (owner rulings, 2026-09-28
+// and 2026-10-06): the turn it cut raises `zettel_fault · turn_died` from
 // its close, and the next prompt restarts a dead query.
 
 // queryDied is the session's query_died push.
@@ -582,8 +582,8 @@ func TestAQueryDeathRaisesTheTurnDiedFaultFromItsClose(t *testing.T) {
 	h.r.SetTurnEnded(testWS, wsm.CloseFailed)
 
 	// Assert
-	if h.view(t).GetStrip().GetStatus().GetAgentReplFault().GetTurnDied() == nil {
-		t.Fatalf("status = %q, want agent_repl_fault · turn_died", h.status(t))
+	if h.view(t).GetStrip().GetStatus().GetZettelFault().GetTurnDied() == nil {
+		t.Fatalf("status = %q, want zettel_fault · turn_died", h.status(t))
 	}
 }
 
@@ -597,7 +597,7 @@ func TestAQueryDeathRaisesNoFaultBeforeTheTurnsClose(t *testing.T) {
 	h.r.OnSessionUpdate(testWS, queryDied())
 
 	// Assert
-	if h.view(t).GetStrip().GetStatus().GetAgentReplFault() != nil {
+	if h.view(t).GetStrip().GetStatus().GetZettelFault() != nil {
 		t.Fatalf("status = %q, want no fault until the close raises it", h.status(t))
 	}
 }
@@ -641,7 +641,7 @@ func TestATurnDiedFaultCarriesTheQueryDeathsSentence(t *testing.T) {
 	h.r.SetTurnEnded(testWS, wsm.CloseFailed)
 
 	// Assert
-	got := agentReplLine(t, h)
+	got := zettelLine(t, h)
 	if want := turnfault.OfQueryDeath(&conversationv1.SessionQueryDied{}).Plainly(); got != want {
 		t.Fatalf("cause = %q, want %q", got, want)
 	}
@@ -685,8 +685,8 @@ func TestAQueryDeathRaisesTurnDiedWhicheverStatementArrivesFirst(t *testing.T) {
 			h.r.SetTurnEnded(testWS, wsm.CloseFailed)
 
 			// Assert
-			if h.view(t).GetStrip().GetStatus().GetAgentReplFault().GetTurnDied() == nil {
-				t.Fatalf("status = %q, want agent_repl_fault · turn_died", h.status(t))
+			if h.view(t).GetStrip().GetStatus().GetZettelFault().GetTurnDied() == nil {
+				t.Fatalf("status = %q, want zettel_fault · turn_died", h.status(t))
 			}
 		})
 	}
@@ -784,7 +784,7 @@ func TestAModelErrorRaisesTheVendorErrorTurnFault(t *testing.T) {
 // TestEveryAgentFailureArmTakesItsFaultsStatus walks every AgentFailure arm
 // through the turn's close (owner ruling, 2026-10-06): every cause the vendor
 // ended or refused is a vendor fault (its own block's step when it blocks the
-// session, `vendor_error` otherwise), the query dying is `agent_repl_fault ·
+// session, `vendor_error` otherwise), the query dying is `zettel_fault ·
 // turn_died`, and an expected stop reads as a completion.
 func TestEveryAgentFailureArmTakesItsFaultsStatus(t *testing.T) {
 	api := func(kind any) *conversationv1.AgentFailure {
@@ -820,7 +820,7 @@ func TestEveryAgentFailureArmTakesItsFaultsStatus(t *testing.T) {
 		{name: "execution_error", failure: &conversationv1.AgentFailure{Failure: &conversationv1.AgentFailure_ExecutionError{ExecutionError: &conversationv1.AgentExecutionError{}}}, want: "vendor_fault·vendor_error"},
 		{name: "continuation_prevented", failure: &conversationv1.AgentFailure{Failure: &conversationv1.AgentFailure_ContinuationPrevented{ContinuationPrevented: &conversationv1.AgentContinuationPrevented{}}}, want: "vendor_fault·vendor_error"},
 		{name: "lost", failure: &conversationv1.AgentFailure{Failure: &conversationv1.AgentFailure_Lost{Lost: &conversationv1.DetachedLost{}}}, want: "vendor_fault·vendor_error"},
-		{name: "query_died", failure: queryDiedFailure(), want: "agent_repl_fault·turn_died"},
+		{name: "query_died", failure: queryDiedFailure(), want: "zettel_fault·turn_died"},
 		{name: "an unset arm", failure: &conversationv1.AgentFailure{}, want: "vendor_fault·vendor_error"},
 	}
 	for _, tc := range cases {
@@ -999,7 +999,7 @@ func TestARedialingLinkIsSevered(t *testing.T) {
 	h.r.OnLink(testWS, shimclient.LinkRedialing)
 
 	// Assert
-	if h.view(t).GetStrip().GetStatus().GetAgentReplFault().GetSevered() == nil {
+	if h.view(t).GetStrip().GetStatus().GetZettelFault().GetSevered() == nil {
 		t.Fatalf("want disconnected · severed")
 	}
 }
@@ -1012,7 +1012,7 @@ func TestADeadLinkThatNeverConnectedIsAStartFailure(t *testing.T) {
 	h.r.OnLink(testWS, shimclient.LinkDead)
 
 	// Assert
-	if h.view(t).GetStrip().GetStatus().GetAgentReplFault().GetStartFailed() == nil {
+	if h.view(t).GetStrip().GetStatus().GetZettelFault().GetStartFailed() == nil {
 		t.Fatalf("want disconnected · start_failed for a shim that never served")
 	}
 }
@@ -1026,7 +1026,7 @@ func TestADeadLinkThatOnceConnectedIsDead(t *testing.T) {
 	h.r.OnLink(testWS, shimclient.LinkDead)
 
 	// Assert
-	if h.view(t).GetStrip().GetStatus().GetAgentReplFault().GetDead() == nil {
+	if h.view(t).GetStrip().GetStatus().GetZettelFault().GetDead() == nil {
 		t.Fatalf("want disconnected · dead for a shim that had served")
 	}
 }
@@ -1060,7 +1060,7 @@ func TestARelaunchsStoodDownShimIsNoFault(t *testing.T) {
 
 			// Assert
 			status := h.view(t).GetStrip().GetStatus()
-			if dead := status.GetAgentReplFault().GetDead() != nil; dead != tc.wantDead || (!tc.wantDead && status.GetIdle() == nil) {
+			if dead := status.GetZettelFault().GetDead() != nil; dead != tc.wantDead || (!tc.wantDead && status.GetIdle() == nil) {
 				t.Fatalf("status = %v, want dead=%v (idle otherwise)", status, tc.wantDead)
 			}
 		})
@@ -1088,7 +1088,7 @@ func TestALeadStandingByWhileItsFixRunsIsDrawnAtItsStepNotDead(t *testing.T) {
 
 			// Assert
 			status := h.view(t).GetStrip().GetStatus()
-			if !tt.want(status.GetMerging()) || status.GetAgentReplFault() != nil {
+			if !tt.want(status.GetMerging()) || status.GetZettelFault() != nil {
 				t.Fatalf("status = %+v, want the fix's step drawn over the ended session", status)
 			}
 		})
@@ -1131,7 +1131,7 @@ func TestDisconnectedOutranksATerminalMergeAndATurn(t *testing.T) {
 	h.r.OnLink(testWS, shimclient.LinkDead)
 
 	// Assert
-	if got := h.status(t); got != "agent_repl_fault" {
+	if got := h.status(t); got != "zettel_fault" {
 		t.Fatalf("status = %q, want disconnected", got)
 	}
 }
@@ -1323,7 +1323,7 @@ func TestAServingLinkWithNoWebStreamIsDisconnected(t *testing.T) {
 	h.r.OnLink(testWS, shimclient.LinkConnected)
 
 	// Assert
-	if got := h.status(t); got != "agent_repl_fault" {
+	if got := h.status(t); got != "zettel_fault" {
 		t.Fatalf("status = %q, want disconnected: the workspace is connected only while all three hops are live", got)
 	}
 }
@@ -1337,7 +1337,7 @@ func TestAServingLinkWithNoHostStreamIsDisconnected(t *testing.T) {
 	h.r.OnLink(testWS, shimclient.LinkConnected)
 
 	// Assert
-	if got := h.status(t); got != "agent_repl_fault" {
+	if got := h.status(t); got != "zettel_fault" {
 		t.Fatalf("status = %q, want disconnected: the workspace is connected only while all three hops are live", got)
 	}
 }
@@ -1351,7 +1351,7 @@ func TestADownPeerHopIsDrawnAsSevered(t *testing.T) {
 	h.r.OnLink(testWS, shimclient.LinkConnected)
 
 	// Assert
-	arm := h.view(t).GetStrip().GetStatus().GetAgentReplFault()
+	arm := h.view(t).GetStrip().GetStatus().GetZettelFault()
 	if arm.GetSevered() == nil {
 		t.Fatalf("substatus = %+v, want severed: the route to a reader is broken", arm.GetSubstatus())
 	}
@@ -1367,7 +1367,7 @@ func TestTheLastPeerHopComingUpMakesTheWorkspaceConnected(t *testing.T) {
 	h.r.SetParticipants(testWS, true, true)
 
 	// Assert
-	if got := h.status(t); got == "agent_repl_fault" {
+	if got := h.status(t); got == "zettel_fault" {
 		t.Fatal("status = disconnected after every hop came up, want a connected status")
 	}
 }
@@ -1381,7 +1381,7 @@ func TestAPeerHopGoingDownAgainDisconnectsTheWorkspace(t *testing.T) {
 	h.r.SetParticipants(testWS, true, false)
 
 	// Assert
-	if got := h.status(t); got != "agent_repl_fault" {
+	if got := h.status(t); got != "zettel_fault" {
 		t.Fatalf("status = %q, want disconnected once a hop went back down", got)
 	}
 }
@@ -1409,8 +1409,8 @@ func TestNoClientAttachedToAServingLinkIsNotDisconnected(t *testing.T) {
 	h.r.SetParticipants(testWS, false, false)
 
 	// Assert
-	if got := h.status(t); got == "agent_repl_fault" {
-		t.Fatal("status = agent_repl_fault with no client attached, want the session's own status")
+	if got := h.status(t); got == "zettel_fault" {
+		t.Fatal("status = zettel_fault with no client attached, want the session's own status")
 	}
 }
 
@@ -1422,7 +1422,7 @@ func TestAPeerHopDownBeforeAnyLinkIsObservedIsNotDisconnected(t *testing.T) {
 	h.r.SetParticipants(testWS, false, false)
 
 	// Assert
-	if got := h.status(t); got == "agent_repl_fault" {
+	if got := h.status(t); got == "zettel_fault" {
 		t.Fatal("status = disconnected with no link ever observed, want the no-session statuses")
 	}
 }
@@ -1512,7 +1512,7 @@ func TestAParkThatWasRevivedNoLongerMasksARealDeath(t *testing.T) {
 	h.r.OnLink(testWS, shimclient.LinkDead)
 
 	// Assert
-	if h.view(t).GetStrip().GetStatus().GetAgentReplFault().GetDead() == nil {
+	if h.view(t).GetStrip().GetStatus().GetZettelFault().GetDead() == nil {
 		t.Fatalf("want disconnected · dead: the park was lifted by the revival")
 	}
 }
@@ -2282,7 +2282,7 @@ func TestATurnThatEndedOverADownHopLeavesItNotSevered(t *testing.T) {
 	h.r.SetTurnEnded(testWS, wsm.CloseCompleted)
 
 	// Assert
-	if got := h.status(t); got == "agent_repl_fault" {
+	if got := h.status(t); got == "zettel_fault" {
 		t.Fatalf("status = %q after a turn answered over the hop, want a connected status", got)
 	}
 }
@@ -2299,7 +2299,7 @@ func TestANewHopDownAfterServedWorkIsSeveredAgain(t *testing.T) {
 	h.r.SetParticipants(testWS, true, false)
 
 	// Assert
-	if got := h.status(t); got != "agent_repl_fault" {
+	if got := h.status(t); got != "zettel_fault" {
 		t.Fatalf("status = %q, want severed: a new hop-down starts with no proof of work over it", got)
 	}
 }
@@ -2349,7 +2349,7 @@ func TestTheFootersParkCarriesTheNextKeepalive(t *testing.T) {
 // TestAnImpairedDaemonOutranksOnlyIdle is the owner's ruling of 2026-11-13 as
 // a table: "daemon impaired should only override the idle status, it
 // shouldn't override the working status". A daemon-scoped fault that impairs
-// the daemon draws `agent_repl_fault · daemon_impaired` only where the strip
+// the daemon draws `zettel_fault · daemon_impaired` only where the strip
 // would otherwise read idle; everything the session is doing, and everything
 // wrong with the session itself, outranks it.
 func TestAnImpairedDaemonOutranksOnlyIdle(t *testing.T) {
@@ -2358,7 +2358,7 @@ func TestAnImpairedDaemonOutranksOnlyIdle(t *testing.T) {
 		apply func(t *testing.T, h *harness)
 		want  string
 	}{
-		{name: "with nothing else standing it draws daemon impaired", want: "agent_repl_fault/daemon_impaired",
+		{name: "with nothing else standing it draws daemon impaired", want: "zettel_fault/daemon_impaired",
 			apply: func(*testing.T, *harness) {}},
 		{name: "a turn in flight outranks it", want: "working/",
 			apply: func(_ *testing.T, h *harness) { h.r.SetTurn(testWS, &TurnStarted{At: instant, Act: ActPrompt}) }},
@@ -2366,7 +2366,7 @@ func TestAnImpairedDaemonOutranksOnlyIdle(t *testing.T) {
 			apply: func(_ *testing.T, h *harness) {
 				h.r.OnPermission(testWS, mainAgent, permissionStart("ask-1", "Claude wants to run make"))
 			}},
-		{name: "a session's own agent-repl fault outranks it", want: "agent_repl_fault/dead",
+		{name: "a session's own zettel fault outranks it", want: "zettel_fault/dead",
 			apply: func(t *testing.T, h *harness) {
 				h.r.OpenFault(testWS, faultOf(t, "shim", health.KindShimDied, false))
 			}},

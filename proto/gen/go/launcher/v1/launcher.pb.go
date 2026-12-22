@@ -27,12 +27,12 @@
 package launcherv1
 
 import (
-	v1 "agentrepl/proto/agentrepl/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/zettel/v1"
 )
 
 const (
@@ -280,18 +280,18 @@ var File_launcher_v1_launcher_proto protoreflect.FileDescriptor
 
 const file_launcher_v1_launcher_proto_rawDesc = "" +
 	"\n" +
-	"\x1alauncher/v1/launcher.proto\x12\vlauncher.v1\x1a!agentrepl/v1/desktop_banner.proto\"|\n" +
-	"\x11PostBannerRequest\x123\n" +
-	"\x06banner\x18\x01 \x01(\v2\x1b.agentrepl.v1.DesktopBannerR\x06banner\x122\n" +
+	"\x1alauncher/v1/launcher.proto\x12\vlauncher.v1\x1a\x1ezettel/v1/desktop_banner.proto\"y\n" +
+	"\x11PostBannerRequest\x120\n" +
+	"\x06banner\x18\x01 \x01(\v2\x18.zettel.v1.DesktopBannerR\x06banner\x122\n" +
 	"\x06daemon\x18\x02 \x01(\v2\x1a.launcher.v1.PostingDaemonR\x06daemon\"!\n" +
 	"\rPostingDaemon\x12\x10\n" +
-	"\x03pid\x18\x01 \x01(\x05R\x03pid\"\x9e\x01\n" +
-	"\x12PostBannerResponse\x12B\n" +
-	"\aoutcome\x18\x01 \x01(\v2&.agentrepl.v1.DesktopBannerPostOutcomeH\x00R\aoutcome\x12:\n" +
+	"\x03pid\x18\x01 \x01(\x05R\x03pid\"\x9b\x01\n" +
+	"\x12PostBannerResponse\x12?\n" +
+	"\aoutcome\x18\x01 \x01(\v2#.zettel.v1.DesktopBannerPostOutcomeH\x00R\aoutcome\x12:\n" +
 	"\arefused\x18\x02 \x01(\v2\x1e.launcher.v1.PostBannerRefusedH\x00R\arefusedB\b\n" +
 	"\x06result\"+\n" +
 	"\x11PostBannerRefused\x12\x16\n" +
-	"\x06reason\x18\x01 \x01(\tR\x06reasonB(Z&agentrepl/proto/launcher/v1;launcherv1b\x06proto3"
+	"\x06reason\x18\x01 \x01(\tR\x06reasonB%Z#zettel/proto/launcher/v1;launcherv1b\x06proto3"
 
 var (
 	file_launcher_v1_launcher_proto_rawDescOnce sync.Once
@@ -311,13 +311,13 @@ var file_launcher_v1_launcher_proto_goTypes = []any{
 	(*PostingDaemon)(nil),               // 1: launcher.v1.PostingDaemon
 	(*PostBannerResponse)(nil),          // 2: launcher.v1.PostBannerResponse
 	(*PostBannerRefused)(nil),           // 3: launcher.v1.PostBannerRefused
-	(*v1.DesktopBanner)(nil),            // 4: agentrepl.v1.DesktopBanner
-	(*v1.DesktopBannerPostOutcome)(nil), // 5: agentrepl.v1.DesktopBannerPostOutcome
+	(*v1.DesktopBanner)(nil),            // 4: zettel.v1.DesktopBanner
+	(*v1.DesktopBannerPostOutcome)(nil), // 5: zettel.v1.DesktopBannerPostOutcome
 }
 var file_launcher_v1_launcher_proto_depIdxs = []int32{
-	4, // 0: launcher.v1.PostBannerRequest.banner:type_name -> agentrepl.v1.DesktopBanner
+	4, // 0: launcher.v1.PostBannerRequest.banner:type_name -> zettel.v1.DesktopBanner
 	1, // 1: launcher.v1.PostBannerRequest.daemon:type_name -> launcher.v1.PostingDaemon
-	5, // 2: launcher.v1.PostBannerResponse.outcome:type_name -> agentrepl.v1.DesktopBannerPostOutcome
+	5, // 2: launcher.v1.PostBannerResponse.outcome:type_name -> zettel.v1.DesktopBannerPostOutcome
 	3, // 3: launcher.v1.PostBannerResponse.refused:type_name -> launcher.v1.PostBannerRefused
 	4, // [4:4] is the sub-list for method output_type
 	4, // [4:4] is the sub-list for method input_type

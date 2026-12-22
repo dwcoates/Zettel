@@ -3,7 +3,7 @@ package daemonrules
 import (
 	"testing"
 
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/reposcans/internal/sourcescan"
 )
 
 // internalPersistentwifiDir is the package these rules hold, under the daemon module's root.

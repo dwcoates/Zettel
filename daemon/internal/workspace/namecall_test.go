@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/headless"
-	"agent-repld/internal/netstate"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/headless"
+	"zettel/internal/netstate"
+	"zettel/internal/wsm"
 )
 
 // script points the fixture's naming call at a sequence of answers, one per
@@ -209,7 +209,7 @@ func TestCreateHandsTheRejectedNameBackToBeShortened(t *testing.T) {
 		want    string
 		present bool
 	}{
-		{name: "the rejected answer is quoted back", want: "agent-repl-input-box-shorter", present: true},
+		{name: "the rejected answer is quoted back", want: "zettel-input-box-shorter", present: true},
 		{name: "the retry is the shorten brief", want: "shorten the name:", present: true},
 		{name: "the naming question is not asked again", want: "name the work:", present: false},
 	}
@@ -218,7 +218,7 @@ func TestCreateHandsTheRejectedNameBackToBeShortened(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
 			script(f,
-				headlessAnswer{text: "agent-repl-input-box-shorter"},
+				headlessAnswer{text: "zettel-input-box-shorter"},
 				headlessAnswer{text: "input-shorter"})
 
 			// Act.
@@ -250,7 +250,7 @@ func TestShortenRetryStatesTheLimitAndTheCount(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
 			script(f,
-				headlessAnswer{text: "agent-repl-input-box-shorter"},
+				headlessAnswer{text: "zettel-input-box-shorter"},
 				headlessAnswer{text: "input-shorter"})
 
 			// Act.
@@ -298,10 +298,10 @@ func TestCreateSettlesForAWellShapedNameOnceTheRetryIsSpent(t *testing.T) {
 		{
 			name: "the second answer is over the word limit",
 			answers: []headlessAnswer{
-				{text: "agent-repl-workspace-summary-haiku-names"},
-				{text: "agent-repl-workspace-summary-haiku"},
+				{text: "zettel-workspace-summary-haiku-names"},
+				{text: "zettel-workspace-summary-haiku"},
 			},
-			want: "agent-repl-workspace-summary-haiku",
+			want: "zettel-workspace-summary-haiku",
 		},
 		{
 			name: "the second answer is over the length bound",
@@ -314,18 +314,18 @@ func TestCreateSettlesForAWellShapedNameOnceTheRetryIsSpent(t *testing.T) {
 		{
 			name: "the second answer is not a slug at all",
 			answers: []headlessAnswer{
-				{text: "agent-repl-workspace-summary-haiku"},
+				{text: "zettel-workspace-summary-haiku"},
 				{text: "Sure! Here it is"},
 			},
-			want: "agent-repl-workspace-summary-haiku",
+			want: "zettel-workspace-summary-haiku",
 		},
 		{
 			name: "the second call did not answer",
 			answers: []headlessAnswer{
-				{text: "agent-repl-workspace-summary-haiku"},
+				{text: "zettel-workspace-summary-haiku"},
 				{err: &headless.Error{Cause: headless.CauseTimeout, Detail: "signal: killed"}},
 			},
-			want: "agent-repl-workspace-summary-haiku",
+			want: "zettel-workspace-summary-haiku",
 		},
 	}
 	for _, tt := range tests {
@@ -355,8 +355,8 @@ func TestCreateRecordsTheSettledName(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	script(f,
-		headlessAnswer{text: "agent-repl-workspace-summary-haiku"},
-		headlessAnswer{text: "agent-repl-workspace-summary-haiku"})
+		headlessAnswer{text: "zettel-workspace-summary-haiku"},
+		headlessAnswer{text: "zettel-workspace-summary-haiku"})
 
 	// Act.
 	if _, err := f.verbs.Create(context.Background(), standardSpec(t, f)); err != nil {
@@ -370,7 +370,7 @@ func TestCreateRecordsTheSettledName(t *testing.T) {
 	if !ok {
 		t.Fatalf("records = %+v, want the settled name recorded", f.log.logger.Records())
 	}
-	if record.Context["name"] != "agent-repl-workspace-summary-haiku" || record.Context["words"] != 5 {
+	if record.Context["name"] != "zettel-workspace-summary-haiku" || record.Context["words"] != 5 {
 		t.Fatalf("context = %+v, want the name and its five words", record.Context)
 	}
 }
@@ -407,12 +407,12 @@ func TestTheShippedShortenBriefStatesTheLimit(t *testing.T) {
 
 	// Act.
 	got, err := brief.Splice(map[string]string{
-		"answer": "agent-repl-input-box-shorter", "problem": "the answer is 5 words", "limit": fmt.Sprint(SlugWordLimit),
+		"answer": "zettel-input-box-shorter", "problem": "the answer is 5 words", "limit": fmt.Sprint(SlugWordLimit),
 	})
 
 	// Assert.
 	want := fmt.Sprintf("AT MOST %d WORDS", SlugWordLimit)
-	if err != nil || !strings.Contains(got, want) || !strings.Contains(got, "agent-repl-input-box-shorter") {
+	if err != nil || !strings.Contains(got, want) || !strings.Contains(got, "zettel-input-box-shorter") {
 		t.Fatalf("Splice = %q, %v; want the answer and the limit %q", got, err, want)
 	}
 }
@@ -424,7 +424,7 @@ func TestCreateRefusesWhenTheShortenBriefIsAbsent(t *testing.T) {
 	f := newFixture(t)
 	delete(f.briefs, BriefWorkspaceNameShorten)
 	script(f,
-		headlessAnswer{text: "agent-repl-workspace-summary-haiku"},
+		headlessAnswer{text: "zettel-workspace-summary-haiku"},
 		headlessAnswer{text: "summary-haiku"})
 
 	// Act.

@@ -4,8 +4,8 @@ import (
 	"context"
 	"database/sql"
 
-	storev1 "agentrepl/proto/store/v1"
 	"google.golang.org/protobuf/proto"
+	storev1 "zettel/proto/store/v1"
 )
 
 // pagelines.go — every stored page line, decoded: what an in-place index's

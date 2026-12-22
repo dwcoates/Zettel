@@ -5,7 +5,7 @@ package convert
 // agent is running on. `state` is where the act LEFT the task, resolved by the
 // producer, so no consumer replays a sequence of acts to learn what a task is.
 
-import conversationv1 "agentrepl/proto/conversation/v1"
+import conversationv1 "zettel/proto/conversation/v1"
 
 // taskActSettled converts a TaskCreate/TaskUpdate result into the act.
 func taskActSettled(call openCall, result map[string]any, failed bool, failure *conversationv1.AgentToolFailure) *conversationv1.AgentActivity {

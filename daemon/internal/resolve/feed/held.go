@@ -1,17 +1,17 @@
 package feed
 
 import (
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/holds"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/holds"
+	"zettel/internal/wsm"
 )
 
 // THE HELD SECTION (frontend.v1 FeedHeld, feed_held.proto): the part of a
@@ -196,18 +196,18 @@ func (r *resolver) publishHeld(s *wsState, rows []*frontendv1.FeedRow, folds []h
 	log.Info(opHeld, "the held section changed and was published on the root feed", dlog.Context{
 		"items": len(section.GetItems()), "moved_rows": moved, "folds": len(wire),
 	})
-	r.emit(s, r.rootFeed(s), Publication{Held: &agentreplv1.WatchFeedHeldChange{Held: section, Rows: rows, Folds: wire}})
+	r.emit(s, r.rootFeed(s), Publication{Held: &zettelv1.WatchFeedHeldChange{Held: section, Rows: rows, Folds: wire}})
 }
 
 // heldFolds names each fold by the two held items' ids: the ids each prompt's
 // card is keyed by, the same ids its row would carry once settled. The caller
 // holds the lock.
-func (r *resolver) heldFolds(s *wsState, folds []holds.Fold) []*agentreplv1.WatchFeedHeldFold {
-	out := make([]*agentreplv1.WatchFeedHeldFold, 0, len(folds))
+func (r *resolver) heldFolds(s *wsState, folds []holds.Fold) []*zettelv1.WatchFeedHeldFold {
+	out := make([]*zettelv1.WatchFeedHeldFold, 0, len(folds))
 	for _, fold := range folds {
 		_, folded := r.promptRowFor(s, fold.From)
 		_, into := r.promptRowFor(s, fold.Into)
-		out = append(out, &agentreplv1.WatchFeedHeldFold{Folded: folded, Into: into})
+		out = append(out, &zettelv1.WatchFeedHeldFold{Folded: folded, Into: into})
 	}
 	return out
 }

@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agent-repld/reposcans/internal/mdinlinetest"
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/reposcans/internal/mdinlinetest"
+	"zettel/reposcans/internal/sourcescan"
 )
 
 // TestEveryProseRewriteWalksThroughTheSharedWalk holds each rewrite of drawn

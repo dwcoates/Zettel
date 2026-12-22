@@ -8,11 +8,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
-	"agent-repld/internal/classifier"
-	"agent-repld/internal/prompts"
+	"zettel/integration/harness"
+	"zettel/internal/classifier"
+	"zettel/internal/prompts"
 )
 
 // rewriteLine is the rule the fake rewrite adds to the routing brief.
@@ -31,12 +31,12 @@ func rewritingClaudeEnv(t *testing.T) []string {
 	return []string{scriptedClaudeEnv(t, script)}
 }
 
-func updateClassifierPromptRequest() *agentreplv1.UpdateClassifierPromptRequest {
-	return &agentreplv1.UpdateClassifierPromptRequest{
+func updateClassifierPromptRequest() *zettelv1.UpdateClassifierPromptRequest {
+	return &zettelv1.UpdateClassifierPromptRequest{
 		Instruction: "always interrupt when a prompt says something must happen after something else",
-		Example: &agentreplv1.ClassifiedPromptExample{
+		Example: &zettelv1.ClassifiedPromptExample{
 			Text:  "after the tests pass, bump the version",
-			Route: agentreplv1.ClassifierRoute_CLASSIFIER_ROUTE_HOLD_FOR_TURN_END,
+			Route: zettelv1.ClassifierRoute_CLASSIFIER_ROUTE_HOLD_FOR_TURN_END,
 		},
 	}
 }

@@ -1,10 +1,10 @@
 # Configuration Monitor
 
-agent-repl has features that only work once the person running it sets
+Zettel has features that only work once the person running it sets
 something up (a shell-profile variable, a macOS permission, a sudo grant, a
 browser sign-in). When one of them is met unconfigured, the workspace that met
 it should see a red-bordered notice in its feed, and its agent should be told,
-with a brief asking it to offer `/agent-repl-install` if the user agrees.
+with a brief asking it to offer `/zettel-install` if the user agrees.
 
 Design ran in autonomous mode.
 
@@ -42,7 +42,7 @@ Design ran in autonomous mode.
 - Why: the client holds no rule about which daemon notices are red, so the
   daemon states it per row.
 
-### 3. `agentrepl.v1.UnconfiguredFeature`
+### 3. `zettel.v1.UnconfiguredFeature`
 
 - What: a oneof of one message per feature, each carrying the detail the
   notice names (email, subdomain, config dir, Focus name, refusal text).
@@ -54,7 +54,7 @@ Design ran in autonomous mode.
 - The daemon builds these messages at its own sites too, so there is one
   spelling of a gap inside and outside the daemon.
 
-### 4. `agentrepl.v1.ReportUnconfiguredFeature`
+### 4. `zettel.v1.ReportUnconfiguredFeature`
 
 - What: the door for systems other than the daemon (Emacs's `SPC TAB O`
   refusing for want of `MULTI_REPO_ROOT`). Standard workspace-ref error arms.
@@ -62,13 +62,13 @@ Design ran in autonomous mode.
 ### 5. Persistent wifi
 
 - `UpdatePersistentWifiModeHotspot.not_configured = 8` in both
-  `agentrepl.v1` and `persistentwifi.v1`: an unset hotspot was a `failed` arm
+  `zettel.v1` and `persistentwifi.v1`: an unset hotspot was a `failed` arm
   with prose naming the variable, which nothing could tell apart from a real
   join failure.
 - `UpdatePersistentWifiModeError.choice_unkept = 3` in both: the mode store's
   save failure rode `power_settings_refused`, so that arm now means only the
   power write was refused, which on macOS is the pmset sudo grant.
-- `agentrepl.v1.UpdatePersistentWifiModeRequest.asked_from = 4`: the workspace
+- `zettel.v1.UpdatePersistentWifiModeRequest.asked_from = 4`: the workspace
   that asked, so a gap the change meets has a workspace to tell. The
   persistent-wifi service never sees it; the daemon keeps it.
 

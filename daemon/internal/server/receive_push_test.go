@@ -8,7 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // receivePush reads STREAM until PICK answers a non-nil value for a push, and
@@ -49,15 +49,15 @@ func TestReceivePushAnswersTheFirstPushPickAccepts(t *testing.T) {
 	h := newHarness(t)
 	stream := dialHostStream(t, h, t.Context())
 	markHostStream(h, testWorkspaceID)
-	h.Server.(*server).hostEventStream(testWorkspaceID).Emit(&agentreplv1.WatchHostWorkspaceResponse{
-		Push: &agentreplv1.WatchHostWorkspaceResponse_FinalResponseClicked{
-			FinalResponseClicked: &agentreplv1.HostWorkspaceFinalResponseClicked{},
+	h.Server.(*server).hostEventStream(testWorkspaceID).Emit(&zettelv1.WatchHostWorkspaceResponse{
+		Push: &zettelv1.WatchHostWorkspaceResponse_FinalResponseClicked{
+			FinalResponseClicked: &zettelv1.HostWorkspaceFinalResponseClicked{},
 		},
 	})
 
 	// Act — the host state and the mark are skipped.
 	got := receivePush(t, stream, "a final-response click",
-		func(r *agentreplv1.WatchHostWorkspaceResponse) *agentreplv1.HostWorkspaceFinalResponseClicked {
+		func(r *zettelv1.WatchHostWorkspaceResponse) *zettelv1.HostWorkspaceFinalResponseClicked {
 			return r.GetFinalResponseClicked()
 		})
 
@@ -77,7 +77,7 @@ func TestReceivePushFailsNamingWhatItWaitedFor(t *testing.T) {
 
 	// Act
 	got := receivePush(rec, stream, "a never-sent push",
-		func(*agentreplv1.WatchHostWorkspaceResponse) *agentreplv1.HostWorkspaceFinalResponseClicked {
+		func(*zettelv1.WatchHostWorkspaceResponse) *zettelv1.HostWorkspaceFinalResponseClicked {
 			return nil
 		})
 

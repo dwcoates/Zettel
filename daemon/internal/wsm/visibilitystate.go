@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // A workspace's VISIBILITY is whether it gets a number in the sidebar's Open
@@ -127,7 +127,7 @@ type VisibilityInput struct {
 // the derivation (VisibilityReasons) that decided it. Every workspace has
 // exactly one, so the workspaces counted by reason add up to the workspaces
 // counted by visibility. Its String is the metrics' closed label vocabulary
-// (agentrepl_workspaces_visible{reason}).
+// (zettel_workspaces_visible{reason}).
 type VisibilityReason int
 
 // The visibility reasons, in the PRECEDENCE the derivation applies when

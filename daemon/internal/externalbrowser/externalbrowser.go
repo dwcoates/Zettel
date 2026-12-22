@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/childproc"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/unconfigured"
-	"agent-repld/internal/usersetup"
+	"zettel/internal/childproc"
+	"zettel/internal/dlog"
+	"zettel/internal/unconfigured"
+	"zettel/internal/usersetup"
 )
 
 // DefaultLaunchWindow is how long a launcher is given to exit before it is
@@ -192,8 +192,8 @@ func (o *opener) profileFor(url, email string) (string, error) {
 	}
 	profile, matched := ProfileForEmail(data, email)
 	if !matched {
-		o.gaps.Unconfigured(&agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_ChromeProfile{
-			ChromeProfile: &agentreplv1.UnconfiguredChromeProfile{AccountEmail: email},
+		o.gaps.Unconfigured(&zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_ChromeProfile{
+			ChromeProfile: &zettelv1.UnconfiguredChromeProfile{AccountEmail: email},
 		}})
 		return fail("no-profile-match",
 			usersetup.Errorf("externalbrowser: no Chrome profile is signed in as %s", email),
@@ -214,8 +214,8 @@ func (o *opener) slackDeepLink(url string) (string, bool) {
 	deep, ok, why := SlackDeepLink(url, o.slackTeams)
 	if why == whySubdomainUnconfigured {
 		subdomain, _ := SlackSubdomain(url)
-		o.gaps.Unconfigured(&agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_SlackTeam{
-			SlackTeam: &agentreplv1.UnconfiguredSlackTeam{Subdomain: subdomain},
+		o.gaps.Unconfigured(&zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_SlackTeam{
+			SlackTeam: &zettelv1.UnconfiguredSlackTeam{Subdomain: subdomain},
 		}})
 	}
 	if !ok && why != "" {

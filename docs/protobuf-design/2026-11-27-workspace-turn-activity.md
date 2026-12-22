@@ -1,6 +1,6 @@
 # Workspace activity: what the last turn did, drawn in the parent's footer
 
-The owner asked (2026-11-27) for an "activity" update for workspaces that is like the summary (`agentrepl.v1.SetWorkspaceSummary`) but at per-turn resolution: before ending a turn whose response warrants a full tree (never a short plain-prose reply), the workspace's agent gives one short sentence describing that turn through a new `agent-repld` API call, which sets the workspace's activity. A child's activity is drawn on its entry in its parent's expanded footer.
+The owner asked (2026-11-27) for an "activity" update for workspaces that is like the summary (`zettel.v1.SetWorkspaceSummary`) but at per-turn resolution: before ending a turn whose response warrants a full tree (never a short plain-prose reply), the workspace's agent gives one short sentence describing that turn through a new `zettel` API call, which sets the workspace's activity. A child's activity is drawn on its entry in its parent's expanded footer.
 
 Design mode: autonomous.
 
@@ -12,8 +12,8 @@ Design mode: autonomous.
 
 ## Iteration sequence
 
-1. `agentrepl.v1.SetWorkspaceActivity`, request, success and refusals.
-2. `agentrepl.v1.WorkspaceStatus.turn_activity`.
+1. `zettel.v1.SetWorkspaceActivity`, request, success and refusals.
+2. `zettel.v1.WorkspaceStatus.turn_activity`.
 3. `frontend.v1.FooterChildRow.activity`.
 
 ## Landed changes
@@ -22,7 +22,7 @@ Design mode: autonomous.
 
 - WHAT: a new unary rpc in the agent API section, beside `SetWorkspaceSummary`, in `endpoint_set_workspace_activity.proto`. The request names the workspace and the activity; the success echoes the activity; the refusals are the usual workspace-addressing arms plus `invalid_activity` carrying the refused text and the reason.
 - WHY: the owner wants the agent to state its last turn in one sentence through the agent API, as it states its task through the summary.
-- Consequences: the CLI verb `agent-repld workspace activity WS -text S`, the daemon's request-logging server, the fake daemon used by ERT, and the refusal describer all gain the rpc. The daemon's summary keeper (`internal/wssummary`) keeps the activity too, so the activity rides the summary's restore-at-registration and drop-at-/clear paths instead of growing a parallel lifecycle.
+- Consequences: the CLI verb `zettel workspace activity WS -text S`, the daemon's request-logging server, the fake daemon used by ERT, and the refusal describer all gain the rpc. The daemon's summary keeper (`internal/wssummary`) keeps the activity too, so the activity rides the summary's restore-at-registration and drop-at-/clear paths instead of growing a parallel lifecycle.
 
 ### 2. WorkspaceStatus.turn_activity
 
@@ -53,4 +53,4 @@ No declaration was obviated: every change is additive.
 
 - WHAT: `frontend.v1.FooterChildRow.activity` (8) is retired (`reserved 8; reserved "activity";`) and `frontend.v1.FooterChildRowActivity` is removed. Not breaking: a retired field with `reserved` keeps `frontend.v1`.
 - WHY: owner ruling, 2026-12-01. The activity line drawn as a separate full-width grey line under the child row read as detached and was mistaken for belonging to the wrong row. Each child row now shows only its name and short summary, and is one row tall.
-- Consequences: nothing draws the activity. The children tracker no longer carries it, and the summary keeper no longer hands it to any view (its restore-at-registration draw and its /clear retraction are gone). The activity is still stored, still dropped at a /clear, and still answered by `agentrepl.v1.WorkspaceStatus.turn_activity`, which is where a parent reads what each child's last turn did.
+- Consequences: nothing draws the activity. The children tracker no longer carries it, and the summary keeper no longer hands it to any view (its restore-at-registration draw and its /clear retraction are gone). The activity is still stored, still dropped at a /clear, and still answered by `zettel.v1.WorkspaceStatus.turn_activity`, which is where a parent reads what each child's last turn did.

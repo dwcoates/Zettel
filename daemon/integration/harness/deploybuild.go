@@ -9,16 +9,16 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/logging/buildreport"
+	"zettel/logging/buildreport"
 
-	"agent-repld/internal/persistentwifi"
-	"agent-repld/internal/shellword"
-	"agent-repld/internal/wsm"
+	"zettel/internal/persistentwifi"
+	"zettel/internal/shellword"
+	"zettel/internal/wsm"
 )
 
 // THE DEPLOY'S FAKE BUILD.
 //
-// The daemon's deploy runs AGENT_REPL_DEPLOY_BUILDER as `<exe> --out
+// The daemon's deploy runs ZETTEL_DEPLOY_BUILDER as `<exe> --out
 // <staging>` in place of the real build. A harness never builds: the fake
 // records the invocation and writes the staging layout build-frontend.sh's
 // --out mode writes, with every component equal to what is already running
@@ -32,7 +32,7 @@ import (
 // the deploy reads. Every real binary the staging names (the daemon, the
 // services) is LINKED, never copied: a deploy reads the staged files and
 // copies them into place, never writes them, and copying a binary per staged
-// deploy filled a coverage run's RAM disk (2026-11-25, `cp ... agent-repl-tests:
+// deploy filled a coverage run's RAM disk (2026-11-25, `cp ... zettel-tests:
 // No space left on device` at 3770 of 4096 MiB). A link across volumes fails
 // the build loudly, naming the two paths. No world runs a real learn, so learn is a placeholder
 // in every world, and its report is always the harness's to state.
@@ -170,7 +170,7 @@ type DeployBuilder struct {
 // src names and to the harness's own daemon binary. Until Stage is called it
 // fails, as a harness that never builds does; StartDaemon stages
 // DeployCurrent at once. A world that starts its daemon some other way (the
-// Emacs layer's launcher) points AGENT_REPL_DEPLOY_BUILDER at Path itself.
+// Emacs layer's launcher) points ZETTEL_DEPLOY_BUILDER at Path itself.
 func NewFakeDeployBuilder(t testing.TB, dir string, src DeploySources) *DeployBuilder {
 	t.Helper()
 	if (src.Store == "") != (src.Sidecar == "") {
@@ -197,16 +197,16 @@ func NewFakeDeployBuilder(t testing.TB, dir string, src DeploySources) *DeployBu
   cp ` + shellword.Quote(src.ShimMain) + ` "$out/agent-shim/claude/shim/dist/main.js"
   cp -R ` + shellword.Quote(src.WebappDist) + `/. "$out/webapp/dist/"
   if [ "$mode" = "` + string(DeployStaleDaemon) + `" ]; then
-    printf '#!/bin/sh\n# a harness daemon build\necho ` + strconv.Itoa(wsm.LayoutVersion) + `\n' > "$out/daemon/bin/agent-repld"
-    chmod +x "$out/daemon/bin/agent-repld"
+    printf '#!/bin/sh\n# a harness daemon build\necho ` + strconv.Itoa(wsm.LayoutVersion) + `\n' > "$out/daemon/bin/zettel"
+    chmod +x "$out/daemon/bin/zettel"
   elif [ "$mode" = "` + string(DeployStaleDaemonNewLayout) + `" ]; then
-    printf '#!/bin/sh\n# a harness daemon build on the next layout, by a breaking step\ncase "$1" in -migration-kind-from=*) echo breaking ;; *) echo ` + strconv.Itoa(wsm.LayoutVersion+1) + ` ;; esac\n' > "$out/daemon/bin/agent-repld"
-    chmod +x "$out/daemon/bin/agent-repld"
+    printf '#!/bin/sh\n# a harness daemon build on the next layout, by a breaking step\ncase "$1" in -migration-kind-from=*) echo breaking ;; *) echo ` + strconv.Itoa(wsm.LayoutVersion+1) + ` ;; esac\n' > "$out/daemon/bin/zettel"
+    chmod +x "$out/daemon/bin/zettel"
   elif [ "$mode" = "` + string(DeployStaleDaemonAdditiveLayout) + `" ]; then
-    printf '#!/bin/sh\n# a harness daemon build on the next layout, by additive steps\ncase "$1" in -migration-kind-from=*) echo additive ;; *) echo ` + strconv.Itoa(wsm.LayoutVersion+1) + ` ;; esac\n' > "$out/daemon/bin/agent-repld"
-    chmod +x "$out/daemon/bin/agent-repld"
+    printf '#!/bin/sh\n# a harness daemon build on the next layout, by additive steps\ncase "$1" in -migration-kind-from=*) echo additive ;; *) echo ` + strconv.Itoa(wsm.LayoutVersion+1) + ` ;; esac\n' > "$out/daemon/bin/zettel"
+    chmod +x "$out/daemon/bin/zettel"
   else
-    ln ` + shellword.Quote(daemonBinary) + ` "$out/daemon/bin/agent-repld"
+    ln ` + shellword.Quote(daemonBinary) + ` "$out/daemon/bin/zettel"
   fi
   if [ "$mode" = "` + string(DeployStaleWebapp) + `" ]; then
     printf '<html><script src="/assets/index-` + stagedWebappEntry + `.js"></script></html>' > "$out/webapp/dist/index.html"
@@ -236,7 +236,7 @@ func NewFakeDeployBuilder(t testing.TB, dir string, src DeploySources) *DeployBu
     printf ` + shellword.Quote(strings.TrimSuffix(fakeLauncherExecutable, "\n")+"\n") + ` > "$out/cache-bin/Zettel.app/Contents/MacOS/Zettel"
     for f in built-sha source-tree; do printf 'harness\n' > "$out/cache-bin/.Zettel.app.$f"; done
   fi
-  for n in shim-store shim-claude-sidecar learn agent-repl-tests agent-repl-wifi agent-repl-watcher agent-repl-login agent-repl-chessboard agent-repl-newsdigest agent-repl-resources shim-lock vendor-holder sockethold; do
+  for n in shim-store shim-claude-sidecar learn zettel-tests zettel-wifi zettel-watcher zettel-login zettel-chessboard zettel-newsdigest zettel-resources shim-lock vendor-holder sockethold; do
     for f in built-sha source-tree; do printf 'harness\n' > "$out/cache-bin/.$n.$f"; done
   done
   exit 0
@@ -305,7 +305,7 @@ func (b *DeployBuilder) StatePlaceholderBuilds(t testing.TB, lockDir string, pid
 // pinnedConfigEl is the elisp loader the pinned checkout carries: the deploy
 // hashes the checkout's elisp by it. It names one module with no file, which
 // contributes nothing, exactly as a module absent from a checkout does.
-const pinnedConfigEl = "(agent-repl--load-module \"core\")\n"
+const pinnedConfigEl = "(zettel-workspace--load-module \"core\")\n"
 
 // PinnedElispBuild is the pinned checkouts' elisp build, which every Emacs
 // stream the harness opens reports: an Emacs running the checkout's elisp is

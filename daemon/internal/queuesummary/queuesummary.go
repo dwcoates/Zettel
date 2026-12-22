@@ -1,5 +1,5 @@
 // Package queuesummary composes the merge queue summary
-// (agentrepl.v1.GetMergeQueueSummary): plain text an owner reads on a phone,
+// (zettel.v1.GetMergeQueueSummary): plain text an owner reads on a phone,
 // one fact per line with a blank line between every two lines, no table and no
 // markdown. It is THE ONE PLACE the text is assembled; the daemon's rpc
 // gathers the facts and the CLI prints the text it is answered.
@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/merge"
-	"agent-repld/internal/metricsquery"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/wsm"
+	"zettel/internal/merge"
+	"zettel/internal/metricsquery"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/wsm"
 )
 
 // recentLandings is how many of the window's last landings the summary lists.
@@ -384,7 +384,7 @@ type Timings struct {
 func ReadTimings(ctx context.Context, reader metricsquery.Reader, window time.Duration) (Timings, error) {
 	w := fmt.Sprintf("%ds", int(window.Seconds()))
 	var t Timings
-	changes, err := reader.Query(ctx, `sum by (change,cause) (increase_pure(agentrepl_merge_queue_changes_total{change=~"failed|dequeued"}[`+w+`]))`)
+	changes, err := reader.Query(ctx, `sum by (change,cause) (increase_pure(zettel_merge_queue_changes_total{change=~"failed|dequeued"}[`+w+`]))`)
 	if err != nil {
 		return Timings{}, err
 	}
@@ -409,16 +409,16 @@ func ReadTimings(ctx context.Context, reader metricsquery.Reader, window time.Du
 		}
 		return seconds(samples), nil
 	}
-	if t.AvgTotal, err = average(`agentrepl_merge_seconds_sum{span="total",outcome="landed"}`, `agentrepl_merge_seconds_count{span="total",outcome="landed"}`); err != nil {
+	if t.AvgTotal, err = average(`zettel_merge_seconds_sum{span="total",outcome="landed"}`, `zettel_merge_seconds_count{span="total",outcome="landed"}`); err != nil {
 		return Timings{}, err
 	}
-	if t.AvgRunning, err = average(`agentrepl_merge_seconds_sum{span="running",outcome="landed"}`, `agentrepl_merge_seconds_count{span="running",outcome="landed"}`); err != nil {
+	if t.AvgRunning, err = average(`zettel_merge_seconds_sum{span="running",outcome="landed"}`, `zettel_merge_seconds_count{span="running",outcome="landed"}`); err != nil {
 		return Timings{}, err
 	}
-	if t.AvgGate, err = average(`agentrepl_merge_round_seconds_sum{round="tests"}`, `agentrepl_merge_round_seconds_count{round="tests"}`); err != nil {
+	if t.AvgGate, err = average(`zettel_merge_round_seconds_sum{round="tests"}`, `zettel_merge_round_seconds_count{round="tests"}`); err != nil {
 		return Timings{}, err
 	}
-	slowest, err := reader.Query(ctx, `histogram_quantile(1, sum by (le) (increase_pure(agentrepl_merge_seconds_bucket{span="total",outcome="landed"}[`+w+`])))`)
+	slowest, err := reader.Query(ctx, `histogram_quantile(1, sum by (le) (increase_pure(zettel_merge_seconds_bucket{span="total",outcome="landed"}[`+w+`])))`)
 	if err != nil {
 		return Timings{}, err
 	}

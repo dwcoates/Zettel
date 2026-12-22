@@ -7,13 +7,13 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/merge"
+	"zettel/internal/workspace"
+	"zettel/internal/wsm"
 )
 
 // The landings on a repository's main branch: the read of a window of them,
@@ -26,13 +26,13 @@ var callerRenames = map[string]string{workspace.ArmUnknownWorkspace: "unknown_ca
 // ListMergeLandings answers a repository's landings in a window.
 func (s *server) ListMergeLandings(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ListMergeLandingsRequest],
-) (*connect.Response[agentreplv1.ListMergeLandingsResponse], error) {
+	req *connect.Request[zettelv1.ListMergeLandingsRequest],
+) (*connect.Response[zettelv1.ListMergeLandingsResponse], error) {
 	const rpc = "ListMergeLandings"
 	if err := validateListMergeLandingsRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.ListMergeLandingsResponse{}
+	resp := &zettelv1.ListMergeLandingsResponse{}
 	since := time.UnixMilli(req.Msg.GetSinceMs())
 	until := s.now()
 	if req.Msg.UntilMs != nil {
@@ -51,20 +51,20 @@ func (s *server) ListMergeLandings(
 	s.log.Debug("daemon.server.merge_landings", "answered a repository's landings in a window", dlog.Context{
 		"repository": string(window.Repository.ID), "through_queue": success.GetThroughQueue().GetCount(), "otherwise": success.GetOtherwise().GetCount(),
 		"partial": success.GetCoverage().GetPartial() != nil})
-	resp.Result = &agentreplv1.ListMergeLandingsResponse_Success{Success: success}
+	resp.Result = &zettelv1.ListMergeLandingsResponse_Success{Success: success}
 	return connect.NewResponse(resp), nil
 }
 
 // RecordDirectLanding records land-direct.sh's report of a landing it made.
 func (s *server) RecordDirectLanding(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RecordDirectLandingRequest],
-) (*connect.Response[agentreplv1.RecordDirectLandingResponse], error) {
+	req *connect.Request[zettelv1.RecordDirectLandingRequest],
+) (*connect.Response[zettelv1.RecordDirectLandingResponse], error) {
 	const rpc = "RecordDirectLanding"
 	if err := validateRecordDirectLandingRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.RecordDirectLandingResponse{}
+	resp := &zettelv1.RecordDirectLandingResponse{}
 	log := s.log
 	report := merge.DirectLanding{Repository: *scopeOf(req.Msg.GetRepository()), Branch: req.Msg.GetBranch(), Head: req.Msg.GetLandedHead()}
 	if req.Msg.Caller != nil {
@@ -78,38 +78,38 @@ func (s *server) RecordDirectLanding(
 	if err != nil {
 		return answer(resp, s.answerRefusal(log, rpc, resp, err, nil))
 	}
-	resp.Result = &agentreplv1.RecordDirectLandingResponse_Success{Success: &agentreplv1.RecordDirectLandingSuccess{Path: otherwisePathOf(path)}}
+	resp.Result = &zettelv1.RecordDirectLandingResponse_Success{Success: &zettelv1.RecordDirectLandingSuccess{Path: otherwisePathOf(path)}}
 	return connect.NewResponse(resp), nil
 }
 
 // mergeLandingsOf is THE ONE MAPPING from the store's landings to the
 // wire's: the queue's into their list, every other into the other, and the
 // window's coverage from when recording began.
-func mergeLandingsOf(window merge.LandingsWindow, since, until time.Time) *agentreplv1.ListMergeLandingsSuccess {
-	coverage := &agentreplv1.ListMergeLandingsCoverage{Coverage: &agentreplv1.ListMergeLandingsCoverage_Complete{Complete: &agentreplv1.ListMergeLandingsCoverageComplete{}}}
+func mergeLandingsOf(window merge.LandingsWindow, since, until time.Time) *zettelv1.ListMergeLandingsSuccess {
+	coverage := &zettelv1.ListMergeLandingsCoverage{Coverage: &zettelv1.ListMergeLandingsCoverage_Complete{Complete: &zettelv1.ListMergeLandingsCoverageComplete{}}}
 	if window.RecordingBegan.After(since) {
-		coverage.Coverage = &agentreplv1.ListMergeLandingsCoverage_Partial{Partial: &agentreplv1.ListMergeLandingsCoveragePartial{
+		coverage.Coverage = &zettelv1.ListMergeLandingsCoverage_Partial{Partial: &zettelv1.ListMergeLandingsCoveragePartial{
 			RecordedSinceMs: window.RecordingBegan.UnixMilli()}}
 	}
-	queue := &agentreplv1.ListMergeLandingsThroughQueue{Count: uint32(len(window.ThroughQueue))}
+	queue := &zettelv1.ListMergeLandingsThroughQueue{Count: uint32(len(window.ThroughQueue))}
 	for _, l := range window.ThroughQueue {
 		if l.Path != wsm.LandingThroughQueue || l.Workspace == "" {
 			panic("server: a landing through the queue is the queue's and names its workspace (" + l.Head + ")")
 		}
-		queue.Landings = append(queue.Landings, &agentreplv1.MergeLandingThroughQueue{
+		queue.Landings = append(queue.Landings, &zettelv1.MergeLandingThroughQueue{
 			Workspace: landingWorkspaceOf(l), Branch: l.Branch, LandedHead: l.Head, LandedAtMs: l.LandedAt.UnixMilli()})
 	}
-	otherwise := &agentreplv1.ListMergeLandingsOtherwise{Count: uint32(len(window.Otherwise))}
+	otherwise := &zettelv1.ListMergeLandingsOtherwise{Count: uint32(len(window.Otherwise))}
 	for _, l := range window.Otherwise {
-		entry := &agentreplv1.MergeLandingOtherwise{Branch: l.Branch, LandedHead: l.Head, LandedAtMs: l.LandedAt.UnixMilli(), Path: otherwisePathOf(l.Path)}
+		entry := &zettelv1.MergeLandingOtherwise{Branch: l.Branch, LandedHead: l.Head, LandedAtMs: l.LandedAt.UnixMilli(), Path: otherwisePathOf(l.Path)}
 		if l.Workspace != "" {
 			entry.Workspace = landingWorkspaceOf(l)
 		}
 		otherwise.Landings = append(otherwise.Landings, entry)
 	}
-	return &agentreplv1.ListMergeLandingsSuccess{
+	return &zettelv1.ListMergeLandingsSuccess{
 		Repository:   &workspacev1.RepositoryRef{Id: string(window.Repository.ID), Dir: window.Repository.Dir},
-		Window:       &agentreplv1.ListMergeLandingsWindow{SinceMs: since.UnixMilli(), UntilMs: until.UnixMilli()},
+		Window:       &zettelv1.ListMergeLandingsWindow{SinceMs: since.UnixMilli(), UntilMs: until.UnixMilli()},
 		Coverage:     coverage,
 		ThroughQueue: queue,
 		Otherwise:    otherwise,
@@ -117,27 +117,27 @@ func mergeLandingsOf(window merge.LandingsWindow, since, until time.Time) *agent
 }
 
 // landingWorkspaceOf renders the workspace a landing names.
-func landingWorkspaceOf(l wsm.MergeLanding) *agentreplv1.MergeLandingWorkspace {
-	return &agentreplv1.MergeLandingWorkspace{Workspace: &workspacev1.WorkspaceRef{Id: string(l.Workspace)}, Name: l.WorkspaceName}
+func landingWorkspaceOf(l wsm.MergeLanding) *zettelv1.MergeLandingWorkspace {
+	return &zettelv1.MergeLandingWorkspace{Workspace: &workspacev1.WorkspaceRef{Id: string(l.Workspace)}, Name: l.WorkspaceName}
 }
 
 // otherwisePathOf renders a landing path other than the queue's. The queue's
 // path, or one the store does not name, reaching it is a defect, and panics.
-func otherwisePathOf(path wsm.LandingPath) *agentreplv1.MergeLandingOtherwisePath {
+func otherwisePathOf(path wsm.LandingPath) *zettelv1.MergeLandingOtherwisePath {
 	switch path {
 	case wsm.LandingQueueBypass:
-		return &agentreplv1.MergeLandingOtherwisePath{Path: &agentreplv1.MergeLandingOtherwisePath_QueueBypass{QueueBypass: &agentreplv1.MergeLandingOtherwisePathQueueBypass{}}}
+		return &zettelv1.MergeLandingOtherwisePath{Path: &zettelv1.MergeLandingOtherwisePath_QueueBypass{QueueBypass: &zettelv1.MergeLandingOtherwisePathQueueBypass{}}}
 	case wsm.LandingMergeQueueLead:
-		return &agentreplv1.MergeLandingOtherwisePath{Path: &agentreplv1.MergeLandingOtherwisePath_MergeQueueLead{MergeQueueLead: &agentreplv1.MergeLandingOtherwisePathMergeQueueLead{}}}
+		return &zettelv1.MergeLandingOtherwisePath{Path: &zettelv1.MergeLandingOtherwisePath_MergeQueueLead{MergeQueueLead: &zettelv1.MergeLandingOtherwisePathMergeQueueLead{}}}
 	case wsm.LandingDirect:
-		return &agentreplv1.MergeLandingOtherwisePath{Path: &agentreplv1.MergeLandingOtherwisePath_Direct{Direct: &agentreplv1.MergeLandingOtherwisePathDirect{}}}
+		return &zettelv1.MergeLandingOtherwisePath{Path: &zettelv1.MergeLandingOtherwisePath_Direct{Direct: &zettelv1.MergeLandingOtherwisePathDirect{}}}
 	}
 	panic("server: a landing outside the queue took no path it can name (" + string(path) + ")")
 }
 
 // validateListMergeLandingsRequest is ListMergeLandingsRequest's base
 // function.
-func validateListMergeLandingsRequest(req *agentreplv1.ListMergeLandingsRequest) *connect.Error {
+func validateListMergeLandingsRequest(req *zettelv1.ListMergeLandingsRequest) *connect.Error {
 	if err := validateRepositoryRef("repository", req.GetRepository()); err != nil {
 		return err
 	}
@@ -152,7 +152,7 @@ func validateListMergeLandingsRequest(req *agentreplv1.ListMergeLandingsRequest)
 
 // validateRecordDirectLandingRequest is RecordDirectLandingRequest's base
 // function.
-func validateRecordDirectLandingRequest(req *agentreplv1.RecordDirectLandingRequest) *connect.Error {
+func validateRecordDirectLandingRequest(req *zettelv1.RecordDirectLandingRequest) *connect.Error {
 	if err := validateRepositoryRef("repository", req.GetRepository()); err != nil {
 		return err
 	}

@@ -7,11 +7,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/workspace"
+	"zettel/internal/wsm"
 )
 
 const opSetWorkspaceModel = "daemon.server.set_workspace_model"
@@ -28,13 +28,13 @@ const opSetWorkspaceModel = "daemon.server.set_workspace_model"
 // complete leaves the model unchanged.
 func (s *server) SetWorkspaceModel(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetWorkspaceModelRequest],
-) (*connect.Response[agentreplv1.SetWorkspaceModelResponse], error) {
+	req *connect.Request[zettelv1.SetWorkspaceModelRequest],
+) (*connect.Response[zettelv1.SetWorkspaceModelResponse], error) {
 	const rpc = "SetWorkspaceModel"
 	if err := validateSetWorkspaceModelRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.SetWorkspaceModelResponse{}
+	resp := &zettelv1.SetWorkspaceModelResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -82,7 +82,7 @@ func (s *server) SetWorkspaceModel(
 		return answer(resp, s.answerRefusal(log, opSetWorkspaceModel, resp, err, nil))
 	}
 	log.Info(opSetWorkspaceModel, "compacted the workspace and set its model", nil)
-	resp.Result = &agentreplv1.SetWorkspaceModelResponse_Success{Success: &agentreplv1.SetWorkspaceModelSuccess{}}
+	resp.Result = &zettelv1.SetWorkspaceModelResponse_Success{Success: &zettelv1.SetWorkspaceModelSuccess{}}
 	return connect.NewResponse(resp), nil
 }
 

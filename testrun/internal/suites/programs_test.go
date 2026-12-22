@@ -5,14 +5,14 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/testrun/internal/gobuild"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/gobuild"
+	"zettel/testrun/roster"
 )
 
 func TestProgramUnitsBuildEachNeededProgramOnce(t *testing.T) {
 	// Arrange: two suites ask for overlapping programs.
 	l := Layout{Module: "/m", Work: "/w"}
-	needed := []string{"shim-store", "agent-repld", "shim-store", "git"}
+	needed := []string{"shim-store", "zettel", "shim-store", "git"}
 
 	// Act.
 	specs, err := ProgramUnits(l, needed, func(p roster.Program) string { return p.Owner })
@@ -26,7 +26,7 @@ func TestProgramUnitsBuildEachNeededProgramOnce(t *testing.T) {
 		ids = append(ids, s.ID)
 		suites = append(suites, s.Suite)
 	}
-	if want := []string{"program:agent-repld", "program:git", "program:shim-store"}; !reflect.DeepEqual(ids, want) {
+	if want := []string{"program:zettel", "program:git", "program:shim-store"}; !reflect.DeepEqual(ids, want) {
 		t.Fatalf("ids = %v, want %v", ids, want)
 	}
 	if want := []string{"daemon", "daemon", "store"}; !reflect.DeepEqual(suites, want) {
@@ -36,14 +36,14 @@ func TestProgramUnitsBuildEachNeededProgramOnce(t *testing.T) {
 
 func TestTheDaemonProgramIsLinkedToTheRunsMockedGit(t *testing.T) {
 	// Act.
-	specs, err := ProgramUnits(Layout{Module: "/m", Work: "/w"}, []string{"agent-repld"}, func(p roster.Program) string { return p.Owner })
+	specs, err := ProgramUnits(Layout{Module: "/m", Work: "/w"}, []string{"zettel"}, func(p roster.Program) string { return p.Owner })
 
 	// Assert.
 	if err != nil || len(specs) != 1 {
 		t.Fatalf("specs = %v, %v", specs, err)
 	}
-	want := []string{"go", "build", "-buildvcs=false", "-ldflags=-w -X agent-repld/internal/gitclient.gitBinary=/w/programs/git",
-		"-o", "/w/programs/agent-repld", "./cmd/agent-repld"}
+	want := []string{"go", "build", "-buildvcs=false", "-ldflags=-w -X zettel/internal/gitclient.gitBinary=/w/programs/git",
+		"-o", "/w/programs/zettel", "./cmd/zettel"}
 	if !reflect.DeepEqual(specs[0].Argv, want) || specs[0].Dir != "/m/daemon" {
 		t.Fatalf("spec = %v in %s, want %v in /m/daemon", specs[0].Argv, specs[0].Dir, want)
 	}
@@ -82,7 +82,7 @@ func TestAPackageThatRunsProgramsWaitsForThemAndIsToldWhere(t *testing.T) {
 	chunk := split.Chunk("store:p#00", split.Items)
 	found := false
 	for _, e := range chunk.Env {
-		found = found || e == "AGENT_REPL_TEST_PROGRAMS="+l.ProgramsDir()
+		found = found || e == "ZETTEL_TEST_PROGRAMS="+l.ProgramsDir()
 	}
 	if !found {
 		t.Fatalf("chunk env = %v, want the programs directory", chunk.Env)
@@ -94,7 +94,7 @@ func TestTheTaggedIntegrationPassWaitsForItsPrograms(t *testing.T) {
 	module := goPackageFixture(t, "func TestA(t *testing.T) {}\n")
 	l := Layout{Module: module, Work: t.TempDir()}
 	s := roster.Suite{Name: "daemon", IntegrationTags: "integration", IntegrationPackages: "./p",
-		Programs: map[string][]string{"p": {"agent-repld", "git"}}}
+		Programs: map[string][]string{"p": {"zettel", "git"}}}
 
 	// Act.
 	u, err := goIntegrationUnitsForPackages(l, s, module, []string{"p"})
@@ -103,10 +103,10 @@ func TestTheTaggedIntegrationPassWaitsForItsPrograms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(u.Programs, []string{"agent-repld", "git"}) {
+	if !reflect.DeepEqual(u.Programs, []string{"zettel", "git"}) {
 		t.Fatalf("Programs = %v", u.Programs)
 	}
-	if got := u.Splits[0].Deps[1:]; !reflect.DeepEqual(got, []string{"program:agent-repld", "program:git"}) {
+	if got := u.Splits[0].Deps[1:]; !reflect.DeepEqual(got, []string{"program:zettel", "program:git"}) {
 		t.Fatalf("deps = %v, want both programs", got)
 	}
 }
@@ -158,8 +158,8 @@ func TestProgramBuildLinksDebugInfoOnlyWhenAsked(t *testing.T) {
 			[]string{"go", "build", "-buildvcs=false", "-ldflags=-w", "-o", "/w/programs/shim-store", "."}},
 		{"a program without links keeps DWARF on request, with no -ldflags", "shim-store", true,
 			[]string{"go", "build", "-buildvcs=false", "-o", "/w/programs/shim-store", "."}},
-		{"a linked program keeps its links and DWARF on request", "agent-repld", true,
-			[]string{"go", "build", "-buildvcs=false", "-ldflags=-X agent-repld/internal/gitclient.gitBinary=/w/programs/git", "-o", "/w/programs/agent-repld", "./cmd/agent-repld"}},
+		{"a linked program keeps its links and DWARF on request", "zettel", true,
+			[]string{"go", "build", "-buildvcs=false", "-ldflags=-X zettel/internal/gitclient.gitBinary=/w/programs/git", "-o", "/w/programs/zettel", "./cmd/zettel"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

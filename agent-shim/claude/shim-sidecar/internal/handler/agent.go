@@ -13,10 +13,10 @@ package handler
 // and those launches are read off the tool result exactly as in any other file.
 
 import (
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-claude-sidecar/internal/convert"
-	"agentrepl/shim-claude-sidecar/internal/logging"
-	"agentrepl/shim-claude-sidecar/internal/tail"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/convert"
+	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/tail"
 )
 
 // AgentTranscriptHandler reads a subagent's sidechain transcript.

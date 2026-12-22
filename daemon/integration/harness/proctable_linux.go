@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"agentrepl/logging/procstat"
+	"zettel/logging/procstat"
 )
 
 // processTable answers every live process visible under /proc, with its argv.

@@ -24,7 +24,7 @@ Where the code rode a bound silently, it was made to say so first.
 | Test | Bound | Now asserts | Commit |
 | --- | --- | --- | --- |
 | `e2e/daemonstop_e2e_test.go` `TestAStopAfterACompletedTurnLeavesOnTheStop` | 250ms | no shim record "did not end within its conclusion budget" | 641374ebd |
-| `daemon/cmd/agent-repld/run_test.go` `TestARequestlessConnectionDoesNotHoldTheExit` | 1s | no WARN "the exit's http shutdown grace expired" (new record, the one exit bound that was silent) | 9262de7b0 |
+| `daemon/cmd/zettel/run_test.go` `TestARequestlessConnectionDoesNotHoldTheExit` | 1s | no WARN "the exit's http shutdown grace expired" (new record, the one exit bound that was silent) | 9262de7b0 |
 | `daemon/integration/drain_rollout_test.go` stop after a turn | 1s | every exit bound reports at WARN+ (the sweep fails on it); the one INFO bound ride, "the session kill did not answer", is asserted absent | 9717d6b2c |
 | `daemon/integration/dead_shim_recovery_test.go` revival | 1s | the revival record "the shim died on its own; its session is brought back now" | 6f3ef4d75 |
 | `agent-shim/claude/shim/test/integration/gate.test.ts` forced KillSession during an ask | 250ms | no warn/error record once the process has exited (every teardown budget logs when spent) | 9b8ec1ce9 |
@@ -62,7 +62,7 @@ The sites seen failing:
   a race that load exposed: the newer build was installed before the
   incumbent judged its own shim's report, so the incumbent bounced the shim
   and the successor's bounce never came. Fixed on master (167346a42).
-- `lisp/test-integration-helpers.el` `agent-repl-itest-default-timeout` (14s).
+- `lisp/test-integration-helpers.el` `zettel-workspace-itest-default-timeout` (14s).
 - `e2e` disk-manager waits (`context deadline exceeded`).
 - The harness's own self-checks (`harness/stop_test.go:65`,
   `e2e/processexit_test.go:92`, `harness_cleanup_test.go:192`,

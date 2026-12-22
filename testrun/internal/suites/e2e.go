@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/roster"
 )
 
 // e2eUnits is the root package split the one Go way (goPkg), with a build

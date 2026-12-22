@@ -15,7 +15,7 @@ var holderSpellings = regexp.MustCompile(`UnixRights|ParseUnixRights|"return "|"
 
 // TestOnlyTheSocketHolderPackageSpeaksItsProtocol pins that the holder's
 // requests (take, probe, return, accept) and its status bytes are defined
-// once, in agentrepl/logging/sockethold, which the holder program and the
+// once, in zettel/logging/sockethold, which the holder program and the
 // daemon both import: no other Go file passes a descriptor or spells a
 // request or a status itself.
 func TestOnlyTheSocketHolderPackageSpeaksItsProtocol(t *testing.T) {
@@ -54,9 +54,9 @@ func TestOnlyTheSocketHolderPackageSpeaksItsProtocol(t *testing.T) {
 
 	// Assert
 	if err != nil {
-		t.Fatalf("walk agent-repl: %v", err)
+		t.Fatalf("walk zettel: %v", err)
 	}
 	if len(offenders) > 0 {
-		t.Fatalf("these files speak the socket holder's protocol themselves; use agentrepl/logging/sockethold: %v", offenders)
+		t.Fatalf("these files speak the socket holder's protocol themselves; use zettel/logging/sockethold: %v", offenders)
 	}
 }

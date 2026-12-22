@@ -9,16 +9,16 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/logsites"
-	"agent-repld/internal/slugrule"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/logsites"
+	"zettel/internal/slugrule"
+	"zettel/internal/wsm"
 )
 
 // THE PRODUCTION CHECKS (repoconfig.v1.LifecycleConfig.production_checks;
@@ -28,7 +28,7 @@ import (
 // (wsm.OweProductionCheck). The span falls due when the landing's deploy
 // ends, and each pass tells the lead the oldest due span with a file of
 // the log sites new to it. The lead decides it through
-// agentrepl.v1.UpdateProductionCheck: nothing to do, or children to
+// zettel.v1.UpdateProductionCheck: nothing to do, or children to
 // dispatch. Nothing here holds the queue or a deploy.
 
 const opProduction = "daemon.merge.production"
@@ -95,7 +95,7 @@ type ProductionDecisionRequest struct {
 	Children []ProductionChildRequest
 }
 
-// The refusal arms of agentrepl.v1.UpdateProductionCheckError the
+// The refusal arms of zettel.v1.UpdateProductionCheckError the
 // orchestrator answers.
 const (
 	ArmNotRepositoryLead     = "not_repository_lead"
@@ -397,7 +397,7 @@ func (o *orchestrator) productionRound(ctx context.Context, q checkedQueue, c ws
 // the span to the user's turns; a first undecided end resumes the lead
 // once to decide it; a second is recorded unanswered at ERROR, so the next
 // span is told. CLOSED is the close of the turn that ended the work
-// (Deps.AwaitTurnEnd): a failure agent-repl retries is no undecided end, and
+// (Deps.AwaitTurnEnd): a failure Zettel retries is no undecided end, and
 // arrives here only as its retry's close, or as the failure once the retry
 // was abandoned.
 func (o *orchestrator) productionTurnEnded(ctx context.Context, q checkedQueue, ws ids.WorkspaceID, told wsm.ProductionCheck, closed wsm.TurnClose, fields dlog.Context) {

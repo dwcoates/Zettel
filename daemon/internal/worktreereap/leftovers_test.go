@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	"agent-repld/internal/wsrecord"
+	"zettel/internal/wsrecord"
 )
 
 // leftover makes a directory NAME beside the worktrees holding a link per

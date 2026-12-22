@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"agentrepl/logging/logsite/scan"
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	"zettel/logging/logsite/scan"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // logCalls are the sidecar logger's call shapes.
@@ -17,7 +17,7 @@ var logCalls = scan.Calls(2, 0, 1, "Log", "LogVerbose")
 // (logging-contract.md "Log sites").
 func TestEveryLogSiteIsSound(t *testing.T) {
 	// Arrange
-	spec := scan.Spec{Runtime: logging.Runtime, Module: "agentrepl/shim-claude-sidecar", Root: ".", Calls: logCalls}
+	spec := scan.Spec{Runtime: logging.Runtime, Module: "zettel/shim-claude-sidecar", Root: ".", Calls: logCalls}
 
 	// Act and Assert
 	scan.Require(t, spec)

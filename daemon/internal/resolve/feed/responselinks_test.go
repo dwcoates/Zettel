@@ -7,9 +7,9 @@ import (
 	"sync"
 	"testing"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // fakeResponseLinks is an in-memory ResponseLinkSink. The drainer calls it

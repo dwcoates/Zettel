@@ -1,9 +1,9 @@
 package publish
 
 import (
-	"agent-repld/internal/inflight"
 	"context"
 	"sync"
+	"zettel/internal/inflight"
 )
 
 // Events fans EVENTS out to every live subscriber. The zero Events is ready to

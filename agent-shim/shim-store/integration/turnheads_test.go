@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/proto/store/v1/storev1connect"
-	"agentrepl/shim-store/internal/db"
+	storev1 "zettel/proto/store/v1"
+	"zettel/proto/store/v1/storev1connect"
+	"zettel/shim-store/internal/db"
 )
 
 // writeLongTurn writes one turn whose prompt is followed by a page of the

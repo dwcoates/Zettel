@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // untoldStores are the two untold-notice tables through their public methods,

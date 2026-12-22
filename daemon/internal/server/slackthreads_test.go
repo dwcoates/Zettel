@@ -8,17 +8,17 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/features"
-	"agent-repld/internal/wsm"
+	"zettel/internal/features"
+	"zettel/internal/wsm"
 )
 
 const slackURL = "https://acme.slack.com/archives/C1/p1730000000123456"
 
-func respond() *agentreplv1.SlackThreadMode {
-	return &agentreplv1.SlackThreadMode{Mode: &agentreplv1.SlackThreadMode_Respond{Respond: &agentreplv1.SlackThreadModeRespond{}}}
+func respond() *zettelv1.SlackThreadMode {
+	return &zettelv1.SlackThreadMode{Mode: &zettelv1.SlackThreadMode_Respond{Respond: &zettelv1.SlackThreadModeRespond{}}}
 }
 
 // watcherRespond is respond() as the Watcher names it.
@@ -39,50 +39,50 @@ func TestSlackRpcsPassTheResolvedRequestToTheWatcher(t *testing.T) {
 		want proto.Message
 	}{
 		{name: "a subscribe", act: func(h *harness) error {
-			_, err := h.Client.SubscribeSlackThread(context.Background(), connect.NewRequest(&agentreplv1.SubscribeSlackThreadRequest{Subscriber: ref(), ThreadUrl: slackURL, Mode: respond()}))
+			_, err := h.Client.SubscribeSlackThread(context.Background(), connect.NewRequest(&zettelv1.SubscribeSlackThreadRequest{Subscriber: ref(), ThreadUrl: slackURL, Mode: respond()}))
 			return err
 		}, want: &watcherv1.SubscribeSlackThreadRequest{Subscriber: testWatcherWorkspace(), SubscriberLife: &watcherv1.WorkspaceLife{}, ThreadUrl: slackURL, Mode: watcherRespond(),
 			Origin: &watcherv1.SlackThreadSubscriptionOrigin{Origin: &watcherv1.SlackThreadSubscriptionOrigin_Requested{Requested: &watcherv1.SlackThreadSubscriptionOriginRequested{}}}}},
 		{name: "an unsubscribe", act: func(h *harness) error {
-			_, err := h.Client.UnsubscribeSlackThread(context.Background(), connect.NewRequest(&agentreplv1.UnsubscribeSlackThreadRequest{Subscriber: ref(), ThreadUrl: slackURL}))
+			_, err := h.Client.UnsubscribeSlackThread(context.Background(), connect.NewRequest(&zettelv1.UnsubscribeSlackThreadRequest{Subscriber: ref(), ThreadUrl: slackURL}))
 			return err
 		}, want: &watcherv1.UnsubscribeSlackThreadRequest{Subscriber: testWatcherWorkspace(), ThreadUrl: slackURL}},
 		{name: "a mode change", act: func(h *harness) error {
-			_, err := h.Client.SetSlackThreadMode(context.Background(), connect.NewRequest(&agentreplv1.SetSlackThreadModeRequest{Subscriber: ref(), ThreadUrl: slackURL, Mode: respond()}))
+			_, err := h.Client.SetSlackThreadMode(context.Background(), connect.NewRequest(&zettelv1.SetSlackThreadModeRequest{Subscriber: ref(), ThreadUrl: slackURL, Mode: respond()}))
 			return err
 		}, want: &watcherv1.SetSlackThreadModeRequest{Subscriber: testWatcherWorkspace(), ThreadUrl: slackURL, Mode: watcherRespond()}},
 		{name: "a list of one workspace's", act: func(h *harness) error {
-			_, err := h.Client.ListSlackThreadSubscriptions(context.Background(), connect.NewRequest(&agentreplv1.ListSlackThreadSubscriptionsRequest{Subscriber: ref()}))
+			_, err := h.Client.ListSlackThreadSubscriptions(context.Background(), connect.NewRequest(&zettelv1.ListSlackThreadSubscriptionsRequest{Subscriber: ref()}))
 			return err
 		}, want: &watcherv1.ListSlackThreadSubscriptionsRequest{Subscriber: testWatcherWorkspace()}},
 		{name: "a list of every one", act: func(h *harness) error {
-			_, err := h.Client.ListSlackThreadSubscriptions(context.Background(), connect.NewRequest(&agentreplv1.ListSlackThreadSubscriptionsRequest{}))
+			_, err := h.Client.ListSlackThreadSubscriptions(context.Background(), connect.NewRequest(&zettelv1.ListSlackThreadSubscriptionsRequest{}))
 			return err
 		}, want: &watcherv1.ListSlackThreadSubscriptionsRequest{}},
 		{name: "a read with the default limit", act: func(h *harness) error {
-			_, err := h.Client.ReadSlackThread(context.Background(), connect.NewRequest(&agentreplv1.ReadSlackThreadRequest{Reader: ref(), ThreadUrl: slackURL}))
+			_, err := h.Client.ReadSlackThread(context.Background(), connect.NewRequest(&zettelv1.ReadSlackThreadRequest{Reader: ref(), ThreadUrl: slackURL}))
 			return err
 		}, want: &watcherv1.ReadSlackThreadRequest{Reader: testWatcherWorkspace(), ThreadUrl: slackURL, Limit: defaultSlackReadLimit}},
 		{name: "a read with its own limit", act: func(h *harness) error {
-			_, err := h.Client.ReadSlackThread(context.Background(), connect.NewRequest(&agentreplv1.ReadSlackThreadRequest{Reader: ref(), ThreadUrl: slackURL, Limit: &limit}))
+			_, err := h.Client.ReadSlackThread(context.Background(), connect.NewRequest(&zettelv1.ReadSlackThreadRequest{Reader: ref(), ThreadUrl: slackURL, Limit: &limit}))
 			return err
 		}, want: &watcherv1.ReadSlackThreadRequest{Reader: testWatcherWorkspace(), ThreadUrl: slackURL, Limit: 5}},
 		{name: "a post", act: func(h *harness) error {
-			_, err := h.Client.PostToSlackThread(context.Background(), connect.NewRequest(&agentreplv1.PostToSlackThreadRequest{Poster: ref(), ThreadUrl: slackURL, Text: "hi"}))
+			_, err := h.Client.PostToSlackThread(context.Background(), connect.NewRequest(&zettelv1.PostToSlackThreadRequest{Poster: ref(), ThreadUrl: slackURL, Text: "hi"}))
 			return err
 		}, want: &watcherv1.PostToSlackThreadRequest{Poster: testWatcherWorkspace(), ThreadUrl: slackURL, Text: "hi"}},
 		{name: "a status read", act: func(h *harness) error {
-			_, err := h.Client.GetSlackStatus(context.Background(), connect.NewRequest(&agentreplv1.GetSlackStatusRequest{}))
+			_, err := h.Client.GetSlackStatus(context.Background(), connect.NewRequest(&zettelv1.GetSlackStatusRequest{}))
 			return err
 		}, want: &watcherv1.GetSlackStatusRequest{}},
 		{name: "a watch user change", act: func(h *harness) error {
-			_, err := h.Client.UpdateSlackReactionSettings(context.Background(), connect.NewRequest(&agentreplv1.UpdateSlackReactionSettingsRequest{
-				Change: &agentreplv1.UpdateSlackReactionSettingsRequest_WatchUser{WatchUser: &agentreplv1.SlackReactionWatchUser{UserId: "U7HH4U1J4"}}}))
+			_, err := h.Client.UpdateSlackReactionSettings(context.Background(), connect.NewRequest(&zettelv1.UpdateSlackReactionSettingsRequest{
+				Change: &zettelv1.UpdateSlackReactionSettingsRequest_WatchUser{WatchUser: &zettelv1.SlackReactionWatchUser{UserId: "U7HH4U1J4"}}}))
 			return err
 		}, want: &watcherv1.UpdateSlackReactionSettingsRequest{Change: &watcherv1.UpdateSlackReactionSettingsRequest_WatchUser{WatchUser: &watcherv1.SlackReactionWatchUser{UserId: "U7HH4U1J4"}}}},
 		{name: "an unbind", act: func(h *harness) error {
-			_, err := h.Client.UpdateSlackReactionSettings(context.Background(), connect.NewRequest(&agentreplv1.UpdateSlackReactionSettingsRequest{
-				Change: &agentreplv1.UpdateSlackReactionSettingsRequest_Unbind{Unbind: "agent-ack"}}))
+			_, err := h.Client.UpdateSlackReactionSettings(context.Background(), connect.NewRequest(&zettelv1.UpdateSlackReactionSettingsRequest{
+				Change: &zettelv1.UpdateSlackReactionSettingsRequest_Unbind{Unbind: "agent-ack"}}))
 			return err
 		}, want: &watcherv1.UpdateSlackReactionSettingsRequest{Change: &watcherv1.UpdateSlackReactionSettingsRequest_Unbind{Unbind: "agent-ack"}}},
 	}
@@ -108,7 +108,7 @@ func TestSubscribeSlackThreadRefusesAClosedSubscriberBeforeTheWatcher(t *testing
 	closeTestWorkspace(h)
 
 	// Act
-	resp, err := h.Client.SubscribeSlackThread(context.Background(), connect.NewRequest(&agentreplv1.SubscribeSlackThreadRequest{Subscriber: ref(), ThreadUrl: slackURL, Mode: respond()}))
+	resp, err := h.Client.SubscribeSlackThread(context.Background(), connect.NewRequest(&zettelv1.SubscribeSlackThreadRequest{Subscriber: ref(), ThreadUrl: slackURL, Mode: respond()}))
 
 	// Assert
 	if err != nil || resp.Msg.GetError().GetSubscriberFinished() == nil || len(h.Watcher.asked) != 0 {
@@ -122,7 +122,7 @@ func TestAWatcherThatDoesNotAnswerFailsTheSlackRpcs(t *testing.T) {
 	h.Watcher.err = connect.NewError(connect.CodeUnavailable, nil)
 
 	// Act
-	_, err := h.Client.GetSlackStatus(context.Background(), connect.NewRequest(&agentreplv1.GetSlackStatusRequest{}))
+	_, err := h.Client.GetSlackStatus(context.Background(), connect.NewRequest(&zettelv1.GetSlackStatusRequest{}))
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeUnavailable {
@@ -136,34 +136,34 @@ func TestSlackRequestsAreValidated(t *testing.T) {
 		call func(h *harness) error
 	}{
 		{name: "a link that is no Slack link", call: func(h *harness) error {
-			_, err := h.Client.SubscribeSlackThread(context.Background(), connect.NewRequest(&agentreplv1.SubscribeSlackThreadRequest{Subscriber: ref(), ThreadUrl: "https://example.com", Mode: respond()}))
+			_, err := h.Client.SubscribeSlackThread(context.Background(), connect.NewRequest(&zettelv1.SubscribeSlackThreadRequest{Subscriber: ref(), ThreadUrl: "https://example.com", Mode: respond()}))
 			return err
 		}},
 		{name: "no mode", call: func(h *harness) error {
-			_, err := h.Client.SetSlackThreadMode(context.Background(), connect.NewRequest(&agentreplv1.SetSlackThreadModeRequest{Subscriber: ref(), ThreadUrl: slackURL}))
+			_, err := h.Client.SetSlackThreadMode(context.Background(), connect.NewRequest(&zettelv1.SetSlackThreadModeRequest{Subscriber: ref(), ThreadUrl: slackURL}))
 			return err
 		}},
 		{name: "an empty post", call: func(h *harness) error {
-			_, err := h.Client.PostToSlackThread(context.Background(), connect.NewRequest(&agentreplv1.PostToSlackThreadRequest{Poster: ref(), ThreadUrl: slackURL}))
+			_, err := h.Client.PostToSlackThread(context.Background(), connect.NewRequest(&zettelv1.PostToSlackThreadRequest{Poster: ref(), ThreadUrl: slackURL}))
 			return err
 		}},
 		{name: "a read past its bound", call: func(h *harness) error {
 			n := uint32(500)
-			_, err := h.Client.ReadSlackThread(context.Background(), connect.NewRequest(&agentreplv1.ReadSlackThreadRequest{Reader: ref(), ThreadUrl: slackURL, Limit: &n}))
+			_, err := h.Client.ReadSlackThread(context.Background(), connect.NewRequest(&zettelv1.ReadSlackThreadRequest{Reader: ref(), ThreadUrl: slackURL, Limit: &n}))
 			return err
 		}},
 		{name: "a malformed watch user", call: func(h *harness) error {
-			_, err := h.Client.UpdateSlackReactionSettings(context.Background(), connect.NewRequest(&agentreplv1.UpdateSlackReactionSettingsRequest{
-				Change: &agentreplv1.UpdateSlackReactionSettingsRequest_WatchUser{WatchUser: &agentreplv1.SlackReactionWatchUser{UserId: "dodge"}}}))
+			_, err := h.Client.UpdateSlackReactionSettings(context.Background(), connect.NewRequest(&zettelv1.UpdateSlackReactionSettingsRequest{
+				Change: &zettelv1.UpdateSlackReactionSettingsRequest_WatchUser{WatchUser: &zettelv1.SlackReactionWatchUser{UserId: "dodge"}}}))
 			return err
 		}},
 		{name: "a binding with no thread arm", call: func(h *harness) error {
-			_, err := h.Client.UpdateSlackReactionSettings(context.Background(), connect.NewRequest(&agentreplv1.UpdateSlackReactionSettingsRequest{
-				Change: &agentreplv1.UpdateSlackReactionSettingsRequest_Bind{Bind: &agentreplv1.SlackReactionBinding{Emoji: "agent-ack", Action: &agentreplv1.SlackReactionAction{}}}}))
+			_, err := h.Client.UpdateSlackReactionSettings(context.Background(), connect.NewRequest(&zettelv1.UpdateSlackReactionSettingsRequest{
+				Change: &zettelv1.UpdateSlackReactionSettingsRequest_Bind{Bind: &zettelv1.SlackReactionBinding{Emoji: "agent-ack", Action: &zettelv1.SlackReactionAction{}}}}))
 			return err
 		}},
 		{name: "no change", call: func(h *harness) error {
-			_, err := h.Client.UpdateSlackReactionSettings(context.Background(), connect.NewRequest(&agentreplv1.UpdateSlackReactionSettingsRequest{}))
+			_, err := h.Client.UpdateSlackReactionSettings(context.Background(), connect.NewRequest(&zettelv1.UpdateSlackReactionSettingsRequest{}))
 			return err
 		}},
 	}
@@ -188,12 +188,12 @@ func TestSlackRequestsAreValidated(t *testing.T) {
 func TestSlackSubscribeOf(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		origin *agentreplv1.CreateWorkspaceSlackOrigin
+		origin *zettelv1.CreateWorkspaceSlackOrigin
 		want   wsm.SlackThreadMode
 	}{
 		{name: "no Slack origin", origin: nil, want: ""},
-		{name: "an origin asking no subscription", origin: &agentreplv1.CreateWorkspaceSlackOrigin{ThreadUrl: slackURL}, want: ""},
-		{name: "an origin subscribing in respond", origin: &agentreplv1.CreateWorkspaceSlackOrigin{ThreadUrl: slackURL, Subscribe: respond()}, want: wsm.SlackThreadModeRespond},
+		{name: "an origin asking no subscription", origin: &zettelv1.CreateWorkspaceSlackOrigin{ThreadUrl: slackURL}, want: ""},
+		{name: "an origin subscribing in respond", origin: &zettelv1.CreateWorkspaceSlackOrigin{ThreadUrl: slackURL, Subscribe: respond()}, want: wsm.SlackThreadModeRespond},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
@@ -211,7 +211,7 @@ func TestSlackSubscribeOf(t *testing.T) {
 // validation let through with no mode fails hard rather than subscribing in none.
 func TestSlackSubscribeOfPanicsOnAModelessSubscription(t *testing.T) {
 	// Arrange
-	origin := &agentreplv1.CreateWorkspaceSlackOrigin{ThreadUrl: slackURL, Subscribe: &agentreplv1.SlackThreadMode{}}
+	origin := &zettelv1.CreateWorkspaceSlackOrigin{ThreadUrl: slackURL, Subscribe: &zettelv1.SlackThreadMode{}}
 	defer func() {
 		// Assert
 		if recover() == nil {
@@ -230,36 +230,36 @@ func TestEverySlackRpcIsRefusedWhileTheSlackFeaturesAreOff(t *testing.T) {
 		reported string
 	}{
 		{name: "a subscribe", reported: "following the Slack thread " + slackURL, act: func(h *harness) error {
-			_, err := h.Client.SubscribeSlackThread(context.Background(), connect.NewRequest(&agentreplv1.SubscribeSlackThreadRequest{Subscriber: ref(), ThreadUrl: slackURL, Mode: respond()}))
+			_, err := h.Client.SubscribeSlackThread(context.Background(), connect.NewRequest(&zettelv1.SubscribeSlackThreadRequest{Subscriber: ref(), ThreadUrl: slackURL, Mode: respond()}))
 			return err
 		}},
 		{name: "an unsubscribe", act: func(h *harness) error {
-			_, err := h.Client.UnsubscribeSlackThread(context.Background(), connect.NewRequest(&agentreplv1.UnsubscribeSlackThreadRequest{Subscriber: ref(), ThreadUrl: slackURL}))
+			_, err := h.Client.UnsubscribeSlackThread(context.Background(), connect.NewRequest(&zettelv1.UnsubscribeSlackThreadRequest{Subscriber: ref(), ThreadUrl: slackURL}))
 			return err
 		}},
 		{name: "a mode change", reported: "changing how the Slack thread " + slackURL + " is followed", act: func(h *harness) error {
-			_, err := h.Client.SetSlackThreadMode(context.Background(), connect.NewRequest(&agentreplv1.SetSlackThreadModeRequest{Subscriber: ref(), ThreadUrl: slackURL, Mode: respond()}))
+			_, err := h.Client.SetSlackThreadMode(context.Background(), connect.NewRequest(&zettelv1.SetSlackThreadModeRequest{Subscriber: ref(), ThreadUrl: slackURL, Mode: respond()}))
 			return err
 		}},
 		{name: "a list", act: func(h *harness) error {
-			_, err := h.Client.ListSlackThreadSubscriptions(context.Background(), connect.NewRequest(&agentreplv1.ListSlackThreadSubscriptionsRequest{}))
+			_, err := h.Client.ListSlackThreadSubscriptions(context.Background(), connect.NewRequest(&zettelv1.ListSlackThreadSubscriptionsRequest{}))
 			return err
 		}},
 		{name: "a read", reported: "reading the Slack thread " + slackURL, act: func(h *harness) error {
-			_, err := h.Client.ReadSlackThread(context.Background(), connect.NewRequest(&agentreplv1.ReadSlackThreadRequest{Reader: ref(), ThreadUrl: slackURL}))
+			_, err := h.Client.ReadSlackThread(context.Background(), connect.NewRequest(&zettelv1.ReadSlackThreadRequest{Reader: ref(), ThreadUrl: slackURL}))
 			return err
 		}},
 		{name: "a post", reported: "posting to the Slack thread " + slackURL, act: func(h *harness) error {
-			_, err := h.Client.PostToSlackThread(context.Background(), connect.NewRequest(&agentreplv1.PostToSlackThreadRequest{Poster: ref(), ThreadUrl: slackURL, Text: "hi"}))
+			_, err := h.Client.PostToSlackThread(context.Background(), connect.NewRequest(&zettelv1.PostToSlackThreadRequest{Poster: ref(), ThreadUrl: slackURL, Text: "hi"}))
 			return err
 		}},
 		{name: "a status read", act: func(h *harness) error {
-			_, err := h.Client.GetSlackStatus(context.Background(), connect.NewRequest(&agentreplv1.GetSlackStatusRequest{}))
+			_, err := h.Client.GetSlackStatus(context.Background(), connect.NewRequest(&zettelv1.GetSlackStatusRequest{}))
 			return err
 		}},
 		{name: "a reaction settings change", act: func(h *harness) error {
-			_, err := h.Client.UpdateSlackReactionSettings(context.Background(), connect.NewRequest(&agentreplv1.UpdateSlackReactionSettingsRequest{
-				Change: &agentreplv1.UpdateSlackReactionSettingsRequest_Unbind{Unbind: "agent-ack"}}))
+			_, err := h.Client.UpdateSlackReactionSettings(context.Background(), connect.NewRequest(&zettelv1.UpdateSlackReactionSettingsRequest{
+				Change: &zettelv1.UpdateSlackReactionSettingsRequest_Unbind{Unbind: "agent-ack"}}))
 			return err
 		}},
 	}

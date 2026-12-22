@@ -32,7 +32,7 @@ const (
 )
 
 // Tree is a /proc tree: the host's at "/proc", a fixture's in tests. Every
-// Linux process reader of agent-repl reads through one, so each file is read
+// Linux process reader of Zettel reads through one, so each file is read
 // and its gone process told one way.
 type Tree struct {
 	root string

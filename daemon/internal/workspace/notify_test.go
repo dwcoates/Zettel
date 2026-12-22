@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"agent-repld/internal/sessionwatcher"
+	"zettel/internal/sessionwatcher"
 )
 
 func TestNotifyRaisesADesktopBanner(t *testing.T) {

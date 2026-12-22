@@ -16,21 +16,21 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/cores"
-	"agentrepl/testrun/internal/events"
-	"agentrepl/testrun/internal/gobuild"
-	"agentrepl/testrun/internal/ramdisk"
-	"agentrepl/testrun/internal/reuse"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/sched"
-	"agentrepl/testrun/internal/suites"
-	"agentrepl/testrun/internal/testtimes"
-	"agentrepl/testrun/roster"
-	"agentrepl/testrun/testenv"
+	"zettel/testrun/internal/cores"
+	"zettel/testrun/internal/events"
+	"zettel/testrun/internal/gobuild"
+	"zettel/testrun/internal/ramdisk"
+	"zettel/testrun/internal/reuse"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/sched"
+	"zettel/testrun/internal/suites"
+	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/roster"
+	"zettel/testrun/testenv"
 
 	"google.golang.org/protobuf/proto"
 
-	testrunv1 "agentrepl/proto/testrun/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 )
 
 func TestParseArgs(t *testing.T) {
@@ -507,7 +507,7 @@ type harness struct {
 func newHarness(t *testing.T, exits map[string]int, buildErr map[string]error) harness {
 	t.Helper()
 	root := t.TempDir()
-	module := filepath.Join(root, "modules", "app", "agent-repl")
+	module := filepath.Join(root, "modules", "app", "zettel")
 	if err := os.MkdirAll(module, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -570,12 +570,12 @@ func TestRunEverySuitePassing(t *testing.T) {
 		t.Fatalf("ran %d units, want one per roster suite", len(h.exec.ran))
 	}
 	for _, want := range []string{
-		"[agent-repl-tests] ert: passed in ",
+		"[zettel-tests] ert: passed in ",
 		"timings were not recorded, pass --record only for a canonical history run",
-		"[agent-repl-tests] all agent-repl test suites passed",
-		"[agent-repl-tests] distribution: ",
+		"[zettel-tests] all zettel test suites passed",
+		"[zettel-tests] distribution: ",
 		"timing summary, most unit time first (unit-wall-sum is what --record keeps; the span depends on the interleaving)",
-		"[agent-repl-tests] timing: ert ",
+		"[zettel-tests] timing: ert ",
 		"s of units over a ",
 	} {
 		if !strings.Contains(h.out.String(), want) {
@@ -640,7 +640,7 @@ func TestRunFailsAScriptSuiteThatExitsTheOldDeclinedStatus(t *testing.T) {
 	if !strings.Contains(h.out.String()+h.errOut.String(), "proto failed after ") {
 		t.Errorf("output lacks proto's failure line:\n%s\n%s", h.out.String(), h.errOut.String())
 	}
-	if strings.Contains(h.out.String(), "all agent-repl test suites passed") {
+	if strings.Contains(h.out.String(), "all zettel test suites passed") {
 		t.Error("a run with a suite that could not run was called passed")
 	}
 }
@@ -661,7 +661,7 @@ func TestRunWithSuitesRunsOnlyThoseAndNamesTheRest(t *testing.T) {
 	}
 	for _, want := range []string{
 		"webapp: not selected by --suites, skipping",
-		"selected agent-repl suites passed: ert daemon",
+		"selected zettel suites passed: ert daemon",
 		"not selected, NOT run: orchestrator-harness",
 	} {
 		if !strings.Contains(h.out.String(), want) {
@@ -687,7 +687,7 @@ func TestRunWithTheStoreAndShimSuitesRunsExactlyTheNamedFour(t *testing.T) {
 	if got := len(h.exec.ran); got != 4 {
 		t.Fatalf("ran %v, want only shim, store, daemon and e2e", h.exec.ran)
 	}
-	if !strings.Contains(h.out.String(), "selected agent-repl suites passed: shim store daemon e2e") {
+	if !strings.Contains(h.out.String(), "selected zettel suites passed: shim store daemon e2e") {
 		t.Fatalf("stdout lacks the four named suites as the selection:\n%s", h.out.String())
 	}
 }
@@ -895,7 +895,7 @@ func TestRunASuiteDeclaringAnInputTheCheckoutLacksFailsAloneAndTheRestRun(t *tes
 	h := newHarness(t, nil, nil)
 	var stream bytes.Buffer
 	h.deps.Events = events.New(&stream, h.deps.Log)
-	missing := &reuse.MissingInputError{Path: "modules/app/agent-repl/metaprompt-gone.md", Err: fs.ErrNotExist}
+	missing := &reuse.MissingInputError{Path: "modules/app/zettel/metaprompt-gone.md", Err: fs.ErrNotExist}
 	h.reuser.suiteDecideErrs = map[string]error{"webapp": fmt.Errorf("reuse: key webapp@file: %w", missing)}
 
 	// Act
@@ -906,7 +906,7 @@ func TestRunASuiteDeclaringAnInputTheCheckoutLacksFailsAloneAndTheRestRun(t *tes
 		t.Fatalf("exit = %d, want 1", code)
 	}
 	for _, want := range []string{
-		"webapp could not be planned: reuse: key webapp@file: reuse: input modules/app/agent-repl/metaprompt-gone.md is declared, but the checkout does not hold it",
+		"webapp could not be planned: reuse: key webapp@file: reuse: input modules/app/zettel/metaprompt-gone.md is declared, but the checkout does not hold it",
 		"webapp failed after 0.000s with exit code 1",
 	} {
 		if !strings.Contains(h.errOut.String(), want) {
@@ -1311,7 +1311,7 @@ func writeSelection(t *testing.T, req *testrunv1.TestRunRequest) string {
 }
 
 func harnessSelection(groups ...string) *testrunv1.TestRunRequest {
-	h := &testrunv1.TestSelectionHarness{Script: "modules/app/agent-repl/bin/test-test-all.sh",
+	h := &testrunv1.TestSelectionHarness{Script: "modules/app/zettel/bin/test-test-all.sh",
 		Groups: &testrunv1.TestSelectionHarness_All{All: &testrunv1.TestSelectionHarnessAllGroups{}}}
 	if len(groups) > 0 {
 		h.Groups = &testrunv1.TestSelectionHarness_Named{Named: &testrunv1.TestSelectionHarnessNamedGroups{Names: groups}}
@@ -1826,7 +1826,7 @@ func TestARunThatStopsBeforeItPlansStatesItsAbort(t *testing.T) {
 	}{
 		{name: "a selection names its targets", args: func(t *testing.T) []string {
 			return []string{"--selection", writeSelection(t, harnessSelection())}
-		}, selection: "harness modules/app/agent-repl/bin/test-test-all.sh"},
+		}, selection: "harness modules/app/zettel/bin/test-test-all.sh"},
 		{name: "a suite run names its suites", args: func(*testing.T) []string { return []string{"--suites", "daemon"} }, selection: "suites daemon"},
 	}
 	for _, tc := range cases {

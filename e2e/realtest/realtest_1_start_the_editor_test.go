@@ -65,21 +65,21 @@ import (
 // readiness gate, the human-in-Emacs refusal, the state backups — is not
 // optional, and a `go test` that reached the owner's editor without it would
 // have skipped all three.
-const runGateEnv = "AGENT_REPL_REALTEST"
+const runGateEnv = "ZETTEL_REALTEST"
 
 // measureEnv puts the run in measurement mode: phase budgets are reported and
 // NOT enforced. budgets.go carries the whole reasoning; the short version is
 // that a bound invented before the first observation is a guess, and the first
 // three cold starts are what size it.
-const measureEnv = "AGENT_REPL_REALTEST_MEASURE"
+const measureEnv = "ZETTEL_REALTEST_MEASURE"
 
 // socketEnv overrides the Emacs server socket, for a machine whose
 // `temporary-file-directory` is not this one's.
-const socketEnv = "AGENT_REPL_REALTEST_EMACS_SOCKET"
+const socketEnv = "ZETTEL_REALTEST_EMACS_SOCKET"
 
 // outEnv overrides where the run directory (MANIFEST.md, the compiled key
 // helper, probe answers) lands.
-const outEnv = "AGENT_REPL_REALTEST_OUT"
+const outEnv = "ZETTEL_REALTEST_OUT"
 
 // OBSERVATION CEILINGS, NOT BUDGETS.
 //
@@ -561,7 +561,7 @@ func coldStart(ctx context.Context, t *testing.T, client *Client, run int) Launc
 	if client.Alive(ctx) {
 		t.Fatalf("cold start %d: an Emacs is already answering %s. A cold start must start the process itself, "+
 			"and bin/realtest.sh is what quits a standing editor — after the backups, and only with "+
-			"AGENT_REPL_REALTEST_TAKEOVER=1", run, client.Socket)
+			"ZETTEL_REALTEST_TAKEOVER=1", run, client.Socket)
 	}
 
 	launch, err := LaunchOpenBackground(ctx)
@@ -678,7 +678,7 @@ func setOf(values []string) map[string]bool {
 // verifyVendorGuard proves the ONE substitution actually reached the processes.
 //
 // The source says it should: `open --env` states it on the Emacs process,
-// lisp/daemon.el's `agent-repl-daemon--environment` passes
+// lisp/daemon.el's `zettel-workspace-daemon--environment` passes
 // `process-environment` through to the daemon, and the daemon's `spawnEnv`
 // passes `os.Environ()` through to each shim. None of that proves the process
 // standing here has it, and a realtest that believed the vendor was forbidden
@@ -695,17 +695,17 @@ func verifyVendorGuard(ctx context.Context, t *testing.T, client *Client, run in
 
 	// The daemon: Emacs's own process object when this launch spawned it, and
 	// otherwise the answering daemon it adopted, found by its binary.
-	raw, err := client.Read(ctx, `(and agent-repl--frontend-daemon-process
-                                       (process-live-p agent-repl--frontend-daemon-process)
-                                       (process-id agent-repl--frontend-daemon-process))`)
+	raw, err := client.Read(ctx, `(and zettel-workspace--frontend-daemon-process
+                                       (process-live-p zettel-workspace--frontend-daemon-process)
+                                       (process-id zettel-workspace--frontend-daemon-process))`)
 	if err != nil {
 		t.Fatalf("cold start %d: read the daemon process Emacs holds: %v", run, err)
 	}
 	var daemonPID int
 	if err := json.Unmarshal(raw, &daemonPID); err != nil || daemonPID == 0 {
-		found, findErr := pgrepOne(ctx, "agent-repld")
+		found, findErr := pgrepOne(ctx, "zettel")
 		if findErr != nil {
-			t.Errorf("cold start %d: Emacs holds no daemon process and no `agent-repld` could be found, "+
+			t.Errorf("cold start %d: Emacs holds no daemon process and no `zettel` could be found, "+
 				"so the vendor guard could not be verified on the daemon: %v", run, findErr)
 			return
 		}

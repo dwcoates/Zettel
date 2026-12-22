@@ -10,11 +10,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"agentrepl/testrun/caselist"
-	"agentrepl/testrun/internal/redundancy"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/suites"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/caselist"
+	"zettel/testrun/internal/redundancy"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/suites"
+	"zettel/testrun/roster"
 )
 
 // EnvBackground is redundancy's, kept here for this package's callers.

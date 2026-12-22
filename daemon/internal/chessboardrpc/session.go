@@ -1,5 +1,5 @@
 // Package chessboardrpc is the daemon's side of the chess board service
-// (cmd/agent-repl-chessboard, chessboard.v1.ChessBoard): the feed's chess
+// (cmd/zettel-chessboard, chessboard.v1.ChessBoard): the feed's chess
 // boards and the square clicks pass through it to the service.
 //
 // THE DAEMON HOLDS NO CHESS LOGIC. The service builds and runs cee-webapp and
@@ -14,14 +14,14 @@
 package chessboardrpc
 
 import (
-	chessboardv1 "agentrepl/proto/chessboard/v1"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
+	chessboardv1 "zettel/proto/chessboard/v1"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // Session is a CEE CLI session and the game loaded in it, the pair every

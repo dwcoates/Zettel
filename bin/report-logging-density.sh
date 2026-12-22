@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # report-logging-density.sh — count authored source lines and canonical
-# logging call sites for every agent-repl system.
+# logging call sites for every Zettel system.
 #
 # This is a deliberately rough syntactic density report. It does not prove
 # semantic logging coverage and cannot determine whether critical branches or
@@ -24,13 +24,13 @@ COMPONENT_SPECS=(
     'logging;go;agent-shim/logging/go;\.(Log|LogVerbose)\(;\.LogVerbose\(;@remainder;Level:[[:space:]]*"warn";Level:[[:space:]]*"error";\.LogVerbose\(;allowed-no-own-calls'
     'shim;typescript;agent-shim/claude/shim/src;\.(debug|info|warn|error|logVerbose)\(;\.(debug|logVerbose)\(;\.info\(;\.warn\(;\.error\(;\.logVerbose\(;required'
     'webapp;typescript;webapp/src;(^|[^.[:alnum:]_])log\.(debug|info|warn|error)\(;(^|[^.[:alnum:]_])log\.debug\(;(^|[^.[:alnum:]_])log\.info\(;(^|[^.[:alnum:]_])log\.warn\(;(^|[^.[:alnum:]_])log\.error\(;verbosity:[[:space:]]*"verbose";required'
-    'emacs;elisp;lisp;\(agent-repl--(log|log-verbose|info|warn|warn-once|error|fatal)[[:space:]];\(agent-repl--(log|log-verbose)[[:space:]];\(agent-repl--info[[:space:]];\(agent-repl--(warn|warn-once)[[:space:]];\(agent-repl--(error|fatal)[[:space:]];\(agent-repl--log-verbose[[:space:]];required'
+    'emacs;elisp;lisp;\(zettel-workspace--(log|log-verbose|info|warn|warn-once|error|fatal)[[:space:]];\(zettel-workspace--(log|log-verbose)[[:space:]];\(zettel-workspace--info[[:space:]];\(zettel-workspace--(warn|warn-once)[[:space:]];\(zettel-workspace--(error|fatal)[[:space:]];\(zettel-workspace--log-verbose[[:space:]];required'
 )
 
 COMPONENTS=()
 
 die() {
-    printf '[agent-repl-logging-density] ERROR: %s\n' "$*" >&2
+    printf '[zettel-logging-density] ERROR: %s\n' "$*" >&2
     exit 1
 }
 

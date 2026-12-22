@@ -22,8 +22,8 @@ see.
   field is read by Emacs alone.
 - **Systems.** Proto, daemon, Emacs.
 - **Non-additive changes.** Three host-stream arms (`notification_clicked`,
-  `evaluate`, `select_requested`) leave `agentrepl.v1.WatchHostWorkspaceResponse`
-  and move to `agentrepl.v1.WatchDaemonResponse`. `wsm.Workspace.Runs()`
+  `evaluate`, `select_requested`) leave `zettel.v1.WatchHostWorkspaceResponse`
+  and move to `zettel.v1.WatchDaemonResponse`. `wsm.Workspace.Runs()`
   becomes defined over `wsm.Workspace.Holds()`.
 
 ## Iteration sequence
@@ -45,7 +45,7 @@ daemon stream's editor events, then the composer draft the daemon keeps.
   spare, a thread). The roster row carries `Holds()` as a presence marker, and
   Emacs reconciles on that marker alone.
 - **Reopens.** Emacs's own fold and hide predicates
-  (`agent-repl-open-tabs-folded-p`, `agent-repl-open-tabs-withheld-p`) and
+  (`zettel-open-tabs-folded-p`, `zettel-open-tabs-withheld-p`) and
   page-unload's fold and hide paths, which decided what Emacs kept loaded from
   its own reading of the sections.
 - **Does not claim.** Nothing about which workspaces RUN changes beyond what
@@ -109,7 +109,7 @@ daemon stream's editor events, then the composer draft the daemon keeps.
   `frontend.v1.RosterThreadHeld`) and `wsm.Workspace.Holds()`;
   `wsm.Workspace.DrawnInsideFold()` and the persisted `surfaced` mark;
   page-unload's status, hold, grace and working-cap rules; the page residency
-  table and `agentrepl.v1.ReportPageResidency`.
+  table and `zettel.v1.ReportPageResidency`.
 - **Assumptions (autonomous design, each recorded so it can be reversed).**
   - WORKING is the status arms Emacs's page-unload called working, moved to the
     daemon: `submitting`, `thinking`, `vendor_silent`, `clearing`,
@@ -145,9 +145,9 @@ daemon stream's editor events, then the composer draft the daemon keeps.
 
 ### Page residency is retired; the hover's page line follows visibility
 
-- **What changed.** `agentrepl.v1.ReportPageResidency` and its endpoint file
-  are deleted. `agentrepl.v1.RegisterWorkspaceSuccess.last_known_page` (field
-  2) and `agentrepl.v1.LastKnownPage` are retired. The rail hover's
+- **What changed.** `zettel.v1.ReportPageResidency` and its endpoint file
+  are deleted. `zettel.v1.RegisterWorkspaceSuccess.last_known_page` (field
+  2) and `zettel.v1.LastKnownPage` are retired. The rail hover's
   `frontend.v1.SidebarWorkspaceMemory.page` is always set, and
   `frontend.v1.SidebarWorkspaceMemoryPageLoaded` loses its `release` (field 1)
   with every `SidebarWorkspaceMemoryPageRelease*` message.
@@ -219,13 +219,13 @@ daemon stream's editor events, then the composer draft the daemon keeps.
     already runs. Accepted.
   - A closed workspace is never held, even while it is the selection.
 
-### `agentrepl.v1.WatchDaemonResponse` gains three editor events
+### `zettel.v1.WatchDaemonResponse` gains three editor events
 
 - **What changed.** `notification_clicked` (field 14), `select_requested`
   (field 15) and `evaluate` (field 16), each carrying the workspace's
   `workspace.v1.WorkspaceRef`. The host stream's arms 7, 10 and 12 are
-  retired, and with them `agentrepl.v1.HostWorkspaceNotificationClicked`,
-  `agentrepl.v1.HostWorkspaceSelectRequested` and `agentrepl.v1.HostEvaluate`.
+  retired, and with them `zettel.v1.HostWorkspaceNotificationClicked`,
+  `zettel.v1.HostWorkspaceSelectRequested` and `zettel.v1.HostEvaluate`.
 - **Why.** A workspace Emacs does not hold has no host stream (principle
   above).
 - **Consequences.**
@@ -246,14 +246,14 @@ daemon stream's editor events, then the composer draft the daemon keeps.
     queue as a held one: the queue's slots carry `workspace.v1.WorkspaceRef`s,
     not names, so two selections are still sent in the order they were made.
 
-### RETRACTED: `agentrepl.v1.ReportComposerDraft` and `agentrepl.v1.HostWorkspace.composer_draft`
+### RETRACTED: `zettel.v1.ReportComposerDraft` and `zettel.v1.HostWorkspace.composer_draft`
 
 - **Correction (owner ruling, 2026-11-21).** The rpc, the host field and the
   daemon's `composer_drafts` table below were landed and then removed. Emacs
   already keeps a composer's text across the composer's death: its shutdown
   save writes the text into the workspace's prompt history as the unsent head
-  (`agent-repl--input-save-unsent`, run at Emacs's shutdown), and a new composer puts it back
-  (`agent-repl--input-restore-unsent`). Closing a workspace now runs that same
+  (`zettel-workspace--input-save-unsent`, run at Emacs's shutdown), and a new composer puts it back
+  (`zettel-workspace--input-restore-unsent`). Closing a workspace now runs that same
   save. One mechanism restores a composer, it survives an Emacs restart, and
   it keeps pasted images, which the daemon's plain text did not.
 - **Root cause of the error.** The recommendation (question 4.4.1) was made
@@ -265,7 +265,7 @@ The retracted entry, as it was landed:
 
 
 - **What changed.** A new rpc, `endpoint_report_composer_draft.proto`, and a
-  new host-state field, `agentrepl.v1.HostComposerDraft` (field 9).
+  new host-state field, `zettel.v1.HostComposerDraft` (field 9).
 - **Why.** Closing a workspace kills its composer, and the composer's text
   lived only in its buffer (ruling 4.4.1).
 - **How it is used.** Emacs reports the composer's text when it closes the

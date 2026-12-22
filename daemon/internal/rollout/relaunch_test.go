@@ -9,16 +9,16 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/hotreload"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/internal/bounce"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
+	"zettel/internal/hotreload"
+	"zettel/internal/ids"
+	"zettel/internal/shimclient"
+	"zettel/internal/wsm"
 )
 
 // standDownWindow is the window the harness wires for the stand-down.

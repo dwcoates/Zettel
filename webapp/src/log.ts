@@ -37,7 +37,7 @@ import { create, type JsonObject } from "@bufbuild/protobuf";
 import {
   ClientLogRecordSchema,
   type ClientLogRecord,
-} from "../../proto/gen/ts/agentrepl/v1/endpoint_client_log_pb";
+} from "../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 import { ClientLogThrottle, type ClientLogThrottleOptions } from "./clientlog-throttle.js";
 import { logTimestamp } from "../../agent-shim/logging/ts/timestamp.js";
 import {
@@ -80,7 +80,7 @@ export interface LogOptions {
 export interface RuntimeLogContext {
   workspace_dir?: string;
   workspace_id?: string;
-  agent_repl_session_id?: string;
+  zettel_session_id?: string;
   claude_session_id?: string;
   connection_id?: string;
   request_id?: string;
@@ -104,7 +104,7 @@ export interface WebappLogRecord {
   connection_id?: string;
   workspace_dir?: string;
   workspace_id?: string;
-  agent_repl_session_id?: string;
+  zettel_session_id?: string;
   claude_session_id?: string;
   request_id?: string;
 }
@@ -150,7 +150,7 @@ const LOGGING_SITES = new SiteTable(WEBAPP_LOG_RUNTIME, "webapp.log");
 /** No named values: what a template without placeholders is rendered from. */
 const NO_VALUES: Readonly<Record<string, unknown>> = Object.freeze({});
 
-/** Parse the page-delivered `AGENT_REPL_LOG_LEVEL` value. */
+/** Parse the page-delivered `ZETTEL_LOG_LEVEL` value. */
 export function parseClientLogLevel(value: string | null): ClientLogLevel {
   if (value === null) return "info";
   if (value === "debug" || value === "info" || value === "warn" || value === "error") return value;
@@ -359,7 +359,7 @@ export class ForwardingLogger {
  */
 export function buildClientLogRecord(record: WebappLogRecord): ClientLogRecord {
   const context: ClientLogContext = { ...record.context, connection_id: record.connection_id };
-  for (const identity of ["agent_repl_session_id", "claude_session_id", "request_id"] as const) {
+  for (const identity of ["zettel_session_id", "claude_session_id", "request_id"] as const) {
     const value = record[identity];
     if (value !== undefined) context[identity] = value;
   }
@@ -428,7 +428,7 @@ export function bindLogContext(context: RuntimeLogContext): void {
  */
 export function restampRecordIdentity(context: ClientLogContext): ClientLogContext {
   const stamped: Record<string, unknown> = { ...context };
-  for (const identity of ["agent_repl_session_id", "claude_session_id"] as const) {
+  for (const identity of ["zettel_session_id", "claude_session_id"] as const) {
     const value = boundContext[identity];
     if (value === undefined || value === "") delete stamped[identity];
     else stamped[identity] = value;
@@ -495,7 +495,7 @@ function buildRecord(
         }
       : {}),
   };
-  const reserved = new Set(["operation", "workspace_dir", "workspace_id", "connection_id", "agent_repl_session_id", "claude_session_id", "request_id"]);
+  const reserved = new Set(["operation", "workspace_dir", "workspace_id", "connection_id", "zettel_session_id", "claude_session_id", "request_id"]);
   const evidence: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(fields)) if (!reserved.has(key) && value !== undefined) evidence[key] = jsonSafe(value);
   // Each named value is recorded under its placeholder's name. A name the
@@ -515,7 +515,7 @@ function buildRecord(
   // the absence of an identity, not a malformed one: a workspace-addressed
   // page carries no session id until the daemon rules on which session its
   // workspace owns. A wrong TYPE is still a programming error and refused.
-  for (const identity of ["agent_repl_session_id", "claude_session_id", "request_id"] as const) {
+  for (const identity of ["zettel_session_id", "claude_session_id", "request_id"] as const) {
     const value = fields[identity];
     if (value === undefined || value === "") continue;
     record[identity] = requireString(fields, identity);
@@ -542,7 +542,7 @@ function emit(
   if (ended !== null) noteLevelExpiry(ended);
   if (!allowed) return;
   const localContext = options.context ?? {};
-  for (const identity of ["workspace_dir", "workspace_id", "connection_id", "agent_repl_session_id", "claude_session_id"] as const) {
+  for (const identity of ["workspace_dir", "workspace_id", "connection_id", "zettel_session_id", "claude_session_id"] as const) {
     if (boundContext[identity] !== undefined && localContext[identity] !== undefined && boundContext[identity] !== localContext[identity]) {
       throw new Error(`webapp log context ${identity} conflicts with bound identity`);
     }
@@ -585,7 +585,7 @@ export function logLevelSelection(selection: LevelSelection): void {
   const until = selection.requestedUntil ?? "";
   switch (selection.outcome) {
     case "no_expiry":
-      internal("info", options, "log level {requested} ignored without AGENT_REPL_LOG_LEVEL_UNTIL; starting at info", { requested });
+      internal("info", options, "log level {requested} ignored without ZETTEL_LOG_LEVEL_UNTIL; starting at info", { requested });
       return;
     case "expired":
       internal("info", options, "log level {requested} ignored: its window ended at {until_text}; starting at info", { requested, until_text: until });

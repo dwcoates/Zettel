@@ -26,7 +26,7 @@ bin/deploy-all.sh (hot-reloads elisp). Updated live.
    - OWNER SPEC for the Haiku prompt: the summary MUST be a single short sentence, NO clauses or sentence-extension tricks (no emdashes, semicolons, commas).
    - DECISIONS NEEDED: (a) RPC vs daemon-only [lead: RPC]; (b) re-synth cadence end-of-turn-on-change [lead] vs boundary-only; (c) prompts-only vs prompts+light-context [lead: prompts + last compact summary].
 2. Resume most-recent existing transcript on workspace open:
-   - FINDING: agent-repl resumes only its own recorded session (wsm.db sessions.vendor_session_id) or starts fresh; NO on-disk discovery. iterm-1 got fresh empty vsid instead of continuing the rich external transcript.
+   - FINDING: Zettel resumes only its own recorded session (wsm.db sessions.vendor_session_id) or starts fresh; NO on-disk discovery. iterm-1 got fresh empty vsid instead of continuing the rich external transcript.
    - Plan: at shim creation, probe $CLAUDE_CONFIG_DIR/projects/<cwd-slug>/*.jsonl (ACCOUNT-ROUTED config dir), pick newest by last-record timestamp, adopt via ResumeCold if newer than our record. Daemon resolves candidate vsid, hands to shim.
    - HAZARD: two writers on one transcript (shim engine/session.ts warns). Need idle guard.
    - DECISIONS NEEDED: (a) adopt-newest-if-newer-than-our-record [lead] vs only-when-no-record; (b) idle guard: refuse adopting a transcript modified within ~30-60s (assume live external writer)? [lead: yes].

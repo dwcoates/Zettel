@@ -15,17 +15,17 @@ func TestRunArtifactsEnv(t *testing.T) {
 		{name: "a run with no log leaves the harness defaults", runLog: "", want: nil},
 		{
 			name:   "a logged run puts both beside its log",
-			runLog: "/tmp/agent-repl-test-runs/r1/test-all.log",
+			runLog: "/tmp/zettel-test-runs/r1/test-all.log",
 			want: map[string]string{
-				IntegrationArtifactsEnv: "/tmp/agent-repl-test-runs/r1/artifacts/integration",
-				E2EArtifactsEnv:         "/tmp/agent-repl-test-runs/r1/artifacts/e2e",
+				IntegrationArtifactsEnv: "/tmp/zettel-test-runs/r1/artifacts/integration",
+				E2EArtifactsEnv:         "/tmp/zettel-test-runs/r1/artifacts/e2e",
 			},
 		},
 		{
 			name:   "a directory the caller named is kept",
-			runLog: "/tmp/agent-repl-test-runs/r1/test-all.log",
+			runLog: "/tmp/zettel-test-runs/r1/test-all.log",
 			set:    map[string]string{E2EArtifactsEnv: "/elsewhere"},
-			want:   map[string]string{IntegrationArtifactsEnv: "/tmp/agent-repl-test-runs/r1/artifacts/integration"},
+			want:   map[string]string{IntegrationArtifactsEnv: "/tmp/zettel-test-runs/r1/artifacts/integration"},
 		},
 	}
 	for _, tt := range tests {

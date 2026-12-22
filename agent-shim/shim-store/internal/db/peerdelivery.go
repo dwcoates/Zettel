@@ -6,8 +6,8 @@ import (
 	"errors"
 	"strings"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-store/internal/logging"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-store/internal/logging"
 )
 
 // peerdelivery.go — the delivery index: which books hold the two ends of each

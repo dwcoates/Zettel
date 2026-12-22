@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 // waitBound is how long a test waits for the open's next frame before it
@@ -26,7 +26,7 @@ const waitBound = 5 * time.Second
 type world struct {
 	c      *Coordinator
 	log    *dlog.TestLogger
-	frames chan *agentreplv1.OpenTabsResponse
+	frames chan *zettelv1.OpenTabsResponse
 	// readBegun is told the workspace of every conversation read as it
 	// begins.
 	readBegun chan ids.WorkspaceID
@@ -52,7 +52,7 @@ func newWorld(t *testing.T) *world {
 		log:       dlog.NewTestLogger(),
 		reads:     map[ids.WorkspaceID]int{},
 		readGates: map[ids.WorkspaceID]chan struct{}{},
-		frames:    make(chan *agentreplv1.OpenTabsResponse, 256),
+		frames:    make(chan *zettelv1.OpenTabsResponse, 256),
 		readBegun: make(chan ids.WorkspaceID, 64),
 	}
 	c, err := New(Deps{
@@ -133,7 +133,7 @@ func loading(id string) Workspace {
 // start runs one open on its own goroutine; the returned cancel ends it and
 // the channel closes when Run has returned.
 func (w *world) start(workspaces ...Workspace) (context.CancelFunc, <-chan struct{}) {
-	return w.startEmitting(func(f *agentreplv1.OpenTabsResponse) error { w.frames <- f; return nil }, workspaces...)
+	return w.startEmitting(func(f *zettelv1.OpenTabsResponse) error { w.frames <- f; return nil }, workspaces...)
 }
 
 func (w *world) startEmitting(emit Emit, workspaces ...Workspace) (context.CancelFunc, <-chan struct{}) {
@@ -200,57 +200,57 @@ func awaitReturned(t *testing.T, returned <-chan struct{}) {
 }
 
 // describe spells a frame compactly for the assertions.
-func describe(f *agentreplv1.OpenTabsResponse) string {
+func describe(f *zettelv1.OpenTabsResponse) string {
 	switch fr := f.GetFrame().(type) {
-	case *agentreplv1.OpenTabsResponse_Opened:
+	case *zettelv1.OpenTabsResponse_Opened:
 		o := fr.Opened
 		ws := o.GetWorkspace().GetId()
 		switch arm := o.GetOutcome().(type) {
-		case *agentreplv1.OpenTabsOpened_Ready:
+		case *zettelv1.OpenTabsOpened_Ready:
 			return ws + " ready"
-		case *agentreplv1.OpenTabsOpened_Failed:
+		case *zettelv1.OpenTabsOpened_Failed:
 			return ws + " failed " + arm.Failed.GetReason()
-		case *agentreplv1.OpenTabsOpened_Hidden:
+		case *zettelv1.OpenTabsOpened_Hidden:
 			return ws + " backlogged"
-		case *agentreplv1.OpenTabsOpened_Refused:
+		case *zettelv1.OpenTabsOpened_Refused:
 			return ws + " refused " + refusedCause(arm.Refused)
 		}
 		return ws + " opened?"
-	case *agentreplv1.OpenTabsResponse_Finished:
+	case *zettelv1.OpenTabsResponse_Finished:
 		names := []string{}
 		for _, f := range fr.Finished.GetFailed() {
 			names = append(names, f.GetName())
 		}
 		return fmt.Sprintf("finished %d/%d failed=%s", fr.Finished.GetReady(), fr.Finished.GetTotal(), strings.Join(names, ","))
-	case *agentreplv1.OpenTabsResponse_Step:
+	case *zettelv1.OpenTabsResponse_Step:
 		step := fr.Step
 		ws := step.GetWorkspace().GetId()
 		switch s := step.GetStep().(type) {
-		case *agentreplv1.OpenTabsStep_StartingSession:
+		case *zettelv1.OpenTabsStep_StartingSession:
 			return ws + " starting_session"
-		case *agentreplv1.OpenTabsStep_Waking:
+		case *zettelv1.OpenTabsStep_Waking:
 			return ws + " waking"
-		case *agentreplv1.OpenTabsStep_Resuming:
+		case *zettelv1.OpenTabsStep_Resuming:
 			return ws + " resuming"
-		case *agentreplv1.OpenTabsStep_VendorRetrying:
+		case *zettelv1.OpenTabsStep_VendorRetrying:
 			return fmt.Sprintf("%s vendor_retrying %d", ws, s.VendorRetrying.GetAttempt())
-		case *agentreplv1.OpenTabsStep_VendorRejected:
+		case *zettelv1.OpenTabsStep_VendorRejected:
 			return ws + " vendor_rejected " + s.VendorRejected.GetCause()
-		case *agentreplv1.OpenTabsStep_VendorFailed:
+		case *zettelv1.OpenTabsStep_VendorFailed:
 			return ws + " vendor_failed"
-		case *agentreplv1.OpenTabsStep_ColdGate:
+		case *zettelv1.OpenTabsStep_ColdGate:
 			return ws + " cold_gate"
-		case *agentreplv1.OpenTabsStep_Offline:
+		case *zettelv1.OpenTabsStep_Offline:
 			return ws + " offline"
-		case *agentreplv1.OpenTabsStep_Served:
+		case *zettelv1.OpenTabsStep_Served:
 			return ws + " served"
-		case *agentreplv1.OpenTabsStep_PageConnected:
+		case *zettelv1.OpenTabsStep_PageConnected:
 			return ws + " page_connected"
-		case *agentreplv1.OpenTabsStep_PageDrawn:
+		case *zettelv1.OpenTabsStep_PageDrawn:
 			return ws + " page_drawn"
-		case *agentreplv1.OpenTabsStep_ConversationRead:
+		case *zettelv1.OpenTabsStep_ConversationRead:
 			return ws + " conversation_read"
-		case *agentreplv1.OpenTabsStep_ResumingCutTurn:
+		case *zettelv1.OpenTabsStep_ResumingCutTurn:
 			return ws + " resuming_cut_turn"
 		}
 	}
@@ -300,8 +300,8 @@ func TestARefusedWorkspaceIsAnsweredAtOnce(t *testing.T) {
 	// Arrange
 	w := newWorld(t)
 	ws := none("a")
-	ws.Refused = &agentreplv1.OpenTabsOpenedRefused{Cause: &agentreplv1.OpenTabsOpenedRefused_UnknownWorkspace{
-		UnknownWorkspace: &agentreplv1.OpenTabsRefusedUnknownWorkspace{}}}
+	ws.Refused = &zettelv1.OpenTabsOpenedRefused{Cause: &zettelv1.OpenTabsOpenedRefused_UnknownWorkspace{
+		UnknownWorkspace: &zettelv1.OpenTabsRefusedUnknownWorkspace{}}}
 
 	// Act
 	_, returned := w.start(ws)
@@ -681,7 +681,7 @@ func TestAnOpenEndsWhenItsFrameCannotBeSent(t *testing.T) {
 	w := newWorld(t)
 
 	// Act
-	_, returned := w.startEmitting(func(*agentreplv1.OpenTabsResponse) error { return errors.New("gone") }, loading("a"))
+	_, returned := w.startEmitting(func(*zettelv1.OpenTabsResponse) error { return errors.New("gone") }, loading("a"))
 
 	// Assert
 	awaitReturned(t, returned)
@@ -705,7 +705,7 @@ func TestTheOpenedFrameIsLoggedAtInfo(t *testing.T) {
 }
 
 // nextOpened answers the open's next frame, which must be an `opened`.
-func (w *world) nextOpened(t *testing.T) *agentreplv1.OpenTabsOpened {
+func (w *world) nextOpened(t *testing.T) *zettelv1.OpenTabsOpened {
 	t.Helper()
 	select {
 	case f := <-w.frames:

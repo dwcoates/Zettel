@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"sort"
 
-	"agentrepl/testrun/internal/redundancy"
+	"zettel/testrun/internal/redundancy"
 )
 
 // strykerReport is the part of a mutation-testing-report-schema (v2)

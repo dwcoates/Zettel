@@ -13,7 +13,7 @@ package recorded
 import (
 	"strings"
 
-	sharedlogging "agentrepl/logging"
+	sharedlogging "zettel/logging"
 )
 
 // HomeToken is what a home directory became in a recording.

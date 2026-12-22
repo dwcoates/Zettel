@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // nameOf reads WS's display name, failing the test on an error.

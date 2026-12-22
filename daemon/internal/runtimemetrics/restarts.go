@@ -4,9 +4,9 @@ import (
 	"sort"
 	"sync"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/powerlabels"
-	"agent-repld/internal/restarttiming"
+	"zettel/internal/ids"
+	"zettel/internal/powerlabels"
+	"zettel/internal/restarttiming"
 
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -15,16 +15,16 @@ import (
 const (
 	// RestartName is the histogram every timed restart and restart phase
 	// lands in, labeled by `restart`, `phase`, `cause` and `outcome`.
-	RestartName = "agentrepl_restart_seconds"
+	RestartName = "zettel_restart_seconds"
 	// WorkspaceRestartLastName is the last duration of each per-workspace
 	// restart phase, labeled by `restart`, `phase` and `workspace`, so the
 	// slowest workspace of the latest restart can be named.
-	WorkspaceRestartLastName = "agentrepl_workspace_restart_last_seconds"
+	WorkspaceRestartLastName = "zettel_workspace_restart_last_seconds"
 )
 
 // RestartAffectedName is the histogram of how many workspaces and shim
 // sessions each restart affected, labeled by `cause` and `phase`.
-const RestartAffectedName = "agentrepl_restart_affected"
+const RestartAffectedName = "zettel_restart_affected"
 
 // affectedBuckets span one restart's affected count from a few to the 144
 // workspaces measured expected back per handover on 2026-11-21.

@@ -1,10 +1,10 @@
 package feed
 
 import (
-	"agentrepl/logging/logsite"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 
 	"google.golang.org/protobuf/proto"
 )

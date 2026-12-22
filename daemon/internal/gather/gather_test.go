@@ -10,17 +10,17 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/briefprompt/briefprompttest"
-	"agent-repld/internal/clock/clocktest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/wsm"
+	"zettel/internal/briefprompt/briefprompttest"
+	"zettel/internal/clock/clocktest"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
+	"zettel/internal/merge"
+	"zettel/internal/prompthandler"
+	"zettel/internal/wsm"
 )
 
 var instant = time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
@@ -113,7 +113,7 @@ type harness struct {
 	clock     *clocktest.Scripted
 	log       *dlog.TestSurfaces
 	prompts   *prompts
-	statuses  map[ids.WorkspaceID]*agentreplv1.WorkspaceStatusActivity
+	statuses  map[ids.WorkspaceID]*zettelv1.WorkspaceStatusActivity
 	statusErr error
 	briefErr  error
 	svc       *Service
@@ -131,19 +131,19 @@ func newHarness(t *testing.T) *harness {
 	run, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	h := &harness{t: t, db: &store{DB: db, fail: map[string]error{}}, clock: clocktest.New(instant), log: dlog.NewTestSurfaces(),
-		prompts: &prompts{}, statuses: map[ids.WorkspaceID]*agentreplv1.WorkspaceStatusActivity{}, run: run}
+		prompts: &prompts{}, statuses: map[ids.WorkspaceID]*zettelv1.WorkspaceStatusActivity{}, run: run}
 	h.svc = New(Deps{
 		DB: h.db,
-		Status: func(_ context.Context, ws ids.WorkspaceID) (*agentreplv1.WorkspaceStatus, error) {
+		Status: func(_ context.Context, ws ids.WorkspaceID) (*zettelv1.WorkspaceStatus, error) {
 			if h.statusErr != nil {
 				return nil, h.statusErr
 			}
 			activity := h.statuses[ws]
 			if activity == nil {
-				activity = &agentreplv1.WorkspaceStatusActivity{Activity: &agentreplv1.WorkspaceStatusActivity_TurnRunning{TurnRunning: &agentreplv1.WorkspaceStatusActivityTurnRunning{}}}
+				activity = &zettelv1.WorkspaceStatusActivity{Activity: &zettelv1.WorkspaceStatusActivity_TurnRunning{TurnRunning: &zettelv1.WorkspaceStatusActivityTurnRunning{}}}
 			}
-			return &agentreplv1.WorkspaceStatus{Standing: &agentreplv1.WorkspaceStatusStanding{Standing: &agentreplv1.WorkspaceStatusStanding_Open{
-				Open: &agentreplv1.WorkspaceStatusOpen{Activity: activity}}}}, nil
+			return &zettelv1.WorkspaceStatus{Standing: &zettelv1.WorkspaceStatusStanding{Standing: &zettelv1.WorkspaceStatusStanding_Open{
+				Open: &zettelv1.WorkspaceStatusOpen{Activity: activity}}}}, nil
 		},
 		Notices: &briefprompttest.Meter{},
 		Briefs: func(_ string, values map[string]string) (string, error) {
@@ -194,12 +194,12 @@ func (h *harness) handle(e event) { e.handle(h.ctx(), h.svc, h.prompts) }
 // records the keys it was handed.
 type accepting struct {
 	keys   []string
-	refuse map[string]*agentreplv1.SubmitPromptError
+	refuse map[string]*zettelv1.SubmitPromptError
 	fail   error
 	calls  int
 }
 
-func (a *accepting) submit(_ context.Context, target wsm.Workspace, key string) (ids.TurnID, *agentreplv1.SubmitPromptError, error) {
+func (a *accepting) submit(_ context.Context, target wsm.Workspace, key string) (ids.TurnID, *zettelv1.SubmitPromptError, error) {
 	a.calls++
 	a.keys = append(a.keys, key)
 	if a.fail != nil {
@@ -212,7 +212,7 @@ func (a *accepting) submit(_ context.Context, target wsm.Workspace, key string) 
 }
 
 // create makes a gather on NAMES, as the loop would.
-func (h *harness) create(sub *accepting, names ...string) (*agentreplv1.GatherWorkspacesResponse, error) {
+func (h *harness) create(sub *accepting, names ...string) (*zettelv1.GatherWorkspacesResponse, error) {
 	return h.svc.create(h.ctx(), Request{Caller: h.caller.ID, Names: names, PromptText: "status?", Key: "key-1", Submit: sub.submit})
 }
 
@@ -240,10 +240,10 @@ func (h *harness) gather(id wsm.GatherID) wsm.Gather {
 }
 
 // notice decodes the GatherNotice a submitted notice carries.
-func notice(t *testing.T, s submitted) *agentreplv1.GatherNotice {
+func notice(t *testing.T, s submitted) *zettelv1.GatherNotice {
 	t.Helper()
 	body := s.text[strings.Index(s.text, "\n")+1:]
-	var n agentreplv1.GatherNotice
+	var n zettelv1.GatherNotice
 	if err := protojson.Unmarshal([]byte(body), &n); err != nil {
 		t.Fatalf("the notice carries no GatherNotice: %v\n%s", err, s.text)
 	}
@@ -259,28 +259,28 @@ func logged(records []dlog.Record, level, message string) bool {
 	return false
 }
 
-func activity(a any) *agentreplv1.WorkspaceStatusActivity {
+func activity(a any) *zettelv1.WorkspaceStatusActivity {
 	switch v := a.(type) {
-	case *agentreplv1.WorkspaceStatusActivity_NeedsInput:
-		return &agentreplv1.WorkspaceStatusActivity{Activity: v}
-	case *agentreplv1.WorkspaceStatusActivity_Merging:
-		return &agentreplv1.WorkspaceStatusActivity{Activity: v}
-	case *agentreplv1.WorkspaceStatusActivity_ColdGate:
-		return &agentreplv1.WorkspaceStatusActivity{Activity: v}
-	case *agentreplv1.WorkspaceStatusActivity_Fault:
-		return &agentreplv1.WorkspaceStatusActivity{Activity: v}
-	case *agentreplv1.WorkspaceStatusActivity_Idle:
-		return &agentreplv1.WorkspaceStatusActivity{Activity: v}
+	case *zettelv1.WorkspaceStatusActivity_NeedsInput:
+		return &zettelv1.WorkspaceStatusActivity{Activity: v}
+	case *zettelv1.WorkspaceStatusActivity_Merging:
+		return &zettelv1.WorkspaceStatusActivity{Activity: v}
+	case *zettelv1.WorkspaceStatusActivity_ColdGate:
+		return &zettelv1.WorkspaceStatusActivity{Activity: v}
+	case *zettelv1.WorkspaceStatusActivity_Fault:
+		return &zettelv1.WorkspaceStatusActivity{Activity: v}
+	case *zettelv1.WorkspaceStatusActivity_Idle:
+		return &zettelv1.WorkspaceStatusActivity{Activity: v}
 	}
 	panic("activity: undeclared arm")
 }
 
 var (
-	needsInput = &agentreplv1.WorkspaceStatusActivity_NeedsInput{NeedsInput: &agentreplv1.WorkspaceStatusActivityNeedsInput{}}
-	merging    = &agentreplv1.WorkspaceStatusActivity_Merging{Merging: &agentreplv1.WorkspaceStatusActivityMerging{}}
-	coldGate   = &agentreplv1.WorkspaceStatusActivity_ColdGate{ColdGate: &agentreplv1.WorkspaceStatusActivityColdGate{}}
-	faulted    = &agentreplv1.WorkspaceStatusActivity_Fault{Fault: &agentreplv1.WorkspaceStatusActivityFault{Description: "overloaded"}}
-	idle       = &agentreplv1.WorkspaceStatusActivity_Idle{Idle: &agentreplv1.WorkspaceStatusActivityIdle{}}
+	needsInput = &zettelv1.WorkspaceStatusActivity_NeedsInput{NeedsInput: &zettelv1.WorkspaceStatusActivityNeedsInput{}}
+	merging    = &zettelv1.WorkspaceStatusActivity_Merging{Merging: &zettelv1.WorkspaceStatusActivityMerging{}}
+	coldGate   = &zettelv1.WorkspaceStatusActivity_ColdGate{ColdGate: &zettelv1.WorkspaceStatusActivityColdGate{}}
+	faulted    = &zettelv1.WorkspaceStatusActivity_Fault{Fault: &zettelv1.WorkspaceStatusActivityFault{Description: "overloaded"}}
+	idle       = &zettelv1.WorkspaceStatusActivity_Idle{Idle: &zettelv1.WorkspaceStatusActivityIdle{}}
 )
 
 // ---- making a gather ----
@@ -344,7 +344,7 @@ func TestCreateRefusesEachTargetWithItsCause(t *testing.T) {
 		}, "merging"},
 		{"the submission's own refusal", func(h *harness, sub *accepting) string {
 			h.register("gated")
-			sub.refuse = map[string]*agentreplv1.SubmitPromptError{"gated": {Reason: &agentreplv1.SubmitPromptError_ColdGate{ColdGate: &agentreplv1.SubmitPromptColdGate{Detail: "cold"}}}}
+			sub.refuse = map[string]*zettelv1.SubmitPromptError{"gated": {Reason: &zettelv1.SubmitPromptError_ColdGate{ColdGate: &zettelv1.SubmitPromptColdGate{Detail: "cold"}}}}
 			return "gated"
 		}, "prompt_refused"},
 	}
@@ -379,7 +379,7 @@ func TestCreateMakesTheGatherOfTheAcceptedTargetsAndReportsTheRest(t *testing.T)
 	h := newHarness(t)
 	a := h.register("a")
 	h.register("b")
-	sub := &accepting{refuse: map[string]*agentreplv1.SubmitPromptError{"b": {Reason: &agentreplv1.SubmitPromptError_NoSession{NoSession: &agentreplv1.SubmitPromptNoSession{}}}}}
+	sub := &accepting{refuse: map[string]*zettelv1.SubmitPromptError{"b": {Reason: &zettelv1.SubmitPromptError_NoSession{NoSession: &zettelv1.SubmitPromptNoSession{}}}}}
 
 	// Act
 	resp, err := h.create(sub, "a", "b", "a")

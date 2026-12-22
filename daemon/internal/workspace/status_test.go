@@ -10,14 +10,14 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 func footerIdle() *frontendv1.FooterStatus {
@@ -27,15 +27,15 @@ func footerIdle() *frontendv1.FooterStatus {
 func TestStatusAnswersTheWorkspaceAndWhereItLands(t *testing.T) {
 	owner := ids.WorkspaceID("ws-owner")
 	maker := ids.WorkspaceID("ws-maker")
-	primary := &agentreplv1.WorkspaceStatusMergeTarget{Target: &agentreplv1.WorkspaceStatusMergeTarget_Primary{Primary: &agentreplv1.WorkspaceStatusMergeTargetPrimary{}}}
-	into := func(id ids.WorkspaceID, dir string) *agentreplv1.WorkspaceStatusMergeTarget {
-		return &agentreplv1.WorkspaceStatusMergeTarget{Target: &agentreplv1.WorkspaceStatusMergeTarget_Workspace{Workspace: &agentreplv1.WorkspaceStatusMergeTargetWorkspace{
+	primary := &zettelv1.WorkspaceStatusMergeTarget{Target: &zettelv1.WorkspaceStatusMergeTarget_Primary{Primary: &zettelv1.WorkspaceStatusMergeTargetPrimary{}}}
+	into := func(id ids.WorkspaceID, dir string) *zettelv1.WorkspaceStatusMergeTarget {
+		return &zettelv1.WorkspaceStatusMergeTarget{Target: &zettelv1.WorkspaceStatusMergeTarget_Workspace{Workspace: &zettelv1.WorkspaceStatusMergeTargetWorkspace{
 			Workspace: &workspacev1.WorkspaceRef{Id: string(id), Dir: dir}}}}
 	}
 	tests := []struct {
 		name   string
 		record wsm.Workspace
-		want   *agentreplv1.WorkspaceStatusMergeTarget
+		want   *zettelv1.WorkspaceStatusMergeTarget
 	}{
 		{name: "a workspace landing on the primary branch",
 			record: wsm.Workspace{ID: "ws-1", Name: "one", Branch: "agent/one", Dir: "/wt/one"},
@@ -102,8 +102,8 @@ func TestStatusAnswersTheWorkspacesSummary(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Status: %v", err)
 			}
-			if !proto.Equal(&agentreplv1.WorkspaceStatus{ShortSummary: got.ShortSummary, LongSummary: got.LongSummary},
-				&agentreplv1.WorkspaceStatus{ShortSummary: tt.wantShort, LongSummary: tt.wantLong}) {
+			if !proto.Equal(&zettelv1.WorkspaceStatus{ShortSummary: got.ShortSummary, LongSummary: got.LongSummary},
+				&zettelv1.WorkspaceStatus{ShortSummary: tt.wantShort, LongSummary: tt.wantLong}) {
 				t.Errorf("summary = %v / %v, want %v / %v", got.ShortSummary, got.LongSummary, tt.wantShort, tt.wantLong)
 			}
 		})
@@ -134,7 +134,7 @@ func TestStatusAnswersTheWorkspacesTurnActivity(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Status: %v", err)
 			}
-			if !proto.Equal(&agentreplv1.WorkspaceStatus{TurnActivity: got.TurnActivity}, &agentreplv1.WorkspaceStatus{TurnActivity: tt.want}) {
+			if !proto.Equal(&zettelv1.WorkspaceStatus{TurnActivity: got.TurnActivity}, &zettelv1.WorkspaceStatus{TurnActivity: tt.want}) {
 				t.Errorf("turn activity = %v, want %v", got.TurnActivity, tt.want)
 			}
 		})
@@ -169,26 +169,26 @@ func TestStatusAnswersTheRelationship(t *testing.T) {
 	tests := []struct {
 		name        string
 		record      wsm.Workspace
-		wantKind    *agentreplv1.WorkspaceStatusRelationship
-		wantOwner   *agentreplv1.WorkspaceStatusOwner
+		wantKind    *zettelv1.WorkspaceStatusRelationship
+		wantOwner   *zettelv1.WorkspaceStatusOwner
 		wantCreator *workspacev1.WorkspaceRef
 	}{
 		{name: "a peer the user asked for",
 			record:   wsm.Workspace{ID: "ws-1"},
-			wantKind: &agentreplv1.WorkspaceStatusRelationship{Kind: &agentreplv1.WorkspaceStatusRelationship_Peer{Peer: &agentreplv1.WorkspaceStatusRelationshipPeer{}}}},
+			wantKind: &zettelv1.WorkspaceStatusRelationship{Kind: &zettelv1.WorkspaceStatusRelationship_Peer{Peer: &zettelv1.WorkspaceStatusRelationshipPeer{}}}},
 		{name: "a peer another workspace asked for",
 			record:      wsm.Workspace{ID: "ws-1", RequestedBy: &creator},
-			wantKind:    &agentreplv1.WorkspaceStatusRelationship{Kind: &agentreplv1.WorkspaceStatusRelationship_Peer{Peer: &agentreplv1.WorkspaceStatusRelationshipPeer{}}},
+			wantKind:    &zettelv1.WorkspaceStatusRelationship{Kind: &zettelv1.WorkspaceStatusRelationship_Peer{Peer: &zettelv1.WorkspaceStatusRelationshipPeer{}}},
 			wantCreator: creatorRef},
 		{name: "a child another workspace asked for",
 			record:      wsm.Workspace{ID: "ws-1", Parent: &parent, RequestedBy: &creator},
-			wantKind:    &agentreplv1.WorkspaceStatusRelationship{Kind: &agentreplv1.WorkspaceStatusRelationship_Child{Child: &agentreplv1.WorkspaceStatusRelationshipChild{Parent: parentRef}}},
-			wantOwner:   &agentreplv1.WorkspaceStatusOwner{Workspace: parentRef},
+			wantKind:    &zettelv1.WorkspaceStatusRelationship{Kind: &zettelv1.WorkspaceStatusRelationship_Child{Child: &zettelv1.WorkspaceStatusRelationshipChild{Parent: parentRef}}},
+			wantOwner:   &zettelv1.WorkspaceStatusOwner{Workspace: parentRef},
 			wantCreator: creatorRef},
 		{name: "a child the user asked for",
 			record:    wsm.Workspace{ID: "ws-1", Parent: &parent},
-			wantKind:  &agentreplv1.WorkspaceStatusRelationship{Kind: &agentreplv1.WorkspaceStatusRelationship_Child{Child: &agentreplv1.WorkspaceStatusRelationshipChild{Parent: parentRef}}},
-			wantOwner: &agentreplv1.WorkspaceStatusOwner{Workspace: parentRef}},
+			wantKind:  &zettelv1.WorkspaceStatusRelationship{Kind: &zettelv1.WorkspaceStatusRelationship_Child{Child: &zettelv1.WorkspaceStatusRelationshipChild{Parent: parentRef}}},
+			wantOwner: &zettelv1.WorkspaceStatusOwner{Workspace: parentRef}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -627,7 +627,7 @@ func TestStatusAnswersTheLinks(t *testing.T) {
 	tests := []struct {
 		name  string
 		links []wsm.WorkspaceLink
-		want  *agentreplv1.WorkspaceLinks
+		want  *zettelv1.WorkspaceLinks
 	}{
 		{name: "stored links are answered with their placement", links: []wsm.WorkspaceLink{doc},
 			want: LinksView([]wsm.WorkspaceLink{doc}, LinkFollows{})},
@@ -680,15 +680,15 @@ func TestStatusAnswersTheStandingFinishRequest(t *testing.T) {
 		name     string
 		request  *wsm.FinishRequest
 		children error
-		check    func(t *testing.T, got *agentreplv1.WorkspaceStatusFinishRequest)
+		check    func(t *testing.T, got *zettelv1.WorkspaceStatusFinishRequest)
 	}{
-		{name: "none stands", check: func(t *testing.T, got *agentreplv1.WorkspaceStatusFinishRequest) {
+		{name: "none stands", check: func(t *testing.T, got *zettelv1.WorkspaceStatusFinishRequest) {
 			if got != nil {
 				t.Fatalf("close request = %v, want none", got)
 			}
 		}},
 		{name: "an agent's request waiting on a child", request: &wsm.FinishRequest{At: at, By: wsm.FinishByAgent, Outcome: wsm.OutcomeDelivered}, children: errOpenChildren,
-			check: func(t *testing.T, got *agentreplv1.WorkspaceStatusFinishRequest) {
+			check: func(t *testing.T, got *zettelv1.WorkspaceStatusFinishRequest) {
 				if got.GetAgent() == nil || got.GetRequestedAtMs() != at.UnixMilli() || got.GetDelivered() == nil {
 					t.Fatalf("finish request = %v, want the agent's delivered request, at %d", got, at.UnixMilli())
 				}
@@ -697,7 +697,7 @@ func TestStatusAnswersTheStandingFinishRequest(t *testing.T) {
 				}
 			}},
 		{name: "the user's request nothing blocks any more", request: &wsm.FinishRequest{At: at, By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned},
-			check: func(t *testing.T, got *agentreplv1.WorkspaceStatusFinishRequest) {
+			check: func(t *testing.T, got *zettelv1.WorkspaceStatusFinishRequest) {
 				if got.GetUser() == nil || got.GetAbandoned() == nil || got.GetWaits() == nil || got.GetWaits().GetBlocked() != nil || got.GetWaits().GetOpenChildren() != nil {
 					t.Fatalf("finish request = %v, want the user's abandoned request, waiting on nothing", got)
 				}

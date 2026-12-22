@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 )
 
 // row is a shared roster row for id.

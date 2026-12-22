@@ -46,7 +46,7 @@ export function logRecordsDuring(act: () => unknown): LogRecord[] {
 /**
  * Resolves with the records since BEFORE once CHECK accepts them: judged at
  * once and again at every record the sink takes, which is the event (the
- * agent-repl-tests skill, "Synchronization: events, never time"). It wraps
+ * zettel-tests skill, "Synchronization: events, never time"). It wraps
  * the mocked sink while it waits and restores it after.
  */
 export function untilLogged(before: number, check: (records: LogRecord[]) => boolean): Promise<LogRecord[]> {

@@ -3,10 +3,10 @@ package promptqueue
 import (
 	"context"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/wsm"
 )
 
 // A MID-SESSION VENDOR BLOCK HOLDS EVERY PROMPT AFTER RECONNECT, UNCLASSIFIED

@@ -5,7 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 // IDLength is how many characters every minted identifier has.

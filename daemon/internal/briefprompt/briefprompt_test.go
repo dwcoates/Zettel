@@ -6,13 +6,13 @@ import (
 	"reflect"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/briefprompt/briefprompttest"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/wsm"
+	"zettel/internal/briefprompt/briefprompttest"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
+	"zettel/internal/prompthandler"
+	"zettel/internal/wsm"
 )
 
 type fakePrompts struct {

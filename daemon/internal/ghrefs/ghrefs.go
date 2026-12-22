@@ -14,8 +14,8 @@ import (
 	"strconv"
 	"strings"
 
-	"agent-repld/internal/pullrefs"
-	"agent-repld/internal/watchkeys"
+	"zettel/internal/pullrefs"
+	"zettel/internal/watchkeys"
 )
 
 // ParseURL answers the pull request a github.com url names, and false for any

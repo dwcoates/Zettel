@@ -19,7 +19,7 @@ import (
 // A runtime profiling for its whole life is not armed for a session: Go
 // holds one CPU profile per process, and the whole-life one already covers
 // any window a session would.
-const ExitProfileEnvironment = "AGENT_REPL_EXIT_PROFILE_DIR"
+const ExitProfileEnvironment = "ZETTEL_EXIT_PROFILE_DIR"
 
 // StartExitProfile starts RUNTIME's whole-life CPU profile into DIR, which it
 // creates, recording ExitStarted through EVENTS. The returned stop ends the

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 func TestTheFinishRequestRoundTripsAndWithdrawsOnce(t *testing.T) {

@@ -6,13 +6,13 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/tempdirs"
+	"zettel/internal/dlog"
+	"zettel/internal/tempdirs"
 )
 
 // outsideTheRun is a temporary folder this test run does NOT own: the run's
 // exempt root is a /tmp directory of its own, and /var/tmp is another root.
-const outsideTheRun = "/var/tmp/agent-repl-wsm-test/scratch"
+const outsideTheRun = "/var/tmp/zettel-wsm-test/scratch"
 
 // assertNoRows fails t when the registry holds any repository or workspace.
 func assertNoRows(t *testing.T, s *store) {

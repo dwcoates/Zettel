@@ -49,7 +49,7 @@ import { restoreWorkerTimers } from "./worker-timers.js";
  * cross-file hygiene.
  */
 /** Where the worker keeps each document's own properties as the environment made them. */
-const PRISTINE = Symbol.for("agent-repl.test.pristine-documents");
+const PRISTINE = Symbol.for("zettel.test.pristine-documents");
 
 /**
  * DOC's own properties as the environment made them, recorded the first time

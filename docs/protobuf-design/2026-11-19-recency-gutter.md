@@ -11,8 +11,8 @@ presses the closer to the full color.
 - The walk's order is Emacs's alone: its selection history filters visits by
   their dwell, which the daemon never sees. So Emacs computes the reach and the
   daemon relays it. Evidence tier: existing code (`lisp/roster.el`
-  `agent-repl-roster-selection-recency-order`, `lisp/workspace.el`
-  `agent-repl--selection-history`).
+  `zettel-workspace-roster-selection-recency-order`, `lisp/workspace.el`
+  `zettel-workspace--selection-history`).
 - "At most 12 gutter entries, the 6 most reached in fewest keystrokes of
   either" is read as six per direction: the six tabs `s-[` reaches soonest and
   the six `s-]` reaches soonest, each tab assigned to the direction that
@@ -20,7 +20,7 @@ presses the closer to the full color.
 
 ## Landed changes
 
-### `agentrepl.v1.ReportRecencyReach` (HOST)
+### `zettel.v1.ReportRecencyReach` (HOST)
 
 - What: Emacs reports, replaced whole, each nearby tab's direction and press
   count. The reach is scoped to Emacs's `WatchDaemon` stream exactly as its

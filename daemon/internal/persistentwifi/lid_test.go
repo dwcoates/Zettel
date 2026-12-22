@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/appfreeze"
-	"agent-repld/internal/dlog"
+	"zettel/internal/appfreeze"
+	"zettel/internal/dlog"
 )
 
 // hear hands the controller one lid state, as WatchLid's heard does.

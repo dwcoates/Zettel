@@ -2,7 +2,7 @@
  * memory — the rail's two memory popups (owner request, 2026-10-29;
  * frontend.v1 sidebar_memory.proto).
  *
- * THE VERSION'S POPUP, opened by a click, says what agent-repl holds in memory taken as a whole,
+ * THE VERSION'S POPUP, opened by a click, says what Zettel holds in memory taken as a whole,
  * naming no workspace. AN OPEN ROW'S HOVER adds what that one workspace holds
  * to the row's detail panel. Every figure is the daemon's, measured; this end
  * formats it and derives nothing but the time left before an unload, which it
@@ -13,7 +13,7 @@
  * of the shared clock while it stays open, and stops asking when it closes.
  */
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
-import type { AgentReplClient } from "../rpc/client.js";
+import type { ZettelClient } from "../rpc/client.js";
 import type { DaemonContext } from "../rpc/context.js";
 import { callUnary } from "../rpc/unary.js";
 import { refusalSentence } from "../rpc/refusal.js";
@@ -21,8 +21,8 @@ import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";
 import { createLogger } from "../log.js";
 import { clampReveal } from "../topbar/clamp.js";
 import { applyPlacement, viewportOf } from "../placement.js";
-import { GetMemoryOverviewResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_get_memory_overview_pb";
-import { GetWorkspaceMemoryResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_get_workspace_memory_pb";
+import { GetMemoryOverviewResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_get_memory_overview_pb";
+import { GetWorkspaceMemoryResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_get_workspace_memory_pb";
 import type {
   SidebarMemoryOverview,
   SidebarMemoryWorkspaces,
@@ -216,7 +216,7 @@ const OVERVIEW_LINES_CLASS = "lines";
 function overviewBlock(panel: HTMLElement): HTMLElement {
   const block = panel.querySelector<HTMLElement>(`:scope > .${OVERVIEW_LINES_CLASS}`);
   if (block === null) {
-    throw new Error("agent-repl: the version popup's panel has no lines block");
+    throw new Error("zettel: the version popup's panel has no lines block");
   }
   return block;
 }
@@ -250,7 +250,7 @@ async function fetchOverview(ctx: DaemonContext, panel: HTMLElement): Promise<vo
   const resp = await callUnary(
     ctx,
     "GetMemoryOverview",
-    (client: AgentReplClient) => client.getMemoryOverview({}),
+    (client: ZettelClient) => client.getMemoryOverview({}),
     GetMemoryOverviewResponseSchema,
   );
   const result = requireCase(resp.result, "GetMemoryOverviewResponse.result");
@@ -298,7 +298,7 @@ async function fetchWorkspace(
   const resp = await callUnary(
     unary,
     "GetWorkspaceMemory",
-    (client: AgentReplClient) => client.getWorkspaceMemory({ workspace }),
+    (client: ZettelClient) => client.getWorkspaceMemory({ workspace }),
     GetWorkspaceMemoryResponseSchema,
   );
   const result = requireCase(resp.result, "GetWorkspaceMemoryResponse.result");

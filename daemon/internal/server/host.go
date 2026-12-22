@@ -6,18 +6,18 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/replyquote"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ctxend"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
+	"zettel/internal/ids"
+	"zettel/internal/publish"
+	"zettel/internal/replyquote"
+	"zettel/internal/resolve/feed"
+	"zettel/internal/wsm"
 )
 
 // THE HOST VIEW. WatchHostWorkspace carries one STATE arm (`host`, whole-
@@ -66,14 +66,14 @@ const (
 // a programming error, surfaced loudly and drawn as an unnamed gate, which
 // Emacs still treats as a gate: hiding the input over an unknown gate is
 // safer than leaving it open over one.
-func hostGate(log dlog.Logger, kind HostGateKind) *agentreplv1.HostGate {
+func hostGate(log dlog.Logger, kind HostGateKind) *zettelv1.HostGate {
 	switch kind {
 	case HostGateColdGate:
-		return &agentreplv1.HostGate{Kind: &agentreplv1.HostGate_ColdGate{ColdGate: &agentreplv1.HostGateColdGate{}}}
+		return &zettelv1.HostGate{Kind: &zettelv1.HostGate_ColdGate{ColdGate: &zettelv1.HostGateColdGate{}}}
 	default:
 		log.Error("daemon.server.compose_host_workspace", "the standing gate has no wire arm",
 			dlog.Context{"kind": int(kind)})
-		return &agentreplv1.HostGate{}
+		return &zettelv1.HostGate{}
 	}
 }
 
@@ -112,7 +112,7 @@ const (
 
 // hostStateTopic answers a workspace's host STATE topic, minting it on first
 // use exactly as hostNoticeTopic mints the notice one.
-func (s *server) hostStateTopic(ws ids.WorkspaceID) *publish.Topic[*agentreplv1.HostWorkspace] {
+func (s *server) hostStateTopic(ws ids.WorkspaceID) *publish.Topic[*zettelv1.HostWorkspace] {
 	return perWorkspace(s, s.hostStateTopics, ws)
 }
 
@@ -176,7 +176,7 @@ func (s *server) composeHostWorkspace(
 	ctx context.Context,
 	log dlog.Logger,
 	ws ids.WorkspaceID,
-) (*agentreplv1.HostWorkspace, bool) {
+) (*zettelv1.HostWorkspace, bool) {
 	const op = "daemon.server.compose_host_workspace"
 
 	record, err := s.deps.DB.Workspace(ctx, ws)
@@ -193,7 +193,7 @@ func (s *server) composeHostWorkspace(
 		return nil, false
 	}
 
-	view := &agentreplv1.HostWorkspace{Naming: hostNaming(record)}
+	view := &zettelv1.HostWorkspace{Naming: hostNaming(record)}
 	// THE STANDING HELD-PROMPT EDIT is state, so it rides every composition:
 	// a subscriber always reads the edit that stands now, and its absence is
 	// what tells the editor the edit ended.
@@ -202,7 +202,7 @@ func (s *server) composeHostWorkspace(
 	// replies with is the daemon's, kept through the edit (CommitEdit puts it
 	// back), so the composer never has to hold one.
 	if edit, editing := s.deps.Queue.Editing(ws); editing {
-		view.HeldPromptEdit = &agentreplv1.HostHeldPromptEdit{
+		view.HeldPromptEdit = &zettelv1.HostHeldPromptEdit{
 			Turn: &conversationv1.TurnId{Value: string(edit.Turn)},
 			Said: replyquote.Words(edit.Said),
 			Edit: edit.ID,
@@ -228,7 +228,7 @@ func (s *server) composeHostWorkspace(
 	// THE COMPOSER'S ENTRIES THAT ANSWER NOTHING are state too, as last
 	// restated (composer_entries.go); always set, empty while every reported
 	// label targets a response.
-	view.ComposerEntries = &agentreplv1.HostComposerEntries{Unanswered: s.composerUnansweredOf(ws)}
+	view.ComposerEntries = &zettelv1.HostComposerEntries{Unanswered: s.composerUnansweredOf(ws)}
 
 	// THE PROMPT THE WORKSPACE WAS CREATED WITH, as its creator wrote it: the
 	// creation job keeps the undecorated words, whoever made the create.
@@ -246,12 +246,12 @@ func (s *server) composeHostWorkspace(
 		if !ok {
 			return nil, false
 		}
-		view.Session = &agentreplv1.HostWorkspace_Existing{Existing: existing}
+		view.Session = &zettelv1.HostWorkspace_Existing{Existing: existing}
 	case !hasSession:
 		// Registered, and no session was ever created for it. This is the one
 		// session arm that needs no live facts at all.
 		s.clearAwaitedHostIdentity(ws)
-		view.Session = &agentreplv1.HostWorkspace_None{None: &agentreplv1.HostSessionNone{}}
+		view.Session = &zettelv1.HostWorkspace_None{None: &zettelv1.HostSessionNone{}}
 	case session.HostSessionID != "":
 		s.clearAwaitedHostIdentity(ws)
 		// A SESSION THIS DAEMON DOES NOT OPERATE is an ordinary state, not a
@@ -274,7 +274,7 @@ func (s *server) composeHostWorkspace(
 		if !ok {
 			return nil, false
 		}
-		view.Session = &agentreplv1.HostWorkspace_Existing{Existing: existing}
+		view.Session = &zettelv1.HostWorkspace_Existing{Existing: existing}
 	default:
 		// A session record with NO IDENTITY AT ALL. The identity is minted
 		// where the session is created, and HostSessionExisting.id is not
@@ -346,7 +346,7 @@ func (s *server) hostExisting(
 	session wsm.Session,
 	hasSession bool,
 	facts HostFacts,
-) (*agentreplv1.HostSessionExisting, bool) {
+) (*zettelv1.HostSessionExisting, bool) {
 	const op = "daemon.server.compose_host_workspace"
 	if facts.SessionID == "" {
 		log.Error(op, "the session facts name no session identity; the host view was withheld",
@@ -356,8 +356,8 @@ func (s *server) hostExisting(
 			})
 		return nil, false
 	}
-	out := &agentreplv1.HostSessionExisting{
-		Id: &agentreplv1.HostSessionId{Value: facts.SessionID},
+	out := &zettelv1.HostSessionExisting{
+		Id: &zettelv1.HostSessionId{Value: facts.SessionID},
 	}
 
 	// TERMINAL WINS. A session whose record carries a death is terminal no
@@ -370,8 +370,8 @@ func (s *server) hostExisting(
 	// momentarily unwired" means, and is what keeps a parked workspace
 	// indistinguishable from an idle one on the frontend.
 	if hasSession && session.Terminal != nil && !session.Parked() {
-		out.Standing = &agentreplv1.HostSessionExisting_Terminal{
-			Terminal: &agentreplv1.HostSessionTerminal{
+		out.Standing = &zettelv1.HostSessionExisting_Terminal{
+			Terminal: &zettelv1.HostSessionTerminal{
 				// A DELETED session refuses resurrection; every other death
 				// leaves the vendor conversation resumable.
 				Rehydratable: session.Terminal.Kind != terminalDeleted && session.VendorSessionID != "",
@@ -384,7 +384,7 @@ func (s *server) hostExisting(
 	if !ok {
 		return nil, false
 	}
-	out.Standing = &agentreplv1.HostSessionExisting_Live{Live: live}
+	out.Standing = &zettelv1.HostSessionExisting_Live{Live: live}
 	return out, true
 }
 
@@ -399,7 +399,7 @@ func (s *server) hostLive(
 	session wsm.Session,
 	hasSession bool,
 	facts HostFacts,
-) (*agentreplv1.HostSessionLive, bool) {
+) (*zettelv1.HostSessionLive, bool) {
 	const op = "daemon.server.compose_host_workspace"
 	if facts.Generation == "" {
 		log.Error(op, "the session facts name no controller generation; the host view was withheld",
@@ -409,16 +409,16 @@ func (s *server) hostLive(
 			})
 		return nil, false
 	}
-	out := &agentreplv1.HostSessionLive{
-		Generation:   &agentreplv1.HostGenerationId{Value: facts.Generation},
+	out := &zettelv1.HostSessionLive{
+		Generation:   &zettelv1.HostGenerationId{Value: facts.Generation},
 		ShimAttached: facts.ShimAttached,
 		Backfill:     hostBackfill(facts),
 	}
 	// The vendor arm is UNSET until a vendor conversation exists, which is
 	// what an empty vendor session id means.
 	if hasSession && session.VendorSessionID != "" {
-		out.VendorInfo = &agentreplv1.HostSessionLive_Claude{
-			Claude: &agentreplv1.HostVendorClaude{
+		out.VendorInfo = &zettelv1.HostSessionLive_Claude{
+			Claude: &zettelv1.HostVendorClaude{
 				SessionId: session.VendorSessionID,
 				ConfigDir: session.ConfigDir,
 			},
@@ -442,7 +442,7 @@ func (s *server) setHostComposer(
 	ctx context.Context,
 	log dlog.Logger,
 	ws ids.WorkspaceID,
-	out *agentreplv1.HostSessionLive,
+	out *zettelv1.HostSessionLive,
 ) bool {
 	const op = "daemon.server.compose_host_workspace"
 	lease, held, err := s.deps.DB.Lease(ctx, ws)
@@ -452,7 +452,7 @@ func (s *server) setHostComposer(
 		return false
 	}
 	if !held {
-		out.Composer = &agentreplv1.HostSessionLive_Open{Open: &agentreplv1.HostComposerOpen{}}
+		out.Composer = &zettelv1.HostSessionLive_Open{Open: &zettelv1.HostComposerOpen{}}
 		return true
 	}
 	switch lease.Holder {
@@ -461,21 +461,21 @@ func (s *server) setHostComposer(
 		// while the merge runs is held until it ends, so the gate agrees with
 		// the queue. A merge lease an older build wrote refuses, and closes it.
 		if lease.Policy == wsm.PolicyHold {
-			out.Composer = &agentreplv1.HostSessionLive_Open{Open: &agentreplv1.HostComposerOpen{}}
+			out.Composer = &zettelv1.HostSessionLive_Open{Open: &zettelv1.HostComposerOpen{}}
 			return true
 		}
-		out.Composer = &agentreplv1.HostSessionLive_Merging{Merging: &agentreplv1.HostComposerMerging{}}
+		out.Composer = &zettelv1.HostSessionLive_Merging{Merging: &zettelv1.HostComposerMerging{}}
 		return true
 	case wsm.HolderRestart:
-		out.Composer = &agentreplv1.HostSessionLive_Restarting{
-			Restarting: &agentreplv1.HostComposerRestarting{}}
+		out.Composer = &zettelv1.HostSessionLive_Restarting{
+			Restarting: &zettelv1.HostComposerRestarting{}}
 		return true
 	case wsm.HolderDrain, wsm.HolderHibernate, wsm.HolderFinish:
 		// Hibernation is a drain of one workspace, a finish ends its session
 		// for good, and the composer arm the contract spells for "the daemon
 		// is standing this down" is draining.
-		out.Composer = &agentreplv1.HostSessionLive_Draining{
-			Draining: &agentreplv1.HostComposerDraining{}}
+		out.Composer = &zettelv1.HostSessionLive_Draining{
+			Draining: &zettelv1.HostComposerDraining{}}
 		return true
 	default:
 		log.Error(op, "the occupancy lease names a holder with no composer arm", dlog.Context{
@@ -490,7 +490,7 @@ func (s *server) setHostComposer(
 // read that fails is recorded and answers NO faults rather than withholding
 // the whole view: the faults supplement the standing, and a host that cannot
 // see them is better off than a host that sees nothing at all.
-func (s *server) hostFaults(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) []*agentreplv1.HostFault {
+func (s *server) hostFaults(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) []*zettelv1.HostFault {
 	const op = "daemon.server.compose_host_workspace"
 	scope := ws
 	open, err := s.deps.Health.OpenFaults(ctx, wsm.FaultScope{Workspace: &scope})
@@ -499,7 +499,7 @@ func (s *server) hostFaults(ctx context.Context, log dlog.Logger, ws ids.Workspa
 			logsite.Msg("could not read the workspace's open faults"), err, nil)
 		return nil
 	}
-	out := make([]*agentreplv1.HostFault, 0, len(open))
+	out := make([]*zettelv1.HostFault, 0, len(open))
 	var withheld []string
 	for _, f := range open {
 		rendered, ok := hostFault(f)
@@ -534,78 +534,78 @@ func (s *server) hostFaults(ctx context.Context, log dlog.Logger, ws ids.Workspa
 // The kinds are SessionHealth's kinds and the arm messages are the same
 // messages: a session's fault classes do not change because the host stream is
 // what reports them.
-func hostFault(f wsm.Fault) (*agentreplv1.HostFault, bool) {
-	out := &agentreplv1.HostFault{Detail: f.Detail, OpenedAtMs: f.OpenedAt.UnixMilli()}
+func hostFault(f wsm.Fault) (*zettelv1.HostFault, bool) {
+	out := &zettelv1.HostFault{Detail: f.Detail, OpenedAtMs: f.OpenedAt.UnixMilli()}
 	if out.Detail == "" {
 		out.Detail = f.Kind
 	}
 	switch f.Kind {
 	case health.KindShimStartFailed:
-		out.Kind = &agentreplv1.HostFault_ShimStartFailed{
-			ShimStartFailed: &agentreplv1.SessionFaultShimStartFailed{
+		out.Kind = &zettelv1.HostFault_ShimStartFailed{
+			ShimStartFailed: &zettelv1.SessionFaultShimStartFailed{
 				ExitCode:   faultExitCode(f),
 				StderrTail: f.Evidence["stderr_tail"],
 			},
 		}
 	case health.KindShimDied:
-		out.Kind = &agentreplv1.HostFault_ShimDied{
-			ShimDied: &agentreplv1.SessionFaultShimDied{ExitCode: faultExitCode(f)},
+		out.Kind = &zettelv1.HostFault_ShimDied{
+			ShimDied: &zettelv1.SessionFaultShimDied{ExitCode: faultExitCode(f)},
 		}
 	case health.KindLinkSevered:
-		out.Kind = &agentreplv1.HostFault_LinkSevered{
-			LinkSevered: &agentreplv1.SessionFaultLinkSevered{}}
+		out.Kind = &zettelv1.HostFault_LinkSevered{
+			LinkSevered: &zettelv1.SessionFaultLinkSevered{}}
 	case health.KindResumeFailed, health.KindRelaunchResumeFailed:
-		out.Kind = &agentreplv1.HostFault_ResumeFailed{
-			ResumeFailed: &agentreplv1.SessionFaultResumeFailed{Cause: faultEvidence(f, "cause")},
+		out.Kind = &zettelv1.HostFault_ResumeFailed{
+			ResumeFailed: &zettelv1.SessionFaultResumeFailed{Cause: faultEvidence(f, "cause")},
 		}
 	case health.KindBounceDied:
-		out.Kind = &agentreplv1.HostFault_BounceDied{
-			BounceDied: &agentreplv1.SessionFaultBounceDied{}}
+		out.Kind = &zettelv1.HostFault_BounceDied{
+			BounceDied: &zettelv1.SessionFaultBounceDied{}}
 	case health.KindBounceUnknown:
-		out.Kind = &agentreplv1.HostFault_BounceUnknown{
-			BounceUnknown: &agentreplv1.SessionFaultBounceUnknown{}}
+		out.Kind = &zettelv1.HostFault_BounceUnknown{
+			BounceUnknown: &zettelv1.SessionFaultBounceUnknown{}}
 	case health.KindClassifierFailed:
-		out.Kind = &agentreplv1.HostFault_ClassifierFailed{
-			ClassifierFailed: &agentreplv1.SessionFaultClassifierFailed{Detail: faultEvidence(f, "detail")},
+		out.Kind = &zettelv1.HostFault_ClassifierFailed{
+			ClassifierFailed: &zettelv1.SessionFaultClassifierFailed{Detail: faultEvidence(f, "detail")},
 		}
 	case health.KindShimReported:
-		out.Kind = &agentreplv1.HostFault_ShimReported{
-			ShimReported: &agentreplv1.SessionFaultShimReported{
+		out.Kind = &zettelv1.HostFault_ShimReported{
+			ShimReported: &zettelv1.SessionFaultShimReported{
 				Component: f.Evidence["component"],
 				Kind:      f.Evidence["kind"],
 			},
 		}
 	case health.KindConversationAbandoned:
-		out.Kind = &agentreplv1.HostFault_ConversationAbandoned{
-			ConversationAbandoned: &agentreplv1.SessionFaultConversationAbandoned{
+		out.Kind = &zettelv1.HostFault_ConversationAbandoned{
+			ConversationAbandoned: &zettelv1.SessionFaultConversationAbandoned{
 				VendorSessionId: f.Evidence["vendor_session_id"],
 			},
 		}
 	case health.KindSessionAbsent:
-		out.Kind = &agentreplv1.HostFault_SessionAbsent{
-			SessionAbsent: &agentreplv1.SessionFaultSessionAbsent{}}
+		out.Kind = &zettelv1.HostFault_SessionAbsent{
+			SessionAbsent: &zettelv1.SessionFaultSessionAbsent{}}
 	case health.KindWatchOpenRefused:
-		out.Kind = &agentreplv1.HostFault_WatchOpenRefused{
-			WatchOpenRefused: &agentreplv1.SessionFaultWatchOpenRefused{
+		out.Kind = &zettelv1.HostFault_WatchOpenRefused{
+			WatchOpenRefused: &zettelv1.SessionFaultWatchOpenRefused{
 				Operation: f.Evidence["operation"],
 				Handle:    f.Evidence["handle"],
 			},
 		}
 	case health.KindStateUnreadable:
-		out.Kind = &agentreplv1.HostFault_DaemonStateUnreadable{
-			DaemonStateUnreadable: &agentreplv1.SessionFaultDaemonStateUnreadable{
+		out.Kind = &zettelv1.HostFault_DaemonStateUnreadable{
+			DaemonStateUnreadable: &zettelv1.SessionFaultDaemonStateUnreadable{
 				Cause: faultEvidence(f, "cause"),
 			},
 		}
 	case health.KindAdoptionWindowExpired:
-		out.Kind = &agentreplv1.HostFault_AdoptionWindowExpired{
-			AdoptionWindowExpired: &agentreplv1.SessionFaultAdoptionWindowExpired{
+		out.Kind = &zettelv1.HostFault_AdoptionWindowExpired{
+			AdoptionWindowExpired: &zettelv1.SessionFaultAdoptionWindowExpired{
 				AdoptionWindow: f.Evidence["adoption_window"],
 			},
 		}
 	case health.KindFinalAnswerUnresolved:
-		out.Kind = &agentreplv1.HostFault_FinalAnswerUnresolved{
-			FinalAnswerUnresolved: &agentreplv1.SessionFaultFinalAnswerUnresolved{
+		out.Kind = &zettelv1.HostFault_FinalAnswerUnresolved{
+			FinalAnswerUnresolved: &zettelv1.SessionFaultFinalAnswerUnresolved{
 				Turn: f.Evidence["turn"],
 				Unit: f.Evidence["unit"],
 				Why:  f.Evidence["why"],
@@ -614,13 +614,13 @@ func hostFault(f wsm.Fault) (*agentreplv1.HostFault, bool) {
 	// THE VENDOR-START ARMS carry the very SessionFault* messages, read off
 	// the evidence by health's own renderers so the two surfaces agree.
 	case health.KindVendorStartRetrying:
-		out.Kind = &agentreplv1.HostFault_VendorStartRetrying{VendorStartRetrying: health.VendorStartRetryingArm(f)}
+		out.Kind = &zettelv1.HostFault_VendorStartRetrying{VendorStartRetrying: health.VendorStartRetryingArm(f)}
 	case health.KindVendorStartRejected:
-		out.Kind = &agentreplv1.HostFault_VendorStartRejected{VendorStartRejected: health.VendorStartRejectedArm(f)}
+		out.Kind = &zettelv1.HostFault_VendorStartRejected{VendorStartRejected: health.VendorStartRejectedArm(f)}
 	case health.KindVendorStartFailed:
-		out.Kind = &agentreplv1.HostFault_VendorStartFailed{VendorStartFailed: health.VendorStartFailedArm(f)}
+		out.Kind = &zettelv1.HostFault_VendorStartFailed{VendorStartFailed: health.VendorStartFailedArm(f)}
 	case health.KindKeepaliveUndelivered:
-		out.Kind = &agentreplv1.HostFault_KeepaliveUndelivered{KeepaliveUndelivered: health.KeepaliveUndeliveredArm(f)}
+		out.Kind = &zettelv1.HostFault_KeepaliveUndelivered{KeepaliveUndelivered: health.KeepaliveUndeliveredArm(f)}
 	default:
 		return nil, false
 	}
@@ -710,8 +710,8 @@ func hostReadFields(err error, fields dlog.Context) dlog.Context {
 	return out
 }
 
-func hostNaming(record wsm.Workspace) *agentreplv1.HostWorkspaceNaming {
-	out := &agentreplv1.HostWorkspaceNaming{}
+func hostNaming(record wsm.Workspace) *zettelv1.HostWorkspaceNaming {
+	out := &zettelv1.HostWorkspaceNaming{}
 	if record.Name != "" {
 		slug := record.Name
 		out.Slug = &slug
@@ -720,18 +720,18 @@ func hostNaming(record wsm.Workspace) *agentreplv1.HostWorkspaceNaming {
 }
 
 // hostBackfill renders the transcript's backfill state.
-func hostBackfill(facts HostFacts) *agentreplv1.HostBackfill {
-	out := &agentreplv1.HostBackfill{}
+func hostBackfill(facts HostFacts) *zettelv1.HostBackfill {
+	out := &zettelv1.HostBackfill{}
 	switch facts.Backfill {
 	case BackfillPending:
-		out.State = &agentreplv1.HostBackfill_Pending{Pending: &agentreplv1.HostBackfillPending{}}
+		out.State = &zettelv1.HostBackfill_Pending{Pending: &zettelv1.HostBackfillPending{}}
 	case BackfillDone:
-		out.State = &agentreplv1.HostBackfill_Done{Done: &agentreplv1.HostBackfillDone{}}
+		out.State = &zettelv1.HostBackfill_Done{Done: &zettelv1.HostBackfillDone{}}
 	case BackfillFailed:
-		out.State = &agentreplv1.HostBackfill_Failed{
-			Failed: &agentreplv1.HostBackfillFailed{Detail: facts.BackfillDetail}}
+		out.State = &zettelv1.HostBackfill_Failed{
+			Failed: &zettelv1.HostBackfillFailed{Detail: facts.BackfillDetail}}
 	default:
-		out.State = &agentreplv1.HostBackfill_None{None: &agentreplv1.HostBackfillNone{}}
+		out.State = &zettelv1.HostBackfill_None{None: &zettelv1.HostBackfillNone{}}
 	}
 	return out
 }

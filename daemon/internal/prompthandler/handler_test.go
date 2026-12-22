@@ -9,26 +9,26 @@ import (
 	"sync"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	learnv1 "agentrepl/proto/learn/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	learnv1 "zettel/proto/learn/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/holdfold"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/replyquote"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/holdfold"
+	"zettel/internal/ids"
+	"zettel/internal/promptqueue"
+	"zettel/internal/prompts"
+	"zettel/internal/replyquote"
+	"zettel/internal/wsm"
 )
 
 func TestNewRefusesEachMissingCollaborator(t *testing.T) {
 	full := func() Deps {
 		return Deps{
 			DB: newFakeDB(), Queue: &fakeQueue{}, Feed: &fakeFeed{}, Asks: &fakeAsks{}, Summaries: &fakeOwed{}, Placements: &fakePlacements{}, PromptsDir: "p",
-			Panels: func(context.Context, ids.WorkspaceID, conversationv1.SessionCommand) (*agentreplv1.SubmitPromptCommandPanel, error) {
+			Panels: func(context.Context, ids.WorkspaceID, conversationv1.SessionCommand) (*zettelv1.SubmitPromptCommandPanel, error) {
 				return nil, nil
 			},
 			Log: dlog.NewTestSurfaces(),
@@ -1116,7 +1116,7 @@ func TestRecognitionReadsTheSaidTextThroughHoldfold(t *testing.T) {
 }
 
 // owedNoteText is the note the fake keeper answers as owed.
-const owedNoteText = "<!--agent-repl:meta-->set your summary<!--/agent-repl:meta-->"
+const owedNoteText = "<!--zettel:meta-->set your summary<!--/zettel:meta-->"
 
 // forwardedTexts answers the text of every block of the one forwarded
 // submission, failing the test unless exactly one was forwarded.
@@ -1446,7 +1446,7 @@ func TestTheContextSummaryBriefSplicesItsSummary(t *testing.T) {
 }
 
 // placementNoteText is the note the fake placements answer as owed.
-const placementNoteText = "\n\n<!--agent-repl:meta-->file yourself<!--/agent-repl:meta-->"
+const placementNoteText = "\n\n<!--zettel:meta-->file yourself<!--/zettel:meta-->"
 
 func TestAPromptToAWorkspaceThatOwesAPlacementNoteCarriesIt(t *testing.T) {
 	// Arrange

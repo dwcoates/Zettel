@@ -3,9 +3,9 @@ package feed
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 // A LIVE ROW TAKES THE TURN ITS ENTRY NAMES, not the turn in flight.

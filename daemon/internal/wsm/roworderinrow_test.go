@@ -5,13 +5,13 @@ import (
 	"strings"
 	"testing"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/feedorder"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/feedorder"
 )
 
 // storedPromptCarrying is the stored row id and row of a prompt row of ws-1's

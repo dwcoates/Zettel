@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/childproc"
+	"zettel/internal/childproc"
 )
 
 // The test binary stands in for every program the check runs (git, go and
@@ -57,14 +57,14 @@ func actOut(scenario string, args []string) int {
 				return 128
 			}
 		case "show":
-			fmt.Print("module agent-repld\n\nreplace agentrepl/proto => ../proto/gen/go\nreplace example.com/x => example.com/y v1.0.0\n")
+			fmt.Print("module zettel\n\nreplace zettel/proto => ../proto/gen/go\nreplace example.com/x => example.com/y v1.0.0\n")
 		case "archive":
 			if fail("archive") {
 				fmt.Fprintln(os.Stderr, "fatal: not a tree")
 				return 128
 			}
 			tw := tar.NewWriter(os.Stdout)
-			name := "modules/app/agent-repl/daemon/go.mod"
+			name := "modules/app/zettel/daemon/go.mod"
 			if fail("archive escapes") {
 				name = "../outside"
 			}
@@ -144,10 +144,10 @@ func request(t *testing.T) (Request, *bytes.Buffer) {
 	t.Helper()
 	log := &bytes.Buffer{}
 	repo := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(repo, "modules", "app", "agent-repl", "daemon"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(repo, "modules", "app", "zettel", "daemon"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return Request{Repo: repo, Module: "modules/app/agent-repl", Tip: "0123456789abcdef", WorkDir: t.TempDir(), Log: log}, log
+	return Request{Repo: repo, Module: "modules/app/zettel", Tip: "0123456789abcdef", WorkDir: t.TempDir(), Log: log}, log
 }
 
 func TestCheckVerdicts(t *testing.T) {

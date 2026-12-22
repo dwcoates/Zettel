@@ -70,7 +70,7 @@ describe("shimProfileEnv", () => {
 
     // Assert
     const dir = join(root, "suite_a_test");
-    expect(got).toEqual({ AGENT_REPL_EXIT_PROFILE_DIR: dir, NODE_OPTIONS: "--enable-source-maps" });
+    expect(got).toEqual({ ZETTEL_EXIT_PROFILE_DIR: dir, NODE_OPTIONS: "--enable-source-maps" });
     expect(existsSync(dir)).toBe(true);
   });
 
@@ -79,7 +79,7 @@ describe("shimProfileEnv", () => {
     const got = shimProfileEnv({ [PROFILE_DIR_ENV]: root, NODE_OPTIONS: "--cpu-prof" }, "t");
 
     // Assert
-    expect(got).toEqual({ AGENT_REPL_EXIT_PROFILE_DIR: join(root, "t"), NODE_OPTIONS: undefined });
+    expect(got).toEqual({ ZETTEL_EXIT_PROFILE_DIR: join(root, "t"), NODE_OPTIONS: undefined });
   });
 
   it("refuses a relative directory", () => {

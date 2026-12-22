@@ -8,16 +8,16 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	learnv1 "agentrepl/proto/learn/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	learnv1 "zettel/proto/learn/v1"
 
-	"agent-repld/internal/classifier"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/netstate"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/holds"
-	"agent-repld/internal/wsm"
+	"zettel/internal/classifier"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/netstate"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/resolve/holds"
+	"zettel/internal/wsm"
 )
 
 // running installs a recorded running turn and tells the watcher about it, so
@@ -1105,7 +1105,7 @@ func TestANearMissOfASessionActIsClassifiedAsBefore(t *testing.T) {
 
 // ---- a deferred prompt is never classified -------------------------------
 //
-// agentrepl.v1 SubmitPromptDelivery.DEFERRED: run as its own turn after the
+// zettel.v1 SubmitPromptDelivery.DEFERRED: run as its own turn after the
 // current one, never interjected. The classifier's interject is exactly what
 // the user excluded, so the model is never asked.
 
@@ -1184,7 +1184,7 @@ func TestADeferredPromptIsDeliveredAtOnceWhenNothingRuns(t *testing.T) {
 
 // ---- a prompt sent now goes past the queue, never classified -------------
 //
-// agentrepl.v1 SubmitPromptDelivery.NOW: whatever would hold the prompt, it is
+// zettel.v1 SubmitPromptDelivery.NOW: whatever would hold the prompt, it is
 // held already pressed "Send now", so it goes as a released held prompt does.
 
 // nowSubmission composes one submission sent now.

@@ -7,7 +7,7 @@ the mediator's current turn at once, and its next prompt says production
 mediation is paused, so it dispatches nothing and does not work around the
 pause. While paused the daemon tells the mediator no spans. Spans that end
 during a pause are never reviewed, and checks start again at the first landing
-after the resume. Agents pause and resume through `agent-repld
+after the resume. Agents pause and resume through `zettel
 production-mediation pause|resume -repository here|DIR`, and every workspace's
 topbar shows a chip right of the persistent-wifi chip, only in repositories
 whose production checks are on, which shows the standing and switches it on a
@@ -37,7 +37,7 @@ click.
 
 ## Landed changes
 
-### `agentrepl.v1.UpdateProductionPause`
+### `zettel.v1.UpdateProductionPause`
 
 - What: a new endpoint file with a repository-scoped request whose arm is the
   action (`pause`, `resume`). Success says what was done; `paused` names the
@@ -60,7 +60,7 @@ click.
   landing closes began during the pause, so it is skipped, and the first span
   told runs from that landing to the next.
 
-### `agentrepl.v1.UpdateProductionMediationError.paused`
+### `zettel.v1.UpdateProductionMediationError.paused`
 
 - What: a new refusal arm, empty, for a decision or a fold asked while the
   checks are paused.
@@ -112,4 +112,4 @@ keeps its consumers.
   neither outlive the pause nor miss a prompt. Daemon-born briefs carry no
   workspace note, and none is sent during a pause.
 - Spans a pause leaves unreviewed are counted under
-  `agentrepl_production_checks_total{outcome="paused"}`.
+  `zettel_production_checks_total{outcome="paused"}`.

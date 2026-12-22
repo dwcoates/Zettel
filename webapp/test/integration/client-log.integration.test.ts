@@ -19,12 +19,12 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ClientLogRecordSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_client_log_pb";
+import { ClientLogRecordSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 
 import { bootColdOnce, startHarness, type Harness } from "./harness";
 import { WORKSPACE_ID, armsOf } from "./fixtures";
 import { createLogger } from "../../src/log";
-import type { ClientLogRecord } from "../../../proto/gen/ts/agentrepl/v1/endpoint_client_log_pb";
+import type { ClientLogRecord } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 
 const log = createLogger("webapp.test.integration.client-log");
 
@@ -305,14 +305,14 @@ describe("the session identity", () => {
     // non-drawn link stream, which is where the page learns it.
     await withLogSink();
     await harness.fake.awaitStream("watchWebWorkspace");
-    harness.fake.pushSessionIdentity(WORKSPACE_ID, { agentReplSessionId: "sess-1" });
+    harness.fake.pushSessionIdentity(WORKSPACE_ID, { zettelSessionId: "sess-1" });
     await harness.settle();
     // Act
     log.error("the view arrived thin", { operation: "harness.identity-case" });
     await harness.settle();
     // Assert
     expect(recordFor("harness.identity-case").context).toMatchObject({
-      agent_repl_session_id: "sess-1",
+      zettel_session_id: "sess-1",
     });
   });
 
@@ -321,7 +321,7 @@ describe("the session identity", () => {
     await withLogSink();
     await harness.fake.awaitStream("watchWebWorkspace");
     harness.fake.pushSessionIdentity(WORKSPACE_ID, {
-      agentReplSessionId: "sess-1",
+      zettelSessionId: "sess-1",
       claudeSessionId: "claude-1",
     });
     await harness.settle();
@@ -338,16 +338,16 @@ describe("the session identity", () => {
     // Arrange: a restart mints a new identity while the page stays open.
     await withLogSink();
     await harness.fake.awaitStream("watchWebWorkspace");
-    harness.fake.pushSessionIdentity(WORKSPACE_ID, { agentReplSessionId: "sess-1" });
+    harness.fake.pushSessionIdentity(WORKSPACE_ID, { zettelSessionId: "sess-1" });
     await harness.settle();
-    harness.fake.pushSessionIdentity(WORKSPACE_ID, { agentReplSessionId: "sess-2" });
+    harness.fake.pushSessionIdentity(WORKSPACE_ID, { zettelSessionId: "sess-2" });
     await harness.settle();
     // Act
     log.error("the view arrived thin", { operation: "harness.rotation-case" });
     await harness.settle();
     // Assert
     expect(recordFor("harness.rotation-case").context).toMatchObject({
-      agent_repl_session_id: "sess-2",
+      zettel_session_id: "sess-2",
     });
   });
 
@@ -359,6 +359,6 @@ describe("the session identity", () => {
     log.error("the view arrived thin", { operation: "harness.unattributed-case" });
     await harness.settle();
     // Assert
-    expect(recordFor("harness.unattributed-case").context).not.toHaveProperty("agent_repl_session_id");
+    expect(recordFor("harness.unattributed-case").context).not.toHaveProperty("zettel_session_id");
   });
 });

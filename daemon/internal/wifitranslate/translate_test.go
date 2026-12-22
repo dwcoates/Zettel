@@ -6,8 +6,8 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	persistentwifiv1 "agentrepl/proto/persistentwifi/v1"
+	persistentwifiv1 "zettel/proto/persistentwifi/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // reencode answers what the service's message decodes to as the daemon's
@@ -31,16 +31,16 @@ func name(s string) *string { return &s }
 func TestRequestToServiceTranslatesEveryAction(t *testing.T) {
 	tests := []struct {
 		name string
-		in   *agentreplv1.UpdatePersistentWifiModeRequest
+		in   *zettelv1.UpdatePersistentWifiModeRequest
 		want *persistentwifiv1.UpdatePersistentWifiModeRequest
 	}{
-		{"on", &agentreplv1.UpdatePersistentWifiModeRequest{Action: &agentreplv1.UpdatePersistentWifiModeRequest_On{On: &agentreplv1.UpdatePersistentWifiModeOn{}}},
+		{"on", &zettelv1.UpdatePersistentWifiModeRequest{Action: &zettelv1.UpdatePersistentWifiModeRequest_On{On: &zettelv1.UpdatePersistentWifiModeOn{}}},
 			&persistentwifiv1.UpdatePersistentWifiModeRequest{Action: &persistentwifiv1.UpdatePersistentWifiModeRequest_On{On: &persistentwifiv1.UpdatePersistentWifiModeOn{}}}},
-		{"off", &agentreplv1.UpdatePersistentWifiModeRequest{Action: &agentreplv1.UpdatePersistentWifiModeRequest_Off{Off: &agentreplv1.UpdatePersistentWifiModeOff{}}},
+		{"off", &zettelv1.UpdatePersistentWifiModeRequest{Action: &zettelv1.UpdatePersistentWifiModeRequest_Off{Off: &zettelv1.UpdatePersistentWifiModeOff{}}},
 			&persistentwifiv1.UpdatePersistentWifiModeRequest{Action: &persistentwifiv1.UpdatePersistentWifiModeRequest_Off{Off: &persistentwifiv1.UpdatePersistentWifiModeOff{}}}},
-		{"toggle", &agentreplv1.UpdatePersistentWifiModeRequest{Action: &agentreplv1.UpdatePersistentWifiModeRequest_Toggle{Toggle: &agentreplv1.UpdatePersistentWifiModeToggle{}}},
+		{"toggle", &zettelv1.UpdatePersistentWifiModeRequest{Action: &zettelv1.UpdatePersistentWifiModeRequest_Toggle{Toggle: &zettelv1.UpdatePersistentWifiModeToggle{}}},
 			&persistentwifiv1.UpdatePersistentWifiModeRequest{Action: &persistentwifiv1.UpdatePersistentWifiModeRequest_Toggle{Toggle: &persistentwifiv1.UpdatePersistentWifiModeToggle{}}}},
-		{"no action stays no action, for the service's validator to refuse", &agentreplv1.UpdatePersistentWifiModeRequest{}, &persistentwifiv1.UpdatePersistentWifiModeRequest{}},
+		{"no action stays no action, for the service's validator to refuse", &zettelv1.UpdatePersistentWifiModeRequest{}, &persistentwifiv1.UpdatePersistentWifiModeRequest{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -54,7 +54,7 @@ func TestRequestToServiceTranslatesEveryAction(t *testing.T) {
 			if !proto.Equal(got, tt.want) {
 				t.Fatalf("got %v, want %v", got, tt.want)
 			}
-			if !proto.Equal(reencode(t, got, &agentreplv1.UpdatePersistentWifiModeRequest{}), tt.in) {
+			if !proto.Equal(reencode(t, got, &zettelv1.UpdatePersistentWifiModeRequest{}), tt.in) {
 				t.Fatalf("the translation does not round-trip the wire form of %v", tt.in)
 			}
 		})
@@ -99,7 +99,7 @@ func TestResponseFromServiceTranslatesEveryOutcome(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ResponseFromService: %v", err)
 			}
-			if want := reencode(t, tt.in, &agentreplv1.UpdatePersistentWifiModeResponse{}); !proto.Equal(got, want) {
+			if want := reencode(t, tt.in, &zettelv1.UpdatePersistentWifiModeResponse{}); !proto.Equal(got, want) {
 				t.Fatalf("got %v, want %v", got, want)
 			}
 		})
@@ -176,7 +176,7 @@ func TestStateFromServiceTranslatesEveryArm(t *testing.T) {
 			if err != nil {
 				t.Fatalf("StateFromService: %v", err)
 			}
-			if want := reencode(t, tt.in, &agentreplv1.PersistentWifiState{}); !proto.Equal(got, want) {
+			if want := reencode(t, tt.in, &zettelv1.PersistentWifiState{}); !proto.Equal(got, want) {
 				t.Fatalf("got %v, want %v", got, want)
 			}
 		})
@@ -204,15 +204,15 @@ func TestEveryTranslatedMessageHasTheSameShapeInBothPackages(t *testing.T) {
 		daemon  protoreflect.MessageDescriptor
 		service protoreflect.MessageDescriptor
 	}{
-		{(&agentreplv1.UpdatePersistentWifiModeRequest{}).ProtoReflect().Descriptor(), (&persistentwifiv1.UpdatePersistentWifiModeRequest{}).ProtoReflect().Descriptor()},
-		{(&agentreplv1.UpdatePersistentWifiModeResponse{}).ProtoReflect().Descriptor(), (&persistentwifiv1.UpdatePersistentWifiModeResponse{}).ProtoReflect().Descriptor()},
-		{(&agentreplv1.PersistentWifiState{}).ProtoReflect().Descriptor(), (&persistentwifiv1.PersistentWifiState{}).ProtoReflect().Descriptor()},
+		{(&zettelv1.UpdatePersistentWifiModeRequest{}).ProtoReflect().Descriptor(), (&persistentwifiv1.UpdatePersistentWifiModeRequest{}).ProtoReflect().Descriptor()},
+		{(&zettelv1.UpdatePersistentWifiModeResponse{}).ProtoReflect().Descriptor(), (&persistentwifiv1.UpdatePersistentWifiModeResponse{}).ProtoReflect().Descriptor()},
+		{(&zettelv1.PersistentWifiState{}).ProtoReflect().Descriptor(), (&persistentwifiv1.PersistentWifiState{}).ProtoReflect().Descriptor()},
 	}
 	// asked_from names the workspace whose topbar asked, which the daemon
 	// reports to the Configuration Monitor itself; the service never sees it
 	// (RequestToService does not carry it), so it has no counterpart.
 	daemonOnly := map[protoreflect.FullName]bool{
-		"agentrepl.v1.UpdatePersistentWifiModeRequest.asked_from": true,
+		"zettel.v1.UpdatePersistentWifiModeRequest.asked_from": true,
 	}
 	seen := map[protoreflect.FullName]bool{}
 	var compare func(d, s protoreflect.MessageDescriptor)

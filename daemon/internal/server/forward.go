@@ -10,28 +10,28 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/workspace"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	"zettel/internal/ctxend"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/workspace"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // ForwardedHeader marks a call one daemon forwarded to the daemon serving its
 // workspace. A daemon never forwards a call that carries it again.
-const ForwardedHeader = "Agent-Repl-Forwarded"
+const ForwardedHeader = "Zettel-Forwarded"
 
 // RelayedPageHeader names the page a relayed subscription pushes to
 // (relayWatch): the daemon holding the page's stream sets it on the dedicated
 // stream it opens at the daemon serving the workspace, which holds the page
 // as connected to that workspace for as long as the stream stands.
-const RelayedPageHeader = "Agent-Repl-Relayed-Page"
+const RelayedPageHeader = "Zettel-Relayed-Page"
 
 // AcceptedHeader is set on the response headers of a standing stream the
 // daemon ACCEPTED (acceptWriter.accept). A refused stream answers headers
 // too, with its refusal in the trailer, so a daemon relaying another's
 // stream reads the acceptance here rather than from the headers' arrival.
-const AcceptedHeader = "Agent-Repl-Accepted"
+const AcceptedHeader = "Zettel-Accepted"
 
 // FORWARDING REPLACES THE REDIRECT (docs/investigations/
 // 2026-11-18-stable-sockets-design.md, D3). Every client reaches the one
@@ -92,11 +92,11 @@ func (s *server) forwardTarget(ctx context.Context, rpc string, header http.Head
 // empty instance on such a call is malformed, which its handler refuses.
 func requestInstance(msg proto.Message) (string, bool) {
 	switch m := msg.(type) {
-	case *agentreplv1.SubscribePageRequest:
+	case *zettelv1.SubscribePageRequest:
 		return m.GetAttachment().GetInstance(), true
-	case *agentreplv1.UnsubscribePageRequest:
+	case *zettelv1.UnsubscribePageRequest:
 		return m.GetAttachment().GetInstance(), true
-	case *agentreplv1.WatchFeedRequest:
+	case *zettelv1.WatchFeedRequest:
 		return m.GetWatch().GetInstance(), true
 	}
 	return "", false

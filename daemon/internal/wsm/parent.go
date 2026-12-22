@@ -7,15 +7,15 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 // THE PARENT AND THE MERGE TARGET ARE TWO FACTS, CHANGED TOGETHER. A
 // workspace's recorded parent (workspaces.parent_id) is its relationship: a
 // child's parent coordinates it and the roster nests it there; no parent makes
 // it a peer. Its creation job's target directory (creation_jobs.target_dir) is
-// where its merge lands (agentrepl.v1.WorkspaceLandingTarget). A retarget writes
+// where its merge lands (zettel.v1.WorkspaceLandingTarget). A retarget writes
 // both in ONE transaction, so one notice says both, and the workspace the merge
 // lands into is read back from the target directory (Workspace.LandsInto),
 // never stored a second time.

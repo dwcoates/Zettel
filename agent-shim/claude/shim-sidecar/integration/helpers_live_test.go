@@ -1,6 +1,6 @@
 package integration
 
-// helpers_live_test.go — LIVE agent-repl SESSIONS, the way a real shim makes one.
+// helpers_live_test.go — LIVE Zettel SESSIONS, the way a real shim makes one.
 //
 // The sidecar watches only the files of ACTIVE workspaces (active.go): a
 // workspace is active while a live shim holds `<lock dir>/workspace-<key>.lock`,
@@ -78,7 +78,7 @@ func newLiveRoot(t *testing.T, state string) *liveRoot {
 }
 
 // liveLockDir is where a sidecar started over state looks for workspace locks:
-// startSidecar points AGENT_REPL_LOCK_DIR there.
+// startSidecar points ZETTEL_LOCK_DIR there.
 func liveLockDir(state string) string { return filepath.Join(state, "lock") }
 
 // liveKeyOf is a session's fixture workspace key: eight hex digits, the shape

@@ -1,8 +1,8 @@
 package composermentions
 
 import (
-	frontendv1 "agentrepl/proto/frontend/v1"
-	"agentrepl/protohelpers/rosterwalk"
+	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/protohelpers/rosterwalk"
 )
 
 // RosterNames answers the name of every workspace ROSTER, the roster's

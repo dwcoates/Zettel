@@ -3,12 +3,12 @@
 ## Problem
 
 Desktop notifications for workspaces are posted by Emacs today. The daemon
-relays typed notifications (`agentrepl.v1.HostWorkspaceNotification`) over the
+relays typed notifications (`zettel.v1.HostWorkspaceNotification`) over the
 host stream and Emacs decides whether to post a banner, blink a tab, or do
 nothing. Turn-end banners do not go through that path at all: Emacs derives
 them by diffing successive roster pushes (`lisp/roster.el`
-`agent-repl-roster--run-finish-edges`, `lisp/session.el`
-`agent-repl--maybe-notify-finished`), so a turn that settles while Emacs is not
+`zettel-workspace-roster--run-finish-edges`, `lisp/session.el`
+`zettel-workspace--maybe-notify-finished`), so a turn that settles while Emacs is not
 watching produces no banner.
 
 The owner asked why Emacs is involved at all. The premise the contract was
@@ -25,13 +25,13 @@ workspace's tab) and the tab blink.
   workspace's tab) and the tab blink.
 - **Frontend component.** None in the webapp's figma→idl views; the tab blink
   is Emacs's tab bar.
-- **Systems.** `proto` (`agentrepl.v1` host stream), `daemon` (banner
+- **Systems.** `proto` (`zettel.v1` host stream), `daemon` (banner
   decision, banner spawning, click read-back, turn-end firing), Emacs `lisp`
   (click → tab selection, blink), test support (`lisp/testsupport/fakedaemon`,
   `e2e`). Owner confirmed this list.
 - **Non-additive changes.** The banner backends leave `lisp/notifications.el`;
-  the roster-diff turn-end banner (`agent-repl--maybe-notify-finished`, via
-  `agent-repl-roster-finish-functions`) is removed; the host stream's
+  the roster-diff turn-end banner (`zettel-workspace--maybe-notify-finished`, via
+  `zettel-workspace-roster-finish-functions`) is removed; the host stream's
   notification arm stops asking Emacs to decide presentation; Emacs's focus
   check leaves the notification path. Owner confirmed.
 - **Trigger is the TURN, not the workspace.** A turn-end notification fires
@@ -86,7 +86,7 @@ workspace's tab) and the tab blink.
 
 Accepted as proposed, no amendments:
 
-1. Transport — the existing ConnectRPC `agentrepl.v1` service; no new
+1. Transport — the existing ConnectRPC `zettel.v1` service; no new
    transport.
 2. Endpoint inventory — which existing rpcs are augmented and whether any new
    rpc is needed (Emacs's focus report, the banner click reaching Emacs, the
@@ -98,7 +98,7 @@ Accepted as proposed, no amendments:
 
 ## Landed changes
 
-### 1. Emacs reports its focus: `agentrepl.v1.EditorFocus`, `WatchDaemonEmacs.focus`, `ReportEditorFocus`
+### 1. Emacs reports its focus: `zettel.v1.EditorFocus`, `WatchDaemonEmacs.focus`, `ReportEditorFocus`
 
 - **What.** New shared `editor_focus.proto` declaring `EditorFocus` (a oneof
   of focused / unfocused). `WatchDaemonEmacs` gains a REQUIRED `focus`
@@ -141,9 +141,9 @@ Accepted as proposed, no amendments:
   `HostNotificationQuestionAsked`. Nothing else in `proto/src` referenced them
   (grep).
 - **Why.** Its only consumer was Emacs's presentation policy
-  (`agent-repl-host--notify`, `lisp/host.el`): banner or tab blink. The daemon
+  (`zettel-host--notify`, `lisp/host.el`): banner or tab blink. The daemon
   now posts banners, and the tab blink is already drawn from the roster's
-  attention marker (`agent-repl-status-sync-attention`,
+  attention marker (`zettel-workspace-status-sync-attention`,
   `lisp/status.el:1145`), so the host-stream blink was a second trigger for
   the same blink.
 - **Consequences.**
@@ -152,10 +152,10 @@ Accepted as proposed, no amendments:
     attention-marker side (`workspace.verbs.Notify`) is untouched.
   - Permission, question and agent-push notifications move to the daemon's
     banner too, under the same focus rule.
-  - Elisp removed: `agent-repl-host--notify` and its notification decoding,
+  - Elisp removed: `zettel-host--notify` and its notification decoding,
     the banner backends in `lisp/notifications.el`, and the roster-diff
-    turn-end banner (`agent-repl--maybe-notify-finished` on
-    `agent-repl-roster-finish-functions`).
+    turn-end banner (`zettel-workspace--maybe-notify-finished` on
+    `zettel-workspace-roster-finish-functions`).
 
 ## Implementation notes
 

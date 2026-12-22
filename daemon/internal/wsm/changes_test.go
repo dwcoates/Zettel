@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // changeBound is one wait's failure bound for a commit's report.

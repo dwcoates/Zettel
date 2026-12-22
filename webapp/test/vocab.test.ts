@@ -194,8 +194,8 @@ describe("footerStatusColor", () => {
     expect(rosterStatusColor("networkFault")).toBe("blue");
   });
 
-  it("paints an agent-repl fault blue, the same as the roster's link arms", () => {
-    expect(footerStatusColor("agentReplFault")).toBe("blue");
+  it("paints an zettel fault blue, the same as the roster's link arms", () => {
+    expect(footerStatusColor("zettelFault")).toBe("blue");
     expect(rosterStatusColor("severed")).toBe("blue");
   });
 
@@ -462,12 +462,12 @@ describe("feed_subagent_dot and feed_shell_dot are their heads' state arms, row 
 });
 
 describe("composerClosedFor", () => {
-  // THE FAULT DOMAINS (owner ruling, 2026-10-02): an agent-repl fault and a
+  // THE FAULT DOMAINS (owner ruling, 2026-10-02): an Zettel fault and a
   // network fault are blue and close the composer; a vendor fault is
   // turquoise and leaves it open, its prompts held until the vendor serves.
   it.each([
-    ["an agent-repl fault", "agentReplFault", "severed", true],
-    ["an impaired daemon", "agentReplFault", "daemonImpaired", true],
+    ["an zettel fault", "zettelFault", "severed", true],
+    ["an impaired daemon", "zettelFault", "daemonImpaired", true],
     ["a network fault", "networkFault", "offline", true],
     ["a vendor or account block", "vendorFault", "usageLimit", false],
     ["a vendor start being retried", "vendorFault", "vendorRetry", false],
@@ -475,7 +475,7 @@ describe("composerClosedFor", () => {
     ["a call the vendor retries", "vendorFault", "apiRetrying", false],
     ["a finish under way", "finishing", "blocked", true],
     ["a standing finish waiting, which a prompt withdraws", "finishing", "waiting", false],
-    ["a turn that died with agent-repl's machinery", "agentReplFault", "turnDied", false],
+    ["a turn that died with zettel's machinery", "zettelFault", "turnDied", false],
     ["a red status", "working", undefined, false],
     ["a merge in flight, purple, holding its prompts", "merging", "testing", false],
     ["a stopped merge that failed", "mergeFailed", "conflicts", false],
@@ -493,7 +493,7 @@ describe("composerClosedFor", () => {
 
   it("declares the turn-died fault (owner ruling 2026-10-06) and the standing finish as its composer-open exceptions", () => {
     // Assert
-    expect(renderColors.composer_open_substatuses).toEqual({ agent_repl_fault: ["turn_died"], finishing: ["waiting"] });
+    expect(renderColors.composer_open_substatuses).toEqual({ zettel_fault: ["turn_died"], finishing: ["waiting"] });
   });
 });
 
@@ -509,7 +509,7 @@ describe("the outcome marker's families", () => {
   it.each([
     ["neutral", "none", "stop"],
     ["vendorFault", "turquoise", "diamond"],
-    ["agentReplFault", "blue", "cross"],
+    ["zettelFault", "blue", "cross"],
   ])("paints the %s family %s with the %s glyph", (family, color, glyph) => {
     expect([feedOutcomeMarkerColor(family), feedOutcomeMarkerGlyph(family)]).toEqual([color, glyph]);
   });

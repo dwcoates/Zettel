@@ -3,7 +3,7 @@
 //
 // THE USER ASKING FOR THE RETRY NOW (owner ruling, 2026-10-20). A main turn
 // the vendor ended on a retryable failure is retried by the shim on
-// agent-repl's cadence (conversation.v1.SessionVendorErrorRetry); pressing RET
+// Zettel's cadence (conversation.v1.SessionVendorErrorRetry); pressing RET
 // in an empty composer asks for that retry now instead of at the end of the
 // countdown. NOTHING IS SENT AS CONTENT by the caller: the retry is the
 // shim's own continue prompt, exactly as a scheduled one is.
@@ -14,7 +14,7 @@ syntax = "proto3";
 
 package shim.v1;
 
-option go_package = "agentrepl/proto/shim/v1;shimv1";
+option go_package = "zettel/proto/shim/v1;shimv1";
 
 // DELIBERATELY EMPTY: the call is the request. The retry is the one session
 // this shim serves.

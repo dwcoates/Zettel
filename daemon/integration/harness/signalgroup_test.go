@@ -1,11 +1,11 @@
 package harness
 
 import (
-	"agent-repld/internal/procgroup"
 	"context"
 	"os/exec"
 	"syscall"
 	"testing"
+	"zettel/internal/procgroup"
 )
 
 func TestSignalGroupMembersAcceptsAGroupOfOnlyAnUnreapedLeader(t *testing.T) {

@@ -3,8 +3,8 @@ package harness
 import (
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 func TestFinishRequestNamesTheWorkspace(t *testing.T) {
@@ -30,7 +30,7 @@ func TestFinishRequestIsTheUsersAtTheBackUnlessEdited(t *testing.T) {
 
 func TestCreateIsTheUsersFreshPrimaryStandardUnlessEdited(t *testing.T) {
 	// Act
-	req := Create(&workspacev1.RepositoryRef{Id: "repo"}, Standard(func(s *agentreplv1.CreateWorkspaceStandard) {
+	req := Create(&workspacev1.RepositoryRef{Id: "repo"}, Standard(func(s *zettelv1.CreateWorkspaceStandard) {
 		s.Relationship = Child(&workspacev1.WorkspaceRef{Id: "owner"})
 	}))
 

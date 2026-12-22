@@ -26,7 +26,7 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 // Func performs a bounce once the workspace is drained: it replaces what

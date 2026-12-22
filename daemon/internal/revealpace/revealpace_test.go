@@ -7,8 +7,8 @@ import (
 	"reflect"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/wsm"
 )
 
 // fakeStore is the durable record, in memory, with injectable failures.

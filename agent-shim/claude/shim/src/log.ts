@@ -104,7 +104,7 @@ export interface ShimLogConfiguration {
    * reads it off the listen socket the daemon named.
    */
   workspaceId: string;
-  agentReplSessionId: string;
+  zettelSessionId: string;
   /** The clock a level window's end is checked against; tests inject one. */
   now?: () => number;
 }
@@ -123,7 +123,7 @@ interface RuntimeContext {
    * disk; it is simply not the fleet's workspace identity and never was.
    */
   shim_workspace_hash: string;
-  agent_repl_session_id: string;
+  zettel_session_id: string;
   /** The live threshold: a level other than info reverts to info when its window ends. */
   window: LevelWindow;
   claude_session_id?: string;
@@ -169,7 +169,7 @@ interface ShimLogRecord {
   pid: number;
   workspace_dir: string;
   workspace_id: string;
-  agent_repl_session_id: string;
+  zettel_session_id: string;
   claude_session_id?: string;
   request_id?: string;
 }
@@ -177,11 +177,11 @@ interface ShimLogRecord {
 let runtimeContext: RuntimeContext | undefined;
 const RESERVED_FIELDS = new Set([
   "level", "operation", "workspace_dir", "workspace_id",
-  "agent_repl_session_id", "claude_session_id", "request_id",
+  "zettel_session_id", "claude_session_id", "request_id",
   // The logger states this one itself; a caller's copy could disagree with it.
   "shim_workspace_hash",
 ]);
-const LOG_LEVEL_ENV = "AGENT_REPL_LOG_LEVEL";
+const LOG_LEVEL_ENV = "ZETTEL_LOG_LEVEL";
 /** The operation of every level window record: the startup decision and a window that ended. */
 const LEVEL_WINDOW_OPERATION = "shim.logging.level-window";
 /** The sites this module's own records are written at. */
@@ -202,7 +202,7 @@ function requireContext(): RuntimeContext {
 
 /**
  * Resolve the process-startup persistence and mirror threshold. A level other
- * than info holds only inside the window `AGENT_REPL_LOG_LEVEL_UNTIL` names
+ * than info holds only inside the window `ZETTEL_LOG_LEVEL_UNTIL` names
  * (proto/vocab/log-level-window.json); an unknown level or a malformed window
  * is a refusal.
  */
@@ -217,8 +217,8 @@ export function configureLog(config: ShimLogConfiguration): void {
     throw new Error("shim warnings fd must be a non-negative integer other than the log fd");
   }
   if (typeof config.cwd !== "string" || config.cwd.length === 0) throw new Error("shim log cwd is required");
-  if (typeof config.agentReplSessionId !== "string" || config.agentReplSessionId.length === 0) {
-    throw new Error("shim agent-repl session id is required");
+  if (typeof config.zettelSessionId !== "string" || config.zettelSessionId.length === 0) {
+    throw new Error("shim zettel session id is required");
   }
   // A REFUSAL, NOT A DEFAULT. Every workspace record owes a `workspace_id`,
   // and one the fleet cannot recognize is worse than none: it files the record
@@ -236,7 +236,7 @@ export function configureLog(config: ShimLogConfiguration): void {
     workspace_dir: config.cwd,
     workspace_id: config.workspaceId,
     shim_workspace_hash: createHash("md5").update(config.cwd).digest("hex").slice(0, 8),
-    agent_repl_session_id: config.agentReplSessionId,
+    zettel_session_id: config.zettelSessionId,
     window: new LevelWindow(selection, now),
     write: (fd, bytes, offset, length) => writeSync(fd, bytes, offset, length),
   };
@@ -261,7 +261,7 @@ function noteLevelSelection(selection: LevelSelection): void {
   const until = selection.requestedUntil ?? "";
   switch (selection.outcome) {
     case "no_expiry":
-      internal("info", fields, "log level {requested} ignored without AGENT_REPL_LOG_LEVEL_UNTIL; starting at info", { requested });
+      internal("info", fields, "log level {requested} ignored without ZETTEL_LOG_LEVEL_UNTIL; starting at info", { requested });
       return;
     case "expired":
       internal("info", fields, "log level {requested} ignored: its window ended at {until_text}; starting at info", { requested, until_text: until });
@@ -441,7 +441,7 @@ function buildRecord(
     timestamp: logTimestamp(), runtime: "shim", level, verbosity,
     operation, site: site.key, template: site.template, message, context, pid: process.pid,
     workspace_dir: runtime.workspace_dir, workspace_id: runtime.workspace_id,
-    agent_repl_session_id: runtime.agent_repl_session_id,
+    zettel_session_id: runtime.zettel_session_id,
     ...(runtime.claude_session_id === undefined ? {} : { claude_session_id: runtime.claude_session_id }),
     ...(runtime.request_id === undefined ? {} : { request_id: runtime.request_id }),
   };
@@ -484,7 +484,7 @@ export function emergencyStderr<T extends string>(template: Literal<T>, ...value
     ...(runtime === undefined ? {} : {
       workspace_dir: runtime.workspace_dir,
       workspace_id: runtime.workspace_id,
-      agent_repl_session_id: runtime.agent_repl_session_id,
+      zettel_session_id: runtime.zettel_session_id,
       ...(runtime.claude_session_id === undefined ? {} : { claude_session_id: runtime.claude_session_id }),
     }),
     })}\n`);
@@ -590,7 +590,7 @@ function emit(
   }
   noteSlowWrite("log-durable", bytes.length, performance.now() - durableStarted);
   if (stderrMirror === "retired") return;
-  if (verbosity === "normal" || process.env.AGENT_REPL_LOG_VERBOSE === "1") {
+  if (verbosity === "normal" || process.env.ZETTEL_LOG_VERBOSE === "1") {
     // A synchronous EPIPE from a dead daemon's pipe retires the mirror. It
     // must not reach the caller: the record IS written, and killing a shim
     // over a lost convenience copy is the incident this guard exists for.

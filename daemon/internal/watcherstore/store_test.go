@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/stateroot"
-	"agent-repld/internal/watcherstore/watcherstoretest"
+	"zettel/internal/dlog"
+	"zettel/internal/stateroot"
+	"zettel/internal/watcherstore/watcherstoretest"
 )
 
 func TestAReopenedWorkspaceHoldsNoneOfItsLastLifesFollows(t *testing.T) {

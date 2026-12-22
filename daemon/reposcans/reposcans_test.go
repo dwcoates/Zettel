@@ -10,16 +10,16 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/merge"
-	"agentrepl/testrun/roster"
+	"zettel/internal/merge"
+	"zettel/testrun/roster"
 )
 
-// moduleRoot is where the agent-repl module sits in the repository: a changed
+// moduleRoot is where the Zettel module sits in the repository: a changed
 // path, as the merge gate's selection reads it, is spelled from the
 // repository root.
-const moduleRoot = "modules/app/agent-repl/"
+const moduleRoot = "modules/app/zettel/"
 
-// moduleRootDir is the agent-repl module root on disk, two directories up:
+// moduleRootDir is the Zettel module root on disk, two directories up:
 // the tree every scan here reads.
 func moduleRootDir(t *testing.T) string {
 	t.Helper()
@@ -166,13 +166,13 @@ func TestNoSystemsIntegrationSuiteRunsAnotherSystem(t *testing.T) {
 		{dir: "daemon/integration", skip: "harness", forbidden: []*regexp.Regexp{
 			regexp.MustCompile(`ServiceBinaries\s*:`), regexp.MustCompile(`shim-store"`), regexp.MustCompile(`shim-sidecar"`)}},
 		{dir: "agent-shim/claude/shim-sidecar/integration", forbidden: []*regexp.Regexp{
-			regexp.MustCompile(`"shim-store"`), regexp.MustCompile(`"agent-repld"`), regexp.MustCompile(`storeBinary`)}},
+			regexp.MustCompile(`"shim-store"`), regexp.MustCompile(`"zettel"`), regexp.MustCompile(`storeBinary`)}},
 		{dir: "agent-shim/shim-store/integration", forbidden: []*regexp.Regexp{
-			regexp.MustCompile(`"shim-claude-sidecar"\)`), regexp.MustCompile(`shim-sidecar"`), regexp.MustCompile(`"agent-repld"`), regexp.MustCompile(`dist/main\.js`)}},
+			regexp.MustCompile(`"shim-claude-sidecar"\)`), regexp.MustCompile(`shim-sidecar"`), regexp.MustCompile(`"zettel"`), regexp.MustCompile(`dist/main\.js`)}},
 		{dir: "agent-shim/claude/shim/test/integration", forbidden: []*regexp.Regexp{
-			regexp.MustCompile(`shim-store`), regexp.MustCompile(`shim-sidecar`), regexp.MustCompile(`agent-repld"`)}},
+			regexp.MustCompile(`shim-store`), regexp.MustCompile(`shim-sidecar`), regexp.MustCompile(`zettel"`)}},
 		{dir: "webapp/test/integration", forbidden: []*regexp.Regexp{
-			regexp.MustCompile(`daemon/bin`), regexp.MustCompile(`cmd/agent-repld`), regexp.MustCompile(`shim-store`)}},
+			regexp.MustCompile(`daemon/bin`), regexp.MustCompile(`cmd/zettel`), regexp.MustCompile(`shim-store`)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.dir, func(t *testing.T) {
@@ -213,13 +213,13 @@ func TestNoSystemsIntegrationSuiteRunsAnotherSystem(t *testing.T) {
 }
 
 // TestRosterwalkIsTheOnlyChildWalk pins that no Go reader anywhere in
-// agent-repl walks RosterRow.children by hand: a hand-rolled walk is exactly
+// Zettel walks RosterRow.children by hand: a hand-rolled walk is exactly
 // how one reader came to miss child workspaces while the others saw them.
 func TestRosterwalkIsTheOnlyChildWalk(t *testing.T) {
-	// Arrange: the agent-repl root, two directories up.
+	// Arrange: the Zettel root, two directories up.
 	root := moduleRootDir(t)
 	if _, err := os.Stat(filepath.Join(root, "daemon", "go.mod")); err != nil {
-		t.Fatalf("%s is not the agent-repl root: %v", root, err)
+		t.Fatalf("%s is not the zettel root: %v", root, err)
 	}
 	generated := filepath.Join(root, "proto", "gen")
 	e2e := filepath.Join(root, "e2e") + string(filepath.Separator)
@@ -265,7 +265,7 @@ func TestRosterwalkIsTheOnlyChildWalk(t *testing.T) {
 
 	// Assert.
 	if err != nil {
-		t.Fatalf("walk agent-repl: %v", err)
+		t.Fatalf("walk zettel: %v", err)
 	}
 	if len(offenders) > 0 {
 		t.Fatalf("these files walk RosterRow.children by hand; flatten through rosterwalk instead: %v", offenders)
@@ -276,7 +276,7 @@ func TestRosterwalkIsTheOnlyChildWalk(t *testing.T) {
 // store's server and every fake store a producer's suite runs against call
 // ValidateWriteBatchRequest, and no other Go file restates its rules.
 func TestTheStoreAndEveryFakeValidateThroughThisPackage(t *testing.T) {
-	// Arrange: the agent-repl root, two directories up.
+	// Arrange: the Zettel root, two directories up.
 	root := moduleRootDir(t)
 	callers := []string{
 		"agent-shim/shim-store/internal/server/validate.go",
@@ -321,7 +321,7 @@ func TestTheStoreAndEveryFakeValidateThroughThisPackage(t *testing.T) {
 		return nil
 	})
 	if err != nil {
-		t.Fatalf("walk agent-repl: %v", err)
+		t.Fatalf("walk zettel: %v", err)
 	}
 }
 
@@ -329,7 +329,7 @@ func TestTheStoreAndEveryFakeValidateThroughThisPackage(t *testing.T) {
 // or daemon/integration/ that reads WhichOneof by hand is a drifted copy of
 // Name.
 func TestTestsNameArmsOnlyThroughOneofarm(t *testing.T) {
-	// Arrange: the agent-repl root, two directories up.
+	// Arrange: the Zettel root, two directories up.
 	root := moduleRootDir(t)
 	var offenders []string
 
@@ -444,11 +444,11 @@ func TestSingletonServicesBindThroughTheSharedHelper(t *testing.T) {
 
 // TestChildgroupIsTheOnlyRepositorySelectorList pins the call sites: every Go
 // file that keeps a child from inheriting a repository selector scrubs
-// through agentrepl/logging/childgroup, and no other file restates the list.
+// through zettel/logging/childgroup, and no other file restates the list.
 // Three copies once drifted apart (2026-11-16: the git client stripped nine
 // variables, the script runner and the test harness seven).
 func TestChildgroupIsTheOnlyRepositorySelectorList(t *testing.T) {
-	// Arrange: the agent-repl root, two directories up.
+	// Arrange: the Zettel root, two directories up.
 	root := moduleRootDir(t)
 	owner := filepath.Join(root, "agent-shim", "logging", "go", "childgroup")
 	generated := filepath.Join(root, "proto", "gen")
@@ -484,7 +484,7 @@ func TestChildgroupIsTheOnlyRepositorySelectorList(t *testing.T) {
 
 	// Assert.
 	if err != nil {
-		t.Fatalf("walk agent-repl: %v", err)
+		t.Fatalf("walk zettel: %v", err)
 	}
 	if len(offenders) > 0 {
 		t.Fatalf("these files restate the repository selector list; scrub through childgroup instead: %v", offenders)

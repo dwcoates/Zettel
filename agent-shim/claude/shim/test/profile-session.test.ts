@@ -74,7 +74,7 @@ describe("the shared profiling session contract", () => {
     const got = profilesRoot({}, "/home/u");
 
     // Assert
-    expect(got).toBe("/home/u/.cache/agent-repl/profiles");
+    expect(got).toBe("/home/u/.cache/zettel/profiles");
   });
 
   it("refuses a missing home with no override", () => {

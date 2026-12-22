@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 /**
- * The feed's pinch: its set through agentrepl.v1.SetFeedTextScale. How the
+ * The feed's pinch: its set through zettel.v1.SetFeedTextScale. How the
  * pinch draws and ends is the shared pinch's (test/pinch-zoom.test.ts).
  */
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { SetFeedTextScaleResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_feed_text_scale_pb";
+import { SetFeedTextScaleResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_feed_text_scale_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
 import { PINCH_ZOOM_SET, setFeedTextScale } from "../../src/feed/pinch-zoom.js";

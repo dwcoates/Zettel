@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"agentrepl/testrun/internal/atomicfile"
+	"zettel/testrun/internal/atomicfile"
 )
 
 // THE LEDGER: what every governed unit on the host expects to cost. A unit

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# logs.sh -- the canonical reader for agent-repl structured logs.
+# logs.sh -- the canonical reader for Zettel structured logs.
 
 set -euo pipefail
 
@@ -49,7 +49,7 @@ Harvest:
 
 Which log sites fired in a window, counted per site from the daemon's per-deploy
 tally rather than from these files (so past their retention too), is
-`agent-repld logs sites -since WHEN [-until WHEN] [-level LEVEL]`
+`zettel logs sites -since WHEN [-until WHEN] [-level LEVEL]`
 (logging-contract.md "Log sites").
 Every selected log includes its current file and rotation generations .1 through .5.
 Malformed JSONL is an error naming the file and line; it is never skipped.
@@ -263,9 +263,9 @@ if [ "$format" = human ]; then
     fi
 fi
 
-state_root="${AGENT_REPL_STATE_DIR:-$HOME/.claude-emacs}"
-cache_root="${XDG_CACHE_HOME:-$HOME/.cache}/agent-repl"
-emacs_global_log="${AGENT_REPL_EMACS_GLOBAL_LOG:-$state_root/logs/emacs.central.log}"
+state_root="${ZETTEL_STATE_DIR:-$HOME/.claude-emacs}"
+cache_root="${XDG_CACHE_HOME:-$HOME/.cache}/zettel"
+emacs_global_log="${ZETTEL_EMACS_GLOBAL_LOG:-$state_root/logs/emacs.central.log}"
 
 requested_runtimes=()
 if [ -n "$runtimes" ]; then
@@ -432,7 +432,7 @@ fingerprint="$(cksum "$HELPER_SOURCE")" || fail "could not fingerprint reader so
 checksum="${fingerprint%% *}"
 remainder="${fingerprint#* }"
 size="${remainder%% *}"
-build_root="${AGENT_REPL_LOGS_BUILD_DIR:-${TMPDIR:-/tmp}/agent-repl-logs-$(id -u)}"
+build_root="${ZETTEL_LOGS_BUILD_DIR:-${TMPDIR:-/tmp}/zettel-logs-$(id -u)}"
 binary="$build_root/logs-reader-$checksum-$size"
 if [ ! -x "$binary" ]; then
     mkdir -p "$build_root" || fail "could not create reader build directory: $build_root"

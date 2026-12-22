@@ -53,7 +53,7 @@ const file_store_v1_service_proto_rawDesc = "" +
 	"\x0fGetDetachedWork\x12 .store.v1.GetDetachedWorkRequest\x1a!.store.v1.GetDetachedWorkResponse\x12V\n" +
 	"\x0fGetPeerDelivery\x12 .store.v1.GetPeerDeliveryRequest\x1a!.store.v1.GetPeerDeliveryResponse\x12G\n" +
 	"\n" +
-	"WriteBatch\x12\x1b.store.v1.WriteBatchRequest\x1a\x1c.store.v1.WriteBatchResponseB\"Z agentrepl/proto/store/v1;storev1b\x06proto3"
+	"WriteBatch\x12\x1b.store.v1.WriteBatchRequest\x1a\x1c.store.v1.WriteBatchResponseB\x1fZ\x1dzettel/proto/store/v1;storev1b\x06proto3"
 
 var file_store_v1_service_proto_goTypes = []any{
 	(*OpenAgentSessionRequest)(nil),                 // 0: store.v1.OpenAgentSessionRequest

@@ -417,7 +417,7 @@ mark.
 REOPENED BY NAME BY THIS PATTERN, and both later discharged: (1) the shim
 boundary got the same open/watch split — realized as `WatchAgent`, whose FIRST
 FRAME is the opening page and whose tail is one pointered entry per write, with
-`ReadHistory` going next-only; (2) the `agentrepl.v1` feed surface got it at
+`ReadHistory` going next-only; (2) the `zettel.v1` feed surface got it at
 the frontend remediation pass — `OpenFeed` mints a `FeedWatchToken` pinning the
 tail exactly after the answered page, and `WatchFeed` became token-addressed
 and tail-only.

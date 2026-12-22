@@ -1,9 +1,9 @@
 package topbar
 
 import (
-	"agent-repld/internal/wsm"
 	"reflect"
 	"testing"
+	"zettel/internal/wsm"
 )
 
 func TestAnEmptyStateIsNotReady(t *testing.T) {

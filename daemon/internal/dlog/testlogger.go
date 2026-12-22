@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 )
 
 // Record is one captured record, for tests that assert the canonical log line

@@ -7,16 +7,16 @@ import (
 	"path/filepath"
 	"time"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/logsites"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/logsites"
+	"zettel/internal/wsm"
 )
 
-// THE ON-DEMAND PRODUCTION RUN (agentrepl.v1.RunProductionCheck). A run tells
+// THE ON-DEMAND PRODUCTION RUN (zettel.v1.RunProductionCheck). A run tells
 // a repository's lead, at once, everything production logged
 // that the log-site tally still keeps, with no span before it to compare
 // against, so every site that fired is listed. The lead proposes its

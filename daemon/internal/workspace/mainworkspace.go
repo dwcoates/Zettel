@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/wsm"
+	"zettel/internal/wsm"
 )
 
 // repositoryRoot answers the directory of the registered repository REPO.

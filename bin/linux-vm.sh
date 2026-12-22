@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# linux-vm.sh: the Linux VM agent-repl is tried on, and its smoke run.
+# linux-vm.sh: the Linux VM Zettel is tried on, and its smoke run.
 #
 # Usage:
 #   linux-vm.sh create        create the VM, stopped, with no mounts
@@ -18,7 +18,7 @@
 # success, failure or interrupt.
 #
 # Environment:
-#   AGENT_REPL_LINUX_VM   the Lima instance's name (default agent-repl-linux)
+#   ZETTEL_LINUX_VM   the Lima instance's name (default zettel-linux)
 #   LIMA_HOME             Lima's directory (default ~/.lima)
 
 set -euo pipefail
@@ -27,12 +27,12 @@ THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 MODULE_DIR="$(cd "$THIS_DIR/.." && pwd -P)"
 # shellcheck source=lib-grep-in.sh
 . "$THIS_DIR/lib-grep-in.sh"
-VM="${AGENT_REPL_LINUX_VM:-agent-repl-linux}"
+VM="${ZETTEL_LINUX_VM:-zettel-linux}"
 LIMA_DIR="${LIMA_HOME:-$HOME/.lima}/$VM"
 # The VM's checkout sits where a Linux user's would, so the installer runs from
 # a main checkout, the one place it installs services from.
 VM_REPO=.config/doom
-VM_MODULE="$VM_REPO/modules/app/agent-repl"
+VM_MODULE="$VM_REPO/modules/app/zettel"
 
 # Bounds, each two to three times the healthy time of what it bounds, measured
 # on an M-series Mac with the VM at 8 CPUs and 12 GiB (2026-11-16):

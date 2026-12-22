@@ -6,10 +6,10 @@
 //
 // IT IS conversation.v1 BECAUSE EVERY OTHER SURFACE NEEDS IT AND IT NEEDS
 // NONE OF THEM. It arrived in this tree in frontend.v1's slash-menu.proto,
-// moved to agentrepl.v1 because a durable record names one of these and a
+// moved to zettel.v1 because a durable record names one of these and a
 // stored conversation record cannot depend on the daemon's resolved output
 // surface, and moves here for the same argument carried one step further: the
-// feed draws one of these, the footer's composer completes one, an agentrepl
+// feed draws one of these, the footer's composer completes one, an zettel
 // refusal names the cut a queued prompt is stuck behind, and the daemon
 // recognizes one before it forwards a prompt. A vocabulary four surfaces read
 // belongs in the leaf every surface may import, which is this one. Anywhere
@@ -1119,7 +1119,7 @@ const file_conversation_v1_slash_command_proto_rawDesc = "" +
 	"\a/plugin\x10\x01\x125\n" +
 	"\x1cSESSION_COMMAND_LOW_PRIORITY\x10!\x1a\x13\x92\xa6\x1d\x0f\n" +
 	"\r/low-priority:z\n" +
-	"\x14session_command_spec\x12!.google.protobuf.EnumValueOptions\x18\xe2\xd4\x03 \x01(\v2#.conversation.v1.SessionCommandSpecR\x12sessionCommandSpecB0Z.agentrepl/proto/conversation/v1;conversationv1b\x06proto3"
+	"\x14session_command_spec\x12!.google.protobuf.EnumValueOptions\x18\xe2\xd4\x03 \x01(\v2#.conversation.v1.SessionCommandSpecR\x12sessionCommandSpecB-Z+zettel/proto/conversation/v1;conversationv1b\x06proto3"
 
 var (
 	file_conversation_v1_slash_command_proto_rawDescOnce sync.Once

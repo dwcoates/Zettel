@@ -1,6 +1,6 @@
 package prose
 
-import frontendv1 "agentrepl/proto/frontend/v1"
+import frontendv1 "zettel/proto/frontend/v1"
 
 // ParseForTest is TEXT parsed as a settled text, for a test that builds a
 // served row from plain text: the one way a test turns a string into the

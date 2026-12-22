@@ -3,7 +3,7 @@ import { createEditorIngressView, type EditorIngressView } from "../../src/held/
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   FeedHeldItemSchema,
   FeedHeldSchema,
@@ -14,10 +14,10 @@ import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace
 import {
   WatchFeedHeldFoldSchema,
   type WatchFeedHeldFold,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_feed_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
 import type { Ticker } from "../../src/clock.js";
 import type { FailureSink } from "../../src/failure/sink.js";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { type AppContext } from "../../src/rpc/context.js";
 import { testAppContext } from "../rpc/app-context.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
@@ -61,7 +61,7 @@ function fakeTicker(): Ticker & { subscribers(): number } {
 /** An app context over a daemon that answers nothing; the section calls none. */
 function appContext(ticker: Ticker = fakeTicker()): AppContext {
   return testAppContext({
-    client: createAgentReplClient(createRouterTransport(({ service }) => service(AgentRepl, {}))),
+    client: createZettelClient(createRouterTransport(({ service }) => service(Zettel, {}))),
     workspace: WORKSPACE,
     ticker,
     failures: SINK,

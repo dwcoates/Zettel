@@ -22,7 +22,7 @@ import (
 	"strings"
 	"testing"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/encoding/protojson"
 )
@@ -80,7 +80,7 @@ func ReadRows(t *testing.T, scenarioGoldensDir, name string) []Row {
 
 // WriteEnv rewrites every scenario's feed.json from a fresh
 // projection, the same switch the shim's goldens are rewritten by.
-const WriteEnv = "AGENT_REPL_SCENARIO_GOLDENS_WRITE"
+const WriteEnv = "ZETTEL_SCENARIO_GOLDENS_WRITE"
 
 // FeedGolden is a scenario's feed.json: the daemon's half of the scenario,
 // what its root feed draws from the frames the shim's half produced, and the

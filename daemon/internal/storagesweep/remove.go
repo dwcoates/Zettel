@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agentrepl/logging/logsite"
+	"zettel/internal/dlog"
+	"zettel/logging/logsite"
 )
 
 // remove deletes path (a directory with everything under it, or a file) and

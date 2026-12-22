@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 // routeAll is a Resolver that routes every directory to one root.

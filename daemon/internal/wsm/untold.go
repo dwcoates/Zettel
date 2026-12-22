@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // untoldTable is one subscription notifier's durable untold notices: a table

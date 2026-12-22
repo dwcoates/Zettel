@@ -31,7 +31,7 @@ landed arm.
 | UpdateRemoteControlMode | `unspecified` | a `SetSessionRemoteControlFailure` whose `cause` oneof is unset — illegal on the wire, surfaced rather than guessed at. The mode is still recorded as asked | workspace |
 | SetModel | `unspecified` | a `SetSessionModelFailure` whose `cause` oneof is unset — illegal on the wire, surfaced rather than guessed at | workspace |
 | RegisterRepository | `not_a_worktree` | the SHARED registration (`internal/workspace.register`, which RegisterWorkspace runs too) refused the repository's main worktree because it is not a git worktree on disk. `RegisterRepositoryError` carries `not_in_a_repository` and `unreadable_path` only, both of which are about the path the CALLER picked and would say something false about this state. Reached only when git named a main worktree that is gone between the probe and the stat, so it is recorded here rather than landed unasked | workspace |
-| RegisterRepository | `transferring_away` | the SHARED registration refused the repository's main worktree because this daemon handed that workspace to its successor (`internal/workspace` `refuseHandedAway`). `RegisterRepositoryError` has no such arm; the answer's `Agent-Repl-Successor` metadata names the successor. Reached only when the main worktree's row exists and was handed away, which Emacs's onboarding does not re-announce mid-handover | workspace |
+| RegisterRepository | `transferring_away` | the SHARED registration refused the repository's main worktree because this daemon handed that workspace to its successor (`internal/workspace` `refuseHandedAway`). `RegisterRepositoryError` has no such arm; the answer's `Zettel-Successor` metadata names the successor. Reached only when the main worktree's row exists and was handed away, which Emacs's onboarding does not re-announce mid-handover | workspace |
 
 `CloseWorkspaceBlocked` gained its five fields in landing 7 (turn_in_flight,
 live_work, held_prompts, merge_queued, summary), and `internal/workspace`'s
@@ -51,7 +51,7 @@ quiet check fills all five. The evidence is expressible; nothing is owed here.
    `not_yet_adopted{}`, and the DaemonFault / SessionFault / HostFault kind
    arms.
 2. The merge test-gate invocation: command line, cwd, env, how pass/fail is
-   read, and its AGENT_REPL_* fake knob.
+   read, and its ZETTEL_* fake knob.
 3. The `.claude.json` key path the daemon reads (and writes, if any) for the
    CLAUDE_CONFIG_DIR project entry.
 4. The metaprompt sentinels (exact strings) the daemon wraps around a held or
@@ -93,7 +93,7 @@ warned: `server.resolveStreamRef` suppresses that warning, so the INFO record is
 the only one a refused open makes. The address a unary rpc's handover arm
 carries (the successor of `transferring_away`, the daemon serving the
 workspace meanwhile of `not_yet_adopted`) rides a refused stream's error
-metadata under `Agent-Repl-Refusal-Address` (`server.RefusalAddressKey`),
+metadata under `Zettel-Refusal-Address` (`server.RefusalAddressKey`),
 which connect-go writes into the end-stream frame's `metadata`, and the
 record's `address`.
 
@@ -264,7 +264,7 @@ the create gate (`internal/creategate`) for its whole run. A handover or
 restart closes the gate and waits the tickets out before it lists what it
 serves; every other exit does so before it ends a stream. A create asked for
 while the gate is closed is refused before anything is named or built, at INFO,
-because it is the stand-down's ordinary answer. Emacs and `agent-repld
+because it is the stand-down's ordinary answer. Emacs and `zettel
 workspace create` send a `transferring_away` create to the named successor
 once.
 

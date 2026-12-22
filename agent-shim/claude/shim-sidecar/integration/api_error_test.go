@@ -3,7 +3,7 @@ package integration
 import (
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // SUBJECT 9 — a recorded API failure.

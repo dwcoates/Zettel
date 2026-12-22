@@ -27,12 +27,12 @@
 package shimv1
 
 import (
-	v1 "agentrepl/proto/conversation/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
 )
 
 const (
@@ -726,7 +726,7 @@ const file_shim_v1_endpoint_read_transcripts_proto_rawDesc = "" +
 	"\rsearched_path\x18\x01 \x01(\tR\fsearchedPath\"X\n" +
 	"\x19ReadTranscriptsUnreadable\x12#\n" +
 	"\rsearched_path\x18\x01 \x01(\tR\fsearchedPath\x12\x16\n" +
-	"\x06detail\x18\x02 \x01(\tR\x06detailB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"\x06detail\x18\x02 \x01(\tR\x06detailB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_read_transcripts_proto_rawDescOnce sync.Once

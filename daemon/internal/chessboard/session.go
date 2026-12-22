@@ -2,7 +2,7 @@
 // board of a CEE CLI session's game, as the CEE CLI webapp's own widget
 // (@chesscom/cee-web-widget) draws it.
 //
-// agent-repl ONLY RENDERS THE WIDGET. This package reads no chess data. It
+// Zettel ONLY RENDERS THE WIDGET. This package reads no chess data. It
 // owns the widget's backend end to end — finding the explanation-engine
 // checkout, building the widget and cee-webapp from it, starting cee-webapp
 // through `gns cee debug webapp`, and asking cee-webapp for the widget's data
@@ -19,7 +19,7 @@ package chessboard
 import (
 	"errors"
 
-	chessboardv1 "agentrepl/proto/chessboard/v1"
+	chessboardv1 "zettel/proto/chessboard/v1"
 )
 
 // Session is a CEE CLI session and the game loaded in it, the pair every

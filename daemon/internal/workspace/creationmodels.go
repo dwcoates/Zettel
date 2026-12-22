@@ -4,17 +4,17 @@ import (
 	"context"
 	"fmt"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 const opCreationCatalog = "daemon.workspace.creation_catalog"
 
 // The arms a create naming a model the creating login does not know is
-// refused with (agentrepl.v1.CreateWorkspaceError).
+// refused with (zettel.v1.CreateWorkspaceError).
 const (
 	// ArmModelNotInCatalog refuses a model that is not an option of the
 	// creating login's catalog. It carries `model`, `config_dir` and the
@@ -26,7 +26,7 @@ const (
 )
 
 // CreationCatalog is what the daemon knows of the models a new workspace in a
-// repository may be created under (agentrepl.v1.ListCreationModels).
+// repository may be created under (zettel.v1.ListCreationModels).
 type CreationCatalog struct {
 	// ConfigDir is the account root (login) the new workspace spends as.
 	ConfigDir string

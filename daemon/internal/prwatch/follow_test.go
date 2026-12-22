@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ghclient"
-	"agent-repld/internal/watcherstore"
+	"zettel/internal/dlog"
+	"zettel/internal/ghclient"
+	"zettel/internal/watcherstore"
 )
 
 func TestAnchorEndsASubscriptionToAPullRequestThatAlreadyMerged(t *testing.T) {

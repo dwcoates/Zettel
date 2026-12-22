@@ -1,7 +1,7 @@
 /**
  * The shim's RUNTIME CPU and heap profiling.
  *
- * bin/profile-agent-repl.sh opens a session and sends SIGWINCH; the shim then
+ * bin/profile-zettel.sh opens a session and sends SIGWINCH; the shim then
  * starts a V8 CPU profile and a sampling heap profile through its own
  * inspector session, and writes `shim-<pid>.cpuprofile` and
  * `shim-<pid>.heapprofile` into the session directory when the session closes

@@ -12,22 +12,22 @@ import (
 	"errors"
 	"fmt"
 
-	learnv1 "agentrepl/proto/learn/v1"
-	"agentrepl/proto/learn/v1/learnv1connect"
+	learnv1 "zettel/proto/learn/v1"
+	"zettel/proto/learn/v1/learnv1connect"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/h2cclient"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/protoarm"
-	"agent-repld/internal/wsm"
+	"zettel/internal/h2cclient"
+	"zettel/internal/ids"
+	"zettel/internal/protoarm"
+	"zettel/internal/wsm"
 )
 
 // EnvSocket overrides the learn socket's default path, so a test harness can
 // point the daemon at a private learn without editing a command line. It is
 // the same variable the learn service reads.
-const EnvSocket = "AGENT_REPL_LEARN_SOCKET"
+const EnvSocket = "ZETTEL_LEARN_SOCKET"
 
 // ErrUnavailable is a call that never reached learn or never came back: the
 // service is down, restarting, or the socket is absent.

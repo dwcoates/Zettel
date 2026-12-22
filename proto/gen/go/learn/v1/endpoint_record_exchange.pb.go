@@ -562,7 +562,7 @@ const file_learn_v1_endpoint_record_exchange_proto_rawDesc = "" +
 	"\x1cRecordExchangeInvalidRequest\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\"\x1d\n" +
 	"\x1bRecordExchangeUnknownParent\"$\n" +
-	"\"RecordExchangeThreadAlreadyStartedB\"Z agentrepl/proto/learn/v1;learnv1b\x06proto3"
+	"\"RecordExchangeThreadAlreadyStartedB\x1fZ\x1dzettel/proto/learn/v1;learnv1b\x06proto3"
 
 var (
 	file_learn_v1_endpoint_record_exchange_proto_rawDescOnce sync.Once

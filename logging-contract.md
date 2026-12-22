@@ -1,7 +1,7 @@
-# Agent REPL Logging Contract
+# Zettel Logging Contract
 
 This document defines the persistence and attribution contract shared by every
-agent-repl runtime. Runtime-owned logging APIs may expose language-appropriate
+Zettel runtime. Runtime-owned logging APIs may expose language-appropriate
 types, but they must produce the same JSONL record shape and obey the same
 routing invariants.
 
@@ -37,7 +37,7 @@ workspace put there, a swept target, a target at the cap -- is displaced by a
 new unique target and an atomic link replacement, exactly as before.
 
 A daemon-owned target the daemon MINTS is named
-`<state>/logs/agent-repl-<workspace_id>-<runtime>-<unique>.log`, with the
+`<state>/logs/zettel-<workspace_id>-<runtime>-<unique>.log`, with the
 minted 16-hex workspace id. A target an earlier instance minted under the
 8-character directory hash is APPENDED TO wherever the canonical link still
 names it, under the standing-target rule above: nothing is renamed, no history
@@ -47,7 +47,7 @@ records the scheme it used at INFO when it opens a sink.
 The daemon opens its workspace targets with append semantics and manages a
 64 MiB cap for `daemon.log`, `shim.log`, `webapp.log`, and `sidecar.log`.
 For daemon-owned writes (`daemon.log`, `webapp.log`, and `sidecar.log`), the
-daemon uses `agentrepl/logging.OpenRotating`: it rotates synchronously before a
+daemon uses `zettel/logging.OpenRotating`: it rotates synchronously before a
 record would cross the cap and retains `logging.DefaultBackups` generations as
 `<target>.1` through `<target>.N`. After a roll it atomically refreshes the
 canonical symlink onto the fresh current target. A reader that already holds
@@ -80,15 +80,15 @@ only copy of earlier records.
 The Emacs central sink is `<state>/logs/emacs.central.log`
 (`~/.claude-emacs/logs/emacs.central.log`), beside `daemon.run.log`, in the
 same JSONL record shape as a workspace `emacs.log` minus the workspace
-fields. It carries every record Emacs writes under the `:agent-repl-central`
+fields. It carries every record Emacs writes under the `:zettel-workspace-central`
 scope -- workspace creation and fork, kill, teardown, daemon administration --
 so those records survive the session rather than living only in *Messages*.
 It is written through Emacs's one logging function, never a second writer, and
 it rotates by the global generation rule below. Its two earlier defaults
-(`<state>/doom-agent-repl.log`, then `$TMPDIR/doom-agent-repl-<uid>/doom-agent-repl.log`)
+(`<state>/doom-zettel.log`, then `$TMPDIR/doom-zettel-<uid>/doom-zettel.log`)
 are redirected to it on reload and hold only historical records.
-`bin/logs.sh --central` and `scripts/agent-repl-log-discovery.sh --global`
-resolve it by default; `AGENT_REPL_EMACS_GLOBAL_LOG` names a customized path.
+`bin/logs.sh --central` and `scripts/zettel-log-discovery.sh --global`
+resolve it by default; `ZETTEL_EMACS_GLOBAL_LOG` names a customized path.
 
 Global service records use the runtime's canonical global log only when the
 record genuinely has no conceptual workspace or agent association. A
@@ -123,7 +123,7 @@ every workspace and central sink and groups every warning, error, and sink
 finding by workspace ID and directory, level, runtime, operation, and message.
 Other modes summarize sink findings on stderr.
 
-`scripts/agent-repl-log-discovery.sh` remains the focused identity and latency
+`scripts/zettel-log-discovery.sh` remains the focused identity and latency
 diagnostic for callers that need its session, process, span, or gap queries;
 it is not the canonical whole-system reader.
 
@@ -154,8 +154,8 @@ outlive its 18s bound over 10 GB of logs (2026-11-17).
 
 ## Retention
 
-Every log file agent-repl writes is removed once its LAST WRITE is three days
-old (`logging.DefaultRetention`, `agent-repl-log-retention-seconds`): every
+Every log file Zettel writes is removed once its LAST WRITE is three days
+old (`logging.DefaultRetention`, `zettel-workspace-log-retention-seconds`): every
 generation of every sink, every workspace target whether or not a canonical
 link still names it, the stdio log, and every merge's test log. The age is
 the last write, not the oldest record: a slowly written current generation
@@ -177,8 +177,8 @@ that has proved no writer is left, renames or removes it:
   lock, so a held family is never touched. A roll renames the current file
   while it is still open and locked, so a family is never unlocked mid-roll,
   and an opener that loses a race with the pruner re-opens the path.
-- Emacs ages its own files (`emacs.central.log`, `agent-repl-<id>-emacs-*`,
-  the temporary-root `agent-repl-emacs-*` targets) with a bounded sweep, once
+- Emacs ages its own files (`emacs.central.log`, `zettel-<id>-emacs-*`,
+  the temporary-root `zettel-emacs-*` targets) with a bounded sweep, once
   at first idle and then hourly. Emacs opens per write, so a removed target
   is created afresh by the next record, and a canonical link left naming
   nothing is retired on the next roster push. The daemon's pass never matches
@@ -211,7 +211,7 @@ advertising daemon's process id. The format is forward-compatible: a reader
 that needs only the address takes the first line, which is exactly what a
 legacy daemon wrote, and a file that carries no `pid=<n>` line reads as
 `pid-unknown`. `daemonaddr.ReadAdvertisement` (Go) and
-`agent-repl-connect-read-daemon-addr` / `agent-repl-connect-read-daemon-addr-pid`
+`zettel-connect-read-daemon-addr` / `zettel-workspace-connect-read-daemon-addr-pid`
 (Emacs) are the readers.
 
 The pid makes a dead advertiser distinguishable from a live-but-unreachable
@@ -298,17 +298,17 @@ It is never a `workspace_id`.
 
 Identity fields are included whenever the owning runtime knows them:
 
-- `agent_repl_session_id`
+- `zettel_session_id`
 - `claude_session_id`
 - `request_id`
 
-The browser webapp learns `agent_repl_session_id` and `claude_session_id`
+The browser webapp learns `zettel_session_id` and `claude_session_id`
 from `session_identity` on its own WatchWebWorkspace stream (landing 15) and
 binds them into its log context, rebinding on every push. Both are absent
 until the daemon states them, and absence attributes the record to the
 workspace alone.
 
-The store reads `request_id` from the inbound `X-Agent-Repl-Request-Id`
+The store reads `request_id` from the inbound `X-Zettel-Request-Id`
 header. No production client currently sends that header, so the field is
 absent from store records until one does; the reader stands because the header
 is the contract's declared way to carry a caller's request identity into the
@@ -318,7 +318,7 @@ Identifiers belong in their dedicated fields, never only inside `message`.
 Dynamic values and error causes belong in `context`, never in an incompatible
 per-call text convention.
 
-A warning or error of a failure outside agent-repl that passes on its own (a
+A warning or error of a failure outside Zettel that passes on its own (a
 network blip, a third-party endpoint's error) carries `"transient": true` in
 `context` (the daemon's `dlog.AsTransient`). The deploy checks leave every
 record so marked out of the window they judge a deploy by, so a passing outage
@@ -330,7 +330,7 @@ mark is a logging defect.
 Every log call is a SITE, and every record names the site that wrote it, so
 the records one call writes can be counted together whatever values each
 carries, and a window's sites can be compared with another's (the
-`agentrepl.v1.ListLogSites` rpc, `agent-repld logs sites`).
+`zettel.v1.ListLogSites` rpc, `zettel logs sites`).
 
 ### The helper takes a literal template and named values
 
@@ -386,7 +386,7 @@ value in its tests (`Key("daemon", "pkg.F", "hello {name}")` is
   runtime spells its frame (`pkg.(*T).M`), resolved once per call site and
   cached by program counter. A closure is keyed by the function it is
   written in, a generic by its uninstantiated name, and a package variable's
-  initializer by the package's `init` (`agentrepl/logging/logsite`).
+  initializer by the package's `init` (`zettel/logging/logsite`).
 - TypeScript: no caller is recoverable at run time (the webapp is minified),
   so each module builds its logger with a static scope name, which stands
   for the function; a test requires every scope to be unique.
@@ -455,7 +455,7 @@ lock acquisition, signal handling, and authorized shutdown use
 An operation-only fatal query therefore needs no message filter:
 
 ```sh
-modules/app/agent-repl/scripts/agent-repl-log-discovery.sh \
+modules/app/zettel/scripts/zettel-log-discovery.sh \
   --workspace /absolute/workspace \
   --runtime shim \
   --tail 2000 | jq -c 'select(.operation == "shim.main.fatal")'
@@ -479,11 +479,11 @@ runtimes interleave and compare without per-runtime normalization:
 
 The layout has one owner per language, not one per runtime:
 
-- Go: `agentrepl/logging` at `agent-shim/logging/go`, imported by the daemon,
+- Go: `zettel/logging` at `agent-shim/logging/go`, imported by the daemon,
   the store and the sidecar.
 - TypeScript: `agent-shim/logging/ts/timestamp.ts`, compiled by the shim and
   the webapp.
-- Emacs: `agent-repl--log-timestamp-format` in `core.el`.
+- Emacs: `zettel-workspace--log-timestamp-format` in `core.el`.
 
 Three languages cannot compile one source, so `proto/vocab/log-timestamp.json`
 is the seam holding the three to the same answer, and each language asserts
@@ -510,7 +510,7 @@ it to the local zone before persisting.
   file-specific diagnostic is forwarded with the Claude session identifier,
   source path, sidecar PID, operation, and structured error context.
 - The launcher (Zettel.app, `launcher/`) writes its own global sink,
-  `~/.cache/agent-repl/log/launcher.log` (runtime `launcher`), through its one
+  `~/.cache/zettel/log/launcher.log` (runtime `launcher`), through its one
   logger (`ZettelLauncher.FileLogger`): its own lifecycle (`launcher.app`), each
   banner exchange it accepted, posted or the platform refused
   (`launcher.server.accept`, `launcher.server.post`), and every click it
@@ -541,7 +541,7 @@ remains valid across daemon reconnects and is not duplicated onto
 ## Emission behavior
 
 Each runtime exposes one canonical API with methods for `debug`, `info`,
-`warn`, and `error`. `AGENT_REPL_LOG_LEVEL` is the one process-startup level
+`warn`, and `error`. `ZETTEL_LOG_LEVEL` is the one process-startup level
 switch for every runtime. It accepts exactly `debug`, `info`, `warn`, or
 `error`, defaults to `info`, requires no rebuild, and persists records at or
 above the selected minimum to the runtime's canonical durable JSONL sink. An
@@ -550,7 +550,7 @@ substitute value. The record's `verbosity` field remains its diagnostic class;
 it does not create a second persistence switch.
 
 A LEVEL OTHER THAN `info` IS A WINDOW, NEVER A STANDING SETTING. It is
-honored only together with `AGENT_REPL_LOG_LEVEL_UNTIL`, the Unix second
+honored only together with `ZETTEL_LOG_LEVEL_UNTIL`, the Unix second
 (decimal integer) the window ends at, and only when that end is in the future
 and no more than five minutes away when the runtime reads it. Without one --
 no UNTIL, an ended window, a window further away than five minutes -- the
@@ -564,12 +564,12 @@ debug on for every runtime, set both, then start or bounce what should pick it
 up:
 
 ```sh
-launchctl setenv AGENT_REPL_LOG_LEVEL debug
-launchctl setenv AGENT_REPL_LOG_LEVEL_UNTIL "$(( $(date +%s) + 300 ))"
+launchctl setenv ZETTEL_LOG_LEVEL debug
+launchctl setenv ZETTEL_LOG_LEVEL_UNTIL "$(( $(date +%s) + 300 ))"
 ```
 
-Emacs's own level is also set at runtime (`agent-repl-set-log-file-level`,
-`agent-repl-toggle-verbose-to-disk`), and a level other than `info` set that
+Emacs's own level is also set at runtime (`zettel-workspace-set-log-file-level`,
+`zettel-workspace-toggle-verbose-to-disk`), and a level other than `info` set that
 way is the same five-minute window. The Emacs webview host carries the window
 into the page as `log_level` plus `log_level_until`, so a page reloaded from
 an address whose window ended boots at `info`. Every level window record uses

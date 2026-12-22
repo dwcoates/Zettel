@@ -87,7 +87,7 @@ const file_frontend_v1_token_heat_proto_rawDesc = "" +
 	"\n" +
 	"\x1cfrontend/v1/token_heat.proto\x12\vfrontend.v1\"'\n" +
 	"\tTokenHeat\x12\x1a\n" +
-	"\bposition\x18\x01 \x01(\x01R\bpositionB(Z&agentrepl/proto/frontend/v1;frontendv1b\x06proto3"
+	"\bposition\x18\x01 \x01(\x01R\bpositionB%Z#zettel/proto/frontend/v1;frontendv1b\x06proto3"
 
 var (
 	file_frontend_v1_token_heat_proto_rawDescOnce sync.Once

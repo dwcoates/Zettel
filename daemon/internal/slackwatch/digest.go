@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/untoldnotice"
-	"agent-repld/internal/watcherhost"
-	"agent-repld/internal/watcherstore"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/untoldnotice"
+	"zettel/internal/watcherhost"
+	"zettel/internal/watcherstore"
 )
 
 // The batching periods. A thread's pending messages are told as one digest

@@ -7,7 +7,7 @@ dispatcher names YOUR SYSTEM when you are launched.
 
 ## The task, and why
 
-- WHAT THIS PROJECT IS: a ground-up overhaul of AGENT-REPL, an existing
+- WHAT THIS PROJECT IS: a ground-up overhaul of ZETTEL, an existing
   application — a backend + frontend for interacting with Claude
   sessions, interfaced with Emacs (each workspace is a git worktree with
   its own Claude session, drawn in an embedded per-workspace webview and
@@ -18,14 +18,14 @@ dispatcher names YOUR SYSTEM when you are launched.
   it.
 - THE SYSTEMS IN PLAY, and where each one's contract lives (all under
   proto/src/):
-  - the DAEMON (Go, rebuilt from scratch) — serves agentrepl/v1 to the
+  - the DAEMON (Go, rebuilt from scratch) — serves zettel/v1 to the
     clients, consumes shim/v1;
   - the SHIM (TypeScript, one per workspace session) — drives the vendor
     SDK, serves shim/v1, writes store/v1;
   - the STORE (Go) with its SIDECAR (Go, file-plane reader) — store/v1;
   - the WEBAPP (TypeScript) — draws frontend/v1 views verbatim over
-    agentrepl/v1;
-  - EMACS (elisp) — host commands and the host stream on agentrepl/v1;
+    zettel/v1;
+  - EMACS (elisp) — host commands and the host stream on zettel/v1;
   - shared vocabulary: conversation/v1 (the conversation model) and
     workspace/v1 (workspace identity).
 - THE ARCHITECTURE PHILOSOPHY: protobuf-driven end to end (the .proto
@@ -184,9 +184,9 @@ classes, with different freedom to depart from it:
   work for them; a spec mention of workflow is future material.
 
 - NO BACKWARDS COMPATIBILITY, EVER: make no effort to preserve the
-  currently running Emacs, agent-repl, or any stored data. Pretend this
+  currently running Emacs, Zettel, or any stored data. Pretend this
   project is from scratch and there are no users — because there are
-  not. Temporarily breaking Emacs and agent-repl during development is
+  not. Temporarily breaking Emacs and Zettel during development is
   fine.
 - PROTO→CODE MAPPING: every message gets one core "base" function per
   language where validation lives once; every non-primitive use site

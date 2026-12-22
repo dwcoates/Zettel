@@ -12,11 +12,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	chessboardv1 "agentrepl/proto/chessboard/v1"
+	chessboardv1 "zettel/proto/chessboard/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/tempdirs/tempdirstest"
-	"agent-repld/internal/unconfigured"
+	"zettel/internal/dlog"
+	"zettel/internal/tempdirs/tempdirstest"
+	"zettel/internal/unconfigured"
 )
 
 func readyState(widget string) *chessboardv1.BoardState {

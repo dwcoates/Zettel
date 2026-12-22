@@ -3,7 +3,7 @@ package harness
 import (
 	"testing"
 
-	"agent-repld/internal/features"
+	"zettel/internal/features"
 )
 
 func TestFeaturesOnEnvTurnsEveryFeatureOn(t *testing.T) {

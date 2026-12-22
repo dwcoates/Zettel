@@ -16,7 +16,7 @@ import "learn/v1/endpoint_record_sightings.proto";
 import "learn/v1/endpoint_search_threads.proto";
 import "learn/v1/endpoint_set_question_abbreviation.proto";
 
-option go_package = "agentrepl/proto/learn/v1;learnv1";
+option go_package = "zettel/proto/learn/v1;learnv1";
 
 service Learn {
   // ---- Exchanges: an answered question becoming a node ----

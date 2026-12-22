@@ -7,23 +7,23 @@ import (
 
 	"connectrpc.com/connect"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // summaryCall is one warm prompt-summary call's raw usage.
-func summaryCall() *agentreplv1.ReportedVendorCall {
-	return &agentreplv1.ReportedVendorCall{Model: "claude-haiku-5-5", Tokens: &conversationv1.VendorTokens{CacheRead: 100, Output: 10}}
+func summaryCall() *zettelv1.ReportedVendorCall {
+	return &zettelv1.ReportedVendorCall{Model: "claude-haiku-5-5", Tokens: &conversationv1.VendorTokens{CacheRead: 100, Output: 10}}
 }
 
 const summaryCause = conversationv1.VendorCallCause_VENDOR_CALL_CAUSE_PROMPT_SUMMARY
 
-func reportSpend(t *testing.T, h *harness, ws *workspacev1.WorkspaceRef, configDir string, cause conversationv1.VendorCallCause, calls ...*agentreplv1.ReportedVendorCall) (*agentreplv1.ReportVendorSpendResponse, error) {
+func reportSpend(t *testing.T, h *harness, ws *workspacev1.WorkspaceRef, configDir string, cause conversationv1.VendorCallCause, calls ...*zettelv1.ReportedVendorCall) (*zettelv1.ReportVendorSpendResponse, error) {
 	t.Helper()
-	resp, err := h.Client.ReportVendorSpend(context.Background(), connect.NewRequest(&agentreplv1.ReportVendorSpendRequest{Workspace: ws, ConfigDir: configDir, Cause: cause, Calls: calls}))
+	resp, err := h.Client.ReportVendorSpend(context.Background(), connect.NewRequest(&zettelv1.ReportVendorSpendRequest{Workspace: ws, ConfigDir: configDir, Cause: cause, Calls: calls}))
 	if err != nil {
 		return nil, err
 	}
@@ -52,15 +52,15 @@ func TestReportVendorSpendRefusesAnInvalidReportOnTheInvalidArmAndRecordsIt(t *t
 		name      string
 		configDir string
 		cause     conversationv1.VendorCallCause
-		calls     []*agentreplv1.ReportedVendorCall
+		calls     []*zettelv1.ReportedVendorCall
 		want      string
 	}{
-		{name: "a call naming no model", configDir: "/home/u/.claude", cause: summaryCause, calls: []*agentreplv1.ReportedVendorCall{noModel}, want: "names no model"},
-		{name: "a call with no usage", configDir: "/home/u/.claude", cause: summaryCause, calls: []*agentreplv1.ReportedVendorCall{{Model: "claude-haiku-5-5"}}, want: "no usage"},
-		{name: "no account root", configDir: "", cause: summaryCause, calls: []*agentreplv1.ReportedVendorCall{summaryCall()}, want: "names no account root"},
-		{name: "no cause", configDir: "/home/u/.claude", calls: []*agentreplv1.ReportedVendorCall{summaryCall()}, want: "states no cause"},
-		{name: "the unstated cause", configDir: "/home/u/.claude", cause: conversationv1.VendorCallCause_VENDOR_CALL_CAUSE_UNSTATED, calls: []*agentreplv1.ReportedVendorCall{summaryCall()}, want: "states no cause"},
-		{name: "an undeclared cause", configDir: "/home/u/.claude", cause: 99, calls: []*agentreplv1.ReportedVendorCall{summaryCall()}, want: "not a declared cause"},
+		{name: "a call naming no model", configDir: "/home/u/.claude", cause: summaryCause, calls: []*zettelv1.ReportedVendorCall{noModel}, want: "names no model"},
+		{name: "a call with no usage", configDir: "/home/u/.claude", cause: summaryCause, calls: []*zettelv1.ReportedVendorCall{{Model: "claude-haiku-5-5"}}, want: "no usage"},
+		{name: "no account root", configDir: "", cause: summaryCause, calls: []*zettelv1.ReportedVendorCall{summaryCall()}, want: "names no account root"},
+		{name: "no cause", configDir: "/home/u/.claude", calls: []*zettelv1.ReportedVendorCall{summaryCall()}, want: "states no cause"},
+		{name: "the unstated cause", configDir: "/home/u/.claude", cause: conversationv1.VendorCallCause_VENDOR_CALL_CAUSE_UNSTATED, calls: []*zettelv1.ReportedVendorCall{summaryCall()}, want: "states no cause"},
+		{name: "an undeclared cause", configDir: "/home/u/.claude", cause: 99, calls: []*zettelv1.ReportedVendorCall{summaryCall()}, want: "not a declared cause"},
 		{name: "no call", configDir: "/home/u/.claude", cause: summaryCause, want: "carries no call"},
 	}
 	for _, tt := range tests {

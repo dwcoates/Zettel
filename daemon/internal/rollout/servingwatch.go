@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"sync"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/wsm"
 )
 
 // servingWatch answers every adoption waiting on its workspace's serving

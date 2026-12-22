@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycle"
-	"agent-repld/internal/sessionwhy"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/lifecycle"
+	"zettel/internal/sessionwhy"
+	"zettel/internal/wsm"
 )
 
 // visitAt is when a settings pick started the harness workspace's shim.

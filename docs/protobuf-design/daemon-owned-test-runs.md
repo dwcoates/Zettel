@@ -26,7 +26,7 @@ is the merge queue's to run.
   and the events a run reports (planned, unit_ended with per-test results,
   ended, refused).
 - WHY: one canonical form owned by the runner, which resolves and reports it;
-  the daemon relays it verbatim, so agentrepl.v1 embeds these messages whole
+  the daemon relays it verbatim, so zettel.v1 embeds these messages whole
   instead of re-declaring them.
 - Paths are repository-relative so a selection names one place from anywhere.
 - A target no suite owns, or a name the target does not define, is refused,
@@ -34,7 +34,7 @@ is the merge queue's to run.
 - Subtest segments and names are matched exactly (quoted), never as patterns.
 - Consequence: testrun's go.mod now depends on the proto module.
 
-### agentrepl.v1 RunTests (server-streaming)
+### zettel.v1 RunTests (server-streaming)
 
 - WHAT: RunTestsRequest { workspace, testrun.v1.TestRunRequest }; each
   RunTestsResponse frame is a relayed testrun.v1.TestRunEvent or a
@@ -59,9 +59,9 @@ becomes a daemon request instead.
 | `bin/test-all.sh --coverage`, `bin/report-nonlisp-coverage.sh`, `bin/e2e-coverage.sh`, every `make coverage` | `testrun.v1.TestRunRequest.coverage` over whole suites |
 | `npm run coverage:verify` | coverage-only roster suites, run by every coverage run |
 | `bin/test-all.sh --record` | `testrun.v1.TestRunRequest.record` with `every_suite` |
-| `bin/e2e-repeat.sh` | `agentrepl.v1.RunTestsRequest.runs` and `stop_at_first_failure`; each frame names its run (`agentrepl.v1.RunTestsResponse.run`) |
-| `bin/with-cpu-load.sh` by hand | `agentrepl.v1.RunTestsRequest.cpu_load`, refused unless `agentrepl.v1.RunTestsRequest.requester` is the user; the daemon runs the script itself |
-| `testrun redundancy` | `agentrepl.v1.RunRedundancy` carrying `testrun.v1.RedundancyRequest` |
+| `bin/e2e-repeat.sh` | `zettel.v1.RunTestsRequest.runs` and `stop_at_first_failure`; each frame names its run (`zettel.v1.RunTestsResponse.run`) |
+| `bin/with-cpu-load.sh` by hand | `zettel.v1.RunTestsRequest.cpu_load`, refused unless `zettel.v1.RunTestsRequest.requester` is the user; the daemon runs the script itself |
+| `testrun redundancy` | `zettel.v1.RunRedundancy` carrying `testrun.v1.RedundancyRequest` |
 
 Decisions:
 

@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/logging/recordlog"
-	testservicev1 "agentrepl/proto/testservice/v1"
-	"agentrepl/proto/testservice/v1/testservicev1connect"
-	"agentrepl/testservice/internal/runs"
+	sharedlogging "zettel/logging"
+	"zettel/logging/recordlog"
+	testservicev1 "zettel/proto/testservice/v1"
+	"zettel/proto/testservice/v1/testservicev1connect"
+	"zettel/testservice/internal/runs"
 
 	"connectrpc.com/connect"
 )

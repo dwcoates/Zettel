@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"time"
 
-	"agentrepl/logging/logsite"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/resolve/footer"
+	"zettel/internal/dlog"
+	"zettel/internal/resolve/footer"
 )
 
 // This file is a running merge's FOOTER FACTS: the step it is on (the merging

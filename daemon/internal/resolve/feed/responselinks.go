@@ -6,14 +6,14 @@ import (
 	"strings"
 	"sync"
 
-	"agent-repld/internal/codespans"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/externalbrowser"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/mdinline"
-	"agent-repld/internal/prose"
+	"zettel/internal/codespans"
+	"zettel/internal/dlog"
+	"zettel/internal/externalbrowser"
+	"zettel/internal/ids"
+	"zettel/internal/mdinline"
+	"zettel/internal/prose"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // ResponseLinkSink stores the web links a workspace's responses named as

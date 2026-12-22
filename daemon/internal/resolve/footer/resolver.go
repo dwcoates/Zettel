@@ -7,21 +7,21 @@ import (
 	"strings"
 	"sync"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/deployprogress"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/resolve/ladder"
-	"agent-repld/internal/resolve/turnfault"
-	"agent-repld/internal/resolve/viewbind"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/vocab"
-	"agent-repld/internal/wsm"
+	"zettel/internal/deployprogress"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/publish"
+	"zettel/internal/resolve/ladder"
+	"zettel/internal/resolve/turnfault"
+	"zettel/internal/resolve/viewbind"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/shimclient"
+	"zettel/internal/vocab"
+	"zettel/internal/wsm"
 )
 
 // resolver is the footer resolver. One instance serves every workspace; each
@@ -1218,7 +1218,7 @@ func (r *resolver) sessionArm(ws ids.WorkspaceID, update *conversationv1.Session
 		return "query_died", func(s *wsState) {
 			r.logSessionArm(ws, s, "query_died")
 			r.noteEvent(ws, s, eventQueryDied, "", "the vendor query died; the session is restarted")
-			// A DEAD QUERY IS AGENT-REPL'S FAULT, NOT A BLOCK (owner rulings,
+			// A DEAD QUERY IS ZETTEL'S FAULT, NOT A BLOCK (owner rulings,
 			// 2026-09-28 and 2026-10-06): the daemon restarts it, and nothing
 			// about the vendor or the account refuses the session. A turn the
 			// death cut is recorded as dying of it, and its close raises the
@@ -1609,7 +1609,7 @@ func (r *resolver) OnApiError(ws ids.WorkspaceID, agent *conversationv1.AgentId,
 			// its limit and the instant its next try starts. Counting failures
 			// here instead ran one ahead of the vendor's own count (2026-09-30).
 			//
-			// A LIMIT THE RETRY ALREADY PASSED IS NOT THE VENDOR'S LIMIT: agent-repl
+			// A LIMIT THE RETRY ALREADY PASSED IS NOT THE VENDOR'S LIMIT: Zettel
 			// turns the vendor's retries off (max_retries 0), and the one retry
 			// it still makes, a request that got no first byte, comes as retry
 			// 1 of 0. Drawn, that read "retry #2 of 1" (2026-10-21).

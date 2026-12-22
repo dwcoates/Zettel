@@ -15,7 +15,7 @@ import (
 
 	connect "connectrpc.com/connect"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 func TestARefusedWriteProducesExactlyOneNormalLevelRecord(t *testing.T) {
@@ -170,7 +170,7 @@ func TestACallersRequestIdReachesTheStoresRecords(t *testing.T) {
 	// OpenAgentSession writes its successful request boundary at debug, so this
 	// subject enables the debug threshold and observes that record directly.
 	req := connect.NewRequest(&storev1.OpenAgentSessionRequest{Agent: agentID("main")})
-	req.Header().Set("X-Agent-Repl-Request-Id", requestID)
+	req.Header().Set("X-Zettel-Request-Id", requestID)
 
 	// Act
 	resp, err := store.client().OpenAgentSession(ctx, req)
@@ -203,7 +203,7 @@ func TestARefusedCallsRequestIdReachesItsOneRecord(t *testing.T) {
 	const requestID = "req-itest-refused-01"
 
 	req := connect.NewRequest(&storev1.OpenAgentSessionRequest{Agent: agentID("")})
-	req.Header().Set("X-Agent-Repl-Request-Id", requestID)
+	req.Header().Set("X-Zettel-Request-Id", requestID)
 
 	// Act
 	resp, err := store.client().OpenAgentSession(ctx, req)

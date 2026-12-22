@@ -1,10 +1,6 @@
 package stack
 
 import (
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
-	"agentrepl/e2e/kit"
-	workspacev1 "agentrepl/proto/workspace/v1"
 	"bufio"
 	"context"
 	"errors"
@@ -18,6 +14,10 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"zettel/e2e/kit"
+	"zettel/integration/grantedclock"
+	"zettel/integration/harness"
+	workspacev1 "zettel/proto/workspace/v1"
 )
 
 // WebappLayerTimeout bounds the vitest CHILD PROCESS end to end.
@@ -99,7 +99,7 @@ const WebappLayerSilence = 20 * time.Second
 // WebappLayerHandoverTimeout bounds the RESTART-HANDOVER area's child, which
 // is structurally longer than a functional area's by two whole process
 // lifecycles: a merge landing, the rollout trigger, the incumbent re-execing
-// itself, a second real agent-repld's full boot, the adoption rendezvous, and
+// itself, a second real zettel's full boot, the adoption rendezvous, and
 // only then the `transferred` push the page waits on.
 //
 // The child's own budget for that is HANDOVER_TEST_MS in
@@ -290,18 +290,18 @@ func WlChildEnv(t *testing.T, w *World, ws *workspacev1.WorkspaceRef) []string {
 		t.Fatal("e2e/webapp-layer: the daemon published no address to hand the webapp")
 	}
 	return append(os.Environ(),
-		"AGENT_REPL_WEBAPP_LAYER=1",
-		"AGENT_REPL_E2E_DAEMON_URL=http://"+w.Addr,
-		"AGENT_REPL_E2E_WORKSPACE_ID="+ws.GetId(),
-		"AGENT_REPL_E2E_WORKSPACE_DIR="+ws.GetDir(),
+		"ZETTEL_WEBAPP_LAYER=1",
+		"ZETTEL_E2E_DAEMON_URL=http://"+w.Addr,
+		"ZETTEL_E2E_WORKSPACE_ID="+ws.GetId(),
+		"ZETTEL_E2E_WORKSPACE_DIR="+ws.GetDir(),
 		// The build the daemon's served dist names, which the page states as
 		// its own through its entry tag: a page stating any other build is
 		// one a deploy would push a reload.
-		"AGENT_REPL_E2E_WEBAPP_BUILD="+harness.FakeWebappEntry,
+		"ZETTEL_E2E_WEBAPP_BUILD="+harness.FakeWebappEntry,
 		// The same standing tripwire the vitest config sets, in case the child
 		// is ever run through a different script: the vendor in this chain is
 		// the fake SDK inside the real shim, never a network one.
-		"AGENT_REPL_FORBID_VENDOR_CALLS=1",
+		"ZETTEL_FORBID_VENDOR_CALLS=1",
 		// vitest's own CI mode: no watch, no interactive reporter.
 		"CI=1",
 	)

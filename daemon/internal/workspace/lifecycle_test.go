@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/scriptrunner"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/lifecycleconfig"
+	"zettel/internal/scriptrunner"
+	"zettel/internal/wsm"
 )
 
 // creationThread is the Slack message an emoji-ack create is dispatched for.
@@ -269,7 +269,7 @@ func TestACreationScriptRunsFromTheRepositoryRootWithItsEnvironment(t *testing.T
 	if run.dir != spec.RepoDir || !slices.Equal(run.argv, []string{"bash", filepath.Join(spec.RepoDir, "bin/setup.sh")}) {
 		t.Fatalf("ran %v in %s, want the script from the repository root %s", run.argv, run.dir, spec.RepoDir)
 	}
-	for _, want := range []string{"AGENT_REPL_CALLING_WORKSPACE=" + record.Dir, lifecycleconfig.EnvHookStage + "=creation", lifecycleconfig.EnvSlackThread + "=" + creationThread} {
+	for _, want := range []string{"ZETTEL_CALLING_WORKSPACE=" + record.Dir, lifecycleconfig.EnvHookStage + "=creation", lifecycleconfig.EnvSlackThread + "=" + creationThread} {
 		if !slices.Contains(run.env, want) {
 			t.Errorf("env = %v, want %s", run.env, want)
 		}
@@ -312,7 +312,7 @@ func TestAFailedCreationScriptUndoesTheCreate(t *testing.T) {
 func TestAnUnusableLifecycleConfigRefusesTheCreateBeforeAnythingIsBuilt(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.lifecycle.err = &lifecycleconfig.InvalidError{Path: "/r/.agent-repl/lifecycle.yaml", Detail: "unknown field \"creatoin\""}
+	f.lifecycle.err = &lifecycleconfig.InvalidError{Path: "/r/.zettel/lifecycle.yaml", Detail: "unknown field \"creatoin\""}
 
 	// Act
 	_, err := f.verbs.Create(context.Background(), standardSpec(t, f))

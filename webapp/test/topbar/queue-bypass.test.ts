@@ -10,7 +10,7 @@ import {
   UpdateQueueBypassModeResponseSchema,
   type UpdateQueueBypassModeRequest,
   type UpdateQueueBypassModeResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_queue_bypass_mode_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_update_queue_bypass_mode_pb";
 import {
   TopbarQueueBypassContextSchema,
   TopbarQueueBypassSchema,

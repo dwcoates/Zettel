@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/integration/grantedclock"
+	"zettel/integration/grantedclock"
 )
 
 func TestProcessEndFaultClassifiesEveryEnd(t *testing.T) {

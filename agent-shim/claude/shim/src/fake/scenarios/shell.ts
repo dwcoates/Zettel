@@ -210,7 +210,7 @@ const BASH_DETACH = scenario({
   emits:
     "a `Bash` with `run_in_background`, `task_started`, `background_tasks_changed`, a result carrying only " +
     "`backgroundTaskId`, then — after the turn — `task_updated` and a completed `task_notification`. When " +
-    "`AGENT_REPL_FAKE_DETACH_GATE` names a path, the run PARKS after its first spool line until that path " +
+    "`ZETTEL_FAKE_DETACH_GATE` names a path, the run PARKS after its first spool line until that path " +
     "exists, so a test can observe the turn concluded and the detached work still going",
   writes:
     "the tool_use and tool_result lines, and `<spool-root>/<slug>/<session>/tasks/b<hex>.output` written " +

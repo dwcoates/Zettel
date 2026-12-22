@@ -8,10 +8,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 // streamReleaseBound bounds a cancelled WatchDaemon stream's handler
@@ -21,25 +21,25 @@ import (
 const streamReleaseBound = 250 * time.Millisecond
 
 // olderReach is a reach of ID by `s-[` in PRESSES.
-func olderReach(id string, presses uint32) *agentreplv1.RecencyReach {
-	return &agentreplv1.RecencyReach{
+func olderReach(id string, presses uint32) *zettelv1.RecencyReach {
+	return &zettelv1.RecencyReach{
 		Workspace: &workspacev1.WorkspaceRef{Id: id, Dir: "/repo/" + id},
-		Direction: &agentreplv1.RecencyReach_Older{Older: &agentreplv1.RecencyReachOlder{Presses: presses}},
+		Direction: &zettelv1.RecencyReach_Older{Older: &zettelv1.RecencyReachOlder{Presses: presses}},
 	}
 }
 
 // newerReach is a reach of ID by `s-]` in PRESSES.
-func newerReach(id string, presses uint32) *agentreplv1.RecencyReach {
-	return &agentreplv1.RecencyReach{
+func newerReach(id string, presses uint32) *zettelv1.RecencyReach {
+	return &zettelv1.RecencyReach{
 		Workspace: &workspacev1.WorkspaceRef{Id: id, Dir: "/repo/" + id},
-		Direction: &agentreplv1.RecencyReach_Newer{Newer: &agentreplv1.RecencyReachNewer{Presses: presses}},
+		Direction: &zettelv1.RecencyReach_Newer{Newer: &zettelv1.RecencyReachNewer{Presses: presses}},
 	}
 }
 
-func reportRecencyReach(t *testing.T, h *harness, reaches ...*agentreplv1.RecencyReach) (*agentreplv1.ReportRecencyReachResponse, error) {
+func reportRecencyReach(t *testing.T, h *harness, reaches ...*zettelv1.RecencyReach) (*zettelv1.ReportRecencyReachResponse, error) {
 	t.Helper()
 	resp, err := h.Client.ReportRecencyReach(context.Background(),
-		connect.NewRequest(&agentreplv1.ReportRecencyReachRequest{Reaches: reaches}))
+		connect.NewRequest(&zettelv1.ReportRecencyReachRequest{Reaches: reaches}))
 	if err != nil {
 		return nil, err
 	}
@@ -128,15 +128,15 @@ func TestTheEmacsStreamsEndClearsItsRecencyReach(t *testing.T) {
 func TestAMalformedRecencyReachIsInvalid(t *testing.T) {
 	cases := []struct {
 		name    string
-		reaches []*agentreplv1.RecencyReach
+		reaches []*zettelv1.RecencyReach
 	}{
-		{name: "no workspace", reaches: []*agentreplv1.RecencyReach{{
-			Direction: &agentreplv1.RecencyReach_Older{Older: &agentreplv1.RecencyReachOlder{Presses: 1}},
+		{name: "no workspace", reaches: []*zettelv1.RecencyReach{{
+			Direction: &zettelv1.RecencyReach_Older{Older: &zettelv1.RecencyReachOlder{Presses: 1}},
 		}}},
-		{name: "a workspace reached twice", reaches: []*agentreplv1.RecencyReach{olderReach("a", 1), newerReach("a", 1)}},
-		{name: "no direction", reaches: []*agentreplv1.RecencyReach{{Workspace: &workspacev1.WorkspaceRef{Id: "a", Dir: "/repo/a"}}}},
-		{name: "zero older presses", reaches: []*agentreplv1.RecencyReach{olderReach("a", 0)}},
-		{name: "zero newer presses", reaches: []*agentreplv1.RecencyReach{newerReach("a", 0)}},
+		{name: "a workspace reached twice", reaches: []*zettelv1.RecencyReach{olderReach("a", 1), newerReach("a", 1)}},
+		{name: "no direction", reaches: []*zettelv1.RecencyReach{{Workspace: &workspacev1.WorkspaceRef{Id: "a", Dir: "/repo/a"}}}},
+		{name: "zero older presses", reaches: []*zettelv1.RecencyReach{olderReach("a", 0)}},
+		{name: "zero newer presses", reaches: []*zettelv1.RecencyReach{newerReach("a", 0)}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

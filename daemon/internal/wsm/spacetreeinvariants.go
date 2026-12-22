@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
 )
 
 // THE DATABASE HOLDS THE SPACE TREE'S SHAPE (stage 1 of the spaces plan,

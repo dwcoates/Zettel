@@ -7,9 +7,9 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 func TestParkWorkspaceAsksTheCycleToParkTheWorkspace(t *testing.T) {
@@ -18,7 +18,7 @@ func TestParkWorkspaceAsksTheCycleToParkTheWorkspace(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.ParkWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.ParkWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.ParkWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil || resp.Msg.GetSuccess() == nil {
@@ -37,7 +37,7 @@ func TestParkWorkspaceRefusesAnUnknownWorkspace(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.ParkWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.ParkWorkspaceRequest{Workspace: unknown}))
+		connect.NewRequest(&zettelv1.ParkWorkspaceRequest{Workspace: unknown}))
 
 	// Assert.
 	if err != nil || resp.Msg.GetError().GetUnknownWorkspace() == nil || len(h.Drain.cycled) != 0 {

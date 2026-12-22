@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"os"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/shimlife"
+	"zettel/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // Teardown is the SLOW HALF of a kill: the session's death. It runs after the

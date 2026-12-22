@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // The captured notification's own identities (transcript-lines/
@@ -273,8 +273,8 @@ func TestNotificationSettlesOnTheKeyTheStreamPlaneSettlesOn(t *testing.T) {
 }
 
 func TestSdkCliNotificationSettlesTheSpawnToo(t *testing.T) {
-	// Arrange. R15 withholds agent-repl's own PROMPTS; a notification is not one,
-	// so an agent-repl session's replayed history settles its spawns the same way.
+	// Arrange. R15 withholds Zettel's own PROMPTS; a notification is not one,
+	// so an Zettel session's replayed history settles its spawns the same way.
 	line := strings.Replace(corpusLine(t, notificationFile), `"entrypoint":"cli"`, `"entrypoint":"sdk-cli"`, 1)
 
 	// Act.

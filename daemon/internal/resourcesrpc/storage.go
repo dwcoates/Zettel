@@ -8,9 +8,9 @@ import (
 
 	"connectrpc.com/connect"
 
-	rmv1 "agentrepl/proto/resourcemanager/v1"
+	rmv1 "zettel/proto/resourcemanager/v1"
 
-	"agent-repld/internal/storagesweep"
+	"zettel/internal/storagesweep"
 )
 
 // StorageSweep is the storage sweep PruneStorage runs (internal/storagesweep).

@@ -19,22 +19,22 @@ import (
 	"os/exec"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/unconfigured"
+	"zettel/internal/dlog"
+	"zettel/internal/unconfigured"
 )
 
 // EnvBrowserCmd overrides the launcher command. It is the operator/test knob
 // AGENTS.md pins: the whole launch becomes `<cmd> <url>`, with no profile flag
 // and no activation, so a test can point it at a script and an operator can
 // point it at a different browser.
-const EnvBrowserCmd = "AGENT_REPL_BROWSER_CMD"
+const EnvBrowserCmd = "ZETTEL_BROWSER_CMD"
 
 // DefaultLauncherConfigured reports whether the pinned DEFAULT launcher is
 // actually present on this machine.
 //
 // It exists so the composition root can tell "the operator configured no
 // browser at all" from "the browser refused the link": a daemon on a host with
-// neither $AGENT_REPL_BROWSER_CMD nor the pinned binary has nothing to hand a
+// neither $ZETTEL_BROWSER_CMD nor the pinned binary has nothing to hand a
 // url to, and OpenExternal answers no_browser_configured instead of pretending
 // a launch and failing.
 func DefaultLauncherConfigured() bool {
@@ -70,7 +70,7 @@ type Opener interface {
 // Config assembles an Opener.
 type Config struct {
 	// LauncherCmd is the command a url is handed to. Empty takes
-	// $AGENT_REPL_BROWSER_CMD, and an unset environment takes Platform.Binary
+	// $ZETTEL_BROWSER_CMD, and an unset environment takes Platform.Binary
 	// (with the routed-profile argv and the activation step). A command from
 	// either override is invoked as `<cmd> <url>` and nothing else.
 	LauncherCmd string
@@ -112,7 +112,7 @@ type Config struct {
 //
 // ARCHITECTURE.md does not fix the launcher's spelling, so it is injected
 // rather than hardcoded: the constructor takes the command, falls back to
-// $AGENT_REPL_BROWSER_CMD, and only then to Chrome with the routed profile.
+// $ZETTEL_BROWSER_CMD, and only then to Chrome with the routed profile.
 func New(cfg Config) (Opener, error) {
 	if cfg.Logger == nil {
 		return nil, errors.New("externalbrowser: a logger is required")

@@ -1,13 +1,13 @@
 package merge
 
 import (
-	"agent-repld/internal/dlog"
 	"errors"
 	"fmt"
 	"strings"
 	"testing"
+	"zettel/internal/dlog"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 )
 
 // TestRefusedReportsTheArm covers the seam the server maps: a refusal carries

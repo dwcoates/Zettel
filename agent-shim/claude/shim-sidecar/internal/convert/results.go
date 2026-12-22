@@ -11,8 +11,8 @@ import (
 	"encoding/base64"
 	"strings"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // readSuccess states HOW MUCH of the file came back. The set arm IS whether more

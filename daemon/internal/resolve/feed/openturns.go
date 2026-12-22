@@ -1,7 +1,7 @@
 package feed
 
 import (
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // A TURN AN EARLIER DAEMON OPENED IS DRAWN FROM ITS RECORD. The prompt queue

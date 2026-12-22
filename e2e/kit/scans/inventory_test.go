@@ -1,8 +1,6 @@
 package scans
 
 import (
-	"agentrepl/e2e/kit/scenario"
-	"agentrepl/testrun/gofunc"
 	"go/ast"
 	"go/build"
 	"go/parser"
@@ -13,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zettel/e2e/kit/scenario"
+	"zettel/testrun/gofunc"
 )
 
 // THE SCENARIO INVENTORY AS THE SOURCE DECLARES IT, read by the scans that

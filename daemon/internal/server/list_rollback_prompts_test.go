@@ -9,20 +9,20 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/feed"
+	"zettel/internal/wsm"
 )
 
 // listRollbackPrompts calls ListRollbackPrompts for the harness workspace.
-func listRollbackPrompts(t *testing.T, h *harness) (*agentreplv1.ListRollbackPromptsResponse, error) {
+func listRollbackPrompts(t *testing.T, h *harness) (*zettelv1.ListRollbackPromptsResponse, error) {
 	t.Helper()
 	resp, err := h.Client.ListRollbackPrompts(context.Background(),
-		connect.NewRequest(&agentreplv1.ListRollbackPromptsRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.ListRollbackPromptsRequest{Workspace: ref()}))
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +149,7 @@ func TestListRollbackPromptsRequiresAValidWorkspace(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.ListRollbackPrompts(context.Background(), connect.NewRequest(
-		&agentreplv1.ListRollbackPromptsRequest{Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"}}))
+		&zettelv1.ListRollbackPromptsRequest{Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"}}))
 
 	// Assert.
 	if err != nil {

@@ -824,7 +824,7 @@ const file_shim_v1_endpoint_send_keepalive_proto_rawDesc = "" +
 	"\x04kind\"\x18\n" +
 	"\x16SendKeepaliveNoSession\"3\n" +
 	"\x19SendKeepaliveSubmitFailed\x12\x16\n" +
-	"\x06detail\x18\x01 \x01(\tR\x06detailB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"\x06detail\x18\x01 \x01(\tR\x06detailB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_send_keepalive_proto_rawDescOnce sync.Once

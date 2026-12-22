@@ -11,21 +11,21 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	learnv1 "agentrepl/proto/learn/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	learnv1 "zettel/proto/learn/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/chat"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/internal/chat"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/prompthandler"
+	"zettel/internal/publish"
+	"zettel/internal/resolve/feed"
+	"zettel/internal/rollout"
+	"zettel/internal/workspace"
+	"zettel/internal/wsm"
 )
 
 // THE CHAT VERBS, over the real transport.
@@ -128,8 +128,8 @@ func TestCreateThreadCreatesAndSubmitsTheFirstQuestion(t *testing.T) {
 	h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-1"}
 
 	// Act
-	resp, err := h.Client.CreateThread(context.Background(), connect.NewRequest(&agentreplv1.CreateThreadRequest{
-		Question: &agentreplv1.CreateThreadQuestion{Text: "why is the sky blue?"},
+	resp, err := h.Client.CreateThread(context.Background(), connect.NewRequest(&zettelv1.CreateThreadRequest{
+		Question: &zettelv1.CreateThreadQuestion{Text: "why is the sky blue?"},
 	}))
 
 	// Assert
@@ -156,8 +156,8 @@ func TestCreateThreadWhoseSelectionFailsIsAFailure(t *testing.T) {
 	h.Verbs.selectErr = errors.New("db gone")
 
 	// Act
-	_, err := h.Client.CreateThread(context.Background(), connect.NewRequest(&agentreplv1.CreateThreadRequest{
-		Question: &agentreplv1.CreateThreadQuestion{Text: "why?"},
+	_, err := h.Client.CreateThread(context.Background(), connect.NewRequest(&zettelv1.CreateThreadRequest{
+		Question: &zettelv1.CreateThreadQuestion{Text: "why?"},
 	}))
 
 	// Assert
@@ -184,8 +184,8 @@ func TestCreateThreadRefusals(t *testing.T) {
 			h.Verbs.createThreadErr = tc.verbErr
 
 			// Act
-			resp, err := h.Client.CreateThread(context.Background(), connect.NewRequest(&agentreplv1.CreateThreadRequest{
-				Question: &agentreplv1.CreateThreadQuestion{Text: tc.question},
+			resp, err := h.Client.CreateThread(context.Background(), connect.NewRequest(&zettelv1.CreateThreadRequest{
+				Question: &zettelv1.CreateThreadQuestion{Text: tc.question},
 			}))
 
 			// Assert
@@ -209,9 +209,9 @@ func TestChatGesturesRefuseAWorkspaceThatIsNotAThread(t *testing.T) {
 	agent := &workspacev1.WorkspaceRef{Id: string(testWorkspaceID), Dir: testWorkspaceDir}
 
 	// Act
-	resp, err := h.Client.SwitchChatSibling(context.Background(), connect.NewRequest(&agentreplv1.SwitchChatSiblingRequest{
+	resp, err := h.Client.SwitchChatSibling(context.Background(), connect.NewRequest(&zettelv1.SwitchChatSiblingRequest{
 		Thread: agent, Shown: &learnv1.NodeId{Id: "n1"},
-		Direction: &agentreplv1.SwitchChatSiblingDirection{Way: &agentreplv1.SwitchChatSiblingDirection_Next{Next: &agentreplv1.SwitchChatSiblingNext{}}},
+		Direction: &zettelv1.SwitchChatSiblingDirection{Way: &zettelv1.SwitchChatSiblingDirection_Next{Next: &zettelv1.SwitchChatSiblingNext{}}},
 	}))
 
 	// Assert
@@ -226,11 +226,11 @@ func TestChatGesturesRefuseAWorkspaceThatIsNotAThread(t *testing.T) {
 func TestSwitchChatSiblingCarriesTheDirection(t *testing.T) {
 	cases := []struct {
 		name string
-		way  *agentreplv1.SwitchChatSiblingDirection
+		way  *zettelv1.SwitchChatSiblingDirection
 		want string
 	}{
-		{name: "next", way: &agentreplv1.SwitchChatSiblingDirection{Way: &agentreplv1.SwitchChatSiblingDirection_Next{Next: &agentreplv1.SwitchChatSiblingNext{}}}, want: "n2:next"},
-		{name: "previous", way: &agentreplv1.SwitchChatSiblingDirection{Way: &agentreplv1.SwitchChatSiblingDirection_Previous{Previous: &agentreplv1.SwitchChatSiblingPrevious{}}}, want: "n2:previous"},
+		{name: "next", way: &zettelv1.SwitchChatSiblingDirection{Way: &zettelv1.SwitchChatSiblingDirection_Next{Next: &zettelv1.SwitchChatSiblingNext{}}}, want: "n2:next"},
+		{name: "previous", way: &zettelv1.SwitchChatSiblingDirection{Way: &zettelv1.SwitchChatSiblingDirection_Previous{Previous: &zettelv1.SwitchChatSiblingPrevious{}}}, want: "n2:previous"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -239,7 +239,7 @@ func TestSwitchChatSiblingCarriesTheDirection(t *testing.T) {
 			thread := withThread(h)
 
 			// Act
-			resp, err := h.Client.SwitchChatSibling(context.Background(), connect.NewRequest(&agentreplv1.SwitchChatSiblingRequest{
+			resp, err := h.Client.SwitchChatSibling(context.Background(), connect.NewRequest(&zettelv1.SwitchChatSiblingRequest{
 				Thread: thread, Shown: &learnv1.NodeId{Id: "n2"}, Direction: tc.way,
 			}))
 
@@ -257,7 +257,7 @@ func TestShowChatNodeShowsTheNode(t *testing.T) {
 	thread := withThread(h)
 
 	// Act
-	resp, err := h.Client.ShowChatNode(context.Background(), connect.NewRequest(&agentreplv1.ShowChatNodeRequest{
+	resp, err := h.Client.ShowChatNode(context.Background(), connect.NewRequest(&zettelv1.ShowChatNodeRequest{
 		Thread: thread, Node: &learnv1.NodeId{Id: "n2"},
 	}))
 
@@ -273,7 +273,7 @@ func TestShowChatNodeRefusesAnAgentWorkspace(t *testing.T) {
 	agent := &workspacev1.WorkspaceRef{Id: string(testWorkspaceID), Dir: testWorkspaceDir}
 
 	// Act
-	resp, err := h.Client.ShowChatNode(context.Background(), connect.NewRequest(&agentreplv1.ShowChatNodeRequest{
+	resp, err := h.Client.ShowChatNode(context.Background(), connect.NewRequest(&zettelv1.ShowChatNodeRequest{
 		Thread: agent, Node: &learnv1.NodeId{Id: "n1"},
 	}))
 
@@ -289,28 +289,28 @@ func TestChatGestureRefusalsAnswerTheirArms(t *testing.T) {
 		call func(h *harness, thread *workspacev1.WorkspaceRef) (bool, error)
 	}{
 		{name: "switch", call: func(h *harness, thread *workspacev1.WorkspaceRef) (bool, error) {
-			resp, err := h.Client.SwitchChatSibling(context.Background(), connect.NewRequest(&agentreplv1.SwitchChatSiblingRequest{
+			resp, err := h.Client.SwitchChatSibling(context.Background(), connect.NewRequest(&zettelv1.SwitchChatSiblingRequest{
 				Thread: thread, Shown: &learnv1.NodeId{Id: "nope"},
-				Direction: &agentreplv1.SwitchChatSiblingDirection{Way: &agentreplv1.SwitchChatSiblingDirection_Next{Next: &agentreplv1.SwitchChatSiblingNext{}}},
+				Direction: &zettelv1.SwitchChatSiblingDirection{Way: &zettelv1.SwitchChatSiblingDirection_Next{Next: &zettelv1.SwitchChatSiblingNext{}}},
 			}))
 			return resp.Msg.GetError().GetUnknownNode() != nil, err
 		}},
 		{name: "show", call: func(h *harness, thread *workspacev1.WorkspaceRef) (bool, error) {
-			resp, err := h.Client.ShowChatNode(context.Background(), connect.NewRequest(&agentreplv1.ShowChatNodeRequest{
+			resp, err := h.Client.ShowChatNode(context.Background(), connect.NewRequest(&zettelv1.ShowChatNodeRequest{
 				Thread: thread, Node: &learnv1.NodeId{Id: "nope"},
 			}))
 			return resp.Msg.GetError().GetUnknownNode() != nil, err
 		}},
 		{name: "sightings", call: func(h *harness, thread *workspacev1.WorkspaceRef) (bool, error) {
-			resp, err := h.Client.ReportChatSightings(context.Background(), connect.NewRequest(&agentreplv1.ReportChatSightingsRequest{
+			resp, err := h.Client.ReportChatSightings(context.Background(), connect.NewRequest(&zettelv1.ReportChatSightingsRequest{
 				Thread: thread, Nodes: []*learnv1.NodeId{{Id: "nope"}},
 			}))
 			return resp.Msg.GetError().GetUnknownNode() != nil, err
 		}},
 		{name: "select", call: func(h *harness, thread *workspacev1.WorkspaceRef) (bool, error) {
-			resp, err := h.Client.SelectChatText(context.Background(), connect.NewRequest(&agentreplv1.SelectChatTextRequest{
-				Thread: thread, Selection: &agentreplv1.SelectChatTextSelection{State: &agentreplv1.SelectChatTextSelection_Highlighted{
-					Highlighted: &agentreplv1.SelectChatTextHighlighted{Node: &learnv1.NodeId{Id: "nope"}, Quote: &learnv1.NodeQuote{Text: "w"}},
+			resp, err := h.Client.SelectChatText(context.Background(), connect.NewRequest(&zettelv1.SelectChatTextRequest{
+				Thread: thread, Selection: &zettelv1.SelectChatTextSelection{State: &zettelv1.SelectChatTextSelection_Highlighted{
+					Highlighted: &zettelv1.SelectChatTextHighlighted{Node: &learnv1.NodeId{Id: "nope"}, Quote: &learnv1.NodeQuote{Text: "w"}},
 				}},
 			}))
 			return resp.Msg.GetError().GetUnknownNode() != nil, err
@@ -340,25 +340,25 @@ func TestChatGesturesValidateTheirRequests(t *testing.T) {
 		call func(h *harness, thread *workspacev1.WorkspaceRef) error
 	}{
 		{name: "a switch with no direction", call: func(h *harness, thread *workspacev1.WorkspaceRef) error {
-			_, err := h.Client.SwitchChatSibling(context.Background(), connect.NewRequest(&agentreplv1.SwitchChatSiblingRequest{Thread: thread, Shown: &learnv1.NodeId{Id: "n1"}}))
+			_, err := h.Client.SwitchChatSibling(context.Background(), connect.NewRequest(&zettelv1.SwitchChatSiblingRequest{Thread: thread, Shown: &learnv1.NodeId{Id: "n1"}}))
 			return err
 		}},
 		{name: "sightings of no node", call: func(h *harness, thread *workspacev1.WorkspaceRef) error {
-			_, err := h.Client.ReportChatSightings(context.Background(), connect.NewRequest(&agentreplv1.ReportChatSightingsRequest{Thread: thread}))
+			_, err := h.Client.ReportChatSightings(context.Background(), connect.NewRequest(&zettelv1.ReportChatSightingsRequest{Thread: thread}))
 			return err
 		}},
 		{name: "a show of no node", call: func(h *harness, thread *workspacev1.WorkspaceRef) error {
-			_, err := h.Client.ShowChatNode(context.Background(), connect.NewRequest(&agentreplv1.ShowChatNodeRequest{Thread: thread}))
+			_, err := h.Client.ShowChatNode(context.Background(), connect.NewRequest(&zettelv1.ShowChatNodeRequest{Thread: thread}))
 			return err
 		}},
 		{name: "a selection with no state", call: func(h *harness, thread *workspacev1.WorkspaceRef) error {
-			_, err := h.Client.SelectChatText(context.Background(), connect.NewRequest(&agentreplv1.SelectChatTextRequest{Thread: thread, Selection: &agentreplv1.SelectChatTextSelection{}}))
+			_, err := h.Client.SelectChatText(context.Background(), connect.NewRequest(&zettelv1.SelectChatTextRequest{Thread: thread, Selection: &zettelv1.SelectChatTextSelection{}}))
 			return err
 		}},
 		{name: "a highlight of no words", call: func(h *harness, thread *workspacev1.WorkspaceRef) error {
-			_, err := h.Client.SelectChatText(context.Background(), connect.NewRequest(&agentreplv1.SelectChatTextRequest{
-				Thread: thread, Selection: &agentreplv1.SelectChatTextSelection{State: &agentreplv1.SelectChatTextSelection_Highlighted{
-					Highlighted: &agentreplv1.SelectChatTextHighlighted{Node: &learnv1.NodeId{Id: "n1"}, Quote: &learnv1.NodeQuote{Text: " "}},
+			_, err := h.Client.SelectChatText(context.Background(), connect.NewRequest(&zettelv1.SelectChatTextRequest{
+				Thread: thread, Selection: &zettelv1.SelectChatTextSelection{State: &zettelv1.SelectChatTextSelection_Highlighted{
+					Highlighted: &zettelv1.SelectChatTextHighlighted{Node: &learnv1.NodeId{Id: "n1"}, Quote: &learnv1.NodeQuote{Text: " "}},
 				}},
 			}))
 			return err
@@ -385,14 +385,14 @@ func TestSelectChatTextHoldsAndClearsTheHighlight(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	thread := withThread(h)
-	highlighted := &agentreplv1.SelectChatTextSelection{State: &agentreplv1.SelectChatTextSelection_Highlighted{
-		Highlighted: &agentreplv1.SelectChatTextHighlighted{Node: &learnv1.NodeId{Id: "n1"}, Quote: &learnv1.NodeQuote{Text: "words"}},
+	highlighted := &zettelv1.SelectChatTextSelection{State: &zettelv1.SelectChatTextSelection_Highlighted{
+		Highlighted: &zettelv1.SelectChatTextHighlighted{Node: &learnv1.NodeId{Id: "n1"}, Quote: &learnv1.NodeQuote{Text: "words"}},
 	}}
-	cleared := &agentreplv1.SelectChatTextSelection{State: &agentreplv1.SelectChatTextSelection_Cleared{Cleared: &agentreplv1.SelectChatTextCleared{}}}
+	cleared := &zettelv1.SelectChatTextSelection{State: &zettelv1.SelectChatTextSelection_Cleared{Cleared: &zettelv1.SelectChatTextCleared{}}}
 
 	// Act
-	for _, sel := range []*agentreplv1.SelectChatTextSelection{highlighted, cleared} {
-		if _, err := h.Client.SelectChatText(context.Background(), connect.NewRequest(&agentreplv1.SelectChatTextRequest{Thread: thread, Selection: sel})); err != nil {
+	for _, sel := range []*zettelv1.SelectChatTextSelection{highlighted, cleared} {
+		if _, err := h.Client.SelectChatText(context.Background(), connect.NewRequest(&zettelv1.SelectChatTextRequest{Thread: thread, Selection: sel})); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -421,7 +421,7 @@ func TestSubmitPromptToAThreadAsksAQuestion(t *testing.T) {
 			h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-2"}
 
 			// Act
-			resp, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(&agentreplv1.SubmitPromptRequest{
+			resp, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
 				Workspace: thread, Said: workspace.SaidText("why?"), IdempotencyKey: "k1",
 				Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT,
 			}))
@@ -452,7 +452,7 @@ func TestSubmitPromptToAThreadAwaitingItsFirstAnswerIsRefused(t *testing.T) {
 	h.Chat.askErr = chat.ErrAwaitingFirstAnswer
 
 	// Act
-	resp, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(&agentreplv1.SubmitPromptRequest{
+	resp, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
 		Workspace: thread, Said: workspace.SaidText("and?"), IdempotencyKey: "k1",
 		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT,
 	}))
@@ -474,7 +474,7 @@ func TestWatchChatServesTheThreadsView(t *testing.T) {
 	defer cancel()
 
 	// Act
-	stream, err := h.Client.WatchChat(ctx, connect.NewRequest(&agentreplv1.WatchChatRequest{Thread: thread}))
+	stream, err := h.Client.WatchChat(ctx, connect.NewRequest(&zettelv1.WatchChatRequest{Thread: thread}))
 
 	// Assert
 	if err != nil || !stream.Receive() {
@@ -492,7 +492,7 @@ func TestWatchChatEndsWhenTheGraphCannotBeRead(t *testing.T) {
 	h.Chat.openErr = errors.New("learn down")
 
 	// Act
-	stream, err := h.Client.WatchChat(context.Background(), connect.NewRequest(&agentreplv1.WatchChatRequest{Thread: thread}))
+	stream, err := h.Client.WatchChat(context.Background(), connect.NewRequest(&zettelv1.WatchChatRequest{Thread: thread}))
 	err = firstStreamErr(stream, err)
 
 	// Assert
@@ -517,7 +517,7 @@ func TestShowSidebarAppSelectsTheAppsMostRecentWorkspace(t *testing.T) {
 			withThread(h)
 
 			// Act
-			resp, err := h.Client.ShowSidebarApp(context.Background(), connect.NewRequest(&agentreplv1.ShowSidebarAppRequest{App: tc.app}))
+			resp, err := h.Client.ShowSidebarApp(context.Background(), connect.NewRequest(&zettelv1.ShowSidebarAppRequest{App: tc.app}))
 
 			// Assert
 			if err != nil || resp.Msg.GetSuccess() == nil {
@@ -535,7 +535,7 @@ func TestShowSidebarAppWithNothingToShowIsRefused(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	resp, err := h.Client.ShowSidebarApp(context.Background(), connect.NewRequest(&agentreplv1.ShowSidebarAppRequest{
+	resp, err := h.Client.ShowSidebarApp(context.Background(), connect.NewRequest(&zettelv1.ShowSidebarAppRequest{
 		App: &frontendv1.SidebarApp{App: &frontendv1.SidebarApp_Chat{Chat: &frontendv1.SidebarAppChat{}}},
 	}))
 
@@ -593,7 +593,7 @@ func TestAdoptWebWorkspaceNamesThePageItMounts(t *testing.T) {
 			ref := tc.ref(h)
 
 			// Act
-			resp, err := h.Client.AdoptWebWorkspace(context.Background(), connect.NewRequest(&agentreplv1.AdoptWebWorkspaceRequest{Workspace: ref}))
+			resp, err := h.Client.AdoptWebWorkspace(context.Background(), connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: ref}))
 
 			// Assert
 			if err != nil {
@@ -629,7 +629,7 @@ func TestWatchChatReplaysTheThreadsNewestPageForItsAnswers(t *testing.T) {
 			defer cancel()
 
 			// Act
-			stream, err := h.Client.WatchChat(ctx, connect.NewRequest(&agentreplv1.WatchChatRequest{Thread: thread}))
+			stream, err := h.Client.WatchChat(ctx, connect.NewRequest(&zettelv1.WatchChatRequest{Thread: thread}))
 			if err != nil || !stream.Receive() {
 				t.Fatalf("WatchChat: %v / %v", err, stream.Err())
 			}
@@ -668,7 +668,7 @@ func TestThePlainBootsAnswerNamesThePageToo(t *testing.T) {
 			h.Rollout.adoptWebErr = rollout.ErrNoTransferAnnounced
 
 			// Act
-			resp, err := h.Client.AdoptWebWorkspace(context.Background(), connect.NewRequest(&agentreplv1.AdoptWebWorkspaceRequest{Workspace: ref}))
+			resp, err := h.Client.AdoptWebWorkspace(context.Background(), connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: ref}))
 
 			// Assert
 			if err != nil {
@@ -697,7 +697,7 @@ func TestSearchChatsAnswersEachRegisteredThreadWithItsSnippet(t *testing.T) {
 	h.Chat.matches = []*learnv1.SearchThreadsMatch{matchOf(testThreadID, "sky"), matchOf("forgotten", "sky")}
 
 	// Act
-	resp, err := h.Client.SearchChats(context.Background(), connect.NewRequest(&agentreplv1.SearchChatsRequest{Query: "sky"}))
+	resp, err := h.Client.SearchChats(context.Background(), connect.NewRequest(&zettelv1.SearchChatsRequest{Query: "sky"}))
 
 	// Assert
 	if err != nil {
@@ -717,7 +717,7 @@ func TestSearchChatsRefusesABlankQuery(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	_, err := h.Client.SearchChats(context.Background(), connect.NewRequest(&agentreplv1.SearchChatsRequest{Query: "  "}))
+	_, err := h.Client.SearchChats(context.Background(), connect.NewRequest(&zettelv1.SearchChatsRequest{Query: "  "}))
 
 	// Assert
 	if connectCode(t, err) != connect.CodeInvalidArgument {
@@ -732,7 +732,7 @@ func TestSearchChatsAnswersAGraphFailure(t *testing.T) {
 	h.Chat.searchErr = errors.New("learnclient: SearchThreads refused (storage_failure): disk")
 
 	// Act
-	resp, err := h.Client.SearchChats(context.Background(), connect.NewRequest(&agentreplv1.SearchChatsRequest{Query: "sky"}))
+	resp, err := h.Client.SearchChats(context.Background(), connect.NewRequest(&zettelv1.SearchChatsRequest{Query: "sky"}))
 
 	// Assert
 	if err != nil || !strings.Contains(resp.Msg.GetError().GetGraphFailed().GetDetail(), "disk") {
@@ -753,13 +753,13 @@ func TestSearchChatsAnswersAGraphFailure(t *testing.T) {
 func TestSelectChatTextHighlightAsksTheHostToFocusTheComposer(t *testing.T) {
 	cases := []struct {
 		name      string
-		selection *agentreplv1.SelectChatTextSelection
+		selection *zettelv1.SelectChatTextSelection
 		wantFocus bool
 	}{
-		{name: "a highlight", wantFocus: true, selection: &agentreplv1.SelectChatTextSelection{State: &agentreplv1.SelectChatTextSelection_Highlighted{
-			Highlighted: &agentreplv1.SelectChatTextHighlighted{Node: &learnv1.NodeId{Id: "n1"}, Quote: &learnv1.NodeQuote{Text: "words"}},
+		{name: "a highlight", wantFocus: true, selection: &zettelv1.SelectChatTextSelection{State: &zettelv1.SelectChatTextSelection_Highlighted{
+			Highlighted: &zettelv1.SelectChatTextHighlighted{Node: &learnv1.NodeId{Id: "n1"}, Quote: &learnv1.NodeQuote{Text: "words"}},
 		}}},
-		{name: "a clear", selection: &agentreplv1.SelectChatTextSelection{State: &agentreplv1.SelectChatTextSelection_Cleared{Cleared: &agentreplv1.SelectChatTextCleared{}}}},
+		{name: "a clear", selection: &zettelv1.SelectChatTextSelection{State: &zettelv1.SelectChatTextSelection_Cleared{Cleared: &zettelv1.SelectChatTextCleared{}}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -768,13 +768,13 @@ func TestSelectChatTextHighlightAsksTheHostToFocusTheComposer(t *testing.T) {
 			thread := withThread(h)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			stream, err := h.Client.WatchHostWorkspace(ctx, connect.NewRequest(&agentreplv1.WatchHostWorkspaceRequest{Workspace: thread}))
+			stream, err := h.Client.WatchHostWorkspace(ctx, connect.NewRequest(&zettelv1.WatchHostWorkspaceRequest{Workspace: thread}))
 			if err != nil {
 				t.Fatalf("open the thread's host stream: %v", err)
 			}
 
 			// Act
-			if _, err := h.Client.SelectChatText(context.Background(), connect.NewRequest(&agentreplv1.SelectChatTextRequest{Thread: thread, Selection: tc.selection})); err != nil {
+			if _, err := h.Client.SelectChatText(context.Background(), connect.NewRequest(&zettelv1.SelectChatTextRequest{Thread: thread, Selection: tc.selection})); err != nil {
 				t.Fatalf("SelectChatText: %v", err)
 			}
 			markHostStream(h, testThreadID)

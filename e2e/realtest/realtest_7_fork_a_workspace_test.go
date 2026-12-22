@@ -103,7 +103,7 @@ import (
 //   - The fork act itself. The chord is real and proven; the minibuffer answers
 //     are supplied through the probe transport, entering the SAME user-facing
 //     command with `call-interactively`, exactly as realtest 5 enters the
-//     create command. `agent-repl-fork-workspace` asks a `require-match`
+//     create command. `zettel-workspace-fork-workspace` asks a `require-match`
 //     `completing-read` for the repository and then a `read-string` for the
 //     initial prompt, and typing into the first through the completion UI would
 //     test vertico's candidate ordering rather than the product.
@@ -113,13 +113,13 @@ import (
 //     the act under test can do anything at all. The plan names no keybinding
 //     for that here, since sending a prompt is realtest 9's whole subject, and
 //     the send commands read the composer rather than take an argument, so the
-//     prompt goes in through `agent-repl--send`, the one body every production
+//     prompt goes in through `zettel-workspace--send`, the one body every production
 //     send site shares. That is a rung below a command, and it is a
 //     PRECONDITION rather than the act under test: what realtest 7 asserts is
 //     what the FORK did with a conversation that already existed.
 //
 // THE VENDOR GUARD ALONE IS ENOUGH TO SEED THE PARENT. Seeding means submitting
-// a prompt, which used to demand AGENT_REPL_FAKE_SHIMS=1 on the launch beside
+// a prompt, which used to demand ZETTEL_FAKE_SHIMS=1 on the launch beside
 // the guard, because a guarded daemon refused the shim spawn and a real-vendor
 // shim throws at `createRealQuery`. A guarded daemon now spawns every shim with
 // `--fake` instead, so the one variable the launcher states covers it;
@@ -134,7 +134,7 @@ import (
 // allowlist, into the run's MANIFEST.md, and the test fails when the count is
 // non-zero.
 
-// rt7ForkKey is the `f` of `SPC TAB f`, bound to `agent-repl-fork-workspace`
+// rt7ForkKey is the `f` of `SPC TAB f`, bound to `zettel-workspace-fork-workspace`
 // (lisp/keybindings.el). Defined here rather than in keys.go because parallel
 // authors are working in that file.
 var rt7ForkKey = Chord{
@@ -391,7 +391,7 @@ func TestRealtestForkAWorkspace(t *testing.T) {
 // ---- The act -----------------------------------------------------------
 
 // rt7ProveForkChord presses `SPC TAB f` as real key events and proves it
-// reached `agent-repl-fork-workspace`.
+// reached `zettel-workspace-fork-workspace`.
 //
 // The substrate's proof is the command's own first prompt, which is enough
 // where no other command asks it first. Here it is not: every dynamic mode
@@ -432,7 +432,7 @@ func rt7ProveForkChord(ctx context.Context, t *testing.T, client *Client, driver
 
 // rt7ForkWorkspace forks the current workspace through `SPC TAB f`'s command.
 //
-// `agent-repl-fork-workspace` reads ONE thing and nothing else since the
+// `zettel-workspace-fork-workspace` reads ONE thing and nothing else since the
 // 2026-09-12 creation ruling: a `read-string` for the initial prompt, answered
 // BLANK. The repository is no longer asked for — the fork takes the one the
 // current workspace sits in — and the daemon mints the name.
@@ -446,7 +446,7 @@ func rt7ProveForkChord(ctx context.Context, t *testing.T, client *Client, driver
 //
 // The parent is not a parameter. The command reads it from the workspace the
 // editor is standing on, and registering a directory lands on the workspace it
-// minted (`agent-repl-verbs-select-minted`), so the parent is the scratch
+// minted (`zettel-workspace-verbs-select-minted`), so the parent is the scratch
 // repository's workspace. That is asserted before the act rather than assumed
 // (rt7SeedConversation): a fork of the wrong parent would be a wrong answer
 // about the product produced entirely by a wrong assumption about where the
@@ -462,7 +462,7 @@ func rt7ForkWorkspace(ctx context.Context, client *Client) error {
             ((symbol-function 'completing-read)
              (lambda (prompt &rest _)
                (error "realtest: the fork asked a completing-read it should not ask: %S" prompt))))
-    (call-interactively #'agent-repl-fork-workspace))
+    (call-interactively #'zettel-workspace-fork-workspace))
   t)`
 	_, err := client.Read(ctx, form)
 	return err
@@ -484,18 +484,18 @@ func rt7SeedConversation(ctx context.Context, t *testing.T, client *Client, dbPa
 	parent Workspace, parentName string) {
 	t.Helper()
 
-	current, err := client.ReadString(ctx, `(or (agent-repl--ws-current-name) "")`)
+	current, err := client.ReadString(ctx, `(or (zettel-workspace--ws-current-name) "")`)
 	if err != nil {
 		t.Fatalf("read which workspace the editor is standing on before the parent is seeded: %v", err)
 	}
 	if current != parentName {
 		t.Fatalf("the editor is standing on %q, not on the registered workspace %q, so `SPC TAB f` would "+
 			"fork the wrong parent. Registering a directory is supposed to land on the workspace it minted "+
-			"(agent-repl-verbs-select-minted)", current, parentName)
+			"(zettel-workspace-verbs-select-minted)", current, parentName)
 	}
 
 	if _, err := client.Read(ctx, fmt.Sprintf(
-		`(progn (agent-repl--send :user-sent %q %q) t)`, rt7SeedPrompt, parentName)); err != nil {
+		`(progn (zettel-workspace--send :user-sent %q %q) t)`, rt7SeedPrompt, parentName)); err != nil {
 		t.Fatalf("send the parent %q the prompt that gives it a conversation to fork: %v", parentName, err)
 	}
 

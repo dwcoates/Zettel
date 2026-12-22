@@ -8,7 +8,7 @@
 // the feed's headlines carry (Words.Plainly).
 //
 // The package composes words only. Which DOMAIN a failure belongs to (vendor,
-// agent-repl, none) is resolve/ladder's (ClassifyFailure, ResolveTurnFault),
+// Zettel, none) is resolve/ladder's (ClassifyFailure, ResolveTurnFault),
 // and which feed arm draws it is resolve/feed's.
 package turnfault
 
@@ -17,9 +17,9 @@ import (
 	"strings"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/wsm"
+	"zettel/internal/wsm"
 )
 
 // Words is how one failed turn is told.
@@ -157,7 +157,7 @@ func OfApiFailure(failed *conversationv1.ApiRequestFailed) Words {
 		// handle the reader has on what happened.
 		return Words{
 			Sentence: "the vendor reported an error class we do not model yet",
-			Plain:    "the vendor reported an error agent-repl does not know yet",
+			Plain:    "the vendor reported an error zettel does not know yet",
 			Cause:    kind.Unmodeled.GetType(),
 			Detail:   kind.Unmodeled.GetType(),
 		}

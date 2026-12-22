@@ -5,10 +5,10 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/watcherstore"
-	"agent-repld/internal/watchkeys"
+	"zettel/internal/watcherstore"
+	"zettel/internal/watchkeys"
 )
 
 // The contract's spellings of the watcher's facts (watcher.v1

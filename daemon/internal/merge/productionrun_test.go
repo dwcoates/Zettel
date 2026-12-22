@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/logsites"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/logsites"
+	"zettel/internal/promptqueue"
+	"zettel/internal/wsm"
 )
 
 // runTellings are the on-demand run briefs submitted to the lead.

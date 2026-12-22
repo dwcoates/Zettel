@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/testrun/internal/command"
-	"agentrepl/testrun/internal/gitinfo"
+	"zettel/testrun/internal/command"
+	"zettel/testrun/internal/gitinfo"
 )
 
 // HostDeps are Deps over the real host: the checkout holding module, every

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"agentrepl/logging"
+	"zettel/logging"
 )
 
 // RunLogBackups is how many prior size generations are retained beside the
@@ -13,7 +13,7 @@ import (
 const RunLogBackups = logging.DefaultBackups
 
 // runLog is the daemon's global sink: the run log and its warnings file
-// (agentrepl/logging warnings.go), a warn or error record going only to the
+// (zettel/logging warnings.go), a warn or error record going only to the
 // second. Each appends across process restarts and rotates only at the size
 // cap through the shared Go logging implementation.
 type runLog struct {

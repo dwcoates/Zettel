@@ -28,17 +28,17 @@
 package branchcommits
 
 import (
-	"agent-repld/internal/standdown"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"sync"
+	"zettel/internal/standdown"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // opRecount is the one operation every record of this package carries.

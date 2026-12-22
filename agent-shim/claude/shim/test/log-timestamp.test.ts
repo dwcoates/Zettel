@@ -2,7 +2,7 @@
  * The owner suite for the shared TypeScript log timestamp renderer at
  * `agent-shim/logging/ts/timestamp.ts`, which the shim and the webapp both
  * compile. It lives in this package because the shim's program already spans
- * `agent-repl/`; the webapp asserts only that its emitted records conform.
+ * `zettel/`; the webapp asserts only that its emitted records conform.
  *
  * Every assertion is made against `proto/vocab/log-timestamp.json`, the
  * cross-language contract, so a TypeScript-side drift away from Go or elisp

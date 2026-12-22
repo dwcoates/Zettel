@@ -13,17 +13,17 @@ import (
 
 	"time"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/refusalarm"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/refusalarm"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/shimlife"
+	"zettel/internal/wsm"
 )
 
 // This file is the PER-REPO QUEUE: pause and eviction, the queue's publication,
@@ -208,7 +208,7 @@ func (o *orchestrator) holdForHostFault(ctx context.Context, repo wsm.RepoKey, c
 }
 
 // HardStop pauses the queues SCOPE names as Pause does, and stops the work
-// their merges are doing now (agentrepl.v1.UpdateMergeQueuePause.hard).
+// their merges are doing now (zettel.v1.UpdateMergeQueuePause.hard).
 //
 // A PAUSE LEAVES A STEP'S TURN RUNNING. It suspends each merge at the step
 // it stands on -- its git stopped, its test gate's run ended with the run's
@@ -651,7 +651,7 @@ func (o *orchestrator) Move(ctx context.Context, ws ids.WorkspaceID, move wsm.Me
 }
 
 // The causes a one-place move is refused for, spelled as the
-// agentrepl.v1.UpdateMergeQueueMoveBlocked.cause arms.
+// zettel.v1.UpdateMergeQueueMoveBlocked.cause arms.
 const (
 	moveBlockedNotWaiting = refusalarm.Nested("not_waiting")
 	moveBlockedAtEdge     = refusalarm.Nested("at_edge")
@@ -685,7 +685,7 @@ func (o *orchestrator) moveBlocked(ctx context.Context, ws ids.WorkspaceID, move
 		fields["blocker"], fields["blocker_name"] = string(blocker.ID), blocker.Name
 		refusal = refuse(ArmMoveBlocked, ws, "every merge on that side is admitted, the nearest %q, so the merge does not move %s", blocker.Name, move)
 		refusal.Fields = map[string]any{"cause": moveBlockedAdmitted,
-			"blocker": &agentreplv1.UpdateMergeQueueMoveBlocker{Workspace: blocker.Ref(), Name: blocker.Name}}
+			"blocker": &zettelv1.UpdateMergeQueueMoveBlocker{Workspace: blocker.Ref(), Name: blocker.Name}}
 	default:
 		panic(fmt.Sprintf("merge: the move of %s was refused for %s, which is no reason a move stays", ws, outcome.Result))
 	}
@@ -694,7 +694,7 @@ func (o *orchestrator) moveBlocked(ctx context.Context, ws ids.WorkspaceID, move
 }
 
 // MoveTo moves WS's waiting merge directly to SIDE of ANCHOR's waiting merge
-// on the same queue (agentrepl.v1.UpdateMergeQueueMoveTo).
+// on the same queue (zettel.v1.UpdateMergeQueueMoveTo).
 func (o *orchestrator) MoveTo(ctx context.Context, ws, anchor ids.WorkspaceID, side wsm.MergeSide) (bool, error) {
 	return o.reorder(ctx, ws, reordering{
 		op:      "daemon.merge.move_to",
@@ -709,7 +709,7 @@ func (o *orchestrator) MoveTo(ctx context.Context, ws, anchor ids.WorkspaceID, s
 }
 
 // MovePlace is where Place puts a waiting merge
-// (agentrepl.v1.UpdateMergeQueueMove.place): the store's place, with the merge
+// (zettel.v1.UpdateMergeQueueMove.place): the store's place, with the merge
 // to go behind named as the queue lists it rather than by its workspace.
 type MovePlace struct {
 	// Kind is which place.
@@ -734,7 +734,7 @@ func (p MovePlace) fields() dlog.Context {
 }
 
 // Place moves WS's waiting merge to PLACE among the merges waiting on its
-// queue in one store transaction (agentrepl.v1.UpdateMergeQueueMove), and
+// queue in one store transaction (zettel.v1.UpdateMergeQueueMove), and
 // redraws every bubble on that queue when the order changed. A name to go
 // behind is resolved among the merges in line on WS's queue; the store
 // re-checks it inside the transaction, so a merge that left meanwhile is

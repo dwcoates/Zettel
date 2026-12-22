@@ -22,12 +22,12 @@ Paths below are relative to `agent-shim/claude/shim/`.
      contract sections implies a scripted vendor either.
    - Sub-features individually unaccounted, each purchased against a specific
      past failure:
-     - the turn gate (`src/fake-query.ts:35-76`, `AGENT_REPL_FAKE_TURN_GATE`) —
+     - the turn gate (`src/fake-query.ts:35-76`, `ZETTEL_FAKE_TURN_GATE`) —
        the only non-interrupt way to hold a turn in flight deterministically;
      - `FAIL_TURN_MARKER` (`src/fake-query.ts:77-91`) — the only offline way to
        provoke a failing turn, spelled identically in the daemon's e2e gate;
      - `onBringUpFailureInjector` (`src/fake-query.ts:138-142`,
-       `src/main.ts:464-466`, `AGENT_REPL_E2E_FAIL_RESUMED_FAKE_QUERY`) — resumed
+       `src/main.ts:464-466`, `ZETTEL_E2E_FAIL_RESUMED_FAKE_QUERY`) — resumed
        query dying during bring-up;
      - the branch vocabulary `!tool` / `!hold` / `!md` / `!rotate` / `!agent` /
        `!bg` / `!query-eof` / `!usage-subagent` (`src/fake-query.ts:735-800`),

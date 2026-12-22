@@ -12,7 +12,7 @@ import {
   UpdateSidebarViewRequestSchema,
   UpdateSidebarViewResponseSchema,
   type UpdateSidebarViewError,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_sidebar_view_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
 import { createLogger } from "../log.js";
 import { unreachableArm } from "../rpc/strict.js";
 import type { SidebarContext } from "./context.js";

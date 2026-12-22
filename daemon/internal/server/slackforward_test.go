@@ -9,15 +9,15 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/lifecycleconfig"
+	"zettel/internal/prompthandler"
+	"zettel/internal/workspace"
+	"zettel/internal/wsm"
 )
 
 // forwardedThread is the Slack message a forward hands its recipient.
@@ -25,11 +25,11 @@ const forwardedThread = "https://acme.slack.com/archives/C0123/p1763300000000100
 
 // slackForwardRequest is an agent-sent prompt from SENTBY forwarding
 // forwardedThread to the harness workspace.
-func slackForwardRequest(sentBy *workspacev1.WorkspaceRef) *agentreplv1.SubmitPromptRequest {
-	return &agentreplv1.SubmitPromptRequest{
+func slackForwardRequest(sentBy *workspacev1.WorkspaceRef) *zettelv1.SubmitPromptRequest {
+	return &zettelv1.SubmitPromptRequest{
 		Workspace: ref(), Said: workspace.SaidText("another reaction came in"), IdempotencyKey: "k-1",
 		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, SentBy: sentBy,
-		SlackForward: &agentreplv1.SubmitPromptSlackForward{ThreadUrl: forwardedThread},
+		SlackForward: &zettelv1.SubmitPromptSlackForward{ThreadUrl: forwardedThread},
 	}
 }
 
@@ -151,14 +151,14 @@ func TestSubmitPromptRefusesAMalformedForward(t *testing.T) {
 	sentBy := &workspacev1.WorkspaceRef{Id: string(senderWorkspaceID), Dir: "/tmp/sender"}
 	tests := []struct {
 		name string
-		edit func(*agentreplv1.SubmitPromptRequest)
+		edit func(*zettelv1.SubmitPromptRequest)
 	}{
-		{name: "a forward no agent sent", edit: func(r *agentreplv1.SubmitPromptRequest) {
+		{name: "a forward no agent sent", edit: func(r *zettelv1.SubmitPromptRequest) {
 			r.Origin = conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT
 			r.SentBy = nil
 		}},
-		{name: "a forward to a subagent's feed", edit: func(r *agentreplv1.SubmitPromptRequest) { r.Feed = feedIDFor(testWorkspaceID) }},
-		{name: "a forward whose link is no Slack message", edit: func(r *agentreplv1.SubmitPromptRequest) {
+		{name: "a forward to a subagent's feed", edit: func(r *zettelv1.SubmitPromptRequest) { r.Feed = feedIDFor(testWorkspaceID) }},
+		{name: "a forward whose link is no Slack message", edit: func(r *zettelv1.SubmitPromptRequest) {
 			r.SlackForward.ThreadUrl = "https://example.com/not-slack"
 		}},
 	}

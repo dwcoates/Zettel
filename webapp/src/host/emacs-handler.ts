@@ -11,7 +11,7 @@ export interface EmacsMessageHandler {
 
 declare global {
   interface Window {
-    webkit?: { messageHandlers?: { agentRepl?: EmacsMessageHandler } };
+    webkit?: { messageHandlers?: { zettel?: EmacsMessageHandler } };
   }
 }
 
@@ -20,5 +20,5 @@ declare global {
  * view (a browser tab, a suite): the one test of whether a page runs in Emacs.
  */
 export function emacsMessageHandler(win: Window): EmacsMessageHandler | undefined {
-  return win.webkit?.messageHandlers?.agentRepl;
+  return win.webkit?.messageHandlers?.zettel;
 }

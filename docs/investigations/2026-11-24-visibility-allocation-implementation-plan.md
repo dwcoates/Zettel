@@ -33,9 +33,9 @@ Already on the branch (committed; see `git log master..HEAD`):
 5. Every recorded interaction logged at INFO (`daemon.workspace.interaction`,
    `daemon/internal/workspace/select.go`).
 6. Recency walk reaches every open workspace, unheld ones selected by ref
-   (`lisp/commands.el` `agent-repl--recency-walk`, `lisp/host.el`
-   `agent-repl-host-request-switch`, `lisp/roster.el`
-   `agent-repl-roster-open-entries`, `lisp/recency-reach.el`).
+   (`lisp/commands.el` `zettel-workspace--recency-walk`, `lisp/host.el`
+   `zettel-workspace-host-request-switch`, `lisp/roster.el`
+   `zettel-workspace-roster-open-entries`, `lisp/recency-reach.el`).
 7. Mediators and queue-bypass holders always visible and running
    (`wsm.Workspace.AlwaysShown`, `QueueBypassHeld` read on the record).
 8. Page verdict `frontend.v1.RosterRow.page` (replaces `dormant`), derived in
@@ -45,20 +45,20 @@ Already on the branch (committed; see `git log master..HEAD`):
 9. Shim hold `wsm.ShimHold` derived beside it (`shimHoldOf`), the cache keeper
    parks by it (`daemon/internal/cachelapse/standdown.go` `parkWaits`,
    `Deps.Hold`, `Keeper.ShimHoldChanged`; wired in
-   `daemon/cmd/agent-repld/graph.go`, `shimHoldForwarder` in `forward.go`).
+   `daemon/cmd/zettel/graph.go`, `shimHoldForwarder` in `forward.go`).
    `StandDownGrace` is retired.
 10. Close and backlog interrupt a running turn first
     (`workspace.verbs.interruptBeforeLeaving`, `close.go`, `select.go`); a
     backlogged workspace gets one last keep-alive beat (`cachelapse`
     schedule's `spent`, `wsm.Workspace.KeptWarm`).
 11. Docs: `webapp/src/sidebar/AGENTS.md`; the definition of visible; `SPC p p`
-    scope (`lisp/commands.el` `agent-repl--switch-candidates`).
+    scope (`lisp/commands.el` `zettel-workspace--switch-candidates`).
 
 ## 2. Why the first landing failed (must all be fixed)
 
 The merge gate (`~/.claude-emacs/merge-logs/ea10c6254def4695-tests-1.log`,
 63 cases) failed for these reasons. Rerun these exact cases first with
-`agent-repld test run -rerun` (the daemon recorded them for this branch), and
+`zettel test run -rerun` (the daemon recorded them for this branch), and
 read the archive for each.
 
 1. THE SHIM HOLD PARKS A SESSION BEFORE ITS FIRST TURN. `shimHoldOf` answers
@@ -88,13 +88,13 @@ read the archive for each.
    (search `lisp/testsupport/fakedaemon` and `lisp/test-integration-*.el` for
    `visibility` / `unselectedVisible`) and add both fields. Verify by reading
    the decode-refusal records in the archive.
-3. `lisp/test-commands.el`: `agent-repl-test-commands-recency-ring-leaves-out-a-folded-tab`
-   and `agent-repl-test-commands-recency-walk-steps-through-the-shared-helper`
-   assume the old walk (drawn tabs only, `agent-repl--step-workspace`). The
+3. `lisp/test-commands.el`: `zettel-test-commands-recency-ring-leaves-out-a-folded-tab`
+   and `zettel-workspace-test-commands-recency-walk-steps-through-the-shared-helper`
+   assume the old walk (drawn tabs only, `zettel-workspace--step-workspace`). The
    first asserts the retired behavior: replace it with the new rule (the ring
    holds a folded workspace). The second pins that the walk goes through a
-   shared helper: make `agent-repl--recency-walk` satisfy the helper the test
-   names, or restate the test on `agent-repl--step-workspace-to` if that is
+   shared helper: make `zettel-workspace--recency-walk` satisfy the helper the test
+   names, or restate the test on `zettel-workspace--step-workspace-to` if that is
    now the shared helper (read the test first).
 4. `lisp/test-core.el`: one case (read the archive).
 5. `TestCloseWorkspaceBlockedCarriesTheQuietChecksEvidence`: assumes a running
@@ -191,7 +191,7 @@ Definitions:
   nuked, merged, or left after the recency walk / `SPC p p` reached it while
   not visible. Emacs's slot must be tied structurally to visibility (the
   number) plus the selection; it already opens a tab exactly for rows visible
-  or selected (`agent-repl-roster-desired-tabs`, `lisp/roster.el`); make sure
+  or selected (`zettel-workspace-roster-desired-tabs`, `lisp/roster.el`); make sure
   every allocation path reads that one fact and document it.
 - A visible workspace off screen unloads its page by the daemon's verdict:
   - viewed: 10 s after the user switches away, or 15 min when the visit being
@@ -237,20 +237,20 @@ Definitions:
   doc), the store (`workspaces.hidden`, `hidden_at`: a migration renaming the
   columns, additive-safe per `daemon/internal/wsm/migrate.go`'s conventions),
   protobufs (`frontend.v1.RosterHiddenSection` and its rows,
-  `agentrepl.v1.SetWorkspaceHidden` and its messages, `SendHiddenKeepalives`,
+  `zettel.v1.SetWorkspaceHidden` and its messages, `SendHiddenKeepalives`,
   status fields named `hidden`), Emacs (`lisp/`), the webapp (classes such as
   `hidden-section`, `HIDDEN_SECTION_CLASS`), the CLI verbs and their skill docs
-  (`/agent-repl-workspaces`), and the metrics catalog.
+  (`/zettel-workspaces`), and the metrics catalog.
 - Do NOT rename "merge hidden" (`MergeHidden`, a hidden merge workspace drawn
   nowhere) or DOM `hidden`; those mean something else.
 - Use `/create-or-update-protobufs` for the protobuf renames and
-  `/agent-repl-update-harness` / `/create-or-update-skill` for harness text.
+  `/zettel-update-harness` / `/create-or-update-skill` for harness text.
 - This is the last phase; land it in its own commits after everything above
   passes.
 
 ## 4. Order of work
 
-1. `agent-repld test run -rerun` to see the recorded failures as they stand.
+1. `zettel test run -rerun` to see the recorded failures as they stand.
 2. Fix 2.2 to 2.6 (fixtures, recency tests, core test, close test).
 3. Implement 3.1 (initializing guard, no gap), 3.1.4 (selection does not
    unpark), 3.2.1 (15 min after later of turn end and last interaction),
@@ -272,7 +272,7 @@ Definitions:
 ## 5. Testing rules
 
 - Run only the tests the work added or changed, named one by one, through
-  `agent-repld test run`; never the full suite (the gate runs it).
+  `zettel test run`; never the full suite (the gate runs it).
 - A test name the runner does not know makes it refuse with no log: never
   pipe its output into `grep "$LOG"` with an empty LOG.
 - Never `time.Sleep` in Go tests; use the injected clocks (`sidebar.WithClock`,

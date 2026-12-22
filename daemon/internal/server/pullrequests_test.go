@@ -8,12 +8,12 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	watcherv1 "agentrepl/proto/watcher/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	watcherv1 "zettel/proto/watcher/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // THE DAEMON IS THE WATCHER'S PASSTHROUGH for these rpcs: it validates the
@@ -38,13 +38,13 @@ func (v *fakeVerbs) RepublishLinks(_ context.Context, ws ids.WorkspaceID) error 
 
 var (
 	testPR    = wsm.PullRequestKey{Owner: "ChessCom", Repo: "explanation-engine", Number: 8047}
-	testPRRef = &agentreplv1.PullRequestRef{Owner: testPR.Owner, Repo: testPR.Repo, Number: testPR.Number}
-	allEvents = []agentreplv1.PullRequestNoticeEvent{agentreplv1.PullRequestNoticeEvent_PULL_REQUEST_NOTICE_EVENT_COMMENT}
+	testPRRef = &zettelv1.PullRequestRef{Owner: testPR.Owner, Repo: testPR.Repo, Number: testPR.Number}
+	allEvents = []zettelv1.PullRequestNoticeEvent{zettelv1.PullRequestNoticeEvent_PULL_REQUEST_NOTICE_EVENT_COMMENT}
 )
 
-func subscribePR(text string) *connect.Request[agentreplv1.SubscribePullRequestRequest] {
-	return connect.NewRequest(&agentreplv1.SubscribePullRequestRequest{Subscriber: ref(),
-		PullRequest: &agentreplv1.SubscribePullRequestRequest_Text{Text: text}, Events: allEvents})
+func subscribePR(text string) *connect.Request[zettelv1.SubscribePullRequestRequest] {
+	return connect.NewRequest(&zettelv1.SubscribePullRequestRequest{Subscriber: ref(),
+		PullRequest: &zettelv1.SubscribePullRequestRequest_Text{Text: text}, Events: allEvents})
 }
 
 // closeTestWorkspace marks the harness's workspace closed.
@@ -57,11 +57,11 @@ func closeTestWorkspace(h *harness) {
 func TestSubscribePullRequestPassesTheResolvedRequestToTheWatcher(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *connect.Request[agentreplv1.SubscribePullRequestRequest]
+		req  *connect.Request[zettelv1.SubscribePullRequestRequest]
 	}{
 		{name: "a pull request named by its url", req: subscribePR("https://github.com/ChessCom/explanation-engine/pull/8047")},
-		{name: "a pull request named by its ref", req: connect.NewRequest(&agentreplv1.SubscribePullRequestRequest{Subscriber: ref(),
-			PullRequest: &agentreplv1.SubscribePullRequestRequest_Ref{Ref: testPRRef}, Events: allEvents})},
+		{name: "a pull request named by its ref", req: connect.NewRequest(&zettelv1.SubscribePullRequestRequest{Subscriber: ref(),
+			PullRequest: &zettelv1.SubscribePullRequestRequest_Ref{Ref: testPRRef}, Events: allEvents})},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -70,7 +70,7 @@ func TestSubscribePullRequestPassesTheResolvedRequestToTheWatcher(t *testing.T) 
 			ws := h.DB.workspaces[testWorkspaceID]
 			ws.Life = 3
 			h.DB.workspaces[testWorkspaceID] = ws
-			want := &agentreplv1.SubscribePullRequestResponse{Result: &agentreplv1.SubscribePullRequestResponse_Success{Success: &agentreplv1.SubscribePullRequestSuccess{}}}
+			want := &zettelv1.SubscribePullRequestResponse{Result: &zettelv1.SubscribePullRequestResponse_Success{Success: &zettelv1.SubscribePullRequestSuccess{}}}
 			h.Watcher.script(&watcherv1.SubscribePullRequestRequest{}, want)
 
 			// Act
@@ -93,20 +93,20 @@ func TestSubscribePullRequestPassesTheResolvedRequestToTheWatcher(t *testing.T) 
 func TestSubscribePullRequestIsRefusedBeforeTheWatcher(t *testing.T) {
 	tests := []struct {
 		name    string
-		arrange func(h *harness) *connect.Request[agentreplv1.SubscribePullRequestRequest]
-		got     func(*agentreplv1.SubscribePullRequestError) bool
+		arrange func(h *harness) *connect.Request[zettelv1.SubscribePullRequestRequest]
+		got     func(*zettelv1.SubscribePullRequestError) bool
 	}{
-		{name: "text that names no pull request", arrange: func(*harness) *connect.Request[agentreplv1.SubscribePullRequestRequest] {
+		{name: "text that names no pull request", arrange: func(*harness) *connect.Request[zettelv1.SubscribePullRequestRequest] {
 			return subscribePR("the PR")
-		}, got: func(e *agentreplv1.SubscribePullRequestError) bool { return e.GetUnparsable().GetText() == "the PR" }},
-		{name: "a closed subscriber", arrange: func(h *harness) *connect.Request[agentreplv1.SubscribePullRequestRequest] {
+		}, got: func(e *zettelv1.SubscribePullRequestError) bool { return e.GetUnparsable().GetText() == "the PR" }},
+		{name: "a closed subscriber", arrange: func(h *harness) *connect.Request[zettelv1.SubscribePullRequestRequest] {
 			closeTestWorkspace(h)
 			return subscribePR("https://github.com/ChessCom/explanation-engine/pull/8047")
-		}, got: func(e *agentreplv1.SubscribePullRequestError) bool { return e.GetSubscriberFinished() != nil }},
-		{name: "an unknown subscriber", arrange: func(*harness) *connect.Request[agentreplv1.SubscribePullRequestRequest] {
-			return connect.NewRequest(&agentreplv1.SubscribePullRequestRequest{Subscriber: &workspacev1.WorkspaceRef{Id: "ws-none"},
-				PullRequest: &agentreplv1.SubscribePullRequestRequest_Text{Text: "#1"}, Events: allEvents})
-		}, got: func(e *agentreplv1.SubscribePullRequestError) bool { return e.GetUnknownSubscriber() != nil }},
+		}, got: func(e *zettelv1.SubscribePullRequestError) bool { return e.GetSubscriberFinished() != nil }},
+		{name: "an unknown subscriber", arrange: func(*harness) *connect.Request[zettelv1.SubscribePullRequestRequest] {
+			return connect.NewRequest(&zettelv1.SubscribePullRequestRequest{Subscriber: &workspacev1.WorkspaceRef{Id: "ws-none"},
+				PullRequest: &zettelv1.SubscribePullRequestRequest_Text{Text: "#1"}, Events: allEvents})
+		}, got: func(e *zettelv1.SubscribePullRequestError) bool { return e.GetUnknownSubscriber() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -131,14 +131,14 @@ func TestSubscribePullRequestIsRefusedBeforeTheWatcher(t *testing.T) {
 func TestSubscribePullRequestValidation(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.SubscribePullRequestRequest
+		req  *zettelv1.SubscribePullRequestRequest
 	}{
-		{name: "no pull request", req: &agentreplv1.SubscribePullRequestRequest{Subscriber: ref(), Events: allEvents}},
-		{name: "no events", req: &agentreplv1.SubscribePullRequestRequest{Subscriber: ref(), PullRequest: &agentreplv1.SubscribePullRequestRequest_Text{Text: "#1"}}},
-		{name: "an unspecified event", req: &agentreplv1.SubscribePullRequestRequest{Subscriber: ref(), PullRequest: &agentreplv1.SubscribePullRequestRequest_Text{Text: "#1"},
-			Events: []agentreplv1.PullRequestNoticeEvent{agentreplv1.PullRequestNoticeEvent_PULL_REQUEST_NOTICE_EVENT_UNSPECIFIED}}},
-		{name: "a ref missing its number", req: &agentreplv1.SubscribePullRequestRequest{Subscriber: ref(),
-			PullRequest: &agentreplv1.SubscribePullRequestRequest_Ref{Ref: &agentreplv1.PullRequestRef{Owner: "o", Repo: "r"}}, Events: allEvents}},
+		{name: "no pull request", req: &zettelv1.SubscribePullRequestRequest{Subscriber: ref(), Events: allEvents}},
+		{name: "no events", req: &zettelv1.SubscribePullRequestRequest{Subscriber: ref(), PullRequest: &zettelv1.SubscribePullRequestRequest_Text{Text: "#1"}}},
+		{name: "an unspecified event", req: &zettelv1.SubscribePullRequestRequest{Subscriber: ref(), PullRequest: &zettelv1.SubscribePullRequestRequest_Text{Text: "#1"},
+			Events: []zettelv1.PullRequestNoticeEvent{zettelv1.PullRequestNoticeEvent_PULL_REQUEST_NOTICE_EVENT_UNSPECIFIED}}},
+		{name: "a ref missing its number", req: &zettelv1.SubscribePullRequestRequest{Subscriber: ref(),
+			PullRequest: &zettelv1.SubscribePullRequestRequest_Ref{Ref: &zettelv1.PullRequestRef{Owner: "o", Repo: "r"}}, Events: allEvents}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -157,11 +157,11 @@ func TestSubscribePullRequestValidation(t *testing.T) {
 }
 
 func TestAPullRequestFollowChangeRepublishesTheLinks(t *testing.T) {
-	subscribed := func(success *agentreplv1.SubscribePullRequestSuccess) *agentreplv1.SubscribePullRequestResponse {
-		return &agentreplv1.SubscribePullRequestResponse{Result: &agentreplv1.SubscribePullRequestResponse_Success{Success: success}}
+	subscribed := func(success *zettelv1.SubscribePullRequestSuccess) *zettelv1.SubscribePullRequestResponse {
+		return &zettelv1.SubscribePullRequestResponse{Result: &zettelv1.SubscribePullRequestResponse_Success{Success: success}}
 	}
-	unsubscribed := func(success *agentreplv1.UnsubscribePullRequestSuccess) *agentreplv1.UnsubscribePullRequestResponse {
-		return &agentreplv1.UnsubscribePullRequestResponse{Result: &agentreplv1.UnsubscribePullRequestResponse_Success{Success: success}}
+	unsubscribed := func(success *zettelv1.UnsubscribePullRequestSuccess) *zettelv1.UnsubscribePullRequestResponse {
+		return &zettelv1.UnsubscribePullRequestResponse{Result: &zettelv1.UnsubscribePullRequestResponse_Success{Success: success}}
 	}
 	tests := []struct {
 		name string
@@ -169,14 +169,14 @@ func TestAPullRequestFollowChangeRepublishesTheLinks(t *testing.T) {
 		want int
 	}{
 		{name: "a subscription taken", want: 1, act: func(h *harness) error {
-			h.Watcher.script(&watcherv1.SubscribePullRequestRequest{}, subscribed(&agentreplv1.SubscribePullRequestSuccess{
-				Taken: &agentreplv1.SubscribePullRequestSuccess_Subscribed{Subscribed: &agentreplv1.SubscribePullRequestSuccessSubscribed{}}}))
+			h.Watcher.script(&watcherv1.SubscribePullRequestRequest{}, subscribed(&zettelv1.SubscribePullRequestSuccess{
+				Taken: &zettelv1.SubscribePullRequestSuccess_Subscribed{Subscribed: &zettelv1.SubscribePullRequestSuccessSubscribed{}}}))
 			_, err := h.Client.SubscribePullRequest(context.Background(), subscribePR("https://github.com/ChessCom/explanation-engine/pull/8047"))
 			return err
 		}},
 		{name: "a subscription taken again", want: 1, act: func(h *harness) error {
-			h.Watcher.script(&watcherv1.SubscribePullRequestRequest{}, subscribed(&agentreplv1.SubscribePullRequestSuccess{
-				Taken: &agentreplv1.SubscribePullRequestSuccess_Resubscribed{Resubscribed: &agentreplv1.SubscribePullRequestSuccessResubscribed{}}}))
+			h.Watcher.script(&watcherv1.SubscribePullRequestRequest{}, subscribed(&zettelv1.SubscribePullRequestSuccess{
+				Taken: &zettelv1.SubscribePullRequestSuccess_Resubscribed{Resubscribed: &zettelv1.SubscribePullRequestSuccessResubscribed{}}}))
 			_, err := h.Client.SubscribePullRequest(context.Background(), subscribePR("https://github.com/ChessCom/explanation-engine/pull/8047"))
 			return err
 		}},
@@ -185,13 +185,13 @@ func TestAPullRequestFollowChangeRepublishesTheLinks(t *testing.T) {
 			return err
 		}},
 		{name: "a subscription ended", want: 1, act: func(h *harness) error {
-			h.Watcher.script(&watcherv1.UnsubscribePullRequestRequest{}, unsubscribed(&agentreplv1.UnsubscribePullRequestSuccess{
-				Ended: &agentreplv1.UnsubscribePullRequestSuccess_Unsubscribed{Unsubscribed: &agentreplv1.UnsubscribePullRequestSuccessUnsubscribed{}}}))
-			_, err := h.Client.UnsubscribePullRequest(context.Background(), connect.NewRequest(&agentreplv1.UnsubscribePullRequestRequest{Subscriber: ref(), PullRequest: testPRRef}))
+			h.Watcher.script(&watcherv1.UnsubscribePullRequestRequest{}, unsubscribed(&zettelv1.UnsubscribePullRequestSuccess{
+				Ended: &zettelv1.UnsubscribePullRequestSuccess_Unsubscribed{Unsubscribed: &zettelv1.UnsubscribePullRequestSuccessUnsubscribed{}}}))
+			_, err := h.Client.UnsubscribePullRequest(context.Background(), connect.NewRequest(&zettelv1.UnsubscribePullRequestRequest{Subscriber: ref(), PullRequest: testPRRef}))
 			return err
 		}},
 		{name: "an unsubscribe that held none", act: func(h *harness) error {
-			_, err := h.Client.UnsubscribePullRequest(context.Background(), connect.NewRequest(&agentreplv1.UnsubscribePullRequestRequest{Subscriber: ref(), PullRequest: testPRRef}))
+			_, err := h.Client.UnsubscribePullRequest(context.Background(), connect.NewRequest(&zettelv1.UnsubscribePullRequestRequest{Subscriber: ref(), PullRequest: testPRRef}))
 			return err
 		}},
 	}
@@ -217,15 +217,15 @@ func TestPullRequestSubscriptionRpcsFailWhenTheLinksCannotBeRepublished(t *testi
 		act  func(h *harness) error
 	}{
 		{name: "a subscribe", act: func(h *harness) error {
-			h.Watcher.script(&watcherv1.SubscribePullRequestRequest{}, &agentreplv1.SubscribePullRequestResponse{Result: &agentreplv1.SubscribePullRequestResponse_Success{Success: &agentreplv1.SubscribePullRequestSuccess{
-				Taken: &agentreplv1.SubscribePullRequestSuccess_Subscribed{Subscribed: &agentreplv1.SubscribePullRequestSuccessSubscribed{}}}}})
+			h.Watcher.script(&watcherv1.SubscribePullRequestRequest{}, &zettelv1.SubscribePullRequestResponse{Result: &zettelv1.SubscribePullRequestResponse_Success{Success: &zettelv1.SubscribePullRequestSuccess{
+				Taken: &zettelv1.SubscribePullRequestSuccess_Subscribed{Subscribed: &zettelv1.SubscribePullRequestSuccessSubscribed{}}}}})
 			_, err := h.Client.SubscribePullRequest(context.Background(), subscribePR("https://github.com/ChessCom/explanation-engine/pull/8047"))
 			return err
 		}},
 		{name: "an unsubscribe", act: func(h *harness) error {
-			h.Watcher.script(&watcherv1.UnsubscribePullRequestRequest{}, &agentreplv1.UnsubscribePullRequestResponse{Result: &agentreplv1.UnsubscribePullRequestResponse_Success{Success: &agentreplv1.UnsubscribePullRequestSuccess{
-				Ended: &agentreplv1.UnsubscribePullRequestSuccess_Unsubscribed{Unsubscribed: &agentreplv1.UnsubscribePullRequestSuccessUnsubscribed{}}}}})
-			_, err := h.Client.UnsubscribePullRequest(context.Background(), connect.NewRequest(&agentreplv1.UnsubscribePullRequestRequest{Subscriber: ref(), PullRequest: testPRRef}))
+			h.Watcher.script(&watcherv1.UnsubscribePullRequestRequest{}, &zettelv1.UnsubscribePullRequestResponse{Result: &zettelv1.UnsubscribePullRequestResponse_Success{Success: &zettelv1.UnsubscribePullRequestSuccess{
+				Ended: &zettelv1.UnsubscribePullRequestSuccess_Unsubscribed{Unsubscribed: &zettelv1.UnsubscribePullRequestSuccessUnsubscribed{}}}}})
+			_, err := h.Client.UnsubscribePullRequest(context.Background(), connect.NewRequest(&zettelv1.UnsubscribePullRequestRequest{Subscriber: ref(), PullRequest: testPRRef}))
 			return err
 		}},
 	}
@@ -256,16 +256,16 @@ func TestAWatcherThatDoesNotAnswerFailsThePullRequestRpcs(t *testing.T) {
 			return err
 		}},
 		{name: "an unsubscribe", act: func(h *harness) error {
-			_, err := h.Client.UnsubscribePullRequest(context.Background(), connect.NewRequest(&agentreplv1.UnsubscribePullRequestRequest{Subscriber: ref(), PullRequest: testPRRef}))
+			_, err := h.Client.UnsubscribePullRequest(context.Background(), connect.NewRequest(&zettelv1.UnsubscribePullRequestRequest{Subscriber: ref(), PullRequest: testPRRef}))
 			return err
 		}},
 		{name: "a list", act: func(h *harness) error {
-			_, err := h.Client.ListPullRequestSubscriptions(context.Background(), connect.NewRequest(&agentreplv1.ListPullRequestSubscriptionsRequest{Subscriber: ref()}))
+			_, err := h.Client.ListPullRequestSubscriptions(context.Background(), connect.NewRequest(&zettelv1.ListPullRequestSubscriptionsRequest{Subscriber: ref()}))
 			return err
 		}},
 		{name: "a comment", act: func(h *harness) error {
-			_, err := h.Client.CommentOnPullRequest(context.Background(), connect.NewRequest(&agentreplv1.CommentOnPullRequestRequest{Workspace: ref(), PullRequest: testPRRef,
-				Placement: &agentreplv1.CommentOnPullRequestRequest_Conversation{Conversation: &agentreplv1.CommentOnPullRequestConversation{Markdown: "x"}}}))
+			_, err := h.Client.CommentOnPullRequest(context.Background(), connect.NewRequest(&zettelv1.CommentOnPullRequestRequest{Workspace: ref(), PullRequest: testPRRef,
+				Placement: &zettelv1.CommentOnPullRequestRequest_Conversation{Conversation: &zettelv1.CommentOnPullRequestConversation{Markdown: "x"}}}))
 			return err
 		}},
 	}
@@ -293,12 +293,12 @@ func TestListAndCommentPassTheResolvedWorkspace(t *testing.T) {
 		want proto.Message
 	}{
 		{name: "a list", act: func(h *harness) error {
-			_, err := h.Client.ListPullRequestSubscriptions(context.Background(), connect.NewRequest(&agentreplv1.ListPullRequestSubscriptionsRequest{Subscriber: ref()}))
+			_, err := h.Client.ListPullRequestSubscriptions(context.Background(), connect.NewRequest(&zettelv1.ListPullRequestSubscriptionsRequest{Subscriber: ref()}))
 			return err
 		}, want: &watcherv1.ListPullRequestSubscriptionsRequest{Subscriber: &watcherv1.Workspace{Id: string(testWorkspaceID)}}},
 		{name: "a reply", act: func(h *harness) error {
-			_, err := h.Client.CommentOnPullRequest(context.Background(), connect.NewRequest(&agentreplv1.CommentOnPullRequestRequest{Workspace: ref(), PullRequest: testPRRef,
-				Placement: &agentreplv1.CommentOnPullRequestRequest_Reply{Reply: &agentreplv1.CommentOnPullRequestReply{InReplyToCommentId: 9, Markdown: "x"}}}))
+			_, err := h.Client.CommentOnPullRequest(context.Background(), connect.NewRequest(&zettelv1.CommentOnPullRequestRequest{Workspace: ref(), PullRequest: testPRRef,
+				Placement: &zettelv1.CommentOnPullRequestRequest_Reply{Reply: &zettelv1.CommentOnPullRequestReply{InReplyToCommentId: 9, Markdown: "x"}}}))
 			return err
 		}, want: &watcherv1.CommentOnPullRequestRequest{Workspace: &watcherv1.Workspace{Id: string(testWorkspaceID)},
 			PullRequest: &watcherv1.PullRequestRef{Owner: testPR.Owner, Repo: testPR.Repo, Number: testPR.Number},
@@ -323,15 +323,15 @@ func TestListAndCommentPassTheResolvedWorkspace(t *testing.T) {
 func TestCommentOnPullRequestValidation(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.CommentOnPullRequestRequest
+		req  *zettelv1.CommentOnPullRequestRequest
 	}{
-		{name: "no placement", req: &agentreplv1.CommentOnPullRequestRequest{Workspace: ref(), PullRequest: testPRRef}},
-		{name: "a blank comment", req: &agentreplv1.CommentOnPullRequestRequest{Workspace: ref(), PullRequest: testPRRef,
-			Placement: &agentreplv1.CommentOnPullRequestRequest_Conversation{Conversation: &agentreplv1.CommentOnPullRequestConversation{Markdown: " "}}}},
-		{name: "a reply naming no comment", req: &agentreplv1.CommentOnPullRequestRequest{Workspace: ref(), PullRequest: testPRRef,
-			Placement: &agentreplv1.CommentOnPullRequestRequest_Reply{Reply: &agentreplv1.CommentOnPullRequestReply{Markdown: "x"}}}},
-		{name: "no pull request", req: &agentreplv1.CommentOnPullRequestRequest{Workspace: ref(),
-			Placement: &agentreplv1.CommentOnPullRequestRequest_Conversation{Conversation: &agentreplv1.CommentOnPullRequestConversation{Markdown: "x"}}}},
+		{name: "no placement", req: &zettelv1.CommentOnPullRequestRequest{Workspace: ref(), PullRequest: testPRRef}},
+		{name: "a blank comment", req: &zettelv1.CommentOnPullRequestRequest{Workspace: ref(), PullRequest: testPRRef,
+			Placement: &zettelv1.CommentOnPullRequestRequest_Conversation{Conversation: &zettelv1.CommentOnPullRequestConversation{Markdown: " "}}}},
+		{name: "a reply naming no comment", req: &zettelv1.CommentOnPullRequestRequest{Workspace: ref(), PullRequest: testPRRef,
+			Placement: &zettelv1.CommentOnPullRequestRequest_Reply{Reply: &zettelv1.CommentOnPullRequestReply{Markdown: "x"}}}},
+		{name: "no pull request", req: &zettelv1.CommentOnPullRequestRequest{Workspace: ref(),
+			Placement: &zettelv1.CommentOnPullRequestRequest_Conversation{Conversation: &zettelv1.CommentOnPullRequestConversation{Markdown: "x"}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -469,7 +469,7 @@ type isProseEntryTreeNode_Kind interface {
 
 type ProseEntryTreeNode_Answer struct {
 	// An entry the person wrote: a click target that reveals the response
-	// node it answers (agentrepl.v1.SelectFeedRowEntry).
+	// node it answers (zettel.v1.SelectFeedRowEntry).
 	Answer *ProseEntryTreeNodeAnswer `protobuf:"bytes,5,opt,name=answer,proto3,oneof"`
 }
 
@@ -1447,7 +1447,7 @@ const file_frontend_v1_prose_proto_rawDesc = "" +
 	"\rProseTreeCode\x12\x1f\n" +
 	"\blanguage\x18\x01 \x01(\tH\x00R\blanguage\x88\x01\x01\x12\x12\n" +
 	"\x04body\x18\x02 \x01(\tR\x04bodyB\v\n" +
-	"\t_languageB(Z&agentrepl/proto/frontend/v1;frontendv1b\x06proto3"
+	"\t_languageB%Z#zettel/proto/frontend/v1;frontendv1b\x06proto3"
 
 var (
 	file_frontend_v1_prose_proto_rawDescOnce sync.Once

@@ -484,7 +484,7 @@ const file_testservice_v1_endpoint_start_run_proto_rawDesc = "" +
 	"\x16StartRunInvalidRequest\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\"\x15\n" +
 	"\x13StartRunUnstartable\"\x18\n" +
-	"\x16StartRunStorageFailureB.Z,agentrepl/proto/testservice/v1;testservicev1b\x06proto3"
+	"\x16StartRunStorageFailureB+Z)zettel/proto/testservice/v1;testservicev1b\x06proto3"
 
 var (
 	file_testservice_v1_endpoint_start_run_proto_rawDescOnce sync.Once

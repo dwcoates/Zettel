@@ -25,7 +25,7 @@ intent.
   workspaces everywhere, so a group has no toggle and follows its repository.
 - **Consequences.**
   - A collapsed repository's group still rides the wire, so every reader that
-    walks roster rows (`lisp/roster.el` `agent-repl-roster-walk`, the daemon's
+    walks roster rows (`lisp/roster.el` `zettel-workspace-roster-walk`, the daemon's
     `daemon/internal/resolve/sidebar/taborder.go` `TabOrder`,
     `proto/helpers/go/rosterwalk/rosterwalk.go` `AllRows`) still sees every
     merged workspace. Dropping the group from the wire instead was rejected:

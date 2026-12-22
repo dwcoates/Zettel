@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/watchkeys"
+	"zettel/internal/watchkeys"
 )
 
 // p1 is the p1 priority, addressable.

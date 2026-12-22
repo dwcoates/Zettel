@@ -26,7 +26,7 @@ import (
 // ("slack,chrome"). Unset is DefaultApps on macOS and nothing on Linux; `none`
 // freezes nothing. It is per-user configuration, set in the shell profile like the
 // other persistent-wifi variables.
-const EnvApps = "AGENT_REPL_PERSISTENT_WIFI_FREEZE_APPS"
+const EnvApps = "ZETTEL_PERSISTENT_WIFI_FREEZE_APPS"
 
 // NoApps is EnvApps' value that freezes nothing.
 const NoApps = "none"
@@ -36,10 +36,10 @@ const NoApps = "none"
 // on it, or may be (neverFrozen).
 var DefaultApps = []string{"Slack", "Google Chrome", "Spotify", "WhatsApp", "Activity Monitor"}
 
-// neverFrozen are the bundles no entry may name: the editor agent-repl runs
-// in, every terminal, agent-repl's own applications, and every container
+// neverFrozen are the bundles no entry may name: the editor Zettel runs
+// in, every terminal, Zettel's own applications, and every container
 // runtime, since other repositories' tests and services run in containers
-// while the lid is closed (owner rulings, 2026-11-12 and 2026-11-13: agent-repl
+// while the lid is closed (owner rulings, 2026-11-12 and 2026-11-13: Zettel
 // no longer uses one, and the exemption stands). A process of one is never
 // frozen, so an entry naming one is refused outright.
 var neverFrozen = []string{
@@ -80,7 +80,7 @@ func AppsFromEnv(goos string, getenv func(string) string) ([]string, error) {
 		case seen[strings.ToLower(name)]:
 			return nil, fmt.Errorf("appfreeze: %s names %q twice", EnvApps, name)
 		case isNeverFrozen(name):
-			return nil, fmt.Errorf("appfreeze: %s entry %q names the editor, a terminal or agent-repl itself, which is never frozen", EnvApps, name)
+			return nil, fmt.Errorf("appfreeze: %s entry %q names the editor, a terminal or zettel itself, which is never frozen", EnvApps, name)
 		}
 		seen[strings.ToLower(name)] = true
 		apps = append(apps, name)

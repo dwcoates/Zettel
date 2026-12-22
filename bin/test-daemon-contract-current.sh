@@ -2,7 +2,7 @@
 # Hermetic tests for bin/daemon-contract-current.sh: every path decided from the
 # readiness report alone. The report is a stub; no daemon, no git is reached
 # (each case here answers before the script would ask git anything).
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 set -euo pipefail
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 SCRIPT="$THIS_DIR/daemon-contract-current.sh"
@@ -18,7 +18,7 @@ report() {
 }
 expect_exit() {
     local name="$1" want="$2" got=0
-    AGENT_REPL_RUNTIME_READINESS="$TMP/readiness" "$SCRIPT" >/dev/null 2>&1 || got=$?
+    ZETTEL_RUNTIME_READINESS="$TMP/readiness" "$SCRIPT" >/dev/null 2>&1 || got=$?
     if [ "$got" = "$want" ]; then pass "$name"; else fail "$name (exit $got, want $want)"; fi
 }
 

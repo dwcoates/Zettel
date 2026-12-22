@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/wsm"
+	"zettel/internal/health"
+	"zettel/internal/ids"
+	"zettel/internal/prompts"
+	"zettel/internal/wsm"
 )
 
 // addSupportBrief arranges the brief RequestCommandSupport composes from.

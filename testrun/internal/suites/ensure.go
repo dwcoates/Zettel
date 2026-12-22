@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"agentrepl/testrun/internal/command"
+	"zettel/testrun/internal/command"
 )
 
 // runEnsure runs a module script that makes something ready before units are

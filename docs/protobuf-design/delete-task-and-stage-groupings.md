@@ -3,7 +3,7 @@
 The webhost's sidebar rail drew every grouping (repository, task, maturity)
 on every roster push, each with its own copy of the backlog and recently-merged
 bands: 598 rows and 28k elements rebuilt per push (2026-10-15, perf
-investigation on the agent-repl-perf-regression branch). The owner ruled that
+investigation on the zettel-perf-regression branch). The owner ruled that
 the task and stage (maturity) groupings are not wanted at all, and that the
 rail shows only open workspaces, backlogged workspaces and the 100 most recently
 merged workspaces, the merged ones static.
@@ -20,8 +20,8 @@ merged workspaces, the merged ones static.
   repository grouping) and so no "which grouping is shown" choice; the
   recently-merged band is the 100 newest merges, with no time window.
 - Reopens: `frontend.v1.WorkspaceRoster.task`, `.maturity` and the `shown`
-  oneof; `agentrepl.v1.UpdateSidebarViewRequest.show_grouping`; the task and
-  maturity arms of `agentrepl.v1.SidebarViewFoldSection.section`; the week
+  oneof; `zettel.v1.UpdateSidebarViewRequest.show_grouping`; the task and
+  maturity arms of `zettel.v1.SidebarViewFoldSection.section`; the week
   window of the recently-merged band (owner request 2026-10-11, superseded).
 - Does not claim: anything about the task feature itself (creating, renaming,
   completing and assigning tasks) beyond its grouping; those are listed below
@@ -37,7 +37,7 @@ merged workspaces, the merged ones static.
   `RosterShownMaturity`, `RosterTaskView`, `RosterMaturityView`,
   `RosterTaskSection` and its fold arms, `RosterTaskKey`,
   `RosterTaskSectionHeader`, `RosterTaskDone`, `RosterMaturitySection` and its
-  fold arms, `RosterMaturityKey`. `agentrepl.v1.UpdateSidebarViewRequest` loses
+  fold arms, `RosterMaturityKey`. `zettel.v1.UpdateSidebarViewRequest` loses
   `show_grouping` and `SidebarViewShowGrouping` with its three grouping arms;
   `SidebarViewFoldSection` loses its `task` and `maturity` arms;
   `UpdateSidebarViewError` loses `unknown_task`.
@@ -80,7 +80,7 @@ merged workspaces, the merged ones static.
 ## The task feature stays (owner ruling, 2026-10-15)
 
 Tasks are moving to the rail's "+" controls; only the tab is removed. The
-task protos (`agentrepl.v1.TaskRef`, `CreateTask`, `UpdateTask`,
+task protos (`zettel.v1.TaskRef`, `CreateTask`, `UpdateTask`,
 `AssignWorkspaceTask`), the daemon's task storage and assignments, and the
 command-file `task-*` entries are untouched.
 

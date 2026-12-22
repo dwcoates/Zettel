@@ -13,8 +13,8 @@ import (
 	"context"
 	"errors"
 
-	"agent-repld/internal/dlog"
-	"agentrepl/logging/logsite"
+	"zettel/internal/dlog"
+	"zettel/logging/logsite"
 )
 
 // Is reports whether err is a context ending: context.Canceled or

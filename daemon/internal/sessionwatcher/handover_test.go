@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/sessionwatcher/watchtest"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ids"
+	"zettel/internal/sessionwatcher/watchtest"
+	"zettel/internal/shimclient"
+	"zettel/internal/wsm"
 )
 
 // letGoHarness is a watcher whose shim handed on a session running turn-1 with

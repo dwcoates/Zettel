@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // widgetBackend builds a backend over r with no step listener interest.

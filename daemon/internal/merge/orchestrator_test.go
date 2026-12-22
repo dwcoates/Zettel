@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/wsm"
 )
 
 // TestNewRefusesAnIncompleteDependencySet covers the construction guard:
@@ -89,7 +89,7 @@ func TestFactsAreAbsentBeforeAnyMerge(t *testing.T) {
 // TestTestCommandRunsTheTreesOwnScript covers the gate's command: the
 // config's script under the tree being tested, naming the workspace the run
 // is for. No environment points it anywhere else: the retired
-// AGENT_REPL_TEST_ALL_SCRIPT, set, changes nothing.
+// ZETTEL_TEST_ALL_SCRIPT, set, changes nothing.
 func TestTestCommandRunsTheTreesOwnScript(t *testing.T) {
 	cases := []struct {
 		name string
@@ -101,13 +101,13 @@ func TestTestCommandRunsTheTreesOwnScript(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
-			t.Setenv("AGENT_REPL_TEST_ALL_SCRIPT", tc.env)
+			t.Setenv("ZETTEL_TEST_ALL_SCRIPT", tc.env)
 
 			// Act.
 			got := TestCommandFor("/checkout", "bin/suites.sh", "fix-footer")
 
 			// Assert.
-			want := []string{"env", "AGENT_REPL_TEST_RUN_BY_DAEMON=1", "AGENT_REPL_TEST_WORKSPACE=fix-footer", "bash", "/checkout/bin/suites.sh"}
+			want := []string{"env", "ZETTEL_TEST_RUN_BY_DAEMON=1", "ZETTEL_TEST_WORKSPACE=fix-footer", "bash", "/checkout/bin/suites.sh"}
 			if !slices.Equal(got, want) {
 				t.Fatalf("TestCommandFor answered %v, want %v", got, want)
 			}

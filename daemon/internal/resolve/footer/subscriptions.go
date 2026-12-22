@@ -3,12 +3,12 @@ package footer
 import (
 	"fmt"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 // THE ⇉ CHIP AND ITS PANEL ARE THE WORKSPACES THIS WORKSPACE IS SUBSCRIBED TO

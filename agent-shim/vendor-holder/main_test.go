@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/logging/recordlog"
+	sharedlogging "zettel/logging"
+	"zettel/logging/recordlog"
 )
 
 // childEnv names the mode the test binary runs in when the holder spawns it as

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"agent-repld/internal/shimlife"
+	"zettel/internal/shimlife"
 )
 
 func TestAStartIsCountedByTheCauseItsCallerStated(t *testing.T) {

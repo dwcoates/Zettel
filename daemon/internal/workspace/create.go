@@ -10,20 +10,20 @@ import (
 	"strings"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/headless"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/namingdigest"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/replyquote"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/gitclient"
+	"zettel/internal/headless"
+	"zettel/internal/ids"
+	"zettel/internal/lifecycleconfig"
+	"zettel/internal/namingdigest"
+	"zettel/internal/prompts"
+	"zettel/internal/replyquote"
+	"zettel/internal/resolve/feed"
+	"zettel/internal/shimlife"
+	"zettel/internal/wsm"
 )
 
 // UngatedPermissionModes are the permission modes that DISABLE the consent
@@ -1442,7 +1442,7 @@ func (v *verbs) decorateForkedElsewhere(ctx context.Context, log dlog.Logger, ra
 // BriefSubsectionPlacement is the note a root workspace's first message closes
 // with when its repository has subsections: read them, and file this
 // workspace into the one it most belongs in, if any
-// (`agent-repld workspace subsections` and `workspace place`).
+// (`zettel workspace subsections` and `workspace place`).
 const BriefSubsectionPlacement = "workspace-subsection-placement"
 
 // opSubsectionPlacement is the operation the create records its placement
@@ -1589,7 +1589,7 @@ func (v *verbs) decorateOneShotContext(ctx context.Context, log dlog.Logger, raw
 const BriefOneShotContextSelection = "workspace-oneshot-context-selection"
 
 // ContextSelectionKind is which kind of bubble the context workspace's feed
-// had selected (agentrepl.v1.HostWorkspaceSelection's arms). Its value is
+// had selected (zettel.v1.HostWorkspaceSelection's arms). Its value is
 // what a held create's row stores.
 type ContextSelectionKind string
 
@@ -1721,7 +1721,7 @@ func (v *verbs) checkDerivation(ctx context.Context, log dlog.Logger, spec Creat
 				map[string]any{"owner": &workspacev1.WorkspaceRef{Id: string(*spec.Parent)}})
 		}
 		// THE MERGE QUEUE'S SPACE IS JOINED ONLY BY A MERGE, never by a
-		// create (agentrepl.v1.CreateWorkspaceError.merge_queue_space).
+		// create (zettel.v1.CreateWorkspaceError.merge_queue_space).
 		if owner.LeadsMergeQueue() {
 			return refuse(log, "CreateWorkspace", ArmMergeQueueSpace,
 				fmt.Sprintf("workspace %q leads the merge queue, whose space a workspace joins only by joining the queue", *spec.Parent), false)

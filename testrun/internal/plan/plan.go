@@ -27,11 +27,11 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/testrun/internal/cores"
-	"agentrepl/testrun/internal/history"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/sched"
-	"agentrepl/testrun/internal/suites"
+	"zettel/testrun/internal/cores"
+	"zettel/testrun/internal/history"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/sched"
+	"zettel/testrun/internal/suites"
 )
 
 const (

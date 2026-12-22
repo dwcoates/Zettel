@@ -13,9 +13,9 @@ import (
 	"strconv"
 )
 
-var agentReplMutantActive = agentReplMutantFromEnv()
+var zettelMutantActive = zettelMutantFromEnv()
 
-func agentReplMutantFromEnv() int {
+func zettelMutantFromEnv() int {
 	s := os.Getenv("` + EnvMutant + `")
 	if s == "" {
 		return 0
@@ -27,59 +27,59 @@ func agentReplMutantFromEnv() int {
 	return n
 }
 
-func agentReplMutOn(id int) bool { return agentReplMutantActive == id }
+func zettelMutOn(id int) bool { return zettelMutantActive == id }
 
-func agentReplMutFlip(id int, b bool) bool { return b != (agentReplMutantActive == id) }
+func zettelMutFlip(id int, b bool) bool { return b != (zettelMutantActive == id) }
 
-func agentReplMutCmp[T cmp.Ordered](boundary, negate int, op string, a, b T) bool {
+func zettelMutCmp[T cmp.Ordered](boundary, negate int, op string, a, b T) bool {
 	var r bool
 	switch op {
 	case "<":
 		r = a < b
-		if agentReplMutantActive == boundary {
+		if zettelMutantActive == boundary {
 			r = a <= b
 		}
 	case "<=":
 		r = a <= b
-		if agentReplMutantActive == boundary {
+		if zettelMutantActive == boundary {
 			r = a < b
 		}
 	case ">":
 		r = a > b
-		if agentReplMutantActive == boundary {
+		if zettelMutantActive == boundary {
 			r = a >= b
 		}
 	case ">=":
 		r = a >= b
-		if agentReplMutantActive == boundary {
+		if zettelMutantActive == boundary {
 			r = a > b
 		}
 	default:
-		panic("agentReplMutCmp: operator " + op)
+		panic("zettelMutCmp: operator " + op)
 	}
-	return r != (agentReplMutantActive == negate)
+	return r != (zettelMutantActive == negate)
 }
 
-func agentReplMutLogic(id int, and bool, x, y func() bool) bool {
-	if and != (agentReplMutantActive == id) {
+func zettelMutLogic(id int, and bool, x, y func() bool) bool {
+	if and != (zettelMutantActive == id) {
 		return x() && y()
 	}
 	return x() || y()
 }
 
-type agentReplMutNumber interface {
+type zettelMutNumber interface {
 	~int | ~int8 | ~int16 | ~int32 | ~int64 |
 		~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uintptr |
 		~float32 | ~float64
 }
 
-type agentReplMutInteger interface {
+type zettelMutInteger interface {
 	~int | ~int8 | ~int16 | ~int32 | ~int64 |
 		~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uintptr
 }
 
-func agentReplMutArith[T agentReplMutNumber](id int, op string, a, b T) T {
-	on := agentReplMutantActive == id
+func zettelMutArith[T zettelMutNumber](id int, op string, a, b T) T {
+	on := zettelMutantActive == id
 	switch op {
 	case "+":
 		if on {
@@ -102,18 +102,18 @@ func agentReplMutArith[T agentReplMutNumber](id int, op string, a, b T) T {
 		}
 		return a / b
 	}
-	panic("agentReplMutArith: operator " + op)
+	panic("zettelMutArith: operator " + op)
 }
 
-func agentReplMutRem[T agentReplMutInteger](id int, op string, a, b T) T {
-	if agentReplMutantActive == id {
+func zettelMutRem[T zettelMutInteger](id int, op string, a, b T) T {
+	if zettelMutantActive == id {
 		return a * b
 	}
 	return a % b
 }
 
-func agentReplMutNilErr(id int, err error) error {
-	if agentReplMutantActive == id {
+func zettelMutNilErr(id int, err error) error {
+	if zettelMutantActive == id {
 		return nil
 	}
 	return err

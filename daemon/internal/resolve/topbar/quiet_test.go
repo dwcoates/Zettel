@@ -3,7 +3,7 @@ package topbar
 import (
 	"testing"
 
-	"agent-repld/internal/viewquiet"
+	"zettel/internal/viewquiet"
 )
 
 func TestAQuietTopbarTakesTheFactAndPublishesNothing(t *testing.T) {

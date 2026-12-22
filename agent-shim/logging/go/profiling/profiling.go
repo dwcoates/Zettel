@@ -1,6 +1,6 @@
 // Package profiling is the Go runtimes' RUNTIME CPU and heap profiling: the
 // daemon, the store and the sidecar each start and stop it without a restart,
-// into the one session directory bin/profile-agent-repl.sh opened.
+// into the one session directory bin/profile-zettel.sh opened.
 //
 // proto/vocab/profile-session.json is the contract every runtime (Go, the
 // shim's TypeScript and Emacs) answers identically: where the root is, how a
@@ -23,14 +23,14 @@ import (
 	"syscall"
 	"time"
 
-	logging "agentrepl/logging"
+	logging "zettel/logging"
 )
 
 // RootEnvironment names the profiles root override.
-const RootEnvironment = "AGENT_REPL_PROFILE_ROOT"
+const RootEnvironment = "ZETTEL_PROFILE_ROOT"
 
 // DefaultRoot is the profiles root under the user's home.
-const DefaultRoot = ".cache/agent-repl/profiles"
+const DefaultRoot = ".cache/zettel/profiles"
 
 // ActiveFile is the file under the root that names the open session.
 const ActiveFile = "active"

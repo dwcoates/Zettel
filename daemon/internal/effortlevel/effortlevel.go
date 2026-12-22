@@ -8,7 +8,7 @@ package effortlevel
 import (
 	"fmt"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // spellings is every named level and the vendor's word for it.

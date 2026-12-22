@@ -1,8 +1,8 @@
 package profiling
 
 import (
-	"agentrepl/logging/logsite"
 	"fmt"
+	"zettel/logging/logsite"
 )
 
 // Arm starts RUNTIME's runtime profiling the way every Go runtime does: it

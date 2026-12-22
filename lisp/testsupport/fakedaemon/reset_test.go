@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
 	"connectrpc.com/connect"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // /_fake/reset is what lets ONE fake daemon serve a whole suite: every test
@@ -19,7 +19,7 @@ func TestResetClearsTheRecordedCalls(t *testing.T) {
 	server, baseURL := newTestServer(t)
 	client := newTestClient(t, baseURL)
 	if _, err := client.DaemonHealth(context.Background(),
-		connect.NewRequest(&agentreplv1.DaemonHealthRequest{})); err != nil {
+		connect.NewRequest(&zettelv1.DaemonHealthRequest{})); err != nil {
 		t.Fatalf("DaemonHealth: %v", err)
 	}
 	server.awaitRecordedCalls("DaemonHealth", 1)
@@ -44,7 +44,7 @@ func TestResetReportsWhatItCleared(t *testing.T) {
 	server, baseURL := newTestServer(t)
 	client := newTestClient(t, baseURL)
 	if _, err := client.DaemonHealth(context.Background(),
-		connect.NewRequest(&agentreplv1.DaemonHealthRequest{})); err != nil {
+		connect.NewRequest(&zettelv1.DaemonHealthRequest{})); err != nil {
 		t.Fatalf("DaemonHealth: %v", err)
 	}
 	server.awaitRecordedCalls("DaemonHealth", 1)
@@ -74,7 +74,7 @@ func TestResetDropsAScriptedResponse(t *testing.T) {
 
 	// Assert: the default synthesis answers again, so the script is gone.
 	res, err := client.RegisterWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.RegisterWorkspaceRequest{Dir: "/tmp/ws"}))
+		connect.NewRequest(&zettelv1.RegisterWorkspaceRequest{Dir: "/tmp/ws"}))
 	if err != nil {
 		t.Fatalf("RegisterWorkspace: %v", err)
 	}

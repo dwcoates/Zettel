@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 func TestFocusReadsUnfocusedBeforeAnyStreamAttaches(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	logging "agentrepl/logging"
+	logging "zettel/logging"
 )
 
 const fixturePath = "../../../../proto/vocab/profile-session.json"
@@ -187,7 +187,7 @@ func TestRoot(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "the override wins", env: "/override", home: "/home/u", want: "/override"},
-		{name: "the default is under home", home: "/home/u", want: "/home/u/.cache/agent-repl/profiles"},
+		{name: "the default is under home", home: "/home/u", want: "/home/u/.cache/zettel/profiles"},
 		{name: "no home and no override is refused", wantErr: true},
 	}
 	for _, tt := range tests {

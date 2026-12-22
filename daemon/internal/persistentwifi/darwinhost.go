@@ -1,7 +1,6 @@
 package persistentwifi
 
 import (
-	"agentrepl/logging/hostpower"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,14 +12,15 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"zettel/logging/hostpower"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // darwinHost is macOS's Host: pmset for the power settings, the energy mode
 // and the display's sleep, networksetup and ipconfig for the Wi-Fi interface,
 // caffeinate to wake the display, mac-brightness to
-// undo an old dim, and agent-repl's Wi-Fi helper app for the scan. Every tool
+// undo an old dim, and Zettel's Wi-Fi helper app for the scan. Every tool
 // runs through the one injected Runner, by absolute path. It is free of a
 // build tag so its parsing and its argv are proven on every platform.
 type darwinHost struct {
@@ -198,7 +198,7 @@ func (h *darwinHost) Scan(ctx context.Context) (wifiScan, error) {
 func (h *darwinHost) runHelper(ctx context.Context, verb string, flags []string, answer any) (waitLost string, err error) {
 	h.mu.Lock()
 	h.scanSeq++
-	out := filepath.Join(h.scanDir, fmt.Sprintf("agent-repl-wifi-%s-%d-%d.json", verb, os.Getpid(), h.scanSeq))
+	out := filepath.Join(h.scanDir, fmt.Sprintf("zettel-wifi-%s-%d-%d.json", verb, os.Getpid(), h.scanSeq))
 	h.mu.Unlock()
 	if err := os.Remove(out); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", fmt.Errorf("the Wi-Fi helper's earlier answer at %s could not be removed: %w", out, err)
@@ -250,7 +250,7 @@ func (h *darwinHost) stopHelperLaunch(ctx context.Context, verb, out string) err
 // asks the owner for its Location Services permission, and the prompt waits
 // for the answer.
 func (h *darwinHost) AskScanPermission(ctx context.Context) (dlog.Context, error) {
-	out := filepath.Join(h.scanDir, fmt.Sprintf("agent-repl-wifi-authorize-%d.json", os.Getpid()))
+	out := filepath.Join(h.scanDir, fmt.Sprintf("zettel-wifi-authorize-%d.json", os.Getpid()))
 	fields := dlog.Context{"app": h.tools.WifiApp, "answer": out}
 	_, err := run(ctx, h.runner, helperLaunch(h.tools, helperLeftRunning, verbAuthorize, out)...)
 	return fields, err

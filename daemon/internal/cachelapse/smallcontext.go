@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strconv"
 
-	"agent-repld/internal/envc"
-	"agent-repld/internal/ids"
+	"zettel/internal/envc"
+	"zettel/internal/ids"
 )
 
 // A SMALL CONTEXT IS NOT KEPT WARM (owner request, 2026-11-26). A keep-alive
@@ -39,7 +39,7 @@ func (k *Keeper) smallContext(ws ids.WorkspaceID) (string, bool) {
 // production line would leave unkept, and their subject is the beat itself.
 // Its value is a token count, 0 meaning no context is small. Honored only
 // under the vendor guard, as every test-run seam is (IntervalFromEnv).
-const EnvTestSmallContext = "AGENT_REPL_TEST_SMALL_CONTEXT_TOKENS"
+const EnvTestSmallContext = "ZETTEL_TEST_SMALL_CONTEXT_TOKENS"
 
 // SmallContextFromEnv answers the largest context not kept warm in this
 // process: SmallContextTokens, or EnvTestSmallContext's value in a test run.

@@ -23,7 +23,7 @@
 # host, and the sidecar's re-read of the owner's whole corpus afterwards is
 # hours of work. A flag alone is too easy to reach by tab-completion or by
 # copying a line out of a document, so the intent is stated twice: the script
-# must be asked, and the environment must say AGENT_REPL_STORE_RESET=1.
+# must be asked, and the environment must say ZETTEL_STORE_RESET=1.
 
 set -euo pipefail
 
@@ -33,7 +33,7 @@ die()  { echo "[store-reset] $*" >&2; exit 1; }
 usage() {
     cat <<'EOF'
 Usage:
-  AGENT_REPL_STORE_RESET=1 bin/store-reset.sh [--keep-down]
+  ZETTEL_STORE_RESET=1 bin/store-reset.sh [--keep-down]
 
 Stops the sidecar and the store, removes events.db and its -wal/-shm
 siblings, then starts the store, waits for its socket, and starts the
@@ -41,18 +41,18 @@ sidecar.
 
   --keep-down   remove the database but leave both services stopped
 
-Refuses unless AGENT_REPL_STORE_RESET=1 is set in the environment.
+Refuses unless ZETTEL_STORE_RESET=1 is set in the environment.
 
 Honored environment:
-  AGENT_REPL_STORE_RESET   must be exactly 1, or the script refuses
+  ZETTEL_STORE_RESET   must be exactly 1, or the script refuses
   XDG_CACHE_HOME           locates the store directory (default ~/.cache)
-  AGENT_REPL_LAUNCHCTL     launchctl to drive on macOS (default: the one on PATH)
-  AGENT_REPL_SYSTEMCTL     systemctl to drive on Linux (default: the one on PATH)
-  AGENT_REPL_LAUNCH_AGENTS_DIR  where the installed plists live
+  ZETTEL_LAUNCHCTL     launchctl to drive on macOS (default: the one on PATH)
+  ZETTEL_SYSTEMCTL     systemctl to drive on Linux (default: the one on PATH)
+  ZETTEL_LAUNCH_AGENTS_DIR  where the installed plists live
                            (default ~/Library/LaunchAgents)
-  AGENT_REPL_SYSTEMD_USER_DIR   where the installed units live
+  ZETTEL_SYSTEMD_USER_DIR   where the installed units live
                            (default ~/.config/systemd/user)
-  AGENT_REPL_STORE_SOCK_MAX  seconds to wait for the socket (default 180)
+  ZETTEL_STORE_SOCK_MAX  seconds to wait for the socket (default 180)
 EOF
 }
 
@@ -66,24 +66,24 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-# THE GUARD IS AN EXACT MATCH, not "non-empty". `AGENT_REPL_STORE_RESET=0` and
-# `AGENT_REPL_STORE_RESET=no` are somebody saying no in the only two spellings
+# THE GUARD IS AN EXACT MATCH, not "non-empty". `ZETTEL_STORE_RESET=0` and
+# `ZETTEL_STORE_RESET=no` are somebody saying no in the only two spellings
 # they are likely to reach for, and a truthiness test would read both as yes.
-if [ "${AGENT_REPL_STORE_RESET:-}" != "1" ]; then
-    die "refusing: this deletes every stored record. Re-run with AGENT_REPL_STORE_RESET=1 to confirm."
+if [ "${ZETTEL_STORE_RESET:-}" != "1" ]; then
+    die "refusing: this deletes every stored record. Re-run with ZETTEL_STORE_RESET=1 to confirm."
 fi
 
 CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
-STORE_DIR="$CACHE_HOME/agent-repl/store"
+STORE_DIR="$CACHE_HOME/zettel/store"
 STORE_DB="$STORE_DIR/events.db"
-STORE_SOCK="$CACHE_HOME/agent-repl/sock/store.sock"
-STORE_LABEL="com.agentrepl.shim-store"
-SIDECAR_LABEL="com.agentrepl.shim-claude-sidecar"
-SOCK_MAX="${AGENT_REPL_STORE_SOCK_MAX:-180}"
+STORE_SOCK="$CACHE_HOME/zettel/sock/store.sock"
+STORE_LABEL="com.zettel.shim-store"
+SIDECAR_LABEL="com.zettel.shim-claude-sidecar"
+SOCK_MAX="${ZETTEL_STORE_SOCK_MAX:-180}"
 
 # THE SERVICE MANAGER IS DRIVEN THROUGH lib-service.sh: launchd on macOS,
-# `systemd --user' on Linux, each overridable (AGENT_REPL_LAUNCHCTL,
-# AGENT_REPL_SYSTEMCTL) so the hermetic harness substitutes its stub: reaching
+# `systemd --user' on Linux, each overridable (ZETTEL_LAUNCHCTL,
+# ZETTEL_SYSTEMCTL) so the hermetic harness substitutes its stub: reaching
 # the LIVE service manager from a test run is exactly what must never happen.
 # shellcheck source=lib-service.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-service.sh"

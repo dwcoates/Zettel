@@ -1,7 +1,6 @@
 package main
 
 import (
-	"agent-repld/integration/fakeshim/shimfacts"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -12,9 +11,10 @@ import (
 	"slices"
 	"sync"
 	"time"
+	"zettel/integration/fakeshim/shimfacts"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // writeCopy writes a stand-in pre-migration copy beside path, aged to at.

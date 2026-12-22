@@ -1,7 +1,6 @@
 package shimclient
 
 import (
-	"agent-repld/internal/tempdirs/tempdirstest"
 	"bufio"
 	"context"
 	"encoding/json"
@@ -16,17 +15,18 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"zettel/internal/tempdirs/tempdirstest"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 // The helper-process switches. A test spawns THIS test binary as the shim, so
 // the spawn contract can be asserted from inside the child.
 const (
-	helperModeEnv = "AGENT_REPL_SHIMCLIENT_HELPER"
-	helperExitEnv = "AGENT_REPL_SHIMCLIENT_HELPER_EXIT"
-	helperErrEnv  = "AGENT_REPL_SHIMCLIENT_HELPER_STDERR"
+	helperModeEnv = "ZETTEL_SHIMCLIENT_HELPER"
+	helperExitEnv = "ZETTEL_SHIMCLIENT_HELPER_EXIT"
+	helperErrEnv  = "ZETTEL_SHIMCLIENT_HELPER_STDERR"
 
 	// helperIdle records itself and then lives until it is signaled.
 	helperIdle = "idle"

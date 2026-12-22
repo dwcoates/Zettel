@@ -42,7 +42,7 @@ func TestARealSpawnOnlyResponseConvertsAndNamesTheDeferredAnnounce(t *testing.T)
 	opts := defaultSidecarOptions(t, fake.Socket, tree)
 	// The zero-unit record is BENIGN and now debug (a spawn announces at its
 	// result, not its call), so the reader must run at debug to persist it.
-	opts.ExtraEnv = []string{"AGENT_REPL_LOG_LEVEL=debug"}
+	opts.ExtraEnv = []string{"ZETTEL_LOG_LEVEL=debug"}
 
 	// The captured record is a SIDECHAIN line; the shape under test is the
 	// block list, so it is retargeted onto a main-agent transcript rather than

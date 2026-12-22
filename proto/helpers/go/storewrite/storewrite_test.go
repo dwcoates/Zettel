@@ -3,7 +3,7 @@ package storewrite
 import (
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 func interactive() *storev1.WriteClass {

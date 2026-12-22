@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // shape is a parsed text in a form a test can state: each block on its own
@@ -120,22 +120,22 @@ func TestParseRepairsAndShapesTrees(t *testing.T) {
 			text: lines(
 				"Response (✏️ changes made)",
 				"",
-				"1 🔕 Yes. I ran `agent-repld merge-queue unsubscribe` and this workspace is now unsubscribed from the doom merge queue",
+				"1 🔕 Yes. I ran `zettel merge-queue unsubscribe` and this workspace is now unsubscribed from the doom merge queue",
 				"└── 1.1 `merge-queue subscribe` turns the notices back on",
 				"",
 				"2 ℹ️ What you'll still be told",
 				"├── 2.1 You'll still get a report when a merge I request ends, landed or failed",
 				"│   └── 2.1.1 That report comes from the merge itself, not from the subscription",
-				"└── 2.2 You'll still get messages from the one-shot workspaces I created, such as `agent-repl-skill-reload`, when they report back",
+				"└── 2.2 You'll still get messages from the one-shot workspaces I created, such as `zettel-skill-reload`, when they report back",
 			),
 			want: lines("tree",
 				`  header "Response (✏️ changes made)"`,
-				"  1 🔕 ^- \"Yes. I ran `agent-repld merge-queue unsubscribe` and this workspace is now unsubscribed from the doom merge queue\"",
+				"  1 🔕 ^- \"Yes. I ran `zettel merge-queue unsubscribe` and this workspace is now unsubscribed from the doom merge queue\"",
 				"  1.1 ^0 \"`merge-queue subscribe` turns the notices back on\"",
 				`  2 ℹ️ ^- "What you'll still be told"`,
 				`  2.1 ^2 "You'll still get a report when a merge I request ends, landed or failed"`,
 				`  2.1.1 ^3 "That report comes from the merge itself, not from the subscription"`,
-				"  2.2 ^2 \"You'll still get messages from the one-shot workspaces I created, such as `agent-repl-skill-reload`, when they report back\"",
+				"  2.2 ^2 \"You'll still get messages from the one-shot workspaces I created, such as `zettel-skill-reload`, when they report back\"",
 				""),
 		},
 		{

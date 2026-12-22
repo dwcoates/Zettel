@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
+	"zettel/integration/grantedclock"
+	"zettel/integration/harness"
 )
 
 // A STAND-IN REPORTS WHAT A TEST WAITS FOR; THE TEST NEVER POLLS FOR IT (the
-// agent-repl-tests skill, "Synchronization: events, never time"). A stand-in
+// zettel-tests skill, "Synchronization: events, never time"). A stand-in
 // process that must tell its test something -- a child's pid -- writes it to
 // a FIFO the test reads: the read blocks until the write, so it is an event,
 // and the stand-in's exit ends it at once instead of a bound.

@@ -8,7 +8,7 @@
 
 > **Superseded — kept for its architecture survey, not its recommendation.**
 > Feed navigation now ships: `webapp/src/nav.ts` (the cycle), `output-nav.el`
-> (the elisp commands), bound in `agent-repl-input-mode-map`. Sections (a),
+> (the elisp commands), bound in `zettel-workspace-input-mode-map`. Sections (a),
 > (b) and (c) below still describe the architecture accurately. The verdict
 > in (d) does not: it recommends the stateless Approach B, and what shipped
 > is B's viewport seeding fused with C's cursor and highlight, because a
@@ -18,9 +18,9 @@
 > which is what makes C's bookkeeping cheap enough to be worth it: there is
 > nothing to invalidate, since a key that stops resolving IS the
 > invalidation. Cycling wraps at both ends, and open question 1 is settled
-> per-block-but-finals-only. `agentReplNavigate` shipped as designed here.
+> per-block-but-finals-only. `zettelNavigate` shipped as designed here.
 
-Assessment for adding keyboard-driven semantic navigation to the agent-repl
+Assessment for adding keyboard-driven semantic navigation to the Zettel
 output window: jump between user prompts, agent final responses, all agent
 responses, and pages, with keybindings driven from the input form.
 
@@ -30,32 +30,32 @@ The output window is **not an Emacs text buffer** — it is an xwidget WKWebView
 (`frontend.el`) hosting the vanilla-TS webapp, whose feed is DOM rendered by
 `FeedRenderer` (`webapp/src/render.ts`). Emacs cannot move point in it; the
 only Emacs→webview channel is JavaScript injection
-(`agent-repl--frontend-webview-execute-script`, `frontend.el:154`), with one
-existing precedent: the `agentReplParkAtTail` window-hook contract
+(`zettel-workspace--frontend-webview-execute-script`, `frontend.el:154`), with one
+existing precedent: the `zettelParkAtTail` window-hook contract
 (`frontend.el:167` ⇄ `webapp/src/host.ts:22`).
 
 **Recommendation (Approach B):** extend that exact contract. The renderer
 stamps a semantic `data-nav` attribute on each feed item; a new
-`webapp/src/nav.ts` plants a `window.agentReplNavigate(kind, dir, count)` hook
+`webapp/src/nav.ts` plants a `window.zettelNavigate(kind, dir, count)` hook
 that does a stateless, viewport-relative scan over those anchors and
 `scrollIntoView`s the target; a new elisp module `output-nav.el` defines 8
 interactive commands that build the JS call and inject it, bound in
-`agent-repl-input-mode-map` (primary, per "form input") and mirrored in
-`agent-repl-frontend-webview-mode-map`.
+`zettel-workspace-input-mode-map` (primary, per "form input") and mirrored in
+`zettel-workspace-frontend-webview-mode-map`.
 
 ## (a) Current rendering architecture
 
 ### The window itself
 
-- Buffer: `*agent-frontend-<ws>*` (`agent-repl-frontend-buffer-name-format`,
+- Buffer: `*agent-frontend-<ws>*` (`zettel-workspace-frontend-buffer-name-format`,
   `frontend.el:85`), an `xwidget-webkit-mode` buffer created by
-  `agent-repl--frontend-make-webview-buffer` (`frontend.el:141`) and stored on
+  `zettel-workspace--frontend-make-webview-buffer` (`frontend.el:141`) and stored on
   the workspace plist as `:frontend-buffer`.
-- Minor mode: `agent-repl-frontend-webview-mode` with keymap
-  `agent-repl-frontend-webview-mode-map` (`frontend.el:240–265`), currently
+- Minor mode: `zettel-workspace-frontend-webview-mode` with keymap
+  `zettel-workspace-frontend-webview-mode-map` (`frontend.el:240–265`), currently
   binding only the copy chords (`y`, `C-c`).
 - Panel layout: the webview is panel kind `:view`, the input form `:input`
-  (`window.el:60–95`); placement in `agent-repl--frontend-display-webview`
+  (`window.el:60–95`); placement in `zettel-workspace--frontend-display-webview`
   (`frontend.el:337`).
 - The webview URL carries `composer=0` (`frontend.el:443–452`): Emacs owns
   input; the webapp is output-only. Input is POSTed straight to the daemon
@@ -94,10 +94,10 @@ The load-bearing nuance: **"final" is derived at render time** by
   `render.ts:902`), edge-gated wheel routing (`scroll.ts:199`). No keyboard
   feed navigation and no per-message DOM `id`s (only `data-key`).
 - Emacs: exactly one reposition primitive — snap-to-tail via the
-  `agentReplParkAtTail` hook (`agent-repl--frontend-snap-webview-to-tail`,
+  `zettelParkAtTail` hook (`zettel-workspace--frontend-snap-webview-to-tail`,
   `frontend.el:183`), called on workspace switch (`panels.el:393`). A removed
   scroll-chords feature left the breadcrumb
-  `agent-repl--scroll-output-intercept-states` (`keybindings.el:674`).
+  `zettel-workspace--scroll-output-intercept-states` (`keybindings.el:674`).
 
 ## (b) Anchoring mechanism
 
@@ -129,18 +129,18 @@ before any live render).
 
 - **Commands** live in a new source module `output-nav.el` (one test file per
   module rule → `test-output-nav.el`). Each command resolves the active
-  workspace (`agent-repl--ws-current-name`, `workspace.el:977`), fetches its
+  workspace (`zettel-workspace--ws-current-name`, `workspace.el:977`), fetches its
   `:frontend-buffer`, and signals `user-error` when there is no live webview
   (an expected condition, not an invariant violation).
 - **Injection** funnels through the existing external-boundary wrapper
-  `agent-repl--frontend-webview-execute-script` (`frontend.el:154`), with the
-  same hook-guard script shape as `agent-repl--frontend-tail-script`
-  (`frontend.el:172`): `window.agentReplNavigate && window.agentReplNavigate(…);`
+  `zettel-workspace--frontend-webview-execute-script` (`frontend.el:154`), with the
+  same hook-guard script shape as `zettel-workspace--frontend-tail-script`
+  (`frontend.el:172`): `window.zettelNavigate && window.zettelNavigate(…);`
   — a mid-navigation webview with no hook yet is an expected no-op.
-- **Primary keymap** is the input form's `agent-repl-input-mode-map`
+- **Primary keymap** is the input form's `zettel-workspace-input-mode-map`
   (`input.el:107`), bound Doom-style via `map!` with `:ni` state prefixes
   exactly like the existing send/interrupt chords (`input.el:173–196`).
-- **Mirror keymap** is `agent-repl-frontend-webview-mode-map` plus its evil
+- **Mirror keymap** is `zettel-workspace-frontend-webview-mode-map` plus its evil
   auxiliary bindings, following the copy-selection pattern
   (`frontend.el:271–275`), so the same motions work when focus is on the
   webview panel.
@@ -164,7 +164,7 @@ anchor relative to `#feed.scrollTop`.
 ### B. Semantic `data-nav` attributes + stateless viewport scan (recommended)
 
 Same stateless scan, but over renderer-stamped `data-nav` wrapper attributes
-((b).3 above), planted as `window.agentReplNavigate` by an `installNavHook`
+((b).3 above), planted as `window.zettelNavigate` by an `installNavHook`
 mirroring `installHostTailHook` (`host.ts:35`).
 
 - Pro: explicit nav contract, decoupled from CSS, one attribute per wrapper.
@@ -204,25 +204,25 @@ is identical.
 ### Elisp (`output-nav.el`)
 
 ```elisp
-(defconst agent-repl-frontend-nav-hook "agentReplNavigate"
+(defconst zettel-frontend-nav-hook "zettelNavigate"
   "Webapp window global for feed navigation; must match NAV_HOOK in nav.ts.")
 
-(defun agent-repl--output-nav-script (kind direction count) …)   ; pure builder
-(defun agent-repl--output-navigate (kind direction count) …)      ; resolve ws → inject
+(defun zettel-workspace--output-nav-script (kind direction count) …)   ; pure builder
+(defun zettel-workspace--output-navigate (kind direction count) …)      ; resolve ws → inject
 
-(defun agent-repl-output-next-prompt (&optional count) (interactive "p") …)
-(defun agent-repl-output-prev-prompt (&optional count) (interactive "p") …)
-(defun agent-repl-output-next-final-response (&optional count) (interactive "p") …)
-(defun agent-repl-output-prev-final-response (&optional count) (interactive "p") …)
-(defun agent-repl-output-next-response (&optional count) (interactive "p") …)   ; final + intermediate
-(defun agent-repl-output-prev-response (&optional count) (interactive "p") …)
-(defun agent-repl-output-page-down (&optional count) (interactive "p") …)
-(defun agent-repl-output-page-up (&optional count) (interactive "p") …)
+(defun zettel-workspace-output-next-prompt (&optional count) (interactive "p") …)
+(defun zettel-output-prev-prompt (&optional count) (interactive "p") …)
+(defun zettel-output-next-final-response (&optional count) (interactive "p") …)
+(defun zettel-output-prev-final-response (&optional count) (interactive "p") …)
+(defun zettel-output-next-response (&optional count) (interactive "p") …)   ; final + intermediate
+(defun zettel-output-prev-response (&optional count) (interactive "p") …)
+(defun zettel-output-page-down (&optional count) (interactive "p") …)
+(defun zettel-output-page-up (&optional count) (interactive "p") …)
 ```
 
 `kind` ∈ `prompt | response | final | page`; `direction` ∈ `next | prev`;
 `count` is the raw prefix arg clamped to ≥ 1. Emitted script:
-`window.agentReplNavigate && window.agentReplNavigate('prompt','next',2);`.
+`window.zettelNavigate && window.zettelNavigate('prompt','next',2);`.
 
 ### Webapp (`webapp/src/nav.ts`)
 
@@ -232,7 +232,7 @@ export function anchorsFor(feed: HTMLElement, kind: NavKind): HTMLElement[];
 export function nextAnchor(tops: number[], viewportTop: number,
                            dir: 1 | -1, count: number, epsilonPx: number): number | null;
 export function navigate(feed: HTMLElement, kind: NavKind, dir: 1 | -1, count: number): void;
-export function installNavHook(feed: HTMLElement): void;  // plants window.agentReplNavigate
+export function installNavHook(feed: HTMLElement): void;  // plants window.zettelNavigate
 ```
 
 Anchor jump: `scrollIntoView({block:"start"})` (instant, like `parkAtTail` —
@@ -246,7 +246,7 @@ chips)` where it already stamps `data-key` (`render.ts:1057,1140`).
 
 ### Suggested keybindings
 
-Input form (`map! :map agent-repl-input-mode-map`, states `:ni`; all verified
+Input form (`map! :map zettel-workspace-input-mode-map`, states `:ni`; all verified
 unbound there today):
 
 | chord | motion |
@@ -259,7 +259,7 @@ unbound there today):
 `C-M-v`/`C-M-S-v` deliberately reuse Emacs's scroll-other-window idiom — the
 webview is "the other window" from the input form.
 
-Webview panel (`agent-repl-frontend-webview-mode-map` + evil normal aux, the
+Webview panel (`zettel-workspace-frontend-webview-mode-map` + evil normal aux, the
 copy-chord pattern): the same four chord pairs, plus vim-idiom brackets
 `[[` / `]]` (prompts), `[r` / `]r` (responses), `[f` / `]f` (finals), and
 `C-u` / `C-d` (paging).
@@ -270,7 +270,7 @@ Per the module rules (one test file per source module, one edge case per
 test):
 
 - **`test-output-nav.el`** (new; batch ert, mock
-  `agent-repl--frontend-webview-execute-script` via `cl-letf` per the
+  `zettel-workspace--frontend-webview-execute-script` via `cl-letf` per the
   external-boundary convention):
   - one test per command asserting the built script's `kind`/`direction`
     (8 tests);
@@ -299,7 +299,7 @@ test):
   - no `data-nav` on thinking/tool/permission/result items;
   - meta-only user turn gets no anchor.
 - **`webapp/test/host.test.ts`** (addition): nav hook constant matches the
-  elisp `agent-repl-frontend-nav-hook` string (the same one-contract test the
+  elisp `zettel-frontend-nav-hook` string (the same one-contract test the
   tail hook has).
 
 ## Edge cases and gotchas
@@ -324,4 +324,4 @@ test):
 2. Is a transient "you are here" highlight on the jumped-to anchor wanted
    (a small C-style add-on atop B)?
 3. Should the motions also get Doom leader bindings (e.g. under the existing
-   agent-repl `SPC` prefix), or are the two buffer-local maps enough?
+   Zettel `SPC` prefix), or are the two buffer-local maps enough?

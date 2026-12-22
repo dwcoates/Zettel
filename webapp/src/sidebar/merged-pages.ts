@@ -4,7 +4,7 @@
  *
  * A merged workspace is in no roster stream: the band's stream is a summary
  * (frontend.v1.RosterMergedSection), and its rows come ten at a time from
- * agentrepl.v1.ListMergedWorkspaces, most recently merged first, one
+ * zettel.v1.ListMergedWorkspaces, most recently merged first, one
  * repository's group at a time. This module holds the pages this page has
  * loaded, and loads and lets go of them as the reader moves:
  *
@@ -40,7 +40,7 @@
  * because it was asked for at the summary's token and answered another, never
  * by comparing the two.
  */
-import { ListMergedWorkspacesResponseSchema, type ListMergedWorkspacesResponse } from "../../../proto/gen/ts/agentrepl/v1/endpoint_list_merged_workspaces_pb";
+import { ListMergedWorkspacesResponseSchema, type ListMergedWorkspacesResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_list_merged_workspaces_pb";
 import type { RosterMergedRow } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import type { RepositoryRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { queryAll } from "../dom.js";

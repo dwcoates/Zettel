@@ -5,7 +5,7 @@ package convert
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 const agentResult = `{"agentId":"aef975b7bc3422d4b","agentType":"general-purpose","status":"completed",` +

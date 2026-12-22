@@ -250,7 +250,7 @@ import {
   toVendorPermissionMode,
 } from "./permission-gate.js";
 import { Measurements, MeasurementsCursor, processHeap, sampleEventLoop, withMeasurements, type Wait } from "./measurements.js";
-import { SEND_MESSAGE_TOOL } from "../sdk/agent-repl-hooks.js";
+import { SEND_MESSAGE_TOOL } from "../sdk/zettel-hooks.js";
 import { causeOfOrigin, MAIN_AGENT, UNSTATED_SUBAGENT_TYPE } from "./vendor-spend.js";
 import { spawnsSubagent } from "../convert/tools/registry.js";
 import { SessionPushes } from "./pushes.js";
@@ -3157,7 +3157,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * THE VENDOR STARTED A TURN ON ITS OWN, AND THE SHIM ADOPTS IT.
    *
    * The vendor runs turns no StartTurn asked for: a background subagent's
-   * hand-back arriving makes the main agent reply, and a background task's
+   * hand-back arriving makes the main Zettely, and a background task's
    * notification does the same. Such a turn used to run with no turn open
    * here, so its frames and its terminal carried no turn id, and every
    * consumer that tracks the running turn -- the daemon's session watcher,

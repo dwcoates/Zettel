@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 )
 
 func fixtureSites(t *testing.T) []Site {

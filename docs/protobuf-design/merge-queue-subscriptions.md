@@ -1,6 +1,6 @@
 # Merge queue subscriptions
 
-Any workspace can subscribe, through `/agent-repl-merge-queue`, to a merge queue's state
+Any workspace can subscribe, through `/zettel-merge-queue`, to a merge queue's state
 changes — one repository's queue or every repository's — at a level of detail
 it picks (every change; only when the queue advances; only when it depletes).
 Each subscribed change reaches the subscribing workspace's agent as a notice
@@ -29,7 +29,7 @@ selection round; each decision below records the reasoning a reviewer needs.
 
 ### 1. `UpdateMergeQueue` gains `subscribe` and `unsubscribe` arms
 
-- **What**: `agentrepl.v1.UpdateMergeQueueRequest.action` gains
+- **What**: `zettel.v1.UpdateMergeQueueRequest.action` gains
   `subscribe` (11) and `unsubscribe` (12), after master's racing arms (9, 10);
   `UpdateMergeQueueError.cause` gains `not_subscribed` (13). The detail is a
   oneof of three empty arms (`every_change`, `advances`, `depletes`).
@@ -173,7 +173,7 @@ selection round; each decision below records the reasoning a reviewer needs.
   `TestStoppingTheDaemonInsideAMergesTerminalStampsTheLandingWithNoFailedWrites`).
   Root cause: the loop's lifetime was tied to the serving context rather than
   to the last moment a queue write can happen. The loop now has its own
-  lifetime (`cmd/agent-repld/notices.go`), ended by the teardown step
+  lifetime (`cmd/zettel/notices.go`), ended by the teardown step
   `stop_merge_notices` right after `drain_merges`, and it delivers every
   pending change before it returns (a submission during teardown is held by
   the prompt queue for the successor, as an async merge's handback is). A

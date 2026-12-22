@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // This file is the merge's TEST GATE's pieces: the result, and the parse that

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { WatchTopbarResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_topbar_pb";
+import { WatchTopbarResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_topbar_pb";
 import { TopbarViewSchema, type TopbarView, TopbarAccountSignInRequestSchema } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { createControl } from "../../src/control.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
@@ -581,7 +581,7 @@ describe("the account cell", () => {
 });
 
 describe("the connectivity glyph's session dropdown", () => {
-  /** The view with agent-repl's session on its connectivity indicator. */
+  /** The view with Zettel's session on its connectivity indicator. */
   const withSession = (): TopbarView =>
     view({
       connectivity: create(TopbarViewSchema, {
@@ -594,14 +594,14 @@ describe("the connectivity glyph's session dropdown", () => {
       }).connectivity,
     });
 
-  it("opens agent-repl's session from the glyph, not the account options", () => {
+  it("opens zettel's session from the glyph, not the account options", () => {
     // ARRANGE
     const { host, tc } = topbarContext();
     host.append(drawTopbarView(withSession(), tc));
     // ACT
     host.querySelector(".topbar-connectivity")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     // ASSERT
-    expect(openPanel(host)?.getAttribute("data-reveal")).toBe("agent-repl-session");
+    expect(openPanel(host)?.getAttribute("data-reveal")).toBe("zettel-workspace-session");
   });
 
   it("still opens the account options from the label beside it", () => {

@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/resolve/topbar"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/resolve/topbar"
+	"zettel/internal/wsm"
 )
 
 const followedWS = ids.WorkspaceID("ws-followed")

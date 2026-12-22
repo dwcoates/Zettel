@@ -2,7 +2,7 @@
  * webapp-build — the build THIS PAGE IS RUNNING, read from its own shell.
  *
  * Every process reports its build when it connects (see
- * `proto/src/agentrepl/v1/endpoint_watch_web_workspace.proto`,
+ * `proto/src/zettel/v1/endpoint_watch_web_workspace.proto`,
  * `WatchWebWorkspaceRequest.webapp_build`), so the daemon can push
  * `reload_webapp` to exactly the webviews whose build differs from the one it
  * just built. The build is the CONTENT HASH Vite gives the entry bundle: the

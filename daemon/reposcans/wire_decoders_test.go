@@ -1,7 +1,7 @@
 package reposcans
 
 // EVERY EMACS DECODER REFUSES A FIELD IT DOES NOT LIST
-// (agent-repl-wire--check-keys in lisp/wire-*.el), so a field the daemon
+// (zettel-workspace-wire--check-keys in lisp/wire-*.el), so a field the daemon
 // starts sending that Emacs's list lacks drops the whole message it rides. On
 // 2026-10-29 the roster gained `cold_gates`, Emacs refused every roster that
 // carried one, and switching workspaces broke until the decoder was taught it.
@@ -24,15 +24,15 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 
 	// The daemon's API, which registers every package its messages import.
-	_ "agentrepl/proto/agentrepl/v1"
+	_ "zettel/proto/zettel/v1"
 )
 
 // checkKeys matches one key check with a literal message name and a literal
-// key list: (agent-repl-wire--check-keys "Name" OBJECT '(key ...)), or nil.
-var checkKeys = regexp.MustCompile(`\(agent-repl-wire--check-keys\s+"([^"]+)"\s+\S+\s+(?:'\(([^)]*)\)|nil\))`)
+// key list: (zettel-workspace-wire--check-keys "Name" OBJECT '(key ...)), or nil.
+var checkKeys = regexp.MustCompile(`\(zettel-workspace-wire--check-keys\s+"([^"]+)"\s+\S+\s+(?:'\(([^)]*)\)|nil\))`)
 
 // anyCheck matches every key check, literal or not.
-var anyCheck = regexp.MustCompile(`\(agent-repl-wire--check-keys\b`)
+var anyCheck = regexp.MustCompile(`\(zettel-workspace-wire--check-keys\b`)
 
 // computed are the key checks whose message name or key list is built in code,
 // so this test cannot read them: by file, how many. A new computed check fails
@@ -173,11 +173,11 @@ func TestEveryEmacsDecoderListsExactlyItsMessagesFields(t *testing.T) {
 }
 
 // rosterRowOwnKeys matches the literal list of RosterRow's own fields in
-// agent-repl-wire--roster-row-keys, and rosterRowArms the status arm table
+// zettel-workspace-wire--roster-row-keys, and rosterRowArms the status arm table
 // whose keys the list appends (wire-roster.el).
 var (
-	rosterRowOwnKeys = regexp.MustCompile(`\(defconst agent-repl-wire--roster-row-keys\s+\(append '\(([^)]*)\)\s+\(mapcar #'car agent-repl-wire-roster-row-status-arms\)\)`)
-	rosterRowArms    = regexp.MustCompile(`(?s)\(defconst agent-repl-wire-roster-row-status-arms\s+'\((.*?)\)\s+"`)
+	rosterRowOwnKeys = regexp.MustCompile(`\(defconst zettel-workspace-wire--roster-row-keys\s+\(append '\(([^)]*)\)\s+\(mapcar #'car zettel-workspace-wire-roster-row-status-arms\)\)`)
+	rosterRowArms    = regexp.MustCompile(`(?s)\(defconst zettel-workspace-wire-roster-row-status-arms\s+'\((.*?)\)\s+"`)
 	rosterRowArmKey  = regexp.MustCompile(`\((\w+)\s+:`)
 )
 
@@ -189,7 +189,7 @@ func rosterRowKeys(t *testing.T, source string) []string {
 	own := rosterRowOwnKeys.FindStringSubmatch(source)
 	arms := rosterRowArms.FindStringSubmatch(source)
 	if own == nil || arms == nil {
-		t.Fatalf("wire-roster.el no longer defines agent-repl-wire--roster-row-keys as a literal list appended to the status arms' keys; teach this test its new shape")
+		t.Fatalf("wire-roster.el no longer defines zettel-workspace-wire--roster-row-keys as a literal list appended to the status arms' keys; teach this test its new shape")
 	}
 	keys := strings.Fields(own[1])
 	for _, arm := range rosterRowArmKey.FindAllStringSubmatch(arms[1], -1) {
@@ -237,14 +237,14 @@ func TestRosterRowKeysReadsTheOwnFieldsAndEveryStatusArm(t *testing.T) {
 	}{
 		{
 			name: "own fields and arms, sorted",
-			source: `(defconst agent-repl-wire-roster-row-status-arms
+			source: `(defconst zettel-workspace-wire-roster-row-status-arms
   '((thinking :thinking decode-thinking)
     (vendorSilent :vendor-silent
                   decode-vendor-silent))
   "Arms.")
-(defconst agent-repl-wire--roster-row-keys
+(defconst zettel-workspace-wire--roster-row-keys
   (append '(workspace name)
-          (mapcar #'car agent-repl-wire-roster-row-status-arms))
+          (mapcar #'car zettel-workspace-wire-roster-row-status-arms))
   "Keys.")`,
 			want: []string{"name", "thinking", "vendorSilent", "workspace"},
 		},
@@ -266,8 +266,8 @@ func TestRosterRowKeysReadsTheOwnFieldsAndEveryStatusArm(t *testing.T) {
 // success holding a roster revision alone (wire-common.el), and
 // revisionSuccessCall each call of it with the message it decodes.
 var (
-	revisionSuccessKeys = regexp.MustCompile(`(?s)\(defun agent-repl-wire--decode-roster-revision-success .*?\(agent-repl-wire--check-keys message-name object '\(([^)]*)\)\)`)
-	revisionSuccessCall = regexp.MustCompile(`\(agent-repl-wire--decode-roster-revision-success\s+"([^"]+)"`)
+	revisionSuccessKeys = regexp.MustCompile(`(?s)\(defun zettel-workspace-wire--decode-roster-revision-success .*?\(zettel-workspace-wire--check-keys message-name object '\(([^)]*)\)\)`)
+	revisionSuccessCall = regexp.MustCompile(`\(zettel-workspace-wire--decode-roster-revision-success\s+"([^"]+)"`)
 )
 
 // TestEveryRosterRevisionSuccessHoldsThatFieldAlone compares the shared

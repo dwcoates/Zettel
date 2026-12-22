@@ -21,7 +21,7 @@ final class ClicksTests: XCTestCase {
     }
 
     func token(_ workspace: String = "ws1") -> Data {
-        try! Agentrepl_V1_DesktopBannerClickToken.with { $0.workspace.id = workspace; $0.workspace.dir = "/work/\(workspace)" }.serializedData()
+        try! Zettel_V1_DesktopBannerClickToken.with { $0.workspace.id = workspace; $0.workspace.dir = "/work/\(workspace)" }.serializedData()
     }
 
     func testAClickIsReportedToTheAdvertisedDaemon() async {

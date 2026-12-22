@@ -25,7 +25,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file shim/v1/endpoint_start_turn.proto.
  */
 export const file_shim_v1_endpoint_start_turn: GenFile = /*@__PURE__*/
-  fileDesc("CiFzaGltL3YxL2VuZHBvaW50X3N0YXJ0X3R1cm4ucHJvdG8SB3NoaW0udjEiiAMKEFN0YXJ0VHVyblJlcXVlc3QSJQoEdHVybhgBIAEoCzIXLmNvbnZlcnNhdGlvbi52MS5UdXJuSWQSJwoEc2FpZBgCIAEoCzIZLmNvbnZlcnNhdGlvbi52MS5Vc2VyU2FpZBItCgZvcmlnaW4YAyABKA4yHS5jb252ZXJzYXRpb24udjEuUHJvbXB0T3JpZ2luEjgKDWtub3duX3Rocm91Z2gYBSABKAsyHy5jb252ZXJzYXRpb24udjEuSGlzdG9yeVBvaW50ZXJIABIvCgl0YWlsX29ubHkYCCABKAsyGi5zaGltLnYxLlN0YXJ0VHVyblRhaWxPbmx5SAASGQoRam9pbl9ydW5uaW5nX3R1cm4YBiABKAgSGAoLdmVuZG9yX25vdGUYByABKAlIAYgBARIpCgdzZW50X2J5GAkgASgLMhguc2hpbS52MS5TdGFydFR1cm5TZW50QnlCCQoHb3BlbmluZ0IOCgxfdmVuZG9yX25vdGVKBAgEEAVSCXBhZ2Vfc2l6ZSKWAQoPU3RhcnRUdXJuU2VudEJ5EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIbCg53b3Jrc3BhY2VfbmFtZRgCIAEoCUgAiAEBEj0KD3Blcm1pc3Npb25fbW9kZRgDIAEoCzIkLmNvbnZlcnNhdGlvbi52MS5BZ2VudFBlcm1pc3Npb25Nb2RlQhEKD193b3Jrc3BhY2VfbmFtZSJ5ChFTdGFydFR1cm5SZXNwb25zZRIsCgdzdWNjZXNzGAEgASgLMhkuc2hpbS52MS5TdGFydFR1cm5TdWNjZXNzSAASLAoHZmFpbHVyZRgCIAEoCzIZLnNoaW0udjEuU3RhcnRUdXJuRmFpbHVyZUgAQggKBnJlc3VsdCJsChBTdGFydFR1cm5TdWNjZXNzEiwKBnByb21wdBgBIAEoCzIcLmNvbnZlcnNhdGlvbi52MS5BZ2VudFByb21wdBIqCgRwYWdlGAIgASgLMhwuY29udmVyc2F0aW9uLnYxLkhpc3RvcnlQYWdlIrIDChBTdGFydFR1cm5GYWlsdXJlEg4KBmRldGFpbBgBIAEoCRI+ChF0dXJuX2FscmVhZHlfb3BlbhgCIAEoCzIhLnNoaW0udjEuU3RhcnRUdXJuVHVybkFscmVhZHlPcGVuSAASMQoKbm9fc2Vzc2lvbhgDIAEoCzIbLnNoaW0udjEuU3RhcnRUdXJuTm9TZXNzaW9uSAASOQoOdmVuZG9yX3JlZnVzZWQYBCABKAsyHy5zaGltLnYxLlN0YXJ0VHVyblZlbmRvclJlZnVzZWRIABIxCgpxdWVyeV9kZWFkGAUgASgLMhsuc2hpbS52MS5TdGFydFR1cm5RdWVyeURlYWRIABItCghhc2tfb3BlbhgGIAEoCzIZLnNoaW0udjEuU3RhcnRUdXJuQXNrT3BlbkgAEjsKD3Byb21wdF9yZWNvcmRlZBgHIAEoCzIgLnNoaW0udjEuU3RhcnRUdXJuUHJvbXB0UmVjb3JkZWRIABI5Cg9ub190dXJuX3RvX2pvaW4YCCABKAsyHi5zaGltLnYxLlN0YXJ0VHVybk5vVHVyblRvSm9pbkgAQgYKBGtpbmQiGQoXU3RhcnRUdXJuUHJvbXB0UmVjb3JkZWQiFwoVU3RhcnRUdXJuTm9UdXJuVG9Kb2luIisKGFN0YXJ0VHVyblR1cm5BbHJlYWR5T3BlbkoECAEQAlIJa2VlcGFsaXZlIhQKElN0YXJ0VHVybk5vU2Vzc2lvbiIYChZTdGFydFR1cm5WZW5kb3JSZWZ1c2VkIhQKElN0YXJ0VHVyblF1ZXJ5RGVhZCISChBTdGFydFR1cm5Bc2tPcGVuIhMKEVN0YXJ0VHVyblRhaWxPbmx5QiBaHmFnZW50cmVwbC9wcm90by9zaGltL3YxO3NoaW12MWIGcHJvdG8z", [file_conversation_v1_history, file_conversation_v1_permission, file_conversation_v1_turn, file_conversation_v1_user, file_conversation_v1_prompt_origin]);
+  fileDesc("CiFzaGltL3YxL2VuZHBvaW50X3N0YXJ0X3R1cm4ucHJvdG8SB3NoaW0udjEiiAMKEFN0YXJ0VHVyblJlcXVlc3QSJQoEdHVybhgBIAEoCzIXLmNvbnZlcnNhdGlvbi52MS5UdXJuSWQSJwoEc2FpZBgCIAEoCzIZLmNvbnZlcnNhdGlvbi52MS5Vc2VyU2FpZBItCgZvcmlnaW4YAyABKA4yHS5jb252ZXJzYXRpb24udjEuUHJvbXB0T3JpZ2luEjgKDWtub3duX3Rocm91Z2gYBSABKAsyHy5jb252ZXJzYXRpb24udjEuSGlzdG9yeVBvaW50ZXJIABIvCgl0YWlsX29ubHkYCCABKAsyGi5zaGltLnYxLlN0YXJ0VHVyblRhaWxPbmx5SAASGQoRam9pbl9ydW5uaW5nX3R1cm4YBiABKAgSGAoLdmVuZG9yX25vdGUYByABKAlIAYgBARIpCgdzZW50X2J5GAkgASgLMhguc2hpbS52MS5TdGFydFR1cm5TZW50QnlCCQoHb3BlbmluZ0IOCgxfdmVuZG9yX25vdGVKBAgEEAVSCXBhZ2Vfc2l6ZSKWAQoPU3RhcnRUdXJuU2VudEJ5EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIbCg53b3Jrc3BhY2VfbmFtZRgCIAEoCUgAiAEBEj0KD3Blcm1pc3Npb25fbW9kZRgDIAEoCzIkLmNvbnZlcnNhdGlvbi52MS5BZ2VudFBlcm1pc3Npb25Nb2RlQhEKD193b3Jrc3BhY2VfbmFtZSJ5ChFTdGFydFR1cm5SZXNwb25zZRIsCgdzdWNjZXNzGAEgASgLMhkuc2hpbS52MS5TdGFydFR1cm5TdWNjZXNzSAASLAoHZmFpbHVyZRgCIAEoCzIZLnNoaW0udjEuU3RhcnRUdXJuRmFpbHVyZUgAQggKBnJlc3VsdCJsChBTdGFydFR1cm5TdWNjZXNzEiwKBnByb21wdBgBIAEoCzIcLmNvbnZlcnNhdGlvbi52MS5BZ2VudFByb21wdBIqCgRwYWdlGAIgASgLMhwuY29udmVyc2F0aW9uLnYxLkhpc3RvcnlQYWdlIrIDChBTdGFydFR1cm5GYWlsdXJlEg4KBmRldGFpbBgBIAEoCRI+ChF0dXJuX2FscmVhZHlfb3BlbhgCIAEoCzIhLnNoaW0udjEuU3RhcnRUdXJuVHVybkFscmVhZHlPcGVuSAASMQoKbm9fc2Vzc2lvbhgDIAEoCzIbLnNoaW0udjEuU3RhcnRUdXJuTm9TZXNzaW9uSAASOQoOdmVuZG9yX3JlZnVzZWQYBCABKAsyHy5zaGltLnYxLlN0YXJ0VHVyblZlbmRvclJlZnVzZWRIABIxCgpxdWVyeV9kZWFkGAUgASgLMhsuc2hpbS52MS5TdGFydFR1cm5RdWVyeURlYWRIABItCghhc2tfb3BlbhgGIAEoCzIZLnNoaW0udjEuU3RhcnRUdXJuQXNrT3BlbkgAEjsKD3Byb21wdF9yZWNvcmRlZBgHIAEoCzIgLnNoaW0udjEuU3RhcnRUdXJuUHJvbXB0UmVjb3JkZWRIABI5Cg9ub190dXJuX3RvX2pvaW4YCCABKAsyHi5zaGltLnYxLlN0YXJ0VHVybk5vVHVyblRvSm9pbkgAQgYKBGtpbmQiGQoXU3RhcnRUdXJuUHJvbXB0UmVjb3JkZWQiFwoVU3RhcnRUdXJuTm9UdXJuVG9Kb2luIisKGFN0YXJ0VHVyblR1cm5BbHJlYWR5T3BlbkoECAEQAlIJa2VlcGFsaXZlIhQKElN0YXJ0VHVybk5vU2Vzc2lvbiIYChZTdGFydFR1cm5WZW5kb3JSZWZ1c2VkIhQKElN0YXJ0VHVyblF1ZXJ5RGVhZCISChBTdGFydFR1cm5Bc2tPcGVuIhMKEVN0YXJ0VHVyblRhaWxPbmx5Qh1aG3pldHRlbC9wcm90by9zaGltL3YxO3NoaW12MWIGcHJvdG8z", [file_conversation_v1_history, file_conversation_v1_permission, file_conversation_v1_turn, file_conversation_v1_user, file_conversation_v1_prompt_origin]);
 
 /**
  * The prompt the daemon is handing over NOW. Nothing here is a queue entry:
@@ -157,14 +157,14 @@ export type StartTurnRequest = Message<"shim.v1.StartTurnRequest"> & {
   vendorNote?: string | undefined;
 
   /**
-   * THE WORKSPACE WHOSE AGENT SENT THIS PROMPT (agentrepl.v1
+   * THE WORKSPACE WHOSE AGENT SENT THIS PROMPT (zettel.v1
    * SubmitPromptRequest.sent_by). SET EXACTLY WHEN `origin` IS
    * PROMPT_ORIGIN_AGENT_SENT, and unset for every other origin; a request
    * breaking either half is refused as InvalidArgument.
    *
    * SUCH A PROMPT REACHES THE AGENT AS ANOTHER SESSION'S MESSAGE, not as words
    * the user typed: the shim delivers it in the vendor's own cross-session
-   * envelope, marked as a peer message from `agent-repl:<the sender's name>`
+   * envelope, marked as a peer message from `zettel:<the sender's name>`
    * and declaring the SENDER's permission class (`permission_mode`). The
    * prompt row still carries `said` exactly, under this request's id and
    * origin, as every prompt's does; the shim's transcript readers never draw
@@ -207,10 +207,10 @@ export type StartTurnSentBy = Message<"shim.v1.StartTurnSentBy"> & {
 
   /**
    * The sending workspace's name, as the roster names it: the address the
-   * agent reads (`agent-repl:<name>`) and the one it answers through
-   * `agent-repld workspace prompt`. UNSET when the daemon can no longer name
+   * agent reads (`zettel:<name>`) and the one it answers through
+   * `zettel workspace prompt`. UNSET when the daemon can no longer name
    * the sender (one forgotten since it sent), never a stand-in; the address
-   * is then `agent-repl:<workspace_id>`. Never empty when set.
+   * is then `zettel:<workspace_id>`. Never empty when set.
    *
    * @generated from field: optional string workspace_name = 2;
    */

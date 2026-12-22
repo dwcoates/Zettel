@@ -4,8 +4,8 @@ import (
 	"io"
 	"testing"
 
-	"agentrepl/shim-claude-sidecar/internal/logging"
-	"agentrepl/shim-claude-sidecar/internal/tail"
+	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/tail"
 )
 
 // ---- ruling R-S4: a w* spool is DECLARED residue, not a classification failure ----

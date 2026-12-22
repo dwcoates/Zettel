@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // TestEntryPointIsNoStore pins that the ENTRY POINT is answered no-store, which

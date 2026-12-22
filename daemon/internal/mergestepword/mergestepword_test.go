@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/resolve/footer"
+	"zettel/internal/resolve/footer"
 )
 
 func TestOfIsTheOwnersWordForEachStep(t *testing.T) {
@@ -81,7 +81,7 @@ func TestOfPanicsOnAStepOutsideTheTable(t *testing.T) {
 }
 
 // TestEveryQueueStepHasOneWord walks the footer's merge steps, as
-// TestEveryFooterMergeStepHasAWord does: every step a merge in agent-repl's
+// TestEveryFooterMergeStepHasAWord does: every step a merge in Zettel's
 // queue stands on has a one-word queue word, and only the GitHub merge
 // queue's step has none.
 func TestEveryQueueStepHasOneWord(t *testing.T) {

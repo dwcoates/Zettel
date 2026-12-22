@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"strings"
 
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"agent-repld/internal/dirpath"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dirpath"
+	"zettel/internal/dlog"
+	"zettel/internal/lifecycleconfig"
+	"zettel/internal/merge"
+	"zettel/internal/wsm"
 )
 
 // This file is a create's part in its repository's LIFECYCLE
@@ -37,12 +37,12 @@ const SlackOriginLabel = "Originating Slack thread"
 
 // ArmLifecycleConfigInvalid is a create into a repository whose lifecycle
 // config is unusable, so its creation stage cannot be read
-// (agentrepl.v1.CreateWorkspaceError.lifecycle_config_invalid). Its `path` and
+// (zettel.v1.CreateWorkspaceError.lifecycle_config_invalid). Its `path` and
 // `detail` fields name the file and why.
 const ArmLifecycleConfigInvalid = "lifecycle_config_invalid"
 
 // ArmCreationHookFailed is a create whose creation-stage hook failed
-// (agentrepl.v1.CreateWorkspaceError.creation_hook_failed). Its `path`,
+// (zettel.v1.CreateWorkspaceError.creation_hook_failed). Its `path`,
 // `detail` and `log_path` fields name the hook, how it failed, and its log.
 const ArmCreationHookFailed = "creation_hook_failed"
 

@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file resourcemanager/v1/endpoint_close_window.proto.
  */
 export const file_resourcemanager_v1_endpoint_close_window: GenFile = /*@__PURE__*/
-  fileDesc("Ci5yZXNvdXJjZW1hbmFnZXIvdjEvZW5kcG9pbnRfY2xvc2Vfd2luZG93LnByb3RvEhJyZXNvdXJjZW1hbmFnZXIudjEiJwoSQ2xvc2VXaW5kb3dSZXF1ZXN0EhEKCXdpbmRvd19pZBgBIAEoCSIVChNDbG9zZVdpbmRvd1Jlc3BvbnNlQjZaNGFnZW50cmVwbC9wcm90by9yZXNvdXJjZW1hbmFnZXIvdjE7cmVzb3VyY2VtYW5hZ2VydjFiBnByb3RvMw");
+  fileDesc("Ci5yZXNvdXJjZW1hbmFnZXIvdjEvZW5kcG9pbnRfY2xvc2Vfd2luZG93LnByb3RvEhJyZXNvdXJjZW1hbmFnZXIudjEiJwoSQ2xvc2VXaW5kb3dSZXF1ZXN0EhEKCXdpbmRvd19pZBgBIAEoCSIVChNDbG9zZVdpbmRvd1Jlc3BvbnNlQjNaMXpldHRlbC9wcm90by9yZXNvdXJjZW1hbmFnZXIvdjE7cmVzb3VyY2VtYW5hZ2VydjFiBnByb3RvMw");
 
 /**
  * @generated from message resourcemanager.v1.CloseWindowRequest

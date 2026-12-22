@@ -1,6 +1,6 @@
 /**
  * refusal — the ONE wording of the four refusal causes every per-workspace
- * agentrepl rpc can answer with.
+ * zettel rpc can answer with.
  *
  * LANDING 4 TYPED EVERY `<Rpc>Error`. Each endpoint owns its own cause oneof
  * and its own arm messages, but four of those arms say the same thing on every

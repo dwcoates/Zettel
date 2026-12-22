@@ -10,12 +10,12 @@
 package shimv1
 
 import (
-	v1 "agentrepl/proto/conversation/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
 )
 
 const (
@@ -375,7 +375,7 @@ const file_shim_v1_endpoint_stop_bash_proto_rawDesc = "" +
 	"\ralready_ended\x18\x03 \x01(\v2\x1d.shim.v1.StopBashAlreadyEndedH\x00R\falreadyEndedB\x06\n" +
 	"\x04kind\"\x15\n" +
 	"\x13StopBashUnknownWork\"\x16\n" +
-	"\x14StopBashAlreadyEndedB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"\x14StopBashAlreadyEndedB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_stop_bash_proto_rawDescOnce sync.Once

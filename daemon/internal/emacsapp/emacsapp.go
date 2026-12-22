@@ -16,8 +16,8 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"agent-repld/internal/reqmanifest"
-	shared "agentrepl/testrun/emacsapp"
+	"zettel/internal/reqmanifest"
+	shared "zettel/testrun/emacsapp"
 )
 
 // BinDir is the directory holding the configured Emacs app's executables

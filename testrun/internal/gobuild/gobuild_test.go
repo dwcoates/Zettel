@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/testtimes"
+	"zettel/testrun/internal/testtimes"
 )
 
 func write(t *testing.T, path, body string) {
@@ -36,8 +36,8 @@ func TestBinPathGivesEveryPackageItsOwnDirectory(t *testing.T) {
 		{"a", "/bin/a/_.test"},
 		{"a/b", "/bin/a/b/_.test"},
 		// Two packages whose binaries `go test -c -o DIR` would both name
-		// agent-repld.test.
-		{"cmd/agent-repld", "/bin/cmd/agent-repld/_.test"},
+		// zettel.test.
+		{"cmd/zettel", "/bin/cmd/zettel/_.test"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.rel, func(t *testing.T) {

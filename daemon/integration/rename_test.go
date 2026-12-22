@@ -10,13 +10,13 @@ import (
 	"strings"
 	"testing"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/integration/harness"
-	"agent-repld/internal/shimclient"
+	"zettel/integration/harness"
+	"zettel/internal/shimclient"
 )
 
-// runWorkspaceCLI runs `agent-repld workspace ARGS...` against D, answering
+// runWorkspaceCLI runs `zettel workspace ARGS...` against D, answering
 // its combined output and its error. The CLI under test is no workspace's
 // session, so it never inherits the workspace the test runner itself runs in:
 // a name resolves within its caller's repository, and a session naming a
@@ -33,7 +33,7 @@ func runWorkspaceCLI(t *testing.T, ctx context.Context, d *harness.Daemon, args 
 			cli.Env = append(cli.Env, kv)
 		}
 	}
-	cli.Env = append(cli.Env, "AGENT_REPL_STATE_DIR="+d.StateDir, "AGENT_REPL_FORBID_VENDOR_CALLS=1")
+	cli.Env = append(cli.Env, "ZETTEL_STATE_DIR="+d.StateDir, "ZETTEL_FORBID_VENDOR_CALLS=1")
 	out, err := cli.CombinedOutput()
 	return string(out), err
 }

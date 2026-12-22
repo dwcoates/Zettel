@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
-import { FinishWorkspaceResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_finish_workspace_pb";
+import { FinishWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
 import {
   FooterChildRowSchema,
   FooterExpandedSchema,
@@ -46,7 +46,7 @@ import {
 import { createStopControls } from "../../src/footer/stop.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { cascadedValue, inDocument, installStylesheet } from "../stylesheet.js";
-import type { ClientLogRecord } from "../../../proto/gen/ts/agentrepl/v1/endpoint_client_log_pb";
+import type { ClientLogRecord } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 
 const NOW = FOOTER_TEST_NOW;
 

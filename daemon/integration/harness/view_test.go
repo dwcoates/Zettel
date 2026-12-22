@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 
 	"connectrpc.com/connect"
 )
@@ -383,23 +383,23 @@ func TestALateRecordTheViewDeclaredIsNotReported(t *testing.T) {
 // summary set into summaries when it is non-nil; every other call is
 // unexpected.
 type registeringClient struct {
-	agentreplv1connect.AgentReplClient
+	zettelv1connect.ZettelClient
 	ref       *workspacev1.WorkspaceRef
-	summaries *[]*agentreplv1.SetWorkspaceSummaryRequest
+	summaries *[]*zettelv1.SetWorkspaceSummaryRequest
 }
 
-func (c registeringClient) SetWorkspaceSummary(_ context.Context, req *connect.Request[agentreplv1.SetWorkspaceSummaryRequest]) (*connect.Response[agentreplv1.SetWorkspaceSummaryResponse], error) {
+func (c registeringClient) SetWorkspaceSummary(_ context.Context, req *connect.Request[zettelv1.SetWorkspaceSummaryRequest]) (*connect.Response[zettelv1.SetWorkspaceSummaryResponse], error) {
 	if c.summaries != nil {
 		*c.summaries = append(*c.summaries, req.Msg)
 	}
-	return connect.NewResponse(&agentreplv1.SetWorkspaceSummaryResponse{
-		Result: &agentreplv1.SetWorkspaceSummaryResponse_Success{Success: &agentreplv1.SetWorkspaceSummarySuccess{}},
+	return connect.NewResponse(&zettelv1.SetWorkspaceSummaryResponse{
+		Result: &zettelv1.SetWorkspaceSummaryResponse_Success{Success: &zettelv1.SetWorkspaceSummarySuccess{}},
 	}), nil
 }
 
-func (c registeringClient) RegisterWorkspace(context.Context, *connect.Request[agentreplv1.RegisterWorkspaceRequest]) (*connect.Response[agentreplv1.RegisterWorkspaceResponse], error) {
-	return connect.NewResponse(&agentreplv1.RegisterWorkspaceResponse{
-		Result: &agentreplv1.RegisterWorkspaceResponse_Success{Success: &agentreplv1.RegisterWorkspaceSuccess{Workspace: c.ref}},
+func (c registeringClient) RegisterWorkspace(context.Context, *connect.Request[zettelv1.RegisterWorkspaceRequest]) (*connect.Response[zettelv1.RegisterWorkspaceResponse], error) {
+	return connect.NewResponse(&zettelv1.RegisterWorkspaceResponse{
+		Result: &zettelv1.RegisterWorkspaceResponse_Success{Success: &zettelv1.RegisterWorkspaceSuccess{Workspace: c.ref}},
 	}), nil
 }
 
@@ -453,7 +453,7 @@ func TestRegisterStatesTheSeededSummary(t *testing.T) {
 			// Arrange
 			owner := newOwnerForViews(t, t)
 			dir := t.TempDir()
-			var set []*agentreplv1.SetWorkspaceSummaryRequest
+			var set []*zettelv1.SetWorkspaceSummaryRequest
 			owner.client = registeringClient{ref: &workspacev1.WorkspaceRef{Id: "w1", Dir: dir}, summaries: &set}
 
 			// Act
@@ -577,29 +577,29 @@ type retiringClient struct {
 	registeringClient
 	refs  map[string]*workspacev1.WorkspaceRef
 	calls *[]string
-	kill  func(id string) (*agentreplv1.KillWorkspaceResponse, error)
+	kill  func(id string) (*zettelv1.KillWorkspaceResponse, error)
 	// forgets scripts ForgetRepository's answers by the path it names, a
 	// success once a path's script is spent.
-	forgets map[string][]*agentreplv1.ForgetRepositoryResponse
+	forgets map[string][]*zettelv1.ForgetRepositoryResponse
 	// evict answers UpdateMergeQueue's eviction, a success when nil.
-	evict *agentreplv1.UpdateMergeQueueResponse
+	evict *zettelv1.UpdateMergeQueueResponse
 	// found answers FindWorkspaces.
-	found []*agentreplv1.FoundWorkspace
+	found []*zettelv1.FoundWorkspace
 }
 
-func (c retiringClient) FindWorkspaces(context.Context, *connect.Request[agentreplv1.FindWorkspacesRequest]) (*connect.Response[agentreplv1.FindWorkspacesResponse], error) {
+func (c retiringClient) FindWorkspaces(context.Context, *connect.Request[zettelv1.FindWorkspacesRequest]) (*connect.Response[zettelv1.FindWorkspacesResponse], error) {
 	*c.calls = append(*c.calls, "find")
-	return connect.NewResponse(&agentreplv1.FindWorkspacesResponse{Result: &agentreplv1.FindWorkspacesResponse_Success{Success: &agentreplv1.FindWorkspacesSuccess{
-		Extent: &agentreplv1.FindWorkspacesSuccess_Complete{Complete: &agentreplv1.FindWorkspacesSuccessComplete{Workspaces: c.found}}}}}), nil
+	return connect.NewResponse(&zettelv1.FindWorkspacesResponse{Result: &zettelv1.FindWorkspacesResponse_Success{Success: &zettelv1.FindWorkspacesSuccess{
+		Extent: &zettelv1.FindWorkspacesSuccess_Complete{Complete: &zettelv1.FindWorkspacesSuccessComplete{Workspaces: c.found}}}}}), nil
 }
 
-func (c retiringClient) RegisterWorkspace(_ context.Context, req *connect.Request[agentreplv1.RegisterWorkspaceRequest]) (*connect.Response[agentreplv1.RegisterWorkspaceResponse], error) {
-	return connect.NewResponse(&agentreplv1.RegisterWorkspaceResponse{
-		Result: &agentreplv1.RegisterWorkspaceResponse_Success{Success: &agentreplv1.RegisterWorkspaceSuccess{Workspace: c.refs[req.Msg.GetDir()]}},
+func (c retiringClient) RegisterWorkspace(_ context.Context, req *connect.Request[zettelv1.RegisterWorkspaceRequest]) (*connect.Response[zettelv1.RegisterWorkspaceResponse], error) {
+	return connect.NewResponse(&zettelv1.RegisterWorkspaceResponse{
+		Result: &zettelv1.RegisterWorkspaceResponse_Success{Success: &zettelv1.RegisterWorkspaceSuccess{Workspace: c.refs[req.Msg.GetDir()]}},
 	}), nil
 }
 
-func (c retiringClient) KillWorkspace(_ context.Context, req *connect.Request[agentreplv1.KillWorkspaceRequest]) (*connect.Response[agentreplv1.KillWorkspaceResponse], error) {
+func (c retiringClient) KillWorkspace(_ context.Context, req *connect.Request[zettelv1.KillWorkspaceRequest]) (*connect.Response[zettelv1.KillWorkspaceResponse], error) {
 	id := req.Msg.GetWorkspace().GetId()
 	*c.calls = append(*c.calls, "kill "+id)
 	if c.kill != nil {
@@ -609,49 +609,49 @@ func (c retiringClient) KillWorkspace(_ context.Context, req *connect.Request[ag
 		}
 		return connect.NewResponse(resp), nil
 	}
-	return connect.NewResponse(&agentreplv1.KillWorkspaceResponse{Result: &agentreplv1.KillWorkspaceResponse_Success{Success: &agentreplv1.KillWorkspaceSuccess{}}}), nil
+	return connect.NewResponse(&zettelv1.KillWorkspaceResponse{Result: &zettelv1.KillWorkspaceResponse_Success{Success: &zettelv1.KillWorkspaceSuccess{}}}), nil
 }
 
-func (c retiringClient) ForgetRepository(_ context.Context, req *connect.Request[agentreplv1.ForgetRepositoryRequest]) (*connect.Response[agentreplv1.ForgetRepositoryResponse], error) {
+func (c retiringClient) ForgetRepository(_ context.Context, req *connect.Request[zettelv1.ForgetRepositoryRequest]) (*connect.Response[zettelv1.ForgetRepositoryResponse], error) {
 	path := req.Msg.GetContaining().GetPath()
 	*c.calls = append(*c.calls, "forget "+path)
 	if script := c.forgets[path]; len(script) > 0 {
 		c.forgets[path] = script[1:]
 		return connect.NewResponse(script[0]), nil
 	}
-	return connect.NewResponse(&agentreplv1.ForgetRepositoryResponse{Result: &agentreplv1.ForgetRepositoryResponse_Success{Success: &agentreplv1.ForgetRepositorySuccess{}}}), nil
+	return connect.NewResponse(&zettelv1.ForgetRepositoryResponse{Result: &zettelv1.ForgetRepositoryResponse_Success{Success: &zettelv1.ForgetRepositorySuccess{}}}), nil
 }
 
-func (c retiringClient) UpdateMergeQueue(_ context.Context, req *connect.Request[agentreplv1.UpdateMergeQueueRequest]) (*connect.Response[agentreplv1.UpdateMergeQueueResponse], error) {
+func (c retiringClient) UpdateMergeQueue(_ context.Context, req *connect.Request[zettelv1.UpdateMergeQueueRequest]) (*connect.Response[zettelv1.UpdateMergeQueueResponse], error) {
 	*c.calls = append(*c.calls, "evict "+req.Msg.GetEvict().GetWorkspace().GetId())
 	if c.evict != nil {
 		return connect.NewResponse(c.evict), nil
 	}
-	return connect.NewResponse(&agentreplv1.UpdateMergeQueueResponse{Result: &agentreplv1.UpdateMergeQueueResponse_Success{Success: &agentreplv1.UpdateMergeQueueSuccess{}}}), nil
+	return connect.NewResponse(&zettelv1.UpdateMergeQueueResponse{Result: &zettelv1.UpdateMergeQueueResponse_Success{Success: &zettelv1.UpdateMergeQueueSuccess{}}}), nil
 }
 
-func forgetError(e *agentreplv1.ForgetRepositoryError) *agentreplv1.ForgetRepositoryResponse {
-	return &agentreplv1.ForgetRepositoryResponse{Result: &agentreplv1.ForgetRepositoryResponse_Error{Error: e}}
+func forgetError(e *zettelv1.ForgetRepositoryError) *zettelv1.ForgetRepositoryResponse {
+	return &zettelv1.ForgetRepositoryResponse{Result: &zettelv1.ForgetRepositoryResponse_Error{Error: e}}
 }
 
 // mergePendingOf is ForgetRepository's merge_pending refusal naming WS.
-func mergePendingOf(ws string) *agentreplv1.ForgetRepositoryResponse {
-	return forgetError(&agentreplv1.ForgetRepositoryError{Cause: &agentreplv1.ForgetRepositoryError_MergePending{
-		MergePending: &agentreplv1.ForgetRepositoryMergePending{Workspace: &workspacev1.WorkspaceRef{Id: ws}}}})
+func mergePendingOf(ws string) *zettelv1.ForgetRepositoryResponse {
+	return forgetError(&zettelv1.ForgetRepositoryError{Cause: &zettelv1.ForgetRepositoryError_MergePending{
+		MergePending: &zettelv1.ForgetRepositoryMergePending{Workspace: &workspacev1.WorkspaceRef{Id: ws}}}})
 }
 
 func TestAViewRetiresItsWorkspacesWhenItsTestEnds(t *testing.T) {
 	const repo, other = "/r/repo", "/r/other"
-	inRepo := func(id, repo string) *agentreplv1.FoundWorkspace {
-		return &agentreplv1.FoundWorkspace{Workspace: &workspacev1.WorkspaceRef{Id: id}, Repository: &workspacev1.RepositoryRef{Dir: repo}}
+	inRepo := func(id, repo string) *zettelv1.FoundWorkspace {
+		return &zettelv1.FoundWorkspace{Workspace: &workspacev1.WorkspaceRef{Id: id}, Repository: &workspacev1.RepositoryRef{Dir: repo}}
 	}
-	oneRepository := []*agentreplv1.FoundWorkspace{inRepo("w1", repo), inRepo("w2", repo)}
+	oneRepository := []*zettelv1.FoundWorkspace{inRepo("w1", repo), inRepo("w2", repo)}
 	cases := []struct {
 		name      string
-		kill      func(id string) (*agentreplv1.KillWorkspaceResponse, error)
-		forgets   map[string][]*agentreplv1.ForgetRepositoryResponse
-		evict     *agentreplv1.UpdateMergeQueueResponse
-		found     []*agentreplv1.FoundWorkspace
+		kill      func(id string) (*zettelv1.KillWorkspaceResponse, error)
+		forgets   map[string][]*zettelv1.ForgetRepositoryResponse
+		evict     *zettelv1.UpdateMergeQueueResponse
+		found     []*zettelv1.FoundWorkspace
 		wantCalls []string
 		wantFail  string
 	}{
@@ -662,59 +662,59 @@ func TestAViewRetiresItsWorkspacesWhenItsTestEnds(t *testing.T) {
 		},
 		{
 			name:      "each repository of the slice is forgotten in the slice's order",
-			found:     []*agentreplv1.FoundWorkspace{inRepo("w2", other), inRepo("w1", repo)},
+			found:     []*zettelv1.FoundWorkspace{inRepo("w2", other), inRepo("w1", repo)},
 			wantCalls: []string{"find", "kill w2", "kill w1", "forget " + repo, "forget " + other},
 		},
 		{
 			name: "a workspace the test already removed is passed over and names no repository",
-			kill: func(id string) (*agentreplv1.KillWorkspaceResponse, error) {
-				return &agentreplv1.KillWorkspaceResponse{Result: &agentreplv1.KillWorkspaceResponse_Error{Error: &agentreplv1.KillWorkspaceError{
-					Cause: &agentreplv1.KillWorkspaceError_UnknownWorkspace{UnknownWorkspace: &agentreplv1.KillWorkspaceUnknownWorkspace{}}}}}, nil
+			kill: func(id string) (*zettelv1.KillWorkspaceResponse, error) {
+				return &zettelv1.KillWorkspaceResponse{Result: &zettelv1.KillWorkspaceResponse_Error{Error: &zettelv1.KillWorkspaceError{
+					Cause: &zettelv1.KillWorkspaceError_UnknownWorkspace{UnknownWorkspace: &zettelv1.KillWorkspaceUnknownWorkspace{}}}}}, nil
 			},
 			wantCalls: []string{"find", "kill w2", "kill w1"},
 		},
 		{
 			name:  "a repository already gone is what the retirement wants",
 			found: oneRepository,
-			forgets: map[string][]*agentreplv1.ForgetRepositoryResponse{repo: {forgetError(&agentreplv1.ForgetRepositoryError{
-				Cause: &agentreplv1.ForgetRepositoryError_UnknownRepository{UnknownRepository: &agentreplv1.ForgetRepositoryUnknownRepository{}}})}},
+			forgets: map[string][]*zettelv1.ForgetRepositoryResponse{repo: {forgetError(&zettelv1.ForgetRepositoryError{
+				Cause: &zettelv1.ForgetRepositoryError_UnknownRepository{UnknownRepository: &zettelv1.ForgetRepositoryUnknownRepository{}}})}},
 			wantCalls: []string{"find", "kill w2", "kill w1", "forget " + repo},
 		},
 		{
 			name:      "a pending merge is evicted and the repository forgotten again",
 			found:     oneRepository,
-			forgets:   map[string][]*agentreplv1.ForgetRepositoryResponse{repo: {mergePendingOf("w2")}},
+			forgets:   map[string][]*zettelv1.ForgetRepositoryResponse{repo: {mergePendingOf("w2")}},
 			wantCalls: []string{"find", "kill w2", "kill w1", "forget " + repo, "evict w2", "forget " + repo},
 		},
 		{
 			name:      "a merge still pending after the eviction fails the test",
 			found:     oneRepository,
-			forgets:   map[string][]*agentreplv1.ForgetRepositoryResponse{repo: {mergePendingOf("w2"), mergePendingOf("w2")}},
+			forgets:   map[string][]*zettelv1.ForgetRepositoryResponse{repo: {mergePendingOf("w2"), mergePendingOf("w2")}},
 			wantCalls: []string{"find", "kill w2", "kill w1", "forget " + repo, "evict w2", "forget " + repo},
 			wantFail:  "ForgetRepository = error:{merge_pending",
 		},
 		{
 			name:    "a refused eviction fails the test and forgets nothing more",
 			found:   oneRepository,
-			forgets: map[string][]*agentreplv1.ForgetRepositoryResponse{repo: {mergePendingOf("w2")}},
-			evict: &agentreplv1.UpdateMergeQueueResponse{Result: &agentreplv1.UpdateMergeQueueResponse_Error{Error: &agentreplv1.UpdateMergeQueueError{
-				Cause: &agentreplv1.UpdateMergeQueueError_NoSuchQueuedMerge{NoSuchQueuedMerge: &agentreplv1.UpdateMergeQueueNoSuchQueuedMerge{}}}}},
+			forgets: map[string][]*zettelv1.ForgetRepositoryResponse{repo: {mergePendingOf("w2")}},
+			evict: &zettelv1.UpdateMergeQueueResponse{Result: &zettelv1.UpdateMergeQueueResponse_Error{Error: &zettelv1.UpdateMergeQueueError{
+				Cause: &zettelv1.UpdateMergeQueueError_NoSuchQueuedMerge{NoSuchQueuedMerge: &zettelv1.UpdateMergeQueueNoSuchQueuedMerge{}}}}},
 			wantCalls: []string{"find", "kill w2", "kill w1", "forget " + repo, "evict w2"},
 			wantFail:  "retire the repository " + repo + " from the shared daemon: evict",
 		},
 		{
 			name:  "a refused kill fails the test and the repository is still forgotten",
 			found: oneRepository,
-			kill: func(id string) (*agentreplv1.KillWorkspaceResponse, error) {
-				return &agentreplv1.KillWorkspaceResponse{Result: &agentreplv1.KillWorkspaceResponse_Error{Error: &agentreplv1.KillWorkspaceError{
-					Cause: &agentreplv1.KillWorkspaceError_TransferringAway{TransferringAway: &agentreplv1.KillWorkspaceTransferringAway{}}}}}, nil
+			kill: func(id string) (*zettelv1.KillWorkspaceResponse, error) {
+				return &zettelv1.KillWorkspaceResponse{Result: &zettelv1.KillWorkspaceResponse_Error{Error: &zettelv1.KillWorkspaceError{
+					Cause: &zettelv1.KillWorkspaceError_TransferringAway{TransferringAway: &zettelv1.KillWorkspaceTransferringAway{}}}}}, nil
 			},
 			wantCalls: []string{"find", "kill w2", "kill w1", "forget " + repo},
 			wantFail:  "KillWorkspace = error:{transferring_away",
 		},
 		{
 			name: "a kill that cannot be asked fails the test",
-			kill: func(string) (*agentreplv1.KillWorkspaceResponse, error) {
+			kill: func(string) (*zettelv1.KillWorkspaceResponse, error) {
 				return nil, errors.New("connection refused")
 			},
 			wantCalls: []string{"find", "kill w2", "kill w1"},
@@ -723,8 +723,8 @@ func TestAViewRetiresItsWorkspacesWhenItsTestEnds(t *testing.T) {
 		{
 			name:  "a refused forget fails the test",
 			found: oneRepository,
-			forgets: map[string][]*agentreplv1.ForgetRepositoryResponse{repo: {forgetError(&agentreplv1.ForgetRepositoryError{
-				Cause: &agentreplv1.ForgetRepositoryError_TransferringAway{TransferringAway: &agentreplv1.ForgetRepositoryTransferringAway{}}})}},
+			forgets: map[string][]*zettelv1.ForgetRepositoryResponse{repo: {forgetError(&zettelv1.ForgetRepositoryError{
+				Cause: &zettelv1.ForgetRepositoryError_TransferringAway{TransferringAway: &zettelv1.ForgetRepositoryTransferringAway{}}})}},
 			wantCalls: []string{"find", "kill w2", "kill w1", "forget " + repo},
 			wantFail:  "ForgetRepository = error:{transferring_away",
 		},
@@ -768,13 +768,13 @@ type barrierClient struct {
 	asked *[][]string
 }
 
-func (c barrierClient) AwaitIdle(_ context.Context, req *connect.Request[agentreplv1.AwaitIdleRequest]) (*connect.Response[agentreplv1.AwaitIdleResponse], error) {
+func (c barrierClient) AwaitIdle(_ context.Context, req *connect.Request[zettelv1.AwaitIdleRequest]) (*connect.Response[zettelv1.AwaitIdleResponse], error) {
 	var ids []string
 	for _, ws := range req.Msg.GetWorkspaces() {
 		ids = append(ids, ws.GetId())
 	}
 	*c.asked = append(*c.asked, ids)
-	return connect.NewResponse(&agentreplv1.AwaitIdleResponse{Result: &agentreplv1.AwaitIdleResponse_Success{Success: &agentreplv1.AwaitIdleSuccess{}}}), nil
+	return connect.NewResponse(&zettelv1.AwaitIdleResponse{Result: &zettelv1.AwaitIdleResponse_Success{Success: &zettelv1.AwaitIdleSuccess{}}}), nil
 }
 
 func TestTheBarrierAsksAboutAViewsOwnWorkspacesOnly(t *testing.T) {
@@ -806,8 +806,8 @@ func TestTheBarrierAsksAboutAViewsOwnWorkspacesOnly(t *testing.T) {
 func TestRepositoriesOfTheSlice(t *testing.T) {
 	// Every directory is a plain path no symlink resolves, so canonicalDir
 	// answers it as given.
-	found := func(id, repo string) *agentreplv1.FoundWorkspace {
-		return &agentreplv1.FoundWorkspace{
+	found := func(id, repo string) *zettelv1.FoundWorkspace {
+		return &zettelv1.FoundWorkspace{
 			Workspace:  &workspacev1.WorkspaceRef{Id: id},
 			Repository: &workspacev1.RepositoryRef{Dir: repo},
 		}
@@ -815,37 +815,37 @@ func TestRepositoriesOfTheSlice(t *testing.T) {
 	ref := func(id string) *workspacev1.WorkspaceRef { return &workspacev1.WorkspaceRef{Id: id} }
 	cases := []struct {
 		name  string
-		found []*agentreplv1.FoundWorkspace
+		found []*zettelv1.FoundWorkspace
 		slice []*workspacev1.WorkspaceRef
 		want  []string
 	}{
 		{
 			name:  "a slice's workspace names its repository",
-			found: []*agentreplv1.FoundWorkspace{found("linked", "/r/a")},
+			found: []*zettelv1.FoundWorkspace{found("linked", "/r/a")},
 			slice: []*workspacev1.WorkspaceRef{ref("linked")},
 			want:  []string{"/r/a"},
 		},
 		{
 			name:  "two workspaces of one repository name it once",
-			found: []*agentreplv1.FoundWorkspace{found("one", "/r/a"), found("two", "/r/a")},
+			found: []*zettelv1.FoundWorkspace{found("one", "/r/a"), found("two", "/r/a")},
 			slice: []*workspacev1.WorkspaceRef{ref("one"), ref("two")},
 			want:  []string{"/r/a"},
 		},
 		{
 			name:  "repositories come in the slice's order",
-			found: []*agentreplv1.FoundWorkspace{found("one", "/r/a"), found("two", "/r/b")},
+			found: []*zettelv1.FoundWorkspace{found("one", "/r/a"), found("two", "/r/b")},
 			slice: []*workspacev1.WorkspaceRef{ref("two"), ref("one")},
 			want:  []string{"/r/b", "/r/a"},
 		},
 		{
 			name:  "a workspace outside the slice names nothing",
-			found: []*agentreplv1.FoundWorkspace{found("other", "/r/b"), found("linked", "/r/a")},
+			found: []*zettelv1.FoundWorkspace{found("other", "/r/b"), found("linked", "/r/a")},
 			slice: []*workspacev1.WorkspaceRef{ref("linked")},
 			want:  []string{"/r/a"},
 		},
 		{
 			name:  "a slice's workspace the daemon no longer holds names nothing",
-			found: []*agentreplv1.FoundWorkspace{found("linked", "/r/a")},
+			found: []*zettelv1.FoundWorkspace{found("linked", "/r/a")},
 			slice: []*workspacev1.WorkspaceRef{ref("gone"), ref("linked")},
 			want:  []string{"/r/a"},
 		},
@@ -866,12 +866,12 @@ func TestRepositoriesOfTheSlice(t *testing.T) {
 // findingClient answers FindWorkspaces with resp or err; every other call is
 // unexpected.
 type findingClient struct {
-	agentreplv1connect.AgentReplClient
-	resp *agentreplv1.FindWorkspacesResponse
+	zettelv1connect.ZettelClient
+	resp *zettelv1.FindWorkspacesResponse
 	err  error
 }
 
-func (c findingClient) FindWorkspaces(context.Context, *connect.Request[agentreplv1.FindWorkspacesRequest]) (*connect.Response[agentreplv1.FindWorkspacesResponse], error) {
+func (c findingClient) FindWorkspaces(context.Context, *connect.Request[zettelv1.FindWorkspacesRequest]) (*connect.Response[zettelv1.FindWorkspacesResponse], error) {
 	if c.err != nil {
 		return nil, c.err
 	}
@@ -879,9 +879,9 @@ func (c findingClient) FindWorkspaces(context.Context, *connect.Request[agentrep
 }
 
 func TestEveryWorkspaceTakesOnlyACompleteAnswer(t *testing.T) {
-	one := &agentreplv1.FoundWorkspace{Workspace: &workspacev1.WorkspaceRef{Id: "w1"}}
-	success := func(s *agentreplv1.FindWorkspacesSuccess) *agentreplv1.FindWorkspacesResponse {
-		return &agentreplv1.FindWorkspacesResponse{Result: &agentreplv1.FindWorkspacesResponse_Success{Success: s}}
+	one := &zettelv1.FoundWorkspace{Workspace: &workspacev1.WorkspaceRef{Id: "w1"}}
+	success := func(s *zettelv1.FindWorkspacesSuccess) *zettelv1.FindWorkspacesResponse {
+		return &zettelv1.FindWorkspacesResponse{Result: &zettelv1.FindWorkspacesResponse_Success{Success: s}}
 	}
 	cases := []struct {
 		name       string
@@ -891,14 +891,14 @@ func TestEveryWorkspaceTakesOnlyACompleteAnswer(t *testing.T) {
 	}{
 		{
 			name: "a complete answer is every workspace",
-			client: findingClient{resp: success(&agentreplv1.FindWorkspacesSuccess{Extent: &agentreplv1.FindWorkspacesSuccess_Complete{
-				Complete: &agentreplv1.FindWorkspacesSuccessComplete{Workspaces: []*agentreplv1.FoundWorkspace{one}}}})},
+			client: findingClient{resp: success(&zettelv1.FindWorkspacesSuccess{Extent: &zettelv1.FindWorkspacesSuccess_Complete{
+				Complete: &zettelv1.FindWorkspacesSuccessComplete{Workspaces: []*zettelv1.FoundWorkspace{one}}}})},
 			wantIDs: []string{"w1"},
 		},
 		{
 			name: "a partial answer fails the retirement",
-			client: findingClient{resp: success(&agentreplv1.FindWorkspacesSuccess{Extent: &agentreplv1.FindWorkspacesSuccess_Partial{
-				Partial: &agentreplv1.FindWorkspacesSuccessPartial{}}})},
+			client: findingClient{resp: success(&zettelv1.FindWorkspacesSuccess{Extent: &zettelv1.FindWorkspacesSuccess_Partial{
+				Partial: &zettelv1.FindWorkspacesSuccessPartial{}}})},
 			wantFailed: true,
 		},
 		{

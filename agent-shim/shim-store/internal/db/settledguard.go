@@ -3,8 +3,8 @@ package db
 import (
 	"google.golang.org/protobuf/proto"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-store/internal/logging"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-store/internal/logging"
 )
 
 // settledguard.go — a concluded unit is never left reopened by a late write.

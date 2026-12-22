@@ -7,11 +7,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/memorypopup"
+	"zettel/internal/memorypopup"
 )
 
 func TestGetMemoryOverviewAnswersTheMeasuredOverview(t *testing.T) {
@@ -20,7 +20,7 @@ func TestGetMemoryOverviewAnswersTheMeasuredOverview(t *testing.T) {
 	h.Memory.overview = &frontendv1.SidebarMemoryOverview{Total: &frontendv1.SidebarMemoryTotal{FootprintBytes: 7}}
 
 	// Act
-	resp, err := h.Client.GetMemoryOverview(context.Background(), connect.NewRequest(&agentreplv1.GetMemoryOverviewRequest{}))
+	resp, err := h.Client.GetMemoryOverview(context.Background(), connect.NewRequest(&zettelv1.GetMemoryOverviewRequest{}))
 
 	// Assert
 	if err != nil || resp.Msg.GetSuccess().GetMeasured().GetTotal().GetFootprintBytes() != 7 {
@@ -33,7 +33,7 @@ func TestGetMemoryOverviewBeforeAnySampleIsNotYetMeasured(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	resp, err := h.Client.GetMemoryOverview(context.Background(), connect.NewRequest(&agentreplv1.GetMemoryOverviewRequest{}))
+	resp, err := h.Client.GetMemoryOverview(context.Background(), connect.NewRequest(&zettelv1.GetMemoryOverviewRequest{}))
 
 	// Assert
 	if err != nil || resp.Msg.GetSuccess().GetNotYetMeasured() == nil {
@@ -47,7 +47,7 @@ func TestGetMemoryOverviewAFailedSampleIsTheMeasurementFailedArm(t *testing.T) {
 	h.Memory.overErr = memorypopup.ErrMeasurementFailed
 
 	// Act
-	resp, err := h.Client.GetMemoryOverview(context.Background(), connect.NewRequest(&agentreplv1.GetMemoryOverviewRequest{}))
+	resp, err := h.Client.GetMemoryOverview(context.Background(), connect.NewRequest(&zettelv1.GetMemoryOverviewRequest{}))
 
 	// Assert
 	if err != nil || resp.Msg.GetError().GetMeasurementFailed() == nil {
@@ -61,7 +61,7 @@ func TestGetMemoryOverviewAnyOtherFailureIsInternal(t *testing.T) {
 	h.Memory.overErr = errors.New("broken")
 
 	// Act
-	_, err := h.Client.GetMemoryOverview(context.Background(), connect.NewRequest(&agentreplv1.GetMemoryOverviewRequest{}))
+	_, err := h.Client.GetMemoryOverview(context.Background(), connect.NewRequest(&zettelv1.GetMemoryOverviewRequest{}))
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeInternal {
@@ -74,7 +74,7 @@ func TestGetMemoryOverviewCountsOnlyRegisteredOpenWorkspaces(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	if _, err := h.Client.GetMemoryOverview(context.Background(), connect.NewRequest(&agentreplv1.GetMemoryOverviewRequest{})); err != nil {
+	if _, err := h.Client.GetMemoryOverview(context.Background(), connect.NewRequest(&zettelv1.GetMemoryOverviewRequest{})); err != nil {
 		t.Fatalf("GetMemoryOverview: %v", err)
 	}
 
@@ -92,7 +92,7 @@ func TestGetWorkspaceMemoryAnswersTheWorkspacesLines(t *testing.T) {
 	}}
 
 	// Act
-	resp, err := h.Client.GetWorkspaceMemory(context.Background(), connect.NewRequest(&agentreplv1.GetWorkspaceMemoryRequest{Workspace: ref()}))
+	resp, err := h.Client.GetWorkspaceMemory(context.Background(), connect.NewRequest(&zettelv1.GetWorkspaceMemoryRequest{Workspace: ref()}))
 
 	// Assert
 	if err != nil || resp.Msg.GetSuccess().GetMemory().GetAgent().GetNotRunning() == nil {
@@ -105,7 +105,7 @@ func TestGetWorkspaceMemoryRefusesAnUnknownWorkspace(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	resp, err := h.Client.GetWorkspaceMemory(context.Background(), connect.NewRequest(&agentreplv1.GetWorkspaceMemoryRequest{
+	resp, err := h.Client.GetWorkspaceMemory(context.Background(), connect.NewRequest(&zettelv1.GetWorkspaceMemoryRequest{
 		Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"},
 	}))
 
@@ -120,7 +120,7 @@ func TestGetWorkspaceMemoryRefusesNoWorkspace(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	_, err := h.Client.GetWorkspaceMemory(context.Background(), connect.NewRequest(&agentreplv1.GetWorkspaceMemoryRequest{}))
+	_, err := h.Client.GetWorkspaceMemory(context.Background(), connect.NewRequest(&zettelv1.GetWorkspaceMemoryRequest{}))
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {

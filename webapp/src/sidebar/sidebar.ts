@@ -25,7 +25,7 @@
 import { installVersionPopup } from "./memory.js";
 import { installVersionTint, type SidebarNotices } from "./notices.js";
 import type { PopupMirror } from "../host/sidebar-popups.js";
-import { WatchWorkspaceRosterResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_workspace_roster_pb";
+import { WatchWorkspaceRosterResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_roster_pb";
 import { createDrawnStatusLog } from "../drawn-status.js";
 import { createLogger } from "../log.js";
 import { createSelectionPaint, type RecordSidebarLatency } from "./selection-paint.js";
@@ -102,7 +102,7 @@ export interface WebhostSidebarHandle extends Handle {
  * The `localStorage` key the rail's preferences lived under before the view
  * was the daemon's. Read only to retire it.
  */
-export const PREFS_KEY = "agent-repl.sidebar";
+export const PREFS_KEY = "zettel.sidebar";
 
 /** What a mount may have injected, for a suite that drives the cadence. */
 export interface SidebarDeps {
@@ -346,7 +346,7 @@ function mountSidebarIn(
   // THE VERSION IS TINTED BY THE SIDEBAR'S OWN WARNINGS AND ERRORS
   // (notices.ts), in the sidebar's own web view.
   const removeVersionTint = deps.notices === undefined ? null : installVersionTint(head.version, deps.notices);
-  // A CLICK ON THE VERSION OPENS AGENT-REPL'S MEMORY (memory.ts), naming no
+  // A CLICK ON THE VERSION OPENS ZETTEL'S MEMORY (memory.ts), naming no
   // workspace. DRAWN OVER THE FEED in the sidebar page, as an open row's
   // panel is.
   installVersionPopup(ctx, head.version, head.element, {
@@ -675,7 +675,7 @@ export interface RailHead {
   element: HTMLElement;
   /** The version's element, whose click opens the memory overview (memory.ts). */
   version: HTMLElement;
-  /** State the roster's agent-repl version at the head's right; none hides it. */
+  /** State the roster's Zettel version at the head's right; none hides it. */
   showVersion(version: RosterVersion | undefined): void;
   /** The version the head last stated, none while it states none. */
   shownVersion(): RosterVersion | undefined;
@@ -683,7 +683,7 @@ export interface RailHead {
   switcher: AppSwitcher;
 }
 
-/** The rail's header: the search toggle, its title (the app switcher), and the agent-repl version. */
+/** The rail's header: the search toggle, its title (the app switcher), and the Zettel version. */
 export function drawRailHead(search: RailSearch, switcher: AppSwitcher): RailHead {
   const head = document.createElement("div");
   head.className = "sb-head";

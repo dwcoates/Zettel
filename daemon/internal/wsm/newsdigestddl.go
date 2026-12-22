@@ -61,7 +61,7 @@ CREATE TABLE editor_instance (
 // run made, kept with its run's end and its regression-risk mark, so each run
 // can recompute the week's risks. news_digest_items holds the encoded
 // frontend.v1.NewsDigestItem at its position in the run, and risk is the
-// one-line reason it could regress agent-repl (NULL when unmarked). Rows are
+// one-line reason it could regress Zettel (NULL when unmarked). Rows are
 // pruned by the run that keeps newer ones. history_since is the start of the
 // span the FIRST kept run covered: the record's own start, so the weekly
 // section never claims a week it did not see. Applied after

@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
 )
 
 // THE PRODUCTION CHECKS (repoconfig.v1.LifecycleConfig.production_checks;

@@ -10,16 +10,16 @@ import (
 
 	"connectrpc.com/connect"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/clock"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/internal/clock"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/shimclient"
+	"zettel/internal/wsm"
 )
 
 // mainWatchKey is the known_through map's key for the MAIN agent's watch,
@@ -213,7 +213,7 @@ type watcher struct {
 	// turnWaiters are the standing AwaitTurnEnd calls, keyed by the turn.
 	turnWaiters map[ids.TurnID][]chan turnEnd
 	// retryChains are the remembered turns that failed with a retry
-	// agent-repl promised (conversation.v1.AgentFailure.retry_promised), each
+	// Zettel promised (conversation.v1.AgentFailure.retry_promised), each
 	// with where its chain went (AwaitTurnSettled). They are forgotten with
 	// their turn's close (rememberClosedTurnLocked).
 	retryChains map[ids.TurnID]*retryLink

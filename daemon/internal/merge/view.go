@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"agent-repld/internal/wsm"
+	"zettel/internal/wsm"
 )
 
 // THE MERGE'S VIEW IS ONE PROJECTION OF ITS LEDGER (owner ruling,

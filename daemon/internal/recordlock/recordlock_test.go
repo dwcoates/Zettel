@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/recordlock/locktest"
+	"zettel/internal/inflight"
+	"zettel/internal/recordlock/locktest"
 )
 
 // A record lock's guarantees are about OTHER processes, so these cases run a

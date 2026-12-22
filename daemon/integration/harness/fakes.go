@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"testing"
 
-	"agent-repld/internal/shellword"
+	"zettel/internal/shellword"
 )
 
 // Recorder is a fake executable that appends its argv to a record file, so a
@@ -132,15 +132,15 @@ func (r *Recorder) SetStdout(text string) {
 // escapes in place, $PWD is the cwd, and `read` takes a scripted status; only
 // a scripted stdout still runs a cat.
 const recorderScript = `#!/bin/bash
-record="$AGENT_REPL_FAKE_RECORD"
-control="$AGENT_REPL_FAKE_CONTROL"
+record="$ZETTEL_FAKE_RECORD"
+control="$ZETTEL_FAKE_CONTROL"
 argv=""
 for a in "$@"; do
   esc=${a//\\/\\\\}
   esc=${esc//\"/\\\"}
   if [ -z "$argv" ]; then argv="\"$esc\""; else argv="$argv,\"$esc\""; fi
 done
-printf '{"argv":[%s],"cwd":"%s","env":{"AGENT_REPL_OWNED":"%s"}}\n' "$argv" "$PWD" "$AGENT_REPL_OWNED" >> "$record"
+printf '{"argv":[%s],"cwd":"%s","env":{"ZETTEL_OWNED":"%s"}}\n' "$argv" "$PWD" "$ZETTEL_OWNED" >> "$record"
 if [ -f "$control.stdout" ]; then cat "$control.stdout"; fi
 if [ -n "$1" ] && [ -f "$control.verb.$1" ]; then read -r code < "$control.verb.$1"; exit "$code"; fi
 if [ -f "$control" ]; then read -r code < "$control"; exit "$code"; fi
@@ -161,9 +161,9 @@ func NewRecorderExecutable(t testing.TB, dir, name string) *Recorder {
 		t:       t,
 	}
 	script := "#!/bin/bash\n" +
-		"AGENT_REPL_FAKE_RECORD=" + shellword.Quote(r.Record) + "\n" +
-		"AGENT_REPL_FAKE_CONTROL=" + shellword.Quote(r.Control) + "\n" +
-		"export AGENT_REPL_FAKE_RECORD AGENT_REPL_FAKE_CONTROL\n" +
+		"ZETTEL_FAKE_RECORD=" + shellword.Quote(r.Record) + "\n" +
+		"ZETTEL_FAKE_CONTROL=" + shellword.Quote(r.Control) + "\n" +
+		"export ZETTEL_FAKE_RECORD ZETTEL_FAKE_CONTROL\n" +
 		strings.TrimPrefix(recorderScript, "#!/bin/bash\n")
 	writeExecutable(t, r.Path, script)
 	return r
@@ -239,7 +239,7 @@ func NewFakeBrowser(t testing.TB, dir string) *Recorder {
 }
 
 // NewFakeNotifier writes the desktop banner program the daemon posts through
-// on Linux (AGENT_REPL_NOTIFIER_CMD). It records the platform argv and prints
+// on Linux (ZETTEL_NOTIFIER_CMD). It records the platform argv and prints
 // nothing, which the read-back platform reads as a dismissal; SetStdout
 // scripts a click.
 func NewFakeNotifier(t testing.TB, dir string) *Recorder {
@@ -248,7 +248,7 @@ func NewFakeNotifier(t testing.TB, dir string) *Recorder {
 }
 
 // NewFakeChime writes the banner sound player the daemon rings through
-// (AGENT_REPL_CHIME_CMD). It records the platform argv and plays nothing, so
+// (ZETTEL_CHIME_CMD). It records the platform argv and plays nothing, so
 // no test ever sounds on the host.
 func NewFakeChime(t testing.TB, dir string) *Recorder {
 	t.Helper()
@@ -256,7 +256,7 @@ func NewFakeChime(t testing.TB, dir string) *Recorder {
 }
 
 // NewFakeSay writes the speech program a made banner is read aloud through
-// (AGENT_REPL_SAY_CMD). It records the platform argv and speaks nothing, so
+// (ZETTEL_SAY_CMD). It records the platform argv and speaks nothing, so
 // no test ever speaks on the host.
 func NewFakeSay(t testing.TB, dir string) *Recorder {
 	t.Helper()
@@ -270,7 +270,7 @@ func NewFakeSay(t testing.TB, dir string) *Recorder {
 const FakeAudioOutput = `{"name":"MacBook Pro Speakers","transport":"bltn","uid":"BuiltInSpeakerDevice","data_source":"ispk"}` + "\n"
 
 // NewFakeAudioOutput writes the program the current audio output is read
-// with (AGENT_REPL_AUDIO_OUTPUT_CMD). It records the argv and prints
+// with (ZETTEL_AUDIO_OUTPUT_CMD). It records the argv and prints
 // FakeAudioOutput, so no test ever reads the host's audio.
 func NewFakeAudioOutput(t testing.TB, dir string) *Recorder {
 	t.Helper()
@@ -284,7 +284,7 @@ func NewFakeAudioOutput(t testing.TB, dir string) *Recorder {
 const FakeBluetoothReport = `{"SPBluetoothDataType":[{}]}`
 
 // NewFakeBluetooth writes the program a Bluetooth output's class is read with
-// (AGENT_REPL_BLUETOOTH_CMD). It records the argv and prints
+// (ZETTEL_BLUETOOTH_CMD). It records the argv and prints
 // FakeBluetoothReport, so no test ever reads the host's Bluetooth.
 func NewFakeBluetooth(t testing.TB, dir string) *Recorder {
 	t.Helper()
@@ -312,8 +312,8 @@ var PlatformServiceVerbs = map[string]ServiceVerbs{
 }[runtime.GOOS]
 
 // NewFakeServiceManager writes the service manager's tool a service restart
-// would drive on this platform -- launchctl (AGENT_REPL_LAUNCHCTL) on macOS,
-// systemctl (AGENT_REPL_SYSTEMCTL) on Linux -- so nothing the daemon runs can
+// would drive on this platform -- launchctl (ZETTEL_LAUNCHCTL) on macOS,
+// systemctl (ZETTEL_SYSTEMCTL) on Linux -- so nothing the daemon runs can
 // reach the live service manager. The fake systemctl's every answer says its
 // unit is active with no process, the reading the fake launchctl's empty
 // `print` gives: held, not running.
@@ -342,7 +342,7 @@ func NewFakeWebappDist(t testing.TB, dir string) string {
 	}
 	// The entry names a hashed bundle exactly as Vite's does, because the
 	// deploy reads the served webapp's build off it (FakeWebappEntry).
-	writeFile(t, filepath.Join(dir, "index.html"), "<!doctype html><html><title>agent-repl</title><script src=\"/assets/index-"+FakeWebappEntry+".js\"></script></html>")
+	writeFile(t, filepath.Join(dir, "index.html"), "<!doctype html><html><title>zettel</title><script src=\"/assets/index-"+FakeWebappEntry+".js\"></script></html>")
 	writeFile(t, filepath.Join(assets, "index-"+FakeWebappEntry+".js"), "// fake webapp bundle\n")
 	writeFile(t, filepath.Join(assets, "app.js"), "// fake webapp asset\n")
 	return dir
@@ -373,7 +373,7 @@ func NewConfigRoot(t testing.TB, dir, email string) string {
 // this test process made (promptsTemplateDir), and answers dst.
 //
 // THE PROMPTS ARE A FIXTURE, NOT THE SUBJECT, so they are copied once per
-// process rather than once per daemon (the agent-repl-tests skill, "A
+// process rather than once per daemon (the zettel-tests skill, "A
 // resource that is not the subject is built once"): every daemon start used
 // to write all of prompts/ again. A daemon or test that removes or replaces
 // a prompt (atomicfile.Replace makes a new inode) changes only its own
@@ -472,7 +472,7 @@ func stagePromptsTemplate(src string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read %s: %w", src, err)
 	}
-	dir, err := os.MkdirTemp("", "agent-repl-prompts-template-")
+	dir, err := os.MkdirTemp("", "zettel-prompts-template-")
 	if err != nil {
 		return "", fmt.Errorf("make the template directory: %w", err)
 	}
@@ -527,7 +527,7 @@ const FakeHostNetwork = "Harness Net"
 const FakeHostAddress = "192.168.50.2"
 
 // FakeHotspot is the hotspot the daemon is told to join
-// (AGENT_REPL_PERSISTENT_WIFI_HOTSPOT); joining it changes nothing the fakes
+// (ZETTEL_PERSISTENT_WIFI_HOTSPOT); joining it changes nothing the fakes
 // report.
 const FakeHotspot = "Harness Hotspot"
 
@@ -735,7 +735,7 @@ func (s *stateSocket) set(state string) {
 }
 
 // FakeLid is the daemon's lid on a fake host
-// (AGENT_REPL_PERSISTENT_WIFI_LID), a stateSocket.
+// (ZETTEL_PERSISTENT_WIFI_LID), a stateSocket.
 type FakeLid struct{ *stateSocket }
 
 // NewFakeLid serves the lid's socket in dir with the lid open.
@@ -751,7 +751,7 @@ func (l *FakeLid) Close() { l.set("closed") }
 func (l *FakeLid) Open() { l.set("open") }
 
 // FakePowerSource is the daemon's power source on a fake host
-// (AGENT_REPL_PERSISTENT_WIFI_POWER_SOURCE), a stateSocket.
+// (ZETTEL_PERSISTENT_WIFI_POWER_SOURCE), a stateSocket.
 type FakePowerSource struct{ *stateSocket }
 
 // NewFakePowerSource serves the power source's socket in dir with the
@@ -768,7 +768,7 @@ func (p *FakePowerSource) Unplug() { p.set("battery") }
 func (p *FakePowerSource) PlugIn() { p.set("ac") }
 
 // NewFakeHostTools writes the persistent-wifi host tools into dir
-// (AGENT_REPL_PERSISTENT_WIFI_TOOLS_DIR) and answers it. The machine they
+// (ZETTEL_PERSISTENT_WIFI_TOOLS_DIR) and answers it. The machine they
 // describe starts joined to FakeHostNetwork with the mode off.
 func NewFakeHostTools(t testing.TB, dir string) string {
 	t.Helper()
@@ -782,7 +782,7 @@ func NewFakeHostTools(t testing.TB, dir string) string {
 }
 
 // NewFakeRequirementsScript writes the stand-in for bin/requirements.sh a
-// deploy runs (AGENT_REPL_REQUIREMENTS_SCRIPT), in DIR. `define-service
+// deploy runs (ZETTEL_REQUIREMENTS_SCRIPT), in DIR. `define-service
 // LABEL` leaves the label's definition in the harness's service directory
 // as the real renderer would, creating it empty when missing and never
 // changing one that stands, so a restart finds it unchanged; `ensure-service
@@ -795,7 +795,7 @@ func NewFakeRequirementsScript(t testing.TB, dir string) string {
 	script := `#!/bin/sh
 case "$1" in
   define-service|ensure-service)
-    if [ "$(uname)" = Linux ]; then d="$AGENT_REPL_SYSTEMD_USER_DIR"; f="$d/$2.service"; else d="$AGENT_REPL_LAUNCH_AGENTS_DIR"; f="$d/$2.plist"; fi
+    if [ "$(uname)" = Linux ]; then d="$ZETTEL_SYSTEMD_USER_DIR"; f="$d/$2.service"; else d="$ZETTEL_LAUNCH_AGENTS_DIR"; f="$d/$2.plist"; fi
     mkdir -p "$d" && { [ -f "$f" ] || : >"$f"; } ;;
   ensure-holder) ;;
   *) echo "fake requirements.sh: unknown verb $1" >&2; exit 2 ;;

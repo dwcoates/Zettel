@@ -3,8 +3,8 @@ package footer
 import (
 	"testing"
 
-	"agent-repld/internal/health"
-	"agent-repld/internal/shimclient"
+	"zettel/internal/health"
+	"zettel/internal/shimclient"
 )
 
 func TestABringUpOnARouteNeverSeenIsStarting(t *testing.T) {
@@ -64,10 +64,10 @@ func TestTheClockStartsOnceTheRouteIsSeen(t *testing.T) {
 	}
 }
 
-// A ROUTE NEVER SEEN UNDER A STANDING AGENT-REPL FAULT is the fault: with no
+// A ROUTE NEVER SEEN UNDER A STANDING ZETTEL FAULT is the fault: with no
 // link state yet, the fault is the only evidence about the route, so a
 // bring-up under it never draws `starting`.
-func TestABringUpUnderAStandingAgentReplFaultDrawsTheFault(t *testing.T) {
+func TestABringUpUnderAStandingZettelFaultDrawsTheFault(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.r.SetParticipants(testWS, true, true)
@@ -78,7 +78,7 @@ func TestABringUpUnderAStandingAgentReplFaultDrawsTheFault(t *testing.T) {
 
 	// Assert
 	status := h.view(t).GetStrip().GetStatus()
-	if status.GetAgentReplFault().GetStartFailed() == nil {
-		t.Fatalf("status = %v, want agent_repl_fault · start_failed over a route never seen", status)
+	if status.GetZettelFault().GetStartFailed() == nil {
+		t.Fatalf("status = %v, want zettel_fault · start_failed over a route never seen", status)
 	}
 }

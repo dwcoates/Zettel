@@ -13,12 +13,12 @@ import (
 
 	"google.golang.org/protobuf/encoding/protodelim"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	testrunv1 "agentrepl/proto/testrun/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	testrunv1 "zettel/proto/testrun/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/wsm"
+	"zettel/internal/promptqueue"
+	"zettel/internal/wsm"
 )
 
 // unit is a unit verdict of SUITE whose unit and tests are under DIGEST (""
@@ -200,11 +200,11 @@ func TestAGateFailureThatPassesInTheRepairsRerunIsARaceAndTheSuitesRunAgain(t *t
 	// Arrange: the gate fails TestRacy under d1; the repair's rerun passes it
 	// under d1 and commits nothing; the next gate passes.
 	h := newHarness(t)
-	namedRepository(h, "agent-repl")
+	namedRepository(h, "zettel")
 	landing(h, 1)
 	h.runner.runs = []scriptedRun{
-		{Output: "[agent-repl-tests] ERROR: daemon failed after 4s with exit code 1\n", Code: 1, Units: []*testrunv1.TestRunUnitEnded{unit("daemon", "d1", "racy_test.go:9: lost the race", "!TestRacy")}},
-		{Output: "[agent-repl-tests] daemon: passed in 3s\n"},
+		{Output: "[zettel-tests] ERROR: daemon failed after 4s with exit code 1\n", Code: 1, Units: []*testrunv1.TestRunUnitEnded{unit("daemon", "d1", "racy_test.go:9: lost the race", "!TestRacy")}},
+		{Output: "[zettel-tests] daemon: passed in 3s\n"},
 	}
 	h.git.fixesCommitNothing = true
 	h.queue.onSubmit = func(sub promptqueue.Submission) {
@@ -224,8 +224,8 @@ func TestAGateFailureThatPassesInTheRepairsRerunIsARaceAndTheSuitesRunAgain(t *t
 	if err != nil || len(findings) != 1 || findings[0].Ref != racyRef || len(findings[0].Merges) != 1 || !strings.Contains(findings[0].Failure, "lost the race") {
 		t.Fatalf("findings = (%+v, %v), want TestRacy found in the merge with its failure", findings, err)
 	}
-	if !slices.Contains(h.meter.recordedFor("agent-repl"), "race_finding:new") {
-		t.Fatalf("metrics %v, want the new finding counted for agent-repl", h.meter.byRepository)
+	if !slices.Contains(h.meter.recordedFor("zettel"), "race_finding:new") {
+		t.Fatalf("metrics %v, want the new finding counted for zettel", h.meter.byRepository)
 	}
 	if got := h.recordsFor("info", "daemon.merge.fixes", "the fixing attempt committed nothing, but every test the gate failed passed on its inputs and is a race finding the merge queue lead owns; the suites run again"); len(got) != 1 {
 		t.Fatalf("records %+v, want the rerun of the suites recorded once", got)
@@ -249,8 +249,8 @@ func TestAFixThatCommitsNothingFailsTheMergeWhileAFailureIsNoRace(t *testing.T) 
 			h := newHarness(t)
 			landing(h, 1)
 			h.runner.runs = []scriptedRun{
-				{Output: "[agent-repl-tests] ERROR: daemon failed after 4s with exit code 1\n", Code: 1, Units: tt.units},
-				{Output: "[agent-repl-tests] daemon: passed in 3s\n"},
+				{Output: "[zettel-tests] ERROR: daemon failed after 4s with exit code 1\n", Code: 1, Units: tt.units},
+				{Output: "[zettel-tests] daemon: passed in 3s\n"},
 			}
 			h.git.fixesCommitNothing = true
 
@@ -276,7 +276,7 @@ func TestAPassingGatePromotesAnEarlierGatesFailure(t *testing.T) {
 	if err := h.db.RecordGateFailures(ctx, h.repoKey(), []wsm.GateTestFailure{{Ref: racyRef, InputsDigest: "d1", Merge: "other-merge", FailedAt: time.Unix(1, 0), Failure: "boom"}}); err != nil {
 		t.Fatal(err)
 	}
-	h.runner.runs = []scriptedRun{{Output: "[agent-repl-tests] daemon: passed in 3s\n", Units: []*testrunv1.TestRunUnitEnded{unit("daemon", "d1", "", "TestRacy")}}}
+	h.runner.runs = []scriptedRun{{Output: "[zettel-tests] daemon: passed in 3s\n", Units: []*testrunv1.TestRunUnitEnded{unit("daemon", "d1", "", "TestRacy")}}}
 
 	// Act
 	admitted(t, h)
@@ -538,7 +538,7 @@ func TestADecisionNamingAnUnknownRaceFindingIsRefused(t *testing.T) {
 	if !ok || refused.Arm != ArmUnknownRaceFinding {
 		t.Fatalf("DecideDeployCheck = %v, want unknown_race_finding", err)
 	}
-	finding, _ := refused.Fields["finding"].(*agentreplv1.QueueRaceFindingRef)
+	finding, _ := refused.Fields["finding"].(*zettelv1.QueueRaceFindingRef)
 	if finding.GetSuite() != "daemon" || finding.GetTest() != "TestNobodySaw" {
 		t.Fatalf("refusal fields %+v, want the unknown finding named", refused.Fields)
 	}

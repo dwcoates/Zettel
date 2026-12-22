@@ -1,19 +1,19 @@
 package main
 
 import (
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"path/filepath"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
-// maxFillDepth bounds the recursive default synthesis.  No agentrepl.v1
+// maxFillDepth bounds the recursive default synthesis.  No zettel.v1
 // response nests message fields deeper than this; the cap only exists so a
 // future self-referential message cannot hang the fake.
 const maxFillDepth = 8
@@ -167,16 +167,16 @@ func specializeDefault(method string, req, out proto.Message) error {
 	case "RegisterWorkspaces":
 		// Every dir is answered as RegisterWorkspace answers it, in request
 		// order: registered, with the id its cleaned dir always mints.
-		batch, ok := req.(*agentreplv1.RegisterWorkspacesRequest)
+		batch, ok := req.(*zettelv1.RegisterWorkspacesRequest)
 		if !ok {
 			return fmt.Errorf("RegisterWorkspaces: request is %T", req)
 		}
-		answer := out.(*agentreplv1.RegisterWorkspacesResponse)
+		answer := out.(*zettelv1.RegisterWorkspacesResponse)
 		for _, dir := range batch.GetDirs() {
 			cleaned := filepath.Clean(dir)
-			answer.Outcomes = append(answer.Outcomes, &agentreplv1.RegisterWorkspacesOutcome{
+			answer.Outcomes = append(answer.Outcomes, &zettelv1.RegisterWorkspacesOutcome{
 				Dir: dir,
-				Outcome: &agentreplv1.RegisterWorkspacesOutcome_Registered{Registered: &agentreplv1.RegisterWorkspaceSuccess{
+				Outcome: &zettelv1.RegisterWorkspacesOutcome_Registered{Registered: &zettelv1.RegisterWorkspaceSuccess{
 					Workspace: &workspacev1.WorkspaceRef{Id: workspaceID(cleaned), Dir: cleaned},
 				}},
 			})
@@ -229,21 +229,21 @@ func specializeDefault(method string, req, out proto.Message) error {
 		// FinishWorkspaceSuccess.outcome resolved to `queued` by fillRequired,
 		// which is a landing's answer. A delivered or abandoned finish is
 		// carried out at once, so the daemon answers it `finished`.
-		finish, ok := req.(*agentreplv1.FinishWorkspaceRequest)
+		finish, ok := req.(*zettelv1.FinishWorkspaceRequest)
 		if !ok {
 			return fmt.Errorf("FinishWorkspace: request is %T", req)
 		}
 		switch finish.GetOutcome().(type) {
-		case *agentreplv1.FinishWorkspaceRequest_Delivered, *agentreplv1.FinishWorkspaceRequest_Abandoned:
-			out.(*agentreplv1.FinishWorkspaceResponse).GetSuccess().Outcome =
-				&agentreplv1.FinishWorkspaceSuccess_Finished{Finished: &agentreplv1.FinishWorkspaceSuccessFinished{}}
+		case *zettelv1.FinishWorkspaceRequest_Delivered, *zettelv1.FinishWorkspaceRequest_Abandoned:
+			out.(*zettelv1.FinishWorkspaceResponse).GetSuccess().Outcome =
+				&zettelv1.FinishWorkspaceSuccess_Finished{Finished: &zettelv1.FinishWorkspaceSuccessFinished{}}
 		}
 		return nil
 	case "PlanRollback":
 		// PlanRollbackSuccess.outcome resolved to `plan` by fillRequired; its
 		// token is daemon-minted and a client refuses an empty one, so the
 		// default mints a stable opaque value a RollBack can echo.
-		plan := out.(*agentreplv1.PlanRollbackResponse).GetSuccess().GetPlan()
+		plan := out.(*zettelv1.PlanRollbackResponse).GetSuccess().GetPlan()
 		if plan == nil || plan.GetToken() == nil {
 			return fmt.Errorf("PlanRollback: the default success carries no plan token")
 		}

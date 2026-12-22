@@ -4,14 +4,14 @@ import (
 	"context"
 	"fmt"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/resolve/topbar"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/prompthandler"
+	"zettel/internal/resolve/topbar"
 )
 
 // The panel source the prompt handler takes.
@@ -36,7 +36,7 @@ type VersionFunc func() (string, error)
 // the daemon's build stamp. A command whose panel has no producer is answered
 // LOUDLY: the handler surfaces the failure rather than drawing an empty card.
 func Panels(resolver topbar.Resolver, version VersionFunc, log dlog.Logger) prompthandler.PanelFunc {
-	return func(_ context.Context, ws ids.WorkspaceID, command conversationv1.SessionCommand) (*agentreplv1.SubmitPromptCommandPanel, error) {
+	return func(_ context.Context, ws ids.WorkspaceID, command conversationv1.SessionCommand) (*zettelv1.SubmitPromptCommandPanel, error) {
 		switch command {
 		case conversationv1.SessionCommand_SESSION_COMMAND_CONTEXT:
 			return contextPanel(resolver, ws, log)
@@ -53,7 +53,7 @@ func Panels(resolver topbar.Resolver, version VersionFunc, log dlog.Logger) prom
 }
 
 // contextPanel draws the context-fill tree the topbar resolver assembles.
-func contextPanel(resolver topbar.Resolver, ws ids.WorkspaceID, log dlog.Logger) (*agentreplv1.SubmitPromptCommandPanel, error) {
+func contextPanel(resolver topbar.Resolver, ws ids.WorkspaceID, log dlog.Logger) (*zettelv1.SubmitPromptCommandPanel, error) {
 	panel, ok := resolver.ContextPanel(ws)
 	if !ok {
 		log.Warn("daemon.server.panels", "no context panel stands for this workspace",
@@ -62,8 +62,8 @@ func contextPanel(resolver topbar.Resolver, ws ids.WorkspaceID, log dlog.Logger)
 	}
 	log.Debug("daemon.server.panels", "answered the context panel",
 		dlog.Context{"workspace": string(ws)})
-	return &agentreplv1.SubmitPromptCommandPanel{
-		Panel: &agentreplv1.SubmitPromptCommandPanel_Context{Context: panel},
+	return &zettelv1.SubmitPromptCommandPanel{
+		Panel: &zettelv1.SubmitPromptCommandPanel_Context{Context: panel},
 	}, nil
 }
 
@@ -72,12 +72,12 @@ func contextPanel(resolver topbar.Resolver, ws ids.WorkspaceID, log dlog.Logger)
 // Unlike /context this NEVER fails for want of a fact: a workspace whose
 // session has named no server has an empty catalog, and an empty catalog is
 // the honest panel rather than a missing one.
-func mcpPanel(resolver topbar.Resolver, ws ids.WorkspaceID, log dlog.Logger) (*agentreplv1.SubmitPromptCommandPanel, error) {
+func mcpPanel(resolver topbar.Resolver, ws ids.WorkspaceID, log dlog.Logger) (*zettelv1.SubmitPromptCommandPanel, error) {
 	panel := resolver.McpPanel(ws)
 	log.Debug("daemon.server.panels", "answered the mcp panel",
 		dlog.Context{"workspace": string(ws), "rows": len(panel.GetRows())})
-	return &agentreplv1.SubmitPromptCommandPanel{
-		Panel: &agentreplv1.SubmitPromptCommandPanel_Mcp{Mcp: panel},
+	return &zettelv1.SubmitPromptCommandPanel{
+		Panel: &zettelv1.SubmitPromptCommandPanel_Mcp{Mcp: panel},
 	}, nil
 }
 
@@ -92,7 +92,7 @@ func mcpPanel(resolver topbar.Resolver, ws ids.WorkspaceID, log dlog.Logger) (*a
 // row obeys the same omission rule as the rest: a checkout the deploy chain
 // never stamped has NO version to state, and an empty-valued row would state
 // one anyway.
-func statusPanel(resolver topbar.Resolver, version VersionFunc, ws ids.WorkspaceID, log dlog.Logger) (*agentreplv1.SubmitPromptCommandPanel, error) {
+func statusPanel(resolver topbar.Resolver, version VersionFunc, ws ids.WorkspaceID, log dlog.Logger) (*zettelv1.SubmitPromptCommandPanel, error) {
 	stamp, err := version()
 	if err != nil {
 		log.Error("daemon.server.panels", "the daemon's build stamp could not be read for the status panel",
@@ -119,7 +119,7 @@ func statusPanel(resolver topbar.Resolver, version VersionFunc, ws ids.Workspace
 	}
 	log.Debug("daemon.server.panels", "answered the status panel",
 		dlog.Context{"workspace": string(ws), "rows": len(view.Rows)})
-	return &agentreplv1.SubmitPromptCommandPanel{
-		Panel: &agentreplv1.SubmitPromptCommandPanel_Status{Status: view},
+	return &zettelv1.SubmitPromptCommandPanel{
+		Panel: &zettelv1.SubmitPromptCommandPanel_Status{Status: view},
 	}, nil
 }

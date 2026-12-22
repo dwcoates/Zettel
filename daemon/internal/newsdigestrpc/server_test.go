@@ -10,13 +10,13 @@ import (
 
 	"connectrpc.com/connect"
 
-	newsdigestv1 "agentrepl/proto/newsdigest/v1"
-	"agentrepl/proto/newsdigest/v1/newsdigestv1connect"
+	newsdigestv1 "zettel/proto/newsdigest/v1"
+	"zettel/proto/newsdigest/v1/newsdigestv1connect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/h2cclient"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/tempdirs/tempdirstest"
+	"zettel/internal/dlog"
+	"zettel/internal/h2cclient"
+	"zettel/internal/publish"
+	"zettel/internal/tempdirs/tempdirstest"
 )
 
 var errStore = errors.New("the state file is locked")

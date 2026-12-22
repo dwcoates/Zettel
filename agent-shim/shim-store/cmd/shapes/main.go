@@ -21,9 +21,9 @@ import (
 
 	"connectrpc.com/connect"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/proto/store/v1/storev1connect"
-	"agentrepl/shim-store/internal/server"
+	storev1 "zettel/proto/store/v1"
+	"zettel/proto/store/v1/storev1connect"
+	"zettel/shim-store/internal/server"
 )
 
 // baseURL is a syntactic requirement of the Connect client; the unix socket is
@@ -124,9 +124,9 @@ func socketDefault() string {
 	if base == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return filepath.Join(".cache", "agent-repl", "sock", "store.sock")
+			return filepath.Join(".cache", "zettel", "sock", "store.sock")
 		}
 		base = filepath.Join(home, ".cache")
 	}
-	return filepath.Join(base, "agent-repl", "sock", "store.sock")
+	return filepath.Join(base, "zettel", "sock", "store.sock")
 }

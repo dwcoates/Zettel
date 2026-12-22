@@ -1120,9 +1120,9 @@ type AgentFailure struct {
 	//	*AgentFailure_Lost
 	//	*AgentFailure_QueryDied
 	Failure isAgentFailure_Failure `protobuf_oneof:"failure"`
-	// AGENT-REPL RETRIES THIS FAILURE: the producer's own vendor-error retry
+	// ZETTEL RETRIES THIS FAILURE: the producer's own vendor-error retry
 	// (SessionVendorErrorRetry) decided, at this very terminal, that a retry
-	// follows it. UNSET when no retry follows: the failure is not one agent-repl
+	// follows it. UNSET when no retry follows: the failure is not one Zettel
 	// retries, or its retry chain gave up here (its window ran out, or a usage
 	// wait ended), so this terminal is the failure that stands.
 	//
@@ -1137,7 +1137,7 @@ type AgentFailure struct {
 	// made, the session states SessionVendorErrorRetryAbandoned naming this
 	// turn, and the failure is drawn then.
 	//
-	// Set only on a main agent's terminal: agent-repl retries no subagent.
+	// Set only on a main agent's terminal: Zettel retries no subagent.
 	RetryPromised *AgentFailureRetryPromised `protobuf:"bytes,32,opt,name=retry_promised,json=retryPromised,proto3,oneof" json:"retry_promised,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1527,7 +1527,7 @@ func (*AgentFailure_Lost) isAgentFailure_Failure() {}
 
 func (*AgentFailure_QueryDied) isAgentFailure_Failure() {}
 
-// The retry agent-repl promised a failed turn (AgentFailure.retry_promised).
+// The retry Zettel promised a failed turn (AgentFailure.retry_promised).
 // It names which retry follows rather than when: the instant, or the wait for
 // the network, is the session's schedule (SessionVendorErrorRetry), which
 // changes after the terminal is written.
@@ -3003,7 +3003,7 @@ const file_conversation_v1_agent_proto_rawDesc = "" +
 	"\x05cause\"3\n" +
 	"\x1bAgentWorkflowScriptRejected\x12\x14\n" +
 	"\x05error\x18\x01 \x01(\tR\x05error\"\x17\n" +
-	"\x15AgentWorkflowRunEndedB0Z.agentrepl/proto/conversation/v1;conversationv1b\x06proto3"
+	"\x15AgentWorkflowRunEndedB-Z+zettel/proto/conversation/v1;conversationv1b\x06proto3"
 
 var (
 	file_conversation_v1_agent_proto_rawDescOnce sync.Once

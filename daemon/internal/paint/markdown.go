@@ -3,7 +3,7 @@ package paint
 import (
 	"strings"
 
-	"agent-repld/internal/mdfence"
+	"zettel/internal/mdfence"
 )
 
 // highlightMarkdown is markdown's own pass: markdown is line-oriented rather

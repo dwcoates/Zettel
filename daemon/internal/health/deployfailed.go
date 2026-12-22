@@ -3,10 +3,10 @@ package health
 import (
 	"strings"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/outputtext"
-	"agent-repld/internal/wsm"
+	"zettel/internal/outputtext"
+	"zettel/internal/wsm"
 )
 
 // The steps a `deploy_failed` fault names, spelled as DaemonFaultDeployFailed's
@@ -68,7 +68,7 @@ type DeployFailure struct {
 	BuildStep string
 	// Component is the component whose artifact could not be installed or
 	// whose service did not come back; set for the other two steps.
-	Component agentreplv1.DeployComponent
+	Component zettelv1.DeployComponent
 	// Detail is the failure's own account: the tail of the build's output,
 	// the install's error, the restart's error.
 	Detail string
@@ -110,7 +110,7 @@ func DeployFailureOf(f wsm.Fault) DeployFailure {
 	return DeployFailure{
 		Step:      f.Evidence[keyStep],
 		BuildStep: f.Evidence[keyBuildStep],
-		Component: agentreplv1.DeployComponent(agentreplv1.DeployComponent_value[f.Evidence[keyComponent]]),
+		Component: zettelv1.DeployComponent(zettelv1.DeployComponent_value[f.Evidence[keyComponent]]),
 		Detail:    f.Evidence[keyDetail],
 		Log:       f.Evidence[keyLog],
 		Rollback:  f.Evidence[keyRollback],
@@ -120,23 +120,23 @@ func DeployFailureOf(f wsm.Fault) DeployFailure {
 // arm renders the failure as its typed arm, nil for a step the oneof does not
 // spell: such a record answers with its detail line alone, as any fault whose
 // kind has no arm does.
-func (d DeployFailure) arm() *agentreplv1.DaemonFaultDeployFailed {
+func (d DeployFailure) arm() *zettelv1.DaemonFaultDeployFailed {
 	switch d.Step {
 	case DeployStepBuild:
-		return &agentreplv1.DaemonFaultDeployFailed{Step: &agentreplv1.DaemonFaultDeployFailed_Build{
-			Build: &agentreplv1.DeployBuildFailed{Step: d.BuildStep, Detail: d.Detail, Log: d.Log},
+		return &zettelv1.DaemonFaultDeployFailed{Step: &zettelv1.DaemonFaultDeployFailed_Build{
+			Build: &zettelv1.DeployBuildFailed{Step: d.BuildStep, Detail: d.Detail, Log: d.Log},
 		}}
 	case DeployStepInstall:
-		return &agentreplv1.DaemonFaultDeployFailed{Step: &agentreplv1.DaemonFaultDeployFailed_Install{
-			Install: &agentreplv1.DeployInstallFailed{Component: d.Component, Detail: d.Detail},
+		return &zettelv1.DaemonFaultDeployFailed{Step: &zettelv1.DaemonFaultDeployFailed_Install{
+			Install: &zettelv1.DeployInstallFailed{Component: d.Component, Detail: d.Detail},
 		}}
 	case DeployStepRestartServices:
-		return &agentreplv1.DaemonFaultDeployFailed{Step: &agentreplv1.DaemonFaultDeployFailed_RestartServices{
-			RestartServices: &agentreplv1.DeployServiceRestartFailed{Component: d.Component, Detail: d.Detail},
+		return &zettelv1.DaemonFaultDeployFailed{Step: &zettelv1.DaemonFaultDeployFailed_RestartServices{
+			RestartServices: &zettelv1.DeployServiceRestartFailed{Component: d.Component, Detail: d.Detail},
 		}}
 	case DeployStepRollback:
-		return &agentreplv1.DaemonFaultDeployFailed{Step: &agentreplv1.DaemonFaultDeployFailed_Rollback{
-			Rollback: &agentreplv1.DeployRollbackFailed{Component: d.Component, Detail: d.Detail},
+		return &zettelv1.DaemonFaultDeployFailed{Step: &zettelv1.DaemonFaultDeployFailed_Rollback{
+			Rollback: &zettelv1.DeployRollbackFailed{Component: d.Component, Detail: d.Detail},
 		}}
 	default:
 		return nil

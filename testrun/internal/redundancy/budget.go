@@ -64,7 +64,7 @@ func (s SystemCoverage) Drop() float64 { return s.Before - s.After }
 
 // SystemOf names the system a block belongs to: the module, among modules,
 // whose path is the longest prefix of the block's file
-// ("agentrepl/shim-store/internal/db/x.go:1.1,2.2" is agentrepl/shim-store's).
+// ("zettel/shim-store/internal/db/x.go:1.1,2.2" is zettel/shim-store's).
 func SystemOf(block string, modules []string) (string, error) {
 	sys, ok := SystemFor(block, modules)
 	if !ok {

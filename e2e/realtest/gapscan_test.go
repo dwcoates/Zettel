@@ -145,7 +145,7 @@ func TestNewestManifestTimeAnswersNothingWhenThereIsNoManifest(t *testing.T) {
 // because `display-warning` put it there.
 func TestHarvestWarningsBufferMakesEveryLineAFinding(t *testing.T) {
 	// Arrange.
-	text := "Warning (agent-repl): workspace \"ws-a\" cannot host a durable log sink\n" +
+	text := "Warning (zettel): workspace \"ws-a\" cannot host a durable log sink\n" +
 		"something nobody wrote a pattern for\n"
 
 	// Act.
@@ -164,8 +164,8 @@ func TestHarvestWarningsBufferMakesEveryLineAFinding(t *testing.T) {
 // standing buffer from being re-reported every sweep forever.
 func TestHarvestWarningsBufferReadsOnlyTheTailAfterTheMark(t *testing.T) {
 	// Arrange.
-	old := "Warning (agent-repl): the previous sweep already reported this\n"
-	text := old + "Warning (agent-repl): this one is new\n"
+	old := "Warning (zettel): the previous sweep already reported this\n"
+	text := old + "Warning (zettel): this one is new\n"
 
 	// Act.
 	findings := HarvestWarningsBuffer(text, len(old), nil)
@@ -184,7 +184,7 @@ func TestHarvestWarningsBufferReadsOnlyTheTailAfterTheMark(t *testing.T) {
 // every line in it is new. The same rule the inode snapshot applies to a file.
 func TestHarvestWarningsBufferReadsTheWholeBufferWhenItShrank(t *testing.T) {
 	// Arrange.
-	text := "Warning (agent-repl): the editor restarted and this is its first warning\n"
+	text := "Warning (zettel): the editor restarted and this is its first warning\n"
 
 	// Act: a mark far past the end of the buffer.
 	findings := HarvestWarningsBuffer(text, 10_000, nil)
@@ -201,7 +201,7 @@ func TestHarvestWarningsBufferReadsTheWholeBufferWhenItShrank(t *testing.T) {
 func TestHarvestWarningsBufferAttributesALineToItsWorkspace(t *testing.T) {
 	// Arrange.
 	workspaces := []Workspace{{ID: "ws-id-1", Name: "workspace-c22fed99"}}
-	text := "Warning (agent-repl): ws=workspace-c22fed99 cannot host a durable log sink\n"
+	text := "Warning (zettel): ws=workspace-c22fed99 cannot host a durable log sink\n"
 
 	// Act.
 	findings := HarvestWarningsBuffer(text, 0, workspaces)

@@ -12,20 +12,20 @@ the proto wins and the agent reports the conflict.
 - Work only in your assigned worktree; verify `git rev-parse --show-toplevel`
   and `git branch --show-current` first. Never touch ~/.config/doom, never
   hot-load into any running Emacs. Batch tests only.
-- Every test process exports `AGENT_REPL_FORBID_VENDOR_CALLS=1`. No real
+- Every test process exports `ZETTEL_FORBID_VENDOR_CALLS=1`. No real
   vendor call ever; `prompt-summary.el` (a `claude -p` exec site) refuses
   under that variable.
 - Logging: every logical branch of production code logs through core.el's
-  canonical API: `agent-repl--log` (debug), `agent-repl--info`,
-  `agent-repl--warn` (WARNING), `agent-repl--error` (ERROR; a PURE LOGGER
+  canonical API: `zettel-workspace--log` (debug), `zettel-workspace--info`,
+  `zettel-workspace--warn` (WARNING), `zettel-workspace--error` (ERROR; a PURE LOGGER
   that never signals — ruled at the pre-pass). REFUSALS that must abort use
-  `agent-repl--fatal` (record at ERROR, then signal — the pre-existing
+  `zettel-workspace--fatal` (record at ERROR, then signal — the pre-existing
   behavior, renamed) or `user-error` for interactive refusals; never swallow
   a signal. Operation names: `elisp.<module>.<operation>`.
   Dynamic values go in the context, never only in the message.
 - Validation invariant: a push or response missing a non-optional field, an
   unset oneof, a oneof with two arms set, or an unknown field/arm is a
-  contract breach: signal `agent-repl-wire-error` and log ERROR. Requests are
+  contract breach: signal `zettel-workspace-wire-error` and log ERROR. Requests are
   built only from complete values; an incomplete request errors before send.
 - Tests: ERT, one test file per source module (`lisp/test-<module>.el`),
   table-driven, AAA, ONE edge case per test. Old tests are not truth.
@@ -89,7 +89,7 @@ STATE as of 2026-08-29 evening (tip after 6d97fe768):
   derives `operation` from the bare format string. Treatments still owed
   (R-HANDOVER: transferring_away/not_yet_adopted in host.el).
 - R-VERBS MERGED (1f433f54d): integration-verbs 30/30 (oneof shapes built
-  at the verb boundary; verbs fall back to `agent-repl-link-connect`).
+  at the verb boundary; verbs fall back to `zettel-workspace-link-connect`).
   REVERSED deviation in flight (same agent, remed5): verb records must
   stay WORKSPACE-owned per logging-contract.md; the harness reader now
   searches the workspace sinks too; link teardown added to the fixture.
@@ -152,11 +152,11 @@ STATE as of 2026-08-29 evening (tip after 6d97fe768):
   audit (fable, fresh context) → loop until green.
 - PER-MERGE ROUTINE: `git merge overhaul/elisp-<slug>` into overhaul/elisp
   (worktree /Users/owner/.config/doom-overhaul/elisp); resolve
-  config.el/core.el/test-agent-repl.el seams keeping both sides; verify
+  config.el/core.el/test-zettel.el seams keeping both sides; verify
   `load-errors=nil` and the touched suites; `git worktree remove
   elisp-agents/<slug>` + `git branch -d`; re-run the integration suites
   (`emacs -batch -Q -l ert -l lisp/test-integration-<m>.el
-  -f ert-run-tests-batch-and-exit`, AGENT_REPL_FORBID_VENDOR_CALLS=1,
+  -f ert-run-tests-batch-and-exit`, ZETTEL_FORBID_VENDOR_CALLS=1,
   collect every failure); update this ledger.
 - CAP: at most three running agents (auditors count).
 - FINAL REPORT owes: commit range, every suite + result, overrides of
@@ -172,16 +172,16 @@ STATE as of 2026-08-29 evening (tip after 6d97fe768):
   green (host 48/51; #38 closed as fall-out — the webview mount called a
   deleted mode function); bounce indicator names the DrainReason (#11);
   transferred adopts the recorded successor unconditionally. Harness fix:
-  `agent-repl-itest--start-daemon` waits for daemon.addr to CHANGE, not
+  `zettel-workspace-itest--start-daemon` waits for daemon.addr to CHANGE, not
   merely exist (a second daemon in one state root used to return the
   incumbent's address). R-POLISH dispatched (elisp-agents/polish, off
   d482b3648): daemon #90, host #33/#30.
 - R-ROSTER MERGED (0a8286ca1): roster 47/47. Production: session.el banner
-  "Agent ready: <name>" (#52); core.el `agent-repl--current-ws-p` no longer
+  "Agent ready: <name>" (#52); core.el `zettel-workspace--current-ws-p` no longer
   signals on a nil current name. Suite: the roster fixtures copied before
   deletion (a shared literal was being mutated), reactions restore the one
   consumer they test (R-NOTIFY pattern confirmed adequate), the harness
-  notifier now uses production's `agent-repl-notify-make-fake-backend`
+  notifier now uses production's `zettel-notify-make-fake-backend`
   (the hand-rolled one had drifted in arity). Follow-up noted: sweep
   test-integration-helpers.el for other hand-rolled duplicates of
   production seams. R-COMPOSER dispatched (elisp-agents/composer, off
@@ -193,11 +193,11 @@ STATE as of 2026-08-29 evening (tip after 6d97fe768):
   for the remaining board: check payloads against the codec before
   dispatching production work. Running: verbs-suite, composer.
 - R-COMPOSER MERGED (ceaf5f716): composer 42/42. Production (#66 only):
-  `agent-repl--input-submit` accepts an existing idempotency key; the
+  `zettel-workspace--input-submit` accepts an existing idempotency key; the
   outage queue stores the failed attempt's key and the drain resends under
   it (deferrals mint fresh). Image blocks, posthooks and the defer path
   were already correct — four fixture bugs fixed. Follow-up noted: a
-  suite-wide `agent-repl--prompt-queue` cleanup helper (one entry of
+  suite-wide `zettel-workspace--prompt-queue` cleanup helper (one entry of
   cross-test residue). Running: verbs-suite only.
 - NEW STANDING RULE (user ruling, TEAMLEAD.md on integration @ 7deb982cc,
   "Dead code is hunted programmatically"): once the seven suites are green
@@ -236,7 +236,7 @@ STATE as of 2026-08-29 evening (tip after 6d97fe768):
   after promotion (live defect: tabs stop reconciling after a blue-green
   rollout); #32 input.el treats transferring_away / not_yet_adopted on
   SubmitPrompt as unknown arms — RULED: route to
-  `agent-repl-host-handle-refusal` exactly as verbs.el does; #26 verify the
+  `zettel-workspace-host-handle-refusal` exactly as verbs.el does; #26 verify the
   fork-without-parent guard. R-SUITE-2 dispatched (`opus-low`,
   elisp-agents/suite2 off f193fb0e8; writes tests, never runs the suite).
   R-AUDIT2-PROD (the three defects) queued behind R-STABILITY + R-DEADCODE.
@@ -257,7 +257,7 @@ STATE as of 2026-08-29 evening (tip after 6d97fe768):
   (magit github commands, commit-emoji hook installer, prompt-summary
   attach-all, runtime-eval entry points, interactive commands). Whole-
   module byte-compile clean for unused lexicals. Ruled-dead files: none on
-  disk. TEAMLEAD RULINGS: (a) `agent-repl-install-commit-emoji-hook`
+  disk. TEAMLEAD RULINGS: (a) `zettel-workspace-install-commit-emoji-hook`
   stays — the 2026-08-29 removal targets the AUTO-installer at load;
   an interactive, autoloaded install command is the blessed
   "commit-emoji + hook" feature's provisioning path (no install.sh exists
@@ -276,11 +276,11 @@ STATE as of 2026-08-29 evening (tip after 6d97fe768):
 - R-STABILITY MERGED (928f4d744): both link flakes root-caused (fixtures
   awaited the daemon's subscriber registry, a hop before ON-OPEN; the
   composer suite leaked a prompt-queue entry + a host entry on a dead
-  conn, whose drain signalled out of `agent-repl-link-up-functions` and
+  conn, whose drain signalled out of `zettel-workspace-link-up-functions` and
   cancelled every consumer behind it); R-LOGFORGET landed (forget the log
-  target as the LAST act of `agent-repl--ws-del`, 3 unit tests).
+  target as the LAST act of `zettel-workspace--ws-del`, 3 unit tests).
   TEAMLEAD RULING on the surfaced production question: a consumer
-  signalling inside `agent-repl-link-up-functions` (and the down/handover/
+  signalling inside `zettel-workspace-link-up-functions` (and the down/handover/
   finish hook runs alike) must not cancel the consumers behind it — the
   runner contains each consumer's error, logs it at ERROR
   (`elisp.link.up-hook-failed`, consumer + error in context; never
@@ -325,7 +325,7 @@ STATE as of 2026-08-29 evening (tip after 6d97fe768):
   GitHub URL builder fixed (ssh remote slash) with table-driven tests;
   prompts.el deleted (file-backed prompt loader had no caller left) with
   its test and load line; uncalled core.el/workspace.el/host.el helpers
-  deleted; `agent-repl-host-forget` kept — R-SUITE-2's composer/host
+  deleted; `zettel-workspace-host-forget` kept — R-SUITE-2's composer/host
   suites call it for teardown. Whole-suite green, byte-compile clean, no
   removal-list files present. Full lists in the agent's report (carried
   into the final report). Worktrees left: red-host, red-misc.
@@ -340,7 +340,7 @@ STATE as of 2026-08-29 evening (tip after 6d97fe768):
   off eb2d55238). Running: red-host, red-misc, regress.
 - R-RED-MISC MERGED: roster 56/56, daemon 21/21, verbs 73/73, composer
   54/54. Production: roster `--open-tab` writes `:project-dir` from the
-  ref's dir unconditionally; `agent-repl-frontend-daemon-restart` sequences
+  ref's dir unconditionally; `zettel-frontend-daemon-restart` sequences
   stop ack → teardown → await daemon.addr removal → ensure (it used to
   re-adopt the departing daemon). Suite: `format-mode-line` renders empty
   in batch — the notice helper reads the `:eval` segment function; fork
@@ -351,13 +351,13 @@ STATE as of 2026-08-29 evening (tip after 6d97fe768):
   stub; the new test overrides it locally — noted as a follow-up).
 - R-RED-HOST MERGED (1deaa97a3): host 68/68. Production: last-selected-id
   stamped on Select success only; Select/Adopt error arms route
-  transferring_away / not_yet_adopted through `agent-repl-host--on-refused`
-  → `agent-repl-host-handle-refusal`; empty transferring_away address is
+  transferring_away / not_yet_adopted through `zettel-workspace-host--on-refused`
+  → `zettel-workspace-host-handle-refusal`; empty transferring_away address is
   the breach; `not_yet_adopted` retry paced by
-  `agent-repl-host-handover-retry-delay` (0.2 s defcustom) — accepted as an
+  `zettel-workspace-host-handover-retry-delay` (0.2 s defcustom) — accepted as an
   implementation-detail override of §7's "retry on acceptance" (the
   acceptance path stays for the no-successor case); `naming.title` renames
-  the INPUT buffer (`agent-repl--input-buffer-name`, identity segment +
+  the INPUT buffer (`zettel-workspace--input-buffer-name`, identity segment +
   title); the webview buffer name stays a lookup key (ruled: correct — the
   contract asks for a name in every standing, not for every buffer to
   carry it). Worktrees left: regress.
@@ -390,8 +390,8 @@ STATE as of 2026-08-29 evening (tip after 6d97fe768):
   deletion. Production: the per-workspace log link is verified and
   re-installed on the REUSE path too (it used to be installed only at
   mint, so a stolen link sent readers to another file);
-  `agent-repl--install-workspace-log-link` shared by mint and repair; four
-  test-core pins. Harness: `agent-repl--workspace-log-targets` bound per
+  `zettel-workspace--install-workspace-log-link` shared by mint and repair; four
+  test-core pins. Harness: `zettel-workspace--workspace-log-targets` bound per
   scenario (was the one process-wide registry). Suite: the close-blocked
   test waits for the message under test, not any message. Follow-up:
   `verbs-merge-success-messages-merge-enqueued` has the same racy wait
@@ -412,7 +412,7 @@ STATE as of 2026-08-29 evening (tip after 6d97fe768):
   (`opus-low`): R-SUITE-3 (elisp-agents/suite3; tests only) and
   R-AUDIT3-PROD (elisp-agents/audit3-prod; #33, #27, #51, verify #43-45).
   After merge: full run → final report → STOP-elisp.md → park.
-- R-AUDIT3-PROD MERGED (a208c6674): `agent-repl-host-rename OLD NEW`
+- R-AUDIT3-PROD MERGED (a208c6674): `zettel-workspace-host-rename OLD NEW`
   (explicit seam, called by roster's rename; target occupied → ERROR, no
   move); a rename refused by `--ws-rename-state` is refused WHOLE
   (`elisp.roster.tab-rename-refused`); the input buffer applies host
@@ -429,7 +429,7 @@ STATE as of 2026-08-29 evening (tip after 6d97fe768):
 - R-SUITE-3 MERGED (27a206d64): all 58 audit-3 findings pinned (109
   tests; six sonnet-medium offloads, one per suite, reviewed by the
   implementer). RULINGS on its two open items: (a) audit-3 #29 second
-  half — `agent-repl-verbs--fault-lines` and the standing-fault rendering
+  half — `zettel-workspace-verbs--fault-lines` and the standing-fault rendering
   print the fault KIND beside the detail (the kind is the class, the
   detail supplements it) → closing fix; (b) audit-3 #30 dispute —
   daemon-link's guard wins: a `transferring_away` naming an address other
@@ -446,7 +446,7 @@ STATE as of 2026-08-29 evening (tip after 6d97fe768):
   (elisp-agents/red3b: roster reopen / banner-activates / rename ×2,
   verbs merge-queue pause+resume resolve repository from the roster).
   Running: close, red3a, red3b (cap).
-- R-CLOSE MERGED (48c49e576): shared `agent-repl-verbs--fault-line` renders
+- R-CLOSE MERGED (48c49e576): shared `zettel-workspace-verbs--fault-line` renders
   kind + detail for daemon/session/standing host faults (a kindless fault
   logs `elisp.verbs.fault-without-kind` and still prints the detail); #30
   docstrings state the ruling. red3a/red3b re-cut at 48c49e576 and
@@ -475,7 +475,7 @@ STATE as of 2026-08-29 evening (tip after 6d97fe768):
 New files:
 - `connect.el` — Connect-over-HTTP/1.1 transport (curl subprocess).
 - `wire-common.el`, `wire-host.el`, `wire-roster.el`, `wire-verbs.el` — codec.
-- `rpc.el` — one function per agentrepl.v1 rpc Emacs calls.
+- `rpc.el` — one function per zettel.v1 rpc Emacs calls.
 - `daemon-link.el` — connection lifecycle, WatchDaemon, handover, drain.
 - `host.el` — Register/Select/WatchHostWorkspace/Adopt, treatments.
 - `roster.el` — WatchWorkspaceRoster consumer: tabs, paint, finish edge.
@@ -512,7 +512,7 @@ are deleted by the verbs agent once verbs.el replaces them.
 - Decoding int64: accept an integer OR a decimal string (Go protojson emits
   strings for int64). Optional scalars absent → nil; non-optional scalars
   absent → the proto3 default (protojson omits defaults); non-optional
-  MESSAGE fields absent → `agent-repl-wire-error`, except where the proto
+  MESSAGE fields absent → `zettel-workspace-wire-error`, except where the proto
   comment states presence is the fact (RosterRowDetail's three lines;
   RosterRowWhen's oneof may be unset).
 - Decoded elisp shape: a plist with kebab-case keywords per field
@@ -520,38 +520,38 @@ are deleted by the verbs agent once verbs.el replaces them.
   where KEYWORD is the arm's kebab keyword (`:shutdown-announced`,
   `:merge-parked`, `:idle-async`) and V is the decoded arm message (nil for
   an empty arm); repeated → list; optional message absent → nil.
-- Unknown keys anywhere → `agent-repl-wire-error` (unknown-field refusal,
+- Unknown keys anywhere → `zettel-workspace-wire-error` (unknown-field refusal,
   the same strictness generated clients have). Unknown oneof arm → error.
-- Naming: `agent-repl-wire-decode-<message-kebab>` /
-  `agent-repl-wire-encode-<message-kebab>` (base, validation lives here);
-  `agent-repl-wire-decode-<message-kebab>-<field-kebab>` per non-primitive
-  use site. Examples: `agent-repl-wire-decode-host-workspace`,
-  `agent-repl-wire-decode-host-session-live-composer`,
-  `agent-repl-wire-encode-create-workspace-request`.
-- `agent-repl-wire-error` is a `define-error` in wire-common.el with data
+- Naming: `zettel-workspace-wire-decode-<message-kebab>` /
+  `zettel-workspace-wire-encode-<message-kebab>` (base, validation lives here);
+  `zettel-workspace-wire-decode-<message-kebab>-<field-kebab>` per non-primitive
+  use site. Examples: `zettel-workspace-wire-decode-host-workspace`,
+  `zettel-workspace-wire-decode-host-session-live-composer`,
+  `zettel-workspace-wire-encode-create-workspace-request`.
+- `zettel-workspace-wire-error` is a `define-error` in wire-common.el with data
   `(MESSAGE-NAME FIELD REASON)`.
 
 ## 3. connect.el (transport)
 
-- Discovery: `(agent-repl-connect-daemon-addr-file)` = `<state
+- Discovery: `(zettel-workspace-connect-daemon-addr-file)` = `<state
   dir>/daemon.addr` using core.el's existing state-dir resolver
-  (`$AGENT_REPL_STATE_DIR`, default `~/.claude-emacs`);
-  `(agent-repl-connect-read-daemon-addr)` → `"127.0.0.1:PORT"` or nil when
+  (`$ZETTEL_STATE_DIR`, default `~/.claude-emacs`);
+  `(zettel-connect-read-daemon-addr)` → `"127.0.0.1:PORT"` or nil when
   the file is absent (the legal no-daemon state); malformed content signals
-  `agent-repl-connect-error`.
-- `(agent-repl-connect-open ADDRESS)` → a connection object (cl-defstruct
-  `agent-repl-connect-connection`: address, streams, alive-p).
-- Unary: `(agent-repl-connect-unary CONN METHOD JSON-STRING &key
+  `zettel-workspace-connect-error`.
+- `(zettel-workspace-connect-open ADDRESS)` → a connection object (cl-defstruct
+  `zettel-workspace-connect-connection`: address, streams, alive-p).
+- Unary: `(zettel-workspace-connect-unary CONN METHOD JSON-STRING &key
   on-response on-failure timeout)` async; `on-response` receives the parsed
-  alist; `on-failure` receives an `agent-repl-connect-error` datum. Also
-  `(agent-repl-connect-unary-sync CONN METHOD JSON-STRING &optional
-  TIMEOUT)` → alist or signal. Default timeout `agent-repl-connect-unary-
+  alist; `on-failure` receives an `zettel-workspace-connect-error` datum. Also
+  `(zettel-workspace-connect-unary-sync CONN METHOD JSON-STRING &optional
+  TIMEOUT)` → alist or signal. Default timeout `zettel-connect-unary-
   timeout-seconds` (10). METHOD is the bare rpc name ("RegisterWorkspace");
-  path `/agentrepl.v1.AgentRepl/<METHOD>`; headers `Content-Type:
+  path `/zettel.v1.Zettel/<METHOD>`; headers `Content-Type:
   application/json`, `Connect-Protocol-Version: 1`. Any non-200 → parse the
   Connect error body `{code,message}` → failure. Never retried here.
-- Streaming: `(agent-repl-connect-stream CONN METHOD JSON-STRING ON-PUSH
-  ON-CLOSE)` → stream object (`agent-repl-connect-stream`: process, method,
+- Streaming: `(zettel-workspace-connect-stream CONN METHOD JSON-STRING ON-PUSH
+  ON-CLOSE)` → stream object (`zettel-workspace-connect-stream`: process, method,
   conn). Request `Content-Type: application/connect+json`, body = one
   envelope (flag byte 0x00, u32 big-endian length, JSON). Response =
   envelopes; flag 0x02 = EndStreamResponse with JSON `{}` or
@@ -559,10 +559,10 @@ are deleted by the verbs agent once verbs.el replaces them.
   parsed alist. `ON-CLOSE` receives `(:cancelled)`, `(:ended)` (end frame
   without error — for a standing stream the caller treats it as a failure),
   or `(:error DETAIL)` (end frame with error, HTTP failure, or process death
-  without an end frame — logged ERROR here). `(agent-repl-connect-stream-
+  without an end frame — logged ERROR here). `(zettel-workspace-connect-stream-
   cancel STREAM)` kills the curl process; that is the graceful close.
 - Mechanism: `curl --http1.1 -sS --no-buffer` via `make-process` with a
-  filter; envelope parsing is a pure function `(agent-repl-connect-envelope-
+  filter; envelope parsing is a pure function `(zettel-connect-envelope-
   feed PARSER BYTES)` → list of `(FLAGS . PAYLOAD-STRING)` frames, unit-
   tested without processes. HTTP status is read from `-D -` headers or an
   equivalent; the implementer chooses and documents.
@@ -573,7 +573,7 @@ are deleted by the verbs agent once verbs.el replaces them.
   HTTP 200 header block arrives — before any frame; connect.el exposes that
   instant (`ON-OPEN`/an accepted flag) and daemon-link/host/roster key
   "subscribed" on it, never on a first frame. A client ends a watch only by
-  killing its transport (`agent-repl-connect-stream-cancel`); a standing
+  killing its transport (`zettel-workspace-connect-stream-cancel`); a standing
   stream never ends on its own, so an end frame or process death on a
   standing stream is always a failure. The fake daemon flushes headers on
   accept too.
@@ -581,27 +581,27 @@ are deleted by the verbs agent once verbs.el replaces them.
   `:on-failure` and carried in `(:error DETAIL)` is the plist
   `(:kind K :code CODE :status STATUS :message MSG)` with `:kind` one of
   `:http`, `:transport`, `:timeout`, `:malformed`, `:malformed-addr`,
-  `:no-end-frame`. `(agent-repl-connect-close CONN)` marks the connection
+  `:no-end-frame`. `(zettel-workspace-connect-close CONN)` marks the connection
   dead and cancels every standing stream as `(:cancelled)` — daemon-link's
-  teardown primitive. `agent-repl-connect--open-socket` is the single dial
-  point, registered in `agent-repl--external-boundary-functions`. The HTTP
-  status is read off the response header block by `agent-repl-connect--reader`
+  teardown primitive. `zettel-workspace-connect--open-socket` is the single dial
+  point, registered in `zettel-workspace--external-boundary-functions`. The HTTP
+  status is read off the response header block by `zettel-workspace-connect--reader`
   for unary and streams alike; the same reader decodes the body under
   whichever framing the daemon chose.
 - LANDED SHAPES (rpc.el as merged): request encoders are called for EMPTY
-  request messages too (`agent-repl-wire-encode-watch-daemon-request`,
+  request messages too (`zettel-wire-encode-watch-daemon-request`,
   `-watch-workspace-roster-request`, `-daemon-health-request` receive nil);
-  `agent-repl-rpc-watch-host-workspace` hands its encoder `(:workspace REF)`.
+  `zettel-workspace-rpc-watch-host-workspace` hands its encoder `(:workspace REF)`.
 
 ## 4. rpc.el
 
-- `agent-repl-rpc-<method-kebab>`: unary verbs take CONN plus the decoded
+- `zettel-workspace-rpc-<method-kebab>`: unary verbs take CONN plus the decoded
   request plist, with `&key on-response on-failure`; `on-response` receives
   the DECODED response plist `(:arm :success :value ...)` /
   `(:arm :error :value ...)`. A `-sync` variant exists for each (tests,
-  doctor). Streams: `(agent-repl-rpc-watch-host-workspace CONN REF ON-PUSH
-  ON-CLOSE)`, `(agent-repl-rpc-watch-daemon CONN ON-PUSH ON-CLOSE)`,
-  `(agent-repl-rpc-watch-workspace-roster CONN ON-PUSH ON-CLOSE)`; ON-PUSH
+  doctor). Streams: `(zettel-workspace-rpc-watch-host-workspace CONN REF ON-PUSH
+  ON-CLOSE)`, `(zettel-workspace-rpc-watch-daemon CONN ON-PUSH ON-CLOSE)`,
+  `(zettel-workspace-rpc-watch-workspace-roster CONN ON-PUSH ON-CLOSE)`; ON-PUSH
   receives the decoded push plist. A push that fails decoding is logged
   ERROR (`elisp.rpc.push-invalid`) with the raw JSON in context and dropped;
   the stream continues.
@@ -617,7 +617,7 @@ are deleted by the verbs agent once verbs.el replaces them.
   value is the kebab keyword `:user-sent`; UNSPECIFIED is refused before
   send); DrainReason + arms (both); WorkspacePriority (encode; decode not
   needed); TurnId (decode); shared helpers (oneof, int64, uint32, optional,
-  unknown-key check); `agent-repl-wire-error`.
+  unknown-key check); `zettel-workspace-wire-error`.
 - wire-host.el: RegisterWorkspace{Request,Response,Success,Error};
   SelectWorkspace{...}; WatchHostWorkspaceRequest, WatchHostWorkspaceResponse
   with the whole HostWorkspace tree (session none|existing; existing.id +
@@ -657,59 +657,59 @@ are deleted by the verbs agent once verbs.el replaces them.
   an unset one-shot `finish` is refused before send; an unset
   `CloseWorkspaceError.cause` is a decode breach; merge-action fields are
   UserSaid values. REMEDIATION OWED (teamlead loop): wire-verbs.el wraps
-  `agent-repl--error` in a `condition-case` that swallows a signal — once
-  core.el's non-signaling `agent-repl--error` lands, that wrapper is
+  `zettel-workspace--error` in a `condition-case` that swallows a signal — once
+  core.el's non-signaling `zettel-workspace--error` lands, that wrapper is
   removed (never swallow errors).
 
 ## 6. daemon-link.el
 
-- `(agent-repl-link-connect)`: read daemon.addr; nil → run
-  `agent-repl-link-no-daemon-functions` (daemon.el hooks cold start) and
+- `(zettel-workspace-link-connect)`: read daemon.addr; nil → run
+  `zettel-link-no-daemon-functions` (daemon.el hooks cold start) and
   return nil; else open the conn, start WatchDaemon; on the stream's first
-  successful open run `agent-repl-link-up-functions` with CONN.
-- `(agent-repl-link-primary)`, `(agent-repl-link-successor)`,
-  `(agent-repl-link-up-p)`.
+  successful open run `zettel-workspace-link-up-functions` with CONN.
+- `(zettel-workspace-link-primary)`, `(zettel-workspace-link-successor)`,
+  `(zettel-workspace-link-up-p)`.
 - The WatchDaemon stream closing other than by cancel = link down: run
-  `agent-repl-link-down-functions` (CONN), then reconnect: poll daemon.addr
-  every `agent-repl-link-reconnect-interval-seconds` (1, backing off to 5)
+  `zettel-workspace-link-down-functions` (CONN), then reconnect: poll daemon.addr
+  every `zettel-workspace-link-reconnect-interval-seconds` (1, backing off to 5)
   until a conn opens and WatchDaemon stands; then the up hooks run again
   (host.el re-registers and re-subscribes; roster.el re-subscribes).
 - `shutdown_announced` with address: open the successor conn, WatchDaemon on
-  it, record it, run `agent-repl-link-handover-functions` (OLD NEW). When
+  it, record it, run `zettel-workspace-link-handover-functions` (OLD NEW). When
   the old conn's daemon stream later closes after a handover, PROMOTE the
   successor to primary silently (no down/up hooks: workspaces were
-  adopted) and run `agent-repl-link-promote-functions` (OLD NEW) — the
+  adopted) and run `zettel-workspace-link-promote-functions` (OLD NEW) — the
   one hook that fires on promotion; roster.el registers on it and
   re-subscribes WatchWorkspaceRoster on NEW (audit-2 #1). Every hook run in
   daemon-link (up/down/handover/promote) goes through
-  `agent-repl-link--run-hook`, which contains a consumer's error (logged at
+  `zettel-workspace-link--run-hook`, which contains a consumer's error (logged at
   ERROR `elisp.link.hook-consumer-failed`, never swallowed silently) and
   still runs the consumers behind it. Without address (plain bounce): set the quiet-until instant
   `minted_at_ms + expected_outage_ms` (ms epoch, compared against
   `(* 1000 (float-time))`); the reconnect loop waits until then before
   polling; the indicator reads "daemon restarting (<cause>)".
-- `drain_scheduled` / `drain_cancelled`: keep `agent-repl-link-drain` (nil or
-  `(:at-ms N :reason PLIST)`), run `agent-repl-link-drain-functions`, and
+- `drain_scheduled` / `drain_cancelled`: keep `zettel-workspace-link-drain` (nil or
+  `(:at-ms N :reason PLIST)`), run `zettel-workspace-link-drain-functions`, and
   draw the standing indicator as a `global-mode-string` segment
-  `agent-repl-link-drain-segment`: "drain HH:MM · deploy" / "· maintenance"
+  `zettel-workspace-link-drain-segment`: "drain HH:MM · deploy" / "· maintenance"
   / "· <operator note>". This is the teamlead's choice of indicator.
 - daemon-link never issues Register/Select/verbs.
 
 ## 7. host.el
 
-- State: `agent-repl-host--by-name` hash WS-NAME → plist `(:ref REF :conn
+- State: `zettel-workspace-host--by-name` hash WS-NAME → plist `(:ref REF :conn
   CONN :stream STREAM :host HOST-PLIST)`. Accessors:
-  `(agent-repl-host-ref WS)`, `(agent-repl-host-conn WS)`,
-  `(agent-repl-host-state WS)`, `(agent-repl-host-backfill WS)` → arm
-  keyword or nil, `(agent-repl-host-faults WS)`.
-- `(agent-repl-host-register CONN DIR ON-DONE)`: RegisterWorkspace; success
-  → ON-DONE receives REF; error arm → `agent-repl--error` and ON-DONE nil.
-- `(agent-repl-host-select WS)`: SelectWorkspace on the conn owning WS;
-  records `agent-repl-host-last-selected-id`. Called from workspace.el's
-  perspective-activated hook (`agent-repl--ws-add-activated-hook`).
-- `(agent-repl-host-subscribe CONN WS REF)` / `(agent-repl-host-unsubscribe
+  `(zettel-workspace-host-ref WS)`, `(zettel-workspace-host-conn WS)`,
+  `(zettel-workspace-host-state WS)`, `(zettel-workspace-host-backfill WS)` → arm
+  keyword or nil, `(zettel-workspace-host-faults WS)`.
+- `(zettel-workspace-host-register CONN DIR ON-DONE)`: RegisterWorkspace; success
+  → ON-DONE receives REF; error arm → `zettel-workspace--error` and ON-DONE nil.
+- `(zettel-workspace-host-select WS)`: SelectWorkspace on the conn owning WS;
+  records `zettel-workspace-host-last-selected-id`. Called from workspace.el's
+  perspective-activated hook (`zettel-workspace--ws-add-activated-hook`).
+- `(zettel-workspace-host-subscribe CONN WS REF)` / `(zettel-workspace-host-unsubscribe
   WS)`: one WatchHostWorkspace per open workspace; unsubscribe cancels.
-- `(agent-repl-host-composer-gate WS)` → `:open` | `:merge-parked` |
+- `(zettel-workspace-host-composer-gate WS)` → `:open` | `:merge-parked` |
   `:merging` | `:draining` | `:restarting` | `:no-session` | `:terminal` |
   `:unknown` (no push yet). Fixed treatments (input.el enforces): `:open`
   send; `:merge-parked` send, with the input mode-line badge "merge parked —
@@ -721,58 +721,58 @@ are deleted by the verbs agent once verbs.el replaces them.
   `:unknown` (no host push yet) SEND as well, logging INFO — the daemon is
   the authority and answers with its own refusal arms.
 - Naming: tab label = the ROSTER row name (roster.el); buffer titles use
-  `naming.title`, else `naming.slug`, else the row name. `(agent-repl-host-
+  `naming.title`, else `naming.slug`, else the row name. `(zettel-workspace-host-
   display-title WS)` exposes it.
-- `agent-repl-host-update-functions` (WS HOST-PLIST) runs after every host
+- `zettel-workspace-host-update-functions` (WS HOST-PLIST) runs after every host
   push. shim_attached=false has NO treatment (parked is invisible by design).
 - Notification policy, at the arm, per the proto comment: Emacs unfocused
-  (`agent-repl--emacs-focused-p` nil) → `agent-repl--notify` with the text;
-  its click raises the frame and `agent-repl--ws-switch`es to WS. Focused
-  and WS not the selected tab → `(agent-repl-status-blink-tab WS)`. Selected
+  (`zettel-workspace--emacs-focused-p` nil) → `zettel-workspace--notify` with the text;
+  its click raises the frame and `zettel-workspace--ws-switch`es to WS. Focused
+  and WS not the selected tab → `(zettel-workspace-status-blink-tab WS)`. Selected
   → log only. `permission_requested` follows the same policy (the text is
   daemon-composed; tool_name goes into the log context).
-- `transferred`: NEW = `(agent-repl-link-successor)`; nil → ERROR log
+- `transferred`: NEW = `(zettel-workspace-link-successor)`; nil → ERROR log
   (`elisp.host.transferred-without-successor`), keep the stream. Else call
   AdoptHostWorkspace on NEW; success → cancel the old stream, subscribe on
   NEW, update `:conn`; error arm → ERROR log, keep the old stream.
-- `reload_webapp` → `(agent-repl-frontend-reload-webview WS)`.
+- `reload_webapp` → `(zettel-workspace-frontend-reload-webview WS)`.
 - HANDOVER REDIAL (project-lead ruling): on every successful adoption —
   the `transferred` push and the `transferring_away{address}` refusal
-  (`agent-repl-host-handle-refusal WS ARM-PLIST`) — host.el updates the
+  (`zettel-workspace-host-handle-refusal WS ARM-PLIST`) — host.el updates the
   workspace's `:conn` to the successor FIRST and then calls
-  `(agent-repl-frontend-reload-webview WS)`, so the webview navigates to
+  `(zettel-workspace-frontend-reload-webview WS)`, so the webview navigates to
   `http://<successor address>/?workspace=<id>&dir=<dir>`. The webapp only
   draws a "moved" notice and stops its streams; it never reconnects
   itself — the host owns the redial. `not_yet_adopted` → INFO, retry the
   adopt once the successor's WatchDaemon is accepted.
 - FINAL HANDOVER SEQUENCE (project lead): on `transferred{address}` (the
   push now carries the successor address — decode it; when absent, fall
-  back to `agent-repl-link-successor`) and on `transferring_away{address}`:
+  back to `zettel-workspace-link-successor`) and on `transferring_away{address}`:
   (a) AdoptHostWorkspace on a connection to ADDRESS (reuse the link's
   successor when its address matches, else open one and WatchDaemon it);
   (b) reload the workspace's webview to `http://<address>/?workspace=<id>
   &dir=<dir>` — the reloaded page adopts itself (AdoptWebWorkspace at
   boot); Emacs does nothing else for the web side. Roster and daemon-link
   then follow the successor's address as the current daemon (promotion).
-- `open_in_editor` (Q2 ruling) → `(agent-repl-popup-open PATH LINE)` — the
+- `open_in_editor` (Q2 ruling) → `(zettel-workspace-popup-open PATH LINE)` — the
   ONE shared subroutine; a directory opens in dired. Log INFO with the path.
-- On `agent-repl-link-up-functions`: for every live workspace
-  (`agent-repl--live-ws-names`) register its dir, then subscribe. On link
+- On `zettel-workspace-link-up-functions`: for every live workspace
+  (`zettel-workspace--live-ws-names`) register its dir, then subscribe. On link
   down: mark streams gone; keep the last host state.
 
 ## 8. roster.el and status.el
 
-- `(agent-repl-roster-subscribe CONN)`; `agent-repl-roster-view` holds the
-  last decoded roster; `agent-repl-roster-update-functions` (ROSTER).
+- `(zettel-workspace-roster-subscribe CONN)`; `zettel-workspace-roster-view` holds the
+  last decoded roster; `zettel-workspace-roster-update-functions` (ROSTER).
 - LANDED SHAPES (wire-roster.el as merged): the decoded roster keeps the
   contract's nesting — a row's ref is `(plist-get (plist-get ROW :workspace)
   :workspace)`, a repo section's ref is under `:key` then `:repository`, the
   roster's current is `(plist-get (plist-get ROSTER :current) :workspace)`;
   an optional EMPTY message (RosterRowAttention, priority badge presence) decodes
-  to `t` when present and nil when absent; `agent-repl-wire-roster-row-status-
+  to `t` when present and nil when absent; `zettel-wire-roster-row-status-
   keywords` exports the 23 arm keywords in proto order for status.el's table
   and its assertion tests.
-- Tab reconciliation `(agent-repl-roster-reconcile ROSTER)`: walk
+- Tab reconciliation `(zettel-workspace-roster-reconcile ROSTER)`: walk
   `repository.sections` in order and rows depth-first (row, then its
   children), then `recently_merged.rows`. A row with `closed` false → ensure
   a tab exists (workspace.el creates it with `:ref`, `:dir` = ref.dir,
@@ -783,10 +783,10 @@ are deleted by the verbs agent once verbs.el replaces them.
 - Tab naming: the row's name text; on collision within the roster, append
   "·<repo label>".
 - `current`: if `current.workspace.id` differs from the selected tab's ref
-  id AND from `agent-repl-host-last-selected-id`, switch to that tab (R8;
+  id AND from `zettel-workspace-host-last-selected-id`, switch to that tab (R8;
   the resulting SelectWorkspace is idempotent, no loop).
-- Paint: `(agent-repl-status-tab-state WS)` → the row's status arm keyword.
-  `agent-repl-status-color-table` maps every one of the 23 arms to exactly
+- Paint: `(zettel-workspace-status-tab-state WS)` → the row's status arm keyword.
+  `zettel-workspace-status-color-table` maps every one of the 23 arms to exactly
   one of blue/purple/red/yellow/green/none and is ASSERTED row for row
   against `proto/vocab/render-colors.json` (landed on this branch):
   `roster_status` (arm → color) composed with
@@ -800,13 +800,13 @@ are deleted by the verbs agent once verbs.el replaces them.
   state machine, poll timers, git ticks, spread and stale thresholds are
   deleted; the ready-shout-then-fade dwell and bracket-only paint stay as
   local modifiers.
-- Blink: `(agent-repl-status-blink-tab WS)` implements frontend.v1
+- Blink: `(zettel-workspace-status-blink-tab WS)` implements frontend.v1
   RosterRowAttention's cadence exactly — marker on at 0 ms, off at 500,
   on at 1000, off at 1500, steady on from 2000 — and its docstring cites
   the message. The test asserts the exact timer schedule.
 - Finish edge: RUNNING = {submitting thinking clearing compacting
   permission}; SETTLED = {ready done interrupted idle-async}. A row moving
-  RUNNING → SETTLED runs `agent-repl-roster-finish-functions` (WS) once.
+  RUNNING → SETTLED runs `zettel-workspace-roster-finish-functions` (WS) once.
   Registered reactions: (1) unfocused desktop banner "Agent ready: <name>";
   (2) cross-workspace echo `message` when WS is not the selected tab;
   (3) magit-status refresh for the dir; (4) deferred-prompt drain
@@ -816,60 +816,60 @@ are deleted by the verbs agent once verbs.el replaces them.
 
 ## 9. verbs.el
 
-- `(agent-repl-verb-close WS)`, `-kill`, `-nuke`, `-open` (REF of a closed
-  row), `-merge`, `(agent-repl-verb-restart WS FORCE)`,
-  `(agent-repl-verb-create REPO-REF FORM &rest FACTS)`,
-  `(agent-repl-verb-set-priority WS PRIORITY-OR-NIL)`,
-  `(agent-repl-verb-shutdown-schedule ACTION)`,
-  `(agent-repl-verb-merge-queue ACTION)`. Each resolves REF via
-  `agent-repl-host-ref` (nil → `user-error`), CONN via `agent-repl-host-
-  conn` (falls back to `agent-repl-link-primary`), sends async, and on the
-  ack: success → the editor-state update; error arm → `agent-repl--warn` +
-  `message`; transport failure → `agent-repl--error` + `message`.
+- `(zettel-workspace-verb-close WS)`, `-kill`, `-nuke`, `-open` (REF of a closed
+  row), `-merge`, `(zettel-workspace-verb-restart WS FORCE)`,
+  `(zettel-workspace-verb-create REPO-REF FORM &rest FACTS)`,
+  `(zettel-workspace-verb-set-priority WS PRIORITY-OR-NIL)`,
+  `(zettel-workspace-verb-shutdown-schedule ACTION)`,
+  `(zettel-workspace-verb-merge-queue ACTION)`. Each resolves REF via
+  `zettel-workspace-host-ref` (nil → `user-error`), CONN via `zettel-workspace-host-
+  conn` (falls back to `zettel-workspace-link-primary`), sends async, and on the
+  ack: success → the editor-state update; error arm → `zettel-workspace--warn` +
+  `message`; transport failure → `zettel-workspace--error` + `message`.
 - Editor-state updates: Close success → tear the tab down (workspace.el;
   idempotent against the roster's reconciliation); Close `blocked` → log
   INFO + `message "close blocked — see the workspace footer"`, no dialog;
   Kill/Nuke success → tear the tab down; Merge success → `message "merge
   enqueued"`, nothing else (Emacs holds no merge state); Restart success →
   `message`; Create success → nothing (the roster push opens the tab).
-- Interactive commands and keys: `agent-repl-close-workspace` (SPC j x),
-  `agent-repl-kill-workspace`, `agent-repl-nuke-workspace` (y/n confirm:
-  data destruction), `agent-repl-open-workspace` (completing-read over
-  closed rows), `agent-repl-merge-workspace` (SPC TAB M),
-  `agent-repl-restart-workspace` (SPC o C-c; prefix arg = force),
-  `agent-repl-create-workspace` (repo from the roster's sections, default
+- Interactive commands and keys: `zettel-workspace-close-workspace` (SPC j x),
+  `zettel-workspace-kill-workspace`, `zettel-workspace-nuke-workspace` (y/n confirm:
+  data destruction), `zettel-workspace-open-workspace` (completing-read over
+  closed rows), `zettel-merge-workspace` (SPC TAB M),
+  `zettel-workspace-restart-workspace` (SPC o C-c; prefix arg = force),
+  `zettel-workspace-create-workspace` (repo from the roster's sections, default
   the current workspace's; prompt, optional name/base_ref; prefix arg =
   child of the current workspace; fork/model/priority via arguments),
-  `agent-repl-create-oneshot-workspace` and variants replacing the
+  `zettel-create-oneshot-workspace` and variants replacing the
   doom/explanation-engine one-shot commands (self_merge, open_pr with
   self_certified/add_to_merge_queue; model from
-  `agent-repl-oneshot-model-candidates`), `agent-repl-set-priority`,
-  `agent-repl-daemon-shutdown-schedule` / `-cancel` / `-now`,
-  `agent-repl-merge-queue-pause` / `-resume` / `-evict`,
-  `agent-repl-daemon-health` and `agent-repl-session-health` (render into
-  `*agent-repl-health*`: verdict, each fault's detail, plus the host
+  `zettel-oneshot-model-candidates`), `zettel-workspace-set-priority`,
+  `zettel-workspace-daemon-shutdown-schedule` / `-cancel` / `-now`,
+  `zettel-workspace-merge-queue-pause` / `-resume` / `-evict`,
+  `zettel-daemon-health` and `zettel-workspace-session-health` (render into
+  `*zettel-workspace-health*`: verdict, each fault's detail, plus the host
   stream's standing faults for the workspace).
 - worktree.el is slimmed to what has no wire successor and is blessed:
-  the eval helpers (`agent-repl--eval-code-string`, reachable via
+  the eval helpers (`zettel-workspace--eval-code-string`, reachable via
   emacsclient for /runtime-eval-code), print-branch helpers; every creation
   flavor, git removal, gns close, clipboard, PGN, profiler and heartbeat
   code dies. workspace-create-client.el and merge-handlers.el are deleted.
 
 ## 10. input.el (composer) and commands.el
 
-- `agent-repl--send` pipeline: text → `agent-repl--prepare-input`
-  (metaprompt prepend with the sentinel markers via `agent-repl--meta-wrap`,
-  prefix/postfix variants) → `(agent-repl-host-composer-gate WS)` treatment
+- `zettel-workspace--send` pipeline: text → `zettel-workspace--prepare-input`
+  (metaprompt prepend with the sentinel markers via `zettel-workspace--meta-wrap`,
+  prefix/postfix variants) → `(zettel-workspace-host-composer-gate WS)` treatment
   → UserSaid `(:content (:blocks (...)))` where the blocks are the text
   block(s) plus one `(:arm :image :value (:location (:arm :path :value
   (:path P)) :media-type M))` per image attached through clipboard-image.el
   (ruled: pasted images travel as ImageBlock{path}; the composer keeps a
   per-buffer list of attached images and their MIME types, drawn as the
   existing thumbnail overlay, cleared on a successful send) →
-  `agent-repl-rpc-submit-prompt` with `(:said SAID :idempotency-key
-  (agent-repl--uuid) :origin ORIGIN :workspace (agent-repl-host-ref WS))` (RFC 4122 v4 from `random`; ORIGIN
+  `zettel-workspace-rpc-submit-prompt` with `(:said SAID :idempotency-key
+  (zettel-workspace--uuid) :origin ORIGIN :workspace (zettel-workspace-host-ref WS))` (RFC 4122 v4 from `random`; ORIGIN
   is the send site's keyword, REQUIRED) → success `:turn` →
-  clear the input, push history, run `agent-repl-send-posthooks`; success
+  clear the input, push history, run `zettel-workspace-send-posthooks`; success
   `:command-panel` or `:command-refused` → "answered, nothing to await":
   log INFO (`elisp.input.command-answered` with the arm), clear the input
   (the webapp draws the panel or refusal as feed rows; Q3 ruling); error `:merging` → keep the text, `message` + a
@@ -885,14 +885,14 @@ are deleted by the verbs agent once verbs.el replaces them.
 - Composer slash/skill completion dies. The output-nav bindings die. The
   input history (persistence, fuzzy search, glyph) stays.
 - prompt-queue.el keeps two roles: explicit deferral
-  (`agent-repl-queue-deferred-prompt`, drained on the finish edge through
-  `agent-repl-roster-finish-functions`) and the outage queue (drained on
-  `agent-repl-link-up-functions`). Its liveness gate is
-  `agent-repl-link-up-p` and the composer gate.
+  (`zettel-workspace-queue-deferred-prompt`, drained on the finish edge through
+  `zettel-workspace-roster-finish-functions`) and the outage queue (drained on
+  `zettel-workspace-link-up-functions`). Its liveness gate is
+  `zettel-workspace-link-up-p` and the composer gate.
 - commands.el: the canned-prompt families (explain / diff / PR / rebase /
   tests / lint) compose text and send through the composer pipeline with
-  their site's origin; `agent-repl-link-code` opens via
-  `agent-repl-popup-open`; snapshot save/load/archive, push/pull tab,
+  their site's origin; `zettel-workspace-link-code` opens via
+  `zettel-workspace-popup-open`; snapshot save/load/archive, push/pull tab,
   paste-clipboard, switch-to-N and the restore machinery die.
 - clipboard-image.el keeps capturing the pasteboard image to the workspace
   dir and drawing the thumbnail, but registers the file as an attached
@@ -901,50 +901,50 @@ are deleted by the verbs agent once verbs.el replaces them.
 
 ## 11. daemon.el and services.el (cold start)
 
-- `(agent-repl-daemon-ensure &optional ON-READY)`: hooked on
-  `agent-repl-link-no-daemon-functions` and run at Emacs startup when
-  `agent-repl-frontend-auto-start`. Sequence: daemon.addr present → probe
+- `(zettel-daemon-ensure &optional ON-READY)`: hooked on
+  `zettel-link-no-daemon-functions` and run at Emacs startup when
+  `zettel-workspace-frontend-auto-start`. Sequence: daemon.addr present → probe
   DaemonHealth over a fresh conn; any ANSWER (healthy or unhealthy) = a
   daemon is there → adopt it (INFO `elisp.daemon.foreign-adopted` when this
-  Emacs did not spawn it; unhealthy faults go to `*agent-repl-health*` as a
+  Emacs did not spawn it; unhealthy faults go to `*zettel-workspace-health*` as a
   WARNING); a transport failure = a stale file → WARNING
   `elisp.daemon.stale-addr`, treated as absent. Absent → build via
-  `agent-repl-daemon-build-script` (bin/build-frontend.sh, its own
-  build-if-stale) → start `agent-repl-daemon-command` (default the module's
-  `daemon/bin/agent-repld`, no argv) with `AGENT_REPL_STATE_DIR` exported
-  explicitly → wait for daemon.addr up to `agent-repl-daemon-boot-timeout-
-  seconds` (30) polling with a timer, no sleeps → `agent-repl-link-connect`.
-  Build failure → `*agent-repl-build-frontend*` shown, WARNING, `message`,
+  `zettel-workspace-daemon-build-script` (bin/build-frontend.sh, its own
+  build-if-stale) → start `zettel-daemon-command` (default the module's
+  `daemon/bin/zettel`, no argv) with `ZETTEL_STATE_DIR` exported
+  explicitly → wait for daemon.addr up to `zettel-daemon-boot-timeout-
+  seconds` (30) polling with a timer, no sleeps → `zettel-workspace-link-connect`.
+  Build failure → `*zettel-workspace-build-frontend*` shown, WARNING, `message`,
   the mode-line segment "daemon: build failed"; no automatic retry;
-  `agent-repl-frontend-daemon-ensure` (interactive) retries.
-- Emacs never kills a daemon that answers. `agent-repl-frontend-daemon-stop`
+  `zettel-frontend-daemon-ensure` (interactive) retries.
+- Emacs never kills a daemon that answers. `zettel-frontend-daemon-stop`
   = UpdateShutdownSchedule{now, operator "emacs"}; `-restart` = stop then
-  ensure. Legacy `agent-repl-daemon-addr`, sentinel-era expected-restart
+  ensure. Legacy `zettel-daemon-addr`, sentinel-era expected-restart
   bookkeeping and all UDS probing die.
 - services.el keeps launchd management of store/sidecar with UDS/readiness
-  references removed; `agent-repl-runtime-restart` = build script + store/
+  references removed; `zettel-workspace-runtime-restart` = build script + store/
   sidecar bounce + daemon stop + ensure.
 
 ## 12. frontend.el, webview-recovery.el, open-progress.el, panels.el, popup.el
 
-- `(agent-repl-frontend-webview-url WS)` =
-  `http://<address of (agent-repl-host-conn WS)>/?workspace=<url-hexify
+- `(zettel-workspace-frontend-webview-url WS)` =
+  `http://<address of (zettel-workspace-host-conn WS)>/?workspace=<url-hexify
   id>&dir=<url-hexify dir>` — both values verbatim from the WorkspaceRef
   (RegisterWorkspace's answer / the roster). Nothing else rides the URL
   (no composer flag).
-- The pool: pre-creation and staggering stay (`agent-repl-webview-precreate-
+- The pool: pre-creation and staggering stay (`zettel-webview-precreate-
   stagger-seconds`), scheduled after link-up; each webview is bound to its
-  workspace buffer for life; `agent-repl-frontend-rescue-webview` (SPC o L)
-  survives. `(agent-repl-frontend-reload-webview WS)` navigates the widget
+  workspace buffer for life; `zettel-workspace-frontend-rescue-webview` (SPC o L)
+  survives. `(zettel-workspace-frontend-reload-webview WS)` navigates the widget
   to the current URL. Every `xwidget-webkit-execute-script` call and every
   script helper (tail, chess, close-menus, text-size, copy-selection,
   recovery probe) is deleted; the stale-webview sweep dies.
 - open-progress.el stages: `:requested` (verb sent) → `:acked` → `:host-
   state` (first host push for WS) → `:loaded` (xwidget load finished); the
   stall diagnosis names the first missing stage.
-- panels.el's `agent-repl` entry: ensure the current workspace is registered
+- panels.el's `zettel` entry: ensure the current workspace is registered
   and subscribed (host.el), mount its webview, show the input buffer.
-- popup.el: `(agent-repl-popup-open PATH &optional LINE)` — directory →
+- popup.el: `(zettel-workspace-popup-open PATH &optional LINE)` — directory →
   dired; file → `find-file-noselect` then goto LINE; shown with
   `display-buffer-in-side-window` on the right at half the frame width.
   ONE implementation; commands.el's link-code and notes.el call it. No
@@ -956,32 +956,32 @@ Deletes the files in §1 and their tests; removes their entries from
 config.el's load list and doctor.el; removes dead keybindings
 (rename SPC TAB r, hibernate SPC o z, explain-config SPC j h c/C/n,
 hide-project-dirs SPC o H, push/pull tab SPC TAB p/P, switch-to-N SPC TAB
-1..0, the whole agent-repl-debug/* family and dump renderer, output-nav
+1..0, the whole zettel-debug/* family and dump renderer, output-nav
 bindings); extracts tasks.el's org-notes helpers into notes.el
-(`agent-repl-notes-open` keyed by workspace name, popup via
-`agent-repl-popup-open` once it exists — until then `find-file`); adds
-`agent-repl--error` to core.el (level "error", persisted and displayed like
-`agent-repl--warn`) with tests; removes core.el's symlink migration helpers
-and UDS probes; prunes `agent-repl--external-boundary-functions` and
+(`zettel-workspace-notes-open` keyed by workspace name, popup via
+`zettel-workspace-popup-open` once it exists — until then `find-file`); adds
+`zettel-workspace--error` to core.el (level "error", persisted and displayed like
+`zettel-workspace--warn`) with tests; removes core.el's symlink migration helpers
+and UDS probes; prunes `zettel-workspace--external-boundary-functions` and
 test-helpers.el's clean-state macro and stubs of deleted symbols; rewrites
 magit.el's browse-url consumers to plain `browse-url`; removes teal/
-hibernated from status.el's tables and faces; updates test-agent-repl.el to
+hibernated from status.el's tables and faces; updates test-zettel.el to
 list exactly the surviving suites. Definition of done: `emacs -batch -Q -l
 ert -l lisp/test-helpers.el` loads config.el with zero load errors,
-test-agent-repl.el references only existing files, test-core.el and
+test-zettel.el references only existing files, test-core.el and
 test-notes.el pass. Other surviving suites may be red (their owners rewrite
 them).
 
 ## 14. Integration suite (fake daemon)
 
 - `lisp/testsupport/fakedaemon/` — a Go program (module
-  `agentrepl/fakedaemon`; `replace agentrepl/proto => ../../../proto/gen/go`;
+  `zettel/fakedaemon`; `replace zettel/proto => ../../../proto/gen/go`;
   `connectrpc.com/connect v1.17.0`; `golang.org/x/net v0.43.0` (h2c);
   `google.golang.org/protobuf v1.36.11`; `go 1.23` directive; builds
   OFFLINE with `GOFLAGS=-mod=mod GOPROXY=off go build`). It binds
-  127.0.0.1:0, writes `$AGENT_REPL_STATE_DIR/daemon.addr` exactly per the
+  127.0.0.1:0, writes `$ZETTEL_STATE_DIR/daemon.addr` exactly per the
   common contract (address plus newline, atomic replace; removed on orderly
-  exit), serves agentrepl.v1 through the generated Connect handler
+  exit), serves zettel.v1 through the generated Connect handler
   (JSON codec, HTTP/1.1 and h2c), and records every request. Control plane
   on the same mux under `/_fake/`: `POST /_fake/script` sets canned unary
   responses per method (protojson bodies, validated by unmarshalling into
@@ -997,8 +997,8 @@ them).
   check). Two instances can run at once (handover scenarios).
 - `lisp/test-integration-helpers.el` (batch-only, like test-helpers.el):
   builds the binary once per run, starts an instance with a private state
-  dir, exports `AGENT_REPL_FORBID_VENDOR_CALLS=1`, and provides
-  `agent-repl-itest--with-fake-daemon`, `--script`, `--push`, `--end`,
+  dir, exports `ZETTEL_FORBID_VENDOR_CALLS=1`, and provides
+  `zettel-workspace-itest--with-fake-daemon`, `--script`, `--push`, `--end`,
   `--calls`, `--wait-until` (polls with `accept-process-output` under a
   deadline; no sleeps), `--start-second-daemon`. A missing `go` toolchain
   FAILS the suite loudly (no skip). Fake webview factory and fake notifier
@@ -1052,7 +1052,7 @@ them).
 
 | Agent | Owns | Defines (others call) | Calls (others define) |
 |---|---|---|---|
-| pre-pass | deletions, core.el `agent-repl--error`, notes.el, keybindings prune, test-helpers prune | `agent-repl--error` | — |
+| pre-pass | deletions, core.el `zettel-workspace--error`, notes.el, keybindings prune, test-helpers prune | `zettel-workspace--error` | — |
 | connect | connect.el, rpc.el | §3, §4 | wire-* (by name) |
 | wire-a | wire-common.el, wire-host.el, wire-roster.el | §5 | — |
 | wire-b | wire-verbs.el | §5 | wire-common (by name) |
@@ -1080,11 +1080,11 @@ names; each brief owns every file listed for its constituent rows.
 
 ## 15b. Remediation queue (teamlead loop; dispatched as slots free)
 
-- R-ACCEPT (from the standing-stream rule): `agent-repl-connect-stream`
+- R-ACCEPT (from the standing-stream rule): `zettel-workspace-connect-stream`
   gains an optional ON-OPEN callback, invoked exactly once when the header
   reader parses an HTTP 200 status for the stream (before any frame); a
   non-200 or a transport death before headers never calls it. daemon-link.el
-  keys `agent-repl-link-up-functions` (first connect AND reconnect) and the
+  keys `zettel-workspace-link-up-functions` (first connect AND reconnect) and the
   successor's readiness on ON-OPEN instead of on spawn; host.el and roster.el
   log `elisp.host.subscribed` / `elisp.roster.subscribed` on ON-OPEN. Tests:
   connect (on-open once, not on non-200, not on death-before-headers),
@@ -1102,12 +1102,12 @@ names; each brief owns every file listed for its constituent rows.
   sibling arm still refused) and one per policy branch.
 
 - R-CLICK (integration suite finding): the desktop notification's click
-  has no activation channel — `agent-repl--notify` takes `(WS TITLE
+  has no activation channel — `zettel-workspace--notify` takes `(WS TITLE
   MESSAGE)` and host.el passes no callback, so "click raises the frame and
   selects the workspace's tab" is unimplemented. notifications.el gains a
   per-notification activation (the existing emacsclient click round-trip
-  carrying the workspace name → `agent-repl--notification-activate` raises
-  the frame and `agent-repl--ws-switch`es), host.el's unfocused branch uses
+  carrying the workspace name → `zettel-workspace--notification-activate` raises
+  the frame and `zettel-workspace--ws-switch`es), host.el's unfocused branch uses
   it for every notification kind. Tests: notifications (activation selects
   the tab; unknown workspace → WARNING, no switch), host (unfocused branch
   passes the workspace), the integration host suite's click case.
@@ -1135,7 +1135,7 @@ names; each brief owns every file listed for its constituent rows.
 - E1 RESOLVED: SubmitPromptRequest.origin landed, REQUIRED.
 - E2 RESOLVED: the trimmed vocabulary landed (cherry-pick of 24740ae4f);
   §8 keys from it.
-- E3 RULED as the default: `daemon/bin/agent-repld`, no required argv,
+- E3 RULED as the default: `daemon/bin/zettel`, no required argv,
   state root via env; adopt any answering daemon; never kill one.
 - E4 CONFIRMED: permission.el dies; the notification policy is the whole
   reaction.
@@ -1153,8 +1153,8 @@ names; each brief owns every file listed for its constituent rows.
 
 Pass 1 (R-DEADCODE, opus-low — deviation; the rule now says sonnet-medium):
 DELETED wire-common `--encode-int64/--encode-uint32/--encode-bool`;
-wire-verbs `--encode-empty`; roster `agent-repl-roster-row-dir`,
-`agent-repl-roster-unsubscribe`; frontend `--frontend-live-webview-buffers`,
+wire-verbs `--encode-empty`; roster `zettel-roster-row-dir`,
+`zettel-roster-unsubscribe`; frontend `--frontend-live-webview-buffers`,
 `--frontend-parent-ws-name`, `--frontend-webview-workspace`; panels
 `--non-agent-panel-window-p`; history `--make-instantiation-from-plist`;
 session `--effective-model`, `--refresh-magit-status`; 15 orphaned tests.
@@ -1169,27 +1169,27 @@ Pass 2 (R-DEADCODE-2, sonnet-medium): DELETED core.el `--active-inst`,
 `--ws-nil-name`, `--ws-protected-p`, `--ws-registered-dir-owner`,
 `--ws-repo-folded-p`, `--ws-run-switch-project-function`,
 `--ws-tombstoned-names`, `--ws-unregister-project`; host.el
-`agent-repl-host-session-id`; frontends/frontend.el the gui
+`zettel-workspace-host-session-id`; frontends/frontend.el the gui
 send/interrupt dispatchers, struct slots, declare-functions and registry
-entries (ruling b); prompts.el + test-prompts.el whole (`agent-repl--prompt`
+entries (ruling b); prompts.el + test-prompts.el whole (`zettel-workspace--prompt`
 chain; zero production callers — one-shot prompt composition is the
 daemon's); one straggler test in test-core.el.
 KEPT WITH REASON (each pinned): `+dwc/magit-open-commit-in-github`,
 `+dwc/magit-copy-commit-link` (bound in magit.el's map!; test-magit.el);
-`agent-repl-install-commit-emoji-hook` (autoloaded interactive; the blessed
+`zettel-workspace-install-commit-emoji-hook` (autoloaded interactive; the blessed
 commit-emoji hook's provisioning path — teamlead ruling a; test-emoji.el);
-`agent-repl-prompt-summary-attach-all` (manual recovery, declared in-file;
-test-prompt-summary.el); `agent-repl-link-code`, `agent-repl--eval-format-prompt`
+`zettel-workspace-prompt-summary-attach-all` (manual recovery, declared in-file;
+test-prompt-summary.el); `zettel-workspace-link-code`, `zettel-workspace--eval-format-prompt`
 (/runtime-eval-code emacsclient entry points; test-commands.el,
-test-worktree.el); `agent-repl-refresh-webviews`, `agent-repl-frontend-close-panel`,
-`agent-repl-runtime-restart`, `agent-repl-tabbar-apply-row-count`,
-`agent-repl-restart` (interactive commands; own tests);
-`agent-repl-status-tab-color` (its test pins every-arm-has-a-colour);
-`agent-repl--prompt`… gone (see above); `agent-repl--message-has-emoji-prefix-p`
-(commit-emoji surface); `agent-repl--workspace-log-target-entry` (core.el;
+test-worktree.el); `zettel-refresh-webviews`, `zettel-workspace-frontend-close-panel`,
+`zettel-workspace-runtime-restart`, `zettel-workspace-tabbar-apply-row-count`,
+`zettel-workspace-restart` (interactive commands; own tests);
+`zettel-workspace-status-tab-color` (its test pins every-arm-has-a-colour);
+`zettel-workspace--prompt`… gone (see above); `zettel-workspace--message-has-emoji-prefix-p`
+(commit-emoji surface); `zettel-workspace--workspace-log-target-entry` (core.el;
 test-introspection helper behind 18+ log-routing assertions);
-`agent-repl-host-forget` (host.el; integration-suite teardown hygiene;
+`zettel-workspace-host-forget` (host.el; integration-suite teardown hygiene;
 test-host.el). Cosmetic residue: test-integration-composer.el:28
-`declare-function agent-repl--meta-wrap "prompts"` should name
-"agent-repl-core"; `:explain-config` in wire-common.el is a frozen proto
+`declare-function zettel-workspace--meta-wrap "prompts"` should name
+"zettel-workspace-core"; `:explain-config` in wire-common.el is a frozen proto
 enum arm and stays. Unused-lexical byte-compile: clean whole-module.

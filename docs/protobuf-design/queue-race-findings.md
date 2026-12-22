@@ -16,8 +16,8 @@ dispatches their fixes as it dispatches a deploy-caused problem.
 ## Iteration sequence
 
 1. The runner's per-unit inputs digest (testrun.v1).
-2. The decision's naming of race findings (agentrepl.v1.DeployProblem).
-3. The refusal of a decision naming an unknown finding (agentrepl.v1.UpdateMergeQueueError).
+2. The decision's naming of race findings (zettel.v1.DeployProblem).
+3. The refusal of a decision naming an unknown finding (zettel.v1.UpdateMergeQueueError).
 
 ## Landed changes
 
@@ -40,7 +40,7 @@ dispatches their fixes as it dispatches a deploy-caused problem.
   - A vitest result names its file. An ERT result is the file whose `TESTRUN-ITEM` line follows it, since the driver runs a batch's files one at a time and ends each with that line; a result after the last such line (a file that crashed) names no file and carries no digest.
   - A run from a script older than the field carries no per-test digest, so its results prove nothing.
 
-### agentrepl.v1.DeployProblem.race_findings and QueueRaceFindingRef
+### zettel.v1.DeployProblem.race_findings and QueueRaceFindingRef
 
 - What: a dispatched problem may name the race findings it is; a finding is named by suite and test.
 - Why: the daemon must know which findings a dispatch took on, so it lists them as at work rather than open (reusing the one remediation at work on that test) and marks them fixed when the fix deploys. Evidence lines are log records and cannot name a test.
@@ -49,7 +49,7 @@ dispatches their fixes as it dispatches a deploy-caused problem.
   - A finding taken on stays at work across recurrences; its recurrences are appended to it.
   - A fixed finding that recurs is open again, its earlier fixes counted.
 
-### agentrepl.v1.UpdateMergeQueueError.unknown_race_finding
+### zettel.v1.UpdateMergeQueueError.unknown_race_finding
 
 - What: a decision naming a finding its repository does not hold is refused, naming the first such finding.
 - Why: a mistyped name would otherwise be taken on as nothing, and the real finding would stay open with no word to the mediator.
@@ -61,5 +61,5 @@ dispatches their fixes as it dispatches a deploy-caused problem.
 
 ## Corrections
 
-- The first landing said the gate learns its per-test results from `--events-file`, an argument to `bin/test-all.sh`. That was wrong: a gate running a branch whose script predates the argument would fail on an unknown argument. The file now rides the environment (`AGENT_REPL_TEST_EVENTS_FILE`), which an older script ignores. The root cause was reasoning only about branches rebased onto the main branch, and forgetting merges into a parent's branch that may hold an older script.
+- The first landing said the gate learns its per-test results from `--events-file`, an argument to `bin/test-all.sh`. That was wrong: a gate running a branch whose script predates the argument would fail on an unknown argument. The file now rides the environment (`ZETTEL_TEST_EVENTS_FILE`), which an older script ignores. The root cause was reasoning only about branches rebased onto the main branch, and forgetting merges into a parent's branch that may hold an older script.
 - The first landing keyed a test by its unit's digest, which for a batch covers every member the batch ran, so a targeted rerun never matched a gate's pooled run, and the race a remediation proved went unrecorded. The root cause was taking a unit's key for its tests' inputs without checking how batches key their members (each file on its own, `reuse.decideBatch`). Each test now carries its own digest.

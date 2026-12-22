@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FooterStatusSchema } from "../../../proto/gen/ts/frontend/v1/footer_pb";
 import { RosterRowSchema } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
-import { InterruptErrorSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_interrupt_pb";
+import { InterruptErrorSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
 import { oneofArms } from "../../src/rpc/oneof.js";
 import { oneofArms as suiteOneofArms } from "../arms.js";
 import { FOOTER_STATUS_CASES } from "../../src/footer/tones.js";

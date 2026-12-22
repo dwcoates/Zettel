@@ -18,7 +18,7 @@
  * workspace is doing, and the dot is the thing that says that.
  *
  * THE WIRE'S MARKER IS THE WHOLE ANSWER. The daemon derives the marker from
- * the user's interactions (agentrepl.v1.ReportUserInteraction) in the same
+ * the user's interactions (zettel.v1.ReportUserInteraction) in the same
  * render that resolves the row's status, so every push carries a status and
  * a marker that already agree. This end keeps no memory and applies no rule of
  * its own: a turn's start arrives FULL on the very push that carries it,

@@ -4,12 +4,12 @@ import (
 	"testing"
 	"time"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/internal/health"
+	"zettel/internal/ids"
+	"zettel/internal/shimclient"
+	"zettel/internal/wsm"
 )
 
 // faultOf is the fault the health package would hand the footer for one kind,
@@ -41,16 +41,16 @@ func faultStep(status *frontendv1.FooterStatus) string {
 	if status.GetNetworkFault().GetOffline() != nil {
 		return "offline"
 	}
-	switch status.GetAgentReplFault().GetSubstatus().(type) {
-	case *frontendv1.FooterStatusAgentReplFault_DaemonImpaired:
+	switch status.GetZettelFault().GetSubstatus().(type) {
+	case *frontendv1.FooterStatusZettelFault_DaemonImpaired:
 		return "daemon_impaired"
-	case *frontendv1.FooterStatusAgentReplFault_Degraded:
+	case *frontendv1.FooterStatusZettelFault_Degraded:
 		return "degraded"
-	case *frontendv1.FooterStatusAgentReplFault_Severed:
+	case *frontendv1.FooterStatusZettelFault_Severed:
 		return "severed"
-	case *frontendv1.FooterStatusAgentReplFault_Dead:
+	case *frontendv1.FooterStatusZettelFault_Dead:
 		return "dead"
-	case *frontendv1.FooterStatusAgentReplFault_StartFailed:
+	case *frontendv1.FooterStatusZettelFault_StartFailed:
 		return "start_failed"
 	default:
 		return ""
@@ -68,25 +68,25 @@ func TestEveryFaultKindReachesTheStrip(t *testing.T) {
 		wantStatus    string
 		wantSubStatus string
 	}{
-		{"a shim that would not come up", health.KindShimStartFailed, false, "agent_repl_fault", "start_failed"},
-		{"a resume the shim refused", health.KindResumeFailed, false, "agent_repl_fault", "start_failed"},
-		{"the legacy relaunch spelling", health.KindRelaunchResumeFailed, false, "agent_repl_fault", "start_failed"},
-		{"an adoption window nobody claimed", health.KindAdoptionWindowExpired, false, "agent_repl_fault", "start_failed"},
-		{"a cold gate whose re-open failed", health.KindColdGateReopenFailed, false, "agent_repl_fault", "start_failed"},
+		{"a shim that would not come up", health.KindShimStartFailed, false, "zettel_fault", "start_failed"},
+		{"a resume the shim refused", health.KindResumeFailed, false, "zettel_fault", "start_failed"},
+		{"the legacy relaunch spelling", health.KindRelaunchResumeFailed, false, "zettel_fault", "start_failed"},
+		{"an adoption window nobody claimed", health.KindAdoptionWindowExpired, false, "zettel_fault", "start_failed"},
+		{"a cold gate whose re-open failed", health.KindColdGateReopenFailed, false, "zettel_fault", "start_failed"},
 		{"a vendor start being retried", health.KindVendorStartRetrying, false, "vendor_fault", "vendor_retry"},
 		{"a vendor start the vendor refused", health.KindVendorStartRejected, false, "vendor_fault", "vendor_rejection"},
 		{"a vendor start that failed for the window", health.KindVendorStartFailed, false, "vendor_fault", "vendor_failed"},
 		{"the network the shim could not reach", health.KindNetworkUnreachable, false, "network_fault", "offline"},
-		{"a shim that exited while serving", health.KindShimDied, false, "agent_repl_fault", "dead"},
-		{"a bounce whose replacement died", health.KindBounceDied, false, "agent_repl_fault", "dead"},
-		{"a workspace with no live session", health.KindSessionAbsent, false, "agent_repl_fault", "dead"},
-		{"a link that stopped serving", health.KindLinkSevered, false, "agent_repl_fault", "severed"},
-		{"a watch open the shim refused", health.KindWatchOpenRefused, false, "agent_repl_fault", "severed"},
-		{"a state client that will not answer", health.KindStateUnreadable, false, "agent_repl_fault", "daemon_impaired"},
-		{"an absent prompts directory", health.KindPromptsDirMissing, true, "agent_repl_fault", "daemon_impaired"},
-		{"a state client that opened read-only", health.KindWsmReadOnly, true, "agent_repl_fault", "daemon_impaired"},
-		{"a durable sink that cannot be written", health.KindLogSinkPoisoned, true, "agent_repl_fault", "daemon_impaired"},
-		{"a successor that would not start", health.KindSuccessorSpawnFailed, true, "agent_repl_fault", "daemon_impaired"},
+		{"a shim that exited while serving", health.KindShimDied, false, "zettel_fault", "dead"},
+		{"a bounce whose replacement died", health.KindBounceDied, false, "zettel_fault", "dead"},
+		{"a workspace with no live session", health.KindSessionAbsent, false, "zettel_fault", "dead"},
+		{"a link that stopped serving", health.KindLinkSevered, false, "zettel_fault", "severed"},
+		{"a watch open the shim refused", health.KindWatchOpenRefused, false, "zettel_fault", "severed"},
+		{"a state client that will not answer", health.KindStateUnreadable, false, "zettel_fault", "daemon_impaired"},
+		{"an absent prompts directory", health.KindPromptsDirMissing, true, "zettel_fault", "daemon_impaired"},
+		{"a state client that opened read-only", health.KindWsmReadOnly, true, "zettel_fault", "daemon_impaired"},
+		{"a durable sink that cannot be written", health.KindLogSinkPoisoned, true, "zettel_fault", "daemon_impaired"},
+		{"a successor that would not start", health.KindSuccessorSpawnFailed, true, "zettel_fault", "daemon_impaired"},
 		{"a fault the shim reported about itself", health.KindShimReported, false, "idle", ""},
 		{"a headless classifier run that failed", health.KindClassifierFailed, false, "idle", ""},
 		{"a bounce disposition needing a human", health.KindBounceUnknown, false, "idle", ""},
@@ -144,7 +144,7 @@ func TestAStandingFaultStatesItsPlainCause(t *testing.T) {
 			h.r.OpenFault(ws, faultOf(t, "fault-1", tt.kind, tt.daemonScope))
 
 			// Assert
-			if got := agentReplLine(t, h); got != tt.want {
+			if got := zettelLine(t, h); got != tt.want {
 				t.Fatalf("cause = %q, want %q", got, tt.want)
 			}
 		})
@@ -204,7 +204,7 @@ func TestTheStrongestStandingFaultIsTheOneDrawn(t *testing.T) {
 	if got := faultStep(view.GetStrip().GetStatus()); got != "dead" {
 		t.Fatalf("substatus = %q, want dead: the stronger fault claims the strip", got)
 	}
-	if got := agentReplLine(t, h); got != "the agent process died" {
+	if got := zettelLine(t, h); got != "the agent process died" {
 		t.Fatalf("cause = %q, want the stronger fault's", got)
 	}
 }
@@ -222,7 +222,7 @@ func TestAmongEqualFaultsTheNewestIsDrawn(t *testing.T) {
 	h.r.OpenFault(testWS, newer)
 
 	// Assert
-	if got, want := agentReplLine(t, h), "the agent process died while it was being restarted"; got != want {
+	if got, want := zettelLine(t, h), "the agent process died while it was being restarted"; got != want {
 		t.Fatalf("cause = %q, want %q: the newest evidence is the live one", got, want)
 	}
 }
@@ -262,8 +262,8 @@ func TestADaemonScopedFaultStandsOnEveryWorkspacesStrip(t *testing.T) {
 		if !ok {
 			t.Fatalf("workspace %q published no view", ws)
 		}
-		if got := statusName(view.GetStrip().GetStatus()); got != "agent_repl_fault" {
-			t.Fatalf("workspace %q status = %q, want agent_repl_fault", ws, got)
+		if got := statusName(view.GetStrip().GetStatus()); got != "zettel_fault" {
+			t.Fatalf("workspace %q status = %q, want zettel_fault", ws, got)
 		}
 	}
 }
@@ -281,7 +281,7 @@ func TestAFaultReopenedUnderTheSameIdRefreshesItsLine(t *testing.T) {
 	h.r.OpenFault(testWS, second)
 
 	// Assert
-	if got := agentReplLine(t, h); got != second.Cause {
+	if got := zettelLine(t, h); got != second.Cause {
 		t.Fatalf("cause = %q, want %q", got, second.Cause)
 	}
 	if n := len(h.r.states[testWS].faults); n != 1 {
@@ -389,28 +389,28 @@ func TestAVendorFaultOutranksADeadLinkThatNeverConnected(t *testing.T) {
 	}
 }
 
-// THE FAULT DOMAINS ARE RANKED agent_repl_fault > network_fault >
+// THE FAULT DOMAINS ARE RANKED zettel_fault > network_fault >
 // vendor_fault (owner ruling, 2026-10-02): whichever was opened last, the
 // stronger domain is the one the strip draws.
-func TestTheFaultDomainsRankAgentReplThenNetworkThenVendor(t *testing.T) {
+func TestTheFaultDomainsRankZettelThenNetworkThenVendor(t *testing.T) {
 	tests := []struct {
 		name   string
 		faults []Fault
 		want   string
 	}{
-		{name: "an agent-repl fault outranks a vendor fault opened after it",
+		{name: "an zettel fault outranks a vendor fault opened after it",
 			faults: []Fault{faultOf(t, "severed", health.KindLinkSevered, false), vendorFaultOf(t, "vendor", health.KindVendorStartRetrying)},
-			want:   "agent_repl_fault"},
-		{name: "an agent-repl fault outranks a network fault opened after it",
+			want:   "zettel_fault"},
+		{name: "an zettel fault outranks a network fault opened after it",
 			faults: []Fault{faultOf(t, "severed", health.KindLinkSevered, false), faultOf(t, "net", health.KindNetworkUnreachable, false)},
-			want:   "agent_repl_fault"},
+			want:   "zettel_fault"},
 		{name: "a network fault outranks a vendor fault opened after it",
 			faults: []Fault{faultOf(t, "net", health.KindNetworkUnreachable, false), vendorFaultOf(t, "vendor", health.KindVendorStartRetrying)},
 			want:   "network_fault"},
 		{name: "a network fault outranks a vendor fault opened before it",
 			faults: []Fault{vendorFaultOf(t, "vendor", health.KindVendorStartFailed), faultOf(t, "net", health.KindNetworkUnreachable, false)},
 			want:   "network_fault"},
-		// An impaired daemon is the one agent-repl fault that ranks below the
+		// An impaired daemon is the one Zettel fault that ranks below the
 		// network: it outranks only idle (owner ruling, 2026-11-13).
 		{name: "a network fault outranks an impaired daemon opened after it",
 			faults: []Fault{faultOf(t, "net", health.KindNetworkUnreachable, false), faultOf(t, "impaired", health.KindStateUnreadable, false)},
@@ -468,7 +468,7 @@ func TestTheNetworkFaultStatesOneCauseWhateverTheShimObserved(t *testing.T) {
 }
 
 // A VENDOR FAULT LEAVES A REDIALING LINK ITS CLAIM: a route being redialed is
-// agent-repl's own fault, newer than any vendor start.
+// Zettel's own fault, newer than any vendor start.
 func TestARedialingLinkOutranksAStandingVendorFault(t *testing.T) {
 	// Arrange
 	h := newHarness(t)

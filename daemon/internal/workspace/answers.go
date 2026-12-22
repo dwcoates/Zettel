@@ -5,18 +5,18 @@ import (
 	"errors"
 	"fmt"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/topbar"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
+	"zettel/internal/ids"
+	"zettel/internal/promptqueue"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/resolve/topbar"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/wsm"
 )
 
 // AnswerPermission delivers a permission card's verdict to the agent that
@@ -226,7 +226,7 @@ func validateQuestionEcho(log dlog.Logger, batch *conversationv1.AgentQuestionBa
 // starts, so the session the answer brings up is one the daemon runs and
 // keeps warm, never one the cache keeper stands down on arrival. A show that
 // cannot be recorded refuses the answer, and the gate stands again.
-func (v *verbs) AnswerColdGate(ctx context.Context, ws ids.WorkspaceID, answer *agentreplv1.AnswerColdGateRequest) error {
+func (v *verbs) AnswerColdGate(ctx context.Context, ws ids.WorkspaceID, answer *zettelv1.AnswerColdGateRequest) error {
 	return v.answerColdGate(ctx, ws, answer, nil)
 }
 
@@ -234,7 +234,7 @@ func (v *verbs) AnswerColdGate(ctx context.Context, ws ids.WorkspaceID, answer *
 // answer's detached re-open ended once it settles (coldGateSettled). An
 // answer refused before its re-open starts answers its error and never
 // calls SETTLED.
-func (v *verbs) answerColdGate(ctx context.Context, ws ids.WorkspaceID, answer *agentreplv1.AnswerColdGateRequest, settled func(ColdGateAnswerSettled)) error {
+func (v *verbs) answerColdGate(ctx context.Context, ws ids.WorkspaceID, answer *zettelv1.AnswerColdGateRequest, settled func(ColdGateAnswerSettled)) error {
 	record, log, err := v.owned(ctx, "AnswerColdGate", ws)
 	if err != nil {
 		return err
@@ -429,7 +429,7 @@ func (v *verbs) coldGateSettled(ctx context.Context, log dlog.Logger, ws ids.Wor
 	case errors.Is(err, ErrShimTaken):
 		// A RE-OPEN WHOSE SHIM WAS TAKEN FROM IT (a handover's transfer, or a
 		// kill) ended because the workspace left this daemon's hands, as a
-		// restart counts it (startNotAgentReplFault): no fault, and no gate
+		// restart counts it (startNotZettelFault): no fault, and no gate
 		// stood again for a workspace killed or served elsewhere.
 		v.deps.ColdGateAnswers.CountColdGateAnswer(ws, choice, GateAnswerAbandoned)
 		v.deps.Footer.SetColdGateAnswer(ws, nil)
@@ -469,17 +469,17 @@ func (v *verbs) spendingColdGate(ws ids.WorkspaceID, choice, line string) {
 // validating a compaction against the served menu. Both compact answers carry
 // the same remediation: what tells them apart is the held prompts' fate
 // (coldGateFate), never the shim's work.
-func coldRemediation(log dlog.Logger, served ServedColdGate, answer *agentreplv1.AnswerColdGateRequest) (*conversationv1.SessionColdRemediation, error) {
+func coldRemediation(log dlog.Logger, served ServedColdGate, answer *zettelv1.AnswerColdGateRequest) (*conversationv1.SessionColdRemediation, error) {
 	switch choice := answer.GetChoice().(type) {
-	case *agentreplv1.AnswerColdGateRequest_Pay:
+	case *zettelv1.AnswerColdGateRequest_Pay:
 		log.Debug("daemon.workspace.transition_decision", "selected a workspace transition branch: pay", dlog.Context{"function": "workspace", "branch": "pay"})
 		return payRemediation(), nil
-	case *agentreplv1.AnswerColdGateRequest_Clear:
+	case *zettelv1.AnswerColdGateRequest_Clear:
 		log.Debug("daemon.workspace.transition_decision", "selected a workspace transition branch: clear", dlog.Context{"function": "workspace", "branch": "clear"})
 		return &conversationv1.SessionColdRemediation{
 			Remediation: &conversationv1.SessionColdRemediation_Clear{Clear: &conversationv1.SessionColdClear{}},
 		}, nil
-	case *agentreplv1.AnswerColdGateRequest_Compact:
+	case *zettelv1.AnswerColdGateRequest_Compact:
 		log.Debug("daemon.workspace.transition_decision", "selected a workspace transition branch: compact", dlog.Context{"function": "workspace", "branch": "compact"})
 		return compactRemediation(log, served, choice.Compact)
 	default:
@@ -490,7 +490,7 @@ func coldRemediation(log dlog.Logger, served ServedColdGate, answer *agentreplv1
 
 // compactRemediation is the compaction a compact answer asks for, refused
 // unless the gate served a compact menu offering its model and scope.
-func compactRemediation(log dlog.Logger, served ServedColdGate, compact *agentreplv1.AnswerColdGateCompact) (*conversationv1.SessionColdRemediation, error) {
+func compactRemediation(log dlog.Logger, served ServedColdGate, compact *zettelv1.AnswerColdGateCompact) (*conversationv1.SessionColdRemediation, error) {
 	if served.Compact == nil {
 		return nil, refuse(log, "AnswerColdGate", ArmUnservedRemediation,
 			"the cold gate offered no compaction for this account", false)
@@ -517,11 +517,11 @@ func compactRemediation(log dlog.Logger, served ServedColdGate, compact *agentre
 // discards them and every other answer sends them. The caller has validated
 // the choice (coldRemediation), so an answer naming none is an invariant
 // violation the queue refuses loudly.
-func coldGateFate(answer *agentreplv1.AnswerColdGateRequest) promptqueue.GateFate {
+func coldGateFate(answer *zettelv1.AnswerColdGateRequest) promptqueue.GateFate {
 	switch answer.GetChoice().(type) {
-	case *agentreplv1.AnswerColdGateRequest_Clear:
+	case *zettelv1.AnswerColdGateRequest_Clear:
 		return promptqueue.GateDiscard
-	case *agentreplv1.AnswerColdGateRequest_Pay, *agentreplv1.AnswerColdGateRequest_Compact:
+	case *zettelv1.AnswerColdGateRequest_Pay, *zettelv1.AnswerColdGateRequest_Compact:
 		return promptqueue.GateSend
 	default:
 		return 0
@@ -546,13 +546,13 @@ func servedScope(scopes []conversationv1.SessionCompactScope, want conversationv
 	return false
 }
 
-func coldChoiceName(answer *agentreplv1.AnswerColdGateRequest) string {
+func coldChoiceName(answer *zettelv1.AnswerColdGateRequest) string {
 	switch answer.GetChoice().(type) {
-	case *agentreplv1.AnswerColdGateRequest_Pay:
+	case *zettelv1.AnswerColdGateRequest_Pay:
 		return footer.ChoicePay
-	case *agentreplv1.AnswerColdGateRequest_Clear:
+	case *zettelv1.AnswerColdGateRequest_Clear:
 		return footer.ChoiceClear
-	case *agentreplv1.AnswerColdGateRequest_Compact:
+	case *zettelv1.AnswerColdGateRequest_Compact:
 		return footer.ChoiceCompact
 	default:
 		return "none"

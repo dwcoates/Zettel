@@ -13,7 +13,7 @@
 # no caller for them or their helpers.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -106,30 +106,30 @@ assert_edit_effect() {
 go_fixture() {
     local root="$1"
     mkdir -p "$root"
-    write "$root" agent-shim/logging/go/go.mod 'module agentrepl/logging'
+    write "$root" agent-shim/logging/go/go.mod 'module zettel/logging'
     write "$root" agent-shim/logging/go/log.go 'package logging
 
 func Log() string { return "log" }'
     write "$root" agent-shim/logging/go/unused/unused.go 'package unused'
-    write "$root" proto/gen/go/go.mod 'module agentrepl/proto'
+    write "$root" proto/gen/go/go.mod 'module zettel/proto'
     write "$root" proto/gen/go/a/a.go 'package a
 
 const A = "a"'
     write "$root" proto/gen/go/b/b.go 'package b
 
 const B = "b"'
-    write "$root" agent-shim/shim-store/go.mod 'module agentrepl/shim-store
+    write "$root" agent-shim/shim-store/go.mod 'module zettel/shim-store
 
 go 1.24.0
 
 require (
-	agentrepl/logging v0.0.0
-	agentrepl/proto v0.0.0
+	zettel/logging v0.0.0
+	zettel/proto v0.0.0
 )
 
-replace agentrepl/proto => ../../proto/gen/go
+replace zettel/proto => ../../proto/gen/go
 
-replace agentrepl/logging => ../logging/go'
+replace zettel/logging => ../logging/go'
     write "$root" agent-shim/shim-store/go.sum ''
     write "$root" agent-shim/shim-store/data.txt 'embedded'
     write "$root" agent-shim/shim-store/main.go 'package main
@@ -137,8 +137,8 @@ replace agentrepl/logging => ../logging/go'
 import (
 	_ "embed"
 
-	"agentrepl/logging"
-	"agentrepl/proto/a"
+	"zettel/logging"
+	"zettel/proto/a"
 )
 
 //go:embed data.txt
@@ -150,98 +150,98 @@ func main() { _ = logging.Log() + a.A + data }'
 import "testing"
 
 func TestMain(t *testing.T) {}'
-    write "$root" learn/go.mod 'module agentrepl/learn
+    write "$root" learn/go.mod 'module zettel/learn
 
 go 1.24.0
 
 require (
-	agentrepl/logging v0.0.0
-	agentrepl/proto v0.0.0
+	zettel/logging v0.0.0
+	zettel/proto v0.0.0
 )
 
-replace agentrepl/proto => ../proto/gen/go
+replace zettel/proto => ../proto/gen/go
 
-replace agentrepl/logging => ../agent-shim/logging/go'
+replace zettel/logging => ../agent-shim/logging/go'
     write "$root" learn/main.go 'package main
 
 import (
-	"agentrepl/logging"
-	"agentrepl/proto/b"
+	"zettel/logging"
+	"zettel/proto/b"
 )
 
 func main() { _ = logging.Log() + b.B }'
-    write "$root" agent-shim/shim-lock/go.mod 'module agentrepl/shim-lock
+    write "$root" agent-shim/shim-lock/go.mod 'module zettel/shim-lock
 
 go 1.24.0
 
-require agentrepl/logging v0.0.0
+require zettel/logging v0.0.0
 
-replace agentrepl/logging => ../logging/go'
+replace zettel/logging => ../logging/go'
     write "$root" agent-shim/shim-lock/main.go 'package main
 
-import "agentrepl/logging"
+import "zettel/logging"
 
 func main() { _ = logging.Log() }'
-    write "$root" agent-shim/vendor-holder/go.mod 'module agentrepl/vendor-holder
+    write "$root" agent-shim/vendor-holder/go.mod 'module zettel/vendor-holder
 
 go 1.24.0
 
-require agentrepl/logging v0.0.0
+require zettel/logging v0.0.0
 
-replace agentrepl/logging => ../logging/go'
+replace zettel/logging => ../logging/go'
     write "$root" agent-shim/vendor-holder/main.go 'package main
 
-import "agentrepl/logging"
+import "zettel/logging"
 
 func main() { _ = logging.Log() }'
     # The daemon's module holds five commands: the daemon, the persistent-wifi
     # service, the chess board and news digest services and the Resource
     # Manager, each importing a package of its own.
-    write "$root" daemon/go.mod 'module agentrepl/daemon
+    write "$root" daemon/go.mod 'module zettel/daemon
 
 go 1.24.0'
-    write "$root" daemon/cmd/agent-repld/main.go 'package main
+    write "$root" daemon/cmd/zettel/main.go 'package main
 
-import "agentrepl/daemon/internal/merge"
+import "zettel/daemon/internal/merge"
 
 func main() { _ = merge.M }'
-    write "$root" daemon/cmd/agent-repl-wifi/main.go 'package main
+    write "$root" daemon/cmd/zettel-wifi/main.go 'package main
 
-import "agentrepl/daemon/internal/wifi"
+import "zettel/daemon/internal/wifi"
 
 func main() { _ = wifi.W }'
-    write "$root" daemon/cmd/agent-repl-watcher/main.go 'package main
+    write "$root" daemon/cmd/zettel-watcher/main.go 'package main
 
-import "agentrepl/daemon/internal/watch"
+import "zettel/daemon/internal/watch"
 
 func main() { _ = watch.W }'
     write "$root" daemon/internal/watch/watch.go 'package watch
 
 var W = 1'
-    write "$root" daemon/cmd/agent-repl-login/main.go 'package main
+    write "$root" daemon/cmd/zettel-login/main.go 'package main
 
-import "agentrepl/daemon/internal/loginpty"
+import "zettel/daemon/internal/loginpty"
 
 func main() { _ = loginpty.L }'
     write "$root" daemon/internal/loginpty/loginpty.go 'package loginpty
 
 var L = 1'
-    write "$root" daemon/cmd/agent-repl-chessboard/main.go 'package main
+    write "$root" daemon/cmd/zettel-chessboard/main.go 'package main
 
-import "agentrepl/daemon/internal/chessboard"
+import "zettel/daemon/internal/chessboard"
 
 func main() { _ = chessboard.C }'
-    write "$root" daemon/cmd/agent-repl-newsdigest/main.go 'package main
+    write "$root" daemon/cmd/zettel-newsdigest/main.go 'package main
 
-import "agentrepl/daemon/internal/newsdigest"
+import "zettel/daemon/internal/newsdigest"
 
 func main() { _ = newsdigest.N }'
     write "$root" daemon/internal/newsdigest/newsdigest.go 'package newsdigest
 
 var N = 1'
-    write "$root" daemon/cmd/agent-repl-resources/main.go 'package main
+    write "$root" daemon/cmd/zettel-resources/main.go 'package main
 
-import "agentrepl/daemon/internal/resources"
+import "zettel/daemon/internal/resources"
 
 func main() { _ = resources.R }'
     write "$root" daemon/internal/merge/merge.go 'package merge
@@ -323,19 +323,19 @@ test_go_change_in_an_embedded_file_or_the_module_files_changes_the_id() {
 test_the_persistent_wifi_service_id_is_its_own_closure_and_not_the_daemons() {
     local root; root="$(new_go_fixture)"
     assert_edit_effect keeps "go: a change in a daemon package the persistent-wifi service does not import keeps its id" \
-        "$root" agent-repl-wifi daemon/internal/merge/merge.go
+        "$root" zettel-wifi daemon/internal/merge/merge.go
     assert_edit_effect keeps "go: a change in the daemon's own command keeps the persistent-wifi service's id" \
-        "$root" agent-repl-wifi daemon/cmd/agent-repld/main.go
+        "$root" zettel-wifi daemon/cmd/zettel/main.go
     assert_edit_effect changes "go: a change in a package the persistent-wifi service imports changes its id" \
-        "$root" agent-repl-wifi daemon/internal/wifi/wifi.go
+        "$root" zettel-wifi daemon/internal/wifi/wifi.go
     assert_edit_effect changes "go: a change in the persistent-wifi service's own command changes its id" \
-        "$root" agent-repl-wifi daemon/cmd/agent-repl-wifi/main.go
+        "$root" zettel-wifi daemon/cmd/zettel-wifi/main.go
     assert_edit_effect keeps "go: a change in a daemon package the news digest service does not import keeps its id" \
-        "$root" agent-repl-newsdigest daemon/internal/merge/merge.go
+        "$root" zettel-newsdigest daemon/internal/merge/merge.go
     assert_edit_effect changes "go: a change in a package the news digest service imports changes its id" \
-        "$root" agent-repl-newsdigest daemon/internal/newsdigest/newsdigest.go
+        "$root" zettel-newsdigest daemon/internal/newsdigest/newsdigest.go
     assert_edit_effect changes "go: a change in the news digest service's own command changes its id" \
-        "$root" agent-repl-newsdigest daemon/cmd/agent-repl-newsdigest/main.go
+        "$root" zettel-newsdigest daemon/cmd/zettel-newsdigest/main.go
 }
 
 # THE WATCHER SERVICE IS A COMMAND OF THE DAEMON'S MODULE too, on the same
@@ -343,13 +343,13 @@ test_the_persistent_wifi_service_id_is_its_own_closure_and_not_the_daemons() {
 test_the_watcher_service_id_is_its_own_closure_and_not_the_daemons() {
     local root; root="$(new_go_fixture)"
     assert_edit_effect keeps "go: a change in a daemon package the Watcher service does not import keeps its id" \
-        "$root" agent-repl-watcher daemon/internal/merge/merge.go
+        "$root" zettel-watcher daemon/internal/merge/merge.go
     assert_edit_effect keeps "go: a change in another service's package keeps the Watcher service's id" \
-        "$root" agent-repl-watcher daemon/internal/wifi/wifi.go
+        "$root" zettel-watcher daemon/internal/wifi/wifi.go
     assert_edit_effect changes "go: a change in a package the Watcher service imports changes its id" \
-        "$root" agent-repl-watcher daemon/internal/watch/watch.go
+        "$root" zettel-watcher daemon/internal/watch/watch.go
     assert_edit_effect changes "go: a change in the Watcher service's own command changes its id" \
-        "$root" agent-repl-watcher daemon/cmd/agent-repl-watcher/main.go
+        "$root" zettel-watcher daemon/cmd/zettel-watcher/main.go
 }
 
 # THE LOGIN SERVICE IS A COMMAND OF THE DAEMON'S MODULE TOO, and its id is its
@@ -358,15 +358,15 @@ test_the_watcher_service_id_is_its_own_closure_and_not_the_daemons() {
 test_the_login_service_id_is_its_own_closure_and_not_the_daemons() {
     local root; root="$(new_go_fixture)"
     assert_edit_effect keeps "go: a change in a daemon package the login service does not import keeps its id" \
-        "$root" agent-repl-login daemon/internal/merge/merge.go
+        "$root" zettel-login daemon/internal/merge/merge.go
     assert_edit_effect keeps "go: a change in the daemon's own command keeps the login service's id" \
-        "$root" agent-repl-login daemon/cmd/agent-repld/main.go
+        "$root" zettel-login daemon/cmd/zettel/main.go
     assert_edit_effect keeps "go: a change in the persistent-wifi service's package keeps the login service's id" \
-        "$root" agent-repl-login daemon/internal/wifi/wifi.go
+        "$root" zettel-login daemon/internal/wifi/wifi.go
     assert_edit_effect changes "go: a change in a package the login service imports changes its id" \
-        "$root" agent-repl-login daemon/internal/loginpty/loginpty.go
+        "$root" zettel-login daemon/internal/loginpty/loginpty.go
     assert_edit_effect changes "go: a change in the login service's own command changes its id" \
-        "$root" agent-repl-login daemon/cmd/agent-repl-login/main.go
+        "$root" zettel-login daemon/cmd/zettel-login/main.go
 }
 
 # THE CHESS BOARD SERVICE IS A COMMAND OF THE DAEMON'S MODULE TOO, and its id is
@@ -376,15 +376,15 @@ test_the_login_service_id_is_its_own_closure_and_not_the_daemons() {
 test_the_chessboard_service_id_is_its_own_closure_and_not_the_daemons() {
     local root; root="$(new_go_fixture)"
     assert_edit_effect keeps "go: a change in a daemon package the chess board service does not import keeps its id" \
-        "$root" agent-repl-chessboard daemon/internal/merge/merge.go
+        "$root" zettel-chessboard daemon/internal/merge/merge.go
     assert_edit_effect keeps "go: a change in the persistent-wifi service's package keeps the chess board service's id" \
-        "$root" agent-repl-chessboard daemon/internal/wifi/wifi.go
+        "$root" zettel-chessboard daemon/internal/wifi/wifi.go
     assert_edit_effect keeps "go: a change in the daemon's own command keeps the chess board service's id" \
-        "$root" agent-repl-chessboard daemon/cmd/agent-repld/main.go
+        "$root" zettel-chessboard daemon/cmd/zettel/main.go
     assert_edit_effect changes "go: a change in a package the chess board service imports changes its id" \
-        "$root" agent-repl-chessboard daemon/internal/chessboard/chessboard.go
+        "$root" zettel-chessboard daemon/internal/chessboard/chessboard.go
     assert_edit_effect changes "go: a change in the chess board service's own command changes its id" \
-        "$root" agent-repl-chessboard daemon/cmd/agent-repl-chessboard/main.go
+        "$root" zettel-chessboard daemon/cmd/zettel-chessboard/main.go
 }
 
 # THE RESOURCE MANAGER IS A COMMAND OF THE DAEMON'S MODULE too, and its id is
@@ -394,20 +394,20 @@ test_the_chessboard_service_id_is_its_own_closure_and_not_the_daemons() {
 test_the_resource_manager_id_is_its_own_closure_and_not_the_daemons() {
     local root; root="$(new_go_fixture)"
     assert_edit_effect keeps "go: a change in a daemon package the Resource Manager does not import keeps its id" \
-        "$root" agent-repl-resources daemon/internal/merge/merge.go
+        "$root" zettel-resources daemon/internal/merge/merge.go
     assert_edit_effect keeps "go: a change in the daemon's own command keeps the Resource Manager's id" \
-        "$root" agent-repl-resources daemon/cmd/agent-repld/main.go
+        "$root" zettel-resources daemon/cmd/zettel/main.go
     assert_edit_effect keeps "go: a change in the persistent-wifi service's command keeps the Resource Manager's id" \
-        "$root" agent-repl-resources daemon/cmd/agent-repl-wifi/main.go
+        "$root" zettel-resources daemon/cmd/zettel-wifi/main.go
     assert_edit_effect changes "go: a change in a package the Resource Manager imports changes its id" \
-        "$root" agent-repl-resources daemon/internal/resources/resources.go
+        "$root" zettel-resources daemon/internal/resources/resources.go
     assert_edit_effect changes "go: a change in the Resource Manager's own command changes its id" \
-        "$root" agent-repl-resources daemon/cmd/agent-repl-resources/main.go
+        "$root" zettel-resources daemon/cmd/zettel-resources/main.go
 }
 
 test_go_target_whose_files_cannot_be_listed_has_no_source_set() {
     local root; root="$(new_go_fixture)"
-    printf 'package main\n\nimport "agentrepl/does/not/exist"\n\nfunc main() { exist.X() }\n' > "$root/learn/main.go"
+    printf 'package main\n\nimport "zettel/does/not/exist"\n\nfunc main() { exist.X() }\n' > "$root/learn/main.go"
     if deploy_stamp_system_files learn "$root" "" >/dev/null 2>&1; then
         fail "go: a package that does not build has no source set (the caller treats it as stale)"
     else
@@ -611,7 +611,7 @@ test_unknown_system_has_no_source_set() {
 test_every_go_system_is_listed_by_the_one_table() {
     local root name missing=""
     root="$(new_go_fixture)"
-    for name in shim-store learn shim-lock vendor-holder agent-repl-wifi agent-repl-watcher agent-repl-login agent-repl-chessboard agent-repl-newsdigest agent-repl-resources; do
+    for name in shim-store learn shim-lock vendor-holder zettel-wifi zettel-watcher zettel-login zettel-chessboard zettel-newsdigest zettel-resources; do
         deploy_stamp_system_files "$name" "$root" "" >/dev/null 2>&1 || missing="$missing $name"
     done
     if [ -z "$missing" ]; then

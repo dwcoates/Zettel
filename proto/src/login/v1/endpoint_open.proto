@@ -5,7 +5,7 @@ syntax = "proto3";
 
 package login.v1;
 
-option go_package = "agentrepl/proto/login/v1;loginv1";
+option go_package = "zettel/proto/login/v1;loginv1";
 
 message OpenRequest {
   // The account root the flow logs into, as the daemon resolved it from the

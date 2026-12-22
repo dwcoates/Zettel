@@ -2,18 +2,18 @@
 > current design is `docs/protobuf-design/chess-board-feed.md` at the repository
 > root. Nothing below describes the running system.
 
-# Design proposal: interactive chessboard widget in agent-repl response bubbles
+# Design proposal: interactive chessboard widget in Zettel response bubbles
 
 Status: research complete, no implementation. Comparison of three candidate approaches with a recommendation, per the four investigation axes (chess.com embed, ChessCom internal widget, xwidget limitations, from-scratch).
 
 ## 0. Architectural ground truth (reframes the whole question)
 
-- The agent-repl "GUI" is not an Emacs-rendered transcript. It is a TypeScript SPA (`webapp/src/`) served by the Go daemon (`agent-repld`) and displayed inside a single `xwidget-webkit` buffer (`frontend.el`, `frontends.el:6-12`).
+- The Zettel "GUI" is not an Emacs-rendered transcript. It is a TypeScript SPA (`webapp/src/`) served by the Go daemon (`zettel`) and displayed inside a single `xwidget-webkit` buffer (`frontend.el`, `frontends.el:6-12`).
 - Response bubbles are DOM nodes built by `TextStream()` (`webapp/src/render.ts:315-340`) via `renderMarkdown()` (`webapp/src/markdown.ts:51-162`). Elisp renders no bubble content at all.
 - Consequence: "a board inside the Emacs response bubble" necessarily means "a board component in `webapp/src/`". There is no elisp/SVG-in-buffer rendering path to attach to, and conversely a DOM board adds **zero new xwidget surface** — it rides the one webview the GUI already is.
 
 ```
-Emacs (xwidget WS host)  ⇄  Go daemon (agent-repld)   [Layer 2: WebSocket]
+Emacs (xwidget WS host)  ⇄  Go daemon (zettel)   [Layer 2: WebSocket]
 Go daemon                ⇄  TS shim (per session)       [Layer 1: stdio NDJSON]
 TS shim → Agent SDK → Claude
 ```
@@ -33,7 +33,7 @@ TS shim → Agent SDK → Claude
 
 - This is the production chess.com web board. It fully satisfies the functional requirements:
   - `game.load({ pgn })` accepts a full PGN (also `fen`, TCN `moves`); analysis mode supports variation trees; playing/setup/observing modes give interactive move-making; plugin system (move lists, premoves, clocks, threats); SSR support.
-- Packaging: published to GitHub Packages (`npm.pkg.github.com`, `@chesscom` scope) — install requires a chess.com GitHub PAT with `read:packages` (`npm-setup.js`). Dist is compiled (Svelte→JS), mounts into a plain DOM element, so it would work inside the framework-free agent-repl webapp.
+- Packaging: published to GitHub Packages (`npm.pkg.github.com`, `@chesscom` scope) — install requires a chess.com GitHub PAT with `read:packages` (`npm-setup.js`). Dist is compiled (Svelte→JS), mounts into a plain DOM element, so it would work inside the framework-free Zettel webapp.
 - Coupling: hard dep `@chesscom/web-ui@2.1.2`, peer `@chesscom/design-system>=0.14.0`, plus board/piece theme assets (CDN-oriented).
 - Licensing: `"license": "UNLICENSED"` — proprietary internal code.
   - As an npm dep it never enters this repo (`webapp/.gitignore` excludes `node_modules/` and `dist/`), but `package.json` would reference it and **every build of the frontend would require chess.com-internal registry auth**.
@@ -120,7 +120,7 @@ Widget code is plain TS in `webapp/src/` (flat, matching the existing layout), e
 
 ### Capability gate
 
-- One env var (working name `AGENT_REPL_CEE_DIR`) points at the explanation-engine checkout/build.
+- One env var (working name `ZETTEL_CEE_DIR`) points at the explanation-engine checkout/build.
 - `bin/build-frontend.sh` reads it to (a) resolve `@chesscom/cee-wrapper` and the `@chesscom/proto_*` peer-deps from the local checkout (vite aliases / `file:` deps — never the internal registry, keeping registry auth out of the build), and (b) copy `explanation-engine.wasm` + the worker JS into the webapp's served assets.
 - The widget module loads via dynamic import behind a build-time flag, so ungated builds contain no CEE code and behave exactly as today.
 - Elisp surfaces the gate as a defcustom mirroring the env var (precedent: `$CEEPYGNPATH` in `modules/app/chess/config.el`), used only for diagnostics (`doctor.el` check) — the webapp build is the real consumer.
@@ -129,7 +129,7 @@ Widget code is plain TS in `webapp/src/` (flat, matching the existing layout), e
 
 1. Verify the wrapper's generated client exposes the widget-essential features; regenerate (`npm run generate:types`) or fall back to the generic transport for any missing ones:
    - `get_ergonomic_game` (PGN → `chess.Game` tree, comments/NAGs preserved), `get_ergonomic_position`/`get_fen`, `legal_moves`, `make_moves`/`unmake_moves`, `validate_pgn`.
-2. Confirm the wasm artifact + worker JS build outputs and their load config (`createWasmClient(config)` asset URLs) work when served by `agent-repld`'s static file server.
+2. Confirm the wasm artifact + worker JS build outputs and their load config (`createWasmClient(config)` asset URLs) work when served by `zettel`'s static file server.
 
 ### Phase 1 — CEE client integration
 
@@ -143,10 +143,10 @@ Widget code is plain TS in `webapp/src/` (flat, matching the existing layout), e
 
 The shipped integration is the **marker channel**, not the ```` ```pgn ```` fence:
 
-- The `/show-chess-game` skill (home skills dir) writes the payload command-side to `<worktree>/.claude/emacs/cee-web-widget/chess-game-<hash>.{pgn,fen,session}` and the response carries only `---> agent-repl-chess-game-file: <path> <---`.
+- The `/show-chess-game` skill (home skills dir) writes the payload command-side to `<worktree>/.claude/emacs/cee-web-widget/chess-game-<hash>.{pgn,fen,session}` and the response carries only `---> zettel-chess-game-file: <path> <---`.
 - `renderMarkdown` (`webapp/src/markdown.ts`) suppresses marker lines via a line-start string match and emits a `chess-game` container (processing indicator until hydration); text flows around it in the same bubble; a trailing partial marker is withheld while streaming.
 - `webapp/src/chess-game.ts` hydrates containers: dynamic import of `/widget-assets/chess-widget.js`, payload fetch via `GET /sessions/{id}/chess-game?path=…` (daemon-validated to the session worktree's game dir), kind by extension, per-item serialized state across `innerHTML` rewrites, in-frame errors.
-- `agent-repld` serves the widget dist **in place** via `-widget-assets` (env `AGENT_REPL_WIDGET_ASSETS`; elisp `agent-repl-frontend-widget-assets-dir`) — nothing is copied into this repo.
+- `zettel` serves the widget dist **in place** via `-widget-assets` (env `ZETTEL_WIDGET_ASSETS`; elisp `zettel-frontend-widget-assets-dir`) — nothing is copied into this repo.
 - `.session` payloads mirror a live engine daemon session (backend URL line 1, session id line 2).
 
 ### Phase 2 — rendering (historical plan)
@@ -171,7 +171,7 @@ The shipped integration is the **marker channel**, not the ```` ```pgn ```` fenc
 ### Phase 4 — integration & polish
 
 7. `styles.css` — board sizing inside `.bubble-body` (fixed max width, responsive), theme-consistent colors.
-8. End-to-end verify: `npm test` + `npm run typecheck` in `webapp/` (both gated and ungated builds), `bin/build-frontend.sh` with `AGENT_REPL_CEE_DIR` set, hot-reload the live Emacs xwidget session, and exercise a real ```` ```pgn ```` bubble (variations + user moves) before final commit.
+8. End-to-end verify: `npm test` + `npm run typecheck` in `webapp/` (both gated and ungated builds), `bin/build-frontend.sh` with `ZETTEL_CEE_DIR` set, hot-reload the live Emacs xwidget session, and exercise a real ```` ```pgn ```` bubble (variations + user moves) before final commit.
 
 ### Explicitly out of scope for v1
 

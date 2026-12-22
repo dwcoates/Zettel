@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 var now = time.Unix(1_700_000_000, 0)

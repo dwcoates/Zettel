@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // create builds a fresh file at PATH, whole: at a temporary path beside it,

@@ -526,12 +526,12 @@ describe("arrangeSubfeedRows tabbed grouping", () => {
     expect(host.querySelector(".feed-group")).toBeNull();
   });
 
-  it("breaks a vendor-fault stack on an agent-repl fault ending between two", () => {
+  it("breaks a vendor-fault stack on an zettel fault ending between two", () => {
     // Arrange
     const host = document.createElement("div");
     const rows = [
       faultEndingRow("a", "t1"),
-      faultEndingRow("b", "t2", "agentReplFault"),
+      faultEndingRow("b", "t2", "zettelFault"),
       faultEndingRow("c", "t3"),
     ];
     // Act

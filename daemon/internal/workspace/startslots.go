@@ -3,7 +3,7 @@ package workspace
 import (
 	"time"
 
-	"agent-repld/internal/startslots"
+	"zettel/internal/startslots"
 )
 
 // vendorSlotWaitReported is how long a start waits for a slot before the wait

@@ -1,6 +1,6 @@
 # UI and lifecycle wave (2026-10-02)
 
-The protobuf decisions behind the owner's 2026-10-01 agent-repl feature list.
+The protobuf decisions behind the owner's 2026-10-01 Zettel feature list.
 The `.proto` files are the contract; this file records what changed, why, and
 what an implementer must know that the schema does not say.
 
@@ -57,7 +57,7 @@ what an implementer must know that the schema does not say.
 - WHAT: `frontend.v1.TopbarView.effort_selector` (tag 14,
   `frontend.v1.TopbarEffortSelector`) with `supported` and `unsupported`
   arms; `frontend.v1.TopbarEffortOption`; the endpoint
-  `agentrepl.v1.SetEffort` (`endpoint_set_effort.proto`); the shim endpoint
+  `zettel.v1.SetEffort` (`endpoint_set_effort.proto`); the shim endpoint
   `shim.v1.SetSessionEffort` (`endpoint_set_session_effort.proto`); and
   `conversation.v1.SessionEffortChanged`, carried by the shim's success.
 - WHY: the owner wants an effort selector between the model and
@@ -106,7 +106,7 @@ what an implementer must know that the schema does not say.
 - WHAT: `frontend.v1.RosterRow.detached_live` (tag 40,
   `frontend.v1.RosterRowDetachedLive`), a presence-only marker set while
   detached work runs, on any status arm. The comments of
-  `agentrepl.v1.MarkWorkspaceViewed` and `frontend.v1.RosterRowViewed` now
+  `zettel.v1.MarkWorkspaceViewed` and `frontend.v1.RosterRowViewed` now
   also name the daemon's own read-on-cut.
 - WHY: the owner's viewed-timing rule 2. A `done` row with background work
   goes PARTIAL (yellow, `idle_async`) after one second of viewing rather
@@ -114,7 +114,7 @@ what an implementer must know that the schema does not say.
   status alone cannot tell the editor that background work runs.
 - CONSEQUENCES:
   - The dwell threshold stays the editor's own (`lisp/status.el`
-    `agent-repl--tab-dwell-seconds`); the marker only states the fact it
+    `zettel-workspace--tab-dwell-seconds`); the marker only states the fact it
     is chosen from. The daemon does not pick thresholds.
   - A completed `/clear` or compaction is marked read by the daemon itself
     on the push that ends the cut (rule 3), with no editor dwell.
@@ -150,9 +150,9 @@ what an implementer must know that the schema does not say.
 
 ### 7. A held prompt can be refused as being delivered
 
-- WHAT: a `being_delivered` arm on `agentrepl.v1.EditHeldPromptError`
-  (tag 11), `agentrepl.v1.UpdateHeldPromptError` (tag 9) and
-  `agentrepl.v1.FoldHeldPromptError` (tag 11).
+- WHAT: a `being_delivered` arm on `zettel.v1.EditHeldPromptError`
+  (tag 11), `zettel.v1.UpdateHeldPromptError` (tag 9) and
+  `zettel.v1.FoldHeldPromptError` (tag 11).
 - WHY: the prompt queue no longer holds its lock across a call to the shim,
   so a held prompt can be mid-delivery while the user acts on it. Answering
   `already_delivered` would be false whenever that call fails and the prompt
@@ -166,8 +166,8 @@ what an implementer must know that the schema does not say.
 ## Features that need no protobuf change
 
 - Persistent-wifi click: the webapp calls the existing
-  `agentrepl.v1.UpdatePersistentWifiMode` with the `toggle` arm, the same
-  endpoint Emacs's `agent-repl-persistent-wifi-mode-toggle` calls.
+  `zettel.v1.UpdatePersistentWifiMode` with the `toggle` arm, the same
+  endpoint Emacs's `zettel-workspace-persistent-wifi-mode-toggle` calls.
 - Scroll to the bottom on returning to a workspace, viewed-state timing,
   startup and bounce bring-up, compaction summary display, topbar spacing,
   text selection and copy, and the Emacs input window height. An

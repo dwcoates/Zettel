@@ -406,7 +406,7 @@ const file_chessboard_v1_board_proto_rawDesc = "" +
 	"\fwidget_stamp\x18\x02 \x01(\tR\vwidgetStamp\x12(\n" +
 	"\x10script_file_name\x18\x03 \x01(\tR\x0escriptFileName\x120\n" +
 	"\x14stylesheet_file_name\x18\x04 \x01(\tR\x12stylesheetFileName\x12&\n" +
-	"\x0froot_game_point\x18\x05 \x01(\x03R\rrootGamePointB,Z*agentrepl/proto/chessboard/v1;chessboardv1b\x06proto3"
+	"\x0froot_game_point\x18\x05 \x01(\x03R\rrootGamePointB)Z'zettel/proto/chessboard/v1;chessboardv1b\x06proto3"
 
 var (
 	file_chessboard_v1_board_proto_rawDescOnce sync.Once

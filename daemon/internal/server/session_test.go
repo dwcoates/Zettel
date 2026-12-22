@@ -8,22 +8,22 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/workspace"
+	"zettel/internal/ids"
+	"zettel/internal/merge"
+	"zettel/internal/promptqueue"
+	"zettel/internal/workspace"
 )
 
 // releaseRequest is the release action on one held prompt.
-func releaseRequest() *agentreplv1.UpdateHeldPromptRequest {
-	return &agentreplv1.UpdateHeldPromptRequest{
+func releaseRequest() *zettelv1.UpdateHeldPromptRequest {
+	return &zettelv1.UpdateHeldPromptRequest{
 		Workspace: ref(),
 		Turn:      &conversationv1.TurnId{Value: "turn-1"},
-		Action: &agentreplv1.UpdateHeldPromptRequest_Release{
-			Release: &agentreplv1.UpdateHeldPromptRelease{},
+		Action: &zettelv1.UpdateHeldPromptRequest_Release{
+			Release: &zettelv1.UpdateHeldPromptRelease{},
 		},
 	}
 }
@@ -82,16 +82,16 @@ func TestUpdateHeldPromptMapsNoSuchHold(t *testing.T) {
 	}
 }
 
-func dropRequest() *agentreplv1.UpdateHeldPromptRequest {
+func dropRequest() *zettelv1.UpdateHeldPromptRequest {
 	req := releaseRequest()
-	req.Action = &agentreplv1.UpdateHeldPromptRequest_Drop{Drop: &agentreplv1.UpdateHeldPromptDrop{}}
+	req.Action = &zettelv1.UpdateHeldPromptRequest_Drop{Drop: &zettelv1.UpdateHeldPromptDrop{}}
 	return req
 }
 
 func TestUpdateHeldPromptMapsBeingDelivered(t *testing.T) {
 	tests := []struct {
 		name    string
-		request func() *agentreplv1.UpdateHeldPromptRequest
+		request func() *zettelv1.UpdateHeldPromptRequest
 		arrange func(q *fakeQueue)
 	}{
 		{"a drop", dropRequest, func(q *fakeQueue) { q.dropErr = promptqueue.ErrBeingDelivered }},
@@ -122,24 +122,24 @@ func TestUpdateHeldPromptMapsBeingDelivered(t *testing.T) {
 func TestAnswerMergeQueueOfferHandsEachAnswerToTheMerge(t *testing.T) {
 	tests := []struct {
 		name     string
-		decision func(*agentreplv1.AnswerMergeQueueOfferRequest)
+		decision func(*zettelv1.AnswerMergeQueueOfferRequest)
 		want     merge.QueueOfferAnswer
 	}{
-		{name: "evict", want: merge.QueueOfferEvict, decision: func(r *agentreplv1.AnswerMergeQueueOfferRequest) {
-			r.Decision = &agentreplv1.AnswerMergeQueueOfferRequest_Evict{Evict: &agentreplv1.AnswerMergeQueueOfferEvict{}}
+		{name: "evict", want: merge.QueueOfferEvict, decision: func(r *zettelv1.AnswerMergeQueueOfferRequest) {
+			r.Decision = &zettelv1.AnswerMergeQueueOfferRequest_Evict{Evict: &zettelv1.AnswerMergeQueueOfferEvict{}}
 		}},
-		{name: "prioritize", want: merge.QueueOfferPrioritize, decision: func(r *agentreplv1.AnswerMergeQueueOfferRequest) {
-			r.Decision = &agentreplv1.AnswerMergeQueueOfferRequest_Prioritize{Prioritize: &agentreplv1.AnswerMergeQueueOfferPrioritize{}}
+		{name: "prioritize", want: merge.QueueOfferPrioritize, decision: func(r *zettelv1.AnswerMergeQueueOfferRequest) {
+			r.Decision = &zettelv1.AnswerMergeQueueOfferRequest_Prioritize{Prioritize: &zettelv1.AnswerMergeQueueOfferPrioritize{}}
 		}},
-		{name: "cancel", want: merge.QueueOfferCancel, decision: func(r *agentreplv1.AnswerMergeQueueOfferRequest) {
-			r.Decision = &agentreplv1.AnswerMergeQueueOfferRequest_Cancel{Cancel: &agentreplv1.AnswerMergeQueueOfferCancel{}}
+		{name: "cancel", want: merge.QueueOfferCancel, decision: func(r *zettelv1.AnswerMergeQueueOfferRequest) {
+			r.Decision = &zettelv1.AnswerMergeQueueOfferRequest_Cancel{Cancel: &zettelv1.AnswerMergeQueueOfferCancel{}}
 		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			req := &agentreplv1.AnswerMergeQueueOfferRequest{Workspace: ref()}
+			req := &zettelv1.AnswerMergeQueueOfferRequest{Workspace: ref()}
 			tt.decision(req)
 
 			// Act.
@@ -167,9 +167,9 @@ func TestAnswerMergeQueueOfferMapsNoOfferStanding(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AnswerMergeQueueOffer(context.Background(),
-		connect.NewRequest(&agentreplv1.AnswerMergeQueueOfferRequest{
+		connect.NewRequest(&zettelv1.AnswerMergeQueueOfferRequest{
 			Workspace: ref(),
-			Decision:  &agentreplv1.AnswerMergeQueueOfferRequest_Cancel{Cancel: &agentreplv1.AnswerMergeQueueOfferCancel{}},
+			Decision:  &zettelv1.AnswerMergeQueueOfferRequest_Cancel{Cancel: &zettelv1.AnswerMergeQueueOfferCancel{}},
 		}))
 
 	// Assert.
@@ -189,7 +189,7 @@ func TestAnswerMergeQueueOfferRefusesAnUnsetDecision(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.AnswerMergeQueueOffer(context.Background(),
-		connect.NewRequest(&agentreplv1.AnswerMergeQueueOfferRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.AnswerMergeQueueOfferRequest{Workspace: ref()}))
 
 	// Assert.
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -211,7 +211,7 @@ func TestSetPermissionModeMapsTheModeNotServedArm(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.SetPermissionMode(context.Background(),
-		connect.NewRequest(&agentreplv1.SetPermissionModeRequest{
+		connect.NewRequest(&zettelv1.SetPermissionModeRequest{
 			Workspace: ref(), Mode: "bypass",
 		}))
 
@@ -226,8 +226,8 @@ func TestSetPermissionModeMapsTheModeNotServedArm(t *testing.T) {
 
 // setModelRequest is the topbar selector's pick of one served model, echoed
 // back as the typed catalog token.
-func setModelRequest(model string) *agentreplv1.SetModelRequest {
-	return &agentreplv1.SetModelRequest{
+func setModelRequest(model string) *zettelv1.SetModelRequest {
+	return &zettelv1.SetModelRequest{
 		Workspace: ref(),
 		Model:     &conversationv1.AgentModel{Name: model},
 	}
@@ -281,8 +281,8 @@ func TestSetModelAnswersTheUnservedTokenByItsOwnArm(t *testing.T) {
 
 // setDefaultModelRequest is a selector row's "Make default" on one served
 // model, echoed back as the typed catalog token.
-func setDefaultModelRequest(model string) *agentreplv1.SetDefaultModelRequest {
-	return &agentreplv1.SetDefaultModelRequest{
+func setDefaultModelRequest(model string) *zettelv1.SetDefaultModelRequest {
+	return &zettelv1.SetDefaultModelRequest{
 		Workspace: ref(),
 		Model:     &conversationv1.AgentModel{Name: model},
 	}
@@ -311,17 +311,17 @@ func TestSetDefaultModelAnswersEachRefusalByItsArm(t *testing.T) {
 	tests := []struct {
 		name string
 		arm  string
-		want func(*agentreplv1.SetDefaultModelError) bool
+		want func(*zettelv1.SetDefaultModelError) bool
 	}{
 		{
 			name: "a model outside the served catalog",
 			arm:  workspace.ArmNotInCatalog,
-			want: func(e *agentreplv1.SetDefaultModelError) bool { return e.GetNotInCatalog() != nil },
+			want: func(e *zettelv1.SetDefaultModelError) bool { return e.GetNotInCatalog() != nil },
 		},
 		{
 			name: "a workspace with no session",
 			arm:  workspace.ArmNoSession,
-			want: func(e *agentreplv1.SetDefaultModelError) bool { return e.GetNoSession() != nil },
+			want: func(e *zettelv1.SetDefaultModelError) bool { return e.GetNoSession() != nil },
 		},
 	}
 	for _, tc := range tests {
@@ -364,7 +364,7 @@ func TestSetDefaultModelRefusesABlankModel(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.SetDefaultModel(context.Background(),
-		connect.NewRequest(&agentreplv1.SetDefaultModelRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.SetDefaultModelRequest{Workspace: ref()}))
 
 	// Assert.
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -384,27 +384,27 @@ func TestSetModelRelaysAShimRefusalByName(t *testing.T) {
 	tests := []struct {
 		name string
 		arm  string
-		want func(*agentreplv1.SetModelError) bool
+		want func(*zettelv1.SetModelError) bool
 	}{
 		{
 			name: "the shim's catalog refusal, renamed onto the rpc's arm",
 			arm:  workspace.ArmShimModelNotInCatalog,
-			want: func(e *agentreplv1.SetModelError) bool { return e.GetNotInCatalog() != nil },
+			want: func(e *zettelv1.SetModelError) bool { return e.GetNotInCatalog() != nil },
 		},
 		{
 			name: "the vendor's own refusal",
 			arm:  "vendor_refused",
-			want: func(e *agentreplv1.SetModelError) bool { return e.GetVendorRefused() != nil },
+			want: func(e *zettelv1.SetModelError) bool { return e.GetVendorRefused() != nil },
 		},
 		{
 			name: "the shim raised the cold gate on the switch",
 			arm:  workspace.ArmShimCold,
-			want: func(e *agentreplv1.SetModelError) bool { return e.GetCold() != nil },
+			want: func(e *zettelv1.SetModelError) bool { return e.GetCold() != nil },
 		},
 		{
 			name: "no session to set a model on",
 			arm:  workspace.ArmShimNoSession,
-			want: func(e *agentreplv1.SetModelError) bool { return e.GetNoSession() != nil },
+			want: func(e *zettelv1.SetModelError) bool { return e.GetNoSession() != nil },
 		},
 	}
 	for _, test := range tests {
@@ -440,7 +440,7 @@ func TestSelectAccountRelaysTheEchoedRootToTheVerb(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.SelectAccount(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectAccountRequest{
+		connect.NewRequest(&zettelv1.SelectAccountRequest{
 			Workspace: ref(), ConfigDir: "/Users/dev/.claude-work",
 		}))
 
@@ -465,7 +465,7 @@ func TestSelectAccountSaysWhenTheChosenRootIsLoggedOut(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.SelectAccount(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectAccountRequest{
+		connect.NewRequest(&zettelv1.SelectAccountRequest{
 			Workspace: ref(), ConfigDir: "/Users/dev/.claude-work",
 		}))
 
@@ -492,7 +492,7 @@ func TestSelectAccountMapsTheUnknownAccountArm(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.SelectAccount(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectAccountRequest{
+		connect.NewRequest(&zettelv1.SelectAccountRequest{
 			Workspace: ref(), ConfigDir: "/Users/dev/.claude-elsewhere",
 		}))
 
@@ -513,7 +513,7 @@ func TestSelectAccountRefusesABlankRoot(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.SelectAccount(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectAccountRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.SelectAccountRequest{Workspace: ref()}))
 
 	// Assert.
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -522,16 +522,16 @@ func TestSelectAccountRefusesABlankRoot(t *testing.T) {
 }
 
 // editRequest is one step of a held-prompt edit on turn-1.
-func editRequest(step string) *agentreplv1.EditHeldPromptRequest {
-	req := &agentreplv1.EditHeldPromptRequest{
+func editRequest(step string) *zettelv1.EditHeldPromptRequest {
+	req := &zettelv1.EditHeldPromptRequest{
 		Workspace: ref(),
 		Turn:      &conversationv1.TurnId{Value: "turn-1"},
 	}
 	switch step {
 	case "begin":
-		req.Action = &agentreplv1.EditHeldPromptRequest_Begin{Begin: &agentreplv1.EditHeldPromptBegin{}}
+		req.Action = &zettelv1.EditHeldPromptRequest_Begin{Begin: &zettelv1.EditHeldPromptBegin{}}
 	case "commit":
-		req.Action = &agentreplv1.EditHeldPromptRequest_Commit{Commit: &agentreplv1.EditHeldPromptCommit{
+		req.Action = &zettelv1.EditHeldPromptRequest_Commit{Commit: &zettelv1.EditHeldPromptCommit{
 			Said: &conversationv1.UserSaid{Content: &conversationv1.UserContent{
 				Blocks: []*conversationv1.UserContentBlock{{
 					Block: &conversationv1.UserContentBlock_Text{Text: &conversationv1.TextBlock{Text: "the edited words"}},
@@ -539,7 +539,7 @@ func editRequest(step string) *agentreplv1.EditHeldPromptRequest {
 			}},
 		}}
 	case "cancel":
-		req.Action = &agentreplv1.EditHeldPromptRequest_Cancel{Cancel: &agentreplv1.EditHeldPromptCancel{}}
+		req.Action = &zettelv1.EditHeldPromptRequest_Cancel{Cancel: &zettelv1.EditHeldPromptCancel{}}
 	}
 	return req
 }
@@ -617,30 +617,30 @@ func TestEditHeldPromptMapsEveryRefusal(t *testing.T) {
 		step    string
 		err     error
 		arrange func(q *fakeQueue, err error)
-		armOf   func(*agentreplv1.EditHeldPromptError) bool
+		armOf   func(*zettelv1.EditHeldPromptError) bool
 	}{
 		{"no such hold", "begin", promptqueue.ErrNoSuchHold, func(q *fakeQueue, err error) { q.beginErr = err },
-			func(e *agentreplv1.EditHeldPromptError) bool { return e.GetNoSuchHold() != nil }},
+			func(e *zettelv1.EditHeldPromptError) bool { return e.GetNoSuchHold() != nil }},
 		{"not held", "begin", promptqueue.ErrNotHeld, func(q *fakeQueue, err error) { q.beginErr = err },
-			func(e *agentreplv1.EditHeldPromptError) bool { return e.GetNotHeld() != nil }},
+			func(e *zettelv1.EditHeldPromptError) bool { return e.GetNotHeld() != nil }},
 		{"already delivered", "begin", promptqueue.ErrAlreadyDelivered, func(q *fakeQueue, err error) { q.beginErr = err },
-			func(e *agentreplv1.EditHeldPromptError) bool { return e.GetAlreadyDelivered() != nil }},
+			func(e *zettelv1.EditHeldPromptError) bool { return e.GetAlreadyDelivered() != nil }},
 		{"being delivered on begin", "begin", promptqueue.ErrBeingDelivered, func(q *fakeQueue, err error) { q.beginErr = err },
-			func(e *agentreplv1.EditHeldPromptError) bool { return e.GetBeingDelivered() != nil }},
+			func(e *zettelv1.EditHeldPromptError) bool { return e.GetBeingDelivered() != nil }},
 		{"being delivered on commit", "commit", promptqueue.ErrBeingDelivered, func(q *fakeQueue, err error) { q.commitErr = err },
-			func(e *agentreplv1.EditHeldPromptError) bool { return e.GetBeingDelivered() != nil }},
+			func(e *zettelv1.EditHeldPromptError) bool { return e.GetBeingDelivered() != nil }},
 		{"being delivered on cancel", "cancel", promptqueue.ErrBeingDelivered, func(q *fakeQueue, err error) { q.cancelErr = err },
-			func(e *agentreplv1.EditHeldPromptError) bool { return e.GetBeingDelivered() != nil }},
+			func(e *zettelv1.EditHeldPromptError) bool { return e.GetBeingDelivered() != nil }},
 		{"being edited", "begin", &promptqueue.BeingEditedError{Turn: "turn-0"}, func(q *fakeQueue, err error) { q.beginErr = err },
-			func(e *agentreplv1.EditHeldPromptError) bool {
+			func(e *zettelv1.EditHeldPromptError) bool {
 				return e.GetBeingEdited().GetEditingTurn().GetValue() == "turn-0"
 			}},
 		{"no editor", "begin", promptqueue.ErrNoEditor, func(q *fakeQueue, err error) { q.beginErr = err },
-			func(e *agentreplv1.EditHeldPromptError) bool { return e.GetNoEditor() != nil }},
+			func(e *zettelv1.EditHeldPromptError) bool { return e.GetNoEditor() != nil }},
 		{"not editing on commit", "commit", promptqueue.ErrNotEditing, func(q *fakeQueue, err error) { q.commitErr = err },
-			func(e *agentreplv1.EditHeldPromptError) bool { return e.GetNotEditing() != nil }},
+			func(e *zettelv1.EditHeldPromptError) bool { return e.GetNotEditing() != nil }},
 		{"not editing on cancel", "cancel", promptqueue.ErrNotEditing, func(q *fakeQueue, err error) { q.cancelErr = err },
-			func(e *agentreplv1.EditHeldPromptError) bool { return e.GetNotEditing() != nil }},
+			func(e *zettelv1.EditHeldPromptError) bool { return e.GetNotEditing() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -677,8 +677,8 @@ func TestEditHeldPromptSurfacesAnOrdinaryFailureAsAnError(t *testing.T) {
 }
 
 // foldRequest folds turn-2 into turn-1, the entry it saw ahead.
-func foldRequest() *agentreplv1.FoldHeldPromptRequest {
-	return &agentreplv1.FoldHeldPromptRequest{
+func foldRequest() *zettelv1.FoldHeldPromptRequest {
+	return &zettelv1.FoldHeldPromptRequest{
 		Workspace: ref(),
 		Turn:      &conversationv1.TurnId{Value: "turn-2"},
 		Above:     &conversationv1.TurnId{Value: "turn-1"},
@@ -705,30 +705,30 @@ func TestFoldHeldPromptMapsEveryRefusal(t *testing.T) {
 	tests := []struct {
 		name  string
 		err   error
-		armOf func(*agentreplv1.FoldHeldPromptError) bool
+		armOf func(*zettelv1.FoldHeldPromptError) bool
 	}{
 		{"no such hold", promptqueue.ErrNoSuchHold,
-			func(e *agentreplv1.FoldHeldPromptError) bool { return e.GetNoSuchHold() != nil }},
+			func(e *zettelv1.FoldHeldPromptError) bool { return e.GetNoSuchHold() != nil }},
 		{"not held", promptqueue.ErrNotHeld,
-			func(e *agentreplv1.FoldHeldPromptError) bool { return e.GetNotHeld() != nil }},
+			func(e *zettelv1.FoldHeldPromptError) bool { return e.GetNotHeld() != nil }},
 		{"being delivered", promptqueue.ErrBeingDelivered,
-			func(e *agentreplv1.FoldHeldPromptError) bool { return e.GetBeingDelivered() != nil }},
+			func(e *zettelv1.FoldHeldPromptError) bool { return e.GetBeingDelivered() != nil }},
 		{"not a prompt", promptqueue.ErrNotAPrompt,
-			func(e *agentreplv1.FoldHeldPromptError) bool { return e.GetNotAPrompt() != nil }},
+			func(e *zettelv1.FoldHeldPromptError) bool { return e.GetNotAPrompt() != nil }},
 		{"above moved, naming the entry ahead now", &promptqueue.AboveMovedError{Current: "turn-0"},
-			func(e *agentreplv1.FoldHeldPromptError) bool {
+			func(e *zettelv1.FoldHeldPromptError) bool {
 				return e.GetAboveMoved().GetCurrentAbove().GetValue() == "turn-0"
 			}},
 		{"above moved, with nothing ahead now", &promptqueue.AboveMovedError{},
-			func(e *agentreplv1.FoldHeldPromptError) bool {
+			func(e *zettelv1.FoldHeldPromptError) bool {
 				return e.GetAboveMoved() != nil && e.GetAboveMoved().CurrentAbove == nil
 			}},
 		{"above not a prompt", promptqueue.ErrAboveNotAPrompt,
-			func(e *agentreplv1.FoldHeldPromptError) bool { return e.GetAboveNotAPrompt() != nil }},
+			func(e *zettelv1.FoldHeldPromptError) bool { return e.GetAboveNotAPrompt() != nil }},
 		{"above another author's", promptqueue.ErrAboveOtherAuthor,
-			func(e *agentreplv1.FoldHeldPromptError) bool { return e.GetAboveOtherAuthor() != nil }},
+			func(e *zettelv1.FoldHeldPromptError) bool { return e.GetAboveOtherAuthor() != nil }},
 		{"being edited", &promptqueue.BeingEditedError{Turn: "turn-1"},
-			func(e *agentreplv1.FoldHeldPromptError) bool {
+			func(e *zettelv1.FoldHeldPromptError) bool {
 				return e.GetBeingEdited().GetEditingTurn().GetValue() == "turn-1"
 			}},
 	}
@@ -771,7 +771,7 @@ func TestFoldHeldPromptSurfacesAnOrdinaryFailureAsAnError(t *testing.T) {
 func TestUpdateHeldPromptWithdrawsTheStandingCloseOnlyOnARelease(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.UpdateHeldPromptRequest
+		req  *zettelv1.UpdateHeldPromptRequest
 		want []fakeWithdrawal
 	}{
 		{name: "a release", req: releaseRequest(), want: []fakeWithdrawal{{ws: testWorkspaceID, by: workspace.WithdrawnByHeldPromptRelease, submitsBefore: -1}}},

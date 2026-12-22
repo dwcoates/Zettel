@@ -19,7 +19,7 @@
     "tool:ScheduleWakeup(stop)",
     "tool_result:schedule_wakeup(stopped)"
   ],
-  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-schedule-wakeup-schedule-and-stop-7DAgzS-cwd",
+  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-schedule-wakeup-schedule-and-stop-7DAgzS-cwd",
   "api_key_source": "none",
   "auth_mode": "config_root",
   "captured_at": "2026-09-01T20:25:41.233Z",

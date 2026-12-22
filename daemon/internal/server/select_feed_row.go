@@ -6,14 +6,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/workspace"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/publish"
+	"zettel/internal/resolve/feed"
+	"zettel/internal/workspace"
 )
 
 const opSelectFeedRow = "daemon.server.select_feed_row"
@@ -29,13 +29,13 @@ const opSelectFeedRow = "daemon.server.select_feed_row"
 // client holds can disagree with what the webapp draws.
 func (s *server) SelectFeedRow(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SelectFeedRowRequest],
-) (*connect.Response[agentreplv1.SelectFeedRowResponse], error) {
+	req *connect.Request[zettelv1.SelectFeedRowRequest],
+) (*connect.Response[zettelv1.SelectFeedRowResponse], error) {
 	const rpc = "SelectFeedRow"
 	if err := validateSelectFeedRowRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.SelectFeedRowResponse{}
+	resp := &zettelv1.SelectFeedRowResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -43,38 +43,38 @@ func (s *server) SelectFeedRow(
 	ws := subject.Record.ID
 
 	var (
-		success *agentreplv1.SelectFeedRowSuccess
+		success *zettelv1.SelectFeedRowSuccess
 		err     error
 	)
 	switch move := req.Msg.GetMove().(type) {
-	case *agentreplv1.SelectFeedRowRequest_TurnBoundary:
+	case *zettelv1.SelectFeedRowRequest_TurnBoundary:
 		direction := move.TurnBoundary.GetDirection()
 		var rows []feed.TurnBoundary
 		rows, err = s.turnBoundaries(ctx, subject.Log, ws, direction)
 		if err == nil {
 			success, err = s.stepSelection(subject.Log, ws, rows, direction)
 		}
-	case *agentreplv1.SelectFeedRowRequest_Clear:
+	case *zettelv1.SelectFeedRowRequest_Clear:
 		s.endSelection(subject.Log, ws, nil, returnToTail(), "cleared")
 		success = selectedNone()
-	case *agentreplv1.SelectFeedRowRequest_LeftView:
+	case *zettelv1.SelectFeedRowRequest_LeftView:
 		s.endSelection(subject.Log, ws, move.LeftView.GetRow(), stayInView(), "left_view")
 		success = selectedNone()
-	case *agentreplv1.SelectFeedRowRequest_Bubble:
+	case *zettelv1.SelectFeedRowRequest_Bubble:
 		row := move.Bubble.GetRow()
 		var selectable bool
 		success, selectable, err = s.selectBubble(subject.Log, ws, row)
 		if err == nil && !selectable {
 			return answer(resp, s.refuse(subject.Log, rpc, resp, notSelectable(row, "is not a selectable bubble of this workspace's root feed")))
 		}
-	case *agentreplv1.SelectFeedRowRequest_Answer:
+	case *zettelv1.SelectFeedRowRequest_Answer:
 		row := move.Answer.GetRow()
 		var selectable bool
 		success, selectable, err = s.selectAnswer(subject.Log, ws, row, move.Answer.GetLabel())
 		if err == nil && !selectable {
 			return answer(resp, s.refuse(subject.Log, rpc, resp, notSelectable(row, "is not a selectable prompt of this workspace's root feed")))
 		}
-	case *agentreplv1.SelectFeedRowRequest_Entry:
+	case *zettelv1.SelectFeedRowRequest_Entry:
 		row, label := move.Entry.GetRow(), move.Entry.GetLabel()
 		var selectable bool
 		success, selectable, err = s.selectEntry(subject.Log, ws, row, label)
@@ -82,7 +82,7 @@ func (s *server) SelectFeedRow(
 			return answer(resp, s.refuse(subject.Log, rpc, resp,
 				notSelectable(row, fmt.Sprintf("is not a prompt of this workspace's root feed whose entry answering %q answers a selectable response", label))))
 		}
-	case *agentreplv1.SelectFeedRowRequest_Branch:
+	case *zettelv1.SelectFeedRowRequest_Branch:
 		row, label := move.Branch.GetRow(), move.Branch.GetLabel()
 		var selectable bool
 		success, selectable, err = s.selectBranch(subject.Log, ws, row, label)
@@ -94,7 +94,7 @@ func (s *server) SelectFeedRow(
 	if err != nil {
 		return nil, fail(subject.Log, rpc, err)
 	}
-	resp.Result = &agentreplv1.SelectFeedRowResponse_Success{Success: success}
+	resp.Result = &zettelv1.SelectFeedRowResponse_Success{Success: success}
 	return connect.NewResponse(resp), nil
 }
 
@@ -179,9 +179,9 @@ func holdUnderClickNone() *frontendv1.FeedSelectionNone {
 		Hold: &frontendv1.FeedSelectionNoneHold{}}}
 }
 
-func selectedNone() *agentreplv1.SelectFeedRowSuccess {
-	return &agentreplv1.SelectFeedRowSuccess{Outcome: &agentreplv1.SelectFeedRowSuccess_None{
-		None: &agentreplv1.SelectFeedRowSuccessNone{}}}
+func selectedNone() *zettelv1.SelectFeedRowSuccess {
+	return &zettelv1.SelectFeedRowSuccess{Outcome: &zettelv1.SelectFeedRowSuccess_None{
+		None: &zettelv1.SelectFeedRowSuccessNone{}}}
 }
 
 // turnBoundaryKind is the selection kind a turn-boundary row is selected as.
@@ -202,12 +202,12 @@ func (s *server) turnBoundaries(
 	ctx context.Context,
 	log dlog.Logger,
 	ws ids.WorkspaceID,
-	direction agentreplv1.SelectFeedRowDirection,
+	direction zettelv1.SelectFeedRowDirection,
 ) ([]feed.TurnBoundary, error) {
 	read := func() []feed.TurnBoundary { return s.deps.Feed.TurnBoundaries(ws) }
 	rows := read()
 	loads := 0
-	for direction == agentreplv1.SelectFeedRowDirection_SELECT_FEED_ROW_DIRECTION_OLDER && s.atOldestOf(ws, rows) {
+	for direction == zettelv1.SelectFeedRowDirection_SELECT_FEED_ROW_DIRECTION_OLDER && s.atOldestOf(ws, rows) {
 		loaded, err := s.deps.Feed.LoadOlder(ctx, ws)
 		if err != nil {
 			return nil, err
@@ -261,8 +261,8 @@ func (s *server) stepSelection(
 	log dlog.Logger,
 	ws ids.WorkspaceID,
 	rows []feed.TurnBoundary,
-	direction agentreplv1.SelectFeedRowDirection,
-) (*agentreplv1.SelectFeedRowSuccess, error) {
+	direction zettelv1.SelectFeedRowDirection,
+) (*zettelv1.SelectFeedRowSuccess, error) {
 	s.selectionMu.Lock()
 	defer s.selectionMu.Unlock()
 	selection := s.selections[ws].GetSelection()
@@ -273,8 +273,8 @@ func (s *server) stepSelection(
 		}
 		log.Info(opSelectFeedRow, "a selection step found no turn boundary to select",
 			dlog.Context{"direction": direction.String(), "ended": held})
-		return &agentreplv1.SelectFeedRowSuccess{Outcome: &agentreplv1.SelectFeedRowSuccess_NothingSelectable{
-			NothingSelectable: &agentreplv1.SelectFeedRowSuccessNothingSelectable{}}}, nil
+		return &zettelv1.SelectFeedRowSuccess{Outcome: &zettelv1.SelectFeedRowSuccess_NothingSelectable{
+			NothingSelectable: &zettelv1.SelectFeedRowSuccessNothingSelectable{}}}, nil
 	}
 	at, ended := stepIndex(indexOfTurnBoundary(rows, selection), len(rows), held, direction)
 	if ended {
@@ -294,9 +294,9 @@ func (s *server) stepSelection(
 	return selectedSuccess(sel), nil
 }
 
-func selectedSuccess(sel *frontendv1.FeedSelection) *agentreplv1.SelectFeedRowSuccess {
-	return &agentreplv1.SelectFeedRowSuccess{Outcome: &agentreplv1.SelectFeedRowSuccess_Selected{
-		Selected: &agentreplv1.SelectFeedRowSuccessSelected{Selection: sel}}}
+func selectedSuccess(sel *frontendv1.FeedSelection) *zettelv1.SelectFeedRowSuccess {
+	return &zettelv1.SelectFeedRowSuccess{Outcome: &zettelv1.SelectFeedRowSuccess_Selected{
+		Selected: &zettelv1.SelectFeedRowSuccessSelected{Selection: sel}}}
 }
 
 // selectBubble selects exactly ROW, the bubble the reader clicked, as the arm
@@ -308,7 +308,7 @@ func selectedSuccess(sel *frontendv1.FeedSelection) *agentreplv1.SelectFeedRowSu
 // deselects it, holding it still too (holdUnderClickNone). The daemon, the selection's one
 // holder, decides the toggle, so a click can never act on a selection the
 // webapp has not yet heard has moved.
-func (s *server) selectBubble(log dlog.Logger, ws ids.WorkspaceID, row *frontendv1.FeedId) (*agentreplv1.SelectFeedRowSuccess, bool, error) {
+func (s *server) selectBubble(log dlog.Logger, ws ids.WorkspaceID, row *frontendv1.FeedId) (*zettelv1.SelectFeedRowSuccess, bool, error) {
 	if _, ok := s.deps.Feed.SelectableText(ws, row); !ok {
 		log.Info(opSelectFeedRow, "a clicked row is not selectable", dlog.Context{"row": row.GetValue()})
 		return nil, false, nil
@@ -338,7 +338,7 @@ func (s *server) selectClicked(
 	row *frontendv1.FeedId,
 	viewport *frontendv1.FeedSelectionRowViewport,
 	then func(),
-) (*agentreplv1.SelectFeedRowSuccess, bool, error) {
+) (*zettelv1.SelectFeedRowSuccess, bool, error) {
 	sel := selectionOf(kind, row, viewport)
 	s.selectionMu.Lock()
 	defer s.selectionMu.Unlock()
@@ -373,7 +373,7 @@ func (s *server) promptKind(ws ids.WorkspaceID, row *frontendv1.FeedId) selectio
 // to flash (reveal). It never toggles: the click was on the response, not on
 // the prompt. selectable is false (and nothing changes) for a row that is not
 // a selectable prompt of the root feed.
-func (s *server) selectAnswer(log dlog.Logger, ws ids.WorkspaceID, row *frontendv1.FeedId, label string) (*agentreplv1.SelectFeedRowSuccess, bool, error) {
+func (s *server) selectAnswer(log dlog.Logger, ws ids.WorkspaceID, row *frontendv1.FeedId, label string) (*zettelv1.SelectFeedRowSuccess, bool, error) {
 	if text, ok := s.deps.Feed.SelectableText(ws, row); !ok || !text.Prompt {
 		log.Info(opSelectFeedRow, "a linked label named a row that is not a selectable prompt", dlog.Context{"row": row.GetValue(), "label": label})
 		return nil, false, nil
@@ -397,7 +397,7 @@ func revealEntry(label string) *frontendv1.FeedSelectionRowViewport {
 // click was on the prompt, not on the response, and it asks nothing of the
 // host. selectable is false (and nothing changes) when the entry answers no
 // selectable response.
-func (s *server) selectEntry(log dlog.Logger, ws ids.WorkspaceID, row *frontendv1.FeedId, label string) (*agentreplv1.SelectFeedRowSuccess, bool, error) {
+func (s *server) selectEntry(log dlog.Logger, ws ids.WorkspaceID, row *frontendv1.FeedId, label string) (*zettelv1.SelectFeedRowSuccess, bool, error) {
 	target, ok := s.deps.Feed.EntryTarget(ws, row, label)
 	if !ok {
 		log.Info(opSelectFeedRow, "a clicked entry answers no response", dlog.Context{"row": row.GetValue(), "label": label})
@@ -443,7 +443,7 @@ func (s *server) responseKind(ws ids.WorkspaceID, row *frontendv1.FeedId) select
 // selected response leaves it selected. selectable is false (and nothing is
 // asked of the host) for a row that is no selectable response holding the
 // node.
-func (s *server) selectBranch(log dlog.Logger, ws ids.WorkspaceID, row *frontendv1.FeedId, label string) (*agentreplv1.SelectFeedRowSuccess, bool, error) {
+func (s *server) selectBranch(log dlog.Logger, ws ids.WorkspaceID, row *frontendv1.FeedId, label string) (*zettelv1.SelectFeedRowSuccess, bool, error) {
 	if !s.deps.Feed.ResponseNode(ws, row, label) {
 		log.Info(opSelectFeedRow, "a clicked branch is not a node of a response's tree", dlog.Context{"row": row.GetValue(), "label": label})
 		return nil, false, nil
@@ -500,16 +500,16 @@ func (s *server) unselectedEntryAnswers(ws ids.WorkspaceID, row *frontendv1.Feed
 // composeEntry pushes compose_entry onto the workspace's host stream: Emacs
 // opens a blank entry answering LABEL in the composer.
 func (s *server) composeEntry(ws ids.WorkspaceID, label string) {
-	s.hostEventStream(ws).Emit(&agentreplv1.WatchHostWorkspaceResponse{
-		Push: &agentreplv1.WatchHostWorkspaceResponse_ComposeEntry{
-			ComposeEntry: &agentreplv1.HostWorkspaceComposeEntry{Label: label},
+	s.hostEventStream(ws).Emit(&zettelv1.WatchHostWorkspaceResponse{
+		Push: &zettelv1.WatchHostWorkspaceResponse_ComposeEntry{
+			ComposeEntry: &zettelv1.HostWorkspaceComposeEntry{Label: label},
 		},
 	})
 }
 
 // unchanged is the success of a move that leaves the selection SEL in force:
 // `selected` naming it, or `none` when nothing is selected.
-func unchanged(sel *frontendv1.FeedSelection) *agentreplv1.SelectFeedRowSuccess {
+func unchanged(sel *frontendv1.FeedSelection) *zettelv1.SelectFeedRowSuccess {
 	if _, _, held := selectedRow(sel); held {
 		return selectedSuccess(sel)
 	}
@@ -525,9 +525,9 @@ func unchanged(sel *frontendv1.FeedSelection) *agentreplv1.SelectFeedRowSuccess 
 func (s *server) finalResponseClicked(log dlog.Logger, ws ids.WorkspaceID, row *frontendv1.FeedId) {
 	log.Info(opSelectFeedRow, "a click selected a final response; asked the host to focus the composer",
 		dlog.Context{"row": row.GetValue()})
-	s.hostEventStream(ws).Emit(&agentreplv1.WatchHostWorkspaceResponse{
-		Push: &agentreplv1.WatchHostWorkspaceResponse_FinalResponseClicked{
-			FinalResponseClicked: &agentreplv1.HostWorkspaceFinalResponseClicked{},
+	s.hostEventStream(ws).Emit(&zettelv1.WatchHostWorkspaceResponse{
+		Push: &zettelv1.WatchHostWorkspaceResponse_FinalResponseClicked{
+			FinalResponseClicked: &zettelv1.HostWorkspaceFinalResponseClicked{},
 		},
 	})
 }
@@ -544,8 +544,8 @@ func (s *server) finalResponseClicked(log dlog.Logger, ws ids.WorkspaceID, row *
 //     the newest.
 //   - OLDER past the oldest wraps to the newest.
 //   - NEWER past the newest ends the selection (the feed returns to its tail).
-func stepIndex(at, n int, held bool, direction agentreplv1.SelectFeedRowDirection) (index int, ended bool) {
-	older := direction == agentreplv1.SelectFeedRowDirection_SELECT_FEED_ROW_DIRECTION_OLDER
+func stepIndex(at, n int, held bool, direction zettelv1.SelectFeedRowDirection) (index int, ended bool) {
+	older := direction == zettelv1.SelectFeedRowDirection_SELECT_FEED_ROW_DIRECTION_OLDER
 	switch {
 	case at < 0 && !held && !older:
 		return 0, false
@@ -694,22 +694,22 @@ func (s *server) setSelection(ws ids.WorkspaceID, state *selectionState) {
 }
 
 // hostSelectionOf is the selection as Emacs needs it: the kind of row alone.
-func hostSelectionOf(state *selectionState) *agentreplv1.HostWorkspaceSelection {
+func hostSelectionOf(state *selectionState) *zettelv1.HostWorkspaceSelection {
 	_, kind, held := selectedRow(state.selection)
 	if !held {
-		return &agentreplv1.HostWorkspaceSelection{Selection: &agentreplv1.HostWorkspaceSelection_None{
-			None: &agentreplv1.HostWorkspaceSelectionNone{}}}
+		return &zettelv1.HostWorkspaceSelection{Selection: &zettelv1.HostWorkspaceSelection_None{
+			None: &zettelv1.HostWorkspaceSelectionNone{}}}
 	}
 	switch kind {
 	case selectionPrompt:
-		return &agentreplv1.HostWorkspaceSelection{Selection: &agentreplv1.HostWorkspaceSelection_Prompt{
-			Prompt: &agentreplv1.HostWorkspaceSelectionPrompt{}}}
+		return &zettelv1.HostWorkspaceSelection{Selection: &zettelv1.HostWorkspaceSelection_Prompt{
+			Prompt: &zettelv1.HostWorkspaceSelectionPrompt{}}}
 	case selectionBubble:
-		return &agentreplv1.HostWorkspaceSelection{Selection: &agentreplv1.HostWorkspaceSelection_Bubble{
-			Bubble: &agentreplv1.HostWorkspaceSelectionBubble{}}}
+		return &zettelv1.HostWorkspaceSelection{Selection: &zettelv1.HostWorkspaceSelection_Bubble{
+			Bubble: &zettelv1.HostWorkspaceSelectionBubble{}}}
 	}
-	return &agentreplv1.HostWorkspaceSelection{Selection: &agentreplv1.HostWorkspaceSelection_Response{
-		Response: &agentreplv1.HostWorkspaceSelectionResponse{}}}
+	return &zettelv1.HostWorkspaceSelection{Selection: &zettelv1.HostWorkspaceSelection_Response{
+		Response: &zettelv1.HostWorkspaceSelectionResponse{}}}
 }
 
 // selectionTopic answers a workspace's selection topic, minting it on first

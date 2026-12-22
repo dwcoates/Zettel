@@ -5,9 +5,9 @@ import (
 	"database/sql"
 	"strings"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-store/internal/logging"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-store/internal/logging"
 )
 
 // sessionLineageCTE is THE ONE PLACE the store decides which agents belong to

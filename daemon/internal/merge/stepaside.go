@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // This file is A WAITING MERGE STEPPING ASIDE FOR AN IMPERATIVE PROMPT (owner

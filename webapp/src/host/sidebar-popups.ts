@@ -138,7 +138,7 @@ export interface PopupInputMessage {
 }
 
 /**
- * Why the page let go of its copy (agentrepl.v1 SidebarPopupDismiss.cause): a
+ * Why the page let go of its copy (zettel.v1 SidebarPopupDismiss.cause): a
  * press in the page outside the copy, the page's web view losing the focus a
  * press on the copy gave it, or a dismiss key pressed in the page.
  */
@@ -556,7 +556,7 @@ export function createPopupMirror(env: PopupMirrorEnv): PopupMirror {
         operation: "sidebar.popup-mirror.gesture-unresolved",
         context: { key: message.key, gesture: message.kind, path: message.path.join("/"), found: el?.tagName ?? null },
       });
-      throw new Error(`agent-repl: a ${message.kind} on the page's copy of '${message.key}' names no such element`);
+      throw new Error(`zettel: a ${message.kind} on the page's copy of '${message.key}' names no such element`);
     }
     log.debug("replaying a gesture on the page's copy of a sidebar popup", {
       operation: "sidebar.popup-mirror.gesture",

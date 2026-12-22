@@ -1,14 +1,14 @@
 package rollout
 
 import (
-	"agent-repld/internal/changesignal"
 	"sync"
 	"time"
+	"zettel/internal/changesignal"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/keyedmutex"
-	"agent-repld/internal/rostermirror"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/keyedmutex"
+	"zettel/internal/rostermirror"
 )
 
 // The controller's operation names. Every logical branch records under one of

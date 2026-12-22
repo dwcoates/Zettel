@@ -3,14 +3,14 @@ package main
 import (
 	"fmt"
 
-	"agentrepl/logging/profiling"
-	"agentrepl/shim-store/internal/logging"
+	"zettel/logging/profiling"
+	"zettel/shim-store/internal/logging"
 )
 
-// startRuntimeProfiling arms the store's RUNTIME profiling: bin/profile-agent-repl.sh
+// startRuntimeProfiling arms the store's RUNTIME profiling: bin/profile-zettel.sh
 // opens a session and signals SIGWINCH, and the store starts (or stops) a CPU
 // profile into it and writes its heap profile beside it on the stop
-// (agentrepl/logging/profiling, Arm). The returned stop ends any running
+// (zettel/logging/profiling, Arm). The returned stop ends any running
 // profile and waits for the watcher to leave.
 func startRuntimeProfiling(log *logging.Logger, getenv func(string) string, home func() (string, error)) (func(), error) {
 	stop, err := profiling.Arm("store", log.LevelWindow(), func(e profiling.Event) { recordProfilingEvent(log, e) }, getenv, home)

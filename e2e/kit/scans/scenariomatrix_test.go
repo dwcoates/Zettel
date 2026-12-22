@@ -36,7 +36,7 @@ package scans
 // (TestEveryGoTestAMatrixCellNamesExists), so a reader following a name
 // never reaches nothing.
 //
-// REGENERATING. `AGENT_REPL_MATRIX_WRITE=1 go test ./scans -run
+// REGENERATING. `ZETTEL_MATRIX_WRITE=1 go test ./scans -run
 // TestScenarioMatrixMatchesReality`, in e2e/kit, rewrites the derived columns, the derived
 // rows and the counts in place, carrying every hand-written cell forward
 // unchanged, then re-runs the check against what it wrote.
@@ -45,7 +45,6 @@ package scans
 // nothing and drives no scenario.
 
 import (
-	"agentrepl/e2e/kit"
 	"encoding/json"
 	"fmt"
 	"go/ast"
@@ -59,6 +58,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"zettel/e2e/kit"
 )
 
 // matrixPath is the document this test keeps honest.
@@ -66,7 +66,7 @@ const matrixPath = "SCENARIO-MATRIX.md"
 
 // matrixWriteEnv, when set to "1", makes the test rewrite the document's
 // derived parts instead of only reporting on them.
-const matrixWriteEnv = "AGENT_REPL_MATRIX_WRITE"
+const matrixWriteEnv = "ZETTEL_MATRIX_WRITE"
 
 // The two counted e2e layers, in the column order the document uses.
 const (
@@ -115,7 +115,7 @@ type markerScenario struct {
 //   - `fail-marker`: the daemon's merge-pipeline gate puts
 //     `e2e-fail-this-turn` anywhere in an otherwise ordinary prose prompt.
 var markerScenarios = []markerScenario{
-	{name: "network-resume", marker: "<!--agent-repl:network-resume-->", startsWith: true},
+	{name: "network-resume", marker: "<!--zettel:network-resume-->", startsWith: true},
 	{name: "fail-marker", marker: "e2e-fail-this-turn"},
 }
 
@@ -1924,11 +1924,11 @@ func TestMarkerScenarioSelection(t *testing.T) {
 		want    string
 		matched bool
 	}{
-		{"network-resume opening the prompt", "<!--agent-repl:network-resume-->\nresume a1", "network-resume", true},
-		{"network-resume after leading whitespace", "  \n<!--agent-repl:network-resume-->", "network-resume", true},
-		{"network-resume not opening the prompt", "see <!--agent-repl:network-resume-->", defaultScenarioName, false},
+		{"network-resume opening the prompt", "<!--zettel:network-resume-->\nresume a1", "network-resume", true},
+		{"network-resume after leading whitespace", "  \n<!--zettel:network-resume-->", "network-resume", true},
+		{"network-resume not opening the prompt", "see <!--zettel:network-resume-->", defaultScenarioName, false},
 		{"fail marker anywhere", "please e2e-fail-this-turn now", "fail-marker", true},
-		{"network-resume tried before the fail marker", "<!--agent-repl:network-resume--> e2e-fail-this-turn", "network-resume", true},
+		{"network-resume tried before the fail marker", "<!--zettel:network-resume--> e2e-fail-this-turn", "network-resume", true},
 		{"no marker", "hello", defaultScenarioName, false},
 	}
 	for _, tc := range cases {

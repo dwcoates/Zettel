@@ -8,13 +8,13 @@
 package integration
 
 import (
-	"agentrepl/shim-store/internal/testclose"
 	"testing"
+	"zettel/shim-store/internal/testclose"
 
 	connect "connectrpc.com/connect"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // TestWriteBatchRefusesMalformedEntries covers every required field of the

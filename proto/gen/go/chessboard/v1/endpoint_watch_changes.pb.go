@@ -260,7 +260,7 @@ const file_chessboard_v1_endpoint_watch_changes_proto_rawDesc = "" +
 	"\x13WatchChangesChanged\x12@\n" +
 	"\rboard_session\x18\x01 \x01(\v2\x1b.chessboard.v1.BoardSessionR\fboardSession\x12:\n" +
 	"\vboard_state\x18\x02 \x01(\v2\x19.chessboard.v1.BoardStateR\n" +
-	"boardStateB,Z*agentrepl/proto/chessboard/v1;chessboardv1b\x06proto3"
+	"boardStateB)Z'zettel/proto/chessboard/v1;chessboardv1b\x06proto3"
 
 var (
 	file_chessboard_v1_endpoint_watch_changes_proto_rawDescOnce sync.Once

@@ -1,14 +1,14 @@
-# Drop the vendor traffic from agent-repl's session
+# Drop the vendor traffic from Zettel's session
 
-The topbar's connectivity dropdown stated agent-repl's session: how long it
-has run, what began it (a login through agent-repl, or this Emacs starting),
+The topbar's connectivity dropdown stated Zettel's session: how long it
+has run, what began it (a login through Zettel, or this Emacs starting),
 and the vendor network traffic counted since. The owner ruled on 2026-10-06:
 "drop that network traffic change in its entirety". The session's start, its
 cause, and the dropdown's duration stay; only the traffic goes.
 
 ## Landed changes
 
-### `frontend.v1.TopbarAgentReplSession` no longer carries traffic
+### `frontend.v1.TopbarZettelSession` no longer carries traffic
 
 - **What changed.**
   - Fields 4 (`bytes_received`) and 5 (`bytes_sent`) are removed and
@@ -32,7 +32,7 @@ cause, and the dropdown's duration stay; only the traffic goes.
   - The dropdown draws one row (the span labeled by its cause); there is no
     traffic line and no byte formatting in the webapp.
   - The daemon's wsm drops the persisted columns in a new layout (26,
-    `agent_repl_session_drop_traffic`). The step is BREAKING: the build
+    `zettel_session_drop_traffic`). The step is BREAKING: the build
     before it reads and writes both columns, so a deploy across it restarts
     rather than hands over. Accepted, because the owner asked for the feature
     gone entirely rather than left as dead columns for a later two-deploy

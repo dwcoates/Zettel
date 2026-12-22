@@ -3,7 +3,7 @@ package sessioncommand
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 func TestSpecsAreReadOffTheEnumOption(t *testing.T) {

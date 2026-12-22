@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/vendorspend"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/vendorspend"
+	"zettel/internal/wsm"
 )
 
 // A KEEP-ALIVE RUN STOPS AT ITS BREAK-EVEN (owner request, 2026-11-11). A

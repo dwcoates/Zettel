@@ -13,7 +13,7 @@ import (
 
 // Suffix is appended to a repository's own directory name to form the
 // SIBLING worktrees directory new worktrees are created in. It is the
-// spelling `agent-repl-worktree-dir-suffix' has carried all along.
+// spelling `zettel-worktree-dir-suffix' has carried all along.
 const Suffix = "-worktrees"
 
 // Parent answers the directory repoDir's new worktrees are made in: the

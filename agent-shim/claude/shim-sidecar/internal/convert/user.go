@@ -4,7 +4,7 @@ package convert
 // person's prompt, a tool's result the vendor filed under the user, the
 // harness's own compaction summary, and the expanded `/clear` envelope.
 //
-// R15: AGENT-REPL'S OWN FILE-PLANE PROMPT IS NEVER A PAGE LINE. Its AgentPrompt
+// R15: ZETTEL'S OWN FILE-PLANE PROMPT IS NEVER A PAGE LINE. Its AgentPrompt
 // carries a TurnId and a PromptOrigin, both DAEMON-MINTED — the daemon drew the
 // bubble live and the shim's stream-plane AgentPrompt is the one served form —
 // so the file-plane copy is classified as vendor_specific: durable and
@@ -13,7 +13,7 @@ package convert
 //
 // AN ADOPTED EXTERNAL PROMPT IS EMITTED (owner-approved R15 crossing). A prompt
 // typed in interactive Claude Code (any non-SDK entrypoint, e.g. "cli") was
-// never submitted through agent-repl, so the daemon never minted or drew it;
+// never submitted through Zettel, so the daemon never minted or drew it;
 // withholding it left an adopted conversation showing answers with no prompts.
 // It is emitted here as a real prompt page line on a STABLE identity derived
 // from the record's own uuid, so replay is idempotent. See humanPrompt.
@@ -21,9 +21,9 @@ package convert
 import (
 	"strings"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // userLine converts a `user` record.
@@ -65,13 +65,13 @@ func (c *Converter) userLine(record map[string]any, at Attribution) []*storev1.S
 		// would put words in a person's mouth.
 		return out
 	case env.originKind == "peer" && isOwnPeerInjection(record):
-		// AGENT-REPL'S OWN PEER MESSAGE IS ITS PROMPT (R15). An agent's prompt
+		// ZETTEL'S OWN PEER MESSAGE IS ITS PROMPT (R15). An agent's prompt
 		// to this workspace reaches the vendor as a peer message from
-		// `agent-repl:<sender>`; the daemon minted its turn and drew its prompt
+		// `zettel:<sender>`; the daemon minted its turn and drew its prompt
 		// row, so this copy is withheld exactly as an SDK prompt is, and never
 		// drawn as another session's message too.
 		c.log.With(at.ctxFor("user-prompt")).
-			LogVerbose("file-plane peer record withheld as vendor_specific (R15: agent-repl's own peer message from \"{peer_sender}\", entrypoint=\"{entrypoint}\", is daemon-minted and drawn live)", logging.Values{"peer_sender": env.peerSender, "entrypoint": str(record["entrypoint"])})
+			LogVerbose("file-plane peer record withheld as vendor_specific (R15: zettel's own peer message from \"{peer_sender}\", entrypoint=\"{entrypoint}\", is daemon-minted and drawn live)", logging.Values{"peer_sender": env.peerSender, "entrypoint": str(record["entrypoint"])})
 		return append(out, VendorSpecificEntry(at, "user_prompt", record))
 	case env.originKind == "peer":
 		// A MESSAGE FROM ANOTHER CLAUDE — an inter-session peer message or a
@@ -105,35 +105,35 @@ func (c *Converter) userLine(record map[string]any, at Attribution) []*storev1.S
 }
 
 // sdkEntrypointPrefix begins every `entrypoint` an SDK-hosted session stamps on
-// the prompts it submits, and agent-repl's OWN sessions are SDK-hosted.
+// the prompts it submits, and Zettel's OWN sessions are SDK-hosted.
 // Interactive Claude Code stamps `"cli"`; the discriminator is the same field
 // that tells an SDK transcript from an interactive one.
 //
 // IT IS A PREFIX, NOT ONE VALUE, because the suffix names the SDK's host and
 // changes with it: the CLI-hosted SDK stamped `sdk-cli`, the TypeScript Agent SDK
 // stamps `sdk-ts`. Matching only `sdk-cli` let every `sdk-ts` prompt through as
-// an adopted external one, and the daemon drew each of agent-repl's own prompts
+// an adopted external one, and the daemon drew each of Zettel's own prompts
 // twice: once live under its TurnId, once again under the record's uuid.
 const sdkEntrypointPrefix = "sdk-"
 
 // isSDKEntrypoint reports whether a record's `entrypoint` was stamped by an
-// SDK-hosted session, i.e. agent-repl's own.
+// SDK-hosted session, i.e. Zettel's own.
 func isSDKEntrypoint(entrypoint string) bool {
 	return strings.HasPrefix(entrypoint, sdkEntrypointPrefix)
 }
 
-// agentReplPeerPrefix begins the address agent-repl's own peer messages are
+// zettelPeerPrefix begins the address Zettel's own peer messages are
 // sent from: an agent's prompt to another workspace is delivered as
-// `agent-repl:<sending workspace>`. Shared with the shim by contract
-// (shim/src/convert/peer.ts AGENT_REPL_PEER_PREFIX).
-const agentReplPeerPrefix = "agent-repl:"
+// `zettel:<sending workspace>`. Shared with the shim by contract
+// (shim/src/convert/peer.ts ZETTEL_PEER_PREFIX).
+const zettelPeerPrefix = "zettel:"
 
-// isOwnPeerInjection reports whether a peer record is agent-repl's own: a
-// message from agent-repl's address, in a transcript an SDK-hosted session
-// wrote, which only agent-repl's shim injects.
+// isOwnPeerInjection reports whether a peer record is Zettel's own: a
+// message from Zettel's address, in a transcript an SDK-hosted session
+// wrote, which only Zettel's shim injects.
 func isOwnPeerInjection(record map[string]any) bool {
 	return isSDKEntrypoint(str(record["entrypoint"])) &&
-		strings.HasPrefix(str(obj(record["origin"])["from"]), agentReplPeerPrefix)
+		strings.HasPrefix(str(obj(record["origin"])["from"]), zettelPeerPrefix)
 }
 
 // humanPrompt decides what becomes of a genuine human file-plane prompt.
@@ -142,11 +142,11 @@ func isOwnPeerInjection(record map[string]any) bool {
 // prompt is withheld." R15 withholds because the daemon already draws the
 // prompt, and it draws two kinds:
 //
-//   - AGENT-REPL'S OWN PROMPTS carry an SDK entrypoint (isSDKEntrypoint): the daemon
+//   - ZETTEL'S OWN PROMPTS carry an SDK entrypoint (isSDKEntrypoint): the daemon
 //     minted the TurnId and PromptOrigin and drew the bubble live, and the shim's
 //     stream-plane AgentPrompt is the served form. Withheld to avoid a
 //     double-render, whatever plane it is read on. New prompts typed after
-//     adoption are agent-repl's own and carry an SDK entrypoint, so they remain withheld.
+//     adoption are Zettel's own and carry an SDK entrypoint, so they remain withheld.
 //   - A SUBAGENT COMMISSION is the opening user message of a sidechain
 //     transcript — an agent-addressed prompt the daemon draws at BOTH ends
 //     (sender's feed and recipient's). It carries `entrypoint == "cli"` like an
@@ -155,7 +155,7 @@ func isOwnPeerInjection(record map[string]any) bool {
 //
 // A TOP-LEVEL prompt with any non-SDK entrypoint (`"cli"`, or a future non-sdk
 // value) was typed in an EXTERNAL interactive session and adopted into a
-// workspace — never submitted through agent-repl, so the daemon never minted or
+// workspace — never submitted through Zettel, so the daemon never minted or
 // drew it. Withholding it is why an adopted conversation showed the assistant's
 // answers with no prompts above them. It is emitted here as a real prompt page
 // line on a STABLE identity derived from the record's own uuid (externalPrompt),
@@ -163,7 +163,7 @@ func isOwnPeerInjection(record map[string]any) bool {
 func (c *Converter) humanPrompt(record, message map[string]any, at Attribution, env envelope, agent string) *storev1.StoreEntry {
 	if entrypoint := str(record["entrypoint"]); isSDKEntrypoint(entrypoint) {
 		c.log.With(at.ctxFor("user-prompt")).
-			LogVerbose("file-plane user prompt withheld as vendor_specific (R15: agent-repl's own SDK prompt (entrypoint=\"{entrypoint}\") is daemon-minted and drawn live)", logging.Values{"entrypoint": entrypoint})
+			LogVerbose("file-plane user prompt withheld as vendor_specific (R15: zettel's own SDK prompt (entrypoint=\"{entrypoint}\") is daemon-minted and drawn live)", logging.Values{"entrypoint": entrypoint})
 		return VendorSpecificEntry(at, "user_prompt", record)
 	}
 	if boolean(record["isSidechain"]) {
@@ -192,9 +192,9 @@ func (c *Converter) humanPrompt(record, message map[string]any, at Attribution, 
 // THE ORIGIN IS LEFT UNSPECIFIED, which the daemon draws as the plain "You"
 // author label — the same bubble a person's own prompt gets. The closed
 // PromptOrigin vocabulary has no send site for an externally-typed prompt (each
-// value names exactly one agent-repl send site), and inventing one is a proto
+// value names exactly one Zettel send site), and inventing one is a proto
 // design decision left to the owner; UNSPECIFIED is the honest "not from an
-// agent-repl send site" and renders identically to a human prompt.
+// Zettel send site" and renders identically to a human prompt.
 func (c *Converter) externalPrompt(record, message map[string]any, at Attribution, env envelope, agent string) *storev1.StoreEntry {
 	said := userSaid(message)
 	// AN EDITED OR RE-SENT VERSION IS EMITTED ON ITS SET'S ROW (resend.go): the
@@ -214,7 +214,7 @@ func (c *Converter) externalPrompt(record, message map[string]any, at Attributio
 			Log("an edited or re-sent prompt shares an unanswered version's parent; it supersedes that version's row instead of drawing a second one", nil)
 	} else {
 		c.log.With(at.ctxFor("user-prompt")).With(logging.Context{UpsertKey: PromptKey(turn)}).
-			LogVerbose("adopted external prompt emitted as a page line on a uuid-derived identity (entrypoint=\"{entrypoint}\", not agent-repl's own SDK entrypoint)", logging.Values{"entrypoint": str(record["entrypoint"])})
+			LogVerbose("adopted external prompt emitted as a page line on a uuid-derived identity (entrypoint=\"{entrypoint}\", not zettel's own SDK entrypoint)", logging.Values{"entrypoint": str(record["entrypoint"])})
 	}
 	return c.landPrompt(at, agent, PromptKey(turn), "agent_prompt", prompt)
 }

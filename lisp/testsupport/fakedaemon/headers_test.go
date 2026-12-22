@@ -39,7 +39,7 @@ func TestRecordedStreamCallKeepsItsOwnContentType(t *testing.T) {
 	// Arrange.
 	_, baseURL := newTestServer(t)
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost,
-		baseURL+"/agentrepl.v1.AgentRepl/WatchDaemon", connectStreamBody(emacsWatchDaemonJSON))
+		baseURL+"/zettel.v1.Zettel/WatchDaemon", connectStreamBody(emacsWatchDaemonJSON))
 	if err != nil {
 		t.Fatalf("build request: %v", err)
 	}

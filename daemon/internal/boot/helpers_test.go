@@ -1,7 +1,6 @@
 package boot
 
 import (
-	"agent-repld/internal/tempdirs/tempdirstest"
 	"context"
 	"errors"
 	"os"
@@ -10,20 +9,21 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"zettel/internal/tempdirs/tempdirstest"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/restarttiming/restarttimingtest"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/shimsocket"
-	"agent-repld/internal/stateroot"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/merge"
+	"zettel/internal/promptqueue"
+	"zettel/internal/restarttiming/restarttimingtest"
+	"zettel/internal/rollout"
+	"zettel/internal/sessionlock"
+	"zettel/internal/shimclient"
+	"zettel/internal/shimsocket"
+	"zettel/internal/stateroot"
+	"zettel/internal/wsm"
 )
 
 // instant is the fixed instant every test stamps with: no test in this package
@@ -426,7 +426,7 @@ func newFileHarness(t *testing.T, adjust ...func(*Deps, *harness)) *harness {
 
 func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps, *harness)) *harness {
 	t.Helper()
-	t.Setenv("AGENT_REPL_FORBID_VENDOR_CALLS", "1")
+	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
 
 	log := dlog.NewTestSurfaces()
 	// A SHORT state root, not t.TempDir(): the layout's shim socket paths live

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	persistentwifiv1 "agentrepl/proto/persistentwifi/v1"
+	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 )
 
 // hotspotAnswer is the Wi-Fi helper's hotspot verb's answer

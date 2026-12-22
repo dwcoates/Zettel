@@ -64,7 +64,7 @@ const file_shim_v1_service_proto_rawDesc = "" +
 	"\x13ResolvePeerDelivery\x12#.shim.v1.ResolvePeerDeliveryRequest\x1a$.shim.v1.ResolvePeerDeliveryResponse\x12Z\n" +
 	"\x11ResolveVendorTask\x12!.shim.v1.ResolveVendorTaskRequest\x1a\".shim.v1.ResolveVendorTaskResponse\x12K\n" +
 	"\fGetForkPoint\x12\x1c.shim.v1.GetForkPointRequest\x1a\x1d.shim.v1.GetForkPointResponse\x12H\n" +
-	"\vForkSession\x12\x1b.shim.v1.ForkSessionRequest\x1a\x1c.shim.v1.ForkSessionResponseB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"\vForkSession\x12\x1b.shim.v1.ForkSessionRequest\x1a\x1c.shim.v1.ForkSessionResponseB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var file_shim_v1_service_proto_goTypes = []any{
 	(*StartSessionRequest)(nil),              // 0: shim.v1.StartSessionRequest

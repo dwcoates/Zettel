@@ -1,6 +1,6 @@
 package dlog
 
-import "agentrepl/logging/logsite"
+import "zettel/logging/logsite"
 
 // WithoutDebug answers a Logger that drops l's debug records and passes every
 // other level through unchanged, With included.

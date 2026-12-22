@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/wsm"
 )
 
 // foldOf answers the fold the tab bar names on workspace ID's tab.

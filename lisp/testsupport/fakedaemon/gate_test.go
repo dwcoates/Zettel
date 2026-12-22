@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
 	"connectrpc.com/connect"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
-func adoptRequest() *connect.Request[agentreplv1.AdoptHostWorkspaceRequest] {
-	return connect.NewRequest(&agentreplv1.AdoptHostWorkspaceRequest{
+func adoptRequest() *connect.Request[zettelv1.AdoptHostWorkspaceRequest] {
+	return connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{
 		Workspace: &workspacev1.WorkspaceRef{Id: "ws-a", Dir: "/tmp/ws-a"}})
 }
 
@@ -115,7 +115,7 @@ func TestAGatedStreamWithholdsItsAcceptance(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		baseURL+"/agentrepl.v1.AgentRepl/WatchDaemon", connectStreamBody(emacsWatchDaemonJSON))
+		baseURL+"/zettel.v1.Zettel/WatchDaemon", connectStreamBody(emacsWatchDaemonJSON))
 	if err != nil {
 		t.Fatalf("build WatchDaemon request: %v", err)
 	}

@@ -10,7 +10,7 @@ import {
 import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createTicker } from "../../../src/clock.js";
 import type { FailureSink } from "../../../src/failure/sink.js";
-import { createAgentReplClient } from "../../../src/rpc/client.js";
+import { createZettelClient } from "../../../src/rpc/client.js";
 import { testAppContext } from "../../rpc/app-context.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import { BUBBLE_CAP_ATTRIBUTE, BUBBLE_ROLE_ATTRIBUTE, BUBBLE_UNCAPPED } from "../../../src/bubble/draw.js";
@@ -32,7 +32,7 @@ const SINK: FailureSink = { report: () => {}, retract: () => {} };
 function rc(): RowContext {
   return {
     ctx: testAppContext({
-      client: createAgentReplClient(createRouterTransport(() => {})),
+      client: createZettelClient(createRouterTransport(() => {})),
       workspace: create(WorkspaceRefSchema, { id: "ws-1", dir: "/w" }),
       ticker: createTicker(1000),
       failures: SINK,

@@ -1,14 +1,14 @@
 package promptqueue
 
 import (
-	"agentrepl/logging/logsite"
 	"context"
 	"fmt"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/promptorigin"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/promptorigin"
+	"zettel/internal/wsm"
 )
 
 // A PROMPT DELIVERED ON ARRIVAL IS NEVER HELD (owner ruling, 2026-11-21).

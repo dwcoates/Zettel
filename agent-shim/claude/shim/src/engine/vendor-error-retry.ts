@@ -2,7 +2,7 @@
  * engine/vendor-error-retry.ts — retrying a main-agent turn the vendor ended on
  * a retryable API failure, or on an exhausted usage allowance.
  *
- * AGENT-REPL OWNS THE RETRY CADENCE (owner ruling, 2026-10-20). The vendor
+ * ZETTEL OWNS THE RETRY CADENCE (owner ruling, 2026-10-20). The vendor
  * runs with its own in-process API retries OFF (sdk/real-query.ts sets
  * `CLAUDE_CODE_MAX_RETRIES=0`), so a failed API call ends the turn at once and
  * every retry is made here, where the footer can count down to it and the
@@ -59,7 +59,7 @@
  *   waiting out its interval when the fault opens moves onto the latch too
  *   ({@link VendorErrorRetry.networkFaultOpened}).
  * - A PROMPT SUBMITTED DURING THE WAIT TAKES THE SESSION (as below), and is
- *   sent at once: the daemon holds no prompt behind a retry agent-repl owns
+ *   sent at once: the daemon holds no prompt behind a retry Zettel owns
  *   (daemon resolve/footer/vendorblock.go). It fails the same way while the
  *   network is down, which opens a fresh chain waiting on the same latch, so
  *   the one retry made when the network returns continues the user's prompt.
@@ -347,7 +347,7 @@ export class VendorErrorRetry {
     const promise = { attempt: chain.retries + 1 };
     LOGGER.info(
       { chain: chain.id, turn_id: turnId, attempt: promise.attempt, decided },
-      "the failed turn's terminal promises agent-repl's retry; the feed draws no failure for it",
+      "the failed turn's terminal promises zettel's retry; the feed draws no failure for it",
     );
     return promise;
   }
@@ -372,7 +372,7 @@ export class VendorErrorRetry {
     };
     if (!failure.retryable && !failure.usageLimit) {
       if (chain === undefined) return "not_retried";
-      this.end(chain, LOGGER.message("the retried turn ended without a failure agent-repl retries"), {
+      this.end(chain, LOGGER.message("the retried turn ended without a failure zettel retries"), {
         turn_id: turnId,
         outcome: frame.result.case === "failure" ? `failure.${String(frame.result.value.failure.case)}` : "success",
       });
@@ -433,7 +433,7 @@ export class VendorErrorRetry {
     }
     this.cancelTimer();
     this.latched = false;
-    LOGGER.info({ chain: chain.id, attempt: chain.retries + 1 }, "a retry was asked for now; agent-repl makes it at once");
+    LOGGER.info({ chain: chain.id, attempt: chain.retries + 1 }, "a retry was asked for now; zettel makes it at once");
     return this.retry(chain);
   }
 
@@ -453,7 +453,7 @@ export class VendorErrorRetry {
       return;
     }
     this.cancelTimer();
-    LOGGER.info({ chain: chain.id, attempt: chain.retries + 1 }, "the API is reachable again; agent-repl makes the scheduled retry at once");
+    LOGGER.info({ chain: chain.id, attempt: chain.retries + 1 }, "the API is reachable again; zettel makes the scheduled retry at once");
     void this.retry(chain);
   }
 
@@ -480,7 +480,7 @@ export class VendorErrorRetry {
     this.latch(chain);
     LOGGER.info(
       { chain: chain.id, attempt: chain.retries + 1 },
-      "the network fault opened while a retry waited out its interval; agent-repl makes it when the fault resolves, on no timer",
+      "the network fault opened while a retry waited out its interval; zettel makes it when the fault resolves, on no timer",
     );
   }
 
@@ -505,7 +505,7 @@ export class VendorErrorRetry {
     this.latched = false;
     LOGGER.info(
       { chain: chain.id, attempt: chain.retries + 1, how },
-      "the network fault resolved; agent-repl makes the retry that waited for the network",
+      "the network fault resolved; zettel makes the retry that waited for the network",
     );
     void this.retry(chain);
     return true;
@@ -517,7 +517,7 @@ export class VendorErrorRetry {
     this.deps.standing(true);
     LOGGER.info(
       { chain: opened.id, turn_id: failure.turnId ?? "", retryable: failure.retryable, usage_limit: failure.usageLimit },
-      "the turn ended on a failure agent-repl retries; a retry chain opened",
+      "the turn ended on a failure zettel retries; a retry chain opened",
     );
     return opened;
   }
@@ -538,7 +538,7 @@ export class VendorErrorRetry {
     this.latch(chain);
     LOGGER.info(
       { chain: chain.id, turn_id: failure.turnId ?? "", retries: chain.retries, unreachable: failure.unreachable, fault_stood: faultStands },
-      "the turn failed because the API could not be reached; agent-repl retries it when the network fault resolves, on no timer",
+      "the turn failed because the API could not be reached; zettel retries it when the network fault resolves, on no timer",
     );
   }
 
@@ -568,7 +568,7 @@ export class VendorErrorRetry {
     if (now + VENDOR_ERROR_RETRY_INTERVAL_MS > deadline) {
       this.giveUp(
         chain,
-        LOGGER.message("the vendor kept failing the turn for the whole retry window; agent-repl stopped retrying and the turn keeps its failure"),
+        LOGGER.message("the vendor kept failing the turn for the whole retry window; zettel stopped retrying and the turn keeps its failure"),
         `the next retry would start past the ${String(VENDOR_ERROR_RETRY_WINDOW_MS)}ms window`,
         { retried_for_ms: now - chain.mode.sinceMs, window_ms: VENDOR_ERROR_RETRY_WINDOW_MS },
       );
@@ -576,7 +576,7 @@ export class VendorErrorRetry {
     }
     LOGGER.info(
       { chain: chain.id, turn_id: failure.turnId ?? "", retries: chain.retries, delay_ms: VENDOR_ERROR_RETRY_INTERVAL_MS },
-      "the vendor failed the turn's API call; agent-repl retries it after the interval",
+      "the vendor failed the turn's API call; zettel retries it after the interval",
     );
     this.arm(chain, VENDOR_ERROR_RETRY_INTERVAL_MS);
   }
@@ -599,7 +599,7 @@ export class VendorErrorRetry {
           resets_at_ms: exhausted.resetsAtMs,
           delay_ms: exhausted.resetsAtMs - now,
         },
-        "the usage allowance is exhausted; agent-repl retries the turn when the window resets",
+        "the usage allowance is exhausted; zettel retries the turn when the window resets",
       );
       this.arm(chain, exhausted.resetsAtMs - now);
       return;
@@ -609,7 +609,7 @@ export class VendorErrorRetry {
       if (now + VENDOR_ERROR_RETRY_INTERVAL_MS > chain.mode.untilMs) {
         this.giveUp(
           chain,
-          LOGGER.message("the vendor kept refusing the turn's usage after the window reset; agent-repl stopped retrying and the turn keeps its failure"),
+          LOGGER.message("the vendor kept refusing the turn's usage after the window reset; zettel stopped retrying and the turn keeps its failure"),
           `the next retry would start past the ${String(USAGE_LIMIT_RETRY_TAIL_MS)}ms after the ${chain.mode.window.window} window reset`,
           { window: chain.mode.window.window, resets_at_ms: chain.mode.window.resetsAtMs },
         );
@@ -617,7 +617,7 @@ export class VendorErrorRetry {
       }
       LOGGER.info(
         { chain: chain.id, turn_id: failure.turnId ?? "", window: chain.mode.window.window, delay_ms: VENDOR_ERROR_RETRY_INTERVAL_MS },
-        "the usage window has reset but the vendor still refuses; agent-repl retries after the interval",
+        "the usage window has reset but the vendor still refuses; zettel retries after the interval",
       );
       this.arm(chain, VENDOR_ERROR_RETRY_INTERVAL_MS);
       return;
@@ -656,7 +656,7 @@ export class VendorErrorRetry {
     } catch (err) {
       const cause = err instanceof Error ? err.message : String(err);
       if (this.chain !== chain) return { kind: "ended", detail: cause };
-      const why = LOGGER.message("the vendor refused the retry prompt; agent-repl stopped retrying and the turn keeps its failure");
+      const why = LOGGER.message("the vendor refused the retry prompt; zettel stopped retrying and the turn keeps its failure");
       this.abandon(chain, { why, cause, level: "error", fields: { attempt } }, () => this.giveUp(chain, why, cause, { attempt }));
       return { kind: "ended", detail: cause };
     }

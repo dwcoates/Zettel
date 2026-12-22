@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 // THE NETWORK COMING BACK ANSWERS A CONNECTION FAILURE (reconnect.go).

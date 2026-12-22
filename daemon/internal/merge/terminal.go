@@ -7,16 +7,16 @@ import (
 	"sort"
 	"time"
 
-	"agentrepl/logging/logsite"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/landedbranch"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/gitclient"
+	"zettel/internal/ids"
+	"zettel/internal/landedbranch"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/shimlife"
+	"zettel/internal/wsm"
 )
 
 // This file holds a merge's THREE DISTINCT ENDS and the teardown they share.
@@ -1163,7 +1163,7 @@ func withField(fields dlog.Context, name string, value any) dlog.Context {
 // the deploy is owed a rollout that was never fired, nor the reverse.
 //
 // THE DEPLOY HOOK DECIDES. A rollout is owed only when the deploy hook asked
-// for one (RollOutLanding, agent-repl's deploy script) and the deploy did not
+// for one (RollOutLanding, Zettel's deploy script) and the deploy did not
 // fail; a deploy stage the repository's hold skipped, or whose hold could not
 // be read, decided that itself (deployStage).
 func (r *run) landingDeploy(ctx context.Context, out outcome) LandingDeploy {

@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
+	"zettel/internal/ctxend"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
 )
 
 // ---- the fake store ----
@@ -1423,7 +1423,7 @@ func TestARestartWhoseNewestPageDrawsNothingEndsWithANonEmptyFeed(t *testing.T) 
 		want func(h *harness) []string
 	}{
 		{
-			// agent-repl-streaming, 2026-10-06: the last turn is longer than
+			// zettel-streaming, 2026-10-06: the last turn is longer than
 			// the newest page, which withholds every entry on it.
 			name: "a last turn longer than a page",
 			book: longTurnBook(5),

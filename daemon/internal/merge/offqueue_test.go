@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/wsm"
 )
 
 // evicted queues the harness's own merge and evicts it, so its request
@@ -104,7 +104,7 @@ func TestARequestBesideAMergeOffItsQueueIsRefused(t *testing.T) {
 			if got := refusal.Fields["cause"]; !reflect.DeepEqual(got, OffQueueCause(tt.wantCause)) {
 				t.Fatalf("cause = %v, want the %s arm", got, tt.wantCause)
 			}
-			if !strings.Contains(err.Error(), "agent-repld merge-queue requeue") {
+			if !strings.Contains(err.Error(), "zettel merge-queue requeue") {
 				t.Fatalf("refusal %q does not name the requeue", err)
 			}
 			if _, ok := h.entryOf(theWorkspace); ok {

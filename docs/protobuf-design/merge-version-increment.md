@@ -1,7 +1,7 @@
 # Merge version increment
 
-agent-repl is versioned with semantic-version git tags on master. Every
-merge the queue lands on agent-repl's own master must declare how it moves
+Zettel is versioned with semantic-version git tags on master. Every
+merge the queue lands on Zettel's own master must declare how it moves
 the version and carry one changelog line, so the version can never fall
 behind what landed. The daemon enforces this when the merge is requested,
 and the queue creates the tag in the same step that lands the merge.
@@ -51,7 +51,7 @@ and the queue creates the tag in the same step that lands the merge.
   from the annotations when one is wanted.
 
 ### The request's increment and its two refusals (2026-10-13)
-- **What:** `agentrepl.v1.MergeWorkspaceRequest.version_increment`
+- **What:** `zettel.v1.MergeWorkspaceRequest.version_increment`
   (`MergeWorkspaceVersionIncrement`: a minor-or-patch oneof plus
   `changelog_line`), and the error arms `version_increment_required` and
   `version_increment_unexpected` (the latter's reason: foreign repository, a
@@ -63,7 +63,7 @@ and the queue creates the tag in the same step that lands the merge.
   a changelog line, and never by a forgotten step.
 - **Required only for an agent's ask (owner, 2026-10-13: "don't worry about
   human merges ... version only increments on merge queue landings"):** a
-  merge onto agent-repl's master that the AGENT path asked for (the
+  merge onto Zettel's master that the AGENT path asked for (the
   command-file ingress the merge-queue skill writes, `merge.RequestedByAgent`)
   is refused without an increment. A merge the user asks for over the rpc
   (Emacs, the webapp) may carry one and otherwise lands untagged. The
@@ -90,7 +90,7 @@ and the queue creates the tag in the same step that lands the merge.
 ### The bubble head's version (2026-10-13)
 - **What:** `frontend.v1.FeedMergeHead.version` (`FeedMergeVersion`: leading
   text, the incremented number, optional trailing text).
-- **Why (owner):** once a merge into agent-repl's master lands and its bubble
+- **Why (owner):** once a merge into Zettel's master lands and its bubble
   folds, the visible head shows the new version with the incremented number
   colored green.
 - **Consequence:** the daemon splits the version; the webapp draws the three

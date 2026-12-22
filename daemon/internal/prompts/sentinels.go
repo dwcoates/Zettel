@@ -1,19 +1,19 @@
 package prompts
 
 import (
-	"agent-repld/internal/dlog"
 	"fmt"
 	"strings"
+	"zettel/internal/dlog"
 )
 
 // The metaprompt sentinels, pinned by ARCHITECTURE.md "Cross-system literals
-// the daemon consumes" and spelled by Emacs `agent-repl--meta-wrap`
+// the daemon consumes" and spelled by Emacs `zettel-workspace--meta-wrap`
 // (lisp/core.el): an injected span is MetaOpen + text + MetaClose. The daemon
 // wraps its OWN injected spans (one-shot decoration, add-support briefs, merge
 // briefs) with the same markers.
 const (
-	MetaOpen  = "<!--agent-repl:meta-->"
-	MetaClose = "<!--/agent-repl:meta-->"
+	MetaOpen  = "<!--zettel:meta-->"
+	MetaClose = "<!--/zettel:meta-->"
 )
 
 // Wrap marks text as an injected span, so a drawn prompt can have it stripped

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsrecord"
+	"zettel/internal/ids"
+	"zettel/internal/wsrecord"
 )
 
 // hoursAgo is an instant that many hours before now.
@@ -251,7 +251,7 @@ func TestReapedRefNamesTheWorktreeAndTheInstantInUTC(t *testing.T) {
 	got := reapedRef("/repo/.git/worktrees/feat-x1", time.Date(2026, 10, 7, 9, 30, 15, 0, time.FixedZone("x", 3600)))
 
 	// Assert.
-	if want := "refs/agent-repl/reaped/feat-x1/20261007T083015Z"; got != want {
+	if want := "refs/zettel/reaped/feat-x1/20261007T083015Z"; got != want {
 		t.Fatalf("reapedRef = %q, want %q", got, want)
 	}
 }
@@ -264,9 +264,9 @@ func TestPreservedRef(t *testing.T) {
 		want  string
 	}{
 		{name: "a workspace's tree is preserved under the workspace's id", owner: &wsrecord.Workspace{ID: "0123456789abcdef"},
-			want: "refs/agent-repl/expired/0123456789abcdef/20261007T083015Z"},
+			want: "refs/zettel/expired/0123456789abcdef/20261007T083015Z"},
 		{name: "a tree no workspace names is preserved under its own id", owner: nil,
-			want: "refs/agent-repl/reaped/feat-x1/20261007T083015Z"},
+			want: "refs/zettel/reaped/feat-x1/20261007T083015Z"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -323,7 +323,7 @@ func TestPreservedRefsIsTheWorkspacesOwnPrefix(t *testing.T) {
 	got := PreservedRefs("0123456789abcdef")
 
 	// Assert: it ends in a slash, so another workspace's id never matches.
-	if want := "refs/agent-repl/expired/0123456789abcdef/"; got != want {
+	if want := "refs/zettel/expired/0123456789abcdef/"; got != want {
 		t.Fatalf("PreservedRefs = %q, want %q", got, want)
 	}
 }

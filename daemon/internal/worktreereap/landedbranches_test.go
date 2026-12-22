@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/wsrecord"
+	"zettel/internal/dlog"
+	"zettel/internal/gitclient"
+	"zettel/internal/wsrecord"
 )
 
 // landedHead is the tip every arranged landed branch points at.

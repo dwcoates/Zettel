@@ -3,13 +3,13 @@ package footer
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/deployprogress"
-	kinds "agent-repld/internal/detachedkindtest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/shimclient"
+	"zettel/internal/deployprogress"
+	kinds "zettel/internal/detachedkindtest"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/shimclient"
 )
 
 // productionSubagent is the subagent whose own monitor and shell the owner saw

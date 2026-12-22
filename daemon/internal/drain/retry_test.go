@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 func TestHibernateRetryDelay(t *testing.T) {

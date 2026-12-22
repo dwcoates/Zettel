@@ -173,7 +173,7 @@ function seatHolderName(h: FeedMergeTestsRunSeatHolder): string {
     case "workspace":
       return h.holder.value.workspaceName;
     case "outside":
-      return `a run outside agent-repl (pid ${h.holder.value.pid})`;
+      return `a run outside zettel (pid ${h.holder.value.pid})`;
     default:
       return "a run";
   }

@@ -4,13 +4,13 @@
 // Connect API directly, one layer below the webapp (SPEC.md section B,
 // "Frontends: none"). This file closes that gap without duplicating a byte of
 // bring-up: it builds an ordinary World — real store, real sidecar, real
-// agent-repld, real shim over the fake SDK, scripted fake git — and then
+// zettel, real shim over the fake SDK, scripted fake git — and then
 // hands that daemon's own loopback address to a vitest child process which
 // mounts the REAL webapp in jsdom against it.
 //
 // The chain under test is therefore:
 //
-//	fake SDK -> real shim -> real store + real sidecar -> real agent-repld
+//	fake SDK -> real shim -> real store + real sidecar -> real zettel
 //	         -> real webapp
 //
 // WHY THE LIFECYCLE STAYS HERE: bring-up in this suite is not "start four
@@ -30,12 +30,12 @@ import (
 	"sort"
 	"testing"
 
-	"agentrepl/e2e/kit/stack"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	"zettel/e2e/kit/stack"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 )
 
 // ONE GO TEST PER AREA (project-lead ruling). Each area gets its OWN world,
@@ -91,9 +91,9 @@ func testWebappLayerClientLog(t *testing.T) {
 	if planted.PID != 0 {
 		t.Errorf("the forwarded record carries pid %d, want none: the daemon's pid would misattribute a browser's record", planted.PID)
 	}
-	if planted.AgentReplSessionID == "" || planted.ClaudeSessionID == "" {
-		t.Fatalf("the forwarded record carries agent_repl_session_id=%q claude_session_id=%q, want both: without them the record joins to the workspace and no further",
-			planted.AgentReplSessionID, planted.ClaudeSessionID)
+	if planted.ZettelSessionID == "" || planted.ClaudeSessionID == "" {
+		t.Fatalf("the forwarded record carries zettel_session_id=%q claude_session_id=%q, want both: without them the record joins to the workspace and no further",
+			planted.ZettelSessionID, planted.ClaudeSessionID)
 	}
 	// THE WORKSPACE ID IS THE DAEMON'S OWN, NOT THE REF'S. ClientLog stamps
 	// the routing identity the daemon resolved the record's workspace to
@@ -106,12 +106,12 @@ func testWebappLayerClientLog(t *testing.T) {
 		func(r harness.LogRecord) string { return r.WorkspaceID })
 
 	// THE JOIN, ARM ONE: the daemon's OWN records for this session. The
-	// workspace's session-scoped logger binds agent_repl_session_id
+	// workspace's session-scoped logger binds zettel_session_id
 	// (internal/workspace/sessions.go), so the page's id must be a string the
 	// daemon itself wrote.
 	wlRequireJoin(t, "the daemon's own records", w.Daemon.WorkspaceLog(ws.GetDir(), "daemon"),
-		"agent_repl_session_id", planted.AgentReplSessionID,
-		func(r harness.LogRecord) string { return r.AgentReplSessionID })
+		"zettel_session_id", planted.ZettelSessionID,
+		func(r harness.LogRecord) string { return r.ZettelSessionID })
 
 	// THE JOIN, ARM TWO: the shim's records for the same vendor conversation.
 	// The shim binds claude_session_id once the vendor names the session, so
@@ -215,7 +215,7 @@ func testWebappLayerRestartHandover(t *testing.T) {
 	// deploy's fold sweep (which never folds over the selection), so the
 	// successor serves its page (wsm.Visibility).
 	if resp, err := w.Client().SelectWorkspace(w.Ctx(),
-		connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: ws})); err != nil || resp.Msg.GetSuccess() == nil {
+		connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ws})); err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("SelectWorkspace = (%v, %v), want success", resp, err)
 	}
 
@@ -251,7 +251,7 @@ func testWebappLayerRestartHandover(t *testing.T) {
 	// self-merge rollout.
 	adTriggerDeploy(t, w, selfRepo, harness.DeployStaleDaemon)
 	announced := harness.AwaitView(t, w.Ctx(), daemonStream, "shutdown_announced",
-		func(r *agentreplv1.WatchDaemonResponse) bool { return r.GetShutdownAnnounced() != nil },
+		func(r *zettelv1.WatchDaemonResponse) bool { return r.GetShutdownAnnounced() != nil },
 	).GetShutdownAnnounced()
 	addr := announced.GetAddress()
 	if addr == "" {
@@ -266,14 +266,14 @@ func testWebappLayerRestartHandover(t *testing.T) {
 	adopted := make(chan error, 1)
 	go func() {
 		_, err := successor.AdoptHostWorkspace(w.Ctx(),
-			connect.NewRequest(&agentreplv1.AdoptHostWorkspaceRequest{Workspace: ws}))
+			connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{Workspace: ws}))
 		adopted <- err
 	}()
 
 	// Assert (the Go half): the transfer really happened and names the
 	// successor — the barrier the page's own `transferred` push rides on.
 	harness.AwaitView(t, w.Ctx(), host, "transferred",
-		func(r *agentreplv1.WatchHostWorkspaceResponse) bool { return r.GetTransferred() != nil })
+		func(r *zettelv1.WatchHostWorkspaceResponse) bool { return r.GetTransferred() != nil })
 	if code := w.AwaitExit(); code != 0 {
 		t.Fatalf("the incumbent's exit code = %d, want an orderly 0 after the handover", code)
 	}

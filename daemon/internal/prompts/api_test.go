@@ -379,7 +379,7 @@ func TestTheRebaseConflictBriefKeepsItsPlaceholderSet(t *testing.T) {
 
 func TestTheRebaseConflictBriefOffersTheAlreadyLandedDeclaration(t *testing.T) {
 	// Arrange.
-	const verb = "agent-repld merge-queue already-landed -reason"
+	const verb = "zettel merge-queue already-landed -reason"
 
 	// Act.
 	got, err := Load(repoPromptsDir, "merge-conflict-resolve")
@@ -499,9 +499,9 @@ func TestTheFixingAttemptBriefPrescribesRunningOnlyTheFailingTestsUntilTheyPass(
 	want := []string{
 		"{{failing_tests}}",
 		"RUN ONLY THE FAILING TEST CASES AND THIS WORKSPACE'S OWN, AND KEEP FIXING AND RERUNNING THEM UNTIL THEY PASS, BEFORE YOU END YOUR TURN",
-		"the `agent-repld test run` command that runs only its failing cases",
+		"the `zettel test run` command that runs only its failing cases",
 		"never the whole suite, and never a test command by hand",
-		"Fix what fails, then run `agent-repld test run -rerun` again. Repeat until every case it runs passes.",
+		"Fix what fails, then run `zettel test run -rerun` again. Repeat until every case it runs passes.",
 		"Only then is the remediation resolved: commit and end your turn",
 		"The queue then runs the selected suites in full again",
 	}
@@ -542,22 +542,22 @@ func TestTheFixingAttemptBriefRunsTheTestsTheFailingTestsFileLists(t *testing.T)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if phrase, missing := unsaid(got.Body, []string{"Each group in {{failing_tests_file}} comes with the `agent-repld test run` command"}); missing {
+	if phrase, missing := unsaid(got.Body, []string{"Each group in {{failing_tests_file}} comes with the `zettel test run` command"}); missing {
 		t.Fatalf("merge-test-failure-resolve does not point the agent at the failing tests file: it does not say %q", phrase)
 	}
 }
 
-// THE FIXING LOOP RUNS THE WORKSPACE'S RECORD (`agent-repld test run
+// THE FIXING LOOP RUNS THE WORKSPACE'S RECORD (`zettel test run
 // -rerun`): the failing cases and every case the workspace ran, which the
 // daemon knows, so the agent never works out by hand which tests are its
 // branch's.
 func TestTheFixingAttemptBriefRunsTheWorkspacesRecordedCases(t *testing.T) {
 	// Arrange.
 	want := []string{
-		"1. Run `agent-repld test run -rerun`.",
+		"1. Run `zettel test run -rerun`.",
 		"every case this workspace has ever run and every case a merge gate failed on its branch",
 		"a case renamed, moved or deleted since it was recorded is dropped, named on stderr, and forgotten",
-		"2. Fix what fails, then run `agent-repld test run -rerun` again.",
+		"2. Fix what fails, then run `zettel test run -rerun` again.",
 	}
 
 	// Act.
@@ -581,11 +581,11 @@ func TestTheFixingAttemptBriefHandsAFailingTestThatCannotRunAloneToAnInvestigati
 		"IF A FAILING TEST CANNOT BE RUN ON ITS OWN",
 		"do not weaken the test or the code",
 		"without compromising coverage or production UI/UX",
-		"`/agent-repl-workspaces`",
-		"`agent-repld workspace list`",
-		"send it a prompt (`agent-repld workspace prompt`)",
+		"`/zettel-workspaces`",
+		"`zettel workspace list`",
+		"send it a prompt (`zettel workspace prompt`)",
 		"create a new NON-one-shot workspace",
-		"`agent-repld workspace create`",
+		"`zettel workspace create`",
 		"Then carry on with this fix",
 	}
 
@@ -794,10 +794,10 @@ func TestTheDeployEscalationBriefSaysItsFinishLandsDirectly(t *testing.T) {
 		// OWNER RULING, 2026-11-19: a deploy that broke nothing is approved
 		// by the lead itself, escalated or not; the user settles only a
 		// problem the deploy caused whose fix is theirs to decide.
-		"If it broke nothing, or everything above was there before it, approve it now with `agent-repld merge-queue check approve`",
+		"If it broke nothing, or everything above was there before it, approve it now with `zettel merge-queue check approve`",
 		"you need no approval from the user for it, and you must not ask for one or wait for one",
 		"wait for their ruling on that fix",
-		"finish at once, without being asked: `agent-repld workspace finished here -version-part patch",
+		"finish at once, without being asked: `zettel workspace finished here -version-part patch",
 		"Your finish does not join the merge queue",
 		"lands the branch directly on the main branch and deploys it",
 	}
@@ -821,7 +821,7 @@ func TestTheDeployIntakeBriefMakesAFailureOfTheChecksTheLeads(t *testing.T) {
 	// Arrange
 	want := []string{
 		"A problem first seen before the three most recent deploys, or not seen since this one began, is not yours to address: name it on the approval.",
-		"- Errors Emacs drew only on screen: `agent-repld editor eval ",
+		"- Errors Emacs drew only on screen: `zettel editor eval ",
 		"The exceptions are a failure of the deploy checks themselves and a crash of the daemon (`daemon.boot.predecessor_died`, which names the panic and the site it died at), each always yours to fix, whenever it was first logged.",
 	}
 
@@ -846,14 +846,14 @@ func TestTheDeployIntakeBriefMakesAFailureOfTheChecksTheLeads(t *testing.T) {
 func TestTheCheckNotRunBriefSaysWhereTheLeadStood(t *testing.T) {
 	// Arrange
 	want := []string{
-		"agent-repl's own handling of the check of the deploy of `{{repo_dir}}` that began at {{deploy_started}} failed {{told_standing}} This says nothing",
+		"zettel's own handling of the check of the deploy of `{{repo_dir}}` that began at {{deploy_started}} failed {{told_standing}} This says nothing",
 		"This says nothing about whether the deploy broke anything.",
 		"- What failed: {{what}}",
 		"- The cause: {{cause}}",
 		"The decision is yours alone: you need no approval from the user.",
 		"`bin/logs.sh --all --level warn --since {{deploy_started}} --tally --sample 1`",
-		"`agent-repld merge-queue check approve -summary \"<one sentence>\"`",
-		"`agent-repld workspace finished here -version-part patch",
+		"`zettel merge-queue check approve -summary \"<one sentence>\"`",
+		"`zettel workspace finished here -version-part patch",
 		// OWNER RULING, 2026-11-21: a failure of the checks is never older.
 		"so it is always yours to fix, whenever it was first logged: fix it with the rest and finish, never name it on the approval as older.",
 	}

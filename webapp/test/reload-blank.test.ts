@@ -3,7 +3,7 @@
 // src/reload-blank.ts.
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ReportedLatencyKind } from "../../proto/gen/ts/agentrepl/v1/endpoint_report_latencies_pb";
+import { ReportedLatencyKind } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import { createPresence, type PresenceSource } from "../src/presence.js";
 import { watchReloadBlank } from "../src/reload-blank.js";
 import { FakeLatencyEnv } from "./fake-latency-env.js";

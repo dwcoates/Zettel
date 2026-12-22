@@ -20,7 +20,7 @@ A6, A14, A17, B24, B25; section 4, "Section heading"). Designed autonomously.
 - WHAT: `frontend.v1.WorkspaceRoster.section_menu` (`RosterSectionMenu`):
   the shown section (`RosterShownSection`, a oneof of open, recently merged,
   backlog) and the three options, each with its label, its section token and
-  the check mark on the one shown. `agentrepl.v1.UpdateSidebarView` gains
+  the check mark on the one shown. `zettel.v1.UpdateSidebarView` gains
   `show_section` (`SidebarViewShowSection`), echoing the option's token.
 - WHY: A6 draws the menu as the app switcher's (`RosterAppSwitcher`), so the
   shape mirrors it; the shown section is daemon-held so every page draws the

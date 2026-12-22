@@ -17,18 +17,18 @@ package footer
 import (
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/deployprogress"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/resolve/viewbind"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/viewquiet"
-	"agent-repld/internal/vocab"
-	"agent-repld/internal/wsm"
+	"zettel/internal/deployprogress"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/publish"
+	"zettel/internal/resolve/viewbind"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/viewquiet"
+	"zettel/internal/vocab"
+	"zettel/internal/wsm"
 )
 
 // MergeFacts is what the merge orchestrator tells the footer and the sidebar
@@ -203,7 +203,7 @@ type FinishBlocked struct {
 	// finish never acts beside one; it waits for the lease's release.
 	LeaseHolder string
 	// Standing marks the workspace's standing close request waiting on what
-	// blocks it (agentrepl.v1.CloseWorkspaceRequest.stand), drawn as the
+	// blocks it (zettel.v1.CloseWorkspaceRequest.stand), drawn as the
 	// closing status's `waiting` step, rather than a one-time close refused.
 	// A standing close yields to a turn in flight and to a wait on the user,
 	// which the footer draws instead while they last.
@@ -444,20 +444,20 @@ type Resolver interface {
 	SetNextKeepalive(ws ids.WorkspaceID, next time.Time)
 	// SetAwaiting states the workspace this one awaits correspondence from by
 	// its drawn name, empty when it awaits none
-	// (agentrepl.v1.SetWorkspaceCorrespondence). While it stands and no turn
+	// (zettel.v1.SetWorkspaceCorrespondence). While it stands and no turn
 	// runs, the strip shows the background arm with `awaiting` set.
 	SetAwaiting(ws ids.WorkspaceID, awaitedName string)
 	// SetBringingUp raises (true) or lowers (false) the fact that a bring-up
 	// of the workspace's session is under way, beside the roster's own
 	// SetBringingUp. On a route never seen it is the bring-up window
-	// (ladder.AwaitingBringUp): `agent_repl_fault · starting`.
+	// (ladder.AwaitingBringUp): `zettel_fault · starting`.
 	SetBringingUp(ws ids.WorkspaceID, bringingUp bool)
 	// SetReplacing raises (true) or lowers (false) the fact that a relaunch
 	// is replacing the workspace's shim with a new one (rollout's relaunch,
 	// from before the old shim's stand-down until the new one's resume
 	// answered), beside the roster's own SetReplacing. While it stands, the
 	// link the stand-down put down is no fault: the session carries on in the
-	// replacement, so only a recorded fault claims agent_repl_fault.
+	// replacement, so only a recorded fault claims zettel_fault.
 	SetReplacing(ws ids.WorkspaceID, replacing bool)
 	// SetUpdating raises (true) or lowers (false) the fact that a final
 	// response of the workspace is being rewritten from words highlighted in
@@ -513,7 +513,7 @@ type Resolver interface {
 	// last turn, beside the roster's own SetTurnEnded, and raises the TURN
 	// FAULT that close and the turn's recorded failure resolve to
 	// (ladder.ResolveTurnFault): `vendor_fault · vendor_error` or
-	// `agent_repl_fault · turn_died`, standing until the next turn starts.
+	// `zettel_fault · turn_died`, standing until the next turn starts.
 	SetTurnEnded(ws ids.WorkspaceID, how wsm.TurnClose)
 	// OnSignedIn takes a completed sign-in for the workspace's account root:
 	// a turn fault whose cause a sign-in cures and a standing `auth` block

@@ -11,14 +11,14 @@ import (
 	"path/filepath"
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/proto/store/v1/storev1connect"
-	"agentrepl/shim-claude-sidecar/internal/logging"
 	"connectrpc.com/connect"
+	storev1 "zettel/proto/store/v1"
+	"zettel/proto/store/v1/storev1connect"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 func TestMain(m *testing.M) {
-	if err := os.Setenv("AGENT_REPL_FORBID_VENDOR_CALLS", "1"); err != nil {
+	if err := os.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1"); err != nil {
 		panic(err)
 	}
 	os.Exit(m.Run())

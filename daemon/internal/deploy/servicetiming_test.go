@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agent-repld/internal/holderensure"
-	"agent-repld/internal/restarttiming"
+	"zettel/internal/holderensure"
+	"zettel/internal/restarttiming"
 )
 
 // serviceRestarts answers the (service, outcome) of every timed service
@@ -21,7 +21,7 @@ func serviceRestarts(h *restarterHarness) []string {
 }
 
 func TestEveryServiceTheDeployRestartsIsTimedByItsName(t *testing.T) {
-	holder := holderensure.Holder{ID: "socket-holder-daemon", Label: "com.agentrepl.sockethold.daemon", Service: "sockethold-daemon"}
+	holder := holderensure.Holder{ID: "socket-holder-daemon", Label: "com.zettel.sockethold.daemon", Service: "sockethold-daemon"}
 	tests := []struct {
 		name       string
 		restartErr error

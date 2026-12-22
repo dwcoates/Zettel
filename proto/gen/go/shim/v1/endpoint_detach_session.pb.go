@@ -524,7 +524,7 @@ const file_shim_v1_endpoint_detach_session_proto_rawDesc = "" +
 	"\x19DetachSessionShapeDiffers\x12%\n" +
 	"\x03own\x18\x01 \x01(\v2\x13.shim.v1.CarryShapeR\x03own\"\x13\n" +
 	"\x11DetachSessionBusy\"\x1c\n" +
-	"\x1aDetachSessionHandoffFailedB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"\x1aDetachSessionHandoffFailedB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_detach_session_proto_rawDescOnce sync.Once

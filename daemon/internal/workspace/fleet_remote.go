@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/shimclient"
+	"zettel/internal/wsm"
 )
 
 // opRemoteLifecycle is the operation the fleet's acts for the remote lifecycle

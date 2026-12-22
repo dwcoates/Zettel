@@ -6,14 +6,14 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gnsurl"
-	"agent-repld/internal/slacklink"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/gnsurl"
+	"zettel/internal/slacklink"
+	"zettel/internal/sqlrows"
 )
 
 // workspaceLinksDDL is the layout-85 addition: every link an agent stored for
-// a workspace's task (agentrepl.v1.ChangeWorkspaceLinks), each with its label,
+// a workspace's task (zettel.v1.ChangeWorkspaceLinks), each with its label,
 // and whether the topbar summary's menu shows it. set_seq orders a
 // workspace's links by when each was last set, so "most recently set first"
 // is an ORDER BY rather than a timestamp tie broken by luck. A close leaves
@@ -31,7 +31,7 @@ CREATE TABLE workspace_links (
 `
 
 // linkOwnershipDDL is the layout-92 addition: whether the workspace's work
-// made what each link points at (agentrepl.v1.WorkspaceLinkOwnership). IT IS
+// made what each link points at (zettel.v1.WorkspaceLinkOwnership). IT IS
 // ADDITIVE: the previous build's INSERT names no such column, so a link it
 // stores takes 0, a reference, which is what every link set before links
 // carried ownership reads as.
@@ -53,7 +53,7 @@ type WorkspaceLink struct {
 	// Shown is true while the menu shows the link.
 	Shown bool
 	// Owned is true when the workspace's work made what the link points at,
-	// false when it only references it (agentrepl.v1.WorkspaceLinkOwnership).
+	// false when it only references it (zettel.v1.WorkspaceLinkOwnership).
 	Owned bool
 	// PullRequest is the GitHub pull request the url names; nil for any
 	// other url.
@@ -70,7 +70,7 @@ type WorkspaceLink struct {
 	// it; empty for any other url, and for a pull request not yet read.
 	Title string
 	// Announces is the url of the stored link this owned link announces
-	// (agentrepl.v1.WorkspaceLinkOwned.announces), empty when it announces
+	// (zettel.v1.WorkspaceLinkOwned.announces), empty when it announces
 	// nothing.
 	Announces string
 	// SlackSubscribed is true when the url names a Slack thread the
@@ -80,7 +80,7 @@ type WorkspaceLink struct {
 }
 
 // Subscribed reports whether the workspace is told about the link's updates
-// through agent-repl: a pull request it follows and has not stopped
+// through Zettel: a pull request it follows and has not stopped
 // following, or a Slack thread it subscribes to. The ONE rule the summary's
 // menu draws its "subscribed" badge by (frontend.v1.TopbarTitleLinkMenuItem.subscribed).
 func (l WorkspaceLink) Subscribed() bool {

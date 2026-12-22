@@ -7,11 +7,11 @@
  */
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   UpdateHeldPromptResponseSchema,
   type UpdateHeldPromptRequest,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_held_prompt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_update_held_prompt_pb";
 import {
   HeldPromptBadgeSchema,
   HeldPromptStatusNoteSchema,
@@ -22,7 +22,7 @@ import {
 } from "../../../proto/gen/ts/frontend/v1/feed_held_pb";
 import { FeedUserPromptBodySchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { type AppContext } from "../../src/rpc/context.js";
 import type { Ticker } from "../../src/clock.js";
 import type { FailureSink } from "../../src/failure/sink.js";
@@ -65,7 +65,7 @@ export function trayContext(
   ticker: Ticker = fakeTicker(),
 ): { tc: HeldContext; seen: UpdateHeldPromptRequest[]; ctx: AppContext } {
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       updateHeldPrompt: (request) => {
         seen.push(request);
         return answer();
@@ -73,7 +73,7 @@ export function trayContext(
     });
   });
   const ctx = testAppContext({
-    client: createAgentReplClient(transport),
+    client: createZettelClient(transport),
     workspace: WORKSPACE,
     ticker,
     failures: SINK,

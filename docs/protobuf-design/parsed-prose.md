@@ -211,12 +211,12 @@ wrong labels). That needs one parse, in one place, that every program reads.
     `ProseEntryTree entries = 4`: nodes in reading order, each a `root` or a `branch`
     under an earlier node, labelled, and either an `answer` (the entry's words) or a
     `path` (an ancestor a deeper entry's label implies).
-  - `agentrepl.v1.ReportComposerEntries` (the composer's entry labels and the one
+  - `zettel.v1.ReportComposerEntries` (the composer's entry labels and the one
     point is on), answered with state: `frontend.v1.FeedComposerEntry` on the root
     feed's watch (`WatchFeedResponse.composer_entry`, tag 6) and
-    `agentrepl.v1.HostComposerEntries` on the host view (`HostWorkspace.composer_entries`,
+    `zettel.v1.HostComposerEntries` on the host view (`HostWorkspace.composer_entries`,
     tag 7).
-  - `agentrepl.v1.FindEntryNeighbor` (the next or previous node of an entry's target
+  - `zettel.v1.FindEntryNeighbor` (the next or previous node of an entry's target
     tree).
   - `conversation.v1.UserQuoteBlock.quoted_row` and
     `frontend.v1.FeedQuoteBlock.quoted_row`: the row a reply quoted.
@@ -251,7 +251,7 @@ wrong labels). That needs one parse, in one place, that every program reads.
   - **The highlight and the marks are state the daemon restates**, on a report, a
     selection change and any change to a response's tree, so a late page or a new
     response is never left with a stale highlight. Emacs reports one call at a time,
-    the latest owed (`lisp/core.el` `agent-repl-serial-send`).
+    the latest owed (`lisp/core.el` `zettel-workspace-serial-send`).
   - **The neighbor is asked for the line the key was pressed on**, so its answer can
     never belong to a different line.
   - **The webapp draws the highlight as one stylesheet rule** over the node's lines
@@ -282,7 +282,7 @@ wrong labels). That needs one parse, in one place, that every program reads.
     without a separate click on the bubble. The selection takes the arm a bubble
     click would, holds the feed still under the click, and never toggles.
   - **The click names the node, not its text.** Emacs opens the entry itself
-    (`agent-repl-prompt-entries-opening`, the words `o` and `O` open with), so the
+    (`zettel-workspace-prompt-entries-opening`, the words `o` and `O` open with), so the
     event carries only the label.
   - **The hover is the webapp's alone.** It is drawn from the pointer and changes no
     state, so no daemon round trip sits under the pointer.
@@ -321,7 +321,7 @@ wrong labels). That needs one parse, in one place, that every program reads.
 - **Decisions inside the shape:**
   - **The entry keeps its words**, and point keeps its place after the label.
   - **Off an entry line `C-o` is what it was** (Evil's own binding), through a
-    conditional binding (`agent-repl-prompt-entries--descend-binding`).
+    conditional binding (`zettel-prompt-entries--descend-binding`).
   - **A node with no first child keeps its label**, and the composer flashes why.
 
 ### 10. `C-o` steps on in reading order, and `C-i` steps up to the parent
@@ -340,8 +340,8 @@ wrong labels). That needs one parse, in one place, that every program reads.
     `TAB` keeps its meaning everywhere and off an entry line `C-i` decodes as
     `TAB` as before.
   - **Both keys share one conditional binding shape**
-    (`agent-repl-prompt-entries--on-entry-binding`), which replaced
-    `agent-repl-prompt-entries--descend-binding`.
+    (`zettel-workspace-prompt-entries--on-entry-binding`), which replaced
+    `zettel-prompt-entries--descend-binding`.
   - **The tree's last node keeps its label** under `C-o`, and the composer
     flashes why. A root under `C-i` now steps on to the next root (section 11).
 

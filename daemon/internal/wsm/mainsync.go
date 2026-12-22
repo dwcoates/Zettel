@@ -6,8 +6,8 @@ import (
 	"errors"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
 )
 
 // This file is the durable half of the MAIN SYNC's telling

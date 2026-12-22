@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/classifier"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/internal/classifier"
+	"zettel/internal/dlog"
+	"zettel/internal/wsm"
 )
 
 // mergeSwitch is the awaited model switch a merge submits under its own lease,

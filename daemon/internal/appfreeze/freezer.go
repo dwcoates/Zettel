@@ -6,9 +6,9 @@ import (
 	"sync"
 	"syscall"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/kernelevent"
+	"zettel/internal/dlog"
+	"zettel/internal/inflight"
+	"zettel/internal/kernelevent"
 )
 
 const opFreeze = "daemon.appfreeze"
@@ -266,7 +266,7 @@ func (f *Freezer) catchUpLocked(ctx context.Context, trigger string, first bool)
 		followed := f.followLaunchdChildrenLocked(table, trigger)
 		want, notRunning, refused := f.plan(table)
 		for _, r := range refused {
-			f.d.Log.Error(opFreeze, "a configured application has a process agent-repl never freezes (the editor, a terminal, agent-repl or an agent session's), so none of it was frozen",
+			f.d.Log.Error(opFreeze, "a configured application has a process zettel never freezes (the editor, a terminal, zettel or an agent session's), so none of it was frozen",
 				dlog.Context{"trigger": trigger, "app": r.app, "protected_pids": r.pids})
 		}
 		if want.empty() {

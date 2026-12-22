@@ -3,7 +3,7 @@
 The model picker shown when a workspace is created (`SPC TAB C-o` and every
 other picking create) offered a fixed Emacs-side list (`opus`, `sonnet`,
 `haiku`) and accepted any typed text. The owner asked that it offer only the
-models the creating agent-repl login (work or personal) knows, and accept
+models the creating Zettel login (work or personal) knows, and accept
 nothing else.
 
 ## Assumptions (autonomous design)
@@ -31,7 +31,7 @@ applies.
 
 ## Landed changes
 
-### `agentrepl.v1.ListCreationModels`
+### `zettel.v1.ListCreationModels`
 
 - WHAT: a new read taking a `workspace.v1.RepositoryRef` and answering the
   creating login's `config_dir` plus either its catalog (`known`, a list of
@@ -50,7 +50,7 @@ applies.
   with no catalog. Both arms carry the requested model and the login; the
   first carries the catalog too.
 - WHY: "should only accept those models as input" holds for every client
-  (Emacs, the `agent-repld workspace create -model` CLI, command files), not
+  (Emacs, the `zettel workspace create -model` CLI, command files), not
   only the Emacs picker, so the check lives in the create verb.
 - The check runs before the naming call and before git is touched, beside the
   other "checked before anything is spent" refusals.

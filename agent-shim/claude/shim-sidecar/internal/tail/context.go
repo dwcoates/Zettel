@@ -3,7 +3,7 @@ package tail
 import (
 	"io"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // Kind classifies a watched file so the reader picks the right codec + handler.

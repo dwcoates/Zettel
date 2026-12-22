@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/lifecycleconfig"
+	"zettel/internal/lifecycleconfig"
 )
 
 func TestAFixtureRepositoryDeploysItsHooksAlone(t *testing.T) {
@@ -25,17 +25,17 @@ func TestAFixtureRepositoryDeploysItsHooksAlone(t *testing.T) {
 	}
 }
 
-func TestAgentReplDeployStatesAgentReplsPipeline(t *testing.T) {
+func TestZettelDeployStatesZettelsPipeline(t *testing.T) {
 	// Arrange
 	repo := NewRepo(t)
 
 	// Act
-	repo.WriteDeployConfig(AgentReplDeploy)
+	repo.WriteDeployConfig(ZettelDeploy)
 
 	// Assert
 	cfg, err := lifecycleconfig.OnDisk{}.Load(repo.Dir)
 	if err != nil {
-		t.Fatalf("Load = %v, want agent-repl's config", err)
+		t.Fatalf("Load = %v, want zettel's config", err)
 	}
 	if cfg.GetPreDeploy().GetLocalMerge().GetVersionTag() == nil || cfg.GetDeploy().GetUserOrWorkspace().GetRunsFor().GetMain() == nil ||
 		cfg.GetDeploy().GetUserOrWorkspace().GetHook().GetScript().GetPath() != DeployLandingScript {
@@ -54,8 +54,8 @@ func TestTheFrontDoorIsReadOffTheRealDeployScript(t *testing.T) {
 	door := frontDoorOf(t, string(script))
 
 	// Assert
-	if door != "modules/app/agent-repl/skills/agent-repl-workspaces/agent-repld" {
-		t.Fatalf("front door = %q, want agent-repl's own", door)
+	if door != "modules/app/zettel/skills/zettel-workspaces/zettel" {
+		t.Fatalf("front door = %q, want zettel's own", door)
 	}
 }
 
@@ -84,8 +84,8 @@ func TestLinkFrontDoor(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			root := t.TempDir()
-			door := filepath.Join(root, "skills", "agent-repld")
-			binary := filepath.Join(root, "agent-repld")
+			door := filepath.Join(root, "skills", "zettel")
+			binary := filepath.Join(root, "zettel")
 			tt.arrange(t, door, binary)
 
 			// Act
@@ -116,9 +116,9 @@ func TestTheDeployScriptCallsTheDaemonRunningItsDeploy(t *testing.T) {
 	}{
 		{name: "a hold's release names nothing", want: "runtime roll-out-landing"},
 		{name: "a deploy names its ledger and its daemon",
-			env:  []string{"AGENT_REPL_DEPLOY_LEDGER=ledger-1", "AGENT_REPL_DEPLOY_DAEMON=127.0.0.1:4242"},
+			env:  []string{"ZETTEL_DEPLOY_LEDGER=ledger-1", "ZETTEL_DEPLOY_DAEMON=127.0.0.1:4242"},
 			want: "runtime roll-out-landing -deploy ledger-1 -daemon 127.0.0.1:4242"},
-		{name: "a deploy run by a daemon that names no address", env: []string{"AGENT_REPL_DEPLOY_LEDGER=ledger-1"},
+		{name: "a deploy run by a daemon that names no address", env: []string{"ZETTEL_DEPLOY_LEDGER=ledger-1"},
 			want: "runtime roll-out-landing -deploy ledger-1"},
 	}
 	for _, tt := range tests {

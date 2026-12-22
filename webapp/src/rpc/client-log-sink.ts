@@ -7,9 +7,9 @@
  * names which, as `ClientLogRequest.source`.
  */
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import type { ClientLogRequestSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_client_log_pb";
+import type { ClientLogRequestSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 import type { ClientLogSink } from "../log.js";
-import type { AgentReplClient } from "./client.js";
+import type { ZettelClient } from "./client.js";
 import { reportClientFailure } from "./link.js";
 import { abandonedAtPageEnd, pageEnded } from "../page-teardown.js";
 
@@ -25,7 +25,7 @@ export type ClientLogSource = NonNullable<MessageInitShape<typeof ClientLogReque
  * logger's own failure path. This is the one rpc the app makes without it; the
  * rejection is what `ForwardingLogger` counts.
  */
-export function clientLogSink(getClient: () => AgentReplClient, source: ClientLogSource): ClientLogSink {
+export function clientLogSink(getClient: () => ZettelClient, source: ClientLogSource): ClientLogSink {
   return async (record) => {
     let response;
     try {

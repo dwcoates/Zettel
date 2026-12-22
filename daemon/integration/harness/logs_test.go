@@ -134,7 +134,7 @@ func adWorkspaceWithTargets(t *testing.T, lines ...[]string) string {
 	}
 	var last string
 	for i, runtimeLines := range lines {
-		target := filepath.Join(logsDir, fmt.Sprintf("agent-repl-74f6a5cf-daemon-%d.log", 1000+i))
+		target := filepath.Join(logsDir, fmt.Sprintf("zettel-74f6a5cf-daemon-%d.log", 1000+i))
 		if err := os.WriteFile(target, []byte(strings.Join(runtimeLines, "\n")+"\n"), 0o600); err != nil {
 			t.Fatalf("arrange the target %s: %v", target, err)
 		}

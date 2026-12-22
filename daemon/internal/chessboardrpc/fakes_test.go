@@ -11,12 +11,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	chessboardv1 "agentrepl/proto/chessboard/v1"
-	"agentrepl/proto/chessboard/v1/chessboardv1connect"
+	chessboardv1 "zettel/proto/chessboard/v1"
+	"zettel/proto/chessboard/v1/chessboardv1connect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/h2cserver"
-	"agent-repld/internal/tempdirs/tempdirstest"
+	"zettel/internal/dlog"
+	"zettel/internal/h2cserver"
+	"zettel/internal/tempdirs/tempdirstest"
 )
 
 // testWait bounds a test's wait on a local unix socket exchange: each takes

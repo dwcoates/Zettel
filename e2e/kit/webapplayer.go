@@ -57,7 +57,7 @@ func WlParseLiveGroupMembers(out string, pgid int) ([]int, error) {
 
 // WebappLayerCoverageEnv names the directory the webapp layer's vitest driver
 // writes its istanbul reports into (webapp/test/webapp-layer/layer-server.mjs).
-const WebappLayerCoverageEnv = "AGENT_REPL_WEBAPP_LAYER_COVERAGE"
+const WebappLayerCoverageEnv = "ZETTEL_WEBAPP_LAYER_COVERAGE"
 
 // DriverCoverageEnv answers the assignment handing one layer driver a
 // directory of its own under root's webapp-layer directory (testrun's

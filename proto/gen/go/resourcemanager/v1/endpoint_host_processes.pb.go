@@ -70,7 +70,7 @@ type HostProcessesResponse struct {
 	// That Emacs's process id. Meaningful only while emacs_standing.
 	EmacsPid int64 `protobuf:"varint,3,opt,name=emacs_pid,json=emacsPid,proto3" json:"emacs_pid,omitempty"`
 	// The web content process of every workspace page view Emacs reports
-	// holding (agentrepl.v1.PageWebProcess), one per page: each page is a web
+	// holding (zettel.v1.PageWebProcess), one per page: each page is a web
 	// view of its own, so each process holds exactly one page. The web-content
 	// sampler names each process's page from it. Empty while no page view has
 	// reported a process.
@@ -206,7 +206,7 @@ const file_resourcemanager_v1_endpoint_host_processes_proto_rawDesc = "" +
 	"\x0epage_processes\x18\x04 \x03(\v2#.resourcemanager.v1.HostPageProcessR\rpageProcesses\"A\n" +
 	"\x0fHostPageProcess\x12\x10\n" +
 	"\x03pid\x18\x01 \x01(\rR\x03pid\x12\x1c\n" +
-	"\tworkspace\x18\x02 \x01(\tR\tworkspaceB6Z4agentrepl/proto/resourcemanager/v1;resourcemanagerv1b\x06proto3"
+	"\tworkspace\x18\x02 \x01(\tR\tworkspaceB3Z1zettel/proto/resourcemanager/v1;resourcemanagerv1b\x06proto3"
 
 var (
 	file_resourcemanager_v1_endpoint_host_processes_proto_rawDescOnce sync.Once

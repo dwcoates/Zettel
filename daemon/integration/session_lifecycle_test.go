@@ -10,14 +10,14 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/rollout"
+	"zettel/integration/harness"
+	"zettel/internal/ids"
+	"zettel/internal/rollout"
 
 	"connectrpc.com/connect"
 )
@@ -28,13 +28,13 @@ import (
 // startRaw opens the fixture's workspace and starts its session through the
 // restart verb (an open starts no shim, owner ruling 2026-10-28), answering
 // the restart's own outcome.
-func (f *fixture) startRaw() (*agentreplv1.RestartWorkspaceResponse, error) {
+func (f *fixture) startRaw() (*zettelv1.RestartWorkspaceResponse, error) {
 	f.t.Helper()
-	opened, err := f.d.Client().OpenWorkspace(f.d.Ctx(), connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: f.ws}))
+	opened, err := f.d.Client().OpenWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: f.ws}))
 	if err != nil || opened.Msg.GetSuccess() == nil {
 		f.t.Fatalf("OpenWorkspace = (%v, %v), want a success", opened, err)
 	}
-	resp, err := f.d.Client().RestartWorkspace(f.d.Ctx(), connect.NewRequest(&agentreplv1.RestartWorkspaceRequest{Workspace: f.ws}))
+	resp, err := f.d.Client().RestartWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.RestartWorkspaceRequest{Workspace: f.ws}))
 	if err != nil {
 		return nil, err
 	}
@@ -65,28 +65,28 @@ func TestOpenWorkspaceSpawnsTheFakeShimWithTheContractedArgvAndEnv(t *testing.T)
 	if got := info.Env["CLAUDE_CONFIG_DIR"]; got != f.d.DefaultConfigDir {
 		t.Fatalf("shim CLAUDE_CONFIG_DIR = %q, want the default account root %q", got, f.d.DefaultConfigDir)
 	}
-	if got := info.Env["AGENT_REPL_OWNED"]; got != "1" {
-		t.Fatalf("shim AGENT_REPL_OWNED = %q, want \"1\"", got)
+	if got := info.Env["ZETTEL_OWNED"]; got != "1" {
+		t.Fatalf("shim ZETTEL_OWNED = %q, want \"1\"", got)
 	}
-	if got := info.Env["AGENT_REPL_STATE_DIR"]; got != f.d.StateDir {
-		t.Fatalf("shim AGENT_REPL_STATE_DIR = %q, want %q", got, f.d.StateDir)
+	if got := info.Env["ZETTEL_STATE_DIR"]; got != f.d.StateDir {
+		t.Fatalf("shim ZETTEL_STATE_DIR = %q, want %q", got, f.d.StateDir)
 	}
 	if got := info.Env["SHIM_BUILD_SHA"]; got == "" {
 		t.Fatalf("shim SHIM_BUILD_SHA is unset, want the daemon's stamp")
 	}
-	if got := info.Env["AGENT_REPL_FORBID_VENDOR_CALLS"]; got != "1" {
-		t.Fatalf("shim AGENT_REPL_FORBID_VENDOR_CALLS = %q, want \"1\"", got)
+	if got := info.Env["ZETTEL_FORBID_VENDOR_CALLS"]; got != "1" {
+		t.Fatalf("shim ZETTEL_FORBID_VENDOR_CALLS = %q, want \"1\"", got)
 	}
-	// AGENT_REPL_SESSION_ID is the host session identity (shimclient.EnvSessionID,
+	// ZETTEL_SESSION_ID is the host session identity (shimclient.EnvSessionID,
 	// log correlation only): it must equal the very id the host stream serves
-	// for this session (agentrepl/v1's HostSessionExisting.id).
+	// for this session (zettel/v1's HostSessionExisting.id).
 	hostView := harness.AwaitView(t, f.d.Ctx(), f.host, "the host session identity",
-		func(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+		func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 			return r.GetHost().GetExisting().GetId().GetValue() != ""
 		})
 	wantSessionID := hostView.GetHost().GetExisting().GetId().GetValue()
-	if got := info.Env["AGENT_REPL_SESSION_ID"]; got == "" || got != wantSessionID {
-		t.Fatalf("shim AGENT_REPL_SESSION_ID = %q, want the host session id %q", got, wantSessionID)
+	if got := info.Env["ZETTEL_SESSION_ID"]; got == "" || got != wantSessionID {
+		t.Fatalf("shim ZETTEL_SESSION_ID = %q, want the host session id %q", got, wantSessionID)
 	}
 
 	// Assert: cwd.
@@ -123,14 +123,14 @@ func TestFakeShimExitingDuringBringUpEndsBringUpImmediately(t *testing.T) {
 	// workspace has no session record at all (the bring-up died before one was
 	// made), so its host view is the `none` arm, which carries no faults.
 	awaitFooter(t, f, footer, "footer disconnected.start_failed", func(v *frontendv1.FooterView) bool {
-		return v.GetStrip().GetStatus().GetAgentReplFault().GetStartFailed() != nil
+		return v.GetStrip().GetStatus().GetZettelFault().GetStartFailed() != nil
 	})
 
 	// Assert: the fault IS recorded — SessionHealth is the surface that reads
 	// it, since it needs only a registered workspace (never a live session),
 	// unlike the host stream's faults, which live on the HostSessionLive arm
 	// and so cannot exist for a bring-up that never got that far.
-	health, err := f.d.Client().SessionHealth(f.d.Ctx(), connect.NewRequest(&agentreplv1.SessionHealthRequest{Workspace: f.ws}))
+	health, err := f.d.Client().SessionHealth(f.d.Ctx(), connect.NewRequest(&zettelv1.SessionHealthRequest{Workspace: f.ws}))
 	if err != nil {
 		t.Fatalf("SessionHealth after a bring-up death = error %v, want an unhealthy answer", err)
 	}
@@ -138,7 +138,7 @@ func TestFakeShimExitingDuringBringUpEndsBringUpImmediately(t *testing.T) {
 	if unhealthy == nil {
 		t.Fatalf("SessionHealth = %v, want SessionHealthUnhealthy", health.Msg)
 	}
-	var startFailed *agentreplv1.SessionFaultShimStartFailed
+	var startFailed *zettelv1.SessionFaultShimStartFailed
 	for _, flt := range unhealthy.GetFaults() {
 		if sf := flt.GetShimStartFailed(); sf != nil {
 			startFailed = sf
@@ -169,7 +169,7 @@ func TestReopeningAWorkspaceWithAPriorSessionResumesItsVendorSession(t *testing.
 	if vendorID == "" {
 		t.Fatal("the fake shim reports no vendor session id after StartSession(fresh)")
 	}
-	if _, err := f.d.Client().KillWorkspace(f.d.Ctx(), connect.NewRequest(&agentreplv1.KillWorkspaceRequest{Workspace: f.ws})); err != nil {
+	if _, err := f.d.Client().KillWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.KillWorkspaceRequest{Workspace: f.ws})); err != nil {
 		t.Fatalf("KillWorkspace = error %v, want a success", err)
 	}
 	f.shim.AwaitGone()
@@ -200,7 +200,7 @@ func TestStartSessionResumeColdStandsAGateBlockingReopenUntilAnswered(t *testing
 		"daemon.workspace.kill")
 	f.remoteControlOff()
 	f.shim.ExpectStartSession()
-	if _, err := f.d.Client().KillWorkspace(f.d.Ctx(), connect.NewRequest(&agentreplv1.KillWorkspaceRequest{Workspace: f.ws})); err != nil {
+	if _, err := f.d.Client().KillWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.KillWorkspaceRequest{Workspace: f.ws})); err != nil {
 		t.Fatalf("KillWorkspace = error %v, want a success", err)
 	}
 	f.shim.AwaitGone()
@@ -237,7 +237,7 @@ func TestStartSessionResumeColdStandsAGateBlockingReopenUntilAnswered(t *testing
 
 	// Assert: the host view carries the gate, so Emacs hides the input while
 	// the webapp docks the banner.
-	harness.AwaitView(t, f.d.Ctx(), host, "host gate cold_gate", func(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+	harness.AwaitView(t, f.d.Ctx(), host, "host gate cold_gate", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 		return r.GetHost().GetGate().GetColdGate() != nil
 	})
 
@@ -246,10 +246,10 @@ func TestStartSessionResumeColdStandsAGateBlockingReopenUntilAnswered(t *testing
 	f.awaitGateShimStoodDown()
 
 	// Act: AnswerColdGate{pay}.
-	if _, err := f.d.Client().AnswerColdGate(f.d.Ctx(), connect.NewRequest(&agentreplv1.AnswerColdGateRequest{
+	if _, err := f.d.Client().AnswerColdGate(f.d.Ctx(), connect.NewRequest(&zettelv1.AnswerColdGateRequest{
 		Workspace: f.ws,
 		Gate:      gateRow.GetId(),
-		Choice:    &agentreplv1.AnswerColdGateRequest_Pay{Pay: &agentreplv1.AnswerColdGatePay{}},
+		Choice:    &zettelv1.AnswerColdGateRequest_Pay{Pay: &zettelv1.AnswerColdGatePay{}},
 	})); err != nil {
 		t.Fatalf("AnswerColdGate{pay} = error %v, want a success", err)
 	}
@@ -262,7 +262,7 @@ func TestStartSessionResumeColdStandsAGateBlockingReopenUntilAnswered(t *testing
 	}
 
 	// Assert: the answered gate leaves the host view, so the input returns.
-	harness.AwaitView(t, f.d.Ctx(), host, "host gate absent", func(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+	harness.AwaitView(t, f.d.Ctx(), host, "host gate absent", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 		return r.GetHost() != nil && r.GetHost().Gate == nil
 	})
 }
@@ -288,7 +288,7 @@ func TestAccountSwitchPortsTheTranscriptAcrossADaemonBoot(t *testing.T) {
 		t.Fatalf("no transcript filed under the default root at %s, want the fake shim to have laid one down at StartSession",
 			harness.TranscriptPath(f.d.DefaultConfigDir, f.ws.GetDir(), vendorID))
 	}
-	if _, err := f.d.Client().KillWorkspace(f.d.Ctx(), connect.NewRequest(&agentreplv1.KillWorkspaceRequest{Workspace: f.ws})); err != nil {
+	if _, err := f.d.Client().KillWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.KillWorkspaceRequest{Workspace: f.ws})); err != nil {
 		t.Fatalf("KillWorkspace = error %v, want a success", err)
 	}
 	f.shim.AwaitGone()
@@ -304,7 +304,7 @@ func TestAccountSwitchPortsTheTranscriptAcrossADaemonBoot(t *testing.T) {
 			"--multi-repo-config-dir", f.d.MultiRepoConfigDir,
 		},
 		ExtraEnv: []string{
-			"AGENT_REPL_LOCK_DIR=" + f.d.LockDir,
+			"ZETTEL_LOCK_DIR=" + f.d.LockDir,
 			"MULTI_REPO_ROOT=" + filepath.Dir(f.ws.GetDir()),
 		},
 	})
@@ -340,7 +340,7 @@ func TestKillWorkspaceForceKillsTheSessionAndReapsTheShim(t *testing.T) {
 	host := f.d.WatchHost(f.ws)
 
 	// Act
-	resp, err := f.d.Client().KillWorkspace(f.d.Ctx(), connect.NewRequest(&agentreplv1.KillWorkspaceRequest{Workspace: f.ws}))
+	resp, err := f.d.Client().KillWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.KillWorkspaceRequest{Workspace: f.ws}))
 	if err != nil {
 		t.Fatalf("KillWorkspace = error %v, want a success", err)
 	}
@@ -361,7 +361,7 @@ func TestKillWorkspaceForceKillsTheSessionAndReapsTheShim(t *testing.T) {
 	f.shim.AwaitGone()
 
 	// Assert: HostWorkspace shows terminal{rehydratable:true}.
-	awaitRow_ := harness.AwaitView(t, f.d.Ctx(), host, "terminal{rehydratable:true}", func(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+	awaitRow_ := harness.AwaitView(t, f.d.Ctx(), host, "terminal{rehydratable:true}", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 		term := r.GetHost().GetExisting().GetTerminal()
 		return term != nil && term.GetRehydratable()
 	})
@@ -419,7 +419,7 @@ func TestHibernationParksAnIdleSessionAndRevivesOnPrompt(t *testing.T) {
 	// Assert: the host stream keeps the workspace LIVE with the shim
 	// unattached, which is the whole of what a park is allowed to show.
 	host := f.d.WatchHost(f.ws)
-	harness.AwaitView(t, f.d.Ctx(), host, "the parked workspace live with the shim unattached", func(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+	harness.AwaitView(t, f.d.Ctx(), host, "the parked workspace live with the shim unattached", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 		live := r.GetHost().GetExisting().GetLive()
 		return live != nil && !live.GetShimAttached()
 	})
@@ -475,7 +475,7 @@ func TestBuildStalenessBounceRelaunchesAStaleShimAtFreeness(t *testing.T) {
 	}
 
 	// Act: mount again. The relaunched shim reports the SAME older build.
-	if opened, err := f.d.Client().OpenWorkspace(f.d.Ctx(), connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: f.ws})); err != nil || opened.Msg.GetSuccess() == nil {
+	if opened, err := f.d.Client().OpenWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: f.ws})); err != nil || opened.Msg.GetSuccess() == nil {
 		t.Fatalf("the second OpenWorkspace = (%v, %v), want a success", opened, err)
 	}
 
@@ -500,7 +500,7 @@ func TestCrashBootAdoptsARunningShimWithoutASecondSpawn(t *testing.T) {
 	// Act: kill the daemon with SIGKILL while the fake shim holds its locks.
 	f.d.Kill()
 
-	successor := harness.StartDaemon(t, harness.Opts{StateDir: f.d.StateDir, ExtraEnv: []string{"AGENT_REPL_LOCK_DIR=" + f.d.LockDir}})
+	successor := harness.StartDaemon(t, harness.Opts{StateDir: f.d.StateDir, ExtraEnv: []string{"ZETTEL_LOCK_DIR=" + f.d.LockDir}})
 
 	// Assert: no second spawn — the same fake process, still reachable at
 	// the same control socket, is adopted rather than replaced.
@@ -537,7 +537,7 @@ func TestRestartWorkspaceReapsTheOldShimBeforeResumingOnTheNew(t *testing.T) {
 	oldPID := f.shim.Info().PID
 
 	// Act: a restart is immediate, with nothing to wait on.
-	resp, err := f.d.Client().RestartWorkspace(f.d.Ctx(), connect.NewRequest(&agentreplv1.RestartWorkspaceRequest{Workspace: f.ws}))
+	resp, err := f.d.Client().RestartWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.RestartWorkspaceRequest{Workspace: f.ws}))
 	if err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("RestartWorkspace = (%v, %v), want a success", resp, err)
 	}
@@ -581,7 +581,7 @@ func TestCrashBootWithNoManifestRecordsNoBounceUnknownForAnAdoptedWorkspace(t *t
 	// Act: kill the daemon and leave the shim (and its workspace lock) alone,
 	// writing no manifest — which is exactly what a crash leaves behind.
 	f.d.Kill()
-	successor := harness.StartDaemon(t, harness.Opts{StateDir: f.d.StateDir, ExtraEnv: []string{"AGENT_REPL_LOCK_DIR=" + f.d.LockDir}})
+	successor := harness.StartDaemon(t, harness.Opts{StateDir: f.d.StateDir, ExtraEnv: []string{"ZETTEL_LOCK_DIR=" + f.d.LockDir}})
 
 	// Assert: the adoption is what accounts for the session, at INFO.
 	successor.AwaitLogRecord(successor.RunLogPath(), "the adopted survivors accounted for", func(r harness.LogRecord) bool {
@@ -630,7 +630,7 @@ func TestCrashBootWithADeadManifestPidTakesTheOrdinaryDeadShimPath(t *testing.T)
 	})
 
 	// Act: restart on the same state root.
-	successor := harness.StartDaemon(t, harness.Opts{StateDir: f.d.StateDir, ExtraEnv: []string{"AGENT_REPL_LOCK_DIR=" + f.d.LockDir}})
+	successor := harness.StartDaemon(t, harness.Opts{StateDir: f.d.StateDir, ExtraEnv: []string{"ZETTEL_LOCK_DIR=" + f.d.LockDir}})
 
 	// Assert: the death is recorded, resolved, and says it is the ordinary
 	// dead-shim path -- no WARN, and nothing left standing on the strip that
@@ -792,7 +792,7 @@ func TestAParkedWorkspaceKeepsAnOpenComposerOnItsHostView(t *testing.T) {
 
 	// Assert: live, unattached, and OPEN — the three facts a client needs to
 	// be allowed to type the prompt that revives the session.
-	settled := harness.AwaitView(t, f.d.Ctx(), host, "the parked workspace's composer reopening", func(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+	settled := harness.AwaitView(t, f.d.Ctx(), host, "the parked workspace's composer reopening", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 		live := r.GetHost().GetExisting().GetLive()
 		return live != nil && !live.GetShimAttached() && live.GetOpen() != nil
 	})

@@ -22,7 +22,7 @@
 ;; named, which then hung on hunspell's replies.  So the first composer
 ;; points Emacs's `ispell-program-name' at hunspell, puts the dictionary's
 ;; dir on hunspell's `DICPATH', and registers the dictionary in
-;; `ispell-local-dictionary-alist' (`agent-repl--spell-configure-ispell').
+;; `ispell-local-dictionary-alist' (`zettel-workspace--spell-configure-ispell').
 ;; Choosing that dictionary, the code-skipping predicate and the keys stay
 ;; local to each composer.
 ;;
@@ -43,7 +43,7 @@
 ;; live editor (2026-10-24), 1.2 s for a 362-character prompt and 2.7 s for
 ;; 905 characters, every keystroke after a rollback's refill waiting behind
 ;; it.  Instead the queued text goes to a hunspell process of its own
-;; (`agent-repl--spell-run-hunspell', through `agent-repl--async-command'),
+;; (`zettel-workspace--spell-run-hunspell', through `zettel-workspace--async-command'),
 ;; and its answer is applied when it comes: each word it names is
 ;; highlighted wherever it still stands in the span, as flyspell highlights
 ;; one.  A misspelling is a property of the word, not of where it stands, so
@@ -58,20 +58,20 @@
 ;; 17 ms at the median and 217 ms at worst over 300 exchanges, and in
 ;; production four waits in a row ran out a 100 ms bound with the host idle
 ;; (container-sidebar-overhaul, 2026-12-05).  So in a composer `flyspell-word'
-;; never talks to hunspell (`agent-repl--spell-check-word-later'): flyspell
+;; never talks to hunspell (`zettel-workspace--spell-check-word-later'): flyspell
 ;; still decides which word, whether it is prose and whether it doubles the
 ;; one before it, and the word's span joins the queue above, whose answer
 ;; highlights it, or clears the highlight of a word it judged correct.  With
 ;; no wait there is nothing to time out.
 ;; CODE IS NOT PROSE.  A fenced block, an inline `code' span and a token that
 ;; reads as a path, a URL, an identifier or an address are skipped
-;; (`agent-repl--spell-prose-at-p').
+;; (`zettel-workspace--spell-prose-at-p').
 ;;
 ;; Starting flyspell starts hunspell, and checking a region talks to it, so
 ;; so does the queued check's own hunspell; each goes through an
 ;; external-boundary wrapper registered in
-;; `agent-repl--external-boundary-functions' (core.el), as does the PATH
-;; lookup (`agent-repl--executable-find').
+;; `zettel-workspace--external-boundary-functions' (core.el), as does the PATH
+;; lookup (`zettel-workspace--executable-find').
 
 ;;; Code:
 
@@ -83,9 +83,9 @@
 (require 'seq)
 (require 'subr-x)
 
-(declare-function agent-repl--async-command "agent-repl-core" (label dir command callback &optional input))
-(declare-function agent-repl--ws-of-composer "agent-repl-workspace" (buffer))
-(declare-function agent-repl--executable-find "agent-repl-core" (program))
+(declare-function zettel-workspace--async-command "zettel-workspace-core" (label dir command callback &optional input))
+(declare-function zettel-workspace--ws-of-composer "zettel-workspace-workspace" (buffer))
+(declare-function zettel-workspace--executable-find "zettel-workspace-core" (program))
 (declare-function flyspell-mode "flyspell" (&optional arg))
 (declare-function flyspell-highlight-incorrect-region "flyspell" (beg end poss))
 (declare-function flyspell-get-word "flyspell" (&optional following extra-otherchars))
@@ -105,35 +105,35 @@
 (defvar flyspell-word-cache-result)
 
 
-(defcustom agent-repl-input-spellcheck t
+(defcustom zettel-workspace-input-spellcheck t
   "Non-nil spellchecks the composer as you type.
 Read when a composer is born, so a change applies to composers created
 after it."
   :type 'boolean
-  :group 'agent-repl)
+  :group 'zettel-workspace)
 
-(defconst agent-repl--spell-program "hunspell"
+(defconst zettel-workspace--spell-program "hunspell"
   "The spellchecker the composer runs (the manifest's `hunspell' entry).")
 
-(defconst agent-repl--spell-requirement-id "spell-dictionary"
+(defconst zettel-workspace--spell-requirement-id "spell-dictionary"
   "The id of the manifest entry that installs the composer's dictionary.")
 
-(defconst agent-repl--spell-manifest
+(defconst zettel-workspace--spell-manifest
   (expand-file-name "requirements.json"
                     (file-name-directory (or load-file-name buffer-file-name)))
   "The Emacs layer's requirement manifest, which declares the dictionary.")
 
 ;;;; ---- The dictionary, as the manifest declares it ----------------------
 
-(defun agent-repl--spell-cache-root ()
+(defun zettel-workspace--spell-cache-root ()
   "Return the cache dir `bin/requirements.sh' installs into.
-The runner's `CACHE_ROOT': `$XDG_CACHE_HOME/agent-repl', with an unset or
+The runner's `CACHE_ROOT': `$XDG_CACHE_HOME/zettel', with an unset or
 empty `XDG_CACHE_HOME' meaning `~/.cache'."
   (let ((xdg (getenv "XDG_CACHE_HOME")))
-    (expand-file-name "agent-repl"
+    (expand-file-name "zettel"
                       (if (and xdg (not (string-empty-p xdg))) xdg "~/.cache"))))
 
-(defun agent-repl--spell-manifest-entry (ws manifest)
+(defun zettel-workspace--spell-manifest-entry (ws manifest)
   "Return the `spell-dictionary' entry of MANIFEST (a path) as a hash table.
 The entry is part of this module, so its absence is a broken checkout and
 is signalled, on WS's log."
@@ -141,14 +141,14 @@ is signalled, on WS's log."
                  (insert-file-contents manifest)
                  (json-parse-buffer)))
          (entry (seq-find (lambda (e) (equal (gethash "id" e)
-                                             agent-repl--spell-requirement-id))
+                                             zettel-workspace--spell-requirement-id))
                           (gethash "requirements" root))))
     (unless entry
-      (agent-repl--fatal ws "elisp.spell.manifest ws={ws} manifest={manifest} outcome=no-entry id={id}"
-                         :ws ws :manifest manifest :id agent-repl--spell-requirement-id))
+      (zettel-workspace--fatal ws "elisp.spell.manifest ws={ws} manifest={manifest} outcome=no-entry id={id}"
+                         :ws ws :manifest manifest :id zettel-workspace--spell-requirement-id))
     entry))
 
-(defun agent-repl--spell-dictionary (ws &optional manifest)
+(defun zettel-workspace--spell-dictionary (ws &optional manifest)
   "Return the composer's dictionary as (:name NAME :dir DIR :files FILES).
 Read from MANIFEST's `spell-dictionary' entry (the Emacs layer's own manifest
 when nil): DIR is the cache dir it installs into, FILES the absolute path
@@ -156,32 +156,32 @@ of every file it installs, and NAME the hunspell dictionary name, the one
 `.aff' file's name without its extension.  An entry that installs no
 `.aff', more than one, or no `.dic' of the same name is not a hunspell
 dictionary, which is a broken manifest and is signalled, on WS's log."
-  (let* ((manifest (or manifest agent-repl--spell-manifest))
-         (entry (agent-repl--spell-manifest-entry ws manifest))
-         (dir (expand-file-name (gethash "dest" entry) (agent-repl--spell-cache-root)))
+  (let* ((manifest (or manifest zettel-workspace--spell-manifest))
+         (entry (zettel-workspace--spell-manifest-entry ws manifest))
+         (dir (expand-file-name (gethash "dest" entry) (zettel-workspace--spell-cache-root)))
          (names (mapcar (lambda (f) (gethash "to" f)) (gethash "files" entry)))
          (affixes (seq-filter (lambda (n) (string-suffix-p ".aff" n)) names)))
     (unless (= (length affixes) 1)
-      (agent-repl--fatal ws "elisp.spell.manifest ws={ws} manifest={manifest} outcome=not-one-affix id={id} affixes={affixes} files={files}"
-                         :ws ws :manifest manifest :id agent-repl--spell-requirement-id :affixes (length affixes) :files (prin1-to-string names)))
+      (zettel-workspace--fatal ws "elisp.spell.manifest ws={ws} manifest={manifest} outcome=not-one-affix id={id} affixes={affixes} files={files}"
+                         :ws ws :manifest manifest :id zettel-workspace--spell-requirement-id :affixes (length affixes) :files (prin1-to-string names)))
     (let ((name (file-name-sans-extension (car affixes))))
       (unless (member (concat name ".dic") names)
-        (agent-repl--fatal ws "elisp.spell.manifest ws={ws} manifest={manifest} outcome=no-dic id={id} name={name} files={files}"
-                           :ws ws :manifest manifest :id agent-repl--spell-requirement-id :name name :files (prin1-to-string names)))
+        (zettel-workspace--fatal ws "elisp.spell.manifest ws={ws} manifest={manifest} outcome=no-dic id={id} name={name} files={files}"
+                           :ws ws :manifest manifest :id zettel-workspace--spell-requirement-id :name name :files (prin1-to-string names)))
       (list :name name
             :dir dir
             :files (mapcar (lambda (n) (expand-file-name n dir)) names)))))
 
-(defun agent-repl--spell-unmet (program dictionary)
+(defun zettel-workspace--spell-unmet (program dictionary)
   "Return what spellchecking lacks, as a list of strings; nil when nothing.
 PROGRAM is hunspell's path (nil when it is not on PATH) and DICTIONARY the
-plist `agent-repl--spell-dictionary' answers."
+plist `zettel-workspace--spell-dictionary' answers."
   (append (unless program
-            (list (format "%s is not on PATH" agent-repl--spell-program)))
+            (list (format "%s is not on PATH" zettel-workspace--spell-program)))
           (mapcar (lambda (file) (format "%s is absent" file))
                   (seq-remove #'file-exists-p (plist-get dictionary :files)))))
 
-(defun agent-repl--spell-dictionary-entry (name)
+(defun zettel-workspace--spell-dictionary-entry (name)
   "Return the `ispell-local-dictionary-alist' entry for dictionary NAME.
 Letters are what a word is made of, an apostrophe may sit inside one
 \(\"don't\", \"it's\"), and the text is UTF-8.  No `-d' argument: ispell.el
@@ -190,7 +190,7 @@ adds `-d NAME' itself, and `DICPATH' tells hunspell where NAME lives."
 
 ;;;; ---- What is prose ----------------------------------------------------
 
-(defun agent-repl--spell-in-fence-p (pos)
+(defun zettel-workspace--spell-in-fence-p (pos)
   "Return non-nil when POS lies inside a fenced (```) code block.
 A fence line itself counts as inside: its info string (```python) is a
 language name, not prose."
@@ -205,13 +205,13 @@ language name, not prose."
         (forward-line 1))
       (cl-oddp fences))))
 
-(defun agent-repl--spell-in-inline-code-p (pos)
+(defun zettel-workspace--spell-in-inline-code-p (pos)
   "Return non-nil when POS lies inside an inline `code' span on its line."
   (save-excursion
     (goto-char pos)
     (cl-oddp (cl-count ?` (buffer-substring-no-properties (line-beginning-position) pos)))))
 
-(defun agent-repl--spell-token-at (pos)
+(defun zettel-workspace--spell-token-at (pos)
   "Return the whitespace-delimited token around POS."
   (save-excursion
     (goto-char pos)
@@ -219,7 +219,7 @@ language name, not prose."
           (end (progn (skip-chars-forward "^ \t\n") (point))))
       (buffer-substring-no-properties beg end))))
 
-(defun agent-repl--spell-code-token-p (token)
+(defun zettel-workspace--spell-code-token-p (token)
   "Return non-nil when TOKEN reads as code rather than a word of prose.
 A path, a URL or a slash command (`/'), a Windows path (`\\'), an
 identifier (`_', `=', a dot inside it, or a lower-to-upper camelCase
@@ -227,116 +227,117 @@ step), or an address (`@')."
   (let ((case-fold-search nil))
     (string-match-p "[/\\\\_=@]\\|[[:alnum:]]\\.[[:alnum:]]\\|[[:lower:]][[:upper:]]" token)))
 
-(defun agent-repl--spell-prose-at-p (pos)
+(defun zettel-workspace--spell-prose-at-p (pos)
   "Return non-nil when the word at POS is prose, which is spellchecked."
-  (not (or (agent-repl--spell-in-fence-p pos)
-           (agent-repl--spell-in-inline-code-p pos)
-           (agent-repl--spell-code-token-p (agent-repl--spell-token-at pos)))))
+  (not (or (zettel-workspace--spell-in-fence-p pos)
+           (zettel-workspace--spell-in-inline-code-p pos)
+           (zettel-workspace--spell-code-token-p (zettel-workspace--spell-token-at pos)))))
 
-(defun agent-repl--spell-check-word-p ()
+(defun zettel-workspace--spell-check-word-p ()
   "The composer's `flyspell-generic-check-word-predicate'.
 Non-nil when the word flyspell is about to check is prose."
   (let ((word (flyspell-get-word)))
-    (and word (agent-repl--spell-prose-at-p (nth 1 word)))))
+    (and word (zettel-workspace--spell-prose-at-p (nth 1 word)))))
 
 ;;;; ---- Keys -------------------------------------------------------------
 
-(defconst agent-repl--spell-released-keys '("C-M-i" "C-;")
+(defconst zettel-workspace--spell-released-keys '("C-M-i" "C-;")
   "flyspell keys the composer leaves to what they already do.
 `C-M-i' is the composer's `completion-at-point' (slash commands), and `C-;'
 is Doom's `embark-act'.  flyspell's other keys stay: `C-.' and `C-,'
 correct and find a misspelling, and evil's `z=', `]s' and `[s' work too.")
 
-(defun agent-repl--spell-keymap ()
-  "Return flyspell's keymap without `agent-repl--spell-released-keys'.
+(defun zettel-workspace--spell-keymap ()
+  "Return flyspell's keymap without `zettel-workspace--spell-released-keys'.
 A copy rather than a child: a key removed from a child still falls through
 to its parent, while one removed from a copy falls through to the maps
 below flyspell, where it was bound before."
   (let ((map (copy-keymap flyspell-mode-map)))
-    (dolist (key agent-repl--spell-released-keys)
+    (dolist (key zettel-workspace--spell-released-keys)
       (keymap-unset map key t))
     map))
 
 ;;;; ---- Text that arrives whole --------------------------------------------
 
-(defun agent-repl--spell-ws ()
+(defun zettel-workspace--spell-ws ()
   "The workspace the current composer spellchecks for, named on its log records.
 Asked each time, never captured at enable: a captured name goes stale when
-the workspace is renamed (`agent-repl--ws-of-composer').  Nil, which routes a
+the workspace is renamed (`zettel-workspace--ws-of-composer').  Nil, which
+routes a
 record to the global sink, when no live workspace owns the composer."
-  (agent-repl--ws-of-composer (current-buffer)))
+  (zettel-workspace--ws-of-composer (current-buffer)))
 
-(defvar-local agent-repl--spell-composer nil
-  "Non-nil in a composer `agent-repl-spell-enable' spellchecks.
+(defvar-local zettel-workspace--spell-composer nil
+  "Non-nil in a composer `zettel-workspace-spell-enable' spellchecks.
 flyspell's word checks there go to the queue, never to its own hunspell.")
 
-(defvar-local agent-repl--spell-pending nil
+(defvar-local zettel-workspace--spell-pending nil
   "(BEG . END) markers spanning insertions not yet checked, or nil.")
 
-(defvar agent-repl--spell-pending-buffers nil
+(defvar zettel-workspace--spell-pending-buffers nil
   "Composers holding queued insertions, checked on the next loop turn.")
 
-(defvar agent-repl--spell-check-timer nil
+(defvar zettel-workspace--spell-check-timer nil
   "The zero-second timer that checks the queue, or nil when none is armed.")
 
-(defun agent-repl--spell-on-change (beg end _length)
+(defun zettel-workspace--spell-on-change (beg end _length)
   "Queue BEG..END for checking when more than one character was inserted.
 The composer's `after-change-functions' entry.  A typed character is
 flyspell's own to check; anything longer arrived whole.  Intentionally
 unlogged: it runs on every keystroke."
   (when (> (- end beg) 1)
-    (agent-repl--spell-queue beg end)))
+    (zettel-workspace--spell-queue beg end)))
 
-(defun agent-repl--spell-queue (beg end)
+(defun zettel-workspace--spell-queue (beg end)
   "Queue BEG..END of the current composer for the next loop turn's check.
 The span widens the composer's queued one, so a composer holds one span;
 the composer joins the queue's buffers; and the queue's zero-second timer
 is armed unless it already is.  Intentionally unlogged: it runs on every
 keystroke."
-  (if agent-repl--spell-pending
+  (if zettel-workspace--spell-pending
       (progn
-        (when (< beg (car agent-repl--spell-pending))
-          (set-marker (car agent-repl--spell-pending) beg))
-        (when (> end (cdr agent-repl--spell-pending))
-          (set-marker (cdr agent-repl--spell-pending) end)))
-    (setq agent-repl--spell-pending (cons (copy-marker beg) (copy-marker end t))))
-  (cl-pushnew (current-buffer) agent-repl--spell-pending-buffers)
-  (unless agent-repl--spell-check-timer
-    (setq agent-repl--spell-check-timer
-          (run-at-time 0 nil #'agent-repl--spell-check-pending-buffers))))
+        (when (< beg (car zettel-workspace--spell-pending))
+          (set-marker (car zettel-workspace--spell-pending) beg))
+        (when (> end (cdr zettel-workspace--spell-pending))
+          (set-marker (cdr zettel-workspace--spell-pending) end)))
+    (setq zettel-workspace--spell-pending (cons (copy-marker beg) (copy-marker end t))))
+  (cl-pushnew (current-buffer) zettel-workspace--spell-pending-buffers)
+  (unless zettel-workspace--spell-check-timer
+    (setq zettel-workspace--spell-check-timer
+          (run-at-time 0 nil #'zettel-workspace--spell-check-pending-buffers))))
 
-(defun agent-repl--spell-check-pending-buffers ()
+(defun zettel-workspace--spell-check-pending-buffers ()
   "Check every composer's queued insertions, oldest queued first.
 The queue's timer; it disarms itself, so the next insertion arms another."
-  (let ((buffers (reverse agent-repl--spell-pending-buffers)))
-    (setq agent-repl--spell-pending-buffers nil
-          agent-repl--spell-check-timer nil)
-    (mapc #'agent-repl--spell-check-pending buffers)))
+  (let ((buffers (reverse zettel-workspace--spell-pending-buffers)))
+    (setq zettel-workspace--spell-pending-buffers nil
+          zettel-workspace--spell-check-timer nil)
+    (mapc #'zettel-workspace--spell-check-pending buffers)))
 
-(defun agent-repl--spell-check-pending (buffer)
+(defun zettel-workspace--spell-check-pending (buffer)
   "Send BUFFER's queued insertions to hunspell, then forget the queue.
 A BUFFER killed, or no longer spellchecked, before the check ran has
 nothing left to check.  The span's markers live on until the answer is
-applied (`agent-repl--spell-apply')."
+applied (`zettel-workspace--spell-apply')."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
-      (when-let* ((pending agent-repl--spell-pending))
-        (setq agent-repl--spell-pending nil)
+      (when-let* ((pending zettel-workspace--spell-pending))
+        (setq zettel-workspace--spell-pending nil)
         (if (not flyspell-mode)
-            (agent-repl--spell-release pending)
-          (let ((ws (agent-repl--spell-ws))
+            (zettel-workspace--spell-release pending)
+          (let ((ws (zettel-workspace--spell-ws))
                 (text (buffer-substring-no-properties (car pending) (cdr pending))))
-            (agent-repl--spell-run-hunspell
-             (agent-repl--spell-hunspell-input text)
+            (zettel-workspace--spell-run-hunspell
+             (zettel-workspace--spell-hunspell-input text)
              (lambda (ok output)
-               (agent-repl--spell-answered ws buffer pending text ok output)))))))))
+               (zettel-workspace--spell-answered ws buffer pending text ok output)))))))))
 
-(defun agent-repl--spell-release (span)
+(defun zettel-workspace--spell-release (span)
   "Point SPAN's two markers nowhere."
   (set-marker (car span) nil)
   (set-marker (cdr span) nil))
 
-(defun agent-repl--spell-hunspell-input (text)
+(defun zettel-workspace--spell-hunspell-input (text)
   "Return hunspell's `-a' input checking TEXT.
 `!' asks for terse answers (nothing for a correct word), and every line of
 TEXT is sent behind `^', so a line hunspell would read as a command (one
@@ -345,7 +346,7 @@ starting `*', `@', `#' and the like) is checked as words."
           (mapconcat (lambda (line) (concat "^" line "\n"))
                      (split-string text "\n") "")))
 
-(defun agent-repl--spell-misspelled-words (output)
+(defun zettel-workspace--spell-misspelled-words (output)
   "Return the words hunspell's `-a' OUTPUT names as misspelled, once each.
 A word with suggestions answers `& WORD ...', one without `# WORD ...',
 and a guess `? WORD ...'; every other line (the version banner, a blank
@@ -356,7 +357,7 @@ line closing each input line) names none."
         (cl-pushnew (match-string 1 line) words :test #'equal)))
     (nreverse words)))
 
-(defun agent-repl--spell-answered (ws buffer span text ok output)
+(defun zettel-workspace--spell-answered (ws buffer span text ok output)
   "Apply hunspell's OUTPUT for BUFFER's SPAN, the check of TEXT queued for WS.
 OK nil is a hunspell that failed: recorded at WARN with what it said, and
 nothing is highlighted.  A BUFFER killed, or no longer spellchecked, while
@@ -364,30 +365,30 @@ hunspell worked takes nothing."
   (unwind-protect
       (cond
        ((not ok)
-        (agent-repl--warn ws "elisp.spell.check-failed ws={ws} buffer={buffer} span-length={span_length} output={output}"
+        (zettel-workspace--warn ws "elisp.spell.check-failed ws={ws} buffer={buffer} span-length={span_length} output={output}"
                           :ws ws :buffer (buffer-name buffer)
                           :span_length (- (or (marker-position (cdr span)) 0) (or (marker-position (car span)) 0))
                           :output (prin1-to-string (string-trim output))))
        ((buffer-live-p buffer)
         (with-current-buffer buffer
           (when flyspell-mode
-            (agent-repl--spell-apply (car span) (cdr span) text
-                                     (agent-repl--spell-misspelled-words output))))))
-    (agent-repl--spell-release span)))
+            (zettel-workspace--spell-apply (car span) (cdr span) text
+                                     (zettel-workspace--spell-misspelled-words output))))))
+    (zettel-workspace--spell-release span)))
 
-(defun agent-repl--spell-apply (beg end text words)
+(defun zettel-workspace--spell-apply (beg end text words)
   "Apply to BEG..END the answer to the check of TEXT, naming WORDS.
 WORDS are the ones it names misspelled.  First a misspelling's highlight
 inside BEG..END is cleared where the word now standing there was checked
-in TEXT and is not one of WORDS (`agent-repl--spell-unmark-correct').
+in TEXT and is not one of WORDS (`zettel-workspace--spell-unmark-correct').
 Then each of WORDS is highlighted wherever it stands as a prose word in
 BEG..END.  A match counts only where
 flyspell reads the same whole word starting there (`flyspell-get-word'),
 so a misspelling inside a longer word is not one, and only where it is
-prose (`agent-repl--spell-prose-at-p'), so code stays unmarked as the
+prose (`zettel-workspace--spell-prose-at-p'), so code stays unmarked as the
 as-you-type check leaves it.  Both judge a word by its text, never by
 when it was checked, so answers applied in any order agree."
-  (agent-repl--spell-unmark-correct beg end text words)
+  (zettel-workspace--spell-unmark-correct beg end text words)
   (save-excursion
     (let ((case-fold-search nil))
       (dolist (word words)
@@ -399,36 +400,36 @@ when it was checked, so answers applied in any order agree."
               (goto-char wbeg)
               (let ((at (flyspell-get-word)))
                 (when (and at (equal (car at) word) (= (nth 1 at) wbeg)
-                           (agent-repl--spell-prose-at-p wbeg))
+                           (zettel-workspace--spell-prose-at-p wbeg))
                   (flyspell-highlight-incorrect-region wbeg wend nil))))))))))
 
-(defun agent-repl--spell-marks (overlays face)
+(defun zettel-workspace--spell-marks (overlays face)
   "Return the flyspell marks among OVERLAYS drawn in FACE."
   (seq-filter (lambda (overlay)
                 (and (flyspell-overlay-p overlay)
                      (eq (overlay-get overlay 'face) face)))
               overlays))
 
-(defun agent-repl--spell-checked-p (word text)
+(defun zettel-workspace--spell-checked-p (word text)
   "Return non-nil when WORD stands in TEXT as a whole word."
   (string-match-p (concat "\\(?:\\`\\|[^[:alpha:]]\\)" (regexp-quote word)
                           "\\(?:\\'\\|[^[:alpha:]]\\)")
                   text))
 
-(defun agent-repl--spell-unmark-correct (beg end text words)
+(defun zettel-workspace--spell-unmark-correct (beg end text words)
   "Clear each misspelling's mark in BEG..END on a word TEXT held correct.
 The word is the one flyspell reads at the highlight's start now, so a word
 corrected since it was marked loses its mark.  A doubled word's highlight
-is flyspell's own (`agent-repl--spell-check-word-later'), so it stays."
+is flyspell's own (`zettel-workspace--spell-check-word-later'), so it stays."
   (save-excursion
-    (dolist (overlay (agent-repl--spell-marks (overlays-in beg end) 'flyspell-incorrect))
+    (dolist (overlay (zettel-workspace--spell-marks (overlays-in beg end) 'flyspell-incorrect))
       (when (and (>= (overlay-start overlay) beg)
                  (<= (overlay-end overlay) end))
         (goto-char (overlay-start overlay))
         (let ((at (flyspell-get-word)))
           (when (and at
                      (not (member (car at) words))
-                     (agent-repl--spell-checked-p (car at) text))
+                     (zettel-workspace--spell-checked-p (car at) text))
             (delete-overlay overlay)))))))
 
 ;;;; ---- flyspell's exchange with hunspell -----------------------------------
@@ -448,7 +449,7 @@ is flyspell's own (`agent-repl--spell-check-word-later'), so it stays."
 ;; SO THE EXCHANGE IS ATOMIC, AND BOUNDED.  Inside `flyspell-word' each wait on
 ;; `ispell-process' accepts output from that process only and runs no timer
 ;; (an integer JUST-THIS-ONE), so nothing can re-enter the exchange; and it is
-;; bounded by `agent-repl--spell-reply-bound'.  A wait that trips, or a spell
+;; bounded by `zettel-workspace--spell-reply-bound'.  A wait that trips, or a spell
 ;; process that is not running, is a failure: the word and the process are
 ;; named on the log at ERROR and in the echo area, and the word is left
 ;; unchecked for the next command to check again.
@@ -459,11 +460,11 @@ is flyspell's own (`agent-repl--spell-check-word-later'), so it stays."
 ;; later (2026-11-25, "shouldnt" on two pids a second apart).  So a tripped
 ;; wait keeps the process, which still owes the abandoned word's reply, and
 ;; that reply is drained by a wrapper on the process's own filter
-;; (`agent-repl--spell-owe-reply'): every byte hunspell writes passes through
+;; (`zettel-workspace--spell-owe-reply'): every byte hunspell writes passes through
 ;; it, in the order hunspell wrote it, so an owed reply can never reach a
 ;; later exchange, whenever it arrives.
 
-(defconst agent-repl--spell-reply-bound 0.5
+(defconst zettel-workspace--spell-reply-bound 0.5
   "Seconds one flyspell exchange may wait for hunspell's reply.
 Measured 2026-12-04 in the live editor (Emacs 30.2) over 300 exchanges
 with its long-lived hunspell: p50 17 ms, p99 25 ms, worst 217 ms, while
@@ -471,47 +472,47 @@ hunspell itself answers in 10-40 us, so the time is Emacs's reading of
 the reply.  About two and a half times the worst.  The 2026-11-10
 measurement (worst 35 ms) missed that tail, and production overran the
 100 ms bound it chose.  A composer never waits on hunspell at all
-\(`agent-repl--spell-check-word-later').")
+\(`zettel-workspace--spell-check-word-later').")
 
-(defvar agent-repl--spell-exchange-word nil
+(defvar zettel-workspace--spell-exchange-word nil
   "The word `flyspell-word' is checking, while its exchange is in flight.")
 
-(defvar agent-repl--spell-later-word nil
+(defvar zettel-workspace--spell-later-word nil
   "The word a composer's `flyspell-word' queues, while it runs.
-It never waits on hunspell (`agent-repl--spell-check-word-later'), so a
+It never waits on hunspell (`zettel-workspace--spell-check-word-later'), so a
 wait while this is set is a broken invariant.")
 
-(define-error 'agent-repl-spell-no-reply "hunspell did not answer flyspell")
-(define-error 'agent-repl-spell-not-running "the spell process is not running")
+(define-error 'zettel-workspace-spell-no-reply "hunspell did not answer flyspell")
+(define-error 'zettel-workspace-spell-not-running "the spell process is not running")
 
-(defun agent-repl--spell-bounded-accept (accept &optional process seconds millisec just-this-one)
+(defun zettel-workspace--spell-bounded-accept (accept &optional process seconds millisec just-this-one)
   "Around ACCEPT (`accept-process-output'): bound flyspell's wait on hunspell.
 Only a wait on `ispell-process' with no timeout, from inside `flyspell-word',
 is changed: it takes output from that process alone, runs no timer, and
-gives up after `agent-repl--spell-reply-bound', signalling
-`agent-repl-spell-no-reply' (`agent-repl-spell-not-running', without
+gives up after `zettel-workspace--spell-reply-bound', signalling
+`zettel-workspace-spell-no-reply' (`zettel-workspace-spell-not-running', without
 waiting, when the process is not running).  Every other call passes
 through untouched.  Such a wait while a composer's word is being queued
-\(`agent-repl--spell-later-word') breaks that path's invariant, and is
+\(`zettel-workspace--spell-later-word') breaks that path's invariant, and is
 fatal."
-  (when (and agent-repl--spell-later-word
+  (when (and zettel-workspace--spell-later-word
              process (eq process (bound-and-true-p ispell-process))
              (null seconds) (null millisec))
-    (let ((ws (agent-repl--spell-ws)))
-      (agent-repl--fatal ws "elisp.spell.later-waited ws={ws} buffer={buffer} word={word} outcome=invariant-broken"
+    (let ((ws (zettel-workspace--spell-ws)))
+      (zettel-workspace--fatal ws "elisp.spell.later-waited ws={ws} buffer={buffer} word={word} outcome=invariant-broken"
                          :ws ws :buffer (buffer-name)
-                         :word (prin1-to-string agent-repl--spell-later-word))))
-  (if (not (and agent-repl--spell-exchange-word
+                         :word (prin1-to-string zettel-workspace--spell-later-word))))
+  (if (not (and zettel-workspace--spell-exchange-word
                 process (eq process (bound-and-true-p ispell-process))
                 (null seconds) (null millisec)))
       (funcall accept process seconds millisec just-this-one)
     (unless (process-live-p process)
-      (signal 'agent-repl-spell-not-running (list "the spell process is not running")))
-    (or (funcall accept process agent-repl--spell-reply-bound nil 0)
-        (signal 'agent-repl-spell-no-reply
-                (list (format "no reply within %.0f ms" (* 1000 agent-repl--spell-reply-bound)))))))
+      (signal 'zettel-workspace-spell-not-running (list "the spell process is not running")))
+    (or (funcall accept process zettel-workspace--spell-reply-bound nil 0)
+        (signal 'zettel-workspace-spell-no-reply
+                (list (format "no reply within %.0f ms" (* 1000 zettel-workspace--spell-reply-bound)))))))
 
-(defun agent-repl--spell-word-of-point ()
+(defun zettel-workspace--spell-word-of-point ()
   "Return the word flyspell is about to check at point, or \='unknown.
 `flyspell-get-word' moves point to the word's start, so it runs inside
 `save-excursion': this runs before every flyspell check, and a moved point
@@ -519,18 +520,18 @@ put each typed space before the word it followed."
   (save-excursion
     (or (car-safe (flyspell-get-word)) 'unknown)))
 
-(defun agent-repl--spell-owed-replies (process)
+(defun zettel-workspace--spell-owed-replies (process)
   "Return how many abandoned replies PROCESS still owes; 0 when none."
-  (let ((drain (process-get process 'agent-repl--spell-drain)))
+  (let ((drain (process-get process 'zettel-workspace--spell-drain)))
     (if drain (car drain) 0)))
 
-(defun agent-repl--spell-drain-output (process output)
+(defun zettel-workspace--spell-drain-output (process output)
   "Take PROCESS's owed replies out of OUTPUT; return what follows them.
 The drain on PROCESS is (OWED AT-LINE-START WS PID): every reply ends with an
 empty line, and a reply's first line never is one, so each newline that
 starts a line ends one owed reply.  Answers nil while replies are still
 owed, else the rest of OUTPUT, the drain then cleared."
-  (let* ((drain (process-get process 'agent-repl--spell-drain))
+  (let* ((drain (process-get process 'zettel-workspace--spell-drain))
          (owed (nth 0 drain))
          (at-line-start (nth 1 drain))
          (pos 0)
@@ -543,90 +544,91 @@ owed, else the rest of OUTPUT, the drain then cleared."
               pos (1+ pos))))
     (if (> owed 0)
         (progn (setf (nth 0 drain) owed (nth 1 drain) at-line-start) nil)
-      (process-put process 'agent-repl--spell-drain nil)
-      (agent-repl--log (nth 2 drain)
+      (process-put process 'zettel-workspace--spell-drain nil)
+      (zettel-workspace--log (nth 2 drain)
                        "elisp.spell.drained ws={ws} process={process} pid={pid} outcome=drained"
                        :ws (nth 2 drain) :process (prin1-to-string (process-name process))
                        :pid (nth 3 drain))
       (substring output pos))))
 
-(defun agent-repl--spell-drain-filter (filter process output)
+(defun zettel-workspace--spell-drain-filter (filter process output)
   "Around FILTER (PROCESS's own): hand it only what follows the owed replies."
-  (if (null (process-get process 'agent-repl--spell-drain))
+  (if (null (process-get process 'zettel-workspace--spell-drain))
       (funcall filter process output)
-    (let ((rest (agent-repl--spell-drain-output process output)))
+    (let ((rest (zettel-workspace--spell-drain-output process output)))
       (when (and rest (not (string-empty-p rest)))
         (funcall filter process rest)))))
 
-(defun agent-repl--spell-owe-reply (process ws at-line-start)
+(defun zettel-workspace--spell-owe-reply (process ws at-line-start)
   "Record that PROCESS owes one more abandoned reply, for WS; return the count.
 AT-LINE-START says whether the abandoned exchange's output ended a line,
 which it did when nothing of the reply had come.  The drain wraps
 PROCESS's filter once, and lives and dies with PROCESS."
-  (let ((drain (process-get process 'agent-repl--spell-drain)))
+  (let ((drain (process-get process 'zettel-workspace--spell-drain)))
     (if drain
         (setf (nth 0 drain) (1+ (nth 0 drain)))
-      (process-put process 'agent-repl--spell-drain
+      (process-put process 'zettel-workspace--spell-drain
                    (list 1 at-line-start ws (process-id process)))
-      (unless (advice-function-member-p #'agent-repl--spell-drain-filter
+      (unless (advice-function-member-p #'zettel-workspace--spell-drain-filter
                                         (process-filter process))
-        (add-function :around (process-filter process) #'agent-repl--spell-drain-filter)))
-    (agent-repl--spell-owed-replies process)))
+        (add-function :around (process-filter process) #'zettel-workspace--spell-drain-filter)))
+    (zettel-workspace--spell-owed-replies process)))
 
-(defun agent-repl--spell-check-word-later (flyspell-word args)
+(defun zettel-workspace--spell-check-word-later (flyspell-word args)
   "Check the word FLYSPELL-WORD would, with ARGS, through the queue instead.
 flyspell's cache is primed with the word and a marker result, so
 FLYSPELL-WORD decides everything but the spelling (no word, not prose, a
 doubled word, each handled as flyspell does) and answers the marker
 rather than asking hunspell.  The word then loses a doubled-word mark it
-no longer earns, and its span is queued (`agent-repl--spell-queue'), whose
+no longer earns, and its span is queued (`zettel-workspace--spell-queue'), whose
 answer marks or clears it.  Answers t for a queued word, else
 FLYSPELL-WORD's own answer.  It never waits on hunspell: a wait inside it
-is fatal (`agent-repl--spell-bounded-accept')."
+is fatal (`zettel-workspace--spell-bounded-accept')."
   (let ((at (save-excursion (flyspell-get-word (car args)))))
     (when at
       (setq flyspell-word-cache-start (nth 1 at)
             flyspell-word-cache-end (nth 2 at)
             flyspell-word-cache-word (car at)
-            flyspell-word-cache-result 'agent-repl--spell-later))
-    (let ((answer (let ((agent-repl--spell-later-word (or (car at) 'unknown)))
+            flyspell-word-cache-result 'zettel-workspace--spell-later))
+    (let ((answer (let ((zettel-workspace--spell-later-word (or (car at) 'unknown)))
                     (apply flyspell-word args))))
-      (if (not (eq answer 'agent-repl--spell-later))
+      (if (not (eq answer 'zettel-workspace--spell-later))
           answer
         (setq flyspell-word-cache-result t)
         (mapc #'delete-overlay
-              (agent-repl--spell-marks (overlays-at (nth 1 at)) 'flyspell-duplicate))
-        (agent-repl--spell-queue (nth 1 at) (nth 2 at))
+              (zettel-workspace--spell-marks (overlays-at (nth 1 at)) 'flyspell-duplicate))
+        (zettel-workspace--spell-queue (nth 1 at) (nth 2 at))
         t))))
 
-(defun agent-repl--spell-guarded-word (flyspell-word &rest args)
+(defun zettel-workspace--spell-guarded-word (flyspell-word &rest args)
   "Around FLYSPELL-WORD: queue a composer's check, guard any other.
-In a composer (`agent-repl--spell-composer') a word to check goes to the
-queue (`agent-repl--spell-check-word-later'); one flyspell already knows is
+In a composer (`zettel-workspace--spell-composer') a word to check goes to the
+queue (`zettel-workspace--spell-check-word-later'); one flyspell already knows
+is
 misspelled needs no exchange, so FLYSPELL-WORD marks it itself.  Elsewhere
 the exchange runs atomically and survives no reply: a tripped wait is
 recorded at ERROR naming the word and the process, said in the echo area,
 and the process is kept: it owes the word's reply, which
-`agent-repl--spell-owe-reply' drains.  A process that is not running is
+`zettel-workspace--spell-owe-reply' drains.  A process that is not running is
 reset, so the next check starts on a fresh one.  Either way the word itself
 is left unchecked."
-  (if (and agent-repl--spell-composer (not (nth 1 args)))
-      (agent-repl--spell-check-word-later flyspell-word args)
-    (agent-repl--spell-exchange flyspell-word args)))
+  (if (and zettel-workspace--spell-composer (not (nth 1 args)))
+      (zettel-workspace--spell-check-word-later flyspell-word args)
+    (zettel-workspace--spell-exchange flyspell-word args)))
 
-(defun agent-repl--spell-exchange (flyspell-word args)
+(defun zettel-workspace--spell-exchange (flyspell-word args)
   "Run FLYSPELL-WORD with ARGS, its exchange with hunspell bounded.
-See `agent-repl--spell-guarded-word'."
-  (let ((agent-repl--spell-exchange-word (agent-repl--spell-word-of-point)))
+See `zettel-workspace--spell-guarded-word'."
+  (let ((zettel-workspace--spell-exchange-word (zettel-workspace--spell-word-of-point)))
     (condition-case err
         (apply flyspell-word args)
-      (agent-repl-spell-no-reply
+      (zettel-workspace-spell-no-reply
        (let* ((process (bound-and-true-p ispell-process))
-              (word agent-repl--spell-exchange-word)
-              (ws (agent-repl--spell-ws))
-              (owed (agent-repl--spell-owe-reply
+              (word zettel-workspace--spell-exchange-word)
+              (ws (zettel-workspace--spell-ws))
+              (owed (zettel-workspace--spell-owe-reply
                      process ws (not (bound-and-true-p ispell-filter-continue)))))
-         (agent-repl--error ws
+         (zettel-workspace--error ws
                             "elisp.spell.no-reply ws={ws} buffer={buffer} word={word} process={process} pid={pid} cause={cause} owed={owed} outcome=kept"
                             :ws ws :buffer (buffer-name) :word (prin1-to-string word)
                             :process (prin1-to-string (process-name process))
@@ -634,11 +636,11 @@ See `agent-repl--spell-guarded-word'."
          (message "Spellcheck: %s did not answer for %S (%s); the word was left unchecked"
                   (process-name process) word (cadr err))
          nil))
-      (agent-repl-spell-not-running
+      (zettel-workspace-spell-not-running
        (let ((process (bound-and-true-p ispell-process))
-             (word agent-repl--spell-exchange-word)
-             (ws (agent-repl--spell-ws)))
-         (agent-repl--error ws
+             (word zettel-workspace--spell-exchange-word)
+             (ws (zettel-workspace--spell-ws)))
+         (zettel-workspace--error ws
                             "elisp.spell.no-reply ws={ws} buffer={buffer} word={word} process={process} pid={pid} cause={cause} outcome=reset"
                             :ws ws :buffer (buffer-name) :word (prin1-to-string word)
                             :process (prin1-to-string (and process (process-name process)))
@@ -648,31 +650,31 @@ See `agent-repl--spell-guarded-word'."
          (ispell-kill-ispell t)
          nil)))))
 
-(advice-add 'accept-process-output :around #'agent-repl--spell-bounded-accept)
+(advice-add 'accept-process-output :around #'zettel-workspace--spell-bounded-accept)
 (with-eval-after-load 'flyspell
-  (advice-add 'flyspell-word :around #'agent-repl--spell-guarded-word))
+  (advice-add 'flyspell-word :around #'zettel-workspace--spell-guarded-word))
 
 ;;;; ---- External boundary --------------------------------------------------
 
-(defun agent-repl--spell-flyspell-on ()
+(defun zettel-workspace--spell-flyspell-on ()
   "Turn `flyspell-mode' on in the current buffer, which starts hunspell.
-Registered in `agent-repl--external-boundary-functions' (core.el)."
+Registered in `zettel-workspace--external-boundary-functions' (core.el)."
   (flyspell-mode 1)) ;; ALLOW-EXTERNAL-BOUNDARY
 
-(defun agent-repl--spell-run-hunspell (input callback)
+(defun zettel-workspace--spell-run-hunspell (input callback)
   "Run hunspell over INPUT with the composer's dictionary, then CALLBACK.
 The current buffer's dictionary, the program `ispell-program-name' names
-and the `DICPATH' `agent-repl--spell-configure-ispell' set; CALLBACK is
-`agent-repl--async-command''s.  Registered in
-`agent-repl--external-boundary-functions' (core.el)."
-  (agent-repl--async-command
+and the `DICPATH' `zettel-workspace--spell-configure-ispell' set; CALLBACK is
+`zettel-workspace--async-command''s.  Registered in
+`zettel-workspace--external-boundary-functions' (core.el)."
+  (zettel-workspace--async-command
    "spell" temporary-file-directory
    (list ispell-program-name "-a" "-i" "utf-8" "-d" ispell-local-dictionary)
    callback input))
 
 ;;;; ---- Turning it on --------------------------------------------------------
 
-(defun agent-repl--spell-configure-ispell (ws program name dir)
+(defun zettel-workspace--spell-configure-ispell (ws program name dir)
   "Point Emacs's spellchecker at PROGRAM and dictionary NAME in DIR, for WS.
 Global, because ispell.el reads all three from inside temporary buffers
 \(see the commentary).  `ispell-program-name' becomes PROGRAM, recorded
@@ -681,7 +683,7 @@ when it changes; DIR leads hunspell's `DICPATH'; NAME is registered in
 set your own, so ispell.el's discovery, which asks hunspell for its
 default dictionary, finds one.  Idempotent."
   (unless (equal ispell-program-name program)
-    (agent-repl--info ws "elisp.spell.configure ws={ws} program-from={program_from} program-to={program_to}"
+    (zettel-workspace--info ws "elisp.spell.configure ws={ws} program-from={program_from} program-to={program_to}"
                       :ws ws :program_from ispell-program-name :program_to program)
     (setq ispell-program-name program))
   (let ((paths (split-string (or (getenv "DICPATH") "") ":" t)))
@@ -690,38 +692,38 @@ default dictionary, finds one.  Idempotent."
   (unless (getenv "DICTIONARY")
     (setenv "DICTIONARY" name))
   (unless (assoc name ispell-local-dictionary-alist)
-    (push (agent-repl--spell-dictionary-entry name) ispell-local-dictionary-alist)))
+    (push (zettel-workspace--spell-dictionary-entry name) ispell-local-dictionary-alist)))
 
-(defun agent-repl-spell-enable (ws)
+(defun zettel-workspace-spell-enable (ws)
   "Spellcheck WS's composer, the current buffer, when it can be.
-Off when `agent-repl-input-spellcheck' is nil.  With hunspell or the
+Off when `zettel-workspace-input-spellcheck' is nil.  With hunspell or the
 manifest's dictionary missing, the composer is not spellchecked and the
 log says what is missing and how to install it, once per Emacs."
   (require 'flyspell)
-  (if (not agent-repl-input-spellcheck)
-      (agent-repl--log ws "elisp.spell.enable ws={ws} outcome=off reason=agent-repl-input-spellcheck-nil" :ws ws)
-    (let* ((dictionary (agent-repl--spell-dictionary ws))
-           (program (agent-repl--executable-find agent-repl--spell-program))
-           (unmet (agent-repl--spell-unmet program dictionary)))
+  (if (not zettel-workspace-input-spellcheck)
+      (zettel-workspace--log ws "elisp.spell.enable ws={ws} outcome=off reason=zettel-workspace-input-spellcheck-nil" :ws ws)
+    (let* ((dictionary (zettel-workspace--spell-dictionary ws))
+           (program (zettel-workspace--executable-find zettel-workspace--spell-program))
+           (unmet (zettel-workspace--spell-unmet program dictionary)))
       (if unmet
-          (agent-repl--warn-once
+          (zettel-workspace--warn-once
            ws (format "spell-unmet:%S" unmet)
            "elisp.spell.enable ws={ws} outcome=unavailable unmet={unmet} fix={fix}"
-           :ws ws :unmet (prin1-to-string unmet) :fix "run bin/requirements.sh install (or /agent-repl-install)")
+           :ws ws :unmet (prin1-to-string unmet) :fix "run bin/requirements.sh install (or /zettel-install)")
         (let ((name (plist-get dictionary :name))
               (dir (plist-get dictionary :dir)))
-          (agent-repl--spell-configure-ispell ws program name dir)
+          (zettel-workspace--spell-configure-ispell ws program name dir)
           (setq-local ispell-local-dictionary name)
-          (setq-local flyspell-generic-check-word-predicate #'agent-repl--spell-check-word-p)
-          (setq-local agent-repl--spell-composer t)
+          (setq-local flyspell-generic-check-word-predicate #'zettel-workspace--spell-check-word-p)
+          (setq-local zettel-workspace--spell-composer t)
           (setq-local minor-mode-overriding-map-alist
-                      (cons (cons 'flyspell-mode (agent-repl--spell-keymap))
+                      (cons (cons 'flyspell-mode (zettel-workspace--spell-keymap))
                             minor-mode-overriding-map-alist))
-          (add-hook 'after-change-functions #'agent-repl--spell-on-change nil t)
-          (agent-repl--spell-flyspell-on)
-          (agent-repl--log ws "elisp.spell.enable ws={ws} outcome=on program={program} dictionary={dictionary} dir={dir}"
+          (add-hook 'after-change-functions #'zettel-workspace--spell-on-change nil t)
+          (zettel-workspace--spell-flyspell-on)
+          (zettel-workspace--log ws "elisp.spell.enable ws={ws} outcome=on program={program} dictionary={dictionary} dir={dir}"
                            :ws ws :program program :dictionary name :dir dir))))))
 
-(provide 'agent-repl-spell)
+(provide 'zettel-workspace-spell)
 
 ;;; spell.el ends here

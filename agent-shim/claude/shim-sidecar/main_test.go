@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/shim-claude-sidecar/internal/logging"
-	"agentrepl/shim-claude-sidecar/internal/stale"
+	sharedlogging "zettel/logging"
+	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/stale"
 )
 
 func TestDefaultStoreSocketPrefersTheSharedEnv(t *testing.T) {
@@ -21,7 +21,7 @@ func TestDefaultStoreSocketPrefersTheSharedEnv(t *testing.T) {
 	t.Setenv(StoreSocketEnv, "/private/tmp/ar-test.sock")
 
 	// Act.
-	got := defaultStoreSocket("/cache/agent-repl")
+	got := defaultStoreSocket("/cache/zettel")
 
 	// Assert.
 	if got != "/private/tmp/ar-test.sock" {
@@ -34,10 +34,10 @@ func TestDefaultStoreSocketFallsBackToTheCacheDir(t *testing.T) {
 	t.Setenv(StoreSocketEnv, "")
 
 	// Act.
-	got := defaultStoreSocket("/cache/agent-repl")
+	got := defaultStoreSocket("/cache/zettel")
 
 	// Assert.
-	if got != filepath.Join("/cache/agent-repl", "sock", "store.sock") {
+	if got != filepath.Join("/cache/zettel", "sock", "store.sock") {
 		t.Fatalf("default store socket = %q, want the cache-dir path", got)
 	}
 }
@@ -164,7 +164,7 @@ func TestDefaultCacheDirHonorsXDG(t *testing.T) {
 	got := defaultCacheDir()
 
 	// Assert.
-	if got != filepath.Join("/xdg/cache", "agent-repl") {
+	if got != filepath.Join("/xdg/cache", "zettel") {
 		t.Fatalf("cache dir = %q, want the XDG path", got)
 	}
 }
@@ -178,7 +178,7 @@ func TestDefaultCacheDirFallsBackToHome(t *testing.T) {
 	got := defaultCacheDir()
 
 	// Assert.
-	if got != filepath.Join("/home/tester", ".cache", "agent-repl") {
+	if got != filepath.Join("/home/tester", ".cache", "zettel") {
 		t.Fatalf("cache dir = %q, want the home cache path", got)
 	}
 }
@@ -216,7 +216,7 @@ func TestAPostBootstrapFailureIsNotReReported(t *testing.T) {
 
 func TestOpenLoggerCreatesItsDirectory(t *testing.T) {
 	// Arrange.
-	t.Setenv("AGENT_REPL_LOG_LEVEL", "info")
+	t.Setenv("ZETTEL_LOG_LEVEL", "info")
 	path := filepath.Join(t.TempDir(), "nested", "sidecar.log")
 
 	// Act.
@@ -239,7 +239,7 @@ func TestOpenLoggerCreatesItsDirectory(t *testing.T) {
 
 func TestOpenLoggerFailureIsABootstrapError(t *testing.T) {
 	// Arrange: a log path under a regular file cannot be created.
-	t.Setenv("AGENT_REPL_LOG_LEVEL", "info")
+	t.Setenv("ZETTEL_LOG_LEVEL", "info")
 	base := t.TempDir()
 	blocker := filepath.Join(base, "blocker")
 	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
@@ -257,7 +257,7 @@ func TestOpenLoggerFailureIsABootstrapError(t *testing.T) {
 
 func TestOpenLoggerRejectsAnInvalidLevelBeforeCreatingItsDirectory(t *testing.T) {
 	// Arrange.
-	t.Setenv("AGENT_REPL_LOG_LEVEL", "verbose")
+	t.Setenv("ZETTEL_LOG_LEVEL", "verbose")
 	path := filepath.Join(t.TempDir(), "nested", "sidecar.log")
 
 	// Act.
@@ -767,8 +767,8 @@ func TestRefReplacedIsGlobalSoItIsNeverQueuedForForwarding(t *testing.T) {
 
 func TestOpenLoggerStartsALeftoverDebugLevelAtInfo(t *testing.T) {
 	// Arrange. A debug level with no window is a leftover, never a setting.
-	t.Setenv("AGENT_REPL_LOG_LEVEL", "debug")
-	t.Setenv("AGENT_REPL_LOG_LEVEL_UNTIL", "")
+	t.Setenv("ZETTEL_LOG_LEVEL", "debug")
+	t.Setenv("ZETTEL_LOG_LEVEL_UNTIL", "")
 	base := t.TempDir()
 	logPath := filepath.Join(base, "sidecar.log")
 	logf, closeLog, err := openLoggerTo(&bytes.Buffer{}, filepath.Join(base, "store.sock"), base, logPath)
@@ -795,8 +795,8 @@ func TestOpenLoggerStartsALeftoverDebugLevelAtInfo(t *testing.T) {
 
 func TestOpenLoggerRejectsAMalformedLevelWindow(t *testing.T) {
 	// Arrange.
-	t.Setenv("AGENT_REPL_LOG_LEVEL", "debug")
-	t.Setenv("AGENT_REPL_LOG_LEVEL_UNTIL", "soon")
+	t.Setenv("ZETTEL_LOG_LEVEL", "debug")
+	t.Setenv("ZETTEL_LOG_LEVEL_UNTIL", "soon")
 	base := t.TempDir()
 
 	// Act.

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"agent-repld/internal/envc"
+	"zettel/internal/envc"
 )
 
 func TestInMemoryFromEnv(t *testing.T) {

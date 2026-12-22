@@ -10,7 +10,7 @@
 //
 // THE SERVICE NEVER CALLS THE DAEMON. The daemon needs to know when an
 // account root's login flow opens and ends (it reads the root's login record
-// at both, which is how a login made through agent-repl is known to have
+// at both, which is how a login made through Zettel is known to have
 // completed), so it follows WatchFlows: a stream scoped to its connection,
 // which begins with the roots whose flow is open now and then tells each
 // opening and ending. A connection made while the service restarts queues on
@@ -24,12 +24,12 @@
 package loginv1connect
 
 import (
-	v1 "agentrepl/proto/login/v1"
 	connect "connectrpc.com/connect"
 	context "context"
 	errors "errors"
 	http "net/http"
 	strings "strings"
+	v1 "zettel/proto/login/v1"
 )
 
 // This is a compile-time assertion to ensure that this generated file and the connect package are

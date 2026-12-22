@@ -1,10 +1,10 @@
 package merge
 
 import (
-	"agentrepl/testrun/roster"
 	"slices"
 	"strings"
 	"testing"
+	"zettel/testrun/roster"
 )
 
 // TestSelectSuitesNarrowsByBlastRadius covers the ordinary case: paths whose
@@ -20,122 +20,122 @@ func TestSelectSuitesNarrowsByBlastRadius(t *testing.T) {
 	}{
 		{
 			name:  "a webapp change selects the webapp suite, the build harness and the end-to-end suites",
-			paths: []string{"modules/app/agent-repl/webapp/src/App.tsx"},
+			paths: []string{"modules/app/zettel/webapp/src/App.tsx"},
 			want:  []string{"build-frontend-harness", "webapp", "webapp-rules", "webapp-webkit", "e2e-kit", "e2e", "repo-scans"},
 		},
 		{
 			name:  "a brief change selects the daemon suite that composes and pins it, and the end-to-end suites",
-			paths: []string{"modules/app/agent-repl/prompts/merge-test-failure-resolve.md"},
+			paths: []string{"modules/app/zettel/prompts/merge-test-failure-resolve.md"},
 			want:  []string{"daemon", "e2e"},
 		},
 		{
 			name:  "a daemon change selects the daemon suite and the end-to-end suites",
-			paths: []string{"modules/app/agent-repl/daemon/internal/merge/run.go"},
+			paths: []string{"modules/app/zettel/daemon/internal/merge/run.go"},
 			want:  []string{"daemon", "e2e-kit", "e2e", "repo-scans"},
 		},
 		{
 			name:  "the shared logging module selects its consumers and the cross-system suite",
-			paths: []string{"modules/app/agent-repl/agent-shim/logging/go/log.go"},
+			paths: []string{"modules/app/zettel/agent-shim/logging/go/log.go"},
 			want:  []string{"daemon", "sidecar", "store", "lock", "vendor-holder", "sockethold", "learn", "testservice", "shim", "webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "testrun", "logging", "logging-density", "e2e-kit", "e2e", "repo-scans"},
 		},
 		{
 			name:  "an ordinary bin script selects the script harnesses",
-			paths: []string{"modules/app/agent-repl/bin/build-frontend.sh"},
+			paths: []string{"modules/app/zettel/bin/build-frontend.sh"},
 			want:  append(append([]string(nil), scriptHarnessSuites...), "repo-scans"),
 		},
 		{
 			name:  "module-root elisp selects ert",
-			paths: []string{"modules/app/agent-repl/config.el"},
+			paths: []string{"modules/app/zettel/config.el"},
 			want:  []string{"ert", "ert-rules"},
 		},
 		{
 			name:  "lisp/ selects ert, the byte-compile gate and the repo scans, which read its wire decoders",
-			paths: []string{"modules/app/agent-repl/lisp/core.el"},
+			paths: []string{"modules/app/zettel/lisp/core.el"},
 			want:  []string{"ert", "ert-rules", "byte-compile", "repo-scans"},
 		},
 		{
 			name:  "the byte-compile gate selects itself, the script harnesses and the scans",
-			paths: []string{"modules/app/agent-repl/bin/byte-compile.sh"},
+			paths: []string{"modules/app/zettel/bin/byte-compile.sh"},
 			want:  append(append([]string(nil), scriptHarnessSuites...), "byte-compile", "repo-scans"),
 		},
 		{
 			name:  "the byte-compile prelude selects the gate, the script harnesses and the scans",
-			paths: []string{"modules/app/agent-repl/bin/compile-prelude.el"},
+			paths: []string{"modules/app/zettel/bin/compile-prelude.el"},
 			want:  append(append([]string(nil), scriptHarnessSuites...), "byte-compile", "repo-scans"),
 		},
 		{
 			name:  "the vite server every vite config imports selects the webapp's and the shim's suites besides bin/'s",
-			paths: []string{"modules/app/agent-repl/bin/vite-server.mjs"},
+			paths: []string{"modules/app/zettel/bin/vite-server.mjs"},
 			want:  append(append([]string(nil), scriptHarnessSuites...), "repo-scans", "webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "shim", "sidecar", "e2e-kit", "e2e"),
 		},
 		{
 			name:  "the vite server's declarations select what the server does",
-			paths: []string{"modules/app/agent-repl/bin/vite-server.d.mts"},
+			paths: []string{"modules/app/zettel/bin/vite-server.d.mts"},
 			want:  append(append([]string(nil), scriptHarnessSuites...), "repo-scans", "webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "shim", "sidecar", "e2e-kit", "e2e"),
 		},
 		{
 			name:  "several regions union their selections",
-			paths: []string{"modules/app/agent-repl/webapp/src/App.tsx", "modules/app/agent-repl/daemon/main.go"},
+			paths: []string{"modules/app/zettel/webapp/src/App.tsx", "modules/app/zettel/daemon/main.go"},
 			want:  []string{"build-frontend-harness", "daemon", "webapp", "webapp-rules", "webapp-webkit", "e2e-kit", "e2e", "repo-scans"},
 		},
 		{
 			name:  "the e2e harness selects the cross-system suite, and the scans of its sources",
-			paths: []string{"modules/app/agent-repl/e2e/world_test.go"},
+			paths: []string{"modules/app/zettel/e2e/world_test.go"},
 			want:  []string{"e2e-kit", "e2e", "repo-scans"},
 		},
 		{
 			name:  "the e2e harness's world-free kit selects its own suite and the cross-system suite that imports it",
-			paths: []string{"modules/app/agent-repl/e2e/kit/scenario/scenario.go"},
+			paths: []string{"modules/app/zettel/e2e/kit/scenario/scenario.go"},
 			want:  []string{"e2e-kit", "e2e", "repo-scans"},
 		},
 		{
 			name:  "a shim change selects the shim suite, the sidecar's mocked vendor and the end-to-end suites",
-			paths: []string{"modules/app/agent-repl/agent-shim/claude/shim/src/main.ts"},
+			paths: []string{"modules/app/zettel/agent-shim/claude/shim/src/main.ts"},
 			want:  []string{"shim", "sidecar", "e2e-kit", "e2e", "repo-scans", "shellcheck"},
 		},
 		{
 			name:  "a sidecar change selects the sidecar suite and the end-to-end suites",
-			paths: []string{"modules/app/agent-repl/agent-shim/claude/shim-sidecar/main.go"},
+			paths: []string{"modules/app/zettel/agent-shim/claude/shim-sidecar/main.go"},
 			want:  []string{"sidecar", "e2e", "repo-scans"},
 		},
 		{
 			name:  "learn selects its own suite and the scans",
-			paths: []string{"modules/app/agent-repl/learn/main.go"},
+			paths: []string{"modules/app/zettel/learn/main.go"},
 			want:  []string{"learn", "repo-scans"},
 		},
 		{
 			name:  "the test service selects its own suite and the scans",
-			paths: []string{"modules/app/agent-repl/testservice/internal/runs/runs.go"},
+			paths: []string{"modules/app/zettel/testservice/internal/runs/runs.go"},
 			want:  []string{"testservice", "repo-scans"},
 		},
 		{
 			name:  "a store change selects the store suite and the end-to-end suites",
-			paths: []string{"modules/app/agent-repl/agent-shim/shim-store/main.go"},
+			paths: []string{"modules/app/zettel/agent-shim/shim-store/main.go"},
 			want:  []string{"store", "e2e", "repo-scans"},
 		},
 		{
 			name:  "the committed metaprompt selects the shim suite that reads it back, and the end-to-end suites",
-			paths: []string{"modules/app/agent-repl/metaprompt.md"},
+			paths: []string{"modules/app/zettel/metaprompt.md"},
 			want:  []string{"shim", "sidecar", "e2e"},
 		},
 		{
 			name:  "a role's metaprompt selects what the committed one does",
-			paths: []string{"modules/app/agent-repl/metaprompt-lead.md"},
+			paths: []string{"modules/app/zettel/metaprompt-lead.md"},
 			want:  []string{"shim", "sidecar", "e2e"},
 		},
 		{
 			name:  "other Markdown at the module root selects nothing",
-			paths: []string{"modules/app/agent-repl/README.md"},
+			paths: []string{"modules/app/zettel/README.md"},
 			want:  []string{},
 		},
 		{
 			name:  "documentation beside a daemon change adds nothing to the daemon's selection",
-			paths: []string{"modules/app/agent-repl/docs/USER-GUIDE.md", "modules/app/agent-repl/daemon/main.go"},
+			paths: []string{"modules/app/zettel/docs/USER-GUIDE.md", "modules/app/zettel/daemon/main.go"},
 			want:  []string{"daemon", "e2e-kit", "e2e", "repo-scans"},
 		},
 		{
 			name:  "the owner's configuration beside a daemon change adds nothing to the daemon's selection",
-			paths: []string{"config.el", "modules/app/agent-repl/daemon/main.go"},
+			paths: []string{"config.el", "modules/app/zettel/daemon/main.go"},
 			want:  []string{"daemon", "e2e-kit", "e2e", "repo-scans"},
 		},
 		{
@@ -190,17 +190,17 @@ func TestSelectSuitesNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "the workspace command selects its harness",
-			paths: []string{"bin/agent_repl_workspace"},
+			paths: []string{"bin/zettel_workspace"},
 			want:  []string{"workspace-cli-harness", "shellcheck"},
 		},
 		{
 			name:  "the workspace-open command selects its harness",
-			paths: []string{"bin/agent_repl_workspace_open"},
+			paths: []string{"bin/zettel_workspace_open"},
 			want:  []string{"workspace-open-cli-harness", "shellcheck"},
 		},
 		{
 			name:  "the workspace command's test selects its harness, the background scan and testrun",
-			paths: []string{"bin/test-agent_repl_workspace.sh"},
+			paths: []string{"bin/test-zettel_workspace.sh"},
 			want:  []string{"workspace-cli-harness", "background-harness", "testrun", "shellcheck"},
 		},
 		{
@@ -232,7 +232,7 @@ func TestSelectSuitesNarrowsByBlastRadius(t *testing.T) {
 // rule: one unmapped path widens the whole selection.
 func TestSelectSuitesUnknownPathSelectsEverything(t *testing.T) {
 	// Arrange: a mapped path alongside one that matches no rule.
-	paths := []string{"modules/app/agent-repl/webapp/src/App.tsx", "modules/app/agent-repl/newthing/main.go"}
+	paths := []string{"modules/app/zettel/webapp/src/App.tsx", "modules/app/zettel/newthing/main.go"}
 
 	// Act.
 	got := SelectSuites(paths)
@@ -244,7 +244,7 @@ func TestSelectSuitesUnknownPathSelectsEverything(t *testing.T) {
 	if strings.Join(got.Suites, ",") != strings.Join(FullRunSuites, ",") {
 		t.Fatalf("full selection = %v, want every suite a full run runs %v", got.Suites, FullRunSuites)
 	}
-	if !strings.Contains(got.Reason, "modules/app/agent-repl/newthing/main.go") {
+	if !strings.Contains(got.Reason, "modules/app/zettel/newthing/main.go") {
 		t.Fatalf("the reason does not name the unmapped path: %q", got.Reason)
 	}
 }
@@ -253,12 +253,12 @@ func TestSelectSuitesUnknownPathSelectsEverything(t *testing.T) {
 // ARE the runner: a change to one can invalidate any suite.
 func TestSelectSuitesRunnerScriptSelectsEverything(t *testing.T) {
 	tests := []string{
-		"modules/app/agent-repl/bin/test-all.sh",
-		"modules/app/agent-repl/testrun/internal/sched/plan.go",
-		"modules/app/agent-repl/testrun/roster/roster.go",
-		"modules/app/agent-repl/bin/report-logging-density.sh",
-		"modules/app/agent-repl/proto/src/frontend/v1/feed.proto",
-		"modules/app/agent-repl/proto/helpers/go/rosterwalk/rosterwalk.go",
+		"modules/app/zettel/bin/test-all.sh",
+		"modules/app/zettel/testrun/internal/sched/plan.go",
+		"modules/app/zettel/testrun/roster/roster.go",
+		"modules/app/zettel/bin/report-logging-density.sh",
+		"modules/app/zettel/proto/src/frontend/v1/feed.proto",
+		"modules/app/zettel/proto/helpers/go/rosterwalk/rosterwalk.go",
 	}
 	for _, path := range tests {
 		t.Run(path, func(t *testing.T) {
@@ -281,7 +281,7 @@ func TestSelectSuitesRunnerScriptSelectsEverything(t *testing.T) {
 // real lock helper, and the end-to-end suites.
 func TestSelectSuitesMapsShimLockToItsSuiteAndTheShims(t *testing.T) {
 	// Act.
-	got := SelectSuites([]string{"modules/app/agent-repl/agent-shim/shim-lock/main.go"})
+	got := SelectSuites([]string{"modules/app/zettel/agent-shim/shim-lock/main.go"})
 
 	// Assert.
 	want := strings.Join(inRosterOrder(setOf([]string{"lock", "shim", "sidecar", "e2e", "repo-scans"})), ",")
@@ -295,7 +295,7 @@ func TestSelectSuitesMapsShimLockToItsSuiteAndTheShims(t *testing.T) {
 // child with the real one, and the scans.
 func TestSelectSuitesMapsTheVendorHolderToItsSuiteAndTheShims(t *testing.T) {
 	// Act.
-	got := SelectSuites([]string{"modules/app/agent-repl/agent-shim/vendor-holder/main.go"})
+	got := SelectSuites([]string{"modules/app/zettel/agent-shim/vendor-holder/main.go"})
 
 	// Assert.
 	want := strings.Join(inRosterOrder(setOf([]string{"vendor-holder", "shim", "repo-scans"})), ",")
@@ -308,7 +308,7 @@ func TestSelectSuitesMapsTheVendorHolderToItsSuiteAndTheShims(t *testing.T) {
 // own suite, the end-to-end suites and the scans.
 func TestSelectSuitesMapsTheSocketHolderToItsSuite(t *testing.T) {
 	// Act.
-	got := SelectSuites([]string{"modules/app/agent-repl/agent-shim/sockethold/main.go"})
+	got := SelectSuites([]string{"modules/app/zettel/agent-shim/sockethold/main.go"})
 
 	// Assert.
 	want := strings.Join(inRosterOrder(setOf([]string{"sockethold", "e2e", "repo-scans"})), ",")
@@ -323,7 +323,7 @@ func TestSelectSuitesMapsTheSocketHolderToItsSuite(t *testing.T) {
 // roster order.
 func TestSelectSuitesMapsTheGrammarToItsConsumers(t *testing.T) {
 	// Act.
-	got := SelectSuites([]string{"modules/app/agent-repl/tree-sitter-tldr/tldr/grammar.js"})
+	got := SelectSuites([]string{"modules/app/zettel/tree-sitter-tldr/tldr/grammar.js"})
 
 	// Assert.
 	if got.Full || strings.Join(got.Suites, ",") != "daemon,repo-scans,tree-sitter-tldr,shellcheck,e2e-kit,e2e" {
@@ -336,7 +336,7 @@ func TestSelectSuitesMapsTheGrammarToItsConsumers(t *testing.T) {
 // that draws from it, and the scans.
 func TestSelectSuitesMapsTheProseFixtureToItsWriterAndReader(t *testing.T) {
 	// Act.
-	got := SelectSuites([]string{"modules/app/agent-repl/webapp/test/fixtures/parsed-prose.json"})
+	got := SelectSuites([]string{"modules/app/zettel/webapp/test/fixtures/parsed-prose.json"})
 
 	// Assert.
 	if got.Full || strings.Join(got.Suites, ",") != "daemon,repo-scans,webapp,webapp-rules,webapp-webkit" {
@@ -349,7 +349,7 @@ func TestSelectSuitesMapsTheProseFixtureToItsWriterAndReader(t *testing.T) {
 // repo-scans suite reads the Go sources there.
 func TestSelectSuitesABinScriptSelectsEveryHarness(t *testing.T) {
 	// Act.
-	got := SelectSuites([]string{"modules/app/agent-repl/bin/background.sh"})
+	got := SelectSuites([]string{"modules/app/zettel/bin/background.sh"})
 
 	// Assert.
 	want := strings.Join(inRosterOrder(setOf(append(roster.Harnesses(), "repo-scans"))), ",")
@@ -373,10 +373,10 @@ func TestSelectSuitesSelectsNothing(t *testing.T) {
 		paths []string
 	}{
 		{name: "an empty diff", paths: nil},
-		{name: "the module's docs", paths: []string{"modules/app/agent-repl/docs/USER-GUIDE.md"}},
-		{name: "the module's plans", paths: []string{"modules/app/agent-repl/plans/lazy-tail-first-replay-plan.md"}},
-		{name: "the module's todo table", paths: []string{"modules/app/agent-repl/org/todo.md"}},
-		{name: "Markdown at the module root", paths: []string{"modules/app/agent-repl/AGENTS.md"}},
+		{name: "the module's docs", paths: []string{"modules/app/zettel/docs/USER-GUIDE.md"}},
+		{name: "the module's plans", paths: []string{"modules/app/zettel/plans/lazy-tail-first-replay-plan.md"}},
+		{name: "the module's todo table", paths: []string{"modules/app/zettel/org/todo.md"}},
+		{name: "Markdown at the module root", paths: []string{"modules/app/zettel/AGENTS.md"}},
 		{name: "the owner's Doom configuration", paths: []string{"config.el"}},
 		{name: "another module of the configuration", paths: []string{"modules/lang/personal-cc/config.el"}},
 		{name: ".claude prose", paths: []string{".claude/agents/opus-medium.md"}},
@@ -399,10 +399,10 @@ func TestSelectSuitesSelectsNothing(t *testing.T) {
 // names the paths that select nothing.
 func TestSelectSuitesNamesWhyNothingRuns(t *testing.T) {
 	// Act.
-	got := SelectSuites([]string{"modules/app/agent-repl/docs/USER-GUIDE.md"})
+	got := SelectSuites([]string{"modules/app/zettel/docs/USER-GUIDE.md"})
 
 	// Assert.
-	if !strings.Contains(got.Reason, "modules/app/agent-repl/docs/USER-GUIDE.md") || !strings.Contains(got.Reason, "select no suite") {
+	if !strings.Contains(got.Reason, "modules/app/zettel/docs/USER-GUIDE.md") || !strings.Contains(got.Reason, "select no suite") {
 		t.Fatalf("reason = %q, want the path and why it selects nothing", got.Reason)
 	}
 }
@@ -470,8 +470,8 @@ func TestFullRunSuitesAreTheRosterLessTheConditionalSuites(t *testing.T) {
 func TestSelectSuitesReportsInRosterOrder(t *testing.T) {
 	// Arrange: paths given in the reverse of the roster's order.
 	paths := []string{
-		"modules/app/agent-repl/webapp/src/App.tsx",
-		"modules/app/agent-repl/lisp/core.el",
+		"modules/app/zettel/webapp/src/App.tsx",
+		"modules/app/zettel/lisp/core.el",
 	}
 
 	// Act.

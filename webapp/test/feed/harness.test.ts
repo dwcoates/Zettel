@@ -7,7 +7,7 @@
  */
 import { create } from "@bufbuild/protobuf";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { OpenFeedRequestSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_feed_pb";
+import { OpenFeedRequestSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
 import { mountFeed } from "../../src/feed/feed.js";
 import {
   ROOT_WATCH_TOKEN,

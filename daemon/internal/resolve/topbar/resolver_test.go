@@ -1,7 +1,6 @@
 package topbar
 
 import (
-	"agent-repld/internal/wsm"
 	"errors"
 	"fmt"
 	"slices"
@@ -9,18 +8,19 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zettel/internal/wsm"
 
 	"google.golang.org/protobuf/proto"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gnsurl"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/vocab"
+	"zettel/internal/dlog"
+	"zettel/internal/gnsurl"
+	"zettel/internal/ids"
+	"zettel/internal/shimclient"
+	"zettel/internal/vocab"
 )
 
 // instant is the fixed clock every test starts from.
@@ -1687,7 +1687,7 @@ func TestAnUnboundWorkspaceIsResolvedThroughTheRegistry(t *testing.T) {
 				rec := violations[0]
 				source, _ := rec.Context["source"].([]string)
 				if rec.Context["workspace_id"] != "ws-unbound" || rec.Context["cause"] == nil ||
-					!slices.Contains(source, "agent-repld/internal/resolve/topbar.(*resolver).SetParticipants") {
+					!slices.Contains(source, "zettel/internal/resolve/topbar.(*resolver).SetParticipants") {
 					t.Fatalf("record = %+v, want ws-unbound with the registry's cause and SetParticipants in its source", rec)
 				}
 				return

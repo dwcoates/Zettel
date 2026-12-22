@@ -5,10 +5,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/merge"
+	"zettel/internal/merge"
 )
 
 // UpdateProductionPause pauses or resumes one repository's production checks,
@@ -17,25 +17,25 @@ import (
 // a pause that stood despite a failed interrupt is still drawn paused.
 func (s *server) UpdateProductionPause(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateProductionPauseRequest],
-) (*connect.Response[agentreplv1.UpdateProductionPauseResponse], error) {
+	req *connect.Request[zettelv1.UpdateProductionPauseRequest],
+) (*connect.Response[zettelv1.UpdateProductionPauseResponse], error) {
 	const rpc = "UpdateProductionPause"
 	if err := validateUpdateProductionPauseRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.UpdateProductionPauseResponse{}
+	resp := &zettelv1.UpdateProductionPauseResponse{}
 	scope := *scopeOf(req.Msg.GetRepository())
 	var (
-		success *agentreplv1.UpdateProductionPauseSuccess
+		success *zettelv1.UpdateProductionPauseSuccess
 		err     error
 	)
 	if req.Msg.GetPause() != nil {
 		var paused merge.ProductionPaused
 		paused, err = s.deps.Merge.PauseProduction(ctx, scope)
-		success = &agentreplv1.UpdateProductionPauseSuccess{Applied: &agentreplv1.UpdateProductionPauseSuccess_Paused{Paused: pausedOf(paused)}}
+		success = &zettelv1.UpdateProductionPauseSuccess{Applied: &zettelv1.UpdateProductionPauseSuccess_Paused{Paused: pausedOf(paused)}}
 	} else {
 		err = s.deps.Merge.ResumeProduction(ctx, scope)
-		success = &agentreplv1.UpdateProductionPauseSuccess{Applied: &agentreplv1.UpdateProductionPauseSuccess_Resumed{Resumed: &agentreplv1.UpdateProductionPauseSuccessResumed{}}}
+		success = &zettelv1.UpdateProductionPauseSuccess{Applied: &zettelv1.UpdateProductionPauseSuccess_Resumed{Resumed: &zettelv1.UpdateProductionPauseSuccessResumed{}}}
 	}
 	if _, refused := merge.Refused(err); !refused {
 		// The verbs record a restate that fails; the change itself stands.
@@ -44,13 +44,13 @@ func (s *server) UpdateProductionPause(
 	if err != nil {
 		return answer(resp, s.answerRefusal(s.log, rpc, resp, err, nil))
 	}
-	resp.Result = &agentreplv1.UpdateProductionPauseResponse_Success{Success: success}
+	resp.Result = &zettelv1.UpdateProductionPauseResponse_Success{Success: success}
 	return connect.NewResponse(resp), nil
 }
 
 // pausedOf renders what a pause stopped.
-func pausedOf(p merge.ProductionPaused) *agentreplv1.UpdateProductionPauseSuccessPaused {
-	out := &agentreplv1.UpdateProductionPauseSuccessPaused{DroppedSpans: uint32(p.Dropped)}
+func pausedOf(p merge.ProductionPaused) *zettelv1.UpdateProductionPauseSuccessPaused {
+	out := &zettelv1.UpdateProductionPauseSuccessPaused{DroppedSpans: uint32(p.Dropped)}
 	if p.Interrupted != "" {
 		out.Interrupted = &workspacev1.WorkspaceRef{Id: string(p.Interrupted)}
 	}

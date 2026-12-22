@@ -14,10 +14,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/proto/store/v1/storev1connect"
-	"agentrepl/testrun/testenv"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
+	"zettel/proto/store/v1/storev1connect"
+	"zettel/testrun/testenv"
 )
 
 // helpers_process_test.go — PROCESS-LEVEL helpers: launching the sidecar binary
@@ -26,7 +26,7 @@ import (
 //
 // startSidecar is the suite's ordinary launcher and every ordinary subject uses
 // it. It cannot serve the flags/env subjects, because it always passes BOTH a
-// --store-socket flag and an AGENT_REPL_STORE_SOCKET env var naming the same
+// --store-socket flag and an ZETTEL_STORE_SOCKET env var naming the same
 // path, so neither can be observed beating the other, and it treats a failed
 // start as a fatal test error rather than as the CONTRACT — a bootstrap refusal
 // is an exit code, a stderr record and no log file, all three of which are the
@@ -51,18 +51,18 @@ type launchedSidecar struct {
 //
 // The environment is the ambient one plus the vendor-call ban, the test's own
 // run directory, and `env`, and — unlike startSidecar — NO
-// AGENT_REPL_STORE_SOCKET is added, so a subject decides for itself which
+// ZETTEL_STORE_SOCKET is added, so a subject decides for itself which
 // spellings of the socket the process sees.
 //
 // THE RUN DIRECTORY IS THE TEST'S OWN. A sidecar that boots writes its build
-// report there (agentrepl/logging/buildreport), and without one it wrote into
-// the owner's ~/.cache/agent-repl/run: the next daemon boot then read the live
+// report there (zettel/logging/buildreport), and without one it wrote into
+// the owner's ~/.cache/zettel/run: the next daemon boot then read the live
 // sidecar as stale and restarted it (2026-10-12). `env` may still override it.
 func launchSidecar(t *testing.T, args []string, env ...string) *launchedSidecar {
 	t.Helper()
 	lockDir := t.TempDir()
 	cmd := exec.Command(sidecarBin, args...)
-	cmd.Env = append(os.Environ(), "AGENT_REPL_FORBID_VENDOR_CALLS=1", "AGENT_REPL_LOCK_DIR="+lockDir)
+	cmd.Env = append(os.Environ(), "ZETTEL_FORBID_VENDOR_CALLS=1", "ZETTEL_LOCK_DIR="+lockDir)
 	// A PROFILING RUN PROFILES THE SIDECAR'S WHOLE LIFE (testenv.ExitProfile).
 	profileEnv, _ := testenv.ExitProfile(t)
 	cmd.Env = append(append(cmd.Env, profileEnv...), env...)

@@ -6,7 +6,7 @@ import (
 	"go/token"
 	"testing"
 
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/reposcans/internal/sourcescan"
 )
 
 // internalProseDir is the package these rules hold, under the daemon module's root.

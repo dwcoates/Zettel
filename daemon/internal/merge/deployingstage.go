@@ -5,15 +5,15 @@ import (
 	"fmt"
 	"time"
 
-	"agentrepl/logging/logsite"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ctxend"
+	"zettel/internal/dlog"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/wsm"
 )
 
 // THE MERGE'S DEPLOYING STAGE SPANS ITS DEPLOY'S CHECK (owner request,
@@ -44,7 +44,7 @@ import (
 // remediation finish's hold is tied to its covering deploy the same way
 // (wsm.RemediationFinish.Covered).
 //
-// THE STEP IS MEASURED ONCE (agentrepl_merge_step_seconds{step="deploying"}):
+// THE STEP IS MEASURED ONCE (zettel_merge_step_seconds{step="deploying"}):
 // at the check's end when the deploy is checked (closeDeploying), at the
 // run's teardown otherwise (deployingExit.settle).
 

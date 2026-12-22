@@ -13,7 +13,7 @@ import (
 	"regexp"
 	"strconv"
 
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // reportLaunch reads a tool result's launch signature and reports it.

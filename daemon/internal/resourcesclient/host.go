@@ -7,10 +7,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	rmv1 "agentrepl/proto/resourcemanager/v1"
-	"agentrepl/proto/resourcemanager/v1/resourcemanagerv1connect"
+	rmv1 "zettel/proto/resourcemanager/v1"
+	"zettel/proto/resourcemanager/v1/resourcemanagerv1connect"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 // Emacs answers the pid of the Emacs whose WatchDaemon stream stands

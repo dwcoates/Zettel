@@ -38,11 +38,11 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/changesignal"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
+	"zettel/internal/changesignal"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
 )
 
 // op is the operation every record of this package carries.

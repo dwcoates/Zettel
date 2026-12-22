@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/deployprogress"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/deployprogress"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // THE ROLLOUT'S SHARE OF THE UPDATE LINE (owner request, 2026-09-27). The

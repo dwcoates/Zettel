@@ -2461,7 +2461,7 @@ describe("the turn loop", () => {
  * A TURN THE VENDOR STARTED ON ITS OWN IS ADOPTED (owner ruling 2026-09-27).
  *
  * The vendor runs turns no StartTurn asked for -- a background subagent's
- * hand-back arriving makes the main agent reply. Those turns used to run with
+ * hand-back arriving makes the main Zettely. Those turns used to run with
  * no turn open, so their frames and terminal carried no turn id and nothing
  * downstream learned they ran. Each is now opened as a real turn under a
  * shim-minted id, announced by a `VENDOR_STARTED` prompt row.
@@ -2480,7 +2480,7 @@ describe("a turn the vendor started on its own", () => {
     ({ type: "stream_event", uuid, session_id: "s", parent_tool_use_id: null, event: { type: "message_start" } }) as never;
 
   /** An assistant frame of a subagent: it names the work it belongs to. */
-  const subagentReply = (uuid: string): SdkMessage =>
+  const subzettely = (uuid: string): SdkMessage =>
     ({ ...assistantMessage(uuid), parent_tool_use_id: "toolu_spawn" }) as never;
 
   /** A background task starting: detached work, which starts no turn. */
@@ -2499,7 +2499,7 @@ describe("a turn the vendor started on its own", () => {
     { name: "a top-level assistant reply", message: assistantMessage("m-1"), adopts: 1 },
     { name: "a top-level stream event", message: streamEvent("m-1"), adopts: 1 },
     { name: "a result with no reply before it", message: resultMessage("m-1"), adopts: 1 },
-    { name: "a subagent's reply", message: subagentReply("m-1"), adopts: 0 },
+    { name: "a subagent's reply", message: subzettely("m-1"), adopts: 0 },
     { name: "a background task's start", message: taskStarted("m-1"), adopts: 0 },
     { name: "the vendor's init", message: initMessage(), adopts: 0 },
   ])("adopts a turn on $name with no turn open: $adopts", async ({ message, adopts }) => {
@@ -2556,7 +2556,7 @@ describe("a turn the vendor started on its own", () => {
     const h = harness();
     await started(h);
     await h.engine.onSdkMessage(stampedStatus("s-1", "2026-10-03T12:00:00.374Z"));
-    await h.engine.onSdkMessage({ ...subagentReply("sub-1"), timestamp: "2026-10-03T12:00:09.000Z" } as never);
+    await h.engine.onSdkMessage({ ...subzettely("sub-1"), timestamp: "2026-10-03T12:00:09.000Z" } as never);
 
     // Act
     await h.engine.onSdkMessage(streamEvent("m-1"));
@@ -19818,11 +19818,11 @@ describe("the vendor's skill set", () => {
     await started(h);
 
     // Act.
-    fsys.mkdir(`${skills}/agent-repl-workspaces`);
-    fsys.fire(skills, "agent-repl-workspaces");
+    fsys.mkdir(`${skills}/zettel-workspaces`);
+    fsys.fire(skills, "zettel-workspaces");
 
     // Assert.
-    expect(statedStale(pushed)).toEqual([[`${skills}/agent-repl-workspaces`]]);
+    expect(statedStale(pushed)).toEqual([[`${skills}/zettel-workspaces`]]);
   });
 
   it("records the change at INFO, naming what changed", async () => {
@@ -20544,7 +20544,7 @@ describe("the vendor-error retry", () => {
  * AN AGENT'S PROMPT IS DELIVERED AS ANOTHER SESSION'S MESSAGE (2026-10-20).
  *
  * A StartTurn naming its sender (`sent_by`) pushes the prompt in the vendor's
- * cross-session envelope, marked as a peer message from `agent-repl:<sender>`
+ * cross-session envelope, marked as a peer message from `zettel:<sender>`
  * declaring the SENDER's class. It is accepted once the vendor queued it and
  * refused when the vendor held it; its turn, which the vendor echoes nothing
  * for, is matched by the vendor's `command_lifecycle` frames.
@@ -20580,7 +20580,7 @@ describe("an agent's prompt delivered as a peer message", () => {
       state: "held",
       message_uuid: uuid,
       lane: "stdin",
-      from: "agent-repl:parser-fix",
+      from: "zettel:parser-fix",
       cause: "mode-mismatch",
       uuid: "hold-uuid",
       session_id: "s",
@@ -20628,11 +20628,11 @@ describe("an agent's prompt delivered as a peer message", () => {
 
     // Assert
     expect(sends.find((send) => send.uuid === uuid)?.message.content).toBe(
-      '<cross-session-message from="agent-repl:parser-fix" from-name="parser-fix">\nplease review the parser\n</cross-session-message>',
+      '<cross-session-message from="zettel:parser-fix" from-name="parser-fix">\nplease review the parser\n</cross-session-message>',
     );
   });
 
-  it("marks the send a peer message from agent-repl, declaring the sender's class", async () => {
+  it("marks the send a peer message from zettel, declaring the sender's class", async () => {
     // Arrange
     const sends: SdkUserMessage[] = [];
     const h = harness({ drainSends: sends });
@@ -20642,7 +20642,7 @@ describe("an agent's prompt delivered as a peer message", () => {
     const { uuid } = await admitted(h, sends, "turn-1");
 
     // Assert
-    expect(sends.find((send) => send.uuid === uuid)?.origin).toEqual({ kind: "peer", from: "agent-repl:parser-fix", fromMode: "prompting" });
+    expect(sends.find((send) => send.uuid === uuid)?.origin).toEqual({ kind: "peer", from: "zettel:parser-fix", fromMode: "prompting" });
   });
 
   it("declares a bypassing sender's own class, never this session's", async () => {

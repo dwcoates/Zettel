@@ -46,7 +46,7 @@ const file_storeread_v1_service_proto_rawDesc = "" +
 	"\n" +
 	"\x1astoreread/v1/service.proto\x12\fstoreread.v1\x1a-storeread/v1/endpoint_read_history_page.proto2k\n" +
 	"\tStoreRead\x12^\n" +
-	"\x0fReadHistoryPage\x12$.storeread.v1.ReadHistoryPageRequest\x1a%.storeread.v1.ReadHistoryPageResponseB*Z(agentrepl/proto/storeread/v1;storereadv1b\x06proto3"
+	"\x0fReadHistoryPage\x12$.storeread.v1.ReadHistoryPageRequest\x1a%.storeread.v1.ReadHistoryPageResponseB'Z%zettel/proto/storeread/v1;storereadv1b\x06proto3"
 
 var file_storeread_v1_service_proto_goTypes = []any{
 	(*ReadHistoryPageRequest)(nil),  // 0: storeread.v1.ReadHistoryPageRequest

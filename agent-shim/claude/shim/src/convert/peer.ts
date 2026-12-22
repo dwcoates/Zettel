@@ -26,19 +26,19 @@ import { bookFor } from "./fold-context.js";
 const LOGGER = bindLog("shim.convert.peer", { component: "shim-convert-peer", operation: "shim.convert.peer" });
 
 /**
- * THE ADDRESS AGENT-REPL'S OWN PEER MESSAGES ARE SENT FROM: an agent's prompt
- * to another workspace is delivered as `agent-repl:<sending workspace>`
+ * THE ADDRESS ZETTEL'S OWN PEER MESSAGES ARE SENT FROM: an agent's prompt
+ * to another workspace is delivered as `zettel:<sending workspace>`
  * (engine/peer-send.ts). Shared with the sidecar by contract
- * (`shim-sidecar/internal/convert/user.go` agentReplPeerPrefix).
+ * (`shim-sidecar/internal/convert/user.go` zettelPeerPrefix).
  */
-export const AGENT_REPL_PEER_PREFIX = "agent-repl:";
+export const ZETTEL_PEER_PREFIX = "zettel:";
 
 /**
- * Whether a peer message's `from` is agent-repl's own: an agent's prompt the
+ * Whether a peer message's `from` is Zettel's own: an agent's prompt the
  * daemon already drew as its prompt row, which no reader draws again.
  */
 export function isOwnPeerAddress(from: string | undefined): boolean {
-  return from !== undefined && from.startsWith(AGENT_REPL_PEER_PREFIX);
+  return from !== undefined && from.startsWith(ZETTEL_PEER_PREFIX);
 }
 
 /** The vendor's message origin, read loosely: an observed shape, not a declared type. */
@@ -113,7 +113,7 @@ function peerKindOf(record: Record<string, unknown>): conversationv1.PeerMessage
  * planes state one record alike.
  *
  * - `name`, the sender's asserted session name: what names a sender outside
- *   agent-repl.
+ *   Zettel.
  * - `msg_id`, the delivery id the sender's own SendMessage result carries: what
  *   joins this message to the workspace that sent it.
  */
@@ -156,14 +156,14 @@ export function convertPeerMessage(
   const record = message as unknown as Record<string, unknown>;
   const facts = peerFacts(record, userRecordText(message.message));
   if (facts === undefined) return undefined;
-  // AGENT-REPL'S OWN PEER MESSAGE IS ITS PROMPT, ALREADY WRITTEN. An agent's
+  // ZETTEL'S OWN PEER MESSAGE IS ITS PROMPT, ALREADY WRITTEN. An agent's
   // prompt to this workspace reaches the vendor as a peer message, and its
   // prompt row is the shim's (R15), so the vendor's copy of it is left to the
   // ordinary path, which draws no prompt it already wrote.
   if (isOwnPeerAddress((record.origin as RawPeerOrigin).from)) {
     LOGGER.logVerbose(
       { uuid: record.uuid ?? "", sender: facts.sender },
-      "agent-repl's own peer message is the prompt the shim already wrote; it is not drawn again as a peer message",
+      "zettel's own peer message is the prompt the shim already wrote; it is not drawn again as a peer message",
     );
     return undefined;
   }

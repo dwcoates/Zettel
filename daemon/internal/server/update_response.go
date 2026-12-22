@@ -7,14 +7,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/prose"
+	"zettel/internal/prose"
 )
 
 // A PROMPT THAT UPDATES A RESPONSE FROM ITS ENTRIES
-// (agentrepl.v1.SUBMIT_PROMPT_DELIVERY_UPDATE_RESPONSE, `M-s-RET`). The
+// (zettel.v1.SUBMIT_PROMPT_DELIVERY_UPDATE_RESPONSE, `M-s-RET`). The
 // person answers branches of a response by label (`3.1.2 - my answer`) and
 // asks for the response itself to be updated, exactly as if they had
 // highlighted those branches and sent the prompt: the branches the entries
@@ -23,8 +23,8 @@ import (
 // is taken by the prompt as it is by any other prompt.
 
 // isUpdateResponse reports whether REQ asks for the update delivery.
-func isUpdateResponse(req *agentreplv1.SubmitPromptRequest) bool {
-	return req.Delivery != nil && *req.Delivery == agentreplv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_UPDATE_RESPONSE
+func isUpdateResponse(req *zettelv1.SubmitPromptRequest) bool {
+	return req.Delivery != nil && *req.Delivery == zettelv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_UPDATE_RESPONSE
 }
 
 // updateResponseRefusal is a refusal of an update of a response, answered
@@ -54,11 +54,11 @@ func (s *server) entryLabels(subject resolved, said string) []string {
 // name no one response.
 func (s *server) submitUpdateResponse(
 	subject resolved,
-	req *agentreplv1.SubmitPromptRequest,
-	resp *agentreplv1.SubmitPromptResponse,
-) (*connect.Response[agentreplv1.SubmitPromptResponse], error) {
+	req *zettelv1.SubmitPromptRequest,
+	resp *zettelv1.SubmitPromptResponse,
+) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
 	const rpc = "SubmitPrompt"
-	refuse := func(reason string) (*connect.Response[agentreplv1.SubmitPromptResponse], error) {
+	refuse := func(reason string) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
 		return answer(resp, s.refuse(subject.Log, rpc, resp, s.updateResponseRefusal(reason)))
 	}
 	var said strings.Builder

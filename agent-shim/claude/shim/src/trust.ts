@@ -20,8 +20,8 @@
  * halves — its account root (`CLAUDE_CONFIG_DIR`) and its cwd — and it is the
  * process that spawns the vendor. Two sources for one fact can disagree.
  *
- * EVERY AGENT-REPL WORKSPACE IS EXPOSED TO THIS. Workspaces are git worktrees
- * agent-repl creates itself, so no human ever opened one interactively to
+ * EVERY ZETTEL WORKSPACE IS EXPOSED TO THIS. Workspaces are git worktrees
+ * Zettel creates itself, so no human ever opened one interactively to
  * answer the dialog, and their permission allowlists were being dropped
  * silently on every bring-up.
  *
@@ -170,7 +170,7 @@ function indentOf(raw: string | undefined): number {
 /** The whole file, replaced by rename so no reader ever sees a partial one. */
 function writeVendorConfig(file: string, value: Record<string, unknown>, indent: number): void {
   const text = `${JSON.stringify(value, undefined, indent)}\n`;
-  const temp = `${file}.agent-repl-trust.${process.pid}`;
+  const temp = `${file}.zettel-trust.${process.pid}`;
   writeFileSync(temp, text, "utf8");
   if (existsSync(file)) {
     try {

@@ -1,7 +1,7 @@
 package ladder
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // FailureClass is what a turn-ending agent failure means for the workspace's
@@ -22,9 +22,9 @@ const (
 	// ceiling, a refusal, an execution error, every other abnormal end the
 	// run reported. Its turn raises a VENDOR TURN FAULT (ResolveTurnFault).
 	VendorFailed
-	// AgentReplFailed is a turn agent-repl's own machinery ended: the vendor
-	// query died under it. Its turn raises an AGENT-REPL TURN FAULT.
-	AgentReplFailed
+	// ZettelFailed is a turn Zettel's own machinery ended: the vendor
+	// query died under it. Its turn raises an ZETTEL TURN FAULT.
+	ZettelFailed
 	// NetworkFailed is a turn whose request never reached the API: the
 	// connection failed below any answer (conversation.v1.ApiUnreachable).
 	// Its turn raises a NETWORK TURN FAULT, which puts nothing on the status:
@@ -46,8 +46,8 @@ func (c FailureClass) String() string {
 		return "vendor_blocked"
 	case VendorFailed:
 		return "vendor_failed"
-	case AgentReplFailed:
-		return "agent_repl_failed"
+	case ZettelFailed:
+		return "zettel_failed"
 	case NetworkFailed:
 		return "network_failed"
 	case ExpectedStop:
@@ -68,8 +68,8 @@ func (c FailureClass) String() string {
 // authentication, a permission the key lacks, billing, or an organization the
 // account may not use.
 //
-// AGENT_REPL_FAILED IS THE QUERY DYING under the turn (owner ruling,
-// 2026-10-06): agent-repl's own machinery ended it, never the vendor.
+// ZETTEL_FAILED IS THE QUERY DYING under the turn (owner ruling,
+// 2026-10-06): Zettel's own machinery ended it, never the vendor.
 //
 // NETWORK_FAILED IS A REQUEST THAT NEVER REACHED THE API (owner ruling,
 // 2026-10-21): the vendor neither ended nor refused it, so it is no vendor
@@ -102,7 +102,7 @@ func ClassifyFailure(failure *conversationv1.AgentFailure) FailureClass {
 		*conversationv1.AgentFailure_ToolDeferred:
 		return ExpectedStop
 	case *conversationv1.AgentFailure_QueryDied:
-		return AgentReplFailed
+		return ZettelFailed
 	default:
 		return VendorFailed
 	}

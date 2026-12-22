@@ -1,6 +1,6 @@
 # Webapp
 
-The webview agent-repld serves: a TypeScript SPA that speaks generated Connect
+The webview zettel serves: a TypeScript SPA that speaks generated Connect
 clients to the daemon and renders server-resolved views. It derives nothing.
 Where the daemon composed a sentence, the webapp draws the sentence.
 
@@ -81,13 +81,13 @@ daemon's central log) that name the document (`webhost_document`: `host` or
   workspace's cold gate and a held-back page's load button. It watches the
   roster for the gates; its own failures are filed in its own failure sink.
 - The sidebar page (src/host/sidebar-page.ts, `?sidebar=1`) draws the sidebar
-  ONCE, filling its window. Emacs reaches it through `window.agentReplSidebar`
+  ONCE, filling its window. Emacs reaches it through `window.zettelSidebar`
   (`markShown`, `setDaemon`, `setLogLevel`, `focusMoved`), as it reaches the
   webhost. Its own warnings and errors are listed behind the rail's version,
   which is tinted by them (src/sidebar/notices.ts).
 
 A page that moves to another daemon moves both with it (lisp/webhost.el
-`agent-repl-webhost-reload-page`, lisp/sidebar-view.el). Why one sidebar: one
+`zettel-workspace-webhost-reload-page`, lisp/sidebar-view.el). Why one sidebar: one
 copy cannot be stale on a switch, and it was 91% of every page's elements and
 drawn in every page (docs/investigations/2026-10-13-page-cost-by-component.md).
 
@@ -140,10 +140,10 @@ and are contract on the same terms:
 | `.refused` class + `.prompt-refusal-reason` | RETIRED with `data-delivery` (owner ruling, 2026-10-14) | — | 14, retired 2026-10-14 |
 | `data-question-tabs` / `data-question-tab` / `data-question-panel` / `data-answered` / `data-question-confirm` / `data-question-typed` | the STANDING question card (src/feed/asks/question.ts), a `.tool-card` since 2026-10-11: its tab strip (a `.feed-tab-strip`, drawn for a batch of two or more), each tab (the shared `.feed-group-tab`, src/feed/tabs.ts), each question's panel, the daemon's answered flag on a tab and a panel, a multi-select's confirm control, and the line drawing what was typed in the editor | tab and panel: the question's 0-based index; `data-answered`: `true` \| `false` (`FeedQuestionDraft.answered`); every click is an `UpdateQuestionDraft` and the shown panel is the daemon's `FeedQuestionOpen.active`. `[data-question-option]` is now a `.q-opt` control, `.selected` and `aria-pressed` when the draft holds it. `[data-question-other]` and `[data-question-submit]` are RETIRED: a typed answer is an Emacs send (`SubmitPromptAskAnswered`) and the daemon delivers the batch once every question is answered | question/permission input in Emacs, 2026-10-11 |
 | `data-ask-hint` | the `.ask-hint` line under a STANDING permission or question card's controls | — (says a deny's reason, or a question's own answer, is typed in Emacs and sent). `[data-permission-reason]` is RETIRED with the card's text field; the permission card is a `.tool-card` whose `.tool-name` is the `.perm-headline` and whose `.tool-head` holds the `.perm-waiting` clock | question/permission input in Emacs, 2026-10-11 |
-| `data-permission-number` | the `.perm-number` numeral inside each STANDING permission card's `.perm-button`, before its `.perm-label` | the button's 1-based number in drawn order (`agentrepl.v1.HostAskPermission`): `allowOnce` 1, `allowStanding` 2 when offered, `deny` last | numbered answers from the Emacs composer, 2026-10-16 |
+| `data-permission-number` | the `.perm-number` numeral inside each STANDING permission card's `.perm-button`, before its `.perm-label` | the button's 1-based number in drawn order (`zettel.v1.HostAskPermission`): `allowOnce` 1, `allowStanding` 2 when offered, `deny` last | numbered answers from the Emacs composer, 2026-10-16 |
 | `data-permission-verdict` | the answered permission card's `.perm-verdict` | the `FeedPermissionAnswered.answer` case, `deniedUndecidable` included | 10 |
 | `data-query-cause` | RETIRED with the ended-turn bubble (owner ruling, 2026-10-06): a query death's cause is the outcome marker's expansion line `data-line="what-died"`, and what it threw `data-line="thrown"` | — | 10, retired 2026-10-06 |
-| `.outcome-marker` + `data-outcome-marker` / `data-family` / `data-expanded` | THE OUTCOME MARKER (src/feed/marker.ts): a turn ending's (inside `.turn-ended`), a user denial's (inside `.perm-verdict`), a broken plan's (inside `.plan-failed`) and a failed compaction's (inside `.sep-compaction-failed`, with no divider) | the `FeedOutcomeMarker.family` case: `neutral` \| `vendorFault` \| `agentReplFault`; the root also wears that family's `.tone-<color>` (render-colors.json#feed_outcome_marker); `data-expanded` while a fault's expansion is open. Inside: `.outcome-marker-pill` (a control with `aria-expanded` on a fault, a plain span on a neutral marker), `.outcome-marker-glyph[data-glyph]` (`stop` \| `diamond` \| `cross`), `.outcome-marker-label`, `.outcome-marker-detail`, `.outcome-marker-chevron` (faults only), and `.outcome-marker-expansion` holding `.outcome-marker-line[data-line]` (`time` \| `error-type` \| `message` \| `retries` \| `retry` \| `model` \| `account` \| `what-died` \| `thrown` \| `restarted`) and `.outcome-marker-action[data-action]` (`sign-in` \| `resend`; a resend's refusal is a `.refusal[data-arm]` beside it, an accepted one wears `data-resent`) | owner ruling, 2026-10-06 |
+| `.outcome-marker` + `data-outcome-marker` / `data-family` / `data-expanded` | THE OUTCOME MARKER (src/feed/marker.ts): a turn ending's (inside `.turn-ended`), a user denial's (inside `.perm-verdict`), a broken plan's (inside `.plan-failed`) and a failed compaction's (inside `.sep-compaction-failed`, with no divider) | the `FeedOutcomeMarker.family` case: `neutral` \| `vendorFault` \| `zettelFault`; the root also wears that family's `.tone-<color>` (render-colors.json#feed_outcome_marker); `data-expanded` while a fault's expansion is open. Inside: `.outcome-marker-pill` (a control with `aria-expanded` on a fault, a plain span on a neutral marker), `.outcome-marker-glyph[data-glyph]` (`stop` \| `diamond` \| `cross`), `.outcome-marker-label`, `.outcome-marker-detail`, `.outcome-marker-chevron` (faults only), and `.outcome-marker-expansion` holding `.outcome-marker-line[data-line]` (`time` \| `error-type` \| `message` \| `retries` \| `retry` \| `model` \| `account` \| `what-died` \| `thrown` \| `restarted`) and `.outcome-marker-action[data-action]` (`sign-in` \| `resend`; a resend's refusal is a `.refusal[data-arm]` beside it, an accepted one wears `data-resent`) | owner ruling, 2026-10-06 |
 | `data-wave` | RETIRED (owner ruling, 2026-10-26): the prompt bubble runs no animation, in flight or not, so its thinking wave, the marker it keyed on, and the hidden-page driver that hand-painted it are gone | — | int-fix-bubble-wave, retired 2026-10-26 |
 | `data-attention` | the cold gate row the model picker routed to | `coldGate` | 10 |
 | `data-footer-notice` | the footer notice drawn when no cold gate row is on the page | `coldGate` | 10 |
@@ -153,7 +153,7 @@ and are contract on the same terms:
 | `data-cold-gate-progress` | the cold-gate card's progress slot, inside `.hibernation-actions` | — (empty and `hidden` unless an answer is in flight AND the footer view carries a `compaction` activity; its text is the daemon's own line, verbatim) | cold-gate feedback, 2026-09-14 |
 | `data-status-wave` | the `.footer-status` cell whose arm means PROGRESS | `progress` (absent on every other status, and on the client's own composed disconnected strip); the word is then per-letter `.pfooter-wave-letter` spans inside one `.pfooter-status-word` | webapp/footer-status-wave |
 | `.topbar-account-cell` class | the strip's first cell, wrapping the connectivity glyph and the account chip in that order | — (the pair is one element, and it is the session-line reveal's anchor) | owner ruling 3, 2026-09-13 |
-| `data-reveal="agent-repl-session"` + `data-began` / `.topbar-session-duration` | the connectivity glyph's dropdown (src/topbar/session.ts), anchored on the `.topbar-connectivity` glyph itself (`data-reveal-anchor="agent-repl-session"`), whose click stops at the glyph so the account cell's options do not also open; its rows are `.topbar-session-row`s (`.topbar-session-label`, `.topbar-session-value`) sharing the token breakdown's row rules | `data-began`: `login` \| `editorStart`; the duration row's value is `formatTickedAge` of the reader's now against `started_at_ms`, ticked by the shared ticker; it is the dropdown's only row (the vendor traffic row was removed, owner ruling 2026-10-06). A connectivity indicator carrying NO session binds nothing: the glyph is unmarked and its click opens the account options, as before | session-traffic, owner ruling 2026-10-06 |
+| `data-reveal="zettel-workspace-session"` + `data-began` / `.topbar-session-duration` | the connectivity glyph's dropdown (src/topbar/session.ts), anchored on the `.topbar-connectivity` glyph itself (`data-reveal-anchor="zettel-workspace-session"`), whose click stops at the glyph so the account cell's options do not also open; its rows are `.topbar-session-row`s (`.topbar-session-label`, `.topbar-session-value`) sharing the token breakdown's row rules | `data-began`: `login` \| `editorStart`; the duration row's value is `formatTickedAge` of the reader's now against `started_at_ms`, ticked by the shared ticker; it is the dropdown's only row (the vendor traffic row was removed, owner ruling 2026-10-06). A connectivity indicator carrying NO session binds nothing: the glyph is unmarked and its click opens the account options, as before | session-traffic, owner ruling 2026-10-06 |
 | `data-reviving` + `.reviving` class | the sidebar `.ws` row (`data-reviving`) and its `.name` (`.reviving`), while the row carries `RosterRowReviving` | `true` — absent once the daemon drops the marker (the revival ended, success or failure). The name wears the subtle `ws-revive-shimmer` ripple, phase-continued across redraws and workspace switches by the rail's wall-clock seek (src/sidebar/wall-phase.ts), and stopped under reduced motion | owner ruling, 2026-09-19 |
 | `data-role` / `data-variant` / `data-cap-lines` | every blue and purple `.bubble` (src/bubble/draw.ts) | role `prompt` \| `response`; variant `response` \| `thinking` \| `agentic` \| `compaction` \| `user` \| `agent` \| `peer` \| `held` (`turn-ended` retired 2026-10-06: a turn's ending is its outcome marker); cap `feed` \| `1` \| `0` \| `none` (`none` is `BUBBLE_UNCAPPED`: the turn's answer and a cut-short `response`, at full height, whose box wears `.bubble-box` alone; `1` with `data-more="ellipsis"` is a held prompt, a thinking bubble and an interim response; `2` retired 2026-09-27) | one-bubble, 2026-09-23; `none` 2026-09-27 |
 | `data-more` | every CAPPED `.bubble` (src/bubble/draw.ts; absent on an uncapped one) | `fade` (the shared has-more bottom fade) \| `ellipsis` (a one-line cap only: the collapsed body is clamped to its line, which the engine ends in `…` exactly when anything follows it, and the fade is hidden) | held-prompt-quiet-one-line, 2026-09-27 |
@@ -189,7 +189,7 @@ and are contract on the same terms:
 | `data-when` | every row's `.when` column (src/sidebar/row.ts `drawRosterRowWhen`) | the arm drawn: `turnRunning` (ticks `liveElapsedReading` from the footer clock's start, so it reads the strip's number) \| `noTurnRunning` (`0s`, never ticks) \| `backlogged` \| `merged` (ages). An unreceded row's column wears `--receded-opacity`, so every when-column reads in the receded rows' grey | open section turn duration, 2026-10-13 |
 | `data-band-lines` | each band the fit sizes: `.repo.open-section`, `.repo.merged-section` and `.repo.backlog-section` | the number of lines the band's scrolling rows viewport shows (`fitBands`, src/sidebar/band-fit.ts, re-fitted after every push and on every resize of `.sb-scroll` or a `.sb-pane`).  absent while the band is folded, left out or not laid out. The `(N)` count stays the daemon's | sidebar band scroll limits, 2026-10-11; Deploys split, 2026-11-01 |
 | `.repo.merged-section` + `data-groupless` + `data-partly-loaded` | the RECENTLY MERGED section (`frontend.v1.RosterMergedSection`, under Open), drawn by src/sidebar/roster.ts `drawGroupedSection` | its `.repo-head` is the merge purple, and it draws the daemon's count of every merge (`[data-section-count]`, grey) while it is folded or `data-partly-loaded` (a group's merges not all loaded, its rows being paged, src/sidebar/merged-pages.ts); a section with no group is left out of the pane (`data-groupless`). Its fold is the daemon's (`foldViewKey("merged")`); Recently Merged and Hidden ask to collapse whenever the page's focus leaves (src/sidebar/section-fold.ts `installFocusFold`) | Deploys split, 2026-11-01 |
-| `.merged-group` + `data-group-section` + `data-repository` | one repository's group in the Recently Merged section (`drawRepositoryGroup`), the section it is drawn in (`recently-merged`) and its repository id | every group is open until its `.merged-group-head` is clicked (src/sidebar/deploys-fold.ts, this page's own, keyed by section and repository); the choice drops when the focus leaves, or a workspace outside the groups is clicked. A group's header carries "(K today, last D ago)" from the band's summary, and its rows `data-merged-at` (epoch ms), the pages `agentrepl.v1.ListMergedWorkspaces` answered, ten rows each: nothing while the section is folded, page 0 once it opens, the next page once the group's end (`.sb-deploys-more`) scrolls into view, a later page (`.merged-page`) let go once it lies wholly below the viewport, a folded group's pages let go; pages are drawn only beside the summary carrying their token (src/sidebar/merged-pages.ts) | Deploys groups, 2026-10-31; Deploys split, 2026-11-01; roster streams, 2026-11-16; merge queue space, 2026-12-05 |
+| `.merged-group` + `data-group-section` + `data-repository` | one repository's group in the Recently Merged section (`drawRepositoryGroup`), the section it is drawn in (`recently-merged`) and its repository id | every group is open until its `.merged-group-head` is clicked (src/sidebar/deploys-fold.ts, this page's own, keyed by section and repository); the choice drops when the focus leaves, or a workspace outside the groups is clicked. A group's header carries "(K today, last D ago)" from the band's summary, and its rows `data-merged-at` (epoch ms), the pages `zettel.v1.ListMergedWorkspaces` answered, ten rows each: nothing while the section is folded, page 0 once it opens, the next page once the group's end (`.sb-deploys-more`) scrolls into view, a later page (`.merged-page`) let go once it lies wholly below the viewport, a folded group's pages let go; pages are drawn only beside the summary carrying their token (src/sidebar/merged-pages.ts) | Deploys groups, 2026-10-31; Deploys split, 2026-11-01; roster streams, 2026-11-16; merge queue space, 2026-12-05 |
 | `.sb-mq-place` + `.sb-mq-label` + `.sb-mq-requeue` + `data-queue-waiting` | a merge queue member's standing on its standard row (`frontend.v1.RosterRow.queue`, src/sidebar/queue-space.ts `drawRosterRowQueue`): a waiting member's place (or a GitHub merge queue's "#3 of 5") before its name, an active or evicted member's one purple word after it, an evicted member's re-enqueue control after the word, and `data-queue-waiting` on a waiting member's `.ws` | a press on a `data-queue-waiting` row drags it among the waiting members, and the drop moves the real queue (`installQueueDrag`, `UpdateMergeQueueMoveTo`); an evicted member's discard is its row menu's `data-verb="discard-merge"` item; a member of a cold-gated workspace's re-enqueue selects it instead | merge queue space, 2026-12-05 |
 | `.sb-subsection[data-space-kind="merge-queue"]` + `data-paused` + `.sb-mq-glyph` + `.sb-mq-head-word` | the merge queue's space (`frontend.v1.RosterOpenRowSpaceMergeQueue`, src/sidebar/queue-space.ts `decorateQueueHeader`): the glyph before its label, `data-paused` (`pause`, `hard` or `check`) on the box while its queue is held, and the head's word after the label while the daemon sends one (a folded queue) | the glyph's click pauses a running queue, or one held only for its deploy check, and resumes a paused one; its hover says who paused it and when; a held queue's label, glyph and words wear the canonical orange | merge queue space, 2026-12-05 |
 | `.repo.merged-section .ws > .row` | a Recently Merged row (src/sidebar/row.ts, place `merged`) | drawn as a waiting merge's line is, with no bullet: its name in the waiting names' size (`calc(var(--merged-group-head-font-size) * 0.96)`) starting at `--mq-list-indent`, where a waiting merge's bullet starts, in the merged rows' grey | Deploys split, 2026-11-01 |
@@ -203,7 +203,7 @@ npm run typecheck          tsc over src/, test/ AND rules/, integration suite in
 npm run build              typecheck plus vite build
 ```
 
-Tests run through the daemon, naming only the tests the change added or changed (`agent-repld test run`); the `agent-repl-tests` skill says how, and the full suite is the merge queue's gate. The suites: the unit
+Tests run through the daemon, naming only the tests the change added or changed (`zettel test run`); the `zettel-tests` skill says how, and the full suite is the merge queue's gate. The suites: the unit
 suite (vitest + jsdom), the integration suite (the whole app against a
 loopback fake daemon), and the roster's `webapp-webkit` suite (real headless
 WebKit over the real stylesheet, test/webkit/).
@@ -216,7 +216,7 @@ is `webkit-2083`); a machine without that build fetches it once with
 (`test/webkit/*-page.ts`) into one classic script with vite and loads it with
 `src/styles.css` through `setContent`, with no server and no network. It is out
 of `npm test` because it takes seconds; a file is named to
-`agent-repld test run -vitest` like any other, and the merge queue's gate runs
+`zettel test run -vitest` like any other, and the merge queue's gate runs
 the suite. `anchoring.webkit.test.ts`, for one, scrolls a fresh 400-row feed up
 120 steps and asserts that no PAINTED frame moves the content under the reader.
 It samples in a ResizeObserver created after the feed's own, so it reads the
@@ -226,7 +226,7 @@ shows.
 The test and coverage scripts (and their `pre*` hooks) run through
 `../bin/background.sh`, at background priority; every vitest config imports
 `../bin/require-background.mjs`, so a bare `npx vitest` refuses to start;
-an agent runs vitest through `agent-repld test run`. `build`, `dev`, `lint`
+an agent runs vitest through `zettel test run`. `build`, `dev`, `lint`
 and `typecheck` stay at normal priority.
 
 `bin/build-frontend.sh webapp` is what actually SHIPS a build: it writes
@@ -238,7 +238,7 @@ a cached bundle. `npm run build` alone leaves those stamps stale, and a missing
 ### Dependencies come from a SELF-HEALING shared store
 
 `node_modules` is a symlink into ONE shared store entry per lockfile hash,
-`$AGENT_REPL_NODE_STORE` (default `~/.cache/agent-repl/node-store`)
+`$ZETTEL_NODE_STORE` (default `~/.cache/zettel/node-store`)
 `/<name>-<lockhash>/node_modules`, made by `bin/build-frontend.sh deps` (and
 every build target). The `pre*` hook of every test, typecheck, lint and
 coverage script runs `bin/ensure-deps.sh` first. Nobody repairs an entry by
@@ -312,7 +312,7 @@ hand any more:
   short, plain words a person reads: "enqueued 3/5", "conflict resolution",
   never `merge_conflict`, `awaitingTurnEnd` or any other camelCase,
   snake_case or identifier spelling. It carries only what matters to a user
-  who is not an agent-repl developer, never debug detail or an internal
+  who is not an Zettel developer, never debug detail or an internal
   mechanism (what gates a surface, which component holds what). The code
   underneath may spell things however suits it; what reaches the footer
   follows this rule.
@@ -818,12 +818,12 @@ hand any more:
   API is exactly one method per level: `log.debug`, `log.info`, `log.warn` and
   `log.error`. A call marks tracing-only evidence with
   `verbosity: "verbose"`; omitted verbosity is `normal`. Every forwarded
-  `agentrepl.v1.ClientLogRecord` carries the client-side `timestamp` captured
+  `zettel.v1.ClientLogRecord` carries the client-side `timestamp` captured
   before throttling and the record's `verbose` class. Its `context` contains
   the call site's fields plus logger-bound connection and session identities,
   never a nested copy of the complete record.
 
-  `AGENT_REPL_LOG_LEVEL` is the only threshold. The Emacs webview host reads it
+  `ZETTEL_LOG_LEVEL` is the only threshold. The Emacs webview host reads it
   and carries its effective value in the page URL as `log_level`; the page
   validates `debug|info|warn|error` during boot. An absent parameter uses the
   contract's `info` default for ordinary browser development. An invalid
@@ -879,7 +879,7 @@ npm run lint             # eslint, type-aware, over src/, test/, rules/ and the 
 npm run typecheck        # tsc over src/, test/ and rules/
 ```
 
-The package's coverage is a coverage run of its suite (`agent-repld test run
+The package's coverage is a coverage run of its suite (`zettel test run
 -suite webapp -coverage`); its `coverage` and `coverage:verify` scripts are
 what that run executes.
 
@@ -924,7 +924,7 @@ covered or total count moves, then checks that a probe module reads no LESS in
 the full suite than it does with only its own test file running. It is the
 `webapp-coverage-honesty` suite, which a coverage run of every suite includes;
 after any change to the provider, its version, or the isolation the coverage
-script buys, run it by name: `agent-repld test run -suite
+script buys, run it by name: `zettel test run -suite
 webapp-coverage-honesty -coverage`. Under the v8 provider it fails on 66 of the
 100 files.
 
@@ -951,7 +951,7 @@ reviewer would accept, and unused ones fail the run.
   Verbs are scripted with `createRouterTransport` from `@connectrpc/connect`.
 - **NO REAL TIMERS.** `vi.useFakeTimers()`; never `await sleep(...)`.
 - **NO NETWORK AND NO VENDOR CALLS.** The integration config sets
-  `AGENT_REPL_FORBID_VENDOR_CALLS=1` as a standing tripwire; the only "real"
+  `ZETTEL_FORBID_VENDOR_CALLS=1` as a standing tripwire; the only "real"
   server is the loopback fake daemon the suite starts itself.
 - **NO REAL GIT.** Nothing here shells out to git.
 - Every branch has a test: every arm rendered, every malformed input rejected
@@ -1082,8 +1082,8 @@ THIS SECTION IS A LIVING DOCUMENT. Whenever an important performance lesson
 about the webapp is found -- at runtime or in its tests -- add or update an entry
 here: what was slow or heavy, the evidence with numbers and the date, the fix
 and its commit (or the open item). Test-performance lessons also go into the
-`/agent-repl-tests` skill; runtime profiling and the perf-sensitive list live in
-`/agent-repl-profile`.
+`/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
+`/zettel-profile`.
 
 - A hidden page rebuilt the rail on every roster push; it now holds only the newest roster and draws it once on show (55a22a48e). jsdom, 139-row roster: 23 queued pushes 2,513ms -> ~600ms, 153 pushes 13,365ms -> ~880ms; per push ~83ms -> ~2ms.
 - Each live page costs about 89MB in its WebKit process: 32 processes held 2.85GB RSS and used 28.5% CPU in one snapshot (2026-10-12). Footer, topbar and feed streams are not coalesced for hidden pages yet.
@@ -1091,5 +1091,5 @@ and its commit (or the open item). Test-performance lessons also go into the
 - Most of the webhost's CPU is the rendering update, not the streams' JavaScript: a 10s native sample with the sidebar drawn once read 61% of the main thread's busy time in `updateRendering`, 33% in style recalculation, 7% in JavaScript (2026-10-13, docs/investigations/2026-10-13-page-cost-by-component.md). A page hidden with `visibility: hidden` keeps its CSS animations running, so every working workspace's loops forced a style pass a frame; a page now pauses every animation while the webhost does not show it, and moves each on by its frozen time when shown (src/host/unshown-animations.ts). Each show logs `page.animations-resumed` with the count, `hidden_ms` and `took_ms`, and `page.shown-frame` with the `ms` from the show to the frame after the first painted one (src/host/shown-edge.ts); re-sample the webhost's WebKit process to measure the saving.
 - An unshown page's iframe keeps its graphics layers and backing stores however the webhost hides it: `visibility: hidden`, `display: none` and `content-visibility: hidden` on the iframe all left WebKit's layer counts unchanged (Emacs web view, 2026-11-30). Only the page's own content letting go of its rendering frees them, so an unshown page skips its body's rendering (`html[data-page-unshown] body { content-visibility: hidden }`, src/styles.css): about 22MB of graphics per 2,500-row page, for a first frame 48-57ms after the show against 7-15ms. Never `display: none` on the page's own body, which loses its scroll positions and its layout reads.
 - The system WebKit never frees a CSS animation that script has asked for: a `getAnimations()` call gives each animation a JS wrapper, and on the installed WebKit (21623.1.14.11.9, macOS 26.2) a cancelled CSS animation's wrapper is never collected, so the `CSSAnimation`, its keyframes and the detached element it animated stay alive for the document's life. Measured 2026-11-18: the sidebar's web process held 14,237 retained `CSSAnimation`s and gained about 45 a minute; the pages' process about 2,850, while the pages' censuses counted 0 to 20 running. WebKit fixed it upstream on 2026-07-15 (commit 02706b24eb, 317227@main, https://bugs.webkit.org/show_bug.cgi?id=318856), but Emacs's web view runs the system WebKit, which only a macOS update replaces. So production code calls `getAnimations()` nowhere: it reads and moves a CSS animation through `src/animation-delays.ts`, by its computed style and its `animation-delay` (a pseudo-element's through a custom property on its element), and `test/animation-delays.test.ts` fails any source that calls it. When a macOS release ships 317227@main, check `heap <WebContent pid> | grep CSSAnimation` stays flat, and only then may a `getAnimations()` call come back.
-- The test suite paid every module's transform once per vitest process: vitest 2 kept no transform across processes, so each of a run's batches re-transformed the graph every other batch had. On vitest 5 with its module cache in `.vite-cache/vitest-modules` (`vite-cache.ts`), the suite's units summed 176.3 CPU-s against 269.3 on vitest 2 (2026-11-20, `/agent-repl-tests` pitfall 21).
+- The test suite paid every module's transform once per vitest process: vitest 2 kept no transform across processes, so each of a run's batches re-transformed the graph every other batch had. On vitest 5 with its module cache in `.vite-cache/vitest-modules` (`vite-cache.ts`), the suite's units summed 176.3 CPU-s against 269.3 on vitest 2 (2026-11-20, `/zettel-tests` pitfall 21).
 - A file's first paint assertion paid jsdom's cold parse of `src/styles.css` (about 490KB) and its first cascade over it: 168ms and 35ms, against 23-26ms and 3-6ms warm (jsdom 29.1.1, quiet host, 2026-12-07). Every install re-parses (jsdom parses a `<style>` again on each attach and ignores a sheet's `disabled`), so only the first parse is cold. Under a loaded host `test/sidebar/folded-strike.test.ts`'s first case took 1628ms, past the unit suite's 850ms bound. `test/stylesheet.ts` now parses and cascades once at its top level (`coldParseRules`), which vitest runs while it collects the file, outside every case's and hook's bound. Profiled run: that first case went from 233ms to 36ms (d6d8b5198b).

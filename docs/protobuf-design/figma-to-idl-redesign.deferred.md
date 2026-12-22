@@ -36,7 +36,7 @@ precedent (different item kind, different answer shape, own verb).
 applyFlagSettings, reinitialize, supportedAgents, readFile, reloadPlugins,
 reloadSkills, rewindFiles, seedReadState, reconnectMcpServer,
 toggleMcpServer, setMcpServers, WarmQuery/startup. Not all SHOULD be
-reachable; a later PR is a rulings pass (which earn agentrepl/shim verbs),
+reachable; a later PR is a rulings pass (which earn zettel/shim verbs),
 not a modeling task.
 
 ### TOOLIO-23 — plan mode's product

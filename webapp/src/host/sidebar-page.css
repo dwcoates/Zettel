@@ -8,8 +8,8 @@
    THE RAIL FILLS ITS WINDOW (owner, 2026-10-31): it no longer floats over a
    feed, so it has no inset, rounding or lift of its own. The Emacs window's
    edge is its edge. */
-html.agent-repl-sidebar,
-html.agent-repl-sidebar body {
+html.zettel-sidebar,
+html.zettel-sidebar body {
   margin: 0;
   width: 100%;
   height: 100%;
@@ -17,11 +17,11 @@ html.agent-repl-sidebar body {
   background: var(--sidebar-ground);
 }
 
-html.agent-repl-sidebar body {
+html.zettel-sidebar body {
   display: block;
 }
 
-html.agent-repl-sidebar #ws-sidebar {
+html.zettel-sidebar #ws-sidebar {
   width: 100%;
   height: 100%;
   margin: 0;
@@ -32,13 +32,13 @@ html.agent-repl-sidebar #ws-sidebar {
 /* THE VERSION'S TINT (sidebar/notices.ts): what the sidebar recorded since it
    started, in a subtle shade of the theme's own status colors, mixed most of
    the way into the rail's ground as the untinted version is. */
-html.agent-repl-sidebar #ws-sidebar .sb-version.notices-ok {
+html.zettel-sidebar #ws-sidebar .sb-version.notices-ok {
   color: color-mix(in srgb, var(--ok) 45%, var(--sidebar-base));
 }
-html.agent-repl-sidebar #ws-sidebar .sb-version.notices-warn {
+html.zettel-sidebar #ws-sidebar .sb-version.notices-warn {
   color: color-mix(in srgb, var(--async) 55%, var(--sidebar-base));
 }
-html.agent-repl-sidebar #ws-sidebar .sb-version.notices-error {
+html.zettel-sidebar #ws-sidebar .sb-version.notices-error {
   color: color-mix(in srgb, var(--err) 55%, var(--sidebar-base));
 }
 
@@ -46,8 +46,8 @@ html.agent-repl-sidebar #ws-sidebar .sb-version.notices-error {
    FEED, by the shown page (host/sidebar-popups.ts): this window ends at the feed's
    edge, so the rail's own copy stays undrawn and only hands its contents
    over. */
-html.agent-repl-sidebar #ws-sidebar .ws.open > .detail,
-html.agent-repl-sidebar #ws-sidebar .detail.sb-memory.open,
-html.agent-repl-sidebar #ws-sidebar .ws > .sb-menu {
+html.zettel-sidebar #ws-sidebar .ws.open > .detail,
+html.zettel-sidebar #ws-sidebar .detail.sb-memory.open,
+html.zettel-sidebar #ws-sidebar .ws > .sb-menu {
   display: none;
 }

@@ -8,14 +8,14 @@
 // component file: nothing here describes a card, a row or a cell. Surfaces
 // embed the evidence in their own resolved props and render it their own way.
 //
-// WHY IT IS frontend.v1 AND NOT agentrepl.v1. This vocabulary used to live in
-// `agentrepl/v1/shared.proto` and serve two jobs at once: the account a command
+// WHY IT IS frontend.v1 AND NOT zettel.v1. This vocabulary used to live in
+// `zettel/v1/shared.proto` and serve two jobs at once: the account a command
 // refusal carried back, and the account a spontaneous failure was drawn from.
-// Serving both meant `frontend/v1/feed.proto` had to IMPORT `agentrepl/v1` so
+// Serving both meant `frontend/v1/feed.proto` had to IMPORT `zettel/v1` so
 // that FailureCardView could name a kind — a MODEL package importing a BOUNDARY
 // package, backwards under the ownership scheme in
 // DESIGN-protobuf-surfaces.md. The two jobs are now two vocabularies. What
-// ANSWERS a call is an arm of that call's own `<Method>Error` in agentrepl.v1.
+// ANSWERS a call is an arm of that call's own `<Method>Error` in zettel.v1.
 // What HAPPENS ON ITS OWN — a session dying mid-turn, a rate limit, a shim
 // crash — is not an answer to anything, arrives on the push stream, and is
 // named here.
@@ -25,8 +25,8 @@
 // that terminated, a conversation that would not resume, a machinery failure
 // nothing could classify. Nothing is duplicated for them: there is ONE
 // SessionResumeFailure on the wire, named by a drawn arm below and by a called
-// arm in agentrepl.v1, and the ARM is what says whether this instance is an
-// answer or an event. agentrepl.v1 may import frontend.v1; the reverse is the
+// arm in zettel.v1, and the ARM is what says whether this instance is an
+// answer or an event. zettel.v1 may import frontend.v1; the reverse is the
 // import this file exists to remove.
 //
 // WHY KINDS AND NOT A CLASS PLUS A STRING. A failure is a CONDITION, and a
@@ -37,7 +37,7 @@
 // every producer packs differently and every consumer parses differently.
 //
 // THE MACHINERY/VENDOR DISTINCTION IS CARRIED BY THE ARM, not by a second
-// field. Every kind belongs to exactly one side — agent-repl's own machinery
+// field. Every kind belongs to exactly one side — Zettel's own machinery
 // failing, or the vendor refusing or concluding the work — and each arm's
 // comment states its side and the workspace color that side resolves to. A
 // separate class field would be a fact derivable from the arm, which is a fact
@@ -55,7 +55,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file frontend/v1/failure.proto.
  */
 export const file_frontend_v1_failure: GenFile = /*@__PURE__*/
-  fileDesc("Chlmcm9udGVuZC92MS9mYWlsdXJlLnByb3RvEgtmcm9udGVuZC52MSJhChRWZW5kb3JGYWlsdXJlQ29udGV4dBIZChFjbGF1ZGVfc2Vzc2lvbl9pZBgBIAEoCRIWCg5hcGlfcmVxdWVzdF9pZBgCIAEoCRIWCg5hcGlfbWVzc2FnZV9pZBgDIAEoCSLmCQoLRmFpbHVyZUtpbmQSSAoVc2hpbV92ZXJzaW9uX21pc21hdGNoGAEgASgLMicuZnJvbnRlbmQudjEuRmFpbHVyZVNoaW1WZXJzaW9uTWlzbWF0Y2hIABJEChNzaGltX3NlcV9yZWdyZXNzaW9uGAIgASgLMiUuZnJvbnRlbmQudjEuRmFpbHVyZVNoaW1TZXFSZWdyZXNzaW9uSAASOQoNc2hpbV9kZWdyYWRlZBgDIAEoCzIgLmZyb250ZW5kLnYxLkZhaWx1cmVTaGltRGVncmFkZWRIABJPChlzaGltX3N0b3JlX3dyaXRlX3JlamVjdGVkGAQgASgLMiouZnJvbnRlbmQudjEuRmFpbHVyZVNoaW1TdG9yZVdyaXRlUmVqZWN0ZWRIABI9Cg9zZXNzaW9uX2RlbGV0ZWQYBSABKAsyIi5mcm9udGVuZC52MS5GYWlsdXJlU2Vzc2lvbkRlbGV0ZWRIABJDChJzZXNzaW9uX3N1cGVyc2VkZWQYBiABKAsyJS5mcm9udGVuZC52MS5GYWlsdXJlU2Vzc2lvblN1cGVyc2VkZWRIABJAChFzZXNzaW9uX3NoaW1fZGllZBgHIAEoCzIjLmZyb250ZW5kLnYxLkZhaWx1cmVTZXNzaW9uU2hpbURpZWRIABJGChRzZXNzaW9uX3N0YXJ0X2ZhaWxlZBgIIAEoCzImLmZyb250ZW5kLnYxLkZhaWx1cmVTZXNzaW9uU3RhcnRGYWlsZWRIABJIChVzZXNzaW9uX3Jlc3VtZV9mYWlsZWQYCSABKAsyJy5mcm9udGVuZC52MS5GYWlsdXJlU2Vzc2lvblJlc3VtZUZhaWxlZEgAElIKGnNlc3Npb25fZW5kZWRfdW5jbGFzc2lmaWVkGAogASgLMiwuZnJvbnRlbmQudjEuRmFpbHVyZVNlc3Npb25FbmRlZFVuY2xhc3NpZmllZEgAEkkKFWludGVybmFsX3VuY2xhc3NpZmllZBgLIAEoCzIoLmZyb250ZW5kLnYxLkZhaWx1cmVJbnRlcm5hbFVuY2xhc3NpZmllZEgAEkMKEmRhZW1vbl91bnJlYWNoYWJsZRgMIAEoCzIlLmZyb250ZW5kLnYxLkZhaWx1cmVEYWVtb25VbnJlYWNoYWJsZUgAEjsKDndvcmtzcGFjZV9nb25lGA0gASgLMiEuZnJvbnRlbmQudjEuRmFpbHVyZVdvcmtzcGFjZUdvbmVIABI1Cgtib290X2ZhaWxlZBgOIAEoCzIeLmZyb250ZW5kLnYxLkZhaWx1cmVCb290RmFpbGVkSAASRgoUY29udHJvbF9wbGFuZV9mYWlsZWQYDyABKAsyJi5mcm9udGVuZC52MS5GYWlsdXJlQ29udHJvbFBsYW5lRmFpbGVkSAASQQoRZnJhbWVfdW5kZWNvZGFibGUYECABKAsyJC5mcm9udGVuZC52MS5GYWlsdXJlRnJhbWVVbmRlY29kYWJsZUgAEjcKDHN0YWxlX2J1bmRsZRgRIAEoCzIfLmZyb250ZW5kLnYxLkZhaWx1cmVTdGFsZUJ1bmRsZUgAEj8KEGZyYW1lX3VuZHJhd2FibGUYEiABKAsyIy5mcm9udGVuZC52MS5GYWlsdXJlRnJhbWVVbmRyYXdhYmxlSABCBgoEa2luZCJKChpGYWlsdXJlU2hpbVZlcnNpb25NaXNtYXRjaBIUCgxzaGltX3ZlcnNpb24YASABKAkSFgoOZGFlbW9uX3ZlcnNpb24YAiABKAkiPgoYRmFpbHVyZVNoaW1TZXFSZWdyZXNzaW9uEgsKA3NlcRgBIAEoBBIVCg1sYXN0X3NlZW5fc2VxGAIgASgEIigKE0ZhaWx1cmVTaGltRGVncmFkZWQSEQoJY29tcG9uZW50GAEgASgJIlkKHUZhaWx1cmVTaGltU3RvcmVXcml0ZVJlamVjdGVkEhEKCWNvbXBvbmVudBgBIAEoCRIOCgZyZWFzb24YAiABKAkSFQoNZHJvcHBlZF9jb3VudBgDIAEoAyJPChdGYWlsdXJlUXVlcnlUZXJtaW5hdGlvbhI0CgZkZXRhaWwYASABKAsyJC5mcm9udGVuZC52MS5RdWVyeVRlcm1pbmF0aW9uRmFpbHVyZSIXChVGYWlsdXJlU2Vzc2lvbkRlbGV0ZWQiGgoYRmFpbHVyZVNlc3Npb25TdXBlcnNlZGVkIhgKFkZhaWx1cmVTZXNzaW9uU2hpbURpZWQiKgoZRmFpbHVyZVNlc3Npb25TdGFydEZhaWxlZBINCgVjYXVzZRgBIAEoCSJPChpGYWlsdXJlU2Vzc2lvblJlc3VtZUZhaWxlZBIxCgZkZXRhaWwYASABKAsyIS5mcm9udGVuZC52MS5TZXNzaW9uUmVzdW1lRmFpbHVyZSI1Ch9GYWlsdXJlU2Vzc2lvbkVuZGVkVW5jbGFzc2lmaWVkEhIKCnJhd19yZWFzb24YASABKAkiaQodRmFpbHVyZUhpc3RvcnlSZXBsYXlUcnVuY2F0ZWQSEAoIZnJvbV9zZXEYASABKAQSEwoLc3RvcF9hdF9zZXEYAiABKAQSEQoJZGVsaXZlcmVkGAMgASgDEg4KBnJlYXNvbhgEIAEoCSIwCh5GYWlsdXJlS2VlcEFsaXZlV2luZG93VW5jbG9zZWQSDgoGcmVhc29uGAEgASgJIjAKHkZhaWx1cmVLZWVwQWxpdmVXaW5kb3dJbnZlcnRlZBIOCgZyZWFzb24YASABKAkiOgoZRmFpbHVyZUNvbXBhY3Rpb25Db2xkUmVhZBIdChV1bmNhY2hlZF9pbnB1dF90b2tlbnMYASABKAMiJQoTRmFpbHVyZVR1cm5VbmRyaXZlbhIOCgZyZWFzb24YASABKAkiLAobRmFpbHVyZUludGVybmFsVW5jbGFzc2lmaWVkEg0KBWNhdXNlGAEgASgJIk0KGEZhaWx1cmVWZW5kb3JOZXR3b3JrRG93bhIxCgZ2ZW5kb3IYASABKAsyIS5mcm9udGVuZC52MS5WZW5kb3JGYWlsdXJlQ29udGV4dCJKChVGYWlsdXJlVmVuZG9yTWF4VHVybnMSMQoGdmVuZG9yGAEgASgLMiEuZnJvbnRlbmQudjEuVmVuZG9yRmFpbHVyZUNvbnRleHQiSwoWRmFpbHVyZVZlbmRvck1heEJ1ZGdldBIxCgZ2ZW5kb3IYASABKAsyIS5mcm9udGVuZC52MS5WZW5kb3JGYWlsdXJlQ29udGV4dCJQChtGYWlsdXJlVmVuZG9yRXhlY3V0aW9uRXJyb3ISMQoGdmVuZG9yGAEgASgLMiEuZnJvbnRlbmQudjEuVmVuZG9yRmFpbHVyZUNvbnRleHQiYQoXRmFpbHVyZVZlbmRvclR1cm5GYWlsZWQSMQoGdmVuZG9yGAEgASgLMiEuZnJvbnRlbmQudjEuVmVuZG9yRmFpbHVyZUNvbnRleHQSEwoLc3RvcF9yZWFzb24YAiABKAkiRAoYRmFpbHVyZURhZW1vblVucmVhY2hhYmxlEhIKCmNsb3NlX2NvZGUYASABKAUSFAoMY2xvc2VfcmVhc29uGAIgASgJIhYKFEZhaWx1cmVXb3Jrc3BhY2VHb25lIiIKEUZhaWx1cmVCb290RmFpbGVkEg0KBWNhdXNlGAEgASgJIjgKGUZhaWx1cmVDb250cm9sUGxhbmVGYWlsZWQSDAoEd2hhdBgBIAEoCRINCgVjYXVzZRgCIAEoCSI8ChdGYWlsdXJlRnJhbWVVbmRlY29kYWJsZRINCgVjYXVzZRgBIAEoCRISCgpmcmFtZV9oZWFkGAIgASgJIjcKFkZhaWx1cmVGcmFtZVVuZHJhd2FibGUSDgoGc3RyZWFtGAEgASgJEg0KBWNhdXNlGAIgASgJIiQKEkZhaWx1cmVTdGFsZUJ1bmRsZRIOCgZkZXRhaWwYASABKAkixQMKF1F1ZXJ5VGVybWluYXRpb25GYWlsdXJlEhkKEXF1ZXJ5X2luc3RhbmNlX2lkGAEgASgJEhsKEXZlbmRvcl9zZXNzaW9uX2lkGAIgASgJSAASZQojdmVuZG9yX3Nlc3Npb25faWRlbnRpdHlfdW5hdmFpbGFibGUYAyABKAsyNi5mcm9udGVuZC52MS5RdWVyeVRlcm1pbmF0aW9uVmVuZG9ySWRlbnRpdHlVbmF2YWlsYWJsZUgAEhYKDm9ic2VydmVkX2F0X21zGAQgASgDEkQKDnVuZXhwZWN0ZWRfZW9mGAUgASgLMiouZnJvbnRlbmQudjEuUXVlcnlUZXJtaW5hdGlvblVuZXhwZWN0ZWRFb2ZIARJIChBpdGVyYXRvcl9mYWlsdXJlGAYgASgLMiwuZnJvbnRlbmQudjEuUXVlcnlUZXJtaW5hdGlvbkl0ZXJhdG9yRmFpbHVyZUgBEkYKD3N0YXJ0dXBfZmFpbHVyZRgHIAEoCzIrLmZyb250ZW5kLnYxLlF1ZXJ5VGVybWluYXRpb25TdGFydHVwRmFpbHVyZUgBQhEKD3ZlbmRvcl9pZGVudGl0eUIICgZyZWFzb24iKwopUXVlcnlUZXJtaW5hdGlvblZlbmRvcklkZW50aXR5VW5hdmFpbGFibGUiHwodUXVlcnlUZXJtaW5hdGlvblVuZXhwZWN0ZWRFb2YiMAofUXVlcnlUZXJtaW5hdGlvbkl0ZXJhdG9yRmFpbHVyZRINCgVjYXVzZRgBIAEoCSIvCh5RdWVyeVRlcm1pbmF0aW9uU3RhcnR1cEZhaWx1cmUSDQoFY2F1c2UYASABKAkiyAQKFFNlc3Npb25SZXN1bWVGYWlsdXJlEhkKEWNsYXVkZV9zZXNzaW9uX2lkGAEgASgJEgsKA2N3ZBgCIAEoCRISCgpjb25maWdfZGlyGAMgASgJEhsKE3Jlc29sdmVkX2NvbmZpZ19kaXIYBCABKAkSOQoGY3JlYXRlGAUgASgLMicuZnJvbnRlbmQudjEuU2Vzc2lvblJlc3VtZUZhaWx1cmVDcmVhdGVIABJOChFhdXRvbWF0aWNfcmVzdG9yZRgGIAEoCzIxLmZyb250ZW5kLnYxLlNlc3Npb25SZXN1bWVGYWlsdXJlQXV0b21hdGljUmVzdG9yZUgAElgKFnRyYW5zY3JpcHRfdW5hdmFpbGFibGUYByABKAsyNi5mcm9udGVuZC52MS5TZXNzaW9uUmVzdW1lRmFpbHVyZVRyYW5zY3JpcHRVbmF2YWlsYWJsZUgBEk4KEWlkZW50aXR5X21pc21hdGNoGAggASgLMjEuZnJvbnRlbmQudjEuU2Vzc2lvblJlc3VtZUZhaWx1cmVJZGVudGl0eU1pc21hdGNoSAESQQoRcXVlcnlfdGVybWluYXRpb24YCSABKAsyJC5mcm9udGVuZC52MS5RdWVyeVRlcm1pbmF0aW9uRmFpbHVyZUgBEksKEGJyaW5nX3VwX2ZhaWx1cmUYCiABKAsyLy5mcm9udGVuZC52MS5TZXNzaW9uUmVzdW1lRmFpbHVyZUJyaW5nVXBGYWlsdXJlSAFCCQoHYXR0ZW1wdEIHCgVjYXVzZSIcChpTZXNzaW9uUmVzdW1lRmFpbHVyZUNyZWF0ZSImCiRTZXNzaW9uUmVzdW1lRmFpbHVyZUF1dG9tYXRpY1Jlc3RvcmUiQwopU2Vzc2lvblJlc3VtZUZhaWx1cmVUcmFuc2NyaXB0VW5hdmFpbGFibGUSFgoOc2VhcmNoZWRfcGF0aHMYASADKAkiTQokU2Vzc2lvblJlc3VtZUZhaWx1cmVJZGVudGl0eU1pc21hdGNoEiUKHXJlcGxhY2VtZW50X2NsYXVkZV9zZXNzaW9uX2lkGAEgASgJIjMKIlNlc3Npb25SZXN1bWVGYWlsdXJlQnJpbmdVcEZhaWx1cmUSDQoFY2F1c2UYASABKAkiIwoORmFpbHVyZUNhcmRSZWYSEQoJY2FyZF91dWlkGAEgASgJQihaJmFnZW50cmVwbC9wcm90by9mcm9udGVuZC92MTtmcm9udGVuZHYxYgZwcm90bzM");
+  fileDesc("Chlmcm9udGVuZC92MS9mYWlsdXJlLnByb3RvEgtmcm9udGVuZC52MSJhChRWZW5kb3JGYWlsdXJlQ29udGV4dBIZChFjbGF1ZGVfc2Vzc2lvbl9pZBgBIAEoCRIWCg5hcGlfcmVxdWVzdF9pZBgCIAEoCRIWCg5hcGlfbWVzc2FnZV9pZBgDIAEoCSLmCQoLRmFpbHVyZUtpbmQSSAoVc2hpbV92ZXJzaW9uX21pc21hdGNoGAEgASgLMicuZnJvbnRlbmQudjEuRmFpbHVyZVNoaW1WZXJzaW9uTWlzbWF0Y2hIABJEChNzaGltX3NlcV9yZWdyZXNzaW9uGAIgASgLMiUuZnJvbnRlbmQudjEuRmFpbHVyZVNoaW1TZXFSZWdyZXNzaW9uSAASOQoNc2hpbV9kZWdyYWRlZBgDIAEoCzIgLmZyb250ZW5kLnYxLkZhaWx1cmVTaGltRGVncmFkZWRIABJPChlzaGltX3N0b3JlX3dyaXRlX3JlamVjdGVkGAQgASgLMiouZnJvbnRlbmQudjEuRmFpbHVyZVNoaW1TdG9yZVdyaXRlUmVqZWN0ZWRIABI9Cg9zZXNzaW9uX2RlbGV0ZWQYBSABKAsyIi5mcm9udGVuZC52MS5GYWlsdXJlU2Vzc2lvbkRlbGV0ZWRIABJDChJzZXNzaW9uX3N1cGVyc2VkZWQYBiABKAsyJS5mcm9udGVuZC52MS5GYWlsdXJlU2Vzc2lvblN1cGVyc2VkZWRIABJAChFzZXNzaW9uX3NoaW1fZGllZBgHIAEoCzIjLmZyb250ZW5kLnYxLkZhaWx1cmVTZXNzaW9uU2hpbURpZWRIABJGChRzZXNzaW9uX3N0YXJ0X2ZhaWxlZBgIIAEoCzImLmZyb250ZW5kLnYxLkZhaWx1cmVTZXNzaW9uU3RhcnRGYWlsZWRIABJIChVzZXNzaW9uX3Jlc3VtZV9mYWlsZWQYCSABKAsyJy5mcm9udGVuZC52MS5GYWlsdXJlU2Vzc2lvblJlc3VtZUZhaWxlZEgAElIKGnNlc3Npb25fZW5kZWRfdW5jbGFzc2lmaWVkGAogASgLMiwuZnJvbnRlbmQudjEuRmFpbHVyZVNlc3Npb25FbmRlZFVuY2xhc3NpZmllZEgAEkkKFWludGVybmFsX3VuY2xhc3NpZmllZBgLIAEoCzIoLmZyb250ZW5kLnYxLkZhaWx1cmVJbnRlcm5hbFVuY2xhc3NpZmllZEgAEkMKEmRhZW1vbl91bnJlYWNoYWJsZRgMIAEoCzIlLmZyb250ZW5kLnYxLkZhaWx1cmVEYWVtb25VbnJlYWNoYWJsZUgAEjsKDndvcmtzcGFjZV9nb25lGA0gASgLMiEuZnJvbnRlbmQudjEuRmFpbHVyZVdvcmtzcGFjZUdvbmVIABI1Cgtib290X2ZhaWxlZBgOIAEoCzIeLmZyb250ZW5kLnYxLkZhaWx1cmVCb290RmFpbGVkSAASRgoUY29udHJvbF9wbGFuZV9mYWlsZWQYDyABKAsyJi5mcm9udGVuZC52MS5GYWlsdXJlQ29udHJvbFBsYW5lRmFpbGVkSAASQQoRZnJhbWVfdW5kZWNvZGFibGUYECABKAsyJC5mcm9udGVuZC52MS5GYWlsdXJlRnJhbWVVbmRlY29kYWJsZUgAEjcKDHN0YWxlX2J1bmRsZRgRIAEoCzIfLmZyb250ZW5kLnYxLkZhaWx1cmVTdGFsZUJ1bmRsZUgAEj8KEGZyYW1lX3VuZHJhd2FibGUYEiABKAsyIy5mcm9udGVuZC52MS5GYWlsdXJlRnJhbWVVbmRyYXdhYmxlSABCBgoEa2luZCJKChpGYWlsdXJlU2hpbVZlcnNpb25NaXNtYXRjaBIUCgxzaGltX3ZlcnNpb24YASABKAkSFgoOZGFlbW9uX3ZlcnNpb24YAiABKAkiPgoYRmFpbHVyZVNoaW1TZXFSZWdyZXNzaW9uEgsKA3NlcRgBIAEoBBIVCg1sYXN0X3NlZW5fc2VxGAIgASgEIigKE0ZhaWx1cmVTaGltRGVncmFkZWQSEQoJY29tcG9uZW50GAEgASgJIlkKHUZhaWx1cmVTaGltU3RvcmVXcml0ZVJlamVjdGVkEhEKCWNvbXBvbmVudBgBIAEoCRIOCgZyZWFzb24YAiABKAkSFQoNZHJvcHBlZF9jb3VudBgDIAEoAyJPChdGYWlsdXJlUXVlcnlUZXJtaW5hdGlvbhI0CgZkZXRhaWwYASABKAsyJC5mcm9udGVuZC52MS5RdWVyeVRlcm1pbmF0aW9uRmFpbHVyZSIXChVGYWlsdXJlU2Vzc2lvbkRlbGV0ZWQiGgoYRmFpbHVyZVNlc3Npb25TdXBlcnNlZGVkIhgKFkZhaWx1cmVTZXNzaW9uU2hpbURpZWQiKgoZRmFpbHVyZVNlc3Npb25TdGFydEZhaWxlZBINCgVjYXVzZRgBIAEoCSJPChpGYWlsdXJlU2Vzc2lvblJlc3VtZUZhaWxlZBIxCgZkZXRhaWwYASABKAsyIS5mcm9udGVuZC52MS5TZXNzaW9uUmVzdW1lRmFpbHVyZSI1Ch9GYWlsdXJlU2Vzc2lvbkVuZGVkVW5jbGFzc2lmaWVkEhIKCnJhd19yZWFzb24YASABKAkiaQodRmFpbHVyZUhpc3RvcnlSZXBsYXlUcnVuY2F0ZWQSEAoIZnJvbV9zZXEYASABKAQSEwoLc3RvcF9hdF9zZXEYAiABKAQSEQoJZGVsaXZlcmVkGAMgASgDEg4KBnJlYXNvbhgEIAEoCSIwCh5GYWlsdXJlS2VlcEFsaXZlV2luZG93VW5jbG9zZWQSDgoGcmVhc29uGAEgASgJIjAKHkZhaWx1cmVLZWVwQWxpdmVXaW5kb3dJbnZlcnRlZBIOCgZyZWFzb24YASABKAkiOgoZRmFpbHVyZUNvbXBhY3Rpb25Db2xkUmVhZBIdChV1bmNhY2hlZF9pbnB1dF90b2tlbnMYASABKAMiJQoTRmFpbHVyZVR1cm5VbmRyaXZlbhIOCgZyZWFzb24YASABKAkiLAobRmFpbHVyZUludGVybmFsVW5jbGFzc2lmaWVkEg0KBWNhdXNlGAEgASgJIk0KGEZhaWx1cmVWZW5kb3JOZXR3b3JrRG93bhIxCgZ2ZW5kb3IYASABKAsyIS5mcm9udGVuZC52MS5WZW5kb3JGYWlsdXJlQ29udGV4dCJKChVGYWlsdXJlVmVuZG9yTWF4VHVybnMSMQoGdmVuZG9yGAEgASgLMiEuZnJvbnRlbmQudjEuVmVuZG9yRmFpbHVyZUNvbnRleHQiSwoWRmFpbHVyZVZlbmRvck1heEJ1ZGdldBIxCgZ2ZW5kb3IYASABKAsyIS5mcm9udGVuZC52MS5WZW5kb3JGYWlsdXJlQ29udGV4dCJQChtGYWlsdXJlVmVuZG9yRXhlY3V0aW9uRXJyb3ISMQoGdmVuZG9yGAEgASgLMiEuZnJvbnRlbmQudjEuVmVuZG9yRmFpbHVyZUNvbnRleHQiYQoXRmFpbHVyZVZlbmRvclR1cm5GYWlsZWQSMQoGdmVuZG9yGAEgASgLMiEuZnJvbnRlbmQudjEuVmVuZG9yRmFpbHVyZUNvbnRleHQSEwoLc3RvcF9yZWFzb24YAiABKAkiRAoYRmFpbHVyZURhZW1vblVucmVhY2hhYmxlEhIKCmNsb3NlX2NvZGUYASABKAUSFAoMY2xvc2VfcmVhc29uGAIgASgJIhYKFEZhaWx1cmVXb3Jrc3BhY2VHb25lIiIKEUZhaWx1cmVCb290RmFpbGVkEg0KBWNhdXNlGAEgASgJIjgKGUZhaWx1cmVDb250cm9sUGxhbmVGYWlsZWQSDAoEd2hhdBgBIAEoCRINCgVjYXVzZRgCIAEoCSI8ChdGYWlsdXJlRnJhbWVVbmRlY29kYWJsZRINCgVjYXVzZRgBIAEoCRISCgpmcmFtZV9oZWFkGAIgASgJIjcKFkZhaWx1cmVGcmFtZVVuZHJhd2FibGUSDgoGc3RyZWFtGAEgASgJEg0KBWNhdXNlGAIgASgJIiQKEkZhaWx1cmVTdGFsZUJ1bmRsZRIOCgZkZXRhaWwYASABKAkixQMKF1F1ZXJ5VGVybWluYXRpb25GYWlsdXJlEhkKEXF1ZXJ5X2luc3RhbmNlX2lkGAEgASgJEhsKEXZlbmRvcl9zZXNzaW9uX2lkGAIgASgJSAASZQojdmVuZG9yX3Nlc3Npb25faWRlbnRpdHlfdW5hdmFpbGFibGUYAyABKAsyNi5mcm9udGVuZC52MS5RdWVyeVRlcm1pbmF0aW9uVmVuZG9ySWRlbnRpdHlVbmF2YWlsYWJsZUgAEhYKDm9ic2VydmVkX2F0X21zGAQgASgDEkQKDnVuZXhwZWN0ZWRfZW9mGAUgASgLMiouZnJvbnRlbmQudjEuUXVlcnlUZXJtaW5hdGlvblVuZXhwZWN0ZWRFb2ZIARJIChBpdGVyYXRvcl9mYWlsdXJlGAYgASgLMiwuZnJvbnRlbmQudjEuUXVlcnlUZXJtaW5hdGlvbkl0ZXJhdG9yRmFpbHVyZUgBEkYKD3N0YXJ0dXBfZmFpbHVyZRgHIAEoCzIrLmZyb250ZW5kLnYxLlF1ZXJ5VGVybWluYXRpb25TdGFydHVwRmFpbHVyZUgBQhEKD3ZlbmRvcl9pZGVudGl0eUIICgZyZWFzb24iKwopUXVlcnlUZXJtaW5hdGlvblZlbmRvcklkZW50aXR5VW5hdmFpbGFibGUiHwodUXVlcnlUZXJtaW5hdGlvblVuZXhwZWN0ZWRFb2YiMAofUXVlcnlUZXJtaW5hdGlvbkl0ZXJhdG9yRmFpbHVyZRINCgVjYXVzZRgBIAEoCSIvCh5RdWVyeVRlcm1pbmF0aW9uU3RhcnR1cEZhaWx1cmUSDQoFY2F1c2UYASABKAkiyAQKFFNlc3Npb25SZXN1bWVGYWlsdXJlEhkKEWNsYXVkZV9zZXNzaW9uX2lkGAEgASgJEgsKA2N3ZBgCIAEoCRISCgpjb25maWdfZGlyGAMgASgJEhsKE3Jlc29sdmVkX2NvbmZpZ19kaXIYBCABKAkSOQoGY3JlYXRlGAUgASgLMicuZnJvbnRlbmQudjEuU2Vzc2lvblJlc3VtZUZhaWx1cmVDcmVhdGVIABJOChFhdXRvbWF0aWNfcmVzdG9yZRgGIAEoCzIxLmZyb250ZW5kLnYxLlNlc3Npb25SZXN1bWVGYWlsdXJlQXV0b21hdGljUmVzdG9yZUgAElgKFnRyYW5zY3JpcHRfdW5hdmFpbGFibGUYByABKAsyNi5mcm9udGVuZC52MS5TZXNzaW9uUmVzdW1lRmFpbHVyZVRyYW5zY3JpcHRVbmF2YWlsYWJsZUgBEk4KEWlkZW50aXR5X21pc21hdGNoGAggASgLMjEuZnJvbnRlbmQudjEuU2Vzc2lvblJlc3VtZUZhaWx1cmVJZGVudGl0eU1pc21hdGNoSAESQQoRcXVlcnlfdGVybWluYXRpb24YCSABKAsyJC5mcm9udGVuZC52MS5RdWVyeVRlcm1pbmF0aW9uRmFpbHVyZUgBEksKEGJyaW5nX3VwX2ZhaWx1cmUYCiABKAsyLy5mcm9udGVuZC52MS5TZXNzaW9uUmVzdW1lRmFpbHVyZUJyaW5nVXBGYWlsdXJlSAFCCQoHYXR0ZW1wdEIHCgVjYXVzZSIcChpTZXNzaW9uUmVzdW1lRmFpbHVyZUNyZWF0ZSImCiRTZXNzaW9uUmVzdW1lRmFpbHVyZUF1dG9tYXRpY1Jlc3RvcmUiQwopU2Vzc2lvblJlc3VtZUZhaWx1cmVUcmFuc2NyaXB0VW5hdmFpbGFibGUSFgoOc2VhcmNoZWRfcGF0aHMYASADKAkiTQokU2Vzc2lvblJlc3VtZUZhaWx1cmVJZGVudGl0eU1pc21hdGNoEiUKHXJlcGxhY2VtZW50X2NsYXVkZV9zZXNzaW9uX2lkGAEgASgJIjMKIlNlc3Npb25SZXN1bWVGYWlsdXJlQnJpbmdVcEZhaWx1cmUSDQoFY2F1c2UYASABKAkiIwoORmFpbHVyZUNhcmRSZWYSEQoJY2FyZF91dWlkGAEgASgJQiVaI3pldHRlbC9wcm90by9mcm9udGVuZC92MTtmcm9udGVuZHYxYgZwcm90bzM");
 
 /**
  * The vendor conversation and request a vendor-side failure pertains to.
@@ -105,7 +105,7 @@ export const VendorFailureContextSchema: GenMessage<VendorFailureContext> = /*@_
  *
  * EVERY ARM HERE IS AN EVENT, NEVER AN ANSWER, AND NEVER A ROW. A failure that
  * answers a request travels in that request's own
- * `agentrepl.v1.<Method>Response.error`. A failure that CORRELATES TO A FEED
+ * `zettel.v1.<Method>Response.error`. A failure that CORRELATES TO A FEED
  * ENTRY — a response that never settled, a tool that failed, a bubble that was
  * lost, a merge that did not land, a page that could not be completed — is
  * that entry's OWN `error` arm in feed.proto, which imports the evidence
@@ -115,7 +115,7 @@ export const VendorFailureContextSchema: GenMessage<VendorFailureContext> = /*@_
  * HERE is the residue that is inherently entry-less: the session dying, the
  * shim degrading, the daemon's own unclassifiable fault, the client's own
  * machinery. None of it is a conversation fact; it is footer/topbar/gate state,
- * and the arms exist so agentrepl.v1 error responses and the host surface can
+ * and the arms exist so zettel.v1 error responses and the host surface can
  * name them.
  *
  * TWO PRODUCERS. The daemon mints the machinery arms — it is the only thing
@@ -132,7 +132,7 @@ export type FailureKind = Message<"frontend.v1.FailureKind"> & {
    */
   kind: {
     /**
-     * ---- MACHINERY failures: agent-repl's own plumbing did not work. Nothing about
+     * ---- MACHINERY failures: Zettel's own plumbing did not work. Nothing about
      * the account is implicated and no amount of waiting or re-authenticating
      * helps. This side of the vocabulary resolves the workspace BLUE. ----
      * The agent process speaks a different protocol version than the daemon.
@@ -215,7 +215,7 @@ export type FailureKind = Message<"frontend.v1.FailureKind"> & {
     case: "sessionEndedUnclassified";
   } | {
     /**
-     * Agent-repl's own machinery failed in a way it could not classify.
+     * Zettel's own machinery failed in a way it could not classify.
      *
      * @generated from field: frontend.v1.FailureInternalUnclassified internal_unclassified = 11;
      */
@@ -674,12 +674,12 @@ export const FailureTurnUndrivenSchema: GenMessage<FailureTurnUndriven> = /*@__P
   messageDesc(file_frontend_v1_failure, 17);
 
 /**
- * Agent-repl's own machinery failed in a way it could not classify. Stated as unclassified rather than filed under a neighbouring kind, because a wrong name is worse than an honest absence.
+ * Zettel's own machinery failed in a way it could not classify. Stated as unclassified rather than filed under a neighbouring kind, because a wrong name is worse than an honest absence.
  *
  * SHARED EVIDENCE. The daemon runs ONE classifier over both the failure it
  * pushes and the refusal it returns, so an unclassifiable failure is genuinely
  * either. It is declared once here and named by the drawn arm above and by
- * every `agentrepl.v1.<Method>Error`'s unclassified arm; the arm is what says
+ * every `zettel.v1.<Method>Error`'s unclassified arm; the arm is what says
  * which this instance is.
  *
  * Resolves the workspace BLUE.
@@ -1035,7 +1035,7 @@ export const FailureStaleBundleSchema: GenMessage<FailureStaleBundle> = /*@__PUR
  *
  * THE ONLY IDENTITIES ON THIS RECORD ARE ONES A CARD CAN SHOW: the query
  * invocation that died, and the VENDOR conversation it was driving. An
- * agent-repl session identity is deliberately absent — a rendering frontend
+ * Zettel session identity is deliberately absent — a rendering frontend
  * has no vocabulary for one, so it could only carry it, never use it.
  *
  * @generated from message frontend.v1.QueryTerminationFailure
@@ -1196,7 +1196,7 @@ export const QueryTerminationStartupFailureSchema: GenMessage<QueryTerminationSt
  *
  * It names the VENDOR conversation and nothing else, for the same reason
  * QueryTerminationFailure does: the vendor conversation is what the card
- * shows, and an agent-repl session identity is a vocabulary a rendering
+ * shows, and an Zettel session identity is a vocabulary a rendering
  * frontend does not have.
  *
  * SHARED EVIDENCE, and the `attempt` oneof below is exactly why. A `create`
@@ -1251,7 +1251,7 @@ export type SessionResumeFailure = Message<"frontend.v1.SessionResumeFailure"> &
     case: "create";
   } | {
     /**
-     * A durable agent-repl session required shim reconstruction.
+     * A durable Zettel session required shim reconstruction.
      *
      * @generated from field: frontend.v1.SessionResumeFailureAutomaticRestore automatic_restore = 6;
      */
@@ -1307,7 +1307,7 @@ export const SessionResumeFailureSchema: GenMessage<SessionResumeFailure> = /*@_
   messageDesc(file_frontend_v1_failure, 36);
 
 /**
- * Marks a resume failure encountered while creating an agent-repl session.
+ * Marks a resume failure encountered while creating an Zettel session.
  *
  * @generated from message frontend.v1.SessionResumeFailureCreate
  */
@@ -1322,7 +1322,7 @@ export const SessionResumeFailureCreateSchema: GenMessage<SessionResumeFailureCr
   messageDesc(file_frontend_v1_failure, 37);
 
 /**
- * Marks a resume failure encountered while restoring an allocated agent-repl
+ * Marks a resume failure encountered while restoring an allocated Zettel
  * session.
  *
  * @generated from message frontend.v1.SessionResumeFailureAutomaticRestore

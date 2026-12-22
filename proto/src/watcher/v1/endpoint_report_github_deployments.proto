@@ -13,7 +13,7 @@ import "google/protobuf/timestamp.proto";
 import "watcher/v1/pull_request.proto";
 import "watcher/v1/workspace.proto";
 
-option go_package = "agentrepl/proto/watcher/v1;watcherv1";
+option go_package = "zettel/proto/watcher/v1;watcherv1";
 
 // The whole set of owned pull requests standing in a GitHub merge queue.
 message ReportGithubDeploymentsRequest {

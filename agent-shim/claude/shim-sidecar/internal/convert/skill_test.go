@@ -3,7 +3,7 @@ package convert
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // TestSkillAllowancesRideTheAcknowledgement covers where the declared allowances

@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/features"
-	"agent-repld/internal/wsm"
-	shimv1 "agentrepl/proto/shim/v1"
+	"zettel/internal/dlog"
+	"zettel/internal/features"
+	"zettel/internal/wsm"
+	shimv1 "zettel/proto/shim/v1"
 )
 
 // THE SESSION PROFILE: every StartSession names the session it is, an agent's

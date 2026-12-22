@@ -8,7 +8,7 @@ import "github.com/prometheus/client_golang/prometheus"
 const (
 	// ViewRendersSkippedName counts the view renders and publications the
 	// quiet state skipped, by view (sidebar, footer, topbar, feed).
-	ViewRendersSkippedName = "agentrepl_view_renders_skipped_total"
+	ViewRendersSkippedName = "zettel_view_renders_skipped_total"
 )
 
 // quietTelemetry holds the views' series; each update is client_golang's own

@@ -15,17 +15,17 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/shimsocket"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
+	"zettel/internal/ids"
+	"zettel/internal/restarttiming"
+	"zettel/internal/rollout"
+	"zettel/internal/sessionlock"
+	"zettel/internal/shimclient"
+	"zettel/internal/shimsocket"
+	"zettel/internal/wsm"
 )
 
 // TestAdoptsASurvivingShimRatherThanRespawningIt pins the adoption path: a held

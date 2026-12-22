@@ -1,10 +1,10 @@
 package prompthandler
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/sessioncommand"
+	"zettel/internal/promptqueue"
+	"zettel/internal/sessioncommand"
 )
 
 // PanelCommands are the four commands the daemon answers ITSELF with a panel.

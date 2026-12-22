@@ -3,8 +3,8 @@ package desktopnotify
 import (
 	"maps"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 // opClaim is the operation the held banners' records carry: each banner held
@@ -65,7 +65,7 @@ func (n *Notifier) settle(ws ids.WorkspaceID, seq uint64, handed bool, log dlog.
 // a FOCUS GAIN, under the very report that is the gain, so it never asks
 // whether Emacs is focused; and it never asks the platform which banners it
 // still lists, a program run on the path from focus to switch (see
-// agentrepl.v1.ReportEditorFocusRequest). The answer is memory alone.
+// zettel.v1.ReportEditorFocusRequest). The answer is memory alone.
 func (n *Notifier) Claim() Claim {
 	n.heldMu.Lock()
 	held := len(n.held.banners)

@@ -1,8 +1,8 @@
 package workspace
 
 import (
-	"agent-repld/internal/slugrule"
-	"agent-repld/internal/wsm"
+	"zettel/internal/slugrule"
+	"zettel/internal/wsm"
 
 	"fmt"
 	"os"
@@ -10,10 +10,10 @@ import (
 	"regexp"
 	"strings"
 
-	"agent-repld/internal/dirpath"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/refusalarm"
-	"agent-repld/internal/worktreedir"
+	"zettel/internal/dirpath"
+	"zettel/internal/dlog"
+	"zettel/internal/refusalarm"
+	"zettel/internal/worktreedir"
 )
 
 // The naming rule's constants. The rule itself — lowercase, hyphenated, at
@@ -27,7 +27,7 @@ const (
 	UnnamedSlugPrefix = "workspace-"
 	// SlugWordLimit is the "4 words max" the naming briefs state. Raised from
 	// three (owner ruling, 2026-10-11): Haiku answered four-word names often
-	// enough that a create failed both attempts ("agent-repl-emacs-bindings").
+	// enough that a create failed both attempts ("zettel-emacs-bindings").
 	SlugWordLimit = slugrule.WordLimit
 	// SlugMaxLen bounds the slug's length in characters.
 	SlugMaxLen = slugrule.MaxLen
@@ -107,7 +107,7 @@ func ValidateSlug(slug string) error {
 var prefixShape = regexp.MustCompile(`^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$`)
 
 // The rules a supplied name can break, spelled as the
-// agentrepl.v1.CreateWorkspaceInvalidName.rule arms.
+// zettel.v1.CreateWorkspaceInvalidName.rule arms.
 const (
 	// NameRuleSlug is a supplied name whose last component is not a slug.
 	NameRuleSlug = refusalarm.Nested("slug")
@@ -191,8 +191,8 @@ func refuseSuppliedName(log dlog.Logger, rpc, supplied string) error {
 
 // Fields is the breach of SUPPLIED as the invalid_name arm's fields — its
 // `name`, `component` and nested `rule` arm — so a refusal and a read that
-// answers the same breach (agentrepl.v1.ValidateWorkspaceName) fill the wire's
-// agentrepl.v1.CreateWorkspaceInvalidName from one spelling.
+// answers the same breach (zettel.v1.ValidateWorkspaceName) fill the wire's
+// zettel.v1.CreateWorkspaceInvalidName from one spelling.
 func (b *NameBreach) Fields(supplied string) map[string]any {
 	return map[string]any{"name": supplied, "component": b.Component, "rule": b.Rule}
 }

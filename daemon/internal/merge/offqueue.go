@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"time"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	"zettel/logging/logsite"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // This file is the orchestrator's side of a merge OFF ITS QUEUE (owner
@@ -44,63 +44,63 @@ const (
 )
 
 // offQueueCauses maps every cause a request is kept off its queue for onto
-// its arm of agentrepl.v1.MergeQueueStatusOffQueueCause. It is the ONE
+// its arm of zettel.v1.MergeQueueStatusOffQueueCause. It is the ONE
 // mapping, read by the status, the sidebar and the async-name refusal alike.
 // CauseWorkspaceClosed has none: a closed workspace keeps no request.
-var offQueueCauses = map[string]func() *agentreplv1.MergeQueueStatusOffQueueCause{
-	string(CauseUserDrop): func() *agentreplv1.MergeQueueStatusOffQueueCause {
-		return &agentreplv1.MergeQueueStatusOffQueueCause{Cause: &agentreplv1.MergeQueueStatusOffQueueCause_Evicted{Evicted: &agentreplv1.MergeQueueStatusOffQueueCauseEvicted{}}}
+var offQueueCauses = map[string]func() *zettelv1.MergeQueueStatusOffQueueCause{
+	string(CauseUserDrop): func() *zettelv1.MergeQueueStatusOffQueueCause {
+		return &zettelv1.MergeQueueStatusOffQueueCause{Cause: &zettelv1.MergeQueueStatusOffQueueCause_Evicted{Evicted: &zettelv1.MergeQueueStatusOffQueueCauseEvicted{}}}
 	},
-	string(CauseUserDequeue): func() *agentreplv1.MergeQueueStatusOffQueueCause {
-		return &agentreplv1.MergeQueueStatusOffQueueCause{Cause: &agentreplv1.MergeQueueStatusOffQueueCause_Dequeued{Dequeued: &agentreplv1.MergeQueueStatusOffQueueCauseDequeued{}}}
+	string(CauseUserDequeue): func() *zettelv1.MergeQueueStatusOffQueueCause {
+		return &zettelv1.MergeQueueStatusOffQueueCause{Cause: &zettelv1.MergeQueueStatusOffQueueCause_Dequeued{Dequeued: &zettelv1.MergeQueueStatusOffQueueCauseDequeued{}}}
 	},
 	// A FORCED FINISH'S DROP READS AS AN EVICTION: the user took the merge off.
 	// Its record goes with the finish, and stands only when the finish then
 	// failed, for the user to requeue.
-	string(CauseForcedFinish): func() *agentreplv1.MergeQueueStatusOffQueueCause {
-		return &agentreplv1.MergeQueueStatusOffQueueCause{Cause: &agentreplv1.MergeQueueStatusOffQueueCause_Evicted{Evicted: &agentreplv1.MergeQueueStatusOffQueueCauseEvicted{}}}
+	string(CauseForcedFinish): func() *zettelv1.MergeQueueStatusOffQueueCause {
+		return &zettelv1.MergeQueueStatusOffQueueCause{Cause: &zettelv1.MergeQueueStatusOffQueueCause_Evicted{Evicted: &zettelv1.MergeQueueStatusOffQueueCauseEvicted{}}}
 	},
 	// A STEP ASIDE FOR A PROMPT READS AS A DEQUEUE: the request left its
 	// line at the workspace's own instance, and the protobuf declares no arm
 	// of its own for it (the store keeps the distinct cause).
-	string(CausePromptStepAside): func() *agentreplv1.MergeQueueStatusOffQueueCause {
-		return &agentreplv1.MergeQueueStatusOffQueueCause{Cause: &agentreplv1.MergeQueueStatusOffQueueCause_Dequeued{Dequeued: &agentreplv1.MergeQueueStatusOffQueueCauseDequeued{}}}
+	string(CausePromptStepAside): func() *zettelv1.MergeQueueStatusOffQueueCause {
+		return &zettelv1.MergeQueueStatusOffQueueCause{Cause: &zettelv1.MergeQueueStatusOffQueueCause_Dequeued{Dequeued: &zettelv1.MergeQueueStatusOffQueueCauseDequeued{}}}
 	},
-	causeFailed: func() *agentreplv1.MergeQueueStatusOffQueueCause {
-		return &agentreplv1.MergeQueueStatusOffQueueCause{Cause: &agentreplv1.MergeQueueStatusOffQueueCause_Failed{Failed: &agentreplv1.MergeQueueStatusOffQueueCauseFailed{}}}
+	causeFailed: func() *zettelv1.MergeQueueStatusOffQueueCause {
+		return &zettelv1.MergeQueueStatusOffQueueCause{Cause: &zettelv1.MergeQueueStatusOffQueueCause_Failed{Failed: &zettelv1.MergeQueueStatusOffQueueCauseFailed{}}}
 	},
-	causeRestartFailed: func() *agentreplv1.MergeQueueStatusOffQueueCause {
-		return &agentreplv1.MergeQueueStatusOffQueueCause{Cause: &agentreplv1.MergeQueueStatusOffQueueCause_RestartFailed{RestartFailed: &agentreplv1.MergeQueueStatusOffQueueCauseRestartFailed{}}}
+	causeRestartFailed: func() *zettelv1.MergeQueueStatusOffQueueCause {
+		return &zettelv1.MergeQueueStatusOffQueueCause{Cause: &zettelv1.MergeQueueStatusOffQueueCause_RestartFailed{RestartFailed: &zettelv1.MergeQueueStatusOffQueueCauseRestartFailed{}}}
 	},
-	string(CauseDaemonShutdown): func() *agentreplv1.MergeQueueStatusOffQueueCause {
-		return &agentreplv1.MergeQueueStatusOffQueueCause{Cause: &agentreplv1.MergeQueueStatusOffQueueCause_DaemonShutdown{DaemonShutdown: &agentreplv1.MergeQueueStatusOffQueueCauseDaemonShutdown{}}}
+	string(CauseDaemonShutdown): func() *zettelv1.MergeQueueStatusOffQueueCause {
+		return &zettelv1.MergeQueueStatusOffQueueCause{Cause: &zettelv1.MergeQueueStatusOffQueueCause_DaemonShutdown{DaemonShutdown: &zettelv1.MergeQueueStatusOffQueueCauseDaemonShutdown{}}}
 	},
 
-	causeFinishFailed: func() *agentreplv1.MergeQueueStatusOffQueueCause {
-		return &agentreplv1.MergeQueueStatusOffQueueCause{Cause: &agentreplv1.MergeQueueStatusOffQueueCause_FinishFailed{FinishFailed: &agentreplv1.MergeQueueStatusOffQueueCauseFinishFailed{}}}
+	causeFinishFailed: func() *zettelv1.MergeQueueStatusOffQueueCause {
+		return &zettelv1.MergeQueueStatusOffQueueCause{Cause: &zettelv1.MergeQueueStatusOffQueueCause_FinishFailed{FinishFailed: &zettelv1.MergeQueueStatusOffQueueCauseFinishFailed{}}}
 	},
 	// A REQUEST THAT FAILED BEFORE IT WAS IN LINE reads as a failure: the
 	// protobuf declares no arm of its own for it (the store keeps the
 	// distinct cause).
-	causeEnqueueFailed: func() *agentreplv1.MergeQueueStatusOffQueueCause {
-		return &agentreplv1.MergeQueueStatusOffQueueCause{Cause: &agentreplv1.MergeQueueStatusOffQueueCause_Failed{Failed: &agentreplv1.MergeQueueStatusOffQueueCauseFailed{}}}
+	causeEnqueueFailed: func() *zettelv1.MergeQueueStatusOffQueueCause {
+		return &zettelv1.MergeQueueStatusOffQueueCause{Cause: &zettelv1.MergeQueueStatusOffQueueCause_Failed{Failed: &zettelv1.MergeQueueStatusOffQueueCauseFailed{}}}
 	},
-	string(CauseAheadDidNotLand): func() *agentreplv1.MergeQueueStatusOffQueueCause {
-		return &agentreplv1.MergeQueueStatusOffQueueCause{Cause: &agentreplv1.MergeQueueStatusOffQueueCause_AheadDidNotLand{AheadDidNotLand: &agentreplv1.MergeQueueStatusOffQueueCauseAheadDidNotLand{}}}
+	string(CauseAheadDidNotLand): func() *zettelv1.MergeQueueStatusOffQueueCause {
+		return &zettelv1.MergeQueueStatusOffQueueCause{Cause: &zettelv1.MergeQueueStatusOffQueueCause_AheadDidNotLand{AheadDidNotLand: &zettelv1.MergeQueueStatusOffQueueCauseAheadDidNotLand{}}}
 	},
-	string(CauseBackloggedAtColdGate): func() *agentreplv1.MergeQueueStatusOffQueueCause {
-		return &agentreplv1.MergeQueueStatusOffQueueCause{Cause: &agentreplv1.MergeQueueStatusOffQueueCause_BackloggedAtColdGate{BackloggedAtColdGate: &agentreplv1.MergeQueueStatusOffQueueCauseBackloggedAtColdGate{}}}
+	string(CauseBackloggedAtColdGate): func() *zettelv1.MergeQueueStatusOffQueueCause {
+		return &zettelv1.MergeQueueStatusOffQueueCause{Cause: &zettelv1.MergeQueueStatusOffQueueCause_BackloggedAtColdGate{BackloggedAtColdGate: &zettelv1.MergeQueueStatusOffQueueCauseBackloggedAtColdGate{}}}
 	},
-	string(CauseAgentGaveUp): func() *agentreplv1.MergeQueueStatusOffQueueCause {
-		return &agentreplv1.MergeQueueStatusOffQueueCause{Cause: &agentreplv1.MergeQueueStatusOffQueueCause_GaveUp{GaveUp: &agentreplv1.MergeQueueStatusOffQueueCauseGaveUp{}}}
+	string(CauseAgentGaveUp): func() *zettelv1.MergeQueueStatusOffQueueCause {
+		return &zettelv1.MergeQueueStatusOffQueueCause{Cause: &zettelv1.MergeQueueStatusOffQueueCause_GaveUp{GaveUp: &zettelv1.MergeQueueStatusOffQueueCauseGaveUp{}}}
 	},
 }
 
-// OffQueueCause answers CAUSE's arm of agentrepl.v1
+// OffQueueCause answers CAUSE's arm of zettel.v1
 // .MergeQueueStatusOffQueueCause. A cause no exit declares is a defect in the
 // exit that wrote it, and panics: the store keeps only causes the queue
 // spells (wsm.leaveQueueInTx).
-func OffQueueCause(cause string) *agentreplv1.MergeQueueStatusOffQueueCause {
+func OffQueueCause(cause string) *zettelv1.MergeQueueStatusOffQueueCause {
 	build, declared := offQueueCauses[cause]
 	if !declared {
 		panic(fmt.Sprintf("merge: a request stands off its queue for the undeclared cause %q", cause))
@@ -383,7 +383,7 @@ func (o *orchestrator) republishOffQueue(ctx context.Context, log dlog.Logger, w
 // stands off its queue for CAUSE: that request is requeued or discarded,
 // never asked for again.
 func mergeOffQueueRefusal(record wsm.Workspace, cause string) *RefusalError {
-	refusal := refuse(ArmMergeOffQueue, record.ID, "the merge left its queue without landing (%s) and its request stands; requeue it with `agent-repld merge-queue requeue %s`, or discard it with `agent-repld merge-queue discard %s` before asking again", cause, record.Name, record.Name)
+	refusal := refuse(ArmMergeOffQueue, record.ID, "the merge left its queue without landing (%s) and its request stands; requeue it with `zettel merge-queue requeue %s`, or discard it with `zettel merge-queue discard %s` before asking again", cause, record.Name, record.Name)
 	refusal.Fields = map[string]any{"cause": OffQueueCause(cause)}
 	return refusal
 }

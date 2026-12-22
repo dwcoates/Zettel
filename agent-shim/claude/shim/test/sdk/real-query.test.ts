@@ -24,10 +24,10 @@ import {
   type VendorChildExit,
 } from "../../src/sdk/real-query.js";
 import { LANDING_REL_PATHS, METAPROMPT_REL_PATH, DOOM_CHECKOUT_REL_PATH, readLandingSection, standingSection, workspaceSection } from "../../src/metaprompt.js";
-import { agentReplHooks } from "../../src/sdk/agent-repl-hooks.js";
+import { zettelHooks } from "../../src/sdk/zettel-hooks.js";
 import { VendorCallsForbiddenError } from "../../src/vendor-guard.js";
 
-/** The servers argument of a test that is not about agent-repl's own MCP server. */
+/** The servers argument of a test that is not about Zettel's own MCP server. */
 const NO_SERVERS = {};
 
 function homeWithMetaprompt(text: string): string {
@@ -59,9 +59,9 @@ function spec(overrides: Partial<RealQuerySpec> = {}): RealQuerySpec {
 }
 
 describe("realQueryOptions", () => {
-  it("hands the session agent-repl's own MCP servers", () => {
+  it("hands the session zettel's own MCP servers", () => {
     // Arrange.
-    const servers = { "agent-repl": { type: "sdk", name: "agent-repl" } } as never;
+    const servers = { "zettel": { type: "sdk", name: "zettel" } } as never;
 
     // Act.
     const options = realQueryOptions(spec(), servers);
@@ -70,12 +70,12 @@ describe("realQueryOptions", () => {
     expect(options.mcpServers).toBe(servers);
   });
 
-  it("pre-allows agent-repl's own board tool so it never raises a permission prompt", () => {
+  it("pre-allows zettel's own board tool so it never raises a permission prompt", () => {
     // Arrange, Act.
     const options = realQueryOptions(spec(), NO_SERVERS);
 
     // Assert.
-    expect(options.allowedTools).toEqual(["mcp__agent-repl__show_chess_board"]);
+    expect(options.allowedTools).toEqual(["mcp__zettel__show_chess_board"]);
   });
 
   it("keeps the claude_code preset so the model can resolve ~, naming the workspace", () => {
@@ -102,7 +102,7 @@ describe("realQueryOptions", () => {
   it.each([
     { name: "a session landing through the queue", landing: "through_queue" as const, settings: undefined },
     { name: "a lead", landing: "lead" as const, settings: undefined },
-    { name: "a session holding the queue bypass mode", landing: "bypassing_queue" as const, settings: { skillOverrides: { "agent-repl-merge-queue": "off" } } },
+    { name: "a session holding the queue bypass mode", landing: "bypassing_queue" as const, settings: { skillOverrides: { "zettel-merge-queue": "off" } } },
   ])("starts $name with the vendor settings it needs", ({ landing, settings }) => {
     // Arrange, Act.
     const options = realQueryOptions(
@@ -130,7 +130,7 @@ describe("realQueryOptions", () => {
     );
 
     // Assert.
-    expect(options.settings).toEqual({ skillOverrides: { "agent-repl-merge-queue": "off" }, autoCompactEnabled: false });
+    expect(options.settings).toEqual({ skillOverrides: { "zettel-merge-queue": "off" }, autoCompactEnabled: false });
   });
 
   it("appends the canonical metaprompt to the preset", () => {
@@ -148,12 +148,12 @@ describe("realQueryOptions", () => {
     });
   });
 
-  it("hooks the vendor's ListAgents and SendMessage so they point at agent-repl's workspaces", () => {
+  it("hooks the vendor's ListAgents and SendMessage so they point at zettel's workspaces", () => {
     // Arrange, Act.
     const options = realQueryOptions(spec(), NO_SERVERS);
 
     // Assert.
-    expect(options.hooks).toEqual(agentReplHooks());
+    expect(options.hooks).toEqual(zettelHooks());
   });
 
   it("loads user, project and local settings so denied.by_policy exists", () => {
@@ -226,7 +226,7 @@ describe("realQueryOptions", () => {
     expect(options.env?.CLAUDE_CONFIG_DIR).toBe("/accounts/secondary");
   });
 
-  it("turns the vendor's own API retries off, so agent-repl owns the cadence", () => {
+  it("turns the vendor's own API retries off, so zettel owns the cadence", () => {
     // Arrange, Act.
     const options = realQueryOptions(spec(), NO_SERVERS);
 
@@ -244,14 +244,14 @@ describe("realQueryOptions", () => {
 
   it("passes the rest of the environment through to the child", () => {
     // Arrange.
-    process.env.AGENT_REPL_REAL_QUERY_PROBE = "kept";
+    process.env.ZETTEL_REAL_QUERY_PROBE = "kept";
 
     // Act.
     const options = realQueryOptions(spec(), NO_SERVERS);
 
     // Assert.
-    expect(options.env?.AGENT_REPL_REAL_QUERY_PROBE).toBe("kept");
-    delete process.env.AGENT_REPL_REAL_QUERY_PROBE;
+    expect(options.env?.ZETTEL_REAL_QUERY_PROBE).toBe("kept");
+    delete process.env.ZETTEL_REAL_QUERY_PROBE;
   });
 
   it("NEVER overrides the agent binary the SDK bundles (R12)", () => {
@@ -341,7 +341,7 @@ describe("realQueryOptions for a chat session", () => {
 
   it("gives a chat no tools, no pre-allowed tools and no MCP servers", () => {
     // Arrange.
-    const servers = { "agent-repl": { type: "sdk", name: "agent-repl" } } as never;
+    const servers = { "zettel": { type: "sdk", name: "zettel" } } as never;
 
     // Act.
     const options = realQueryOptions(chat(), servers);
@@ -579,7 +579,7 @@ describe("createRealQuery", () => {
       },
     }));
     const log = await import("../../src/log.js");
-    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/ws", workspaceId: "00000000000000ff", agentReplSessionId: "real-query-suite" });
+    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/ws", workspaceId: "00000000000000ff", zettelSessionId: "real-query-suite" });
     const mod = await import("../../src/sdk/real-query.js");
     return { createRealQuery: mod.createRealQuery, calls, sites, query };
   }
@@ -627,7 +627,7 @@ describe("createRealQuery", () => {
     expect(records.map((record) => record.context.vendor_session_id)).toEqual(["vendor-resumed-7"]);
   });
 
-  it("hands the live query agent-repl's own MCP server, built from the live SDK, when the profile offers its tool", async () => {
+  it("hands the live query zettel's own MCP server, built from the live SDK, when the profile offers its tool", async () => {
     // Arrange.
     const { createRealQuery, calls } = await withMockedSdk();
     const offering = spec({ profile: { kind: "agent", standing: { kind: "linked_workspace" }, landing: "through_queue", tools: { chessBoard: true } } });
@@ -636,10 +636,10 @@ describe("createRealQuery", () => {
     await createRealQuery(offering, (async function* () {})());
 
     // Assert.
-    expect(calls[0]?.options.mcpServers).toEqual({ "agent-repl": { type: "sdk", name: "agent-repl" } });
+    expect(calls[0]?.options.mcpServers).toEqual({ "zettel": { type: "sdk", name: "zettel" } });
   });
 
-  it("hands the live query no agent-repl MCP server when the profile offers no tool", async () => {
+  it("hands the live query no zettel MCP server when the profile offers no tool", async () => {
     // Arrange.
     const { createRealQuery, calls } = await withMockedSdk();
 
@@ -935,7 +935,7 @@ describe("asQueryLike", () => {
   // The shim's logger is configured once per process, so once for the suite.
   beforeAll(async () => {
     const log = await import("../../src/log.js");
-    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/ws", workspaceId: "00000000000000ff", agentReplSessionId: "real-query-suite" });
+    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/ws", workspaceId: "00000000000000ff", zettelSessionId: "real-query-suite" });
   });
 
   const COMPLETE = {
@@ -1085,7 +1085,7 @@ describe("realInferenceOptions: the headless inference call", () => {
 
 describe("createRealInference", () => {
   it("refuses with the guard's own error naming createRealInference", async () => {
-    // Arrange: AGENT_REPL_FORBID_VENDOR_CALLS=1 is set for every test run.
+    // Arrange: ZETTEL_FORBID_VENDOR_CALLS=1 is set for every test run.
     let raised: unknown;
 
     // Act.

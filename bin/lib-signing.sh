@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# lib-signing.sh — the ONE choice of the identity agent-repl's macOS apps are
+# lib-signing.sh — the ONE choice of the identity Zettel's macOS apps are
 # signed with.
 #
 # An app signed ad hoc is known to macOS by its code's hash, so a permission

@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/resolve/topbar"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/merge"
+	"zettel/internal/resolve/topbar"
+	"zettel/internal/wsm"
 )
 
 // THE PRODUCTION-CHECKS CHIP (topbar productionchecks.go) states the

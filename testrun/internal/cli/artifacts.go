@@ -5,8 +5,8 @@ import "path/filepath"
 // The artifact directories a failing integration or e2e test copies its whole
 // logs into. Named here so every unit of one run shares them.
 const (
-	IntegrationArtifactsEnv = "AGENT_REPL_INTEGRATION_ARTIFACTS"
-	E2EArtifactsEnv         = "AGENT_REPL_E2E_ARTIFACTS"
+	IntegrationArtifactsEnv = "ZETTEL_INTEGRATION_ARTIFACTS"
+	E2EArtifactsEnv         = "ZETTEL_E2E_ARTIFACTS"
 )
 
 // RunArtifactsEnv answers the environment that points every unit's failure

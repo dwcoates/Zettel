@@ -11,7 +11,7 @@
  * through its context, and it watches the roster for the gates it draws. Its
  * own failures are recorded where they are filed (failure/local.ts).
  */
-import { WatchWorkspaceRosterResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_workspace_roster_pb";
+import { WatchWorkspaceRosterResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_roster_pb";
 import type { WorkspaceRoster } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { bootFailed } from "../failure/sink.js";
 import { createLogger } from "../log.js";

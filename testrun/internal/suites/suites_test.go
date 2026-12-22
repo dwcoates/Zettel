@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/cover"
-	"agentrepl/testrun/internal/gotest"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/testtimes"
-	"agentrepl/testrun/roster"
-	"agentrepl/testrun/testenv"
+	"zettel/testrun/internal/cover"
+	"zettel/testrun/internal/gotest"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/roster"
+	"zettel/testrun/testenv"
 )
 
 // assertMentions fails unless err is an error naming every one of want.
@@ -194,8 +194,8 @@ func TestScriptUnitsCarryTheirWidth(t *testing.T) {
 		wantEnv   string
 		wantErr   string
 	}{
-		{name: "an ordinary script is one slot and is told so", slots: 0, wantSlots: 0, wantEnv: "AGENT_REPL_UNIT_SLOTS=1"},
-		{name: "a wide script holds its width and is told it", slots: 4, wantSlots: 4, wantEnv: "AGENT_REPL_UNIT_SLOTS=4"},
+		{name: "an ordinary script is one slot and is told so", slots: 0, wantSlots: 0, wantEnv: "ZETTEL_UNIT_SLOTS=1"},
+		{name: "a wide script holds its width and is told it", slots: 4, wantSlots: 4, wantEnv: "ZETTEL_UNIT_SLOTS=4"},
 		{name: "a negative width is refused", slots: -1, wantErr: "suites: e has a negative width -1"},
 	}
 	for _, tt := range tests {
@@ -470,7 +470,7 @@ func TestTheRealERTRosterMatchesEveryTestFile(t *testing.T) {
 			t.Fatal(err)
 		}
 		if deftest.Match(data) && !onRoster[filepath.Base(f)] {
-			t.Errorf("%s defines tests but lisp/test-agent-repl.el does not load it and no ERT suite's glob matches it", filepath.Base(f))
+			t.Errorf("%s defines tests but lisp/test-zettel.el does not load it and no ERT suite's glob matches it", filepath.Base(f))
 		}
 	}
 }
@@ -741,11 +741,11 @@ func TestGoPkgPrebuildRunsTestMainOnceAfterTheBuild(t *testing.T) {
 
 	// Assert
 	wantScript := "set -euo pipefail\nprepare deps\n" +
-		"AGENT_REPL_TEST_PREBUILD=\"/work/shared\" \"/testrun\" exec-test \"/work/pkg.test\" -test.run '^$'"
+		"ZETTEL_TEST_PREBUILD=\"/work/shared\" \"/testrun\" exec-test \"/work/pkg.test\" -test.run '^$'"
 	if pre.ID != "e2e:.:prebuild" || !reflect.DeepEqual(pre.Argv, []string{"bash", "-c", wantScript}) || !reflect.DeepEqual(pre.Deps, []string{"e2e:build"}) {
 		t.Fatalf("prebuild = %s %q after %v, want %q after e2e:build", pre.ID, pre.Argv, pre.Deps, wantScript)
 	}
-	if p.After != "e2e:.:prebuild" || !reflect.DeepEqual(p.ChunkEnv, []string{"AGENT_REPL_TEST_PREBUILT=/work/shared"}) {
+	if p.After != "e2e:.:prebuild" || !reflect.DeepEqual(p.ChunkEnv, []string{"ZETTEL_TEST_PREBUILT=/work/shared"}) {
 		t.Fatalf("after the prebuild the package's chunks wait on %s with env %v", p.After, p.ChunkEnv)
 	}
 }
@@ -942,7 +942,7 @@ func TestEveryRosterSuiteHasAKnownKind(t *testing.T) {
 func TestEveryItemChunkReadsTheSharedItemLine(t *testing.T) {
 	// Arrange: an ERT chunk and a split-harness chunk, built by their suites.
 	module := t.TempDir()
-	write(t, filepath.Join(module, "lisp", "test-agent-repl.el"),
+	write(t, filepath.Join(module, "lisp", "test-zettel.el"),
 		"(load (expand-file-name \"test-helpers.el\" dir) nil t)\n(load (expand-file-name \"x\" dir) nil t)\n", 0o644)
 	ert, err := ertUnits(Layout{Repo: module, Module: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp"})
 	if err != nil {
@@ -1396,8 +1396,8 @@ func TestTheRosterRunsTheRepositoryHarnesses(t *testing.T) {
 	// the install script or the repository's workspace CLIs.
 	for _, tc := range []struct{ name, path string }{
 		{"install-harness", "/.claude/test-install.sh"},
-		{"workspace-cli-harness", "/bin/test-agent_repl_workspace.sh"},
-		{"workspace-open-cli-harness", "/bin/test-agent_repl_workspace_open.sh"},
+		{"workspace-cli-harness", "/bin/test-zettel_workspace.sh"},
+		{"workspace-open-cli-harness", "/bin/test-zettel_workspace_open.sh"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
@@ -1445,7 +1445,7 @@ func TestEveryChunkKindReadsItsTestTimes(t *testing.T) {
 	// Arrange: one chunk of each kind, built by its suite, and what each
 	// prints for one test.
 	module := t.TempDir()
-	write(t, filepath.Join(module, "lisp", "test-agent-repl.el"),
+	write(t, filepath.Join(module, "lisp", "test-zettel.el"),
 		"(load (expand-file-name \"test-helpers.el\" dir) nil t)\n(load (expand-file-name \"x\" dir) nil t)\n", 0o644)
 	ert, err := ertUnits(Layout{Repo: module, Module: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp"})
 	if err != nil {
@@ -1647,7 +1647,7 @@ func TestERTFilesRunInBatchesAfterTheFakeDaemon(t *testing.T) {
 		t.Fatal(err)
 	}
 	aggregator := "(load (expand-file-name \"test-helpers.el\" dir))\n(load (expand-file-name \"test-a.el\" dir))\n"
-	if err := os.WriteFile(filepath.Join(lisp, "test-agent-repl.el"), []byte(aggregator), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(lisp, "test-zettel.el"), []byte(aggregator), 0o644); err != nil {
 		t.Fatal(err)
 	}
 

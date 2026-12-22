@@ -1,7 +1,7 @@
 package wsm
 
 // This file is the durable half of an ASYNC MERGE'S OWN MERGE ACTIONS
-// (agentrepl.v1.MergeWorkspaceAsync.merge_actions): the before and after
+// (zettel.v1.MergeWorkspaceAsync.merge_actions): the before and after
 // prompts the merge workspace runs. They ride the requester's async request
 // (MergeSource.Actions) until the merge workspace is forked, so a restart
 // between the request and its hand-off loses neither; the hand-off carries

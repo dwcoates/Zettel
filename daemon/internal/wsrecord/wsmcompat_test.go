@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/tempdirs/tempdirstest"
-	"agent-repld/internal/wsm"
-	"agent-repld/internal/wsrecord"
+	"zettel/internal/tempdirs/tempdirstest"
+	"zettel/internal/wsm"
+	"zettel/internal/wsrecord"
 )
 
 // TestTheReaderReadsWhatWsmWrites holds the reader's named columns to the

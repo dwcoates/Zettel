@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 func TestResolveAllNamingResolvesEveryRefInOrder(t *testing.T) {
@@ -16,7 +16,7 @@ func TestResolveAllNamingResolvesEveryRefInOrder(t *testing.T) {
 
 	// Act.
 	subjects, refused, done := s.resolveAllNaming(context.Background(), "MoveWorkspace",
-		&agentreplv1.MoveWorkspaceResponse{}, []*workspacev1.WorkspaceRef{target, ref()})
+		&zettelv1.MoveWorkspaceResponse{}, []*workspacev1.WorkspaceRef{target, ref()})
 
 	// Assert.
 	if done || refused != nil {
@@ -31,7 +31,7 @@ func TestResolveAllNamingAnswersTheFirstRefusalNamingItsRef(t *testing.T) {
 	// Arrange.
 	h, _ := swapHarness(t)
 	s := h.Server.(*server)
-	resp := &agentreplv1.MoveWorkspaceResponse{}
+	resp := &zettelv1.MoveWorkspaceResponse{}
 	missing := &workspacev1.WorkspaceRef{Id: "ws-nope"}
 
 	// Act.

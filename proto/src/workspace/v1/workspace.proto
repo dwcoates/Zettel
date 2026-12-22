@@ -1,6 +1,6 @@
 // workspace.proto — THE WORKSPACE IDENTITY VOCABULARY: the leaf package for
 // facts specific to a workspace that more than one surface shares. Imported
-// by frontend.v1 (join keys on drawn elements) and agentrepl.v1 (request
+// by frontend.v1 (join keys on drawn elements) and zettel.v1 (request
 // addressing) alike; imports nothing.
 //
 // IDENTITIES ARE DAEMON-MINTED ECHO TOKENS. A path has many spellings
@@ -13,7 +13,7 @@ syntax = "proto3";
 
 package workspace.v1;
 
-option go_package = "agentrepl/proto/workspace/v1;workspacev1";
+option go_package = "zettel/proto/workspace/v1;workspacev1";
 
 // A workspace, as the daemon identifies it.
 message WorkspaceRef {

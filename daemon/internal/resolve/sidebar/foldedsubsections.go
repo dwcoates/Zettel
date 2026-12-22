@@ -3,8 +3,8 @@ package sidebar
 import (
 	"slices"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // dropIdleSubsections answers SPACES without the subsection headers a folded

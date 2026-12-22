@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/wsm"
 )
 
 // linkedTree is a repository workspace's linked worktree on disk, with the

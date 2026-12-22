@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-store/internal/logging"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-store/internal/logging"
 )
 
 func TestInvalidfIsErrInvalid(t *testing.T) {

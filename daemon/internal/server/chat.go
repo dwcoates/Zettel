@@ -9,22 +9,22 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	learnv1 "agentrepl/proto/learn/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	learnv1 "zettel/proto/learn/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/chat"
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/replyquote"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/internal/chat"
+	"zettel/internal/ctxend"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/publish"
+	"zettel/internal/replyquote"
+	"zettel/internal/resolve/feed"
+	"zettel/internal/workspace"
+	"zettel/internal/wsm"
 )
 
 // THE CHAT VERBS: a learn chat thread's creation, its view and the gestures
@@ -77,14 +77,14 @@ func threadStart() *learnv1.NodeParent {
 // CreateThread makes a new chat thread and submits its first question.
 func (s *server) CreateThread(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.CreateThreadRequest],
-) (*connect.Response[agentreplv1.CreateThreadResponse], error) {
+	req *connect.Request[zettelv1.CreateThreadRequest],
+) (*connect.Response[zettelv1.CreateThreadResponse], error) {
 	const rpc = "CreateThread"
 	text := req.Msg.GetQuestion().GetText()
 	if strings.TrimSpace(text) == "" {
 		return nil, invalid("question.text", "a thread starts from a question")
 	}
-	resp := &agentreplv1.CreateThreadResponse{}
+	resp := &zettelv1.CreateThreadResponse{}
 	record, err := s.deps.Verbs.CreateThread(ctx, text)
 	if err != nil {
 		return answer(resp, s.answerRefusal(s.log, rpc, resp, err, nil))
@@ -105,7 +105,7 @@ func (s *server) CreateThread(
 		return nil, fail(log, rpc, fmt.Errorf("the new thread %q was created but could not be selected: %w", record.ID, err))
 	}
 	log.Info(rpc, "created a thread, submitted its first question and selected it", dlog.Context{"thread": string(record.ID), "name": record.Name})
-	resp.Result = &agentreplv1.CreateThreadResponse_Success{Success: &agentreplv1.CreateThreadSuccess{Thread: record.Ref()}}
+	resp.Result = &zettelv1.CreateThreadResponse_Success{Success: &zettelv1.CreateThreadSuccess{Thread: record.Ref()}}
 	return connect.NewResponse(resp), nil
 }
 
@@ -113,31 +113,31 @@ func (s *server) CreateThread(
 // the sidebar's new-thread button, since the webapp takes no typed input.
 func (s *server) RequestNewThread(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RequestNewThreadRequest],
-) (*connect.Response[agentreplv1.RequestNewThreadResponse], error) {
+	req *connect.Request[zettelv1.RequestNewThreadRequest],
+) (*connect.Response[zettelv1.RequestNewThreadResponse], error) {
 	const rpc = "RequestNewThread"
-	resp := &agentreplv1.RequestNewThreadResponse{}
-	push := &agentreplv1.WatchDaemonResponse{Push: &agentreplv1.WatchDaemonResponse_NewThreadRequested{
-		NewThreadRequested: &agentreplv1.DaemonNewThreadRequested{},
+	resp := &zettelv1.RequestNewThreadResponse{}
+	push := &zettelv1.WatchDaemonResponse{Push: &zettelv1.WatchDaemonResponse_NewThreadRequested{
+		NewThreadRequested: &zettelv1.DaemonNewThreadRequested{},
 	}}
 	if reached, cerr := s.relayEditorPrompt(rpc, resp, push, "new-thread prompt"); !reached {
 		return answer(resp, cerr)
 	}
-	resp.Result = &agentreplv1.RequestNewThreadResponse_Success{Success: &agentreplv1.RequestNewThreadSuccess{}}
+	resp.Result = &zettelv1.RequestNewThreadResponse_Success{Success: &zettelv1.RequestNewThreadSuccess{}}
 	return connect.NewResponse(resp), nil
 }
 
 // WatchChat serves one thread's chat view.
 func (s *server) WatchChat(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchChatRequest],
-	out *connect.ServerStream[agentreplv1.WatchChatResponse],
+	req *connect.Request[zettelv1.WatchChatRequest],
+	out *connect.ServerStream[zettelv1.WatchChatResponse],
 ) error {
 	return s.watchChat(ctx, req.Msg, out)
 }
 
 // watchChat is the body, written to whatever sink carries it.
-func (s *server) watchChat(ctx context.Context, msg *agentreplv1.WatchChatRequest, out streamSink[agentreplv1.WatchChatResponse]) error {
+func (s *server) watchChat(ctx context.Context, msg *zettelv1.WatchChatRequest, out streamSink[zettelv1.WatchChatResponse]) error {
 	const rpc = "WatchChat"
 	if err := validateWorkspaceRef("thread", msg.GetThread()); err != nil {
 		return err
@@ -165,30 +165,30 @@ func (s *server) watchChat(ctx context.Context, msg *agentreplv1.WatchChatReques
 	// draws (feed.ChatSink.TurnAnswered, recorded idempotently by turn).
 	inflight.Go(func() { s.replayThreadAnswers(ctx, subject) })
 	return serveTopic(s, ctx, rpc, subject.Log, s.deps.Chat.Topic(subject.Record.ID), out,
-		func(view *frontendv1.ChatView) *agentreplv1.WatchChatResponse {
-			return &agentreplv1.WatchChatResponse{View: view}
+		func(view *frontendv1.ChatView) *zettelv1.WatchChatResponse {
+			return &zettelv1.WatchChatResponse{View: view}
 		})
 }
 
 // SwitchChatSibling shows the sibling before or after a shown node.
 func (s *server) SwitchChatSibling(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SwitchChatSiblingRequest],
-) (*connect.Response[agentreplv1.SwitchChatSiblingResponse], error) {
+	req *connect.Request[zettelv1.SwitchChatSiblingRequest],
+) (*connect.Response[zettelv1.SwitchChatSiblingResponse], error) {
 	const rpc = "SwitchChatSibling"
 	if strings.TrimSpace(req.Msg.GetShown().GetId()) == "" {
 		return nil, invalid("shown.id", "the shown node is required")
 	}
 	var way chat.Direction
 	switch req.Msg.GetDirection().GetWay().(type) {
-	case *agentreplv1.SwitchChatSiblingDirection_Previous:
+	case *zettelv1.SwitchChatSiblingDirection_Previous:
 		way = chat.Previous
-	case *agentreplv1.SwitchChatSiblingDirection_Next:
+	case *zettelv1.SwitchChatSiblingDirection_Next:
 		way = chat.Next
 	default:
 		return nil, invalid("direction.way", "a direction is required")
 	}
-	resp := &agentreplv1.SwitchChatSiblingResponse{}
+	resp := &zettelv1.SwitchChatSiblingResponse{}
 	subject, cerr, done := s.threadSubject(ctx, rpc, req.Msg.GetThread(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -196,7 +196,7 @@ func (s *server) SwitchChatSibling(
 	if err := s.deps.Chat.SwitchSibling(ctx, subject.Record.ID, chat.NodeID(req.Msg.GetShown().GetId()), way); err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
-	resp.Result = &agentreplv1.SwitchChatSiblingResponse_Success{Success: &agentreplv1.SwitchChatSiblingSuccess{}}
+	resp.Result = &zettelv1.SwitchChatSiblingResponse_Success{Success: &zettelv1.SwitchChatSiblingSuccess{}}
 	return connect.NewResponse(resp), nil
 }
 
@@ -204,13 +204,13 @@ func (s *server) SwitchChatSibling(
 // reveals it.
 func (s *server) ShowChatNode(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ShowChatNodeRequest],
-) (*connect.Response[agentreplv1.ShowChatNodeResponse], error) {
+	req *connect.Request[zettelv1.ShowChatNodeRequest],
+) (*connect.Response[zettelv1.ShowChatNodeResponse], error) {
 	const rpc = "ShowChatNode"
 	if strings.TrimSpace(req.Msg.GetNode().GetId()) == "" {
 		return nil, invalid("node.id", "the node is required")
 	}
-	resp := &agentreplv1.ShowChatNodeResponse{}
+	resp := &zettelv1.ShowChatNodeResponse{}
 	subject, cerr, done := s.threadSubject(ctx, rpc, req.Msg.GetThread(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -218,15 +218,15 @@ func (s *server) ShowChatNode(
 	if err := s.deps.Chat.Show(ctx, subject.Record.ID, chat.NodeID(req.Msg.GetNode().GetId())); err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
-	resp.Result = &agentreplv1.ShowChatNodeResponse_Success{Success: &agentreplv1.ShowChatNodeSuccess{}}
+	resp.Result = &zettelv1.ShowChatNodeResponse_Success{Success: &zettelv1.ShowChatNodeSuccess{}}
 	return connect.NewResponse(resp), nil
 }
 
 // ReportChatSightings counts one sighting per node that came fully on screen.
 func (s *server) ReportChatSightings(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReportChatSightingsRequest],
-) (*connect.Response[agentreplv1.ReportChatSightingsResponse], error) {
+	req *connect.Request[zettelv1.ReportChatSightingsRequest],
+) (*connect.Response[zettelv1.ReportChatSightingsResponse], error) {
 	const rpc = "ReportChatSightings"
 	if len(req.Msg.GetNodes()) == 0 {
 		return nil, invalid("nodes", "at least one node is required")
@@ -238,7 +238,7 @@ func (s *server) ReportChatSightings(
 		}
 		nodes = append(nodes, chat.NodeID(n.GetId()))
 	}
-	resp := &agentreplv1.ReportChatSightingsResponse{}
+	resp := &zettelv1.ReportChatSightingsResponse{}
 	subject, cerr, done := s.threadSubject(ctx, rpc, req.Msg.GetThread(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -246,19 +246,19 @@ func (s *server) ReportChatSightings(
 	if err := s.deps.Chat.Sightings(ctx, subject.Record.ID, nodes); err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
-	resp.Result = &agentreplv1.ReportChatSightingsResponse_Success{Success: &agentreplv1.ReportChatSightingsSuccess{}}
+	resp.Result = &zettelv1.ReportChatSightingsResponse_Success{Success: &zettelv1.ReportChatSightingsSuccess{}}
 	return connect.NewResponse(resp), nil
 }
 
 // SelectChatText holds the words highlighted in an answer, or clears them.
 func (s *server) SelectChatText(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SelectChatTextRequest],
-) (*connect.Response[agentreplv1.SelectChatTextResponse], error) {
+	req *connect.Request[zettelv1.SelectChatTextRequest],
+) (*connect.Response[zettelv1.SelectChatTextResponse], error) {
 	const rpc = "SelectChatText"
 	var highlight *chat.Highlight
 	switch state := req.Msg.GetSelection().GetState().(type) {
-	case *agentreplv1.SelectChatTextSelection_Highlighted:
+	case *zettelv1.SelectChatTextSelection_Highlighted:
 		if strings.TrimSpace(state.Highlighted.GetNode().GetId()) == "" {
 			return nil, invalid("selection.highlighted.node.id", "the highlighted node is required")
 		}
@@ -266,11 +266,11 @@ func (s *server) SelectChatText(
 			return nil, invalid("selection.highlighted.quote.text", "the highlighted words are required")
 		}
 		highlight = &chat.Highlight{Node: chat.NodeID(state.Highlighted.GetNode().GetId()), Quote: state.Highlighted.GetQuote()}
-	case *agentreplv1.SelectChatTextSelection_Cleared:
+	case *zettelv1.SelectChatTextSelection_Cleared:
 	default:
 		return nil, invalid("selection.state", "a selection is highlighted or cleared")
 	}
-	resp := &agentreplv1.SelectChatTextResponse{}
+	resp := &zettelv1.SelectChatTextResponse{}
 	subject, cerr, done := s.threadSubject(ctx, rpc, req.Msg.GetThread(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -281,7 +281,7 @@ func (s *server) SelectChatText(
 	if highlight != nil {
 		s.chatTextHighlighted(subject.Log, subject.Record.ID)
 	}
-	resp.Result = &agentreplv1.SelectChatTextResponse_Success{Success: &agentreplv1.SelectChatTextSuccess{}}
+	resp.Result = &zettelv1.SelectChatTextResponse_Success{Success: &zettelv1.SelectChatTextSuccess{}}
 	return connect.NewResponse(resp), nil
 }
 
@@ -292,9 +292,9 @@ func (s *server) SelectChatText(
 // a selection made long before (as finalResponseClicked).
 func (s *server) chatTextHighlighted(log dlog.Logger, thread ids.WorkspaceID) {
 	log.Info("SelectChatText", "words were highlighted; asked the host to focus the composer", nil)
-	s.hostEventStream(thread).Emit(&agentreplv1.WatchHostWorkspaceResponse{
-		Push: &agentreplv1.WatchHostWorkspaceResponse_ChatTextHighlighted{
-			ChatTextHighlighted: &agentreplv1.HostWorkspaceChatTextHighlighted{},
+	s.hostEventStream(thread).Emit(&zettelv1.WatchHostWorkspaceResponse{
+		Push: &zettelv1.WatchHostWorkspaceResponse_ChatTextHighlighted{
+			ChatTextHighlighted: &zettelv1.HostWorkspaceChatTextHighlighted{},
 		},
 	})
 }
@@ -306,9 +306,9 @@ func (s *server) chatTextHighlighted(log dlog.Logger, thread ids.WorkspaceID) {
 func (s *server) submitThreadQuestion(
 	ctx context.Context,
 	subject resolved,
-	req *agentreplv1.SubmitPromptRequest,
-	resp *agentreplv1.SubmitPromptResponse,
-) (*connect.Response[agentreplv1.SubmitPromptResponse], error) {
+	req *zettelv1.SubmitPromptRequest,
+	resp *zettelv1.SubmitPromptResponse,
+) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
 	const rpc = "SubmitPrompt"
 	parent, err := s.deps.Chat.Ask(ctx, subject.Record.ID)
 	if err != nil {
@@ -347,8 +347,8 @@ func (s *server) submitThreadQuestion(
 // the roster's `current` moves the editor exactly as a row click does.
 func (s *server) ShowSidebarApp(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ShowSidebarAppRequest],
-) (*connect.Response[agentreplv1.ShowSidebarAppResponse], error) {
+	req *connect.Request[zettelv1.ShowSidebarAppRequest],
+) (*connect.Response[zettelv1.ShowSidebarAppResponse], error) {
 	const rpc = "ShowSidebarApp"
 	var threads bool
 	switch req.Msg.GetApp().GetApp().(type) {
@@ -358,7 +358,7 @@ func (s *server) ShowSidebarApp(
 	default:
 		return nil, invalid("app.app", "an app is required")
 	}
-	resp := &agentreplv1.ShowSidebarAppResponse{}
+	resp := &zettelv1.ShowSidebarAppResponse{}
 	records, err := s.deps.DB.ListWorkspaces(ctx)
 	if err != nil {
 		return nil, fail(s.log, rpc, fmt.Errorf("list the workspaces: %w", err))
@@ -375,7 +375,7 @@ func (s *server) ShowSidebarApp(
 	}
 	s.deps.Banners.Forget("a sidebar app was shown")
 	log.Info(rpc, "showed a sidebar app by selecting its most recent workspace", dlog.Context{"threads": threads})
-	resp.Result = &agentreplv1.ShowSidebarAppResponse_Success{Success: &agentreplv1.ShowSidebarAppSuccess{RosterRevision: s.deps.Sidebar.Revision()}}
+	resp.Result = &zettelv1.ShowSidebarAppResponse_Success{Success: &zettelv1.ShowSidebarAppSuccess{RosterRevision: s.deps.Sidebar.Revision()}}
 	return connect.NewResponse(resp), nil
 }
 
@@ -383,14 +383,14 @@ func (s *server) ShowSidebarApp(
 // each as the roster's thread rows carry it.
 func (s *server) SearchChats(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SearchChatsRequest],
-) (*connect.Response[agentreplv1.SearchChatsResponse], error) {
+	req *connect.Request[zettelv1.SearchChatsRequest],
+) (*connect.Response[zettelv1.SearchChatsResponse], error) {
 	const rpc = "SearchChats"
 	query := req.Msg.GetQuery()
 	if strings.TrimSpace(query) == "" {
 		return nil, invalid("query", "a search needs a word to search for")
 	}
-	resp := &agentreplv1.SearchChatsResponse{}
+	resp := &zettelv1.SearchChatsResponse{}
 	matches, err := s.deps.Chat.Search(ctx, query)
 	if err != nil {
 		s.log.Error(rpc, "learn could not search the chats", dlog.Context{"query": query, "cause": err.Error()})
@@ -408,7 +408,7 @@ func (s *server) SearchChats(
 			threads[r.ID] = r
 		}
 	}
-	success := &agentreplv1.SearchChatsSuccess{}
+	success := &zettelv1.SearchChatsSuccess{}
 	for _, m := range matches {
 		record, ok := threads[ids.WorkspaceID(m.GetThread().GetId())]
 		if !ok {
@@ -417,10 +417,10 @@ func (s *server) SearchChats(
 			s.log.Debug(rpc, "a matching graph belongs to no registered thread; it is not answered", dlog.Context{"thread": m.GetThread().GetId()})
 			continue
 		}
-		success.Matches = append(success.Matches, &agentreplv1.SearchChatsMatch{Thread: record.Ref(), Snippet: m.GetSnippet()})
+		success.Matches = append(success.Matches, &zettelv1.SearchChatsMatch{Thread: record.Ref(), Snippet: m.GetSnippet()})
 	}
 	s.log.Debug(rpc, "searched the chats", dlog.Context{"query": query, "matches": len(success.Matches)})
-	resp.Result = &agentreplv1.SearchChatsResponse_Success{Success: success}
+	resp.Result = &zettelv1.SearchChatsResponse_Success{Success: success}
 	return connect.NewResponse(resp), nil
 }
 

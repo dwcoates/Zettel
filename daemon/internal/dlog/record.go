@@ -1,12 +1,12 @@
 package dlog
 
 import (
-	"agentrepl/logging/logsite"
 	"encoding/json"
 	"fmt"
 	"time"
+	"zettel/logging/logsite"
 
-	"agentrepl/logging"
+	"zettel/logging"
 )
 
 // The runtime names the logging contract allows. The daemon writes its own
@@ -39,11 +39,11 @@ const (
 // identifiers to live in their own fields and never only inside context or
 // message.
 const (
-	KeyWorkspaceDir       = "workspace_dir"
-	KeyWorkspaceID        = "workspace_id"
-	KeyAgentReplSessionID = "agent_repl_session_id"
-	KeyClaudeSessionID    = "claude_session_id"
-	KeyRequestID          = "request_id"
+	KeyWorkspaceDir    = "workspace_dir"
+	KeyWorkspaceID     = "workspace_id"
+	KeyZettelSessionID = "zettel_session_id"
+	KeyClaudeSessionID = "claude_session_id"
+	KeyRequestID       = "request_id"
 )
 
 // KeyUnroutableWorkspace is an ORDINARY context key naming the workspace a
@@ -75,7 +75,7 @@ const KeyWorkspaceDirHash = "workspace_dir_hash"
 var reservedKeys = []string{
 	KeyWorkspaceDir,
 	KeyWorkspaceID,
-	KeyAgentReplSessionID,
+	KeyZettelSessionID,
 	KeyClaudeSessionID,
 	KeyRequestID,
 }
@@ -103,11 +103,11 @@ type record struct {
 	// stamping the daemon's pid on it would attribute it to the wrong process.
 	PID int `json:"pid,omitempty"`
 
-	WorkspaceDir       string `json:"workspace_dir,omitempty"`
-	WorkspaceID        string `json:"workspace_id,omitempty"`
-	AgentReplSessionID string `json:"agent_repl_session_id,omitempty"`
-	ClaudeSessionID    string `json:"claude_session_id,omitempty"`
-	RequestID          string `json:"request_id,omitempty"`
+	WorkspaceDir    string `json:"workspace_dir,omitempty"`
+	WorkspaceID     string `json:"workspace_id,omitempty"`
+	ZettelSessionID string `json:"zettel_session_id,omitempty"`
+	ClaudeSessionID string `json:"claude_session_id,omitempty"`
+	RequestID       string `json:"request_id,omitempty"`
 }
 
 // verbosityFor maps a level onto the contract's verbosity class. The Logger
@@ -194,19 +194,19 @@ func newRecordWithVerbosity(at time.Time, runtime, level, verbosity, operation, 
 		rest = Context{}
 	}
 	return record{
-		Timestamp:          logging.Timestamp(at),
-		Runtime:            runtime,
-		Level:              level,
-		Verbosity:          verbosity,
-		Operation:          operation,
-		Message:            message,
-		Context:            rest,
-		PID:                pid,
-		WorkspaceDir:       ids[KeyWorkspaceDir],
-		WorkspaceID:        ids[KeyWorkspaceID],
-		AgentReplSessionID: ids[KeyAgentReplSessionID],
-		ClaudeSessionID:    ids[KeyClaudeSessionID],
-		RequestID:          ids[KeyRequestID],
+		Timestamp:       logging.Timestamp(at),
+		Runtime:         runtime,
+		Level:           level,
+		Verbosity:       verbosity,
+		Operation:       operation,
+		Message:         message,
+		Context:         rest,
+		PID:             pid,
+		WorkspaceDir:    ids[KeyWorkspaceDir],
+		WorkspaceID:     ids[KeyWorkspaceID],
+		ZettelSessionID: ids[KeyZettelSessionID],
+		ClaudeSessionID: ids[KeyClaudeSessionID],
+		RequestID:       ids[KeyRequestID],
 	}
 }
 

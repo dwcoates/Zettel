@@ -376,7 +376,7 @@ const file_conversation_v1_content_blocks_proto_rawDesc = "" +
 	"\x03url\x18\x01 \x01(\tR\x03url\"Q\n" +
 	"\x10UnsupportedBlock\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12)\n" +
-	"\x03raw\x18\x02 \x01(\v2\x17.google.protobuf.StructR\x03rawB0Z.agentrepl/proto/conversation/v1;conversationv1b\x06proto3"
+	"\x03raw\x18\x02 \x01(\v2\x17.google.protobuf.StructR\x03rawB-Z+zettel/proto/conversation/v1;conversationv1b\x06proto3"
 
 var (
 	file_conversation_v1_content_blocks_proto_rawDescOnce sync.Once

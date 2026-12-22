@@ -12,15 +12,15 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 )
 
 // heldingress_test.go exercises the held-prompt ingress
-// ($AGENT_REPL_STATE_DIR/held-prompts/held_*.json, ARCHITECTURE.md
+// ($ZETTEL_STATE_DIR/held-prompts/held_*.json, ARCHITECTURE.md
 // "heldingress"): the durable place a client leaves a prompt it could not hand
 // to a live daemon. Every entry is submitted through SubmitPrompt's own body
 // under its own idempotency key, so these tests assert the rpc's own visible
@@ -174,10 +174,10 @@ func TestDuringAHandoverOnlyTheServingDaemonIngestsAHeldPrompt(t *testing.T) {
 	f.shim.ExpectStartTurn()
 	daemonStream := d.WatchDaemonStream()
 	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemon)
-	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *agentreplv1.WatchDaemonResponse) bool {
+	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetShutdownAnnounced() != nil
 	}).GetShutdownAnnounced()
-	harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+	harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 		return r.GetTransferred() != nil
 	})
 	d.AwaitLogRecord(d.RunLogPath(), "the incumbent leaving the intake", func(r harness.LogRecord) bool {
@@ -197,10 +197,10 @@ func TestDuringAHandoverOnlyTheServingDaemonIngestsAHeldPrompt(t *testing.T) {
 
 	// Act: the participants adopt, and the successor serves.
 	successor := drainDial(announced.GetAddress())
-	if resp, err := successor.AdoptHostWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.AdoptHostWorkspaceRequest{Workspace: f.ws})); err != nil || resp.Msg.GetSuccess() == nil {
+	if resp, err := successor.AdoptHostWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{Workspace: f.ws})); err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("AdoptHostWorkspace = (%v, %v), want a success", resp, err)
 	}
-	if resp, err := successor.AdoptWebWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.AdoptWebWorkspaceRequest{Workspace: f.ws})); err != nil || resp.Msg.GetSuccess() == nil {
+	if resp, err := successor.AdoptWebWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: f.ws})); err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("AdoptWebWorkspace = (%v, %v), want a success", resp, err)
 	}
 
@@ -242,7 +242,7 @@ func TestAPromptHeldAcrossAShutdownIsDeliveredWhenTheNextSessionComesUp(t *testi
 
 	// Act
 	f.d = harness.StartDaemon(t, harness.Opts{StateDir: f.d.StateDir})
-	resp, err := f.d.Client().OpenWorkspace(f.d.Ctx(), connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: f.ws}))
+	resp, err := f.d.Client().OpenWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: f.ws}))
 	if err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("OpenWorkspace on the successor = (%v, %v), want a success", resp, err)
 	}
@@ -259,8 +259,8 @@ func TestAPromptHeldAcrossAShutdownIsDeliveredWhenTheNextSessionComesUp(t *testi
 // forced down, then the exit.
 func shutdownNow(t *testing.T, d *harness.Daemon) {
 	t.Helper()
-	resp, err := d.Client().UpdateShutdownSchedule(d.Ctx(), connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-		Action: &agentreplv1.UpdateShutdownScheduleRequest_Now{Now: &agentreplv1.UpdateShutdownScheduleNow{
+	resp, err := d.Client().UpdateShutdownSchedule(d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+		Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
 			Reason: drainReasonOperator("emacs"),
 		}},
 	}))

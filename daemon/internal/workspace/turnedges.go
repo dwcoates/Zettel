@@ -3,11 +3,11 @@ package workspace
 import (
 	"context"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/noticeloop"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/noticeloop"
+	"zettel/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // turnEdge is which edge of a turn moves a TurnEdgeRunner.

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/testrun/roster"
-	"agentrepl/testrun/testenv"
+	"zettel/testrun/roster"
+	"zettel/testrun/testenv"
 )
 
 // systemTree lays out a go.mod for every Go coverage system under a module
@@ -17,15 +17,15 @@ func systemTree(t *testing.T) Layout {
 	t.Helper()
 	root := t.TempDir()
 	mods := map[string]string{
-		"daemon":                         "module agent-repld\n\ngo 1.24\n\nrequire (\n\tagentrepl/logging v0.0.0 // indirect\n\tagentrepl/proto v0.0.0\n)\n",
-		"agent-shim/claude/shim-sidecar": "module agentrepl/shim-claude-sidecar\n\nrequire agentrepl/shim-lock v0.0.0\n",
-		"agent-shim/shim-store":          "module agentrepl/shim-store\n",
-		"agent-shim/shim-lock":           "module agentrepl/shim-lock\n",
-		"agent-shim/vendor-holder":       "module agentrepl/vendor-holder\n",
-		"agent-shim/logging/go":          "module agentrepl/logging\n",
-		"proto/helpers/go":               "module agentrepl/protohelpers\n",
-		"learn":                          "module agentrepl/learn\n",
-		"testservice":                    "module agentrepl/testservice\n",
+		"daemon":                         "module zettel\n\ngo 1.24\n\nrequire (\n\tzettel/logging v0.0.0 // indirect\n\tzettel/proto v0.0.0\n)\n",
+		"agent-shim/claude/shim-sidecar": "module zettel/shim-claude-sidecar\n\nrequire zettel/shim-lock v0.0.0\n",
+		"agent-shim/shim-store":          "module zettel/shim-store\n",
+		"agent-shim/shim-lock":           "module zettel/shim-lock\n",
+		"agent-shim/vendor-holder":       "module zettel/vendor-holder\n",
+		"agent-shim/logging/go":          "module zettel/logging\n",
+		"proto/helpers/go":               "module zettel/protohelpers\n",
+		"learn":                          "module zettel/learn\n",
+		"testservice":                    "module zettel/testservice\n",
 	}
 	for dir, body := range mods {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
@@ -49,7 +49,7 @@ func TestGoModFileReadsTheModuleAndItsRequires(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if module != "agent-repld" || !reflect.DeepEqual(requires, []string{"agentrepl/logging", "agentrepl/proto"}) {
+	if module != "zettel" || !reflect.DeepEqual(requires, []string{"zettel/logging", "zettel/proto"}) {
 		t.Fatalf("module %q, requires %v", module, requires)
 	}
 }
@@ -91,8 +91,8 @@ func TestSystemModulesMapsEveryGoCoverageSystem(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{
-		"agent-repld": "daemon", "agentrepl/shim-claude-sidecar": "sidecar", "agentrepl/shim-store": "store",
-		"agentrepl/shim-lock": "lock", "agentrepl/vendor-holder": "vendor-holder", "agentrepl/logging": "logging", "agentrepl/protohelpers": "protohelpers",
+		"zettel": "daemon", "zettel/shim-claude-sidecar": "sidecar", "zettel/shim-store": "store",
+		"zettel/shim-lock": "lock", "zettel/vendor-holder": "vendor-holder", "zettel/logging": "logging", "zettel/protohelpers": "protohelpers",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("SystemModules = %v\nwant %v", got, want)
@@ -110,7 +110,7 @@ func TestCoverPkgNamesTheModuleAndTheSystemsItRequires(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "./...,agentrepl/logging/..." {
+	if got != "./...,zettel/logging/..." {
 		t.Fatalf("coverPkg = %q", got)
 	}
 }
@@ -138,7 +138,7 @@ func TestACoverageRunInstrumentsEverySystemProgramAndNoFake(t *testing.T) {
 		}
 	}
 	for _, s := range specs {
-		if s.ID == "program:shim-claude-sidecar" && !strings.Contains(strings.Join(s.Argv, " "), "-coverpkg=./...,agentrepl/shim-lock/...") {
+		if s.ID == "program:shim-claude-sidecar" && !strings.Contains(strings.Join(s.Argv, " "), "-coverpkg=./...,zettel/shim-lock/...") {
 			t.Errorf("the sidecar's build does not cover the lock it requires: %v", s.Argv)
 		}
 	}
@@ -160,9 +160,9 @@ func TestSpawnedSystemCoverageReachesTheChunksThatSpawnThem(t *testing.T) {
 		programs []string
 		want     bool
 	}{
-		{name: "a coverage run of a package that spawns programs", coverage: true, programs: []string{"agent-repld"}, want: true},
+		{name: "a coverage run of a package that spawns programs", coverage: true, programs: []string{"zettel"}, want: true},
 		{name: "a coverage run of a package that spawns nothing", coverage: true, want: false},
-		{name: "an ordinary run of a package that spawns programs", coverage: false, programs: []string{"agent-repld"}, want: false},
+		{name: "an ordinary run of a package that spawns programs", coverage: false, programs: []string{"zettel"}, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -219,7 +219,7 @@ func TestACoverageRunsTaggedIntegrationPassMeasuresTheSystemsItSpawns(t *testing
 	// Arrange: the daemon's integration tier is a build-tagged pass of its own.
 	module := goPackageFixture(t, "func TestA(t *testing.T) {}\n")
 	l := Layout{Module: module, Work: t.TempDir(), Self: "/testrun", Coverage: true}
-	s := roster.Suite{Name: "daemon", IntegrationTags: "integration", Programs: map[string][]string{"p": {"agent-repld"}}}
+	s := roster.Suite{Name: "daemon", IntegrationTags: "integration", Programs: map[string][]string{"p": {"zettel"}}}
 
 	// Act
 	u, err := goIntegrationUnitsForPackages(l, s, module, []string{"p"})

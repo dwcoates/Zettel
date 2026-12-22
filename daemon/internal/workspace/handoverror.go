@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/bringup"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/shimclient"
+	"zettel/internal/bounce"
+	"zettel/internal/bringup"
+	"zettel/internal/rollout"
+	"zettel/internal/shimclient"
 )
 
 // HandedOver answers whether ERR is a HANDOVER rather than a failure: the

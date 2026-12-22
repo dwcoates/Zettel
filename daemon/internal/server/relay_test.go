@@ -14,11 +14,11 @@ import (
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/workspace"
+	"zettel/internal/ids"
+	"zettel/internal/workspace"
 )
 
 // relayBound bounds one relayed frame's arrival in these tests: two in-process
@@ -51,11 +51,11 @@ func servingElsewhereAt(t *testing.T, target string) *harness {
 
 // scriptedFooterDaemon serves WatchFooter as SERVE says and nothing else, on
 // h2c, and answers its host. It stands for the daemon serving a workspace.
-func scriptedFooterDaemon(t *testing.T, serve func(context.Context, *connect.Request[agentreplv1.WatchFooterRequest], *connect.ServerStream[agentreplv1.WatchFooterResponse]) error) string {
+func scriptedFooterDaemon(t *testing.T, serve func(context.Context, *connect.Request[zettelv1.WatchFooterRequest], *connect.ServerStream[zettelv1.WatchFooterResponse]) error) string {
 	t.Helper()
 	mux := http.NewServeMux()
-	mux.Handle(agentreplv1connect.AgentReplWatchFooterProcedure,
-		connect.NewServerStreamHandler(agentreplv1connect.AgentReplWatchFooterProcedure, serve))
+	mux.Handle(zettelv1connect.ZettelWatchFooterProcedure,
+		connect.NewServerStreamHandler(zettelv1connect.ZettelWatchFooterProcedure, serve))
 	there := httptest.NewServer(h2c.NewHandler(mux, &http2.Server{}))
 	t.Cleanup(there.Close)
 	target, err := url.Parse(there.URL)
@@ -66,7 +66,7 @@ func scriptedFooterDaemon(t *testing.T, serve func(context.Context, *connect.Req
 }
 
 // nextPageFrame reads the page stream's next frame under relayBound.
-func nextPageFrame(t *testing.T, cancel context.CancelFunc, stream *connect.ServerStreamForClient[agentreplv1.WatchPageResponse]) *agentreplv1.WatchPageResponse {
+func nextPageFrame(t *testing.T, cancel context.CancelFunc, stream *connect.ServerStreamForClient[zettelv1.WatchPageResponse]) *zettelv1.WatchPageResponse {
 	t.Helper()
 	timer := time.AfterFunc(relayBound, cancel)
 	defer timer.Stop()
@@ -125,10 +125,10 @@ func TestARelayedSubscriptionAnswersOnceItsTargetAcceptsWithNothingPushed(t *tes
 	attachPageStream(t, here, ctx, "page-1")
 
 	// Act
-	resp, err := here.Client.SubscribePage(ctx, connect.NewRequest(&agentreplv1.SubscribePageRequest{
+	resp, err := here.Client.SubscribePage(ctx, connect.NewRequest(&zettelv1.SubscribePageRequest{
 		Page: "page-1", Subscription: "web-1",
-		Request: &agentreplv1.SubscribePageRequest_WebWorkspace{
-			WebWorkspace: &agentreplv1.WatchWebWorkspaceRequest{Workspace: ref(), WebappBuild: "webapp-test"},
+		Request: &zettelv1.SubscribePageRequest_WebWorkspace{
+			WebWorkspace: &zettelv1.WatchWebWorkspaceRequest{Workspace: ref(), WebappBuild: "webapp-test"},
 		},
 	}))
 
@@ -165,10 +165,10 @@ func TestARelayedSubscriptionItsTargetRefusesIsRefused(t *testing.T) {
 func TestARelayedSubscriptionTellsItsTargetWhichPageItPushesTo(t *testing.T) {
 	// Arrange
 	seen := make(chan http.Header, 1)
-	target := scriptedFooterDaemon(t, func(ctx context.Context, req *connect.Request[agentreplv1.WatchFooterRequest], stream *connect.ServerStream[agentreplv1.WatchFooterResponse]) error {
+	target := scriptedFooterDaemon(t, func(ctx context.Context, req *connect.Request[zettelv1.WatchFooterRequest], stream *connect.ServerStream[zettelv1.WatchFooterResponse]) error {
 		seen <- req.Header()
 		stream.ResponseHeader().Set(AcceptedHeader, "1")
-		if err := stream.Send(&agentreplv1.WatchFooterResponse{}); err != nil {
+		if err := stream.Send(&zettelv1.WatchFooterResponse{}); err != nil {
 			return err
 		}
 		<-ctx.Done()
@@ -197,23 +197,23 @@ func TestARelayedSubscriptionEndsAsItsTargetEndedIt(t *testing.T) {
 		// end is what the target's stream returns after its one push.
 		end error
 		// want reads the arm the page is told.
-		want func(*agentreplv1.PageSubscriptionEnded) bool
+		want func(*zettelv1.PageSubscriptionEnded) bool
 	}{
 		{
 			name: "a clean end is moved, and the page subscribes again",
-			want: func(e *agentreplv1.PageSubscriptionEnded) bool { return e.GetMoved() != nil },
+			want: func(e *zettelv1.PageSubscriptionEnded) bool { return e.GetMoved() != nil },
 		},
 		{
 			name: "an error is the failure the dedicated rpc would have carried",
 			end:  connect.NewError(connect.CodeInternal, errors.New("the view broke")),
-			want: func(e *agentreplv1.PageSubscriptionEnded) bool {
+			want: func(e *zettelv1.PageSubscriptionEnded) bool {
 				return e.GetFailed().GetCode() == "internal" && e.GetFailed().GetHandedAway() == nil
 			},
 		},
 		{
 			name: "a handed-away workspace names its successor",
 			end:  handedAway,
-			want: func(e *agentreplv1.PageSubscriptionEnded) bool {
+			want: func(e *zettelv1.PageSubscriptionEnded) bool {
 				return e.GetFailed().GetHandedAway().GetAddress() == "127.0.0.1:7"
 			},
 		},
@@ -221,9 +221,9 @@ func TestARelayedSubscriptionEndsAsItsTargetEndedIt(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			target := scriptedFooterDaemon(t, func(_ context.Context, _ *connect.Request[agentreplv1.WatchFooterRequest], stream *connect.ServerStream[agentreplv1.WatchFooterResponse]) error {
+			target := scriptedFooterDaemon(t, func(_ context.Context, _ *connect.Request[zettelv1.WatchFooterRequest], stream *connect.ServerStream[zettelv1.WatchFooterResponse]) error {
 				stream.ResponseHeader().Set(AcceptedHeader, "1")
-				if err := stream.Send(&agentreplv1.WatchFooterResponse{}); err != nil {
+				if err := stream.Send(&zettelv1.WatchFooterResponse{}); err != nil {
 					return err
 				}
 				return tc.end
@@ -297,7 +297,7 @@ func TestARelayedStreamHoldsItsPageConnectedToItsWorkspaceHere(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	h.Footer.topic.Publish(footerView(1))
-	req := connect.NewRequest(&agentreplv1.WatchFooterRequest{Workspace: ref()})
+	req := connect.NewRequest(&zettelv1.WatchFooterRequest{Workspace: ref()})
 	req.Header().Set(RelayedPageHeader, "page-1")
 
 	// Act: the first frame follows the stream's acceptance.

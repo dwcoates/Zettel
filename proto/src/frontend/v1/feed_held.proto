@@ -31,7 +31,7 @@
 //
 // EVERY MESSAGE HERE IS FRONTEND SURFACE, not shim wire. A held prompt is an
 // artifact of the DAEMON's decision to hold it back, and its actions (force,
-// cancel, answer) are agentrepl.v1 requests whose MECHANISM (Interrupt
+// cancel, answer) are zettel.v1 requests whose MECHANISM (Interrupt
 // then SubmitPrompt) is what actually crosses the shim UDS.
 
 syntax = "proto3";
@@ -43,7 +43,7 @@ import "conversation/v1/turn.proto";
 import "conversation/v1/user.proto";
 import "frontend/v1/feed.proto";
 
-option go_package = "agentrepl/proto/frontend/v1;frontendv1";
+option go_package = "zettel/proto/frontend/v1;frontendv1";
 
 // The held section of one workspace's root feed, resolved by the daemon and
 // carried WHOLE on every change. An empty items list is a meaningful value —
@@ -257,7 +257,7 @@ message HeldPrompt {
   // started is joined by the classifier's after_tool_call verdict, not folded.
   optional HeldPromptFoldAbove fold_above = 18;
   // PRESENT WHILE THE USER'S "Send now" WAITS on this prompt
-  // (agentrepl.v1.UpdateHeldPromptRequest.release): something kept it from
+  // (zettel.v1.UpdateHeldPromptRequest.release): something kept it from
   // going at once, and it goes the moment that clears, ahead of every other
   // held prompt but an interjection under way. Absent otherwise. It claims
   // the card's badge after the edit and before the hold (HeldPrompt.badge).
@@ -568,7 +568,7 @@ message HeldPromptBuildRefreshHold {}
 // the daemon and not yet accepted into its queue ----
 
 // A prompt the editor wrote to the durable held-prompt ingress
-// (`$AGENT_REPL_STATE_DIR/held-prompts/`) because no daemon answered its
+// (`$ZETTEL_STATE_DIR/held-prompts/`) because no daemon answered its
 // submission, which this daemon has read and not yet accepted into its
 // queue.
 //

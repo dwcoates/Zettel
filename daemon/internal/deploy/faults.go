@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // A FAILED DEPLOY IS A STANDING FAULT (owner request, 2026-09-27). The Deploy

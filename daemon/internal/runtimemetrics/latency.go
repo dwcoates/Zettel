@@ -7,28 +7,28 @@ import (
 	"sort"
 	"sync"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agentrepl/logging/causelog"
+	"zettel/logging/causelog"
 
 	"github.com/prometheus/client_golang/prometheus"
 )
 
 // LatencyName is the histogram every reported latency lands in, labeled by
 // `latency` (its proto/vocab/latencies.json name) and `workspace`.
-const LatencyName = "agentrepl_latency_seconds"
+const LatencyName = "zettel_latency_seconds"
 
 // The vendor traffic counters, folded from each shim's measurements.
 const (
-	VendorBytesSentName     = "agentrepl_vendor_bytes_sent_total"
-	VendorBytesReceivedName = "agentrepl_vendor_bytes_received_total"
+	VendorBytesSentName     = "zettel_vendor_bytes_sent_total"
+	VendorBytesReceivedName = "zettel_vendor_bytes_received_total"
 	// ShimHeapName is each workspace's shim's JavaScript heap at its last
 	// measurements frame, by kind (used, total, external).
-	ShimHeapName = "agentrepl_shim_heap_bytes"
+	ShimHeapName = "zettel_shim_heap_bytes"
 )
 
 // LatencyKind is one live-reported latency: its vocabulary name and its
@@ -54,24 +54,24 @@ var (
 )
 
 // ReportedKinds are the latencies Emacs and the webapp report.
-var ReportedKinds = map[agentreplv1.ReportedLatencyKind]LatencyKind{
-	agentreplv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_REPEAT:   {Name: "switch_repeat", Buckets: navigationBuckets},
-	agentreplv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_FIRST:    {Name: "switch_first", Buckets: navigationBuckets},
-	agentreplv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PAGE_BOOT:       {Name: "page_boot", Buckets: pageBootBuckets},
-	agentreplv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PROMPT_ECHO:     {Name: "prompt_echo", Buckets: navigationBuckets},
-	agentreplv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PAGE_STALL:      {Name: "page_stall", Buckets: stallBuckets},
-	agentreplv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_RELOAD_BLANK:    {Name: "reload_blank", Buckets: stallBuckets},
-	agentreplv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_SIDEBAR:  {Name: "switch_sidebar", Buckets: navigationBuckets},
-	agentreplv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_VIEWED_DOWNTIME: {Name: "viewed_downtime", Buckets: downtimeBuckets},
+var ReportedKinds = map[zettelv1.ReportedLatencyKind]LatencyKind{
+	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_REPEAT:   {Name: "switch_repeat", Buckets: navigationBuckets},
+	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_FIRST:    {Name: "switch_first", Buckets: navigationBuckets},
+	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PAGE_BOOT:       {Name: "page_boot", Buckets: pageBootBuckets},
+	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PROMPT_ECHO:     {Name: "prompt_echo", Buckets: navigationBuckets},
+	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PAGE_STALL:      {Name: "page_stall", Buckets: stallBuckets},
+	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_RELOAD_BLANK:    {Name: "reload_blank", Buckets: stallBuckets},
+	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_SIDEBAR:  {Name: "switch_sidebar", Buckets: navigationBuckets},
+	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_VIEWED_DOWNTIME: {Name: "viewed_downtime", Buckets: downtimeBuckets},
 }
 
 // EditorKinds are the editor-wide latencies Emacs reports, which name no
 // workspace: their series carry an empty `workspace` label.
-var EditorKinds = map[agentreplv1.EditorLatencyKind]LatencyKind{
-	agentreplv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL:           {Name: "editor_stall", Buckets: stallBuckets},
-	agentreplv1.EditorLatencyKind_EDITOR_LATENCY_KIND_ELISP_RELOAD:    {Name: "elisp_reload", Buckets: stallBuckets},
-	agentreplv1.EditorLatencyKind_EDITOR_LATENCY_KIND_INPUT_WAIT:      {Name: "editor_input_wait", Buckets: stallBuckets},
-	agentreplv1.EditorLatencyKind_EDITOR_LATENCY_KIND_VIEWED_REATTACH: {Name: "viewed_reattach", Buckets: downtimeBuckets},
+var EditorKinds = map[zettelv1.EditorLatencyKind]LatencyKind{
+	zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL:           {Name: "editor_stall", Buckets: stallBuckets},
+	zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_ELISP_RELOAD:    {Name: "elisp_reload", Buckets: stallBuckets},
+	zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_INPUT_WAIT:      {Name: "editor_input_wait", Buckets: stallBuckets},
+	zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_VIEWED_REATTACH: {Name: "viewed_reattach", Buckets: downtimeBuckets},
 }
 
 // WorkspaceOpen is the daemon-measured latency from an OpenWorkspace's
@@ -175,7 +175,7 @@ func newLatencies(log dlog.Logger) *latencies {
 		runs:              map[ids.WorkspaceID]*shimRun{},
 		heaps:             map[ids.WorkspaceID]*shimv1.ShimHeap{},
 		culprits:          map[StallCulprit]*histogram{},
-		culpritDesc:       prometheus.NewDesc(EditorStallCulpritName, "The editor's command-loop stalls by the work that held the loop longest across each: source (timer, process_filter, process_sentinel, command, garbage_collection, unattributed, unknown) and function (agent-repl's own function, other, anonymous, an AgentRepl rpc method, or empty).", []string{"source", "function"}, nil),
+		culpritDesc:       prometheus.NewDesc(EditorStallCulpritName, "The editor's command-loop stalls by the work that held the loop longest across each: source (timer, process_filter, process_sentinel, command, garbage_collection, unattributed, unknown) and function (zettel's own function, other, anonymous, an Zettel rpc method, or empty).", []string{"source", "function"}, nil),
 		gcCollectionsDesc: prometheus.NewDesc(EditorGCCollectionsName, "The garbage collections the editor ran, summed over the windows it reported.", nil, nil),
 		gcSecondsDesc:     prometheus.NewDesc(EditorGCSecondsName, "The seconds the editor's garbage collections took together, summed over the windows it reported.", nil, nil),
 		allocatedDesc:     prometheus.NewDesc(EditorAllocatedBytesName, "The bytes the editor allocated, weighed from its allocation counters, summed over the windows it reported.", nil, nil),
@@ -196,7 +196,7 @@ func validSeconds(s float64) bool {
 }
 
 // validateReported checks one client latency, answering its kind.
-func validateReported(l *agentreplv1.ReportedLatency) (LatencyKind, error) {
+func validateReported(l *zettelv1.ReportedLatency) (LatencyKind, error) {
 	kind, ok := ReportedKinds[l.GetKind()]
 	if !ok {
 		return LatencyKind{}, fmt.Errorf("%w: kind %v is not a reported latency", ErrInvalidLatency, l.GetKind())
@@ -208,7 +208,7 @@ func validateReported(l *agentreplv1.ReportedLatency) (LatencyKind, error) {
 }
 
 // validateEditor checks one editor-wide latency, answering its kind.
-func validateEditor(l *agentreplv1.ReportedEditorLatency) (LatencyKind, error) {
+func validateEditor(l *zettelv1.ReportedEditorLatency) (LatencyKind, error) {
 	kind, ok := EditorKinds[l.GetKind()]
 	if !ok {
 		return LatencyKind{}, fmt.Errorf("%w: kind %v is not an editor latency", ErrInvalidLatency, l.GetKind())

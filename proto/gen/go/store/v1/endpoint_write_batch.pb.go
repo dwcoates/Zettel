@@ -905,7 +905,7 @@ const file_store_v1_endpoint_write_batch_proto_rawDesc = "" +
 	"\x04kind\"0\n" +
 	"\x18WriteBatchInvalidRequest\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\"\x1a\n" +
-	"\x18WriteBatchStorageFailureB\"Z agentrepl/proto/store/v1;storev1b\x06proto3"
+	"\x18WriteBatchStorageFailureB\x1fZ\x1dzettel/proto/store/v1;storev1b\x06proto3"
 
 var (
 	file_store_v1_endpoint_write_batch_proto_rawDescOnce sync.Once

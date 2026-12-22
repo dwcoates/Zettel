@@ -1,10 +1,6 @@
 package harness
 
 import (
-	"agent-repld/internal/h2cclient"
-	"agent-repld/internal/wssummary"
-	"agentrepl/logging/childgroup"
-	"agentrepl/testrun/testenv"
 	"context"
 	"errors"
 	"fmt"
@@ -23,26 +19,30 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"zettel/internal/h2cclient"
+	"zettel/internal/wssummary"
+	"zettel/logging/childgroup"
+	"zettel/testrun/testenv"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 
-	"agent-repld/integration/fakegit"
-	"agent-repld/integration/grantedclock"
-	"agent-repld/internal/cachelapse"
-	"agent-repld/internal/chessboard"
-	"agent-repld/internal/daemonaddr"
-	"agent-repld/internal/externalbrowser"
-	"agent-repld/internal/features"
-	"agent-repld/internal/learnclient"
-	"agent-repld/internal/newsdigest"
-	"agent-repld/internal/procgroup"
-	"agent-repld/internal/stateroot"
-	"agent-repld/internal/tempdirs"
-	"agent-repld/internal/userenv"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/integration/fakegit"
+	"zettel/integration/grantedclock"
+	"zettel/internal/cachelapse"
+	"zettel/internal/chessboard"
+	"zettel/internal/daemonaddr"
+	"zettel/internal/externalbrowser"
+	"zettel/internal/features"
+	"zettel/internal/learnclient"
+	"zettel/internal/newsdigest"
+	"zettel/internal/procgroup"
+	"zettel/internal/stateroot"
+	"zettel/internal/tempdirs"
+	"zettel/internal/userenv"
+	"zettel/internal/workspace"
+	"zettel/internal/wsm"
 
 	"connectrpc.com/connect"
 )
@@ -97,7 +97,7 @@ const runBudgetWaits = 7
 
 // HandoverChainTimeout bounds the few tests whose single Daemon context must
 // span an entire self-reload handover: a merge landing, the rollout trigger,
-// a SECOND real agent-repld's full boot and workspace adoption, and the
+// a SECOND real zettel's full boot and workspace adoption, and the
 // incumbent's own orderly exit — all chained on the ONE budget that started
 // ticking at the incumbent's own process start, never a fresh context of its
 // own. That is structurally two real process lifecycles, not one, so it gets
@@ -144,7 +144,7 @@ const FakeShimDefaultBuildSHA = "fake"
 // ruling, 2026-10-06; internal/tempdirs).
 //
 //   - tempdirs.EnvTestRoot names the RUN ROOT as the one exempt directory. It
-//     is honored only because AGENT_REPL_FORBID_VENDOR_CALLS is set too; every
+//     is honored only because ZETTEL_FORBID_VENDOR_CALLS is set too; every
 //     other temporary folder is still refused, which the suite can assert.
 //   - TMPDIR moves the daemon's own temporary directory one level down, into
 //     the run root. The guard counts the process's temporary directory as a
@@ -180,7 +180,7 @@ func TemporaryRegistrationRootEnv(root string) string {
 // daemon exports to each shim, the build the fake shim reports back, and the
 // build the daemon reads as DEPLOYED cannot disagree:
 //
-//   - AGENT_REPL_CHECKOUT pins the checkout the daemon resolves its stamps
+//   - ZETTEL_CHECKOUT pins the checkout the daemon resolves its stamps
 //     from to a harness-owned tree that carries neither stamp file. Left
 //     unpinned, the daemon walks up from its temp binary to the compiled-in
 //     source root and reads the HOST's agent-shim/claude/shim/dist/.built-sha
@@ -188,7 +188,7 @@ func TemporaryRegistrationRootEnv(root string) string {
 //     shim build it exports, because that file beats SHIM_BUILD_SHA.
 //   - SHIM_BUILD_SHA is the identity every shim spawn is stamped with. With
 //     no stamp under the pinned checkout it is the only answer.
-//   - AGENT_REPL_DEPLOY_STAMP is the deployed build the rollout staleness
+//   - ZETTEL_DEPLOY_STAMP is the deployed build the rollout staleness
 //     check compares the session's reported build against. It beats
 //     daemon/bin/.built-sha unconditionally.
 //
@@ -200,21 +200,21 @@ func TemporaryRegistrationRootEnv(root string) string {
 // StartDaemon appends after this.
 func BuildIdentityEnv(checkout string) []string {
 	return []string{
-		"AGENT_REPL_CHECKOUT=" + checkout,
+		"ZETTEL_CHECKOUT=" + checkout,
 		"SHIM_BUILD_SHA=" + FakeShimDefaultBuildSHA,
-		"AGENT_REPL_DEPLOY_STAMP=" + FakeShimDefaultBuildSHA,
+		"ZETTEL_DEPLOY_STAMP=" + FakeShimDefaultBuildSHA,
 	}
 }
 
 // NoHomeRepositoryEnv has a test daemon register no home repository at boot
-// (cmd/agent-repld envNoHomeRepository): the daemon's checkout is the
+// (cmd/zettel envNoHomeRepository): the daemon's checkout is the
 // developer's own, and its repository would join every suite's registry.
 func NoHomeRepositoryEnv() []string {
-	return []string{"AGENT_REPL_NO_HOME_REPOSITORY=1"}
+	return []string{"ZETTEL_NO_HOME_REPOSITORY=1"}
 }
 
 // NoBuildCacheEnv has a test daemon resolve no Go build cache
-// (cmd/agent-repld goBuildCacheDir): its storage sweep trims the cache of
+// (cmd/zettel goBuildCacheDir): its storage sweep trims the cache of
 // entries unused for two business days as it starts, and keeps the cache
 // under a size, so a daemon that inherited the developer's GOCACHE, or found
 // one through the go command's environment file, would walk and delete from
@@ -279,7 +279,7 @@ func FeaturesOnEnv() []string {
 // HostNeutralUserEnvEnv clears the env file Emacs names to every daemon it
 // starts (userenv.EnvFile) and the settings it states itself
 // (userenv.EmacsStated) for a test daemon. Inherited from a host whose
-// agent-repld runs the suite, the test daemon would refresh every daemon it
+// zettel runs the suite, the test daemon would refresh every daemon it
 // spawns from the HOST's per-user settings (its MULTI_REPO_ROOT, its hotspot)
 // over the world's own. Both are stated EMPTY, which userenv reads as unset,
 // so a successor inherits its predecessor's environment; a test of the refresh
@@ -336,7 +336,7 @@ func UnservedLearnEnv(dir string) string {
 
 // LockDirFor is the kernel-lock and build-report directory StartDaemon
 // redirects a daemon over stateDir to (Daemon.LockDir). A world that starts
-// real services before its daemon points their AGENT_REPL_LOCK_DIR here, so
+// real services before its daemon points their ZETTEL_LOCK_DIR here, so
 // the build reports they write are the ones the daemon's deploy reads.
 func LockDirFor(stateDir string) string {
 	return filepath.Join(filepath.Dir(stateDir), "locks")
@@ -410,7 +410,7 @@ type Opts struct {
 	// ServiceBinaries names the real shim-store and shim-claude-sidecar
 	// binaries this daemon's world runs, when it runs them. Those processes
 	// report their own builds into LockDirFor(StateDir) — the world points
-	// their AGENT_REPL_LOCK_DIR there — and the deploy's fake build stages
+	// their ZETTEL_LOCK_DIR there — and the deploy's fake build stages
 	// copies of these binaries, so a deploy judges the running services up to
 	// date and never restarts them. Empty: the world runs no real services,
 	// and the harness states their reports itself.
@@ -427,13 +427,13 @@ type Opts struct {
 	// MultiRepoAccountEmail is written into the multi-repo config root.
 	MultiRepoAccountEmail string
 	// NoFake starts the daemon WITHOUT `--fake` and without
-	// AGENT_REPL_CLAUDE_BIN, so every vendor call site (the classifier's
+	// ZETTEL_CLAUDE_BIN, so every vendor call site (the classifier's
 	// headless run, the login pty) reaches its real implementation and is
 	// refused by the vendor guard. It is the only way to exercise the
 	// guard's refusal sites; the fake shim is unaffected, since `--node`
 	// still names it.
 	NoFake bool
-	// WithoutFakeShimsHook withholds AGENT_REPL_FAKE_SHIMS from a NoFake
+	// WithoutFakeShimsHook withholds ZETTEL_FAKE_SHIMS from a NoFake
 	// daemon, leaving the VENDOR GUARD as the only thing that can make a shim
 	// spawn fake.
 	//
@@ -502,7 +502,7 @@ type Opts struct {
 	RealStore bool
 }
 
-// Daemon is one running agent-repld process and the client dialed to it.
+// Daemon is one running zettel process and the client dialed to it.
 type Daemon struct {
 	// Checkout is this daemon's own pinned checkout, the module root it
 	// deploys from and installs into; no two daemons share one, so their
@@ -534,34 +534,34 @@ type Daemon struct {
 	// (NewFakeServiceManager); PlatformServiceVerbs names its verbs.
 	Services *Recorder
 	// LSRegister records every app bundle a deploy registered with
-	// LaunchServices (AGENT_REPL_LSREGISTER): the launcher, on macOS.
+	// LaunchServices (ZETTEL_LSREGISTER): the launcher, on macOS.
 	LSRegister *Recorder
 	// Notifier records every desktop banner the daemon posted through the
-	// platform's banner program (AGENT_REPL_NOTIFIER_CMD, Linux), so no test
+	// platform's banner program (ZETTEL_NOTIFIER_CMD, Linux), so no test
 	// ever raises a real one.
 	Notifier *Recorder
 	// Launcher is the fake launcher every macOS banner is handed to,
 	// accepting before the daemon boots. Nil elsewhere.
 	Launcher *FakeLauncher
 	// Chime records every banner chime the daemon rang
-	// (AGENT_REPL_CHIME_CMD), so no test ever plays a real sound.
+	// (ZETTEL_CHIME_CMD), so no test ever plays a real sound.
 	Chime *Recorder
-	// Say records every banner read aloud (AGENT_REPL_SAY_CMD), and
+	// Say records every banner read aloud (ZETTEL_SAY_CMD), and
 	// AudioOutput and Bluetooth answer the audio output speech reads
-	// (AGENT_REPL_AUDIO_OUTPUT_CMD, AGENT_REPL_BLUETOOTH_CMD), so no test
+	// (ZETTEL_AUDIO_OUTPUT_CMD, ZETTEL_BLUETOOTH_CMD), so no test
 	// ever speaks or reads the host's audio or Bluetooth.
 	Say         *Recorder
 	AudioOutput *Recorder
 	Bluetooth   *Recorder
 	// HostToolsDir holds the fake persistent-wifi host tools
-	// (AGENT_REPL_PERSISTENT_WIFI_TOOLS_DIR), so no test ever reads or changes
+	// (ZETTEL_PERSISTENT_WIFI_TOOLS_DIR), so no test ever reads or changes
 	// the real machine's power or network settings.
 	HostToolsDir string
-	// Lid is the fake host's lid (AGENT_REPL_PERSISTENT_WIFI_LID),
+	// Lid is the fake host's lid (ZETTEL_PERSISTENT_WIFI_LID),
 	// starting open, so no test ever hears the real machine's lid.
 	Lid *FakeLid
 	// PowerSource is the fake host's power source
-	// (AGENT_REPL_PERSISTENT_WIFI_POWER_SOURCE), starting on AC power, so no
+	// (ZETTEL_PERSISTENT_WIFI_POWER_SOURCE), starting on AC power, so no
 	// test ever hears the real machine's.
 	PowerSource *FakePowerSource
 	// PromptsDir is the copy of prompts/ the daemon reads its briefs from.
@@ -668,7 +668,7 @@ type daemonProc struct {
 	// killed: the instant at which the harness's own tests can kill one stray
 	// first, as a racing sweep would, or undo a stop, as exec does.
 	afterStraysFrozen func()
-	client            agentreplv1connect.AgentReplClient
+	client            zettelv1connect.ZettelClient
 	http              *http.Client
 
 	mu     sync.Mutex
@@ -969,7 +969,7 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		"--tests-socket", d.TestsSocket,
 		"--wifi-socket", d.WifiSocket,
 		// NO TEST DAEMON EVER DIALS THE OWNER'S WATCHER
-		// (~/.cache/agent-repl/sock/watcher.sock): its socket is a path of
+		// (~/.cache/zettel/sock/watcher.sock): its socket is a path of
 		// the state root's that no service serves, so a passed-through call
 		// is answered Unavailable, as a Watcher that is down is.
 		"--watcher-socket", WatcherSocketFor(d.StateDir),
@@ -1010,33 +1010,33 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	args = omitFlags(args, opts.OmitArgs)
 
 	env := append(os.Environ(),
-		"AGENT_REPL_STATE_DIR="+d.StateDir,
-		"AGENT_REPL_FORBID_VENDOR_CALLS=1",
+		"ZETTEL_STATE_DIR="+d.StateDir,
+		"ZETTEL_FORBID_VENDOR_CALLS=1",
 		// The state database is thrown away with the test: no forced flushes.
 		wsm.EnvTestUnsyncedWrites+"=1",
-		"AGENT_REPL_LOCK_DIR="+d.LockDir,
-		"AGENT_REPL_STORE_SOCKET="+filepath.Join(sockRoot, "unused-store.sock"),
+		"ZETTEL_LOCK_DIR="+d.LockDir,
+		"ZETTEL_STORE_SOCKET="+filepath.Join(sockRoot, "unused-store.sock"),
 		UnservedLearnEnv(sockRoot),
 		"MULTI_REPO_ROOT="+multiRoot,
-		"AGENT_REPL_BROWSER_CMD="+d.Browser.Path,
-		"AGENT_REPL_DEPLOY_BUILDER="+d.Deploy.Path,
+		"ZETTEL_BROWSER_CMD="+d.Browser.Path,
+		"ZETTEL_DEPLOY_BUILDER="+d.Deploy.Path,
 		// A deploy's definitions and holders are the harness's stand-in's:
 		// nothing a test runs writes or loads a real one.
-		"AGENT_REPL_REQUIREMENTS_SCRIPT="+NewFakeRequirementsScript(t, fakeBin),
-		"AGENT_REPL_LAUNCHCTL="+d.Services.Path,
-		"AGENT_REPL_SYSTEMCTL="+d.Services.Path,
-		"AGENT_REPL_NOTIFIER_CMD="+d.Notifier.Path,
-		"AGENT_REPL_CHIME_CMD="+d.Chime.Path,
-		"AGENT_REPL_SAY_CMD="+d.Say.Path,
-		"AGENT_REPL_AUDIO_OUTPUT_CMD="+d.AudioOutput.Path,
-		"AGENT_REPL_BLUETOOTH_CMD="+d.Bluetooth.Path,
-		"AGENT_REPL_PERSISTENT_WIFI_TOOLS_DIR="+d.HostToolsDir,
-		"AGENT_REPL_LAUNCH_AGENTS_DIR="+filepath.Join(root, "LaunchAgents"),
-		"AGENT_REPL_SYSTEMD_USER_DIR="+filepath.Join(root, "systemd-user"),
+		"ZETTEL_REQUIREMENTS_SCRIPT="+NewFakeRequirementsScript(t, fakeBin),
+		"ZETTEL_LAUNCHCTL="+d.Services.Path,
+		"ZETTEL_SYSTEMCTL="+d.Services.Path,
+		"ZETTEL_NOTIFIER_CMD="+d.Notifier.Path,
+		"ZETTEL_CHIME_CMD="+d.Chime.Path,
+		"ZETTEL_SAY_CMD="+d.Say.Path,
+		"ZETTEL_AUDIO_OUTPUT_CMD="+d.AudioOutput.Path,
+		"ZETTEL_BLUETOOTH_CMD="+d.Bluetooth.Path,
+		"ZETTEL_PERSISTENT_WIFI_TOOLS_DIR="+d.HostToolsDir,
+		"ZETTEL_LAUNCH_AGENTS_DIR="+filepath.Join(root, "LaunchAgents"),
+		"ZETTEL_SYSTEMD_USER_DIR="+filepath.Join(root, "systemd-user"),
 		// The launcher a macOS deploy installs and registers: a directory
 		// of the test's and a recorder, never ~/Applications or LaunchServices.
-		"AGENT_REPL_APPLICATIONS_DIR="+filepath.Join(root, "Applications"),
-		"AGENT_REPL_LSREGISTER="+d.LSRegister.Path,
+		"ZETTEL_APPLICATIONS_DIR="+filepath.Join(root, "Applications"),
+		"ZETTEL_LSREGISTER="+d.LSRegister.Path,
 		fakegit.EnvStateFile+"="+d.Git.StateFile,
 		"FAKESHIM_PROFILE_DIR="+d.ProfileDir,
 		// HOME and PATH aside, the build identity is stated in one place only.
@@ -1045,7 +1045,7 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	)
 	env = append(env, debugLogEnv()...)
 	if d.Launcher != nil {
-		env = append(env, "AGENT_REPL_LAUNCHER_SOCKET="+d.Launcher.Socket)
+		env = append(env, "ZETTEL_LAUNCHER_SOCKET="+d.Launcher.Socket)
 	}
 	if d.inMemoryState {
 		env = append(env, wsm.EnvTestStateInMemory+"=1")
@@ -1070,7 +1070,7 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	// fake claude is what makes the ordinary tests spawn something harmless.
 	// NoFake therefore withholds it deliberately.
 	if !opts.NoFake {
-		env = append(env, "AGENT_REPL_CLAUDE_BIN="+fakeClaude)
+		env = append(env, "ZETTEL_CLAUDE_BIN="+fakeClaude)
 	} else if !opts.WithoutFakeShimsHook {
 		// The SHIMS stay fake even with the whole stack's fake mode off:
 		// --node names the fake shim, but the daemon cannot know that. The
@@ -1078,7 +1078,7 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		// anyway so the ordinary NoFake test does not depend on that rule
 		// while exercising something else. WithoutFakeShimsHook withholds it
 		// for the one test whose subject IS that rule.
-		env = append(env, "AGENT_REPL_FAKE_SHIMS=1")
+		env = append(env, "ZETTEL_FAKE_SHIMS=1")
 	}
 	// COVERAGE, WHEN THE RUN ASKED FOR IT. GOCOVERDIR is this daemon's own
 	// counter directory; NODE_V8_COVERAGE is inherited by every shim the
@@ -1086,7 +1086,7 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	// forward verbatim outside its fixed override set). Both are absent
 	// entirely on an ordinary run.
 	if root := CoverageRoot(); root != "" {
-		daemonCov, err := CoverageEnv(root, "agent-repld")
+		daemonCov, err := CoverageEnv(root, "zettel")
 		if err != nil {
 			t.Fatalf("harness: %v", err)
 		}
@@ -1102,7 +1102,7 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	env = append(env, profileEnv...)
 	d.exitProfileDir = profileDir
 	// THE TEST BARRIER is served to this daemon alone (server.Deps.TestBarrier).
-	env = append(env, "AGENT_REPL_TEST_BARRIER=1")
+	env = append(env, "ZETTEL_TEST_BARRIER=1")
 	env = append(env, opts.ExtraEnv...)
 
 	// A NON-JOINING START THAT EXPECTS TO SERVE OWNS daemon.addr. A crash-restart test reuses a state
@@ -1456,11 +1456,11 @@ func (d *Daemon) dial(jsonCodec bool) {
 	}
 	// Every stream this client opens carries its barrier tag (barrier.go).
 	opts = append(opts, connect.WithInterceptors(tagInterceptor{}))
-	d.client = agentreplv1connect.NewAgentReplClient(d.http, "http://"+d.Addr, opts...)
+	d.client = zettelv1connect.NewZettelClient(d.http, "http://"+d.Addr, opts...)
 }
 
 // Client is the Connect client dialed to this daemon.
-func (d *Daemon) Client() agentreplv1connect.AgentReplClient {
+func (d *Daemon) Client() zettelv1connect.ZettelClient {
 	d.t.Helper()
 	if d.client == nil {
 		d.t.Fatal("harness: the daemon has no client (joining mode, or an expected early exit)")
@@ -1472,19 +1472,19 @@ func (d *Daemon) Client() agentreplv1connect.AgentReplClient {
 // never the shared one: every daemon serves the shared address its holder
 // keeps, so a test that asks THIS daemon, and no successor that took the
 // shared listener over, dials here.
-func (d *Daemon) PrivateClient() agentreplv1connect.AgentReplClient {
+func (d *Daemon) PrivateClient() zettelv1connect.ZettelClient {
 	d.t.Helper()
 	if d.PrivateAddr == "" {
 		d.t.Fatal("harness: the daemon advertised no private address")
 	}
-	return agentreplv1connect.NewAgentReplClient(h2cclient.Client(), "http://"+d.PrivateAddr)
+	return zettelv1connect.NewZettelClient(h2cclient.Client(), "http://"+d.PrivateAddr)
 }
 
 // OtherDaemonClient is a client dialed to the private address of the one
 // other daemon instance alive on this state root (a handover's successor),
 // for a test that asks the successor itself while the incumbent still holds
 // the shared address.
-func (d *Daemon) OtherDaemonClient() agentreplv1connect.AgentReplClient {
+func (d *Daemon) OtherDaemonClient() zettelv1connect.ZettelClient {
 	d.t.Helper()
 	paths, err := filepath.Glob(filepath.Join(filepath.Dir(d.AddrFile()), daemonaddr.LifeDirName, "*"+daemonaddr.AddressSuffix))
 	if err != nil {
@@ -1503,15 +1503,15 @@ func (d *Daemon) OtherDaemonClient() agentreplv1connect.AgentReplClient {
 	if len(others) != 1 {
 		d.t.Fatalf("harness: want exactly one other daemon instance's address, found %v", others)
 	}
-	return agentreplv1connect.NewAgentReplClient(h2cclient.Client(), "http://"+others[0])
+	return zettelv1connect.NewZettelClient(h2cclient.Client(), "http://"+others[0])
 }
 
 // Dial builds a second, independent client connection, for the tests whose
 // subject is per-connection state (a feed page walk).
-func (d *Daemon) Dial() agentreplv1connect.AgentReplClient {
+func (d *Daemon) Dial() zettelv1connect.ZettelClient {
 	d.t.Helper()
 	client := h2cclient.Client()
-	return agentreplv1connect.NewAgentReplClient(client, "http://"+d.Addr)
+	return zettelv1connect.NewZettelClient(client, "http://"+d.Addr)
 }
 
 // HTTP is a plain client against the daemon's asset origin.
@@ -2233,11 +2233,11 @@ func Register(t testing.TB, d *Daemon, dir string) *workspacev1.WorkspaceRef {
 }
 
 // SetSummary sets ws's topbar summary, its LONG and SHORT parts, as its
-// agent does with `agent-repld workspace summary`, failing the test unless
+// agent does with `zettel workspace summary`, failing the test unless
 // the daemon stores it.
 func SetSummary(t testing.TB, d *Daemon, ws *workspacev1.WorkspaceRef, long, short string) {
 	t.Helper()
-	resp, err := d.Client().SetWorkspaceSummary(d.Ctx(), connect.NewRequest(&agentreplv1.SetWorkspaceSummaryRequest{Workspace: ws, LongSummary: long, ShortSummary: short}))
+	resp, err := d.Client().SetWorkspaceSummary(d.Ctx(), connect.NewRequest(&zettelv1.SetWorkspaceSummaryRequest{Workspace: ws, LongSummary: long, ShortSummary: short}))
 	if err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("SetWorkspaceSummary(%s, %q, %q) = (%v, %v), want a success", ws.GetId(), long, short, resp, err)
 	}
@@ -2258,7 +2258,7 @@ func (d *Daemon) OwedSummaryNote(t testing.TB) string {
 // minted ref, leaving the workspace with no summary: it owes one.
 func RegisterOwingSummary(t testing.TB, d *Daemon, dir string) *workspacev1.WorkspaceRef {
 	t.Helper()
-	resp, err := d.Client().RegisterWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.RegisterWorkspaceRequest{Dir: dir}))
+	resp, err := d.Client().RegisterWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.RegisterWorkspaceRequest{Dir: dir}))
 	if err != nil {
 		t.Fatalf("RegisterWorkspace(%s) = error %v, want a minted id", dir, err)
 	}
@@ -2292,7 +2292,7 @@ func RegisterOwingSummary(t testing.TB, d *Daemon, dir string) *workspacev1.Work
 // the workspace and restarting it.
 func OpenAndStart(t testing.TB, d *Daemon, ws *workspacev1.WorkspaceRef) {
 	t.Helper()
-	opened, err := d.Client().OpenWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: ws}))
+	opened, err := d.Client().OpenWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: ws}))
 	if err != nil || opened.Msg.GetSuccess() == nil {
 		t.Fatalf("OpenWorkspace = (%v, %v), want a success", opened, err)
 	}
@@ -2303,7 +2303,7 @@ func OpenAndStart(t testing.TB, d *Daemon, ws *workspacev1.WorkspaceRef) {
 // at once when no shim is up, and requires its success.
 func StartSession(t testing.TB, d *Daemon, ws *workspacev1.WorkspaceRef) {
 	t.Helper()
-	resp, err := d.Client().RestartWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.RestartWorkspaceRequest{Workspace: ws}))
+	resp, err := d.Client().RestartWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.RestartWorkspaceRequest{Workspace: ws}))
 	if err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("RestartWorkspace = (%v, %v), want a success", resp, err)
 	}
@@ -2793,7 +2793,7 @@ func HasTranscript(configDir, workspaceDir, vendorSessionID string) bool {
 }
 
 // opPredecessorDied is the operation a booting daemon records a leftover
-// life lock's death under (cmd/agent-repld predecessor.go).
+// life lock's death under (cmd/zettel predecessor.go).
 const opPredecessorDied = "daemon.boot.predecessor_died"
 
 // leftoverLives counts the life locks under STATEDIR that stand with no
@@ -2867,7 +2867,7 @@ func (r *peersByRoot) others(d *Daemon) []*Daemon {
 // (proto/vocab/log-level-window.json), for the longest window there is.
 func debugLogEnv() []string {
 	return []string{
-		"AGENT_REPL_LOG_LEVEL=debug",
-		fmt.Sprintf("AGENT_REPL_LOG_LEVEL_UNTIL=%d", time.Now().Add(5*time.Minute).Unix()),
+		"ZETTEL_LOG_LEVEL=debug",
+		fmt.Sprintf("ZETTEL_LOG_LEVEL_UNTIL=%d", time.Now().Add(5*time.Minute).Unix()),
 	}
 }

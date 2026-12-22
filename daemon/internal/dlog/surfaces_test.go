@@ -1,7 +1,6 @@
 package dlog
 
 import (
-	"agentrepl/logging"
 	"crypto/md5"
 	"encoding/hex"
 	"encoding/json"
@@ -15,9 +14,10 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"zettel/logging"
 
-	"agent-repld/internal/dirpath"
-	"agentrepl/logging/logsite"
+	"zettel/internal/dirpath"
+	"zettel/logging/logsite"
 )
 
 // mintedIDWidth is wsm.IDLength. It is spelled out rather than imported: wsm
@@ -513,7 +513,7 @@ func timestampIs(t *testing.T, got string, want time.Time) bool {
 // TestClientLogPromotesTheClientsSessionIdentity pins the join key landing 15
 // exists for: the webapp states its session identity inside the record's
 // context, and it must land in the persisted record's OWN field, so one grep
-// on agent_repl_session_id joins the browser's records to the daemon's, the
+// on zettel_session_id joins the browser's records to the daemon's, the
 // shim's, Emacs's and the sidecar's.
 func TestClientLogPromotesTheClientsSessionIdentity(t *testing.T) {
 	// Arrange.
@@ -526,7 +526,7 @@ func TestClientLogPromotesTheClientsSessionIdentity(t *testing.T) {
 		Level:      LevelInfo,
 		Operation:  "webapp.test.op",
 		Message:    "forwarded",
-		Context:    Context{KeyAgentReplSessionID: "sess-1"},
+		Context:    Context{KeyZettelSessionID: "sess-1"},
 	}); err != nil {
 		t.Fatalf("ClientLog: %v", err)
 	}
@@ -536,8 +536,8 @@ func TestClientLogPromotesTheClientsSessionIdentity(t *testing.T) {
 	if len(records) != 1 {
 		t.Fatalf("webapp records = %d, want exactly one", len(records))
 	}
-	if got := records[0][KeyAgentReplSessionID]; got != "sess-1" {
-		t.Fatalf("agent_repl_session_id = %v, want the client's own", got)
+	if got := records[0][KeyZettelSessionID]; got != "sess-1" {
+		t.Fatalf("zettel_session_id = %v, want the client's own", got)
 	}
 }
 

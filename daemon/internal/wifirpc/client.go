@@ -9,13 +9,13 @@ import (
 
 	"connectrpc.com/connect"
 
-	persistentwifiv1 "agentrepl/proto/persistentwifi/v1"
-	"agentrepl/proto/persistentwifi/v1/persistentwifiv1connect"
+	persistentwifiv1 "zettel/proto/persistentwifi/v1"
+	"zettel/proto/persistentwifi/v1/persistentwifiv1connect"
 
-	"agent-repld/internal/clock"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/h2cclient"
-	"agent-repld/internal/publish"
+	"zettel/internal/clock"
+	"zettel/internal/dlog"
+	"zettel/internal/h2cclient"
+	"zettel/internal/publish"
 )
 
 // Operations the client's records carry.
@@ -69,7 +69,7 @@ const DefaultFirstStandingBound = 2100 * time.Millisecond
 //
 // THE DAEMON NEVER HOLDS A STANDING THE SERVICE DID NOT SERVE ON THE
 // CONNECTION IT HOLDS. The client publishes a service-unreachable standing
-// (agentrepl.v1.PersistentWifiState.service_unreachable) from its start (Start)
+// (zettel.v1.PersistentWifiState.service_unreachable) from its start (Start)
 // until the first connection serves, and the moment a connection that served
 // ends, before reopening, so the chip and the views never show a standing
 // from before a restart or a crash. Nothing holds the machine quiet while the
@@ -81,7 +81,7 @@ const DefaultFirstStandingBound = 2100 * time.Millisecond
 // The socket is owned by a socket holder, so a connect made while the service
 // restarts queues until the next one accepts, and there is no start-up ordering
 // and no retry timer. The daemon dials only after its boot's standalone step
-// has ensured that holder (cmd/agent-repld gates the loop), so the one dial
+// has ensured that holder (cmd/zettel gates the loop), so the one dial
 // that finds no socket is a holder that could not be installed. A connection that ends after serving at least one
 // standing is reopened at once. One that never served any ends the follow with
 // an error instead, since reopening it at once would only spin. A connection

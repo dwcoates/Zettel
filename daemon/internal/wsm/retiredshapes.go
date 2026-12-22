@@ -6,16 +6,16 @@ import (
 	"fmt"
 	"strings"
 
-	"agentrepl/logging/logsite"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedmarker"
-	"agent-repld/internal/prose"
+	"zettel/internal/dlog"
+	"zettel/internal/feedmarker"
+	"zettel/internal/prose"
 )
 
 // LAYOUT 77 CARRIES THE RETIRED ROW SHAPES STILL STORED ONTO TODAY'S. Each

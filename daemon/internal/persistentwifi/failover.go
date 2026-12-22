@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	persistentwifiv1 "agentrepl/proto/persistentwifi/v1"
+	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 const opFailover = "daemon.persistentwifi.failover"
@@ -30,7 +30,7 @@ func (c *Controller) tick(ctx context.Context) {
 		return
 	}
 	if c.powerSource.kind == powerSourceAC {
-		// AC power holds the mode on: a mode turned off outside agent-repl is
+		// AC power holds the mode on: a mode turned off outside Zettel is
 		// turned on again (holdModeLocked). On battery nothing is enforced.
 		rd = c.holdModeLocked(ctx, rd, "beat")
 	}
@@ -393,7 +393,7 @@ func (c *Controller) joinHotspotStep(attempt failoverAttempt, rd reading, from s
 			"attempts": attempt.number,
 		})
 		// THE HOTSPOT STAYS (owner ruling, 2026-11-18, restored 2026-12-04):
-		// agent-repl cannot join a known network itself (supersede.go), and
+		// Zettel cannot join a known network itself (supersede.go), and
 		// leaving the hotspot for macOS's auto-join to take a known one could
 		// leave the Mac on no network. A closed lid keeps the hotspot until
 		// the Mac loses it; with the lid open macOS roams on its own.

@@ -17,10 +17,10 @@ func TestAnRPCIsServedByMethodAndOutcome(t *testing.T) {
 
 	// Assert
 	mustContain(t, body,
-		`agentrepl_rpc_seconds_bucket{outcome="ok",rpc="SelectWorkspace",le="0.005"} 1`,
-		`agentrepl_rpc_seconds_bucket{outcome="ok",rpc="SelectWorkspace",le="0.05"} 2`,
-		`agentrepl_rpc_seconds_count{outcome="ok",rpc="SelectWorkspace"} 2`,
-		`agentrepl_rpc_seconds_count{outcome="not_found",rpc="SelectWorkspace"} 1`,
+		`zettel_rpc_seconds_bucket{outcome="ok",rpc="SelectWorkspace",le="0.005"} 1`,
+		`zettel_rpc_seconds_bucket{outcome="ok",rpc="SelectWorkspace",le="0.05"} 2`,
+		`zettel_rpc_seconds_count{outcome="ok",rpc="SelectWorkspace"} 2`,
+		`zettel_rpc_seconds_count{outcome="not_found",rpc="SelectWorkspace"} 1`,
 	)
 }
 

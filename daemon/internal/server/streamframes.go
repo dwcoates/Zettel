@@ -6,13 +6,13 @@ import (
 	"sync"
 	"sync/atomic"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // StreamTagHeader is the request header a client (the test harness) opens a
 // standing stream with to have its written frames counted: the tag AwaitIdle
 // names the stream's frames under. An untagged stream is not counted.
-const StreamTagHeader = "Agent-Repl-Stream-Tag"
+const StreamTagHeader = "Zettel-Stream-Tag"
 
 // streamFrames is every accepted standing stream's count of frames written,
 // by the tag its client opened it with. It is what orders the test barrier
@@ -80,12 +80,12 @@ func (f *streamFrames) forget(tag string) {
 }
 
 // written answers every live stream's frames written, ordered by id.
-func (f *streamFrames) written() []*agentreplv1.StreamFramesWritten {
+func (f *streamFrames) written() []*zettelv1.StreamFramesWritten {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	out := make([]*agentreplv1.StreamFramesWritten, 0, len(f.streams))
+	out := make([]*zettelv1.StreamFramesWritten, 0, len(f.streams))
 	for tag, c := range f.streams {
-		out = append(out, &agentreplv1.StreamFramesWritten{StreamTag: tag, Frames: c.frames.Load()})
+		out = append(out, &zettelv1.StreamFramesWritten{StreamTag: tag, Frames: c.frames.Load()})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].GetStreamTag() < out[j].GetStreamTag() })
 	return out

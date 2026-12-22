@@ -13,10 +13,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createClient, type Client, ConnectError, Code } from "@connectrpc/connect";
 import { createGrpcWebTransport, createConnectTransport } from "@connectrpc/connect-node";
 
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import { create } from "@bufbuild/protobuf";
 import { AgentEffortLevel } from "../../../proto/gen/ts/conversation/v1/api_pb";
-import { SubmitPromptResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_submit_prompt_pb";
+import { SubmitPromptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import { createFakeDaemon, FAKE_DAEMON_WEBAPP_BUILD, ROOT_FEED, REFUSAL_FACTS, type FakeDaemon } from "./fake-daemon";
 import {
   WEBAPP_ORIGIN,
@@ -39,7 +39,7 @@ import {
 } from "./fixtures";
 
 let fake: FakeDaemon;
-let client: Client<typeof AgentRepl>;
+let client: Client<typeof Zettel>;
 
 beforeEach(async () => {
   fake = createFakeDaemon();
@@ -48,7 +48,7 @@ beforeEach(async () => {
   // where it actually accepts. connect-node hands `nodeOptions` straight to
   // http.request, so this is the same dial the harness makes through undici.
   client = createClient(
-    AgentRepl,
+    Zettel,
     createGrpcWebTransport({ baseUrl, httpVersion: "1.1", nodeOptions: { socketPath } }),
   );
 });
@@ -145,7 +145,7 @@ describe("the webapp build it states", () => {
     const named = createFakeDaemon({ webappBuild: "C7oh5G3h" });
     const { baseUrl, socketPath } = await named.start();
     const namedClient = createClient(
-      AgentRepl,
+      Zettel,
       createGrpcWebTransport({ baseUrl, httpVersion: "1.1", nodeOptions: { socketPath } }),
     );
     try {
@@ -671,7 +671,7 @@ describe("headers flush on accept", () => {
 
   it.each(PROTOCOLS)("resolves the response head over $name with no pushes", async ({ make }) => {
     // Arrange: WatchDaemon pushes nothing on open, so only the head can arrive.
-    const typed = createClient(AgentRepl, make(fake.baseUrl, fake.socketPath));
+    const typed = createClient(Zettel, make(fake.baseUrl, fake.socketPath));
     let sawHeader = false;
     let resolveHeaderSeen: () => void;
     const headerSeen = new Promise<void>((resolve) => { resolveHeaderSeen = resolve; });
@@ -884,7 +884,7 @@ describe("the listener's contract", () => {
     const fresh = createFakeDaemon();
     const { baseUrl, socketPath } = await fresh.start();
     const freshClient = createClient(
-      AgentRepl,
+      Zettel,
       createGrpcWebTransport({ baseUrl, httpVersion: "1.1", nodeOptions: { socketPath } }),
     );
     try {

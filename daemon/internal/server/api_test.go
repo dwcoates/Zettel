@@ -8,10 +8,10 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
-	watcherv1 "agentrepl/proto/watcher/v1"
-	"agentrepl/proto/watcher/v1/watcherv1connect"
+	watcherv1 "zettel/proto/watcher/v1"
+	"zettel/proto/watcher/v1/watcherv1connect"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 )
 
 // TestNewRefusesAMissingDependency pins that a surface never starts half-wired:
@@ -115,17 +115,17 @@ func TestNewRefusesAMissingWebappDist(t *testing.T) {
 func TestBinaryCodecIsServed(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Health.daemon = &agentreplv1.DaemonHealthResponse{
-		Result: &agentreplv1.DaemonHealthResponse_Success{
-			Success: &agentreplv1.DaemonHealthSuccess{
-				Health: &agentreplv1.DaemonHealthSuccess_Healthy{Healthy: &agentreplv1.DaemonHealthy{}},
+	h.Health.daemon = &zettelv1.DaemonHealthResponse{
+		Result: &zettelv1.DaemonHealthResponse_Success{
+			Success: &zettelv1.DaemonHealthSuccess{
+				Health: &zettelv1.DaemonHealthSuccess_Healthy{Healthy: &zettelv1.DaemonHealthy{}},
 			},
 		},
 	}
 
 	// Act.
 	resp, err := h.Client.DaemonHealth(context.Background(),
-		connect.NewRequest(&agentreplv1.DaemonHealthRequest{}))
+		connect.NewRequest(&zettelv1.DaemonHealthRequest{}))
 
 	// Assert.
 	if err != nil {
@@ -140,18 +140,18 @@ func TestBinaryCodecIsServed(t *testing.T) {
 func TestJSONCodecIsServed(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Health.daemon = &agentreplv1.DaemonHealthResponse{
-		Result: &agentreplv1.DaemonHealthResponse_Success{
-			Success: &agentreplv1.DaemonHealthSuccess{
-				Health: &agentreplv1.DaemonHealthSuccess_Healthy{Healthy: &agentreplv1.DaemonHealthy{}},
+	h.Health.daemon = &zettelv1.DaemonHealthResponse{
+		Result: &zettelv1.DaemonHealthResponse_Success{
+			Success: &zettelv1.DaemonHealthSuccess{
+				Health: &zettelv1.DaemonHealthSuccess_Healthy{Healthy: &zettelv1.DaemonHealthy{}},
 			},
 		},
 	}
-	client := agentreplv1connect.NewAgentReplClient(h.HTTP.Client(), h.HTTP.URL, connect.WithProtoJSON())
+	client := zettelv1connect.NewZettelClient(h.HTTP.Client(), h.HTTP.URL, connect.WithProtoJSON())
 
 	// Act.
 	resp, err := client.DaemonHealth(context.Background(),
-		connect.NewRequest(&agentreplv1.DaemonHealthRequest{}))
+		connect.NewRequest(&zettelv1.DaemonHealthRequest{}))
 
 	// Assert.
 	if err != nil {
@@ -166,11 +166,11 @@ func TestJSONCodecIsServed(t *testing.T) {
 func TestHTTP11IsServed(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Health.daemon = &agentreplv1.DaemonHealthResponse{}
+	h.Health.daemon = &zettelv1.DaemonHealthResponse{}
 
 	// Act.
 	_, err := h.Client.DaemonHealth(context.Background(),
-		connect.NewRequest(&agentreplv1.DaemonHealthRequest{}))
+		connect.NewRequest(&zettelv1.DaemonHealthRequest{}))
 
 	// Assert.
 	if err != nil {
@@ -182,12 +182,12 @@ func TestHTTP11IsServed(t *testing.T) {
 func TestH2CIsServed(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Health.daemon = &agentreplv1.DaemonHealthResponse{}
-	client := agentreplv1connect.NewAgentReplClient(h2cClient(), h.HTTP.URL)
+	h.Health.daemon = &zettelv1.DaemonHealthResponse{}
+	client := zettelv1connect.NewZettelClient(h2cClient(), h.HTTP.URL)
 
 	// Act.
 	_, err := client.DaemonHealth(context.Background(),
-		connect.NewRequest(&agentreplv1.DaemonHealthRequest{}))
+		connect.NewRequest(&zettelv1.DaemonHealthRequest{}))
 
 	// Assert.
 	if err != nil {
@@ -202,7 +202,7 @@ func TestConnectRoutesTakePrecedenceOverAssets(t *testing.T) {
 	h := newHarness(t)
 
 	// Act: a GET on the rpc path reaches Connect, which refuses the method.
-	resp, err := h.HTTP.Client().Get(h.HTTP.URL + agentreplv1connect.AgentReplDaemonHealthProcedure)
+	resp, err := h.HTTP.Client().Get(h.HTTP.URL + zettelv1connect.ZettelDaemonHealthProcedure)
 	if err != nil {
 		t.Fatalf("get the rpc path: %v", err)
 	}
@@ -224,7 +224,7 @@ func TestPushTransferredReachesTheWebStreamWithTheAddress(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stream, err := h.Client.WatchWebWorkspace(ctx,
-		connect.NewRequest(&agentreplv1.WatchWebWorkspaceRequest{Workspace: ref(), WebappBuild: "webapp-test"}))
+		connect.NewRequest(&zettelv1.WatchWebWorkspaceRequest{Workspace: ref(), WebappBuild: "webapp-test"}))
 	if err != nil {
 		t.Fatalf("open the web stream: %v", err)
 	}
@@ -276,7 +276,7 @@ func TestRetractTransferredStopsReplayingTheNoticeToALateWebStream(t *testing.T)
 	h.Server.PushTransferred(testWorkspaceID, "127.0.0.1:4242")
 	h.Server.RetractTransferred(testWorkspaceID)
 	stream, err := h.Client.WatchWebWorkspace(ctx,
-		connect.NewRequest(&agentreplv1.WatchWebWorkspaceRequest{Workspace: ref(), WebappBuild: "webapp-test"}))
+		connect.NewRequest(&zettelv1.WatchWebWorkspaceRequest{Workspace: ref(), WebappBuild: "webapp-test"}))
 	if err != nil {
 		t.Fatalf("open the web stream: %v", err)
 	}
@@ -622,7 +622,7 @@ func TestPushTransferredCarriesNoPageDecision(t *testing.T) {
 	push := receiveHostEvent(t, stream)
 
 	// Assert.
-	if got := push.GetTransferred(); got == nil || !proto.Equal(got, &agentreplv1.HostWorkspaceTransferred{}) {
+	if got := push.GetTransferred(); got == nil || !proto.Equal(got, &zettelv1.HostWorkspaceTransferred{}) {
 		t.Fatalf("transferred = %v, want the empty notice", got)
 	}
 }

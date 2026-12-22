@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # build-launcher.sh — build Zettel.app, the launcher, which opens Emacs and posts
 # every macOS desktop banner (launcher/), into a complete bundle, signed with the local identity, at OUT (default
-# ~/.cache/agent-repl/bin/Zettel.app.staged), then, unless --no-install, install it
+# ~/.cache/zettel/bin/Zettel.app.staged), then, unless --no-install, install it
 # at ~/Applications/Zettel.app, register it with LaunchServices, and restart
 # its launchd agent (app.zettel.launcher) onto the new build.
 #
@@ -30,15 +30,15 @@
 #
 # Usage: bin/build-launcher.sh [--out BUNDLE] [--no-install]
 #
-# Test seams: AGENT_REPL_APPLICATIONS_DIR (default ~/Applications),
-# AGENT_REPL_LAUNCHCTL (default launchctl, through lib-service.sh),
-# AGENT_REPL_LSREGISTER.
+# Test seams: ZETTEL_APPLICATIONS_DIR (default ~/Applications),
+# ZETTEL_LAUNCHCTL (default launchctl, through lib-service.sh),
+# ZETTEL_LSREGISTER.
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 LAUNCHER="$ROOT/launcher"
-OUT="${HOME}/.cache/agent-repl/bin/Zettel.app.staged"
+OUT="${HOME}/.cache/zettel/bin/Zettel.app.staged"
 INSTALL=1
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -47,8 +47,8 @@ while [ $# -gt 0 ]; do
         *) echo "build-launcher.sh: unknown argument $1" >&2; exit 2 ;;
     esac
 done
-APPS="${AGENT_REPL_APPLICATIONS_DIR:-$HOME/Applications}"
-LSREGISTER="${AGENT_REPL_LSREGISTER:-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister}"
+APPS="${ZETTEL_APPLICATIONS_DIR:-$HOME/Applications}"
+LSREGISTER="${ZETTEL_LSREGISTER:-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister}"
 LABEL="app.zettel.launcher"
 EMACS_APP="$(jq -r '[.requirements[] | select(.id == "emacs") | .install.source.darwin.app // empty] | first // empty' "$ROOT/requirements.json")"
 if [ -z "$EMACS_APP" ]; then

@@ -67,7 +67,7 @@ import type {
   RosterOpenRowChildrenFold,
   RosterFoldHides,
 } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
-import { SetWorkspaceBackloggedResponseSchema, type SetWorkspaceBackloggedError } from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_workspace_backlogged_pb";
+import { SetWorkspaceBackloggedResponseSchema, type SetWorkspaceBackloggedError } from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_backlogged_pb";
 import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { formatTickedAge } from "../duration.js";
 import { contextFigureColor } from "../topbar/context-chip.js";
@@ -315,7 +315,7 @@ export function drawRosterRow(
   // supersedes the ruling of 2026-10-12 that it took no click): its row draws
   // the grey `inactive` arm while the `opening` marker stands, and a click
   // selects it like any row. The editor lands on it once the daemon answers
-  // it open (roster.el `agent-repl-roster-apply-current`), so an open that
+  // it open (roster.el `zettel-workspace-roster-apply-current`), so an open that
   // takes minutes never leaves its row dead to the click.
   const line = document.createElement("div");
   line.className = "row";

@@ -5,16 +5,16 @@ import (
 	"sync"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	"agentrepl/protohelpers/rosterwalk"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/protohelpers/rosterwalk"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/repodivergence"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/repodivergence"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/shimclient"
+	"zettel/internal/wsm"
 )
 
 // The registry of the handover that wedged (2026-11-23): 1,529 workspaces,

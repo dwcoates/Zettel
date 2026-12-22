@@ -102,7 +102,7 @@ The owner answered "continue" to the proposed layout and questions
     master retired them on every agentic tab. An async merge's agent rows are
     mirrored into the requester's bubble, parented to the same row: a commit's
     subtab for a conflict, a run's fixing row for a fix.
-  - A merge-tab interrupt (`agentrepl.v1.InterruptRequest.merge_tab`) names
+  - A merge-tab interrupt (`zettel.v1.InterruptRequest.merge_tab`) names
     the row the live agent stream is drawn in: the pick or a prompt tab, a
     commit's subtab, or a fixing row. The run records that row when it stands
     the agentic round live (`run.liveAgentic`).

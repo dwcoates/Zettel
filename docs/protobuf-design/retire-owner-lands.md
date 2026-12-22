@@ -1,6 +1,6 @@
 # Retire owner-lands: every workspace may land itself
 
-Owner request, 2026-11-09: remove the owner-lands restriction from agent-repl
+Owner request, 2026-11-09: remove the owner-lands restriction from Zettel
 entirely, so a child workspace may always land itself. Before this change a
 child whose context was not forked from its owner, and that was not a
 one-shot, was refused finishing itself (`owner_lands`); only its parent or the
@@ -27,7 +27,7 @@ because of it, file by file.
 
 ## Landed changes
 
-### 1. `agentrepl.v1.WorkspaceStatusOwner.owner_lands` retired (tag 2 reserved)
+### 1. `zettel.v1.WorkspaceStatusOwner.owner_lands` retired (tag 2 reserved)
 
 - WHAT: the bool is gone; `WorkspaceStatusOwner` names only the owner.
 - WHY: no workspace's landing is reserved to its owner any more, so the fact
@@ -36,12 +36,12 @@ because of it, file by file.
   `daemon/internal/workspacesubs/workspacesubs.go` stops writing "and is landed
   by its owner" into a subscriber's status line.
 
-### 2. `agentrepl.v1.FinishWorkspaceError.owner_lands` and `FinishWorkspaceOwnerLands` retired (tag 12 reserved)
+### 2. `zettel.v1.FinishWorkspaceError.owner_lands` and `FinishWorkspaceOwnerLands` retired (tag 12 reserved)
 
 - WHAT: the refusal arm and its message are gone.
 - WHY: the refusal it carried no longer exists.
 - CONSEQUENCES: `merge.ArmOwnerLands` and its `checkAsker` case go; the CLI
-  refusal text (`daemon/cmd/agent-repld/workspacerefusal.go`), the lisp
+  refusal text (`daemon/cmd/zettel/workspacerefusal.go`), the lisp
   decoder (`lisp/wire-verbs.el`) and the webapp's sidebar refusal text
   (`webapp/src/sidebar/verbs.ts`) drop the arm.
 

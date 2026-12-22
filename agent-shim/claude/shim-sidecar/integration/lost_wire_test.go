@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // SUBJECT — the LOST conclusion AS A FACT ON THE WIRE.

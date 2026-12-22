@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 
 	"connectrpc.com/connect"
 )
@@ -26,10 +26,10 @@ func answerTranscripts(f *fixture, transcripts ...*shimv1.Transcript) {
 }
 
 // listTranscripts asks the real daemon for the workspace's conversations.
-func listTranscripts(f *fixture) *agentreplv1.ListWorkspaceTranscriptsResponse {
+func listTranscripts(f *fixture) *zettelv1.ListWorkspaceTranscriptsResponse {
 	f.t.Helper()
 	resp, err := f.d.Client().ListWorkspaceTranscripts(f.d.Ctx(),
-		connect.NewRequest(&agentreplv1.ListWorkspaceTranscriptsRequest{Workspace: f.ws}))
+		connect.NewRequest(&zettelv1.ListWorkspaceTranscriptsRequest{Workspace: f.ws}))
 	if err != nil {
 		f.t.Fatalf("ListWorkspaceTranscripts: %v", err)
 	}
@@ -99,7 +99,7 @@ func TestARestartIsAPlainResumeAndLeavesTheWorkspacesBookWhereItIs(t *testing.T)
 
 	// Act.
 	resp, err := f.d.Client().RestartWorkspace(f.d.Ctx(),
-		connect.NewRequest(&agentreplv1.RestartWorkspaceRequest{Workspace: f.ws}))
+		connect.NewRequest(&zettelv1.RestartWorkspaceRequest{Workspace: f.ws}))
 	if err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("RestartWorkspace = (%v, %v), want a success", resp, err)
 	}

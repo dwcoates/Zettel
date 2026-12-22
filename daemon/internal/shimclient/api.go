@@ -18,11 +18,11 @@ import (
 	"os"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 // Spec is everything a spawn needs. It reproduces the common spawn contract in
@@ -56,16 +56,16 @@ type Spec struct {
 	// LogWarningsSink is the already-open warnings twin of LogSink, passed
 	// as fd 6: where the shim writes its warn and error records.
 	LogWarningsSink *os.File
-	// ForbidVendor sets AGENT_REPL_FORBID_VENDOR_CALLS=1 (tests). It also
+	// ForbidVendor sets ZETTEL_FORBID_VENDOR_CALLS=1 (tests). It also
 	// forces the spawn into fake mode, because a child told the vendor is
 	// forbidden must not be asked to reach it.
 	ForbidVendor bool
-	// StateDir is AGENT_REPL_STATE_DIR for the child: the ONE state root the
+	// StateDir is ZETTEL_STATE_DIR for the child: the ONE state root the
 	// daemon, Emacs and the skills must all resolve. Empty inherits this
 	// daemon's own, which is correct only when the daemon took its own from
 	// the environment rather than from -state-dir.
 	StateDir string
-	// SessionID is AGENT_REPL_SESSION_ID, the host session identity, for LOG
+	// SessionID is ZETTEL_SESSION_ID, the host session identity, for LOG
 	// CORRELATION only; session facts still travel exclusively in
 	// StartSession. Empty omits it.
 	SessionID string

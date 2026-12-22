@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dirpath"
-	"agent-repld/internal/envc"
+	"zettel/internal/dirpath"
+	"zettel/internal/envc"
 )
 
 // canon is dirpath.Canonical for a test, failing it on error.
@@ -39,10 +39,10 @@ func TestCheckRefusesADirectoryInsideATemporaryRoot(t *testing.T) {
 		root string
 	}{
 		{name: "the /tmp root itself", dir: "/tmp", root: "/tmp"},
-		{name: "beneath /tmp", dir: "/tmp/agent-repl-tempdirs-test/repo", root: "/tmp"},
-		{name: "beneath /tmp in its resolved spelling", dir: canon(t, "/tmp") + "/agent-repl-tempdirs-test/repo", root: "/tmp"},
-		{name: "beneath /var/tmp", dir: "/var/tmp/agent-repl-tempdirs-test/repo", root: "/var/tmp"},
-		{name: "beneath /var/folders", dir: "/var/folders/ab/cdef/T/agent-repl-tempdirs-test", root: "/var/folders"},
+		{name: "beneath /tmp", dir: "/tmp/zettel-tempdirs-test/repo", root: "/tmp"},
+		{name: "beneath /tmp in its resolved spelling", dir: canon(t, "/tmp") + "/zettel-tempdirs-test/repo", root: "/tmp"},
+		{name: "beneath /var/tmp", dir: "/var/tmp/zettel-tempdirs-test/repo", root: "/var/tmp"},
+		{name: "beneath /var/folders", dir: "/var/folders/ab/cdef/T/zettel-tempdirs-test", root: "/var/folders"},
 		{name: "beneath the process's own temporary directory", dir: filepath.Join(processTemp, "repo"), root: os.TempDir()},
 	}
 	for _, tc := range tests {
@@ -73,7 +73,7 @@ func TestCheckAllowsADirectoryOutsideEveryTemporaryRoot(t *testing.T) {
 		name string
 		dir  string
 	}{
-		{name: "an ordinary directory", dir: "/usr/local/agent-repl-tempdirs-test/repo"},
+		{name: "an ordinary directory", dir: "/usr/local/zettel-tempdirs-test/repo"},
 		{name: "a sibling sharing the /tmp prefix", dir: "/tmpfoo/repo"},
 		{name: "a sibling sharing the resolved /tmp prefix", dir: canon(t, "/tmp") + "foo/repo"},
 		{name: "a sibling sharing the /var/tmp prefix", dir: "/var/tmpfoo"},
@@ -173,7 +173,7 @@ func TestInsideErrorNamesTheDirectoryAndTheRoot(t *testing.T) {
 	got := err.Error()
 
 	// Assert
-	want := "/private/tmp/scratch is inside the temporary directory /private/tmp; agent-repl does not register temporary folders"
+	want := "/private/tmp/scratch is inside the temporary directory /private/tmp; zettel does not register temporary folders"
 	if got != want {
 		t.Fatalf("Error() = %q, want %q", got, want)
 	}
@@ -342,7 +342,7 @@ func TestARefusalIsMarkedSeamMissingOnlyOnATestRunWithNoTestRoot(t *testing.T) {
 			}
 
 			// Act
-			inside, ok := AsInside(g.Check("/var/tmp/agent-repl-seam-test"))
+			inside, ok := AsInside(g.Check("/var/tmp/zettel-seam-test"))
 
 			// Assert
 			if !ok {

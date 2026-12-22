@@ -8,11 +8,11 @@ import (
 	"os"
 	"path/filepath"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/worktreereap"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/worktreereap"
+	"zettel/internal/wsm"
 )
 
 // Open opens a registered workspace: its worktree restored when gone, its

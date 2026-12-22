@@ -29,7 +29,7 @@ import (
 	"strings"
 	"sync"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // Route is the origin's mount point on the daemon's own mux. It ends in a

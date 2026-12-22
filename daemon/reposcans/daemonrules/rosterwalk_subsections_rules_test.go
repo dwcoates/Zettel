@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/reposcans/internal/sourcescan"
 )
 
 // TestNoDaemonCodeHandRollsTheSubsectionFilter holds every reading of a

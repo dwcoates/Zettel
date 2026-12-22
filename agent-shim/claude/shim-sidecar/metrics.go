@@ -1,9 +1,9 @@
 package main
 
 import (
-	"agentrepl/logging/logsite"
-	"agentrepl/logging/metrics"
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	"zettel/logging/logsite"
+	"zettel/logging/metrics"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // openMetricsSurface opens and advertises the sidecar's ALWAYS-ON metrics

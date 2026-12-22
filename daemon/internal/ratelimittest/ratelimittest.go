@@ -14,7 +14,7 @@
 package ratelimittest
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // FiveHour is the rolling five-hour (session) window.

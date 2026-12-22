@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
 )
 
 // THE DEPLOY CHECKS' MEMORY OF PROBLEMS (owner ruling, 2026-11-16). A

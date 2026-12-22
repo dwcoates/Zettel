@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 func TestARepositoryLeadIsNeverBackloggedOrClosed(t *testing.T) {

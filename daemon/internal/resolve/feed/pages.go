@@ -5,13 +5,13 @@ import (
 	"errors"
 	"sort"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
 )
 
 // THE READER HOLDS THE WALK'S POSITION. An opening serves the newest page; an
@@ -43,7 +43,7 @@ import (
 // turn heads still needs. Pinned by TestOpenFeedReadsOneStorePageWhenNothingIsHeld,
 // TestAnOpeningWithTurnHeadsReadsOneStorePage and
 // TestAnOpeningStartsAtTheNewestCut.
-func (r *resolver) OpenPage(ctx context.Context, ws ids.WorkspaceID, feed feedid.Feed) (*frontendv1.FeedPage, *agentreplv1.FeedWatchToken, *frontendv1.FeedHeld, error) {
+func (r *resolver) OpenPage(ctx context.Context, ws ids.WorkspaceID, feed feedid.Feed) (*frontendv1.FeedPage, *zettelv1.FeedWatchToken, *frontendv1.FeedHeld, error) {
 	r.prime(ws)
 	return r.walkPage(ctx, ws, feed, &walk{top: true}, true)
 }
@@ -62,7 +62,7 @@ func (r *resolver) OlderPage(ctx context.Context, ws ids.WorkspaceID, feed feedi
 // remains. Loads of one workspace are serialized (loadMu) and read off the
 // resolver's mutex; the page itself is composed, and an opening's token
 // minted, under it, so no row falls between the page and its tail.
-func (r *resolver) walkPage(ctx context.Context, ws ids.WorkspaceID, feed feedid.Feed, w *walk, open bool) (*frontendv1.FeedPage, *agentreplv1.FeedWatchToken, *frontendv1.FeedHeld, error) {
+func (r *resolver) walkPage(ctx context.Context, ws ids.WorkspaceID, feed feedid.Feed, w *walk, open bool) (*frontendv1.FeedPage, *zettelv1.FeedWatchToken, *frontendv1.FeedHeld, error) {
 	step := pageStep{open: open}
 	if open {
 		step.phases = &openingPhases{}
@@ -170,7 +170,7 @@ func (r *resolver) reportOpeningReads(ws ids.WorkspaceID, feed feedid.Feed, read
 
 // stepPage composes the page walk W owes, or answers the load it needs first;
 // serving moves W to the oldest row served. Called with r.mu held.
-func (r *resolver) stepPage(ws ids.WorkspaceID, feed feedid.Feed, w *walk, step *pageStep) (*frontendv1.FeedPage, *agentreplv1.FeedWatchToken, *loadPlan, error) {
+func (r *resolver) stepPage(ws ids.WorkspaceID, feed feedid.Feed, w *walk, step *pageStep) (*frontendv1.FeedPage, *zettelv1.FeedWatchToken, *loadPlan, error) {
 	s := r.state(ws)
 	f := r.feed(s, feed)
 	log := r.logger(ws)
@@ -264,7 +264,7 @@ func (r *resolver) servePage(s *wsState, f *feedState, w *walk, order []string, 
 }
 
 // openToken mints an opening's watch token, nil for any other step.
-func (r *resolver) openToken(ws ids.WorkspaceID, f *feedState, open bool) *agentreplv1.FeedWatchToken {
+func (r *resolver) openToken(ws ids.WorkspaceID, f *feedState, open bool) *zettelv1.FeedWatchToken {
 	if !open {
 		return nil
 	}

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/tempdirs/tempdirstest"
+	"zettel/internal/tempdirs/tempdirstest"
 )
 
 // recorder is a testing.TB that records what the Listener reports and keeps

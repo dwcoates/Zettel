@@ -19,7 +19,7 @@
     "task_updated with patch.is_backgrounded (the OPEN QUESTION: this is the candidate producer for a backgrounded AGENT; the capture settles it)",
     "tool_result:bash with backgroundedByUser"
   ],
-  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-ctrl-b-detach-of-foreground-work-ytoOgB-cwd",
+  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-ctrl-b-detach-of-foreground-work-ytoOgB-cwd",
   "api_key_source": "none",
   "auth_mode": "config_root",
   "captured_at": "2026-09-01T21:29:10.558Z",

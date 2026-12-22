@@ -50,7 +50,7 @@
     "system:local_command_output",
     "the rewritten transcript's per-line field union (the undocumented shape the compaction experiment must observe)"
   ],
-  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-conversation-history-fJyhbV-cwd",
+  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-conversation-history-fJyhbV-cwd",
   "api_key_source": "none",
   "auth_mode": "config_root",
   "captured_at": "2026-09-03T19:00:45.518Z",

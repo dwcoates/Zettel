@@ -23,10 +23,10 @@
 
 ;;;; ---- integration-host.el ----
 
-(ert-deftest agent-repl-itest-host-every-suite-reads-values-through-the-shared-reader ()
+(ert-deftest zettel-workspace-itest-host-every-suite-reads-values-through-the-shared-reader ()
   "No integration suite reads the retired `arguments' list of a record's context."
   ;; Arrange
-  (let ((dir agent-repl-test--module-dir)
+  (let ((dir zettel-workspace-test--module-dir)
         (hand-rolled nil))
     ;; Act
     (dolist (file (directory-files dir t "\\`test-integration-.*\\.el\\'"))
@@ -40,21 +40,21 @@
 
 ;;;; ---- notifications.el ----
 
-(ert-deftest agent-repl-test-notifications-no-test-hand-rolls-a-log-capture ()
+(ert-deftest zettel-workspace-test-notifications-no-test-hand-rolls-a-log-capture ()
   "Every log capture in this file goes through the recorder."
   (with-temp-buffer
-    (insert-file-contents (expand-file-name "test-notifications.el" agent-repl-test--module-dir))
-    (should (= (how-many (concat "symbol-function '" "agent-repl--emit-\\(info\\|warn\\|error\\|log\\)\\_>")) 4))))
+    (insert-file-contents (expand-file-name "test-notifications.el" zettel-workspace-test--module-dir))
+    (should (= (how-many (concat "symbol-function '" "zettel-workspace--emit-\\(info\\|warn\\|error\\|log\\)\\_>")) 4))))
 
 ;;;; ---- status.el ----
 
-(ert-deftest agent-repl-test-tabbar-install-tests-share-the-harness ()
+(ert-deftest zettel-workspace-test-tabbar-install-tests-share-the-harness ()
   "Every installer test runs inside the shared install harness."
   ;; Arrange
   (let ((source (with-temp-buffer
                   (insert-file-contents
                    (expand-file-name "test-status.el"
-                                     agent-repl-test--module-dir))
+                                     zettel-workspace-test--module-dir))
                   (buffer-string)))
         (start 0)
         (checked 0)
@@ -66,9 +66,9 @@
              (end (or (string-match "^(ert-deftest " source (match-end 0))
                       (length source)))
              (body (substring source beg end)))
-        (when (string-match-p "(agent-repl--install-fixed-height-tab-bar)" body)
+        (when (string-match-p "(zettel-workspace--install-fixed-height-tab-bar)" body)
           (setq checked (1+ checked))
-          (unless (string-match-p "agent-repl-test-status--with-tabbar-install"
+          (unless (string-match-p "zettel-workspace-test-status--with-tabbar-install"
                                   body)
             (push name bare)))
         (setq start end)))
@@ -78,14 +78,14 @@
 
 ;;;; ---- test-helpers.el ----
 
-(ert-deftest agent-repl-test-helpers-quit-deferral-sites-use-the-shared-macros ()
+(ert-deftest zettel-workspace-test-helpers-quit-deferral-sites-use-the-shared-macros ()
   "No suite hand-rolls the quit-deferral recipe beside the shared macros.
 A hand-rolled site is the failure this asserts against: it is easy to
 write one that forgets to disarm `quit-flag' inside the `inhibit-quit'
 scope, and such a site passes while leaving a live quit for whichever
 test runs next."
   ;; Arrange -- test-helpers.el is where the recipe is ALLOWED to appear.
-  (let ((dir agent-repl-test--module-dir)
+  (let ((dir zettel-workspace-test--module-dir)
         (offenders nil))
     (dolist (file (directory-files dir t "\\`test-.*\\.el\\'"))
       (unless (member (file-name-nondirectory file)
@@ -103,11 +103,11 @@ test runs next."
     ;; Assert
     (should-not offenders)))
 
-(ert-deftest agent-repl-test-helpers-popup-stubs-use-the-shared-macro ()
-  "No suite but test-popup.el stubs `agent-repl-popup-show' by hand.
+(ert-deftest zettel-workspace-test-helpers-popup-stubs-use-the-shared-macro ()
+  "No suite but test-popup.el stubs `zettel-workspace-popup-show' by hand.
 test-popup.el tests the popup module itself and records one level lower."
   ;; Arrange
-  (let ((dir agent-repl-test--module-dir)
+  (let ((dir zettel-workspace-test--module-dir)
         (offenders nil))
     (dolist (file (directory-files dir t "\\`test-.*\\.el\\'"))
       (unless (member (file-name-nondirectory file)
@@ -115,38 +115,39 @@ test-popup.el tests the popup module itself and records one level lower."
         (with-temp-buffer
           (insert-file-contents file)
           ;; Act
-          (when (search-forward "(symbol-function 'agent-repl-popup-show)" nil t)
+          (when (search-forward "(symbol-function 'zettel-workspace-popup-show)" nil t)
             (push (file-name-nondirectory file) offenders)))))
     ;; Assert
     (should-not offenders)))
 
-(ert-deftest agent-repl-test-helpers-subprocess-reaps-share-one-helper ()
+(ert-deftest zettel-workspace-test-helpers-subprocess-reaps-share-one-helper ()
   "Every subprocess reap in the shared harness goes through the group kill.
 A site that hand-rolls `delete-process' on a subprocess orphans its children."
   ;; Arrange
   (with-temp-buffer
     (insert-file-contents
-     (expand-file-name "test-integration-helpers.el" agent-repl-test--module-dir))
+     (expand-file-name "test-integration-helpers.el" zettel-workspace-test--module-dir))
     ;; Act
     (let ((hand-rolled
-           (cl-loop for name in '("agent-repl-daemon--build-process"
-                                  "agent-repl--frontend-daemon-process")
+           (cl-loop for name in '("zettel-workspace-daemon--build-process"
+                                  "zettel-workspace--frontend-daemon-process")
                     when (progn (goto-char (point-min))
                                 (search-forward (format "(delete-process %s)" name) nil t))
                     collect name))
           (helper (progn (goto-char (point-min))
-                         (how-many (regexp-quote "(agent-repl-test--reap-process")))))
+                         (how-many (regexp-quote "(zettel-workspace-test--reap-process")))))
       ;; Assert
       (should-not hand-rolled)
       (should (= helper 3)))))
 
-(ert-deftest agent-repl-test-helpers-no-suite-hand-rolls-a-temp-dir-fixture ()
-  "Every temporary-directory fixture goes through `agent-repl-test--with-temp-dir'.
+(ert-deftest zettel-workspace-test-helpers-no-suite-hand-rolls-a-temp-dir-fixture ()
+  "Every temporary-directory fixture goes through
+`zettel-workspace-test--with-temp-dir'.
 A hand-rolled one is a macro deleting its own bound directory, the
 signature this looks for."
   ;; Arrange
   (let ((offenders nil))
-    (dolist (file (directory-files agent-repl-test--module-dir t "\\`test-.*\\.el\\'"))
+    (dolist (file (directory-files zettel-workspace-test--module-dir t "\\`test-.*\\.el\\'"))
       (unless (member (file-name-nondirectory file) '("test-helpers.el" "test-test-helpers.el"))
         (with-temp-buffer
           (insert-file-contents file)
@@ -156,13 +157,13 @@ signature this looks for."
     ;; Assert
     (should-not offenders)))
 
-(ert-deftest agent-repl-test-helpers-no-source-scan-hand-rolls-its-reader ()
+(ert-deftest zettel-workspace-test-helpers-no-source-scan-hand-rolls-its-reader ()
   "Every suite that reads module sources as data goes through the shared helpers.
 A hand-rolled scan lists `lisp/' itself or loops `read' over a buffer, the
 signatures this looks for."
   ;; Arrange
   (let ((offenders nil))
-    (dolist (file (directory-files agent-repl-test--module-dir t "\\`test-.*\\.el\\'"))
+    (dolist (file (directory-files zettel-workspace-test--module-dir t "\\`test-.*\\.el\\'"))
       (unless (member (file-name-nondirectory file) '("test-helpers.el" "test-test-helpers.el"))
         (with-temp-buffer
           (insert-file-contents file)
@@ -172,25 +173,26 @@ signatures this looks for."
     ;; Assert
     (should-not offenders)))
 
-(ert-deftest agent-repl-test-helpers-no-suite-hand-rolls-the-said-filter ()
-  "Every suite that strips the log's echoes from recorded messages uses the one filter."
+(ert-deftest zettel-workspace-test-helpers-no-suite-hand-rolls-the-said-filter ()
+  "Every suite that strips the log's echoes from recorded messages uses the one
+filter."
   ;; Arrange
-  (let ((dir agent-repl-test--module-dir)
+  (let ((dir zettel-workspace-test--module-dir)
         (hand-rolled nil))
     ;; Act
     (dolist (file (directory-files dir t "\\`test-.*\\.el\\'"))
       (unless (member (file-name-nondirectory file) '("test-helpers.el" "test-test-helpers.el"))
         (with-temp-buffer
           (insert-file-contents file)
-          (when (re-search-forward "(string-match-p \"[^\"]*\\[agent-repl[^\"]*\" m)" nil t)
+          (when (re-search-forward "(string-match-p \"[^\"]*\\[zettel[^\"]*\" m)" nil t)
             (push (file-name-nondirectory file) hand-rolled)))))
     ;; Assert
     (should-not hand-rolled)))
 
-(ert-deftest agent-repl-test-helpers-no-suite-hand-rolls-the-user-said-fixture ()
+(ert-deftest zettel-workspace-test-helpers-no-suite-hand-rolls-the-user-said-fixture ()
   "Every suite that builds a one-text-block UserSaid uses the one fixture."
   ;; Arrange
-  (let ((dir agent-repl-test--module-dir)
+  (let ((dir zettel-workspace-test--module-dir)
         (hand-rolled nil))
     ;; Act
     (dolist (file (directory-files dir t "\\`test-.*\\.el\\'"))
@@ -202,21 +204,21 @@ signatures this looks for."
     ;; Assert
     (should-not hand-rolled)))
 
-(ert-deftest agent-repl-test-test-helpers-composer-marked-is-every-kinds-reader ()
+(ert-deftest zettel-workspace-test-test-helpers-composer-marked-is-every-kinds-reader ()
   "Every composer mark kind's suite reads its marks through the one reader."
   (dolist (file '("test-command-completion.el" "test-workspace-completion.el"))
     (with-temp-buffer
-      (insert-file-contents (expand-file-name file agent-repl-test--module-dir))
-      (should (search-forward "(agent-repl-test--composer-marked '" nil t))
+      (insert-file-contents (expand-file-name file zettel-workspace-test--module-dir))
+      (should (search-forward "(zettel-workspace-test--composer-marked '" nil t))
       (goto-char (point-min))
       (should-not (search-forward "(overlays-in" nil t)))))
 
-(ert-deftest agent-repl-test-helpers-no-suite-spells-the-render-colors-path-itself ()
+(ert-deftest zettel-workspace-test-helpers-no-suite-spells-the-render-colors-path-itself ()
   "Every suite reads render-colors.json through the one helper path."
   ;; Arrange
   (let ((spelled nil))
     ;; Act
-    (dolist (file (directory-files agent-repl-test--module-dir t "\\`test-.*\\.el\\'"))
+    (dolist (file (directory-files zettel-workspace-test--module-dir t "\\`test-.*\\.el\\'"))
       (with-temp-buffer
         (insert-file-contents file)
         (when (re-search-forward "(expand-file-name \"[./]*proto/vocab/render-colors\\.json\"" nil t)
@@ -225,27 +227,29 @@ signatures this looks for."
     ;; Assert
     (should-not spelled)))
 
-(ert-deftest agent-repl-test-helpers-no-suite-hand-rolls-the-fatal-stand-in ()
-  "Every suite stubs `agent-repl--fatal' with `agent-repl-test--fatal-into'.
+(ert-deftest zettel-workspace-test-helpers-no-suite-hand-rolls-the-fatal-stand-in ()
+  "Every suite stubs `zettel-workspace--fatal' with
+`zettel-workspace-test--fatal-into'.
 test-spell.el records each rung with its level, a different shape, and
 stubs every rung alike."
   ;; Arrange
-  (let ((dir agent-repl-test--module-dir)
+  (let ((dir zettel-workspace-test--module-dir)
         (hand-rolled nil))
     ;; Act
     (dolist (file (directory-files dir t "\\`test-.*\\.el\\'"))
       (unless (member (file-name-nondirectory file) '("test-helpers.el" "test-test-helpers.el"))
         (with-temp-buffer
           (insert-file-contents file)
-          (when (re-search-forward "(symbol-function 'agent-repl--emit-fatal)[ \t\n]*(lambda (_" nil t)
+          (when (re-search-forward "(symbol-function 'zettel-workspace--emit-fatal)[ \t\n]*(lambda (_" nil t)
             (push (file-name-nondirectory file) hand-rolled)))))
     ;; Assert
     (should-not hand-rolled)))
 
-(ert-deftest agent-repl-test-helpers-no-suite-hand-rolls-the-remapped-backgrounds ()
-  "Every suite reads a buffer's remapped backgrounds through `agent-repl-test--remapped-backgrounds'."
+(ert-deftest zettel-workspace-test-helpers-no-suite-hand-rolls-the-remapped-backgrounds ()
+  "Every suite reads a buffer's remapped backgrounds through
+`zettel-workspace-test--remapped-backgrounds'."
   ;; Arrange
-  (let ((dir agent-repl-test--module-dir)
+  (let ((dir zettel-workspace-test--module-dir)
         (hand-rolled nil))
     ;; Act
     (dolist (file (directory-files dir t "\\`test-.*\\.el\\'"))
@@ -257,10 +261,10 @@ stubs every rung alike."
     ;; Assert
     (should-not hand-rolled)))
 
-(ert-deftest agent-repl-test-helpers-no-suite-hand-rolls-the-recorder ()
-  "Every suite records a logging rung through `agent-repl-test--record-into'."
+(ert-deftest zettel-workspace-test-helpers-no-suite-hand-rolls-the-recorder ()
+  "Every suite records a logging rung through `zettel-workspace-test--record-into'."
   ;; Arrange
-  (let ((dir agent-repl-test--module-dir)
+  (let ((dir zettel-workspace-test--module-dir)
         (hand-rolled nil))
     ;; Act
     (dolist (file (directory-files dir t "\\`test-.*\\.el\\'"))
@@ -274,10 +278,11 @@ stubs every rung alike."
     ;; Assert
     (should-not hand-rolled)))
 
-(ert-deftest agent-repl-test-helpers-no-suite-hand-rolls-the-settable-clock ()
-  "Every suite steps `agent-repl--now' through `agent-repl-test--with-clock'."
+(ert-deftest zettel-workspace-test-helpers-no-suite-hand-rolls-the-settable-clock ()
+  "Every suite steps `zettel-workspace--now' through
+`zettel-workspace-test--with-clock'."
   ;; Arrange
-  (let ((dir agent-repl-test--module-dir)
+  (let ((dir zettel-workspace-test--module-dir)
         (hand-rolled nil))
     ;; Act
     (dolist (file (directory-files dir t "\\`test-.*\\.el\\'"))
@@ -285,16 +290,17 @@ stubs every rung alike."
         (with-temp-buffer
           (insert-file-contents file)
           (when (re-search-forward
-                 "(symbol-function 'agent-repl--now)[ \t\n]*(lambda ()[ \t\n]*[a-z-]+)"
+                 "(symbol-function 'zettel-workspace--now)[ \t\n]*(lambda ()[ \t\n]*[a-z-]+)"
                  nil t)
             (push (file-name-nondirectory file) hand-rolled)))))
     ;; Assert
     (should-not hand-rolled)))
 
-(ert-deftest agent-repl-test-helpers-no-suite-hand-rolls-the-leveled-recorder ()
-  "Every suite records a rung with its level through `agent-repl-test--record-leveled-into'."
+(ert-deftest zettel-workspace-test-helpers-no-suite-hand-rolls-the-leveled-recorder ()
+  "Every suite records a rung with its level through
+`zettel-workspace-test--record-leveled-into'."
   ;; Arrange
-  (let ((dir agent-repl-test--module-dir)
+  (let ((dir zettel-workspace-test--module-dir)
         (hand-rolled nil))
     ;; Act
     (dolist (file (directory-files dir t "\\`test-.*\\.el\\'"))
@@ -308,10 +314,11 @@ stubs every rung alike."
     ;; Assert
     (should-not hand-rolled)))
 
-(ert-deftest agent-repl-test-helpers-no-suite-hand-builds-a-merged-answer ()
-  "Every suite builds a ListMergedWorkspaces success through `agent-repl-test--merged-answer'."
+(ert-deftest zettel-workspace-test-helpers-no-suite-hand-builds-a-merged-answer ()
+  "Every suite builds a ListMergedWorkspaces success through
+`zettel-workspace-test--merged-answer'."
   ;; Arrange
-  (let ((dir agent-repl-test--module-dir)
+  (let ((dir zettel-workspace-test--module-dir)
         (hand-built nil))
     ;; Act
     (dolist (file (directory-files dir t "\\`test-.*\\.el\\'"))
@@ -324,10 +331,10 @@ stubs every rung alike."
     ;; Assert
     (should-not hand-built)))
 
-(ert-deftest agent-repl-test-helpers-no-suite-hand-rolls-the-page-unloading-reporter ()
+(ert-deftest zettel-workspace-test-helpers-no-suite-hand-rolls-the-page-unloading-reporter ()
   "Every suite that answers a report three ways uses the one reporter."
   ;; Arrange
-  (let ((dir agent-repl-test--module-dir)
+  (let ((dir zettel-workspace-test--module-dir)
         (hand-rolled nil))
     ;; Act
     (dolist (file (directory-files dir t "\\`test-.*\\.el\\'"))
@@ -335,7 +342,7 @@ stubs every rung alike."
         (with-temp-buffer
           (insert-file-contents file)
           (while (re-search-forward
-                  "(symbol-function 'agent-repl-host-report-page-unloading)[ \t\n]*(lambda (ws on-reported on-not-reported)"
+                  "(symbol-function 'zettel-workspace-host-report-page-unloading)[ \t\n]*(lambda (ws on-reported on-not-reported)"
                   nil t)
             (let ((end (save-excursion (up-list -1) (forward-sexp) (point))))
               (when (re-search-forward "'refused\\|'pending" end t)
@@ -343,11 +350,11 @@ stubs every rung alike."
     ;; Assert
     (should-not hand-rolled)))
 
-(ert-deftest agent-repl-test-code-match-lines-is-the-one-source-scan ()
+(ert-deftest zettel-workspace-test-code-match-lines-is-the-one-source-scan ()
   "Every source rule test that forbids a call scans through the shared helper."
   (dolist (file '("test-host.el" "test-verbs.el"))
-    (should-not (agent-repl-test--code-match-lines
-                 (expand-file-name file agent-repl-test--module-dir)
+    (should-not (zettel-workspace-test--code-match-lines
+                 (expand-file-name file zettel-workspace-test--module-dir)
                  "(nth 8 (syntax-ppss))"))))
 
 ;;; test-rules-suites.el ends here

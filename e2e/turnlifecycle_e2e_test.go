@@ -22,11 +22,11 @@ package e2e
 import (
 	"testing"
 
-	"agentrepl/e2e/kit/stack"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/e2e/kit/stack"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 )
@@ -43,7 +43,7 @@ import (
 // response bubble a Concluded terminal's Answer points at).
 func tlOpenRows(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef) []*frontendv1.FeedRow {
 	t.Helper()
-	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ws}))
+	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws}))
 	if err != nil {
 		t.Fatalf("OpenFeed: %v", err)
 	}
@@ -84,7 +84,7 @@ func tlResponseMarkdown(t *testing.T, rows []*frontendv1.FeedRow, id *frontendv1
 // #1 TurnStartToCompletion
 // ---------------------------------------------------------------------------
 
-// testTurnStartToCompletion pins daemon.md's "Package map" (agentrepl/v1
+// testTurnStartToCompletion pins daemon.md's "Package map" (zettel/v1
 // FEED: SubmitPrompt; OpenFeed -> WatchFeed) and shim.md's "What the shim's
 // streams owe consumers" ("every bounded stream concludes with a TERMINAL
 // FRAME"). Scenario: the fake registry's DEFAULT (no `!name` prefix) —

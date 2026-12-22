@@ -1,17 +1,17 @@
 package harness
 
 import (
-	"agentrepl/protohelpers/rosterwalk"
 	"context"
 	"net/http"
 	"testing"
+	"zettel/protohelpers/rosterwalk"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 
-	"agent-repld/integration/grantedclock"
+	"zettel/integration/grantedclock"
 
 	"connectrpc.com/connect"
 )
@@ -121,13 +121,13 @@ func endCause(ctx context.Context) string {
 // HostView reports whether a host push is the `host` view, not one of the
 // stream's other standing arms (the mention targets, sent beside it on every
 // subscription in no fixed order) or an event.
-func HostView(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+func HostView(r *zettelv1.WatchHostWorkspaceResponse) bool {
 	return r.GetHost() != nil
 }
 
 // AwaitHostView waits on HOST for its next `host` view (HostView), passing
 // over every other arm, and answers it.
-func AwaitHostView(t testing.TB, ctx context.Context, host *Stream[*agentreplv1.WatchHostWorkspaceResponse], what string) *agentreplv1.WatchHostWorkspaceResponse {
+func AwaitHostView(t testing.TB, ctx context.Context, host *Stream[*zettelv1.WatchHostWorkspaceResponse], what string) *zettelv1.WatchHostWorkspaceResponse {
 	t.Helper()
 	return AwaitView(t, ctx, host, what, HostView)
 }
@@ -137,14 +137,14 @@ func AwaitHostView(t testing.TB, ctx context.Context, host *Stream[*agentreplv1.
 // re-open is wired a moment after the shim takes it, and a prompt submitted
 // before this push is refused, so a test that prompts after a re-open waits
 // for it (AwaitSessionServes).
-func SessionServes(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+func SessionServes(r *zettelv1.WatchHostWorkspaceResponse) bool {
 	live := r.GetHost().GetExisting().GetLive()
 	return live != nil && live.GetShimAttached() && live.GetOpen() != nil
 }
 
 // AwaitSessionServes waits on HOST for the push that states the session
 // serves (SessionServes), and answers it.
-func AwaitSessionServes(t testing.TB, ctx context.Context, host *Stream[*agentreplv1.WatchHostWorkspaceResponse]) *agentreplv1.WatchHostWorkspaceResponse {
+func AwaitSessionServes(t testing.TB, ctx context.Context, host *Stream[*zettelv1.WatchHostWorkspaceResponse]) *zettelv1.WatchHostWorkspaceResponse {
 	t.Helper()
 	return AwaitView(t, ctx, host, "the session reporting live, attached and open", SessionServes)
 }
@@ -156,7 +156,7 @@ func AwaitSessionServes(t testing.TB, ctx context.Context, host *Stream[*agentre
 // opened in between is told the lid unheard, and the lid's report
 // republishes the standing after (2026-11-14, a handover test that took the
 // unheard standing then saw the lid's push where it asserted none).
-func BootWifiStanding(r *agentreplv1.WatchDaemonResponse) bool {
+func BootWifiStanding(r *zettelv1.WatchDaemonResponse) bool {
 	return r.GetPersistentWifi().GetLidOpen() != nil
 }
 
@@ -169,7 +169,7 @@ func TopbarBootWifiStanding(v *frontendv1.TopbarView) bool {
 
 // AwaitBootWifiStanding waits on S for the settled boot standing
 // (BootWifiStanding), and answers it.
-func AwaitBootWifiStanding(t testing.TB, ctx context.Context, s *Stream[*agentreplv1.WatchDaemonResponse]) *agentreplv1.PersistentWifiState {
+func AwaitBootWifiStanding(t testing.TB, ctx context.Context, s *Stream[*zettelv1.WatchDaemonResponse]) *zettelv1.PersistentWifiState {
 	t.Helper()
 	return AwaitView(t, ctx, s, "the persistent-wifi boot standing with the lid heard", BootWifiStanding).GetPersistentWifi()
 }
@@ -310,31 +310,31 @@ func runStreamExpanding[Resp any, Push any](t testing.TB, ctx context.Context, s
 func (d *Daemon) WatchFooter(ws *workspacev1.WorkspaceRef) *Stream[*frontendv1.FooterView] {
 	d.t.Helper()
 	return runStream(d.t, d.ctx,
-		func(ctx context.Context) (*connect.ServerStreamForClient[agentreplv1.WatchFooterResponse], error) {
-			return d.Client().WatchFooter(ctx, connect.NewRequest(&agentreplv1.WatchFooterRequest{Workspace: ws}))
+		func(ctx context.Context) (*connect.ServerStreamForClient[zettelv1.WatchFooterResponse], error) {
+			return d.Client().WatchFooter(ctx, connect.NewRequest(&zettelv1.WatchFooterRequest{Workspace: ws}))
 		},
-		func(r *agentreplv1.WatchFooterResponse) *frontendv1.FooterView { return r.GetFooter() })
+		func(r *zettelv1.WatchFooterResponse) *frontendv1.FooterView { return r.GetFooter() })
 }
 
 // WatchTopbar opens the workspace's topbar stream.
 func (d *Daemon) WatchTopbar(ws *workspacev1.WorkspaceRef) *Stream[*frontendv1.TopbarView] {
 	d.t.Helper()
 	return runStream(d.t, d.ctx,
-		func(ctx context.Context) (*connect.ServerStreamForClient[agentreplv1.WatchTopbarResponse], error) {
-			return d.Client().WatchTopbar(ctx, connect.NewRequest(&agentreplv1.WatchTopbarRequest{Workspace: ws}))
+		func(ctx context.Context) (*connect.ServerStreamForClient[zettelv1.WatchTopbarResponse], error) {
+			return d.Client().WatchTopbar(ctx, connect.NewRequest(&zettelv1.WatchTopbarRequest{Workspace: ws}))
 		},
-		func(r *agentreplv1.WatchTopbarResponse) *frontendv1.TopbarView { return r.GetTopbar() })
+		func(r *zettelv1.WatchTopbarResponse) *frontendv1.TopbarView { return r.GetTopbar() })
 }
 
 // OpenTabs opens one OpenTabs stream: the editor naming the workspaces it
 // wants open. Its frames arrive on C, and C closes after the finish.
-func (d *Daemon) OpenTabs(workspaces ...*agentreplv1.OpenTabsWorkspace) *Stream[*agentreplv1.OpenTabsResponse] {
+func (d *Daemon) OpenTabs(workspaces ...*zettelv1.OpenTabsWorkspace) *Stream[*zettelv1.OpenTabsResponse] {
 	d.t.Helper()
 	return runStream(d.t, d.ctx,
-		func(ctx context.Context) (*connect.ServerStreamForClient[agentreplv1.OpenTabsResponse], error) {
-			return d.Client().OpenTabs(ctx, connect.NewRequest(&agentreplv1.OpenTabsRequest{Workspaces: workspaces}))
+		func(ctx context.Context) (*connect.ServerStreamForClient[zettelv1.OpenTabsResponse], error) {
+			return d.Client().OpenTabs(ctx, connect.NewRequest(&zettelv1.OpenTabsRequest{Workspaces: workspaces}))
 		},
-		func(r *agentreplv1.OpenTabsResponse) *agentreplv1.OpenTabsResponse { return r })
+		func(r *zettelv1.OpenTabsResponse) *zettelv1.OpenTabsResponse { return r })
 }
 
 // WatchRoster opens the editor-global workspace roster stream.
@@ -345,7 +345,7 @@ func (d *Daemon) WatchRoster() *Stream[*frontendv1.RosterPush] {
 
 // rosterClient is what opens a roster stream.
 type rosterClient interface {
-	WatchWorkspaceRoster(context.Context, *connect.Request[agentreplv1.WatchWorkspaceRosterRequest]) (*connect.ServerStreamForClient[agentreplv1.WatchWorkspaceRosterResponse], error)
+	WatchWorkspaceRoster(context.Context, *connect.Request[zettelv1.WatchWorkspaceRosterRequest]) (*connect.ServerStreamForClient[zettelv1.WatchWorkspaceRosterResponse], error)
 }
 
 // WatchRosterOn opens a roster stream on an explicit client, for the tests
@@ -363,10 +363,10 @@ func (d *Daemon) WatchRosterOn(client rosterClient) *Stream[*frontendv1.RosterPu
 	d.t.Helper()
 	var held *frontendv1.RosterPush
 	return runStreamSelecting(d.t, d.ctx,
-		func(ctx context.Context) (*connect.ServerStreamForClient[agentreplv1.WatchWorkspaceRosterResponse], error) {
-			return client.WatchWorkspaceRoster(ctx, connect.NewRequest(&agentreplv1.WatchWorkspaceRosterRequest{}))
+		func(ctx context.Context) (*connect.ServerStreamForClient[zettelv1.WatchWorkspaceRosterResponse], error) {
+			return client.WatchWorkspaceRoster(ctx, connect.NewRequest(&zettelv1.WatchWorkspaceRosterRequest{}))
 		},
-		func(r *agentreplv1.WatchWorkspaceRosterResponse) (*frontendv1.RosterPush, bool) {
+		func(r *zettelv1.WatchWorkspaceRosterResponse) (*frontendv1.RosterPush, bool) {
 			push := r.GetStreams()
 			if push == nil {
 				return nil, false
@@ -386,26 +386,26 @@ func (d *Daemon) WatchRosterOn(client rosterClient) *Stream[*frontendv1.RosterPu
 func (d *Daemon) WatchChat(thread *workspacev1.WorkspaceRef) *Stream[*frontendv1.ChatView] {
 	d.t.Helper()
 	return runStream(d.t, d.ctx,
-		func(ctx context.Context) (*connect.ServerStreamForClient[agentreplv1.WatchChatResponse], error) {
-			return d.Client().WatchChat(ctx, connect.NewRequest(&agentreplv1.WatchChatRequest{Thread: thread}))
+		func(ctx context.Context) (*connect.ServerStreamForClient[zettelv1.WatchChatResponse], error) {
+			return d.Client().WatchChat(ctx, connect.NewRequest(&zettelv1.WatchChatRequest{Thread: thread}))
 		},
-		func(r *agentreplv1.WatchChatResponse) *frontendv1.ChatView { return r.GetView() })
+		func(r *zettelv1.WatchChatResponse) *frontendv1.ChatView { return r.GetView() })
 }
 
 // WatchRosterFramesOn opens a roster stream on an explicit client and carries
 // every frame whole, the planned ending included.
-func (d *Daemon) WatchRosterFramesOn(client rosterClient) *Stream[*agentreplv1.WatchWorkspaceRosterResponse] {
+func (d *Daemon) WatchRosterFramesOn(client rosterClient) *Stream[*zettelv1.WatchWorkspaceRosterResponse] {
 	d.t.Helper()
 	return runStream(d.t, d.ctx,
-		func(ctx context.Context) (*connect.ServerStreamForClient[agentreplv1.WatchWorkspaceRosterResponse], error) {
-			return client.WatchWorkspaceRoster(ctx, connect.NewRequest(&agentreplv1.WatchWorkspaceRosterRequest{}))
+		func(ctx context.Context) (*connect.ServerStreamForClient[zettelv1.WatchWorkspaceRosterResponse], error) {
+			return client.WatchWorkspaceRoster(ctx, connect.NewRequest(&zettelv1.WatchWorkspaceRosterRequest{}))
 		},
-		func(r *agentreplv1.WatchWorkspaceRosterResponse) *agentreplv1.WatchWorkspaceRosterResponse { return r })
+		func(r *zettelv1.WatchWorkspaceRosterResponse) *zettelv1.WatchWorkspaceRosterResponse { return r })
 }
 
 // WatchHost opens the workspace's host stream (Emacs's view) on the daemon's
 // own context, which DefaultTimeout bounds.
-func (d *Daemon) WatchHost(ws *workspacev1.WorkspaceRef) *Stream[*agentreplv1.WatchHostWorkspaceResponse] {
+func (d *Daemon) WatchHost(ws *workspacev1.WorkspaceRef) *Stream[*zettelv1.WatchHostWorkspaceResponse] {
 	d.t.Helper()
 	return d.WatchHostFor(d.ctx, ws)
 }
@@ -413,9 +413,9 @@ func (d *Daemon) WatchHost(ws *workspacev1.WorkspaceRef) *Stream[*agentreplv1.Wa
 // DialHTTP1 builds a client that speaks HTTP/1.1 and the Connect JSON codec,
 // the transport Emacs speaks: one connection per exchange, so a standing
 // stream is an ordinary (never hijacked) HTTP/1.1 response.
-func (d *Daemon) DialHTTP1() agentreplv1connect.AgentReplClient {
+func (d *Daemon) DialHTTP1() zettelv1connect.ZettelClient {
 	d.t.Helper()
-	return agentreplv1connect.NewAgentReplClient(&http.Client{}, "http://"+d.Addr, connect.WithProtoJSON())
+	return zettelv1connect.NewZettelClient(&http.Client{}, "http://"+d.Addr, connect.WithProtoJSON())
 }
 
 // WatchHostFor opens the workspace's host stream on a context THE CALLER OWNS.
@@ -430,44 +430,44 @@ func (d *Daemon) DialHTTP1() agentreplv1connect.AgentReplClient {
 func (d *Daemon) WatchHostFor(
 	ctx context.Context,
 	ws *workspacev1.WorkspaceRef,
-) *Stream[*agentreplv1.WatchHostWorkspaceResponse] {
+) *Stream[*zettelv1.WatchHostWorkspaceResponse] {
 	d.t.Helper()
 	return runStream(d.t, ctx,
-		func(ctx context.Context) (*connect.ServerStreamForClient[agentreplv1.WatchHostWorkspaceResponse], error) {
-			return d.Client().WatchHostWorkspace(ctx, connect.NewRequest(&agentreplv1.WatchHostWorkspaceRequest{Workspace: ws}))
+		func(ctx context.Context) (*connect.ServerStreamForClient[zettelv1.WatchHostWorkspaceResponse], error) {
+			return d.Client().WatchHostWorkspace(ctx, connect.NewRequest(&zettelv1.WatchHostWorkspaceRequest{Workspace: ws}))
 		},
-		func(r *agentreplv1.WatchHostWorkspaceResponse) *agentreplv1.WatchHostWorkspaceResponse { return r })
+		func(r *zettelv1.WatchHostWorkspaceResponse) *zettelv1.WatchHostWorkspaceResponse { return r })
 }
 
 // WatchHostOn opens the workspace's host stream on an explicit client, for
 // the tests whose subject is the transport a client speaks.
 func (d *Daemon) WatchHostOn(client interface {
-	WatchHostWorkspace(context.Context, *connect.Request[agentreplv1.WatchHostWorkspaceRequest]) (*connect.ServerStreamForClient[agentreplv1.WatchHostWorkspaceResponse], error)
-}, ws *workspacev1.WorkspaceRef) *Stream[*agentreplv1.WatchHostWorkspaceResponse] {
+	WatchHostWorkspace(context.Context, *connect.Request[zettelv1.WatchHostWorkspaceRequest]) (*connect.ServerStreamForClient[zettelv1.WatchHostWorkspaceResponse], error)
+}, ws *workspacev1.WorkspaceRef) *Stream[*zettelv1.WatchHostWorkspaceResponse] {
 	d.t.Helper()
 	return runStream(d.t, d.ctx,
-		func(ctx context.Context) (*connect.ServerStreamForClient[agentreplv1.WatchHostWorkspaceResponse], error) {
-			return client.WatchHostWorkspace(ctx, connect.NewRequest(&agentreplv1.WatchHostWorkspaceRequest{Workspace: ws}))
+		func(ctx context.Context) (*connect.ServerStreamForClient[zettelv1.WatchHostWorkspaceResponse], error) {
+			return client.WatchHostWorkspace(ctx, connect.NewRequest(&zettelv1.WatchHostWorkspaceRequest{Workspace: ws}))
 		},
-		func(r *agentreplv1.WatchHostWorkspaceResponse) *agentreplv1.WatchHostWorkspaceResponse { return r })
+		func(r *zettelv1.WatchHostWorkspaceResponse) *zettelv1.WatchHostWorkspaceResponse { return r })
 }
 
 // WatchWeb opens the workspace's webview stream.
-func (d *Daemon) WatchWeb(ws *workspacev1.WorkspaceRef) *Stream[*agentreplv1.WatchWebWorkspaceResponse] {
+func (d *Daemon) WatchWeb(ws *workspacev1.WorkspaceRef) *Stream[*zettelv1.WatchWebWorkspaceResponse] {
 	d.t.Helper()
 	return d.WatchWebOn(d.Client(), ws)
 }
 
 // WatchWebOn opens the workspace's webview stream on an explicit client.
 func (d *Daemon) WatchWebOn(client interface {
-	WatchWebWorkspace(context.Context, *connect.Request[agentreplv1.WatchWebWorkspaceRequest]) (*connect.ServerStreamForClient[agentreplv1.WatchWebWorkspaceResponse], error)
-}, ws *workspacev1.WorkspaceRef) *Stream[*agentreplv1.WatchWebWorkspaceResponse] {
+	WatchWebWorkspace(context.Context, *connect.Request[zettelv1.WatchWebWorkspaceRequest]) (*connect.ServerStreamForClient[zettelv1.WatchWebWorkspaceResponse], error)
+}, ws *workspacev1.WorkspaceRef) *Stream[*zettelv1.WatchWebWorkspaceResponse] {
 	d.t.Helper()
 	return runStream(d.t, d.ctx,
-		func(ctx context.Context) (*connect.ServerStreamForClient[agentreplv1.WatchWebWorkspaceResponse], error) {
-			return client.WatchWebWorkspace(ctx, connect.NewRequest(&agentreplv1.WatchWebWorkspaceRequest{Workspace: ws, WebappBuild: FakeWebappEntry}))
+		func(ctx context.Context) (*connect.ServerStreamForClient[zettelv1.WatchWebWorkspaceResponse], error) {
+			return client.WatchWebWorkspace(ctx, connect.NewRequest(&zettelv1.WatchWebWorkspaceRequest{Workspace: ws, WebappBuild: FakeWebappEntry}))
 		},
-		func(r *agentreplv1.WatchWebWorkspaceResponse) *agentreplv1.WatchWebWorkspaceResponse { return r })
+		func(r *zettelv1.WatchWebWorkspaceResponse) *zettelv1.WatchWebWorkspaceResponse { return r })
 }
 
 // WatchHolds opens the workspace's root feed and follows its held section: the
@@ -475,7 +475,7 @@ func (d *Daemon) WatchWebOn(client interface {
 // the root feed's watch carries after it.
 func (d *Daemon) WatchHolds(ws *workspacev1.WorkspaceRef) *Stream[*frontendv1.FeedHeld] {
 	d.t.Helper()
-	resp, err := d.Client().OpenFeed(d.ctx, connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ws}))
+	resp, err := d.Client().OpenFeed(d.ctx, connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws}))
 	if err != nil {
 		d.t.Fatalf("OpenFeed (root, for its held section): %v", err)
 	}
@@ -484,10 +484,10 @@ func (d *Daemon) WatchHolds(ws *workspacev1.WorkspaceRef) *Stream[*frontendv1.Fe
 		d.t.Fatalf("OpenFeed (root) = %v, want a success carrying the held section", resp.Msg)
 	}
 	return runStreamExpanding(d.t, d.ctx, []*frontendv1.FeedHeld{opened.GetHeld()},
-		func(ctx context.Context) (*connect.ServerStreamForClient[agentreplv1.WatchFeedResponse], error) {
-			return d.Client().WatchFeed(ctx, connect.NewRequest(&agentreplv1.WatchFeedRequest{Watch: opened.GetWatch()}))
+		func(ctx context.Context) (*connect.ServerStreamForClient[zettelv1.WatchFeedResponse], error) {
+			return d.Client().WatchFeed(ctx, connect.NewRequest(&zettelv1.WatchFeedRequest{Watch: opened.GetWatch()}))
 		},
-		func(r *agentreplv1.WatchFeedResponse) []*frontendv1.FeedHeld {
+		func(r *zettelv1.WatchFeedResponse) []*frontendv1.FeedHeld {
 			if held := r.GetHeld(); held != nil {
 				return []*frontendv1.FeedHeld{held.GetHeld()}
 			}
@@ -496,7 +496,7 @@ func (d *Daemon) WatchHolds(ws *workspacev1.WorkspaceRef) *Stream[*frontendv1.Fe
 }
 
 // WatchDaemonStream opens the daemon-wide announcement stream.
-func (d *Daemon) WatchDaemonStream() *Stream[*agentreplv1.WatchDaemonResponse] {
+func (d *Daemon) WatchDaemonStream() *Stream[*zettelv1.WatchDaemonResponse] {
 	d.t.Helper()
 	return d.WatchDaemonStreamOn(d.Client())
 }
@@ -504,27 +504,27 @@ func (d *Daemon) WatchDaemonStream() *Stream[*agentreplv1.WatchDaemonResponse] {
 // WatchDaemonStreamOn opens the daemon stream on an explicit client, so a test
 // can hold the several subscribers a drain announcement must reach.
 func (d *Daemon) WatchDaemonStreamOn(client interface {
-	WatchDaemon(context.Context, *connect.Request[agentreplv1.WatchDaemonRequest]) (*connect.ServerStreamForClient[agentreplv1.WatchDaemonResponse], error)
-}) *Stream[*agentreplv1.WatchDaemonResponse] {
+	WatchDaemon(context.Context, *connect.Request[zettelv1.WatchDaemonRequest]) (*connect.ServerStreamForClient[zettelv1.WatchDaemonResponse], error)
+}) *Stream[*zettelv1.WatchDaemonResponse] {
 	d.t.Helper()
 	return d.watchEmacsDaemonStream(client, UnfocusedEditor())
 }
 
 // WatchWebviewDaemonStream opens a WEBVIEW's daemon stream: the one client
 // told only the daemon-wide announcements, never Emacs's standing state.
-func (d *Daemon) WatchWebviewDaemonStream() *Stream[*agentreplv1.WatchDaemonResponse] {
+func (d *Daemon) WatchWebviewDaemonStream() *Stream[*zettelv1.WatchDaemonResponse] {
 	d.t.Helper()
 	return runStream(d.t, d.ctx,
-		func(ctx context.Context) (*connect.ServerStreamForClient[agentreplv1.WatchDaemonResponse], error) {
-			return d.Client().WatchDaemon(ctx, connect.NewRequest(&agentreplv1.WatchDaemonRequest{Client: &agentreplv1.WatchDaemonRequest_Webview{Webview: &agentreplv1.WatchDaemonWebview{}}}))
+		func(ctx context.Context) (*connect.ServerStreamForClient[zettelv1.WatchDaemonResponse], error) {
+			return d.Client().WatchDaemon(ctx, connect.NewRequest(&zettelv1.WatchDaemonRequest{Client: &zettelv1.WatchDaemonRequest_Webview{Webview: &zettelv1.WatchDaemonWebview{}}}))
 		},
-		func(r *agentreplv1.WatchDaemonResponse) *agentreplv1.WatchDaemonResponse { return r })
+		func(r *zettelv1.WatchDaemonResponse) *zettelv1.WatchDaemonResponse { return r })
 }
 
 // WatchEmacsDaemonStream opens an Emacs daemon stream connecting with focus,
 // and waits until the daemon has attached that focus, so a banner decided
 // after it returns is decided on it.
-func (d *Daemon) WatchEmacsDaemonStream(focus *agentreplv1.EditorFocus) *Stream[*agentreplv1.WatchDaemonResponse] {
+func (d *Daemon) WatchEmacsDaemonStream(focus *zettelv1.EditorFocus) *Stream[*zettelv1.WatchDaemonResponse] {
 	d.t.Helper()
 	stream := d.watchEmacsDaemonStream(d.Client(), focus)
 	want := focus.GetFocused() != nil
@@ -537,36 +537,36 @@ func (d *Daemon) WatchEmacsDaemonStream(focus *agentreplv1.EditorFocus) *Stream[
 
 // watchEmacsDaemonStream opens an Emacs daemon stream on client.
 func (d *Daemon) watchEmacsDaemonStream(client interface {
-	WatchDaemon(context.Context, *connect.Request[agentreplv1.WatchDaemonRequest]) (*connect.ServerStreamForClient[agentreplv1.WatchDaemonResponse], error)
-}, focus *agentreplv1.EditorFocus) *Stream[*agentreplv1.WatchDaemonResponse] {
+	WatchDaemon(context.Context, *connect.Request[zettelv1.WatchDaemonRequest]) (*connect.ServerStreamForClient[zettelv1.WatchDaemonResponse], error)
+}, focus *zettelv1.EditorFocus) *Stream[*zettelv1.WatchDaemonResponse] {
 	d.t.Helper()
 	return runStream(d.t, d.ctx,
-		func(ctx context.Context) (*connect.ServerStreamForClient[agentreplv1.WatchDaemonResponse], error) {
-			return client.WatchDaemon(ctx, connect.NewRequest(&agentreplv1.WatchDaemonRequest{Client: &agentreplv1.WatchDaemonRequest_Emacs{Emacs: &agentreplv1.WatchDaemonEmacs{ElispBuild: PinnedElispBuild, Focus: focus, Instance: EditorInstance()}}}))
+		func(ctx context.Context) (*connect.ServerStreamForClient[zettelv1.WatchDaemonResponse], error) {
+			return client.WatchDaemon(ctx, connect.NewRequest(&zettelv1.WatchDaemonRequest{Client: &zettelv1.WatchDaemonRequest_Emacs{Emacs: &zettelv1.WatchDaemonEmacs{ElispBuild: PinnedElispBuild, Focus: focus, Instance: EditorInstance()}}}))
 		},
-		func(r *agentreplv1.WatchDaemonResponse) *agentreplv1.WatchDaemonResponse { return r })
+		func(r *zettelv1.WatchDaemonResponse) *zettelv1.WatchDaemonResponse { return r })
 }
 
 // WatchFeed tails a feed from a token minted by OpenFeed.
-func (d *Daemon) WatchFeed(token *agentreplv1.FeedWatchToken) *Stream[*frontendv1.FeedRow] {
+func (d *Daemon) WatchFeed(token *zettelv1.FeedWatchToken) *Stream[*frontendv1.FeedRow] {
 	d.t.Helper()
 	return d.WatchFeedOn(d.Client(), token)
 }
 
 // WatchFeedOn tails a feed on an explicit client.
 func (d *Daemon) WatchFeedOn(client interface {
-	WatchFeed(context.Context, *connect.Request[agentreplv1.WatchFeedRequest]) (*connect.ServerStreamForClient[agentreplv1.WatchFeedResponse], error)
-}, token *agentreplv1.FeedWatchToken) *Stream[*frontendv1.FeedRow] {
+	WatchFeed(context.Context, *connect.Request[zettelv1.WatchFeedRequest]) (*connect.ServerStreamForClient[zettelv1.WatchFeedResponse], error)
+}, token *zettelv1.FeedWatchToken) *Stream[*frontendv1.FeedRow] {
 	d.t.Helper()
 	// ROWS ONLY: a row frame's row, and each row a held-section frame moved (an
 	// item settling into the feed, or returning to the section). The response
 	// also carries `selection` and `feed_text_scale` frames, neither of which
 	// is a row; see runStreamSelecting.
 	return runStreamExpanding(d.t, d.ctx, nil,
-		func(ctx context.Context) (*connect.ServerStreamForClient[agentreplv1.WatchFeedResponse], error) {
-			return client.WatchFeed(ctx, connect.NewRequest(&agentreplv1.WatchFeedRequest{Watch: token}))
+		func(ctx context.Context) (*connect.ServerStreamForClient[zettelv1.WatchFeedResponse], error) {
+			return client.WatchFeed(ctx, connect.NewRequest(&zettelv1.WatchFeedRequest{Watch: token}))
 		},
-		func(r *agentreplv1.WatchFeedResponse) []*frontendv1.FeedRow {
+		func(r *zettelv1.WatchFeedResponse) []*frontendv1.FeedRow {
 			if row := r.GetRow(); row != nil {
 				return []*frontendv1.FeedRow{row}
 			}
@@ -575,13 +575,13 @@ func (d *Daemon) WatchFeedOn(client interface {
 }
 
 // WatchLogin opens the login pty's terminal stream.
-func (d *Daemon) WatchLogin(ws *workspacev1.WorkspaceRef) *Stream[*agentreplv1.LoginTerminalOutput] {
+func (d *Daemon) WatchLogin(ws *workspacev1.WorkspaceRef) *Stream[*zettelv1.LoginTerminalOutput] {
 	d.t.Helper()
 	return runStream(d.t, d.ctx,
-		func(ctx context.Context) (*connect.ServerStreamForClient[agentreplv1.LoginTerminalOutput], error) {
-			return d.Client().WatchLoginTerminal(ctx, connect.NewRequest(&agentreplv1.WatchLoginTerminalRequest{Workspace: ws}))
+		func(ctx context.Context) (*connect.ServerStreamForClient[zettelv1.LoginTerminalOutput], error) {
+			return d.Client().WatchLoginTerminal(ctx, connect.NewRequest(&zettelv1.WatchLoginTerminalRequest{Workspace: ws}))
 		},
-		func(r *agentreplv1.LoginTerminalOutput) *agentreplv1.LoginTerminalOutput { return r })
+		func(r *zettelv1.LoginTerminalOutput) *zettelv1.LoginTerminalOutput { return r })
 }
 
 // AwaitProcessExit waits for pid's exit on the kernel's own exit event,
@@ -595,16 +595,16 @@ func (d *Daemon) AwaitProcessExit(pid int) {
 
 // UnfocusedEditor is the focus a harness Emacs stream connects with: the
 // harness is never the focused application, so the daemon posts banners.
-func EditorInstance() *agentreplv1.EditorInstance {
-	return &agentreplv1.EditorInstance{Value: "itest-emacs"}
+func EditorInstance() *zettelv1.EditorInstance {
+	return &zettelv1.EditorInstance{Value: "itest-emacs"}
 }
 
 // UnfocusedEditor is the focus an unfocused Emacs connects with.
-func UnfocusedEditor() *agentreplv1.EditorFocus {
-	return &agentreplv1.EditorFocus{Focus: &agentreplv1.EditorFocus_Unfocused{Unfocused: &agentreplv1.EditorFocusUnfocused{}}}
+func UnfocusedEditor() *zettelv1.EditorFocus {
+	return &zettelv1.EditorFocus{Focus: &zettelv1.EditorFocus_Unfocused{Unfocused: &zettelv1.EditorFocusUnfocused{}}}
 }
 
 // FocusedEditor is the focus a focused Emacs connects with or reports.
-func FocusedEditor() *agentreplv1.EditorFocus {
-	return &agentreplv1.EditorFocus{Focus: &agentreplv1.EditorFocus_Focused{Focused: &agentreplv1.EditorFocusFocused{}}}
+func FocusedEditor() *zettelv1.EditorFocus {
+	return &zettelv1.EditorFocus{Focus: &zettelv1.EditorFocus_Focused{Focused: &zettelv1.EditorFocusFocused{}}}
 }

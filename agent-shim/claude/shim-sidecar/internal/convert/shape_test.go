@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
 	"google.golang.org/protobuf/types/known/structpb"
+	storev1 "zettel/proto/store/v1"
 )
 
 // decode renders a JSON literal the way the converter's own decoder would, so a

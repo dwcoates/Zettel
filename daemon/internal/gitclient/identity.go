@@ -6,7 +6,7 @@ import (
 	"context"
 	"strings"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // Identity is a git identity: a name and an email.

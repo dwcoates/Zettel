@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // invariantOperation is the operation an invariant violation in this package

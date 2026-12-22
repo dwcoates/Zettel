@@ -23,9 +23,9 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/testrun/internal/goprofile"
-	"agentrepl/testrun/internal/redundancy"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/goprofile"
+	"zettel/testrun/internal/redundancy"
+	"zettel/testrun/roster"
 )
 
 // Selection is which suites a coverage run selected: every suite, or the
@@ -348,7 +348,7 @@ func istanbulStatements(r VitestReports) (redundancy.SystemBaseline, error) {
 
 // BaselineArgs are `testrun coverage-baseline`'s arguments.
 type BaselineArgs struct {
-	// Module is the agent-repl module root; Work the run's scratch directory.
+	// Module is the Zettel module root; Work the run's scratch directory.
 	Module, Work string
 	Commit       string
 	// Out is where the merged baseline is written.
@@ -363,7 +363,7 @@ type BaselineArgs struct {
 func ParseBaselineArgs(argv []string) (BaselineArgs, error) {
 	fs := flag.NewFlagSet("testrun coverage-baseline", flag.ContinueOnError)
 	var a BaselineArgs
-	fs.StringVar(&a.Module, "module", "", "the agent-repl module root")
+	fs.StringVar(&a.Module, "module", "", "the zettel module root")
 	fs.StringVar(&a.Work, "work", "", "the run's scratch directory")
 	fs.StringVar(&a.Commit, "commit", "", "the commit the run measured")
 	fs.StringVar(&a.Out, "out", "", "where to write the baseline")

@@ -7,10 +7,10 @@ import (
 	"sort"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // This file is a merge MOVING WITH ITS WORKSPACE across a blue-green handover.

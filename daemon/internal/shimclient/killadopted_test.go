@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/procgroup"
-	"agentrepl/logging/logsite"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/procgroup"
+	"zettel/logging/logsite"
 )
 
 // A shim this daemon ADOPTED is not its child, so none of the in-process fakes

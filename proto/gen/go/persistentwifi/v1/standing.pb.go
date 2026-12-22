@@ -1,7 +1,7 @@
 // standing.proto — THE HOST MACHINE'S PERSISTENT-WIFI STANDING, the service's
 // own spelling of it, shared by the two endpoints that carry it: WatchStanding
 // and UpdateMode's success (what the change left standing). The daemon
-// translates it one to one into agentrepl.v1.PersistentWifiState; this
+// translates it one to one into zettel.v1.PersistentWifiState; this
 // package imports no core proto package.
 //
 // PERSISTENT WIFI MODE is the laptop's lid-closed operation: system sleep is
@@ -11,7 +11,7 @@
 // lost Wi-Fi connection is answered by joining the configured phone hotspot.
 // While the mode is on, a closed lid puts the machine in the LID-CLOSED QUIET
 // STATE (quiet): the display sleeps, the configured applications are frozen,
-// and agent-repl stops drawing views nobody can see, so the battery goes to
+// and Zettel stops drawing views nobody can see, so the battery goes to
 // agent work. Opening the lid or turning the mode off ends it. The daemon owns
 // both the reading and the change (it is the one process that outlives every
 // client).
@@ -56,7 +56,7 @@ const (
 //
 // The daemon re-reads both facts on a short fixed cadence and immediately
 // after every UpdatePersistentWifiMode, and publishes only on a change, so a
-// change made outside agent-repl (a network dropping, `pmset` run by hand) is
+// change made outside Zettel (a network dropping, `pmset` run by hand) is
 // reflected within one cadence.
 type PersistentWifiState struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -113,7 +113,7 @@ type PersistentWifiState struct {
 	// stored choice alone decides, and while the power source is not heard.
 	AcHold *PersistentWifiAcHold `protobuf:"bytes,12,opt,name=ac_hold,json=acHold,proto3,oneof" json:"ac_hold,omitempty"`
 	// The Mac is joined to the configured phone hotspot
-	// (AGENT_REPL_PERSISTENT_WIFI_HOTSPOT), as the service reads its joined
+	// (ZETTEL_PERSISTENT_WIFI_HOTSPOT), as the service reads its joined
 	// network (persistentwifi.OnHotspot, the one reading). SET exactly then.
 	// UNSET off the hotspot, with no network, with no hotspot configured, and
 	// while the joined network's name is withheld. Every runtime slows the
@@ -1092,7 +1092,7 @@ const file_persistentwifi_v1_standing_proto_rawDesc = "" +
 	"\tprocesses\x18\x02 \x01(\rR\tprocesses\"\"\n" +
 	" PersistentWifiQuietDisplayAsleep\"9\n" +
 	"\x1fPersistentWifiQuietDisplayAwake\x12\x16\n" +
-	"\x06detail\x18\x01 \x01(\tR\x06detailB4Z2agentrepl/proto/persistentwifi/v1;persistentwifiv1b\x06proto3"
+	"\x06detail\x18\x01 \x01(\tR\x06detailB1Z/zettel/proto/persistentwifi/v1;persistentwifiv1b\x06proto3"
 
 var (
 	file_persistentwifi_v1_standing_proto_rawDescOnce sync.Once

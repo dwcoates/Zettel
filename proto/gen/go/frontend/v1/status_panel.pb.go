@@ -152,7 +152,7 @@ const file_frontend_v1_status_panel_proto_rawDesc = "" +
 	"\x04rows\x18\x01 \x03(\v2\x1b.frontend.v1.StatusPanelRowR\x04rows\"<\n" +
 	"\x0eStatusPanelRow\x12\x14\n" +
 	"\x05label\x18\x01 \x01(\tR\x05label\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05valueB(Z&agentrepl/proto/frontend/v1;frontendv1b\x06proto3"
+	"\x05value\x18\x02 \x01(\tR\x05valueB%Z#zettel/proto/frontend/v1;frontendv1b\x06proto3"
 
 var (
 	file_frontend_v1_status_panel_proto_rawDescOnce sync.Once

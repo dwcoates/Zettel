@@ -5,26 +5,26 @@ import (
 	"math"
 	"testing"
 
-	"agent-repld/internal/runtimemetrics"
+	"zettel/internal/runtimemetrics"
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 const (
-	switchRepeat = agentreplv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_REPEAT
-	pageBoot     = agentreplv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PAGE_BOOT
+	switchRepeat = zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_REPEAT
+	pageBoot     = zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PAGE_BOOT
 )
 
-func latency(kind agentreplv1.ReportedLatencyKind, ws *workspacev1.WorkspaceRef, seconds float64) *agentreplv1.ReportedLatency {
-	return &agentreplv1.ReportedLatency{Kind: kind, Workspace: ws, Seconds: seconds}
+func latency(kind zettelv1.ReportedLatencyKind, ws *workspacev1.WorkspaceRef, seconds float64) *zettelv1.ReportedLatency {
+	return &zettelv1.ReportedLatency{Kind: kind, Workspace: ws, Seconds: seconds}
 }
 
-func reportLatencies(t *testing.T, h *harness, latencies ...*agentreplv1.ReportedLatency) (*agentreplv1.ReportLatenciesResponse, error) {
+func reportLatencies(t *testing.T, h *harness, latencies ...*zettelv1.ReportedLatency) (*zettelv1.ReportLatenciesResponse, error) {
 	t.Helper()
-	resp, err := h.Client.ReportLatencies(context.Background(), connect.NewRequest(&agentreplv1.ReportLatenciesRequest{Latencies: latencies}))
+	resp, err := h.Client.ReportLatencies(context.Background(), connect.NewRequest(&zettelv1.ReportLatenciesRequest{Latencies: latencies}))
 	if err != nil {
 		return nil, err
 	}
@@ -117,11 +117,11 @@ func TestReportLatenciesAcceptsAnEmptyBatch(t *testing.T) {
 func TestReportLatenciesRefusesAMalformedLatency(t *testing.T) {
 	cases := []struct {
 		name    string
-		latency *agentreplv1.ReportedLatency
+		latency *zettelv1.ReportedLatency
 	}{
 		{name: "no workspace", latency: latency(pageBoot, nil, 0.4)},
 		{name: "a blank workspace id", latency: latency(pageBoot, &workspacev1.WorkspaceRef{}, 0.4)},
-		{name: "an unspecified kind", latency: latency(agentreplv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_UNSPECIFIED, ref(), 0.4)},
+		{name: "an unspecified kind", latency: latency(zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_UNSPECIFIED, ref(), 0.4)},
 		{name: "a negative duration", latency: latency(pageBoot, ref(), -0.1)},
 		{name: "a non-finite duration", latency: latency(pageBoot, ref(), math.Inf(1))},
 	}
@@ -145,15 +145,15 @@ func TestReportLatenciesRefusesAMalformedLatency(t *testing.T) {
 }
 
 // startup is one editor startup milestone, reached from a spawned daemon.
-func startup(milestone agentreplv1.EditorStartupMilestone, seconds float64) *agentreplv1.ReportedEditorStartup {
-	return &agentreplv1.ReportedEditorStartup{
+func startup(milestone zettelv1.EditorStartupMilestone, seconds float64) *zettelv1.ReportedEditorStartup {
+	return &zettelv1.ReportedEditorStartup{
 		Milestone:                milestone,
-		Daemon:                   &agentreplv1.ReportedEditorStartup_Spawned{Spawned: &agentreplv1.EditorStartupDaemonSpawned{}},
+		Daemon:                   &zettelv1.ReportedEditorStartup_Spawned{Spawned: &zettelv1.EditorStartupDaemonSpawned{}},
 		SecondsSinceProcessStart: seconds,
 	}
 }
 
-func reportBatch(t *testing.T, h *harness, req *agentreplv1.ReportLatenciesRequest) (*agentreplv1.ReportLatenciesResponse, error) {
+func reportBatch(t *testing.T, h *harness, req *zettelv1.ReportLatenciesRequest) (*zettelv1.ReportLatenciesResponse, error) {
 	t.Helper()
 	resp, err := h.Client.ReportLatencies(context.Background(), connect.NewRequest(req))
 	if err != nil {
@@ -167,11 +167,11 @@ func TestReportLatenciesRecordsTheEditorsStartupMilestonesAsRestarts(t *testing.
 	h := newHarness(t)
 
 	// Act
-	resp, err := reportBatch(t, h, &agentreplv1.ReportLatenciesRequest{
-		Latencies: []*agentreplv1.ReportedLatency{latency(pageBoot, ref(), 0.4)},
-		EditorStartup: []*agentreplv1.ReportedEditorStartup{
-			startup(agentreplv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_DAEMON_LINKED, 2.5),
-			startup(agentreplv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_ALL_TABS, 6),
+	resp, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
+		Latencies: []*zettelv1.ReportedLatency{latency(pageBoot, ref(), 0.4)},
+		EditorStartup: []*zettelv1.ReportedEditorStartup{
+			startup(zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_DAEMON_LINKED, 2.5),
+			startup(zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_ALL_TABS, 6),
 		},
 	})
 
@@ -190,9 +190,9 @@ func TestReportLatenciesRecordsTheEditorsMilestonesWhenEveryLatencyIsDropped(t *
 	gone := &workspacev1.WorkspaceRef{Id: "closed-and-forgotten"}
 
 	// Act
-	_, err := reportBatch(t, h, &agentreplv1.ReportLatenciesRequest{
-		Latencies:     []*agentreplv1.ReportedLatency{latency(pageBoot, gone, 0.4)},
-		EditorStartup: []*agentreplv1.ReportedEditorStartup{startup(agentreplv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_INIT, 1)},
+	_, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
+		Latencies:     []*zettelv1.ReportedLatency{latency(pageBoot, gone, 0.4)},
+		EditorStartup: []*zettelv1.ReportedEditorStartup{startup(zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_INIT, 1)},
 	})
 
 	// Assert
@@ -207,9 +207,9 @@ func TestReportLatenciesRecordsNoMilestoneOfARefusedBatch(t *testing.T) {
 	wrong := &workspacev1.WorkspaceRef{Id: string(testWorkspaceID), Dir: "/elsewhere"}
 
 	// Act
-	resp, err := reportBatch(t, h, &agentreplv1.ReportLatenciesRequest{
-		Latencies:     []*agentreplv1.ReportedLatency{latency(pageBoot, wrong, 0.4)},
-		EditorStartup: []*agentreplv1.ReportedEditorStartup{startup(agentreplv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_INIT, 1)},
+	resp, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
+		Latencies:     []*zettelv1.ReportedLatency{latency(pageBoot, wrong, 0.4)},
+		EditorStartup: []*zettelv1.ReportedEditorStartup{startup(zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_INIT, 1)},
 	})
 
 	// Assert
@@ -224,8 +224,8 @@ func TestReportLatenciesRecordsNoMilestoneWhenTheMetricsSurfaceIsOff(t *testing.
 	h.Latencies.enabled = false
 
 	// Act
-	resp, err := reportBatch(t, h, &agentreplv1.ReportLatenciesRequest{
-		EditorStartup: []*agentreplv1.ReportedEditorStartup{startup(agentreplv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_INIT, 1)},
+	resp, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
+		EditorStartup: []*zettelv1.ReportedEditorStartup{startup(zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_INIT, 1)},
 	})
 
 	// Assert
@@ -235,16 +235,16 @@ func TestReportLatenciesRecordsNoMilestoneWhenTheMetricsSurfaceIsOff(t *testing.
 }
 
 func TestReportLatenciesRefusesAMalformedStartupMilestone(t *testing.T) {
-	unset := startup(agentreplv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_INIT, 1)
+	unset := startup(zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_INIT, 1)
 	unset.Daemon = nil
 	cases := []struct {
 		name      string
-		milestone *agentreplv1.ReportedEditorStartup
+		milestone *zettelv1.ReportedEditorStartup
 	}{
-		{name: "an unspecified milestone", milestone: startup(agentreplv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_UNSPECIFIED, 1)},
+		{name: "an unspecified milestone", milestone: startup(zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_UNSPECIFIED, 1)},
 		{name: "no daemon arm", milestone: unset},
-		{name: "a negative time", milestone: startup(agentreplv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_INIT, -1)},
-		{name: "a non-finite time", milestone: startup(agentreplv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_INIT, math.NaN())},
+		{name: "a negative time", milestone: startup(zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_INIT, -1)},
+		{name: "a non-finite time", milestone: startup(zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_INIT, math.NaN())},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -252,9 +252,9 @@ func TestReportLatenciesRefusesAMalformedStartupMilestone(t *testing.T) {
 			h := newHarness(t)
 
 			// Act
-			_, err := reportBatch(t, h, &agentreplv1.ReportLatenciesRequest{
-				Latencies:     []*agentreplv1.ReportedLatency{latency(pageBoot, ref(), 0.2)},
-				EditorStartup: []*agentreplv1.ReportedEditorStartup{tc.milestone},
+			_, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
+				Latencies:     []*zettelv1.ReportedLatency{latency(pageBoot, ref(), 0.2)},
+				EditorStartup: []*zettelv1.ReportedEditorStartup{tc.milestone},
 			})
 
 			// Assert
@@ -268,8 +268,8 @@ func TestReportLatenciesRefusesAMalformedStartupMilestone(t *testing.T) {
 	}
 }
 
-func editorLatency(kind agentreplv1.EditorLatencyKind, seconds float64) *agentreplv1.ReportedEditorLatency {
-	return &agentreplv1.ReportedEditorLatency{Kind: kind, Seconds: seconds}
+func editorLatency(kind zettelv1.EditorLatencyKind, seconds float64) *zettelv1.ReportedEditorLatency {
+	return &zettelv1.ReportedEditorLatency{Kind: kind, Seconds: seconds}
 }
 
 func TestReportLatenciesRecordsTheEditorsOwnLatencies(t *testing.T) {
@@ -277,11 +277,11 @@ func TestReportLatenciesRecordsTheEditorsOwnLatencies(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	resp, err := reportBatch(t, h, &agentreplv1.ReportLatenciesRequest{
-		Latencies: []*agentreplv1.ReportedLatency{latency(pageBoot, ref(), 0.4)},
-		EditorLatencies: []*agentreplv1.ReportedEditorLatency{
-			editorLatency(agentreplv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL, 0.25),
-			editorLatency(agentreplv1.EditorLatencyKind_EDITOR_LATENCY_KIND_ELISP_RELOAD, 0.3),
+	resp, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
+		Latencies: []*zettelv1.ReportedLatency{latency(pageBoot, ref(), 0.4)},
+		EditorLatencies: []*zettelv1.ReportedEditorLatency{
+			editorLatency(zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL, 0.25),
+			editorLatency(zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_ELISP_RELOAD, 0.3),
 		},
 	})
 
@@ -301,9 +301,9 @@ func TestReportLatenciesRecordsTheEditorsLatenciesWhenEveryLatencyIsDropped(t *t
 	gone := &workspacev1.WorkspaceRef{Id: "closed-and-forgotten"}
 
 	// Act
-	_, err := reportBatch(t, h, &agentreplv1.ReportLatenciesRequest{
-		Latencies:       []*agentreplv1.ReportedLatency{latency(pageBoot, gone, 0.4)},
-		EditorLatencies: []*agentreplv1.ReportedEditorLatency{editorLatency(agentreplv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL, 0.1)},
+	_, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
+		Latencies:       []*zettelv1.ReportedLatency{latency(pageBoot, gone, 0.4)},
+		EditorLatencies: []*zettelv1.ReportedEditorLatency{editorLatency(zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL, 0.1)},
 	})
 
 	// Assert
@@ -318,9 +318,9 @@ func TestReportLatenciesRecordsNoEditorLatencyOfARefusedBatch(t *testing.T) {
 	wrong := &workspacev1.WorkspaceRef{Id: string(testWorkspaceID), Dir: "/elsewhere"}
 
 	// Act
-	resp, err := reportBatch(t, h, &agentreplv1.ReportLatenciesRequest{
-		Latencies:       []*agentreplv1.ReportedLatency{latency(pageBoot, wrong, 0.4)},
-		EditorLatencies: []*agentreplv1.ReportedEditorLatency{editorLatency(agentreplv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL, 0.1)},
+	resp, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
+		Latencies:       []*zettelv1.ReportedLatency{latency(pageBoot, wrong, 0.4)},
+		EditorLatencies: []*zettelv1.ReportedEditorLatency{editorLatency(zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL, 0.1)},
 	})
 
 	// Assert
@@ -335,8 +335,8 @@ func TestReportLatenciesRecordsNoEditorLatencyWhenTheMetricsSurfaceIsOff(t *test
 	h.Latencies.enabled = false
 
 	// Act
-	resp, err := reportBatch(t, h, &agentreplv1.ReportLatenciesRequest{
-		EditorLatencies: []*agentreplv1.ReportedEditorLatency{editorLatency(agentreplv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL, 0.1)},
+	resp, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
+		EditorLatencies: []*zettelv1.ReportedEditorLatency{editorLatency(zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL, 0.1)},
 	})
 
 	// Assert
@@ -348,11 +348,11 @@ func TestReportLatenciesRecordsNoEditorLatencyWhenTheMetricsSurfaceIsOff(t *test
 func TestReportLatenciesRefusesAMalformedEditorLatency(t *testing.T) {
 	cases := []struct {
 		name    string
-		latency *agentreplv1.ReportedEditorLatency
+		latency *zettelv1.ReportedEditorLatency
 	}{
-		{name: "an unspecified kind", latency: editorLatency(agentreplv1.EditorLatencyKind_EDITOR_LATENCY_KIND_UNSPECIFIED, 0.1)},
-		{name: "a negative duration", latency: editorLatency(agentreplv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL, -1)},
-		{name: "a non-finite duration", latency: editorLatency(agentreplv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL, math.Inf(1))},
+		{name: "an unspecified kind", latency: editorLatency(zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_UNSPECIFIED, 0.1)},
+		{name: "a negative duration", latency: editorLatency(zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL, -1)},
+		{name: "a non-finite duration", latency: editorLatency(zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL, math.Inf(1))},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -360,9 +360,9 @@ func TestReportLatenciesRefusesAMalformedEditorLatency(t *testing.T) {
 			h := newHarness(t)
 
 			// Act
-			_, err := reportBatch(t, h, &agentreplv1.ReportLatenciesRequest{
-				Latencies:       []*agentreplv1.ReportedLatency{latency(pageBoot, ref(), 0.2)},
-				EditorLatencies: []*agentreplv1.ReportedEditorLatency{tc.latency},
+			_, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
+				Latencies:       []*zettelv1.ReportedLatency{latency(pageBoot, ref(), 0.2)},
+				EditorLatencies: []*zettelv1.ReportedEditorLatency{tc.latency},
 			})
 
 			// Assert
@@ -377,10 +377,10 @@ func TestReportLatenciesRefusesAMalformedEditorLatency(t *testing.T) {
 }
 
 // timerStall is a stall a named timer function held the loop for.
-func timerStall(symbol string, seconds float64) *agentreplv1.ReportedEditorStall {
-	return &agentreplv1.ReportedEditorStall{Seconds: seconds, Culprit: &agentreplv1.EditorStallCulprit{
-		Work: &agentreplv1.EditorStallCulprit_Timer{Timer: &agentreplv1.EditorStallTimer{Function: &agentreplv1.EditorStallFunction{
-			Function: &agentreplv1.EditorStallFunction_Named{Named: &agentreplv1.EditorStallFunctionNamed{Symbol: symbol}},
+func timerStall(symbol string, seconds float64) *zettelv1.ReportedEditorStall {
+	return &zettelv1.ReportedEditorStall{Seconds: seconds, Culprit: &zettelv1.EditorStallCulprit{
+		Work: &zettelv1.EditorStallCulprit_Timer{Timer: &zettelv1.EditorStallTimer{Function: &zettelv1.EditorStallFunction{
+			Function: &zettelv1.EditorStallFunction_Named{Named: &zettelv1.EditorStallFunctionNamed{Symbol: symbol}},
 		}}},
 	}}
 }
@@ -390,15 +390,15 @@ func TestReportLatenciesRecordsTheEditorsStallsByCulprit(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	resp, err := reportBatch(t, h, &agentreplv1.ReportLatenciesRequest{
-		EditorStalls: []*agentreplv1.ReportedEditorStall{timerStall("agent-repl-roster--reconcile", 0.2)},
+	resp, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
+		EditorStalls: []*zettelv1.ReportedEditorStall{timerStall("zettel-workspace-roster--reconcile", 0.2)},
 	})
 
 	// Assert
 	if err != nil || resp.GetSuccess().GetRecorded() == nil {
 		t.Fatalf("ReportLatencies = %v, %v; want recorded", resp, err)
 	}
-	want := observedEditorStall{kind: "editor_stall", culprit: runtimemetrics.StallCulprit{Source: "timer", Function: "agent-repl-roster--reconcile"}, seconds: 0.2}
+	want := observedEditorStall{kind: "editor_stall", culprit: runtimemetrics.StallCulprit{Source: "timer", Function: "zettel-workspace-roster--reconcile"}, seconds: 0.2}
 	if got := h.Latencies.editorStalls(); len(got) != 1 || got[0] != want {
 		t.Fatalf("editor stalls = %+v, want [%+v]", got, want)
 	}
@@ -407,11 +407,11 @@ func TestReportLatenciesRecordsTheEditorsStallsByCulprit(t *testing.T) {
 func TestReportLatenciesRecordsNoStallOfABatchWithAMalformedStall(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	noCulprit := &agentreplv1.ReportedEditorStall{Seconds: 0.2}
+	noCulprit := &zettelv1.ReportedEditorStall{Seconds: 0.2}
 
 	// Act
-	_, err := reportBatch(t, h, &agentreplv1.ReportLatenciesRequest{
-		EditorStalls: []*agentreplv1.ReportedEditorStall{timerStall("agent-repl-x", 0.1), noCulprit},
+	_, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
+		EditorStalls: []*zettelv1.ReportedEditorStall{timerStall("zettel-x", 0.1), noCulprit},
 	})
 
 	// Assert
@@ -428,8 +428,8 @@ func TestReportLatenciesRecordsTheEditorsMemoryWindows(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	resp, err := reportBatch(t, h, &agentreplv1.ReportLatenciesRequest{
-		EditorMemory: []*agentreplv1.ReportedEditorMemory{
+	resp, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
+		EditorMemory: []*zettelv1.ReportedEditorMemory{
 			{Collections: 7, CollectionSeconds: 1.5, AllocatedBytes: 100 << 20},
 			{Collections: 0, CollectionSeconds: 0, AllocatedBytes: 4096},
 		},
@@ -453,8 +453,8 @@ func TestReportLatenciesRecordsNoMemoryOfABatchWithAMalformedWindow(t *testing.T
 	h := newHarness(t)
 
 	// Act
-	_, err := reportBatch(t, h, &agentreplv1.ReportLatenciesRequest{
-		EditorMemory: []*agentreplv1.ReportedEditorMemory{
+	_, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
+		EditorMemory: []*zettelv1.ReportedEditorMemory{
 			{Collections: 1, CollectionSeconds: 0.1},
 			{Collections: 1, CollectionSeconds: -0.1},
 		},

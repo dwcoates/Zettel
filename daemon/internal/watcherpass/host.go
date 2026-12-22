@@ -7,19 +7,19 @@ import (
 
 	"connectrpc.com/connect"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	watcherv1 "agentrepl/proto/watcher/v1"
-	"agentrepl/proto/watcher/v1/watcherv1connect"
+	conversationv1 "zettel/proto/conversation/v1"
+	watcherv1 "zettel/proto/watcher/v1"
+	"zettel/proto/watcher/v1/watcherv1connect"
 
-	"agent-repld/internal/briefprompt"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/untoldnotice"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/internal/briefprompt"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/lifecycleconfig"
+	"zettel/internal/merge"
+	"zettel/internal/prompthandler"
+	"zettel/internal/untoldnotice"
+	"zettel/internal/workspace"
+	"zettel/internal/wsm"
 )
 
 // opHost is the operation every host call's record carries.

@@ -16,7 +16,7 @@
  *
  * `test/setup.ts` is deliberately NOT loaded: it configures the IN-PROCESS
  * vendor guard, and the vendor here runs in the CHILD, where the harness sets
- * `AGENT_REPL_FORBID_VENDOR_CALLS=1` in the spawn environment itself.
+ * `ZETTEL_FORBID_VENDOR_CALLS=1` in the spawn environment itself.
  *
  * NO FAIL-FAST. `bail` stays unset so one run reports every failure it found;
  * fixing them one process-restart at a time is what this suite exists to avoid.
@@ -25,16 +25,16 @@
 // run at background priority (see that script and require-background.mjs).
 import "../../../bin/require-background.mjs";
 import { defineConfig } from "vitest/config";
-import { agentReplViteServer } from "../../../bin/vite-server.mjs";
+import { zettelViteServer } from "../../../bin/vite-server.mjs";
 import { protobufRuntimeAliases } from "./protobuf-runtime-aliases.js";
 
 // Same reason as the unit config: the generated protobuf stubs live outside
 // this package, and vite's fs guard blocks them unless the server serves the
-// agent-repl module (bin/vite-server.mjs).
+// Zettel module (bin/vite-server.mjs).
 
 export default defineConfig({
   resolve: { alias: protobufRuntimeAliases },
-  server: agentReplViteServer,
+  server: zettelViteServer,
   test: {
     include: ["test/integration/**/*.test.ts"],
     // EVERY TEMP FILE THIS RUN MAKES lives under one root the run owns and

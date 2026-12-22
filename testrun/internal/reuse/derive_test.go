@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/suites"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/suites"
+	"zettel/testrun/roster"
 )
 
 // unitsByName indexes su's units.
@@ -695,7 +695,7 @@ func TestDeriveVitestFailures(t *testing.T) {
 func lispFixture(t *testing.T, f fixture) roster.Suite {
 	t.Helper()
 	for p, body := range map[string]string{
-		"/config.el":                          `(agent-repl--load-module "core")`,
+		"/config.el":                          `(zettel-workspace--load-module "core")`,
 		"/lisp/core.el":                       "(provide 'core)",
 		"/lisp/test-helpers.el":               `(load (expand-file-name "../config.el"))`,
 		"/lisp/test-a.el":                     `(load (expand-file-name "test-helpers.el" dir)) (load "a-fixtures.el")`,
@@ -829,7 +829,7 @@ func TestDeriveERTFailures(t *testing.T) {
 		{"a spec of no known kind", func(_ fixture, u *suites.Units) { u.Atomic = append(u.Atomic, spec("ert:mystery")) }, "is no file's or the fake daemon's build"},
 		{"a group of no batch", func(_ fixture, u *suites.Units) { u.Splits[0].Group = "ert" }, "is no batch group of ert"},
 		{"a module config.el loads that is not there", func(f fixture, _ *suites.Units) {
-			write(t, f.d.Repo, fixtureModule+"/config.el", `(agent-repl--load-module "gone")`)
+			write(t, f.d.Repo, fixtureModule+"/config.el", `(zettel-workspace--load-module "gone")`)
 		}, "loads the module gone"},
 	}
 	for _, tt := range tests {
@@ -904,8 +904,8 @@ func TestRunnerPackagesLeaveOutTheRoster(t *testing.T) {
 		wantErr string
 	}{
 		{name: "the roster is left out and the rest kept",
-			listed: []GoPackage{{ImportPath: "agentrepl/testrun"}, {ImportPath: rosterPackage}, {ImportPath: "agentrepl/testrun/internal/plan"}},
-			want:   []string{"agentrepl/testrun", "agentrepl/testrun/internal/plan"}},
+			listed: []GoPackage{{ImportPath: "zettel/testrun"}, {ImportPath: rosterPackage}, {ImportPath: "zettel/testrun/internal/plan"}},
+			want:   []string{"zettel/testrun", "zettel/testrun/internal/plan"}},
 		{name: "a failed listing fails", listErr: errors.New("go list broke"), wantErr: "go list broke"},
 	}
 	for _, tt := range tests {

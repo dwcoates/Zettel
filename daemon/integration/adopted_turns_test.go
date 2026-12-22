@@ -6,13 +6,13 @@ import (
 	"sync"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/rollout"
+	"zettel/integration/harness"
+	"zettel/internal/ids"
+	"zettel/internal/rollout"
 
 	"connectrpc.com/connect"
 )
@@ -225,7 +225,7 @@ func TestTheTakeoversOrphanRecoveryReconcilesItsOpenTurn(t *testing.T) {
 			turn := openTurnOn(t, f, "k-takeover")
 			successor := harness.StartDaemon(t, harness.Opts{
 				StateDir: f.d.StateDir, Joining: f.d.Addr,
-				ExtraEnv: []string{"AGENT_REPL_LOCK_DIR=" + f.d.LockDir},
+				ExtraEnv: []string{"ZETTEL_LOCK_DIR=" + f.d.LockDir},
 			})
 			// The turn ends on the shim with its end delivered to no
 			// stream, so no daemon ever reads it: it ends unwatched.
@@ -265,13 +265,13 @@ func TestAForcedHandoversAdoptionReconcilesItsOpenTurn(t *testing.T) {
 			// Act: a FORCED handover transfers the busy workspace now, the
 			// shim detached and still running its turn.
 			d.StageDeployBuild(harness.DeployStaleDaemon)
-			if _, err := d.Client().Deploy(d.Ctx(), connect.NewRequest(&agentreplv1.DeployRequest{Force: true})); err != nil {
+			if _, err := d.Client().Deploy(d.Ctx(), connect.NewRequest(&zettelv1.DeployRequest{Force: true})); err != nil {
 				t.Fatalf("Deploy{force} = error %v, want the handover accepted", err)
 			}
-			announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *agentreplv1.WatchDaemonResponse) bool {
+			announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 				return r.GetShutdownAnnounced() != nil
 			}).GetShutdownAnnounced()
-			harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+			harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 				return r.GetTransferred() != nil
 			})
 			// Both participants adopt together: the rendezvous waits for both.
@@ -281,11 +281,11 @@ func TestAForcedHandoversAdoptionReconcilesItsOpenTurn(t *testing.T) {
 			wg.Add(2)
 			go func() {
 				defer wg.Done()
-				_, hostErr = successor.AdoptHostWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.AdoptHostWorkspaceRequest{Workspace: f.ws}))
+				_, hostErr = successor.AdoptHostWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{Workspace: f.ws}))
 			}()
 			go func() {
 				defer wg.Done()
-				_, webErr = successor.AdoptWebWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.AdoptWebWorkspaceRequest{Workspace: f.ws}))
+				_, webErr = successor.AdoptWebWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: f.ws}))
 			}()
 			wg.Wait()
 			if hostErr != nil || webErr != nil {

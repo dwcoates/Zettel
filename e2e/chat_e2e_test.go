@@ -15,13 +15,13 @@ import (
 
 	"connectrpc.com/connect"
 
-	"agentrepl/e2e/kit/stack"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	learnv1 "agentrepl/proto/learn/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/e2e/kit/stack"
+	frontendv1 "zettel/proto/frontend/v1"
+	learnv1 "zettel/proto/learn/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 )
 
 // exchangesOf is a chat view's shown path, or none for an empty view.
@@ -60,7 +60,7 @@ func threadRow(r *frontendv1.RosterPush, thread *workspacev1.WorkspaceRef) *fron
 // searched answers the threads SearchChats finds for QUERY.
 func searched(t *testing.T, w *stack.World, query string) []string {
 	t.Helper()
-	resp, err := w.Client().SearchChats(w.Ctx(), connect.NewRequest(&agentreplv1.SearchChatsRequest{Query: query}))
+	resp, err := w.Client().SearchChats(w.Ctx(), connect.NewRequest(&zettelv1.SearchChatsRequest{Query: query}))
 	if err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("SearchChats(%q) = %v, %v", query, resp, err)
 	}
@@ -82,8 +82,8 @@ func testAChatThreadLivesItsWholeLife(t *testing.T) {
 	defer roster.Close()
 
 	// ---- A thread starts from its first question, and opens ----
-	created, err := w.Client().CreateThread(ctx, connect.NewRequest(&agentreplv1.CreateThreadRequest{
-		Question: &agentreplv1.CreateThreadQuestion{Text: "Why is the sky blue?"},
+	created, err := w.Client().CreateThread(ctx, connect.NewRequest(&zettelv1.CreateThreadRequest{
+		Question: &zettelv1.CreateThreadQuestion{Text: "Why is the sky blue?"},
 	}))
 	if err != nil || created.Msg.GetSuccess() == nil {
 		t.Fatalf("CreateThread = %v, %v", created, err)
@@ -121,10 +121,10 @@ func testAChatThreadLivesItsWholeLife(t *testing.T) {
 	}
 
 	// ---- A highlight is quoted, and the question asked of its node ----
-	if _, err := w.Client().SelectChatText(ctx, connect.NewRequest(&agentreplv1.SelectChatTextRequest{
+	if _, err := w.Client().SelectChatText(ctx, connect.NewRequest(&zettelv1.SelectChatTextRequest{
 		Thread: thread,
-		Selection: &agentreplv1.SelectChatTextSelection{State: &agentreplv1.SelectChatTextSelection_Highlighted{
-			Highlighted: &agentreplv1.SelectChatTextHighlighted{Node: root, Quote: &learnv1.NodeQuote{Text: "sky"}},
+		Selection: &zettelv1.SelectChatTextSelection{State: &zettelv1.SelectChatTextSelection_Highlighted{
+			Highlighted: &zettelv1.SelectChatTextHighlighted{Node: root, Quote: &learnv1.NodeQuote{Text: "sky"}},
 		}},
 	})); err != nil {
 		t.Fatalf("SelectChatText: %v", err)
@@ -153,9 +153,9 @@ func testAChatThreadLivesItsWholeLife(t *testing.T) {
 	}
 
 	// ---- The siblings switch, and sightings are counted ----
-	if _, err := w.Client().SwitchChatSibling(ctx, connect.NewRequest(&agentreplv1.SwitchChatSiblingRequest{
+	if _, err := w.Client().SwitchChatSibling(ctx, connect.NewRequest(&zettelv1.SwitchChatSiblingRequest{
 		Thread: thread, Shown: highlighted.GetNode(),
-		Direction: &agentreplv1.SwitchChatSiblingDirection{Way: &agentreplv1.SwitchChatSiblingDirection_Previous{Previous: &agentreplv1.SwitchChatSiblingPrevious{}}},
+		Direction: &zettelv1.SwitchChatSiblingDirection{Way: &zettelv1.SwitchChatSiblingDirection_Previous{Previous: &zettelv1.SwitchChatSiblingPrevious{}}},
 	})); err != nil {
 		t.Fatalf("SwitchChatSibling: %v", err)
 	}
@@ -163,7 +163,7 @@ func testAChatThreadLivesItsWholeLife(t *testing.T) {
 		ex := exchangesOf(v)
 		return len(ex) == 2 && ex[1].GetNode().GetId() == followUp.GetId()
 	})
-	if _, err := w.Client().ReportChatSightings(ctx, connect.NewRequest(&agentreplv1.ReportChatSightingsRequest{
+	if _, err := w.Client().ReportChatSightings(ctx, connect.NewRequest(&zettelv1.ReportChatSightingsRequest{
 		Thread: thread, Nodes: []*learnv1.NodeId{root},
 	})); err != nil {
 		t.Fatalf("ReportChatSightings: %v", err)
@@ -181,15 +181,15 @@ func testAChatThreadLivesItsWholeLife(t *testing.T) {
 	}
 
 	// ---- A thread's session restarts like any workspace's ----
-	if resp, err := w.Client().RestartWorkspace(ctx, connect.NewRequest(&agentreplv1.RestartWorkspaceRequest{Workspace: thread})); err != nil || resp.Msg.GetSuccess() == nil {
+	if resp, err := w.Client().RestartWorkspace(ctx, connect.NewRequest(&zettelv1.RestartWorkspaceRequest{Workspace: thread})); err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("RestartWorkspace = %v, %v", resp, err)
 	}
 
 	// ---- Finished, a thread is archived and listed last; restored, it
 	// answers again ----
-	if resp, err := w.Client().FinishWorkspace(ctx, connect.NewRequest(&agentreplv1.FinishWorkspaceRequest{
+	if resp, err := w.Client().FinishWorkspace(ctx, connect.NewRequest(&zettelv1.FinishWorkspaceRequest{
 		Workspace: thread, Requester: harness.User(),
-		Outcome: &agentreplv1.FinishWorkspaceRequest_Delivered{Delivered: &agentreplv1.FinishWorkspaceDelivered{}},
+		Outcome: &zettelv1.FinishWorkspaceRequest_Delivered{Delivered: &zettelv1.FinishWorkspaceDelivered{}},
 	})); err != nil || resp.Msg.GetSuccess().GetFinished() == nil {
 		t.Fatalf("FinishWorkspace = %v, %v", resp, err)
 	}
@@ -197,7 +197,7 @@ func testAChatThreadLivesItsWholeLife(t *testing.T) {
 		row := threadRow(r, thread)
 		return row != nil && row.GetStanding().GetArchived() != nil
 	})
-	if resp, err := w.Client().OpenWorkspace(ctx, connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: thread})); err != nil || resp.Msg.GetSuccess() == nil {
+	if resp, err := w.Client().OpenWorkspace(ctx, connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: thread})); err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("OpenWorkspace = %v, %v", resp, err)
 	}
 	harness.AwaitView(t, ctx, roster, "the thread restored", func(r *frontendv1.RosterPush) bool {
@@ -211,8 +211,8 @@ func testAChatThreadLivesItsWholeLife(t *testing.T) {
 
 	// ---- A thread started by a long question, watched by nothing, is named
 	// by the question's abbreviation ----
-	long, err := w.Client().CreateThread(ctx, connect.NewRequest(&agentreplv1.CreateThreadRequest{
-		Question: &agentreplv1.CreateThreadQuestion{Text: "Why does fusion in a star stop once it reaches iron?"},
+	long, err := w.Client().CreateThread(ctx, connect.NewRequest(&zettelv1.CreateThreadRequest{
+		Question: &zettelv1.CreateThreadQuestion{Text: "Why does fusion in a star stop once it reaches iron?"},
 	}))
 	if err != nil || long.Msg.GetSuccess() == nil {
 		t.Fatalf("CreateThread = %v, %v", long, err)

@@ -40,7 +40,7 @@ var Programs = []string{ProgramDaemon, ProgramStore, ProgramSidecar, ProgramPers
 // BuildInfoName is the series every runtime exposes with value 1, labeled by
 // its program and the content hash of the binary it runs. Grouping any other
 // series by build joins on it.
-const BuildInfoName = "agentrepl_build_info"
+const BuildInfoName = "zettel_build_info"
 
 // ValidProgram reports whether program is in the closed set.
 func ValidProgram(program string) bool {

@@ -11,18 +11,18 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/logging/buildreport"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	"zettel/logging/buildreport"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/deployprogress"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/features"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/holderensure"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/wsm"
+	"zettel/internal/deployprogress"
+	"zettel/internal/dlog"
+	"zettel/internal/features"
+	"zettel/internal/gitclient"
+	"zettel/internal/holderensure"
+	"zettel/internal/ids"
+	"zettel/internal/restarttiming"
+	"zettel/internal/rollout"
+	"zettel/internal/wsm"
 )
 
 // outcome answers one component's decision out of a result.
@@ -569,7 +569,7 @@ func TestParseMigrationKind(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got, err := parseMigrationKind("agent-repld", tt.answer)
+			got, err := parseMigrationKind("zettel", tt.answer)
 
 			// Assert
 			if (err != nil) != tt.wantErr || (!tt.wantErr && got != tt.want) {
@@ -590,7 +590,7 @@ func TestTheLayoutQuestionIsAskedOfTheStagedDaemon(t *testing.T) {
 	}
 
 	// Assert
-	if len(h.layoutAsked) != 1 || !strings.HasSuffix(h.layoutAsked[0], filepath.Join("daemon", "bin", "agent-repld")) || strings.HasPrefix(h.layoutAsked[0], h.live.ModuleRoot) {
+	if len(h.layoutAsked) != 1 || !strings.HasSuffix(h.layoutAsked[0], filepath.Join("daemon", "bin", "zettel")) || strings.HasPrefix(h.layoutAsked[0], h.live.ModuleRoot) {
 		t.Fatalf("layout asked of %v, want the one staged daemon binary", h.layoutAsked)
 	}
 }
@@ -1390,15 +1390,15 @@ func TestNewRefusesAMissingProgressSink(t *testing.T) {
 func TestAComponentIsNamedOnTheWireByItsOwnArm(t *testing.T) {
 	tests := []struct {
 		component Component
-		want      agentreplv1.DeployComponent
+		want      zettelv1.DeployComponent
 	}{
-		{ComponentDaemon, agentreplv1.DeployComponent_DEPLOY_COMPONENT_DAEMON},
-		{ComponentShim, agentreplv1.DeployComponent_DEPLOY_COMPONENT_SHIM},
-		{ComponentWebapp, agentreplv1.DeployComponent_DEPLOY_COMPONENT_WEBAPP},
-		{ComponentStore, agentreplv1.DeployComponent_DEPLOY_COMPONENT_STORE},
-		{ComponentSidecar, agentreplv1.DeployComponent_DEPLOY_COMPONENT_SIDECAR},
-		{ComponentElisp, agentreplv1.DeployComponent_DEPLOY_COMPONENT_ELISP},
-		{Component("nothing"), agentreplv1.DeployComponent_DEPLOY_COMPONENT_UNSPECIFIED},
+		{ComponentDaemon, zettelv1.DeployComponent_DEPLOY_COMPONENT_DAEMON},
+		{ComponentShim, zettelv1.DeployComponent_DEPLOY_COMPONENT_SHIM},
+		{ComponentWebapp, zettelv1.DeployComponent_DEPLOY_COMPONENT_WEBAPP},
+		{ComponentStore, zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE},
+		{ComponentSidecar, zettelv1.DeployComponent_DEPLOY_COMPONENT_SIDECAR},
+		{ComponentElisp, zettelv1.DeployComponent_DEPLOY_COMPONENT_ELISP},
+		{Component("nothing"), zettelv1.DeployComponent_DEPLOY_COMPONENT_UNSPECIFIED},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.component), func(t *testing.T) {
@@ -2616,7 +2616,7 @@ func TestAHolderDeclaredSinceBootIsInstalledBeforeTheDaemonRollsOut(t *testing.T
 	// deploy builds from now declares a holder no build report names, as a
 	// landing that adds a service and its holder leaves it.
 	h := newHarness(t)
-	added := holderensure.Holder{ID: "socket-holder-resources", Label: "com.agentrepl.sockethold.resources", Service: "sockethold-resources"}
+	added := holderensure.Holder{ID: "socket-holder-resources", Label: "com.zettel.sockethold.resources", Service: "sockethold-resources"}
 	h.holders = append(append([]holderensure.Holder(nil), theHolders...), added)
 	asksAtRestart := -1
 	h.services.atHolder = func() {

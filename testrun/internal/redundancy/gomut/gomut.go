@@ -1,6 +1,6 @@
 // Package gomut is the Go mutator of `testrun redundancy`. It rewrites one
 // package's production files into a MUTANT SCHEMA: every mutant is compiled
-// into the one binary, each behind a switch read from AGENT_REPL_MUTANT, so a
+// into the one binary, each behind a switch read from ZETTEL_MUTANT, so a
 // thousand mutants cost one compile and the inactive binary behaves exactly as
 // the original. The rewrite reaches the compiler through `go -overlay`; no
 // source file on disk is ever written.
@@ -30,10 +30,10 @@ import (
 )
 
 // EnvMutant names the active mutant; unset or empty is none.
-const EnvMutant = "AGENT_REPL_MUTANT"
+const EnvMutant = "ZETTEL_MUTANT"
 
 // SwitchFile is the file the schema adds to the package for its helpers.
-const SwitchFile = "zz_agent_repl_mutant_switch.go"
+const SwitchFile = "zz_zettel_mutant_switch.go"
 
 // Mutant is one mutation, at its position in the ORIGINAL source.
 type Mutant struct {
@@ -246,7 +246,7 @@ func (s *Schema) Drop(path string, line, col int) ([]int, error) {
 }
 
 // siteID reads the first mutant ID of a rewritten site's root node: a helper
-// call, or the `if !agentReplMutOn(N)` that guards a removable statement.
+// call, or the `if !zettelMutOn(N)` that guards a removable statement.
 func siteID(n ast.Node) (int, bool) {
 	if ifs, ok := n.(*ast.IfStmt); ok {
 		if u, ok := ifs.Cond.(*ast.UnaryExpr); ok && u.Op == token.NOT {
@@ -269,7 +269,7 @@ func siteID(n ast.Node) (int, bool) {
 			name = id.Name
 		}
 	}
-	if !strings.HasPrefix(name, "agentReplMut") {
+	if !strings.HasPrefix(name, "zettelMut") {
 		return 0, false
 	}
 	lit, ok := call.Args[0].(*ast.BasicLit)
@@ -402,7 +402,7 @@ func (w *walker) node(n ast.Node) {
 			if c.Op == token.NOT {
 				id := w.mutant(c, "drop !")
 				w.add(c, []int{id}, func(sub func(int, int) string) string {
-					return fmt.Sprintf("agentReplMutFlip(%d, %s)", id, sub(w.off(c.Pos()), w.off(c.End())))
+					return fmt.Sprintf("zettelMutFlip(%d, %s)", id, sub(w.off(c.Pos()), w.off(c.End())))
 				})
 				w.node(c.X)
 				return false
@@ -411,7 +411,7 @@ func (w *walker) node(n ast.Node) {
 			if c.Name == "true" || c.Name == "false" {
 				id := w.mutant(c, c.Name+" -> "+map[string]string{"true": "false", "false": "true"}[c.Name])
 				w.add(c, []int{id}, func(func(int, int) string) string {
-					return fmt.Sprintf("agentReplMutFlip(%d, %s)", id, c.Name)
+					return fmt.Sprintf("zettelMutFlip(%d, %s)", id, c.Name)
 				})
 			}
 		case *ast.BlockStmt:
@@ -429,7 +429,7 @@ func (w *walker) node(n ast.Node) {
 			if call, ok := c.X.(*ast.CallExpr); ok && w.listed[c] && !isPanic(call) {
 				id := w.mutant(c, "remove call")
 				w.add(c, []int{id}, func(sub func(int, int) string) string {
-					return fmt.Sprintf("if !agentReplMutOn(%d) { %s }", id, sub(w.off(c.Pos()), w.off(c.End())))
+					return fmt.Sprintf("if !zettelMutOn(%d) { %s }", id, sub(w.off(c.Pos()), w.off(c.End())))
 				})
 				w.node(c.X)
 				return false
@@ -490,26 +490,26 @@ func (w *walker) binary(c *ast.BinaryExpr) {
 		b := w.mutant(c, fmt.Sprintf("%s -> %s", c.Op, boundary[c.Op]))
 		n := w.mutant(c, fmt.Sprintf("%s -> %s", c.Op, negation[c.Op]))
 		w.add(c, []int{b, n}, func(sub func(int, int) string) string {
-			return fmt.Sprintf("agentReplMutCmp(%d, %d, %q, %s, %s)", b, n, c.Op.String(), x(sub), y(sub))
+			return fmt.Sprintf("zettelMutCmp(%d, %d, %q, %s, %s)", b, n, c.Op.String(), x(sub), y(sub))
 		})
 	case token.EQL, token.NEQ:
 		id := w.mutant(c, fmt.Sprintf("%s -> %s", c.Op, negation[c.Op]))
 		w.add(c, []int{id}, func(sub func(int, int) string) string {
-			return fmt.Sprintf("agentReplMutFlip(%d, %s)", id, sub(w.off(c.Pos()), w.off(c.End())))
+			return fmt.Sprintf("zettelMutFlip(%d, %s)", id, sub(w.off(c.Pos()), w.off(c.End())))
 		})
 	case token.LAND, token.LOR:
 		other := map[token.Token]token.Token{token.LAND: token.LOR, token.LOR: token.LAND}[c.Op]
 		id := w.mutant(c, fmt.Sprintf("%s -> %s", c.Op, other))
 		w.add(c, []int{id}, func(sub func(int, int) string) string {
-			return fmt.Sprintf("agentReplMutLogic(%d, %t, func() bool { return %s }, func() bool { return %s })", id, c.Op == token.LAND, x(sub), y(sub))
+			return fmt.Sprintf("zettelMutLogic(%d, %t, func() bool { return %s }, func() bool { return %s })", id, c.Op == token.LAND, x(sub), y(sub))
 		})
 	case token.ADD, token.SUB, token.MUL, token.QUO, token.REM:
 		if isString(c.X) || isString(c.Y) {
 			return
 		}
-		helper := "agentReplMutArith"
+		helper := "zettelMutArith"
 		if c.Op == token.REM {
-			helper = "agentReplMutRem"
+			helper = "zettelMutRem"
 		}
 		id := w.mutant(c, fmt.Sprintf("%s -> %s", c.Op, arith[c.Op]))
 		w.add(c, []int{id}, func(sub func(int, int) string) string {
@@ -535,7 +535,7 @@ func (w *walker) ret(r *ast.ReturnStmt) {
 	}
 	id := w.mutant(e, "error -> nil")
 	w.add(e, []int{id}, func(sub func(int, int) string) string {
-		return fmt.Sprintf("agentReplMutNilErr(%d, %s)", id, sub(w.off(e.Pos()), w.off(e.End())))
+		return fmt.Sprintf("zettelMutNilErr(%d, %s)", id, sub(w.off(e.Pos()), w.off(e.End())))
 	})
 }
 

@@ -12,7 +12,7 @@
  * `Agent` and `Task`, and the plan-mode and worktree pairs are two calls each of
  * one unit kind, distinguished by the `act` arm the converter reads off the name.
  */
-import { SHOW_CHESS_BOARD_TOOL_NAME } from "../../sdk/agent-repl-mcp.js";
+import { SHOW_CHESS_BOARD_TOOL_NAME } from "../../sdk/zettel-mcp.js";
 import { MCP_KEY, UNMODELED_KEY, type ToolConverter } from "../tool-calls.js";
 import { artifactConverter } from "./artifact.js";
 import { bashConverter } from "./bash.js";
@@ -87,7 +87,7 @@ export const TOOL_CONVERTERS: ReadonlyMap<string, ToolConverter> = new Map<strin
   ["SendUserFile", sendUserFileConverter],
   // The agent's own notification queue.
   ["ReadNotifications", readNotificationsConverter],
-  // agent-repl's OWN MCP tools, which it draws itself; an exact name wins over
+  // Zettel's OWN MCP tools, which it draws itself; an exact name wins over
   // the MCP prefix below.
   [SHOW_CHESS_BOARD_TOOL_NAME, showChessBoardConverter],
   // Every MCP server's tool (`mcp__<server>__<tool>`), matched by prefix and

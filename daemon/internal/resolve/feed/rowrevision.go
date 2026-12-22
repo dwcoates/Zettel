@@ -7,12 +7,12 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // A ROW'S REVISION IS ITS CONTENT IN ONE VALUE (FeedRow.revision). A reader
 // that opens a feed it already holds hands back the revision of every row it
-// drew (agentrepl.v1.FeedResume), and the open leaves out each row whose
+// drew (zettel.v1.FeedResume), and the open leaves out each row whose
 // revision is unchanged, so a reattach that finds nothing newer sends and
 // draws nothing.
 //

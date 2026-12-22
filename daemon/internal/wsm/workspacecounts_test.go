@@ -7,7 +7,7 @@ import (
 	"sort"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // countedFromMembers counts the roster's members (Arrangement.Workspaces) the

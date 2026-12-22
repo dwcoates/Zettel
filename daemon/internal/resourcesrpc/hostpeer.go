@@ -11,12 +11,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	rmv1 "agentrepl/proto/resourcemanager/v1"
-	"agentrepl/proto/resourcemanager/v1/resourcemanagerv1connect"
+	rmv1 "zettel/proto/resourcemanager/v1"
+	"zettel/proto/resourcemanager/v1/resourcemanagerv1connect"
 
-	"agent-repld/internal/daemonaddr"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/procmetrics"
+	"zettel/internal/daemonaddr"
+	"zettel/internal/dlog"
+	"zettel/internal/procmetrics"
 )
 
 // opHost is the operation of every record of the host client.
@@ -25,7 +25,7 @@ const opHost = "daemon.resourcesrpc.host"
 // HostBound bounds one HostProcesses call. The daemon answers it from two
 // slots it holds in memory, over loopback, so a serving daemon answers in
 // about a millisecond. But the address daemon.addr advertises is published
-// at the START of the daemon's boot, before its server serves (cmd/agent-repld
+// at the START of the daemon's boot, before its server serves (cmd/zettel
 // publishOwnership), and by design a connection made meanwhile waits in the
 // listener's backlog until the boot reaches serving. So the call's expected
 // time is the daemon's boot: from its process start to its serving record it

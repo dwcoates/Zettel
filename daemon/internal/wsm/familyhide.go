@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
 )
 
 // hiddenWithDDL is the layout-165 addition: workspaces.hidden_with, the

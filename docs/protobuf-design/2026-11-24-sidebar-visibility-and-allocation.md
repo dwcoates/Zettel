@@ -54,7 +54,7 @@ server-driven UI).
   coverage was a meaningless state the two bools could express; the three arms
   are the three states there are.
 - Consequences: Emacs's strict decoder (`lisp/wire-roster.el`,
-  `agent-repl-wire-decode-roster-open-row`) must learn `foldCover` and drop
+  `zettel-workspace-wire-decode-roster-open-row`) must learn `foldCover` and drop
   `surfaced` in the same change, or every roster push is refused. The webapp's
   fold rules in `webapp/src/styles.css` (the `.repo.folded .rows ...` block
   near line 1045 and the reduced-motion copy near line 5190) become rules
@@ -139,7 +139,7 @@ them. Each clock is a product rule, not a bound on an operation.
 
 - WHAT: `RosterRow.dormant` (field 80) and `RosterRowDormant` are retired.
   `RosterRow.page` (field 82) is a `RosterRowPage` whose oneof is `loaded` or
-  `unloaded`: the daemon's page verdict. `agentrepl.v1.ReportPageState`'s
+  `unloaded`: the daemon's page verdict. `zettel.v1.ReportPageState`'s
   load reason `awake` (2) is retired for `allocated` (7), and its unload
   reason `dormant` (1) for `deallocated` (4).
 - WHY: the owner wants one source of truth for workspace resource
@@ -154,6 +154,6 @@ them. Each clock is a product rule, not a bound on an operation.
   evidence of why a session came up (dropping it needs a store migration for
   no gain).
 - Consequences: the metrics' `reason` labels change (`awake` to `allocated`,
-  `dormant` to `deallocated`; `skills/agent-repl-metrics/CATALOG.md`). Every
+  `dormant` to `deallocated`; `skills/zettel-metrics/CATALOG.md`). Every
   verdict change is recorded at INFO (`daemon.sidebar.page_verdict_changed`)
   with the inputs that decided it.

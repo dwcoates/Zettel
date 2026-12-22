@@ -1,7 +1,6 @@
 package main
 
 import (
-	"agentrepl/shim-store/internal/testclose"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -10,18 +9,19 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zettel/shim-store/internal/testclose"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/shim-store/internal/db"
-	"agentrepl/shim-store/internal/logging"
-	"agentrepl/shim-store/internal/pprofsurface"
-	"agentrepl/shim-store/internal/server"
+	sharedlogging "zettel/logging"
+	"zettel/shim-store/internal/db"
+	"zettel/shim-store/internal/logging"
+	"zettel/shim-store/internal/pprofsurface"
+	"zettel/shim-store/internal/server"
 )
 
 func TestMain(m *testing.M) {
 	// Nothing in this process reaches a vendor, and the suite states so rather
 	// than relying on that remaining true.
-	if err := os.Setenv("AGENT_REPL_FORBID_VENDOR_CALLS", "1"); err != nil {
+	if err := os.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1"); err != nil {
 		panic(err)
 	}
 	// Every database a test here opens is thrown away with it: no forced
@@ -52,10 +52,10 @@ func TestSocketDefaultFallsBackToTheCacheDir(t *testing.T) {
 	t.Setenv(server.EnvSocket, "")
 
 	// Act.
-	got := socketDefault("/cache/agent-repl")
+	got := socketDefault("/cache/zettel")
 
 	// Assert.
-	if want := filepath.Join("/cache/agent-repl", "sock", "store.sock"); got != want {
+	if want := filepath.Join("/cache/zettel", "sock", "store.sock"); got != want {
 		t.Fatalf("socketDefault = %q, want %q", got, want)
 	}
 }
@@ -66,7 +66,7 @@ func TestSocketDefaultPrefersTheEnvironment(t *testing.T) {
 	t.Setenv(server.EnvSocket, "/private/store.sock")
 
 	// Act.
-	got := socketDefault("/cache/agent-repl")
+	got := socketDefault("/cache/zettel")
 
 	// Assert.
 	if got != "/private/store.sock" {
@@ -82,7 +82,7 @@ func TestDefaultCacheDirHonorsXdgCacheHome(t *testing.T) {
 	got := defaultCacheDir()
 
 	// Assert.
-	if want := filepath.Join("/xdg", "agent-repl"); got != want {
+	if want := filepath.Join("/xdg", "zettel"); got != want {
 		t.Fatalf("defaultCacheDir = %q, want %q", got, want)
 	}
 }
@@ -160,7 +160,7 @@ func TestRunWithLoggerClosesTheMetricsSurfaceBeforeTheDatabase(t *testing.T) {
 
 func TestOpenLoggerReturnsABootstrapErrorBeforeThePersistentSinkExists(t *testing.T) {
 	// Arrange.
-	t.Setenv("AGENT_REPL_LOG_LEVEL", "info")
+	t.Setenv("ZETTEL_LOG_LEVEL", "info")
 	parent := t.TempDir()
 	blocked := filepath.Join(parent, "blocked")
 	if err := os.WriteFile(blocked, []byte("not a directory"), 0o600); err != nil {
@@ -181,7 +181,7 @@ func TestOpenLoggerReturnsABootstrapErrorBeforeThePersistentSinkExists(t *testin
 
 func TestOpenLoggerRejectsAnInvalidLogLevelBeforeCreatingTheSink(t *testing.T) {
 	// Arrange.
-	t.Setenv("AGENT_REPL_LOG_LEVEL", "verbose")
+	t.Setenv("ZETTEL_LOG_LEVEL", "verbose")
 	root := t.TempDir()
 	logPath := filepath.Join(root, "log", "shim-store.log")
 
@@ -190,7 +190,7 @@ func TestOpenLoggerRejectsAnInvalidLogLevelBeforeCreatingTheSink(t *testing.T) {
 
 	// Assert.
 	if err == nil {
-		t.Fatal("openLogger succeeded with an invalid AGENT_REPL_LOG_LEVEL")
+		t.Fatal("openLogger succeeded with an invalid ZETTEL_LOG_LEVEL")
 	}
 	if !isBootstrapError(err) {
 		t.Fatalf("error %T = %v, want a bootstrap error", err, err)
@@ -202,7 +202,7 @@ func TestOpenLoggerRejectsAnInvalidLogLevelBeforeCreatingTheSink(t *testing.T) {
 
 func TestOpenLoggerCreatesTheDurableSink(t *testing.T) {
 	// Arrange.
-	t.Setenv("AGENT_REPL_LOG_LEVEL", "info")
+	t.Setenv("ZETTEL_LOG_LEVEL", "info")
 	root := t.TempDir()
 	logPath := filepath.Join(root, "log", "shim-store.log")
 
@@ -228,7 +228,7 @@ func TestOpenLoggerLeavesTheDatabaseDirectoryToTheDatabase(t *testing.T) {
 	// Arrange. Creating the --db parent here would make an unopenable database
 	// a BOOTSTRAP failure, ahead of the profiling surface that exists to make
 	// exactly that failure diagnosable.
-	t.Setenv("AGENT_REPL_LOG_LEVEL", "info")
+	t.Setenv("ZETTEL_LOG_LEVEL", "info")
 	root := t.TempDir()
 	dbPath := filepath.Join(root, "store", "events.db")
 
@@ -429,8 +429,8 @@ func TestJoinCloseKeepsTheRunsOwnFailureAlongsideAFailedClose(t *testing.T) {
 
 func TestOpenLoggerStartsALeftoverDebugLevelAtInfo(t *testing.T) {
 	// Arrange. A debug level with no window is a leftover, never a setting.
-	t.Setenv("AGENT_REPL_LOG_LEVEL", "debug")
-	t.Setenv("AGENT_REPL_LOG_LEVEL_UNTIL", "")
+	t.Setenv("ZETTEL_LOG_LEVEL", "debug")
+	t.Setenv("ZETTEL_LOG_LEVEL_UNTIL", "")
 	root := t.TempDir()
 	logPath := filepath.Join(root, "log", "shim-store.log")
 
@@ -457,8 +457,8 @@ func TestOpenLoggerStartsALeftoverDebugLevelAtInfo(t *testing.T) {
 
 func TestOpenLoggerRejectsAMalformedLevelWindow(t *testing.T) {
 	// Arrange.
-	t.Setenv("AGENT_REPL_LOG_LEVEL", "debug")
-	t.Setenv("AGENT_REPL_LOG_LEVEL_UNTIL", "soon")
+	t.Setenv("ZETTEL_LOG_LEVEL", "debug")
+	t.Setenv("ZETTEL_LOG_LEVEL_UNTIL", "soon")
 	root := t.TempDir()
 
 	// Act.
@@ -531,7 +531,7 @@ func rawStoreRecords(t *testing.T, sink *bytes.Buffer) []map[string]any {
 
 func TestOpenLoggerWritesAWarningOnlyToTheWarningsFile(t *testing.T) {
 	// Arrange.
-	t.Setenv("AGENT_REPL_LOG_LEVEL", "info")
+	t.Setenv("ZETTEL_LOG_LEVEL", "info")
 	root := t.TempDir()
 	logPath := filepath.Join(root, "log", "shim-store.log")
 	log, closeLog, err := openLogger(filepath.Join(root, "sock", "store.sock"), filepath.Join(root, "store", "events.db"), logPath)

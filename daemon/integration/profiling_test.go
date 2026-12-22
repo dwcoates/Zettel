@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 
-	"agentrepl/testrun/testenv"
+	"zettel/testrun/testenv"
 )
 
 // A PROFILING TEST RUN PROFILES THE DAEMON A TEST STARTS (harness/profile.go):

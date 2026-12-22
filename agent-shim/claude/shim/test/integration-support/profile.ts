@@ -1,7 +1,7 @@
 /**
  * A profiling test run (testrun.v1.TestRunRequest.profile) for the shim's
  * integration harness: every shim a test spawns profiles its whole life into
- * the test's own directory under the unit's (`AGENT_REPL_TEST_PROFILE_DIR`),
+ * the test's own directory under the unit's (`ZETTEL_TEST_PROFILE_DIR`),
  * named as `testrun/testenv.ProfileName` names it, through the shim's
  * `EXIT_PROFILE_ENV`.
  *
@@ -16,7 +16,7 @@ import { expect } from "vitest";
 import { EXIT_PROFILE_ENV } from "../../../../logging/ts/profile-session.js";
 
 /** The variable a profiling run names each unit's profiles directory by. */
-export const PROFILE_DIR_ENV = "AGENT_REPL_TEST_PROFILE_DIR";
+export const PROFILE_DIR_ENV = "ZETTEL_TEST_PROFILE_DIR";
 
 /** NAME as one path component, exactly as `testenv.ProfileName` makes it. */
 export function profileName(name: string): string {

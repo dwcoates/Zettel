@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
 )
 
 // queueBypassDDL is the layout-113 addition: which workspace holds its
-// repository's queue bypass mode (agentrepl.v1.UpdateQueueBypassMode), and,
+// repository's queue bypass mode (zettel.v1.UpdateQueueBypassMode), and,
 // per workspace, the conversation it is NOT running: the ordinary one while
 // it holds the mode, the bypass one while it does not. IT IS ADDITIVE: two new
 // tables the previous build never names.

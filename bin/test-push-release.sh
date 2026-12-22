@@ -10,7 +10,7 @@
 # bin/fake-git.sh repositories, and the fake is the only `git` on PATH.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 # shellcheck source=/dev/null
@@ -24,7 +24,7 @@ SCRIPT="$THIS_DIR/push-release.sh"
 # shellcheck source=lib-harness-report.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
 
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/agent-repl-push-release-test.XXXXXX")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-push-release-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 # The only `git` any fixture, the script or the hook can reach.

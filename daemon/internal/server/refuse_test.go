@@ -9,32 +9,32 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/drain"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/refusalarm"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/internal/bounce"
+	"zettel/internal/dlog"
+	"zettel/internal/drain"
+	"zettel/internal/ids"
+	"zettel/internal/merge"
+	"zettel/internal/prompthandler"
+	"zettel/internal/promptqueue"
+	"zettel/internal/refusalarm"
+	"zettel/internal/rollout"
+	"zettel/internal/workspace"
+	"zettel/internal/wsm"
 )
 
 // TestSetResponseErrorSetsTheNamedArm pins the mapping's core: an arm the rpc's
 // error message carries is set by NAME.
 func TestSetResponseErrorSetsTheNamedArm(t *testing.T) {
 	// Arrange.
-	resp := &agentreplv1.FinishWorkspaceResponse{}
+	resp := &zettelv1.FinishWorkspaceResponse{}
 
 	// Act.
 	ok := setResponseError(resp, "already_queued", nil)
@@ -49,7 +49,7 @@ func TestSetResponseErrorSetsTheNamedArm(t *testing.T) {
 // NOT carry falls through, which is what routes it to UnlandedArm.
 func TestSetResponseErrorRefusesAnUnlandedArm(t *testing.T) {
 	// Arrange.
-	resp := &agentreplv1.FinishWorkspaceResponse{}
+	resp := &zettelv1.FinishWorkspaceResponse{}
 
 	// Act.
 	ok := setResponseError(resp, "duplicate_submission", nil)
@@ -64,7 +64,7 @@ func TestSetResponseErrorRefusesAnUnlandedArm(t *testing.T) {
 // filled from the refusal rather than left empty.
 func TestSetResponseErrorFillsTheArmsOwnField(t *testing.T) {
 	// Arrange.
-	resp := &agentreplv1.FinishWorkspaceResponse{}
+	resp := &zettelv1.FinishWorkspaceResponse{}
 
 	// Act.
 	setResponseError(resp, "transferring_away", map[string]any{"address": "127.0.0.1:1"})
@@ -80,7 +80,7 @@ func TestSetResponseErrorFillsTheArmsOwnField(t *testing.T) {
 // whole, so a client never has to read it out of an unlanded-arm sentence.
 func TestSetResponseErrorFillsTheLockHolderUnavailableArm(t *testing.T) {
 	// Arrange.
-	resp := &agentreplv1.OpenWorkspaceResponse{}
+	resp := &zettelv1.OpenWorkspaceResponse{}
 	failure := &conversationv1.LockHolderFailure{
 		Binary: "/bin/shim-lock",
 		How:    &conversationv1.LockHolderFailure_Signaled{Signaled: &conversationv1.LockHolderSignaled{Signal: "SIGSEGV"}},
@@ -99,7 +99,7 @@ func TestSetResponseErrorFillsTheLockHolderUnavailableArm(t *testing.T) {
 // confirm_required challenge carries.
 func TestSetResponseErrorFillsAnInt64Field(t *testing.T) {
 	// Arrange.
-	resp := &agentreplv1.InterruptResponse{}
+	resp := &zettelv1.InterruptResponse{}
 
 	// Act.
 	setResponseError(resp, "confirm_required", map[string]any{"live_agent_count": int64(3)})
@@ -163,19 +163,19 @@ func TestAsRefusalNormalizesEveryComponentSentinel(t *testing.T) {
 func TestAReleaseRefusalCarriesItsCause(t *testing.T) {
 	tests := []struct {
 		cause promptqueue.ReleaseRefusal
-		got   func(*agentreplv1.UpdateHeldPromptReleaseRefused) bool
+		got   func(*zettelv1.UpdateHeldPromptReleaseRefused) bool
 	}{
-		{promptqueue.RefusedBeingEdited, func(r *agentreplv1.UpdateHeldPromptReleaseRefused) bool { return r.GetBeingEdited() != nil }},
-		{promptqueue.RefusedBehindEdit, func(r *agentreplv1.UpdateHeldPromptReleaseRefused) bool { return r.GetBehindEdit() != nil }},
-		{promptqueue.RefusedColdGate, func(r *agentreplv1.UpdateHeldPromptReleaseRefused) bool { return r.GetColdGate() != nil }},
-		{promptqueue.RefusedSessionRefused, func(r *agentreplv1.UpdateHeldPromptReleaseRefused) bool { return r.GetSessionRefused() != nil }},
+		{promptqueue.RefusedBeingEdited, func(r *zettelv1.UpdateHeldPromptReleaseRefused) bool { return r.GetBeingEdited() != nil }},
+		{promptqueue.RefusedBehindEdit, func(r *zettelv1.UpdateHeldPromptReleaseRefused) bool { return r.GetBehindEdit() != nil }},
+		{promptqueue.RefusedColdGate, func(r *zettelv1.UpdateHeldPromptReleaseRefused) bool { return r.GetColdGate() != nil }},
+		{promptqueue.RefusedSessionRefused, func(r *zettelv1.UpdateHeldPromptReleaseRefused) bool { return r.GetSessionRefused() != nil }},
 	}
 	for _, test := range tests {
 		t.Run(string(test.cause), func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
 			surface := h.Server.(*server)
-			resp := &agentreplv1.UpdateHeldPromptResponse{}
+			resp := &zettelv1.UpdateHeldPromptResponse{}
 			r, ok := surface.asRefusal(&promptqueue.ReleaseRefusedError{Cause: test.cause})
 			if !ok {
 				t.Fatal("a refused release was not a typed refusal")
@@ -300,7 +300,7 @@ func TestAsRefusalDoesNotMutateTheVerbsFieldMap(t *testing.T) {
 // arm the wire carries names the branch.
 func TestSetArmFillsTheNameReservedBranch(t *testing.T) {
 	// Arrange.
-	resp := &agentreplv1.CreateWorkspaceResponse{}
+	resp := &zettelv1.CreateWorkspaceResponse{}
 
 	// Act.
 	ok := setResponseError(resp, workspace.ArmNameReserved, map[string]any{"branch": "agent/reserved"})
@@ -376,7 +376,7 @@ func TestAsRefusalPutsTheMergeReasonOnTheArmsTextField(t *testing.T) {
 // selected by name.
 func TestSetArmSelectsANestedOneofArm(t *testing.T) {
 	// Arrange.
-	resp := &agentreplv1.SubmitPromptResponse{}
+	resp := &zettelv1.SubmitPromptResponse{}
 
 	// Act.
 	ok := setResponseError(resp, "bubble_refused", map[string]any{
@@ -394,7 +394,7 @@ func TestSetArmSelectsANestedOneofArm(t *testing.T) {
 // ride the arm as `detail`, one edge case per test.
 func TestSetArmCarriesTheDetailBesideTheNestedArm(t *testing.T) {
 	// Arrange.
-	resp := &agentreplv1.SubmitPromptResponse{}
+	resp := &zettelv1.SubmitPromptResponse{}
 
 	// Act.
 	setResponseError(resp, "bubble_refused", map[string]any{
@@ -413,7 +413,7 @@ func TestSetArmCarriesTheDetailBesideTheNestedArm(t *testing.T) {
 // arm instead of arriving with an empty kind.
 func TestSetArmRefusesANestedArmTheMessageDoesNotCarry(t *testing.T) {
 	// Arrange.
-	resp := &agentreplv1.SubmitPromptResponse{}
+	resp := &zettelv1.SubmitPromptResponse{}
 
 	// Act.
 	ok := setResponseError(resp, "bubble_refused", map[string]any{"kind": refusalarm.Nested("no_such_kind")})
@@ -517,19 +517,19 @@ func TestResolveRefDecidesTheStandingBeforeReadingState(t *testing.T) {
 	tests := []struct {
 		name     string
 		standing workspace.Standing
-		want     func(*agentreplv1.SubmitPromptError) bool
+		want     func(*zettelv1.SubmitPromptError) bool
 	}{
 		{
 			name:     "a transferred workspace answers transferring_away",
 			standing: workspace.StandingTransferringAway,
-			want: func(e *agentreplv1.SubmitPromptError) bool {
+			want: func(e *zettelv1.SubmitPromptError) bool {
 				return e.GetTransferringAway().GetAddress() == "127.0.0.1:9999"
 			},
 		},
 		{
 			name:     "an unadopted workspace answers not_yet_adopted",
 			standing: workspace.StandingNotYetAdopted,
-			want: func(e *agentreplv1.SubmitPromptError) bool {
+			want: func(e *zettelv1.SubmitPromptError) bool {
 				return e.GetNotYetAdopted() != nil
 			},
 		},
@@ -578,7 +578,7 @@ func TestATypedStandingRefusalIsRecordedOnceAtInfo(t *testing.T) {
 
 			// Act.
 			resp, err := h.Client.OpenFeed(context.Background(),
-				connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ref()}))
+				connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ref()}))
 
 			// Assert.
 			if err != nil {
@@ -649,7 +649,7 @@ func TestResolveRefRefusesOnceTheDaemonIsShuttingDown(t *testing.T) {
 // beside a sentence naming its evidence.
 func TestSetArmFillsARepeatedStringField(t *testing.T) {
 	// Arrange.
-	resp := &agentreplv1.OpenWorkspaceResponse{}
+	resp := &zettelv1.OpenWorkspaceResponse{}
 
 	// Act.
 	ok := setResponseError(resp, workspace.ArmTranscriptMissing,
@@ -667,7 +667,7 @@ func TestSetArmFillsARepeatedStringField(t *testing.T) {
 // wrong one; the refusal's prose still states the evidence.
 func TestSetArmLeavesARepeatedFieldUnsetForAWrongValueType(t *testing.T) {
 	// Arrange.
-	resp := &agentreplv1.OpenWorkspaceResponse{}
+	resp := &zettelv1.OpenWorkspaceResponse{}
 
 	// Act.
 	ok := setResponseError(resp, workspace.ArmTranscriptMissing, map[string]any{"searched_paths": "/a"})
@@ -685,7 +685,7 @@ func TestSetArmLeavesARepeatedFieldUnsetForAWrongValueType(t *testing.T) {
 // supplies `detail`, so the handler switches onto the arm by its existing.
 func TestSetResponseErrorFillsTheCreateSpawnFailedDetail(t *testing.T) {
 	// Arrange.
-	resp := &agentreplv1.CreateWorkspaceResponse{}
+	resp := &zettelv1.CreateWorkspaceResponse{}
 
 	// Act.
 	ok := setResponseError(resp, workspace.ArmSpawnFailed,
@@ -851,7 +851,7 @@ func TestRefuseOntoSetsTheTypedRefusalTheRPCWouldAnswer(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
 			s := h.Server.(*server)
-			resp := &agentreplv1.CreateProjectResponse{}
+			resp := &zettelv1.CreateProjectResponse{}
 
 			// Act.
 			got := s.refuseOnto(s.log, "CreateProject", resp, tt.err)
@@ -874,7 +874,7 @@ func TestRefuseOntoSetsTheTypedRefusalTheRPCWouldAnswer(t *testing.T) {
 // verb's own dir and branch reach the arm's fields, not only its sentence.
 func TestSetResponseErrorFillsTheOpenWorktreeUnrestorableEvidence(t *testing.T) {
 	// Arrange.
-	resp := &agentreplv1.OpenWorkspaceResponse{}
+	resp := &zettelv1.OpenWorkspaceResponse{}
 
 	// Act.
 	ok := setResponseError(resp, workspace.ArmWorktreeUnrestorable,
@@ -899,7 +899,7 @@ var familyChildren = &wsm.HasOpenChildrenError{
 // the wire names workspaces.
 func TestFamilyRefusalMapsOpenChildrenOntoItsArm(t *testing.T) {
 	// Arrange.
-	resp := &agentreplv1.FinishWorkspaceResponse{}
+	resp := &zettelv1.FinishWorkspaceResponse{}
 	r, ok := familyRefusal(fmt.Errorf("finish: %w", familyChildren))
 
 	// Act.
@@ -930,16 +930,16 @@ func TestFamilyRefusalMapsOpenChildrenOntoItsArm(t *testing.T) {
 func TestFamilyRefusalMapsEachParentStateOntoItsArm(t *testing.T) {
 	tests := []struct {
 		state wsm.ParentState
-		want  func(*agentreplv1.WorkspaceParentNotOpen) bool
+		want  func(*zettelv1.WorkspaceParentNotOpen) bool
 	}{
-		{wsm.ParentBacklogged, func(m *agentreplv1.WorkspaceParentNotOpen) bool { return m.GetBacklogged() != nil }},
-		{wsm.ParentFinished, func(m *agentreplv1.WorkspaceParentNotOpen) bool { return m.GetFinished() != nil }},
-		{wsm.ParentFinishing, func(m *agentreplv1.WorkspaceParentNotOpen) bool { return m.GetFinishing() != nil }},
+		{wsm.ParentBacklogged, func(m *zettelv1.WorkspaceParentNotOpen) bool { return m.GetBacklogged() != nil }},
+		{wsm.ParentFinished, func(m *zettelv1.WorkspaceParentNotOpen) bool { return m.GetFinished() != nil }},
+		{wsm.ParentFinishing, func(m *zettelv1.WorkspaceParentNotOpen) bool { return m.GetFinishing() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.state.String(), func(t *testing.T) {
 			// Arrange.
-			resp := &agentreplv1.OpenWorkspaceResponse{}
+			resp := &zettelv1.OpenWorkspaceResponse{}
 			r, ok := familyRefusal(&wsm.ParentNotOpenError{Parent: wsm.FamilyRef{ID: "ws-parent", Dir: "/w/parent"}, State: tt.state})
 
 			// Act.
@@ -968,16 +968,16 @@ func TestSetArmFillsTheInvalidNameArmAndItsRule(t *testing.T) {
 	cases := []struct {
 		name string
 		rule refusalarm.Nested
-		set  func(*agentreplv1.CreateWorkspaceInvalidName) bool
+		set  func(*zettelv1.CreateWorkspaceInvalidName) bool
 	}{
-		{name: "the slug rule", rule: workspace.NameRuleSlug, set: func(m *agentreplv1.CreateWorkspaceInvalidName) bool { return m.GetSlug() != nil }},
-		{name: "the prefix rule", rule: workspace.NameRulePrefix, set: func(m *agentreplv1.CreateWorkspaceInvalidName) bool { return m.GetPrefix() != nil }},
-		{name: "the reserved namespace rule", rule: workspace.NameRuleReserved, set: func(m *agentreplv1.CreateWorkspaceInvalidName) bool { return m.GetReserved() != nil }},
+		{name: "the slug rule", rule: workspace.NameRuleSlug, set: func(m *zettelv1.CreateWorkspaceInvalidName) bool { return m.GetSlug() != nil }},
+		{name: "the prefix rule", rule: workspace.NameRulePrefix, set: func(m *zettelv1.CreateWorkspaceInvalidName) bool { return m.GetPrefix() != nil }},
+		{name: "the reserved namespace rule", rule: workspace.NameRuleReserved, set: func(m *zettelv1.CreateWorkspaceInvalidName) bool { return m.GetReserved() != nil }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
-			resp := &agentreplv1.CreateWorkspaceResponse{}
+			resp := &zettelv1.CreateWorkspaceResponse{}
 			fields := map[string]any{"name": "a b/Fix It", "component": "a b", "rule": tc.rule}
 
 			// Act.
@@ -997,14 +997,14 @@ func TestSetArmFillsTheInvalidNameArmAndItsRule(t *testing.T) {
 // itself, filled from the same breach fields a create's refusal is.
 func TestARenameRefusalCarriesTheCreatesNamingBreach(t *testing.T) {
 	// Arrange.
-	resp := &agentreplv1.SetWorkspaceNameResponse{}
+	resp := &zettelv1.SetWorkspaceNameResponse{}
 	fields := map[string]any{"name": "Bad", "component": "Bad", "rule": workspace.NameRuleSlug}
 
 	// Act.
 	ok := setResponseError(resp, workspace.ArmInvalidName, fields)
 
 	// Assert.
-	var arm *agentreplv1.CreateWorkspaceInvalidName = resp.GetError().GetInvalidName()
+	var arm *zettelv1.CreateWorkspaceInvalidName = resp.GetError().GetInvalidName()
 	if !ok || arm.GetName() != "Bad" || arm.GetComponent() != "Bad" || arm.GetSlug() == nil {
 		t.Fatalf("setResponseError = %v, invalid_name = %+v; want the create's breach with its slug rule", ok, arm)
 	}
@@ -1016,7 +1016,7 @@ func TestARenameRefusalCarriesTheCreatesNamingBreach(t *testing.T) {
 // is already there".
 func TestSetResponseErrorCarriesTheNameHeldArmsWorkspaceAndStanding(t *testing.T) {
 	// Arrange.
-	resp := &agentreplv1.CreateWorkspaceResponse{}
+	resp := &zettelv1.CreateWorkspaceResponse{}
 	fields := map[string]any{
 		"branch":    "ramdisk-leak-investigation",
 		"workspace": &workspacev1.WorkspaceRef{Id: "ws-inv", Dir: "/trees/inv"},
@@ -1049,7 +1049,7 @@ func TestAnUnlandedHandoverRefusalNamesItsSuccessorInItsMetadata(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			s := &server{}
-			resp := &agentreplv1.EvaluateInEditorResponse{}
+			resp := &zettelv1.EvaluateInEditorResponse{}
 
 			// Act
 			err := s.refuse(dlog.NewTestLogger(), "EvaluateInEditor", resp, refusal{Arm: tt.arm, Reason: "handed over", Fields: map[string]any{"address": "127.0.0.1:2"}})
@@ -1065,12 +1065,12 @@ func TestAnUnlandedHandoverRefusalNamesItsSuccessorInItsMetadata(t *testing.T) {
 	}
 }
 
-// handoverArmsLacking answers every agentrepl.v1 error arm named ARM whose
+// handoverArmsLacking answers every zettel.v1 error arm named ARM whose
 // message carries no string `address` field (or, when OPTIONAL, no optional
 // one), as "<Error message>.<arm>".
 func handoverArmsLacking(arm protoreflect.Name, optional bool) []string {
 	var lacking []string
-	protoregistry.GlobalFiles.RangeFilesByPackage("agentrepl.v1", func(file protoreflect.FileDescriptor) bool {
+	protoregistry.GlobalFiles.RangeFilesByPackage("zettel.v1", func(file protoreflect.FileDescriptor) bool {
 		messages := file.Messages()
 		for i := 0; i < messages.Len(); i++ {
 			field := messages.Get(i).Fields().ByName(arm)
@@ -1134,7 +1134,7 @@ func TestANoSessionRefusalCarriesTheDaemonsAccount(t *testing.T) {
 	h := newHarness(t)
 	surface := h.Server.(*server)
 	err := fmt.Errorf("SubmitPrompt: %w", &promptqueue.NoSessionError{Cause: "no revival is wired for this workspace"})
-	resp := &agentreplv1.SubmitPromptResponse{}
+	resp := &zettelv1.SubmitPromptResponse{}
 
 	// Act.
 	got, ok := surface.asRefusal(err)

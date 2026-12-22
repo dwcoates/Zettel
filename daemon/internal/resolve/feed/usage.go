@@ -3,14 +3,14 @@ package feed
 import (
 	"google.golang.org/protobuf/proto"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/figures"
-	"agent-repld/internal/freshinput"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/figures"
+	"zettel/internal/freshinput"
+	"zettel/internal/ids"
 )
 
 // THE FEED'S TOKEN FIGURES ARE FRESH INPUT, ONE AGENT AT A TIME.

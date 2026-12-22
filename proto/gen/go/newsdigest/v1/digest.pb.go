@@ -12,7 +12,7 @@
 // EVERY MESSAGE HERE IS THE SERVICE'S OWN SPELLING of what the daemon serves
 // the frontends as frontend.v1.NewsDigestOverlay and its parts. The daemon
 // translates each one to one into the frontend's message, and adds the one
-// fact the service does not know: the Agent SDK version agent-repl runs. The
+// fact the service does not know: the Agent SDK version Zettel runs. The
 // two spellings keep the SAME field numbers, so a digest stored by the
 // daemon as a frontend.v1.NewsDigestOverlay decodes as a DigestOverlay.
 
@@ -53,7 +53,7 @@ type DigestOverlay struct {
 	// Every source the digest read, with whether reading it worked.
 	Sources *DigestSources `protobuf:"bytes,4,opt,name=sources,proto3" json:"sources,omitempty"`
 	// "Since last week": the digest of the past seven days' digests, holding
-	// only what could regress agent-repl. Drawn after the IPO outlook and
+	// only what could regress Zettel. Drawn after the IPO outlook and
 	// before the sections.
 	// Set on every digest the daemon makes; UNSET only on a digest made before
 	// the weekly section existed (kept standing across the deploy that added
@@ -420,7 +420,7 @@ func (x *DigestIpoBasis) GetText() string {
 }
 
 // "Since last week": every item of the past seven days' digests that could
-// regress agent-repl (a breaking, deprecated, removed or changed-default
+// regress Zettel (a breaking, deprecated, removed or changed-default
 // behavior of the Agent SDK, Claude Code or the Messages API; a pricing,
 // billing, plan or limit change; an auth or account change; a model
 // retirement or rename; a terms or policy change touching automated use),
@@ -507,7 +507,7 @@ type isDigestWeek_Outcome interface {
 }
 
 type DigestWeek_Risks struct {
-	// Something in the past week could regress agent-repl.
+	// Something in the past week could regress Zettel.
 	Risks *DigestWeekRisks `protobuf:"bytes,2,opt,name=risks,proto3,oneof"`
 }
 
@@ -565,13 +565,13 @@ func (x *DigestWeekRisks) GetItems() []*DigestRiskItem {
 	return nil
 }
 
-// One piece of news that could regress agent-repl.
+// One piece of news that could regress Zettel.
 type DigestRiskItem struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The news itself, drawn as any section's item: its effective date is set
 	// when the change is announced for a stated future date.
 	Item *DigestItem `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
-	// Why it could regress agent-repl, naming what in agent-repl it touches.
+	// Why it could regress Zettel, naming what in Zettel it touches.
 	Reason        *DigestRiskReason `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -621,7 +621,7 @@ func (x *DigestRiskItem) GetReason() *DigestRiskReason {
 	return nil
 }
 
-// Why an item could regress agent-repl: one line, drawn verbatim.
+// Why an item could regress Zettel: one line, drawn verbatim.
 type DigestRiskReason struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
@@ -666,12 +666,12 @@ func (x *DigestRiskReason) GetText() string {
 	return ""
 }
 
-// A week in which nothing could regress agent-repl. The daemon says so, and
+// A week in which nothing could regress Zettel. The daemon says so, and
 // says over what span: when its record of digests began within the week, the
 // text names that start rather than claiming the whole week.
 type DigestWeekQuiet struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Drawn verbatim ("Nothing since last week could regress agent-repl.").
+	// Drawn verbatim ("Nothing since last week could regress zettel.").
 	Text          string `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -763,7 +763,7 @@ func (x *DigestId) GetValue() string {
 }
 
 // The overlay's header row: the title and the covered period. The Agent SDK
-// version agent-repl runs, drawn in the middle of the frontend's row, is the
+// version Zettel runs, drawn in the middle of the frontend's row, is the
 // daemon's to state, so it is not here.
 type DigestHeader struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1143,7 +1143,7 @@ type isDigestSectionKind_Kind interface {
 }
 
 type DigestSectionKind_Backend struct {
-	// Changes that affect agent-repl's own backend: the Claude Agent SDK and
+	// Changes that affect Zettel's own backend: the Claude Agent SDK and
 	// Claude Code (removals, breaking changes, deprecations, changes to how
 	// they may be paid for or used with a subscription). Ranked first and
 	// drawn as a warning.
@@ -1188,7 +1188,7 @@ func (*DigestSectionKind_Release) isDigestSectionKind_Kind() {}
 
 func (*DigestSectionKind_Incident) isDigestSectionKind_Kind() {}
 
-// Affects agent-repl's backend.
+// Affects Zettel's backend.
 type DigestKindBackend struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -2019,7 +2019,7 @@ const file_newsdigest_v1_digest_proto_rawDesc = "" +
 	"\vnew_entries\x18\x01 \x01(\rR\n" +
 	"newEntries\",\n" +
 	"\x12DigestSourceFailed\x12\x16\n" +
-	"\x06reason\x18\x01 \x01(\tR\x06reasonB,Z*agentrepl/proto/newsdigest/v1;newsdigestv1b\x06proto3"
+	"\x06reason\x18\x01 \x01(\tR\x06reasonB)Z'zettel/proto/newsdigest/v1;newsdigestv1b\x06proto3"
 
 var (
 	file_newsdigest_v1_digest_proto_rawDescOnce sync.Once

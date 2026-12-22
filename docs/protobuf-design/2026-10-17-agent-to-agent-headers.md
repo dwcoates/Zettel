@@ -9,8 +9,8 @@ their border and to be marked by their header alone:
 - Only the other workspace's name is shown.
   - Never the vendor's socket path (`uds:/tmp/cc-socks/<pid>.sock`).
   - Never the vendor's per-process session suffix (`fix-flaky-3a`).
-- The name is the agent-repl WORKSPACE name, the one the sidebar shows.
-- A sender that is genuinely not an agent-repl workspace shows its vendor session name.
+- The name is the Zettel WORKSPACE name, the one the sidebar shows.
+- A sender that is genuinely not an Zettel workspace shows its vendor session name.
   - That fallback is an explicit typed case in the proto, never a silent default.
 
 ## Core design principles
@@ -24,7 +24,7 @@ their border and to be marked by their header alone:
   - The RECEIVED side names the sender by the SAME join, not by the pid.
     - What the owner asked for is only that the header show the other workspace's name.
     - The pid mapping was the parent's suggestion, not the owner's.
-  - A session outside agent-repl writes no record into the host's store.
+  - A session outside Zettel writes no record into the host's store.
     - So it is the unresolved case structurally, never by a guess.
   - It does NOT claim the delivery id authenticates anything. It is a display join only.
 

@@ -10,7 +10,7 @@ syntax = "proto3";
 
 package store.v1;
 
-option go_package = "agentrepl/proto/store/v1;storev1";
+option go_package = "zettel/proto/store/v1;storev1";
 
 // Read the catalog, newest-seen first.
 message ListResidueShapesRequest {

@@ -13,12 +13,12 @@ import (
 
 	"google.golang.org/protobuf/encoding/protodelim"
 
-	"agentrepl/logging/logsite"
-	testrunv1 "agentrepl/proto/testrun/v1"
+	"zettel/logging/logsite"
+	testrunv1 "zettel/proto/testrun/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // THE QUEUE'S RACES ARE FOUND BY THE DAEMON (owner ruling, 2026-11-25). A

@@ -18,7 +18,7 @@ shim still draws its whole conversation.
 
 | Cause | Where |
 |---|---|
-| A prompt, from the user or from another workspace (`agent-repld workspace prompt`) | `promptqueue` revival (`queue.reviveInBackground`, `Deps.Revive` = `Fleet.Start`) |
+| A prompt, from the user or from another workspace (`zettel workspace prompt`) | `promptqueue` revival (`queue.reviveInBackground`, `Deps.Revive` = `Fleet.Start`) |
 | A cold gate's answer, whichever choice | `workspace.Fleet.ResumeCold` (`heldForAnswer`) |
 | A keep-alive restore before the next beat | `cachelapse.Keeper` (`Deps.Restore`) |
 | A create with an initial prompt, and every fork | `workspace.verbs.Create`, `CreateThread` |
@@ -190,7 +190,7 @@ abandoned child ends by itself after two minutes.
   the conversation.
 
 The restart phases `detach`, `attach` and `carry` of `shim_restart` time it
-(`/agent-repl-metrics`).
+(`/zettel-metrics`).
 
 ## No UX waits on a shim
 
@@ -203,7 +203,7 @@ The restart phases `detach`, `attach` and `carry` of `shim_restart` time it
   worded "loading" by the page, `statusCellWord`), a parked session's restore
   included: the booting rung stands while parked (`ladder.Resolve`).
 - The sidebar row's name wears the reviving shimmer (`RosterRow.reviving`) from
-  a bring-up's first step to its last (`shimLoading` in `cmd/agent-repld`).
+  a bring-up's first step to its last (`shimLoading` in `cmd/zettel`).
 
 ## Book naming
 

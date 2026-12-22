@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/newsdigest"
+	"zettel/internal/newsdigest"
 )
 
 func TestHostNeutralNewsDigestEnvDelaysTheScheduleBeyondAnyTest(t *testing.T) {

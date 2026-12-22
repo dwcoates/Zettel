@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
-	"agent-repld/internal/worktreedir"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
+	"zettel/internal/worktreedir"
 )
 
 // EVERY SPACE IS ITS LEAD'S ROW (stage 1 of the spaces plan,

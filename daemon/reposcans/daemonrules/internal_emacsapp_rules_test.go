@@ -6,14 +6,14 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/reposcans/internal/sourcescan"
 )
 
 // internalEmacsappDir is the package these rules hold, under the daemon module's root.
 const internalEmacsappDir = "internal/emacsapp"
 
 // TestEveryReaderOfTheEmacsAppSharesOneParse pins the one parse of the
-// manifest's emacs entry (agentrepl/testrun/emacsapp): the daemon's reader
+// manifest's emacs entry (zettel/testrun/emacsapp): the daemon's reader
 // and the test runner's take its Manifest and declare no `app` field of
 // their own.
 func TestEveryReaderOfTheEmacsAppSharesOneParse(t *testing.T) {

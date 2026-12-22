@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/goroutinedump"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/goroutinedump"
+	"zettel/internal/ids"
 )
 
 // DefaultThreshold is how long one hold of a watched lock may last before the
@@ -28,7 +28,7 @@ import (
 //     no shim I/O at all (daemon/AGENTS.md), and the feed resolver's holds are
 //     microseconds per row.
 //   - The USER-VISIBLE FAILURE is Emacs's unary timeout,
-//     agent-repl-connect-unary-timeout-seconds (10s). Submit takes both the
+//     zettel-workspace-connect-unary-timeout-seconds (10s). Submit takes both the
 //     queue's mutex and the workspace's delivery lock and reads the watcher's
 //     turn under its lock, so a hold past 10s on any of them IS a
 //     SubmitPrompt timeout.

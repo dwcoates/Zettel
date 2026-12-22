@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // MoveWorktree moves the worktree at FROM to TO with `git worktree move`,
-// for a workspace's rename (agentrepl.v1.SetWorkspaceName). It is IDEMPOTENT
+// for a workspace's rename (zettel.v1.SetWorkspaceName). It is IDEMPOTENT
 // so a move a crash interrupted is finished by running it again: a FROM that
 // is gone with TO present is a move already made, and only the log sinks are
 // attached to TO.

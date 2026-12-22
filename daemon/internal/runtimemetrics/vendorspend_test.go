@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/vendorspend"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	"zettel/internal/dlog"
+	"zettel/internal/vendorspend"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 )
 
 // spendSurface is an open surface whose account labeler names /work the

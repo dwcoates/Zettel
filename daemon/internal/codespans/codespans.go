@@ -16,7 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"agent-repld/internal/mdinline"
+	"zettel/internal/mdinline"
 )
 
 // minLength is the shortest span worth marking: a one-character span would

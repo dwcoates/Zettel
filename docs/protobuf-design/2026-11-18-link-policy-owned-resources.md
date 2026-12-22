@@ -5,7 +5,7 @@ creates is stored as an owned link at once (a harness rule, no contract
 change). A GNS subpage under a GNS page the workspace already owns gets no
 separate link, which the daemon enforces. And the summary menu prefers owned
 links over references, which the daemon also enforces. The last two each add
-one refusal arm to `agentrepl.v1.ChangeWorkspaceLinksError`.
+one refusal arm to `zettel.v1.ChangeWorkspaceLinksError`.
 
 Designed autonomously (the default mode); every assumption is stated below.
 
@@ -24,9 +24,9 @@ Designed autonomously (the default mode); every assumption is stated below.
 
 ## Landed changes
 
-### `agentrepl.v1.ChangeWorkspaceLinksError.subpage_of_owned_link` (arm 11)
+### `zettel.v1.ChangeWorkspaceLinksError.subpage_of_owned_link` (arm 11)
 
-- WHAT: a new refusal arm, `agentrepl.v1.ChangeWorkspaceLinksSubpageOfOwnedLink`,
+- WHAT: a new refusal arm, `zettel.v1.ChangeWorkspaceLinksSubpageOfOwnedLink`,
   carrying the refused `url` and the `owned_page_url` of the owned link whose
   GNS page contains it.
 - WHY: the owner's rule is that a workspace adding a subpage under a GNS page
@@ -55,13 +55,13 @@ Designed autonomously (the default mode); every assumption is stated below.
     allowed. The subpages' links stay, since nothing removes links on the
     agent's behalf.
 
-### `agentrepl.v1.ChangeWorkspaceLinksError.owned_link_unshown` (arm 12), and owned-first placement
+### `zettel.v1.ChangeWorkspaceLinksError.owned_link_unshown` (arm 12), and owned-first placement
 
-- WHAT: a new refusal arm, `agentrepl.v1.ChangeWorkspaceLinksOwnedLinkUnshown`,
+- WHAT: a new refusal arm, `zettel.v1.ChangeWorkspaceLinksOwnedLinkUnshown`,
   carrying the `owned_url` a show left out (the most recently set of them)
   and the first `reference_url` it named. The placement comments on
-  `agentrepl.v1.ChangeWorkspaceLinksSet`, `agentrepl.v1.ChangeWorkspaceLinksShow`,
-  `agentrepl.v1.WorkspaceLinksMenuFull` and `workspace_links.proto`'s header
+  `zettel.v1.ChangeWorkspaceLinksSet`, `zettel.v1.ChangeWorkspaceLinksShow`,
+  `zettel.v1.WorkspaceLinksMenuFull` and `workspace_links.proto`'s header
   now describe owned-first placement. No message shape changed besides the arm.
 - WHY: the owner's rule is that the menu prefers owned links. Once the menu is
   full, a newly set owned link is shown in place of the oldest shown

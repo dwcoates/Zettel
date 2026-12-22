@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/encoding/protojson"
 )
@@ -112,7 +112,7 @@ func Drive(t *testing.T, d Driver, dir, name string) json.RawMessage {
 
 	pointers := map[string]string{}
 	terminal := false
-	// retried is a main-agent failure agent-repl promised to retry
+	// retried is a main-agent failure Zettel promised to retry
 	// (conversation.v1.AgentFailure.retry_promised): the feed withholds its
 	// errored row (resolve/feed/retriedfailure.go), so no row ends the turn.
 	retried := false

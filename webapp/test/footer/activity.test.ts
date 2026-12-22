@@ -227,7 +227,7 @@ describe("the usage under a running or gated turn", () => {
 });
 
 describe("a fault's cause", () => {
-  it.each(["agentReplFault", "degraded", "mergeFailed"])("draws the %s cause verbatim", (arm) => {
+  it.each(["zettelFault", "degraded", "mergeFailed"])("draws the %s cause verbatim", (arm) => {
     const cell = drawCell(arm, causeOf("the session could not be resumed"));
     expect([cell.getAttribute("data-arm"), cell.querySelector(".footer-activity-cause")?.textContent]).toEqual([
       "cause",
@@ -273,23 +273,23 @@ describe("a fault's cause", () => {
   });
 
   it("ticks the cause's age", () => {
-    const cell = drawCell("agentReplFault", causeOf("x", BigInt(NOW - 120_000)));
+    const cell = drawCell("zettelFault", causeOf("x", BigInt(NOW - 120_000)));
     expect(cell.querySelector("[data-age]")?.textContent).toBe(" · 2m ago");
   });
 
   it("reads the nearest second when a tick samples just short of one", () => {
-    const cell = drawCell("agentReplFault", causeOf("x", BigInt(NOW - 4920)));
+    const cell = drawCell("zettelFault", causeOf("x", BigInt(NOW - 4920)));
     expect(cell.querySelector("[data-age]")?.textContent).toBe(" · 5s ago");
   });
 
   it("re-reads the age on the shared tick", () => {
-    const cell = drawCell("agentReplFault", causeOf("x", BigInt(NOW - 120_000)));
+    const cell = drawCell("zettelFault", causeOf("x", BigInt(NOW - 120_000)));
     vi.advanceTimersByTime(60_000);
     expect(cell.querySelector("[data-age]")?.textContent).toBe(" · 3m ago");
   });
 
   it("refuses a cause with no standing instant", () => {
-    expect(() => drawCell("agentReplFault", { text: "x" })).toThrow(MalformedView);
+    expect(() => drawCell("zettelFault", { text: "x" })).toThrow(MalformedView);
   });
 
   it("refuses a vendor cause that carries none", () => {
@@ -323,7 +323,7 @@ describe("the vendor call being retried", () => {
       { attempt: 9, next: { case: "nextAttempt", value: { atMs: BigInt(NOW + 12_000) } } },
       "attempt 9 · next try in 12s",
     ],
-    ["agent-repl's retry being made", { attempt: 2, next: { case: "retryingNow", value: {} } }, "attempt 2 · retrying now"],
+    ["zettel's retry being made", { attempt: 2, next: { case: "retryingNow", value: {} } }, "attempt 2 · retrying now"],
     [
       "a retry waiting for the network",
       { attempt: 3, next: { case: "awaitingNetwork", value: {} } },

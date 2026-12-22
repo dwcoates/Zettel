@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"agent-repld/internal/wsm"
+	"zettel/internal/wsm"
 )
 
 func TestUpdateTreeWrapColumns(t *testing.T) {

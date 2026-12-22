@@ -4,11 +4,11 @@ import (
 	"strings"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
 )
 
 // The routing table: one frame in, one family, one row. These cases pin the
@@ -372,7 +372,7 @@ func TestANamingOfTheMainAgentIsRecordedByWhyItChanged(t *testing.T) {
 			wantContext:   map[string]any{"agent": "agent-main"},
 		},
 		{
-			name:          "a new conversation's new agent replaces the standing one",
+			name:          "a new conversation's new Zettelaces the standing one",
 			arrange:       func(h *harness) { h.resolver.NoteFreshBook(testWorkspace) },
 			named:         agent("agent-fresh"),
 			wantLevel:     "info",

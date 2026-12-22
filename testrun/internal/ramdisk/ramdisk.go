@@ -30,7 +30,7 @@
 // registry lock, looks for a RAM disk this runner made that no live run's
 // record names. Either finding answers a Trouble instead of a volume: the
 // run's root goes on the disk, the run says why at ERROR, and
-// EnsureInvestigation opens ONE agent-repl workspace to find and fix the
+// EnsureInvestigation opens ONE Zettel workspace to find and fix the
 // cause. A run that went on attaching while one stood leaked an
 // 8 GiB disk per run, 13 at once, each of its disk commands running out its
 // bound first.
@@ -49,14 +49,14 @@ import (
 	"syscall"
 	"time"
 
-	"agentrepl/testrun/internal/command"
-	"agentrepl/testrun/internal/proctable"
-	"agentrepl/testrun/internal/seats"
-	"agentrepl/testrun/reap"
+	"zettel/testrun/internal/command"
+	"zettel/testrun/internal/proctable"
+	"zettel/testrun/internal/seats"
+	"zettel/testrun/reap"
 )
 
 // DefaultRegistry is where every run's lock record lives.
-const DefaultRegistry = "/tmp/agent-repl-test-ramdisks"
+const DefaultRegistry = "/tmp/zettel-test-ramdisks"
 
 // DefaultMountParent is where every run's volume is mounted.
 const DefaultMountParent = "/tmp"
@@ -68,10 +68,10 @@ const DefaultVolumesParent = "/Volumes"
 // EnvShortBase names, to every unit of a run on a RAM disk, the volume's mount:
 // the short base the daemon's integration harness and unit-test roots make
 // their directories in instead of /tmp, so they land on the RAM disk too.
-const EnvShortBase = "AGENT_REPL_TEST_SHORT_BASE"
+const EnvShortBase = "ZETTEL_TEST_SHORT_BASE"
 
 // EnvSizeMiB overrides the volume's size in MiB.
-const EnvSizeMiB = "AGENT_REPL_TEST_RAMDISK_MIB"
+const EnvSizeMiB = "ZETTEL_TEST_RAMDISK_MIB"
 
 // DefaultSizeMiB is the volume's size. A RAM disk's memory is taken as blocks
 // are first written and is never handed back before the detach, so the size
@@ -320,7 +320,7 @@ type Manager struct {
 	// is refused.
 	Rank int
 	// Workspace is the name of the workspace whose run this is
-	// (seatwait.EnvWorkspace), empty for a run started outside agent-repl; it
+	// (seatwait.EnvWorkspace), empty for a run started outside Zettel; it
 	// names the run in the seat it holds.
 	Workspace string
 	// Used answers the bytes in use on a mounted volume (MountUsed).

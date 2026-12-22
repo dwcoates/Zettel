@@ -28,7 +28,7 @@ package frontend.v1;
 
 import "frontend/v1/feed.proto";
 
-option go_package = "agentrepl/proto/frontend/v1;frontendv1";
+option go_package = "zettel/proto/frontend/v1;frontendv1";
 
 // The image overlay of one workspace's feed, whole. Every change replaces it.
 message FeedImageOverlay {

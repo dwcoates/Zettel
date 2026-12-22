@@ -6,9 +6,9 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/wsm"
+	"zettel/internal/wsm"
 )
 
 // UpdateRemoteControlMode turns a workspace's remote control (its session
@@ -18,13 +18,13 @@ import (
 // and answers vendor_refused with the vendor's words.
 func (s *server) UpdateRemoteControlMode(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateRemoteControlModeRequest],
-) (*connect.Response[agentreplv1.UpdateRemoteControlModeResponse], error) {
+	req *connect.Request[zettelv1.UpdateRemoteControlModeRequest],
+) (*connect.Response[zettelv1.UpdateRemoteControlModeResponse], error) {
 	const rpc = "UpdateRemoteControlMode"
 	if err := validateUpdateRemoteControlModeRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.UpdateRemoteControlModeResponse{}
+	resp := &zettelv1.UpdateRemoteControlModeResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -33,20 +33,20 @@ func (s *server) UpdateRemoteControlMode(
 	if err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
-	resp.Result = &agentreplv1.UpdateRemoteControlModeResponse_Success{
-		Success: &agentreplv1.UpdateRemoteControlModeSuccess{On: on},
+	resp.Result = &zettelv1.UpdateRemoteControlModeResponse_Success{
+		Success: &zettelv1.UpdateRemoteControlModeSuccess{On: on},
 	}
 	return connect.NewResponse(resp), nil
 }
 
 // remoteControlChange is the change a validated request's action arm asks.
-func remoteControlChange(req *agentreplv1.UpdateRemoteControlModeRequest) wsm.RemoteControlChange {
+func remoteControlChange(req *zettelv1.UpdateRemoteControlModeRequest) wsm.RemoteControlChange {
 	switch req.GetAction().(type) {
-	case *agentreplv1.UpdateRemoteControlModeRequest_On:
+	case *zettelv1.UpdateRemoteControlModeRequest_On:
 		return wsm.RemoteControlOn
-	case *agentreplv1.UpdateRemoteControlModeRequest_Off:
+	case *zettelv1.UpdateRemoteControlModeRequest_Off:
 		return wsm.RemoteControlOff
-	case *agentreplv1.UpdateRemoteControlModeRequest_Toggle:
+	case *zettelv1.UpdateRemoteControlModeRequest_Toggle:
 		return wsm.RemoteControlToggle
 	}
 	// validateUpdateRemoteControlModeRequest refused every other arm, so one

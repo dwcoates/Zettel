@@ -54,7 +54,7 @@ import type {
   FooterStatusVendorFault,
   FooterStatusNetworkFault,
   FooterStatusFinishing,
-  FooterStatusAgentReplFault,
+  FooterStatusZettelFault,
   FooterStatusIdle,
   FooterStatusInterrupted,
   FooterStatusLoading,
@@ -173,10 +173,10 @@ export function drawClientDisconnectedStrip(
 
   const word = document.createElement("div");
   // THE CLIENT'S OWN VERDICT IS ITS OWN STATUS, and paints as the daemon's
-  // agent_repl_fault arm: an unreachable daemon is agent-repl's own service
+  // zettel_fault arm: an unreachable daemon is Zettel's own service
   // not serving (render-colors.json, blue). The verdict's kind is the step,
   // so it is the word, as every step is (`drawFooterStatus`).
-  word.className = `pfooter-cell pfooter-phase footer-status arm-disconnected ${statusArmClass("agentReplFault")}`;
+  word.className = `pfooter-cell pfooter-phase footer-status arm-disconnected ${statusArmClass("zettelFault")}`;
   word.setAttribute("data-arm", "disconnected");
   word.setAttribute("data-substatus", substatus);
   word.textContent = substatus;
@@ -214,7 +214,7 @@ type SubStatusOneof =
   | FooterStatusInterrupted["substatus"]
   | FooterStatusMerging["substatus"]
   | FooterStatusVendorFault["substatus"]
-  | FooterStatusAgentReplFault["substatus"]
+  | FooterStatusZettelFault["substatus"]
   | FooterStatusNetworkFault["substatus"]
   | FooterStatusFinishing["substatus"]
   | FooterStatusLoading["substatus"]
@@ -395,7 +395,7 @@ function statusParts(
     case "interrupted":
     case "merging":
     case "vendorFault":
-    case "agentReplFault":
+    case "zettelFault":
     case "networkFault":
     case "finishing":
     case "degraded":

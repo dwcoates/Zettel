@@ -11,7 +11,7 @@ import (
 
 // DBBytesName is the size of each file of a SQLite database a runtime owns,
 // labeled by `db` (which database) and `file` (db, wal, shm).
-const DBBytesName = "agentrepl_db_bytes"
+const DBBytesName = "zettel_db_bytes"
 
 // dbFiles is a collector reading a SQLite database's files' sizes when
 // scraped.

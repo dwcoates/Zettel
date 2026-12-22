@@ -6,16 +6,16 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/desktopnotify"
-	"agent-repld/internal/dlog"
+	"zettel/internal/desktopnotify"
+	"zettel/internal/dlog"
 )
 
 // notifyWorkspace calls NotifyWorkspace for the harness's workspace.
-func notifyWorkspace(h *harness, workspace *workspacev1.WorkspaceRef, message string) (*connect.Response[agentreplv1.NotifyWorkspaceResponse], error) {
-	return h.Client.NotifyWorkspace(context.Background(), connect.NewRequest(&agentreplv1.NotifyWorkspaceRequest{
+func notifyWorkspace(h *harness, workspace *workspacev1.WorkspaceRef, message string) (*connect.Response[zettelv1.NotifyWorkspaceResponse], error) {
+	return h.Client.NotifyWorkspace(context.Background(), connect.NewRequest(&zettelv1.NotifyWorkspaceRequest{
 		Workspace: workspace, Message: message,
 	}))
 }
@@ -24,18 +24,18 @@ func TestNotifyWorkspaceAnswersTheNotifiersDecision(t *testing.T) {
 	tests := []struct {
 		name     string
 		decision desktopnotify.Decision
-		check    func(*agentreplv1.NotifyWorkspaceResponse) bool
+		check    func(*zettelv1.NotifyWorkspaceResponse) bool
 	}{
-		{name: "the banner is being posted", decision: desktopnotify.Dispatched, check: func(r *agentreplv1.NotifyWorkspaceResponse) bool {
+		{name: "the banner is being posted", decision: desktopnotify.Dispatched, check: func(r *zettelv1.NotifyWorkspaceResponse) bool {
 			return r.GetSuccess().GetPosting() != nil
 		}},
-		{name: "Emacs is focused", decision: desktopnotify.EditorFocused, check: func(r *agentreplv1.NotifyWorkspaceResponse) bool {
+		{name: "Emacs is focused", decision: desktopnotify.EditorFocused, check: func(r *zettelv1.NotifyWorkspaceResponse) bool {
 			return r.GetSuccess().GetEditorFocused() != nil
 		}},
-		{name: "no banner program", decision: desktopnotify.NoProgram, check: func(r *agentreplv1.NotifyWorkspaceResponse) bool {
+		{name: "no banner program", decision: desktopnotify.NoProgram, check: func(r *zettelv1.NotifyWorkspaceResponse) bool {
 			return r.GetError().GetNoBannerProgram().GetCause() == "notify-send is not installed"
 		}},
-		{name: "the daemon is standing down", decision: desktopnotify.StandingDown, check: func(r *agentreplv1.NotifyWorkspaceResponse) bool {
+		{name: "the daemon is standing down", decision: desktopnotify.StandingDown, check: func(r *zettelv1.NotifyWorkspaceResponse) bool {
 			return r.GetError().GetStandingDown() != nil
 		}},
 	}
@@ -97,21 +97,21 @@ func TestNotifyWorkspaceIsRefused(t *testing.T) {
 		name      string
 		arrange   func(h *harness)
 		workspace *workspacev1.WorkspaceRef
-		check     func(*agentreplv1.NotifyWorkspaceError) bool
+		check     func(*zettelv1.NotifyWorkspaceError) bool
 	}{
 		{name: "an unknown workspace", arrange: func(*harness) {}, workspace: &workspacev1.WorkspaceRef{Id: "nope", Dir: "/nope"},
-			check: func(e *agentreplv1.NotifyWorkspaceError) bool {
+			check: func(e *zettelv1.NotifyWorkspaceError) bool {
 				return e.GetUnknownWorkspace().GetWorkspace().GetId() == "nope"
 			}},
 		{name: "a ref whose dir disagrees", arrange: func(*harness) {}, workspace: &workspacev1.WorkspaceRef{Id: string(testWorkspaceID), Dir: "/elsewhere"},
-			check: func(e *agentreplv1.NotifyWorkspaceError) bool {
+			check: func(e *zettelv1.NotifyWorkspaceError) bool {
 				return e.GetWorkspaceRefMismatch().GetRegistryDir() == testWorkspaceDir
 			}},
 		{name: "a closed workspace", arrange: func(h *harness) {
 			ws := h.DB.workspaces[testWorkspaceID]
 			ws.Finished = true
 			h.DB.workspaces[testWorkspaceID] = ws
-		}, workspace: ref(), check: func(e *agentreplv1.NotifyWorkspaceError) bool { return e.GetWorkspaceFinished() != nil }},
+		}, workspace: ref(), check: func(e *zettelv1.NotifyWorkspaceError) bool { return e.GetWorkspaceFinished() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -136,10 +136,10 @@ func TestNotifyWorkspaceIsRefused(t *testing.T) {
 func TestNotifyWorkspaceValidation(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.NotifyWorkspaceRequest
+		req  *zettelv1.NotifyWorkspaceRequest
 	}{
-		{name: "no workspace", req: &agentreplv1.NotifyWorkspaceRequest{Message: "x"}},
-		{name: "a blank message", req: &agentreplv1.NotifyWorkspaceRequest{Workspace: ref(), Message: " "}},
+		{name: "no workspace", req: &zettelv1.NotifyWorkspaceRequest{Message: "x"}},
+		{name: "a blank message", req: &zettelv1.NotifyWorkspaceRequest{Workspace: ref(), Message: " "}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

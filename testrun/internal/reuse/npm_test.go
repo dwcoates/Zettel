@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/roster"
 )
 
 const lockJSON = `{"packages": {

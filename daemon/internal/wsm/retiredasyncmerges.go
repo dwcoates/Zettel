@@ -4,14 +4,14 @@ import (
 	"context"
 	"database/sql"
 
-	"agentrepl/logging/logsite"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // LAYOUTS 221 AND 222 RETIRE THE ASYNC MERGE (owner request, 2026-11-26;

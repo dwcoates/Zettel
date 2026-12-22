@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // A KEEPER THAT FAILS A WORKSPACE SAYS SO, LOUDLY (owner request,

@@ -103,7 +103,7 @@ import { createAppContext, type AppContext } from "./rpc/context.js";
 import { isHostAddress, isSidebarAddress, pageAddress } from "./rpc/page-address.js";
 import { bootWebhostDocument } from "./host/boot.js";
 import { workspaceRef } from "./rpc/workspace-ref.js";
-import type { SubmitPromptCommandPanel } from "../../proto/gen/ts/agentrepl/v1/endpoint_submit_prompt_pb";
+import type { SubmitPromptCommandPanel } from "../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import type { FeedId } from "../../proto/gen/ts/frontend/v1/feed_pb";
 import { shellElements } from "./shell.js";
 import { composerClosedFor, installColorValues } from "./vocab.js";
@@ -508,7 +508,7 @@ function mountWorkspaceFooter(
   );
   // THE GATE IS THE FOOTER'S OWN COLOR (owner ruling, 2026-09-28). A
   // composer is closed exactly when the footer's status arm is blue (the
-  // workspace is unusable: an agent-repl fault, a network fault, a close) —
+  // workspace is unusable: an Zettel fault, a network fault, a close) —
   // render-colors.json#composer_closed_colors; a merge in flight holds
   // what is submitted, so purple leaves it open —
   // and the sentence it shows is the footer's status arm rather than a
@@ -588,7 +588,7 @@ const started = isHostAddress(window.location.search)
   ? bootWebhostDocument(
       "host",
       window,
-      () => window.__agentReplHostPending?.length ?? 0,
+      () => window.__zettelHostPending?.length ?? 0,
       () => import("./host/main.js"),
       (host, runtime) => host.startHost(document, window, { runtime }),
     )
@@ -596,7 +596,7 @@ const started = isHostAddress(window.location.search)
     ? bootWebhostDocument(
         "sidebar",
         window,
-        () => window.__agentReplSidebarPending?.length ?? 0,
+        () => window.__zettelSidebarPending?.length ?? 0,
         () => import("./host/sidebar-page.js"),
         (sidebar, runtime) => sidebar.startSidebarPage(document, window, { runtime }),
       )

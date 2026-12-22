@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	persistentwifiv1 "agentrepl/proto/persistentwifi/v1"
+	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // harness is one controller over a fake runner.
@@ -721,7 +721,7 @@ func TestJoinHotspotHandsTheHelperTheConfiguredSpellingAndKeepsTheNetworkItJoine
 	// Arrange: configured straight; the helper joins the phone's curly network,
 	// which gives an address.
 	h := newHarnessFor(t, straightHotspot).standing(pmsetOn, summary(true, curlyHotspot))
-	h.r.on("/t/open -W -n -g -a /t/AgentReplWifi.app --args hotspot --name "+straightHotspot+" --out OUT",
+	h.r.on("/t/open -W -n -g -a /t/ZettelWifi.app --args hotspot --name "+straightHotspot+" --out OUT",
 		hotspotSays("joined", curlyHotspot, ""))
 
 	// Act.

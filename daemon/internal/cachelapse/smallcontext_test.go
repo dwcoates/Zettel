@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/envc"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/envc"
+	"zettel/internal/ids"
 )
 
 func TestScheduleBySmallContext(t *testing.T) {

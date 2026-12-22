@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 // THE VENDOR-ERROR RETRY ASKED FOR NOW (owner ruling, 2026-10-20). The shim

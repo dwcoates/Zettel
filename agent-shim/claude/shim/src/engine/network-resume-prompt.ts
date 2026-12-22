@@ -13,7 +13,7 @@
  * An HTML comment, as the keep-alive's is, so a markdown surface draws nothing
  * for it while a reader of the transcript can still tell whose prompt it was.
  */
-export const NETWORK_RESUME_MARKER = "<!--agent-repl:network-resume-->";
+export const NETWORK_RESUME_MARKER = "<!--zettel:network-resume-->";
 
 /** The message each resumed agent is sent. */
 export const NETWORK_RESUME_MESSAGE =
@@ -41,7 +41,7 @@ export function networkResumePrompt(targets: readonly ResumeTarget[]): string {
   const lines = targets.map((target) => `- agent \`${target.taskId}\` — ${JSON.stringify(target.description)}`);
   return [
     NETWORK_RESUME_MARKER,
-    "agent-repl: a network outage cut off the background agent(s) below; the API is reachable again.",
+    "zettel: a network outage cut off the background agent(s) below; the API is reachable again.",
     `For each one, call SendMessage with \`to\` set to its agent id and this message: ${JSON.stringify(NETWORK_RESUME_MESSAGE)}`,
     "Do nothing else. Reply with one short line once the messages are sent.",
     ...lines,

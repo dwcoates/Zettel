@@ -3,7 +3,7 @@ package convert
 import (
 	"fmt"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // neverpersist.go — RESIDUE IS NEVER PERSISTED (owner ruling 2026-09-13,

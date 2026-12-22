@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	persistentwifiv1 "agentrepl/proto/persistentwifi/v1"
+	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 )
 
 // EnvLid replaces the operating system's lid with a fake one, in one of two
@@ -14,7 +14,7 @@ import (
 // pairs with EnvToolsDir, so a daemon running against fake host tools never
 // hears the real machine's lid (ConfigFromEnv refuses the one without the
 // other).
-const EnvLid = "AGENT_REPL_PERSISTENT_WIFI_LID"
+const EnvLid = "ZETTEL_PERSISTENT_WIFI_LID"
 
 // Lid is what the operating system says about the built-in display's lid.
 type Lid int

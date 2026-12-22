@@ -6,8 +6,8 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"agent-repld/internal/sessionwhy"
-	"agent-repld/internal/shimlife"
+	"zettel/internal/sessionwhy"
+	"zettel/internal/shimlife"
 )
 
 // The session series: why each session this daemon holds up is up, read
@@ -17,11 +17,11 @@ const (
 	// SessionsUpName is 1 for every session up now, by why it is up
 	// (sessionwhy.Reason) and its workspace; summed by reason it is how many
 	// sessions each reason holds up.
-	SessionsUpName = "agentrepl_sessions_up"
+	SessionsUpName = "zettel_sessions_up"
 	// IdleBeforeParkName is how long each session the drain parked stood
 	// idle, from its workspace's last real work (wsm.Workspace.IdleSince), by
 	// the stand-down reason it was parked for (shimlife.StandDownReason).
-	IdleBeforeParkName = "agentrepl_session_idle_before_park_seconds"
+	IdleBeforeParkName = "zettel_session_idle_before_park_seconds"
 )
 
 // idleBeforeParkBuckets span a cold park taken at once to a session up a
@@ -46,7 +46,7 @@ func (s *Surface) ObserveIdleBeforePark(reason shimlife.StandDownReason, idle ti
 	s.idleBeforePark.WithLabelValues(string(reason)).Observe(idle.Seconds())
 }
 
-// sessionsCollector serves agentrepl_sessions_up from the census at scrape.
+// sessionsCollector serves zettel_sessions_up from the census at scrape.
 type sessionsCollector struct {
 	census sessionwhy.Census
 	up     *prometheus.Desc

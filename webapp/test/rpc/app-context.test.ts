@@ -5,7 +5,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import {
   SelectWorkspaceResponseSchema,
   type SelectWorkspaceRequest,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_select_workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_select_workspace_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { RecordingSink, WORKSPACE } from "../feed/harness.js";
 import { scriptedAppContext } from "./app-context.js";

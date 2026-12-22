@@ -84,24 +84,24 @@ import { FailureKindSchema, type FailureKind } from "../../../proto/gen/ts/front
 import {
   WatchHostWorkspaceResponseSchema,
   type WatchHostWorkspaceResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_host_workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_host_workspace_pb";
 import {
   WatchDaemonResponseSchema,
   type WatchDaemonResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_daemon_pb";
-import { DrainReasonSchema, type DrainReason } from "../../../proto/gen/ts/agentrepl/v1/drain_reason_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
+import { DrainReasonSchema, type DrainReason } from "../../../proto/gen/ts/zettel/v1/drain_reason_pb";
 import {
   DaemonHealthResponseSchema,
   DaemonFaultSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_daemon_health_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_daemon_health_pb";
 import {
   SessionHealthResponseSchema,
   SessionFaultSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_session_health_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_session_health_pb";
 import {
   SubmitPromptCommandPanelSchema,
   type SubmitPromptCommandPanel,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_submit_prompt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import { orderFor } from "../feed-order.js";
 import { ROSTER_STATUS_CASES, type RosterStatusCase } from "../../src/sidebar/tones.js";
 import { SETTLED_ARMS, usageActivity, usageLine, type UsageFixture } from "../footer/usage-line.js";
@@ -915,7 +915,7 @@ export const turnErrorMessage = (arm: TurnErrorArm): string => `the turn failed:
 
 /**
  * The OUTCOME MARKER the daemon composes for an errored ending of ARM: the
- * agent-repl family for a query or process death, neutral for a Stop hook,
+ * Zettel family for a query or process death, neutral for a Stop hook,
  * and the vendor family, its detail the arm, for everything else.
  */
 export function turnErrorMarker(
@@ -928,10 +928,10 @@ export function turnErrorMarker(
   if (arm === "queryDied" || arm === "agentProcessDied") {
     const process = arm === "agentProcessDied";
     return {
-      label: { text: "agent-repl" },
+      label: { text: "zettel" },
       detail: { text: process ? "process died" : "query died" },
       family: {
-        case: "agentReplFault",
+        case: "zettelFault",
         value: {
           expansion: {
             time: { atMs: 9_000n },
@@ -1785,7 +1785,7 @@ export const FOOTER_STATUS_SUBSTATUSES: Record<string, readonly string[]> = {
     "vendorFailed",
     "apiRetrying",
   ],
-  agentReplFault: ["degraded", "severed", "dead", "startFailed", "daemonImpaired"],
+  zettelFault: ["degraded", "severed", "dead", "startFailed", "daemonImpaired"],
   // A booting session is no fault (owner ruling, 2026-10-13): its own grey
   // arm, with no substatus.
   starting: [],
@@ -1904,7 +1904,7 @@ export const accountUsage = (overage?: FooterAllowanceArm, weekly?: FooterAllowa
 /** Every line a status can show besides the usage, by the arm the cell stamps, with a complete payload. */
 export const FOOTER_LINES: Record<string, object> = {
   sentence: { text: "Moved the footer's stall detail into its own row." },
-  cause: { text: "agent-repl lost this workspace's agent" },
+  cause: { text: "zettel lost this workspace's agent" },
   vendorSilence: { response: { case: "stalled", value: { lastHeard: { text: "thinking" } } } },
   wakeup: { wakeAtMs: 60_000n, reason: { text: "the cron fires" } },
   interrupting: {},
@@ -1938,7 +1938,7 @@ export const FOOTER_STATUS_LINES: Record<string, readonly string[]> = {
   merging: [FOOTER_USAGE, "mergeStep", "gatedCall", "questionLead"],
   mergeFailed: ["cause"],
   degraded: ["cause"],
-  agentReplFault: ["cause"],
+  zettelFault: ["cause"],
   vendorFault: ["cause", "retrying"],
   networkFault: ["cause"],
   finishing: ["blockers"],
@@ -1973,7 +1973,7 @@ function footerActivity(
     case "finishing":
       return { at, blockers: value };
     default:
-      // merge failed, degraded and the agent-repl fault are one cause each.
+      // merge failed, degraded and the Zettel fault are one cause each.
       return { at, ...value };
   }
 }
@@ -2259,8 +2259,8 @@ type TopbarInit = {
   email?: string;
   tone?: string;
   glyph?: string;
-  /** agent-repl's session on the connectivity indicator; omitted, none. */
-  agentReplSession?: { startedAtMs: bigint; began: "login" | "editorStart" };
+  /** Zettel's session on the connectivity indicator; omitted, none. */
+  zettelSession?: { startedAtMs: bigint; began: "login" | "editorStart" };
   connectivityTitle?: string;
   models?: { name: string; displayName: string; description: string }[];
   selected?: string;
@@ -2343,13 +2343,13 @@ export function topbarView(init?: TopbarInit): TopbarView {
     connectivity: {
       tone: init?.tone ?? "green",
       glyph: init?.glyph ?? "dot",
-      title: init?.connectivityTitle ?? "connected to agent-repld",
+      title: init?.connectivityTitle ?? "connected to zettel",
       session:
-        init?.agentReplSession === undefined
+        init?.zettelSession === undefined
           ? undefined
           : {
-              startedAtMs: init.agentReplSession.startedAtMs,
-              began: { case: init.agentReplSession.began, value: {} },
+              startedAtMs: init.zettelSession.startedAtMs,
+              began: { case: init.zettelSession.began, value: {} },
             },
     },
     remoteControl: {

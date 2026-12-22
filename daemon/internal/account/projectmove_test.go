@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agent-repld/internal/account"
-	"agent-repld/internal/dlog"
+	"zettel/internal/account"
+	"zettel/internal/dlog"
 )
 
 func TestMoveProjectMovesTheFolderUnderEveryRoot(t *testing.T) {

@@ -2,7 +2,7 @@
 
 The topbar's purple summary was distilled by the daemon itself: a headless
 Haiku call over every prompt the user sent, made at the first prompt and then
-every five prompts. The owner wants the summary to be part of the agent-repld
+every five prompts. The owner wants the summary to be part of the zettel
 harness instead: each workspace's own agent sets it, on its first prompt after
 creation and again after a /clear, and changes it only when the workspace's
 high-level task materially changes. The convention stays the same: one
@@ -33,12 +33,12 @@ canonical `oneof result { success; error; }` carries forward; one endpoint.
 
 ## Landed changes
 
-### `agentrepl.v1.SetWorkspaceSummary` (new endpoint)
+### `zettel.v1.SetWorkspaceSummary` (new endpoint)
 
 - WHAT: a new rpc in the agent API section, beside `SetWorkspaceName`, with
   the standard refusal arms of a workspace-addressed verb plus
   `invalid_summary` (the summary as named and the validator's reason).
-  `agentrepl.v1.WorkspaceStatus.summary` (optional) answers the standing
+  `zettel.v1.WorkspaceStatus.summary` (optional) answers the standing
   summary; unset means one is owed.
 - WHY: the agent holds the whole conversation, so it is the one that states
   the task; the daemon distills nothing.

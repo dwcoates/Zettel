@@ -67,7 +67,7 @@ import { MalformedView, UnknownPushArm, isMalformedView, isUnknownPushArm } from
 import { assertNoUnknownFields } from "./strict.js";
 import { successorOf, workspaceMoved } from "./moved.js";
 import { isWithheld } from "./withheld.js";
-import type { AgentReplClient } from "./client.js";
+import type { ZettelClient } from "./client.js";
 import { pageEnded } from "../page-teardown.js";
 import { PlannedReopen } from "./planned-reopen.js";
 import { errorCause } from "../error-cause.js";
@@ -104,7 +104,7 @@ export interface StreamHandle {
 
 /** The slice of the AppContext a stream needs; the whole context fits. */
 export interface StreamContext {
-  readonly client: AgentReplClient;
+  readonly client: ZettelClient;
   readonly failures: FailureSink;
   /**
    * The page going quiet, which every standing stream must obey.
@@ -155,7 +155,7 @@ export interface WatchStreamOptions<Res extends Message> {
   /** The RESPONSE schema the strict check walks on every push. */
   schema: DescMessage;
   /** Open the stream. The signal is aborted on cancel and on reopen. */
-  open: (client: AgentReplClient, signal: AbortSignal) => AsyncIterable<Res>;
+  open: (client: ZettelClient, signal: AbortSignal) => AsyncIterable<Res>;
   /** Draw the push. A MalformedView thrown here skips the frame. */
   onPush: (res: Res) => void;
   /**

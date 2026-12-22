@@ -5,13 +5,13 @@ import (
 	"errors"
 	"fmt"
 
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/envc"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/tempdirs"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/envc"
+	"zettel/internal/ids"
+	"zettel/internal/tempdirs"
+	"zettel/internal/wsm"
 )
 
 // opRefusal is the operation a verb's typed refusal is logged under. A refusal
@@ -122,21 +122,21 @@ const (
 	// does not hold.
 	ArmUnknownRequester = "unknown_requester"
 	// ArmUnknownSourceBranch refuses a create cut from a source branch that
-	// does not exist (agentrepl.v1.CreateWorkspaceError.unknown_source_branch).
+	// does not exist (zettel.v1.CreateWorkspaceError.unknown_source_branch).
 	ArmUnknownSourceBranch = "unknown_source_branch"
 	// ArmUnknownSubagent refuses a subagent fork no workspace's session holds
-	// (agentrepl.v1.CreateWorkspaceError.unknown_subagent).
+	// (zettel.v1.CreateWorkspaceError.unknown_subagent).
 	ArmUnknownSubagent = "unknown_subagent"
 	// ArmTranscriptUnreadable and ArmNotATranscript refuse a transcript fork
 	// whose file cannot be read, or is no vendor transcript
-	// (agentrepl.v1.CreateWorkspaceError.transcript_unreadable,
+	// (zettel.v1.CreateWorkspaceError.transcript_unreadable,
 	// not_a_transcript); one whose path names nothing on disk is refused on
 	// ArmTranscriptMissing. Each carries `path`, and these two `detail`.
 	ArmTranscriptUnreadable = "transcript_unreadable"
 	ArmNotATranscript       = "not_a_transcript"
 	// ArmUnknownCloseAfter refuses a one-shot whose close-after workspace is
 	// not open, is of another repository, or is its requester
-	// (agentrepl.v1.CreateWorkspaceError.unknown_close_after).
+	// (zettel.v1.CreateWorkspaceError.unknown_close_after).
 	ArmUnknownCloseAfter = "unknown_close_after"
 	// ArmUnknownRepository is a creation naming a repository the daemon
 	// cannot act in. The registry may still hold the row -- what it names is
@@ -146,7 +146,7 @@ const (
 	ArmUnknownRepository = "unknown_repository"
 	// ArmMergePending is a ForgetRepository whose repository has a merge
 	// running or waiting on its queue
-	// (agentrepl.v1.ForgetRepositoryError.merge_pending).
+	// (zettel.v1.ForgetRepositoryError.merge_pending).
 	ArmMergePending = "merge_pending"
 	// ArmNoSlug is a creation that carries neither a name nor the prompt it
 	// needs. Since the naming call replaced word truncation it has exactly one
@@ -160,12 +160,12 @@ const (
 	// (CreateWorkspaceError.name_reserved). Its `branch` field names the branch.
 	ArmNameReserved = "name_reserved"
 	// ArmNameHeld refuses a supplied create name a registered workspace that
-	// has not landed already holds (agentrepl.v1.CreateWorkspaceError
+	// has not landed already holds (zettel.v1.CreateWorkspaceError
 	// .name_held), naming it and whether it is open.
 	ArmNameHeld = "name_held"
 	// ArmNameBranchExists refuses a supplied create name whose branch already
 	// exists in the repository while no registered workspace that has not
-	// landed holds it (agentrepl.v1.CreateWorkspaceError.name_branch_exists),
+	// landed holds it (zettel.v1.CreateWorkspaceError.name_branch_exists),
 	// naming the branch and its `head`.
 	ArmNameBranchExists = "name_branch_exists"
 	// ArmInvalidName refuses a supplied name that breaks the naming rule
@@ -223,7 +223,7 @@ const (
 	// ArmTranscriptMissing is a resume whose vendor transcript file is gone —
 	// refused BEFORE any process spawns — and a create forking a transcript
 	// path that names nothing on disk
-	// (agentrepl.v1.CreateWorkspaceError.transcript_missing).
+	// (zettel.v1.CreateWorkspaceError.transcript_missing).
 	ArmTranscriptMissing = "transcript_missing"
 	// ArmUnknownTask is a task ref naming no task this daemon minted.
 	ArmUnknownTask = "unknown_task"

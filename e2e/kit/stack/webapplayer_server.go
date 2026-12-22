@@ -28,10 +28,10 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
-	"agentrepl/e2e/kit"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/e2e/kit"
+	"zettel/integration/grantedclock"
+	"zettel/integration/harness"
+	workspacev1 "zettel/proto/workspace/v1"
 )
 
 // wlResultPrefix marks the driver's one answer line per run (RESULT_PREFIX in
@@ -171,8 +171,8 @@ func wlLayerServer(t *testing.T, npm, webappDir string) (*wlServer, error) {
 		return nil, err
 	}
 	cmd.Env = append(append(os.Environ(),
-		"AGENT_REPL_WEBAPP_LAYER=1",
-		"AGENT_REPL_FORBID_VENDOR_CALLS=1",
+		"ZETTEL_WEBAPP_LAYER=1",
+		"ZETTEL_FORBID_VENDOR_CALLS=1",
 		"CI=1",
 		"TMPDIR="+tmp,
 	), covEnv...)

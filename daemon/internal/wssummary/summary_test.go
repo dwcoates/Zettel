@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/textline"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/prompts"
+	"zettel/internal/textline"
+	"zettel/internal/wsm"
 )
 
 const testWS = ids.WorkspaceID("ws-1")
@@ -641,7 +641,7 @@ func TestTheShippedBriefLoadsAndNamesTheVerb(t *testing.T) {
 	if err != nil {
 		t.Fatalf("splice the shipped brief: %v", err)
 	}
-	if !strings.Contains(note, "agent-repld workspace summary here -long") || !strings.Contains(note, "-short") {
+	if !strings.Contains(note, "zettel workspace summary here -long") || !strings.Contains(note, "-short") {
 		t.Fatalf("the shipped brief names no summary verb: %q", note)
 	}
 }

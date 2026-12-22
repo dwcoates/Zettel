@@ -3,14 +3,14 @@ package sidebar_test
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/clock/clocktest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/sidebar"
+	"zettel/internal/clock/clocktest"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/resolve/sidebar"
 )
 
 // footerOf answers the footer the fanned resolver projects, so a test can
@@ -50,7 +50,7 @@ func TestAFaultOnlyTheFooterHoldsMovesTheRow(t *testing.T) {
 
 	// Assert
 	if got := statusName(onlyRow(t, r)); got != "severed" {
-		t.Fatalf("status = %q, want severed: the footer's agent_repl_fault · severed", got)
+		t.Fatalf("status = %q, want severed: the footer's zettel_fault · severed", got)
 	}
 }
 

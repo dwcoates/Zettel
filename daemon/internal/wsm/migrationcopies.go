@@ -9,7 +9,7 @@ import (
 	"sort"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // PRE-MIGRATION COPIES ARE KEPT ONLY WHILE THEY COULD STILL BE RESTORED.

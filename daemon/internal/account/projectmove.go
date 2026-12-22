@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // opMoveProject is the operation a project folder's move is recorded under.
@@ -14,7 +14,7 @@ const opMoveProject = "daemon.account.move_project"
 
 // MoveProject moves the vendor's project folder of FROMCWD to the one of
 // TOCWD under every account root (Roots), for a workspace whose worktree
-// directory moved (a rename, agentrepl.v1.SetWorkspaceName). The vendor files
+// directory moved (a rename, zettel.v1.SetWorkspaceName). The vendor files
 // a directory's conversations under a folder named for it, so a session
 // resumed in the moved directory finds its transcript only once the folder
 // has moved too.

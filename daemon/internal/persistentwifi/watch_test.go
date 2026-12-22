@@ -1,13 +1,13 @@
 package persistentwifi
 
 import (
-	"agent-repld/internal/tempdirs/tempdirstest"
 	"context"
 	"net"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"zettel/internal/tempdirs/tempdirstest"
 )
 
 // lineServer serves a Unix socket in a short directory, writing each
@@ -171,7 +171,7 @@ func TestWatchFixedIsHeardOnceUntilItsContextEnds(t *testing.T) {
 }
 
 func TestFakeFact(t *testing.T) {
-	const env = "AGENT_REPL_TEST_SHADE"
+	const env = "ZETTEL_TEST_SHADE"
 	cases := []struct {
 		name, value, dir string
 		wantErr          string // empty for nil

@@ -4,14 +4,14 @@ import (
 	"bytes"
 	"testing"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedmarker"
-	"agent-repld/internal/prose"
+	"zettel/internal/dlog"
+	"zettel/internal/feedmarker"
+	"zettel/internal/prose"
 )
 
 // withRetiredBytes appends a length-delimited retired field NUM carrying V to

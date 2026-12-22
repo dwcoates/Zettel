@@ -7,7 +7,7 @@ syntax = "proto3";
 
 package shim.v1;
 
-option go_package = "agentrepl/proto/shim/v1;shimv1";
+option go_package = "zettel/proto/shim/v1;shimv1";
 
 // The shape of the session state a shim build writes when it detaches and
 // reads when it attaches. OPAQUE: minted by a shim build, compared only for

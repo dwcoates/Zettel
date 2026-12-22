@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"strings"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/prompts"
+	"zettel/internal/wsm"
 )
 
 // The brief names the one-shot decoration reads from the prompts directory AT
@@ -22,8 +22,8 @@ const (
 	// BriefOneShotCompletionDirective is the ONE statement, the same for
 	// every repository and read from the daemon's own corpus, of what a
 	// one-shot does when its work is done: say it is finished
-	// (`agent-repld workspace finished`), after which its repository's deploy
-	// config decides everything (agentrepl.v1.FinishWorkspace).
+	// (`zettel workspace finished`), after which its repository's deploy
+	// config decides everything (zettel.v1.FinishWorkspace).
 	BriefOneShotCompletionDirective = "oneshot-completion-directive"
 	// BriefAddSupport is the add-support brief RequestCommandSupport composes.
 	BriefAddSupport = "add-support-slash-command"
@@ -100,7 +100,7 @@ func oneShotPolicyBriefs() []string {
 
 // policySourceFor answers where repoDir's one-shot and merge policy is read
 // from: the daemon's corpus for the repository the daemon's own checkout lives
-// in, and the repository's own `.agent-repl/prompts` for every other. The
+// in, and the repository's own `.zettel/prompts` for every other. The
 // corpus is NEVER a fallback for another repository.
 func (v *verbs) policySourceFor(repoDir string) prompts.Source {
 	return prompts.SourceFor(repoDir, v.deps.CheckoutRoot, v.deps.PromptsDir)

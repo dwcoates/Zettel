@@ -19,12 +19,12 @@
 package shimv1
 
 import (
-	v1 "agentrepl/proto/conversation/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
 )
 
 const (
@@ -451,7 +451,7 @@ const file_shim_v1_endpoint_set_session_effort_proto_rawDesc = "" +
 	"\x05cause\"\x1e\n" +
 	"\x1cSetSessionEffortNotSupported\"\x1b\n" +
 	"\x19SetSessionEffortNoSession\"\x1f\n" +
-	"\x1dSetSessionEffortVendorRefusedB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"\x1dSetSessionEffortVendorRefusedB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_set_session_effort_proto_rawDescOnce sync.Once

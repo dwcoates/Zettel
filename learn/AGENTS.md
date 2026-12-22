@@ -1,6 +1,6 @@
 # learn/
 
-learn is agent-repl's knowledge graph: every question asked in a chat thread,
+learn is Zettel's knowledge graph: every question asked in a chat thread,
 and its answer, as a node in a graph of questions asked of answers. This
 directory is the learn service, a singleton launchd-managed Go process that
 alone owns learn's SQLite database and serves `learn.v1.Learn`
@@ -17,7 +17,7 @@ the spoken term would clash in code.
 
 | Term | Meaning | Known synonyms / code identifier |
 |---|---|---|
-| learn | The knowledge graph system: this service, its database, and the graph it holds. Orthogonal to agent-repl, though it runs inside it. | |
+| learn | The knowledge graph system: this service, its database, and the graph it holds. Orthogonal to Zettel, though it runs inside it. | |
 | node | A node in the graph. Holds at least a question and its answer, plus what belongs with them (its parent, quote, sightings). | |
 | thread | One chat: a root node and every node beneath it. To the daemon, a kind of workspace. | "chat" |
 | parent | Where a node's question came from: another node in the same thread (with the revision asked of), or the start of the thread. A node has at most one, so a thread is a tree. | "provenance" |
@@ -28,7 +28,7 @@ the spoken term would clash in code.
 | exchange | One answered question being recorded as a node, keyed by the daemon turn it was. Until the answer is known, the question and its origin ride the daemon's own record of the prompt; learn holds answered nodes only. | |
 | sighting | One time a node's answer bubble came fully onto the screen in a consumer UI. | |
 | visit | One stretch during which a parent stays on the chat's shown path; each sibling's branch is picked once per visit. | |
-| contributor | A UI that adds to the graph (the chat, agent-repl's feed, a book reader). | |
+| contributor | A UI that adds to the graph (the chat, Zettel's feed, a book reader). | |
 | consumer | A UI that renders the graph (the chat, flash cards). | |
 | relay | The service that will carry remote clients' encrypted traffic to the workstation (later phase). | |
 
@@ -51,7 +51,7 @@ the spoken term would clash in code.
 - **Tests.** Unit tests beside the code prove every graph rule and every
   response arm; `integration/` boots the real binary only for what needs the
   process (the wire, a restart keeping the graph, SIGTERM, the singleton
-  socket). No other agent-repl system runs in either tier.
+  socket). No other Zettel system runs in either tier.
 
 Run the suites with:
 

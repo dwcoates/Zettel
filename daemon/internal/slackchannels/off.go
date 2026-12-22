@@ -1,6 +1,6 @@
 package slackchannels
 
-import agentreplv1 "agentrepl/proto/agentrepl/v1"
+import zettelv1 "zettel/proto/zettel/v1"
 
 // Off is the channels of a daemon whose Slack features are off
 // (features.Set.Slack): nothing is read through gns, the composer is told
@@ -8,10 +8,10 @@ import agentreplv1 "agentrepl/proto/agentrepl/v1"
 type Off struct{}
 
 // Response answers that the Slack features are off.
-func (Off) Response() *agentreplv1.ListSlackChannelsResponse {
-	return &agentreplv1.ListSlackChannelsResponse{Result: &agentreplv1.ListSlackChannelsResponse_Success{
-		Success: &agentreplv1.ListSlackChannelsSuccess{Listing: &agentreplv1.ListSlackChannelsSuccess_Off{
-			Off: &agentreplv1.ListSlackChannelsOff{},
+func (Off) Response() *zettelv1.ListSlackChannelsResponse {
+	return &zettelv1.ListSlackChannelsResponse{Result: &zettelv1.ListSlackChannelsResponse_Success{
+		Success: &zettelv1.ListSlackChannelsSuccess{Listing: &zettelv1.ListSlackChannelsSuccess_Off{
+			Off: &zettelv1.ListSlackChannelsOff{},
 		}},
 	}}
 }

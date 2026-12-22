@@ -26,15 +26,15 @@
 ;; A SLASH WORD NAMING NO COMMAND FALLS THROUGH.  `/usr/local', or any slash
 ;; word the catalog's styles match nothing for, answers nil, so the next
 ;; completion function answers it.  The capf decides that itself, by its own
-;; styles (`agent-repl-completion-match-capf', completion-match.el), never by
+;; styles (`zettel-workspace-completion-match-capf', completion-match.el), never by
 ;; Emacs's prefix-only `:exclusive no' test, which dropped every substring
 ;; match before company saw it.
 ;;
 ;; MATCHING IS BY SUBSTRING, NOT ONLY PREFIX.  Typing `/profile' or `/prof'
-;; offers `/agent-repl-profile'.  The candidates are not a plain list: they
-;; are wrapped in a completion table (`agent-repl--command-completion-table')
+;; offers `/zettel-profile'.  The candidates are not a plain list: they
+;; are wrapped in a completion table (`zettel-workspace--command-completion-table')
 ;; that answers its own `metadata' category
-;; (`agent-repl--command-completion-category'), and that category alone --
+;; (`zettel-workspace--command-completion-category'), and that category alone --
 ;; via `completion-category-defaults', never the user's own
 ;; `completion-category-overrides' -- is given the `substring' style.  Every
 ;; other completion in Emacs, including the user's own, still follows
@@ -46,7 +46,7 @@
 ;; (completion-order.el).
 ;;
 ;; A POPUP ROW STAYS NARROW.  Each candidate's annotation (argument hint,
-;; then description) is cut to `agent-repl-command-completion-annotation-width'
+;; then description) is cut to `zettel-workspace-command-completion-annotation-width'
 ;; columns; the full description is the candidate's doc signature.
 ;;
 ;; PUNCTUATION AROUND A SLASH WORD IS NOT PART OF IT, so `(/merge-queue).'
@@ -56,7 +56,7 @@
 ;;
 ;; A KNOWN COMMAND IS PURPLE IN THE COMPOSER.  Every slash word naming a
 ;; command in the catalog in hand -- typed, completed or pasted -- takes
-;; `agent-repl-composer-known' through an overlay (composer-mark.el).  An edit
+;; `zettel-workspace-composer-known' through an overlay (composer-mark.el).  An edit
 ;; re-marks the lines it touched; a newly installed catalog re-marks the
 ;; whole composer.
 
@@ -70,32 +70,32 @@
 (require 'subr-x)
 (require 'minibuffer)
 
-(declare-function agent-repl--buffer-owner "agent-repl-core" (buf))
-(declare-function agent-repl-host-ref "agent-repl-host" (ws))
-(declare-function agent-repl-host-conn-or-primary "agent-repl-host" (ws))
-(declare-function agent-repl-host-route-handover "agent-repl-host" (ws arm slug))
-(declare-function agent-repl-completion-match-capf "completion-match" (beg end table &rest props))
-(declare-function agent-repl-sigil-word-bounds "sigil-word" (sigil))
-(declare-function agent-repl-sigil-word-table "sigil-word" (category sigil candidates &optional sort))
-(declare-function agent-repl-sigil-word-ask-key "sigil-word" (bounds unanswered))
-(declare-function agent-repl-sigil-word-next-known "sigil-word" (sigil known-p limit))
-(declare-function agent-repl-completion-order-sorter "completion-order" (kind mentioned key))
-(declare-function agent-repl-completion-order-exit-function "completion-order" (ws kind key))
-(declare-function agent-repl-host-mentions "agent-repl-host" (ws kind))
-(declare-function agent-repl-composer-mark-lines "composer-mark" (beg end tag find))
-(declare-function agent-repl-rpc-list-slash-commands "agent-repl-rpc" (conn request &rest keys))
+(declare-function zettel-workspace--buffer-owner "zettel-workspace-core" (buf))
+(declare-function zettel-workspace-host-ref "zettel-workspace-host" (ws))
+(declare-function zettel-workspace-host-conn-or-primary "zettel-workspace-host" (ws))
+(declare-function zettel-workspace-host-route-handover "zettel-workspace-host" (ws arm slug))
+(declare-function zettel-workspace-completion-match-capf "completion-match" (beg end table &rest props))
+(declare-function zettel-workspace-sigil-word-bounds "sigil-word" (sigil))
+(declare-function zettel-workspace-sigil-word-table "sigil-word" (category sigil candidates &optional sort))
+(declare-function zettel-workspace-sigil-word-ask-key "sigil-word" (bounds unanswered))
+(declare-function zettel-workspace-sigil-word-next-known "sigil-word" (sigil known-p limit))
+(declare-function zettel-workspace-completion-order-sorter "completion-order" (kind mentioned key))
+(declare-function zettel-workspace-completion-order-exit-function "completion-order" (ws kind key))
+(declare-function zettel-workspace-host-mentions "zettel-workspace-host" (ws kind))
+(declare-function zettel-workspace-composer-mark-lines "composer-mark" (beg end tag find))
+(declare-function zettel-workspace-rpc-list-slash-commands "zettel-workspace-rpc" (conn request &rest keys))
 
-(defcustom agent-repl-command-completion-annotation-width 25
+(defcustom zettel-workspace-command-completion-annotation-width 25
   "Columns a completion candidate's annotation may take in the popup."
   :type 'natnum
-  :group 'agent-repl)
+  :group 'zettel-workspace)
 
-(defvar-local agent-repl--command-completion-catalog nil
+(defvar-local zettel-workspace--command-completion-catalog nil
   "The slash commands this composer completes, or nil when none are known.
 A list of decoded `SessionCommandCatalogEntry' plists, in the runtime's
 order, as the daemon last answered them.")
 
-(defvar-local agent-repl--command-completion-asked-at nil
+(defvar-local zettel-workspace--command-completion-asked-at nil
   "The edit the composer last asked for its catalog at, or nil if it never has.
 A cons (START . TICK): the bare slash word's start and the buffer's
 `buffer-chars-modified-tick' when it was typed.  Typing a slash again --
@@ -104,106 +104,106 @@ TICK, and so a new ask.")
 
 ;;;; ---- The slash word at point ----
 
-(defun agent-repl--command-completion-bounds ()
+(defun zettel-workspace--command-completion-bounds ()
   "Return (START . END) of the slash word around point, or nil.
-The slash word is the `/' sigil word (`agent-repl-sigil-word-bounds')."
-  (agent-repl-sigil-word-bounds ?/))
+The slash word is the `/' sigil word (`zettel-workspace-sigil-word-bounds')."
+  (zettel-workspace-sigil-word-bounds ?/))
 
 ;;;; ---- Candidates ----
 
-(defun agent-repl--command-completion-candidates (catalog)
+(defun zettel-workspace--command-completion-candidates (catalog)
   "Return the completion strings CATALOG offers: each name and alias, slashed."
   (cl-loop for entry in catalog
            append (cons (concat "/" (plist-get entry :name))
                         (mapcar (lambda (alias) (concat "/" alias))
                                 (plist-get entry :aliases)))))
 
-(defconst agent-repl--command-completion-category 'agent-repl-slash-command
+(defconst zettel-workspace--command-completion-category 'zettel-workspace-slash-command
   "This capf's own completion category, named to no other table's.
 Registered just below, in `completion-category-defaults', with the
-`substring' style, then `flex' -- so `/profile' offers `/agent-repl-profile'
-by substring, not only by prefix, and `/arinst' offers `/agent-repl-install'
+`substring' style, then `flex' -- so `/profile' offers `/zettel-profile'
+by substring, not only by prefix, and `/arinst' offers `/zettel-install'
 by its characters in order -- without touching the user's own
 `completion-styles' or reaching for `completion-category-overrides',
 which is the user's to set.")
 
 (add-to-list 'completion-category-defaults
-             (list agent-repl--command-completion-category '(styles substring flex basic)))
+             (list zettel-workspace--command-completion-category '(styles substring flex basic)))
 
-(defun agent-repl--command-completion-name (candidate)
+(defun zettel-workspace--command-completion-name (candidate)
   "Return the command name CANDIDATE completes: CANDIDATE less any leading `/'.
 A completion UI hands back the bare name the field after the slash holds,
 or the whole slashed word; both name the same command."
   (string-remove-prefix "/" candidate))
 
-(defun agent-repl--command-completion-table (candidates &optional sort)
+(defun zettel-workspace--command-completion-table (candidates &optional sort)
   "Return a completion table over CANDIDATES, in this capf's own category.
 SORT, when given, is the order a completion UI offers them in.  The table
-is the `/' sigil table (`agent-repl-sigil-word-table'): its field starts
-after the slash, so `/profile' matches `/agent-repl-profile' by the
+is the `/' sigil table (`zettel-workspace-sigil-word-table'): its field starts
+after the slash, so `/profile' matches `/zettel-profile' by the
 command's NAME."
-  (agent-repl-sigil-word-table agent-repl--command-completion-category "/" candidates sort))
+  (zettel-workspace-sigil-word-table zettel-workspace--command-completion-category "/" candidates sort))
 
-(defun agent-repl--command-completion-entry (catalog candidate)
+(defun zettel-workspace--command-completion-entry (catalog candidate)
   "Return the CATALOG entry CANDIDATE names, as its name or an alias, or nil."
-  (let ((name (agent-repl--command-completion-name candidate)))
+  (let ((name (zettel-workspace--command-completion-name candidate)))
     (cl-find-if (lambda (entry)
                   (or (equal (plist-get entry :name) name)
                       (member name (plist-get entry :aliases))))
                 catalog)))
 
-(defun agent-repl--command-completion-annotation (catalog candidate)
+(defun zettel-workspace--command-completion-annotation (catalog candidate)
   "Return CANDIDATE's annotation from CATALOG: its argument hint, then description.
-Cut to `agent-repl-command-completion-annotation-width' columns, ending in
+Cut to `zettel-workspace-command-completion-annotation-width' columns, ending in
 an ellipsis when cut.  Empty when the runtime stated neither."
-  (let* ((entry (agent-repl--command-completion-entry catalog candidate))
+  (let* ((entry (zettel-workspace--command-completion-entry catalog candidate))
          (parts (delq nil (list (plist-get entry :argument-hint)
                                 (plist-get entry :description)))))
     (if parts
         (concat " " (truncate-string-to-width
                      (string-join parts "  ")
-                     agent-repl-command-completion-annotation-width nil nil "…"))
+                     zettel-workspace-command-completion-annotation-width nil nil "…"))
       "")))
 
-(defun agent-repl--command-completion-description (catalog candidate)
+(defun zettel-workspace--command-completion-description (catalog candidate)
   "Return CANDIDATE's description from CATALOG, or nil when it states none."
-  (plist-get (agent-repl--command-completion-entry catalog candidate) :description))
+  (plist-get (zettel-workspace--command-completion-entry catalog candidate) :description))
 
 ;;;; ---- Marking known commands ----
 
-(defun agent-repl--command-completion-next-known (limit)
+(defun zettel-workspace--command-completion-next-known (limit)
   "Return (START . END) of the next known slash word before LIMIT, or nil.
 A known slash word names a command in the composer's catalog, by its name
-or an alias (`agent-repl-sigil-word-next-known').  Point is left past the
+or an alias (`zettel-workspace-sigil-word-next-known').  Point is left past the
 word answered."
-  (when-let* ((catalog agent-repl--command-completion-catalog))
-    (agent-repl-sigil-word-next-known
-     ?/ (lambda (word) (agent-repl--command-completion-entry catalog word)) limit)))
+  (when-let* ((catalog zettel-workspace--command-completion-catalog))
+    (zettel-workspace-sigil-word-next-known
+     ?/ (lambda (word) (zettel-workspace--command-completion-entry catalog word)) limit)))
 
-(defun agent-repl--command-completion-mark (beg end)
+(defun zettel-workspace--command-completion-mark (beg end)
   "Mark every known slash word on the lines BEG to END, and unmark the rest.
-The words are `agent-repl--command-completion-next-known''s, marked
-through `agent-repl-composer-mark-lines'."
-  (agent-repl-composer-mark-lines beg end 'agent-repl-command-completion-known
-                                  #'agent-repl--command-completion-next-known))
+The words are `zettel-workspace--command-completion-next-known''s, marked
+through `zettel-workspace-composer-mark-lines'."
+  (zettel-workspace-composer-mark-lines beg end 'zettel-workspace-command-completion-known
+                                  #'zettel-workspace--command-completion-next-known))
 
-(defun agent-repl--command-completion-on-change (beg end _len)
+(defun zettel-workspace--command-completion-on-change (beg end _len)
   "Re-mark the composer's lines BEG to END after an edit.
 The composer's `after-change-functions' entry; unlogged, as it runs per
 keystroke."
-  (agent-repl--command-completion-mark beg end))
+  (zettel-workspace--command-completion-mark beg end))
 
-(defun agent-repl--command-completion-install (buf catalog)
+(defun zettel-workspace--command-completion-install (buf catalog)
   "Make CATALOG composer BUF's catalog and re-mark the whole composer.
 A BUF that died since it asked is left alone."
   (when (buffer-live-p buf)
     (with-current-buffer buf
-      (setq agent-repl--command-completion-catalog catalog)
-      (agent-repl--command-completion-mark (point-min) (point-max)))))
+      (setq zettel-workspace--command-completion-catalog catalog)
+      (zettel-workspace--command-completion-mark (point-min) (point-max)))))
 
 ;;;; ---- Asking the daemon ----
 
-(defun agent-repl--command-completion-answered (ws buf response)
+(defun zettel-workspace--command-completion-answered (ws buf response)
   "Install RESPONSE, a decoded `ListSlashCommandsResponse', into composer BUF.
 WS names the workspace for the log.  A refusal leaves the catalog in hand
 as it stood and is logged; a handover arm is walked by host.el."
@@ -213,81 +213,81 @@ as it stood and is logged; a handover arm is walked by host.el."
        (pcase (plist-get catalog :arm)
          (:stated
           (let ((commands (plist-get (plist-get (plist-get catalog :value) :catalog) :commands)))
-            (agent-repl--log ws "elisp.command-completion.answered ws={ws} outcome=stated commands={commands}"
+            (zettel-workspace--log ws "elisp.command-completion.answered ws={ws} outcome=stated commands={commands}"
                              :ws ws :commands (length commands))
-            (agent-repl--command-completion-install buf commands)))
+            (zettel-workspace--command-completion-install buf commands)))
          (:unstated
-          (agent-repl--log ws "elisp.command-completion.answered ws={ws} outcome=unstated" :ws ws)
-          (agent-repl--command-completion-install buf nil))
+          (zettel-workspace--log ws "elisp.command-completion.answered ws={ws} outcome=unstated" :ws ws)
+          (zettel-workspace--command-completion-install buf nil))
          (other
-          (agent-repl--error ws "elisp.command-completion.unknown-catalog-arm ws={ws} arm={arm}"
+          (zettel-workspace--error ws "elisp.command-completion.unknown-catalog-arm ws={ws} arm={arm}"
                              :ws ws :arm (prin1-to-string other))))))
     (:error
      (let ((cause (plist-get (plist-get response :value) :cause)))
-       (unless (agent-repl-host-route-handover
+       (unless (zettel-workspace-host-route-handover
                 ws cause "elisp.command-completion.handover-refusal")
-         (agent-repl--warn ws "elisp.command-completion.refused ws={ws} cause={cause}" :ws ws :cause (prin1-to-string cause)))))
+         (zettel-workspace--warn ws "elisp.command-completion.refused ws={ws} cause={cause}" :ws ws :cause (prin1-to-string cause)))))
     (other
-     (agent-repl--error ws "elisp.command-completion.unknown-response-arm ws={ws} arm={arm}"
+     (zettel-workspace--error ws "elisp.command-completion.unknown-response-arm ws={ws} arm={arm}"
                         :ws ws :arm (prin1-to-string other)))))
 
-(defun agent-repl-command-completion-refresh (ws)
+(defun zettel-workspace-command-completion-refresh (ws)
   "Ask the daemon for WS's slash commands, for WS's composer (the current buffer).
 Asynchronous: the answer replaces the composer's catalog when it arrives.
 A workspace the daemon has not registered, or no connection, asks nothing
 and says so in the log -- the next slash word asks again."
-  (let ((ref (agent-repl-host-ref ws))
-        (conn (agent-repl-host-conn-or-primary ws))
+  (let ((ref (zettel-workspace-host-ref ws))
+        (conn (zettel-workspace-host-conn-or-primary ws))
         (buf (current-buffer)))
     (cond
      ((null ref)
-      (agent-repl--log ws "elisp.command-completion.refresh-skipped ws={ws} reason=no-ref" :ws ws))
+      (zettel-workspace--log ws "elisp.command-completion.refresh-skipped ws={ws} reason=no-ref" :ws ws))
      ((null conn)
-      (agent-repl--log ws "elisp.command-completion.refresh-skipped ws={ws} reason=no-connection" :ws ws))
+      (zettel-workspace--log ws "elisp.command-completion.refresh-skipped ws={ws} reason=no-connection" :ws ws))
      (t
-      (agent-repl--log ws "elisp.command-completion.refresh ws={ws}" :ws ws)
-      (agent-repl-rpc-list-slash-commands
+      (zettel-workspace--log ws "elisp.command-completion.refresh ws={ws}" :ws ws)
+      (zettel-workspace-rpc-list-slash-commands
        conn (list :workspace ref)
        :on-response (lambda (response)
-                      (agent-repl--command-completion-answered ws buf response))
+                      (zettel-workspace--command-completion-answered ws buf response))
        :on-failure (lambda (detail)
-                     (agent-repl--warn ws "elisp.command-completion.transport-failure ws={ws} detail={detail}"
+                     (zettel-workspace--warn ws "elisp.command-completion.transport-failure ws={ws} detail={detail}"
                                        :ws ws :detail (prin1-to-string detail))))))))
 
 ;;;; ---- completion-at-point ----
 
-(defun agent-repl--command-completion-ask-key (bounds)
+(defun zettel-workspace--command-completion-ask-key (bounds)
   "Return the ask key for the slash word at BOUNDS, or nil when it asks nothing.
 A bare `/' asks; a longer slash word asks only in a composer that has never
-asked (`agent-repl-sigil-word-ask-key')."
-  (agent-repl-sigil-word-ask-key bounds (null agent-repl--command-completion-asked-at)))
+asked (`zettel-workspace-sigil-word-ask-key')."
+  (zettel-workspace-sigil-word-ask-key bounds (null zettel-workspace--command-completion-asked-at)))
 
-(defun agent-repl-command-completion-at-point ()
+(defun zettel-workspace-command-completion-at-point ()
   "Complete the slash word at point against the workspace's slash commands.
 The composer's `completion-at-point-functions' entry.  Asks the daemon
 again when a slash has just been typed (see
-`agent-repl--command-completion-ask-key'), and answers from the catalog
+`zettel-workspace--command-completion-ask-key'), and answers from the catalog
 in hand, or nil when nothing in it matches.  Deliberately unlogged per call:
 completion runs per keystroke."
-  (when-let* ((bounds (agent-repl--command-completion-bounds))
-              (ws (agent-repl--buffer-owner (current-buffer))))
-    (let ((key (agent-repl--command-completion-ask-key bounds)))
-      (when (and key (not (equal key agent-repl--command-completion-asked-at)))
-        (setq agent-repl--command-completion-asked-at key)
-        (agent-repl-command-completion-refresh ws)))
-    (let ((catalog agent-repl--command-completion-catalog))
-      (agent-repl-completion-match-capf
+  (when-let* ((bounds (zettel-workspace--command-completion-bounds))
+              (ws (zettel-workspace--buffer-owner (current-buffer))))
+    (let ((key (zettel-workspace--command-completion-ask-key bounds)))
+      (when (and key (not (equal key zettel-workspace--command-completion-asked-at)))
+        (setq zettel-workspace--command-completion-asked-at key)
+        (zettel-workspace-command-completion-refresh ws)))
+    (let ((catalog zettel-workspace--command-completion-catalog))
+      (zettel-workspace-completion-match-capf
        (car bounds) (cdr bounds)
-       (agent-repl--command-completion-table
-        (agent-repl--command-completion-candidates catalog)
-        (agent-repl-completion-order-sorter
-         'command (agent-repl-host-mentions ws 'command) #'agent-repl--command-completion-name))
+       (zettel-workspace--command-completion-table
+        (zettel-workspace--command-completion-candidates catalog)
+        (zettel-workspace-completion-order-sorter
+         'command (zettel-workspace-host-mentions ws 'command) #'zettel-workspace--command-completion-name))
        :exit-function
-       (agent-repl-completion-order-exit-function ws 'command #'agent-repl--command-completion-name)
+       (zettel-workspace-completion-order-exit-function ws 'command #'zettel-workspace--command-completion-name)
        :annotation-function
-       (lambda (candidate) (agent-repl--command-completion-annotation catalog candidate))
+       (lambda (candidate) (zettel-workspace--command-completion-annotation catalog candidate))
        :company-docsig
-       (lambda (candidate) (agent-repl--command-completion-description catalog candidate))))))
+       (lambda (candidate) (zettel-workspace--command-completion-description catalog candidate))))))
 
 (provide 'command-completion)
 ;;; command-completion.el ends here

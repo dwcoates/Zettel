@@ -6,24 +6,24 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/internal/workspace"
+	"zettel/internal/wsm"
 )
 
 // remoteControlRequest is the request on the fixture workspace for ACTION's
 // arm ("on", "off" or "toggle"); any other names no arm.
-func remoteControlRequest(action string) *agentreplv1.UpdateRemoteControlModeRequest {
-	req := &agentreplv1.UpdateRemoteControlModeRequest{Workspace: ref()}
+func remoteControlRequest(action string) *zettelv1.UpdateRemoteControlModeRequest {
+	req := &zettelv1.UpdateRemoteControlModeRequest{Workspace: ref()}
 	switch action {
 	case "on":
-		req.Action = &agentreplv1.UpdateRemoteControlModeRequest_On{On: &agentreplv1.UpdateRemoteControlModeOn{}}
+		req.Action = &zettelv1.UpdateRemoteControlModeRequest_On{On: &zettelv1.UpdateRemoteControlModeOn{}}
 	case "off":
-		req.Action = &agentreplv1.UpdateRemoteControlModeRequest_Off{Off: &agentreplv1.UpdateRemoteControlModeOff{}}
+		req.Action = &zettelv1.UpdateRemoteControlModeRequest_Off{Off: &zettelv1.UpdateRemoteControlModeOff{}}
 	case "toggle":
-		req.Action = &agentreplv1.UpdateRemoteControlModeRequest_Toggle{Toggle: &agentreplv1.UpdateRemoteControlModeToggle{}}
+		req.Action = &zettelv1.UpdateRemoteControlModeRequest_Toggle{Toggle: &zettelv1.UpdateRemoteControlModeToggle{}}
 	}
 	return req
 }
@@ -149,27 +149,27 @@ func TestUpdateRemoteControlModeAnswersEachRefusalByItsArm(t *testing.T) {
 	tests := []struct {
 		name string
 		err  error
-		want func(*agentreplv1.UpdateRemoteControlModeError) bool
+		want func(*zettelv1.UpdateRemoteControlModeError) bool
 	}{
 		{
 			name: "an unknown workspace",
 			err:  &workspace.Refusal{Arm: workspace.ArmUnknownWorkspace, Reason: "gone", NotFound: true},
-			want: func(e *agentreplv1.UpdateRemoteControlModeError) bool { return e.GetUnknownWorkspace() != nil },
+			want: func(e *zettelv1.UpdateRemoteControlModeError) bool { return e.GetUnknownWorkspace() != nil },
 		},
 		{
 			name: "a workspace handed to a successor",
 			err:  &workspace.Refusal{Arm: workspace.ArmTransferringAway, Reason: "handed over"},
-			want: func(e *agentreplv1.UpdateRemoteControlModeError) bool { return e.GetTransferringAway() != nil },
+			want: func(e *zettelv1.UpdateRemoteControlModeError) bool { return e.GetTransferringAway() != nil },
 		},
 		{
 			name: "a workspace not yet adopted",
 			err:  &workspace.Refusal{Arm: workspace.ArmNotYetAdopted, Reason: "joining"},
-			want: func(e *agentreplv1.UpdateRemoteControlModeError) bool { return e.GetNotYetAdopted() != nil },
+			want: func(e *zettelv1.UpdateRemoteControlModeError) bool { return e.GetNotYetAdopted() != nil },
 		},
 		{
 			name: "the vendor's refusal carries its detail",
 			err:  &workspace.ShimRefusal{Verb: "SetSessionRemoteControl", Arm: workspace.ArmShimVendorRefused, Detail: "disabled by policy"},
-			want: func(e *agentreplv1.UpdateRemoteControlModeError) bool {
+			want: func(e *zettelv1.UpdateRemoteControlModeError) bool {
 				return e.GetVendorRefused().GetDetail() == "disabled by policy"
 			},
 		},

@@ -12,14 +12,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
-	"agentrepl/proto/watcher/v1/watcherv1connect"
+	watcherv1 "zettel/proto/watcher/v1"
+	"zettel/proto/watcher/v1/watcherv1connect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/h2cserver"
-	"agent-repld/internal/heldlistenertest"
-	"agent-repld/internal/servicemain"
-	"agent-repld/internal/tempdirs/tempdirstest"
+	"zettel/internal/dlog"
+	"zettel/internal/h2cserver"
+	"zettel/internal/heldlistenertest"
+	"zettel/internal/servicemain"
+	"zettel/internal/tempdirs/tempdirstest"
 )
 
 // statusHandler answers GetSlackStatus with as many subscriptions as it

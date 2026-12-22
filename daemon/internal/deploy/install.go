@@ -10,16 +10,16 @@ import (
 	"strconv"
 	"strings"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 const opInstall = "daemon.deploy.install"
 
 // Live names the INSTALLED artifacts: where every process is spawned from.
 type Live struct {
-	// ModuleRoot is the agent-repl module root the daemon was deployed from.
+	// ModuleRoot is the Zettel module root the daemon was deployed from.
 	ModuleRoot string
-	// CacheBin is ~/.cache/agent-repl/bin, where launchd runs the services
+	// CacheBin is ~/.cache/zettel/bin, where launchd runs the services
 	// from.
 	CacheBin string
 	// Shim and Webapp, when set, are the bundle every spawn runs and the dist
@@ -74,7 +74,7 @@ func (l Live) WebappDist() string {
 }
 
 // DaemonBin is the installed daemon binary a successor is spawned from.
-func (l Live) DaemonBin() string { return filepath.Join(l.ModuleRoot, "daemon", "bin", "agent-repld") }
+func (l Live) DaemonBin() string { return filepath.Join(l.ModuleRoot, "daemon", "bin", "zettel") }
 
 // CacheBinPath is an installed cache-bin artifact.
 func (l Live) CacheBinPath(name string) string { return filepath.Join(l.CacheBin, name) }

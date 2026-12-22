@@ -1,18 +1,18 @@
 package feed
 
 import (
-	"agent-repld/internal/prose"
 	"fmt"
 	"strings"
+	"zettel/internal/prose"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/promptorigin"
-	"agent-repld/internal/replyquote"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
+	"zettel/internal/promptorigin"
+	"zettel/internal/replyquote"
 )
 
 // ① THE PROMPT ROWS. Two kinds, one shape of thing: what a PERSON typed, and

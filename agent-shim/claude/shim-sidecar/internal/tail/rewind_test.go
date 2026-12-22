@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // rewindTailer lays down content and restores a cursor at offset.
@@ -189,7 +189,7 @@ func TestIsUserPromptRecordClassifies(t *testing.T) {
 		{name: "compaction summary as a text block", line: `{"type":"user","isCompactSummary":true,"message":{"content":[{"type":"text","text":"a summary"}]}}`, want: false},
 		// A keep-alive prompt IS a turn start: the marker changes how the turn's
 		// records are stored, not whether a turn began.
-		{name: "keep-alive prompt", line: `{"type":"user","message":{"content":[{"type":"text","text":"<!--agent-repl:keepalive-->go on"}]}}`, want: true},
+		{name: "keep-alive prompt", line: `{"type":"user","message":{"content":[{"type":"text","text":"<!--zettel:keepalive-->go on"}]}}`, want: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

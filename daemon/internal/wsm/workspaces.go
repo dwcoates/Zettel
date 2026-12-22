@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dirpath"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
-	"agent-repld/internal/tempdirs"
-	"agentrepl/logging/logsite"
+	"zettel/internal/dirpath"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
+	"zettel/internal/tempdirs"
+	"zettel/logging/logsite"
 )
 
 // normalizeDir is the ONE spelling of a worktree directory this store keys on:
@@ -894,7 +894,7 @@ func (s *store) MarkFinished(ctx context.Context, id WorkspaceID, finish Finish)
 }
 
 // FinishDeparentingChildren is MarkFinished under ChildrenDeparent, for a
-// user's or an agent's finish (agentrepl.v1.FinishWorkspaceDelivered
+// user's or an agent's finish (zettel.v1.FinishWorkspaceDelivered
 // .deparent_children): in ONE TRANSACTION the workspace is finished and every
 // member of its open child frontier is filed in its repository's own space
 // with no parent (deparentOpenChildren). A workspace landing into it keeps

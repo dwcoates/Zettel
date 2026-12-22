@@ -1,7 +1,7 @@
 # Held-ingress prompts drawn in the feed
 
 A prompt sent while no daemon answered is written to the held-prompt ingress
-(`$AGENT_REPL_STATE_DIR/held-prompts/`) and drawn nowhere in the webapp feed
+(`$ZETTEL_STATE_DIR/held-prompts/`) and drawn nowhere in the webapp feed
 until a daemon accepts it into its queue. On 2026-10-20 in workspace
 `cee-transport-agnostic` the user sent "what's dmitry's comment" during a
 daemon outage, saw no prompt in the feed, sent it again, and both copies were

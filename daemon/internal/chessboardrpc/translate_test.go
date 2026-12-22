@@ -3,9 +3,9 @@ package chessboardrpc
 import (
 	"testing"
 
-	chessboardv1 "agentrepl/proto/chessboard/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	chessboardv1 "zettel/proto/chessboard/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 var testSession = Session{ID: "agent-a", GameID: "g-1"}

@@ -48,17 +48,17 @@ import { reportClientFailure } from "../rpc/link.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";
 import { callUnary } from "../rpc/unary.js";
 import { DEFAULT_BACKOFF_INITIAL_MS, DEFAULT_BACKOFF_MAX_MS, watchStream, type StreamHandle } from "../rpc/streams.js";
-import type { AgentReplClient } from "../rpc/client.js";
+import type { ZettelClient } from "../rpc/client.js";
 import {
   OpenFeedResponseSchema,
   type OpenFeedResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_feed_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
 import {
   WatchFeedResponseSchema,
   type WatchFeedResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_feed_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
 import type { FeedId, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { FeedWatchToken } from "../../../proto/gen/ts/agentrepl/v1/feed_token_pb";
+import type { FeedWatchToken } from "../../../proto/gen/ts/zettel/v1/feed_token_pb";
 import type { AppContext } from "../rpc/context.js";
 import { buildOpenFeedRequest, buildWatchFeedRequest } from "./requests.js";
 import {
@@ -675,7 +675,7 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
     });
 
     async function* tail(
-      client: AgentReplClient,
+      client: ZettelClient,
       signal: AbortSignal,
     ): AsyncGenerator<WatchFeedResponse> {
       const token = pending ?? (await reopen(signal));

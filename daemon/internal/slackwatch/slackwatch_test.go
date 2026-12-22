@@ -14,14 +14,14 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gnsclient"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/watcherhost"
-	"agent-repld/internal/watcherstore"
-	"agent-repld/internal/watchkeys"
+	"zettel/internal/dlog"
+	"zettel/internal/gnsclient"
+	"zettel/internal/ids"
+	"zettel/internal/watcherhost"
+	"zettel/internal/watcherstore"
+	"zettel/internal/watchkeys"
 )
 
 func TestNewRefusesAMissingCollaborator(t *testing.T) {
@@ -112,7 +112,7 @@ func TestPostBlocksCarryTheBannerAndTheNonceFooter(t *testing.T) {
 	got := string(postBlocks("follower", "n1", ":memo: hi\n"))
 
 	// Assert
-	for _, want := range []string{`"type":"context"`, "`follower`", `:memo: hi\n\n_via agent-repl · ` + "`follower`" + ` · ref n1_`} {
+	for _, want := range []string{`"type":"context"`, "`follower`", `:memo: hi\n\n_via zettel · ` + "`follower`" + ` · ref n1_`} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("blocks %s lack %q", got, want)
 		}
@@ -1194,7 +1194,7 @@ func TestAnIntakeThatCannotBeCreatedIsRecordedAndNotFiredAgain(t *testing.T) {
 func TestForkCommand(t *testing.T) {
 	p2 := watchkeys.PriorityP2
 	const link = "https://x.slack.com/archives/C1/p1"
-	base := "agent-repld workspace create -repository here -relationship peer -lands-into main -origin-master -context fork -fork here -name <NAME> -prompt <PRESCRIPTION>"
+	base := "zettel workspace create -repository here -relationship peer -lands-into main -origin-master -context fork -fork here -name <NAME> -prompt <PRESCRIPTION>"
 	tests := []struct {
 		name string
 		b    watcherstore.SlackReactionBinding

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/clock"
-	"agent-repld/internal/clock/clocktest"
+	"zettel/internal/clock"
+	"zettel/internal/clock/clocktest"
 )
 
 // repeatKey keys the value a test hands Repeat through its context.

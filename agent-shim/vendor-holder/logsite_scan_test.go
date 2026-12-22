@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"agentrepl/logging/logsite/scan"
+	"zettel/logging/logsite/scan"
 )
 
 // logCalls are recordlog.Logger's call shapes: a level method's template
@@ -17,7 +17,7 @@ var logCalls = scan.Calls(3, 1, 2, "Debug", "Info", "Warn", "Error")
 // (logging-contract.md "Log sites").
 func TestEveryLogSiteIsSound(t *testing.T) {
 	// Arrange
-	spec := scan.Spec{Runtime: runtimeName, Module: "agentrepl/vendor-holder", Root: ".", Calls: logCalls}
+	spec := scan.Spec{Runtime: runtimeName, Module: "zettel/vendor-holder", Root: ".", Calls: logCalls}
 
 	// Act and Assert
 	scan.Require(t, spec)

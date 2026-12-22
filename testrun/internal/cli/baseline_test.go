@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/testrun/internal/cover"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/suites"
+	"zettel/testrun/internal/cover"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/suites"
 )
 
 func plannedForBaseline() []suites.Units {

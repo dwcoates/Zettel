@@ -6,9 +6,9 @@ import (
 	"io/fs"
 	"testing"
 
-	"agent-repld/internal/account"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/internal/account"
+	"zettel/internal/dlog"
+	"zettel/internal/wsm"
 )
 
 // fixture is a registry of workspaces, each with a session and a sidecar dir,

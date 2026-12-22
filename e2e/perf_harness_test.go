@@ -5,7 +5,7 @@
 // THIS FILE IS COMPILED ONLY UNDER `-tags perf`. The functional suite's binary
 // does not contain a byte of it, so `make test` is unchanged by construction
 // rather than by a runtime branch that could rot. The env gate
-// AGENT_REPL_E2E_PERF=1 sits on top of the tag for the second reader: someone
+// ZETTEL_E2E_PERF=1 sits on top of the tag for the second reader: someone
 // who builds with the tag by hand (an IDE, a `go test -tags perf ./...` sweep)
 // gets a loud skip naming the Makefile target instead of a latency measurement
 // taken under whatever load that invocation happened to run at.
@@ -29,12 +29,12 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/e2e/kit/stack"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	"zettel/e2e/kit/stack"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/integration/grantedclock"
+	"zettel/integration/grantedclock"
 )
 
 // ===========================================================================
@@ -43,7 +43,7 @@ import (
 
 // PerfEnabledEnv gates the phase. The Makefile's `perf` target sets it; a
 // hand-rolled `-tags perf` run does not, and is skipped loudly.
-const PerfEnabledEnv = "AGENT_REPL_E2E_PERF"
+const PerfEnabledEnv = "ZETTEL_E2E_PERF"
 
 // PerfBaselineEnv selects what this run does with the committed baselines.
 //
@@ -61,7 +61,7 @@ const PerfEnabledEnv = "AGENT_REPL_E2E_PERF"
 //	            fail hard on every run; it is only the drift check that waits
 //	            on a calibration guard strong enough to tell a loaded box from
 //	            a slow one (finding 13).
-const PerfBaselineEnv = "AGENT_REPL_E2E_PERF_BASELINE"
+const PerfBaselineEnv = "ZETTEL_E2E_PERF_BASELINE"
 
 // PerfSamples is N for every assertion in this phase. §B fixes it at 20 and
 // §D1 makes a short sample a FAILURE rather than a percentile over fewer.
@@ -492,7 +492,7 @@ func msOf(d time.Duration) float64 { return float64(d) / float64(time.Millisecon
 // PerfTipEnv names the commit a baseline run measures. The caller states it
 // (e2e/Makefile's perf-baseline target); the suite never runs git itself
 // (AGENTS.md, "Tests NEVER run real git or a real vendor").
-const PerfTipEnv = "AGENT_REPL_E2E_PERF_TIP"
+const PerfTipEnv = "ZETTEL_E2E_PERF_TIP"
 
 // perfTip answers the commit a baseline is being written at, from PerfTipEnv.
 // A baseline with no commit to name is refused, never labelled "unknown".
@@ -628,7 +628,7 @@ func perfLoopbackProbe(t *testing.T, w *stack.World) time.Duration {
 	samples := make([]time.Duration, 0, PerfCalibrationLoopbackProbes)
 	for i := 0; i < PerfCalibrationLoopbackProbes; i++ {
 		start := time.Now()
-		if _, err := w.Client().DaemonHealth(ctx, connect.NewRequest(&agentreplv1.DaemonHealthRequest{})); err != nil {
+		if _, err := w.Client().DaemonHealth(ctx, connect.NewRequest(&zettelv1.DaemonHealthRequest{})); err != nil {
 			t.Fatalf("perf calibration: DaemonHealth probe %d: %v", i, err)
 		}
 		samples = append(samples, time.Since(start))

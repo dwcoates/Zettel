@@ -560,7 +560,7 @@ unchanged.
     - Workspace-scoped Warn and Error records produce `daemon_warning` and
       `daemon_error`.
       - These must be copied to the footer at one place in
-        `agent-repld.internal.dlog`, where workspace loggers emit, and never
+        `zettel.internal.dlog`, where workspace loggers emit, and never
         per call site.
       - The same rule is how faults reach the footer through
         `health.ObserveFaults`.
@@ -738,7 +738,7 @@ unchanged.
     `OnSubmission`).
 - **Owner requests of 2026-09-30, landed with it** (webapp and Lisp, no wire
   change):
-  - The composer is 20% shorter (`agent-repl-input-height-fraction` 0.184).
+  - The composer is 20% shorter (`zettel-workspace-input-height-fraction` 0.184).
   - The compaction boundary's "▸ summary" toggle is twice as large and white.
   - Expanding any feed item centers its row in the feed (`itemExpanded`).
     - This supersedes the 2026-09-23 rule that an expansion never moves the

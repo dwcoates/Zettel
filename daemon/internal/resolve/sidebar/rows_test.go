@@ -1,23 +1,23 @@
 package sidebar_test
 
 import (
-	"agentrepl/protohelpers/rosterwalk"
 	"sync"
 	"testing"
 	"time"
+	"zettel/protohelpers/rosterwalk"
 
 	"google.golang.org/protobuf/proto"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/nameprefix"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/resolve/nameprefix"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/shimclient"
+	"zettel/internal/wsm"
 )
 
 func TestRowNamesItsRepository(t *testing.T) {

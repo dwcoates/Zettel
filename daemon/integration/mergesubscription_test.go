@@ -7,16 +7,16 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 )
 
 // subscribeEvery subscribes WS's agent to every repository's merge queue.
-func subscribeEvery(t *testing.T, d *harness.Daemon, ws *workspacev1.WorkspaceRef) *agentreplv1.SubscribeMergeQueueResponse {
+func subscribeEvery(t *testing.T, d *harness.Daemon, ws *workspacev1.WorkspaceRef) *zettelv1.SubscribeMergeQueueResponse {
 	t.Helper()
-	resp, err := d.Client().SubscribeMergeQueue(d.Ctx(), connect.NewRequest(&agentreplv1.SubscribeMergeQueueRequest{Subscriber: ws}))
+	resp, err := d.Client().SubscribeMergeQueue(d.Ctx(), connect.NewRequest(&zettelv1.SubscribeMergeQueueRequest{Subscriber: ws}))
 	if err != nil {
 		t.Fatalf("SubscribeMergeQueue = error %v", err)
 	}
@@ -24,9 +24,9 @@ func subscribeEvery(t *testing.T, d *harness.Daemon, ws *workspacev1.WorkspaceRe
 }
 
 // unsubscribeEvery ends WS's every-repository subscription.
-func unsubscribeEvery(t *testing.T, d *harness.Daemon, ws *workspacev1.WorkspaceRef) *agentreplv1.UnsubscribeMergeQueueResponse {
+func unsubscribeEvery(t *testing.T, d *harness.Daemon, ws *workspacev1.WorkspaceRef) *zettelv1.UnsubscribeMergeQueueResponse {
 	t.Helper()
-	resp, err := d.Client().UnsubscribeMergeQueue(d.Ctx(), connect.NewRequest(&agentreplv1.UnsubscribeMergeQueueRequest{Subscriber: ws}))
+	resp, err := d.Client().UnsubscribeMergeQueue(d.Ctx(), connect.NewRequest(&zettelv1.UnsubscribeMergeQueueRequest{Subscriber: ws}))
 	if err != nil {
 		t.Fatalf("UnsubscribeMergeQueue = error %v", err)
 	}

@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // The operation names every record in this package carries.
@@ -40,8 +40,8 @@ type reporter struct {
 // returns is one it cannot turn into a report at all, and even then the
 // liveness self-check turns a failing state client into an unhealthy answer
 // rather than an rpc failure.
-func (r *reporter) Daemon(ctx context.Context) (*agentreplv1.DaemonHealthResponse, error) {
-	identity := &agentreplv1.DaemonIdentity{
+func (r *reporter) Daemon(ctx context.Context) (*zettelv1.DaemonHealthResponse, error) {
+	identity := &zettelv1.DaemonIdentity{
 		InstanceId: string(r.instance),
 		Pid:        int64(r.pid),
 		BuildSha:   r.buildSHA,
@@ -49,7 +49,7 @@ func (r *reporter) Daemon(ctx context.Context) (*agentreplv1.DaemonHealthRespons
 	log := r.log.Global().With(dlog.Context{
 		"instance": string(r.instance), "pid": r.pid, "build_sha": r.buildSHA,
 	})
-	var faults []*agentreplv1.DaemonFault
+	var faults []*zettelv1.DaemonFault
 
 	// The liveness self-check: the daemon's own state client must answer. A
 	// state client that will not read is the one fault the daemon can always
@@ -90,10 +90,10 @@ func (r *reporter) Daemon(ctx context.Context) (*agentreplv1.DaemonHealthRespons
 		return unhealthyDaemon(identity, faults), nil
 	}
 	log.Debug(opDaemon, "daemon is healthy", dlog.Context{"faults": 0})
-	return &agentreplv1.DaemonHealthResponse{
-		Result: &agentreplv1.DaemonHealthResponse_Success{
-			Success: &agentreplv1.DaemonHealthSuccess{
-				Health:   &agentreplv1.DaemonHealthSuccess_Healthy{Healthy: &agentreplv1.DaemonHealthy{}},
+	return &zettelv1.DaemonHealthResponse{
+		Result: &zettelv1.DaemonHealthResponse_Success{
+			Success: &zettelv1.DaemonHealthSuccess{
+				Health:   &zettelv1.DaemonHealthSuccess_Healthy{Healthy: &zettelv1.DaemonHealthy{}},
 				Identity: identity,
 			},
 		},
@@ -103,7 +103,7 @@ func (r *reporter) Daemon(ctx context.Context) (*agentreplv1.DaemonHealthRespons
 // Session answers SessionHealth for one workspace. An unhealthy or absent
 // session ANSWERS; only an UNKNOWN WORKSPACE is an error, because there is
 // nothing to report health about.
-func (r *reporter) Session(ctx context.Context, ws ids.WorkspaceID) (*agentreplv1.SessionHealthResponse, error) {
+func (r *reporter) Session(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.SessionHealthResponse, error) {
 	log := r.log.Global().With(dlog.Context{"workspace": string(ws)})
 
 	record, err := r.db.Workspace(ctx, ws)
@@ -119,7 +119,7 @@ func (r *reporter) Session(ctx context.Context, ws ids.WorkspaceID) (*agentreplv
 	// where the answer is WRITTEN.
 	wsLog := r.log.WorkspaceOrCentral(record.Dir)
 
-	var faults []*agentreplv1.SessionFault
+	var faults []*zettelv1.SessionFault
 
 	// THE RECORDED FAULTS ARE READ FIRST, because they OUTRANK the liveness
 	// probe's own observation. The probe answers two booleans and can neither
@@ -173,10 +173,10 @@ func (r *reporter) Session(ctx context.Context, ws ids.WorkspaceID) (*agentreplv
 		return unhealthySession(faults), nil
 	}
 	wsLog.Debug(opSession, "the session is healthy", dlog.Context{"faults": 0})
-	return &agentreplv1.SessionHealthResponse{
-		Result: &agentreplv1.SessionHealthResponse_Success{
-			Success: &agentreplv1.SessionHealthSuccess{
-				Health: &agentreplv1.SessionHealthSuccess_Healthy{Healthy: &agentreplv1.SessionHealthy{}},
+	return &zettelv1.SessionHealthResponse{
+		Result: &zettelv1.SessionHealthResponse_Success{
+			Success: &zettelv1.SessionHealthSuccess{
+				Health: &zettelv1.SessionHealthSuccess_Healthy{Healthy: &zettelv1.SessionHealthy{}},
 			},
 		},
 	}, nil
@@ -222,7 +222,7 @@ func (r *reporter) OpenFault(ctx context.Context, f wsm.Fault) (ids.FaultID, err
 	log = r.openedFaultLog(ctx, f, log)
 	fields := dlog.Context{"fault": string(id), "kind": f.Kind, "detail": f.Detail}
 	if EnvironmentKind(f.Kind) {
-		log.Info(opOpenFault, "fault opened: this machine's environment, not agent-repl, is what failed", fields)
+		log.Info(opOpenFault, "fault opened: this machine's environment, not zettel, is what failed", fields)
 	} else {
 		log.Warn(opOpenFault, "fault opened", fields)
 	}
@@ -249,7 +249,7 @@ func (r *reporter) openedFaultLog(ctx context.Context, f wsm.Fault, global dlog.
 }
 
 // EnvironmentKind reports a fault kind that records THIS MACHINE'S
-// ENVIRONMENT rather than anything agent-repl or the vendor did wrong: an
+// ENVIRONMENT rather than anything Zettel or the vendor did wrong: an
 // unreachable network. It is stated loudly where the user reads it (the
 // footer's and the roster's network_fault) and recorded at INFO, because
 // nothing in the system failed and nobody reading the logs has anything to fix.
@@ -306,7 +306,7 @@ func callerCancelled(ctx context.Context, err error) bool {
 // notes at DEBUG that the wire has no arm to carry it. It is DEBUG because the
 // fault is already recorded, once, by the layer that opened it; a second voice
 // beside every render would say nothing new and would say it on every poll.
-func appendSessionFault(log dlog.Logger, faults []*agentreplv1.SessionFault, f wsm.Fault) []*agentreplv1.SessionFault {
+func appendSessionFault(log dlog.Logger, faults []*zettelv1.SessionFault, f wsm.Fault) []*zettelv1.SessionFault {
 	rendered, ok := sessionFault(f)
 	if !ok {
 		log.Debug(opSession, "a standing fault has no SessionFault arm; it is withheld from the answer",
@@ -316,12 +316,12 @@ func appendSessionFault(log dlog.Logger, faults []*agentreplv1.SessionFault, f w
 	return append(faults, rendered)
 }
 
-func unhealthyDaemon(identity *agentreplv1.DaemonIdentity, faults []*agentreplv1.DaemonFault) *agentreplv1.DaemonHealthResponse {
-	return &agentreplv1.DaemonHealthResponse{
-		Result: &agentreplv1.DaemonHealthResponse_Success{
-			Success: &agentreplv1.DaemonHealthSuccess{
-				Health: &agentreplv1.DaemonHealthSuccess_Unhealthy{
-					Unhealthy: &agentreplv1.DaemonUnhealthy{Faults: faults},
+func unhealthyDaemon(identity *zettelv1.DaemonIdentity, faults []*zettelv1.DaemonFault) *zettelv1.DaemonHealthResponse {
+	return &zettelv1.DaemonHealthResponse{
+		Result: &zettelv1.DaemonHealthResponse_Success{
+			Success: &zettelv1.DaemonHealthSuccess{
+				Health: &zettelv1.DaemonHealthSuccess_Unhealthy{
+					Unhealthy: &zettelv1.DaemonUnhealthy{Faults: faults},
 				},
 				Identity: identity,
 			},
@@ -329,12 +329,12 @@ func unhealthyDaemon(identity *agentreplv1.DaemonIdentity, faults []*agentreplv1
 	}
 }
 
-func unhealthySession(faults []*agentreplv1.SessionFault) *agentreplv1.SessionHealthResponse {
-	return &agentreplv1.SessionHealthResponse{
-		Result: &agentreplv1.SessionHealthResponse_Success{
-			Success: &agentreplv1.SessionHealthSuccess{
-				Health: &agentreplv1.SessionHealthSuccess_Unhealthy{
-					Unhealthy: &agentreplv1.SessionUnhealthy{Faults: faults},
+func unhealthySession(faults []*zettelv1.SessionFault) *zettelv1.SessionHealthResponse {
+	return &zettelv1.SessionHealthResponse{
+		Result: &zettelv1.SessionHealthResponse_Success{
+			Success: &zettelv1.SessionHealthSuccess{
+				Health: &zettelv1.SessionHealthSuccess_Unhealthy{
+					Unhealthy: &zettelv1.SessionUnhealthy{Faults: faults},
 				},
 			},
 		},

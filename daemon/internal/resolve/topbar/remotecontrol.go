@@ -1,10 +1,10 @@
 package topbar
 
 import (
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 // THE REMOTE-CONTROL CHIP IS A WORKSPACE FACT, never a session one: the mode

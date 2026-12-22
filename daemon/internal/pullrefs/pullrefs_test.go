@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/usersetup"
+	"zettel/internal/usersetup"
 )
 
 var work = Target{Owner: "ChessCom", Repo: "explanation-engine"}

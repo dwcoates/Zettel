@@ -8,10 +8,10 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/commandcatalog/catalogtest"
+	"zettel/internal/commandcatalog/catalogtest"
 )
 
 // TestListSlashCommandsAnswersTheStandingCatalog pins that the composer is
@@ -23,7 +23,7 @@ func TestListSlashCommandsAnswersTheStandingCatalog(t *testing.T) {
 	h.SlashCommands.OnCommandCatalog(testWorkspaceID, stated)
 
 	// Act.
-	resp, err := h.Client.ListSlashCommands(context.Background(), connect.NewRequest(&agentreplv1.ListSlashCommandsRequest{
+	resp, err := h.Client.ListSlashCommands(context.Background(), connect.NewRequest(&zettelv1.ListSlashCommandsRequest{
 		Workspace: ref(),
 	}))
 
@@ -47,7 +47,7 @@ func TestListSlashCommandsAnswersUnstatedBeforeAnyStatement(t *testing.T) {
 	})
 
 	// Act.
-	resp, err := h.Client.ListSlashCommands(context.Background(), connect.NewRequest(&agentreplv1.ListSlashCommandsRequest{
+	resp, err := h.Client.ListSlashCommands(context.Background(), connect.NewRequest(&zettelv1.ListSlashCommandsRequest{
 		Workspace: ref(),
 	}))
 
@@ -78,7 +78,7 @@ func TestListSlashCommandsRefusesAnUnknownWorkspace(t *testing.T) {
 	h.SlashCommands.OnCommandCatalog(testWorkspaceID, catalogtest.Named("compact"))
 
 	// Act.
-	resp, err := h.Client.ListSlashCommands(context.Background(), connect.NewRequest(&agentreplv1.ListSlashCommandsRequest{
+	resp, err := h.Client.ListSlashCommands(context.Background(), connect.NewRequest(&zettelv1.ListSlashCommandsRequest{
 		Workspace: &workspacev1.WorkspaceRef{Id: "ws-forgotten", Dir: testWorkspaceDir},
 	}))
 
@@ -98,7 +98,7 @@ func TestListSlashCommandsRefusesAMissingWorkspace(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	_, err := h.Client.ListSlashCommands(context.Background(), connect.NewRequest(&agentreplv1.ListSlashCommandsRequest{}))
+	_, err := h.Client.ListSlashCommands(context.Background(), connect.NewRequest(&zettelv1.ListSlashCommandsRequest{}))
 
 	// Assert.
 	if code := connectCode(t, err); code != connect.CodeInvalidArgument {

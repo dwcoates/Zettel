@@ -29,7 +29,7 @@ was offered the immediate rollback (`interrupt-rollback-picker.md`).
 
 ## Landed changes
 
-### 1. `agentrepl.v1.InterruptTurn.roll_back_unanswered` (opt-in)
+### 1. `zettel.v1.InterruptTurn.roll_back_unanswered` (opt-in)
 
 - WHAT: an optional empty presence message on the turn target.
 - WHY OPT-IN rather than every turn stop: the rolled-back prompt's words go
@@ -47,19 +47,19 @@ was offered the immediate rollback (`interrupt-rollback-picker.md`).
 - Files are always kept. Held prompts queued after the prompt are dropped, as
   the existing second-press immediate rollback already drops them.
 
-### 2. `agentrepl.v1.InterruptSuccess.rolled_back_unanswered`
+### 2. `zettel.v1.InterruptSuccess.rolled_back_unanswered`
 
 - WHAT: a new outcome arm carrying `conversation.v1.UserSaid prompt`, the
-  same words `agentrepl.v1.RollBackSuccess.prompt` carries.
+  same words `zettel.v1.RollBackSuccess.prompt` carries.
 - WHY its own message rather than embedding `RollBackSuccess`: files are never
   restored on this path, so `files_restored` would be a field that can never
   be set here.
 - Emacs handles it exactly like a RollBack success: composer to history, then
-  filled with the prompt (`agent-repl.lisp.input.agent-repl--input-rollback-done()`).
+  filled with the prompt (`zettel.lisp.input.zettel-workspace--input-rollback-done()`).
 
-### 3. `agentrepl.v1.InterruptedTurn.not_rolled_back`
+### 3. `zettel.v1.InterruptedTurn.not_rolled_back`
 
-- WHAT: optional, carrying `agentrepl.v1.RollBackError cause`.
+- WHAT: optional, carrying `zettel.v1.RollBackError cause`.
 - WHY: the shim refuses some cuts on a prompt with nothing after it (the
   vendor not holding the prompt's record yet, or a prompt the feed never drew
   after it). The stop is still what the user asked for, so the turn is

@@ -41,7 +41,7 @@ type Holder struct {
 	// Pid is the holding run's process id.
 	Pid int
 	// Workspace is the name of the workspace whose run holds the seat, empty
-	// for a run started outside agent-repl.
+	// for a run started outside Zettel.
 	Workspace string
 	// Rank is the holder's rank (zero is the best).
 	Rank int

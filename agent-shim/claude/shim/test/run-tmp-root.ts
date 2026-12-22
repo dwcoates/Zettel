@@ -32,7 +32,7 @@ import { join } from "node:path";
 export const RUN_TMP_PARENT = "/tmp";
 
 /** Set to the root while a run holds it, so a test can check it is inside one. */
-export const RUN_TMP_ROOT_ENV = "AGENT_REPL_VITEST_TMP_ROOT";
+export const RUN_TMP_ROOT_ENV = "ZETTEL_VITEST_TMP_ROOT";
 
 /**
  * Make the run's root and point `TMPDIR` at it. Returns the teardown, which

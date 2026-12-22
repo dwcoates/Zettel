@@ -1,7 +1,6 @@
 package workspace
 
 import (
-	"agent-repld/internal/clock"
 	"context"
 	"errors"
 	"fmt"
@@ -14,33 +13,34 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zettel/internal/clock"
 
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/account"
-	"agent-repld/internal/bringup"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/headless"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/lifecycle/remote"
-	"agent-repld/internal/opentabs"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/resolve/topbar"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/restarttiming/restarttimingtest"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/shimsocket"
-	"agent-repld/internal/wsm"
+	"zettel/internal/account"
+	"zettel/internal/bringup"
+	"zettel/internal/dlog"
+	"zettel/internal/headless"
+	"zettel/internal/health"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/lifecycle/remote"
+	"zettel/internal/opentabs"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/resolve/topbar"
+	"zettel/internal/restarttiming"
+	"zettel/internal/restarttiming/restarttimingtest"
+	"zettel/internal/sessionlock"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/shimclient"
+	"zettel/internal/shimlife"
+	"zettel/internal/shimsocket"
+	"zettel/internal/wsm"
 )
 
 // fakeClient is a shimclient.Client whose StartSession answer the test
@@ -734,7 +734,7 @@ const fixtureInstance = ids.InstanceID("fleet-fixture-instance")
 // paidGate is one answer the fleet gave a cold gate through AnswerColdGate.
 type paidGate struct {
 	ws     ids.WorkspaceID
-	answer *agentreplv1.AnswerColdGateRequest
+	answer *zettelv1.AnswerColdGateRequest
 }
 
 // fleetFixture is one arranged Fleet plus the fakes behind it.
@@ -1047,7 +1047,7 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 		Standing: func(context.Context, ids.WorkspaceID) (Standing, error) {
 			return f.standing, f.standingErr
 		},
-		AnswerColdGate: func(_ context.Context, ws ids.WorkspaceID, answer *agentreplv1.AnswerColdGateRequest) error {
+		AnswerColdGate: func(_ context.Context, ws ids.WorkspaceID, answer *zettelv1.AnswerColdGateRequest) error {
 			f.paid <- paidGate{ws: ws, answer: answer}
 			return f.payErr
 		},
@@ -1348,7 +1348,7 @@ func TestNewFleetRefusesMissingCollaborators(t *testing.T) {
 				ChatSystemPrompt: func() (string, error) { return "", nil },
 				NetworkChanged:   func() <-chan struct{} { return nil },
 				Standing:         func(context.Context, ids.WorkspaceID) (Standing, error) { return 0, nil },
-				AnswerColdGate:   func(context.Context, ids.WorkspaceID, *agentreplv1.AnswerColdGateRequest) error { return nil },
+				AnswerColdGate:   func(context.Context, ids.WorkspaceID, *zettelv1.AnswerColdGateRequest) error { return nil },
 			},
 		},
 		{
@@ -1363,7 +1363,7 @@ func TestNewFleetRefusesMissingCollaborators(t *testing.T) {
 				ChatSystemPrompt: func() (string, error) { return "", nil },
 				NetworkChanged:   func() <-chan struct{} { return nil },
 				Standing:         func(context.Context, ids.WorkspaceID) (Standing, error) { return 0, nil },
-				AnswerColdGate:   func(context.Context, ids.WorkspaceID, *agentreplv1.AnswerColdGateRequest) error { return nil },
+				AnswerColdGate:   func(context.Context, ids.WorkspaceID, *zettelv1.AnswerColdGateRequest) error { return nil },
 				Network:          newFakeNetwork(),
 			},
 		},
@@ -2130,7 +2130,7 @@ func TestStartSurfacesAnUnknownWorkspace(t *testing.T) {
 // TestMain keeps the vendor guard on for every test in this package, which is
 // the standing rule: no test ever calls the vendor.
 func TestMain(m *testing.M) {
-	os.Setenv("AGENT_REPL_FORBID_VENDOR_CALLS", "1")
+	os.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
 	os.Exit(m.Run())
 }
 
@@ -2901,12 +2901,12 @@ func liveHostSessionID(t *testing.T, fleet *Fleet, ws ids.WorkspaceID) string {
 	return session.hostSessionID
 }
 
-// sessionStamps returns the agent_repl_session_id of every captured record
+// sessionStamps returns the zettel_session_id of every captured record
 // that carries one.
 func sessionStamps(records []dlog.Record) []string {
 	var out []string
 	for _, r := range records {
-		if id, ok := r.Context[dlog.KeyAgentReplSessionID].(string); ok {
+		if id, ok := r.Context[dlog.KeyZettelSessionID].(string); ok {
 			out = append(out, id)
 		}
 	}
@@ -2928,11 +2928,11 @@ func TestStartStampsTheSessionIdentityOnTheWorkspaceRecords(t *testing.T) {
 	want := liveHostSessionID(t, f.fleet, ws.ID)
 	stamps := sessionStamps(f.log.logger.Records())
 	if len(stamps) == 0 {
-		t.Fatalf("no record carried %s; records = %+v", dlog.KeyAgentReplSessionID, f.log.logger.Records())
+		t.Fatalf("no record carried %s; records = %+v", dlog.KeyZettelSessionID, f.log.logger.Records())
 	}
 	for _, got := range stamps {
 		if got != want {
-			t.Fatalf("%s = %q, want the session's host identity %q", dlog.KeyAgentReplSessionID, got, want)
+			t.Fatalf("%s = %q, want the session's host identity %q", dlog.KeyZettelSessionID, got, want)
 		}
 	}
 }
@@ -2954,7 +2954,7 @@ func TestStartStampsNothingBeforeTheIdentityIsDecided(t *testing.T) {
 
 	// Assert.
 	if stamps := sessionStamps(f.log.logger.Records()); len(stamps) != 0 {
-		t.Fatalf("%s stamped %v on a start that never minted one", dlog.KeyAgentReplSessionID, stamps)
+		t.Fatalf("%s stamped %v on a start that never minted one", dlog.KeyZettelSessionID, stamps)
 	}
 }
 
@@ -3041,7 +3041,7 @@ func TestStartRestampsTheRotatedIdentityOnAFreshRestart(t *testing.T) {
 	}
 	for _, got := range sessionStamps(f.log.logger.Records()[before:]) {
 		if got != second {
-			t.Fatalf("%s = %q after the restart, want the rotated identity %q", dlog.KeyAgentReplSessionID, got, second)
+			t.Fatalf("%s = %q after the restart, want the rotated identity %q", dlog.KeyZettelSessionID, got, second)
 		}
 	}
 }

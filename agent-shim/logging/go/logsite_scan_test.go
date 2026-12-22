@@ -3,7 +3,7 @@ package logging
 import (
 	"testing"
 
-	"agentrepl/logging/logsite/scan"
+	"zettel/logging/logsite/scan"
 )
 
 // logCalls are recordlog.Logger's call shapes, as this module's own helpers
@@ -30,7 +30,7 @@ func TestEveryLogSiteIsSound(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			spec := scan.Spec{Runtime: tt.runtime, Module: "agentrepl/logging", Root: ".", Calls: logCalls}
+			spec := scan.Spec{Runtime: tt.runtime, Module: "zettel/logging", Root: ".", Calls: logCalls}
 
 			// Act and Assert
 			scan.Require(t, spec)

@@ -6,11 +6,11 @@ import (
 	"sync"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
 )
 
 // THE TWO ENDS OF A CROSS-SESSION MESSAGE. The sender's send and the
@@ -256,7 +256,7 @@ func TestAStoreAnswerForASessionNotYetNamedResolvesWhenItsMainAgentIsNamed(t *te
 }
 
 func TestAnEndNoRecordedSessionHoldsStaysUnresolvedUnderTheSendersName(t *testing.T) {
-	// Arrange: a sender outside agent-repl records no send in the store.
+	// Arrange: a sender outside Zettel records no send in the store.
 	h := twoWorkspaces(t)
 	h.peerSource.ends = map[string]PeerDeliveryEnds{"m-1": {Recipient: otherMainAgent().GetValue()}}
 	h.peerReceived(otherWorkspace, "p1", "desktop-session-9f", "m-1")

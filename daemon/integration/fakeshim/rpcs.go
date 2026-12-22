@@ -1,7 +1,7 @@
 package main
 
 import (
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
 
 	"google.golang.org/protobuf/proto"
 )

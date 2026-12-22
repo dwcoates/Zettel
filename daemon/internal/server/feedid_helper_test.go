@@ -1,10 +1,10 @@
 package server
 
 import (
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
 )
 
 // feedIDFor encodes a root-feed row id for one workspace, which is how a test

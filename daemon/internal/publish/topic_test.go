@@ -1,15 +1,15 @@
 package publish_test
 
 import (
-	"agent-repld/internal/inflight"
 	"context"
 	"errors"
 	"testing"
 	"time"
+	"zettel/internal/inflight"
 
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	"agent-repld/internal/publish"
+	"zettel/internal/publish"
 )
 
 func TestLatestBeforeAnyPublish(t *testing.T) {

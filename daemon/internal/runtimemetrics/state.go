@@ -7,25 +7,25 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/wsm"
 
-	"agentrepl/logging/causelog"
-	"agentrepl/logging/metrics"
+	"zettel/logging/causelog"
+	"zettel/logging/metrics"
 
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-// The state series: what agent-repl keeps on disk and how many workspaces
+// The state series: what Zettel keeps on disk and how many workspaces
 // it holds, read when scraped.
 const (
-	LogBytesName   = "agentrepl_log_bytes"
-	LogFilesName   = "agentrepl_log_files"
-	WorkspacesName = "agentrepl_workspaces"
+	LogBytesName   = "zettel_log_bytes"
+	LogFilesName   = "zettel_log_files"
+	WorkspacesName = "zettel_workspaces"
 )
 
 // logRuntimes are the runtimes a log file's name can carry
-// (agent-repl-<id>-<runtime>-<n>.log); any other file in the logs
+// (zettel-<id>-<runtime>-<n>.log); any other file in the logs
 // directory is counted under "other".
 var logRuntimes = map[string]bool{"daemon": true, "shim": true, "webapp": true, "sidecar": true, "emacs": true}
 
@@ -69,14 +69,14 @@ type stateCollector struct {
 }
 
 // logRuntime answers the runtime a log file's name carries: a workspace
-// sink's agent-repl-<id>-<runtime>-<n>.log, or a central file named for its
+// sink's zettel-<id>-<runtime>-<n>.log, or a central file named for its
 // runtime (daemon.run.log and its rotations, daemon.stdio.log,
 // emacs.central.log and its rotations).
 func logRuntime(name string) string {
 	if central, _, ok := strings.Cut(name, "."); ok && logRuntimes[central] {
 		return central
 	}
-	rest, ok := strings.CutPrefix(name, "agent-repl-")
+	rest, ok := strings.CutPrefix(name, "zettel-")
 	if !ok {
 		return "other"
 	}
@@ -159,8 +159,8 @@ func (s *Surface) RegisterState(logsDir, dbPath string, counter WorkspaceCounter
 	}
 	c := &stateCollector{
 		logsDir: logsDir, counter: counter, log: s.log,
-		logBytes:   prometheus.NewDesc(LogBytesName, "Bytes of agent-repl's log files, by the runtime that wrote them.", []string{"runtime"}, nil),
-		logFiles:   prometheus.NewDesc(LogFilesName, "agent-repl's log files, by the runtime that wrote them.", []string{"runtime"}, nil),
+		logBytes:   prometheus.NewDesc(LogBytesName, "Bytes of zettel's log files, by the runtime that wrote them.", []string{"runtime"}, nil),
+		logFiles:   prometheus.NewDesc(LogFilesName, "zettel's log files, by the runtime that wrote them.", []string{"runtime"}, nil),
 		workspaces: prometheus.NewDesc(WorkspacesName, "Workspaces in the registry, by repository and state (open, backlogged, closed).", []string{"repository", "state"}, nil),
 	}
 	if err := s.srv.Registry().Register(c); err != nil {

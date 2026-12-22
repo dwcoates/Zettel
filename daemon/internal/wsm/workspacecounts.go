@@ -3,8 +3,8 @@ package wsm
 import (
 	"context"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
 )
 
 // The standings a workspace is counted under (WorkspaceCount.Standing): a

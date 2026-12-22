@@ -36,12 +36,12 @@
 package shimv1
 
 import (
-	v1 "agentrepl/proto/conversation/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
 )
 
 const (
@@ -702,7 +702,7 @@ const file_shim_v1_endpoint_fork_session_proto_rawDesc = "" +
 	"\x1cForkSessionParentBookUnknown\"\x1b\n" +
 	"\x19ForkSessionAlreadyStarted\"\x19\n" +
 	"\x17ForkSessionVendorFailed\"\x19\n" +
-	"\x17ForkSessionImportFailedB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"\x17ForkSessionImportFailedB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_fork_session_proto_rawDescOnce sync.Once

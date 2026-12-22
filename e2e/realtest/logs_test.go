@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	"agentrepl/logging"
+	"zettel/logging"
 )
 
 func TestEnumerateNamesEveryCanonicalWorkspaceSinkAndItsWarningsTwin(t *testing.T) {
@@ -54,7 +54,7 @@ func TestEnumerateDoesNotNameTheWorkspaceSinkTargets(t *testing.T) {
 	if err := os.MkdirAll(logs, 0o755); err != nil {
 		t.Fatalf("create %s: %v", logs, err)
 	}
-	target := filepath.Join(logs, "agent-repl-99808d49-daemon-311774699.log")
+	target := filepath.Join(logs, "zettel-99808d49-daemon-311774699.log")
 	if err := os.WriteFile(target, nil, 0o644); err != nil {
 		t.Fatalf("write %s: %v", target, err)
 	}
@@ -151,7 +151,7 @@ func TestEnumerateSeparatesTheServicesStderrFromTheirRecords(t *testing.T) {
 
 func TestEnumerateNamesTheModuleLogAndItsPreviousSibling(t *testing.T) {
 	// Arrange.
-	moduleLog := filepath.Join(t.TempDir(), "doom-agent-repl-501", "doom-agent-repl.log")
+	moduleLog := filepath.Join(t.TempDir(), "doom-zettel-501", "doom-zettel.log")
 
 	// Act.
 	sources, err := EnumerateSources(Env{ModuleLog: moduleLog})
@@ -186,7 +186,7 @@ func TestRealEnvResolvesTheModuleLogToTheDurableCentralSink(t *testing.T) {
 	if env.StateDir != "/Users/someone/.claude-emacs" {
 		t.Errorf("the state root resolved to %q", env.StateDir)
 	}
-	if env.CacheLogDir != "/Users/someone/.cache/agent-repl/log" {
+	if env.CacheLogDir != "/Users/someone/.cache/zettel/log" {
 		t.Errorf("the service log directory resolved to %q", env.CacheLogDir)
 	}
 }

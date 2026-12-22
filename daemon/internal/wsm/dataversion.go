@@ -3,7 +3,7 @@ package wsm
 import (
 	"context"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // DataVersion answers `PRAGMA data_version` on the handle's one connection.

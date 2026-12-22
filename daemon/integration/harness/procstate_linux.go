@@ -1,13 +1,13 @@
 package harness
 
 import (
-	"agent-repld/internal/procgroup"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"zettel/internal/procgroup"
 
-	"agentrepl/logging/procstat"
+	"zettel/logging/procstat"
 )
 
 // readProcessState reads pid's state from /proc (procgroup.ReadState).

@@ -7,18 +7,18 @@ import (
 	"strings"
 	"time"
 
-	newsdigestv1 "agentrepl/proto/newsdigest/v1"
+	newsdigestv1 "zettel/proto/newsdigest/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/headless"
-	store "agent-repld/internal/newsdigeststore"
-	"agent-repld/internal/prompts"
+	"zettel/internal/dlog"
+	"zettel/internal/headless"
+	store "zettel/internal/newsdigeststore"
+	"zettel/internal/prompts"
 )
 
 // "Since last week": the digest of the past week's digests, holding only the
-// items the condensing call marked as able to regress agent-repl, each told
+// items the condensing call marked as able to regress Zettel, each told
 // once (docs/protobuf-design/news-digest.md, Addendum).
 const (
 	// WeekBrief is the prompts-directory brief the week's merge call is
@@ -81,7 +81,7 @@ func (d *Digester) week(ctx context.Context, in weekInput, log dlog.Logger) (*ne
 	heading := &newsdigestv1.DigestSectionHeading{Text: weekHeading}
 	if len(all) == 0 {
 		text := quietText(windowStart, in.coversFrom, in.historySince)
-		log.Info(opWeek, "nothing in the past week could regress agent-repl", dlog.Context{"text": text})
+		log.Info(opWeek, "nothing in the past week could regress zettel", dlog.Context{"text": text})
 		return &newsdigestv1.DigestWeek{Heading: heading, Outcome: &newsdigestv1.DigestWeek_Quiet{
 			Quiet: &newsdigestv1.DigestWeekQuiet{Text: text},
 		}}, nil
@@ -98,7 +98,7 @@ func (d *Digester) week(ctx context.Context, in weekInput, log dlog.Logger) (*ne
 			Item: r.item, Reason: &newsdigestv1.DigestRiskReason{Text: r.reason},
 		})
 	}
-	log.Info(opWeek, "the past week holds news that could regress agent-repl", dlog.Context{
+	log.Info(opWeek, "the past week holds news that could regress zettel", dlog.Context{
 		"marked": len(all), "kept": len(kept), "items": len(merged), "merge_call": mergeCall,
 	})
 	return &newsdigestv1.DigestWeek{Heading: heading, Outcome: &newsdigestv1.DigestWeek_Risks{Risks: risks}}, nil
@@ -125,9 +125,9 @@ func quietText(windowStart, coversFrom, historySince time.Time) string {
 		began = coversFrom
 	}
 	if began.After(windowStart) {
-		return "Nothing since " + began.Local().Format("Jan 2") + " could regress agent-repl."
+		return "Nothing since " + began.Local().Format("Jan 2") + " could regress zettel."
 	}
-	return "Nothing since last week could regress agent-repl."
+	return "Nothing since last week could regress zettel."
 }
 
 // keptHistory is what the run keeps of its digest's items: every item in the

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shimsocket"
+	"zettel/internal/ids"
+	"zettel/internal/shimsocket"
 )
 
 // boundClock is a Clock whose bound elapses only when the test fires it.

@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"sync"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // THE BUBBLE RENDERS THE MERGE'S VIEW (owner ruling, 2026-11-16). Whether a
@@ -161,7 +161,7 @@ func renderTab(tab *frontendv1.FeedMergeTab, hold bubbleHold) *frontendv1.FeedMe
 // ENTRY's merge. A queue's hold stops a merge's own steps but never a turn:
 // a merge out of line runs its repair turn whatever its queue does, and a
 // pause leaves the turn of the step a merge stands on running until it ends
-// (agentrepl.v1.UpdateMergeQueuePause.hard). A merge whose workspace runs a
+// (zettel.v1.UpdateMergeQueuePause.hard). A merge whose workspace runs a
 // turn is therefore not held by its queue; only its own suspension holds it.
 // It is the one answer the roster's stages and the bubble both draw by.
 func (o *orchestrator) heldByQueue(queueHeld bool, entry wsm.MergeQueueEntry) bool {

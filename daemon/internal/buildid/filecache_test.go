@@ -9,7 +9,7 @@ import (
 
 func writeBinary(t *testing.T, dir, body string) string {
 	t.Helper()
-	p := filepath.Join(dir, "agent-repld")
+	p := filepath.Join(dir, "zettel")
 	if err := os.WriteFile(p, []byte(body), 0o755); err != nil {
 		t.Fatalf("write %s: %v", p, err)
 	}

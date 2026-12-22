@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // composerMentionsDDL is the layout-151 addition: the commands and workspaces

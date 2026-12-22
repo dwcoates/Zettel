@@ -1,6 +1,6 @@
 # Merge-queue move: a waiting merge put at any place in one call
 
-The owner asked (2026-11-20) for one `agent-repld merge-queue move MERGE|here
+The owner asked (2026-11-20) for one `zettel merge-queue move MERGE|here
 -placement front|back|behind=MERGE|index=N` verb. Until now an agent could only
 move a waiting merge one place per call (`move-up`, `move-down`), so putting a
 merge at the head of a long line took dozens of calls, and the commandeering
@@ -18,7 +18,7 @@ Design mode: autonomous.
   orchestrator's reorder, the server arm, the CLI verb, and the skill text.
 - No frontend component: the sidebar's drag keeps `move_to`.
 - Systems: the protobuf contract, the daemon (wsm store, merge orchestrator,
-  server, `agent-repld` CLI). The webapp and the editor lisp send no move of
+  server, `zettel` CLI). The webapp and the editor lisp send no move of
   this kind; their bindings regenerate only.
 - Non-additive changes: none to the wire. The store's existing front move
   (`wsm.PrioritizeMerge`) and the move beside an anchor (`wsm.MoveMergeTo`)
@@ -39,7 +39,7 @@ Design mode: autonomous.
   oneof of four arms: `front`, `back`, `behind` (a merge name) and `index`
   (a 0-based place among the waiting merges).
 - WHY: the owner wants one call per move, whatever the distance.
-- Why its own arm messages rather than `agentrepl.v1.MergeQueuePlacement`:
+- Why its own arm messages rather than `zettel.v1.MergeQueuePlacement`:
   that placement's `front` means "behind any earlier front merge", while the
   move's `front` means "ahead of every waiting merge, earlier front placements
   included", and its `behind` sets up a durable wait on the named merge
@@ -60,7 +60,7 @@ Design mode: autonomous.
 ### `UpdateMergeQueueError.placement_behind_not_in_line` (23) and `index_out_of_range` (24)
 
 - WHAT: two refusal arms. The first reuses
-  `agentrepl.v1.MergeQueuePlacementBehindNotInLine` (the same fact the request
+  `zettel.v1.MergeQueuePlacementBehindNotInLine` (the same fact the request
   verbs refuse). The second is `UpdateMergeQueueIndexOutOfRange { index,
   waiting }`.
 - The owner's brief named `unknown_merge`. `UpdateMergeQueue` already spells

@@ -1,16 +1,16 @@
 package feed
 
 import (
-	"agent-repld/internal/figures"
+	"zettel/internal/figures"
 
 	"strings"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
 )
 
 // THE PROSE FOLD: the daemon accumulates and re-pushes the whole row, so the

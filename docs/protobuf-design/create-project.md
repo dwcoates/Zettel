@@ -1,7 +1,7 @@
 # CreateProject: a new project from the sidebar
 
 The owner asked for a "new project" plus button at the top right of the
-agent-repl sidebar. It opens a form taking the project's name and a
+Zettel sidebar. It opens a form taking the project's name and a
 personal/work choice, and Enter asks the daemon to make the project with no
 agent and no model call: make the directory, `git init` with an empty first
 commit, register the repository the way `SPC j .` registers one (main worktree
@@ -21,14 +21,14 @@ opened as a workspace), and land the editor on that workspace.
 
 ## Iteration sequence
 
-Default sequence, walked in order: transport (an `agentrepl.v1` unary rpc, as
+Default sequence, walked in order: transport (an `zettel.v1` unary rpc, as
 every sidebar gesture is), inventory (one rpc, `CreateProject`, plus one
 WatchDaemon push, `DaemonProjectCreated`), the standing success/error outcome
 convention, then the one endpoint's shapes.
 
 ## Landed changes
 
-### `agentrepl.v1.CreateProject` (endpoint_create_project.proto)
+### `zettel.v1.CreateProject` (endpoint_create_project.proto)
 
 - What: the request carries the typed name and a `kind` oneof of empty
   `personal` / `work` arms. The success carries the `RepositoryRef` and the
@@ -53,17 +53,17 @@ convention, then the one endpoint's shapes.
   and initialized they cannot arise short of a race with another process, and
   they answer as a Connect error after the directory is removed.
 
-### `agentrepl.v1.DaemonProjectCreated` (WatchDaemonResponse.project_created = 17)
+### `zettel.v1.DaemonProjectCreated` (WatchDaemonResponse.project_created = 17)
 
 - What: an Emacs-only event carrying the new main worktree's `WorkspaceRef`.
 - Why: the gesture is made in the webapp, but the landing is the editor's
-  (`agent-repl-verbs-select-minted`), and the RPC's answer goes to the page.
+  (`zettel-workspace-verbs-select-minted`), and the RPC's answer goes to the page.
   The push rides WatchDaemon, as `select_requested` does, because the
   workspace's tab does not exist in Emacs yet.
 - Consequence: Emacs snapshots its switch count when the push arrives, so a
   switch the user makes in Emacs after that withdraws the landing; a switch
   made between the click and the push is not seen.
-- Consequence: the lander is `agent-repl-verbs--land-on-tab`, because the
+- Consequence: the lander is `zettel-workspace-verbs--land-on-tab`, because the
   workspace is a repository's main worktree, whose perspective carries the
   daemon's name rather than the directory's basename.
 

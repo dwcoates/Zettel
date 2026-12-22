@@ -6,18 +6,18 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // foldMerge sends the reader's fold of ROW.
-func foldMerge(t *testing.T, h *harness, row string, closed bool) (*connect.Response[agentreplv1.FoldMergeBubbleResponse], error) {
+func foldMerge(t *testing.T, h *harness, row string, closed bool) (*connect.Response[zettelv1.FoldMergeBubbleResponse], error) {
 	t.Helper()
-	req := &agentreplv1.FoldMergeBubbleRequest{Workspace: ref(), Row: &frontendv1.FeedId{Value: row}}
+	req := &zettelv1.FoldMergeBubbleRequest{Workspace: ref(), Row: &frontendv1.FeedId{Value: row}}
 	if closed {
-		req.Fold = &agentreplv1.FoldMergeBubbleRequest_Close{Close: &agentreplv1.FoldMergeBubbleClose{}}
+		req.Fold = &zettelv1.FoldMergeBubbleRequest_Close{Close: &zettelv1.FoldMergeBubbleClose{}}
 	} else {
-		req.Fold = &agentreplv1.FoldMergeBubbleRequest_Open{Open: &agentreplv1.FoldMergeBubbleOpen{}}
+		req.Fold = &zettelv1.FoldMergeBubbleRequest_Open{Open: &zettelv1.FoldMergeBubbleOpen{}}
 	}
 	return h.Client.FoldMergeBubble(context.Background(), connect.NewRequest(req))
 }
@@ -66,7 +66,7 @@ func TestFoldMergeBubbleRefusesARowThatIsNotAMergeBubble(t *testing.T) {
 func TestFoldMergeBubbleRefusesARequestWithNoFold(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	req := &agentreplv1.FoldMergeBubbleRequest{Workspace: ref(), Row: &frontendv1.FeedId{Value: "merge-head"}}
+	req := &zettelv1.FoldMergeBubbleRequest{Workspace: ref(), Row: &frontendv1.FeedId{Value: "merge-head"}}
 
 	// Act
 	_, err := h.Client.FoldMergeBubble(context.Background(), connect.NewRequest(req))

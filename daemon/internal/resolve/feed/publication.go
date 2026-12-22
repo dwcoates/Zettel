@@ -1,8 +1,8 @@
 package feed
 
 import (
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // Publication is one entry of a feed's publication log: what a tail delivers,
@@ -18,7 +18,7 @@ type Publication struct {
 	// Held is a change of the root feed's held section, with the rows that
 	// moved between the section and the feed in the same change. Only the
 	// root feed publishes one.
-	Held *agentreplv1.WatchFeedHeldChange
+	Held *zettelv1.WatchFeedHeldChange
 }
 
 // loggedPublication is one publication and the sequence it took.

@@ -33,16 +33,16 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
-	learnv1 "agentrepl/proto/learn/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	learnv1 "zettel/proto/learn/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/holdfold"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/learnclient"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/holdfold"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/learnclient"
+	"zettel/internal/publish"
+	"zettel/internal/wsm"
 )
 
 // NodeID is a learn node's id.

@@ -10,9 +10,9 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // mentionRow is an open row naming workspace ID as NAME, in no stated
@@ -471,11 +471,11 @@ func TestMentionTargetsTrackerPanicsWhenTheResolverNeverPublished(t *testing.T) 
 // mentionSink records every frame a changedOnlySink let through, failing
 // the send FAIL names.
 type mentionSink struct {
-	sent []*agentreplv1.WatchWorkspaceMentionsResponse
+	sent []*zettelv1.WatchWorkspaceMentionsResponse
 	fail error
 }
 
-func (s *mentionSink) Send(m *agentreplv1.WatchWorkspaceMentionsResponse) error {
+func (s *mentionSink) Send(m *zettelv1.WatchWorkspaceMentionsResponse) error {
 	if s.fail != nil {
 		return s.fail
 	}
@@ -484,13 +484,13 @@ func (s *mentionSink) Send(m *agentreplv1.WatchWorkspaceMentionsResponse) error 
 }
 
 // mentionFrame is a targets frame carrying NAMES, each its own workspace.
-func mentionFrame(names ...string) *agentreplv1.WatchWorkspaceMentionsResponse {
+func mentionFrame(names ...string) *zettelv1.WatchWorkspaceMentionsResponse {
 	var rows []*frontendv1.RosterOpenRow
 	for _, name := range names {
 		rows = append(rows, mentionRow(name, name))
 	}
-	return &agentreplv1.WatchWorkspaceMentionsResponse{
-		Push: &agentreplv1.WatchWorkspaceMentionsResponse_Targets{Targets: resolveMentions(openOnly(mentionRoster(rows)), "v")},
+	return &zettelv1.WatchWorkspaceMentionsResponse{
+		Push: &zettelv1.WatchWorkspaceMentionsResponse_Targets{Targets: resolveMentions(openOnly(mentionRoster(rows)), "v")},
 	}
 }
 
@@ -499,27 +499,27 @@ func mentionFrame(names ...string) *agentreplv1.WatchWorkspaceMentionsResponse {
 func TestChangedOnlySinkSendsOnlyChanges(t *testing.T) {
 	cases := []struct {
 		name   string
-		frames []*agentreplv1.WatchWorkspaceMentionsResponse
+		frames []*zettelv1.WatchWorkspaceMentionsResponse
 		want   [][]string
 	}{
 		{
 			name:   "the first frame is always sent",
-			frames: []*agentreplv1.WatchWorkspaceMentionsResponse{mentionFrame("a")},
+			frames: []*zettelv1.WatchWorkspaceMentionsResponse{mentionFrame("a")},
 			want:   [][]string{{"a=a"}},
 		},
 		{
 			name:   "an equal frame is dropped",
-			frames: []*agentreplv1.WatchWorkspaceMentionsResponse{mentionFrame("a"), mentionFrame("a")},
+			frames: []*zettelv1.WatchWorkspaceMentionsResponse{mentionFrame("a"), mentionFrame("a")},
 			want:   [][]string{{"a=a"}},
 		},
 		{
 			name:   "a changed frame is sent",
-			frames: []*agentreplv1.WatchWorkspaceMentionsResponse{mentionFrame("a"), mentionFrame("a", "b")},
+			frames: []*zettelv1.WatchWorkspaceMentionsResponse{mentionFrame("a"), mentionFrame("a", "b")},
 			want:   [][]string{{"a=a"}, {"a=a", "b=b"}},
 		},
 		{
 			name:   "a frame equal to an earlier but not the last one is sent",
-			frames: []*agentreplv1.WatchWorkspaceMentionsResponse{mentionFrame("a"), mentionFrame("b"), mentionFrame("a")},
+			frames: []*zettelv1.WatchWorkspaceMentionsResponse{mentionFrame("a"), mentionFrame("b"), mentionFrame("a")},
 			want:   [][]string{{"a=a"}, {"b=b"}, {"a=a"}},
 		},
 	}
@@ -528,9 +528,9 @@ func TestChangedOnlySinkSendsOnlyChanges(t *testing.T) {
 			// Arrange.
 			out := &mentionSink{}
 			var told int
-			sink := &changedOnlySink[agentreplv1.WatchWorkspaceMentionsResponse, *agentreplv1.WatchWorkspaceMentionsResponse]{
+			sink := &changedOnlySink[zettelv1.WatchWorkspaceMentionsResponse, *zettelv1.WatchWorkspaceMentionsResponse]{
 				out:  out,
-				sent: func(*agentreplv1.WatchWorkspaceMentionsResponse) { told++ },
+				sent: func(*zettelv1.WatchWorkspaceMentionsResponse) { told++ },
 			}
 
 			// Act.
@@ -561,7 +561,7 @@ func TestChangedOnlySinkRetriesAFrameItFailedToSend(t *testing.T) {
 	// Arrange.
 	gone := errors.New("the client went away")
 	out := &mentionSink{fail: gone}
-	sink := &changedOnlySink[agentreplv1.WatchWorkspaceMentionsResponse, *agentreplv1.WatchWorkspaceMentionsResponse]{out: out}
+	sink := &changedOnlySink[zettelv1.WatchWorkspaceMentionsResponse, *zettelv1.WatchWorkspaceMentionsResponse]{out: out}
 
 	// Act.
 	failed := sink.Send(mentionFrame("a"))
@@ -585,7 +585,7 @@ func TestWatchWorkspaceMentionsPushesOnlyAChangedSet(t *testing.T) {
 	h := newHarness(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	stream, err := h.Client.WatchWorkspaceMentions(ctx, connect.NewRequest(&agentreplv1.WatchWorkspaceMentionsRequest{
+	stream, err := h.Client.WatchWorkspaceMentions(ctx, connect.NewRequest(&zettelv1.WatchWorkspaceMentionsRequest{
 		Viewer: &workspacev1.WorkspaceRef{Id: "v"},
 	}))
 	if err != nil {
@@ -625,7 +625,7 @@ func TestWatchWorkspaceMentionsRefusesAMissingViewer(t *testing.T) {
 	defer cancel()
 
 	// Act.
-	stream, err := h.Client.WatchWorkspaceMentions(ctx, connect.NewRequest(&agentreplv1.WatchWorkspaceMentionsRequest{}))
+	stream, err := h.Client.WatchWorkspaceMentions(ctx, connect.NewRequest(&zettelv1.WatchWorkspaceMentionsRequest{}))
 	if err == nil {
 		for stream.Receive() {
 		}
@@ -648,11 +648,11 @@ func TestAPageCarriesItsWorkspaceMentions(t *testing.T) {
 	stream := attachPageStream(t, h, ctx, "page-1")
 
 	// Act.
-	subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{
+	subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{
 		Page:         "page-1",
 		Subscription: "mentions-1",
-		Request: &agentreplv1.SubscribePageRequest_WorkspaceMentions{
-			WorkspaceMentions: &agentreplv1.WatchWorkspaceMentionsRequest{Viewer: &workspacev1.WorkspaceRef{Id: "v"}},
+		Request: &zettelv1.SubscribePageRequest_WorkspaceMentions{
+			WorkspaceMentions: &zettelv1.WatchWorkspaceMentionsRequest{Viewer: &workspacev1.WorkspaceRef{Id: "v"}},
 		},
 	})
 	h.Sidebar.topic.Publish(pushWith(mentionRoster([]*frontendv1.RosterOpenRow{mentionRow("a", "alpha")}), 1))
@@ -674,10 +674,10 @@ func TestAPageCarriesItsWorkspaceMentions(t *testing.T) {
 // mention_targets push, skipping every other arm.
 func receiveHostMentionTargets(
 	t *testing.T,
-	stream *connect.ServerStreamForClient[agentreplv1.WatchHostWorkspaceResponse],
+	stream *connect.ServerStreamForClient[zettelv1.WatchHostWorkspaceResponse],
 ) *frontendv1.WorkspaceMentionTargets {
 	t.Helper()
-	return receivePush(t, stream, "the mention targets", func(r *agentreplv1.WatchHostWorkspaceResponse) *frontendv1.WorkspaceMentionTargets {
+	return receivePush(t, stream, "the mention targets", func(r *zettelv1.WatchHostWorkspaceResponse) *frontendv1.WorkspaceMentionTargets {
 		return r.GetMentionTargets()
 	})
 }
@@ -729,7 +729,7 @@ func TestTheComposerCompletesExactlyTheNamesThePageLinks(t *testing.T) {
 		mentionRowIn("h", "hidden", "doom"),
 	), 1))
 	host := dialHostStream(t, h, ctx)
-	page, err := h.Client.WatchWorkspaceMentions(ctx, connect.NewRequest(&agentreplv1.WatchWorkspaceMentionsRequest{
+	page, err := h.Client.WatchWorkspaceMentions(ctx, connect.NewRequest(&zettelv1.WatchWorkspaceMentionsRequest{
 		Viewer: &workspacev1.WorkspaceRef{Id: viewer},
 	}))
 	if err != nil {

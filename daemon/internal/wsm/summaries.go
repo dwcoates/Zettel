@@ -5,13 +5,13 @@ import (
 	"database/sql"
 	"errors"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
 )
 
 // THE WORKSPACE SUMMARY the topbar draws: the long summary and the one-sentence
 // short summary the workspace's own agent set to state its task
-// (agentrepl.v1.SetWorkspaceSummary). It is kept here so a daemon restart
+// (zettel.v1.SetWorkspaceSummary). It is kept here so a daemon restart
 // draws every workspace's summary at once.
 //
 // NO ROW IS THE SUMMARY OWED. A new workspace has none, and a /clear drops the

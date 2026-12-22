@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
 	"connectrpc.com/connect"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // WatchDaemon is held by Emacs AND every webview, so the request names its
@@ -15,28 +15,28 @@ import (
 func TestWatchDaemonRefusesAnIncompleteClient(t *testing.T) {
 	cases := []struct {
 		name string
-		req  *agentreplv1.WatchDaemonRequest
+		req  *zettelv1.WatchDaemonRequest
 	}{
-		{name: "no client named", req: &agentreplv1.WatchDaemonRequest{}},
-		{name: "emacs with an empty build", req: &agentreplv1.WatchDaemonRequest{
-			Client: &agentreplv1.WatchDaemonRequest_Emacs{Emacs: &agentreplv1.WatchDaemonEmacs{Focus: unfocused(), Instance: instance()}},
+		{name: "no client named", req: &zettelv1.WatchDaemonRequest{}},
+		{name: "emacs with an empty build", req: &zettelv1.WatchDaemonRequest{
+			Client: &zettelv1.WatchDaemonRequest_Emacs{Emacs: &zettelv1.WatchDaemonEmacs{Focus: unfocused(), Instance: instance()}},
 		}},
-		{name: "emacs with no focus", req: &agentreplv1.WatchDaemonRequest{
-			Client: &agentreplv1.WatchDaemonRequest_Emacs{Emacs: &agentreplv1.WatchDaemonEmacs{ElispBuild: "fixture-elisp-build", Instance: instance()}},
+		{name: "emacs with no focus", req: &zettelv1.WatchDaemonRequest{
+			Client: &zettelv1.WatchDaemonRequest_Emacs{Emacs: &zettelv1.WatchDaemonEmacs{ElispBuild: "fixture-elisp-build", Instance: instance()}},
 		}},
-		{name: "emacs with a focus naming no arm", req: &agentreplv1.WatchDaemonRequest{
-			Client: &agentreplv1.WatchDaemonRequest_Emacs{Emacs: &agentreplv1.WatchDaemonEmacs{
-				ElispBuild: "fixture-elisp-build", Focus: &agentreplv1.EditorFocus{}, Instance: instance(),
+		{name: "emacs with a focus naming no arm", req: &zettelv1.WatchDaemonRequest{
+			Client: &zettelv1.WatchDaemonRequest_Emacs{Emacs: &zettelv1.WatchDaemonEmacs{
+				ElispBuild: "fixture-elisp-build", Focus: &zettelv1.EditorFocus{}, Instance: instance(),
 			}},
 		}},
-		{name: "emacs with no instance", req: &agentreplv1.WatchDaemonRequest{
-			Client: &agentreplv1.WatchDaemonRequest_Emacs{Emacs: &agentreplv1.WatchDaemonEmacs{
+		{name: "emacs with no instance", req: &zettelv1.WatchDaemonRequest{
+			Client: &zettelv1.WatchDaemonRequest_Emacs{Emacs: &zettelv1.WatchDaemonEmacs{
 				ElispBuild: "fixture-elisp-build", Focus: unfocused(),
 			}},
 		}},
-		{name: "emacs with an empty instance", req: &agentreplv1.WatchDaemonRequest{
-			Client: &agentreplv1.WatchDaemonRequest_Emacs{Emacs: &agentreplv1.WatchDaemonEmacs{
-				ElispBuild: "fixture-elisp-build", Focus: unfocused(), Instance: &agentreplv1.EditorInstance{},
+		{name: "emacs with an empty instance", req: &zettelv1.WatchDaemonRequest{
+			Client: &zettelv1.WatchDaemonRequest_Emacs{Emacs: &zettelv1.WatchDaemonEmacs{
+				ElispBuild: "fixture-elisp-build", Focus: unfocused(), Instance: &zettelv1.EditorInstance{},
 			}},
 		}},
 	}
@@ -70,8 +70,8 @@ func TestWatchDaemonAcceptsAWebviewClient(t *testing.T) {
 	defer cancel()
 
 	// Act.
-	_, err := client.WatchDaemon(ctx, connect.NewRequest(&agentreplv1.WatchDaemonRequest{
-		Client: &agentreplv1.WatchDaemonRequest_Webview{Webview: &agentreplv1.WatchDaemonWebview{}},
+	_, err := client.WatchDaemon(ctx, connect.NewRequest(&zettelv1.WatchDaemonRequest{
+		Client: &zettelv1.WatchDaemonRequest_Webview{Webview: &zettelv1.WatchDaemonWebview{}},
 	}))
 	if err != nil {
 		t.Fatalf("open WatchDaemon: %v", err)
@@ -135,7 +135,7 @@ func TestDefaultDeployIsASuccess(t *testing.T) {
 
 	// Act.
 	resp, err := client.Deploy(context.Background(),
-		connect.NewRequest(&agentreplv1.DeployRequest{Force: true}))
+		connect.NewRequest(&zettelv1.DeployRequest{Force: true}))
 	if err != nil {
 		t.Fatalf("Deploy: %v", err)
 	}
@@ -152,7 +152,7 @@ func TestReportEditorFocusAnswersSuccessNoGainByDefault(t *testing.T) {
 	client := newTestClient(t, baseURL)
 
 	// Act.
-	resp, err := client.ReportEditorFocus(context.Background(), connect.NewRequest(&agentreplv1.ReportEditorFocusRequest{
+	resp, err := client.ReportEditorFocus(context.Background(), connect.NewRequest(&zettelv1.ReportEditorFocusRequest{
 		Focus: unfocused(),
 	}))
 
@@ -168,7 +168,7 @@ func TestReportEditorFocusRefusesAnUnsetFocus(t *testing.T) {
 	client := newTestClient(t, baseURL)
 
 	// Act.
-	_, err := client.ReportEditorFocus(context.Background(), connect.NewRequest(&agentreplv1.ReportEditorFocusRequest{}))
+	_, err := client.ReportEditorFocus(context.Background(), connect.NewRequest(&zettelv1.ReportEditorFocusRequest{}))
 
 	// Assert.
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {

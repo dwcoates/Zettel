@@ -9,15 +9,15 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/desktopnotify"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/handovercheck"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/semver"
-	"agent-repld/internal/wsm"
+	"zettel/internal/desktopnotify"
+	"zettel/internal/dlog"
+	"zettel/internal/handovercheck"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/semver"
+	"zettel/internal/wsm"
 )
 
 // The main branch's tip before and after the remediation lands.
@@ -231,7 +231,7 @@ func TestARemediationFinishSendsTheWorkspaceBackToWork(t *testing.T) {
 			arrange: func(h *harness) { h.runner.runs = []scriptedRun{{Output: "FAIL", Code: 1}} }},
 		{name: "a branch whose build cannot hand over to the tip's is fixed", wantBrief: BriefRemediationGateFailed, wantGates: 1,
 			arrange: func(h *harness) {
-				h.git.changed = []string{"modules/app/agent-repl/daemon/internal/wsm/x.go"}
+				h.git.changed = []string{"modules/app/zettel/daemon/internal/wsm/x.go"}
 				h.handover.answer(handovercheck.Verdict{Failed: "the tip's incumbent could not read the joined file"}, nil)
 			}},
 		{name: "a branch that does not merge cleanly rebases first", wantBrief: BriefRemediationBehind, wantGates: 1,

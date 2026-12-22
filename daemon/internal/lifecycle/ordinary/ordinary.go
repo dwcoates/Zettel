@@ -16,9 +16,9 @@ import (
 	"context"
 	"fmt"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 // GateRaiser raises the cold gate of an ordinary workspace from the facts its

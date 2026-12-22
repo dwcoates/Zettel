@@ -1,4 +1,4 @@
-// Command shim-store is the agent-repl record store: a singleton,
+// Command shim-store is the Zettel record store: a singleton,
 // launchd-managed service that owns the SQLite database and serves
 // store.v1.ShimStore over a unix domain socket with Connect, and its
 // read-only face, storeread.v1.StoreRead, over a second one. The daemon's
@@ -8,11 +8,11 @@
 // Flags (every path is injectable, which is what lets a test point the whole
 // stack at a temp dir):
 //
-//	--socket        UDS path to serve on   (env AGENT_REPL_STORE_SOCKET, else …/sock/store.sock)
+//	--socket        UDS path to serve on   (env ZETTEL_STORE_SOCKET, else …/sock/store.sock)
 //	--read-socket   UDS path to serve the read-only face on (beside --socket: …/store-read.sock)
 //	--db            SQLite database path                          (…/store/events.db)
 //	--log           size-capped rotating log file (…/log/shim-store.log)
-//	--pprof         OPT-IN local-only profiling surface           (env AGENT_REPL_STORE_PPROF_ADDR)
+//	--pprof         OPT-IN local-only profiling surface           (env ZETTEL_STORE_PPROF_ADDR)
 //	--metrics-root  ALWAYS-ON metrics surface root (empty = off; the plist passes it)
 //	--watch-buffer  per-subscriber watch frame buffer             (8192)
 //
@@ -36,13 +36,13 @@ import (
 	"syscall"
 	"time"
 
-	"agentrepl/shim-store/internal/db"
-	"agentrepl/shim-store/internal/logging"
-	"agentrepl/shim-store/internal/pprofsurface"
-	"agentrepl/shim-store/internal/server"
+	"zettel/shim-store/internal/db"
+	"zettel/shim-store/internal/logging"
+	"zettel/shim-store/internal/pprofsurface"
+	"zettel/shim-store/internal/server"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/logging/storesocket"
+	sharedlogging "zettel/logging"
+	"zettel/logging/storesocket"
 )
 
 // shutdownGrace bounds the orderly drain: standing watches are ended first, so
@@ -140,7 +140,7 @@ func runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, me
 	closeMetrics := sync.OnceFunc(func() { closeMetricsSurface(metricsSurface, log) })
 	defer closeMetrics()
 	// RUNTIME PROFILING is armed beside the surface: a session the collector
-	// opens (bin/profile-agent-repl.sh) starts it on SIGWINCH without a restart.
+	// opens (bin/profile-zettel.sh) starts it on SIGWINCH without a restart.
 	stopProfiling, err := startRuntimeProfiling(log, os.Getenv, os.UserHomeDir)
 	if err != nil {
 		return err
@@ -349,7 +349,7 @@ func holdPprofForDiagnosis(surface *pprofsurface.Surface, log *logging.Logger) {
 	}
 }
 
-// socketDefault is the --socket flag's default: $AGENT_REPL_STORE_SOCKET when
+// socketDefault is the --socket flag's default: $ZETTEL_STORE_SOCKET when
 // it is set, else the cache-dir path.
 //
 // AN EXPLICIT FLAG STILL BEATS THE ENVIRONMENT, because this only ever supplies
@@ -360,7 +360,7 @@ func socketDefault(base string) string {
 }
 
 // envStr returns the environment variable's value, or def when it is unset or
-// empty. It is what makes $AGENT_REPL_STORE_SOCKET the DEFAULT of --socket: an
+// empty. It is what makes $ZETTEL_STORE_SOCKET the DEFAULT of --socket: an
 // explicit flag still beats it, because flag.String only uses this as its
 // default value.
 func envStr(name, def string) string {
@@ -400,7 +400,7 @@ func logProcessExit(log *logging.Logger, err *error) {
 // those paths is created by the layer that owns it (db.OpenWithOptions,
 // server.Listen).
 func openLogger(socketPath, dbPath, logPath string) (*logging.Logger, func(), error) {
-	selection, err := sharedlogging.SelectLevel(os.Getenv("AGENT_REPL_LOG_LEVEL"),
+	selection, err := sharedlogging.SelectLevel(os.Getenv("ZETTEL_LOG_LEVEL"),
 		os.Getenv(sharedlogging.UntilEnvironment), time.Now())
 	if err != nil {
 		return nil, nil, bootstrapError{err}
@@ -408,7 +408,7 @@ func openLogger(socketPath, dbPath, logPath string) (*logging.Logger, func(), er
 	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
 		return nil, nil, bootstrapError{fmt.Errorf("creating dir for %q: %w", logPath, err)}
 	}
-	// WARN AND ERROR RECORDS GO TO THEIR OWN FILE (agentrepl/logging
+	// WARN AND ERROR RECORDS GO TO THEIR OWN FILE (zettel/logging
 	// warnings.go), each file rotated and aged on its own.
 	lf, err := sharedlogging.OpenRotatingPair(logPath, sharedlogging.DefaultCapBytes, sharedlogging.DefaultBackups)
 	if err != nil {
@@ -427,7 +427,7 @@ func openLogger(socketPath, dbPath, logPath string) (*logging.Logger, func(), er
 }
 
 // reportLogExpiry records one hourly aging of the store's own log
-// (agentrepl/logging retention.go): a failure at error, and anything it rolled
+// (zettel/logging retention.go): a failure at error, and anything it rolled
 // or removed at info. A pass that found nothing to age writes nothing.
 func reportLogExpiry(log *logging.Logger, logPath string) func(sharedlogging.ExpireResult, error) {
 	return func(result sharedlogging.ExpireResult, err error) {
@@ -456,15 +456,15 @@ func isBootstrapError(err error) bool {
 	return errors.As(err, &target)
 }
 
-// defaultCacheDir resolves the agent-repl cache base (~/.cache/agent-repl,
+// defaultCacheDir resolves the Zettel cache base (~/.cache/zettel,
 // honoring XDG_CACHE_HOME).
 func defaultCacheDir() string {
 	if d := os.Getenv("XDG_CACHE_HOME"); d != "" {
-		return filepath.Join(d, "agent-repl")
+		return filepath.Join(d, "zettel")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		home = os.TempDir()
 	}
-	return filepath.Join(home, ".cache", "agent-repl")
+	return filepath.Join(home, ".cache", "zettel")
 }

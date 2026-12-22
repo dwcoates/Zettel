@@ -3,7 +3,7 @@ package integration
 import (
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // SUBJECT — R9's identity rule, exercised against the divergence it exists for.

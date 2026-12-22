@@ -6,12 +6,12 @@ import (
 	"slices"
 	"testing"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/shimlife"
+	"zettel/internal/wsm"
 )
 
 // headRowID is the row value of WS's bubble head for its current ledger.

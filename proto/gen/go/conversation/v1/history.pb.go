@@ -879,7 +879,7 @@ const file_conversation_v1_history_proto_rawDesc = "" +
 	"\rsteps_between\x18\x03 \x01(\v2,.conversation.v1.HistoryTurnHeadStepsBetweenH\x00R\fstepsBetweenB\t\n" +
 	"\abetween\"\x19\n" +
 	"\x17HistoryTurnHeadAdjacent\"\x1d\n" +
-	"\x1bHistoryTurnHeadStepsBetweenB0Z.agentrepl/proto/conversation/v1;conversationv1b\x06proto3"
+	"\x1bHistoryTurnHeadStepsBetweenB-Z+zettel/proto/conversation/v1;conversationv1b\x06proto3"
 
 var (
 	file_conversation_v1_history_proto_rawDescOnce sync.Once

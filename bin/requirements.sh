@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# requirements.sh — check and install everything agent-repl needs on a machine,
+# requirements.sh — check and install everything Zettel needs on a machine,
 # as the requirement manifests declare it.
 #
 # Usage:
@@ -14,7 +14,7 @@
 #   requirements.sh ensure-service LABEL
 #
 # THE MANIFESTS ARE THE ONE RECORD. `requirements.json` at the module root
-# names agent-repl's own requirements and `includes` each system's manifest
+# names Zettel's own requirements and `includes` each system's manifest
 # (daemon/, webapp/, agent-shim/..., proto/, e2e/), which sits beside the code
 # that needs it. Nothing here names a requirement: this script only knows the
 # KINDS an entry may be, and checks and installs each kind one way. A new
@@ -67,10 +67,10 @@
 #                            (`file`, under /etc/sudoers.d) with the printed
 #                            command, since only they can give sudo a password
 #   skill_link               a Claude Code skill linked into the skills directory of
-#                            every Claude config root agent-repl runs sessions under
+#                            every Claude config root Zettel runs sessions under
 #                            (`"retired": true`: our link is removed instead)
 #   command_link             a command of the repository linked into the user's
-#                            bin dir (AGENT_REPL_BIN_DIR, ~/.local/bin by
+#                            bin dir (ZETTEL_BIN_DIR, ~/.local/bin by
 #                            default), which must be on PATH
 #   playwright_browser       a browser build the pinned playwright-core of an
 #                            npm package (`package`, in the module) launches
@@ -96,15 +96,15 @@
 #   download                 files unpacked from a zip at a URL into the cache,
 #                            each pinned by its sha256
 #
-# Profiles: `run` entries are needed to use agent-repl, `dev` entries to build
+# Profiles: `run` entries are needed to use Zettel, `dev` entries to build
 # and test it. `--profile all` (the default) selects both.
 #
 # Features: an entry with `enabled_by` (a list of FEATURES) belongs to the
 # optional features it names, and is needed only while one of them is on. A
-# feature is on when its variable (AGENT_REPL_<FEATURE>, upper-cased) is `on`;
+# feature is on when its variable (ZETTEL_<FEATURE>, upper-cased) is `on`;
 # unset or `off` is off, and any other value refuses the run. An entry whose
 # features are all off is never checked or installed as itself: what of it
-# agent-repl put on the machine comes out instead (its skill links, its
+# Zettel put on the machine comes out instead (its skill links, its
 # service, its socket holder), and anything else of it is reported off.
 #
 # Statuses: ok, missing and outdated (install acts on these), needs-user (only
@@ -130,11 +130,11 @@
 # on; without one it never prompts (`sudo -n`), and an install it cannot run
 # says so with the command for the user to run.
 #
-# Test seams (bin/test-requirements.sh): AGENT_REPL_REQUIREMENTS_ROOT (the
-# module dir), AGENT_REPL_REQUIREMENTS_PLATFORM, AGENT_REPL_REQUIREMENTS_ARCH,
-# AGENT_REPL_REQUIREMENTS_PACKAGE_MANAGER, AGENT_REPL_REQUIREMENTS_BUILD
-# (bin/build-frontend.sh), AGENT_REPL_LAUNCHCTL, AGENT_REPL_SYSTEMCTL,
-# AGENT_REPL_LAUNCH_AGENTS_DIR and AGENT_REPL_SYSTEMD_USER_DIR (lib-service.sh),
+# Test seams (bin/test-requirements.sh): ZETTEL_REQUIREMENTS_ROOT (the
+# module dir), ZETTEL_REQUIREMENTS_PLATFORM, ZETTEL_REQUIREMENTS_ARCH,
+# ZETTEL_REQUIREMENTS_PACKAGE_MANAGER, ZETTEL_REQUIREMENTS_BUILD
+# (bin/build-frontend.sh), ZETTEL_LAUNCHCTL, ZETTEL_SYSTEMCTL,
+# ZETTEL_LAUNCH_AGENTS_DIR and ZETTEL_SYSTEMD_USER_DIR (lib-service.sh),
 # and HOME / PATH.
 
 set -euo pipefail
@@ -142,15 +142,15 @@ set -euo pipefail
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=lib-signing.sh
 . "$THIS_DIR/lib-signing.sh"
-MODULE_DIR="${AGENT_REPL_REQUIREMENTS_ROOT:-$(cd "$THIS_DIR/.." && pwd -P)}"
+MODULE_DIR="${ZETTEL_REQUIREMENTS_ROOT:-$(cd "$THIS_DIR/.." && pwd -P)}"
 ROOT_MANIFEST="$MODULE_DIR/requirements.json"
-BUILD_FRONTEND="${AGENT_REPL_REQUIREMENTS_BUILD:-$MODULE_DIR/bin/build-frontend.sh}"
-CACHE_ROOT="${XDG_CACHE_HOME:-$HOME/.cache}/agent-repl"
+BUILD_FRONTEND="${ZETTEL_REQUIREMENTS_BUILD:-$MODULE_DIR/bin/build-frontend.sh}"
+CACHE_ROOT="${XDG_CACHE_HOME:-$HOME/.cache}/zettel"
 # DEFAULT_CONFIG_ROOT is the Claude config root every session runs under unless
 # its workspace is routed to the work account's (claude_config_roots).
 DEFAULT_CONFIG_ROOT="$HOME/.claude"
 # BIN_DIR is where a command_link puts its command: the user's own bin dir.
-BIN_DIR="${AGENT_REPL_BIN_DIR:-$HOME/.local/bin}"
+BIN_DIR="${ZETTEL_BIN_DIR:-$HOME/.local/bin}"
 
 # claude_config_roots: every Claude config root a session runs under, one per
 # line. A session runs under ~/.claude, or, for a workspace under
@@ -199,8 +199,8 @@ die_usage() {
 # ---------------------------------------------------------------------------
 
 platform() {
-  if [ -n "${AGENT_REPL_REQUIREMENTS_PLATFORM:-}" ]; then
-    printf '%s\n' "$AGENT_REPL_REQUIREMENTS_PLATFORM"
+  if [ -n "${ZETTEL_REQUIREMENTS_PLATFORM:-}" ]; then
+    printf '%s\n' "$ZETTEL_REQUIREMENTS_PLATFORM"
     return
   fi
   case "$(uname -s)" in
@@ -213,7 +213,7 @@ platform() {
 # machine: this machine as a release names it, `<platform>-<arch>` with the
 # arch spelled the way Go and most publishers do (arm64, amd64).
 machine() {
-  local arch="${AGENT_REPL_REQUIREMENTS_ARCH:-$(uname -m)}"
+  local arch="${ZETTEL_REQUIREMENTS_ARCH:-$(uname -m)}"
   case "$arch" in
     aarch64) arch=arm64 ;;
     x86_64) arch=amd64 ;;
@@ -234,7 +234,7 @@ LINUX_PACKAGE_MANAGERS="apt dnf pacman zypper"
 # PACKAGE_MANAGER is the package manager an entry's packages come from, resolved
 # once per run by resolve_package_manager, outside any subshell so a refused
 # override ends the run: brew on macOS; on Linux
-# AGENT_REPL_REQUIREMENTS_PACKAGE_MANAGER when it is set (one of
+# ZETTEL_REQUIREMENTS_PACKAGE_MANAGER when it is set (one of
 # LINUX_PACKAGE_MANAGERS, else a usage error), otherwise the first of them
 # whose command is on PATH. Empty when a Linux machine has none of them.
 PACKAGE_MANAGER=""
@@ -245,11 +245,11 @@ resolve_package_manager() {
     return
   fi
   local pm
-  if [ -n "${AGENT_REPL_REQUIREMENTS_PACKAGE_MANAGER:-}" ]; then
+  if [ -n "${ZETTEL_REQUIREMENTS_PACKAGE_MANAGER:-}" ]; then
     case " $LINUX_PACKAGE_MANAGERS " in
-      *" $AGENT_REPL_REQUIREMENTS_PACKAGE_MANAGER "*) PACKAGE_MANAGER="$AGENT_REPL_REQUIREMENTS_PACKAGE_MANAGER"; return ;;
+      *" $ZETTEL_REQUIREMENTS_PACKAGE_MANAGER "*) PACKAGE_MANAGER="$ZETTEL_REQUIREMENTS_PACKAGE_MANAGER"; return ;;
     esac
-    err "platform: AGENT_REPL_REQUIREMENTS_PACKAGE_MANAGER=$AGENT_REPL_REQUIREMENTS_PACKAGE_MANAGER is not one of: $LINUX_PACKAGE_MANAGERS"
+    err "platform: ZETTEL_REQUIREMENTS_PACKAGE_MANAGER=$ZETTEL_REQUIREMENTS_PACKAGE_MANAGER is not one of: $LINUX_PACKAGE_MANAGERS"
     exit 2
   fi
   for pm in $LINUX_PACKAGE_MANAGERS; do
@@ -419,7 +419,7 @@ FEATURES="chesscom slack"
 features_json() { jq -nc --arg f "$FEATURES" '$f | split(" ")'; }
 
 # feature_var FEATURE: the variable that turns FEATURE on.
-feature_var() { printf 'AGENT_REPL_%s\n' "$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')"; }
+feature_var() { printf 'ZETTEL_%s\n' "$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')"; }
 
 # validate_features: every feature's variable is on, off or unset; any other
 # value is a mistake of the user's, never a feature guessed off.
@@ -902,11 +902,11 @@ check_app_build() {
 check_location_permission() {
   local e="$1" app out standing
   app="$(app_path "$e")"
-  FIX="install asks once; then allow \"agent-repl Wi-Fi\" in System Settings → Privacy & Security → Location Services"
+  FIX="install asks once; then allow \"zettel Wi-Fi\" in System Settings → Privacy & Security → Location Services"
   if [ ! -d "$app" ]; then
     STATUS=missing; DETAIL="$app is not built"; return
   fi
-  out="$(mktemp "${TMPDIR:-/tmp}/agent-repl-wifi-check.XXXXXX")"
+  out="$(mktemp "${TMPDIR:-/tmp}/zettel-wifi-check.XXXXXX")"
   # </dev/null: the install loop reads its entries from stdin.
   if ! open -W -n -g -a "$app" --args scan --out "$out" </dev/null >/dev/null 2>&1; then
     rm -f "$out"
@@ -989,7 +989,7 @@ sudo_grant_lines() {
 sudo_grant_fix() {
   local e="$1" line quoted=""
   while IFS= read -r line; do quoted="$quoted \"$line\""; done < <(sudo_grant_lines "$e")
-  printf '%s' "(f=\"\$(mktemp \"\${TMPDIR:-/tmp}/agent-repl-sudoers.XXXXXX\")\" && trap 'rm -f \"\$f\"' EXIT && u=\"\$(id -un)\" && for c in$quoted; do printf '%s ALL=(root) NOPASSWD: %s\\n' \"\$u\" \"\$c\"; done >\"\$f\" && sudo visudo -c -f \"\$f\" && sudo install -m 0440 -o root -g wheel \"\$f\" $SUDOERS_DIR/$(field "$e" .file))"
+  printf '%s' "(f=\"\$(mktemp \"\${TMPDIR:-/tmp}/zettel-sudoers.XXXXXX\")\" && trap 'rm -f \"\$f\"' EXIT && u=\"\$(id -un)\" && for c in$quoted; do printf '%s ALL=(root) NOPASSWD: %s\\n' \"\$u\" \"\$c\"; done >\"\$f\" && sudo visudo -c -f \"\$f\" && sudo install -m 0440 -o root -g wheel \"\$f\" $SUDOERS_DIR/$(field "$e" .file))"
 }
 
 check_sudo_grant() {
@@ -1292,7 +1292,7 @@ rendered_service() {
          "</dict>", "</plist>"]
       else
         ["# \($note)",
-         "[Unit]", "Description=agent-repl \(.label)",
+         "[Unit]", "Description=zettel \(.label)",
          "", "[Service]",
          "ExecStart=\($argv | map(word) | join(" "))",
          ($env | to_entries[] | "Environment=\((.key + "=" + .value) | word)"),
@@ -1361,7 +1361,7 @@ holder_service_unit() {
   printf '%s\n' "$1" | jq -r --arg home "$HOME" --arg cache "$CACHE_ROOT" "$HOLDER_JQ"'
     holder_argv as $argv
     | ["# Rendered by bin/requirements.sh holder_service_unit from the \(.id) entry; it never changes with the services.",
-       "[Unit]", "Description=agent-repl socket holder \(.label)",
+       "[Unit]", "Description=zettel socket holder \(.label)",
        "", "[Service]",
        "ExecStart=\($argv | map(home) | join(" "))",
        "Sockets=\(([("control"), (.sockets[] | .name)] | map("\($ENV.HOLDER_LABEL)-" + . + ".socket")) | join(" "))",
@@ -1579,7 +1579,7 @@ check_entry() {
 }
 
 # check_off ENTRY: an entry whose features are all off is met once nothing of
-# it that agent-repl put on the machine is left: no link of ours at its skill,
+# it that Zettel put on the machine is left: no link of ours at its skill,
 # no definition or running copy of its service or socket holder. Every other
 # kind is never removed, so it is met as it stands.
 check_off() {
@@ -1689,7 +1689,7 @@ install_release() {
   if [ -z "$url" ]; then
     err "install: $id: no release is pinned for $m; add install.release.$m to its manifest entry"; return 1
   fi
-  work="$(mktemp -d "${TMPDIR:-/tmp}/agent-repl-release.XXXXXX")" || { err "install: $id: no temporary directory could be made"; return 1; }
+  work="$(mktemp -d "${TMPDIR:-/tmp}/zettel-release.XXXXXX")" || { err "install: $id: no temporary directory could be made"; return 1; }
   if ! curl -fsSL --retry 2 -o "$work/archive.tar.gz" "$url"; then
     err "install: $id: downloading $url failed"; rm -rf "$work"; return 1
   fi
@@ -1727,7 +1727,7 @@ install_emacs() {
 # directory, `{gcc-major}` the major version of the gcc on PATH, `{brew}`
 # Homebrew's prefix, `{brew:FORMULA}` that formula's,
 # `{claude-config-roots}` every Claude config root, comma-separated
-# (claude_config_roots), and `{module}` this agent-repl module's directory
+# (claude_config_roots), and `{module}` this Zettel module's directory
 # (MODULE_DIR), for a service that reads a file the checkout ships (the
 # Watcher's prompts).
 expand_placeholders() {
@@ -1930,7 +1930,7 @@ install_location_permission() {
   # The helper's authorize verb is what makes macOS ask; it waits for the
   # owner's answer, so it is left running, and the re-check reports the
   # permission until it is given.
-  open -n -g -a "$app" --args authorize --out "$(mktemp "${TMPDIR:-/tmp}/agent-repl-wifi-authorize.XXXXXX")" </dev/null >/dev/null 2>&1 \
+  open -n -g -a "$app" --args authorize --out "$(mktemp "${TMPDIR:-/tmp}/zettel-wifi-authorize.XXXXXX")" </dev/null >/dev/null 2>&1 \
     || say "install: $app could not ask for Location Services"
   return 0
 }
@@ -1940,11 +1940,11 @@ install_location_permission() {
 install_signing_identity() {
   local name dir rc=0
   name="$(field "$1" .name)"
-  dir="$(mktemp -d "${TMPDIR:-/tmp}/agent-repl-signing.XXXXXX")"
+  dir="$(mktemp -d "${TMPDIR:-/tmp}/zettel-signing.XXXXXX")"
   printf '[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=%s\n[ext]\nbasicConstraints=critical,CA:false\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\n' "$name" >"$dir/cert.cnf"
   openssl req -x509 -newkey rsa:2048 -nodes -days 36500 -keyout "$dir/key.pem" -out "$dir/cert.pem" -config "$dir/cert.cnf" </dev/null >/dev/null 2>&1 \
-    && openssl pkcs12 -export -legacy -name "$name" -inkey "$dir/key.pem" -in "$dir/cert.pem" -out "$dir/identity.p12" -passout pass:agent-repl </dev/null >/dev/null 2>&1 \
-    && security import "$dir/identity.p12" -k "$(security login-keychain </dev/null | tr -d ' "')" -P agent-repl -T /usr/bin/codesign </dev/null >/dev/null 2>&1 \
+    && openssl pkcs12 -export -legacy -name "$name" -inkey "$dir/key.pem" -in "$dir/cert.pem" -out "$dir/identity.p12" -passout pass:zettel </dev/null >/dev/null 2>&1 \
+    && security import "$dir/identity.p12" -k "$(security login-keychain </dev/null | tr -d ' "')" -P zettel -T /usr/bin/codesign </dev/null >/dev/null 2>&1 \
     || { say "install: the signing identity \"$name\" could not be made"; rc=1; }
   # The key carries the identity's name as its label (-name above), which is
   # how the partition list finds it.
@@ -2198,7 +2198,7 @@ fetch_download() {
 install_download() {
   local e="$1" dir work from to want rc=0
   dir="$(download_dir "$e")"
-  work="$(mktemp -d "${TMPDIR:-/tmp}/agent-repl-download.XXXXXX")"
+  work="$(mktemp -d "${TMPDIR:-/tmp}/zettel-download.XXXXXX")"
   if fetch_download "$e" "$work"; then
     mkdir -p "$dir"
     while IFS=$'\t' read -r from to want; do

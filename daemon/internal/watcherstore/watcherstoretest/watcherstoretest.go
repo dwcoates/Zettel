@@ -4,7 +4,7 @@
 //
 // THE DAEMON'S SCHEMA IS BUILT ONCE PER TEST BINARY (every migration's
 // schema is the expensive part), and every case opens its own copy of the
-// template file (agent-repl-tests, pitfall 23).
+// template file (zettel-tests, pitfall 23).
 package watcherstoretest
 
 import (
@@ -15,10 +15,10 @@ import (
 	"sync"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/stateroot"
-	"agent-repld/internal/tempdirs"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/stateroot"
+	"zettel/internal/tempdirs"
+	"zettel/internal/wsm"
 )
 
 var (

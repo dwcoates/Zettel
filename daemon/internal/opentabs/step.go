@@ -1,7 +1,7 @@
 // Package opentabs serves the editor's OpenTabs: the editor names the
 // workspaces it wants open, the daemon answers each visible one `opened` once
 // it is open, and every step on the way is a typed frame
-// (agentrepl.v1.OpenTabsResponse; design record
+// (zettel.v1.OpenTabsResponse; design record
 // docs/protobuf-design/open-tabs.md).
 //
 // AN OPEN NEVER WAITS ON A SHIM, AND STARTS NONE (owner ruling, 2026-10-28).
@@ -31,7 +31,7 @@ package opentabs
 import (
 	"fmt"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 // StepKind is one step of one workspace's bring-up, as the fleet reports it.
@@ -60,7 +60,7 @@ const (
 	StepOffline
 	// StepFailed is the service-level bring-up failing.
 	StepFailed
-	// StepServing is agent-repl's services serving the workspace: the shim
+	// StepServing is Zettel's services serving the workspace: the shim
 	// answered healthy. Never relayed.
 	StepServing
 	// StepUp is the session up. Never relayed.
@@ -119,7 +119,7 @@ func (s Step) Ends() bool {
 	return false
 }
 
-// serves reports whether the step proves agent-repl's services serve the
+// serves reports whether the step proves Zettel's services serve the
 // workspace: everything after the shim answered, whatever the vendor did.
 func (s Step) serves() bool {
 	switch s.Kind {

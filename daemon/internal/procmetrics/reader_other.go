@@ -5,7 +5,7 @@ package procmetrics
 import "errors"
 
 // errUnsupported is every read on a platform with no kernel reader here,
-// which agent-repl runs on none of; a surface turned on there records this
+// which Zettel runs on none of; a surface turned on there records this
 // loudly.
 var errUnsupported = errors.New("procmetrics: no process reader on this platform")
 

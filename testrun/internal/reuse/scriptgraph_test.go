@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agentrepl/testrun/roster"
+	"zettel/testrun/roster"
 )
 
 // graphSuite is a script suite whose scripts come from bin/.

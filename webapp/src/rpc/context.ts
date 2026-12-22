@@ -48,7 +48,7 @@ import type { FailureSink } from "../failure/sink.js";
 import type { PageSeen } from "../page-seen.js";
 import { createListeners } from "../listeners.js";
 import { createLogger } from "../log.js";
-import type { AgentReplClient } from "./client.js";
+import type { ZettelClient } from "./client.js";
 import type { DaemonOrigin } from "./daemon-origin.js";
 import { startPageStreams, type PageDocumentInit, type PageStreams, type PageStreamContext } from "./page-streams.js";
 
@@ -65,7 +65,7 @@ export interface DaemonContext {
   /** The webapp build this page runs (DaemonContextInit.webappBuild). */
   readonly webappBuild: string;
   /** The daemon client as of NOW; re-read it per call, never cache it. */
-  readonly client: AgentReplClient;
+  readonly client: ZettelClient;
   /**
    * The page's ONE standing stream, which every watch on this page rides.
    *
@@ -131,7 +131,7 @@ export interface DaemonContext {
    * workspace page dials the daemon that served it for its whole life and is
    * never handed another.
    */
-  readonly clientAt?: (address: string) => AgentReplClient;
+  readonly clientAt?: (address: string) => ZettelClient;
   /**
    * Record one frame's main-thread cost. See StreamContext.noteStreamCost.
    */
@@ -179,7 +179,7 @@ export interface AppContext extends DaemonContext {
 
 /** What a daemon context is built from. */
 export interface DaemonContextInit {
-  client: AgentReplClient;
+  client: ZettelClient;
   ticker: Ticker;
   failures: FailureSink;
   /**
@@ -226,7 +226,7 @@ export interface DaemonContextInit {
    */
   daemon?: DaemonOrigin;
   /** See DaemonContext.clientAt; set by the web view host's context alone. */
-  clientAt?: (address: string) => AgentReplClient;
+  clientAt?: (address: string) => ZettelClient;
   /**
    * Whether a reader can see this page now (page-seen.ts): a page whose stream
    * ended while unseen attaches again only once it is seen (page-streams.ts).

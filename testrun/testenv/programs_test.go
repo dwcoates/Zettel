@@ -28,7 +28,7 @@ func TestProgram(t *testing.T) {
 	}{
 		{name: "outside a run the process builds it itself", env: "", program: "shim-store", wantOK: false},
 		{name: "a run's program is read from its directory", env: dir, program: "shim-store", wantOK: true},
-		{name: "a run that holds no such program is a defect", env: dir, program: "agent-repld", wantErr: "holds no program agent-repld"},
+		{name: "a run that holds no such program is a defect", env: dir, program: "zettel", wantErr: "holds no program zettel"},
 		{name: "a directory is not a program", env: dir, program: "a-dir", wantErr: "is a directory"},
 		{name: "a coverage run refuses uninstrumented programs", env: dir, program: "shim-store", coverage: true, wantErr: "cannot serve a coverage run"},
 		{name: "a coverage run reads an instrumented programs directory", env: dir, program: "shim-store", coverage: true, instrumented: true, wantOK: true},

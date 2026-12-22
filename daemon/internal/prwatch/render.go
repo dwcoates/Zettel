@@ -1,12 +1,12 @@
 package prwatch
 
 import (
-	"agent-repld/internal/shorthash"
+	"zettel/internal/shorthash"
 
 	"fmt"
 	"strings"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 )
 
 // The words a notice is written in. Each piece of activity is one sentence

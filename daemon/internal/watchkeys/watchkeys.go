@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agent-repld/internal/slacklink"
+	"zettel/internal/slacklink"
 )
 
 // PullRequestKey names one pull request on github.com.

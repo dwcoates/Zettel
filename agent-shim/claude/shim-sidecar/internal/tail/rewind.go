@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // DefaultRewindWindow bounds the boot rewind's backward scan. One turn of a

@@ -8,12 +8,12 @@ import (
 	"slices"
 	"sort"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/sqlrows"
 )
 
-// REPOSITORY BLOCKS (owner ruling, 2026-11-09; agentrepl.v1
+// REPOSITORY BLOCKS (owner ruling, 2026-11-09; zettel.v1
 // ArrangeMoveRepositoryBlock). A parent's children of one OTHER repository
 // than its own form one block, drawn after its own-repository children, one
 // block per repository. Which block a child is in is DERIVED from its own

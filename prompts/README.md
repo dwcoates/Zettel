@@ -1,6 +1,6 @@
 # Automatic prompts
 
-Every file in this directory is a prompt **agent-repl sends to an agent without
+Every file in this directory is a prompt **zettel sends to an agent without
 you typing it** — a merge-conflict repair brief, a workspace's first message,
 the routing classifier's question, the question that NAMES a new workspace.
 They live here, as plain text, so you can change what the system says without
@@ -30,7 +30,7 @@ recognizes it by its first line, "Title the links of a workspace's link menu".
 
 **This directory is doom's own policy, not everyone's.** These files are the
 one-shot and merge policy of the ONE repository this checkout lives in. Every
-other repository states its own in `.agent-repl/prompts/` at its main checkout
+other repository states its own in `.zettel/prompts/` at its main checkout
 root, in this same format, and does not inherit these — see
 `../docs/ONE-SHOT-POLICY.md`.
 
@@ -81,8 +81,8 @@ A blank prompt would submit an empty turn and a half-substituted one would ship
 
 | Runtime | Resolution |
 | --- | --- |
-| Daemon (Go) | Walks up from its own executable to the checkout it was deployed from, then to `modules/app/agent-repl/prompts`. Override with `AGENT_REPL_PROMPTS_DIR` to keep customizations outside the repository. |
-| Emacs (Elisp) | `agent-repl-prompts-dir`, resolved next to the module's source at load time. |
+| Daemon (Go) | Walks up from its own executable to the checkout it was deployed from, then to `modules/app/zettel/prompts`. Override with `ZETTEL_PROMPTS_DIR` to keep customizations outside the repository. |
+| Emacs (Elisp) | `zettel-prompts-dir`, resolved next to the module's source at load time. |
 
 ## What is *not* here
 

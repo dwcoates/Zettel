@@ -244,7 +244,7 @@ test/integration/gate.test.ts:a question ask > a two-question batch answered OUT
 test/integration/task-board.test.ts:a task update the tracker refuses > never states the status the refused act asked for
 test/integration/task-board.test.ts:a task update the tracker refuses > settles as the rejected arm
 test/integration/task-board.test.ts:a task update the tracker takes > states the status only once the tracker has answered it
-test/integration/process.test.ts:required environment > a missing AGENT_REPL_OWNED refuses to start
+test/integration/process.test.ts:required environment > a missing ZETTEL_OWNED refuses to start
 test/integration/process.test.ts:required environment > a missing CLAUDE_CONFIG_DIR refuses to start
 test/integration/process.test.ts:required environment > a missing SHIM_BUILD_SHA refuses to start
 test/integration/process.test.ts:the spawn contract's argv > the legacy flag --session-id is refused
@@ -260,11 +260,11 @@ test/integration/process.test.ts:the workspace lock > KillSession on an INERT sh
 test/integration/process.test.ts:the workspace lock > the session lock appears once StartSession has minted a vendor id
 test/integration/process.test.ts:--listen over an existing socket file > a STALE socket file is unlinked and bound
 test/integration/process.test.ts:signals > SIGTERM with no session exits 0 with the stand-down record
-test/integration/process.test.ts:the durable log sink > AGENT_REPL_SESSION_ID names the records when the daemon set it
-test/integration/process.test.ts:the durable log sink > without AGENT_REPL_SESSION_ID the shim names itself shim-<workspace-id>-<pid>
+test/integration/process.test.ts:the durable log sink > ZETTEL_SESSION_ID names the records when the daemon set it
+test/integration/process.test.ts:the durable log sink > without ZETTEL_SESSION_ID the shim names itself shim-<workspace-id>-<pid>
 test/integration/process.test.ts:the durable log sink > every record keeps the shim's own md5 workspace key beside it
 test/integration/process.test.ts:the durable log sink > a listen socket that is not named after a workspace id is refused
-test/integration/process.test.ts:the store socket > neither --store-socket nor AGENT_REPL_STORE_SOCKET refuses to start
+test/integration/process.test.ts:the store socket > neither --store-socket nor ZETTEL_STORE_SOCKET refuses to start
 test/integration/process.test.ts:the store socket > the flag beats the env when both name a socket
 test/integration/transport.test.ts:both dialects over one socket > Connect over HTTP/1.1 reaches the service
 test/integration/transport.test.ts:both dialects over one socket > Connect over h2c reaches the SAME service on the SAME socket

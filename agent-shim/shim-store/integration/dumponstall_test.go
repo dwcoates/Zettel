@@ -44,7 +44,7 @@ func startStalledStore(t *testing.T, cmd *exec.Cmd) *storeProcess {
 
 // exitOnQuitStandIn makes this test binary, run with it set, a stand-in that
 // exits 2 on SIGQUIT (TestMain, runExitOnQuitStandIn).
-const exitOnQuitStandIn = "AGENT_REPL_TEST_EXIT_ON_SIGQUIT"
+const exitOnQuitStandIn = "ZETTEL_TEST_EXIT_ON_SIGQUIT"
 
 // exitOnQuitCommand is this test binary as that stand-in.
 func exitOnQuitCommand() *exec.Cmd {

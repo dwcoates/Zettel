@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/slacklink"
-	"agent-repld/internal/wsm"
+	"zettel/internal/slacklink"
+	"zettel/internal/wsm"
 )
 
 // slackKey is the thread every test follows.

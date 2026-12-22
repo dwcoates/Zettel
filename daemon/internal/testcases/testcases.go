@@ -1,9 +1,9 @@
 // Package testcases is the shape of one test case as the daemon records it
-// for a workspace (`agent-repld test run -rerun`): a testrun.v1.TestSelection
+// for a workspace (`zettel test run -rerun`): a testrun.v1.TestSelection
 // naming exactly ONE case, the shape testrun's rerun takes
 // (TestRunRequest.drop_missing). It splits a run's selections into their
 // cases, builds a selection from the names a command line or a failing run
-// gives, and spells a selection back as `agent-repld test run` flags, so the
+// gives, and spells a selection back as `zettel test run` flags, so the
 // record, the brief's commands and the command line all read one shape.
 package testcases
 
@@ -13,9 +13,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	testrunv1 "agentrepl/proto/testrun/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
-	"agent-repld/internal/shellword"
+	"zettel/internal/shellword"
 )
 
 // Of answers every case SELS name, each its own selection, in order: one
@@ -172,7 +172,7 @@ func Suite(name string) *testrunv1.TestSelection {
 	return &testrunv1.TestSelection{Target: &testrunv1.TestSelection_Suite{Suite: &testrunv1.TestSelectionSuite{Name: name}}}
 }
 
-// Flags spells SEL as the `agent-repld test run` flags that select it, its
+// Flags spells SEL as the `zettel test run` flags that select it, its
 // path made absolute under WORKTREE and quoted for the shell. A vitest flag
 // carries one full name, so a selection naming several spells one flag each.
 // THE VITEST NAME IS WRITTEN AS IT IS, never through JoinNames: the command
@@ -213,7 +213,7 @@ func Flags(worktree string, sel *testrunv1.TestSelection) []string {
 // a comma: `t.Run` rewrites only spaces and unprintable characters. So a name
 // in the list escapes a comma as `\,` and a backslash as `\\`. The merge
 // queue's brief writes the list (Flags) and the command line reads it
-// (`agent-repld test run`), and both go through JoinNames and SplitNames, so
+// (`zettel test run`), and both go through JoinNames and SplitNames, so
 // they write and read the one shape.
 
 // JoinNames spells NAMES as one selection flag's name list: joined by ",",

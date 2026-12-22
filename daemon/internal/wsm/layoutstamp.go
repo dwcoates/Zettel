@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // THE LAYOUT STAMP IS TWO NUMBERS, because a deploy is a handover.

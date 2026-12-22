@@ -8,11 +8,11 @@ import (
 	"path/filepath"
 	"sync/atomic"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/envc"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/shimclient"
+	"zettel/internal/dlog"
+	"zettel/internal/envc"
+	"zettel/internal/ids"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/shimclient"
 )
 
 // EnvTestHoldFirstWatcherStart names a unix socket a TEST RUN's daemon dials
@@ -25,7 +25,7 @@ import (
 // window is a few microseconds wide, so a test racing it hits it only under
 // load. The hold pins it open: the test's Accept is its proof the daemon is
 // inside the window, and its Close is the release. Nothing is timed.
-const EnvTestHoldFirstWatcherStart = "AGENT_REPL_TEST_HOLD_FIRST_WATCHER_START"
+const EnvTestHoldFirstWatcherStart = "ZETTEL_TEST_HOLD_FIRST_WATCHER_START"
 
 // opWatcherHold is the hold's operation in the daemon's log.
 const opWatcherHold = "daemon.workspace.watcher_hold"

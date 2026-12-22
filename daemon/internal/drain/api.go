@@ -21,17 +21,17 @@ import (
 	"errors"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/bringup"
+	"zettel/internal/bringup"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycle/ordinary"
-	"agent-repld/internal/sessionwhy"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/lifecycle/ordinary"
+	"zettel/internal/sessionwhy"
+	"zettel/internal/shimclient"
+	"zettel/internal/wsm"
 )
 
 // Controller is the drain and idle-sweep surface.
@@ -55,7 +55,7 @@ type Controller interface {
 	Republish(ctx context.Context) error
 	// ShutdownNow announces an immediate shutdown and exits once the in-flight
 	// writes are done. It is UpdateShutdownSchedule{now}.
-	ShutdownNow(ctx context.Context, reason *agentreplv1.DrainReason) error
+	ShutdownNow(ctx context.Context, reason *zettelv1.DrainReason) error
 	// NoteRefusal records that one submission was refused or held under the
 	// drain lease. The record is RATE-LIMITED: one WARN per window carrying the
 	// suppressed count for the window just closed and the running total.
@@ -131,13 +131,13 @@ type Deps struct {
 	DB wsm.DB
 	// Why mirrors the drain's last unfinished word on each session's
 	// stand-down (held back busy, kept because shown), for the sessions-up
-	// gauge (agentrepl_sessions_up). It only measures: nil mirrors nothing.
+	// gauge (zettel_sessions_up). It only measures: nil mirrors nothing.
 	Why *sessionwhy.Table
 	// Parks observes how long each session it parks stood up idle
-	// (agentrepl_session_idle_before_park_seconds). Nil observes nothing.
+	// (zettel_session_idle_before_park_seconds). Nil observes nothing.
 	Parks ParkTelemetry
 	// IdleCutoff is how long a session may go unengaged before the sweep
-	// parks it (the --idle-cutoff flag). AGENT_REPL_HIBERNATE_IDLE_CUTOFF_MS
+	// parks it (the --idle-cutoff flag). ZETTEL_HIBERNATE_IDLE_CUTOFF_MS
 	// BEATS it (its name predates the one park and is kept so an existing
 	// setting still holds); New applies that override itself so no wiring can forget to.
 	IdleCutoff time.Duration
@@ -349,11 +349,11 @@ type Freeness interface {
 // and every webview — draws its standing drain banner from them.
 type Announcer interface {
 	// DrainScheduled publishes the standing schedule.
-	DrainScheduled(push *agentreplv1.DaemonDrainScheduled)
+	DrainScheduled(push *zettelv1.DaemonDrainScheduled)
 	// DrainCancelled publishes the schedule's cancellation.
-	DrainCancelled(push *agentreplv1.DaemonDrainCancelled)
+	DrainCancelled(push *zettelv1.DaemonDrainCancelled)
 	// ShutdownAnnounced publishes the stand-down announcement.
-	ShutdownAnnounced(push *agentreplv1.DaemonShutdownAnnounced)
+	ShutdownAnnounced(push *zettelv1.DaemonShutdownAnnounced)
 }
 
 // shimTeardownWorstCase is the whole of the shim's own graceful teardown, as
@@ -433,7 +433,7 @@ var ErrNoLiveSession = errors.New("the workspace has no live session")
 var ErrSessionLive = errors.New("the shim refused the unforced stand-down: work is live in the session")
 
 // New builds the controller. It applies the
-// AGENT_REPL_HIBERNATE_IDLE_CUTOFF_MS override to the supplied cutoff, so the
+// ZETTEL_HIBERNATE_IDLE_CUTOFF_MS override to the supplied cutoff, so the
 // test knob wins wherever the controller is wired.
 func New(deps Deps) (Controller, error) {
 	if deps.DB == nil {

@@ -3,9 +3,9 @@
 // finishes.
 //
 // THE DAEMON'S PASSTHROUGH. The daemon answers the agent API's
-// agentrepl.v1 rpc of the same name by resolving the caller's references
+// zettel.v1 rpc of the same name by resolving the caller's references
 // and calling this one. The request carries only what the daemon resolved;
-// the response MIRRORS agentrepl.v1's response message for message, field
+// the response MIRRORS zettel.v1's response message for message, field
 // for field, so the daemon translates it on the wire, less the refusal arms only the daemon answers (unparsable, not_on_github).
 
 syntax = "proto3";
@@ -16,7 +16,7 @@ import "watcher/v1/github_workflow_run.proto";
 import "watcher/v1/pull_request.proto";
 import "watcher/v1/workspace.proto";
 
-option go_package = "agentrepl/proto/watcher/v1;watcherv1";
+option go_package = "zettel/proto/watcher/v1;watcherv1";
 
 // One resolved workflow-run subscription: the daemon has resolved the
 // subscriber and the run (a url, or a run id in the subscriber's repository),

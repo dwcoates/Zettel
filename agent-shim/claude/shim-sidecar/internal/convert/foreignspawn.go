@@ -26,7 +26,7 @@ import (
 	"path"
 	"strings"
 
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // taskNotificationTag brackets the fields a task-notification carries.

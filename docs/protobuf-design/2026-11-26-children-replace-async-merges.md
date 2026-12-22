@@ -38,7 +38,7 @@ member. The owner wants one thing instead, the child workspace (owner request,
 - **In the owner's terms**: async merges are complication for no good reason.
   A child is the one thing that lands work.
 - **Consequences for the contract**:
-  - `agentrepl.v1.CreateWorkspaceRequest.async_merge` is retired with every
+  - `zettel.v1.CreateWorkspaceRequest.async_merge` is retired with every
     message only it used.
   - A merge queue entry is always some workspace's own finish, so the queue
     status's entry kind has one arm left, and the "async" vocabulary goes
@@ -82,7 +82,7 @@ member. The owner wants one thing instead, the child workspace (owner request,
 
 - **In the owner's terms**: there is one purple, the canonical purple, and the
   status colors are canonical colors documented in
-  `modules/app/agent-repl/AGENTS.md`.
+  `modules/app/zettel/AGENTS.md`.
 - **Consequences for the contract**: every new element that colors a child by
   its status names a color from `render-colors.json`'s closed set, resolved by
   the daemon from the same ladder the roster's row is, so the bubble's border,
@@ -101,13 +101,13 @@ member. The owner wants one thing instead, the child workspace (owner request,
   topbar and roster resolvers, the CLI), the webapp (feed, footer, topbar,
   sidebar), the Emacs lisp (tab bar marker, wire verbs), the protobufs and
   `render-colors.json`, and the harness (the metaprompt, the
-  `agent-repl-merge-queue` and `agent-repl-workspaces` skills, the user guide).
+  `zettel-merge-queue` and `zettel-workspaces` skills, the user guide).
 - **Non-additive changes**: the async merge create form, its refusals, its
   queue status kind, the feed bubble's async mode and handback badge, the
   footer merges chip and panel, the roster's async marker, and the
   `workspace async-merge` verb are all removed.
 - **The originator** of a child is the workspace that requested its create
-  (`agentrepl.v1.CreateWorkspaceRequest.requester`'s workspace). For a child
+  (`zettel.v1.CreateWorkspaceRequest.requester`'s workspace). For a child
   that is almost always its parent. A child the user made has no originator,
   so it has no bubble, but it is still listed in its parent's footer and
   topbar menu, which key on the parent.
@@ -132,22 +132,22 @@ next:
 ### 1. Topology and the create forms
 
 - **What changed**
-  - `agentrepl.v1.WorkspaceSourceBranch` is new: an existing branch a create
+  - `zettel.v1.WorkspaceSourceBranch` is new: an existing branch a create
     is cut from, in place of its landing target's tip. Both
-    `agentrepl.v1.CreateWorkspaceStandard` and
-    `agentrepl.v1.CreateWorkspaceOneShot` carry it as `source_branch`.
-  - `agentrepl.v1.WorkspaceContextOrigin` gains a `subagent` arm,
-    `agentrepl.v1.WorkspaceContextOriginSubagent`, which forks a subagent's
+    `zettel.v1.CreateWorkspaceStandard` and
+    `zettel.v1.CreateWorkspaceOneShot` carry it as `source_branch`.
+  - `zettel.v1.WorkspaceContextOrigin` gains a `subagent` arm,
+    `zettel.v1.WorkspaceContextOriginSubagent`, which forks a subagent's
     own transcript.
   - The one-shot form takes over what an async merge offered that a child
     lacked:
-    - `close_after`, with its message `agentrepl.v1.CreateWorkspaceCloseAfter`
+    - `close_after`, with its message `zettel.v1.CreateWorkspaceCloseAfter`
     - `cleanup_source_worktree`
     - `compact_requester_after`
     - `deploy_hooks`
     - `profile_gate`
   - The `async_merge` form is retired (tag 10 reserved), with all nine of its
-    messages and `agentrepl.v1.CreateWorkspaceAsyncMergeAccepted`.
+    messages and `zettel.v1.CreateWorkspaceAsyncMergeAccepted`.
   - Eighteen refusal arms that only the async merge raised are retired, and
     their tags reserved.
     - Three new arms replace the ones a one-shot still needs:
@@ -165,7 +165,7 @@ next:
     differ, so it is a field of its own.
   - Carrying the async merge's `version_increment` onto the one-shot form
     lost: a one-shot names its version increment when it finishes
-    (`agentrepl.v1.FinishWorkspace`), the same as every workspace that
+    (`zettel.v1.FinishWorkspace`), the same as every workspace that
     finishes itself. A create-time copy would be a second place to state it.
     The async merge needed one only because its finish was programmatic.
   - Carrying `instruction` lost: the one-shot's prompt is its commission.
@@ -177,7 +177,7 @@ next:
     `git worktree add -b <new> <dir> <source tip>`, never touching the source
     branch.
   - The landing report a one-shot child sends its parent is the existing
-    "one update" (`agentrepl.v1.WorkspaceRelationshipChild`). The owner wants
+    "one update" (`zettel.v1.WorkspaceRelationshipChild`). The owner wants
     it to be one line, which is a brief-text change in the daemon, not a
     contract change.
   - The async merge's off-queue request records, name reservations and
@@ -220,7 +220,7 @@ next:
     removed, because then there is nothing to select.
   - THE FOLD IS WEBVIEW-LOCAL, folded at first. Both summaries ride every
     push, so folding needs no round-trip and no rpc.
-    - Rejected: a daemon-held fold like `agentrepl.v1.FoldMergeBubble`'s.
+    - Rejected: a daemon-held fold like `zettel.v1.FoldMergeBubble`'s.
       That fold exists because merge bubbles have owner rulings about their
       defaults across reloads. A child bubble has no such ruling, so a
       durable fold would be an rpc with nothing to decide.
@@ -318,17 +318,17 @@ next:
 
 - **What changed**: everything only the async merge used is retired, with
   its tags and names reserved:
-  - `agentrepl.v1.MergeQueueStatusEntry.kind` and
-    `agentrepl.v1.MergeQueueStatusOffQueue.kind`, with the
-    `agentrepl.v1.MergeQueueStatusEntryKind` messages. Every merge is now a
+  - `zettel.v1.MergeQueueStatusEntry.kind` and
+    `zettel.v1.MergeQueueStatusOffQueue.kind`, with the
+    `zettel.v1.MergeQueueStatusEntryKind` messages. Every merge is now a
     workspace landing its own branch.
   - The off-queue causes `pick_failed` and `adopted`.
-  - `agentrepl.v1.RequeueMergeRequest.version`, with its three refusals.
+  - `zettel.v1.RequeueMergeRequest.version`, with its three refusals.
     Only an adopted async request lacked its values.
-  - `agentrepl.v1.DiscardMergeSuccess`'s kind oneof. A discard now drops
+  - `zettel.v1.DiscardMergeSuccess`'s kind oneof. A discard now drops
     only the request.
-  - `agentrepl.v1.FoundWorkspace.merge`, with
-    `agentrepl.v1.FoundWorkspaceMerge`.
+  - `zettel.v1.FoundWorkspace.merge`, with
+    `zettel.v1.FoundWorkspaceMerge`.
   - `conversation.v1.PromptOrigin.PROMPT_ORIGIN_MERGE_PICK`. Value 33 is
     reserved.
   - `frontend.v1.FeedMergeHead.mode`, with the `frontend.v1.FeedMergeMode`
@@ -346,8 +346,8 @@ next:
     feed badge, `frontend.v1.FeedMergeHandbackBadge`. They still carry a
     workspace's own failed one-shot merge back to it.
   - `conversation.v1.PromptOrigin.PROMPT_ORIGIN_MERGE_COMPACT_AFTER`, which
-    now names `agentrepl.v1.CreateWorkspaceOneShot.compact_requester_after`.
-- **Comments**: every comment in `agentrepl.v1`, `frontend.v1`,
+    now names `zettel.v1.CreateWorkspaceOneShot.compact_requester_after`.
+- **Comments**: every comment in `zettel.v1`, `frontend.v1`,
   `conversation.v1` and `repoconfig.v1` that described async merges, merge
   workspaces or their hidden reveal is rewritten or removed.
 - **Obviated-declaration sweep**: a package-wide pass found no message or

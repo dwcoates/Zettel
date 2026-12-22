@@ -19,13 +19,13 @@ import (
 	"fmt"
 	"sync"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycle/ordinary"
-	"agent-repld/internal/lifecycle/remote"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/internal/ctxend"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/lifecycle/ordinary"
+	"zettel/internal/lifecycle/remote"
+	"zettel/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // OpRegistry is the operation every record of the registry names.

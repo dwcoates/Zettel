@@ -217,7 +217,7 @@ type WebFootprint struct {
 	LargestBytes int64 `protobuf:"varint,3,opt,name=largest_bytes,json=largestBytes,proto3" json:"largest_bytes,omitempty"`
 	// Every web content process the sample read, largest first. Each workspace
 	// page runs in a web content process of its own, so the daemon joins these
-	// with the page processes Emacs reports (agentrepl.v1.PageWebProcess) to
+	// with the page processes Emacs reports (zettel.v1.PageWebProcess) to
 	// state each beating page's own footprint, never only the largest's.
 	ProcessFootprints []*WebFootprintProcess `protobuf:"bytes,4,rep,name=process_footprints,json=processFootprints,proto3" json:"process_footprints,omitempty"`
 	unknownFields     protoimpl.UnknownFields
@@ -363,7 +363,7 @@ const file_resourcemanager_v1_endpoint_snapshot_proto_rawDesc = "" +
 	"\x12process_footprints\x18\x04 \x03(\v2'.resourcemanager.v1.WebFootprintProcessR\x11processFootprints\"=\n" +
 	"\x13WebFootprintProcess\x12\x10\n" +
 	"\x03pid\x18\x01 \x01(\rR\x03pid\x12\x14\n" +
-	"\x05bytes\x18\x02 \x01(\x03R\x05bytesB6Z4agentrepl/proto/resourcemanager/v1;resourcemanagerv1b\x06proto3"
+	"\x05bytes\x18\x02 \x01(\x03R\x05bytesB3Z1zettel/proto/resourcemanager/v1;resourcemanagerv1b\x06proto3"
 
 var (
 	file_resourcemanager_v1_endpoint_snapshot_proto_rawDescOnce sync.Once

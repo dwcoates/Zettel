@@ -3,7 +3,7 @@ package paint
 import (
 	"testing"
 
-	"agent-repld/internal/vocab"
+	"zettel/internal/vocab"
 )
 
 // repoVocabDir is the checked-in vocabulary, which is the inventory every

@@ -1,7 +1,6 @@
 package rollout
 
 import (
-	"agent-repld/internal/kernelevent"
 	"context"
 	"errors"
 	"os"
@@ -13,6 +12,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"zettel/internal/kernelevent"
 )
 
 func TestReportJoiningAddrRoundTripsTheAddress(t *testing.T) {

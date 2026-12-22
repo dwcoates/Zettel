@@ -1,5 +1,5 @@
 /**
- * version — THE AGENT-REPL VERSION A LANDED MERGE PRODUCED, on the merge head.
+ * version — THE ZETTEL VERSION A LANDED MERGE PRODUCED, on the merge head.
  *
  * The daemon splits the version around the one number the merge incremented
  * (frontend.v1.FeedMergeVersion), so this draws three runs verbatim and

@@ -15,7 +15,7 @@ Design mode: autonomous.
   or oneof arm is added, removed or renamed. The new state (an arrival wait)
   is a daemon-internal store row (`wsm.ArrivalWait`, table `arrival_waits`),
   not a wire type, because nothing outside the daemon reads it: the held
-  section never draws it, and `agent-repld workspace prompt` reports a minted
+  section never draws it, and `zettel workspace prompt` reports a minted
   turn either way.
 - "Delivered when they arrive" into a running turn means a join after the
   turn's current tool call (`shim.v1.StartTurnRequest.join_running_turn`),
@@ -43,7 +43,7 @@ Design mode: autonomous.
   `endpoint_subscribe_github_merge_queue.proto`, `pull_request.proto`,
   `github_merge_queue.proto`, `main_sync.proto` and
   `endpoint_create_workspace.proto` say the notice is delivered on arrival.
-  `agentrepl.v1.SubmitPromptSuccess.turn` says a prompt delivered on arrival is
+  `zettel.v1.SubmitPromptSuccess.turn` says a prompt delivered on arrival is
   never held: it went, or waits under a named arrival wait no section draws.
 - Why: the same.
 

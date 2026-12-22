@@ -5,7 +5,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // BackloggedKeepalives is the server's view of the backlogged workspaces' cache
@@ -13,7 +13,7 @@ import (
 type BackloggedKeepalives interface {
 	// SendBackloggedKeepalives asks every backlogged workspace's shim for one
 	// keep-alive and answers the response whole.
-	SendBackloggedKeepalives(ctx context.Context) *agentreplv1.SendBackloggedKeepalivesResponse
+	SendBackloggedKeepalives(ctx context.Context) *zettelv1.SendBackloggedKeepalivesResponse
 }
 
 // SendBackloggedKeepalives sends one keep-alive to every backlogged workspace's
@@ -22,7 +22,7 @@ type BackloggedKeepalives interface {
 // validate.
 func (s *server) SendBackloggedKeepalives(
 	ctx context.Context,
-	_ *connect.Request[agentreplv1.SendBackloggedKeepalivesRequest],
-) (*connect.Response[agentreplv1.SendBackloggedKeepalivesResponse], error) {
+	_ *connect.Request[zettelv1.SendBackloggedKeepalivesRequest],
+) (*connect.Response[zettelv1.SendBackloggedKeepalivesResponse], error) {
 	return connect.NewResponse(s.deps.BackloggedKeepalives.SendBackloggedKeepalives(ctx)), nil
 }

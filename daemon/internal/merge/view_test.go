@@ -4,7 +4,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"agent-repld/internal/wsm"
+	"zettel/internal/wsm"
 )
 
 func TestViewOfDrawsALiveRoundByWhatHoldsIt(t *testing.T) {

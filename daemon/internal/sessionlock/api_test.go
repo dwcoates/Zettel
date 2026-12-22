@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // TestResolveRunDirHonorsEnvOverride asserts the test override wins over the
@@ -65,7 +65,7 @@ func TestResolveRunDirDefaultsUnderHome(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRunDir() error = %v", err)
 	}
-	if want := filepath.Join(home, ".cache", "agent-repl", "run"); got != want {
+	if want := filepath.Join(home, ".cache", "zettel", "run"); got != want {
 		t.Fatalf("ResolveRunDir() = %q, want %q", got, want)
 	}
 }

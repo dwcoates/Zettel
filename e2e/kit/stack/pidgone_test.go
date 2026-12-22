@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/integration/grantedclock"
+	"zettel/integration/grantedclock"
 )
 
 func TestAwaitPIDsGone(t *testing.T) {

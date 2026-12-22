@@ -3,11 +3,11 @@ package sidebar
 import (
 	"fmt"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
-	"agentrepl/protohelpers/rosterwalk"
+	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/protohelpers/rosterwalk"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 // THE NUMBER KEYS' NARROWING (docs/protobuf-design/2026-12-05-narrowed-keys.md;

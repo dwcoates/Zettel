@@ -15,32 +15,32 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
-	testrunv1 "agentrepl/proto/testrun/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
 	"google.golang.org/protobuf/encoding/protodelim"
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/handovercheck"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/logsites"
-	"agent-repld/internal/paint"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/scriptrunner"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/testcases"
-	"agent-repld/internal/wsm"
+	"zettel/internal/bounce"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/gitclient"
+	"zettel/internal/handovercheck"
+	"zettel/internal/ids"
+	"zettel/internal/lifecycleconfig"
+	"zettel/internal/logsites"
+	"zettel/internal/paint"
+	"zettel/internal/promptqueue"
+	"zettel/internal/resolve/feed"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/scriptrunner"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/shimlife"
+	"zettel/internal/testcases"
+	"zettel/internal/wsm"
 )
 
 // This file holds the merge orchestrator's fakes.
@@ -2804,7 +2804,7 @@ func newFakeGit(seq func() int) *fakeGit {
 		// A BRANCH CHANGES SOMETHING BY DEFAULT, and something no rule maps,
 		// so the gate selects (and runs) every suite: a test that cares what
 		// the gate selects says what the branch changed.
-		changed:         []string{"modules/app/agent-repl/unmapped/file"},
+		changed:         []string{"modules/app/zettel/unmapped/file"},
 		clean:           true,
 		ancestry:        map[string]bool{},
 		branches:        map[string]string{},
@@ -4503,7 +4503,7 @@ const harnessSelfAddress = "127.0.0.1:4242"
 // fakeHookRunner is the scripted runner of a deploy's script hooks. A script
 // answers the exit and the timeout scripted for its path (0 and no timeout
 // otherwise), and writes the lines scripted for it. A script whose path ends
-// in deploy-landing.sh does what agent-repl's deploy script does: it asks the
+// in deploy-landing.sh does what Zettel's deploy script does: it asks the
 // orchestrator for the rollout of the deploy its environment names.
 type fakeHookRunner struct {
 	mu       sync.Mutex
@@ -4603,18 +4603,18 @@ func mainOnly(hook *repoconfigv1.Hook) *repoconfigv1.HookEntry {
 		Scope: &repoconfigv1.HookRunsFor_Main{Main: &repoconfigv1.HookRunsForMain{}}}}
 }
 
-// localMergeConfig is agent-repl's own config without its deploy hook: the
-// local merge, tested by agent-repl's suites and tagged.
+// localMergeConfig is Zettel's own config without its deploy hook: the
+// local merge, tested by Zettel's suites and tagged.
 func localMergeConfig() *repoconfigv1.LifecycleConfig {
 	return &repoconfigv1.LifecycleConfig{PreDeploy: &repoconfigv1.DeployPreDeployStage{LocalMerge: &repoconfigv1.DeployLocalMerge{
-		Tests:      &repoconfigv1.DeployLocalMergeTests{Kind: &repoconfigv1.DeployLocalMergeTests_AgentReplSuites{AgentReplSuites: &repoconfigv1.DeployTestsAgentReplSuites{ScriptPath: "modules/app/agent-repl/bin/test-all.sh"}}},
+		Tests:      &repoconfigv1.DeployLocalMergeTests{Kind: &repoconfigv1.DeployLocalMergeTests_ZettelSuites{ZettelSuites: &repoconfigv1.DeployTestsZettelSuites{ScriptPath: "modules/app/zettel/bin/test-all.sh"}}},
 		VersionTag: &repoconfigv1.DeployVersionTag{},
 	}}}
 }
 
-// deployScript is the path the harness's agent-repl config names for its
+// deployScript is the path the harness's Zettel config names for its
 // deploy hook.
-const deployScript = "modules/app/agent-repl/bin/deploy-landing.sh"
+const deployScript = "modules/app/zettel/bin/deploy-landing.sh"
 
 // repoPreHooks makes the repository's config state these pre-deploy prompt
 // hooks, for every target.
@@ -4647,9 +4647,9 @@ func (h *harness) repoPostHooks(texts ...string) {
 	}
 }
 
-// harnessCheckoutRoot is the agent-repl checkout the built-in defaults'
+// harnessCheckoutRoot is the Zettel checkout the built-in defaults'
 // script lives in, for the harness's orchestrator.
-const harnessCheckoutRoot = "/agent-repl"
+const harnessCheckoutRoot = "/zettel"
 
 // forUsers is a deploy stage whose one hook ENTRY is a user_or_workspace
 // workspace's: every harness workspace is one, as nothing records an
@@ -5063,7 +5063,7 @@ func (h *harness) landsCleanly(sha string) {
 func (h *harness) gatePasses(suites ...string) {
 	out := ""
 	for _, suite := range suites {
-		out += fmt.Sprintf("[agent-repl-tests] %s: passed in 3s\n", suite)
+		out += fmt.Sprintf("[zettel-tests] %s: passed in 3s\n", suite)
 	}
 	h.runner.runs = append(h.runner.runs, scriptedRun{Output: out, Code: 0})
 }
@@ -5071,7 +5071,7 @@ func (h *harness) gatePasses(suites ...string) {
 // gateFails scripts one failing gate run.
 func (h *harness) gateFails(suite string) {
 	h.runner.runs = append(h.runner.runs, scriptedRun{
-		Output: fmt.Sprintf("[agent-repl-tests] ERROR: %s failed after 4s with exit code 1\n", suite),
+		Output: fmt.Sprintf("[zettel-tests] ERROR: %s failed after 4s with exit code 1\n", suite),
 		Code:   1,
 	})
 }
@@ -5082,7 +5082,7 @@ func (h *harness) admit(ctx context.Context) error {
 	return err
 }
 
-// emacsRepo makes the harness's repository's config agent-repl's own without
+// emacsRepo makes the harness's repository's config Zettel's own without
 // its deploy hook: a local merge, tested and tagged, which is what selects the
 // merge-commit method.
 func (h *harness) emacsRepo() {
@@ -5092,7 +5092,7 @@ func (h *harness) emacsRepo() {
 	h.git.commonDirs[h.targetD] = string(h.repoKey())
 }
 
-// ownCheckout makes the config agent-repl's own whole: the local merge and its
+// ownCheckout makes the config Zettel's own whole: the local merge and its
 // deploy script, which asks for the runtime's rollout of a landing on main.
 func (h *harness) ownCheckout() {
 	h.emacsRepo()
@@ -5256,7 +5256,7 @@ func (d *fakeDB) ListRepositories(ctx context.Context) ([]wsm.Repository, error)
 func (h *harness) gateBroken(n int) {
 	for i := 0; i < n; i++ {
 		h.runner.runs = append(h.runner.runs, scriptedRun{
-			Output: "bash: modules/app/agent-repl/bin/test-all.sh: No such file or directory\n", Code: 127})
+			Output: "bash: modules/app/zettel/bin/test-all.sh: No such file or directory\n", Code: 127})
 	}
 }
 

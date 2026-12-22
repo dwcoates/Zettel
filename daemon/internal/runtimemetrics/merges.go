@@ -3,7 +3,7 @@ package runtimemetrics
 import (
 	"time"
 
-	"agent-repld/internal/powerlabels"
+	"zettel/internal/powerlabels"
 
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -11,79 +11,79 @@ import (
 // The merge queue's series (merge.Meter).
 const (
 	// MergeStepName is how long a merge spent on each step before it left it.
-	MergeStepName = "agentrepl_merge_step_seconds"
+	MergeStepName = "zettel_merge_step_seconds"
 	// MergeSpanName is each merge's pick, queued, running and total spans,
 	// by how it ended.
-	MergeSpanName = "agentrepl_merge_seconds"
+	MergeSpanName = "zettel_merge_seconds"
 	// DeployCheckSpanName is each deploy check's rollout, assessment and total
 	// spans, by how it ended (merge's check outcomes). Its total span's
 	// count per outcome is how many checks ended so: how often the intake
 	// found nothing, dispatched a fix, or escalated.
-	DeployCheckSpanName = "agentrepl_deploy_mediation_seconds"
+	DeployCheckSpanName = "zettel_deploy_mediation_seconds"
 	// RemediationSpanName is each remediation, from its dispatch to the
 	// check that ended it, by how it ended: its fix approved (landed), the
 	// chain escalated, or dispatched again.
-	RemediationSpanName = "agentrepl_deploy_remediation_seconds"
+	RemediationSpanName = "zettel_deploy_remediation_seconds"
 	// RemediationGateRoundsName is how many of a remediation finish's gates
 	// failed before it landed or was given up, by which.
-	RemediationGateRoundsName = "agentrepl_deploy_remediation_gate_rounds"
+	RemediationGateRoundsName = "zettel_deploy_remediation_gate_rounds"
 	// DeployCheckChainRedeploysName is how many remediations were deployed in
 	// a row before the queue advanced, per chain, by how its last deploy check
 	// ended. Its count per outcome is how many chains ended so.
-	DeployCheckChainRedeploysName = "agentrepl_deploy_remediation_chain_redeploys"
+	DeployCheckChainRedeploysName = "zettel_deploy_remediation_chain_redeploys"
 	// DeployCheckChainSpanName is how long each chain held the queue, from
 	// its first deploy to the queue advancing, by how its last ended.
-	DeployCheckChainSpanName = "agentrepl_deploy_remediation_chain_seconds"
+	DeployCheckChainSpanName = "zettel_deploy_remediation_chain_seconds"
 	// RemediationsInARowName is the chain owed now: remediations deployed
 	// in a row since the queue last advanced, 0 when none is owed.
-	RemediationsInARowName = "agentrepl_deploy_remediations_in_a_row"
+	RemediationsInARowName = "zettel_deploy_remediations_in_a_row"
 	// MergeRoundName is how long each round of a merge's tab took (a
 	// rebase, a conflict resolution, a test gate, a fixing attempt), by its
 	// ledger outcome.
-	MergeRoundName = "agentrepl_merge_round_seconds"
+	MergeRoundName = "zettel_merge_round_seconds"
 	// MergeRoundsName is how many rounds of each repair kind a concluded
 	// merge took, by how the merge ended.
-	MergeRoundsName = "agentrepl_merge_rounds"
+	MergeRoundsName = "zettel_merge_rounds"
 	// QueueChangesName counts every change to a queue's line, by its kind
 	// and, for a merge leaving, its cause.
-	QueueChangesName = "agentrepl_merge_queue_changes_total"
+	QueueChangesName = "zettel_merge_queue_changes_total"
 	// MergeHeadName is each stay of a merge at its queue's head, from taking
 	// the head to leaving it, by how it left.
-	MergeHeadName = "agentrepl_merge_head_seconds"
+	MergeHeadName = "zettel_merge_head_seconds"
 	// LeadTurnTokensName is the tokens each turn of a merge queue lead
 	// spent, by the phase of its run the turn ended in and the kind of
 	// token. Its count per phase and kind is how many turns ended in it.
-	LeadTurnTokensName = "agentrepl_deploy_mediator_turn_tokens"
+	LeadTurnTokensName = "zettel_deploy_mediator_turn_tokens"
 	// LeadCompactionName is how long each compaction of a deploy
 	// lead took, or, after a remediation, owing it to the session's next
 	// start (outcome "owed"), by how it ended. Its count per outcome is how
 	// many compactions ended so.
-	LeadCompactionName = "agentrepl_deploy_mediator_compaction_seconds"
+	LeadCompactionName = "zettel_deploy_mediator_compaction_seconds"
 	// LeadActivityName is how long a merge queue lead's remediation
 	// finish spent on each activity it distinguishes (testing its fix's
 	// gate, the workspace fixing between gates, landing), by how it ended.
-	LeadActivityName = "agentrepl_deploy_mediator_activity_seconds"
+	LeadActivityName = "zettel_deploy_mediator_activity_seconds"
 	// DeployHoldName is how long each deploy hold a user took on a
 	// repository's deploys stood, from the hold to its release.
-	DeployHoldName = "agentrepl_deploy_hold_seconds"
+	DeployHoldName = "zettel_deploy_hold_seconds"
 	// LeadRunsName counts the merge queue lead's runs, from a deploy's
 	// hot reload to the approval or the finish that ended the run, by how
 	// it ended.
-	LeadRunsName = "agentrepl_deploy_mediator_runs_total"
+	LeadRunsName = "zettel_deploy_mediator_runs_total"
 	// RaceFindingsName counts the merge queue's race findings, by event: a
 	// test that failed in a merge gate and passed on the same inputs found
 	// (new), found again (recurred), or found again after its fix deployed
 	// (reopened).
-	RaceFindingsName = "agentrepl_merge_queue_race_findings_total"
+	RaceFindingsName = "zettel_merge_queue_race_findings_total"
 	// ProductionChecksName counts the production checks decided, by how
 	// each ended: nothing_to_do, dispatched or unanswered; the spans a
 	// production pause left unreviewed, as paused; each on-demand run told,
 	// as run; and each dispatch the user approved from a run, as approved.
-	ProductionChecksName = "agentrepl_production_checks_total"
+	ProductionChecksName = "zettel_production_checks_total"
 	// ProductionChildrenName counts the repository lead's children by
 	// event: dispatched (each child a dispatch made), folded, landed and
 	// closed.
-	ProductionChildrenName = "agentrepl_production_children_total"
+	ProductionChildrenName = "zettel_production_children_total"
 )
 
 // turnTokenBuckets double from a one-line turn to a turn that read a whole
@@ -359,10 +359,10 @@ const (
 	// NoticeSizeName is each notice's size in UTF-8 bytes, by its type (the
 	// brief it was composed from, or agent_sent for a prompt one workspace's
 	// agent sent another). Its count per type is how many were sent.
-	NoticeSizeName = "agentrepl_workspace_notice_bytes"
+	NoticeSizeName = "zettel_workspace_notice_bytes"
 	// NoticesSuppressedName counts the notices of a type the daemon is set
-	// not to send (AGENT_REPL_SIBLING_NOTICES), by type.
-	NoticesSuppressedName = "agentrepl_workspace_notices_suppressed_total"
+	// not to send (ZETTEL_SIBLING_NOTICES), by type.
+	NoticesSuppressedName = "zettel_workspace_notices_suppressed_total"
 )
 
 // noticeSizeBuckets double from a one-line notice to a long brief.

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/integration/grantedclock"
+	"zettel/integration/grantedclock"
 )
 
 // TestProcessExitAnswersEveryObserver pins the property whose absence turned

@@ -1,7 +1,6 @@
 package wsm
 
 import (
-	"agent-repld/internal/lifecycleconfig"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -10,9 +9,10 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"zettel/internal/lifecycleconfig"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"

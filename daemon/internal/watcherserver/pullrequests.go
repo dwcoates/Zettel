@@ -7,12 +7,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prwatch"
-	"agent-repld/internal/watcherstore"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/prwatch"
+	"zettel/internal/watcherstore"
 )
 
 // SubscribePullRequest follows one pull request's activity for a workspace,

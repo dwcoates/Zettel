@@ -1,10 +1,10 @@
-;;; workspace.el --- Owner of `agent-repl--workspaces' state -*- lexical-binding: t; -*-
+;;; workspace.el --- Owner of `zettel-workspace--workspaces' state -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; This file is the sole owner of the `agent-repl--workspaces' hash
+;; This file is the sole owner of the `zettel-workspace--workspaces' hash
 ;; table (workspace-name -> plist).  It exposes a wrapper API that
-;; every other agent-repl source file is expected to use; direct
+;; every other Zettel source file is expected to use; direct
 ;; `gethash' / `puthash' / `maphash' against the variable elsewhere
 ;; is grandfathered for now but will be migrated in a follow-up
 ;; refactor.  See AGENTS.md ("Workspace state encapsulation").
@@ -12,31 +12,31 @@
 ;; The wrapper API is (current set; expanded incrementally by the
 ;; render-state unification branch):
 ;;
-;;   - `agent-repl--workspaces'           the hash itself
-;;   - `agent-repl--ws-runtime-keys'      keys cleared on tombstone
-;;   - `agent-repl--ws-get'                read one plist key
-;;   - `agent-repl--ws-plist'              copy the complete known plist
-;;   - `agent-repl--ws-rename-state'        atomically move state to a new name
-;;   - `agent-repl--ws-rewrite-source-back-refs'
+;;   - `zettel-workspace--workspaces'           the hash itself
+;;   - `zettel-workspace--ws-runtime-keys'      keys cleared on tombstone
+;;   - `zettel-workspace--ws-get'                read one plist key
+;;   - `zettel-workspace--ws-plist'              copy the complete known plist
+;;   - `zettel-workspace--ws-rename-state'        atomically move state to a new name
+;;   - `zettel-workspace--ws-rewrite-source-back-refs'
 ;;                                         rewrite renamed-source references
-;;   - `agent-repl--ws-put'                set one plist key (logs stub-create)
-;;   - `agent-repl--ws-caller-trace'       diagnostic caller chain
-;;   - `agent-repl--ws-del'                tombstone (preserves identity)
-;;   - `agent-repl--ws-forget'             hard-remove a tombstone (archived first)
-;;   - `agent-repl--ws-live-p'             entry exists AND not tombstoned
-;;   - `agent-repl--live-ws-names'         live names (no tombstones, no
+;;   - `zettel-workspace--ws-put'                set one plist key (logs stub-create)
+;;   - `zettel-workspace--ws-caller-trace'       diagnostic caller chain
+;;   - `zettel-workspace--ws-del'                tombstone (preserves identity)
+;;   - `zettel-workspace--ws-forget'             hard-remove a tombstone (archived first)
+;;   - `zettel-workspace--ws-live-p'             entry exists AND not tombstoned
+;;   - `zettel-workspace--live-ws-names'         live names (no tombstones, no
 ;;                                          persp-mode pseudo perspectives)
-;;   - `agent-repl--ws-registered-names'   all keys (live + tombstoned)
-;;   - `agent-repl--ws-project-pollable-p' live entry with project dir
-;;   - `agent-repl--ws-project-poll-partition'
+;;   - `zettel-workspace--ws-registered-names'   all keys (live + tombstoned)
+;;   - `zettel-workspace--ws-project-pollable-p' live entry with project dir
+;;   - `zettel-workspace--ws-project-poll-partition'
 ;;                                         pollable names + placeholder names
 ;;
 ;; Future wrappers introduced by this branch:
-;;   - `agent-repl--ws-known-p'            entry exists (live or tombstoned)
-;;   - `agent-repl--ws-require-known'      assert known, signal user-error
-;;   - `agent-repl--ws-tombstoned-p'       entry exists AND tombstoned
-;;   - `agent-repl--ws-open-p'             present in `persp-names-cache'
-;;   - `agent-repl--ws-render-status'      single source of truth for what
+;;   - `zettel-workspace--ws-known-p'            entry exists (live or tombstoned)
+;;   - `zettel-workspace--ws-require-known'      assert known, signal user-error
+;;   - `zettel-workspace--ws-tombstoned-p'       entry exists AND tombstoned
+;;   - `zettel-workspace--ws-open-p'             present in `persp-names-cache'
+;;   - `zettel-workspace--ws-render-status'      single source of truth for what
 ;;                                          renderers (tab-bar / picker)
 ;;                                          should display
 ;;
@@ -45,7 +45,7 @@
 ;;   - The hash key is the workspace's persp NAME (a string), but a
 ;;     workspace's BRANCH name may differ — never use one as a proxy
 ;;     for the other.  See the discussion above `defvar
-;;     agent-repl--workspaces' below.
+;;     zettel-workspace--workspaces' below.
 ;;
 ;;   - `--ws-del' does NOT `remhash'.  It tombstones (stamps
 ;;     `:killed-at', clears every key in `--ws-runtime-keys').  The
@@ -63,18 +63,18 @@
 ;; Cross-file forward declarations.  These sources load in the dependency
 ;; order config.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
-(declare-function agent-repl--git-string-quiet "core")
-(declare-function agent-repl--now "core" ())
-(declare-function agent-repl--kill-cause-str "core")
-(declare-function agent-repl--pseudo-workspace-name-p "core")
-(declare-function agent-repl-roster-selection-recency-order "roster" (names))
-(declare-function agent-repl-open-tabs-forget "open-tabs" (ws))
-(declare-function agent-repl-roster-departure-landing "roster" (ws))
-(declare-function agent-repl-roster-last-interacted-ms "roster" (ws))
-(declare-function agent-repl--ws-dir "status")
-(declare-function agent-repl--ws-log-routable-p "core")
+(declare-function zettel-workspace--git-string-quiet "core")
+(declare-function zettel-workspace--now "core" ())
+(declare-function zettel-workspace--kill-cause-str "core")
+(declare-function zettel-workspace--pseudo-workspace-name-p "core")
+(declare-function zettel-workspace-roster-selection-recency-order "roster" (names))
+(declare-function zettel-workspace-open-tabs-forget "open-tabs" (ws))
+(declare-function zettel-workspace-roster-departure-landing "roster" (ws))
+(declare-function zettel-workspace-roster-last-interacted-ms "roster" (ws))
+(declare-function zettel-workspace--ws-dir "status")
+(declare-function zettel-workspace--ws-log-routable-p "core")
 
-(defvar agent-repl--global-log-scope)
+(defvar zettel-workspace--global-log-scope)
 
 (require 'cl-lib)
 (require 'subr-x)
@@ -83,14 +83,14 @@
 ;; Workspace.el loads before status.el; these calls fire only at runtime so
 ;; the cross-file reference is safe, but byte-compile-time would otherwise
 ;; warn about a free variable / unknown function.
-(declare-function agent-repl-roster-drawn-tab-order "roster" ())
-(declare-function agent-repl-status-tab-state "status" (ws))
-(declare-function agent-repl--priority-rank "agent-repl-status" (priority))
-(declare-function agent-repl--state-save "agent-repl-history" (ws))
-(declare-function agent-repl--ws-frontend "frontends" (ws))
-(declare-function agent-repl-frontend-kill-fn "frontends" (frontend))
-(declare-function agent-repl--kill-workspace-buffers "agent-repl-commands" (ws))
-(declare-function agent-repl-window--delete-buffer-windows "window" (buf &rest keys))
+(declare-function zettel-workspace-roster-drawn-tab-order "roster" ())
+(declare-function zettel-workspace-status-tab-state "status" (ws))
+(declare-function zettel-workspace--priority-rank "zettel-workspace-status" (priority))
+(declare-function zettel-workspace--state-save "zettel-workspace-history" (ws))
+(declare-function zettel-workspace--ws-frontend "frontends" (ws))
+(declare-function zettel-workspace-frontend-kill-fn "frontends" (frontend))
+(declare-function zettel-workspace--kill-workspace-buffers "zettel-workspace-commands" (ws))
+(declare-function zettel-workspace-window--delete-buffer-windows "window" (buf &rest keys))
 (declare-function +workspace-exists-p "ext:persp-mode" (name))
 (declare-function +workspace--protected-p "ext:persp-mode" (name))
 (declare-function persp-frames-with-persp "ext:persp-mode" (&optional persp))
@@ -104,21 +104,21 @@
 (declare-function set-persp-parameter "ext:persp-mode" (parameter value &optional persp))
 (declare-function persp-kill "ext:persp-mode" (name))
 (declare-function magit-status "ext:magit" (&optional directory cache))
-(declare-function agent-repl--magit-status-same-window "agent-repl-magit" (dir))
-(declare-function agent-repl--path-canonical "agent-repl-core" (path))
-(declare-function agent-repl--log-note-workspace-departing "agent-repl-core" (ws))
-(declare-function agent-repl--log-note-workspace-registered "agent-repl-core" (ws))
-(declare-function agent-repl--ws-name-for-dir "agent-repl-worktree" (dir))
-(declare-function agent-repl--sidebar-push "sidebar" (&optional force))
+(declare-function zettel-workspace--magit-status-same-window "zettel-workspace-magit" (dir))
+(declare-function zettel-workspace--path-canonical "zettel-workspace-core" (path))
+(declare-function zettel-workspace--log-note-workspace-departing "zettel-workspace-core" (ws))
+(declare-function zettel-workspace--log-note-workspace-registered "zettel-workspace-core" (ws))
+(declare-function zettel-workspace--ws-name-for-dir "zettel-workspace-worktree" (dir))
+(declare-function zettel-workspace--sidebar-push "sidebar" (&optional force))
 (declare-function doom-real-buffer-list "ext:doom" (&optional buffer-list))
 (declare-function doom-fallback-buffer "ext:doom" ())
-(declare-function agent-repl--foreign-owned-buffer-p "agent-repl-core" (buf ws))
-(declare-function agent-repl--buffer-owner "agent-repl-core" (buf))
-(declare-function agent-repl--safe-buffer-name "window" (b))
+(declare-function zettel-workspace--foreign-owned-buffer-p "zettel-workspace-core" (buf ws))
+(declare-function zettel-workspace--buffer-owner "zettel-workspace-core" (buf))
+(declare-function zettel-workspace--safe-buffer-name "window" (b))
 ;; Defined by core.el, which loads first; declared special here so this file
 ;; byte-compiles standalone and the binding below is a dynamic one.
-(defvar agent-repl--eager-open-in-progress)
-(defvar agent-repl-host-automatic-switch)
+(defvar zettel-workspace--eager-open-in-progress)
+(defvar zettel-workspace-host-automatic-switch)
 (defvar persp-nil-name)
 (defvar persp-names-cache)
 (defvar persp-mode)
@@ -132,13 +132,13 @@
 ;; Defined by roster.el; declared special here so this file's hook
 ;; registration byte-compiles standalone (mirrors daemon.el's forward
 ;; declaration of the same abnormal hook).
-(defvar agent-repl-roster-bringup-functions)
+(defvar zettel-workspace-roster-bringup-functions)
 
-(cl-defstruct agent-repl-instantiation
-  "Per-environment session state for a Agent REPL workspace.
-Each workspace has one instantiation per `agent-repl--environment-keys'
+(cl-defstruct zettel-workspace-instantiation
+  "Per-environment session state for a Zettel workspace.
+Each workspace has one instantiation per `zettel-workspace--environment-keys'
 environment, which today means one for :bare-metal."
-  session-id    ; Claude Code session ID, captured from the `session_start' hook payload via `agent-repl--update-session-id-from-sentinel'
+  session-id    ; Claude Code session ID, captured from the `session_start' hook payload via `zettel-workspace--update-session-id-from-sentinel'
   start-cmd)    ; last startup command (for logging/display)
 
 ;; The hash and its accessors moved here from core.el during the
@@ -151,7 +151,7 @@ environment, which today means one for :bare-metal."
 ;; the full request becomes the branch name ("ABC/fix-login").  Never assume
 ;; the two are equal.  To resolve a workspace to its branch, retrieve its
 ;; :project-dir from this hash and run `git rev-parse --abbrev-ref HEAD' there.
-(defvar agent-repl--workspaces (make-hash-table :test 'equal)
+(defvar zettel-workspace--workspaces (make-hash-table :test 'equal)
   "Hash table mapping workspace name -> state plist.
 Keys: :frontend-buffer :input-buffer
       :agent-state :repl-state
@@ -160,83 +160,84 @@ Keys: :frontend-buffer :input-buffer
       :ready-timer :priority
       :pending-show-panels
 :active-env names the workspace's environment (`:bare-metal'), and
-:bare-metal is an `agent-repl-instantiation' struct holding that
+:bare-metal is an `zettel-workspace-instantiation' struct holding that
 environment's session state.")
 
-(defvar agent-repl--recency-walk-landing nil
+(defvar zettel-workspace--recency-walk-landing nil
   "The workspace a recency-walk step moved the frame to, or nil.
-Set by `agent-repl-host-request-switch' for the `recency-walk' trigger
-\(`agent-repl-switch-older', `agent-repl-switch-newer') and cleared by
+Set by `zettel-workspace-host-request-switch' for the `recency-walk' trigger
+(`zettel-workspace-switch-older', `zettel-workspace-switch-newer') and cleared
+by
 every other request.  While the frame stands on it, its activations are
-not stamped `:last-viewed-at' (`agent-repl--record-workspace-history').
+not stamped `:last-viewed-at' (`zettel-workspace--record-workspace-history').
 Any other switch -- a request of any other trigger, or an activation of
 any other workspace, the daemon's follows included -- ends the walk
-\(`agent-repl--end-recency-walk'), and so does the user's interaction
+(`zettel-workspace--end-recency-walk'), and so does the user's interaction
 with the workspace the walk stands on.")
 
-(defvar agent-repl--recency-walk-origin nil
+(defvar zettel-workspace--recency-walk-origin nil
   "The workspace a running recency walk started from, or nil.
-Set with the walk's first step (`agent-repl-host-request-switch') and
-cleared with its end (`agent-repl--clear-recency-walk').  It leads the
+Set with the walk's first step (`zettel-workspace-host-request-switch') and
+cleared with its end (`zettel-workspace--clear-recency-walk').  It leads the
 recency order while the walk runs, as the workspace shown leads it
-otherwise (`agent-repl-roster-selection-recency-order'): a step stamps no
+otherwise (`zettel-workspace-roster-selection-recency-order'): a step stamps no
 interaction, so the daemon's order holds still under the walk, and the
 origin's place is what lets `s-]' walk back to it.")
 
-(defvar agent-repl--workspace-log-targets)
+(defvar zettel-workspace--workspace-log-targets)
 
-(defun agent-repl--ws-forget-emacs-log-target (ws reason)
+(defun zettel-workspace--ws-forget-emacs-log-target (ws reason)
   "Forget WS's in-memory Emacs log target for REASON.
 The target and canonical symlink deliberately remain on disk: their history
 is useful after an ordinary workspace teardown.  Forgetting ownership lets a
 future workspace reusing WS establish a fresh runtime-owned target."
   ;; SWEPT BY IDENTITY, because that is what the registry is keyed by
-  ;; (`agent-repl--workspace-log-targets').  Matching on WS's registered
+  ;; (`zettel-workspace--workspace-log-targets').  Matching on WS's registered
   ;; directory rather than resolving its identity is deliberate: this runs
-  ;; inside `agent-repl--ws-del' and from the rebinding path in
-  ;; `agent-repl--ws-put', where a workspace whose worktree has been deleted
-  ;; would make `agent-repl--workspace-log-identity' signal — and a teardown
+  ;; inside `zettel-workspace--ws-del' and from the rebinding path in
+  ;; `zettel-workspace--ws-put', where a workspace whose worktree has been deleted
+  ;; would make `zettel-workspace--workspace-log-identity' signal — and a teardown
   ;; must not be abortable by a diagnostic sink.  A WS with nothing to match
   ;; simply removes nothing, which is the correct outcome, not a swallowed
   ;; failure.
-  (let* ((dir (agent-repl--ws-get ws :project-dir))
-         (canonical (and (stringp dir) (agent-repl--path-canonical dir)))
+  (let* ((dir (zettel-workspace--ws-get ws :project-dir))
+         (canonical (and (stringp dir) (zettel-workspace--path-canonical dir)))
          (stale nil))
     (when canonical
       (maphash (lambda (key entry)
                  (let ((owned (plist-get entry :project-dir)))
                    (when (and (stringp owned)
-                              (equal canonical (agent-repl--path-canonical owned)))
+                              (equal canonical (zettel-workspace--path-canonical owned)))
                      (push key stale))))
-               agent-repl--workspace-log-targets))
+               zettel-workspace--workspace-log-targets))
     (when stale
       ;; Emit before forgetting so this lifecycle record remains in the
       ;; existing workspace-owned history rather than recreating a target.
-      (agent-repl--log ws "ws-forget-emacs-log-target: ws={ws} reason={reason} targets={targets}"
+      (zettel-workspace--log ws "ws-forget-emacs-log-target: ws={ws} reason={reason} targets={targets}"
                        :ws ws :reason reason :targets (length stale))
       (dolist (key stale)
-        (remhash key agent-repl--workspace-log-targets)))))
+        (remhash key zettel-workspace--workspace-log-targets)))))
 
-(defun agent-repl--ws-get (ws key)
+(defun zettel-workspace--ws-get (ws key)
   "Get KEY from workspace WS's plist."
-  (plist-get (gethash ws agent-repl--workspaces) key))
+  (plist-get (gethash ws zettel-workspace--workspaces) key))
 
-(defun agent-repl--ws-plist (ws)
+(defun zettel-workspace--ws-plist (ws)
   "Return a shallow copy of the complete state plist for known workspace WS.
 WS must name a registered workspace, live or tombstoned; unknown names
-signal `user-error' through `agent-repl--ws-require-known'.  The returned
+signal `user-error' through `zettel-workspace--ws-require-known'.  The returned
 top-level plist is a copy, so consumers such as snapshot serialization may
 filter or rewrite it without mutating workspace-owned state.  Values inside
 the plist are intentionally shared: this is a state query, not a deep clone
 of buffers, processes, or environment structs."
-  (agent-repl--ws-require-known ws "ws-plist")
-  (let ((plist (gethash ws agent-repl--workspaces)))
-    (agent-repl--log-verbose
+  (zettel-workspace--ws-require-known ws "ws-plist")
+  (let ((plist (gethash ws zettel-workspace--workspaces)))
+    (zettel-workspace--log-verbose
      ws "ws-plist: ws={ws} key-count={key_count} tombstoned={tombstoned}"
      :ws ws :key_count (/ (length plist) 2) :tombstoned (if (plist-get plist :killed-at) "t" "nil"))
     (copy-sequence plist)))
 
-(defun agent-repl--ws-rename-state (old-ws new-ws new-project-dir)
+(defun zettel-workspace--ws-rename-state (old-ws new-ws new-project-dir)
   "Atomically move live OLD-WS state to NEW-WS at NEW-PROJECT-DIR.
 OLD-WS and NEW-WS must be distinct non-empty strings.  OLD-WS must name
 a live registered workspace, and NEW-WS must be unregistered.  All
@@ -250,71 +251,71 @@ then removed, and NEW-WS takes OLD-WS's place as a running recency walk's
 origin or landing.  Returns NEW-WS after the move; invariant
 violations signal `user-error'."
   (unless (and (stringp old-ws) (not (string-empty-p old-ws)))
-    (agent-repl--log old-ws
+    (zettel-workspace--log old-ws
                      "ws-rename-state: REJECT old-ws={old_ws} new-ws={new_ws} reason=invalid-old-name"
                      :old_ws (prin1-to-string old-ws) :new_ws (prin1-to-string new-ws))
-    (user-error "agent-repl: ws-rename-state: invalid old workspace name %S"
+    (user-error "zettel: ws-rename-state: invalid old workspace name %S"
                 old-ws))
   (unless (and (stringp new-ws) (not (string-empty-p new-ws)))
-    (agent-repl--log old-ws
+    (zettel-workspace--log old-ws
                      "ws-rename-state: REJECT old-ws={old_ws} new-ws={new_ws} reason=invalid-new-name"
                      :old_ws (prin1-to-string old-ws) :new_ws (prin1-to-string new-ws))
-    (user-error "agent-repl: ws-rename-state: invalid new workspace name %S"
+    (user-error "zettel: ws-rename-state: invalid new workspace name %S"
                 new-ws))
   (when (equal old-ws new-ws)
-    (agent-repl--log old-ws
+    (zettel-workspace--log old-ws
                      "ws-rename-state: REJECT old-ws={old_ws} new-ws={new_ws} reason=identical-names"
                      :old_ws old-ws :new_ws new-ws)
-    (user-error "agent-repl: ws-rename-state: workspace names are identical: %s"
+    (user-error "zettel: ws-rename-state: workspace names are identical: %s"
                 old-ws))
-  (agent-repl--ws-require-known old-ws "ws-rename-state")
-  (unless (agent-repl--ws-live-p old-ws)
-    (agent-repl--log old-ws
+  (zettel-workspace--ws-require-known old-ws "ws-rename-state")
+  (unless (zettel-workspace--ws-live-p old-ws)
+    (zettel-workspace--log old-ws
                      "ws-rename-state: REJECT old-ws={old_ws} new-ws={new_ws} reason=tombstoned"
                      :old_ws old-ws :new_ws new-ws)
-    (user-error "agent-repl: ws-rename-state: workspace %S is tombstoned"
+    (user-error "zettel: ws-rename-state: workspace %S is tombstoned"
                 old-ws))
-  (when (agent-repl--ws-known-p new-ws)
-    (agent-repl--log old-ws
+  (when (zettel-workspace--ws-known-p new-ws)
+    (zettel-workspace--log old-ws
                      "ws-rename-state: REJECT old-ws={old_ws} new-ws={new_ws} reason=target-registered target-live={target_live}"
                      :old_ws old-ws :new_ws new-ws
-                     :target_live (if (agent-repl--ws-live-p new-ws) "t" "nil"))
-    (user-error "agent-repl: ws-rename-state: target workspace %S is already registered"
+                     :target_live (if (zettel-workspace--ws-live-p new-ws) "t" "nil"))
+    (user-error "zettel: ws-rename-state: target workspace %S is already registered"
                 new-ws))
   (unless (and (stringp new-project-dir)
                (not (string-empty-p new-project-dir)))
-    (agent-repl--log old-ws
+    (zettel-workspace--log old-ws
                      "ws-rename-state: REJECT old-ws={old_ws} new-ws={new_ws} new-project-dir={new_project_dir} reason=invalid-project-dir"
                      :old_ws old-ws :new_ws new-ws :new_project_dir (prin1-to-string new-project-dir))
-    (user-error "agent-repl: ws-rename-state: invalid project directory %S"
+    (user-error "zettel: ws-rename-state: invalid project directory %S"
                 new-project-dir))
-  (let* ((canonical-dir (agent-repl--path-canonical new-project-dir))
-         (old-plist (gethash old-ws agent-repl--workspaces))
+  (let* ((canonical-dir (zettel-workspace--path-canonical new-project-dir))
+         (old-plist (gethash old-ws zettel-workspace--workspaces))
          (new-plist (plist-put
                      (plist-put (copy-sequence old-plist)
                                 :project-dir canonical-dir)
                      :ws-dir-hash nil)))
-    (agent-repl--log old-ws
+    (zettel-workspace--log old-ws
                      "ws-rename-state: MOVE old-ws={old_ws} new-ws={new_ws} old-project-dir={old_project_dir} new-project-dir={new_project_dir} key-count={key_count}"
                      :old_ws old-ws :new_ws new-ws :old_project_dir (prin1-to-string (plist-get old-plist :project-dir))
                      :new_project_dir canonical-dir :key_count (/ (length new-plist) 2))
     ;; No Lisp call that can signal sits between these primitive hash
     ;; mutations, so observers cannot run against a half-moved entry.
-    (puthash new-ws new-plist agent-repl--workspaces)
-    (remhash old-ws agent-repl--workspaces)
+    (puthash new-ws new-plist zettel-workspace--workspaces)
+    (remhash old-ws zettel-workspace--workspaces)
     ;; A RUNNING RECENCY WALK names its origin and landing by name, so the
     ;; renamed workspace keeps its place in the walk.  Every other recency
     ;; is the daemon's, keyed by the workspace's id.
-    (when (equal agent-repl--recency-walk-origin old-ws)
-      (setq agent-repl--recency-walk-origin new-ws))
-    (when (equal agent-repl--recency-walk-landing old-ws)
-      (setq agent-repl--recency-walk-landing new-ws))
+    (when (equal zettel-workspace--recency-walk-origin old-ws)
+      (setq zettel-workspace--recency-walk-origin new-ws))
+    (when (equal zettel-workspace--recency-walk-landing old-ws)
+      (setq zettel-workspace--recency-walk-landing new-ws))
     new-ws))
 
 ;; A WORKSPACE'S DIRECTORY MAY MOVE UNDER THE SAME ID: a rename moves its
-;; branch and worktree with its name (agentrepl.v1.SetWorkspaceName), and the
+;; branch and worktree with its name (zettel.v1.SetWorkspaceName), and the
 ;; roster then carries the new directory in the row's ref.
-(defun agent-repl--ws-move-dir (ws new-dir)
+(defun zettel-workspace--ws-move-dir (ws new-dir)
   "Point live WS, and every buffer working in it, at NEW-DIR.
 NEW-DIR is the directory WS's worktree moved to.  The workspace's
 `:project-dir' and `:dir' take it and its cached `:ws-dir-hash' is
@@ -324,30 +325,30 @@ its new path, unmodified; a buffer whose `default-directory' is under
 the old one moves with it; and every workspace whose source was WS's
 old directory names the new one.  Returns non-nil when WS moved, nil
 when it already stands at NEW-DIR."
-  (agent-repl--ws-require-known ws "ws-move-dir")
+  (zettel-workspace--ws-require-known ws "ws-move-dir")
   (unless (and (stringp new-dir) (not (string-empty-p new-dir)))
-    (user-error "agent-repl: ws-move-dir: invalid directory %S" new-dir))
+    (user-error "zettel: ws-move-dir: invalid directory %S" new-dir))
   ;; THE ROSTER CALLS THIS FOR EVERY ROW OF EVERY PUSH, and the daemon's dir
   ;; is already canonical, so the common unchanged case is one comparison
   ;; and resolves no path.
-  (let* ((old (agent-repl--ws-get ws :project-dir))
-         (new (and old (not (equal old new-dir)) (agent-repl--path-canonical new-dir))))
-    (when (and new (not (equal (agent-repl--path-canonical old) new)))
-      (let ((from (file-name-as-directory (agent-repl--path-canonical old)))
+  (let* ((old (zettel-workspace--ws-get ws :project-dir))
+         (new (and old (not (equal old new-dir)) (zettel-workspace--path-canonical new-dir))))
+    (when (and new (not (equal (zettel-workspace--path-canonical old) new)))
+      (let ((from (file-name-as-directory (zettel-workspace--path-canonical old)))
             (to (file-name-as-directory new))
             (buffers 0))
-        (agent-repl--ws-put ws :project-dir new)
-        (agent-repl--ws-put ws :dir new-dir)
-        (agent-repl--ws-put ws :ws-dir-hash nil)
+        (zettel-workspace--ws-put ws :project-dir new)
+        (zettel-workspace--ws-put ws :dir new-dir)
+        (zettel-workspace--ws-put ws :ws-dir-hash nil)
         ;; A BUFFER'S PATH IS COMPARED RESOLVED, as the workspace's own is:
         ;; a file visited through a symlinked parent (`/tmp') is still under
         ;; the directory it resolves to.  The old directory is gone, so its
         ;; resolution reads only the parents that still stand.
         (dolist (buffer (buffer-list))
           (with-current-buffer buffer
-            (let ((file (and buffer-file-name (agent-repl--path-canonical buffer-file-name)))
+            (let ((file (and buffer-file-name (zettel-workspace--path-canonical buffer-file-name)))
                   (cwd (and (stringp default-directory)
-                            (file-name-as-directory (agent-repl--path-canonical default-directory)))))
+                            (file-name-as-directory (zettel-workspace--path-canonical default-directory)))))
               (cond
                ((and file (string-prefix-p from file))
                 (set-visited-file-name (concat to (substring file (length from))) t t)
@@ -355,12 +356,12 @@ when it already stands at NEW-DIR."
                ((and cwd (string-prefix-p from cwd))
                 (setq default-directory (concat to (substring cwd (length from))))
                 (cl-incf buffers))))))
-        (agent-repl--ws-rewrite-source-back-refs (directory-file-name from) new)
-        (agent-repl--info ws "elisp.workspace.dir-moved: ws={ws} from={from} to={to} buffers={buffers}"
+        (zettel-workspace--ws-rewrite-source-back-refs (directory-file-name from) new)
+        (zettel-workspace--info ws "elisp.workspace.dir-moved: ws={ws} from={from} to={to} buffers={buffers}"
                           :ws ws :from (directory-file-name from) :to new :buffers buffers)
         t))))
 
-(defun agent-repl--ws-rewrite-source-back-refs
+(defun zettel-workspace--ws-rewrite-source-back-refs
     (old-source-dir new-source-dir)
   "Rewrite workspace source back-references from OLD-SOURCE-DIR to NEW-SOURCE-DIR.
 Both paths must be non-empty strings and must canonicalize to distinct
@@ -375,59 +376,59 @@ restored.  Returns the number of rewritten workspaces.  Invalid path
 arguments signal `user-error' before any workspace is mutated."
   (unless (and (stringp old-source-dir)
                (not (string-empty-p old-source-dir)))
-    (agent-repl--log '(:agent-repl-central "workspace registry operations can span workspaces")
+    (zettel-workspace--log '(:zettel-workspace-central "workspace registry operations can span workspaces")
                      "ws-rewrite-source-back-refs: REJECT old-source-dir={old_source_dir} new-source-dir={new_source_dir} reason=invalid-old-dir"
                      :old_source_dir (prin1-to-string old-source-dir) :new_source_dir (prin1-to-string new-source-dir))
-    (user-error "agent-repl: ws-rewrite-source-back-refs: invalid old source directory %S"
+    (user-error "zettel: ws-rewrite-source-back-refs: invalid old source directory %S"
                 old-source-dir))
   (unless (and (stringp new-source-dir)
                (not (string-empty-p new-source-dir)))
-    (agent-repl--log '(:agent-repl-central "workspace registry operations can span workspaces")
+    (zettel-workspace--log '(:zettel-workspace-central "workspace registry operations can span workspaces")
                      "ws-rewrite-source-back-refs: REJECT old-source-dir={old_source_dir} new-source-dir={new_source_dir} reason=invalid-new-dir"
                      :old_source_dir (prin1-to-string old-source-dir) :new_source_dir (prin1-to-string new-source-dir))
-    (user-error "agent-repl: ws-rewrite-source-back-refs: invalid new source directory %S"
+    (user-error "zettel: ws-rewrite-source-back-refs: invalid new source directory %S"
                 new-source-dir))
-  (let ((canonical-old (agent-repl--path-canonical old-source-dir))
-        (canonical-new (agent-repl--path-canonical new-source-dir))
+  (let ((canonical-old (zettel-workspace--path-canonical old-source-dir))
+        (canonical-new (zettel-workspace--path-canonical new-source-dir))
         (rewritten 0))
     (when (string= canonical-old canonical-new)
-      (agent-repl--log '(:agent-repl-central "workspace registry operations can span workspaces")
+      (zettel-workspace--log '(:zettel-workspace-central "workspace registry operations can span workspaces")
                        "ws-rewrite-source-back-refs: REJECT old-source-dir={old_source_dir} new-source-dir={new_source_dir} reason=identical-canonical-dirs"
                        :old_source_dir canonical-old :new_source_dir canonical-new)
-      (user-error "agent-repl: ws-rewrite-source-back-refs: source directories are identical: %s"
+      (user-error "zettel: ws-rewrite-source-back-refs: source directories are identical: %s"
                   canonical-old))
     (maphash
      (lambda (ws plist)
        (let ((source-dir (plist-get plist :source-ws-dir)))
          (cond
           ((null source-dir)
-           (agent-repl--log
+           (zettel-workspace--log
             ws
             "ws-rewrite-source-back-refs: SKIP ws={ws} source-dir=nil old-source-dir={old_source_dir} reason=no-source"
             :ws ws :old_source_dir canonical-old))
           ((not (string=
-                 (agent-repl--path-canonical source-dir)
+                 (zettel-workspace--path-canonical source-dir)
                  canonical-old))
-           (agent-repl--log
+           (zettel-workspace--log
             ws
             "ws-rewrite-source-back-refs: SKIP ws={ws} source-dir={source_dir} old-source-dir={old_source_dir} reason=different-source"
             :ws ws :source_dir source-dir :old_source_dir canonical-old))
           (t
-           (agent-repl--ws-put ws :source-ws-dir canonical-new)
-           (agent-repl--ws-put ws :source-ws-name nil)
+           (zettel-workspace--ws-put ws :source-ws-dir canonical-new)
+           (zettel-workspace--ws-put ws :source-ws-name nil)
            (cl-incf rewritten)
-           (agent-repl--log
+           (zettel-workspace--log
             ws
             "ws-rewrite-source-back-refs: REWROTE ws={ws} source-dir={source_dir} -> {canonical_new} source-ws-name-cleared=t tombstoned={tombstoned}"
             :ws ws :source_dir source-dir :canonical_new canonical-new
             :tombstoned (if (plist-get plist :killed-at) "t" "nil"))))))
-     agent-repl--workspaces)
-    (agent-repl--log '(:agent-repl-central "workspace registry operations can span workspaces")
+     zettel-workspace--workspaces)
+    (zettel-workspace--log '(:zettel-workspace-central "workspace registry operations can span workspaces")
                      "ws-rewrite-source-back-refs: DONE old-source-dir={old_source_dir} new-source-dir={new_source_dir} rewritten={rewritten}"
                      :old_source_dir canonical-old :new_source_dir canonical-new :rewritten rewritten)
     rewritten))
 
-(defun agent-repl--ws-caller-trace (skip)
+(defun zettel-workspace--ws-caller-trace (skip)
   "Return a short caller chain string for diagnostic logging.
 The one caller trace of the workspace registry's diagnostic records: a
 record that must name who asked for it (a `--ws-put' stub-create, a
@@ -439,7 +440,7 @@ function is in SKIP, the recording machinery itself, are left out, as are
 this function and `backtrace-frames'.  Returns at most 8 frames, innermost
 first, joined with ` <- ', or \"<no-trace>\"."
   (let ((frames (and (fboundp 'backtrace-frames) (backtrace-frames)))
-        (skipped (append '(agent-repl--ws-caller-trace backtrace-frames) skip))
+        (skipped (append '(zettel-workspace--ws-caller-trace backtrace-frames) skip))
         (collected nil))
     (dolist (frame frames)
       (let ((evald (nth 0 frame))
@@ -453,12 +454,12 @@ first, joined with ` <- ', or \"<no-trace>\"."
         (mapconcat #'symbol-name (nreverse collected) " <- ")
       "<no-trace>")))
 
-(defun agent-repl--ws-put (ws key val)
-  "Set KEY to VAL in workspace WS's plist in `agent-repl--workspaces'.
+(defun zettel-workspace--ws-put (ws key val)
+  "Set KEY to VAL in workspace WS's plist in `zettel-workspace--workspaces'.
 Internally uses plist-put (which returns a new list) threaded into puthash.
 
 Emits an unconditional log line (at info, bypassing
-`agent-repl-debug') when this call CREATES a fresh hash entry whose
+`zettel-debug') when this call CREATES a fresh hash entry whose
 plist will lack `:project-dir' — the non-workspace stub shape (a plain
 persp such as Doom's default \"main\" auto-vivified by a persp hook).
 The workspace renderers (tab-bar, picker) and project-state poller
@@ -470,7 +471,7 @@ debug logging on.
 A `:project-dir' write for one of persp-mode's OWN perspectives is
 REFUSED — see the body."
   (if (and (eq key :project-dir)
-           (agent-repl--pseudo-workspace-name-p ws))
+           (zettel-workspace--pseudo-workspace-name-p ws))
       ;; A BUILT-IN PERSPECTIVE MAY NEVER CLAIM A DIRECTORY.  "none" and
       ;; Doom's "main" are persp-mode's own perspectives, and every reader in
       ;; this file already documents them as live entries that intentionally
@@ -487,37 +488,37 @@ REFUSED — see the body."
       ;; Refused at the WRITE rather than screened at every read, so the
       ;; shadowing entry never exists to be screened.  Loud rather than
       ;; silent, and the caller trace names the producer.  Deliberately not a
-      ;; signal: `agent-repl--ws-current-log-name' documents how a signalling
+      ;; signal: `zettel-workspace--ws-current-log-name' documents how a signalling
       ;; persp hook takes `doom-init-ui-hook' down with it, and a rejected
       ;; registration must not be able to do that.
-      (agent-repl--info
-       '(:agent-repl-central "a built-in perspective owns no workspace sink")
+      (zettel-workspace--info
+       '(:zettel-workspace-central "a built-in perspective owns no workspace sink")
        "ws-put: REFUSED :project-dir on persp-mode pseudo-perspective ws={ws} val={val} — a built-in perspective owns no workspace directory, and one that did would shadow the real workspace at that path in every dir-keyed lookup and every durable log sink. caller-trace={caller_trace}"
        :ws ws :val (prin1-to-string val)
-       :caller_trace (or (ignore-errors (agent-repl--ws-caller-trace '(agent-repl--ws-put)))
+       :caller_trace (or (ignore-errors (zettel-workspace--ws-caller-trace '(zettel-workspace--ws-put)))
                          "<trace-failed>"))
-    (agent-repl--ws-put-1 ws key val)))
+    (zettel-workspace--ws-put-1 ws key val)))
 
-(defun agent-repl--ws-put-1 (ws key val)
-  "Commit KEY to VAL for WS.  See `agent-repl--ws-put', the only caller."
-  (let* ((existing (gethash ws agent-repl--workspaces))
+(defun zettel-workspace--ws-put-1 (ws key val)
+  "Commit KEY to VAL for WS.  See `zettel-workspace--ws-put', the only caller."
+  (let* ((existing (gethash ws zettel-workspace--workspaces))
          (stub-create (and (null existing) (not (eq key :project-dir))))
          (old-value (plist-get existing key)))
     (when (and (memq key '(:project-dir :ws-dir-hash))
                old-value
                (not (equal old-value val)))
-      (agent-repl--ws-forget-emacs-log-target
+      (zettel-workspace--ws-forget-emacs-log-target
        ws (format "%s changed from %S to %S" key old-value val)))
-    (puthash ws (plist-put (gethash ws agent-repl--workspaces) key val)
-             agent-repl--workspaces)
+    (puthash ws (plist-put (gethash ws zettel-workspace--workspaces) key val)
+             zettel-workspace--workspaces)
     ;; A `:project-dir' write is a workspace ARRIVING under this name, and
     ;; names are reused.  Whatever the last tenant did — departed on the
     ;; editor's order, spent its one central-fallback announcement — is not
     ;; this workspace's history, so the logging boundary forgets it here.
     (when (eq key :project-dir)
-      (agent-repl--log-note-workspace-registered ws))
+      (zettel-workspace--log-note-workspace-registered ws))
     (when stub-create
-      (let ((trace (or (ignore-errors (agent-repl--ws-caller-trace '(agent-repl--ws-put)))
+      (let ((trace (or (ignore-errors (zettel-workspace--ws-caller-trace '(zettel-workspace--ws-put)))
                        "<trace-failed>")))
         ;; Emitted to the central sink ON PURPOSE.  This record's whole
         ;; subject is that WS owns no `:project-dir', which is exactly the
@@ -526,12 +527,12 @@ REFUSED — see the body."
         ;; and `--note-unroutable-log-workspace' would warn about the very
         ;; condition this line already reports.  The global sink is the
         ;; correct destination, and the name is carried in the message text.
-        (agent-repl--info
-         '(:agent-repl-central "a stub entry owns no :project-dir, so no workspace sink")
+        (zettel-workspace--info
+         '(:zettel-workspace-central "a stub entry owns no :project-dir, so no workspace sink")
          "ws-put: STUB-CREATE ws={ws} key={key} val={val} — entry created without :project-dir (non-workspace stub; filtered out of workspace renders). caller-trace={caller_trace}"
          :ws ws :key key :val (prin1-to-string val) :caller_trace trace)))))
 
-(defconst agent-repl--ws-runtime-keys
+(defconst zettel-workspace--ws-runtime-keys
   '(:agent-state :repl-state :input-buffer
     :ready-timer :pending-show-panels
     :fork-session-id :fullscreen-config :active-env :bare-metal
@@ -539,40 +540,40 @@ REFUSED — see the body."
     :done-ack-pending :source-ws-name
     :frontend-buffer
     :incoming-session-id)
-  "Plist keys cleared by `agent-repl--ws-del' when tombstoning a workspace.
+  "Plist keys cleared by `zettel-workspace--ws-del' when tombstoning a workspace.
 Anything not in this list is treated as identity/historical and survives
 the tombstone — notably `:project-dir', `:created-at', `:last-killed-at',
 `:last-viewed-at', `:priority', `:worktree-p', `:source-ws-dir', `:ws-dir-hash',
 and the `:merge-completed*' family.  Preserving `:project-dir' across tombstone
-is what lets `agent-repl--ws-dir' callers (magit-status, async git,
-ws-dir-hash hashing) keep working on a persp that outlives its agent-repl
+is what lets `zettel-workspace--ws-dir' callers (magit-status, async git,
+ws-dir-hash hashing) keep working on a persp that outlives its zettel
 session — the failure mode that previously surfaced as
 `no :project-dir for workspace X' errors after a kill.")
 
-(defun agent-repl--ws-holding (key token)
+(defun zettel-workspace--ws-holding (key token)
   "The live workspace whose KEY holds TOKEN (by `eq'), or nil when none does.
 A TIMER NAMES ITS WORKSPACE BY A TOKEN IN THE WORKSPACE'S OWN PLIST, never
-by name: a rename moves the plist to the new name (`agent-repl--ws-rename-
+by name: a rename moves the plist to the new name (`zettel-workspace--ws-rename-
 state'), so a callback that captured the old name wrote a ghost entry under
 it when it fired, and every later walk of the live names met a workspace
 with no directory (2026-11-18, `ceac-resource-usage-skill').  The token moves
 with the plist, so the callback finds the workspace under whatever name it
 has now."
-  (seq-find (lambda (ws) (eq (agent-repl--ws-get ws key) token))
-            (agent-repl--live-ws-names)))
+  (seq-find (lambda (ws) (eq (zettel-workspace--ws-get ws key) token))
+            (zettel-workspace--live-ws-names)))
 
-(defun agent-repl--ws-of-composer (buffer)
+(defun zettel-workspace--ws-of-composer (buffer)
   "The live workspace whose composer is BUFFER, or nil when none owns it.
 A COMPOSER NAMES ITS WORKSPACE BY ITSELF, never by a name it captured: a
 rename moves the plist, and with it `:input-buffer', to the new name
-\(`agent-repl--ws-rename-state'), while a captured name keeps answering the
+\(`zettel-workspace--ws-rename-state'), while a captured name keeps answering the
 old one, which owns no host ref and no log sink (2026-11-20: a renamed
 workspace's composer stopped reporting its entries, so the feed boxed no
 node).  The buffer's own name cannot answer either: it carries the
 sanitized name, which no lookup reverses."
-  (agent-repl--ws-holding :input-buffer buffer))
+  (zettel-workspace--ws-holding :input-buffer buffer))
 
-(defun agent-repl--ws-live-p (ws)
+(defun zettel-workspace--ws-live-p (ws)
   "Return non-nil iff WS is a live (non-tombstoned) registered workspace.
 A workspace is live when it has a hash entry AND no `:killed-at'
 tombstone marker.  The single liveness predicate used by every hash
@@ -583,14 +584,14 @@ tombstoned entries don't surface in any UI/runtime path.
 Uses a sentinel default in `gethash' so a registered entry whose plist
 happens to be the empty list (`nil') is still counted as present —
 distinguishing `key absent' from `key bound to ()'."
-  (let ((plist (gethash ws agent-repl--workspaces 'agent-repl--ws-absent)))
-    (and (not (eq plist 'agent-repl--ws-absent))
+  (let ((plist (gethash ws zettel-workspace--workspaces 'zettel-workspace--ws-absent)))
+    (and (not (eq plist 'zettel-workspace--ws-absent))
          (null (plist-get plist :killed-at)))))
 
-(defun agent-repl--live-ws-names ()
+(defun zettel-workspace--live-ws-names ()
   "Return the list of live workspace names (hash keys minus tombstones).
 Single helper for callers that previously did
-`(hash-table-keys agent-repl--workspaces)' as a stand-in for `live
+`(hash-table-keys zettel-workspace--workspaces)' as a stand-in for `live
 workspaces' — that idiom now over-includes tombstones, so route
 through this filter instead.
 
@@ -603,78 +604,78 @@ switch to, and the link-up walked them.  They are excluded at this source
 rather than screened by each reader, so no reader can forget."
   (cl-remove-if-not
    (lambda (ws)
-     (and (agent-repl--ws-live-p ws)
-          (not (agent-repl--pseudo-workspace-name-p ws))))
-   (hash-table-keys agent-repl--workspaces)))
+     (and (zettel-workspace--ws-live-p ws)
+          (not (zettel-workspace--pseudo-workspace-name-p ws))))
+   (hash-table-keys zettel-workspace--workspaces)))
 
-(defun agent-repl--ws-registered-names ()
+(defun zettel-workspace--ws-registered-names ()
   "Return every registered workspace name, live and tombstoned.
 The result preserves `hash-table-keys' traversal order exactly: it is
 not sorted, filtered, or otherwise normalized.  This is the canonical
 workspace-owned API for callers that need the complete registration
-set rather than the live-only view from `agent-repl--live-ws-names'."
-  (let ((names (hash-table-keys agent-repl--workspaces)))
-    (agent-repl--log-verbose
-     '(:agent-repl-central "workspace registry operations can span workspaces")
+set rather than the live-only view from `zettel-workspace--live-ws-names'."
+  (let ((names (hash-table-keys zettel-workspace--workspaces)))
+    (zettel-workspace--log-verbose
+     '(:zettel-workspace-central "workspace registry operations can span workspaces")
      "ws-registered-names: count={count} names={names}"
      :count (length names) :names (prin1-to-string names))
     names))
 
-(defun agent-repl--ws-project-pollable-p (ws)
+(defun zettel-workspace--ws-project-pollable-p (ws)
   "Return non-nil when WS is live and owns a non-nil `:project-dir'.
 This is the workspace-layer precondition for project-state polling.
 Persp-mode placeholder entries such as \"main\" and \"none\" can be live
 hash entries while intentionally lacking `:project-dir'; they are not
-agent-repl projects and must never reach git or project-directory
+zettel projects and must never reach git or project-directory
 operations."
-  (and (agent-repl--ws-live-p ws)
-       (agent-repl--ws-get ws :project-dir)))
+  (and (zettel-workspace--ws-live-p ws)
+       (zettel-workspace--ws-get ws :project-dir)))
 
-(defun agent-repl--ws-project-poll-partition ()
+(defun zettel-workspace--ws-project-poll-partition ()
   "Return `(POLLABLE . PLACEHOLDERS)' for all live workspace entries.
 POLLABLE contains live names satisfying
-`agent-repl--ws-project-pollable-p'.  PLACEHOLDERS contains the other
+`zettel-workspace--ws-project-pollable-p'.  PLACEHOLDERS contains the other
 live names, which currently means persp-mode stubs without
 `:project-dir'.  The explicit second list lets the periodic poller log
 every exclusion instead of silently skipping malformed input."
   (let (pollable placeholders)
-    (dolist (ws (agent-repl--live-ws-names))
-      (if (agent-repl--ws-project-pollable-p ws)
+    (dolist (ws (zettel-workspace--live-ws-names))
+      (if (zettel-workspace--ws-project-pollable-p ws)
           (push ws pollable)
         (push ws placeholders)))
     (cons (nreverse pollable) (nreverse placeholders))))
 
-(defun agent-repl--ws-dir-owner (dir &optional except)
+(defun zettel-workspace--ws-dir-owner (dir &optional except)
   "Return a live workspace (other than EXCEPT) owning canonical DIR, or nil.
 Enforces the one-live-workspace-per-`:project-dir' invariant: a second
 workspace must not claim a dir a live workspace already owns, since that
 shadowing is what lets a stub (e.g. a Doom-auto-named \"#N\" perspective)
-collide with the real workspace in `agent-repl--ws-for-dir'."
+collide with the real workspace in `zettel-workspace--ws-for-dir'."
   (when dir
-    (let ((canonical (agent-repl--path-canonical dir)))
+    (let ((canonical (zettel-workspace--path-canonical dir)))
       (cl-find-if
        (lambda (ws)
          (and (not (equal ws except))
-              (let ((p (agent-repl--ws-get ws :project-dir)))
-                (and p (string= canonical (agent-repl--path-canonical p))))))
-       (agent-repl--live-ws-names)))))
+              (let ((p (zettel-workspace--ws-get ws :project-dir)))
+                (and p (string= canonical (zettel-workspace--path-canonical p))))))
+       (zettel-workspace--live-ws-names)))))
 
-(defvar agent-repl-ws-del-hook nil
-  "Abnormal hook run with WS just before `agent-repl--ws-del' tombstones it.
-Runs while the runtime keys (`agent-repl--ws-runtime-keys') are still
+(defvar zettel-workspace-ws-del-hook nil
+  "Abnormal hook run with WS just before `zettel-workspace--ws-del' tombstones it.
+Runs while the runtime keys (`zettel-workspace--ws-runtime-keys') are still
 readable, so consumers can release external resources keyed on them.
 Handlers must not signal: a teardown hook that errors would abort the
 kill midway.")
 
-(defun agent-repl--ws-del (ws)
+(defun zettel-workspace--ws-del (ws)
   "Tombstone workspace WS instead of removing its hash entry.
 Stamps `:killed-at' with the current time, clears every key in
-`agent-repl--ws-runtime-keys' (frontend buffer / proc refs, timers,
+`zettel-workspace--ws-runtime-keys' (frontend buffer / proc refs, timers,
 session-bound state), and preserves identity/historical keys
 (`:project-dir', `:created-at', `:last-killed-at', `:priority',
 `:worktree-p', `:source-ws-dir', `:ws-dir-hash', merge metadata).  The entry
-remains in `agent-repl--workspaces' so `agent-repl--ws-dir' and
-reverse-lookups still resolve, but `agent-repl--ws-live-p' returns
+remains in `zettel-workspace--workspaces' so `zettel-workspace--ws-dir' and
+reverse-lookups still resolve, but `zettel-workspace--ws-live-p' returns
 nil and every filtered iterator (picker, periodic updater)
 ignores the entry — preserving the prior UX of `kill removes the
 workspace from view' without destroying the identity record.
@@ -685,23 +686,23 @@ so the picker's sort-by-last-killed sees this tombstone immediately.
 
 No-op (beyond the log line) when WS has no hash entry — the bare ws-del
 log line preserves the pre-existing diagnostic shape."
-  (let ((had-entry (not (null (gethash ws agent-repl--workspaces)))))
+  (let ((had-entry (not (null (gethash ws zettel-workspace--workspaces)))))
     (maphash (lambda (peer plist)
                (when (equal (plist-get plist :source-ws-name) ws)
-                 (agent-repl--ws-put peer :source-ws-name nil)))
-             agent-repl--workspaces)
+                 (zettel-workspace--ws-put peer :source-ws-name nil)))
+             zettel-workspace--workspaces)
     (when had-entry
       ;; Pre-tombstone hook: runs while the runtime keys are still
       ;; readable, so a handler can act on them before the clear below.
-      (run-hook-with-args 'agent-repl-ws-del-hook ws)
-      (dolist (key agent-repl--ws-runtime-keys)
-        (agent-repl--ws-put ws key nil))
-      (agent-repl--ws-put ws :last-killed-at (current-time))
-      (agent-repl--ws-put ws :killed-at (current-time)))
+      (run-hook-with-args 'zettel-workspace-ws-del-hook ws)
+      (dolist (key zettel-workspace--ws-runtime-keys)
+        (zettel-workspace--ws-put ws key nil))
+      (zettel-workspace--ws-put ws :last-killed-at (current-time))
+      (zettel-workspace--ws-put ws :killed-at (current-time)))
     ;; Keep this as the operation's final normal log.  Consumers use it as
     ;; the canonical completed-tombstone record after setter advice settles.
-    (agent-repl--log ws "ws-del: ws={ws} had-entry={had_entry} (tombstone) kill-cause={kill_cause}"
-                     :ws ws :had_entry (if had-entry "t" "nil") :kill_cause (agent-repl--kill-cause-str))
+    (zettel-workspace--log ws "ws-del: ws={ws} had-entry={had_entry} (tombstone) kill-cause={kill_cause}"
+                     :ws ws :had_entry (if had-entry "t" "nil") :kill_cause (zettel-workspace--kill-cause-str))
     ;; FORGETTING IS THE LAST ACT OF THE TEARDOWN, after every record this
     ;; teardown writes.  Forgetting first left the hook's records, the
     ;; runtime-key clears and the closing `ws-del' line above with no owned
@@ -712,11 +713,11 @@ log line preserves the pre-existing diagnostic shape."
     ;; the history, and only a record logged for the name AFTER the teardown
     ;; mints a new one.
     (when had-entry
-      (agent-repl--ws-forget-emacs-log-target ws "workspace deletion"))))
+      (zettel-workspace--ws-forget-emacs-log-target ws "workspace deletion"))))
 
-(defun agent-repl--ws-forget (ws)
-  "Hard-remove tombstoned WS from `agent-repl--workspaces'.
-The deliberate counterpart to `agent-repl--ws-del': where `--ws-del'
+(defun zettel-workspace--ws-forget (ws)
+  "Hard-remove tombstoned WS from `zettel-workspace--workspaces'.
+The deliberate counterpart to `zettel-workspace--ws-del': where `--ws-del'
 tombstones (preserving the identity record so reverse-lookups and the
 revival picker still resolve), this drops the entry outright so it stops
 being collected, swept, and re-serialized on every roster write.
@@ -728,21 +729,21 @@ surface rather than be absorbed.
 
 The ONLY sanctioned caller is the roster's purge of a tombstone whose
 name the daemon now gives another workspace
-\(`agent-repl-roster--purge-foreign-tombstone'): the daemon frees a name
+\(`zettel-workspace-roster--purge-foreign-tombstone'): the daemon frees a name
 once its workspace is purged, so the identity it held there is
 one nothing can revive."
-  (unless (agent-repl--ws-known-p ws)
-    (agent-repl--log ws "ws-forget: REJECT ws={ws} reason=unregistered" :ws (prin1-to-string ws))
-    (error "agent-repl: ws-forget: workspace %S is not registered" ws))
-  (unless (agent-repl--ws-tombstoned-p ws)
-    (agent-repl--log ws "ws-forget: REJECT ws={ws} reason=live" :ws (prin1-to-string ws))
-    (error "agent-repl: ws-forget: refusing to forget live workspace %S" ws))
-  (remhash ws agent-repl--workspaces)
-  (agent-repl--log ws "ws-forget: ws={ws} removed=t" :ws ws))
+  (unless (zettel-workspace--ws-known-p ws)
+    (zettel-workspace--log ws "ws-forget: REJECT ws={ws} reason=unregistered" :ws (prin1-to-string ws))
+    (error "zettel: ws-forget: workspace %S is not registered" ws))
+  (unless (zettel-workspace--ws-tombstoned-p ws)
+    (zettel-workspace--log ws "ws-forget: REJECT ws={ws} reason=live" :ws (prin1-to-string ws))
+    (error "zettel: ws-forget: refusing to forget live workspace %S" ws))
+  (remhash ws zettel-workspace--workspaces)
+  (zettel-workspace--log ws "ws-forget: ws={ws} removed=t" :ws ws))
 
 ;;;; ---- Membership predicates -------------------------------------------
 
-(defun agent-repl--ws-known-p (ws)
+(defun zettel-workspace--ws-known-p (ws)
   "Return non-nil iff WS has a hash entry, live or tombstoned.
 The membership question without the liveness filter — true for every
 ws that has ever been registered and not hard-removed.  Wrappers that
@@ -750,27 +751,27 @@ must distinguish unknown from tombstoned (e.g. `--ws-render-status')
 call this first to validate that the caller's WS argument refers to a
 ws the module knows about at all.
 
-Uses the same `agent-repl--ws-absent' sentinel as `--ws-live-p' so a
+Uses the same `zettel-workspace--ws-absent' sentinel as `--ws-live-p' so a
 ws whose plist happens to be the empty list (`nil') still counts as
 present."
-  (not (eq (gethash ws agent-repl--workspaces 'agent-repl--ws-absent)
-           'agent-repl--ws-absent)))
+  (not (eq (gethash ws zettel-workspace--workspaces 'zettel-workspace--ws-absent)
+           'zettel-workspace--ws-absent)))
 
-(defun agent-repl--ws-require-known (ws context)
+(defun zettel-workspace--ws-require-known (ws context)
   "Signal `user-error' unless WS is `--ws-known-p'.
 CONTEXT is a short string identifying the caller for the message body,
 e.g. `\"ws-render-status\"' or `\"ws-open-p\"'.  Used by wrappers that
 contractually refuse to operate on an unknown ws (per the AGENTS.md
 no-silent-fallback rule).  Returns nil on success."
-  (unless (agent-repl--ws-known-p ws)
-    (agent-repl--log '(:agent-repl-central "workspace registration has no durable sink yet")
+  (unless (zettel-workspace--ws-known-p ws)
+    (zettel-workspace--log '(:zettel-workspace-central "workspace registration has no durable sink yet")
                      "ws-require-known: REJECT ws={ws} context={context} reason=unregistered"
                      :ws (prin1-to-string ws) :context context)
-    (user-error "agent-repl: %s: workspace %S is not registered" context ws)))
+    (user-error "zettel: %s: workspace %S is not registered" context ws)))
 
-(defun agent-repl--ws-revive (ws)
+(defun zettel-workspace--ws-revive (ws)
   "Clear WS's tombstone so the name is LIVE again, returning non-nil when it moved.
-The counterpart of `agent-repl--ws-del' and the only sanctioned way to
+The counterpart of `zettel-workspace--ws-del' and the only sanctioned way to
 un-tombstone a name.  `--ws-del' does not `remhash' -- it stamps
 `:killed-at' -- so a name that is finished and later REOPENED under the
 same daemon identity would otherwise stay tombstoned forever: every
@@ -789,24 +790,24 @@ re-establishes them.
 Nothing to revive is not a failure: an unknown name and a live name both
 answer nil, so a caller may call this unconditionally before it opens."
   (cond
-   ((not (agent-repl--ws-known-p ws))
+   ((not (zettel-workspace--ws-known-p ws))
     ;; An unknown name has no workspace sink by definition.  This is a
     ;; registry-level observation about refusing to create state, so preserve
     ;; the candidate name in the record body and route it explicitly to the
     ;; process-wide sink.
-    (agent-repl--log '(:agent-repl-central "workspace registration has no durable sink yet")
+    (zettel-workspace--log '(:zettel-workspace-central "workspace registration has no durable sink yet")
                      "ws-revive: SKIP ws={ws} reason=unknown" :ws ws)
     nil)
-   ((null (agent-repl--ws-get ws :killed-at))
-    (agent-repl--log ws "ws-revive: SKIP ws={ws} reason=already-live" :ws ws)
+   ((null (zettel-workspace--ws-get ws :killed-at))
+    (zettel-workspace--log ws "ws-revive: SKIP ws={ws} reason=already-live" :ws ws)
     nil)
    (t
-    (agent-repl--ws-put ws :killed-at nil)
-    (agent-repl--info ws "ws-revive: REVIVED ws={ws} last-killed-at-kept={last_killed_at_kept}"
-                      :ws ws :last_killed_at_kept (if (agent-repl--ws-get ws :last-killed-at) "t" "nil"))
+    (zettel-workspace--ws-put ws :killed-at nil)
+    (zettel-workspace--info ws "ws-revive: REVIVED ws={ws} last-killed-at-kept={last_killed_at_kept}"
+                      :ws ws :last_killed_at_kept (if (zettel-workspace--ws-get ws :last-killed-at) "t" "nil"))
     t)))
 
-(defun agent-repl--ws-tombstoned-p (ws)
+(defun zettel-workspace--ws-tombstoned-p (ws)
   "Return non-nil iff WS is known AND has `:killed-at' set.
 Complementary to `--ws-live-p' over `--ws-known-p': a known ws is
 either live or tombstoned, never both.  Unknown ws returns nil.
@@ -817,14 +818,14 @@ the entry was killed, layered on top of the `:killed-at' stamp:
 There is exactly ONE reason left: the user's own close.  Client-authored
 tab hiding died with the roster becoming the tab bar's source, so a
 tombstone no longer carries a reason marker anybody branches on."
-  (and (agent-repl--ws-known-p ws)
-       (not (null (agent-repl--ws-get ws :killed-at)))))
+  (and (zettel-workspace--ws-known-p ws)
+       (not (null (zettel-workspace--ws-get ws :killed-at)))))
 
-(defun agent-repl--ws-open-p (ws)
+(defun zettel-workspace--ws-open-p (ws)
   "Return non-nil iff WS is currently visible in the tab-bar.
 \"Open\" means `persp-names-cache' membership — the persp-mode hash
 that drives the tab-bar's rendered names.  This is intentionally
-DECOUPLED from `agent-repl--workspaces' membership because the two
+DECOUPLED from `zettel-workspace--workspaces' membership because the two
 can legitimately diverge:
 
   - During snapshot-restore, hash entries exist before
@@ -836,53 +837,53 @@ can legitimately diverge:
 Errors via `--ws-require-known' on an unknown ws so the caller never
 silently asks about a name the module never heard of.  Returns nil
 when `persp-names-cache' is unbound (vanilla Emacs / pre-persp init)."
-  (agent-repl--ws-require-known ws "ws-open-p")
+  (zettel-workspace--ws-require-known ws "ws-open-p")
   (and (boundp 'persp-names-cache)
        (member ws persp-names-cache)
        t))
 
-(defun agent-repl--ws-list-names ()
+(defun zettel-workspace--ws-list-names ()
   "Return the list of workspace names visible in the tab-bar.
 Intersection of `persp-names-cache' membership and
-`agent-repl--workspaces' registration, minus persp-mode's own
-perspectives (`agent-repl--pseudo-workspace-name-p': \"none\" and Doom's
+`zettel-workspace--workspaces' registration, minus persp-mode's own
+perspectives (`zettel-workspace--pseudo-workspace-name-p': \"none\" and Doom's
 startup \"main\").  Equivalent to \"all names for which `--ws-open-p' returns
 non-nil\" but computed in one pass.
 
 This is the canonical iteration source for any renderer that
 enumerates the tab-bar (e.g. `status.el's tabline render functions).
-Callers should prefer it over `+workspace-list-names' so agent-repl
+Callers should prefer it over `+workspace-list-names' so zettel
 never depends on persp-mode's notion of \"all persps\" — only on its
 own notion of \"workspaces this module owns\".
 
 Divergence note: a persp in `persp-names-cache' that is NOT
-registered in `agent-repl--workspaces' (e.g. one created without
-going through agent-repl's establishment path) is excluded.  In
-normal agent-repl operation every persp goes through
+registered in `zettel-workspace--workspaces' (e.g. one created without
+going through zettel's establishment path) is excluded.  In
+normal zettel operation every persp goes through
 `--establish-workspace' or `--new-workspace' before reaching the
 cache, so the two are equivalent.  Unregistered persps would
 previously appear in the tab-bar with no glyph or state coloring;
 they now silently drop out — intentional, since the tab-bar is a
-agent-repl UI and should reflect agent-repl's worldview.
+zettel UI and should reflect zettel's worldview.
 
 Returns nil when `persp-names-cache' is unbound."
   (when (boundp 'persp-names-cache)
     (cl-loop for name in persp-names-cache
-             when (and (not (agent-repl--pseudo-workspace-name-p name))
-                       (agent-repl--ws-known-p name))
+             when (and (not (zettel-workspace--pseudo-workspace-name-p name))
+                       (zettel-workspace--ws-known-p name))
              collect name)))
 
-(defun agent-repl--ws-all-names ()
+(defun zettel-workspace--ws-all-names ()
   "Return the raw list of ALL workspace names known to persp-mode.
 Delegates to `+workspace-list-names', returning every persp in the
-tab-bar regardless of whether agent-repl registered it.  Returns nil
+tab-bar regardless of whether zettel registered it.  Returns nil
 when `+workspace-list-names' is unbound (persp-mode not loaded).
 
-Differs from `agent-repl--ws-list-names', which intersects the cache
-with `agent-repl--workspaces' to yield only agent-repl-owned names.
+Differs from `zettel-workspace--ws-list-names', which intersects the cache
+with `zettel-workspace--workspaces' to yield only zettel-workspace-owned names.
 Use THIS wrapper for uniqueness checks and any path that must observe
-persps agent-repl did not create.  Use `--ws-list-names' for
-renderers that should reflect only agent-repl's own workspaces.
+persps zettel did not create.  Use `--ws-list-names' for
+renderers that should reflect only zettel's own workspaces.
 
 This is the persp-mode namespace boundary owned by `workspace.el'.
 Callers must use this function instead of calling `+workspace-list-names'
@@ -896,7 +897,7 @@ directly or wrapping it themselves with `fboundp'."
 ;; a top-level clone plus every worktree cut from it.  A repo can be
 ;; FOLDED: its workspaces vanish from the tab-bar, and the tab-bar's
 ;; 1-based selection numbers close up over the survivors so `SPC <n>'
-;; stays contiguous.  `agent-repl--toggle-repo-fold' is the model-level
+;; stays contiguous.  `zettel-workspace--toggle-repo-fold' is the model-level
 ;; toggle; no interactive fold-toggling UI currently exists.
 ;;
 ;; The fold set lives in workspace.el because it is read by two layers
@@ -906,83 +907,83 @@ directly or wrapping it themselves with `fboundp'."
 ;; only: folding is a view preference, not workspace state, so it does
 ;; not round-trip through the workspace snapshot.
 
-(defconst agent-repl--repo-key-unknown "(no repo)"
+(defconst zettel-workspace--repo-key-unknown "(no repo)"
   "Repo key used when a workspace's git common-dir cannot be resolved.
 Every such workspace shares this one key, so they group — and fold —
 together.")
 
-(defun agent-repl--repo-key-for-dir (dir)
+(defun zettel-workspace--repo-key-for-dir (dir)
   "Return the repo key (canonical git common-dir) for directory DIR.
 Pure derivation with no workspace-plist caching: shells out to git via
-`agent-repl--git-string-quiet' on every call.  Returns nil when DIR is
+`zettel-workspace--git-string-quiet' on every call.  Returns nil when DIR is
 nil or git fails on it (deleted directory, not a repository) — a
 documented lookup-or-nil contract, since \"no repo\" is an expected
-state the caller maps onto `agent-repl--repo-key-unknown'.
+state the caller maps onto `zettel-workspace--repo-key-unknown'.
 
-`agent-repl--ws-repo-key' layers the `:group-key' plist cache on top
+`zettel-workspace--ws-repo-key' layers the `:group-key' plist cache on top
 for workspaces; callers with only a directory (e.g. the sidebar
 roster's snapshot-only entries, which have no plist to cache on) use
 this directly and own their own caching."
-  (when-let* ((raw (and dir (agent-repl--git-string-quiet
+  (when-let* ((raw (and dir (zettel-workspace--git-string-quiet
                              "-C" dir "rev-parse" "--git-common-dir"))))
     (when (and (not (string-empty-p raw))
                (not (string-prefix-p "fatal" raw)))
       (let ((abs (if (file-name-absolute-p raw) raw
                    (expand-file-name raw dir))))
-        (agent-repl--path-canonical abs)))))
+        (zettel-workspace--path-canonical abs)))))
 
-(defun agent-repl--main-worktree-for-dir (dir)
+(defun zettel-workspace--main-worktree-for-dir (dir)
   "Return the canonical main worktree of the repository holding DIR, or nil.
 The main worktree is the parent of the git common-dir
-`agent-repl--repo-key-for-dir' resolves, so a DIR inside a linked
+`zettel-workspace--repo-key-for-dir' resolves, so a DIR inside a linked
 worktree still names the repository's main checkout.  Returns nil
-exactly when `agent-repl--repo-key-for-dir' does (DIR nil or not in a
+exactly when `zettel-workspace--repo-key-for-dir' does (DIR nil or not in a
 git repository); callers own surfacing that."
-  (when-let* ((common-dir (agent-repl--repo-key-for-dir dir)))
-    (agent-repl--path-canonical (file-name-directory common-dir))))
+  (when-let* ((common-dir (zettel-workspace--repo-key-for-dir dir)))
+    (zettel-workspace--path-canonical (file-name-directory common-dir))))
 
-(defun agent-repl--ws-repo-key (ws)
+(defun zettel-workspace--ws-repo-key (ws)
   "Return WS's repo key: the canonical git common-dir of its project-dir.
 Cached on the workspace plist as `:group-key' so each workspace shells
 out to git at most once.  Returns nil when git fails on WS's
 project-dir — e.g. the worktree directory was deleted out from under
 the workspace.  Callers that need a total function should use
-`agent-repl--ws-repo-group', which maps that nil onto
-`agent-repl--repo-key-unknown'."
-  (or (agent-repl--ws-get ws :group-key)
-      (when-let* ((dir (ignore-errors (agent-repl--ws-dir ws)))
-                  (key (agent-repl--repo-key-for-dir dir)))
-        (agent-repl--ws-put ws :group-key key)
+`zettel-workspace--ws-repo-group', which maps that nil onto
+`zettel-workspace--repo-key-unknown'."
+  (or (zettel-workspace--ws-get ws :group-key)
+      (when-let* ((dir (ignore-errors (zettel-workspace--ws-dir ws)))
+                  (key (zettel-workspace--repo-key-for-dir dir)))
+        (zettel-workspace--ws-put ws :group-key key)
         key)))
 
-(defun agent-repl--ws-repo-group (ws)
+(defun zettel-workspace--ws-repo-group (ws)
   "Return WS's fold-group key, never nil.
-`agent-repl--ws-repo-key' when git resolves the repo, otherwise the
-`agent-repl--repo-key-unknown' sentinel."
-  (or (agent-repl--ws-repo-key ws) agent-repl--repo-key-unknown))
+`zettel-workspace--ws-repo-key' when git resolves the repo, otherwise the
+`zettel-workspace--repo-key-unknown' sentinel."
+  (or (zettel-workspace--ws-repo-key ws) zettel-workspace--repo-key-unknown))
 
-(defvar agent-repl--folded-repos (make-hash-table :test 'equal)
-  "Set of repo keys (see `agent-repl--ws-repo-group') currently folded.
+(defvar zettel-workspace--folded-repos (make-hash-table :test 'equal)
+  "Set of repo keys (see `zettel-workspace--ws-repo-group') currently folded.
 Keys are repo keys, values are `t' — presence is the signal.  Global
 rather than per-buffer: a fold is a statement about the repo, and it
 must be observable by the tab-bar renderer and the indexed workspace
 switchers alike.")
 
-(defun agent-repl--repo-folded-p (group)
+(defun zettel-workspace--repo-folded-p (group)
   "Return non-nil when repo GROUP (a repo key) is folded."
-  (and group (gethash group agent-repl--folded-repos) t))
+  (and group (gethash group zettel-workspace--folded-repos) t))
 
-(defun agent-repl--toggle-repo-fold (group)
+(defun zettel-workspace--toggle-repo-fold (group)
   "Toggle the fold state of repo GROUP (a repo key).
 Returns non-nil when GROUP is folded after the toggle."
   (unless group
-    (error "agent-repl--toggle-repo-fold: nil repo group"))
-  (if (gethash group agent-repl--folded-repos)
-      (progn (remhash group agent-repl--folded-repos) nil)
-    (puthash group t agent-repl--folded-repos)
+    (error "zettel-workspace--toggle-repo-fold: nil repo group"))
+  (if (gethash group zettel-workspace--folded-repos)
+      (progn (remhash group zettel-workspace--folded-repos) nil)
+    (puthash group t zettel-workspace--folded-repos)
     t))
 
-(defun agent-repl--ws-tabline-names ()
+(defun zettel-workspace--ws-tabline-names ()
   "Return the workspace names the tab-bar shows, in ROSTER ORDER.
 The roster is the tab bar's one source: `roster.el' walks the pushed
 view (the repositories' spaces in order, each lead's row before its
@@ -997,32 +998,32 @@ one hiding left is the DAEMON'S: a space it holds collapsed
 \(frontend.v1.RosterOpenRow.children_fold on the space's lead, owner
 ruling 2026-10-01) keeps its workspaces' tabs but draws none of them, and a
 space's header whose lead takes no tab (RosterOpenRowTabUntabbed) is never
-drawn, which is `agent-repl-roster-drawn-tab-order'.
+drawn, which is `zettel-workspace-roster-drawn-tab-order'.
 
 Names the roster lists but the perspective layer has not caught up with
 are dropped: the tab bar can only render tabs that exist.  Before the
 first push the order is empty, and the workspaces Emacs knows about are
 rendered in their registration order so a pre-roster boot still draws."
-  (let ((order (and (fboundp 'agent-repl-roster-drawn-tab-order)
-                    (agent-repl-roster-drawn-tab-order)))
-        (known (agent-repl--ws-list-names)))
+  (let ((order (and (fboundp 'zettel-workspace-roster-drawn-tab-order)
+                    (zettel-workspace-roster-drawn-tab-order)))
+        (known (zettel-workspace--ws-list-names)))
     ;; ONCE A ROSTER HAS ARRIVED its order is the bar's, even when it is
     ;; empty: the editor's startup pre-creates workspaces whose tabs it has
     ;; not opened yet (startup.el), and they must not be drawn.
-    (if (and (null order) (null (bound-and-true-p agent-repl-roster-view)))
+    (if (and (null order) (null (bound-and-true-p zettel-workspace-roster-view)))
         (progn
-          (agent-repl--log-verbose
-           '(:agent-repl-central "tab rendering spans every workspace")
+          (zettel-workspace--log-verbose
+           '(:zettel-workspace-central "tab rendering spans every workspace")
            "ws-tabline-names: no roster order yet count={count}" :count (length known))
           known)
       (let ((names (cl-remove-if-not (lambda (name) (member name known)) order)))
-        (agent-repl--log-verbose
-         '(:agent-repl-central "tab rendering spans every workspace")
+        (zettel-workspace--log-verbose
+         '(:zettel-workspace-central "tab rendering spans every workspace")
          "ws-tabline-names: roster-order={roster_order} rendered={rendered}"
          :roster_order (length order) :rendered (length names))
         names))))
 
-(defun agent-repl--ws-by-ref-id (id)
+(defun zettel-workspace--ws-by-ref-id (id)
   "Return the live workspace whose `WorkspaceRef' id is ID, or nil.
 THE REF ID IS THE TAB IDENTITY: it is daemon-minted, opaque and compared
 byte-wise, so a workspace is found by it and never by its display name
@@ -1032,9 +1033,9 @@ so answering with one would resurrect a finished workspace."
   (let ((found nil))
     (maphash (lambda (name plist)
                (when (and (null found)
-                          (equal (agent-repl--ws-live-ref-id plist) id))
+                          (equal (zettel-workspace--ws-live-ref-id plist) id))
                  (setq found name)))
-             agent-repl--workspaces)
+             zettel-workspace--workspaces)
     ;; A LOOKUP IS NOT AN EVENT, found or not.  Every caller treats a miss as
     ;; an ordinary answer (a roster row with no tab, a finished workspace), and
     ;; one for which a miss means something records it in its own terms.
@@ -1042,28 +1043,29 @@ so answering with one would resurrect a finished workspace."
     ;; (812 per switch, the roster's Recently Merged rows; 2026-10-15).
     found))
 
-(defun agent-repl--ws-ref-id-table ()
+(defun zettel-workspace--ws-ref-id-table ()
   "Return a fresh table from each live workspace's ref id to its name.
 A walk that resolves EVERY ROSTER ROW builds this once and looks each row
-up in it: resolving row by row through `agent-repl--ws-by-ref-id' scans
+up in it: resolving row by row through `zettel-workspace--ws-by-ref-id' scans
 every workspace per row, so a push's walk cost rows times workspaces
 \(some 800 rows by 43 workspaces, 2026-10-15).  Built per walk, it cannot
 answer for a registry that has since changed.  It answers as
-`agent-repl--ws-by-ref-id' does: tombstones and workspaces with no ref id
+`zettel-workspace--ws-by-ref-id' does: tombstones and workspaces with no ref id
 are absent, and where two live workspaces carry one id the first the
 registry yields answers."
   (let ((table (make-hash-table :test 'equal)))
     (maphash (lambda (name plist)
-               (let ((id (agent-repl--ws-live-ref-id plist)))
+               (let ((id (zettel-workspace--ws-live-ref-id plist)))
                  (when (and id (null (gethash id table)))
                    (puthash id name table))))
-             agent-repl--workspaces)
+             zettel-workspace--workspaces)
     table))
 
-(defun agent-repl--ws-live-ref-id (plist)
+(defun zettel-workspace--ws-live-ref-id (plist)
   "Return the ref id the workspace whose entry is PLIST answers to, or nil.
 A tombstone answers to none: it has no tab.  The one rule
-`agent-repl--ws-by-ref-id' and `agent-repl--ws-ref-id-table' both find a
+`zettel-workspace--ws-by-ref-id' and `zettel-workspace--ws-ref-id-table' both
+find a
 workspace by, so the two can never disagree."
   (and (null (plist-get plist :killed-at))
        (plist-get (plist-get plist :ref) :id)))
@@ -1077,7 +1079,7 @@ workspace by, so the two can never disagree."
 ;; `:repl-state' axes and the `:pushed-render-state' key that briefly
 ;; replaced them are all gone, and there is exactly one status mechanism.
 
-(defun agent-repl--ws-render-status (ws)
+(defun zettel-workspace--ws-render-status (ws)
   "Return the roster status arm keyword for workspace WS.
 The SINGLE SOURCE OF TRUTH for what renderers (tab bar, picker) draw for
 a workspace.  Every renderer reads this; none re-derives status.
@@ -1094,14 +1096,14 @@ Returns:
          for either rather than inventing an arm.
 
   otherwise — the arm keyword verbatim, one of
-         `agent-repl-wire-roster-row-status-keywords'."
-  (agent-repl--ws-require-known ws "ws-render-status")
-  (if (agent-repl--ws-tombstoned-p ws)
+         `zettel-workspace-wire-roster-row-status-keywords'."
+  (zettel-workspace--ws-require-known ws "ws-render-status")
+  (if (zettel-workspace--ws-tombstoned-p ws)
       nil
-    (and (fboundp 'agent-repl-status-tab-state)
-         (agent-repl-status-tab-state ws))))
+    (and (fboundp 'zettel-workspace-status-tab-state)
+         (zettel-workspace-status-tab-state ws))))
 
-(defcustom agent-repl-ws-state-icons
+(defcustom zettel-workspace-ws-state-icons
   '((:init           . "⏳")
     ;; No state is asleep: a parked workspace is drawn as the idle session it
     ;; stands in for (the one park, 2026-11-09), so no glyph says "asleep".
@@ -1147,33 +1149,33 @@ Returns:
     (:merge-queued   . "🕒"))
   "Alist mapping a render-state keyword to its indicator glyph.
 The glyph half of the render-state unification: renderers resolve a
-workspace's state through `agent-repl--ws-render-status' and look the
+workspace's state through `zettel-workspace--ws-render-status' and look the
 resulting keyword up here, so every renderer shows the same emoji for
 a given workspace.  Keys are the closed set `--ws-render-status'
 returns (see its docstring for each state's meaning and precedence).
 Unrecognized values fall through to
-`agent-repl-ws-state-icon-default', used for workspaces registered
+`zettel-workspace-ws-state-icon-default', used for workspaces registered
 but with no live session."
   :type '(alist :key-type symbol :value-type string)
-  :group 'agent-repl)
+  :group 'zettel-workspace)
 
 ;; Force-apply the latest palette on every (re)load.  `defcustom' only
 ;; initializes the value when the symbol is unbound, so palette tweaks
 ;; otherwise require an Emacs restart to take effect.  Source is the
 ;; canonical palette in this personal config; `M-x customize' values
 ;; for this variable will be overwritten on reload.
-(setq agent-repl-ws-state-icons
-      (eval (car (get 'agent-repl-ws-state-icons 'standard-value))))
+(setq zettel-workspace-ws-state-icons
+      (eval (car (get 'zettel-workspace-ws-state-icons 'standard-value))))
 
-(defcustom agent-repl-ws-state-icon-default "·"
+(defcustom zettel-workspace-ws-state-icon-default "·"
   "Glyph shown when a workspace has no recognized render-state.
 Used for registered-but-not-yet-started workspaces (render-status nil)."
   :type 'string
-  :group 'agent-repl)
+  :group 'zettel-workspace)
 
 ;;;; ---- Persp-mode integration boundary ---------------------------------
 ;;
-;; The functions below are the ONLY place inside agent-repl that touches
+;; The functions below are the ONLY place inside Zettel that touches
 ;; persp-mode internals (`persp-names-cache', `persp-kill',
 ;; `+workspace-exists-p', `persp-update-names-cache', etc).  See AGENTS.md
 ;; "NEVER manipulate third-party internals from a high-level layer" — the
@@ -1181,7 +1183,7 @@ Used for registered-but-not-yet-started workspaces (render-status nil)."
 ;; Callers in `commands.el', `status.el', etc. must route
 ;; through these, not poke persp-mode directly.
 
-(defconst agent-repl--unfinished-merge-states
+(defconst zettel-workspace--unfinished-merge-states
   '(:merging :merge-queued)
   "Roster status arms that mean WS's merge has NOT reached a verdict.
 
@@ -1191,18 +1193,18 @@ be torn down.  Everything here is a merge the daemon is still carrying —
 running it (conflict resolution and test repair included) or holding it
 behind a sibling in its repository's queue.")
 
-(defun agent-repl--ws-merge-unfinished-p (ws)
+(defun zettel-workspace--ws-merge-unfinished-p (ws)
   "Return non-nil when WS's ROSTER STATUS ARM is an unfinished merge.
 The answer is the daemon's verdict rather than anything Emacs derived:
 merging is daemon-owned and Emacs holds no merge state of its own to
-consult.  Read through `agent-repl-status-tab-state' rather than
-`agent-repl--ws-render-status' so the predicate stays answerable for a
+consult.  Read through `zettel-workspace-status-tab-state' rather than
+`zettel-workspace--ws-render-status' so the predicate stays answerable for a
 workspace the registry no longer calls known."
-  (memq (and (fboundp 'agent-repl-status-tab-state)
-             (agent-repl-status-tab-state ws))
-        agent-repl--unfinished-merge-states))
+  (memq (and (fboundp 'zettel-workspace-status-tab-state)
+             (zettel-workspace-status-tab-state ws))
+        zettel-workspace--unfinished-merge-states))
 
-(defun agent-repl--assert-mergeable-teardown (ws)
+(defun zettel-workspace--assert-mergeable-teardown (ws)
   "SIGNAL `user-error' when WS may not be torn down yet.
 The one merge responsibility Emacs still carries: a workspace whose merge
 has not reached a verdict must not have its session, buffers, or
@@ -1214,30 +1216,30 @@ Refuses loudly (logged, then signalled) rather than deferring or
 no-opping: a caller that asked to kill a merging workspace asked for
 something the system cannot honour, and a silent skip would read to the
 user as a completed teardown."
-  (when (agent-repl--ws-merge-unfinished-p ws)
-    (let ((state (agent-repl-status-tab-state ws)))
-      (agent-repl--log ws
+  (when (zettel-workspace--ws-merge-unfinished-p ws)
+    (let ((state (zettel-workspace-status-tab-state ws)))
+      (zettel-workspace--log ws
                         "kill-one-workspace: REFUSED ws={ws} state={state} — merge not finished"
                         :ws ws :state state)
       (user-error
        "Cannot tear down workspace '%s': its merge is still %s"
        ws (substring (symbol-name state) 1)))))
 
-(defun agent-repl--kill-one-workspace (ws &optional preserve-entry)
-  "Tear down a single agent-repl workspace WS without prompting.
+(defun zettel-workspace--kill-one-workspace (ws &optional preserve-entry)
+  "Tear down a single zettel workspace WS without prompting.
 
-REFUSES (via `agent-repl--assert-mergeable-teardown') any workspace whose
+REFUSES (via `zettel-workspace--assert-mergeable-teardown') any workspace whose
 daemon-pushed state is an unfinished merge, before any teardown step runs
 so no partial teardown is left behind.
 Kills any in-flight git-diff process, tears down the agent session
-and buffers, removes WS from `agent-repl--workspaces', kills every
+and buffers, removes WS from `zettel-workspace--workspaces', kills every
 remaining buffer (and attached process) that belongs to the persp via
-`agent-repl--kill-workspace-buffers', and finally lands the user and
-kills the persp workspace via `agent-repl--ws-land-then-kill'.  Designed
+`zettel-workspace--kill-workspace-buffers', and finally lands the user and
+kills the persp workspace via `zettel-workspace--ws-land-then-kill'.  Designed
 to be reusable from a finish\='s tab teardown
-\(`agent-repl-verbs--teardown-tab').
+\(`zettel-workspace-verbs--teardown-tab').
 
-When PRESERVE-ENTRY is non-nil, the `agent-repl--workspaces' hashmap
+When PRESERVE-ENTRY is non-nil, the `zettel-workspace--workspaces' hashmap
 entry is retained — every other teardown step runs as usual (agent
 session, buffers, persp), but the ws plist survives so the workspace's
 merged state stays visible to the surviving renderers until the user
@@ -1257,66 +1259,66 @@ partway through.  The persp kill is the very last step so all internal
 state is already cleaned up before the UI workspace disappears.
 Callers can rely on the post-condition: after the call returns \(or
 throws), WS is not in
-`agent-repl--workspaces' (unless PRESERVE-ENTRY was non-nil) and its
+`zettel-workspace--workspaces' (unless PRESERVE-ENTRY was non-nil) and its
 on-disk state.el is up-to-date.
 
-REFUSES (via `agent-repl--assert-persp-killable'), before any teardown
+REFUSES (via `zettel-workspace--assert-persp-killable'), before any teardown
 step runs, a workspace whose perspective cannot be killed: one visible in
 another frame, or persp-mode's protected nil perspective.
 
 This function is part of the persp-mode integration boundary owned
 by `workspace.el' (see file Commentary and AGENTS.md).  It never calls
-Doom's `+workspace/kill': see `agent-repl--ws-land-then-kill' for why."
-  (agent-repl--assert-mergeable-teardown ws)
-  (agent-repl--assert-persp-killable ws)
+Doom's `+workspace/kill': see `zettel-workspace--ws-land-then-kill' for why."
+  (zettel-workspace--assert-mergeable-teardown ws)
+  (zettel-workspace--assert-persp-killable ws)
   ;; The teardown is under way, so every record it writes from here on is a
   ;; departing workspace's own, and a directory that has gone with it is not
   ;; a stale registry row.  Declared AFTER the mergeable assertion: a REFUSED
   ;; teardown leaves the workspace standing, and a standing workspace has
   ;; ordered no departure.
-  (agent-repl--log-note-workspace-departing ws)
-  (agent-repl--log ws "kill-one-workspace: ENTRY ws={ws} preserve-entry={preserve_entry} kill-cause={kill_cause} cache={cache}"
+  (zettel-workspace--log-note-workspace-departing ws)
+  (zettel-workspace--log ws "kill-one-workspace: ENTRY ws={ws} preserve-entry={preserve_entry} kill-cause={kill_cause} cache={cache}"
                     :ws ws :preserve_entry (if preserve-entry "t" "nil")
-                    :kill_cause (agent-repl--kill-cause-str)
+                    :kill_cause (zettel-workspace--kill-cause-str)
                     :cache (prin1-to-string (if (boundp 'persp-names-cache) persp-names-cache "(unbound)")))
   ;; Stamp the kill timestamp before the pre-teardown state-save so the
   ;; on-disk state.el reflects this kill.  The project picker
-  ;; (`agent-repl-switch-to-project') reads `:last-killed-at' to sort
+  ;; (`zettel-workspace-switch-to-project') reads `:last-killed-at' to sort
   ;; entries (most-recently-killed first) and to color the kill-date
   ;; column.  Recorded on the ws plist so the immediately-following
-  ;; `--state-save' picks it up via `agent-repl--ws-get'.
-  (agent-repl--ws-put ws :last-killed-at (current-time))
+  ;; `--state-save' picks it up via `zettel-workspace--ws-get'.
+  (zettel-workspace--ws-put ws :last-killed-at (current-time))
   ;; Forget WS's open before any step drops its page: a dropped page an
   ;; open waits on asks again for the last walk's rows, WS among them
-  ;; (`agent-repl-open-tabs-forget').
-  (agent-repl-open-tabs-forget ws)
+  ;; (`zettel-workspace-open-tabs-forget').
+  (zettel-workspace-open-tabs-forget ws)
   ;; Save first, before any teardown touches the ws plist or risks
   ;; erroring.  The teardown path also calls state-save, but wrapping
   ;; ours up front guarantees preservation even if a downstream step
   ;; signals before that secondary save can run.  Wrapped in
   ;; condition-case so a save error doesn't abort the kill itself.
   (condition-case err
-      (agent-repl--state-save ws)
-    (error (agent-repl--warn ws "kill-one-workspace: pre-teardown state-save error: {error}" :error (prin1-to-string err))))
+      (zettel-workspace--state-save ws)
+    (error (zettel-workspace--warn ws "kill-one-workspace: pre-teardown state-save error: {error}" :error (prin1-to-string err))))
   (unwind-protect
       (progn
-        (agent-repl--log ws "kill-one-workspace: calling frontend kill-fn ws={ws}" :ws ws)
+        (zettel-workspace--log ws "kill-one-workspace: calling frontend kill-fn ws={ws}" :ws ws)
         (condition-case err
-            (funcall (agent-repl-frontend-kill-fn (agent-repl--ws-frontend ws)) ws)
-          (error (agent-repl--warn ws "kill-one-workspace: frontend kill-fn error: {error}" :error (prin1-to-string err))))
-        (agent-repl--log ws "kill-one-workspace: frontend kill-fn returned ws={ws}" :ws ws))
+            (funcall (zettel-workspace-frontend-kill-fn (zettel-workspace--ws-frontend ws)) ws)
+          (error (zettel-workspace--warn ws "kill-one-workspace: frontend kill-fn error: {error}" :error (prin1-to-string err))))
+        (zettel-workspace--log ws "kill-one-workspace: frontend kill-fn returned ws={ws}" :ws ws))
     ;; Cleanup: always remove the hashmap entry regardless of any error
     ;; in the steps above (unless PRESERVE-ENTRY was requested).
     ;; Persisted state.el is intentionally NOT touched here — see the
     ;; docstring.
     (if preserve-entry
-        (agent-repl--log ws "kill-one-workspace: ws-del decision=preserve-entry")
-      (agent-repl--log ws "kill-one-workspace: ws-del decision=tombstone")
+        (zettel-workspace--log ws "kill-one-workspace: ws-del decision=preserve-entry")
+      (zettel-workspace--log ws "kill-one-workspace: ws-del decision=tombstone")
       (condition-case err
-          (agent-repl--ws-del ws)
-        (error (agent-repl--warn ws "kill-one-workspace: ws-del error: {error}" :error (prin1-to-string err)))))
+          (zettel-workspace--ws-del ws)
+        (error (zettel-workspace--warn ws "kill-one-workspace: ws-del error: {error}" :error (prin1-to-string err)))))
     ;; NO RESTORE-BATCH BOOKKEEPING.  This used to drop WS from
-    ;; `agent-repl--restored-workspaces' so a follow-up
+    ;; `zettel-workspace--restored-workspaces' so a follow-up
     ;; `kill-restored-workspaces' would not re-tear-down a stale name.
     ;; Both the batch and that command died with the snapshot restore:
     ;; THE DAEMON is the source of which workspaces exist, and Emacs opens
@@ -1327,35 +1329,35 @@ Doom's `+workspace/kill': see `agent-repl--ws-land-then-kill' for why."
     ;; hashmap; this sweep catches file buffers, magit buffers, auxiliary shells,
     ;; or anything else the user opened while inside the workspace so
     ;; nothing is orphaned after the persp goes away.
-    (agent-repl--log ws "kill-one-workspace: calling kill-workspace-buffers ws={ws}" :ws ws)
+    (zettel-workspace--log ws "kill-one-workspace: calling kill-workspace-buffers ws={ws}" :ws ws)
     (condition-case err
-        (agent-repl--kill-workspace-buffers ws)
-      (error (agent-repl--warn ws "kill-one-workspace: kill-workspace-buffers error: {error}" :error (prin1-to-string err))))
-    (agent-repl--log ws "kill-one-workspace: kill-workspace-buffers returned ws={ws}" :ws ws)
+        (zettel-workspace--kill-workspace-buffers ws)
+      (error (zettel-workspace--warn ws "kill-one-workspace: kill-workspace-buffers error: {error}" :error (prin1-to-string err))))
+    (zettel-workspace--log ws "kill-one-workspace: kill-workspace-buffers returned ws={ws}" :ws ws)
     ;; Land, then kill the persp workspace -- last, so all internal state
     ;; is already cleaned up before the UI workspace disappears.  The one
-    ;; teardown order lives in `agent-repl--ws-land-then-kill': when WS is
+    ;; teardown order lives in `zettel-workspace--ws-land-then-kill': when WS is
     ;; the workspace the user stands on, the user is switched to the
     ;; landing workspace FIRST, and only then is WS -- no longer current --
     ;; killed, so the kill can never reach the landing workspace's windows.
     (condition-case err
-        (agent-repl--ws-land-then-kill ws)
-      (error (agent-repl--warn ws "kill-one-workspace: land-then-kill error: {error}" :error (prin1-to-string err))))
+        (zettel-workspace--ws-land-then-kill ws)
+      (error (zettel-workspace--warn ws "kill-one-workspace: land-then-kill error: {error}" :error (prin1-to-string err))))
     ;; The workspace is now gone from both the hash (tombstoned, unless
     ;; PRESERVE-ENTRY) and the tab bar, so its sidebar row is gone too.
     ;; Repaint immediately rather than letting the row outlive its tab
     ;; until the 1Hz signature tick notices.
-    (agent-repl--ws-repaint-sidebar ws "kill-one-workspace")
-    (agent-repl--log ws "kill-one-workspace: DONE ws={ws} all-cleanup-complete" :ws ws)))
+    (zettel-workspace--ws-repaint-sidebar ws "kill-one-workspace")
+    (zettel-workspace--log ws "kill-one-workspace: DONE ws={ws} all-cleanup-complete" :ws ws)))
 
-(defun agent-repl--reorder-workspace-to-front (ws)
+(defun zettel-workspace--reorder-workspace-to-front (ws)
   "Move workspace WS to the front of `persp-names-cache' (visible portion).
 The visible portion is everything after `persp-nil-name' when that
 variable is bound (persp-mode keeps its sentinel persp at the head);
 WS is inserted as the first element of the visible portion so it
 shows up as the leftmost tab.
 
-Mirrors `agent-repl--reorder-workspace-by-priority' in structure:
+Mirrors `zettel-workspace--reorder-workspace-by-priority' in structure:
 preserves cache string identity via the `(car (member ws cache))'
 canonicalization (`persp-remove-from-menu' relies on `eql' identity
 for string removal), and the nil-name slot at the cache head.
@@ -1370,13 +1372,13 @@ whose cherry-pick silently failed pre-restart surfaces as the leftmost
 tab on the next session, demanding the user's attention instead of
 passing for an already-merged workspace."
   (let ((cache-snapshot (if (boundp 'persp-names-cache) persp-names-cache "(unbound)")))
-    (agent-repl--log ws "reorder-workspace-to-front: ENTRY ws={ws} cache={cache}"
+    (zettel-workspace--log ws "reorder-workspace-to-front: ENTRY ws={ws} cache={cache}"
                       :ws ws :cache (prin1-to-string cache-snapshot))
     (cond
      ((not (boundp 'persp-names-cache))
-      (agent-repl--log ws "reorder-workspace-to-front: BAIL ws={ws} reason=cache-unbound" :ws ws))
+      (zettel-workspace--log ws "reorder-workspace-to-front: BAIL ws={ws} reason=cache-unbound" :ws ws))
      ((not (member ws persp-names-cache))
-      (agent-repl--log ws "reorder-workspace-to-front: BAIL ws={ws} reason=not-in-cache cache={cache}"
+      (zettel-workspace--log ws "reorder-workspace-to-front: BAIL ws={ws} reason=not-in-cache cache={cache}"
                         :ws ws :cache (prin1-to-string persp-names-cache)))
      (t
       (let* ((nil-name (and (boundp 'persp-nil-name) persp-nil-name))
@@ -1389,9 +1391,9 @@ passing for an already-merged workspace."
              (new-cache (if (and nil-name (member nil-name persp-names-cache))
                             (cons nil-name new-visible)
                           new-visible)))
-        (agent-repl--log ws "reorder-workspace-to-front: APPLY ws={ws} canonical-eq-input={canonical_eq_input} new-cache={new_cache}"
+        (zettel-workspace--log ws "reorder-workspace-to-front: APPLY ws={ws} canonical-eq-input={canonical_eq_input} new-cache={new_cache}"
                           :ws ws :canonical_eq_input (if (eq canonical-ws ws) "t" "nil") :new_cache (prin1-to-string new-cache))
-        (agent-repl--ws-update-names-cache new-cache))))))
+        (zettel-workspace--ws-update-names-cache new-cache))))))
 
 ;;;; ---- persp-mode identity / navigation boundary -----------------------
 ;;
@@ -1400,7 +1402,7 @@ passing for an already-merged workspace."
 ;; single symbol instead of juggling `fboundp' and the real function; and
 ;; (c) future persp-mode API changes require only a local edit here.
 
-(defun agent-repl--ws-resolve-persp (ws)
+(defun zettel-workspace--ws-resolve-persp (ws)
   "Return the live persp object for workspace name WS, or nil.
 Delegates to `persp-get-by-name'.  Returns nil when:
   - `persp-get-by-name' is not bound (persp-mode not loaded), or
@@ -1421,7 +1423,7 @@ boundary owned by `workspace.el' (see AGENTS.md)."
       ;; callers receive either a real persp struct or nil.
       (and p (not (keywordp p)) p))))
 
-(defun agent-repl--ws-system-available-p ()
+(defun zettel-workspace--ws-system-available-p ()
   "Return non-nil when the persp-mode workspace system is active.
 Specifically, returns non-nil when the variable `persp-mode' is both
 bound and non-nil — i.e. the same test as `(bound-and-true-p persp-mode)'.
@@ -1432,7 +1434,7 @@ boundary for system-availability checks (see AGENTS.md), so a future
 change in how availability is detected requires only a local edit."
   (bound-and-true-p persp-mode))
 
-(defun agent-repl--ws-current-name ()
+(defun zettel-workspace--ws-current-name ()
   "Return the name of the currently-active workspace, or nil.
 Delegates to `+workspace-current-name' when persp-mode is loaded;
 returns nil when that function is unbound (e.g. during tests that
@@ -1446,79 +1448,82 @@ Callers must use this function instead of calling
   (and (fboundp '+workspace-current-name)
        (+workspace-current-name)))
 
-(defun agent-repl--ws-frame-name (frame)
+(defun zettel-workspace--ws-frame-name (frame)
   "Return the name of the workspace FRAME shows, or nil.
-The frame-shaped `agent-repl--ws-current-name', answering for FRAME
+The frame-shaped `zettel-workspace--ws-current-name', answering for FRAME
 whichever frame is selected; nil when persp-mode is not loaded or FRAME
 shows no workspace."
   (and (fboundp 'get-current-persp)
        (let ((persp (get-current-persp frame)))
          (and persp (safe-persp-name persp)))))
 
-(defun agent-repl--ws-log-name (ws)
+(defun zettel-workspace--ws-log-name (ws)
   "Return WS when it owns a durable log sink, else nil for the global sink.
-The name-taking form of `agent-repl--ws-current-log-name', for the callers
+The name-taking form of `zettel-workspace--ws-current-log-name', for the callers
 that hold a workspace name they did not read from ambient state — a persp
 name captured at hook-fire time and carried through a timer, a name passed
 down as a function argument.
 
 Use it wherever a name of persp-mode provenance reaches the logging ladder.
 persp-mode's own perspectives (`persp-nil-name' \"none\", Doom's initial
-\"main\") are live perspectives that are not agent-repl workspaces and own no
+\"main\") are live perspectives that are not zettel workspaces and own no
 `:project-dir', so attributing a record to one asks the ladder to route to a
 sink that does not exist.  Passing nil instead routes the record to the
 global sink, which is where a line about a non-workspace belongs; keep the
 name in the message text so the record still says which perspective it is
 about.
 
-This never suppresses `agent-repl--note-unroutable-log-workspace': a
+This never suppresses `zettel-workspace--note-unroutable-log-workspace': a
 workspace that genuinely should own a sink and does not still reaches the
 ladder unscreened from its own call sites and still warns."
-  (and (agent-repl--ws-log-routable-p ws) ws))
+  (and (zettel-workspace--ws-log-routable-p ws) ws))
 
-(defun agent-repl--ws-log-scope (ws)
+(defun zettel-workspace--ws-log-scope (ws)
   "Return the log scope a record about perspective WS is written under.
 The scope for every record a caller writes about a WS it holds, and for
-`agent-repl--with-log-context' on every perspective-lifecycle path; it is
-never nil, so the record never falls to the ladder\='s ambient scopes.
+`zettel-workspace--with-log-context' on every perspective-lifecycle path; it is
+never nil, so the record never falls to the ladder='s ambient scopes.
 
-- WS itself when it is a workspace agent-repl holds (`agent-repl--ws-known-p'),
+- WS itself when it is a workspace zettel holds
+(`zettel-workspace--ws-known-p'),
   whether or not it owns a durable sink: one whose directory is gone still
   names itself, and the ladder files its record centrally as its
-  `unroutable_workspace' (`agent-repl--resolve-log-workspace').  Screening
+  `unroutable_workspace' (`zettel-workspace--resolve-log-workspace').  Screening
   it to nil instead left a record written outside any request, buffer or
   current workspace with no scope at all, a routing error.
-- `agent-repl--global-log-scope' for nil and every name agent-repl holds no
-  workspace under: persp-mode\='s own placeholders (\"none\", Doom\='s
+- `zettel-workspace--global-log-scope' for nil and every name zettel holds no
+  workspace under: persp-mode='s own placeholders (\"none\", Doom='s
   \"main\") name no workspace."
-  (if (and ws (or (agent-repl--ws-log-name ws) (agent-repl--ws-known-p ws)))
+  (if (and ws (or (zettel-workspace--ws-log-name ws) (zettel-workspace--ws-known-p ws)))
       ws
-    agent-repl--global-log-scope))
+    zettel-workspace--global-log-scope))
 
-(defun agent-repl--ws-current-log-name ()
+(defun zettel-workspace--ws-current-log-name ()
   "Return the current workspace name, or nil when it owns no log sink.
-`agent-repl--ws-current-name' answers a persp-mode question, and persp-mode
-answers with its placeholder perspectives too: outside any agent-repl
+`zettel-workspace--ws-current-name' answers a persp-mode question, and
+persp-mode
+answers with its placeholder perspectives too: outside any zettel
 workspace the current perspective is `persp-nil-name' (\"none\"), and Doom's
 initial perspective is \"main\".  Both are real perspectives that are not
-agent-repl workspaces — `agent-repl--ws-project-pollable-p' already
+zettel workspaces — `zettel-workspace--ws-project-pollable-p' already
 documents them as live entries that intentionally own no `:project-dir'.
 
 Logging must not mistake them for workspaces.  The ladder's WS argument
 selects a durable per-workspace sink, so a name owning no sink makes
-`agent-repl--workspace-log-identity' signal — and because every level of the
+`zettel-workspace--workspace-log-identity' signal — and because every level of
+the
 ladder resolves that identity, a mere debug line would then abort its
 caller.  That is how a persp-activated hook took `doom-init-ui-hook' down
 with it.
 
 nil is the correct answer rather than a fallback: a diagnostic emitted while
 no workspace is current IS a global-scope line, which is exactly what nil
-routes it to.  Use this instead of `agent-repl--ws-current-name' whenever
+routes it to.  Use this instead of `zettel-workspace--ws-current-name' whenever
 the value is destined for the logging ladder; the behavioral callers that
 switch, compare, or resolve directories keep using the unscreened name."
-  (agent-repl--ws-log-name (agent-repl--ws-current-name)))
+  (zettel-workspace--ws-log-name (zettel-workspace--ws-current-name)))
 
-(defun agent-repl--ws-switch (ws &rest args)
+(defun zettel-workspace--ws-switch (ws &rest args)
   "Switch the active workspace to WS, passing ARGS to `+workspace-switch'.
 No-op when `+workspace-switch' is not bound (e.g. during tests that do
 not load persp-mode).  Any error from the underlying call propagates to
@@ -1536,9 +1541,9 @@ directly or wrapping it themselves with `fboundp'."
 
 ;;;; ---- Transient activation of a background workspace --------------------
 
-(defun agent-repl--restore-focus (orig-persp orig-window orig-buffer)
+(defun zettel-workspace--restore-focus (orig-persp orig-window orig-buffer)
   "Restore perspective to ORIG-PERSP and select ORIG-WINDOW / ORIG-BUFFER.
-Helper for `agent-repl--with-preserved-focus' — kept as a separate defun
+Helper for `zettel-workspace--with-preserved-focus' — kept as a separate defun
 so the restoration logic is observable in tests via `cl-letf' and the
 macro body stays small.
 
@@ -1549,14 +1554,14 @@ calls.  A failure in the switch back is RECORDED and not re-signaled:
 the macro's job is best-effort focus restoration, and a body that
 already succeeded must not be turned into a failure by the unwind."
   (when (and orig-persp
-             (not (equal orig-persp (agent-repl--ws-current-name))))
+             (not (equal orig-persp (zettel-workspace--ws-current-name))))
     (condition-case err
-        (agent-repl--ws-switch orig-persp)
+        (zettel-workspace--ws-switch orig-persp)
       (error
-       (agent-repl--warn
-        (if (agent-repl--ws-log-routable-p orig-persp)
+       (zettel-workspace--warn
+        (if (zettel-workspace--ws-log-routable-p orig-persp)
             orig-persp
-          '(:agent-repl-central "a foreign perspective has no workspace sink"))
+          '(:zettel-workspace-central "a foreign perspective has no workspace sink"))
         "restore-focus: switch back to {orig_persp} failed err={err}"
                          :orig_persp orig-persp :err (prin1-to-string err)))))
   (when (and (window-live-p orig-window)
@@ -1566,37 +1571,37 @@ already succeeded must not be turned into a failure by the unwind."
              (not (eq orig-buffer (current-buffer))))
     (set-buffer orig-buffer)))
 
-(defmacro agent-repl--with-preserved-focus (&rest body)
+(defmacro zettel-workspace--with-preserved-focus (&rest body)
   "Run BODY while preserving the caller's active workspace + window + buffer.
-Captures `(agent-repl--ws-current-name)', `(selected-window)', and
+Captures `(zettel-workspace--ws-current-name)', `(selected-window)', and
 `(current-buffer)' before BODY runs, then restores all three afterward
 through an `unwind-protect' even when BODY signals.
 
 Used to wrap the side effects of building a workspace in the background
 so any internal focus change stays invisible to the user.  Restoration
-delegates to `agent-repl--restore-focus' so tests can observe the
+delegates to `zettel-workspace--restore-focus' so tests can observe the
 contract by stubbing that defun."
   (declare (indent 0) (debug t))
   (let ((orig-persp-sym (make-symbol "orig-persp"))
         (orig-window-sym (make-symbol "orig-window"))
         (orig-buffer-sym (make-symbol "orig-buffer")))
-    `(let ((,orig-persp-sym (agent-repl--ws-current-name))
+    `(let ((,orig-persp-sym (zettel-workspace--ws-current-name))
            (,orig-window-sym (selected-window))
            (,orig-buffer-sym (current-buffer)))
        (unwind-protect
            (progn ,@body)
-         (agent-repl--restore-focus
+         (zettel-workspace--restore-focus
           ,orig-persp-sym ,orig-window-sym ,orig-buffer-sym)))))
 
-(defun agent-repl--clean-frame-foreign-windows (ws)
+(defun zettel-workspace--clean-frame-foreign-windows (ws)
   "Delete frame windows whose buffer is owned by a workspace other than WS.
-A window is foreign iff `agent-repl--foreign-owned-buffer-p' says its
+A window is foreign iff `zettel-workspace--foreign-owned-buffer-p' says its
 buffer belongs to a DIFFERENT workspace.  Buffers with no owning
 workspace (files, dashboard, scratch, fallback) are workspace-agnostic
 and are left alone.
 
 Strips `no-delete-other-windows' and dedication from foreign windows
-first, so a prior workspace's agent-repl panel windows — which carry
+first, so a prior workspace's zettel panel windows — which carry
 both — can be torn down.  When EVERY frame window is foreign, all but
 one are deleted and that one's buffer is swapped to the Doom fallback
 buffer, so WS starts from a clean single-window layout instead of
@@ -1605,13 +1610,13 @@ inheriting the previous workspace's window configuration."
          (all (window-list nil 'nomini))
          (foreign (cl-remove-if-not
                    (lambda (w)
-                     (agent-repl--foreign-owned-buffer-p (window-buffer w) ws))
+                     (zettel-workspace--foreign-owned-buffer-p (window-buffer w) ws))
                    all))
          (any-native (< (length foreign) (length all))))
     (if (null foreign)
-        (agent-repl--log ws "clean-frame-foreign-windows: ws={ws} no foreign windows total={total}"
+        (zettel-workspace--log ws "clean-frame-foreign-windows: ws={ws} no foreign windows total={total}"
                          :ws ws :total (length all))
-      (agent-repl--log ws "clean-frame-foreign-windows: ws={ws} removing={removing} total={total}"
+      (zettel-workspace--log ws "clean-frame-foreign-windows: ws={ws} removing={removing} total={total}"
                        :ws ws :removing (length foreign) :total (length all))
       (dolist (win foreign)
         (set-window-parameter win 'no-delete-other-windows nil)
@@ -1628,7 +1633,7 @@ inheriting the previous workspace's window configuration."
 
 ;;;; ---- The user's minibuffer holds every automatic frame move -----------
 
-;; NOTHING AGENT-REPL DOES ON ITS OWN ACCOUNT MOVES THE USER OUT OF A
+;; NOTHING ZETTEL DOES ON ITS OWN ACCOUNT MOVES THE USER OUT OF A
 ;; MINIBUFFER (owner ruling, 2026-10-16).  A workspace being created, merged
 ;; or re-pointed builds into its own perspective, follows the daemon's
 ;; selection or lands a registered workspace -- and every one of those
@@ -1640,15 +1645,16 @@ inheriting the previous workspace's window configuration."
 ;; (`minibuffer-exit-hook'), never on a delay: the hold cannot end while the
 ;; user is still typing, whatever the timing.
 
-(defvar agent-repl--minibuffer-held nil
+(defvar zettel-workspace--minibuffer-held nil
   "Frame work held while the user types in a minibuffer, oldest first.
-Each element is (KEY SCOPE LABEL FN), as `agent-repl--when-minibuffer-free'
-documents.  Released by `agent-repl--minibuffer-release'.")
+Each element is (KEY SCOPE LABEL FN), as
+`zettel-workspace--when-minibuffer-free'
+documents.  Released by `zettel-workspace--minibuffer-release'.")
 
-(defvar agent-repl--minibuffer-release-armed nil
-  "Non-nil while a release of `agent-repl--minibuffer-held' is scheduled.")
+(defvar zettel-workspace--minibuffer-release-armed nil
+  "Non-nil while a release of `zettel-workspace--minibuffer-held' is scheduled.")
 
-(defun agent-repl--minibuffer-active-p ()
+(defun zettel-workspace--minibuffer-active-p ()
   "Return non-nil while any minibuffer is active.
 The one question the hold asks, so a test can answer it without a live
 minibuffer.  It is the depth alone, and never the current buffer: an
@@ -1656,7 +1662,7 @@ inactive minibuffer buffer has no exit to wait on, so counting it would
 hold work that nothing ever releases."
   (> (minibuffer-depth) 0))
 
-(defun agent-repl--when-minibuffer-free (scope label key fn)
+(defun zettel-workspace--when-minibuffer-free (scope label key fn)
   "Call FN now unless a minibuffer is active, else hold it until none is.
 FN takes one argument, RELEASED: nil when it runs at once, t when it runs
 from the release, so FN can re-check, at release, what may have changed
@@ -1666,72 +1672,73 @@ SCOPE is the log scope the hold and its release are recorded under, and
 LABEL names the work for the record.  KEY, when non-nil, makes the newest
 hold under it replace an older one still waiting: work that re-reads the
 state it acts on only needs to run once."
-  (if (not (agent-repl--minibuffer-active-p))
+  (if (not (zettel-workspace--minibuffer-active-p))
       (funcall fn nil)
     (when key
-      (setq agent-repl--minibuffer-held
-            (cl-remove key agent-repl--minibuffer-held :key #'car :test #'equal)))
-    (setq agent-repl--minibuffer-held
-          (append agent-repl--minibuffer-held (list (list key scope label fn))))
-    (agent-repl--info scope "elisp.workspace.minibuffer-held label={label} key={key} held={held} depth={depth}"
-                      :label label :key (prin1-to-string key) :held (length agent-repl--minibuffer-held) :depth (minibuffer-depth))
+      (setq zettel-workspace--minibuffer-held
+            (cl-remove key zettel-workspace--minibuffer-held :key #'car :test #'equal)))
+    (setq zettel-workspace--minibuffer-held
+          (append zettel-workspace--minibuffer-held (list (list key scope label fn))))
+    (zettel-workspace--info scope "elisp.workspace.minibuffer-held label={label} key={key} held={held} depth={depth}"
+                      :label label :key (prin1-to-string key) :held (length zettel-workspace--minibuffer-held) :depth (minibuffer-depth))
     :held))
 
-(defun agent-repl--open-requested-prompt (scope label key command)
-  "Run COMMAND interactively: a page\='s button asked for its prompt.
+(defun zettel-workspace--open-requested-prompt (scope label key command)
+  "Run COMMAND interactively: a page='s button asked for its prompt.
 A page takes no typed input, so a button whose answer must be typed or
 picked (the new-thread prompt, the repository picker) is relayed by the
-daemon to Emacs, which opens COMMAND\='s prompt.  The relay arrives in the
-daemon link\='s process filter, so the prompt opens from a timer, and is
-held while another minibuffer is open (`agent-repl--when-minibuffer-free\=',
+daemon to Emacs, which opens COMMAND='s prompt.  The relay arrives in the
+daemon link='s process filter, so the prompt opens from a timer, and is
+held while another minibuffer is open
+(`zettel-workspace--when-minibuffer-free=',
 which SCOPE, LABEL and KEY are handed to)."
-  (agent-repl--info scope "elisp.workspace.prompt-requested label={label} command={command}"
+  (zettel-workspace--info scope "elisp.workspace.prompt-requested label={label} command={command}"
                     :label label :command (symbol-name command))
   (run-at-time
    0 nil
    (lambda ()
-     (agent-repl--when-minibuffer-free
+     (zettel-workspace--when-minibuffer-free
       scope label key
       (lambda (_released) (call-interactively command))))))
 
-(defun agent-repl--minibuffer-release-arm ()
+(defun zettel-workspace--minibuffer-release-arm ()
   "Schedule the release of the held frame work, on a minibuffer\='s exit.
 On `minibuffer-exit-hook', which runs while the exiting minibuffer is
 still active, so the release is a zero-delay timer: timers run from the
 command loop, after the exit has completed."
-  (when (and agent-repl--minibuffer-held (not agent-repl--minibuffer-release-armed))
-    (setq agent-repl--minibuffer-release-armed t)
-    (run-at-time 0 nil #'agent-repl--minibuffer-release)))
+  (when (and zettel-workspace--minibuffer-held (not zettel-workspace--minibuffer-release-armed))
+    (setq zettel-workspace--minibuffer-release-armed t)
+    (run-at-time 0 nil #'zettel-workspace--minibuffer-release)))
 
-(defun agent-repl--minibuffer-release ()
+(defun zettel-workspace--minibuffer-release ()
   "Run every held frame work, oldest first, once no minibuffer is active.
 A minibuffer still active here -- a command that reads twice, or a
 recursive minibuffer -- keeps the work held, and its own exit arms the
 release again.  Each work runs even when one before it fails; a failure
 is recorded at ERROR and the first one is re-signalled after the rest ran."
-  (setq agent-repl--minibuffer-release-armed nil)
-  (if (agent-repl--minibuffer-active-p)
-      (agent-repl--info '(:agent-repl-central "the minibuffer hold spans every workspace")
+  (setq zettel-workspace--minibuffer-release-armed nil)
+  (if (zettel-workspace--minibuffer-active-p)
+      (zettel-workspace--info '(:zettel-workspace-central "the minibuffer hold spans every workspace")
                         "elisp.workspace.minibuffer-release decision=still-active held={held} depth={depth}"
-                        :held (length agent-repl--minibuffer-held) :depth (minibuffer-depth))
-    (let ((held agent-repl--minibuffer-held)
+                        :held (length zettel-workspace--minibuffer-held) :depth (minibuffer-depth))
+    (let ((held zettel-workspace--minibuffer-held)
           (failure nil))
-      (setq agent-repl--minibuffer-held nil)
+      (setq zettel-workspace--minibuffer-held nil)
       (dolist (entry held)
         (pcase-let ((`(,key ,scope ,label ,fn) entry))
-          (agent-repl--info scope "elisp.workspace.minibuffer-released label={label} key={key}" :label label :key (prin1-to-string key))
+          (zettel-workspace--info scope "elisp.workspace.minibuffer-released label={label} key={key}" :label label :key (prin1-to-string key))
           (condition-case err
               (funcall fn t)
             (error
-             (agent-repl--error scope "elisp.workspace.minibuffer-release-failed label={label} key={key} err={err}"
+             (zettel-workspace--error scope "elisp.workspace.minibuffer-release-failed label={label} key={key} err={err}"
                                 :label label :key (prin1-to-string key) :err (prin1-to-string err))
              (unless failure (setq failure err))))))
       (when failure
         (signal (car failure) (cdr failure))))))
 
-(add-hook 'minibuffer-exit-hook #'agent-repl--minibuffer-release-arm)
+(add-hook 'minibuffer-exit-hook #'zettel-workspace--minibuffer-release-arm)
 
-(defun agent-repl--call-in-background-workspace (ws fn)
+(defun zettel-workspace--call-in-background-workspace (ws fn)
   "Call FN with WS transiently activated, then restore the caller's focus.
 
 THE single anchor every \"do this IN WS's perspective, whoever is looking
@@ -1744,10 +1751,10 @@ happens at the moment FN runs, so no amount of user switching in between
 can land WS's panels in someone else's frame.
 
 The switch-in is skipped when WS is ALREADY current, and
-`agent-repl--restore-focus' then restores nothing, so the anchor costs
+`zettel-workspace--restore-focus' then restores nothing, so the anchor costs
 the foreground path no perspective traffic at all.
 
-`agent-repl--eager-open-in-progress' is bound around the whole dance so
+`zettel-workspace--eager-open-in-progress' is bound around the whole dance so
 the activation-reactive hooks that must not fire for a background
 workspace are suppressed — see that variable's docstring.  Those hooks
 only run on a real activation, so the binding is inert when WS is
@@ -1756,54 +1763,54 @@ already current.
 Activating WS is NOT by itself enough to give FN a frame of WS's own:
 activating a perspective that has never saved a window configuration
 leaves the frame showing the PREVIOUS workspace's windows, and FN would
-build into them.  `agent-repl--clean-frame-foreign-windows' therefore
+build into them.  `zettel-workspace--clean-frame-foreign-windows' therefore
 runs before FN — even when WS was already current, since the invariant
 FN depends on is about the FRAME's contents, not about whether a switch
 happened.
 
-A MINIBUFFER HOLDS THE CALL (`agent-repl--when-minibuffer-free\='): the
+A MINIBUFFER HOLDS THE CALL (`zettel-workspace--when-minibuffer-free\='): the
 switch-in and the build select windows, which would take the user out of
 the prompt they are typing in.  A held call answers `:held\=' and runs FN
 once the minibuffer has exited -- unless WS was closed meanwhile, which
 leaves nothing to build into and is recorded rather than switched to."
-  (agent-repl--when-minibuffer-free
-   (agent-repl--ws-log-scope ws) (format "background-build ws=%s" ws) nil
+  (zettel-workspace--when-minibuffer-free
+   (zettel-workspace--ws-log-scope ws) (format "background-build ws=%s" ws) nil
    (lambda (released)
-     (if (and released (not (member ws (agent-repl--ws-all-names))))
-         (agent-repl--info '(:agent-repl-central "a closed workspace owns no sink")
+     (if (and released (not (member ws (zettel-workspace--ws-all-names))))
+         (zettel-workspace--info '(:zettel-workspace-central "a closed workspace owns no sink")
                            "elisp.workspace.background-build-dropped ws={ws} reason=workspace-gone" :ws ws)
-       (let ((agent-repl--eager-open-in-progress t))
-         (agent-repl--with-preserved-focus
-           (unless (equal ws (agent-repl--ws-current-name))
-             (agent-repl--ws-switch ws))
-           (agent-repl--clean-frame-foreign-windows ws)
+       (let ((zettel-workspace--eager-open-in-progress t))
+         (zettel-workspace--with-preserved-focus
+           (unless (equal ws (zettel-workspace--ws-current-name))
+             (zettel-workspace--ws-switch ws))
+           (zettel-workspace--clean-frame-foreign-windows ws)
            (funcall fn)))))))
 
-(defun agent-repl--ws-repaint-sidebar (ws reason)
+(defun zettel-workspace--ws-repaint-sidebar (ws reason)
   "Push a fresh sidebar roster after WS left the tab bar, tagged REASON.
 Killing a perspective REMOVES that workspace's sidebar row
-\(`agent-repl--sidebar-rostered-p'), and a removal the user triggered
+\(`zettel-workspace--sidebar-rostered-p'), and a removal the user triggered
 must land at once rather than waiting on the 1Hz signature tick — the
 row would otherwise linger for up to a second after its tab vanished.
 Guarded with `fboundp' and `condition-case': the repaint is a courtesy
 on top of the tick that would eventually notice anyway, so it must
 never turn a teardown into an error."
-  (if (not (fboundp 'agent-repl--sidebar-push))
+  (if (not (fboundp 'zettel-workspace--sidebar-push))
       (progn
-        (agent-repl--log ws
+        (zettel-workspace--log ws
                          "ws-repaint-sidebar: skip ws={ws} reason={reason} (sidebar not loaded)"
                          :ws ws :reason reason)
         nil)
-    (agent-repl--log ws "ws-repaint-sidebar: pushing ws={ws} reason={reason}" :ws ws :reason reason)
+    (zettel-workspace--log ws "ws-repaint-sidebar: pushing ws={ws} reason={reason}" :ws ws :reason reason)
     (condition-case err
         ;; Forced past the sidebar's signature gate: the removal this repaint
         ;; exists for is a perspective membership change, and the membership
         ;; cache the signature reads may not have caught up with the kill yet.
-        (agent-repl--sidebar-push t)
-      (error (agent-repl--warn ws "ws-repaint-sidebar: push error ws={ws} reason={reason} err={err}"
+        (zettel-workspace--sidebar-push t)
+      (error (zettel-workspace--warn ws "ws-repaint-sidebar: push error ws={ws} reason={reason} err={err}"
                                :ws ws :reason reason :err (prin1-to-string err))))))
 
-(defun agent-repl--ws-main-name ()
+(defun zettel-workspace--ws-main-name ()
   "Return the name of Doom's main workspace, or nil.
 Reads `+workspaces-main', the variable holding the name Doom assigns to
 the startup workspace.  Returns nil when that variable is unbound or nil
@@ -1814,12 +1821,12 @@ Callers must use this function instead of reading `+workspaces-main'
 directly or guarding it themselves with `boundp'."
   (and (boundp '+workspaces-main) +workspaces-main))
 
-(defun agent-repl--ws-create (ws &optional project-dir)
+(defun zettel-workspace--ws-create (ws &optional project-dir)
   "Create persp WS via `persp-add-new' and tag it with PROJECT-DIR.
 Returns the new persp object, or nil when `persp-add-new' is unbound.
 
 When PROJECT-DIR is non-nil and a real persp is created, also seeds
-`:project-dir' into `agent-repl--workspaces' so the hash entry carries
+`:project-dir' into `zettel-workspace--workspaces' so the hash entry carries
 its identity key from the moment of creation — never project-dir-less.
 This is the single root that prevents a `(no repo)' stub entry when a
 creation flow aborts before session-init would otherwise set it.
@@ -1844,7 +1851,7 @@ Callers must use this function instead of calling `persp-add-new' or
       (when (and persp (not (keywordp persp)) project-dir)
         (when (fboundp 'set-persp-parameter)
           (set-persp-parameter '+workspace-project project-dir persp))
-        ;; Seed `:project-dir' into `agent-repl--workspaces' at the
+        ;; Seed `:project-dir' into `zettel-workspace--workspaces' at the
         ;; creation boundary so the hash entry is never project-dir-less
         ;; from birth.  Without this, the first later `--ws-put' on this
         ;; name (e.g. `:pending-magit' in `--finalize-worktree-workspace')
@@ -1853,10 +1860,10 @@ Callers must use this function instead of calling `persp-add-new' or
         ;; stub persists under the `(no repo)' repo group.
         ;; Seeding here closes that window for every caller that routes
         ;; through this creation boundary.
-        (agent-repl--ws-put ws :project-dir project-dir))
+        (zettel-workspace--ws-put ws :project-dir project-dir))
       persp)))
 
-(defun agent-repl--ws-add-buffer (buffer persp &optional switch)
+(defun zettel-workspace--ws-add-buffer (buffer persp &optional switch)
   "Attach BUFFER to perspective PERSP via `persp-add-buffer'.
 SWITCH is forwarded as persp-add-buffer's switch argument (nil means do
 not switch to the buffer).  No-op when `persp-add-buffer' is unbound
@@ -1869,7 +1876,7 @@ directly or wrapping it themselves with `fboundp'."
   (when (fboundp 'persp-add-buffer)
     (persp-add-buffer buffer persp switch)))
 
-(defun agent-repl--ws-buffers (persp)
+(defun zettel-workspace--ws-buffers (persp)
   "Return the list of buffers belonging to perspective PERSP.
 Delegates to `persp-buffers'.  Returns nil when PERSP is nil or
 `persp-buffers' is unbound (persp-mode not loaded).
@@ -1880,7 +1887,7 @@ directly or wrapping it themselves with `fboundp'."
   (and persp (fboundp 'persp-buffers)
        (persp-buffers persp)))
 
-(defun agent-repl--ws-rename-persp (old-ws new-ws)
+(defun zettel-workspace--ws-rename-persp (old-ws new-ws)
   "Rename the live perspective for OLD-WS to NEW-WS.
 Resolves OLD-WS's persp via `--ws-resolve-persp' and renames it with
 `persp-rename'.  Returns non-nil on success or when there is nothing to
@@ -1892,30 +1899,30 @@ Callers must use this function instead of calling `persp-rename'
 directly or wrapping it themselves with `fboundp'."
   (cond
    ((not (fboundp 'persp-rename))
-    (agent-repl--log new-ws
+    (zettel-workspace--log new-ws
                      "ws-rename-persp: SKIP old-ws={old_ws} new-ws={new_ws} reason=persp-rename-unbound"
                      :old_ws old-ws :new_ws new-ws)
     t)
    (t
-    (let ((persp (agent-repl--ws-resolve-persp old-ws)))
+    (let ((persp (zettel-workspace--ws-resolve-persp old-ws)))
       (if (not persp)
           (progn
-            (agent-repl--log new-ws
+            (zettel-workspace--log new-ws
                              "ws-rename-persp: SKIP old-ws={old_ws} new-ws={new_ws} reason=no-live-persp"
                              :old_ws old-ws :new_ws new-ws)
             t)
         (if (persp-rename new-ws persp)
             (progn
-              (agent-repl--log new-ws
+              (zettel-workspace--log new-ws
                                "ws-rename-persp: RENAMED old-ws={old_ws} new-ws={new_ws} persp={persp}"
                                :old_ws old-ws :new_ws new-ws :persp (prin1-to-string persp))
               t)
-          (agent-repl--log new-ws
+          (zettel-workspace--log new-ws
                            "ws-rename-persp: FAILED old-ws={old_ws} new-ws={new_ws} persp={persp}"
                            :old_ws old-ws :new_ws new-ws :persp (prin1-to-string persp))
           nil))))))
 
-(defun agent-repl--ws-frame-ordered-names ()
+(defun zettel-workspace--ws-frame-ordered-names ()
   "Return workspace names in current-frame tab-bar order.
 Delegates to `persp-names-current-frame-fast-ordered'.  Returns nil when
 that function is unbound (persp-mode not loaded).
@@ -1927,7 +1934,7 @@ Callers must use this function instead of calling
   (when (fboundp 'persp-names-current-frame-fast-ordered)
     (persp-names-current-frame-fast-ordered)))
 
-(defun agent-repl--ws-update-names-cache (names)
+(defun zettel-workspace--ws-update-names-cache (names)
   "Replace the persp names cache with NAMES via `persp-update-names-cache'.
 No-op when that function is unbound (persp-mode not loaded).
 
@@ -1937,7 +1944,7 @@ Callers must use this function instead of calling
   (when (fboundp 'persp-update-names-cache)
     (persp-update-names-cache names)))
 
-(defun agent-repl--ws-window-conf (persp)
+(defun zettel-workspace--ws-window-conf (persp)
   "Return the saved window-configuration for perspective PERSP.
 Delegates to `persp-window-conf'.  Returns nil when PERSP is nil or
 `persp-window-conf' is unbound (persp-mode not loaded).
@@ -1948,7 +1955,7 @@ directly or wrapping it with `fboundp'."
   (and persp (fboundp 'persp-window-conf)
        (persp-window-conf persp)))
 
-(defun agent-repl--ws-tab-face ()
+(defun zettel-workspace--ws-tab-face ()
   "Return the Doom face symbol for an unselected workspace tab name.
 Names the `+workspace-tab-face' face that Doom's tab-bar defines.
 
@@ -1957,7 +1964,7 @@ Callers must use this function instead of referring to
 `+workspace-tab-face' directly."
   '+workspace-tab-face)
 
-(defun agent-repl--ws-tab-selected-face ()
+(defun zettel-workspace--ws-tab-selected-face ()
   "Return the Doom face symbol for a selected workspace tab name.
 Names the `+workspace-tab-selected-face' face that Doom's tab-bar defines.
 
@@ -1966,7 +1973,7 @@ Callers must use this function instead of referring to
 `+workspace-tab-selected-face' directly."
   '+workspace-tab-selected-face)
 
-(defun agent-repl--ws-all-persps ()
+(defun zettel-workspace--ws-all-persps ()
   "Return the raw list of all perspective objects via `persp-persps'.
 Returns nil when `persp-persps' is unbound (persp-mode not loaded).  The
 list may include persp-mode's nil container and non-perspective symbol
@@ -1978,7 +1985,7 @@ directly or wrapping it themselves with `fboundp'."
   (when (fboundp 'persp-persps)
     (persp-persps)))
 
-(defun agent-repl--ws-persp-name (persp)
+(defun zettel-workspace--ws-persp-name (persp)
   "Return the name of perspective PERSP via `safe-persp-name'.
 Returns nil when `safe-persp-name' is unbound (persp-mode not loaded).
 
@@ -1988,7 +1995,7 @@ directly or wrapping it themselves with `fboundp'."
   (when (fboundp 'safe-persp-name)
     (safe-persp-name persp)))
 
-(defun agent-repl--ws-persp-identity (persp)
+(defun zettel-workspace--ws-persp-identity (persp)
   "Return a bounded process-local diagnostic identity for perspective PERSP.
 The identity uses object identity without printing PERSP, whose recursive
 representation may contain buffer names, window state, and other editor
@@ -1996,12 +2003,12 @@ contents.  It is diagnostic correlation only and is not persisted as product
 state.  The owning high-level operation logs this returned identity as part of
 its aggregate record, so this boundary does not emit a duplicate record."
   (unless persp
-    (agent-repl--log '(:agent-repl-central "the rejected perspective is absent")
+    (zettel-workspace--log '(:zettel-workspace-central "the rejected perspective is absent")
                      "ws-persp-identity: rejected reason=nil-perspective")
-    (error "agent-repl--ws-persp-identity: perspective must be non-nil"))
+    (error "zettel-workspace--ws-persp-identity: perspective must be non-nil"))
   (format "persp@%x" (sxhash-eq persp)))
 
-(defun agent-repl--ws-names-cache ()
+(defun zettel-workspace--ws-names-cache ()
   "Return the raw `persp-names-cache' list, or nil when unbound.
 Used mainly for diagnostic logging of cache state.  Returns nil both
 when the cache is empty and when `persp-names-cache' is unbound
@@ -2018,41 +2025,41 @@ directly or guarding it themselves with `boundp'."
 ;; the CURRENT workspace, kills it (dropping the frame into persp-mode's nil
 ;; perspective), switches to `+workspace--last', and then -- when the window
 ;; it lands on shows no Doom-"real" buffer -- puts `doom-fallback-buffer' in
-;; that window.  agent-repl's panels are not Doom-real and a panels-only
+;; that window.  Zettel's panels are not Doom-real and a panels-only
 ;; workspace has no other window to select, so the landing workspace's panel
 ;; window got the Doom splash: closing workspace B destroyed workspace A's
-;; layout.  agent-repl therefore never calls `+workspace/kill'.  It lands on
+;; layout.  Zettel therefore never calls `+workspace/kill'.  It lands on
 ;; the chosen survivor through the ordinary switch a user makes, and only
 ;; then kills the departing perspective, which is by then NOT current -- the
 ;; branch of Doom's kill that is a bare `persp-kill', with no switch and no
 ;; fallback.  Closing a workspace changes nothing about any other workspace.
 
-(defun agent-repl--teardown-landing-target (ws)
+(defun zettel-workspace--teardown-landing-target (ws)
   "Return the workspace a teardown of WS lands the user on, or nil.
 
 THE DAEMON'S LANDING RULE (owner request, 2026-11-24): the drawn tab
 nearest WS the user selected most recently -- its ancestors, then its
 subsection, then its repository, then its repository's main workspace
 -- which the roster states for the selected workspace
-\(`agent-repl-roster-departure-landing').  A hide and a fold land by the
+\(`zettel-workspace-roster-departure-landing').  A hide and a fold land by the
 same rule in the daemon, so every way a workspace leaves the bar lands
 the same.  How WS finished does not matter -- the user's finish and an
 implicit finish such as a landed merge all reach this one
-rule through `agent-repl--land-before-teardown' -- and it is only ever
+rule through `zettel-workspace--land-before-teardown' -- and it is only ever
 asked when the user stands on WS (the landing is not owed otherwise).
 
 Tab order decides only when the roster names no landing for WS: before
 the first roster, when the roster's selection is not WS, or when its
-landing has no live tab here.  With no agent-repl workspace left, the
+landing has no live tab here.  With no zettel workspace left, the
 first surviving perspective of any kind is taken.  Which source decided
 \(roster, tab-order or foreign-persp) is recorded at INFO.  WS itself is
 never a candidate.
 
 A BUILT-IN PERSPECTIVE IS NOT A LANDING.  \"none\" and Doom's startup
 \"main\" are persp-mode's own perspectives
-\(`agent-repl--pseudo-workspace-name-p'): they own no project, no session
+\(`zettel-workspace--pseudo-workspace-name-p'): they own no project, no session
 and no panels, and Doom's \"main\" is auto-vivified into the registry by a
-persp hook, so it can lead `agent-repl--ws-list-names' and be picked ahead
+persp hook, so it can lead `zettel-workspace--ws-list-names' and be picked ahead
 of every real workspace.  Landing there put the user on an EMPTY frame --
 the fallback buffer under a lone tab, observed as `*scratch*' in playbook
 B.16 after the merged child's tab was torn down.  So every candidate
@@ -2060,20 +2067,20 @@ source is filtered to workspaces this module actually owns."
   (let* ((landable-p (lambda (n)
                        (and (stringp n)
                             (not (equal n ws))
-                            (not (agent-repl--pseudo-workspace-name-p n)))))
-         (open (cl-remove-if-not landable-p (agent-repl--ws-list-names)))
-         (departure (agent-repl-roster-departure-landing ws))
+                            (not (zettel-workspace--pseudo-workspace-name-p n)))))
+         (open (cl-remove-if-not landable-p (zettel-workspace--ws-list-names)))
+         (departure (zettel-workspace-roster-departure-landing ws))
          (target (cond ((member departure open) departure)
                        (open (car open))
-                       (t (car (cl-remove-if-not landable-p (agent-repl--ws-all-names))))))
+                       (t (car (cl-remove-if-not landable-p (zettel-workspace--ws-all-names))))))
          (source (cond ((member departure open) "roster")
                        (open "tab-order")
                        (t "foreign-persp"))))
-    (agent-repl--info ws "elisp.workspace.teardown-landing-target: ws={ws} target={target} source={source} departure={departure}"
+    (zettel-workspace--info ws "elisp.workspace.teardown-landing-target: ws={ws} target={target} source={source} departure={departure}"
                       :ws ws :target target :source source :departure departure)
     target))
 
-(defun agent-repl--land-before-teardown (ws)
+(defun zettel-workspace--land-before-teardown (ws)
   "Move the user off WS, which is about to be killed, onto a survivor.
 
 TEARING DOWN A WORKSPACE MUST NAME WHERE THE USER ENDS UP, and it names
@@ -2084,11 +2091,11 @@ persp-mode's built-ins, which is a landing still owed rather than one
 already made.  Standing on some OTHER live workspace owes nothing, so a
 teardown of a tab the user is not on never moves them.
 
-The target is `agent-repl--teardown-landing-target', and the switch is
-`agent-repl--ws-switch' -- the switch a user's own `SPC TAB' makes -- so
+The target is `zettel-workspace--teardown-landing-target', and the switch is
+`zettel-workspace--ws-switch' -- the switch a user's own `SPC TAB' makes -- so
 the landing workspace's saved layout is restored and its panels are
 reconciled by the same persp activation path as every other arrival
-\(`agent-repl--on-workspace-switch').  Nothing is armed on the target:
+\(`zettel-workspace--on-workspace-switch').  Nothing is armed on the target:
 an arrival re-shows panels by default, and a workspace whose panels the
 user explicitly closed keeps them closed, because tearing down one
 workspace must change nothing about another.
@@ -2101,41 +2108,41 @@ Returns the workspace landed on, or nil when no switch was owed or
 possible.  A failing switch SIGNALS: a landing that did not happen must
 not read as one that did, and the caller must not go on to kill the
 workspace the user is still standing on."
-  (if (not (agent-repl--ws-system-available-p))
+  (if (not (zettel-workspace--ws-system-available-p))
       (progn
-        (agent-repl--info ws "elisp.workspace.teardown-landing: ws={ws} decision=skip reason=no-workspace-system" :ws ws)
+        (zettel-workspace--info ws "elisp.workspace.teardown-landing: ws={ws} decision=skip reason=no-workspace-system" :ws ws)
         nil)
-    (let ((current (agent-repl--ws-current-name))
-          (survivors (agent-repl--ws-all-names)))
+    (let ((current (zettel-workspace--ws-current-name))
+          (survivors (zettel-workspace--ws-all-names)))
       (if (and current
                (not (equal current ws))
-               (not (agent-repl--pseudo-workspace-name-p current))
+               (not (zettel-workspace--pseudo-workspace-name-p current))
                (member current survivors))
           (progn
-            (agent-repl--info ws "elisp.workspace.teardown-landing: ws={ws} decision=not-owed current={current}"
+            (zettel-workspace--info ws "elisp.workspace.teardown-landing: ws={ws} decision=not-owed current={current}"
                               :ws ws :current current)
             nil)
-        (let ((target (agent-repl--teardown-landing-target ws)))
+        (let ((target (zettel-workspace--teardown-landing-target ws)))
           (if (null target)
               (progn
-                (agent-repl--warn
+                (zettel-workspace--warn
                  ws "teardown-landing: NO surviving workspace to land in (ws={ws} current={current} survivors={survivors})"
                  :ws ws :current current :survivors (prin1-to-string survivors))
                 nil)
-            (agent-repl--info ws "elisp.workspace.teardown-landing: ws={ws} decision=land current={current} target={target}"
+            (zettel-workspace--info ws "elisp.workspace.teardown-landing: ws={ws} decision=land current={current} target={target}"
                               :ws ws :current current :target target)
             ;; Leaving a workspace being torn down is Emacs's move, whoever
             ;; asked for the teardown (a sidebar row or an agent may have).
-            (let ((agent-repl-host-automatic-switch t))
-              (agent-repl--ws-switch target))
-            (agent-repl--info ws "elisp.workspace.teardown-landing: ws={ws} landed={landed}" :ws ws :landed target)
+            (let ((zettel-workspace-host-automatic-switch t))
+              (zettel-workspace--ws-switch target))
+            (zettel-workspace--info ws "elisp.workspace.teardown-landing: ws={ws} landed={landed}" :ws ws :landed target)
             target))))))
 
-(defun agent-repl--ws-persp-kill-refusal (ws)
+(defun zettel-workspace--ws-persp-kill-refusal (ws)
   "Return why persp WS may not be killed, or nil when it may.
 
 The refusals Doom's `+workspace/kill' makes, reproduced here because
-agent-repl no longer calls it (`agent-repl--ws-land-then-kill'):
+zettel no longer calls it (`zettel-workspace--ws-land-then-kill'):
 
   - the perspective is visible in another frame
     \(`persp-frames-with-persp'), which Doom refuses with \"Can't close
@@ -2151,22 +2158,22 @@ nil is also the answer when the workspace system is not loaded."
   (cond
    ((and (fboundp '+workspace--protected-p) (+workspace--protected-p ws))
     "it is persp-mode's protected nil perspective")
-   ((when-let ((persp (agent-repl--ws-resolve-persp ws)))
+   ((when-let ((persp (zettel-workspace--ws-resolve-persp ws)))
       (and (fboundp 'persp-frames-with-persp)
            (delq (selected-frame) (persp-frames-with-persp persp))))
     "it is visible in another frame")))
 
-(defun agent-repl--assert-persp-killable (ws)
+(defun zettel-workspace--assert-persp-killable (ws)
   "SIGNAL `user-error' when persp WS may not be killed.
 Logged at INFO, then signalled -- never swallowed: a caller that asked to
 kill a workspace the system will not kill asked for something it cannot
 have, and a silent skip would read as a completed teardown.  See
-`agent-repl--ws-persp-kill-refusal' for the refusals."
-  (when-let ((reason (agent-repl--ws-persp-kill-refusal ws)))
-    (agent-repl--info ws "elisp.workspace.teardown-refused: ws={ws} reason={reason}" :ws ws :reason reason)
+`zettel-workspace--ws-persp-kill-refusal' for the refusals."
+  (when-let ((reason (zettel-workspace--ws-persp-kill-refusal ws)))
+    (zettel-workspace--info ws "elisp.workspace.teardown-refused: ws={ws} reason={reason}" :ws ws :reason reason)
     (user-error "Can't close workspace '%s': %s" ws reason)))
 
-(defun agent-repl--ws-persp-exists-p (ws)
+(defun zettel-workspace--ws-persp-exists-p (ws)
   "Return non-nil when a perspective named WS is in the tab bar.
 Delegates to `+workspace-exists-p', the existence check Doom's
 `+workspace/kill' makes; nil when that function is unbound.  Part of the
@@ -2181,14 +2188,14 @@ doesn't exist\" after every successful merge."
        (+workspace-exists-p ws)
        t))
 
-(defun agent-repl--ws-land-then-kill (ws)
+(defun zettel-workspace--ws-land-then-kill (ws)
   "Tear down perspective WS in the one teardown order: land, then kill.
 
 Emulates Doom's `+workspace/kill' without its landing and fallback (see
 the section commentary): the existence check, the refusals
-\(`agent-repl--assert-persp-killable'), then -- in place of Doom's
-kill-switch-fallback -- `agent-repl--land-before-teardown' followed by
-the kill through `agent-repl--ws-persp-kill'.  By the time the kill runs
+\(`zettel-workspace--assert-persp-killable'), then -- in place of Doom's
+kill-switch-fallback -- `zettel-workspace--land-before-teardown' followed by
+the kill through `zettel-workspace--ws-persp-kill'.  By the time the kill runs
 WS is not current unless nothing survives, so the kill cannot touch the
 landing workspace's windows and no fallback buffer is ever displayed.
 
@@ -2196,26 +2203,26 @@ A WS that is not a workspace is not killed and is not an error: the merge
 flow closes the same workspace twice, and the second close finds it gone.
 The landing still runs, because the user may be standing nowhere.
 
-This is the ONE teardown order: `agent-repl--kill-one-workspace' and the
-roster's tab teardown (`agent-repl-roster--teardown-tab') both call it.
+This is the ONE teardown order: `zettel-workspace--kill-one-workspace' and the
+roster's tab teardown (`zettel-workspace-roster--teardown-tab') both call it.
 Refusals and a failed landing signal to the caller.  Returns non-nil
 when the perspective was killed."
-  (let ((exists (agent-repl--ws-persp-exists-p ws)))
+  (let ((exists (zettel-workspace--ws-persp-exists-p ws)))
     (when exists
-      (agent-repl--assert-persp-killable ws))
-    (agent-repl--land-before-teardown ws)
+      (zettel-workspace--assert-persp-killable ws))
+    (zettel-workspace--land-before-teardown ws)
     (if (not exists)
         (progn
-          (agent-repl--info ws "elisp.workspace.teardown-kill: ws={ws} decision=skip reason=not-a-workspace" :ws ws)
+          (zettel-workspace--info ws "elisp.workspace.teardown-kill: ws={ws} decision=skip reason=not-a-workspace" :ws ws)
           nil)
-      (agent-repl--info ws "elisp.workspace.teardown-kill: ws={ws} decision=kill current={current}"
-                        :ws ws :current (agent-repl--ws-current-name))
-      (agent-repl--ws-persp-kill ws)
-      (agent-repl--info ws "elisp.workspace.teardown-kill: ws={ws} killed still-listed={still_listed}"
-                        :ws ws :still_listed (if (agent-repl--ws-persp-exists-p ws) "t" "nil"))
+      (zettel-workspace--info ws "elisp.workspace.teardown-kill: ws={ws} decision=kill current={current}"
+                        :ws ws :current (zettel-workspace--ws-current-name))
+      (zettel-workspace--ws-persp-kill ws)
+      (zettel-workspace--info ws "elisp.workspace.teardown-kill: ws={ws} killed still-listed={still_listed}"
+                        :ws ws :still_listed (if (zettel-workspace--ws-persp-exists-p ws) "t" "nil"))
       t)))
 
-(defun agent-repl--arm-landing-panels (target)
+(defun zettel-workspace--arm-landing-panels (target)
   "Arm TARGET so ARRIVING at it puts its panel on the frame.
 
 AN ARRIVAL THAT SHOWS NOTHING IS NOT AN ARRIVAL.  Switching to a
@@ -2228,30 +2235,31 @@ wedged editor.
 
 It is the flag rather than a direct show because the flag is the
 module's own way of saying \"this workspace becomes visible on arrival\"
-\(`agent-repl--drain-pending-show-panels').  A second mechanism beside
+(`zettel-workspace--drain-pending-show-panels').  A second mechanism beside
 it would be a second answer to one question.
 
-`agent-repl-switch-to-project' arms it for the workspace a projectile
+`zettel-workspace-switch-to-project' arms it for the workspace a projectile
 switch is about to stand on -- a workspace you just created has never
 been stood in, so without the arm `SPC TAB n' left the user on an empty
-frame.  A teardown landing does NOT arm (`agent-repl--land-before-teardown'):
+frame.  A teardown landing does NOT arm
+(`zettel-workspace--land-before-teardown'):
 the arrival re-shows panels by default, and arming would override an
 explicit close in a workspace the teardown was not about."
   (when target
-    (agent-repl--log target "arm-landing-panels: ws={ws}" :ws target)
-    (agent-repl--ws-put target :pending-show-panels t)))
+    (zettel-workspace--log target "arm-landing-panels: ws={ws}" :ws target)
+    (zettel-workspace--ws-put target :pending-show-panels t)))
 
-(defun agent-repl--ws-shared-unowned-buffer-p (buf ws)
+(defun zettel-workspace--ws-shared-unowned-buffer-p (buf ws)
   "Return non-nil when BUF is no workspace's own and belongs to a persp besides WS.
 
 A TEARDOWN OF WS MUST CHANGE NOTHING ABOUT ANY OTHER WORKSPACE.  A file,
-magit or scratch buffer owned by no agent-repl workspace
-\(`agent-repl--buffer-owner' nil) can sit in several perspectives at
+magit or scratch buffer owned by no zettel workspace
+\(`zettel-workspace--buffer-owner' nil) can sit in several perspectives at
 once, and when another live perspective holds it -- the workspace the
 teardown lands on among them -- it is that workspace's buffer too:
 killing it, or retiring its windows, would reach into a bystander.
 Agent buffers are answered by ownership instead
-\(`agent-repl--foreign-owned-buffer-p'), so a buffer WS owns is never
+\(`zettel-workspace--foreign-owned-buffer-p'), so a buffer WS owns is never
 spared here even if persp-mode drifted it elsewhere.
 
 Asks persp-mode's `persp-other-persps-with-buffer-except-nil', which
@@ -2259,12 +2267,12 @@ leaves out WS's own persp and persp-mode's nil perspective.  nil when
 persp-mode is not loaded or WS has no live persp.  Part of the persp-mode
 integration boundary owned by `workspace.el'."
   (and (buffer-live-p buf)
-       (null (agent-repl--buffer-owner buf))
+       (null (zettel-workspace--buffer-owner buf))
        (fboundp 'persp-other-persps-with-buffer-except-nil)
-       (when-let ((persp (agent-repl--ws-resolve-persp ws)))
+       (when-let ((persp (zettel-workspace--ws-resolve-persp ws)))
          (and (persp-other-persps-with-buffer-except-nil buf persp) t))))
 
-(defun agent-repl--ws-retire-persp-windows (ws)
+(defun zettel-workspace--ws-retire-persp-windows (ws)
   "Retire every window displaying a buffer of perspective WS.
 
 RUN BEFORE `persp-kill', and it is what makes that kill possible at all.
@@ -2272,57 +2280,57 @@ RUN BEFORE `persp-kill', and it is what makes that kill possible at all.
 a removed buffer from the windows showing it with `set-window-buffer'
 (`persp-set-another-buffer-for-window').  A STRONGLY dedicated window
 refuses that call and signals \"Window is dedicated to ...\", and
-agent-repl's own panels are precisely strongly dedicated
-(`agent-repl-window--harden').  So a workspace killed while its panels
+zettel's own panels are precisely strongly dedicated
+(`zettel-workspace-window--harden').  So a workspace killed while its panels
 were on screen -- which is every workspace the user was STANDING ON, the
 merged child among them -- aborted the kill mid-walk: the persp survived,
 its tab stayed on the bar, and the signal escaped the roster push that
 asked for the teardown.
 
 The windows go through the module's own retire recipe
-(`agent-repl-window--delete-buffer-windows'), which deletes each one or,
+(`zettel-workspace-window--delete-buffer-windows'), which deletes each one or,
 when it is the frame's last, switches it to the fallback buffer.  Either
 way the dying workspace stops being displayed BEFORE persp-mode reaches
 for the window, so the signal is not caught -- it is not raised.
 
 Agent buffers owned by a different workspace (see
-`agent-repl--foreign-owned-buffer-p') are skipped, not retired: persp-mode
+`zettel-workspace--foreign-owned-buffer-p') are skipped, not retired: persp-mode
 can drift another workspace's live panel into this persp, and retiring it
 here would delete that neighbor's on-screen panel window across all frames
 -- closing a bystander workspace's panels.  An unowned buffer another
 live perspective also holds is skipped for the same reason
-\(`agent-repl--ws-shared-unowned-buffer-p').  This mirrors the same skips
-in `agent-repl--kill-workspace-buffers'.
+\(`zettel-workspace--ws-shared-unowned-buffer-p').  This mirrors the same skips
+in `zettel-workspace--kill-workspace-buffers'.
 
 No-op when persp-mode is not loaded or WS has no live persp."
-  (when-let* ((persp (agent-repl--ws-resolve-persp ws))
-              (bufs (agent-repl--ws-buffers persp)))
-    (agent-repl--log ws "ws-retire-persp-windows: ws={ws} buffers={buffers}" :ws ws :buffers (length bufs))
+  (when-let* ((persp (zettel-workspace--ws-resolve-persp ws))
+              (bufs (zettel-workspace--ws-buffers persp)))
+    (zettel-workspace--log ws "ws-retire-persp-windows: ws={ws} buffers={buffers}" :ws ws :buffers (length bufs))
     (dolist (buf bufs)
       (when (buffer-live-p buf)
         (cond
-         ((agent-repl--foreign-owned-buffer-p buf ws)
-          (agent-repl--log ws "ws-retire-persp-windows: SKIP foreign buf={buf} owner={owner}"
-                           :buf (agent-repl--safe-buffer-name buf)
-                           :owner (agent-repl--buffer-owner buf)))
-         ((agent-repl--ws-shared-unowned-buffer-p buf ws)
-          (agent-repl--log ws "ws-retire-persp-windows: SKIP shared buf={buf}"
-                           :buf (agent-repl--safe-buffer-name buf)))
-         (t (agent-repl-window--delete-buffer-windows buf :ws ws)))))))
+         ((zettel-workspace--foreign-owned-buffer-p buf ws)
+          (zettel-workspace--log ws "ws-retire-persp-windows: SKIP foreign buf={buf} owner={owner}"
+                           :buf (zettel-workspace--safe-buffer-name buf)
+                           :owner (zettel-workspace--buffer-owner buf)))
+         ((zettel-workspace--ws-shared-unowned-buffer-p buf ws)
+          (zettel-workspace--log ws "ws-retire-persp-windows: SKIP shared buf={buf}"
+                           :buf (zettel-workspace--safe-buffer-name buf)))
+         (t (zettel-workspace-window--delete-buffer-windows buf :ws ws)))))))
 
-(defvar agent-repl--ws-persp-kill-asked nil
-  "The workspace whose perspective `agent-repl--ws-persp-kill' is killing.
+(defvar zettel-workspace--ws-persp-kill-asked nil
+  "The workspace whose perspective `zettel-workspace--ws-persp-kill' is killing.
 Bound only around that function's `persp-kill'; read through
-`agent-repl--ws-persp-kill-asked-p'.")
+`zettel-workspace--ws-persp-kill-asked-p'.")
 
-(defun agent-repl--ws-persp-kill (ws)
+(defun zettel-workspace--ws-persp-kill (ws)
   "Kill the perspective named WS via the low-level `persp-kill'.
 No-op when `persp-kill' is unbound.  This is the
 lower-level persp-mode kill used when the caller has already decided the
 persp should be dropped; a teardown reaches it through
-`agent-repl--ws-land-then-kill', which lands the user first.
+`zettel-workspace--ws-land-then-kill', which lands the user first.
 
-Repaints the sidebar afterwards (`agent-repl--ws-repaint-sidebar') for
+Repaints the sidebar afterwards (`zettel-workspace--ws-repaint-sidebar') for
 the same reason every tab-bar exit does: the workspace just left the
 tab bar, so its roster row is gone and the webview should say so now.
 
@@ -2331,25 +2339,25 @@ Callers must use this function instead of calling `persp-kill' directly
 or wrapping it themselves with `fboundp'.
 
 The persp's windows are retired FIRST
-(`agent-repl--ws-retire-persp-windows'): persp-mode's own buffer removal
-cannot retire a strongly dedicated window, and agent-repl's panels are
+(`zettel-workspace--ws-retire-persp-windows'): persp-mode's own buffer removal
+cannot retire a strongly dedicated window, and zettel's panels are
 exactly that -- see that function's docstring."
   (when (fboundp 'persp-kill)
-    (agent-repl--ws-retire-persp-windows ws)
-    (prog1 (let ((agent-repl--ws-persp-kill-asked ws))
+    (zettel-workspace--ws-retire-persp-windows ws)
+    (prog1 (let ((zettel-workspace--ws-persp-kill-asked ws))
              (persp-kill ws))
-      (agent-repl--ws-repaint-sidebar ws "persp-kill"))))
+      (zettel-workspace--ws-repaint-sidebar ws "persp-kill"))))
 
-(defun agent-repl--ws-persp-kill-asked-p (ws)
-  "Return non-nil when the persp kill of WS now running is agent-repl's own.
-Only `agent-repl--ws-persp-kill' asks for one, and it binds
-`agent-repl--ws-persp-kill-asked' to WS around the kill, so a
-`persp-before-kill-functions' handler tells agent-repl's kill of WS from
+(defun zettel-workspace--ws-persp-kill-asked-p (ws)
+  "Return non-nil when the persp kill of WS now running is zettel's own.
+Only `zettel-workspace--ws-persp-kill' asks for one, and it binds
+`zettel-workspace--ws-persp-kill-asked' to WS around the kill, so a
+`persp-before-kill-functions' handler tells zettel's kill of WS from
 any other: Doom's `+workspace/kill', persp-mode's autokill of a persp
 whose last buffer left."
-  (equal agent-repl--ws-persp-kill-asked ws))
+  (equal zettel-workspace--ws-persp-kill-asked ws))
 
-(defun agent-repl--ws-remove-buffer (buffer)
+(defun zettel-workspace--ws-remove-buffer (buffer)
   "Detach BUFFER from its perspective via `persp-remove-buffer'.
 No-op when `persp-remove-buffer' is unbound (persp-mode not loaded).
 
@@ -2372,14 +2380,14 @@ directly or wrapping it themselves with `fboundp'."
 
 ;;;; ---- Startup deletion of persp-mode's pseudo perspectives -------------
 
-(defvar agent-repl--pseudo-perspectives-deleted nil
+(defvar zettel-workspace--pseudo-perspectives-deleted nil
   "Non-nil once the startup pseudo-perspective deletion has run.
-`agent-repl--delete-pseudo-perspectives' clears persp-mode's leading
+`zettel-workspace--delete-pseudo-perspectives' clears persp-mode's leading
 pseudo perspectives exactly ONCE per session, and this flag is what makes
 it once: a later roster bring-up finds it set and does nothing.  It
 re-defaults to nil on a full module reload; tests reset it explicitly.")
 
-(defun agent-repl--pseudo-perspective-killable-p (name)
+(defun zettel-workspace--pseudo-perspective-killable-p (name)
   "Return non-nil when pseudo perspective NAME can be removed by `persp-kill'.
 
 Only a NON-nil pseudo perspective is killable.  persp-mode stores its nil
@@ -2393,23 +2401,23 @@ detaches the perspective's buffers BEFORE that guard, so calling it on
 perspective's buffers WITHOUT ever removing the \"none\" name — a
 destructive no-op.  The caller must therefore SKIP it.  Doom's initial
 \"main\" IS a normal `make-persp' perspective and is killable."
-  (and (agent-repl--pseudo-workspace-name-p name)
+  (and (zettel-workspace--pseudo-workspace-name-p name)
        (let ((nil-name (and (boundp 'persp-nil-name) persp-nil-name)))
          (not (and (stringp nil-name) (equal name nil-name))))))
 
-(defvar agent-repl--pseudo-perspectives-deferred nil
+(defvar zettel-workspace--pseudo-perspectives-deferred nil
   "Non-nil while a pseudo deletion waits for the frame to leave the pseudos.
-Set when `agent-repl--delete-pseudo-perspectives' defers for the startup's
+Set when `zettel-workspace--delete-pseudo-perspectives' defers for the startup's
 choice; the activation that lands the frame on a real workspace runs the
-deletion it was waiting for (`agent-repl--delete-pseudos-on-activation').")
+deletion it was waiting for (`zettel-workspace--delete-pseudos-on-activation').")
 
-(defun agent-repl--delete-pseudo-perspectives ()
+(defun zettel-workspace--delete-pseudo-perspectives ()
   "Delete persp-mode's leading pseudo perspectives now a real one exists.
 
 WHY DELETE, NOT HIDE (regression watch, 2026-09-15).  persp-mode seeds a
 session with its own perspectives — `persp-nil-name' (\"none\") and Doom's
-initial \"main\" — that agent-repl never created and that own no workspace
-\(`agent-repl--pseudo-workspace-name-p').  While they sit in
+initial \"main\" — that zettel never created and that own no workspace
+(`zettel-workspace--pseudo-workspace-name-p').  While they sit in
 `persp-names-cache' they take its LEADING slots, so the perspective-list
 index is off by one against the drawn tab bar: the numeral chords and any
 `+workspace/switch-to-N' reach the tab after the one their number names.
@@ -2420,21 +2428,22 @@ underlying list, so the durable fix is to REMOVE them — once they are gone
 DELETED AFTER THE FIRST REAL WORKSPACE, NEVER BEFORE.  persp-mode requires
 at least one perspective, so deleting the pseudos while nothing else
 exists just makes persp recreate them.  This is driven from the roster's
-first bring-up completion (`agent-repl--delete-pseudos-on-bringup') and it
+first bring-up completion (`zettel-workspace--delete-pseudos-on-bringup') and it
 refuses to act unless a real workspace perspective is already present in
 `persp-names-cache', so the kill can never strand the session at zero
 perspectives.
 
-Runs at most once (`agent-repl--pseudo-perspectives-deleted').  \"none\" is
-`persp-nil' and is NOT killable (`agent-repl--pseudo-perspective-killable-p');
+Runs at most once (`zettel-workspace--pseudo-perspectives-deleted').  \"none\" is
+`persp-nil' and is NOT killable
+(`zettel-workspace--pseudo-perspective-killable-p');
 it is recorded and left in place rather than hacked out of persp
 internals.  If the frame is standing IN a pseudo when the kill fires, it
 is moved to a real workspace first so the kill does not strand it."
-  (when (and (not agent-repl--pseudo-perspectives-deleted)
-             (agent-repl--ws-system-available-p))
-    (let* ((names (agent-repl--ws-names-cache))
-           (reals (cl-remove-if #'agent-repl--pseudo-workspace-name-p names))
-           (pseudos (cl-remove-if-not #'agent-repl--pseudo-workspace-name-p names)))
+  (when (and (not zettel-workspace--pseudo-perspectives-deleted)
+             (zettel-workspace--ws-system-available-p))
+    (let* ((names (zettel-workspace--ws-names-cache))
+           (reals (cl-remove-if #'zettel-workspace--pseudo-workspace-name-p names))
+           (pseudos (cl-remove-if-not #'zettel-workspace--pseudo-workspace-name-p names)))
       ;; Never delete while no real perspective survives the kill, and
       ;; never consume the one-shot before there is anything to delete.
       (cond
@@ -2445,75 +2454,76 @@ is moved to a real workspace first so the kill does not strand it."
        ;; workspace that existed -- a collapsed repository's hidden tab --
        ;; and selected it on the daemon.  The pass after the startup's
        ;; selection lands deletes the pseudos with the frame already off them.
-       ((and (agent-repl--pseudo-workspace-name-p (agent-repl--ws-current-name))
-             (fboundp 'agent-repl-open-tabs-choosing-p)
-             (agent-repl-open-tabs-choosing-p))
-        (setq agent-repl--pseudo-perspectives-deferred t)
-        (agent-repl--info
-         '(:agent-repl-central "workspace numbering spans the whole session")
+       ((and (zettel-workspace--pseudo-workspace-name-p (zettel-workspace--ws-current-name))
+             (fboundp 'zettel-workspace-open-tabs-choosing-p)
+             (zettel-workspace-open-tabs-choosing-p))
+        (setq zettel-workspace--pseudo-perspectives-deferred t)
+        (zettel-workspace--info
+         '(:zettel-workspace-central "workspace numbering spans the whole session")
          "elisp.workspace.pseudo-delete-deferred current={current} reason=startup-choosing"
-         :current (agent-repl--ws-current-name)))
+         :current (zettel-workspace--ws-current-name)))
        (t
-        (setq agent-repl--pseudo-perspectives-deleted t)
-        (let ((current (agent-repl--ws-current-name)))
-          (when (and current (agent-repl--pseudo-workspace-name-p current))
-            (agent-repl--info
-             '(:agent-repl-central "workspace numbering spans the whole session")
+        (setq zettel-workspace--pseudo-perspectives-deleted t)
+        (let ((current (zettel-workspace--ws-current-name)))
+          (when (and current (zettel-workspace--pseudo-workspace-name-p current))
+            (zettel-workspace--info
+             '(:zettel-workspace-central "workspace numbering spans the whole session")
              "elisp.workspace.pseudo-delete-vacate current={current} target={target}"
              :current current :target (car reals))
             ;; Retiring the placeholder is Emacs's move, not the user's.
-            (let ((agent-repl-host-automatic-switch t))
-              (agent-repl--ws-switch (car reals)))))
+            (let ((zettel-workspace-host-automatic-switch t))
+              (zettel-workspace--ws-switch (car reals)))))
         (dolist (pseudo pseudos)
-          (if (agent-repl--pseudo-perspective-killable-p pseudo)
+          (if (zettel-workspace--pseudo-perspective-killable-p pseudo)
               (progn
-                (agent-repl--info
-                 '(:agent-repl-central "workspace numbering spans the whole session")
+                (zettel-workspace--info
+                 '(:zettel-workspace-central "workspace numbering spans the whole session")
                  "elisp.workspace.pseudo-delete ws={ws}" :ws pseudo)
-                (agent-repl--ws-persp-kill pseudo))
-            (agent-repl--info
-             '(:agent-repl-central "workspace numbering spans the whole session")
+                (zettel-workspace--ws-persp-kill pseudo))
+            (zettel-workspace--info
+             '(:zettel-workspace-central "workspace numbering spans the whole session")
              "elisp.workspace.pseudo-delete-skip-nil ws={ws} (persp-nil is not killable)"
              :ws pseudo))))))))
 
-(declare-function agent-repl-open-tabs-choosing-p "open-tabs" ())
+(declare-function zettel-workspace-open-tabs-choosing-p "open-tabs" ())
 
-(defun agent-repl--delete-pseudos-on-activation (&rest _)
+(defun zettel-workspace--delete-pseudos-on-activation (&rest _)
   "Run a deferred pseudo deletion once the frame stands on a real workspace.
 Scheduled for after the activation, never inside it: killing a perspective
 from within persp-mode's own activation hook would re-enter it."
-  (when (and agent-repl--pseudo-perspectives-deferred
-             (not agent-repl--pseudo-perspectives-deleted)
-             (let ((current (agent-repl--ws-current-name)))
-               (and current (not (agent-repl--pseudo-workspace-name-p current)))))
-    (setq agent-repl--pseudo-perspectives-deferred nil)
-    (run-at-time 0 nil #'agent-repl--delete-pseudo-perspectives)))
+  (when (and zettel-workspace--pseudo-perspectives-deferred
+             (not zettel-workspace--pseudo-perspectives-deleted)
+             (let ((current (zettel-workspace--ws-current-name)))
+               (and current (not (zettel-workspace--pseudo-workspace-name-p current)))))
+    (setq zettel-workspace--pseudo-perspectives-deferred nil)
+    (run-at-time 0 nil #'zettel-workspace--delete-pseudo-perspectives)))
 
-(defun agent-repl--delete-pseudos-on-bringup (opened _total finished)
+(defun zettel-workspace--delete-pseudos-on-bringup (opened _total finished)
   "Delete the pseudo perspectives once the first roster reconcile settles.
 
-Registered on `agent-repl-roster-bringup-functions' (roster.el), whose
+Registered on `zettel-workspace-roster-bringup-functions' (roster.el), whose
 FINISHED call closes a reconcile pass and whose OPENED counts the real
 workspace tabs that pass brought up.  A finished pass that opened at least
 one tab is the earliest point a real workspace perspective is guaranteed
-to exist — exactly the precondition `agent-repl--delete-pseudo-perspectives'
+to exist — exactly the precondition
+`zettel-workspace--delete-pseudo-perspectives'
 needs before it may clear the pseudos.  See that function for why the
 pseudos are DELETED, not hidden."
   (when (and finished (> opened 0))
-    (agent-repl--delete-pseudo-perspectives)))
+    (zettel-workspace--delete-pseudo-perspectives)))
 
-(add-hook 'agent-repl-roster-bringup-functions
-          #'agent-repl--delete-pseudos-on-bringup)
+(add-hook 'zettel-workspace-roster-bringup-functions
+          #'zettel-workspace--delete-pseudos-on-bringup)
 
 ;;;; ---- Projectile integration boundary ---------------------------------
 ;;
-;; A agent-repl workspace IS a project (a dir-keyed persp), so projectile
+;; A Zettel workspace IS a project (a dir-keyed persp), so projectile
 ;; is part of the same workspace domain.  These wrappers are the single
-;; place agent-repl touches the projectile known-projects API, mirroring
+;; place Zettel touches the projectile known-projects API, mirroring
 ;; the persp-mode boundary above.  Callers outside this file must use
 ;; these wrappers rather than naming `projectile-*' directly.
 
-(defun agent-repl--ws-register-project (dir)
+(defun zettel-workspace--ws-register-project (dir)
   "Register DIR with projectile via `projectile-add-known-project'.
 No-op when `projectile-add-known-project' is unbound (projectile not
 loaded).  DIR should already be normalized by the caller (e.g. via
@@ -2523,7 +2533,7 @@ Projectile boundary owned by `workspace.el'."
   (when (fboundp 'projectile-add-known-project)
     (projectile-add-known-project dir)))
 
-(defun agent-repl--ws-switch-project (project)
+(defun zettel-workspace--ws-switch-project (project)
   "Switch to PROJECT via `projectile-switch-project-by-name'.
 No-op when `projectile-switch-project-by-name' is unbound (projectile
 not loaded).
@@ -2539,7 +2549,7 @@ Projectile boundary owned by `workspace.el'."
 ;; hook variables directly.  They are load-time wiring, mirroring the bare
 ;; `with-eval-after-load' / `add-hook' forms they replace.
 
-(defun agent-repl--ws-add-activated-hook (fn)
+(defun zettel-workspace--ws-add-activated-hook (fn)
   "Register FN to run when a perspective is activated.
 Adds FN to `persp-activated-functions' once persp-mode loads.
 
@@ -2549,7 +2559,7 @@ or `with-eval-after-load' on persp-mode directly."
   (with-eval-after-load 'persp-mode
     (add-hook 'persp-activated-functions fn)))
 
-(defun agent-repl--ws-add-before-deactivate-hook (fn)
+(defun zettel-workspace--ws-add-before-deactivate-hook (fn)
   "Register FN to run before a perspective is deactivated.
 Adds FN to `persp-before-deactivate-functions' once persp-mode loads.
 
@@ -2560,7 +2570,7 @@ persp-mode directly."
   (with-eval-after-load 'persp-mode
     (add-hook 'persp-before-deactivate-functions fn)))
 
-(defun agent-repl--ws-add-before-kill-hook (fn)
+(defun zettel-workspace--ws-add-before-kill-hook (fn)
   "Register FN to run before persp-mode kills a perspective.
 Adds FN to `persp-before-kill-functions' once persp-mode loads; FN is
 called with the perspective object.
@@ -2572,7 +2582,7 @@ directly."
   (with-eval-after-load 'persp-mode
     (add-hook 'persp-before-kill-functions fn)))
 
-(defun agent-repl--ws-install-before-collapse (fn)
+(defun zettel-workspace--ws-install-before-collapse (fn)
   "Advise persp-mode's restore collapse to call FN first, now.
 `persp-delete-other-windows' is the step of every persp-mode window
 restore (`persp-restore-window-conf') that collapses the frame to the ONE
@@ -2584,21 +2594,21 @@ A persp-mode without that function is recorded at ERROR and FN is not
 installed: it is a persp-mode this boundary was not written against."
   (if (fboundp 'persp-delete-other-windows)
       (advice-add 'persp-delete-other-windows :before fn)
-    (agent-repl--error '(:agent-repl-central "persp-mode's window restore is process-wide")
+    (zettel-workspace--error '(:zettel-workspace-central "persp-mode's window restore is process-wide")
                        "elisp.workspace.before-collapse-unavailable: persp-delete-other-windows is not defined; {fn} not installed"
                        :fn (prin1-to-string fn))))
 
-(defun agent-repl--ws-add-before-collapse-hook (fn)
+(defun zettel-workspace--ws-add-before-collapse-hook (fn)
   "Run FN just before persp-mode collapses the frame to restore a window conf.
-Installs FN through `agent-repl--ws-install-before-collapse' once
+Installs FN through `zettel-workspace--ws-install-before-collapse' once
 persp-mode loads.
 
 This is the persp-mode restore boundary owned by `workspace.el'.  Callers
 must use this function instead of advising persp-mode directly."
   (with-eval-after-load 'persp-mode
-    (agent-repl--ws-install-before-collapse fn)))
+    (zettel-workspace--ws-install-before-collapse fn)))
 
-(defun agent-repl--ws-after-system-load (thunk)
+(defun zettel-workspace--ws-after-system-load (thunk)
   "Call THUNK once the persp-mode workspace system has loaded.
 Thin wrapper over `with-eval-after-load' for the persp-mode feature so
 callers do not name the feature directly.
@@ -2609,18 +2619,18 @@ Boundary owned by `workspace.el'."
 
 ;;;; ---- persp-mode policy configuration ---------------------------------
 ;;
-;; agent-repl owns workspace/persp policy.  These settings used to live
+;; Zettel owns workspace/persp policy.  These settings used to live
 ;; in the top-level config.el and were moved here so the persp boundary
 ;; owns persp-mode's own configuration.  Deferred until persp-mode loads.
 
-(defun agent-repl--ws-switch-project-display (dir)
+(defun zettel-workspace--ws-switch-project-display (dir)
   "Land a projectile switch to DIR on the display that dir OWNS.
 
 This is `+workspaces-switch-project-function\' -- Doom calls it right
 after `+workspaces-switch-to-project-h\' has switched the perspective,
 to decide what the new perspective shows.
 
-An agent-repl workspace ALREADY OWNS ITS DISPLAY: its panel is what the
+An zettel workspace ALREADY OWNS ITS DISPLAY: its panel is what the
 persp activation drains put in the main area, so this function has
 nothing left to choose and returns without touching the layout.  The
 panel is a webview buffer and is deliberately not a `doom-real-buffer-list\'
@@ -2632,21 +2642,21 @@ agent.
 For a plain project (no workspace at DIR) the old behavior stands: skip
 the find-file prompt when the project already has buffers open, and show
 magit status when it has none."
-  (let ((ws (agent-repl--ws-name-for-dir dir)))
+  (let ((ws (zettel-workspace--ws-name-for-dir dir)))
     (cond
      (ws
-      (agent-repl--log ws "ws-switch-project-display: ws={ws} dir={dir} branch=workspace-panel-owns-display"
+      (zettel-workspace--log ws "ws-switch-project-display: ws={ws} dir={dir} branch=workspace-panel-owns-display"
                        :ws ws :dir dir))
      ((doom-real-buffer-list)
-      (agent-repl--log '(:agent-repl-central "a plain project is not an agent workspace")
+      (zettel-workspace--log '(:zettel-workspace-central "a plain project is not an agent workspace")
                        "ws-switch-project-display: dir={dir} branch=has-real-buffers" :dir dir))
      (t
-      (agent-repl--log '(:agent-repl-central "a plain project is not an agent workspace")
+      (zettel-workspace--log '(:zettel-workspace-central "a plain project is not an agent workspace")
                        "ws-switch-project-display: dir={dir} branch=magit-status" :dir dir)
-      (agent-repl--magit-status-same-window dir)))))
+      (zettel-workspace--magit-status-same-window dir)))))
 
-(defun agent-repl--ws-doom-project-name (orig &optional dir)
-  "Answer an agent-repl workspace\='s name as its project\='s name.
+(defun zettel-workspace--ws-doom-project-name (orig &optional dir)
+  "Answer an zettel workspace\='s name as its project\='s name.
 Around advice on `doom-project-name\' (ORIG, called with DIR otherwise).
 
 A PERSPECTIVE IS NAMED FOR ITS WORKSPACE.  Doom names the perspective a
@@ -2661,11 +2671,11 @@ missed it (the panel opened for a workspace with no ref).  A directory
 that holds a live workspace answers that workspace\='s name; any other
 directory keeps whatever `projectile-project-name-function\' names it."
   (let ((root (and (fboundp 'doom-project-root) (doom-project-root dir))))
-    (or (and root (agent-repl--ws-name-for-dir root))
+    (or (and root (zettel-workspace--ws-name-for-dir root))
         (funcall orig dir))))
 
-(defun agent-repl--ws-install-persp-policy ()
-  "Install agent-repl's persp-mode policy into persp-mode's own variables.
+(defun zettel-workspace--ws-install-persp-policy ()
+  "Install zettel's persp-mode policy into persp-mode's own variables.
 
 A NAMED FUNCTION rather than a bare `with-eval-after-load\=' body, because
 the policy is a claim about how the module behaves and a claim nothing
@@ -2678,21 +2688,21 @@ the product."
   ;; What a project switch lands on -- a workspace's own panel, or magit
   ;; for a plain project with nothing open.  See the function's docstring.
   (setq +workspaces-switch-project-function
-        #'agent-repl--ws-switch-project-display)
+        #'zettel-workspace--ws-switch-project-display)
   ;; The perspective a project switch makes is named for the workspace at
-  ;; that directory.  See `agent-repl--ws-doom-project-name'.
-  (advice-add 'doom-project-name :around #'agent-repl--ws-doom-project-name)
+  ;; that directory.  See `zettel-workspace--ws-doom-project-name'.
+  (advice-add 'doom-project-name :around #'zettel-workspace--ws-doom-project-name)
   ;; A PROJECT SWITCH ALWAYS MAKES ITS OWN WORKSPACE, AND NEVER RECYCLES THE
   ;; ONE IT LEAVES.  This is the second half of the fact the line above is the
   ;; first half of: the panel is a webview buffer and is deliberately not a
-  ;; `doom-real-buffer-list' member, so an agent-repl workspace showing its
+  ;; `doom-real-buffer-list' member, so an zettel workspace showing its
   ;; agent looks EMPTY to Doom.
   ;;
   ;; Under the `non-empty' default, `+workspaces-switch-to-project-h' reads
   ;; that emptiness as "nothing here worth keeping" and takes its recycle
   ;; branch, which `+workspace-rename's the workspace being LEFT to the name
   ;; of the project being entered.  The renamed persp then leaves
-  ;; `persp-names-cache' under its old name while `agent-repl--workspaces' and
+  ;; `persp-names-cache' under its old name while `zettel-workspace--workspaces' and
   ;; the daemon's roster still carry it, and since `--ws-tabline-names'
   ;; intersects the two, the abandoned workspace's TAB SILENTLY VANISHES
   ;; while the roster keeps listing it.
@@ -2703,12 +2713,12 @@ the product."
   ;; roster's own order still [repo-turning self-repo k63-merging] and the
   ;; perspective cache reading [none self-repo repo-turning].
   ;;
-  ;; `t' is the only value that cannot express the recycle: agent-repl owns
+  ;; `t' is the only value that cannot express the recycle: zettel owns
   ;; every workspace of its own, and none of them is ever a scratch one to be
   ;; taken over.  Doom's protected main workspace already forced this branch
   ;; for itself, so what changes is exactly the agent workspaces.
   (setq +workspaces-on-switch-project-behavior t)
-  ;; persp-mode's own session persistence is disabled — agent-repl is the
+  ;; persp-mode's own session persistence is disabled — Zettel is the
   ;; single source of truth for workspace save/restore via its snapshot
   ;; mechanism.  -1 disables auto-resume; 0 disables auto-save on kill.
   (setq persp-auto-resume-time -1
@@ -2719,153 +2729,155 @@ the product."
   (setq persp-set-frame-buffer-predicate t))
 
 (with-eval-after-load 'persp-mode
-  (agent-repl--ws-install-persp-policy))
+  (zettel-workspace--ws-install-persp-policy))
 
-(defun agent-repl--stamp-workspace-viewed (name)
+(defun zettel-workspace--stamp-workspace-viewed (name)
   "Stamp `:last-viewed-at' on the workspace NAME with now, when it is known.
 The one writer of the stamp, on a visit's arrival and departure alike.
-Only known agent-repl workspaces are stamped: a foreign persp (the main
-persp, a non-agent-repl one) has no hash entry, and `agent-repl--ws-put'
+Only known zettel workspaces are stamped: a foreign persp (the main
+persp, a non-zettel one) has no hash entry, and `zettel-workspace--ws-put'
 would otherwise STUB-CREATE a spurious :project-dir-less entry."
-  (when (agent-repl--ws-known-p name)
-    (agent-repl--ws-put name :last-viewed-at (current-time))))
+  (when (zettel-workspace--ws-known-p name)
+    (zettel-workspace--ws-put name :last-viewed-at (current-time))))
 
-(defun agent-repl--record-workspace-history (&rest _)
+(defun zettel-workspace--record-workspace-history (&rest _)
   "Stamp `:last-viewed-at' on the workspace just activated.
-A step of the recency walk stamps nothing (`agent-repl--recency-walk-landing');
+A step of the recency walk stamps nothing
+(`zettel-workspace--recency-walk-landing');
 an activation of any other workspace first ends the walk
-\(`agent-repl--end-recency-walk').  No-op when there is no current
+(`zettel-workspace--end-recency-walk').  No-op when there is no current
 workspace.  Registered on the persp activation hook below.  This is the
 single view chokepoint every perspective activation funnels through, so the
-project picker (`agent-repl-switch-to-project') can sort by
-most-recently-viewed and `agent-repl--state-save' can persist the stamp for
-dead workspaces.  The recency walk\='s order is the daemon\='s
-\(`agent-repl-roster-selection-recency-order'), which no activation moves."
-  ;; Suppressed during `agent-repl--eager-open-panels': the transient
+project picker (`zettel-workspace-switch-to-project') can sort by
+most-recently-viewed and `zettel-workspace--state-save' can persist the stamp
+for
+dead workspaces.  The recency walk='s order is the daemon='s
+(`zettel-workspace-roster-selection-recency-order'), which no activation moves."
+  ;; Suppressed during `zettel-workspace--eager-open-panels': the transient
   ;; activation of a just-generated background workspace is not a real
   ;; visit, so stamping it would make `SPC b p' treat the generated
   ;; workspace as viewed.
-  (if agent-repl--eager-open-in-progress
-      (agent-repl--log (or (agent-repl--ws-current-log-name)
-                           '(:agent-repl-context "perspective activation can name no agent workspace"))
+  (if zettel-workspace--eager-open-in-progress
+      (zettel-workspace--log (or (zettel-workspace--ws-current-log-name)
+                           '(:zettel-workspace-context "perspective activation can name no agent workspace"))
                         "record-workspace-history: suppressed (eager-open in progress)")
-    (let ((name (agent-repl--ws-current-name)))
+    (let ((name (zettel-workspace--ws-current-name)))
       (cond
        ((null name))
-       ((equal name agent-repl--recency-walk-landing)
-        (agent-repl--info name "elisp.workspace.history-kept ws={ws} reason=recency-walk" :ws name))
+       ((equal name zettel-workspace--recency-walk-landing)
+        (zettel-workspace--info name "elisp.workspace.history-kept ws={ws} reason=recency-walk" :ws name))
        (t
-        (agent-repl--end-recency-walk name "activation")
-        (agent-repl--stamp-workspace-viewed name))))))
+        (zettel-workspace--end-recency-walk name "activation")
+        (zettel-workspace--stamp-workspace-viewed name))))))
 
-(defun agent-repl--end-recency-walk (log-ws reason)
+(defun zettel-workspace--end-recency-walk (log-ws reason)
   "End the frame\='s recency walk, if any.
 The walk\='s steps stamp nothing while it runs, and its end is what makes
 the workspace shown lead the recency order again
-\(`agent-repl-roster-selection-recency-order').  LOG-WS is the record\='s
+\(`zettel-workspace-roster-selection-recency-order').  LOG-WS is the record\='s
 sink; REASON names what ended the walk.  No-op when no walk is running."
-  (when agent-repl--recency-walk-landing
-    (agent-repl--clear-recency-walk log-ws reason)))
+  (when zettel-workspace--recency-walk-landing
+    (zettel-workspace--clear-recency-walk log-ws reason)))
 
-(defun agent-repl--clear-recency-walk (log-ws reason)
+(defun zettel-workspace--clear-recency-walk (log-ws reason)
   "Clear the running recency walk, stamping its landing viewed; return it.
-The ONE end of a walk (`agent-repl--recency-walk-landing',
-`agent-repl--recency-walk-origin').  LOG-WS is the record\='s sink; REASON
+The ONE end of a walk (`zettel-workspace--recency-walk-landing',
+`zettel-workspace--recency-walk-origin').  LOG-WS is the record\='s sink; REASON
 names what ended the walk.  A walk must be running."
-  (let ((landing agent-repl--recency-walk-landing))
+  (let ((landing zettel-workspace--recency-walk-landing))
     (unless landing
-      (agent-repl--fatal log-ws "elisp.workspace.recency-walk-clear-without-walk reason={reason}" :reason reason))
-    (setq agent-repl--recency-walk-landing nil
-          agent-repl--recency-walk-origin nil)
-    (agent-repl--info log-ws "elisp.workspace.recency-walk-ended landing={landing} reason={reason}"
+      (zettel-workspace--fatal log-ws "elisp.workspace.recency-walk-clear-without-walk reason={reason}" :reason reason))
+    (setq zettel-workspace--recency-walk-landing nil
+          zettel-workspace--recency-walk-origin nil)
+    (zettel-workspace--info log-ws "elisp.workspace.recency-walk-ended landing={landing} reason={reason}"
                       :landing landing :reason reason)
-    (agent-repl--stamp-workspace-viewed landing)
+    (zettel-workspace--stamp-workspace-viewed landing)
     landing))
 
-(agent-repl--ws-add-activated-hook #'agent-repl--record-workspace-history)
+(zettel-workspace--ws-add-activated-hook #'zettel-workspace--record-workspace-history)
 
-(defun agent-repl--stamp-workspace-departure (&rest _)
+(defun zettel-workspace--stamp-workspace-departure (&rest _)
   "Stamp `:last-viewed-at' on the workspace the frame is leaving.
 A visit lasts until the frame leaves, so its stamp on arrival
-\(`agent-repl--record-workspace-history') is restamped here: a workspace
+\(`zettel-workspace--record-workspace-history') is restamped here: a workspace
 read for an hour and left a minute ago was viewed a minute ago, which
-`SPC SPC' reads (`agent-repl--thread-viewed-within-p').  Visits end in
+`SPC SPC' reads (`zettel-workspace--thread-viewed-within-p').  Visits end in
 order, so the restamp never reorders the project picker.  What the
 arrival records no visit for -- an eager open's transient activation, a
 recency-walk landing -- is not stamped on departure either.  Registered on
 the persp before-deactivation hook below."
-  (let ((name (agent-repl--ws-current-name)))
+  (let ((name (zettel-workspace--ws-current-name)))
     (when (and name
-               (not agent-repl--eager-open-in-progress)
-               (not (equal name agent-repl--recency-walk-landing)))
-      (agent-repl--stamp-workspace-viewed name))))
+               (not zettel-workspace--eager-open-in-progress)
+               (not (equal name zettel-workspace--recency-walk-landing)))
+      (zettel-workspace--stamp-workspace-viewed name))))
 
-(agent-repl--ws-add-before-deactivate-hook #'agent-repl--stamp-workspace-departure)
+(zettel-workspace--ws-add-before-deactivate-hook #'zettel-workspace--stamp-workspace-departure)
 
 ;; A pseudo deletion the startup deferred runs once the frame is on a real
-;; workspace (`agent-repl--delete-pseudos-on-activation').
-(agent-repl--ws-add-activated-hook #'agent-repl--delete-pseudos-on-activation)
+;; workspace (`zettel-workspace--delete-pseudos-on-activation').
+(zettel-workspace--ws-add-activated-hook #'zettel-workspace--delete-pseudos-on-activation)
 
 ;;;; ---- Every perspective kill is recorded --------------------------------
 ;;
-;; A PERSPECTIVE NEVER DIES UNRECORDED.  agent-repl's own teardown logs its
-;; kills (`agent-repl--ws-land-then-kill'), but persp-mode and Doom kill
+;; A PERSPECTIVE NEVER DIES UNRECORDED.  Zettel's own teardown logs its
+;; kills (`zettel-workspace--ws-land-then-kill'), but persp-mode and Doom kill
 ;; perspectives too, and those left no trace: on 2026-10-17 every
 ;; perspective but `none' and the current one vanished at once, the tab bar
 ;; still drew all thirty, and each later switch failed with "is not an
 ;; available workspace" with nothing in any log to say what killed them.
 ;; The record names the perspective, the command, and the caller chain.
 
-(defconst agent-repl--ws-persp-kill-scope
-  '(:agent-repl-central "a perspective kill can come from outside any workspace")
+(defconst zettel-workspace--ws-persp-kill-scope
+  '(:zettel-workspace-central "a perspective kill can come from outside any workspace")
   "The log scope of the perspective kill record.")
 
-(defun agent-repl--ws-record-persp-kill (persp)
+(defun zettel-workspace--ws-record-persp-kill (persp)
   "Record at INFO that persp-mode is about to kill PERSP, and who asked.
 Registered on `persp-before-kill-functions'
-\(`agent-repl--ws-add-before-kill-hook')."
-  (agent-repl--info agent-repl--ws-persp-kill-scope
+\(`zettel-workspace--ws-add-before-kill-hook')."
+  (zettel-workspace--info zettel-workspace--ws-persp-kill-scope
                     "elisp.workspace.persp-kill: ws={ws} command={command} callers={callers}"
-                    :ws (agent-repl--ws-persp-name persp) :command this-command
-                    :callers (agent-repl--ws-caller-trace
-                     '(agent-repl--ws-record-persp-kill run-hook-with-args))))
+                    :ws (zettel-workspace--ws-persp-name persp) :command this-command
+                    :callers (zettel-workspace--ws-caller-trace
+                     '(zettel-workspace--ws-record-persp-kill run-hook-with-args))))
 
-(agent-repl--ws-add-before-kill-hook #'agent-repl--ws-record-persp-kill)
+(zettel-workspace--ws-add-before-kill-hook #'zettel-workspace--ws-record-persp-kill)
 
-;;;; ---- A tab's perspective is killed only by agent-repl's teardown -------
+;;;; ---- A tab's perspective is killed only by Zettel's teardown -------
 ;;
 ;; A TAB'S PERSPECTIVE NEVER DIES BEHIND THE DAEMON'S BACK.  The daemon holds
 ;; the tab, and every move of the frame onto a selected workspace takes its
-;; perspective to exist (`agent-repl-roster-move-frame').  Doom's
+;; perspective to exist (`zettel-workspace-roster-move-frame').  Doom's
 ;; `+workspace/kill' on merge-queue-row-mocks (2026-12-15) killed one while
 ;; the daemon kept the tab, and the sidebar then highlighted a workspace
 ;; Emacs could not show.  So every kill of a roster-owned workspace's
-;; perspective that agent-repl's own teardown did not ask for
-;; (`agent-repl--ws-persp-kill') is REFUSED at persp-mode's kill hook, which
+;; perspective that Zettel's own teardown did not ask for
+;; (`zettel-workspace--ws-persp-kill') is REFUSED at persp-mode's kill hook, which
 ;; aborts the kill before any buffer leaves: `+workspace/kill',
 ;; `+workspace/kill-session', `persp-kill' and persp-mode's autokill alike.
 ;; The refusal names the two verbs that end a workspace or its session; Emacs
 ;; does not decide a workspace's lifecycle from a perspective key.
 
-(defun agent-repl--ws-refuse-unasked-persp-kill (persp)
-  "Refuse persp-mode's kill of PERSP when agent-repl did not ask for it.
+(defun zettel-workspace--ws-refuse-unasked-persp-kill (persp)
+  "Refuse persp-mode's kill of PERSP when zettel did not ask for it.
 PERSP must be a tab's perspective.  Registered on `persp-before-kill-functions'
-\(`agent-repl--ws-add-before-kill-hook').  A perspective with no live
-roster-owned entry is not agent-repl's, and a kill agent-repl asked for
-\(`agent-repl--ws-persp-kill-asked-p') is its own teardown's; any other
+\(`zettel-workspace--ws-add-before-kill-hook').  A perspective with no live
+roster-owned entry is not zettel's, and a kill zettel asked for
+\(`zettel-workspace--ws-persp-kill-asked-p') is its own teardown's; any other
 kill is recorded at INFO with the command that asked for it and refused
 with a `user-error' naming `SPC j d' and `SPC j x'."
-  (let ((name (agent-repl--ws-persp-name persp)))
+  (let ((name (zettel-workspace--ws-persp-name persp)))
     (when (and name
-               (agent-repl--ws-live-p name)
-               (agent-repl--ws-get name :ref)
-               (not (agent-repl--ws-persp-kill-asked-p name)))
-      (agent-repl--info name "elisp.workspace.persp-kill-refused: ws={ws} command={command}"
+               (zettel-workspace--ws-live-p name)
+               (zettel-workspace--ws-get name :ref)
+               (not (zettel-workspace--ws-persp-kill-asked-p name)))
+      (zettel-workspace--info name "elisp.workspace.persp-kill-refused: ws={ws} command={command}"
                         :ws name :command this-command)
-      (user-error "%s is an agent-repl workspace: finish it with SPC j d, or kill its session with SPC j x"
+      (user-error "%s is an zettel workspace: finish it with SPC j d, or kill its session with SPC j x"
                   name))))
 
-(agent-repl--ws-add-before-kill-hook #'agent-repl--ws-refuse-unasked-persp-kill)
+(zettel-workspace--ws-add-before-kill-hook #'zettel-workspace--ws-refuse-unasked-persp-kill)
 
-(provide 'agent-repl-workspace)
+(provide 'zettel-workspace-workspace)
 ;;; workspace.el ends here

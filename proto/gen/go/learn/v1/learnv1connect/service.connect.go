@@ -12,12 +12,12 @@
 package learnv1connect
 
 import (
-	v1 "agentrepl/proto/learn/v1"
 	connect "connectrpc.com/connect"
 	context "context"
 	errors "errors"
 	http "net/http"
 	strings "strings"
+	v1 "zettel/proto/learn/v1"
 )
 
 // This is a compile-time assertion to ensure that this generated file and the connect package are

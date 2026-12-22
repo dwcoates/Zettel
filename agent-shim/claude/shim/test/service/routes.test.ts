@@ -475,7 +475,7 @@ describe("shimRoutes debug request boundaries", () => {
 
   beforeEach(() => {
     written = [];
-    process.env.AGENT_REPL_LOG_VERBOSE = "1";
+    process.env.ZETTEL_LOG_VERBOSE = "1";
     vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
       written.push(String(chunk));
       return true;
@@ -483,7 +483,7 @@ describe("shimRoutes debug request boundaries", () => {
   });
 
   afterEach(() => {
-    delete process.env.AGENT_REPL_LOG_VERBOSE;
+    delete process.env.ZETTEL_LOG_VERBOSE;
   });
 
   function boundaries(rpc: string): string[] {

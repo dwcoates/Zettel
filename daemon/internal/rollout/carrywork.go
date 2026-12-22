@@ -8,13 +8,13 @@ import (
 
 	"connectrpc.com/connect"
 
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/shimclient"
+	"zettel/internal/bounce"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/restarttiming"
+	"zettel/internal/shimclient"
 )
 
 // A STALE SHIM IS REPLACED OVER ITS SESSION'S RUNNING WORK (owner ruling,

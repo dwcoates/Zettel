@@ -14,7 +14,7 @@ package integration
 import (
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 func TestASkippedIdentityChangeLeavesTheOriginalLineServed(t *testing.T) {

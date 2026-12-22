@@ -49,7 +49,7 @@ its reasoning for later review.
   - The daemon must route the new arm (`sessionwatcher.routeSessionUpdateLocked`),
     else it falls to the unrouted WARN.
 
-### 3. `agentrepl.v1.ListSlashCommands` (HOST section)
+### 3. `zettel.v1.ListSlashCommands` (HOST section)
 
 - WHAT: unary rpc, `WorkspaceRef` in, success `oneof catalog { stated, unstated }`
   out, error arms the usual four workspace-resolution refusals.

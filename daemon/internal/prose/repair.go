@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"agent-repld/internal/mdfence"
+	"zettel/internal/mdfence"
 )
 
 // placeholderLabel is the label repairUnlabeledRoots writes in front of a root

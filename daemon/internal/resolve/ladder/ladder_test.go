@@ -5,9 +5,9 @@ import (
 	"sort"
 	"testing"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/vocab"
+	"zettel/internal/vocab"
 )
 
 // probeOf answers every claim in claims and declines every other one, drawing
@@ -29,15 +29,15 @@ func TestResolveTakesTheStrongestClaimTheFactsMakeWithNoStoppedMerge(t *testing.
 		want   Claim
 	}{
 		{name: "nothing claims, so the walk ends at idle", want: Idle},
-		{name: "a merge in flight outranks a broken route", merge: "merging", claims: []Claim{Merging, AgentReplFault}, want: Merging},
-		{name: "a queued merge outranks a broken route", merge: "queued", claims: []Claim{Merging, AgentReplFault}, want: Merging},
-		{name: "a broken route outranks a failed merge", merge: "failed", claims: []Claim{MergeFailed, AgentReplFault}, want: AgentReplFault},
-		{name: "a broken route outranks a landed merge", merge: "merged", claims: []Claim{Merged, AgentReplFault}, want: AgentReplFault},
+		{name: "a merge in flight outranks a broken route", merge: "merging", claims: []Claim{Merging, ZettelFault}, want: Merging},
+		{name: "a queued merge outranks a broken route", merge: "queued", claims: []Claim{Merging, ZettelFault}, want: Merging},
+		{name: "a broken route outranks a failed merge", merge: "failed", claims: []Claim{MergeFailed, ZettelFault}, want: ZettelFault},
+		{name: "a broken route outranks a landed merge", merge: "merged", claims: []Claim{Merged, ZettelFault}, want: ZettelFault},
 		{name: "a vendor block outranks a failed merge", merge: "failed", claims: []Claim{MergeFailed, VendorFault}, want: VendorFault},
 		{name: "a vendor block outranks a landed merge", merge: "merged", claims: []Claim{Merged, VendorFault}, want: VendorFault},
 		{name: "a landed merge outranks a degraded view", merge: "merged", claims: []Claim{Merged, Degraded}, want: Merged},
 		{name: "a failed merge outranks a permission ask", merge: "failed", claims: []Claim{MergeFailed, Waiting}, want: MergeFailed},
-		{name: "a broken route outranks a degraded view", claims: []Claim{AgentReplFault, Degraded}, want: AgentReplFault},
+		{name: "a broken route outranks a degraded view", claims: []Claim{ZettelFault, Degraded}, want: ZettelFault},
 		{name: "a vendor block outranks a degraded view", claims: []Claim{VendorFault, Degraded}, want: VendorFault},
 		{name: "a degraded view outranks a permission ask", claims: []Claim{Degraded, Waiting}, want: Degraded},
 		{name: "a parked session skips the degraded rung", parked: true, claims: []Claim{Degraded}, want: Idle},
@@ -45,14 +45,14 @@ func TestResolveTakesTheStrongestClaimTheFactsMakeWithNoStoppedMerge(t *testing.
 		{name: "a vendor block outranks a permission ask", claims: []Claim{VendorFault, Waiting}, want: VendorFault},
 		{name: "a permission ask outranks a turn in flight", claims: []Claim{Waiting, Thinking}, want: Waiting},
 		{name: "a turn in flight outranks idle", claims: []Claim{Thinking}, want: Thinking},
-		{name: "a parked session skips the link rung", parked: true, claims: []Claim{AgentReplFault}, want: Idle},
+		{name: "a parked session skips the link rung", parked: true, claims: []Claim{ZettelFault}, want: Idle},
 		{name: "a parked session coming back stands on the starting rung", parked: true, claims: []Claim{Starting}, want: Starting},
-		{name: "an agent-repl fault outranks a booting session", claims: []Claim{AgentReplFault, Starting}, want: AgentReplFault},
+		{name: "an zettel fault outranks a booting session", claims: []Claim{ZettelFault, Starting}, want: ZettelFault},
 		{name: "a booting session outranks a network fault", claims: []Claim{Starting, NetworkFault}, want: Starting},
 		{name: "a merge in flight outranks a booting session", merge: "queued", claims: []Claim{Merging, Starting}, want: Merging},
-		{name: "a parked session still stands on its merge", merge: "failed", parked: true, claims: []Claim{MergeFailed, AgentReplFault}, want: MergeFailed},
-		{name: "an agent-repl fault outranks a network fault", claims: []Claim{AgentReplFault, NetworkFault}, want: AgentReplFault},
-		{name: "an agent-repl fault outranks a vendor fault", claims: []Claim{AgentReplFault, VendorFault}, want: AgentReplFault},
+		{name: "a parked session still stands on its merge", merge: "failed", parked: true, claims: []Claim{MergeFailed, ZettelFault}, want: MergeFailed},
+		{name: "an zettel fault outranks a network fault", claims: []Claim{ZettelFault, NetworkFault}, want: ZettelFault},
+		{name: "an zettel fault outranks a vendor fault", claims: []Claim{ZettelFault, VendorFault}, want: ZettelFault},
 		{name: "a network fault outranks a vendor fault", claims: []Claim{NetworkFault, VendorFault}, want: NetworkFault},
 		{name: "a network fault outranks a closing refusal", claims: []Claim{NetworkFault, Finishing}, want: NetworkFault},
 		{name: "a closing refusal outranks a vendor fault", claims: []Claim{Finishing, VendorFault}, want: Finishing},
@@ -70,7 +70,7 @@ func TestResolveTakesTheStrongestClaimTheFactsMakeWithNoStoppedMerge(t *testing.
 		{name: "a network fault outranks an impaired daemon", claims: []Claim{DaemonImpaired, NetworkFault}, want: NetworkFault},
 		{name: "a booting session outranks an impaired daemon", claims: []Claim{DaemonImpaired, Starting}, want: Starting},
 		{name: "a failed merge outranks an impaired daemon", merge: "failed", claims: []Claim{DaemonImpaired, MergeFailed}, want: MergeFailed},
-		{name: "a session's agent-repl fault outranks a turn in flight", claims: []Claim{AgentReplFault, Thinking, DaemonImpaired}, want: AgentReplFault},
+		{name: "a session's zettel fault outranks a turn in flight", claims: []Claim{ZettelFault, Thinking, DaemonImpaired}, want: ZettelFault},
 		{name: "a parked session skips the daemon-impaired rung", parked: true, claims: []Claim{DaemonImpaired}, want: Idle},
 	}
 	for _, tc := range cases {
@@ -249,49 +249,49 @@ func TestAGateClaimsTheWaitingRungOnBothSurfaces(t *testing.T) {
 	}
 }
 
-// TestFooterClaimSplitsTheAgentReplFaultArmOnItsStep pins that only the
-// daemon-impaired step leaves the agent_repl_fault rung (owner ruling,
+// TestFooterClaimSplitsTheZettelFaultArmOnItsStep pins that only the
+// daemon-impaired step leaves the zettel_fault rung (owner ruling,
 // 2026-11-13): every other step is the session's own fault.
-func TestFooterClaimSplitsTheAgentReplFaultArmOnItsStep(t *testing.T) {
+func TestFooterClaimSplitsTheZettelFaultArmOnItsStep(t *testing.T) {
 	tests := []struct {
 		name  string
-		fault *frontendv1.FooterStatusAgentReplFault
+		fault *frontendv1.FooterStatusZettelFault
 		want  Claim
 	}{
-		{name: "daemon_impaired", want: DaemonImpaired, fault: &frontendv1.FooterStatusAgentReplFault{
-			Substatus: &frontendv1.FooterStatusAgentReplFault_DaemonImpaired{DaemonImpaired: &frontendv1.FooterSubStatusAgentReplFaultDaemonImpaired{}}}},
-		{name: "severed", want: AgentReplFault, fault: &frontendv1.FooterStatusAgentReplFault{
-			Substatus: &frontendv1.FooterStatusAgentReplFault_Severed{Severed: &frontendv1.FooterSubStatusAgentReplFaultSevered{}}}},
-		{name: "dead", want: AgentReplFault, fault: &frontendv1.FooterStatusAgentReplFault{
-			Substatus: &frontendv1.FooterStatusAgentReplFault_Dead{Dead: &frontendv1.FooterSubStatusAgentReplFaultDead{}}}},
-		{name: "start_failed", want: AgentReplFault, fault: &frontendv1.FooterStatusAgentReplFault{
-			Substatus: &frontendv1.FooterStatusAgentReplFault_StartFailed{StartFailed: &frontendv1.FooterSubStatusAgentReplFaultStartFailed{}}}},
-		{name: "turn_died", want: AgentReplFault, fault: &frontendv1.FooterStatusAgentReplFault{
-			Substatus: &frontendv1.FooterStatusAgentReplFault_TurnDied{TurnDied: &frontendv1.FooterSubStatusAgentReplFaultTurnDied{}}}},
+		{name: "daemon_impaired", want: DaemonImpaired, fault: &frontendv1.FooterStatusZettelFault{
+			Substatus: &frontendv1.FooterStatusZettelFault_DaemonImpaired{DaemonImpaired: &frontendv1.FooterSubStatusZettelFaultDaemonImpaired{}}}},
+		{name: "severed", want: ZettelFault, fault: &frontendv1.FooterStatusZettelFault{
+			Substatus: &frontendv1.FooterStatusZettelFault_Severed{Severed: &frontendv1.FooterSubStatusZettelFaultSevered{}}}},
+		{name: "dead", want: ZettelFault, fault: &frontendv1.FooterStatusZettelFault{
+			Substatus: &frontendv1.FooterStatusZettelFault_Dead{Dead: &frontendv1.FooterSubStatusZettelFaultDead{}}}},
+		{name: "start_failed", want: ZettelFault, fault: &frontendv1.FooterStatusZettelFault{
+			Substatus: &frontendv1.FooterStatusZettelFault_StartFailed{StartFailed: &frontendv1.FooterSubStatusZettelFaultStartFailed{}}}},
+		{name: "turn_died", want: ZettelFault, fault: &frontendv1.FooterStatusZettelFault{
+			Substatus: &frontendv1.FooterStatusZettelFault_TurnDied{TurnDied: &frontendv1.FooterSubStatusZettelFaultTurnDied{}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			status := &frontendv1.FooterStatus{Status: &frontendv1.FooterStatus_AgentReplFault{AgentReplFault: tt.fault}}
+			status := &frontendv1.FooterStatus{Status: &frontendv1.FooterStatus_ZettelFault{ZettelFault: tt.fault}}
 
 			// Act
 			claim, _ := FooterClaim(status)
 
 			// Assert
 			if claim != tt.want {
-				t.Fatalf("FooterClaim(agent_repl_fault · %s) = %q, want %q", tt.name, claim, tt.want)
+				t.Fatalf("FooterClaim(zettel_fault · %s) = %q, want %q", tt.name, claim, tt.want)
 			}
 		})
 	}
 }
 
 // TestAnImpairedDaemonClaimsTheSameRungOnBothSurfaces pins the footer's
-// `agent_repl_fault · daemon_impaired` and the roster's `daemon_impaired` onto
+// `zettel_fault · daemon_impaired` and the roster's `daemon_impaired` onto
 // one claim, so the roster's projection assertion holds for it.
 func TestAnImpairedDaemonClaimsTheSameRungOnBothSurfaces(t *testing.T) {
 	// Arrange
-	footer := &frontendv1.FooterStatus{Status: &frontendv1.FooterStatus_AgentReplFault{AgentReplFault: &frontendv1.FooterStatusAgentReplFault{
-		Substatus: &frontendv1.FooterStatusAgentReplFault_DaemonImpaired{DaemonImpaired: &frontendv1.FooterSubStatusAgentReplFaultDaemonImpaired{}}}}}
+	footer := &frontendv1.FooterStatus{Status: &frontendv1.FooterStatus_ZettelFault{ZettelFault: &frontendv1.FooterStatusZettelFault{
+		Substatus: &frontendv1.FooterStatusZettelFault_DaemonImpaired{DaemonImpaired: &frontendv1.FooterSubStatusZettelFaultDaemonImpaired{}}}}}
 
 	// Act
 	footerClaim, _ := FooterClaim(footer)

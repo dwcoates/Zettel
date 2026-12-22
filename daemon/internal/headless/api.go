@@ -18,16 +18,16 @@ import (
 	"os"
 	"time"
 
-	"agent-repld/internal/envc"
-	"agent-repld/internal/vendorcall"
+	"zettel/internal/envc"
+	"zettel/internal/vendorcall"
 )
 
 // EnvClaudeBin names the vendor binary every headless run execs. AGENTS.md
 // pins it as a test knob: a test points it at a fake script, and an explicit
-// path is what makes the spawn legal under AGENT_REPL_FORBID_VENDOR_CALLS.
+// path is what makes the spawn legal under ZETTEL_FORBID_VENDOR_CALLS.
 // It is deliberately the SAME variable the login pty reads, because a machine
 // has one vendor CLI and not one per call site.
-const EnvClaudeBin = "AGENT_REPL_CLAUDE_BIN"
+const EnvClaudeBin = "ZETTEL_CLAUDE_BIN"
 
 // DefaultBin is the vendor binary a headless run execs when nothing names one.
 const DefaultBin = "claude"
@@ -54,7 +54,7 @@ const ModelSonnet = "sonnet"
 // The causes a failed run reports. They are a CLOSED set of tokens, because
 // each one rides a refusal arm to a client that renders it.
 const (
-	// CauseGuardRefused is AGENT_REPL_FORBID_VENDOR_CALLS refusing the site.
+	// CauseGuardRefused is ZETTEL_FORBID_VENDOR_CALLS refusing the site.
 	CauseGuardRefused = "guard_refused"
 	// CauseNoBinary is a client built with no vendor binary at all.
 	CauseNoBinary = "no_binary"
@@ -151,7 +151,7 @@ func CauseOf(err error) string {
 }
 
 // ResolveBin answers the vendor binary a headless run execs: the configured
-// one, else $AGENT_REPL_CLAUDE_BIN, else DefaultBin. It never answers empty,
+// one, else $ZETTEL_CLAUDE_BIN, else DefaultBin. It never answers empty,
 // which is the hole `buildJudge` had — it built the classifier with an empty
 // binary, and every classification refused before it reached the model.
 func ResolveBin(configured string) string {

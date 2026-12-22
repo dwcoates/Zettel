@@ -12,11 +12,11 @@ Every git command, commit included, is allowed. Master moves only through `/merg
 - Each unit runs on one core and the scheduler owns all parallelism.
 - Work is spread evenly across the slots.
   - A suite may be split into chunks, or several suites may run one after another in a single slot, whichever balances better.
-  - The planner (`testrun/internal/sched/plan.go` `PlanRun`) decides using host timing history in `~/.cache/agent-repl/test-history.json`.
+  - The planner (`testrun/internal/sched/plan.go` `PlanRun`) decides using host timing history in `~/.cache/zettel/test-history.json`.
 
 ## What is already built (do not redo)
 
-- `modules/app/agent-repl/testrun/` is a Go module, `agentrepl/testrun`.
+- `modules/app/zettel/testrun/` is a Go module, `zettel/testrun`.
   - `internal/sched` has the DAG queue, longest-chain-first list scheduling, the simulator, and the chunk planner (least work within 2% of the best makespan).
   - `internal/history` stores EWMA timings, flock-guarded.
   - `internal/run` has the runner, the process-group executor, exit 77 handling for declined suites, and bracketed per-unit output.
@@ -26,7 +26,7 @@ Every git command, commit included, is allowed. Master moves only through `/merg
 - Every unit is pinned with `GOFLAGS=-p=1` and `GOMAXPROCS=2`.
   - Go chunks also pass `-test.parallel=1`, and vitest chunks pass `--maxWorkers=1`.
   - `GOMAXPROCS=1` broke e2e waits, so leave it at 2.
-- Binaries are built once and shared through `AGENT_REPL_TEST_PREBUILD` and `AGENT_REPL_TEST_PREBUILT` (`daemon/integration/harness/prebuilt.go`, `e2e/main_test.go`).
+- Binaries are built once and shared through `ZETTEL_TEST_PREBUILD` and `ZETTEL_TEST_PREBUILT` (`daemon/integration/harness/prebuilt.go`, `e2e/main_test.go`).
 - The merge gate (`daemon/internal/merge/testgate.go`, `suiteselect.go`) parses the runner's output and takes its suite list from `roster.Names()`.
 - Measured so far: 185s for a full run with `GOMAXPROCS=1` pinning, versus 396–480s for the old serial script.
 
@@ -36,8 +36,8 @@ Every git command, commit included, is allowed. Master moves only through `/merg
 
 - Files: `testrun/internal/suites/gopkg.go`, `gomod.go`, `e2e.go`, `internal/run/runner.go` (the `Display` field), and `internal/plan/plan.go` (unknown items fall back to the group mean, then the suite mean).
 - Fix the known bug first:
-  - `e2e.go` sets `AGENT_REPL_E2E_PREBUILD` and `AGENT_REPL_E2E_PREBUILT`.
-  - The harness reads `AGENT_REPL_TEST_PREBUILD` and `AGENT_REPL_TEST_PREBUILT`.
+  - `e2e.go` sets `ZETTEL_E2E_PREBUILD` and `ZETTEL_E2E_PREBUILT`.
+  - The harness reads `ZETTEL_TEST_PREBUILD` and `ZETTEL_TEST_PREBUILT`.
   - Use one shared constant for these names rather than redeclaring the strings in `testrun`. Neither copy should be able to drift.
 - Then run it for real, under `bin/background.sh`:
   ```bash
@@ -57,7 +57,7 @@ Every git command, commit included, is allowed. Master moves only through `/merg
   - Without the flag, vitest chunks run `vitest run` with no coverage, there is no merge unit, and Go builds skip `-cover` with no report unit.
   - With the flag, the run behaves as it does today, including the vitest blob merge and the single `all: true` chunk.
 - The merge gate's invocation should not pass `--coverage`, unless a gate-side coverage check depends on it. Check `daemon/internal/merge` for one first.
-- Update `modules/app/agent-repl/AGENTS.md`:
+- Update `modules/app/zettel/AGENTS.md`:
   - Coverage runs are expensive and run only on demand.
   - Run them conservatively, only when coverage is the question being asked, never as a routine step.
 - Add unit tests for both paths: the unit graph with and without the flag.
@@ -96,7 +96,7 @@ Every git command, commit included, is allowed. Master moves only through `/merg
 
 ### 7. Docs, sweep and land
 
-- Update `modules/app/agent-repl/AGENTS.md` with the testrun model: slots, pinning, history file, `--suites`, `--coverage`.
+- Update `modules/app/zettel/AGENTS.md` with the testrun model: slots, pinning, history file, `--suites`, `--coverage`.
   - Also update the parallelism section of `e2e/SPEC.md`.
 - Sweep for duplicated code across the whole branch diff against master (`git diff master...`).
   - Extract each helper as its own behavior-preserving commit, with tests.

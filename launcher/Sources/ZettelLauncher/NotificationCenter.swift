@@ -3,7 +3,7 @@ import UserNotifications
 import ZettelProto
 
 /// The key a posted notification stores its click token under.
-public let clickTokenKey = "agent-repl.click"
+public let clickTokenKey = "zettel.click"
 
 /// Maps the notification center's answer to `add` onto a post's result: no
 /// error is posted, the center's not-allowed error is the user's setting, and
@@ -98,7 +98,7 @@ public func gatedPost(
 /// The notification content one banner posts as: its title and body, no sound
 /// (the daemon rings the banner's one chime), and its click token stored for
 /// the click to hand back.
-public func notificationContent(for banner: Agentrepl_V1_DesktopBanner) throws -> UNMutableNotificationContent {
+public func notificationContent(for banner: Zettel_V1_DesktopBanner) throws -> UNMutableNotificationContent {
     let content = UNMutableNotificationContent()
     content.title = banner.title.text
     content.body = banner.body.text
@@ -125,7 +125,7 @@ public struct NotificationCenterPoster: BannerCenter {
         self.focusStore = focusStore
     }
 
-    public func post(_ banner: Agentrepl_V1_DesktopBanner) async -> PostResult {
+    public func post(_ banner: Zettel_V1_DesktopBanner) async -> PostResult {
         let content: UNMutableNotificationContent
         do {
             content = try notificationContent(for: banner)

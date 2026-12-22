@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agentrepl/logging/logsite"
+	"zettel/internal/dlog"
+	"zettel/logging/logsite"
 )
 
 func TestClaimServingRecordsTheOwner(t *testing.T) {

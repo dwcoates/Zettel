@@ -2,18 +2,18 @@
 
 ## Dead code to remove
 - The `:hibernated` render state, whole: its decode, teal color
-  (`agent-repl--color-hibernated-teal`), tab palette row, and face in
+  (`zettel-workspace--color-hibernated-teal`), tab palette row, and face in
   lisp/status.el — referenced across ~29 elisp files. Hibernation left the
   contract; a parked workspace presents as live with shim_attached=false.
-- The keep-alive origin machinery: `agent-repl--context-cost-keep-alive-origin`
+- The keep-alive origin machinery: `zettel-workspace--context-cost-keep-alive-origin`
   and `--keep-alive-p` in lisp/context-cost.el match a retired enum value and
   now silently downgrade the keep-alive alarm — LIVE correctness issue, remove
   with the alarm's re-derivation from the new contract.
 - The UDS frame/command envelope tables in lisp/frontend-uds.el
   (`--uds-known-frame-fields`, `--uds-known-command-fields`,
   `--uds-ignored-frame-fields`, ~25 arms): the whole push/command envelope has
-  no successor; the transport is re-pointed at the agentrepl.v1 Connect rpcs.
-- The `FailureKind` triage lists (`agent-repl-failure-machinery-kinds` /
+  no successor; the transport is re-pointed at the zettel.v1 Connect rpcs.
+- The `FailureKind` triage lists (`zettel-failure-machinery-kinds` /
   `-vendor-kinds` / `-client-kinds`, ~62 arms vs the contract's 17): the
   entry-correlated arms moved into feed.proto per-entry error arms; re-derive
   the coloring from the frozen vocabulary.
@@ -23,7 +23,7 @@
 
 ## Replacement integration-test specs
 (Seeded from reconciliation's deleted pins; unit specs deliberately absent.)
-- The agentrepl.v1 protojson round-trip: elisp encodes each host-section
+- The zettel.v1 protojson round-trip: elisp encodes each host-section
   request (RegisterWorkspace, SelectWorkspace, WatchHostWorkspace) and decodes
   responses/pushes against the real frozen schema, including the
   WatchHostWorkspace push oneof {host | notification}.
@@ -38,7 +38,7 @@
 - The merged-tab hiding/greying (tab-bar filtering, sidebar greying of
   merged workspaces): REMOVED — the information is deliberately not
   provided to Emacs.
-- agent-repl-doom-multi-repo-mode: KILLED — path-under-$MULTI_REPO_ROOT
+- zettel-doom-multi-repo-mode: KILLED — path-under-$MULTI_REPO_ROOT
   is the only account rule; no Emacs-side widening exists.
 - The intake side-effect machinery (auto-decline of parked permission
   asks on prompt, owed-redelivery cancellation): dropped for this
@@ -73,7 +73,7 @@
 - The skill-symlink auto-installer + pre-commit hook installer: DEAD —
   provisioning is install.sh's job.
 - ALL webview key affordances installed via JS eval (copy chords, chess
-  stepping, text-size controls): DEAD — no window.agentRepl* hook surface
+  stepping, text-size controls): DEAD — no window.zettel* hook surface
   exists at all; the webview is purely daemon-driven.
 - Per-workspace clipboard slot, arbitrary data payloads, the PGN board
   popup, and the profiler-report dump: DEAD (/runtime-eval-code SURVIVES —
@@ -181,8 +181,8 @@ orchestration chain.
 
 ### Package map, from the elisp seat
 
-- `agentrepl.v1` — the ONLY service Emacs calls. Seven sections on one
-  `service AgentRepl`: feed / sidebar / topbar / footer / daemon-hold tray
+- `zettel.v1` — the ONLY service Emacs calls. Seven sections on one
+  `service Zettel`: feed / sidebar / topbar / footer / daemon-hold tray
   (webapp-facing), daemon admin, host, plus the web-link section (webview
   only). One `endpoint_<rpc>.proto` per rpc; `service.proto` is the index.
 - `workspace.v1` — the identity leaf: `WorkspaceRef {id, dir}` and
@@ -198,7 +198,7 @@ orchestration chain.
 - `conversation.v1`, `shim.v1`, `store.v1` — never Emacs's; listed only so
   nobody goes looking.
 
-### The HOST section (agentrepl.v1)
+### The HOST section (zettel.v1)
 
 Three rpcs plus the handover pair.
 
@@ -456,7 +456,7 @@ These are not host-natured; elisp is the plumbing that reaches them.
   merged); the daemon sets `closed = true` on merged/closed/killed rows.
 - Cold start (ruled): Emacs adopts any daemon that answers DaemonHealth
   (healthy or unhealthy), never kills one, and only builds + starts
-  `daemon/bin/agent-repld` (no required argv; state root via the env) when
+  `daemon/bin/zettel` (no required argv; state root via the env) when
   daemon.addr is absent or answers nothing. Everything after boot is the
   daemon's own blue-green.
 - No permission-answering surface in Emacs (permission.el dies; the
@@ -468,21 +468,21 @@ These are not host-natured; elisp is the plumbing that reaches them.
   workspace-status.json source (follow-up outside this wave).
 
 - CROSS-SYSTEM PROCESS CONTRACTS (project lead, kickoff): one state root
-  `$AGENT_REPL_STATE_DIR` (default ~/.claude-emacs); the daemon binds ONE
+  `$ZETTEL_STATE_DIR` (default ~/.claude-emacs); the daemon binds ONE
   loopback TCP listener serving Connect (HTTP/1.1 + h2c, binary + JSON) and
   the webapp assets on one origin, writes `127.0.0.1:<port>` to
-  `$AGENT_REPL_STATE_DIR/daemon.addr` (atomic replace; removed on orderly
+  `$ZETTEL_STATE_DIR/daemon.addr` (atomic replace; removed on orderly
   exit; a joining successor writes it only after it owns every workspace);
   the webview URL is `http://<daemon.addr>/?workspace=<id>&dir=<dir>`
   (`&composer=1` only in dev mode); the shim is spawned as `node
   agent-shim/claude/shim/dist/main.js --listen <uds> --store-socket <uds>
-  --log-fd 3 [--fake]` with CLAUDE_CONFIG_DIR, AGENT_REPL_OWNED=1,
-  AGENT_REPL_STATE_DIR, SHIM_BUILD_SHA (tests add
-  AGENT_REPL_FORBID_VENDOR_CALLS=1), cwd = the workspace; session facts
+  --log-fd 3 [--fake]` with CLAUDE_CONFIG_DIR, ZETTEL_OWNED=1,
+  ZETTEL_STATE_DIR, SHIM_BUILD_SHA (tests add
+  ZETTEL_FORBID_VENDOR_CALLS=1), cwd = the workspace; session facts
   travel only in StartSession; readiness = the first healthy `diagnostics`
-  push on WatchSession; the store serves on ~/.cache/agent-repl/sock/
-  store.sock (tests: env AGENT_REPL_STORE_SOCKET, a flag beats it); kernel
-  locks live in ~/.cache/agent-repl/run/ — `workspace-<md5hex(clean abs
+  push on WatchSession; the store serves on ~/.cache/zettel/sock/
+  store.sock (tests: env ZETTEL_STORE_SOCKET, a flag beats it); kernel
+  locks live in ~/.cache/zettel/run/ — `workspace-<md5hex(clean abs
   dir)[:8]>.lock` (shim-held from startup; the daemon probes ONLY this one,
   flock LOCK_EX|LOCK_NB) and `session-<vendor session id>.lock` (taken
   inside StartSession; pre-minted on a fresh start); proto/vocab/

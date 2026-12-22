@@ -127,7 +127,7 @@ const file_persistentwifi_v1_endpoint_update_mode_proto_rawDesc = "" +
 	"\x11UpdateModeRequest\x12L\n" +
 	"\arequest\x18\x01 \x01(\v22.persistentwifi.v1.UpdatePersistentWifiModeRequestR\arequest\"e\n" +
 	"\x12UpdateModeResponse\x12O\n" +
-	"\bresponse\x18\x01 \x01(\v23.persistentwifi.v1.UpdatePersistentWifiModeResponseR\bresponseB4Z2agentrepl/proto/persistentwifi/v1;persistentwifiv1b\x06proto3"
+	"\bresponse\x18\x01 \x01(\v23.persistentwifi.v1.UpdatePersistentWifiModeResponseR\bresponseB1Z/zettel/proto/persistentwifi/v1;persistentwifiv1b\x06proto3"
 
 var (
 	file_persistentwifi_v1_endpoint_update_mode_proto_rawDescOnce sync.Once

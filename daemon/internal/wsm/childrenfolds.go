@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // childrenFoldedDDL is the layout-108 addition: whether a workspace's

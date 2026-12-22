@@ -1,24 +1,24 @@
 package prwatch
 
 import (
-	"agent-repld/internal/standdown"
 	"context"
 	"errors"
 	"fmt"
 	"sync"
 	"time"
+	"zettel/internal/standdown"
 
-	"agentrepl/logging/logsite"
-	watcherv1 "agentrepl/proto/watcher/v1"
+	"zettel/logging/logsite"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/clock"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ghclient"
-	"agent-repld/internal/hotspotpace"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/untoldnotice"
-	"agent-repld/internal/watcherhost"
-	"agent-repld/internal/watcherstore"
+	"zettel/internal/clock"
+	"zettel/internal/dlog"
+	"zettel/internal/ghclient"
+	"zettel/internal/hotspotpace"
+	"zettel/internal/ids"
+	"zettel/internal/untoldnotice"
+	"zettel/internal/watcherhost"
+	"zettel/internal/watcherstore"
 )
 
 // The operations this package records under.
@@ -753,8 +753,8 @@ func (w *Watcher) recordReadFailure(ctx context.Context, op, subject string, err
 }
 
 // credentialRejectedSentence is the one sentence a subscriber is owed when
-// GitHub rejects agent-repl's credentials.
-const credentialRejectedSentence = "GitHub rejected agent-repl's credentials (401 Bad credentials), so this is no longer followed until the user renews the GitHub token; tell the user in one sentence."
+// GitHub rejects Zettel's credentials.
+const credentialRejectedSentence = "GitHub rejected zettel's credentials (401 Bad credentials), so this is no longer followed until the user renews the GitHub token; tell the user in one sentence."
 
 // failureOf is a read's error as the store records it.
 func failureOf(err error, now time.Time) watcherstore.PullRequestFailure {

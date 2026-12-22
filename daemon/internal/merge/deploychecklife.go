@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"sync"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/sessionwatcher"
-	"agentrepl/logging/logsite"
+	"zettel/internal/dlog"
+	"zettel/internal/inflight"
+	"zettel/internal/sessionwatcher"
+	"zettel/logging/logsite"
 )
 
 // deployCheckLife is the lifetime of the deploy check's work in this

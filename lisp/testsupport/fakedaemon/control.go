@@ -10,7 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// The control plane rides the SAME mux as agentrepl.v1 under /_fake/, so a
+// The control plane rides the SAME mux as zettel.v1 under /_fake/, so a
 // test drives the fake over the one address it already discovered from
 // daemon.addr.
 

@@ -1,7 +1,7 @@
 # The one-line tab bar keeps the tabs whose turns most recently moved
 
 The owner asked (2026-10-31) that the Emacs tab bar, shown only while the
-agent-repl panels are closed, be one line instead of two, and that when the
+Zettel panels are closed, be one line instead of two, and that when the
 tabs do not all fit it show the ones whose turn most recently STARTED or ENDED
 (the two of equal precedence: the newer instant wins), drawn in the sidebar's
 order.

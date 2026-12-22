@@ -1,6 +1,6 @@
 # Integration test tier audit (Option B, integration half)
 
-Workspace `test-tier-audit-integration-nzx`, child of `agent-repl-test-slimming`, 2026-10-14.
+Workspace `test-tier-audit-integration-nzx`, child of `zettel-test-slimming`, 2026-10-14.
 
 This is an investigation. It deletes, moves and merges no tests. Every verdict below is
 SEMANTICALLY JUDGED AND UNCONFIRMED: no mutation run backs it yet. When
@@ -38,7 +38,7 @@ e2e test already proves the same behavior.
 
 ## Cost basis
 
-The seconds in test history (`~/.cache/agent-repl/test-history*.json`) are wall time under
+The seconds in test history (`~/.cache/zettel/test-history*.json`) are wall time under
 the load of a full run. They are not cost. test-shared-setup measured daemon integration
 tests at a median of 0.17-0.19s solo, against about 2.9s in history.
 
@@ -125,7 +125,7 @@ about 63% of them sit in tests whose assertion a unit test already makes.
      default allow.
 5. **The shim suite starts a real peer in every case.** Each `StartSession` spawns the
    real `shim-lock` helper twice.
-   - Fix: point `AGENT_REPL_SHIM_LOCK_BIN` at the stand-in holder that
+   - Fix: point `ZETTEL_SHIM_LOCK_BIN` at the stand-in holder that
      `test/locks.test.ts` already installs, for the whole suite.
    - Only 3 lock-contention cases in `process.test.ts` need the real helper.
 6. **Tests of the harness or a fake, not the system.** Examples:
@@ -164,7 +164,7 @@ The `MOVE-TO-UNIT(new)` rows list every one. These gaps were found while checkin
   - `NotificationAgentAddressed` (`sessionwatcher/route.go:1080`).
   - A table of the transport-closed refusals across the 5 per-workspace Watch handlers.
   - `server.holdParticipant` (`streams.go:723`).
-  - `ejectCold` (`cmd/agent-repld/graph.go:1056`).
+  - `ejectCold` (`cmd/zettel/graph.go:1056`).
 - **sidecar:**
   - `cycle.go:996`, a held subagent transcript.
   - `seam.go`'s workflow-journal dispatch.
@@ -223,7 +223,7 @@ The wording was agreed with test-tier-audit-e2e and lands as ONE combined sectio
 "A test lives at the cheapest tier that can prove it".
 
 - It is commit `d06bf0f99e` on branch `test-tier-audit-e2e-edj`.
-- It sits in `modules/app/agent-repl/AGENTS.md`, right after "A system's integration tests
+- It sits in `modules/app/zettel/AGENTS.md`, right after "A system's integration tests
   run that system alone".
 - It has three parts:
   - the general principle;

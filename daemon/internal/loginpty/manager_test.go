@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/envc"
-	"agent-repld/internal/loginpty"
+	"zettel/internal/dlog"
+	"zettel/internal/envc"
+	"zettel/internal/loginpty"
 )
 
 // readDeadline bounds every wait for terminal output, so a broken expectation
@@ -157,7 +157,7 @@ func (w *wsManager) CloseAll(ctx context.Context) { w.m.CloseAll(ctx) }
 
 // newFixture builds a manager whose fake vendor binary is an explicit path, so
 // the vendor guard permits the spawn even under
-// AGENT_REPL_FORBID_VENDOR_CALLS.
+// ZETTEL_FORBID_VENDOR_CALLS.
 func newFixture(t *testing.T, routes map[string]string) *fixture {
 	t.Helper()
 	t.Setenv(envc.EnvForbidVendorCalls, "1")
@@ -580,7 +580,7 @@ func TestOpenPermitsAnExplicitBinaryWhenVendorCallsAreForbidden(t *testing.T) {
 
 	// Assert.
 	if err != nil {
-		t.Fatalf("Open() = %v, want nil under AGENT_REPL_FORBID_VENDOR_CALLS with an explicit binary", err)
+		t.Fatalf("Open() = %v, want nil under ZETTEL_FORBID_VENDOR_CALLS with an explicit binary", err)
 	}
 }
 

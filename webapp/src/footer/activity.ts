@@ -299,7 +299,7 @@ function vendorCauseLine(u: FooterStatusVendorFaultCause, deps: ActivityDeps, pa
 
 /**
  * The unreachable network, then the pending retry when one waits for it: a
- * failed turn agent-repl retries draws no failure in the feed, so this line is
+ * failed turn Zettel retries draws no failure in the feed, so this line is
  * where it is accounted for (owner ruling, 2026-11-15).
  */
 function networkFaultLine(u: FooterStatusNetworkFaultActivity, deps: ActivityDeps, path: string): DrawnLine {
@@ -698,7 +698,7 @@ function appendWaitingCounts(
  * THE NEXT ATTEMPT IS SHIPPED AS AN INSTANT and counts down here on the shared
  * ticker. The line is always a countdown (owner ruling, 2026-10-20): once the
  * instant passes with no newer attempt pushed, it holds at "next try in 0s"
- * rather than counting up how late the vendor is. Agent-repl's own retry
+ * rather than counting up how late the vendor is. Zettel's own retry
  * reads "retrying now" in its place from the moment it is made, and "waits
  * for the network" while it waits for the network fault to resolve.
  */
@@ -718,7 +718,7 @@ export function drawFooterStatusActivityRetrying(
   if (u.maxAttempt !== undefined) {
     line.appendChild(document.createTextNode(` of ${u.maxAttempt}`));
   }
-  // THE NEXT-ATTEMPT CLAUSE, as the daemon resolved it. Agent-repl's own retry
+  // THE NEXT-ATTEMPT CLAUSE, as the daemon resolved it. Zettel's own retry
   // being made says so, stated where the retry is made (owner ruling,
   // 2026-10-21); one waiting for the network says that instead, since it has
   // no instant to count down to. An unset clause is a vendor that stated no

@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"agentrepl/testrun/internal/gobuild"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/gobuild"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/roster"
 )
 
 // EVERY SHARED PROGRAM IS BUILT ONCE PER RUN. The daemon's integration suite
@@ -15,7 +15,7 @@ import (
 // each used to build its own copy. A run now builds each program ONCE into
 // its programs directory (one unit per program, under the program's own
 // suite), and every chunk that runs one waits for that unit and reads the
-// binary from AGENT_REPL_TEST_PROGRAMS (testenv.Program).
+// binary from ZETTEL_TEST_PROGRAMS (testenv.Program).
 
 // ProgramsDir is the run's programs directory.
 func (l Layout) ProgramsDir() string { return filepath.Join(l.Work, "programs") }

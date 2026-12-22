@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/suites"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/suites"
+	"zettel/testrun/roster"
 )
 
 type logLines struct{ info, errs []string }
@@ -22,13 +22,13 @@ func (l *logLines) Errorf(f string, a ...any) { l.errs = append(l.errs, fmt.Spri
 
 // fixture is a checkout holding a script suite, "harness" (one whole-suite
 // unit, its script bin/test-x.sh), and a Go suite, "lock" (the module lock/,
-// one tested package and a vet), in the module at modules/app/agent-repl.
+// one tested package and a vet), in the module at modules/app/zettel.
 type fixture struct {
 	d   Deps
 	log *logLines
 }
 
-const fixtureModule = "modules/app/agent-repl"
+const fixtureModule = "modules/app/zettel"
 
 func newFixture(t *testing.T) fixture {
 	t.Helper()

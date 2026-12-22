@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/account"
+	"zettel/internal/account"
 )
 
 // rootWithIdentity makes a config root whose identity file holds body.

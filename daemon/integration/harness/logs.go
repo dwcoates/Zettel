@@ -1,7 +1,6 @@
 package harness
 
 import (
-	"agentrepl/logging/sockethold"
 	"bufio"
 	"bytes"
 	"context"
@@ -19,12 +18,13 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zettel/logging/sockethold"
 
-	"agentrepl/logging"
-	workspacev1 "agentrepl/proto/workspace/v1"
-	"agentrepl/testrun/testenv"
+	"zettel/logging"
+	workspacev1 "zettel/proto/workspace/v1"
+	"zettel/testrun/testenv"
 
-	"agent-repld/integration/grantedclock"
+	"zettel/integration/grantedclock"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -46,11 +46,11 @@ type LogRecord struct {
 	// field and never only inside context, so a test that joins two runtimes'
 	// records on one session reads them here rather than out of Context,
 	// where dlog deliberately does not leave them.
-	WorkspaceDir       string `json:"workspace_dir"`
-	WorkspaceID        string `json:"workspace_id"`
-	AgentReplSessionID string `json:"agent_repl_session_id"`
-	ClaudeSessionID    string `json:"claude_session_id"`
-	RequestID          string `json:"request_id"`
+	WorkspaceDir    string `json:"workspace_dir"`
+	WorkspaceID     string `json:"workspace_id"`
+	ZettelSessionID string `json:"zettel_session_id"`
+	ClaudeSessionID string `json:"claude_session_id"`
+	RequestID       string `json:"request_id"`
 
 	// Raw is the line as written, for the assertions that care about shape.
 	Raw string `json:"-"`
@@ -438,7 +438,7 @@ func readLog(t testing.TB, path string) []LogRecord {
 // reader on a goroutine of its own (fault.go's record latch).
 //
 // A LOG'S WARNINGS ARE ITS RECORDS TOO. Every runtime writes its warn and
-// error records only to the log's warnings file (agentrepl/logging
+// error records only to the log's warnings file (zettel/logging
 // warnings.go), so a log is read whole as the log and that file together,
 // merged in timestamp order.
 func readLogRecords(t testing.TB, path string) ([]LogRecord, error) {
@@ -720,7 +720,7 @@ func (d *Daemon) assertNoUnexpectedWarnings() {
 }
 
 // WorkspaceLogTargets are the per-workspace daemon sinks minted under THIS
-// run's state root — `<state>/logs/agent-repl-<workspace>-daemon-*.log`, the
+// run's state root — `<state>/logs/zettel-<workspace>-daemon-*.log`, the
 // names dlog's createTarget gives them.
 //
 // THE SWEEP READS THEM RATHER THAN THE WORKSPACES' OWN daemon.log, and that is
@@ -732,7 +732,7 @@ func (d *Daemon) assertNoUnexpectedWarnings() {
 // state root owns the daemon's durable logs.
 func (d *Daemon) WorkspaceLogTargets() []string {
 	d.t.Helper()
-	pattern := filepath.Join(d.StateDir, "logs", "agent-repl-*-daemon-*.log")
+	pattern := filepath.Join(d.StateDir, "logs", "zettel-*-daemon-*.log")
 	matches, err := filepath.Glob(pattern)
 	if err != nil {
 		d.t.Fatalf("harness: glob %s: %v", pattern, err)

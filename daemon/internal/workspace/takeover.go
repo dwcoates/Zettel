@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"sync/atomic"
 
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/shimclient"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/rollout"
+	"zettel/internal/shimclient"
 )
 
 // A RUNNING SESSION MOVES FROM ONE SHIM TO THE NEXT (rollout, the carry). The

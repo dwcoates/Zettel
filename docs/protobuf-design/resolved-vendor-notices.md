@@ -1,6 +1,6 @@
 # Resolved vendor notices leave the feed
 
-The vendor writes its error notices as assistant prose. agent-repl draws each
+The vendor writes its error notices as assistant prose. Zettel draws each
 as a "vendor notice" card, but only notices of trouble waiting cures were
 ever retired, and only by another turn's service. The owner (2026-11-11)
 asked that every notice whose cause has been answered leaves the feed at

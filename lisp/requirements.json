@@ -1,5 +1,5 @@
 {
-  "system": "agent-repl-emacs",
+  "system": "zettel-workspace-emacs",
   "about": "What the Emacs layer (lisp/) needs on a machine beyond Emacs itself. lisp/spell.el reads the spell-dictionary entry for the dictionary's dir and name, so this file sits beside the code that reads it. bin/requirements.sh reads it through the root manifest's includes; see the Requirements section of AGENTS.md.",
   "requirements": [
     {

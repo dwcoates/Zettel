@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/sessionlock"
+	"zettel/internal/wsm"
 )
 
 // THE TAKEOVER RECOVERS WHAT NOTHING ADOPTED. A cold-started daemon's handover

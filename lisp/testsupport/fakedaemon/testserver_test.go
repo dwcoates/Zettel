@@ -9,8 +9,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
 	"connectrpc.com/connect"
+	"zettel/proto/zettel/v1/zettelv1connect"
 )
 
 // newTestServer starts the same handler main() serves, over HTTP/1.1, with
@@ -27,9 +27,9 @@ func newTestServer(t *testing.T) (*fakeServer, string) {
 }
 
 // newTestClient returns a JSON-codec client, the codec Emacs speaks.
-func newTestClient(t *testing.T, baseURL string) agentreplv1connect.AgentReplClient {
+func newTestClient(t *testing.T, baseURL string) zettelv1connect.ZettelClient {
 	t.Helper()
-	return agentreplv1connect.NewAgentReplClient(
+	return zettelv1connect.NewZettelClient(
 		httpTestClient(), baseURL, connect.WithProtoJSON())
 }
 
@@ -70,7 +70,7 @@ func controlGet(t *testing.T, baseURL, path string) (int, string) {
 func rawUnary(t *testing.T, baseURL, method, body string) (int, string) {
 	t.Helper()
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost,
-		baseURL+"/agentrepl.v1.AgentRepl/"+method, bytes.NewBufferString(body))
+		baseURL+"/zettel.v1.Zettel/"+method, bytes.NewBufferString(body))
 	if err != nil {
 		t.Fatalf("build request: %v", err)
 	}
@@ -94,6 +94,6 @@ func decodeCalls(t *testing.T, body string) []recordedCall {
 	return calls
 }
 
-// agentrepl1connectClient names the generated client interface without
+// zettel1connectClient names the generated client interface without
 // spelling the long package-qualified type at every call site.
-type agentreplv1connectClient = agentreplv1connect.AgentReplClient
+type zettelv1connectClient = zettelv1connect.ZettelClient

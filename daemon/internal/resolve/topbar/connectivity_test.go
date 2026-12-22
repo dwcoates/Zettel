@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/vocab"
-	"agent-repld/internal/wsm"
+	"zettel/internal/shimclient"
+	"zettel/internal/vocab"
+	"zettel/internal/wsm"
 )
 
 func TestAnUnobservedLinkIsNoSession(t *testing.T) {

@@ -8,14 +8,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/resolve/feed"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/resolve/feed"
 )
 
 // The feed's three rpcs. OpenFeed mints the watch token and answers the newest
@@ -87,13 +87,13 @@ func (s *server) resolveFeed(ctx context.Context, rpc string, viewer resolved, i
 // token's pin is what keeps a row from falling between the page and the stream.
 func (s *server) OpenFeed(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.OpenFeedRequest],
-) (*connect.Response[agentreplv1.OpenFeedResponse], error) {
+	req *connect.Request[zettelv1.OpenFeedRequest],
+) (*connect.Response[zettelv1.OpenFeedResponse], error) {
 	const rpc = "OpenFeed"
 	if err := validateOpenFeedRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.OpenFeedResponse{}
+	resp := &zettelv1.OpenFeedResponse{}
 	began := time.Now()
 	subject, r, err := s.resolveRef(ctx, rpc, req.Msg.GetWorkspace())
 	if err != nil {
@@ -126,7 +126,7 @@ func (s *server) OpenFeed(
 	if !watched.pageRoot() {
 		held = nil
 	}
-	var resumed *agentreplv1.OpenFeedResumed
+	var resumed *zettelv1.OpenFeedResumed
 	if req.Msg.Resume != nil {
 		resumed = resumePage(page, req.Msg.GetResume())
 	}
@@ -140,8 +140,8 @@ func (s *server) OpenFeed(
 			"root": target.Root, "owner": string(fs.Owner.Record.ID), "held": len(held.GetItems()),
 			"resumed": resumed != nil, "standing": len(resumed.GetStanding()),
 			"ms": time.Since(started).Milliseconds(), "resolve_ms": started.Sub(began).Milliseconds()})
-	resp.Result = &agentreplv1.OpenFeedResponse_Success{
-		Success: &agentreplv1.OpenFeedSuccess{Page: page, Watch: token, Held: held, Resumed: resumed},
+	resp.Result = &zettelv1.OpenFeedResponse_Success{
+		Success: &zettelv1.OpenFeedSuccess{Page: page, Watch: token, Held: held, Resumed: resumed},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -168,8 +168,8 @@ func (s *server) tokenTargetFor(token string) (tokenTarget, bool) {
 // order, ending only when the client cancels.
 func (s *server) WatchFeed(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchFeedRequest],
-	out *connect.ServerStream[agentreplv1.WatchFeedResponse],
+	req *connect.Request[zettelv1.WatchFeedRequest],
+	out *connect.ServerStream[zettelv1.WatchFeedResponse],
 ) error {
 	return s.watchFeed(ctx, req.Msg, out)
 }
@@ -178,8 +178,8 @@ func (s *server) WatchFeed(
 // rpc's own stream, or one page's mux.
 func (s *server) watchFeed(
 	ctx context.Context,
-	msg *agentreplv1.WatchFeedRequest,
-	out streamSink[agentreplv1.WatchFeedResponse],
+	msg *zettelv1.WatchFeedRequest,
+	out streamSink[zettelv1.WatchFeedResponse],
 ) error {
 	tailGone := logsite.Msg("the feed tail's client went away")
 	const rpc = "WatchFeed"
@@ -310,7 +310,7 @@ func (s *server) watchFeed(
 				ack()
 				continue
 			}
-			if err := out.Send(&agentreplv1.WatchFeedResponse{Selection: sel.selection}); err != nil {
+			if err := out.Send(&zettelv1.WatchFeedResponse{Selection: sel.selection}); err != nil {
 				log.Log(dlog.LevelDebug, rpc, tailGone, dlog.Context{"cause": err.Error()})
 				return nil
 			}
@@ -327,7 +327,7 @@ func (s *server) watchFeed(
 				ack()
 				continue
 			}
-			if err := out.Send(&agentreplv1.WatchFeedResponse{FeedTextScale: sc}); err != nil {
+			if err := out.Send(&zettelv1.WatchFeedResponse{FeedTextScale: sc}); err != nil {
 				log.Log(dlog.LevelDebug, rpc, tailGone, dlog.Context{"cause": err.Error()})
 				return nil
 			}
@@ -344,7 +344,7 @@ func (s *server) watchFeed(
 				ack()
 				continue
 			}
-			if err := out.Send(&agentreplv1.WatchFeedResponse{ImageOverlay: overlay}); err != nil {
+			if err := out.Send(&zettelv1.WatchFeedResponse{ImageOverlay: overlay}); err != nil {
 				log.Log(dlog.LevelDebug, rpc, tailGone, dlog.Context{"cause": err.Error()})
 				return nil
 			}
@@ -361,7 +361,7 @@ func (s *server) watchFeed(
 				ack()
 				continue
 			}
-			if err := out.Send(&agentreplv1.WatchFeedResponse{ComposerEntry: entry}); err != nil {
+			if err := out.Send(&zettelv1.WatchFeedResponse{ComposerEntry: entry}); err != nil {
 				log.Log(dlog.LevelDebug, rpc, tailGone, dlog.Context{"cause": err.Error()})
 				return nil
 			}
@@ -378,7 +378,7 @@ func (s *server) watchFeed(
 				ack()
 				continue
 			}
-			if err := out.Send(&agentreplv1.WatchFeedResponse{ResponseQuestion: question}); err != nil {
+			if err := out.Send(&zettelv1.WatchFeedResponse{ResponseQuestion: question}); err != nil {
 				log.Log(dlog.LevelDebug, rpc, tailGone, dlog.Context{"cause": err.Error()})
 				return nil
 			}
@@ -395,7 +395,7 @@ func (s *server) watchFeed(
 				ack()
 				continue
 			}
-			if err := out.Send(&agentreplv1.WatchFeedResponse{ResponseHighlight: highlight}); err != nil {
+			if err := out.Send(&zettelv1.WatchFeedResponse{ResponseHighlight: highlight}); err != nil {
 				log.Log(dlog.LevelDebug, rpc, tailGone, dlog.Context{"cause": err.Error()})
 				return nil
 			}
@@ -408,13 +408,13 @@ func (s *server) watchFeed(
 // `older_than` the page of rows sorting before the reader's oldest held row.
 func (s *server) GetFeedPage(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.GetFeedPageRequest],
-) (*connect.Response[agentreplv1.GetFeedPageResponse], error) {
+	req *connect.Request[zettelv1.GetFeedPageRequest],
+) (*connect.Response[zettelv1.GetFeedPageResponse], error) {
 	const rpc = "GetFeedPage"
 	if err := validateGetFeedPageRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.GetFeedPageResponse{}
+	resp := &zettelv1.GetFeedPageResponse{}
 	subject, r, err := s.resolveRef(ctx, rpc, req.Msg.GetWorkspace())
 	if err != nil {
 		return nil, failResolution(s.log, rpc, err)
@@ -444,19 +444,19 @@ func (s *server) GetFeedPage(
 	}
 	subject.Log.Debug("daemon.server.get_feed_page", "answered a history page",
 		dlog.Context{"rows": len(page.GetSuccess().GetRows())})
-	resp.Result = &agentreplv1.GetFeedPageResponse_Success{Success: page}
+	resp.Result = &zettelv1.GetFeedPageResponse_Success{Success: page}
 	return connect.NewResponse(resp), nil
 }
 
 // feedFrame is one publication of the feed resolver as the WatchFeed frame that
 // carries it: a row frame, or a held-section frame. False is a publication
 // carrying neither, which is not sent.
-func feedFrame(pub feed.Publication) (*agentreplv1.WatchFeedResponse, bool) {
+func feedFrame(pub feed.Publication) (*zettelv1.WatchFeedResponse, bool) {
 	switch {
 	case pub.Row != nil:
-		return &agentreplv1.WatchFeedResponse{Row: pub.Row}, true
+		return &zettelv1.WatchFeedResponse{Row: pub.Row}, true
 	case pub.Held != nil:
-		return &agentreplv1.WatchFeedResponse{Held: pub.Held}, true
+		return &zettelv1.WatchFeedResponse{Held: pub.Held}, true
 	}
 	return nil, false
 }

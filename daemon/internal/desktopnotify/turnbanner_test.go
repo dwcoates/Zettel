@@ -4,11 +4,11 @@ import (
 	"context"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/resolve/ladder"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/feed"
+	"zettel/internal/resolve/ladder"
+	"zettel/internal/wsm"
 )
 
 // fakeEndings answers one filed ending per turn.

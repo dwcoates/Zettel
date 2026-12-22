@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // childrenFoldedOf reads whether workspace ID's children are folded.

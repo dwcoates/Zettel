@@ -6,7 +6,7 @@ import (
 	"errors"
 	"sync"
 
-	"agentrepl/shim-store/internal/logging"
+	"zettel/shim-store/internal/logging"
 )
 
 // THE STORE IS THE SINGLE WRITER PROCESS, SO ITS WRITES ARE SERIALIZED IN

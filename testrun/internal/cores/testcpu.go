@@ -1,6 +1,6 @@
 package cores
 
-import "agentrepl/testrun/internal/proctable"
+import "zettel/testrun/internal/proctable"
 
 // THE TESTS' OWN CPU (owner ruling, 2026-11-13: the cap is the tests' share,
 // so the rest of the host's load must not eat it). Every process a test

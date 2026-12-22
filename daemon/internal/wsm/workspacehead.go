@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"strings"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/sqlrows"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/sqlrows"
+	workspacev1 "zettel/proto/workspace/v1"
 )
 
 // WorkspaceHead is the part of a workspace's row a request is resolved by:

@@ -1720,7 +1720,7 @@ const result = (stamp: Record<string, unknown> = {}): SdkMessage =>
   ({ ...other("result", "result-uuid", "success"), ...stamp });
 
 /** A subagent's frame inside whatever turn is running: never stamped. */
-const subagentReply = (parent = "toolu_spawn", opens: readonly string[] = []): SdkMessage =>
+const subzettely = (parent = "toolu_spawn", opens: readonly string[] = []): SdkMessage =>
   ({
     ...assistant("subagent-uuid"),
     parent_tool_use_id: parent,
@@ -1888,7 +1888,7 @@ describe("the keep-alive turn scope", () => {
     scope.attribute(spawningReply(stampedWith(KEEPALIVE_SEND)));
 
     // Act
-    const tagged = scope.attribute(subagentReply());
+    const tagged = scope.attribute(subzettely());
 
     // Assert
     expect(tagged.keepalive).toBe(true);
@@ -1901,7 +1901,7 @@ describe("the keep-alive turn scope", () => {
     scope.attribute(reply(stampedWith(KEEPALIVE_SEND)));
 
     // Act
-    const tagged = scope.attribute(subagentReply());
+    const tagged = scope.attribute(subzettely());
 
     // Assert
     expect(tagged.keepalive).toBe(false);
@@ -1911,10 +1911,10 @@ describe("the keep-alive turn scope", () => {
     // Arrange
     const scope = pendingScope();
     scope.attribute(spawningReply(stampedWith(KEEPALIVE_SEND)));
-    scope.attribute(subagentReply("toolu_spawn", ["toolu_nested"]));
+    scope.attribute(subzettely("toolu_spawn", ["toolu_nested"]));
 
     // Act
-    const tagged = scope.attribute(subagentReply("toolu_nested"));
+    const tagged = scope.attribute(subzettely("toolu_nested"));
 
     // Assert
     expect(tagged.keepalive).toBe(true);
@@ -2020,7 +2020,7 @@ describe("the keep-alive turn scope", () => {
     const scope = pendingScope();
 
     // Act
-    const tagged = scope.attribute({ ...subagentReply(), ...stampedWith(KEEPALIVE_SEND) });
+    const tagged = scope.attribute({ ...subzettely(), ...stampedWith(KEEPALIVE_SEND) });
 
     // Assert
     expect(tagged.keepalive).toBe(false);

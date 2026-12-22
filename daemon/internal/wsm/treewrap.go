@@ -5,11 +5,11 @@ import (
 	"database/sql"
 	"fmt"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // THE COLUMN WIDTH A WORKSPACE'S NUMBERED RESPONSE TREES WRAP TO
-// (agentrepl.v1.UpdateTreeWrapColumns). The webapp wraps each tree to the
+// (zettel.v1.UpdateTreeWrapColumns). The webapp wraps each tree to the
 // smaller of the bubble's measured room and this width, so a workspace
 // remote-controlled from a phone can have trees drawn for the phone's narrow
 // view. UNSET is the default and means the bubble's own measured width.

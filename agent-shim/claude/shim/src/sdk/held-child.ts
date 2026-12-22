@@ -38,13 +38,13 @@ import { bindLog } from "../log.js";
 const LOGGER = bindLog("shim.sdk.held-child", { component: "shim-held-child", operation: "shim.sdk.held-child" });
 
 /** Names the holder binary, for a suite or a world that builds its own. */
-export const HOLDER_BIN_ENV = "AGENT_REPL_VENDOR_HOLDER_BIN";
+export const HOLDER_BIN_ENV = "ZETTEL_VENDOR_HOLDER_BIN";
 
 /** The `vendor-holder` binary: the override, or where `bin/build-frontend.sh vendor-holder` installs it. */
 export function holderBinaryPath(): string {
   const override = process.env[HOLDER_BIN_ENV];
   if (override !== undefined && override !== "") return override;
-  return path.join(os.homedir(), ".cache", "agent-repl", "bin", "vendor-holder");
+  return path.join(os.homedir(), ".cache", "zettel", "bin", "vendor-holder");
 }
 
 /**
@@ -106,7 +106,7 @@ export const LEFTOVER_EXIT_BOUND_MS = 14_000;
 const LEFTOVER_POLL_MS = 50;
 
 /** The `type` of the one line this shim, never the vendor, writes to the SDK. */
-export const BARRIER_TYPE = "agent_repl_barrier";
+export const BARRIER_TYPE = "zettel_barrier";
 
 /** Which barrier MESSAGE is, or absence when the vendor said it. */
 export function barrierToken(message: unknown): string | undefined {

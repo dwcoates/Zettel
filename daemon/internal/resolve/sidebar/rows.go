@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"time"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/nameprefix"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/nameprefix"
+	"zettel/internal/shimclient"
+	"zettel/internal/wsm"
 )
 
 // rowContext is everything a row needs that is not the workspace record

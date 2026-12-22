@@ -9,21 +9,21 @@ import (
 	"sync"
 	"time"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gnsurl"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/resolve/viewbind"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/textline"
-	"agent-repld/internal/tokenusage"
-	"agent-repld/internal/vocab"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/gnsurl"
+	"zettel/internal/ids"
+	"zettel/internal/publish"
+	"zettel/internal/resolve/viewbind"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/textline"
+	"zettel/internal/tokenusage"
+	"zettel/internal/vocab"
+	"zettel/internal/wsm"
 )
 
 // resolver is the topbar resolver. One instance serves every workspace; each
@@ -41,10 +41,10 @@ type resolver struct {
 	topics     map[ids.WorkspaceID]*publish.Topic[*frontendv1.TopbarView]
 	// persistentWifi is the machine's persistent-wifi standing, which every
 	// strip draws alike; nil before the controller's first read.
-	persistentWifi *agentreplv1.PersistentWifiState
-	// agentReplSession is agent-repl's session, which every strip's
+	persistentWifi *zettelv1.PersistentWifiState
+	// zettelSession is Zettel's session, which every strip's
 	// connectivity indicator carries; nil before any session began.
-	agentReplSession *frontendv1.TopbarAgentReplSession
+	zettelSession *frontendv1.TopbarZettelSession
 	// signInRequests is the standing sign-in request of each account root
 	// that must sign in again, by root (RequestSignIn), under mu; signInSeq
 	// mints each request's id.
@@ -298,8 +298,8 @@ func (r *resolver) render(ws ids.WorkspaceID, s *wsState) (*frontendv1.TopbarVie
 		return nil, err
 	}
 	// THE SESSION RIDES THE INDICATOR, whatever the link state: it is
-	// agent-repl's, not the workspace's, and it is ABSENT until one began.
-	connectivity.Session = r.agentReplSession
+	// Zettel's, not the workspace's, and it is ABSENT until one began.
+	connectivity.Session = r.zettelSession
 	if !s.ready() {
 		return nil, nil
 	}
@@ -331,7 +331,7 @@ func (r *resolver) render(ws ids.WorkspaceID, s *wsState) (*frontendv1.TopbarVie
 // none exists.
 //
 // THE TITLE IS THE SUMMARY AND NOTHING ELSE (owner ruling, 2026-10-17). The
-// summary the workspace's own agent set (agentrepl.v1.SetWorkspaceSummary)
+// summary the workspace's own agent set (zettel.v1.SetWorkspaceSummary)
 // comes first; the vendor's own ai-title stands in while none stands. The
 // workspace's name and its
 // branch are never composed into it, as a suffix or as a stand-in: the name is

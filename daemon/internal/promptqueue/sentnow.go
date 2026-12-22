@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // A "SEND NOW" THAT CANNOT GO AT ONCE WAITS, AND SAYS WHAT IT WAITS FOR
@@ -28,11 +28,11 @@ import (
 // reads it with the hold.
 
 // ReleaseRefusal is why a release was refused: the
-// agentrepl.v1.UpdateHeldPromptReleaseRefused arm, by its proto name.
+// zettel.v1.UpdateHeldPromptReleaseRefused arm, by its proto name.
 type ReleaseRefusal string
 
 // The causes a release is refused for, one per
-// agentrepl.v1.UpdateHeldPromptReleaseRefused arm.
+// zettel.v1.UpdateHeldPromptReleaseRefused arm.
 const (
 	// RefusedBeingEdited: the prompt is open in the editor's input, and
 	// sending it would discard the edit.

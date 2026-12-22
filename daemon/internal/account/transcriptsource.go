@@ -14,7 +14,7 @@ import (
 )
 
 // A TRANSCRIPT FILE IS A FORK SOURCE OF ITS OWN
-// (agentrepl.v1.WorkspaceContextOriginTranscript): the conversation a
+// (zettel.v1.WorkspaceContextOriginTranscript): the conversation a
 // workspace held outlives the workspace's records, and a create forks it by
 // path. Everything the fork needs is read from the file and its place on disk,
 // never asked of the caller a second time: the account root, the project and

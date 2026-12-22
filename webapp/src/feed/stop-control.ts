@@ -33,7 +33,7 @@ import {
   InterruptResponseSchema,
   type InterruptRequest,
   type InterruptResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_interrupt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
 import type { FeedId } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { interruptErrorSentence, logInterruptRefusal, type InterruptErrorKind } from "../interrupt-error.js";

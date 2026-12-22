@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/proctable"
+	"zettel/testrun/internal/proctable"
 )
 
 // fakeExit is an ExitWatch the test ends: exit closes Exited, as the

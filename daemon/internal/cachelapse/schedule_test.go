@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/bringup"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/internal/bringup"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/shimclient"
+	"zettel/internal/wsm"
 )
 
 // parkedSession is a session stood down while idle: the one park.

@@ -17,7 +17,7 @@ taken must be persisted and managed by the daemon, not held in Emacs's memory.
   stream), and Emacs (completion-order.el, host.el, the wire codec, rpc.el).
   The webapp and the shim are untouched.
 - Non-additive change: Emacs's in-memory selection table
-  (`agent-repl--completion-order-selected`) is removed.
+  (`zettel-workspace--completion-order-selected`) is removed.
 
 ## Landed changes
 

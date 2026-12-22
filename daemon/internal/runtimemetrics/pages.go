@@ -6,12 +6,12 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/pageheld"
-	"agent-repld/internal/sessionwhy"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/pageheld"
+	"zettel/internal/sessionwhy"
 
-	"agentrepl/logging/causelog"
+	"zettel/logging/causelog"
 )
 
 // The page series: which pages Emacs's web views hold now (the page views
@@ -23,14 +23,14 @@ const (
 	// PagesLoadedName is how many pages Emacs's web views hold now, by the
 	// reason each was loaded and its workspace's session state: the page views
 	// whose streams stand, each labelled with Emacs's reason or `unreported`.
-	PagesLoadedName = "agentrepl_pages_loaded"
+	PagesLoadedName = "zettel_pages_loaded"
 	// PageLoadsName counts every page load Emacs reported, by reason.
-	PageLoadsName = "agentrepl_page_loads_total"
+	PageLoadsName = "zettel_page_loads_total"
 	// PageUnloadsName counts every page unload Emacs reported, by reason.
-	PageUnloadsName = "agentrepl_page_unloads_total"
+	PageUnloadsName = "zettel_page_unloads_total"
 )
 
-// The session states a loaded page's workspace is in (agentrepl_pages_loaded
+// The session states a loaded page's workspace is in (zettel_pages_loaded
 // {session}).
 const (
 	// PageSessionWorking: a turn or detached work runs in its session.
@@ -38,7 +38,7 @@ const (
 	// PageSessionKeepalive: its session is up for a keep-alive.
 	PageSessionKeepalive = "keepalive"
 	// PageSessionIdle: its session is up for any other reason
-	// (agentrepl_sessions_up says which).
+	// (zettel_sessions_up says which).
 	PageSessionIdle = "idle"
 	// PageSessionParked: no shim is up, and its session record stands.
 	PageSessionParked = "parked"
@@ -100,7 +100,7 @@ func (s *Surface) CountPageUnload(reason pageheld.UnloadReason) {
 // turn, and the scrape ran past its bound (pageSessionsReadBound).
 type SessionsRecorded func(ctx context.Context) (map[ids.WorkspaceID]bool, error)
 
-// pagesCollector serves agentrepl_pages_loaded from the held-page table and
+// pagesCollector serves zettel_pages_loaded from the held-page table and
 // the sessions census at scrape.
 type pagesCollector struct {
 	pages    *pageheld.Table
@@ -133,7 +133,7 @@ func (c *pagesCollector) Collect(ch chan<- prometheus.Metric) {
 		counts[key{string(reason), state}]++
 	})
 	c.causes.Note("page_sessions", readErr, func(cause string) {
-		c.log.Error(Operation, "the loaded pages' session records could not be read; the pages whose workspace holds no shim are omitted from agentrepl_pages_loaded until they read", dlog.Context{"step": "page_sessions", "pages_omitted": len(unheld), "error": cause})
+		c.log.Error(Operation, "the loaded pages' session records could not be read; the pages whose workspace holds no shim are omitted from zettel_pages_loaded until they read", dlog.Context{"step": "page_sessions", "pages_omitted": len(unheld), "error": cause})
 	}, func() {
 		c.log.Info(Operation, "every loaded page's session reads again", dlog.Context{"step": "page_sessions"})
 	})

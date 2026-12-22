@@ -4,10 +4,10 @@ import (
 	"context"
 	"database/sql"
 
-	"agent-repld/internal/promptorigin"
+	"zettel/internal/promptorigin"
 )
 
-// THE WORKSPACE WHOSE AGENT SENT A PROMPT (agentrepl.v1
+// THE WORKSPACE WHOSE AGENT SENT A PROMPT (zettel.v1
 // SubmitPromptRequest.sent_by) is recorded with the prompt while it is held
 // and on the turn it runs as, so the recipient's feed heads the prompt with
 // the sender live and on every replay. It is a DAEMON fact: workspaces are the

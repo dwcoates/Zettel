@@ -7,12 +7,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ids"
+	"zettel/internal/workspace"
+	"zettel/internal/wsm"
 )
 
 // foldRequester names who asked for a fold: RPC, and the request id the
@@ -25,20 +25,20 @@ func foldRequester(rpc string, header http.Header) workspace.FoldRequester {
 // section's or a space's fold, or the band sections' heights — which the roster push carries to every page. A change to what the view already holds is success.
 func (s *server) UpdateSidebarView(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateSidebarViewRequest],
-) (*connect.Response[agentreplv1.UpdateSidebarViewResponse], error) {
+	req *connect.Request[zettelv1.UpdateSidebarViewRequest],
+) (*connect.Response[zettelv1.UpdateSidebarViewResponse], error) {
 	const rpc = "UpdateSidebarView"
 	if err := validateUpdateSidebarViewRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.UpdateSidebarViewResponse{}
+	resp := &zettelv1.UpdateSidebarViewResponse{}
 	var err error
 	switch change := req.Msg.GetChange().(type) {
-	case *agentreplv1.UpdateSidebarViewRequest_FoldSection:
+	case *zettelv1.UpdateSidebarViewRequest_FoldSection:
 		err = s.foldSection(ctx, change.FoldSection, foldRequester(rpc, req.Header()))
-	case *agentreplv1.UpdateSidebarViewRequest_SizeSections:
+	case *zettelv1.UpdateSidebarViewRequest_SizeSections:
 		err = s.deps.Verbs.SizeSections(ctx, sectionHeightChanges(change.SizeSections))
-	case *agentreplv1.UpdateSidebarViewRequest_ShowSection:
+	case *zettelv1.UpdateSidebarViewRequest_ShowSection:
 		err = s.deps.Verbs.ShowSection(ctx, shownSection(change.ShowSection.GetSection()))
 	default:
 		// validateUpdateSidebarViewRequest refuses an unset arm, and every arm
@@ -49,7 +49,7 @@ func (s *server) UpdateSidebarView(
 	if err != nil {
 		return answer(resp, s.answerRefusal(s.log, rpc, resp, err, nil))
 	}
-	resp.Result = &agentreplv1.UpdateSidebarViewResponse_Success{Success: &agentreplv1.UpdateSidebarViewSuccess{}}
+	resp.Result = &zettelv1.UpdateSidebarViewResponse_Success{Success: &zettelv1.UpdateSidebarViewSuccess{}}
 	return connect.NewResponse(resp), nil
 }
 
@@ -57,18 +57,18 @@ func (s *server) UpdateSidebarView(
 // as err for the caller to map; nothing is answered before it.
 func (s *server) foldSection(
 	ctx context.Context,
-	fold *agentreplv1.SidebarViewFoldSection,
+	fold *zettelv1.SidebarViewFoldSection,
 	requester workspace.FoldRequester,
 ) error {
 	folded := fold.GetCollapse() != nil
 	switch section := fold.GetSection().(type) {
-	case *agentreplv1.SidebarViewFoldSection_RecentlyMerged:
+	case *zettelv1.SidebarViewFoldSection_RecentlyMerged:
 		return s.deps.Verbs.FoldMergedSection(ctx, folded)
-	case *agentreplv1.SidebarViewFoldSection_Backlog:
+	case *zettelv1.SidebarViewFoldSection_Backlog:
 		return s.deps.Verbs.FoldBacklog(ctx, folded)
-	case *agentreplv1.SidebarViewFoldSection_Open:
+	case *zettelv1.SidebarViewFoldSection_Open:
 		return s.deps.Verbs.FoldOpenSection(ctx, folded)
-	case *agentreplv1.SidebarViewFoldSection_Space:
+	case *zettelv1.SidebarViewFoldSection_Space:
 		return s.deps.Verbs.FoldSpace(ctx, ids.WorkspaceID(section.Space.GetId()), folded, requester)
 	default:
 		panic(fmt.Sprintf("UpdateSidebarView: section arm %T passed validation that no case handles", section))
@@ -77,7 +77,7 @@ func (s *server) foldSection(
 
 // sectionHeightChanges maps a validated SidebarViewSizeSections onto the
 // heights the store records, one per section it names.
-func sectionHeightChanges(size *agentreplv1.SidebarViewSizeSections) []wsm.SectionHeightChange {
+func sectionHeightChanges(size *zettelv1.SidebarViewSizeSections) []wsm.SectionHeightChange {
 	changes := make([]wsm.SectionHeightChange, 0, len(size.GetSizes()))
 	for _, entry := range size.GetSizes() {
 		changes = append(changes, wsm.SectionHeightChange{Section: bandSection(entry), Height: sectionHeight(entry)})
@@ -86,11 +86,11 @@ func sectionHeightChanges(size *agentreplv1.SidebarViewSizeSections) []wsm.Secti
 }
 
 // bandSection is the band section ENTRY names.
-func bandSection(entry *agentreplv1.SidebarViewSectionSize) wsm.BandSection {
+func bandSection(entry *zettelv1.SidebarViewSectionSize) wsm.BandSection {
 	switch section := entry.GetSection().(type) {
-	case *agentreplv1.SidebarViewSectionSize_RecentlyMerged:
+	case *zettelv1.SidebarViewSectionSize_RecentlyMerged:
 		return wsm.BandMerged
-	case *agentreplv1.SidebarViewSectionSize_Backlog:
+	case *zettelv1.SidebarViewSectionSize_Backlog:
 		return wsm.BandBacklog
 	default:
 		panic(fmt.Sprintf("UpdateSidebarView: size section arm %T passed validation that no case handles", section))
@@ -98,11 +98,11 @@ func bandSection(entry *agentreplv1.SidebarViewSectionSize) wsm.BandSection {
 }
 
 // sectionHeight is the height ENTRY asks for.
-func sectionHeight(entry *agentreplv1.SidebarViewSectionSize) wsm.SectionHeight {
+func sectionHeight(entry *zettelv1.SidebarViewSectionSize) wsm.SectionHeight {
 	switch height := entry.GetHeight().(type) {
-	case *agentreplv1.SidebarViewSectionSize_Fitted:
+	case *zettelv1.SidebarViewSectionSize_Fitted:
 		return wsm.FittedHeight()
-	case *agentreplv1.SidebarViewSectionSize_Lines:
+	case *zettelv1.SidebarViewSectionSize_Lines:
 		return wsm.SizedHeight(height.Lines.GetLines())
 	default:
 		panic(fmt.Sprintf("UpdateSidebarView: size height arm %T passed validation that no case handles", height))

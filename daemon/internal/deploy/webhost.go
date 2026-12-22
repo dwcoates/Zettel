@@ -3,10 +3,10 @@ package deploy
 import (
 	"sync"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/buildid"
-	"agent-repld/internal/dlog"
+	"zettel/internal/buildid"
+	"zettel/internal/dlog"
 )
 
 // THE WEB VIEW HOST IS RELOADED ONTO THE INSTALLED WEBAPP ON THE EDGES THAT
@@ -39,7 +39,7 @@ type webhostReload struct {
 }
 
 // InstalledWebapp answers the installed webapp's build, the one a page's
-// attach states (agentrepl.v1.PageAttached.webapp_build).
+// attach states (zettel.v1.PageAttached.webapp_build).
 func (d *Deployer) InstalledWebapp() (string, error) {
 	return buildid.Webapp(d.deps.Live.WebappDist())
 }
@@ -49,7 +49,7 @@ func (d *Deployer) InstalledWebapp() (string, error) {
 // streams took it. A reload is pushed ONCE per installed build.
 //
 // A HOST STILL STALE AFTER THE PUSH IS JUDGED BY ITS RELOAD GENERATION
-// (agentrepl.v1.WebhostPage.reload_generation). A host's two documents attach
+// (zettel.v1.WebhostPage.reload_generation). A host's two documents attach
 // together, often in the same millisecond, so the second can attach on the
 // old build after the first one's attach pushed the reload: it has not
 // reloaded yet, which is DEBUG. A stale host above the generation the reload
@@ -64,7 +64,7 @@ func (d *Deployer) ReconcileWebhost(edge string) int {
 			dlog.WithCause(dlog.Context{"edge": edge}, err))
 		return 0
 	}
-	var stale []*agentreplv1.WebhostPage
+	var stale []*zettelv1.WebhostPage
 	for _, page := range d.deps.Clients.WebhostPages() {
 		if page.GetWebappBuild() != installed {
 			stale = append(stale, page)
@@ -97,7 +97,7 @@ func (d *Deployer) ReconcileWebhost(edge string) int {
 // pushed: at ERROR one that reloaded past the pushed generation and so
 // ignored it, when a host's attach is the edge, and at DEBUG every other.
 // The caller holds d.webhost.mu.
-func (d *Deployer) judgeStaleWebhosts(edge string, stale []*agentreplv1.WebhostPage, fields dlog.Context) {
+func (d *Deployer) judgeStaleWebhosts(edge string, stale []*zettelv1.WebhostPage, fields dlog.Context) {
 	pushedFor := d.webhost.pushedFor
 	for _, page := range stale {
 		at := dlog.Merge(fields, dlog.Context{
@@ -119,7 +119,7 @@ func (d *Deployer) judgeStaleWebhosts(edge string, stale []*agentreplv1.WebhostP
 
 // highestGeneration answers the highest reload generation PAGES state, nil
 // when none states one.
-func highestGeneration(pages []*agentreplv1.WebhostPage) *uint32 {
+func highestGeneration(pages []*zettelv1.WebhostPage) *uint32 {
 	var highest *uint32
 	for _, page := range pages {
 		if g := page.ReloadGeneration; g != nil && (highest == nil || *g > *highest) {

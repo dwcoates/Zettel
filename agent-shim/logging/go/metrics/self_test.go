@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/logging/buildreport"
+	"zettel/logging/buildreport"
 
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -28,7 +28,7 @@ func TestOpenRunningRegistersExtraCollectorsAndDoesNotAdvertise(t *testing.T) {
 	// Arrange
 	root := t.TempDir()
 	sink := &errSink{}
-	extra := extraCollector{desc: prometheus.NewDesc("agentrepl_test_extra", "extra", nil, nil)}
+	extra := extraCollector{desc: prometheus.NewDesc("zettel_test_extra", "extra", nil, nil)}
 
 	// Act
 	s, err := openRunning(ProgramDaemon, root, sink.record, fixedSelf("abc"), extra)
@@ -39,7 +39,7 @@ func TestOpenRunningRegistersExtraCollectorsAndDoesNotAdvertise(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = s.Close() })
 	_, body := get(t, "http://"+s.Addr()+Path)
-	if !strings.Contains(body, "agentrepl_test_extra 7") || !strings.Contains(body, `program="daemon"`) {
+	if !strings.Contains(body, "zettel_test_extra 7") || !strings.Contains(body, `program="daemon"`) {
 		t.Fatalf("scrape lacks the extra collector or the build info:\n%s", body)
 	}
 	if _, statErr := os.Stat(TargetPath(root, ProgramDaemon)); !os.IsNotExist(statErr) {
@@ -52,7 +52,7 @@ func TestOpenRunningRegistersExtraCollectorsAndDoesNotAdvertise(t *testing.T) {
 
 func TestOpenRunningRefusesADuplicateCollector(t *testing.T) {
 	// Arrange
-	desc := prometheus.NewDesc("agentrepl_test_extra", "extra", nil, nil)
+	desc := prometheus.NewDesc("zettel_test_extra", "extra", nil, nil)
 
 	// Act
 	s, err := openRunning(ProgramDaemon, t.TempDir(), (&errSink{}).record, fixedSelf("abc"), extraCollector{desc}, extraCollector{desc})
@@ -123,7 +123,7 @@ func TestOpenSelf(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = s.Close() })
 			status, body := get(t, "http://"+s.Addr()+Path)
-			if status != 200 || !strings.Contains(body, `agentrepl_build_info{build="abc",program="store"} 1`) {
+			if status != 200 || !strings.Contains(body, `zettel_build_info{build="abc",program="store"} 1`) {
 				t.Fatalf("scrape = %d:\n%s", status, body)
 			}
 			if _, err := os.Stat(TargetPath(root, ProgramStore)); err != nil {

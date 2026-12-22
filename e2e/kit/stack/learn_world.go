@@ -15,10 +15,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	learnv1 "agentrepl/proto/learn/v1"
-	"agentrepl/proto/learn/v1/learnv1connect"
+	learnv1 "zettel/proto/learn/v1"
+	"zettel/proto/learn/v1/learnv1connect"
 
-	"agent-repld/integration/grantedclock"
+	"zettel/integration/grantedclock"
 )
 
 var learnProgram = &ProgramOnce{Name: "learn", Build: func() (string, error) {
@@ -52,7 +52,7 @@ func startLearn(t testing.TB, socket, dbPath, logPath, lockDir string) *Learn {
 	t.Helper()
 	bin := requireLearnBinary(t)
 	if lockDir == "" {
-		t.Fatal("e2e: learn needs the world's lock dir; an empty one would write its build report over the owner's own in ~/.cache/agent-repl/run")
+		t.Fatal("e2e: learn needs the world's lock dir; an empty one would write its build report over the owner's own in ~/.cache/zettel/run")
 	}
 	cmd := startService(t, "learn", "start", bin, []string{"--socket", socket, "--db", dbPath, "--log", logPath}, lockDir)
 	z := &Learn{

@@ -19,10 +19,10 @@ view Emacs shows that holds every workspace page as an iframe.
 
 ## Landed changes
 
-### `agentrepl.v1.ClientLogRequest.source` (2026-10-13)
+### `zettel.v1.ClientLogRequest.source` (2026-10-13)
 
 - WHAT: the request's `workspace` field moved into a `source` oneof, beside a
-  new `webhost` arm (`agentrepl.v1.ClientLogWebhost`, empty). The field number
+  new `webhost` arm (`zettel.v1.ClientLogWebhost`, empty). The field number
   of `workspace` is unchanged, so the wire is compatible with every existing
   sender.
 - WHY: the webhost draws the sidebar and must log like any page, but it owns

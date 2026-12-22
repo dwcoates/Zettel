@@ -3,8 +3,8 @@ package cover
 import (
 	"testing"
 
-	"agentrepl/testrun/internal/command"
-	"agentrepl/testrun/internal/command/commandtest"
+	"zettel/testrun/internal/command"
+	"zettel/testrun/internal/command/commandtest"
 )
 
 func TestEveryHangingReportCommandFailsAtItsBound(t *testing.T) {

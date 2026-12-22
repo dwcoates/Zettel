@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/resolve/footer"
+	"zettel/internal/dlog"
+	"zettel/internal/lifecycleconfig"
+	"zettel/internal/resolve/footer"
 )
 
 // This file is a deploy's CONCURRENT STAGES (repoconfig.v1.LifecycleConfig

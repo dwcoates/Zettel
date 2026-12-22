@@ -11,16 +11,16 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/classifier"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/startslots"
-	"agent-repld/internal/wsm"
+	"zettel/internal/bounce"
+	"zettel/internal/classifier"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/shimlife"
+	"zettel/internal/startslots"
+	"zettel/internal/wsm"
 )
 
 // gate is a bounce action a test drives: it reports that it STARTED, then

@@ -9,11 +9,11 @@ import (
 	"sync"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/proto/store/v1/storev1connect"
-	"agentrepl/shim-store/internal/db"
-	"agentrepl/shim-store/internal/logging"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
+	"zettel/proto/store/v1/storev1connect"
+	"zettel/shim-store/internal/db"
+	"zettel/shim-store/internal/logging"
 
 	"connectrpc.com/connect"
 	"golang.org/x/net/http2"
@@ -22,7 +22,7 @@ import (
 
 // RequestIDHeader carries a caller's correlation id. When present it is logged
 // as `request_id` on every record the request produces.
-const RequestIDHeader = "X-Agent-Repl-Request-Id"
+const RequestIDHeader = "X-Zettel-Request-Id"
 
 // Server serves store.v1.ShimStore.
 //

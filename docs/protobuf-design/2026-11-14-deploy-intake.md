@@ -19,10 +19,10 @@ record holds the contract decisions that implement it. Designed autonomously.
   sidebar's merge queue section; figma→idl governs it.
 - SYSTEMS: the lifecycle config (repoconfig.v1, read by the daemon), the
   daemon's merge orchestrator and store, the agent CLI verbs
-  (agentrepl.v1.UpdateMergeQueue, GetMergeQueueStatus, FinishWorkspace), the
+  (zettel.v1.UpdateMergeQueue, GetMergeQueueStatus, FinishWorkspace), the
   sidebar roster (frontend.v1) drawn by the webapp and decoded by Emacs.
 - NON-ADDITIVE: `deploy_mediator` is retired (the doom repository's
-  `.agent-repl/lifecycle.yaml` moves to `deploy_checks`);
+  `.zettel/lifecycle.yaml` moves to `deploy_checks`);
   `MergeQueueStatusAdvanceMediating`'s mediator and name fields are retired;
   `FinishWorkspaceSuccess` gains a required outcome arm, so every producer
   sets one.
@@ -54,7 +54,7 @@ embeds another's new messages.
 - The models (intake sonnet low, remediation opus medium) are not config:
   they are the owner's ruling for how the system works, not a per-repository
   choice.
-- CONSEQUENCES: `.agent-repl/lifecycle.yaml` in the doom repository moves
+- CONSEQUENCES: `.zettel/lifecycle.yaml` in the doom repository moves
   to `deploy_checks: {remediations_before_escalation: 4}`; a config still
   naming `deploy_mediator` fails to parse, loudly, as an unknown field
   (`daemon/internal/lifecycleconfig/lifecycleconfig.go:154` validates the
@@ -63,7 +63,7 @@ embeds another's new messages.
   configured name and are rewritten to identify the chain's intake by its
   recorded role.
 
-### 2. `agentrepl.v1.UpdateMergeQueueMediation` gains `dispatch`
+### 2. `zettel.v1.UpdateMergeQueueMediation` gains `dispatch`
 
 - WHAT: a third decision arm, `dispatch` (tag 4): `repeated DeployProblem
   problems` and a `remediation` oneof of `restore` or `fresh`.
@@ -85,11 +85,11 @@ embeds another's new messages.
   sources have no common typed shape. It is text for a model, never parsed.
 - The bound is enforced by the refusal, not only by the brief, so a
   sonnet-level intake that miscounts cannot exceed it.
-- CONSEQUENCES: the CLI verb `agentrepl merge-queue mediation` gains a
+- CONSEQUENCES: the CLI verb `zettel merge-queue mediation` gains a
   `dispatch` form; `daemon/internal/merge/mediation.go` (`DecideMediation`)
   gains the dispatch path and both refusals.
 
-### 3. `agentrepl.v1.MergeQueueStatusAdvanceMediating` says the stage
+### 3. `zettel.v1.MergeQueueStatusAdvanceMediating` says the stage
 
 - WHAT: `mediator` (1) and `name` (2) are retired. A required `stage` oneof
   of `rolling_out` (optional intake), `assessing` (intake) and `fixing`
@@ -128,7 +128,7 @@ embeds another's new messages.
   `daemon/internal/resolve/sidebar/sections.go` resolves them from
   `sidebar.QueueMediation`, which gains the stage and the workspaces.
 
-### 5. `agentrepl.v1.FinishWorkspaceSuccess` says how the work lands
+### 5. `zettel.v1.FinishWorkspaceSuccess` says how the work lands
 
 - WHAT: `FinishWorkspaceSuccess` gains a required `landing` oneof:
   `queued` (every finish today) and `landing_directly` (a deploy
@@ -172,7 +172,7 @@ embeds another's new messages.
   `deploy_intake` to `metaprompt-deploy-intake.md`;
   `daemon/internal/workspace/sessions.go` (`sessionProfile`) chooses it.
 
-### 7. `agentrepl.v1.UpdateMergeQueueMediationEscalate` carries the findings
+### 7. `zettel.v1.UpdateMergeQueueMediationEscalate` carries the findings
 
 - WHAT: `repeated DeployProblem problems = 1`, empty for an escalation that
   rests on its summary alone.
@@ -180,7 +180,7 @@ embeds another's new messages.
   daemon makes a visible escalation workspace whose prompt is the intake's
   findings with their evidence, and a notification whose click opens it, so
   the findings must reach the daemon as a dispatch's do.
-- CONSEQUENCES: `agent-repld merge-queue mediation escalate -problems` reads
+- CONSEQUENCES: `zettel merge-queue mediation escalate -problems` reads
   them from standard input; the server validates them as a dispatch's.
 
 ## Implementation notes (2026-11-14)

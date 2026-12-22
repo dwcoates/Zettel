@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	"agent-repld/internal/publish"
+	"zettel/internal/publish"
 )
 
 func TestEventsDeliversAnEventIdenticalToThePrevious(t *testing.T) {

@@ -11,7 +11,7 @@ package conversation.v1;
 
 import "conversation/v1/agent_activity.proto";
 
-option go_package = "agentrepl/proto/conversation/v1;conversationv1";
+option go_package = "zettel/proto/conversation/v1;conversationv1";
 
 // A run this stream has begun carrying.
 message AgentWorkflowStart {

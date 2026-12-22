@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 // The page's earliest errors, kept by index.html's inline hook where Emacs
-// reads them (lisp/webhost.el `agent-repl--webhost-read-boot`).
+// reads them (lisp/webhost.el `zettel-workspace--webhost-read-boot`).
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { pageErrorHookScript } from "./shell-html.js";
 
 declare global {
   interface Window {
-    __agentReplPageErrors?: string[];
+    __zettelPageErrors?: string[];
   }
 }
 
@@ -28,13 +28,13 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const [type, listener, options] of added) window.removeEventListener(type, listener, options);
-  delete window.__agentReplPageErrors;
+  delete window.__zettelPageErrors;
 });
 
 describe("index.html's page error hook", () => {
   it("starts the page with no errors kept", () => {
     // Assert
-    expect(window.__agentReplPageErrors).toEqual([]);
+    expect(window.__zettelPageErrors).toEqual([]);
   });
 
   it("keeps an error a script threw, naming where", () => {
@@ -49,7 +49,7 @@ describe("index.html's page error hook", () => {
     );
 
     // Assert
-    expect(window.__agentReplPageErrors).toEqual([
+    expect(window.__zettelPageErrors).toEqual([
       "error: ReferenceError: Cannot access uninitialized variable. at http://h/assets/app-1.js:1:15005",
     ]);
   });
@@ -65,7 +65,7 @@ describe("index.html's page error hook", () => {
     script.remove();
 
     // Assert
-    expect(window.__agentReplPageErrors).toEqual(["failed to load: http://h/assets/app-2.js"]);
+    expect(window.__zettelPageErrors).toEqual(["failed to load: http://h/assets/app-2.js"]);
   });
 
   it("keeps a rejection no one handled, with its stack", () => {
@@ -78,7 +78,7 @@ describe("index.html's page error hook", () => {
     window.dispatchEvent(event);
 
     // Assert
-    expect(window.__agentReplPageErrors).toEqual([`rejection: ${reason.stack}`]);
+    expect(window.__zettelPageErrors).toEqual([`rejection: ${reason.stack}`]);
   });
 
   it("keeps only the first twenty, which are the boot's", () => {
@@ -86,7 +86,7 @@ describe("index.html's page error hook", () => {
     for (let i = 0; i < 25; i++) window.dispatchEvent(new ErrorEvent("error", { message: `e${i}`, filename: "f", lineno: 1, colno: 1 }));
 
     // Assert
-    expect(window.__agentReplPageErrors?.map((text) => text.split(" ")[1])).toEqual(
+    expect(window.__zettelPageErrors?.map((text) => text.split(" ")[1])).toEqual(
       Array.from({ length: 20 }, (_, i) => `e${i}`),
     );
   });

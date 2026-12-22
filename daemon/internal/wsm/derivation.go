@@ -1,7 +1,7 @@
 package wsm
 
 // derivationDDL is the layout-60 addition: what a workspace was DERIVED FROM,
-// recorded at its creation (agentrepl.v1.CreateWorkspaceRequest).
+// recorded at its creation (zettel.v1.CreateWorkspaceRequest).
 //
 //   - owner_lands: INERT. It recorded a child whose context was not forked
 //     from its owner, which once reserved landing the child to its owner.
@@ -10,9 +10,9 @@ package wsm
 //     because layout migrations are additive: a previous build still names it
 //     during a rolling restart.
 //   - context_from: the workspace whose conversation was forked into this one
-//     (agentrepl.v1.WorkspaceContextOrigin.fork), NULL for a fresh context.
+//     (zettel.v1.WorkspaceContextOrigin.fork), NULL for a fresh context.
 //   - requested_by: the workspace whose agent asked for the create
-//     (agentrepl.v1.WorkspaceRequester.workspace), NULL when the user asked.
+//     (zettel.v1.WorkspaceRequester.workspace), NULL when the user asked.
 //
 // They are what the derived-workspace notices are addressed by: parent_id
 // (the branch source) and context_from are told when this workspace is

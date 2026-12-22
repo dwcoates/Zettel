@@ -10,12 +10,12 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ghclient"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/watcherstore"
+	"zettel/internal/dlog"
+	"zettel/internal/ghclient"
+	"zettel/internal/ids"
+	"zettel/internal/watcherstore"
 )
 
 // Anchor reads PR as it stands now and answers the subscription a workspace

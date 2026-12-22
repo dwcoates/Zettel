@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 // postSettled posts one banner for ws while Emacs is unfocused and waits for

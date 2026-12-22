@@ -7,18 +7,18 @@ import (
 	"testing"
 )
 
-// TestRootEnvironmentOverrideWins verifies that a set AGENT_REPL_CHECKOUT
+// TestRootEnvironmentOverrideWins verifies that a set ZETTEL_CHECKOUT
 // wins over the exePath walk, and is used verbatim (cleaned) without being
 // validated against the marker.
 func TestRootEnvironmentOverrideWins(t *testing.T) {
 	// Arrange: an exePath that would otherwise resolve via the walk, and an
 	// environment override pointing somewhere unrelated and unmarked.
 	tmp := t.TempDir()
-	moduleRoot := filepath.Join(tmp, "modules", "app", "agent-repl")
+	moduleRoot := filepath.Join(tmp, "modules", "app", "zettel")
 	if err := os.MkdirAll(filepath.Join(moduleRoot, "daemon"), 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	exePath := filepath.Join(moduleRoot, "daemon", "agent-repld")
+	exePath := filepath.Join(moduleRoot, "daemon", "zettel")
 	t.Setenv(Env, filepath.Join(tmp, "elsewhere", "..", "elsewhere-override"))
 
 	// Act.
@@ -35,16 +35,16 @@ func TestRootEnvironmentOverrideWins(t *testing.T) {
 }
 
 // TestRootModuleRootAncestor verifies that when the executable lives beneath
-// a "modules/app/agent-repl" directory, that directory itself is the root.
+// a "modules/app/zettel" directory, that directory itself is the root.
 func TestRootModuleRootAncestor(t *testing.T) {
-	// Arrange: <tmp>/modules/app/agent-repl/daemon/agent-repld.
+	// Arrange: <tmp>/modules/app/zettel/daemon/zettel.
 	tmp := t.TempDir()
-	moduleRoot := filepath.Join(tmp, "modules", "app", "agent-repl")
+	moduleRoot := filepath.Join(tmp, "modules", "app", "zettel")
 	daemonDir := filepath.Join(moduleRoot, "daemon")
 	if err := os.MkdirAll(daemonDir, 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	exePath := filepath.Join(daemonDir, "agent-repld")
+	exePath := filepath.Join(daemonDir, "zettel")
 
 	// Act.
 	got, err := Root(exePath)
@@ -59,14 +59,14 @@ func TestRootModuleRootAncestor(t *testing.T) {
 }
 
 // TestRootRepositoryRootAncestor verifies that when an ancestor of the
-// executable contains "modules/app/agent-repl" as a subdirectory (rather
+// executable contains "modules/app/zettel" as a subdirectory (rather
 // than being that directory itself), the root is that subdirectory.
 func TestRootRepositoryRootAncestor(t *testing.T) {
-	// Arrange: <tmp>/repo/modules/app/agent-repl exists, and the executable
-	// lives at <tmp>/repo/some/other/deploy/agent-repld, well outside it.
+	// Arrange: <tmp>/repo/modules/app/zettel exists, and the executable
+	// lives at <tmp>/repo/some/other/deploy/zettel, well outside it.
 	tmp := t.TempDir()
 	repoRoot := filepath.Join(tmp, "repo")
-	moduleRoot := filepath.Join(repoRoot, "modules", "app", "agent-repl")
+	moduleRoot := filepath.Join(repoRoot, "modules", "app", "zettel")
 	if err := os.MkdirAll(moduleRoot, 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
@@ -74,7 +74,7 @@ func TestRootRepositoryRootAncestor(t *testing.T) {
 	if err := os.MkdirAll(deployDir, 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	exePath := filepath.Join(deployDir, "agent-repld")
+	exePath := filepath.Join(deployDir, "zettel")
 
 	// Act.
 	got, err := Root(exePath)
@@ -90,7 +90,7 @@ func TestRootRepositoryRootAncestor(t *testing.T) {
 
 // TestDerivedPaths verifies the three fixed paths joined beneath a root.
 func TestDerivedPaths(t *testing.T) {
-	root := filepath.FromSlash("/checkout/modules/app/agent-repl")
+	root := filepath.FromSlash("/checkout/modules/app/zettel")
 
 	tests := []struct {
 		name string
@@ -117,7 +117,7 @@ func TestDerivedPaths(t *testing.T) {
 // and lives with the protos.
 func TestVocabDirIsBeneathTheProtoTree(t *testing.T) {
 	// Arrange
-	root := filepath.Join("/checkout", "modules", "app", "agent-repl")
+	root := filepath.Join("/checkout", "modules", "app", "zettel")
 
 	// Act
 	got := VocabDir(root)
@@ -133,7 +133,7 @@ func TestVocabDirIsBeneathTheProtoTree(t *testing.T) {
 // bundle, which the daemon refuses to boot without.
 func TestShimBuildStampIsBesideTheCompiledEntryPoint(t *testing.T) {
 	// Arrange.
-	root := filepath.FromSlash("/checkout/modules/app/agent-repl")
+	root := filepath.FromSlash("/checkout/modules/app/zettel")
 
 	// Act.
 	got := ShimBuildStamp(root)
@@ -149,11 +149,11 @@ func TestShimBuildStampIsBesideTheCompiledEntryPoint(t *testing.T) {
 func stampedTree(t *testing.T) (root, exePath string) {
 	t.Helper()
 	unsetEnv(t)
-	root = filepath.Join(t.TempDir(), "repo", "modules", "app", "agent-repl")
+	root = filepath.Join(t.TempDir(), "repo", "modules", "app", "zettel")
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	return root, filepath.Join(t.TempDir(), "bin", "agent-repld")
+	return root, filepath.Join(t.TempDir(), "bin", "zettel")
 }
 
 // TestResolveRootTakesTheStampOverTheRefusal pins that the stamp is consulted
@@ -198,10 +198,10 @@ func TestResolveRootRefusesWhenNothingNamesACheckout(t *testing.T) {
 		{"an unstamped binary", func(*testing.T, string) string { return "" }, []string{builtFromSymbol}},
 		{"a stamp that is no module root", func(_ *testing.T, root string) string { return filepath.Dir(root) }, []string{"is not a"}},
 		{"a checkout that moved after the build", func(_ *testing.T, root string) string {
-			return filepath.Join(filepath.Dir(root), "gone", "modules", "app", "agent-repl")
+			return filepath.Join(filepath.Dir(root), "gone", "modules", "app", "zettel")
 		}, []string{"unusable", "no such file"}},
 		{"a stamped root that is a file", func(t *testing.T, root string) string {
-			file := filepath.Join(filepath.Dir(root), "file", "modules", "app", "agent-repl")
+			file := filepath.Join(filepath.Dir(root), "file", "modules", "app", "zettel")
 			if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 				t.Fatalf("MkdirAll: %v", err)
 			}
@@ -238,12 +238,12 @@ func TestResolveRootRefusesWhenNothingNamesACheckout(t *testing.T) {
 // variable it sets: a rename of the package or the variable fails here rather
 // than leaving every deploy build silently unstamped.
 func TestBuiltFromLinkBindsTheStamp(t *testing.T) {
-	if got, want := BuiltFromLink("/r"), "agent-repld/internal/checkout.builtFrom=/r"; got != want {
+	if got, want := BuiltFromLink("/r"), "zettel/internal/checkout.builtFrom=/r"; got != want {
 		t.Fatalf("BuiltFromLink() = %q, want %q", got, want)
 	}
 }
 
-// unsetEnv removes AGENT_REPL_CHECKOUT for one test, restoring whatever the
+// unsetEnv removes ZETTEL_CHECKOUT for one test, restoring whatever the
 // process had (set or unset) afterwards.
 func unsetEnv(t *testing.T) {
 	t.Helper()
@@ -262,10 +262,10 @@ func TestRepoRoot(t *testing.T) {
 		want    string
 		wantErr bool
 	}{
-		{name: "a module root answers its repository", root: "/home/u/.config/doom/modules/app/agent-repl", want: "/home/u/.config/doom"},
-		{name: "a trailing separator is cleaned first", root: "/repo/modules/app/agent-repl/", want: "/repo"},
+		{name: "a module root answers its repository", root: "/home/u/.config/doom/modules/app/zettel", want: "/home/u/.config/doom"},
+		{name: "a trailing separator is cleaned first", root: "/repo/modules/app/zettel/", want: "/repo"},
 		{name: "an unmarked root is refused", root: "/pinned", wantErr: true},
-		{name: "a partial marker is refused", root: "/repo/app/agent-repl", wantErr: true},
+		{name: "a partial marker is refused", root: "/repo/app/zettel", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -290,7 +290,7 @@ func TestRepoRoot(t *testing.T) {
 
 func TestRepositoryIsTheModuleRootWithTheMarkerTakenOff(t *testing.T) {
 	// Act
-	got := Repository("/home/u/.config/doom/modules/app/agent-repl")
+	got := Repository("/home/u/.config/doom/modules/app/zettel")
 
 	// Assert
 	if got != "/home/u/.config/doom" {
@@ -312,10 +312,10 @@ func TestRepositoryOfARootWithoutTheMarkerPanics(t *testing.T) {
 
 func TestLifecycleSnapshotSitsBesideTheDaemonBinary(t *testing.T) {
 	// Act
-	got := LifecycleSnapshot("/r/modules/app/agent-repl")
+	got := LifecycleSnapshot("/r/modules/app/zettel")
 
 	// Assert
-	if got != "/r/modules/app/agent-repl/daemon/bin/lifecycle.yaml" {
+	if got != "/r/modules/app/zettel/daemon/bin/lifecycle.yaml" {
 		t.Fatalf("LifecycleSnapshot = %q", got)
 	}
 }

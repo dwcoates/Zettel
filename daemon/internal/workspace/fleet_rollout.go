@@ -6,21 +6,21 @@ import (
 	"fmt"
 	"strconv"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/drain"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/shimsocket"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/drain"
+	"zettel/internal/ids"
+	"zettel/internal/restarttiming"
+	"zettel/internal/rollout"
+	"zettel/internal/sessionlock"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/shimclient"
+	"zettel/internal/shimlife"
+	"zettel/internal/shimsocket"
+	"zettel/internal/wsm"
 )
 
 // The fleet's ROLLOUT and LEASE-HOLDER surfaces.
@@ -182,7 +182,7 @@ func (f *Fleet) AwaitTurnEnd(ctx context.Context, ws ids.WorkspaceID, turn ids.T
 
 // AwaitTurnSettled blocks until the work one submitted turn was opened for
 // ends (sessionwatcher.Watcher.AwaitTurnSettled), and reports how its last
-// turn closed: a failure agent-repl retries ends nothing, and the wait goes
+// turn closed: a failure Zettel retries ends nothing, and the wait goes
 // on through the retry. It finds the turn's watcher as AwaitTurnEnd does.
 func (f *Fleet) AwaitTurnSettled(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (wsm.TurnClose, error) {
 	return f.awaitTurn(ctx, ws, turn, sessionwatcher.Watcher.AwaitTurnSettled)
@@ -348,13 +348,13 @@ func (f *Fleet) CaptureDisplaced(ctx context.Context, ws ids.WorkspaceID) (Displ
 }
 
 // oweCutTurn records the resumption owed for the turn running on ws when
-// agent-repl ITSELF is ending the session (promptqueue/restartredrive.go): its
+// Zettel ITSELF is ending the session (promptqueue/restartredrive.go): its
 // own stand-down, or any kill the daemon orders for a reason of its own (a
 // forced handover, a replacement, a rebind). It is recorded HERE, before the
 // kill, as well as where the turn closes: a forced stop can take the shim down
 // before it writes the turn's interrupted terminal.
 //
-// EVERY TURN AGENT-REPL CUTS IS RESUMED (owner ruling, 2026-10-30): the feed
+// EVERY TURN ZETTEL CUTS IS RESUMED (owner ruling, 2026-10-30): the feed
 // draws it "interrupted" and the workspace's next serving session continues
 // it. Only the USER'S OWN KILL (StandDownKill) owes nothing: the user stopped
 // that work on purpose. A session with no turn running owes nothing either.

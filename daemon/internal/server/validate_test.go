@@ -7,13 +7,13 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/workspace"
+	"zettel/internal/workspace"
 )
 
 // said is one well-formed composed prompt.
@@ -37,7 +37,7 @@ func TestUnsetWorkspaceRefIsInvalidArgument(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.SelectWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{}))
+		connect.NewRequest(&zettelv1.SelectWorkspaceRequest{}))
 
 	// Assert.
 	if code := connectCode(t, err); code != connect.CodeInvalidArgument {
@@ -53,7 +53,7 @@ func TestEmptyWorkspaceIDIsInvalidArgument(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.SelectWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{
+		connect.NewRequest(&zettelv1.SelectWorkspaceRequest{
 			Workspace: &workspacev1.WorkspaceRef{Dir: testWorkspaceDir},
 		}))
 
@@ -71,7 +71,7 @@ func TestUnsetOneofIsInvalidArgument(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.Interrupt(context.Background(),
-		connect.NewRequest(&agentreplv1.InterruptRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.InterruptRequest{Workspace: ref()}))
 
 	// Assert.
 	if code := connectCode(t, err); code != connect.CodeInvalidArgument {
@@ -87,7 +87,7 @@ func TestUnspecifiedPromptOriginIsInvalidArgument(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.SubmitPrompt(context.Background(),
-		connect.NewRequest(&agentreplv1.SubmitPromptRequest{
+		connect.NewRequest(&zettelv1.SubmitPromptRequest{
 			Workspace:      ref(),
 			Said:           said("hello"),
 			IdempotencyKey: "k1",
@@ -105,10 +105,10 @@ func TestUnspecifiedPromptOriginIsInvalidArgument(t *testing.T) {
 func TestAPresentDeliveryMustNameOneTheDaemonHonors(t *testing.T) {
 	tests := []struct {
 		name     string
-		delivery agentreplv1.SubmitPromptDelivery
+		delivery zettelv1.SubmitPromptDelivery
 	}{
-		{name: "UNSPECIFIED is never sent", delivery: agentreplv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_UNSPECIFIED},
-		{name: "an unknown value is refused", delivery: agentreplv1.SubmitPromptDelivery(99)},
+		{name: "UNSPECIFIED is never sent", delivery: zettelv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_UNSPECIFIED},
+		{name: "an unknown value is refused", delivery: zettelv1.SubmitPromptDelivery(99)},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -136,7 +136,7 @@ func TestEmptyPromptBlocksIsInvalidArgument(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.SubmitPrompt(context.Background(),
-		connect.NewRequest(&agentreplv1.SubmitPromptRequest{
+		connect.NewRequest(&zettelv1.SubmitPromptRequest{
 			Workspace:      ref(),
 			Said:           &conversationv1.UserSaid{Content: &conversationv1.UserContent{}},
 			IdempotencyKey: "k1",
@@ -157,7 +157,7 @@ func TestEmptyFeedIDValueIsInvalidArgument(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.OpenFeed(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenFeedRequest{
+		connect.NewRequest(&zettelv1.OpenFeedRequest{
 			Workspace: ref(),
 			Feed:      &frontendv1.FeedId{},
 		}))
@@ -176,9 +176,9 @@ func TestUnsetDrainReasonIsInvalidArgument(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.UpdateShutdownSchedule(context.Background(),
-		connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-			Action: &agentreplv1.UpdateShutdownScheduleRequest_Schedule{
-				Schedule: &agentreplv1.UpdateShutdownScheduleSchedule{AtMs: 1},
+		connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+			Action: &zettelv1.UpdateShutdownScheduleRequest_Schedule{
+				Schedule: &zettelv1.UpdateShutdownScheduleSchedule{AtMs: 1},
 			},
 		}))
 
@@ -196,7 +196,7 @@ func TestRepositoryRefNamingNothingIsInvalidArgument(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.CreateWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.CreateWorkspaceRequest{
+		connect.NewRequest(&zettelv1.CreateWorkspaceRequest{
 			Repository: &workspacev1.RepositoryRef{},
 		}))
 
@@ -214,9 +214,9 @@ func TestUnsetClientLogLevelIsInvalidArgument(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.ClientLog(context.Background(),
-		connect.NewRequest(&agentreplv1.ClientLogRequest{
-			Source: &agentreplv1.ClientLogRequest_Workspace{Workspace: ref()},
-			Record: &agentreplv1.ClientLogRecord{Site: "0123456789ab", Template: "a test record", Operation: "webapp.x", Message: "m"},
+		connect.NewRequest(&zettelv1.ClientLogRequest{
+			Source: &zettelv1.ClientLogRequest_Workspace{Workspace: ref()},
+			Record: &zettelv1.ClientLogRecord{Site: "0123456789ab", Template: "a test record", Operation: "webapp.x", Message: "m"},
 		}))
 
 	// Assert.
@@ -238,13 +238,13 @@ func TestBlankOperatorDrainNoteIsInvalidArgument(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.UpdateShutdownSchedule(context.Background(),
-		connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-			Action: &agentreplv1.UpdateShutdownScheduleRequest_Schedule{
-				Schedule: &agentreplv1.UpdateShutdownScheduleSchedule{
+		connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+			Action: &zettelv1.UpdateShutdownScheduleRequest_Schedule{
+				Schedule: &zettelv1.UpdateShutdownScheduleSchedule{
 					AtMs: 1,
-					Reason: &agentreplv1.DrainReason{
-						Kind: &agentreplv1.DrainReason_Operator{
-							Operator: &agentreplv1.DrainReasonOperator{Note: "   "},
+					Reason: &zettelv1.DrainReason{
+						Kind: &zettelv1.DrainReason_Operator{
+							Operator: &zettelv1.DrainReasonOperator{Note: "   "},
 						},
 					},
 				},
@@ -268,13 +268,13 @@ func TestOperatorDrainNoteIsAccepted(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.UpdateShutdownSchedule(context.Background(),
-		connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-			Action: &agentreplv1.UpdateShutdownScheduleRequest_Schedule{
-				Schedule: &agentreplv1.UpdateShutdownScheduleSchedule{
+		connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+			Action: &zettelv1.UpdateShutdownScheduleRequest_Schedule{
+				Schedule: &zettelv1.UpdateShutdownScheduleSchedule{
 					AtMs: 1,
-					Reason: &agentreplv1.DrainReason{
-						Kind: &agentreplv1.DrainReason_Operator{
-							Operator: &agentreplv1.DrainReasonOperator{Note: "rebooting the host"},
+					Reason: &zettelv1.DrainReason{
+						Kind: &zettelv1.DrainReason_Operator{
+							Operator: &zettelv1.DrainReasonOperator{Note: "rebooting the host"},
 						},
 					},
 				},
@@ -290,26 +290,26 @@ func TestOperatorDrainNoteIsAccepted(t *testing.T) {
 func TestEditHeldPromptRefusesAMalformedRequest(t *testing.T) {
 	tests := []struct {
 		name string
-		req  func() *agentreplv1.EditHeldPromptRequest
+		req  func() *zettelv1.EditHeldPromptRequest
 	}{
-		{"no turn", func() *agentreplv1.EditHeldPromptRequest {
+		{"no turn", func() *zettelv1.EditHeldPromptRequest {
 			req := editRequest("begin")
 			req.Turn = nil
 			return req
 		}},
-		{"a blank turn", func() *agentreplv1.EditHeldPromptRequest {
+		{"a blank turn", func() *zettelv1.EditHeldPromptRequest {
 			req := editRequest("begin")
 			req.Turn = &conversationv1.TurnId{}
 			return req
 		}},
-		{"no step", func() *agentreplv1.EditHeldPromptRequest {
+		{"no step", func() *zettelv1.EditHeldPromptRequest {
 			req := editRequest("begin")
 			req.Action = nil
 			return req
 		}},
-		{"a commit with no content", func() *agentreplv1.EditHeldPromptRequest {
+		{"a commit with no content", func() *zettelv1.EditHeldPromptRequest {
 			req := editRequest("begin")
-			req.Action = &agentreplv1.EditHeldPromptRequest_Commit{Commit: &agentreplv1.EditHeldPromptCommit{}}
+			req.Action = &zettelv1.EditHeldPromptRequest_Commit{Commit: &zettelv1.EditHeldPromptCommit{}}
 			return req
 		}},
 	}
@@ -338,182 +338,182 @@ func TestEachRequestValidatorNamesTheFieldItRefusesWithTargetsAndSources(t *test
 		{
 			name: "command support with no workspace",
 			check: func() *connect.Error {
-				return validateRequestCommandSupportRequest(&agentreplv1.RequestCommandSupportRequest{})
+				return validateRequestCommandSupportRequest(&zettelv1.RequestCommandSupportRequest{})
 			},
 			field: "workspace",
 		},
 		{
 			name: "command support with no command",
 			check: func() *connect.Error {
-				return validateRequestCommandSupportRequest(&agentreplv1.RequestCommandSupportRequest{Workspace: ref()})
+				return validateRequestCommandSupportRequest(&zettelv1.RequestCommandSupportRequest{Workspace: ref()})
 			},
 			field: "command",
 		},
 		{
 			name: "register with no dir",
 			check: func() *connect.Error {
-				return validateRegisterWorkspaceRequest(&agentreplv1.RegisterWorkspaceRequest{})
+				return validateRegisterWorkspaceRequest(&zettelv1.RegisterWorkspaceRequest{})
 			},
 			field: "dir",
 		},
 		{
 			name: "set backlogged with no workspace",
 			check: func() *connect.Error {
-				return validateSetWorkspaceBackloggedRequest(&agentreplv1.SetWorkspaceBackloggedRequest{})
+				return validateSetWorkspaceBackloggedRequest(&zettelv1.SetWorkspaceBackloggedRequest{})
 			},
 			field: "workspace",
 		},
 		{
 			name: "set workspace name with no workspace",
 			check: func() *connect.Error {
-				return validateSetWorkspaceNameRequest(&agentreplv1.SetWorkspaceNameRequest{Name: "better-name"})
+				return validateSetWorkspaceNameRequest(&zettelv1.SetWorkspaceNameRequest{Name: "better-name"})
 			},
 			field: "workspace",
 		},
 		{
 			name: "set workspace name with a blank name",
 			check: func() *connect.Error {
-				return validateSetWorkspaceNameRequest(&agentreplv1.SetWorkspaceNameRequest{Workspace: ref(), Name: " "})
+				return validateSetWorkspaceNameRequest(&zettelv1.SetWorkspaceNameRequest{Workspace: ref(), Name: " "})
 			},
 			field: "name",
 		},
 		{
 			name: "set workspace summary with no workspace",
 			check: func() *connect.Error {
-				return validateSetWorkspaceSummaryRequest(&agentreplv1.SetWorkspaceSummaryRequest{LongSummary: "Fix it. Now.", ShortSummary: "Fix the footer"})
+				return validateSetWorkspaceSummaryRequest(&zettelv1.SetWorkspaceSummaryRequest{LongSummary: "Fix it. Now.", ShortSummary: "Fix the footer"})
 			},
 			field: "workspace",
 		},
 		{
 			name: "set workspace summary with a blank long summary",
 			check: func() *connect.Error {
-				return validateSetWorkspaceSummaryRequest(&agentreplv1.SetWorkspaceSummaryRequest{Workspace: ref(), LongSummary: " ", ShortSummary: "Fix the footer"})
+				return validateSetWorkspaceSummaryRequest(&zettelv1.SetWorkspaceSummaryRequest{Workspace: ref(), LongSummary: " ", ShortSummary: "Fix the footer"})
 			},
 			field: "long_summary",
 		},
 		{
 			name: "set workspace summary with a blank short summary",
 			check: func() *connect.Error {
-				return validateSetWorkspaceSummaryRequest(&agentreplv1.SetWorkspaceSummaryRequest{Workspace: ref(), LongSummary: "Fix it. Now.", ShortSummary: " "})
+				return validateSetWorkspaceSummaryRequest(&zettelv1.SetWorkspaceSummaryRequest{Workspace: ref(), LongSummary: "Fix it. Now.", ShortSummary: " "})
 			},
 			field: "short_summary",
 		},
 		{
 			name: "set workspace activity with no workspace",
 			check: func() *connect.Error {
-				return validateSetWorkspaceActivityRequest(&agentreplv1.SetWorkspaceActivityRequest{Activity: "Fixed the footer."})
+				return validateSetWorkspaceActivityRequest(&zettelv1.SetWorkspaceActivityRequest{Activity: "Fixed the footer."})
 			},
 			field: "workspace",
 		},
 		{
 			name: "set workspace activity with a blank activity",
 			check: func() *connect.Error {
-				return validateSetWorkspaceActivityRequest(&agentreplv1.SetWorkspaceActivityRequest{Workspace: ref(), Activity: " "})
+				return validateSetWorkspaceActivityRequest(&zettelv1.SetWorkspaceActivityRequest{Workspace: ref(), Activity: " "})
 			},
 			field: "activity",
 		},
 		{
 			name: "validate workspace name with a blank name",
 			check: func() *connect.Error {
-				return validateValidateWorkspaceNameRequest(&agentreplv1.ValidateWorkspaceNameRequest{Name: " "})
+				return validateValidateWorkspaceNameRequest(&zettelv1.ValidateWorkspaceNameRequest{Name: " "})
 			},
 			field: "name",
 		},
 		{
 			name: "change links with no workspace",
 			check: func() *connect.Error {
-				return validateChangeWorkspaceLinksRequest(&agentreplv1.ChangeWorkspaceLinksRequest{})
+				return validateChangeWorkspaceLinksRequest(&zettelv1.ChangeWorkspaceLinksRequest{})
 			},
 			field: "workspace",
 		},
 		{
 			name: "change links with no change arm",
 			check: func() *connect.Error {
-				return validateChangeWorkspaceLinksRequest(&agentreplv1.ChangeWorkspaceLinksRequest{Workspace: ref()})
+				return validateChangeWorkspaceLinksRequest(&zettelv1.ChangeWorkspaceLinksRequest{Workspace: ref()})
 			},
 			field: "change",
 		},
 		{
 			name: "change links with a set of a blank url",
 			check: func() *connect.Error {
-				return validateChangeWorkspaceLinksRequest(&agentreplv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &agentreplv1.ChangeWorkspaceLinksRequest_Set{Set: &agentreplv1.ChangeWorkspaceLinksSet{Url: " ", Label: "The doc"}}})
+				return validateChangeWorkspaceLinksRequest(&zettelv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &zettelv1.ChangeWorkspaceLinksRequest_Set{Set: &zettelv1.ChangeWorkspaceLinksSet{Url: " ", Label: "The doc"}}})
 			},
 			field: "set.url",
 		},
 		{
 			name: "change links with a set of a blank label",
 			check: func() *connect.Error {
-				return validateChangeWorkspaceLinksRequest(&agentreplv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &agentreplv1.ChangeWorkspaceLinksRequest_Set{Set: &agentreplv1.ChangeWorkspaceLinksSet{Url: "https://x", Label: " "}}})
+				return validateChangeWorkspaceLinksRequest(&zettelv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &zettelv1.ChangeWorkspaceLinksRequest_Set{Set: &zettelv1.ChangeWorkspaceLinksSet{Url: "https://x", Label: " "}}})
 			},
 			field: "set.label",
 		},
 		{
 			name: "change links with a set saying no ownership",
 			check: func() *connect.Error {
-				return validateChangeWorkspaceLinksRequest(&agentreplv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &agentreplv1.ChangeWorkspaceLinksRequest_Set{Set: &agentreplv1.ChangeWorkspaceLinksSet{Url: "https://x", Label: "The doc"}}})
+				return validateChangeWorkspaceLinksRequest(&zettelv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &zettelv1.ChangeWorkspaceLinksRequest_Set{Set: &zettelv1.ChangeWorkspaceLinksSet{Url: "https://x", Label: "The doc"}}})
 			},
 			field: "set.ownership",
 		},
 		{
 			name: "change links with a removal of a blank url",
 			check: func() *connect.Error {
-				return validateChangeWorkspaceLinksRequest(&agentreplv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &agentreplv1.ChangeWorkspaceLinksRequest_Remove{Remove: &agentreplv1.ChangeWorkspaceLinksRemove{}}})
+				return validateChangeWorkspaceLinksRequest(&zettelv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &zettelv1.ChangeWorkspaceLinksRequest_Remove{Remove: &zettelv1.ChangeWorkspaceLinksRemove{}}})
 			},
 			field: "remove.url",
 		},
 		{
 			name: "change links with an empty show",
 			check: func() *connect.Error {
-				return validateChangeWorkspaceLinksRequest(&agentreplv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &agentreplv1.ChangeWorkspaceLinksRequest_Show{Show: &agentreplv1.ChangeWorkspaceLinksShow{}}})
+				return validateChangeWorkspaceLinksRequest(&zettelv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &zettelv1.ChangeWorkspaceLinksRequest_Show{Show: &zettelv1.ChangeWorkspaceLinksShow{}}})
 			},
 			field: "show.urls",
 		},
 		{
 			name: "change links with a show of a blank url",
 			check: func() *connect.Error {
-				return validateChangeWorkspaceLinksRequest(&agentreplv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &agentreplv1.ChangeWorkspaceLinksRequest_Show{Show: &agentreplv1.ChangeWorkspaceLinksShow{Urls: []string{" "}}}})
+				return validateChangeWorkspaceLinksRequest(&zettelv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &zettelv1.ChangeWorkspaceLinksRequest_Show{Show: &zettelv1.ChangeWorkspaceLinksShow{Urls: []string{" "}}}})
 			},
 			field: "show.urls",
 		},
 		{
 			name: "change links with a show naming a url twice",
 			check: func() *connect.Error {
-				return validateChangeWorkspaceLinksRequest(&agentreplv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &agentreplv1.ChangeWorkspaceLinksRequest_Show{Show: &agentreplv1.ChangeWorkspaceLinksShow{Urls: []string{"https://x", "https://x"}}}})
+				return validateChangeWorkspaceLinksRequest(&zettelv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &zettelv1.ChangeWorkspaceLinksRequest_Show{Show: &zettelv1.ChangeWorkspaceLinksShow{Urls: []string{"https://x", "https://x"}}}})
 			},
 			field: "show.urls",
 		},
 		{
 			name: "change links with an empty relabel",
 			check: func() *connect.Error {
-				return validateChangeWorkspaceLinksRequest(&agentreplv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &agentreplv1.ChangeWorkspaceLinksRequest_Relabel{Relabel: &agentreplv1.ChangeWorkspaceLinksRelabel{Labels: nil}}})
+				return validateChangeWorkspaceLinksRequest(&zettelv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &zettelv1.ChangeWorkspaceLinksRequest_Relabel{Relabel: &zettelv1.ChangeWorkspaceLinksRelabel{Labels: nil}}})
 			},
 			field: "relabel.labels",
 		},
 		{
 			name: "change links with a relabel of a blank url",
 			check: func() *connect.Error {
-				return validateChangeWorkspaceLinksRequest(&agentreplv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &agentreplv1.ChangeWorkspaceLinksRequest_Relabel{Relabel: &agentreplv1.ChangeWorkspaceLinksRelabel{Labels: []*agentreplv1.ChangeWorkspaceLinksRelabeling{{Url: " ", Label: "The doc"}}}}})
+				return validateChangeWorkspaceLinksRequest(&zettelv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &zettelv1.ChangeWorkspaceLinksRequest_Relabel{Relabel: &zettelv1.ChangeWorkspaceLinksRelabel{Labels: []*zettelv1.ChangeWorkspaceLinksRelabeling{{Url: " ", Label: "The doc"}}}}})
 			},
 			field: "relabel.labels.url",
 		},
 		{
 			name: "change links with a relabel to a blank label",
 			check: func() *connect.Error {
-				return validateChangeWorkspaceLinksRequest(&agentreplv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &agentreplv1.ChangeWorkspaceLinksRequest_Relabel{Relabel: &agentreplv1.ChangeWorkspaceLinksRelabel{Labels: []*agentreplv1.ChangeWorkspaceLinksRelabeling{{Url: "https://x", Label: " "}}}}})
+				return validateChangeWorkspaceLinksRequest(&zettelv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &zettelv1.ChangeWorkspaceLinksRequest_Relabel{Relabel: &zettelv1.ChangeWorkspaceLinksRelabel{Labels: []*zettelv1.ChangeWorkspaceLinksRelabeling{{Url: "https://x", Label: " "}}}}})
 			},
 			field: "relabel.labels.label",
 		},
 		{
 			name: "change links with a relabel naming a url twice",
 			check: func() *connect.Error {
-				return validateChangeWorkspaceLinksRequest(&agentreplv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &agentreplv1.ChangeWorkspaceLinksRequest_Relabel{Relabel: &agentreplv1.ChangeWorkspaceLinksRelabel{Labels: []*agentreplv1.ChangeWorkspaceLinksRelabeling{{Url: "https://x", Label: "The doc"}, {Url: "https://x", Label: "The other doc"}}}}})
+				return validateChangeWorkspaceLinksRequest(&zettelv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &zettelv1.ChangeWorkspaceLinksRequest_Relabel{Relabel: &zettelv1.ChangeWorkspaceLinksRelabel{Labels: []*zettelv1.ChangeWorkspaceLinksRelabeling{{Url: "https://x", Label: "The doc"}, {Url: "https://x", Label: "The other doc"}}}}})
 			},
 			field: "relabel.labels",
 		},
 		{
 			name: "swap with no workspace",
 			check: func() *connect.Error {
-				return validateSwapWorkspacesRequest(&agentreplv1.SwapWorkspacesRequest{
+				return validateSwapWorkspacesRequest(&zettelv1.SwapWorkspacesRequest{
 					Target: &workspacev1.WorkspaceRef{Id: "ws-2"},
 				})
 			},
@@ -522,36 +522,36 @@ func TestEachRequestValidatorNamesTheFieldItRefusesWithTargetsAndSources(t *test
 		{
 			name: "set backlogged with no visibility arm",
 			check: func() *connect.Error {
-				return validateSetWorkspaceBackloggedRequest(&agentreplv1.SetWorkspaceBackloggedRequest{Workspace: ref()})
+				return validateSetWorkspaceBackloggedRequest(&zettelv1.SetWorkspaceBackloggedRequest{Workspace: ref()})
 			},
 			field: "visibility",
 		},
 		{
 			name: "set parent with no workspace",
 			check: func() *connect.Error {
-				return validateSetWorkspaceParentRequest(&agentreplv1.SetWorkspaceParentRequest{})
+				return validateSetWorkspaceParentRequest(&zettelv1.SetWorkspaceParentRequest{})
 			},
 			field: "workspace",
 		},
 		{
 			name: "set parent with no parent arm",
 			check: func() *connect.Error {
-				return validateSetWorkspaceParentRequest(&agentreplv1.SetWorkspaceParentRequest{Workspace: ref()})
+				return validateSetWorkspaceParentRequest(&zettelv1.SetWorkspaceParentRequest{Workspace: ref()})
 			},
 			field: "parent",
 		},
 		{
 			name: "set parent as a child of no workspace",
 			check: func() *connect.Error {
-				return validateSetWorkspaceParentRequest(&agentreplv1.SetWorkspaceParentRequest{Workspace: ref(),
-					Parent: &agentreplv1.SetWorkspaceParentRequest_ChildOf{ChildOf: &agentreplv1.SetWorkspaceParentChild{}}})
+				return validateSetWorkspaceParentRequest(&zettelv1.SetWorkspaceParentRequest{Workspace: ref(),
+					Parent: &zettelv1.SetWorkspaceParentRequest_ChildOf{ChildOf: &zettelv1.SetWorkspaceParentChild{}}})
 			},
 			field: "child_of.parent",
 		},
 		{
 			name: "move with no workspace",
 			check: func() *connect.Error {
-				return validateMoveWorkspaceRequest(&agentreplv1.MoveWorkspaceRequest{
+				return validateMoveWorkspaceRequest(&zettelv1.MoveWorkspaceRequest{
 					Target: &workspacev1.WorkspaceRef{Id: "ws-2"},
 				})
 			},
@@ -560,14 +560,14 @@ func TestEachRequestValidatorNamesTheFieldItRefusesWithTargetsAndSources(t *test
 		{
 			name: "move with no target",
 			check: func() *connect.Error {
-				return validateMoveWorkspaceRequest(&agentreplv1.MoveWorkspaceRequest{Workspace: ref()})
+				return validateMoveWorkspaceRequest(&zettelv1.MoveWorkspaceRequest{Workspace: ref()})
 			},
 			field: "target",
 		},
 		{
 			name: "move of a workspace onto its own tab",
 			check: func() *connect.Error {
-				return validateMoveWorkspaceRequest(&agentreplv1.MoveWorkspaceRequest{
+				return validateMoveWorkspaceRequest(&zettelv1.MoveWorkspaceRequest{
 					Workspace: ref(), Target: ref(),
 				})
 			},
@@ -576,207 +576,207 @@ func TestEachRequestValidatorNamesTheFieldItRefusesWithTargetsAndSources(t *test
 		{
 			name: "swap with no target",
 			check: func() *connect.Error {
-				return validateSwapWorkspacesRequest(&agentreplv1.SwapWorkspacesRequest{Workspace: ref()})
+				return validateSwapWorkspacesRequest(&zettelv1.SwapWorkspacesRequest{Workspace: ref()})
 			},
 			field: "target",
 		},
 		{
 			name: "swap of a workspace with itself",
 			check: func() *connect.Error {
-				return validateSwapWorkspacesRequest(&agentreplv1.SwapWorkspacesRequest{
+				return validateSwapWorkspacesRequest(&zettelv1.SwapWorkspacesRequest{
 					Workspace: ref(), Target: ref(),
 				})
 			},
 			field: "target",
 		},
 		{name: "create with no requester", check: func() *connect.Error {
-			return validateCreateWorkspaceRequest(validCreate(func(r *agentreplv1.CreateWorkspaceRequest) { r.Requester = nil }))
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) { r.Requester = nil }))
 		}, field: "requester"},
 		{name: "create with a requesting workspace naming nothing", check: func() *connect.Error {
-			return validateCreateWorkspaceRequest(validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
 				r.Requester = workspaceRequester(&workspacev1.WorkspaceRef{})
 			}))
 		}, field: "requester.workspace.workspace.id"},
 		{name: "create with no context origin", check: func() *connect.Error {
-			return validateCreateWorkspaceRequest(validCreate(func(r *agentreplv1.CreateWorkspaceRequest) { r.ContextOrigin = nil }))
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) { r.ContextOrigin = nil }))
 		}, field: "context_origin"},
 		{name: "create forking no workspace", check: func() *connect.Error {
-			return validateCreateWorkspaceRequest(validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
 				r.ContextOrigin = forkContext(&workspacev1.WorkspaceRef{})
 			}))
 		}, field: "context_origin.fork.workspace.id"},
 		{name: "create with no relationship", check: func() *connect.Error {
-			return validateCreateWorkspaceRequest(validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
-				r.Form = &agentreplv1.CreateWorkspaceRequest_Standard{Standard: &agentreplv1.CreateWorkspaceStandard{}}
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+				r.Form = &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{}}
 			}))
 		}, field: "standard.relationship"},
 		{name: "create of a child naming no parent", check: func() *connect.Error {
-			return validateCreateWorkspaceRequest(validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
-				r.Form = &agentreplv1.CreateWorkspaceRequest_Standard{Standard: &agentreplv1.CreateWorkspaceStandard{Relationship: childRelationship(&workspacev1.WorkspaceRef{})}}
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+				r.Form = &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{Relationship: childRelationship(&workspacev1.WorkspaceRef{})}}
 			}))
 		}, field: "standard.relationship.child.parent.id"},
 		{name: "create with a landing target naming no arm", check: func() *connect.Error {
-			return validateCreateWorkspaceRequest(validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
-				r.Form = &agentreplv1.CreateWorkspaceRequest_Standard{Standard: &agentreplv1.CreateWorkspaceStandard{
-					Relationship: peerRelationship(), LandingTarget: &agentreplv1.WorkspaceLandingTarget{}}}
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+				r.Form = &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{
+					Relationship: peerRelationship(), LandingTarget: &zettelv1.WorkspaceLandingTarget{}}}
 			}))
 		}, field: "standard.landing_target"},
 		{name: "create landing into no workspace", check: func() *connect.Error {
-			return validateCreateWorkspaceRequest(validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
-				r.Form = &agentreplv1.CreateWorkspaceRequest_Standard{Standard: &agentreplv1.CreateWorkspaceStandard{
-					Relationship: peerRelationship(), LandingTarget: &agentreplv1.WorkspaceLandingTarget{Target: &agentreplv1.WorkspaceLandingTarget_Workspace{
-						Workspace: &agentreplv1.WorkspaceLandingTargetWorkspace{Workspace: &workspacev1.WorkspaceRef{}}}}}}
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+				r.Form = &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{
+					Relationship: peerRelationship(), LandingTarget: &zettelv1.WorkspaceLandingTarget{Target: &zettelv1.WorkspaceLandingTarget_Workspace{
+						Workspace: &zettelv1.WorkspaceLandingTargetWorkspace{Workspace: &workspacev1.WorkspaceRef{}}}}}}
 			}))
 		}, field: "standard.landing_target.workspace.workspace.id"},
 		{name: "create of a one-shot with no relationship", check: func() *connect.Error {
-			return validateCreateWorkspaceRequest(validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
-				r.Form = &agentreplv1.CreateWorkspaceRequest_OneShot{OneShot: &agentreplv1.CreateWorkspaceOneShot{Prompt: workspace.SaidText("fix the feed")}}
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+				r.Form = &zettelv1.CreateWorkspaceRequest_OneShot{OneShot: &zettelv1.CreateWorkspaceOneShot{Prompt: workspace.SaidText("fix the feed")}}
 			}))
 		}, field: "one_shot.relationship"},
 		{name: "create of a one-shot whose context names no workspace", check: func() *connect.Error {
-			return validateCreateWorkspaceRequest(validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
-				r.Form = &agentreplv1.CreateWorkspaceRequest_OneShot{OneShot: &agentreplv1.CreateWorkspaceOneShot{
-					Prompt: workspace.SaidText("fix the feed"), Relationship: peerRelationship(), Context: &agentreplv1.CreateWorkspaceOneShotContext{}}}
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+				r.Form = &zettelv1.CreateWorkspaceRequest_OneShot{OneShot: &zettelv1.CreateWorkspaceOneShot{
+					Prompt: workspace.SaidText("fix the feed"), Relationship: peerRelationship(), Context: &zettelv1.CreateWorkspaceOneShotContext{}}}
 			}))
 		}, field: "one_shot.context.workspace"},
 		{name: "create with a placement naming no target", check: func() *connect.Error {
-			return validateCreateWorkspaceRequest(validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
-				r.Placement = &agentreplv1.CreateWorkspacePlacement{}
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+				r.Placement = &zettelv1.CreateWorkspacePlacement{}
 			}))
 		}, field: "placement.target"},
 		{name: "create with a placement into a blank subsection name", check: func() *connect.Error {
-			return validateCreateWorkspaceRequest(validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
-				r.Placement = &agentreplv1.CreateWorkspacePlacement{Target: &agentreplv1.CreateWorkspacePlacement_Subsection{Subsection: " "}}
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+				r.Placement = &zettelv1.CreateWorkspacePlacement{Target: &zettelv1.CreateWorkspacePlacement_Subsection{Subsection: " "}}
 			}))
 		}, field: "placement.subsection"},
 		{name: "create naming no originator", check: func() *connect.Error {
-			return validateCreateWorkspaceRequest(validCreate(func(r *agentreplv1.CreateWorkspaceRequest) { r.Originator = nil }))
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) { r.Originator = nil }))
 		}, field: "originator"},
 		{name: "create with an originator naming no arm", check: func() *connect.Error {
-			return validateCreateWorkspaceRequest(validCreate(func(r *agentreplv1.CreateWorkspaceRequest) { r.Originator = &agentreplv1.WorkspaceOriginator{} }))
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) { r.Originator = &zettelv1.WorkspaceOriginator{} }))
 		}, field: "originator"},
 		{name: "an emoji-ack create naming no slack message", check: func() *connect.Error {
-			return validateCreateWorkspaceRequest(validCreate(func(r *agentreplv1.CreateWorkspaceRequest) { r.Originator = emojiAckOriginator() }))
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) { r.Originator = emojiAckOriginator() }))
 		}, field: "originator.emoji_ack"},
 		{name: "create with a builtin deploy hook", check: func() *connect.Error {
-			return validateCreateWorkspaceRequest(validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
-				r.GetStandard().DeployHooks = &agentreplv1.CreateWorkspaceDeployHooks{PreDeploy: []*repoconfigv1.Hook{{Hook: &repoconfigv1.Hook_Builtin{Builtin: &repoconfigv1.HookBuiltIn{}}}}}
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+				r.GetStandard().DeployHooks = &zettelv1.CreateWorkspaceDeployHooks{PreDeploy: []*repoconfigv1.Hook{{Hook: &repoconfigv1.Hook_Builtin{Builtin: &repoconfigv1.HookBuiltIn{}}}}}
 			}))
 		}, field: "standard.deploy_hooks.pre_deploy[0]"},
 		{name: "create with a builtin post-deploy hook", check: func() *connect.Error {
-			return validateCreateWorkspaceRequest(validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
-				r.GetStandard().DeployHooks = &agentreplv1.CreateWorkspaceDeployHooks{PostDeploy: []*repoconfigv1.Hook{{Hook: &repoconfigv1.Hook_Builtin{Builtin: &repoconfigv1.HookBuiltIn{}}}}}
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+				r.GetStandard().DeployHooks = &zettelv1.CreateWorkspaceDeployHooks{PostDeploy: []*repoconfigv1.Hook{{Hook: &repoconfigv1.Hook_Builtin{Builtin: &repoconfigv1.HookBuiltIn{}}}}}
 			}))
 		}, field: "standard.deploy_hooks.post_deploy[0]"},
 		{name: "a resume naming its repository by nothing", check: func() *connect.Error {
-			return validateUpdateMergeQueueRequest(&agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(),
-				Action: &agentreplv1.UpdateMergeQueueRequest_Resume{Resume: &agentreplv1.UpdateMergeQueueResume{Repository: &workspacev1.RepositoryRef{}}}})
+			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
+				Action: &zettelv1.UpdateMergeQueueRequest_Resume{Resume: &zettelv1.UpdateMergeQueueResume{Repository: &workspacev1.RepositoryRef{}}}})
 		}, field: "resume.repository"},
 		{name: "create with a slack origin that links no message", check: func() *connect.Error {
-			return validateCreateWorkspaceRequest(validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
-				r.SlackOrigin = &agentreplv1.CreateWorkspaceSlackOrigin{ThreadUrl: "https://w.slack.com/archives/C1"}
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+				r.SlackOrigin = &zettelv1.CreateWorkspaceSlackOrigin{ThreadUrl: "https://w.slack.com/archives/C1"}
 			}))
 		}, field: "slack_origin.thread_url"},
 		{
 			name: "set priority with no workspace",
 			check: func() *connect.Error {
-				return validateSetWorkspacePriorityRequest(&agentreplv1.SetWorkspacePriorityRequest{})
+				return validateSetWorkspacePriorityRequest(&zettelv1.SetWorkspacePriorityRequest{})
 			},
 			field: "workspace",
 		},
 		{
 			name: "set priority with a priority that sets no level arm",
 			check: func() *connect.Error {
-				return validateSetWorkspacePriorityRequest(&agentreplv1.SetWorkspacePriorityRequest{
+				return validateSetWorkspacePriorityRequest(&zettelv1.SetWorkspacePriorityRequest{
 					Workspace: ref(),
-					Priority:  &agentreplv1.WorkspacePriority{},
+					Priority:  &zettelv1.WorkspacePriority{},
 				})
 			},
 			field: "priority.level",
 		},
 		{
 			name:  "open external with no workspace",
-			check: func() *connect.Error { return validateOpenExternalRequest(&agentreplv1.OpenExternalRequest{}) },
+			check: func() *connect.Error { return validateOpenExternalRequest(&zettelv1.OpenExternalRequest{}) },
 			field: "workspace",
 		},
 		{
 			name: "open external with no url",
 			check: func() *connect.Error {
-				return validateOpenExternalRequest(&agentreplv1.OpenExternalRequest{Workspace: ref()})
+				return validateOpenExternalRequest(&zettelv1.OpenExternalRequest{Workspace: ref()})
 			},
 			field: "url",
 		},
 		{
 			name:  "open in editor with no workspace",
-			check: func() *connect.Error { return validateOpenInEditorRequest(&agentreplv1.OpenInEditorRequest{}) },
+			check: func() *connect.Error { return validateOpenInEditorRequest(&zettelv1.OpenInEditorRequest{}) },
 			field: "workspace",
 		},
 		{
 			name: "open in editor with no target",
 			check: func() *connect.Error {
-				return validateOpenInEditorRequest(&agentreplv1.OpenInEditorRequest{Workspace: ref()})
+				return validateOpenInEditorRequest(&zettelv1.OpenInEditorRequest{Workspace: ref()})
 			},
 			field: "target",
 		},
 		{
 			name: "open in editor with an empty workspace file",
 			check: func() *connect.Error {
-				return validateOpenInEditorRequest(&agentreplv1.OpenInEditorRequest{Workspace: ref(),
-					Target: &agentreplv1.OpenInEditorRequest_WorkspaceFile{WorkspaceFile: &agentreplv1.OpenInEditorWorkspaceFile{}}})
+				return validateOpenInEditorRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
+					Target: &zettelv1.OpenInEditorRequest_WorkspaceFile{WorkspaceFile: &zettelv1.OpenInEditorWorkspaceFile{}}})
 			},
 			field: "workspace_file.path",
 		},
 		{
 			name: "open in editor with an empty test log token",
 			check: func() *connect.Error {
-				return validateOpenInEditorRequest(&agentreplv1.OpenInEditorRequest{Workspace: ref(),
-					Target: &agentreplv1.OpenInEditorRequest_MergeTestLog{MergeTestLog: &frontendv1.FeedMergeTestLogToken{}}})
+				return validateOpenInEditorRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
+					Target: &zettelv1.OpenInEditorRequest_MergeTestLog{MergeTestLog: &frontendv1.FeedMergeTestLogToken{}}})
 			},
 			field: "merge_test_log.value",
 		},
 		{
 			name: "open in editor of a commit log with no repository dir",
 			check: func() *connect.Error {
-				return validateOpenInEditorRequest(&agentreplv1.OpenInEditorRequest{Workspace: ref(),
-					Target: &agentreplv1.OpenInEditorRequest_CommitLog{CommitLog: &agentreplv1.OpenInEditorCommitLog{Branch: "master", Commit: "abc"}}})
+				return validateOpenInEditorRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
+					Target: &zettelv1.OpenInEditorRequest_CommitLog{CommitLog: &zettelv1.OpenInEditorCommitLog{Branch: "master", Commit: "abc"}}})
 			},
 			field: "commit_log.repository_dir",
 		},
 		{
 			name: "open in editor of a commit log with no branch",
 			check: func() *connect.Error {
-				return validateOpenInEditorRequest(&agentreplv1.OpenInEditorRequest{Workspace: ref(),
-					Target: &agentreplv1.OpenInEditorRequest_CommitLog{CommitLog: &agentreplv1.OpenInEditorCommitLog{RepositoryDir: "/repo", Commit: "abc"}}})
+				return validateOpenInEditorRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
+					Target: &zettelv1.OpenInEditorRequest_CommitLog{CommitLog: &zettelv1.OpenInEditorCommitLog{RepositoryDir: "/repo", Commit: "abc"}}})
 			},
 			field: "commit_log.branch",
 		},
 		{
 			name: "open in editor of a commit log with no commit",
 			check: func() *connect.Error {
-				return validateOpenInEditorRequest(&agentreplv1.OpenInEditorRequest{Workspace: ref(),
-					Target: &agentreplv1.OpenInEditorRequest_CommitLog{CommitLog: &agentreplv1.OpenInEditorCommitLog{RepositoryDir: "/repo", Branch: "master"}}})
+				return validateOpenInEditorRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
+					Target: &zettelv1.OpenInEditorRequest_CommitLog{CommitLog: &zettelv1.OpenInEditorCommitLog{RepositoryDir: "/repo", Branch: "master"}}})
 			},
 			field: "commit_log.commit",
 		},
 		{
 			name: "open in editor of an empty terminal command",
 			check: func() *connect.Error {
-				return validateOpenInEditorRequest(&agentreplv1.OpenInEditorRequest{Workspace: ref(),
-					Target: &agentreplv1.OpenInEditorRequest_TerminalCommand{TerminalCommand: &agentreplv1.OpenInEditorTerminalCommand{}}})
+				return validateOpenInEditorRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
+					Target: &zettelv1.OpenInEditorRequest_TerminalCommand{TerminalCommand: &zettelv1.OpenInEditorTerminalCommand{}}})
 			},
 			field: "terminal_command.command",
 		},
 		{
 			name: "open in editor of a whitespace-only terminal command",
 			check: func() *connect.Error {
-				return validateOpenInEditorRequest(&agentreplv1.OpenInEditorRequest{Workspace: ref(),
-					Target: &agentreplv1.OpenInEditorRequest_TerminalCommand{TerminalCommand: &agentreplv1.OpenInEditorTerminalCommand{Command: " \n\t"}}})
+				return validateOpenInEditorRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
+					Target: &zettelv1.OpenInEditorRequest_TerminalCommand{TerminalCommand: &zettelv1.OpenInEditorTerminalCommand{Command: " \n\t"}}})
 			},
 			field: "terminal_command.command",
 		},
 		{
 			name:  "finish with no workspace",
-			check: func() *connect.Error { return validateFinishWorkspaceRequest(&agentreplv1.FinishWorkspaceRequest{}) },
+			check: func() *connect.Error { return validateFinishWorkspaceRequest(&zettelv1.FinishWorkspaceRequest{}) },
 			field: "workspace",
 		},
 		{name: "finish with no requester", check: func() *connect.Error {
@@ -796,12 +796,12 @@ func TestEachRequestValidatorNamesTheFieldItRefusesWithTargetsAndSources(t *test
 		}, field: "land.placement"},
 		{name: "a landing with a placement naming no arm", check: func() *connect.Error {
 			req := ownFinish()
-			req.GetLand().Placement = &agentreplv1.MergeQueuePlacement{}
+			req.GetLand().Placement = &zettelv1.MergeQueuePlacement{}
 			return validateFinishWorkspaceRequest(req)
 		}, field: "land.placement"},
 		{name: "a landing with a version increment naming no arm", check: func() *connect.Error {
 			req := ownFinish()
-			req.GetLand().VersionIncrement = &agentreplv1.MergeWorkspaceVersionIncrement{}
+			req.GetLand().VersionIncrement = &zettelv1.MergeWorkspaceVersionIncrement{}
 			return validateFinishWorkspaceRequest(req)
 		}, field: "land.version_increment.increment"},
 		{name: "submit prompt with no said", check: func() *connect.Error {
@@ -843,7 +843,7 @@ func TestEachRequestValidatorAcceptsAWellFormedRequestWithTargetsAndSources(t *t
 		{
 			name: "command support",
 			check: func() *connect.Error {
-				return validateRequestCommandSupportRequest(&agentreplv1.RequestCommandSupportRequest{
+				return validateRequestCommandSupportRequest(&zettelv1.RequestCommandSupportRequest{
 					Workspace: ref(), Command: "/merge",
 				})
 			},
@@ -851,36 +851,36 @@ func TestEachRequestValidatorAcceptsAWellFormedRequestWithTargetsAndSources(t *t
 		{
 			name: "register",
 			check: func() *connect.Error {
-				return validateRegisterWorkspaceRequest(&agentreplv1.RegisterWorkspaceRequest{Dir: testWorkspaceDir})
+				return validateRegisterWorkspaceRequest(&zettelv1.RegisterWorkspaceRequest{Dir: testWorkspaceDir})
 			},
 		},
 		{
 			name: "set backlogged",
 			check: func() *connect.Error {
-				return validateSetWorkspaceBackloggedRequest(&agentreplv1.SetWorkspaceBackloggedRequest{
+				return validateSetWorkspaceBackloggedRequest(&zettelv1.SetWorkspaceBackloggedRequest{
 					Workspace:  ref(),
-					Visibility: &agentreplv1.SetWorkspaceBackloggedRequest_Hide{Hide: &agentreplv1.SetWorkspaceBackloggedHide{}},
+					Visibility: &zettelv1.SetWorkspaceBackloggedRequest_Hide{Hide: &zettelv1.SetWorkspaceBackloggedHide{}},
 				})
 			},
 		},
 		{
 			name: "set parent to top-level",
 			check: func() *connect.Error {
-				return validateSetWorkspaceParentRequest(&agentreplv1.SetWorkspaceParentRequest{Workspace: ref(),
-					Parent: &agentreplv1.SetWorkspaceParentRequest_TopLevel{TopLevel: &agentreplv1.SetWorkspaceParentTopLevel{}}})
+				return validateSetWorkspaceParentRequest(&zettelv1.SetWorkspaceParentRequest{Workspace: ref(),
+					Parent: &zettelv1.SetWorkspaceParentRequest_TopLevel{TopLevel: &zettelv1.SetWorkspaceParentTopLevel{}}})
 			},
 		},
 		{
 			name: "set parent as a child",
 			check: func() *connect.Error {
-				return validateSetWorkspaceParentRequest(&agentreplv1.SetWorkspaceParentRequest{Workspace: ref(),
-					Parent: &agentreplv1.SetWorkspaceParentRequest_ChildOf{ChildOf: &agentreplv1.SetWorkspaceParentChild{Parent: ref()}}})
+				return validateSetWorkspaceParentRequest(&zettelv1.SetWorkspaceParentRequest{Workspace: ref(),
+					Parent: &zettelv1.SetWorkspaceParentRequest_ChildOf{ChildOf: &zettelv1.SetWorkspaceParentChild{Parent: ref()}}})
 			},
 		},
 		{
 			name: "move of one workspace onto another",
 			check: func() *connect.Error {
-				return validateMoveWorkspaceRequest(&agentreplv1.MoveWorkspaceRequest{
+				return validateMoveWorkspaceRequest(&zettelv1.MoveWorkspaceRequest{
 					Workspace: ref(), Target: &workspacev1.WorkspaceRef{Id: "ws-2"},
 				})
 			},
@@ -888,7 +888,7 @@ func TestEachRequestValidatorAcceptsAWellFormedRequestWithTargetsAndSources(t *t
 		{
 			name: "swap of one workspace with another",
 			check: func() *connect.Error {
-				return validateSwapWorkspacesRequest(&agentreplv1.SwapWorkspacesRequest{
+				return validateSwapWorkspacesRequest(&zettelv1.SwapWorkspacesRequest{
 					Workspace: ref(), Target: &workspacev1.WorkspaceRef{Id: "ws-2"},
 				})
 			},
@@ -897,13 +897,13 @@ func TestEachRequestValidatorAcceptsAWellFormedRequestWithTargetsAndSources(t *t
 			// An UNSET priority is the CLEAR spelling, which is legal.
 			name: "set priority clearing the priority",
 			check: func() *connect.Error {
-				return validateSetWorkspacePriorityRequest(&agentreplv1.SetWorkspacePriorityRequest{Workspace: ref()})
+				return validateSetWorkspacePriorityRequest(&zettelv1.SetWorkspacePriorityRequest{Workspace: ref()})
 			},
 		},
 		{
 			name: "open external",
 			check: func() *connect.Error {
-				return validateOpenExternalRequest(&agentreplv1.OpenExternalRequest{
+				return validateOpenExternalRequest(&zettelv1.OpenExternalRequest{
 					Workspace: ref(), Url: "https://example.invalid",
 				})
 			},
@@ -911,29 +911,29 @@ func TestEachRequestValidatorAcceptsAWellFormedRequestWithTargetsAndSources(t *t
 		{
 			name: "open in editor of a workspace file",
 			check: func() *connect.Error {
-				return validateOpenInEditorRequest(&agentreplv1.OpenInEditorRequest{Workspace: ref(),
-					Target: &agentreplv1.OpenInEditorRequest_WorkspaceFile{WorkspaceFile: &agentreplv1.OpenInEditorWorkspaceFile{Path: "/tmp/a.go"}}})
+				return validateOpenInEditorRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
+					Target: &zettelv1.OpenInEditorRequest_WorkspaceFile{WorkspaceFile: &zettelv1.OpenInEditorWorkspaceFile{Path: "/tmp/a.go"}}})
 			},
 		},
 		{
 			name: "open in editor of a commit log",
 			check: func() *connect.Error {
-				return validateOpenInEditorRequest(&agentreplv1.OpenInEditorRequest{Workspace: ref(),
-					Target: &agentreplv1.OpenInEditorRequest_CommitLog{CommitLog: &agentreplv1.OpenInEditorCommitLog{RepositoryDir: "/repo", Branch: "master", Commit: "abc"}}})
+				return validateOpenInEditorRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
+					Target: &zettelv1.OpenInEditorRequest_CommitLog{CommitLog: &zettelv1.OpenInEditorCommitLog{RepositoryDir: "/repo", Branch: "master", Commit: "abc"}}})
 			},
 		},
 		{
 			name: "open in editor of a terminal command",
 			check: func() *connect.Error {
-				return validateOpenInEditorRequest(&agentreplv1.OpenInEditorRequest{Workspace: ref(),
-					Target: &agentreplv1.OpenInEditorRequest_TerminalCommand{TerminalCommand: &agentreplv1.OpenInEditorTerminalCommand{Command: "ls -la"}}})
+				return validateOpenInEditorRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
+					Target: &zettelv1.OpenInEditorRequest_TerminalCommand{TerminalCommand: &zettelv1.OpenInEditorTerminalCommand{Command: "ls -la"}}})
 			},
 		},
 		{
 			name: "open in editor of a test log",
 			check: func() *connect.Error {
-				return validateOpenInEditorRequest(&agentreplv1.OpenInEditorRequest{Workspace: ref(),
-					Target: &agentreplv1.OpenInEditorRequest_MergeTestLog{MergeTestLog: &frontendv1.FeedMergeTestLogToken{Value: "lease/1"}}})
+				return validateOpenInEditorRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
+					Target: &zettelv1.OpenInEditorRequest_MergeTestLog{MergeTestLog: &frontendv1.FeedMergeTestLogToken{Value: "lease/1"}}})
 			},
 		},
 		{name: "finish a workspace", check: func() *connect.Error { return validateFinishWorkspaceRequest(ownFinish()) }},
@@ -945,19 +945,19 @@ func TestEachRequestValidatorAcceptsAWellFormedRequestWithTargetsAndSources(t *t
 		}},
 		{name: "create a standard workspace", check: func() *connect.Error { return validateCreateWorkspaceRequest(validCreate(nil)) }},
 		{name: "create a child that forks another workspace", check: func() *connect.Error {
-			return validateCreateWorkspaceRequest(validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
-				r.Form = &agentreplv1.CreateWorkspaceRequest_Standard{Standard: &agentreplv1.CreateWorkspaceStandard{Relationship: childRelationship(ref())}}
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+				r.Form = &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{Relationship: childRelationship(ref())}}
 				r.ContextOrigin = forkContext(&workspacev1.WorkspaceRef{Id: "ws-other"})
 			}))
 		}},
 		{name: "create with a prompt post-deploy hook", check: func() *connect.Error {
-			return validateCreateWorkspaceRequest(validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
-				r.GetStandard().DeployHooks = &agentreplv1.CreateWorkspaceDeployHooks{PostDeploy: []*repoconfigv1.Hook{{Hook: &repoconfigv1.Hook_Prompt{Prompt: &repoconfigv1.HookPrompt{Text: "announce the deploy"}}}}}
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+				r.GetStandard().DeployHooks = &zettelv1.CreateWorkspaceDeployHooks{PostDeploy: []*repoconfigv1.Hook{{Hook: &repoconfigv1.Hook_Prompt{Prompt: &repoconfigv1.HookPrompt{Text: "announce the deploy"}}}}}
 			}))
 		}},
 		{name: "a resume scoped to one repository", check: func() *connect.Error {
-			return validateUpdateMergeQueueRequest(&agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(),
-				Action: &agentreplv1.UpdateMergeQueueRequest_Resume{Resume: &agentreplv1.UpdateMergeQueueResume{Repository: &workspacev1.RepositoryRef{Id: "repo-1"}}}})
+			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
+				Action: &zettelv1.UpdateMergeQueueRequest_Resume{Resume: &zettelv1.UpdateMergeQueueResume{Repository: &workspacev1.RepositoryRef{Id: "repo-1"}}}})
 		}},
 	}
 	for _, tc := range tests {
@@ -976,29 +976,29 @@ func TestEachRequestValidatorAcceptsAWellFormedRequestWithTargetsAndSources(t *t
 func TestFoldHeldPromptRefusesAMalformedRequest(t *testing.T) {
 	tests := []struct {
 		name string
-		req  func() *agentreplv1.FoldHeldPromptRequest
+		req  func() *zettelv1.FoldHeldPromptRequest
 	}{
-		{"no turn", func() *agentreplv1.FoldHeldPromptRequest {
+		{"no turn", func() *zettelv1.FoldHeldPromptRequest {
 			req := foldRequest()
 			req.Turn = nil
 			return req
 		}},
-		{"a blank turn", func() *agentreplv1.FoldHeldPromptRequest {
+		{"a blank turn", func() *zettelv1.FoldHeldPromptRequest {
 			req := foldRequest()
 			req.Turn = &conversationv1.TurnId{}
 			return req
 		}},
-		{"no entry ahead", func() *agentreplv1.FoldHeldPromptRequest {
+		{"no entry ahead", func() *zettelv1.FoldHeldPromptRequest {
 			req := foldRequest()
 			req.Above = nil
 			return req
 		}},
-		{"a blank entry ahead", func() *agentreplv1.FoldHeldPromptRequest {
+		{"a blank entry ahead", func() *zettelv1.FoldHeldPromptRequest {
 			req := foldRequest()
 			req.Above = &conversationv1.TurnId{}
 			return req
 		}},
-		{"the entry ahead is the folded entry", func() *agentreplv1.FoldHeldPromptRequest {
+		{"the entry ahead is the folded entry", func() *zettelv1.FoldHeldPromptRequest {
 			req := foldRequest()
 			req.Above = &conversationv1.TurnId{Value: req.GetTurn().GetValue()}
 			return req
@@ -1027,21 +1027,21 @@ func TestUpdateClassifierPromptRefusesAMalformedRequest(t *testing.T) {
 	// Arrange.
 	tests := []struct {
 		name string
-		req  func() *agentreplv1.UpdateClassifierPromptRequest
+		req  func() *zettelv1.UpdateClassifierPromptRequest
 	}{
-		{"a blank instruction", func() *agentreplv1.UpdateClassifierPromptRequest {
+		{"a blank instruction", func() *zettelv1.UpdateClassifierPromptRequest {
 			req := classifierPromptRequest()
 			req.Instruction = "  \n"
 			return req
 		}},
-		{"no example", func() *agentreplv1.UpdateClassifierPromptRequest {
+		{"no example", func() *zettelv1.UpdateClassifierPromptRequest {
 			req := classifierPromptRequest()
 			req.Example = nil
 			return req
 		}},
-		{"an unspecified route", func() *agentreplv1.UpdateClassifierPromptRequest {
+		{"an unspecified route", func() *zettelv1.UpdateClassifierPromptRequest {
 			req := classifierPromptRequest()
-			req.Example.Route = agentreplv1.ClassifierRoute_CLASSIFIER_ROUTE_UNSPECIFIED
+			req.Example.Route = zettelv1.ClassifierRoute_CLASSIFIER_ROUTE_UNSPECIFIED
 			return req
 		}},
 	}
@@ -1084,10 +1084,10 @@ func TestClientLogWithNoSourceIsInvalidArgument(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.ClientLog(context.Background(),
-		connect.NewRequest(&agentreplv1.ClientLogRequest{
-			Record: &agentreplv1.ClientLogRecord{
+		connect.NewRequest(&zettelv1.ClientLogRequest{
+			Record: &zettelv1.ClientLogRecord{
 				Site: "0123456789ab", Template: "a test record",
-				Level:     &agentreplv1.ClientLogRecord_Info{Info: &agentreplv1.ClientLogLevelInfo{}},
+				Level:     &zettelv1.ClientLogRecord_Info{Info: &zettelv1.ClientLogLevelInfo{}},
 				Operation: "webapp.x",
 				Message:   "m",
 			},
@@ -1133,15 +1133,15 @@ func TestValidateRowLabelRefusesAMoveNamingNoRowOrNoLabel(t *testing.T) {
 func TestEveryRowAndLabelMoveIsValidatedThroughValidateRowLabel(t *testing.T) {
 	tests := []struct {
 		name      string
-		move      *agentreplv1.SelectFeedRowRequest
+		move      *zettelv1.SelectFeedRowRequest
 		wantField string
 	}{
-		{name: "answer", move: &agentreplv1.SelectFeedRowRequest{Workspace: ref(), Move: &agentreplv1.SelectFeedRowRequest_Answer{
-			Answer: &agentreplv1.SelectFeedRowAnswer{Row: &frontendv1.FeedId{Value: "r1"}}}}, wantField: "move.answer.label"},
-		{name: "entry", move: &agentreplv1.SelectFeedRowRequest{Workspace: ref(), Move: &agentreplv1.SelectFeedRowRequest_Entry{
-			Entry: &agentreplv1.SelectFeedRowEntry{Row: &frontendv1.FeedId{Value: "r1"}}}}, wantField: "move.entry.label"},
-		{name: "branch", move: &agentreplv1.SelectFeedRowRequest{Workspace: ref(), Move: &agentreplv1.SelectFeedRowRequest_Branch{
-			Branch: &agentreplv1.SelectFeedRowBranch{Label: "1.1"}}}, wantField: "move.branch.row"},
+		{name: "answer", move: &zettelv1.SelectFeedRowRequest{Workspace: ref(), Move: &zettelv1.SelectFeedRowRequest_Answer{
+			Answer: &zettelv1.SelectFeedRowAnswer{Row: &frontendv1.FeedId{Value: "r1"}}}}, wantField: "move.answer.label"},
+		{name: "entry", move: &zettelv1.SelectFeedRowRequest{Workspace: ref(), Move: &zettelv1.SelectFeedRowRequest_Entry{
+			Entry: &zettelv1.SelectFeedRowEntry{Row: &frontendv1.FeedId{Value: "r1"}}}}, wantField: "move.entry.label"},
+		{name: "branch", move: &zettelv1.SelectFeedRowRequest{Workspace: ref(), Move: &zettelv1.SelectFeedRowRequest_Branch{
+			Branch: &zettelv1.SelectFeedRowBranch{Label: "1.1"}}}, wantField: "move.branch.row"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1197,13 +1197,13 @@ func TestValidateDistinctWorkspaceRefs(t *testing.T) {
 func TestValidateModelPick(t *testing.T) {
 	cases := []struct {
 		name  string
-		req   *agentreplv1.SetModelRequest
+		req   *zettelv1.SetModelRequest
 		field string
 	}{
-		{name: "a well-formed pick", req: &agentreplv1.SetModelRequest{Workspace: ref(), Model: &conversationv1.AgentModel{Name: "opus"}}},
-		{name: "no workspace", req: &agentreplv1.SetModelRequest{Model: &conversationv1.AgentModel{Name: "opus"}}, field: "workspace"},
-		{name: "no model", req: &agentreplv1.SetModelRequest{Workspace: ref()}, field: "model"},
-		{name: "a nameless model", req: &agentreplv1.SetModelRequest{Workspace: ref(), Model: &conversationv1.AgentModel{}}, field: "model.name"},
+		{name: "a well-formed pick", req: &zettelv1.SetModelRequest{Workspace: ref(), Model: &conversationv1.AgentModel{Name: "opus"}}},
+		{name: "no workspace", req: &zettelv1.SetModelRequest{Model: &conversationv1.AgentModel{Name: "opus"}}, field: "workspace"},
+		{name: "no model", req: &zettelv1.SetModelRequest{Workspace: ref()}, field: "model"},
+		{name: "a nameless model", req: &zettelv1.SetModelRequest{Workspace: ref(), Model: &conversationv1.AgentModel{}}, field: "model.name"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1240,11 +1240,11 @@ func TestEveryModelPickIsValidatedThroughValidateModelPick(t *testing.T) {
 	for _, tc := range malformed {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			want := validateModelPick(&agentreplv1.SetModelRequest{Workspace: tc.workspace, Model: tc.model})
+			want := validateModelPick(&zettelv1.SetModelRequest{Workspace: tc.workspace, Model: tc.model})
 
 			// Act
-			setModel := validateSetModelRequest(&agentreplv1.SetModelRequest{Workspace: tc.workspace, Model: tc.model})
-			setDefault := validateSetDefaultModelRequest(&agentreplv1.SetDefaultModelRequest{Workspace: tc.workspace, Model: tc.model})
+			setModel := validateSetModelRequest(&zettelv1.SetModelRequest{Workspace: tc.workspace, Model: tc.model})
+			setDefault := validateSetDefaultModelRequest(&zettelv1.SetDefaultModelRequest{Workspace: tc.workspace, Model: tc.model})
 
 			// Assert
 			if setModel.Error() != want.Error() || setDefault.Error() != want.Error() {
@@ -1323,8 +1323,8 @@ func TestValidateClientLogRecordRefusesARecordWithoutItsSite(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
-			record := &agentreplv1.ClientLogRecord{
-				Level:     &agentreplv1.ClientLogRecord_Info{Info: &agentreplv1.ClientLogLevelInfo{}},
+			record := &zettelv1.ClientLogRecord{
+				Level:     &zettelv1.ClientLogRecord_Info{Info: &zettelv1.ClientLogLevelInfo{}},
 				Operation: "webapp.x", Message: "drew 3 rows", Site: tc.site, Template: tc.template,
 			}
 
@@ -1349,7 +1349,7 @@ func TestValidateOwnRepairAction(t *testing.T) {
 	other := &workspacev1.WorkspaceRef{Id: "ws-other", Dir: "/tmp/other"}
 	tests := []struct {
 		name      string
-		requester *agentreplv1.WorkspaceRequester
+		requester *zettelv1.WorkspaceRequester
 		ws        *workspacev1.WorkspaceRef
 		reason    string
 		wantField string
@@ -1363,7 +1363,7 @@ func TestValidateOwnRepairAction(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			req := &agentreplv1.UpdateMergeQueueRequest{Requester: tt.requester}
+			req := &zettelv1.UpdateMergeQueueRequest{Requester: tt.requester}
 
 			// Act
 			err := validateOwnRepairAction(req, "arm", tt.ws, tt.reason, "no reason", "not own")

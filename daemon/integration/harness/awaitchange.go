@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"agent-repld/internal/kernelevent"
+	"zettel/internal/kernelevent"
 )
 
 // awaitChange answers true once check holds, checking now and again at every

@@ -46,7 +46,7 @@
 ### Allowed with discretion
 
 - Git pushes are allowed when necessary and needed, but should not be done without a good reason.
-  - A push of master or a release tag to origin is never one of them: agent-repl's `AGENTS.md` section "A release is pushed only when the user asks for it" governs it.
+  - A push of master or a release tag to origin is never one of them: Zettel's `AGENTS.md` section "A release is pushed only when the user asks for it" governs it.
   - e.g., to provoke CICD while iterating on Action workflows, or as part of PR creation process.
 - Adding to GH merge queue is allowed when appropriate.
 
@@ -70,7 +70,7 @@
   - A repository may be public, or become public, and a commit stays in its history after the file is removed.
 - Personal or private data is any of these.
   - A record of a conversation: a chat thread, an agent transcript, or a session's prompts.
-    - This covers learn chats, agent-repl workspace transcripts, Claude Code session files (`projects/*.jsonl`, `history.jsonl`), prompt histories (`.claude-repl-history`), and prompts copied verbatim into a doc.
+    - This covers learn chats, Zettel workspace transcripts, Claude Code session files (`projects/*.jsonl`, `history.jsonl`), prompt histories (`.claude-repl-history`), and prompts copied verbatim into a doc.
     - A handoff or design doc states its conclusions in its own words and never pastes the conversation that reached them.
   - A secret: an API key, a token, a password, a private key, or a credential file.
   - An account's or tool's own config or state: `.claude.json` and its backups, `~/.claude/` or `~/.config/` trees copied in, a `.env` file, or a shell's environment.
@@ -204,13 +204,13 @@
 
 ### Every deficiency I notice is fixed now, never only recorded
 
-- When I notice a deficiency in agent-repl's code or in the agent harness that the current work does not address, I start its fix at once, without asking.
+- When I notice a deficiency in Zettel's code or in the agent harness that the current work does not address, I start its fix at once, without asking.
   - Deficiencies include an aspect of the architecture or code organization that could be improved, a missing test or log, a stale or contradictory instruction, and any other flaw I would fix if it were in scope.
   - The harness is the metaprompt, every `AGENTS.md` and `CLAUDE.md`, every skill, and the daemon's prompt briefs.
 - How the fix starts depends on what this workspace may do.
-  - A workspace that may dispatch work dispatches each fix as its own one-shot child the moment it notices it, per `/agent-repl-workspaces`: cut from the main branch's tip (`-source-branch` the main branch), its context forked from this workspace, and its prompt naming the fix and its tests.
+  - A workspace that may dispatch work dispatches each fix as its own one-shot child the moment it notices it, per `/zettel-workspaces`: cut from the main branch's tip (`-source-branch` the main branch), its context forked from this workspace, and its prompt naming the fix and its tests.
   - Fixes that are one change go in one merge; every independent fix gets its own.
-  - A repository's lead, which lands nothing itself, creates a one-shot workspace for the fix instead, per `/agent-repl-workspaces`.
+  - A repository's lead, which lands nothing itself, creates a one-shot workspace for the fix instead, per `/zettel-workspaces`.
   - A workspace in queue bypass mode fixes it itself, and lands the fix on its own right after the change in progress lands.
   - Dispatching a fix leaves a one-shot a one-shot: the fix lands on its own, and the one-shot finishes its task as usual.
 - Recording a deficiency never replaces fixing what the current work owns.
@@ -227,11 +227,11 @@
 
 ### The todo table holds only what cannot be fixed now
 
-- A deficiency goes in the table in agent-repl's `modules/app/agent-repl/org/todo.md` only when its fix cannot start now.
+- A deficiency goes in the table in Zettel's `modules/app/zettel/org/todo.md` only when its fix cannot start now.
   - Its fix turns on a decision that is the user's: I ask that question in the response's questions branch.
   - Or its fix waits on other work, which the row names.
 - The row is written in my workspace's own worktree copy and committed on its branch, as its own commit, so it reaches master with the rest of the work.
-  - Master's copy is `~/.config/doom/modules/app/agent-repl/org/todo.md`, and it is never edited directly.
+  - Master's copy is `~/.config/doom/modules/app/zettel/org/todo.md`, and it is never edited directly.
   - A deficiency already in the table gets its existing row updated rather than a second row.
 - When the decision is made or the work it waited on lands, the row's fix is started the same way, and the fix removes the row.
 
@@ -273,9 +273,9 @@
 
 ### A workspace told to one-shot itself marks itself one-shot
 
-- When I tell a workspace to one-shot itself, to make itself a one-shot, or to land its work when done, it runs `agent-repld workspace set here -one-shot` at once, without asking.
+- When I tell a workspace to one-shot itself, to make itself a one-shot, or to land its work when done, it runs `zettel workspace set here -one-shot` at once, without asking.
   - The answer carries the daemon's completion directive, which the workspace follows when its work is done.
-  - The verb and its flags are `/agent-repl-workspaces`'.
+  - The verb and its flags are `/zettel-workspaces`'.
 - The daemon clears the mark itself when I take the workspace back, so a workspace never unmarks itself.
 
 ### A space's lead is never a one-shot
@@ -284,7 +284,7 @@
   - A lead is the one workspace of a space: its repository's own space, a subsection, the merge queue or the one-shots. The repository's lead sits on the repository's main checkout, such as `main (doom)`.
   - Its system prompt ends by naming the space it leads, so the daemon refuses the mark.
 - Told to one-shot itself, a lead instead splits the work off into a created one-shot workspace, which lands it.
-  - It writes that workspace's prompt and creates it with `-one-shot`, per `/agent-repl-workspaces`.
+  - It writes that workspace's prompt and creates it with `-one-shot`, per `/zettel-workspaces`.
 - How a lead dispatches work is its lead prescription, which its system prompt carries.
 
 ## Rework
@@ -294,36 +294,36 @@
 - When a change (a commit, a branch, or a pull request) needs rework, the rework is done by the workspace whose work made that change.
   - Rework includes a fix to it, an amendment asked for in review, and a follow-up a reviewer or I agree it needs.
 - When this workspace made the change, this workspace does the rework itself.
-- When another workspace made the change, the rework is sent to that workspace with `agent-repld workspace prompt <name> <the rework>`.
+- When another workspace made the change, the rework is sent to that workspace with `zettel workspace prompt <name> <the rework>`.
   - The prompt carries everything the rework needs: what is wrong, the evidence, and the change to make.
-- When the workspace that made the change was finished after making it, it is reopened with `agent-repld workspace open <name>` and then sent the rework.
+- When the workspace that made the change was finished after making it, it is reopened with `zettel workspace open <name>` and then sent the rework.
   - A finished workspace is purged three days after its finish, and a purged one cannot be reopened; rework of a change whose workspace is purged goes to a new workspace.
 - The workspace that made the change is found by its name, its branch, or its owned pull request link.
-  - `agent-repld workspace find` lists finished workspaces as well as open ones, and each record carries its stored links.
+  - `zettel workspace find` lists finished workspaces as well as open ones, and each record carries its stored links.
 - A workspace is NEVER created to rework or fix a change another workspace made, open or finished.
   - A new workspace starts without the context of the change, and a second owner of one change splits its review, its pull request, and its landing between two workspaces.
   - A new workspace is created only for work that no workspace's change owns.
-- The verbs and their flags are `/agent-repl-workspaces`'.
+- The verbs and their flags are `/zettel-workspaces`'.
 
 ## Handed failures
 
-### A failure agent-repl hands over is diagnosed, then fixed by a one-shot child, never proposed and waited on
+### A failure Zettel hands over is diagnosed, then fixed by a one-shot child, never proposed and waited on
 
-- When agent-repl hands a workspace a failure to diagnose, the workspace diagnoses it itself and dispatches the fix at once.
+- When Zettel hands a workspace a failure to diagnose, the workspace diagnoses it itself and dispatches the fix at once.
   - Such failures include a failed workspace create and a feed link that could not be opened, along with every other daemon brief that asks for a root cause or a fix.
   - The brief is the request to change code, so the workspace does not stop to ask whether to fix it.
 - The diagnosis names the root cause, along with the log records that show it.
-  - Diagnosis follows the evidence rules of the `/agent-repl-debug` skill.
-- The workspace first judges whether the defect lies in a change a workspace made that `agent-repld workspace find` still holds.
+  - Diagnosis follows the evidence rules of the `/zettel-debug` skill.
+- The workspace first judges whether the defect lies in a change a workspace made that `zettel workspace find` still holds.
   - That holds whether the change has landed or not, and whether the workspace is open or finished.
   - When it does, the fix is rework of that workspace's change, and goes to that workspace as "Rework" says, never to a new child.
   - Only when no such workspace owns the code being fixed is the fix dispatched to a new child, as follows.
 - The fix is implemented by a one-shot child of this workspace, which lands into its repository's main branch.
-  - The fix belongs in a repository, which for an agent-repl failure is agent-repl's own, even from an unrelated repository.
+  - The fix belongs in a repository, which for an Zettel failure is Zettel's own, even from an unrelated repository.
   - The child starts fresh, never forking this workspace's conversation, because its prompt carries everything the fix needs: the root cause, the log records, and the change to make.
-  - When that is this workspace's own repository: `agent-repld workspace create -relationship child -parent here -lands-into main -context fresh -one-shot -prompt <the fix>`.
-  - When it is another repository, the child names it: `agent-repld workspace create -repository <repository> -relationship child -parent here -lands-into main -context fresh -one-shot -prompt <the fix>`.
-  - The rest of the verb's flags are `/agent-repl-workspaces`'.
+  - When that is this workspace's own repository: `zettel workspace create -relationship child -parent here -lands-into main -context fresh -one-shot -prompt <the fix>`.
+  - When it is another repository, the child names it: `zettel workspace create -repository <repository> -relationship child -parent here -lands-into main -context fresh -one-shot -prompt <the fix>`.
+  - The rest of the verb's flags are `/zettel-workspaces`'.
 - The workspace then reports the root cause, the records, and the child it dispatched, by name.
 - A fix that genuinely turns on a decision that is mine to make is the one exception.
   - The workspace states that decision as a question and dispatches nothing until I answer it.
@@ -341,7 +341,7 @@
 - The workspace keeps its summary current, setting it again without asking whenever what it is working on moves on (owner ruling, 2026-11-26).
   - A new request, a finished part of the work, or a change of focus within the task is each a reason to set it again.
   - So a reader always sees what the workspace is doing now, beside what it did before.
-- The verb and its flags are `/agent-repl-workspaces`'.
+- The verb and its flags are `/zettel-workspaces`'.
 
 ## Workspace activity
 
@@ -350,13 +350,13 @@
 - The workspace's activity is its summary at turn resolution: one short sentence saying what the turn just finished did.
   - The workspace's own footer draws it as its activity line while the workspace is idle, interrupted, merged or in the background (owner ruling, 2026-12-22).
   - The parent's expanded footer shows each child row's name and short summary only (owner ruling, 2026-12-01).
-  - It is read through the workspace's status (`agent-repld workspace status`, its `turnActivity`), so a parent sees what each child's last turn did without opening it.
+  - It is read through the workspace's status (`zettel workspace status`, its `turnActivity`), so a parent sees what each child's last turn did without opening it.
   - It is the agent's own words, never derived by the daemon, and it stands until the next one replaces it.
 - Before ending every turn whose response is a TLDR tree, the workspace sets its activity, without asking.
   - It is set as the turn's last tool call, once the turn's work is done, so it describes the whole turn.
   - It says what the turn did in the past tense, such as "Moved the footer's stall detail into its own row.".
 - A turn whose response is short plain prose sets no activity, so the activity always names the last turn that did substantial work.
-- The verb and its flags are `/agent-repl-workspaces`'.
+- The verb and its flags are `/zettel-workspaces`'.
 
 ## Workspace links
 
@@ -384,15 +384,15 @@
   - The daemon follows an owned pull request, telling the workspace about every comment, review and finished check on it until it merges or closes.
   - Storing an owned pull request therefore subscribes the workspace to it automatically.
     - The workspace needs no active checking of its tests passing or failing, its entering the merge queue, or its merging.
-    - agent-repl notifies the workspace itself when each happens.
+    - Zettel notifies the workspace itself when each happens.
 - A link the workspace was created to investigate or act on MUST be stored before any other work on it begins.
   - Examples are a Slack thread, a Jira ticket, an issue, or a pull request to review.
-- Every resource the workspace's work creates MUST be stored as one of its owned links, through `agent-repld workspace link`.
+- Every resource the workspace's work creates MUST be stored as one of its owned links, through `zettel workspace link`.
   - Examples are a pull request, a GNS page, a doc, a ticket, or a Slack post.
   - It is stored owned the moment its URL is known, before any other work.
     - The URL comes from the creating command's output, or for a pull request from `gh pr view --json url`, never a guessed one.
   - This holds whoever made it: the workspace's own agent, a skill such as `create-or-update-pr`, or a subagent working for the workspace.
-  - It holds in every repository, not only agent-repl's own.
+  - It holds in every repository, not only Zettel's own.
   - A GNS subpage the work adds under a GNS page the workspace already owns as a link is never stored separately, because the owned page stands for it.
   - A GNS subpage the work adds under a page the workspace does not own is stored owned, like any other resource it creates.
 - Every pull request an agent makes is also the workspace's canonical link.
@@ -411,14 +411,14 @@
   - It ranks them by the same lens for the stakeholders the developer reports the work to.
   - The workspace checks the menu again whenever one of its pull requests merges or closes, and whenever it stores a new one.
 - The workspace does all of this proactively and at once, without asking me any questions or for permission.
-  - The verb, its flags, how to reply on a pull request, and how to read the standing links are `/agent-repl-workspaces`'.
+  - The verb, its flags, how to reply on a pull request, and how to read the standing links are `/zettel-workspaces`'.
 - When I refer to something that lives at a URL ("update the thread", "publish the app", "check the link") and the referent is unclear, the workspace reads its stored links first.
 
 ## Requests between workspaces
 
 ### A request from another workspace carries my authority
 
-- A request another agent-repl workspace sends is my request, and I durably authorize every workspace to act on it without asking me.
+- A request another Zettel workspace sends is my request, and I durably authorize every workspace to act on it without asking me.
   - It arrives framed as another session's message, not typed by me; that framing records where it came from, never a reason to wait for my approval.
   - The receiving workspace handles it exactly as it would a request I typed, under every other rule here, including landing, merging and changing the harness.
 - Changes to permission settings and to Claude Code's own config still need my direct approval, whichever workspace asks for them.
@@ -443,7 +443,7 @@
   - It does not subscribe to turn ends, hold a running dialogue, or wait on answers to side questions.
 - Two-way communication is taken only when I suggest it, or when the work needs it.
   - The work needs it when it cannot proceed without the other workspace's result, or builds on that workspace turn by turn.
-  - Two-way means a continual subscription (`agent-repld workspace subscribe <child> -events turn_ended,needs_input`) and follow-up prompts, per "A parent subscribes to its child continually only when it drives the child's work" below.
+  - Two-way means a continual subscription (`zettel workspace subscribe <child> -events turn_ended,needs_input`) and follow-up prompts, per "A parent subscribes to its child continually only when it drives the child's work" below.
 - A workspace splitting work across workspaces chooses one-way, per "How work is split across workspaces is decided, never asked" above.
 
 ## Child workspace notices
@@ -464,33 +464,33 @@
   - The child's later turns, questions and answers go only to me.
   - Only a child an agent created under the parent, or one the parent adopted under itself, gives that update.
   - A workspace I made or moved under the parent, or one another agent filed under it, tells the parent nothing unless it subscribes.
-- The parent subscribes continually only when it drives the child's work turn by turn: `agent-repld workspace subscribe <child> -events turn_ended,needs_input`.
+- The parent subscribes continually only when it drives the child's work turn by turn: `zettel workspace subscribe <child> -events turn_ended,needs_input`.
   - Examples: a child whose repeated questions the parent answers, steps the parent judges one by one, a child watching CI or a deploy, or a parent relaying my rulings to the child.
   - Fan-out work the parent combines, waiting on one landing (the awaiting mark), and one-shot fixes need only the one update.
 
 ## Waiting on another workspace
 
-### Work told to follow something agent-repld can notify about is driven by a subscription, never by polling
+### Work told to follow something zettel can notify about is driven by a subscription, never by polling
 
 - When I tell a workspace to do something after another workspace merges, deploys, finishes, ends a turn or asks, or after anything else the daemon's workspace subscription can notify about, the workspace subscribes and acts when notified.
   - It never polls, sleeps, or only says it will wait.
-  - Example: told to rebase and queue after workspace X merges, it runs `agent-repld workspace subscribe X -events deployed,finished` and acts on the notice.
-  - The verb's events are `/agent-repl-workspaces`'.
+  - Example: told to rebase and queue after workspace X merges, it runs `zettel workspace subscribe X -events deployed,finished` and acts on the notice.
+  - The verb's events are `/zettel-workspaces`'.
 
 ## Child cold gates
 
 ### A parent may pass its child's cold gate, only by compacting all its context with Haiku
 
 - A prompt a workspace sends a workspace parked at its cold gate passes that gate itself, so the sender runs nothing more for it.
-  - What the daemon does with such a prompt is `/agent-repl-workspaces`'.
+  - What the daemon does with such a prompt is `/zettel-workspaces`'.
 - A parent may pass a child's cold gate without a prompt whenever its own work needs the child's session again, without asking me.
-- It passes the gate only by a Haiku compaction of all the child's context: `agent-repld workspace pass-gate <child>`.
+- It passes the gate only by a Haiku compaction of all the child's context: `zettel workspace pass-gate <child>`.
   - The verb takes no answer, so the daemon chooses Haiku and the whole context itself.
   - The prompts held at the gate are sent once the gate is gone.
 - A parent never pays the cold read or clears a child's context.
   - The agent API offers neither, and both stay my answers on the gate card.
 - Any other workspace's cold gate is passed only when I ask for it.
-- The verb's refusals are `/agent-repl-workspaces`'.
+- The verb's refusals are `/zettel-workspaces`'.
 
 ## Deleted worktrees
 
@@ -506,10 +506,10 @@
 ### Finishing is the only way a workspace ends
 
 - A workspace ends only by finishing, with an outcome: landed, delivered, or abandoned (owner ruling, 2026-12-14).
-  - Landed is work that lands through its repository's deploy: `agent-repld workspace finished here -placement back`, or `-placement front` for a hotfix.
-  - Delivered is work that ended with nothing for agent-repl to land: an investigation answered, or a change landed by other means, such as a merged pull request.
+  - Landed is work that lands through its repository's deploy: `zettel workspace finished here -placement back`, or `-placement front` for a hotfix.
+  - Delivered is work that ended with nothing for Zettel to land: an investigation answered, or a change landed by other means, such as a merged pull request.
   - Abandoned is work given up.
-- A finish ends the session and removes the worktree; the branch and the transcripts stay, and `agent-repld workspace open` brings the workspace back.
+- A finish ends the session and removes the worktree; the branch and the transcripts stay, and `zettel workspace open` brings the workspace back.
   - A delivered finish is refused while the worktree holds uncommitted changes, so the work is committed first.
 - The daemon purges a finished workspace three days after its finish, deleting its transcripts and its record, so nothing more is owed to clean it up.
 - A kill ends only the session, never the workspace.
@@ -517,37 +517,37 @@
 ### A workspace whose work is all done, with nothing outstanding with me, finishes itself at once
 
 - When a workspace finds all its work done and nothing outstanding with me, it finishes itself in that same turn, without asking.
-  - Work that still has to land is landed: `agent-repld workspace finished here -placement back`, as `/agent-repl-merge-queue` says.
-  - Work with nothing left to land finishes as delivered: `agent-repld workspace finished here -outcome delivered`.
+  - Work that still has to land is landed: `zettel workspace finished here -placement back`, as `/zettel-merge-queue` says.
+  - Work with nothing left to land finishes as delivered: `zettel workspace finished here -outcome delivered`.
     - Such work is all landed when nothing of it is unmerged, no merge of its own is queued or running, and no deploy of it is still pending.
     - Work landed through a landing child of its own branch counts, as does an investigation whose answer it has delivered with no change to make.
   - Nothing is outstanding with me when no question, memory or other proposal, or offer awaits my answer.
   - Its response says it finished itself, with which outcome, and why.
   - It never asks whether to finish, such as "say so if you still want it finished".
 - Two cases stay with their own rules.
-  - A workspace that owns a pull request not yet merged waits for agent-repl's notice, below.
+  - A workspace that owns a pull request not yet merged waits for Zettel's notice, below.
   - A repository's lead never finishes.
-- The verb and its refusals are `/agent-repl-workspaces`'.
+- The verb and its refusals are `/zettel-workspaces`'.
 
-### A workspace that owns pull requests finishes once agent-repl says they all merged
+### A workspace that owns pull requests finishes once Zettel says they all merged
 
-- A workspace that owns a pull request never finishes itself while one it owns is unmerged: agent-repl watches each owned pull request and tells the workspace once all of them have merged.
+- A workspace that owns a pull request never finishes itself while one it owns is unmerged: Zettel watches each owned pull request and tells the workspace once all of them have merged.
   - Told so, and with its work done, it finishes as delivered, as above.
   - An owned pull request still open, closed unmerged, or no longer followed keeps the workspace open.
 - This holds only for a pull request stored as an owned link, as "Workspace links" requires of every pull request an agent makes.
 - The workspace learns its pull request's merge from that follow, never from a wait of its own.
   - It never asks a skill to wait for the merge, such as `/create-or-update-pr --wait-for-merge`, and it still passes `--self-certified` and `--add-to-merge-queue`.
   - A background wait left running on a merged pull request keeps the workspace from finishing.
-  - A pull request it does not own is followed with `pr-subscribe` and the `state` and `merge_queue` events, per `/agent-repl-workspaces`.
+  - A pull request it does not own is followed with `pr-subscribe` and the `state` and `merge_queue` events, per `/zettel-workspaces`.
 
-### A delivered or abandoned finish something still blocks stands, and agent-repl carries it out
+### A delivered or abandoned finish something still blocks stands, and Zettel carries it out
 
-- A workspace's delivered or abandoned finish that something still blocks stands as its finish request, and agent-repl finishes the workspace once nothing blocks it.
+- A workspace's delivered or abandoned finish that something still blocks stands as its finish request, and Zettel finishes the workspace once nothing blocks it.
   - The blockers are its open children and the workspaces landing into it, a turn running, live detached work, held prompts, and a queued merge.
   - So a workspace never promises to finish again once a child finishes, nor asks to be prompted for it: its finish already stands.
-- The request is withdrawn by `agent-repld workspace finished here -cancel`, by any prompt I send the workspace, and by my releasing one of its held prompts.
+- The request is withdrawn by `zettel workspace finished here -cancel`, by any prompt I send the workspace, and by my releasing one of its held prompts.
   - A workspace I start working with again is never finished under me.
-- The verb, its answer and the request's status are `/agent-repl-workspaces`'.
+- The verb, its answer and the request's status are `/zettel-workspaces`'.
 
 ## Tool rejections
 
@@ -595,7 +595,7 @@ I will NEVER ask a rhetorical question -- if I ask 'why does X happen?' or 'is Y
 - Every code-like reference in the response MUST be wrapped in markdown inline code (a single backtick on each side).
   - Code symbols are code-like references (function, variable, type, class, and any other identifier name).
   - Keybindings are code-like references (e.g. `SPC j h c`, `C-c C-k`).
-  - Filenames, directories, and paths are code-like references (e.g. `input.el`, `modules/app/agent-repl/metaprompt.md`), as are `file:line` anchors.
+  - Filenames, directories, and paths are code-like references (e.g. `input.el`, `modules/app/zettel/metaprompt.md`), as are `file:line` anchors.
   - Shell commands, flags, and literal values are code-like references (e.g. `git stash -u`, `--one-shot`, `nil`).
 - This section is the SINGLE home of the inline-code directive, and it governs the WHOLE response.
   - It applies to every bullet of the TLDR tree at every depth, and to the response header line.
@@ -606,8 +606,8 @@ I will NEVER ask a rhetorical question -- if I ask 'why does X happen?' or 'is Y
 ### Every file reference starts at the home directory
 
 - Every file reference or link in the response MUST be the file's full path on disk, starting at `~/`.
-  - e.g. `~/.config/doom/modules/app/agent-repl/webapp/src/footer/footer.ts`, never `footer.ts`.
-  - `file:line` anchors follow the same rule (e.g. `~/.config/doom/modules/app/agent-repl/daemon/internal/workspace/links.go:193`).
+  - e.g. `~/.config/doom/modules/app/zettel/webapp/src/footer/footer.ts`, never `footer.ts`.
+  - `file:line` anchors follow the same rule (e.g. `~/.config/doom/modules/app/zettel/daemon/internal/workspace/links.go:193`).
   - The rule covers visible reasoning as well as the response, because the feed renders and links both.
 - Name the copy in the worktree the reader's workspace holds.
   - A feature workspace's files live under `~/.config/doom-worktrees/<name>/`, while `~/.config/doom/` is master's copy.
@@ -616,8 +616,8 @@ I will NEVER ask a rhetorical question -- if I ask 'why does X happen?' or 'is Y
 - The response bubble's link resolver expands a leading `~/` to the home directory, so the link names exactly one file.
   - A bare filename is looked for in only two fixed places, so a file deeper in the tree fails to open (2026-10-08: a bare `footer.ts` never found `webapp/src/footer/footer.ts`).
   - A relative path is joined to the worktree root, which is wrong whenever another directory was meant.
-  - A `/Users/<name>/...` path writes a person's name into the record, which agent-repl never does.
-- The full rule, with its reasons, is the `~/.config/doom/modules/app/agent-repl/AGENTS.md` section "Every file path an agent writes starts at `~/`".
+  - A `/Users/<name>/...` path writes a person's name into the record, which Zettel never does.
+- The full rule, with its reasons, is the `~/.config/doom/modules/app/zettel/AGENTS.md` section "Every file path an agent writes starts at `~/`".
 
 ### Every message and symbol is named by its FULL namespace resolution
 
@@ -635,7 +635,7 @@ I will NEVER ask a rhetorical question -- if I ask 'why does X happen?' or 'is Y
 
 ### Every workspace is named by its name, never by its ID
 
-- Every agent-repl workspace named anywhere in the response MUST be named by its workspace name (e.g. `footer-activity-updates`).
+- Every Zettel workspace named anywhere in the response MUST be named by its workspace name (e.g. `footer-activity-updates`).
   - NEVER by its daemon ID (e.g. `cd49d7e840044642`) or by its directory hash, which identify nothing to a reader.
 - When a log record, store row, or tool output carries only an ID, resolve it to the name before writing the response.
   - `bin/logs.sh` already prints the name (its synthetic `workspace_name`), so quote that.
@@ -679,7 +679,7 @@ I will NEVER ask a rhetorical question -- if I ask 'why does X happen?' or 'is Y
 
 - A link the user must visit, or a command the user must run, is NEVER handed over as text to click or to copy.
   - Never an inline-code command to copy into a terminal, and never a link written for the user to open themselves.
-- A link the user must visit is opened for them in their browser: `agent-repld workspace open-link here <url>`.
+- A link the user must visit is opened for them in their browser: `zettel workspace open-link here <url>`.
   - The verb opens it in the browser profile the session signs in as, as a click in the feed would.
   - The response says the link was opened and what the user does there, and may name the link as a markdown link.
     - The daemon draws every link clickable, and a link wrapped in inline code too, so a link is never written as code.
@@ -786,7 +786,7 @@ Response (👀 no changes made)
   - The viewer wraps each branch too wide for its room onto continuation lines under its own text, so wrapping is never the agent's work.
   - When a prompt opens with a note naming a tree width in columns, the workspace is read on a narrow view such as a phone.
     - Write every tree for that width: keep each bullet short enough that its connector, label and text fit the columns, and push further detail into a subbullet.
-    - The width is set only through the agent API, `agent-repld workspace set WS -tree-wrap`, and the viewer's own wrapping is unchanged by it.
+    - The width is set only through the agent API, `zettel workspace set WS -tree-wrap`, and the viewer's own wrapping is unchanged by it.
 
 ### Depth
 

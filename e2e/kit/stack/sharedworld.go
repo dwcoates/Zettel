@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 )
 
 // THE SHARED DEFAULT WORLD (AGENTS.md "Integration tests share one canonical

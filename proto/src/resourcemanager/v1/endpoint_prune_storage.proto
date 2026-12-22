@@ -1,7 +1,7 @@
 // endpoint_prune_storage.proto — PruneStorage: run the daemon's storage sweep
 // now, or judge one without deleting anything. RUNTIME section.
 //
-// The sweep deletes agent-repl's own stored data once nothing will read it
+// The sweep deletes Zettel's own stored data once nothing will read it
 // again (daemon/internal/storagesweep): each workspace's shim state directory
 // (<state root>/shim/<key>), judged by the workspace's close record, the
 // dated entries of the host's cache directories no record points at
@@ -18,7 +18,7 @@ syntax = "proto3";
 
 package resourcemanager.v1;
 
-option go_package = "agentrepl/proto/resourcemanager/v1;resourcemanagerv1";
+option go_package = "zettel/proto/resourcemanager/v1;resourcemanagerv1";
 
 message PruneStorageRequest {
   // Judge only: delete nothing and answer what a sweep would delete.

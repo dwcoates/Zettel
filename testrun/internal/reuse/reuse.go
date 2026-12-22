@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/suites"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/suites"
+	"zettel/testrun/roster"
 )
 
 // Mode is how a run treats pass records.
@@ -39,7 +39,7 @@ type Logger interface {
 
 // Deps are a reuse decision's seams to the outside.
 type Deps struct {
-	// Repo and Module are the checkout's root and the agent-repl module root,
+	// Repo and Module are the checkout's root and the Zettel module root,
 	// both resolved through symlinks.
 	Repo, Module string
 	// DenyRoots are every checkout of the repository on the host (this one

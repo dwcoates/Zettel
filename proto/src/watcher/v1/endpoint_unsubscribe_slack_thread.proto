@@ -4,9 +4,9 @@
 // is dropped with the subscription.
 //
 // THE DAEMON'S PASSTHROUGH. The daemon answers the agent API's
-// agentrepl.v1 rpc of the same name by resolving the caller's references
+// zettel.v1 rpc of the same name by resolving the caller's references
 // and calling this one. The request carries only what the daemon resolved;
-// the response MIRRORS agentrepl.v1's response message for message, field
+// the response MIRRORS zettel.v1's response message for message, field
 // for field, so the daemon translates it on the wire.
 
 syntax = "proto3";
@@ -15,7 +15,7 @@ package watcher.v1;
 
 import "watcher/v1/workspace.proto";
 
-option go_package = "agentrepl/proto/watcher/v1;watcherv1";
+option go_package = "zettel/proto/watcher/v1;watcherv1";
 
 // One resolved unsubscribe from a Slack thread.
 message UnsubscribeSlackThreadRequest {

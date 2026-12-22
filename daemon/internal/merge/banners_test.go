@@ -7,10 +7,10 @@ import (
 	"sync"
 	"testing"
 
-	"agent-repld/internal/desktopnotify"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/desktopnotify"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // raisedBanner is one desktop banner a merge reported: its resolution's end

@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agentrepl/logging/profiling"
-	"agentrepl/logging/profiling/profilingtest"
+	"zettel/logging/profiling"
+	"zettel/logging/profiling/profilingtest"
 )
 
 func TestRecordProfilingEvent(t *testing.T) {

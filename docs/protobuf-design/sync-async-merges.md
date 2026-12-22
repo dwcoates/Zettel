@@ -69,7 +69,7 @@ contract rather than per-increment agreement.
 
 ## Landed changes
 
-### `agentrepl.v1.MergeWorkspaceSourceOwnBranchDetached` gains `name` and `content`
+### `zettel.v1.MergeWorkspaceSourceOwnBranchDetached` gains `name` and `content`
 
 - WHAT: a required `name` (the merge workspace's name, supplied by the calling
   agent) and a required `content` oneof: `whole_branch` (the requester's
@@ -95,12 +95,12 @@ contract rather than per-increment agreement.
     the target and a clean worktree with no cherry-pick in progress; anything
     else fails the merge, which reveals the workspace.
 
-### `agentrepl.v1.MergeWorkspaceError.name_taken`
+### `zettel.v1.MergeWorkspaceError.name_taken`
 
 - WHAT: a refusal arm naming the branch the name resolves to.
 - WHY: the calling agent retries with another name (owner ruling).
 
-### `agentrepl.v1.CreateWorkspaceError.name_reserved`
+### `zettel.v1.CreateWorkspaceError.name_reserved`
 
 - WHAT: a refusal arm for a supplied name a pending async merge has reserved.
 - WHY: a supplied name bypasses disambiguation, so without the refusal a
@@ -139,7 +139,7 @@ contract rather than per-increment agreement.
 - WHY: a hidden workspace cannot be switched to; once it is visible the head's
   button is the quickest way to it.
 
-### `agentrepl.v1.InterruptRequest.merge_tab`
+### `zettel.v1.InterruptRequest.merge_tab`
 
 - WHAT: a target naming an agentic merge tab by its row's FeedId. It stops the
   turn running for that tab: the merge workspace's turn for an async merge
@@ -150,7 +150,7 @@ contract rather than per-increment agreement.
   the hidden agent, and that interrupting opens the workspace as a failing
   merge does.
 
-### `agentrepl.v1.MergeWorkspaceSourceOwnBranchDetached.compact_after` and `conversation.v1.PromptOrigin.PROMPT_ORIGIN_MERGE_COMPACT_AFTER` (2026-10-13)
+### `zettel.v1.MergeWorkspaceSourceOwnBranchDetached.compact_after` and `conversation.v1.PromptOrigin.PROMPT_ORIGIN_MERGE_COMPACT_AFTER` (2026-10-13)
 
 - WHAT: an async merge may ask that its REQUESTER be compacted once the
   branch lands. Right after the landed handback the daemon submits `/compact`

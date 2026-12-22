@@ -1,6 +1,6 @@
 /**
- * convert/tools/show-chess-board.ts — the agent asking agent-repl to show the
- * reader a chess board (sdk/agent-repl-mcp.ts's `show_chess_board`).
+ * convert/tools/show-chess-board.ts — the agent asking Zettel to show the
+ * reader a chess board (sdk/zettel-mcp.ts's `show_chess_board`).
  *
  * The call names a CEE CLI session and the game loaded in it, and nothing else:
  * the daemon draws the board from that pair. Both settled arms restate the pair

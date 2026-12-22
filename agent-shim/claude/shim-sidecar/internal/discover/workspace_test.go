@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"testing"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/shim-claude-sidecar/internal/tail"
+	sharedlogging "zettel/logging"
+	"zettel/shim-claude-sidecar/internal/tail"
 )
 
 var testWorkspaceNonAlphanumeric = regexp.MustCompile(`[^A-Za-z0-9]`)

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/shimclient"
-	shimv1 "agentrepl/proto/shim/v1"
+	"zettel/internal/dlog"
+	"zettel/internal/shimclient"
+	shimv1 "zettel/proto/shim/v1"
 )
 
 func TestSetAutoCompaction(t *testing.T) {

@@ -1,6 +1,6 @@
 # First switch to a workspace, and the daemon's memory (2026-10-12)
 
-Read-only diagnosis on the owner's live runtime: logs under `~/.claude-emacs/logs`, `footprint`/`vmmap` on the live `agent-repld`, and a `.backup` copy of `wsm.db` decoded offline. Nothing live was restarted or sent a request.
+Read-only diagnosis on the owner's live runtime: logs under `~/.claude-emacs/logs`, `footprint`/`vmmap` on the live `zettel`, and a `.backup` copy of `wsm.db` decoded offline. Nothing live was restarted or sent a request.
 
 ## 1. Switching to a workspace
 
@@ -17,7 +17,7 @@ Read-only diagnosis on the owner's live runtime: logs under `~/.claude-emacs/log
 | `view=new` | 51-59 | p50 176ms, p90 345ms | p50 ~0, p90 133ms | p50 50ms | p50 215ms, p90 578ms |
 | `view=same` | 210 | p50 81ms, p90 112ms | (rarely re-shown) | p50 55ms | |
 
-Pairs: `agent-repl.elisp-host-switch-requested-*` and `agent-repl.elisp-panels-webview-on-switch-*` (Emacs log), then `page.visibility` "the page became visible" and `page.repaint` "the page painted Nms after visible" (that workspace's webapp log).
+Pairs: `zettel.elisp-host-switch-requested-*` and `zettel.elisp-panels-webview-on-switch-*` (Emacs log), then `page.visibility` "the page became visible" and `page.repaint` "the page painted Nms after visible" (that workspace's webapp log).
 
 ### What blocks the first show (confirmed by record order)
 

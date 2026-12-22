@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // The response-styled bubbles — plan, findings, artifact — and the hook card.

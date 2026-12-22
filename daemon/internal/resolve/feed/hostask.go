@@ -5,14 +5,14 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
 )
 
-// THE HOST VIEW'S ASK (agentrepl.v1.HostWorkspace.ask): the root feed's oldest
+// THE HOST VIEW'S ASK (zettel.v1.HostWorkspace.ask): the root feed's oldest
 // standing ask, as Emacs answers it by number. It is the same ask a typed
 // answer goes to (oldestStandingAsk), projected onto the choices a number
 // names.
@@ -31,7 +31,7 @@ const opHostAsk = "daemon.feed.host_ask"
 // nil when none stands. The value is IMMUTABLE: refreshHostAsk replaces a
 // workspace's entry whole and never edits one, so the answer is shared rather
 // than copied, and no caller may edit it.
-func (r *resolver) HostAsk(ws ids.WorkspaceID) *agentreplv1.HostAsk {
+func (r *resolver) HostAsk(ws ids.WorkspaceID) *zettelv1.HostAsk {
 	r.prime(ws)
 	r.askMu.Lock()
 	defer r.askMu.Unlock()
@@ -75,7 +75,7 @@ func (r *resolver) refreshHostAsk(s *wsState) {
 
 // hostAskView projects the root feed's oldest standing ask, nil when none
 // stands.
-func (r *resolver) hostAskView(s *wsState) *agentreplv1.HostAsk {
+func (r *resolver) hostAskView(s *wsState) *zettelv1.HostAsk {
 	ask, found := r.oldestStandingAsk(s, r.feedKey(s.id, feedid.Feed{Root: true}))
 	if !found {
 		return nil
@@ -83,13 +83,13 @@ func (r *resolver) hostAskView(s *wsState) *agentreplv1.HostAsk {
 	switch ask.Kind {
 	case AskPermission:
 		p := s.permissionRows[ask.ID]
-		permission := &agentreplv1.HostAskPermission{}
+		permission := &zettelv1.HostAskPermission{}
 		if p.card.GetStandingOffered() != nil {
-			permission.StandingOffered = &agentreplv1.HostAskPermissionStandingOffered{}
+			permission.StandingOffered = &zettelv1.HostAskPermissionStandingOffered{}
 		}
-		return &agentreplv1.HostAsk{
+		return &zettelv1.HostAsk{
 			Row:  p.row,
-			Kind: &agentreplv1.HostAsk_Permission{Permission: permission},
+			Kind: &zettelv1.HostAsk_Permission{Permission: permission},
 		}
 	case AskQuestion:
 		q := s.questionAsks[ask.ID]
@@ -97,9 +97,9 @@ func (r *resolver) hostAskView(s *wsState) *agentreplv1.HostAsk {
 		if !ok {
 			return nil
 		}
-		return &agentreplv1.HostAsk{
+		return &zettelv1.HostAsk{
 			Row:  q.row,
-			Kind: &agentreplv1.HostAsk_Question{Question: question},
+			Kind: &zettelv1.HostAsk_Question{Question: question},
 		}
 	}
 	panic("feed: oldestStandingAsk answered an unnamed ask kind")
@@ -109,18 +109,18 @@ func (r *resolver) hostAskView(s *wsState) *agentreplv1.HostAsk {
 // vendor served with neither selection arm offers nothing to number: it is
 // recorded at ERROR and the ask is left out of the host view, so a typed
 // number stays text rather than naming a choice the card does not draw.
-func (r *resolver) hostAskQuestion(s *wsState, q *questionState) (*agentreplv1.HostAskQuestion, bool) {
+func (r *resolver) hostAskQuestion(s *wsState, q *questionState) (*zettelv1.HostAskQuestion, bool) {
 	asked := q.batch.GetQuestions()[q.active]
 	options := hostAskOptions(servedLabels(asked))
-	question := &agentreplv1.HostAskQuestion{QuestionText: asked.GetQuestion().GetText()}
+	question := &zettelv1.HostAskQuestion{QuestionText: asked.GetQuestion().GetText()}
 	switch {
 	case asked.GetSingleSelect() != nil:
-		question.Selection = &agentreplv1.HostAskQuestion_SingleSelect{
-			SingleSelect: &agentreplv1.HostAskQuestionSingleSelect{Options: options},
+		question.Selection = &zettelv1.HostAskQuestion_SingleSelect{
+			SingleSelect: &zettelv1.HostAskQuestionSingleSelect{Options: options},
 		}
 	case asked.GetMultiSelect() != nil:
-		question.Selection = &agentreplv1.HostAskQuestion_MultiSelect{
-			MultiSelect: &agentreplv1.HostAskQuestionMultiSelect{Options: options},
+		question.Selection = &zettelv1.HostAskQuestion_MultiSelect{
+			MultiSelect: &zettelv1.HostAskQuestionMultiSelect{Options: options},
 		}
 	default:
 		r.logger(s.id).Error(opHostAsk, "the shown question carries no selection arm; the host view names no ask",
@@ -132,20 +132,20 @@ func (r *resolver) hostAskQuestion(s *wsState, q *questionState) (*agentreplv1.H
 
 // hostAskOptions wraps served labels as the host view's numbered options, in
 // the served order.
-func hostAskOptions(labels []string) []*agentreplv1.HostAskQuestionOption {
-	options := make([]*agentreplv1.HostAskQuestionOption, 0, len(labels))
+func hostAskOptions(labels []string) []*zettelv1.HostAskQuestionOption {
+	options := make([]*zettelv1.HostAskQuestionOption, 0, len(labels))
 	for _, label := range labels {
-		options = append(options, &agentreplv1.HostAskQuestionOption{Label: label})
+		options = append(options, &zettelv1.HostAskQuestionOption{Label: label})
 	}
 	return options
 }
 
 // hostAskKind names a host-view ask's arm for the log, "" when none stands.
-func hostAskKind(ask *agentreplv1.HostAsk) string {
+func hostAskKind(ask *zettelv1.HostAsk) string {
 	switch ask.GetKind().(type) {
-	case *agentreplv1.HostAsk_Permission:
+	case *zettelv1.HostAsk_Permission:
 		return "permission"
-	case *agentreplv1.HostAsk_Question:
+	case *zettelv1.HostAsk_Question:
 		return "question"
 	}
 	return ""

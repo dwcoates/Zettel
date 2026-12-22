@@ -10,10 +10,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 const opEvaluate = "daemon.server.evaluate_in_editor"
@@ -45,7 +45,7 @@ type editorEvals struct {
 // pendingEval is one evaluation waiting on its answer.
 type pendingEval struct {
 	ws     ids.WorkspaceID
-	answer chan *agentreplv1.EditorEvaluationOutcome
+	answer chan *zettelv1.EditorEvaluationOutcome
 	gone   chan struct{}
 	// editors are the Emacs daemon streams the evaluation was pushed to and
 	// that still stand.
@@ -61,7 +61,7 @@ func (e *editorEvals) open(ws ids.WorkspaceID) (string, *pendingEval) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.minted++
-	p := &pendingEval{ws: ws, answer: make(chan *agentreplv1.EditorEvaluationOutcome, 1), gone: make(chan struct{}),
+	p := &pendingEval{ws: ws, answer: make(chan *zettelv1.EditorEvaluationOutcome, 1), gone: make(chan struct{}),
 		editors: map[*daemonWatcher]struct{}{}}
 	e.pending[e.minted] = p
 	return e.prefix + "-" + strconv.FormatUint(e.minted, 10), p
@@ -90,7 +90,7 @@ const (
 )
 
 // take hands OUTCOME to TOKEN's evaluation.
-func (e *editorEvals) take(token string, ws ids.WorkspaceID, outcome *agentreplv1.EditorEvaluationOutcome) answerResult {
+func (e *editorEvals) take(token string, ws ids.WorkspaceID, outcome *zettelv1.EditorEvaluationOutcome) answerResult {
 	n, ok := e.seq(token)
 	if !ok {
 		return answerUnknown
@@ -156,13 +156,13 @@ func (e *editorEvals) seq(token string) (uint64, bool) {
 // answers with the editor's outcome.
 func (s *server) EvaluateInEditor(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.EvaluateInEditorRequest],
-) (*connect.Response[agentreplv1.EvaluateInEditorResponse], error) {
+	req *connect.Request[zettelv1.EvaluateInEditorRequest],
+) (*connect.Response[zettelv1.EvaluateInEditorResponse], error) {
 	const rpc = "EvaluateInEditor"
 	if err := validateEvaluateInEditorRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.EvaluateInEditorResponse{}
+	resp := &zettelv1.EvaluateInEditorResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -172,10 +172,10 @@ func (s *server) EvaluateInEditor(
 	defer s.evals.end(token)
 	fields := dlog.Context{"token": token}
 	sent := time.Now()
-	editors := s.pushToEditors(opEvaluate, &agentreplv1.WatchDaemonResponse{
-		Push: &agentreplv1.WatchDaemonResponse_Evaluate{Evaluate: &agentreplv1.DaemonEvaluate{
+	editors := s.pushToEditors(opEvaluate, &zettelv1.WatchDaemonResponse{
+		Push: &zettelv1.WatchDaemonResponse_Evaluate{Evaluate: &zettelv1.DaemonEvaluate{
 			Workspace: subject.Record.Ref(),
-			Token:     &agentreplv1.EditorEvaluationToken{Value: token}, Text: req.Msg.GetText()}},
+			Token:     &zettelv1.EditorEvaluationToken{Value: token}, Text: req.Msg.GetText()}},
 	}, everyEditor, func(w *daemonWatcher) { s.evals.reach(token, w) })
 	if editors == 0 {
 		return answer(resp, s.refuse(subject.Log, rpc, resp, s.fill(refusal{Arm: "no_editor", Reason: "no Emacs daemon stream stands to evaluate the text", Info: true})))
@@ -188,7 +188,7 @@ func (s *server) EvaluateInEditor(
 	case outcome := <-pending.answer:
 		subject.Log.Info(opEvaluate, "the editor answered an evaluation", dlog.Merge(fields, dlog.Context{
 			"latency_ms": time.Since(sent).Milliseconds(), "outcome": evaluationOutcomeName(outcome)}))
-		resp.Result = &agentreplv1.EvaluateInEditorResponse_Success{Success: &agentreplv1.EvaluateInEditorSuccess{Outcome: outcome}}
+		resp.Result = &zettelv1.EvaluateInEditorResponse_Success{Success: &zettelv1.EvaluateInEditorSuccess{Outcome: outcome}}
 		return connect.NewResponse(resp), nil
 	case <-pending.gone:
 		return answer(resp, s.refuse(subject.Log, rpc, resp, s.fill(refusal{Arm: "no_editor",
@@ -209,13 +209,13 @@ func (s *server) EvaluateInEditor(
 // on its token. A late answer is discarded, recorded, and still taken.
 func (s *server) AnswerEditorEvaluation(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AnswerEditorEvaluationRequest],
-) (*connect.Response[agentreplv1.AnswerEditorEvaluationResponse], error) {
+	req *connect.Request[zettelv1.AnswerEditorEvaluationRequest],
+) (*connect.Response[zettelv1.AnswerEditorEvaluationResponse], error) {
 	const rpc = "AnswerEditorEvaluation"
 	if err := validateAnswerEditorEvaluationRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.AnswerEditorEvaluationResponse{}
+	resp := &zettelv1.AnswerEditorEvaluationResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -229,18 +229,18 @@ func (s *server) AnswerEditorEvaluation(
 	case answerLate:
 		subject.Log.Info(opEvaluate, "the editor answered an evaluation nobody waits on any more; the answer is discarded", fields)
 	}
-	resp.Result = &agentreplv1.AnswerEditorEvaluationResponse_Success{Success: &agentreplv1.AnswerEditorEvaluationSuccess{}}
+	resp.Result = &zettelv1.AnswerEditorEvaluationResponse_Success{Success: &zettelv1.AnswerEditorEvaluationSuccess{}}
 	return connect.NewResponse(resp), nil
 }
 
 // evaluationOutcomeName names an outcome's arm for the record.
-func evaluationOutcomeName(outcome *agentreplv1.EditorEvaluationOutcome) string {
+func evaluationOutcomeName(outcome *zettelv1.EditorEvaluationOutcome) string {
 	switch outcome.GetOutcome().(type) {
-	case *agentreplv1.EditorEvaluationOutcome_Value:
+	case *zettelv1.EditorEvaluationOutcome_Value:
 		return "value"
-	case *agentreplv1.EditorEvaluationOutcome_ReadError:
+	case *zettelv1.EditorEvaluationOutcome_ReadError:
 		return "read_error"
-	case *agentreplv1.EditorEvaluationOutcome_EvalError:
+	case *zettelv1.EditorEvaluationOutcome_EvalError:
 		return "eval_error"
 	}
 	return "unset"

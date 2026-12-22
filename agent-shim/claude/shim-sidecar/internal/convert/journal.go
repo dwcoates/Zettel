@@ -11,8 +11,8 @@ package convert
 // follow-up they ask for is the workflow wave itself.
 
 import (
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // JournalRecord converts one workflow-journal object.

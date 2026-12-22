@@ -1,7 +1,6 @@
 package workspace
 
 import (
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
 	"context"
 	"errors"
 	"fmt"
@@ -10,16 +9,17 @@ import (
 	"strings"
 	"testing"
 	"time"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/headless"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/headless"
+	"zettel/internal/ids"
+	"zettel/internal/lifecycleconfig"
+	"zettel/internal/promptqueue"
+	"zettel/internal/shimlife"
+	"zettel/internal/wsm"
 )
 
 // onTheDefaultModel records WS's session on the daemon's default model, so

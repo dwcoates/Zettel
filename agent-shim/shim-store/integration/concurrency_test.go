@@ -9,12 +9,12 @@
 package integration
 
 import (
-	"agentrepl/shim-store/internal/testclose"
 	"fmt"
 	"sync"
 	"testing"
+	"zettel/shim-store/internal/testclose"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 const (

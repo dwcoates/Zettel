@@ -5,10 +5,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 // KeepLives is the server's view of the cache keeper's keep-live
@@ -17,19 +17,19 @@ import (
 type KeepLives interface {
 	// KeepLive runs the subroutine on WS and answers how it ended. An error
 	// is the call's context ending before the run did.
-	KeepLive(ctx context.Context, ws ids.WorkspaceID) (*agentreplv1.KeepLiveWorkspaceResponse, error)
+	KeepLive(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.KeepLiveWorkspaceResponse, error)
 }
 
 // KeepLiveWorkspace warms one workspace's cache by the keeper's own
-// keep-alive (`agent-repld workspace keep-live WS`). The registry resolves
+// keep-alive (`zettel workspace keep-live WS`). The registry resolves
 // the workspace here; the keeper answers everything else, and records every
 // step under daemon.cachelapse.drive.
 func (s *server) KeepLiveWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.KeepLiveWorkspaceRequest],
-) (*connect.Response[agentreplv1.KeepLiveWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.KeepLiveWorkspaceRequest],
+) (*connect.Response[zettelv1.KeepLiveWorkspaceResponse], error) {
 	const rpc = "KeepLiveWorkspace"
-	resp := &agentreplv1.KeepLiveWorkspaceResponse{}
+	resp := &zettelv1.KeepLiveWorkspaceResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)

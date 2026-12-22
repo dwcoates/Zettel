@@ -2,7 +2,7 @@
 // responses mentioned, which order the composer's completions in Emacs: a
 // slash command or a workspace the workspace itself talked about is offered
 // before one it never did, the most recently mentioned first
-// (agentrepl.v1.HostWorkspaceMentions).
+// (zettel.v1.HostWorkspaceMentions).
 //
 // READ WHEN THE ANSWER IS RECORDED. The feed resolver hands every final
 // response's settled markdown here as it records the response its turn's
@@ -28,13 +28,13 @@ import (
 	"fmt"
 	"sync"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/recency"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/publish"
+	"zettel/internal/recency"
+	"zettel/internal/wsm"
 )
 
 // The keeper's operations, one per logical branch.
@@ -73,7 +73,7 @@ type Keeper struct {
 
 	mu      sync.Mutex
 	records map[ids.WorkspaceID]record
-	topics  map[ids.WorkspaceID]*publish.Topic[*agentreplv1.HostWorkspaceMentions]
+	topics  map[ids.WorkspaceID]*publish.Topic[*zettelv1.HostWorkspaceMentions]
 }
 
 // New builds a keeper holding the whole durable record. It panics on a
@@ -91,7 +91,7 @@ func New(ctx context.Context, deps Deps) (*Keeper, error) {
 	k := &Keeper{
 		deps:    deps,
 		records: map[ids.WorkspaceID]record{},
-		topics:  map[ids.WorkspaceID]*publish.Topic[*agentreplv1.HostWorkspaceMentions]{},
+		topics:  map[ids.WorkspaceID]*publish.Topic[*zettelv1.HostWorkspaceMentions]{},
 	}
 	for _, m := range stored {
 		k.recordLocked(m.Workspace).put(m.Kind, m.Name, m.MentionedAtMs)
@@ -150,7 +150,7 @@ func (k *Keeper) Answered(ws ids.WorkspaceID, markdown string, settledAtMs int64
 // every subscriber is handed the record first. A workspace that never
 // mentioned anything holds none: a record only grows, so there is nothing an
 // empty one would tell a subscriber that its absence does not.
-func (k *Keeper) Topic(ws ids.WorkspaceID) *publish.Topic[*agentreplv1.HostWorkspaceMentions] {
+func (k *Keeper) Topic(ws ids.WorkspaceID) *publish.Topic[*zettelv1.HostWorkspaceMentions] {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	return k.topicLocked(ws)
@@ -169,10 +169,10 @@ func (k *Keeper) recordLocked(ws ids.WorkspaceID) record {
 
 // topicLocked answers WS's topic, creating it with WS's record published when
 // it holds a name. Called with k.mu held.
-func (k *Keeper) topicLocked(ws ids.WorkspaceID) *publish.Topic[*agentreplv1.HostWorkspaceMentions] {
+func (k *Keeper) topicLocked(ws ids.WorkspaceID) *publish.Topic[*zettelv1.HostWorkspaceMentions] {
 	topic, ok := k.topics[ws]
 	if !ok {
-		topic = &publish.Topic[*agentreplv1.HostWorkspaceMentions]{}
+		topic = &publish.Topic[*zettelv1.HostWorkspaceMentions]{}
 		if rec := k.recordLocked(ws); !rec.empty() {
 			topic.Publish(rec.view())
 		}
@@ -207,8 +207,8 @@ func (r record) put(kind wsm.ComposerMentionKind, name string, at int64) bool {
 
 // view is the record as the host stream carries it: each kind's names, the
 // most recently mentioned first, a tie by name.
-func (r record) view() *agentreplv1.HostWorkspaceMentions {
-	return &agentreplv1.HostWorkspaceMentions{
+func (r record) view() *zettelv1.HostWorkspaceMentions {
+	return &zettelv1.HostWorkspaceMentions{
 		Commands:   recency.NewestFirst(r[wsm.ComposerMentionCommand]),
 		Workspaces: recency.NewestFirst(r[wsm.ComposerMentionWorkspace]),
 	}

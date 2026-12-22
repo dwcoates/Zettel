@@ -41,7 +41,7 @@ const file_chessboard_v1_service_proto_rawDesc = "" +
 	"\bGetBoard\x12\x1e.chessboard.v1.GetBoardRequest\x1a\x1f.chessboard.v1.GetBoardResponse\x12Y\n" +
 	"\fWatchChanges\x12\".chessboard.v1.WatchChangesRequest\x1a#.chessboard.v1.WatchChangesResponse0\x01\x12Z\n" +
 	"\rInspectSquare\x12#.chessboard.v1.InspectSquareRequest\x1a$.chessboard.v1.InspectSquareResponse\x12]\n" +
-	"\x0eReadBundleFile\x12$.chessboard.v1.ReadBundleFileRequest\x1a%.chessboard.v1.ReadBundleFileResponseB,Z*agentrepl/proto/chessboard/v1;chessboardv1b\x06proto3"
+	"\x0eReadBundleFile\x12$.chessboard.v1.ReadBundleFileRequest\x1a%.chessboard.v1.ReadBundleFileResponseB)Z'zettel/proto/chessboard/v1;chessboardv1b\x06proto3"
 
 var file_chessboard_v1_service_proto_goTypes = []any{
 	(*GetBoardRequest)(nil),        // 0: chessboard.v1.GetBoardRequest

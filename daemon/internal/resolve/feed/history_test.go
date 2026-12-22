@@ -6,15 +6,15 @@ import (
 	"fmt"
 	"testing"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	kinds "agent-repld/internal/detachedkindtest"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/wsm"
+	kinds "zettel/internal/detachedkindtest"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/wsm"
 )
 
 // HISTORY REPLAY goes through THE SAME per-family functions a live frame does,

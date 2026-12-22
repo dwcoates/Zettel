@@ -21,16 +21,16 @@ package e2e
 import (
 	"testing"
 
-	"agentrepl/e2e/kit"
-	"agentrepl/e2e/kit/stack"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/e2e/kit"
+	"zettel/e2e/kit/stack"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
+	"zettel/integration/grantedclock"
+	"zettel/integration/harness"
 )
 
 // rlStopAndRelaunch performs the host's own stop and boots the daemon that
@@ -56,10 +56,10 @@ func rlStopAndRelaunch(t *testing.T, w *stack.World) *harness.Daemon {
 	// would make it answer for time it never spent.
 	stopCtx, cancelStop := grantedclock.WithBound(w.Ctx(), stack.DefaultTimeout)
 	defer cancelStop()
-	resp, err := w.Client().UpdateShutdownSchedule(stopCtx, connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-		Action: &agentreplv1.UpdateShutdownScheduleRequest_Now{Now: &agentreplv1.UpdateShutdownScheduleNow{
-			Reason: &agentreplv1.DrainReason{Kind: &agentreplv1.DrainReason_Operator{
-				Operator: &agentreplv1.DrainReasonOperator{Note: "emacs"},
+	resp, err := w.Client().UpdateShutdownSchedule(stopCtx, connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+		Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
+			Reason: &zettelv1.DrainReason{Kind: &zettelv1.DrainReason_Operator{
+				Operator: &zettelv1.DrainReasonOperator{Note: "emacs"},
 			}},
 		}},
 	}))

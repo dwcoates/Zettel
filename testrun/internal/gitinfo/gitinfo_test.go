@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/testrun/internal/command"
-	"agentrepl/testrun/internal/command/commandtest"
+	"zettel/testrun/internal/command"
+	"zettel/testrun/internal/command/commandtest"
 )
 
 // fakeGit points the package at a shell script answering each git command

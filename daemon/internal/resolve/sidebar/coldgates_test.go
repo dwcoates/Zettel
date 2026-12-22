@@ -6,10 +6,10 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	"agentrepl/protohelpers/rosterwalk"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
+	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/protohelpers/rosterwalk"
 )
 
 // gateCard is a standing cold gate's card as the fleet hands it over.

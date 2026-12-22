@@ -3,8 +3,8 @@ package sessionwatcher
 import (
 	"testing"
 
-	"agent-repld/internal/dlog"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	"zettel/internal/dlog"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // The live-work level (level.go): a shim stamped SESSION_CONTRACT_LIVE_WORK_LEVEL

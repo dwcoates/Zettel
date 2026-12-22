@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // forgottenNamesDDL is the layout-259 addition: the display name of every

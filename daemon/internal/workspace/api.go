@@ -7,42 +7,42 @@
 package workspace
 
 import (
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
 	"context"
 	"fmt"
 	"path/filepath"
 	"time"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/account"
-	"agent-repld/internal/claudesettings"
-	"agent-repld/internal/creategate"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/drain"
-	"agent-repld/internal/externalbrowser"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/headless"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/netstate"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/pullrefs"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/resolve/topbar"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/unconfigured"
-	"agent-repld/internal/wsm"
+	"zettel/internal/account"
+	"zettel/internal/claudesettings"
+	"zettel/internal/creategate"
+	"zettel/internal/dlog"
+	"zettel/internal/drain"
+	"zettel/internal/externalbrowser"
+	"zettel/internal/feedid"
+	"zettel/internal/gitclient"
+	"zettel/internal/headless"
+	"zettel/internal/health"
+	"zettel/internal/ids"
+	"zettel/internal/lifecycleconfig"
+	"zettel/internal/merge"
+	"zettel/internal/netstate"
+	"zettel/internal/promptqueue"
+	"zettel/internal/prompts"
+	"zettel/internal/pullrefs"
+	"zettel/internal/resolve/feed"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/resolve/topbar"
+	"zettel/internal/rollout"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/unconfigured"
+	"zettel/internal/wsm"
 )
 
 // CreateSpec is a creation request, both forms. Every builder starts from
@@ -63,16 +63,16 @@ type CreateSpec struct {
 	// OneShot marks the one-shot form: created, prompted, merged, closed.
 	OneShot bool
 	// FinishPlacement, set only on a one-shot, fixes where its finish joins
-	// the merge queue (agentrepl.v1.CreateWorkspaceOneShot.finish_placement);
+	// the merge queue (zettel.v1.CreateWorkspaceOneShot.finish_placement);
 	// the zero value lets its finish name its own.
 	FinishPlacement wsm.FinishPlacement
 	// FromOrigin cuts a workspace landing on the primary branch from origin's
 	// primary branch, fetched as the create runs, rather than from the local
-	// primary branch (agentrepl.v1.WorkspaceLandingTargetPrimary.from_origin).
+	// primary branch (zettel.v1.WorkspaceLandingTargetPrimary.from_origin).
 	// Set only beside an explicit Landing on the primary branch.
 	FromOrigin bool
 	// Landing is where the workspace is cut from and lands
-	// (agentrepl.v1.WorkspaceLandingTarget), nil for its relationship's
+	// (zettel.v1.WorkspaceLandingTarget), nil for its relationship's
 	// default: into Parent when Parent is of the create's repository, the
 	// primary branch otherwise.
 	Landing *wsm.LandingChoice
@@ -89,7 +89,7 @@ type CreateSpec struct {
 	// nothing was selected.
 	ContextSelection *ContextSelection
 	// SourceBranch is an existing branch the workspace is cut from, in place
-	// of its landing target's tip (agentrepl.v1.WorkspaceSourceBranch): its
+	// of its landing target's tip (zettel.v1.WorkspaceSourceBranch): its
 	// own branch is cut at the source's tip as the create runs, a snapshot,
 	// and it lands into its landing target like any workspace. Empty cuts it
 	// from its landing target's tip.
@@ -101,21 +101,21 @@ type CreateSpec struct {
 	Effects *wsm.LandingEffects
 	// CleanupSourceWorktree asks that the worktree that has SourceBranch
 	// checked out as the create runs be removed once the one-shot lands
-	// (agentrepl.v1.CreateWorkspaceOneShot.cleanup_source_worktree). Set only
+	// (zettel.v1.CreateWorkspaceOneShot.cleanup_source_worktree). Set only
 	// beside SourceBranch on a one-shot.
 	CleanupSourceWorktree bool
 	// ForkSubagent, when set, is the subagent whose OWN conversation is forked
-	// into this workspace (agentrepl.v1.WorkspaceContextOriginSubagent), and
+	// into this workspace (zettel.v1.WorkspaceContextOriginSubagent), and
 	// ForkFrom is the workspace whose session spawned it, which the server
 	// resolved from disk.
 	ForkSubagent string
 	// Parent, when set, makes the workspace a CHILD of it
-	// (agentrepl.v1.WorkspaceRelationshipChild): the parent is its OWNER,
+	// (zettel.v1.WorkspaceRelationshipChild): the parent is its OWNER,
 	// coordinates it, follows its edges, and the roster nests it there. Nil
 	// makes it a PEER. Where it lands is Landing, which defaults by it.
 	Parent *ids.WorkspaceID
 	// ForkFrom, when set, is the workspace whose conversation is forked into
-	// this one (agentrepl.v1.WorkspaceContextOrigin.fork). It is INDEPENDENT
+	// this one (zettel.v1.WorkspaceContextOrigin.fork). It is INDEPENDENT
 	// of Parent: a child may fork its owner, another workspace, or nothing,
 	// and a top-level workspace may fork any workspace. When it is not the
 	// branch source (forkedElsewhere), the first message opens with the note
@@ -123,7 +123,7 @@ type CreateSpec struct {
 	ForkFrom *ids.WorkspaceID
 	// ForkTranscript, when set, is the absolute path of a vendor transcript
 	// FILE whose conversation is forked into this workspace
-	// (agentrepl.v1.WorkspaceContextOriginTranscript). Exclusive of ForkFrom.
+	// (zettel.v1.WorkspaceContextOriginTranscript). Exclusive of ForkFrom.
 	// The create reads it (account.ReadTranscriptSource) before anything is
 	// named, refusing a path that is no transcript, and keeps what it read in
 	// transcript.
@@ -131,7 +131,7 @@ type CreateSpec struct {
 	// transcript is ForkTranscript as the create read it, nil until then.
 	transcript *account.TranscriptSource
 	// Requester is the workspace whose agent asked for the create, nil when
-	// the user asked (agentrepl.v1.WorkspaceRequester). Recorded on the
+	// the user asked (zettel.v1.WorkspaceRequester). Recorded on the
 	// workspace; it is never told about its own act.
 	Requester *ids.WorkspaceID
 	// ConsentedUngatedMode is the permission mode the user consented to at
@@ -144,14 +144,14 @@ type CreateSpec struct {
 	// the initial prompt by the naming rule.
 	Name string
 	// SlackThread is the link of the Slack message the workspace was created
-	// to act on (agentrepl.v1.CreateWorkspaceSlackOrigin), empty for a create
+	// to act on (zettel.v1.CreateWorkspaceSlackOrigin), empty for a create
 	// no Slack message started. The request's validation parsed it.
 	SlackThread string
 	// SlackSubscribe subscribes the workspace to SlackThread in this mode at
-	// creation (agentrepl.v1.CreateWorkspaceSlackOrigin.subscribe), empty for
+	// creation (zettel.v1.CreateWorkspaceSlackOrigin.subscribe), empty for
 	// none. It is set only beside SlackThread.
 	SlackSubscribe wsm.SlackThreadMode
-	// originator is who created the workspace (agentrepl.v1.WorkspaceOriginator),
+	// originator is who created the workspace (zettel.v1.WorkspaceOriginator),
 	// which decides which kind's hooks its stages run. REQUIRED, and settable
 	// only by NewCreateSpec: a builder cannot leave it unstated, and the zero
 	// value a bare CreateSpec{} carries is no kind, which validateCreate
@@ -191,11 +191,11 @@ type CreateSpec struct {
 	// Only an intake has one.
 	Request *wsm.ServiceRequest
 	// Backlogged makes the workspace BORN BACKLOGGED: its row is inserted backlogged, in
-	// the insert's own transaction (agentrepl.v1.CreateWorkspaceRequest.backlogged).
+	// the insert's own transaction (zettel.v1.CreateWorkspaceRequest.backlogged).
 	// Intake implies it.
 	Backlogged bool
 	// Placement files the workspace into a subsection in the insert's own
-	// transaction (agentrepl.v1.CreateWorkspaceRequest.placement), nil for
+	// transaction (zettel.v1.CreateWorkspaceRequest.placement), nil for
 	// none. It needs a Requester, the creator of a new subsection, and is
 	// refused beside Parent. A create with one adds no filing note
 	// to the first message: the creator already filed the workspace.
@@ -381,7 +381,7 @@ type Verbs interface {
 	// which of them the registry already held, each an ANSWER rather than a
 	// refusal.
 	RegisterRepository(ctx context.Context, path string) (RegisteredRepository, error)
-	// ForgetRepository makes agent-repl stop knowing the repository PATH lies
+	// ForgetRepository makes Zettel stop knowing the repository PATH lies
 	// in, resolved as RegisterRepository resolves it: every live session of
 	// its workspaces is stood down, then the repository and every workspace
 	// record under it are deleted in one transaction. No file is touched. A
@@ -426,9 +426,9 @@ type Verbs interface {
 	// The boot calls it once its gone repositories are retired: a repository
 	// is known exactly as long as its main worktree is a registered workspace.
 	EnsureMainWorktrees(ctx context.Context) error
-	// EnsureHomeRepository registers agent-repl's own repository, the one the
+	// EnsureHomeRepository registers Zettel's own repository, the one the
 	// checkout DIR lives in, with its main worktree open, when the registry
-	// does not hold it: agent-repl is always a known project. An empty DIR
+	// does not hold it: Zettel is always a known project. An empty DIR
 	// registers nothing. The boot calls it before EnsureMainWorktrees.
 	EnsureHomeRepository(ctx context.Context, dir string) error
 	// FinishOwedPurges finishes every purge that stopped part way, leaving
@@ -639,9 +639,9 @@ type Verbs interface {
 	// running turn and the detached work end.
 	RestartWhenIdle(ctx context.Context, ws ids.WorkspaceID) (IdleRestart, error)
 	// Status answers the workspace's status as an agent reads it, open or
-	// closed (agentrepl.v1.WorkspaceStatus). An unregistered workspace is
+	// closed (zettel.v1.WorkspaceStatus). An unregistered workspace is
 	// refused as unknown_workspace.
-	Status(ctx context.Context, ws ids.WorkspaceID) (*agentreplv1.WorkspaceStatus, error)
+	Status(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.WorkspaceStatus, error)
 	// Select records the user's switch to this workspace and clears its
 	// attention marker. Idempotent. SW says whether the switch stamps the
 	// selection instant or, as a step of a recency walk, leaves it, and when
@@ -664,7 +664,7 @@ type Verbs interface {
 	// SetPriority sets or clears the roster priority badge.
 	SetPriority(ctx context.Context, ws ids.WorkspaceID, p *wsm.Priority) error
 	// SetLink stores a link under its label and ownership, or relabels a
-	// stored one (agentrepl.v1.ChangeWorkspaceLinksSet), subscribing the
+	// stored one (zettel.v1.ChangeWorkspaceLinksSet), subscribing the
 	// workspace to an owned pull request, answering every link the workspace
 	// then holds and republishing the name's link menu.
 	SetLink(ctx context.Context, ws ids.WorkspaceID, url, label string, owned bool, announces string) ([]wsm.WorkspaceLink, error)
@@ -678,7 +678,7 @@ type Verbs interface {
 	RelabelLinks(ctx context.Context, ws ids.WorkspaceID, labels []wsm.LinkLabel) ([]wsm.WorkspaceLink, error)
 	// ClearLinks removes every stored link.
 	ClearLinks(ctx context.Context, ws ids.WorkspaceID) ([]wsm.WorkspaceLink, error)
-	// SetName renames the workspace (agentrepl.v1.SetWorkspaceName), totally:
+	// SetName renames the workspace (zettel.v1.SetWorkspaceName), totally:
 	// its branch and its worktree directory move with its name, at once when
 	// nothing serves its session and at its next freeness otherwise. It
 	// answers the name the workspace now has, with the workspace-name prefix
@@ -697,12 +697,12 @@ type Verbs interface {
 	// every owed move that had stood its workspace's shim down.
 	FinishMovingMoves(ctx context.Context) error
 	// SetSummary records the workspace's long and short summary of its task
-	// and draws it in the topbar (agentrepl.v1.SetWorkspaceSummary),
+	// and draws it in the topbar (zettel.v1.SetWorkspaceSummary),
 	// answering the summary the workspace now has.
 	SetSummary(ctx context.Context, ws ids.WorkspaceID, summary wsm.WorkspaceSummary) (wsm.WorkspaceSummary, error)
 	// SetActivity records the one sentence saying what the workspace's last
 	// turn did, which its status reads answer
-	// (agentrepl.v1.SetWorkspaceActivity), answering the activity the
+	// (zettel.v1.SetWorkspaceActivity), answering the activity the
 	// workspace now has.
 	SetActivity(ctx context.Context, ws ids.WorkspaceID, activity string) (string, error)
 	// SetBacklogged moves the workspace into the roster's backlog, or back
@@ -792,7 +792,7 @@ type Verbs interface {
 	// pay, clear or compact{model, scope}.
 	// The choice also decides the prompts held at the gate (gatefate.go in the
 	// prompt queue), settled before the session is brought back.
-	AnswerColdGate(ctx context.Context, ws ids.WorkspaceID, answer *agentreplv1.AnswerColdGateRequest) error
+	AnswerColdGate(ctx context.Context, ws ids.WorkspaceID, answer *zettelv1.AnswerColdGateRequest) error
 	// PassColdGate is another workspace's agent passing WS's standing cold
 	// gate: answered compact by the default summarizer (Haiku, all the
 	// context), the one answer an agent may give (answers.go).
@@ -901,11 +901,11 @@ type Verbs interface {
 	// host stream verbatim: Emacs opens the branch's log in the repository
 	// with point on the commit. The workspace is checked as every verb checks
 	// it, and the repository dir must be absolute.
-	OpenCommitLogInEditor(ctx context.Context, ws ids.WorkspaceID, target *agentreplv1.OpenInEditorCommitLog) error
+	OpenCommitLogInEditor(ctx context.Context, ws ids.WorkspaceID, target *zettelv1.OpenInEditorCommitLog) error
 	// RunInTerminal relays a click on a shell code block's run control onto
 	// the host stream verbatim: Emacs runs the command in its terminal popup.
 	// The workspace is checked as every verb checks it.
-	RunInTerminal(ctx context.Context, ws ids.WorkspaceID, target *agentreplv1.OpenInEditorTerminalCommand) error
+	RunInTerminal(ctx context.Context, ws ids.WorkspaceID, target *zettelv1.OpenInEditorTerminalCommand) error
 	// OpenFeedLink resolves a non-web link clicked in a prompt or response
 	// bubble (OpenInEditorFeedLink's order) and relays the file it names
 	// exactly as OpenInEditor relays a workspace file. A link that names no
@@ -921,7 +921,7 @@ type Verbs interface {
 	CreateIntake(ctx context.Context, spec IntakeSpec) (wsm.Workspace, error)
 	// AskAboutCard hands QUESTION, a `?` question about CARD from its asker,
 	// to the workspace already addressing the card's questions, through SEND,
-	// or to an intake workspace created for it in the repository agent-repl's
+	// or to an intake workspace created for it in the repository Zettel's
 	// own checkout is in, and answers the recipient (intake.go).
 	AskAboutCard(ctx context.Context, card wsm.IntakeCard, question string, send CardQuestionSend) (CardQuestionAnswer, error)
 	// Notify raises one host notification: it raises the workspace's desktop
@@ -938,7 +938,7 @@ type Verbs interface {
 	// workspace's own directory, so a person can choose which one it runs.
 	// The shim reads them; the daemon adds the one fact it alone holds —
 	// which OTHER workspace already holds a conversation.
-	ListTranscripts(ctx context.Context, ws ids.WorkspaceID) ([]*agentreplv1.WorkspaceTranscript, error)
+	ListTranscripts(ctx context.Context, ws ids.WorkspaceID) ([]*zettelv1.WorkspaceTranscript, error)
 	// BindSession points the workspace at a different conversation in its own
 	// directory: validated against a fresh listing, refused while a turn is in
 	// flight, then the session is stopped, the binding recorded, and a new
@@ -960,10 +960,10 @@ type HostRelay interface {
 	OpenInEditor(ws ids.WorkspaceID, path string, line *uint32)
 	// OpenCommitLog pushes the open_commit_log arm to the workspace's host
 	// stream.
-	OpenCommitLog(ws ids.WorkspaceID, target *agentreplv1.OpenInEditorCommitLog)
+	OpenCommitLog(ws ids.WorkspaceID, target *zettelv1.OpenInEditorCommitLog)
 	// RunInTerminal pushes the run_in_terminal arm to the workspace's host
 	// stream.
-	RunInTerminal(ws ids.WorkspaceID, target *agentreplv1.OpenInEditorTerminalCommand)
+	RunInTerminal(ws ids.WorkspaceID, target *zettelv1.OpenInEditorTerminalCommand)
 	// ReloadWebapp pushes the reload_webapp arm.
 	ReloadWebapp(ws ids.WorkspaceID)
 	// PublishHostWorkspace recomposes and republishes the workspace's host
@@ -1051,7 +1051,7 @@ type Deps struct {
 	// reports every unconfigured feature it meets through the workspace's
 	// Gaps (configmonitor.Monitor.For). Required.
 	Configuration unconfigured.Monitor
-	// Lifecycle reads a repository's `.agent-repl/lifecycle.yaml` at every
+	// Lifecycle reads a repository's `.zettel/lifecycle.yaml` at every
 	// create, for its creation stage. nil means the real filesystem
 	// (lifecycleconfig.OnDisk).
 	Lifecycle lifecycleconfig.Files
@@ -1070,9 +1070,9 @@ type Deps struct {
 	// It is also the daemon's own prompt CORPUS, which is the one-shot policy
 	// of exactly one repository: the one the daemon's checkout lives in.
 	PromptsDir string
-	// CheckoutRoot is the agent-repl module checkout the daemon was deployed
+	// CheckoutRoot is the Zettel module checkout the daemon was deployed
 	// from. It is what decides whether a repository's one-shot policy is the
-	// corpus or the repository's own `.agent-repl/prompts`.
+	// corpus or the repository's own `.zettel/prompts`.
 	CheckoutRoot string
 	// HomeDir is the user's home directory, absolute: a feed link's leading
 	// `~` expands to it (resolveFeedLink).
@@ -1648,7 +1648,7 @@ const (
 	// workspace.
 	RecordSelection SelectionHistory = iota
 	// KeepSelectionHistory leaves the instant standing: the switch is a step
-	// of Emacs's walk through the selection history (agentrepl.v1
+	// of Emacs's walk through the selection history (zettel.v1
 	// SelectWorkspaceRequest.keep_selection_history), which must not reorder
 	// the history it walks.
 	KeepSelectionHistory
@@ -1669,17 +1669,17 @@ func (h SelectionHistory) write() wsm.SelectionWrite {
 type Switch struct {
 	// History says what the select does to the selection history.
 	History SelectionHistory
-	// StartedAt is when the user's switch began (agentrepl.v1
+	// StartedAt is when the user's switch began (zettel.v1
 	// SelectWorkspaceRequest.switch_started_at_ms), nil when the request
 	// carried none.
 	StartedAt *time.Time
 	// NarrowKeys is a shift-click's ask to narrow the number keys to the
-	// selected space whatever they are narrowed to now (agentrepl.v1
+	// selected space whatever they are narrowed to now (zettel.v1
 	// SelectWorkspaceRequest.narrow_keys); unset, the select narrows by the
 	// selection's one rule (sidebar.Resolver.KeysNarrowedAfter).
 	NarrowKeys bool
 	// Rollback, when set, makes the select the editor's taking back of a
-	// selection it could not show (agentrepl.v1 SelectWorkspaceRequest.rollback):
+	// selection it could not show (zettel.v1 SelectWorkspaceRequest.rollback):
 	// it applies only while Rollback.Unshown is still current.
 	Rollback *Rollback
 }

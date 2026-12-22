@@ -1,6 +1,6 @@
 {
-  "system": "agent-repl",
-  "about": "What agent-repl needs on a machine to run (profile run) and to be built and tested (profile dev). bin/requirements.sh reads this file and every file it includes; see the Requirements section of AGENTS.md.",
+  "system": "zettel",
+  "about": "What zettel needs on a machine to run (profile run) and to be built and tested (profile dev). bin/requirements.sh reads this file and every file it includes; see the Requirements section of AGENTS.md.",
   "includes": [
     "proto/requirements.json",
     "daemon/requirements.json",
@@ -70,7 +70,7 @@
     {
       "id": "emacs",
       "kind": "emacs",
-      "why": "agent-repl is a Doom Emacs module, and its panel is an xwidget-webkit webview; it runs on zettel-emacs, Emacs 30.2 with the patches its webviews need: on macOS each web view's own mouse cursor and the keyboard handed back to Emacs when its window is left or a web view leaves its window, and every web view inspectable in Safari's Web Inspector, and the primitives that give every workspace page a web view and web content process of its own (a page view attached hidden to its window so WebKit keeps it live, a page's script messages delivered as xwidget events, and each view's process id; the feature `xwidget-agent-repl-pages`), a killed xwidget never drawn, so a display spec naming one cannot crash redisplay, and on Linux the WebKitGTK and tree-sitter of current distributions, a web view's first page load kept, and GTK's own GLX errors left to GTK, backported from Emacs 31.1 where upstream has them (4e855f90, d587ce8c, 6df1d33b)",
+      "why": "zettel is a Doom Emacs module, and its panel is an xwidget-webkit webview; it runs on zettel-emacs, Emacs 30.2 with the patches its webviews need: on macOS each web view's own mouse cursor and the keyboard handed back to Emacs when its window is left or a web view leaves its window, and every web view inspectable in Safari's Web Inspector, and the primitives that give every workspace page a web view and web content process of its own (a page view attached hidden to its window so WebKit keeps it live, a page's script messages delivered as xwidget events, and each view's process id; the feature `xwidget-zettel-pages`), a killed xwidget never drawn, so a display spec naming one cannot crash redisplay, and on Linux the WebKitGTK and tree-sitter of current distributions, a web view's first page load kept, and GTK's own GLX errors left to GTK, backported from Emacs 31.1 where upstream has them (4e855f90, d587ce8c, 6df1d33b)",
       "profile": "run",
       "platforms": [
         "darwin",
@@ -80,7 +80,7 @@
       "min": "30.2",
       "features": [
         "xwidget-internal",
-        "xwidget-agent-repl-pages"
+        "xwidget-zettel-pages"
       ],
       "revision": "35b1d787e572db4c23c0b869791b0d0335317bef",
       "configuration_features": [
@@ -260,7 +260,7 @@
     {
       "id": "doom",
       "kind": "program",
-      "why": "agent-repl loads as a module of this Doom configuration (`doom sync`, `doom env`)",
+      "why": "zettel loads as a module of this Doom configuration (`doom sync`, `doom env`)",
       "profile": "run",
       "platforms": [
         "darwin",
@@ -347,7 +347,7 @@
       "platforms": [
         "darwin"
       ],
-      "name": "agent-repl local signing"
+      "name": "zettel local signing"
     },
     {
       "id": "wifi-helper",
@@ -357,7 +357,7 @@
       "platforms": [
         "darwin"
       ],
-      "app": "AgentReplWifi.app",
+      "app": "ZettelWifi.app",
       "build": {
         "module": "wifi-helper/build.sh"
       }
@@ -370,7 +370,7 @@
       "platforms": [
         "darwin"
       ],
-      "app": "AgentReplWifi.app"
+      "app": "ZettelWifi.app"
     },
     {
       "id": "nmcli",
@@ -433,7 +433,7 @@
       ],
       "command": "systemd-inhibit",
       "install": {
-        "manual": "systemd-inhibit ships with systemd; agent-repl runs only on a systemd host."
+        "manual": "systemd-inhibit ships with systemd; zettel runs only on a systemd host."
       }
     },
     {
@@ -505,7 +505,7 @@
       "why": "turns on the Chess.com features (on), which only Chess.com's own services and repositories serve: the chess board service, GNS page links, the work account's ChessCom GitHub owner, and the explanation-engine skills and keys; unset or off leaves every one of them unbuilt, with none of their requirements checked",
       "profile": "run",
       "optional": true,
-      "name": "AGENT_REPL_CHESSCOM",
+      "name": "ZETTEL_CHESSCOM",
       "doc": "docs/USER-GUIDE.md#setup"
     },
     {
@@ -514,7 +514,7 @@
       "why": "turns on the Slack features (on): the composer's channel list, channel links, following Slack threads, the reaction initiator and Slack-created workspaces, all read through the user's own gns command line; unset or off leaves every one of them unbuilt, with none of their requirements checked",
       "profile": "run",
       "optional": true,
-      "name": "AGENT_REPL_SLACK",
+      "name": "ZETTEL_SLACK",
       "doc": "docs/USER-GUIDE.md#setup"
     },
     {
@@ -532,7 +532,7 @@
       "why": "names the GitHub owner of each account besides the work account, whose workspaces' #<number> references then link to that owner's pull requests",
       "profile": "run",
       "optional": true,
-      "name": "AGENT_REPL_GITHUB_OWNERS",
+      "name": "ZETTEL_GITHUB_OWNERS",
       "doc": "docs/USER-GUIDE.md#setup"
     },
     {
@@ -541,7 +541,7 @@
       "why": "names the team ID of each Slack workspace whose links open straight in the Slack app instead of leaving a browser tab behind",
       "profile": "run",
       "optional": true,
-      "name": "AGENT_REPL_SLACK_TEAMS",
+      "name": "ZETTEL_SLACK_TEAMS",
       "doc": "docs/USER-GUIDE.md#setup"
     },
     {
@@ -550,7 +550,7 @@
       "why": "names the phone hotspot persistent-wifi mode joins when Wi-Fi is lost with the lid closed and macOS has rejoined no saved network; without it nothing is joined, and every agent stops until the lid opens or a saved network returns",
       "profile": "run",
       "optional": false,
-      "name": "AGENT_REPL_PERSISTENT_WIFI_HOTSPOT",
+      "name": "ZETTEL_PERSISTENT_WIFI_HOTSPOT",
       "doc": "docs/USER-GUIDE.md#setup"
     },
     {
@@ -559,48 +559,48 @@
       "why": "says whether persistent wifi pauses Cloudflare WARP while the Mac is on the phone hotspot (on) or never touches it (off); unset never touches it, and the install asks, since an employer can require the VPN",
       "profile": "run",
       "optional": true,
-      "name": "AGENT_REPL_PERSISTENT_WIFI_PAUSE_WARP",
+      "name": "ZETTEL_PERSISTENT_WIFI_PAUSE_WARP",
       "doc": "docs/USER-GUIDE.md#setup"
     },
     {
-      "id": "skill-agent-repl-profile",
+      "id": "skill-zettel-profile",
       "kind": "skill_link",
-      "why": "the /agent-repl-profile skill",
+      "why": "the /zettel-profile skill",
       "profile": "run",
-      "name": "agent-repl-profile",
+      "name": "zettel-profile",
       "source": {
-        "repo": "modules/app/agent-repl/skills/agent-repl-profile"
+        "repo": "modules/app/zettel/skills/zettel-profile"
       }
     },
     {
-      "id": "skill-agent-repl-metrics",
+      "id": "skill-zettel-metrics",
       "kind": "skill_link",
-      "why": "the /agent-repl-metrics skill",
+      "why": "the /zettel-metrics skill",
       "profile": "run",
-      "name": "agent-repl-metrics",
+      "name": "zettel-metrics",
       "source": {
-        "repo": "modules/app/agent-repl/skills/agent-repl-metrics"
+        "repo": "modules/app/zettel/skills/zettel-metrics"
       }
     },
     {
-      "id": "skill-agent-repl-tests",
+      "id": "skill-zettel-tests",
       "kind": "skill_link",
-      "why": "retired from the global skills: /agent-repl-tests is needed only for agent-repl's own tests, so it is linked in the repository alone and every machine's global link comes out",
+      "why": "retired from the global skills: /zettel-tests is needed only for zettel's own tests, so it is linked in the repository alone and every machine's global link comes out",
       "profile": "run",
-      "name": "agent-repl-tests",
+      "name": "zettel-tests",
       "source": {
-        "repo": "modules/app/agent-repl/skills/agent-repl-tests"
+        "repo": "modules/app/zettel/skills/zettel-tests"
       },
       "retired": true
     },
     {
-      "id": "skill-agent-repl-runtime",
+      "id": "skill-zettel-runtime",
       "kind": "skill_link",
-      "why": "the /agent-repl-runtime skill",
+      "why": "the /zettel-runtime skill",
       "profile": "run",
-      "name": "agent-repl-runtime",
+      "name": "zettel-runtime",
       "source": {
-        "repo": "modules/app/agent-repl/skills/agent-repl-runtime"
+        "repo": "modules/app/zettel/skills/zettel-runtime"
       }
     },
     {
@@ -611,77 +611,77 @@
       "profile": "run",
       "name": "workspace-close",
       "source": {
-        "repo": "modules/app/agent-repl/skills/workspace-close"
+        "repo": "modules/app/zettel/skills/workspace-close"
       }
     },
     {
-      "id": "skill-agent-repl-merge-queue",
+      "id": "skill-zettel-merge-queue",
       "kind": "skill_link",
-      "why": "the /agent-repl-merge-queue skill, the only path into master",
+      "why": "the /zettel-merge-queue skill, the only path into master",
       "profile": "run",
-      "name": "agent-repl-merge-queue",
+      "name": "zettel-merge-queue",
       "source": {
-        "repo": "modules/app/agent-repl/skills/agent-repl-merge-queue"
+        "repo": "modules/app/zettel/skills/zettel-merge-queue"
       }
     },
     {
-      "id": "skill-agent-repl-workspaces",
+      "id": "skill-zettel-workspaces",
       "kind": "skill_link",
-      "why": "the /agent-repl-workspaces skill, which creates, prompts, marks, lands and follows workspaces through the agent API",
+      "why": "the /zettel-workspaces skill, which creates, prompts, marks, lands and follows workspaces through the agent API",
       "profile": "run",
-      "name": "agent-repl-workspaces",
+      "name": "zettel-workspaces",
       "source": {
-        "repo": "modules/app/agent-repl/skills/agent-repl-workspaces"
+        "repo": "modules/app/zettel/skills/zettel-workspaces"
       }
     },
     {
-      "id": "agent-repld-on-path",
+      "id": "zettel-on-path",
       "kind": "command_link",
-      "why": "agents, skills and the daemon's briefs call the agent API by its bare name, agent-repld; the link runs the main checkout's build in every shell",
+      "why": "agents, skills and the daemon's briefs call the agent API by its bare name, zettel; the link runs the main checkout's build in every shell",
       "profile": "run",
-      "name": "agent-repld",
+      "name": "zettel",
       "source": {
-        "repo": "modules/app/agent-repl/bin/agent-repld"
+        "repo": "modules/app/zettel/bin/zettel"
       }
     },
     {
-      "id": "skill-agent-repl-debug",
+      "id": "skill-zettel-debug",
       "kind": "skill_link",
-      "why": "the /agent-repl-debug skill, which investigates the running agent-repl from any repository",
+      "why": "the /zettel-debug skill, which investigates the running zettel from any repository",
       "profile": "run",
-      "name": "agent-repl-debug",
+      "name": "zettel-debug",
       "source": {
-        "repo": "modules/app/agent-repl/skills/agent-repl-debug"
+        "repo": "modules/app/zettel/skills/zettel-debug"
       }
     },
     {
-      "id": "skill-agent-repl-help",
+      "id": "skill-zettel-help",
       "kind": "skill_link",
-      "why": "the /agent-repl-help skill, which answers questions about agent-repl from any repository",
+      "why": "the /zettel-help skill, which answers questions about zettel from any repository",
       "profile": "run",
-      "name": "agent-repl-help",
+      "name": "zettel-help",
       "source": {
-        "repo": "modules/app/agent-repl/skills/agent-repl-help"
+        "repo": "modules/app/zettel/skills/zettel-help"
       }
     },
     {
-      "id": "skill-agent-repl-install",
+      "id": "skill-zettel-install",
       "kind": "skill_link",
-      "why": "the /agent-repl-install skill, which sets a machine up for agent-repl from any repository",
+      "why": "the /zettel-install skill, which sets a machine up for zettel from any repository",
       "profile": "run",
-      "name": "agent-repl-install",
+      "name": "zettel-install",
       "source": {
-        "repo": "modules/app/agent-repl/skills/agent-repl-install"
+        "repo": "modules/app/zettel/skills/zettel-install"
       }
     },
     {
-      "id": "skill-agent-repl-update-harness",
+      "id": "skill-zettel-update-harness",
       "kind": "skill_link",
-      "why": "the /agent-repl-update-harness skill, which places every change to the agent harness in its one home",
+      "why": "the /zettel-update-harness skill, which places every change to the agent harness in its one home",
       "profile": "run",
-      "name": "agent-repl-update-harness",
+      "name": "zettel-update-harness",
       "source": {
-        "repo": "modules/app/agent-repl/skills/agent-repl-update-harness"
+        "repo": "modules/app/zettel/skills/zettel-update-harness"
       }
     },
     {
@@ -692,7 +692,7 @@
       "profile": "run",
       "name": "show-chess-game",
       "source": {
-        "repo": "modules/app/agent-repl/skills/show-chess-game"
+        "repo": "modules/app/zettel/skills/show-chess-game"
       }
     },
     {
@@ -703,13 +703,13 @@
       "profile": "run",
       "name": "gns-auth-renew",
       "source": {
-        "repo": "modules/app/agent-repl/skills/gns-auth-renew"
+        "repo": "modules/app/zettel/skills/gns-auth-renew"
       }
     },
     {
       "id": "skill-merge-queue",
       "kind": "skill_link",
-      "why": "retired: /agent-repl-merge-queue replaces it, so every machine's old link comes out",
+      "why": "retired: /zettel-merge-queue replaces it, so every machine's old link comes out",
       "retired": true,
       "profile": "run",
       "name": "merge-queue",
@@ -718,69 +718,69 @@
       }
     },
     {
-      "id": "skill-manage-agent-repl-runtime",
+      "id": "skill-manage-zettel-runtime",
       "kind": "skill_link",
-      "why": "retired: /agent-repl-runtime replaces it, so every machine's old link comes out",
+      "why": "retired: /zettel-runtime replaces it, so every machine's old link comes out",
       "retired": true,
       "profile": "run",
-      "name": "manage-agent-repl-runtime",
+      "name": "manage-zettel-runtime",
       "source": {
-        "repo": "modules/app/agent-repl/skills/manage-agent-repl-runtime"
+        "repo": "modules/app/zettel/skills/manage-zettel-runtime"
       }
     },
     {
-      "id": "skill-metrics-agent-repl",
+      "id": "skill-metrics-zettel",
       "kind": "skill_link",
-      "why": "retired: /agent-repl-metrics replaces it, so every machine's old link comes out",
+      "why": "retired: /zettel-metrics replaces it, so every machine's old link comes out",
       "retired": true,
       "profile": "run",
-      "name": "metrics-agent-repl",
+      "name": "metrics-zettel",
       "source": {
-        "repo": "modules/app/agent-repl/skills/metrics-agent-repl"
+        "repo": "modules/app/zettel/skills/metrics-zettel"
       }
     },
     {
-      "id": "skill-profile-agent-repl",
+      "id": "skill-profile-zettel",
       "kind": "skill_link",
-      "why": "retired: /agent-repl-profile replaces it, so every machine's old link comes out",
+      "why": "retired: /zettel-profile replaces it, so every machine's old link comes out",
       "retired": true,
       "profile": "run",
-      "name": "profile-agent-repl",
+      "name": "profile-zettel",
       "source": {
-        "repo": "modules/app/agent-repl/skills/profile-agent-repl"
+        "repo": "modules/app/zettel/skills/profile-zettel"
       }
     },
     {
       "id": "skill-write-tests",
       "kind": "skill_link",
-      "why": "retired: /agent-repl-tests replaces it, so every machine's old link comes out",
+      "why": "retired: /zettel-tests replaces it, so every machine's old link comes out",
       "retired": true,
       "profile": "run",
       "name": "write-tests",
       "source": {
-        "repo": "modules/app/agent-repl/skills/write-tests"
+        "repo": "modules/app/zettel/skills/write-tests"
       }
     },
     {
       "id": "skill-runtime-eval-code",
       "kind": "skill_link",
-      "why": "retired: /agent-repl-runtime's editor eval replaces it, so every machine's old link comes out",
+      "why": "retired: /zettel-runtime's editor eval replaces it, so every machine's old link comes out",
       "retired": true,
       "profile": "run",
       "name": "runtime-eval-code",
       "source": {
-        "repo": "modules/app/agent-repl/skills/runtime-eval-code"
+        "repo": "modules/app/zettel/skills/runtime-eval-code"
       }
     },
     {
-      "id": "skill-debug-emacs-agent-repl",
+      "id": "skill-debug-emacs-zettel",
       "kind": "skill_link",
-      "why": "retired: /agent-repl-debug replaces it, so every machine's old link comes out",
+      "why": "retired: /zettel-debug replaces it, so every machine's old link comes out",
       "retired": true,
       "profile": "run",
-      "name": "debug-emacs-agent-repl",
+      "name": "debug-emacs-zettel",
       "source": {
-        "repo": "modules/app/agent-repl/skills/debug-emacs-agent-repl"
+        "repo": "modules/app/zettel/skills/debug-emacs-zettel"
       }
     },
     {
@@ -791,13 +791,13 @@
       "profile": "run",
       "name": "emit-workspace-commands.sh",
       "source": {
-        "repo": "modules/app/agent-repl/skills/emit-workspace-commands.sh"
+        "repo": "modules/app/zettel/skills/emit-workspace-commands.sh"
       }
     },
     {
       "id": "skill-create-or-update-workspace",
       "kind": "skill_link",
-      "why": "retired: /agent-repl-workspaces replaces it, so every machine's old link comes out",
+      "why": "retired: /zettel-workspaces replaces it, so every machine's old link comes out",
       "retired": true,
       "profile": "run",
       "optional": true,
@@ -828,7 +828,7 @@
       "hook": "pre-commit",
       "source": ".githooks/pre-commit",
       "markers": [
-        "AGENT_REPL_MANAGED_HOOK: agent-repl-precommit",
+        "ZETTEL_MANAGED_HOOK: zettel-precommit",
         "CLAUDE_REPL_MANAGED_HOOK: claude-repl-precommit"
       ]
     },
@@ -840,7 +840,7 @@
       "hook": "reference-transaction",
       "source": ".githooks/reference-transaction",
       "markers": [
-        "AGENT_REPL_MANAGED_HOOK: agent-repl-merge-queue-guard"
+        "ZETTEL_MANAGED_HOOK: zettel-merge-queue-guard"
       ]
     },
     {
@@ -851,7 +851,7 @@
       "hook": "pre-push",
       "source": ".githooks/pre-push",
       "markers": [
-        "AGENT_REPL_MANAGED_HOOK: agent-repl-release-tag"
+        "ZETTEL_MANAGED_HOOK: zettel-release-tag"
       ]
     },
     {

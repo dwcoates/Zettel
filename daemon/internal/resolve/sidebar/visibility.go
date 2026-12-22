@@ -3,11 +3,11 @@ package sidebar
 import (
 	"maps"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // THE ROSTER DERIVES EVERY WORKSPACE'S VISIBILITY (wsm.Visibilities), on every
@@ -82,7 +82,7 @@ type VisibilityTelemetry interface {
 }
 
 // ResultReadBy is what marked a workspace's row viewed (its last result read):
-// the closed vocabulary agentrepl_workspace_results_read_total counts by.
+// the closed vocabulary zettel_workspace_results_read_total counts by.
 type ResultReadBy string
 
 // The markers of a viewed row.

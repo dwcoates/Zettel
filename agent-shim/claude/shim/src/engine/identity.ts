@@ -4,7 +4,7 @@
  *
  * RESPONSIBILITY. The main agent's `AgentId` is the conversation's ORIGINAL
  * vendor session id (R9). This module mints it on the first fresh start,
- * PERSISTS it under `$AGENT_REPL_STATE_DIR/shim/<workspace-key>/agent-id.json`,
+ * PERSISTS it under `$ZETTEL_STATE_DIR/shim/<workspace-key>/agent-id.json`,
  * and reports it unchanged on every later StartSession — including after a
  * rotation that gave the conversation a new resume handle. Persistence is what
  * makes the identity survive a bounce: without it, a restarted shim would mint
@@ -137,7 +137,7 @@ export interface AgentIdentityStore {
   forget(): Promise<void>;
 }
 
-/** The file-backed store, rooted at `$AGENT_REPL_STATE_DIR/shim/<workspace-key>/`. */
+/** The file-backed store, rooted at `$ZETTEL_STATE_DIR/shim/<workspace-key>/`. */
 export function createAgentIdentityStore(
   stateDir: string,
   workspaceKey: string,

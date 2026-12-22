@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/reap"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/reap"
 )
 
 // The helper roles this test binary takes when it is re-executed: the

@@ -3,7 +3,7 @@ package workspace
 import (
 	"fmt"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // describeLockHolderFailure words how a shim's own kernel-lock holder failed,

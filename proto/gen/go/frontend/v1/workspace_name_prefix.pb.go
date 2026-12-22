@@ -5,9 +5,9 @@
 // reads the roster row (the tab bar, the SPC p p / SPC p P switcher).
 //
 // ONE MESSAGE FOR EVERY SURFACE. The prefix is resolved once in the daemon
-// (agent-repld internal/resolve/nameprefix), drawn by one helper per client
+// (zettel internal/resolve/nameprefix), drawn by one helper per client
 // (the webapp's src/name-prefix.ts, the editor's
-// `agent-repl-name-prefix-string' in lisp/status.el), and every surface that
+// `zettel-workspace-name-prefix-string' in lisp/status.el), and every surface that
 // draws a workspace's name draws its prefix through that helper. A new mark is
 // one new field here and one new branch in each of those helpers, never a
 // second per-surface message.
@@ -113,7 +113,7 @@ func (x *WorkspaceNamePrefix) GetEmojiAck() *WorkspaceNameEmojiAck {
 
 // The glyph an emoji-ack workspace's name wears: a mark of how the workspace
 // came to be. THE DAEMON DECIDES IT: a workspace the Slack emoji-ack reaction
-// system created (agentrepl.v1.WorkspaceOriginator.emoji_ack) wears a thumbs
+// system created (zettel.v1.WorkspaceOriginator.emoji_ack) wears a thumbs
 // up, and every other workspace none. A client draws the text verbatim at the
 // name's own size, and never derives a glyph of its own.
 type WorkspaceNameEmojiAck struct {
@@ -162,7 +162,7 @@ func (x *WorkspaceNameEmojiAck) GetText() string {
 }
 
 // The priority icon. THE ARM IS THE LEVEL, highest first, mirroring
-// agentrepl.v1.WorkspacePriority. Each client draws the arm as the picture of
+// zettel.v1.WorkspacePriority. Each client draws the arm as the picture of
 // the same name (images/p05.png, images/p1.png, images/p2.png,
 // images/p3.png), the one set of pictures the webapp and Emacs share, at the
 // height of the name's own line.
@@ -450,7 +450,7 @@ const file_frontend_v1_workspace_name_prefix_proto_rawDesc = "" +
 	"\x18WorkspaceNamePriorityP05\"\x19\n" +
 	"\x17WorkspaceNamePriorityP1\"\x19\n" +
 	"\x17WorkspaceNamePriorityP2\"\x19\n" +
-	"\x17WorkspaceNamePriorityP3B(Z&agentrepl/proto/frontend/v1;frontendv1b\x06proto3"
+	"\x17WorkspaceNamePriorityP3B%Z#zettel/proto/frontend/v1;frontendv1b\x06proto3"
 
 var (
 	file_frontend_v1_workspace_name_prefix_proto_rawDescOnce sync.Once

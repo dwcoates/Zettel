@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"math"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // persistentWifiLidDimDDL is the layout-99 addition: the built-in display's
 // brightness the moment the lid closed with persistent wifi mode on, kept by
 // the builds that dimmed the display for a closed lid. The display now
-// sleeps instead (agentrepl.v1 PersistentWifiState.quiet), so nothing writes
+// sleeps instead (zettel.v1 PersistentWifiState.quiet), so nothing writes
 // the row; a row an earlier build left is undone once at boot and cleared. A SINGLETON like feed_text_scale, and its ROW
 // IS THE DIM: present means a lid-close dim is in force, absent means the
 // display is at the user's own brightness. Durable because a daemon that

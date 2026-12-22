@@ -9,12 +9,12 @@ import {
   SelectInEditorResponseSchema,
   type SelectInEditorRequest,
   type SelectInEditorResponse,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_select_in_editor_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
 import {
   UpdateMergeQueueResponseSchema,
   type UpdateMergeQueueRequest,
   type UpdateMergeQueueResponse,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_update_merge_queue_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_update_merge_queue_pb";
 import {
   FeedMergeQueueSchema,
   FeedMergeQueueEntrySchema,
@@ -23,7 +23,7 @@ import {
 import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createTicker } from "../../../src/clock.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";
-import { createAgentReplClient } from "../../../src/rpc/client.js";
+import { createZettelClient } from "../../../src/rpc/client.js";
 import { type AppContext } from "../../../src/rpc/context.js";
 import { scriptedAppContext, testAppContext } from "../../rpc/app-context.js";
 import {
@@ -471,7 +471,7 @@ describe("an arm this build cannot draw is a refusal, never a default", () => {
     const ctx = testAppContext({
       client: {
         selectInEditor: () => Promise.resolve(answer),
-      } as unknown as ReturnType<typeof createAgentReplClient>,
+      } as unknown as ReturnType<typeof createZettelClient>,
       workspace: WORKSPACE,
       ticker: createTicker(1000),
       failures: new RecordingSink(),

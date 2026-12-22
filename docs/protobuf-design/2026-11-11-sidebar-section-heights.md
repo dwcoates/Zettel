@@ -33,7 +33,7 @@ Queue taller.
 ## Iteration sequence
 
 Autonomous default: one change to an existing endpoint
-(`agentrepl.v1.UpdateSidebarView`), then the roster view it publishes
+(`zettel.v1.UpdateSidebarView`), then the roster view it publishes
 (`frontend.v1.Roster*Section`). No new rpc.
 
 ## Landed changes

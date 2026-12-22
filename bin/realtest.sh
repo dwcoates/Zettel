@@ -11,7 +11,7 @@
 # real ~/.claude-emacs state, the real store, sidecar, shim and daemon deployed
 # from master, and the owner's real ~/.claude transcripts. There is NO sandbox
 # and NO image, and no picture is taken at this stage. The ONE substitution is
-# the vendor: AGENT_REPL_FORBID_VENDOR_CALLS is set on the Emacs process and
+# the vendor: ZETTEL_FORBID_VENDOR_CALLS is set on the Emacs process and
 # inherited by everything it spawns, so no real Claude call can occur.
 #
 # FOCUS IS STOLEN ONCE AND HANDED BACK ONCE (owner ruling, 2026-09-13). Emacs is
@@ -21,7 +21,7 @@
 # interrupt all return the desktop, and the desktop coming back is how the owner
 # knows the sweep is over. `-run` of a single realtest behaves the same way.
 #
-# modules/app/agent-repl/docs/REALTEST-PLAN.md is the CONTRACT — which realtests
+# modules/app/zettel/docs/REALTEST-PLAN.md is the CONTRACT — which realtests
 # exist, what each measures, and the remediation loop they feed. e2e/REALTEST-SPEC.md
 # documents these mechanics. This script is the only supported entry point,
 # because the four refusals below are not optional.
@@ -75,7 +75,7 @@
 #
 #   2. A HUMAN IS USING EMACS. A cold start has to quit the standing editor, and
 #      that is the owner's editor with the owner's unsaved work in it.
-#      AGENT_REPL_REALTEST_TAKEOVER=1 is the owner saying to go ahead.
+#      ZETTEL_REALTEST_TAKEOVER=1 is the owner saying to go ahead.
 #
 #      ONE CONSENT COVERS THE WHOLE RUN, INCLUDING EVERY QUIT INSIDE A SWEEP.
 #      A sweep of the cold-start realtests quits the editor once per test, and
@@ -90,7 +90,7 @@
 #   2b. THE DAEMON IS A SEPARATE CONSENT. Realtest 3 measures a startup with
 #      the daemon DOWN, and stopping the daemon ends every live session it
 #      holds — shims, in-flight turns and all — which the editor takeover says
-#      nothing about. AGENT_REPL_REALTEST_STOP_DAEMON=1 is the owner saying the
+#      nothing about. ZETTEL_REALTEST_STOP_DAEMON=1 is the owner saying the
 #      run may stop it. Without that variable realtest 3 is SKIPPED with the
 #      reason (and the run exits 78) rather than run into the refusal it would
 #      certainly hit. The runner sends SIGTERM only; a daemon that does not go
@@ -98,7 +98,7 @@
 #      owner's daemon is not a decision this script makes.
 #
 #   3. THE VENDOR GUARD CANNOT BE HELD. A daemon already running without
-#      AGENT_REPL_FORBID_VENDOR_CALLS in its environment would be adopted by the
+#      ZETTEL_FORBID_VENDOR_CALLS in its environment would be adopted by the
 #      new Emacs and would spawn shims without it, so a prompt could reach the
 #      real SDK.
 #
@@ -107,7 +107,7 @@
 #      daemon, so every sweep OPENS against an unguarded daemon; refusing it and
 #      naming a kill to run by hand made the second and every later sweep
 #      decline (owner complaint, 2026-09-13). With
-#      AGENT_REPL_REALTEST_STOP_DAEMON=1 the run quits the standing editor first
+#      ZETTEL_REALTEST_STOP_DAEMON=1 the run quits the standing editor first
 #      (under the takeover, so it cannot bring an unguarded daemon straight back
 #      up) and then stops the daemon the same orderly way realtest 3's world
 #      does — SIGTERM, one bound, never SIGKILL — and says so. Without the
@@ -144,31 +144,31 @@ readonly EXIT_DECLINED=77
 readonly EXIT_INCOMPLETE=78
 
 # The one canonical app (requirements.json's emacs install.source.darwin.app).
-# AGENT_REPL_REALTEST_EMACS_APP overrides it for bin/test-realtest.sh, which
+# ZETTEL_REALTEST_EMACS_APP overrides it for bin/test-realtest.sh, which
 # must not depend on the host having the app installed.
-readonly EMACS_APP="${AGENT_REPL_REALTEST_EMACS_APP:-/Applications/Zettel Emacs.app}"
+readonly EMACS_APP="${ZETTEL_REALTEST_EMACS_APP:-/Applications/Zettel Emacs.app}"
 
 # The emacsclient inside the bundle, explicitly rather than whatever is on PATH:
 # a Homebrew emacsclient of a different version can fail to speak to this
 # server, and the failure reads as "Emacs is not answering".
 #
-# AGENT_REPL_REALTEST_EMACSCLIENT overrides it, and the Go side honours the same
+# ZETTEL_REALTEST_EMACSCLIENT overrides it, and the Go side honours the same
 # variable so the two can never disagree about which client they are using. Its
 # reason for existing is bin/test-realtest.sh, which has to exercise this
 # script's refusals without a real editor on the other end of them.
-EMACSCLIENT="${AGENT_REPL_REALTEST_EMACSCLIENT:-$EMACS_APP/Contents/MacOS/bin/emacsclient}"
-readonly VENDOR_GUARD_ENV=AGENT_REPL_FORBID_VENDOR_CALLS
+EMACSCLIENT="${ZETTEL_REALTEST_EMACSCLIENT:-$EMACS_APP/Contents/MacOS/bin/emacsclient}"
+readonly VENDOR_GUARD_ENV=ZETTEL_FORBID_VENDOR_CALLS
 
 # THE LAUNCHER FOR THE EDITOR THE OWNER GETS BACK. `open -gj -a Emacs` starts a
 # normal editor without bringing it to the front and without making it the
 # active application, so the handback restores the owner's editor without
 # taking the desktop back off them a second time.
 #
-# AGENT_REPL_REALTEST_OPEN overrides it for bin/test-realtest.sh, the same
-# reason AGENT_REPL_REALTEST_EMACSCLIENT exists: the thing being asserted is
+# ZETTEL_REALTEST_OPEN overrides it for bin/test-realtest.sh, the same
+# reason ZETTEL_REALTEST_EMACSCLIENT exists: the thing being asserted is
 # which editor the owner is left with, and launching a real one to find out
 # would be the failure.
-REALTEST_OPEN="${AGENT_REPL_REALTEST_OPEN:-/usr/bin/open}"
+REALTEST_OPEN="${ZETTEL_REALTEST_OPEN:-/usr/bin/open}"
 
 # HOW LONG A HUMAN'S IDLE COUNTS AS PRESENT. Reported rather than acted on: the
 # refusal below does not depend on it, because a cold start quits the editor no
@@ -216,7 +216,7 @@ note_err() { printf '[realtest] %s\n' "$1" >&2; }
 #             ADOPTION). The runner cannot start one, so it skips the test with
 #             the reason when none is running.
 #   absent  — no daemon may be running (realtest 3). The runner stops it only
-#             under AGENT_REPL_REALTEST_STOP_DAEMON=1, and skips otherwise.
+#             under ZETTEL_REALTEST_STOP_DAEMON=1, and skips otherwise.
 #   any     — the test works either way.
 REALTEST_WORLDS='1|TestRealtestStartTheEditor|absent|any
 2|TestRealtestRestartWithTheDaemonUp|selfquit|present
@@ -312,7 +312,7 @@ fi
 # Emacs.app, launched through LaunchServices with launchd's environment rather
 # than this shell's, so its state lives at ~/.claude-emacs — the same root the
 # Go harness measures (e2e/realtest, RealEnv). It deliberately does NOT honor
-# $AGENT_REPL_STATE_DIR: in the caller's shell that variable describes the
+# $ZETTEL_STATE_DIR: in the caller's shell that variable describes the
 # daemon that spawned the CALLER (an agent session inherits it), not the editor
 # this run launches, and honoring it once pointed the unguarded-shim scan at a
 # different directory than every other check here looked at.
@@ -343,8 +343,8 @@ if [ "$CLEAN_LEFTOVERS" = "1" ]; then
     note "each is closed and then forgotten through the daemon's command-file ingress; a daemon must be serving"
     CLEAN_STATUS=0
     run_harness_check TestCleanRealtestLeftovers \
-        AGENT_REPL_REALTEST_LEFTOVERS=clean \
-        AGENT_REPL_REALTEST_LEFTOVER_PREFIX="$REALTEST_ROOT" || CLEAN_STATUS=$?
+        ZETTEL_REALTEST_LEFTOVERS=clean \
+        ZETTEL_REALTEST_LEFTOVER_PREFIX="$REALTEST_ROOT" || CLEAN_STATUS=$?
     if [ "$CLEAN_STATUS" -ne 0 ]; then
         printf '[realtest] rows are still standing (output above). If no daemon is serving, start Emacs and run this again.\n' >&2
         exit "$CLEAN_STATUS"
@@ -436,7 +436,7 @@ for system in report["systems"]:
 if [ -n "$NOT_READY" ]; then
     printf '[realtest] DECLINED: a realtest measures the DEPLOYED stack, and these systems are not at this checkout:\n' >&2
     printf '%s\n' "$NOT_READY" >&2
-    printf '[realtest] run daemon/bin/agent-repld deploy, then try again.\n' >&2
+    printf '[realtest] run daemon/bin/zettel deploy, then try again.\n' >&2
     exit "$EXIT_DECLINED"
 fi
 note "every deployed system is at this checkout's revision"
@@ -449,8 +449,8 @@ note "every deployed system is at this checkout's revision"
 note "looking for workspace rows a previous sweep left in the registry"
 LEFTOVER_STATUS=0
 run_harness_check TestCleanRealtestLeftovers \
-    AGENT_REPL_REALTEST_LEFTOVERS=report \
-    AGENT_REPL_REALTEST_LEFTOVER_PREFIX="$REALTEST_ROOT" || LEFTOVER_STATUS=$?
+    ZETTEL_REALTEST_LEFTOVERS=report \
+    ZETTEL_REALTEST_LEFTOVER_PREFIX="$REALTEST_ROOT" || LEFTOVER_STATUS=$?
 if [ "$LEFTOVER_STATUS" -ne 0 ]; then
     printf '[realtest] DECLINED: a previous sweep left workspace rows in the owner'"'"'s registry (listed above).\n' >&2
     printf '[realtest] Each one makes the editor report a durable log sink it cannot host, naming a MISSING directory.\n' >&2
@@ -462,7 +462,7 @@ note "no workspace row from a previous sweep is standing under $REALTEST_ROOT"
 # Record the stamps this run exercised. They are what a report says the run was
 # MEASURING; without them a finding cannot be tied to a build.
 RUN_STAMP="$(realtest_backup_stamp)"
-RUN_DIR="${AGENT_REPL_REALTEST_OUT:-$REALTEST_ROOT/realtest-$RUN_STAMP}"
+RUN_DIR="${ZETTEL_REALTEST_OUT:-$REALTEST_ROOT/realtest-$RUN_STAMP}"
 mkdir -p "$RUN_DIR"
 printf '%s\n' "$READINESS" > "$RUN_DIR/readiness.json"
 note "run directory: $RUN_DIR"
@@ -477,7 +477,7 @@ note "deployed revisions recorded in $RUN_DIR/readiness.json"
 # separator is normalized rather than assumed; getting it wrong produces a
 # socket path that exists nowhere and reads as "Emacs is not running".
 EMACS_TMPDIR="${TMPDIR:-/tmp}"
-EMACS_SOCKET="${AGENT_REPL_REALTEST_EMACS_SOCKET:-${EMACS_TMPDIR%/}/emacs$(id -u)/server}"
+EMACS_SOCKET="${ZETTEL_REALTEST_EMACS_SOCKET:-${EMACS_TMPDIR%/}/emacs$(id -u)/server}"
 note "emacs server socket: $EMACS_SOCKET"
 
 emacs_answering() {
@@ -532,13 +532,13 @@ quit_standing_emacs() {
     note "an Emacs is answering; it has been idle for ${IDLE}s (a human counts as present under ${HUMAN_IDLE_SECONDS}s)"
     if [ "$RUN_OWNS_EDITOR" = "1" ]; then
         note "this editor was started by this run; quitting it for the next realtest's cold start"
-    elif [ "${AGENT_REPL_REALTEST_TAKEOVER:-}" != "1" ]; then
+    elif [ "${ZETTEL_REALTEST_TAKEOVER:-}" != "1" ]; then
         printf '[realtest] an Emacs is running and a cold start has to quit it.\n' >&2
         printf '[realtest] That is the owner'"'"'s editor, with the owner'"'"'s unsaved work in it, and this script\n' >&2
-        printf '[realtest] does not decide to close it. Set AGENT_REPL_REALTEST_TAKEOVER=1 to say go ahead.\n' >&2
+        printf '[realtest] does not decide to close it. Set ZETTEL_REALTEST_TAKEOVER=1 to say go ahead.\n' >&2
         return 1
     else
-        note "AGENT_REPL_REALTEST_TAKEOVER=1: quitting the running Emacs"
+        note "ZETTEL_REALTEST_TAKEOVER=1: quitting the running Emacs"
     fi
     # `kill-emacs`, not `save-buffers-kill-emacs`: the second one PROMPTS, and a
     # prompt on a headless takeover hangs the run holding the owner's editor open
@@ -618,15 +618,15 @@ trap preflight_editor_handback EXIT
 # realtest 3 is skipped. A daemon stands its sessions down on the way out; this
 # is a small multiple of that, not a guess at a machine's speed.
 #
-# AGENT_REPL_REALTEST_DAEMON_STOP_SECONDS shortens it for bin/test-realtest.sh,
+# ZETTEL_REALTEST_DAEMON_STOP_SECONDS shortens it for bin/test-realtest.sh,
 # which asserts what happens when a daemon does NOT go and must not wait out a
 # real stand-down to do it.
-readonly DAEMON_STOP_SECONDS="${AGENT_REPL_REALTEST_DAEMON_STOP_SECONDS:-30}"
+readonly DAEMON_STOP_SECONDS="${ZETTEL_REALTEST_DAEMON_STOP_SECONDS:-30}"
 
 # The kill used for the FALLBACK stop only. A variable so bin/test-realtest.sh
 # can watch what would be signalled without a process to signal, the same
-# reason AGENT_REPL_REALTEST_EMACSCLIENT exists.
-REALTEST_KILL="${AGENT_REPL_REALTEST_KILL:-/bin/kill}"
+# reason ZETTEL_REALTEST_EMACSCLIENT exists.
+REALTEST_KILL="${ZETTEL_REALTEST_KILL:-/bin/kill}"
 
 
 # stop_daemons_orderly PID... — stop the owner's daemon THROUGH ITS OWN DOOR,
@@ -647,7 +647,7 @@ REALTEST_KILL="${AGENT_REPL_REALTEST_KILL:-/bin/kill}"
 # session is stood down on the way out, so every shim it was holding survives
 # it, and the next daemon adopts processes whose bounce nobody stated an intent
 # for. `UpdateShutdownSchedule{now}` — what the editor's own
-# `agent-repl-frontend-daemon-stop` sends — stops intake, stands
+# `zettel-frontend-daemon-stop` sends — stops intake, stands
 # every session down, flushes the in-flight writes and exits. Its successor
 # then adopts nothing and logs an ordinary boot.
 #
@@ -666,7 +666,7 @@ REALTEST_KILL="${AGENT_REPL_REALTEST_KILL:-/bin/kill}"
 # script makes; a daemon that ignored both is a finding in its own right.
 stop_daemons_orderly() {
     if run_harness_check TestOrderlyDaemonStop \
-        AGENT_REPL_REALTEST_DAEMON_STOP=1 >&2; then
+        ZETTEL_REALTEST_DAEMON_STOP=1 >&2; then
         note_err "the daemon was stopped through its own door (UpdateShutdownSchedule{now}); no signal was sent, and it stands its sessions down on the way out"
     else
         note_err "the daemon did not accept an orderly stop (output above), so this falls back to SIGTERM"
@@ -702,7 +702,7 @@ process_carries_guard() {
 # refusal below and the world realtest 3 demands must not disagree about what
 # counts as a running daemon.
 daemon_pids() {
-    pgrep -f "$MODULE_ROOT/daemon/bin/agent-repld" 2>/dev/null || true
+    pgrep -f "$MODULE_ROOT/daemon/bin/zettel" 2>/dev/null || true
 }
 
 # standing_emacs_pid — the pid of the editor answering the socket, and nothing
@@ -727,7 +727,7 @@ standing_emacs_pid() {
 # by hand made every sweep after the first one decline (owner complaint,
 # 2026-09-13).
 #
-# So under AGENT_REPL_REALTEST_STOP_DAEMON=1 — the same consent realtest 3's
+# So under ZETTEL_REALTEST_STOP_DAEMON=1 — the same consent realtest 3's
 # world uses, and the same consent the handback uses — it is STOPPED, through
 # the same orderly path: SIGTERM, and the one bound. Without that consent the
 # refusal stands, and now names setting the variable as the remedy.
@@ -743,11 +743,11 @@ if [ -n "$DAEMON_PID" ]; then
     note "a daemon is running as pid $DAEMON_PID; checking its environment for the vendor guard"
     if ! process_carries_guard "$DAEMON_PID"; then
         note "the running daemon (pid $DAEMON_PID) does not carry $VENDOR_GUARD_ENV"
-        if [ "${AGENT_REPL_REALTEST_STOP_DAEMON:-}" != "1" ]; then
+        if [ "${ZETTEL_REALTEST_STOP_DAEMON:-}" != "1" ]; then
             printf '[realtest] DECLINED: the running daemon (pid %s) does not carry %s.\n' "$DAEMON_PID" "$VENDOR_GUARD_ENV" >&2
             printf '[realtest] Emacs ADOPTS an answering daemon and never kills one, so the new Emacs would inherit\n' >&2
             printf '[realtest] this one and it would spawn shims with the real SDK reachable.\n' >&2
-            printf '[realtest] THE REMEDY IS AGENT_REPL_REALTEST_STOP_DAEMON=1: that consent lets this run stop the\n' >&2
+            printf '[realtest] THE REMEDY IS ZETTEL_REALTEST_STOP_DAEMON=1: that consent lets this run stop the\n' >&2
             printf '[realtest] daemon itself, orderly, so the realtest'"'"'s Emacs spawns a guarded one. Stopping it by\n' >&2
             printf '[realtest] hand (SPC o C-d from the editor, or kill %s) works too.\n' "$DAEMON_PID" >&2
             exit "$EXIT_DECLINED"
@@ -769,7 +769,7 @@ if [ -n "$DAEMON_PID" ]; then
             UNGUARDED_DAEMONS+=("$pid")
         done < <(daemon_pids)
         if [ "${#UNGUARDED_DAEMONS[@]}" -gt 0 ]; then
-            note "AGENT_REPL_REALTEST_STOP_DAEMON=1: stopping the unguarded daemon (pid(s) ${UNGUARDED_DAEMONS[*]}) through its own door"
+            note "ZETTEL_REALTEST_STOP_DAEMON=1: stopping the unguarded daemon (pid(s) ${UNGUARDED_DAEMONS[*]}) through its own door"
             DAEMON_LEFT="$(stop_daemons_orderly "${UNGUARDED_DAEMONS[@]}")"
             if [ -n "$DAEMON_LEFT" ]; then
                 printf '[realtest] DECLINED: the unguarded daemon (pid(s) %s) was still running %ss after it was asked to stop.\n' "$DAEMON_LEFT" "$DAEMON_STOP_SECONDS" >&2
@@ -777,7 +777,7 @@ if [ -n "$DAEMON_PID" ]; then
                 printf '[realtest] against a stack whose daemon could reach the real vendor. Stop it by hand.\n' >&2
                 exit "$EXIT_DECLINED"
             fi
-            note "the owner's unguarded daemon pid ${UNGUARDED_DAEMONS[*]} was stopped under AGENT_REPL_REALTEST_STOP_DAEMON so the realtest's Emacs spawns a guarded one"
+            note "the owner's unguarded daemon pid ${UNGUARDED_DAEMONS[*]} was stopped under ZETTEL_REALTEST_STOP_DAEMON so the realtest's Emacs spawns a guarded one"
         fi
     else
         note "the running daemon carries $VENDOR_GUARD_ENV"
@@ -838,7 +838,7 @@ scan_unguarded_shims() {
     # vendor child, so an unguarded one is the thing this scan is about.
     local helper
     for helper in shim-lock vendor-holder; do
-        for pid in $(pgrep -f "agent-repl/bin/$helper" 2>/dev/null || true); do
+        for pid in $(pgrep -f "zettel/bin/$helper" 2>/dev/null || true); do
             ps -Eww -o command= -p "$pid" >/dev/null 2>&1 || continue
             if ! process_carries_guard "$pid"; then
                 UNGUARDED="$UNGUARDED
@@ -869,12 +869,12 @@ scan_unguarded_shims
 #
 # The consent that covers stopping the daemon covers these for the same reason
 # and in the same breath: they ARE the daemon's live sessions, and the sentence
-# AGENT_REPL_REALTEST_STOP_DAEMON=1 says is "end them". THE ORDER IS ORDERLY:
+# ZETTEL_REALTEST_STOP_DAEMON=1 says is "end them". THE ORDER IS ORDERLY:
 # the daemon is already gone by the time this runs, so nothing respawns a shim
 # behind the stop, and each shim gets SIGTERM — never SIGKILL, the same rule
 # the daemon stop holds — and the same bound to go in.
 if [ -n "$UNGUARDED" ]; then
-    if [ "${AGENT_REPL_REALTEST_STOP_DAEMON:-}" != "1" ]; then
+    if [ "${ZETTEL_REALTEST_STOP_DAEMON:-}" != "1" ]; then
         printf '[realtest] DECLINED: these shim processes do not carry %s:\n' "$VENDOR_GUARD_ENV" >&2
         printf '%s\n' "$UNGUARDED" >&2
         printf '[realtest] A daemon ADOPTS a shim that is already listening on a workspace'"'"'s socket rather than\n' >&2
@@ -882,12 +882,12 @@ if [ -n "$UNGUARDED" ]; then
         printf '[realtest] One of them kept a keepalive prompt going to the real vendor through realtest 1'"'"'s first\n' >&2
         printf '[realtest] run. They outlive the daemon that spawned them, so stopping the daemon does not take\n' >&2
         printf '[realtest] them with it.\n' >&2
-        printf '[realtest] THE REMEDY IS AGENT_REPL_REALTEST_STOP_DAEMON=1: that consent lets this run stand these\n' >&2
+        printf '[realtest] THE REMEDY IS ZETTEL_REALTEST_STOP_DAEMON=1: that consent lets this run stand these\n' >&2
         printf '[realtest] sessions down itself, orderly, after the daemon is gone. Stopping them by hand (kill the\n' >&2
         printf '[realtest] pids above) works too.\n' >&2
         exit "$EXIT_DECLINED"
     fi
-    note "AGENT_REPL_REALTEST_STOP_DAEMON=1: standing down the unguarded shim processes the stopped daemon left listening (pid(s) ${UNGUARDED_SHIM_PIDS[*]}) with SIGTERM"
+    note "ZETTEL_REALTEST_STOP_DAEMON=1: standing down the unguarded shim processes the stopped daemon left listening (pid(s) ${UNGUARDED_SHIM_PIDS[*]}) with SIGTERM"
     "$REALTEST_KILL" -TERM "${UNGUARDED_SHIM_PIDS[@]}" >/dev/null 2>&1 || true
     for _i in $(seq 1 "$DAEMON_STOP_SECONDS"); do
         SHIMS_LEFT=""
@@ -918,9 +918,9 @@ if [ -n "$UNGUARDED" ]; then
     # of their live sessions this run ended, and a summed number is not that.
     for _idx in "${!UNGUARDED_SHIM_PIDS[@]}"; do
         if [ -n "${UNGUARDED_SHIM_SOCKETS[$_idx]}" ]; then
-            note "the owner's unguarded shim pid ${UNGUARDED_SHIM_PIDS[$_idx]} listening on ${UNGUARDED_SHIM_SOCKETS[$_idx]} was stopped under AGENT_REPL_REALTEST_STOP_DAEMON so the realtest's daemon spawns a guarded one"
+            note "the owner's unguarded shim pid ${UNGUARDED_SHIM_PIDS[$_idx]} listening on ${UNGUARDED_SHIM_SOCKETS[$_idx]} was stopped under ZETTEL_REALTEST_STOP_DAEMON so the realtest's daemon spawns a guarded one"
         else
-            note "the owner's unguarded shim-lock pid ${UNGUARDED_SHIM_PIDS[$_idx]} was stopped under AGENT_REPL_REALTEST_STOP_DAEMON so the realtest's daemon spawns a guarded one"
+            note "the owner's unguarded shim-lock pid ${UNGUARDED_SHIM_PIDS[$_idx]} was stopped under ZETTEL_REALTEST_STOP_DAEMON so the realtest's daemon spawns a guarded one"
         fi
     done
     # ASKED AGAIN, FROM THE KERNEL. The stop is only worth what a fresh scan
@@ -978,7 +978,7 @@ printf '%s\n' "$BACKUPS" > "$RUN_DIR/backups.txt"
 # Prune AFTER a successful backup, never before: a run that is about to
 # decline over a failed backup must not first destroy an older one that a
 # human might still need to fall back to.
-BACKUP_KEEP="${AGENT_REPL_REALTEST_BACKUP_KEEP:-3}"
+BACKUP_KEEP="${ZETTEL_REALTEST_BACKUP_KEEP:-3}"
 note "pruning backups, keeping the $BACKUP_KEEP most recent sets"
 PRUNED="$(realtest_prune_backups "$WSM_DB" "$BACKUP_KEEP")"
 if [ -n "$(printf '%s' "$PRUNED" | tr -d '[:space:]')" ]; then
@@ -1041,10 +1041,10 @@ done <<EOF
 $PLAN
 EOF
 
-if [ "$NEEDS_CONSENT" = "1" ] && [ "${AGENT_REPL_REALTEST_TAKEOVER:-}" != "1" ]; then
+if [ "$NEEDS_CONSENT" = "1" ] && [ "${ZETTEL_REALTEST_TAKEOVER:-}" != "1" ]; then
     printf '[realtest] DECLINED: this run quits Emacs %d time(s), and a running editor is the owner'"'"'s,\n' "$PLANNED_QUITS" >&2
     printf '[realtest] with the owner'"'"'s unsaved work in it. This script does not decide to close it.\n' >&2
-    printf '[realtest] Set AGENT_REPL_REALTEST_TAKEOVER=1 to say go ahead; that one answer covers every\n' >&2
+    printf '[realtest] Set ZETTEL_REALTEST_TAKEOVER=1 to say go ahead; that one answer covers every\n' >&2
     printf '[realtest] quit in this run, and the count above is the whole of what it authorizes.\n' >&2
     printf '[realtest] The backups above were taken first and are already on disk.\n' >&2
     exit "$EXIT_DECLINED"
@@ -1078,11 +1078,11 @@ establish_no_daemon() {
         note "no daemon is running; this realtest's cold start has to bring one up"
         return 0
     fi
-    if [ "${AGENT_REPL_REALTEST_STOP_DAEMON:-}" != "1" ]; then
-        DAEMON_SKIP_REASON="a daemon is running (pid(s) ${pids[*]}) and this realtest measures a startup with the daemon DOWN. Stopping it ends every live session it holds, which the editor takeover does not cover: set AGENT_REPL_REALTEST_STOP_DAEMON=1 to let this run stop it, or stop it deliberately (SPC o C-d from the editor, or kill ${pids[*]}) and run this realtest on its own."
+    if [ "${ZETTEL_REALTEST_STOP_DAEMON:-}" != "1" ]; then
+        DAEMON_SKIP_REASON="a daemon is running (pid(s) ${pids[*]}) and this realtest measures a startup with the daemon DOWN. Stopping it ends every live session it holds, which the editor takeover does not cover: set ZETTEL_REALTEST_STOP_DAEMON=1 to let this run stop it, or stop it deliberately (SPC o C-d from the editor, or kill ${pids[*]}) and run this realtest on its own."
         return 1
     fi
-    note "AGENT_REPL_REALTEST_STOP_DAEMON=1: stopping the daemon (pid(s) ${pids[*]}) through its own door"
+    note "ZETTEL_REALTEST_STOP_DAEMON=1: stopping the daemon (pid(s) ${pids[*]}) through its own door"
     local left
     left="$(stop_daemons_orderly "${pids[@]}")"
     if [ -n "$left" ]; then
@@ -1113,10 +1113,10 @@ GAP_SCAN_RAN=0
 GAP_SCAN_STATUS=0
 note "reading the gap since the previous sweep ended (nothing else covers it)"
 run_harness_check TestBetweenSweepsGapScan \
-    AGENT_REPL_REALTEST_GAP_SCAN=1 \
-    AGENT_REPL_REALTEST_OUT="$RUN_DIR" \
-    AGENT_REPL_REALTEST_EMACS_SOCKET="$EMACS_SOCKET" \
-    AGENT_REPL_REALTEST_EMACSCLIENT="$EMACSCLIENT" || GAP_SCAN_STATUS=$?
+    ZETTEL_REALTEST_GAP_SCAN=1 \
+    ZETTEL_REALTEST_OUT="$RUN_DIR" \
+    ZETTEL_REALTEST_EMACS_SOCKET="$EMACS_SOCKET" \
+    ZETTEL_REALTEST_EMACSCLIENT="$EMACSCLIENT" || GAP_SCAN_STATUS=$?
 GAP_SCAN_RAN=1
 if [ "$GAP_SCAN_STATUS" -ne 0 ]; then
     printf '[realtest] BETWEEN-SWEEPS FINDINGS: the module wrote warnings or errors while no realtest was\n' >&2
@@ -1140,7 +1140,7 @@ fi
 # server would not cooperate would throw away the whole point of the run. What
 # DOES stop the take is this harness failing its own part — a helper that will
 # not compile, a token that could not be written — and then
-# AGENT_REPL_REALTEST_FOCUS_HELD stays unset, every press restores focus the old
+# ZETTEL_REALTEST_FOCUS_HELD stays unset, every press restores focus the old
 # way, and no handback is owed.
 #
 # The editor a cold-start sweep will use does not exist yet, and that is the
@@ -1150,10 +1150,10 @@ FOCUS_TAKEN=0
 FOCUS_STATUS=0
 note "taking focus for the whole sweep; it goes back to where it started when the sweep ends"
 run_harness_check TestSweepFocusTake \
-    AGENT_REPL_REALTEST_FOCUS=take \
-    AGENT_REPL_REALTEST_OUT="$RUN_DIR" \
-    AGENT_REPL_REALTEST_EMACS_SOCKET="$EMACS_SOCKET" \
-    AGENT_REPL_REALTEST_EMACSCLIENT="$EMACSCLIENT" || FOCUS_STATUS=$?
+    ZETTEL_REALTEST_FOCUS=take \
+    ZETTEL_REALTEST_OUT="$RUN_DIR" \
+    ZETTEL_REALTEST_EMACS_SOCKET="$EMACS_SOCKET" \
+    ZETTEL_REALTEST_EMACSCLIENT="$EMACSCLIENT" || FOCUS_STATUS=$?
 if [ "$FOCUS_STATUS" -eq 0 ]; then
     FOCUS_TAKEN=1
 else
@@ -1172,7 +1172,7 @@ fi
 #
 # A RUN LEAVES THE OWNER'S STATE EXACTLY AS IT FOUND IT, and the editor was the
 # one exception until the owner's live logs caught it (2026-09-13 14:19). Every
-# Emacs a realtest launches carries AGENT_REPL_FORBID_VENDOR_CALLS, and the
+# Emacs a realtest launches carries ZETTEL_FORBID_VENDOR_CALLS, and the
 # sweep left the last one standing, so from the end of a sweep the owner's
 # day-to-day editor WAS the guarded one: the daemon it spawned, and every
 # daemon a deploy restarted through it, inherited the guard, and the
@@ -1189,7 +1189,7 @@ fi
 # THE DAEMON IS PART OF THE HANDBACK, under the consent that already covers
 # stopping it. A guard-free Emacs ADOPTS an answering daemon rather than
 # spawning one, so a guarded daemon left running makes the new editor a fake
-# vendor's editor exactly as before. Without AGENT_REPL_REALTEST_STOP_DAEMON=1
+# vendor's editor exactly as before. Without ZETTEL_REALTEST_STOP_DAEMON=1
 # it is left standing and that is said LOUDLY, because the whole defect this
 # closes is a fake vendor nobody was told about.
 #
@@ -1248,15 +1248,15 @@ restore_owner_editor() {
         fi
     done < <(daemon_pids)
     if [ "${#guarded[@]}" -gt 0 ]; then
-        if [ "${AGENT_REPL_REALTEST_STOP_DAEMON:-}" != "1" ]; then
+        if [ "${ZETTEL_REALTEST_STOP_DAEMON:-}" != "1" ]; then
             daemon_left="${guarded[*]}"
             printf '[realtest] THE DAEMON LEFT RUNNING (pid(s) %s) CARRIES %s, and the guard-free Emacs this\n' "${guarded[*]}" "$VENDOR_GUARD_ENV" >&2
             printf '[realtest] run is about to launch will ADOPT it rather than spawn one, so the owner'"'"'s workspaces\n' >&2
             printf '[realtest] keep answering from the FAKE vendor. Stopping it ends every live session it holds,\n' >&2
-            printf '[realtest] which this run was not given permission for: set AGENT_REPL_REALTEST_STOP_DAEMON=1\n' >&2
+            printf '[realtest] which this run was not given permission for: set ZETTEL_REALTEST_STOP_DAEMON=1\n' >&2
             printf '[realtest] to let a run stop it, or stop it by hand now (kill %s).\n' "${guarded[*]}" >&2
         else
-            note "AGENT_REPL_REALTEST_STOP_DAEMON=1: stopping the guarded daemon (pid(s) ${guarded[*]}) through its own door so the new editor spawns a real one"
+            note "ZETTEL_REALTEST_STOP_DAEMON=1: stopping the guarded daemon (pid(s) ${guarded[*]}) through its own door so the new editor spawns a real one"
             local left
             left="$(stop_daemons_orderly "${guarded[@]}")"
             if [ -n "$left" ]; then
@@ -1316,8 +1316,8 @@ sweep_end() {
     printf '\n[realtest] leaving the owner'"'"'s state as this run found it\n'
     local leftover_status=0
     run_harness_check TestCleanRealtestLeftovers \
-        AGENT_REPL_REALTEST_LEFTOVERS=clean \
-        AGENT_REPL_REALTEST_LEFTOVER_PREFIX="$RUN_DIR" || leftover_status=$?
+        ZETTEL_REALTEST_LEFTOVERS=clean \
+        ZETTEL_REALTEST_LEFTOVER_PREFIX="$RUN_DIR" || leftover_status=$?
     if [ "$leftover_status" -ne 0 ]; then
         printf '[realtest] REALTEST LEFTOVER WORKSPACES: rows this run created are still in the registry\n' >&2
         printf '[realtest] (listed above). Each one makes the editor report a durable log sink it cannot host,\n' >&2
@@ -1332,10 +1332,10 @@ sweep_end() {
     if [ "$GAP_SCAN_RAN" = "1" ]; then
         local mark_status=0
         run_harness_check TestBetweenSweepsMarkTheSweepEnd \
-            AGENT_REPL_REALTEST_SWEEP_MARK=1 \
-            AGENT_REPL_REALTEST_OUT="$RUN_DIR" \
-            AGENT_REPL_REALTEST_EMACS_SOCKET="$EMACS_SOCKET" \
-            AGENT_REPL_REALTEST_EMACSCLIENT="$EMACSCLIENT" || mark_status=$?
+            ZETTEL_REALTEST_SWEEP_MARK=1 \
+            ZETTEL_REALTEST_OUT="$RUN_DIR" \
+            ZETTEL_REALTEST_EMACS_SOCKET="$EMACS_SOCKET" \
+            ZETTEL_REALTEST_EMACSCLIENT="$EMACSCLIENT" || mark_status=$?
         if [ "$mark_status" -ne 0 ]; then
             printf '[realtest] the sweep mark could not be written; the next sweep falls back to the newest\n' >&2
             printf '[realtest] MANIFEST.md and reads a wider window rather than a wrong one.\n' >&2
@@ -1361,8 +1361,8 @@ sweep_end() {
     if [ "$FOCUS_TAKEN" = "1" ]; then
         local focus_back=0
         run_harness_check TestSweepFocusGiveBack \
-            AGENT_REPL_REALTEST_FOCUS=give-back \
-            AGENT_REPL_REALTEST_OUT="$RUN_DIR" || focus_back=$?
+            ZETTEL_REALTEST_FOCUS=give-back \
+            ZETTEL_REALTEST_OUT="$RUN_DIR" || focus_back=$?
         if [ "$focus_back" -ne 0 ]; then
             printf '[realtest] FOCUS WAS NOT HANDED BACK (output above): the owner'"'"'s desktop is not as this\n' >&2
             printf '[realtest] run found it. This does not change the sweep'"'"'s verdict.\n' >&2
@@ -1404,11 +1404,11 @@ run_one() {
     # whole sweep on.
     if [ "$FOCUS_TAKEN" = "1" ]; then held=1; fi
     set +e
-    AGENT_REPL_REALTEST=1 \
-    AGENT_REPL_REALTEST_FOCUS_HELD="$held" \
-    AGENT_REPL_REALTEST_OUT="$RUN_DIR" \
-    AGENT_REPL_REALTEST_EMACS_SOCKET="$EMACS_SOCKET" \
-    AGENT_REPL_REALTEST_EMACSCLIENT="$EMACSCLIENT" \
+    ZETTEL_REALTEST=1 \
+    ZETTEL_REALTEST_FOCUS_HELD="$held" \
+    ZETTEL_REALTEST_OUT="$RUN_DIR" \
+    ZETTEL_REALTEST_EMACS_SOCKET="$EMACS_SOCKET" \
+    ZETTEL_REALTEST_EMACSCLIENT="$EMACSCLIENT" \
     "$THIS_DIR/low-priority.sh" \
         go -C "$MODULE_ROOT/e2e" test -tags realtest ./realtest/ \
         -run "^${name}\$" -count=1 -v -timeout 60m ${GO_ARGS[@]+"${GO_ARGS[@]}"}

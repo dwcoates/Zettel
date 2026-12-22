@@ -5,10 +5,10 @@ import (
 	"errors"
 	"testing"
 
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/cachelapse"
-	"agent-repld/internal/shimclient"
+	"zettel/internal/cachelapse"
+	"zettel/internal/shimclient"
 )
 
 type fakeBeatTransport struct {

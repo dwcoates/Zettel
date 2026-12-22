@@ -13,9 +13,9 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 )
 
 // A REALTEST LEAVES THE OWNER'S STATE EXACTLY AS IT FOUND IT, and until
@@ -59,12 +59,12 @@ import (
 // `bin/realtest.sh` invokes it: "report" lists and answers non-zero when any
 // row exists, "clean" removes what it can first and answers non-zero only for
 // what survived.
-const leftoverModeEnv = "AGENT_REPL_REALTEST_LEFTOVERS"
+const leftoverModeEnv = "ZETTEL_REALTEST_LEFTOVERS"
 
 // leftoverPrefixEnv is the directory prefix a leftover row must name to count.
 // The sweep's start check passes the whole realtest root; its end check passes
 // just this run's directory.
-const leftoverPrefixEnv = "AGENT_REPL_REALTEST_LEFTOVER_PREFIX"
+const leftoverPrefixEnv = "ZETTEL_REALTEST_LEFTOVER_PREFIX"
 
 // LeftoverRemedy is the ONE line every refusal ends with, so an operator never
 // has to work out what to run.
@@ -207,7 +207,7 @@ func DaemonVerbs(stateDir string) LeftoverVerbs { return daemonVerbs{stateDir: s
 
 type daemonVerbs struct{ stateDir string }
 
-func (d daemonVerbs) client() (agentreplv1connect.AgentReplClient, error) {
+func (d daemonVerbs) client() (zettelv1connect.ZettelClient, error) {
 	addr, err := DaemonStopAddress(d.stateDir)
 	if err != nil {
 		return nil, err
@@ -220,10 +220,10 @@ func (d daemonVerbs) Finish(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	resp, err := client.FinishWorkspace(ctx, connect.NewRequest(&agentreplv1.FinishWorkspaceRequest{
+	resp, err := client.FinishWorkspace(ctx, connect.NewRequest(&zettelv1.FinishWorkspaceRequest{
 		Workspace: &workspacev1.WorkspaceRef{Id: id},
-		Requester: &agentreplv1.WorkspaceRequester{Asker: &agentreplv1.WorkspaceRequester_User{User: &agentreplv1.WorkspaceRequesterUser{}}},
-		Outcome:   &agentreplv1.FinishWorkspaceRequest_Abandoned{Abandoned: &agentreplv1.FinishWorkspaceAbandoned{}},
+		Requester: &zettelv1.WorkspaceRequester{Asker: &zettelv1.WorkspaceRequester_User{User: &zettelv1.WorkspaceRequesterUser{}}},
+		Outcome:   &zettelv1.FinishWorkspaceRequest_Abandoned{Abandoned: &zettelv1.FinishWorkspaceAbandoned{}},
 	}))
 	if err != nil {
 		return fmt.Errorf("FinishWorkspace %s: %w", id, err)

@@ -1,7 +1,6 @@
 package gocache
 
 import (
-	"agentrepl/testrun/internal/command/commandtest"
 	"bytes"
 	"context"
 	"errors"
@@ -12,8 +11,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zettel/testrun/internal/command/commandtest"
 
-	"agentrepl/testrun/internal/run"
+	"zettel/testrun/internal/run"
 )
 
 // now is when every guard test reads the clock first.
@@ -298,7 +298,7 @@ func TestDir(t *testing.T) {
 		want    string
 		wantErr string
 	}{
-		{name: "answers the cache go uses", gocache: "/tmp/agent-repl-gocache-test", want: "/tmp/agent-repl-gocache-test"},
+		{name: "answers the cache go uses", gocache: "/tmp/zettel-gocache-test", want: "/tmp/zettel-gocache-test"},
 		{name: "refuses a disabled cache", gocache: "off", wantErr: `go env GOCACHE answered "off"`},
 	}
 	for _, tc := range cases {

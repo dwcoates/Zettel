@@ -43,7 +43,7 @@ export type WorkspaceLanding = "through_queue" | "bypassing_queue" | "lead";
 export type AutoCompaction = "on" | "off";
 
 /** The skill a bypassing session never loads: its rules are the ones bypassed. */
-export const MERGE_QUEUE_SKILL = "agent-repl-merge-queue";
+export const MERGE_QUEUE_SKILL = "zettel-merge-queue";
 
 /** An agent working in a workspace. */
 export interface AgentProfile {
@@ -52,16 +52,16 @@ export interface AgentProfile {
   readonly standing: WorkspaceStanding;
   /** How the workspace lands its changes. */
   readonly landing: WorkspaceLanding;
-  /** agent-repl's own tools the session offers its agent. */
-  readonly tools: AgentReplTools;
+  /** Zettel's own tools the session offers its agent. */
+  readonly tools: ZettelTools;
 }
 
 /**
- * agent-repl's own tools an agent session offers, as the daemon states them
+ * Zettel's own tools an agent session offers, as the daemon states them
  * (`shim.v1.SessionProfileAgent.tools`): each true only while the daemon
  * serves what the tool needs.
  */
-export interface AgentReplTools {
+export interface ZettelTools {
   /** Whether `show_chess_board` is offered: only while the Chess.com features are on. */
   readonly chessBoard: boolean;
 }
@@ -155,7 +155,7 @@ function leadSpaceFromProto(lead: shimv1.SessionProfileAgentLead): LeadSpace {
  * Translate a validated agent profile's tools. Unset tools here are an
  * invariant violation: validateStartSessionRequest refuses them first.
  */
-function toolsFromProto(tools: shimv1.SessionProfileAgentTools | undefined): AgentReplTools {
+function toolsFromProto(tools: shimv1.SessionProfileAgentTools | undefined): ZettelTools {
   if (tools === undefined) {
     throw new Error("shim session: StartSession reached the engine with an agent profile that names no tools");
   }

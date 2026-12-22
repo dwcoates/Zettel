@@ -7,12 +7,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/wsm"
 )
 
 // ArrangeSidebar changes the repository grouping's arrangement, which the tab
@@ -22,33 +22,33 @@ import (
 // own refusals map onto the response's arms.
 func (s *server) ArrangeSidebar(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ArrangeSidebarRequest],
-) (*connect.Response[agentreplv1.ArrangeSidebarResponse], error) {
+	req *connect.Request[zettelv1.ArrangeSidebarRequest],
+) (*connect.Response[zettelv1.ArrangeSidebarResponse], error) {
 	const rpc = "ArrangeSidebar"
 	if err := validateArrangeSidebarRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.ArrangeSidebarResponse{}
+	resp := &zettelv1.ArrangeSidebarResponse{}
 	var (
 		err     error
-		created *agentreplv1.SubsectionRef
+		created *zettelv1.SubsectionRef
 	)
 	switch change := req.Msg.GetChange().(type) {
-	case *agentreplv1.ArrangeSidebarRequest_CreateSubsection:
+	case *zettelv1.ArrangeSidebarRequest_CreateSubsection:
 		repository, refused, done := s.resolveRepository(ctx, rpc, resp, change.CreateSubsection.GetRepository())
 		if done {
 			return answer(resp, refused)
 		}
 		var sub wsm.Subsection
 		if sub, err = s.deps.Verbs.CreateSubsection(ctx, repository.ID, change.CreateSubsection.GetName()); err == nil {
-			created = &agentreplv1.SubsectionRef{Id: string(sub.ID)}
+			created = &zettelv1.SubsectionRef{Id: string(sub.ID)}
 		}
-	case *agentreplv1.ArrangeSidebarRequest_RenameSubsection:
+	case *zettelv1.ArrangeSidebarRequest_RenameSubsection:
 		rename := change.RenameSubsection
 		err = s.deps.Verbs.RenameSubsection(ctx, ids.SubsectionID(rename.GetSubsection().GetId()), rename.GetName())
-	case *agentreplv1.ArrangeSidebarRequest_DeleteSubsection:
+	case *zettelv1.ArrangeSidebarRequest_DeleteSubsection:
 		err = s.deps.Verbs.DeleteSubsection(ctx, ids.SubsectionID(change.DeleteSubsection.GetSubsection().GetId()))
-	case *agentreplv1.ArrangeSidebarRequest_MoveSubsection:
+	case *zettelv1.ArrangeSidebarRequest_MoveSubsection:
 		var (
 			answered bool
 			cerr     *connect.Error
@@ -57,7 +57,7 @@ func (s *server) ArrangeSidebar(
 		if answered {
 			return answer(resp, cerr)
 		}
-	case *agentreplv1.ArrangeSidebarRequest_MoveRepository:
+	case *zettelv1.ArrangeSidebarRequest_MoveRepository:
 		var (
 			answered bool
 			cerr     *connect.Error
@@ -66,7 +66,7 @@ func (s *server) ArrangeSidebar(
 		if answered {
 			return answer(resp, cerr)
 		}
-	case *agentreplv1.ArrangeSidebarRequest_MoveRepositoryBlock:
+	case *zettelv1.ArrangeSidebarRequest_MoveRepositoryBlock:
 		var (
 			answered bool
 			cerr     *connect.Error
@@ -75,7 +75,7 @@ func (s *server) ArrangeSidebar(
 		if answered {
 			return answer(resp, cerr)
 		}
-	case *agentreplv1.ArrangeSidebarRequest_MoveChild:
+	case *zettelv1.ArrangeSidebarRequest_MoveChild:
 		var (
 			answered bool
 			cerr     *connect.Error
@@ -84,7 +84,7 @@ func (s *server) ArrangeSidebar(
 		if answered {
 			return answer(resp, cerr)
 		}
-	case *agentreplv1.ArrangeSidebarRequest_PlaceWorkspace:
+	case *zettelv1.ArrangeSidebarRequest_PlaceWorkspace:
 		place := change.PlaceWorkspace
 		var (
 			answered bool
@@ -94,7 +94,7 @@ func (s *server) ArrangeSidebar(
 		if answered {
 			return answer(resp, cerr)
 		}
-	case *agentreplv1.ArrangeSidebarRequest_PlaceWorkspaces:
+	case *zettelv1.ArrangeSidebarRequest_PlaceWorkspaces:
 		place := change.PlaceWorkspaces
 		var (
 			answered bool
@@ -104,7 +104,7 @@ func (s *server) ArrangeSidebar(
 		if answered {
 			return answer(resp, cerr)
 		}
-	case *agentreplv1.ArrangeSidebarRequest_CreateAgentSubsection:
+	case *zettelv1.ArrangeSidebarRequest_CreateAgentSubsection:
 		create := change.CreateAgentSubsection
 		subjects, refused, done := s.resolveAllNaming(ctx, rpc, resp, append([]*workspacev1.WorkspaceRef{create.GetCreatedBy()}, create.GetWorkspaces()...))
 		if done {
@@ -116,7 +116,7 @@ func (s *server) ArrangeSidebar(
 		}
 		var sub wsm.Subsection
 		if sub, err = s.deps.Verbs.CreateAgentSubsection(ctx, subjects[0].Record.ID, create.GetName(), members); err == nil {
-			created = &agentreplv1.SubsectionRef{Id: string(sub.ID)}
+			created = &zettelv1.SubsectionRef{Id: string(sub.ID)}
 		}
 	default:
 		// validateArrangeSidebarRequest refuses an unset arm, and every arm the
@@ -133,7 +133,7 @@ func (s *server) ArrangeSidebar(
 	if latest, ok := s.deps.Sidebar.Topic().Latest(); ok {
 		revision = latest.GetRevision()
 	}
-	resp.Result = &agentreplv1.ArrangeSidebarResponse_Success{Success: &agentreplv1.ArrangeSidebarSuccess{RosterRevision: revision, Created: created}}
+	resp.Result = &zettelv1.ArrangeSidebarResponse_Success{Success: &zettelv1.ArrangeSidebarSuccess{RosterRevision: revision, Created: created}}
 	return connect.NewResponse(resp), nil
 }
 
@@ -144,14 +144,14 @@ func (s *server) ArrangeSidebar(
 func (s *server) moveSubsection(
 	ctx context.Context,
 	rpc string,
-	resp *agentreplv1.ArrangeSidebarResponse,
-	move *agentreplv1.ArrangeMoveSubsection,
+	resp *zettelv1.ArrangeSidebarResponse,
+	move *zettelv1.ArrangeMoveSubsection,
 ) (answered bool, cerr *connect.Error, err error) {
 	var to wsm.Anchor = wsm.AtEnd{}
 	switch anchor := move.GetTo().(type) {
-	case *agentreplv1.ArrangeMoveSubsection_Before:
+	case *zettelv1.ArrangeMoveSubsection_Before:
 		to = wsm.BeforeSubsection{ID: ids.SubsectionID(anchor.Before.GetId())}
-	case *agentreplv1.ArrangeMoveSubsection_BeforeWorkspace:
+	case *zettelv1.ArrangeMoveSubsection_BeforeWorkspace:
 		subjects, refused, done := s.resolveAllNaming(ctx, rpc, resp, []*workspacev1.WorkspaceRef{anchor.BeforeWorkspace})
 		if done {
 			return true, refused, nil
@@ -167,8 +167,8 @@ func (s *server) moveSubsection(
 func (s *server) moveRepository(
 	ctx context.Context,
 	rpc string,
-	resp *agentreplv1.ArrangeSidebarResponse,
-	move *agentreplv1.ArrangeMoveRepository,
+	resp *zettelv1.ArrangeSidebarResponse,
+	move *zettelv1.ArrangeMoveRepository,
 ) (answered bool, cerr *connect.Error, err error) {
 	repository, refused, done := s.resolveRepository(ctx, rpc, resp, move.GetRepository())
 	if done {
@@ -195,8 +195,8 @@ func (s *server) moveRepository(
 func (s *server) moveRepositoryBlock(
 	ctx context.Context,
 	rpc string,
-	resp *agentreplv1.ArrangeSidebarResponse,
-	move *agentreplv1.ArrangeMoveRepositoryBlock,
+	resp *zettelv1.ArrangeSidebarResponse,
+	move *zettelv1.ArrangeMoveRepositoryBlock,
 ) (answered bool, cerr *connect.Error, err error) {
 	subjects, refused, done := s.resolveAllNaming(ctx, rpc, resp, []*workspacev1.WorkspaceRef{move.GetParent()})
 	if done {
@@ -227,8 +227,8 @@ func (s *server) moveRepositoryBlock(
 func (s *server) moveChild(
 	ctx context.Context,
 	rpc string,
-	resp *agentreplv1.ArrangeSidebarResponse,
-	move *agentreplv1.ArrangeMoveChild,
+	resp *zettelv1.ArrangeSidebarResponse,
+	move *zettelv1.ArrangeMoveChild,
 ) (answered bool, cerr *connect.Error, err error) {
 	named := []*workspacev1.WorkspaceRef{move.GetWorkspace()}
 	if before := move.GetBefore(); before != nil {
@@ -254,12 +254,12 @@ func (s *server) moveChild(
 func (s *server) placeWorkspaces(
 	ctx context.Context,
 	rpc string,
-	resp *agentreplv1.ArrangeSidebarResponse,
+	resp *zettelv1.ArrangeSidebarResponse,
 	byAgent bool,
 	refs []*workspacev1.WorkspaceRef,
-	into *agentreplv1.SubsectionRef,
+	into *zettelv1.SubsectionRef,
 	before *workspacev1.WorkspaceRef,
-	beforeSubsection *agentreplv1.SubsectionRef,
+	beforeSubsection *zettelv1.SubsectionRef,
 ) (answered bool, cerr *connect.Error, err error) {
 	named := refs
 	if before != nil {
@@ -296,34 +296,34 @@ func (s *server) placeWorkspaces(
 // subsection and then its subsections, in the order the sidebar draws them.
 func (s *server) GetSidebarArrangement(
 	ctx context.Context,
-	_ *connect.Request[agentreplv1.GetSidebarArrangementRequest],
-) (*connect.Response[agentreplv1.GetSidebarArrangementResponse], error) {
+	_ *connect.Request[zettelv1.GetSidebarArrangementRequest],
+) (*connect.Response[zettelv1.GetSidebarArrangementResponse], error) {
 	const rpc = "GetSidebarArrangement"
 	arranged, err := s.deps.Verbs.SidebarArrangement(ctx)
 	if err != nil {
 		return nil, fail(s.log, rpc, err)
 	}
-	resp := &agentreplv1.GetSidebarArrangementResponse{}
+	resp := &zettelv1.GetSidebarArrangementResponse{}
 	for _, repo := range arranged {
-		out := &agentreplv1.ArrangedRepository{
+		out := &zettelv1.ArrangedRepository{
 			Repository: &workspacev1.RepositoryRef{Id: string(repo.Repository.ID), Dir: repo.Repository.Dir},
 			Name:       repo.Repository.Name,
 		}
 		for _, entry := range repo.Entries {
 			if entry.Subsection == nil {
-				out.Entries = append(out.Entries, &agentreplv1.ArrangedEntry{Entry: &agentreplv1.ArrangedEntry_Workspace{
+				out.Entries = append(out.Entries, &zettelv1.ArrangedEntry{Entry: &zettelv1.ArrangedEntry_Workspace{
 					Workspace: arrangedWorkspaces([]sidebar.ArrangedWorkspace{entry.Workspace})[0]}})
 				continue
 			}
-			arranged := &agentreplv1.ArrangedSubsection{
-				Subsection: &agentreplv1.SubsectionRef{Id: string(entry.Subsection.Subsection.ID)},
+			arranged := &zettelv1.ArrangedSubsection{
+				Subsection: &zettelv1.SubsectionRef{Id: string(entry.Subsection.Subsection.ID)},
 				Name:       entry.Subsection.Subsection.Name,
 				Workspaces: arrangedWorkspaces(entry.Subsection.Workspaces),
 			}
 			if by := entry.Subsection.Subsection.CreatedBy; by != nil {
 				arranged.CreatedBy = &workspacev1.WorkspaceRef{Id: string(*by)}
 			}
-			out.Entries = append(out.Entries, &agentreplv1.ArrangedEntry{Entry: &agentreplv1.ArrangedEntry_Subsection{Subsection: arranged}})
+			out.Entries = append(out.Entries, &zettelv1.ArrangedEntry{Entry: &zettelv1.ArrangedEntry_Subsection{Subsection: arranged}})
 		}
 		resp.Repositories = append(resp.Repositories, out)
 	}
@@ -331,11 +331,11 @@ func (s *server) GetSidebarArrangement(
 }
 
 // arrangedWorkspaces projects families onto the wire, children nested.
-func arrangedWorkspaces(in []sidebar.ArrangedWorkspace) []*agentreplv1.ArrangedWorkspace {
-	out := make([]*agentreplv1.ArrangedWorkspace, 0, len(in))
+func arrangedWorkspaces(in []sidebar.ArrangedWorkspace) []*zettelv1.ArrangedWorkspace {
+	out := make([]*zettelv1.ArrangedWorkspace, 0, len(in))
 	for _, family := range in {
 		ws := family.Workspace
-		wire := &agentreplv1.ArrangedWorkspace{
+		wire := &zettelv1.ArrangedWorkspace{
 			Workspace:  ws.Ref(),
 			Name:       ws.Name,
 			Branch:     ws.Branch,

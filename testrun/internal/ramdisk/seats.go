@@ -7,8 +7,8 @@ import (
 	"slices"
 	"time"
 
-	"agentrepl/testrun/internal/seats"
-	"agentrepl/testrun/seatwait"
+	"zettel/testrun/internal/seats"
+	"zettel/testrun/seatwait"
 )
 
 // A RUN'S RAM DISK TAKES A MEMORY SEAT. A RAM disk's memory is wired: nothing

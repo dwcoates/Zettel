@@ -6,7 +6,7 @@ import type { ClientLogLevel } from "../src/log.js";
 import {
   ClientLogRecordSchema,
   type ClientLogRecord,
-} from "../../proto/gen/ts/agentrepl/v1/endpoint_client_log_pb";
+} from "../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 
 function record(level: ClientLogLevel, message: string): ClientLogRecord {
   return create(ClientLogRecordSchema, {

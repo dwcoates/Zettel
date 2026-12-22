@@ -8,18 +8,18 @@ import (
 	"slices"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/bringup"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/drain"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/promptorigin"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/wsm"
+	"zettel/internal/bounce"
+	"zettel/internal/bringup"
+	"zettel/internal/dlog"
+	"zettel/internal/drain"
+	"zettel/internal/ids"
+	"zettel/internal/promptorigin"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/shimlife"
+	"zettel/internal/wsm"
 )
 
 func TestQueueStateTransitionsRecordTheirBeforeAndAfter(t *testing.T) {

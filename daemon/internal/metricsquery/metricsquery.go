@@ -1,5 +1,5 @@
 // Package metricsquery reads the metrics store (VictoriaMetrics, per the
-// /agent-repl-metrics skill) over its Prometheus HTTP query API, so the
+// /zettel-metrics skill) over its Prometheus HTTP query API, so the
 // daemon can answer a question the store's history holds, such as the merge
 // queue summary's timings.
 package metricsquery
@@ -16,7 +16,7 @@ import (
 )
 
 // DefaultURL is where the store listens, the address the metrics skill's
-// run.sh reads when AGENT_REPL_METRICS_URL names none.
+// run.sh reads when ZETTEL_METRICS_URL names none.
 const DefaultURL = "http://127.0.0.1:8428"
 
 // QueryTimeout bounds one instant query. The heaviest query the merge queue

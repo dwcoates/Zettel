@@ -18,7 +18,7 @@
  * bypass session gets its context, drawn exactly as the topbar's other menus
  * are (the reveal layer, `list-rows`, the shared row rule, the one pick path):
  * its rows are the served `frontend.v1.TopbarQueueBypassOff.options`, in the
- * served order, and a pick sends `agentrepl.v1.UpdateQueueBypassMode`'s `on`
+ * served order, and a pick sends `zettel.v1.UpdateQueueBypassMode`'s `on`
  * arm echoing the row's context verbatim. The daemon decides which options
  * are offered; this file never infers one. On, a click sends the `toggle`
  * arm, which releases the mode. Either way the daemon switches the
@@ -26,7 +26,7 @@
  * causes.
  */
 import { createControl, type Control } from "../control.js";
-import { UpdateQueueBypassModeResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_queue_bypass_mode_pb";
+import { UpdateQueueBypassModeResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_queue_bypass_mode_pb";
 import type {
   TopbarQueueBypass,
   TopbarQueueBypassContextOption,

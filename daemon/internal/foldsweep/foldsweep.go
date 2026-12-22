@@ -19,10 +19,10 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/workspace"
+	"zettel/internal/wsm"
 )
 
 // IdleAfter is how long a section's members go without a prompt from the

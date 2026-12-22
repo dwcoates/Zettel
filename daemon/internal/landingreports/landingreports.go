@@ -14,16 +14,16 @@ import (
 	"context"
 	"fmt"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/standdown"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/merge"
+	"zettel/internal/prompthandler"
+	"zettel/internal/resolve/feed"
+	"zettel/internal/standdown"
+	"zettel/internal/wsm"
 )
 
 // The operation every record of this package carries.

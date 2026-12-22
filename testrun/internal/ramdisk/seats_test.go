@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/seats"
-	"agentrepl/testrun/seatwait"
+	"zettel/testrun/internal/seats"
+	"zettel/testrun/seatwait"
 )
 
 // free reports whether seat i of p can be taken right now.

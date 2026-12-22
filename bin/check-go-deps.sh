@@ -14,7 +14,7 @@
 # single-line `require path version` form, direct and `// indirect` alike: an
 # indirect pin is still the version the module builds against.
 #
-# WHAT IS EXEMPT. Our own local modules (agentrepl/proto, agentrepl/logging,
+# WHAT IS EXEMPT. Our own local modules (zettel/proto, zettel/logging,
 # ...) carry placeholder or pseudo-versions that legitimately differ, because
 # what a module builds is decided by its `replace` to a directory, not by the
 # version. A requirement is exempt when THE SAME go.mod replaces that path with
@@ -29,7 +29,7 @@
 # Usage:
 #   bin/check-go-deps.sh [ROOT]
 #
-#   ROOT  directory to search for go.mod files (default: the agent-repl module
+#   ROOT  directory to search for go.mod files (default: the Zettel module
 #         root, the parent of this script's directory)
 #
 # Exit status: 0 when every shared third-party dependency is pinned at one

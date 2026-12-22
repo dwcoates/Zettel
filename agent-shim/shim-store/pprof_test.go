@@ -1,7 +1,6 @@
 package main
 
 import (
-	"agentrepl/shim-store/internal/testclose"
 	"bytes"
 	"encoding/json"
 	"io"
@@ -9,8 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zettel/shim-store/internal/testclose"
 
-	"agentrepl/shim-store/internal/logging"
+	"zettel/shim-store/internal/logging"
 )
 
 // shortSocketPath keeps a store socket path inside the platform's sun_path

@@ -99,8 +99,8 @@ describe("groupKindOf", () => {
     expect(groupKindOf(faultEndingRow("a", "t1"))).toBe(VENDOR_FAULT_KIND);
   });
 
-  it("does not group an agent-repl fault ending", () => {
-    expect(groupKindOf(faultEndingRow("a", "t1", "agentReplFault"))).toBeNull();
+  it("does not group an zettel fault ending", () => {
+    expect(groupKindOf(faultEndingRow("a", "t1", "zettelFault"))).toBeNull();
   });
 
   it("does not group a concluded turn ending", () => {

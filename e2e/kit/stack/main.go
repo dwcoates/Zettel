@@ -1,15 +1,15 @@
-// Package stack is the e2e suite's world: a real agent-repld, a real
+// Package stack is the e2e suite's world: a real zettel, a real
 // shim-store, a real shim-claude-sidecar, and the real TypeScript shim (built
 // from source, running its `--fake` offline scripted vendor), composed
 // exactly as production wires them, and the webapp layer's driver that
 // stands a client in front of it. The e2e scenarios
-// (agentrepl/e2e) build their worlds from it; its own tests run here, in the
+// (zettel/e2e) build their worlds from it; its own tests run here, in the
 // e2e-kit suite, which is reused, rather than in the e2e suite, which never
 // is. See e2e/SPEC.md for the full design.
 //
 // Nothing here reaches inside any of the four systems. Every assertion an
 // area test makes is on what crossed a real wire: the daemon's Connect API
-// (agentreplv1connect.AgentReplClient) and its watch streams, or a
+// (zettelv1connect.ZettelClient) and its watch streams, or a
 // structured-log record from one of the four processes.
 //
 // SYNCHRONIZATION IS ALWAYS A REAL SIGNAL — a watch-stream frame, a
@@ -25,8 +25,8 @@ import (
 	"sync"
 	"testing"
 
-	"agent-repld/integration/harness"
-	"agentrepl/testrun/testenv"
+	"zettel/integration/harness"
+	"zettel/testrun/testenv"
 )
 
 // ---------------------------------------------------------------------------
@@ -35,14 +35,14 @@ import (
 // ---------------------------------------------------------------------------
 
 type layout struct {
-	e2eDir     string // .../modules/app/agent-repl/e2e
-	repoDir    string // .../modules/app/agent-repl
-	daemonDir  string // .../modules/app/agent-repl/daemon
-	shimDir    string // .../modules/app/agent-repl/agent-shim/claude/shim
-	storeDir   string // .../modules/app/agent-repl/agent-shim/shim-store
-	lockDir    string // .../modules/app/agent-repl/agent-shim/shim-lock
-	sidecarDir string // .../modules/app/agent-repl/agent-shim/claude/shim-sidecar
-	learnDir   string // .../modules/app/agent-repl/learn
+	e2eDir     string // .../modules/app/zettel/e2e
+	repoDir    string // .../modules/app/zettel
+	daemonDir  string // .../modules/app/zettel/daemon
+	shimDir    string // .../modules/app/zettel/agent-shim/claude/shim
+	storeDir   string // .../modules/app/zettel/agent-shim/shim-store
+	lockDir    string // .../modules/app/zettel/agent-shim/shim-lock
+	sidecarDir string // .../modules/app/zettel/agent-shim/claude/shim-sidecar
+	learnDir   string // .../modules/app/zettel/learn
 }
 
 var Repo layout
@@ -73,7 +73,7 @@ func resolveLayout(e2eDir string) (layout, error) {
 
 // e2eBinDir holds every binary this package builds itself (the real shim
 // bundle, the real store, the real sidecar), one per `go test` run, shared
-// across every test. agent-repld and the (unused) fake shim/git live in
+// across every test. zettel and the (unused) fake shim/git live in
 // harness's OWN temp dir, built by MainAt above.
 //
 // IT LIVES UNDER THE HARNESS'S OWNER-LOCKED RUN ROOT, which MainAt lays out
@@ -119,7 +119,7 @@ var (
 // running it — but naming it is not the same as tolerating it: an absent
 // dependency FAILS the calling test through requireDependency, because a
 // suite that covered nothing must never read as a pass. See
-// precondition.go, including the AGENT_REPL_E2E_ALLOW_MISSING_DEPS
+// precondition.go, including the ZETTEL_E2E_ALLOW_MISSING_DEPS
 // opt-out that turns those failures back into (loudly summarized) skips.
 // ---------------------------------------------------------------------------
 
@@ -341,7 +341,7 @@ var lockProgram = &ProgramOnce{Name: "shim-lock", Build: func() (string, error) 
 // EVERY SHIM THIS SUITE SPAWNS NEEDS IT. Node cannot take a flock, so the
 // shim's session and workspace claims are shim-lock CHILD PROCESSES; a shim
 // that cannot find the binary refuses every StartSession. The path travels to
-// the shim as AGENT_REPL_SHIM_LOCK_BIN, so what is claimed here is the binary
+// the shim as ZETTEL_SHIM_LOCK_BIN, so what is claimed here is the binary
 // THIS checkout built, never whatever happens to be deployed on the machine.
 func requireLockBinary(t testing.TB) string {
 	t.Helper()
@@ -425,7 +425,7 @@ func goBuild(moduleDir, out string, instrumented bool) (string, error) {
 // e2e package's directory), runs gate when there is one, builds the suite's
 // shared binaries and returns when the run asks this process for a prebuild,
 // and otherwise runs the tests under harness.MainAt (seam 1), which builds
-// agent-repld (and the fake shim / fake git this package never uses — they
+// zettel (and the fake shim / fake git this package never uses — they
 // are harmless byproducts of a build routine this suite does not own). After
 // the tests it stops the warm webapp-layer driver, runs atExit when there is
 // one, and reprints every unmet precondition.

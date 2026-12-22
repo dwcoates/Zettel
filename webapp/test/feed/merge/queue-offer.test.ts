@@ -7,7 +7,7 @@ import {
   AnswerMergeQueueOfferResponseSchema,
   AnswerMergeQueueOfferRequestSchema,
   type AnswerMergeQueueOfferRequest,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_answer_merge_queue_offer_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_merge_queue_offer_pb";
 import { oneofArms } from "../../arms.js";
 import {
   FeedMergeQueueOfferSchema,

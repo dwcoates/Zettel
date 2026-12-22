@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/prompts"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
+	"zettel/internal/prompts"
 )
 
 // composeBriefName is the brief the composeBrief tests arrange.

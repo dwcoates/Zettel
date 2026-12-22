@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/wsm"
+	"zettel/internal/wsm"
 )
 
 func TestTheHoldsSplitTheHeadFromSpeculativeWork(t *testing.T) {

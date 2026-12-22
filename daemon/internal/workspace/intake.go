@@ -8,12 +8,12 @@ import (
 	"os"
 	"strconv"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/lifecycleconfig"
+	"zettel/internal/wsm"
 )
 
 // opIntake is the operation an intake workspace's creation is recorded under,
@@ -94,7 +94,7 @@ func (v *verbs) CreateIntake(ctx context.Context, spec IntakeSpec) (wsm.Workspac
 // asker, to TO, the workspace already addressing the card. A refusal is
 // answered as REFUSED, and anything that kept the prompt from being judged as
 // an error.
-type CardQuestionSend func(ctx context.Context, to wsm.Workspace) (refused *agentreplv1.SubmitPromptError, err error)
+type CardQuestionSend func(ctx context.Context, to wsm.Workspace) (refused *zettelv1.SubmitPromptError, err error)
 
 // CardQuestionAnswer is where AskAboutCard handed a card's question.
 type CardQuestionAnswer struct {
@@ -103,7 +103,7 @@ type CardQuestionAnswer struct {
 	Recipient wsm.Workspace
 	// Refused is the recipient's refusal of the question, nil when it took it.
 	// Only a workspace already addressing the card can refuse it.
-	Refused *agentreplv1.SubmitPromptError
+	Refused *zettelv1.SubmitPromptError
 }
 
 // AskAboutCard implements Verbs: QUESTION, a feed card's `?` question quoted
@@ -114,7 +114,7 @@ type CardQuestionAnswer struct {
 //   - the newest open workspace an intake made for the card created, which
 //     is doing the work the card's first question asked for;
 //   - else the card's intake workspace still open, still taking a question in;
-//   - else an intake workspace created for it in the repository agent-repl's
+//   - else an intake workspace created for it in the repository Zettel's
 //     own checkout is in, recorded with the card. The intake acknowledges the
 //     asker, then answers it or creates the workspace that makes the change
 //     asked for (prompts/question-intake.md).
@@ -136,7 +136,7 @@ func (v *verbs) AskAboutCard(ctx context.Context, card wsm.IntakeCard, question 
 	}
 	home, err := v.deps.Git.MainWorktree(ctx, v.deps.CheckoutRoot)
 	if err != nil {
-		log.Error(opIntake, "git could not name the main worktree of agent-repl's own checkout, where a question's intake workspace is cut", dlog.WithCause(dlog.Context{"checkout": v.deps.CheckoutRoot}, err))
+		log.Error(opIntake, "git could not name the main worktree of zettel's own checkout, where a question's intake workspace is cut", dlog.WithCause(dlog.Context{"checkout": v.deps.CheckoutRoot}, err))
 		return CardQuestionAnswer{}, fmt.Errorf("ask about a card of %s: %w", card.Asker, err)
 	}
 	created, err := v.CreateIntake(ctx, IntakeSpec{

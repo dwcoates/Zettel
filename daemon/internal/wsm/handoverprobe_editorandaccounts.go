@@ -8,10 +8,10 @@ import (
 	"sort"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	testrunv1 "agentrepl/proto/testrun/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
-	"agent-repld/internal/testcases"
+	"zettel/internal/testcases"
 )
 
 // editorAccountsInstant is the instant the area's rows are stamped at: a

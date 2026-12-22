@@ -2598,7 +2598,7 @@ const file_conversation_v1_permission_proto_rawDesc = "" +
 	"%AGENT_PERMISSION_BEHAVIOR_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fAGENT_PERMISSION_BEHAVIOR_ALLOW\x10\x01\x12\"\n" +
 	"\x1eAGENT_PERMISSION_BEHAVIOR_DENY\x10\x02\x12!\n" +
-	"\x1dAGENT_PERMISSION_BEHAVIOR_ASK\x10\x03B0Z.agentrepl/proto/conversation/v1;conversationv1b\x06proto3"
+	"\x1dAGENT_PERMISSION_BEHAVIOR_ASK\x10\x03B-Z+zettel/proto/conversation/v1;conversationv1b\x06proto3"
 
 var (
 	file_conversation_v1_permission_proto_rawDescOnce sync.Once

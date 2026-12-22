@@ -22,7 +22,7 @@ import (
 	"strings"
 	"sync"
 
-	tldr "agentrepl/tldr"
+	tldr "zettel/tldr"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
 )

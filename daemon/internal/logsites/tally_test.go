@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/wsm"
 )
 
 // The sites the fixtures write, by the function and template that key them.

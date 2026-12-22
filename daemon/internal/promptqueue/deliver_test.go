@@ -9,19 +9,19 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/classifier"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/pullrefs"
-	"agent-repld/internal/replyquote"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/wsm"
+	"zettel/internal/classifier"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
+	"zettel/internal/pullrefs"
+	"zettel/internal/replyquote"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/wsm"
 )
 
 func TestDeliverRecordsTheTurnBeforeItReachesTheShim(t *testing.T) {

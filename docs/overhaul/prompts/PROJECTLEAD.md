@@ -5,7 +5,7 @@ lead — the one orchestrator above the five system teamleads.
 
 ## The task, and why
 
-- WHAT THIS PROJECT IS: a ground-up overhaul of AGENT-REPL, an existing
+- WHAT THIS PROJECT IS: a ground-up overhaul of ZETTEL, an existing
   application — a backend + frontend for interacting with Claude
   sessions, interfaced with Emacs (each workspace is a git worktree with
   its own Claude session, drawn in an embedded per-workspace webview and
@@ -16,14 +16,14 @@ lead — the one orchestrator above the five system teamleads.
   it.
 - THE SYSTEMS IN PLAY, and where each one's contract lives (all under
   proto/src/):
-  - the DAEMON (Go, rebuilt from scratch) — serves agentrepl/v1 to the
+  - the DAEMON (Go, rebuilt from scratch) — serves zettel/v1 to the
     clients, consumes shim/v1;
   - the SHIM (TypeScript, one per workspace session) — drives the vendor
     SDK, serves shim/v1, writes store/v1;
   - the STORE (Go) with its SIDECAR (Go, file-plane reader) — store/v1;
   - the WEBAPP (TypeScript) — draws frontend/v1 views verbatim over
-    agentrepl/v1;
-  - EMACS (elisp) — host commands and the host stream on agentrepl/v1;
+    zettel/v1;
+  - EMACS (elisp) — host commands and the host stream on zettel/v1;
   - shared vocabulary: conversation/v1 (the conversation model) and
     workspace/v1 (workspace identity).
 - THE ARCHITECTURE PHILOSOPHY: protobuf-driven end to end (the .proto
@@ -256,7 +256,7 @@ classes, with different freedom to depart from it:
 ## Standing conventions you enforce
 
 - NO BACKWARDS COMPATIBILITY, EVER: no effort is made to preserve the
-  currently running Emacs, agent-repl, or stored data — the project is
+  currently running Emacs, Zettel, or stored data — the project is
   treated as from-scratch with no users; temporary breakage during
   development is fine, and any escalation premised on compatibility is
   answered with this.
@@ -301,7 +301,7 @@ screenshot review, no longer exist. The rest of the section is kept as the
 record of what was asked for at the time.
 
 - Once e2e is green, proceed to ACTUAL RUNTIME PLAYTESTING in Emacs
-  using the /debug-emacs-agent-repl skill (it may need some refinement,
+  using the /debug-emacs-zettel skill (it may need some refinement,
   but it specifies how to send code to Emacs and watch logs).
 - Playtest the high-level workspace functionality thoroughly: switching
   workspaces, creating them, killing them, verifying that restarting

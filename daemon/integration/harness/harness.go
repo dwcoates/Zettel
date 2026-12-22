@@ -1,4 +1,4 @@
-// Package harness runs a REAL agent-repld process against FAKES of every
+// Package harness runs a REAL zettel process against FAKES of every
 // neighbor: a fake shim.v1 server, fake git repositories, a temp state root, a
 // fake store socket path nothing listens on, and a fake webapp dist. It never
 // runs the real shim, the real store, Emacs or the webapp, and never calls the
@@ -30,25 +30,25 @@
 //
 // Environment:
 //
-//	AGENT_REPL_STATE_DIR                  the state root
-//	AGENT_REPL_FORBID_VENDOR_CALLS=1      set in every spawned process
-//	AGENT_REPL_TEST_SQLITE_UNSYNCED=1     the state database skips SQLite's forced flushes
-//	AGENT_REPL_STORE_SOCKET               the store socket a flag beats
+//	ZETTEL_STATE_DIR                  the state root
+//	ZETTEL_FORBID_VENDOR_CALLS=1      set in every spawned process
+//	ZETTEL_TEST_SQLITE_UNSYNCED=1     the state database skips SQLite's forced flushes
+//	ZETTEL_STORE_SOCKET               the store socket a flag beats
 //	MULTI_REPO_ROOT                       the tree whose workspaces use the multi-repo account
-//	AGENT_REPL_LOCK_DIR                   redirects ~/.cache/agent-repl/run for the kernel locks
-//	AGENT_REPL_HIBERNATE_IDLE_CUTOFF_MS   compresses the idle cutoff
-//	AGENT_REPL_BROWSER_CMD                the external browser launcher for OpenExternal
-//	AGENT_REPL_NOTIFIER_CMD               the desktop banner program (a recorder)
-//	AGENT_REPL_CHIME_CMD                  the banner sound player and the reading's player (a recorder)
-//	AGENT_REPL_SAY_CMD                    the banner speech program (a recorder)
-//	AGENT_REPL_AUDIO_OUTPUT_CMD           the audio-output reader (a recorder printing the built-in speakers)
-//	AGENT_REPL_BLUETOOTH_CMD              the Bluetooth class reader (a recorder printing no device)
-//	AGENT_REPL_PERSISTENT_WIFI_TOOLS_DIR  the fake pmset/networksetup/ipconfig/sudo the persistent-wifi controller runs
-//	AGENT_REPL_PERSISTENT_WIFI_HOTSPOT    the hotspot it joins (FakeHotspot)
-//	AGENT_REPL_PERSISTENT_WIFI_LID        the fake lid it hears (FakeLid)
-//	AGENT_REPL_PERSISTENT_WIFI_POWER_SOURCE the fake power source it hears (FakePowerSource)
-//	AGENT_REPL_CLAUDE_BIN                 the claude binary for the login pty and the classifier
-//	AGENT_REPL_DEPLOY_BUILDER             replaces the deploy's build (the harness's stages what runs)
+//	ZETTEL_LOCK_DIR                   redirects ~/.cache/zettel/run for the kernel locks
+//	ZETTEL_HIBERNATE_IDLE_CUTOFF_MS   compresses the idle cutoff
+//	ZETTEL_BROWSER_CMD                the external browser launcher for OpenExternal
+//	ZETTEL_NOTIFIER_CMD               the desktop banner program (a recorder)
+//	ZETTEL_CHIME_CMD                  the banner sound player and the reading's player (a recorder)
+//	ZETTEL_SAY_CMD                    the banner speech program (a recorder)
+//	ZETTEL_AUDIO_OUTPUT_CMD           the audio-output reader (a recorder printing the built-in speakers)
+//	ZETTEL_BLUETOOTH_CMD              the Bluetooth class reader (a recorder printing no device)
+//	ZETTEL_PERSISTENT_WIFI_TOOLS_DIR  the fake pmset/networksetup/ipconfig/sudo the persistent-wifi controller runs
+//	ZETTEL_PERSISTENT_WIFI_HOTSPOT    the hotspot it joins (FakeHotspot)
+//	ZETTEL_PERSISTENT_WIFI_LID        the fake lid it hears (FakeLid)
+//	ZETTEL_PERSISTENT_WIFI_POWER_SOURCE the fake power source it hears (FakePowerSource)
+//	ZETTEL_CLAUDE_BIN                 the claude binary for the login pty and the classifier
+//	ZETTEL_DEPLOY_BUILDER             replaces the deploy's build (the harness's stages what runs)
 //
 // Fake-shim-only (read by the fake, never by the daemon; they ride the
 // daemon's own environment into the spawned shim):
@@ -74,8 +74,8 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/buildid"
-	"agentrepl/testrun/testenv"
+	"zettel/internal/buildid"
+	"zettel/testrun/testenv"
 )
 
 // Binaries built once per `go test` run by Main.
@@ -110,7 +110,7 @@ func Main(m *testing.M) int {
 
 // MainAt is Main, except the daemon module root is given explicitly instead
 // of discovered by walking up from the working directory. A suite outside the
-// agent-repld module (agentrepl/e2e) cannot use the cwd-walk — its own
+// zettel module (zettel/e2e) cannot use the cwd-walk — its own
 // go.mod would be found first, since the walk stops at the nearest one — so
 // it resolves its own relative path to daemon/ and calls this instead of
 // Main.
@@ -178,7 +178,7 @@ func mainIn(m *testing.M, module, root string) int {
 		if dir != "" {
 			return dir, nil
 		}
-		made, err := os.MkdirTemp(root, "agent-repl-integration-bin-")
+		made, err := os.MkdirTemp(root, "zettel-integration-bin-")
 		if err != nil {
 			return "", fmt.Errorf("harness: binary dir: %w", err)
 		}
@@ -208,31 +208,31 @@ func mainIn(m *testing.M, module, root string) int {
 		// THE DAEMON RUNS THE MOCKED GIT BY CONSTRUCTION: it is linked in as
 		// the daemon's git binary, so no PATH a test or a child sets can
 		// reach the host's git.
-		{&daemonBinary, "agent-repld", "./cmd/agent-repld", "", true, func() []string { return []string{MockedGitLink(gitBinary), NoGitHubLink, NoSlackLink} }},
+		{&daemonBinary, "zettel", "./cmd/zettel", "", true, func() []string { return []string{MockedGitLink(gitBinary), NoGitHubLink, NoSlackLink} }},
 		// THE TEST SERVICE EVERY DAEMON'S MERGE GATES RUN ON (testservice.go):
 		// a real one, as our own system, never the owner's.
-		{&testsBinary, "agent-repl-tests", ".", filepath.Join(filepath.Dir(module), "testservice"), false, nil},
+		{&testsBinary, "zettel-tests", ".", filepath.Join(filepath.Dir(module), "testservice"), false, nil},
 		// THE PERSISTENT-WIFI SERVICE EVERY DAEMON'S TOPBAR CHANGES THE MODE
 		// THROUGH (wifiservice.go): a real one over the fake host, never the
 		// owner's.
-		{&wifiBinary, "agent-repl-wifi", "./cmd/agent-repl-wifi", "", false, nil},
+		{&wifiBinary, "zettel-wifi", "./cmd/zettel-wifi", "", false, nil},
 		// THE LOGIN SERVICE EVERY DAEMON'S LOGIN VERBS PASS THROUGH TO
 		// (loginservice.go): a real one over the fake vendor binary, never the
 		// owner's.
-		{&loginBinary, "agent-repl-login", "./cmd/agent-repl-login", "", false, nil},
+		{&loginBinary, "zettel-login", "./cmd/zettel-login", "", false, nil},
 		// THE CHESS BOARD SERVICE EVERY DAEMON'S FEED BOARDS RUN ON
 		// (chessboardservice.go): a real one with no checkout to resolve,
 		// never the owner's.
-		{&chessboardBinary, "agent-repl-chessboard", "./cmd/agent-repl-chessboard", "", false, nil},
+		{&chessboardBinary, "zettel-chessboard", "./cmd/zettel-chessboard", "", false, nil},
 		// THE NEWS DIGEST SERVICE EVERY DAEMON'S DIGEST COMES FROM
 		// (newsdigestservice.go): a real one over the test's own sources, never
 		// the owner's.
-		{&newsDigestBinary, "agent-repl-newsdigest", "./cmd/agent-repl-newsdigest", "", false, nil},
+		{&newsDigestBinary, "zettel-newsdigest", "./cmd/zettel-newsdigest", "", false, nil},
 		// THE RESOURCE MANAGER EVERY DAEMON'S MEASURES AND SWEEPS GO
 		// THROUGH (resourcesservice.go): a real one, never the owner's. Its
 		// reaper runs git, so it is linked to the mocked git as the daemon
 		// is: no PATH a test or a child sets can reach the host's git.
-		{&resourcesBinary, "agent-repl-resources", "./cmd/agent-repl-resources", "", false, func() []string { return []string{MockedGitLink(gitBinary)} }},
+		{&resourcesBinary, "zettel-resources", "./cmd/zettel-resources", "", false, func() []string { return []string{MockedGitLink(gitBinary)} }},
 	} {
 		path, err := testenv.ProgramOr(os.Getenv, b.name, func() (string, error) {
 			d, err := binDir()
@@ -332,12 +332,12 @@ func runPinned(m *testing.M, module, parent string) int {
 // that daemon deploys from, installs into and resolves its build stamps from.
 // Each is a directory that carries NEITHER
 // agent-shim/claude/shim/dist/.built-sha nor daemon/bin/.built-sha, so the
-// harness's SHIM_BUILD_SHA and AGENT_REPL_DEPLOY_STAMP are the only answers
+// harness's SHIM_BUILD_SHA and ZETTEL_DEPLOY_STAMP are the only answers
 // and no host build can be read as this suite's deployed build. The shared
 // render vocabulary is the one asset beneath the checkout that has no flag
 // override, so the real tree's proto/ is linked in, and so is its requirements
 // manifest, which every daemon reads at boot and every spawned daemon's
-// environment is refreshed under (cmd/agent-repld requireManifest).
+// environment is refreshed under (cmd/zettel requireManifest).
 func newPinnedCheckout(dir, repo string) (string, error) {
 	// THE CHECKOUT STANDS AS A REPOSITORY'S MAIN WORKTREE ON DISK, as every
 	// fake repository does (NewRepoAt): the fake git answers its common dir as
@@ -390,20 +390,20 @@ func newDaemonCheckout(t testing.TB, dir string) string {
 // can answer ahead of them.
 func checkBuildIdentityAgrees(checkout string) error {
 	env := BuildIdentityEnv(checkout)
-	reported, deployed := valueOf(env, "SHIM_BUILD_SHA"), valueOf(env, "AGENT_REPL_DEPLOY_STAMP")
+	reported, deployed := valueOf(env, "SHIM_BUILD_SHA"), valueOf(env, "ZETTEL_DEPLOY_STAMP")
 	if reported == "" || deployed == "" {
-		return fmt.Errorf("build identity is unset: SHIM_BUILD_SHA=%q AGENT_REPL_DEPLOY_STAMP=%q", reported, deployed)
+		return fmt.Errorf("build identity is unset: SHIM_BUILD_SHA=%q ZETTEL_DEPLOY_STAMP=%q", reported, deployed)
 	}
 	if reported != deployed {
 		return fmt.Errorf("build identity disagrees: the daemon would export SHIM_BUILD_SHA=%q "+
-			"while reading AGENT_REPL_DEPLOY_STAMP=%q as its deployed build; every fake shim would be judged stale and relaunched",
+			"while reading ZETTEL_DEPLOY_STAMP=%q as its deployed build; every fake shim would be judged stale and relaunched",
 			reported, deployed)
 	}
 	if reported != FakeShimDefaultBuildSHA {
 		return fmt.Errorf("build identity is %q, but the fake shim reports %q; every fake shim would be judged stale and relaunched",
 			reported, FakeShimDefaultBuildSHA)
 	}
-	if root := valueOf(env, "AGENT_REPL_CHECKOUT"); root != checkout {
+	if root := valueOf(env, "ZETTEL_CHECKOUT"); root != checkout {
 		return fmt.Errorf("the pinned checkout is %q, but the daemon would resolve %q", checkout, root)
 	}
 	for _, stamp := range []string{
@@ -541,7 +541,7 @@ func moduleRoot() (string, error) {
 	}
 }
 
-// RepoRoot is the agent-repl module directory (the daemon module's parent),
+// RepoRoot is the Zettel module directory (the daemon module's parent),
 // from which prompts/ and the other shipped assets are copied.
 func RepoRoot(t testing.TB) string {
 	t.Helper()
@@ -553,10 +553,10 @@ func RepoRoot(t testing.TB) string {
 }
 
 // gitBinaryVar is the daemon's link-time git binary (internal/gitclient).
-const gitBinaryVar = "agent-repld/internal/gitclient.gitBinary"
+const gitBinaryVar = "zettel/internal/gitclient.gitBinary"
 
 // ghBinaryVar is the daemon's link-time `gh` binary (internal/ghclient).
-const ghBinaryVar = "agent-repld/internal/ghclient.ghBinary"
+const ghBinaryVar = "zettel/internal/ghclient.ghBinary"
 
 // NoGitHubLink is the -X binding that makes a daemon build's `gh` a path no
 // file can hold, so a test daemon cannot reach GitHub by construction: a call
@@ -564,7 +564,7 @@ const ghBinaryVar = "agent-repld/internal/ghclient.ghBinary"
 const NoGitHubLink = "-X " + ghBinaryVar + "=/dev/null/no-github-in-tests"
 
 // gnsBinaryVar is the daemon's link-time `gns` binary (internal/gnsclient).
-const gnsBinaryVar = "agent-repld/internal/gnsclient.gnsBinary"
+const gnsBinaryVar = "zettel/internal/gnsclient.gnsBinary"
 
 // NoSlackLink is the -X binding that makes a daemon build's `gns` a path no
 // file can hold, so a test daemon cannot reach Slack by construction. Every

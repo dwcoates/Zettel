@@ -94,7 +94,7 @@ afterAll(releaseShared);
  */
 function refusedControlSession(): Promise<CanonicalSession> {
   return groupSession("refused-control", {
-    env: { AGENT_REPL_FAKE_REFUSE: "set_model,apply_flag_settings,set_permission_mode,remote_control" },
+    env: { ZETTEL_FAKE_REFUSE: "set_model,apply_flag_settings,set_permission_mode,remote_control" },
   });
 }
 
@@ -104,7 +104,7 @@ function refusedControlSession(): Promise<CanonicalSession> {
  * inert for the next.
  */
 function startEofShim(): Promise<ShimHandle> {
-  return groupShim("refuse-start-eof", { env: { AGENT_REPL_FAKE_REFUSE: "start-eof" } });
+  return groupShim("refuse-start-eof", { env: { ZETTEL_FAKE_REFUSE: "start-eof" } });
 }
 
 /**
@@ -113,7 +113,7 @@ function startEofShim(): Promise<ShimHandle> {
  * ONE act several cases observe.
  */
 function initAfterFirstTurnSession(): Promise<CanonicalSession> {
-  return groupSession("init-after-first-turn", { env: { AGENT_REPL_FAKE_INIT_TIMING: "after-first-turn" } });
+  return groupSession("init-after-first-turn", { env: { ZETTEL_FAKE_INIT_TIMING: "after-first-turn" } });
 }
 
 /**
@@ -1891,7 +1891,7 @@ describe("the vendor refusing a CONTROL call", () => {
   });
 
   test("StartSession answers vendor_start_failed when the vendor cannot be started", async () => {
-    const shim = await spawnShim({ env: { AGENT_REPL_FAKE_REFUSE: "start" } });
+    const shim = await spawnShim({ env: { ZETTEL_FAKE_REFUSE: "start" } });
 
     const response = await shim.clients.h1.startSession(freshSession());
 
@@ -1909,7 +1909,7 @@ describe("the vendor refusing a CONTROL call", () => {
     // plane's writer from the identity it settled, so the retry's own identity
     // hit the producer re-key guard and escaped as an unhandled `Internal` on a
     // verb that has a typed refusal for every real condition.
-    const shim = await spawnShim({ env: { AGENT_REPL_FAKE_REFUSE: "start-once" } });
+    const shim = await spawnShim({ env: { ZETTEL_FAKE_REFUSE: "start-once" } });
     expect(startSessionCause(await shim.clients.h1.startSession(freshSession()))).toBe(
       "vendorStartFailed",
     );
@@ -1960,7 +1960,7 @@ describe("the vendor refusing a CONTROL call", () => {
   test("StartSession relays the vendor's own words when it refuses the opening", async () => {
     // A refused resume is answered with an error result and nothing else, and
     // the vendor's text is the only part of it a reader can act on.
-    const shim = await spawnShim({ env: { AGENT_REPL_FAKE_REFUSE: "start-error-result" } });
+    const shim = await spawnShim({ env: { ZETTEL_FAKE_REFUSE: "start-error-result" } });
 
     const response = await shim.clients.h1.startSession(freshSession());
 
@@ -1971,7 +1971,7 @@ describe("the vendor refusing a CONTROL call", () => {
     // Auth failures at start land before the session ever opened. The one
     // greppable diagnostic must name the account (config-dir) the failing token
     // belonged to, the status and the vendor's own sentence — and no credential.
-    const shim = await spawnShim({ env: { AGENT_REPL_FAKE_REFUSE: "start-auth-error" } });
+    const shim = await spawnShim({ env: { ZETTEL_FAKE_REFUSE: "start-auth-error" } });
 
     await shim.clients.h1.startSession(freshSession());
 
@@ -2040,7 +2040,7 @@ describe("the vendor refusing a CONTROL call", () => {
   test("an unrecognized init timing REFUSES the start rather than doing nothing", async () => {
     // A KNOB THAT IS SILENTLY IGNORED IS WORSE THAN NO KNOB: a suite that
     // misspelled it would pass while asserting the default's behavior.
-    const shim = await spawnShim({ env: { AGENT_REPL_FAKE_INIT_TIMING: "eventually" } });
+    const shim = await spawnShim({ env: { ZETTEL_FAKE_INIT_TIMING: "eventually" } });
 
     const response = await shim.clients.h1.startSession(freshSession());
 
@@ -2050,7 +2050,7 @@ describe("the vendor refusing a CONTROL call", () => {
   test("a retried start serves an ordinary turn", async () => {
     // The retry is not merely accepted, it WORKS: the session it produced is
     // indistinguishable from one whose first start had succeeded.
-    const shim = await spawnShim({ env: { AGENT_REPL_FAKE_REFUSE: "start-once" } });
+    const shim = await spawnShim({ env: { ZETTEL_FAKE_REFUSE: "start-once" } });
     await shim.clients.h1.startSession(freshSession());
     const started = sessionStarted(await shim.clients.h1.startSession(freshSession()));
 
@@ -2310,10 +2310,10 @@ describe("a skill installed mid-session", () => {
     shimOfTest = shim;
     const watch = watchSession(shim);
 
-    installSkill(join(shim.dirs.configDir, "skills"), "agent-repl-workspaces");
+    installSkill(join(shim.dirs.configDir, "skills"), "zettel-workspaces");
 
     const paths = await awaitSkillsChanged(watch);
-    expect(paths.some((changed) => changed.includes("agent-repl-workspaces"))).toBe(true);
+    expect(paths.some((changed) => changed.includes("zettel-workspaces"))).toBe(true);
     watch.close();
   });
 

@@ -8,12 +8,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/workspacesubs"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/workspace"
+	"zettel/internal/workspacesubs"
+	"zettel/internal/wsm"
 )
 
 // The agent API's workspace reads and follows: a workspace's status, and one
@@ -26,10 +26,10 @@ var followedRenames = map[string]string{workspace.ArmUnknownWorkspace: "unknown_
 // GetWorkspaceStatus answers one workspace's status, open or closed.
 func (s *server) GetWorkspaceStatus(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.GetWorkspaceStatusRequest],
-) (*connect.Response[agentreplv1.GetWorkspaceStatusResponse], error) {
+	req *connect.Request[zettelv1.GetWorkspaceStatusRequest],
+) (*connect.Response[zettelv1.GetWorkspaceStatusResponse], error) {
 	const rpc = "GetWorkspaceStatus"
-	resp := &agentreplv1.GetWorkspaceStatusResponse{}
+	resp := &zettelv1.GetWorkspaceStatusResponse{}
 	if err := validateWorkspaceRef("workspace", req.Msg.GetWorkspace()); err != nil {
 		return nil, err
 	}
@@ -41,7 +41,7 @@ func (s *server) GetWorkspaceStatus(
 	if err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
-	resp.Result = &agentreplv1.GetWorkspaceStatusResponse_Success{Success: &agentreplv1.GetWorkspaceStatusSuccess{Status: status}}
+	resp.Result = &zettelv1.GetWorkspaceStatusResponse_Success{Success: &zettelv1.GetWorkspaceStatusSuccess{Status: status}}
 	return connect.NewResponse(resp), nil
 }
 
@@ -49,13 +49,13 @@ func (s *server) GetWorkspaceStatus(
 // answers the followed workspace's status as the subscription stands taken.
 func (s *server) SubscribeWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SubscribeWorkspaceRequest],
-) (*connect.Response[agentreplv1.SubscribeWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.SubscribeWorkspaceRequest],
+) (*connect.Response[zettelv1.SubscribeWorkspaceResponse], error) {
 	const rpc = "SubscribeWorkspace"
 	if err := validateSubscribeWorkspaceRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.SubscribeWorkspaceResponse{}
+	resp := &zettelv1.SubscribeWorkspaceResponse{}
 	subscriber, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetSubscriber(), subscriberRenames)
 	if done {
 		return answer(resp, refused)
@@ -97,11 +97,11 @@ func (s *server) SubscribeWorkspace(
 	}
 	log.Info("daemon.server.subscribe_workspace", "subscribed the workspace's agent to another workspace's edges", dlog.Context{
 		"subscriber": string(subscriber.Record.ID), "followed": string(followed.Record.ID), "events": events.String(), "replaced": replaced})
-	taken := &agentreplv1.SubscribeWorkspaceSuccessTaken{Taken: &agentreplv1.SubscribeWorkspaceSuccessTaken_Subscribed{Subscribed: &agentreplv1.SubscribeWorkspaceSuccessTakenSubscribed{}}}
+	taken := &zettelv1.SubscribeWorkspaceSuccessTaken{Taken: &zettelv1.SubscribeWorkspaceSuccessTaken_Subscribed{Subscribed: &zettelv1.SubscribeWorkspaceSuccessTakenSubscribed{}}}
 	if replaced {
-		taken.Taken = &agentreplv1.SubscribeWorkspaceSuccessTaken_Resubscribed{Resubscribed: &agentreplv1.SubscribeWorkspaceSuccessTakenResubscribed{}}
+		taken.Taken = &zettelv1.SubscribeWorkspaceSuccessTaken_Resubscribed{Resubscribed: &zettelv1.SubscribeWorkspaceSuccessTakenResubscribed{}}
 	}
-	resp.Result = &agentreplv1.SubscribeWorkspaceResponse_Success{Success: &agentreplv1.SubscribeWorkspaceSuccess{Taken: taken, Status: status}}
+	resp.Result = &zettelv1.SubscribeWorkspaceResponse_Success{Success: &zettelv1.SubscribeWorkspaceSuccess{Taken: taken, Status: status}}
 	return connect.NewResponse(resp), nil
 }
 
@@ -109,13 +109,13 @@ func (s *server) SubscribeWorkspace(
 // none is an answer, not a refusal.
 func (s *server) UnsubscribeWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UnsubscribeWorkspaceRequest],
-) (*connect.Response[agentreplv1.UnsubscribeWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.UnsubscribeWorkspaceRequest],
+) (*connect.Response[zettelv1.UnsubscribeWorkspaceResponse], error) {
 	const rpc = "UnsubscribeWorkspace"
 	if err := validateUnsubscribeWorkspaceRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.UnsubscribeWorkspaceResponse{}
+	resp := &zettelv1.UnsubscribeWorkspaceResponse{}
 	subscriber, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetSubscriber(), subscriberRenames)
 	if done {
 		return answer(resp, refused)
@@ -125,12 +125,12 @@ func (s *server) UnsubscribeWorkspace(
 	if err != nil {
 		return nil, fail(subscriber.Log, rpc, fmt.Errorf("end the subscription of %s to %s: %w", subscriber.Record.ID, followed, err))
 	}
-	success := &agentreplv1.UnsubscribeWorkspaceSuccess{Ended: &agentreplv1.UnsubscribeWorkspaceSuccess_Unsubscribed{Unsubscribed: &agentreplv1.UnsubscribeWorkspaceSuccessUnsubscribed{}}}
+	success := &zettelv1.UnsubscribeWorkspaceSuccess{Ended: &zettelv1.UnsubscribeWorkspaceSuccess_Unsubscribed{Unsubscribed: &zettelv1.UnsubscribeWorkspaceSuccessUnsubscribed{}}}
 	if !ended {
-		success.Ended = &agentreplv1.UnsubscribeWorkspaceSuccess_NotSubscribed{NotSubscribed: &agentreplv1.UnsubscribeWorkspaceSuccessNotSubscribed{}}
+		success.Ended = &zettelv1.UnsubscribeWorkspaceSuccess_NotSubscribed{NotSubscribed: &zettelv1.UnsubscribeWorkspaceSuccessNotSubscribed{}}
 	}
 	subscriber.Log.Info("daemon.server.unsubscribe_workspace", "ended a workspace subscription", dlog.Context{
 		"subscriber": string(subscriber.Record.ID), "followed": string(followed), "ended": ended})
-	resp.Result = &agentreplv1.UnsubscribeWorkspaceResponse_Success{Success: success}
+	resp.Result = &zettelv1.UnsubscribeWorkspaceResponse_Success{Success: success}
 	return connect.NewResponse(resp), nil
 }

@@ -9,14 +9,14 @@ import (
 	"sync"
 	"time"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	"zettel/logging/logsite"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ctxend"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/shimlife"
+	"zettel/internal/wsm"
 )
 
 // The controller's operation names. Every logical branch records under one of
@@ -37,7 +37,7 @@ const (
 // IdleCutoffEnv compresses the idle cutoff for tests, in milliseconds. It BEATS
 // the --idle-cutoff flag: a test that sets it must not also have to know how
 // the daemon was launched.
-const IdleCutoffEnv = "AGENT_REPL_HIBERNATE_IDLE_CUTOFF_MS"
+const IdleCutoffEnv = "ZETTEL_HIBERNATE_IDLE_CUTOFF_MS"
 
 // DefaultIdleCutoff is the cutoff when neither the flag nor the environment
 // names one: 24 hours (owner ruling, 2026-10-28), for which a parked session's
@@ -130,7 +130,7 @@ func (c *controller) Schedule(ctx context.Context, s wsm.DrainSchedule) error {
 	c.mu.Unlock()
 
 	fields["schedule"] = ScheduleID(s)
-	c.deps.Announcer.DrainScheduled(&agentreplv1.DaemonDrainScheduled{
+	c.deps.Announcer.DrainScheduled(&zettelv1.DaemonDrainScheduled{
 		AtMs:   milliseconds(s.Deadline),
 		Reason: reason,
 	})
@@ -233,7 +233,7 @@ func (c *controller) Cancel(ctx context.Context) error {
 	c.mu.Unlock()
 
 	c.releaseScheduleHolds(ctx, opCancel, fields)
-	c.deps.Announcer.DrainCancelled(&agentreplv1.DaemonDrainCancelled{})
+	c.deps.Announcer.DrainCancelled(&zettelv1.DaemonDrainCancelled{})
 	c.wake()
 	c.log.Info(opCancel, "the standing drain schedule was cancelled and the banner taken down", fields)
 	return nil
@@ -299,16 +299,16 @@ func (c *controller) Current(ctx context.Context) (*wsm.DrainSchedule, error) {
 // forced and BOUNDED by StandBound, and a workspace that will not go is
 // REPORTED and stepped over rather than waited on — the exit below must happen
 // whatever any one shim does.
-func (c *controller) ShutdownNow(ctx context.Context, reason *agentreplv1.DrainReason) error {
+func (c *controller) ShutdownNow(ctx context.Context, reason *zettelv1.DrainReason) error {
 	if reason == nil || reason.GetKind() == nil {
 		err := errors.New("drain: an immediate shutdown states its reason")
 		c.log.Error(opNow, "refused an immediate shutdown with no reason", dlog.WithCause(nil, err))
 		return err
 	}
-	c.deps.Announcer.ShutdownAnnounced(&agentreplv1.DaemonShutdownAnnounced{
-		Cause: &agentreplv1.DaemonShutdownCause{
-			Kind: &agentreplv1.DaemonShutdownCause_Immediate{
-				Immediate: &agentreplv1.DaemonShutdownImmediate{Reason: reason},
+	c.deps.Announcer.ShutdownAnnounced(&zettelv1.DaemonShutdownAnnounced{
+		Cause: &zettelv1.DaemonShutdownCause{
+			Kind: &zettelv1.DaemonShutdownCause_Immediate{
+				Immediate: &zettelv1.DaemonShutdownImmediate{Reason: reason},
 			},
 		},
 		MintedAtMs: milliseconds(c.deps.Clock.Now()),
@@ -532,10 +532,10 @@ func (c *controller) fire(ctx context.Context, s wsm.DrainSchedule) error {
 
 	// NO ADDRESS: a scheduled drain has no successor. Clients read the absent
 	// address as a plain bounce and wait the outage out.
-	c.deps.Announcer.ShutdownAnnounced(&agentreplv1.DaemonShutdownAnnounced{
-		Cause: &agentreplv1.DaemonShutdownCause{
-			Kind: &agentreplv1.DaemonShutdownCause_ScheduledDrain{
-				ScheduledDrain: &agentreplv1.DaemonShutdownScheduledDrain{Reason: reason},
+	c.deps.Announcer.ShutdownAnnounced(&zettelv1.DaemonShutdownAnnounced{
+		Cause: &zettelv1.DaemonShutdownCause{
+			Kind: &zettelv1.DaemonShutdownCause_ScheduledDrain{
+				ScheduledDrain: &zettelv1.DaemonShutdownScheduledDrain{Reason: reason},
 			},
 		},
 		MintedAtMs: milliseconds(c.deps.Clock.Now()),
@@ -595,7 +595,7 @@ func (c *controller) Republish(ctx context.Context) error {
 		"deadline": current.Deadline,
 		"set_at":   current.SetAt,
 	}
-	c.deps.Announcer.DrainScheduled(&agentreplv1.DaemonDrainScheduled{
+	c.deps.Announcer.DrainScheduled(&zettelv1.DaemonDrainScheduled{
 		AtMs:   milliseconds(current.Deadline),
 		Reason: reason,
 	})

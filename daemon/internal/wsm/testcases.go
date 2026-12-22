@@ -8,14 +8,14 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	testrunv1 "agentrepl/proto/testrun/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
-	"agent-repld/internal/testcases"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
+	"zettel/internal/testcases"
 )
 
-// A WORKSPACE'S RECORDED TEST CASES (`agent-repld test run -rerun`): every
+// A WORKSPACE'S RECORDED TEST CASES (`zettel test run -rerun`): every
 // case any test run of the workspace named, and every failing case a merge
 // queue gate read off its branch, each once. The record is the branch's
 // regression set: a case that passes stays in it, and a case leaves it only

@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/classifier"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/headless"
-	"agent-repld/internal/prompts"
+	"zettel/internal/classifier"
+	"zettel/internal/dlog"
+	"zettel/internal/headless"
+	"zettel/internal/prompts"
 )
 
 // repoPromptsDir is the checked-in prompts directory: the rewrite brief every

@@ -12,9 +12,9 @@ fork carries only finished turns, so that fork used to be refused
 - A create whose requesting WORKSPACE forks its own conversation from inside
   its first turn is HELD, not refused, until that turn ends; the fork then
   carries the turn.
-  - `agentrepl.v1.CreateWorkspaceResponse.waiting_for_requester_turn` and
-    `agentrepl.v1.WorkspaceCreateProgress.waiting_for_requester_turn`
-    (`agentrepl.v1.CreateWorkspaceWaitingForRequesterTurn`) answer it.
+  - `zettel.v1.CreateWorkspaceResponse.waiting_for_requester_turn` and
+    `zettel.v1.WorkspaceCreateProgress.waiting_for_requester_turn`
+    (`zettel.v1.CreateWorkspaceWaitingForRequesterTurn`) answer it.
   - A fork of ANOTHER workspace in its first turn is still refused.
 - The hold is the pending-create set's, beside the network hold: one durable
   row, one join rule, one dequeued notice to the requester (skipped once the

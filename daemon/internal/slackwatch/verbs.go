@@ -1,17 +1,17 @@
 package slackwatch
 
 import (
-	"agent-repld/internal/standdown"
 	"context"
 	"errors"
 	"fmt"
 	"slices"
+	"zettel/internal/standdown"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gnsclient"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/slacklink"
-	"agent-repld/internal/watcherstore"
+	"zettel/internal/dlog"
+	"zettel/internal/gnsclient"
+	"zettel/internal/ids"
+	"zettel/internal/slacklink"
+	"zettel/internal/watcherstore"
 )
 
 // RefusalKind is why a verb was refused; the server answers each as its

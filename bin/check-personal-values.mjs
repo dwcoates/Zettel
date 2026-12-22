@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * check-personal-values.mjs -- fail when the agent-repl module carries a
+ * check-personal-values.mjs -- fail when the Zettel module carries a
  * personal value of whoever runs the check.
  *
- * WHY. agent-repl is run by more than one person, so no file in it may name
+ * WHY. Zettel is run by more than one person, so no file in it may name
  * the person who wrote it: not their home directory, not their account
  * emails, not their name. Per-user values are configuration (see the Setup
  * section of docs/USER-GUIDE.md), and recordings are scrubbed by the capture
@@ -29,7 +29,7 @@
  * Usage:
  *   bin/check-personal-values.mjs [ROOT]
  *
- *   ROOT  directory to scan (default: the agent-repl module root)
+ *   ROOT  directory to scan (default: the Zettel module root)
  *
  * Exit status: 0 when nothing is found, 1 when a personal value is found
  * (each one is listed as file:line), 2 on a usage error.

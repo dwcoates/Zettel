@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // Host is the machine's own controls the controller drives: the standing's

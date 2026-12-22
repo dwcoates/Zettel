@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // This file is the durable half of a workspace's STATUS CHANGE instant: when

@@ -1,20 +1,20 @@
-# agent-repl user guide
+# Zettel user guide
 
-How to operate agent-repl from the keyboard. Every new or changed control
+How to operate Zettel from the keyboard. Every new or changed control
 lands with an update here (see `AGENTS.md`, "User controls land with the
 user guide"). Controls that predate this guide are not all listed yet.
 
 ## Setup
 
 Run `bash .claude/install.sh` from this repository, or ask an agent to run
-`/agent-repl-install`. It installs everything agent-repl needs that is missing:
+`/zettel-install`. It installs everything Zettel needs that is missing:
 Emacs with xwidgets, the Go and Node toolchains, Zettel (the launcher: the app that posts
-agent-repl's desktop notifications, installed in `~/Applications`; opening it opens Emacs, and Emacs's startup brings up the backend),
-`hunspell` and the input window's spelling dictionary, the Claude Code skills, the `agent-repld` command on your `PATH`, the git hook, and the store, sidecar and metrics-store (VictoriaMetrics) services. It then
+Zettel's desktop notifications, installed in `~/Applications`; opening it opens Emacs, and Emacs's startup brings up the backend),
+`hunspell` and the input window's spelling dictionary, the Claude Code skills, the `zettel` command on your `PATH`, the git hook, and the store, sidecar and metrics-store (VictoriaMetrics) services. It then
 lists what only you can provide. `bash .claude/install.sh check` reports the
 same thing without changing anything, and `doom doctor` reports it too.
 
-agent-repl names no person and holds no person's values as defaults. The
+Zettel names no person and holds no person's values as defaults. The
 values below are yours to set. A value that is missing or does not match
 fails loudly, and the error points back to this section.
 
@@ -23,24 +23,24 @@ and the daemon Emacs starts, see them.
 
 | Value | Where it is set | What reads it | When it is missing |
 | --- | --- | --- | --- |
-| Your work account | Optional. Sign in to Claude with your work account's config dir (`$MULTI_REPO_CONFIG_DIR`, which is `~/.claude-chesscom` while `AGENT_REPL_CHESSCOM` is on). Its email is read from that dir's `.claude.json`. | Workspaces under `$MULTI_REPO_ROOT`, and the GNS sign-in that Slack and `/gns-auth-renew` make. | Those workspaces run logged out. An agent that needs to renew a GNS token stops and says so. With no `$MULTI_REPO_ROOT`, the machine has one account and needs none. |
+| Your work account | Optional. Sign in to Claude with your work account's config dir (`$MULTI_REPO_CONFIG_DIR`, which is `~/.claude-chesscom` while `ZETTEL_CHESSCOM` is on). Its email is read from that dir's `.claude.json`. | Workspaces under `$MULTI_REPO_ROOT`, and the GNS sign-in that Slack and `/gns-auth-renew` make. | Those workspaces run logged out. An agent that needs to renew a GNS token stops and says so. With no `$MULTI_REPO_ROOT`, the machine has one account and needs none. |
 | A Chrome profile per account | Sign each account's email in to its own Chrome profile. | Links clicked in a workspace open in the profile signed in as that workspace's account. A logged-out workspace opens links with no profile chosen. | The click fails with `launch_failed`, naming the email that no profile is signed in as. |
-| `AGENT_REPL_PERSISTENT_WIFI_HOTSPOT` | Your phone hotspot's name, in your shell profile. Either apostrophe spelling joins. The persistent-wifi service, a launchd service of its own, reads it from its definition, which the installer and each deploy render from the environment they run in, so a changed name takes effect when the installer or the next deploy renders the definition again. | Persistent-wifi mode's failover. Turning the mode on or off touches no network: it never joins, leaves or disconnects from the hotspot or any other network. Each join asks the phone over Bluetooth, through macOS's Instant Hotspot, to start its hotspot, then joins it with the password the phone gives, because macOS does not join the hotspot by itself once the phone starts it, so the phone needs Bluetooth on, your Apple account, and to be near the Mac; it works with the lid closed. A join counts only once the hotspot gives the Mac an address; a hotspot that connects but gives none is a failed join, and the failover tries again. Opening the lid stops a join that is still under way. While the mode is on and the lid is closed, a lost Wi-Fi connection is answered at once by joining the hotspot (a connection counts as lost when Wi-Fi is joined to nothing, and also when it is joined to a network that gave the Mac no address, which the top bar's Wi-Fi standing shows as not joined); your saved Wi-Fi wins over the hotspot: while a saved network has been in range for no more than 30 seconds the hotspot is not joined and macOS is left to rejoin it, and if macOS has not joined it after 30 seconds the hotspot is joined. agent-repl never joins a saved network itself, because only macOS can use the passwords it keeps, and it never joins an unsaved network other than the hotspot, never switches the radio off, and does nothing with the lid open. A network whose Auto-Join is switched off in macOS is never joined by macOS, so the Mac ends on the hotspot. Every hotspot join checks right before it connects that the Mac is still on the network it was on when the join was chosen, so a network macOS joined meanwhile is kept. Once the Mac is on the hotspot it stays there while the lid is closed, even with a saved network in range. Every attempt records whether the hotspot was in range (with its signal strength and channel), Bluetooth's power, the lid, the display and the power source, and the join's exact outcome: whether macOS had already joined it, whether the hotspot gave the Mac an address and which, the DHCP client's state and last failure, whether the hotspot was a saved network before and after the join, and, when no address came, macOS's own DHCP log lines for the join; seeing which networks are in range needs agent-repl's Wi-Fi helper allowed Location Services, which the installer asks for once. An attempt that joins nothing is tried again five seconds later, then once a minute once Wi-Fi has been lost for five minutes, for as long as Wi-Fi stays lost with the lid closed. | Turning the mode on or off changes the power settings as usual. A lost connection with the lid closed is recorded as an error, and nothing is joined until macOS rejoins a saved network, the hotspot comes back, or the lid opens. |
-| A passwordless `sudo` grant for `pmset` | A file under `/etc/sudoers.d/` granting you `NOPASSWD` on exactly these invocations of `/usr/bin/pmset -a`: `disablesleep 1`, `disablesleep 0`, `networkoversleep 1`, `networkoversleep 0`, `womp 1`, `womp 0`, `powermode 0`, `powermode 1`, `powermode 2`. `/agent-repl-install` reports which are missing and gives you one command that installs them as `/etc/sudoers.d/agent-repl-pmset`, checked by `visudo` first. | Persistent-wifi mode, which disables sleep when it turns on and enables it when it turns off, and, while it is on, switches to Low Power Mode when the lid closes on battery power (or the power is lost with the lid closed), to High Power Mode when the lid closes on AC power (or AC power returns with the lid closed), and back to the energy mode you had when the lid opens. The energy mode is never changed with the lid open. | Without the sleep lines, turning the mode on or off fails with `power_settings_refused`. Without the `powermode` lines, the mode still changes, the lid leaves the energy mode as it is, and the persistent-wifi service records the refusal. |
-| `AGENT_REPL_PERSISTENT_WIFI_FREEZE_APPS` | Optional, in your shell profile: the applications to freeze while the lid is closed, comma-separated by their bundle names (`Slack,Google Chrome`). Unset freezes Slack, Google Chrome, Spotify, WhatsApp and Activity Monitor; `none` freezes nothing. Docker is not on the default list, because the `e2e-emacs` gate suite needs it. `/agent-repl-install` reports what the value freezes (flagging `none` as freezing nothing), surveys the running applications for the ones moving the most network traffic (macOS: over the Wi-Fi interface, Linux: through the user's own sockets) and using the most energy (macOS) or CPU (Linux) over a three-second sample, drops the ones already listed, the ones never frozen, agent-repl's own processes, `claude` and any VPN (a VPN such as Cloudflare WARP carries other applications' traffic, which the survey says cannot be pinned on one application), and offers to add the ones you choose to the value. An entry naming Emacs, a terminal or Zettel is refused when the persistent-wifi service starts. The service reads the list from its definition, rendered like the hotspot's name. | The lid-closed quiet state. With persistent wifi on, closing the lid puts the display to sleep, freezes every process of each listed application (SIGSTOP: memory and windows kept, no CPU), including one the application or macOS starts while the lid stays closed, and stops agent-repl drawing its sidebar, footer, top bar and feeds, and Emacs its repaint and stall timers. Opening the lid or turning the mode off wakes the display at its brightness, thaws each application where it stopped (SIGCONT), and brings every view to its current state at once. Session work, the merge queue, tests, notices and remote delivery never pause. An application launched while the lid is closed is not frozen. An application with a process the editor, a terminal, agent-repl or an agent session started is refused whole and recorded at ERROR. The frozen set is kept in `persistent-wifi/frozen-apps.json` under the state root, so a restart of the service or the daemon with the lid closed neither forgets to thaw nor freezes twice, and a thaw guard thaws it if the persistent-wifi service exits with no successor. | The default list is frozen. |
-| `AGENT_REPL_PERSISTENT_WIFI_PAUSE_WARP` | Optional, in your shell profile: `on` or `off`. Unset is `off`. `/agent-repl-install` asks you, because an employer can require WARP to stay connected. The service reads it from its definition, rendered like the hotspot's name. | With `on`, Cloudflare WARP is disconnected (`warp-cli disconnect`) while the Mac is joined to the hotspot `AGENT_REPL_PERSISTENT_WIFI_HOTSPOT` names, and connected again (`warp-cli connect`) as soon as the Mac is on any other network or none, the setting is turned `off`, or the persistent-wifi service stops. A WARP that was already disconnected on the hotspot is left alone. The pause is kept in `persistent-wifi/warp-paused.json` under the state root before WARP is disconnected, so a service that dies without stopping has its thaw guard connect WARP again. Each pause and resume is recorded in `persistent-wifi.run.log`, and a failed one at ERROR. | WARP is never touched. |
-| Spotlight kept out of the agent worktrees | Each worktree root outside a dot folder (`~/.config/doom-worktrees` is already skipped) added in System Settings > Spotlight > Search Privacy, then named in `agent-repl-spotlight-excluded-roots`. macOS ignores a `.metadata_never_index` file, so nothing else excludes a folder without sudo. `doom doctor` names each root still indexed. | Battery and CPU: Spotlight re-indexes every file agent work rewrites. | Spotlight keeps indexing the worktrees. |
-| Zettel's notification permission | macOS asks the first time Zettel starts. Allow it, or later turn on System Settings → Notifications → Zettel. To get banners during a Focus, add Zettel under Allowed Notifications → Apps in that Focus. | Every desktop notification agent-repl posts. | `install.sh check` reports the permission missing, and each notification is recorded as refused by macOS. A Focus that does not allow Zettel files the notifications in Notification Center without showing them. |
-| Zettel's Accessibility permission | `/agent-repl-install` asks macOS, which opens System Settings → Privacy & Security → Accessibility. Turn Zettel on there. | Closing Slack's and Zettel's notifications after their time on screen (the next two rows), and switching Spaces instantly on Control-Left and Control-Right. | `install.sh check` reports the permission missing, the launcher records an error once at start, Slack's and Zettel's notifications stay on screen until you close them, and Control-Left and Control-Right keep macOS's sliding switch. |
+| `ZETTEL_PERSISTENT_WIFI_HOTSPOT` | Your phone hotspot's name, in your shell profile. Either apostrophe spelling joins. The persistent-wifi service, a launchd service of its own, reads it from its definition, which the installer and each deploy render from the environment they run in, so a changed name takes effect when the installer or the next deploy renders the definition again. | Persistent-wifi mode's failover. Turning the mode on or off touches no network: it never joins, leaves or disconnects from the hotspot or any other network. Each join asks the phone over Bluetooth, through macOS's Instant Hotspot, to start its hotspot, then joins it with the password the phone gives, because macOS does not join the hotspot by itself once the phone starts it, so the phone needs Bluetooth on, your Apple account, and to be near the Mac; it works with the lid closed. A join counts only once the hotspot gives the Mac an address; a hotspot that connects but gives none is a failed join, and the failover tries again. Opening the lid stops a join that is still under way. While the mode is on and the lid is closed, a lost Wi-Fi connection is answered at once by joining the hotspot (a connection counts as lost when Wi-Fi is joined to nothing, and also when it is joined to a network that gave the Mac no address, which the top bar's Wi-Fi standing shows as not joined); your saved Wi-Fi wins over the hotspot: while a saved network has been in range for no more than 30 seconds the hotspot is not joined and macOS is left to rejoin it, and if macOS has not joined it after 30 seconds the hotspot is joined. Zettel never joins a saved network itself, because only macOS can use the passwords it keeps, and it never joins an unsaved network other than the hotspot, never switches the radio off, and does nothing with the lid open. A network whose Auto-Join is switched off in macOS is never joined by macOS, so the Mac ends on the hotspot. Every hotspot join checks right before it connects that the Mac is still on the network it was on when the join was chosen, so a network macOS joined meanwhile is kept. Once the Mac is on the hotspot it stays there while the lid is closed, even with a saved network in range. Every attempt records whether the hotspot was in range (with its signal strength and channel), Bluetooth's power, the lid, the display and the power source, and the join's exact outcome: whether macOS had already joined it, whether the hotspot gave the Mac an address and which, the DHCP client's state and last failure, whether the hotspot was a saved network before and after the join, and, when no address came, macOS's own DHCP log lines for the join; seeing which networks are in range needs Zettel's Wi-Fi helper allowed Location Services, which the installer asks for once. An attempt that joins nothing is tried again five seconds later, then once a minute once Wi-Fi has been lost for five minutes, for as long as Wi-Fi stays lost with the lid closed. | Turning the mode on or off changes the power settings as usual. A lost connection with the lid closed is recorded as an error, and nothing is joined until macOS rejoins a saved network, the hotspot comes back, or the lid opens. |
+| A passwordless `sudo` grant for `pmset` | A file under `/etc/sudoers.d/` granting you `NOPASSWD` on exactly these invocations of `/usr/bin/pmset -a`: `disablesleep 1`, `disablesleep 0`, `networkoversleep 1`, `networkoversleep 0`, `womp 1`, `womp 0`, `powermode 0`, `powermode 1`, `powermode 2`. `/zettel-install` reports which are missing and gives you one command that installs them as `/etc/sudoers.d/zettel-pmset`, checked by `visudo` first. | Persistent-wifi mode, which disables sleep when it turns on and enables it when it turns off, and, while it is on, switches to Low Power Mode when the lid closes on battery power (or the power is lost with the lid closed), to High Power Mode when the lid closes on AC power (or AC power returns with the lid closed), and back to the energy mode you had when the lid opens. The energy mode is never changed with the lid open. | Without the sleep lines, turning the mode on or off fails with `power_settings_refused`. Without the `powermode` lines, the mode still changes, the lid leaves the energy mode as it is, and the persistent-wifi service records the refusal. |
+| `ZETTEL_PERSISTENT_WIFI_FREEZE_APPS` | Optional, in your shell profile: the applications to freeze while the lid is closed, comma-separated by their bundle names (`Slack,Google Chrome`). Unset freezes Slack, Google Chrome, Spotify, WhatsApp and Activity Monitor; `none` freezes nothing. Docker is not on the default list, because the `e2e-emacs` gate suite needs it. `/zettel-install` reports what the value freezes (flagging `none` as freezing nothing), surveys the running applications for the ones moving the most network traffic (macOS: over the Wi-Fi interface, Linux: through the user's own sockets) and using the most energy (macOS) or CPU (Linux) over a three-second sample, drops the ones already listed, the ones never frozen, Zettel's own processes, `claude` and any VPN (a VPN such as Cloudflare WARP carries other applications' traffic, which the survey says cannot be pinned on one application), and offers to add the ones you choose to the value. An entry naming Emacs, a terminal or Zettel is refused when the persistent-wifi service starts. The service reads the list from its definition, rendered like the hotspot's name. | The lid-closed quiet state. With persistent wifi on, closing the lid puts the display to sleep, freezes every process of each listed application (SIGSTOP: memory and windows kept, no CPU), including one the application or macOS starts while the lid stays closed, and stops Zettel drawing its sidebar, footer, top bar and feeds, and Emacs its repaint and stall timers. Opening the lid or turning the mode off wakes the display at its brightness, thaws each application where it stopped (SIGCONT), and brings every view to its current state at once. Session work, the merge queue, tests, notices and remote delivery never pause. An application launched while the lid is closed is not frozen. An application with a process the editor, a terminal, Zettel or an agent session started is refused whole and recorded at ERROR. The frozen set is kept in `persistent-wifi/frozen-apps.json` under the state root, so a restart of the service or the daemon with the lid closed neither forgets to thaw nor freezes twice, and a thaw guard thaws it if the persistent-wifi service exits with no successor. | The default list is frozen. |
+| `ZETTEL_PERSISTENT_WIFI_PAUSE_WARP` | Optional, in your shell profile: `on` or `off`. Unset is `off`. `/zettel-install` asks you, because an employer can require WARP to stay connected. The service reads it from its definition, rendered like the hotspot's name. | With `on`, Cloudflare WARP is disconnected (`warp-cli disconnect`) while the Mac is joined to the hotspot `ZETTEL_PERSISTENT_WIFI_HOTSPOT` names, and connected again (`warp-cli connect`) as soon as the Mac is on any other network or none, the setting is turned `off`, or the persistent-wifi service stops. A WARP that was already disconnected on the hotspot is left alone. The pause is kept in `persistent-wifi/warp-paused.json` under the state root before WARP is disconnected, so a service that dies without stopping has its thaw guard connect WARP again. Each pause and resume is recorded in `persistent-wifi.run.log`, and a failed one at ERROR. | WARP is never touched. |
+| Spotlight kept out of the agent worktrees | Each worktree root outside a dot folder (`~/.config/doom-worktrees` is already skipped) added in System Settings > Spotlight > Search Privacy, then named in `zettel-workspace-spotlight-excluded-roots`. macOS ignores a `.metadata_never_index` file, so nothing else excludes a folder without sudo. `doom doctor` names each root still indexed. | Battery and CPU: Spotlight re-indexes every file agent work rewrites. | Spotlight keeps indexing the worktrees. |
+| Zettel's notification permission | macOS asks the first time Zettel starts. Allow it, or later turn on System Settings → Notifications → Zettel. To get banners during a Focus, add Zettel under Allowed Notifications → Apps in that Focus. | Every desktop notification Zettel posts. | `install.sh check` reports the permission missing, and each notification is recorded as refused by macOS. A Focus that does not allow Zettel files the notifications in Notification Center without showing them. |
+| Zettel's Accessibility permission | `/zettel-install` asks macOS, which opens System Settings → Privacy & Security → Accessibility. Turn Zettel on there. | Closing Slack's and Zettel's notifications after their time on screen (the next two rows), and switching Spaces instantly on Control-Left and Control-Right. | `install.sh check` reports the permission missing, the launcher records an error once at start, Slack's and Zettel's notifications stay on screen until you close them, and Control-Left and Control-Right keep macOS's sliding switch. |
 | Slack's and Zettel's alert styles | Persistent, in System Settings → Notifications → Slack, and → Zettel. Slack still decides which messages notify you, so each channel's "all new messages" or "mentions only" setting holds. | Zettel, which closes each Slack and Zettel notification once it has been on screen for `NotificationSeconds`. | Left Temporary, macOS closes that app's notifications after about five seconds, as it always did. |
 | `NotificationSeconds` | Optional. How many seconds a Slack or Zettel notification stays on screen, a whole number above zero: `defaults write app.zettel NotificationSeconds -int 20`. Unset is 15. It is read for every notification, so a change applies to the next one without a restart. | Zettel's notification closer. | Unset, notifications close after 15 seconds. A value that is not a whole number above zero leaves each such notification on screen, and the launcher records an error naming the value. |
 | `MULTI_REPO_ROOT` | Optional. The directory holding your work repositories, including the `explanation-engine` checkout, in your shell profile. | The installer, which links the `/create-or-update-skill` skill from `$MULTI_REPO_ROOT/explanation-engine`, workspaces worked under the work account, and `SPC TAB C-S-o`, which makes its one-shot in `$MULTI_REPO_ROOT/explanation-engine`. | That skill is not linked, and the installer reports it. `SPC TAB C-S-o` refuses, naming the variable. |
-| `MULTI_REPO_CONFIG_DIR` | Optional, but required while `MULTI_REPO_ROOT` is set. Your work account's Claude config dir, in your shell profile; with `AGENT_REPL_CHESSCOM` on it defaults to `~/.claude-chesscom`. | The installer, which links every global agent-repl skill into its `skills/` as well as `~/.claude/skills` and renders the sidecar's service to watch it beside `~/.claude`, and Emacs, which hands it to the daemon as the config root of workspaces under `$MULTI_REPO_ROOT`. | Sessions under `$MULTI_REPO_ROOT` have none of the global agent-repl skills, their composers complete none of them, and the sidecar watches none of their transcripts. With `MULTI_REPO_ROOT` set and no work config dir, Emacs refuses to start the daemon, naming the flag. |
-| Your bin dir on `PATH` | `~/.local/bin` on `PATH` in your shell profile (`export PATH="$HOME/.local/bin:$PATH"`), then `doom env`. `AGENT_REPL_BIN_DIR` names another dir instead. | The installer, which links `agent-repld` there, and every agent, skill and shell that calls `agent-repld` by name. | The installer reports `agent-repld-on-path` as needing you and prints the line to add. Calls of `agent-repld` by name fail with `command not found`. |
-| `AGENT_REPL_GITHUB_OWNERS` | Optional. The GitHub owner of each further account, as comma-separated `<config-dir>=<owner>` pairs, such as `~/.claude=your-login`, in your shell profile. While `AGENT_REPL_CHESSCOM` is on, the work account (`$MULTI_REPO_CONFIG_DIR`) is `ChessCom` unless a pair names it. | The feed, which links each `#<number>` in a prompt or response to `github.com/<owner>/<repository>/pull/<number>`. The owner is that of the account the workspace's directory is routed to. | `#<number>` stays plain text in the workspaces of that account. A pair that does not parse stops the daemon from starting, naming the pair. |
-| `AGENT_REPL_CHESSCOM` | Optional. `on` turns on the features only Chess.com's services and repositories serve; unset or `off` leaves them off. Any other value stops the daemon and the installer, naming the variable. | The chess board service and its `show_chess_board` tool, the work account's `ChessCom` GitHub owner, the `explanation-engine` command (`SPC TAB C-S-o`), the `~/.claude-chesscom` work account default, and the `/show-chess-game`, `/gns-auth-renew` and `/create-or-update-skill` skills. | None of them is built, bound or installed, and the installer checks none of their requirements (it removes what an earlier install of them left). A chess board already in a feed draws unavailable, naming the variable. |
-| `AGENT_REPL_SLACK` | Optional. `on` turns on the Slack features, which read and follow Slack through your own `gns` command line; unset or `off` leaves them off. Any other value stops the daemon and the installer, naming the variable. | The composer's `#` channel completion and channel links, following Slack threads (`agent-repld slack ...`), the reaction initiator, workspaces made for a Slack message, the GNS sign-in kept alive for them, and the `gns` command line and `/gns-auth-renew` skill they need. | None of them is built or run, and `gns` is never run. Every Slack verb is refused, naming the variable. |
-| `AGENT_REPL_SLACK_TEAMS` | Optional. The team ID of each Slack workspace whose links should open in the Slack app, as comma-separated `<subdomain>=<team-id>` pairs, such as `acme=T0123ABCD`, in your shell profile. The subdomain is the part before `.slack.com`. The team ID starts with `T` (or `E` for an Enterprise Grid organization), and is the first ID in the address of Slack open in a browser, `app.slack.com/client/<team-id>/...`. | Every Slack message or channel link agent-repl opens. A permalink on a named subdomain opens in the Slack desktop app, and no browser tab is made. When exactly one team is named, each `#<channel-name>` of yours in a prompt or response links to that channel on its subdomain. | Slack links open in Chrome like any other link, and Slack's redirect page leaves its tab behind. A pair that does not parse, or names a subdomain twice, stops the daemon from starting, naming the pair. |
+| `MULTI_REPO_CONFIG_DIR` | Optional, but required while `MULTI_REPO_ROOT` is set. Your work account's Claude config dir, in your shell profile; with `ZETTEL_CHESSCOM` on it defaults to `~/.claude-chesscom`. | The installer, which links every global Zettel skill into its `skills/` as well as `~/.claude/skills` and renders the sidecar's service to watch it beside `~/.claude`, and Emacs, which hands it to the daemon as the config root of workspaces under `$MULTI_REPO_ROOT`. | Sessions under `$MULTI_REPO_ROOT` have none of the global Zettel skills, their composers complete none of them, and the sidecar watches none of their transcripts. With `MULTI_REPO_ROOT` set and no work config dir, Emacs refuses to start the daemon, naming the flag. |
+| Your bin dir on `PATH` | `~/.local/bin` on `PATH` in your shell profile (`export PATH="$HOME/.local/bin:$PATH"`), then `doom env`. `ZETTEL_BIN_DIR` names another dir instead. | The installer, which links `zettel` there, and every agent, skill and shell that calls `zettel` by name. | The installer reports `zettel-on-path` as needing you and prints the line to add. Calls of `zettel` by name fail with `command not found`. |
+| `ZETTEL_GITHUB_OWNERS` | Optional. The GitHub owner of each further account, as comma-separated `<config-dir>=<owner>` pairs, such as `~/.claude=your-login`, in your shell profile. While `ZETTEL_CHESSCOM` is on, the work account (`$MULTI_REPO_CONFIG_DIR`) is `ChessCom` unless a pair names it. | The feed, which links each `#<number>` in a prompt or response to `github.com/<owner>/<repository>/pull/<number>`. The owner is that of the account the workspace's directory is routed to. | `#<number>` stays plain text in the workspaces of that account. A pair that does not parse stops the daemon from starting, naming the pair. |
+| `ZETTEL_CHESSCOM` | Optional. `on` turns on the features only Chess.com's services and repositories serve; unset or `off` leaves them off. Any other value stops the daemon and the installer, naming the variable. | The chess board service and its `show_chess_board` tool, the work account's `ChessCom` GitHub owner, the `explanation-engine` command (`SPC TAB C-S-o`), the `~/.claude-chesscom` work account default, and the `/show-chess-game`, `/gns-auth-renew` and `/create-or-update-skill` skills. | None of them is built, bound or installed, and the installer checks none of their requirements (it removes what an earlier install of them left). A chess board already in a feed draws unavailable, naming the variable. |
+| `ZETTEL_SLACK` | Optional. `on` turns on the Slack features, which read and follow Slack through your own `gns` command line; unset or `off` leaves them off. Any other value stops the daemon and the installer, naming the variable. | The composer's `#` channel completion and channel links, following Slack threads (`zettel slack ...`), the reaction initiator, workspaces made for a Slack message, the GNS sign-in kept alive for them, and the `gns` command line and `/gns-auth-renew` skill they need. | None of them is built or run, and `gns` is never run. Every Slack verb is refused, naming the variable. |
+| `ZETTEL_SLACK_TEAMS` | Optional. The team ID of each Slack workspace whose links should open in the Slack app, as comma-separated `<subdomain>=<team-id>` pairs, such as `acme=T0123ABCD`, in your shell profile. The subdomain is the part before `.slack.com`. The team ID starts with `T` (or `E` for an Enterprise Grid organization), and is the first ID in the address of Slack open in a browser, `app.slack.com/client/<team-id>/...`. | Every Slack message or channel link Zettel opens. A permalink on a named subdomain opens in the Slack desktop app, and no browser tab is made. When exactly one team is named, each `#<channel-name>` of yours in a prompt or response links to that channel on its subdomain. | Slack links open in Chrome like any other link, and Slack's redirect page leaves its tab behind. A pair that does not parse, or names a subdomain twice, stops the daemon from starting, naming the pair. |
 | `AGENT_WORKSPACE_PREFIX` | Optional. A prefix for new workspace branches, such as your initials, in your shell profile. The older `CLAUDE_WORKSPACE_PREFIX` is still read when this one is unset. | Workspace creation, which names a branch `<prefix>/<name>`. | Branches get no prefix. |
 
 ### The Configuration Monitor
@@ -49,24 +49,24 @@ When a workspace meets one of the values above that is not set up, its feed
 shows a notice from "Zettel Configuration Monitor" with a red border. The
 notice says what is missing, what it left undone, and which row of the table
 above sets it. The workspace's agent reads the same notice, tells you about
-it, and offers to set it up with `/agent-repl-install`, which it runs only if
+it, and offers to set it up with `/zettel-install`, which it runs only if
 you agree. A workspace is told of each value once, across restarts.
 
 | What the workspace met | When |
 | --- | --- |
 | No Chrome profile signed in as its account | A link it opened failed for want of one. |
-| `AGENT_REPL_SLACK_TEAMS` naming no team for a Slack link | The link opened in the browser instead of the Slack app. |
-| `AGENT_REPL_GITHUB_OWNERS` naming no owner for its account | Its text held a `#<number>` that stayed plain, in a repository on GitHub. |
-| `AGENT_REPL_PERSISTENT_WIFI_HOTSPOT` unset | Its topbar turned persistent-wifi mode over, and no hotspot was joined. |
+| `ZETTEL_SLACK_TEAMS` naming no team for a Slack link | The link opened in the browser instead of the Slack app. |
+| `ZETTEL_GITHUB_OWNERS` naming no owner for its account | Its text held a `#<number>` that stayed plain, in a repository on GitHub. |
+| `ZETTEL_PERSISTENT_WIFI_HOTSPOT` unset | Its topbar turned persistent-wifi mode over, and no hotspot was joined. |
 | The `pmset` sudo grant missing | Its topbar turned persistent-wifi mode over, and the power settings were refused. |
 | `MULTI_REPO_ROOT` unset | `SPC TAB N` or `SPC TAB O` refused while it was the current workspace. |
-| `AGENT_REPL_CHESSCOM` not on | A chess board in its feed was drawn unavailable, or `SPC TAB N` or `SPC TAB O` refused while it was the current workspace. |
-| `AGENT_REPL_SLACK` not on | Following, reading or posting to a Slack thread, or a workspace made for a Slack message, was refused for it. |
+| `ZETTEL_CHESSCOM` not on | A chess board in its feed was drawn unavailable, or `SPC TAB N` or `SPC TAB O` refused while it was the current workspace. |
+| `ZETTEL_SLACK` not on | Following, reading or posting to a Slack thread, or a workspace made for a Slack message, was refused for it. |
 | Zettel's notification permission | macOS refused one of its desktop banners. |
 | A Focus that does not allow Zettel | One of its desktop banners went to Notification Center unseen. |
 
 A value with a complete default, such as `AGENT_WORKSPACE_PREFIX`,
-`AGENT_REPL_PERSISTENT_WIFI_FREEZE_APPS` or `NotificationSeconds`, is never
+`ZETTEL_PERSISTENT_WIFI_FREEZE_APPS` or `NotificationSeconds`, is never
 reported: leaving it unset is a choice. A gap met while no workspace asked,
 such as a GNS sign-in renewal or persistent wifi turned over from Emacs, tells
 no workspace; its own error still names the value.
@@ -161,12 +161,12 @@ These clicks jump to an entry in the feed:
   - Open a landed merge's bubble and it stays open, across a reload too; close a running merge's bubble and it stays closed, even when the merge later fails.
   - Reloading the page, restarting Emacs or restarting the daemon draws the bubble the way you left it.
   - If the daemon cannot record your choice, the failure is logged, and the bubble stays the way you left it on this page.
-- **A merge that lands on agent-repl's master shows the version it landed as on the bubble's head.**
-  - Every merge an agent asks for onto agent-repl's master says whether it moves the version's minor or patch number, with a one-line changelog entry.
+- **A merge that lands on Zettel's master shows the version it landed as on the bubble's head.**
+  - Every merge an agent asks for onto Zettel's master says whether it moves the version's minor or patch number, with a one-line changelog entry.
   - The merge queue tags the landed merge with the next version (for example `0.5.0`), and the changelog entry is that tag's annotation.
   - The head draws the version after the clock, the number the merge moved in green.
   - Only a person moves the major version, by tagging master by hand; the next merge counts up from that tag.
-  - Push master to origin with `modules/app/agent-repl/bin/push-release.sh`, which tags master's tip `release-<version>` and pushes master and that tag together.
+  - Push master to origin with `modules/app/zettel/bin/push-release.sh`, which tags master's tip `release-<version>` and pushes master and that tag together.
     - The `pre-push` hook refuses a master push whose tip has no version, and one that does not carry its `release-<version>` tag.
 - **A landed merge's bubble shows the commit it landed as on its head while the bubble is open.**
   - The commit sits at the head's right end, in small underlined grey text, and is hidden while the bubble is closed.
@@ -204,12 +204,12 @@ These clicks jump to an entry in the feed:
 ## What agents can do with workspaces
 
 Every agent knows which workspace it runs in.
-- Its system prompt ends by saying it runs in an agent-repl workspace, and gives that workspace's name.
+- Its system prompt ends by saying it runs in an Zettel workspace, and gives that workspace's name.
 - That part is added when the session starts, after `metaprompt.md`, and is not in the file.
 
-Agents work with agent-repl through the `agent-repld` command line and four skills:
+Agents work with Zettel through the `zettel` command line and four skills:
 
-- `/agent-repl-workspaces` creates workspaces, prompts them, reads their status, finishes and compacts them, and follows them.
+- `/zettel-workspaces` creates workspaces, prompts them, reads their status, finishes and compacts them, and follows them.
   - A prompt one workspace's agent sends another is drawn in the receiving feed with a left arrow, then the sending workspace's name, as every agent-to-agent prompt is.
   - The sending feed draws it too, with the receiving workspace's name, then a right arrow, and says when the prompt was held or refused.
   - A held prompt from another workspace never folds into one of yours, or yours into it.
@@ -217,9 +217,9 @@ Agents work with agent-repl through the `agent-repld` command line and four skil
   - Every create states where the new workspace is cut from and lands, and whether it starts fresh or forks a conversation.
   - Every workspace lands its own work, a child included; its parent and you may land it too.
   - An agent kills a workspace's session, or answers its cold gate, only when you asked for it or approved it.
-- `/agent-repl-merge-queue` lands work and controls the queue.
-- `/agent-repl-runtime` builds, deploys and checks the runtime, holds the queue's rollouts, evaluates elisp in this Emacs, and arranges the sidebar.
-- `/agent-repl-debug`, `/agent-repl-profile`, `/agent-repl-tests` and `/agent-repl-install` investigate, profile, test and set up.
+- `/zettel-merge-queue` lands work and controls the queue.
+- `/zettel-runtime` builds, deploys and checks the runtime, holds the queue's rollouts, evaluates elisp in this Emacs, and arranges the sidebar.
+- `/zettel-debug`, `/zettel-profile`, `/zettel-tests` and `/zettel-install` investigate, profile, test and set up.
 
 Two marks an agent sets on its own workspace show on every surface:
 
@@ -276,17 +276,17 @@ The top bar's heading is the workspace's summary in purple, and its name beneath
   - Once the menu is full, the agent chooses which five it shows, ranked by how much each matters to you and to the people you report the work to.
 - Agents store links on their own, without asking, whenever one comes up in the conversation.
 - You can change them yourself from a shell:
-  - `agent-repld workspace link WS -url URL -label TEXT -owned|-reference` stores a link, or relabels one. A label is two to eight words in one sentence.
+  - `zettel workspace link WS -url URL -label TEXT -owned|-reference` stores a link, or relabels one. A label is two to eight words in one sentence.
     - `-owned` says the workspace's work made what the link points at, such as a pull request it opened.
     - `-reference` says the link only points at something apart from the work, such as the thread the task came from.
-  - `agent-repld workspace link WS -show URL -show URL` names the links the menu shows, at most five.
-  - `agent-repld workspace link WS -remove URL` removes one, and `-clear` removes them all.
+  - `zettel workspace link WS -show URL -show URL` names the links the menu shows, at most five.
+  - `zettel workspace link WS -remove URL` removes one, and `-clear` removes them all.
   - Only `http` and `https` links are accepted.
-- `agent-repld workspace status WS` shows every link as `links`, with whether the menu shows it and whether it is owned.
-- A workspace created for a Slack message (`agent-repld workspace create ... -slack-thread URL`) stores the thread among its links as a reference.
-  - What the thread is told of the workspace's progress is the repository's hooks' to say (`.agent-repl/lifecycle.yaml`); a workspace following the thread ("Slack threads a workspace follows", below) also posts there itself.
+- `zettel workspace status WS` shows every link as `links`, with whether the menu shows it and whether it is owned.
+- A workspace created for a Slack message (`zettel workspace create ... -slack-thread URL`) stores the thread among its links as a reference.
+  - What the thread is told of the workspace's progress is the repository's hooks' to say (`.zettel/lifecycle.yaml`); a workspace following the thread ("Slack threads a workspace follows", below) also posts there itself.
   - A workspace the Slack emoji-ack reactions create (`-originator emoji-ack`) runs built-in hooks unless its repository replaces them: it says in the thread that work started, announces its pull request there, and reacts `:merged:` on that announcement once the pull request merges.
-- `agent-repld workspace link WS -url URL -label TEXT -owned -announces URL2` stores an owned link that announces URL2, another of the workspace's links, such as the Slack post announcing a pull request.
+- `zettel workspace link WS -url URL -label TEXT -owned -announces URL2` stores an owned link that announces URL2, another of the workspace's links, such as the Slack post announcing a pull request.
 - The links are kept across restarts.
 
 ### Pull requests a workspace owns
@@ -294,10 +294,10 @@ The top bar's heading is the workspace's summary in purple, and its name beneath
 - A pull request a workspace stores as owned (`-owned`) is followed by the daemon.
   - Every comment, review, line comment, edit, deletion and finished check on it reaches the workspace's agent as a notice, within about 30 seconds.
   - Your own comments reach the agent too, so commenting on the agent's pull request is a way to talk to it.
-  - The agent replies through the daemon (`agent-repld workspace pr-comment`), so it is never told its own reply.
+  - The Zettelies through the daemon (`zettel workspace pr-comment`), so it is never told its own reply.
 - The daemon stops following the pull request once it merges or closes.
-- `agent-repld workspace pr-subscriptions WS` lists what a workspace follows, and whether the daemon's reads of each pull request are working.
-- `agent-repld workspace pr-unsubscribe WS -pr URL` stops following one; agents never do this themselves.
+- `zettel workspace pr-subscriptions WS` lists what a workspace follows, and whether the daemon's reads of each pull request are working.
+- `zettel workspace pr-unsubscribe WS -pr URL` stops following one; agents never do this themselves.
 - The daemon reads GitHub as your `gh` login, so it needs `gh auth login` done once.
 - Shift-clicking a link to a pull request in a prompt or response bubble switches to the workspace that owns it, rather than opening the link.
   - An open owner is selected. A finished one, such as a workspace finished once its pull request merged, is reopened and then selected.
@@ -306,25 +306,25 @@ The top bar's heading is the workspace's summary in purple, and its name beneath
 
 ### Slack threads a workspace follows
 
-- A workspace can follow a Slack thread: `agent-repld workspace slack-subscribe WS -thread URL -mode listen|respond|interact`.
+- A workspace can follow a Slack thread: `zettel workspace slack-subscribe WS -thread URL -mode listen|respond|interact`.
   - `listen`: the agent reads the thread and posts nothing; it drafts replies for you.
-  - `respond`: the agent replies in the thread on its own, within the task the subscription was opened for.
+  - `respond`: the Zettelies in the thread on its own, within the task the subscription was opened for.
   - `interact`: as `respond`, and the agent also does the work the thread asks for and reports back there.
   - A fresh subscription says in the thread that the workspace attached, naming it and its mode.
 - New messages reach the agent as one "Slack thread" prompt in the feed, once the thread has been quiet for a while.
   - Usually about 45 seconds after the last message, and never more than 3 minutes after the first one waiting.
   - A message that reads as urgent (it opens with "stop", "wait" or "@agent", or carries `:warning:` or `:rotating_light:`) is told after about 5 seconds, and may be folded into the agent's running turn.
   - The workspace's own posts are never told back to it.
-- The agent posts through the daemon (`agent-repld workspace slack-post WS -thread URL -text ":emoji: text"`).
-  - Every post opens with one emoji shortcode, carries a small agent-repl banner naming the workspace, and ends with an italic footer the daemon uses to recognize it.
+- The agent posts through the daemon (`zettel workspace slack-post WS -thread URL -text ":emoji: text"`).
+  - Every post opens with one emoji shortcode, carries a small Zettel banner naming the workspace, and ends with an italic footer the daemon uses to recognize it.
   - A post carrying what looks like a secret (an access key, a token) is refused and never sent.
-  - After 20 posts the subscription switches itself to listen and says so in the thread; switching it back with `agent-repld workspace slack-mode WS -thread URL -mode respond` is your approval for 20 more.
+  - After 20 posts the subscription switches itself to listen and says so in the thread; switching it back with `zettel workspace slack-mode WS -thread URL -mode respond` is your approval for 20 more.
   - A post you approve in listen mode goes through with `-force`.
-- `agent-repld workspace slack-subscriptions WS` lists what a workspace follows, `agent-repld workspace slack-tail WS -thread URL` reads the thread's latest messages, and `agent-repld workspace slack-unsubscribe WS -thread URL` (or `slack-close`) stops following one, saying so in the thread.
+- `zettel workspace slack-subscriptions WS` lists what a workspace follows, `zettel workspace slack-tail WS -thread URL` reads the thread's latest messages, and `zettel workspace slack-unsubscribe WS -thread URL` (or `slack-close`) stops following one, saying so in the thread.
 - A subscription ends when its workspace finishes, and is kept across restarts.
-- `agent-repld workspace create ... -slack-thread URL -slack-subscribe MODE` creates a workspace already subscribed to the thread.
+- `zettel workspace create ... -slack-thread URL -slack-subscribe MODE` creates a workspace already subscribed to the thread.
 - The daemon reads Slack as your `gns` login, so it needs the GNS command line installed and `gns auth login` done once.
-  - `agent-repld slack status` shows the login, every subscription and whether its stream is working, and the emoji reactions below.
+  - `zettel slack status` shows the login, every subscription and whether its stream is working, and the emoji reactions below.
 
 ### Creating workspaces from Slack emoji
 
@@ -335,17 +335,17 @@ The top bar's heading is the workspace's summary in purple, and its name beneath
   - Reactions already on messages when the settings are first complete never fire; only ones you add afterwards do.
 - Firing creates a backlogged intake workspace that reads the thread, names the task, and forks itself into the workspace that does it, then finishes.
 - The settings are the daemon's, set from a shell:
-  - `agent-repld slack watch-user U…` is your Slack member id, from your Slack profile's "Copy member ID".
-  - `agent-repld slack repository here|DIR` is the repository the workspaces are created in.
-  - `agent-repld slack bind EMOJI -thread announced|subscribed [-mode MODE] [-one-shot] [-priority p1]` binds an emoji.
+  - `zettel slack watch-user U…` is your Slack member id, from your Slack profile's "Copy member ID".
+  - `zettel slack repository here|DIR` is the repository the workspaces are created in.
+  - `zettel slack bind EMOJI -thread announced|subscribed [-mode MODE] [-one-shot] [-priority p1]` binds an emoji.
     - `announced`: the workspace is an emoji-ack workspace, whose repository's hooks tell the thread that work started and where its pull request is.
     - `subscribed`: the workspace is created subscribed to the thread in MODE and converses there itself.
     - `-one-shot` makes it a one-shot that lands its own work, and `-priority` gives it a priority.
-  - `agent-repld slack unbind EMOJI` removes a binding.
+  - `zettel slack unbind EMOJI` removes a binding.
 - The gns-sockets bindings, set up the same way here:
-  - `agent-repld slack bind agent-ack -thread announced`
-  - `agent-repld slack bind sockets-ack -thread subscribed -mode respond`
-  - `agent-repld slack bind oneshot-ack -thread announced -one-shot`, and `p1-one-shot`, `p2-one-shot` and `p3-one-shot` the same with `-priority p1`, `p2` or `p3`.
+  - `zettel slack bind agent-ack -thread announced`
+  - `zettel slack bind sockets-ack -thread subscribed -mode respond`
+  - `zettel slack bind oneshot-ack -thread announced -one-shot`, and `p1-one-shot`, `p2-one-shot` and `p3-one-shot` the same with `-priority p1`, `p2` or `p3`.
 
 ### The main checkout follows its upstream
 
@@ -365,7 +365,7 @@ A rename changes the workspace's name and nothing else.
   - Escape, or a click outside the box, closes it unchanged.
   - A refused name is explained beside the box, which stays open.
   - Rows in Recently Deployed and the Backlog don't offer it, because a click there reopens or shows the workspace.
-- **From a shell:** `agent-repld workspace set WS -name NAME`.
+- **From a shell:** `zettel workspace set WS -name NAME`.
 - **The new name shows everywhere at once:**
   - the sidebar;
   - the Emacs tab and its buffers;
@@ -398,7 +398,7 @@ A priority marks a workspace P0.5, P1, P2 or P3, highest first.
 
 - **`SPC j p` sets or clears the current workspace's priority.**
   - The sidebar's row menu offers the same choices under Priority.
-  - From a shell: `agent-repld workspace set WS -priority p1`, and `-priority none` clears it.
+  - From a shell: `zettel workspace set WS -priority p1`, and `-priority none` clears it.
 - **The priority's icon is drawn right before the workspace's name, wherever the name is drawn:**
   - the sidebar's row;
   - the top bar's name line;
@@ -415,14 +415,14 @@ A priority marks a workspace P0.5, P1, P2 or P3, highest first.
     - The prompts you queued before the agent asked for it are sent to the agent at once, in order, without interrupting it, so it answers them before the merge starts.
     - Prompts you send once the merge is running wait for it to end.
     - A one-shot that fails leaves your workspace open, and the agent is told why.
-- **An agent finishes its own workspace (`agent-repld workspace finished here`, through `/agent-repl-merge-queue`) only when your workspace is done once it deploys.**
-  - What finishing does is the repository's own `.agent-repl/lifecycle.yaml`: for agent-repl, the branch lands on master and the runtime rolls out. A repository without the file refuses it (see `/agent-repl-workspaces`).
+- **An agent finishes its own workspace (`zettel workspace finished here`, through `/zettel-merge-queue`) only when your workspace is done once it deploys.**
+  - What finishing does is the repository's own `.zettel/lifecycle.yaml`: for Zettel, the branch lands on master and the runtime rolls out. A repository without the file refuses it (see `/zettel-workspaces`).
   - The workspace is marked a one-shot at once, so its tab and its sidebar row show the one-shot mark (a red-and-white target) while the agent keeps working.
   - When the turn ends, the workspace's branch merges in place, and the workspace finishes once the merge lands.
   - Work left uncommitted when the turn ends fails the merge, and the workspace stays open.
   - `SPC TAB M` and the sidebar's Finish are the same.
   - The main workspace (the repository's own checkout) never one-shots.
-- **A workspace that must stay open while a branch lands asks a landing child to land it (`agent-repld workspace create -source-branch <branch> -one-shot`).**
+- **A workspace that must stay open while a branch lands asks a landing child to land it (`zettel workspace create -source-branch <branch> -one-shot`).**
   - It is for a fix beside the point of what remains, an attempt landed so you can test it on master, or the main workspace landing its subagents' branches.
   - The child is a one-shot workspace cut from the branch's tip when it is created, so what lands is fixed then; commits added to the branch afterwards are not taken.
   - It is an ordinary workspace: it is never hidden, has its own tab and sidebar row, and lands itself by finishing like any one-shot.
@@ -470,7 +470,7 @@ Clicking a link to a file (not a web address) in a prompt or response bubble ope
 - **The daemon decides which file a link means, trying these in order.**
   - An absolute path opens as written.
   - A path with a directory part opens relative to the workspace's worktree.
-  - A bare file name opens from `modules/app/agent-repl/` in the worktree, then from the worktree's git root.
+  - A bare file name opens from `modules/app/zettel/` in the worktree, then from the worktree's git root.
   - A `:<line>` suffix (`core.el:42`) lands on that line.
 - **A link that leaves the worktree is refused.**
 - **A bare name whose ending is also a web domain** (`.org`, `.md`, `.sh`, `.py`, `.rs`) is tried as a file first, and opens as a web address when no file matches, with nothing reported.
@@ -478,7 +478,7 @@ Clicking a link to a file (not a web address) in a prompt or response bubble ope
   - The footer shows "unknown file" with the name for a moment, and the status is unchanged.
   - The workspace's agent is asked, after its running turn and never interrupting it, which file it meant.
   - The question quotes the bubble you clicked in, as a reply to a selected bubble does.
-  - The agent is also asked to propose an agent-repl change that avoids such links or teaches the resolver a further fallback.
+  - The agent is also asked to propose an Zettel change that avoids such links or teaches the resolver a further fallback.
 
 ## Pull request links in prompts and responses
 
@@ -486,7 +486,7 @@ A `#<number>` in a prompt or response bubble is drawn as a link to that pull req
 
 - **The link is `github.com/<owner>/<repository>/pull/<number>`.**
   - The repository is the name of the workspace's main checkout's directory.
-  - The owner is that of the account the workspace's directory is routed to: `ChessCom` for the work account, and whatever `AGENT_REPL_GITHUB_OWNERS` names for any other (see Setup).
+  - The owner is that of the account the workspace's directory is routed to: `ChessCom` for the work account, and whatever `ZETTEL_GITHUB_OWNERS` names for any other (see Setup).
   - A workspace whose account has no owner draws `#<number>` as plain text.
 - **A `<repository>#<number>`, such as `gns-server#3617`, links to that repository's pull request under the same owner.**
   - The link is `github.com/<owner>/<repository>/pull/<number>`, with the owner decided as above.
@@ -506,8 +506,8 @@ A `#<number>` in a prompt or response bubble is drawn as a link to that pull req
 A `#<channel-name>` in a prompt or response bubble, such as `#eng-help`, is drawn as a link to that Slack channel, when it is one of your channels.
 
 - **Clicking the link opens the channel in the Slack desktop app.**
-  - The link is the channel's permalink, `https://<subdomain>.slack.com/archives/<channel-id>`, which opens in the app as every Slack link does (see `AGENT_REPL_SLACK_TEAMS` in Setup).
-- **Channels are linked only when `AGENT_REPL_SLACK_TEAMS` names exactly one Slack team.**
+  - The link is the channel's permalink, `https://<subdomain>.slack.com/archives/<channel-id>`, which opens in the app as every Slack link does (see `ZETTEL_SLACK_TEAMS` in Setup).
+- **Channels are linked only when `ZETTEL_SLACK_TEAMS` names exactly one Slack team.**
   - Your channel list does not say which Slack team it is on, so that one team's subdomain is used.
   - With none or several named, channels stay plain text.
 - **A name that is not one of your channels stays plain text.**
@@ -705,9 +705,9 @@ Every card in the feed has a question-mark icon: responses, tool cards, merge bu
 - **Clicking the question mark sets your draft aside.** Whatever the input window held is saved to its history, so the up arrow brings it back, and the input window is cleared and takes the keyboard.
 - **The pressed question mark is tinted in the orange a response tree's citations wear** while the question stands. Only one card's question mark is pressed at a time: clicking another card's moves the question there.
 - **Clicking the pressed question mark again withdraws the question.** The draft it set aside comes back into the input window, and anything you had typed since is saved to history.
-- **Sending hands the question to a backlogged intake workspace.** agent-repl creates it for the question in its own repository, with a fresh context, and hands it the card, quoted, then your words.
+- **Sending hands the question to a backlogged intake workspace.** Zettel creates it for the question in its own repository, with a fresh context, and hands it the card, quoted, then your words.
   - A response or a prompt is quoted as its text.
-  - Every other card is quoted as the data agent-repl drew it from, in JSON.
+  - Every other card is quoted as the data Zettel drew it from, in JSON.
   - The intake workspace first acknowledges this workspace with a message, which is the first thing you see.
   - A question is answered in a second message to this workspace.
   - A request for a change becomes a one-shot workspace, a child of this one, which lands the change, and the message names it.
@@ -792,7 +792,7 @@ The input window underlines misspelled words as you type.
 
 - Misspellings are checked against SCOWL's size-80 American English dictionary.
   - It is the largest size SCOWL recommends for spellchecking.
-  - The installer downloads it into `~/.cache/agent-repl/dictionaries`, and `hunspell` checks against it.
+  - The installer downloads it into `~/.cache/zettel/dictionaries`, and `hunspell` checks against it.
 - To fix a misspelling, put point on it and press `z=` in normal state.
   - `C-.` also corrects the word at point.
   - `]s` and `[s` jump to the next and the previous misspelling.
@@ -801,22 +801,22 @@ The input window underlines misspelled words as you type.
 - Text that is not prose is never checked.
   - That covers fenced code blocks, inline `code` spans, paths, URLs, slash commands, identifiers and email addresses.
 - Pasted text, recalled history and restored input are checked as soon as they arrive.
-- Setting `agent-repl-input-spellcheck` to `nil` turns spellchecking off for input windows opened after the change.
+- Setting `zettel-workspace-input-spellcheck` to `nil` turns spellchecking off for input windows opened after the change.
 - If `hunspell` or the dictionary is missing, the input window is not spellchecked.
-  - The agent-repl log names what is missing, once.
+  - The Zettel log names what is missing, once.
   - `bash .claude/install.sh` installs both.
 
 ## Completing workspace names in the input window
 
 - A word you type in the input window completes to the name of any open workspace that has a part starting with that word.
   - A name's parts are split at `-`, `_` and `.`.
-  - Typing `agent-repl-ski`, `skill` or `repl-ski` offers `agent-repl-skill-migration` while that workspace is open.
+  - Typing `zettel-workspace-ski`, `skill` or `repl-ski` offers `zettel-workspace-skill-migration` while that workspace is open.
   - Finished workspaces are never offered.
 - A word matches only from the start of a part, so ordinary prose doesn't offer workspaces.
-  - `on` never offers `agent-repl-skill-migration`.
+  - `on` never offers `zettel-workspace-skill-migration`.
 - A word that begins with `/` completes against slash commands instead.
-  - A slash command matches anywhere in its name, so `/workspaces` offers `/agent-repl-workspaces`.
-  - Failing that, it matches the typed letters in order, so `/arinst` offers `/agent-repl-install`.
+  - A slash command matches anywhere in its name, so `/workspaces` offers `/zettel-workspaces`.
+  - Failing that, it matches the typed letters in order, so `/arinst` offers `/zettel-install`.
 - Workspace names and slash commands are offered in the same order.
   - First come the ones you have completed before in any input window, the most recent first.
     - Emacs remembers these until it exits.
@@ -836,13 +836,13 @@ The input window underlines misspelled words as you type.
 - A `#` word naming one of your channels is drawn purple, as a known slash command is.
 - The daemon reads the list the first time you type `#`, and again once it is an hour old.
   - The first read takes about 15 seconds, so the first `#` after the daemon starts may offer nothing.
-  - If the read fails (an expired GNS login, say), the agent-repl log says why, and the next `#` tries again.
+  - If the read fails (an expired GNS login, say), the Zettel log says why, and the next `#` tries again.
 
-## A one-shot in agent-repl
+## A one-shot in Zettel
 
-`SPC TAB o` makes a one-shot in agent-repl's own repository, whichever workspace you press it in.
+`SPC TAB o` makes a one-shot in Zettel's own repository, whichever workspace you press it in.
 
-- The repository is the one agent-repl's source lives in, by its main checkout.
+- The repository is the one Zettel's source lives in, by its main checkout.
   - It must be on the roster. If it is not, the command says so. Add it with `SPC TAB p`.
 - It asks for the commission alone, and the daemon names the workspace.
   - `SPC TAB C-o` asks for the model too.
@@ -852,8 +852,8 @@ The input window underlines misspelled words as you type.
   - Only one-shots you start with `SPC TAB o`, `SPC TAB M-o` or `SPC TAB O` join it, never a one-shot a workspace's agent creates.
   - It is drawn inside a thin grey ring, around its header and its workspaces, at the bottom of its repository.
   - Its name is led by the one-shot mark, the same target a working one-shot's row shows in place of its dot.
-- What happens when the work is done is the repository's own deploy, in `.agent-repl/lifecycle.yaml` at its main checkout.
-  - agent-repl's deploy tests the branch, lands it on master one deploy at a time, and rolls out what landed.
+- What happens when the work is done is the repository's own deploy, in `.zettel/lifecycle.yaml` at its main checkout.
+  - Zettel's deploy tests the branch, lands it on master one deploy at a time, and rolls out what landed.
 
 ## A one-shot that fixes the current workspace
 
@@ -888,7 +888,7 @@ The input window underlines misspelled words as you type.
 
 - The repository is always `$MULTI_REPO_ROOT/explanation-engine` (see Setup).
   - It must be on the roster. If it is not, the command says so. Add it with `SPC TAB p`.
-- What happens when the work is done is explanation-engine's own deploy, in `.agent-repl/lifecycle.yaml` at its main checkout.
+- What happens when the work is done is explanation-engine's own deploy, in `.zettel/lifecycle.yaml` at its main checkout.
   - Its deploy hook is a prompt to the one-shot: open a pull request, and wait for it to merge on GitHub.
   - Its post-deploy hook then updates the main checkout.
 - explanation-engine's deploys run their pre-deploy and deploy stages concurrently.
@@ -918,13 +918,13 @@ No way of creating a workspace switches you to it.
 
 - This covers `SPC TAB n`, `SPC TAB N`, the forks (`SPC TAB c`, `SPC TAB C`, `SPC TAB f`, `SPC TAB F`) and `SPC TAB o`.
   - The new workspace's tab appears on the bar, and you switch to it when you want.
-- Nothing agent-repl does on its own takes you out of a minibuffer prompt.
+- Nothing Zettel does on its own takes you out of a minibuffer prompt.
   - While you type, a workspace's panels being built, a switch made from the sidebar or by an agent, and the landing on a registered or reopened workspace all wait.
   - They happen as soon as the prompt closes.
 
 ## Every project has its main-worktree workspace
 
-A project agent-repl knows always has a workspace for its main worktree.
+A project Zettel knows always has a workspace for its main worktree.
 
 - Adding a project by any means registers its main worktree as a workspace.
   - This covers `SPC TAB p` on any of the project's worktrees, `SPC j .`, the sidebar's new-project "+" and its "Add existing" button, and creating a workspace in it.
@@ -939,11 +939,11 @@ A project agent-repl knows always has a workspace for its main worktree.
 
 ## Forgetting a project
 
-`agent-repld repository forget` makes agent-repl stop knowing a project.
+`zettel repository forget` makes Zettel stop knowing a project.
 
-- `agent-repld repository forget PATH` forgets the project PATH is inside.
+- `zettel repository forget PATH` forgets the project PATH is inside.
   - `here` names the current directory.
-- `agent-repld repository forget -under DIR` forgets every project under DIR.
+- `zettel repository forget -under DIR` forgets every project under DIR.
 - Every session of the project's workspaces is stopped first, open workspaces included.
 - Then the project and all its workspaces' records are deleted, not hidden.
   - That includes their links, summaries, held prompts, subscriptions and sidebar subsections.
@@ -951,7 +951,7 @@ A project agent-repl knows always has a workspace for its main worktree.
 - No file is touched.
   - The repository, its worktrees and its branches stay on disk exactly as they were.
 - The sidebar, the switcher and the footer drop the project's rows as soon as the forget is done.
-- A project with a merge running or waiting in agent-repl's merge queue is refused.
+- A project with a merge running or waiting in Zettel's merge queue is refused.
   - Take the merge off the queue first.
   - With `-under`, a refusal for any project forgets none of them.
 
@@ -964,7 +964,7 @@ A workspace that fails to be created is reported in two places.
   - It is opened first if it was closed.
   - The request names what the create asked for and the failure, and asks the agent to analyze it without changing anything until you answer.
   - It waits behind a turn the main worktree is already running, and never interrupts it.
-- This holds however the workspace was asked for: an Emacs key, an agent's `agent-repld workspace create` (`/agent-repl-workspaces`), or a support workspace.
+- This holds however the workspace was asked for: an Emacs key, an agent's `zettel workspace create` (`/zettel-workspaces`), or a support workspace.
 - Nothing is reported for a create handed to a new daemon during a restart.
 - The request's wording is `prompts/workspace-create-failed.md`.
 - A name you type for a workspace (`SPC TAB N`, `SPC TAB C`, `SPC TAB F`) is checked before anything is built.
@@ -1170,7 +1170,7 @@ The top bar's phone chip, on the left after the account and just left of the wif
   - Inside a repository, the tabs follow the sidebar top to bottom: a subsection's workspaces take their tabs where the subsection stands.
   - A child always sits right after its parent.
   - So a workspace dragged into an empty subsection at the bottom of its repository becomes that repository's last tab.
-- **`M-x agent-repl-workspace-swap` then a digit swaps the current workspace with that tab's workspace.** It has no key.
+- **`M-x zettel-workspace-workspace-swap` then a digit swaps the current workspace with that tab's workspace.** It has no key.
   - `0` names the tenth tab, and only drawn tabs count.
   - The two exchange places and every other tab stays put.
   - The tab must belong to a workspace of the same repository.
@@ -1179,9 +1179,9 @@ The top bar's phone chip, on the left after the account and just left of the wif
   - The tab must belong to another workspace of the same repository, or to another child of the same parent.
   - Moving onto a tab in a subsection also files the workspace into that subsection.
 
-## The agent-repl version
+## The Zettel version
 
-- **The top right of the sidebar's header shows the running agent-repl version, in small grey text.**
+- **The top right of the sidebar's header shows the running Zettel version, in small grey text.**
   - It is the version the daemon deploys from, and it updates after each deploy.
   - Between two landings it shows the last landing's version.
   - It is absent until the daemon has read the version, or while it cannot.
@@ -1216,8 +1216,8 @@ The top bar's phone chip, on the left after the account and just left of the wif
 - **`SPC p p` lists the workspaces you are working with now.**
   - Every open workspace, and every backlogged one.
   - The 25 most recently merged.
-  - The 25 you most recently closed or killed yourself; one closed by an agent, a merge or agent-repl is not listed.
-- **`SPC p P` lists every workspace agent-repl knows, however old.**
+  - The 25 you most recently closed or killed yourself; one closed by an agent, a merge or Zettel is not listed.
+- **`SPC p P` lists every workspace Zettel knows, however old.**
 - **Both list the most recently updated workspace first.**
   - A turn finishing, opening, closing or killing a workspace, or a change of its status, brings it to the top.
   - Only switching to a workspace does not move it.
@@ -1331,7 +1331,7 @@ The footer's `disconnected` status has three vendor substatuses for a Claude SDK
     - Once the gate is gone, the held prompts are sent in order, however it went.
     - "pay and resume" and "compact first" send them once the session is back.
     - "clear context" discards them instead, so clearing spends nothing at all.
-  - The first prompt of a workspace an agent created does not wait for you: agent-repl compacts its context with Haiku and sends it.
+  - The first prompt of a workspace an agent created does not wait for you: Zettel compacts its context with Haiku and sends it.
 - **Switching to a workspace at its cold gate does not load its feed.**
   - The gate stands at the bottom as always, and a subtle "load conversation" button stands where the feed would be.
   - Clicking the button loads the feed.
@@ -1385,22 +1385,22 @@ The footer's `disconnected` status has three vendor substatuses for a Claude SDK
 An event that is not a message is drawn in the feed as an **outcome marker**: a small pill, placed where the event happened. A turn's ending sits after that turn's last output.
 
 - **What a marker says:**
-  - A glyph, a short label, and sometimes a detail: `◼ interrupted`, `◆ vendor error · rate limited`, `✕ agent-repl · process died`.
-  - The glyph and the thin left edge carry the color: grey for your own acts and hooks, turquoise when the vendor ended or refused the work, blue when agent-repl's own machinery died.
+  - A glyph, a short label, and sometimes a detail: `◼ interrupted`, `◆ vendor error · rate limited`, `✕ zettel · process died`.
+  - The glyph and the thin left edge carry the color: grey for your own acts and hooks, turquoise when the vendor ended or refused the work, blue when Zettel's own machinery died.
   - The same marker stands for an interrupted turn, a Stop hook that ended the run, a permission you denied, a plan episode that broke, and a compaction that failed.
   - A failed compaction is shown only by its marker; the footer draws no line for it.
 - **Opening a fault marker:**
   - Click a turquoise or blue marker (it draws a `›` chevron) to open its details in place; click it again to close them.
   - A grey marker has no chevron and does not open.
   - A vendor fault shows when it happened, the vendor's error type and message, the retries the vendor made, a countdown to its stated wait, and the model and account the turn ran on, each only when known.
-  - An agent-repl fault shows when it happened, what died (the query or the agent process), what the query threw, and whether the session started again afterwards.
+  - An Zettel fault shows when it happened, what died (the query or the agent process), what the query threw, and whether the session started again afterwards.
 - **Its actions:**
   - **sign in** appears when the vendor rejected the credential or the organization; it opens the same login flow as the topbar's account cell.
   - **resend this prompt** appears when the turn produced nothing; it sends the same prompt again as a new turn.
   - A refused resend says why beside the button.
-- **The workspace status carries the fault too.** Until the next turn starts, the footer reads `vendor fault · vendor error` (or the account block's own step) or `agent repl fault · turn died`, with the cause on its activity line, and the sidebar dot and the tab take the same color. The composer stays open, so the next prompt is what clears it.
+- **The workspace status carries the fault too.** Until the next turn starts, the footer reads `vendor fault · vendor error` (or the account block's own step) or `Zettel fault · turn died`, with the cause on its activity line, and the sidebar dot and the tab take the same color. The composer stays open, so the next prompt is what clears it.
   - A turn whose request never reached the API (a dropped connection, an unresolved host) is marked `◆ connection failed · unreachable`, and its line reads, for example, `the connection to the API failed (ECONNRESET)`. It is not a vendor fault: the footer reads `network fault` while the API cannot be reached, and clears the moment it answers.
-  - When the vendor reports `No response from API`, agent-repl checks whether the API can be reached at all: if it cannot, the footer reads `network fault`; if it can, the vendor is slow and the footer stays on the vendor's retry.
+  - When the vendor reports `No response from API`, Zettel checks whether the API can be reached at all: if it cannot, the footer reads `network fault`; if it can, the vendor is slow and the footer stays on the vendor's retry.
   - While a turn runs and no tool call is running, the footer reads `working · waiting` instead of `working · thinking` whenever the turn waits on the vendor's API:
     - From the moment the prompt is sent until the API's servers start answering it.
     - Again after each round of tool calls, until the API starts answering the request that carries their results.
@@ -1409,9 +1409,9 @@ An event that is not a message is drawn in the feed as an **outcome marker**: a 
   - While the footer reads `working · submitting` or `working · waiting`, the footer, the sidebar dot and the tab are blue; they turn red once the vendor answers.
   - A wait of 45 seconds or more also inks the sidebar dot blue, since the session may have lost the vendor.
 - **A turn the vendor failed is retried for you:**
-  - When a turn ends on an API failure that waiting can cure (an overload, the API's own error, a lost connection), agent-repl asks the agent to continue every 30 seconds, for up to 2 hours from the first failure. The vendor makes no retries of its own.
+  - When a turn ends on an API failure that waiting can cure (an overload, the API's own error, a lost connection), Zettel asks the agent to continue every 30 seconds, for up to 2 hours from the first failure. The vendor makes no retries of its own.
   - When your session or weekly usage allowance is exhausted, it waits instead until that allowance resets, as the footer's usage figures report it, and then asks the agent to continue. If the vendor still refuses, it asks again every 30 seconds for 30 minutes.
-  - While a retry is due, the footer reads `vendor fault · api retrying` (or the usage limit's own step) and its activity line counts down: `attempt 2 · next try in 24s`. The countdown holds at `0s`; it never counts up. The moment agent-repl makes the retry, the line reads `attempt 2 · retrying now` until the retried turn opens.
+  - While a retry is due, the footer reads `vendor fault · api retrying` (or the usage limit's own step) and its activity line counts down: `attempt 2 · next try in 24s`. The countdown holds at `0s`; it never counts up. The moment Zettel makes the retry, the line reads `attempt 2 · retrying now` until the retried turn opens.
   - A retry waiting on a network outage is made the moment the API is reachable again, without waiting out the countdown.
   - Press `RET` in the composer to retry now instead of waiting for the countdown:
     - With the composer empty, the retry is made at once, and nothing is sent as content.
@@ -1421,7 +1421,7 @@ An event that is not a message is drawn in the feed as an **outcome marker**: a 
 
 ## The editor popup
 
-Every file or directory agent-repl shows you opens in **the editor popup**.
+Every file or directory Zettel shows you opens in **the editor popup**.
 
 - **What it looks like:**
   - A popup on the right side of the frame, 40% of its width, with focus in it.
@@ -1435,12 +1435,12 @@ Every file or directory agent-repl shows you opens in **the editor popup**.
 - **How a feed link finds its file:**
   1. An absolute path opens as it is.
   2. A relative path is taken from the worktree root.
-  3. A bare name is looked for in `<worktree>/modules/app/agent-repl/<name>`, then in `<git root>/<name>`.
+  3. A bare name is looked for in `<worktree>/modules/app/zettel/<name>`, then in `<git root>/<name>`.
   4. If none exists, the footer briefly says "unknown file" with the name, and the agent is sent a follow-up question about which file you meant.
 
 ## Chat threads
 
-A **chat thread** is a chat, in the style of claude.ai, whose questions and answers are kept in learn, agent-repl's knowledge graph.
+A **chat thread** is a chat, in the style of claude.ai, whose questions and answers are kept in learn, Zettel's knowledge graph.
 
 - **Starting one:** `SPC TAB t` asks for your first question in the minibuffer.
   - The daemon names the thread after the question, starts its session, asks it, and opens the thread.
@@ -1465,5 +1465,5 @@ A **chat thread** is a chat, in the style of claude.ai, whose questions and answ
   - Below each answer, the branch you have seen least is shown first, and it stays put while you read the answer above it.
 - **Where it lives:**
   - Each thread has a directory in `~/zettel/threads/`.
-  - The graph is `~/zettel/learn.db`, kept by the `com.agentrepl.learn` service.
+  - The graph is `~/zettel/learn.db`, kept by the `com.zettel.learn` service.
   - A chat runs with no tools: it answers from what the model knows and from the conversation.

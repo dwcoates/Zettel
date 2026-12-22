@@ -4,7 +4,7 @@
 #
 # Each fixture is a throwaway repository with a branch checked out in a linked
 # worktree, either rebased onto master's head or left behind it. The full
-# suite is a stub `agent-repld` on PATH that records how it was run and exits
+# suite is a stub `zettel` on PATH that records how it was run and exits
 # as the case asks.
 #
 # NO REAL GIT (owner rule: no test of any form runs real git). The fixtures are
@@ -15,7 +15,7 @@
 # no caller for them.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 # shellcheck source=/dev/null
@@ -29,14 +29,14 @@ SCRIPT="$THIS_DIR/land-direct.sh"
 # shellcheck source=lib-harness-report.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
 
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/agent-repl-land-direct-test.XXXXXX")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-land-direct-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-# The only `git` and `agent-repld` any fixture or the script can reach.
+# The only `git` and `zettel` any fixture or the script can reach.
 FAKE_BIN="$TMP/bin"
 mkdir -p "$FAKE_BIN"
 "$THIS_DIR/fake-git.sh" --install "$FAKE_BIN/git"
-cat >"$FAKE_BIN/agent-repld" <<'EOF'
+cat >"$FAKE_BIN/zettel" <<'EOF'
 #!/usr/bin/env bash
 # The stub full suite: records its working directory and arguments, moves the
 # branch when asked, and exits FAKE_SUITE_RC.
@@ -50,7 +50,7 @@ if [ -n "${FAKE_SUITE_MOVES:-}" ]; then
 fi
 exit "${FAKE_SUITE_RC:-0}"
 EOF
-chmod +x "$FAKE_BIN/agent-repld"
+chmod +x "$FAKE_BIN/zettel"
 export PATH="$FAKE_BIN:$PATH"
 [ "$(command -v git)" = "$FAKE_BIN/git" ] || { echo "test-land-direct.sh: the fake git is not the git on PATH; refusing to run real git" >&2; exit 2; }
 
@@ -69,8 +69,8 @@ mkrepo() {
   # PHYS is REPO as git's worktree list names it: its physical path.
   PHYS="$(cd "$REPO" && pwd -P)"
   git -C "$REPO" worktree add -q -b stale "$REPO/stale-wt"
-  mkdir -p "$REPO/.agent-repl"
-  printf 'pre_deploy:\n  local_merge:\n    version_tag: {}\n' >"$REPO/.agent-repl/lifecycle.yaml"
+  mkdir -p "$REPO/.zettel"
+  printf 'pre_deploy:\n  local_merge:\n    version_tag: {}\n' >"$REPO/.zettel/lifecycle.yaml"
   (cd "$REPO" && git add -A && git commit -qm three)
   THIRD="$(git -C "$REPO" rev-parse HEAD)"
   git -C "$REPO" worktree add -q -b fresh "$REPO/fresh-wt"
@@ -211,9 +211,9 @@ test_the_script_reads_the_version_from_the_lifecycle_config() {
   mkrepo
   land "$REPO" none "a line" fresh
   if [ "$RUN_RC" -eq 3 ] && grep_in "$RUN_OUT" -qF "the lifecycle config of $PHYS versions every landing on main" && [ -z "$(suite_calls)" ]; then
-    pass "land-direct.sh reads whether main is versioned from .agent-repl/lifecycle.yaml"
+    pass "land-direct.sh reads whether main is versioned from .zettel/lifecycle.yaml"
   else
-    fail "land-direct.sh reads whether main is versioned from .agent-repl/lifecycle.yaml" "exit=$RUN_RC" "$RUN_OUT"
+    fail "land-direct.sh reads whether main is versioned from .zettel/lifecycle.yaml" "exit=$RUN_RC" "$RUN_OUT"
   fi
 }
 
@@ -408,7 +408,7 @@ test_a_landing_the_daemon_did_not_record_is_answered_with_its_command() {
   export FAKE_RECORD_RC=1
   record fresh
   if [ "$RUN_RC" -eq "$LAND_RECORD_UNRECORDED" ] && grep_in "$RUN_OUT" -qF "fresh landed as $THIRD, but the daemon did not record the landing" &&
-    grep_in "$RUN_OUT" -qF "agent-repld merge-queue record-landing -repository $REPO -branch fresh -head $THIRD"; then
+    grep_in "$RUN_OUT" -qF "zettel merge-queue record-landing -repository $REPO -branch fresh -head $THIRD"; then
     pass "a landing the daemon did not record answers 5, naming the head and the command that records it"
   else
     fail "a landing the daemon did not record answers 5, naming the head and the command that records it" "exit=$RUN_RC" "$RUN_OUT"

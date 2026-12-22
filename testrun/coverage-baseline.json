@@ -2,37 +2,37 @@
   "Commit": "9e2f7e48747bf2097391bf451e5cfcaf263984f2",
   "Measured": "2026-10-15T05:52:25Z",
   "Systems": {
-    "agent-repld": {
+    "zettel": {
       "Percent": 87.85222732632839,
       "Statements": 56817,
       "Floor": 82.85222732632839,
       "Tiers": "go: unit, integration and e2e, spawned systems included"
     },
-    "agentrepl/logging": {
+    "zettel/logging": {
       "Percent": 80.67484662576688,
       "Statements": 326,
       "Floor": 75.67484662576688,
       "Tiers": "go: unit, integration and e2e, spawned systems included"
     },
-    "agentrepl/protohelpers": {
+    "zettel/protohelpers": {
       "Percent": 100,
       "Statements": 76,
       "Floor": 95,
       "Tiers": "go: unit, integration and e2e, spawned systems included"
     },
-    "agentrepl/shim-claude-sidecar": {
+    "zettel/shim-claude-sidecar": {
       "Percent": 93.0909090909091,
       "Statements": 5775,
       "Floor": 88.0909090909091,
       "Tiers": "go: unit, integration and e2e, spawned systems included"
     },
-    "agentrepl/shim-lock": {
+    "zettel/shim-lock": {
       "Percent": 90,
       "Statements": 50,
       "Floor": 85,
       "Tiers": "go: unit, integration and e2e, spawned systems included"
     },
-    "agentrepl/shim-store": {
+    "zettel/shim-store": {
       "Percent": 90.26864035087719,
       "Statements": 3648,
       "Floor": 85.26864035087719,

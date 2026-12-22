@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"slices"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/nameprefix"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ctxend"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/nameprefix"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/wsm"
 )
 
 // Select records the user's switch to a workspace, and it is idempotent —
@@ -249,7 +249,7 @@ func (v *verbs) FollowStoredSelection(ctx context.Context) error {
 type Interaction string
 
 // The interactions a workspace's interaction is recorded for: the three an
-// editor or a page reports (agentrepl.v1.UserInteraction), and the link a
+// editor or a page reports (zettel.v1.UserInteraction), and the link a
 // reader followed in its page, which the daemon receives itself.
 const (
 	InteractionFeedScrolled  Interaction = "feed_scrolled"

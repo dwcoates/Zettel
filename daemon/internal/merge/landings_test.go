@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/semver"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/semver"
+	"zettel/internal/wsm"
 )
 
 // directHead is the main branch's head a direct landing reports.

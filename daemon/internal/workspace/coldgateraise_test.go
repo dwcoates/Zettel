@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 func TestColdGateRaiseAnsweredAutomatically(t *testing.T) {

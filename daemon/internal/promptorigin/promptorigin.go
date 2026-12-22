@@ -13,7 +13,7 @@ import (
 	"errors"
 	"fmt"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // Named answers the origin spelled as conversation.v1.PromptOrigin names it,
@@ -30,7 +30,7 @@ var ErrSenderMismatch = errors.New("a prompt names its sender exactly when its o
 // CheckSender answers ErrSenderMismatch, wrapped with ORIGIN, when whether a
 // prompt NAMED its sender disagrees with ORIGIN: a prompt of origin
 // PROMPT_ORIGIN_AGENT_SENT names the workspace whose agent sent it
-// (agentrepl.v1.SubmitPromptRequest.sent_by), and no other prompt names one.
+// (zettel.v1.SubmitPromptRequest.sent_by), and no other prompt names one.
 func CheckSender(origin conversationv1.PromptOrigin, named bool) error {
 	if (origin == conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT) != named {
 		return fmt.Errorf("%w (origin %s, sender named: %t)", ErrSenderMismatch, origin, named)
@@ -84,7 +84,7 @@ func DaemonNoticeNamed(origin string) bool {
 // DeliveredOnArrival reports whether a prompt of ORIGIN is delivered the
 // moment it arrives and is never held (owner ruling, 2026-11-21): every
 // daemon notice to an agent, and every prompt one workspace's agent sent
-// another (`agent-repld workspace prompt`). Into an idle session it starts a
+// another (`zettel workspace prompt`). Into an idle session it starts a
 // turn; into a running turn it joins after the turn's current tool call. One
 // that genuinely cannot go yet waits under a NAMED wait the event it waits on
 // ends (wsm.ArrivalWait), never as a held prompt.

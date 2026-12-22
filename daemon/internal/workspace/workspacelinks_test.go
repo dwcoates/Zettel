@@ -9,16 +9,16 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/headless"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/topbar"
-	"agent-repld/internal/textline"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/headless"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/topbar"
+	"zettel/internal/textline"
+	"zettel/internal/wsm"
 )
 
 var (
@@ -358,44 +358,44 @@ func TestShownLinksCarriesWhetherEachIsSubscribed(t *testing.T) {
 
 func TestLinksView(t *testing.T) {
 	unshown := wsm.WorkspaceLink{URL: "https://example.com/old", Label: "An older draft"}
-	shownArm := &agentreplv1.WorkspaceLinkPlacement{Placement: &agentreplv1.WorkspaceLinkPlacement_Shown{Shown: &agentreplv1.WorkspaceLinkPlacementShown{}}}
-	unshownArm := &agentreplv1.WorkspaceLinkPlacement{Placement: &agentreplv1.WorkspaceLinkPlacement_Unshown{Unshown: &agentreplv1.WorkspaceLinkPlacementUnshown{}}}
-	referenceArm := &agentreplv1.WorkspaceLinkOwnership{Ownership: &agentreplv1.WorkspaceLinkOwnership_Reference{Reference: &agentreplv1.WorkspaceLinkReference{}}}
+	shownArm := &zettelv1.WorkspaceLinkPlacement{Placement: &zettelv1.WorkspaceLinkPlacement_Shown{Shown: &zettelv1.WorkspaceLinkPlacementShown{}}}
+	unshownArm := &zettelv1.WorkspaceLinkPlacement{Placement: &zettelv1.WorkspaceLinkPlacement_Unshown{Unshown: &zettelv1.WorkspaceLinkPlacementUnshown{}}}
+	referenceArm := &zettelv1.WorkspaceLinkOwnership{Ownership: &zettelv1.WorkspaceLinkOwnership_Reference{Reference: &zettelv1.WorkspaceLinkReference{}}}
 	// An owned link carries how the daemon follows it: this pull request is
 	// owned and holds no subscription.
-	ownedArm := &agentreplv1.WorkspaceLinkOwnership{Ownership: &agentreplv1.WorkspaceLinkOwnership_Owned{Owned: &agentreplv1.WorkspaceLinkOwned{
-		Follow: &agentreplv1.WorkspaceLinkOwnedFollow{Standing: &agentreplv1.WorkspaceLinkOwnedFollow_Unsubscribed{Unsubscribed: &agentreplv1.WorkspaceLinkOwnedFollowUnsubscribed{}}}}}}
+	ownedArm := &zettelv1.WorkspaceLinkOwnership{Ownership: &zettelv1.WorkspaceLinkOwnership_Owned{Owned: &zettelv1.WorkspaceLinkOwned{
+		Follow: &zettelv1.WorkspaceLinkOwnedFollow{Standing: &zettelv1.WorkspaceLinkOwnedFollow_Unsubscribed{Unsubscribed: &zettelv1.WorkspaceLinkOwnedFollowUnsubscribed{}}}}}}
 	pull := wsm.WorkspaceLink{URL: "https://github.com/a/b/pull/7", Label: "The fix itself", Shown: true, Owned: true,
 		PullRequest: &wsm.PullRequestKey{Owner: "a", Repo: "b", Number: 7}}
 	five := []wsm.WorkspaceLink{docLink, docLink, docLink, docLink, docLink}
 	tests := []struct {
 		name  string
 		links []wsm.WorkspaceLink
-		want  *agentreplv1.WorkspaceLinks
+		want  *zettelv1.WorkspaceLinks
 	}{
 		{name: "no links leave the whole menu free", links: nil,
-			want: &agentreplv1.WorkspaceLinks{Links: []*agentreplv1.WorkspaceLink{},
-				Menu: &agentreplv1.WorkspaceLinksMenu{Standing: &agentreplv1.WorkspaceLinksMenu_Room{Room: &agentreplv1.WorkspaceLinksMenuRoom{Free: 5}}}}},
+			want: &zettelv1.WorkspaceLinks{Links: []*zettelv1.WorkspaceLink{},
+				Menu: &zettelv1.WorkspaceLinksMenu{Standing: &zettelv1.WorkspaceLinksMenu_Room{Room: &zettelv1.WorkspaceLinksMenuRoom{Free: 5}}}}},
 		{name: "each link carries its placement, and room counts only the shown", links: []wsm.WorkspaceLink{docLink, unshown},
-			want: &agentreplv1.WorkspaceLinks{Links: []*agentreplv1.WorkspaceLink{
+			want: &zettelv1.WorkspaceLinks{Links: []*zettelv1.WorkspaceLink{
 				{Url: docLink.URL, Label: docLink.Label, Placement: shownArm, Ownership: referenceArm},
 				{Url: unshown.URL, Label: unshown.Label, Placement: unshownArm, Ownership: referenceArm}},
-				Menu: &agentreplv1.WorkspaceLinksMenu{Standing: &agentreplv1.WorkspaceLinksMenu_Room{Room: &agentreplv1.WorkspaceLinksMenuRoom{Free: 4}}}}},
+				Menu: &zettelv1.WorkspaceLinksMenu{Standing: &zettelv1.WorkspaceLinksMenu_Room{Room: &zettelv1.WorkspaceLinksMenuRoom{Free: 4}}}}},
 		{name: "five shown links fill the menu", links: five,
-			want: func() *agentreplv1.WorkspaceLinks {
+			want: func() *zettelv1.WorkspaceLinks {
 				out := LinksView(five[:4], LinkFollows{})
-				out.Links = append(out.Links, &agentreplv1.WorkspaceLink{Url: docLink.URL, Label: docLink.Label, Placement: shownArm, Ownership: referenceArm})
-				out.Menu = &agentreplv1.WorkspaceLinksMenu{Standing: &agentreplv1.WorkspaceLinksMenu_Full{Full: &agentreplv1.WorkspaceLinksMenuFull{Limit: 5}}}
+				out.Links = append(out.Links, &zettelv1.WorkspaceLink{Url: docLink.URL, Label: docLink.Label, Placement: shownArm, Ownership: referenceArm})
+				out.Menu = &zettelv1.WorkspaceLinksMenu{Standing: &zettelv1.WorkspaceLinksMenu_Full{Full: &zettelv1.WorkspaceLinksMenuFull{Limit: 5}}}
 				return out
 			}()},
 		{name: "an owned link carries the owned arm", links: []wsm.WorkspaceLink{pull},
-			want: &agentreplv1.WorkspaceLinks{Links: []*agentreplv1.WorkspaceLink{
+			want: &zettelv1.WorkspaceLinks{Links: []*zettelv1.WorkspaceLink{
 				{Url: pull.URL, Label: pull.Label, Placement: shownArm, Ownership: ownedArm}},
-				Menu: &agentreplv1.WorkspaceLinksMenu{Standing: &agentreplv1.WorkspaceLinksMenu_Room{Room: &agentreplv1.WorkspaceLinksMenuRoom{Free: 4}}}}},
+				Menu: &zettelv1.WorkspaceLinksMenu{Standing: &zettelv1.WorkspaceLinksMenu_Room{Room: &zettelv1.WorkspaceLinksMenuRoom{Free: 4}}}}},
 		{name: "a full menu counts the unshown", links: append([]wsm.WorkspaceLink{unshown}, five...),
-			want: func() *agentreplv1.WorkspaceLinks {
+			want: func() *zettelv1.WorkspaceLinks {
 				out := LinksView(append([]wsm.WorkspaceLink{unshown}, five...), LinkFollows{})
-				out.Menu = &agentreplv1.WorkspaceLinksMenu{Standing: &agentreplv1.WorkspaceLinksMenu_Full{Full: &agentreplv1.WorkspaceLinksMenuFull{Limit: 5, Unshown: 1}}}
+				out.Menu = &zettelv1.WorkspaceLinksMenu{Standing: &zettelv1.WorkspaceLinksMenu_Full{Full: &zettelv1.WorkspaceLinksMenuFull{Limit: 5, Unshown: 1}}}
 				return out
 			}()},
 	}
@@ -529,7 +529,7 @@ func TestSetLinkFailsLoudlyWhenTheFollowersCannotBeRead(t *testing.T) {
 
 func TestLinksViewSaysHowAnOwnedLinkIsFollowed(t *testing.T) {
 	pr := &wsm.PullRequestKey{Owner: "o", Repo: "r", Number: 1}
-	held := LinkFollows{Subscriptions: map[wsm.PullRequestKey]*agentreplv1.PullRequestSubscription{*pr: {}}}
+	held := LinkFollows{Subscriptions: map[wsm.PullRequestKey]*zettelv1.PullRequestSubscription{*pr: {}}}
 	tests := []struct {
 		name    string
 		link    wsm.WorkspaceLink
@@ -574,7 +574,7 @@ func TestLinkFollowsOfAsksTheWatcherOnlyForALiveOwnedFollow(t *testing.T) {
 		{name: "no owned follow asks nothing", links: []wsm.WorkspaceLink{{URL: "u", PullRequest: pr, Follow: &wsm.LinkFollow{}}}},
 		{name: "an ended owned follow asks nothing", links: []wsm.WorkspaceLink{{URL: "u", Owned: true, PullRequest: pr, Follow: &wsm.LinkFollow{Ended: &wsm.PullRequestEnd{}}}}},
 		{name: "a live owned follow asks", links: []wsm.WorkspaceLink{{URL: "u", Owned: true, PullRequest: pr, Follow: &wsm.LinkFollow{}}}, asked: true,
-			want: LinkFollows{Subscriptions: map[wsm.PullRequestKey]*agentreplv1.PullRequestSubscription{*pr: {}}}},
+			want: LinkFollows{Subscriptions: map[wsm.PullRequestKey]*zettelv1.PullRequestSubscription{*pr: {}}}},
 		{name: "a Watcher that does not answer is unreachable", links: []wsm.WorkspaceLink{{URL: "u", Owned: true, PullRequest: pr, Follow: &wsm.LinkFollow{}}},
 			subsErr: errors.New("watcher down"), asked: true, want: LinkFollows{Unreachable: "watcher down"}},
 	}
@@ -583,7 +583,7 @@ func TestLinkFollowsOfAsksTheWatcherOnlyForALiveOwnedFollow(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
 			f.workspace("w1", t.TempDir())
-			f.follows.subs = map[ids.WorkspaceID]map[wsm.PullRequestKey]*agentreplv1.PullRequestSubscription{"w1": {*pr: {}}}
+			f.follows.subs = map[ids.WorkspaceID]map[wsm.PullRequestKey]*zettelv1.PullRequestSubscription{"w1": {*pr: {}}}
 			f.follows.subsErr = tt.subsErr
 
 			// Act.
@@ -703,10 +703,10 @@ func TestAnOwnedLinkFollowedShowsTheWatchersSubscription(t *testing.T) {
 	// Arrange
 	pr := &wsm.PullRequestKey{Owner: "o", Repo: "r", Number: 1}
 	link := wsm.WorkspaceLink{URL: "u", Owned: true, PullRequest: pr, Follow: &wsm.LinkFollow{}}
-	subscription := &agentreplv1.PullRequestSubscription{}
+	subscription := &zettelv1.PullRequestSubscription{}
 
 	// Act
-	sub := LinksView([]wsm.WorkspaceLink{link}, LinkFollows{Subscriptions: map[wsm.PullRequestKey]*agentreplv1.PullRequestSubscription{*pr: subscription}}).
+	sub := LinksView([]wsm.WorkspaceLink{link}, LinkFollows{Subscriptions: map[wsm.PullRequestKey]*zettelv1.PullRequestSubscription{*pr: subscription}}).
 		GetLinks()[0].GetOwnership().GetOwned().GetFollow().GetFollowing().GetSubscription()
 
 	// Assert

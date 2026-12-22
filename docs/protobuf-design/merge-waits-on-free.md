@@ -50,7 +50,7 @@ now drawn only when the merge STARTS, once the workspace is free.
   arm, glyph `await`. Purple because the daemon holds the workspace exactly as
   during `merging` and `merge_queued`; the glyph alone says it has not started.
 
-## 3. `agentrepl.v1.RestartWorkspaceError.relaunch_failed`
+## 3. `zettel.v1.RestartWorkspaceError.relaunch_failed`
 
 A restart answers its OUTCOME: success once the bounce finished, or
 `relaunch_failed` (tag 6, `detail`) when it did not. The old success meant "the

@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/stallbeat"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/stallbeat"
 )
 
 // StallBeat watches every web document's main-thread stalls for WebKit's
@@ -38,7 +38,7 @@ const webhostStallOperation = "webhost.stall"
 // stall record whose document, moment or duration cannot be read is recorded
 // at ERROR and observed no further: the webhost writes all three on every
 // stall, so any missing is a defect in the record.
-func (s *server) observeWebhostStall(record *agentreplv1.ClientLogRecord) {
+func (s *server) observeWebhostStall(record *zettelv1.ClientLogRecord) {
 	if record.GetOperation() != webhostStallOperation {
 		return
 	}
@@ -59,7 +59,7 @@ const pageStallOperation = "page.stall"
 // page's own process's stall. A record whose moment or duration cannot be
 // read is recorded at ERROR and observed no further: the page writes both on
 // every stall.
-func (s *server) observePageStall(log dlog.Logger, ws ids.WorkspaceID, record *agentreplv1.ClientLogRecord) {
+func (s *server) observePageStall(log dlog.Logger, ws ids.WorkspaceID, record *zettelv1.ClientLogRecord) {
 	if record.GetOperation() != pageStallOperation {
 		return
 	}
@@ -83,7 +83,7 @@ const (
 // observePageCensus hands WS's page census to the stall beat. A census that
 // cannot be read is recorded at ERROR and observed no further: the page
 // writes every field on every census.
-func (s *server) observePageCensus(log dlog.Logger, ws ids.WorkspaceID, record *agentreplv1.ClientLogRecord) {
+func (s *server) observePageCensus(log dlog.Logger, ws ids.WorkspaceID, record *zettelv1.ClientLogRecord) {
 	if record.GetOperation() != pageCensusOperation {
 		return
 	}
@@ -97,7 +97,7 @@ func (s *server) observePageCensus(log dlog.Logger, ws ids.WorkspaceID, record *
 
 // observeWebhostCensus hands a webhost document's census to the stall beat,
 // recording one it cannot read at ERROR.
-func (s *server) observeWebhostCensus(record *agentreplv1.ClientLogRecord) {
+func (s *server) observeWebhostCensus(record *zettelv1.ClientLogRecord) {
 	if record.GetOperation() != webhostCensusOperation {
 		return
 	}
@@ -111,13 +111,13 @@ func (s *server) observeWebhostCensus(record *agentreplv1.ClientLogRecord) {
 
 // unreadableCensus records a census that could not be read on LOG, the
 // census's own workspace's or, for a webhost document, the central one.
-func unreadableCensus(log dlog.Logger, record *agentreplv1.ClientLogRecord, err error) {
+func unreadableCensus(log dlog.Logger, record *zettelv1.ClientLogRecord, err error) {
 	log.Error("daemon.server.census_unreadable", "a document's census could not be read; the stall beat did not see it",
 		dlog.Context{"operation": record.GetOperation(), "cause": err.Error(), "timestamp": record.GetTimestamp()})
 }
 
 // pageCensusOf answers a page census's moment and size.
-func pageCensusOf(record *agentreplv1.ClientLogRecord) (time.Time, stallbeat.Census, error) {
+func pageCensusOf(record *zettelv1.ClientLogRecord) (time.Time, stallbeat.Census, error) {
 	at, err := time.Parse(time.RFC3339Nano, record.GetTimestamp())
 	if err != nil {
 		return time.Time{}, stallbeat.Census{}, fmt.Errorf("timestamp %q: %w", record.GetTimestamp(), err)
@@ -153,7 +153,7 @@ func pageCensusOf(record *agentreplv1.ClientLogRecord) (time.Time, stallbeat.Cen
 }
 
 // webhostCensusOf answers a webhost census's moment, document and size.
-func webhostCensusOf(record *agentreplv1.ClientLogRecord) (time.Time, string, stallbeat.Census, error) {
+func webhostCensusOf(record *zettelv1.ClientLogRecord) (time.Time, string, stallbeat.Census, error) {
 	at, err := time.Parse(time.RFC3339Nano, record.GetTimestamp())
 	if err != nil {
 		return time.Time{}, "", stallbeat.Census{}, fmt.Errorf("timestamp %q: %w", record.GetTimestamp(), err)
@@ -188,7 +188,7 @@ func numberField(fields map[string]any, name string) (int64, error) {
 
 // stallOf answers a webhost stall record's web view document, its moment and
 // its blocked milliseconds.
-func stallOf(record *agentreplv1.ClientLogRecord) (string, time.Time, int64, error) {
+func stallOf(record *zettelv1.ClientLogRecord) (string, time.Time, int64, error) {
 	fields := record.GetContext().AsMap()
 	document, ok := fields["webhost_document"].(string)
 	if !ok || document == "" {
@@ -200,7 +200,7 @@ func stallOf(record *agentreplv1.ClientLogRecord) (string, time.Time, int64, err
 
 // pageStallOf answers a stall record's moment and blocked milliseconds, the
 // two fields every stall record carries, a page's or a webhost document's.
-func pageStallOf(record *agentreplv1.ClientLogRecord) (time.Time, int64, error) {
+func pageStallOf(record *zettelv1.ClientLogRecord) (time.Time, int64, error) {
 	at, err := time.Parse(time.RFC3339Nano, record.GetTimestamp())
 	if err != nil {
 		return time.Time{}, 0, fmt.Errorf("timestamp %q: %w", record.GetTimestamp(), err)

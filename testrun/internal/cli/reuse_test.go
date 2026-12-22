@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/testrun/internal/reuse"
+	"zettel/testrun/internal/reuse"
 )
 
 func TestARunSkipsAReusedSuiteAndSaysSo(t *testing.T) {
@@ -27,7 +27,7 @@ func TestARunSkipsAReusedSuiteAndSaysSo(t *testing.T) {
 		t.Fatalf("ran %d units, want every suite but the reused one", len(h.exec.ran))
 	}
 	for _, want := range []string{
-		"[agent-repl-tests] daemon: reused a green run (inputs ",
+		"[zettel-tests] daemon: reused a green run (inputs ",
 		"reused an earlier green run of every unit, NOT run: daemon (--no-reuse runs them)",
 	} {
 		if !strings.Contains(h.out.String(), want) {

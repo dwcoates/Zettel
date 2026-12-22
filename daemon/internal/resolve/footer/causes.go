@@ -3,10 +3,10 @@ package footer
 import (
 	"time"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
 )
 
 // WHY A FAULT STANDS, in one fixed plain English sentence per cause (owner
@@ -58,7 +58,7 @@ func vendorCause(why *frontendv1.FooterActivityCause, retryAt *time.Time) *front
 // blockedActivity is the cell under a standing vendor or account block. A
 // refusal the last turn ended on words itself (overloaded, malformed); every
 // other block has its kind's cause. The wait the vendor asked for, or
-// agent-repl's own scheduled retry, is counted down when one is known.
+// Zettel's own scheduled retry, is counted down when one is known.
 func (s *wsState) blockedActivity() *frontendv1.FooterStatusVendorFaultActivity {
 	why := blockCauses[s.blocked.kind]
 	var retryAt *time.Time
@@ -74,7 +74,7 @@ func (s *wsState) blockedActivity() *frontendv1.FooterStatusVendorFaultActivity 
 	return vendorCause(cause(why, s.blocked.at), retryAt)
 }
 
-// retryingActivity is the cell under `api_retrying`: the retry agent-repl
+// retryingActivity is the cell under `api_retrying`: the retry Zettel
 // scheduled for the failed turn, else the vendor's own of the running turn's
 // call.
 func (s *wsState) retryingActivity() *frontendv1.FooterStatusVendorFaultActivity {
@@ -90,7 +90,7 @@ func (s *wsState) retryingActivity() *frontendv1.FooterStatusVendorFaultActivity
 //
 // A FAILED TURN WHOSE RETRY WAITS FOR THE NETWORK is accounted for on this
 // line (owner ruling, 2026-11-15): the feed draws no failure for a turn
-// agent-repl retries, and the network fault outranks the retrying step, so the
+// Zettel retries, and the network fault outranks the retrying step, so the
 // line goes on to say the retry is pending.
 func (r *resolver) networkFaultActivity(s *wsState, fault *Fault) *frontendv1.FooterStatusNetworkFaultActivity {
 	activity := &frontendv1.FooterStatusNetworkFaultActivity{Cause: cause(causeOffline, fault.At)}
@@ -101,12 +101,12 @@ func (r *resolver) networkFaultActivity(s *wsState, fault *Fault) *frontendv1.Fo
 	return activity
 }
 
-// agentReplCause resolves the cause of an agent-repl fault drawn at SUBSTATUS:
+// zettelCause resolves the cause of an Zettel fault drawn at SUBSTATUS:
 // the bring-up failure; then the strongest recorded fault of the session's
 // own, the step's own first; then the link's own state, standing since it took
 // it. An impaired daemon and a turn that died state their own causes
-// (daemonImpaired, agentReplFault).
-func (r *resolver) agentReplCause(s *wsState, substatus string, log dlog.Logger) *frontendv1.FooterActivityCause {
+// (daemonImpaired, zettelFault).
+func (r *resolver) zettelCause(s *wsState, substatus string, log dlog.Logger) *frontendv1.FooterActivityCause {
 	if s.startFailed != nil {
 		if !s.startFailed.announced {
 			s.startFailed.announced = true
@@ -120,7 +120,7 @@ func (r *resolver) agentReplCause(s *wsState, substatus string, log dlog.Logger)
 		return cause(health.SubStatusCause(health.FaultSubStatusStartFailed), s.startFailed.at)
 	}
 	own := func(f *Fault) bool {
-		return f.Status == string(health.FaultStatusAgentReplFault) && f.SubStatus != health.FaultSubStatusDaemonImpaired
+		return f.Status == string(health.FaultStatusZettelFault) && f.SubStatus != health.FaultSubStatusDaemonImpaired
 	}
 	if fault := r.strongestFault(s, func(f *Fault) bool { return own(f) && f.SubStatus == substatus }); fault != nil {
 		return faultCause(fault)

@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	"agent-repld/internal/wsm"
+	"zettel/internal/wsm"
 )
 
 // locateRegistry is a registry of an open workspace, a hidden merge

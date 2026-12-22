@@ -7,19 +7,19 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	"agentrepl/protohelpers/rosterwalk"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/protohelpers/rosterwalk"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // WatchWorkspaceMentions serves one page's workspace mention targets: the
 // names its bubbles link to the workspaces they switch to.
 func (s *server) WatchWorkspaceMentions(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchWorkspaceMentionsRequest],
-	out *connect.ServerStream[agentreplv1.WatchWorkspaceMentionsResponse],
+	req *connect.Request[zettelv1.WatchWorkspaceMentionsRequest],
+	out *connect.ServerStream[zettelv1.WatchWorkspaceMentionsResponse],
 ) error {
 	return serveThenEnd(s, "WatchWorkspaceMentions", out, workspaceMentionsEnding(), func() error {
 		return s.watchWorkspaceMentions(ctx, req.Msg, out)
@@ -28,9 +28,9 @@ func (s *server) WatchWorkspaceMentions(
 
 // workspaceMentionsEnding is the mention stream's planned ending frame, the
 // dedicated rpc's and a page subscription's alike.
-func workspaceMentionsEnding() *agentreplv1.WatchWorkspaceMentionsResponse {
-	return &agentreplv1.WatchWorkspaceMentionsResponse{
-		Push: &agentreplv1.WatchWorkspaceMentionsResponse_Ending{Ending: &agentreplv1.DaemonStreamEnding{}},
+func workspaceMentionsEnding() *zettelv1.WatchWorkspaceMentionsResponse {
+	return &zettelv1.WatchWorkspaceMentionsResponse{
+		Push: &zettelv1.WatchWorkspaceMentionsResponse_Ending{Ending: &zettelv1.DaemonStreamEnding{}},
 	}
 }
 
@@ -42,8 +42,8 @@ func workspaceMentionsEnding() *agentreplv1.WatchWorkspaceMentionsResponse {
 // publishes on every row change, and nearly none of those change a link.
 func (s *server) watchWorkspaceMentions(
 	ctx context.Context,
-	msg *agentreplv1.WatchWorkspaceMentionsRequest,
-	out streamSink[agentreplv1.WatchWorkspaceMentionsResponse],
+	msg *zettelv1.WatchWorkspaceMentionsRequest,
+	out streamSink[zettelv1.WatchWorkspaceMentionsResponse],
 ) error {
 	const rpc = "WatchWorkspaceMentions"
 	if err := validateWorkspaceRef("viewer", msg.GetViewer()); err != nil {
@@ -52,15 +52,15 @@ func (s *server) watchWorkspaceMentions(
 	viewer := msg.GetViewer().GetId()
 	log := s.log.With(dlog.Context{"viewer": viewer})
 	targets := s.mentionTracker(viewer)
-	return serveTopic(s, ctx, rpc, log, s.deps.Sidebar.Topic(), &changedOnlySink[agentreplv1.WatchWorkspaceMentionsResponse, *agentreplv1.WatchWorkspaceMentionsResponse]{
+	return serveTopic(s, ctx, rpc, log, s.deps.Sidebar.Topic(), &changedOnlySink[zettelv1.WatchWorkspaceMentionsResponse, *zettelv1.WatchWorkspaceMentionsResponse]{
 		out: out,
-		sent: func(m *agentreplv1.WatchWorkspaceMentionsResponse) {
+		sent: func(m *zettelv1.WatchWorkspaceMentionsResponse) {
 			log.Debug(rpc, "sent a changed set of workspace mention targets",
 				dlog.Context{"targets": len(m.GetTargets().GetTargets())})
 		},
-	}, func(push *frontendRoster) *agentreplv1.WatchWorkspaceMentionsResponse {
-		return &agentreplv1.WatchWorkspaceMentionsResponse{
-			Push: &agentreplv1.WatchWorkspaceMentionsResponse_Targets{Targets: targets.targets(push)},
+	}, func(push *frontendRoster) *zettelv1.WatchWorkspaceMentionsResponse {
+		return &zettelv1.WatchWorkspaceMentionsResponse{
+			Push: &zettelv1.WatchWorkspaceMentionsResponse_Targets{Targets: targets.targets(push)},
 		}
 	})
 }

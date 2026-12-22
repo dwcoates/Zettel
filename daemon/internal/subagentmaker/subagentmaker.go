@@ -1,6 +1,6 @@
 // Package subagentmaker answers which workspace SPAWNED a subagent: the
 // maker an async merge of the subagent's branch forks and may land into
-// (agentrepl.v1.CreateWorkspaceAsyncMergeMakerSubagent).
+// (zettel.v1.CreateWorkspaceAsyncMergeMakerSubagent).
 //
 // THE FACT IS READ FROM DISK, never stated by the request a second time. The
 // vendor files a subagent's transcript under its spawning session, at
@@ -18,9 +18,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"agent-repld/internal/account"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/internal/account"
+	"zettel/internal/dlog"
+	"zettel/internal/wsm"
 )
 
 const op = "daemon.subagentmaker.find"

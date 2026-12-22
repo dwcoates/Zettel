@@ -6,9 +6,9 @@ import (
 	"slices"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/buildid"
+	"zettel/internal/buildid"
 )
 
 // installedWebapp is the harness's installed webapp build.
@@ -24,15 +24,15 @@ func installedWebapp(t *testing.T, h *harness) string {
 func TestReconcileWebhost(t *testing.T) {
 	tests := []struct {
 		name      string
-		hosts     func(installed string) []*agentreplv1.WebhostPage
+		hosts     func(installed string) []*zettelv1.WebhostPage
 		reach     int
 		wantPush  bool
 		wantReach int
 	}{
-		{name: "no host stands", hosts: func(string) []*agentreplv1.WebhostPage { return nil }, reach: 1},
-		{name: "a host on the installed webapp is left alone", hosts: func(installed string) []*agentreplv1.WebhostPage { return hostPages(installed) }, reach: 1},
-		{name: "a host on another webapp is reloaded onto the installed one", hosts: func(string) []*agentreplv1.WebhostPage { return hostPages("Old") }, reach: 1, wantPush: true, wantReach: 1},
-		{name: "a reload no Emacs stands to take is pushed but not spent", hosts: func(string) []*agentreplv1.WebhostPage { return hostPages("Old") }, reach: 0, wantPush: true},
+		{name: "no host stands", hosts: func(string) []*zettelv1.WebhostPage { return nil }, reach: 1},
+		{name: "a host on the installed webapp is left alone", hosts: func(installed string) []*zettelv1.WebhostPage { return hostPages(installed) }, reach: 1},
+		{name: "a host on another webapp is reloaded onto the installed one", hosts: func(string) []*zettelv1.WebhostPage { return hostPages("Old") }, reach: 1, wantPush: true, wantReach: 1},
+		{name: "a reload no Emacs stands to take is pushed but not spent", hosts: func(string) []*zettelv1.WebhostPage { return hostPages("Old") }, reach: 0, wantPush: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -97,7 +97,7 @@ func TestAHostReloadIsPushedOncePerInstalledBuild(t *testing.T) {
 		name string
 		// pushedOn are the hosts standing when the reload is pushed, and
 		// after the hosts standing on the edge under test.
-		pushedOn, after []*agentreplv1.WebhostPage
+		pushedOn, after []*zettelv1.WebhostPage
 		edge            string
 		wantError       bool
 		wantDebug       string
@@ -109,20 +109,20 @@ func TestAHostReloadIsPushedOncePerInstalledBuild(t *testing.T) {
 		},
 		{
 			name:     "the host's second document attaching at the generation the reload was pushed for",
-			pushedOn: []*agentreplv1.WebhostPage{hostPageAt("Old", 3)},
-			after:    []*agentreplv1.WebhostPage{hostPageAt("Old", 3), hostPageAt("Old", 3)},
+			pushedOn: []*zettelv1.WebhostPage{hostPageAt("Old", 3)},
+			after:    []*zettelv1.WebhostPage{hostPageAt("Old", 3), hostPageAt("Old", 3)},
 			edge:     WebhostEdgeHostAttached, wantDebug: notYetReload,
 		},
 		{
 			name:     "a host that reloaded and still runs another webapp",
-			pushedOn: []*agentreplv1.WebhostPage{hostPageAt("Old", 3)},
-			after:    []*agentreplv1.WebhostPage{hostPageAt("Old", 4)},
+			pushedOn: []*zettelv1.WebhostPage{hostPageAt("Old", 3)},
+			after:    []*zettelv1.WebhostPage{hostPageAt("Old", 4)},
 			edge:     WebhostEdgeHostAttached, wantError: true,
 		},
 		{
 			name:     "a host that ignored the reload, seen on an Emacs attaching",
-			pushedOn: []*agentreplv1.WebhostPage{hostPageAt("Old", 3)},
-			after:    []*agentreplv1.WebhostPage{hostPageAt("Old", 4)},
+			pushedOn: []*zettelv1.WebhostPage{hostPageAt("Old", 3)},
+			after:    []*zettelv1.WebhostPage{hostPageAt("Old", 4)},
 			edge:     WebhostEdgeEmacsAttached, wantDebug: "the web view host's reload onto the installed webapp is already pushed",
 		},
 		{
@@ -133,7 +133,7 @@ func TestAHostReloadIsPushedOncePerInstalledBuild(t *testing.T) {
 		{
 			name:     "a generation against a push for hosts that stated none cannot be judged",
 			pushedOn: hostPages("Old"),
-			after:    []*agentreplv1.WebhostPage{hostPageAt("Old", 1)},
+			after:    []*zettelv1.WebhostPage{hostPageAt("Old", 1)},
 			edge:     WebhostEdgeHostAttached, wantDebug: notYetReload,
 		},
 	}
@@ -169,7 +169,7 @@ func TestAPushRecordsTheHighestGenerationAStaleHostStoodAt(t *testing.T) {
 	// installed build.
 	h := newHarness(t)
 	installed := installedWebapp(t, h)
-	h.clients.webhosts = []*agentreplv1.WebhostPage{hostPageAt("Old", 2), hostPageAt("Old", 5), hostPageAt(installed, 9)}
+	h.clients.webhosts = []*zettelv1.WebhostPage{hostPageAt("Old", 2), hostPageAt("Old", 5), hostPageAt(installed, 9)}
 	h.clients.webhostReach = 1
 
 	// Act

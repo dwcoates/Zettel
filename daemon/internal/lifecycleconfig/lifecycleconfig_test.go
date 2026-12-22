@@ -7,39 +7,39 @@ import (
 	"strings"
 	"testing"
 
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"google.golang.org/protobuf/proto"
 )
 
-// agentRepl is agent-repl's own config as its repository commits it.
-const agentRepl = `
+// zettel is Zettel's own config as its repository commits it.
+const zettel = `
 pre_deploy:
   local_merge:
     tests:
-      agent_repl_suites:
-        script_path: modules/app/agent-repl/bin/test-all.sh
+      zettel_suites:
+        script_path: modules/app/zettel/bin/test-all.sh
     version_tag: {}
 deploy:
   user_or_workspace:
     hook:
       script:
-        path: modules/app/agent-repl/bin/deploy-landing.sh
+        path: modules/app/zettel/bin/deploy-landing.sh
         timeout_seconds: 60
     runs_for:
       main: {}
 `
 
-func TestParseAcceptsAgentReplsConfig(t *testing.T) {
+func TestParseAcceptsZettelsConfig(t *testing.T) {
 	// Act
-	cfg, err := Parse("lifecycle.yaml", []byte(agentRepl))
+	cfg, err := Parse("lifecycle.yaml", []byte(zettel))
 
 	// Assert
 	if err != nil {
-		t.Fatalf("Parse = %v, want agent-repl's config accepted", err)
+		t.Fatalf("Parse = %v, want zettel's config accepted", err)
 	}
 	lm := cfg.GetPreDeploy().GetLocalMerge()
-	if got := lm.GetTests().GetAgentReplSuites().GetScriptPath(); got != "modules/app/agent-repl/bin/test-all.sh" {
+	if got := lm.GetTests().GetZettelSuites().GetScriptPath(); got != "modules/app/zettel/bin/test-all.sh" {
 		t.Errorf("tests script = %q", got)
 	}
 	if lm.GetVersionTag() == nil {
@@ -62,7 +62,7 @@ func TestUntested(t *testing.T) {
 		want bool
 	}{
 		{name: "a local merge that runs no tests", doc: "pre_deploy:\n  local_merge:\n    tests:\n      untested: {}\n", want: true},
-		{name: "a local merge that runs agent-repl's suites", doc: agentRepl, want: false},
+		{name: "a local merge that runs zettel's suites", doc: zettel, want: false},
 		{name: "no local merge", doc: "pre_deploy: {}\n", want: false},
 	}
 	for _, tt := range tests {
@@ -197,7 +197,7 @@ func TestParseRefusesUnusableConfigs(t *testing.T) {
 		{name: "no pre_deploy", doc: "post_deploy: {}\n", want: "pre_deploy is required"},
 		{name: "the retired merge queue lead", doc: "pre_deploy: {}\ndeploy_mediator:\n  name: deploy-mediator\n", want: "deploy_mediator"},
 		{name: "a local merge with no test kind", doc: "pre_deploy:\n  local_merge:\n    tests: {}\n", want: "names no test kind"},
-		{name: "a test kind with no script", doc: "pre_deploy:\n  local_merge:\n    tests:\n      agent_repl_suites: {}\n", want: "script_path is required"},
+		{name: "a test kind with no script", doc: "pre_deploy:\n  local_merge:\n    tests:\n      zettel_suites: {}\n", want: "script_path is required"},
 		{name: "a hook entry with no hook", doc: "pre_deploy: {}\ndeploy:\n  emoji_ack:\n    runs_for:\n      main: {}\n", want: "deploy.emoji_ack.hook is required"},
 		{name: "a hook entry with no scope", doc: "pre_deploy: {}\ndeploy:\n  user_or_workspace:\n    hook:\n      prompt:\n        text: go\n", want: "deploy.user_or_workspace.runs_for is required"},
 		{name: "a script with no path", doc: "pre_deploy:\n  user_or_workspace:\n    hooks:\n      - hook:\n          script:\n            timeout_seconds: 5\n        runs_for:\n          main: {}\n", want: "pre_deploy.user_or_workspace.hooks[0].hook.script.path is required"},
@@ -211,7 +211,7 @@ func TestParseRefusesUnusableConfigs(t *testing.T) {
 		{name: "a builtin as a deploy hook", doc: "pre_deploy: {}\ndeploy:\n  emoji_ack:\n    hook:\n      builtin: {}\n    runs_for:\n      main: {}\n", want: "deploy.emoji_ack.hook.builtin stands where there is no built-in default"},
 		{name: "the retired one-list post_deploy", doc: "pre_deploy: {}\npost_deploy:\n  - hook:\n      prompt:\n        text: go\n    runs_for:\n      main: {}\n", want: "unexpected token ["},
 		{name: "concurrent naming no stage", doc: "pre_deploy: {}\nconcurrent: {}\n", want: "concurrent names no stage"},
-		{name: "concurrent with a local merge", doc: "pre_deploy:\n  local_merge:\n    tests:\n      agent_repl_suites:\n        script_path: t.sh\nconcurrent:\n  through_pre_deploy: {}\n", want: "cannot be set with pre_deploy.local_merge"},
+		{name: "concurrent with a local merge", doc: "pre_deploy:\n  local_merge:\n    tests:\n      zettel_suites:\n        script_path: t.sh\nconcurrent:\n  through_pre_deploy: {}\n", want: "cannot be set with pre_deploy.local_merge"},
 		{name: "a queue_drained script with no path", doc: "pre_deploy: {}\nqueue_drained:\n  - timeout_seconds: 5\n", want: "queue_drained[0].path is required"},
 		{name: "an absolute queue_drained path", doc: "pre_deploy: {}\nqueue_drained:\n  - path: /bin/x\n    timeout_seconds: 5\n", want: "queue_drained[0].path \"/bin/x\" must be relative"},
 		{name: "a queue_drained script with no timeout", doc: "pre_deploy: {}\nqueue_drained:\n  - path: x.sh\n", want: "queue_drained[0].timeout_seconds is required"},
@@ -238,10 +238,10 @@ func TestParseRefusesUnusableConfigs(t *testing.T) {
 func TestOnDiskLoadsTheRepositorysFile(t *testing.T) {
 	// Arrange
 	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, ".agent-repl"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, ".zettel"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(Path(root), []byte(agentRepl), 0o644); err != nil {
+	if err := os.WriteFile(Path(root), []byte(zettel), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -300,7 +300,7 @@ func TestRunsForPanicsOnAnUncheckedEntry(t *testing.T) {
 	RunsFor(&repoconfigv1.HookEntry{}, true)
 }
 
-// repoRoot is the repository this package is checked out in: agent-repl's own.
+// repoRoot is the repository this package is checked out in: Zettel's own.
 func repoRoot(t *testing.T) string {
 	t.Helper()
 	root, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "..", ".."))
@@ -329,7 +329,7 @@ post_deploy:
     hooks:
       - hook:
           script:
-            path: .agent-repl/hooks/update-master-from-origin.sh
+            path: .zettel/hooks/update-master-from-origin.sh
             timeout_seconds: 120
         runs_for:
           main: {}
@@ -383,14 +383,14 @@ func TestConcurrent(t *testing.T) {
 	}
 }
 
-// TestAgentReplsOwnConfigIsTodaysPipeline pins agent-repl's committed
-// `.agent-repl/lifecycle.yaml` to exactly the steps the queue ran for its own
-// repository before deploys were configured: rebase, agent-repl's suites, the
+// TestZettelsOwnConfigIsTodaysPipeline pins Zettel's committed
+// `.zettel/lifecycle.yaml` to exactly the steps the queue ran for its own
+// repository before deploys were configured: rebase, Zettel's suites, the
 // merge commit and the version tag, then the runtime's redeploy on landings
 // into master, for both kinds of workspace; once the queue fully depletes,
 // the release push. An emoji-ack workspace's finish announces nothing (no
 // pull request is opened) and its thread is told the work landed.
-func TestAgentReplsOwnConfigIsTodaysPipeline(t *testing.T) {
+func TestZettelsOwnConfigIsTodaysPipeline(t *testing.T) {
 	// Arrange
 	root := repoRoot(t)
 
@@ -402,17 +402,17 @@ func TestAgentReplsOwnConfigIsTodaysPipeline(t *testing.T) {
 		t.Fatalf("Load(%s): %v", root, err)
 	}
 	lm := cfg.GetPreDeploy().GetLocalMerge()
-	script := lm.GetTests().GetAgentReplSuites().GetScriptPath()
-	if script != "modules/app/agent-repl/bin/test-all.sh" || lm.GetVersionTag() == nil {
-		t.Fatalf("local merge = %v, want agent-repl's suites and a version tag", lm)
+	script := lm.GetTests().GetZettelSuites().GetScriptPath()
+	if script != "modules/app/zettel/bin/test-all.sh" || lm.GetVersionTag() == nil {
+		t.Fatalf("local merge = %v, want zettel's suites and a version tag", lm)
 	}
 	if _, err := os.Stat(filepath.Join(root, script)); err != nil {
 		t.Fatalf("the test script %s: %v", script, err)
 	}
 	if cfg.Concurrent != nil {
-		t.Fatalf("concurrent = %v, want unset: every stage of agent-repl's deploy runs one at a time", cfg.GetConcurrent())
+		t.Fatalf("concurrent = %v, want unset: every stage of zettel's deploy runs one at a time", cfg.GetConcurrent())
 	}
-	builtins := Builtins{CheckoutRoot: "/agent-repl"}
+	builtins := Builtins{CheckoutRoot: "/zettel"}
 	for _, kind := range Originators {
 		if hooks := builtins.Hooks(cfg, StagePreDeploy, kind, true); len(hooks) != 0 {
 			t.Fatalf("%s pre_deploy hooks = %v, want none", kind, hooks)
@@ -422,7 +422,7 @@ func TestAgentReplsOwnConfigIsTodaysPipeline(t *testing.T) {
 		}
 	}
 	if hooks := builtins.Hooks(cfg, StageFinish, OriginatorEmojiAck, true); len(hooks) != 0 {
-		t.Fatalf("emoji_ack finish hooks = %v, want none: agent-repl opens no pull request to announce", hooks)
+		t.Fatalf("emoji_ack finish hooks = %v, want none: zettel opens no pull request to announce", hooks)
 	}
 	post := builtins.Hooks(cfg, StagePostDeploy, OriginatorEmojiAck, true)
 	if len(post) != 1 || !strings.Contains(post[0].GetPrompt().GetText(), SlackThreadPlaceholder) {
@@ -444,7 +444,7 @@ func TestAgentReplsOwnConfigIsTodaysPipeline(t *testing.T) {
 		t.Fatalf("the deploy script %s = %v, %v; want an executable script", hook.GetPath(), info, err)
 	}
 	drained := cfg.GetQueueDrained()
-	if len(drained) != 1 || drained[0].GetPath() != "modules/app/agent-repl/bin/push-release.sh" || drained[0].GetTimeoutSeconds() != 120 {
+	if len(drained) != 1 || drained[0].GetPath() != "modules/app/zettel/bin/push-release.sh" || drained[0].GetTimeoutSeconds() != 120 {
 		t.Fatalf("queue_drained = %v, want push-release.sh alone with a 120s timeout", drained)
 	}
 	info, err = os.Stat(filepath.Join(root, drained[0].GetPath()))
@@ -495,7 +495,7 @@ func TestTestScript(t *testing.T) {
 		yaml string
 		want string
 	}{
-		{name: "a config with a test step names its script", yaml: agentRepl, want: "modules/app/agent-repl/bin/test-all.sh"},
+		{name: "a config with a test step names its script", yaml: zettel, want: "modules/app/zettel/bin/test-all.sh"},
 		{name: "a config with no local merge names none", yaml: "pre_deploy: {}\n", want: ""},
 	}
 	for _, tc := range cases {
@@ -544,7 +544,7 @@ func TestScriptArgv(t *testing.T) {
 		name, path, want string
 	}{
 		{name: "a config's script, beneath the root", path: "bin/x.sh", want: "/repo/bin/x.sh"},
-		{name: "a built-in default's script, absolute", path: "/agent-repl/bin/hooks/y.sh", want: "/agent-repl/bin/hooks/y.sh"},
+		{name: "a built-in default's script, absolute", path: "/zettel/bin/hooks/y.sh", want: "/zettel/bin/hooks/y.sh"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -588,7 +588,7 @@ func newPinnedWorld(t *testing.T) pinnedWorld {
 		snapshot: filepath.Join(root, "bin", "lifecycle.yaml"),
 	}
 	admin := filepath.Join(w.own, ".git", "worktrees", "own-worktree")
-	for _, dir := range []string{admin, w.linked, filepath.Dir(w.snapshot), filepath.Join(w.own, ".agent-repl"), filepath.Join(w.other, ".agent-repl")} {
+	for _, dir := range []string{admin, w.linked, filepath.Dir(w.snapshot), filepath.Join(w.own, ".zettel"), filepath.Join(w.other, ".zettel")} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -596,8 +596,8 @@ func newPinnedWorld(t *testing.T) pinnedWorld {
 	files := map[string]string{
 		filepath.Join(w.linked, ".git"): "gitdir: " + admin + "\n",
 		Path(w.own):                     "a_field_this_build_cannot_read: true\n",
-		w.snapshot:                      agentRepl,
-		Path(w.other):                   agentRepl,
+		w.snapshot:                      zettel,
+		Path(w.other):                   zettel,
 	}
 	for path, text := range files {
 		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {

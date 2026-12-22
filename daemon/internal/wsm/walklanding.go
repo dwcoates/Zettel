@@ -7,7 +7,7 @@ package wsm
 //
 // THE WALK'S LANDING IS A SELECTION ONCE THE WALK ENDS. A step leaves
 // last_selected_at standing, so the walk never reorders the history it walks
-// (agentrepl.v1 SelectWorkspaceRequest.keep_selection_history). But the step
+// (zettel.v1 SelectWorkspaceRequest.keep_selection_history). But the step
 // the user stopped on is the workspace they then looked at, and a recorded
 // selection that leaves it (`SPC p p`, a tab chord, an agent's select) must
 // leave it as the workspace selected before: without this column its

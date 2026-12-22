@@ -3,7 +3,7 @@ package integration
 import (
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // SUBJECT — A PROMPT RE-SENT WHILE THE FIRST VERSION IS STILL PENDING, LIVE.

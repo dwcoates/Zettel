@@ -1375,7 +1375,7 @@ const file_conversation_v1_detached_work_proto_rawDesc = "" +
 	"\x18DetachedWorkKindWorkflow\"\x19\n" +
 	"\x17DetachedWorkKindMonitor\"&\n" +
 	"\x0eDetachedWorkId\x12\x14\n" +
-	"\x05value\x18\x01 \x01(\tR\x05valueB0Z.agentrepl/proto/conversation/v1;conversationv1b\x06proto3"
+	"\x05value\x18\x01 \x01(\tR\x05valueB-Z+zettel/proto/conversation/v1;conversationv1b\x06proto3"
 
 var (
 	file_conversation_v1_detached_work_proto_rawDescOnce sync.Once

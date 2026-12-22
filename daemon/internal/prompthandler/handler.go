@@ -7,21 +7,21 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/holdfold"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/promptorigin"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/runecap"
-	"agent-repld/internal/sessioncommand"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/holdfold"
+	"zettel/internal/ids"
+	"zettel/internal/promptorigin"
+	"zettel/internal/promptqueue"
+	"zettel/internal/prompts"
+	"zettel/internal/runecap"
+	"zettel/internal/sessioncommand"
+	"zettel/internal/wsm"
 )
 
 // The handler's operation names. Every logical branch records under one of
@@ -556,7 +556,7 @@ func (h *handler) pauseLeadForTheUser(ctx context.Context, ws ids.WorkspaceID, l
 // openWithProductionPause opens SAID with the note telling a repository's
 // lead its repository's production checks are paused, on every prompt
 // that carries a workspace note while the pause stands
-// (agentrepl.v1.UpdateProductionPause): the note is read from the standing
+// (zettel.v1.UpdateProductionPause): the note is read from the standing
 // pause, never owed, so it can never outlive the pause or miss a prompt.
 func (h *handler) openWithProductionPause(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, carries bool, log dlog.Logger) (*conversationv1.UserSaid, func(), error) {
 	none := func() {}
@@ -586,7 +586,7 @@ func (h *handler) openWithProductionPause(ctx context.Context, ws ids.WorkspaceI
 // openWithTreeWrap opens SAID with the note telling the agent the column
 // width its response trees are drawn at, on every prompt that carries a
 // workspace note while the workspace has a width set
-// (agentrepl.v1.UpdateTreeWrapColumns): the note is read from the standing
+// (zettel.v1.UpdateTreeWrapColumns): the note is read from the standing
 // setting, never owed, so it can never outlive the setting or miss a prompt.
 func (h *handler) openWithTreeWrap(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, carries bool, log dlog.Logger) (*conversationv1.UserSaid, func(), error) {
 	none := func() {}
@@ -882,15 +882,15 @@ func RefusalReason(command string) string {
 // feedPanel converts the rpc's panel answer into the feed's row arm. The two
 // carry the same four views; the conversion exists because the feed draws only
 // what it can draw.
-func feedPanel(panel *agentreplv1.SubmitPromptCommandPanel) *frontendv1.FeedCommandPanel {
+func feedPanel(panel *zettelv1.SubmitPromptCommandPanel) *frontendv1.FeedCommandPanel {
 	switch arm := panel.GetPanel().(type) {
-	case *agentreplv1.SubmitPromptCommandPanel_Status:
+	case *zettelv1.SubmitPromptCommandPanel_Status:
 		return &frontendv1.FeedCommandPanel{Panel: &frontendv1.FeedCommandPanel_Status{Status: arm.Status}}
-	case *agentreplv1.SubmitPromptCommandPanel_Todos:
+	case *zettelv1.SubmitPromptCommandPanel_Todos:
 		return &frontendv1.FeedCommandPanel{Panel: &frontendv1.FeedCommandPanel_Todos{Todos: arm.Todos}}
-	case *agentreplv1.SubmitPromptCommandPanel_Mcp:
+	case *zettelv1.SubmitPromptCommandPanel_Mcp:
 		return &frontendv1.FeedCommandPanel{Panel: &frontendv1.FeedCommandPanel_Mcp{Mcp: arm.Mcp}}
-	case *agentreplv1.SubmitPromptCommandPanel_Context:
+	case *zettelv1.SubmitPromptCommandPanel_Context:
 		return &frontendv1.FeedCommandPanel{Panel: &frontendv1.FeedCommandPanel_Context{Context: arm.Context}}
 	default:
 		return nil

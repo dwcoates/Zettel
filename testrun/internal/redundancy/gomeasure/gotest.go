@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/testrun/internal/gotest"
+	"zettel/testrun/internal/gotest"
 )
 
 // Outcome is a test's result line.

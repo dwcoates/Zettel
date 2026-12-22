@@ -7,20 +7,20 @@ import (
 
 // EnvTestUnsyncedWrites asks a TEST RUN's store to open its database with
 // SQLite's forced flushes off. Its one accepted value is "1". The daemon's
-// state database answers the same variable (agent-repld's wsm package).
+// state database answers the same variable (zettel's wsm package).
 //
 // A test run's databases are thrown away when the run ends, so the fsync per
 // commit buys nothing, and a full run's hundreds of them starved the owner's
 // live store of disk bandwidth (owner ruling, 2026-10-06).
-const EnvTestUnsyncedWrites = "AGENT_REPL_TEST_SQLITE_UNSYNCED"
+const EnvTestUnsyncedWrites = "ZETTEL_TEST_SQLITE_UNSYNCED"
 
 // envForbidVendorCalls is the marker every test harness sets and a live store
 // never carries.
-const envForbidVendorCalls = "AGENT_REPL_FORBID_VENDOR_CALLS"
+const envForbidVendorCalls = "ZETTEL_FORBID_VENDOR_CALLS"
 
 // UnsyncedFromEnv reads EnvTestUnsyncedWrites.
 //
-// IT IS HONORED ONLY UNDER THE VENDOR GUARD (AGENT_REPL_FORBID_VENDOR_CALLS),
+// IT IS HONORED ONLY UNDER THE VENDOR GUARD (ZETTEL_FORBID_VENDOR_CALLS),
 // so a live store that somehow inherited the flag REFUSES TO OPEN its database
 // rather than run it without durability; a value other than "1" is refused
 // too, so a typo never quietly means either answer.

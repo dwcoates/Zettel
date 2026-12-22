@@ -94,19 +94,19 @@ TS for shim/v1, store/v1, conversation/v1). Tests move with their modules.
 - argv: `--listen <uds>` `--store-socket <uds>` `--log-fd 3` `[--fake]`
   `[--version]`. Nothing else. cwd is the workspace directory.
 - env read: `CLAUDE_CONFIG_DIR` (the account root; required),
-  `AGENT_REPL_OWNED=1` (required; refuse otherwise), `AGENT_REPL_STATE_DIR`
+  `ZETTEL_OWNED=1` (required; refuse otherwise), `ZETTEL_STATE_DIR`
   (default `~/.claude-emacs`), `SHIM_BUILD_SHA` (required; reported on
-  SessionStarted), `AGENT_REPL_FORBID_VENDOR_CALLS` (the guard),
-  `AGENT_REPL_FAKE_TURN_GATE` / `AGENT_REPL_FAKE_TURN_GATE_TEXT` (fake only),
-  `AGENT_REPL_FAKE_SPOOL_ROOT` (fake only; default `/tmp/claude-<uid>`),
-  `AGENT_REPL_STORE_SOCKET` (the store socket when `--store-socket` is
+  SessionStarted), `ZETTEL_FORBID_VENDOR_CALLS` (the guard),
+  `ZETTEL_FAKE_TURN_GATE` / `ZETTEL_FAKE_TURN_GATE_TEXT` (fake only),
+  `ZETTEL_FAKE_SPOOL_ROOT` (fake only; default `/tmp/claude-<uid>`),
+  `ZETTEL_STORE_SOCKET` (the store socket when `--store-socket` is
   absent; the flag beats the env).
 - Startup order: parse argv → configure log on fd 3 → take the WORKSPACE
   lock (keyed by cwd) → bind the UDS → serve. The SESSION lock is taken inside
   StartSession (fresh: keyed by the pre-minted vendor session id; resume:
   keyed by the resume id), before the SDK is touched, and held for the
-  process lifetime. Lock files live in `$AGENT_REPL_LOCK_DIR` (default
-  `~/.cache/agent-repl/run/`; the override exists so tests run private
+  process lifetime. Lock files live in `$ZETTEL_LOCK_DIR` (default
+  `~/.cache/zettel/run/`; the override exists so tests run private
   locks) as `workspace-<md5-8>.lock` and `session-<vendor-session-id>.lock`,
   the convention the daemon probes.
 - SIGTERM = graceful stand-down (same path as KillSession{force:true} then
@@ -134,7 +134,7 @@ TS for shim/v1, store/v1, conversation/v1). Tests move with their modules.
 
 - Main agent `AgentId.value` = the ORIGINAL vendor session id (R9 default;
   the shim pre-mints it with `Options.sessionId` on a fresh start, persists
-  it under `$AGENT_REPL_STATE_DIR/shim/<workspace-key>/agent-id`, and
+  it under `$ZETTEL_STATE_DIR/shim/<workspace-key>/agent-id`, and
   reports it unchanged on every later StartSession). Subagent `AgentId` =
   the vendor's `agent_id`. `identity.ts` is the one place; the engine agent
   settles the rotation/fork/resume rule empirically and writes it into
@@ -259,8 +259,8 @@ TS for shim/v1, store/v1, conversation/v1). Tests move with their modules.
 
 `src/log.ts` (the moved `uds/log.ts`) is the only API; every logical branch
 logs (warnings at `warn`, errors at `error`); records carry
-`agent_repl_session_id`/`claude_session_id` where known. The workspace sink
-is fd 3; the contract is `modules/app/agent-repl/logging-contract.md`.
+`zettel_session_id`/`claude_session_id` where known. The workspace sink
+is fd 3; the contract is `modules/app/zettel/logging-contract.md`.
 
 ## The mocked vendor (fake/)
 
@@ -280,7 +280,7 @@ is fd 3; the contract is `modules/app/agent-repl/logging-contract.md`.
   - `$CLAUDE_CONFIG_DIR/projects/<cwd-slug>/<vendor-session-id>/subagents/agent-<agent-id>.jsonl`
     and beside it `agent-<agent-id>.meta.json`
   - `<spool-root>/<cwd-slug>/<vendor-session-id>/tasks/<task-id>.output`
-    where `<spool-root>` = `$AGENT_REPL_FAKE_SPOOL_ROOT` or
+    where `<spool-root>` = `$ZETTEL_FAKE_SPOOL_ROOT` or
     `/tmp/claude-<uid>`; task ids are `b<hex>` (shell), `a<hex>` (agent)
   - `<cwd-slug>` = the absolute cwd with EVERY byte not in `[A-Za-z0-9]`
     replaced by `-` (underscore included; case preserved), verified against
@@ -290,7 +290,7 @@ is fd 3; the contract is `modules/app/agent-repl/logging-contract.md`.
 
 - Unit: vitest, one `test/<module>.test.ts` per `src/<module>.ts`; the
   proto→code mapping means one test per base function and per use-site
-  function. `AGENT_REPL_FORBID_VENDOR_CALLS=1` is set by `test/setup.ts`.
+  function. `ZETTEL_FORBID_VENDOR_CALLS=1` is set by `test/setup.ts`.
 - Integration (`test/integration/`): spawns `dist/main.js --fake` (or the
   built entry) against an in-process fake store.v1 server
   (`test/fakes/store-server.ts`, shared with the store-client agent) and
@@ -323,8 +323,8 @@ every UX or contract gap you surfaced instead of improvising.
   `api_error` (ApiRequestFailed as MID-TURN evidence; a turn terminal is
   still `AgentFailure.api_request_failed`).
 - KEEP-ALIVE MARKER: every keep-alive prompt the shim submits BEGINS with
-  the literal `<!--agent-repl:keepalive-->` (mirrors the existing
-  `<!--agent-repl:meta-->` marker). The store/sidecar treat a turn opened by
+  the literal `<!--zettel:keepalive-->` (mirrors the existing
+  `<!--zettel:meta-->` marker). The store/sidecar treat a turn opened by
   such a prompt as keep-alive until the next non-keep-alive prompt. shim.md
   publishes this.
 - Q1: /agents and /help are recognized by the DAEMON and never reach the
@@ -337,8 +337,8 @@ every UX or contract gap you surfaced instead of improvising.
   daemon probes the workspace lock only.
 - VERSIONS: `@connectrpc/*` and `@bufbuild/protobuf` are pinned to exact
   versions in package.json.
-- LOCK DIR OVERRIDE: env `AGENT_REPL_LOCK_DIR` overrides the lock directory
-  (default `~/.cache/agent-repl/run/`); the real shim honors it.
+- LOCK DIR OVERRIDE: env `ZETTEL_LOCK_DIR` overrides the lock directory
+  (default `~/.cache/zettel/run/`); the real shim honors it.
 - STALE BINDINGS: the three stale generated files under proto/gen/ts/shim/v1
   are deleted on overhaul/integration; nothing depends on them.
 - FANOUT REGROUPED under the session-wide subagent cap (at most three
@@ -354,10 +354,10 @@ every UX or contract gap you surfaced instead of improvising.
   InvalidArgument — presence, never sentinels; the daemon always passes an
   explicit size. The scaffold's validator stands.
 - LOG SESSION ID (project lead ruling): the daemon exports
-  `AGENT_REPL_SESSION_ID=<HostSessionId>` in the shim's spawn env for LOG
+  `ZETTEL_SESSION_ID=<HostSessionId>` in the shim's spawn env for LOG
   CORRELATION ONLY (never a session fact; StartSession stays the only
   carrier of session facts). main.ts passes it to configureLog as
-  `agent_repl_session_id` when present and falls back to the self-name
+  `zettel_session_id` when present and falls back to the self-name
   `shim-<workspace-md5-8>-<pid>` otherwise; the vendor session id attaches
   once known.
 - LEFTOVER MODULES: src/api-usage.ts, subscription-usage.ts, usage-log.ts,
@@ -478,7 +478,7 @@ every UX or contract gap you surfaced instead of improvising.
   `npm run test:integration` (pretest builds). REMEDIATION LIST for the
   opus-low agent after the record plane lands: the three engine gaps above;
   a keep-alive interval override honored ONLY under --fake
-  (`AGENT_REPL_FAKE_KEEPALIVE_INTERVAL_MS`) so the two keep-alive todos
+  (`ZETTEL_FAKE_KEEPALIVE_INTERVAL_MS`) so the two keep-alive todos
   become real tests; a read-call ledger on test/fakes/store-server.ts
   (GetLiveWork/OpenAgentSession/ReadAgentPage/WatchBashRun counts) for the
   detached todo; then every integration failure the first run surfaces.
@@ -500,7 +500,7 @@ every UX or contract gap you surfaced instead of improvising.
   Remediation #1 worktree `shim-agents/remed1` (branch
   `overhaul/shim-remed1`) cut for the opus-low agent: (a) converter_defect
   fault + degraded window + recovery, (b) unsolicited model_changed from
-  message.model, (c) fast_mode producer, (d) `AGENT_REPL_FAKE_KEEPALIVE_INTERVAL_MS`
+  message.model, (c) fast_mode producer, (d) `ZETTEL_FAKE_KEEPALIVE_INTERVAL_MS`
   under --fake, (e) fake-store read ledger, then integration failures and
   auditor #1 critiques as they arrive.
 - RECONCILIATION RULINGS (project lead): (1) a live unit the record cannot
@@ -731,7 +731,7 @@ every UX or contract gap you surfaced instead of improvising.
   workspace lock inside StartSession (be119abbf; lead notified); signal
   handlers before the "serving" record; host_shutdown terminal now produced;
   mock result/turn record share one uuid; harness dialed the wrong socket
-  for a second shim (fixed); `AGENT_REPL_FAKE_REFUSE` lever; integration
+  for a second shim (fixed); `ZETTEL_FAKE_REFUSE` lever; integration
   238 / 0 / 2 todo. Rulings by the lead: KillSession query_refused_to_end
   stays a todo (no producer; fatalizing a refused interrupt is a contract
   change); retry-buffer overflow survivors-order test deferred to the resume
@@ -762,7 +762,7 @@ every UX or contract gap you surfaced instead of improvising.
 - LEDGER: remediation #4 agent S follow-ups merged at 3a60a11b5
   (worktree/branch retired): failed StartSession undoes itself
   (Persistence.clearProducer, identity removed only if this attempt minted
-  it; held cuts land after the query is up; `AGENT_REPL_FAKE_REFUSE=start-once`);
+  it; held cuts land after the query is up; `ZETTEL_FAKE_REFUSE=start-once`);
   h1 multi-stream compressed-envelope defect = early-head flush absorbing the
   adapter's connect-content-encoding head → response compression OFF
   (compressMinBytes max; request decompression kept; a post-head non-identity

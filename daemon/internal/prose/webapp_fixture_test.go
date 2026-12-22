@@ -7,7 +7,7 @@ import (
 	"os"
 	"testing"
 
-	"agent-repld/internal/goldenfile"
+	"zettel/internal/goldenfile"
 
 	"google.golang.org/protobuf/encoding/protojson"
 )

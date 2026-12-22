@@ -21,12 +21,12 @@ load a host path.
   thumbnails on held cards.
 - **Frontend component:** yes -- figma→idl governs the overlay and the held
   card's image blocks.
-- **Systems involved (proposed):** `frontend.v1` and `agentrepl.v1` protos;
+- **Systems involved (proposed):** `frontend.v1` and `zettel.v1` protos;
   the daemon (held-card block resolution, overlay state, the requests, the
   root feed watch push); the webapp (the overlay, clicks on prompt, held and
   tool-output images, closing); Emacs (a composer click sends the request).
 - **Non-additive changes (proposed):** the Emacs composer click stops opening
-  the OS viewer (`agent-repl--image-open` and its `open` / `xdg-open` use are
+  the OS viewer (`zettel-workspace--image-open` and its `open` / `xdg-open` use are
   removed; `sips` keeps the process boundary); the held card stops drawing
   images from the raw `said` and draws daemon-resolved blocks instead.
 
@@ -59,10 +59,10 @@ load a host path.
 - **What:** `frontend.v1.FeedImageOverlay` (new file
   `feed_image_overlay.proto`) is the overlay's view: a `oneof state` of
   `closed` and `open`, the open arm carrying the `frontend.v1.FeedImageBlock`
-  it draws. `agentrepl.v1.OpenFeedImage` opens an image (arm `composer`: a
+  it draws. `zettel.v1.OpenFeedImage` opens an image (arm `composer`: a
   `conversation.v1.ImageBlock` from the Emacs input window; arm `drawn`: a
   `frontend.v1.FeedImageBlock` the webapp drew, echoed as served) and
-  `agentrepl.v1.CloseFeedImage` closes it. `WatchFeedResponse.image_overlay`
+  `zettel.v1.CloseFeedImage` closes it. `WatchFeedResponse.image_overlay`
   (tag 5) carries the overlay on the root feed's watch.
 - **Why:** a click in Emacs and a click in the webapp are two producers of one
   state; holding it in the daemon, per workspace, is what lets an Emacs click
@@ -81,7 +81,7 @@ load a host path.
     draws prompts with, so a path the overlay shows is registered with the
     image origin exactly once and served the same way.
   - The Emacs composer's click no longer opens the OS viewer:
-    `agent-repl--image-open` and its `open` / `xdg-open` use are removed (the
+    `zettel-workspace--image-open` and its `open` / `xdg-open` use are removed (the
     `sips` conversion keeps the process boundary).
 - **Rejected:** a webapp-only overlay (an Emacs click could not reach it, and
   it would not survive a workspace switch); an ephemeral "show" event pushed

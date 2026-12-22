@@ -3,16 +3,16 @@ package feed
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
-// A FAILURE AGENT-REPL RETRIES DRAWS NO ROW (retriedfailure.go): a terminal
-// promised agent-repl's retry withholds its errored row, and an abandonment of
+// A FAILURE ZETTEL RETRIES DRAWS NO ROW (retriedfailure.go): a terminal
+// promised Zettel's retry withholds its errored row, and an abandonment of
 // that retry draws it.
 
-// promised marks FAILURE as one agent-repl retries, the ATTEMPT-th retry
+// promised marks FAILURE as one Zettel retries, the ATTEMPT-th retry
 // following it.
 func promised(failure *conversationv1.AgentFailure, attempt uint32) *conversationv1.AgentFailure {
 	failure.RetryPromised = &conversationv1.AgentFailureRetryPromised{Attempt: attempt}

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // CauseInvalidAnswer is an Ask's failure cause when the model answered but no

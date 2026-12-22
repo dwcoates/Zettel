@@ -7,10 +7,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/slackwatch"
-	"agent-repld/internal/watcherstore"
+	"zettel/internal/slackwatch"
+	"zettel/internal/watcherstore"
 )
 
 const slackURL = "https://acme.slack.com/archives/C1/p1730000000123456"

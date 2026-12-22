@@ -7,14 +7,14 @@ import (
 	"strings"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/lifecycleconfig"
+	"zettel/internal/prompts"
+	"zettel/internal/wsm"
 )
 
 // intakeBrief is the brief every arranged intake workspace is handed.
@@ -327,7 +327,7 @@ func TestRetiringAnIntakeWorkspaceFailsLoudly(t *testing.T) {
 	}
 }
 
-// questionFixture arranges an asking workspace, the home repository agent-repl's
+// questionFixture arranges an asking workspace, the home repository Zettel's
 // own checkout is in, and the question brief.
 func questionFixture(t *testing.T) (*fixture, string) {
 	t.Helper()
@@ -354,11 +354,11 @@ var questionCard = wsm.IntakeCard{Asker: "w1", Row: "row-1"}
 // REFUSED and ERR.
 type cardSend struct {
 	to      []wsm.Workspace
-	refused *agentreplv1.SubmitPromptError
+	refused *zettelv1.SubmitPromptError
 	err     error
 }
 
-func (c *cardSend) send(_ context.Context, to wsm.Workspace) (*agentreplv1.SubmitPromptError, error) {
+func (c *cardSend) send(_ context.Context, to wsm.Workspace) (*zettelv1.SubmitPromptError, error) {
 	c.to = append(c.to, to)
 	return c.refused, c.err
 }
@@ -472,7 +472,7 @@ func TestAskAboutCardAnswersTheAddresseesRefusal(t *testing.T) {
 	f, _ := questionFixture(t)
 	work := addressee(t, f, "w-work", "card-work")
 	f.db.cardAddressees = wsm.CardAddressees{Work: &work.ID}
-	refusal := &agentreplv1.SubmitPromptError{Reason: &agentreplv1.SubmitPromptError_NoSession{NoSession: &agentreplv1.SubmitPromptNoSession{}}}
+	refusal := &zettelv1.SubmitPromptError{Reason: &zettelv1.SubmitPromptError_NoSession{NoSession: &zettelv1.SubmitPromptNoSession{}}}
 	sent := &cardSend{refused: refusal}
 
 	// Act
@@ -497,7 +497,7 @@ func TestAQuestionHandedToAnOpenIntakeHoldsOffItsRetirement(t *testing.T) {
 	f.db.cardAddressees = wsm.CardAddressees{OpenIntake: &intake.ID}
 	v := f.mutable(t)
 	heldDuringSend := false
-	send := func(context.Context, wsm.Workspace) (*agentreplv1.SubmitPromptError, error) {
+	send := func(context.Context, wsm.Workspace) (*zettelv1.SubmitPromptError, error) {
 		heldDuringSend = !v.intakeHandoffs.TryLock()
 		if !heldDuringSend {
 			v.intakeHandoffs.Unlock()

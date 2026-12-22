@@ -2,7 +2,7 @@
 
 ## Function-by-function edge case enumeration
 
-### `agent-repl--ws-state` (line 7)
+### `zettel-workspace--ws-state` (line 7)
 Simple accessor delegating to `ws-get`.
 
 | Edge case | Covered? | Test |
@@ -13,7 +13,7 @@ Simple accessor delegating to `ws-get`.
 | Returns :permission | Yes | `ws-set-permission` |
 | Called on workspace with no plist entry at all | No | Missing -- ws never touched, should return nil |
 
-### `agent-repl--ws-set` (line 12)
+### `zettel-workspace--ws-set` (line 12)
 Sets status keyword, errors on nil workspace.
 
 | Edge case | Covered? | Test |
@@ -27,7 +27,7 @@ Sets status keyword, errors on nil workspace.
 | Calls `force-mode-line-update` | No | Not verified -- side effect not asserted |
 | Setting same state twice (idempotent) | No | Missing |
 
-### `agent-repl--ws-clear-if-status` / `agent-repl--ws-clear` (lines 20-30)
+### `zettel-workspace--ws-clear-if-status` / `zettel-workspace--ws-clear` (lines 20-30)
 Conditional clear: only clears if current status matches the given state.
 
 | Edge case | Covered? | Test |
@@ -42,7 +42,7 @@ Conditional clear: only clears if current status matches the given state.
 | Clear matching :inactive state | No | Missing |
 | Calls `force-mode-line-update` only on match | No | Side effect not verified |
 
-### `agent-repl--ws-dir` (line 32)
+### `zettel-workspace--ws-dir` (line 32)
 Returns :project-dir or errors.
 
 | Edge case | Covered? | Test |
@@ -50,7 +50,7 @@ Returns :project-dir or errors.
 | Returns :project-dir when set | No | Not tested |
 | Errors when :project-dir is nil/missing | No | Not tested |
 
-### `agent-repl--workspace-clean-p` (line 40)
+### `zettel-workspace--workspace-clean-p` (line 40)
 Returns non-nil when :git-clean is not 'dirty (defaults to clean).
 
 | Edge case | Covered? | Test |
@@ -59,7 +59,7 @@ Returns non-nil when :git-clean is not 'dirty (defaults to clean).
 | Returns nil when :git-clean is 'dirty | No | Not tested |
 | Returns t (clean) when :git-clean has never been set (nil) | No | Not tested -- important default behavior |
 
-### `agent-repl--git-check-in-progress-p` (line 47)
+### `zettel-workspace--git-check-in-progress-p` (line 47)
 Checks if a live git-diff process exists for the workspace.
 
 | Edge case | Covered? | Test |
@@ -68,7 +68,7 @@ Checks if a live git-diff process exists for the workspace.
 | Returns nil when :git-proc is a dead process | No | Not tested |
 | Returns t when :git-proc is a live process | No | Not tested |
 
-### `agent-repl--git-diff-sentinel` (line 52)
+### `zettel-workspace--git-diff-sentinel` (line 52)
 Process sentinel that records git cleanliness and triggers state update.
 
 | Edge case | Covered? | Test |
@@ -79,7 +79,7 @@ Process sentinel that records git cleanliness and triggers state update.
 | Calls update-ws-state after completion | No | Not tested |
 | No-op when process is still live | No | Not tested |
 
-### `agent-repl--async-refresh-git-status` (line 65)
+### `zettel-workspace--async-refresh-git-status` (line 65)
 Starts an async git diff process. No-op if check already in progress.
 
 | Edge case | Covered? | Test |
@@ -89,7 +89,7 @@ Starts an async git diff process. No-op if check already in progress.
 | No-op when ws-dir returns nil/errors | No | Not tested |
 | Stores process in :git-proc | No | Not tested |
 
-### `agent-repl--workspace-for-buffer` (line 86)
+### `zettel-workspace--workspace-for-buffer` (line 86)
 Returns workspace name containing a buffer.
 
 | Edge case | Covered? | Test |
@@ -98,7 +98,7 @@ Returns workspace name containing a buffer.
 | Returns workspace name when buffer found | No | Not tested |
 | Returns nil when buffer not in any persp | No | Not tested |
 
-### `agent-repl--status-color` (line 114)
+### `zettel-workspace--status-color` (line 114)
 Looks up color property for a given state.
 
 | Edge case | Covered? | Test |
@@ -109,7 +109,7 @@ Looks up color property for a given state.
 | Returns nil for unknown prop on valid state | No | Not tested |
 | Returns nil when state is nil | No | Not tested |
 
-### `agent-repl--render-tab` (line 143)
+### `zettel-workspace--render-tab` (line 143)
 Low-level tab string builder.
 
 | Edge case | Covered? | Test |
@@ -119,7 +119,7 @@ Low-level tab string builder.
 | img-str is non-nil (image inserted) | No | Not tested |
 | Empty name string | No | Not tested |
 
-### `agent-repl--render-selected-tab` (line 154)
+### `zettel-workspace--render-selected-tab` (line 154)
 Renders a selected tab with bracket foreground derived from state.
 
 | Edge case | Covered? | Test |
@@ -129,7 +129,7 @@ Renders a selected tab with bracket foreground derived from state.
 | State is :permission (bracket-fg is "#2a8c2a") | Indirectly | `tabline-selected-shows-permission` |
 | img-str is non-nil | No | Not tested |
 
-### `agent-repl--render-unselected-tab` (line 169)
+### `zettel-workspace--render-unselected-tab` (line 169)
 Renders an unselected tab.
 
 | Edge case | Covered? | Test |
@@ -137,7 +137,7 @@ Renders an unselected tab.
 | Applies given face to name | Indirectly | `tabline-done-face`, `tabline-inactive-face` |
 | img-str is non-nil | No | Not tested |
 
-### `agent-repl--tab-label` (line 180)
+### `zettel-workspace--tab-label` (line 180)
 Returns label: status-specific label or index as string.
 
 | Edge case | Covered? | Test |
@@ -147,19 +147,19 @@ Returns label: status-specific label or index as string.
 | nil state returns index string | Indirectly | Various tabline tests |
 | Index is 0 or negative | No | Not tested |
 
-### `agent-repl--tab-face` (line 186)
+### `zettel-workspace--tab-face` (line 186)
 Returns face symbol or fallback.
 
 | Edge case | Covered? | Test |
 |-----------|----------|------|
-| :thinking -> agent-repl-tab-thinking | Indirectly | `tabline-thinking-face` |
-| :done -> agent-repl-tab-done | Indirectly | `tabline-done-face` |
-| :inactive -> agent-repl-tab-inactive | Indirectly | `tabline-inactive-face` |
-| :permission -> agent-repl-tab-permission | Indirectly | `tabline-selected-shows-permission` |
+| :thinking -> zettel-workspace-tab-thinking | Indirectly | `tabline-thinking-face` |
+| :done -> zettel-workspace-tab-done | Indirectly | `tabline-done-face` |
+| :inactive -> zettel-tab-inactive | Indirectly | `tabline-inactive-face` |
+| :permission -> zettel-workspace-tab-permission | Indirectly | `tabline-selected-shows-permission` |
 | nil state + selected -> +workspace-tab-selected-face | No | Not directly tested |
 | nil state + unselected -> +workspace-tab-face | No | Not directly tested |
 
-### `agent-repl--tab-priority-image-str` (line 193)
+### `zettel-workspace--tab-priority-image-str` (line 193)
 Returns propertized image string for priority, or nil.
 
 | Edge case | Covered? | Test |
@@ -168,7 +168,7 @@ Returns propertized image string for priority, or nil.
 | :priority set but no image found -> nil | No | Not tested |
 | :priority set and image found -> propertized string | No | Not tested |
 
-### `agent-repl--render-tab-entry` (line 199)
+### `zettel-workspace--render-tab-entry` (line 199)
 Orchestrator: dispatches to selected or unselected renderer.
 
 | Edge case | Covered? | Test |
@@ -177,7 +177,7 @@ Orchestrator: dispatches to selected or unselected renderer.
 | Unselected tab rendering | Indirectly | `tabline-done-face`, `tabline-inactive-face` |
 | current-name does not match any name | No | Not tested |
 
-### `agent-repl--tabline-advice` (line 212)
+### `zettel-workspace--tabline-advice` (line 212)
 Full tabline override. Joins rendered tabs with spaces.
 
 | Edge case | Covered? | Test |
@@ -188,7 +188,7 @@ Full tabline override. Joins rendered tabs with spaces.
 | Single workspace | Indirectly | `tabline-permission-label`, `tabline-selected-*` |
 | Multiple workspaces | Yes | `tabline-thinking-face`, `tabline-done-face` |
 
-### `agent-repl--wconf-has-claude-p` (line 234)
+### `zettel-workspace--wconf-has-claude-p` (line 234)
 Recursive tree walk for claude buffer in window config.
 
 | Edge case | Covered? | Test |
@@ -200,7 +200,7 @@ Recursive tree walk for claude buffer in window config.
 | Wconf with no buffer entries | No | Not tested |
 | Wconf with non-claude buffer entries | No | Not tested |
 
-### `agent-repl--visible-claude-buffer-p` (line 244)
+### `zettel-workspace--visible-claude-buffer-p` (line 244)
 Checks if a buffer is live, claude, and visible.
 
 | Edge case | Covered? | Test |
@@ -210,7 +210,7 @@ Checks if a buffer is live, claude, and visible.
 | Live claude buffer with no window -> nil | No | Not tested |
 | Live claude buffer with window -> t | No | Not tested |
 
-### `agent-repl--claude-visible-in-current-ws-p` (line 250)
+### `zettel-workspace--claude-visible-in-current-ws-p` (line 250)
 Checks if any buffer in buffer-list is a visible claude buffer.
 
 | Edge case | Covered? | Test |
@@ -218,7 +218,7 @@ Checks if any buffer in buffer-list is a visible claude buffer.
 | No claude buffers -> nil | No | Not tested |
 | Claude buffer visible -> t | No | Not tested |
 
-### `agent-repl--claude-in-saved-wconf-p` (line 255)
+### `zettel-workspace--claude-in-saved-wconf-p` (line 255)
 Checks saved persp window config for claude buffer.
 
 | Edge case | Covered? | Test |
@@ -228,7 +228,7 @@ Checks saved persp window config for claude buffer.
 | persp has wconf with claude buffer -> t | No | Not tested |
 | persp has wconf without claude buffer -> nil | No | Not tested |
 
-### `agent-repl--ws-claude-open-p` (line 261)
+### `zettel-workspace--ws-claude-open-p` (line 261)
 Dispatches between current-ws and background-ws check.
 
 | Edge case | Covered? | Test |
@@ -236,7 +236,7 @@ Dispatches between current-ws and background-ws check.
 | Current workspace -> delegates to visible check | No | Not tested |
 | Background workspace -> delegates to saved wconf check | No | Not tested |
 
-### `agent-repl--panels-actively-visible-p` (line 269)
+### `zettel-workspace--panels-actively-visible-p` (line 269)
 Returns t only if ws is current AND claude panels are visible.
 
 | Edge case | Covered? | Test |
@@ -245,7 +245,7 @@ Returns t only if ws is current AND claude panels are visible.
 | Current workspace with visible panels -> t | No | Not tested |
 | Current workspace with no visible panels -> nil | No | Not tested |
 
-### `agent-repl--update-ws-state` (line 278)
+### `zettel-workspace--update-ws-state` (line 278)
 Core state machine with multiple transition rules.
 
 | Edge case | Covered? | Test |
@@ -260,7 +260,7 @@ Core state machine with multiple transition rules.
 | nil + clean -> unchanged | No | Not tested |
 | :permission -> unchanged (any dirty value) | No | Not tested |
 
-### `agent-repl--update-all-workspace-states` (line 303)
+### `zettel-workspace--update-all-workspace-states` (line 303)
 Iterates all workspaces, updating state or clearing stale state.
 
 | Edge case | Covered? | Test |
@@ -270,7 +270,7 @@ Iterates all workspaces, updating state or clearing stale state.
 | Workspace without running vterm -> clear stale | No | Not tested |
 | Calls poll-workspace-notifications | No | Not tested |
 
-### `agent-repl--maybe-clear-stale-state` (line 323)
+### `zettel-workspace--maybe-clear-stale-state` (line 323)
 Clears non-thinking state when no vterm process is running.
 
 | Edge case | Covered? | Test |
@@ -281,7 +281,7 @@ Clears non-thinking state when no vterm process is running.
 | State is :permission -> cleared to nil | No | Not tested |
 | State is :inactive -> cleared to nil | No | Not tested |
 
-### `agent-repl--on-frame-focus` (line 334)
+### `zettel-workspace--on-frame-focus` (line 334)
 Handler for frame focus events.
 
 | Edge case | Covered? | Test |

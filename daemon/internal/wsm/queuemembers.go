@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
 )
 
 // A MERGE STANDING ON ITS QUEUE IS A MEMBER OF THE MERGE QUEUE'S SPACE (stage

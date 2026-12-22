@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/clock/clocktest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
+	"zettel/internal/clock/clocktest"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
+	"zettel/internal/ids"
 )
 
 // scriptedProbe answers each Probe with the next of its answers, and counts.

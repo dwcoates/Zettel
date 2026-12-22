@@ -35,12 +35,12 @@
 package frontendv1
 
 import (
-	v1 "agentrepl/proto/learn/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/learn/v1"
 )
 
 const (
@@ -238,7 +238,7 @@ type ChatViewConversation struct {
 	// question is being answered. The shown path always ends at the pending
 	// question's parent while one is in flight.
 	Pending *ChatPending `protobuf:"bytes,2,opt,name=pending,proto3,oneof" json:"pending,omitempty"`
-	// The node the user last asked to see (agentrepl.v1.ShowChatNode), which
+	// The node the user last asked to see (zettel.v1.ShowChatNode), which
 	// the page brings into view when the sequence is one it has not acted on.
 	// UNSET until the thread's first such ask.
 	Reveal        *ChatReveal `protobuf:"bytes,3,opt,name=reveal,proto3,oneof" json:"reveal,omitempty"`
@@ -1166,7 +1166,7 @@ const file_frontend_v1_chat_proto_rawDesc = "" +
 	"\bprogress\"\x1a\n" +
 	"\x18ChatPendingAnswerWaiting\"Y\n" +
 	"\x1aChatPendingAnswerStreaming\x12;\n" +
-	"\bmarkdown\x18\x01 \x01(\v2\x1f.frontend.v1.ChatAnswerMarkdownR\bmarkdownB(Z&agentrepl/proto/frontend/v1;frontendv1b\x06proto3"
+	"\bmarkdown\x18\x01 \x01(\v2\x1f.frontend.v1.ChatAnswerMarkdownR\bmarkdownB%Z#zettel/proto/frontend/v1;frontendv1b\x06proto3"
 
 var (
 	file_frontend_v1_chat_proto_rawDescOnce sync.Once

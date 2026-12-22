@@ -14,8 +14,8 @@ ruling of 2026-09-13), `docs/REALTEST-PLAN.md` "Status", and
 - Diagnoses are the lead's own work; edits go to opus agents on branches
   (`git worktree add -b <branch> <scratchpad>/wt-<name> master`), merged
   `--no-ff` by the lead; doc conflicts resolved by keeping both sides.
-- Only the lead runs realtests: `AGENT_REPL_REALTEST_TAKEOVER=1
-  AGENT_REPL_REALTEST_STOP_DAEMON=1 bin/realtest.sh` (whole sweep) or
+- Only the lead runs realtests: `ZETTEL_REALTEST_TAKEOVER=1
+  ZETTEL_REALTEST_STOP_DAEMON=1 bin/realtest.sh` (whole sweep) or
   `-run TestRealtest...` (one). Run in the background; read the task file.
 - After every merge that changes a deployed system: `bin/deploy-all.sh`.
   The sweep DECLINES if the deployed stack is not at the checkout.

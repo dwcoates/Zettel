@@ -56,7 +56,7 @@ export type ForkVendorSession = (spec: VendorForkSpec) => Promise<string>;
 export interface ForkSessionDeps {
   /** The account root this shim runs under (`CLAUDE_CONFIG_DIR`). */
   readonly configDir: string;
-  /** The agent-repl state directory the shims keep their identities in. */
+  /** The Zettel state directory the shims keep their identities in. */
   readonly stateDir: string;
   /** This shim's working directory: where the fork is filed. */
   readonly cwd: string;

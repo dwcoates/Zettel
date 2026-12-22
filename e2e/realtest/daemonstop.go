@@ -12,10 +12,10 @@ import (
 	"path/filepath"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 
 	"connectrpc.com/connect"
 	"golang.org/x/net/http2"
@@ -39,7 +39,7 @@ import (
 // The warning is correct. The defect is the signal.
 //
 // `UpdateShutdownSchedule{now}` is the stop the product itself uses — it is
-// what `agent-repl-frontend-daemon-stop` sends from the editor.
+// what `zettel-frontend-daemon-stop` sends from the editor.
 // The daemon stops accepting work, STANDS EVERY SESSION DOWN
 // (`drain.standEverySessionDown`, then `sweepInFlightSpawns`), flushes its
 // in-flight writes and exits itself. Its successor therefore adopts nothing,
@@ -48,7 +48,7 @@ import (
 //
 // WHY THIS IS A `go test` AND NOT A CURL. The door is a Connect rpc over h2c on
 // the loopback address in `daemon.addr`, and the client for it is generated
-// into `agentrepl/proto` and already on this module's path. Spelling the frame
+// into `zettel/proto` and already on this module's path. Spelling the frame
 // by hand in bash would be a second implementation of the wire contract; this
 // is the same client every other Go caller of the endpoint uses. It runs
 // through `run_harness_check`, exactly as the leftover check and the gap scan
@@ -64,7 +64,7 @@ import (
 // the driver skips: this is a maintenance verb the sweep runs at its edges, not
 // something a bare `go test ./realtest/` should ever fire at the owner's
 // running daemon.
-const daemonStopEnv = "AGENT_REPL_REALTEST_DAEMON_STOP"
+const daemonStopEnv = "ZETTEL_REALTEST_DAEMON_STOP"
 
 // DaemonStopNote is the operator reason the stop carries. It names the asker,
 // because the daemon puts the reason verbatim into its shutdown announcement
@@ -126,23 +126,23 @@ func StopDaemonOrderly(ctx context.Context, stateDir string, log func(string)) e
 
 	askCtx, cancel := context.WithTimeout(ctx, daemonStopBound)
 	defer cancel()
-	res, err := daemonStopClient(addr).UpdateShutdownSchedule(askCtx, connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-		Action: &agentreplv1.UpdateShutdownScheduleRequest_Now{
-			Now: &agentreplv1.UpdateShutdownScheduleNow{Reason: daemonStopReason()},
+	res, err := daemonStopClient(addr).UpdateShutdownSchedule(askCtx, connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+		Action: &zettelv1.UpdateShutdownScheduleRequest_Now{
+			Now: &zettelv1.UpdateShutdownScheduleNow{Reason: daemonStopReason()},
 		},
 	}))
 	if err != nil {
 		return fmt.Errorf("UpdateShutdownSchedule{now} to the daemon at %s: %w", addr, err)
 	}
 	switch result := res.Msg.GetResult().(type) {
-	case *agentreplv1.UpdateShutdownScheduleResponse_Success:
+	case *zettelv1.UpdateShutdownScheduleResponse_Success:
 		log(fmt.Sprintf("the daemon at %s accepted the immediate shutdown; it stands its sessions down and exits itself", addr))
 		return nil
-	case *agentreplv1.UpdateShutdownScheduleResponse_Error:
+	case *zettelv1.UpdateShutdownScheduleResponse_Error:
 		return fmt.Errorf("the daemon at %s refused the immediate shutdown: %v", addr, result.Error)
 	default:
 		// AN ANSWER THIS HARNESS CANNOT READ IS NOT AN ACCEPTANCE, the same
-		// rule `agent-repl-frontend-daemon-stop` applies to the same endpoint.
+		// rule `zettel-frontend-daemon-stop` applies to the same endpoint.
 		return fmt.Errorf("the daemon at %s answered the immediate shutdown with an arm this harness cannot read: %T", addr, result)
 	}
 }
@@ -150,10 +150,10 @@ func StopDaemonOrderly(ctx context.Context, stateDir string, log func(string)) e
 // daemonStopReason is the typed reason the request carries. The vocabulary is
 // the proto's — never a bare string — and the operator arm is the one that
 // carries a note.
-func daemonStopReason() *agentreplv1.DrainReason {
-	return &agentreplv1.DrainReason{
-		Kind: &agentreplv1.DrainReason_Operator{
-			Operator: &agentreplv1.DrainReasonOperator{Note: DaemonStopNote},
+func daemonStopReason() *zettelv1.DrainReason {
+	return &zettelv1.DrainReason{
+		Kind: &zettelv1.DrainReason_Operator{
+			Operator: &zettelv1.DrainReasonOperator{Note: DaemonStopNote},
 		},
 	}
 }
@@ -162,7 +162,7 @@ func daemonStopReason() *agentreplv1.DrainReason {
 // address. h2c, because that is what the daemon serves; it mirrors the dialers
 // in e2e/adoption_e2e_test.go and daemon/integration/drain_rollout_test.go
 // rather than inventing a third transport.
-func daemonStopClient(addr string) agentreplv1connect.AgentReplClient {
+func daemonStopClient(addr string) zettelv1connect.ZettelClient {
 	client := &http.Client{
 		Transport: &http2.Transport{
 			AllowHTTP: true,
@@ -172,5 +172,5 @@ func daemonStopClient(addr string) agentreplv1connect.AgentReplClient {
 			},
 		},
 	}
-	return agentreplv1connect.NewAgentReplClient(client, "http://"+addr)
+	return zettelv1connect.NewZettelClient(client, "http://"+addr)
 }

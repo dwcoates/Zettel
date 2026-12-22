@@ -16,13 +16,13 @@ import (
 	"strings"
 	"syscall"
 
-	"agentrepl/testrun/gofunc"
-	"agentrepl/testrun/internal/gotest"
-	"agentrepl/testrun/internal/govet"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/testtimes"
-	"agentrepl/testrun/roster"
-	"agentrepl/testrun/testenv"
+	"zettel/testrun/gofunc"
+	"zettel/testrun/internal/gotest"
+	"zettel/testrun/internal/govet"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/roster"
+	"zettel/testrun/testenv"
 )
 
 // EVERY GO PACKAGE IS SPLIT THE SAME WAY: its top-level tests run from its

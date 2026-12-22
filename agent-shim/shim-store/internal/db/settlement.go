@@ -3,7 +3,7 @@ package db
 import (
 	"context"
 
-	"agentrepl/shim-store/internal/logging"
+	"zettel/shim-store/internal/logging"
 )
 
 // settlement.go — which detached runs the record already holds as ENDED, and

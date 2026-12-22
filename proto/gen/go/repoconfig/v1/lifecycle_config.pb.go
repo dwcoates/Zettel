@@ -1,8 +1,8 @@
-// lifecycle_config.proto — the schema of `.agent-repl/lifecycle.yaml`, the
+// lifecycle_config.proto — the schema of `.zettel/lifecycle.yaml`, the
 // file a repository commits at its main checkout root to say what happens at
 // each point of one of its workspaces' lives: when the workspace is CREATED
-// (agentrepl.v1.CreateWorkspace), when it is FINISHED
-// (agentrepl.v1.FinishWorkspace) and its deploy runs.
+// (zettel.v1.CreateWorkspace), when it is FINISHED
+// (zettel.v1.FinishWorkspace) and its deploy runs.
 //
 // THE FILE IS READ AT EVERY USE, never cached, so an edit takes effect on the
 // next create or deploy without a daemon restart. The daemon converts the
@@ -25,7 +25,7 @@
 //   pre_deploy   its hooks, then the built-in local merge when configured;
 //                never held
 //   deploy       one hook; the only thing a repository hold
-//                (agentrepl.v1.UpdateDeployHold) skips
+//                (zettel.v1.UpdateDeployHold) skips
 //   post_deploy  its hooks, in order; never held
 //
 // and then the daemon's own last steps, which no config changes: the report to
@@ -38,7 +38,7 @@
 // `queue_drained` runs apart from every workspace, when the queue empties.
 //
 // TWO KINDS OF WORKSPACE, decided only by who created it
-// (agentrepl.v1.WorkspaceOriginator, stated by the creator and recorded at
+// (zettel.v1.WorkspaceOriginator, stated by the creator and recorded at
 // creation): `emoji_ack`, created by the Slack emoji-ack reaction system, and
 // `user_or_workspace`, created by the user or by another workspace. Every
 // workspace stage holds one list of hooks for each kind, and a workspace runs
@@ -52,7 +52,7 @@
 //   finish       a prompt: post to the thread that the work's pull request was
 //                created, with a hyperlink to it, then store that post's
 //                permalink as an owned link announcing the pull request
-//                (agentrepl.v1.WorkspaceLinkOwned.announces)
+//                (zettel.v1.WorkspaceLinkOwned.announces)
 //   post_deploy  a script: add the `:merged:` reaction to every Slack message
 //                whose stored link announces a pull request that has merged,
 //                found through the workspace's links alone
@@ -68,12 +68,12 @@
 package repoconfigv1
 
 import (
-	v1 "agentrepl/proto/conversation/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
 )
 
 const (
@@ -83,7 +83,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// A repository's lifecycle: the whole of `.agent-repl/lifecycle.yaml`.
+// A repository's lifecycle: the whole of `.zettel/lifecycle.yaml`.
 type LifecycleConfig struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The creation stage: hooks run once, when a workspace first comes online,
@@ -96,11 +96,11 @@ type LifecycleConfig struct {
 	// the stage's prompt hooks. A SCRIPT HOOK runs once the worktree exists and
 	// is registered, before the session's first prompt. A failed script FAILS
 	// THE CREATE: the create is undone, as any failed create is, and reported
-	// (agentrepl.v1.CreateWorkspaceError.creation_hook_failed). The `runs_for`
+	// (zettel.v1.CreateWorkspaceError.creation_hook_failed). The `runs_for`
 	// of a creation hook reads the workspace's landing target.
 	Creation *LifecycleStageHooks `protobuf:"bytes,6,opt,name=creation,proto3,oneof" json:"creation,omitempty"`
 	// The finish stage: hooks run when a workspace calls `workspace finished`
-	// (agentrepl.v1.FinishWorkspace), once the turn that called it has ended,
+	// (zettel.v1.FinishWorkspace), once the turn that called it has ended,
 	// and before its deploy is put in the queue: nothing about the deploy is
 	// drawn while they run, and they never wait for another deploy. Prompt
 	// hooks are turns of the finishing workspace, drawn in its own feed
@@ -112,7 +112,7 @@ type LifecycleConfig struct {
 	// REQUIRED: an empty `pre_deploy: {}` states a deploy with no first stage.
 	PreDeploy *DeployPreDeployStage `protobuf:"bytes,1,opt,name=pre_deploy,json=preDeploy,proto3" json:"pre_deploy,omitempty"`
 	// The deploy stage's one hook per kind: what DEPLOYING means for this
-	// repository (agent-repl's runtime redeploying itself, a pull request
+	// repository (Zettel's runtime redeploying itself, a pull request
 	// merged upstream). The only part of a deploy a repository hold skips.
 	// UNSET: neither kind's deploy has such a step.
 	Deploy *LifecycleDeployStage `protobuf:"bytes,9,opt,name=deploy,proto3,oneof" json:"deploy,omitempty"`
@@ -126,7 +126,7 @@ type LifecycleConfig struct {
 	Concurrent *DeployConcurrentStages `protobuf:"bytes,4,opt,name=concurrent,proto3,oneof" json:"concurrent,omitempty"`
 	// Scripts run, in order, when the repository's queue FULLY DEPLETES: no
 	// deploy waits in it or runs, it is not paused, and a deploy was admitted
-	// since these scripts last all succeeded (agent-repl's: push master to
+	// since these scripts last all succeeded (Zettel's: push master to
 	// origin as a release).
 	//
 	// THEY ARE OWED DURABLY from each deploy's admission, in the write that
@@ -149,7 +149,7 @@ type LifecycleConfig struct {
 	// beside and ends when the queue advances. Each chain has one backlogged
 	// INTAKE workspace that states the problems THIS deploy caused, from facts
 	// the daemon sorts for it, and approves the deploy, escalates it to the
-	// user, or dispatches a fix (agentrepl.v1.UpdateMergeQueueDeployCheck). A
+	// user, or dispatches a fix (zettel.v1.UpdateMergeQueueDeployCheck). A
 	// dispatched fix is done by a visible REMEDIATION workspace whose finish
 	// runs the full gate, lands directly on the main branch and deploys, which
 	// owes the chain's next check; only the intake's approval releases the
@@ -158,7 +158,7 @@ type LifecycleConfig struct {
 	// repository's deploys hold nothing.
 	DeployChecks *DeployChecks `protobuf:"bytes,12,opt,name=deploy_checks,json=deployChecks,proto3,oneof" json:"deploy_checks,omitempty"`
 	// How the daemon tells a workspace about one of this repository's pull
-	// requests it follows (agentrepl.v1.PullRequestSubscription). UNSET: every
+	// requests it follows (zettel.v1.PullRequestSubscription). UNSET: every
 	// check run counts toward a commit's CI outcome.
 	//
 	// UNLIKE EVERY OTHER KEY, THIS ONE IS READ FROM GITHUB, from the file as it
@@ -177,7 +177,7 @@ type LifecycleConfig struct {
 	// states the warnings and errors new to that span and the performance
 	// regressions between the two versions, and hands each to a one-shot child
 	// workspace that lands at the front of the merge queue
-	// (agentrepl.v1.UpdateProductionCheck). It never holds the queue or a
+	// (zettel.v1.UpdateProductionCheck). It never holds the queue or a
 	// deploy, and neither it nor any child lands outside the queue. The deploy
 	// checks review the landings themselves, so the two never read the same
 	// record (docs/investigations/2026-11-23-production-mediator-plan.md).
@@ -293,7 +293,7 @@ type PullRequestFollowing struct {
 	// The names of the repository's GATE CHECKS: check runs that fail until a
 	// person acts (an approval, a label), not until the code is right, such as
 	// a required-review gate. They are left out of every commit's CI outcome
-	// (agentrepl.v1.PullRequestActivityChecksConcluded), so a pull request
+	// (zettel.v1.PullRequestActivityChecksConcluded), so a pull request
 	// still waiting on its reviewer is told its CI passed, and is told nothing
 	// of the gate itself: the approval is told as a review. A name matches a
 	// check run's name exactly, as GitHub shows it.
@@ -455,7 +455,7 @@ func (x *ProductionChecks) GetAgent() *LeadAgent {
 // session keeps the model and effort it started with.
 type LeadAgent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The model the lead runs on, as `agent-repld workspace create -model`
+	// The model the lead runs on, as `zettel workspace create -model`
 	// names one (an alias such as `fable`, or a dated id). UNSET: the daemon's
 	// default launch model. A model the lead's login does not offer fails
 	// the session's start, which the daemon logs naming the model and the
@@ -683,7 +683,7 @@ type DeployPreDeployStage struct {
 	// The hooks of a workspace the Slack emoji-ack system created, run before
 	// the local merge. A failed hook fails the deploy before anything lands.
 	// UNSET: the kind's built-in default, which is none. A request's own pre-
-	// deploy hooks (agentrepl.v1.CreateWorkspaceDeployHooks, or those a
+	// deploy hooks (zettel.v1.CreateWorkspaceDeployHooks, or those a
 	// workspace's creation recorded) REPLACE both kinds' for that deploy.
 	EmojiAck *LifecycleHookList `protobuf:"bytes,3,opt,name=emoji_ack,json=emojiAck,proto3,oneof" json:"emoji_ack,omitempty"`
 	// The hooks of a workspace the user or another workspace created, chosen
@@ -940,7 +940,7 @@ type DeployLocalMerge struct {
 	Tests *DeployLocalMergeTests `protobuf:"bytes,1,opt,name=tests,proto3" json:"tests,omitempty"`
 	// Present when the repository versions its landings: a landing in the
 	// repository's MAIN worktree carries a `minor` or `patch` increment, which an
-	// agent's request must state (agentrepl.v1.MergeWorkspaceVersionIncrement)
+	// agent's request must state (zettel.v1.MergeWorkspaceVersionIncrement)
 	// and the landing tags as the next `MAJOR.MINOR.PATCH`. A landing elsewhere
 	// (a child into its parent's worktree) never carries one. UNSET when the
 	// repository is not versioned, and no request may carry an increment.
@@ -1001,7 +1001,7 @@ type DeployLocalMergeTests struct {
 	//
 	// Types that are valid to be assigned to Kind:
 	//
-	//	*DeployLocalMergeTests_AgentReplSuites
+	//	*DeployLocalMergeTests_ZettelSuites
 	//	*DeployLocalMergeTests_Untested
 	Kind          isDeployLocalMergeTests_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
@@ -1045,10 +1045,10 @@ func (x *DeployLocalMergeTests) GetKind() isDeployLocalMergeTests_Kind {
 	return nil
 }
 
-func (x *DeployLocalMergeTests) GetAgentReplSuites() *DeployTestsAgentReplSuites {
+func (x *DeployLocalMergeTests) GetZettelSuites() *DeployTestsZettelSuites {
 	if x != nil {
-		if x, ok := x.Kind.(*DeployLocalMergeTests_AgentReplSuites); ok {
-			return x.AgentReplSuites
+		if x, ok := x.Kind.(*DeployLocalMergeTests_ZettelSuites); ok {
+			return x.ZettelSuites
 		}
 	}
 	return nil
@@ -1067,9 +1067,9 @@ type isDeployLocalMergeTests_Kind interface {
 	isDeployLocalMergeTests_Kind()
 }
 
-type DeployLocalMergeTests_AgentReplSuites struct {
-	// agent-repl's own suites, through its `test-all.sh`.
-	AgentReplSuites *DeployTestsAgentReplSuites `protobuf:"bytes,1,opt,name=agent_repl_suites,json=agentReplSuites,proto3,oneof"`
+type DeployLocalMergeTests_ZettelSuites struct {
+	// Zettel's own suites, through its `test-all.sh`.
+	ZettelSuites *DeployTestsZettelSuites `protobuf:"bytes,1,opt,name=zettel_suites,json=zettelSuites,proto3,oneof"`
 }
 
 type DeployLocalMergeTests_Untested struct {
@@ -1078,38 +1078,38 @@ type DeployLocalMergeTests_Untested struct {
 	Untested *DeployTestsUntested `protobuf:"bytes,2,opt,name=untested,proto3,oneof"`
 }
 
-func (*DeployLocalMergeTests_AgentReplSuites) isDeployLocalMergeTests_Kind() {}
+func (*DeployLocalMergeTests_ZettelSuites) isDeployLocalMergeTests_Kind() {}
 
 func (*DeployLocalMergeTests_Untested) isDeployLocalMergeTests_Kind() {}
 
-// agent-repl's test runner: the suites a change touches are selected from the
+// Zettel's test runner: the suites a change touches are selected from the
 // changed paths, run through the named script, read off its pass and skip
 // lines, and a failing case is handed to the owner with the exact command that
 // reruns it.
-type DeployTestsAgentReplSuites struct {
+type DeployTestsZettelSuites struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The runner script, relative to the repository's main checkout root (for
-	// agent-repl, `modules/app/agent-repl/bin/test-all.sh`). It is run from the
+	// Zettel, `modules/app/zettel/bin/test-all.sh`). It is run from the
 	// checkout being tested, at the same relative path. REQUIRED.
 	ScriptPath    string `protobuf:"bytes,1,opt,name=script_path,json=scriptPath,proto3" json:"script_path,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *DeployTestsAgentReplSuites) Reset() {
-	*x = DeployTestsAgentReplSuites{}
+func (x *DeployTestsZettelSuites) Reset() {
+	*x = DeployTestsZettelSuites{}
 	mi := &file_repoconfig_v1_lifecycle_config_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *DeployTestsAgentReplSuites) String() string {
+func (x *DeployTestsZettelSuites) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*DeployTestsAgentReplSuites) ProtoMessage() {}
+func (*DeployTestsZettelSuites) ProtoMessage() {}
 
-func (x *DeployTestsAgentReplSuites) ProtoReflect() protoreflect.Message {
+func (x *DeployTestsZettelSuites) ProtoReflect() protoreflect.Message {
 	mi := &file_repoconfig_v1_lifecycle_config_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1121,12 +1121,12 @@ func (x *DeployTestsAgentReplSuites) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeployTestsAgentReplSuites.ProtoReflect.Descriptor instead.
-func (*DeployTestsAgentReplSuites) Descriptor() ([]byte, []int) {
+// Deprecated: Use DeployTestsZettelSuites.ProtoReflect.Descriptor instead.
+func (*DeployTestsZettelSuites) Descriptor() ([]byte, []int) {
 	return file_repoconfig_v1_lifecycle_config_proto_rawDescGZIP(), []int{14}
 }
 
-func (x *DeployTestsAgentReplSuites) GetScriptPath() string {
+func (x *DeployTestsZettelSuites) GetScriptPath() string {
 	if x != nil {
 		return x.ScriptPath
 	}
@@ -1383,19 +1383,19 @@ func (*Hook_Builtin) isHook_Hook() {}
 // A script hook. The daemon runs it with bash, with the repository's MAIN
 // checkout root as its working directory, in an environment carrying:
 //
-//	AGENT_REPL_CALLING_WORKSPACE  the full path of the workspace's worktree
+//	ZETTEL_CALLING_WORKSPACE  the full path of the workspace's worktree
 //	                              (a deploy's owner's)
-//	AGENT_REPL_HOOK_STAGE         creation, finish, pre_deploy, deploy or
+//	ZETTEL_HOOK_STAGE         creation, finish, pre_deploy, deploy or
 //	                              post_deploy
-//	AGENT_REPL_SLACK_THREAD       the link of the Slack message the workspace
+//	ZETTEL_SLACK_THREAD       the link of the Slack message the workspace
 //	                              was created for; set only for a workspace
 //	                              with a Slack origin
-//	                              (agentrepl.v1.CreateWorkspaceSlackOrigin)
-//	AGENT_REPL_DEPLOY_LEDGER      in a deploy stage, the deploy's ledger, which
+//	                              (zettel.v1.CreateWorkspaceSlackOrigin)
+//	ZETTEL_DEPLOY_LEDGER      in a deploy stage, the deploy's ledger, which
 //	                              a script names when it calls back into the
 //	                              daemon about this deploy
-//	                              (agentrepl.v1.RollOutLanding)
-//	AGENT_REPL_DEPLOY_DAEMON      in a deploy stage, the address of the
+//	                              (zettel.v1.RollOutLanding)
+//	ZETTEL_DEPLOY_DAEMON      in a deploy stage, the address of the
 //	                              daemon running the deploy
 //
 // Exit 0 is success; any other exit, or running past the timeout (the script
@@ -1790,12 +1790,12 @@ const file_repoconfig_v1_lifecycle_config_proto_rawDesc = "" +
 	"\x05tests\x18\x01 \x01(\v2$.repoconfig.v1.DeployLocalMergeTestsR\x05tests\x12E\n" +
 	"\vversion_tag\x18\x02 \x01(\v2\x1f.repoconfig.v1.DeployVersionTagH\x00R\n" +
 	"versionTag\x88\x01\x01B\x0e\n" +
-	"\f_version_tag\"\xba\x01\n" +
-	"\x15DeployLocalMergeTests\x12W\n" +
-	"\x11agent_repl_suites\x18\x01 \x01(\v2).repoconfig.v1.DeployTestsAgentReplSuitesH\x00R\x0fagentReplSuites\x12@\n" +
+	"\f_version_tag\"\xb0\x01\n" +
+	"\x15DeployLocalMergeTests\x12M\n" +
+	"\rzettel_suites\x18\x01 \x01(\v2&.repoconfig.v1.DeployTestsZettelSuitesH\x00R\fzettelSuites\x12@\n" +
 	"\buntested\x18\x02 \x01(\v2\".repoconfig.v1.DeployTestsUntestedH\x00R\buntestedB\x06\n" +
-	"\x04kind\"=\n" +
-	"\x1aDeployTestsAgentReplSuites\x12\x1f\n" +
+	"\x04kind\":\n" +
+	"\x17DeployTestsZettelSuites\x12\x1f\n" +
 	"\vscript_path\x18\x01 \x01(\tR\n" +
 	"scriptPath\"\x15\n" +
 	"\x13DeployTestsUntested\"\x12\n" +
@@ -1822,7 +1822,7 @@ const file_repoconfig_v1_lifecycle_config_proto_rawDesc = "" +
 	"any_target\x18\x02 \x01(\v2#.repoconfig.v1.HookRunsForAnyTargetH\x00R\tanyTargetB\a\n" +
 	"\x05scope\"\x11\n" +
 	"\x0fHookRunsForMain\"\x16\n" +
-	"\x14HookRunsForAnyTargetB,Z*agentrepl/proto/repoconfig/v1;repoconfigv1b\x06proto3"
+	"\x14HookRunsForAnyTargetB)Z'zettel/proto/repoconfig/v1;repoconfigv1b\x06proto3"
 
 var (
 	file_repoconfig_v1_lifecycle_config_proto_rawDescOnce sync.Once
@@ -1852,7 +1852,7 @@ var file_repoconfig_v1_lifecycle_config_proto_goTypes = []any{
 	(*DeployConcurrentThroughDeploy)(nil),    // 11: repoconfig.v1.DeployConcurrentThroughDeploy
 	(*DeployLocalMerge)(nil),                 // 12: repoconfig.v1.DeployLocalMerge
 	(*DeployLocalMergeTests)(nil),            // 13: repoconfig.v1.DeployLocalMergeTests
-	(*DeployTestsAgentReplSuites)(nil),       // 14: repoconfig.v1.DeployTestsAgentReplSuites
+	(*DeployTestsZettelSuites)(nil),          // 14: repoconfig.v1.DeployTestsZettelSuites
 	(*DeployTestsUntested)(nil),              // 15: repoconfig.v1.DeployTestsUntested
 	(*DeployVersionTag)(nil),                 // 16: repoconfig.v1.DeployVersionTag
 	(*HookEntry)(nil),                        // 17: repoconfig.v1.HookEntry
@@ -1891,7 +1891,7 @@ var file_repoconfig_v1_lifecycle_config_proto_depIdxs = []int32{
 	11, // 22: repoconfig.v1.DeployConcurrentStages.through_deploy:type_name -> repoconfig.v1.DeployConcurrentThroughDeploy
 	13, // 23: repoconfig.v1.DeployLocalMerge.tests:type_name -> repoconfig.v1.DeployLocalMergeTests
 	16, // 24: repoconfig.v1.DeployLocalMerge.version_tag:type_name -> repoconfig.v1.DeployVersionTag
-	14, // 25: repoconfig.v1.DeployLocalMergeTests.agent_repl_suites:type_name -> repoconfig.v1.DeployTestsAgentReplSuites
+	14, // 25: repoconfig.v1.DeployLocalMergeTests.zettel_suites:type_name -> repoconfig.v1.DeployTestsZettelSuites
 	15, // 26: repoconfig.v1.DeployLocalMergeTests.untested:type_name -> repoconfig.v1.DeployTestsUntested
 	18, // 27: repoconfig.v1.HookEntry.hook:type_name -> repoconfig.v1.Hook
 	22, // 28: repoconfig.v1.HookEntry.runs_for:type_name -> repoconfig.v1.HookRunsFor
@@ -1925,7 +1925,7 @@ func file_repoconfig_v1_lifecycle_config_proto_init() {
 	}
 	file_repoconfig_v1_lifecycle_config_proto_msgTypes[12].OneofWrappers = []any{}
 	file_repoconfig_v1_lifecycle_config_proto_msgTypes[13].OneofWrappers = []any{
-		(*DeployLocalMergeTests_AgentReplSuites)(nil),
+		(*DeployLocalMergeTests_ZettelSuites)(nil),
 		(*DeployLocalMergeTests_Untested)(nil),
 	}
 	file_repoconfig_v1_lifecycle_config_proto_msgTypes[18].OneofWrappers = []any{

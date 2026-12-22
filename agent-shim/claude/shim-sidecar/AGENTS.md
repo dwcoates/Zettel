@@ -38,7 +38,7 @@ upsert-key space, over one write path.
 THE TURN STAMP (`StoreEntry.turn`) is set only for a turn the vendor's own
 records name — an adopted external prompt's uuid (the FIRST version's, for an
 edited or re-sent one — `internal/convert/resend.go`), followed by `promptId`
-and `parentUuid` (`internal/convert/turn.go`). An agent-repl turn's id is in no
+and `parentUuid` (`internal/convert/turn.go`). An Zettel turn's id is in no
 vendor record, so its rows stay unstamped here and the store keeps the stream
 plane's stamp.
 
@@ -95,9 +95,9 @@ upgrade is involved.
   `bookLines`, `watchBook`) fails the subject on it, because naming an
   unregistered agent there means asserting against a book nothing ever wrote.
   NEVER seed a book by any path but a real write.
-- `AGENT_REPL_STORE_SOCKET`, when set, is the DEFAULT of `--store-socket`; an
+- `ZETTEL_STORE_SOCKET`, when set, is the DEFAULT of `--store-socket`; an
   explicit flag beats it. Default when unset:
-  `~/.cache/agent-repl/sock/store.sock` (`XDG_CACHE_HOME` honored).
+  `~/.cache/zettel/sock/store.sock` (`XDG_CACHE_HOME` honored).
 
 ## Flags
 
@@ -106,21 +106,21 @@ it, and AN EXPLICIT FLAG ALWAYS BEATS THE ENV.
 
 | flag | env | default |
 | --- | --- | --- |
-| `--store-socket` | `AGENT_REPL_STORE_SOCKET` | `~/.cache/agent-repl/sock/store.sock` |
+| `--store-socket` | `ZETTEL_STORE_SOCKET` | `~/.cache/zettel/sock/store.sock` |
 | `--config-roots` | — | `~/.claude,~/.claude-chesscom` |
 | `--spool-root` | — | `/tmp` |
-| `--state-dir` | `AGENT_REPL_STATE_DIR` | `~/.claude-emacs` |
-| `--log` | — | `~/.cache/agent-repl/log/shim-claude-sidecar.log` |
+| `--state-dir` | `ZETTEL_STATE_DIR` | `~/.claude-emacs` |
+| `--log` | — | `~/.cache/zettel/log/shim-claude-sidecar.log` |
 | `--poll-interval` | — | `1s` |
 | `--rescan-interval` | — | `30s` |
-| `--pprof` | `AGENT_REPL_SIDECAR_PPROF_ADDR` | OFF |
-| `--stale-grace` | `AGENT_REPL_STALE_GRACE` | `30s` |
-| `--stale-shell-silence` | `AGENT_REPL_STALE_SHELL_SILENCE` | `30m` |
-| `--stale-agent-silence` | `AGENT_REPL_STALE_AGENT_SILENCE` | `60m` |
-| `--stale-workflow-silence` | `AGENT_REPL_STALE_WORKFLOW_SILENCE` | `60m` |
-| `--unowned-spool-window` | `AGENT_REPL_UNOWNED_SPOOL_WINDOW` | `60s` |
-| `--recover-backoff-min` | `AGENT_REPL_RECOVER_BACKOFF_MIN` | `250ms` |
-| `--recover-backoff-max` | `AGENT_REPL_RECOVER_BACKOFF_MAX` | `10s` |
+| `--pprof` | `ZETTEL_SIDECAR_PPROF_ADDR` | OFF |
+| `--stale-grace` | `ZETTEL_STALE_GRACE` | `30s` |
+| `--stale-shell-silence` | `ZETTEL_STALE_SHELL_SILENCE` | `30m` |
+| `--stale-agent-silence` | `ZETTEL_STALE_AGENT_SILENCE` | `60m` |
+| `--stale-workflow-silence` | `ZETTEL_STALE_WORKFLOW_SILENCE` | `60m` |
+| `--unowned-spool-window` | `ZETTEL_UNOWNED_SPOOL_WINDOW` | `60s` |
+| `--recover-backoff-min` | `ZETTEL_RECOVER_BACKOFF_MIN` | `250ms` |
+| `--recover-backoff-max` | `ZETTEL_RECOVER_BACKOFF_MAX` | `10s` |
 
 The seven windows take GO DURATION SYNTAX (`250ms`, `1m30s`). UNSET KEEPS THE
 PACKAGE DEFAULT — zero is the only meaning "unset" has, and `internal/stale`,
@@ -143,7 +143,7 @@ DEFAULT ceiling is refused as well.
 `--pprof` mirrors the store's surface (`internal/pprofsurface`): a unix socket
 path or loopback `host:port`, opened before the boot walk, recorded once as a
 `pprof.enabled` WARN; an unsafe bind is refused. No plist names it: on the live
-system run `launchctl setenv AGENT_REPL_SIDECAR_PPROF_ADDR <addr>` and restart
+system run `launchctl setenv ZETTEL_SIDECAR_PPROF_ADDR <addr>` and restart
 the sidecar agent (`launchctl unsetenv` turns it back off).
 
 ## Build reporting
@@ -153,8 +153,8 @@ it is running through a FILE: `reportBuild` (`buildreport.go`) writes
 `<run dir>/shim-claude-sidecar.build.json` — this process's pid and the
 content hash of its own executable — as soon as the canonical logger exists
 and before the sidecar starts its discovery loop. The run dir is
-`agentrepl/logging/buildreport`'s `ResolveDir` (`$AGENT_REPL_LOCK_DIR`, else
-`~/.cache/agent-repl/run`), the same directory the kernel locks already live
+`zettel/logging/buildreport`'s `ResolveDir` (`$ZETTEL_LOCK_DIR`, else
+`~/.cache/zettel/run`), the same directory the kernel locks already live
 under.
 
 The daemon's deploy reads this file and compares it against the build it just
@@ -167,9 +167,9 @@ tailing transcripts with the one it has. The daemon simply reads the missing
 or stale report as "not running the fresh build".
 
 **Every harness that boots a real sidecar (or the real store it talks to)
-must set `AGENT_REPL_LOCK_DIR` to a private directory.** Without it, a real
+must set `ZETTEL_LOCK_DIR` to a private directory.** Without it, a real
 process spawned by a test resolves the run dir to the developer's actual
-`~/.cache/agent-repl/run` and overwrites their real build-report file.
+`~/.cache/zettel/run` and overwrites their real build-report file.
 
 ## The cursor-first production cycle, and the store-unreachable invariant
 
@@ -509,7 +509,7 @@ because neither spelling may make a spool invisible.
   compare slugs across roots as though they were paths. ENCODING a known cwd
   and comparing it to the folder it sits in is not decoding: that is how a
   transcript's workspace is chosen (below), with the one shared spelling of the
-  rule, `agentrepl/logging.VendorProjectSlug`.
+  rule, `zettel/logging.VendorProjectSlug`.
 - The `<vendor session>` directory segment of a spool path is not read either:
   it is the harness's RUNTIME session id (see below).
 
@@ -758,7 +758,7 @@ INFO records and rolled the 64 MB durable log five times over.
   production cycle — between the two the walk is still draining.
 - NOTHING IS SILENCED, HERE EITHER. The demoted record is written in full at
   DEBUG, so a subject that asserts the per-item detail reads the log with
-  `AGENT_REPL_LOG_LEVEL=debug`.
+  `ZETTEL_LOG_LEVEL=debug`.
 
 ## A poll pass yields the tick to discovery
 
@@ -1101,13 +1101,13 @@ pre-logger bootstrap failure and the sink-emergency path.
 `logging_bypass_test.go` enforces that boundary; its only sanctioned writers
 are `main.go:reportFatal` and `internal/logging/logging.go:writeAll`.
 
-`AGENT_REPL_LOG_LEVEL` is the ONE process-wide threshold:
+`ZETTEL_LOG_LEVEL` is the ONE process-wide threshold:
 `debug|info|warn|error`, default `info`. An invalid value is a bootstrap
 failure before the rotating sink is opened. A level other than `info` is a
-window: it holds only with an unexpired `AGENT_REPL_LOG_LEVEL_UNTIL` at most
+window: it holds only with an unexpired `ZETTEL_LOG_LEVEL_UNTIL` at most
 five minutes away and reverts to `info` by itself
 (`sidecar.logging.level-window`). Production passes the
-`agentrepl/logging.Window` to `logging.NewForwardingDurableOnlyWindow`; focused
+`zettel/logging.Window` to `logging.NewForwardingDurableOnlyWindow`; focused
 tests and foreground harnesses may use `logging.NewAtLevel`. The integration
 harness grants any level a test asks for the full window.
 
@@ -1165,7 +1165,7 @@ harness grants any level a test asks for the full window.
   lifecycle fact, so `rescan` states it once per pass — how many files the pass
   started watching and how many are watched now — and a pass that changed
   nothing states nothing. WHICH file, and of what kind, is verbose detail.
-- FILE-SCOPED DIAGNOSTICS GO THROUGH `agentrepl.v1.AgentRepl.ClientLog` with
+- FILE-SCOPED DIAGNOSTICS GO THROUGH `zettel.v1.Zettel.ClientLog` with
   the `sidecar` runtime arm, the sidecar's timestamp and verbosity class, its
   PID and Claude session in context, and the complete daemon-minted workspace
   ref read from `WatchWorkspaceRoster`. The daemon address is re-read from
@@ -1246,9 +1246,9 @@ harness grants any level a test asks for the full window.
   `DaemonStreamEnding`) delivered no roster either: the daemon is standing
   down, so it is `logging.ErrForwardTargetNotThere`, the restart transient.
 - Lifecycle records persist in
-  `~/.cache/agent-repl/log/shim-claude-sidecar.log` (`--log`).
+  `~/.cache/zettel/log/shim-claude-sidecar.log` (`--log`).
 - THE DURABLE LOG IS THE ONLY COPY, AND IT IS BOUNDED. `--log` is opened
-  through `agentrepl/logging`.`OpenRotating`: it appends to what it finds and
+  through `zettel/logging`.`OpenRotating`: it appends to what it finds and
   ROLLS AT A BYTE CAP into a fixed number of generations (`<path>.1` newest
   through `<path>.N` oldest), so the file plane's disk footprint is
   `(N+1) x cap` no matter how long the process runs. It does NOT roll on open —
@@ -1303,19 +1303,19 @@ From this directory:
 go build ./... && go vet ./...
 ```
 
-Tests run through the daemon, naming only the tests the change added or changed (`agent-repld test run`); the `agent-repl-tests` skill says how, and the full suite is the merge queue's gate.
+Tests run through the daemon, naming only the tests the change added or changed (`zettel test run`); the `zettel-tests` skill says how, and the full suite is the merge queue's gate.
 
 THE TWO SUITES, AND WHY THE INVOCATION MATTERS. `./...` is the union of the
 unit packages and `integration/`, run once each — it is not a third suite. The
 integration package carries no build tag on purpose (a tag would take it out of
 `go vet ./...` and out of the suite's coverage, which builds every package with
 `-coverpkg=./...`), so naming it separately is naming it AGAIN. Select the packages a
-change needs (`agent-repld test run -go DIR`); never a package twice in one
+change needs (`zettel test run -go DIR`); never a package twice in one
 run.
 
 - Table-driven tests, AAA (Arrange/Act/Assert), ONE edge case per test
   function, one `_test.go` per source file.
-- Synchronization is the `agent-repl-tests` skill, "Synchronization: events, never time". The cycle is driven in tests by
+- Synchronization is the `zettel-tests` skill, "Synchronization: events, never time". The cycle is driven in tests by
   calling its steps against an injected clock (`sidecar.now`, `sidecar.jitter`,
   `sidecar.bootTimeMs`), never by waiting on a real one.
 - The fake store is an in-process `storev1connect` handler on a SHORT unix
@@ -1323,13 +1323,13 @@ run.
   path under `t.TempDir()`. Use
   `filepath.Join(os.TempDir(), "ar-"+<8 random hex>+".sock")` and remove it in
   cleanup.
-- Every test process exports `AGENT_REPL_FORBID_VENDOR_CALLS=1` in `TestMain`.
+- Every test process exports `ZETTEL_FORBID_VENDOR_CALLS=1` in `TestMain`.
 - A fixture whose mtime matters (the LOST policy's activity clock IS the file's
   mtime) must be stamped on the harness clock with `os.Chtimes`.
 - The integration suite exercises the LOST arms through the window flags above
   (`integration/lost_policy_test.go`), with every wait a bounded receive on a
   real signal: a cursor advance, a store read, a log line.
-- A coverage run of the suite (`agent-repld test run -suite sidecar -coverage`)
+- A coverage run of the suite (`zettel test run -suite sidecar -coverage`)
   reports per-function and aggregate statement coverage for this module; it is
   available for a review pass, never a gate.
 
@@ -1385,7 +1385,7 @@ its own sidecar and store processes, and the only package-level state is
 - **The mocked vendor's scenarios are NOT driven here.** The shim's suite
   drives each one in-process and checks its files in at
   `testdata/scenario-goldens/<scenario>/tree` (`shim/test/fake/goldens.ts`,
-  rewritten by `AGENT_REPL_SCENARIO_GOLDENS_WRITE=1`). This module's
+  rewritten by `ZETTEL_SCENARIO_GOLDENS_WRITE=1`). This module's
   `mockgoldens_test.go` materializes each golden into the unit harness's roots
   and runs the real cycle over it, so the scenario table boots no shim and no
   process at all ("A system's integration tests run that system alone").
@@ -1676,7 +1676,7 @@ feed; one observed book held 24 such sets.
   rewind re-reads from the newest prompt, so an undecided set's newest member is
   re-remembered; an earlier member the rewind stopped short of is not, and an
   answer to it then leaves the row holding the newest member's words.
-- Scope: external prompts only. Agent-repl's own `sdk-cli` prompts are drawn by
+- Scope: external prompts only. Zettel's own `sdk-cli` prompts are drawn by
   the stream plane, and a keep-alive or a task notification is never a member.
 
 ### Deliberate departures worth knowing
@@ -1919,7 +1919,7 @@ and lost the bit across a restart. Now:
 
 - a USER record with a `promptId` is the keep-alive's when that promptId is a
   keep-alive prompt's; a prompt (prose, not meta, not a compaction summary)
-  whose first text block BEGINS with `<!--agent-repl:keepalive-->` makes its
+  whose first text block BEGINS with `<!--zettel:keepalive-->` makes its
   promptId one. A different promptId is a different turn, whatever its parent —
   a task notification or a peer message chained onto a keep-alive stays served;
 - a USER record with no `promptId` (an older CLI) is classified by the marker
@@ -2099,8 +2099,8 @@ THIS SECTION IS A LIVING DOCUMENT. Whenever an important performance lesson
 about the sidecar is found -- at runtime or in its tests -- add or update an entry
 here: what was slow or heavy, the evidence with numbers and the date, the fix
 and its commit (or the open item). Test-performance lessons also go into the
-`/agent-repl-tests` skill; runtime profiling and the perf-sensitive list live in
-`/agent-repl-profile`.
+`/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
+`/zettel-profile`.
 
 - The spool glob `/tmp/*/*/tasks/*.output` listed the children of every /tmp entry, including a dead RAM-disk mount, and hung the live sidecar uninterruptibly (state U); its restart then cost launchd's 20s ExitTimeOut. Spools are globbed only below a uid dir (741051189, 02afdccf7's spelling fix).
-- Two integration tests booted a full sidecar with no AGENT_REPL_LOCK_DIR and overwrote the live sidecar's build report, so every boot read the live sidecar as stale and restarted it; a test's sidecar reports into its own run directory (496a17d14).
+- Two integration tests booted a full sidecar with no ZETTEL_LOCK_DIR and overwrote the live sidecar's build report, so every boot read the live sidecar as stale and restarted it; a test's sidecar reports into its own run directory (496a17d14).

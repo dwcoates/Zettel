@@ -5,9 +5,9 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/vendorspend"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ids"
+	"zettel/internal/vendorspend"
+	"zettel/internal/wsm"
 )
 
 // The prompt cache's series (cachelapse.Telemetry).
@@ -15,21 +15,21 @@ const (
 	// KeepaliveLatenessName is how long after it came due each asked-for
 	// keep-alive went out, by how the ask ended. Its count per outcome is how
 	// many keep-alives each ended as.
-	KeepaliveLatenessName = "agentrepl_keepalive_lateness_seconds"
+	KeepaliveLatenessName = "zettel_keepalive_lateness_seconds"
 	// CacheLapsesName counts recorded cache lapses coming due, by what became
 	// of them.
-	CacheLapsesName = "agentrepl_cache_lapses_total"
+	CacheLapsesName = "zettel_cache_lapses_total"
 	// ColdGateIdleName is how long a cache sat idle before a cold gate was
 	// raised over it, by the gate's kind. Its count per outcome is how many
 	// gates were raised, and `lapsed_5m` is a cache the vendor sold at the
 	// five-minute lifetime.
-	ColdGateIdleName = "agentrepl_cold_gate_idle_seconds"
+	ColdGateIdleName = "zettel_cold_gate_idle_seconds"
 	// KeepaliveRunBeatsName is how many keep-alives each ended keep-alive run
 	// sent, by how it ended. Its count per end is how many runs ended so.
-	KeepaliveRunBeatsName = "agentrepl_keepalive_run_beats"
+	KeepaliveRunBeatsName = "zettel_keepalive_run_beats"
 	// KeepaliveRunTokensName is the tokens ended keep-alive runs spent, by
 	// how each ended and the kind of token.
-	KeepaliveRunTokensName = "agentrepl_keepalive_run_tokens_total"
+	KeepaliveRunTokensName = "zettel_keepalive_run_tokens_total"
 )
 
 // runBeatsBuckets span a run of one keep-alive to one far past the run cap

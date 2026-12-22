@@ -5,22 +5,22 @@ import (
 	"fmt"
 	"strings"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/logging/logsite"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/merge"
+	"zettel/internal/wsm"
 )
 
 func (s *requestLoggingServer) UpdateProductionCheck(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateProductionCheckRequest],
-) (*connect.Response[agentreplv1.UpdateProductionCheckResponse], error) {
+	req *connect.Request[zettelv1.UpdateProductionCheckRequest],
+) (*connect.Response[zettelv1.UpdateProductionCheckResponse], error) {
 	return serveUnary(s, ctx, "UpdateProductionCheck", req, s.server.UpdateProductionCheck)
 }
 
@@ -30,37 +30,37 @@ func (s *requestLoggingServer) UpdateProductionCheck(
 // merge.FoldProduction).
 func (s *server) UpdateProductionCheck(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateProductionCheckRequest],
-) (*connect.Response[agentreplv1.UpdateProductionCheckResponse], error) {
+	req *connect.Request[zettelv1.UpdateProductionCheckRequest],
+) (*connect.Response[zettelv1.UpdateProductionCheckResponse], error) {
 	const rpc = "UpdateProductionCheck"
 	if err := validateUpdateProductionCheckRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.UpdateProductionCheckResponse{}
+	resp := &zettelv1.UpdateProductionCheckResponse{}
 	lead, cerr, done := s.subjectForField(ctx, rpc, "lead", req.Msg.GetLead(), resp)
 	if done {
 		return answer(resp, cerr)
 	}
-	success := &agentreplv1.UpdateProductionCheckSuccess{}
+	success := &zettelv1.UpdateProductionCheckSuccess{}
 	switch action := req.Msg.GetAction().(type) {
-	case *agentreplv1.UpdateProductionCheckRequest_Decide:
+	case *zettelv1.UpdateProductionCheckRequest_Decide:
 		made, err := s.deps.Merge.DecideProduction(ctx, lead.Record.ID, productionDecisionOf(action.Decide))
 		if err != nil {
 			return s.productionRefusal(lead.Log, rpc, resp, err)
 		}
 		if action.Decide.GetDispatch() == nil {
-			success.Outcome = &agentreplv1.UpdateProductionCheckSuccess_DecidedNothing{DecidedNothing: &agentreplv1.ProductionCheckDecidedNothing{}}
+			success.Outcome = &zettelv1.UpdateProductionCheckSuccess_DecidedNothing{DecidedNothing: &zettelv1.ProductionCheckDecidedNothing{}}
 			break
 		}
-		success.Outcome = &agentreplv1.UpdateProductionCheckSuccess_Dispatched{Dispatched: dispatchedOf(made)}
-	case *agentreplv1.UpdateProductionCheckRequest_DispatchApproved:
+		success.Outcome = &zettelv1.UpdateProductionCheckSuccess_Dispatched{Dispatched: dispatchedOf(made)}
+	case *zettelv1.UpdateProductionCheckRequest_DispatchApproved:
 		approved := action.DispatchApproved
 		made, err := s.deps.Merge.DispatchApprovedProduction(ctx, lead.Record.ID, productionDispatchOf(approved.GetSummary(), approved.GetDispatch().GetChildren()))
 		if err != nil {
 			return s.productionRefusal(lead.Log, rpc, resp, err)
 		}
-		success.Outcome = &agentreplv1.UpdateProductionCheckSuccess_Dispatched{Dispatched: dispatchedOf(made)}
-	case *agentreplv1.UpdateProductionCheckRequest_Fold:
+		success.Outcome = &zettelv1.UpdateProductionCheckSuccess_Dispatched{Dispatched: dispatchedOf(made)}
+	case *zettelv1.UpdateProductionCheckRequest_Fold:
 		folded, cerr, done := s.subjectForField(ctx, rpc, "fold.folded", action.Fold.GetFolded(), resp)
 		if done {
 			return answer(resp, cerr)
@@ -72,17 +72,17 @@ func (s *server) UpdateProductionCheck(
 		if err := s.deps.Merge.FoldProduction(ctx, lead.Record.ID, folded.Record.ID, surviving.Record.ID); err != nil {
 			return s.productionRefusal(lead.Log, rpc, resp, err)
 		}
-		success.Outcome = &agentreplv1.UpdateProductionCheckSuccess_Folded{Folded: &agentreplv1.ProductionCheckFolded{}}
+		success.Outcome = &zettelv1.UpdateProductionCheckSuccess_Folded{Folded: &zettelv1.ProductionCheckFolded{}}
 	default:
 		panic(fmt.Sprintf("server: UpdateProductionCheck action %T past validation", action))
 	}
-	resp.Result = &agentreplv1.UpdateProductionCheckResponse_Success{Success: success}
+	resp.Result = &zettelv1.UpdateProductionCheckResponse_Success{Success: success}
 	return connect.NewResponse(resp), nil
 }
 
 // dispatchedOf answers the children MADE, in order, as the dispatched arm.
-func dispatchedOf(made []wsm.Workspace) *agentreplv1.ProductionCheckDispatched {
-	out := &agentreplv1.ProductionCheckDispatched{}
+func dispatchedOf(made []wsm.Workspace) *zettelv1.ProductionCheckDispatched {
+	out := &zettelv1.ProductionCheckDispatched{}
 	for _, child := range made {
 		out.Children = append(out.Children, child.Ref())
 	}
@@ -90,13 +90,13 @@ func dispatchedOf(made []wsm.Workspace) *agentreplv1.ProductionCheckDispatched {
 }
 
 // productionDecisionOf reads a decision into the orchestrator's request.
-func productionDecisionOf(d *agentreplv1.ProductionCheckDecision) merge.ProductionDecisionRequest {
+func productionDecisionOf(d *zettelv1.ProductionCheckDecision) merge.ProductionDecisionRequest {
 	return productionDispatchOf(d.GetSummary(), d.GetDispatch().GetChildren())
 }
 
 // productionDispatchOf reads SUMMARY and CHILDREN (none for a nil dispatch) into the orchestrator's request: a span's decision and an
 // approved dispatch read their children alike.
-func productionDispatchOf(summary string, children []*agentreplv1.ProductionChild) merge.ProductionDecisionRequest {
+func productionDispatchOf(summary string, children []*zettelv1.ProductionChild) merge.ProductionDecisionRequest {
 	out := merge.ProductionDecisionRequest{Summary: summary}
 	for _, child := range children {
 		kind := wsm.ProductionRemediation
@@ -118,39 +118,39 @@ func productionDispatchOf(summary string, children []*agentreplv1.ProductionChil
 
 // productionRefusal answers ERR: a refusal the orchestrator named, onto its
 // arm; any other failure as Internal, recorded at ERROR.
-func (s *server) productionRefusal(log dlog.Logger, rpc string, resp *agentreplv1.UpdateProductionCheckResponse, err error) (*connect.Response[agentreplv1.UpdateProductionCheckResponse], error) {
+func (s *server) productionRefusal(log dlog.Logger, rpc string, resp *zettelv1.UpdateProductionCheckResponse, err error) (*connect.Response[zettelv1.UpdateProductionCheckResponse], error) {
 	refused, ok := merge.Refused(err)
 	if !ok {
 		return nil, fail(log, rpc, err)
 	}
-	e := &agentreplv1.UpdateProductionCheckError{}
+	e := &zettelv1.UpdateProductionCheckError{}
 	switch refused.Arm {
 	case merge.ArmNotRepositoryLead:
-		e.Cause = &agentreplv1.UpdateProductionCheckError_NotRepositoryLead{NotRepositoryLead: &agentreplv1.UpdateProductionCheckNotRepositoryLead{}}
+		e.Cause = &zettelv1.UpdateProductionCheckError_NotRepositoryLead{NotRepositoryLead: &zettelv1.UpdateProductionCheckNotRepositoryLead{}}
 	case merge.ArmNoProductionCheckOwed:
-		e.Cause = &agentreplv1.UpdateProductionCheckError_NoCheckOwed{NoCheckOwed: &agentreplv1.UpdateProductionCheckNoCheckOwed{}}
+		e.Cause = &zettelv1.UpdateProductionCheckError_NoCheckOwed{NoCheckOwed: &zettelv1.UpdateProductionCheckNoCheckOwed{}}
 	case merge.ArmSiteOwned:
-		owned := &agentreplv1.UpdateProductionCheckSiteOwned{Site: &agentreplv1.LogSiteKey{Hex: fmt.Sprint(refused.Fields["site"])}}
+		owned := &zettelv1.UpdateProductionCheckSiteOwned{Site: &zettelv1.LogSiteKey{Hex: fmt.Sprint(refused.Fields["site"])}}
 		if holder, held := refused.Fields["holder"]; held {
-			owned.Holder = &agentreplv1.UpdateProductionCheckSiteOwned_OpenChild{OpenChild: s.workspaceRef(fmt.Sprint(holder))}
+			owned.Holder = &zettelv1.UpdateProductionCheckSiteOwned_OpenChild{OpenChild: s.workspaceRef(fmt.Sprint(holder))}
 		} else {
 			index, _ := refused.Fields["index"].(int)
-			owned.Holder = &agentreplv1.UpdateProductionCheckSiteOwned_RepeatedInChild{RepeatedInChild: uint32(index)}
+			owned.Holder = &zettelv1.UpdateProductionCheckSiteOwned_RepeatedInChild{RepeatedInChild: uint32(index)}
 		}
-		e.Cause = &agentreplv1.UpdateProductionCheckError_SiteOwned{SiteOwned: owned}
+		e.Cause = &zettelv1.UpdateProductionCheckError_SiteOwned{SiteOwned: owned}
 	case merge.ArmNotFoldable:
-		e.Cause = &agentreplv1.UpdateProductionCheckError_NotFoldable{NotFoldable: &agentreplv1.UpdateProductionCheckNotFoldable{
+		e.Cause = &zettelv1.UpdateProductionCheckError_NotFoldable{NotFoldable: &zettelv1.UpdateProductionCheckNotFoldable{
 			Workspace: s.workspaceRef(fmt.Sprint(refused.Fields["workspace"])), Detail: refused.Reason}}
 	case merge.ArmChildRefused:
 		index, _ := refused.Fields["child"].(int)
-		e.Cause = &agentreplv1.UpdateProductionCheckError_ChildRefused{ChildRefused: &agentreplv1.UpdateProductionCheckChildRefused{Child: uint32(index), Detail: refused.Reason}}
+		e.Cause = &zettelv1.UpdateProductionCheckError_ChildRefused{ChildRefused: &zettelv1.UpdateProductionCheckChildRefused{Child: uint32(index), Detail: refused.Reason}}
 	case merge.ArmProductionPaused:
-		e.Cause = &agentreplv1.UpdateProductionCheckError_Paused{Paused: &agentreplv1.UpdateProductionCheckPaused{}}
+		e.Cause = &zettelv1.UpdateProductionCheckError_Paused{Paused: &zettelv1.UpdateProductionCheckPaused{}}
 	default:
 		return nil, fail(log, rpc, fmt.Errorf("an orchestrator refusal %q this rpc declares no arm for: %w", refused.Arm, err))
 	}
 	log.Log(dlog.LevelInfo, opProductionCheck, logsite.Msg("refused a production check under {arm}"), dlog.Context{"rpc": rpc, "arm": refused.Arm, "reason": refused.Reason})
-	resp.Result = &agentreplv1.UpdateProductionCheckResponse_Error{Error: e}
+	resp.Result = &zettelv1.UpdateProductionCheckResponse_Error{Error: e}
 	return connect.NewResponse(resp), nil
 }
 
@@ -171,30 +171,30 @@ func (s *server) workspaceRef(id string) *workspacev1.WorkspaceRef {
 // validateUpdateProductionCheckRequest refuses an unset action, a blank
 // summary, a dispatch naming no child, a child naming no kind or no finding,
 // a finding with no statement or no evidence, and a malformed site key.
-func validateUpdateProductionCheckRequest(req *agentreplv1.UpdateProductionCheckRequest) *connect.Error {
+func validateUpdateProductionCheckRequest(req *zettelv1.UpdateProductionCheckRequest) *connect.Error {
 	if err := validateWorkspaceRef("lead", req.GetLead()); err != nil {
 		return err
 	}
 	switch action := req.GetAction().(type) {
-	case *agentreplv1.UpdateProductionCheckRequest_Decide:
+	case *zettelv1.UpdateProductionCheckRequest_Decide:
 		d := action.Decide
 		if strings.TrimSpace(d.GetSummary()) == "" {
 			return invalid("decide.summary", "a decision says what the lead found")
 		}
 		switch d.GetDecision().(type) {
-		case *agentreplv1.ProductionCheckDecision_NothingToDo:
+		case *zettelv1.ProductionCheckDecision_NothingToDo:
 			return nil
-		case *agentreplv1.ProductionCheckDecision_Dispatch:
+		case *zettelv1.ProductionCheckDecision_Dispatch:
 			return validateProductionChildren("decide.dispatch.children", d.GetDispatch().GetChildren())
 		}
 		return invalid("decide.decision", "a decision is nothing_to_do or dispatch")
-	case *agentreplv1.UpdateProductionCheckRequest_DispatchApproved:
+	case *zettelv1.UpdateProductionCheckRequest_DispatchApproved:
 		approved := action.DispatchApproved
 		if strings.TrimSpace(approved.GetSummary()) == "" {
 			return invalid("dispatch_approved.summary", "an approved dispatch says what the user approved")
 		}
 		return validateProductionChildren("dispatch_approved.dispatch.children", approved.GetDispatch().GetChildren())
-	case *agentreplv1.UpdateProductionCheckRequest_Fold:
+	case *zettelv1.UpdateProductionCheckRequest_Fold:
 		if err := validateWorkspaceRef("fold.folded", action.Fold.GetFolded()); err != nil {
 			return err
 		}
@@ -206,7 +206,7 @@ func validateUpdateProductionCheckRequest(req *agentreplv1.UpdateProductionCheck
 // validateProductionChildren refuses a dispatch's CHILDREN, at the request
 // path AT, when they are none, or when a child has no kind, no finding, a
 // blank statement, no evidence, or a malformed site key.
-func validateProductionChildren(at string, children []*agentreplv1.ProductionChild) *connect.Error {
+func validateProductionChildren(at string, children []*zettelv1.ProductionChild) *connect.Error {
 	if len(children) == 0 {
 		return invalid(at, "a dispatch names at least one child")
 	}

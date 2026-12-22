@@ -11,8 +11,8 @@ package turnlatch
 import (
 	"sync"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // Latches is the set of standing latches, keyed by workspace. It implements

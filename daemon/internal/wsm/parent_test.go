@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 // parentFamily is one repository with a main checkout and the workspaces a

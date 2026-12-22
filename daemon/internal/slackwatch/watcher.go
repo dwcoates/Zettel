@@ -29,14 +29,14 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/clock"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gnsclient"
-	"agent-repld/internal/hotspotpace"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/watcherhost"
-	"agent-repld/internal/watcherstore"
+	"zettel/internal/clock"
+	"zettel/internal/dlog"
+	"zettel/internal/gnsclient"
+	"zettel/internal/hotspotpace"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/watcherhost"
+	"zettel/internal/watcherstore"
 )
 
 // The operations this package records under.

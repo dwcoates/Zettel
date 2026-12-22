@@ -5,14 +5,14 @@ runs it; the teamlead runs it. It exercises a REAL daemon process against
 FAKES of every neighbor: a fake shim.v1 server, fake git repositories, a
 temp state root, a fake store socket path, a fake webapp dist. It never
 runs the real shim, the real store, Emacs or the webapp, and never calls
-the vendor (`AGENT_REPL_FORBID_VENDOR_CALLS=1` in every process).
+the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
 
 ## Harness (`daemon/integration/harness`)
 
-- Build once per `go test` run: `go build -o <tmp>/agent-repld ./cmd/agent-repld`
+- Build once per `go test` run: `go build -o <tmp>/zettel ./cmd/zettel`
   and `go build -o <tmp>/fakeshim ./integration/fakeshim` (a `TestMain`).
 - `StartDaemon(t, opts) *Daemon`: temp state root; env
-  `AGENT_REPL_STATE_DIR`, `AGENT_REPL_FORBID_VENDOR_CALLS=1`; flags `-fake`,
+  `ZETTEL_STATE_DIR`, `ZETTEL_FORBID_VENDOR_CALLS=1`; flags `-fake`,
   `-node <fakeshim>`, `-shim <tmp>/main.js` (a placeholder file), `-webapp
   <tmp dist with index.html + assets/app.js>`, `-store-socket <tmp>/store.sock`
   (nothing listens), `-prompts-dir <copy of prompts/>`, `-default-config-dir
@@ -87,7 +87,7 @@ the vendor (`AGENT_REPL_FORBID_VENDOR_CALLS=1` in every process).
   `SetExitCode(n)`, so `OpenExternal`'s `launch_failed` arm is driven by a
   launcher that really exits non-zero rather than by a stub.
 - VENDOR-GUARD REFUSAL SITES: `Opts.NoFake` starts the daemon WITHOUT `--fake`
-  and withholds `AGENT_REPL_CLAUDE_BIN`, so the classifier's headless run and
+  and withholds `ZETTEL_CLAUDE_BIN`, so the classifier's headless run and
   the login pty reach their real implementations and `envc.VendorGuard` refuses
   them naming the site. It is the only way to exercise a guarded site; the fake
   shim is unaffected, since `--node` still names it.
@@ -178,9 +178,9 @@ the vendor (`AGENT_REPL_FORBID_VENDOR_CALLS=1` in every process).
 ### session_lifecycle_test.go
 - OpenWorkspace spawns the fake shim with the contracted argv and env
   (assert on the fake's recorded argv: `--listen`, `--store-socket` = the
-  explicitly passed socket (flag beats env AGENT_REPL_STORE_SOCKET),
-  `--log-fd 3`, `--fake`; env CLAUDE_CONFIG_DIR, AGENT_REPL_OWNED=1,
-  AGENT_REPL_STATE_DIR, SHIM_BUILD_SHA, AGENT_REPL_FORBID_VENDOR_CALLS) and
+  explicitly passed socket (flag beats env ZETTEL_STORE_SOCKET),
+  `--log-fd 3`, `--fake`; env CLAUDE_CONFIG_DIR, ZETTEL_OWNED=1,
+  ZETTEL_STATE_DIR, SHIM_BUILD_SHA, ZETTEL_FORBID_VENDOR_CALLS) and
   cwd = the workspace dir
 - readiness gates on the first healthy diagnostics: with the fake told to
   delay the diagnostics push, HostWorkspace carries NO session at all
@@ -384,7 +384,7 @@ the vendor (`AGENT_REPL_FORBID_VENDOR_CALLS=1` in every process).
   `disconnected.severed` and the roster to `severed`; the daemon redials
   forever with backoff; the fake exiting flips to `dead` and stops redials
 
-### merge_test.go (fake git; each fixture repository commits a `.agent-repl/lifecycle.yaml`, hooks alone by default and agent-repl's own through `Repo.DeploysAsAgentRepl`)
+### merge_test.go (fake git; each fixture repository commits a `.zettel/lifecycle.yaml`, hooks alone by default and Zettel's own through `Repo.DeploysAsZettel`)
 - FinishWorkspace on a workspace without layout facts is refused pre-state
 - enqueue: queue tab row on the merge bubble's sub-feed, footer
   `merging.queued{position,depth}`, roster `merge_queued`; a second
@@ -394,7 +394,7 @@ the vendor (`AGENT_REPL_FORBID_VENDOR_CALLS=1` in every process).
   `FeedMerge.queue_offer` on the pinned head; AnswerMergeQueueOffer
   {evict} evicts, {prioritize} runs it next, {cancel} keeps it and clears
   the question
-- agent-repl's deploy config: a pre-deploy prompt hook's tab (when configured) runs the session
+- Zettel's deploy config: a pre-deploy prompt hook's tab (when configured) runs the session
   under the lease with origin MERGE_BEFORE_ACTION and its rows parented to
   the tab (output address); merge tab narrates the no-ff commit; a
   conflicting branch opens a conflict section on its commit's subtab of the
@@ -494,7 +494,7 @@ the vendor (`AGENT_REPL_FORBID_VENDOR_CALLS=1` in every process).
 
 ### worktree_reaper_test.go
 - the landed-worktree reaper, on a compressed schedule
-  (`AGENT_REPL_WORKTREE_REAP_START_DELAY`, `AGENT_REPL_WORKTREE_REAP_EVERY`)
+  (`ZETTEL_WORKTREE_REAP_START_DELAY`, `ZETTEL_WORKTREE_REAP_EVERY`)
   and the production 24h idle threshold, removes a worktree whose branch is
   already on `main` (aged with `Repo.IdleWorktree`) and deletes its branch,
   and keeps an unlanded worktree and an open workspace's checkout, the sweep
@@ -503,9 +503,9 @@ the vendor (`AGENT_REPL_FORBID_VENDOR_CALLS=1` in every process).
 
 ### news_digest_test.go
 - the daily news digest against one Atom source served from a loopback
-  fixture (`AGENT_REPL_NEWS_DIGEST_SOURCES`) and a fake claude answering the
-  condensing call (`AGENT_REPL_CLAUDE_BIN`), its schedule held off
-  (`AGENT_REPL_NEWS_DIGEST_START_DELAY=24h`): a `RefreshNewsDigest` stands
+  fixture (`ZETTEL_NEWS_DIGEST_SOURCES`) and a fake claude answering the
+  condensing call (`ZETTEL_CLAUDE_BIN`), its schedule held off
+  (`ZETTEL_NEWS_DIGEST_START_DELAY=24h`): a `RefreshNewsDigest` stands
   the digest on every webview `WatchDaemon` stream; its marked item is
   carried in "Since last week" with its reason and date; before any session
   starts the header's SDK version is `unknown`; a dismiss in one takes it
@@ -617,7 +617,7 @@ audit's charge can be reconciled against the files.
   `scheduled_drain` cause are asserted, including a schedule that actually
   fires.
 - NITS: no `.daemon.addr.*` temp sibling survives a boot, pprof serves over a
-  unix socket, and `AGENT_REPL_SESSION_ID` is asserted in the spawn env.
+  unix socket, and `ZETTEL_SESSION_ID` is asserted in the spawn env.
 
 ## Settled behaviors the daemon states differently from an earlier reading
 
@@ -662,9 +662,9 @@ a spec edit and never a rationalization in the suite.
     routes an `AgentPushNotification` START frame to
     `sinks.Lifecycle.OnNotification` as `agent_addressed`, carrying the pushed
     message as the notification's text.
-  - `no_browser_configured`. `cmd/agent-repld/graph.go` leaves the Browser
+  - `no_browser_configured`. `cmd/zettel/graph.go` leaves the Browser
     dependency NIL under `--no-browser`, or when neither
-    `$AGENT_REPL_BROWSER_CMD` nor the pinned default launcher exists.
+    `$ZETTEL_BROWSER_CMD` nor the pinned default launcher exists.
 
 - THE MERGE LEDGER HAS NO WIRE SURFACE. No rpc serves it: it exists only as
   the `merge_ledger` / `merge_tab_intervals` rows in `wsm.db`. The tab-interval
@@ -696,8 +696,8 @@ a spec edit and never a rationalization in the suite.
   - A FEED WATCH TOKEN CAN NOW BE EXPIRED ON PURPOSE. `token_expired`
     (`feed.ErrTokenExpired`) fires when a token's pinned start falls out of the
     retained publication log, and `feed.Deps.TailRetention` is now set from
-    `--feed-tail-retention` / `$AGENT_REPL_FEED_TAIL_RETENTION` in
-    `cmd/agent-repld/graph.go`. The suite compresses the retention to one row
+    `--feed-tail-retention` / `$ZETTEL_FEED_TAIL_RETENTION` in
+    `cmd/zettel/graph.go`. The suite compresses the retention to one row
     and asserts the refusal.
 
 - A CORRUPT `creation_jobs` ROW REFUSES THE BOOT (remediated).
@@ -734,7 +734,7 @@ sweeps EVERY workspace this daemon wrote for rather than an opted-in list.
 the worktree — link and all — with `git worktree remove`; a sweep that read
 through it found nothing for exactly the workspaces whose merge was the
 subject. The sweep therefore globs
-`<state>/logs/agent-repl-*-daemon-*.log` (dlog's own target names) and keeps
+`<state>/logs/zettel-*-daemon-*.log` (dlog's own target names) and keeps
 the records whose `pid` is this daemon's, which is what keeps an incumbent's
 and a successor's records attributable over one shared state root.
 `TestAWarningLoggedAfterTheWorktreeIsGoneIsStillSwept` pins it, and the old

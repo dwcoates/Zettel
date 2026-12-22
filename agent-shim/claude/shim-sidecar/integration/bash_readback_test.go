@@ -3,7 +3,7 @@ package integration
 import (
 	"testing"
 
-	"agentrepl/shim-claude-sidecar/internal/testclose"
+	"zettel/shim-claude-sidecar/internal/testclose"
 )
 
 // exitMarker is the vendor's own spool terminator: a line-start,

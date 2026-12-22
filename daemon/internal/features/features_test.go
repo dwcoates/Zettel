@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/usersetup"
+	"zettel/internal/usersetup"
 )
 
 func TestFromEnv(t *testing.T) {
@@ -85,7 +85,7 @@ func TestNamesAreTheInstallersFeatures(t *testing.T) {
 		t.Fatalf("Names = %v, want the installer's %v", Names, installers)
 	}
 	for _, name := range Names {
-		if want := "AGENT_REPL_" + strings.ToUpper(name); Var(name) != want {
+		if want := "ZETTEL_" + strings.ToUpper(name); Var(name) != want {
 			t.Fatalf("Var(%q) = %q, want %q, as feature_var answers", name, Var(name), want)
 		}
 	}

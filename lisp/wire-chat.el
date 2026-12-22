@@ -11,74 +11,74 @@
 
 (require 'cl-lib)
 
-(declare-function agent-repl-wire--fail "wire-common" (message-name field reason))
-(declare-function agent-repl-wire--encoded "wire-common" (message-name value))
-(declare-function agent-repl-wire--object "wire-common" (message-name value))
-(declare-function agent-repl-wire--check-keys "wire-common" (message-name object keys))
-(declare-function agent-repl-wire--decoded "wire-common" (message-name value))
-(declare-function agent-repl-wire--decode-empty "wire-common" (message-name value))
-(declare-function agent-repl-wire--decode-message "wire-common" (message-name field object decoder))
-(declare-function agent-repl-wire--decode-string "wire-common" (message-name field object))
-(declare-function agent-repl-wire--decode-oneof "wire-common" (message-name oneof object arms &optional unset-legal))
-(declare-function agent-repl-wire-decode-workspace-ref "wire-common" (value))
+(declare-function zettel-workspace-wire--fail "wire-common" (message-name field reason))
+(declare-function zettel-workspace-wire--encoded "wire-common" (message-name value))
+(declare-function zettel-workspace-wire--object "wire-common" (message-name value))
+(declare-function zettel-workspace-wire--check-keys "wire-common" (message-name object keys))
+(declare-function zettel-workspace-wire--decoded "wire-common" (message-name value))
+(declare-function zettel-workspace-wire--decode-empty "wire-common" (message-name value))
+(declare-function zettel-workspace-wire--decode-message "wire-common" (message-name field object decoder))
+(declare-function zettel-workspace-wire--decode-string "wire-common" (message-name field object))
+(declare-function zettel-workspace-wire--decode-oneof "wire-common" (message-name oneof object arms &optional unset-legal))
+(declare-function zettel-workspace-wire-decode-workspace-ref "wire-common" (value))
 
 ;;;; ---- CreateThread ----
 
-(defun agent-repl-wire-encode-create-thread-request (value)
+(defun zettel-workspace-wire-encode-create-thread-request (value)
   "Encode the CreateThreadRequest plist VALUE `(:question TEXT)'.
 TEXT is the thread's first question, as typed; a blank one is refused here,
 before the send: a thread starts from a question."
   (let ((text (plist-get value :question)))
     (unless (and (stringp text) (not (string-empty-p (string-trim text))))
-      (agent-repl-wire--fail "CreateThreadRequest" 'question "a thread starts from a question"))
-    (agent-repl-wire--encoded
+      (zettel-workspace-wire--fail "CreateThreadRequest" 'question "a thread starts from a question"))
+    (zettel-workspace-wire--encoded
      "CreateThreadRequest"
      (list (cons 'question (list (cons 'text text)))))))
 
-(defun agent-repl-wire-decode-create-thread-success (value)
+(defun zettel-workspace-wire-decode-create-thread-success (value)
   "Decode VALUE as `CreateThreadSuccess', a plist `(:thread REF)'."
-  (let ((object (agent-repl-wire--object "CreateThreadSuccess" value)))
-    (agent-repl-wire--check-keys "CreateThreadSuccess" object '(thread))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "CreateThreadSuccess" value)))
+    (zettel-workspace-wire--check-keys "CreateThreadSuccess" object '(thread))
+    (zettel-workspace-wire--decoded
      "CreateThreadSuccess"
-     (list :thread (agent-repl-wire--decode-message
-                    "CreateThreadSuccess" 'thread object #'agent-repl-wire-decode-workspace-ref)))))
+     (list :thread (zettel-workspace-wire--decode-message
+                    "CreateThreadSuccess" 'thread object #'zettel-workspace-wire-decode-workspace-ref)))))
 
-(defun agent-repl-wire-decode-create-thread-creation-failed (value)
+(defun zettel-workspace-wire-decode-create-thread-creation-failed (value)
   "Decode VALUE as `CreateThreadCreationFailed', a plist `(:detail TEXT)'."
-  (let ((object (agent-repl-wire--object "CreateThreadCreationFailed" value)))
-    (agent-repl-wire--check-keys "CreateThreadCreationFailed" object '(detail))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "CreateThreadCreationFailed" value)))
+    (zettel-workspace-wire--check-keys "CreateThreadCreationFailed" object '(detail))
+    (zettel-workspace-wire--decoded
      "CreateThreadCreationFailed"
-     (list :detail (agent-repl-wire--decode-string "CreateThreadCreationFailed" 'detail object)))))
+     (list :detail (zettel-workspace-wire--decode-string "CreateThreadCreationFailed" 'detail object)))))
 
-(defun agent-repl-wire-decode-create-thread-error (value)
+(defun zettel-workspace-wire-decode-create-thread-error (value)
   "Decode VALUE as `CreateThreadError', a plist `(:cause ONEOF)'."
-  (let ((object (agent-repl-wire--object "CreateThreadError" value)))
-    (agent-repl-wire--check-keys "CreateThreadError" object '(creationFailed))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "CreateThreadError" value)))
+    (zettel-workspace-wire--check-keys "CreateThreadError" object '(creationFailed))
+    (zettel-workspace-wire--decoded
      "CreateThreadError"
-     (list :cause (agent-repl-wire--decode-oneof
+     (list :cause (zettel-workspace-wire--decode-oneof
                    "CreateThreadError" 'cause object
-                   '((creationFailed :creation-failed agent-repl-wire-decode-create-thread-creation-failed)))))))
+                   '((creationFailed :creation-failed zettel-workspace-wire-decode-create-thread-creation-failed)))))))
 
-(defun agent-repl-wire-decode-create-thread-response (value)
+(defun zettel-workspace-wire-decode-create-thread-response (value)
   "Decode VALUE as `CreateThreadResponse'.  THE ARM IS THE OUTCOME."
-  (let ((object (agent-repl-wire--object "CreateThreadResponse" value)))
-    (agent-repl-wire--check-keys "CreateThreadResponse" object '(success error))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "CreateThreadResponse" value)))
+    (zettel-workspace-wire--check-keys "CreateThreadResponse" object '(success error))
+    (zettel-workspace-wire--decoded
      "CreateThreadResponse"
-     (agent-repl-wire--decode-oneof
+     (zettel-workspace-wire--decode-oneof
       "CreateThreadResponse" 'result object
-      '((success :success agent-repl-wire-decode-create-thread-success)
-        (error :error agent-repl-wire-decode-create-thread-error))))))
+      '((success :success zettel-workspace-wire-decode-create-thread-success)
+        (error :error zettel-workspace-wire-decode-create-thread-error))))))
 
 ;;;; ---- The daemon's new-thread push ----
 
-(defun agent-repl-wire-decode-daemon-new-thread-requested (value)
+(defun zettel-workspace-wire-decode-daemon-new-thread-requested (value)
   "Decode VALUE as the empty `DaemonNewThreadRequested'.
 The sidebar's new-thread button was clicked: open the new-thread prompt."
-  (agent-repl-wire--decode-empty "DaemonNewThreadRequested" value))
+  (zettel-workspace-wire--decode-empty "DaemonNewThreadRequested" value))
 
 (provide 'wire-chat)
 

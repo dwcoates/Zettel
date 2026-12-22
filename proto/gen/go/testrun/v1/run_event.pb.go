@@ -1,7 +1,7 @@
 // run_event.proto — WHAT A TEST RUN REPORTS AS IT GOES: what it planned, each
 // unit's verdict as the unit ends (with the tests it ran), and how the run
 // ended. The runner (testrun) writes these as it runs a selection, and the
-// daemon relays them verbatim to whoever asked (agentrepl.v1 RunTests).
+// daemon relays them verbatim to whoever asked (zettel.v1 RunTests).
 //
 // THE ORDER IS FIXED. A run that can plan states `planned` first, then one
 // `unit_ended` per planned unit, then `ended` last. A selection the runner
@@ -1694,7 +1694,7 @@ const file_testrun_v1_run_event_proto_rawDesc = "" +
 	"capPercent\"K\n" +
 	"\x13TestRunCpuWaitEnded\x12\x17\n" +
 	"\aunit_id\x18\x01 \x01(\tR\x06unitId\x12\x1b\n" +
-	"\twaited_ms\x18\x02 \x01(\x03R\bwaitedMsB&Z$agentrepl/proto/testrun/v1;testrunv1b\x06proto3"
+	"\twaited_ms\x18\x02 \x01(\x03R\bwaitedMsB#Z!zettel/proto/testrun/v1;testrunv1b\x06proto3"
 
 var (
 	file_testrun_v1_run_event_proto_rawDescOnce sync.Once

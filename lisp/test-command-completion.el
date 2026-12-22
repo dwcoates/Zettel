@@ -21,146 +21,147 @@
 
 ;;;; ---- Fixtures ----
 
-(defvar agent-repl-test-command-completion--requests nil
+(defvar zettel-workspace-test-command-completion--requests nil
   "`ListSlashCommands' requests made, newest first.")
 
-(defconst agent-repl-test-command-completion--catalog
+(defconst zettel-workspace-test-command-completion--catalog
   '((:name "merge-queue" :description "Land work on master" :argument-hint "<own|branch>" :aliases nil)
     (:name "usage" :description "Show plan usage" :argument-hint nil :aliases ("cost" "stats"))
     (:name "clear" :description nil :argument-hint nil :aliases nil))
   "A decoded catalog: one command with both facts, one with aliases, one bare.")
 
-(defun agent-repl-test-command-completion--stated (commands)
+(defun zettel-workspace-test-command-completion--stated (commands)
   "A `ListSlashCommands' success answer stating COMMANDS."
   (list :arm :success
         :value (list :arm :stated :value (list :catalog (list :commands commands)))))
 
-(defmacro agent-repl-test-command-completion--with (answer &rest body)
+(defmacro zettel-workspace-test-command-completion--with (answer &rest body)
   "Run BODY in a composer owned by \"ws-1\" whose `ListSlashCommands' answers ANSWER.
 ANSWER is `(:response PLIST)', `(:failure DETAIL)', or nil to answer nothing.
 Nothing is taken yet, and a taken command reaches the fake composer
-selections daemon (`agent-repl-test--with-composer-selections')."
+selections daemon (`zettel-workspace-test--with-composer-selections')."
   (declare (indent 1))
   `(with-temp-buffer
-     (setq-local agent-repl--owning-workspace "ws-1")
-     (let ((agent-repl-test-command-completion--requests nil)
+     (setq-local zettel-workspace--owning-workspace "ws-1")
+     (let ((zettel-workspace-test-command-completion--requests nil)
            (answer ,answer))
-       (cl-letf (((symbol-function 'agent-repl-host-ref)
+       (cl-letf (((symbol-function 'zettel-workspace-host-ref)
                   (lambda (_ws) '(:id "id-1" :dir "/ws")))
-                 ((symbol-function 'agent-repl-host-conn-or-primary)
+                 ((symbol-function 'zettel-workspace-host-conn-or-primary)
                   (lambda (_ws) 'conn))
-                 ((symbol-function 'agent-repl-rpc-list-slash-commands)
+                 ((symbol-function 'zettel-workspace-rpc-list-slash-commands)
                   (lambda (_conn request &rest keys)
-                    (push request agent-repl-test-command-completion--requests)
+                    (push request zettel-workspace-test-command-completion--requests)
                     (pcase (car answer)
                       (:response (funcall (plist-get keys :on-response) (cadr answer)))
                       (:failure (funcall (plist-get keys :on-failure) (cadr answer)))))))
-         (agent-repl-test--with-composer-selections nil
+         (zettel-workspace-test--with-composer-selections nil
            ,@body)))))
 
-(defun agent-repl-test-command-completion--type (text)
+(defun zettel-workspace-test-command-completion--type (text)
   "Insert TEXT at point as typed input."
   (insert text))
 
 ;;;; ---- The slash word at point ----
 
-(ert-deftest agent-repl-test-command-completion-bounds-at-line-start ()
+(ert-deftest zettel-workspace-test-command-completion-bounds-at-line-start ()
   "A slash word at the start of the line is found."
   (with-temp-buffer
     (insert "/merge")
-    (should (equal (agent-repl--command-completion-bounds) '(1 . 7)))))
+    (should (equal (zettel-workspace--command-completion-bounds) '(1 . 7)))))
 
-(ert-deftest agent-repl-test-command-completion-bounds-after-whitespace ()
+(ert-deftest zettel-workspace-test-command-completion-bounds-after-whitespace ()
   "A slash word after prose is found."
   (with-temp-buffer
     (insert "please run /mer")
-    (should (equal (agent-repl--command-completion-bounds) '(12 . 16)))))
+    (should (equal (zettel-workspace--command-completion-bounds) '(12 . 16)))))
 
-(ert-deftest agent-repl-test-command-completion-bounds-with-point-inside ()
+(ert-deftest zettel-workspace-test-command-completion-bounds-with-point-inside ()
   "Point inside a slash word finds the whole word."
   (with-temp-buffer
     (insert "/merge-queue now")
     (goto-char 4)
-    (should (equal (agent-repl--command-completion-bounds) '(1 . 13)))))
+    (should (equal (zettel-workspace--command-completion-bounds) '(1 . 13)))))
 
-(ert-deftest agent-repl-test-command-completion-bounds-ignore-a-mid-word-slash ()
+(ert-deftest zettel-workspace-test-command-completion-bounds-ignore-a-mid-word-slash ()
   "A slash inside a word (a path) is not a slash word."
   (with-temp-buffer
     (insert "see lisp/input")
-    (should-not (agent-repl--command-completion-bounds))))
+    (should-not (zettel-workspace--command-completion-bounds))))
 
-(ert-deftest agent-repl-test-command-completion-bounds-ignore-plain-words ()
+(ert-deftest zettel-workspace-test-command-completion-bounds-ignore-plain-words ()
   "A word with no slash is not a slash word."
   (with-temp-buffer
     (insert "merge")
-    (should-not (agent-repl--command-completion-bounds))))
+    (should-not (zettel-workspace--command-completion-bounds))))
 
-(ert-deftest agent-repl-test-command-completion-bounds-ignore-whitespace ()
+(ert-deftest zettel-workspace-test-command-completion-bounds-ignore-whitespace ()
   "Point on whitespace is in no word."
   (with-temp-buffer
     (insert "/merge ")
-    (should-not (agent-repl--command-completion-bounds))))
+    (should-not (zettel-workspace--command-completion-bounds))))
 
-(ert-deftest agent-repl-test-command-completion-bounds-after-an-opening-paren ()
+(ert-deftest zettel-workspace-test-command-completion-bounds-after-an-opening-paren ()
   "A slash word right after an opening paren starts at its slash."
   (with-temp-buffer
     (insert "see (/mer")
-    (should (equal (agent-repl--command-completion-bounds) '(6 . 10)))))
+    (should (equal (zettel-workspace--command-completion-bounds) '(6 . 10)))))
 
-(ert-deftest agent-repl-test-command-completion-bounds-after-opening-quotes ()
+(ert-deftest zettel-workspace-test-command-completion-bounds-after-opening-quotes ()
   "A slash word after several opening quotes and brackets starts at its slash."
   (with-temp-buffer
     (insert "[\"/mer")
-    (should (equal (agent-repl--command-completion-bounds) '(3 . 7)))))
+    (should (equal (zettel-workspace--command-completion-bounds) '(3 . 7)))))
 
-(ert-deftest agent-repl-test-command-completion-bounds-drop-trailing-punctuation ()
+(ert-deftest zettel-workspace-test-command-completion-bounds-drop-trailing-punctuation ()
   "Trailing closing brackets and sentence punctuation are outside the word."
   (with-temp-buffer
     (insert "(/merge-queue).")
     (goto-char 5)
-    (should (equal (agent-repl--command-completion-bounds) '(2 . 14)))))
+    (should (equal (zettel-workspace--command-completion-bounds) '(2 . 14)))))
 
-(ert-deftest agent-repl-test-command-completion-bounds-keep-a-bare-slash-in-parens ()
+(ert-deftest zettel-workspace-test-command-completion-bounds-keep-a-bare-slash-in-parens ()
   "A bare slash before a closing paren is a one-character slash word."
   (with-temp-buffer
     (insert "(/)")
     (goto-char 3)
-    (should (equal (agent-repl--command-completion-bounds) '(2 . 3)))))
+    (should (equal (zettel-workspace--command-completion-bounds) '(2 . 3)))))
 
-(ert-deftest agent-repl-test-command-completion-bounds-ignore-point-past-trailing-punctuation ()
+(ert-deftest zettel-workspace-test-command-completion-bounds-ignore-point-past-trailing-punctuation ()
   "Point after a slash word's trailing punctuation is not in the word."
   (with-temp-buffer
     (insert "(/mer)")
-    (should-not (agent-repl--command-completion-bounds))))
+    (should-not (zettel-workspace--command-completion-bounds))))
 
-(ert-deftest agent-repl-test-command-completion-bounds-ignore-point-on-opening-punctuation ()
+(ert-deftest zettel-workspace-test-command-completion-bounds-ignore-point-on-opening-punctuation ()
   "Point before a slash word's opening punctuation is not in the word."
   (with-temp-buffer
     (insert "(/mer")
     (goto-char 1)
-    (should-not (agent-repl--command-completion-bounds))))
+    (should-not (zettel-workspace--command-completion-bounds))))
 
-(ert-deftest agent-repl-test-command-completion-bounds-ignore-a-slash-after-other-punctuation ()
-  "A slash after punctuation that opens nothing (a relative path) is not a slash word."
+(ert-deftest zettel-workspace-test-command-completion-bounds-ignore-a-slash-after-other-punctuation ()
+  "A slash after punctuation that opens nothing (a relative path) is not a slash
+word."
   (with-temp-buffer
     (insert "../mer")
-    (should-not (agent-repl--command-completion-bounds))))
+    (should-not (zettel-workspace--command-completion-bounds))))
 
 ;;;; ---- Candidates ----
 
-(ert-deftest agent-repl-test-command-completion-candidates-name-and-alias ()
+(ert-deftest zettel-workspace-test-command-completion-candidates-name-and-alias ()
   "Every command and every alias is offered, slashed, in the runtime's order."
-  (should (equal (agent-repl--command-completion-candidates
-                  agent-repl-test-command-completion--catalog)
+  (should (equal (zettel-workspace--command-completion-candidates
+                  zettel-workspace-test-command-completion--catalog)
                  '("/merge-queue" "/usage" "/cost" "/stats" "/clear"))))
 
-(ert-deftest agent-repl-test-command-completion-candidates-empty-catalog ()
+(ert-deftest zettel-workspace-test-command-completion-candidates-empty-catalog ()
   "No catalog offers nothing."
-  (should-not (agent-repl--command-completion-candidates nil)))
+  (should-not (zettel-workspace--command-completion-candidates nil)))
 
 ;;;; ---- The completion table's own category ----
 
-(defun agent-repl-test-command-completion--answer (query table)
+(defun zettel-workspace-test-command-completion--answer (query table)
   "Return TABLE's `completion-all-completions' answer for QUERY, under the
 table's own category and styles, as (BASE-SIZE . COMPLETIONS).
 COMPLETIONS are unpropertized strings, relative to BASE-SIZE as the table
@@ -174,416 +175,419 @@ answered them."
     (when last (setcdr last nil))
     (cons base-size (mapcar #'substring-no-properties all))))
 
-(defun agent-repl-test-command-completion--words (query table)
+(defun zettel-workspace-test-command-completion--words (query table)
   "Return the whole words a completion UI would leave for QUERY over TABLE.
 A UI keeps QUERY's first BASE-SIZE characters and replaces the rest with
 a completion, as company and `completion-at-point' both do."
-  (let ((answer (agent-repl-test-command-completion--answer query table)))
+  (let ((answer (zettel-workspace-test-command-completion--answer query table)))
     (mapcar (lambda (completion) (concat (substring query 0 (car answer)) completion))
             (cdr answer))))
 
-(defun agent-repl-test-command-completion--all (query candidates)
+(defun zettel-workspace-test-command-completion--all (query candidates)
   "Return the whole words QUERY completes to against CANDIDATES' table."
-  (agent-repl-test-command-completion--words
-   query (agent-repl--command-completion-table candidates)))
+  (zettel-workspace-test-command-completion--words
+   query (zettel-workspace--command-completion-table candidates)))
 
-(ert-deftest agent-repl-test-command-completion-table-states-its-category ()
+(ert-deftest zettel-workspace-test-command-completion-table-states-its-category ()
   "The table answers `metadata' with this capf's own category."
-  (let ((table (agent-repl--command-completion-table '("/merge-queue"))))
+  (let ((table (zettel-workspace--command-completion-table '("/merge-queue"))))
     (should (equal (funcall table "" nil 'metadata)
-                   `(metadata (category . ,agent-repl--command-completion-category))))))
+                   `(metadata (category . ,zettel-workspace--command-completion-category))))))
 
-(ert-deftest agent-repl-test-command-completion-category-default-is-substring-then-flex ()
+(ert-deftest zettel-workspace-test-command-completion-category-default-is-substring-then-flex ()
   "The table's category is registered in `completion-category-defaults', not
 in `completion-category-overrides', with the `substring' then `flex' styles."
-  (should (equal (cdr (assq agent-repl--command-completion-category
+  (should (equal (cdr (assq zettel-workspace--command-completion-category
                             completion-category-defaults))
                  '((styles substring flex basic))))
-  (should-not (assq agent-repl--command-completion-category
+  (should-not (assq zettel-workspace--command-completion-category
                      completion-category-overrides)))
 
-(ert-deftest agent-repl-test-command-completion-table-completes-a-substring ()
+(ert-deftest zettel-workspace-test-command-completion-table-completes-a-substring ()
   "`/profile' completes to a candidate it names only as a substring."
-  (should (equal (agent-repl-test-command-completion--all
-                  "/profile" '("/agent-repl-profile"))
-                 '("/agent-repl-profile"))))
+  (should (equal (zettel-workspace-test-command-completion--all
+                  "/profile" '("/zettel-profile"))
+                 '("/zettel-profile"))))
 
-(ert-deftest agent-repl-test-command-completion-table-completes-a-short-substring ()
+(ert-deftest zettel-workspace-test-command-completion-table-completes-a-short-substring ()
   "`/prof' -- a shorter substring -- also completes to the same candidate."
-  (should (equal (agent-repl-test-command-completion--all
-                  "/prof" '("/agent-repl-profile"))
-                 '("/agent-repl-profile"))))
+  (should (equal (zettel-workspace-test-command-completion--all
+                  "/prof" '("/zettel-profile"))
+                 '("/zettel-profile"))))
 
-(ert-deftest agent-repl-test-command-completion-table-still-completes-a-prefix ()
-  "A plain prefix -- `/agent-repl-p' -- still completes under the substring style."
-  (should (equal (agent-repl-test-command-completion--all
-                  "/agent-repl-p" '("/agent-repl-profile"))
-                 '("/agent-repl-profile"))))
+(ert-deftest zettel-workspace-test-command-completion-table-still-completes-a-prefix ()
+  "A plain prefix -- `/zettel-workspace-p' -- still completes under the substring
+style."
+  (should (equal (zettel-workspace-test-command-completion--all
+                  "/zettel-workspace-p" '("/zettel-profile"))
+                 '("/zettel-profile"))))
 
-(ert-deftest agent-repl-test-command-completion-table-completes-an-alias-by-substring ()
+(ert-deftest zettel-workspace-test-command-completion-table-completes-an-alias-by-substring ()
   "An alias is offered by substring exactly as a name is."
-  (should (equal (agent-repl-test-command-completion--all
+  (should (equal (zettel-workspace-test-command-completion--all
                   "/sta" '("/usage" "/cost" "/stats"))
                  '("/stats"))))
 
-(ert-deftest agent-repl-test-command-completion-table-completes-fuzzily ()
+(ert-deftest zettel-workspace-test-command-completion-table-completes-fuzzily ()
   "`/arinst' -- characters in order, not contiguous -- completes by the flex style."
-  (should (equal (agent-repl-test-command-completion--all
-                  "/arinst" '("/agent-repl-install" "/clear"))
-                 '("/agent-repl-install"))))
+  (should (equal (zettel-workspace-test-command-completion--all
+                  "/arinst" '("/zettel-install" "/clear"))
+                 '("/zettel-install"))))
 
-(ert-deftest agent-repl-test-command-completion-table-substring-outranks-flex ()
-  "A contiguous substring is answered by the substring style alone, without flex's looser matches."
-  (should (equal (agent-repl-test-command-completion--all
-                  "/install" '("/agent-repl-install" "/i-n-s-t-a-l-l"))
-                 '("/agent-repl-install"))))
+(ert-deftest zettel-workspace-test-command-completion-table-substring-outranks-flex ()
+  "A contiguous substring is answered by the substring style alone, without flex's
+looser matches."
+  (should (equal (zettel-workspace-test-command-completion--all
+                  "/install" '("/zettel-install" "/i-n-s-t-a-l-l"))
+                 '("/zettel-install"))))
 
 ;; A completion UI keeps the field's typed `/' -- outside the boundary --
 ;; and replaces only what follows it, so the table answers bare names.
 
-(ert-deftest agent-repl-test-command-completion-table-answers-names-past-the-slash ()
+(ert-deftest zettel-workspace-test-command-completion-table-answers-names-past-the-slash ()
   "All-completions of a slashed word answer bare names, past a one-character base."
-  (should (equal (agent-repl-test-command-completion--answer
-                  "/prof" (agent-repl--command-completion-table '("/agent-repl-profile")))
-                 '(1 "agent-repl-profile"))))
+  (should (equal (zettel-workspace-test-command-completion--answer
+                  "/prof" (zettel-workspace--command-completion-table '("/zettel-profile")))
+                 '(1 "zettel-profile"))))
 
-(ert-deftest agent-repl-test-command-completion-table-answers-every-name-for-a-bare-slash ()
+(ert-deftest zettel-workspace-test-command-completion-table-answers-every-name-for-a-bare-slash ()
   "A bare `/' answers every name, bare, past a one-character base."
-  (should (equal (agent-repl-test-command-completion--answer
-                  "/" (agent-repl--command-completion-table '("/merge-queue" "/clear")))
+  (should (equal (zettel-workspace-test-command-completion--answer
+                  "/" (zettel-workspace--command-completion-table '("/merge-queue" "/clear")))
                  '(1 "merge-queue" "clear"))))
 
-(ert-deftest agent-repl-test-command-completion-table-tries-the-whole-slashed-word ()
+(ert-deftest zettel-workspace-test-command-completion-table-tries-the-whole-slashed-word ()
   "Try-completion of a unique prefix answers the whole slashed word."
   (should (equal (try-completion
-                  "/merge-q" (agent-repl--command-completion-table '("/merge-queue" "/clear")))
+                  "/merge-q" (zettel-workspace--command-completion-table '("/merge-queue" "/clear")))
                  "/merge-queue")))
 
-(ert-deftest agent-repl-test-command-completion-table-tests-the-whole-slashed-word ()
+(ert-deftest zettel-workspace-test-command-completion-table-tests-the-whole-slashed-word ()
   "Test-completion accepts a whole slashed command."
   (should (test-completion
-           "/clear" (agent-repl--command-completion-table '("/merge-queue" "/clear")))))
+           "/clear" (zettel-workspace--command-completion-table '("/merge-queue" "/clear")))))
 
-(ert-deftest agent-repl-test-command-completion-table-boundary-follows-the-slash ()
+(ert-deftest zettel-workspace-test-command-completion-table-boundary-follows-the-slash ()
   "A slashed word's field starts after its `/'."
   (should (equal (completion-boundaries
-                  "/me" (agent-repl--command-completion-table '("/merge-queue")) nil "")
+                  "/me" (zettel-workspace--command-completion-table '("/merge-queue")) nil "")
                  '(1 . 0))))
 
-(ert-deftest agent-repl-test-command-completion-table-no-match-is-empty ()
+(ert-deftest zettel-workspace-test-command-completion-table-no-match-is-empty ()
   "A string naming no candidate, by substring or prefix, completes to nothing."
-  (should-not (agent-repl-test-command-completion--all
-               "/zzz" '("/agent-repl-profile"))))
+  (should-not (zettel-workspace-test-command-completion--all
+               "/zzz" '("/zettel-profile"))))
 
-(ert-deftest agent-repl-test-command-completion-name-of-a-slashed-candidate ()
+(ert-deftest zettel-workspace-test-command-completion-name-of-a-slashed-candidate ()
   "A slashed candidate names the command without its slash."
-  (should (equal (agent-repl--command-completion-name "/merge-queue") "merge-queue")))
+  (should (equal (zettel-workspace--command-completion-name "/merge-queue") "merge-queue")))
 
-(ert-deftest agent-repl-test-command-completion-name-of-a-bare-candidate ()
+(ert-deftest zettel-workspace-test-command-completion-name-of-a-bare-candidate ()
   "A bare candidate, as a UI hands back past the slash, is its own name."
-  (should (equal (agent-repl--command-completion-name "merge-queue") "merge-queue")))
+  (should (equal (zettel-workspace--command-completion-name "merge-queue") "merge-queue")))
 
-(ert-deftest agent-repl-test-command-completion-entry-takes-either-form ()
+(ert-deftest zettel-workspace-test-command-completion-entry-takes-either-form ()
   "The catalog entry is found by the slashed word and the bare name alike."
-  (should (eq (agent-repl--command-completion-entry
-               agent-repl-test-command-completion--catalog "/cost")
-              (agent-repl--command-completion-entry
-               agent-repl-test-command-completion--catalog "cost"))))
+  (should (eq (zettel-workspace--command-completion-entry
+               zettel-workspace-test-command-completion--catalog "/cost")
+              (zettel-workspace--command-completion-entry
+               zettel-workspace-test-command-completion--catalog "cost"))))
 
-(ert-deftest agent-repl-test-command-completion-annotation-hint-and-description ()
+(ert-deftest zettel-workspace-test-command-completion-annotation-hint-and-description ()
   "The annotation is the argument hint, then the description."
   ;; Arrange: wide enough that the cut (tested below) plays no part.
-  (let ((agent-repl-command-completion-annotation-width 100))
+  (let ((zettel-workspace-command-completion-annotation-width 100))
     ;; Act / Assert
-    (should (equal (agent-repl--command-completion-annotation
-                    agent-repl-test-command-completion--catalog "/merge-queue")
+    (should (equal (zettel-workspace--command-completion-annotation
+                    zettel-workspace-test-command-completion--catalog "/merge-queue")
                    " <own|branch>  Land work on master"))))
 
-(ert-deftest agent-repl-test-command-completion-annotation-of-an-alias ()
+(ert-deftest zettel-workspace-test-command-completion-annotation-of-an-alias ()
   "An alias is annotated with the command it names."
-  (should (equal (agent-repl--command-completion-annotation
-                  agent-repl-test-command-completion--catalog "/cost")
+  (should (equal (zettel-workspace--command-completion-annotation
+                  zettel-workspace-test-command-completion--catalog "/cost")
                  " Show plan usage")))
 
-(ert-deftest agent-repl-test-command-completion-annotation-when-nothing-stated ()
+(ert-deftest zettel-workspace-test-command-completion-annotation-when-nothing-stated ()
   "A command stating neither fact is annotated with nothing."
-  (should (equal (agent-repl--command-completion-annotation
-                  agent-repl-test-command-completion--catalog "/clear")
+  (should (equal (zettel-workspace--command-completion-annotation
+                  zettel-workspace-test-command-completion--catalog "/clear")
                  "")))
 
-(ert-deftest agent-repl-test-command-completion-description ()
+(ert-deftest zettel-workspace-test-command-completion-description ()
   "The doc signature is the runtime's description."
-  (should (equal (agent-repl--command-completion-description
-                  agent-repl-test-command-completion--catalog "/usage")
+  (should (equal (zettel-workspace--command-completion-description
+                  zettel-workspace-test-command-completion--catalog "/usage")
                  "Show plan usage")))
 
-(ert-deftest agent-repl-test-command-completion-description-absent ()
+(ert-deftest zettel-workspace-test-command-completion-description-absent ()
   "A command stating no description has no doc signature."
-  (should-not (agent-repl--command-completion-description
-               agent-repl-test-command-completion--catalog "/clear")))
+  (should-not (zettel-workspace--command-completion-description
+               zettel-workspace-test-command-completion--catalog "/clear")))
 
 ;;;; ---- The annotation's width ----
 
-(ert-deftest agent-repl-test-command-completion-annotation-is-cut-to-the-width ()
+(ert-deftest zettel-workspace-test-command-completion-annotation-is-cut-to-the-width ()
   "An annotation longer than the width is cut there, ending in an ellipsis."
   ;; Arrange
-  (let ((agent-repl-command-completion-annotation-width 10)
+  (let ((zettel-workspace-command-completion-annotation-width 10)
         (catalog '((:name "x" :description "abcdefghijklmnop" :argument-hint nil :aliases nil))))
     ;; Act / Assert
-    (should (equal (agent-repl--command-completion-annotation catalog "/x")
+    (should (equal (zettel-workspace--command-completion-annotation catalog "/x")
                    " abcdefghi…"))))
 
-(ert-deftest agent-repl-test-command-completion-annotation-at-the-width-is-whole ()
+(ert-deftest zettel-workspace-test-command-completion-annotation-at-the-width-is-whole ()
   "An annotation exactly the width long is not cut."
   ;; Arrange
-  (let ((agent-repl-command-completion-annotation-width 10)
+  (let ((zettel-workspace-command-completion-annotation-width 10)
         (catalog '((:name "x" :description "abcdefghij" :argument-hint nil :aliases nil))))
     ;; Act / Assert
-    (should (equal (agent-repl--command-completion-annotation catalog "/x")
+    (should (equal (zettel-workspace--command-completion-annotation catalog "/x")
                    " abcdefghij"))))
 
-(ert-deftest agent-repl-test-command-completion-annotation-width-defaults-to-25 ()
+(ert-deftest zettel-workspace-test-command-completion-annotation-width-defaults-to-25 ()
   "The default width is 25 columns."
-  (should (= (default-value 'agent-repl-command-completion-annotation-width) 25)))
+  (should (= (default-value 'zettel-workspace-command-completion-annotation-width) 25)))
 
 ;;;; ---- Marking known commands ----
 
-(defun agent-repl-test-command-completion--marked ()
+(defun zettel-workspace-test-command-completion--marked ()
   "Return the strings the current buffer marks as known commands, in order."
-  (agent-repl-test--composer-marked 'agent-repl-command-completion-known))
+  (zettel-workspace-test--composer-marked 'zettel-workspace-command-completion-known))
 
-(defmacro agent-repl-test-command-completion--marking (&rest body)
+(defmacro zettel-workspace-test-command-completion--marking (&rest body)
   "Run BODY in a buffer holding the fixture catalog and marking on change."
   (declare (indent 0))
   `(with-temp-buffer
-     (setq agent-repl--command-completion-catalog agent-repl-test-command-completion--catalog)
-     (add-hook 'after-change-functions #'agent-repl--command-completion-on-change nil t)
+     (setq zettel-workspace--command-completion-catalog zettel-workspace-test-command-completion--catalog)
+     (add-hook 'after-change-functions #'zettel-workspace--command-completion-on-change nil t)
      ,@body))
 
-(ert-deftest agent-repl-test-command-completion-mark-a-typed-known-command ()
+(ert-deftest zettel-workspace-test-command-completion-mark-a-typed-known-command ()
   "A typed slash word naming a known command is marked with the known face."
-  (agent-repl-test-command-completion--marking
+  (zettel-workspace-test-command-completion--marking
     ;; Act
     (insert "please /merge-queue now")
     ;; Assert
-    (should (equal (agent-repl-test-command-completion--marked) '("/merge-queue")))
-    (should (eq (get-char-property 9 'face) 'agent-repl-composer-known))))
+    (should (equal (zettel-workspace-test-command-completion--marked) '("/merge-queue")))
+    (should (eq (get-char-property 9 'face) 'zettel-workspace-composer-known))))
 
-(ert-deftest agent-repl-test-command-completion-mark-an-alias ()
+(ert-deftest zettel-workspace-test-command-completion-mark-an-alias ()
   "A slash word naming an alias is marked."
-  (agent-repl-test-command-completion--marking
+  (zettel-workspace-test-command-completion--marking
     ;; Act
     (insert "/cost")
     ;; Assert
-    (should (equal (agent-repl-test-command-completion--marked) '("/cost")))))
+    (should (equal (zettel-workspace-test-command-completion--marked) '("/cost")))))
 
-(ert-deftest agent-repl-test-command-completion-mark-skips-an-unknown-word ()
+(ert-deftest zettel-workspace-test-command-completion-mark-skips-an-unknown-word ()
   "A slash word naming no command is not marked."
-  (agent-repl-test-command-completion--marking
+  (zettel-workspace-test-command-completion--marking
     ;; Act
     (insert "/usr/local /nope")
     ;; Assert
-    (should-not (agent-repl-test-command-completion--marked))))
+    (should-not (zettel-workspace-test-command-completion--marked))))
 
-(ert-deftest agent-repl-test-command-completion-mark-skips-a-mid-word-slash ()
+(ert-deftest zettel-workspace-test-command-completion-mark-skips-a-mid-word-slash ()
   "A slash inside a word is not a slash word, even naming a command."
-  (agent-repl-test-command-completion--marking
+  (zettel-workspace-test-command-completion--marking
     ;; Act
     (insert "see a/usage")
     ;; Assert
-    (should-not (agent-repl-test-command-completion--marked))))
+    (should-not (zettel-workspace-test-command-completion--marked))))
 
-(ert-deftest agent-repl-test-command-completion-mark-adjacent-words ()
+(ert-deftest zettel-workspace-test-command-completion-mark-adjacent-words ()
   "Two known slash words separated by one space are both marked."
-  (agent-repl-test-command-completion--marking
+  (zettel-workspace-test-command-completion--marking
     ;; Act
     (insert "/usage /clear")
     ;; Assert
-    (should (equal (agent-repl-test-command-completion--marked) '("/usage" "/clear")))))
+    (should (equal (zettel-workspace-test-command-completion--marked) '("/usage" "/clear")))))
 
-(ert-deftest agent-repl-test-command-completion-mark-at-a-line-start ()
+(ert-deftest zettel-workspace-test-command-completion-mark-at-a-line-start ()
   "A known slash word starting a later line is marked."
-  (agent-repl-test-command-completion--marking
+  (zettel-workspace-test-command-completion--marking
     ;; Act
     (insert "first line\n/clear")
     ;; Assert
-    (should (equal (agent-repl-test-command-completion--marked) '("/clear")))))
+    (should (equal (zettel-workspace-test-command-completion--marked) '("/clear")))))
 
-(ert-deftest agent-repl-test-command-completion-mark-inside-parens ()
+(ert-deftest zettel-workspace-test-command-completion-mark-inside-parens ()
   "A known slash word wrapped in parens is marked without the parens."
-  (agent-repl-test-command-completion--marking
+  (zettel-workspace-test-command-completion--marking
     ;; Act
     (insert "hello (/merge-queue) here")
     ;; Assert
-    (should (equal (agent-repl-test-command-completion--marked) '("/merge-queue")))))
+    (should (equal (zettel-workspace-test-command-completion--marked) '("/merge-queue")))))
 
-(ert-deftest agent-repl-test-command-completion-mark-before-a-period ()
+(ert-deftest zettel-workspace-test-command-completion-mark-before-a-period ()
   "A known slash word ending a sentence is marked without the period."
-  (agent-repl-test-command-completion--marking
+  (zettel-workspace-test-command-completion--marking
     ;; Act
     (insert "hello /merge-queue.")
     ;; Assert
-    (should (equal (agent-repl-test-command-completion--marked) '("/merge-queue")))))
+    (should (equal (zettel-workspace-test-command-completion--marked) '("/merge-queue")))))
 
-(ert-deftest agent-repl-test-command-completion-mark-inside-quotes ()
+(ert-deftest zettel-workspace-test-command-completion-mark-inside-quotes ()
   "A known slash word in quotes followed by a comma is marked without them."
-  (agent-repl-test-command-completion--marking
+  (zettel-workspace-test-command-completion--marking
     ;; Act
     (insert "run \"/clear\", then")
     ;; Assert
-    (should (equal (agent-repl-test-command-completion--marked) '("/clear")))))
+    (should (equal (zettel-workspace-test-command-completion--marked) '("/clear")))))
 
-(ert-deftest agent-repl-test-command-completion-mark-when-closing-punctuation-is-typed ()
+(ert-deftest zettel-workspace-test-command-completion-mark-when-closing-punctuation-is-typed ()
   "Typing a closing paren after a known slash word keeps it marked."
-  (agent-repl-test-command-completion--marking
+  (zettel-workspace-test-command-completion--marking
     ;; Arrange
     (insert "(/usage")
     ;; Act
     (insert ")")
     ;; Assert
-    (should (equal (agent-repl-test-command-completion--marked) '("/usage")))))
+    (should (equal (zettel-workspace-test-command-completion--marked) '("/usage")))))
 
-(ert-deftest agent-repl-test-command-completion-mark-skips-mid-word-closing-punctuation ()
+(ert-deftest zettel-workspace-test-command-completion-mark-skips-mid-word-closing-punctuation ()
   "A closing paren inside the run, not trailing it, keeps the word unknown."
-  (agent-repl-test-command-completion--marking
+  (zettel-workspace-test-command-completion--marking
     ;; Act
     (insert "/clear)x")
     ;; Assert
-    (should-not (agent-repl-test-command-completion--marked))))
+    (should-not (zettel-workspace-test-command-completion--marked))))
 
-(ert-deftest agent-repl-test-command-completion-mark-is-removed-when-the-word-changes ()
+(ert-deftest zettel-workspace-test-command-completion-mark-is-removed-when-the-word-changes ()
   "Typing on past a known command unmarks the slash word."
-  (agent-repl-test-command-completion--marking
+  (zettel-workspace-test-command-completion--marking
     ;; Arrange
     (insert "/usage")
     ;; Act
     (insert "x")
     ;; Assert
-    (should-not (agent-repl-test-command-completion--marked))))
+    (should-not (zettel-workspace-test-command-completion--marked))))
 
-(ert-deftest agent-repl-test-command-completion-mark-is-not-duplicated ()
+(ert-deftest zettel-workspace-test-command-completion-mark-is-not-duplicated ()
   "Editing elsewhere on a marked line leaves exactly one mark."
-  (agent-repl-test-command-completion--marking
+  (zettel-workspace-test-command-completion--marking
     ;; Arrange
     (insert "/usage ")
     ;; Act
     (insert "more")
     ;; Assert
-    (should (equal (agent-repl-test-command-completion--marked) '("/usage")))))
+    (should (equal (zettel-workspace-test-command-completion--marked) '("/usage")))))
 
-(ert-deftest agent-repl-test-command-completion-mark-without-a-catalog ()
+(ert-deftest zettel-workspace-test-command-completion-mark-without-a-catalog ()
   "With no catalog in hand nothing is marked."
   (with-temp-buffer
-    (add-hook 'after-change-functions #'agent-repl--command-completion-on-change nil t)
+    (add-hook 'after-change-functions #'zettel-workspace--command-completion-on-change nil t)
     ;; Act
     (insert "/usage")
     ;; Assert
-    (should-not (agent-repl-test-command-completion--marked))))
+    (should-not (zettel-workspace-test-command-completion--marked))))
 
-(ert-deftest agent-repl-test-command-completion-stated-catalog-marks-the-composer ()
+(ert-deftest zettel-workspace-test-command-completion-stated-catalog-marks-the-composer ()
   "Installing a stated catalog marks the known words already in the composer."
-  (agent-repl-test-command-completion--with
-      (list :response (agent-repl-test-command-completion--stated
-                       agent-repl-test-command-completion--catalog))
+  (zettel-workspace-test-command-completion--with
+      (list :response (zettel-workspace-test-command-completion--stated
+                       zettel-workspace-test-command-completion--catalog))
     ;; Arrange
     (insert "run /merge-queue")
     ;; Act
-    (agent-repl-command-completion-refresh "ws-1")
+    (zettel-workspace-command-completion-refresh "ws-1")
     ;; Assert
-    (should (equal (agent-repl-test-command-completion--marked) '("/merge-queue")))))
+    (should (equal (zettel-workspace-test-command-completion--marked) '("/merge-queue")))))
 
-(ert-deftest agent-repl-test-command-completion-unstated-unmarks-the-composer ()
+(ert-deftest zettel-workspace-test-command-completion-unstated-unmarks-the-composer ()
   "An unstated answer removes every mark from the composer."
-  (agent-repl-test-command-completion--with
+  (zettel-workspace-test-command-completion--with
       '(:response (:arm :success :value (:arm :unstated :value nil)))
     ;; Arrange
     (insert "run /merge-queue")
-    (agent-repl--command-completion-install
-     (current-buffer) agent-repl-test-command-completion--catalog)
+    (zettel-workspace--command-completion-install
+     (current-buffer) zettel-workspace-test-command-completion--catalog)
     ;; Act
-    (agent-repl-command-completion-refresh "ws-1")
+    (zettel-workspace-command-completion-refresh "ws-1")
     ;; Assert
-    (should-not (agent-repl-test-command-completion--marked))))
+    (should-not (zettel-workspace-test-command-completion--marked))))
 
 ;;;; ---- completion-at-point ----
 
-(ert-deftest agent-repl-test-command-completion-capf-completes-from-the-catalog ()
+(ert-deftest zettel-workspace-test-command-completion-capf-completes-from-the-catalog ()
   "A slash word completes over the stated catalog, deciding its own fall-through."
-  (agent-repl-test-command-completion--with
-      (list :response (agent-repl-test-command-completion--stated
-                       agent-repl-test-command-completion--catalog))
+  (zettel-workspace-test-command-completion--with
+      (list :response (zettel-workspace-test-command-completion--stated
+                       zettel-workspace-test-command-completion--catalog))
     ;; Arrange
-    (agent-repl-test-command-completion--type "/")
-    (agent-repl-command-completion-at-point)
-    (agent-repl-test-command-completion--type "me")
+    (zettel-workspace-test-command-completion--type "/")
+    (zettel-workspace-command-completion-at-point)
+    (zettel-workspace-test-command-completion--type "me")
     ;; Act
-    (let ((capf (agent-repl-command-completion-at-point)))
+    (let ((capf (zettel-workspace-command-completion-at-point)))
       ;; Assert
       (should (equal (list (nth 0 capf) (nth 1 capf)) '(1 4)))
-      (should (equal (agent-repl-test-command-completion--words "/me" (nth 2 capf))
+      (should (equal (zettel-workspace-test-command-completion--words "/me" (nth 2 capf))
                      '("/merge-queue")))
       (should-not (plist-member (nthcdr 3 capf) :exclusive)))))
 
-(ert-deftest agent-repl-test-command-completion-capf-offers-a-substring-past-the-wrapper ()
-  "`/workspaces' offers `/agent-repl-workspaces' through Emacs's capf wrapper."
-  (agent-repl-test-command-completion--with nil
+(ert-deftest zettel-workspace-test-command-completion-capf-offers-a-substring-past-the-wrapper ()
+  "`/workspaces' offers `/zettel-workspaces' through Emacs's capf wrapper."
+  (zettel-workspace-test-command-completion--with nil
     ;; Arrange
-    (setq agent-repl--command-completion-catalog
-          '((:name "agent-repl-workspaces" :description nil :argument-hint nil :aliases nil)))
-    (setq agent-repl--command-completion-asked-at '(1 . 0))
-    (agent-repl-test-command-completion--type "/workspaces")
+    (setq zettel-workspace--command-completion-catalog
+          '((:name "zettel-workspaces" :description nil :argument-hint nil :aliases nil)))
+    (setq zettel-workspace--command-completion-asked-at '(1 . 0))
+    (zettel-workspace-test-command-completion--type "/workspaces")
     ;; Act
-    (let ((capf (cdr (completion--capf-wrapper #'agent-repl-command-completion-at-point 'all))))
+    (let ((capf (cdr (completion--capf-wrapper #'zettel-workspace-command-completion-at-point 'all))))
       ;; Assert
-      (should (equal (agent-repl-test-command-completion--words "/workspaces" (nth 2 capf))
-                     '("/agent-repl-workspaces"))))))
+      (should (equal (zettel-workspace-test-command-completion--words "/workspaces" (nth 2 capf))
+                     '("/zettel-workspaces"))))))
 
-(ert-deftest agent-repl-test-command-completion-capf-is-nil-for-a-word-naming-nothing ()
-  "A slash word the catalog matches nothing for falls through, as `/usr/local' does."
-  (agent-repl-test-command-completion--with nil
+(ert-deftest zettel-workspace-test-command-completion-capf-is-nil-for-a-word-naming-nothing ()
+  "A slash word the catalog matches nothing for falls through, as `/usr/local'
+does."
+  (zettel-workspace-test-command-completion--with nil
     ;; Arrange
-    (setq agent-repl--command-completion-catalog agent-repl-test-command-completion--catalog)
-    (setq agent-repl--command-completion-asked-at '(1 . 0))
-    (agent-repl-test-command-completion--type "/usr/local")
+    (setq zettel-workspace--command-completion-catalog zettel-workspace-test-command-completion--catalog)
+    (setq zettel-workspace--command-completion-asked-at '(1 . 0))
+    (zettel-workspace-test-command-completion--type "/usr/local")
     ;; Act / Assert
-    (should-not (agent-repl-command-completion-at-point))))
+    (should-not (zettel-workspace-command-completion-at-point))))
 
-(ert-deftest agent-repl-test-command-completion-capf-is-nil-without-a-catalog ()
+(ert-deftest zettel-workspace-test-command-completion-capf-is-nil-without-a-catalog ()
   "A slash word in a composer with no catalog in hand falls through."
-  (agent-repl-test-command-completion--with nil
+  (zettel-workspace-test-command-completion--with nil
     ;; Arrange
-    (agent-repl-test-command-completion--type "/")
+    (zettel-workspace-test-command-completion--type "/")
     ;; Act / Assert
-    (should-not (agent-repl-command-completion-at-point))))
+    (should-not (zettel-workspace-command-completion-at-point))))
 
-(ert-deftest agent-repl-test-command-completion-capf-completes-inside-parens ()
+(ert-deftest zettel-workspace-test-command-completion-capf-completes-inside-parens ()
   "A slash word inside parens completes over its slash and name only."
-  (agent-repl-test-command-completion--with
-      (list :response (agent-repl-test-command-completion--stated
-                       agent-repl-test-command-completion--catalog))
+  (zettel-workspace-test-command-completion--with
+      (list :response (zettel-workspace-test-command-completion--stated
+                       zettel-workspace-test-command-completion--catalog))
     ;; Arrange
-    (agent-repl-test-command-completion--type "(/")
-    (agent-repl-command-completion-at-point)
-    (agent-repl-test-command-completion--type "me)")
+    (zettel-workspace-test-command-completion--type "(/")
+    (zettel-workspace-command-completion-at-point)
+    (zettel-workspace-test-command-completion--type "me)")
     (backward-char)
     ;; Act
-    (let ((capf (agent-repl-command-completion-at-point)))
+    (let ((capf (zettel-workspace-command-completion-at-point)))
       ;; Assert
       (should (equal (list (nth 0 capf) (nth 1 capf)) '(2 5)))
-      (should (equal (agent-repl-test-command-completion--words "/me" (nth 2 capf))
+      (should (equal (zettel-workspace-test-command-completion--words "/me" (nth 2 capf))
                      '("/merge-queue"))))))
 
-(ert-deftest agent-repl-test-command-completion-capf-inserts-one-slash ()
+(ert-deftest zettel-workspace-test-command-completion-capf-inserts-one-slash ()
   "Completing a typed slash word, as a UI inserts past the base, leaves one `/'."
-  (agent-repl-test-command-completion--with
-      (list :response (agent-repl-test-command-completion--stated
-                       agent-repl-test-command-completion--catalog))
+  (zettel-workspace-test-command-completion--with
+      (list :response (zettel-workspace-test-command-completion--stated
+                       zettel-workspace-test-command-completion--catalog))
     ;; Arrange
-    (agent-repl-test-command-completion--type "/")
-    (agent-repl-command-completion-at-point)
-    (agent-repl-test-command-completion--type "erge")
-    (let* ((capf (agent-repl-command-completion-at-point))
-           (answer (agent-repl-test-command-completion--answer
+    (zettel-workspace-test-command-completion--type "/")
+    (zettel-workspace-command-completion-at-point)
+    (zettel-workspace-test-command-completion--type "erge")
+    (let* ((capf (zettel-workspace-command-completion-at-point))
+           (answer (zettel-workspace-test-command-completion--answer
                     (buffer-substring-no-properties (nth 0 capf) (nth 1 capf)) (nth 2 capf))))
       ;; Act
       (delete-region (+ (nth 0 capf) (car answer)) (nth 1 capf))
@@ -592,235 +596,235 @@ in `completion-category-overrides', with the `substring' then `flex' styles."
       ;; Assert
       (should (equal (buffer-string) "/merge-queue")))))
 
-(ert-deftest agent-repl-test-command-completion-at-point-inserts-one-slash ()
+(ert-deftest zettel-workspace-test-command-completion-at-point-inserts-one-slash ()
   "`completion-at-point' on a unique slash word completes it with one `/'."
-  (agent-repl-test-command-completion--with
-      (list :response (agent-repl-test-command-completion--stated
-                       agent-repl-test-command-completion--catalog))
+  (zettel-workspace-test-command-completion--with
+      (list :response (zettel-workspace-test-command-completion--stated
+                       zettel-workspace-test-command-completion--catalog))
     ;; Arrange
-    (setq-local completion-at-point-functions '(agent-repl-command-completion-at-point))
-    (agent-repl-test-command-completion--type "/")
-    (agent-repl-command-completion-at-point)
-    (agent-repl-test-command-completion--type "merge-q")
+    (setq-local completion-at-point-functions '(zettel-workspace-command-completion-at-point))
+    (zettel-workspace-test-command-completion--type "/")
+    (zettel-workspace-command-completion-at-point)
+    (zettel-workspace-test-command-completion--type "merge-q")
     ;; Act
     (completion-at-point)
     ;; Assert
     (should (equal (buffer-string) "/merge-queue"))))
 
-(ert-deftest agent-repl-test-command-completion-capf-is-nil-outside-a-slash-word ()
+(ert-deftest zettel-workspace-test-command-completion-capf-is-nil-outside-a-slash-word ()
   "Outside a slash word the capf declines and asks nothing."
-  (agent-repl-test-command-completion--with nil
+  (zettel-workspace-test-command-completion--with nil
     ;; Arrange
-    (agent-repl-test-command-completion--type "hello")
+    (zettel-workspace-test-command-completion--type "hello")
     ;; Act / Assert
-    (should-not (agent-repl-command-completion-at-point))
-    (should-not agent-repl-test-command-completion--requests)))
+    (should-not (zettel-workspace-command-completion-at-point))
+    (should-not zettel-workspace-test-command-completion--requests)))
 
-(ert-deftest agent-repl-test-command-completion-capf-asks-on-a-typed-slash ()
+(ert-deftest zettel-workspace-test-command-completion-capf-asks-on-a-typed-slash ()
   "Typing a slash asks the daemon, with the workspace's ref."
-  (agent-repl-test-command-completion--with nil
+  (zettel-workspace-test-command-completion--with nil
     ;; Act
-    (agent-repl-test-command-completion--type "/")
-    (agent-repl-command-completion-at-point)
+    (zettel-workspace-test-command-completion--type "/")
+    (zettel-workspace-command-completion-at-point)
     ;; Assert
-    (should (equal agent-repl-test-command-completion--requests
+    (should (equal zettel-workspace-test-command-completion--requests
                    '((:workspace (:id "id-1" :dir "/ws")))))))
 
-(ert-deftest agent-repl-test-command-completion-capf-asks-once-per-typed-slash ()
+(ert-deftest zettel-workspace-test-command-completion-capf-asks-once-per-typed-slash ()
   "Repeated completion at the same typed slash asks once."
-  (agent-repl-test-command-completion--with nil
+  (zettel-workspace-test-command-completion--with nil
     ;; Act
-    (agent-repl-test-command-completion--type "/")
-    (agent-repl-command-completion-at-point)
-    (agent-repl-command-completion-at-point)
+    (zettel-workspace-test-command-completion--type "/")
+    (zettel-workspace-command-completion-at-point)
+    (zettel-workspace-command-completion-at-point)
     ;; Assert
-    (should (= (length agent-repl-test-command-completion--requests) 1))))
+    (should (= (length zettel-workspace-test-command-completion--requests) 1))))
 
-(ert-deftest agent-repl-test-command-completion-capf-does-not-ask-while-the-word-grows ()
+(ert-deftest zettel-workspace-test-command-completion-capf-does-not-ask-while-the-word-grows ()
   "Typing on past the slash asks nothing more."
-  (agent-repl-test-command-completion--with nil
+  (zettel-workspace-test-command-completion--with nil
     ;; Act
-    (agent-repl-test-command-completion--type "/")
-    (agent-repl-command-completion-at-point)
-    (agent-repl-test-command-completion--type "merge")
-    (agent-repl-command-completion-at-point)
+    (zettel-workspace-test-command-completion--type "/")
+    (zettel-workspace-command-completion-at-point)
+    (zettel-workspace-test-command-completion--type "merge")
+    (zettel-workspace-command-completion-at-point)
     ;; Assert
-    (should (= (length agent-repl-test-command-completion--requests) 1))))
+    (should (= (length zettel-workspace-test-command-completion--requests) 1))))
 
-(ert-deftest agent-repl-test-command-completion-capf-asks-again-for-a-retyped-slash ()
+(ert-deftest zettel-workspace-test-command-completion-capf-asks-again-for-a-retyped-slash ()
   "A slash typed again at the same position, as after a send, asks again."
-  (agent-repl-test-command-completion--with nil
+  (zettel-workspace-test-command-completion--with nil
     ;; Arrange
-    (agent-repl-test-command-completion--type "/")
-    (agent-repl-command-completion-at-point)
+    (zettel-workspace-test-command-completion--type "/")
+    (zettel-workspace-command-completion-at-point)
     (erase-buffer)
     ;; Act
-    (agent-repl-test-command-completion--type "/")
-    (agent-repl-command-completion-at-point)
+    (zettel-workspace-test-command-completion--type "/")
+    (zettel-workspace-command-completion-at-point)
     ;; Assert
-    (should (= (length agent-repl-test-command-completion--requests) 2))))
+    (should (= (length zettel-workspace-test-command-completion--requests) 2))))
 
-(ert-deftest agent-repl-test-command-completion-capf-asks-for-a-pasted-word-when-never-asked ()
+(ert-deftest zettel-workspace-test-command-completion-capf-asks-for-a-pasted-word-when-never-asked ()
   "A composer that never asked asks for a slash word pasted whole."
-  (agent-repl-test-command-completion--with nil
+  (zettel-workspace-test-command-completion--with nil
     ;; Arrange
-    (agent-repl-test-command-completion--type "/merge")
+    (zettel-workspace-test-command-completion--type "/merge")
     ;; Act
-    (agent-repl-command-completion-at-point)
+    (zettel-workspace-command-completion-at-point)
     ;; Assert
-    (should (= (length agent-repl-test-command-completion--requests) 1))))
+    (should (= (length zettel-workspace-test-command-completion--requests) 1))))
 
 ;;;; ---- Asking the daemon ----
 
-(ert-deftest agent-repl-test-command-completion-stated-catalog-is-installed ()
+(ert-deftest zettel-workspace-test-command-completion-stated-catalog-is-installed ()
   "A stated catalog becomes the composer's catalog."
-  (agent-repl-test-command-completion--with
-      (list :response (agent-repl-test-command-completion--stated
-                       agent-repl-test-command-completion--catalog))
+  (zettel-workspace-test-command-completion--with
+      (list :response (zettel-workspace-test-command-completion--stated
+                       zettel-workspace-test-command-completion--catalog))
     ;; Act
-    (agent-repl-command-completion-refresh "ws-1")
+    (zettel-workspace-command-completion-refresh "ws-1")
     ;; Assert
-    (should (equal agent-repl--command-completion-catalog
-                   agent-repl-test-command-completion--catalog))))
+    (should (equal zettel-workspace--command-completion-catalog
+                   zettel-workspace-test-command-completion--catalog))))
 
-(ert-deftest agent-repl-test-command-completion-unstated-clears-the-catalog ()
+(ert-deftest zettel-workspace-test-command-completion-unstated-clears-the-catalog ()
   "An unstated answer leaves the composer offering nothing."
-  (agent-repl-test-command-completion--with
+  (zettel-workspace-test-command-completion--with
       '(:response (:arm :success :value (:arm :unstated :value nil)))
     ;; Arrange
-    (setq agent-repl--command-completion-catalog agent-repl-test-command-completion--catalog)
+    (setq zettel-workspace--command-completion-catalog zettel-workspace-test-command-completion--catalog)
     ;; Act
-    (agent-repl-command-completion-refresh "ws-1")
+    (zettel-workspace-command-completion-refresh "ws-1")
     ;; Assert
-    (should-not agent-repl--command-completion-catalog)))
+    (should-not zettel-workspace--command-completion-catalog)))
 
-(ert-deftest agent-repl-test-command-completion-refusal-keeps-the-catalog ()
+(ert-deftest zettel-workspace-test-command-completion-refusal-keeps-the-catalog ()
   "A refusal keeps the catalog in hand."
-  (agent-repl-test-command-completion--with
+  (zettel-workspace-test-command-completion--with
       '(:response (:arm :error :value (:cause (:arm :unknown-workspace :value nil))))
     ;; Arrange
-    (setq agent-repl--command-completion-catalog agent-repl-test-command-completion--catalog)
-    (cl-letf (((symbol-function 'agent-repl-host-route-handover) (lambda (&rest _) nil))
-              ((symbol-function 'agent-repl--emit-warn) #'ignore))
+    (setq zettel-workspace--command-completion-catalog zettel-workspace-test-command-completion--catalog)
+    (cl-letf (((symbol-function 'zettel-workspace-host-route-handover) (lambda (&rest _) nil))
+              ((symbol-function 'zettel-workspace--emit-warn) #'ignore))
       ;; Act
-      (agent-repl-command-completion-refresh "ws-1"))
+      (zettel-workspace-command-completion-refresh "ws-1"))
     ;; Assert
-    (should (equal agent-repl--command-completion-catalog
-                   agent-repl-test-command-completion--catalog))))
+    (should (equal zettel-workspace--command-completion-catalog
+                   zettel-workspace-test-command-completion--catalog))))
 
-(ert-deftest agent-repl-test-command-completion-refusal-is-logged ()
+(ert-deftest zettel-workspace-test-command-completion-refusal-is-logged ()
   "A refusal that is not a handover is logged at WARN with its cause."
-  (agent-repl-test-command-completion--with
+  (zettel-workspace-test-command-completion--with
       '(:response (:arm :error :value (:cause (:arm :unknown-workspace :value nil))))
     ;; Arrange
     (let ((warned nil))
-      (cl-letf (((symbol-function 'agent-repl-host-route-handover) (lambda (&rest _) nil))
-                ((symbol-function 'agent-repl--emit-warn)
-                 (agent-repl-test--record-into warned)))
+      (cl-letf (((symbol-function 'zettel-workspace-host-route-handover) (lambda (&rest _) nil))
+                ((symbol-function 'zettel-workspace--emit-warn)
+                 (zettel-workspace-test--record-into warned)))
         ;; Act
-        (agent-repl-command-completion-refresh "ws-1"))
+        (zettel-workspace-command-completion-refresh "ws-1"))
       ;; Assert
       (should (cl-some (lambda (m) (string-match-p "command-completion.refused.*unknown-workspace" m))
                        warned)))))
 
-(ert-deftest agent-repl-test-command-completion-handover-refusal-is-routed ()
+(ert-deftest zettel-workspace-test-command-completion-handover-refusal-is-routed ()
   "A handover arm is handed to host.el and not logged as a refusal."
-  (agent-repl-test-command-completion--with
+  (zettel-workspace-test-command-completion--with
       '(:response (:arm :error :value (:cause (:arm :transferring-away :value (:address "a")))))
     ;; Arrange
     (let ((routed nil) (warned nil))
-      (cl-letf (((symbol-function 'agent-repl-host-route-handover)
+      (cl-letf (((symbol-function 'zettel-workspace-host-route-handover)
                  (lambda (ws cause slug) (push (list ws cause slug) routed) t))
-                ((symbol-function 'agent-repl--emit-warn)
-                 (agent-repl-test--record-into warned)))
+                ((symbol-function 'zettel-workspace--emit-warn)
+                 (zettel-workspace-test--record-into warned)))
         ;; Act
-        (agent-repl-command-completion-refresh "ws-1"))
+        (zettel-workspace-command-completion-refresh "ws-1"))
       ;; Assert
       (should (equal routed '(("ws-1" (:arm :transferring-away :value (:address "a"))
                                "elisp.command-completion.handover-refusal"))))
       (should-not warned))))
 
-(ert-deftest agent-repl-test-command-completion-transport-failure-is-logged ()
+(ert-deftest zettel-workspace-test-command-completion-transport-failure-is-logged ()
   "A daemon that never answered is logged at WARN and the catalog stands."
-  (agent-repl-test-command-completion--with '(:failure (:kind :transport :message "down"))
+  (zettel-workspace-test-command-completion--with '(:failure (:kind :transport :message "down"))
     ;; Arrange
-    (setq agent-repl--command-completion-catalog agent-repl-test-command-completion--catalog)
+    (setq zettel-workspace--command-completion-catalog zettel-workspace-test-command-completion--catalog)
     (let ((warned nil))
-      (cl-letf (((symbol-function 'agent-repl--emit-warn)
-                 (agent-repl-test--record-into warned)))
+      (cl-letf (((symbol-function 'zettel-workspace--emit-warn)
+                 (zettel-workspace-test--record-into warned)))
         ;; Act
-        (agent-repl-command-completion-refresh "ws-1"))
+        (zettel-workspace-command-completion-refresh "ws-1"))
       ;; Assert
       (should (cl-some (lambda (m) (string-match-p "command-completion.transport-failure.*down" m))
                        warned))
-      (should (equal agent-repl--command-completion-catalog
-                     agent-repl-test-command-completion--catalog)))))
+      (should (equal zettel-workspace--command-completion-catalog
+                     zettel-workspace-test-command-completion--catalog)))))
 
-(ert-deftest agent-repl-test-command-completion-unknown-catalog-arm-is-an-error ()
+(ert-deftest zettel-workspace-test-command-completion-unknown-catalog-arm-is-an-error ()
   "A success arm this file does not know is logged at ERROR and installs nothing."
-  (agent-repl-test-command-completion--with
+  (zettel-workspace-test-command-completion--with
       '(:response (:arm :success :value (:arm :mystery :value nil)))
     ;; Arrange
-    (setq agent-repl--command-completion-catalog agent-repl-test-command-completion--catalog)
+    (setq zettel-workspace--command-completion-catalog zettel-workspace-test-command-completion--catalog)
     (let ((errors nil))
-      (cl-letf (((symbol-function 'agent-repl--emit-error)
-                 (agent-repl-test--record-into errors)))
+      (cl-letf (((symbol-function 'zettel-workspace--emit-error)
+                 (zettel-workspace-test--record-into errors)))
         ;; Act
-        (agent-repl-command-completion-refresh "ws-1"))
+        (zettel-workspace-command-completion-refresh "ws-1"))
       ;; Assert
       (should (cl-some (lambda (m) (string-match-p "unknown-catalog-arm.*:mystery" m)) errors))
-      (should (equal agent-repl--command-completion-catalog
-                     agent-repl-test-command-completion--catalog)))))
+      (should (equal zettel-workspace--command-completion-catalog
+                     zettel-workspace-test-command-completion--catalog)))))
 
-(ert-deftest agent-repl-test-command-completion-unknown-response-arm-is-an-error ()
+(ert-deftest zettel-workspace-test-command-completion-unknown-response-arm-is-an-error ()
   "A response arm this file does not know is logged at ERROR."
-  (agent-repl-test-command-completion--with '(:response (:arm :accepted :value nil))
+  (zettel-workspace-test-command-completion--with '(:response (:arm :accepted :value nil))
     ;; Arrange
     (let ((errors nil))
-      (cl-letf (((symbol-function 'agent-repl--emit-error)
-                 (agent-repl-test--record-into errors)))
+      (cl-letf (((symbol-function 'zettel-workspace--emit-error)
+                 (zettel-workspace-test--record-into errors)))
         ;; Act
-        (agent-repl-command-completion-refresh "ws-1"))
+        (zettel-workspace-command-completion-refresh "ws-1"))
       ;; Assert
       (should (cl-some (lambda (m) (string-match-p "unknown-response-arm.*:accepted" m)) errors)))))
 
-(ert-deftest agent-repl-test-command-completion-answer-for-a-dead-composer-is-dropped ()
+(ert-deftest zettel-workspace-test-command-completion-answer-for-a-dead-composer-is-dropped ()
   "An answer arriving after the composer died touches no other buffer."
   (let ((dead (generate-new-buffer " *dead-composer*")))
     (kill-buffer dead)
     ;; Act / Assert: nothing signals, and nothing is installed here.
     (with-temp-buffer
-      (agent-repl--command-completion-answered
-       "ws-1" dead (agent-repl-test-command-completion--stated
-                    agent-repl-test-command-completion--catalog))
-      (should-not agent-repl--command-completion-catalog))))
+      (zettel-workspace--command-completion-answered
+       "ws-1" dead (zettel-workspace-test-command-completion--stated
+                    zettel-workspace-test-command-completion--catalog))
+      (should-not zettel-workspace--command-completion-catalog))))
 
-(ert-deftest agent-repl-test-command-completion-no-ref-asks-nothing ()
+(ert-deftest zettel-workspace-test-command-completion-no-ref-asks-nothing ()
   "A workspace the daemon has not registered asks nothing and logs why."
-  (agent-repl-test-command-completion--with nil
+  (zettel-workspace-test-command-completion--with nil
     ;; Arrange
     (let ((logged nil))
-      (cl-letf (((symbol-function 'agent-repl-host-ref) (lambda (_ws) nil))
-                ((symbol-function 'agent-repl--emit-log)
-                 (agent-repl-test--record-into logged)))
+      (cl-letf (((symbol-function 'zettel-workspace-host-ref) (lambda (_ws) nil))
+                ((symbol-function 'zettel-workspace--emit-log)
+                 (zettel-workspace-test--record-into logged)))
         ;; Act
-        (agent-repl-command-completion-refresh "ws-1"))
+        (zettel-workspace-command-completion-refresh "ws-1"))
       ;; Assert
-      (should-not agent-repl-test-command-completion--requests)
+      (should-not zettel-workspace-test-command-completion--requests)
       (should (cl-some (lambda (m) (string-match-p "refresh-skipped.*reason=no-ref" m)) logged)))))
 
-(ert-deftest agent-repl-test-command-completion-no-connection-asks-nothing ()
+(ert-deftest zettel-workspace-test-command-completion-no-connection-asks-nothing ()
   "No daemon connection asks nothing and logs why."
-  (agent-repl-test-command-completion--with nil
+  (zettel-workspace-test-command-completion--with nil
     ;; Arrange
     (let ((logged nil))
-      (cl-letf (((symbol-function 'agent-repl-host-conn-or-primary) (lambda (_ws) nil))
-                ((symbol-function 'agent-repl--emit-log)
-                 (agent-repl-test--record-into logged)))
+      (cl-letf (((symbol-function 'zettel-workspace-host-conn-or-primary) (lambda (_ws) nil))
+                ((symbol-function 'zettel-workspace--emit-log)
+                 (zettel-workspace-test--record-into logged)))
         ;; Act
-        (agent-repl-command-completion-refresh "ws-1"))
+        (zettel-workspace-command-completion-refresh "ws-1"))
       ;; Assert
-      (should-not agent-repl-test-command-completion--requests)
+      (should-not zettel-workspace-test-command-completion--requests)
       (should (cl-some (lambda (m) (string-match-p "refresh-skipped.*reason=no-connection" m))
                        logged)))))
 
@@ -832,7 +836,7 @@ in `completion-category-overrides', with the `substring' then `flex' styles."
 ;; contract: its punctuation sets are the file's, and it marks every case of
 ;; the file as the file says.
 
-(defconst agent-repl-test-command-completion--slash-word
+(defconst zettel-workspace-test-command-completion--slash-word
   (let ((path (expand-file-name "../proto/vocab/slash-word.json"
                                 (file-name-directory (or load-file-name buffer-file-name)))))
     (with-temp-buffer
@@ -843,120 +847,120 @@ in `completion-category-overrides', with the `substring' then `flex' styles."
         (json-read))))
   "The checked-in cross-language slash-word contract, decoded.")
 
-(defun agent-repl-test-command-completion--slash-word (key)
+(defun zettel-workspace-test-command-completion--slash-word (key)
   "Return the slash-word contract's KEY value."
-  (cdr (assoc key agent-repl-test-command-completion--slash-word)))
+  (cdr (assoc key zettel-workspace-test-command-completion--slash-word)))
 
-(ert-deftest agent-repl-test-command-completion-opening-chars-are-the-contracts ()
+(ert-deftest zettel-workspace-test-command-completion-opening-chars-are-the-contracts ()
   "The opening punctuation is the contract's."
-  (should (equal agent-repl-sigil-word-opening-chars
-                 (agent-repl-test-command-completion--slash-word "opening"))))
+  (should (equal zettel-workspace-sigil-word-opening-chars
+                 (zettel-workspace-test-command-completion--slash-word "opening"))))
 
-(ert-deftest agent-repl-test-command-completion-closing-chars-are-the-contracts ()
+(ert-deftest zettel-workspace-test-command-completion-closing-chars-are-the-contracts ()
   "The closing punctuation is the contract's."
-  (should (equal agent-repl-sigil-word-closing-chars
-                 (agent-repl-test-command-completion--slash-word "closing"))))
+  (should (equal zettel-workspace-sigil-word-closing-chars
+                 (zettel-workspace-test-command-completion--slash-word "closing"))))
 
-(ert-deftest agent-repl-test-command-completion-marks-every-contract-case ()
+(ert-deftest zettel-workspace-test-command-completion-marks-every-contract-case ()
   "Every case of the contract marks the words it names, in order."
-  (dolist (case (agent-repl-test-command-completion--slash-word "cases"))
+  (dolist (case (zettel-workspace-test-command-completion--slash-word "cases"))
     (let ((text (cdr (assoc "text" case)))
           (known (cdr (assoc "known" case)))
           (marked (cdr (assoc "marked" case))))
       (with-temp-buffer
         ;; Arrange
-        (setq agent-repl--command-completion-catalog
+        (setq zettel-workspace--command-completion-catalog
               (mapcar (lambda (name) (list :name name)) known))
         (insert text)
         ;; Act
-        (agent-repl--command-completion-mark (point-min) (point-max))
+        (zettel-workspace--command-completion-mark (point-min) (point-max))
         ;; Assert
-        (should (equal (cons text (agent-repl-test-command-completion--marked))
+        (should (equal (cons text (zettel-workspace-test-command-completion--marked))
                        (cons text marked)))))))
 
 
-(ert-deftest agent-repl-test-command-completion-known-face-is-the-shared-purple ()
+(ert-deftest zettel-workspace-test-command-completion-known-face-is-the-shared-purple ()
   "The known-command face wears the shared dark purple of render-colors.json."
-  (should (equal (face-attribute 'agent-repl-command-completion-known :foreground nil 'default)
+  (should (equal (face-attribute 'zettel-workspace-command-completion-known :foreground nil 'default)
                  "#7d4bcf")))
 
 ;;;; ---- The order candidates are offered in ----
 
-(defun agent-repl-test-command-completion--ordered (capf)
+(defun zettel-workspace-test-command-completion--ordered (capf)
   "Every name CAPF offers for a bare slash, in its table's display order."
   (let* ((table (nth 2 capf))
          (sort (completion-metadata-get (completion-metadata "/" table nil)
                                         'display-sort-function)))
     (funcall sort (all-completions "/" table))))
 
-(defmacro agent-repl-test-command-completion--ordering (mentioned &rest body)
+(defmacro zettel-workspace-test-command-completion--ordering (mentioned &rest body)
   "Run BODY at a bare slash in a composer whose workspace MENTIONED those commands.
 No candidate is taken before BODY runs."
   (declare (indent 1))
-  `(agent-repl-test-command-completion--with nil
-     (agent-repl-test--with-composer-selections nil
-       (cl-letf (((symbol-function 'agent-repl-host-mentions)
+  `(zettel-workspace-test-command-completion--with nil
+     (zettel-workspace-test--with-composer-selections nil
+       (cl-letf (((symbol-function 'zettel-workspace-host-mentions)
                   (lambda (ws kind)
                     (should (equal ws "ws-1"))
                     (should (eq kind 'command))
                     ,mentioned)))
-         (setq agent-repl--command-completion-catalog agent-repl-test-command-completion--catalog)
-         (setq agent-repl--command-completion-asked-at '(1 . 0))
-         (agent-repl-test-command-completion--type "/")
+         (setq zettel-workspace--command-completion-catalog zettel-workspace-test-command-completion--catalog)
+         (setq zettel-workspace--command-completion-asked-at '(1 . 0))
+         (zettel-workspace-test-command-completion--type "/")
          ,@body))))
 
-(ert-deftest agent-repl-test-command-completion-capf-keeps-the-runtimes-order ()
+(ert-deftest zettel-workspace-test-command-completion-capf-keeps-the-runtimes-order ()
   "With nothing taken or mentioned, the runtime's order stands."
-  (agent-repl-test-command-completion--ordering nil
+  (zettel-workspace-test-command-completion--ordering nil
     ;; Act / Assert
-    (should (equal (agent-repl-test-command-completion--ordered
-                    (agent-repl-command-completion-at-point))
+    (should (equal (zettel-workspace-test-command-completion--ordered
+                    (zettel-workspace-command-completion-at-point))
                    '("merge-queue" "usage" "cost" "stats" "clear")))))
 
-(ert-deftest agent-repl-test-command-completion-capf-offers-the-workspaces-mentions-first ()
+(ert-deftest zettel-workspace-test-command-completion-capf-offers-the-workspaces-mentions-first ()
   "A command the composer's workspace mentioned is offered first."
-  (agent-repl-test-command-completion--ordering '("clear" "cost")
+  (zettel-workspace-test-command-completion--ordering '("clear" "cost")
     ;; Act / Assert
-    (should (equal (agent-repl-test-command-completion--ordered
-                    (agent-repl-command-completion-at-point))
+    (should (equal (zettel-workspace-test-command-completion--ordered
+                    (zettel-workspace-command-completion-at-point))
                    '("clear" "cost" "merge-queue" "usage" "stats")))))
 
-(ert-deftest agent-repl-test-command-completion-capf-offers-a-taken-command-first ()
+(ert-deftest zettel-workspace-test-command-completion-capf-offers-a-taken-command-first ()
   "A command taken through the capf's exit function is then offered first."
-  (agent-repl-test-command-completion--ordering '("clear")
+  (zettel-workspace-test-command-completion--ordering '("clear")
     ;; Arrange
-    (funcall (plist-get (nthcdr 3 (agent-repl-command-completion-at-point)) :exit-function)
+    (funcall (plist-get (nthcdr 3 (zettel-workspace-command-completion-at-point)) :exit-function)
              "usage" 'finished)
     ;; Act / Assert
-    (should (equal (agent-repl-test-command-completion--ordered
-                    (agent-repl-command-completion-at-point))
+    (should (equal (zettel-workspace-test-command-completion--ordered
+                    (zettel-workspace-command-completion-at-point))
                    '("usage" "clear" "merge-queue" "cost" "stats")))))
 
-(ert-deftest agent-repl-test-command-completion-capf-takes-a-slashed-candidate-by-name ()
+(ert-deftest zettel-workspace-test-command-completion-capf-takes-a-slashed-candidate-by-name ()
   "A completion UI handing back the whole slashed word takes the command by name."
-  (agent-repl-test-command-completion--ordering nil
+  (zettel-workspace-test-command-completion--ordering nil
     ;; Act
-    (funcall (plist-get (nthcdr 3 (agent-repl-command-completion-at-point)) :exit-function)
+    (funcall (plist-get (nthcdr 3 (zettel-workspace-command-completion-at-point)) :exit-function)
              "/clear" 'sole)
     ;; Assert
-    (should (equal agent-repl-test--composer-selection-reports
+    (should (equal zettel-workspace-test--composer-selection-reports
                    '((:selection (:arm :command :value (:name "clear"))))))))
 
-(ert-deftest agent-repl-test-command-completion-capf-offers-the-latest-taken-match-first ()
+(ert-deftest zettel-workspace-test-command-completion-capf-offers-the-latest-taken-match-first ()
   "After `/compact' is taken, `/co' offers `/compact' before `/autocompact'."
-  (agent-repl-test-command-completion--with nil
-    (agent-repl-test--with-composer-selections nil
-      (cl-letf (((symbol-function 'agent-repl-host-mentions) (lambda (_ws _kind) nil)))
+  (zettel-workspace-test-command-completion--with nil
+    (zettel-workspace-test--with-composer-selections nil
+      (cl-letf (((symbol-function 'zettel-workspace-host-mentions) (lambda (_ws _kind) nil)))
         ;; Arrange
-        (setq agent-repl--command-completion-catalog
+        (setq zettel-workspace--command-completion-catalog
               '((:name "autocompact" :description nil :argument-hint nil :aliases nil)
                 (:name "compact" :description nil :argument-hint nil :aliases nil)))
-        (setq agent-repl--command-completion-asked-at '(1 . 0))
-        (agent-repl-test-command-completion--type "/co")
-        (funcall (plist-get (nthcdr 3 (agent-repl-command-completion-at-point)) :exit-function)
+        (setq zettel-workspace--command-completion-asked-at '(1 . 0))
+        (zettel-workspace-test-command-completion--type "/co")
+        (funcall (plist-get (nthcdr 3 (zettel-workspace-command-completion-at-point)) :exit-function)
                  "compact" 'finished)
         ;; Act
-        (let* ((table (nth 2 (agent-repl-command-completion-at-point)))
+        (let* ((table (nth 2 (zettel-workspace-command-completion-at-point)))
                (sort (completion-metadata-get (completion-metadata "/co" table nil)
                                               'display-sort-function))
                (matches (seq-filter (lambda (name) (string-match-p "co" name))

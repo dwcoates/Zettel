@@ -17,19 +17,19 @@ import (
 	"google.golang.org/protobuf/encoding/protodelim"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
-	testrunv1 "agentrepl/proto/testrun/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
+	testrunv1 "zettel/proto/testrun/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/scriptrunner"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/lifecycleconfig"
+	"zettel/internal/merge"
+	"zettel/internal/rollout"
+	"zettel/internal/scriptrunner"
+	"zettel/internal/workspace"
+	"zettel/internal/wsm"
 )
 
 // fakeTests is the test script: it writes its scripted events to the events
@@ -133,7 +133,7 @@ func testsWorkspace(t *testing.T, h *harness, deploy string) *workspacev1.Worksp
 	t.Helper()
 	dir := t.TempDir()
 	if deploy != "" {
-		if err := os.MkdirAll(filepath.Join(dir, ".agent-repl"), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(dir, ".zettel"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(lifecycleconfig.Path(dir), []byte(deploy), 0o644); err != nil {
@@ -148,7 +148,7 @@ func testsWorkspace(t *testing.T, h *harness, deploy string) *workspacev1.Worksp
 const testsDeploy = `pre_deploy:
   local_merge:
     tests:
-      agent_repl_suites:
+      zettel_suites:
         script_path: bin/test-all.sh
 deploy:
   user_or_workspace:
@@ -161,8 +161,8 @@ deploy:
 `
 
 // agent is a workspace's agent asking.
-func agent() *agentreplv1.WorkspaceRequester {
-	return &agentreplv1.WorkspaceRequester{Asker: &agentreplv1.WorkspaceRequester_Workspace{Workspace: &agentreplv1.WorkspaceRequesterWorkspace{
+func agent() *zettelv1.WorkspaceRequester {
+	return &zettelv1.WorkspaceRequester{Asker: &zettelv1.WorkspaceRequester_Workspace{Workspace: &zettelv1.WorkspaceRequesterWorkspace{
 		Workspace: &workspacev1.WorkspaceRef{Id: "ws-asker"}}}}
 }
 
@@ -176,14 +176,14 @@ func endedPassed() *testrunv1.TestRunEvent {
 }
 
 // runTests calls RunTests and answers every frame it streamed.
-func runTests(t *testing.T, h *harness, req *agentreplv1.RunTestsRequest) []*agentreplv1.RunTestsResponse {
+func runTests(t *testing.T, h *harness, req *zettelv1.RunTestsRequest) []*zettelv1.RunTestsResponse {
 	t.Helper()
 	stream, err := h.Client.RunTests(context.Background(), connect.NewRequest(req))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer stream.Close()
-	var frames []*agentreplv1.RunTestsResponse
+	var frames []*zettelv1.RunTestsResponse
 	for stream.Receive() {
 		frames = append(frames, stream.Msg())
 	}
@@ -202,7 +202,7 @@ func TestRunTestsRelaysEveryEventTheRunWrites(t *testing.T) {
 	h.Tests.events = []*testrunv1.TestRunEvent{planned, unit, endedPassed()}
 
 	// Act
-	frames := runTests(t, h, &agentreplv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()})
+	frames := runTests(t, h, &zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()})
 
 	// Assert
 	if len(frames) != 3 || !proto.Equal(frames[0].GetEvent(), planned) || !proto.Equal(frames[1].GetEvent(), unit) || frames[2].GetEvent().GetEnded().GetPassed() == nil {
@@ -226,7 +226,7 @@ func TestRunTestsHandsEachRunsUnitVerdictsToTheQueuesRaceDetection(t *testing.T)
 	h.Tests.events = []*testrunv1.TestRunEvent{{Event: &testrunv1.TestRunEvent_UnitEnded{UnitEnded: unit}}, endedPassed()}
 
 	// Act
-	runTests(t, h, &agentreplv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()})
+	runTests(t, h, &zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()})
 
 	// Assert
 	runs := h.Merge.observedRuns
@@ -262,7 +262,7 @@ func TestRunTestsReadsARunsPassesForRacesUnderTheDaemonsLifetime(t *testing.T) {
 			h.Merge.observing = make(chan fakeObservedRun, 1)
 			ctx, leave := context.WithCancel(context.Background())
 			defer leave()
-			stream, err := h.Client.RunTests(ctx, connect.NewRequest(&agentreplv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()}))
+			stream, err := h.Client.RunTests(ctx, connect.NewRequest(&zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -295,63 +295,63 @@ func TestRunTestsReadsARunsPassesForRacesUnderTheDaemonsLifetime(t *testing.T) {
 func TestRunTestsRefuses(t *testing.T) {
 	cases := []struct {
 		name  string
-		req   func(h *harness) *agentreplv1.RunTestsRequest
-		check func(*agentreplv1.RunTestsError) bool
+		req   func(h *harness) *zettelv1.RunTestsRequest
+		check func(*zettelv1.RunTestsError) bool
 	}{
-		{name: "a request naming no test", req: func(h *harness) *agentreplv1.RunTestsRequest {
-			return &agentreplv1.RunTestsRequest{Workspace: testsWorkspace(t, h, testsDeploy), Run: &testrunv1.TestRunRequest{}, Requester: agent()}
-		}, check: func(e *agentreplv1.RunTestsError) bool { return e.GetNoSelection() != nil }},
-		{name: "a request naming no requester", req: func(h *harness) *agentreplv1.RunTestsRequest {
-			return &agentreplv1.RunTestsRequest{Workspace: testsWorkspace(t, h, testsDeploy), Run: oneHarness()}
-		}, check: func(e *agentreplv1.RunTestsError) bool {
+		{name: "a request naming no test", req: func(h *harness) *zettelv1.RunTestsRequest {
+			return &zettelv1.RunTestsRequest{Workspace: testsWorkspace(t, h, testsDeploy), Run: &testrunv1.TestRunRequest{}, Requester: agent()}
+		}, check: func(e *zettelv1.RunTestsError) bool { return e.GetNoSelection() != nil }},
+		{name: "a request naming no requester", req: func(h *harness) *zettelv1.RunTestsRequest {
+			return &zettelv1.RunTestsRequest{Workspace: testsWorkspace(t, h, testsDeploy), Run: oneHarness()}
+		}, check: func(e *zettelv1.RunTestsError) bool {
 			return strings.Contains(e.GetInvalid().GetDetail(), "names no requester")
 		}},
-		{name: "a recording run repeated", req: func(h *harness) *agentreplv1.RunTestsRequest {
+		{name: "a recording run repeated", req: func(h *harness) *zettelv1.RunTestsRequest {
 			run := oneHarness()
 			run.Record = true
-			return &agentreplv1.RunTestsRequest{Workspace: testsWorkspace(t, h, testsDeploy), Run: run, Runs: 2, Requester: userRequester()}
-		}, check: func(e *agentreplv1.RunTestsError) bool {
+			return &zettelv1.RunTestsRequest{Workspace: testsWorkspace(t, h, testsDeploy), Run: run, Runs: 2, Requester: userRequester()}
+		}, check: func(e *zettelv1.RunTestsError) bool {
 			return strings.Contains(e.GetInvalid().GetDetail(), "a recording run runs once")
 		}},
-		{name: "CPU load of no loop", req: func(h *harness) *agentreplv1.RunTestsRequest {
-			return &agentreplv1.RunTestsRequest{Workspace: testsWorkspace(t, h, testsDeploy), Run: oneHarness(), CpuLoad: &agentreplv1.RunTestsCpuLoad{}, Requester: userRequester()}
-		}, check: func(e *agentreplv1.RunTestsError) bool {
+		{name: "CPU load of no loop", req: func(h *harness) *zettelv1.RunTestsRequest {
+			return &zettelv1.RunTestsRequest{Workspace: testsWorkspace(t, h, testsDeploy), Run: oneHarness(), CpuLoad: &zettelv1.RunTestsCpuLoad{}, Requester: userRequester()}
+		}, check: func(e *zettelv1.RunTestsError) bool {
 			return strings.Contains(e.GetInvalid().GetDetail(), "names no busy loop")
 		}},
-		{name: "CPU load a workspace asks for", req: func(h *harness) *agentreplv1.RunTestsRequest {
-			return &agentreplv1.RunTestsRequest{Workspace: testsWorkspace(t, h, testsDeploy), Run: oneHarness(), CpuLoad: &agentreplv1.RunTestsCpuLoad{Loops: 4}, Requester: agent()}
-		}, check: func(e *agentreplv1.RunTestsError) bool { return e.GetCpuLoadRefused() != nil }},
-		{name: "a fresh run a workspace asks for", req: func(h *harness) *agentreplv1.RunTestsRequest {
+		{name: "CPU load a workspace asks for", req: func(h *harness) *zettelv1.RunTestsRequest {
+			return &zettelv1.RunTestsRequest{Workspace: testsWorkspace(t, h, testsDeploy), Run: oneHarness(), CpuLoad: &zettelv1.RunTestsCpuLoad{Loops: 4}, Requester: agent()}
+		}, check: func(e *zettelv1.RunTestsError) bool { return e.GetCpuLoadRefused() != nil }},
+		{name: "a fresh run a workspace asks for", req: func(h *harness) *zettelv1.RunTestsRequest {
 			run := oneHarness()
 			run.NoReuse = true
-			return &agentreplv1.RunTestsRequest{Workspace: testsWorkspace(t, h, testsDeploy), Run: run, Requester: agent()}
-		}, check: func(e *agentreplv1.RunTestsError) bool {
+			return &zettelv1.RunTestsRequest{Workspace: testsWorkspace(t, h, testsDeploy), Run: run, Requester: agent()}
+		}, check: func(e *zettelv1.RunTestsError) bool {
 			return slices.Equal(e.GetUserOnlyRefused().GetOptions(), []string{"-no-reuse"})
 		}},
-		{name: "an ungoverned run a workspace asks for", req: func(h *harness) *agentreplv1.RunTestsRequest {
-			return &agentreplv1.RunTestsRequest{Workspace: testsWorkspace(t, h, testsDeploy), Run: oneHarness(), Ungoverned: true, Requester: agent()}
-		}, check: func(e *agentreplv1.RunTestsError) bool {
+		{name: "an ungoverned run a workspace asks for", req: func(h *harness) *zettelv1.RunTestsRequest {
+			return &zettelv1.RunTestsRequest{Workspace: testsWorkspace(t, h, testsDeploy), Run: oneHarness(), Ungoverned: true, Requester: agent()}
+		}, check: func(e *zettelv1.RunTestsError) bool {
 			return slices.Equal(e.GetUserOnlyRefused().GetOptions(), []string{"-ungoverned"})
 		}},
-		{name: "a fresh ungoverned run a workspace asks for", req: func(h *harness) *agentreplv1.RunTestsRequest {
+		{name: "a fresh ungoverned run a workspace asks for", req: func(h *harness) *zettelv1.RunTestsRequest {
 			run := oneHarness()
 			run.NoReuse = true
-			return &agentreplv1.RunTestsRequest{Workspace: testsWorkspace(t, h, testsDeploy), Run: run, Ungoverned: true, Requester: agent()}
-		}, check: func(e *agentreplv1.RunTestsError) bool {
+			return &zettelv1.RunTestsRequest{Workspace: testsWorkspace(t, h, testsDeploy), Run: run, Ungoverned: true, Requester: agent()}
+		}, check: func(e *zettelv1.RunTestsError) bool {
 			return slices.Equal(e.GetUserOnlyRefused().GetOptions(), []string{"-no-reuse", "-ungoverned"})
 		}},
-		{name: "a workspace the daemon does not serve", req: func(h *harness) *agentreplv1.RunTestsRequest {
-			return &agentreplv1.RunTestsRequest{Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope", Dir: "/nowhere"}, Run: oneHarness(), Requester: agent()}
-		}, check: func(e *agentreplv1.RunTestsError) bool { return e.GetUnknownWorkspace() != nil }},
-		{name: "a worktree with no deploy config", req: func(h *harness) *agentreplv1.RunTestsRequest {
-			return &agentreplv1.RunTestsRequest{Workspace: testsWorkspace(t, h, ""), Run: oneHarness(), Requester: agent()}
-		}, check: func(e *agentreplv1.RunTestsError) bool {
+		{name: "a workspace the daemon does not serve", req: func(h *harness) *zettelv1.RunTestsRequest {
+			return &zettelv1.RunTestsRequest{Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope", Dir: "/nowhere"}, Run: oneHarness(), Requester: agent()}
+		}, check: func(e *zettelv1.RunTestsError) bool { return e.GetUnknownWorkspace() != nil }},
+		{name: "a worktree with no deploy config", req: func(h *harness) *zettelv1.RunTestsRequest {
+			return &zettelv1.RunTestsRequest{Workspace: testsWorkspace(t, h, ""), Run: oneHarness(), Requester: agent()}
+		}, check: func(e *zettelv1.RunTestsError) bool {
 			return e.GetRunnerFailed().GetExitCode() == -1 && strings.Contains(e.GetRunnerFailed().GetDetail(), "deploy config")
 		}},
-		{name: "a deploy config naming no test script", req: func(h *harness) *agentreplv1.RunTestsRequest {
-			return &agentreplv1.RunTestsRequest{Workspace: testsWorkspace(t, h, "pre_deploy: {}\ndeploy:\n  user_or_workspace:\n    hook:\n      script:\n        path: bin/deploy.sh\n        timeout_seconds: 60\n    runs_for:\n      main: {}\n"), Run: oneHarness(), Requester: agent()}
-		}, check: func(e *agentreplv1.RunTestsError) bool {
-			return strings.Contains(e.GetRunnerFailed().GetDetail(), "names no agent_repl_suites test script")
+		{name: "a deploy config naming no test script", req: func(h *harness) *zettelv1.RunTestsRequest {
+			return &zettelv1.RunTestsRequest{Workspace: testsWorkspace(t, h, "pre_deploy: {}\ndeploy:\n  user_or_workspace:\n    hook:\n      script:\n        path: bin/deploy.sh\n        timeout_seconds: 60\n    runs_for:\n      main: {}\n"), Run: oneHarness(), Requester: agent()}
+		}, check: func(e *zettelv1.RunTestsError) bool {
+			return strings.Contains(e.GetRunnerFailed().GetDetail(), "names no zettel_suites test script")
 		}},
 	}
 	for _, tc := range cases {
@@ -410,7 +410,7 @@ func TestRunTestsRelaysAnEndThatAgreesWithTheScriptsExit(t *testing.T) {
 			h.Tests.exit, h.Tests.lines = tc.exit, []string{"DRIFT DETECTED"}
 
 			// Act
-			frames := runTests(t, h, &agentreplv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()})
+			frames := runTests(t, h, &zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()})
 
 			// Assert
 			if len(frames) != 1 || frames[0].GetEvent().GetEnded() == nil {
@@ -442,12 +442,12 @@ func TestRunTestsStoppedByTheDaemonsExitHandsTheRunOn(t *testing.T) {
 	cases := []struct {
 		name      string
 		successor string
-		check     func(*agentreplv1.RunTestsError) bool
+		check     func(*zettelv1.RunTestsError) bool
 	}{
-		{name: "a handover names its successor", successor: "127.0.0.1:9999", check: func(e *agentreplv1.RunTestsError) bool {
+		{name: "a handover names its successor", successor: "127.0.0.1:9999", check: func(e *zettelv1.RunTestsError) bool {
 			return e.GetTransferringAway().GetAddress() == "127.0.0.1:9999"
 		}},
-		{name: "a stop with no successor says the run must be run again", check: func(e *agentreplv1.RunTestsError) bool {
+		{name: "a stop with no successor says the run must be run again", check: func(e *zettelv1.RunTestsError) bool {
 			return strings.Contains(e.GetRunnerFailed().GetDetail(), "the daemon stopped before the run ended")
 		}},
 	}
@@ -463,7 +463,7 @@ func TestRunTestsStoppedByTheDaemonsExitHandsTheRunOn(t *testing.T) {
 			planned := &testrunv1.TestRunEvent{Event: &testrunv1.TestRunEvent_Planned{Planned: &testrunv1.TestRunPlanned{}}}
 			h.Tests.events = []*testrunv1.TestRunEvent{planned}
 			h.Tests.running = make(chan struct{})
-			stream, err := h.Client.RunTests(context.Background(), connect.NewRequest(&agentreplv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()}))
+			stream, err := h.Client.RunTests(context.Background(), connect.NewRequest(&zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -478,7 +478,7 @@ func TestRunTestsStoppedByTheDaemonsExitHandsTheRunOn(t *testing.T) {
 			}
 
 			// Assert
-			var frames []*agentreplv1.RunTestsResponse
+			var frames []*zettelv1.RunTestsResponse
 			for stream.Receive() {
 				frames = append(frames, stream.Msg())
 			}
@@ -509,7 +509,7 @@ func TestRunTestsStoppedByTheDaemonsExitEndsWhileAnotherProcessHoldsItsEvents(t 
 	h.Tests.events = []*testrunv1.TestRunEvent{planned}
 	h.Tests.running = make(chan struct{})
 	h.Tests.escaped = make(chan *os.File, 1)
-	stream, err := h.Client.RunTests(context.Background(), connect.NewRequest(&agentreplv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()}))
+	stream, err := h.Client.RunTests(context.Background(), connect.NewRequest(&zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -526,7 +526,7 @@ func TestRunTestsStoppedByTheDaemonsExitEndsWhileAnotherProcessHoldsItsEvents(t 
 	}
 
 	// Assert: the stream ends with the run handed on, the pipe still held.
-	var frames []*agentreplv1.RunTestsResponse
+	var frames []*zettelv1.RunTestsResponse
 	for stream.Receive() {
 		frames = append(frames, stream.Msg())
 	}
@@ -559,7 +559,7 @@ func TestRunTestsAnswersARunThatNeverSaidHowItEnded(t *testing.T) {
 			tc.arrange(h.Tests)
 
 			// Act
-			frames := runTests(t, h, &agentreplv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()})
+			frames := runTests(t, h, &zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()})
 
 			// Assert
 			failed := frames[len(frames)-1].GetError().GetRunnerFailed()
@@ -606,7 +606,7 @@ func TestRunTestsRelaysARunThatStoppedBeforeItPlanned(t *testing.T) {
 	h.Tests.exit = 1
 
 	// Act
-	frames := runTests(t, h, &agentreplv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()})
+	frames := runTests(t, h, &zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()})
 
 	// Assert
 	if len(frames) != 1 || frames[0].GetEvent().GetAborted() == nil {
@@ -623,7 +623,7 @@ func refusedEvent() *testrunv1.TestRunEvent {
 }
 
 // runsOf answers the run index of every frame.
-func runsOf(frames []*agentreplv1.RunTestsResponse) []uint32 {
+func runsOf(frames []*zettelv1.RunTestsResponse) []uint32 {
 	var out []uint32
 	for _, f := range frames {
 		out = append(out, f.GetRun())
@@ -655,7 +655,7 @@ func TestRunTestsRepeatsTheRun(t *testing.T) {
 			h.Tests.runEvents = tc.runEvents
 
 			// Act
-			frames := runTests(t, h, &agentreplv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Runs: tc.runs, StopAtFirstFailure: tc.stop, Requester: agent()})
+			frames := runTests(t, h, &zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Runs: tc.runs, StopAtFirstFailure: tc.stop, Requester: agent()})
 
 			// Assert
 			if h.Tests.calls != tc.wantCalls || !slices.Equal(runsOf(frames), tc.wantRuns) {
@@ -673,7 +673,7 @@ func TestRunTestsStopsRepeatingARunThatNeverSaidHowItEnded(t *testing.T) {
 	h.Tests.exit = 2
 
 	// Act
-	frames := runTests(t, h, &agentreplv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Runs: 3, Requester: agent()})
+	frames := runTests(t, h, &zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Runs: 3, Requester: agent()})
 
 	// Assert
 	last := frames[len(frames)-1]
@@ -689,11 +689,11 @@ func TestRunTestsHoldsTheUsersRunUnderCPULoad(t *testing.T) {
 	h.Tests.events = []*testrunv1.TestRunEvent{endedPassed()}
 
 	// Act
-	frames := runTests(t, h, &agentreplv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), CpuLoad: &agentreplv1.RunTestsCpuLoad{Loops: 4}, Requester: userRequester()})
+	frames := runTests(t, h, &zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), CpuLoad: &zettelv1.RunTestsCpuLoad{Loops: 4}, Requester: userRequester()})
 
 	// Assert
 	bin := filepath.Join(ref.GetDir(), "bin")
-	want := "env AGENT_REPL_TEST_RUN_BY_DAEMON=1 AGENT_REPL_TEST_WORKSPACE=tests bash " + filepath.Join(bin, "with-cpu-load.sh") + " 4 bash " + filepath.Join(bin, "test-all.sh") + " --selection "
+	want := "env ZETTEL_TEST_RUN_BY_DAEMON=1 ZETTEL_TEST_WORKSPACE=tests bash " + filepath.Join(bin, "with-cpu-load.sh") + " 4 bash " + filepath.Join(bin, "test-all.sh") + " --selection "
 	if got := strings.Join(h.Tests.argv, " "); !strings.HasPrefix(got, want) || frames[len(frames)-1].GetEvent().GetEnded().GetPassed() == nil {
 		t.Fatalf("argv = %s, frames %v; want the run wrapped in the load script: %s...", got, frames, want)
 	}
@@ -731,7 +731,7 @@ func TestRunTestsRunsTheMarkedTestCommand(t *testing.T) {
 	h.Tests.events = []*testrunv1.TestRunEvent{endedPassed()}
 
 	// Act
-	runTests(t, h, &agentreplv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()})
+	runTests(t, h, &zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()})
 
 	// Assert
 	if want := merge.TestCommandFor(ref.GetDir(), "bin/test-all.sh", "tests"); !slices.Equal(h.Tests.argv[:len(want)], want) {
@@ -912,7 +912,7 @@ func cutWorktree(t *testing.T, repoDir, deploy string) string {
 		t.Fatal(err)
 	}
 	if deploy != "" {
-		if err := os.MkdirAll(filepath.Join(dir, ".agent-repl"), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(dir, ".zettel"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(lifecycleconfig.Path(dir), []byte(deploy), 0o644); err != nil {
@@ -930,8 +930,8 @@ func TestRunTestsRunsAMainWorkspacesHandCutWorktree(t *testing.T) {
 	h.Tests.events = []*testrunv1.TestRunEvent{endedPassed()}
 
 	// Act
-	frames := runTests(t, h, &agentreplv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent(),
-		Worktree: &agentreplv1.RunTestsWorktree{Dir: cut}})
+	frames := runTests(t, h, &zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent(),
+		Worktree: &zettelv1.RunTestsWorktree{Dir: cut}})
 
 	// Assert
 	if len(frames) != 1 || frames[0].GetEvent().GetEnded().GetPassed() == nil {
@@ -974,8 +974,8 @@ func TestRunTestsRefusesAWorktreeItsWorkspaceMayNotRunTestsIn(t *testing.T) {
 			ref, dir := tc.arrange(t, h)
 
 			// Act
-			frames := runTests(t, h, &agentreplv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent(),
-				Worktree: &agentreplv1.RunTestsWorktree{Dir: dir}})
+			frames := runTests(t, h, &zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent(),
+				Worktree: &zettelv1.RunTestsWorktree{Dir: dir}})
 
 			// Assert
 			if len(frames) != 1 || !strings.Contains(frames[0].GetError().GetWorktreeRefused().GetDetail(), tc.want) {
@@ -999,8 +999,8 @@ func TestRunTestsAnswersAHandCutWorktreeWithNoTestScript(t *testing.T) {
 	cut := cutWorktree(t, ref.GetDir(), "")
 
 	// Act
-	frames := runTests(t, h, &agentreplv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent(),
-		Worktree: &agentreplv1.RunTestsWorktree{Dir: cut}})
+	frames := runTests(t, h, &zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent(),
+		Worktree: &zettelv1.RunTestsWorktree{Dir: cut}})
 
 	// Assert
 	if len(frames) != 1 || frames[0].GetError().GetRunnerFailed().GetExitCode() != -1 {
@@ -1019,8 +1019,8 @@ func TestRunTestsFailsWhenItsWorkspaceCannotBeRead(t *testing.T) {
 	h.DB.rowErr = errors.New("disk I/O error")
 
 	// Act
-	stream, err := h.Client.RunTests(context.Background(), connect.NewRequest(&agentreplv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent(),
-		Worktree: &agentreplv1.RunTestsWorktree{Dir: "/nowhere"}}))
+	stream, err := h.Client.RunTests(context.Background(), connect.NewRequest(&zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent(),
+		Worktree: &zettelv1.RunTestsWorktree{Dir: "/nowhere"}}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1047,10 +1047,10 @@ func TestRunTestsGovernsEveryRunUnlessTheUserAsksForAnUngovernedOne(t *testing.T
 		want       string
 		record     string
 	}{
-		{name: "a bypass holder's run", holds: true, want: "env AGENT_REPL_TEST_RUN_BY_DAEMON=1 "},
-		{name: "any other run", want: "env AGENT_REPL_TEST_RUN_BY_DAEMON=1 "},
+		{name: "a bypass holder's run", holds: true, want: "env ZETTEL_TEST_RUN_BY_DAEMON=1 "},
+		{name: "any other run", want: "env ZETTEL_TEST_RUN_BY_DAEMON=1 "},
 		{name: "a run the user asked to be ungoverned", ungoverned: true,
-			want:   "env AGENT_REPL_TEST_NICENESS=1 AGENT_REPL_TEST_UNGOVERNED=1 env AGENT_REPL_TEST_RUN_BY_DAEMON=1 ",
+			want:   "env ZETTEL_TEST_NICENESS=1 ZETTEL_TEST_UNGOVERNED=1 env ZETTEL_TEST_RUN_BY_DAEMON=1 ",
 			record: "the user asked for an ungoverned run; it takes every core at the test runs' best priority"},
 	}
 	for _, tt := range tests {
@@ -1064,7 +1064,7 @@ func TestRunTestsGovernsEveryRunUnlessTheUserAsksForAnUngovernedOne(t *testing.T
 			h.Tests.events = []*testrunv1.TestRunEvent{endedPassed()}
 
 			// Act
-			runTests(t, h, &agentreplv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: userRequester(), Ungoverned: tt.ungoverned})
+			runTests(t, h, &zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: userRequester(), Ungoverned: tt.ungoverned})
 
 			// Assert
 			if got := strings.Join(h.Tests.argv, " "); !strings.HasPrefix(got, tt.want) {
@@ -1089,8 +1089,8 @@ type scriptConfig struct {
 func (c *scriptConfig) Load(dir string) (*repoconfigv1.LifecycleConfig, error) {
 	c.asked = append(c.asked, dir)
 	return &repoconfigv1.LifecycleConfig{PreDeploy: &repoconfigv1.DeployPreDeployStage{LocalMerge: &repoconfigv1.DeployLocalMerge{
-		Tests: &repoconfigv1.DeployLocalMergeTests{Kind: &repoconfigv1.DeployLocalMergeTests_AgentReplSuites{
-			AgentReplSuites: &repoconfigv1.DeployTestsAgentReplSuites{ScriptPath: c.script}}}}}}, nil
+		Tests: &repoconfigv1.DeployLocalMergeTests{Kind: &repoconfigv1.DeployLocalMergeTests_ZettelSuites{
+			ZettelSuites: &repoconfigv1.DeployTestsZettelSuites{ScriptPath: c.script}}}}}}, nil
 }
 
 func TestATestRunReadsItsScriptThroughTheDeployConfigReader(t *testing.T) {
@@ -1116,7 +1116,7 @@ func TestRunTestsWhoseCallerLeftIsStoppedWithoutAnError(t *testing.T) {
 	h.Tests.running = make(chan struct{})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	stream, err := h.Client.RunTests(ctx, connect.NewRequest(&agentreplv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()}))
+	stream, err := h.Client.RunTests(ctx, connect.NewRequest(&zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()}))
 	if err != nil {
 		t.Fatal(err)
 	}

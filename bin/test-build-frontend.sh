@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 # shellcheck disable=SC2250,SC2292,SC2312,SC2310
 # Opt-in (`-o all`) style checks, declined for the same reasons spelled out at
@@ -97,7 +97,7 @@ make_tree() {
              "$root/proto/helpers/go" \
              "$root/webapp/src" "$root/webapp/dist" \
              "$root/tree-sitter-tldr" \
-             "$root/daemon/cmd/agent-repld" "$root/daemon/cmd/agent-repl-wifi" "$root/daemon/cmd/agent-repl-watcher" "$root/daemon/cmd/agent-repl-login" "$root/daemon/cmd/agent-repl-chessboard" "$root/daemon/cmd/agent-repl-newsdigest" "$root/daemon/cmd/agent-repl-resources" "$root/daemon/bin"
+             "$root/daemon/cmd/zettel" "$root/daemon/cmd/zettel-wifi" "$root/daemon/cmd/zettel-watcher" "$root/daemon/cmd/zettel-login" "$root/daemon/cmd/zettel-chessboard" "$root/daemon/cmd/zettel-newsdigest" "$root/daemon/cmd/zettel-resources" "$root/daemon/bin"
     cp "$SCRIPT_UNDER_TEST" "$root/bin/build-frontend.sh"
     cp "$THIS_DIR/lib-deploy-stamp.sh" "$root/bin/lib-deploy-stamp.sh"
     cp "$THIS_DIR/lib-node-store.sh" "$root/bin/lib-node-store.sh"
@@ -107,13 +107,13 @@ make_tree() {
     # Sources.
     echo "export const x = 1" > "$root/agent-shim/claude/shim/src/main.ts"
     echo "export const y = 1" > "$root/webapp/src/main.ts"
-    echo "package main" > "$root/daemon/cmd/agent-repld/main.go"
-    echo "package main" > "$root/daemon/cmd/agent-repl-wifi/main.go"
-    echo "package main" > "$root/daemon/cmd/agent-repl-watcher/main.go"
-    echo "package main" > "$root/daemon/cmd/agent-repl-login/main.go"
-    echo "package main" > "$root/daemon/cmd/agent-repl-chessboard/main.go"
-    echo "package main" > "$root/daemon/cmd/agent-repl-newsdigest/main.go"
-    echo "package main" > "$root/daemon/cmd/agent-repl-resources/main.go"
+    echo "package main" > "$root/daemon/cmd/zettel/main.go"
+    echo "package main" > "$root/daemon/cmd/zettel-wifi/main.go"
+    echo "package main" > "$root/daemon/cmd/zettel-watcher/main.go"
+    echo "package main" > "$root/daemon/cmd/zettel-login/main.go"
+    echo "package main" > "$root/daemon/cmd/zettel-chessboard/main.go"
+    echo "package main" > "$root/daemon/cmd/zettel-newsdigest/main.go"
+    echo "package main" > "$root/daemon/cmd/zettel-resources/main.go"
     echo "package main" > "$root/agent-shim/shim-store/main.go"
     echo "package main" > "$root/agent-shim/claude/shim-sidecar/main.go"
     echo "package main" > "$root/agent-shim/shim-lock/main.go"
@@ -132,13 +132,13 @@ make_tree() {
     # files do: a target's source set follows these `replace` lines (the go
     # stub's `list`), so a target is rebuilt for the code it imports and for
     # no other.
-    printf 'module x\nreplace agentrepl/proto => ../proto/gen/go\nreplace agentrepl/protohelpers => ../proto/helpers/go\nreplace agentrepl/logging => ../agent-shim/logging/go\n' > "$root/daemon/go.mod"
-    printf 'module store\nreplace agentrepl/proto => ../../proto/gen/go\nreplace agentrepl/logging => ../logging/go\n' > "$root/agent-shim/shim-store/go.mod"
-    printf 'module sidecar\nreplace agentrepl/proto => ../../../proto/gen/go\nreplace agentrepl/logging => ../../logging/go\n' > "$root/agent-shim/claude/shim-sidecar/go.mod"
-    printf 'module lock\nreplace agentrepl/logging => ../logging/go\n' > "$root/agent-shim/shim-lock/go.mod"
-    printf 'module vendorholder\nreplace agentrepl/logging => ../logging/go\n' > "$root/agent-shim/vendor-holder/go.mod"
-    printf 'module learn\nreplace agentrepl/logging => ../agent-shim/logging/go\n' > "$root/learn/go.mod"
-    printf 'module testservice\nreplace agentrepl/logging => ../agent-shim/logging/go\nreplace agentrepl/proto => ../proto/gen/go\n' > "$root/testservice/go.mod"
+    printf 'module x\nreplace zettel/proto => ../proto/gen/go\nreplace zettel/protohelpers => ../proto/helpers/go\nreplace zettel/logging => ../agent-shim/logging/go\n' > "$root/daemon/go.mod"
+    printf 'module store\nreplace zettel/proto => ../../proto/gen/go\nreplace zettel/logging => ../logging/go\n' > "$root/agent-shim/shim-store/go.mod"
+    printf 'module sidecar\nreplace zettel/proto => ../../../proto/gen/go\nreplace zettel/logging => ../../logging/go\n' > "$root/agent-shim/claude/shim-sidecar/go.mod"
+    printf 'module lock\nreplace zettel/logging => ../logging/go\n' > "$root/agent-shim/shim-lock/go.mod"
+    printf 'module vendorholder\nreplace zettel/logging => ../logging/go\n' > "$root/agent-shim/vendor-holder/go.mod"
+    printf 'module learn\nreplace zettel/logging => ../agent-shim/logging/go\n' > "$root/learn/go.mod"
+    printf 'module testservice\nreplace zettel/logging => ../agent-shim/logging/go\nreplace zettel/proto => ../proto/gen/go\n' > "$root/testservice/go.mod"
     echo "module logging" > "$root/agent-shim/logging/go/go.mod"
     echo "module proto" > "$root/proto/gen/go/go.mod"
     echo "module protohelpers" > "$root/proto/helpers/go/go.mod"
@@ -200,7 +200,7 @@ tree_stamp_path() {
         shim)                printf '%s' "$1/agent-shim/claude/shim/dist/.source-tree" ;;
         webapp)              printf '%s' "$1/webapp/dist/.source-tree" ;;
         daemon)              printf '%s' "$1/daemon/bin/.source-tree" ;;
-        *)                   printf '%s' "$1/home/.cache/agent-repl/bin/.$2.source-tree" ;;
+        *)                   printf '%s' "$1/home/.cache/zettel/bin/.$2.source-tree" ;;
     esac
 }
 
@@ -246,11 +246,11 @@ make_fresh_artifacts_files() {
     write_webapp_index "$root/webapp/dist/index.html"
     # The Go binaries are shaped as the go stub builds them (make_stubs): what
     # a build here links, so the stub's build leaves them untouched.
-    fake_go_binary "$root" go1.0 "-w -X agent-repld/internal/checkout.builtFrom=$root" > "$root/daemon/bin/agent-repld"
-    mkdir -p "$root/home/.cache/agent-repl/bin"
+    fake_go_binary "$root" go1.0 "-w -X zettel/internal/checkout.builtFrom=$root" > "$root/daemon/bin/zettel"
+    mkdir -p "$root/home/.cache/zettel/bin"
     local name
     for name in shim-store shim-claude-sidecar shim-lock vendor-holder; do
-        fake_go_binary "$root" go1.0 "-w" > "$root/home/.cache/agent-repl/bin/$name"
+        fake_go_binary "$root" go1.0 "-w" > "$root/home/.cache/zettel/bin/$name"
     done
 }
 
@@ -427,9 +427,9 @@ run_script() {
     # the shared dep store pointed at STORE (default: ROOT's own throwaway store).
     local root="$1"; shift
     STUB_LOG="$root/stub.log" \
-        AGENT_REPL_NODE_STORE="${STORE:-$root/store}" \
-        AGENT_REPL_WORKTREE_ROOTS="${WORKTREE_ROOTS:-}" \
-        AGENT_REPL_NODE_STORE_GRACE_MINS="${GRACE_MINS:-60}" \
+        ZETTEL_NODE_STORE="${STORE:-$root/store}" \
+        ZETTEL_WORKTREE_ROOTS="${WORKTREE_ROOTS:-}" \
+        ZETTEL_NODE_STORE_GRACE_MINS="${GRACE_MINS:-60}" \
         HOME="$root/home" \
         PATH="$root/stubs:$PATH" \
         bash "$root/bin/build-frontend.sh" "$@"
@@ -501,7 +501,7 @@ t_missing_artifact() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
     : > "$root/stub.log"
-    rm -f "$root/daemon/bin/agent-repld"   # daemon artifact gone
+    rm -f "$root/daemon/bin/zettel"   # daemon artifact gone
     run_script "$root" daemon >/dev/null
     if grep -q "^go build" "$root/stub.log"; then
         pass "missing-artifact: absent daemon binary triggers go build"
@@ -822,7 +822,7 @@ t_stamp_written_on_build() {
 t_stamp_marks_a_dirty_tree() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$root"; make_stubs "$root/stubs"
-    echo "package main // edited" > "$root/daemon/cmd/agent-repld/main.go"
+    echo "package main // edited" > "$root/daemon/cmd/zettel/main.go"
     run_script "$root" daemon >/dev/null
     if grep -q -- '-dirty$' "$root/daemon/bin/.built-sha"; then
         pass "stamp: a build off a dirty tree carries the -dirty marker"
@@ -981,7 +981,7 @@ t_services_missing_shared_source_fails_loudly() {
 }
 
 # The daemon compiles against the generated proto module, so a regenerated
-# binding must stale daemon/bin/agent-repld even though it lives outside
+# binding must stale daemon/bin/zettel even though it lives outside
 # daemon/.
 t_daemon_shared_proto_edit_rebuilds() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
@@ -1139,10 +1139,10 @@ t_shim_helper_installs_beside_shim_store() {
     local target="$1" name="$2" root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$root"; make_stubs "$root/stubs"
     run_script "$root" "$target" >/dev/null
-    if [ -f "$root/home/.cache/agent-repl/bin/$name" ]; then
-        pass "$target: installs into ~/.cache/agent-repl/bin, beside shim-store"
+    if [ -f "$root/home/.cache/zettel/bin/$name" ]; then
+        pass "$target: installs into ~/.cache/zettel/bin, beside shim-store"
     else
-        fail "$target: installs into ~/.cache/agent-repl/bin" \
+        fail "$target: installs into ~/.cache/zettel/bin" \
              "stub.log: $(cat "$root/stub.log")"
     fi
     rm -rf "$root"
@@ -1221,12 +1221,12 @@ t_older_mtime_source_change_still_rebuilds() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
     : > "$root/stub.log"
-    commit_change "$root" daemon/cmd/agent-repld/main.go \
+    commit_change "$root" daemon/cmd/zettel/main.go \
                   "// changed" "fix(daemon): a real change"
     # Backdate the changed source far behind the artifact. Under the old rule
     # this made the daemon read as fresh; under a revision comparison the
     # timestamp is not consulted at all.
-    touch -t 200001010000 "$root/daemon/cmd/agent-repld/main.go"
+    touch -t 200001010000 "$root/daemon/cmd/zettel/main.go"
     run_script "$root" daemon >/dev/null
     if grep -q "^go build" "$root/stub.log"; then
         pass "staleness: a source change with an OLDER mtime than the artifact still rebuilds"
@@ -1246,7 +1246,7 @@ t_unchanged_tree_skips_even_with_an_older_artifact() {
     # An artifact older than every source: stale under the mtime rule, fresh
     # under a revision comparison, and fresh is the honest answer — nothing
     # about the source has changed.
-    touch -t 200001010000 "$root/daemon/bin/agent-repld"
+    touch -t 200001010000 "$root/daemon/bin/zettel"
     run_script "$root" daemon >/dev/null
     if [ ! -s "$root/stub.log" ]; then
         pass "staleness: an unchanged source revision skips the build"
@@ -1264,7 +1264,7 @@ t_dirty_tree_always_rebuilds() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
     : > "$root/stub.log"
-    printf '// uncommitted\n' >> "$root/daemon/cmd/agent-repld/main.go"
+    printf '// uncommitted\n' >> "$root/daemon/cmd/zettel/main.go"
     run_script "$root" daemon >/dev/null
     if grep -q "^go build" "$root/stub.log"; then
         pass "staleness: an uncommitted edit under the system's sources rebuilds"
@@ -1299,8 +1299,8 @@ t_committed_lifecycle_config_change_stales_the_daemon() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
     : > "$root/stub.log"
-    mkdir -p "$root/.agent-repl"
-    commit_change "$root" .agent-repl/lifecycle.yaml "deploy_checks: {}" "lifecycle: deploy checks"
+    mkdir -p "$root/.zettel"
+    commit_change "$root" .zettel/lifecycle.yaml "deploy_checks: {}" "lifecycle: deploy checks"
     run_script "$root" daemon >/dev/null
     if grep -q "go build" "$root/stub.log"; then
         pass "staleness: a committed deploy config change stales the daemon"
@@ -1314,10 +1314,10 @@ t_committed_lifecycle_config_change_stales_the_daemon() {
 t_daemon_build_snapshots_the_lifecycle_config() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$root"; make_stubs "$root/stubs"
-    mkdir -p "$root/.agent-repl"
-    printf 'deploy_checks: {}\n' > "$root/.agent-repl/lifecycle.yaml"
+    mkdir -p "$root/.zettel"
+    printf 'deploy_checks: {}\n' > "$root/.zettel/lifecycle.yaml"
     run_script "$root" daemon >/dev/null
-    if cmp -s "$root/.agent-repl/lifecycle.yaml" "$root/daemon/bin/lifecycle.yaml"; then
+    if cmp -s "$root/.zettel/lifecycle.yaml" "$root/daemon/bin/lifecycle.yaml"; then
         pass "snapshot: the daemon build copies the deploy config beside the binary"
     else
         fail "snapshot: the daemon build copies the deploy config beside the binary" \
@@ -1389,7 +1389,7 @@ t_in_place_go_builds_pass_buildvcs_false() {
 # Without -trimpath Go keys each compiled package on its absolute directory, so
 # every worktree caches its own copy of every package. -trimpath removes the
 # source paths the daemon once found its checkout by, so its build stamps the
-# checkout instead, under the symbol agent-repld/internal/checkout declares.
+# checkout instead, under the symbol zettel/internal/checkout declares.
 
 t_in_place_go_builds_pass_trimpath() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
@@ -1491,7 +1491,7 @@ fake_source_tree() {
 live_files() {
     local root="$1" dir
     for dir in "$root/agent-shim/claude/shim/dist" "$root/webapp/dist" \
-               "$root/daemon/bin" "$root/home/.cache/agent-repl/bin"; do
+               "$root/daemon/bin" "$root/home/.cache/zettel/bin"; do
         [ -d "$dir" ] && find "$dir" -type f
     done
     return 0
@@ -1533,12 +1533,12 @@ t_out_stages_the_daemon() {
     local root out bin; root="$(new_staging_root)"; STAGING_ROOT="$root"
     out="$root/staging"; bin="$out/daemon/bin"
     run_script "$root" --out "$out" daemon >/dev/null
-    if [ -f "$bin/agent-repld" ] &&
+    if [ -f "$bin/zettel" ] &&
            [ "$(cat "$bin/.built-sha" 2>/dev/null)" = "$(staging_head "$root")" ] &&
            [ "$(cat "$bin/.source-tree" 2>/dev/null)" = "$(fake_source_tree daemon)" ]; then
-        pass "staging: daemon -> DIR/daemon/bin/agent-repld with its stamps"
+        pass "staging: daemon -> DIR/daemon/bin/zettel with its stamps"
     else
-        fail "staging: daemon -> DIR/daemon/bin/agent-repld with its stamps" \
+        fail "staging: daemon -> DIR/daemon/bin/zettel with its stamps" \
              "staged: $(find "$out" -type f 2>/dev/null)"
     fi
     rm -rf "$root"
@@ -1591,7 +1591,7 @@ t_launcher_stages_without_installing_and_installs_in_place() {
            [ "$(cat "$bin/.Zettel.app.built-sha" 2>/dev/null)" = "$(staging_head "$root")" ] &&
            [ "$(cat "$bin/.Zettel.app.source-tree" 2>/dev/null)" = "$(fake_source_tree launcher)" ] &&
            [ "$staged" = "build-launcher --out $bin/Zettel.app --no-install" ] &&
-           [ "$inplace" = "build-launcher --out $root/home/.cache/agent-repl/bin/Zettel.app.staged" ]; then
+           [ "$inplace" = "build-launcher --out $root/home/.cache/zettel/bin/Zettel.app.staged" ]; then
         pass "launcher: staged without installing, with its stamps; in place it installs"
     else
         fail "launcher: staged without installing, with its stamps; in place it installs" \
@@ -1647,8 +1647,8 @@ t_out_reuses_every_installed_artifact_of_an_unchanged_tree() {
     log="$(run_script "$root" --out "$out" shim webapp daemon store sidecar lock)"
     if ! grep -q '^npm run build' "$root/stub.log" && ! grep -q '^go build' "$root/stub.log" &&
            [ "$(cat "$out/agent-shim/claude/shim/dist/main.js")" = "$(cat "$root/agent-shim/claude/shim/dist/main.js")" ] &&
-           cmp -s "$root/daemon/bin/agent-repld" "$out/daemon/bin/agent-repld" &&
-           cmp -s "$root/home/.cache/agent-repl/bin/shim-lock" "$out/cache-bin/shim-lock" &&
+           cmp -s "$root/daemon/bin/zettel" "$out/daemon/bin/zettel" &&
+           cmp -s "$root/home/.cache/zettel/bin/shim-lock" "$out/cache-bin/shim-lock" &&
            [ "$(outcome_of "$log" shim)" = reused ] && [ "$(outcome_of "$log" daemon)" = reused ] &&
            [ "$(outcome_of "$log" shim-lock)" = reused ]; then
         pass "reuse: every installed artifact of an unchanged tree is copied, nothing builds"
@@ -1698,12 +1698,12 @@ t_out_reuse_takes_the_webapp_build_id_from_the_copied_dist() {
 # The daemon's lifecycle snapshot is not part of the copied binary.
 t_out_reuse_snapshots_the_lifecycle_config_beside_the_daemon() {
     local root out; root="$(new_staging_root)"
-    mkdir -p "$root/.agent-repl"; printf 'deploy_checks: {}\n' > "$root/.agent-repl/lifecycle.yaml"
+    mkdir -p "$root/.zettel"; printf 'deploy_checks: {}\n' > "$root/.zettel/lifecycle.yaml"
     git -C "$root" add -A && git -C "$root" commit -qm lifecycle
     STAGING_ROOT="$root"; make_fresh_artifacts "$root"
     out="$root/staging"
     run_script "$root" --out "$out" daemon >/dev/null
-    if ! grep -q '^go build' "$root/stub.log" && cmp -s "$root/.agent-repl/lifecycle.yaml" "$out/daemon/bin/lifecycle.yaml"; then
+    if ! grep -q '^go build' "$root/stub.log" && cmp -s "$root/.zettel/lifecycle.yaml" "$out/daemon/bin/lifecycle.yaml"; then
         pass "reuse: a reused daemon gets the lifecycle config snapshot beside it"
     else
         fail "reuse: a reused daemon gets the lifecycle config snapshot beside it" "stub.log: $(cat "$root/stub.log")"
@@ -1727,17 +1727,17 @@ reuse_declines_case() {
     fi
     rm -rf "$root"
 }
-setup_dirty_tree() { echo "// edit" >> "$1/daemon/cmd/agent-repld/main.go"; echo "// edit" >> "$1/agent-shim/shim-store/main.go"; }
-setup_missing_stamp() { rm -f "$1/daemon/bin/.source-tree" "$1/home/.cache/agent-repl/bin/.shim-store.source-tree"; }
+setup_dirty_tree() { echo "// edit" >> "$1/daemon/cmd/zettel/main.go"; echo "// edit" >> "$1/agent-shim/shim-store/main.go"; }
+setup_missing_stamp() { rm -f "$1/daemon/bin/.source-tree" "$1/home/.cache/zettel/bin/.shim-store.source-tree"; }
 setup_mismatched_stamp() {
     printf 'deadbeef\n' > "$1/daemon/bin/.source-tree"
-    printf 'deadbeef\n' > "$1/home/.cache/agent-repl/bin/.shim-store.source-tree"
+    printf 'deadbeef\n' > "$1/home/.cache/zettel/bin/.shim-store.source-tree"
 }
-setup_missing_artifact() { rm -f "$1/daemon/bin/agent-repld" "$1/home/.cache/agent-repl/bin/shim-store"; }
+setup_missing_artifact() { rm -f "$1/daemon/bin/zettel" "$1/home/.cache/zettel/bin/shim-store"; }
 setup_other_toolchain() { export FAKE_GO_TOOLCHAIN=go2.0; }
 setup_daemon_built_for_another_checkout() {
-    fake_go_binary "$1" go1.0 "-w -X agent-repld/internal/checkout.builtFrom=/elsewhere" > "$1/daemon/bin/agent-repld"
-    rm -f "$1/home/.cache/agent-repl/bin/.shim-store.source-tree"
+    fake_go_binary "$1" go1.0 "-w -X zettel/internal/checkout.builtFrom=/elsewhere" > "$1/daemon/bin/zettel"
+    rm -f "$1/home/.cache/zettel/bin/.shim-store.source-tree"
 }
 
 t_out_reuse_declines_a_dirty_tree() { reuse_declines_case "a dirty tree" setup_dirty_tree; }
@@ -1755,7 +1755,7 @@ t_out_reuse_declines_a_daemon_built_for_another_checkout() {
     log="$(run_script "$root" --out "$root/staging" daemon store 2>&1)"
     if [ "$(grep -c '^go build' "$root/stub.log")" -eq 1 ] &&
            [ "$(outcome_of "$log" daemon)" = built ] && [ "$(outcome_of "$log" shim-store)" = reused ] &&
-           grep -q "builtFrom=$root" "$root/staging/daemon/bin/agent-repld"; then
+           grep -q "builtFrom=$root" "$root/staging/daemon/bin/zettel"; then
         pass "reuse: a daemon linked for another checkout builds, with this checkout's root"
     else
         fail "reuse: a daemon linked for another checkout builds, with this checkout's root" \
@@ -1771,7 +1771,7 @@ t_out_reuse_asks_the_go_command_of_every_go_binary() {
     make_fresh_artifacts "$root"
     out="$root/staging"
     log="$(run_script "$root" --out "$out" daemon store)"
-    if grep -q "^go (unchanged) build .* -o $out/daemon/bin/agent-repld ./cmd/agent-repld$" "$root/stub.log" &&
+    if grep -q "^go (unchanged) build .* -o $out/daemon/bin/zettel ./cmd/zettel$" "$root/stub.log" &&
            grep -q "^go (unchanged) build .* -o $out/cache-bin/shim-store \.$" "$root/stub.log" &&
            [ "$(outcome_of "$log" daemon)" = reused ] && [ "$(outcome_of "$log" shim-store)" = reused ]; then
         pass "reuse: each installed Go binary is reused only once the go command, building into its staged copy, leaves it untouched"
@@ -1785,7 +1785,7 @@ t_out_reuse_asks_the_go_command_of_every_go_binary() {
 t_out_reuse_declines_a_service_linked_with_debug_information() {
     local root out log; root="$(new_staging_root)"; STAGING_ROOT="$root"
     make_fresh_artifacts "$root"
-    fake_go_binary "$root" go1.0 "" > "$root/home/.cache/agent-repl/bin/shim-store"
+    fake_go_binary "$root" go1.0 "" > "$root/home/.cache/zettel/bin/shim-store"
     out="$root/staging"
     log="$(run_script "$root" --out "$out" store)"
     if [ "$(outcome_of "$log" shim-store)" = built ] &&
@@ -1801,7 +1801,7 @@ t_out_reuse_declines_a_service_linked_with_debug_information() {
 t_out_reuse_declines_a_binary_with_no_build_id() {
     local root out log; root="$(new_staging_root)"; STAGING_ROOT="$root"
     make_fresh_artifacts "$root"
-    printf 'not linked by go\n' > "$root/home/.cache/agent-repl/bin/shim-store"
+    printf 'not linked by go\n' > "$root/home/.cache/zettel/bin/shim-store"
     out="$root/staging"
     log="$(run_script "$root" --out "$out" store)"
     if [ "$(outcome_of "$log" shim-store)" = built ] &&
@@ -1820,12 +1820,12 @@ t_out_reuse_check_writes_nothing_live_and_links_once() {
     local root out log before; root="$(new_staging_root)"; STAGING_ROOT="$root"
     make_fresh_artifacts "$root"; setup_daemon_built_for_another_checkout "$root"
     stamp_fresh_source_trees "$root"
-    before="$(cat "$root/daemon/bin/agent-repld")"
+    before="$(cat "$root/daemon/bin/zettel")"
     out="$root/staging"
     log="$(run_script "$root" --out "$out" daemon)"
-    if [ "$(cat "$root/daemon/bin/agent-repld")" = "$before" ] &&
-           [ "$(grep -c "^go build .* -o $out/daemon/bin/agent-repld " "$root/stub.log")" -eq 1 ] &&
-           [ "$(grep -c "^go (unchanged) build .* -o $out/daemon/bin/agent-repld " "$root/stub.log")" -eq 1 ] &&
+    if [ "$(cat "$root/daemon/bin/zettel")" = "$before" ] &&
+           [ "$(grep -c "^go build .* -o $out/daemon/bin/zettel " "$root/stub.log")" -eq 1 ] &&
+           [ "$(grep -c "^go (unchanged) build .* -o $out/daemon/bin/zettel " "$root/stub.log")" -eq 1 ] &&
            [ "$(outcome_of "$log" daemon)" = built ]; then
         pass "reuse: a declined check leaves the installed daemon untouched and the daemon is linked once"
     else
@@ -2029,7 +2029,7 @@ EOF
 # ROOT/nstore.
 ed_run() {
     local root="$1"
-    ED_LOG="$root/npm.log" AGENT_REPL_NODE_STORE="$root/nstore" PATH="$root/bin:$PATH" \
+    ED_LOG="$root/npm.log" ZETTEL_NODE_STORE="$root/nstore" PATH="$root/bin:$PATH" \
         bash "$ENSURE_DEPS" "${2:-$root/pkg}" 2>"$root/stderr"
 }
 
@@ -2129,7 +2129,7 @@ t_ensure_deps_kills_an_install_past_its_bound() {
     ed_hung_npm "$root"
     # A private tree an install was cut short in, so the install is private.
     mkdir -p "$root/pkg/node_modules"
-    AGENT_REPL_NODE_INSTALL_SECS=1 ed_run "$root" || rc=$?
+    ZETTEL_NODE_INSTALL_SECS=1 ed_run "$root" || rc=$?
     if [ "$rc" -eq 124 ] && grep -q "npm ci of $root/pkg ran past its 1s bound" "$root/stderr" &&
            ! pgrep -f "$root/never" >/dev/null; then
         pass "ensure-deps: an install past its bound is killed with every process under it, loudly"
@@ -2142,7 +2142,7 @@ t_ensure_deps_kills_an_install_past_its_bound() {
 t_a_store_install_past_its_bound_fails_and_links_nothing() {
     local root rc=0; root="$(ed_fixture)"
     ed_hung_npm "$root"
-    AGENT_REPL_NODE_INSTALL_SECS=1 ed_run "$root" || rc=$?
+    ZETTEL_NODE_INSTALL_SECS=1 ed_run "$root" || rc=$?
     if [ "$rc" -ne 0 ] && grep -q "ran past its 1s bound" "$root/stderr" && [ ! -L "$root/pkg/node_modules" ] &&
            [ -z "$(ls -A "$(ed_entry "$root")/.trees" 2>/dev/null)" ]; then
         pass "store: an install past its bound fails the link and leaves no tree behind"
@@ -2156,7 +2156,7 @@ t_ensure_deps_installs_nothing_a_lock_holder_already_installed() {
     local root; root="$(ed_fixture)"
     # Arrange: another installer holds the package's install lock, alive.
     mkdir "$root/pkg/.node_modules.lock" && echo "$$" > "$root/pkg/.node_modules.lock/pid"
-    ED_LOG="$root/npm.log" AGENT_REPL_NODE_STORE="$root/nstore" PATH="$root/bin:$PATH" bash "$ENSURE_DEPS" "$root/pkg" 2>"$root/stderr" &
+    ED_LOG="$root/npm.log" ZETTEL_NODE_STORE="$root/nstore" PATH="$root/bin:$PATH" bash "$ENSURE_DEPS" "$root/pkg" 2>"$root/stderr" &
     local waiter=$!
     # Act: once the waiter has seen the deps unsatisfied, the holder finishes
     # its install and releases the lock.
@@ -2231,7 +2231,7 @@ t_ensure_deps_fails_when_the_install_fails() {
 # ---------------------------------------------------------------------------
 # ensure-e2e-deps.sh — the e2e suite provisions its own npm deps.
 #
-# The fixture is a copy of the agent-repl bin/ beside a stub ensure-deps.sh
+# The fixture is a copy of the Zettel bin/ beside a stub ensure-deps.sh
 # that logs the package it was handed and exits EED_FAIL_STATUS for the
 # package named by EED_FAIL_PACKAGE.
 eed_fixture() {
@@ -2260,7 +2260,7 @@ EOF
 
 eed_run() {
     local root="$1"; shift
-    EED_ROOT="$root" EED_LOG="$root/log" AGENT_REPL_BACKGROUND_PRIORITY=1 \
+    EED_ROOT="$root" EED_LOG="$root/log" ZETTEL_BACKGROUND_PRIORITY=1 \
         PATH="$root/stubs:$PATH" "$@" 2>"$root/stderr"
 }
 
@@ -2505,7 +2505,7 @@ t_heal_gives_up_a_wait_that_times_out() {
     local root entry lock rc=0
     root="$(heal_fixture)"; entry="$(heal_entry "$root")"; lock="$(heal_lock "$entry")"
     mkdir -p "$lock"; echo "$$" > "$lock/pid"
-    AGENT_REPL_NODE_STORE_REPAIR_WAIT_SECS=0 run_script "$root" deps >/dev/null 2>"$root/err" || rc=$?
+    ZETTEL_NODE_STORE_REPAIR_WAIT_SECS=0 run_script "$root" deps >/dev/null 2>"$root/err" || rc=$?
     if [ "$rc" -ne 0 ] && grep -q 'gave up waiting' "$root/err" && ! grep -qE 'npm (ci|install)' "$root/stub.log"; then
         pass "heal: a repair that cannot get the lock in time fails loudly and installs nothing"
     else
@@ -2533,7 +2533,7 @@ t_heal_failed_repair_fails_the_build_loudly() {
 # webapp, the store is the fixture's, and npm is the store-aware stub.
 heal_ensure_deps() {
     local root="$1"
-    STUB_LOG="$root/stub.log" AGENT_REPL_NODE_STORE="$root/store" \
+    STUB_LOG="$root/stub.log" ZETTEL_NODE_STORE="$root/store" \
         PATH="$root/stubs:$PATH" bash "$THIS_DIR/ensure-deps.sh" "$root/webapp" 2>"$root/err"
 }
 
@@ -2706,13 +2706,13 @@ build_group_staging() {
     t_out_stages_a_cache_bin_service lock shim-lock
     t_out_stages_a_cache_bin_service vendor-holder vendor-holder
     t_out_stages_a_cache_bin_service learn learn
-    t_out_stages_a_cache_bin_service tests agent-repl-tests
-    t_out_stages_a_cache_bin_service persistent-wifi agent-repl-wifi
-    t_out_stages_a_cache_bin_service watcher agent-repl-watcher
-    t_out_stages_a_cache_bin_service login agent-repl-login
-    t_out_stages_a_cache_bin_service chessboard agent-repl-chessboard
-    t_out_stages_a_cache_bin_service news-digest agent-repl-newsdigest
-    t_out_stages_a_cache_bin_service resources agent-repl-resources
+    t_out_stages_a_cache_bin_service tests zettel-tests
+    t_out_stages_a_cache_bin_service persistent-wifi zettel-wifi
+    t_out_stages_a_cache_bin_service watcher zettel-watcher
+    t_out_stages_a_cache_bin_service login zettel-login
+    t_out_stages_a_cache_bin_service chessboard zettel-chessboard
+    t_out_stages_a_cache_bin_service news-digest zettel-newsdigest
+    t_out_stages_a_cache_bin_service resources zettel-resources
     t_launcher_stages_without_installing_and_installs_in_place
     t_out_writes_nothing_live
     t_in_place_fresh_fixture_builds_nothing
@@ -2821,7 +2821,7 @@ t_proto_dirty_tree_regenerates() {
 t_proto_change_outside_the_pathspec_runs_only_the_gate() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     proto_case "$root"; stamp_fresh_proto "$root"
-    commit_change "$root" daemon/cmd/agent-repld/main.go "// edit" "daemon: edit"
+    commit_change "$root" daemon/cmd/zettel/main.go "// edit" "daemon: edit"
     if run_script "$root" proto >/dev/null && proto_gated_only "$root"; then
         pass "proto: a commit outside proto skips generation and still runs the codegen gate"
     else

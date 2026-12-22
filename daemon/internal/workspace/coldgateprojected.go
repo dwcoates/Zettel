@@ -6,11 +6,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/lifecycle/ordinary"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/lifecycle/ordinary"
+	"zettel/internal/wsm"
 )
 
 // A GATE RAISED THE MOMENT THE CACHE LAPSES (owner ruling, 2026-11-23). The

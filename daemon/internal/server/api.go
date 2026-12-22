@@ -18,45 +18,45 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	"agentrepl/proto/resourcemanager/v1/resourcemanagerv1connect"
-	"agentrepl/proto/watcher/v1/watcherv1connect"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/proto/resourcemanager/v1/resourcemanagerv1connect"
+	"zettel/proto/watcher/v1/watcherv1connect"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 
-	"agent-repld/internal/briefprompt"
-	"agent-repld/internal/chessboardrpc"
-	"agent-repld/internal/creategate"
-	"agent-repld/internal/deploy"
-	"agent-repld/internal/desktopnotify"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/drain"
-	"agent-repld/internal/features"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ghrefs"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/imageorigin"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/loginrpc"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/metricsquery"
-	"agent-repld/internal/pageheld"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/resolve/topbar"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/retarget"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/internal/briefprompt"
+	"zettel/internal/chessboardrpc"
+	"zettel/internal/creategate"
+	"zettel/internal/deploy"
+	"zettel/internal/desktopnotify"
+	"zettel/internal/dlog"
+	"zettel/internal/drain"
+	"zettel/internal/features"
+	"zettel/internal/feedid"
+	"zettel/internal/ghrefs"
+	"zettel/internal/health"
+	"zettel/internal/ids"
+	"zettel/internal/imageorigin"
+	"zettel/internal/inflight"
+	"zettel/internal/lifecycleconfig"
+	"zettel/internal/loginrpc"
+	"zettel/internal/merge"
+	"zettel/internal/metricsquery"
+	"zettel/internal/pageheld"
+	"zettel/internal/prompthandler"
+	"zettel/internal/promptqueue"
+	"zettel/internal/publish"
+	"zettel/internal/resolve/feed"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/resolve/topbar"
+	"zettel/internal/restarttiming"
+	"zettel/internal/retarget"
+	"zettel/internal/rollout"
+	"zettel/internal/workspace"
+	"zettel/internal/wsm"
 )
 
 // Deps names every dependency the handler graph needs. It is a struct rather
@@ -71,7 +71,7 @@ type Deps struct {
 	// notices. REQUIRED.
 	Notices briefprompt.Meter
 	// TestBarrier serves the test barrier (AwaitIdle): set only for a daemon
-	// a test harness started (AGENT_REPL_TEST_BARRIER=1), which every other
+	// a test harness started (ZETTEL_TEST_BARRIER=1), which every other
 	// daemon refuses.
 	TestBarrier bool
 	// InFlight is the work count the barrier waits on; nil is
@@ -113,7 +113,7 @@ type Deps struct {
 	Metrics metricsquery.Reader
 	// SubagentMakers answers the workspace that spawned a subagent, whose
 	// session a subagent fork reads it from
-	// (agentrepl.v1.WorkspaceContextOriginSubagent).
+	// (zettel.v1.WorkspaceContextOriginSubagent).
 	SubagentMakers SubagentMakers
 	// Drain backs UpdateShutdownSchedule.
 	Drain drain.Controller
@@ -231,7 +231,7 @@ type Deps struct {
 	// LoudFaults is the daemon's standing loud faults, the `faults_standing`
 	// state every Emacs WatchDaemon stream subscribes to (a webview's never
 	// does: its topbar and footer views carry the same faults).
-	LoudFaults *publish.Topic[*agentreplv1.DaemonFaultsStanding]
+	LoudFaults *publish.Topic[*zettelv1.DaemonFaultsStanding]
 	// Focus is Emacs's desktop focus: an Emacs WatchDaemon stream attaches it
 	// for the stream's lifetime, and ReportEditorFocus moves it.
 	Focus *desktopnotify.Focus
@@ -432,31 +432,31 @@ type server struct {
 	// hostNoticeTopics is one NOTICE topic per workspace's WatchHostWorkspace
 	// stream, carrying `transferred`: a notice stands until retracted, so a
 	// subscriber arriving after it is handed it.
-	hostNoticeTopics map[ids.WorkspaceID]*publish.Topic[*agentreplv1.WatchHostWorkspaceResponse]
+	hostNoticeTopics map[ids.WorkspaceID]*publish.Topic[*zettelv1.WatchHostWorkspaceResponse]
 	// hostEvents carries the host stream's EVENTS (open_in_editor,
 	// notification_clicked, reload_webapp). They are not on a Topic because a
 	// Topic replays its latest value and drops an identical repeat: a second
 	// click on the same link was dropped, and a late subscriber was handed the
 	// last click again (2026-10-14).
-	hostEvents map[ids.WorkspaceID]*publish.Events[*agentreplv1.WatchHostWorkspaceResponse]
+	hostEvents map[ids.WorkspaceID]*publish.Events[*zettelv1.WatchHostWorkspaceResponse]
 	// hostStateTopics is one STATE topic per workspace, carrying the `host`
 	// arm. It is separate from the event topic because a Topic replays exactly
 	// its latest value: sharing one would hand a late subscriber whichever
 	// event happened last instead of the state it subscribed for.
-	hostStateTopics map[ids.WorkspaceID]*publish.Topic[*agentreplv1.HostWorkspace]
+	hostStateTopics map[ids.WorkspaceID]*publish.Topic[*zettelv1.HostWorkspace]
 	// webEvents carries the web stream's EVENTS (prompt_echo), on Events for
 	// the reason hostEvents is: a Topic would hand a late page an echo it did
 	// not see happen.
-	webEvents map[ids.WorkspaceID]*publish.Events[*agentreplv1.WatchWebWorkspaceResponse]
+	webEvents map[ids.WorkspaceID]*publish.Events[*zettelv1.WatchWebWorkspaceResponse]
 	// webTopics is one EVENT topic per workspace's WatchWebWorkspace stream.
-	webTopics map[ids.WorkspaceID]*publish.Topic[*agentreplv1.WatchWebWorkspaceResponse]
+	webTopics map[ids.WorkspaceID]*publish.Topic[*zettelv1.WatchWebWorkspaceResponse]
 	// webStateTopics is one STATE topic per workspace, carrying the
 	// `session_identity` arm. It is separate from the event topic for the same
 	// reason hostStateTopics is separate from hostNoticeTopics: a Topic replays
 	// exactly its latest value, so a subscriber arriving after `transferred`
 	// would be handed the identity instead of the transfer notice, and never
 	// learn the workspace had moved.
-	webStateTopics map[ids.WorkspaceID]*publish.Topic[*agentreplv1.WebWorkspaceSessionIdentity]
+	webStateTopics map[ids.WorkspaceID]*publish.Topic[*zettelv1.WebWorkspaceSessionIdentity]
 	// webReveals is each workspace's row reveals (webreveal.go), guarded by
 	// webRevealsMu.
 	webRevealsMu sync.Mutex
@@ -465,7 +465,7 @@ type server struct {
 	// webview alike. It carries STATE — the standing drain schedule and the
 	// stand-down announcement — which publish.Topic replays to a late
 	// subscriber so it draws the current banner the instant it attaches.
-	daemonTopic publish.Topic[*agentreplv1.WatchDaemonResponse]
+	daemonTopic publish.Topic[*zettelv1.WatchDaemonResponse]
 	// daemonEventTopic carries daemon-level EVENTS — workspace-mutation
 	// progress — merged onto the same WatchDaemon wire. It is SEPARATE from
 	// daemonTopic for the reason webTopics is separate from webStateTopics: a
@@ -474,7 +474,7 @@ type server struct {
 	// drain banner, and a create's stale progress would masquerade as daemon
 	// state. A late subscriber may still replay this topic's last event, which
 	// carries an op_id it never issued and therefore ignores.
-	daemonEventTopic publish.Topic[*agentreplv1.WatchDaemonResponse]
+	daemonEventTopic publish.Topic[*zettelv1.WatchDaemonResponse]
 	// hostHeld and webHeld count the live holders of each workspace's two
 	// streams, which is what ParticipantSource answers from.
 	hostHeld map[ids.WorkspaceID]int
@@ -525,7 +525,7 @@ type server struct {
 	// webhostPages is what every web view host's page stream stated of
 	// itself (WatchPageRequest.webhost), by the stream's sequence number,
 	// while it stands.
-	webhostPages map[uint64]*agentreplv1.WebhostPage
+	webhostPages map[uint64]*zettelv1.WebhostPage
 	// watchTokens memoizes which workspace and feed each minted watch token
 	// addresses. WatchFeedRequest carries ONLY the token while the feed
 	// resolver's Tail takes the workspace and feed explicitly, so the one mint
@@ -813,16 +813,16 @@ func New(deps Deps) (Server, error) {
 		log:                     deps.Log.Global(),
 		life:                    life,
 		cancel:                  cancel,
-		hostNoticeTopics:        make(map[ids.WorkspaceID]*publish.Topic[*agentreplv1.WatchHostWorkspaceResponse]),
-		hostEvents:              make(map[ids.WorkspaceID]*publish.Events[*agentreplv1.WatchHostWorkspaceResponse]),
-		hostStateTopics:         make(map[ids.WorkspaceID]*publish.Topic[*agentreplv1.HostWorkspace]),
-		webStateTopics:          make(map[ids.WorkspaceID]*publish.Topic[*agentreplv1.WebWorkspaceSessionIdentity]),
-		webTopics:               make(map[ids.WorkspaceID]*publish.Topic[*agentreplv1.WatchWebWorkspaceResponse]),
-		webEvents:               make(map[ids.WorkspaceID]*publish.Events[*agentreplv1.WatchWebWorkspaceResponse]),
+		hostNoticeTopics:        make(map[ids.WorkspaceID]*publish.Topic[*zettelv1.WatchHostWorkspaceResponse]),
+		hostEvents:              make(map[ids.WorkspaceID]*publish.Events[*zettelv1.WatchHostWorkspaceResponse]),
+		hostStateTopics:         make(map[ids.WorkspaceID]*publish.Topic[*zettelv1.HostWorkspace]),
+		webStateTopics:          make(map[ids.WorkspaceID]*publish.Topic[*zettelv1.WebWorkspaceSessionIdentity]),
+		webTopics:               make(map[ids.WorkspaceID]*publish.Topic[*zettelv1.WatchWebWorkspaceResponse]),
+		webEvents:               make(map[ids.WorkspaceID]*publish.Events[*zettelv1.WatchWebWorkspaceResponse]),
 		webReveals:              make(map[ids.WorkspaceID]*webReveal),
 		daemonWatchers:          make(map[*daemonWatcher]struct{}),
 		webBuilds:               make(map[ids.WorkspaceID]map[string]string),
-		webhostPages:            make(map[uint64]*agentreplv1.WebhostPage),
+		webhostPages:            make(map[uint64]*zettelv1.WebhostPage),
 		hostHeld:                make(map[ids.WorkspaceID]int),
 		editorHosts:             make(map[pageheld.Page]int),
 		evals:                   newEditorEvals("eval-" + string(deps.Instance)),
@@ -868,7 +868,7 @@ func New(deps Deps) (Server, error) {
 	inflight.Standing(func() { s.followComposerEntries(life, composerChanges, ackComposer, labelChanges, ackLabel) })
 
 	mux := http.NewServeMux()
-	path, handler := agentreplv1connect.NewAgentReplHandler(&requestLoggingServer{server: s})
+	path, handler := zettelv1connect.NewZettelHandler(&requestLoggingServer{server: s})
 	mountService(mux, path, withWebhostCORS(handler))
 	// THE WATCHER'S HOST SERVICE rides the daemon's own address, which its
 	// socket holder keeps across a handover, so a host call queues for the
@@ -924,24 +924,24 @@ func perWorkspace[V any](s *server, m map[ids.WorkspaceID]*V, ws ids.WorkspaceID
 
 // hostNoticeTopic answers a workspace's host notice topic, creating it on
 // first use.
-func (s *server) hostNoticeTopic(ws ids.WorkspaceID) *publish.Topic[*agentreplv1.WatchHostWorkspaceResponse] {
+func (s *server) hostNoticeTopic(ws ids.WorkspaceID) *publish.Topic[*zettelv1.WatchHostWorkspaceResponse] {
 	return perWorkspace(s, s.hostNoticeTopics, ws)
 }
 
 // hostEventStream answers a workspace's host events, creating them on first
 // use.
-func (s *server) hostEventStream(ws ids.WorkspaceID) *publish.Events[*agentreplv1.WatchHostWorkspaceResponse] {
+func (s *server) hostEventStream(ws ids.WorkspaceID) *publish.Events[*zettelv1.WatchHostWorkspaceResponse] {
 	return perWorkspace(s, s.hostEvents, ws)
 }
 
 // webTopic answers a workspace's web push topic, creating it on first use.
-func (s *server) webTopic(ws ids.WorkspaceID) *publish.Topic[*agentreplv1.WatchWebWorkspaceResponse] {
+func (s *server) webTopic(ws ids.WorkspaceID) *publish.Topic[*zettelv1.WatchWebWorkspaceResponse] {
 	return perWorkspace(s, s.webTopics, ws)
 }
 
 // webEventStream answers a workspace's web events, creating them on first
 // use.
-func (s *server) webEventStream(ws ids.WorkspaceID) *publish.Events[*agentreplv1.WatchWebWorkspaceResponse] {
+func (s *server) webEventStream(ws ids.WorkspaceID) *publish.Events[*zettelv1.WatchWebWorkspaceResponse] {
 	return perWorkspace(s, s.webEvents, ws)
 }
 
@@ -949,7 +949,7 @@ func (s *server) webEventStream(ws ids.WorkspaceID) *publish.Events[*agentreplv1
 // exactly as webTopic mints the event one.
 func (s *server) webStateTopic(
 	ws ids.WorkspaceID,
-) *publish.Topic[*agentreplv1.WebWorkspaceSessionIdentity] {
+) *publish.Topic[*zettelv1.WebWorkspaceSessionIdentity] {
 	return perWorkspace(s, s.webStateTopics, ws)
 }
 
@@ -985,32 +985,32 @@ func (r hostRelay) ReturnFeedToTail(ws ids.WorkspaceID) {
 
 // OpenCommitLog pushes the open_commit_log arm onto the workspace's host
 // stream.
-func (r hostRelay) OpenCommitLog(ws ids.WorkspaceID, target *agentreplv1.OpenInEditorCommitLog) {
+func (r hostRelay) OpenCommitLog(ws ids.WorkspaceID, target *zettelv1.OpenInEditorCommitLog) {
 	r.s.pushOpenCommitLog(ws, target)
 }
 
 // pushOpenCommitLog publishes the open_commit_log arm, the target verbatim.
-func (s *server) pushOpenCommitLog(ws ids.WorkspaceID, target *agentreplv1.OpenInEditorCommitLog) {
+func (s *server) pushOpenCommitLog(ws ids.WorkspaceID, target *zettelv1.OpenInEditorCommitLog) {
 	s.log.Debug("daemon.server.open_commit_log", "relayed a landed commit's click to the host stream",
 		dlog.Context{"workspace": string(ws), "repository_dir": target.GetRepositoryDir(),
 			"branch": target.GetBranch(), "commit": target.GetCommit()})
-	s.hostEventStream(ws).Emit(&agentreplv1.WatchHostWorkspaceResponse{
-		Push: &agentreplv1.WatchHostWorkspaceResponse_OpenCommitLog{OpenCommitLog: target},
+	s.hostEventStream(ws).Emit(&zettelv1.WatchHostWorkspaceResponse{
+		Push: &zettelv1.WatchHostWorkspaceResponse_OpenCommitLog{OpenCommitLog: target},
 	})
 }
 
 // RunInTerminal pushes the run_in_terminal arm onto the workspace's host
 // stream.
-func (r hostRelay) RunInTerminal(ws ids.WorkspaceID, target *agentreplv1.OpenInEditorTerminalCommand) {
+func (r hostRelay) RunInTerminal(ws ids.WorkspaceID, target *zettelv1.OpenInEditorTerminalCommand) {
 	r.s.pushRunInTerminal(ws, target)
 }
 
 // pushRunInTerminal publishes the run_in_terminal arm, the command verbatim.
-func (s *server) pushRunInTerminal(ws ids.WorkspaceID, target *agentreplv1.OpenInEditorTerminalCommand) {
+func (s *server) pushRunInTerminal(ws ids.WorkspaceID, target *zettelv1.OpenInEditorTerminalCommand) {
 	s.log.Debug("daemon.server.run_in_terminal", "relayed a shell code block's run click to the host stream",
 		dlog.Context{"workspace": string(ws), "characters": len(target.GetCommand())})
-	s.hostEventStream(ws).Emit(&agentreplv1.WatchHostWorkspaceResponse{
-		Push: &agentreplv1.WatchHostWorkspaceResponse_RunInTerminal{RunInTerminal: target},
+	s.hostEventStream(ws).Emit(&zettelv1.WatchHostWorkspaceResponse{
+		Push: &zettelv1.WatchHostWorkspaceResponse_RunInTerminal{RunInTerminal: target},
 	})
 }
 
@@ -1018,9 +1018,9 @@ func (s *server) pushRunInTerminal(ws ids.WorkspaceID, target *agentreplv1.OpenI
 func (s *server) pushOpenInEditor(ws ids.WorkspaceID, path string, line *uint32) {
 	s.log.Debug("daemon.server.open_in_editor", "relayed a link click to the host stream",
 		dlog.Context{"workspace": string(ws), "path": path})
-	s.hostEventStream(ws).Emit(&agentreplv1.WatchHostWorkspaceResponse{
-		Push: &agentreplv1.WatchHostWorkspaceResponse_OpenInEditor{
-			OpenInEditor: &agentreplv1.HostOpenInEditor{Path: path, Line: line},
+	s.hostEventStream(ws).Emit(&zettelv1.WatchHostWorkspaceResponse{
+		Push: &zettelv1.WatchHostWorkspaceResponse_OpenInEditor{
+			OpenInEditor: &zettelv1.HostOpenInEditor{Path: path, Line: line},
 		},
 	})
 }
@@ -1048,9 +1048,9 @@ func (s *server) pushReloadWebapp(ws ids.WorkspaceID, build *string) int {
 		fields["webapp_build"] = *build
 	}
 	s.log.Debug("daemon.server.reload_webapp", "asked the host to reload the webview", fields)
-	return s.hostEventStream(ws).Emit(&agentreplv1.WatchHostWorkspaceResponse{
-		Push: &agentreplv1.WatchHostWorkspaceResponse_ReloadWebapp{
-			ReloadWebapp: &agentreplv1.HostWorkspaceReloadWebapp{WebappBuild: build},
+	return s.hostEventStream(ws).Emit(&zettelv1.WatchHostWorkspaceResponse{
+		Push: &zettelv1.WatchHostWorkspaceResponse_ReloadWebapp{
+			ReloadWebapp: &zettelv1.HostWorkspaceReloadWebapp{WebappBuild: build},
 		},
 	})
 }
@@ -1070,9 +1070,9 @@ func (s *server) NotificationClicked(ws ids.WorkspaceID) {
 		s.log.Error(op, "could not read the clicked banner's workspace; the click switches nothing", dlog.WithCause(fields, err))
 		return
 	}
-	editors := s.pushToEditors(op, &agentreplv1.WatchDaemonResponse{
-		Push: &agentreplv1.WatchDaemonResponse_NotificationClicked{
-			NotificationClicked: &agentreplv1.DaemonWorkspaceNotificationClicked{Workspace: record.Ref()},
+	editors := s.pushToEditors(op, &zettelv1.WatchDaemonResponse{
+		Push: &zettelv1.WatchDaemonResponse_NotificationClicked{
+			NotificationClicked: &zettelv1.DaemonWorkspaceNotificationClicked{Workspace: record.Ref()},
 		},
 	}, everyEditor, nil)
 	s.log.Info(op, "relayed a desktop banner click to the editors", dlog.Merge(fields, dlog.Context{"editors": editors}))
@@ -1083,10 +1083,10 @@ func (s *server) NotificationClicked(ws ids.WorkspaceID) {
 // switches for a key (SelectInEditor), held or not. NARROW, a shift-click's
 // ask, rides the event to the editor's select. It answers how many Emacs
 // streams the event was handed to.
-func (s *server) pushSelectRequested(ref *workspacev1.WorkspaceRef, narrow *agentreplv1.NarrowKeysToSelection) int {
-	return s.pushToEditors("SelectInEditor", &agentreplv1.WatchDaemonResponse{
-		Push: &agentreplv1.WatchDaemonResponse_SelectRequested{
-			SelectRequested: &agentreplv1.DaemonWorkspaceSelectRequested{Workspace: ref, NarrowKeys: narrow},
+func (s *server) pushSelectRequested(ref *workspacev1.WorkspaceRef, narrow *zettelv1.NarrowKeysToSelection) int {
+	return s.pushToEditors("SelectInEditor", &zettelv1.WatchDaemonResponse{
+		Push: &zettelv1.WatchDaemonResponse_SelectRequested{
+			SelectRequested: &zettelv1.DaemonWorkspaceSelectRequested{Workspace: ref, NarrowKeys: narrow},
 		},
 	}, everyEditor, nil)
 }
@@ -1113,9 +1113,9 @@ func (s *server) recordLinkFollowed(ctx context.Context, log dlog.Logger, rpc st
 // held-back page, and Emacs loads the page (LoadPageInEditor). It answers how
 // many host streams the event was handed to.
 func (s *server) pushLoadPageRequested(ws ids.WorkspaceID) int {
-	return s.hostEventStream(ws).Emit(&agentreplv1.WatchHostWorkspaceResponse{
-		Push: &agentreplv1.WatchHostWorkspaceResponse_LoadPageRequested{
-			LoadPageRequested: &agentreplv1.HostWorkspaceLoadPageRequested{},
+	return s.hostEventStream(ws).Emit(&zettelv1.WatchHostWorkspaceResponse{
+		Push: &zettelv1.WatchHostWorkspaceResponse_LoadPageRequested{
+			LoadPageRequested: &zettelv1.HostWorkspaceLoadPageRequested{},
 		},
 	})
 }
@@ -1144,14 +1144,14 @@ func (s *server) PushTransferred(ws ids.WorkspaceID, successorAddress string) {
 			"host_stream": live.Host,
 			"web_stream":  live.Web,
 		})
-	s.hostNoticeTopic(ws).Publish(&agentreplv1.WatchHostWorkspaceResponse{
-		Push: &agentreplv1.WatchHostWorkspaceResponse_Transferred{
-			Transferred: &agentreplv1.HostWorkspaceTransferred{},
+	s.hostNoticeTopic(ws).Publish(&zettelv1.WatchHostWorkspaceResponse{
+		Push: &zettelv1.WatchHostWorkspaceResponse_Transferred{
+			Transferred: &zettelv1.HostWorkspaceTransferred{},
 		},
 	})
-	s.webTopic(ws).Publish(&agentreplv1.WatchWebWorkspaceResponse{
-		Push: &agentreplv1.WatchWebWorkspaceResponse_Transferred{
-			Transferred: &agentreplv1.WebWorkspaceTransferred{Address: successorAddress},
+	s.webTopic(ws).Publish(&zettelv1.WatchWebWorkspaceResponse{
+		Push: &zettelv1.WatchWebWorkspaceResponse_Transferred{
+			Transferred: &zettelv1.WebWorkspaceTransferred{Address: successorAddress},
 		},
 	})
 }
@@ -1167,7 +1167,7 @@ func (s *server) PushTransferred(ws ids.WorkspaceID, successorAddress string) {
 // participant heard of it and that adoption window expired too (2026-10-12).
 func (s *server) RetractTransferred(ws ids.WorkspaceID) {
 	hostTopic := s.hostNoticeTopic(ws)
-	host := hostTopic.ClearIf(func(push *agentreplv1.WatchHostWorkspaceResponse) bool {
+	host := hostTopic.ClearIf(func(push *zettelv1.WatchHostWorkspaceResponse) bool {
 		return push.GetTransferred() != nil
 	})
 	// THE HOST STREAMS ALREADY TOLD ARE TOLD IT IS WITHDRAWN. Clearing the
@@ -1176,15 +1176,15 @@ func (s *server) RetractTransferred(ws ids.WorkspaceID) {
 	// 10s, reloading the page each time, until the workspace's next transfer
 	// (2026-10-26). The withdrawal is then cleared too, so it is never
 	// replayed.
-	hostTopic.Publish(&agentreplv1.WatchHostWorkspaceResponse{
-		Push: &agentreplv1.WatchHostWorkspaceResponse_TransferWithdrawn{
-			TransferWithdrawn: &agentreplv1.HostWorkspaceTransferWithdrawn{},
+	hostTopic.Publish(&zettelv1.WatchHostWorkspaceResponse{
+		Push: &zettelv1.WatchHostWorkspaceResponse_TransferWithdrawn{
+			TransferWithdrawn: &zettelv1.HostWorkspaceTransferWithdrawn{},
 		},
 	})
-	hostTopic.ClearIf(func(push *agentreplv1.WatchHostWorkspaceResponse) bool {
+	hostTopic.ClearIf(func(push *zettelv1.WatchHostWorkspaceResponse) bool {
 		return push.GetTransferWithdrawn() != nil
 	})
-	web := s.webTopic(ws).ClearIf(func(push *agentreplv1.WatchWebWorkspaceResponse) bool {
+	web := s.webTopic(ws).ClearIf(func(push *zettelv1.WatchWebWorkspaceResponse) bool {
 		return push.GetTransferred() != nil
 	})
 	// SERVED HERE AGAIN, ITS HOPS ARE STATED AGAIN: the edges counted while it
@@ -1213,13 +1213,13 @@ func (s *server) Participants(ws ids.WorkspaceID) rollout.Participants {
 // value is an invariant violation and is raised loudly rather than dropped.
 func (s *server) Daemon(push any) {
 	switch p := push.(type) {
-	case *agentreplv1.WatchDaemonResponse:
+	case *zettelv1.WatchDaemonResponse:
 		s.daemonTopic.Publish(p)
-	case *agentreplv1.DaemonShutdownAnnounced:
+	case *zettelv1.DaemonShutdownAnnounced:
 		s.ShutdownAnnounced(p)
-	case *agentreplv1.DaemonDrainScheduled:
+	case *zettelv1.DaemonDrainScheduled:
 		s.DrainScheduled(p)
-	case *agentreplv1.DaemonDrainCancelled:
+	case *zettelv1.DaemonDrainCancelled:
 		s.DrainCancelled(p)
 	default:
 		s.log.Error("daemon.server.daemon_push", "a daemon push of an unknown shape was raised",
@@ -1228,18 +1228,18 @@ func (s *server) Daemon(push any) {
 }
 
 // DrainScheduled publishes the standing drain schedule.
-func (s *server) DrainScheduled(push *agentreplv1.DaemonDrainScheduled) {
+func (s *server) DrainScheduled(push *zettelv1.DaemonDrainScheduled) {
 	s.log.Debug("daemon.server.drain_scheduled", "published the drain schedule", nil)
-	s.daemonTopic.Publish(&agentreplv1.WatchDaemonResponse{
-		Push: &agentreplv1.WatchDaemonResponse_DrainScheduled{DrainScheduled: push},
+	s.daemonTopic.Publish(&zettelv1.WatchDaemonResponse{
+		Push: &zettelv1.WatchDaemonResponse_DrainScheduled{DrainScheduled: push},
 	})
 }
 
 // DrainCancelled publishes the schedule's cancellation.
-func (s *server) DrainCancelled(push *agentreplv1.DaemonDrainCancelled) {
+func (s *server) DrainCancelled(push *zettelv1.DaemonDrainCancelled) {
 	s.log.Debug("daemon.server.drain_cancelled", "published the drain cancellation", nil)
-	s.daemonTopic.Publish(&agentreplv1.WatchDaemonResponse{
-		Push: &agentreplv1.WatchDaemonResponse_DrainCancelled{DrainCancelled: push},
+	s.daemonTopic.Publish(&zettelv1.WatchDaemonResponse{
+		Push: &zettelv1.WatchDaemonResponse_DrainCancelled{DrainCancelled: push},
 	})
 }
 
@@ -1254,10 +1254,10 @@ func (s *server) DrainCancelled(push *agentreplv1.DaemonDrainCancelled) {
 // and the announcement is simply lost: the client sees its stream end with no
 // error and no reason, which is exactly the "the daemon vanished" state the
 // announcement exists to prevent.
-func (s *server) ShutdownAnnounced(push *agentreplv1.DaemonShutdownAnnounced) {
+func (s *server) ShutdownAnnounced(push *zettelv1.DaemonShutdownAnnounced) {
 	waiting := s.snapshotDaemonWatchers()
-	s.daemonTopic.Publish(&agentreplv1.WatchDaemonResponse{
-		Push: &agentreplv1.WatchDaemonResponse_ShutdownAnnounced{ShutdownAnnounced: push},
+	s.daemonTopic.Publish(&zettelv1.WatchDaemonResponse{
+		Push: &zettelv1.WatchDaemonResponse_ShutdownAnnounced{ShutdownAnnounced: push},
 	})
 	undelivered := s.awaitAnnouncement(waiting)
 	if undelivered > 0 {
@@ -1307,7 +1307,7 @@ const editorPushQueue = 64
 // addressedPush is one push addressed to a single WatchDaemon stream, and the
 // end of its count: the stream calls sent once it has sent it.
 type addressedPush struct {
-	push *agentreplv1.WatchDaemonResponse
+	push *zettelv1.WatchDaemonResponse
 	sent func()
 }
 
@@ -1457,7 +1457,7 @@ func transportClosed(log dlog.Logger, rpc, cause, reason string, notFound bool, 
 // rpc carries that address in its arm's `address` field; a stream has no
 // error message, so the address rides here, and connect-go writes it into
 // the end-stream frame's `metadata` object, where a client reads it.
-const RefusalAddressKey = "Agent-Repl-Refusal-Address"
+const RefusalAddressKey = "Zettel-Refusal-Address"
 
 // opTransportClosed is the operation every refused stream open is recorded
 // under. ERROR-ARMS.md's transport-closed section reconciles against it.

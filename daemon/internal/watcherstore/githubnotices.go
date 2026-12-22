@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
 )
 
 // This file is what every GITHUB SUBSCRIPTION shares, whatever it follows (a

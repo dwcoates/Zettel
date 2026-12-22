@@ -43,8 +43,8 @@ import (
 	"path/filepath"
 	"sort"
 
-	"agent-repld/internal/dirpath"
-	"agent-repld/internal/envc"
+	"zettel/internal/dirpath"
+	"zettel/internal/envc"
 )
 
 // FixedRoots are the temporary roots every host is checked against, in the
@@ -55,7 +55,7 @@ var FixedRoots = []string{"/tmp", "/var/tmp", "/var/folders"}
 // register directories that lie inside a temporary root. It is the harness's
 // seam, and it is honored only together with envc.EnvForbidVendorCalls (see
 // FromEnv).
-const EnvTestRoot = "AGENT_REPL_TEMPORARY_REGISTRATION_TEST_ROOT"
+const EnvTestRoot = "ZETTEL_TEMPORARY_REGISTRATION_TEST_ROOT"
 
 // InsideError is the refusal: Dir lies inside the temporary root Root. Both are
 // canonical. It is an ANSWER to a request, never a fault.
@@ -80,7 +80,7 @@ func (e *InsideError) MissingSeam() string {
 
 // Error is the sentence the user and the log read.
 func (e *InsideError) Error() string {
-	return fmt.Sprintf("%s is inside the temporary directory %s; agent-repl does not register temporary folders", e.Dir, e.Root)
+	return fmt.Sprintf("%s is inside the temporary directory %s; zettel does not register temporary folders", e.Dir, e.Root)
 }
 
 // AsInside reports whether err is (or wraps) the temporary-directory refusal.

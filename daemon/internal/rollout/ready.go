@@ -1,16 +1,16 @@
 package rollout
 
 import (
-	"agent-repld/internal/h2cclient"
 	"context"
 	"errors"
 	"fmt"
 	"time"
+	"zettel/internal/h2cclient"
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 )
 
 // A SUCCESSOR IS SERVING ONLY ONCE IT HAS ANSWERED.
@@ -36,8 +36,8 @@ type HealthProbe func(ctx context.Context, address string) error
 func DaemonHealthProbe(ctx context.Context, address string) error {
 	client := h2cclient.Client()
 	defer client.CloseIdleConnections()
-	if _, err := agentreplv1connect.NewAgentReplClient(client, "http://"+address).
-		DaemonHealth(ctx, connect.NewRequest(&agentreplv1.DaemonHealthRequest{})); err != nil {
+	if _, err := zettelv1connect.NewZettelClient(client, "http://"+address).
+		DaemonHealth(ctx, connect.NewRequest(&zettelv1.DaemonHealthRequest{})); err != nil {
 		return fmt.Errorf("rollout: DaemonHealth at %s: %w", address, err)
 	}
 	return nil

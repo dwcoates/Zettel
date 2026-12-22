@@ -7,10 +7,10 @@
 // state, the real store, sidecar, shim and daemon deployed from master, and the
 // owner's real ~/.claude transcripts. There is NO sandbox and NO image, and no
 // picture is ever taken. The single substitution is the vendor:
-// AGENT_REPL_FORBID_VENDOR_CALLS=1 is exported onto the Emacs process and
+// ZETTEL_FORBID_VENDOR_CALLS=1 is exported onto the Emacs process and
 // inherited by everything it spawns, so no real Claude call can occur.
 //
-// modules/app/agent-repl/docs/REALTEST-PLAN.md is the CONTRACT — which realtests
+// modules/app/zettel/docs/REALTEST-PLAN.md is the CONTRACT — which realtests
 // exist, what each one measures, and the remediation loop they feed. This
 // package is only the mechanics, and e2e/REALTEST-SPEC.md documents them.
 //
@@ -20,7 +20,7 @@
 //
 // THE BUILD TAG IS THE FIRST GUARD and the environment gate is the second: no
 // realtest can be reached by `go test ./...`, and even under the tag
-// TestRealtest* skips unless bin/realtest.sh has set AGENT_REPL_REALTEST=1.
+// TestRealtest* skips unless bin/realtest.sh has set ZETTEL_REALTEST=1.
 // bin/realtest.sh is the only supported entry point, because the preflight it
 // performs — the readiness gate, the human-in-Emacs refusal, the backups — is
 // not optional.

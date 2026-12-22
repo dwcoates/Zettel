@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"sort"
 
-	"agentrepl/testrun/internal/gobuild"
-	"agentrepl/testrun/internal/run"
+	"zettel/testrun/internal/gobuild"
+	"zettel/testrun/internal/run"
 )
 
 // BuildSlots is a module build's width, the widest unit's

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 func TestIgnoredRecordKindMatchesItsOperationAndText(t *testing.T) {
@@ -48,7 +48,7 @@ func TestTheIgnoredRecordsStartWithTheKindsTheOwnerRuledIgnorable(t *testing.T) 
 		got = append(got, k.Operation+"|"+k.MessageContains)
 	}
 	want := []string{
-		"agent-repl.elisp-spell-no-reply-ws-s-buffer-s-word-s-process-s-pid-s-cause-s-outcome-reset|",
+		"zettel.elisp-spell-no-reply-ws-s-buffer-s-word-s-process-s-pid-s-cause-s-outcome-reset|",
 		"daemon.ghclient.post|Parent comment not found",
 		"shim.engine.session|the vendor query could not be started",
 		"shim.engine.session|the vendor query is gone",

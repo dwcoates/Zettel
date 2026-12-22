@@ -3,7 +3,7 @@
 // message read from the thread.
 //
 // HOW THE WATCHER READS SLACK. Every read and every post runs the user's own
-// `gns` command line (the one way agent-repl reaches Slack): a thread's new
+// `gns` command line (the one way Zettel reaches Slack): a thread's new
 // messages stream from the channel's echo pipe
 // (`gns pipe read user.<login>.tools.slack.channel.<channel>.echo --follow
 // --tag thread_ts:<root>`), the Watcher's cursor into that pipe is durable, and
@@ -27,7 +27,7 @@
 // subscription's nonces is its own and is dropped as it arrives.
 //
 // THE MIRROR OF
-// agentrepl.v1's slack_thread.proto: every message, field name and number is the
+// zettel.v1's slack_thread.proto: every message, field name and number is the
 // same, so the daemon translates between the two on the wire, and its
 // descriptor-parity test fails the moment either side changes alone
 // (proto/AGENTS.md, "An auxiliary service's protos are its own").
@@ -41,7 +41,7 @@ package watcher.v1;
 import "google/protobuf/timestamp.proto";
 import "watcher/v1/workspace.proto";
 
-option go_package = "agentrepl/proto/watcher/v1;watcherv1";
+option go_package = "zettel/proto/watcher/v1;watcherv1";
 
 // One Slack thread, read: the channel and the thread's ROOT message timestamp
 // identify it, and the link is how a person names it.

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // cacheColdDDL is the layout-90 addition: cache_cold_turn_at, the turn clock
@@ -19,7 +19,7 @@ import (
 // the shim never refuses a keep-alive as lapsed, and the cache clock still
 // reads the pre-gate turn, so the beat was overdue the moment the answer's
 // session came up and went out at once (2026-10-29, doom and
-// agent-repl-theme-update). No keep-alive is owed while the last turn end has
+// zettel-theme-update). No keep-alive is owed while the last turn end has
 // not moved past this mark (Workspace.CacheKnownCold); the next real turn's
 // close moves it, and the beats resume. It is on the row, not in the keeper's
 // memory, so a restart keeps it. IT IS ADDITIVE: the previous build's writes

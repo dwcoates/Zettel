@@ -6,18 +6,18 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { createRouterTransport, type ServiceImpl } from "@connectrpc/connect";
 import { beforeEach, describe, expect, it } from "vitest";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
-import { RequestNewThreadResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_request_new_thread_pb";
-import { SelectInEditorResponseSchema, type SelectInEditorRequest } from "../../../proto/gen/ts/agentrepl/v1/endpoint_select_in_editor_pb";
-import { ShowSidebarAppResponseSchema, type ShowSidebarAppRequest } from "../../../proto/gen/ts/agentrepl/v1/endpoint_show_sidebar_app_pb";
-import { ShowChatNodeResponseSchema, type ShowChatNodeRequest } from "../../../proto/gen/ts/agentrepl/v1/endpoint_show_chat_node_pb";
-import { FinishWorkspaceResponseSchema, type FinishWorkspaceRequest } from "../../../proto/gen/ts/agentrepl/v1/endpoint_finish_workspace_pb";
-import { SearchChatsResponseSchema, type SearchChatsRequest } from "../../../proto/gen/ts/agentrepl/v1/endpoint_search_chats_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
+import { RequestNewThreadResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_request_new_thread_pb";
+import { SelectInEditorResponseSchema, type SelectInEditorRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
+import { ShowSidebarAppResponseSchema, type ShowSidebarAppRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_show_sidebar_app_pb";
+import { ShowChatNodeResponseSchema, type ShowChatNodeRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_show_chat_node_pb";
+import { FinishWorkspaceResponseSchema, type FinishWorkspaceRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
+import { SearchChatsResponseSchema, type SearchChatsRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_search_chats_pb";
 import { ARCHIVED_HEADING, OPEN_HEADING, labelOutline } from "../../src/sidebar/threads.js";
-import { UpdateSidebarViewResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_sidebar_view_pb";
+import { UpdateSidebarViewResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
 import { RosterThreadOutlineLabelSchema, type RosterThreadOutlineSchema } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import type { RosterStreams } from "../../src/sidebar/roster-streams.js";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { mountSidebar } from "../../src/sidebar/sidebar.js";
 import { frameQueue, type FrameQueue } from "../frame-queue.js";
 import { testAppContext } from "../rpc/app-context.js";
@@ -31,9 +31,9 @@ beforeEach(() => {
 let timers: ReturnType<typeof fakeTimers>;
 
 /** Mount a rail fed ROSTERS over a daemon answering IMPL. */
-function mount(rosters: RosterStreams[], impl: Partial<ServiceImpl<typeof AgentRepl>> = {}): HTMLElement {
+function mount(rosters: RosterStreams[], impl: Partial<ServiceImpl<typeof Zettel>> = {}): HTMLElement {
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       updateSidebarView: () => create(UpdateSidebarViewResponseSchema, { result: { case: "success", value: {} } }),
       ...rosterStream(rosters),
       ...sidebarTextScaleStream(),
@@ -41,7 +41,7 @@ function mount(rosters: RosterStreams[], impl: Partial<ServiceImpl<typeof AgentR
     });
   });
   const ctx = testAppContext({
-    client: createAgentReplClient(transport),
+    client: createZettelClient(transport),
     workspace: WORKSPACE,
     ticker: fakeTicker(NOW),
     failures: SINK,

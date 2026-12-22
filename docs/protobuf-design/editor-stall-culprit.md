@@ -15,13 +15,13 @@ the loop, so the stall is attributable from the shared log and the metrics.
 
 ## Landed changes
 
-### `agentrepl.v1.ReportedEditorStall` and `ReportLatenciesRequest.editor_stalls`
+### `zettel.v1.ReportedEditorStall` and `ReportLatenciesRequest.editor_stalls`
 
 - WHAT: a new repeated field of the request carries each stall with an
   `EditorStallCulprit`, a oneof of the kind of work (timer, process filter,
   process sentinel, command, garbage collection, unattributed). Timer and
   command name an `EditorStallFunction` (named symbol, or anonymous); filter
-  and sentinel name the AgentRepl rpc method.
+  and sentinel name the Zettel rpc method.
 - WHY a separate message rather than a culprit field on
   `ReportedEditorLatency`: the culprit means nothing for the other editor
   latency kinds (an elisp reload, an input wait), so a field beside the kind
@@ -33,8 +33,8 @@ the loop, so the stall is attributable from the shared log and the metrics.
   `editor_stall` latency, without a culprit. It can be removed once no editor
   runs the older code.
 - WHY the label vocabulary is closed this way: the rpc method is validated
-  against the AgentRepl service descriptor; a function label names only
-  agent-repl's own functions (prefix `agent-repl`), folding every other into
+  against the Zettel service descriptor; a function label names only
+  Zettel's own functions (prefix `zettel`), folding every other into
   `other`. Emacs's own record carries every name, so a foreign culprit is
   still diagnosable from the log.
 - Consequence accepted: a set-but-unassigned culprit (a newer editor's arm)

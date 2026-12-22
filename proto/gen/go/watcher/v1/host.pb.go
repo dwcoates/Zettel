@@ -82,7 +82,7 @@ const file_watcher_v1_host_proto_rawDesc = "" +
 	"\x15watcher/v1/host.proto\x12\n" +
 	"watcher.v1\"(\n" +
 	"\x10WatcherRequestId\x12\x14\n" +
-	"\x05value\x18\x01 \x01(\tR\x05valueB&Z$agentrepl/proto/watcher/v1;watcherv1b\x06proto3"
+	"\x05value\x18\x01 \x01(\tR\x05valueB#Z!zettel/proto/watcher/v1;watcherv1b\x06proto3"
 
 var (
 	file_watcher_v1_host_proto_rawDescOnce sync.Once

@@ -13,7 +13,7 @@
 // its identity"), because the same rows already exist under the original.
 //
 // SO THE SHIM WRITES THE LINK THE FILES LACK, and this package is its file-only
-// reader. Two shapes under `$AGENT_REPL_STATE_DIR/shim/<workspace-key>/`, both
+// reader. Two shapes under `$ZETTEL_STATE_DIR/shim/<workspace-key>/`, both
 // written by agent-shim/claude/shim/src/engine/identity.ts and both read here
 // under the field names that file declares as the on-disk contract:
 //
@@ -41,7 +41,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // Source names WHERE a resolution came from, so a record can say whether an

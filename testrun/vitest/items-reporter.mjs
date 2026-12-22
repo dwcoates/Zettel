@@ -7,10 +7,10 @@
 // running its tests. vitest's JSON reporter times only the last of those, so
 // the planner would read the rest as per-chunk overhead and split the suite
 // wrongly. This reporter writes { "<absolute file>": seconds, ... } to the
-// path in AGENT_REPL_TESTRUN_ITEMS when the run finishes.
+// path in ZETTEL_TESTRUN_ITEMS when the run finishes.
 //
 // It also writes every individual test's time, for the metrics store
-// (testrun/internal/testtimes), to the path in AGENT_REPL_TESTRUN_TESTS:
+// (testrun/internal/testtimes), to the path in ZETTEL_TESTRUN_TESTS:
 // [{ "file", "name" (its suites and its own name, joined by " > "), "state"
 // (pass, fail, skip or todo), "seconds", "start" (the unix seconds it started
 // at, 0 for a test that never ran) }, ...]. The start places the test in its
@@ -37,13 +37,13 @@ function stateOf(testCase) {
 
 export default class ItemsReporter {
   onTestRunEnd(testModules) {
-    const target = process.env.AGENT_REPL_TESTRUN_ITEMS;
+    const target = process.env.ZETTEL_TESTRUN_ITEMS;
     if (!target) {
-      throw new Error("items-reporter: AGENT_REPL_TESTRUN_ITEMS names no output file");
+      throw new Error("items-reporter: ZETTEL_TESTRUN_ITEMS names no output file");
     }
-    const testsTarget = process.env.AGENT_REPL_TESTRUN_TESTS;
+    const testsTarget = process.env.ZETTEL_TESTRUN_TESTS;
     if (!testsTarget) {
-      throw new Error("items-reporter: AGENT_REPL_TESTRUN_TESTS names no output file");
+      throw new Error("items-reporter: ZETTEL_TESTRUN_TESTS names no output file");
     }
     const out = {};
     const tests = [];

@@ -23,7 +23,7 @@ Assumptions the landed design rests on about systems outside the contract.
 - **Assumption.** A pgtk Emacs on Wayland runs `after-focus-change-function`
   when its frames gain or lose focus, and `frame-focus-state` answers
   accordingly.
-- **Affected.** `agent-repl--focus-changed` and so every `ReportEditorFocus`
+- **Affected.** `zettel-workspace--focus-changed` and so every `ReportEditorFocus`
   on Wayland; without it the daemon keeps the connect-time focus.
 - **How to verify.** In a pgtk Emacs under a Wayland session, add a logging
   function to `after-focus-change-function`, switch to another application and

@@ -36,7 +36,7 @@ import (
 //	THE MODE-LINE SEGMENT lifecycle — `elisp.daemon.lifecycle state=starting`,
 //	then `state=linking`, then `state=ready`. `ready` rather than `adopted`
 //	because this Emacs spawned the daemon itself and its process is still live
-//	(lisp/daemon.el, `agent-repl-daemon--spawned-here-p`).
+//	(lisp/daemon.el, `zettel-workspace-daemon--spawned-here-p`).
 //
 //	THE MINIBUFFER ECHOES — "starting the daemon…", "linking to the daemon…",
 //	"daemon ready", and "loading workspaces (n/m)…" as each workspace finishes
@@ -54,7 +54,7 @@ import (
 //
 // bin/realtest.sh does, and only when it is told to. Stopping the daemon ends
 // every live session it holds, which the editor takeover says nothing about,
-// so it is a consent of its own: with AGENT_REPL_REALTEST_STOP_DAEMON=1 the
+// so it is a consent of its own: with ZETTEL_REALTEST_STOP_DAEMON=1 the
 // runner quits the editor, SIGTERMs the daemon and waits for it to go before
 // this test starts; without it the runner SKIPS realtest 3 and says why,
 // rather than running it into the refusal below. Either way this refusal is
@@ -256,7 +256,7 @@ func requireNoDaemonRunning(ctx context.Context, t *testing.T, when string) {
 		if time.Now().After(deadline) {
 			t.Fatalf("%d `%s` process(es) are still running %s (pids %v), and realtest 3 measures a startup with "+
 				"the daemon DOWN. This test does not stop the owner's daemon. Either let bin/realtest.sh do it "+
-				"with AGENT_REPL_REALTEST_STOP_DAEMON=1 (a consent of its own, because stopping the daemon ends "+
+				"with ZETTEL_REALTEST_STOP_DAEMON=1 (a consent of its own, because stopping the daemon ends "+
 				"every live session it holds), or stop it deliberately (SPC o C-d from the editor, or kill %v) and "+
 				"run realtest 3 on its own (docs/REALTEST-PLAN.md, startup item 3).",
 				len(pids), daemonPattern, when, pids, pids)

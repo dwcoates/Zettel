@@ -1,7 +1,7 @@
 // detachedbash_e2e_test.go — SPEC.md §C "Detached bash" (#31-38): real bash
 // spools written by the fake SDK's `src/fake/scenarios/shell.ts`, tailed by
 // the REAL sidecar (never a test), surfacing as daemon FeedRow frames over
-// the real agentrepl.v1 wire.
+// the real zettel.v1 wire.
 //
 // Grounding for every prompt driven and every shape asserted here:
 //   - agent-shim/claude/shim/src/fake/scenarios/shell.ts — the mocked
@@ -49,14 +49,14 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/e2e/kit/stack"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/e2e/kit/stack"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 )
 
 // dbOpenRootFeed opens a workspace's root feed and answers its initial page
@@ -66,7 +66,7 @@ import (
 // settlement) rather than a single terminal row.
 func dbOpenRootFeed(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef) ([]*frontendv1.FeedRow, *harness.Stream[*frontendv1.FeedRow]) {
 	t.Helper()
-	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ws}))
+	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws}))
 	if err != nil {
 		t.Fatalf("OpenFeed: %v", err)
 	}
@@ -156,7 +156,7 @@ func dbAwaitShellHead(
 // its initial page plus a tailing watch. The caller closes the stream.
 func dbOpenShellBody(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef, head *frontendv1.FeedRow) ([]*frontendv1.FeedRow, *harness.Stream[*frontendv1.FeedRow]) {
 	t.Helper()
-	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&agentreplv1.OpenFeedRequest{
+	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{
 		Workspace: ws,
 		Feed:      head.GetId(),
 	}))
@@ -284,7 +284,7 @@ func dbAwaitSimpleToolCall(
 // fake writes its whole spool within a few scheduler ticks, so without the
 // gate the sidecar may read all three lines and the terminator in ONE poll and
 // the bubble is never observably live-with-output at all. With
-// AGENT_REPL_FAKE_DETACH_GATE set (fake/index.ts's DETACH_GATE_PATH_ENV) the
+// ZETTEL_FAKE_DETACH_GATE set (fake/index.ts's DETACH_GATE_PATH_ENV) the
 // run appends `line-1` and PARKS until this test creates the gate file, so the
 // body carrying `line-1` under a head that is still LIVE is guaranteed by
 // construction, and the rest of the spool and its settle can only follow the
@@ -345,7 +345,7 @@ func testBashDetachedStartAndComplete(t *testing.T) {
 // (agent-shim/claude/shim/src/fake/index.ts's DETACH_GATE_PATH_ENV): once set,
 // `bash-detach` appends its first spool line and parks until the named path
 // exists.
-const dbDetachGatePathEnv = "AGENT_REPL_FAKE_DETACH_GATE"
+const dbDetachGatePathEnv = "ZETTEL_FAKE_DETACH_GATE"
 
 // ===========================================================================
 // #32 — BashDetachExplicitPoll.

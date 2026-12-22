@@ -8,14 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/testrun/testenv"
+	"zettel/testrun/testenv"
 )
 
 // CRITIQUE 23 — the flags and their env vars, exercised on the REAL binary.
 //
 // AN EXPLICIT FLAG ALWAYS BEATS THE ENV, and a malformed window is a bootstrap
 // refusal rather than a silent default. Neither can be reached through
-// startSidecar: it passes --store-socket and AGENT_REPL_STORE_SOCKET naming ONE
+// startSidecar: it passes --store-socket and ZETTEL_STORE_SOCKET naming ONE
 // path, so neither spelling can be seen beating the other, and it treats a
 // failed start as a test error rather than as the contract. These subjects
 // launch the binary themselves.
@@ -101,7 +101,7 @@ func TestANegativeDurationEnvValueRefusesToStart(t *testing.T) {
 	args := append([]string{"--store-socket", fake.Socket}, sidecarFlags(t, tree, logPath)...)
 
 	// Act.
-	proc := launchSidecar(t, args, "AGENT_REPL_STALE_SHELL_SILENCE=-5s")
+	proc := launchSidecar(t, args, "ZETTEL_STALE_SHELL_SILENCE=-5s")
 	exit := proc.AwaitExit(ctx)
 
 	// Assert.
@@ -113,7 +113,7 @@ func TestANegativeDurationEnvValueRefusesToStart(t *testing.T) {
 		t.Fatalf("stderr carried %d bootstrap records, wanted exactly one:\n%s", len(records), proc.Stderr())
 	}
 	detail, _ := records[0].Context["error"].(string)
-	if !strings.Contains(detail, "AGENT_REPL_STALE_SHELL_SILENCE") {
+	if !strings.Contains(detail, "ZETTEL_STALE_SHELL_SILENCE") {
 		t.Errorf("the bootstrap record blames %q rather than the env var the value came from", detail)
 	}
 }
@@ -134,7 +134,7 @@ func TestTheStoreSocketFlagBeatsItsEnvVar(t *testing.T) {
 
 	// Act: the FLAG's store answering an rpc is the signal — no duration is
 	// waited on, and the other store is asked only after that has happened.
-	launchSidecar(t, args, "AGENT_REPL_STORE_SOCKET="+envStore.Socket)
+	launchSidecar(t, args, "ZETTEL_STORE_SOCKET="+envStore.Socket)
 	select {
 	case <-flagStore.callC:
 	case <-ctx.Done():
@@ -143,7 +143,7 @@ func TestTheStoreSocketFlagBeatsItsEnvVar(t *testing.T) {
 
 	// Assert.
 	if n := envStore.CallCount(); n != 0 {
-		t.Errorf("the store named by $AGENT_REPL_STORE_SOCKET received %d call(s); an explicit flag beats the env", n)
+		t.Errorf("the store named by $ZETTEL_STORE_SOCKET received %d call(s); an explicit flag beats the env", n)
 	}
 }
 
@@ -159,7 +159,7 @@ func TestTheStoreSocketEnvVarIsUsedWhenNoFlagIsPassed(t *testing.T) {
 	logPath := filepath.Join(t.TempDir(), "sidecar.log")
 
 	// Act.
-	launchSidecar(t, sidecarFlags(t, tree, logPath), "AGENT_REPL_STORE_SOCKET="+envStore.Socket)
+	launchSidecar(t, sidecarFlags(t, tree, logPath), "ZETTEL_STORE_SOCKET="+envStore.Socket)
 
 	// Assert: the store the env named is the one that was called.
 	select {
@@ -168,7 +168,7 @@ func TestTheStoreSocketEnvVarIsUsedWhenNoFlagIsPassed(t *testing.T) {
 			t.Errorf("the first rpc was %q, wanted GetSidecarCursors", got)
 		}
 	case <-ctx.Done():
-		t.Fatalf("the store named by $AGENT_REPL_STORE_SOCKET was never called")
+		t.Fatalf("the store named by $ZETTEL_STORE_SOCKET was never called")
 	}
 }
 
@@ -205,7 +205,7 @@ func TestALaunchedSidecarReportsItsBuildIntoItsOwnRunDirectory(t *testing.T) {
 
 	// Act: the store's first rpc comes after the report, which is written
 	// before the discovery loop starts.
-	proc := launchSidecar(t, sidecarFlags(t, tree, logPath), "AGENT_REPL_STORE_SOCKET="+store.Socket)
+	proc := launchSidecar(t, sidecarFlags(t, tree, logPath), "ZETTEL_STORE_SOCKET="+store.Socket)
 	select {
 	case <-store.callC:
 	case <-ctx.Done():

@@ -395,7 +395,7 @@ const file_login_v1_endpoint_send_input_proto_rawDesc = "" +
 	"\rno_login_open\x18\x02 \x01(\v2\x1e.login.v1.SendInputNoLoginOpenH\x00R\vnoLoginOpenB\b\n" +
 	"\x06result\"\x12\n" +
 	"\x10SendInputSuccess\"\x16\n" +
-	"\x14SendInputNoLoginOpenB\"Z agentrepl/proto/login/v1;loginv1b\x06proto3"
+	"\x14SendInputNoLoginOpenB\x1fZ\x1dzettel/proto/login/v1;loginv1b\x06proto3"
 
 var (
 	file_login_v1_endpoint_send_input_proto_rawDescOnce sync.Once

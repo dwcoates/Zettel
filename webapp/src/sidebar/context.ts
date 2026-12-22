@@ -196,7 +196,7 @@ export interface SidebarContext extends Omit<RailContext, "view"> {
 
 /**
  * The key a space's fold is identified by on this page: the space's LEAD, the
- * workspace the fold request names (agentrepl.v1.SidebarViewFoldSection.space),
+ * workspace the fold request names (zettel.v1.SidebarViewFoldSection.space),
  * for every kind of space alike.
  */
 export function spaceFoldKey(leadId: string): string {

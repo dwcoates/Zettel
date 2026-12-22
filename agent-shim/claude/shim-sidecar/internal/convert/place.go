@@ -24,9 +24,9 @@ package convert
 // writes for a unit its call already placed moves nothing.
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // stampPlace states the conversation place of every entry one record produced.

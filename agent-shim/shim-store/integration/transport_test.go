@@ -7,17 +7,17 @@
 package integration
 
 import (
-	"agentrepl/shim-store/internal/testclose"
 	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
 	"testing"
+	"zettel/shim-store/internal/testclose"
 
 	connect "connectrpc.com/connect"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/proto/store/v1/storev1connect"
+	storev1 "zettel/proto/store/v1"
+	"zettel/proto/store/v1/storev1connect"
 )
 
 // TestBothHTTPVersionsServeTheSameStore.

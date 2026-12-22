@@ -9,10 +9,10 @@ import (
 	"strings"
 	"sync"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/outputtext"
-	"agent-repld/internal/persistentwifi"
-	"agent-repld/internal/restarttiming"
+	"zettel/internal/dlog"
+	"zettel/internal/outputtext"
+	"zettel/internal/persistentwifi"
+	"zettel/internal/restarttiming"
 )
 
 const opBuild = "daemon.deploy.build"
@@ -68,7 +68,7 @@ const LauncherTarget = "launcher"
 // its step, after its `proto` target regenerates the protobufs whenever their
 // sources changed since the last generation in this checkout.
 type ScriptBuilder struct {
-	// ModuleRoot is the agent-repl module root the daemon was deployed from.
+	// ModuleRoot is the Zettel module root the daemon was deployed from.
 	ModuleRoot string
 	// LogDir is where each build's whole output is archived.
 	LogDir string
@@ -268,7 +268,7 @@ func (s Staged) ShimMain() string {
 func (s Staged) WebappDist() string { return filepath.Join(s.Dir, "webapp", "dist") }
 
 // DaemonBin is the staged daemon binary.
-func (s Staged) DaemonBin() string { return filepath.Join(s.Dir, "daemon", "bin", "agent-repld") }
+func (s Staged) DaemonBin() string { return filepath.Join(s.Dir, "daemon", "bin", "zettel") }
 
 // WifiApp is the staged Wi-Fi helper app.
 func (s Staged) WifiApp() string {

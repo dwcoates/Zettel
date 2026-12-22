@@ -7,9 +7,9 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	rmv1 "agentrepl/proto/resourcemanager/v1"
+	rmv1 "zettel/proto/resourcemanager/v1"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 type standing struct {

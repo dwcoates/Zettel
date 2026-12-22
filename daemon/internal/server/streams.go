@@ -7,19 +7,19 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	"agentrepl/protohelpers/rosterwalk"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/protohelpers/rosterwalk"
 
-	"agent-repld/internal/deploy"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/pageheld"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/workspace"
+	"zettel/internal/deploy"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/pageheld"
+	"zettel/internal/publish"
+	"zettel/internal/restarttiming"
+	"zettel/internal/workspace"
 )
 
 // THE SUBSCRIPTION INVARIANT, served once here for every standing stream:
@@ -251,8 +251,8 @@ func refusalAddress(r refusal) string {
 // streams and rows, for Emacs and every webview alike.
 func (s *server) WatchWorkspaceRoster(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchWorkspaceRosterRequest],
-	out *connect.ServerStream[agentreplv1.WatchWorkspaceRosterResponse],
+	req *connect.Request[zettelv1.WatchWorkspaceRosterRequest],
+	out *connect.ServerStream[zettelv1.WatchWorkspaceRosterResponse],
 ) error {
 	return serveThenEnd(s, "WatchWorkspaceRoster", out, rosterEnding(), func() error {
 		return s.watchWorkspaceRoster(ctx, req.Msg, out)
@@ -261,9 +261,9 @@ func (s *server) WatchWorkspaceRoster(
 
 // rosterEnding is the roster stream's planned ending frame, the dedicated
 // rpc's and a page subscription's alike.
-func rosterEnding() *agentreplv1.WatchWorkspaceRosterResponse {
-	return &agentreplv1.WatchWorkspaceRosterResponse{
-		Push: &agentreplv1.WatchWorkspaceRosterResponse_Ending{Ending: &agentreplv1.DaemonStreamEnding{}},
+func rosterEnding() *zettelv1.WatchWorkspaceRosterResponse {
+	return &zettelv1.WatchWorkspaceRosterResponse{
+		Push: &zettelv1.WatchWorkspaceRosterResponse_Ending{Ending: &zettelv1.DaemonStreamEnding{}},
 	}
 }
 
@@ -282,14 +282,14 @@ func rosterEnding() *agentreplv1.WatchWorkspaceRosterResponse {
 // sent, never against the topic's previous value.
 func (s *server) watchWorkspaceRoster(
 	ctx context.Context,
-	_ *agentreplv1.WatchWorkspaceRosterRequest,
-	out streamSink[agentreplv1.WatchWorkspaceRosterResponse],
+	_ *zettelv1.WatchWorkspaceRosterRequest,
+	out streamSink[zettelv1.WatchWorkspaceRosterResponse],
 ) error {
 	sent := &rosterStreams{}
 	return serveTopic(s, ctx, "WatchWorkspaceRoster", s.log, s.deps.Sidebar.Topic(), out,
-		func(push *frontendRoster) *agentreplv1.WatchWorkspaceRosterResponse {
-			return &agentreplv1.WatchWorkspaceRosterResponse{
-				Push: &agentreplv1.WatchWorkspaceRosterResponse_Streams{Streams: sent.unsent(push)},
+		func(push *frontendRoster) *zettelv1.WatchWorkspaceRosterResponse {
+			return &zettelv1.WatchWorkspaceRosterResponse{
+				Push: &zettelv1.WatchWorkspaceRosterResponse_Streams{Streams: sent.unsent(push)},
 			}
 		})
 }
@@ -368,8 +368,8 @@ func (r *rosterStreams) unsent(push *frontendv1.RosterPush) *frontendv1.RosterPu
 // WatchFooter serves one workspace's footer view.
 func (s *server) WatchFooter(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchFooterRequest],
-	out *connect.ServerStream[agentreplv1.WatchFooterResponse],
+	req *connect.Request[zettelv1.WatchFooterRequest],
+	out *connect.ServerStream[zettelv1.WatchFooterResponse],
 ) error {
 	return s.watchFooter(ctx, req.Msg, out)
 }
@@ -377,8 +377,8 @@ func (s *server) WatchFooter(
 // watchFooter is the body, written to whatever sink carries it.
 func (s *server) watchFooter(
 	ctx context.Context,
-	msg *agentreplv1.WatchFooterRequest,
-	out streamSink[agentreplv1.WatchFooterResponse],
+	msg *zettelv1.WatchFooterRequest,
+	out streamSink[zettelv1.WatchFooterResponse],
 ) error {
 	const rpc = "WatchFooter"
 	if err := validateWorkspaceRef("workspace", msg.GetWorkspace()); err != nil {
@@ -392,16 +392,16 @@ func (s *server) watchFooter(
 		return refuseStream(s.log, rpc, *r)
 	}
 	return serveTopic(s, ctx, rpc, subject.Log, s.deps.Footer.Topic(subject.Record.ID), out,
-		func(view *frontendFooter) *agentreplv1.WatchFooterResponse {
-			return &agentreplv1.WatchFooterResponse{Footer: view}
+		func(view *frontendFooter) *zettelv1.WatchFooterResponse {
+			return &zettelv1.WatchFooterResponse{Footer: view}
 		})
 }
 
 // WatchTopbar serves one workspace's topbar view.
 func (s *server) WatchTopbar(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchTopbarRequest],
-	out *connect.ServerStream[agentreplv1.WatchTopbarResponse],
+	req *connect.Request[zettelv1.WatchTopbarRequest],
+	out *connect.ServerStream[zettelv1.WatchTopbarResponse],
 ) error {
 	return s.watchTopbar(ctx, req.Msg, out)
 }
@@ -409,8 +409,8 @@ func (s *server) WatchTopbar(
 // watchTopbar is the body, written to whatever sink carries it.
 func (s *server) watchTopbar(
 	ctx context.Context,
-	msg *agentreplv1.WatchTopbarRequest,
-	out streamSink[agentreplv1.WatchTopbarResponse],
+	msg *zettelv1.WatchTopbarRequest,
+	out streamSink[zettelv1.WatchTopbarResponse],
 ) error {
 	const rpc = "WatchTopbar"
 	if err := validateWorkspaceRef("workspace", msg.GetWorkspace()); err != nil {
@@ -424,8 +424,8 @@ func (s *server) watchTopbar(
 		return refuseStream(s.log, rpc, *r)
 	}
 	return serveTopic(s, ctx, rpc, subject.Log, s.deps.Topbar.Topic(subject.Record.ID), out,
-		func(view *frontendTopbar) *agentreplv1.WatchTopbarResponse {
-			return &agentreplv1.WatchTopbarResponse{Topbar: view}
+		func(view *frontendTopbar) *zettelv1.WatchTopbarResponse {
+			return &zettelv1.WatchTopbarResponse{Topbar: view}
 		})
 }
 
@@ -433,8 +433,8 @@ func (s *server) watchTopbar(
 // the transfer notice, the reload request and the editor link relay.
 func (s *server) WatchHostWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchHostWorkspaceRequest],
-	out *connect.ServerStream[agentreplv1.WatchHostWorkspaceResponse],
+	req *connect.Request[zettelv1.WatchHostWorkspaceRequest],
+	out *connect.ServerStream[zettelv1.WatchHostWorkspaceResponse],
 ) error {
 	const rpc = "WatchHostWorkspace"
 	if err := validateWorkspaceRef("workspace", req.Msg.GetWorkspace()); err != nil {
@@ -465,8 +465,8 @@ func (s *server) WatchHostWorkspace(
 	if err := s.serveHost(ctx, rpc, subject.Log, subject.Record.ID, out); err != nil {
 		return err
 	}
-	endStandingStream(s, rpc, subject.Log, out, &agentreplv1.WatchHostWorkspaceResponse{
-		Push: &agentreplv1.WatchHostWorkspaceResponse_Ending{Ending: &agentreplv1.DaemonStreamEnding{}},
+	endStandingStream(s, rpc, subject.Log, out, &zettelv1.WatchHostWorkspaceResponse{
+		Push: &zettelv1.WatchHostWorkspaceResponse_Ending{Ending: &zettelv1.DaemonStreamEnding{}},
 	})
 	return nil
 }
@@ -481,7 +481,7 @@ func (s *server) serveHost(
 	rpc string,
 	log dlog.Logger,
 	ws ids.WorkspaceID,
-	out streamSink[agentreplv1.WatchHostWorkspaceResponse],
+	out streamSink[zettelv1.WatchHostWorkspaceResponse],
 ) error {
 	subscriptionClosed := logsite.Msg("the standing stream's subscription closed")
 	streamCtx, cancel := s.streamContext(ctx)
@@ -513,7 +513,7 @@ func (s *server) serveHost(
 	log.Debug(rpc, "accepted a standing stream", nil)
 
 	for {
-		var push *agentreplv1.WatchHostWorkspaceResponse
+		var push *zettelv1.WatchHostWorkspaceResponse
 		var ack func()
 		select {
 		case <-streamCtx.Done():
@@ -529,8 +529,8 @@ func (s *server) serveHost(
 				ackState()
 				continue
 			}
-			push, ack = &agentreplv1.WatchHostWorkspaceResponse{
-				Push: &agentreplv1.WatchHostWorkspaceResponse_Host{Host: view},
+			push, ack = &zettelv1.WatchHostWorkspaceResponse{
+				Push: &zettelv1.WatchHostWorkspaceResponse_Host{Host: view},
 			}, ackState
 		case notice, ok := <-notices:
 			if !ok {
@@ -559,24 +559,24 @@ func (s *server) serveHost(
 				log.Log(dlog.LevelDebug, rpc, subscriptionClosed, nil)
 				return nil
 			}
-			push, ack = &agentreplv1.WatchHostWorkspaceResponse{
-				Push: &agentreplv1.WatchHostWorkspaceResponse_Selection{Selection: hostSelectionOf(sel)},
+			push, ack = &zettelv1.WatchHostWorkspaceResponse{
+				Push: &zettelv1.WatchHostWorkspaceResponse_Selection{Selection: hostSelectionOf(sel)},
 			}, ackSelection
 		case record, ok := <-mentions:
 			if !ok {
 				log.Log(dlog.LevelDebug, rpc, subscriptionClosed, nil)
 				return nil
 			}
-			push, ack = &agentreplv1.WatchHostWorkspaceResponse{
-				Push: &agentreplv1.WatchHostWorkspaceResponse_Mentions{Mentions: record},
+			push, ack = &zettelv1.WatchHostWorkspaceResponse{
+				Push: &zettelv1.WatchHostWorkspaceResponse_Mentions{Mentions: record},
 			}, ackMentions
 		case record, ok := <-chosen:
 			if !ok {
 				log.Log(dlog.LevelDebug, rpc, subscriptionClosed, nil)
 				return nil
 			}
-			push, ack = &agentreplv1.WatchHostWorkspaceResponse{
-				Push: &agentreplv1.WatchHostWorkspaceResponse_ComposerSelections{ComposerSelections: record},
+			push, ack = &zettelv1.WatchHostWorkspaceResponse{
+				Push: &zettelv1.WatchHostWorkspaceResponse_ComposerSelections{ComposerSelections: record},
 			}, ackChosen
 		case roster, ok := <-rosters:
 			if !ok {
@@ -590,8 +590,8 @@ func (s *server) serveHost(
 			}
 			log.Debug(rpc, "sent a changed set of workspace mention targets",
 				dlog.Context{"targets": len(set.GetTargets())})
-			push, ack = &agentreplv1.WatchHostWorkspaceResponse{
-				Push: &agentreplv1.WatchHostWorkspaceResponse_MentionTargets{MentionTargets: set},
+			push, ack = &zettelv1.WatchHostWorkspaceResponse{
+				Push: &zettelv1.WatchHostWorkspaceResponse_MentionTargets{MentionTargets: set},
 			}, ackRoster
 		}
 		if err := out.Send(push); err != nil {
@@ -608,8 +608,8 @@ func (s *server) serveHost(
 // page adopts through AdoptWebWorkspace rather than through this stream.
 func (s *server) WatchWebWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchWebWorkspaceRequest],
-	out *connect.ServerStream[agentreplv1.WatchWebWorkspaceResponse],
+	req *connect.Request[zettelv1.WatchWebWorkspaceRequest],
+	out *connect.ServerStream[zettelv1.WatchWebWorkspaceResponse],
 ) error {
 	return s.watchWebWorkspace(ctx, req.Msg, out)
 }
@@ -617,8 +617,8 @@ func (s *server) WatchWebWorkspace(
 // watchWebWorkspace is the body, written to whatever sink carries it.
 func (s *server) watchWebWorkspace(
 	ctx context.Context,
-	msg *agentreplv1.WatchWebWorkspaceRequest,
-	out streamSink[agentreplv1.WatchWebWorkspaceResponse],
+	msg *zettelv1.WatchWebWorkspaceRequest,
+	out streamSink[zettelv1.WatchWebWorkspaceResponse],
 ) error {
 	const rpc = "WatchWebWorkspace"
 	if err := validateWatchWebWorkspaceRequest(msg); err != nil {
@@ -666,7 +666,7 @@ func (s *server) serveWeb(
 	rpc string,
 	log dlog.Logger,
 	ws ids.WorkspaceID,
-	out streamSink[agentreplv1.WatchWebWorkspaceResponse],
+	out streamSink[zettelv1.WatchWebWorkspaceResponse],
 ) error {
 	subscriptionClosed := logsite.Msg("the standing stream's subscription closed")
 	clientGone := logsite.Msg("the standing stream's client went away")
@@ -691,7 +691,7 @@ func (s *server) serveWeb(
 	}
 
 	for {
-		var push *agentreplv1.WatchWebWorkspaceResponse
+		var push *zettelv1.WatchWebWorkspaceResponse
 		var ack func()
 		select {
 		case <-streamCtx.Done():
@@ -707,8 +707,8 @@ func (s *server) serveWeb(
 				ackState()
 				continue
 			}
-			push, ack = &agentreplv1.WatchWebWorkspaceResponse{
-				Push: &agentreplv1.WatchWebWorkspaceResponse_SessionIdentity{
+			push, ack = &zettelv1.WatchWebWorkspaceResponse{
+				Push: &zettelv1.WatchWebWorkspaceResponse_SessionIdentity{
 					SessionIdentity: identity,
 				},
 			}, ackState
@@ -750,8 +750,8 @@ func (s *server) serveWeb(
 // the stand-down announcement are drawn by both.
 func (s *server) WatchDaemon(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchDaemonRequest],
-	out *connect.ServerStream[agentreplv1.WatchDaemonResponse],
+	req *connect.Request[zettelv1.WatchDaemonRequest],
+	out *connect.ServerStream[zettelv1.WatchDaemonResponse],
 ) error {
 	return serveThenEnd(s, "WatchDaemon", out, daemonEnding(), func() error {
 		return s.watchDaemon(ctx, req.Msg, out)
@@ -760,9 +760,9 @@ func (s *server) WatchDaemon(
 
 // daemonEnding is the daemon stream's planned ending frame, the dedicated
 // rpc's and a page subscription's alike.
-func daemonEnding() *agentreplv1.WatchDaemonResponse {
-	return &agentreplv1.WatchDaemonResponse{
-		Push: &agentreplv1.WatchDaemonResponse_Ending{Ending: &agentreplv1.DaemonStreamEnding{}},
+func daemonEnding() *zettelv1.WatchDaemonResponse {
+	return &zettelv1.WatchDaemonResponse{
+		Push: &zettelv1.WatchDaemonResponse_Ending{Ending: &zettelv1.DaemonStreamEnding{}},
 	}
 }
 
@@ -775,8 +775,8 @@ func daemonEnding() *agentreplv1.WatchDaemonResponse {
 // hangs off the STATE topic's shutdown push alone; an event never satisfies it.
 func (s *server) watchDaemon(
 	ctx context.Context,
-	msg *agentreplv1.WatchDaemonRequest,
-	out streamSink[agentreplv1.WatchDaemonResponse],
+	msg *zettelv1.WatchDaemonRequest,
+	out streamSink[zettelv1.WatchDaemonResponse],
 ) error {
 	subscriptionClosed := logsite.Msg("the standing stream's subscription closed")
 	if err := validateWatchDaemonRequest(msg); err != nil {
@@ -794,13 +794,13 @@ func (s *server) watchDaemon(
 	// THE STANDING LOUD FAULTS ARE AN EMACS STREAM'S ALONE: a webview draws
 	// them on the topbar and footer views it already holds. A nil channel is
 	// never ready, so a webview's select never takes that case.
-	var faults <-chan *agentreplv1.DaemonFaultsStanding
+	var faults <-chan *zettelv1.DaemonFaultsStanding
 	// THE PERSISTENT-WIFI STANDING IS AN EMACS STREAM'S ALONE too, for the
 	// same reason: a webview draws it as its topbar's chip.
-	var wifi <-chan *agentreplv1.PersistentWifiState
+	var wifi <-chan *zettelv1.PersistentWifiState
 	// THE NEWS DIGEST STANDING IS A WEBVIEW STREAM'S ALONE: only a webview
 	// draws the overlay, so an Emacs stream's select never takes that case.
-	var digest <-chan *agentreplv1.NewsDigestStanding
+	var digest <-chan *zettelv1.NewsDigestStanding
 	if msg.GetWebview() != nil {
 		digest, ackDigest = s.deps.NewsDigest.Topic().SubscribeStream(streamCtx)
 	}
@@ -838,7 +838,7 @@ func (s *server) watchDaemon(
 	// or for the stream to be gone, never for a client that has stopped
 	// listening.
 	defer s.removeDaemonWatcher(w)
-	var verdict *agentreplv1.WatchDaemonResponse
+	var verdict *zettelv1.WatchDaemonResponse
 	if w.emacs {
 		// THE ELISP IS DECIDED AS THE STREAM CONNECTS, after the stream is
 		// registered: a deploy that changed the checkout before the
@@ -852,8 +852,8 @@ func (s *server) watchDaemon(
 		if decided.Stale {
 			return s.reloadOnly(ctx, w.id, reported, decided, out)
 		}
-		verdict = &agentreplv1.WatchDaemonResponse{Push: &agentreplv1.WatchDaemonResponse_ElispCurrent{
-			ElispCurrent: &agentreplv1.DaemonElispCurrent{Build: decided.Fresh},
+		verdict = &zettelv1.WatchDaemonResponse{Push: &zettelv1.WatchDaemonResponse_ElispCurrent{
+			ElispCurrent: &zettelv1.DaemonElispCurrent{Build: decided.Fresh},
 		}}
 		// AN EMACS ATTACHING CAN CARRY A WEB VIEW HOST'S RELOAD that no
 		// stream stood to take before it (deploy/webhost.go): the push waits
@@ -876,7 +876,7 @@ func (s *server) watchDaemon(
 	}
 
 	for {
-		var push *agentreplv1.WatchDaemonResponse
+		var push *zettelv1.WatchDaemonResponse
 		var fromState bool
 		ack := func() {}
 		select {
@@ -909,9 +909,9 @@ func (s *server) watchDaemon(
 			push, fromState, ack = addressed.push, false, addressed.sent
 		case standing, ok := <-faults:
 			wrapped, ended := standingPush(s.log, standing, ok, "fault set",
-				func(v *agentreplv1.DaemonFaultsStanding) *agentreplv1.WatchDaemonResponse {
-					return &agentreplv1.WatchDaemonResponse{
-						Push: &agentreplv1.WatchDaemonResponse_FaultsStanding{FaultsStanding: v},
+				func(v *zettelv1.DaemonFaultsStanding) *zettelv1.WatchDaemonResponse {
+					return &zettelv1.WatchDaemonResponse{
+						Push: &zettelv1.WatchDaemonResponse_FaultsStanding{FaultsStanding: v},
 					}
 				})
 			if ended {
@@ -924,9 +924,9 @@ func (s *server) watchDaemon(
 			push, fromState, ack = wrapped, false, ackFault
 		case standing, ok := <-wifi:
 			wrapped, ended := standingPush(s.log, standing, ok, "persistent-wifi standing",
-				func(v *agentreplv1.PersistentWifiState) *agentreplv1.WatchDaemonResponse {
-					return &agentreplv1.WatchDaemonResponse{
-						Push: &agentreplv1.WatchDaemonResponse_PersistentWifi{PersistentWifi: v},
+				func(v *zettelv1.PersistentWifiState) *zettelv1.WatchDaemonResponse {
+					return &zettelv1.WatchDaemonResponse{
+						Push: &zettelv1.WatchDaemonResponse_PersistentWifi{PersistentWifi: v},
 					}
 				})
 			if ended {
@@ -939,9 +939,9 @@ func (s *server) watchDaemon(
 			push, fromState, ack = wrapped, false, ackWifi
 		case standing, ok := <-digest:
 			wrapped, ended := standingPush(s.log, standing, ok, "news digest standing",
-				func(v *agentreplv1.NewsDigestStanding) *agentreplv1.WatchDaemonResponse {
-					return &agentreplv1.WatchDaemonResponse{
-						Push: &agentreplv1.WatchDaemonResponse_NewsDigest{NewsDigest: v},
+				func(v *zettelv1.NewsDigestStanding) *zettelv1.WatchDaemonResponse {
+					return &zettelv1.WatchDaemonResponse{
+						Push: &zettelv1.WatchDaemonResponse_NewsDigest{NewsDigest: v},
 					}
 				})
 			if ended {
@@ -980,7 +980,7 @@ func (s *server) reloadOnly(
 	ctx context.Context,
 	stream, running string,
 	verdict deploy.ElispVerdict,
-	out streamSink[agentreplv1.WatchDaemonResponse],
+	out streamSink[zettelv1.WatchDaemonResponse],
 ) error {
 	s.acceptStream(ctx, "WatchDaemon")
 	push := reloadElispPush(verdict.ModuleRoot, verdict.Fresh)
@@ -1005,7 +1005,7 @@ func (s *server) reloadOnly(
 func standingPush[T interface {
 	comparable
 	proto.Message
-}](log dlog.Logger, v T, ok bool, what string, wrap func(T) *agentreplv1.WatchDaemonResponse) (*agentreplv1.WatchDaemonResponse, bool) {
+}](log dlog.Logger, v T, ok bool, what string, wrap func(T) *zettelv1.WatchDaemonResponse) (*zettelv1.WatchDaemonResponse, bool) {
 	var empty T
 	switch {
 	case !ok:
@@ -1022,9 +1022,9 @@ func standingPush[T interface {
 // WatchDaemon stream, keyed on the op_id it carries. It rides the event topic,
 // never the state topic, so it is not replayed to a late subscriber in place of
 // the standing drain banner.
-func (s *server) MutationProgress(progress *agentreplv1.WorkspaceMutationProgress) {
-	s.daemonEventTopic.Publish(&agentreplv1.WatchDaemonResponse{
-		Push: &agentreplv1.WatchDaemonResponse_MutationProgress{MutationProgress: progress},
+func (s *server) MutationProgress(progress *zettelv1.WorkspaceMutationProgress) {
+	s.daemonEventTopic.Publish(&zettelv1.WatchDaemonResponse{
+		Push: &zettelv1.WatchDaemonResponse_MutationProgress{MutationProgress: progress},
 	})
 }
 
@@ -1130,17 +1130,17 @@ func (s *server) holdEditorHost(page pageheld.Page, delta int) {
 // record precede the stream's end. Idempotent.
 func (s *server) ReportPageUnloading(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReportPageUnloadingRequest],
-) (*connect.Response[agentreplv1.ReportPageUnloadingResponse], error) {
+	req *connect.Request[zettelv1.ReportPageUnloadingRequest],
+) (*connect.Response[zettelv1.ReportPageUnloadingResponse], error) {
 	const rpc = "ReportPageUnloading"
-	resp := &agentreplv1.ReportPageUnloadingResponse{}
+	resp := &zettelv1.ReportPageUnloadingResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
 	}
 	s.awaitPage(subject.Record.ID, subject.Log, logsite.Msg("Emacs is unloading the workspace's page; its web hop is awaited until a page connects again"))
-	resp.Result = &agentreplv1.ReportPageUnloadingResponse_Success{
-		Success: &agentreplv1.ReportPageUnloadingSuccess{},
+	resp.Result = &zettelv1.ReportPageUnloadingResponse_Success{
+		Success: &zettelv1.ReportPageUnloadingSuccess{},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -1149,13 +1149,13 @@ func (s *server) ReportPageUnloading(
 // UnnamedEditor when the request names none: an editor of a build before
 // requests named it (validateEditorInstance refused a set one with no id).
 // Every request that scopes held-page state builds its page here.
-func editorPage(editor *agentreplv1.EditorInstance, ws ids.WorkspaceID) pageheld.Page {
+func editorPage(editor *zettelv1.EditorInstance, ws ids.WorkspaceID) pageheld.Page {
 	return pageheld.Page{Editor: pageheld.Editor(editor.GetValue()), Workspace: ws}
 }
 
 // pageProcess answers the page view's process a report names, NoProcess when
 // it names none (validateReportPageStateRequest refused a zero pid).
-func pageProcess(p *agentreplv1.PageWebProcess) pageheld.Process {
+func pageProcess(p *zettelv1.PageWebProcess) pageheld.Process {
 	if p == nil {
 		return pageheld.NoProcess
 	}
@@ -1178,13 +1178,13 @@ func pageProcessContext(ctx dlog.Context, process pageheld.Process) dlog.Context
 // standing sets nothing (applyPageReport).
 func (s *server) ReportPageState(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReportPageStateRequest],
-) (*connect.Response[agentreplv1.ReportPageStateResponse], error) {
+	req *connect.Request[zettelv1.ReportPageStateRequest],
+) (*connect.Response[zettelv1.ReportPageStateResponse], error) {
 	const rpc = "ReportPageState"
 	if err := validateReportPageStateRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.ReportPageStateResponse{}
+	resp := &zettelv1.ReportPageStateResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -1193,7 +1193,7 @@ func (s *server) ReportPageState(
 	var apply, applied func()
 	var arm string
 	switch report := req.Msg.GetReport().(type) {
-	case *agentreplv1.ReportPageStateRequest_Loaded:
+	case *zettelv1.ReportPageStateRequest_Loaded:
 		reason := pageLoadReason(report.Loaded.GetReason())
 		process := pageProcess(report.Loaded.WebProcess)
 		arm = "loaded"
@@ -1201,14 +1201,14 @@ func (s *server) ReportPageState(
 		applied = func() {
 			subject.Log.Info(opPageState, "Emacs loaded the workspace's page", pageProcessContext(dlog.Context{"report": arm, "reason": string(reason)}, process))
 		}
-	case *agentreplv1.ReportPageStateRequest_Unloaded:
+	case *zettelv1.ReportPageStateRequest_Unloaded:
 		reason := pageUnloadReason(report.Unloaded.GetReason())
 		arm = "unloaded"
 		apply = func() { s.deps.HeldPages.Unloaded(page, reason) }
 		applied = func() {
 			subject.Log.Info(opPageState, "Emacs dropped the workspace's page", dlog.Context{"report": arm, "reason": string(reason)})
 		}
-	case *agentreplv1.ReportPageStateRequest_Held:
+	case *zettelv1.ReportPageStateRequest_Held:
 		reason := pageLoadReason(report.Held.GetReason())
 		process := pageProcess(report.Held.WebProcess)
 		arm = "held"
@@ -1216,7 +1216,7 @@ func (s *server) ReportPageState(
 		applied = func() {
 			subject.Log.Debug(opPageState, "Emacs restated that it holds the workspace's page", pageProcessContext(dlog.Context{"report": arm, "reason": string(reason)}, process))
 		}
-	case *agentreplv1.ReportPageStateRequest_NotHeld:
+	case *zettelv1.ReportPageStateRequest_NotHeld:
 		arm = "not_held"
 		apply = func() { s.deps.HeldPages.Forget(page) }
 		applied = func() {
@@ -1233,7 +1233,7 @@ func (s *server) ReportPageState(
 		subject.Log.Info(opPageState, "a page report found no host stream of its editor of the workspace standing, so it set nothing; Emacs restates the page on its next host subscribe",
 			dlog.Context{"report": arm, "editor": string(page.Editor)})
 	}
-	resp.Result = &agentreplv1.ReportPageStateResponse_Success{Success: &agentreplv1.ReportPageStateSuccess{}}
+	resp.Result = &zettelv1.ReportPageStateResponse_Success{Success: &zettelv1.ReportPageStateSuccess{}}
 	return connect.NewResponse(resp), nil
 }
 
@@ -1262,19 +1262,19 @@ func (s *server) applyPageReport(page pageheld.Page, apply func()) bool {
 const opPageState = "daemon.server.page_state"
 
 // pageLoadReason reads a validated load reason's arm.
-func pageLoadReason(r *agentreplv1.ReportPageStateLoadReason) pageheld.LoadReason {
+func pageLoadReason(r *zettelv1.ReportPageStateLoadReason) pageheld.LoadReason {
 	switch arm := r.GetReason().(type) {
-	case *agentreplv1.ReportPageStateLoadReason_Shown:
+	case *zettelv1.ReportPageStateLoadReason_Shown:
 		return pageheld.LoadShown
-	case *agentreplv1.ReportPageStateLoadReason_Allocated:
+	case *zettelv1.ReportPageStateLoadReason_Allocated:
 		return pageheld.LoadAllocated
-	case *agentreplv1.ReportPageStateLoadReason_Slot:
+	case *zettelv1.ReportPageStateLoadReason_Slot:
 		return pageheld.LoadSlot
-	case *agentreplv1.ReportPageStateLoadReason_LoadRequested:
+	case *zettelv1.ReportPageStateLoadReason_LoadRequested:
 		return pageheld.LoadRequested
-	case *agentreplv1.ReportPageStateLoadReason_Ungated:
+	case *zettelv1.ReportPageStateLoadReason_Ungated:
 		return pageheld.LoadUngated
-	case *agentreplv1.ReportPageStateLoadReason_HeldBeforeReasons:
+	case *zettelv1.ReportPageStateLoadReason_HeldBeforeReasons:
 		return pageheld.LoadHeldBeforeReasons
 	case nil:
 		// AN ARM THIS DAEMON'S CONTRACT DOES NOT NAME: an editor on another
@@ -1286,13 +1286,13 @@ func pageLoadReason(r *agentreplv1.ReportPageStateLoadReason) pageheld.LoadReaso
 }
 
 // pageUnloadReason reads a validated unload reason's arm.
-func pageUnloadReason(r *agentreplv1.ReportPageStateUnloadReason) pageheld.UnloadReason {
+func pageUnloadReason(r *zettelv1.ReportPageStateUnloadReason) pageheld.UnloadReason {
 	switch arm := r.GetReason().(type) {
-	case *agentreplv1.ReportPageStateUnloadReason_Deallocated:
+	case *zettelv1.ReportPageStateUnloadReason_Deallocated:
 		return pageheld.UnloadDeallocated
-	case *agentreplv1.ReportPageStateUnloadReason_Detached:
+	case *zettelv1.ReportPageStateUnloadReason_Detached:
 		return pageheld.UnloadDetached
-	case *agentreplv1.ReportPageStateUnloadReason_Released:
+	case *zettelv1.ReportPageStateUnloadReason_Released:
 		return pageheld.UnloadReleased
 	case nil:
 		// AN ARM THIS DAEMON'S CONTRACT DOES NOT NAME, as for a load: on the

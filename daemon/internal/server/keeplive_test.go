@@ -9,22 +9,22 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 func TestKeepLiveWorkspaceAnswersTheKeepersResponse(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.KeepLives.response = &agentreplv1.KeepLiveWorkspaceResponse{Result: &agentreplv1.KeepLiveWorkspaceResponse_Success{
-		Success: &agentreplv1.KeepLiveWorkspaceSuccess{Outcome: &agentreplv1.KeepLiveWorkspaceSuccess_Busy{Busy: &agentreplv1.KeepLiveWorkspaceBusy{}}},
+	h.KeepLives.response = &zettelv1.KeepLiveWorkspaceResponse{Result: &zettelv1.KeepLiveWorkspaceResponse_Success{
+		Success: &zettelv1.KeepLiveWorkspaceSuccess{Outcome: &zettelv1.KeepLiveWorkspaceSuccess_Busy{Busy: &zettelv1.KeepLiveWorkspaceBusy{}}},
 	}}
 
 	// Act.
 	resp, err := h.Client.KeepLiveWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.KeepLiveWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.KeepLiveWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil || resp.Msg.GetSuccess().GetBusy() == nil {
@@ -43,7 +43,7 @@ func TestKeepLiveWorkspaceRefusesAnUnknownWorkspace(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.KeepLiveWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.KeepLiveWorkspaceRequest{Workspace: unknown}))
+		connect.NewRequest(&zettelv1.KeepLiveWorkspaceRequest{Workspace: unknown}))
 
 	// Assert.
 	if err != nil || resp.Msg.GetError().GetUnknownWorkspace() == nil || len(h.KeepLives.asked) != 0 {
@@ -59,7 +59,7 @@ func TestKeepLiveWorkspaceAnswersCanceledWhenTheCallEndsFirst(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.KeepLiveWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.KeepLiveWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.KeepLiveWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if connect.CodeOf(err) != connect.CodeCanceled {

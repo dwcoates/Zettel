@@ -2,7 +2,7 @@
 
 The owner ruled (2026-11-25) that renaming a workspace is a total rename: its
 previous name becomes available for use again. Before this change,
-`agentrepl.v1.SetWorkspaceName` changed the name column alone. The branch and
+`zettel.v1.SetWorkspaceName` changed the name column alone. The branch and
 the worktree directory kept the names the workspace was created with, and
 because every registered workspace, closed ones included, holds both its name
 and its branch, a renamed workspace blocked its old name for good. The
@@ -59,10 +59,10 @@ Design mode: autonomous.
 
 - What changed:
   - The file's header now states the total rename.
-  - `agentrepl.v1.SetWorkspaceNameSuccess` gains `move`, a oneof of
+  - `zettel.v1.SetWorkspaceNameSuccess` gains `move`, a oneof of
     `moved` (ran before the answer), `owed` (runs at the workspace's next
     freeness) and `none` (nothing to move).
-  - `agentrepl.v1.SetWorkspaceNameError` gains `merging`,
+  - `zettel.v1.SetWorkspaceNameError` gains `merging`,
     `branch_published`, `branch_exists` and `directory_exists`.
 - Why: the owner's ruling that a rename frees the old name; a move the
   daemon defers needs the caller told it is owed, and the move has refusals
@@ -90,7 +90,7 @@ Design mode: autonomous.
 
 ### 2. A rename during its workspace's own move is refused `moving`
 
-- What changed: `agentrepl.v1.SetWorkspaceNameError` gains `moving`.
+- What changed: `zettel.v1.SetWorkspaceNameError` gains `moving`.
 - Why: once a move has stood the shim down, its steps (the worktree, the
   branch, the transcript folder) are under way toward one destination, and
   the store completes the move to the destination its row names. Letting a

@@ -31,7 +31,7 @@ import "store/v1/endpoint_watch_agent_session.proto";
 import "store/v1/endpoint_watch_bash_run.proto";
 import "store/v1/endpoint_write_batch.proto";
 
-option go_package = "agentrepl/proto/store/v1;storev1";
+option go_package = "zettel/proto/store/v1;storev1";
 
 service ShimStore {
   // ---- Reads: what the shim recovers and serves from durable state ----

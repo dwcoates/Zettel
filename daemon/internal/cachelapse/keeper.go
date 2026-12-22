@@ -73,21 +73,21 @@ import (
 	"sync"
 	"time"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/bringup"
-	"agent-repld/internal/clock"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/drain"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycle"
-	"agent-repld/internal/netstate"
-	"agent-repld/internal/sessionwhy"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/internal/bringup"
+	"zettel/internal/clock"
+	"zettel/internal/dlog"
+	"zettel/internal/drain"
+	"zettel/internal/ids"
+	"zettel/internal/lifecycle"
+	"zettel/internal/netstate"
+	"zettel/internal/sessionwhy"
+	"zettel/internal/shimclient"
+	"zettel/internal/wsm"
 )
 
 // The operations this package records under.
@@ -187,7 +187,7 @@ type StandDowns interface {
 type Deps struct {
 	DB DB
 	// Why mirrors each session's stand-down owner and armed idle park, for
-	// the sessions-up gauge (agentrepl_sessions_up). It only measures: nil
+	// the sessions-up gauge (zettel_sessions_up). It only measures: nil
 	// mirrors nothing.
 	Why *sessionwhy.Table
 	// Shim answers the cadence of the shim serving WS, false when this daemon
@@ -334,7 +334,7 @@ type edge struct {
 	// (edgeNetworkRestored).
 	outage netstate.Outage
 	// keepLive answers a keep-live call (edgeKeepLive).
-	keepLive chan<- *agentreplv1.KeepLiveWorkspaceResponse
+	keepLive chan<- *zettelv1.KeepLiveWorkspaceResponse
 	// run and stoodDown are a keep-live run and how its stand-down settled
 	// (edgeKeepLiveStoodDown).
 	run       *keepLiveRun

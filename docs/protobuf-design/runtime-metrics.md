@@ -22,7 +22,7 @@ recorded here with their reasoning.
 - Frontend component: none. Nothing here is drawn; the webapp and Emacs only
   report. figma→idl does not apply.
 - Systems: daemon (consumer), webapp and Emacs (producers over
-  `agentrepl.v1`), shim (producer over `shim.v1`).
+  `zettel.v1`), shim (producer over `shim.v1`).
 - Non-additive changes: none. Both changes are additions (a new rpc, a new
   stream arm); no existing field changes meaning.
 
@@ -66,7 +66,7 @@ owner's delegation.
 
 ## Landed changes
 
-### 1. `agentrepl.v1.AgentRepl.ReportLatencies`
+### 1. `zettel.v1.Zettel.ReportLatencies`
 
 - What: a unary rpc in the DIAGNOSTICS suite beside `ClientLog`, declared in
   `endpoint_report_latencies.proto`. A client sends a batch of finished
@@ -209,19 +209,19 @@ owner's delegation.
   when the workspace leaves the registry or its shim's counting run changes.
 - Decided under the owner's delegation; additive, so no consumer breaks.
 - Consequences: the daemon's `ShimKinds` table gains the kind (its vocabulary
-  test pins the buckets), and the daemon exposes `agentrepl_shim_heap_bytes`
+  test pins the buckets), and the daemon exposes `zettel_shim_heap_bytes`
   by workspace and kind (`used`, `total`, `external`).
 
 ### 8. Prompt echo rides the web stream as an event, keyed by turn
 
 - What:
-  - `agentrepl.v1.SubmitPromptRequest` gains `optional int64
+  - `zettel.v1.SubmitPromptRequest` gains `optional int64
     submitted_at_unix_ms`, which Emacs sets on a person's send and leaves
     unset on a retry.
-  - `agentrepl.v1.WatchWebWorkspaceResponse` gains the push arm
-    `prompt_echo = 4`, carrying `agentrepl.v1.WebWorkspacePromptEcho` (the
+  - `zettel.v1.WatchWebWorkspaceResponse` gains the push arm
+    `prompt_echo = 4`, carrying `zettel.v1.WebWorkspacePromptEcho` (the
     minted `conversation.v1.TurnId` and the submit instant).
-  - `agentrepl.v1.ReportedLatencyKind` gains `PROMPT_ECHO`, and
+  - `zettel.v1.ReportedLatencyKind` gains `PROMPT_ECHO`, and
     `prompt_echo` in `proto/vocab/latencies.json` is now `measured_by:
     webapp` with navigation buckets.
 - Why an event and not an element on the feed row (entry 3's proposal): the
@@ -244,8 +244,8 @@ owner's delegation.
 ### 9. Emacs reports its startup milestones in the latency batch
 
 - What:
-  - `agentrepl.v1.ReportLatenciesRequest` gains `repeated ReportedEditorStartup editor_startup = 2`.
-  - `agentrepl.v1.ReportedEditorStartup` carries a milestone (`EditorStartupMilestone`: init, daemon linked, first tab, all tabs), how the editor came to a daemon (a `oneof` of spawned and running), and the seconds since the editor process started.
+  - `zettel.v1.ReportLatenciesRequest` gains `repeated ReportedEditorStartup editor_startup = 2`.
+  - `zettel.v1.ReportedEditorStartup` carries a milestone (`EditorStartupMilestone`: init, daemon linked, first tab, all tabs), how the editor came to a daemon (a `oneof` of spawned and running), and the seconds since the editor process started.
   - The daemon records each milestone as the `editor_start` restart: the milestone is the phase and the daemon arm is the cause.
 - Why: the owner asked for solid visibility into every area of startup (2026-10-20), and Emacs's own launch, from its process start until every tab is open, had no metric (`docs/METRICS-JUDGEMENT-CALLS.md`, call 9 recorded it as not timed).
 - Why milestones from the process start and not step durations: the editor's startup is one timeline from launch, and the user's question is "how long until I can work", which is the cumulative time. The daemon's boot phases take the same shape for the same reason.
@@ -258,7 +258,7 @@ owner's delegation.
 
 ### 10. Emacs states its pid on its WatchDaemon stream
 
-- What: `agentrepl.v1.WatchDaemonEmacs` gains `optional EditorProcess process = 4`, carrying the pid of the Emacs that holds the stream.
+- What: `zettel.v1.WatchDaemonEmacs` gains `optional EditorProcess process = 4`, carrying the pid of the Emacs that holds the stream.
 - Why: the process collector found Emacs as the macOS responsible process of the daemon itself, which holds only while the daemon is one this Emacs spawned. A daemon outlives Emacs (deploys hand it to successors, and Emacs restarts link to the running one), so from the first Emacs restart on the `emacs` and `webkit_*` groups reported nothing (observed 2026-10-20: silent from 14:59 UTC, the Emacs relaunched at 15:36 UTC).
 - Why on the stream: the daemon already scopes Emacs's facts to its WatchDaemon stream (its focus), so the measured Emacs is the one connected, released when the stream ends, and a reconnect supersedes it (`streamslot.Slot`, shared with the focus).
 - Why optional and not refused when absent: the field is metrics only, and refusing a stream from an Emacs whose elisp predates it would shut that Emacs out of the daemon that must push it the reload.
@@ -268,10 +268,10 @@ owner's delegation.
 ### 11. Stalls and a reload's blank page are reported, and Emacs reports latencies of its own
 
 - What:
-  - `agentrepl.v1.ReportedLatencyKind` gains `PAGE_STALL` (a shown page's main thread late by at least the vocabulary's detection floor) and `RELOAD_BLANK` (a reload's start to the reloaded page drawn, measured only by a page shown when it draws).
-  - `agentrepl.v1.ReportLatenciesRequest` gains `repeated ReportedEditorLatency editor_latencies = 3`, each an `agentrepl.v1.EditorLatencyKind` (`STALL`, `ELISP_RELOAD`) and its seconds.
-  - 2026-10-25: `agentrepl.v1.EditorLatencyKind` gains `EDITOR_LATENCY_KIND_INPUT_WAIT = 3`, typed input left unread while the command loop ran filters and timers (a deploy's handover burst), which the `STALL` sampler cannot see because the loop stays free enough to run it.
-  - 2026-11-22: `agentrepl.v1.EditorLatencyKind` gains `EDITOR_LATENCY_KIND_VIEWED_REATTACH = 4`, the viewed workspace's outage across a daemon change that reloaded no page, measured by Emacs when the reattach walk lands. The page's `VIEWED_DOWNTIME` measures the outages that reload it, so an outage is measured by exactly one of the two.
+  - `zettel.v1.ReportedLatencyKind` gains `PAGE_STALL` (a shown page's main thread late by at least the vocabulary's detection floor) and `RELOAD_BLANK` (a reload's start to the reloaded page drawn, measured only by a page shown when it draws).
+  - `zettel.v1.ReportLatenciesRequest` gains `repeated ReportedEditorLatency editor_latencies = 3`, each an `zettel.v1.EditorLatencyKind` (`STALL`, `ELISP_RELOAD`) and its seconds.
+  - 2026-10-25: `zettel.v1.EditorLatencyKind` gains `EDITOR_LATENCY_KIND_INPUT_WAIT = 3`, typed input left unread while the command loop ran filters and timers (a deploy's handover burst), which the `STALL` sampler cannot see because the loop stays free enough to run it.
+  - 2026-11-22: `zettel.v1.EditorLatencyKind` gains `EDITOR_LATENCY_KIND_VIEWED_REATTACH = 4`, the viewed workspace's outage across a daemon change that reloaded no page, measured by Emacs when the reattach walk lands. The page's `VIEWED_DOWNTIME` measures the outages that reload it, so an outage is measured by exactly one of the two.
   - The host-to-page presence message (webapp `host/protocol.ts`, not a protobuf) gains `reloadStartedAtMs`, which Emacs hands the host with the `ensure` or `reload` call a reload makes.
 - Why: the owner sees the webapp flash, the font size change and Emacs freeze during hot reloads (2026-10-23), and no metric measured any of it: `workspace_reconnect` ends when the streams are back, not when the page has painted, and nothing measured either event loop the person waits on.
 - Why a stall and not every sample: a sampler runs every 100ms, and only a run at least the detection floor (50ms) late is reported, so a healthy loop sends nothing and the histogram is the distribution of freezes a person felt.
@@ -286,13 +286,13 @@ owner's delegation.
 ### 12. The viewed workspace's downtime across a daemon change is reported by its page
 
 - What:
-  - `agentrepl.v1.ReportedLatencyKind` gains `VIEWED_DOWNTIME = 8`, how long the workspace the person is viewing could not be used while a daemon change took its daemon away.
+  - `zettel.v1.ReportedLatencyKind` gains `VIEWED_DOWNTIME = 8`, how long the workspace the person is viewing could not be used while a daemon change took its daemon away.
   - The host-to-page presence message (webapp `host/protocol.ts`, not a protobuf) gains `downtimeStartedAtMs`, which Emacs hands the host with the `ensure` or `reload` call that loads the page after the detachment.
 - Definition of usable (decided under the owner's delegation, recorded in `proto/vocab/latencies.json`): the host stream is walked onto the serving daemon and the page, loaded against it, has drawn its conversation. Start is the instant Emacs begins a reattach walk of a workspace that stood on a daemon, if the workspace is the shown one.
 - Why the page ends it: Emacs sees the host stream's reattach but cannot see a page draw, and the page sees its draw. A page loads against the serving daemon only once Emacs has chosen it (adopt: beside the adopt, whose answer waits on the page's call; register: after the reattach), so the page's first shown draw after the load comes no earlier than the stream's return. One runtime therefore sees the end, and the start rides the load, the channel that already carries a reload's start (decision 11).
 - Why no `stream`/`page` metric label: `ReportedLatency` carries no label, and adding one is a wider contract change than the owner asked for. The page records the split (start to its reload, reload to its draw) at INFO as `page.viewed-downtime-parts` with `slower` set to `stream` or `page`.
 - Consequences:
-  - Emacs holds the noted start per page id (`agent-repl--webhost-downtime-started`) until a page load takes it or the outage's reattach ends it, so a start never reaches a later, unrelated reload.
+  - Emacs holds the noted start per page id (`zettel-workspace--webhost-downtime-started`) until a page load takes it or the outage's reattach ends it, so a start never reaches a later, unrelated reload.
   - A walk of an unviewed workspace notes nothing.
   - It overlaps `reload_blank` for the same deploy and starts no later than it.
 - Additive.

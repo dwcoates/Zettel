@@ -8,7 +8,7 @@ This document enumerates every function in `panels.el`, lists edge cases, and tr
 
 ## Panel visibility predicates
 
-### `agent-repl--ws-buffer-visible-p (key)`
+### `zettel-workspace--ws-buffer-visible-p (key)`
 Generic predicate checking if a workspace buffer stored at KEY is visible.
 
 | Edge Case | Covered | Test |
@@ -18,7 +18,7 @@ Generic predicate checking if a workspace buffer stored at KEY is visible.
 | KEY has no buffer stored (nil) | Yes | `input-visible-p-no-buffer` (indirect) |
 | Buffer is live but not displayed in any window | No | Requires multi-window setup |
 
-### `agent-repl--input-visible-p ()`
+### `zettel-workspace--input-visible-p ()`
 Thin wrapper around `ws-buffer-visible-p` for `:input-buffer`.
 
 | Edge Case | Covered | Test |
@@ -27,7 +27,7 @@ Thin wrapper around `ws-buffer-visible-p` for `:input-buffer`.
 | Input buffer nil | Yes | `input-visible-p-no-buffer` |
 | Input buffer dead | Yes | `input-visible-p-dead-buffer` |
 
-### `agent-repl--vterm-visible-p ()`
+### `zettel-workspace--vterm-visible-p ()`
 Thin wrapper around `ws-buffer-visible-p` for `:vterm-buffer`.
 
 | Edge Case | Covered | Test |
@@ -36,7 +36,7 @@ Thin wrapper around `ws-buffer-visible-p` for `:vterm-buffer`.
 | Vterm buffer visible | No | Requires multi-window setup with vterm-mode buffer |
 | Vterm buffer dead | No | Similar to input-visible-p-dead-buffer pattern |
 
-### `agent-repl--panels-visible-p ()`
+### `zettel-workspace--panels-visible-p ()`
 Returns t only when both panels are visible.
 
 | Edge Case | Covered | Test |
@@ -50,7 +50,7 @@ Returns t only when both panels are visible.
 
 ## Panel display and hide
 
-### `agent-repl--safe-buffer-name (b)`
+### `zettel-workspace--safe-buffer-name (b)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -58,7 +58,7 @@ Returns t only when both panels are visible.
 | Live buffer | Yes | `safe-buffer-name-live-buffer` |
 | Dead buffer (killed) | No | Would error -- `buffer-name` on dead buffer |
 
-### `agent-repl--close-buffer-window (buf)`
+### `zettel-workspace--close-buffer-window (buf)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -67,7 +67,7 @@ Returns t only when both panels are visible.
 | Buffer has a window (successful delete) | No | Requires multi-window setup |
 | Delete-window errors (last window) | No | `ignore-errors` handles this |
 
-### `agent-repl--close-buffer-windows (&rest bufs)`
+### `zettel-workspace--close-buffer-windows (&rest bufs)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -76,13 +76,13 @@ Returns t only when both panels are visible.
 | Mix of live and nil buffers | No | |
 | Buffer with visible window | No | Requires multi-window setup |
 
-### `agent-repl--configure-vterm-window (win)`
+### `zettel-workspace--configure-vterm-window (win)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Sets all three properties correctly | Yes | `configure-vterm-window` |
 
-### `agent-repl--show-panels ()`
+### `zettel-workspace--show-panels ()`
 Complex function: clears the main area, fills the frame with the panels, sets buffers, configures windows.
 
 | Edge Case | Covered | Test |
@@ -95,7 +95,7 @@ Complex function: clears the main area, fills the frame with the panels, sets bu
 | Docstring describes the fullscreen layout | Yes | `show-panels-docstring` |
 | Sets no-delete-other-windows on both panels | Yes | `show-panels-sets-no-delete-other-windows` |
 
-### `agent-repl--focus-input-panel ()`
+### `zettel-workspace--focus-input-panel ()`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -103,7 +103,7 @@ Complex function: clears the main area, fills the frame with the panels, sets bu
 | Input buffer nil | No | `when-let` guards this |
 | Input buffer exists but no window | No | |
 
-### `agent-repl--show-panels-and-focus ()`
+### `zettel-workspace--show-panels-and-focus ()`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -113,20 +113,20 @@ Complex function: clears the main area, fills the frame with the panels, sets bu
 
 ## Vterm refresh
 
-### `agent-repl--vterm-redraw ()`
+### `zettel-workspace--vterm-redraw ()`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | vterm--term is nil | No | Requires vterm environment |
 | vterm--term is set | No | Requires real vterm |
 
-### `agent-repl--do-refresh ()`
+### `zettel-workspace--do-refresh ()`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Normal refresh | No | Requires vterm-mode buffer |
 
-### `agent-repl--fix-vterm-scroll (buf)`
+### `zettel-workspace--fix-vterm-scroll (buf)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -134,7 +134,7 @@ Complex function: clears the main area, fills the frame with the panels, sets bu
 | Vterm window is selected window (no-op) | No | |
 | No vterm window | No | |
 
-### `agent-repl--resolve-vterm-buffer ()`
+### `zettel-workspace--resolve-vterm-buffer ()`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -142,7 +142,7 @@ Complex function: clears the main area, fills the frame with the panels, sets bu
 | No active workspace | Yes | `resolve-vterm-buffer-no-workspace` |
 | Current buffer IS vterm-mode | No | Requires vterm-mode buffer |
 
-### `agent-repl--refresh-vterm ()`
+### `zettel-workspace--refresh-vterm ()`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -155,21 +155,21 @@ Complex function: clears the main area, fills the frame with the panels, sets bu
 
 ## Workspace switch
 
-### `agent-repl--drain-pending-show-panels (ws)`
+### `zettel-workspace--drain-pending-show-panels (ws)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
-| Flag is set -> calls agent-repl, clears flag | Yes | `drain-pending-when-set` |
+| Flag is set -> calls Zettel, clears flag | Yes | `drain-pending-when-set` |
 | Flag is nil -> no-op | Yes | `drain-pending-when-not-set` |
 
-### `agent-repl--on-workspace-switch ()`
+### `zettel-workspace--on-workspace-switch ()`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Normal workspace switch | No | Requires workspace/persp infrastructure |
 | ws is nil | No | `when ws` guards the switch |
 
-### `agent-repl--non-claude-panel-window-p (w)`
+### `zettel-workspace--non-claude-panel-window-p (w)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -177,7 +177,7 @@ Complex function: clears the main area, fills the frame with the panels, sets bu
 | Window shows Claude vterm buffer | No | Requires Claude buffer displayed |
 | Window shows Claude input buffer | No | Requires Claude buffer displayed |
 
-### `agent-repl--redirect-from-claude-before-save ()`
+### `zettel-workspace--redirect-from-claude-before-save ()`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -185,19 +185,19 @@ Complex function: clears the main area, fills the frame with the panels, sets bu
 | Selected window is non-Claude buffer (no-op) | No | |
 | Claude is the only window (fullscreen, skip redirect) | No | |
 
-### `agent-repl--before-persp-deactivate (&rest _)`
+### `zettel-workspace--before-persp-deactivate (&rest _)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Normal deactivation | No | Requires persp-mode |
 
-### `agent-repl--after-persp-activated (&rest _)`
+### `zettel-workspace--after-persp-activated (&rest _)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Normal activation (schedules timer) | No | Timer-based |
 
-### `agent-repl--hide-panels ()`
+### `zettel-workspace--hide-panels ()`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -208,7 +208,7 @@ Complex function: clears the main area, fills the frame with the panels, sets bu
 
 ## Window synchronization
 
-### `agent-repl--extract-panel-hex (name)`
+### `zettel-workspace--extract-panel-hex (name)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -216,14 +216,14 @@ Complex function: clears the main area, fills the frame with the panels, sets bu
 | Input buffer name | Yes | `extract-hex-from-input` |
 | Non-Claude buffer name | Yes | `extract-hex-non-claude` |
 
-### `agent-repl--partner-buffer-name (name hex)`
+### `zettel-workspace--partner-buffer-name (name hex)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Vterm -> input partner | Yes | `partner-of-vterm` |
 | Input -> vterm partner | Yes | `partner-of-input` |
 
-### `agent-repl--orphaned-panel-p (name)`
+### `zettel-workspace--orphaned-panel-p (name)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -234,14 +234,14 @@ Complex function: clears the main area, fills the frame with the panels, sets bu
 | Partner IS visible (not orphaned) | Yes | `orphaned-vterm-partner-visible`, `orphaned-input-partner-visible` |
 | Non-Claude buffer name | Yes | `orphaned-vterm-p`, `orphaned-input-p` |
 
-### `agent-repl--sync-panels ()`
+### `zettel-workspace--sync-panels ()`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Window with orphaned panel | No | Requires multi-window |
 | No orphaned windows | No | |
 
-### `agent-repl--refresh-vterm-window (win)`
+### `zettel-workspace--refresh-vterm-window (win)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -249,27 +249,27 @@ Complex function: clears the main area, fills the frame with the panels, sets bu
 | Window has non-Claude buffer | No | |
 | end-of-buffer error during reset | No | condition-case handles |
 
-### `agent-repl--reset-vterm-cursors ()`
+### `zettel-workspace--reset-vterm-cursors ()`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Multiple windows, skips selected | No | Requires multi-window |
 
-### `agent-repl--on-window-change ()`
+### `zettel-workspace--on-window-change ()`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Normal change (sync + overlay + cursors) | No | Integration test |
 | sync-panels errors (caught by condition-case) | No | |
 
-### `agent-repl--deferred` (macro)
+### `zettel-workspace--deferred` (macro)
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Debounces rapid calls | Yes | `deferred-debounces` |
 | Cancels pending timer | Yes | `deferred-debounces` |
 
-### `agent-repl--bounce-from-vterm (_frame)`
+### `zettel-workspace--bounce-from-vterm (_frame)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -281,14 +281,14 @@ Complex function: clears the main area, fills the frame with the panels, sets bu
 
 ## Buffer creation
 
-### `agent-repl--initialize-input-buffer (ws)`
+### `zettel-workspace--initialize-input-buffer (ws)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
-| First creation (mode initialization + history restore) | Yes | `agent-repl-test-initialize-input-buffer-fresh` |
-| Buffer already in claude-input-mode (signals error) | Yes | `agent-repl-test-initialize-input-buffer-already-initialized` |
+| First creation (mode initialization + history restore) | Yes | `zettel-workspace-test-initialize-input-buffer-fresh` |
+| Buffer already in claude-input-mode (signals error) | Yes | `zettel-workspace-test-initialize-input-buffer-already-initialized` |
 
-### `agent-repl--kill-stale-vterm ()`
+### `zettel-workspace--kill-stale-vterm ()`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -300,13 +300,13 @@ Complex function: clears the main area, fills the frame with the panels, sets bu
 
 ## Panel show/hide strategies
 
-### `agent-repl--show-loading-panels ()`
+### `zettel-workspace--show-loading-panels ()`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Normal placeholder creation and swap | No | Requires window management |
 
-### `agent-repl--initialize-claude (&optional ws)`
+### `zettel-workspace--initialize-claude (&optional ws)`
 
 Single entry point for starting a Claude session.  Absorbs what used
 to live in `initialize-claude-output`, `initialize-new-vterm`, and
@@ -319,26 +319,26 @@ to live in `initialize-claude-output`, `initialize-new-vterm`, and
 | Sets prefix counter, overlay, :claude-state :init | Yes | `initialize-claude-starts-new-session` |
 | Sends startup cmd + return to vterm | Yes | `initialize-claude-sends-cmd-and-return` |
 | Schedules readiness timer | Yes | `initialize-claude-schedules-ready-timer` |
-| Sets buffer-local `agent-repl--ready` to nil | Yes | `initialize-claude-sets-ready-nil` |
+| Sets buffer-local `zettel-workspace--ready` to nil | Yes | `initialize-claude-sets-ready-nil` |
 | Clears `:fork-session-id` after cmd build | Yes | `initialize-claude-clears-fork-session-id` |
 | Calls `initialize-ws-env` when `:active-env` unset | Yes | `initialize-claude-calls-ws-env-init-when-unset` |
 | Skips `initialize-ws-env` when `:active-env` set | Yes | `initialize-claude-skips-ws-env-init-when-set` |
 | Uses explicit WS arg over `+workspace-current-name` | Yes | `initialize-claude-uses-explicit-ws-arg` |
 
-### `agent-repl--show-existing-panels ()`
+### `zettel-workspace--show-existing-panels ()`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Normal show | No | Requires window management |
 | No active workspace (error) | No | |
 
-### `agent-repl--show-hidden-panels ()`
+### `zettel-workspace--show-hidden-panels ()`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Clears :panels-hidden, re-activates :inactive | Yes | `show-hidden-clears-flag` |
 
-### `agent-repl--hide-and-preserve-status ()`
+### `zettel-workspace--hide-and-preserve-status ()`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -349,7 +349,7 @@ to live in `initialize-claude-output`, `initialize-new-vterm`, and
 
 ## Entry point
 
-### `agent-repl ()` (interactive)
+### `zettel ()` (interactive)
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -364,27 +364,27 @@ to live in `initialize-claude-output`, `initialize-new-vterm`, and
 
 ## Session cleanup
 
-### `agent-repl--kill-placeholder ()`
+### `zettel-workspace--kill-placeholder ()`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Placeholder exists | Yes | `kill-placeholder-when-exists` |
 | Placeholder absent | Yes | `kill-placeholder-when-absent` |
 
-### `agent-repl--sigkill-if-alive (proc)`
+### `zettel-workspace--sigkill-if-alive (proc)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Dead/nil process | Yes | `sigkill-if-alive-dead-process` |
 | Live process | No | Requires real process |
 
-### `agent-repl--schedule-sigkill (proc)`
+### `zettel-workspace--schedule-sigkill (proc)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Schedules timer for live process | No | Timer-based |
 
-### `agent-repl--kill-vterm-process (buf)`
+### `zettel-workspace--kill-vterm-process (buf)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -393,20 +393,20 @@ to live in `initialize-claude-output`, `initialize-new-vterm`, and
 | Live buffer with process | No | Requires real process |
 | Live buffer without process | No | |
 
-### `agent-repl--teardown-session-state (ws)`
+### `zettel-workspace--teardown-session-state (ws)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Full teardown (overlay, timers, state clear) | No | Requires full session |
 
-### `agent-repl--destroy-session-buffers (vterm-buf input-buf)`
+### `zettel-workspace--destroy-session-buffers (vterm-buf input-buf)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Both buffers live | No | Requires process setup |
 | Input buffer dead | No | |
 
-### `agent-repl--kill-session (ws)`
+### `zettel-workspace--kill-session (ws)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -416,20 +416,20 @@ to live in `initialize-claude-output`, `initialize-new-vterm`, and
 
 ## User commands
 
-### `agent-repl-kill ()` (interactive)
+### `zettel-workspace-kill ()` (interactive)
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Kills session and clears status | No | Integration test |
 | No active workspace (error) | No | |
 
-### `agent-repl-restart ()` (interactive)
+### `zettel-workspace-restart ()` (interactive)
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Kill + recreate buffers + show panels | No | Integration test |
 
-### `agent-repl-focus-input ()` (interactive)
+### `zettel-workspace-focus-input ()` (interactive)
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -438,14 +438,14 @@ to live in `initialize-claude-output`, `initialize-new-vterm`, and
 | Running, panels hidden -> show + focus | No | |
 | Running, panels visible -> just focus | No | |
 
-### `agent-repl-cycle ()` (interactive)
+### `zettel-cycle ()` (interactive)
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
 | Vterm live -> send backtab | No | Requires vterm |
 | Vterm not live -> no-op | No | |
 
-### `agent-repl--validate-env-switch (ws new-env worktree-p session-id)`
+### `zettel-workspace--validate-env-switch (ws new-env worktree-p session-id)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -454,7 +454,7 @@ to live in `initialize-claude-output`, `initialize-new-vterm`, and
 | Claude thinking -> error | Yes | `validate-env-switch-thinking` |
 | Bare-metal switch (valid) -> success | Yes | `validate-env-switch-bare-metal-ok` |
 
-### `agent-repl--seed-new-env-session (ws new-env session-id)`
+### `zettel-workspace--seed-new-env-session (ws new-env session-id)`
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|
@@ -462,7 +462,7 @@ to live in `initialize-claude-output`, `initialize-new-vterm`, and
 | Existing instantiation with session-id -> no overwrite | Yes | `seed-new-env-does-not-overwrite` |
 | Existing instantiation without session-id -> seeds | No | |
 
-### `agent-repl-switch-environment ()` (interactive)
+### `zettel-switch-environment ()` (interactive)
 
 | Edge Case | Covered | Test |
 |-----------|---------|------|

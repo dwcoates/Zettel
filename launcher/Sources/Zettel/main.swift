@@ -29,7 +29,7 @@ enum Op {
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     let options: Options
     let log: FileLogger
-    /// Brings forward the Emacs app agent-repl's installer pins, which a click
+    /// Brings forward the Emacs app Zettel's installer pins, which a click
     /// or an open by hand activates, never one found by bundle ID (Emacs.swift).
     let emacs: EmacsForwarder
     var clicks: ClickReporter!

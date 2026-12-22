@@ -7,10 +7,10 @@ import (
 	"slices"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 // A BUILD WHOSE STATE LAYOUT DIFFERS IS ROLLED OUT STOP-THEN-START, NEVER
@@ -36,10 +36,10 @@ import (
 // The replacement's command line and its claim wait.
 const (
 	// LayoutVersionFlagName asks a binary for the state layout it writes
-	// (`agent-repld -layout-version`), and starts nothing.
+	// (`zettel -layout-version`), and starts nothing.
 	LayoutVersionFlagName = "layout-version"
 	// MigrationKindFromFlagName asks a binary what its migration steps from a
-	// running layout mean (`agent-repld -migration-kind-from N`): additive or
+	// running layout mean (`zettel -migration-kind-from N`): additive or
 	// breaking. It starts nothing.
 	MigrationKindFromFlagName = "migration-kind-from"
 	// ReplacingFlagName marks the daemon an incumbent restarting across a
@@ -134,10 +134,10 @@ func (c *controller) beginRestart(ctx context.Context, ask Ask) (*handoverPlan, 
 		c.abandonHandover(ctx, slot, fields, err)
 		return nil, err
 	}
-	c.deps.Announcer.ShutdownAnnounced(&agentreplv1.DaemonShutdownAnnounced{
-		Cause: &agentreplv1.DaemonShutdownCause{
-			Kind: &agentreplv1.DaemonShutdownCause_SelfMergeRollout{
-				SelfMergeRollout: &agentreplv1.DaemonShutdownSelfMergeRollout{},
+	c.deps.Announcer.ShutdownAnnounced(&zettelv1.DaemonShutdownAnnounced{
+		Cause: &zettelv1.DaemonShutdownCause{
+			Kind: &zettelv1.DaemonShutdownCause_SelfMergeRollout{
+				SelfMergeRollout: &zettelv1.DaemonShutdownSelfMergeRollout{},
 			},
 		},
 		ExpectedOutageMs: int64(c.deps.ExpectedOutage / time.Millisecond),

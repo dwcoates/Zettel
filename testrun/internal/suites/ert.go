@@ -9,13 +9,13 @@ import (
 	"strconv"
 	"strings"
 
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/testtimes"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/roster"
 )
 
 // ertAggregator is the file whose load list IS the ERT roster.
-const ertAggregator = "test-agent-repl.el"
+const ertAggregator = "test-zettel.el"
 
 var ertLoadLine = regexp.MustCompile(`\(load \(expand-file-name "(test-[^"]+\.el)" dir\)`)
 
@@ -103,15 +103,15 @@ func ertUnits(l Layout, s roster.Suite) (Units, error) {
 	driver := filepath.Join(l.Module, "testrun", "ert", "driver.el")
 	rosterForm := lispList(files)
 	named := func(id string, items []string, byItem map[string][]string) run.Spec {
-		form := fmt.Sprintf("(agent-repl-testrun-ert %s %s %s)",
+		form := fmt.Sprintf("(zettel-workspace-testrun-ert %s %s %s)",
 			strconv.Quote(lispDir+"/"), lispList(items), rosterForm)
 		if names := lispNamesByFile(items, byItem); names != "" {
-			form = fmt.Sprintf("(agent-repl-testrun-ert %s %s %s %s)",
+			form = fmt.Sprintf("(zettel-workspace-testrun-ert %s %s %s %s)",
 				strconv.Quote(lispDir+"/"), lispList(items), rosterForm, names)
 		}
 		sp := spec(id, s.Name, lispDir,
 			[]string{"emacs", "-batch", "-Q", "-l", "ert", "-l", driver, "--eval", form},
-			"AGENT_REPL_ITEST_FAKEDAEMON="+fake)
+			"ZETTEL_ITEST_FAKEDAEMON="+fake)
 		sp.Items = func(out []byte) (map[string]float64, error) { return ParseItemLines(out, items) }
 		sp.Tests = func(out []byte, _ bool) ([]testtimes.Test, error) { return testtimes.ParseERT(s.Name, out) }
 		return sp

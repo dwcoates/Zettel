@@ -3,9 +3,9 @@ package feed
 import (
 	"sort"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/feedid"
+	"zettel/internal/feedid"
 )
 
 // sortedFeedKeys answers the workspace's feed keys in order, so a sweep over

@@ -3,11 +3,11 @@ package sidebar
 import (
 	"sync"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // THE ROSTER IS RESOLVED ONCE PER BATCH OF CHANGES, NOT ONCE PER CHANGE.
@@ -51,7 +51,7 @@ import (
 //     delivery's, the topbar's) changes the roster only through the posting
 //     view, so it reaches qmu alone and never waits on mu: the session
 //     watchers' roster sink, the footer's status edge (FooterStatusChanged)
-//     and the topbar's context fill are all posted (cmd/agent-repld graph.go).
+//     and the topbar's context fill are all posted (cmd/zettel graph.go).
 //
 // What a batch gives up is a status arm that was superseded before any roster
 // carried it: the roster never drew it, so it records only the arms it

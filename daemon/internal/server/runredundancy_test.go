@@ -10,12 +10,12 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	testrunv1 "agentrepl/proto/testrun/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	testrunv1 "zettel/proto/testrun/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/merge"
+	"zettel/internal/dlog"
+	"zettel/internal/merge"
 )
 
 func aReport() *testrunv1.RedundancyRequest {
@@ -23,14 +23,14 @@ func aReport() *testrunv1.RedundancyRequest {
 }
 
 // runRedundancy calls RunRedundancy and answers every frame it streamed.
-func runRedundancy(t *testing.T, h *harness, req *agentreplv1.RunRedundancyRequest) []*agentreplv1.RunRedundancyResponse {
+func runRedundancy(t *testing.T, h *harness, req *zettelv1.RunRedundancyRequest) []*zettelv1.RunRedundancyResponse {
 	t.Helper()
 	stream, err := h.Client.RunRedundancy(context.Background(), connect.NewRequest(req))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer stream.Close()
-	var frames []*agentreplv1.RunRedundancyResponse
+	var frames []*zettelv1.RunRedundancyResponse
 	for stream.Receive() {
 		frames = append(frames, stream.Msg())
 	}
@@ -47,7 +47,7 @@ func TestRunRedundancyRelaysTheMeasurementsOutputAndEnd(t *testing.T) {
 	h.Tests.lines, h.Tests.exit = []string{"measuring", "wrote report.md"}, 1
 
 	// Act
-	frames := runRedundancy(t, h, &agentreplv1.RunRedundancyRequest{Workspace: ref, Redundancy: aReport()})
+	frames := runRedundancy(t, h, &zettelv1.RunRedundancyRequest{Workspace: ref, Redundancy: aReport()})
 
 	// Assert
 	if len(frames) != 3 || frames[0].GetOutputLine() != "measuring" || frames[1].GetOutputLine() != "wrote report.md" || frames[2].GetEnded().GetExitCode() != 1 {
@@ -65,18 +65,18 @@ func TestRunRedundancyRelaysTheMeasurementsOutputAndEnd(t *testing.T) {
 func TestRunRedundancyRefuses(t *testing.T) {
 	cases := []struct {
 		name  string
-		req   func(h *harness) *agentreplv1.RunRedundancyRequest
-		check func(*agentreplv1.RunRedundancyError) bool
+		req   func(h *harness) *zettelv1.RunRedundancyRequest
+		check func(*zettelv1.RunRedundancyError) bool
 	}{
-		{name: "a request naming no command", req: func(h *harness) *agentreplv1.RunRedundancyRequest {
-			return &agentreplv1.RunRedundancyRequest{Workspace: testsWorkspace(t, h, testsDeploy), Redundancy: &testrunv1.RedundancyRequest{}}
-		}, check: func(e *agentreplv1.RunRedundancyError) bool { return e.GetNoCommand() != nil }},
-		{name: "a workspace the daemon does not serve", req: func(h *harness) *agentreplv1.RunRedundancyRequest {
-			return &agentreplv1.RunRedundancyRequest{Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope", Dir: "/nowhere"}, Redundancy: aReport()}
-		}, check: func(e *agentreplv1.RunRedundancyError) bool { return e.GetUnknownWorkspace() != nil }},
-		{name: "a worktree with no deploy config", req: func(h *harness) *agentreplv1.RunRedundancyRequest {
-			return &agentreplv1.RunRedundancyRequest{Workspace: testsWorkspace(t, h, ""), Redundancy: aReport()}
-		}, check: func(e *agentreplv1.RunRedundancyError) bool {
+		{name: "a request naming no command", req: func(h *harness) *zettelv1.RunRedundancyRequest {
+			return &zettelv1.RunRedundancyRequest{Workspace: testsWorkspace(t, h, testsDeploy), Redundancy: &testrunv1.RedundancyRequest{}}
+		}, check: func(e *zettelv1.RunRedundancyError) bool { return e.GetNoCommand() != nil }},
+		{name: "a workspace the daemon does not serve", req: func(h *harness) *zettelv1.RunRedundancyRequest {
+			return &zettelv1.RunRedundancyRequest{Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope", Dir: "/nowhere"}, Redundancy: aReport()}
+		}, check: func(e *zettelv1.RunRedundancyError) bool { return e.GetUnknownWorkspace() != nil }},
+		{name: "a worktree with no deploy config", req: func(h *harness) *zettelv1.RunRedundancyRequest {
+			return &zettelv1.RunRedundancyRequest{Workspace: testsWorkspace(t, h, ""), Redundancy: aReport()}
+		}, check: func(e *zettelv1.RunRedundancyError) bool {
 			return strings.Contains(e.GetRunnerFailed().GetDetail(), "deploy config")
 		}},
 	}
@@ -112,7 +112,7 @@ func TestRunRedundancyAnswersAMeasurementThatCouldNotRun(t *testing.T) {
 	h.Tests.err = errors.New("exec: no such file")
 
 	// Act
-	frames := runRedundancy(t, h, &agentreplv1.RunRedundancyRequest{Workspace: ref, Redundancy: aReport()})
+	frames := runRedundancy(t, h, &zettelv1.RunRedundancyRequest{Workspace: ref, Redundancy: aReport()})
 
 	// Assert
 	if len(frames) != 1 || !strings.Contains(frames[0].GetError().GetRunnerFailed().GetDetail(), "exec: no such file") {

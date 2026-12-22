@@ -341,7 +341,7 @@ const file_shim_v1_fork_point_proto_rawDesc = "" +
 	"\x15ForkPointBeforeRecord\x120\n" +
 	"\x06record\x18\x01 \x01(\v2\x18.shim.v1.ForkRecordTokenR\x06record\"'\n" +
 	"\x0fForkRecordToken\x12\x14\n" +
-	"\x05value\x18\x01 \x01(\tR\x05valueB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"\x05value\x18\x01 \x01(\tR\x05valueB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_fork_point_proto_rawDescOnce sync.Once

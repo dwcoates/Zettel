@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/pageheld"
-	"agent-repld/internal/sessionwhy"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/pageheld"
+	"zettel/internal/sessionwhy"
 )
 
 // pagesCensus answers a census holding A working, K up for a keep-alive and
@@ -53,11 +53,11 @@ func TestLoadedPagesAreServedByReasonAndSessionState(t *testing.T) {
 
 	// Assert
 	mustContain(t, body,
-		`agentrepl_pages_loaded{reason="allocated",session="working"} 1`,
-		`agentrepl_pages_loaded{reason="slot",session="keepalive"} 1`,
-		`agentrepl_pages_loaded{reason="shown",session="idle"} 1`,
-		`agentrepl_pages_loaded{reason="shown",session="parked"} 1`,
-		`agentrepl_pages_loaded{reason="slot",session="no_session"} 1`,
+		`zettel_pages_loaded{reason="allocated",session="working"} 1`,
+		`zettel_pages_loaded{reason="slot",session="keepalive"} 1`,
+		`zettel_pages_loaded{reason="shown",session="idle"} 1`,
+		`zettel_pages_loaded{reason="shown",session="parked"} 1`,
+		`zettel_pages_loaded{reason="slot",session="no_session"} 1`,
 	)
 }
 
@@ -80,8 +80,8 @@ func TestTheLoadedPagesAreThePageViews(t *testing.T) {
 
 	// Assert
 	mustContain(t, body,
-		`agentrepl_pages_loaded{reason="allocated",session="working"} 1`,
-		`agentrepl_pages_loaded{reason="unreported",session="keepalive"} 1`,
+		`zettel_pages_loaded{reason="allocated",session="working"} 1`,
+		`zettel_pages_loaded{reason="unreported",session="keepalive"} 1`,
 	)
 	if strings.Contains(body, PagesLoadedName+`{reason="shown"`) {
 		t.Fatalf("a page Emacs reports whose view has no stream was served:\n%s", body)
@@ -126,7 +126,7 @@ func TestPagesWhoseSessionsCannotBeReadAreOmittedAndSaidOnce(t *testing.T) {
 	body := scrape(t, s)
 
 	// Assert
-	mustContain(t, body, `agentrepl_pages_loaded{reason="allocated",session="working"} 1`)
+	mustContain(t, body, `zettel_pages_loaded{reason="allocated",session="working"} 1`)
 	if strings.Contains(body, `session="parked"`) || strings.Contains(body, `session="no_session"`) {
 		t.Fatalf("an unread page was served:\n%s", body)
 	}
@@ -175,9 +175,9 @@ func TestAScrapeReadsTheSessionRecordsOnceHoweverManyPagesItServes(t *testing.T)
 		t.Fatalf("session record reads = %d, want one per scrape", reads)
 	}
 	mustContain(t, body,
-		`agentrepl_pages_loaded{reason="shown",session="working"} 1`,
-		`agentrepl_pages_loaded{reason="shown",session="parked"} 3`,
-		`agentrepl_pages_loaded{reason="shown",session="no_session"} 2`,
+		`zettel_pages_loaded{reason="shown",session="working"} 1`,
+		`zettel_pages_loaded{reason="shown",session="parked"} 3`,
+		`zettel_pages_loaded{reason="shown",session="no_session"} 2`,
 	)
 }
 
@@ -233,8 +233,8 @@ func TestAScrapeWhosePagesAllHoldAShimReadsNoSessionRecord(t *testing.T) {
 		t.Fatalf("session record reads = %d, want none when every page's workspace holds a shim", reads)
 	}
 	mustContain(t, body,
-		`agentrepl_pages_loaded{reason="allocated",session="working"} 1`,
-		`agentrepl_pages_loaded{reason="slot",session="keepalive"} 1`,
+		`zettel_pages_loaded{reason="allocated",session="working"} 1`,
+		`zettel_pages_loaded{reason="slot",session="keepalive"} 1`,
 	)
 }
 
@@ -250,10 +250,10 @@ func TestPageLoadsAndUnloadsAreCountedFromZero(t *testing.T) {
 
 	// Assert
 	mustContain(t, body,
-		`agentrepl_page_loads_total{reason="shown"} 1`,
-		`agentrepl_page_loads_total{reason="slot"} 0`,
-		`agentrepl_page_unloads_total{reason="deallocated"} 1`,
-		`agentrepl_page_unloads_total{reason="released"} 0`,
+		`zettel_page_loads_total{reason="shown"} 1`,
+		`zettel_page_loads_total{reason="slot"} 0`,
+		`zettel_page_unloads_total{reason="deallocated"} 1`,
+		`zettel_page_unloads_total{reason="released"} 0`,
 	)
 }
 

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/integration/grantedclock"
+	"zettel/integration/grantedclock"
 )
 
 func TestRequireGrantedClockRefusesARunThatCannotReadIt(t *testing.T) {

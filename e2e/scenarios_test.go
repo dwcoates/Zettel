@@ -14,7 +14,7 @@ import "testing"
 //
 // New e2e coverage is a new step of the scenario whose subject it extends. A
 // new scenario is only for an entirely new, large feature
-// (skills/agent-repl-tests/SKILL.md, "E2E coverage is a step of a
+// (skills/zettel-tests/SKILL.md, "E2E coverage is a step of a
 // scenario"). TestEveryWorldBuildingTestIsAScenario holds the line.
 
 // TestTurns is a turn from prompt to end, and every feed row, footer chip and fact it draws.

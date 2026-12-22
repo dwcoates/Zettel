@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agentrepl/logging"
+	"zettel/logging"
 )
 
 func TestOpenRunLogAppendsAcrossRestart(t *testing.T) {

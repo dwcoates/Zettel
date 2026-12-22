@@ -8,24 +8,24 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	shimv1 "agentrepl/proto/shim/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	shimv1 "zettel/proto/shim/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 )
 
-func loadingPageOpen(ws *workspacev1.WorkspaceRef) *agentreplv1.OpenTabsWorkspace {
-	return &agentreplv1.OpenTabsWorkspace{Workspace: ws, Page: &agentreplv1.OpenTabsWorkspace_Loading{Loading: &agentreplv1.OpenTabsPageLoading{}}}
+func loadingPageOpen(ws *workspacev1.WorkspaceRef) *zettelv1.OpenTabsWorkspace {
+	return &zettelv1.OpenTabsWorkspace{Workspace: ws, Page: &zettelv1.OpenTabsWorkspace_Loading{Loading: &zettelv1.OpenTabsPageLoading{}}}
 }
 
 // hide moves a workspace into the backlog.
 func hide(t *testing.T, d *harness.Daemon, ws *workspacev1.WorkspaceRef) {
 	t.Helper()
-	if _, err := d.Client().SetWorkspaceBacklogged(d.Ctx(), connect.NewRequest(&agentreplv1.SetWorkspaceBackloggedRequest{
-		Workspace: ws, Visibility: &agentreplv1.SetWorkspaceBackloggedRequest_Hide{Hide: &agentreplv1.SetWorkspaceBackloggedHide{}},
+	if _, err := d.Client().SetWorkspaceBacklogged(d.Ctx(), connect.NewRequest(&zettelv1.SetWorkspaceBackloggedRequest{
+		Workspace: ws, Visibility: &zettelv1.SetWorkspaceBackloggedRequest_Hide{Hide: &zettelv1.SetWorkspaceBackloggedHide{}},
 	})); err != nil {
 		t.Fatalf("SetWorkspaceBacklogged(hide) = error %v", err)
 	}
@@ -38,7 +38,7 @@ func TestOpenTabsWaitsForTheWorkspacesPageToDraw(t *testing.T) {
 	repo := harness.NewRepo(t)
 	ws := harness.Register(t, d, worktreeOf(t, repo, "ws"))
 	ctx := d.Ctx()
-	pageStream, err := d.Client().WatchPage(ctx, connect.NewRequest(&agentreplv1.WatchPageRequest{Page: "page-1"}))
+	pageStream, err := d.Client().WatchPage(ctx, connect.NewRequest(&zettelv1.WatchPageRequest{Page: "page-1"}))
 	if err != nil {
 		t.Fatalf("WatchPage = error %v", err)
 	}
@@ -47,7 +47,7 @@ func TestOpenTabsWaitsForTheWorkspacesPageToDraw(t *testing.T) {
 	open := d.OpenTabs(loadingPageOpen(ws))
 	waitCtx, cancel := d.WaitCtx()
 	defer cancel()
-	harness.AwaitView(t, waitCtx, open, "the conversation read", func(r *agentreplv1.OpenTabsResponse) bool {
+	harness.AwaitView(t, waitCtx, open, "the conversation read", func(r *zettelv1.OpenTabsResponse) bool {
 		if r.GetOpened() != nil {
 			t.Fatalf("the workspace opened %v before its page drew", r.GetOpened())
 		}
@@ -55,25 +55,25 @@ func TestOpenTabsWaitsForTheWorkspacesPageToDraw(t *testing.T) {
 	})
 
 	// Act: the page watches the workspace's footer, then reports it drawn.
-	if _, err := d.Client().SubscribePage(ctx, connect.NewRequest(&agentreplv1.SubscribePageRequest{
+	if _, err := d.Client().SubscribePage(ctx, connect.NewRequest(&zettelv1.SubscribePageRequest{
 		Page: "page-1", Subscription: "footer", Attachment: attachment,
-		Request: &agentreplv1.SubscribePageRequest_Footer{Footer: &agentreplv1.WatchFooterRequest{Workspace: ws}},
+		Request: &zettelv1.SubscribePageRequest_Footer{Footer: &zettelv1.WatchFooterRequest{Workspace: ws}},
 	})); err != nil {
 		t.Fatalf("SubscribePage = error %v", err)
 	}
-	harness.AwaitView(t, waitCtx, open, "the page connected", func(r *agentreplv1.OpenTabsResponse) bool {
+	harness.AwaitView(t, waitCtx, open, "the page connected", func(r *zettelv1.OpenTabsResponse) bool {
 		return r.GetStep().GetPageConnected() != nil
 	})
-	drawn, err := d.Client().ReportPageDrawn(ctx, connect.NewRequest(&agentreplv1.ReportPageDrawnRequest{Workspace: ws, Page: "page-1"}))
+	drawn, err := d.Client().ReportPageDrawn(ctx, connect.NewRequest(&zettelv1.ReportPageDrawnRequest{Workspace: ws, Page: "page-1"}))
 	if err != nil || drawn.Msg.GetSuccess() == nil {
 		t.Fatalf("ReportPageDrawn = (%v, %v), want success", drawn, err)
 	}
 
 	// Assert
-	harness.AwaitView(t, waitCtx, open, "the page drawn", func(r *agentreplv1.OpenTabsResponse) bool {
+	harness.AwaitView(t, waitCtx, open, "the page drawn", func(r *zettelv1.OpenTabsResponse) bool {
 		return r.GetStep().GetPageDrawn() != nil
 	})
-	opened := harness.AwaitView(t, waitCtx, open, "the workspace opened", func(r *agentreplv1.OpenTabsResponse) bool {
+	opened := harness.AwaitView(t, waitCtx, open, "the workspace opened", func(r *zettelv1.OpenTabsResponse) bool {
 		return r.GetOpened() != nil
 	})
 	if opened.GetOpened().GetReady() == nil {
@@ -93,9 +93,9 @@ var standDownWarnings = []string{
 // sidebar's fold gesture asks it.
 func collapseRepository(t *testing.T, f *fixture) {
 	t.Helper()
-	if _, err := f.d.Client().UpdateSidebarView(f.d.Ctx(), connect.NewRequest(foldSection(&agentreplv1.SidebarViewFoldSection{
-		Section: &agentreplv1.SidebarViewFoldSection_Space{Space: repositoryLeadOf(t, f.d, f.repo.Dir)},
-		Fold:    &agentreplv1.SidebarViewFoldSection_Collapse{Collapse: &agentreplv1.SidebarViewCollapse{}},
+	if _, err := f.d.Client().UpdateSidebarView(f.d.Ctx(), connect.NewRequest(foldSection(&zettelv1.SidebarViewFoldSection{
+		Section: &zettelv1.SidebarViewFoldSection_Space{Space: repositoryLeadOf(t, f.d, f.repo.Dir)},
+		Fold:    &zettelv1.SidebarViewFoldSection_Collapse{Collapse: &zettelv1.SidebarViewCollapse{}},
 	}))); err != nil {
 		t.Fatalf("UpdateSidebarView(collapse) = error %v", err)
 	}

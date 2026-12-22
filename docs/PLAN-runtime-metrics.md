@@ -8,7 +8,7 @@ section below.
 
 ## Goal
 
-Every agent-repl runtime records its performance all the time, so an agent can
+Every Zettel runtime records its performance all the time, so an agent can
 answer questions like "in which version did workspace switching start to slow"
 or "when did the daemon's CPU start to climb" from stored history alone, with
 no profile session open and no reproduction.
@@ -28,7 +28,7 @@ same data.
 | Retention | 30 days (`-retentionPeriod=30d`), revisit as needed |
 | Scrape interval | 15 seconds, revisit as needed |
 | Metrics vs profiling | Separate. Metrics are always on; profiling stays opt-in |
-| Agent access | A `metrics-agent-repl` skill |
+| Agent access | A `metrics-zettel` skill |
 
 ## Metrics are not profiling
 
@@ -49,7 +49,7 @@ same data.
 ## Architecture
 
 ```text
- daemon ──┐                                  ┌── metrics-agent-repl skill
+ daemon ──┐                                  ┌── metrics-zettel skill
  store  ──┼── /metrics (loopback) ◀── scrape ─┤   (PromQL over HTTP)
  sidecar ─┘          ▲          VictoriaMetrics
                      │          (launchd, 15s, 30d)
@@ -72,12 +72,12 @@ same data.
   scrape a unix socket). The ports are defined once and read by both the
   programs and the scrape config.
 - VictoriaMetrics runs under `launchd` beside the store and sidecar plists,
-  with its config in the repo. `install-agent-repl` and the deploy flow
+  with its config in the repo. `install-zettel` and the deploy flow
   install and keep it running.
 
 ## Tracing a number to a version
 
-- Every runtime exposes `agentrepl_build_info{program, version, build}` with
+- Every runtime exposes `zettel_build_info{program, version, build}` with
   value 1. `version` is the semver the merge queue tags each landing on
   master with (`daemon/internal/semver`,
   `docs/protobuf-design/merge-version-increment.md`); `build` is the content
@@ -86,14 +86,14 @@ same data.
   build time. A build of a landing reads exactly `0.109.0`; a build between
   landings (a feature branch, a worktree) reads `0.109.0-3-gabc1234`, so it
   is never mistaken for the tagged release. The match pattern excludes the
-  `agent-repl-test-checkpoint-*` tags.
+  `zettel-test-checkpoint-*` tags.
 - `buildid` records no version today, so the build stamps it in
   (`-ldflags -X` for Go, a build-time constant for the shim and webapp, the
   elisp build for Emacs).
 - The version rides on this one series only. Latency series never carry it,
   because landings happen many times a day and a version label on every
   series would mint a whole new set of series per landing. Queries join
-  `agentrepl_build_info` to group by version.
+  `zettel_build_info` to group by version.
 
 ## What is measured
 
@@ -113,18 +113,18 @@ same data.
   webapp) either carries a correlation id from its start edge or is owned by
   the runtime that sees both. Both runtimes share the host's clock, so this is
   about pairing the edges, not about clock skew.
-- Labels: `workspace` (by id; `agentrepl_workspace_info{workspace, name}`
+- Labels: `workspace` (by id; `zettel_workspace_info{workspace, name}`
   maps it to the current name) and `outcome` where meaningful.
 
 ### CPU and memory per process
 
 - A process collector inside the daemon reads `proc_pid_rusage` and
-  `proc_pidinfo` for every process agent-repl owns: the daemon, store,
+  `proc_pidinfo` for every process Zettel owns: the daemon, store,
   sidecar, every shim, Emacs, and the WebKit processes.
 - Per process: CPU seconds, RSS, file descriptors, threads, disk I/O, and the
   energy counters macOS keeps per process.
 - It is computed when scraped, so it runs no timer of its own.
-- It replaces the 2-second `ps` sampler in `bin/profile-agent-repl.sh`, so the
+- It replaces the 2-second `ps` sampler in `bin/profile-zettel.sh`, so the
   profile report and the stored history read the same numbers.
 
 ### Network
@@ -133,7 +133,7 @@ same data.
   daemon and webapp talk over loopback, which costs CPU (already measured)
   but no network.
 - The shim counts the bytes it sends to and receives from the vendor API, in
-  memory, per workspace. That is nearly all of agent-repl's external traffic.
+  memory, per workspace. That is nearly all of Zettel's external traffic.
 - The daemon's remaining external callers are left uncounted unless a
   question needs them: the news digest's HTTP fetches
   (`daemon/internal/newsdigest/fetch.go`), the headless model calls, which
@@ -180,7 +180,7 @@ messages and the edge-pairing design point are decided and landed without
 owner input, through the `create-or-update-protobufs` skill, and reported
 after.
 
-## The `metrics-agent-repl` skill
+## The `metrics-zettel` skill
 
 Authored through the `create-or-update-skill` skill. It covers:
 
@@ -196,15 +196,15 @@ Authored through the `create-or-update-skill` skill. It covers:
   a feature or UI element is and no metric covers it.
 - When to mention metrics: in any performance investigation, check the stored
   series before profiling.
-- `profile-agent-repl` and `debug-emacs-agent-repl` point to it.
+- `profile-zettel` and `debug-emacs-zettel` point to it.
 
 ## Order of work
 
 1. Shared metrics package and the always-on loopback `/metrics` listener in
    the daemon, store and sidecar, with the Go runtime collector.
-2. `agentrepl_build_info` in every runtime, with the version stamped at build.
+2. `zettel_build_info` in every runtime, with the version stamped at build.
 3. The daemon's process collector (per-process and host figures), replacing
-   the `ps` sampler in `bin/profile-agent-repl.sh`.
+   the `ps` sampler in `bin/profile-zettel.sh`.
 4. VictoriaMetrics under `launchd`, its scrape config, the fixed ports, and
    install/deploy coverage.
 5. Proto pass: the reporting path from shims, Emacs and the webapp to the
@@ -212,7 +212,7 @@ Authored through the `create-or-update-skill` skill. It covers:
 6. `proto/vocab/latencies.json` and the end-user latency histograms, with
    `profile-report.go` reading the same file.
 7. Vendor API byte counters in the shim.
-8. The `metrics-agent-repl` skill, and the pointers from the other skills.
+8. The `metrics-zettel` skill, and the pointers from the other skills.
 
 ## Testing
 
@@ -226,6 +226,6 @@ Authored through the `create-or-update-skill` skill. It covers:
 ## Built catalog
 
 The catalog of every built series, the restart vocabulary, and what was
-deliberately not built lives in the `agent-repl-metrics` skill, in
-`skills/agent-repl-metrics/CATALOG.md`: its one home. Every change that adds
+deliberately not built lives in the `zettel-metrics` skill, in
+`skills/zettel-metrics/CATALOG.md`: its one home. Every change that adds
 or changes a metric updates it in the same change.

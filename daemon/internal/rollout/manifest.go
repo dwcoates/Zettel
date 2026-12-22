@@ -10,12 +10,12 @@ import (
 	"syscall"
 	"time"
 
-	"agent-repld/internal/atomicfile"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/wsm"
+	"zettel/internal/atomicfile"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
+	"zettel/internal/ids"
+	"zettel/internal/sessionlock"
+	"zettel/internal/wsm"
 )
 
 // Intent is what the outgoing daemon MEANT to happen to one session. It is half

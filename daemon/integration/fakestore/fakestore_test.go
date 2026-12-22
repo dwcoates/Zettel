@@ -8,8 +8,8 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storereadv1 "agentrepl/proto/storeread/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	storereadv1 "zettel/proto/storeread/v1"
 )
 
 func entry(at string, ms int64) *conversationv1.HistoryEntryAt {

@@ -1,15 +1,15 @@
 package classifier
 
 import (
-	"agent-repld/internal/vendorcall"
 	"context"
 	"errors"
 	"strings"
 	"testing"
+	"zettel/internal/vendorcall"
 
-	"agent-repld/internal/envc"
-	"agent-repld/internal/headless"
-	"agent-repld/internal/prompts"
+	"zettel/internal/envc"
+	"zettel/internal/headless"
+	"zettel/internal/prompts"
 )
 
 func TestVendorJudgeTakesTheFastPathWithoutAskingTheGuard(t *testing.T) {

@@ -11,10 +11,10 @@ import (
 	"slices"
 	"time"
 
-	"agentrepl/logging/hostcpu"
-	"agentrepl/logging/hostpower"
-	"agentrepl/testrun/internal/atomicfile"
-	"agentrepl/testrun/internal/seats"
+	"zettel/logging/hostcpu"
+	"zettel/logging/hostpower"
+	"zettel/testrun/internal/atomicfile"
+	"zettel/testrun/internal/seats"
 )
 
 // THE CPU GOVERNOR (owner ruling, 2026-11-13, replacing the 2026-10-26 and

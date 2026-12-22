@@ -10,24 +10,24 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/account"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/refusalarm"
-	"agent-repld/internal/replyquote"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/internal/account"
+	"zettel/internal/ids"
+	"zettel/internal/prompthandler"
+	"zettel/internal/promptqueue"
+	"zettel/internal/refusalarm"
+	"zettel/internal/replyquote"
+	"zettel/internal/workspace"
+	"zettel/internal/wsm"
 )
 
 // submitRequest is one well-formed submission.
-func submitRequest() *agentreplv1.SubmitPromptRequest {
-	return &agentreplv1.SubmitPromptRequest{
+func submitRequest() *zettelv1.SubmitPromptRequest {
+	return &zettelv1.SubmitPromptRequest{
 		Workspace:      ref(),
 		Said:           said("hello"),
 		IdempotencyKey: "k1",
@@ -391,8 +391,8 @@ func TestSubmitPromptAnswersARecognizedPanel(t *testing.T) {
 	h := newHarness(t)
 	h.Prompts.outcome = prompthandler.Outcome{
 		Recognition: prompthandler.RecognizedPanel,
-		Panel: &agentreplv1.SubmitPromptCommandPanel{
-			Panel: &agentreplv1.SubmitPromptCommandPanel_Status{
+		Panel: &zettelv1.SubmitPromptCommandPanel{
+			Panel: &zettelv1.SubmitPromptCommandPanel_Status{
 				Status: &frontendv1.StatusPanelView{},
 			},
 		},
@@ -599,12 +599,12 @@ func TestSubmitPromptAnswersABubbleRefusalWithTheShimsWords(t *testing.T) {
 	tests := []struct {
 		name string
 		arm  string
-		got  func(*agentreplv1.SubmitPromptBubbleRefused) bool
+		got  func(*zettelv1.SubmitPromptBubbleRefused) bool
 	}{
 		{name: "agent busy", arm: "agent_busy",
-			got: func(r *agentreplv1.SubmitPromptBubbleRefused) bool { return r.GetAgentBusy() != nil }},
+			got: func(r *zettelv1.SubmitPromptBubbleRefused) bool { return r.GetAgentBusy() != nil }},
 		{name: "not deliverable", arm: "not_deliverable",
-			got: func(r *agentreplv1.SubmitPromptBubbleRefused) bool { return r.GetNotDeliverable() != nil }},
+			got: func(r *zettelv1.SubmitPromptBubbleRefused) bool { return r.GetNotDeliverable() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -657,7 +657,7 @@ func TestSubmitRefusalIsRecordedAtInfo(t *testing.T) {
 	// Arrange.
 	s := &server{}
 	log := &recordingLogger{}
-	resp := &agentreplv1.SubmitPromptResponse{}
+	resp := &zettelv1.SubmitPromptResponse{}
 
 	// Act.
 	cerr := s.refuse(log, "SubmitPrompt", resp,
@@ -676,7 +676,7 @@ func TestSubmitRefusalIsRecordedUnderThePromptHandlersOperation(t *testing.T) {
 	// Arrange.
 	s := &server{}
 	log := &recordingLogger{}
-	resp := &agentreplv1.SubmitPromptResponse{}
+	resp := &zettelv1.SubmitPromptResponse{}
 
 	// Act.
 	_ = s.refuse(log, "SubmitPrompt", resp,
@@ -692,7 +692,7 @@ func TestAnUnmarkedRefusalStaysAtDebugUnderItsRpc(t *testing.T) {
 	// Arrange. Nothing else's records move: only SubmitPrompt was ruled.
 	s := &server{}
 	log := &recordingLogger{}
-	resp := &agentreplv1.SubmitPromptResponse{}
+	resp := &zettelv1.SubmitPromptResponse{}
 
 	// Act.
 	_ = s.refuse(log, "SubmitPrompt", resp, refusal{Arm: "no_session", Reason: "no live session"})
@@ -708,7 +708,7 @@ func TestSubmitRefusalCarriesTheColdGateArm(t *testing.T) {
 	// Arrange.
 	s := &server{}
 	log := &recordingLogger{}
-	resp := &agentreplv1.SubmitPromptResponse{}
+	resp := &zettelv1.SubmitPromptResponse{}
 	detail := "the conversation is cold at 101600 context tokens"
 
 	// Act.
@@ -799,7 +799,7 @@ func TestSubmitRefusalCarriesTheModelNotInCatalogArm(t *testing.T) {
 	// Arrange.
 	s := &server{}
 	log := &recordingLogger{}
-	resp := &agentreplv1.SubmitPromptResponse{}
+	resp := &zettelv1.SubmitPromptResponse{}
 	detail := `"opus" is not in this session's model catalog`
 
 	// Act.
@@ -819,7 +819,7 @@ func TestSubmitRefusalCarriesTheModelRefusedArm(t *testing.T) {
 	// Arrange.
 	s := &server{}
 	log := &recordingLogger{}
-	resp := &agentreplv1.SubmitPromptResponse{}
+	resp := &zettelv1.SubmitPromptResponse{}
 
 	// Act.
 	cerr := s.refuse(log, "SubmitPrompt", resp,
@@ -834,10 +834,10 @@ func TestSubmitRefusalCarriesTheModelRefusedArm(t *testing.T) {
 // TestSubmitPromptHandsTheHandlerItsDelivery pins the mapping of the optional
 // delivery onto the queue's: absent is ordinary, DEFERRED is deferred.
 func TestSubmitPromptHandsTheHandlerItsDelivery(t *testing.T) {
-	deferred := agentreplv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_DEFERRED
+	deferred := zettelv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_DEFERRED
 	tests := []struct {
 		name     string
-		delivery *agentreplv1.SubmitPromptDelivery
+		delivery *zettelv1.SubmitPromptDelivery
 		want     wsm.Delivery
 	}{
 		{name: "an absent delivery is ordinary", delivery: nil, want: wsm.DeliveryOrdinary},

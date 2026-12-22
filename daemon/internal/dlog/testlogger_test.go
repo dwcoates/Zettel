@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 )
 
 func TestTestLoggerCapturesEveryLevel(t *testing.T) {
@@ -335,7 +335,7 @@ func TestTestLoggerRecordCarriesSiteAndTemplate(t *testing.T) {
 
 			// Assert.
 			records := log.Records()
-			want := logsite.Key(RuntimeDaemon, "agent-repld/internal/dlog.TestTestLoggerRecordCarriesSiteAndTemplate", "{n} sited")
+			want := logsite.Key(RuntimeDaemon, "zettel/internal/dlog.TestTestLoggerRecordCarriesSiteAndTemplate", "{n} sited")
 			if len(records) != 1 || records[0].Site != want || records[0].Template != "{n} sited" || records[0].Message != "1 sited" {
 				t.Fatalf("records = %+v, want one keyed %s with its template and rendered message", records, want)
 			}

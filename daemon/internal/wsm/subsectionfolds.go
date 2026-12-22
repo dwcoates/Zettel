@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // subsectionFoldsDDL is the layout-59 addition: whether a subsection of a

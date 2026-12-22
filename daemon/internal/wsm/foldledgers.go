@@ -5,13 +5,13 @@ import (
 	"database/sql"
 	"fmt"
 
-	"agentrepl/logging/logsite"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
 )
 
 // LAYOUT 155 FOLDS A QUEUED MERGE'S EXTRA LEDGERS INTO ITS ONE. Before every

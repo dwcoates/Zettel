@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/testrun/internal/command"
+	"zettel/testrun/internal/command"
 )
 
 // Runner runs one go tool command in dir and returns its stdout.
@@ -64,6 +64,6 @@ func Report(goTool Runner, out io.Writer, name, module, covRoot string) error {
 	if _, err := out.Write(report); err != nil {
 		return fmt.Errorf("cover: write the report: %w", err)
 	}
-	_, err = fmt.Fprintf(out, "[agent-repl-coverage] %s: %s\n", name, summary)
+	_, err = fmt.Fprintf(out, "[zettel-coverage] %s: %s\n", name, summary)
 	return err
 }

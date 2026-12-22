@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"testing"
 
-	"agent-repld/internal/tempdirs"
-	"agent-repld/internal/wsm"
+	"zettel/internal/tempdirs"
+	"zettel/internal/wsm"
 )
 
 // insideTemp is the registry's refusal of a scratch folder, as the store

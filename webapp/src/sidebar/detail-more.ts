@@ -2,7 +2,7 @@
  * detail-more — a row panel's "details" entry and the child popup it opens
  * (owner request, 2026-11-01).
  *
- * THE PANEL STATES WHAT THE READER WORKS WITH; HOW AGENT-REPL RUNS IT IS ONE
+ * THE PANEL STATES WHAT THE READER WORKS WITH; HOW ZETTEL RUNS IT IS ONE
  * HOVER FURTHER. Every fact a row panel can state has one home
  * (`FACT_HOMES`): the panel itself (branch, from, commits, the summary, the
  * children, a merge's stages), or the details popup (what the workspace's agent process and web
@@ -58,7 +58,7 @@ export function factHome(label: string): FactHome {
       operation: "sidebar.row.detail-fact-unclassified",
       context: { label },
     });
-    throw new Error(`agent-repl: the row panel fact '${label}' has no home in FACT_HOMES`);
+    throw new Error(`zettel: the row panel fact '${label}' has no home in FACT_HOMES`);
   }
   return home;
 }
@@ -71,7 +71,7 @@ export function requireFactHome(label: string, home: FactHome): void {
     operation: "sidebar.row.detail-fact-misplaced",
     context: { label, home: actual, drawn_in: home },
   });
-  throw new Error(`agent-repl: the row panel fact '${label}' belongs in the ${actual}, not the ${home}`);
+  throw new Error(`zettel: the row panel fact '${label}' belongs in the ${actual}, not the ${home}`);
 }
 
 /** DETAIL's "details" entry, or null while it has none. */
@@ -87,7 +87,7 @@ function entryPanel(entry: HTMLElement): HTMLElement {
       operation: "sidebar.row.details-no-popup",
       context: { html: entry.outerHTML.slice(0, 200) },
     });
-    throw new Error("agent-repl: a row panel's details entry has no popup");
+    throw new Error("zettel: a row panel's details entry has no popup");
   }
   return sub;
 }

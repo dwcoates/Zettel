@@ -22,14 +22,14 @@ syntax = "proto3";
 
 package launcher.v1;
 
-import "agentrepl/v1/desktop_banner.proto";
+import "zettel/v1/desktop_banner.proto";
 
-option go_package = "agentrepl/proto/launcher/v1;launcherv1";
+option go_package = "zettel/proto/launcher/v1;launcherv1";
 
 // One banner for the launcher to post.
 message PostBannerRequest {
   // The banner, as the user sees it. REQUIRED.
-  agentrepl.v1.DesktopBanner banner = 1;
+  zettel.v1.DesktopBanner banner = 1;
   // The process posting it, for the launcher's record of which daemon each
   // banner came from. REQUIRED, positive.
   PostingDaemon daemon = 2;
@@ -45,7 +45,7 @@ message PostingDaemon {
 message PostBannerResponse {
   oneof result {
     // What the platform's notification center did with the banner.
-    agentrepl.v1.DesktopBannerPostOutcome outcome = 1;
+    zettel.v1.DesktopBannerPostOutcome outcome = 1;
     // The request could not be read as a banner to post, so nothing was
     // posted.
     PostBannerRefused refused = 2;

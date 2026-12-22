@@ -1,4 +1,4 @@
-# A registration of a handed-away workspace is refused: `agentrepl.v1.RegisterWorkspaceError.transferring_away`
+# A registration of a handed-away workspace is refused: `zettel.v1.RegisterWorkspaceError.transferring_away`
 
 2026-11-14, branch `tdrh-register`. Designed autonomously.
 
@@ -6,7 +6,7 @@
 
 During a handover the successor refuses a workspace it is still adopting with
 `not_yet_adopted`, naming the incumbent. Emacs then re-registers the workspace
-at the incumbent (`lisp/host.el` `agent-repl-host-view-where-served`), and the
+at the incumbent (`lisp/host.el` `zettel-workspace-host-view-where-served`), and the
 incumbent answered SUCCESS for a workspace it had already handed to the
 successor. `internal/workspace` `admit` had stopped claiming serving ownership
 back for it, but the registration still succeeded, so Emacs stayed attached
@@ -50,9 +50,9 @@ had no arm that could say "this workspace is served elsewhere now".
     given the arm: it is reached only when the repository's main-worktree row
     exists and was handed away, which Emacs's onboarding never re-announces
     mid-handover. It answers through the unlanded-arm path with the successor
-    in the `Agent-Repl-Successor` metadata, recorded in `daemon/ERROR-ARMS.md`.
+    in the `Zettel-Successor` metadata, recorded in `daemon/ERROR-ARMS.md`.
   - Emacs decodes the arm as `:transferring-away` with `:address` and hands it
-    to `agent-repl-host-handle-refusal`, which already walks a workspace onto
+    to `zettel-workspace-host-handle-refusal`, which already walks a workspace onto
     the successor.
 
 Obviated-declaration sweep: nothing in `endpoint_register_workspace.proto` lost

@@ -10,18 +10,18 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/promptqueue"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/wsm"
 )
 
 // failingSuiteRun is a gate run whose whole suite finished with one failure.
-var failingSuiteRun = scriptedRun{Output: "[agent-repl-tests] ERROR: daemon failed after 4s with exit code 1\n", Code: 1}
+var failingSuiteRun = scriptedRun{Output: "[zettel-tests] ERROR: daemon failed after 4s with exit code 1\n", Code: 1}
 
 // stepAsideScenario runs a head whose suite fails with a merge behind it,
 // until the failing head stepped aside and its step-aside settled.

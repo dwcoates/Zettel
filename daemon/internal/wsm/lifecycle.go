@@ -6,17 +6,17 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // lifecycleHooksDDL is the layout-102 addition, everything a repository's
 // lifecycle hooks (repoconfig.v1.LifecycleConfig) need stored:
 //
 //   - workspace_originators: who created each workspace
-//     (agentrepl.v1.WorkspaceOriginator), recorded once at creation, which
+//     (zettel.v1.WorkspaceOriginator), recorded once at creation, which
 //     decides which kind's hooks its stages run;
 //   - workspace_links.announces: the stored link an owned link announces
-//     (agentrepl.v1.WorkspaceLinkOwned.announces), NULL for one announcing
+//     (zettel.v1.WorkspaceLinkOwned.announces), NULL for one announcing
 //     nothing;
 //   - merge_finish_progress: how far a finishing workspace's finish stage has
 //     run, so a restart resumes at the recorded hook and reattaches to its

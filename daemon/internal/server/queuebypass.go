@@ -7,24 +7,24 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/workspace"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/workspace"
 )
 
 // UpdateQueueBypassMode takes or releases a workspace's queue bypass mode.
 func (s *server) UpdateQueueBypassMode(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateQueueBypassModeRequest],
-) (*connect.Response[agentreplv1.UpdateQueueBypassModeResponse], error) {
+	req *connect.Request[zettelv1.UpdateQueueBypassModeRequest],
+) (*connect.Response[zettelv1.UpdateQueueBypassModeResponse], error) {
 	const rpc = "UpdateQueueBypassMode"
 	if err := validateUpdateQueueBypassModeRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.UpdateQueueBypassModeResponse{}
+	resp := &zettelv1.UpdateQueueBypassModeResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -36,20 +36,20 @@ func (s *server) UpdateQueueBypassMode(
 	// The switch swapped the conversation behind the workspace; the host view
 	// is recomposed from what the swap left behind, as a bind's is.
 	s.PublishHostWorkspace(ctx, subject.Record.ID)
-	resp.Result = &agentreplv1.UpdateQueueBypassModeResponse_Success{
-		Success: &agentreplv1.UpdateQueueBypassModeSuccess{On: on},
+	resp.Result = &zettelv1.UpdateQueueBypassModeResponse_Success{
+		Success: &zettelv1.UpdateQueueBypassModeSuccess{On: on},
 	}
 	return connect.NewResponse(resp), nil
 }
 
 // queueBypassChange is the change a validated request's action arm asks.
-func queueBypassChange(req *agentreplv1.UpdateQueueBypassModeRequest) workspace.QueueBypassChange {
+func queueBypassChange(req *zettelv1.UpdateQueueBypassModeRequest) workspace.QueueBypassChange {
 	switch req.GetAction().(type) {
-	case *agentreplv1.UpdateQueueBypassModeRequest_On:
+	case *zettelv1.UpdateQueueBypassModeRequest_On:
 		return workspace.QueueBypassOn
-	case *agentreplv1.UpdateQueueBypassModeRequest_Off:
+	case *zettelv1.UpdateQueueBypassModeRequest_Off:
 		return workspace.QueueBypassOff
-	case *agentreplv1.UpdateQueueBypassModeRequest_Toggle:
+	case *zettelv1.UpdateQueueBypassModeRequest_Toggle:
 		return workspace.QueueBypassToggle
 	}
 	// validateUpdateQueueBypassModeRequest refused every other arm, so one
@@ -59,7 +59,7 @@ func queueBypassChange(req *agentreplv1.UpdateQueueBypassModeRequest) workspace.
 
 // queueBypassContext is the context a validated request's on arm names, the
 // default for an on naming none and for every other arm.
-func queueBypassContext(req *agentreplv1.UpdateQueueBypassModeRequest) workspace.QueueBypassContext {
+func queueBypassContext(req *zettelv1.UpdateQueueBypassModeRequest) workspace.QueueBypassContext {
 	named, err := workspace.QueueBypassContextFrom(req.GetOn().GetContext())
 	if err != nil {
 		// validateUpdateQueueBypassModeRequest refused every such context.
@@ -70,15 +70,15 @@ func queueBypassContext(req *agentreplv1.UpdateQueueBypassModeRequest) workspace
 
 // validateUpdateQueueBypassModeRequest is UpdateQueueBypassModeRequest's
 // validation: a workspace and one action arm.
-func validateUpdateQueueBypassModeRequest(req *agentreplv1.UpdateQueueBypassModeRequest) *connect.Error {
+func validateUpdateQueueBypassModeRequest(req *zettelv1.UpdateQueueBypassModeRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
 	switch req.GetAction().(type) {
-	case *agentreplv1.UpdateQueueBypassModeRequest_On:
+	case *zettelv1.UpdateQueueBypassModeRequest_On:
 		return validateQueueBypassContext(req.GetOn().GetContext())
-	case *agentreplv1.UpdateQueueBypassModeRequest_Off,
-		*agentreplv1.UpdateQueueBypassModeRequest_Toggle:
+	case *zettelv1.UpdateQueueBypassModeRequest_Off,
+		*zettelv1.UpdateQueueBypassModeRequest_Toggle:
 		return nil
 	case nil:
 		return invalid("action", "a queue-bypass action arm is required")
@@ -97,8 +97,8 @@ func validateQueueBypassContext(named *frontendv1.TopbarQueueBypassContext) *con
 
 func (s *requestLoggingServer) UpdateQueueBypassMode(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateQueueBypassModeRequest],
-) (*connect.Response[agentreplv1.UpdateQueueBypassModeResponse], error) {
+	req *connect.Request[zettelv1.UpdateQueueBypassModeRequest],
+) (*connect.Response[zettelv1.UpdateQueueBypassModeResponse], error) {
 	return serveUnary(s, ctx, "UpdateQueueBypassMode", req, s.server.UpdateQueueBypassMode)
 }
 

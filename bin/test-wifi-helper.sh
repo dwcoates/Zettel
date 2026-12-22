@@ -9,7 +9,7 @@
 # Run with:   bash bin/test-wifi-helper.sh
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -80,7 +80,7 @@ fi
 # build's own compile_app): main.swift is the app's entry and has no unit
 # tests, so only this compile covers it (2026-12-01: a closure there without
 # explicit self passed every per-source compile above and failed the deploy).
-if out="$(bash "$HELPER_DIR/build.sh" --compile-only "$TMP/agent-repl-wifi" 2>&1)" && [ -x "$TMP/agent-repl-wifi" ]; then
+if out="$(bash "$HELPER_DIR/build.sh" --compile-only "$TMP/zettel-wifi" 2>&1)" && [ -x "$TMP/zettel-wifi" ]; then
   pass "the helper's app compiles from every source as the deploy builds it"
 else
   fail "the helper's app compiles from every source as the deploy builds it" "$out"

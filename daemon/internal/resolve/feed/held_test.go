@@ -7,15 +7,15 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prose"
-	"agent-repld/internal/resolve/holds"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/wsm"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
+	"zettel/internal/prose"
+	"zettel/internal/resolve/holds"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/wsm"
 )
 
 // THE HELD SECTION (held.go): what has not yet settled into the root feed's

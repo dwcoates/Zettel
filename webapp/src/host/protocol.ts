@@ -17,10 +17,10 @@
  * handler. The two speak only through these messages, each tagged with
  * {@link HOST_CHANNEL} so nothing else is mistaken for one:
  *
- *   Emacs -> page  `window.agentReplPage.post(MESSAGE)` (host/embed.ts):
+ *   Emacs -> page  `window.zettelPage.post(MESSAGE)` (host/embed.ts):
  *                  presence, the commands Emacs gives a workspace page, and
  *                  its gate band's slot;
- *   page -> Emacs  `window.webkit.messageHandlers.agentRepl.postMessage(JSON)`
+ *   page -> Emacs  `window.webkit.messageHandlers.zettel.postMessage(JSON)`
  *                  (an xwidget `script-message` event): hello (replay my
  *                  state), and the facts Emacs reads back.
  *
@@ -35,7 +35,7 @@ import type { WindowLevel } from "../../../agent-shim/logging/ts/level-window.js
 export { emacsMessageHandler, type EmacsMessageHandler } from "./emacs-handler.js";
 
 /** The tag every message of this protocol carries. */
-export const HOST_CHANNEL = "agent-repl-host";
+export const HOST_CHANNEL = "zettel-workspace-host";
 
 /** What a page reports drawn: an opening page, or a refused open. */
 export type DrawnWhat = "page" | "refused";
@@ -169,7 +169,7 @@ interface EditorNoticeMessage {
  * AND THE COMPOSER ARE NEVER DRAWN TOGETHER: Emacs lays the composer out, so it
  * alone says when the composer is off screen for the gate (ADMITTED), and it
  * withdraws the gate before the composer is back (lisp/window.el,
- * `agent-repl-window-sync-gate-admission`). A page starts withdrawn. Replayed
+ * `zettel-workspace-window-sync-gate-admission`). A page starts withdrawn. Replayed
  * on hello while admitted.
  */
 interface GateAdmittedMessage {

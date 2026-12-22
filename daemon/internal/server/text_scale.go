@@ -4,8 +4,8 @@ import (
 	"context"
 	"sync"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/publish"
+	"zettel/internal/dlog"
+	"zettel/internal/publish"
 )
 
 // A TEXT ZOOM is one daemon-global scale a surface's text multiplies into:

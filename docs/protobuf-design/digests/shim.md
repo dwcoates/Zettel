@@ -95,7 +95,7 @@ no-variable-state principle that bounds all of it.
 
 ### 3.1 Stage-4 shape and walk
 
-- `shim.v1` is designed as a Connect RPC SERVICE, exactly like `agentrepl.v1`:
+- `shim.v1` is designed as a Connect RPC SERVICE, exactly like `zettel.v1`:
   `service.proto` + one `endpoint_*.proto` per rpc + shared-vocabulary files. The old file-by-file walk (`core` → `entry-delivery` → `message-page` → `external` → `bookkeeping`) was
   RETIRED for this stage; the record files were walked as vocabulary when an endpoint needed
   them.

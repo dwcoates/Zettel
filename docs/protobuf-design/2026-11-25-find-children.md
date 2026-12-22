@@ -1,18 +1,18 @@
 # Finding a workspace's children, and how each ended (2026-11-25)
 
 Designed autonomously, under the owner's ruling of 2026-11-25. Any workspace
-reads its children with `agentrepld workspace find`, along with each child's
+reads its children with `zetteld workspace find`, along with each child's
 status and, for one that ended, how and when it ended. The production
 mediator's brief lists the children that were open during the span it checks,
 so it never dispatches a fix again for work a child already did.
 
 ## Landed
 
-`agentrepl.v1.FindWorkspacesRequest` (`endpoint_find_workspaces.proto`):
+`zettel.v1.FindWorkspacesRequest` (`endpoint_find_workspaces.proto`):
 
 - `parent = 11` keeps only that workspace's children.
   - A ref the registry does not hold is the new
-    `agentrepl.v1.FindWorkspacesError.unknown_parent` arm (6), as
+    `zettel.v1.FindWorkspacesError.unknown_parent` arm (6), as
     `created_by`'s `unknown_creator` is.
 - `ended_since_ms = 12` keeps only workspaces that had not ended by then: those
   open now, and those that landed or closed at or after it.
@@ -21,8 +21,8 @@ so it never dispatches a fix again for work a child already did.
     workspace was last active, and a child that landed long after its last
     turn would fall outside it.
 
-`agentrepl.v1.FoundWorkspaceStandingClosed.how = 2` is a
-`agentrepl.v1.FoundWorkspaceClosedHow`, whose arm is how the workspace ended:
+`zettel.v1.FoundWorkspaceStandingClosed.how = 2` is a
+`zettel.v1.FoundWorkspaceClosedHow`, whose arm is how the workspace ended:
 
 - `closed`
 - `killed`

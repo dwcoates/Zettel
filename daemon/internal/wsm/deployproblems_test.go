@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
-var sinkWarning = ProblemKey{Operation: "agent-repl.elisp-core-log-central-fallback", Message: "elisp.core.log-central-fallback"}
+var sinkWarning = ProblemKey{Operation: "zettel.elisp-core-log-central-fallback", Message: "elisp.core.log-central-fallback"}
 
 func TestADeployProblemIsTakenOnFixedAndReopenedOnItsRecurrence(t *testing.T) {
 	tests := []struct {

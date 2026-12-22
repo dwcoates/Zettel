@@ -1,9 +1,6 @@
 package harness
 
 import (
-	"agent-repld/integration/grantedclock"
-	"agent-repld/internal/h2cclient"
-	"agent-repld/internal/rollout"
 	"context"
 	"fmt"
 	"strconv"
@@ -11,12 +8,15 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"zettel/integration/grantedclock"
+	"zettel/internal/h2cclient"
+	"zettel/internal/rollout"
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 )
 
 // THE TEST BARRIER. A negative assertion -- "no push followed", "no StartTurn
@@ -29,7 +29,7 @@ import (
 
 // streamTagHeader is the request header a tagged stream is opened with
 // (server.StreamTagHeader).
-const streamTagHeader = "Agent-Repl-Stream-Tag"
+const streamTagHeader = "Zettel-Stream-Tag"
 
 // streamTagKey carries a stream's tag from runStream to the client
 // interceptor that sends it.
@@ -132,7 +132,7 @@ func (d *Daemon) AwaitIdle() map[string]uint64 {
 // dialJoining answers a client for a JOINING daemon, which advertises no
 // daemon.addr: its address is the one it reported for the incumbent that
 // spawned it (rollout.ReportJoiningAddr), which this harness waits for.
-func (d *Daemon) dialJoining(wait context.Context) agentreplv1connect.AgentReplClient {
+func (d *Daemon) dialJoining(wait context.Context) zettelv1connect.ZettelClient {
 	d.t.Helper()
 	path := rollout.JoiningAddrPath(d.StateDir)
 	var addr string
@@ -147,13 +147,13 @@ func (d *Daemon) dialJoining(wait context.Context) agentreplv1connect.AgentReplC
 	if !awaitChange(d.t, wait, check, followFiles(path)) {
 		d.t.Fatalf("harness: the joining daemon never reported its address in %s: %v", path, grantedclock.Explain(wait))
 	}
-	return agentreplv1connect.NewAgentReplClient(h2cclient.Client(), "http://"+addr)
+	return zettelv1connect.NewZettelClient(h2cclient.Client(), "http://"+addr)
 }
 
 // AwaitIdleAt is the test barrier asked of the daemon CLIENT reaches -- a
 // handover's successor, which is no harness Daemon -- bounded by one wait off
 // CTX.
-func AwaitIdleAt(t testing.TB, ctx context.Context, client agentreplv1connect.AgentReplClient) map[string]uint64 {
+func AwaitIdleAt(t testing.TB, ctx context.Context, client zettelv1connect.ZettelClient) map[string]uint64 {
 	t.Helper()
 	wait, cancel := grantedclock.WithBound(ctx, DefaultTimeout)
 	defer cancel()
@@ -166,10 +166,10 @@ func AwaitIdleAt(t testing.TB, ctx context.Context, client agentreplv1connect.Ag
 // THE DAEMON'S BOUND IS INSIDE THIS WAIT'S, so a barrier that cannot settle
 // is answered still_busy, naming what is in flight, rather than cut off by
 // this side's deadline.
-func askIdle(t testing.TB, wait context.Context, bound time.Duration, client agentreplv1connect.AgentReplClient, workspaces ...*workspacev1.WorkspaceRef) map[string]uint64 {
+func askIdle(t testing.TB, wait context.Context, bound time.Duration, client zettelv1connect.ZettelClient, workspaces ...*workspacev1.WorkspaceRef) map[string]uint64 {
 	t.Helper()
 	inner := bound - bound/5
-	resp, err := client.AwaitIdle(wait, connect.NewRequest(&agentreplv1.AwaitIdleRequest{BoundMs: uint32(inner.Milliseconds()), Workspaces: workspaces}))
+	resp, err := client.AwaitIdle(wait, connect.NewRequest(&zettelv1.AwaitIdleRequest{BoundMs: uint32(inner.Milliseconds()), Workspaces: workspaces}))
 	if err != nil {
 		t.Fatalf("harness: the test barrier failed: %v", err)
 	}

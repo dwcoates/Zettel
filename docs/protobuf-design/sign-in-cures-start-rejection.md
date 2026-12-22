@@ -76,7 +76,7 @@ Designed autonomously (the owner did not ask to co-design).
   action (`FeedOutcomeSignIn`, the action the marker and the broken bubble
   already offer).
 - **Why.** In the owner's case the footer draws `cold_gate_reopen_failed`
-  (agent-repl fault ranks above vendor fault), so a footer-only action would
+  (Zettel fault ranks above vendor fault), so a footer-only action would
   not be seen; the re-raised gate card is where the user is asked to act.
 - **Consequences.**
   - A completed sign-in removes the notice and leaves the gate standing: the

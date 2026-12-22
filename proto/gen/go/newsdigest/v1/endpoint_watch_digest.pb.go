@@ -200,7 +200,7 @@ const file_newsdigest_v1_endpoint_watch_digest_proto_rawDesc = "" +
 	"\n" +
 	"\bstanding\"\f\n" +
 	"\n" +
-	"DigestNoneB,Z*agentrepl/proto/newsdigest/v1;newsdigestv1b\x06proto3"
+	"DigestNoneB)Z'zettel/proto/newsdigest/v1;newsdigestv1b\x06proto3"
 
 var (
 	file_newsdigest_v1_endpoint_watch_digest_proto_rawDescOnce sync.Once

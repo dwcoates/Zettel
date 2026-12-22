@@ -1,4 +1,4 @@
-# POST-DESIGN VETTING: the figma→idl redesign of the agent-repl contract
+# POST-DESIGN VETTING: the figma→idl redesign of the Zettel contract
 
 Companion to `figma-to-idl-redesign.md`. That document is the DECISION RECORD;
 this one is the list of INVESTIGATIONS OWED once every protobuf has landed.
@@ -419,8 +419,8 @@ like empty bubbles rather than like missing ingestion.
 **What is required.** `message.proto` is DELETED. Four files still declare fields
 of its `MessageId` type and must be repointed as their stages are re-walked:
 
-- `agentrepl/v1/endpoint_get_feed_page.proto` — the parent container arm.
-- `agentrepl/v1/endpoint_interrupt.proto` — the detached target.
+- `zettel/v1/endpoint_get_feed_page.proto` — the parent container arm.
+- `zettel/v1/endpoint_interrupt.proto` — the detached target.
 - `frontend/v1/feed.proto` — five fields: the row's identity, its parent, a
   breadcrumb target, and a bubble reference.
 - `frontend/v1/footer.proto` — an expanded row's jump target.

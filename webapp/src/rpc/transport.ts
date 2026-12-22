@@ -43,7 +43,7 @@ export interface DaemonTransportOptions {
  * The header a request's id rides in, as the daemon reads it
  * (`daemon/internal/server/requestlog.go` `requestIDHeader`).
  */
-export const REQUEST_ID_HEADER = "X-Agent-Repl-Request-Id";
+export const REQUEST_ID_HEADER = "X-Zettel-Request-Id";
 
 /**
  * Request ids for one connection of one client: `<client>-<connection>-<n>`,

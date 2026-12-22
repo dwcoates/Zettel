@@ -1,12 +1,12 @@
-module agent-repld
+module zettel
 
 go 1.24.0
 
 require (
-	agentrepl/logging v0.0.0-00010101000000-000000000000
-	agentrepl/proto v0.0.0
-	agentrepl/protohelpers v0.0.0
-	agentrepl/testrun v0.0.0
+	zettel/logging v0.0.0-00010101000000-000000000000
+	zettel/proto v0.0.0
+	zettel/protohelpers v0.0.0
+	zettel/testrun v0.0.0
 	connectrpc.com/connect v1.17.0
 	github.com/creack/pty v1.1.24
 	github.com/godbus/dbus/v5 v5.2.4
@@ -34,8 +34,8 @@ require (
 )
 
 require (
-	agentrepl/tldr v0.0.0
-	agentrepl/tldrprompt v0.0.0
+	zettel/tldr v0.0.0
+	zettel/tldrprompt v0.0.0
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/ncruces/go-strftime v1.0.0 // indirect
@@ -46,14 +46,14 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 )
 
-replace agentrepl/proto => ../proto/gen/go
+replace zettel/proto => ../proto/gen/go
 
-replace agentrepl/protohelpers => ../proto/helpers/go
+replace zettel/protohelpers => ../proto/helpers/go
 
-replace agentrepl/logging => ../agent-shim/logging/go
+replace zettel/logging => ../agent-shim/logging/go
 
-replace agentrepl/testrun => ../testrun
+replace zettel/testrun => ../testrun
 
-replace agentrepl/tldr => ../tree-sitter-tldr/tldr/src
+replace zettel/tldr => ../tree-sitter-tldr/tldr/src
 
-replace agentrepl/tldrprompt => ../tree-sitter-tldr/tldr_prompt/src
+replace zettel/tldrprompt => ../tree-sitter-tldr/tldr_prompt/src

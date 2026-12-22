@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/integration/fakegit"
+	"zettel/integration/fakegit"
 )
 
 // GIT IS NEVER CALLED DURING TESTING. A `Repo` here is a FAKE repository: a
@@ -146,10 +146,10 @@ func (w *GitWorld) tagPinnedCheckout(dir string) {
 	})
 }
 
-// PolicyDir is the repository's own `.agent-repl/prompts`, where it states its
+// PolicyDir is the repository's own `.zettel/prompts`, where it states its
 // one-shot and merge policy.
 func (r *Repo) PolicyDir() string {
-	return filepath.Join(r.Dir, ".agent-repl", "prompts")
+	return filepath.Join(r.Dir, ".zettel", "prompts")
 }
 
 // mintRepoDir creates and answers a fresh repository directory under the
@@ -264,11 +264,11 @@ func (r *Repo) CommitIn(worktree, file, content string) string {
 }
 
 // DefaultWorkPath is the path work touches when a test names none: a path in
-// the agent-repl module that no rule of the merge gate's selection maps, so
+// the Zettel module that no rule of the merge gate's selection maps, so
 // the gate runs every suite exactly as it did before selection narrowed (a
 // path outside the module, the owner's configuration, selects nothing and
 // the gate would run nothing).
-const DefaultWorkPath = "modules/app/agent-repl/work.txt"
+const DefaultWorkPath = "modules/app/zettel/work.txt"
 
 // CommitWork records one commit of WORK on the branch checked out in the
 // worktree at dir, as the workspace's agent would have made it, and answers
@@ -526,7 +526,7 @@ func (r *Repo) RemoveBranch(name string) {
 	})
 }
 
-// TestAllScriptPath is the test script AgentReplDeploy names, relative to a
+// TestAllScriptPath is the test script ZettelDeploy names, relative to a
 // checkout's root: the merge gate runs the copy in the tree it tests.
 const TestAllScriptPath = "bin/test-all.sh"
 

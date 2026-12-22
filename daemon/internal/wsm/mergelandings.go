@@ -9,15 +9,15 @@ import (
 	"slices"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
 )
 
 // This file is EVERY LANDING ONTO A REPOSITORY'S MAIN BRANCH, one row each,
 // written at landing time and naming the path the landing took, so "how many
 // merged through the queue" and "what landed otherwise" are reads of what the
 // daemon recorded, never reconstructions from commit messages
-// (agentrepl.v1.ListMergeLandings; owner request, 2026-11-20: master's
+// (zettel.v1.ListMergeLandings; owner request, 2026-11-20: master's
 // first-parent history had to be counted by hand, and the queue-bypass
 // landings were told apart only by their paired changelog commits).
 //
@@ -62,7 +62,7 @@ INSERT INTO merge_landings_recording (id, began_at)
 // mergeLandingsDurationVersionDDL is the layout-226 addition: how long a
 // queue landing took from its enqueue to its landing (duration, ns) and the
 // version tag it created, so the merge queue summary
-// (agentrepl.v1.GetMergeQueueSummary) tells each recent landing's version and
+// (zettel.v1.GetMergeQueueSummary) tells each recent landing's version and
 // duration from what the daemon recorded. Both are NULL for a landing recorded
 // before this layout and for any landing that is not the queue's or moved no
 // version. IT IS ADDITIVE: the previous build names neither column. The

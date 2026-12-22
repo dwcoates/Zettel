@@ -8,7 +8,7 @@ import {
   ReportPageDrawnResponseSchema,
   type ReportPageDrawnRequest,
   type ReportPageDrawnResponse,
-} from "../../proto/gen/ts/agentrepl/v1/endpoint_report_page_drawn_pb";
+} from "../../proto/gen/ts/zettel/v1/endpoint_report_page_drawn_pb";
 import { CONVERSATION_DRAWN_ATTRIBUTE } from "../src/feed/conversation-drawn.js";
 import { installPageDrawnReport, type PageDrawnReport } from "../src/page-drawn-report.js";
 import type { AppContext } from "../src/rpc/context.js";
@@ -18,7 +18,7 @@ import { captureLogRecords, forwardedRecord, type LogCapture } from "./log-captu
 import { workspaceRef } from "../src/rpc/workspace-ref.js";
 import { createLocalFailures } from "../src/failure/local.js";
 import type { PageStreams } from "../src/rpc/page-streams.js";
-import type { AgentReplClient } from "../src/rpc/client.js";
+import type { ZettelClient } from "../src/rpc/client.js";
 import { fakePageSeen } from "./page-seen-fake.js";
 
 
@@ -45,7 +45,7 @@ function context(quiesced = false): AppContext {
       sent.push(request);
       return answer;
     },
-  } as unknown as AgentReplClient;
+  } as unknown as ZettelClient;
   const streams = {
     page: "page-7",
     watch: () => {

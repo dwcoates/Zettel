@@ -15,13 +15,13 @@ import (
 	"golang.org/x/net/http2/h2c"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/h2cclient"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/workspace"
+	"zettel/internal/dlog"
+	"zettel/internal/h2cclient"
+	"zettel/internal/ids"
+	"zettel/internal/workspace"
 )
 
 // hostOf answers the host:port of a harness's server.
@@ -53,7 +53,7 @@ func TestACallIsServedByTheDaemonThatServesItsWorkspace(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange: the serving daemon, and this one.
 			there := newHarness(t)
-			there.Verbs.api.status = &agentreplv1.WorkspaceStatus{Workspace: ref(), Name: "there"}
+			there.Verbs.api.status = &zettelv1.WorkspaceStatus{Workspace: ref(), Name: "there"}
 			target := hostOf(t, there)
 			here := newHarness(t, func(d *Deps) {
 				d.Ownership = &fakeOwnership{standing: tc.standing}
@@ -70,8 +70,8 @@ func TestACallIsServedByTheDaemonThatServesItsWorkspace(t *testing.T) {
 					return "", false, nil
 				}
 			})
-			here.Verbs.api.status = &agentreplv1.WorkspaceStatus{Workspace: ref(), Name: "here"}
-			req := connect.NewRequest(&agentreplv1.GetWorkspaceStatusRequest{Workspace: ref()})
+			here.Verbs.api.status = &zettelv1.WorkspaceStatus{Workspace: ref(), Name: "here"}
+			req := connect.NewRequest(&zettelv1.GetWorkspaceStatusRequest{Workspace: ref()})
 			if tc.forwarded {
 				req.Header().Set(ForwardedHeader, "1")
 			}
@@ -93,14 +93,14 @@ func TestACallIsServedByTheDaemonThatServesItsWorkspace(t *testing.T) {
 func TestAForwardedStreamRelaysEveryMessageFromTheServingDaemon(t *testing.T) {
 	// Arrange: the serving daemon's stream sends two messages and ends; this
 	// daemon's forwards it.
-	const procedure = "/agentrepl.v1.AgentRepl/WatchHostWorkspace"
+	const procedure = "/zettel.v1.Zettel/WatchHostWorkspace"
 	sawForwarded := make(chan bool, 1)
 	thereMux := http.NewServeMux()
 	thereMux.Handle(procedure, connect.NewServerStreamHandler(procedure,
-		func(_ context.Context, req *connect.Request[agentreplv1.WatchHostWorkspaceRequest], stream *connect.ServerStream[agentreplv1.WatchHostWorkspaceResponse]) error {
+		func(_ context.Context, req *connect.Request[zettelv1.WatchHostWorkspaceRequest], stream *connect.ServerStream[zettelv1.WatchHostWorkspaceResponse]) error {
 			sawForwarded <- req.Header().Get(ForwardedHeader) != ""
 			for range 2 {
-				if err := stream.Send(&agentreplv1.WatchHostWorkspaceResponse{}); err != nil {
+				if err := stream.Send(&zettelv1.WatchHostWorkspaceResponse{}); err != nil {
 					return err
 				}
 			}
@@ -112,15 +112,15 @@ func TestAForwardedStreamRelaysEveryMessageFromTheServingDaemon(t *testing.T) {
 	s := &server{log: dlog.NewTestLogger(), life: context.Background(), deps: Deps{Forward: h2cclient.Client()}}
 	hereMux := http.NewServeMux()
 	hereMux.Handle(procedure, connect.NewServerStreamHandler(procedure,
-		func(ctx context.Context, req *connect.Request[agentreplv1.WatchHostWorkspaceRequest], stream *connect.ServerStream[agentreplv1.WatchHostWorkspaceResponse]) error {
-			return forwardStream[agentreplv1.WatchHostWorkspaceRequest, agentreplv1.WatchHostWorkspaceResponse](ctx, s, "WatchHostWorkspace", target.Host, req, stream)
+		func(ctx context.Context, req *connect.Request[zettelv1.WatchHostWorkspaceRequest], stream *connect.ServerStream[zettelv1.WatchHostWorkspaceResponse]) error {
+			return forwardStream[zettelv1.WatchHostWorkspaceRequest, zettelv1.WatchHostWorkspaceResponse](ctx, s, "WatchHostWorkspace", target.Host, req, stream)
 		}))
 	here := httptest.NewServer(h2c.NewHandler(hereMux, &http2.Server{}))
 	defer here.Close()
-	client := connect.NewClient[agentreplv1.WatchHostWorkspaceRequest, agentreplv1.WatchHostWorkspaceResponse](h2cclient.Client(), here.URL+procedure)
+	client := connect.NewClient[zettelv1.WatchHostWorkspaceRequest, zettelv1.WatchHostWorkspaceResponse](h2cclient.Client(), here.URL+procedure)
 
 	// Act
-	stream, err := client.CallServerStream(context.Background(), connect.NewRequest(&agentreplv1.WatchHostWorkspaceRequest{Workspace: ref()}))
+	stream, err := client.CallServerStream(context.Background(), connect.NewRequest(&zettelv1.WatchHostWorkspaceRequest{Workspace: ref()}))
 	if err != nil {
 		t.Fatalf("CallServerStream: %v", err)
 	}
@@ -146,7 +146,7 @@ func TestACallWhoseStandingCannotBeReadIsAFailureNotAForward(t *testing.T) {
 	})
 
 	// Act
-	_, err := here.Unmarked.GetWorkspaceStatus(context.Background(), connect.NewRequest(&agentreplv1.GetWorkspaceStatusRequest{Workspace: ref()}))
+	_, err := here.Unmarked.GetWorkspaceStatus(context.Background(), connect.NewRequest(&zettelv1.GetWorkspaceStatusRequest{Workspace: ref()}))
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "the rollout is gone") {
@@ -213,11 +213,11 @@ func TestARefusalNamesTheSharedAddressNeverAPrivateOne(t *testing.T) {
 
 func TestARelayedStreamEndsWithTheForwardingDaemonsLife(t *testing.T) {
 	// Arrange: the serving daemon's stream sends one message and stands.
-	const procedure = "/agentrepl.v1.AgentRepl/WatchHostWorkspace"
+	const procedure = "/zettel.v1.Zettel/WatchHostWorkspace"
 	thereMux := http.NewServeMux()
 	thereMux.Handle(procedure, connect.NewServerStreamHandler(procedure,
-		func(ctx context.Context, _ *connect.Request[agentreplv1.WatchHostWorkspaceRequest], stream *connect.ServerStream[agentreplv1.WatchHostWorkspaceResponse]) error {
-			if err := stream.Send(&agentreplv1.WatchHostWorkspaceResponse{}); err != nil {
+		func(ctx context.Context, _ *connect.Request[zettelv1.WatchHostWorkspaceRequest], stream *connect.ServerStream[zettelv1.WatchHostWorkspaceResponse]) error {
+			if err := stream.Send(&zettelv1.WatchHostWorkspaceResponse{}); err != nil {
 				return err
 			}
 			<-ctx.Done()
@@ -231,13 +231,13 @@ func TestARelayedStreamEndsWithTheForwardingDaemonsLife(t *testing.T) {
 	s := &server{log: dlog.NewTestLogger(), life: life, deps: Deps{Forward: h2cclient.Client()}}
 	hereMux := http.NewServeMux()
 	hereMux.Handle(procedure, connect.NewServerStreamHandler(procedure,
-		func(ctx context.Context, req *connect.Request[agentreplv1.WatchHostWorkspaceRequest], stream *connect.ServerStream[agentreplv1.WatchHostWorkspaceResponse]) error {
-			return forwardStream[agentreplv1.WatchHostWorkspaceRequest, agentreplv1.WatchHostWorkspaceResponse](ctx, s, "WatchHostWorkspace", target.Host, req, stream)
+		func(ctx context.Context, req *connect.Request[zettelv1.WatchHostWorkspaceRequest], stream *connect.ServerStream[zettelv1.WatchHostWorkspaceResponse]) error {
+			return forwardStream[zettelv1.WatchHostWorkspaceRequest, zettelv1.WatchHostWorkspaceResponse](ctx, s, "WatchHostWorkspace", target.Host, req, stream)
 		}))
 	here := httptest.NewServer(h2c.NewHandler(hereMux, &http2.Server{}))
 	defer here.Close()
-	client := connect.NewClient[agentreplv1.WatchHostWorkspaceRequest, agentreplv1.WatchHostWorkspaceResponse](h2cclient.Client(), here.URL+procedure)
-	stream, err := client.CallServerStream(context.Background(), connect.NewRequest(&agentreplv1.WatchHostWorkspaceRequest{Workspace: ref()}))
+	client := connect.NewClient[zettelv1.WatchHostWorkspaceRequest, zettelv1.WatchHostWorkspaceResponse](h2cclient.Client(), here.URL+procedure)
+	stream, err := client.CallServerStream(context.Background(), connect.NewRequest(&zettelv1.WatchHostWorkspaceRequest{Workspace: ref()}))
 	if err != nil {
 		t.Fatalf("CallServerStream: %v", err)
 	}
@@ -282,20 +282,20 @@ func TestAnAdoptCallGoesToTheSuccessorWhileAHandoverHasOne(t *testing.T) {
 }
 
 func TestRequestInstanceNamesTheDaemonACallNames(t *testing.T) {
-	attachment := &agentreplv1.PageAttachment{Instance: "daemon-there", Sequence: 3}
+	attachment := &zettelv1.PageAttachment{Instance: "daemon-there", Sequence: 3}
 	cases := []struct {
 		name      string
 		msg       proto.Message
 		want      string
 		wantNamed bool
 	}{
-		{name: "a subscribe names the daemon that issued its attachment", msg: &agentreplv1.SubscribePageRequest{Attachment: attachment}, want: "daemon-there", wantNamed: true},
-		{name: "an unsubscribe names the daemon that issued its attachment", msg: &agentreplv1.UnsubscribePageRequest{Attachment: attachment}, want: "daemon-there", wantNamed: true},
-		{name: "a feed tail names the daemon that minted its token", msg: &agentreplv1.WatchFeedRequest{Watch: &agentreplv1.FeedWatchToken{Value: "ft-1", Instance: "daemon-there"}}, want: "daemon-there", wantNamed: true},
-		{name: "a page call with no attachment still names no workspace to route by", msg: &agentreplv1.SubscribePageRequest{
-			Request: &agentreplv1.SubscribePageRequest_Footer{Footer: &agentreplv1.WatchFooterRequest{Workspace: ref()}},
+		{name: "a subscribe names the daemon that issued its attachment", msg: &zettelv1.SubscribePageRequest{Attachment: attachment}, want: "daemon-there", wantNamed: true},
+		{name: "an unsubscribe names the daemon that issued its attachment", msg: &zettelv1.UnsubscribePageRequest{Attachment: attachment}, want: "daemon-there", wantNamed: true},
+		{name: "a feed tail names the daemon that minted its token", msg: &zettelv1.WatchFeedRequest{Watch: &zettelv1.FeedWatchToken{Value: "ft-1", Instance: "daemon-there"}}, want: "daemon-there", wantNamed: true},
+		{name: "a page call with no attachment still names no workspace to route by", msg: &zettelv1.SubscribePageRequest{
+			Request: &zettelv1.SubscribePageRequest_Footer{Footer: &zettelv1.WatchFooterRequest{Workspace: ref()}},
 		}, wantNamed: true},
-		{name: "any other call names no daemon", msg: &agentreplv1.GetWorkspaceStatusRequest{Workspace: ref()}},
+		{name: "any other call names no daemon", msg: &zettelv1.GetWorkspaceStatusRequest{Workspace: ref()}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -344,7 +344,7 @@ func TestAPageCallIsServedByTheDaemonItsAttachmentNames(t *testing.T) {
 			if tc.forwarded {
 				header.Set(ForwardedHeader, "1")
 			}
-			msg := footerSubscription("page-1", &agentreplv1.PageAttachment{Instance: tc.instance, Sequence: 1})
+			msg := footerSubscription("page-1", &zettelv1.PageAttachment{Instance: tc.instance, Sequence: 1})
 
 			// Act
 			target, ok, err := h.Server.(*server).forwardTarget(context.Background(), "SubscribePage", header, msg)
@@ -422,7 +422,7 @@ func TestAForwardedStreamIsAcceptedWhenItsTargetAcceptsWithNothingPushed(t *test
 
 	// Act
 	stream, err := here.Unmarked.WatchWebWorkspace(ctx,
-		connect.NewRequest(&agentreplv1.WatchWebWorkspaceRequest{Workspace: ref(), WebappBuild: "webapp-test"}))
+		connect.NewRequest(&zettelv1.WatchWebWorkspaceRequest{Workspace: ref(), WebappBuild: "webapp-test"}))
 	if err != nil {
 		t.Fatalf("open the stream: %v", err)
 	}
@@ -463,24 +463,24 @@ func TestPipeStreamStatesItsTargetsAcceptanceOnce(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			target := scriptedFooterDaemon(t, func(_ context.Context, _ *connect.Request[agentreplv1.WatchFooterRequest], stream *connect.ServerStream[agentreplv1.WatchFooterResponse]) error {
+			target := scriptedFooterDaemon(t, func(_ context.Context, _ *connect.Request[zettelv1.WatchFooterRequest], stream *connect.ServerStream[zettelv1.WatchFooterResponse]) error {
 				if tc.states {
 					stream.ResponseHeader().Set(AcceptedHeader, "1")
 				}
 				for range tc.messages {
-					if err := stream.Send(&agentreplv1.WatchFooterResponse{}); err != nil {
+					if err := stream.Send(&zettelv1.WatchFooterResponse{}); err != nil {
 						return err
 					}
 				}
 				return tc.end
 			})
 			s := &server{log: dlog.NewTestLogger(), life: context.Background(), deps: Deps{Forward: h2cclient.Client()}}
-			sink := &sinkOf[agentreplv1.WatchFooterResponse]{}
+			sink := &sinkOf[zettelv1.WatchFooterResponse]{}
 			accepted := 0
 
 			// Act
-			err := pipeStream[agentreplv1.WatchFooterRequest, agentreplv1.WatchFooterResponse](context.Background(), s, "WatchFooter", target,
-				agentreplv1connect.AgentReplWatchFooterProcedure, connect.NewRequest(&agentreplv1.WatchFooterRequest{Workspace: ref()}), sink,
+			err := pipeStream[zettelv1.WatchFooterRequest, zettelv1.WatchFooterResponse](context.Background(), s, "WatchFooter", target,
+				zettelv1connect.ZettelWatchFooterProcedure, connect.NewRequest(&zettelv1.WatchFooterRequest{Workspace: ref()}), sink,
 				func() { accepted++ })
 
 			// Assert
@@ -537,7 +537,7 @@ func TestACallForwardedToADaemonThatNoLongerAcceptsIsAnsweredHere(t *testing.T) 
 		h := newHarness(t, func(d *Deps) { d.Log = &fakeSurfaces{global: log} })
 		gone := refusingAddress(t)
 		h.Instances = map[ids.InstanceID]string{"daemon-exiting": gone}
-		msg := footerSubscription("page-1", &agentreplv1.PageAttachment{Instance: "daemon-exiting", Sequence: 1})
+		msg := footerSubscription("page-1", &zettelv1.PageAttachment{Instance: "daemon-exiting", Sequence: 1})
 
 		// Act
 		resp, err := h.Unmarked.SubscribePage(context.Background(), connect.NewRequest(msg))
@@ -564,10 +564,10 @@ func TestACallForwardedToADaemonThatNoLongerAcceptsIsAnsweredHere(t *testing.T) 
 			d.Ownership = &fakeOwnership{standing: workspace.StandingTransferringAway}
 			d.SuccessorAddress = func() string { return gone }
 		})
-		here.Verbs.api.status = &agentreplv1.WorkspaceStatus{Workspace: ref(), Name: "here"}
+		here.Verbs.api.status = &zettelv1.WorkspaceStatus{Workspace: ref(), Name: "here"}
 
 		// Act
-		resp, err := here.Unmarked.GetWorkspaceStatus(context.Background(), connect.NewRequest(&agentreplv1.GetWorkspaceStatusRequest{Workspace: ref()}))
+		resp, err := here.Unmarked.GetWorkspaceStatus(context.Background(), connect.NewRequest(&zettelv1.GetWorkspaceStatusRequest{Workspace: ref()}))
 
 		// Assert
 		if err != nil || resp.Msg.GetSuccess().GetStatus().GetName() != "here" {
@@ -578,15 +578,15 @@ func TestACallForwardedToADaemonThatNoLongerAcceptsIsAnsweredHere(t *testing.T) 
 
 func TestPipeStreamAnswersATargetThatNoLongerAcceptsAsGone(t *testing.T) {
 	// Arrange
-	const procedure = "/agentrepl.v1.AgentRepl/WatchHostWorkspace"
+	const procedure = "/zettel.v1.Zettel/WatchHostWorkspace"
 	log := dlog.NewTestLogger()
 	s := &server{log: log, life: context.Background(), deps: Deps{Forward: h2cclient.Client()}}
 	gone := refusingAddress(t)
 	accepted := false
 
 	// Act
-	err := pipeStream[agentreplv1.WatchHostWorkspaceRequest, agentreplv1.WatchHostWorkspaceResponse](context.Background(), s, "WatchHostWorkspace", gone, procedure,
-		connect.NewRequest(&agentreplv1.WatchHostWorkspaceRequest{Workspace: ref()}), discardSink[agentreplv1.WatchHostWorkspaceResponse]{}, func() { accepted = true })
+	err := pipeStream[zettelv1.WatchHostWorkspaceRequest, zettelv1.WatchHostWorkspaceResponse](context.Background(), s, "WatchHostWorkspace", gone, procedure,
+		connect.NewRequest(&zettelv1.WatchHostWorkspaceRequest{Workspace: ref()}), discardSink[zettelv1.WatchHostWorkspaceResponse]{}, func() { accepted = true })
 
 	// Assert
 	if !errors.Is(err, errTargetGone) || accepted {

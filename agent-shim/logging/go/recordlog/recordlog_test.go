@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/logging/logsite"
+	sharedlogging "zettel/logging"
+	"zettel/logging/logsite"
 )
 
 func fixedClock() time.Time { return time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC) }
@@ -167,7 +167,7 @@ func TestOpenWritesToARotatingFileAtTheChosenLevel(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "log", "tests.log")
 			getenv := func(name string) string {
 				switch name {
-				case "AGENT_REPL_LOG_LEVEL":
+				case "ZETTEL_LOG_LEVEL":
 					return tt.level
 				case sharedlogging.UntilEnvironment:
 					return tt.until
@@ -201,7 +201,7 @@ func TestOpenWritesToARotatingFileAtTheChosenLevel(t *testing.T) {
 func TestOpenRefusesALevelItCannotRead(t *testing.T) {
 	// Arrange
 	getenv := func(name string) string {
-		if name == "AGENT_REPL_LOG_LEVEL" {
+		if name == "ZETTEL_LOG_LEVEL" {
 			return "loud"
 		}
 		return ""
@@ -254,7 +254,7 @@ func TestOpenWritesAWarningOnlyToTheWarningsFile(t *testing.T) {
 func forwardedNote() logsite.Message { return logsite.Msg("a forwarded note about {subject}") }
 
 func TestEveryRecordNamesItsSiteAndTemplate(t *testing.T) {
-	const testFunction = "agentrepl/logging/recordlog.TestEveryRecordNamesItsSiteAndTemplate"
+	const testFunction = "zettel/logging/recordlog.TestEveryRecordNamesItsSiteAndTemplate"
 	tests := []struct {
 		name         string
 		log          func(l *Logger)
@@ -280,7 +280,7 @@ func TestEveryRecordNamesItsSiteAndTemplate(t *testing.T) {
 		{
 			name:         "a forwarded message is keyed by the function that made it",
 			log:          func(l *Logger) { l.Log("error", "learn.test", forwardedNote(), Context{"subject": "x"}) },
-			wantFunction: "agentrepl/logging/recordlog.forwardedNote", wantTemplate: "a forwarded note about {subject}", wantMessage: "a forwarded note about x",
+			wantFunction: "zettel/logging/recordlog.forwardedNote", wantTemplate: "a forwarded note about {subject}", wantMessage: "a forwarded note about x",
 		},
 	}
 	for _, tt := range tests {
@@ -316,7 +316,7 @@ func TestTheSiteFollowsTheRecordsRuntime(t *testing.T) {
 	log.Info("tests.test", "said", nil)
 
 	// Assert
-	want := logsite.Key("tests", "agentrepl/logging/recordlog.TestTheSiteFollowsTheRecordsRuntime", "said")
+	want := logsite.Key("tests", "zettel/logging/recordlog.TestTheSiteFollowsTheRecordsRuntime", "said")
 	if rec := decode(t, strings.TrimSpace(sink.String())); rec["site"] != want {
 		t.Fatalf("site = %v, want %q", rec["site"], want)
 	}
@@ -356,7 +356,7 @@ func TestTheLevelWindowsNotesAreKeyedWhereTheyAreWritten(t *testing.T) {
 	// Arrange
 	path := filepath.Join(t.TempDir(), "log", "tests.log")
 	getenv := func(name string) string {
-		if name == "AGENT_REPL_LOG_LEVEL" {
+		if name == "ZETTEL_LOG_LEVEL" {
 			return "debug"
 		}
 		return ""
@@ -378,7 +378,7 @@ func TestTheLevelWindowsNotesAreKeyedWhereTheyAreWritten(t *testing.T) {
 	}
 	rec := decode(t, strings.TrimSpace(string(body)))
 	template := "log level {requested_level} ignored without {until_environment}; starting at info"
-	if want := logsite.Key("tests", "agentrepl/logging.Selection.Note", template); rec["site"] != want || rec["template"] != template {
+	if want := logsite.Key("tests", "zettel/logging.Selection.Note", template); rec["site"] != want || rec["template"] != template {
 		t.Fatalf("record = %v, want site %q and template %q", rec, want, template)
 	}
 }

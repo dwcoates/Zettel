@@ -40,7 +40,7 @@
  *     daemon draws them;
  *
  * A REPOSITORY ALWAYS DRAWS ITS OWN ROWS ABOVE ALL ITS SUBSECTIONS
- * (agentrepl.v1.ArrangeSidebar), so a drop that would break that is still
+ * (zettel.v1.ArrangeSidebar), so a drop that would break that is still
  * SENT, and the daemon's refusal (`rows_before_subsections`) is drawn as any
  * other refusal is: a subsection dropped above a row, or a row dropped just
  * above any subsection but the first. A row dropped below the repository's
@@ -304,7 +304,7 @@ export function placement(workspace: WorkspaceRef, list: HTMLElement, before: HT
  *
  *   - ITS OWN BOX, the parent's `.kids` or, for a child of another
  *     repository, that repository's block: a drop there reorders it among its
- *     siblings (agentrepl.v1.ArrangeMoveChild);
+ *     siblings (zettel.v1.ArrangeMoveChild);
  *   - every other row's box of nested rows outside its own family and other
  *     than its parent's (`nestLists`): a drop there makes it that row's child
  *     (`sendNest`), as a top-level row's drop does;
@@ -442,7 +442,7 @@ function nestZone(kids: HTMLElement, item: HTMLElement): Zone {
 
 /**
  * A press on a repository block's divider drags the block among its parent's
- * blocks, as one unit (agentrepl.v1.ArrangeMoveRepositoryBlock). ITS ONE LIST
+ * blocks, as one unit (zettel.v1.ArrangeMoveRepositoryBlock). ITS ONE LIST
  * IS THE PARENT'S `.kids` BOX, and its items are only the blocks there, so a
  * block can stand before another block or after them all, and never among the
  * parent's own-repository children, which always come first; nor can it land

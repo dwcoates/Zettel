@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 func TestPromptSubmissionsAreServedByOrigin(t *testing.T) {
@@ -19,8 +19,8 @@ func TestPromptSubmissionsAreServedByOrigin(t *testing.T) {
 
 	// Assert
 	mustContain(t, body,
-		`agentrepl_prompts_submitted_total{origin="PROMPT_ORIGIN_AGENT_SENT"} 2`,
-		`agentrepl_prompts_submitted_total{origin="PROMPT_ORIGIN_USER_SENT"} 1`,
+		`zettel_prompts_submitted_total{origin="PROMPT_ORIGIN_AGENT_SENT"} 2`,
+		`zettel_prompts_submitted_total{origin="PROMPT_ORIGIN_USER_SENT"} 1`,
 	)
 }
 
@@ -37,7 +37,7 @@ func TestEveryDeclaredOriginIsServedFromZero(t *testing.T) {
 
 	// Assert
 	for value, name := range conversationv1.PromptOrigin_name {
-		series := `agentrepl_prompts_submitted_total{origin="` + name + `"} 0`
+		series := `zettel_prompts_submitted_total{origin="` + name + `"} 0`
 		if value == int32(conversationv1.PromptOrigin_PROMPT_ORIGIN_UNSPECIFIED) {
 			if strings.Contains(body, `origin="`+name+`"`) {
 				t.Fatalf("the unspecified origin has a series:\n%s", body)

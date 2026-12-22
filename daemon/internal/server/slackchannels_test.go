@@ -7,7 +7,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // TestListSlackChannelsAnswersTheDirectorysResponse pins that the rpc answers
@@ -15,21 +15,21 @@ import (
 func TestListSlackChannelsAnswersTheDirectorysResponse(t *testing.T) {
 	cases := []struct {
 		name     string
-		response *agentreplv1.ListSlackChannelsResponse
+		response *zettelv1.ListSlackChannelsResponse
 	}{
-		{"listed", &agentreplv1.ListSlackChannelsResponse{Result: &agentreplv1.ListSlackChannelsResponse_Success{
-			Success: &agentreplv1.ListSlackChannelsSuccess{Listing: &agentreplv1.ListSlackChannelsSuccess_Listed{
-				Listed: &agentreplv1.ListSlackChannelsListed{Channels: []*agentreplv1.SlackChannel{{Id: "C1", Name: "general"}}},
+		{"listed", &zettelv1.ListSlackChannelsResponse{Result: &zettelv1.ListSlackChannelsResponse_Success{
+			Success: &zettelv1.ListSlackChannelsSuccess{Listing: &zettelv1.ListSlackChannelsSuccess_Listed{
+				Listed: &zettelv1.ListSlackChannelsListed{Channels: []*zettelv1.SlackChannel{{Id: "C1", Name: "general"}}},
 			}},
 		}}},
-		{"pending", &agentreplv1.ListSlackChannelsResponse{Result: &agentreplv1.ListSlackChannelsResponse_Success{
-			Success: &agentreplv1.ListSlackChannelsSuccess{Listing: &agentreplv1.ListSlackChannelsSuccess_Pending{
-				Pending: &agentreplv1.ListSlackChannelsPending{},
+		{"pending", &zettelv1.ListSlackChannelsResponse{Result: &zettelv1.ListSlackChannelsResponse_Success{
+			Success: &zettelv1.ListSlackChannelsSuccess{Listing: &zettelv1.ListSlackChannelsSuccess_Pending{
+				Pending: &zettelv1.ListSlackChannelsPending{},
 			}},
 		}}},
-		{"read_failed", &agentreplv1.ListSlackChannelsResponse{Result: &agentreplv1.ListSlackChannelsResponse_Error{
-			Error: &agentreplv1.ListSlackChannelsError{Cause: &agentreplv1.ListSlackChannelsError_ReadFailed{
-				ReadFailed: &agentreplv1.ListSlackChannelsReadFailed{Detail: "gns exited 1"},
+		{"read_failed", &zettelv1.ListSlackChannelsResponse{Result: &zettelv1.ListSlackChannelsResponse_Error{
+			Error: &zettelv1.ListSlackChannelsError{Cause: &zettelv1.ListSlackChannelsError_ReadFailed{
+				ReadFailed: &zettelv1.ListSlackChannelsReadFailed{Detail: "gns exited 1"},
 			}},
 		}}},
 	}
@@ -40,7 +40,7 @@ func TestListSlackChannelsAnswersTheDirectorysResponse(t *testing.T) {
 			h.SlackChannels.response = tc.response
 
 			// Act.
-			resp, err := h.Client.ListSlackChannels(context.Background(), connect.NewRequest(&agentreplv1.ListSlackChannelsRequest{}))
+			resp, err := h.Client.ListSlackChannels(context.Background(), connect.NewRequest(&zettelv1.ListSlackChannelsRequest{}))
 
 			// Assert.
 			if err != nil {

@@ -7,21 +7,21 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/resolve/sidebar"
+	"zettel/internal/dlog"
+	"zettel/internal/resolve/sidebar"
 )
 
 // ListMergedWorkspaces answers one page of merged workspaces' rows, resolved
 // on demand by the sidebar from the merged set its last push was resolved
-// from, with that set's token (agentrepl.v1.ListMergedWorkspaces). A merged
+// from, with that set's token (zettel.v1.ListMergedWorkspaces). A merged
 // workspace is in no roster stream: this is how its row is read.
 func (s *server) ListMergedWorkspaces(
 	_ context.Context,
-	req *connect.Request[agentreplv1.ListMergedWorkspacesRequest],
-) (*connect.Response[agentreplv1.ListMergedWorkspacesResponse], error) {
+	req *connect.Request[zettelv1.ListMergedWorkspacesRequest],
+) (*connect.Response[zettelv1.ListMergedWorkspacesResponse], error) {
 	const rpc = "ListMergedWorkspaces"
 	query, cerr := validateListMergedWorkspacesRequest(req.Msg)
 	if cerr != nil {
@@ -37,32 +37,32 @@ func (s *server) ListMergedWorkspaces(
 	switch {
 	case errors.Is(err, sidebar.ErrMergedNotReady):
 		s.log.Info(rpc, "answered not_ready: the roster has published no registry yet", dlog.WithCause(ctx, err))
-		return connect.NewResponse(&agentreplv1.ListMergedWorkspacesResponse{Result: &agentreplv1.ListMergedWorkspacesResponse_Error{
-			Error: &agentreplv1.ListMergedWorkspacesError{Cause: &agentreplv1.ListMergedWorkspacesError_NotReady{
-				NotReady: &agentreplv1.ListMergedWorkspacesNotReady{}}}}}), nil
+		return connect.NewResponse(&zettelv1.ListMergedWorkspacesResponse{Result: &zettelv1.ListMergedWorkspacesResponse_Error{
+			Error: &zettelv1.ListMergedWorkspacesError{Cause: &zettelv1.ListMergedWorkspacesError_NotReady{
+				NotReady: &zettelv1.ListMergedWorkspacesNotReady{}}}}}), nil
 	case errors.As(err, &unknown):
 		s.log.Info(rpc, "answered unknown_repository: the registry holds no repository the request names", dlog.WithCause(ctx, err))
-		return connect.NewResponse(&agentreplv1.ListMergedWorkspacesResponse{Result: &agentreplv1.ListMergedWorkspacesResponse_Error{
-			Error: &agentreplv1.ListMergedWorkspacesError{Cause: &agentreplv1.ListMergedWorkspacesError_UnknownRepository{
-				UnknownRepository: &agentreplv1.ListMergedWorkspacesUnknownRepository{Repository: req.Msg.GetRepository()}}}}}), nil
+		return connect.NewResponse(&zettelv1.ListMergedWorkspacesResponse{Result: &zettelv1.ListMergedWorkspacesResponse_Error{
+			Error: &zettelv1.ListMergedWorkspacesError{Cause: &zettelv1.ListMergedWorkspacesError_UnknownRepository{
+				UnknownRepository: &zettelv1.ListMergedWorkspacesUnknownRepository{Repository: req.Msg.GetRepository()}}}}}), nil
 	case err != nil:
 		return nil, fail(s.log.With(ctx), rpc, fmt.Errorf("resolve the merged page: %w", err))
 	}
 	rows := &frontendv1.RosterMergedRows{Rows: page.Rows}
-	success := &agentreplv1.ListMergedWorkspacesSuccess{Revision: &frontendv1.RosterMergedRevision{Revision: page.Revision}}
+	success := &zettelv1.ListMergedWorkspacesSuccess{Revision: &frontendv1.RosterMergedRevision{Revision: page.Revision}}
 	if page.More {
-		success.Extent = &agentreplv1.ListMergedWorkspacesSuccess_More{More: &agentreplv1.ListMergedWorkspacesSuccessMore{Rows: rows, Omitted: page.Omitted}}
+		success.Extent = &zettelv1.ListMergedWorkspacesSuccess_More{More: &zettelv1.ListMergedWorkspacesSuccessMore{Rows: rows, Omitted: page.Omitted}}
 	} else {
-		success.Extent = &agentreplv1.ListMergedWorkspacesSuccess_Last{Last: &agentreplv1.ListMergedWorkspacesSuccessLast{Rows: rows}}
+		success.Extent = &zettelv1.ListMergedWorkspacesSuccess_Last{Last: &zettelv1.ListMergedWorkspacesSuccessLast{Rows: rows}}
 	}
 	s.log.Debug("daemon.server.list_merged_workspaces", "answered a page of merged workspaces", dlog.Merge(ctx, dlog.Context{
 		"rows": len(page.Rows), "more": page.More, "omitted": page.Omitted, "merged_revision": page.Revision}))
-	return connect.NewResponse(&agentreplv1.ListMergedWorkspacesResponse{Result: &agentreplv1.ListMergedWorkspacesResponse_Success{Success: success}}), nil
+	return connect.NewResponse(&zettelv1.ListMergedWorkspacesResponse{Result: &zettelv1.ListMergedWorkspacesResponse_Success{Success: success}}), nil
 }
 
 // validateListMergedWorkspacesRequest is ListMergedWorkspacesRequest's base
 // function: it answers the query the request names, its order and its reach.
-func validateListMergedWorkspacesRequest(req *agentreplv1.ListMergedWorkspacesRequest) (sidebar.MergedPageQuery, *connect.Error) {
+func validateListMergedWorkspacesRequest(req *zettelv1.ListMergedWorkspacesRequest) (sidebar.MergedPageQuery, *connect.Error) {
 	query := sidebar.MergedPageQuery{Repository: req.Repository, Page: req.GetPage()}
 	if req.Repository != nil {
 		if err := validateRepositoryRef("repository", req.GetRepository()); err != nil {
@@ -70,21 +70,21 @@ func validateListMergedWorkspacesRequest(req *agentreplv1.ListMergedWorkspacesRe
 		}
 	}
 	switch req.GetOrder().GetOrder().(type) {
-	case *agentreplv1.ListMergedWorkspacesOrder_MostRecentlyMerged:
+	case *zettelv1.ListMergedWorkspacesOrder_MostRecentlyMerged:
 		query.Order = sidebar.MergedByMerge
-	case *agentreplv1.ListMergedWorkspacesOrder_MostRecentlyCreated:
+	case *zettelv1.ListMergedWorkspacesOrder_MostRecentlyCreated:
 		query.Order = sidebar.MergedByCreation
 	default:
 		return sidebar.MergedPageQuery{}, invalid("order", "an order names its arm")
 	}
 	if req.Reach != nil {
 		switch reach := req.GetReach().GetReach().(type) {
-		case *agentreplv1.ListMergedWorkspacesReach_Pages:
+		case *zettelv1.ListMergedWorkspacesReach_Pages:
 			if reach.Pages == 0 {
 				return sidebar.MergedPageQuery{}, invalid("reach.pages", "a reach of pages reaches at least one")
 			}
 			query.Pages = reach.Pages
-		case *agentreplv1.ListMergedWorkspacesReach_ToLast:
+		case *zettelv1.ListMergedWorkspacesReach_ToLast:
 			query.ToLast = true
 		default:
 			return sidebar.MergedPageQuery{}, invalid("reach", "a reach names its arm")

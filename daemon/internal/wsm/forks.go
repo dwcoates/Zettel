@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // A FORK IS A POINTER, NEVER A COPY (docs/protobuf-design/fork-lineage.md).
@@ -61,7 +61,7 @@ ALTER TABLE pending_forks ADD COLUMN parent_vendor_session_id TEXT;
 `
 
 // forkTranscriptDDL is the layout-236 addition: where an own fork of a
-// TRANSCRIPT FILE (agentrepl.v1.WorkspaceContextOriginTranscript) reads the
+// TRANSCRIPT FILE (zettel.v1.WorkspaceContextOriginTranscript) reads the
 // conversation it copies. Every other own fork copies a conversation of its
 // workspace's own, filed under the workspace's directory and the account root
 // its session records, so both stay NULL for it; a transcript's conversation

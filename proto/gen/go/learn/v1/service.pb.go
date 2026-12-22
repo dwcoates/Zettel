@@ -38,7 +38,7 @@ const file_learn_v1_service_proto_rawDesc = "" +
 	"\rSearchThreads\x12\x1e.learn.v1.SearchThreadsRequest\x1a\x1f.learn.v1.SearchThreadsResponse\x12V\n" +
 	"\x0fRecordSightings\x12 .learn.v1.RecordSightingsRequest\x1a!.learn.v1.RecordSightingsResponse\x12n\n" +
 	"\x17SetQuestionAbbreviation\x12(.learn.v1.SetQuestionAbbreviationRequest\x1a).learn.v1.SetQuestionAbbreviationResponse\x12M\n" +
-	"\fDeleteThread\x12\x1d.learn.v1.DeleteThreadRequest\x1a\x1e.learn.v1.DeleteThreadResponseB\"Z agentrepl/proto/learn/v1;learnv1b\x06proto3"
+	"\fDeleteThread\x12\x1d.learn.v1.DeleteThreadRequest\x1a\x1e.learn.v1.DeleteThreadResponseB\x1fZ\x1dzettel/proto/learn/v1;learnv1b\x06proto3"
 
 var file_learn_v1_service_proto_goTypes = []any{
 	(*RecordExchangeRequest)(nil),           // 0: learn.v1.RecordExchangeRequest

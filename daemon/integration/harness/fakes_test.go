@@ -1,7 +1,6 @@
 package harness
 
 import (
-	"agent-repld/internal/tempdirs/tempdirstest"
 	"bufio"
 	"errors"
 	"net"
@@ -11,8 +10,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"zettel/internal/tempdirs/tempdirstest"
 
-	"agent-repld/internal/audiooutput"
+	"zettel/internal/audiooutput"
 )
 
 // runRecorder runs the fake with args and answers its exit status.
@@ -346,7 +346,7 @@ func TestFakeRequirementsScriptAnswersEachVerbADeployRuns(t *testing.T) {
 				writeFile(t, definition, tc.standing)
 			}
 			cmd := exec.Command(script, tc.verb, label)
-			cmd.Env = append(os.Environ(), "AGENT_REPL_LAUNCH_AGENTS_DIR="+services, "AGENT_REPL_SYSTEMD_USER_DIR="+services)
+			cmd.Env = append(os.Environ(), "ZETTEL_LAUNCH_AGENTS_DIR="+services, "ZETTEL_SYSTEMD_USER_DIR="+services)
 
 			// Act
 			out, err := cmd.CombinedOutput()

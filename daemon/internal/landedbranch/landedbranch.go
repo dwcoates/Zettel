@@ -38,8 +38,8 @@ import (
 	"fmt"
 	"maps"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gitclient"
+	"zettel/internal/dlog"
+	"zettel/internal/gitclient"
 )
 
 // Git is the part of gitclient.Git a branch retirement asks.

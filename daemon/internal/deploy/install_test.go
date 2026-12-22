@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 func TestInstallingAFileReplacesItWithItsStamps(t *testing.T) {
@@ -43,12 +43,12 @@ func TestInstallingAFileReplacesItWithItsStamps(t *testing.T) {
 func TestAMissingStampIsWarnedNotFatal(t *testing.T) {
 	// Arrange: the build wrote no source-tree stamp.
 	staged, live := t.TempDir(), t.TempDir()
-	writeFile(t, filepath.Join(staged, "agent-repld"), "new")
+	writeFile(t, filepath.Join(staged, "zettel"), "new")
 	log := dlog.NewTestLogger()
 	in := installer{nonce: "n1", log: log}
 
 	// Act
-	err := in.file(filepath.Join(staged, "agent-repld"), filepath.Join(live, "agent-repld"), stampsBeside(staged, live, ""))
+	err := in.file(filepath.Join(staged, "zettel"), filepath.Join(live, "zettel"), stampsBeside(staged, live, ""))
 
 	// Assert
 	if err != nil {
@@ -148,14 +148,14 @@ func TestLiveNamesWhereTheDaemonRunsFrom(t *testing.T) {
 func TestInstallingAFileLeavesNoStampOfTheReplacedBuild(t *testing.T) {
 	// Arrange: the build staged the artifact but not its source-tree stamp.
 	staged, live := t.TempDir(), t.TempDir()
-	writeFile(t, filepath.Join(staged, "agent-repld"), "new")
+	writeFile(t, filepath.Join(staged, "zettel"), "new")
 	writeFile(t, filepath.Join(staged, ".built-sha"), "sha-new")
-	writeFile(t, filepath.Join(live, "agent-repld"), "old")
+	writeFile(t, filepath.Join(live, "zettel"), "old")
 	writeFile(t, filepath.Join(live, ".source-tree"), "tree-old")
 	in := installer{nonce: "n1", log: dlog.NewTestLogger()}
 
 	// Act
-	err := in.file(filepath.Join(staged, "agent-repld"), filepath.Join(live, "agent-repld"), stampsBeside(staged, live, ""))
+	err := in.file(filepath.Join(staged, "zettel"), filepath.Join(live, "zettel"), stampsBeside(staged, live, ""))
 
 	// Assert
 	if err != nil {
@@ -172,12 +172,12 @@ func TestInstallingAFileLeavesNoStampOfTheReplacedBuild(t *testing.T) {
 func TestAFailedInstallLeavesNoStampBesideTheUnchangedArtifact(t *testing.T) {
 	// Arrange: the staged artifact is absent, so the copy fails.
 	staged, live := t.TempDir(), t.TempDir()
-	writeFile(t, filepath.Join(live, "agent-repld"), "old")
+	writeFile(t, filepath.Join(live, "zettel"), "old")
 	writeFile(t, filepath.Join(live, ".source-tree"), "tree-old")
 	in := installer{nonce: "n1", log: dlog.NewTestLogger()}
 
 	// Act
-	err := in.file(filepath.Join(staged, "agent-repld"), filepath.Join(live, "agent-repld"), stampsBeside(staged, live, ""))
+	err := in.file(filepath.Join(staged, "zettel"), filepath.Join(live, "zettel"), stampsBeside(staged, live, ""))
 
 	// Assert
 	if err == nil {

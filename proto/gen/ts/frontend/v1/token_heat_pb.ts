@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file frontend/v1/token_heat.proto.
  */
 export const file_frontend_v1_token_heat: GenFile = /*@__PURE__*/
-  fileDesc("Chxmcm9udGVuZC92MS90b2tlbl9oZWF0LnByb3RvEgtmcm9udGVuZC52MSIdCglUb2tlbkhlYXQSEAoIcG9zaXRpb24YASABKAFCKFomYWdlbnRyZXBsL3Byb3RvL2Zyb250ZW5kL3YxO2Zyb250ZW5kdjFiBnByb3RvMw");
+  fileDesc("Chxmcm9udGVuZC92MS90b2tlbl9oZWF0LnByb3RvEgtmcm9udGVuZC52MSIdCglUb2tlbkhlYXQSEAoIcG9zaXRpb24YASABKAFCJVojemV0dGVsL3Byb3RvL2Zyb250ZW5kL3YxO2Zyb250ZW5kdjFiBnByb3RvMw");
 
 /**
  * A token figure's color, as a position on ONE continuous gradient running

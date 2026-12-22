@@ -17,7 +17,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   ReportPageDrawnRequestSchema,
   ReportPageDrawnResponseSchema,
-} from "../../proto/gen/ts/agentrepl/v1/endpoint_report_page_drawn_pb";
+} from "../../proto/gen/ts/zettel/v1/endpoint_report_page_drawn_pb";
 import { CONVERSATION_DRAWN_ATTRIBUTE } from "./feed/conversation-drawn.js";
 import { createLogger } from "./log.js";
 import type { AppContext } from "./rpc/context.js";

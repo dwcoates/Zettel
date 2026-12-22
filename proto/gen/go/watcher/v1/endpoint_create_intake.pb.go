@@ -374,7 +374,7 @@ const file_watcher_v1_endpoint_create_intake_proto_rawDesc = "" +
 	"\x11CreateIntakeError\x12Z\n" +
 	"\x12unknown_repository\x18\x01 \x01(\v2).watcher.v1.CreateIntakeUnknownRepositoryH\x00R\x11unknownRepositoryB\a\n" +
 	"\x05cause\"\x1f\n" +
-	"\x1dCreateIntakeUnknownRepositoryB&Z$agentrepl/proto/watcher/v1;watcherv1b\x06proto3"
+	"\x1dCreateIntakeUnknownRepositoryB#Z!zettel/proto/watcher/v1;watcherv1b\x06proto3"
 
 var (
 	file_watcher_v1_endpoint_create_intake_proto_rawDescOnce sync.Once

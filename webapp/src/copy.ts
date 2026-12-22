@@ -12,7 +12,7 @@
  * WebKit view embedded in an application that owns the keymap. On the NS port
  * the xwidget's `keyDown:` forwards a plain key to Emacs unless a page input
  * has focus, so `y` over highlighted page text is Emacs's to handle:
- * `agent-repl-frontend-copy-selection` (lisp/frontend.el) asks this page for
+ * `zettel-workspace-frontend-copy-selection` (lisp/frontend.el) asks this page for
  * its selection and writes it with `kill-new`. A copy the browser itself
  * performs is the other path, and this module backs it.
  * But the xwidget's native copy is not something this page can verify, and a

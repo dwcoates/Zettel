@@ -4,8 +4,8 @@ import (
 	"context"
 	"database/sql"
 
-	storev1 "agentrepl/proto/store/v1"
 	"google.golang.org/protobuf/proto"
+	storev1 "zettel/proto/store/v1"
 )
 
 // turnhead.go — THE TURN HEADS OF A PAGE (store.v1 AgentSessionPage.heads and

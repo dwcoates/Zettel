@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shimclient"
+	"zettel/internal/ids"
+	"zettel/internal/shimclient"
 )
 
 // The bring-up on a daemon that has begun standing down. Measured at realtest

@@ -12,7 +12,7 @@
 // THE SWEEP NEVER WRITES refs/remotes/*. A whole-remote fetch would update
 // every remote-tracking ref behind the user's back and race every other fetch
 // in the repository; gitclient.FetchBranch writes only
-// refs/agent-repl/<remote>/<branch>, which nothing else writes, and serializes
+// refs/zettel/<remote>/<branch>, which nothing else writes, and serializes
 // the daemon's own fetches of one repository. Each repository's outcome is handed to the sink the moment it is
 // known, so one slow remote never holds back the others' hovers.
 package repodivergence
@@ -23,15 +23,15 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/clock"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/hotspotpace"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/textline"
-	"agent-repld/internal/wsm"
+	"zettel/internal/clock"
+	"zettel/internal/dlog"
+	"zettel/internal/gitclient"
+	"zettel/internal/hotspotpace"
+	"zettel/internal/ids"
+	"zettel/internal/textline"
+	"zettel/internal/wsm"
 
-	"agentrepl/logging/causelog"
+	"zettel/logging/causelog"
 )
 
 // DefaultCadence is the cadence between sweeps: a minute, because the
@@ -68,7 +68,7 @@ type Counted struct {
 	// hover names.
 	Upstream string
 	// Fetched is the daemon's private ref the count was made against, e.g.
-	// "refs/agent-repl/origin/master": what a fast-forward to the upstream
+	// "refs/zettel/origin/master": what a fast-forward to the upstream
 	// names (internal/mainsync).
 	Fetched string
 	// Ahead is the commits on Branch that Upstream lacks.

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/testrun/internal/redundancy"
-	"agentrepl/testrun/testenv"
+	"zettel/testrun/internal/redundancy"
+	"zettel/testrun/testenv"
 )
 
 // verifyConfig is fakeConfig's unit suite plus a kept integration suite

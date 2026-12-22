@@ -13,11 +13,11 @@ import (
 	"syscall"
 	"time"
 
-	persistentwifiv1 "agentrepl/proto/persistentwifi/v1"
+	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
-	"agent-repld/internal/childproc"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/inflight"
+	"zettel/internal/childproc"
+	"zettel/internal/dlog"
+	"zettel/internal/inflight"
 )
 
 // LINUX IS UNTESTED ON A REAL LAPTOP (owner ruling, 2026-11-14): no Linux
@@ -26,7 +26,7 @@ import (
 // machine answers differently fixes it here.
 //
 //   - The mode is a logind inhibitor of sleep and of the lid switch's
-//     handling, held by a `systemd-inhibit' process agent-repl starts in its
+//     handling, held by a `systemd-inhibit' process zettel starts in its
 //     own session, so it outlives the daemon that started it exactly as
 //     macOS's `pmset disablesleep' outlives the call, and logind's own list
 //     is the standing every daemon reads.
@@ -35,7 +35,7 @@ import (
 //   - The energy mode is power-profiles-daemon's profile (powerprofilesctl);
 //     the quiet state's low-power profile is power-saver.
 //   - The display sleeps and wakes through X11's DPMS (xset), the toolkit
-//     agent-repl's Emacs runs on.
+//     Zettel's Emacs runs on.
 
 // LinuxTools are the absolute paths of every tool linuxHost runs.
 type LinuxTools struct {
@@ -71,9 +71,9 @@ func LinuxToolsIn(dir string) LinuxTools {
 	}
 }
 
-// inhibitorWho names agent-repl's inhibitor in logind's list, which is how
+// inhibitorWho names Zettel's inhibitor in logind's list, which is how
 // every daemon finds the one that holds the mode.
-const inhibitorWho = "agent-repl persistent wifi"
+const inhibitorWho = "zettel persistent wifi"
 
 // inhibitorWhat is what the inhibitor blocks: sleep, and logind's own
 // handling of the lid switch, so a closed lid neither suspends the machine
@@ -103,7 +103,7 @@ func newLinuxHost(tools LinuxTools, runner Runner) (Host, error) {
 	return &linuxHost{runner: runner, tools: tools, spawn: spawnDetached, kill: syscall.Kill}, nil
 }
 
-// Read reads the mode (agent-repl's inhibitor in logind's list), the energy
+// Read reads the mode (Zettel's inhibitor in logind's list), the energy
 // profile, and the Wi-Fi link.
 func (h *linuxHost) Read(ctx context.Context) reading {
 	rd := reading{state: &persistentwifiv1.PersistentWifiState{}}
@@ -142,7 +142,7 @@ func (h *linuxHost) Read(ctx context.Context) reading {
 	return rd
 }
 
-// inhibitors answers the pids of agent-repl's sleep inhibitors in logind's
+// inhibitors answers the pids of Zettel's sleep inhibitors in logind's
 // list (`systemd-inhibit --list`).
 func (h *linuxHost) inhibitors(ctx context.Context) ([]int, error) {
 	out, err := run(ctx, h.runner, h.tools.SystemdInhibit, "--list", "--no-pager", "--no-legend")
@@ -154,7 +154,7 @@ func (h *linuxHost) inhibitors(ctx context.Context) ([]int, error) {
 
 // parseInhibitors reads `systemd-inhibit --list --no-legend`: one inhibitor a
 // line, its columns WHO UID USER PID COMM WHAT WHY MODE separated by runs of
-// spaces. WHO may hold spaces, so agent-repl's is found by its own name
+// spaces. WHO may hold spaces, so Zettel's is found by its own name
 // leading the line, and the columns after it are counted from there.
 func parseInhibitors(out string) []int {
 	var pids []int
@@ -176,7 +176,7 @@ func parseInhibitors(out string) []int {
 }
 
 // SetSleepDisabled holds the inhibitor (started once: one already held is
-// the mode already on), or ends every inhibitor agent-repl holds.
+// the mode already on), or ends every inhibitor Zettel holds.
 func (h *linuxHost) SetSleepDisabled(ctx context.Context, on bool) error {
 	pids, err := h.inhibitors(ctx)
 	if err != nil {

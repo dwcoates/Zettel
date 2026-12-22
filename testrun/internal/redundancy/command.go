@@ -1,15 +1,15 @@
 package redundancy
 
 import (
-	"agentrepl/testrun/caselist"
-	"agentrepl/testrun/internal/cores"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"time"
+	"zettel/testrun/caselist"
+	"zettel/testrun/internal/cores"
 
-	"agentrepl/testrun/internal/redundancy/proc"
+	"zettel/testrun/internal/redundancy/proc"
 )
 
 // What every adapter's command shares: its common flags, its refusal to run
@@ -107,7 +107,7 @@ func Run(log CommandLog, c Common, subject string, measure func(scratch string) 
 		log.Errorf("redundancy: create -out %s: %v", c.Out, err)
 		return 1
 	}
-	scratch, err := os.MkdirTemp("/tmp", "agent-repl-redundancy-")
+	scratch, err := os.MkdirTemp("/tmp", "zettel-redundancy-")
 	if err != nil {
 		log.Errorf("redundancy: make the scratch directory: %v", err)
 		return 1
@@ -163,7 +163,7 @@ func RealPath(dir string) (string, error) {
 	return abs, nil
 }
 
-// FindRoot is the agent-repl module root, by its real path: the nearest
+// FindRoot is the Zettel module root, by its real path: the nearest
 // directory at or above dir holding the roster.
 func FindRoot(dir string) (string, error) {
 	abs, err := RealPath(dir)

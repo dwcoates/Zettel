@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agent-repld/internal/mdinline"
+	"zettel/internal/mdinline"
 )
 
 // Ref is one pull request: pull request NUMBER of the repository it names.

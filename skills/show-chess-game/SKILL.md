@@ -1,7 +1,7 @@
 ---
 name: show-chess-game
-description: Show the reader an interactive chess board in the agent-repl feed for a game loaded in a CEE CLI session — the CEE CLI webapp's own widget, with its move list, engine lines and per-square engine answers. Finds the session and its live game id, then calls agent-repl's show_chess_board tool. Only CEE CLI sessions can be shown. Use when the user asks to show, render, or display a chess game, position, analysis, or CEE session on a board.
-allowed-tools: Bash(<skill_base_dir>/run.sh:*), mcp__agent-repl__show_chess_board
+description: Show the reader an interactive chess board in the Zettel feed for a game loaded in a CEE CLI session — the CEE CLI webapp's own widget, with its move list, engine lines and per-square engine answers. Finds the session and its live game id, then calls Zettel's show_chess_board tool. Only CEE CLI sessions can be shown. Use when the user asks to show, render, or display a chess game, position, analysis, or CEE session on a board.
+allowed-tools: Bash(<skill_base_dir>/run.sh:*), mcp__zettel__show_chess_board
 lineage_root: user.dodge.skills.show-chess-game
 ---
 
@@ -9,7 +9,7 @@ lineage_root: user.dodge.skills.show-chess-game
 
 ## What This Skill Does
 
-Shows a CEE CLI session's game as an interactive board in the agent-repl feed, at the point in the response where it is called. The board is the CEE CLI webapp's own widget. Everything after the call is handled downstream: the board appears in the feed and says what it is doing until it is ready, or why it cannot be shown.
+Shows a CEE CLI session's game as an interactive board in the Zettel feed, at the point in the response where it is called. The board is the CEE CLI webapp's own widget. Everything after the call is handled downstream: the board appears in the feed and says what it is doing until it is ready, or why it cannot be shown.
 
 ## Arguments
 
@@ -34,7 +34,7 @@ Shows a CEE CLI session's game as an interactive board in the agent-repl feed, a
     - `EXIT CODE 2:` IMMEDIATELY terminate and surface the raw error.
 
 3. Show the board.
-  - Call the `mcp__agent-repl__show_chess_board` tool with `session_id` set to the session id and `game_id` set to the game id from step 2.
+  - Call the `mcp__zettel__show_chess_board` tool with `session_id` set to the session id and `game_id` set to the game id from step 2.
   - Relay the tool's answer in one line. The board itself is in the feed; NEVER describe or re-draw the game in text.
 
 ## Notes

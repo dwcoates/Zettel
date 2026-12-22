@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 // A DUPLICATE IS ONLY EVER A SUBMISSION THE QUEUE ACCEPTED.

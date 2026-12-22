@@ -4,7 +4,7 @@
 # environment, against a stub go, git and ensure-e2e-deps.sh.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -29,7 +29,7 @@ exit "${STUB_DEPS_EXIT:-0}"
 STUB
     cat >"$tree/stubs/go" <<'STUB'
 #!/usr/bin/env bash
-printf 'go %s (in %s) perf=%s baseline=%s tip=%s\n' "$*" "$PWD" "${AGENT_REPL_E2E_PERF:-}" "${AGENT_REPL_E2E_PERF_BASELINE:-}" "${AGENT_REPL_E2E_PERF_TIP:-}" >>"$STUB_LOG"
+printf 'go %s (in %s) perf=%s baseline=%s tip=%s\n' "$*" "$PWD" "${ZETTEL_E2E_PERF:-}" "${ZETTEL_E2E_PERF_BASELINE:-}" "${ZETTEL_E2E_PERF_TIP:-}" >>"$STUB_LOG"
 STUB
     cat >"$tree/stubs/git" <<'STUB'
 #!/usr/bin/env bash
@@ -47,7 +47,7 @@ run_perf() {
     shift
     : >"$tree/log"
     set +e
-    PATH="$tree/stubs:/usr/bin:/bin" STUB_LOG="$tree/log" AGENT_REPL_BACKGROUND_PRIORITY=nice-19 \
+    PATH="$tree/stubs:/usr/bin:/bin" STUB_LOG="$tree/log" ZETTEL_BACKGROUND_PRIORITY=nice-19 \
         bash "$tree/bin/e2e-perf.sh" "$@" >"$tree/out" 2>"$tree/err"
     RC=$?
     set -e
@@ -74,7 +74,7 @@ tree="$TMP/timeout"
 make_tree "$tree"
 : >"$tree/log"
 set +e
-PATH="$tree/stubs:/usr/bin:/bin" STUB_LOG="$tree/log" AGENT_REPL_BACKGROUND_PRIORITY=nice-19 E2E_PERF_TIMEOUT=90m \
+PATH="$tree/stubs:/usr/bin:/bin" STUB_LOG="$tree/log" ZETTEL_BACKGROUND_PRIORITY=nice-19 E2E_PERF_TIMEOUT=90m \
     bash "$tree/bin/e2e-perf.sh" report >/dev/null 2>&1
 RC=$?
 set -e

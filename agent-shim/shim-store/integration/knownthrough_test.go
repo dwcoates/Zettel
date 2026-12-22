@@ -13,10 +13,10 @@ import (
 	"fmt"
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/proto/store/v1/storev1connect"
-	"agentrepl/shim-store/internal/db"
-	"agentrepl/shim-store/internal/testclose"
+	storev1 "zettel/proto/store/v1"
+	"zettel/proto/store/v1/storev1connect"
+	"zettel/shim-store/internal/db"
+	"zettel/shim-store/internal/testclose"
 )
 
 // descendingLabels is the labels writeNumberedLines gave L<newest> down to

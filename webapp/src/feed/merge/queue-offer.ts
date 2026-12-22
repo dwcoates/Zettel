@@ -22,7 +22,7 @@ import type { FeedMergeQueueOffer, FeedRow } from "../../../../proto/gen/ts/fron
 import {
   AnswerMergeQueueOfferResponseSchema,
   type AnswerMergeQueueOfferError,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_answer_merge_queue_offer_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_merge_queue_offer_pb";
 import { createLogger } from "../../log.js";
 import type { AppContext } from "../../rpc/context.js";
 import { callUnary } from "../../rpc/unary.js";

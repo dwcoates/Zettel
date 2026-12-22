@@ -7,10 +7,10 @@ import (
 	"sort"
 	"strings"
 
-	"agentrepl/testrun/internal/command"
-	"agentrepl/testrun/internal/gobuild"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/command"
+	"zettel/testrun/internal/gobuild"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/roster"
 )
 
 // goPackages is one pass's packages, as paths relative to the module ("."

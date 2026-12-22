@@ -68,7 +68,7 @@ function partsOf(ws: HTMLElement): MenuParts | null {
       operation: "sidebar.row-menu.no-line",
       context: { workspace: ws.getAttribute("data-roster-row") },
     });
-    throw new Error("agent-repl: a row's verb menu has no row line to stand beside");
+    throw new Error("zettel: a row's verb menu has no row line to stand beside");
   }
   return { menu, line, more: line.querySelector<HTMLElement>(":scope > .sb-more") };
 }

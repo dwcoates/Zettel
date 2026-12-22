@@ -16,7 +16,7 @@ import (
 
 // Stream names accepted by the control plane.  These are Emacs's three
 // streams (elisp.md, "The HOST section" and "The daemon handover"); every
-// other agentrepl.v1 stream belongs to the webapp and the fake refuses it.
+// other zettel.v1 stream belongs to the webapp and the fake refuses it.
 const (
 	streamHost   = "host"
 	streamDaemon = "daemon"

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
 	"connectrpc.com/connect"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // rosterNaming is a roster push naming ID current, as a selection's answer:
@@ -29,16 +29,16 @@ func answersBody(ids ...string) string {
 	return `{"answers":{` + strings.Join(parts, ",") + `}}`
 }
 
-func openRoster(t *testing.T, server *fakeServer, client agentreplv1connectClient) (*connect.ServerStreamForClient[agentreplv1.WatchWorkspaceRosterResponse], context.CancelFunc) {
+func openRoster(t *testing.T, server *fakeServer, client zettelv1connectClient) (*connect.ServerStreamForClient[zettelv1.WatchWorkspaceRosterResponse], context.CancelFunc) {
 	t.Helper()
-	return openStream(t, server, streamRoster, "", func(ctx context.Context) (*connect.ServerStreamForClient[agentreplv1.WatchWorkspaceRosterResponse], error) {
-		return client.WatchWorkspaceRoster(ctx, connect.NewRequest(&agentreplv1.WatchWorkspaceRosterRequest{}))
+	return openStream(t, server, streamRoster, "", func(ctx context.Context) (*connect.ServerStreamForClient[zettelv1.WatchWorkspaceRosterResponse], error) {
+		return client.WatchWorkspaceRoster(ctx, connect.NewRequest(&zettelv1.WatchWorkspaceRosterRequest{}))
 	})
 }
 
-func selectWorkspace(t *testing.T, client agentreplv1connectClient, id string) {
+func selectWorkspace(t *testing.T, client zettelv1connectClient, id string) {
 	t.Helper()
-	if _, err := client.SelectWorkspace(context.Background(), connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{
+	if _, err := client.SelectWorkspace(context.Background(), connect.NewRequest(&zettelv1.SelectWorkspaceRequest{
 		Workspace: &workspacev1.WorkspaceRef{Id: id, Dir: "/tmp/" + id},
 	})); err != nil {
 		t.Fatalf("SelectWorkspace(%s): %v", id, err)
@@ -48,7 +48,7 @@ func selectWorkspace(t *testing.T, client agentreplv1connectClient, id string) {
 // rosterPushes ends the roster stream and answers the current id of every
 // push it carried, in order. Ending it is what makes "nothing else arrived"
 // observable without waiting on a clock.
-func rosterPushes(t *testing.T, baseURL string, stream *connect.ServerStreamForClient[agentreplv1.WatchWorkspaceRosterResponse]) []string {
+func rosterPushes(t *testing.T, baseURL string, stream *connect.ServerStreamForClient[zettelv1.WatchWorkspaceRosterResponse]) []string {
 	t.Helper()
 	if status, body := controlPost(t, baseURL, "/_fake/end", `{"stream":"roster"}`); status != http.StatusOK {
 		t.Fatalf("/_fake/end = %d %s", status, body)

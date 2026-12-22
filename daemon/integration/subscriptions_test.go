@@ -14,14 +14,14 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/workspace"
+	"zettel/internal/workspace"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -178,8 +178,8 @@ func subscriptionScenarioFor(name string) (subscriptionScenario, bool) {
 			group: groupShutdownSchedule,
 			drive1: func(t *testing.T, f *fixture) {
 				scheduledAt = time.Now().Add(time.Hour).UnixMilli()
-				_, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-					Action: &agentreplv1.UpdateShutdownScheduleRequest_Schedule{Schedule: &agentreplv1.UpdateShutdownScheduleSchedule{
+				_, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+					Action: &zettelv1.UpdateShutdownScheduleRequest_Schedule{Schedule: &zettelv1.UpdateShutdownScheduleSchedule{
 						AtMs:   scheduledAt,
 						Reason: drainReasonDeploy(),
 					}},
@@ -189,21 +189,21 @@ func subscriptionScenarioFor(name string) (subscriptionScenario, bool) {
 				}
 			},
 			isFirst: func(msg proto.Message) bool {
-				return msg.(*agentreplv1.WatchDaemonResponse).GetDrainScheduled().GetAtMs() == scheduledAt
+				return msg.(*zettelv1.WatchDaemonResponse).GetDrainScheduled().GetAtMs() == scheduledAt
 			},
 			drive2: func(t *testing.T, f *fixture) {
-				_, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-					Action: &agentreplv1.UpdateShutdownScheduleRequest_Cancel{Cancel: &agentreplv1.UpdateShutdownScheduleCancel{}},
+				_, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+					Action: &zettelv1.UpdateShutdownScheduleRequest_Cancel{Cancel: &zettelv1.UpdateShutdownScheduleCancel{}},
 				}))
 				if err != nil {
 					t.Fatalf("UpdateShutdownSchedule{cancel} = error %v, want a success", err)
 				}
 			},
 			isSecond: func(msg proto.Message) bool {
-				return msg.(*agentreplv1.WatchDaemonResponse).GetDrainCancelled() != nil
+				return msg.(*zettelv1.WatchDaemonResponse).GetDrainCancelled() != nil
 			},
 			ofTopic: func(msg proto.Message) bool {
-				r := msg.(*agentreplv1.WatchDaemonResponse)
+				r := msg.(*zettelv1.WatchDaemonResponse)
 				return r.GetDrainScheduled() != nil || r.GetDrainCancelled() != nil || r.GetShutdownAnnounced() != nil
 			},
 		}, true
@@ -332,9 +332,9 @@ func TestFlushOnAcceptAcrossWatchKinds(t *testing.T) {
 			switch k.Name {
 			case "WatchHostWorkspace":
 				push := harness.AwaitView(t, d.Ctx(), s, k.Name+": the host push a registered-but-unopened workspace opens with", func(p proto.Message) bool {
-					return harness.HostView(p.(*agentreplv1.WatchHostWorkspaceResponse))
+					return harness.HostView(p.(*zettelv1.WatchHostWorkspaceResponse))
 				})
-				if push.(*agentreplv1.WatchHostWorkspaceResponse).GetHost().GetNone() == nil {
+				if push.(*zettelv1.WatchHostWorkspaceResponse).GetHost().GetNone() == nil {
 					t.Fatalf("%s on a registered-but-unopened workspace = %v, want host.none (composed before every subscribe)", k.Name, push)
 				}
 			case "WatchWebWorkspace":
@@ -346,12 +346,12 @@ func TestFlushOnAcceptAcrossWatchKinds(t *testing.T) {
 				// registered-but-unopened workspace has no session, and the
 				// EMPTY identity is the honest statement of that.
 				push := harness.AwaitNext(t, d.Ctx(), s, k.Name+": the identity a registered-but-unopened workspace opens with")
-				identity := push.(*agentreplv1.WatchWebWorkspaceResponse).GetSessionIdentity()
+				identity := push.(*zettelv1.WatchWebWorkspaceResponse).GetSessionIdentity()
 				if identity == nil {
 					t.Fatalf("%s on a registered-but-unopened workspace = %v, want session_identity (composed before every subscribe)", k.Name, push)
 				}
-				if identity.GetAgentReplSessionId() != "" {
-					t.Fatalf("%s on a workspace with no session = agent_repl_session_id %q, want empty", k.Name, identity.GetAgentReplSessionId())
+				if identity.GetZettelSessionId() != "" {
+					t.Fatalf("%s on a workspace with no session = zettel_session_id %q, want empty", k.Name, identity.GetZettelSessionId())
 				}
 			case "WatchFooter":
 				// THE STRIP IS ALWAYS DRAWN (footer.proto: "The one-line strip at
@@ -394,20 +394,20 @@ func TestFlushOnAcceptAcrossWatchKinds(t *testing.T) {
 				// AN EMACS STREAM (which this one is) OPENS WITH ITS ELISP
 				// VERDICT, and the harness's Emacs runs the checkout's elisp,
 				// so the verdict is elisp_current. THE BOOT READS THE
-				// PERSISTENT-WIFI STANDING next: cmd/agent-repld's Prime step
+				// PERSISTENT-WIFI STANDING next: cmd/zettel's Prime step
 				// refreshes it before anything is served, and an Emacs stream is
 				// told it as standing state, so even a daemon that never
 				// scheduled a drain follows its verdict with it.
 				verdict := harness.AwaitNext(t, d.Ctx(), s, k.Name+": the elisp verdict every Emacs stream opens with")
-				if verdict.(*agentreplv1.WatchDaemonResponse).GetElispCurrent() == nil {
+				if verdict.(*zettelv1.WatchDaemonResponse).GetElispCurrent() == nil {
 					t.Fatalf("%s first frame = %v, want elisp_current (the verdict comes first)", k.Name, verdict)
 				}
 				push := harness.AwaitNext(t, d.Ctx(), s, k.Name+": the persistent-wifi standing the boot read")
-				if push.(*agentreplv1.WatchDaemonResponse).GetPersistentWifi() == nil {
+				if push.(*zettelv1.WatchDaemonResponse).GetPersistentWifi() == nil {
 					t.Fatalf("%s frame after the verdict = %v, want persistent_wifi (read before anything is served)", k.Name, push)
 				}
 			case "WatchWorkspaceRoster":
-				// The BOOT publishes the roster: cmd/agent-repld's Prime step
+				// The BOOT publishes the roster: cmd/zettel's Prime step
 				// runs verbs.PublishRegistry after the push surface is bound
 				// and before anything is served, so every subscriber — first or
 				// late — always has a complete roster to receive.
@@ -579,23 +579,23 @@ type transportClosedRPC struct {
 func transportClosedRPCs() []transportClosedRPC {
 	return []transportClosedRPC{
 		{"WatchFooter", func(d *harness.Daemon, ws *workspacev1.WorkspaceRef) error {
-			s, err := d.Client().WatchFooter(d.Ctx(), connect.NewRequest(&agentreplv1.WatchFooterRequest{Workspace: ws}))
+			s, err := d.Client().WatchFooter(d.Ctx(), connect.NewRequest(&zettelv1.WatchFooterRequest{Workspace: ws}))
 			return firstReceiveErr(s, err)
 		}},
 		{"WatchTopbar", func(d *harness.Daemon, ws *workspacev1.WorkspaceRef) error {
-			s, err := d.Client().WatchTopbar(d.Ctx(), connect.NewRequest(&agentreplv1.WatchTopbarRequest{Workspace: ws}))
+			s, err := d.Client().WatchTopbar(d.Ctx(), connect.NewRequest(&zettelv1.WatchTopbarRequest{Workspace: ws}))
 			return firstReceiveErr(s, err)
 		}},
 		{"WatchHostWorkspace", func(d *harness.Daemon, ws *workspacev1.WorkspaceRef) error {
-			s, err := d.Client().WatchHostWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.WatchHostWorkspaceRequest{Workspace: ws}))
+			s, err := d.Client().WatchHostWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.WatchHostWorkspaceRequest{Workspace: ws}))
 			return firstReceiveErr(s, err)
 		}},
 		{"WatchWebWorkspace", func(d *harness.Daemon, ws *workspacev1.WorkspaceRef) error {
-			s, err := d.Client().WatchWebWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.WatchWebWorkspaceRequest{Workspace: ws, WebappBuild: harness.FakeWebappEntry}))
+			s, err := d.Client().WatchWebWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.WatchWebWorkspaceRequest{Workspace: ws, WebappBuild: harness.FakeWebappEntry}))
 			return firstReceiveErr(s, err)
 		}},
 		{"WatchLoginTerminal", func(d *harness.Daemon, ws *workspacev1.WorkspaceRef) error {
-			s, err := d.Client().WatchLoginTerminal(d.Ctx(), connect.NewRequest(&agentreplv1.WatchLoginTerminalRequest{Workspace: ws}))
+			s, err := d.Client().WatchLoginTerminal(d.Ctx(), connect.NewRequest(&zettelv1.WatchLoginTerminalRequest{Workspace: ws}))
 			return firstReceiveErr(s, err)
 		}},
 	}

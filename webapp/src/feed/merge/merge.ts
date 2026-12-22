@@ -104,7 +104,7 @@ export function drawFeedMerge(msg: FeedMerge, rc: RowContext): HTMLElement {
       el.setAttribute("data-state", "success");
       el.append(mergeBadge("merged", "is-succeeded"));
       end.append(settledClock(runtime, msOf(result.value.endedAtMs, `${PATH}.success.ended_at_ms`)));
-      // THE VERSION A MERGE ONTO AGENT-REPL'S MASTER LANDED AS, when the
+      // THE VERSION A MERGE ONTO ZETTEL'S MASTER LANDED AS, when the
       // daemon resolved one (version.ts).
       if (head.version !== undefined) {
         el.append(drawFeedMergeVersion(head.version));

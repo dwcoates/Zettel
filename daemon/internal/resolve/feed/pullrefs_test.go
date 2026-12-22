@@ -6,14 +6,14 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prose"
-	"agent-repld/internal/pullrefs"
-	"agent-repld/internal/unconfigured/unconfiguredtest"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/prose"
+	"zettel/internal/pullrefs"
+	"zettel/internal/unconfigured/unconfiguredtest"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 var chessComTarget = &pullrefs.Target{Owner: "ChessCom", Repo: "explanation-engine"}

@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/health"
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/internal/health"
+	"zettel/reposcans/internal/sourcescan"
 )
 
 // internalHealthDir is the package these rules hold, under the daemon module's root.

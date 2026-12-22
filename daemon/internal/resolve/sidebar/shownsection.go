@@ -3,11 +3,11 @@ package sidebar
 import (
 	"fmt"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
-	"agentrepl/protohelpers/rosterwalk"
+	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/protohelpers/rosterwalk"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // THE ONE SECTION HEADING (docs/protobuf-design/2026-12-05-section-heading-menu.md;

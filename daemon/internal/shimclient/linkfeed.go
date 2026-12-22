@@ -1,8 +1,8 @@
 package shimclient
 
 import (
-	"agent-repld/internal/inflight"
 	"sync"
+	"zettel/internal/inflight"
 )
 
 // linkFeed publishes LinkState transitions to one consumer IN ORDER and

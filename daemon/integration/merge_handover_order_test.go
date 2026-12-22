@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 
 	"connectrpc.com/connect"
 )
@@ -31,7 +31,7 @@ func TestAHeadHandedOverAfterTheMergeBehindItResumesAsTheHeadAndAMergeTakenBackI
 	// line.
 	repo := harness.NewRepo(t)
 	gate := newTurnGate(t, repo)
-	repo.DeploysAsAgentRepl()
+	repo.DeploysAsZettel()
 	d := harness.StartDaemon(t, harness.Opts{DurableState: true, Timeout: harness.HandoverChainTimeout,
 		ExtraEnv: []string{adoptAwaitsParticipantsEnv}})
 	repoRef := mergeRepositoryRef(t, d, repo)
@@ -53,10 +53,10 @@ func TestAHeadHandedOverAfterTheMergeBehindItResumesAsTheHeadAndAMergeTakenBackI
 
 	// Act: a deploy hands both over, and B is taken back first.
 	d.StageDeployBuild(harness.DeployStaleDaemon)
-	if _, err := d.Client().Deploy(d.Ctx(), connect.NewRequest(&agentreplv1.DeployRequest{})); err != nil {
+	if _, err := d.Client().Deploy(d.Ctx(), connect.NewRequest(&zettelv1.DeployRequest{})); err != nil {
 		t.Fatalf("Deploy = error %v, want the handover accepted", err)
 	}
-	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *agentreplv1.WatchDaemonResponse) bool {
+	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetShutdownAnnounced() != nil
 	}).GetShutdownAnnounced()
 	successor := drainDial(announced.GetAddress())
@@ -65,8 +65,8 @@ func TestAHeadHandedOverAfterTheMergeBehindItResumesAsTheHeadAndAMergeTakenBackI
 	}
 
 	// Act (the eviction): B, taken back and waiting, is evicted on the successor.
-	resp, err := successor.UpdateMergeQueue(d.Ctx(), connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{Requester: harness.User(),
-		Action: &agentreplv1.UpdateMergeQueueRequest_Evict{Evict: &agentreplv1.UpdateMergeQueueEvict{Workspace: b.ws}},
+	resp, err := successor.UpdateMergeQueue(d.Ctx(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{Requester: harness.User(),
+		Action: &zettelv1.UpdateMergeQueueRequest_Evict{Evict: &zettelv1.UpdateMergeQueueEvict{Workspace: b.ws}},
 	}))
 	requireRPCSuccess(t, "UpdateMergeQueue(evict beta)", resp, err)
 
@@ -84,7 +84,7 @@ func TestAHeadHandedOverAfterTheMergeBehindItResumesAsTheHeadAndAMergeTakenBackI
 			t.Fatalf("after the evict beta holds %d merge leases over %d queue entries, want neither", leases, entries)
 		}
 	})
-	prompt, err := successor.SubmitPrompt(d.Ctx(), connect.NewRequest(&agentreplv1.SubmitPromptRequest{
+	prompt, err := successor.SubmitPrompt(d.Ctx(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
 		Workspace: b.ws, Said: said("after the evict"), IdempotencyKey: "beta-after-evict", Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT,
 	}))
 	requireRPCAnswered(t, "SubmitPrompt(beta) after the evict", prompt, err)

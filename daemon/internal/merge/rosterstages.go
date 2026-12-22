@@ -3,9 +3,9 @@ package merge
 import (
 	"fmt"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/wsm"
+	"zettel/internal/wsm"
 )
 
 // This file reads a merge's stages off its ledger for the roster's merge queue

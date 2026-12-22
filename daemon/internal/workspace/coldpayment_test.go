@@ -6,12 +6,12 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/wsm"
 )
 
 // paidRead is the payment for the read coldResponse states on vendor-1.
@@ -321,7 +321,7 @@ func TestCoversColdReadNamesOneRead(t *testing.T) {
 // answer and the bring-up paying a paid read resume with the one remediation.
 func TestEveryPayAnswerResumesWithOnePayRemediation(t *testing.T) {
 	// Arrange.
-	answer := &agentreplv1.AnswerColdGateRequest{Choice: &agentreplv1.AnswerColdGateRequest_Pay{Pay: &agentreplv1.AnswerColdGatePay{}}}
+	answer := &zettelv1.AnswerColdGateRequest{Choice: &zettelv1.AnswerColdGateRequest_Pay{Pay: &zettelv1.AnswerColdGatePay{}}}
 
 	// Act.
 	got, err := coldRemediation(dlog.NewTestLogger(), ServedColdGate{}, answer)

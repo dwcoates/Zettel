@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/daemonaddr"
+	"zettel/internal/daemonaddr"
 )
 
 // withFakeGitBinary points the suite's fake git at a stand-in for one test.

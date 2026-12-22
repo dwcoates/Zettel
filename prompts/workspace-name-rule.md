@@ -1,5 +1,5 @@
 <!-- used by: daemon/internal/workspace (namingQuestion), daemon/internal/slackwatch (intakeValues), daemon/internal/merge (production.go, productionBrief); placeholders: none -->
-THE NAME IS AT MOST 4 WORDS. Count the words before you answer: one, two, three or four words joined by hyphens, never five or more. "agent-repl-input-shorter" is four words and is fine; "agent-repl-input-box-shorter" is five words and is REFUSED. Drop words until four or fewer remain.
+THE NAME IS AT MOST 4 WORDS. Count the words before you answer: one, two, three or four words joined by hyphens, never five or more. "zettel-input-shorter" is four words and is fine; "zettel-input-box-shorter" is five words and is REFUSED. Drop words until four or fewer remain.
 
 The name must be:
 

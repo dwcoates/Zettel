@@ -13,11 +13,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
+	"zettel/integration/grantedclock"
+	"zettel/integration/harness"
 )
 
 // newsDigestAnswer is the condensing call's answer the fake claude gives: one
@@ -53,7 +53,7 @@ func newsDigestEnv(t *testing.T) []string {
 	}
 	script := "#!/bin/sh\ncat > /dev/null\ncase \"$*\" in\n*WebSearch*) " + envelope(newsDigestIpoAnswer) + " ;;\n*) " + envelope(newsDigestAnswer) + " ;;\nesac\n"
 	return []string{
-		"AGENT_REPL_NEWS_DIGEST_SOURCES=" + sources,
+		"ZETTEL_NEWS_DIGEST_SOURCES=" + sources,
 		scriptedClaudeEnv(t, script),
 	}
 }
@@ -68,11 +68,11 @@ func writeTestFile(t *testing.T, path, content string) {
 
 // refreshDigest runs RefreshNewsDigest and answers the digest that now stands
 // on stream.
-func refreshDigest(t *testing.T, d *harness.Daemon, stream *harness.Stream[*agentreplv1.WatchDaemonResponse]) *frontendv1.NewsDigestOverlay {
+func refreshDigest(t *testing.T, d *harness.Daemon, stream *harness.Stream[*zettelv1.WatchDaemonResponse]) *frontendv1.NewsDigestOverlay {
 	t.Helper()
 	ctx, cancel := grantedclock.WithBound(d.Ctx(), harness.DefaultTimeout)
 	defer cancel()
-	resp, err := d.Client().RefreshNewsDigest(ctx, connect.NewRequest(&agentreplv1.RefreshNewsDigestRequest{}))
+	resp, err := d.Client().RefreshNewsDigest(ctx, connect.NewRequest(&zettelv1.RefreshNewsDigestRequest{}))
 	if err != nil {
 		t.Fatalf("RefreshNewsDigest: %v", err)
 	}
@@ -83,9 +83,9 @@ func refreshDigest(t *testing.T, d *harness.Daemon, stream *harness.Stream[*agen
 }
 
 // awaitShown waits for a shown digest on stream.
-func awaitShown(t *testing.T, d *harness.Daemon, stream *harness.Stream[*agentreplv1.WatchDaemonResponse]) *frontendv1.NewsDigestOverlay {
+func awaitShown(t *testing.T, d *harness.Daemon, stream *harness.Stream[*zettelv1.WatchDaemonResponse]) *frontendv1.NewsDigestOverlay {
 	t.Helper()
-	return harness.AwaitView(t, d.Ctx(), stream, "the shown news digest", func(r *agentreplv1.WatchDaemonResponse) bool {
+	return harness.AwaitView(t, d.Ctx(), stream, "the shown news digest", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetNewsDigest().GetShown() != nil
 	}).GetNewsDigest().GetShown()
 }

@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/inflight"
+	"zettel/internal/dlog"
+	"zettel/internal/inflight"
 )
 
 // ErrNotLocal reports a refused bind: the profiling surface exposes goroutine

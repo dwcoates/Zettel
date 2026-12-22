@@ -4,12 +4,12 @@ import (
 	"context"
 	"time"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 // A KEEP-ALIVE'S SESSION IS STOOD DOWN ONLY ONCE THE VENDOR HAS ANSWERED IT
@@ -156,7 +156,7 @@ func (k *Keeper) outageOver(sent time.Time) (dlog.Context, bool) {
 // ended (ACK answered or failed, or nil when unanswered past its bound), and
 // stands its session down until the next one unless the wait kept it up: the
 // one settlement every outcome shares, a keep-live run's included.
-func (k *Keeper) settleAnswer(ctx context.Context, ws ids.WorkspaceID, sent time.Time, ack *agentreplv1.KeepLiveWorkspaceAck) {
+func (k *Keeper) settleAnswer(ctx context.Context, ws ids.WorkspaceID, sent time.Time, ack *zettelv1.KeepLiveWorkspaceAck) {
 	// THE ANSWER FOLLOWS THE KEEP-ALIVE'S SPEND on the session stream, so the
 	// spend is read here (runspend.go).
 	k.addRunSpend(ctx, k.deps.Log.Global().With(dlog.Context{"workspace": string(ws)}), ws)

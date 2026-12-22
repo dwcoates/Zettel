@@ -14,9 +14,9 @@ func TestRequireTestRun(t *testing.T) {
 	}{
 		{name: "a test run honors the seam", forbid: true, consequence: "a live daemon does not", want: ""},
 		{name: "a live daemon refuses it, saying what it does instead", consequence: "a live daemon does not",
-			want: "AGENT_REPL_X=1 is a test-run seam and is honored only with " + EnvForbidVendorCalls + " set; a live daemon does not"},
+			want: "ZETTEL_X=1 is a test-run seam and is honored only with " + EnvForbidVendorCalls + " set; a live daemon does not"},
 		{name: "a live daemon refuses it with no consequence named",
-			want: "AGENT_REPL_X=1 is a test-run seam and is honored only with " + EnvForbidVendorCalls + " set"},
+			want: "ZETTEL_X=1 is a test-run seam and is honored only with " + EnvForbidVendorCalls + " set"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -24,7 +24,7 @@ func TestRequireTestRun(t *testing.T) {
 			c := Contracts{forbidVendorCalls: tc.forbid}
 
 			// Act
-			err := c.RequireTestRun("AGENT_REPL_X=1", tc.consequence)
+			err := c.RequireTestRun("ZETTEL_X=1", tc.consequence)
 
 			// Assert
 			got := ""
@@ -45,10 +45,10 @@ func TestRequireTestMetricsRoot(t *testing.T) {
 		root      string
 		wantError bool
 	}{
-		{name: "a live daemon keeps any root", root: "/Users/someone/.cache/agent-repl/metrics"},
+		{name: "a live daemon keeps any root", root: "/Users/someone/.cache/zettel/metrics"},
 		{name: "a test run with no root", testRun: true},
 		{name: "a test run's root inside its temporary directory", testRun: true, root: "/tmp/run/T/metrics"},
-		{name: "a test run's root outside it", testRun: true, root: "/Users/someone/.cache/agent-repl/metrics", wantError: true},
+		{name: "a test run's root outside it", testRun: true, root: "/Users/someone/.cache/zettel/metrics", wantError: true},
 		{name: "a sibling that shares the prefix", testRun: true, root: "/tmp/run/Tother/metrics", wantError: true},
 	}
 	for _, tt := range tests {

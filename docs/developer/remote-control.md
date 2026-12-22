@@ -14,7 +14,7 @@ boundary, `sdk/types.ts`). The CLI then registers the session with claude.ai
 and relays it both ways. Nothing runs in the cloud: the agent loop, the tools
 and the files stay on this machine.
 
-What the phone sends goes straight into the CLI, past agent-repl's prompt queue
+What the phone sends goes straight into the CLI, past Zettel's prompt queue
 (owner ruling, 2026-10-31: that is accepted):
 
 - **A prompt** starts a turn the shim did not start. The CLI echoes it on its
@@ -87,10 +87,10 @@ id).
   other workspace. A toggle records the
   mode it leaves, so it holds across shims and daemons (owner ruling,
   2026-10-31).
-- **Changing it.** `agentrepl.v1.UpdateRemoteControlMode` takes `on`, `off` or
+- **Changing it.** `zettel.v1.UpdateRemoteControlMode` takes `on`, `off` or
   `toggle`. A toggle turns over the mode read at that moment. The topbar chip
-  and `agent-repl-remote-control-toggle` both send `toggle`. An agent sends
-  `on` or `off` for any workspace with `agent-repld workspace set WS
+  and `zettel-workspace-remote-control-toggle` both send `toggle`. An agent sends
+  `on` or `off` for any workspace with `zettel workspace set WS
   -remote-control on|off`.
   - With a shim up, the daemon sends `shim.v1.SetSessionRemoteControl`.
   - Turning it on with no shim starts one.
@@ -98,10 +98,10 @@ id).
   - When the vendor refuses, the mode is still recorded, and the refusal is
     logged at ERROR.
 - **Queue bypass mode turns it on (owner request, 2026-11-10).** A workspace
-  holding its repository's queue bypass mode (`agentrepl.v1.UpdateQueueBypassMode`)
+  holding its repository's queue bypass mode (`zettel.v1.UpdateQueueBypassMode`)
   is in remote control.
   - The coupling is derived in ONE place, the store read
-    (`agent-repld.internal.wsm.readRemoteControl()`). A take that finds the mode
+    (`zettel.internal.wsm.readRemoteControl()`). A take that finds the mode
     off marks its holder row as having lifted it
     (`queue_bypass_holders.lifted_remote_control`, written in the take's own
     transaction), and a lifted hold reads as on
@@ -120,7 +120,7 @@ id).
     leave the two in step with no code of their own. A close keeps the hold,
     so a closed holder is still lifted when it reopens.
   - What is pushed: right after the take or release is written, the verb asks
-    `agent-repld.internal.workspace.Fleet.RestateRemoteControl()` to state the
+    `zettel.internal.workspace.Fleet.RestateRemoteControl()` to state the
     mode the store now reads to the topbar and the live shim. A failure there
     is logged at ERROR under `daemon.workspace.remote_control` with the
     `transition` (`entered` or `left`) and its cause, and rides the warning
@@ -202,6 +202,6 @@ answers the gate with pay.
   chip is: a black phone glyph on a green disc when the mode is on and a white
   disc when it is off. It pulses while a toggle is in flight, and the tooltip
   is worded by the daemon.
-- **Emacs.** `agent-repl-remote-control-toggle` (`SPC j C`).
+- **Emacs.** `zettel-workspace-remote-control-toggle` (`SPC j C`).
 - **Not surfaced.** The bridge's claude.ai URL is an implementation detail, so
   no view shows it (owner ruling, 2026-10-31).

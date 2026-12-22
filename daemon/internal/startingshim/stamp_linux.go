@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/procmetrics"
+	"zettel/internal/procmetrics"
 )
 
 // startStamp reads the kernel's start stamp of PID, false when no process

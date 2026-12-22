@@ -25,7 +25,7 @@
 # Run with:   bash bin/test-background.sh
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 # shellcheck source=/dev/null
@@ -89,10 +89,10 @@ run_helper() {
     mkdir -p "$dir"
     : >"$dir/log"
     set +e
-    env -u AGENT_REPL_BACKGROUND_PRIORITY -u AGENT_REPL_PROFILE_ROOT -u AGENT_REPL_TEST_NICENESS \
+    env -u ZETTEL_BACKGROUND_PRIORITY -u ZETTEL_PROFILE_ROOT -u ZETTEL_TEST_NICENESS \
         PATH="$STUBS:/usr/bin:/bin" \
         STUB_LOG="$dir/log" \
-        AGENT_REPL_TEST_RUN_BY_DAEMON=1 \
+        ZETTEL_TEST_RUN_BY_DAEMON=1 \
         "${env_args[@]}" \
         bash "${SUBJECT:-$HELPER}" "$@" >"$dir/out" 2>"$dir/err"
     RC=$?
@@ -100,7 +100,7 @@ run_helper() {
 }
 
 # The subject every wrap case runs: it reports the marker it was handed.
-MARKER_CMD=(bash -c 'printf "marker=%s\n" "${AGENT_REPL_BACKGROUND_PRIORITY:-}"')
+MARKER_CMD=(bash -c 'printf "marker=%s\n" "${ZETTEL_BACKGROUND_PRIORITY:-}"')
 
 # Both supported platforms demote the same way; only how the niceness is read
 # differs (perl's getpriority on macOS, nice(1) on Linux), and the stubs
@@ -152,7 +152,7 @@ for platform in Darwin Linux; do
 
     # --- 1f. a named target: the head's gate runs at 10 --------------------
     d="$TMP/h1f-$platform"
-    run_helper "$d" STUB_UNAME="$platform" STUB_NICENESS=0 AGENT_REPL_TEST_NICENESS=10 -- "${MARKER_CMD[@]}"
+    run_helper "$d" STUB_UNAME="$platform" STUB_NICENESS=0 ZETTEL_TEST_NICENESS=10 -- "${MARKER_CMD[@]}"
     if [ "$RC" -eq 0 ] && grep -q '^nice -n 10 bash -c' "$d/log" && [ "$(cat "$d/out")" = "marker=nice-10" ]; then
         pass "$platform: a run naming niceness 10 is demoted to exactly 10, with the nice-10 marker"
     else
@@ -161,7 +161,7 @@ for platform in Darwin Linux; do
 
     # --- 1g. a run already past its named target runs as it is -------------
     d="$TMP/h1g-$platform"
-    run_helper "$d" STUB_UNAME="$platform" STUB_NICENESS=19 AGENT_REPL_TEST_NICENESS=10 -- "${MARKER_CMD[@]}"
+    run_helper "$d" STUB_UNAME="$platform" STUB_NICENESS=19 ZETTEL_TEST_NICENESS=10 -- "${MARKER_CMD[@]}"
     if [ "$RC" -eq 0 ] && [ ! -s "$d/log" ] && [ "$(cat "$d/out")" = "marker=nice-19" ]; then
         pass "$platform: a run already past its named niceness is never raised, and its marker says where it stands"
     else
@@ -171,12 +171,12 @@ for platform in Darwin Linux; do
     # --- 1h. a target outside 1..19 is refused, command not run -------------
     for bad in 0 20 high; do
         d="$TMP/h1h-$platform-$bad"
-        run_helper "$d" STUB_UNAME="$platform" STUB_NICENESS=0 AGENT_REPL_TEST_NICENESS="$bad" -- \
+        run_helper "$d" STUB_UNAME="$platform" STUB_NICENESS=0 ZETTEL_TEST_NICENESS="$bad" -- \
             bash -c 'echo ran >"$0"' "$d/ran"
-        if [ "$RC" -eq 78 ] && [ ! -e "$d/ran" ] && grep -q "AGENT_REPL_TEST_NICENESS='$bad' is not a niceness from 1 to 19" "$d/err"; then
-            pass "$platform: AGENT_REPL_TEST_NICENESS=$bad refuses the run loudly (exit 78) and never runs it"
+        if [ "$RC" -eq 78 ] && [ ! -e "$d/ran" ] && grep -q "ZETTEL_TEST_NICENESS='$bad' is not a niceness from 1 to 19" "$d/err"; then
+            pass "$platform: ZETTEL_TEST_NICENESS=$bad refuses the run loudly (exit 78) and never runs it"
         else
-            fail "$platform: AGENT_REPL_TEST_NICENESS=$bad refuses the run loudly (exit 78) and never runs it" "rc=$RC err: $(cat "$d/err")"
+            fail "$platform: ZETTEL_TEST_NICENESS=$bad refuses the run loudly (exit 78) and never runs it" "rc=$RC err: $(cat "$d/err")"
         fi
     done
 
@@ -211,8 +211,8 @@ fi
 
 # --- 1j. a test's runtimes profile into the test's own tree -----------------
 d="$TMP/h1j"
-run_helper "$d" STUB_UNAME=Darwin STUB_NICENESS=19 TMPDIR="$d/tmp" -- bash -c 'printf "root=%s\n" "$AGENT_REPL_PROFILE_ROOT"'
-if [ "$RC" -eq 0 ] && [ "$(cat "$d/out")" = "root=$d/tmp/agent-repl-test-profiles" ]; then
+run_helper "$d" STUB_UNAME=Darwin STUB_NICENESS=19 TMPDIR="$d/tmp" -- bash -c 'printf "root=%s\n" "$ZETTEL_PROFILE_ROOT"'
+if [ "$RC" -eq 0 ] && [ "$(cat "$d/out")" = "root=$d/tmp/zettel-test-profiles" ]; then
     pass "an unset profiles root points under the run's TMPDIR"
 else
     fail "an unset profiles root points under the run's TMPDIR" "rc=$RC out: $(cat "$d/out")"
@@ -220,7 +220,7 @@ fi
 
 # --- 1k. an explicit profiles root is kept ------------------------------------
 d="$TMP/h1k"
-run_helper "$d" STUB_UNAME=Darwin STUB_NICENESS=19 AGENT_REPL_PROFILE_ROOT=/explicit -- bash -c 'printf "root=%s\n" "$AGENT_REPL_PROFILE_ROOT"'
+run_helper "$d" STUB_UNAME=Darwin STUB_NICENESS=19 ZETTEL_PROFILE_ROOT=/explicit -- bash -c 'printf "root=%s\n" "$ZETTEL_PROFILE_ROOT"'
 if [ "$RC" -eq 0 ] && [ "$(cat "$d/out")" = "root=/explicit" ]; then
     pass "an explicit profiles root is kept"
 else
@@ -251,13 +251,13 @@ mkdir -p "$d/bin"
 cp "$HELPER" "$d/bin/background.sh"
 cat >"$d/bin/test-subject.sh" <<'SUBJECT'
 #!/usr/bin/env bash
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
-printf 'marker=%s args=%s\n' "$AGENT_REPL_BACKGROUND_PRIORITY" "$*"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+printf 'marker=%s args=%s\n' "$ZETTEL_BACKGROUND_PRIORITY" "$*"
 SUBJECT
 : >"$d/log"
 set +e
-env -u AGENT_REPL_BACKGROUND_PRIORITY -u AGENT_REPL_TEST_NICENESS PATH="$STUBS:/usr/bin:/bin" STUB_LOG="$d/log" \
-    STUB_UNAME=Darwin STUB_NICENESS=0 AGENT_REPL_TEST_RUN_BY_DAEMON=1 \
+env -u ZETTEL_BACKGROUND_PRIORITY -u ZETTEL_TEST_NICENESS PATH="$STUBS:/usr/bin:/bin" STUB_LOG="$d/log" \
+    STUB_UNAME=Darwin STUB_NICENESS=0 ZETTEL_TEST_RUN_BY_DAEMON=1 \
     bash "$d/bin/test-subject.sh" one two >"$d/out" 2>"$d/err"
 RC=$?
 set -e
@@ -273,7 +273,7 @@ d="$TMP/h1k"
 mkdir -p "$d"
 : >"$d/log"
 set +e
-env -u AGENT_REPL_TEST_NICENESS PATH="$STUBS:/usr/bin:/bin" STUB_LOG="$d/log" AGENT_REPL_BACKGROUND_PRIORITY=nice-19 \
+env -u ZETTEL_TEST_NICENESS PATH="$STUBS:/usr/bin:/bin" STUB_LOG="$d/log" ZETTEL_BACKGROUND_PRIORITY=nice-19 \
     bash "$TMP/h1j/bin/test-subject.sh" >"$d/out" 2>"$d/err"
 RC=$?
 set -e
@@ -285,7 +285,7 @@ fi
 
 # --- 1m. low-priority.sh demotes the same way, but marks no test run --------
 d="$TMP/h1m"
-SUBJECT="$THIS_DIR/low-priority.sh" run_helper "$d" STUB_UNAME=Darwin STUB_NICENESS=0 AGENT_REPL_TEST_RUN_BY_DAEMON= -- "${MARKER_CMD[@]}"
+SUBJECT="$THIS_DIR/low-priority.sh" run_helper "$d" STUB_UNAME=Darwin STUB_NICENESS=0 ZETTEL_TEST_RUN_BY_DAEMON= -- "${MARKER_CMD[@]}"
 if [ "$RC" -eq 0 ] && grep -q '^nice -n 19 bash -c' "$d/log" && ! grep -q '^taskpolicy' "$d/log" && [ "$(cat "$d/out")" = "marker=" ]; then
     pass "low-priority.sh demotes as the helper does, unmarked, and needs no daemon"
 else
@@ -306,7 +306,7 @@ fi
 # ============================================================================
 #
 # This harness itself runs at its target niceness or above: 19, or the one
-# AGENT_REPL_TEST_NICENESS names (a merge gate's 10 or 15). Its prologue saw
+# ZETTEL_TEST_NICENESS names (a merge gate's 10 or 15). Its prologue saw
 # to that: below the target it was demoted to it, at or above it passed
 # straight through, as when the whole run was started at macOS's 20, and an unprivileged process
 # can never lower its niceness again, so the wrap from normal priority is
@@ -326,7 +326,7 @@ esac
 if [ -n "$QUERY" ]; then
     # --- 2a. this harness runs at its target niceness or above ---------------
     BASE="$(bash -c "$QUERY" 2>&1)" || true
-    TARGET="${AGENT_REPL_TEST_NICENESS:-19}"
+    TARGET="${ZETTEL_TEST_NICENESS:-19}"
     if [[ $BASE =~ ^[0-9]+$ ]] && [ "$BASE" -ge "$TARGET" ]; then
         pass "$HOST_OS (real): a test entry point runs at its target niceness ($TARGET) or above"
     else
@@ -334,7 +334,7 @@ if [ -n "$QUERY" ]; then
     fi
 
     # --- 2b. a wrapped command's grandchild inherits the harness's niceness ---
-    out="$(env -u AGENT_REPL_BACKGROUND_PRIORITY bash "$HELPER" bash -c "bash -c '$QUERY'" 2>&1)" || true
+    out="$(env -u ZETTEL_BACKGROUND_PRIORITY bash "$HELPER" bash -c "bash -c '$QUERY'" 2>&1)" || true
     if [ "$out" = "$BASE" ]; then
         pass "$HOST_OS (real): a grandchild of a wrapped command runs at the harness's niceness"
     else
@@ -343,8 +343,8 @@ if [ -n "$QUERY" ]; then
 
     # --- 2c. a nested wrap does not demote further ----------------------------
     # macOS lets niceness climb to 20, so a second `nice -n 19` would show here.
-    out="$(env -u AGENT_REPL_BACKGROUND_PRIORITY bash "$HELPER" \
-        env -u AGENT_REPL_BACKGROUND_PRIORITY bash "$HELPER" bash -c "$QUERY" 2>&1)" || true
+    out="$(env -u ZETTEL_BACKGROUND_PRIORITY bash "$HELPER" \
+        env -u ZETTEL_BACKGROUND_PRIORITY bash "$HELPER" bash -c "$QUERY" 2>&1)" || true
     if [ "$out" = "$BASE" ]; then
         pass "$HOST_OS (real): a helper nested in a helper leaves the niceness where it was"
     else
@@ -362,7 +362,7 @@ if [ -n "$QUERY" ]; then
         STUB_DIR="$(mktemp -d "${TMPDIR:-/tmp}/taskpolicy-stub.XXXXXX")"
         printf '#!/bin/sh\necho called > "%s/called"\nexec "$@"\n' "$STUB_DIR" >"$STUB_DIR/taskpolicy"
         chmod +x "$STUB_DIR/taskpolicy"
-        PATH="$STUB_DIR:$PATH" env -u AGENT_REPL_BACKGROUND_PRIORITY bash "$HELPER" bash -c true >/dev/null 2>&1 || true
+        PATH="$STUB_DIR:$PATH" env -u ZETTEL_BACKGROUND_PRIORITY bash "$HELPER" bash -c true >/dev/null 2>&1 || true
         if [ ! -e "$STUB_DIR/called" ]; then
             pass "Darwin (real): a test process keeps the CPU priority of normal work, the helper never calling taskpolicy"
         else
@@ -415,7 +415,7 @@ PY
     fi
 
     # --- 2d. the wrap EXECs: the caller's pid is the command's ----------------
-    out="$(env -u AGENT_REPL_BACKGROUND_PRIORITY \
+    out="$(env -u ZETTEL_BACKGROUND_PRIORITY \
         bash -c 'echo "$$"; exec bash "$0" bash -c "echo \$\$"' "$HELPER" 2>&1)" || true
     if [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 2 ] &&
         [ "$(printf '%s\n' "$out" | sort -u | wc -l | tr -d ' ')" = 1 ]; then
@@ -433,7 +433,7 @@ fi
 
 # The test-runner invocations a non-test-named file may not carry unwrapped.
 RUNNER_RE='(go test|go -C [^ ]+ test|vitest|ert-run-tests|npm (run )?test|bin/test-all\.sh|scripts/test-)'
-PROLOGUE_RE='^\[\[ -n \$\{AGENT_REPL_BACKGROUND_PRIORITY:-\} \]\] \|\| exec "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)/([^"]+)" bash "\$\{BASH_SOURCE\[0\]\}" "\$@"$'
+PROLOGUE_RE='^\[\[ -n \$\{ZETTEL_BACKGROUND_PRIORITY:-\} \]\] \|\| exec "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)/([^"]+)" bash "\$\{BASH_SOURCE\[0\]\}" "\$@"$'
 
 # resolve PATH -- the physical path of PATH's directory, plus its basename.
 resolve() {
@@ -467,7 +467,7 @@ check_prologue() {
 # ROOT that does not route through ROOT's bin/background.sh.
 scan() {
     local root="$1"
-    local module="$root/modules/app/agent-repl"
+    local module="$root/modules/app/zettel"
     local helper guard file
     helper="$(resolve "$module/bin/background.sh")" || { echo "$module/bin/background.sh: missing"; return; }
     guard="$(resolve "$module/bin/require-background.mjs")" || { echo "$module/bin/require-background.mjs: missing"; return; }
@@ -589,8 +589,8 @@ scan() {
     # directly or through test-integration-helpers.el (which loads it).
     file="$module/lisp/test-helpers.el"
     if [ -f "$file" ]; then
-        grep -Eq '^\(agent-repl-test--require-background-priority$' "$file" ||
-            printf '%s: does not call agent-repl-test--require-background-priority at load\n' "$file"
+        grep -Eq '^\(zettel-workspace-test--require-background-priority$' "$file" ||
+            printf '%s: does not call zettel-workspace-test--require-background-priority at load\n' "$file"
         for file in "$module"/lisp/test-*.el; do
             [ "$(basename "$file")" = test-helpers.el ] && continue
             grep -Eq '\(load \(expand-file-name "test-(integration-)?helpers\.el"' "$file" ||
@@ -609,14 +609,14 @@ fi
 
 # make_fixture DIR -- a minimal CLEAN tree with one of each entry-point kind.
 make_fixture() {
-    local root="$1" m="$1/modules/app/agent-repl"
+    local root="$1" m="$1/modules/app/zettel"
     mkdir -p "$m/bin" "$m/pkg" "$m/svc" "$m/lisp" "$root/.githooks" "$root/.claude"
     cp "$HELPER" "$m/bin/background.sh"
     printf '// guard\n' >"$m/bin/require-background.mjs"
     cat >"$m/bin/test-thing.sh" <<'EOF'
 #!/usr/bin/env bash
 # a harness
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 set -euo pipefail
 EOF
     cat >"$m/svc/Makefile" <<'EOF'
@@ -646,7 +646,7 @@ EOF
     mkdir -p "$m/daemon/internal/deploy"
     printf 'package deploy\n' >"$m/daemon/internal/deploy/builder.go"
     printf ';;; daemon.el\n' >"$m/lisp/daemon.el"
-    printf '(defun agent-repl-test--require-background-priority (m b))\n(agent-repl-test--require-background-priority\n (getenv "X") noninteractive)\n' >"$m/lisp/test-helpers.el"
+    printf '(defun zettel-workspace-test--require-background-priority (m b))\n(zettel-workspace-test--require-background-priority\n (getenv "X") noninteractive)\n' >"$m/lisp/test-helpers.el"
     printf '(load (expand-file-name "test-helpers.el" dir) nil t)\n' >"$m/lisp/test-daemon.el"
 }
 
@@ -672,78 +672,78 @@ fi
 
 # --- 3c. a test script without the prologue -----------------------------------
 d="$TMP/s-noprologue"; make_fixture "$d"
-printf '#!/usr/bin/env bash\nset -euo pipefail\n' >"$d/modules/app/agent-repl/bin/test-thing.sh"
+printf '#!/usr/bin/env bash\nset -euo pipefail\n' >"$d/modules/app/zettel/bin/test-thing.sh"
 expect_violation "a test script without the prologue" "$d" "test-thing.sh: first executable line is not the background prologue"
 
 # --- 3d. a test script whose prologue names another helper --------------------
 d="$TMP/s-wrongpath"; make_fixture "$d"
-sed -i.bak 's|/background.sh" bash|/other.sh" bash|' "$d/modules/app/agent-repl/bin/test-thing.sh"
+sed -i.bak 's|/background.sh" bash|/other.sh" bash|' "$d/modules/app/zettel/bin/test-thing.sh"
 expect_violation "a prologue naming a path that is not the helper" "$d" "prologue names other.sh"
 
 # --- 3e. a prologue that is not the first executable line ---------------------
 d="$TMP/s-late"; make_fixture "$d"
-{ printf '#!/usr/bin/env bash\nset -euo pipefail\n'; sed -n 3p "$d/modules/app/agent-repl/bin/test-thing.sh"; } >"$d/t" &&
-    mv "$d/t" "$d/modules/app/agent-repl/bin/test-thing.sh"
+{ printf '#!/usr/bin/env bash\nset -euo pipefail\n'; sed -n 3p "$d/modules/app/zettel/bin/test-thing.sh"; } >"$d/t" &&
+    mv "$d/t" "$d/modules/app/zettel/bin/test-thing.sh"
 expect_violation "a prologue that runs after other code" "$d" "test-thing.sh: first executable line is not the background prologue"
 
 # --- 3f. a Makefile recipe running go test unwrapped --------------------------
 d="$TMP/s-make"; make_fixture "$d"
-printf 'integration:\n\tgo test -tags integration ./...\n' >>"$d/modules/app/agent-repl/svc/Makefile"
+printf 'integration:\n\tgo test -tags integration ./...\n' >>"$d/modules/app/zettel/svc/Makefile"
 expect_violation "a Makefile recipe running go test without \$(BACKGROUND)" "$d" 'recipe runs a suite without $(BACKGROUND): go test -tags integration'
 
 # --- 3g. a Makefile whose BACKGROUND is not the helper ------------------------
 d="$TMP/s-makedef"; make_fixture "$d"
-sed -i.bak 's|../bin/background.sh)|../bin/nothing.sh)|' "$d/modules/app/agent-repl/svc/Makefile"
+sed -i.bak 's|../bin/background.sh)|../bin/nothing.sh)|' "$d/modules/app/zettel/svc/Makefile"
 expect_violation "a Makefile whose BACKGROUND names another path" "$d" "BACKGROUND names ../bin/nothing.sh"
 
 # --- 3h. a package test script without the helper ------------------------------
 d="$TMP/s-npm"; make_fixture "$d"
-sed -i.bak 's|"test": "../bin/background.sh vitest run"|"test": "vitest run"|' "$d/modules/app/agent-repl/pkg/package.json"
+sed -i.bak 's|"test": "../bin/background.sh vitest run"|"test": "vitest run"|' "$d/modules/app/zettel/pkg/package.json"
 expect_violation "a package test script that does not start with the helper" "$d" 'script "test" does not start with the background helper'
 
 # --- 3i. a compound pre-hook whose second half runs unwrapped -------------------
 d="$TMP/s-npmchain"; make_fixture "$d"
-sed -i.bak "s|\"../bin/background.sh sh -c 'npm run build \&\& npm run lock'\"|\"../bin/background.sh npm run build \&\& npm run lock\"|" "$d/modules/app/agent-repl/pkg/package.json"
+sed -i.bak "s|\"../bin/background.sh sh -c 'npm run build \&\& npm run lock'\"|\"../bin/background.sh npm run build \&\& npm run lock\"|" "$d/modules/app/zettel/pkg/package.json"
 expect_violation "a compound package script chaining outside the helper" "$d" 'script "pretest:integration" chains commands outside the helper'
 
 # --- 3j. a vitest-running script with a non-test name ----------------------------
 d="$TMP/s-npmother"; make_fixture "$d"
-sed -i.bak 's|"build": "node build.mjs",|"build": "node build.mjs", "check": "vitest run",|' "$d/modules/app/agent-repl/pkg/package.json"
+sed -i.bak 's|"build": "node build.mjs",|"build": "node build.mjs", "check": "vitest run",|' "$d/modules/app/zettel/pkg/package.json"
 expect_violation "a vitest-running package script under a non-test name" "$d" 'script "check" does not start with the background helper'
 
 # --- 3k. a build script that was demoted -----------------------------------------
 d="$TMP/s-npmbuild"; make_fixture "$d"
-sed -i.bak 's|"build": "node build.mjs"|"build": "../bin/background.sh node build.mjs"|' "$d/modules/app/agent-repl/pkg/package.json"
+sed -i.bak 's|"build": "node build.mjs"|"build": "../bin/background.sh node build.mjs"|' "$d/modules/app/zettel/pkg/package.json"
 expect_violation "a demoted build script" "$d" 'build script "build" is demoted'
 
 # --- 3l. a vitest config without the guard ---------------------------------------
 d="$TMP/s-vitest"; make_fixture "$d"
-printf 'import { defineConfig } from "vitest/config";\n' >"$d/modules/app/agent-repl/pkg/vitest.config.ts"
+printf 'import { defineConfig } from "vitest/config";\n' >"$d/modules/app/zettel/pkg/vitest.config.ts"
 expect_violation "a vitest config that does not import the guard" "$d" "vitest.config.ts: does not import"
 
 # --- 3m. a hook that runs a suite without the prologue ---------------------------
 d="$TMP/s-hook"; make_fixture "$d"
-printf '#!/usr/bin/env bash\nmodules/app/agent-repl/bin/test-all.sh\n' >"$d/.githooks/pre-commit"
+printf '#!/usr/bin/env bash\nmodules/app/zettel/bin/test-all.sh\n' >"$d/.githooks/pre-commit"
 expect_violation "a git hook that runs a suite without the prologue" "$d" "pre-commit: runs a test suite without the background prologue"
 
 # --- 3n. the deploy path referencing the helper ----------------------------------
 d="$TMP/s-deploy"; make_fixture "$d"
-printf 'package deploy\n\nvar argv = []string{"bin/background.sh", "bash", "bin/build-frontend.sh"}\n' >"$d/modules/app/agent-repl/daemon/internal/deploy/builder.go"
+printf 'package deploy\n\nvar argv = []string{"bin/background.sh", "bash", "bin/build-frontend.sh"}\n' >"$d/modules/app/zettel/daemon/internal/deploy/builder.go"
 expect_violation "the deploy path demoting its build" "$d" "builder.go: live runtime or deploy path references the test background helper"
 
 # --- 3o. the live runtime's spawn demoting with nice ----------------------------
 d="$TMP/s-runtime"; make_fixture "$d"
-printf '(list "nice" "-n" "19" daemon)\n' >"$d/modules/app/agent-repl/lisp/daemon.el"
+printf '(list "nice" "-n" "19" daemon)\n' >"$d/modules/app/zettel/lisp/daemon.el"
 expect_violation "a live-runtime spawn demoting the daemon" "$d" "daemon.el: live runtime or deploy path references the test background helper"
 
 # --- 3q. an ERT suite that never loads the gated harness ------------------------
 d="$TMP/s-ert"; make_fixture "$d"
-printf '(require (quote ert))\n' >"$d/modules/app/agent-repl/lisp/test-daemon.el"
+printf '(require (quote ert))\n' >"$d/modules/app/zettel/lisp/test-daemon.el"
 expect_violation "an ERT suite that does not load test-helpers.el" "$d" "test-daemon.el: does not load the gated batch harness"
 
 # --- 3r. a batch harness whose gate call was dropped -----------------------------
 d="$TMP/s-ertgate"; make_fixture "$d"
-printf '(defun agent-repl-test--require-background-priority (m b))\n' >"$d/modules/app/agent-repl/lisp/test-helpers.el"
-expect_violation "a batch harness that no longer calls its gate" "$d" "test-helpers.el: does not call agent-repl-test--require-background-priority"
+printf '(defun zettel-workspace-test--require-background-priority (m b))\n' >"$d/modules/app/zettel/lisp/test-helpers.el"
+expect_violation "a batch harness that no longer calls its gate" "$d" "test-helpers.el: does not call zettel-workspace-test--require-background-priority"
 
 harness_finish

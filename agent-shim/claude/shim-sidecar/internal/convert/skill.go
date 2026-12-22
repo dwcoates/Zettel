@@ -9,7 +9,7 @@ package convert
 // returns — and NOTHING DELIMITS A SKILL'S SCOPE, so it contains no nested work:
 // there is no skill-ended record anywhere on disk to read.
 
-import conversationv1 "agentrepl/proto/conversation/v1"
+import conversationv1 "zettel/proto/conversation/v1"
 
 // skillSettled builds the settled invocation from the document that landed.
 func (c *Converter) skillSettled(call openCall, markdown string, ts int64) *conversationv1.AgentActivity {

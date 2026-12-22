@@ -3,7 +3,7 @@
  * selection the entry's click made stands (owner ruling, 2026-10-24).
  *
  * A click on a prompt's entry asks the daemon to select the response the
- * entry answers (agentrepl.v1.SelectFeedRowEntry), which pushes that
+ * entry answers (zettel.v1.SelectFeedRowEntry), which pushes that
  * selection with frontend.v1.FeedSelectionRowViewportRevealNode naming the
  * node. The box stands over the node, with its subtree, for as long as that
  * selection does, drawn as every highlight of a response's node is

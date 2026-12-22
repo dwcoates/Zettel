@@ -11,7 +11,7 @@ syntax = "proto3";
 
 package watcher.v1;
 
-option go_package = "agentrepl/proto/watcher/v1;watcherv1";
+option go_package = "zettel/proto/watcher/v1;watcherv1";
 
 // A workspace, by the daemon-minted id the daemon resolved. Opaque to the
 // Watcher: compared byte-wise, never parsed.

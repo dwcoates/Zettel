@@ -10,14 +10,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/envc"
-	"agent-repld/internal/loginrpc"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/workspace"
+	"zettel/internal/dlog"
+	"zettel/internal/envc"
+	"zettel/internal/loginrpc"
+	"zettel/internal/merge"
+	"zettel/internal/workspace"
 )
 
 // TestOpenLoginAnswersTheConfigDir pins that the caller learns which account
@@ -29,7 +29,7 @@ func TestOpenLoginAnswersTheConfigDir(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.OpenLogin(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenLoginRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.OpenLoginRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -67,7 +67,7 @@ func TestOpenLoginWhoseSpawnFailsAnswersSpawnFailed(t *testing.T) {
 
 			// Act.
 			resp, err := h.Client.OpenLogin(context.Background(),
-				connect.NewRequest(&agentreplv1.OpenLoginRequest{Workspace: ref()}))
+				connect.NewRequest(&zettelv1.OpenLoginRequest{Workspace: ref()}))
 
 			// Assert.
 			if err != nil {
@@ -90,10 +90,10 @@ func TestSendLoginInputRefusesWithNoLoginOpen(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.SendLoginInput(context.Background(),
-		connect.NewRequest(&agentreplv1.SendLoginInputRequest{
+		connect.NewRequest(&zettelv1.SendLoginInputRequest{
 			Workspace: ref(),
-			Input: &agentreplv1.SendLoginInputRequest_Keystrokes{
-				Keystrokes: &agentreplv1.LoginTerminalKeystrokes{Data: []byte("y")},
+			Input: &zettelv1.SendLoginInputRequest_Keystrokes{
+				Keystrokes: &zettelv1.LoginTerminalKeystrokes{Data: []byte("y")},
 			},
 		}))
 
@@ -115,7 +115,7 @@ func TestCloseLoginOnAnAbsentSessionIsSuccess(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.CloseLogin(context.Background(),
-		connect.NewRequest(&agentreplv1.CloseLoginRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.CloseLoginRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -137,7 +137,7 @@ func TestWatchLoginTerminalStreamsBytes(t *testing.T) {
 
 	// Act.
 	stream, err := h.Client.WatchLoginTerminal(ctx,
-		connect.NewRequest(&agentreplv1.WatchLoginTerminalRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.WatchLoginTerminalRequest{Workspace: ref()}))
 	if err != nil {
 		t.Fatalf("WatchLoginTerminal: %v", err)
 	}
@@ -161,7 +161,7 @@ func TestWatchLoginTerminalEndsOnTheClosedFrame(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stream, err := h.Client.WatchLoginTerminal(ctx,
-		connect.NewRequest(&agentreplv1.WatchLoginTerminalRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.WatchLoginTerminalRequest{Workspace: ref()}))
 	if err != nil {
 		t.Fatalf("WatchLoginTerminal: %v", err)
 	}
@@ -192,7 +192,7 @@ func TestWatchLoginTerminalRefusesWithNoLoginOpen(t *testing.T) {
 
 	// Act.
 	stream, err := h.Client.WatchLoginTerminal(ctx,
-		connect.NewRequest(&agentreplv1.WatchLoginTerminalRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.WatchLoginTerminalRequest{Workspace: ref()}))
 	err = firstStreamErr(stream, err)
 
 	// Assert.
@@ -239,7 +239,7 @@ func TestOpenInEditorRelaysTheSameClickTwice(t *testing.T) {
 	second := receiveHostEvent(t, stream)
 
 	// Assert.
-	for i, push := range []*agentreplv1.WatchHostWorkspaceResponse{first, second} {
+	for i, push := range []*zettelv1.WatchHostWorkspaceResponse{first, second} {
 		if push.GetOpenInEditor().GetPath() != "lisp/core.el" {
 			t.Fatalf("event %d = %v, want open_in_editor lisp/core.el", i+1, push)
 		}
@@ -271,8 +271,8 @@ func TestOpenInEditorOpensAWorkspaceFileThroughTheVerb(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	_, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&agentreplv1.OpenInEditorRequest{Workspace: ref(),
-		Target: &agentreplv1.OpenInEditorRequest_WorkspaceFile{WorkspaceFile: &agentreplv1.OpenInEditorWorkspaceFile{Path: "lisp/core.el"}}}))
+	_, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
+		Target: &zettelv1.OpenInEditorRequest_WorkspaceFile{WorkspaceFile: &zettelv1.OpenInEditorWorkspaceFile{Path: "lisp/core.el"}}}))
 
 	// Assert.
 	if err != nil || len(h.Verbs.editorOpens) != 1 || h.Verbs.editorOpens[0] != "file:lisp/core.el" {
@@ -291,8 +291,8 @@ func TestOpenInEditorAnswersTheVerbsRefusalOfAWorkspaceFile(t *testing.T) {
 	h.Verbs.openInEditorErr = &workspace.Refusal{Arm: workspace.ArmPathEscapesWorkspace, Reason: "/etc/passwd lies outside the workspace"}
 
 	// Act.
-	resp, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&agentreplv1.OpenInEditorRequest{Workspace: ref(),
-		Target: &agentreplv1.OpenInEditorRequest_WorkspaceFile{WorkspaceFile: &agentreplv1.OpenInEditorWorkspaceFile{Path: "/etc/passwd"}}}))
+	resp, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
+		Target: &zettelv1.OpenInEditorRequest_WorkspaceFile{WorkspaceFile: &zettelv1.OpenInEditorWorkspaceFile{Path: "/etc/passwd"}}}))
 
 	// Assert.
 	if err != nil {
@@ -312,8 +312,8 @@ func TestOpenInEditorOpensACommitLogThroughTheVerb(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	_, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&agentreplv1.OpenInEditorRequest{Workspace: ref(),
-		Target: &agentreplv1.OpenInEditorRequest_CommitLog{CommitLog: &agentreplv1.OpenInEditorCommitLog{RepositoryDir: "/repo", Branch: "master", Commit: "abc123"}}}))
+	_, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
+		Target: &zettelv1.OpenInEditorRequest_CommitLog{CommitLog: &zettelv1.OpenInEditorCommitLog{RepositoryDir: "/repo", Branch: "master", Commit: "abc123"}}}))
 
 	// Assert.
 	if err != nil || len(h.Verbs.editorOpens) != 1 || h.Verbs.editorOpens[0] != "commit:/repo@master#abc123" {
@@ -331,7 +331,7 @@ func TestOpenCommitLogRelaysOntoTheHostStream(t *testing.T) {
 	stream := dialHostStream(t, h, ctx)
 
 	// Act.
-	h.Server.Relay().OpenCommitLog(testWorkspaceID, &agentreplv1.OpenInEditorCommitLog{RepositoryDir: "/repo", Branch: "master", Commit: "abc123"})
+	h.Server.Relay().OpenCommitLog(testWorkspaceID, &zettelv1.OpenInEditorCommitLog{RepositoryDir: "/repo", Branch: "master", Commit: "abc123"})
 	push := receiveHostEvent(t, stream)
 
 	// Assert.
@@ -346,8 +346,8 @@ func TestOpenInEditorRunsATerminalCommandThroughTheVerb(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	_, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&agentreplv1.OpenInEditorRequest{Workspace: ref(),
-		Target: &agentreplv1.OpenInEditorRequest_TerminalCommand{TerminalCommand: &agentreplv1.OpenInEditorTerminalCommand{Command: "ls -la"}}}))
+	_, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
+		Target: &zettelv1.OpenInEditorRequest_TerminalCommand{TerminalCommand: &zettelv1.OpenInEditorTerminalCommand{Command: "ls -la"}}}))
 
 	// Assert.
 	if err != nil || len(h.Verbs.editorOpens) != 1 || h.Verbs.editorOpens[0] != "terminal:ls -la" {
@@ -365,7 +365,7 @@ func TestRunInTerminalRelaysOntoTheHostStream(t *testing.T) {
 	stream := dialHostStream(t, h, ctx)
 
 	// Act.
-	h.Server.Relay().RunInTerminal(testWorkspaceID, &agentreplv1.OpenInEditorTerminalCommand{Command: "ls -la"})
+	h.Server.Relay().RunInTerminal(testWorkspaceID, &zettelv1.OpenInEditorTerminalCommand{Command: "ls -la"})
 	push := receiveHostEvent(t, stream)
 
 	// Assert.
@@ -380,8 +380,8 @@ func TestOpenInEditorOpensAMergeTestLogByItsToken(t *testing.T) {
 	h.Merge.logPaths = map[string]string{"lease-1/2": "/state/merge-logs/lease-1-tests-2.log"}
 
 	// Act.
-	_, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&agentreplv1.OpenInEditorRequest{Workspace: ref(),
-		Target: &agentreplv1.OpenInEditorRequest_MergeTestLog{MergeTestLog: &frontendv1.FeedMergeTestLogToken{Value: "lease-1/2"}}}))
+	_, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
+		Target: &zettelv1.OpenInEditorRequest_MergeTestLog{MergeTestLog: &frontendv1.FeedMergeTestLogToken{Value: "lease-1/2"}}}))
 
 	// Assert.
 	if err != nil || len(h.Verbs.editorOpens) != 1 || h.Verbs.editorOpens[0] != "daemon:/state/merge-logs/lease-1-tests-2.log" {
@@ -395,8 +395,8 @@ func TestOpenInEditorAnswersAnUnknownMergeTestLog(t *testing.T) {
 	h.Merge.logErr = &merge.RefusalError{Arm: merge.ArmUnknownMergeTestLog, Reason: "no such log"}
 
 	// Act.
-	resp, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&agentreplv1.OpenInEditorRequest{Workspace: ref(),
-		Target: &agentreplv1.OpenInEditorRequest_MergeTestLog{MergeTestLog: &frontendv1.FeedMergeTestLogToken{Value: "x"}}}))
+	resp, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
+		Target: &zettelv1.OpenInEditorRequest_MergeTestLog{MergeTestLog: &frontendv1.FeedMergeTestLogToken{Value: "x"}}}))
 
 	// Assert.
 	if err != nil {
@@ -418,7 +418,7 @@ func TestALinkClickRecordsTheUsersInteraction(t *testing.T) {
 		{
 			name: "OpenExternal",
 			click: func(h *harness) error {
-				_, err := h.Client.OpenExternal(context.Background(), connect.NewRequest(&agentreplv1.OpenExternalRequest{
+				_, err := h.Client.OpenExternal(context.Background(), connect.NewRequest(&zettelv1.OpenExternalRequest{
 					Workspace: ref(), Url: "https://example.com/a"}))
 				return err
 			},
@@ -426,16 +426,16 @@ func TestALinkClickRecordsTheUsersInteraction(t *testing.T) {
 		{
 			name: "OpenInEditor workspace_file",
 			click: func(h *harness) error {
-				_, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&agentreplv1.OpenInEditorRequest{Workspace: ref(),
-					Target: &agentreplv1.OpenInEditorRequest_WorkspaceFile{WorkspaceFile: &agentreplv1.OpenInEditorWorkspaceFile{Path: "lisp/core.el"}}}))
+				_, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
+					Target: &zettelv1.OpenInEditorRequest_WorkspaceFile{WorkspaceFile: &zettelv1.OpenInEditorWorkspaceFile{Path: "lisp/core.el"}}}))
 				return err
 			},
 		},
 		{
 			name: "OpenInEditor terminal_command",
 			click: func(h *harness) error {
-				_, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&agentreplv1.OpenInEditorRequest{Workspace: ref(),
-					Target: &agentreplv1.OpenInEditorRequest_TerminalCommand{TerminalCommand: &agentreplv1.OpenInEditorTerminalCommand{Command: "ls"}}}))
+				_, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
+					Target: &zettelv1.OpenInEditorRequest_TerminalCommand{TerminalCommand: &zettelv1.OpenInEditorTerminalCommand{Command: "ls"}}}))
 				return err
 			},
 		},
@@ -467,7 +467,7 @@ func TestOpenExternalStillOpensTheLinkAfterRecordingTheInteraction(t *testing.T)
 	holdHostStream(t, h)
 
 	// Act.
-	_, err := h.Client.OpenExternal(context.Background(), connect.NewRequest(&agentreplv1.OpenExternalRequest{
+	_, err := h.Client.OpenExternal(context.Background(), connect.NewRequest(&zettelv1.OpenExternalRequest{
 		Workspace: ref(), Url: "https://example.com/a"}))
 
 	// Assert.
@@ -482,18 +482,18 @@ func TestOpenExternalAnswersTheVerbsRefusalsOnTheirArms(t *testing.T) {
 	tests := []struct {
 		name    string
 		refusal *workspace.Refusal
-		got     func(*agentreplv1.OpenExternalError) bool
+		got     func(*zettelv1.OpenExternalError) bool
 	}{
 		{name: "an unparseable url",
 			refusal: &workspace.Refusal{Rpc: "OpenExternal", Arm: workspace.ArmInvalidUrl, Reason: "not an absolute url"},
-			got:     func(e *agentreplv1.OpenExternalError) bool { return e.GetInvalidUrl() != nil }},
+			got:     func(e *zettelv1.OpenExternalError) bool { return e.GetInvalidUrl() != nil }},
 		{name: "no browser configured",
 			refusal: &workspace.Refusal{Rpc: "OpenExternal", Arm: workspace.ArmNoBrowserConfigured, Reason: "no browser"},
-			got:     func(e *agentreplv1.OpenExternalError) bool { return e.GetNoBrowserConfigured() != nil }},
+			got:     func(e *zettelv1.OpenExternalError) bool { return e.GetNoBrowserConfigured() != nil }},
 		{name: "a launcher that failed",
 			refusal: &workspace.Refusal{Rpc: "OpenExternal", Arm: workspace.ArmLaunchFailed, Reason: "did not open",
 				Fields: map[string]any{"detail": "exit status 1"}},
-			got: func(e *agentreplv1.OpenExternalError) bool { return e.GetLaunchFailed().GetDetail() == "exit status 1" }},
+			got: func(e *zettelv1.OpenExternalError) bool { return e.GetLaunchFailed().GetDetail() == "exit status 1" }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -503,7 +503,7 @@ func TestOpenExternalAnswersTheVerbsRefusalsOnTheirArms(t *testing.T) {
 			h.Verbs.externalOpenErr = tt.refusal
 
 			// Act.
-			resp, err := h.Client.OpenExternal(context.Background(), connect.NewRequest(&agentreplv1.OpenExternalRequest{
+			resp, err := h.Client.OpenExternal(context.Background(), connect.NewRequest(&zettelv1.OpenExternalRequest{
 				Workspace: ref(), Url: "https://example.com/a"}))
 
 			// Assert.
@@ -525,7 +525,7 @@ func TestALinkFollowedIsRecordedAtInfo(t *testing.T) {
 	holdHostStream(t, h)
 
 	// Act.
-	_, err := h.Client.OpenExternal(context.Background(), connect.NewRequest(&agentreplv1.OpenExternalRequest{
+	_, err := h.Client.OpenExternal(context.Background(), connect.NewRequest(&zettelv1.OpenExternalRequest{
 		Workspace: ref(), Url: "https://example.com/a"}))
 
 	// Assert.

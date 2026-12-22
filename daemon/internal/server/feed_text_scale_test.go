@@ -8,25 +8,25 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 const (
-	scaleUp   = agentreplv1.AdjustFeedTextScaleDirection_ADJUST_FEED_TEXT_SCALE_DIRECTION_INCREASE
-	scaleDown = agentreplv1.AdjustFeedTextScaleDirection_ADJUST_FEED_TEXT_SCALE_DIRECTION_DECREASE
+	scaleUp   = zettelv1.AdjustFeedTextScaleDirection_ADJUST_FEED_TEXT_SCALE_DIRECTION_INCREASE
+	scaleDown = zettelv1.AdjustFeedTextScaleDirection_ADJUST_FEED_TEXT_SCALE_DIRECTION_DECREASE
 )
 
 // receiveScale reads the watch stream until a feed-text-scale frame arrives,
 // skipping any row or selection frames.
 func receiveScale(
 	t *testing.T,
-	stream *connect.ServerStreamForClient[agentreplv1.WatchFeedResponse],
+	stream *connect.ServerStreamForClient[zettelv1.WatchFeedResponse],
 ) *frontendv1.FeedTextScale {
 	t.Helper()
-	return receivePush(t, stream, "a feed-text-scale frame", (*agentreplv1.WatchFeedResponse).GetFeedTextScale)
+	return receivePush(t, stream, "a feed-text-scale frame", (*zettelv1.WatchFeedResponse).GetFeedTextScale)
 }
 
 // TestNextFeedTextScale pins the pure step arithmetic: increase adds the step,
@@ -35,7 +35,7 @@ func TestNextFeedTextScale(t *testing.T) {
 	tests := []struct {
 		name      string
 		current   float64
-		direction agentreplv1.AdjustFeedTextScaleDirection
+		direction zettelv1.AdjustFeedTextScaleDirection
 		want      float64
 	}{
 		{name: "increase adds the step", current: 1.0, direction: scaleUp, want: 1.0 + feedTextScaleStep},
@@ -92,7 +92,7 @@ func TestAdjustFeedTextScaleAppliesAndPersistsAStep(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AdjustFeedTextScale(context.Background(),
-		connect.NewRequest(&agentreplv1.AdjustFeedTextScaleRequest{Direction: scaleUp}))
+		connect.NewRequest(&zettelv1.AdjustFeedTextScaleRequest{Direction: scaleUp}))
 
 	// Assert.
 	if err != nil {
@@ -114,7 +114,7 @@ func TestAdjustFeedTextScaleDecreaseAppliesAStep(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AdjustFeedTextScale(context.Background(),
-		connect.NewRequest(&agentreplv1.AdjustFeedTextScaleRequest{Direction: scaleDown}))
+		connect.NewRequest(&zettelv1.AdjustFeedTextScaleRequest{Direction: scaleDown}))
 
 	// Assert.
 	if err != nil {
@@ -134,7 +134,7 @@ func TestAdjustFeedTextScaleClampsAtMax(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AdjustFeedTextScale(context.Background(),
-		connect.NewRequest(&agentreplv1.AdjustFeedTextScaleRequest{Direction: scaleUp}))
+		connect.NewRequest(&zettelv1.AdjustFeedTextScaleRequest{Direction: scaleUp}))
 
 	// Assert.
 	if err != nil {
@@ -156,7 +156,7 @@ func TestAdjustFeedTextScaleClampsAtMin(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AdjustFeedTextScale(context.Background(),
-		connect.NewRequest(&agentreplv1.AdjustFeedTextScaleRequest{Direction: scaleDown}))
+		connect.NewRequest(&zettelv1.AdjustFeedTextScaleRequest{Direction: scaleDown}))
 
 	// Assert.
 	if err != nil {
@@ -182,7 +182,7 @@ func TestAdjustFeedTextScalePushesOnTheFeedWatch(t *testing.T) {
 
 	// Act.
 	if _, err := h.Client.AdjustFeedTextScale(context.Background(),
-		connect.NewRequest(&agentreplv1.AdjustFeedTextScaleRequest{Direction: scaleUp})); err != nil {
+		connect.NewRequest(&zettelv1.AdjustFeedTextScaleRequest{Direction: scaleUp})); err != nil {
 		t.Fatalf("AdjustFeedTextScale: %v", err)
 	}
 	got := receiveScale(t, stream)
@@ -201,8 +201,8 @@ func TestAdjustFeedTextScaleRefusesAnUnspecifiedDirection(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.AdjustFeedTextScale(context.Background(),
-		connect.NewRequest(&agentreplv1.AdjustFeedTextScaleRequest{
-			Direction: agentreplv1.AdjustFeedTextScaleDirection_ADJUST_FEED_TEXT_SCALE_DIRECTION_UNSPECIFIED,
+		connect.NewRequest(&zettelv1.AdjustFeedTextScaleRequest{
+			Direction: zettelv1.AdjustFeedTextScaleDirection_ADJUST_FEED_TEXT_SCALE_DIRECTION_UNSPECIFIED,
 		}))
 
 	// Assert.
@@ -220,7 +220,7 @@ func TestAdjustFeedTextScalePersistFailureAborts(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.AdjustFeedTextScale(context.Background(),
-		connect.NewRequest(&agentreplv1.AdjustFeedTextScaleRequest{Direction: scaleUp}))
+		connect.NewRequest(&zettelv1.AdjustFeedTextScaleRequest{Direction: scaleUp}))
 
 	// Assert.
 	if err == nil {
@@ -263,7 +263,7 @@ func TestAdjustFeedTextScaleStepsFromTheSeededScale(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AdjustFeedTextScale(context.Background(),
-		connect.NewRequest(&agentreplv1.AdjustFeedTextScaleRequest{Direction: scaleDown}))
+		connect.NewRequest(&zettelv1.AdjustFeedTextScaleRequest{Direction: scaleDown}))
 
 	// Assert.
 	if err != nil {
@@ -300,7 +300,7 @@ func TestSetFeedTextScale(t *testing.T) {
 
 			// Act.
 			resp, err := h.Client.SetFeedTextScale(context.Background(),
-				connect.NewRequest(&agentreplv1.SetFeedTextScaleRequest{Scale: tc.scale}))
+				connect.NewRequest(&zettelv1.SetFeedTextScaleRequest{Scale: tc.scale}))
 			pushed := receiveScale(t, stream)
 
 			// Assert.
@@ -330,7 +330,7 @@ func TestSetFeedTextScaleToTheScaleInForcePersistsNothing(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.SetFeedTextScale(context.Background(),
-		connect.NewRequest(&agentreplv1.SetFeedTextScaleRequest{Scale: current}))
+		connect.NewRequest(&zettelv1.SetFeedTextScaleRequest{Scale: current}))
 
 	// Assert.
 	if err != nil {
@@ -363,7 +363,7 @@ func TestSetFeedTextScaleRefusesAScaleThatIsNoSize(t *testing.T) {
 
 			// Act.
 			_, err := h.Client.SetFeedTextScale(context.Background(),
-				connect.NewRequest(&agentreplv1.SetFeedTextScaleRequest{Scale: tc.scale}))
+				connect.NewRequest(&zettelv1.SetFeedTextScaleRequest{Scale: tc.scale}))
 
 			// Assert.
 			if connectCode(t, err) != connect.CodeInvalidArgument {
@@ -387,7 +387,7 @@ func TestSetFeedTextScalePersistFailureAborts(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.SetFeedTextScale(context.Background(),
-		connect.NewRequest(&agentreplv1.SetFeedTextScaleRequest{Scale: 1.5}))
+		connect.NewRequest(&zettelv1.SetFeedTextScaleRequest{Scale: 1.5}))
 
 	// Assert.
 	if err == nil {
@@ -399,7 +399,7 @@ func TestSetFeedTextScalePersistFailureAborts(t *testing.T) {
 	}
 	h.DB.feedScalePutErr = nil
 	again, err := h.Client.SetFeedTextScale(context.Background(),
-		connect.NewRequest(&agentreplv1.SetFeedTextScaleRequest{Scale: 1.0}))
+		connect.NewRequest(&zettelv1.SetFeedTextScaleRequest{Scale: 1.0}))
 	if err != nil || again.Msg.GetScale() != 1.0 || len(h.DB.feedScalePut) != 0 {
 		t.Fatalf("set back to 1.0 = %v (err %v, writes %v), want the untouched 1.0 answered with no write", again, err, h.DB.feedScalePut)
 	}

@@ -4,14 +4,14 @@
 
 ;; THE MINIBUFFER AND THE ECHO AREA WEAR THE COMPOSER'S COLOR (owner
 ;; request, 2026-11-02): the dark sidebar's ground, which the composer
-;; and the sidebar share.  The color is `agent-repl-input-background'
+;; and the sidebar share.  The color is `zettel-workspace-input-background'
 ;; itself (input.el), never a second literal, so the three never drift.
 ;;
 ;; The minibuffer window shows one of two kinds of buffer: a minibuffer
 ;; (" *Minibuf-N*", active while something is read, inactive between)
 ;; and, while a message stands, an echo area buffer (" *Echo Area 0*" or
 ;; " *Echo Area 1*").  Each is painted with the same buffer-local remap
-;; the composer uses (`agent-repl--set-buffer-background', core.el).
+;; the composer uses (`zettel-workspace--set-buffer-background', core.el).
 ;;
 ;; A minibuffer loses its local variables, and with them the remap, each
 ;; time it is entered (`minibuffer-mode') and left
@@ -20,7 +20,7 @@
 ;; buffer records the color it was painted and its remap cookies, so a
 ;; repaint in the same color does nothing and one in a new color takes
 ;; the old remap back first.  A change of the ground itself repaints
-;; them all (`agent-repl-input-background-painters', input.el).
+;; them all (`zettel-workspace-input-background-painters', input.el).
 ;;
 ;; AN IDLE MINIBUFFER IS NEVER EMPTY.  Emacs paints the remapped ground
 ;; only over text: when a message clears over an EMPTY minibuffer, the
@@ -36,7 +36,7 @@
 ;; undo list showed solaire's space inserted and then deleted, by a
 ;; plain deletion rather than Emacs's own minibuffer erasures.  So every
 ;; minibuffer, each time it goes idle (`minibuffer-inactive-mode'), now
-;; holds a READ-ONLY space (`agent-repl-minibuffer-ground-hold-space').
+;; holds a READ-ONLY space (`zettel-workspace-minibuffer-ground-hold-space').
 ;; Emacs's own erasures bind `inhibit-read-only' and still work, while
 ;; any other deletion signals `text-read-only' and names its culprit,
 ;; instead of silently emptying the row.  An empty idle minibuffer, the
@@ -47,46 +47,46 @@
 (require 'seq)
 (require 'log-site)
 
-(declare-function agent-repl--set-buffer-background "core" (color))
-(declare-function agent-repl--ground-swap "core" (scope event painted color paint))
-(defvar agent-repl-input-background)
+(declare-function zettel-workspace--set-buffer-background "core" (color))
+(declare-function zettel-workspace--ground-swap "core" (scope event painted color paint))
+(defvar zettel-workspace-input-background)
 
-(defconst agent-repl--minibuffer-ground-log-scope
-  '(:agent-repl-central "the minibuffer belongs to no one workspace")
+(defconst zettel-workspace--minibuffer-ground-log-scope
+  '(:zettel-workspace-central "the minibuffer belongs to no one workspace")
   "The central log scope every minibuffer ground record is written under.")
 
-(defconst agent-repl--minibuffer-ground-echo-buffers
+(defconst zettel-workspace--minibuffer-ground-echo-buffers
   '(" *Echo Area 0*" " *Echo Area 1*")
   "The names of Emacs's two echo area buffers.")
 
-(defvar-local agent-repl--minibuffer-ground-painted nil
+(defvar-local zettel-workspace--minibuffer-ground-painted nil
   "The (COLOR . COOKIES) this buffer was painted with, or nil.")
 
-(defun agent-repl-minibuffer-ground-paint ()
-  "Paint the current buffer's background `agent-repl-input-background'.
+(defun zettel-workspace-minibuffer-ground-paint ()
+  "Paint the current buffer's background `zettel-workspace-input-background'.
 A buffer already in that color is left as it is; one painted another
-color has that remap taken back first (`agent-repl--ground-swap')."
-  (setq agent-repl--minibuffer-ground-painted
-        (agent-repl--ground-swap agent-repl--minibuffer-ground-log-scope
+color has that remap taken back first (`zettel-workspace--ground-swap')."
+  (setq zettel-workspace--minibuffer-ground-painted
+        (zettel-workspace--ground-swap zettel-workspace--minibuffer-ground-log-scope
                                  "elisp.minibuffer-ground.paint"
-                                 agent-repl--minibuffer-ground-painted
-                                 agent-repl-input-background
-                                 #'agent-repl--set-buffer-background)))
+                                 zettel-workspace--minibuffer-ground-painted
+                                 zettel-workspace-input-background
+                                 #'zettel-workspace--set-buffer-background)))
 
-(defun agent-repl--minibuffer-ground-minibuffers ()
+(defun zettel-workspace--minibuffer-ground-minibuffers ()
   "Return every live minibuffer, active or idle."
   (seq-filter #'minibufferp (buffer-list)))
 
-(defun agent-repl-minibuffer-ground-paint-all ()
+(defun zettel-workspace-minibuffer-ground-paint-all ()
   "Paint every minibuffer and both echo area buffers.
 An echo area buffer Emacs has not made yet is made under its name, the
 way Emacs itself makes it, so the first message finds it painted."
-  (dolist (buf (append (agent-repl--minibuffer-ground-minibuffers)
-                       (mapcar #'get-buffer-create agent-repl--minibuffer-ground-echo-buffers)))
+  (dolist (buf (append (zettel-workspace--minibuffer-ground-minibuffers)
+                       (mapcar #'get-buffer-create zettel-workspace--minibuffer-ground-echo-buffers)))
     (with-current-buffer buf
-      (agent-repl-minibuffer-ground-paint))))
+      (zettel-workspace-minibuffer-ground-paint))))
 
-(defun agent-repl-minibuffer-ground-hold-space ()
+(defun zettel-workspace-minibuffer-ground-hold-space ()
   "Keep the current idle minibuffer from ever being empty.
 An empty minibuffer is given one space, as solaire-mode gives
 \" *Minibuf-0*\" at startup, and whatever the buffer holds is made
@@ -99,26 +99,26 @@ regression fix for why the row must never show an empty minibuffer."
       (insert " "))
     (put-text-property (point-min) (point-max) 'read-only t)
     (when filled
-      (agent-repl--log agent-repl--minibuffer-ground-log-scope
+      (zettel-workspace--log zettel-workspace--minibuffer-ground-log-scope
                        "elisp.minibuffer-ground.hold-space buffer={buffer} outcome=filled"
                        :buffer (buffer-name)))))
 
-(defun agent-repl-minibuffer-ground-hold-space-all ()
+(defun zettel-workspace-minibuffer-ground-hold-space-all ()
   "Hold a space in every minibuffer that is idle now."
-  (dolist (buf (agent-repl--minibuffer-ground-minibuffers))
+  (dolist (buf (zettel-workspace--minibuffer-ground-minibuffers))
     (with-current-buffer buf
       (when (eq major-mode 'minibuffer-inactive-mode)
-        (agent-repl-minibuffer-ground-hold-space)))))
+        (zettel-workspace-minibuffer-ground-hold-space)))))
 
-(add-hook 'minibuffer-setup-hook #'agent-repl-minibuffer-ground-paint)
-(add-hook 'minibuffer-inactive-mode-hook #'agent-repl-minibuffer-ground-paint)
+(add-hook 'minibuffer-setup-hook #'zettel-workspace-minibuffer-ground-paint)
+(add-hook 'minibuffer-inactive-mode-hook #'zettel-workspace-minibuffer-ground-paint)
 ;; Each minibuffer going idle holds its space (the regression fix above).
-(add-hook 'minibuffer-inactive-mode-hook #'agent-repl-minibuffer-ground-hold-space)
+(add-hook 'minibuffer-inactive-mode-hook #'zettel-workspace-minibuffer-ground-hold-space)
 ;; A new ground repaints every minibuffer and echo area (input.el).
-(add-hook 'agent-repl-input-background-painters #'agent-repl-minibuffer-ground-paint-all)
+(add-hook 'zettel-workspace-input-background-painters #'zettel-workspace-minibuffer-ground-paint-all)
 ;; A load (and a reload) finds the minibuffers and echo areas already made.
-(agent-repl-minibuffer-ground-paint-all)
-(agent-repl-minibuffer-ground-hold-space-all)
+(zettel-workspace-minibuffer-ground-paint-all)
+(zettel-workspace-minibuffer-ground-hold-space-all)
 
 (provide 'minibuffer-ground)
 ;;; minibuffer-ground.el ends here

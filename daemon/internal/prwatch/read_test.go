@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/ghclient"
-	"agent-repld/internal/watcherstore"
+	"zettel/internal/ghclient"
+	"zettel/internal/watcherstore"
 )
 
 func TestAFullPageIsFollowedByTheNext(t *testing.T) {
@@ -111,9 +111,9 @@ func TestGateChecksReadsTheCommitsConfig(t *testing.T) {
 		{name: "a commit with no config has no gates", data: `{"repository":{"object":null}}`, wantGates: map[string]bool{}},
 		{name: "a config with no pull_requests has no gates", data: blob("pre_deploy: {}\n", false), wantGates: map[string]bool{}},
 		{name: "a config names its gates", data: blob("pre_deploy: {}\npull_requests:\n  gate_checks: [a, b]\n", false), wantGates: map[string]bool{"a": true, "b": true}},
-		{name: "an unusable config is refused naming the file", data: blob("pull_requests: {}\n", false), wantErr: "o/r@h:.agent-repl/lifecycle.yaml is not a usable lifecycle config"},
-		{name: "a directory is refused", data: `{"repository":{"object":{"__typename":"Tree"}}}`, wantErr: "o/r@h:.agent-repl/lifecycle.yaml is a Tree, not a readable file"},
-		{name: "a truncated file is refused", data: blob("pre_deploy: {}\n", true), wantErr: "GitHub truncated o/r@h:.agent-repl/lifecycle.yaml"},
+		{name: "an unusable config is refused naming the file", data: blob("pull_requests: {}\n", false), wantErr: "o/r@h:.zettel/lifecycle.yaml is not a usable lifecycle config"},
+		{name: "a directory is refused", data: `{"repository":{"object":{"__typename":"Tree"}}}`, wantErr: "o/r@h:.zettel/lifecycle.yaml is a Tree, not a readable file"},
+		{name: "a truncated file is refused", data: blob("pre_deploy: {}\n", true), wantErr: "GitHub truncated o/r@h:.zettel/lifecycle.yaml"},
 		{name: "a nulled repository is its reported failure", data: `{"repository":null}`, errs: []ghclient.GraphQLError{{Type: "NOT_FOUND", Message: "gone", Path: []string{"repository"}}}, wantErr: "gone"},
 		{name: "an undecodable answer is refused", data: `[]`, wantErr: "decode the LifecycleConfigAt answer"},
 	}

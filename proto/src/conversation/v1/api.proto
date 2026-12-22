@@ -8,7 +8,7 @@ package conversation.v1;
 
 import "google/protobuf/descriptor.proto";
 
-option go_package = "agentrepl/proto/conversation/v1;conversationv1";
+option go_package = "zettel/proto/conversation/v1;conversationv1";
 
 // A request to the vendor API failed, and the vendor RECORDED that it did.
 //

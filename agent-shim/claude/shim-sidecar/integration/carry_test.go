@@ -3,7 +3,7 @@ package integration
 import (
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // SUBJECT — the TRANSCRIPT carry, which is the spool carry's harder twin.

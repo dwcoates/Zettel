@@ -6,12 +6,12 @@ import (
 	"slices"
 	"time"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // WithClock replaces the clock a status change is stamped by, and the one
@@ -24,11 +24,11 @@ func WithClock(now func() time.Time) Option {
 
 // MERGED WORKSPACES ARE IN NO STREAM (frontend.v1.RosterPush). The Recently
 // Merged stream carries a summary of them, and their rows are paged on
-// demand (agentrepl.v1.ListMergedWorkspaces) by MergedPage, ten at a time,
+// demand (zettel.v1.ListMergedWorkspaces) by MergedPage, ten at a time,
 // from the same merged set the summary was resolved from.
 
 // MergedPageSize is how many merged rows one page holds
-// (agentrepl.v1.ListMergedWorkspacesRequest.page).
+// (zettel.v1.ListMergedWorkspacesRequest.page).
 const MergedPageSize = 10
 
 // recentWindow is how far back from a resolve the summary lists every merge
@@ -37,7 +37,7 @@ const MergedPageSize = 10
 const recentWindow = 24 * time.Hour
 
 // MergedOrder is the order merged workspaces are paged in
-// (agentrepl.v1.ListMergedWorkspacesOrder).
+// (zettel.v1.ListMergedWorkspacesOrder).
 type MergedOrder int
 
 const (
@@ -70,7 +70,7 @@ type MergedPageQuery struct {
 	// Page is the 0-based page: places Page*MergedPageSize onward.
 	Page uint32
 	// Pages is how many pages from Page the answer holds, every row of them
-	// resolved from one merged set (agentrepl.v1.ListMergedWorkspacesReach):
+	// resolved from one merged set (zettel.v1.ListMergedWorkspacesReach):
 	// 0 is the one page Page names. ToLast reaches every page to the last,
 	// and Pages is then 0.
 	Pages  uint32

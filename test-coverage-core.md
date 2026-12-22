@@ -1,59 +1,59 @@
 # Test Coverage Analysis: core.el
 
-## Function: `agent-repl--cancel-all-timers`
+## Function: `zettel-workspace--cancel-all-timers`
 ### Existing tests:
 - (none)
 ### Missing edge cases:
-- Empty `agent-repl--timers` list (no-op path)
+- Empty `zettel-workspace--timers` list (no-op path)
 - List with mix of valid timers and nil entries
 - List with already-cancelled timers (timerp returns nil)
-- Verify `agent-repl--timers` is set to nil after cancellation
+- Verify `zettel-workspace--timers` is set to nil after cancellation
 - Multiple calls in succession (idempotency)
 
-## Function: `agent-repl-debug/cancel-timers`
+## Function: `zettel-debug/cancel-timers`
 ### Existing tests:
 - (none)
 ### Missing edge cases:
-- Verify it calls `agent-repl--cancel-all-timers`
+- Verify it calls `zettel-workspace--cancel-all-timers`
 - Verify it emits a message
 - Interactive call with no timers active
 
-## Function: `agent-repl--log-format`
+## Function: `zettel-workspace--log-format`
 ### Existing tests:
 - (none)
 ### Missing edge cases:
 - Empty string input
 - String with format specifiers (should be passed through literally, not expanded)
-- Verify output contains timestamp pattern and [agent-repl] tag
+- Verify output contains timestamp pattern and [zettel] tag
 
-## Function: `agent-repl--do-log`
+## Function: `zettel-workspace--do-log`
 ### Existing tests:
-- (none -- tested indirectly via `agent-repl--log`)
+- (none -- tested indirectly via `zettel-workspace--log`)
 ### Missing edge cases:
 - FMT with no args
 - FMT with multiple args
 - Nil args list
 - Verify message receives the formatted prefix
 
-## Function: `agent-repl--log`
+## Function: `zettel-workspace--log`
 ### Existing tests:
-- `agent-repl-test-log-respects-debug-flag`: tests nil and t values of debug flag
+- `zettel-workspace-test-log-respects-debug-flag`: tests nil and t values of debug flag
 ### Missing edge cases:
-- `agent-repl-debug` set to `'verbose` (should still log since non-nil)
+- `zettel-debug` set to `'verbose` (should still log since non-nil)
 - Multiple format arguments
 - No format arguments (bare string)
 - Verify the message content includes timestamp prefix
 
-## Function: `agent-repl--log-verbose`
+## Function: `zettel-workspace--log-verbose`
 ### Existing tests:
 - (none)
 ### Missing edge cases:
-- `agent-repl-debug` is nil (should not log)
-- `agent-repl-debug` is t (should NOT log -- only logs for 'verbose)
-- `agent-repl-debug` is `'verbose` (should log)
+- `zettel-debug` is nil (should not log)
+- `zettel-debug` is t (should NOT log -- only logs for 'verbose)
+- `zettel-debug` is `'verbose` (should log)
 - Verify message content includes timestamp prefix
 
-## Function: `agent-repl--dir-has-git-p`
+## Function: `zettel-workspace--dir-has-git-p`
 ### Existing tests:
 - (none)
 ### Missing edge cases:
@@ -64,7 +64,7 @@
 - Nil input
 - Empty string input
 
-## Function: `agent-repl--git-root`
+## Function: `zettel-workspace--git-root`
 ### Existing tests:
 - (tested indirectly via resolve-root and workspace-id tests that stub it out)
 ### Missing edge cases:
@@ -75,7 +75,7 @@
 - Deeply nested directory within a git repo
 - Worktree directory (`.git` is a file, not a directory)
 
-## Function: `agent-repl--git-string`
+## Function: `zettel-workspace--git-string`
 ### Existing tests:
 - (none)
 ### Missing edge cases:
@@ -84,21 +84,21 @@
 - Arguments with special characters (shell quoting)
 - Empty result from git
 
-## Function: `agent-repl--git-string-quiet`
+## Function: `zettel-workspace--git-string-quiet`
 ### Existing tests:
-- (none -- called at load time for `agent-repl-git-branch` and `agent-repl--main-git-root`)
+- (none -- called at load time for `zettel-workspace-git-branch` and `zettel-workspace--main-git-root`)
 ### Missing edge cases:
 - Valid git command
 - Invalid git command (should return empty string, not error text)
 - Called outside any git repo
 
-## Function: `agent-repl-print-git-branch`
+## Function: `zettel-workspace-print-git-branch`
 ### Existing tests:
 - (none)
 ### Missing edge cases:
-- Verify message includes `agent-repl-git-branch` value
+- Verify message includes `zettel-workspace-git-branch` value
 
-## Function: `agent-repl--path-canonical`
+## Function: `zettel-workspace--path-canonical`
 ### Existing tests:
 - (none -- tested indirectly by workspace-id tests)
 ### Missing edge cases:
@@ -110,25 +110,25 @@
 - Empty string
 - Root path "/"
 
-## Function: `agent-repl--resolve-root`
+## Function: `zettel-workspace--resolve-root`
 ### Existing tests:
-- `agent-repl-test-resolve-root-priority`: tests git > project-root > default-directory priority
+- `zettel-test-resolve-root-priority`: tests git > project-root > default-directory priority
 ### Missing edge cases:
 - All three sources nil (should return nil from default-directory being nil -- unlikely but worth considering)
 - Only `default-directory` available (no git, no project root)
 - Verify verbose logging is called with correct source label
 
-## Function: `agent-repl--workspace-dir-hash`
+## Function: `zettel-workspace--workspace-dir-hash`
 ### Existing tests:
-- `agent-repl-test-workspace-dir-hash-from-project-root`: uses project root fallback
-- `agent-repl-test-workspace-dir-hash-default-directory`: uses default-directory fallback
+- `zettel-workspace-test-workspace-dir-hash-from-project-root`: uses project root fallback
+- `zettel-test-workspace-dir-hash-default-directory`: uses default-directory fallback
 ### Missing edge cases:
 - `resolve-root` returns nil (should return nil since `when root` guards the body)
 - Verify the hash is exactly 8 characters
 - Two different roots produce different IDs
 - Same root always produces the same ID (deterministic)
 
-## Function: `agent-repl--load-priority-images`
+## Function: `zettel-workspace--load-priority-images`
 ### Existing tests:
 - (none)
 ### Missing edge cases:
@@ -137,16 +137,16 @@
 - Images directory does not exist
 - `load-file-name` is nil, `buffer-file-name` is used as fallback
 
-## Function: `agent-repl--priority-image`
+## Function: `zettel-workspace--priority-image`
 ### Existing tests:
 - (none)
 ### Missing edge cases:
 - Valid priority string that exists in alist (e.g., "p1")
 - Invalid/unknown priority string (should return nil)
 - Nil priority input
-- Empty `agent-repl--priority-images` alist
+- Empty `zettel-workspace--priority-images` alist
 
-## Function: `agent-repl--ws-get`
+## Function: `zettel-workspace--ws-get`
 ### Existing tests:
 - (tested indirectly by many tests that use workspace state)
 ### Missing edge cases:
@@ -155,7 +155,7 @@
 - Getting key with nil value (should return nil -- indistinguishable from missing)
 - Getting key with 0 value or empty string value
 
-## Function: `agent-repl--ws-put`
+## Function: `zettel-workspace--ws-put`
 ### Existing tests:
 - (tested indirectly by many tests that set workspace state)
 ### Missing edge cases:
@@ -164,7 +164,7 @@
 - Setting value to nil
 - Multiple keys on the same workspace
 
-## Function: `agent-repl--ws-del`
+## Function: `zettel-workspace--ws-del`
 ### Existing tests:
 - (none)
 ### Missing edge cases:
@@ -172,54 +172,54 @@
 - Deleting a non-existent workspace (should be no-op)
 - Verify get returns nil after delete
 
-## Function: `agent-repl--active-inst`
+## Function: `zettel-workspace--active-inst`
 ### Existing tests:
 - (none)
 ### Missing edge cases:
 - Workspace with no `:active-env` set (defaults to `:bare-metal`)
 - First call creates the struct; second call returns the same struct
-- Verify returned value is a `agent-repl-instantiation` struct
+- Verify returned value is a `zettel-workspace-instantiation` struct
 - Verify struct fields are properly initialized (nil by default)
 
-## Function: `agent-repl--open-initial-buffers`
+## Function: `zettel-workspace--open-initial-buffers`
 ### Existing tests:
 - (none)
 ### Missing edge cases:
-- No matching patterns in `agent-repl-workspace-initial-buffers`
+- No matching patterns in `zettel-workspace-workspace-initial-buffers`
 - Matching pattern with existing files
 - Matching pattern with non-existent file (should warn, not error)
 - Multiple matching patterns
 - `persp-get-by-name` returns nil (early return)
 - Empty FILES list for a matching pattern
 
-## Function: `agent-repl--buffer-name`
+## Function: `zettel-workspace--buffer-name`
 ### Existing tests:
-- `agent-repl-test-buffer-name-format`: tests default and "-input" suffix
-- `agent-repl-test-buffer-name-default`: tests nil workspace-id fallback
+- `zettel-workspace-test-buffer-name-format`: tests default and "-input" suffix
+- `zettel-workspace-test-buffer-name-default`: tests nil workspace-id fallback
 ### Missing edge cases:
 - Empty string suffix
 - Various suffix values
 - Verify output matches vterm-buffer-re / input-buffer-re regexps as appropriate
 
-## Function: `agent-repl--claude-buffer-p`
+## Function: `zettel-workspace--claude-buffer-p`
 ### Existing tests:
-- `agent-repl-test-claude-buffer-p`: tests match, non-match for input buffer, non-match for scratch
+- `zettel-test-claude-buffer-p`: tests match, non-match for input buffer, non-match for scratch
 ### Missing edge cases:
 - Buffer named exactly `*claude-*` (no hash -- should not match due to regex requiring hex chars)
 - Buffer with name containing extra characters after the pattern (e.g., `*claude-abcd1234*extra`)
 - Nil buffer argument (should use current buffer)
 - Explicit buffer argument passed
 
-## Function: `agent-repl--claude-panel-buffer-p`
+## Function: `zettel-workspace--claude-panel-buffer-p`
 ### Existing tests:
-- (none directly -- `agent-repl--non-user-buffer-p` depends on it)
+- (none directly -- `zettel-workspace--non-user-buffer-p` depends on it)
 ### Missing edge cases:
 - Vterm buffer name (should match)
 - Input buffer name (should match)
 - Regular buffer name (should not match)
 - Nil buffer argument (should use current buffer)
 
-## Function: `agent-repl--non-user-buffer-p`
+## Function: `zettel-workspace--non-user-buffer-p`
 ### Existing tests:
 - (none)
 ### Missing edge cases:
@@ -231,7 +231,7 @@
 - String name of existing normal buffer (should return nil)
 - Normal live buffer object (should return nil)
 
-## Function: `agent-repl--non-claude-buffers`
+## Function: `zettel-workspace--non-claude-buffers`
 ### Existing tests:
 - (none)
 ### Missing edge cases:
@@ -242,7 +242,7 @@
 - List containing nil entries
 - List containing string names vs buffer objects
 
-## Function: `agent-repl--current-ws-p`
+## Function: `zettel-workspace--current-ws-p`
 ### Existing tests:
 - (none)
 ### Missing edge cases:
@@ -251,23 +251,23 @@
 - Nil WS input
 - Empty string WS
 
-## Function: `agent-repl--current-ws-live-vterm`
+## Function: `zettel-workspace--current-ws-live-vterm`
 ### Existing tests:
-- (tested indirectly via `agent-repl--vterm-live-p` tests)
+- (tested indirectly via `zettel-workspace--vterm-live-p` tests)
 ### Missing edge cases:
 - No vterm buffer stored (returns nil)
 - Stored buffer is dead (returns nil)
 - Stored buffer is live (returns the buffer)
 
-## Function: `agent-repl--vterm-live-p`
+## Function: `zettel-workspace--vterm-live-p`
 ### Existing tests:
-- `agent-repl-test-vterm-live-p-nil`: no buffer stored
-- `agent-repl-test-vterm-live-p-dead`: killed buffer
-- `agent-repl-test-vterm-live-p-live`: live buffer
+- `zettel-test-vterm-live-p-nil`: no buffer stored
+- `zettel-test-vterm-live-p-dead`: killed buffer
+- `zettel-test-vterm-live-p-live`: live buffer
 ### Missing edge cases:
 - Buffer stored as nil explicitly (vs. key not present at all)
 
-## Macro: `agent-repl--with-vterm-buf`
+## Macro: `zettel-workspace--with-vterm-buf`
 ### Existing tests:
 - (none)
 ### Missing edge cases:
@@ -276,15 +276,15 @@
 - Verify `vterm-buf` is accessible inside body
 - Body returns a value (should be returned by macro)
 
-## Function: `agent-repl--grey-hex`
+## Function: `zettel-workspace--grey-hex`
 ### Existing tests:
-- `agent-repl-test-grey-format`: tests 0, 255, 15
+- `zettel-test-grey-format`: tests 0, 255, 15
 ### Missing edge cases:
 - Boundary value 128 (middle grey)
 - Negative input (undefined behavior, but could test)
 - Input > 255 (undefined behavior, but could test)
 
-## Function: `agent-repl--set-buffer-background`
+## Function: `zettel-workspace--set-buffer-background`
 ### Existing tests:
 - (none)
 ### Missing edge cases:
@@ -292,7 +292,7 @@
 - Sets fringe face background to correct hex
 - Different grey levels produce different colors
 
-## Function: `agent-repl--default-background-request-p`
+## Function: `zettel-workspace--default-background-request-p`
 ### Existing tests:
 - (none)
 ### Missing edge cases:
@@ -303,7 +303,7 @@
 - Index -1 with both :foreground and :inverse-video (should return nil)
 - Empty args list with index -1 (should return non-nil)
 
-## Function: `agent-repl--vterm-color-advice`
+## Function: `zettel-workspace--vterm-color-advice`
 ### Existing tests:
 - (none)
 ### Missing edge cases:
@@ -312,28 +312,28 @@
 - In a non-claude buffer (should pass through original regardless)
 - Verify it calls the original function (fn)
 
-## Struct: `agent-repl-instantiation`
+## Struct: `zettel-workspace-instantiation`
 ### Existing tests:
 - (none directly)
 ### Missing edge cases:
-- Creating with `make-agent-repl-instantiation`
+- Creating with `make-zettel-instantiation`
 - Accessing each field (had-session, session-id, start-cmd)
 - Modifying fields with setf
 - Default field values are nil
 
 ## Cross-cutting: defvar/defcustom declarations
 ### Existing tests:
-- `agent-repl-test-bug10-defvar-declarations`: checks workspaces, hide-input-box, notification-backend, sync-timer (NOTE: only `agent-repl--workspaces` is in core.el; others are in overlay.el, notifications.el, panels.el)
-- `agent-repl-test-bug11-fullscreen-config-declared`: checks fullscreen-config (NOTE: this is a plist key in the workspace hash, not a standalone defvar in core.el)
+- `zettel-workspace-test-bug10-defvar-declarations`: checks workspaces, hide-input-box, notification-backend, sync-timer (NOTE: only `zettel-workspace--workspaces` is in core.el; others are in overlay.el, notifications.el, panels.el)
+- `zettel-test-bug11-fullscreen-config-declared`: checks fullscreen-config (NOTE: this is a plist key in the workspace hash, not a standalone defvar in core.el)
 ### Missing edge cases:
-- Verify `agent-repl--timers` is bound
-- Verify `agent-repl-debug` default value is nil
-- Verify `agent-repl--vterm-buffer-re` matches expected patterns
-- Verify `agent-repl--input-buffer-re` matches expected patterns
-- Verify `agent-repl--vterm-background-grey` is 15
-- Verify `agent-repl-skip-permissions` default is t
-- Verify `agent-repl-prefix-period` default is 7
-- Verify `agent-repl--command-prefix` contains the command-prefix text
+- Verify `zettel-workspace--timers` is bound
+- Verify `zettel-debug` default value is nil
+- Verify `zettel-workspace--vterm-buffer-re` matches expected patterns
+- Verify `zettel-workspace--input-buffer-re` matches expected patterns
+- Verify `zettel-workspace--vterm-background-grey` is 15
+- Verify `zettel-skip-permissions` default is t
+- Verify `zettel-prefix-period` default is 7
+- Verify `zettel-workspace--command-prefix` contains the command-prefix text
 
 ## Notes on migrated tests from other modules
 
@@ -342,16 +342,16 @@ actually test functionality defined in other source files:
 
 | Test | Actual source file |
 |------|--------------------|
-| `agent-repl-test-claude-running-p-no-process` | session.el |
-| `agent-repl-test-claude-running-p-with-process` | session.el |
-| `agent-repl-test-deferred-macro` | panels.el |
-| `agent-repl-test-bug1-cursor-reset-timer-defvar` | panels.el |
-| `agent-repl-test-bug9-paste-delay-configurable` | input.el |
-| `agent-repl-test-bug10-defvar-declarations` | multiple files |
-| `agent-repl-test-bug11-fullscreen-config-declared` | panels.el (workspace key) |
-| `agent-repl-test-package-provide` | config.el |
-| `agent-repl-test-workspace-for-buffer-no-persp` | status.el |
-| `agent-repl-test-in-redraw-advice-declared` | overlay.el |
+| `zettel-test-claude-running-p-no-process` | session.el |
+| `zettel-test-claude-running-p-with-process` | session.el |
+| `zettel-workspace-test-deferred-macro` | panels.el |
+| `zettel-test-bug1-cursor-reset-timer-defvar` | panels.el |
+| `zettel-test-bug9-paste-delay-configurable` | input.el |
+| `zettel-workspace-test-bug10-defvar-declarations` | multiple files |
+| `zettel-test-bug11-fullscreen-config-declared` | panels.el (workspace key) |
+| `zettel-workspace-test-package-provide` | config.el |
+| `zettel-test-workspace-for-buffer-no-persp` | status.el |
+| `zettel-test-in-redraw-advice-declared` | overlay.el |
 
 These should be relocated to their respective per-module test files when those
 are created.

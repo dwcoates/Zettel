@@ -19,7 +19,7 @@ was delegated and made autonomously.
 - ASSUMPTION: Emacs never meets a daemon of another build (stage 2's record,
   entry 9), so only the webapp page needs the old queue stream through a
   handover.
-- ASSUMPTION: the agentrepl.v1 requests the queue's controls send
+- ASSUMPTION: the zettel.v1 requests the queue's controls send
   (`UpdateMergeQueueRequest` pause, resume and move_to, `RequeueMerge`,
   `DiscardMerge`) already name a repository or a workspace, so no request
   changes. Verified by reading their endpoint files.
@@ -51,8 +51,8 @@ then the head's stages, then the old section's banner.
 - The word is drawn text, not a oneof of states: the client draws it
   verbatim in one style, and the paused ink comes from the space's own
   paused arm.
-- The GitHub arm: such a workspace never joins agent-repl's queue (B29 is
-  about agent-repl's queue), so it is not the queue lead's child and stays
+- The GitHub arm: such a workspace never joins Zettel's queue (B29 is
+  about Zettel's queue), so it is not the queue lead's child and stays
   where it is filed. Its place moved from the retired section onto its row,
   so nothing it showed is lost. Put to the coordinator as the default; the
   alternative (drawing it inside the queue's space without reparenting) would
@@ -108,7 +108,7 @@ then the head's stages, then the old section's banner.
     Accepted for the same window; it is degraded, never broken.
   - The landing after this one removes the stream, the section's messages,
     `RosterMergeQueueSection`'s fold and size arms of
-    `agentrepl.v1.UpdateSidebarView`, and every reader of them.
+    `zettel.v1.UpdateSidebarView`, and every reader of them.
 
 ### 5. A landed merge still deploying is the first member at work
 
@@ -132,7 +132,7 @@ then the head's stages, then the old section's banner.
 - WHAT: `RosterOpenRowSpaceMergeQueue.escalation` (5), set while the queue's
   lead escalated a deploy's check and the queue waits on the user, carrying
   `RosterOpenRowSpaceMergeQueueRelease`, the control a click on which sends
-  `agentrepl.v1.UpdateMergeQueueRequest.release_escalation` for the header's
+  `zettel.v1.UpdateMergeQueueRequest.release_escalation` for the header's
   repository.
 - WHY: the coordinator's ruling (2026-12-05): the release the retired Merge
   Queue section drew beside "LEARN NEEDS YOU" belongs on the queue space's
@@ -148,7 +148,7 @@ then the head's stages, then the old section's banner.
   `RosterMergeQueueRepoGroup`, `RosterRepoMergeQueue`, its head, waiting,
   repair, off-queue and GitHub lines, their subject, stages and clocks,
   `RosterMergeQueuePaused` and the `RosterMergeQueueMediation` family.
-  `agentrepl.v1.SidebarViewFoldSection.merge_queue` (11) and
+  `zettel.v1.SidebarViewFoldSection.merge_queue` (11) and
   `SidebarViewSectionSize.merge_queue` (1) are reserved, with
   `SidebarViewMergeQueue`. `RosterMergeQueuePauser` stays: the queue space's
   header names who paused it (`RosterOpenRowSpaceMergeQueuePaused.by`).

@@ -10,7 +10,7 @@
 // and follows the standing it publishes. The package holds both
 // directions in its own messages (standing.proto and
 // update_mode_messages.proto) and imports no core proto package: the daemon
-// translates agentrepl.v1's messages one to one into these, so a change to a
+// translates zettel.v1's messages one to one into these, so a change to a
 // core proto never rebuilds or redeploys the service.
 
 syntax = "proto3";
@@ -20,7 +20,7 @@ package persistentwifi.v1;
 import "persistentwifi/v1/endpoint_update_mode.proto";
 import "persistentwifi/v1/endpoint_watch_standing.proto";
 
-option go_package = "agentrepl/proto/persistentwifi/v1;persistentwifiv1";
+option go_package = "zettel/proto/persistentwifi/v1;persistentwifiv1";
 
 service PersistentWifi {
   // Turn the machine's persistent wifi mode on, off or over, and answer

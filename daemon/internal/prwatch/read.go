@@ -1,7 +1,7 @@
 package prwatch
 
 import (
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
 	"context"
 	"encoding/json"
@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/ghclient"
-	"agent-repld/internal/watcherhost"
-	"agent-repld/internal/watcherstore"
+	"zettel/internal/ghclient"
+	"zettel/internal/watcherhost"
+	"zettel/internal/watcherstore"
 )
 
 // perPage is the page size every list is read in: GitHub's largest.
@@ -433,7 +433,7 @@ func decodeReview(raw json.RawMessage) (remoteReview, error) {
 
 // LifecycleConfigRel is where a repository's lifecycle config lives, relative
 // to its root (lifecycleconfig.Rel, the daemon's format).
-const LifecycleConfigRel = ".agent-repl/lifecycle.yaml"
+const LifecycleConfigRel = ".zettel/lifecycle.yaml"
 
 // GateCheckReader parses a lifecycle config's gate checks: the daemon's one
 // parser, through ReadGateChecks. UNUSABLE is the file's own refusal, an

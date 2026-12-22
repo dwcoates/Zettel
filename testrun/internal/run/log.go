@@ -8,7 +8,7 @@ import (
 
 // Prefix is every line the runner itself prints. The merge gate's parser
 // (daemon/internal/merge/testgate.go) reads the suite lines through it.
-const Prefix = "[agent-repl-tests]"
+const Prefix = "[zettel-tests]"
 
 // Log is the runner's ONE logging path: progress to Out, errors to Err, every
 // line prefixed. Nothing in this module prints any other way.

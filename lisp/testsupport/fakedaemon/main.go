@@ -11,17 +11,17 @@ import (
 	"syscall"
 	"time"
 
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
+	"zettel/proto/zettel/v1/zettelv1connect"
 )
 
-// newHandler builds the one mux serving agentrepl.v1 and the /_fake/ control
+// newHandler builds the one mux serving zettel.v1 and the /_fake/ control
 // plane on the same origin, wrapped in h2c so both HTTP/1.1 and prior-
 // knowledge HTTP/2 clients reach it (COMMON.md, "DAEMON ADDRESS").
 func newHandler(s *fakeServer, exit func()) http.Handler {
 	mux := http.NewServeMux()
-	path, handler := agentreplv1connect.NewAgentReplHandler(s, strictJSONOptions()...)
+	path, handler := zettelv1connect.NewZettelHandler(s, strictJSONOptions()...)
 	mux.Handle(path, withHeaderCapture(withRawBodyCapture(handler)))
 	s.registerControlPlane(mux, exit)
 	return h2c.NewHandler(withAcceptWriter(mux), &http2.Server{})

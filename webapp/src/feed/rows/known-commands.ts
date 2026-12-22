@@ -1,7 +1,7 @@
 /**
  * known-commands — the known slash commands a user prompt names, marked in
  * its drawn text as the Emacs composer marks them while they are typed
- * (lisp/command-completion.el, `agent-repl-command-completion-known`).
+ * (lisp/command-completion.el, `zettel-workspace-command-completion-known`).
  *
  * WHICH COMMANDS ARE KNOWN IS THE DAEMON'S. A user-prompt row carries
  * `frontend.v1.FeedUserPrompt.commands`: the names of the workspace's standing

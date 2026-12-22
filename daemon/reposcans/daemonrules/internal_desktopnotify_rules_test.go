@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"testing"
 
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/reposcans/internal/sourcescan"
 )
 
 // internalDesktopnotifyDir is the package these rules hold, under the daemon module's root.

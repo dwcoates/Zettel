@@ -8,15 +8,15 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/paint"
+	"zettel/internal/paint"
 )
 
 // reusedLine is the runner's line for a suite an earlier run's pass covers,
 // exactly as testrun prints it (testrun/internal/reuse.Report pins the same
 // literal).
-const reusedLine = "[agent-repl-tests] daemon: reused a green run (inputs 4ad2933f8e55, passed 2026-10-14 23:37 on master 0123456789 with uncommitted changes)"
+const reusedLine = "[zettel-tests] daemon: reused a green run (inputs 4ad2933f8e55, passed 2026-10-14 23:37 on master 0123456789 with uncommitted changes)"
 
 // TestParseSuiteStatesReadsTheScriptsOwnLines covers the parse contract: the
 // gate reads the per-suite lines bin/test-all.sh prints, whatever log prefix
@@ -30,13 +30,13 @@ func TestParseSuiteStatesReadsTheScriptsOwnLines(t *testing.T) {
 	}{
 		{
 			name:  "a pass line",
-			line:  "[agent-repl-tests] daemon: passed in 12s",
+			line:  "[zettel-tests] daemon: passed in 12s",
 			suite: "daemon",
 			want:  suiteStatePassed,
 		},
 		{
 			name:  "a failure line with its exit code",
-			line:  "[agent-repl-tests] ERROR: daemon failed after 12s with exit code 1",
+			line:  "[zettel-tests] ERROR: daemon failed after 12s with exit code 1",
 			suite: "daemon",
 			want:  suiteStateFailed,
 		},
@@ -44,25 +44,25 @@ func TestParseSuiteStatesReadsTheScriptsOwnLines(t *testing.T) {
 			// The script has always printed milliseconds; a whole-seconds-only
 			// pattern never matched a real run.
 			name:  "a pass line in the script's own decimal seconds",
-			line:  "[agent-repl-tests] daemon: passed in 28.392s",
+			line:  "[zettel-tests] daemon: passed in 28.392s",
 			suite: "daemon",
 			want:  suiteStatePassed,
 		},
 		{
 			name:  "a failure line in the script's own decimal seconds",
-			line:  "[agent-repl-tests] ERROR: webapp failed after 196.514s with exit code 1",
+			line:  "[zettel-tests] ERROR: webapp failed after 196.514s with exit code 1",
 			suite: "webapp",
 			want:  suiteStateFailed,
 		},
 		{
 			name:  "a failure of a unit that could not start",
-			line:  "[agent-repl-tests] ERROR: shim failed after 0.000s with exit code -1",
+			line:  "[zettel-tests] ERROR: shim failed after 0.000s with exit code -1",
 			suite: "shim",
 			want:  suiteStateFailed,
 		},
 		{
 			name:  "a skip line",
-			line:  "[agent-repl-tests] webapp: not selected by --suites, skipping",
+			line:  "[zettel-tests] webapp: not selected by --suites, skipping",
 			suite: "webapp",
 			want:  suiteStateSkipped,
 		},
@@ -74,7 +74,7 @@ func TestParseSuiteStatesReadsTheScriptsOwnLines(t *testing.T) {
 		},
 		{
 			name:  "a starting line",
-			line:  "[agent-repl-tests] daemon: starting",
+			line:  "[zettel-tests] daemon: starting",
 			suite: "daemon",
 			want:  suiteStateRunning,
 		},
@@ -102,8 +102,8 @@ func TestParseSuiteStatesLetsALaterLineWin(t *testing.T) {
 		name, output string
 		want         suiteState
 	}{
-		{name: "pass after skip", output: "[agent-repl-tests] daemon: not selected by --suites, skipping\n[agent-repl-tests] daemon: passed in 3s\n", want: suiteStatePassed},
-		{name: "skip after pass", output: "[agent-repl-tests] daemon: passed in 3s\n[agent-repl-tests] daemon: not selected by --suites, skipping\n", want: suiteStateSkipped},
+		{name: "pass after skip", output: "[zettel-tests] daemon: not selected by --suites, skipping\n[zettel-tests] daemon: passed in 3s\n", want: suiteStatePassed},
+		{name: "skip after pass", output: "[zettel-tests] daemon: passed in 3s\n[zettel-tests] daemon: not selected by --suites, skipping\n", want: suiteStateSkipped},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -128,10 +128,10 @@ func TestAnUnsettledSuiteKeepsItsStandingAtTheRunsEnd(t *testing.T) {
 		want   any
 	}{
 		{name: "a suite started and never settled stays running",
-			output: "[agent-repl-tests] webapp: starting\n[agent-repl-tests] daemon: passed in 3s\n",
+			output: "[zettel-tests] webapp: starting\n[zettel-tests] daemon: passed in 3s\n",
 			want:   &frontendv1.FeedMergeTestSuite_Running{}},
 		{name: "a suite never started stays waiting",
-			output: "[agent-repl-tests] daemon: passed in 3s\n",
+			output: "[zettel-tests] daemon: passed in 3s\n",
 			want:   &frontendv1.FeedMergeTestSuite_Waiting{}},
 	}
 	for _, tt := range tests {
@@ -170,7 +170,7 @@ func TestSkippedSuiteDrawsNoRow(t *testing.T) {
 
 	// Act.
 	rows, err := h.o.paintSuites([]string{"daemon", "webapp"},
-		"[agent-repl-tests] daemon: passed in 3s\n[agent-repl-tests] webapp: not selected by --suites, skipping\n")
+		"[zettel-tests] daemon: passed in 3s\n[zettel-tests] webapp: not selected by --suites, skipping\n")
 
 	// Assert.
 	if err != nil {
@@ -186,8 +186,8 @@ func TestSkippedSuiteDrawsNoRow(t *testing.T) {
 // comes next.
 func TestSuiteOutputIsAttributedToTheSuiteItPrecedes(t *testing.T) {
 	// Arrange: two suites' output, interleaved by nothing.
-	output := "building daemon\n[agent-repl-tests] daemon: passed in 3s\n" +
-		"building webapp\n[agent-repl-tests] webapp: passed in 4s\n"
+	output := "building daemon\n[zettel-tests] daemon: passed in 3s\n" +
+		"building webapp\n[zettel-tests] webapp: passed in 4s\n"
 
 	// Act.
 	sections := splitSuiteOutput(output, []string{"daemon", "webapp"})
@@ -208,21 +208,21 @@ func TestInterleavedUnitBlocksAreAttributedToTheirOwnSuites(t *testing.T) {
 	// Arrange: daemon and webapp units interleaved, a cancelled e2e chunk, and
 	// planner noise that names no suite.
 	output := strings.Join([]string{
-		"[agent-repl-tests] plan: 3 units on 14 core slots",
-		"[agent-repl-tests] daemon: starting",
-		"[agent-repl-tests] webapp: starting",
-		"[agent-repl-tests] unit webapp#00 [webapp] output:",
+		"[zettel-tests] plan: 3 units on 14 core slots",
+		"[zettel-tests] daemon: starting",
+		"[zettel-tests] webapp: starting",
+		"[zettel-tests] unit webapp#00 [webapp] output:",
 		"webapp chunk zero",
-		"[agent-repl-tests] unit webapp#00 [webapp] ok, 3.000s wall, 2.000s cpu",
-		"[agent-repl-tests] unit daemon:internal/x [daemon] output:",
+		"[zettel-tests] unit webapp#00 [webapp] ok, 3.000s wall, 2.000s cpu",
+		"[zettel-tests] unit daemon:internal/x [daemon] output:",
 		"daemon package x",
-		"[agent-repl-tests] ERROR: unit daemon:internal/x [daemon] FAILED with exit code 1 after 2.000s",
-		"[agent-repl-tests] ERROR: daemon failed after 2.000s with exit code 1",
-		"[agent-repl-tests] unit webapp#01 [webapp] output:",
+		"[zettel-tests] ERROR: unit daemon:internal/x [daemon] FAILED with exit code 1 after 2.000s",
+		"[zettel-tests] ERROR: daemon failed after 2.000s with exit code 1",
+		"[zettel-tests] unit webapp#01 [webapp] output:",
 		"webapp chunk one",
-		"[agent-repl-tests] unit webapp#01 [webapp] ok, 4.000s wall, 2.000s cpu",
-		"[agent-repl-tests] webapp: passed in 4.000s",
-		"[agent-repl-tests] ERROR: unit e2e#00 [e2e] NOT RUN: its dependency e2e:build did not pass",
+		"[zettel-tests] unit webapp#01 [webapp] ok, 4.000s wall, 2.000s cpu",
+		"[zettel-tests] webapp: passed in 4.000s",
+		"[zettel-tests] ERROR: unit e2e#00 [e2e] NOT RUN: its dependency e2e:build did not pass",
 	}, "\n")
 
 	// Act
@@ -280,10 +280,10 @@ func TestClampTailKeepsShortOutputWhole(t *testing.T) {
 
 // countsOutput is a run of webapp's three units: one passed, one failed, one
 // still to report.
-const countsOutput = "[agent-repl-tests] webapp: starting\n" +
-	"[agent-repl-tests] webapp: 3 units planned\n" +
-	"[agent-repl-tests] unit webapp#00 [webapp] ok, 3.000s wall, 2.000s cpu\n" +
-	"[agent-repl-tests] ERROR: unit webapp#01 [webapp] FAILED with exit code 1 after 2.000s\n"
+const countsOutput = "[zettel-tests] webapp: starting\n" +
+	"[zettel-tests] webapp: 3 units planned\n" +
+	"[zettel-tests] unit webapp#00 [webapp] ok, 3.000s wall, 2.000s cpu\n" +
+	"[zettel-tests] ERROR: unit webapp#01 [webapp] FAILED with exit code 1 after 2.000s\n"
 
 // TestSuiteCountsReadTheRunnersUnitVerdicts covers the counts each suite row
 // carries: the planned total and the unit verdicts the runner printed.
@@ -295,12 +295,12 @@ func TestSuiteCountsReadTheRunnersUnitVerdicts(t *testing.T) {
 	}{
 		{
 			name:   "no planned line leaves the counts unknown",
-			output: "[agent-repl-tests] webapp: starting\n",
+			output: "[zettel-tests] webapp: starting\n",
 			want:   nil,
 		},
 		{
 			name:   "the planned line alone counts nothing yet",
-			output: "[agent-repl-tests] webapp: starting\n[agent-repl-tests] webapp: 3 units planned\n",
+			output: "[zettel-tests] webapp: starting\n[zettel-tests] webapp: 3 units planned\n",
 			want:   &frontendv1.FeedMergeTestCounts{Total: 3},
 		},
 		{
@@ -310,7 +310,7 @@ func TestSuiteCountsReadTheRunnersUnitVerdicts(t *testing.T) {
 		},
 		{
 			name:   "a unit the runner did not run counts as failed",
-			output: "[agent-repl-tests] webapp: 1 units planned\n[agent-repl-tests] ERROR: unit webapp#00 [webapp] NOT RUN: its dependency x did not pass\n",
+			output: "[zettel-tests] webapp: 1 units planned\n[zettel-tests] ERROR: unit webapp#00 [webapp] NOT RUN: its dependency x did not pass\n",
 			want:   &frontendv1.FeedMergeTestCounts{Failed: 1, Total: 1},
 		},
 	}
@@ -341,9 +341,9 @@ func TestARunningSuiteSaysWhatItsTestsHaveSaidSoFar(t *testing.T) {
 		output string
 		want   string
 	}{
-		{name: "nothing reported", output: "[agent-repl-tests] webapp: starting\n", want: "unreported"},
-		{name: "planned, nothing reported", output: "[agent-repl-tests] webapp: starting\n[agent-repl-tests] webapp: 3 units planned\n", want: "unreported"},
-		{name: "every verdict a pass", output: "[agent-repl-tests] webapp: starting\n[agent-repl-tests] webapp: 3 units planned\n[agent-repl-tests] unit webapp#00 [webapp] ok, 1.000s wall, 1.000s cpu\n", want: "passing"},
+		{name: "nothing reported", output: "[zettel-tests] webapp: starting\n", want: "unreported"},
+		{name: "planned, nothing reported", output: "[zettel-tests] webapp: starting\n[zettel-tests] webapp: 3 units planned\n", want: "unreported"},
+		{name: "every verdict a pass", output: "[zettel-tests] webapp: starting\n[zettel-tests] webapp: 3 units planned\n[zettel-tests] unit webapp#00 [webapp] ok, 1.000s wall, 1.000s cpu\n", want: "passing"},
 		{name: "a failure among them", output: countsOutput, want: "failing"},
 	}
 	for _, tc := range tests {
@@ -371,11 +371,11 @@ func TestTheTestsTabCountsEachUnitAsItsVerdictLands(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	landing(h, 1)
-	h.runner.runs = []scriptedRun{{Output: "[agent-repl-tests] daemon: starting\n" +
-		"[agent-repl-tests] daemon: 2 units planned\n" +
-		"[agent-repl-tests] unit d1 [daemon] ok, 1.000s wall, 1.000s cpu\n" +
-		"[agent-repl-tests] unit d2 [daemon] ok, 1.000s wall, 1.000s cpu\n" +
-		"[agent-repl-tests] daemon: passed in 2s\n", Code: 0}}
+	h.runner.runs = []scriptedRun{{Output: "[zettel-tests] daemon: starting\n" +
+		"[zettel-tests] daemon: 2 units planned\n" +
+		"[zettel-tests] unit d1 [daemon] ok, 1.000s wall, 1.000s cpu\n" +
+		"[zettel-tests] unit d2 [daemon] ok, 1.000s wall, 1.000s cpu\n" +
+		"[zettel-tests] daemon: passed in 2s\n", Code: 0}}
 
 	// Act
 	admitted(t, h)
@@ -424,7 +424,7 @@ func equalCounts(a, b []uint32) bool {
 }
 
 // unreadableTotal is a planned line whose total overflows an int.
-const unreadableTotal = "[agent-repl-tests] webapp: 99999999999999999999999 units planned\n"
+const unreadableTotal = "[zettel-tests] webapp: 99999999999999999999999 units planned\n"
 
 func TestAPlannedTotalThatDoesNotReadFailsThePaint(t *testing.T) {
 	// Arrange
@@ -502,13 +502,13 @@ func TestAReusedSuiteIsNoFailure(t *testing.T) {
 func TestReuseLinesAreAttributedToTheSuiteTheyName(t *testing.T) {
 	// Arrange
 	output := strings.Join([]string{
-		"[agent-repl-tests] webapp: reuse: 3 units, 1 reused, 2 run (1 failed before, 1 inputs changed)",
-		"[agent-repl-tests] webapp: unit test/a.test.ts runs (inputs abcdef012345): failed before, inputs unchanged",
-		"[agent-repl-tests] e2e: the whole suite runs: never reused: its sandbox staging walks the whole module",
-		"[agent-repl-tests] daemon: passed in 3s",
-		"[agent-repl-tests] reuse: 4 units, 1 reused, 3 run (1 failed before, 1 inputs changed, 1 never reused)",
-		"[agent-repl-tests] webapp: passed in 4s",
-		"[agent-repl-tests] e2e: passed in 5s",
+		"[zettel-tests] webapp: reuse: 3 units, 1 reused, 2 run (1 failed before, 1 inputs changed)",
+		"[zettel-tests] webapp: unit test/a.test.ts runs (inputs abcdef012345): failed before, inputs unchanged",
+		"[zettel-tests] e2e: the whole suite runs: never reused: its sandbox staging walks the whole module",
+		"[zettel-tests] daemon: passed in 3s",
+		"[zettel-tests] reuse: 4 units, 1 reused, 3 run (1 failed before, 1 inputs changed, 1 never reused)",
+		"[zettel-tests] webapp: passed in 4s",
+		"[zettel-tests] e2e: passed in 5s",
 	}, "\n")
 
 	// Act
@@ -560,7 +560,7 @@ func TestASuitesOutputIsDrawnAsThePaintersSpans(t *testing.T) {
 	h.o.deps.Painter = scriptedPainter{spans: paint.Spans{{Text: "all green", Class: "ansi-fg-green"}, {Text: "\n"}}, parsed: &parsed}
 
 	// Act.
-	rows, err := h.o.paintSuites([]string{"daemon"}, "\x1b[32mall green\x1b[0m\n[agent-repl-tests] daemon: passed in 1s\n")
+	rows, err := h.o.paintSuites([]string{"daemon"}, "\x1b[32mall green\x1b[0m\n[zettel-tests] daemon: passed in 1s\n")
 
 	// Assert.
 	if err != nil {

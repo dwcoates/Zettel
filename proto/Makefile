@@ -55,7 +55,7 @@ BACKGROUND := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../bin/background.sh)
 # the surface roots under it, and the unguarded `find` reported one "No such
 # file or directory" per root on every such run. The set comes out identical in
 # the real tree; the guard only stops the empty case from saying so.
-PROTOS := $(shell cd src 2>/dev/null && for root in conversation frontend agentrepl workspace launcher shim store storeread repoconfig testrun testservice persistentwifi login newsdigest resourcemanager watcher chessboard learn; do \
+PROTOS := $(shell cd src 2>/dev/null && for root in conversation frontend zettel workspace launcher shim store storeread repoconfig testrun testservice persistentwifi login newsdigest resourcemanager watcher chessboard learn; do \
 	  [ -d "$$root" ] && find "$$root" -name '*.proto'; \
 	done | sort)
 
@@ -87,7 +87,7 @@ go: codegen-gate
 	  --connect-go_out=$(GEN)/go --connect-go_opt=paths=source_relative $(PROTOS)
 
 # THE SWIFT BINDINGS ARE THE LAUNCHER'S, AND ONLY WHAT IT SPEAKS: launcher.v1,
-# the click it reports on agentrepl.v1, and their imports, never the whole
+# the click it reports on zettel.v1, and their imports, never the whole
 # tree. The launcher (../launcher, Zettel.app) serves one exchange and makes
 # one call; compiling every surface into it would be thousands of types it
 # never touches. A file those come to import is added here.
@@ -106,8 +106,8 @@ go: codegen-gate
 SWIFT_BUILD := .build
 PROTOC_GEN_SWIFT ?= $(SWIFT_BUILD)/release/protoc-gen-swift
 SWIFT_PROTOS ?= launcher/v1/launcher.proto \
-	agentrepl/v1/desktop_banner.proto \
-	agentrepl/v1/endpoint_report_desktop_banner_clicked.proto \
+	zettel/v1/desktop_banner.proto \
+	zettel/v1/endpoint_report_desktop_banner_clicked.proto \
 	workspace/v1/workspace.proto
 
 $(SWIFT_BUILD)/release/protoc-gen-swift: ../launcher/Package.swift ../launcher/Package.resolved
@@ -197,7 +197,7 @@ test-check-conversation-isolation:
 # by protoc, so the scratch tree never has them.
 check-generated:
 	test -d gen
-	@fresh="$$(mktemp -d "$${TMPDIR:-/tmp}/agent-repl-proto-gen.XXXXXX")"; \
+	@fresh="$$(mktemp -d "$${TMPDIR:-/tmp}/zettel-proto-gen.XXXXXX")"; \
 	trap 'rm -rf "$$fresh"' EXIT; \
 	$(MAKE) all GEN="$$fresh" && \
 	diff -ru --exclude=go.mod --exclude=go.sum gen "$$fresh"

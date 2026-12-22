@@ -1,7 +1,6 @@
 package dlog
 
 import (
-	"agentrepl/logging/logsite"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,10 +10,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/dirpath"
-	"agent-repld/internal/inflight"
-	"agentrepl/logging"
+	"zettel/internal/dirpath"
+	"zettel/internal/inflight"
+	"zettel/logging"
 
 	"golang.org/x/sys/unix"
 )
@@ -131,9 +131,9 @@ type workspaceSinks struct {
 }
 
 // OpenSurfaces opens the daemon's log surfaces under the state root's logs
-// directory. AGENT_REPL_LOG_LEVEL governs both persistence and the terminal
+// directory. ZETTEL_LOG_LEVEL governs both persistence and the terminal
 // mirror; a level other than info holds only inside the window
-// AGENT_REPL_LOG_LEVEL_UNTIL names, and an invalid setting is a boot failure.
+// ZETTEL_LOG_LEVEL_UNTIL names, and an invalid setting is a boot failure.
 // A level that was asked for and not honored, or honored until a window's
 // end, is stated at info in the run log.
 //
@@ -143,7 +143,7 @@ type workspaceSinks struct {
 //
 // It also answers the process's live log threshold, shared by every logger the
 // surfaces hand out, for the one owner that raises it while the daemon runs: a
-// profiling session (agentrepl/logging/profiling).
+// profiling session (zettel/logging/profiling).
 func OpenSurfaces(runLog string) (Surfaces, *logging.Window, error) {
 	sel, err := logging.SelectLevel(os.Getenv(LevelEnvironment), os.Getenv(logging.UntilEnvironment), time.Now())
 	if err != nil {
@@ -284,7 +284,7 @@ type droppedSink struct{ s *surfaces }
 func (d droppedSink) write(_ string, line []byte) error {
 	d.s.dropWarnOnce.Do(func() {
 		fmt.Fprintf(os.Stderr,
-			"agent-repl daemon: LOG SURFACES CLOSED: workspace records arriving after Close are dropped\nfirst dropped record: %s",
+			"zettel daemon: LOG SURFACES CLOSED: workspace records arriving after Close are dropped\nfirst dropped record: %s",
 			line)
 	})
 	return nil

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ClientLogRecord } from "../../proto/gen/ts/agentrepl/v1/endpoint_client_log_pb";
+import type { ClientLogRecord } from "../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 import { LevelWindow, selectLevel } from "../../agent-shim/logging/ts/level-window.js";
 import { siteKey } from "../../agent-shim/logging/ts/logsite.js";
 import { spyLog } from "./log-spy.js";
@@ -149,7 +149,7 @@ describe("buildClientLogRecord: the record's fields", () => {
 
   it("builds a real generated message", () => {
     expect(buildClientLogRecord(webappRecord("info")).$typeName).toBe(
-      "agentrepl.v1.ClientLogRecord",
+      "zettel.v1.ClientLogRecord",
     );
   });
 });
@@ -261,7 +261,7 @@ describe("the verbosity class", () => {
   });
 });
 
-describe("AGENT_REPL_LOG_LEVEL", () => {
+describe("ZETTEL_LOG_LEVEL", () => {
   const cases: ReadonlyArray<{
     name: string;
     minimum: ClientLogLevel;
@@ -603,23 +603,23 @@ describe("dedup", () => {
 describe("restampRecordIdentity", () => {
   it("stamps the identity bound right now", () => {
     install();
-    bindLogContext({ agent_repl_session_id: "s-2" });
-    expect(restampRecordIdentity({ agent_repl_session_id: "s-1" })).toMatchObject({
-      agent_repl_session_id: "s-2",
+    bindLogContext({ zettel_session_id: "s-2" });
+    expect(restampRecordIdentity({ zettel_session_id: "s-1" })).toMatchObject({
+      zettel_session_id: "s-2",
     });
   });
 
   it("REMOVES the field when nothing is bound, rather than sending an empty one", () => {
     resetLoggingForTests();
     install();
-    expect(restampRecordIdentity({ agent_repl_session_id: "s-1" })).not.toHaveProperty(
-      "agent_repl_session_id",
+    expect(restampRecordIdentity({ zettel_session_id: "s-1" })).not.toHaveProperty(
+      "zettel_session_id",
     );
   });
 
   it("leaves the event's own evidence untouched", () => {
     install();
-    bindLogContext({ agent_repl_session_id: "s-2" });
+    bindLogContext({ zettel_session_id: "s-2" });
     expect(restampRecordIdentity({ rows: 3 })).toMatchObject({ rows: 3 });
   });
 
@@ -634,13 +634,13 @@ describe("restampRecordIdentity", () => {
   it("applies at SEND time, so a rotation does not send the retired id", async () => {
     // ARRANGE: the record is built, then the workspace's session rotates.
     const h = install();
-    bindLogContext({ agent_repl_session_id: "s-1" });
+    bindLogContext({ zettel_session_id: "s-1" });
     // ACT
     log.info("hello", { operation: "op" });
-    bindLogContext({ agent_repl_session_id: "s-2" });
+    bindLogContext({ zettel_session_id: "s-2" });
     await flushAndSettle(h);
     // ASSERT
-    expect(h.sent[0].context).toMatchObject({ agent_repl_session_id: "s-2" });
+    expect(h.sent[0].context).toMatchObject({ zettel_session_id: "s-2" });
   });
 });
 
@@ -896,7 +896,7 @@ describe("log sites", () => {
     await flushAndSettle(h);
     // ASSERT
     expect(h.sent.map((r) => [r.message, r.operation])).toEqual([
-      ['log level "debug" ignored without AGENT_REPL_LOG_LEVEL_UNTIL; starting at info', "webapp.log.level-window"],
+      ['log level "debug" ignored without ZETTEL_LOG_LEVEL_UNTIL; starting at info', "webapp.log.level-window"],
     ]);
   });
 

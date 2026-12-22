@@ -17,7 +17,7 @@ how often Emacs collects" could not be answered from the metrics store.
 
 ## Landed changes
 
-### `agentrepl.v1.ReportedEditorMemory` and `ReportLatenciesRequest.editor_memory`
+### `zettel.v1.ReportedEditorMemory` and `ReportLatenciesRequest.editor_memory`
 
 - WHAT: a new repeated field of the request carries one entry per window the
   editor closed: the collections that ran in it, their seconds together, and
@@ -37,6 +37,6 @@ how often Emacs collects" could not be answered from the metrics store.
   function names; the per-unit breakdown stays in the shared log's minute
   record.
 - Consequences: `lisp/stall-culprit.el`'s minute record also queues the window
-  (`agent-repl-latency-report-memory`); the daemon's `LatencyRecorder` gains
+  (`zettel-workspace-latency-report-memory`); the daemon's `LatencyRecorder` gains
   `ObserveEditorMemory`; the request encoder now always spells `editorMemory`.
 - Sweep: nothing obviated.

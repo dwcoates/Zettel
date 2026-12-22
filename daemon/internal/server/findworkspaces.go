@@ -9,13 +9,13 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/workspacefind"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/workspace"
+	"zettel/internal/workspacefind"
+	"zettel/internal/wsm"
 )
 
 // FindWorkspaces answers the registry's agent workspaces, open or closed,
@@ -23,13 +23,13 @@ import (
 // its stored summary, its config dir and its last agent turn.
 func (s *server) FindWorkspaces(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.FindWorkspacesRequest],
-) (*connect.Response[agentreplv1.FindWorkspacesResponse], error) {
+	req *connect.Request[zettelv1.FindWorkspacesRequest],
+) (*connect.Response[zettelv1.FindWorkspacesResponse], error) {
 	const rpc = "FindWorkspaces"
 	if err := validateFindWorkspacesRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.FindWorkspacesResponse{}
+	resp := &zettelv1.FindWorkspacesResponse{}
 	// THE WORKSPACES AND THE REPOSITORIES ARE ONE SNAPSHOT (wsm.ReadRegistry),
 	// so every workspace's repository is among those read: a repository and
 	// its first workspace registered between two reads left the workspace
@@ -84,7 +84,7 @@ func (s *server) FindWorkspaces(
 	if login := req.Msg.Login; login != nil {
 		var root string
 		switch arm := login.GetLogin().(type) {
-		case *agentreplv1.FindWorkspacesLogin_OfWorkspace:
+		case *zettelv1.FindWorkspacesLogin_OfWorkspace:
 			ref := arm.OfWorkspace
 			record, ok := registeredRef(byID, ref)
 			if !ok {
@@ -97,7 +97,7 @@ func (s *server) FindWorkspaces(
 				panic(fmt.Sprintf("server: workspace %s names repository %s, which the registry listing does not hold", record.ID, record.Repo))
 			}
 			root = s.deps.AccountRootFor(own.Dir)
-		case *agentreplv1.FindWorkspacesLogin_AccountRoot:
+		case *zettelv1.FindWorkspacesLogin_AccountRoot:
 			known := s.deps.KnownAccountRoots()
 			if !slices.Contains(known, arm.AccountRoot) {
 				return answer(resp, s.refuse(s.log, rpc, resp, s.fill(refusal{
@@ -148,16 +148,16 @@ func (s *server) FindWorkspaces(
 	if err != nil {
 		return nil, fail(s.log, rpc, err)
 	}
-	found := make([]*agentreplv1.FoundWorkspace, 0, len(result.Found))
+	found := make([]*zettelv1.FoundWorkspace, 0, len(result.Found))
 	for _, f := range result.Found {
 		found = append(found, foundWorkspaceOf(f, byID, caller, folds))
 	}
-	success := &agentreplv1.FindWorkspacesSuccess{}
+	success := &zettelv1.FindWorkspacesSuccess{}
 	if result.Omitted > 0 {
-		success.Extent = &agentreplv1.FindWorkspacesSuccess_Partial{Partial: &agentreplv1.FindWorkspacesSuccessPartial{
+		success.Extent = &zettelv1.FindWorkspacesSuccess_Partial{Partial: &zettelv1.FindWorkspacesSuccessPartial{
 			Workspaces: found, Omitted: uint32(result.Omitted)}}
 	} else {
-		success.Extent = &agentreplv1.FindWorkspacesSuccess_Complete{Complete: &agentreplv1.FindWorkspacesSuccessComplete{Workspaces: found}}
+		success.Extent = &zettelv1.FindWorkspacesSuccess_Complete{Complete: &zettelv1.FindWorkspacesSuccessComplete{Workspaces: found}}
 	}
 	s.log.Debug("daemon.server.find_workspaces", "answered a workspace find", dlog.Context{
 		"found": len(found), "omitted": result.Omitted, "repository": req.Msg.GetRepository().GetId() + req.Msg.GetRepository().GetDir(),
@@ -166,7 +166,7 @@ func (s *server) FindWorkspaces(
 		"login_root": req.Msg.GetLogin().GetAccountRoot(), "login_repositories": len(query.LoginRepos), "roster_revision": roster.GetRevision(),
 		"turned": req.Msg.Turned != nil, "turned_since_ms": req.Msg.GetTurned().GetSinceMs(), "turned_until_ms": req.Msg.GetTurned().GetUntilMs(),
 		"parent": req.Msg.GetParent().GetId(), "ended_since_ms": req.Msg.GetEndedSinceMs()})
-	resp.Result = &agentreplv1.FindWorkspacesResponse_Success{Success: success}
+	resp.Result = &zettelv1.FindWorkspacesResponse_Success{Success: success}
 	return connect.NewResponse(resp), nil
 }
 
@@ -194,7 +194,7 @@ func registeredRef(byID map[wsm.WorkspaceID]wsm.Workspace, ref *workspacev1.Work
 }
 
 // validateFindWorkspacesRequest is FindWorkspacesRequest's base function.
-func validateFindWorkspacesRequest(req *agentreplv1.FindWorkspacesRequest) *connect.Error {
+func validateFindWorkspacesRequest(req *zettelv1.FindWorkspacesRequest) *connect.Error {
 	if req.Repository != nil {
 		if err := validateRepositoryRef("repository", req.GetRepository()); err != nil {
 			return err
@@ -227,11 +227,11 @@ func validateFindWorkspacesRequest(req *agentreplv1.FindWorkspacesRequest) *conn
 			return invalid("login", "a login names its arm")
 		}
 		switch arm := req.GetLogin().GetLogin().(type) {
-		case *agentreplv1.FindWorkspacesLogin_OfWorkspace:
+		case *zettelv1.FindWorkspacesLogin_OfWorkspace:
 			if err := validateWorkspaceRef("login.of_workspace", arm.OfWorkspace); err != nil {
 				return err
 			}
-		case *agentreplv1.FindWorkspacesLogin_AccountRoot:
+		case *zettelv1.FindWorkspacesLogin_AccountRoot:
 			if strings.TrimSpace(arm.AccountRoot) == "" {
 				return invalid("login.account_root", "an account root is not blank")
 			}
@@ -252,18 +252,18 @@ func validateFindWorkspacesRequest(req *agentreplv1.FindWorkspacesRequest) *conn
 
 // findQueryOf reads a validated request's narrowing, all but its repository,
 // which the handler resolves against the registry.
-func findQueryOf(req *agentreplv1.FindWorkspacesRequest) workspacefind.Query {
+func findQueryOf(req *zettelv1.FindWorkspacesRequest) workspacefind.Query {
 	var q workspacefind.Query
 	if w := req.Window; w != nil {
 		q.Since, q.Until = instantOf(w.SinceMs), instantOf(w.UntilMs)
 	}
 	if req.Standing != nil {
 		switch req.GetStanding().GetStanding().(type) {
-		case *agentreplv1.FindWorkspacesStanding_Open:
+		case *zettelv1.FindWorkspacesStanding_Open:
 			q.Standing = workspacefind.OpenStanding
-		case *agentreplv1.FindWorkspacesStanding_Finished:
+		case *zettelv1.FindWorkspacesStanding_Finished:
 			q.Standing = workspacefind.ClosedStanding
-		case *agentreplv1.FindWorkspacesStanding_Landed:
+		case *zettelv1.FindWorkspacesStanding_Landed:
 			q.Standing = workspacefind.LandedStanding
 		default:
 			panic(fmt.Sprintf("server: find standing arm %T has no query standing", req.GetStanding().GetStanding()))
@@ -301,21 +301,21 @@ func instantOf(ms *int64) *time.Time {
 // folded production child to the child it was folded into. Both references are SET
 // NULL when their row is forgotten, so one the listing does not hold is an
 // invariant violation and panics.
-func foundWorkspaceOf(f workspacefind.Found, byID map[wsm.WorkspaceID]wsm.Workspace, caller *wsm.WorkspaceID, folds map[wsm.WorkspaceID]wsm.WorkspaceID) *agentreplv1.FoundWorkspace {
+func foundWorkspaceOf(f workspacefind.Found, byID map[wsm.WorkspaceID]wsm.Workspace, caller *wsm.WorkspaceID, folds map[wsm.WorkspaceID]wsm.WorkspaceID) *zettelv1.FoundWorkspace {
 	ws := f.Workspace
-	standing := &agentreplv1.FoundWorkspaceStanding{}
+	standing := &zettelv1.FoundWorkspaceStanding{}
 	switch {
 	case ws.MergedAt != nil:
-		standing.Standing = &agentreplv1.FoundWorkspaceStanding_Landed{Landed: &agentreplv1.FoundWorkspaceStandingLanded{LandedAtMs: ws.MergedAt.UnixMilli()}}
+		standing.Standing = &zettelv1.FoundWorkspaceStanding_Landed{Landed: &zettelv1.FoundWorkspaceStandingLanded{LandedAtMs: ws.MergedAt.UnixMilli()}}
 	case ws.Finished:
-		finished := &agentreplv1.FoundWorkspaceStandingFinished{Outcome: finishOutcomeOf(ws, byID, folds)}
+		finished := &zettelv1.FoundWorkspaceStandingFinished{Outcome: finishOutcomeOf(ws, byID, folds)}
 		if ws.Finish != nil {
 			at := ws.Finish.At.UnixMilli()
 			finished.FinishedAtMs = &at
 		}
-		standing.Standing = &agentreplv1.FoundWorkspaceStanding_Finished{Finished: finished}
+		standing.Standing = &zettelv1.FoundWorkspaceStanding_Finished{Finished: finished}
 	default:
-		standing.Standing = &agentreplv1.FoundWorkspaceStanding_Open{Open: &agentreplv1.FoundWorkspaceStandingOpen{}}
+		standing.Standing = &zettelv1.FoundWorkspaceStanding_Open{Open: &zettelv1.FoundWorkspaceStandingOpen{}}
 	}
 	refOf := func(id *wsm.WorkspaceID) *workspacev1.WorkspaceRef {
 		if id == nil {
@@ -333,7 +333,7 @@ func foundWorkspaceOf(f workspacefind.Found, byID map[wsm.WorkspaceID]wsm.Worksp
 		ms := f.LastTurnAt.UnixMilli()
 		lastTurnAtMs = &ms
 	}
-	return &agentreplv1.FoundWorkspace{
+	return &zettelv1.FoundWorkspace{
 		CreatedBy:      refOf(ws.RequestedBy),
 		Parent:         refOf(ws.Parent),
 		Workspace:      ws.Ref(),
@@ -356,16 +356,16 @@ func foundWorkspaceOf(f workspacefind.Found, byID map[wsm.WorkspaceID]wsm.Worksp
 // FOLDS names it (naming the child it went into by its record in BYID, when
 // the listing still holds it), else by the outcome its finish recorded; nil
 // for a finish recorded before outcomes were.
-func finishOutcomeOf(ws wsm.Workspace, byID map[wsm.WorkspaceID]wsm.Workspace, folds map[wsm.WorkspaceID]wsm.WorkspaceID) *agentreplv1.FoundWorkspaceFinishOutcome {
-	out := &agentreplv1.FoundWorkspaceFinishOutcome{}
+func finishOutcomeOf(ws wsm.Workspace, byID map[wsm.WorkspaceID]wsm.Workspace, folds map[wsm.WorkspaceID]wsm.WorkspaceID) *zettelv1.FoundWorkspaceFinishOutcome {
+	out := &zettelv1.FoundWorkspaceFinishOutcome{}
 	if into, folded := folds[ws.ID]; folded {
-		arm := &agentreplv1.FoundWorkspaceFinishOutcomeFolded{}
+		arm := &zettelv1.FoundWorkspaceFinishOutcomeFolded{}
 		// A FOLD RECORDS ITS SURVIVOR BY ID ALONE (no foreign key), so a
 		// survivor the listing no longer holds is answered as none.
 		if record, ok := byID[into]; ok {
 			arm.Into = record.Ref()
 		}
-		out.Outcome = &agentreplv1.FoundWorkspaceFinishOutcome_Folded{Folded: arm}
+		out.Outcome = &zettelv1.FoundWorkspaceFinishOutcome_Folded{Folded: arm}
 		return out
 	}
 	kind := wsm.OutcomeUnrecorded
@@ -374,9 +374,9 @@ func finishOutcomeOf(ws wsm.Workspace, byID map[wsm.WorkspaceID]wsm.Workspace, f
 	}
 	switch kind {
 	case wsm.OutcomeDelivered:
-		out.Outcome = &agentreplv1.FoundWorkspaceFinishOutcome_Delivered{Delivered: &agentreplv1.FoundWorkspaceFinishOutcomeDelivered{}}
+		out.Outcome = &zettelv1.FoundWorkspaceFinishOutcome_Delivered{Delivered: &zettelv1.FoundWorkspaceFinishOutcomeDelivered{}}
 	case wsm.OutcomeAbandoned:
-		out.Outcome = &agentreplv1.FoundWorkspaceFinishOutcome_Abandoned{Abandoned: &agentreplv1.FoundWorkspaceFinishOutcomeAbandoned{}}
+		out.Outcome = &zettelv1.FoundWorkspaceFinishOutcome_Abandoned{Abandoned: &zettelv1.FoundWorkspaceFinishOutcomeAbandoned{}}
 	case wsm.OutcomeUnrecorded:
 		return nil
 	default:
@@ -389,20 +389,20 @@ func finishOutcomeOf(ws wsm.Workspace, byID map[wsm.WorkspaceID]wsm.Workspace, f
 
 // foundRosterOf renders how the roster draws a found workspace, nil when it
 // draws no row of it.
-func foundRosterOf(drawn *workspacefind.Drawn) *agentreplv1.FoundWorkspaceRoster {
+func foundRosterOf(drawn *workspacefind.Drawn) *zettelv1.FoundWorkspaceRoster {
 	if drawn == nil {
 		return nil
 	}
-	section := &agentreplv1.FoundWorkspaceRosterSection{}
+	section := &zettelv1.FoundWorkspaceRosterSection{}
 	switch drawn.Section {
 	case workspacefind.OpenSection:
-		section.Section = &agentreplv1.FoundWorkspaceRosterSection_Open{Open: &agentreplv1.FoundWorkspaceRosterSectionOpen{}}
+		section.Section = &zettelv1.FoundWorkspaceRosterSection_Open{Open: &zettelv1.FoundWorkspaceRosterSectionOpen{}}
 	case workspacefind.BacklogSection:
-		section.Section = &agentreplv1.FoundWorkspaceRosterSection_Backlog{Backlog: &agentreplv1.FoundWorkspaceRosterSectionBacklog{}}
+		section.Section = &zettelv1.FoundWorkspaceRosterSection_Backlog{Backlog: &zettelv1.FoundWorkspaceRosterSectionBacklog{}}
 	case workspacefind.MergedSection:
-		section.Section = &agentreplv1.FoundWorkspaceRosterSection_Merged{Merged: &agentreplv1.FoundWorkspaceRosterSectionMerged{}}
+		section.Section = &zettelv1.FoundWorkspaceRosterSection_Merged{Merged: &zettelv1.FoundWorkspaceRosterSectionMerged{}}
 	default:
 		panic(fmt.Sprintf("server: roster section %d has no FoundWorkspaceRosterSection arm", int(drawn.Section)))
 	}
-	return &agentreplv1.FoundWorkspaceRoster{Section: section, Status: &agentreplv1.FoundWorkspaceRosterStatus{Arm: drawn.Status}}
+	return &zettelv1.FoundWorkspaceRoster{Section: section, Status: &zettelv1.FoundWorkspaceRosterStatus{Arm: drawn.Status}}
 }

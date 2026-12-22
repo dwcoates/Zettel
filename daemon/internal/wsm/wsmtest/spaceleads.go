@@ -5,8 +5,8 @@ package wsmtest
 import (
 	"time"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // RepositoryLeadID is the id of the fixture lead SpaceLeads gives REPO.

@@ -122,7 +122,7 @@ again, and leaves the brief's diff until the child lands or closes.
 ### The brief
 
 The brief stays small. The daemon computes the diff between the two windows
-with the same code that answers `agent-repld logs sites`, and attaches it as
+with the same code that answers `zettel logs sites`, and attaches it as
 a file:
 
 - the sites new in this window, at warning level or above, with their
@@ -131,15 +131,15 @@ a file:
   landed;
 - leaving out the ignored kinds and every site an open child owns.
 
-For performance, the brief points at `/agent-repl-metrics` and names the two
+For performance, the brief points at `/zettel-metrics` and names the two
 versions to compare: CPU and memory per runtime from the deploy-cycle
-metrics, and the test CPU metrics (`agentrepl_test_cpu_seconds`) by landing.
+metrics, and the test CPU metrics (`zettel_test_cpu_seconds`) by landing.
 
-The mediator may read further through `agent-repld` itself.
+The mediator may read further through `zettel` itself.
 
 ### Children
 
-- `agent-repld production-mediation dispatch` takes the findings as JSON on
+- `zettel production-mediation dispatch` takes the findings as JSON on
   stdin and creates every child in one call. Each child is a one-shot child
   of the mediator, lands into the main branch at the queue's front, and runs
   on `opus` at the default effort.
@@ -148,7 +148,7 @@ The mediator may read further through `agent-repld` itself.
   investigation child, whose brief tells it to convene with the owner before
   it changes anything.
 - Every child's brief names its siblings and the sites each one owns.
-- `agent-repld production-mediation fold <from> <into>` moves the folded
+- `zettel production-mediation fold <from> <into>` moves the folded
   child's sites to the surviving child, tells the survivor the folded
   child's branch, and closes the folded child.
 
@@ -185,7 +185,7 @@ role enum: none, deploy mediator, production mediator.
   placement.
 - The production-mediation dispatch and fold requests and their refusals.
 
-This repository's `.agent-repl/lifecycle.yaml` then sets `model: fable` on
+This repository's `.zettel/lifecycle.yaml` then sets `model: fable` on
 both sections.
 
 ### Metrics
@@ -219,9 +219,9 @@ changes.
 - A repository that no check has read starts its span at the deploy before. With no deploy check, no landing is read twice.
 - A child's sites are released by the production pass that finds its workspace closed. A child closed with its merge landed records its sites fixed. Each landing's deploy runs that pass, so a child that lands is ended at its own deploy.
 - Children are made one after another, each commissioned with every sibling's name, which the daemon fixes before the first is made. A refusal at any child undoes the ones made.
-- `agentrepl.v1.ClientLogRecord.site` stays a string. The contract record says why.
+- `zettel.v1.ClientLogRecord.site` stays a string. The contract record says why.
 
 ### Landing order
 
-The keys `production_checks` and `agent` in `.agent-repl/lifecycle.yaml` land after the build that knows them is serving, never with it. The running daemon refuses unknown keys, and it reads the file while the landing that would replace it deploys. So the code lands first, and the config lands in a second merge (`production-mediator-config`) once that deploy has finished.
+The keys `production_checks` and `agent` in `.zettel/lifecycle.yaml` land after the build that knows them is serving, never with it. The running daemon refuses unknown keys, and it reads the file while the landing that would replace it deploys. So the code lands first, and the config lands in a second merge (`production-mediator-config`) once that deploy has finished.
 

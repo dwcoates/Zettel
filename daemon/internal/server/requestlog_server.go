@@ -7,11 +7,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/proflabel"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/proflabel"
 )
 
 // requestLoggingServer owns the transport boundary around every generated RPC
@@ -155,1320 +155,1320 @@ func serveStream[Req, Resp any](
 
 func (s *requestLoggingServer) SubmitPrompt(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SubmitPromptRequest],
-) (*connect.Response[agentreplv1.SubmitPromptResponse], error) {
+	req *connect.Request[zettelv1.SubmitPromptRequest],
+) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
 	return serveUnary(s, ctx, "SubmitPrompt", req, s.server.SubmitPrompt)
 }
 
 func (s *requestLoggingServer) FoldMergeBubble(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.FoldMergeBubbleRequest],
-) (*connect.Response[agentreplv1.FoldMergeBubbleResponse], error) {
+	req *connect.Request[zettelv1.FoldMergeBubbleRequest],
+) (*connect.Response[zettelv1.FoldMergeBubbleResponse], error) {
 	return serveUnary(s, ctx, "FoldMergeBubble", req, s.server.FoldMergeBubble)
 }
 
 func (s *requestLoggingServer) ReportComposerEntries(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReportComposerEntriesRequest],
-) (*connect.Response[agentreplv1.ReportComposerEntriesResponse], error) {
+	req *connect.Request[zettelv1.ReportComposerEntriesRequest],
+) (*connect.Response[zettelv1.ReportComposerEntriesResponse], error) {
 	return serveUnary(s, ctx, "ReportComposerEntries", req, s.server.ReportComposerEntries)
 }
 
 func (s *requestLoggingServer) FindEntryNeighbor(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.FindEntryNeighborRequest],
-) (*connect.Response[agentreplv1.FindEntryNeighborResponse], error) {
+	req *connect.Request[zettelv1.FindEntryNeighborRequest],
+) (*connect.Response[zettelv1.FindEntryNeighborResponse], error) {
 	return serveUnary(s, ctx, "FindEntryNeighbor", req, s.server.FindEntryNeighbor)
 }
 
 func (s *requestLoggingServer) SelectFeedRow(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SelectFeedRowRequest],
-) (*connect.Response[agentreplv1.SelectFeedRowResponse], error) {
+	req *connect.Request[zettelv1.SelectFeedRowRequest],
+) (*connect.Response[zettelv1.SelectFeedRowResponse], error) {
 	return serveUnary(s, ctx, "SelectFeedRow", req, s.server.SelectFeedRow)
 }
 
 func (s *requestLoggingServer) AskAboutResponse(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AskAboutResponseRequest],
-) (*connect.Response[agentreplv1.AskAboutResponseResponse], error) {
+	req *connect.Request[zettelv1.AskAboutResponseRequest],
+) (*connect.Response[zettelv1.AskAboutResponseResponse], error) {
 	return serveUnary(s, ctx, "AskAboutResponse", req, s.server.AskAboutResponse)
 }
 
 func (s *requestLoggingServer) SelectResponseText(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SelectResponseTextRequest],
-) (*connect.Response[agentreplv1.SelectResponseTextResponse], error) {
+	req *connect.Request[zettelv1.SelectResponseTextRequest],
+) (*connect.Response[zettelv1.SelectResponseTextResponse], error) {
 	return serveUnary(s, ctx, "SelectResponseText", req, s.server.SelectResponseText)
 }
 
 func (s *requestLoggingServer) PlanRollback(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.PlanRollbackRequest],
-) (*connect.Response[agentreplv1.PlanRollbackResponse], error) {
+	req *connect.Request[zettelv1.PlanRollbackRequest],
+) (*connect.Response[zettelv1.PlanRollbackResponse], error) {
 	return serveUnary(s, ctx, "PlanRollback", req, s.server.PlanRollback)
 }
 
 func (s *requestLoggingServer) ListRollbackPrompts(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ListRollbackPromptsRequest],
-) (*connect.Response[agentreplv1.ListRollbackPromptsResponse], error) {
+	req *connect.Request[zettelv1.ListRollbackPromptsRequest],
+) (*connect.Response[zettelv1.ListRollbackPromptsResponse], error) {
 	return serveUnary(s, ctx, "ListRollbackPrompts", req, s.server.ListRollbackPrompts)
 }
 
 func (s *requestLoggingServer) RollBack(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RollBackRequest],
-) (*connect.Response[agentreplv1.RollBackResponse], error) {
+	req *connect.Request[zettelv1.RollBackRequest],
+) (*connect.Response[zettelv1.RollBackResponse], error) {
 	return serveUnary(s, ctx, "RollBack", req, s.server.RollBack)
 }
 
 func (s *requestLoggingServer) AdjustFeedTextScale(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AdjustFeedTextScaleRequest],
-) (*connect.Response[agentreplv1.AdjustFeedTextScaleResponse], error) {
+	req *connect.Request[zettelv1.AdjustFeedTextScaleRequest],
+) (*connect.Response[zettelv1.AdjustFeedTextScaleResponse], error) {
 	return serveUnary(s, ctx, "AdjustFeedTextScale", req, s.server.AdjustFeedTextScale)
 }
 
 func (s *requestLoggingServer) SetFeedTextScale(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetFeedTextScaleRequest],
-) (*connect.Response[agentreplv1.SetFeedTextScaleResponse], error) {
+	req *connect.Request[zettelv1.SetFeedTextScaleRequest],
+) (*connect.Response[zettelv1.SetFeedTextScaleResponse], error) {
 	return serveUnary(s, ctx, "SetFeedTextScale", req, s.server.SetFeedTextScale)
 }
 
 func (s *requestLoggingServer) SetSidebarTextScale(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetSidebarTextScaleRequest],
-) (*connect.Response[agentreplv1.SetSidebarTextScaleResponse], error) {
+	req *connect.Request[zettelv1.SetSidebarTextScaleRequest],
+) (*connect.Response[zettelv1.SetSidebarTextScaleResponse], error) {
 	return serveUnary(s, ctx, "SetSidebarTextScale", req, s.server.SetSidebarTextScale)
 }
 
 func (s *requestLoggingServer) RequestCommandSupport(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RequestCommandSupportRequest],
-) (*connect.Response[agentreplv1.RequestCommandSupportResponse], error) {
+	req *connect.Request[zettelv1.RequestCommandSupportRequest],
+) (*connect.Response[zettelv1.RequestCommandSupportResponse], error) {
 	return serveUnary(s, ctx, "RequestCommandSupport", req, s.server.RequestCommandSupport)
 }
 
 func (s *requestLoggingServer) OpenFeed(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.OpenFeedRequest],
-) (*connect.Response[agentreplv1.OpenFeedResponse], error) {
+	req *connect.Request[zettelv1.OpenFeedRequest],
+) (*connect.Response[zettelv1.OpenFeedResponse], error) {
 	return serveUnary(s, ctx, "OpenFeed", req, s.server.OpenFeed)
 }
 
 func (s *requestLoggingServer) WatchFeed(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchFeedRequest],
-	stream *connect.ServerStream[agentreplv1.WatchFeedResponse],
+	req *connect.Request[zettelv1.WatchFeedRequest],
+	stream *connect.ServerStream[zettelv1.WatchFeedResponse],
 ) error {
 	return serveStream(s, ctx, "WatchFeed", req, stream, s.server.WatchFeed)
 }
 
 func (s *requestLoggingServer) LoadFeedThrough(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.LoadFeedThroughRequest],
-	stream *connect.ServerStream[agentreplv1.LoadFeedThroughResponse],
+	req *connect.Request[zettelv1.LoadFeedThroughRequest],
+	stream *connect.ServerStream[zettelv1.LoadFeedThroughResponse],
 ) error {
 	return serveStream(s, ctx, "LoadFeedThrough", req, stream, s.server.LoadFeedThrough)
 }
 
 func (s *requestLoggingServer) GetFeedPage(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.GetFeedPageRequest],
-) (*connect.Response[agentreplv1.GetFeedPageResponse], error) {
+	req *connect.Request[zettelv1.GetFeedPageRequest],
+) (*connect.Response[zettelv1.GetFeedPageResponse], error) {
 	return serveUnary(s, ctx, "GetFeedPage", req, s.server.GetFeedPage)
 }
 
 func (s *requestLoggingServer) Interrupt(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.InterruptRequest],
-) (*connect.Response[agentreplv1.InterruptResponse], error) {
+	req *connect.Request[zettelv1.InterruptRequest],
+) (*connect.Response[zettelv1.InterruptResponse], error) {
 	return serveUnary(s, ctx, "Interrupt", req, s.server.Interrupt)
 }
 
 func (s *requestLoggingServer) AnswerPermission(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AnswerPermissionRequest],
-) (*connect.Response[agentreplv1.AnswerPermissionResponse], error) {
+	req *connect.Request[zettelv1.AnswerPermissionRequest],
+) (*connect.Response[zettelv1.AnswerPermissionResponse], error) {
 	return serveUnary(s, ctx, "AnswerPermission", req, s.server.AnswerPermission)
 }
 
 func (s *requestLoggingServer) AnswerQuestion(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AnswerQuestionRequest],
-) (*connect.Response[agentreplv1.AnswerQuestionResponse], error) {
+	req *connect.Request[zettelv1.AnswerQuestionRequest],
+) (*connect.Response[zettelv1.AnswerQuestionResponse], error) {
 	return serveUnary(s, ctx, "AnswerQuestion", req, s.server.AnswerQuestion)
 }
 
 func (s *requestLoggingServer) UpdateQuestionDraft(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateQuestionDraftRequest],
-) (*connect.Response[agentreplv1.UpdateQuestionDraftResponse], error) {
+	req *connect.Request[zettelv1.UpdateQuestionDraftRequest],
+) (*connect.Response[zettelv1.UpdateQuestionDraftResponse], error) {
 	return serveUnary(s, ctx, "UpdateQuestionDraft", req, s.server.UpdateQuestionDraft)
 }
 
 func (s *requestLoggingServer) AnswerColdGate(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AnswerColdGateRequest],
-) (*connect.Response[agentreplv1.AnswerColdGateResponse], error) {
+	req *connect.Request[zettelv1.AnswerColdGateRequest],
+) (*connect.Response[zettelv1.AnswerColdGateResponse], error) {
 	return serveUnary(s, ctx, "AnswerColdGate", req, s.server.AnswerColdGate)
 }
 
 func (s *requestLoggingServer) KeepLiveWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.KeepLiveWorkspaceRequest],
-) (*connect.Response[agentreplv1.KeepLiveWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.KeepLiveWorkspaceRequest],
+) (*connect.Response[zettelv1.KeepLiveWorkspaceResponse], error) {
 	return serveUnary(s, ctx, "KeepLiveWorkspace", req, s.server.KeepLiveWorkspace)
 }
 
 func (s *requestLoggingServer) PassColdGate(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.PassColdGateRequest],
-) (*connect.Response[agentreplv1.PassColdGateResponse], error) {
+	req *connect.Request[zettelv1.PassColdGateRequest],
+) (*connect.Response[zettelv1.PassColdGateResponse], error) {
 	return serveUnary(s, ctx, "PassColdGate", req, s.server.PassColdGate)
 }
 
 func (s *requestLoggingServer) WatchWorkspaceRoster(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchWorkspaceRosterRequest],
-	stream *connect.ServerStream[agentreplv1.WatchWorkspaceRosterResponse],
+	req *connect.Request[zettelv1.WatchWorkspaceRosterRequest],
+	stream *connect.ServerStream[zettelv1.WatchWorkspaceRosterResponse],
 ) error {
 	return serveStream(s, ctx, "WatchWorkspaceRoster", req, stream, s.server.WatchWorkspaceRoster)
 }
 
 func (s *requestLoggingServer) CreateWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.CreateWorkspaceRequest],
-) (*connect.Response[agentreplv1.CreateWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.CreateWorkspaceRequest],
+) (*connect.Response[zettelv1.CreateWorkspaceResponse], error) {
 	return serveUnary(s, ctx, "CreateWorkspace", req, s.server.CreateWorkspace)
 }
 
 func (s *requestLoggingServer) OpenWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.OpenWorkspaceRequest],
-) (*connect.Response[agentreplv1.OpenWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.OpenWorkspaceRequest],
+) (*connect.Response[zettelv1.OpenWorkspaceResponse], error) {
 	return serveUnary(s, ctx, "OpenWorkspace", req, s.server.OpenWorkspace)
 }
 
 func (s *requestLoggingServer) WithdrawWorkspaceFinish(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WithdrawWorkspaceFinishRequest],
-) (*connect.Response[agentreplv1.WithdrawWorkspaceFinishResponse], error) {
+	req *connect.Request[zettelv1.WithdrawWorkspaceFinishRequest],
+) (*connect.Response[zettelv1.WithdrawWorkspaceFinishResponse], error) {
 	return serveUnary(s, ctx, "WithdrawWorkspaceFinish", req, s.server.WithdrawWorkspaceFinish)
 }
 
 func (s *requestLoggingServer) KillWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.KillWorkspaceRequest],
-) (*connect.Response[agentreplv1.KillWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.KillWorkspaceRequest],
+) (*connect.Response[zettelv1.KillWorkspaceResponse], error) {
 	return serveUnary(s, ctx, "KillWorkspace", req, s.server.KillWorkspace)
 }
 
 func (s *requestLoggingServer) FinishWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.FinishWorkspaceRequest],
-) (*connect.Response[agentreplv1.FinishWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.FinishWorkspaceRequest],
+) (*connect.Response[zettelv1.FinishWorkspaceResponse], error) {
 	return serveUnary(s, ctx, "FinishWorkspace", req, s.server.FinishWorkspace)
 }
 
 func (s *requestLoggingServer) ParkWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ParkWorkspaceRequest],
-) (*connect.Response[agentreplv1.ParkWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.ParkWorkspaceRequest],
+) (*connect.Response[zettelv1.ParkWorkspaceResponse], error) {
 	return serveUnary(s, ctx, "ParkWorkspace", req, s.server.ParkWorkspace)
 }
 
 func (s *requestLoggingServer) RestartWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RestartWorkspaceRequest],
-) (*connect.Response[agentreplv1.RestartWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.RestartWorkspaceRequest],
+) (*connect.Response[zettelv1.RestartWorkspaceResponse], error) {
 	return serveUnary(s, ctx, "RestartWorkspace", req, s.server.RestartWorkspace)
 }
 
 func (s *requestLoggingServer) UpdateSidebarView(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateSidebarViewRequest],
-) (*connect.Response[agentreplv1.UpdateSidebarViewResponse], error) {
+	req *connect.Request[zettelv1.UpdateSidebarViewRequest],
+) (*connect.Response[zettelv1.UpdateSidebarViewResponse], error) {
 	return serveUnary(s, ctx, "UpdateSidebarView", req, s.server.UpdateSidebarView)
 }
 
 func (s *requestLoggingServer) SetWorkspacePriority(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetWorkspacePriorityRequest],
-) (*connect.Response[agentreplv1.SetWorkspacePriorityResponse], error) {
+	req *connect.Request[zettelv1.SetWorkspacePriorityRequest],
+) (*connect.Response[zettelv1.SetWorkspacePriorityResponse], error) {
 	return serveUnary(s, ctx, "SetWorkspacePriority", req, s.server.SetWorkspacePriority)
 }
 
 func (s *requestLoggingServer) ChangeWorkspaceLinks(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ChangeWorkspaceLinksRequest],
-) (*connect.Response[agentreplv1.ChangeWorkspaceLinksResponse], error) {
+	req *connect.Request[zettelv1.ChangeWorkspaceLinksRequest],
+) (*connect.Response[zettelv1.ChangeWorkspaceLinksResponse], error) {
 	return serveUnary(s, ctx, "ChangeWorkspaceLinks", req, s.server.ChangeWorkspaceLinks)
 }
 
 func (s *requestLoggingServer) SetWorkspaceSummary(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetWorkspaceSummaryRequest],
-) (*connect.Response[agentreplv1.SetWorkspaceSummaryResponse], error) {
+	req *connect.Request[zettelv1.SetWorkspaceSummaryRequest],
+) (*connect.Response[zettelv1.SetWorkspaceSummaryResponse], error) {
 	return serveUnary(s, ctx, "SetWorkspaceSummary", req, s.server.SetWorkspaceSummary)
 }
 
 func (s *requestLoggingServer) SetWorkspaceActivity(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetWorkspaceActivityRequest],
-) (*connect.Response[agentreplv1.SetWorkspaceActivityResponse], error) {
+	req *connect.Request[zettelv1.SetWorkspaceActivityRequest],
+) (*connect.Response[zettelv1.SetWorkspaceActivityResponse], error) {
 	return serveUnary(s, ctx, "SetWorkspaceActivity", req, s.server.SetWorkspaceActivity)
 }
 
 func (s *requestLoggingServer) ReportUnconfiguredFeature(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReportUnconfiguredFeatureRequest],
-) (*connect.Response[agentreplv1.ReportUnconfiguredFeatureResponse], error) {
+	req *connect.Request[zettelv1.ReportUnconfiguredFeatureRequest],
+) (*connect.Response[zettelv1.ReportUnconfiguredFeatureResponse], error) {
 	return serveUnary(s, ctx, "ReportUnconfiguredFeature", req, s.server.ReportUnconfiguredFeature)
 }
 
 func (s *requestLoggingServer) SetWorkspaceName(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetWorkspaceNameRequest],
-) (*connect.Response[agentreplv1.SetWorkspaceNameResponse], error) {
+	req *connect.Request[zettelv1.SetWorkspaceNameRequest],
+) (*connect.Response[zettelv1.SetWorkspaceNameResponse], error) {
 	return serveUnary(s, ctx, "SetWorkspaceName", req, s.server.SetWorkspaceName)
 }
 
 func (s *requestLoggingServer) ListCreationModels(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ListCreationModelsRequest],
-) (*connect.Response[agentreplv1.ListCreationModelsResponse], error) {
+	req *connect.Request[zettelv1.ListCreationModelsRequest],
+) (*connect.Response[zettelv1.ListCreationModelsResponse], error) {
 	return serveUnary(s, ctx, "ListCreationModels", req, s.server.ListCreationModels)
 }
 
 func (s *requestLoggingServer) ValidateWorkspaceName(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ValidateWorkspaceNameRequest],
-) (*connect.Response[agentreplv1.ValidateWorkspaceNameResponse], error) {
+	req *connect.Request[zettelv1.ValidateWorkspaceNameRequest],
+) (*connect.Response[zettelv1.ValidateWorkspaceNameResponse], error) {
 	return serveUnary(s, ctx, "ValidateWorkspaceName", req, s.server.ValidateWorkspaceName)
 }
 
 func (s *requestLoggingServer) SetWorkspaceParent(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetWorkspaceParentRequest],
-) (*connect.Response[agentreplv1.SetWorkspaceParentResponse], error) {
+	req *connect.Request[zettelv1.SetWorkspaceParentRequest],
+) (*connect.Response[zettelv1.SetWorkspaceParentResponse], error) {
 	return serveUnary(s, ctx, "SetWorkspaceParent", req, s.server.SetWorkspaceParent)
 }
 
 func (s *requestLoggingServer) SetWorkspaceBacklogged(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetWorkspaceBackloggedRequest],
-) (*connect.Response[agentreplv1.SetWorkspaceBackloggedResponse], error) {
+	req *connect.Request[zettelv1.SetWorkspaceBackloggedRequest],
+) (*connect.Response[zettelv1.SetWorkspaceBackloggedResponse], error) {
 	return serveUnary(s, ctx, "SetWorkspaceBacklogged", req, s.server.SetWorkspaceBacklogged)
 }
 
 func (s *requestLoggingServer) MoveWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.MoveWorkspaceRequest],
-) (*connect.Response[agentreplv1.MoveWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.MoveWorkspaceRequest],
+) (*connect.Response[zettelv1.MoveWorkspaceResponse], error) {
 	return serveUnary(s, ctx, "MoveWorkspace", req, s.server.MoveWorkspace)
 }
 
 func (s *requestLoggingServer) SwapWorkspaces(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SwapWorkspacesRequest],
-) (*connect.Response[agentreplv1.SwapWorkspacesResponse], error) {
+	req *connect.Request[zettelv1.SwapWorkspacesRequest],
+) (*connect.Response[zettelv1.SwapWorkspacesResponse], error) {
 	return serveUnary(s, ctx, "SwapWorkspaces", req, s.server.SwapWorkspaces)
 }
 
 func (s *requestLoggingServer) ArrangeSidebar(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ArrangeSidebarRequest],
-) (*connect.Response[agentreplv1.ArrangeSidebarResponse], error) {
+	req *connect.Request[zettelv1.ArrangeSidebarRequest],
+) (*connect.Response[zettelv1.ArrangeSidebarResponse], error) {
 	return serveUnary(s, ctx, "ArrangeSidebar", req, s.server.ArrangeSidebar)
 }
 
 func (s *requestLoggingServer) GetSidebarArrangement(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.GetSidebarArrangementRequest],
-) (*connect.Response[agentreplv1.GetSidebarArrangementResponse], error) {
+	req *connect.Request[zettelv1.GetSidebarArrangementRequest],
+) (*connect.Response[zettelv1.GetSidebarArrangementResponse], error) {
 	return serveUnary(s, ctx, "GetSidebarArrangement", req, s.server.GetSidebarArrangement)
 }
 
 func (s *requestLoggingServer) CreateTask(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.CreateTaskRequest],
-) (*connect.Response[agentreplv1.CreateTaskResponse], error) {
+	req *connect.Request[zettelv1.CreateTaskRequest],
+) (*connect.Response[zettelv1.CreateTaskResponse], error) {
 	return serveUnary(s, ctx, "CreateTask", req, s.server.CreateTask)
 }
 
 func (s *requestLoggingServer) UpdateTask(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateTaskRequest],
-) (*connect.Response[agentreplv1.UpdateTaskResponse], error) {
+	req *connect.Request[zettelv1.UpdateTaskRequest],
+) (*connect.Response[zettelv1.UpdateTaskResponse], error) {
 	return serveUnary(s, ctx, "UpdateTask", req, s.server.UpdateTask)
 }
 
 func (s *requestLoggingServer) AssignWorkspaceTask(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AssignWorkspaceTaskRequest],
-) (*connect.Response[agentreplv1.AssignWorkspaceTaskResponse], error) {
+	req *connect.Request[zettelv1.AssignWorkspaceTaskRequest],
+) (*connect.Response[zettelv1.AssignWorkspaceTaskResponse], error) {
 	return serveUnary(s, ctx, "AssignWorkspaceTask", req, s.server.AssignWorkspaceTask)
 }
 
 func (s *requestLoggingServer) WatchWorkspaceMentions(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchWorkspaceMentionsRequest],
-	stream *connect.ServerStream[agentreplv1.WatchWorkspaceMentionsResponse],
+	req *connect.Request[zettelv1.WatchWorkspaceMentionsRequest],
+	stream *connect.ServerStream[zettelv1.WatchWorkspaceMentionsResponse],
 ) error {
 	return serveStream(s, ctx, "WatchWorkspaceMentions", req, stream, s.server.WatchWorkspaceMentions)
 }
 
 func (s *requestLoggingServer) WatchTopbar(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchTopbarRequest],
-	stream *connect.ServerStream[agentreplv1.WatchTopbarResponse],
+	req *connect.Request[zettelv1.WatchTopbarRequest],
+	stream *connect.ServerStream[zettelv1.WatchTopbarResponse],
 ) error {
 	return serveStream(s, ctx, "WatchTopbar", req, stream, s.server.WatchTopbar)
 }
 
 func (s *requestLoggingServer) SetModel(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetModelRequest],
-) (*connect.Response[agentreplv1.SetModelResponse], error) {
+	req *connect.Request[zettelv1.SetModelRequest],
+) (*connect.Response[zettelv1.SetModelResponse], error) {
 	return serveUnary(s, ctx, "SetModel", req, s.server.SetModel)
 }
 
 func (s *requestLoggingServer) SetDefaultModel(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetDefaultModelRequest],
-) (*connect.Response[agentreplv1.SetDefaultModelResponse], error) {
+	req *connect.Request[zettelv1.SetDefaultModelRequest],
+) (*connect.Response[zettelv1.SetDefaultModelResponse], error) {
 	return serveUnary(s, ctx, "SetDefaultModel", req, s.server.SetDefaultModel)
 }
 
 func (s *requestLoggingServer) SetEffort(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetEffortRequest],
-) (*connect.Response[agentreplv1.SetEffortResponse], error) {
+	req *connect.Request[zettelv1.SetEffortRequest],
+) (*connect.Response[zettelv1.SetEffortResponse], error) {
 	return serveUnary(s, ctx, "SetEffort", req, s.server.SetEffort)
 }
 
 func (s *requestLoggingServer) RetryVendorError(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RetryVendorErrorRequest],
-) (*connect.Response[agentreplv1.RetryVendorErrorResponse], error) {
+	req *connect.Request[zettelv1.RetryVendorErrorRequest],
+) (*connect.Response[zettelv1.RetryVendorErrorResponse], error) {
 	return serveUnary(s, ctx, "RetryVendorError", req, s.server.RetryVendorError)
 }
 
 func (s *requestLoggingServer) SetPermissionMode(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetPermissionModeRequest],
-) (*connect.Response[agentreplv1.SetPermissionModeResponse], error) {
+	req *connect.Request[zettelv1.SetPermissionModeRequest],
+) (*connect.Response[zettelv1.SetPermissionModeResponse], error) {
 	return serveUnary(s, ctx, "SetPermissionMode", req, s.server.SetPermissionMode)
 }
 
 func (s *requestLoggingServer) WatchFooter(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchFooterRequest],
-	stream *connect.ServerStream[agentreplv1.WatchFooterResponse],
+	req *connect.Request[zettelv1.WatchFooterRequest],
+	stream *connect.ServerStream[zettelv1.WatchFooterResponse],
 ) error {
 	return serveStream(s, ctx, "WatchFooter", req, stream, s.server.WatchFooter)
 }
 
 func (s *requestLoggingServer) UpdateHeldPrompt(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateHeldPromptRequest],
-) (*connect.Response[agentreplv1.UpdateHeldPromptResponse], error) {
+	req *connect.Request[zettelv1.UpdateHeldPromptRequest],
+) (*connect.Response[zettelv1.UpdateHeldPromptResponse], error) {
 	return serveUnary(s, ctx, "UpdateHeldPrompt", req, s.server.UpdateHeldPrompt)
 }
 
 func (s *requestLoggingServer) EditHeldPrompt(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.EditHeldPromptRequest],
-) (*connect.Response[agentreplv1.EditHeldPromptResponse], error) {
+	req *connect.Request[zettelv1.EditHeldPromptRequest],
+) (*connect.Response[zettelv1.EditHeldPromptResponse], error) {
 	return serveUnary(s, ctx, "EditHeldPrompt", req, s.server.EditHeldPrompt)
 }
 
 func (s *requestLoggingServer) FoldHeldPrompt(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.FoldHeldPromptRequest],
-) (*connect.Response[agentreplv1.FoldHeldPromptResponse], error) {
+	req *connect.Request[zettelv1.FoldHeldPromptRequest],
+) (*connect.Response[zettelv1.FoldHeldPromptResponse], error) {
 	return serveUnary(s, ctx, "FoldHeldPrompt", req, s.server.FoldHeldPrompt)
 }
 
 func (s *requestLoggingServer) UpdateClassifierPrompt(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateClassifierPromptRequest],
-) (*connect.Response[agentreplv1.UpdateClassifierPromptResponse], error) {
+	req *connect.Request[zettelv1.UpdateClassifierPromptRequest],
+) (*connect.Response[zettelv1.UpdateClassifierPromptResponse], error) {
 	return serveUnary(s, ctx, "UpdateClassifierPrompt", req, s.server.UpdateClassifierPrompt)
 }
 
 func (s *requestLoggingServer) AnswerMergeQueueOffer(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AnswerMergeQueueOfferRequest],
-) (*connect.Response[agentreplv1.AnswerMergeQueueOfferResponse], error) {
+	req *connect.Request[zettelv1.AnswerMergeQueueOfferRequest],
+) (*connect.Response[zettelv1.AnswerMergeQueueOfferResponse], error) {
 	return serveUnary(s, ctx, "AnswerMergeQueueOffer", req, s.server.AnswerMergeQueueOffer)
 }
 
 func (s *requestLoggingServer) Deploy(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.DeployRequest],
-) (*connect.Response[agentreplv1.DeployResponse], error) {
+	req *connect.Request[zettelv1.DeployRequest],
+) (*connect.Response[zettelv1.DeployResponse], error) {
 	return serveUnary(s, ctx, "Deploy", req, s.server.Deploy)
 }
 
 func (s *requestLoggingServer) UpdateShutdownSchedule(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateShutdownScheduleRequest],
-) (*connect.Response[agentreplv1.UpdateShutdownScheduleResponse], error) {
+	req *connect.Request[zettelv1.UpdateShutdownScheduleRequest],
+) (*connect.Response[zettelv1.UpdateShutdownScheduleResponse], error) {
 	return serveUnary(s, ctx, "UpdateShutdownSchedule", req, s.server.UpdateShutdownSchedule)
 }
 
 func (s *requestLoggingServer) UpdateMergeQueue(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateMergeQueueRequest],
-) (*connect.Response[agentreplv1.UpdateMergeQueueResponse], error) {
+	req *connect.Request[zettelv1.UpdateMergeQueueRequest],
+) (*connect.Response[zettelv1.UpdateMergeQueueResponse], error) {
 	return serveUnary(s, ctx, "UpdateMergeQueue", req, s.server.UpdateMergeQueue)
 }
 
 func (s *requestLoggingServer) AwaitIdle(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AwaitIdleRequest],
-) (*connect.Response[agentreplv1.AwaitIdleResponse], error) {
+	req *connect.Request[zettelv1.AwaitIdleRequest],
+) (*connect.Response[zettelv1.AwaitIdleResponse], error) {
 	return serveUnary(s, ctx, "AwaitIdle", req, s.server.AwaitIdle)
 }
 
 func (s *requestLoggingServer) DaemonHealth(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.DaemonHealthRequest],
-) (*connect.Response[agentreplv1.DaemonHealthResponse], error) {
+	req *connect.Request[zettelv1.DaemonHealthRequest],
+) (*connect.Response[zettelv1.DaemonHealthResponse], error) {
 	return serveUnary(s, ctx, "DaemonHealth", req, s.server.DaemonHealth)
 }
 
 func (s *requestLoggingServer) SessionHealth(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SessionHealthRequest],
-) (*connect.Response[agentreplv1.SessionHealthResponse], error) {
+	req *connect.Request[zettelv1.SessionHealthRequest],
+) (*connect.Response[zettelv1.SessionHealthResponse], error) {
 	return serveUnary(s, ctx, "SessionHealth", req, s.server.SessionHealth)
 }
 
 func (s *requestLoggingServer) ReportLatencies(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReportLatenciesRequest],
-) (*connect.Response[agentreplv1.ReportLatenciesResponse], error) {
+	req *connect.Request[zettelv1.ReportLatenciesRequest],
+) (*connect.Response[zettelv1.ReportLatenciesResponse], error) {
 	return serveUnary(s, ctx, "ReportLatencies", req, s.server.ReportLatencies)
 }
 
 func (s *requestLoggingServer) ReportVendorSpend(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReportVendorSpendRequest],
-) (*connect.Response[agentreplv1.ReportVendorSpendResponse], error) {
+	req *connect.Request[zettelv1.ReportVendorSpendRequest],
+) (*connect.Response[zettelv1.ReportVendorSpendResponse], error) {
 	return serveUnary(s, ctx, "ReportVendorSpend", req, s.server.ReportVendorSpend)
 }
 
 func (s *requestLoggingServer) ClientLog(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ClientLogRequest],
-) (*connect.Response[agentreplv1.ClientLogResponse], error) {
+	req *connect.Request[zettelv1.ClientLogRequest],
+) (*connect.Response[zettelv1.ClientLogResponse], error) {
 	return serveUnary(s, ctx, "ClientLog", req, s.server.ClientLog)
 }
 
 func (s *requestLoggingServer) SendBackloggedKeepalives(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SendBackloggedKeepalivesRequest],
-) (*connect.Response[agentreplv1.SendBackloggedKeepalivesResponse], error) {
+	req *connect.Request[zettelv1.SendBackloggedKeepalivesRequest],
+) (*connect.Response[zettelv1.SendBackloggedKeepalivesResponse], error) {
 	return serveUnary(s, ctx, "SendBackloggedKeepalives", req, s.server.SendBackloggedKeepalives)
 }
 
 func (s *requestLoggingServer) UpdatePersistentWifiMode(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdatePersistentWifiModeRequest],
-) (*connect.Response[agentreplv1.UpdatePersistentWifiModeResponse], error) {
+	req *connect.Request[zettelv1.UpdatePersistentWifiModeRequest],
+) (*connect.Response[zettelv1.UpdatePersistentWifiModeResponse], error) {
 	return serveUnary(s, ctx, "UpdatePersistentWifiMode", req, s.server.UpdatePersistentWifiMode)
 }
 
 func (s *requestLoggingServer) UpdateTreeWrapColumns(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateTreeWrapColumnsRequest],
-) (*connect.Response[agentreplv1.UpdateTreeWrapColumnsResponse], error) {
+	req *connect.Request[zettelv1.UpdateTreeWrapColumnsRequest],
+) (*connect.Response[zettelv1.UpdateTreeWrapColumnsResponse], error) {
 	return serveUnary(s, ctx, "UpdateTreeWrapColumns", req, s.server.UpdateTreeWrapColumns)
 }
 
 func (s *requestLoggingServer) UpdateRemoteControlMode(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateRemoteControlModeRequest],
-) (*connect.Response[agentreplv1.UpdateRemoteControlModeResponse], error) {
+	req *connect.Request[zettelv1.UpdateRemoteControlModeRequest],
+) (*connect.Response[zettelv1.UpdateRemoteControlModeResponse], error) {
 	return serveUnary(s, ctx, "UpdateRemoteControlMode", req, s.server.UpdateRemoteControlMode)
 }
 
 func (s *requestLoggingServer) RegisterWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RegisterWorkspaceRequest],
-) (*connect.Response[agentreplv1.RegisterWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.RegisterWorkspaceRequest],
+) (*connect.Response[zettelv1.RegisterWorkspaceResponse], error) {
 	return serveUnary(s, ctx, "RegisterWorkspace", req, s.server.RegisterWorkspace)
 }
 
 func (s *requestLoggingServer) RegisterWorkspaces(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RegisterWorkspacesRequest],
-) (*connect.Response[agentreplv1.RegisterWorkspacesResponse], error) {
+	req *connect.Request[zettelv1.RegisterWorkspacesRequest],
+) (*connect.Response[zettelv1.RegisterWorkspacesResponse], error) {
 	return serveUnary(s, ctx, "RegisterWorkspaces", req, s.server.RegisterWorkspaces)
 }
 
 func (s *requestLoggingServer) CreateProject(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.CreateProjectRequest],
-) (*connect.Response[agentreplv1.CreateProjectResponse], error) {
+	req *connect.Request[zettelv1.CreateProjectRequest],
+) (*connect.Response[zettelv1.CreateProjectResponse], error) {
 	return serveUnary(s, ctx, "CreateProject", req, s.server.CreateProject)
 }
 
 func (s *requestLoggingServer) RegisterRepository(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RegisterRepositoryRequest],
-) (*connect.Response[agentreplv1.RegisterRepositoryResponse], error) {
+	req *connect.Request[zettelv1.RegisterRepositoryRequest],
+) (*connect.Response[zettelv1.RegisterRepositoryResponse], error) {
 	return serveUnary(s, ctx, "RegisterRepository", req, s.server.RegisterRepository)
 }
 
 func (s *requestLoggingServer) ForgetRepository(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ForgetRepositoryRequest],
-) (*connect.Response[agentreplv1.ForgetRepositoryResponse], error) {
+	req *connect.Request[zettelv1.ForgetRepositoryRequest],
+) (*connect.Response[zettelv1.ForgetRepositoryResponse], error) {
 	return serveUnary(s, ctx, "ForgetRepository", req, s.server.ForgetRepository)
 }
 
 func (s *requestLoggingServer) SelectWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SelectWorkspaceRequest],
-) (*connect.Response[agentreplv1.SelectWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.SelectWorkspaceRequest],
+) (*connect.Response[zettelv1.SelectWorkspaceResponse], error) {
 	return serveUnary(s, ctx, "SelectWorkspace", req, s.server.SelectWorkspace)
 }
 
 func (s *requestLoggingServer) SelectInEditor(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SelectInEditorRequest],
-) (*connect.Response[agentreplv1.SelectInEditorResponse], error) {
+	req *connect.Request[zettelv1.SelectInEditorRequest],
+) (*connect.Response[zettelv1.SelectInEditorResponse], error) {
 	return serveUnary(s, ctx, "SelectInEditor", req, s.server.SelectInEditor)
 }
 
 func (s *requestLoggingServer) FindPullRequestOwner(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.FindPullRequestOwnerRequest],
-) (*connect.Response[agentreplv1.FindPullRequestOwnerResponse], error) {
+	req *connect.Request[zettelv1.FindPullRequestOwnerRequest],
+) (*connect.Response[zettelv1.FindPullRequestOwnerResponse], error) {
 	return serveUnary(s, ctx, "FindPullRequestOwner", req, s.server.FindPullRequestOwner)
 }
 
 func (s *requestLoggingServer) LoadPageInEditor(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.LoadPageInEditorRequest],
-) (*connect.Response[agentreplv1.LoadPageInEditorResponse], error) {
+	req *connect.Request[zettelv1.LoadPageInEditorRequest],
+) (*connect.Response[zettelv1.LoadPageInEditorResponse], error) {
 	return serveUnary(s, ctx, "LoadPageInEditor", req, s.server.LoadPageInEditor)
 }
 
 func (s *requestLoggingServer) RelaySidebarPopup(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RelaySidebarPopupRequest],
-) (*connect.Response[agentreplv1.RelaySidebarPopupResponse], error) {
+	req *connect.Request[zettelv1.RelaySidebarPopupRequest],
+) (*connect.Response[zettelv1.RelaySidebarPopupResponse], error) {
 	return serveUnary(s, ctx, "RelaySidebarPopup", req, s.server.RelaySidebarPopup)
 }
 
 func (s *requestLoggingServer) ReplyToSidebarPopup(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReplyToSidebarPopupRequest],
-) (*connect.Response[agentreplv1.ReplyToSidebarPopupResponse], error) {
+	req *connect.Request[zettelv1.ReplyToSidebarPopupRequest],
+) (*connect.Response[zettelv1.ReplyToSidebarPopupResponse], error) {
 	return serveUnary(s, ctx, "ReplyToSidebarPopup", req, s.server.ReplyToSidebarPopup)
 }
 
 func (s *requestLoggingServer) WatchSidebarPopups(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchSidebarPopupsRequest],
-	stream *connect.ServerStream[agentreplv1.WatchSidebarPopupsResponse],
+	req *connect.Request[zettelv1.WatchSidebarPopupsRequest],
+	stream *connect.ServerStream[zettelv1.WatchSidebarPopupsResponse],
 ) error {
 	return serveStream(s, ctx, "WatchSidebarPopups", req, stream, s.server.WatchSidebarPopups)
 }
 
 func (s *requestLoggingServer) WatchSidebarTextScale(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchSidebarTextScaleRequest],
-	stream *connect.ServerStream[agentreplv1.WatchSidebarTextScaleResponse],
+	req *connect.Request[zettelv1.WatchSidebarTextScaleRequest],
+	stream *connect.ServerStream[zettelv1.WatchSidebarTextScaleResponse],
 ) error {
 	return serveStream(s, ctx, "WatchSidebarTextScale", req, stream, s.server.WatchSidebarTextScale)
 }
 
 func (s *requestLoggingServer) WatchSidebarPopupReplies(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchSidebarPopupRepliesRequest],
-	stream *connect.ServerStream[agentreplv1.WatchSidebarPopupRepliesResponse],
+	req *connect.Request[zettelv1.WatchSidebarPopupRepliesRequest],
+	stream *connect.ServerStream[zettelv1.WatchSidebarPopupRepliesResponse],
 ) error {
 	return serveStream(s, ctx, "WatchSidebarPopupReplies", req, stream, s.server.WatchSidebarPopupReplies)
 }
 
 func (s *requestLoggingServer) ReportPageState(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReportPageStateRequest],
-) (*connect.Response[agentreplv1.ReportPageStateResponse], error) {
+	req *connect.Request[zettelv1.ReportPageStateRequest],
+) (*connect.Response[zettelv1.ReportPageStateResponse], error) {
 	return serveUnary(s, ctx, "ReportPageState", req, s.server.ReportPageState)
 }
 
 func (s *requestLoggingServer) ReportPageUnloading(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReportPageUnloadingRequest],
-) (*connect.Response[agentreplv1.ReportPageUnloadingResponse], error) {
+	req *connect.Request[zettelv1.ReportPageUnloadingRequest],
+) (*connect.Response[zettelv1.ReportPageUnloadingResponse], error) {
 	return serveUnary(s, ctx, "ReportPageUnloading", req, s.server.ReportPageUnloading)
 }
 
 func (s *requestLoggingServer) GetMemoryOverview(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.GetMemoryOverviewRequest],
-) (*connect.Response[agentreplv1.GetMemoryOverviewResponse], error) {
+	req *connect.Request[zettelv1.GetMemoryOverviewRequest],
+) (*connect.Response[zettelv1.GetMemoryOverviewResponse], error) {
 	return serveUnary(s, ctx, "GetMemoryOverview", req, s.server.GetMemoryOverview)
 }
 
 func (s *requestLoggingServer) GetWorkspaceMemory(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.GetWorkspaceMemoryRequest],
-) (*connect.Response[agentreplv1.GetWorkspaceMemoryResponse], error) {
+	req *connect.Request[zettelv1.GetWorkspaceMemoryRequest],
+) (*connect.Response[zettelv1.GetWorkspaceMemoryResponse], error) {
 	return serveUnary(s, ctx, "GetWorkspaceMemory", req, s.server.GetWorkspaceMemory)
 }
 
 func (s *requestLoggingServer) ReportUserInteraction(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReportUserInteractionRequest],
-) (*connect.Response[agentreplv1.ReportUserInteractionResponse], error) {
+	req *connect.Request[zettelv1.ReportUserInteractionRequest],
+) (*connect.Response[zettelv1.ReportUserInteractionResponse], error) {
 	return serveUnary(s, ctx, "ReportUserInteraction", req, s.server.ReportUserInteraction)
 }
 
 func (s *requestLoggingServer) ReportRecencyReach(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReportRecencyReachRequest],
-) (*connect.Response[agentreplv1.ReportRecencyReachResponse], error) {
+	req *connect.Request[zettelv1.ReportRecencyReachRequest],
+) (*connect.Response[zettelv1.ReportRecencyReachResponse], error) {
 	return serveUnary(s, ctx, "ReportRecencyReach", req, s.server.ReportRecencyReach)
 }
 
 func (s *requestLoggingServer) ReportEditorFocus(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReportEditorFocusRequest],
-) (*connect.Response[agentreplv1.ReportEditorFocusResponse], error) {
+	req *connect.Request[zettelv1.ReportEditorFocusRequest],
+) (*connect.Response[zettelv1.ReportEditorFocusResponse], error) {
 	return serveUnary(s, ctx, "ReportEditorFocus", req, s.server.ReportEditorFocus)
 }
 
 func (s *requestLoggingServer) ReportDesktopBannerClicked(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReportDesktopBannerClickedRequest],
-) (*connect.Response[agentreplv1.ReportDesktopBannerClickedResponse], error) {
+	req *connect.Request[zettelv1.ReportDesktopBannerClickedRequest],
+) (*connect.Response[zettelv1.ReportDesktopBannerClickedResponse], error) {
 	return serveUnary(s, ctx, "ReportDesktopBannerClicked", req, s.server.ReportDesktopBannerClicked)
 }
 
 func (s *requestLoggingServer) WatchHostWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchHostWorkspaceRequest],
-	stream *connect.ServerStream[agentreplv1.WatchHostWorkspaceResponse],
+	req *connect.Request[zettelv1.WatchHostWorkspaceRequest],
+	stream *connect.ServerStream[zettelv1.WatchHostWorkspaceResponse],
 ) error {
 	return serveStream(s, ctx, "WatchHostWorkspace", req, stream, s.server.WatchHostWorkspace)
 }
 
 func (s *requestLoggingServer) WatchDaemon(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchDaemonRequest],
-	stream *connect.ServerStream[agentreplv1.WatchDaemonResponse],
+	req *connect.Request[zettelv1.WatchDaemonRequest],
+	stream *connect.ServerStream[zettelv1.WatchDaemonResponse],
 ) error {
 	return serveStream(s, ctx, "WatchDaemon", req, stream, s.server.WatchDaemon)
 }
 
 func (s *requestLoggingServer) AcceptHandedWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AcceptHandedWorkspaceRequest],
-) (*connect.Response[agentreplv1.AcceptHandedWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.AcceptHandedWorkspaceRequest],
+) (*connect.Response[zettelv1.AcceptHandedWorkspaceResponse], error) {
 	return serveUnary(s, ctx, "AcceptHandedWorkspace", req, s.server.AcceptHandedWorkspace)
 }
 
 func (s *requestLoggingServer) AdoptHostWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AdoptHostWorkspaceRequest],
-) (*connect.Response[agentreplv1.AdoptHostWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.AdoptHostWorkspaceRequest],
+) (*connect.Response[zettelv1.AdoptHostWorkspaceResponse], error) {
 	return serveUnary(s, ctx, "AdoptHostWorkspace", req, s.server.AdoptHostWorkspace)
 }
 
 func (s *requestLoggingServer) WatchWebWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchWebWorkspaceRequest],
-	stream *connect.ServerStream[agentreplv1.WatchWebWorkspaceResponse],
+	req *connect.Request[zettelv1.WatchWebWorkspaceRequest],
+	stream *connect.ServerStream[zettelv1.WatchWebWorkspaceResponse],
 ) error {
 	return serveStream(s, ctx, "WatchWebWorkspace", req, stream, s.server.WatchWebWorkspace)
 }
 
 func (s *requestLoggingServer) SelectAccount(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SelectAccountRequest],
-) (*connect.Response[agentreplv1.SelectAccountResponse], error) {
+	req *connect.Request[zettelv1.SelectAccountRequest],
+) (*connect.Response[zettelv1.SelectAccountResponse], error) {
 	return serveUnary(s, ctx, "SelectAccount", req, s.server.SelectAccount)
 }
 
 func (s *requestLoggingServer) OpenLogin(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.OpenLoginRequest],
-) (*connect.Response[agentreplv1.OpenLoginResponse], error) {
+	req *connect.Request[zettelv1.OpenLoginRequest],
+) (*connect.Response[zettelv1.OpenLoginResponse], error) {
 	return serveUnary(s, ctx, "OpenLogin", req, s.server.OpenLogin)
 }
 
 func (s *requestLoggingServer) WatchLoginTerminal(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchLoginTerminalRequest],
-	stream *connect.ServerStream[agentreplv1.LoginTerminalOutput],
+	req *connect.Request[zettelv1.WatchLoginTerminalRequest],
+	stream *connect.ServerStream[zettelv1.LoginTerminalOutput],
 ) error {
 	return serveStream(s, ctx, "WatchLoginTerminal", req, stream, s.server.WatchLoginTerminal)
 }
 
 func (s *requestLoggingServer) SendLoginInput(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SendLoginInputRequest],
-) (*connect.Response[agentreplv1.SendLoginInputResponse], error) {
+	req *connect.Request[zettelv1.SendLoginInputRequest],
+) (*connect.Response[zettelv1.SendLoginInputResponse], error) {
 	return serveUnary(s, ctx, "SendLoginInput", req, s.server.SendLoginInput)
 }
 
 func (s *requestLoggingServer) CloseLogin(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.CloseLoginRequest],
-) (*connect.Response[agentreplv1.CloseLoginResponse], error) {
+	req *connect.Request[zettelv1.CloseLoginRequest],
+) (*connect.Response[zettelv1.CloseLoginResponse], error) {
 	return serveUnary(s, ctx, "CloseLogin", req, s.server.CloseLogin)
 }
 
 func (s *requestLoggingServer) OpenExternal(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.OpenExternalRequest],
-) (*connect.Response[agentreplv1.OpenExternalResponse], error) {
+	req *connect.Request[zettelv1.OpenExternalRequest],
+) (*connect.Response[zettelv1.OpenExternalResponse], error) {
 	return serveUnary(s, ctx, "OpenExternal", req, s.server.OpenExternal)
 }
 
 func (s *requestLoggingServer) InspectChessBoardSquare(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.InspectChessBoardSquareRequest],
-) (*connect.Response[agentreplv1.InspectChessBoardSquareResponse], error) {
+	req *connect.Request[zettelv1.InspectChessBoardSquareRequest],
+) (*connect.Response[zettelv1.InspectChessBoardSquareResponse], error) {
 	return serveUnary(s, ctx, "InspectChessBoardSquare", req, s.server.InspectChessBoardSquare)
 }
 
 func (s *requestLoggingServer) OpenInEditor(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.OpenInEditorRequest],
-) (*connect.Response[agentreplv1.OpenInEditorResponse], error) {
+	req *connect.Request[zettelv1.OpenInEditorRequest],
+) (*connect.Response[zettelv1.OpenInEditorResponse], error) {
 	return serveUnary(s, ctx, "OpenInEditor", req, s.server.OpenInEditor)
 }
 
 func (s *requestLoggingServer) AdoptWebWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AdoptWebWorkspaceRequest],
-) (*connect.Response[agentreplv1.AdoptWebWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.AdoptWebWorkspaceRequest],
+) (*connect.Response[zettelv1.AdoptWebWorkspaceResponse], error) {
 	return serveUnary(s, ctx, "AdoptWebWorkspace", req, s.server.AdoptWebWorkspace)
 }
 
 func (s *requestLoggingServer) WatchPage(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchPageRequest],
-	stream *connect.ServerStream[agentreplv1.WatchPageResponse],
+	req *connect.Request[zettelv1.WatchPageRequest],
+	stream *connect.ServerStream[zettelv1.WatchPageResponse],
 ) error {
 	return serveStream(s, ctx, "WatchPage", req, stream, s.server.WatchPage)
 }
 
 func (s *requestLoggingServer) OpenTabs(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.OpenTabsRequest],
-	stream *connect.ServerStream[agentreplv1.OpenTabsResponse],
+	req *connect.Request[zettelv1.OpenTabsRequest],
+	stream *connect.ServerStream[zettelv1.OpenTabsResponse],
 ) error {
 	return serveStream(s, ctx, "OpenTabs", req, stream, s.server.OpenTabs)
 }
 
 func (s *requestLoggingServer) ReportPageDrawn(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReportPageDrawnRequest],
-) (*connect.Response[agentreplv1.ReportPageDrawnResponse], error) {
+	req *connect.Request[zettelv1.ReportPageDrawnRequest],
+) (*connect.Response[zettelv1.ReportPageDrawnResponse], error) {
 	return serveUnary(s, ctx, "ReportPageDrawn", req, s.server.ReportPageDrawn)
 }
 
 func (s *requestLoggingServer) SubscribePage(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SubscribePageRequest],
-) (*connect.Response[agentreplv1.SubscribePageResponse], error) {
+	req *connect.Request[zettelv1.SubscribePageRequest],
+) (*connect.Response[zettelv1.SubscribePageResponse], error) {
 	return serveUnary(s, ctx, "SubscribePage", req, s.server.SubscribePage)
 }
 
 func (s *requestLoggingServer) UnsubscribePage(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UnsubscribePageRequest],
-) (*connect.Response[agentreplv1.UnsubscribePageResponse], error) {
+	req *connect.Request[zettelv1.UnsubscribePageRequest],
+) (*connect.Response[zettelv1.UnsubscribePageResponse], error) {
 	return serveUnary(s, ctx, "UnsubscribePage", req, s.server.UnsubscribePage)
 }
 
 func (s *requestLoggingServer) ListWorkspaceTranscripts(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ListWorkspaceTranscriptsRequest],
-) (*connect.Response[agentreplv1.ListWorkspaceTranscriptsResponse], error) {
+	req *connect.Request[zettelv1.ListWorkspaceTranscriptsRequest],
+) (*connect.Response[zettelv1.ListWorkspaceTranscriptsResponse], error) {
 	return serveUnary(s, ctx, "ListWorkspaceTranscripts", req, s.server.ListWorkspaceTranscripts)
 }
 
 func (s *requestLoggingServer) BindWorkspaceSession(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.BindWorkspaceSessionRequest],
-) (*connect.Response[agentreplv1.BindWorkspaceSessionResponse], error) {
+	req *connect.Request[zettelv1.BindWorkspaceSessionRequest],
+) (*connect.Response[zettelv1.BindWorkspaceSessionResponse], error) {
 	return serveUnary(s, ctx, "BindWorkspaceSession", req, s.server.BindWorkspaceSession)
 }
 
 func (s *requestLoggingServer) DismissNewsDigest(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.DismissNewsDigestRequest],
-) (*connect.Response[agentreplv1.DismissNewsDigestResponse], error) {
+	req *connect.Request[zettelv1.DismissNewsDigestRequest],
+) (*connect.Response[zettelv1.DismissNewsDigestResponse], error) {
 	return serveUnary(s, ctx, "DismissNewsDigest", req, s.server.DismissNewsDigest)
 }
 
 func (s *requestLoggingServer) RefreshNewsDigest(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RefreshNewsDigestRequest],
-) (*connect.Response[agentreplv1.RefreshNewsDigestResponse], error) {
+	req *connect.Request[zettelv1.RefreshNewsDigestRequest],
+) (*connect.Response[zettelv1.RefreshNewsDigestResponse], error) {
 	return serveUnary(s, ctx, "RefreshNewsDigest", req, s.server.RefreshNewsDigest)
 }
 
 func (s *requestLoggingServer) ListSlackChannels(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ListSlackChannelsRequest],
-) (*connect.Response[agentreplv1.ListSlackChannelsResponse], error) {
+	req *connect.Request[zettelv1.ListSlackChannelsRequest],
+) (*connect.Response[zettelv1.ListSlackChannelsResponse], error) {
 	return serveUnary(s, ctx, "ListSlackChannels", req, s.server.ListSlackChannels)
 }
 
 func (s *requestLoggingServer) ReportComposerSelection(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReportComposerSelectionRequest],
-) (*connect.Response[agentreplv1.ReportComposerSelectionResponse], error) {
+	req *connect.Request[zettelv1.ReportComposerSelectionRequest],
+) (*connect.Response[zettelv1.ReportComposerSelectionResponse], error) {
 	return serveUnary(s, ctx, "ReportComposerSelection", req, s.server.ReportComposerSelection)
 }
 
 func (s *requestLoggingServer) ListSlashCommands(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ListSlashCommandsRequest],
-) (*connect.Response[agentreplv1.ListSlashCommandsResponse], error) {
+	req *connect.Request[zettelv1.ListSlashCommandsRequest],
+) (*connect.Response[zettelv1.ListSlashCommandsResponse], error) {
 	return serveUnary(s, ctx, "ListSlashCommands", req, s.server.ListSlashCommands)
 }
 
 func (s *requestLoggingServer) AnswerEditorEvaluation(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AnswerEditorEvaluationRequest],
-) (*connect.Response[agentreplv1.AnswerEditorEvaluationResponse], error) {
+	req *connect.Request[zettelv1.AnswerEditorEvaluationRequest],
+) (*connect.Response[zettelv1.AnswerEditorEvaluationResponse], error) {
 	return serveUnary(s, ctx, "AnswerEditorEvaluation", req, s.server.AnswerEditorEvaluation)
 }
 
 func (s *requestLoggingServer) CompactWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.CompactWorkspaceRequest],
-) (*connect.Response[agentreplv1.CompactWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.CompactWorkspaceRequest],
+) (*connect.Response[zettelv1.CompactWorkspaceResponse], error) {
 	return serveUnary(s, ctx, "CompactWorkspace", req, s.server.CompactWorkspace)
 }
 
 func (s *requestLoggingServer) SetWorkspaceModel(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetWorkspaceModelRequest],
-) (*connect.Response[agentreplv1.SetWorkspaceModelResponse], error) {
+	req *connect.Request[zettelv1.SetWorkspaceModelRequest],
+) (*connect.Response[zettelv1.SetWorkspaceModelResponse], error) {
 	return serveUnary(s, ctx, "SetWorkspaceModel", req, s.server.SetWorkspaceModel)
 }
 
 func (s *requestLoggingServer) RunTests(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RunTestsRequest],
-	stream *connect.ServerStream[agentreplv1.RunTestsResponse],
+	req *connect.Request[zettelv1.RunTestsRequest],
+	stream *connect.ServerStream[zettelv1.RunTestsResponse],
 ) error {
 	return serveStream(s, ctx, "RunTests", req, stream, s.server.RunTests)
 }
 
 func (s *requestLoggingServer) RunRedundancy(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RunRedundancyRequest],
-	stream *connect.ServerStream[agentreplv1.RunRedundancyResponse],
+	req *connect.Request[zettelv1.RunRedundancyRequest],
+	stream *connect.ServerStream[zettelv1.RunRedundancyResponse],
 ) error {
 	return serveStream(s, ctx, "RunRedundancy", req, stream, s.server.RunRedundancy)
 }
 
 func (s *requestLoggingServer) EvaluateInEditor(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.EvaluateInEditorRequest],
-) (*connect.Response[agentreplv1.EvaluateInEditorResponse], error) {
+	req *connect.Request[zettelv1.EvaluateInEditorRequest],
+) (*connect.Response[zettelv1.EvaluateInEditorResponse], error) {
 	return serveUnary(s, ctx, "EvaluateInEditor", req, s.server.EvaluateInEditor)
 }
 
 func (s *requestLoggingServer) GetMergeQueueStatus(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.GetMergeQueueStatusRequest],
-) (*connect.Response[agentreplv1.GetMergeQueueStatusResponse], error) {
+	req *connect.Request[zettelv1.GetMergeQueueStatusRequest],
+) (*connect.Response[zettelv1.GetMergeQueueStatusResponse], error) {
 	return serveUnary(s, ctx, "GetMergeQueueStatus", req, s.server.GetMergeQueueStatus)
 }
 
 func (s *requestLoggingServer) GetMergeQueueSummary(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.GetMergeQueueSummaryRequest],
-) (*connect.Response[agentreplv1.GetMergeQueueSummaryResponse], error) {
+	req *connect.Request[zettelv1.GetMergeQueueSummaryRequest],
+) (*connect.Response[zettelv1.GetMergeQueueSummaryResponse], error) {
 	return serveUnary(s, ctx, "GetMergeQueueSummary", req, s.server.GetMergeQueueSummary)
 }
 
 func (s *requestLoggingServer) ListMergeLandings(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ListMergeLandingsRequest],
-) (*connect.Response[agentreplv1.ListMergeLandingsResponse], error) {
+	req *connect.Request[zettelv1.ListMergeLandingsRequest],
+) (*connect.Response[zettelv1.ListMergeLandingsResponse], error) {
 	return serveUnary(s, ctx, "ListMergeLandings", req, s.server.ListMergeLandings)
 }
 
 func (s *requestLoggingServer) RecordDirectLanding(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RecordDirectLandingRequest],
-) (*connect.Response[agentreplv1.RecordDirectLandingResponse], error) {
+	req *connect.Request[zettelv1.RecordDirectLandingRequest],
+) (*connect.Response[zettelv1.RecordDirectLandingResponse], error) {
 	return serveUnary(s, ctx, "RecordDirectLanding", req, s.server.RecordDirectLanding)
 }
 
 func (s *requestLoggingServer) FindWorkspaces(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.FindWorkspacesRequest],
-) (*connect.Response[agentreplv1.FindWorkspacesResponse], error) {
+	req *connect.Request[zettelv1.FindWorkspacesRequest],
+) (*connect.Response[zettelv1.FindWorkspacesResponse], error) {
 	return serveUnary(s, ctx, "FindWorkspaces", req, s.server.FindWorkspaces)
 }
 
 func (s *requestLoggingServer) ListMergedWorkspaces(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ListMergedWorkspacesRequest],
-) (*connect.Response[agentreplv1.ListMergedWorkspacesResponse], error) {
+	req *connect.Request[zettelv1.ListMergedWorkspacesRequest],
+) (*connect.Response[zettelv1.ListMergedWorkspacesResponse], error) {
 	return serveUnary(s, ctx, "ListMergedWorkspaces", req, s.server.ListMergedWorkspaces)
 }
 
 func (s *requestLoggingServer) LocateWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.LocateWorkspaceRequest],
-) (*connect.Response[agentreplv1.LocateWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.LocateWorkspaceRequest],
+) (*connect.Response[zettelv1.LocateWorkspaceResponse], error) {
 	return serveUnary(s, ctx, "LocateWorkspace", req, s.server.LocateWorkspace)
 }
 
 func (s *requestLoggingServer) GetWorkspaceStatus(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.GetWorkspaceStatusRequest],
-) (*connect.Response[agentreplv1.GetWorkspaceStatusResponse], error) {
+	req *connect.Request[zettelv1.GetWorkspaceStatusRequest],
+) (*connect.Response[zettelv1.GetWorkspaceStatusResponse], error) {
 	return serveUnary(s, ctx, "GetWorkspaceStatus", req, s.server.GetWorkspaceStatus)
 }
 
 func (s *requestLoggingServer) SubscribeMergeQueue(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SubscribeMergeQueueRequest],
-) (*connect.Response[agentreplv1.SubscribeMergeQueueResponse], error) {
+	req *connect.Request[zettelv1.SubscribeMergeQueueRequest],
+) (*connect.Response[zettelv1.SubscribeMergeQueueResponse], error) {
 	return serveUnary(s, ctx, "SubscribeMergeQueue", req, s.server.SubscribeMergeQueue)
 }
 
 func (s *requestLoggingServer) GatherWorkspaces(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.GatherWorkspacesRequest],
-) (*connect.Response[agentreplv1.GatherWorkspacesResponse], error) {
+	req *connect.Request[zettelv1.GatherWorkspacesRequest],
+) (*connect.Response[zettelv1.GatherWorkspacesResponse], error) {
 	return serveUnary(s, ctx, "GatherWorkspaces", req, s.server.GatherWorkspaces)
 }
 
 func (s *requestLoggingServer) GetGatherStatus(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.GetGatherStatusRequest],
-) (*connect.Response[agentreplv1.GetGatherStatusResponse], error) {
+	req *connect.Request[zettelv1.GetGatherStatusRequest],
+) (*connect.Response[zettelv1.GetGatherStatusResponse], error) {
 	return serveUnary(s, ctx, "GetGatherStatus", req, s.server.GetGatherStatus)
 }
 
 func (s *requestLoggingServer) SubscribeWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SubscribeWorkspaceRequest],
-) (*connect.Response[agentreplv1.SubscribeWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.SubscribeWorkspaceRequest],
+) (*connect.Response[zettelv1.SubscribeWorkspaceResponse], error) {
 	return serveUnary(s, ctx, "SubscribeWorkspace", req, s.server.SubscribeWorkspace)
 }
 
 func (s *requestLoggingServer) UnsubscribeMergeQueue(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UnsubscribeMergeQueueRequest],
-) (*connect.Response[agentreplv1.UnsubscribeMergeQueueResponse], error) {
+	req *connect.Request[zettelv1.UnsubscribeMergeQueueRequest],
+) (*connect.Response[zettelv1.UnsubscribeMergeQueueResponse], error) {
 	return serveUnary(s, ctx, "UnsubscribeMergeQueue", req, s.server.UnsubscribeMergeQueue)
 }
 
 func (s *requestLoggingServer) RequeueMerge(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RequeueMergeRequest],
-) (*connect.Response[agentreplv1.RequeueMergeResponse], error) {
+	req *connect.Request[zettelv1.RequeueMergeRequest],
+) (*connect.Response[zettelv1.RequeueMergeResponse], error) {
 	return serveUnary(s, ctx, "RequeueMerge", req, s.server.RequeueMerge)
 }
 
 func (s *requestLoggingServer) DiscardMerge(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.DiscardMergeRequest],
-) (*connect.Response[agentreplv1.DiscardMergeResponse], error) {
+	req *connect.Request[zettelv1.DiscardMergeRequest],
+) (*connect.Response[zettelv1.DiscardMergeResponse], error) {
 	return serveUnary(s, ctx, "DiscardMerge", req, s.server.DiscardMerge)
 }
 
 func (s *requestLoggingServer) UnsubscribeWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UnsubscribeWorkspaceRequest],
-) (*connect.Response[agentreplv1.UnsubscribeWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.UnsubscribeWorkspaceRequest],
+) (*connect.Response[zettelv1.UnsubscribeWorkspaceResponse], error) {
 	return serveUnary(s, ctx, "UnsubscribeWorkspace", req, s.server.UnsubscribeWorkspace)
 }
 
 func (s *requestLoggingServer) UpdateDeployHold(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateDeployHoldRequest],
-) (*connect.Response[agentreplv1.UpdateDeployHoldResponse], error) {
+	req *connect.Request[zettelv1.UpdateDeployHoldRequest],
+) (*connect.Response[zettelv1.UpdateDeployHoldResponse], error) {
 	return serveUnary(s, ctx, "UpdateDeployHold", req, s.server.UpdateDeployHold)
 }
 
 func (s *requestLoggingServer) UpdateProductionPause(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateProductionPauseRequest],
-) (*connect.Response[agentreplv1.UpdateProductionPauseResponse], error) {
+	req *connect.Request[zettelv1.UpdateProductionPauseRequest],
+) (*connect.Response[zettelv1.UpdateProductionPauseResponse], error) {
 	return serveUnary(s, ctx, "UpdateProductionPause", req, s.server.UpdateProductionPause)
 }
 
 func (s *requestLoggingServer) RunProductionCheck(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RunProductionCheckRequest],
-) (*connect.Response[agentreplv1.RunProductionCheckResponse], error) {
+	req *connect.Request[zettelv1.RunProductionCheckRequest],
+) (*connect.Response[zettelv1.RunProductionCheckResponse], error) {
 	return serveUnary(s, ctx, "RunProductionCheck", req, s.server.RunProductionCheck)
 }
 
 func (s *requestLoggingServer) ReapWorktrees(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReapWorktreesRequest],
-) (*connect.Response[agentreplv1.ReapWorktreesResponse], error) {
+	req *connect.Request[zettelv1.ReapWorktreesRequest],
+) (*connect.Response[zettelv1.ReapWorktreesResponse], error) {
 	return serveUnary(s, ctx, "ReapWorktrees", req, s.server.ReapWorktrees)
 }
 
 func (s *requestLoggingServer) PruneStorage(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.PruneStorageRequest],
-) (*connect.Response[agentreplv1.PruneStorageResponse], error) {
+	req *connect.Request[zettelv1.PruneStorageRequest],
+) (*connect.Response[zettelv1.PruneStorageResponse], error) {
 	return serveUnary(s, ctx, "PruneStorage", req, s.server.PruneStorage)
 }
 
 func (s *requestLoggingServer) RollOutLanding(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RollOutLandingRequest],
-) (*connect.Response[agentreplv1.RollOutLandingResponse], error) {
+	req *connect.Request[zettelv1.RollOutLandingRequest],
+) (*connect.Response[zettelv1.RollOutLandingResponse], error) {
 	return serveUnary(s, ctx, "RollOutLanding", req, s.server.RollOutLanding)
 }
 
 func (s *requestLoggingServer) SetWorkspaceOneShot(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetWorkspaceOneShotRequest],
-) (*connect.Response[agentreplv1.SetWorkspaceOneShotResponse], error) {
+	req *connect.Request[zettelv1.SetWorkspaceOneShotRequest],
+) (*connect.Response[zettelv1.SetWorkspaceOneShotResponse], error) {
 	return serveUnary(s, ctx, "SetWorkspaceOneShot", req, s.server.SetWorkspaceOneShot)
 }
 
 func (s *requestLoggingServer) SetWorkspaceCorrespondence(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetWorkspaceCorrespondenceRequest],
-) (*connect.Response[agentreplv1.SetWorkspaceCorrespondenceResponse], error) {
+	req *connect.Request[zettelv1.SetWorkspaceCorrespondenceRequest],
+) (*connect.Response[zettelv1.SetWorkspaceCorrespondenceResponse], error) {
 	return serveUnary(s, ctx, "SetWorkspaceCorrespondence", req, s.server.SetWorkspaceCorrespondence)
 }
 
 func (s *requestLoggingServer) OpenFeedImage(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.OpenFeedImageRequest],
-) (*connect.Response[agentreplv1.OpenFeedImageResponse], error) {
+	req *connect.Request[zettelv1.OpenFeedImageRequest],
+) (*connect.Response[zettelv1.OpenFeedImageResponse], error) {
 	return serveUnary(s, ctx, "OpenFeedImage", req, s.server.OpenFeedImage)
 }
 
 func (s *requestLoggingServer) CloseFeedImage(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.CloseFeedImageRequest],
-) (*connect.Response[agentreplv1.CloseFeedImageResponse], error) {
+	req *connect.Request[zettelv1.CloseFeedImageRequest],
+) (*connect.Response[zettelv1.CloseFeedImageResponse], error) {
 	return serveUnary(s, ctx, "CloseFeedImage", req, s.server.CloseFeedImage)
 }
 
 func (s *requestLoggingServer) CreateThread(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.CreateThreadRequest],
-) (*connect.Response[agentreplv1.CreateThreadResponse], error) {
+	req *connect.Request[zettelv1.CreateThreadRequest],
+) (*connect.Response[zettelv1.CreateThreadResponse], error) {
 	return serveUnary(s, ctx, "CreateThread", req, s.server.CreateThread)
 }
 
 func (s *requestLoggingServer) RequestAddRepository(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RequestAddRepositoryRequest],
-) (*connect.Response[agentreplv1.RequestAddRepositoryResponse], error) {
+	req *connect.Request[zettelv1.RequestAddRepositoryRequest],
+) (*connect.Response[zettelv1.RequestAddRepositoryResponse], error) {
 	return serveUnary(s, ctx, "RequestAddRepository", req, s.server.RequestAddRepository)
 }
 
 func (s *requestLoggingServer) RequestNewThread(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RequestNewThreadRequest],
-) (*connect.Response[agentreplv1.RequestNewThreadResponse], error) {
+	req *connect.Request[zettelv1.RequestNewThreadRequest],
+) (*connect.Response[zettelv1.RequestNewThreadResponse], error) {
 	return serveUnary(s, ctx, "RequestNewThread", req, s.server.RequestNewThread)
 }
 
 func (s *requestLoggingServer) WatchChat(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchChatRequest],
-	stream *connect.ServerStream[agentreplv1.WatchChatResponse],
+	req *connect.Request[zettelv1.WatchChatRequest],
+	stream *connect.ServerStream[zettelv1.WatchChatResponse],
 ) error {
 	return serveStream(s, ctx, "WatchChat", req, stream, s.server.WatchChat)
 }
 
 func (s *requestLoggingServer) SwitchChatSibling(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SwitchChatSiblingRequest],
-) (*connect.Response[agentreplv1.SwitchChatSiblingResponse], error) {
+	req *connect.Request[zettelv1.SwitchChatSiblingRequest],
+) (*connect.Response[zettelv1.SwitchChatSiblingResponse], error) {
 	return serveUnary(s, ctx, "SwitchChatSibling", req, s.server.SwitchChatSibling)
 }
 
 func (s *requestLoggingServer) ShowChatNode(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ShowChatNodeRequest],
-) (*connect.Response[agentreplv1.ShowChatNodeResponse], error) {
+	req *connect.Request[zettelv1.ShowChatNodeRequest],
+) (*connect.Response[zettelv1.ShowChatNodeResponse], error) {
 	return serveUnary(s, ctx, "ShowChatNode", req, s.server.ShowChatNode)
 }
 
 func (s *requestLoggingServer) ReportChatSightings(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReportChatSightingsRequest],
-) (*connect.Response[agentreplv1.ReportChatSightingsResponse], error) {
+	req *connect.Request[zettelv1.ReportChatSightingsRequest],
+) (*connect.Response[zettelv1.ReportChatSightingsResponse], error) {
 	return serveUnary(s, ctx, "ReportChatSightings", req, s.server.ReportChatSightings)
 }
 
 func (s *requestLoggingServer) SearchChats(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SearchChatsRequest],
-) (*connect.Response[agentreplv1.SearchChatsResponse], error) {
+	req *connect.Request[zettelv1.SearchChatsRequest],
+) (*connect.Response[zettelv1.SearchChatsResponse], error) {
 	return serveUnary(s, ctx, "SearchChats", req, s.server.SearchChats)
 }
 
 func (s *requestLoggingServer) SelectChatText(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SelectChatTextRequest],
-) (*connect.Response[agentreplv1.SelectChatTextResponse], error) {
+	req *connect.Request[zettelv1.SelectChatTextRequest],
+) (*connect.Response[zettelv1.SelectChatTextResponse], error) {
 	return serveUnary(s, ctx, "SelectChatText", req, s.server.SelectChatText)
 }
 
 func (s *requestLoggingServer) ShowSidebarApp(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ShowSidebarAppRequest],
-) (*connect.Response[agentreplv1.ShowSidebarAppResponse], error) {
+	req *connect.Request[zettelv1.ShowSidebarAppRequest],
+) (*connect.Response[zettelv1.ShowSidebarAppResponse], error) {
 	return serveUnary(s, ctx, "ShowSidebarApp", req, s.server.ShowSidebarApp)
 }
 
 func (s *requestLoggingServer) SubscribePullRequest(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SubscribePullRequestRequest],
-) (*connect.Response[agentreplv1.SubscribePullRequestResponse], error) {
+	req *connect.Request[zettelv1.SubscribePullRequestRequest],
+) (*connect.Response[zettelv1.SubscribePullRequestResponse], error) {
 	return serveUnary(s, ctx, "SubscribePullRequest", req, s.server.SubscribePullRequest)
 }
 
 func (s *requestLoggingServer) UnsubscribePullRequest(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UnsubscribePullRequestRequest],
-) (*connect.Response[agentreplv1.UnsubscribePullRequestResponse], error) {
+	req *connect.Request[zettelv1.UnsubscribePullRequestRequest],
+) (*connect.Response[zettelv1.UnsubscribePullRequestResponse], error) {
 	return serveUnary(s, ctx, "UnsubscribePullRequest", req, s.server.UnsubscribePullRequest)
 }
 
 func (s *requestLoggingServer) ListPullRequestSubscriptions(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ListPullRequestSubscriptionsRequest],
-) (*connect.Response[agentreplv1.ListPullRequestSubscriptionsResponse], error) {
+	req *connect.Request[zettelv1.ListPullRequestSubscriptionsRequest],
+) (*connect.Response[zettelv1.ListPullRequestSubscriptionsResponse], error) {
 	return serveUnary(s, ctx, "ListPullRequestSubscriptions", req, s.server.ListPullRequestSubscriptions)
 }
 
 func (s *requestLoggingServer) CommentOnPullRequest(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.CommentOnPullRequestRequest],
-) (*connect.Response[agentreplv1.CommentOnPullRequestResponse], error) {
+	req *connect.Request[zettelv1.CommentOnPullRequestRequest],
+) (*connect.Response[zettelv1.CommentOnPullRequestResponse], error) {
 	return serveUnary(s, ctx, "CommentOnPullRequest", req, s.server.CommentOnPullRequest)
 }
 
 func (s *requestLoggingServer) SubscribeGithubMergeQueue(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SubscribeGithubMergeQueueRequest],
-) (*connect.Response[agentreplv1.SubscribeGithubMergeQueueResponse], error) {
+	req *connect.Request[zettelv1.SubscribeGithubMergeQueueRequest],
+) (*connect.Response[zettelv1.SubscribeGithubMergeQueueResponse], error) {
 	return serveUnary(s, ctx, "SubscribeGithubMergeQueue", req, s.server.SubscribeGithubMergeQueue)
 }
 
 func (s *requestLoggingServer) UnsubscribeGithubMergeQueue(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UnsubscribeGithubMergeQueueRequest],
-) (*connect.Response[agentreplv1.UnsubscribeGithubMergeQueueResponse], error) {
+	req *connect.Request[zettelv1.UnsubscribeGithubMergeQueueRequest],
+) (*connect.Response[zettelv1.UnsubscribeGithubMergeQueueResponse], error) {
 	return serveUnary(s, ctx, "UnsubscribeGithubMergeQueue", req, s.server.UnsubscribeGithubMergeQueue)
 }
 
 func (s *requestLoggingServer) ListGithubMergeQueueSubscriptions(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ListGithubMergeQueueSubscriptionsRequest],
-) (*connect.Response[agentreplv1.ListGithubMergeQueueSubscriptionsResponse], error) {
+	req *connect.Request[zettelv1.ListGithubMergeQueueSubscriptionsRequest],
+) (*connect.Response[zettelv1.ListGithubMergeQueueSubscriptionsResponse], error) {
 	return serveUnary(s, ctx, "ListGithubMergeQueueSubscriptions", req, s.server.ListGithubMergeQueueSubscriptions)
 }
 
 func (s *requestLoggingServer) SubscribeGithubWorkflowRun(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SubscribeGithubWorkflowRunRequest],
-) (*connect.Response[agentreplv1.SubscribeGithubWorkflowRunResponse], error) {
+	req *connect.Request[zettelv1.SubscribeGithubWorkflowRunRequest],
+) (*connect.Response[zettelv1.SubscribeGithubWorkflowRunResponse], error) {
 	return serveUnary(s, ctx, "SubscribeGithubWorkflowRun", req, s.server.SubscribeGithubWorkflowRun)
 }
 
 func (s *requestLoggingServer) UnsubscribeGithubWorkflowRun(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UnsubscribeGithubWorkflowRunRequest],
-) (*connect.Response[agentreplv1.UnsubscribeGithubWorkflowRunResponse], error) {
+	req *connect.Request[zettelv1.UnsubscribeGithubWorkflowRunRequest],
+) (*connect.Response[zettelv1.UnsubscribeGithubWorkflowRunResponse], error) {
 	return serveUnary(s, ctx, "UnsubscribeGithubWorkflowRun", req, s.server.UnsubscribeGithubWorkflowRun)
 }
 
 func (s *requestLoggingServer) ListGithubWorkflowRunSubscriptions(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ListGithubWorkflowRunSubscriptionsRequest],
-) (*connect.Response[agentreplv1.ListGithubWorkflowRunSubscriptionsResponse], error) {
+	req *connect.Request[zettelv1.ListGithubWorkflowRunSubscriptionsRequest],
+) (*connect.Response[zettelv1.ListGithubWorkflowRunSubscriptionsResponse], error) {
 	return serveUnary(s, ctx, "ListGithubWorkflowRunSubscriptions", req, s.server.ListGithubWorkflowRunSubscriptions)
 }
 
 func (s *requestLoggingServer) SubscribeSlackThread(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SubscribeSlackThreadRequest],
-) (*connect.Response[agentreplv1.SubscribeSlackThreadResponse], error) {
+	req *connect.Request[zettelv1.SubscribeSlackThreadRequest],
+) (*connect.Response[zettelv1.SubscribeSlackThreadResponse], error) {
 	return serveUnary(s, ctx, "SubscribeSlackThread", req, s.server.SubscribeSlackThread)
 }
 
 func (s *requestLoggingServer) UnsubscribeSlackThread(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UnsubscribeSlackThreadRequest],
-) (*connect.Response[agentreplv1.UnsubscribeSlackThreadResponse], error) {
+	req *connect.Request[zettelv1.UnsubscribeSlackThreadRequest],
+) (*connect.Response[zettelv1.UnsubscribeSlackThreadResponse], error) {
 	return serveUnary(s, ctx, "UnsubscribeSlackThread", req, s.server.UnsubscribeSlackThread)
 }
 
 func (s *requestLoggingServer) SetSlackThreadMode(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetSlackThreadModeRequest],
-) (*connect.Response[agentreplv1.SetSlackThreadModeResponse], error) {
+	req *connect.Request[zettelv1.SetSlackThreadModeRequest],
+) (*connect.Response[zettelv1.SetSlackThreadModeResponse], error) {
 	return serveUnary(s, ctx, "SetSlackThreadMode", req, s.server.SetSlackThreadMode)
 }
 
 func (s *requestLoggingServer) ListSlackThreadSubscriptions(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ListSlackThreadSubscriptionsRequest],
-) (*connect.Response[agentreplv1.ListSlackThreadSubscriptionsResponse], error) {
+	req *connect.Request[zettelv1.ListSlackThreadSubscriptionsRequest],
+) (*connect.Response[zettelv1.ListSlackThreadSubscriptionsResponse], error) {
 	return serveUnary(s, ctx, "ListSlackThreadSubscriptions", req, s.server.ListSlackThreadSubscriptions)
 }
 
 func (s *requestLoggingServer) ReadSlackThread(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReadSlackThreadRequest],
-) (*connect.Response[agentreplv1.ReadSlackThreadResponse], error) {
+	req *connect.Request[zettelv1.ReadSlackThreadRequest],
+) (*connect.Response[zettelv1.ReadSlackThreadResponse], error) {
 	return serveUnary(s, ctx, "ReadSlackThread", req, s.server.ReadSlackThread)
 }
 
 func (s *requestLoggingServer) PostToSlackThread(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.PostToSlackThreadRequest],
-) (*connect.Response[agentreplv1.PostToSlackThreadResponse], error) {
+	req *connect.Request[zettelv1.PostToSlackThreadRequest],
+) (*connect.Response[zettelv1.PostToSlackThreadResponse], error) {
 	return serveUnary(s, ctx, "PostToSlackThread", req, s.server.PostToSlackThread)
 }
 
 func (s *requestLoggingServer) GetSlackStatus(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.GetSlackStatusRequest],
-) (*connect.Response[agentreplv1.GetSlackStatusResponse], error) {
+	req *connect.Request[zettelv1.GetSlackStatusRequest],
+) (*connect.Response[zettelv1.GetSlackStatusResponse], error) {
 	return serveUnary(s, ctx, "GetSlackStatus", req, s.server.GetSlackStatus)
 }
 
 func (s *requestLoggingServer) UpdateSlackReactionSettings(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateSlackReactionSettingsRequest],
-) (*connect.Response[agentreplv1.UpdateSlackReactionSettingsResponse], error) {
+	req *connect.Request[zettelv1.UpdateSlackReactionSettingsRequest],
+) (*connect.Response[zettelv1.UpdateSlackReactionSettingsResponse], error) {
 	return serveUnary(s, ctx, "UpdateSlackReactionSettings", req, s.server.UpdateSlackReactionSettings)
 }
 
 func (s *requestLoggingServer) NotifyWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.NotifyWorkspaceRequest],
-) (*connect.Response[agentreplv1.NotifyWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.NotifyWorkspaceRequest],
+) (*connect.Response[zettelv1.NotifyWorkspaceResponse], error) {
 	return serveUnary(s, ctx, "NotifyWorkspace", req, s.server.NotifyWorkspace)
 }

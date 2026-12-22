@@ -86,7 +86,7 @@ not "stop".
    retry countdown/restored, verdict split).
 4. **Green everywhere, exit codes checked**: daemon `make test`,
    `make integration`; shim typecheck/lint/`npm test`/`test:integration`
-   (AGENT_REPL_FORBID_VENDOR_CALLS=1); sidecar and store
+   (ZETTEL_FORBID_VENDOR_CALLS=1); sidecar and store
    `go test -race ./...` via `bin/background.sh`; webapp
    typecheck/lint/test/test:integration/test:webkit; proto `make validate`;
    the touched e2e scenarios (see RESUME for the command) plus any e2e the
@@ -94,11 +94,11 @@ not "stop".
 5. **Consolidation sweep** over `git diff master..HEAD`; extractions as their
    own behavior-preserving commits with tests (done so far: percent gradient,
    token heat, visibility-fake test helper).
-6. **Land through the merge queue** (`/agent-repl-merge-queue`,
-   `.claude/skills/agent-repl-merge-queue/SKILL.md`), NOT cherry-pick (owner,
+6. **Land through the merge queue** (`/zettel-merge-queue`,
+   `.claude/skills/zettel-merge-queue/SKILL.md`), NOT cherry-pick (owner,
    2026-09-30). On park/fail/refusal report and stop.
-7. **Bounce all systems**: `bin/build-frontend.sh` + restart agent-repld;
-   build shim-store and shim-claude-sidecar into `~/.cache/agent-repl/bin` +
+7. **Bounce all systems**: `bin/build-frontend.sh` + restart zettel;
+   build shim-store and shim-claude-sidecar into `~/.cache/zettel/bin` +
    `launchctl kickstart`; verify `bin/readiness-report.sh` and
    `scripts/agent-shim-doctor.sh`; hot-load `lisp/panels.el` into the main
    Emacs (never test-*.el).
@@ -138,8 +138,8 @@ C. **The merge bubble's test log link.** The test failure log's path rides
    statically in the proto on the merge queue feed entry. The Tests tab draws
    it as a link, in the same blue as links elsewhere in response bubbles.
    Clicking it opens the file in Emacs in a horizontal split on the right,
-   beside the agent-repl panels and not replacing them, the way other
-   agent-repl file views open. Proto additions to the existing workspace rpc
+   beside the Zettel panels and not replacing them, the way other
+   Zettel file views open. Proto additions to the existing workspace rpc
    are pre-approved. Check whether the right-side split already exists.
 
 ## Rulings and decisions, 2026-09-30 late evening

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 
 	"connectrpc.com/connect"
 	"golang.org/x/net/http2"
@@ -23,12 +23,12 @@ import (
 // generated handler, so the frame this harness sends is validated by the same
 // schema the real daemon validates it with.
 type stopDaemonServer struct {
-	agentreplv1connect.UnimplementedAgentReplHandler
-	answer *agentreplv1.UpdateShutdownScheduleResponse
-	seen   *agentreplv1.UpdateShutdownScheduleRequest
+	zettelv1connect.UnimplementedZettelHandler
+	answer *zettelv1.UpdateShutdownScheduleResponse
+	seen   *zettelv1.UpdateShutdownScheduleRequest
 }
 
-func (s *stopDaemonServer) UpdateShutdownSchedule(_ context.Context, req *connect.Request[agentreplv1.UpdateShutdownScheduleRequest]) (*connect.Response[agentreplv1.UpdateShutdownScheduleResponse], error) {
+func (s *stopDaemonServer) UpdateShutdownSchedule(_ context.Context, req *connect.Request[zettelv1.UpdateShutdownScheduleRequest]) (*connect.Response[zettelv1.UpdateShutdownScheduleResponse], error) {
 	s.seen = req.Msg
 	return connect.NewResponse(s.answer), nil
 }
@@ -36,10 +36,10 @@ func (s *stopDaemonServer) UpdateShutdownSchedule(_ context.Context, req *connec
 // startStopDaemonServer serves one door over h2c and writes its address into a
 // scratch state directory's daemon.addr, which is the only way the code under
 // test ever learns where to dial.
-func startStopDaemonServer(t *testing.T, answer *agentreplv1.UpdateShutdownScheduleResponse) (stateDir string, server *stopDaemonServer) {
+func startStopDaemonServer(t *testing.T, answer *zettelv1.UpdateShutdownScheduleResponse) (stateDir string, server *stopDaemonServer) {
 	t.Helper()
 	server = &stopDaemonServer{answer: answer}
-	path, handler := agentreplv1connect.NewAgentReplHandler(server)
+	path, handler := zettelv1connect.NewZettelHandler(server)
 	mux := http.NewServeMux()
 	mux.Handle(path, handler)
 	srv := httptest.NewServer(h2c.NewHandler(mux, &http2.Server{}))
@@ -109,8 +109,8 @@ func TestDaemonStopAddressRefusesAnAdvertisementNamingNoAddress(t *testing.T) {
 
 func TestStopDaemonOrderlyAcceptsTheSuccessArm(t *testing.T) {
 	// Arrange: a door that accepts the immediate shutdown.
-	stateDir, _ := startStopDaemonServer(t, &agentreplv1.UpdateShutdownScheduleResponse{
-		Result: &agentreplv1.UpdateShutdownScheduleResponse_Success{Success: &agentreplv1.UpdateShutdownScheduleSuccess{}},
+	stateDir, _ := startStopDaemonServer(t, &zettelv1.UpdateShutdownScheduleResponse{
+		Result: &zettelv1.UpdateShutdownScheduleResponse_Success{Success: &zettelv1.UpdateShutdownScheduleSuccess{}},
 	})
 
 	// Act.
@@ -124,8 +124,8 @@ func TestStopDaemonOrderlyAcceptsTheSuccessArm(t *testing.T) {
 
 func TestStopDaemonOrderlySendsTheImmediateArm(t *testing.T) {
 	// Arrange: a door that records what it was asked.
-	stateDir, server := startStopDaemonServer(t, &agentreplv1.UpdateShutdownScheduleResponse{
-		Result: &agentreplv1.UpdateShutdownScheduleResponse_Success{Success: &agentreplv1.UpdateShutdownScheduleSuccess{}},
+	stateDir, server := startStopDaemonServer(t, &zettelv1.UpdateShutdownScheduleResponse{
+		Result: &zettelv1.UpdateShutdownScheduleResponse_Success{Success: &zettelv1.UpdateShutdownScheduleSuccess{}},
 	})
 
 	// Act.
@@ -142,8 +142,8 @@ func TestStopDaemonOrderlySendsTheImmediateArm(t *testing.T) {
 
 func TestStopDaemonOrderlyNamesTheHarnessAsTheOperator(t *testing.T) {
 	// Arrange.
-	stateDir, server := startStopDaemonServer(t, &agentreplv1.UpdateShutdownScheduleResponse{
-		Result: &agentreplv1.UpdateShutdownScheduleResponse_Success{Success: &agentreplv1.UpdateShutdownScheduleSuccess{}},
+	stateDir, server := startStopDaemonServer(t, &zettelv1.UpdateShutdownScheduleResponse{
+		Result: &zettelv1.UpdateShutdownScheduleResponse_Success{Success: &zettelv1.UpdateShutdownScheduleSuccess{}},
 	})
 
 	// Act.
@@ -160,8 +160,8 @@ func TestStopDaemonOrderlyNamesTheHarnessAsTheOperator(t *testing.T) {
 
 func TestStopDaemonOrderlyReportsARefusal(t *testing.T) {
 	// Arrange: a door that refuses.
-	stateDir, _ := startStopDaemonServer(t, &agentreplv1.UpdateShutdownScheduleResponse{
-		Result: &agentreplv1.UpdateShutdownScheduleResponse_Error{Error: &agentreplv1.UpdateShutdownScheduleError{}},
+	stateDir, _ := startStopDaemonServer(t, &zettelv1.UpdateShutdownScheduleResponse{
+		Result: &zettelv1.UpdateShutdownScheduleResponse_Error{Error: &zettelv1.UpdateShutdownScheduleError{}},
 	})
 
 	// Act.
@@ -178,7 +178,7 @@ func TestStopDaemonOrderlyReportsARefusal(t *testing.T) {
 
 func TestStopDaemonOrderlyReportsAnUnreadableArm(t *testing.T) {
 	// Arrange: an answer with no arm set at all.
-	stateDir, _ := startStopDaemonServer(t, &agentreplv1.UpdateShutdownScheduleResponse{})
+	stateDir, _ := startStopDaemonServer(t, &zettelv1.UpdateShutdownScheduleResponse{})
 
 	// Act.
 	err := StopDaemonOrderly(context.Background(), stateDir, func(string) {})

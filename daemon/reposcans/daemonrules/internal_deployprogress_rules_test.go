@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"agent-repld/internal/deployprogress"
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/internal/deployprogress"
+	"zettel/reposcans/internal/sourcescan"
 )
 
 // internalDeployprogressDir is the package these rules hold, under the daemon

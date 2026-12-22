@@ -11,14 +11,14 @@
 package integration
 
 import (
-	"agentrepl/shim-store/internal/testclose"
 	"context"
 	"fmt"
 	"strings"
 	"testing"
+	"zettel/shim-store/internal/testclose"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // writeBashRun writes a run's start plus one tail write per window, keyed the

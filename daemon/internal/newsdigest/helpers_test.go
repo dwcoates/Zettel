@@ -9,14 +9,14 @@ import (
 	"testing"
 	"time"
 
-	newsdigestv1 "agentrepl/proto/newsdigest/v1"
+	newsdigestv1 "zettel/proto/newsdigest/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/clock/clocktest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/headless"
-	store "agent-repld/internal/newsdigeststore"
+	"zettel/internal/clock/clocktest"
+	"zettel/internal/dlog"
+	"zettel/internal/headless"
+	store "zettel/internal/newsdigeststore"
 )
 
 // repoPromptsDir is the checked-in prompts directory: the brief the
@@ -350,7 +350,7 @@ func encodedOverlay(t *testing.T, id string, fromMs int64) []byte {
 			Period: &newsdigestv1.DigestPeriod{FromMs: fromMs, ToMs: fromMs + 1},
 		},
 		Sections: []*newsdigestv1.DigestSection{{
-			Heading: &newsdigestv1.DigestSectionHeading{Text: "Affects the agent-repl backend"},
+			Heading: &newsdigestv1.DigestSectionHeading{Text: "Affects the zettel backend"},
 			Kind:    kinds[0].arm(),
 			Items: []*newsdigestv1.DigestItem{{
 				Title:   &newsdigestv1.DigestItemTitle{Text: "Earlier item"},

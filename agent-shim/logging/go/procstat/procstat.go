@@ -1,5 +1,5 @@
 // Package procstat parses the files of Linux's /proc process table that more
-// than one agent-repl program reads: the daemon's process groups and metrics,
+// than one Zettel program reads: the daemon's process groups and metrics,
 // its integration harness, and the test runner's process table all read
 // /proc/<pid>/stat and /proc/<pid>/cmdline through it, so the parenthesized
 // command name is split one way everywhere.

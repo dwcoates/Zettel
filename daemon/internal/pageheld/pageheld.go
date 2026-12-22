@@ -1,13 +1,13 @@
 // Package pageheld holds which workspaces' pages Emacs's web view holds now,
 // and why each was loaded. It is THE ONE SOURCE every count of loaded pages
-// reads (the agentrepl_pages_loaded gauge, the sidebar's version hover), so no
+// reads (the zettel_pages_loaded gauge, the sidebar's version hover), so no
 // two can disagree, and a workspace that is visible with its page unloaded is
 // never counted loaded.
 //
 // TWO PARTIES REPORT IT, AND THE PAGE VIEWS ARE THE TRUTH OF WHAT IS HELD.
 // Each workspace page is a web view of its own, in a web content process of
 // its own (2026-12-14). Emacs reports why each page was loaded, and the
-// process its view runs in (agentrepl.v1 ReportPageState); each page's
+// process its view runs in (zettel.v1 ReportPageState); each page's
 // document opens a WatchPage stream naming its workspace
 // (WatchPageRequest.workspace_page), which stands exactly as long as the
 // document does (ViewAttached, ViewGone). The two can differ: Emacs records a
@@ -20,7 +20,7 @@
 // BOTH PARTIES ARE KEYED BY THE EDITOR THAT HOLDS THE PAGE (Page). Several
 // editors can link to one daemon, each with web views of its own, and each
 // report and each page document names its editor
-// (agentrepl.v1.EditorInstance). So one editor's report can never set or
+// (zettel.v1.EditorInstance). So one editor's report can never set or
 // forget another editor's page: a second Emacs restating that it holds no
 // page of a workspace leaves the first Emacs's page of it standing
 // (2026-12-15 20:10:51, cause=view_only, when they were keyed by workspace
@@ -64,10 +64,10 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/clock"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/viewquiet"
+	"zettel/internal/clock"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/viewquiet"
 )
 
 // LoadReason is why a page was loaded: the moment Emacs's one load path took.
@@ -140,7 +140,7 @@ func ProcessOf(pid int) Process {
 var NoProcess = Process{}
 
 // Editor is the editor process a page report or a page document names
-// (agentrepl.v1.EditorInstance.value).
+// (zettel.v1.EditorInstance.value).
 type Editor string
 
 // UnnamedEditor is the editor of a client built before requests named their

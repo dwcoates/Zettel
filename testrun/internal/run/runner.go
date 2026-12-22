@@ -5,7 +5,6 @@
 package run
 
 import (
-	"agentrepl/testrun/internal/cores"
 	"bytes"
 	"context"
 	"fmt"
@@ -15,10 +14,11 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"zettel/testrun/internal/cores"
 
-	"agentrepl/testrun/internal/sched"
-	"agentrepl/testrun/internal/testtimes"
-	"agentrepl/testrun/testenv"
+	"zettel/testrun/internal/sched"
+	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/testenv"
 )
 
 // Spec is one unit and the process that runs it.

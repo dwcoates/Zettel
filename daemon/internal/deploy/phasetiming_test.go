@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/restarttiming"
+	"zettel/internal/restarttiming"
 )
 
 // phaseSeconds answers the seconds of the one observation of deploy phase p,

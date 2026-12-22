@@ -22,12 +22,12 @@
  *     all; without it a subagent is a black box between spawn and result.
  *   - `perTaskStopAffordance` is what keeps an interrupt to the turn alone;
  *     without it the CLI kills every background task on an interrupt.
- *   - `mcpServers` carries agent-repl's OWN MCP server (sdk/agent-repl-mcp.ts),
- *     whose tools agent-repl itself draws, and `allowedTools` pre-allows them:
+ *   - `mcpServers` carries Zettel's OWN MCP server (sdk/zettel-mcp.ts),
+ *     whose tools Zettel itself draws, and `allowedTools` pre-allows them:
  *     they change nothing on the machine, so a prompt would only stall the turn.
  *   - `hooks` makes the vendor's `ListAgents` and `SendMessage` say that
- *     agent-repl workspaces are reached through agent-repld, never through
- *     them (sdk/agent-repl-hooks.ts).
+ *     Zettel workspaces are reached through zettel, never through
+ *     them (sdk/zettel-hooks.ts).
  *   - `--replay-user-messages` (`extraArgs`, on a session's own query only)
  *     makes the CLI echo every user message it takes into a turn. It is what
  *     makes a Remote Control prompt typed on claude.ai visible at all: the CLI
@@ -48,9 +48,9 @@ import { MERGE_QUEUE_SKILL } from "../engine/profile.js";
 import { systemPromptOption } from "../metaprompt.js";
 import { importRealSDK } from "../vendor-guard.js";
 import { denyResult } from "../engine/deny-result.js";
-import { agentReplHooks } from "./agent-repl-hooks.js";
+import { zettelHooks } from "./zettel-hooks.js";
 import { heldChildSpawner, type HeldChildRequest } from "./held-child.js";
-import { AGENT_REPL_AUTO_ALLOWED_TOOLS, agentReplMcpServers } from "./agent-repl-mcp.js";
+import { ZETTEL_AUTO_ALLOWED_TOOLS, zettelMcpServers } from "./zettel-mcp.js";
 import type {
   CanUseToolLike,
   PermissionModeLike,
@@ -321,7 +321,7 @@ function defaultSpawn(options: SpawnOptions): SpawnedProcess {
  * Exported separately from {@link createRealQuery} because the factory itself
  * needs the live SDK and therefore cannot run in a unit test, while the options
  * are pure and carry every load-bearing decision above — so they are what the
- * suite asserts. `mcpServers` is agent-repl's own servers, built from the live
+ * suite asserts. `mcpServers` is Zettel's own servers, built from the live
  * SDK by the factory and passed in for the same reason.
  */
 export function realQueryOptions(spec: RealQuerySpec, mcpServers: Record<string, McpServerConfig>): Options {
@@ -355,7 +355,7 @@ export function realQueryOptions(spec: RealQuerySpec, mcpServers: Record<string,
     // making the account root authoritative rather than inherited by luck.
     //
     // THE VENDOR MAKES NO API RETRY OF ITS OWN (owner ruling, 2026-10-20):
-    // agent-repl owns the cadence (engine/vendor-error-retry.ts), so a failed
+    // Zettel owns the cadence (engine/vendor-error-retry.ts), so a failed
     // call ends the turn at once and the shim retries it where the footer can
     // count down to it and the user can ask for it now.
     //
@@ -422,7 +422,7 @@ export function bindingOptions(
  * Construct the one live query a session owns.
  *
  * Routes through {@link importRealSDK}, the single vendor chokepoint: under
- * AGENT_REPL_FORBID_VENDOR_CALLS this throws rather than reaching the vendor,
+ * ZETTEL_FORBID_VENDOR_CALLS this throws rather than reaching the vendor,
  * and the throw is the caller's to surface.
  */
 export async function createRealQuery(
@@ -441,7 +441,7 @@ export async function createRealQuery(
   );
   const sdk = await importRealSDK("createRealQuery");
   const tools = spec.profile.kind === "agent" ? spec.profile.tools : { chessBoard: false };
-  return asQueryLike(sdk.query({ prompt, options: realQueryOptions(spec, agentReplMcpServers(sdk, tools)) }));
+  return asQueryLike(sdk.query({ prompt, options: realQueryOptions(spec, zettelMcpServers(sdk, tools)) }));
 }
 
 /**
@@ -561,7 +561,7 @@ export function asQueryLike(query: object): QueryLike {
  * The options a session's profile decides.
  *
  * AN AGENT SESSION is the workspace agent: the vendor's coding preset with the
- * metaprompt appended, agent-repl's own tools pre-allowed, agent-repl's hooks on
+ * metaprompt appended, Zettel's own tools pre-allowed, Zettel's hooks on
  * the vendor's agent-to-agent tools, and every settings source (which
  * `denied.by_policy` gate emissions need).
  *
@@ -582,9 +582,9 @@ export function profileOptions(
         // standing notice must stay its last section (metaprompt.ts).
         systemPrompt: systemPromptOption(spec.workspaceName, spec.profile.standing, spec.profile.landing, spec.home),
         mcpServers,
-        allowedTools: [...AGENT_REPL_AUTO_ALLOWED_TOOLS],
+        allowedTools: [...ZETTEL_AUTO_ALLOWED_TOOLS],
         settingSources: ["user", "project", "local"],
-        hooks: agentReplHooks(),
+        hooks: zettelHooks(),
         ...(settings === undefined ? {} : { settings }),
       };
     }

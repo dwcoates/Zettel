@@ -8,15 +8,15 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/childproc"
-	"agent-repld/internal/ids"
+	"zettel/internal/childproc"
+	"zettel/internal/ids"
 )
 
 // EnvNotifierCmd overrides the banner program's binary. The platform's argv
 // is unchanged — only the program it is handed to — so a test points it at a
 // script that records the argv and answers a click or a dismissal, and an
 // operator can point it at a build of the program outside PATH.
-const EnvNotifierCmd = "AGENT_REPL_NOTIFIER_CMD"
+const EnvNotifierCmd = "ZETTEL_NOTIFIER_CMD"
 
 // ClickTimeout is how long a banner that is READ BACK stays clickable before
 // the program dismisses it itself: such a program (notify-send) blocks until a
@@ -158,7 +158,7 @@ func PlatformFor(goos string) (Platform, error) {
 }
 
 // bannerGroupPrefix opens every group a workspace's banners share.
-const bannerGroupPrefix = "agent-repl:"
+const bannerGroupPrefix = "zettel:"
 
 // bannerGroup is the group a workspace's banners share: a workspace's banner
 // replaces its previous one.
@@ -201,7 +201,7 @@ type programBackend struct {
 	runner   Runner
 }
 
-// NewBackend resolves the platform's banner program: $AGENT_REPL_NOTIFIER_CMD
+// NewBackend resolves the platform's banner program: $ZETTEL_NOTIFIER_CMD
 // when set (override), else the platform's program on PATH. An error names a
 // platform with no banner program or a program that is not installed.
 func NewBackend(platform Platform, override string, lookPath func(string) (string, error), runner Runner) (Backend, error) {
@@ -241,7 +241,7 @@ func (b *programBackend) Post(ctx context.Context, target Target, banner Banner,
 // EnvChimeCmd overrides the chime program's binary, exactly as EnvNotifierCmd
 // does the banner program's: the platform's argv is unchanged, so a test
 // points it at a recorder and no test ever plays a real sound.
-const EnvChimeCmd = "AGENT_REPL_CHIME_CMD"
+const EnvChimeCmd = "ZETTEL_CHIME_CMD"
 
 // chimeBound bounds one chime program's run. The sound is a second or so; a
 // run past this is a hung program.
@@ -285,7 +285,7 @@ type programChime struct {
 	runner   Runner
 }
 
-// NewChime resolves the platform's sound player: $AGENT_REPL_CHIME_CMD when
+// NewChime resolves the platform's sound player: $ZETTEL_CHIME_CMD when
 // set (override), else the platform's player on PATH.
 func NewChime(platform ChimePlatform, override string, lookPath func(string) (string, error), runner Runner) (Chime, error) {
 	bin, err := resolveProgram("chime", platform.Program, override, lookPath)

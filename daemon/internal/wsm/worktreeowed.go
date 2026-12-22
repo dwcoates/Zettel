@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
 )
 
 // A LEAD'S WORKTREE MAY BE OWED (stage 1 of the spaces plan,

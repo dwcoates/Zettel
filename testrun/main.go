@@ -1,4 +1,4 @@
-// Command testrun runs the agent-repl test suites spread across the host's
+// Command testrun runs the Zettel test suites spread across the host's
 // cores. bin/test-all.sh is its entry point; see that script and AGENTS.md.
 //
 //	testrun run --module DIR [--suites a,b] [--no-reuse] [--record --record-out PATH]
@@ -31,40 +31,40 @@ import (
 	"syscall"
 	"time"
 
-	testrunv1 "agentrepl/proto/testrun/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
-	"agentrepl/logging/hostcpu"
-	"agentrepl/logging/hostpower"
+	"zettel/logging/hostcpu"
+	"zettel/logging/hostpower"
 
-	"agentrepl/testrun/internal/cli"
-	"agentrepl/testrun/internal/command"
-	"agentrepl/testrun/internal/cores"
-	"agentrepl/testrun/internal/cover"
-	"agentrepl/testrun/internal/cputime"
-	"agentrepl/testrun/internal/events"
-	"agentrepl/testrun/internal/gitinfo"
-	"agentrepl/testrun/internal/gobuild"
-	"agentrepl/testrun/internal/gocache"
-	"agentrepl/testrun/internal/govet"
-	"agentrepl/testrun/internal/history"
-	"agentrepl/testrun/internal/life"
-	"agentrepl/testrun/internal/proctable"
-	"agentrepl/testrun/internal/protofile"
-	"agentrepl/testrun/internal/ramdisk"
-	"agentrepl/testrun/internal/redundancy"
-	"agentrepl/testrun/internal/redundancy/gomeasure"
-	"agentrepl/testrun/internal/redundancy/proc"
-	"agentrepl/testrun/internal/redundancy/request"
-	"agentrepl/testrun/internal/redundancy/vitestmeasure"
-	"agentrepl/testrun/internal/reuse"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/seats"
-	"agentrepl/testrun/internal/suites"
-	"agentrepl/testrun/internal/testtimes"
-	"agentrepl/testrun/internal/typecheck"
-	"agentrepl/testrun/reap"
-	"agentrepl/testrun/roster"
-	"agentrepl/testrun/seatwait"
+	"zettel/testrun/internal/cli"
+	"zettel/testrun/internal/command"
+	"zettel/testrun/internal/cores"
+	"zettel/testrun/internal/cover"
+	"zettel/testrun/internal/cputime"
+	"zettel/testrun/internal/events"
+	"zettel/testrun/internal/gitinfo"
+	"zettel/testrun/internal/gobuild"
+	"zettel/testrun/internal/gocache"
+	"zettel/testrun/internal/govet"
+	"zettel/testrun/internal/history"
+	"zettel/testrun/internal/life"
+	"zettel/testrun/internal/proctable"
+	"zettel/testrun/internal/protofile"
+	"zettel/testrun/internal/ramdisk"
+	"zettel/testrun/internal/redundancy"
+	"zettel/testrun/internal/redundancy/gomeasure"
+	"zettel/testrun/internal/redundancy/proc"
+	"zettel/testrun/internal/redundancy/request"
+	"zettel/testrun/internal/redundancy/vitestmeasure"
+	"zettel/testrun/internal/reuse"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/seats"
+	"zettel/testrun/internal/suites"
+	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/internal/typecheck"
+	"zettel/testrun/reap"
+	"zettel/testrun/roster"
+	"zettel/testrun/seatwait"
 )
 
 func main() {
@@ -374,7 +374,7 @@ func investigate(log *run.Log, m ramdisk.Manager, module string, trouble *ramdis
 	dispatch := os.Getenv(ramdisk.EnvDispatch)
 	if dispatch == "" {
 		// The INSTALLED front door, which runs the main checkout's build.
-		dispatch = filepath.Join(home, ".claude", "skills", "agent-repl-workspaces", "agent-repld")
+		dispatch = filepath.Join(home, ".claude", "skills", "zettel-workspaces", "zettel")
 	}
 	inv := ramdisk.Investigation{
 		Module:   module,
@@ -657,7 +657,7 @@ func redundancyCmd(log *run.Log, argv []string) int {
 		return 2
 	}
 	if argv[0] == "--request" {
-		// THE DAEMON'S FORM (agentrepl.v1.RunRedundancy): a request file,
+		// THE DAEMON'S FORM (zettel.v1.RunRedundancy): a request file,
 		// lowered onto the very flags a command line would carry.
 		dir, err := os.MkdirTemp("", "testrun-redundancy-request-")
 		if err != nil {

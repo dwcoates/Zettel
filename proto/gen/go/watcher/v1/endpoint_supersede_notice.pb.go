@@ -344,7 +344,7 @@ const file_watcher_v1_endpoint_supersede_notice_proto_rawDesc = "" +
 	"\n" +
 	"superseded\"\x18\n" +
 	"\x16SupersedeNoticeRetired\"\x1c\n" +
-	"\x1aSupersedeNoticeAlreadyToldB&Z$agentrepl/proto/watcher/v1;watcherv1b\x06proto3"
+	"\x1aSupersedeNoticeAlreadyToldB#Z!zettel/proto/watcher/v1;watcherv1b\x06proto3"
 
 var (
 	file_watcher_v1_endpoint_supersede_notice_proto_rawDescOnce sync.Once

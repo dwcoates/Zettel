@@ -5,9 +5,9 @@
 // reads the roster row (the tab bar, the SPC p p / SPC p P switcher).
 //
 // ONE MESSAGE FOR EVERY SURFACE. The prefix is resolved once in the daemon
-// (agent-repld internal/resolve/nameprefix), drawn by one helper per client
+// (zettel internal/resolve/nameprefix), drawn by one helper per client
 // (the webapp's src/name-prefix.ts, the editor's
-// `agent-repl-name-prefix-string' in lisp/status.el), and every surface that
+// `zettel-workspace-name-prefix-string' in lisp/status.el), and every surface that
 // draws a workspace's name draws its prefix through that helper. A new mark is
 // one new field here and one new branch in each of those helpers, never a
 // second per-surface message.
@@ -34,7 +34,7 @@ syntax = "proto3";
 
 package frontend.v1;
 
-option go_package = "agentrepl/proto/frontend/v1;frontendv1";
+option go_package = "zettel/proto/frontend/v1;frontendv1";
 
 // The marks drawn before a workspace's name, in field order (the file
 // comment holds the drawn order).
@@ -49,7 +49,7 @@ message WorkspaceNamePrefix {
 
 // The glyph an emoji-ack workspace's name wears: a mark of how the workspace
 // came to be. THE DAEMON DECIDES IT: a workspace the Slack emoji-ack reaction
-// system created (agentrepl.v1.WorkspaceOriginator.emoji_ack) wears a thumbs
+// system created (zettel.v1.WorkspaceOriginator.emoji_ack) wears a thumbs
 // up, and every other workspace none. A client draws the text verbatim at the
 // name's own size, and never derives a glyph of its own.
 message WorkspaceNameEmojiAck {
@@ -58,7 +58,7 @@ message WorkspaceNameEmojiAck {
 }
 
 // The priority icon. THE ARM IS THE LEVEL, highest first, mirroring
-// agentrepl.v1.WorkspacePriority. Each client draws the arm as the picture of
+// zettel.v1.WorkspacePriority. Each client draws the arm as the picture of
 // the same name (images/p05.png, images/p1.png, images/p2.png,
 // images/p3.png), the one set of pictures the webapp and Emacs share, at the
 // height of the name's own line.

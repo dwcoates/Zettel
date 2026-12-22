@@ -173,7 +173,7 @@ const file_store_v1_endpoint_watch_agent_session_proto_rawDesc = "" +
 	"\x19WatchAgentSessionResponse\x12+\n" +
 	"\x04line\x18\x01 \x01(\v2\x15.store.v1.StoreLineAtH\x00R\x04line\x121\n" +
 	"\aretired\x18\x02 \x01(\v2\x15.store.v1.StoreLineAtH\x00R\aretiredB\a\n" +
-	"\x05frameB\"Z agentrepl/proto/store/v1;storev1b\x06proto3"
+	"\x05frameB\x1fZ\x1dzettel/proto/store/v1;storev1b\x06proto3"
 
 var (
 	file_store_v1_endpoint_watch_agent_session_proto_rawDescOnce sync.Once

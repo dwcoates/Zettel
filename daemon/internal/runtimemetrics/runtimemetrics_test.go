@@ -1,16 +1,16 @@
 package runtimemetrics
 
 import (
-	"agent-repld/internal/powerlabels/powerlabelstest"
 	"io"
 	"net/http"
 	"os"
 	"strings"
 	"testing"
+	"zettel/internal/powerlabels/powerlabelstest"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 
-	"agentrepl/logging/metrics"
+	"zettel/logging/metrics"
 )
 
 func scrape(t *testing.T, s *Surface) string {
@@ -69,7 +69,7 @@ func TestOpenServesBuildInfoAndAdvertises(t *testing.T) {
 	if advertiseErr != nil {
 		t.Fatalf("Advertise: %v", advertiseErr)
 	}
-	if !strings.Contains(body, `agentrepl_build_info{build="`) || !strings.Contains(body, `program="daemon"`) {
+	if !strings.Contains(body, `zettel_build_info{build="`) || !strings.Contains(body, `program="daemon"`) {
 		t.Fatalf("scrape lacks the daemon's build info:\n%s", body)
 	}
 	raw, err := os.ReadFile(metrics.TargetPath(root, metrics.ProgramDaemon))

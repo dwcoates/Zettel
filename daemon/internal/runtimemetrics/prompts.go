@@ -1,7 +1,7 @@
 package runtimemetrics
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -9,7 +9,7 @@ import (
 // PromptsSubmittedName counts every submission the prompt queue took
 // (delivered or held), by its conversation.v1.PromptOrigin spelling. A
 // submission the queue refused is not counted.
-const PromptsSubmittedName = "agentrepl_prompts_submitted_total"
+const PromptsSubmittedName = "zettel_prompts_submitted_total"
 
 // promptTelemetry holds the prompt queue's submission counter. Every declared
 // origin's child is resolved once here, so a count on the submit path is one

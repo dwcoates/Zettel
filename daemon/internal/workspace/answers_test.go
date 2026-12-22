@@ -10,16 +10,16 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/topbar"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
+	"zettel/internal/ids"
+	"zettel/internal/promptqueue"
+	"zettel/internal/prompts"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/resolve/topbar"
 )
 
 // permissionAnswer composes one permission answer around a built decision.
@@ -515,7 +515,7 @@ func TestAnswerColdGateRefusesAnAnswerNamingNoChoice(t *testing.T) {
 	standingGate(f)
 
 	// Act.
-	err := f.verbs.AnswerColdGate(context.Background(), "w1", &agentreplv1.AnswerColdGateRequest{})
+	err := f.verbs.AnswerColdGate(context.Background(), "w1", &zettelv1.AnswerColdGateRequest{})
 
 	// Assert.
 	asRefusal(t, err, ArmUnservedRemediation)
@@ -912,23 +912,23 @@ func TestAnswerColdGateFilesNoFaultWhenTheDaemonStandsDown(t *testing.T) {
 // relayed phase is one more line, and the completion line is stated.
 
 // payAnswer is the gate's `pay and resume`.
-func payAnswer() *agentreplv1.AnswerColdGateRequest {
-	return &agentreplv1.AnswerColdGateRequest{
-		Choice: &agentreplv1.AnswerColdGateRequest_Pay{Pay: &agentreplv1.AnswerColdGatePay{}},
+func payAnswer() *zettelv1.AnswerColdGateRequest {
+	return &zettelv1.AnswerColdGateRequest{
+		Choice: &zettelv1.AnswerColdGateRequest_Pay{Pay: &zettelv1.AnswerColdGatePay{}},
 	}
 }
 
 // clearAnswer is the gate's `clear context`.
-func clearAnswer() *agentreplv1.AnswerColdGateRequest {
-	return &agentreplv1.AnswerColdGateRequest{
-		Choice: &agentreplv1.AnswerColdGateRequest_Clear{Clear: &agentreplv1.AnswerColdGateClear{}},
+func clearAnswer() *zettelv1.AnswerColdGateRequest {
+	return &zettelv1.AnswerColdGateRequest{
+		Choice: &zettelv1.AnswerColdGateRequest_Clear{Clear: &zettelv1.AnswerColdGateClear{}},
 	}
 }
 
 // compactAnswerOf is the gate's `compact first`, naming MODEL and SCOPE.
-func compactAnswerOf(model string, scope conversationv1.SessionCompactScope) *agentreplv1.AnswerColdGateRequest {
-	return &agentreplv1.AnswerColdGateRequest{
-		Choice: &agentreplv1.AnswerColdGateRequest_Compact{Compact: &agentreplv1.AnswerColdGateCompact{
+func compactAnswerOf(model string, scope conversationv1.SessionCompactScope) *zettelv1.AnswerColdGateRequest {
+	return &zettelv1.AnswerColdGateRequest{
+		Choice: &zettelv1.AnswerColdGateRequest_Compact{Compact: &zettelv1.AnswerColdGateCompact{
 			Model: &conversationv1.AgentModel{Name: model}, Scope: scope,
 		}},
 	}
@@ -936,7 +936,7 @@ func compactAnswerOf(model string, scope conversationv1.SessionCompactScope) *ag
 
 // compactAnswer is the gate's `compact first`, answered against the menu
 // standingGate serves.
-func compactAnswer() *agentreplv1.AnswerColdGateRequest {
+func compactAnswer() *zettelv1.AnswerColdGateRequest {
 	return compactAnswerOf("opus", conversationv1.SessionCompactScope_SESSION_COMPACT_SCOPE_ALL)
 }
 
@@ -1185,7 +1185,7 @@ func TestTheReopensCompactionPhasesReachTheFooterWithTheirProgress(t *testing.T)
 func TestAnswerColdGateSettlesTheHeldPromptsFateByItsChoice(t *testing.T) {
 	tests := []struct {
 		name   string
-		answer *agentreplv1.AnswerColdGateRequest
+		answer *zettelv1.AnswerColdGateRequest
 		want   promptqueue.GateFate
 	}{
 		{name: "pay sends them", answer: payAnswer(), want: promptqueue.GateSend},
@@ -1313,7 +1313,7 @@ func hideWorkspace(f *fixture, ws ids.WorkspaceID) {
 func TestAnswerColdGateShowsABackloggedWorkspaceBeforeTheReopen(t *testing.T) {
 	tests := []struct {
 		name   string
-		answer func() *agentreplv1.AnswerColdGateRequest
+		answer func() *zettelv1.AnswerColdGateRequest
 	}{
 		{name: "pay", answer: payAnswer},
 		{name: "clear", answer: clearAnswer},
@@ -1407,7 +1407,7 @@ func TestAnswerColdGateWhoseShowFailsIsRefusedAndStandsTheGateAgain(t *testing.T
 func TestAnswerColdGateMarksTheCacheColdBeforeSettlingThePrompts(t *testing.T) {
 	tests := []struct {
 		name   string
-		answer *agentreplv1.AnswerColdGateRequest
+		answer *zettelv1.AnswerColdGateRequest
 	}{
 		{name: "pay", answer: payAnswer()},
 		{name: "clear", answer: clearAnswer()},

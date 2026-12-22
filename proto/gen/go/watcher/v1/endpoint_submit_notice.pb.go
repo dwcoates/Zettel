@@ -888,7 +888,7 @@ const file_watcher_v1_endpoint_submit_notice_proto_rawDesc = "" +
 	"\x12workspace_finished\x18\x02 \x01(\v2).watcher.v1.SubmitNoticeWorkspaceFinishedH\x00R\x11workspaceFinishedB\a\n" +
 	"\x05cause\"\x1e\n" +
 	"\x1cSubmitNoticeUnknownWorkspace\"\x1f\n" +
-	"\x1dSubmitNoticeWorkspaceFinishedB&Z$agentrepl/proto/watcher/v1;watcherv1b\x06proto3"
+	"\x1dSubmitNoticeWorkspaceFinishedB#Z!zettel/proto/watcher/v1;watcherv1b\x06proto3"
 
 var (
 	file_watcher_v1_endpoint_submit_notice_proto_rawDescOnce sync.Once

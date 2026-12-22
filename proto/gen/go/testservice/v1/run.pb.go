@@ -349,7 +349,7 @@ const file_testservice_v1_run_proto_rawDesc = "" +
 	"\texit_code\x18\x01 \x01(\x05R\bexitCode\x12\x18\n" +
 	"\astopped\x18\x02 \x01(\bR\astopped\"!\n" +
 	"\aRunLost\x12\x16\n" +
-	"\x06detail\x18\x01 \x01(\tR\x06detailB.Z,agentrepl/proto/testservice/v1;testservicev1b\x06proto3"
+	"\x06detail\x18\x01 \x01(\tR\x06detailB+Z)zettel/proto/testservice/v1;testservicev1b\x06proto3"
 
 var (
 	file_testservice_v1_run_proto_rawDescOnce sync.Once

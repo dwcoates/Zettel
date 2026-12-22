@@ -3,24 +3,24 @@ package topbar
 import (
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
-func wifiState(wifi, mode string, name *string) *agentreplv1.PersistentWifiState {
-	s := &agentreplv1.PersistentWifiState{}
+func wifiState(wifi, mode string, name *string) *zettelv1.PersistentWifiState {
+	s := &zettelv1.PersistentWifiState{}
 	switch wifi {
 	case "joined":
-		s.Wifi = &agentreplv1.PersistentWifiState_Joined{Joined: &agentreplv1.PersistentWifiJoined{NetworkName: name}}
+		s.Wifi = &zettelv1.PersistentWifiState_Joined{Joined: &zettelv1.PersistentWifiJoined{NetworkName: name}}
 	case "not_joined":
-		s.Wifi = &agentreplv1.PersistentWifiState_NotJoined{NotJoined: &agentreplv1.PersistentWifiNotJoined{}}
+		s.Wifi = &zettelv1.PersistentWifiState_NotJoined{NotJoined: &zettelv1.PersistentWifiNotJoined{}}
 	}
 	switch mode {
 	case "on":
-		s.Mode = &agentreplv1.PersistentWifiState_On{On: &agentreplv1.PersistentWifiModeOn{}}
+		s.Mode = &zettelv1.PersistentWifiState_On{On: &zettelv1.PersistentWifiModeOn{}}
 	case "off":
-		s.Mode = &agentreplv1.PersistentWifiState_Off{Off: &agentreplv1.PersistentWifiModeOff{}}
+		s.Mode = &zettelv1.PersistentWifiState_Off{Off: &zettelv1.PersistentWifiModeOff{}}
 	}
 	return s
 }
@@ -29,7 +29,7 @@ func TestPersistentWifiChipProjectsEachFact(t *testing.T) {
 	home := "Home"
 	cases := []struct {
 		name              string
-		state             *agentreplv1.PersistentWifiState
+		state             *zettelv1.PersistentWifiState
 		joined, notJoined bool
 		on, off           bool
 		wantTooltip       string
@@ -67,30 +67,30 @@ func TestPersistentWifiChipProjectsEachFact(t *testing.T) {
 func TestPersistentWifiChipProjectsTheLid(t *testing.T) {
 	cases := []struct {
 		name        string
-		lid         func(*agentreplv1.PersistentWifiState)
+		lid         func(*zettelv1.PersistentWifiState)
 		arm         string
 		wantTooltip string
 	}{
 		{name: "an unheard lid states nothing", arm: "",
 			wantTooltip: "Closing laptop lid disables agents"},
 		{name: "an open lid", arm: "open",
-			lid: func(s *agentreplv1.PersistentWifiState) {
-				s.Lid = &agentreplv1.PersistentWifiState_LidOpen{LidOpen: &agentreplv1.PersistentWifiLidOpen{}}
+			lid: func(s *zettelv1.PersistentWifiState) {
+				s.Lid = &zettelv1.PersistentWifiState_LidOpen{LidOpen: &zettelv1.PersistentWifiLidOpen{}}
 			},
 			wantTooltip: "Closing laptop lid disables agents. Lid open."},
 		{name: "a closed lid", arm: "closed",
-			lid: func(s *agentreplv1.PersistentWifiState) {
-				s.Lid = &agentreplv1.PersistentWifiState_LidClosed{LidClosed: &agentreplv1.PersistentWifiLidClosed{}}
+			lid: func(s *zettelv1.PersistentWifiState) {
+				s.Lid = &zettelv1.PersistentWifiState_LidClosed{LidClosed: &zettelv1.PersistentWifiLidClosed{}}
 			},
 			wantTooltip: "Closing laptop lid disables agents. Lid closed."},
 		{name: "no lid", arm: "none",
-			lid: func(s *agentreplv1.PersistentWifiState) {
-				s.Lid = &agentreplv1.PersistentWifiState_NoLid{NoLid: &agentreplv1.PersistentWifiNoLid{}}
+			lid: func(s *zettelv1.PersistentWifiState) {
+				s.Lid = &zettelv1.PersistentWifiState_NoLid{NoLid: &zettelv1.PersistentWifiNoLid{}}
 			},
 			wantTooltip: "Closing laptop lid disables agents. No lid."},
 		{name: "an unwatched lid names its cause", arm: "unwatched",
-			lid: func(s *agentreplv1.PersistentWifiState) {
-				s.Lid = &agentreplv1.PersistentWifiState_LidUnwatched{LidUnwatched: &agentreplv1.PersistentWifiLidUnwatched{Detail: "IOPMrootDomain was not found"}}
+			lid: func(s *zettelv1.PersistentWifiState) {
+				s.Lid = &zettelv1.PersistentWifiState_LidUnwatched{LidUnwatched: &zettelv1.PersistentWifiLidUnwatched{Detail: "IOPMrootDomain was not found"}}
 			},
 			wantTooltip: "Closing laptop lid disables agents. The lid is not being watched, so a closed lid does not quiet the machine: IOPMrootDomain was not found."},
 	}
@@ -130,7 +130,7 @@ func TestPersistentWifiChipProjectsTheLid(t *testing.T) {
 func TestPersistentWifiChipStatesTheLidAfterAnUnreadFact(t *testing.T) {
 	// Arrange.
 	state := wifiState("", "on", nil)
-	state.Lid = &agentreplv1.PersistentWifiState_LidOpen{LidOpen: &agentreplv1.PersistentWifiLidOpen{}}
+	state.Lid = &zettelv1.PersistentWifiState_LidOpen{LidOpen: &zettelv1.PersistentWifiLidOpen{}}
 
 	// Act.
 	chip := persistentWifiChip(state)
@@ -181,8 +181,8 @@ func TestThePersistentWifiStandingStandsOnEveryStrip(t *testing.T) {
 
 func TestPersistentWifiChipDrawsAnUnreachableServiceAsUnreadWithItsCause(t *testing.T) {
 	// Arrange: the standing the daemon holds while the service is down.
-	state := &agentreplv1.PersistentWifiState{
-		ServiceUnreachable: &agentreplv1.PersistentWifiServiceUnreachable{Detail: "the watch ended: EOF"},
+	state := &zettelv1.PersistentWifiState{
+		ServiceUnreachable: &zettelv1.PersistentWifiServiceUnreachable{Detail: "the watch ended: EOF"},
 	}
 
 	// Act
@@ -210,7 +210,7 @@ func TestPersistentWifiChipDrawsTheStoredChoiceWhileACHoldsTheModeOn(t *testing.
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			state := wifiState("joined", "on", nil)
-			state.AcHold = &agentreplv1.PersistentWifiAcHold{StoredOn: tc.storedOn}
+			state.AcHold = &zettelv1.PersistentWifiAcHold{StoredOn: tc.storedOn}
 
 			// Act
 			chip := persistentWifiChip(state)

@@ -226,9 +226,9 @@ both halves below read visibility first. Visible does not mean loaded.
 ## The recency walk
 
 - `s-[` and `s-]` order workspaces by the user's last interaction, never by
-  switches (`agent-repl-roster-selection-recency-order`).
+  switches (`zettel-workspace-roster-selection-recency-order`).
 - The walk reaches every open workspace, one a fold hides included
-  (`agent-repl-roster-open-entries`); a step to a workspace Emacs holds no tab
+  (`zettel-workspace-roster-open-entries`); a step to a workspace Emacs holds no tab
   for selects it by its ref and keeps the walk.
 - Every recorded interaction is logged at INFO (`daemon.workspace.interaction`),
   so a walk's order can be read off the logs.

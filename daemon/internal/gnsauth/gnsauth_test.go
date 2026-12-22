@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/clock/clocktest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/scriptrunner"
-	"agent-repld/internal/unconfigured"
+	"zettel/internal/clock/clocktest"
+	"zettel/internal/dlog"
+	"zettel/internal/scriptrunner"
+	"zettel/internal/unconfigured"
 )
 
 const (

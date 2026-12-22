@@ -38,15 +38,15 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/e2e/kit/stack"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/e2e/kit/stack"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 )
 
 // expectedSkillDocument reproduces, byte for byte, the DOCUMENT body the real
@@ -73,7 +73,7 @@ func expectedSkillDocument(skill string) string {
 // defensive fallback -- never a sleep.
 func awaitSkillLoadedRow(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef, turn *conversationv1.TurnId) *frontendv1.FeedRow {
 	t.Helper()
-	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ws}))
+	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws}))
 	if err != nil {
 		t.Fatalf("OpenFeed: %v", err)
 	}
@@ -128,7 +128,7 @@ func runSkillScenarioCase(t *testing.T, w *stack.World, tc skillScenarioCase) {
 
 	// Arrange: the World the caller brings (the shared one, or its own), one
 	// fake-git repository registered as the workspace. Only the systems this suite
-	// owns (agent-repld, the shim, shim-store, shim-sidecar) run for real;
+	// owns (zettel, the shim, shim-store, shim-sidecar) run for real;
 	// git is an external dependency and stays mocked via the daemon
 	// harness's own scripted fakegit world, exactly as daemon/integration's
 	// own tests register a workspace (harness.NewRepo + harness.Register).

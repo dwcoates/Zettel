@@ -7,10 +7,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/desktopnotify"
-	"agent-repld/internal/dlog"
+	"zettel/internal/desktopnotify"
+	"zettel/internal/dlog"
 )
 
 // opNotifyWorkspace is the operation NotifyWorkspace's records carry.
@@ -23,13 +23,13 @@ const opNotifyWorkspace = "daemon.server.notify_workspace"
 // answer says so.
 func (s *server) NotifyWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.NotifyWorkspaceRequest],
-) (*connect.Response[agentreplv1.NotifyWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.NotifyWorkspaceRequest],
+) (*connect.Response[zettelv1.NotifyWorkspaceResponse], error) {
 	const rpc = "NotifyWorkspace"
 	if err := validateNotifyWorkspaceRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.NotifyWorkspaceResponse{}
+	resp := &zettelv1.NotifyWorkspaceResponse{}
 	subject, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetWorkspace(), nil)
 	if done {
 		return answer(resp, refused)
@@ -41,22 +41,22 @@ func (s *server) NotifyWorkspace(
 		})))
 	}
 	decision := s.deps.Banners.Notify(subject.Record.ID, req.Msg.GetMessage())
-	success := &agentreplv1.NotifyWorkspaceSuccess{}
+	success := &zettelv1.NotifyWorkspaceSuccess{}
 	switch decision {
 	case desktopnotify.Dispatched:
-		success.Delivery = &agentreplv1.NotifyWorkspaceSuccess_Posting{Posting: &agentreplv1.NotifyWorkspacePosting{}}
+		success.Delivery = &zettelv1.NotifyWorkspaceSuccess_Posting{Posting: &zettelv1.NotifyWorkspacePosting{}}
 	case desktopnotify.EditorFocused:
-		success.Delivery = &agentreplv1.NotifyWorkspaceSuccess_EditorFocused{EditorFocused: &agentreplv1.NotifyWorkspaceEditorFocused{}}
+		success.Delivery = &zettelv1.NotifyWorkspaceSuccess_EditorFocused{EditorFocused: &zettelv1.NotifyWorkspaceEditorFocused{}}
 	case desktopnotify.NoProgram:
-		resp.Result = &agentreplv1.NotifyWorkspaceResponse_Error{Error: &agentreplv1.NotifyWorkspaceError{
-			Cause: &agentreplv1.NotifyWorkspaceError_NoBannerProgram{NoBannerProgram: &agentreplv1.NotifyWorkspaceNoBannerProgram{
+		resp.Result = &zettelv1.NotifyWorkspaceResponse_Error{Error: &zettelv1.NotifyWorkspaceError{
+			Cause: &zettelv1.NotifyWorkspaceError_NoBannerProgram{NoBannerProgram: &zettelv1.NotifyWorkspaceNoBannerProgram{
 				Cause: s.deps.Banners.NoProgramCause(),
 			}},
 		}}
 		return connect.NewResponse(resp), nil
 	case desktopnotify.StandingDown:
-		resp.Result = &agentreplv1.NotifyWorkspaceResponse_Error{Error: &agentreplv1.NotifyWorkspaceError{
-			Cause: &agentreplv1.NotifyWorkspaceError_StandingDown{StandingDown: &agentreplv1.NotifyWorkspaceStandingDown{}},
+		resp.Result = &zettelv1.NotifyWorkspaceResponse_Error{Error: &zettelv1.NotifyWorkspaceError{
+			Cause: &zettelv1.NotifyWorkspaceError_StandingDown{StandingDown: &zettelv1.NotifyWorkspaceStandingDown{}},
 		}}
 		return connect.NewResponse(resp), nil
 	default:
@@ -65,12 +65,12 @@ func (s *server) NotifyWorkspace(
 	log.Info(opNotifyWorkspace, "an agent's desktop banner was asked for", dlog.Context{
 		"rpc": rpc, "decision": decision.String(),
 	})
-	resp.Result = &agentreplv1.NotifyWorkspaceResponse_Success{Success: success}
+	resp.Result = &zettelv1.NotifyWorkspaceResponse_Success{Success: success}
 	return connect.NewResponse(resp), nil
 }
 
 // validateNotifyWorkspaceRequest is NotifyWorkspaceRequest's base function.
-func validateNotifyWorkspaceRequest(req *agentreplv1.NotifyWorkspaceRequest) *connect.Error {
+func validateNotifyWorkspaceRequest(req *zettelv1.NotifyWorkspaceRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}

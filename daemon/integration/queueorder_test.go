@@ -5,7 +5,7 @@ package integration
 import (
 	"testing"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 )
 
 // TestDurableQueueOrderOfAnEmptyQueueIsEmpty covers the helper's own read: a
@@ -14,7 +14,7 @@ func TestDurableQueueOrderOfAnEmptyQueueIsEmpty(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	repo := harness.NewRepo(t)
-	repo.DeploysAsAgentRepl()
+	repo.DeploysAsZettel()
 	d := harness.StartDaemon(t, harness.Opts{DurableState: true})
 
 	// Act

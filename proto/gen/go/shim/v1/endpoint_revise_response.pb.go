@@ -30,12 +30,12 @@
 package shimv1
 
 import (
-	v1 "agentrepl/proto/conversation/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
 )
 
 const (
@@ -555,7 +555,7 @@ const file_shim_v1_endpoint_revise_response_proto_rawDesc = "" +
 	"\x06detail\x18\x01 \x01(\tR\x06detail\"4\n" +
 	"\x1aReviseResponseVendorFailed\x12\x16\n" +
 	"\x06detail\x18\x01 \x01(\tR\x06detail\"\x1b\n" +
-	"\x19ReviseResponseEmptyAnswerB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"\x19ReviseResponseEmptyAnswerB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_revise_response_proto_rawDescOnce sync.Once

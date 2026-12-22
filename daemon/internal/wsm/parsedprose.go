@@ -4,14 +4,14 @@ import (
 	"context"
 	"database/sql"
 
-	"agentrepl/logging/logsite"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/prose"
+	"zettel/internal/dlog"
+	"zettel/internal/prose"
 )
 
 // retiredTextTag is frontend.v1.FeedTextBlock's retired `text` field: the raw

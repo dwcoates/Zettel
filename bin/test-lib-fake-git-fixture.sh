@@ -7,7 +7,7 @@
 # no caller for them or their helpers.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -97,7 +97,7 @@ test_two_commit_repo_refuses_an_unknown_hook() {
 test_no_harness_hand_rolls_the_fixture_setup() {
   local found
   found="$(grep -rlE 'unset GIT_DIR|^[[:space:]]*cp .*/hooks/|git commit -qm two' --include='test-*.sh' \
-    "$REPO_DIR/bin" "$REPO_DIR/.githooks" "$REPO_DIR/.claude" "$REPO_DIR/modules/app/agent-repl/bin" "$REPO_DIR/modules/app/agent-repl/scripts" || true)"
+    "$REPO_DIR/bin" "$REPO_DIR/.githooks" "$REPO_DIR/.claude" "$REPO_DIR/modules/app/zettel/bin" "$REPO_DIR/modules/app/zettel/scripts" || true)"
   found="$(grep -v '/test-lib-fake-git-fixture\.sh$' <<<"$found" || true)"
   if [ -z "$found" ]; then pass "no harness hand-rolls the fixture setup lib-fake-git-fixture.sh provides"; else fail "these harnesses hand-roll it; source lib-fake-git-fixture.sh instead:" "$found"; fi
 }

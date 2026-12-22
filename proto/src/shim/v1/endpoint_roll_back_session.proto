@@ -29,7 +29,7 @@
 syntax = "proto3";
 package shim.v1;
 import "conversation/v1/turn.proto";
-option go_package = "agentrepl/proto/shim/v1;shimv1";
+option go_package = "zettel/proto/shim/v1;shimv1";
 
 // The rollback to perform.
 message RollBackSessionRequest {

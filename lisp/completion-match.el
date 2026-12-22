@@ -11,14 +11,14 @@
 ;; `company-capf' run every function through -- is a PREFIX
 ;; `try-completion' on the text typed, and a function returned with
 ;; `:exclusive no' is dropped when that prefix test fails.  So `/workspaces'
-;; never offered `/agent-repl-workspaces': the table matched it, the wrapper
+;; never offered `/zettel-workspaces': the table matched it, the wrapper
 ;; never asked the table.
 ;;
 ;; So neither completion is `:exclusive no'.  Each asks its own table, under
 ;; the table's own styles (`completion-all-completions'), whether anything
 ;; matches the text typed, and answers nil when nothing does -- which is
 ;; what lets `/usr/local' or a word of prose fall through to the next
-;; completion function.  `agent-repl-completion-match-capf' is that one
+;; completion function.  `zettel-workspace-completion-match-capf' is that one
 ;; decision, shared by both.
 
 ;;; Code:
@@ -26,7 +26,7 @@
 (require 'cl-lib)
 (require 'minibuffer)
 
-(defun agent-repl-completion-match-table (category collection &optional sort)
+(defun zettel-workspace-completion-match-table (category collection &optional sort)
   "Return a completion table over COLLECTION that names CATEGORY.
 A `metadata' ACTION answers CATEGORY, so the styles registered for it in
 `completion-category-defaults' are the table's, and, when SORT is given,
@@ -42,7 +42,7 @@ strings, or a completion function -- through `complete-with-action'."
                          (cycle-sort-function . ,sort))))
       (complete-with-action action collection string predicate))))
 
-(defun agent-repl-completion-match-p (string table)
+(defun zettel-workspace-completion-match-p (string table)
   "Return non-nil when TABLE offers a completion for STRING under its own styles.
 The styles are those of TABLE's `metadata' category, as
 `completion-all-completions' resolves them, with point at STRING's end."
@@ -50,18 +50,18 @@ The styles are those of TABLE's `metadata' category, as
           string table nil (length string)
           (completion-metadata string table nil))))
 
-(defun agent-repl-completion-match-capf (beg end table &rest props)
+(defun zettel-workspace-completion-match-capf (beg end table &rest props)
   "Return the capf answer (BEG END TABLE . PROPS), or nil when nothing matches.
-Matching is TABLE's own (`agent-repl-completion-match-p') on the text from
+Matching is TABLE's own (`zettel-workspace-completion-match-p') on the text from
 BEG to point.  The answer is exclusive: its nil is the fall-through to the
 next completion function, so PROPS must not carry `:exclusive'."
   (cl-assert (not (plist-member props :exclusive)) nil
              "a composer completion decides its own fall-through: %S" props)
-  (when (agent-repl-completion-match-p
+  (when (zettel-workspace-completion-match-p
          (buffer-substring-no-properties beg (point)) table)
     (append (list beg end table) props)))
 
-(defun agent-repl-completion-match-part-starts (word names separators)
+(defun zettel-workspace-completion-match-part-starts (word names separators)
   "Return the NAMES WORD occurs in at a part's start, in NAMES's order.
 A part starts at a name's start or just after one of SEPARATORS, a string
 of characters as a regexp character class holds them (a `-' first).  A

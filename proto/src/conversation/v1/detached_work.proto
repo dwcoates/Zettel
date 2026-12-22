@@ -13,7 +13,7 @@ package conversation.v1;
 import "conversation/v1/agent_activity.proto";
 import "conversation/v1/workflow.proto";
 
-option go_package = "agentrepl/proto/conversation/v1;conversationv1";
+option go_package = "zettel/proto/conversation/v1;conversationv1";
 
 // Work that has left the turn. It is announced HERE and nowhere else after
 // this: the consumer opens the stream named by `work`, and everything the work

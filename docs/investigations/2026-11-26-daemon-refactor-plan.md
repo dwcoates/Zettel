@@ -1,7 +1,7 @@
 # Daemon refactor plan
 
 Status: a living plan. Nothing in it is implemented unless a section says so.
-Paths are under `~/.config/doom/modules/app/agent-repl/daemon/` unless they start elsewhere.
+Paths are under `~/.config/doom/modules/app/zettel/daemon/` unless they start elsewhere.
 Line numbers were read on 2026-11-26 and drift; the named symbol is the anchor.
 
 ## 1. Direction
@@ -83,9 +83,9 @@ Each claim below was checked against the code on 2026-11-26, and the check's res
 Production code reads environment variables that exist only to hold a timing window open for an integration test. Each use costs a private daemon.
 
 - `internal/workspace/watcherhold.go`, `EnvTestHoldFirstWatcherStart`. Confirmed.
-- `cmd/agent-repld/main.go`, `envFeedTailRetention` and `envFooterMomentaryDwell`. Confirmed.
+- `cmd/zettel/main.go`, `envFeedTailRetention` and `envFooterMomentaryDwell`. Confirmed.
 - `internal/rollout/api.go`, `EnvTestAdoptAwaitsParticipants`. Confirmed.
-- `cmd/agent-repld/graph.go`, `MergeTerminalPauseEnv`. Confirmed, and `integration/merge_shutdown_test.go` writes the variable's name by hand.
+- `cmd/zettel/graph.go`, `MergeTerminalPauseEnv`. Confirmed, and `integration/merge_shutdown_test.go` writes the variable's name by hand.
 - Not confirmed: that a unit test in `internal/promptqueue/submit_test.go` already pins the watcher-start window.
 
 Refactor: each window becomes an injected hook or clock on the module's own constructor, and the environment variable is removed.
@@ -93,7 +93,7 @@ Moves down: every test that boots a private daemon only to hold one of these win
 
 ### 4.2 Turn ordering is composed only in the composition root
 
-`internal/sessionwatcher`, `internal/promptqueue` and the feed resolver meet only where `cmd/agent-repld/graph.go` calls `promptqueue.New` with its `Deps`. Confirmed.
+`internal/sessionwatcher`, `internal/promptqueue` and the feed resolver meet only where `cmd/zettel/graph.go` calls `promptqueue.New` with its `Deps`. Confirmed.
 `graph.go` is 3,195 lines, so the only way to exercise the ordering between them is to boot the daemon.
 The audit also names one frame fanning out to the feed, footer and banner, and the roster bring-up walk. Those two were not checked.
 
@@ -102,7 +102,7 @@ Moves down: ordering tests between a prompt, its turn's frames and what the reso
 
 ### 4.3 Shutdown order lives in defer order
 
-`cmd/agent-repld/run.go` already names its teardown steps (`teardown.step("state_close", ...)`, `"drain_merges"`, `"server_close"` and others), but their order is the reverse of the order the `defer` statements were registered in, explained by comments. Confirmed.
+`cmd/zettel/run.go` already names its teardown steps (`teardown.step("state_close", ...)`, `"drain_merges"`, `"server_close"` and others), but their order is the reverse of the order the `defer` statements were registered in, explained by comments. Confirmed.
 
 Refactor: the steps become one ordered list of named steps that `run` executes, with each step's reason beside it.
 Moves down: a unit test pins the order, replacing integration tests that shut a daemon down to observe it.
@@ -164,7 +164,7 @@ This item is missing tests, not a design cause. It is recorded here so the test 
 
 ### 4.10 The boot tests were moved only halfway
 
-`cmd/agent-repld/run_test.go` has `runIn`, which runs the daemon's boot inside the test process, and 80 tests. `integration/boot_test.go` still has 18. Confirmed.
+`cmd/zettel/run_test.go` has `runIn`, which runs the daemon's boot inside the test process, and 80 tests. `integration/boot_test.go` still has 18. Confirmed.
 
 Refactor: finish the move, which the ordered boot and teardown lists (4.3) make simpler.
 Moves down: the boot refusals that `run_test.go` already proves leave the integration tier.
@@ -186,8 +186,8 @@ This item is cleanup for the test work, not a refactor item.
 ## 5. Auxiliary services
 
 Owner direction, 2026-11-27: alongside the in-process modules, code that talks to the rest of the daemon very little and rarely changes leaves the daemon for a service of its own, so it stops rebuilding and redeploying with the daemon.
-The procedure is `/agent-repl-extract-service`. The contracts are in `AGENTS.md` ("Frontends connect only to the daemon; auxiliary services sit behind it"), `proto/AGENTS.md` ("An auxiliary service's protos are its own, and import no core package") and `services/AGENTS.md` ("An auxiliary service is isolated from the daemon").
-The persistent-wifi service was the first. Since 2026-12-05 its closure, like those of the other five services, links only its own proto package (`go list -deps ./cmd/agent-repl-wifi | grep proto/` names `persistentwifi/v1` alone).
+The procedure is `/zettel-extract-service`. The contracts are in `AGENTS.md` ("Frontends connect only to the daemon; auxiliary services sit behind it"), `proto/AGENTS.md` ("An auxiliary service's protos are its own, and import no core package") and `services/AGENTS.md` ("An auxiliary service is isolated from the daemon").
+The persistent-wifi service was the first. Since 2026-12-05 its closure, like those of the other five services, links only its own proto package (`go list -deps ./cmd/zettel-wifi | grep proto/` names `persistentwifi/v1` alone).
 
 Which core protos each candidate's closure pulls in today, from `go list -deps` on 2026-11-27:
 
@@ -196,12 +196,12 @@ Which core protos each candidate's closure pulls in today, from `go list -deps` 
 | `procmetrics`, `webfootprint`, `login` (landed as the Login service), `gnsclient` | none |
 | `storagesweep`, `worktreereap` | through `wsm`: `conversation.v1`, `frontend.v1`, `workspace.v1` and others (none since the Resource Manager landed, 5.1) |
 | `chessboard` | `conversation.v1`, `frontend.v1`, `workspace.v1`, `zettel.v1` (before it moved: now `chessboard.v1` alone) |
-| `newsdigest` | none since 2026-11-27 (it was `agentrepl.v1`, `frontend.v1` and others) |
+| `newsdigest` | none since 2026-11-27 (it was `zettel.v1`, `frontend.v1` and others) |
 | `slackwatch`, `prwatch` | nearly every core package, through `merge` and `prompthandler` |
 
 ### 5.1 Resource Manager (`resourcemanager.v1`) — LANDED
 
-LANDED 2026-11-27 as `daemon/cmd/agent-repl-resources` (`com.agentrepl.resources`); the record is `docs/protobuf-design/resource-manager.md`. What the inventory settled beyond the bullets below:
+LANDED 2026-11-27 as `daemon/cmd/zettel-resources` (`com.zettel.resources`); the record is `docs/protobuf-design/resource-manager.md`. What the inventory settled beyond the bullets below:
 
 - The API also carries the restart windows (`OpenWindow`, `CloseWindow`), since the process collector that measures them moved with it.
 - The host API is one verb, `HostProcesses`: the daemon's pid and its standing Emacs, the two facts only the daemon knows, asked once per process sample.
@@ -209,14 +209,14 @@ LANDED 2026-11-27 as `daemon/cmd/agent-repl-resources` (`com.agentrepl.resources
 - `wsm` left the sweeps' closures through `internal/wsrecord`, and `workspace.WorktreeParent` through `internal/worktreedir`.
 
 - Holds `procmetrics` and `webfootprint` (which read only the kernel), and `storagesweep` and `worktreereap` (the daily sweeps).
-- Its own API: a process snapshot the daemon's memory popup asks for, and the storage prune the daemon passes through from `agentrepl.v1.PruneStorage`.
+- Its own API: a process snapshot the daemon's memory popup asks for, and the storage prune the daemon passes through from `zettel.v1.PruneStorage`.
 - It serves its process metrics on its own metrics listener, as the persistent-wifi service does.
 - It finds which workspace a process belongs to from the process's own arguments, so it needs no list from the daemon.
 - It reads the workspace close records it sweeps by through a read-only connection to the daemon's database, never through `wsm`.
 
 ### 5.2 Watcher (`watcher.v1`)
 
-LANDED 2026-11-29: `daemon/cmd/agent-repl-watcher`, `com.agentrepl.watcher`, behind its own socket holder. It holds `prwatch` (with the GitHub merge-queue and workflow-run follows) and `slackwatch`, keeps its tables in `watcher.db` (`internal/watcherstore`), and reaches the daemon only through `watcher.v1.WatcherHost` (`internal/watcherpass`). Its closure links no core proto, which `daemonrules.TestTheWatcherServiceLinksNoCoreProto` holds. The record is `docs/protobuf-design/watcher.md`; the daemon's side is `daemon/AGENTS.md`, "The Watcher is its own service".
+LANDED 2026-11-29: `daemon/cmd/zettel-watcher`, `com.zettel.watcher`, behind its own socket holder. It holds `prwatch` (with the GitHub merge-queue and workflow-run follows) and `slackwatch`, keeps its tables in `watcher.db` (`internal/watcherstore`), and reaches the daemon only through `watcher.v1.WatcherHost` (`internal/watcherpass`). Its closure links no core proto, which `daemonrules.TestTheWatcherServiceLinksNoCoreProto` holds. The record is `docs/protobuf-design/watcher.md`; the daemon's side is `daemon/AGENTS.md`, "The Watcher is its own service".
 The plan as first written follows.
 
 
@@ -228,14 +228,14 @@ The plan as first written follows.
 
 ### 5.3 Login (`login.v1`)
 
-- Landed 2026-11-27 (`docs/protobuf-design/login.md`): `daemon/cmd/agent-repl-login` runs the vendor's login terminal per account root (`internal/loginpty`), and `login.v1` is its own package, importing no core package.
+- Landed 2026-11-27 (`docs/protobuf-design/login.md`): `daemon/cmd/zettel-login` runs the vendor's login terminal per account root (`internal/loginpty`), and `login.v1` is its own package, importing no core package.
 - Its API mirrors today's verbs, keyed by account root: open, send input, close, and a server stream of the terminal. The daemon routes a workspace to its account root and passes each verb through (`internal/loginroute`, `internal/server/login.go`).
 - It has no host API. The daemon follows `WatchFlows`, whose standing is the roots open now and whose events are each opening and ending, so the daemon's login record reads need no call from the service, no retry and no journal.
-- Its closure was proven alone with `go list -deps ./cmd/agent-repl-login | grep proto/`, which shows only `agentrepl/proto/login/v1`.
+- Its closure was proven alone with `go list -deps ./cmd/zettel-login | grep proto/`, which shows only `zettel/proto/login/v1`.
 
 ### 5.4 Chess boards (`chessboard.v1`)
 
-LANDED 2026-11-27 as `daemon/cmd/agent-repl-chessboard` (`com.agentrepl.chessboard`). The record is `docs/protobuf-design/chessboard.md`.
+LANDED 2026-11-27 as `daemon/cmd/zettel-chessboard` (`com.zettel.chessboard`). The record is `docs/protobuf-design/chessboard.md`.
 
 - Holds `chessboard`, which builds and runs `cee-webapp` and answers widget data and square clicks.
 - The daemon translates its answers into the feed's `frontend.v1` board, in `internal/chessboardrpc`.
@@ -243,11 +243,11 @@ LANDED 2026-11-27 as `daemon/cmd/agent-repl-chessboard` (`com.agentrepl.chessboa
 - The daemon serves the `/chess-widget/` route by reading each file from the service, so the two share no directory.
 - A board is never shown from before a restart: the daemon marks every drawn board unreachable when the watch ends and asks for each again after `opened`.
 - The service's boot recovery serves the widget build already on disk (`Boards.RecoverBuilt`).
-- Its closure imports only `chessboard.v1`: `go list -deps ./cmd/agent-repl-chessboard | grep proto/` names `chessboard/v1` and `chessboard/v1/chessboardv1connect`.
+- Its closure imports only `chessboard.v1`: `go list -deps ./cmd/zettel-chessboard | grep proto/` names `chessboard/v1` and `chessboard/v1/chessboardv1connect`.
 
 ### 5.5 News digest (`newsdigest.v1`)
 
-Landed 2026-11-27 as `daemon/cmd/agent-repl-newsdigest` (record: `docs/protobuf-design/news-digest-service.md`; wiring: `daemon/AGENTS.md`, "The news digest is its own service").
+Landed 2026-11-27 as `daemon/cmd/zettel-newsdigest` (record: `docs/protobuf-design/news-digest-service.md`; wiring: `daemon/AGENTS.md`, "The news digest is its own service").
 Its closure holds `newsdigest.v1` alone. Settled where the plan was open:
 
 - The service needs no host service: nothing it does reaches the daemon.
@@ -286,7 +286,7 @@ The foundation (`dlog`, `ids`, `clock`, `publish`, `gitclient`, `childproc`, `ke
 | Connect server | 35,000 | 418 | `server`, `prompthandler`, `health`, `opentabs`, `pageheld` |
 | Deploy and handover | 25,300 | 354 | `rollout`, `deploy`, `drain`, `boot`, `daemonaddr`, `handover`, `buildid` |
 | Session link | 23,100 | 242 | `shimclient`, `sessionwatcher`, `cachelapse`, `bringup`, `account`, `headless` |
-| Daemon main | 18,200 | 498 | `cmd/agent-repld` |
+| Daemon main | 18,200 | 498 | `cmd/zettel` |
 | Prompt queue | 14,600 | 153 | `promptqueue`, `classifier`, `promptorigin`, `prompts` |
 | Metrics | 5,900 | 90 | `runtimemetrics`, `restarttiming`, `logsites`, `vendorspend`, `lockwatch` |
 | Host integration | 5,400 | 55 | `desktopnotify`, `chat`, `externalbrowser`, `zettelclient`, `audiooutput`, `gnsauth` |
@@ -298,8 +298,8 @@ Code the services own, and which the daemon binary still links:
 | Service | Lines | Linked by the daemon binary |
 | --- | --- | --- |
 | Watcher | 11,700 | `gnsclient` alone, through `slackchannels` |
-| Persistent wifi | 8,600 | `persistentwifi` and `appfreeze`, through `deploy`, `server` and `cmd/agent-repld` |
-| Resource Manager | 5,500 | `procmetrics` through `cmd/agent-repld`, and `worktreereap` through `workspace` |
+| Persistent wifi | 8,600 | `persistentwifi` and `appfreeze`, through `deploy`, `server` and `cmd/zettel` |
+| Resource Manager | 5,500 | `procmetrics` through `cmd/zettel`, and `worktreereap` through `workspace` |
 | News digest | 3,300 | none |
 | Chess boards | 1,500 | none |
 | Login | 900 | none |

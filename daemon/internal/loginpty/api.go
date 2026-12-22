@@ -32,14 +32,14 @@ import (
 
 	"github.com/creack/pty"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/envc"
+	"zettel/internal/dlog"
+	"zettel/internal/envc"
 )
 
 // EnvClaudeBin names the vendor binary the login pty runs. AGENTS.md pins it
 // as a test knob: a test points it at a fake script, and an explicit path is
-// what makes the spawn legal under AGENT_REPL_FORBID_VENDOR_CALLS.
-const EnvClaudeBin = "AGENT_REPL_CLAUDE_BIN"
+// what makes the spawn legal under ZETTEL_FORBID_VENDOR_CALLS.
+const EnvClaudeBin = "ZETTEL_CLAUDE_BIN"
 
 // DefaultVendorBin is the vendor binary a login runs when nothing names one.
 // It is ALSO the only spelling the vendor guard refuses: an explicit path is
@@ -97,7 +97,7 @@ type Manager interface {
 // Observer is told when an account root's login flow opens and when it ends,
 // in that order and once each per flow. A flow JOINED by a second caller is
 // not a second opening. The daemon reads the root's login record at both,
-// which is how a login made THROUGH agent-repl is known to have completed
+// which is how a login made THROUGH Zettel is known to have completed
 // without anything parsing the TUI.
 //
 // Both are called under the manager's lock, which is what orders an ending
@@ -109,14 +109,14 @@ type Observer interface {
 
 // New builds the manager. guard refuses the pty spawn when vendor calls are
 // forbidden AND the binary is the default `claude`; vendorBin is the vendor
-// binary the pty runs (empty takes $AGENT_REPL_CLAUDE_BIN, then
+// binary the pty runs (empty takes $ZETTEL_CLAUDE_BIN, then
 // DefaultVendorBin); observer is told of every flow's opening and ending.
 func New(guard envc.VendorGuard, vendorBin string, log dlog.Logger, observer Observer) (Manager, error) {
 	if log == nil {
 		return nil, errors.New("loginpty: a logger is required")
 	}
 	if observer == nil {
-		return nil, errors.New("loginpty: an observer is required (a completed login begins agent-repl's session)")
+		return nil, errors.New("loginpty: an observer is required (a completed login begins zettel's session)")
 	}
 	return newManager(guard, vendorBin, log, observer), nil
 }

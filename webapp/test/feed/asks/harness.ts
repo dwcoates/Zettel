@@ -1,5 +1,5 @@
 /**
- * The ask suites' shared fixtures: a scripted `AgentRepl` answering the verbs
+ * The ask suites' shared fixtures: a scripted `Zettel` answering the verbs
  * the ask cards send, and a row context addressed to one card's row.
  *
  * NOT A SUITE — imported by the ask suites, never run on its own. It exists so
@@ -8,32 +8,32 @@
  */
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
-import { AgentRepl } from "../../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   AnswerPermissionResponseSchema,
   type AnswerPermissionRequest,
   type AnswerPermissionResponse,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_answer_permission_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_permission_pb";
 import {
   UpdateQuestionDraftResponseSchema,
   type UpdateQuestionDraftRequest,
   type UpdateQuestionDraftResponse,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_update_question_draft_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_update_question_draft_pb";
 import {
   AnswerColdGateResponseSchema,
   type AnswerColdGateRequest,
   type AnswerColdGateResponse,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_answer_cold_gate_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_cold_gate_pb";
 import {
   SetWorkspaceBackloggedResponseSchema,
   type SetWorkspaceBackloggedRequest,
   type SetWorkspaceBackloggedResponse,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_set_workspace_backlogged_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_backlogged_pb";
 import {
   FinishWorkspaceResponseSchema,
   type FinishWorkspaceRequest,
   type FinishWorkspaceResponse,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_finish_workspace_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
 import {
   FeedIdSchema,
   FeedRowSchema,
@@ -41,7 +41,7 @@ import {
 import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createTicker } from "../../../src/clock.js";
 import type { FailureSink } from "../../../src/failure/sink.js";
-import { createAgentReplClient } from "../../../src/rpc/client.js";
+import { createZettelClient } from "../../../src/rpc/client.js";
 import { testAppContext } from "../../rpc/app-context.js";
 import type { RowContext } from "../../../src/feed/renderers.js";
 import { orderFor } from "../../feed-order.js";
@@ -95,7 +95,7 @@ export interface AskHarness {
 export function askHarness(script: AskScript = {}, previous?: HTMLElement): AskHarness {
   const calls: AskCalls = { permission: [], draft: [], coldGate: [], hide: [], finish: [] };
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       answerPermission: (req) => {
         calls.permission.push(req);
         if (script.fail === true) throw scriptedFailure(script);
@@ -142,7 +142,7 @@ export function askHarness(script: AskScript = {}, previous?: HTMLElement): AskH
     calls,
     rc: {
       ctx: testAppContext({
-        client: createAgentReplClient(transport),
+        client: createZettelClient(transport),
         workspace: WORKSPACE,
         ticker: createTicker(1000),
         failures: SINK,

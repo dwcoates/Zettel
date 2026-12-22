@@ -10,7 +10,7 @@
 # testrun, and a recording stand-in for safe-test-run.sh.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -29,7 +29,7 @@ CSVHeader="run_id,recorded_at_utc,commit,branch,suite,duration_seconds,measure"
 # testrun that logs its arguments and exits with $STUB_TESTRUN_EXIT.
 make_tree() {
     local tree="$1"
-    local module="$tree/modules/app/agent-repl"
+    local module="$tree/modules/app/zettel"
     mkdir -p "$module/bin" "$module/testrun" "$tree/.claude" "$tree/stubs"
     cp "$SCRIPT_SRC" "$module/bin/test-all.sh"
 
@@ -48,9 +48,9 @@ printf 'go %s (in %s)\n' "$*" "$PWD" >>"$STUB_LOG"
 cat >"$3" <<'INNER'
 #!/usr/bin/env bash
 printf 'testrun %s\n' "$*" >>"$STUB_LOG"
-printf 'marker=%s\n' "${AGENT_REPL_TEST_ALL_LOGGED:-}" >>"$STUB_LOG"
-printf 'runlog=%s\n' "${AGENT_REPL_TEST_RUN_LOG:-}" >>"$STUB_LOG"
-printf 'eventsenv=%s\n' "${AGENT_REPL_TEST_EVENTS_FILE:-}" >>"$STUB_LOG"
+printf 'marker=%s\n' "${ZETTEL_TEST_ALL_LOGGED:-}" >>"$STUB_LOG"
+printf 'runlog=%s\n' "${ZETTEL_TEST_RUN_LOG:-}" >>"$STUB_LOG"
+printf 'eventsenv=%s\n' "${ZETTEL_TEST_EVENTS_FILE:-}" >>"$STUB_LOG"
 echo "stub testrun output"
 # A recording run stages its rows where --record-out says, as testrun does;
 # any other run leaves the path unwritten.
@@ -80,9 +80,9 @@ run_test_all() {
     STUB_LOG="$tree/stub.log"
     : >"$STUB_LOG"
     set +e
-    PATH="$path" STUB_LOG="$STUB_LOG" AGENT_REPL_TEST_LOG_ROOT="$tree/test-runs" \
+    PATH="$path" STUB_LOG="$STUB_LOG" ZETTEL_TEST_LOG_ROOT="$tree/test-runs" \
         STUB_GO_FAIL="${STUB_GO_FAIL:-0}" STUB_GO_ERRORS="${STUB_GO_ERRORS:-}" STUB_TESTRUN_EXIT="${STUB_TESTRUN_EXIT:-0}" \
-        "$tree/modules/app/agent-repl/bin/test-all.sh" "$@" \
+        "$tree/modules/app/zettel/bin/test-all.sh" "$@" \
         >"$tree/stdout" 2>"$tree/stderr"
     RUN_RC=$?
     set -e
@@ -110,12 +110,12 @@ stub_path() { printf '%s:/usr/bin:/bin' "$1/stubs"; }
 make_real_net_tree() {
     local tree="$1"
     local repo="$tree/repo"
-    local module="$repo/modules/app/agent-repl"
+    local module="$repo/modules/app/zettel"
     mkdir -p "$module/bin" "$module/testrun" "$module/lisp" "$repo/.claude" "$tree/stubs"
     cp "$SCRIPT_SRC" "$module/bin/test-all.sh"
     cp "$REAL_SAFE_TEST_RUN" "$repo/.claude/safe-test-run.sh"
     # safe-test-run.sh checks this file exists even in `--` command mode.
-    : >"$module/lisp/test-agent-repl.el"
+    : >"$module/lisp/test-zettel.el"
     printf '%s\n' "$CSVHeader" >"$module/test_time.csv"
 
     # The checkout is a bin/fake-git.sh repository with the real
@@ -178,9 +178,9 @@ run_test_all_real_net() {
     : >"$STUB_LOG"
     set +e
     RUN_OUT="$(cd "$tree/repo" && PATH="$tree/stubs:/usr/bin:/bin" STUB_LOG="$STUB_LOG" \
-        AGENT_REPL_TEST_LOG_ROOT="$tree/test-runs" \
+        ZETTEL_TEST_LOG_ROOT="$tree/test-runs" \
         STUB_RUN_EXIT="${STUB_RUN_EXIT:-0}" STUB_MOVE_HEAD="${STUB_MOVE_HEAD:-0}" \
-        bash "$tree/repo/modules/app/agent-repl/bin/test-all.sh" "$@" 2>&1)"
+        bash "$tree/repo/modules/app/zettel/bin/test-all.sh" "$@" 2>&1)"
     RUN_RC=$?
     set -e
 }
@@ -191,12 +191,12 @@ test_integration_clean_record_run_exits_0_with_no_tag() {
     make_real_net_tree "$tree"
     run_test_all_real_net "$tree" --record
     if [ "$RUN_RC" -eq 0 ] \
-        && [ "$(cat "$tree/repo/modules/app/agent-repl/test_time.csv")" = "$(printf '%s\nrun1,t,1111111111111111111111111111111111111111,main,ert,1.000,unit-wall-sum' "$CSVHeader")" ] \
-        && [ -z "$(grep '^refs/tags/agent-repl-test-checkpoint-' "$REFS" 2>/dev/null || true)" ]; then
+        && [ "$(cat "$tree/repo/modules/app/zettel/test_time.csv")" = "$(printf '%s\nrun1,t,1111111111111111111111111111111111111111,main,ert,1.000,unit-wall-sum' "$CSVHeader")" ] \
+        && [ -z "$(grep '^refs/tags/zettel-test-checkpoint-' "$REFS" 2>/dev/null || true)" ]; then
         pass "a clean --record run exits 0, records the row, and leaves no checkpoint tag"
     else
         fail "a clean --record run exits 0, records the row, and leaves no checkpoint tag" \
-            "rc=$RUN_RC refs=$(cat "$REFS" 2>/dev/null) csv=$(cat "$tree/repo/modules/app/agent-repl/test_time.csv") out=$RUN_OUT"
+            "rc=$RUN_RC refs=$(cat "$REFS" 2>/dev/null) csv=$(cat "$tree/repo/modules/app/zettel/test_time.csv") out=$RUN_OUT"
     fi
     rm -rf "$tree"
 }
@@ -209,12 +209,12 @@ test_integration_real_drift_during_record_run_is_still_caught() {
     if [ "$RUN_RC" -eq 2 ] \
         && [[ "$RUN_OUT" == *"DRIFT DETECTED"* ]] \
         && [[ "$RUN_OUT" == *"refs this run's own git moved"* ]] \
-        && [ -n "$(grep '^refs/tags/agent-repl-test-checkpoint-' "$REFS" 2>/dev/null || true)" ] \
-        && [ "$(cat "$tree/repo/modules/app/agent-repl/test_time.csv")" = "$CSVHeader" ]; then
+        && [ -n "$(grep '^refs/tags/zettel-test-checkpoint-' "$REFS" 2>/dev/null || true)" ] \
+        && [ "$(cat "$tree/repo/modules/app/zettel/test_time.csv")" = "$CSVHeader" ]; then
         pass "a HEAD moved by something other than the record write is still caught, and nothing is recorded"
     else
         fail "real drift during a --record run is still caught" \
-            "rc=$RUN_RC refs=$(cat "$REFS" 2>/dev/null) csv=$(cat "$tree/repo/modules/app/agent-repl/test_time.csv") out=$RUN_OUT"
+            "rc=$RUN_RC refs=$(cat "$REFS" 2>/dev/null) csv=$(cat "$tree/repo/modules/app/zettel/test_time.csv") out=$RUN_OUT"
     fi
     rm -rf "$tree"
 }
@@ -226,12 +226,12 @@ test_integration_failed_suite_records_nothing() {
     STUB_RUN_EXIT=1 run_test_all_real_net "$tree" --record
     if [ "$RUN_RC" -eq 1 ] \
         && ! grep -q '^testrun finish-record ' "$STUB_LOG" \
-        && [ "$(cat "$tree/repo/modules/app/agent-repl/test_time.csv")" = "$CSVHeader" ] \
-        && [ -z "$(grep '^refs/tags/agent-repl-test-checkpoint-' "$REFS" 2>/dev/null || true)" ]; then
+        && [ "$(cat "$tree/repo/modules/app/zettel/test_time.csv")" = "$CSVHeader" ] \
+        && [ -z "$(grep '^refs/tags/zettel-test-checkpoint-' "$REFS" 2>/dev/null || true)" ]; then
         pass "a failed suite under the real net records nothing and leaves no checkpoint"
     else
         fail "a failed suite under the real net records nothing" \
-            "rc=$RUN_RC csv=$(cat "$tree/repo/modules/app/agent-repl/test_time.csv") out=$RUN_OUT"
+            "rc=$RUN_RC csv=$(cat "$tree/repo/modules/app/zettel/test_time.csv") out=$RUN_OUT"
     fi
     rm -rf "$tree"
 }
@@ -246,11 +246,11 @@ test_integration_moved_commit_during_record_run_records_nothing() {
     STUB_MOVE_HEAD=1 run_test_all_real_net "$tree" --record
     if [ "$RUN_RC" -eq 2 ] \
         && ! grep -q '^testrun finish-record ' "$STUB_LOG" \
-        && [ "$(cat "$tree/repo/modules/app/agent-repl/test_time.csv")" = "$CSVHeader" ]; then
+        && [ "$(cat "$tree/repo/modules/app/zettel/test_time.csv")" = "$CSVHeader" ]; then
         pass "a commit that moves during a --record run records nothing"
     else
         fail "a commit that moves during a --record run records nothing" \
-            "rc=$RUN_RC csv=$(cat "$tree/repo/modules/app/agent-repl/test_time.csv") out=$RUN_OUT"
+            "rc=$RUN_RC csv=$(cat "$tree/repo/modules/app/zettel/test_time.csv") out=$RUN_OUT"
     fi
     rm -rf "$tree"
 }
@@ -261,7 +261,7 @@ test_runs_testrun_inside_the_git_net() {
     make_tree "$tree"
     run_test_all "$tree" "$(stub_path "$tree")" --suites ert,daemon
     local module want record_out
-    module="$(cd "$tree/modules/app/agent-repl" && pwd)"
+    module="$(cd "$tree/modules/app/zettel" && pwd)"
     record_out="$(sed -n 's/^testrun run .*--record-out \(.*\)$/\1/p' "$STUB_LOG")"
     want="$(printf 'safe --\ntestrun run --module %s --suites ert,daemon --record-out %s' "$module" "$record_out")"
     if [ "$RUN_RC" -eq 0 ] && [ -n "$record_out" ] && [ "$(grep -v -e '^go ' -e '^marker=' -e '^runlog=' -e '^eventsenv=' "$STUB_LOG")" = "$want" ]; then
@@ -278,7 +278,7 @@ test_record_stages_inside_the_net_then_finishes_outside_it() {
     make_tree "$tree"
     run_test_all "$tree" "$(stub_path "$tree")" --suites ert,daemon --record
     local module
-    module="$(cd "$tree/modules/app/agent-repl" && pwd)"
+    module="$(cd "$tree/modules/app/zettel" && pwd)"
     # finish-record is a SEPARATE testrun invocation, outside "safe --": the
     # whole point of the split is that committing this run's own history
     # never happens from inside the git-state net. Both calls share one
@@ -302,12 +302,12 @@ test_an_events_file_is_the_runners_events_stream() {
     local tree
     tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$tree"
-    AGENT_REPL_TEST_EVENTS_FILE="$tree/events.pb" run_test_all "$tree" "$(stub_path "$tree")" --suites daemon
+    ZETTEL_TEST_EVENTS_FILE="$tree/events.pb" run_test_all "$tree" "$(stub_path "$tree")" --suites daemon
     local run_line
     run_line="$(grep '^testrun run ' "$STUB_LOG")"
     if [ "$RUN_RC" -eq 0 ] && [[ "$run_line" == *"--suites daemon --events-fd 9 --record-out "* ]] \
         && [ "$(cat "$tree/events.pb")" = "stub events" ] && grep -qx 'eventsenv=' "$STUB_LOG"; then
-        pass "AGENT_REPL_TEST_EVENTS_FILE hands the runner its events stream as --events-fd, written to the file, and the runner does not inherit it"
+        pass "ZETTEL_TEST_EVENTS_FILE hands the runner its events stream as --events-fd, written to the file, and the runner does not inherit it"
     else
         fail "an events file (rc=$RUN_RC)" "$run_line / $(cat "$tree/events.pb" 2>&1) / $(cat "$STUB_LOG")"
     fi
@@ -345,7 +345,7 @@ test_a_redundancy_request_runs_the_measurement_inside_the_net() {
     tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$tree"
     run_test_all "$tree" "$(stub_path "$tree")" --redundancy /req.pb
-    module="$(cd "$tree/modules/app/agent-repl" && pwd)"
+    module="$(cd "$tree/modules/app/zettel" && pwd)"
     repo="$(cd "$tree" && pwd)"
     if [ "$RUN_RC" -eq 0 ] && [ "$(grep -e '^safe ' -e '^testrun ' "$STUB_LOG")" = "$(printf 'safe --\ntestrun redundancy --request /req.pb --repo %s' "$repo")" ] \
         && grep -q "^go build .* (in $module/testrun)$" "$STUB_LOG"; then
@@ -387,7 +387,7 @@ test_builds_the_runner_from_its_own_tree() {
     tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$tree"
     run_test_all "$tree" "$(stub_path "$tree")"
-    if grep -q "^go build -o .*/testrun \. (in $(cd "$tree/modules/app/agent-repl/testrun" && pwd))$" "$STUB_LOG"; then
+    if grep -q "^go build -o .*/testrun \. (in $(cd "$tree/modules/app/zettel/testrun" && pwd))$" "$STUB_LOG"; then
         pass "the runner is built from the checkout test-all.sh lives in"
     else
         fail "runner build: $(cat "$STUB_LOG")"
@@ -429,8 +429,8 @@ test_a_failed_build_fails_before_anything_runs() {
 failed_build() {
     FAILED_BUILD_TREE="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$FAILED_BUILD_TREE"
-    mkdir -p "$FAILED_BUILD_TREE/modules/app/agent-repl/testrun/internal/reuse"
-    : >"$FAILED_BUILD_TREE/modules/app/agent-repl/testrun/internal/reuse/reuse.go"
+    mkdir -p "$FAILED_BUILD_TREE/modules/app/zettel/testrun/internal/reuse"
+    : >"$FAILED_BUILD_TREE/modules/app/zettel/testrun/internal/reuse/reuse.go"
     STUB_GO_FAIL=1 STUB_GO_ERRORS="$1" run_test_all "$FAILED_BUILD_TREE" "$(stub_path "$FAILED_BUILD_TREE")"
 }
 
@@ -450,8 +450,8 @@ test_a_build_the_compiler_rejected_at_the_trees_source_is_the_trees_failure() {
         fi
         rm -rf "$FAILED_BUILD_TREE"
     done <<'CASES'
-a call with too few arguments|# agentrepl/testrun/internal/reuse\ninternal/reuse/reuse.go:252:37: not enough arguments in call to addProgramGraphs\n\thave (Deps, *InputSet, roster.Suite, []string)\n\twant (Deps, *InputSet, roster.Suite, []string, placeGo)
-a report cut at the compiler's cap|# agentrepl/testrun/internal/reuse\ninternal/reuse/reuse.go:252:37: undefined: placeGo\ninternal/reuse/reuse.go:260:2: undefined: placeGo\ntoo many errors
+a call with too few arguments|# zettel/testrun/internal/reuse\ninternal/reuse/reuse.go:252:37: not enough arguments in call to addProgramGraphs\n\thave (Deps, *InputSet, roster.Suite, []string)\n\twant (Deps, *InputSet, roster.Suite, []string, placeGo)
+a report cut at the compiler's cap|# zettel/testrun/internal/reuse\ninternal/reuse/reuse.go:252:37: undefined: placeGo\ninternal/reuse/reuse.go:260:2: undefined: placeGo\ntoo many errors
 CASES
 }
 
@@ -472,12 +472,12 @@ test_a_build_that_failed_for_anything_else_is_the_runner_unavailable() {
     done <<'CASES'
 a package that could not be loaded for a full descriptor table|go/src/crypto/tls/handshake_client.go:14:2: open go/src/crypto/internal/fips140/tls13/cast.go: too many open files in system
 a positioned line under no package header|internal/reuse/reuse.go:252:37: open internal/reuse/reuse.go: too many open files in system
-a diagnostic in a file the tree does not hold|# agentrepl/testrun/internal/reuse\ninternal/elsewhere/gone.go:3:1: undefined: x
+a diagnostic in a file the tree does not hold|# zettel/testrun/internal/reuse\ninternal/elsewhere/gone.go:3:1: undefined: x
 a diagnostic at an absolute path|# crypto/tls\n/usr/local/go/src/crypto/tls/conn.go:3:1: undefined: x
-an import the compiler could not read|# agentrepl/testrun/internal/reuse\ninternal/reuse/reuse.go:5:2: could not import os (open /cache/os.a: too many open files in system)
-a compiler that could not write its output|# agentrepl/testrun/internal/reuse\ncompile: writing output: no space left on device
-a header with no diagnostic|# agentrepl/testrun/internal/reuse
-a continuation line before any diagnostic|# agentrepl/testrun/internal/reuse\n\thave (Deps)
+an import the compiler could not read|# zettel/testrun/internal/reuse\ninternal/reuse/reuse.go:5:2: could not import os (open /cache/os.a: too many open files in system)
+a compiler that could not write its output|# zettel/testrun/internal/reuse\ncompile: writing output: no space left on device
+a header with no diagnostic|# zettel/testrun/internal/reuse
+a continuation line before any diagnostic|# zettel/testrun/internal/reuse\n\thave (Deps)
 CASES
 }
 
@@ -498,7 +498,7 @@ test_no_go_toolchain_fails_loudly() {
 
 # run_log_of answers the log path the run printed on its first stdout line.
 run_log_of() {
-    sed -n "1s/^\[agent-repl-tests\] this run's full log: //p" "$1/stdout"
+    sed -n "1s/^\[zettel-tests\] this run's full log: //p" "$1/stdout"
 }
 
 test_the_run_names_its_own_log_first() {
@@ -522,7 +522,7 @@ test_the_run_names_its_log_and_exit_last() {
     STUB_TESTRUN_EXIT=3 run_test_all "$tree" "$(stub_path "$tree")"
     log="$(run_log_of "$tree")"
     last="$(sed -n '$p' "$tree/stdout")"
-    if [ "$last" = "[agent-repl-tests] exit 3; this run's full log: $log" ]; then
+    if [ "$last" = "[zettel-tests] exit 3; this run's full log: $log" ]; then
         pass "the run's last line names its exit status and its log"
     else
         fail "last line names exit and log" "last=$last"
@@ -611,7 +611,7 @@ test_the_runner_is_told_its_log() {
     run_test_all "$tree" "$(stub_path "$tree")"
     log="$(run_log_of "$tree")"
     if [ -n "$log" ] && grep -qxF "runlog=$log" "$STUB_LOG"; then
-        pass "the runner is told the run's log in AGENT_REPL_TEST_RUN_LOG"
+        pass "the runner is told the run's log in ZETTEL_TEST_RUN_LOG"
     else
         fail "the runner is told its log" "log=$log stub=$(cat "$STUB_LOG")"
     fi

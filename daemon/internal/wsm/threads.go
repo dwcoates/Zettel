@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	learnv1 "agentrepl/proto/learn/v1"
+	learnv1 "zettel/proto/learn/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
 )
 
 // A CHAT THREAD IS A KIND OF WORKSPACE (learn, docs/knowledge-graph/PLAN.md).

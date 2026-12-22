@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"sync"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/standdown"
-	"agent-repld/internal/unconfigured"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/standdown"
+	"zettel/internal/unconfigured"
 )
 
 // opPost is the operation a banner's records carry.
@@ -316,7 +316,7 @@ func (n *Notifier) Raise(ws ids.WorkspaceID, kind, text string) {
 }
 
 // KindWorkspaceNotify is the banner an agent posts for a workspace through
-// the agent API (agentrepl.v1.NotifyWorkspace).
+// the agent API (zettel.v1.NotifyWorkspace).
 const KindWorkspaceNotify = "workspace_notify"
 
 // Notify posts the banner an agent asked for on behalf of ws: titled by ws's
@@ -381,16 +381,16 @@ func (n *Notifier) show(ws ids.WorkspaceID, log dlog.Logger, compose Compose, he
 	case standdown.CutShort(n.ctx, err):
 		log.Info(opPost, "the daemon stood down while a banner awaited its click", dlog.Context{"cause": err.Error()})
 	case errors.As(err, &silenced) && silenced.Focus != "":
-		n.deps.Configuration.For(ws).Unconfigured(&agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_FocusAllowance{
-			FocusAllowance: &agentreplv1.UnconfiguredFocusAllowance{Focus: silenced.Focus},
+		n.deps.Configuration.For(ws).Unconfigured(&zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_FocusAllowance{
+			FocusAllowance: &zettelv1.UnconfiguredFocusAllowance{Focus: silenced.Focus},
 		}})
 		log.Warn(opPost, "a Focus silences Zettel; the banner went to Notification Center unseen and rang no chime", dlog.Context{
 			"title": banner.Title, "focus": silenced.Focus, "cause": err.Error(),
 		})
 	case err != nil:
 		if errors.Is(err, ErrNotAllowed) {
-			n.deps.Configuration.For(ws).Unconfigured(&agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_NotificationPermission{
-				NotificationPermission: &agentreplv1.UnconfiguredNotificationPermission{},
+			n.deps.Configuration.For(ws).Unconfigured(&zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_NotificationPermission{
+				NotificationPermission: &zettelv1.UnconfiguredNotificationPermission{},
 			}})
 		}
 		log.Error(opPost, "the desktop banner program failed", dlog.Context{

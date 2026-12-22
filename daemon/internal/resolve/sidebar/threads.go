@@ -3,12 +3,12 @@ package sidebar
 import (
 	"sort"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/wsm"
+	"zettel/internal/wsm"
 )
 
-// THE SIDEBAR'S APPS: agent-repl's workspaces and learn's chat threads. The
+// THE SIDEBAR'S APPS: Zettel's workspaces and learn's chat threads. The
 // rail's title is the switcher between them, and which app is shown follows
 // the selected workspace's kind: a thread on screen shows Chat, anything else
 // shows Workspaces. Threads appear in no repository section, band or tab; they

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import { filesUnder } from "../files-under.js";
 
 /**
@@ -47,7 +47,7 @@ import { filesUnder } from "../files-under.js";
  */
 const FINITE_STREAMING_RPCS: readonly string[] = ["loadFeedThrough"];
 
-const STREAMING_RPCS: readonly string[] = Object.entries(AgentRepl.method)
+const STREAMING_RPCS: readonly string[] = Object.entries(Zettel.method)
   .filter(
     ([name, method]) =>
       method.methodKind === "server_streaming" &&
@@ -123,7 +123,7 @@ describe("the page's connection budget", () => {
   it("exempts only rpcs the service still declares as server-streaming", () => {
     // Arrange / Act.
     const stale = FINITE_STREAMING_RPCS.filter(
-      (name) => AgentRepl.method[name as keyof typeof AgentRepl.method]?.methodKind !== "server_streaming",
+      (name) => Zettel.method[name as keyof typeof Zettel.method]?.methodKind !== "server_streaming",
     );
 
     // Assert: an exemption for a dropped or reshaped rpc is noticed, not kept.

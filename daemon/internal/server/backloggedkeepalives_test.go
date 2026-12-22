@@ -7,25 +7,25 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 func TestSendBackloggedKeepalivesDelegatesAndAnswersTheKeepersResponse(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.BackloggedKeepalives.response = &agentreplv1.SendBackloggedKeepalivesResponse{
-		Result: &agentreplv1.SendBackloggedKeepalivesResponse_Success{Success: &agentreplv1.SendBackloggedKeepalivesSuccess{
-			Workspaces: []*agentreplv1.SendBackloggedKeepalivesWorkspace{{
+	h.BackloggedKeepalives.response = &zettelv1.SendBackloggedKeepalivesResponse{
+		Result: &zettelv1.SendBackloggedKeepalivesResponse_Success{Success: &zettelv1.SendBackloggedKeepalivesSuccess{
+			Workspaces: []*zettelv1.SendBackloggedKeepalivesWorkspace{{
 				Workspace: &workspacev1.WorkspaceRef{Id: "w1", Dir: "/work/w1"},
-				Outcome:   &agentreplv1.SendBackloggedKeepalivesWorkspace_Sent{Sent: &agentreplv1.SendBackloggedKeepalivesSent{}},
+				Outcome:   &zettelv1.SendBackloggedKeepalivesWorkspace_Sent{Sent: &zettelv1.SendBackloggedKeepalivesSent{}},
 			}},
 		}},
 	}
 
 	// Act.
 	resp, err := h.Client.SendBackloggedKeepalives(context.Background(),
-		connect.NewRequest(&agentreplv1.SendBackloggedKeepalivesRequest{}))
+		connect.NewRequest(&zettelv1.SendBackloggedKeepalivesRequest{}))
 
 	// Assert.
 	if err != nil {
@@ -39,17 +39,17 @@ func TestSendBackloggedKeepalivesDelegatesAndAnswersTheKeepersResponse(t *testin
 func TestSendBackloggedKeepalivesAnswersTheKeepersRefusal(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.BackloggedKeepalives.response = &agentreplv1.SendBackloggedKeepalivesResponse{
-		Result: &agentreplv1.SendBackloggedKeepalivesResponse_Error{Error: &agentreplv1.SendBackloggedKeepalivesError{
-			Cause: &agentreplv1.SendBackloggedKeepalivesError_RegistryUnreadable{
-				RegistryUnreadable: &agentreplv1.SendBackloggedKeepalivesRegistryUnreadable{Detail: "database is locked"},
+	h.BackloggedKeepalives.response = &zettelv1.SendBackloggedKeepalivesResponse{
+		Result: &zettelv1.SendBackloggedKeepalivesResponse_Error{Error: &zettelv1.SendBackloggedKeepalivesError{
+			Cause: &zettelv1.SendBackloggedKeepalivesError_RegistryUnreadable{
+				RegistryUnreadable: &zettelv1.SendBackloggedKeepalivesRegistryUnreadable{Detail: "database is locked"},
 			},
 		}},
 	}
 
 	// Act.
 	resp, err := h.Client.SendBackloggedKeepalives(context.Background(),
-		connect.NewRequest(&agentreplv1.SendBackloggedKeepalivesRequest{}))
+		connect.NewRequest(&zettelv1.SendBackloggedKeepalivesRequest{}))
 
 	// Assert.
 	if err != nil || resp.Msg.GetError().GetRegistryUnreadable().GetDetail() != "database is locked" {

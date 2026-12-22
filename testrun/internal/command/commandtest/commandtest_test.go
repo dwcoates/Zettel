@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/command"
+	"zettel/testrun/internal/command"
 )
 
 // recorder is a testing.TB recording whether it was failed.

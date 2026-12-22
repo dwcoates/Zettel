@@ -42,14 +42,14 @@ package e2e
 import (
 	"testing"
 
-	"agentrepl/e2e/kit/stack"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/e2e/kit/stack"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 )
 
 // ---------------------------------------------------------------------------
@@ -88,7 +88,7 @@ func pmNewPermissionWorkspace(t *testing.T, w *stack.World) *workspacev1.Workspa
 // predicates are not limited to "turn ended".
 func pmOpenFeedWatch(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef) (*frontendv1.FeedPageSuccess, *harness.Stream[*frontendv1.FeedRow]) {
 	t.Helper()
-	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ws}))
+	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws}))
 	if err != nil {
 		t.Fatalf("OpenFeed: %v", err)
 	}
@@ -137,17 +137,17 @@ func testPermissionAskAnsweredArms(t *testing.T) {
 	cases := []struct {
 		name         string
 		prompt       string
-		buildRequest func(ws *workspacev1.WorkspaceRef, permission *frontendv1.FeedId) *agentreplv1.AnswerPermissionRequest
+		buildRequest func(ws *workspacev1.WorkspaceRef, permission *frontendv1.FeedId) *zettelv1.AnswerPermissionRequest
 		wantToolRan  bool
 	}{
 		{
 			name:   "AllowStanding",
 			prompt: "!perm-allow-standing",
-			buildRequest: func(ws *workspacev1.WorkspaceRef, id *frontendv1.FeedId) *agentreplv1.AnswerPermissionRequest {
-				return &agentreplv1.AnswerPermissionRequest{
+			buildRequest: func(ws *workspacev1.WorkspaceRef, id *frontendv1.FeedId) *zettelv1.AnswerPermissionRequest {
+				return &zettelv1.AnswerPermissionRequest{
 					Workspace:  ws,
 					Permission: id,
-					Answer:     &agentreplv1.AnswerPermissionRequest_AllowStanding{AllowStanding: &agentreplv1.AnswerPermissionAllowStanding{}},
+					Answer:     &zettelv1.AnswerPermissionRequest_AllowStanding{AllowStanding: &zettelv1.AnswerPermissionAllowStanding{}},
 				}
 			},
 			wantToolRan: true,

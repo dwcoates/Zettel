@@ -46,7 +46,7 @@ func writeModuleRoot(t *testing.T, names []string, contents map[string]string) s
 	var config strings.Builder
 	config.WriteString(";;; config.el\n")
 	for _, name := range names {
-		config.WriteString(`(agent-repl--load-module "` + name + `")` + "\n")
+		config.WriteString(`(zettel-workspace--load-module "` + name + `")` + "\n")
 	}
 	if err := os.WriteFile(filepath.Join(root, "config.el"), []byte(config.String()), 0o644); err != nil {
 		t.Fatal(err)
@@ -107,12 +107,12 @@ func TestElispModules(t *testing.T) {
 	}{
 		{
 			name:   "top-level loader forms in order",
-			config: "(agent-repl--load-module \"core\")\n;; a comment\n(agent-repl--load-module \"status\")\n",
+			config: "(zettel-workspace--load-module \"core\")\n;; a comment\n(zettel-workspace--load-module \"status\")\n",
 			want:   []string{"core", "status"},
 		},
 		{
 			name:   "a form not at the start of a line is not a load",
-			config: "(agent-repl--load-module \"core\")\n  (agent-repl--load-module \"nested\")\n",
+			config: "(zettel-workspace--load-module \"core\")\n  (zettel-workspace--load-module \"nested\")\n",
 			want:   []string{"core"},
 		},
 		{

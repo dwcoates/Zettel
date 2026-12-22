@@ -1,7 +1,7 @@
 package wsm
 
 // This file is the durable half of an ASYNC MERGE'S LANDING EFFECTS
-// (agentrepl.v1.MergeWorkspaceAsync.one_shot and .cleanup_worktree): the
+// (zettel.v1.MergeWorkspaceAsync.one_shot and .cleanup_worktree): the
 // workspace an async merge closes once it lands, and whether it removes the
 // worktree that had its branch checked out. Both ride the requester's async
 // request (MergeSource.CloseOnLanding, .CleanupWorktree, .CleanupDir) until

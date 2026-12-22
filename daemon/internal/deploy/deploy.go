@@ -1,6 +1,6 @@
 // Package deploy is how the DAEMON deploys (owner design, 2026-09-23). There
 // is no deploy script: a caller asks (the Deploy rpc, which the
-// `agent-repld deploy` verb and Emacs's `agent-repl-deploy` both call), or a
+// `zettel deploy` verb and Emacs's `zettel-workspace-deploy` both call), or a
 // complete change lands on master through the daemon's own merge, and the
 // daemon
 //
@@ -31,24 +31,24 @@ import (
 	"syscall"
 	"time"
 
-	"agentrepl/logging/buildreport"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	"zettel/logging/buildreport"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/buildid"
-	"agent-repld/internal/deployprogress"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/features"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/health"
-	"agent-repld/internal/holderensure"
-	"agent-repld/internal/hotreload"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/wsm"
+	"zettel/internal/bounce"
+	"zettel/internal/buildid"
+	"zettel/internal/deployprogress"
+	"zettel/internal/dlog"
+	"zettel/internal/features"
+	"zettel/internal/gitclient"
+	"zettel/internal/health"
+	"zettel/internal/holderensure"
+	"zettel/internal/hotreload"
+	"zettel/internal/ids"
+	"zettel/internal/inflight"
+	"zettel/internal/restarttiming"
+	"zettel/internal/rollout"
+	"zettel/internal/sessionlock"
+	"zettel/internal/wsm"
 )
 
 // The deploy's operations. Every decision — built, stale, bounced now,
@@ -85,7 +85,7 @@ const (
 	// the daily Claude news digest.
 	ComponentNewsDigest Component = "news-digest"
 	// ComponentResources is the Resource Manager service, which measures
-	// every agent-repl process and runs the storage sweep and the worktree
+	// every Zettel process and runs the storage sweep and the worktree
 	// reaper.
 	ComponentResources Component = "resources"
 	// ComponentLauncher is the launcher, Zettel.app, which posts every macOS
@@ -98,40 +98,40 @@ const (
 )
 
 // Arm names a component on the wire.
-func (c Component) Arm() agentreplv1.DeployComponent {
+func (c Component) Arm() zettelv1.DeployComponent {
 	switch c {
 	case ComponentDaemon:
-		return agentreplv1.DeployComponent_DEPLOY_COMPONENT_DAEMON
+		return zettelv1.DeployComponent_DEPLOY_COMPONENT_DAEMON
 	case ComponentShim:
-		return agentreplv1.DeployComponent_DEPLOY_COMPONENT_SHIM
+		return zettelv1.DeployComponent_DEPLOY_COMPONENT_SHIM
 	case ComponentWebapp:
-		return agentreplv1.DeployComponent_DEPLOY_COMPONENT_WEBAPP
+		return zettelv1.DeployComponent_DEPLOY_COMPONENT_WEBAPP
 	case ComponentStore:
-		return agentreplv1.DeployComponent_DEPLOY_COMPONENT_STORE
+		return zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE
 	case ComponentSidecar:
-		return agentreplv1.DeployComponent_DEPLOY_COMPONENT_SIDECAR
+		return zettelv1.DeployComponent_DEPLOY_COMPONENT_SIDECAR
 	case ComponentElisp:
-		return agentreplv1.DeployComponent_DEPLOY_COMPONENT_ELISP
+		return zettelv1.DeployComponent_DEPLOY_COMPONENT_ELISP
 	case ComponentLearn:
-		return agentreplv1.DeployComponent_DEPLOY_COMPONENT_LEARN
+		return zettelv1.DeployComponent_DEPLOY_COMPONENT_LEARN
 	case ComponentTests:
-		return agentreplv1.DeployComponent_DEPLOY_COMPONENT_TESTS
+		return zettelv1.DeployComponent_DEPLOY_COMPONENT_TESTS
 	case ComponentPersistentWifi:
-		return agentreplv1.DeployComponent_DEPLOY_COMPONENT_PERSISTENT_WIFI
+		return zettelv1.DeployComponent_DEPLOY_COMPONENT_PERSISTENT_WIFI
 	case ComponentWatcher:
-		return agentreplv1.DeployComponent_DEPLOY_COMPONENT_WATCHER
+		return zettelv1.DeployComponent_DEPLOY_COMPONENT_WATCHER
 	case ComponentLogin:
-		return agentreplv1.DeployComponent_DEPLOY_COMPONENT_LOGIN
+		return zettelv1.DeployComponent_DEPLOY_COMPONENT_LOGIN
 	case ComponentChessboard:
-		return agentreplv1.DeployComponent_DEPLOY_COMPONENT_CHESSBOARD
+		return zettelv1.DeployComponent_DEPLOY_COMPONENT_CHESSBOARD
 	case ComponentNewsDigest:
-		return agentreplv1.DeployComponent_DEPLOY_COMPONENT_NEWS_DIGEST
+		return zettelv1.DeployComponent_DEPLOY_COMPONENT_NEWS_DIGEST
 	case ComponentResources:
-		return agentreplv1.DeployComponent_DEPLOY_COMPONENT_RESOURCES
+		return zettelv1.DeployComponent_DEPLOY_COMPONENT_RESOURCES
 	case ComponentLauncher:
-		return agentreplv1.DeployComponent_DEPLOY_COMPONENT_LAUNCHER
+		return zettelv1.DeployComponent_DEPLOY_COMPONENT_LAUNCHER
 	default:
-		return agentreplv1.DeployComponent_DEPLOY_COMPONENT_UNSPECIFIED
+		return zettelv1.DeployComponent_DEPLOY_COMPONENT_UNSPECIFIED
 	}
 }
 
@@ -238,7 +238,7 @@ type Clients interface {
 	PushReloadWebappBuild(ws ids.WorkspaceID, build string) int
 	// WebhostPages answers what every standing web view host page stream
 	// stated of itself: its webapp build and its reload generation.
-	WebhostPages() []*agentreplv1.WebhostPage
+	WebhostPages() []*zettelv1.WebhostPage
 	// PushReloadWebhost pushes reload_webhost to every Emacs, naming the
 	// webapp build the deploy brings, and answers how many it reached.
 	PushReloadWebhost(build string) int

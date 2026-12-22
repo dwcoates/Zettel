@@ -4,12 +4,12 @@ import (
 	"errors"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	learnv1 "agentrepl/proto/learn/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	learnv1 "zettel/proto/learn/v1"
 
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // textBlock is one text block.

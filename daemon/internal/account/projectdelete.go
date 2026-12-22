@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 const opDeleteProject = "daemon.account.delete_project"

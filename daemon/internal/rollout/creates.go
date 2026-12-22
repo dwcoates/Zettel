@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // closeCreates closes the create gate and waits for every create in flight to

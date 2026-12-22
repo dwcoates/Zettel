@@ -12,14 +12,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // findRosterRow is a roster row of the workspace REF, drawn with STATUS.
@@ -92,7 +92,7 @@ func TestFindWorkspacesAnswersEveryMatchWithItsSummary(t *testing.T) {
 	h := findHarness(t)
 
 	// Act
-	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{}))
+	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{}))
 
 	// Assert
 	if err != nil {
@@ -118,7 +118,7 @@ func TestFindWorkspacesAnswersEachWorkspacesConfigDirAndLastAgentTurn(t *testing
 	h.DB.workspaces["ws-new"] = wsm.Workspace{ID: "ws-new", Repo: "repo-1", Dir: "/src/new", Name: "new-one", CreatedAt: time.UnixMilli(500)}
 
 	// Act
-	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{}))
+	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{}))
 
 	// Assert
 	if err != nil {
@@ -142,7 +142,7 @@ func TestFindWorkspacesAnswersTheVendorTitleWhereNoSummaryStands(t *testing.T) {
 	h.DB.titles = map[ids.WorkspaceID]string{"ws-open": "Footer status work", "ws-landed": "Landed topbar work"}
 
 	// Act
-	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{}))
+	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{}))
 
 	// Assert
 	if err != nil {
@@ -157,24 +157,24 @@ func TestFindWorkspacesAnswersTheVendorTitleWhereNoSummaryStands(t *testing.T) {
 func TestFindWorkspacesMapsTheRequestOntoTheQuery(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.FindWorkspacesRequest
+		req  *zettelv1.FindWorkspacesRequest
 		want []string
 	}{
-		{name: "by repository dir", req: &agentreplv1.FindWorkspacesRequest{Repository: &workspacev1.RepositoryRef{Dir: "/src/repo"}}, want: []string{"open-one", "landed-one"}},
-		{name: "open", req: &agentreplv1.FindWorkspacesRequest{Standing: &agentreplv1.FindWorkspacesStanding{
-			Standing: &agentreplv1.FindWorkspacesStanding_Open{Open: &agentreplv1.FindWorkspacesStandingOpen{}}}}, want: []string{"open-one"}},
-		{name: "closed", req: &agentreplv1.FindWorkspacesRequest{Standing: &agentreplv1.FindWorkspacesStanding{
-			Standing: &agentreplv1.FindWorkspacesStanding_Finished{Finished: &agentreplv1.FindWorkspacesStandingFinished{}}}}, want: []string{"landed-one"}},
-		{name: "landed", req: &agentreplv1.FindWorkspacesRequest{Standing: &agentreplv1.FindWorkspacesStanding{
-			Standing: &agentreplv1.FindWorkspacesStanding_Landed{Landed: &agentreplv1.FindWorkspacesStandingLanded{}}}}, want: []string{"landed-one"}},
-		{name: "a window after the landing", req: &agentreplv1.FindWorkspacesRequest{Window: &agentreplv1.FindWorkspacesWindow{SinceMs: ptrTo(int64(6_000))}}, want: []string{"open-one"}},
-		{name: "a window before the creation", req: &agentreplv1.FindWorkspacesRequest{Window: &agentreplv1.FindWorkspacesWindow{UntilMs: ptrTo(int64(500))}}, want: nil},
-		{name: "text over the summary", req: &agentreplv1.FindWorkspacesRequest{Text: ptrTo("FOOTER")}, want: []string{"open-one"}},
-		{name: "a turn window", req: &agentreplv1.FindWorkspacesRequest{Turned: &agentreplv1.FindWorkspacesTurnWindow{SinceMs: ptrTo(int64(1_000)), UntilMs: ptrTo(int64(3_000))}}, want: []string{"landed-one"}},
-		{name: "a turn window holding only a compaction", req: &agentreplv1.FindWorkspacesRequest{Turned: &agentreplv1.FindWorkspacesTurnWindow{SinceMs: ptrTo(int64(8_500))}}, want: nil},
-		{name: "a turn window until alone", req: &agentreplv1.FindWorkspacesRequest{Turned: &agentreplv1.FindWorkspacesTurnWindow{UntilMs: ptrTo(int64(8_000))}}, want: []string{"open-one", "landed-one"}},
-		{name: "ended since after the landing keeps the open one", req: &agentreplv1.FindWorkspacesRequest{EndedSinceMs: ptrTo(int64(5_001))}, want: []string{"open-one"}},
-		{name: "ended since at the landing keeps both", req: &agentreplv1.FindWorkspacesRequest{EndedSinceMs: ptrTo(int64(5_000))}, want: []string{"open-one", "landed-one"}},
+		{name: "by repository dir", req: &zettelv1.FindWorkspacesRequest{Repository: &workspacev1.RepositoryRef{Dir: "/src/repo"}}, want: []string{"open-one", "landed-one"}},
+		{name: "open", req: &zettelv1.FindWorkspacesRequest{Standing: &zettelv1.FindWorkspacesStanding{
+			Standing: &zettelv1.FindWorkspacesStanding_Open{Open: &zettelv1.FindWorkspacesStandingOpen{}}}}, want: []string{"open-one"}},
+		{name: "closed", req: &zettelv1.FindWorkspacesRequest{Standing: &zettelv1.FindWorkspacesStanding{
+			Standing: &zettelv1.FindWorkspacesStanding_Finished{Finished: &zettelv1.FindWorkspacesStandingFinished{}}}}, want: []string{"landed-one"}},
+		{name: "landed", req: &zettelv1.FindWorkspacesRequest{Standing: &zettelv1.FindWorkspacesStanding{
+			Standing: &zettelv1.FindWorkspacesStanding_Landed{Landed: &zettelv1.FindWorkspacesStandingLanded{}}}}, want: []string{"landed-one"}},
+		{name: "a window after the landing", req: &zettelv1.FindWorkspacesRequest{Window: &zettelv1.FindWorkspacesWindow{SinceMs: ptrTo(int64(6_000))}}, want: []string{"open-one"}},
+		{name: "a window before the creation", req: &zettelv1.FindWorkspacesRequest{Window: &zettelv1.FindWorkspacesWindow{UntilMs: ptrTo(int64(500))}}, want: nil},
+		{name: "text over the summary", req: &zettelv1.FindWorkspacesRequest{Text: ptrTo("FOOTER")}, want: []string{"open-one"}},
+		{name: "a turn window", req: &zettelv1.FindWorkspacesRequest{Turned: &zettelv1.FindWorkspacesTurnWindow{SinceMs: ptrTo(int64(1_000)), UntilMs: ptrTo(int64(3_000))}}, want: []string{"landed-one"}},
+		{name: "a turn window holding only a compaction", req: &zettelv1.FindWorkspacesRequest{Turned: &zettelv1.FindWorkspacesTurnWindow{SinceMs: ptrTo(int64(8_500))}}, want: nil},
+		{name: "a turn window until alone", req: &zettelv1.FindWorkspacesRequest{Turned: &zettelv1.FindWorkspacesTurnWindow{UntilMs: ptrTo(int64(8_000))}}, want: []string{"open-one", "landed-one"}},
+		{name: "ended since after the landing keeps the open one", req: &zettelv1.FindWorkspacesRequest{EndedSinceMs: ptrTo(int64(5_001))}, want: []string{"open-one"}},
+		{name: "ended since at the landing keeps both", req: &zettelv1.FindWorkspacesRequest{EndedSinceMs: ptrTo(int64(5_000))}, want: []string{"open-one", "landed-one"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -204,7 +204,7 @@ func TestFindWorkspacesAnswersALimitedFindAsPartial(t *testing.T) {
 	h := findHarness(t)
 
 	// Act
-	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{Limit: ptrTo(uint32(1))}))
+	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{Limit: ptrTo(uint32(1))}))
 
 	// Assert
 	partial := resp.Msg.GetSuccess().GetPartial()
@@ -220,7 +220,7 @@ func TestFindWorkspacesAnswersAFinishedWorkspaceWithItsFinishInstant(t *testing.
 		CreatedAt: time.UnixMilli(1_000), Finished: true, Finish: &wsm.Finish{At: time.UnixMilli(3_000), By: wsm.FinishByAgent, Outcome: wsm.OutcomeDelivered}}
 
 	// Act
-	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{Text: ptrTo("closed-one")}))
+	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{Text: ptrTo("closed-one")}))
 
 	// Assert
 	found := resp.Msg.GetSuccess().GetComplete().GetWorkspaces()
@@ -238,7 +238,7 @@ func TestFindWorkspacesByCreatorNamesTheCreatorAndTheParent(t *testing.T) {
 	h.DB.workspaces["ws-landed"] = landed
 
 	// Act
-	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{
+	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{
 		CreatedBy: &workspacev1.WorkspaceRef{Id: "ws-open", Dir: "/src/open"}}))
 
 	// Assert
@@ -266,7 +266,7 @@ func TestFindWorkspacesByAnUnknownCreatorIsAnAnswer(t *testing.T) {
 			h := findHarness(t)
 
 			// Act
-			resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{CreatedBy: tt.ref}))
+			resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{CreatedBy: tt.ref}))
 
 			// Assert
 			if err != nil || resp.Msg.GetError().GetUnknownCreator() == nil {
@@ -285,7 +285,7 @@ func TestFindWorkspacesByParentAnswersOnlyItsChildren(t *testing.T) {
 	h.DB.workspaces["ws-landed"] = landed
 
 	// Act
-	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{
+	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{
 		Parent: &workspacev1.WorkspaceRef{Id: "ws-open", Dir: "/src/open"}}))
 
 	// Assert
@@ -309,7 +309,7 @@ func TestFindWorkspacesByAnUnknownParentIsAnAnswer(t *testing.T) {
 			h := findHarness(t)
 
 			// Act
-			resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{Parent: tt.ref}))
+			resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{Parent: tt.ref}))
 
 			// Assert
 			if err != nil || resp.Msg.GetError().GetUnknownParent() == nil {
@@ -325,22 +325,22 @@ func TestFindWorkspacesAnswersHowAFinishedWorkspaceEnded(t *testing.T) {
 		name   string
 		finish *wsm.Finish
 		fold   ids.WorkspaceID
-		want   func(*agentreplv1.FoundWorkspaceFinishOutcome) bool
+		want   func(*zettelv1.FoundWorkspaceFinishOutcome) bool
 	}{
 		{name: "a delivered finish", finish: &wsm.Finish{At: at, By: wsm.FinishByAgent, Outcome: wsm.OutcomeDelivered},
-			want: func(o *agentreplv1.FoundWorkspaceFinishOutcome) bool { return o.GetDelivered() != nil }},
+			want: func(o *zettelv1.FoundWorkspaceFinishOutcome) bool { return o.GetDelivered() != nil }},
 		{name: "an abandoned finish", finish: &wsm.Finish{At: at, By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned},
-			want: func(o *agentreplv1.FoundWorkspaceFinishOutcome) bool { return o.GetAbandoned() != nil }},
+			want: func(o *zettelv1.FoundWorkspaceFinishOutcome) bool { return o.GetAbandoned() != nil }},
 		{name: "a finish recorded before its outcome answers none", finish: &wsm.Finish{At: at, By: wsm.FinishByUser, Outcome: wsm.OutcomeUnrecorded},
-			want: func(o *agentreplv1.FoundWorkspaceFinishOutcome) bool { return o == nil }},
+			want: func(o *zettelv1.FoundWorkspaceFinishOutcome) bool { return o == nil }},
 		{name: "a finish with no record answers none",
-			want: func(o *agentreplv1.FoundWorkspaceFinishOutcome) bool { return o == nil }},
+			want: func(o *zettelv1.FoundWorkspaceFinishOutcome) bool { return o == nil }},
 		{name: "a fold names the child it went into", finish: &wsm.Finish{At: at, By: wsm.FinishByDaemon, Outcome: wsm.OutcomeAbandoned}, fold: "ws-open",
-			want: func(o *agentreplv1.FoundWorkspaceFinishOutcome) bool {
+			want: func(o *zettelv1.FoundWorkspaceFinishOutcome) bool {
 				return o.GetFolded().GetInto().GetDir() == "/src/open"
 			}},
 		{name: "a fold into a forgotten child names none", finish: &wsm.Finish{At: at, By: wsm.FinishByDaemon, Outcome: wsm.OutcomeAbandoned}, fold: "ws-gone",
-			want: func(o *agentreplv1.FoundWorkspaceFinishOutcome) bool {
+			want: func(o *zettelv1.FoundWorkspaceFinishOutcome) bool {
 				return o.GetFolded() != nil && o.GetFolded().Into == nil
 			}},
 	}
@@ -355,7 +355,7 @@ func TestFindWorkspacesAnswersHowAFinishedWorkspaceEnded(t *testing.T) {
 			}
 
 			// Act
-			resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{Text: ptrTo("closed-one")}))
+			resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{Text: ptrTo("closed-one")}))
 
 			// Assert
 			found := resp.Msg.GetSuccess().GetComplete().GetWorkspaces()
@@ -371,7 +371,7 @@ func TestFindWorkspacesOfAnUnknownRepositoryIsAnAnswer(t *testing.T) {
 	h := findHarness(t)
 
 	// Act
-	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{
+	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{
 		Repository: &workspacev1.RepositoryRef{Dir: "/src/nowhere"}}))
 
 	// Assert
@@ -383,17 +383,17 @@ func TestFindWorkspacesOfAnUnknownRepositoryIsAnAnswer(t *testing.T) {
 func TestFindWorkspacesRefusesAMalformedRequest(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.FindWorkspacesRequest
+		req  *zettelv1.FindWorkspacesRequest
 	}{
-		{name: "an empty repository ref", req: &agentreplv1.FindWorkspacesRequest{Repository: &workspacev1.RepositoryRef{}}},
-		{name: "a reversed window", req: &agentreplv1.FindWorkspacesRequest{Window: &agentreplv1.FindWorkspacesWindow{SinceMs: ptrTo(int64(2)), UntilMs: ptrTo(int64(1))}}},
-		{name: "a standing with no arm", req: &agentreplv1.FindWorkspacesRequest{Standing: &agentreplv1.FindWorkspacesStanding{}}},
-		{name: "a blank text", req: &agentreplv1.FindWorkspacesRequest{Text: ptrTo("  ")}},
-		{name: "a zero limit", req: &agentreplv1.FindWorkspacesRequest{Limit: ptrTo(uint32(0))}},
-		{name: "a creator ref naming no workspace", req: &agentreplv1.FindWorkspacesRequest{CreatedBy: &workspacev1.WorkspaceRef{}}},
-		{name: "a caller ref naming no workspace", req: &agentreplv1.FindWorkspacesRequest{Caller: &workspacev1.WorkspaceRef{}}},
-		{name: "a reversed turn window", req: &agentreplv1.FindWorkspacesRequest{Turned: &agentreplv1.FindWorkspacesTurnWindow{SinceMs: ptrTo(int64(2)), UntilMs: ptrTo(int64(1))}}},
-		{name: "a parent ref naming no workspace", req: &agentreplv1.FindWorkspacesRequest{Parent: &workspacev1.WorkspaceRef{}}},
+		{name: "an empty repository ref", req: &zettelv1.FindWorkspacesRequest{Repository: &workspacev1.RepositoryRef{}}},
+		{name: "a reversed window", req: &zettelv1.FindWorkspacesRequest{Window: &zettelv1.FindWorkspacesWindow{SinceMs: ptrTo(int64(2)), UntilMs: ptrTo(int64(1))}}},
+		{name: "a standing with no arm", req: &zettelv1.FindWorkspacesRequest{Standing: &zettelv1.FindWorkspacesStanding{}}},
+		{name: "a blank text", req: &zettelv1.FindWorkspacesRequest{Text: ptrTo("  ")}},
+		{name: "a zero limit", req: &zettelv1.FindWorkspacesRequest{Limit: ptrTo(uint32(0))}},
+		{name: "a creator ref naming no workspace", req: &zettelv1.FindWorkspacesRequest{CreatedBy: &workspacev1.WorkspaceRef{}}},
+		{name: "a caller ref naming no workspace", req: &zettelv1.FindWorkspacesRequest{Caller: &workspacev1.WorkspaceRef{}}},
+		{name: "a reversed turn window", req: &zettelv1.FindWorkspacesRequest{Turned: &zettelv1.FindWorkspacesTurnWindow{SinceMs: ptrTo(int64(2)), UntilMs: ptrTo(int64(1))}}},
+		{name: "a parent ref naming no workspace", req: &zettelv1.FindWorkspacesRequest{Parent: &workspacev1.WorkspaceRef{}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -435,7 +435,7 @@ func TestFindWorkspacesFailsAndRecordsAFailedRead(t *testing.T) {
 			tt.edit(h.DB)
 
 			// Act
-			resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{}))
+			resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{}))
 
 			// Assert
 			if connectCode(t, err) != connect.CodeInternal || resp != nil {
@@ -457,7 +457,7 @@ func TestFindWorkspacesReadsTheRegistryAsOneSnapshot(t *testing.T) {
 	h.DB.listRepositoriesErr = errors.New("a separate read")
 
 	// Act
-	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{}))
+	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{}))
 
 	// Assert
 	if err != nil {
@@ -475,8 +475,8 @@ func closedUndrawn(h *harness) {
 }
 
 // foundByName answers RESP's records by name.
-func foundByName(resp *connect.Response[agentreplv1.FindWorkspacesResponse]) map[string]*agentreplv1.FoundWorkspace {
-	out := map[string]*agentreplv1.FoundWorkspace{}
+func foundByName(resp *connect.Response[zettelv1.FindWorkspacesResponse]) map[string]*zettelv1.FoundWorkspace {
+	out := map[string]*zettelv1.FoundWorkspace{}
 	for _, f := range resp.Msg.GetSuccess().GetComplete().GetWorkspaces() {
 		out[f.GetName()] = f
 	}
@@ -489,7 +489,7 @@ func TestFindWorkspacesAnswersHowTheRosterDrawsEachWorkspace(t *testing.T) {
 	closedUndrawn(h)
 
 	// Act
-	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{}))
+	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{}))
 
 	// Assert
 	if err != nil {
@@ -513,8 +513,8 @@ func TestFindWorkspacesOnRosterAnswersOnlyTheDrawnWorkspaces(t *testing.T) {
 	closedUndrawn(h)
 
 	// Act
-	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{
-		OnRoster: &agentreplv1.FindWorkspacesOnRoster{}}))
+	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{
+		OnRoster: &zettelv1.FindWorkspacesOnRoster{}}))
 
 	// Assert
 	if err != nil {
@@ -542,7 +542,7 @@ func TestFindWorkspacesAnswersCallingOnlyForTheCaller(t *testing.T) {
 			h := findHarness(t)
 
 			// Act
-			resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{Caller: tt.caller}))
+			resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{Caller: tt.caller}))
 
 			// Assert
 			if err != nil {
@@ -572,7 +572,7 @@ func TestFindWorkspacesByAnUnknownCallerIsAnAnswer(t *testing.T) {
 			h := findHarness(t)
 
 			// Act
-			resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{Caller: tt.ref}))
+			resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{Caller: tt.ref}))
 
 			// Assert
 			if err != nil || resp.Msg.GetError().GetUnknownCaller() == nil {
@@ -604,7 +604,7 @@ func TestFindWorkspacesFailsAndRecordsAnUnreadableRoster(t *testing.T) {
 			tt.publish(h)
 
 			// Act
-			resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{}))
+			resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{}))
 
 			// Assert
 			if connectCode(t, err) != connect.CodeInternal || resp != nil {
@@ -662,8 +662,8 @@ func loginHarness(t *testing.T, opts ...option) *harness {
 }
 
 // loginOf is a login narrowing naming REF.
-func loginOf(ref *workspacev1.WorkspaceRef) *agentreplv1.FindWorkspacesLogin {
-	return &agentreplv1.FindWorkspacesLogin{Login: &agentreplv1.FindWorkspacesLogin_OfWorkspace{OfWorkspace: ref}}
+func loginOf(ref *workspacev1.WorkspaceRef) *zettelv1.FindWorkspacesLogin {
+	return &zettelv1.FindWorkspacesLogin{Login: &zettelv1.FindWorkspacesLogin_OfWorkspace{OfWorkspace: ref}}
 }
 
 func TestFindWorkspacesByLoginKeepsItsRepositoriesAndTheirChildren(t *testing.T) {
@@ -683,7 +683,7 @@ func TestFindWorkspacesByLoginKeepsItsRepositoriesAndTheirChildren(t *testing.T)
 			h := loginHarness(t)
 
 			// Act
-			resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{Login: loginOf(tt.ref)}))
+			resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{Login: loginOf(tt.ref)}))
 
 			// Assert
 			if err != nil {
@@ -702,8 +702,8 @@ func TestFindWorkspacesByLoginKeepsItsRepositoriesAndTheirChildren(t *testing.T)
 }
 
 // loginRoot is a login narrowing naming the account root ROOT.
-func loginRoot(root string) *agentreplv1.FindWorkspacesLogin {
-	return &agentreplv1.FindWorkspacesLogin{Login: &agentreplv1.FindWorkspacesLogin_AccountRoot{AccountRoot: root}}
+func loginRoot(root string) *zettelv1.FindWorkspacesLogin {
+	return &zettelv1.FindWorkspacesLogin{Login: &zettelv1.FindWorkspacesLogin_AccountRoot{AccountRoot: root}}
 }
 
 // TestFindWorkspacesByLoginRootMatchesTheLoginItsWorkspaceWouldName pins that
@@ -725,7 +725,7 @@ func TestFindWorkspacesByLoginRootMatchesTheLoginItsWorkspaceWouldName(t *testin
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := loginHarness(t)
-			names := func(resp *connect.Response[agentreplv1.FindWorkspacesResponse]) []string {
+			names := func(resp *connect.Response[zettelv1.FindWorkspacesResponse]) []string {
 				var got []string
 				for name := range foundByName(resp) {
 					got = append(got, name)
@@ -735,8 +735,8 @@ func TestFindWorkspacesByLoginRootMatchesTheLoginItsWorkspaceWouldName(t *testin
 			}
 
 			// Act
-			byRoot, rootErr := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{Login: loginRoot(tt.root)}))
-			byWorkspace, wsErr := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{Login: loginOf(tt.ref)}))
+			byRoot, rootErr := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{Login: loginRoot(tt.root)}))
+			byWorkspace, wsErr := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{Login: loginOf(tt.ref)}))
 
 			// Assert
 			if rootErr != nil || wsErr != nil {
@@ -755,7 +755,7 @@ func TestFindWorkspacesByAnUnknownLoginRootIsAnAnswer(t *testing.T) {
 	h := loginHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
 
 	// Act
-	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{Login: loginRoot("/home/.claude-gone")}))
+	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{Login: loginRoot("/home/.claude-gone")}))
 
 	// Assert
 	unknown := resp.Msg.GetError().GetUnknownLoginRoot()
@@ -774,7 +774,7 @@ func TestFindWorkspacesByTheLoginOfAnUnknownWorkspaceIsAnAnswer(t *testing.T) {
 	h := loginHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
 
 	// Act
-	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{
+	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{
 		Login: loginOf(&workspacev1.WorkspaceRef{Id: "ws-gone"})}))
 
 	// Assert
@@ -790,9 +790,9 @@ func TestFindWorkspacesByTheLoginOfAnUnknownWorkspaceIsAnAnswer(t *testing.T) {
 func TestFindWorkspacesRefusesAMalformedLogin(t *testing.T) {
 	tests := []struct {
 		name  string
-		login *agentreplv1.FindWorkspacesLogin
+		login *zettelv1.FindWorkspacesLogin
 	}{
-		{name: "a login with no arm", login: &agentreplv1.FindWorkspacesLogin{}},
+		{name: "a login with no arm", login: &zettelv1.FindWorkspacesLogin{}},
 		{name: "a login naming an empty workspace ref", login: loginOf(&workspacev1.WorkspaceRef{})},
 		{name: "a login naming a blank root", login: loginRoot(" ")},
 	}
@@ -802,7 +802,7 @@ func TestFindWorkspacesRefusesAMalformedLogin(t *testing.T) {
 			h := loginHarness(t)
 
 			// Act
-			_, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{Login: tt.login}))
+			_, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{Login: tt.login}))
 
 			// Assert
 			if connectCode(t, err) != connect.CodeInvalidArgument {
@@ -816,12 +816,12 @@ func TestFindWorkspacesRefusesAMalformedLogin(t *testing.T) {
 // named by each of a find's workspace references.
 func TestFindWorkspacesResolvesASpaceLeadInEveryReference(t *testing.T) {
 	ref := &workspacev1.WorkspaceRef{Id: "ws-lead", Dir: "/src/lead"}
-	requests := map[string]*agentreplv1.FindWorkspacesRequest{
+	requests := map[string]*zettelv1.FindWorkspacesRequest{
 		"parent":     {Parent: ref},
 		"caller":     {Caller: ref},
 		"created_by": {CreatedBy: ref},
-		"login workspace": {Login: &agentreplv1.FindWorkspacesLogin{
-			Login: &agentreplv1.FindWorkspacesLogin_OfWorkspace{OfWorkspace: ref}}},
+		"login workspace": {Login: &zettelv1.FindWorkspacesLogin{
+			Login: &zettelv1.FindWorkspacesLogin_OfWorkspace{OfWorkspace: ref}}},
 	}
 	for _, kind := range []wsm.SpaceKind{wsm.SpaceRepository, wsm.SpaceSubsection, wsm.SpaceOneShots, wsm.SpaceMergeQueue} {
 		for name, request := range requests {
@@ -854,7 +854,7 @@ func TestFindWorkspacesNamesTheSpaceLeadAWorkspaceReferences(t *testing.T) {
 	h.DB.workspaces["ws-open"] = open
 
 	// Act
-	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&agentreplv1.FindWorkspacesRequest{
+	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{
 		Parent: &workspacev1.WorkspaceRef{Id: "ws-lead"}}))
 
 	// Assert

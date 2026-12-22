@@ -26,8 +26,8 @@ func WithCause(fields Context, err error) Context {
 }
 
 // TransientKey is the context key that marks a record TRANSIENT: a failure of
-// something outside agent-repl that passes on its own (a network blip, a
-// third-party endpoint's error), never a defect of agent-repl's. The deploy
+// something outside Zettel that passes on its own (a network blip, a
+// third-party endpoint's error), never a defect of Zettel's. The deploy
 // checks leave every record so marked out of their window
 // (merge.ParseLogLines), so a passing outage never holds a merge queue.
 const TransientKey = "transient"

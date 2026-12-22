@@ -3,8 +3,8 @@ package sidebar
 import (
 	"testing"
 
-	"agent-repld/internal/resolve/ladder"
-	"agent-repld/internal/wsm"
+	"zettel/internal/resolve/ladder"
+	"zettel/internal/wsm"
 )
 
 // The roster's three turn-end arms ARE ladder.TurnEnd's names: the row's arm

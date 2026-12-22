@@ -2,8 +2,8 @@
 #
 # test-e2e.sh — the cross-system e2e suite, WITHOUT a container.
 #
-# This is the `e2e` gate suite: the Go tests in modules/app/agent-repl/e2e
-# that dial the daemon's Connect API directly. They run a real agent-repld,
+# This is the `e2e` gate suite: the Go tests in modules/app/zettel/e2e
+# that dial the daemon's Connect API directly. They run a real zettel,
 # a real shim, a real shim-store and a real shim-claude-sidecar against the
 # FAKE SDK and the SCRIPTED FAKE GIT, so they need no container and no
 # network, and they belong in the gate like every other suite.
@@ -12,7 +12,7 @@
 # container, was removed on 2026-11-13 (e2e/AGENTS.md).
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 

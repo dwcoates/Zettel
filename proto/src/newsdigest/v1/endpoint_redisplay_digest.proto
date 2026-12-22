@@ -5,7 +5,7 @@ syntax = "proto3";
 
 package newsdigest.v1;
 
-option go_package = "agentrepl/proto/newsdigest/v1;newsdigestv1";
+option go_package = "zettel/proto/newsdigest/v1;newsdigestv1";
 
 // Asks the service to stand the newest digest again when it was made today
 // (local calendar) and is down. A digest still standing, one from an earlier

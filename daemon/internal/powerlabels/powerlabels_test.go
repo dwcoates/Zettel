@@ -5,9 +5,9 @@ import (
 	"reflect"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 
-	"agentrepl/logging/hostpower"
+	"zettel/logging/hostpower"
 )
 
 type fakeSource struct {

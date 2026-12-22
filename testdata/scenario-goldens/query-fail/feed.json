@@ -68,7 +68,7 @@
             "text": "the query died — the SDK's iterator threw"
           },
           "marker": {
-            "agentReplFault": {
+            "zettelFault": {
               "expansion": {
                 "resend": {
                   "said": {
@@ -102,7 +102,7 @@
               "text": "query died"
             },
             "label": {
-              "text": "agent-repl"
+              "text": "zettel"
             }
           },
           "message": {

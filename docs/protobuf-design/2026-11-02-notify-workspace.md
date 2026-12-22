@@ -1,15 +1,15 @@
 # NotifyWorkspace: an agent-posted desktop banner attributed to a workspace
 
-The owner asked for `agent-repld workspace notify`: any workspace sends a desktop notification on behalf of a target workspace (itself or another), and clicking it switches to Emacs and then to that workspace. The daemon already owns every desktop banner (`daemon/internal/desktopnotify`), whose macOS click runs the daemon's own `SelectWorkspace` and activates Emacs, so the change is one agent-API rpc over that notifier.
+The owner asked for `zettel workspace notify`: any workspace sends a desktop notification on behalf of a target workspace (itself or another), and clicking it switches to Emacs and then to that workspace. The daemon already owns every desktop banner (`daemon/internal/desktopnotify`), whose macOS click runs the daemon's own `SelectWorkspace` and activates Emacs, so the change is one agent-API rpc over that notifier.
 
 Designed autonomously (no co-design was asked for).
 
 ## Assumptions
 
 - Objective: an agent can raise a desktop banner for any open workspace whose click selects that workspace in Emacs.
-- Built: one rpc (`agentrepl.v1.NotifyWorkspace`), its CLI verb `workspace notify WS TEXT`, and a line in the workspaces skill.
+- Built: one rpc (`zettel.v1.NotifyWorkspace`), its CLI verb `workspace notify WS TEXT`, and a line in the workspaces skill.
 - No frontend component: the banner is drawn by the platform's program, not by the webapp.
-- Systems: the daemon (server, desktopnotify, CLI) only. No editor change: the click path (`-execute` running `agent-repld call SelectWorkspace`, `-activate org.gnu.Emacs`) already exists.
+- Systems: the daemon (server, desktopnotify, CLI) only. No editor change: the click path (`-execute` running `zettel call SelectWorkspace`, `-activate org.gnu.Emacs`) already exists.
 - No non-additive change to the contract.
 
 ## Iteration sequence

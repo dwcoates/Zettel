@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"strings"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/replyquote"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/inflight"
+	"zettel/internal/replyquote"
+	"zettel/internal/wsm"
 )
 
 // opCreateFailedReport is the operation a failed create's report to its
@@ -74,7 +74,7 @@ func (v *verbs) reportCreateFailure(ctx context.Context, spec CreateSpec, cause 
 	})
 }
 
-// createRefusalArms classifies EVERY arm of agentrepl.v1.CreateWorkspaceError
+// createRefusalArms classifies EVERY arm of zettel.v1.CreateWorkspaceError
 // by whether the CALLER'S OWN INPUT causes it (true): a name, a workspace, a
 // repository, a mode or a merge request the caller supplied and is answered
 // about, to correct and ask again. Nothing there is a fault of the daemon or
@@ -142,7 +142,7 @@ var createRefusalArms = map[string]bool{
 	ArmStandingDown:     false,
 }
 
-// createRefusalReaders classifies the arms of agentrepl.v1.CreateWorkspaceError
+// createRefusalReaders classifies the arms of zettel.v1.CreateWorkspaceError
 // whose cause the refusal itself carries, answering true when the refusal is
 // of the caller's own input. No arm is in both maps.
 var createRefusalReaders = map[string]func(*Refusal) bool{
@@ -199,10 +199,10 @@ func (v *verbs) deliverCreateFailure(ctx context.Context, log dlog.Logger, spec 
 	log = log.With(dlog.Context{"report_workspace": string(target.ID), "main_worktree": main})
 
 	request, err := v.composeBrief(ctx, log, opCreateFailedReport, BriefCreateFailed, map[string]string{
-		"repository":     main,
-		"request":        describeCreateRequest(spec),
-		"cause":          replyquote.Fenced(cause.Error()),
-		"agent_repl_dir": v.deps.CheckoutRoot,
+		"repository": main,
+		"request":    describeCreateRequest(spec),
+		"cause":      replyquote.Fenced(cause.Error()),
+		"zettel_dir": v.deps.CheckoutRoot,
 	})
 	if err != nil {
 		return

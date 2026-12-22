@@ -12,7 +12,7 @@ Two features:
    repository's main checkout. When it cannot, it prompts the repository's main
    workspace with the error and asks it to remediate.
 2. **Pull request subscriptions (workspace level).** A workspace subscribes
-   itself to a pull request through `agent-repld workspace ...` and is told,
+   itself to a pull request through `zettel workspace ...` and is told,
    as a deferred prompt, about every comment, review and review comment there.
 
 ## 1. What already exists and is reused
@@ -22,12 +22,12 @@ Two features:
 | Notice delivery to an agent as a deferred prompt under its own origin, waiting behind a running turn, waking an idle agent, no feed row | `daemon/internal/workspacesubs`, `daemon/internal/mergenotice`, `conversation.v1.PromptOrigin` | both features' notices |
 | Ordered, non-blocking report loop that drains on exit | `daemon/internal/noticeloop` | both features |
 | One untold notice per (subscriber, subject), superseded by the next and recorded durably | `daemon/internal/untoldnotice`, `wsm.UntoldWorkspaceNotice` | PR notices never pile up behind a busy agent |
-| Subscription contract: answer carries a snapshot, nothing slips between read and follow, durable across restart and handover, ends on subscriber close | `proto/src/agentrepl/v1/endpoint_subscribe_workspace.proto` | the PR subscription copies the contract |
+| Subscription contract: answer carries a snapshot, nothing slips between read and follow, durable across restart and handover, ends on subscriber close | `proto/src/zettel/v1/endpoint_subscribe_workspace.proto` | the PR subscription copies the contract |
 | Background sweep of every registered repository: resolve primary branch, fetch its upstream, count ahead/behind | `daemon/internal/repodivergence` (startup, then every 5 minutes) | detection for feature 1 |
 | `git merge --ff-only` in the main worktree | `daemon/internal/gitclient/gitclient.go:208` (merge queue landing) | the sync step |
 | Which daemon may act during a handover | `daemon/internal/intakegate`, `rollout.Controller.ServesIntake` | only the serving daemon polls |
 | Account routing (work vs personal) | `daemon/internal/account`, `daemon/internal/pullrefs` | which `gh` account's token a repository is read with |
-| Workspace links, which already store every PR the workspace creates | `agentrepl.v1` links verb | candidate auto-subscription (question Q3) |
+| Workspace links, which already store every PR the workspace creates | `zettel.v1` links verb | candidate auto-subscription (question Q3) |
 
 ## 2. How a laptop learns about GitHub events: options on merit
 
@@ -74,7 +74,7 @@ becomes a consumer of its outcome, not a second fetcher:
 - `repodivergence.Counted{Ahead: 0, Behind: n>0}`: upstream moved, local main
   has nothing of its own, so fast-forward (3.2).
 - `Ahead > 0, Behind > 0`: diverged; prompt the main workspace (3.3).
-- `Ahead > 0, Behind == 0`: local work not pushed (agent-repl's own master,
+- `Ahead > 0, Behind == 0`: local work not pushed (Zettel's own master,
   which lands locally); nothing to do.
 - `Failed`: the fetch failed; logged by `repodivergence` already; the sync
   does nothing and says nothing to the agent (Q5).
@@ -143,9 +143,9 @@ message RosterRepoSync {
 ### 4.1 Verbs
 
 ```text
-agent-repld workspace subscribe-pr here -pr <url|#n> [-events comments,reviews,review-comments,state,checks]
-agent-repld workspace unsubscribe-pr here -pr <url|#n>
-agent-repld workspace pr-subscriptions here
+zettel workspace subscribe-pr here -pr <url|#n> [-events comments,reviews,review-comments,state,checks]
+zettel workspace unsubscribe-pr here -pr <url|#n>
+zettel workspace pr-subscriptions here
 ```
 
 `#n` resolves against the workspace's repository's GitHub owner and name,
@@ -154,7 +154,7 @@ row on `pullrefs`).
 
 ### 4.2 Messages
 
-Same contract as `agentrepl.v1.SubscribeWorkspace`: arms are outcomes, at most
+Same contract as `zettel.v1.SubscribeWorkspace`: arms are outcomes, at most
 one subscription per (subscriber, pull request), resubscribing replaces the
 events, durable across restart and handover, ends when the subscriber closes
 or unsubscribes, and the answer carries the snapshot the cursor starts from.
@@ -281,7 +281,7 @@ No workspace subscribes by hand. A link stored with the workspace's links
 gains a relation:
 
 ```protobuf
-// agentrepl.v1.WorkspaceLink and agentrepl.v1.ChangeWorkspaceLinksSet
+// zettel.v1.WorkspaceLink and zettel.v1.ChangeWorkspaceLinksSet
 WorkspaceLinkRelation relation = 4;  // REQUIRED on set
 
 message WorkspaceLinkRelation {
@@ -304,7 +304,7 @@ message WorkspaceLinkRelation {
   closed, in which case nothing is subscribed).
 - The subscription ends when the daemon's poll sees the PR merged or closed
   (R3, R8), when the owned link is removed, and when the workspace closes.
-- The harness change, made through `/agent-repl-update-harness`: the
+- The harness change, made through `/zettel-update-harness`: the
   metaprompt's "Workspace links" section says a PR the workspace creates is
   stored `-owned`, and every other link `-referenced`.
 - `SubscribePullRequest` stays in the API (ruling R3) for programs and
@@ -323,8 +323,8 @@ agent's PR is how the user talks to the agent in public (ruling R6).
 So the agent posts through the daemon:
 
 ```text
-agent-repld workspace pr-comment here -pr <url|#n> -body-file <path>
-agent-repld workspace pr-comment here -pr <url|#n> -in-reply-to <review comment id> -body-file <path>
+zettel workspace pr-comment here -pr <url|#n> -body-file <path>
+zettel workspace pr-comment here -pr <url|#n> -in-reply-to <review comment id> -body-file <path>
 ```
 
 The daemon posts with `gh api`, records the created comment's id against the
@@ -340,7 +340,7 @@ replies on owned PRs go through `pr-comment`.
   `ETag` and rate-limit headers are read) under the account the repository's
   work is routed to (`account.Resolver`), choosing the `gh` login with
   `gh auth token --user <login>` when more than one is logged in.
-- The token is never logged and never stored by agent-repl; `gh` owns it in
+- The token is never logged and never stored by Zettel; `gh` owns it in
   the keyring.
 - `401` is a user-setup error (`usersetup.Errorf`) naming the account and the
   `gh auth login` to run. `403` with rate limit exhausted backs the poller off
@@ -368,7 +368,7 @@ trying on its schedule; there is no shadow path.
 
 ## 7. Test strategy
 
-Per `~/.config/doom/modules/app/agent-repl/AGENTS.md`: no real git, no real
+Per `~/.config/doom/modules/app/zettel/AGENTS.md`: no real git, no real
 GitHub, a fake `gh` executable for the leaf, `clocktest` for ticks, no
 `time.Sleep`. Table-driven, AAA, one case per edge.
 
@@ -414,12 +414,12 @@ GitHub, a fake `gh` executable for the leaf, `clocktest` for ticks, no
   daemon gives each workspace a marker it appends to what it posts and drops
   items carrying it; (b) items by the authenticated user are dropped, so the
   user's own comments never wake the agent; (c) the agent posts through an
-  `agent-repld` verb that records the comment id it created. (c) is the only
+  `zettel` verb that records the comment id it created. (c) is the only
   one that is exact; (a) can be stripped by an edit; (b) loses the user's own
   requests.
 - Q11. Which `gh` login reads `ChessCom` repositories on this machine, and
   should the owner-to-login map live in an env var like
-  `AGENT_REPL_GITHUB_OWNERS` or in `.agent-repl/` repository config?
+  `ZETTEL_GITHUB_OWNERS` or in `.zettel/` repository config?
 - Q12. When the main workspace is closed at sync failure, open it to deliver
   the prompt, or hold the notice until it opens?
 

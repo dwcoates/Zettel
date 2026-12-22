@@ -38,7 +38,7 @@ const { values: args } = parseArgs({
   },
 });
 
-const scratch = mkdtempSync(join(tmpdir(), "agent-repl-retention-"));
+const scratch = mkdtempSync(join(tmpdir(), "zettel-retention-"));
 const bundle = join(scratch, "bundle");
 
 await build({ root: webapp, configFile: join(webapp, "vite.config.ts"), logLevel: "warn", build: { outDir: bundle, emptyOutDir: true } });

@@ -6,9 +6,9 @@ import (
 	"slices"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // blockPasses scripts every pass of the harness's gate to wait for the test:

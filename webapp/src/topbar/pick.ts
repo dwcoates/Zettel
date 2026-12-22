@@ -12,7 +12,7 @@
 import type { DescMessage, Message } from "@bufbuild/protobuf";
 import { release, whileInFlight } from "../feed/cards/controls.js";
 import type { Control } from "../control.js";
-import type { AgentReplClient } from "../rpc/client.js";
+import type { ZettelClient } from "../rpc/client.js";
 import { guardMalformed } from "../rpc/guard.js";
 import { isMalformedView } from "../rpc/malformed.js";
 import {
@@ -40,7 +40,7 @@ export interface Pick<Res extends PickResponse> {
   /** The rpc's name, as the log and the refusal record state it. */
   readonly rpc: string;
   /** The call itself, echoing the served token. */
-  readonly send: (client: AgentReplClient) => Promise<Res>;
+  readonly send: (client: ZettelClient) => Promise<Res>;
   /** The response's schema, for the strict decode. */
   readonly schema: DescMessage;
   /** The rpc's own causes; the cross-cutting four are read for every rpc. */

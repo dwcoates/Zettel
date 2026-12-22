@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"testing"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/bringup"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/shimclient"
+	"zettel/internal/bounce"
+	"zettel/internal/bringup"
+	"zettel/internal/rollout"
+	"zettel/internal/shimclient"
 )
 
 func TestHandedOver(t *testing.T) {

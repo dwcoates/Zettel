@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/proto/store/v1/storev1connect"
-	"agentrepl/shim-store/internal/db"
-	"agentrepl/shim-store/internal/logging"
+	storev1 "zettel/proto/store/v1"
+	"zettel/proto/store/v1/storev1connect"
+	"zettel/shim-store/internal/db"
+	"zettel/shim-store/internal/logging"
 
 	"connectrpc.com/connect"
 )

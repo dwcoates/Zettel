@@ -3,7 +3,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   InterruptErrorSchema,
   type InterruptError,
-} from "../../proto/gen/ts/agentrepl/v1/endpoint_interrupt_pb";
+} from "../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
 import { MalformedView } from "../src/rpc/malformed.js";
 import { oneofArms } from "../src/rpc/oneof.js";
 import { ForwardingLogger, setLogger } from "../src/log.js";

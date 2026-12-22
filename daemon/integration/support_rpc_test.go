@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -67,7 +67,7 @@ func (r *recordingFataler) Fatalf(format string, args ...any) {
 func TestRequireRPCSuccess(t *testing.T) {
 	tests := []struct {
 		name        string
-		resp        *connect.Response[agentreplv1.UpdateMergeQueueResponse]
+		resp        *connect.Response[zettelv1.UpdateMergeQueueResponse]
 		err         error
 		wantFailure string
 		wantMsg     bool
@@ -80,14 +80,14 @@ func TestRequireRPCSuccess(t *testing.T) {
 		},
 		{
 			name: "an error arm fails",
-			resp: connect.NewResponse(&agentreplv1.UpdateMergeQueueResponse{Result: &agentreplv1.UpdateMergeQueueResponse_Error{
-				Error: &agentreplv1.UpdateMergeQueueError{}}}),
+			resp: connect.NewResponse(&zettelv1.UpdateMergeQueueResponse{Result: &zettelv1.UpdateMergeQueueResponse_Error{
+				Error: &zettelv1.UpdateMergeQueueError{}}}),
 			wantFailure: "pause = ",
 		},
 		{
 			name: "a success answers the message",
-			resp: connect.NewResponse(&agentreplv1.UpdateMergeQueueResponse{Result: &agentreplv1.UpdateMergeQueueResponse_Success{
-				Success: &agentreplv1.UpdateMergeQueueSuccess{}}}),
+			resp: connect.NewResponse(&zettelv1.UpdateMergeQueueResponse{Result: &zettelv1.UpdateMergeQueueResponse_Success{
+				Success: &zettelv1.UpdateMergeQueueSuccess{}}}),
 			wantMsg: true,
 		},
 	}

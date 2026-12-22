@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"agent-repld/internal/figures"
+	"zettel/internal/figures"
 )
 
 // formatTokens renders a token count the topbar carries as a SIGNED figure.

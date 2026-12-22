@@ -3,13 +3,13 @@ package runtimemetrics
 import (
 	"sync/atomic"
 
-	"agent-repld/internal/deployedversion"
+	"zettel/internal/deployedversion"
 
 	"github.com/prometheus/client_golang/prometheus"
 )
 
 // DeployedVersionName is the series naming the deployed version, value 1.
-const DeployedVersionName = "agentrepl_deployed_version_info"
+const DeployedVersionName = "zettel_deployed_version_info"
 
 // deployedVersion is the version the daemon last resolved for its checkout,
 // exposed as DeployedVersionName (docs/METRICS-JUDGEMENT-CALLS.md, call 3).

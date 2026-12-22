@@ -10,7 +10,7 @@
  * The chain here is entirely real:
  *
  *   log.error() in the page -> ForwardingLogger -> ClientLog over the real transport
- *     -> real agent-repld -> dlog -> <workspace>/.claude/emacs/webapp.log
+ *     -> real zettel -> dlog -> <workspace>/.claude/emacs/webapp.log
  *
  * This file therefore mounts with production's own sink
  * (`bootLayer({ clientLog: true })`, the per-file opt-in whose cost is
@@ -20,7 +20,7 @@
  *
  * THE CROSS-RUNTIME JOIN IS THE GO DRIVER'S (`e2e/webapplayer_e2e_test.go`,
  * TestWebappLayer/WebappLayerClientLog): it takes the record this file plants and matches
- * its promoted `agent_repl_session_id` against the daemon's own records and
+ * its promoted `zettel_session_id` against the daemon's own records and
  * its `claude_session_id` against the shim's. What is asserted HERE is the
  * half only the page can see — that the page's own record arrived at all,
  * carrying what the page bound.
@@ -69,7 +69,7 @@ interface DaemonLogRecord {
   context?: Record<string, unknown>;
   workspace_id?: string;
   workspace_dir?: string;
-  agent_repl_session_id?: string;
+  zettel_session_id?: string;
   claude_session_id?: string;
 }
 
@@ -158,7 +158,7 @@ beforeAll(async () => {
     "the page's own record of binding its session identity",
     (record) =>
       record.operation === "lifecycle.session_identity" &&
-      (record.agent_repl_session_id ?? "") !== "" &&
+      (record.zettel_session_id ?? "") !== "" &&
       (record.claude_session_id ?? "") !== "",
   );
 
@@ -186,10 +186,10 @@ it("files the forwarded record under the webapp runtime", () => {
   expect(planted.runtime).toBe("webapp");
 });
 
-it("promotes the page's agent-repl session id to a top-level field", () => {
+it("promotes the page's zettel session id to a top-level field", () => {
   // Assert — the identity lives in its own field, never only inside context,
   // which is what makes the record joinable to the daemon's own.
-  expect(planted.agent_repl_session_id).toMatch(/\S/);
+  expect(planted.zettel_session_id).toMatch(/\S/);
 });
 
 it("promotes the page's claude session id to a top-level field", () => {
@@ -200,7 +200,7 @@ it("promotes the page's claude session id to a top-level field", () => {
 it("keeps the record's identity out of the context object", () => {
   // Assert — promotion MOVES the identity; a copy left in context is how two
   // readers of the same record end up disagreeing about which is canonical.
-  expect(planted.context?.agent_repl_session_id).toBeUndefined();
+  expect(planted.context?.zettel_session_id).toBeUndefined();
 });
 
 it("keeps the vendor tripwire set while the real sink is installed", () => {
@@ -208,5 +208,5 @@ it("keeps the vendor tripwire set while the real sink is installed", () => {
   // standing tripwire is still armed, so a component that reached for a
   // network vendor would find it (the vendor here is the fake SDK inside the
   // real shim, and only that).
-  expect(process.env.AGENT_REPL_FORBID_VENDOR_CALLS).toBe("1");
+  expect(process.env.ZETTEL_FORBID_VENDOR_CALLS).toBe("1");
 });

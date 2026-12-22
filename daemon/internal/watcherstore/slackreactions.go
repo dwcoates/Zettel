@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
-	"agent-repld/internal/watchkeys"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
+	"zettel/internal/watchkeys"
 )
 
 // This file is the durable half of the Slack REACTION INITIATOR

@@ -44,7 +44,7 @@ func newInvestigation(t *testing.T, f *fakeWorkspaces) Investigation {
 	if err := os.WriteFile(filepath.Join(state, "daemon.addr"), []byte("127.0.0.1:1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return Investigation{Module: "/repo/modules/app/agent-repl", Git: f.git, Dispatch: f.dispatch, StateDir: state, RunLog: "/tmp/runs/1/test-all.log"}
+	return Investigation{Module: "/repo/modules/app/zettel", Git: f.git, Dispatch: f.dispatch, StateDir: state, RunLog: "/tmp/runs/1/test-all.log"}
 }
 
 var leakTrouble = &Trouble{Leaks: []Leak{{Device: "/dev/disk4", Pid: 7583, PidAlive: true, Mounts: []string{"/private/tmp/artr-7583"}}}}
@@ -121,7 +121,7 @@ func TestEnsureInvestigationFailsWithoutADaemon(t *testing.T) {
 	_, err := m.EnsureInvestigation(inv, leakTrouble)
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), "no agent-repl daemon serves") || len(f.dispatched) != 0 {
+	if err == nil || !strings.Contains(err.Error(), "no zettel daemon serves") || len(f.dispatched) != 0 {
 		t.Fatalf("EnsureInvestigation = %v with %d dispatches; want the missing daemon named", err, len(f.dispatched))
 	}
 }
@@ -214,7 +214,7 @@ func TestEnsureInvestigationSurfacesAnyOtherRefusal(t *testing.T) {
 		printed string
 	}{
 		{name: "another arm", printed: `{"error":{"worktreeCreationFailed":{"detail":"fatal"}}}`},
-		{name: "an answer that is no JSON", printed: "agent-repld workspace create: the daemon failed the call"},
+		{name: "an answer that is no JSON", printed: "zettel workspace create: the daemon failed the call"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -264,7 +264,7 @@ func TestInvestigationPrompt(t *testing.T) {
 		{name: "names a probe's answer time", trouble: wedged, want: "- the disk manager answered `hdiutil info` in 9ms.\n"},
 		{name: "carries hdiutil info's answer", trouble: wedged, want: "`hdiutil info` answered:\n\n```\nframework : 1\n```\n"},
 		{name: "names the run's log", trouble: leakTrouble, runLog: "/tmp/runs/1/test-all.log", want: "- The run's log: /tmp/runs/1/test-all.log\n"},
-		{name: "says when the run's log is unnamed", trouble: leakTrouble, want: "- The run's log: not named (AGENT_REPL_TEST_RUN_LOG was unset)"},
+		{name: "says when the run's log is unnamed", trouble: leakTrouble, want: "- The run's log: not named (ZETTEL_TEST_RUN_LOG was unset)"},
 		{name: "says the cause is a stuck registry lock", trouble: stuckLock, want: "because the RAM disk registry lock /r/registry.mutex was not taken within 1s (processes with it open: testrun[7583])."},
 		{name: "says the leak check never ran", trouble: stuckLock, want: "- Leaked RAM disks: none found (the check runs under the registry lock, so it never ran).\n"},
 		{name: "asks for the root cause", trouble: leakTrouble, want: "- Find why the runner's RAM disks leak, why the disk manager wedged and why the registry lock's holder is stuck"},

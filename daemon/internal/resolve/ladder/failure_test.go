@@ -3,9 +3,9 @@ package ladder
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/ratelimittest"
+	"zettel/internal/ratelimittest"
 )
 
 func TestClassifyFailurePlacesEveryAgentFailureArm(t *testing.T) {
@@ -46,7 +46,7 @@ func TestClassifyFailurePlacesEveryAgentFailureArm(t *testing.T) {
 		{name: "execution_error", failure: &conversationv1.AgentFailure{Failure: &conversationv1.AgentFailure_ExecutionError{ExecutionError: &conversationv1.AgentExecutionError{}}}, want: VendorFailed},
 		{name: "continuation_prevented", failure: &conversationv1.AgentFailure{Failure: &conversationv1.AgentFailure_ContinuationPrevented{ContinuationPrevented: &conversationv1.AgentContinuationPrevented{}}}, want: VendorFailed},
 		{name: "lost", failure: &conversationv1.AgentFailure{Failure: &conversationv1.AgentFailure_Lost{Lost: &conversationv1.DetachedLost{}}}, want: VendorFailed},
-		{name: "query_died", failure: &conversationv1.AgentFailure{Failure: &conversationv1.AgentFailure_QueryDied{QueryDied: &conversationv1.SessionQueryDied{}}}, want: AgentReplFailed},
+		{name: "query_died", failure: &conversationv1.AgentFailure{Failure: &conversationv1.AgentFailure_QueryDied{QueryDied: &conversationv1.SessionQueryDied{}}}, want: ZettelFailed},
 		{name: "an arm this build does not know", failure: &conversationv1.AgentFailure{}, want: VendorFailed},
 	}
 	for _, tc := range cases {
@@ -188,7 +188,7 @@ func TestFailureClassNamesEveryClass(t *testing.T) {
 		{class: NoFailure, want: "none"},
 		{class: VendorBlocked, want: "vendor_blocked"},
 		{class: VendorFailed, want: "vendor_failed"},
-		{class: AgentReplFailed, want: "agent_repl_failed"},
+		{class: ZettelFailed, want: "zettel_failed"},
 		{class: NetworkFailed, want: "network_failed"},
 		{class: ExpectedStop, want: "expected_stop"},
 		{class: FailureClass(99), want: "unknown"},

@@ -3,13 +3,13 @@ package main
 import (
 	"sync"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/integration/fakeshim/shimfacts"
-	"agent-repld/integration/fakestore"
+	"zettel/integration/fakeshim/shimfacts"
+	"zettel/integration/fakestore"
 )
 
 // THE FAKE STORE'S BOOK. The real shim reads history off the store: every

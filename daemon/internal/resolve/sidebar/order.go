@@ -5,7 +5,7 @@ import (
 	"sort"
 	"time"
 
-	"agent-repld/internal/wsm"
+	"zettel/internal/wsm"
 )
 
 // sortWorkspaces puts workspaces in ROSTER ORDER, which every client — the

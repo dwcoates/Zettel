@@ -12,11 +12,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/nameprefix"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/nameprefix"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/wsm"
 )
 
 func TestSelectRecordsTheSelectionInstant(t *testing.T) {

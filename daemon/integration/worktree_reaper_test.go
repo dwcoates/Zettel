@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 )
 
 // reaperEnv runs the landed-worktree reaper's schedule fast enough to observe:
@@ -18,8 +18,8 @@ import (
 // it reads the daemon's records from the state root's database, so each test
 // starts its daemon on durable state.
 var reaperEnv = []string{
-	"AGENT_REPL_WORKTREE_REAP_START_DELAY=10ms",
-	"AGENT_REPL_WORKTREE_REAP_EVERY=200ms",
+	"ZETTEL_WORKTREE_REAP_START_DELAY=10ms",
+	"ZETTEL_WORKTREE_REAP_EVERY=200ms",
 }
 
 // TestTheReaperRemovesALandedIdleWorktreeAndKeepsTheRest drives the whole
@@ -80,7 +80,7 @@ func TestTheReaperRemovesALandedIdleWorktreeAndKeepsTheRest(t *testing.T) {
 // TestTheReaperExpiresAWorktreeThatNeverLanded drives the expiry rule through
 // the real daemon's Resource Manager against the scripted git: in a repository
 // worked in every 12 hours for 20 days, a dirty unlanded worktree born 30 days ago is preserved
-// under refs/agent-repl/reaped/ and removed with its branch kept, while one
+// under refs/zettel/reaped/ and removed with its branch kept, while one
 // born 5 days ago and an open workspace's checkout are left alone.
 func TestTheReaperExpiresAWorktreeThatNeverLanded(t *testing.T) {
 	t.Parallel()

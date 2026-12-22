@@ -19,7 +19,7 @@ import "conversation/v1/question.proto";
 import "conversation/v1/slash_command.proto";
 import "conversation/v1/turn.proto";
 
-option go_package = "agentrepl/proto/conversation/v1;conversationv1";
+option go_package = "zettel/proto/conversation/v1;conversationv1";
 
 // A session that can accept a prompt. Everything here is a FACT AT START;
 // anything that changes later arrives as session updates, never here twice.
@@ -354,7 +354,7 @@ message SessionUpdate {
     // fork point after answering; this states, once, how that restart
     // settled. See SessionRollbackSettled.
     SessionRollbackSettled rollback_settled = 37;
-    // THE RETRY AGENT-REPL HAS SCHEDULED for a main turn the vendor ended on
+    // THE RETRY ZETTEL HAS SCHEDULED for a main turn the vendor ended on
     // a retryable API failure or an exhausted usage allowance. A STANDING
     // LEVEL: every statement is the whole truth, the shim states it whenever
     // it changes and restates it on every WatchSession open once it has been
@@ -509,10 +509,10 @@ message SessionSkillsChanged {
   repeated string paths = 1;
 }
 
-// THE VENDOR-ERROR RETRY AGENT-REPL OWNS (owner ruling, 2026-10-20). The shim
+// THE VENDOR-ERROR RETRY ZETTEL OWNS (owner ruling, 2026-10-20). The shim
 // runs the vendor with its own in-process API retries OFF, so a main turn
 // whose API call fails retryably ends at once, and the shim retries it on
-// agent-repl's cadence: every 30 seconds, at the reset of an exhausted usage
+// Zettel's cadence: every 30 seconds, at the reset of an exhausted usage
 // window, or -- for a failure that never reached the API -- the moment the
 // network fault resolves. Each retry asks the main agent to continue, as a
 // turn the shim opens on its own. shim.v1.RetryVendorErrorNow makes the

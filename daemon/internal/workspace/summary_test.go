@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/wsm"
 )
 
 // footerSummary is a whole summary of the footer work.

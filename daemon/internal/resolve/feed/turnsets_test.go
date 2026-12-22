@@ -5,9 +5,9 @@ import (
 	"slices"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agentrepl/logging/logsite"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/logging/logsite"
 )
 
 // DURABLE TURN SETS (turnsets.go): every set loads through restoreTurnSet.

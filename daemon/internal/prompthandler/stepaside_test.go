@@ -6,13 +6,13 @@ import (
 	"reflect"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/classifier"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/wsm"
+	"zettel/internal/classifier"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/prompts"
+	"zettel/internal/wsm"
 )
 
 // fakeStepAside is the merge queue's step aside: whether the workspace's merge

@@ -1,18 +1,18 @@
 # The deploy queue
 
-The merge queue knows how to land exactly one repository's work: agent-repl's
-own. For agent-repl's repository it rebases, tests, fixes, makes a merge
+The merge queue knows how to land exactly one repository's work: Zettel's
+own. For Zettel's repository it rebases, tests, fixes, makes a merge
 commit, tags a version and redeploys the running runtime; for every other
 repository it runs the before- and after-merge prompts that repository's
-`.agent-repl/prompts/` states, and nothing else. The switch between the two is
+`.zettel/prompts/` states, and nothing else. The switch between the two is
 one check, whether the target is the daemon's own repository
-(`agent-repld.internal.merge.run.emacsRepo`).
+(`zettel.internal.merge.run.emacsRepo`).
 
 The owner wants the queue to be generic: each repository describes, in a file
-it commits (`.agent-repl/deploy.yaml`), what happens when one of its
-workspaces is finished. agent-repl's repository is described in that file
+it commits (`.zettel/deploy.yaml`), what happens when one of its
+workspaces is finished. Zettel's repository is described in that file
 exactly as it behaves today, with no change in what it does. A workspace says
-it is finished with one call, `agent-repld workspace finished`, and the
+it is finished with one call, `zettel workspace finished`, and the
 daemon does the rest from the repository's file. explanation-engine (create a
 pull request, watch it until it merges, then update the local master from
 origin) is the next repository to be described this way, and is deferred.
@@ -25,11 +25,11 @@ origin) is the next repository to be described this way, and is deferred.
   `finished` command"; `SPC TAB o`'s prompt tells every one-shot to call it
   when its work is done, whatever the repository, and the daemon then does
   what the repository's config says.
-- **Consequences.** `agentrepl.v1.FinishWorkspace` replaces
-  `agentrepl.v1.MergeWorkspace` entirely. The one-shot completion directive is
+- **Consequences.** `zettel.v1.FinishWorkspace` replaces
+  `zettel.v1.MergeWorkspace` entirely. The one-shot completion directive is
   the daemon's own, the same for every repository; a repository's
-  `.agent-repl/prompts/oneshot-completion-directive.md` is no longer read. A
-  repository with no `.agent-repl/deploy.yaml` refuses `workspace finished`
+  `.zettel/prompts/oneshot-completion-directive.md` is no longer read. A
+  repository with no `.zettel/deploy.yaml` refuses `workspace finished`
   loudly; there is no default destination.
 - **Reopens.** `MergeWorkspaceOneShot`'s `merged_upstream` arm (a pull request
   merged upstream: update main and close) has no home: it is
@@ -39,18 +39,18 @@ origin) is the next repository to be described this way, and is deferred.
   does not change async merges (`CreateWorkspaceAsyncMerge`), which run the
   same repository config in their hidden merge workspace.
 
-### agent-repl's own behavior does not change
+### Zettel's own behavior does not change
 
-- **Principle.** "For agent-repl that should be exactly what we currently do,
+- **Principle.** "For Zettel that should be exactly what we currently do,
   with no changes at all. We are only genericizing the setup."
-- **Consequences.** agent-repl's `deploy.yaml` turns on exactly the steps the
+- **Consequences.** Zettel's `deploy.yaml` turns on exactly the steps the
   own-repository check turns on today, and every existing queue test passes
-  against it. The steps that are agent-repl's Go code (its suite table, its
+  against it. The steps that are Zettel's Go code (its suite table, its
   `test-all.sh` output parsing, its rerun commands) stay daemon code as named
   step kinds the config selects; they do not move into scripts, because a
   script could not reproduce them exactly.
 - **Does not claim.** It does not forbid the visible additions the owner asked
-  for: the bubble draws a tab for each hook that runs, so agent-repl's bubble
+  for: the bubble draws a tab for each hook that runs, so Zettel's bubble
   gains a `deploy` tab for its deploy script.
 
 ### A hook is a script or a prompt, as equal arms, and a prompt goes only to the deploy's owner
@@ -64,7 +64,7 @@ origin) is the next repository to be described this way, and is deferred.
   runs it: the finished workspace itself, or an async merge's hidden merge
   workspace. Closing the owner and removing its worktree are the deploy's last
   steps, after every hook, so no prompt hook can reach a closed owner and no
-  script can see `AGENT_REPL_CALLING_WORKSPACE` point at a removed worktree.
+  script can see `ZETTEL_CALLING_WORKSPACE` point at a removed worktree.
 - **Does not claim.** Telling an async merge's requester how the deploy ended
   is not a hook: it goes to a different workspace than the owner, and stays
   the daemon's built-in report.
@@ -72,13 +72,13 @@ origin) is the next repository to be described this way, and is deferred.
 ### A script hook runs from the repository's main root
 
 - **Principle.** "The script hook should always be run from the main
-  repository's root", with `AGENT_REPL_CALLING_WORKSPACE` set to the full path
+  repository's root", with `ZETTEL_CALLING_WORKSPACE` set to the full path
   of the calling workspace.
 - **Consequences.** The script path in the config is relative to the main
   root; the runner sets the working directory there and the environment
   variable to the owner's worktree. The runner also sets the deploy's identity
-  (`AGENT_REPL_DEPLOY_LEDGER`) so a script can call back into the daemon about
-  this deploy (agent-repl's own deploy script does).
+  (`ZETTEL_DEPLOY_LEDGER`) so a script can call back into the daemon about
+  this deploy (Zettel's own deploy script does).
 
 ### A failed hook is reported to the workspace, which investigates it
 
@@ -97,14 +97,14 @@ origin) is the next repository to be described this way, and is deferred.
 ### Holds are per repository, and hold only the deploy stage
 
 - **Principle.** "Rollout pauses should be made repo-specific", and "we only
-  need to hold the deploy hook itself": for agent-repl that is the hot
+  need to hold the deploy hook itself": for Zettel that is the hot
   reload; the merge into master keeps landing.
 - **Consequences.** The daemon-wide rollout hold becomes a hold per
   repository on the `deploy` stage. While a repository is held its deploys
-  still run their `pre_deploy` stage (agent-repl's merges land), skip their
+  still run their `pre_deploy` stage (Zettel's merges land), skip their
   `deploy` hook, and record the skip. Releasing a hold runs the repository's
   deploy hook once when a deploy was skipped and the hook is a script, which
-  is what keeps agent-repl's release deploying what landed during the hold,
+  is what keeps Zettel's release deploying what landed during the hold,
   exactly as it does today. A held prompt deploy hook has no owner to run in at
   release, so it is skipped for good; the skill documents that a deploy hook
   acts on the current tip, never on one landing.
@@ -122,14 +122,14 @@ origin) is the next repository to be described this way, and is deferred.
   the queue's head before its owner closes, and no repository needs one yet.
   explanation-engine's `pre_deploy` and `deploy` run concurrently and its
   `post_deploy` runs one at a time. Unset, every stage runs one at a time,
-  which is how agent-repl's own config runs.
+  which is how Zettel's own config runs.
 
 ## Landed changes
 
-### 1. `repoconfig.v1`, the files a repository commits under `.agent-repl/`
+### 1. `repoconfig.v1`, the files a repository commits under `.zettel/`
 
 - **What.** A new package, `repoconfig.v1`, whose `DeployConfig` is the schema
-  of `.agent-repl/deploy.yaml`. The daemon reads the YAML, converts it to JSON
+  of `.zettel/deploy.yaml`. The daemon reads the YAML, converts it to JSON
   and decodes it with `protojson` with unknown fields refused, so the file is
   fully typed and a misspelled key is an error, not a silent default.
 - **Why.** The owner asked for the repository config to be generic and
@@ -141,15 +141,15 @@ origin) is the next repository to be described this way, and is deferred.
     the combination that exists is modelled; explanation-engine's rebase
     without a local merge is a new arm when it is ported.
   - The tests are a oneof whose arm names the step kind:
-    - `agent_repl_suites`, whose script path replaces the fixed `test-all.sh`
-      path in `agent-repld.internal.merge.TestCommandFor()`;
+    - `zettel_suites`, whose script path replaces the fixed `test-all.sh`
+      path in `zettel.internal.merge.TestCommandFor()`;
     - `untested`, an empty arm a repository with no test runner the daemon
       drives states (zettel-emacs), so its rebased branch lands with no gate.
       An empty `tests: {}` is still refused: the choice is always stated.
   - The version tag is an optional message; present means a landing in the
     repository's main worktree requires a `minor` or `patch` increment from
     an agent, which replaces the own-repository check in
-    `agent-repld.internal.merge.checkVersion()`.
+    `zettel.internal.merge.checkVersion()`.
   - A script hook is a message with its path and a required timeout; a
     timeout means nothing for a prompt, so it lives only on the script arm.
   - Every hook entry states which landings it runs for, `main` or
@@ -163,7 +163,7 @@ origin) is the next repository to be described this way, and is deferred.
     the repository's hooks for that stage, as they replace the policy briefs
     today.
 
-### 2. `agentrepl.v1.FinishWorkspace` replaces `agentrepl.v1.MergeWorkspace`
+### 2. `zettel.v1.FinishWorkspace` replaces `zettel.v1.MergeWorkspace`
 
 - **What.** The rpc a workspace calls when it is finished. It names the
   workspace, the requester, the placement in the queue, and the version
@@ -175,9 +175,9 @@ origin) is the next repository to be described this way, and is deferred.
   gone. The CLI verb `workspace merge here` becomes `workspace finished`, and
   Emacs's merge action calls the new rpc.
 
-### 3. `agentrepl.v1.RollOutLanding`, the deploy script's call
+### 3. `zettel.v1.RollOutLanding`, the deploy script's call
 
-- **What.** The rpc agent-repl's deploy script calls. With a deploy's ledger
+- **What.** The rpc Zettel's deploy script calls. With a deploy's ledger
   it registers that the deploy's landing rolls out; the daemon fires the
   rollout at the same point of the deploy's teardown it fires today, after the
   deploy's report is owed to it. With no ledger (a hold released) it rolls out
@@ -187,7 +187,7 @@ origin) is the next repository to be described this way, and is deferred.
   owed reports before this deploy's report was owed, and the report would wait
   for the next rollout; registering keeps today's order exactly.
 
-### 4. `agentrepl.v1.UpdateDeployHold` replaces `agentrepl.v1.UpdateRollouts`
+### 4. `zettel.v1.UpdateDeployHold` replaces `zettel.v1.UpdateRollouts`
 
 - **What.** Hold or release one repository's deploy stage.
 - **Why.** Principle 6.
@@ -262,7 +262,7 @@ origin) is the next repository to be described this way, and is deferred.
 
 - **What.** `frontend.v1.FeedMergeTabHookScript.log` no longer says it opens
   by a click; the bubble draws the path as text.
-- **Why.** No `agentrepl.v1.OpenInEditorRequest` target opens it: a
+- **Why.** No `zettel.v1.OpenInEditorRequest` target opens it: a
   `workspace_file` must lie inside the worktree, and a `merge_test_log` token
   names a tests round. Promising a click the contract cannot carry would be a
   name the design reasons wrongly from.
@@ -282,7 +282,7 @@ origin) is the next repository to be described this way, and is deferred.
   stages chains every deploy in line behind the head, with no window: a
   concurrent stage runs hooks, never the tests a racing window rations. Each
   member runs its concurrent stages as a speculative run does, and waits at
-  its first one-at-a-time stage (`agent-repld.internal.merge.awaitTurnFor()`)
+  its first one-at-a-time stage (`zettel.internal.merge.awaitTurnFor()`)
   on the chain's own signal. Only the pump promotes, and only the chain's
   front once its entry stands first in line, so queue order is structural:
   no retry, poll or sleep decides it.
@@ -300,8 +300,8 @@ origin) is the next repository to be described this way, and is deferred.
 
 - **What.** `repoconfig.v1.DeployConfig.queue_drained` is a list of
   `repoconfig.v1.DeployHookScript`, checked by the one script rule a stage's
-  script hook is held to (`agent-repld.internal.deployconfig.checkScript()`).
-  agent-repl's config names `bin/push-release.sh` there (see the last bullet), so a fully depleted queue pushes
+  script hook is held to (`zettel.internal.deployconfig.checkScript()`).
+  Zettel's config names `bin/push-release.sh` there (see the last bullet), so a fully depleted queue pushes
   master to origin as a release.
 - **Scripts only.** A prompt hook is a turn of a deploy's owner, and an empty
   queue has none, so the field is not a `repoconfig.v1.DeployHookEntry` and
@@ -310,17 +310,17 @@ origin) is the next repository to be described this way, and is deferred.
   is set in the write that admits a merge (`AdmitMerge`) and cleared only once
   every script succeeded. A landing's own rollout replaces the daemon right
   after the landing, so a debt held in memory would be lost on exactly the
-  landing that owes it. The boot (`agent-repld.internal.merge.Recover()`) and
-  a successor's takeover (`agent-repld.internal.merge.ReviewQueues()`) offer
+  landing that owes it. The boot (`zettel.internal.merge.Recover()`) and
+  a successor's takeover (`zettel.internal.merge.ReviewQueues()`) offer
   every registered queue that owes its drain to the pump
-  (`agent-repld.internal.merge.offerOwedDrains()`).
+  (`zettel.internal.merge.offerOwedDrains()`).
 - **Nothing lands while the scripts run.** The pump runs them
-  (`agent-repld.internal.merge.settleDrained()`) after its last empty look and
+  (`zettel.internal.merge.settleDrained()`) after its last empty look and
   before it goes idle, under the repository's kernel lock, so neither this
   daemon nor another admits a merge until they end.
 - **Rolled out in two landings.** The daemon that lands the field's support
   is replaced by that landing's rollout, and until then it refuses
-  `queue_drained` as an unknown key. So agent-repl's config names the script
+  `queue_drained` as an unknown key. So Zettel's config names the script
   only in a later landing, once the daemon running its queue reads the field.
 
 ## Open gaps
@@ -328,6 +328,6 @@ origin) is the next repository to be described this way, and is deferred.
 - **Opening a hook log.** A script hook's log and a released deploy hook's log
   live in the state root's `merge-logs/` beside the test logs, and are retained
   with them. Opening one from the bubble needs an
-  `agentrepl.v1.OpenInEditorRequest` target for it, the way `merge_test_log`
+  `zettel.v1.OpenInEditorRequest` target for it, the way `merge_test_log`
   names a tests round by token. When that target lands, the bubble's log line
   becomes a link and change 10's wording is reverted.

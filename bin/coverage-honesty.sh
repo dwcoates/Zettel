@@ -7,10 +7,10 @@
 # check is about the coverage numbers, and it runs the package's coverage
 # command three times, which no ordinary run should pay for.
 #
-# PACKAGE is the npm package's directory, relative to the agent-repl module.
+# PACKAGE is the npm package's directory, relative to the Zettel module.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 

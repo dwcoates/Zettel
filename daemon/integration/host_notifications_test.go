@@ -11,11 +11,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
-	"agent-repld/internal/desktopnotify"
+	"zettel/integration/harness"
+	"zettel/internal/desktopnotify"
 )
 
 // ==========================================================================
@@ -91,7 +91,7 @@ func TestReportEditorFocusMovesTheBannerDecision(t *testing.T) {
 	f := newInGroup(t, groupDesktopBanner)
 	f.d.WatchEmacsDaemonStream(harness.UnfocusedEditor())
 	resp, err := f.d.Client().ReportEditorFocus(context.Background(),
-		connect.NewRequest(&agentreplv1.ReportEditorFocusRequest{Focus: harness.FocusedEditor()}))
+		connect.NewRequest(&zettelv1.ReportEditorFocusRequest{Focus: harness.FocusedEditor()}))
 	if err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("ReportEditorFocus = (%v, %v), want success", resp, err)
 	}
@@ -129,7 +129,7 @@ func TestAClickedBannerAsksEmacsToSelectTheWorkspace(t *testing.T) {
 
 	// Assert
 	harness.AwaitView(t, f.d.Ctx(), editor, "the banner click on the Emacs daemon stream",
-		func(r *agentreplv1.WatchDaemonResponse) bool {
+		func(r *zettelv1.WatchDaemonResponse) bool {
 			return r.GetNotificationClicked().GetWorkspace().GetId() == f.ws.GetId()
 		})
 }
@@ -150,13 +150,13 @@ func TestAHandedBannersClickSelectsTheWorkspace(t *testing.T) {
 	f.submit("go", "k-handed", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT)
 	pushConcludedTurn(f.shim, mainAgent, "answer-1")
 	awaitBannerSettled(t, f, "the handed turn banner")
-	banners := f.d.Launcher.BannersFor("agent-repl:" + f.ws.GetId())
+	banners := f.d.Launcher.BannersFor("zettel:" + f.ws.GetId())
 	if len(banners) != 1 {
 		t.Fatalf("banners %v, want exactly one", banners)
 	}
 
 	// Act
-	resp, err := f.d.Client().ReportDesktopBannerClicked(f.d.Ctx(), connect.NewRequest(&agentreplv1.ReportDesktopBannerClickedRequest{
+	resp, err := f.d.Client().ReportDesktopBannerClicked(f.d.Ctx(), connect.NewRequest(&zettelv1.ReportDesktopBannerClickedRequest{
 		Click: banners[0].GetClick(),
 	}))
 
@@ -165,7 +165,7 @@ func TestAHandedBannersClickSelectsTheWorkspace(t *testing.T) {
 		t.Fatalf("ReportDesktopBannerClicked = (%v, %v), want success", resp, err)
 	}
 	harness.AwaitView(t, f.d.Ctx(), editor, "the banner click on the Emacs daemon stream",
-		func(r *agentreplv1.WatchDaemonResponse) bool {
+		func(r *zettelv1.WatchDaemonResponse) bool {
 			return r.GetNotificationClicked().GetWorkspace().GetId() == f.ws.GetId()
 		})
 }

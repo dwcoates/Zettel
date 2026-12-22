@@ -2,7 +2,7 @@ import { defineConfig, type Plugin } from "vite";
 import { layerChunks, type ModuleGraph } from "./app-layers";
 import { protobufRuntimeAliases } from "./protobuf-runtime-aliases";
 import { viteCacheDir } from "./vite-cache";
-import { agentReplViteServer } from "../bin/vite-server.mjs";
+import { zettelViteServer } from "../bin/vite-server.mjs";
 import { viteRegistryGuard } from "../proto/ts/registry-guard.mjs";
 
 /**
@@ -55,7 +55,7 @@ const isProto = (id: string): boolean => id.includes("/proto/gen/ts/");
 let appChunks: Map<string, string> | null = null;
 let protoChunks: Map<string, string> | null = null;
 const appLayersPlugin: Plugin = {
-  name: "agent-repl-app-layers",
+  name: "zettel-app-layers",
   buildStart() {
     appChunks = null;
     protoChunks = null;
@@ -69,7 +69,7 @@ export default defineConfig({
   // account, and test/vite-cache.test.ts for the check that keeps every
   // config in this package on it.
   cacheDir: viteCacheDir,
-  server: agentReplViteServer,
+  server: zettelViteServer,
   resolve: { alias: protobufRuntimeAliases },
   // protobuf-es re-walks every booted dependency's closure for each file it
   // boots; the guard cuts the page's proto boot from ~0.20s to ~0.13s of CPU

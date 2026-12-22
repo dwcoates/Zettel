@@ -10,11 +10,11 @@ import (
 	"fmt"
 	"strconv"
 
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/logging"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
 	"google.golang.org/protobuf/types/known/structpb"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // Producer is the fixed WriteBatch producer identity for the sidecar.
@@ -271,8 +271,8 @@ func PageLine(at Attribution, discriminator, upsertKey, pageAgent string, frame 
 // reader maps it to HistoryEntry.userPrompt, and the daemon draws it as a user
 // prompt bubble — so a file-plane prompt reaches the feed by exactly the path a
 // stream-plane prompt does. It is used only for an ADOPTED external transcript,
-// whose prompts were never submitted through agent-repl and so were never minted
-// or drawn by the daemon; agent-repl's own prompts are still withheld (R15).
+// whose prompts were never submitted through Zettel and so were never minted
+// or drawn by the daemon; Zettel's own prompts are still withheld (R15).
 func PromptLine(at Attribution, discriminator, upsertKey, pageAgent string, prompt *conversationv1.AgentPrompt) *storev1.StoreEntry {
 	return entry(at, discriminator, upsertKey, pageAgent, func(u *storev1.StoreAgentUpdate) {
 		u.AgentInfo = &storev1.StoreAgentUpdate_ServeableFrame{ServeableFrame: &storev1.StorePageLine{

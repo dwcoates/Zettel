@@ -38,7 +38,7 @@ workspace's web page was checked by Emacs alone, never by the daemon.
    - Does not claim: that a backlogged workspace's registry entry, worktree or
      conversation is dropped. They are kept.
 2. THE EDITOR SHOWS A TAB ONLY WHEN THE DAEMON SAYS THE WORKSPACE IS OPEN.
-   Open means served by agent-repl's services AND its web page drawn. The
+   Open means served by Zettel's services AND its web page drawn. The
    editor asks explicitly (OpenTabs), loads the page at the moment it asks,
    and is told every step as a typed frame, which it prints in the minibuffer.
 3. TABS APPEAR AS THEIR WORKSPACES OPEN, PLACED IN REGISTRY ORDER. No
@@ -125,7 +125,7 @@ workspace's web page was checked by Emacs alone, never by the daemon.
 ### A fold drops no page (owner ruling, 2026-10-26)
 - WHAT: folding a repository section or a subsection takes its workspaces'
   tabs off the Emacs bar and drops no web page; only the user's hide does
-  (`agent-repl-open-tabs-withheld-p`). A folded workspace's page is held
+  (`zettel-open-tabs-withheld-p`). A folded workspace's page is held
   like a drawn one's, by its status (page-unload.el), which the fold and the
   unfold never touch.
 - Does not claim: anything about the daemon's sessions. A repository fold
@@ -133,7 +133,7 @@ workspace's web page was checked by Emacs alone, never by the daemon.
 
 ### A page is held by its workspace's status (owner ruling, 2026-10-29)
 - WHAT: a tab opens with a page only when it is on screen or its workspace
-  is working (`agent-repl-page-unload-wanted-p`); every other tab opens with
+  is working (`zettel-workspace-page-unload-wanted-p`); every other tab opens with
   `page: none`, so its open answers once its conversation is read. Its page
   loads the instant the user switches to it, and is unloaded the instant the
   user switches away unless its status holds it: working always; idle for an
@@ -186,7 +186,7 @@ workspace's web page was checked by Emacs alone, never by the daemon.
   workspace. A prompt brings the shim up and is held "after loading" until
   it is.
 - REPLACES: the 2026-10-12 change below as far as it waited on the session
-  and the cut turn, and principle 2's "served by agent-repl's services".
+  and the cut turn, and principle 2's "served by Zettel's services".
   A cut turn is resumed by the session-up release of whatever next brings
   the session up.
 - Does not change: the message shapes. Only their comments and the

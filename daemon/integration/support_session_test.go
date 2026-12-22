@@ -14,15 +14,15 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	shimv1 "agentrepl/proto/shim/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	shimv1 "zettel/proto/shim/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/stateroot"
+	"zettel/integration/grantedclock"
+	"zettel/integration/harness"
+	"zettel/internal/ids"
+	"zettel/internal/rollout"
+	"zettel/internal/stateroot"
 )
 
 // prelaunchControlSocket names the control socket a relaunch's Nth prelaunch
@@ -119,9 +119,9 @@ func (f *fixture) awaitGateShimStoodDown() {
 // park), so a test of a stand-down with no bridge says so.
 func (f *fixture) remoteControlOff() {
 	f.t.Helper()
-	resp, err := f.d.Client().UpdateRemoteControlMode(f.d.Ctx(), connect.NewRequest(&agentreplv1.UpdateRemoteControlModeRequest{
+	resp, err := f.d.Client().UpdateRemoteControlMode(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateRemoteControlModeRequest{
 		Workspace: f.ws,
-		Action:    &agentreplv1.UpdateRemoteControlModeRequest_Off{Off: &agentreplv1.UpdateRemoteControlModeOff{}},
+		Action:    &zettelv1.UpdateRemoteControlModeRequest_Off{Off: &zettelv1.UpdateRemoteControlModeOff{}},
 	}))
 	if err != nil || resp.Msg.GetSuccess() == nil || resp.Msg.GetSuccess().GetOn() {
 		f.t.Fatalf("UpdateRemoteControlMode(off) = (%v, %v), want a success leaving it off", resp, err)

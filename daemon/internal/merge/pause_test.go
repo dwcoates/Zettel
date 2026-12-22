@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/internal/dlog"
+	"zettel/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 func TestAPausedQueueAdmitsNothing(t *testing.T) {

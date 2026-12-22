@@ -8,14 +8,14 @@
 // component file: nothing here describes a card, a row or a cell. Surfaces
 // embed the evidence in their own resolved props and render it their own way.
 //
-// WHY IT IS frontend.v1 AND NOT agentrepl.v1. This vocabulary used to live in
-// `agentrepl/v1/shared.proto` and serve two jobs at once: the account a command
+// WHY IT IS frontend.v1 AND NOT zettel.v1. This vocabulary used to live in
+// `zettel/v1/shared.proto` and serve two jobs at once: the account a command
 // refusal carried back, and the account a spontaneous failure was drawn from.
-// Serving both meant `frontend/v1/feed.proto` had to IMPORT `agentrepl/v1` so
+// Serving both meant `frontend/v1/feed.proto` had to IMPORT `zettel/v1` so
 // that FailureCardView could name a kind — a MODEL package importing a BOUNDARY
 // package, backwards under the ownership scheme in
 // DESIGN-protobuf-surfaces.md. The two jobs are now two vocabularies. What
-// ANSWERS a call is an arm of that call's own `<Method>Error` in agentrepl.v1.
+// ANSWERS a call is an arm of that call's own `<Method>Error` in zettel.v1.
 // What HAPPENS ON ITS OWN — a session dying mid-turn, a rate limit, a shim
 // crash — is not an answer to anything, arrives on the push stream, and is
 // named here.
@@ -25,8 +25,8 @@
 // that terminated, a conversation that would not resume, a machinery failure
 // nothing could classify. Nothing is duplicated for them: there is ONE
 // SessionResumeFailure on the wire, named by a drawn arm below and by a called
-// arm in agentrepl.v1, and the ARM is what says whether this instance is an
-// answer or an event. agentrepl.v1 may import frontend.v1; the reverse is the
+// arm in zettel.v1, and the ARM is what says whether this instance is an
+// answer or an event. zettel.v1 may import frontend.v1; the reverse is the
 // import this file exists to remove.
 //
 // WHY KINDS AND NOT A CLASS PLUS A STRING. A failure is a CONDITION, and a
@@ -37,7 +37,7 @@
 // every producer packs differently and every consumer parses differently.
 //
 // THE MACHINERY/VENDOR DISTINCTION IS CARRIED BY THE ARM, not by a second
-// field. Every kind belongs to exactly one side — agent-repl's own machinery
+// field. Every kind belongs to exactly one side — Zettel's own machinery
 // failing, or the vendor refusing or concluding the work — and each arm's
 // comment states its side and the workspace color that side resolves to. A
 // separate class field would be a fact derivable from the arm, which is a fact
@@ -142,7 +142,7 @@ func (x *VendorFailureContext) GetApiMessageId() string {
 //
 // EVERY ARM HERE IS AN EVENT, NEVER AN ANSWER, AND NEVER A ROW. A failure that
 // answers a request travels in that request's own
-// `agentrepl.v1.<Method>Response.error`. A failure that CORRELATES TO A FEED
+// `zettel.v1.<Method>Response.error`. A failure that CORRELATES TO A FEED
 // ENTRY — a response that never settled, a tool that failed, a bubble that was
 // lost, a merge that did not land, a page that could not be completed — is
 // that entry's OWN `error` arm in feed.proto, which imports the evidence
@@ -152,7 +152,7 @@ func (x *VendorFailureContext) GetApiMessageId() string {
 // HERE is the residue that is inherently entry-less: the session dying, the
 // shim degrading, the daemon's own unclassifiable fault, the client's own
 // machinery. None of it is a conversation fact; it is footer/topbar/gate state,
-// and the arms exist so agentrepl.v1 error responses and the host surface can
+// and the arms exist so zettel.v1 error responses and the host surface can
 // name them.
 //
 // TWO PRODUCERS. The daemon mints the machinery arms — it is the only thing
@@ -391,7 +391,7 @@ type isFailureKind_Kind interface {
 }
 
 type FailureKind_ShimVersionMismatch struct {
-	// ---- MACHINERY failures: agent-repl's own plumbing did not work. Nothing about
+	// ---- MACHINERY failures: Zettel's own plumbing did not work. Nothing about
 	// the account is implicated and no amount of waiting or re-authenticating
 	// helps. This side of the vocabulary resolves the workspace BLUE. ----
 	// The agent process speaks a different protocol version than the daemon.
@@ -444,7 +444,7 @@ type FailureKind_SessionEndedUnclassified struct {
 }
 
 type FailureKind_InternalUnclassified struct {
-	// Agent-repl's own machinery failed in a way it could not classify.
+	// Zettel's own machinery failed in a way it could not classify.
 	InternalUnclassified *FailureInternalUnclassified `protobuf:"bytes,11,opt,name=internal_unclassified,json=internalUnclassified,proto3,oneof"`
 }
 
@@ -1319,12 +1319,12 @@ func (x *FailureTurnUndriven) GetReason() string {
 	return ""
 }
 
-// Agent-repl's own machinery failed in a way it could not classify. Stated as unclassified rather than filed under a neighbouring kind, because a wrong name is worse than an honest absence.
+// Zettel's own machinery failed in a way it could not classify. Stated as unclassified rather than filed under a neighbouring kind, because a wrong name is worse than an honest absence.
 //
 // SHARED EVIDENCE. The daemon runs ONE classifier over both the failure it
 // pushes and the refusal it returns, so an unclassifiable failure is genuinely
 // either. It is declared once here and named by the drawn arm above and by
-// every `agentrepl.v1.<Method>Error`'s unclassified arm; the arm is what says
+// every `zettel.v1.<Method>Error`'s unclassified arm; the arm is what says
 // which this instance is.
 //
 // Resolves the workspace BLUE.
@@ -2012,7 +2012,7 @@ func (x *FailureStaleBundle) GetDetail() string {
 //
 // THE ONLY IDENTITIES ON THIS RECORD ARE ONES A CARD CAN SHOW: the query
 // invocation that died, and the VENDOR conversation it was driving. An
-// agent-repl session identity is deliberately absent — a rendering frontend
+// Zettel session identity is deliberately absent — a rendering frontend
 // has no vocabulary for one, so it could only carry it, never use it.
 type QueryTerminationFailure struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2358,7 +2358,7 @@ func (x *QueryTerminationStartupFailure) GetCause() string {
 //
 // It names the VENDOR conversation and nothing else, for the same reason
 // QueryTerminationFailure does: the vendor conversation is what the card
-// shows, and an agent-repl session identity is a vocabulary a rendering
+// shows, and an Zettel session identity is a vocabulary a rendering
 // frontend does not have.
 //
 // SHARED EVIDENCE, and the `attempt` oneof below is exactly why. A `create`
@@ -2532,7 +2532,7 @@ type SessionResumeFailure_Create struct {
 }
 
 type SessionResumeFailure_AutomaticRestore struct {
-	// A durable agent-repl session required shim reconstruction.
+	// A durable Zettel session required shim reconstruction.
 	AutomaticRestore *SessionResumeFailureAutomaticRestore `protobuf:"bytes,6,opt,name=automatic_restore,json=automaticRestore,proto3,oneof"`
 }
 
@@ -2572,7 +2572,7 @@ func (*SessionResumeFailure_QueryTermination) isSessionResumeFailure_Cause() {}
 
 func (*SessionResumeFailure_BringUpFailure) isSessionResumeFailure_Cause() {}
 
-// Marks a resume failure encountered while creating an agent-repl session.
+// Marks a resume failure encountered while creating an Zettel session.
 type SessionResumeFailureCreate struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -2609,7 +2609,7 @@ func (*SessionResumeFailureCreate) Descriptor() ([]byte, []int) {
 	return file_frontend_v1_failure_proto_rawDescGZIP(), []int{37}
 }
 
-// Marks a resume failure encountered while restoring an allocated agent-repl
+// Marks a resume failure encountered while restoring an allocated Zettel
 // session.
 type SessionResumeFailureAutomaticRestore struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -2982,7 +2982,7 @@ const file_frontend_v1_failure_proto_rawDesc = "" +
 	"\"SessionResumeFailureBringUpFailure\x12\x14\n" +
 	"\x05cause\x18\x01 \x01(\tR\x05cause\"-\n" +
 	"\x0eFailureCardRef\x12\x1b\n" +
-	"\tcard_uuid\x18\x01 \x01(\tR\bcardUuidB(Z&agentrepl/proto/frontend/v1;frontendv1b\x06proto3"
+	"\tcard_uuid\x18\x01 \x01(\tR\bcardUuidB%Z#zettel/proto/frontend/v1;frontendv1b\x06proto3"
 
 var (
 	file_frontend_v1_failure_proto_rawDescOnce sync.Once

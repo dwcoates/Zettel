@@ -11,20 +11,20 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	chessboardv1 "agentrepl/proto/chessboard/v1"
-	"agentrepl/proto/chessboard/v1/chessboardv1connect"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	chessboardv1 "zettel/proto/chessboard/v1"
+	"zettel/proto/chessboard/v1/chessboardv1connect"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/h2cclient"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/unconfigured"
+	"zettel/internal/dlog"
+	"zettel/internal/h2cclient"
+	"zettel/internal/inflight"
+	"zettel/internal/unconfigured"
 )
 
 // EnvSocket overrides the service socket's default path, so a test harness
 // can point the daemon and the service at a private socket without editing a
 // command line. The daemon's --chessboard-socket beats it.
-const EnvSocket = "AGENT_REPL_CHESSBOARD_SOCKET"
+const EnvSocket = "ZETTEL_CHESSBOARD_SOCKET"
 
 // Operations the client's records carry.
 const (

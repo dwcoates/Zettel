@@ -56,7 +56,7 @@ export function workspaceMoved(address: string): boolean {
 }
 
 /** The daemon's metadata naming the successor a `transferring_away` close was handed to. */
-export const SUCCESSOR_HEADER = "Agent-Repl-Successor";
+export const SUCCESSOR_HEADER = "Zettel-Successor";
 
 /**
  * The successor's address an error names, or undefined for any other error.

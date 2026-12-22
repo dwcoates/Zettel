@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gitclient"
+	"zettel/internal/dlog"
+	"zettel/internal/gitclient"
 )
 
 // This file is the merge's IDENTITY CHECK: a target moves only when every

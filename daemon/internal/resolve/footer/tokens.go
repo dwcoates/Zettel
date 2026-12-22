@@ -6,14 +6,14 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/apiresponses"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/figures"
-	"agent-repld/internal/freshinput"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/tokenusage"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/internal/apiresponses"
+	"zettel/internal/dlog"
+	"zettel/internal/figures"
+	"zettel/internal/freshinput"
+	"zettel/internal/ids"
+	"zettel/internal/tokenusage"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // idleFigure is the cell's figure with no turn in flight. The daemon states it

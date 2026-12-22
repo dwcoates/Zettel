@@ -55,7 +55,7 @@ var Linux = Platform{
 	SlackOpen:  "xdg-open",
 }
 
-// PlatformFor answers the platform of goos, refusing one agent-repl does not
+// PlatformFor answers the platform of goos, refusing one Zettel does not
 // run on.
 func PlatformFor(goos string) (Platform, error) {
 	switch goos {
@@ -69,7 +69,7 @@ func PlatformFor(goos string) (Platform, error) {
 }
 
 // Host is this host's platform. The daemon runs only where PlatformFor
-// answers, so a host it refuses is a build for a platform agent-repl does not
+// answers, so a host it refuses is a build for a platform Zettel does not
 // support, and fails at start.
 var Host = func() Platform {
 	p, err := PlatformFor(runtime.GOOS)

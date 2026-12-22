@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // capturingLogger is testLogger with the file sink kept, so a test can pin the

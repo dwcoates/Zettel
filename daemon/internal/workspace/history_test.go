@@ -8,15 +8,15 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/storereader"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/feed"
+	"zettel/internal/shimclient"
+	"zettel/internal/storereader"
+	"zettel/internal/wsm"
 )
 
 // storePromptPage is a root page of one prompt AGENT was sent, as the store

@@ -3,15 +3,15 @@ package persistentwifi
 import (
 	"context"
 
-	persistentwifiv1 "agentrepl/proto/persistentwifi/v1"
+	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
-	"agent-repld/internal/appfreeze"
-	"agent-repld/internal/dlog"
+	"zettel/internal/appfreeze"
+	"zettel/internal/dlog"
 )
 
 const opQuiet = "daemon.persistentwifi.quiet"
 
-// THE LID-CLOSED QUIET STATE (agentrepl.v1 PersistentWifiState.quiet): with
+// THE LID-CLOSED QUIET STATE (zettel.v1 PersistentWifiState.quiet): with
 // the mode on and the lid heard closed, the machine does no work for a screen
 // nobody sees, so the battery goes to agent work. Entering it, in order:
 //
@@ -19,7 +19,7 @@ const opQuiet = "daemon.persistentwifi.quiet"
 //     Mode set (energy.go), which then follows the power source while the
 //     state stands;
 //  2. the views stop: the standing carrying the quiet state
-//     (agentrepl.v1.PersistentWifiState.quiet) is published as a step of its
+//     (zettel.v1.PersistentWifiState.quiet) is published as a step of its
 //     own, before the freeze and the display sleep, and the daemon, which
 //     follows the standing the service publishes, resolves and publishes no
 //     view for a local page, so the pages and Emacs idle on the standing's

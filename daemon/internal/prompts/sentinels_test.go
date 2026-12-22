@@ -3,7 +3,7 @@ package prompts
 import (
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 func TestStripSentinelsRemovesTheSpanAndTheWhitespaceItLeaves(t *testing.T) {

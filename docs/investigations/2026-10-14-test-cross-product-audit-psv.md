@@ -1,7 +1,7 @@
-# Needless cross-product tests: an audit of every agent-repl suite (Option D)
+# Needless cross-product tests: an audit of every Zettel suite (Option D)
 
 Date: 2026-10-14. Workspace `test-cross-product-audit-psv`, dispatched by
-`agent-repl-test-slimming`. INVESTIGATION ONLY: no test was deleted, moved or
+`zettel-test-slimming`. INVESTIGATION ONLY: no test was deleted, moved or
 merged. Every proposal below is **semantically judged, unconfirmed**: the
 production code was read (and, for two tables, probed), but no mutation run has
 confirmed that a dropped row loses no killed mutant. Each proposal is to be
@@ -30,7 +30,7 @@ webapp coverage is measured across every tier.
   driving `t.Run` / `it` / `ert-deftest`, nested `describe.each` / `it.each`,
   programmatic products (`flatMap`, generated rows), and single-axis tables
   that enumerate every arm of an enum through an expensive layer.
-- Cost: `~/.cache/agent-repl/test-history.ramdisk-io-default.json` (per
+- Cost: `~/.cache/zettel/test-history.ramdisk-io-default.json` (per
   top-level test / per vitest or ERT file EWMA, unit-wall seconds). Subtests
   are not recorded there, so a row's cost is the top-level seconds over its
   rows, or one solo arrangement of the same shape. Rows that each start a
@@ -181,7 +181,7 @@ Proposal: drop 45 rows (18 + 14 + 8 + 1 + 2 + 1 + 1), ~145 slot-seconds.
 Every dropped row still runs at the unit tier and, for its STREAM-plane
 meaning, in the shim's own suites.
 
-## 2. e2e arm tables (`modules/app/agent-repl/e2e`)
+## 2. e2e arm tables (`modules/app/zettel/e2e`)
 
 A World (daemon, shim, store, sidecar) per row, ~2.7-3.1 slot-s each.
 
@@ -251,7 +251,7 @@ unit pin); `:940` shell 4; `:1103` separation 6; `:1279` cold gate 2;
 Saving: ~590 rows, ~35-45 s.
 
 Webapp unit: `main.test.ts:595,606,622` gate rows, 12 warm boots -> 2
-(`:595` open, `:622 agentReplFault` closed; `:595 merging` duplicates
+(`:595` open, `:622 zettelFault` closed; `:595 merging` duplicates
 `:622 merging`), ~2 s, CONDITIONAL on adding `merging` and `idle` rows to
 `vocab.test.ts:418-428` first (the per-arm decision is `composerClosedFor`,
 `vocab.ts:134`). `topbar.webkit.test.ts:89`: the dpr x offset centering rows

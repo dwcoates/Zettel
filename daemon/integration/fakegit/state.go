@@ -144,7 +144,7 @@ type Repo struct {
 	RemoteHeads map[string]string `json:"remote_heads,omitempty"`
 	// Refs maps every other full ref `update-ref` or a one-branch fetch
 	// created (the reaper's preservations and the daemon's private fetched
-	// refs under refs/agent-repl/) to its commit.
+	// refs under refs/zettel/) to its commit.
 	Refs map[string]string `json:"refs,omitempty"`
 	// RacingRefs are full refs another process's fetch is writing right now:
 	// a fetch that would write one fails as real git does when it loses that

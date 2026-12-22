@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/wsm"
+	"zettel/internal/wsm"
 )
 
 const validSaid = `{"content":{"blocks":[{"text":{"text":"hello"}}]}}`

@@ -24,7 +24,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"agent-repld/internal/mdfence"
+	"zettel/internal/mdfence"
 )
 
 // LineKind is what a line of a drawn markdown is.

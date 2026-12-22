@@ -13,19 +13,19 @@ Design mode: autonomous (the change was handed over, not co-designed).
 - Objective: every head step that waits on an agent turn steps aside the same
   way, and every reader of the queue can tell which repair the merge is making.
 - Systems: the daemon's merge orchestrator (producer), its status endpoint
-  (`agentrepl.v1` consumer of the orchestrator), the roster resolver and the
+  (`zettel.v1` consumer of the orchestrator), the roster resolver and the
   webapp sidebar's merge-queue view (`frontend.v1`), and the Emacs roster
   decoder (`lisp/wire-roster.el`).
 - Non-additive changes: none on the wire. Both messages gain one field.
 
 ## Iteration sequence
 
-One increment per package, walked `agentrepl.v1` then `frontend.v1`, each a
+One increment per package, walked `zettel.v1` then `frontend.v1`, each a
 single message gaining a reason; no endpoint changes.
 
 ## Landed changes
 
-### `agentrepl.v1.MergeQueueStatusEntryStageRemediating` gains its reason
+### `zettel.v1.MergeQueueStatusEntryStageRemediating` gains its reason
 
 - What: the empty arm message gains `reason`, a message whose oneof arms are
   `tests` and `conflicts` (each an empty message).

@@ -14,7 +14,7 @@
                                             (or load-file-name buffer-file-name)))
       nil t)
 
-(defmacro agent-repl-test-frame-border--with-frame (&rest body)
+(defmacro zettel-workspace-test-frame-border--with-frame (&rest body)
   "Run BODY against the batch frame, bound as `frame', holding neither state.
 `logs' collects every line the canonical log helper receives.  Both
 states and the border's color are cleared afterwards, so no case leaks
@@ -22,140 +22,142 @@ into another."
   (declare (indent 0))
   `(let ((frame (selected-frame))
          (logs nil)
-         (agent-repl-input-background "#121212"))
-     (cl-letf (((symbol-function 'agent-repl--emit-log) (agent-repl-test--record-into logs)))
+         (zettel-workspace-input-background "#121212"))
+     (cl-letf (((symbol-function 'zettel-workspace--emit-log) (zettel-workspace-test--record-into logs)))
        (unwind-protect
            (progn ,@body)
-         (set-frame-parameter frame agent-repl--frame-border-panels nil)
-         (set-frame-parameter frame agent-repl--frame-border-pinned nil)
+         (set-frame-parameter frame zettel-workspace--frame-border-panels nil)
+         (set-frame-parameter frame zettel-workspace--frame-border-pinned nil)
          (set-face-attribute 'internal-border frame :background 'unspecified)))))
 
-(defun agent-repl-test-frame-border--color (frame)
+(defun zettel-workspace-test-frame-border--color (frame)
   "Return FRAME's internal border color."
   (face-attribute 'internal-border :background frame))
 
 ;;;; ---- The color the two states decide ----
 
-(ert-deftest agent-repl-test-frame-border-panels-wear-the-ground ()
+(ert-deftest zettel-workspace-test-frame-border-panels-wear-the-ground ()
   "A frame showing panels wears the ground round its edge."
-  (agent-repl-test-frame-border--with-frame
+  (zettel-workspace-test-frame-border--with-frame
     ;; Act
-    (agent-repl-frame-border-set-panels frame t)
+    (zettel-workspace-frame-border-set-panels frame t)
     ;; Assert
-    (should (equal (agent-repl-test-frame-border--color frame) "#121212"))))
+    (should (equal (zettel-workspace-test-frame-border--color frame) "#121212"))))
 
-(ert-deftest agent-repl-test-frame-border-pinned-color-without-panels ()
+(ert-deftest zettel-workspace-test-frame-border-pinned-color-without-panels ()
   "A frame showing no panels, its title bar orange, keeps the color pinned before."
-  (agent-repl-test-frame-border--with-frame
+  (zettel-workspace-test-frame-border--with-frame
     ;; Act
-    (agent-repl-frame-border-set-pinned frame "#1d1f21")
+    (zettel-workspace-frame-border-set-pinned frame "#1d1f21")
     ;; Assert
-    (should (equal (agent-repl-test-frame-border--color frame) "#1d1f21"))))
+    (should (equal (zettel-workspace-test-frame-border--color frame) "#1d1f21"))))
 
-(ert-deftest agent-repl-test-frame-border-panels-win-over-a-pinned-color ()
+(ert-deftest zettel-workspace-test-frame-border-panels-win-over-a-pinned-color ()
   "A frame showing panels wears the ground even while its title bar is orange."
-  (agent-repl-test-frame-border--with-frame
+  (zettel-workspace-test-frame-border--with-frame
     ;; Arrange
-    (agent-repl-frame-border-set-pinned frame "#1d1f21")
+    (zettel-workspace-frame-border-set-pinned frame "#1d1f21")
     ;; Act
-    (agent-repl-frame-border-set-panels frame t)
+    (zettel-workspace-frame-border-set-panels frame t)
     ;; Assert
-    (should (equal (agent-repl-test-frame-border--color frame) "#121212"))))
+    (should (equal (zettel-workspace-test-frame-border--color frame) "#121212"))))
 
-(ert-deftest agent-repl-test-frame-border-neither-state-has-no-color ()
+(ert-deftest zettel-workspace-test-frame-border-neither-state-has-no-color ()
   "A frame holding neither state has no border color of its own."
-  (agent-repl-test-frame-border--with-frame
+  (zettel-workspace-test-frame-border--with-frame
     ;; Arrange
-    (agent-repl-frame-border-set-panels frame t)
+    (zettel-workspace-frame-border-set-panels frame t)
     ;; Act
-    (agent-repl-frame-border-set-panels frame nil)
+    (zettel-workspace-frame-border-set-panels frame nil)
     ;; Assert
-    (should (eq (agent-repl-test-frame-border--color frame) 'unspecified))))
+    (should (eq (zettel-workspace-test-frame-border--color frame) 'unspecified))))
 
 ;;;; ---- No order of writes leaves it wrong ----
 
-(ert-deftest agent-repl-test-frame-border-focus-gain-keeps-the-ground ()
-  "A focus gain clearing the pinned color leaves a frame showing panels on the ground."
-  (agent-repl-test-frame-border--with-frame
+(ert-deftest zettel-workspace-test-frame-border-focus-gain-keeps-the-ground ()
+  "A focus gain clearing the pinned color leaves a frame showing panels on the
+ground."
+  (zettel-workspace-test-frame-border--with-frame
     ;; Arrange
-    (agent-repl-frame-border-set-pinned frame "#1d1f21")
-    (agent-repl-frame-border-set-panels frame t)
+    (zettel-workspace-frame-border-set-pinned frame "#1d1f21")
+    (zettel-workspace-frame-border-set-panels frame t)
     ;; Act
-    (agent-repl-frame-border-set-pinned frame nil)
+    (zettel-workspace-frame-border-set-pinned frame nil)
     ;; Assert
-    (should (equal (agent-repl-test-frame-border--color frame) "#121212"))))
+    (should (equal (zettel-workspace-test-frame-border--color frame) "#121212"))))
 
-(ert-deftest agent-repl-test-frame-border-panels-gone-return-the-pinned-color ()
+(ert-deftest zettel-workspace-test-frame-border-panels-gone-return-the-pinned-color ()
   "Panels leaving a frame whose title bar is still orange return the pinned color."
-  (agent-repl-test-frame-border--with-frame
+  (zettel-workspace-test-frame-border--with-frame
     ;; Arrange
-    (agent-repl-frame-border-set-panels frame t)
-    (agent-repl-frame-border-set-pinned frame "#1d1f21")
+    (zettel-workspace-frame-border-set-panels frame t)
+    (zettel-workspace-frame-border-set-pinned frame "#1d1f21")
     ;; Act
-    (agent-repl-frame-border-set-panels frame nil)
+    (zettel-workspace-frame-border-set-panels frame nil)
     ;; Assert
-    (should (equal (agent-repl-test-frame-border--color frame) "#1d1f21"))))
+    (should (equal (zettel-workspace-test-frame-border--color frame) "#1d1f21"))))
 
 ;;;; ---- Recording a state ----
 
-(ert-deftest agent-repl-test-frame-border-set-panels-records-the-state ()
+(ert-deftest zettel-workspace-test-frame-border-set-panels-records-the-state ()
   "Whether the frame shows panels is recorded as t or nil."
-  (agent-repl-test-frame-border--with-frame
+  (zettel-workspace-test-frame-border--with-frame
     ;; Act
-    (agent-repl-frame-border-set-panels frame 'some-window)
+    (zettel-workspace-frame-border-set-panels frame 'some-window)
     ;; Assert
-    (should (eq (frame-parameter frame agent-repl--frame-border-panels) t))))
+    (should (eq (frame-parameter frame zettel-workspace--frame-border-panels) t))))
 
-(ert-deftest agent-repl-test-frame-border-unchanged-state-syncs-nothing ()
+(ert-deftest zettel-workspace-test-frame-border-unchanged-state-syncs-nothing ()
   "Recording the state a frame already holds sets no face and logs nothing."
-  (agent-repl-test-frame-border--with-frame
+  (zettel-workspace-test-frame-border--with-frame
     ;; Arrange
-    (agent-repl-frame-border-set-panels frame t)
+    (zettel-workspace-frame-border-set-panels frame t)
     (setq logs nil)
     ;; Act
-    (agent-repl-frame-border-set-panels frame t)
-    (agent-repl-frame-border-set-pinned frame nil)
+    (zettel-workspace-frame-border-set-panels frame t)
+    (zettel-workspace-frame-border-set-pinned frame nil)
     ;; Assert
     (should-not logs)))
 
-(ert-deftest agent-repl-test-frame-border-sync-is-logged ()
+(ert-deftest zettel-workspace-test-frame-border-sync-is-logged ()
   "A sync is recorded with the frame, the color and both states."
-  (agent-repl-test-frame-border--with-frame
+  (zettel-workspace-test-frame-border--with-frame
     ;; Act
-    (agent-repl-frame-border-set-pinned frame "#1d1f21")
+    (zettel-workspace-frame-border-set-pinned frame "#1d1f21")
     ;; Assert
     (should (equal logs (list (format "elisp.frame-border.sync frame=%S color=\"#1d1f21\" panels=nil pinned=\"#1d1f21\""
                                       frame))))))
 
 ;;;; ---- A new ground, a theme, a reload ----
 
-(ert-deftest agent-repl-test-frame-border-sync-all-follows-a-new-ground ()
+(ert-deftest zettel-workspace-test-frame-border-sync-all-follows-a-new-ground ()
   "Syncing every frame repaints a frame showing panels the current ground."
-  (agent-repl-test-frame-border--with-frame
+  (zettel-workspace-test-frame-border--with-frame
     ;; Arrange
-    (agent-repl-frame-border-set-panels frame t)
+    (zettel-workspace-frame-border-set-panels frame t)
     ;; Act
-    (let ((agent-repl-input-background "#0a0a0a"))
-      (agent-repl-frame-border-sync-all))
+    (let ((zettel-workspace-input-background "#0a0a0a"))
+      (zettel-workspace-frame-border-sync-all))
     ;; Assert
-    (should (equal (agent-repl-test-frame-border--color frame) "#0a0a0a"))))
+    (should (equal (zettel-workspace-test-frame-border--color frame) "#0a0a0a"))))
 
-(ert-deftest agent-repl-test-frame-border-theme-load-restores-the-ground ()
-  "A theme load that recalculated the border gives a frame showing panels the ground back."
-  (agent-repl-test-frame-border--with-frame
+(ert-deftest zettel-workspace-test-frame-border-theme-load-restores-the-ground ()
+  "A theme load that recalculated the border gives a frame showing panels the
+ground back."
+  (zettel-workspace-test-frame-border--with-frame
     ;; Arrange
-    (agent-repl-frame-border-set-panels frame t)
+    (zettel-workspace-frame-border-set-panels frame t)
     (set-face-attribute 'internal-border frame :background "#abcdef")
     ;; Act
-    (agent-repl--frame-border-on-theme 'some-theme)
+    (zettel-workspace--frame-border-on-theme 'some-theme)
     ;; Assert
-    (should (equal (agent-repl-test-frame-border--color frame) "#121212"))))
+    (should (equal (zettel-workspace-test-frame-border--color frame) "#121212"))))
 
-(ert-deftest agent-repl-test-frame-border-hooks-are-installed ()
+(ert-deftest zettel-workspace-test-frame-border-hooks-are-installed ()
   "Every frame is synced on a new ground and on a theme load."
   ;; Act + Assert
-  (should (memq #'agent-repl-frame-border-sync-all agent-repl-input-background-painters))
-  (should (memq #'agent-repl--frame-border-on-theme enable-theme-functions)))
+  (should (memq #'zettel-workspace-frame-border-sync-all zettel-workspace-input-background-painters))
+  (should (memq #'zettel-workspace--frame-border-on-theme enable-theme-functions)))
 
 (provide 'test-frame-border)
 ;;; test-frame-border.el ends here

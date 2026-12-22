@@ -47,7 +47,7 @@
 # use it, and a gate that punished the documentation would be deleted in a week.
 #
 # Usage: check-conversation-isolation.sh [repo-root]
-# Defaults to the agent-repl module containing this script.
+# Defaults to the Zettel module containing this script.
 #
 # Every violation in the tree is reported before the script exits nonzero: a
 # gate that stops at the first one turns a cleanup into N build runs.
@@ -59,12 +59,12 @@ ROOT="${1:-$(cd "$THIS_DIR/../.." && pwd)}"
 # The proto package, and the Go import path its bindings generate into. Both
 # forms are checked because a Go file names the import path, not the package.
 PROTO_PKG="store/v1"
-GO_PKG="agentrepl/proto/store/v1"
+GO_PKG="zettel/proto/store/v1"
 # The store's write-batch validation (proto/helpers/go/storewrite) imports
 # store.v1, so a daemon importing it would reach the storage half and the write
 # batch without ever naming store/v1. It is the producers' and the store's,
 # never the daemon's: the daemon's relationship with the store is read-only.
-WRITE_PKG="agentrepl/protohelpers/storewrite"
+WRITE_PKG="zettel/protohelpers/storewrite"
 
 if [ ! -d "$ROOT" ]; then
     printf 'conversation-isolation: root %s does not exist\n' "$ROOT" >&2

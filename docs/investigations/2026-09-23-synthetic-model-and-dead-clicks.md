@@ -41,7 +41,7 @@ Status: catalog only, nothing fixed. Evidence: `bin/logs.sh --workspace doom|gli
 ## D. Another forced restart ended every session (CONFIRMED)
 
 - 11:23:11 `elisp.daemon.restart` → `UpdateShutdownSchedule{now}` → every shim killed.
-- This is a second caller of the forced path (`agent-repl-daemon-restart`), separate from
+- This is a second caller of the forced path (`zettel-daemon-restart`), separate from
   `deploy-all.sh`; the 09-21 rollout fix did not cover it.
 - Emacs then logged `call-on-closed-connection` for a select and deferred 3 held prompts.
 

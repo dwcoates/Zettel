@@ -3,7 +3,7 @@
 // reads the click back, and asks Emacs to select the clicked workspace.
 //
 // THE DAEMON OWNS EVERY DESKTOP BANNER. Emacs contributes exactly two facts:
-// whether it is focused (agentrepl.v1.EditorFocus, on its WatchDaemon request
+// whether it is focused (zettel.v1.EditorFocus, on its WatchDaemon request
 // and by ReportEditorFocus), and the tab selection a click asks for
 // (WatchHostWorkspaceResponse.notification_clicked). The rule is Emacs-wide:
 // a focused Emacs, whatever workspace is open in it, gets no banner; an
@@ -13,8 +13,8 @@ package desktopnotify
 import (
 	"errors"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/streamslot"
+	"zettel/internal/dlog"
+	"zettel/internal/streamslot"
 )
 
 // opFocus is the operation Emacs's focus records carry.

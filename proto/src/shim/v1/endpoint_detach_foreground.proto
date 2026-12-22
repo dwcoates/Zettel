@@ -7,7 +7,7 @@ package shim.v1;
 
 import "conversation/v1/agent_activity.proto";
 
-option go_package = "agentrepl/proto/shim/v1;shimv1";
+option go_package = "zettel/proto/shim/v1;shimv1";
 
 // What to background.
 message DetachForegroundRequest {

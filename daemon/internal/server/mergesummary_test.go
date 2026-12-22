@@ -9,22 +9,22 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/metricsquery"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/merge"
+	"zettel/internal/metricsquery"
+	"zettel/internal/wsm"
 )
 
 // summaryOf asks for the summary of SCOPE over WINDOW.
-func summaryOf(h *harness, req *agentreplv1.GetMergeQueueSummaryRequest) (*connect.Response[agentreplv1.GetMergeQueueSummaryResponse], error) {
+func summaryOf(h *harness, req *zettelv1.GetMergeQueueSummaryRequest) (*connect.Response[zettelv1.GetMergeQueueSummaryResponse], error) {
 	return h.Client.GetMergeQueueSummary(context.Background(), connect.NewRequest(req))
 }
 
-func oneRepository(id string) *agentreplv1.GetMergeQueueSummaryRequest_Repository {
-	return &agentreplv1.GetMergeQueueSummaryRequest_Repository{Repository: &workspacev1.RepositoryRef{Id: id}}
+func oneRepository(id string) *zettelv1.GetMergeQueueSummaryRequest_Repository {
+	return &zettelv1.GetMergeQueueSummaryRequest_Repository{Repository: &workspacev1.RepositoryRef{Id: id}}
 }
 
 func queueOf(id, name string) merge.SummaryFacts {
@@ -37,7 +37,7 @@ func TestGetMergeQueueSummaryAsksForTheScopedRepositoryOnly(t *testing.T) {
 	h.Merge.summaries = []merge.SummaryFacts{queueOf("repo-1", "doom")}
 
 	// Act
-	resp, err := summaryOf(h, &agentreplv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-1"), WindowMs: 3_600_000})
+	resp, err := summaryOf(h, &zettelv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-1"), WindowMs: 3_600_000})
 
 	// Assert
 	if err != nil {
@@ -60,8 +60,8 @@ func TestGetMergeQueueSummaryOfAllRepositoriesNamesNoScope(t *testing.T) {
 	h.Merge.summaries = []merge.SummaryFacts{queueOf("repo-1", "doom"), queueOf("repo-2", "explanation-engine")}
 
 	// Act
-	resp, err := summaryOf(h, &agentreplv1.GetMergeQueueSummaryRequest{
-		Scope: &agentreplv1.GetMergeQueueSummaryRequest_All{All: &agentreplv1.GetMergeQueueSummaryAllRepositories{}}, WindowMs: 3_600_000})
+	resp, err := summaryOf(h, &zettelv1.GetMergeQueueSummaryRequest{
+		Scope: &zettelv1.GetMergeQueueSummaryRequest_All{All: &zettelv1.GetMergeQueueSummaryAllRepositories{}}, WindowMs: 3_600_000})
 
 	// Assert
 	if err != nil {
@@ -85,7 +85,7 @@ func TestGetMergeQueueSummaryReadsTheLandingsAndTheStoreOverTheWindow(t *testing
 	h.Merge.summaries = []merge.SummaryFacts{queueOf("repo-1", "doom")}
 
 	// Act
-	_, err := summaryOf(h, &agentreplv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-1"), WindowMs: 7_200_000})
+	_, err := summaryOf(h, &zettelv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-1"), WindowMs: 7_200_000})
 
 	// Assert
 	if err != nil {
@@ -108,12 +108,12 @@ func TestGetMergeQueueSummaryReadsTheLandingsAndTheStoreOverTheWindow(t *testing
 func TestGetMergeQueueSummaryRefusesRequestsThatAreMalformed(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.GetMergeQueueSummaryRequest
+		req  *zettelv1.GetMergeQueueSummaryRequest
 	}{
-		{"no scope", &agentreplv1.GetMergeQueueSummaryRequest{WindowMs: 1000}},
-		{"a repository naming nothing", &agentreplv1.GetMergeQueueSummaryRequest{Scope: &agentreplv1.GetMergeQueueSummaryRequest_Repository{Repository: &workspacev1.RepositoryRef{}}, WindowMs: 1000}},
-		{"no window", &agentreplv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-1")}},
-		{"a negative window", &agentreplv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-1"), WindowMs: -5}},
+		{"no scope", &zettelv1.GetMergeQueueSummaryRequest{WindowMs: 1000}},
+		{"a repository naming nothing", &zettelv1.GetMergeQueueSummaryRequest{Scope: &zettelv1.GetMergeQueueSummaryRequest_Repository{Repository: &workspacev1.RepositoryRef{}}, WindowMs: 1000}},
+		{"no window", &zettelv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-1")}},
+		{"a negative window", &zettelv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-1"), WindowMs: -5}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -140,7 +140,7 @@ func TestGetMergeQueueSummaryAnswersAnUnknownRepositoryAsItsArm(t *testing.T) {
 	h.Merge.summaryErr = &merge.RefusalError{Arm: merge.ArmUnknownRepository, Reason: "no such repository"}
 
 	// Act
-	resp, err := summaryOf(h, &agentreplv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-9"), WindowMs: 1000})
+	resp, err := summaryOf(h, &zettelv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-9"), WindowMs: 1000})
 
 	// Assert
 	if err != nil || resp.Msg.GetError().GetUnknownRepository() == nil || resp.Msg.GetSuccess() != nil {
@@ -158,7 +158,7 @@ func TestGetMergeQueueSummaryAnswersAnUnknownRepositoryOfTheLandingsRead(t *test
 	h.Merge.landingsErr = &merge.RefusalError{Arm: merge.ArmUnknownRepository, Reason: "gone"}
 
 	// Act
-	resp, err := summaryOf(h, &agentreplv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-1"), WindowMs: 1000})
+	resp, err := summaryOf(h, &zettelv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-1"), WindowMs: 1000})
 
 	// Assert
 	if err != nil || resp.Msg.GetError().GetUnknownRepository() == nil {
@@ -172,7 +172,7 @@ func TestGetMergeQueueSummaryFailsLoudlyOnAnUnexpectedFactsError(t *testing.T) {
 	h.Merge.summaryErr = errors.New("the database is gone")
 
 	// Act
-	_, err := summaryOf(h, &agentreplv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-1"), WindowMs: 1000})
+	_, err := summaryOf(h, &zettelv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-1"), WindowMs: 1000})
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeInternal {
@@ -188,7 +188,7 @@ func TestGetMergeQueueSummaryTellsAMetricsStoreFailureInTheTextAndTheLog(t *test
 	h.Metrics.err = errors.New("connection refused")
 
 	// Act
-	resp, err := summaryOf(h, &agentreplv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-1"), WindowMs: 3_600_000})
+	resp, err := summaryOf(h, &zettelv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-1"), WindowMs: 3_600_000})
 
 	// Assert
 	if err != nil {
@@ -222,7 +222,7 @@ func TestGetMergeQueueSummaryTellsTheStoresFiguresInTheText(t *testing.T) {
 	}
 
 	// Act
-	resp, err := summaryOf(h, &agentreplv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-1"), WindowMs: 3_600_000})
+	resp, err := summaryOf(h, &zettelv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-1"), WindowMs: 3_600_000})
 
 	// Assert
 	if err != nil {

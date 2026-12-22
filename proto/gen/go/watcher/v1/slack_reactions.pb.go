@@ -22,7 +22,7 @@
 // (SlackReactionAction), then closes.
 //
 // THE MIRROR OF
-// agentrepl.v1's slack_reactions.proto: every message, field name and number is the
+// zettel.v1's slack_reactions.proto: every message, field name and number is the
 // same, so the daemon translates between the two on the wire, and its
 // descriptor-parity test fails the moment either side changes alone
 // (proto/AGENTS.md, "An auxiliary service's protos are its own").
@@ -585,7 +585,7 @@ const file_watcher_v1_slack_reactions_proto_rawDesc = "" +
 	"\t_priority\"\x1e\n" +
 	"\x1cSlackReactionActionAnnounced\"P\n" +
 	"\x1dSlackReactionActionSubscribed\x12/\n" +
-	"\x04mode\x18\x01 \x01(\v2\x1b.watcher.v1.SlackThreadModeR\x04modeB&Z$agentrepl/proto/watcher/v1;watcherv1b\x06proto3"
+	"\x04mode\x18\x01 \x01(\v2\x1b.watcher.v1.SlackThreadModeR\x04modeB#Z!zettel/proto/watcher/v1;watcherv1b\x06proto3"
 
 var (
 	file_watcher_v1_slack_reactions_proto_rawDescOnce sync.Once

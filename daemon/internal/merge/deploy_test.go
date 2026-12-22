@@ -10,13 +10,13 @@ import (
 	"strings"
 	"testing"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/lifecycleconfig"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/wsm"
 )
 
 // checkScript is the pre-deploy script hook the hooks-only configs name.
@@ -226,7 +226,7 @@ func TestAHeldRepositorySkipsTheDeployHookAndCountsTheSkip(t *testing.T) {
 	h.ownCheckout()
 	h.db.deployHold = wsm.DeployHold{Held: true}
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -257,10 +257,10 @@ func TestEnqueueRefusesARepositoryWithNoUsableConfig(t *testing.T) {
 		arm    string
 		fields map[string]any
 	}{
-		{name: "no config", err: &lifecycleconfig.MissingError{Path: "/repo/.agent-repl/lifecycle.yaml"}, arm: ArmNoDeployConfig,
-			fields: map[string]any{"path": "/repo/.agent-repl/lifecycle.yaml"}},
-		{name: "an unusable config", err: &lifecycleconfig.InvalidError{Path: "/repo/.agent-repl/lifecycle.yaml", Detail: "pre_deploy is required"}, arm: ArmDeployConfigInvalid,
-			fields: map[string]any{"path": "/repo/.agent-repl/lifecycle.yaml", "detail": "pre_deploy is required"}},
+		{name: "no config", err: &lifecycleconfig.MissingError{Path: "/repo/.zettel/lifecycle.yaml"}, arm: ArmNoDeployConfig,
+			fields: map[string]any{"path": "/repo/.zettel/lifecycle.yaml"}},
+		{name: "an unusable config", err: &lifecycleconfig.InvalidError{Path: "/repo/.zettel/lifecycle.yaml", Detail: "pre_deploy is required"}, arm: ArmDeployConfigInvalid,
+			fields: map[string]any{"path": "/repo/.zettel/lifecycle.yaml", "detail": "pre_deploy is required"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -345,11 +345,11 @@ func TestRollOutLanding(t *testing.T) {
 		}
 	})
 	t.Run("a running deploy's ledger registers the rollout for its teardown", func(t *testing.T) {
-		// Arrange: agent-repl's own deploy, whose script asks with its ledger.
+		// Arrange: Zettel's own deploy, whose script asks with its ledger.
 		h := newHarness(t)
 		h.ownCheckout()
 		h.landsCleanly("abc123def4567")
-		h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+		h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 		h.gatePasses("daemon")
 		enqueue(t, h)
 

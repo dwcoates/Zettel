@@ -2,7 +2,7 @@ import Foundation
 import SwiftProtobuf
 
 /// The daemon's Connect service, whose one procedure the launcher calls.
-public let agentReplService = "agentrepl.v1.AgentRepl"
+public let zettelService = "zettel.v1.Zettel"
 
 /// A Connect call that failed: the transport, an HTTP status, or the
 /// protocol's own error (its code and message).
@@ -37,7 +37,7 @@ public struct ConnectClient: Sendable {
     }
 
     private func request(_ method: String, contentType: String) -> URLRequest {
-        var request = URLRequest(url: URL(string: "http://\(address)/\(agentReplService)/\(method)")!)
+        var request = URLRequest(url: URL(string: "http://\(address)/\(zettelService)/\(method)")!)
         request.httpMethod = "POST"
         request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         request.setValue("1", forHTTPHeaderField: "Connect-Protocol-Version")

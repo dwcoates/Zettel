@@ -8,7 +8,7 @@
 # of the Go modules being rewritten alongside it.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 # shellcheck source=/dev/null
@@ -17,7 +17,7 @@ set -euo pipefail
 SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 DOCTOR="$SCRIPT_DIR/agent-shim-doctor.sh"
 FAKE_STORE="$SCRIPT_DIR/fake-store-fixture.py"
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/agent-repl-doctor-test.XXXXXX")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-doctor-test.XXXXXX")"
 FAKE_PID=""
 
 cleanup() {
@@ -141,10 +141,10 @@ run_doctor() {
   local rc
   set +e
   DOCTOR_OUT="$(DOCTOR_SQLITE_CALLS="$CALLS" \
-    AGENT_REPL_STATE_ROOT="$STATE" \
-    AGENT_REPL_DOCTOR_STORE_PROBE_TIMEOUT="$PROBE_TIMEOUT" \
-    AGENT_REPL_DOCTOR_INTEGRITY_AUTO_MAX_BYTES=1024 \
-    AGENT_REPL_SERVICE_PLATFORM="${DOCTOR_PLATFORM:-darwin}" \
+    ZETTEL_STATE_ROOT="$STATE" \
+    ZETTEL_DOCTOR_STORE_PROBE_TIMEOUT="$PROBE_TIMEOUT" \
+    ZETTEL_DOCTOR_INTEGRITY_AUTO_MAX_BYTES=1024 \
+    ZETTEL_SERVICE_PLATFORM="${DOCTOR_PLATFORM:-darwin}" \
     PATH="$DOCTOR_PATH" \
     "$DOCTOR" "$@" 2>"$TMP/doctor.err")"
   rc=$?
@@ -270,9 +270,9 @@ assert_probe_class timeout
 start_fake_store failure
 set +e
 OUT_TEXT="$(DOCTOR_SQLITE_CALLS="$CALLS" \
-  AGENT_REPL_STATE_ROOT="$STATE" \
-  AGENT_REPL_DOCTOR_STORE_PROBE_TIMEOUT="$PROBE_TIMEOUT" \
-  AGENT_REPL_DOCTOR_INTEGRITY_AUTO_MAX_BYTES=1024 \
+  ZETTEL_STATE_ROOT="$STATE" \
+  ZETTEL_DOCTOR_STORE_PROBE_TIMEOUT="$PROBE_TIMEOUT" \
+  ZETTEL_DOCTOR_INTEGRITY_AUTO_MAX_BYTES=1024 \
   PATH="$DOCTOR_PATH" \
   "$DOCTOR" 2>/dev/null)"
 set -e
@@ -308,7 +308,7 @@ grep -q 'integrity_check' "$CALLS" ||
 
 PRINT="$TMP/launchctl-print"
 {
-  printf 'gui/501/com.agentrepl.shim-store = {\n\tpid = 4242\n'
+  printf 'gui/501/com.zettel.shim-store = {\n\tpid = 4242\n'
   for _ in $(seq 1 4000); do printf '\tfiller = 0123456789012345678901234567890123456789\n'; done
   printf '}\n'
 } >"$PRINT"
@@ -317,7 +317,7 @@ export DOCTOR_LAUNCHCTL_PRINT="$PRINT"
 run_doctor --json
 unset DOCTOR_LAUNCHCTL_PRINT
 stop_fake_store
-grep_in "$DOCTOR_OUT" -q '"check":"service-shim-store","status":"PASS","detail":"com.agentrepl.shim-store loaded and running (pid 4242)"' ||
+grep_in "$DOCTOR_OUT" -q '"check":"service-shim-store","status":"PASS","detail":"com.zettel.shim-store loaded and running (pid 4242)"' ||
   fail "a loaded service's long launchctl print was not read to its pid: $DOCTOR_OUT"
 
 # ---- on Linux the services are read from systemd --user -------------------
@@ -325,13 +325,13 @@ grep_in "$DOCTOR_OUT" -q '"check":"service-shim-store","status":"PASS","detail":
 start_fake_store healthy
 DOCTOR_PLATFORM=linux DOCTOR_SYSTEMCTL_PID=5151 run_doctor --json
 stop_fake_store
-grep_in "$DOCTOR_OUT" -q '"check":"service-shim-store","status":"PASS","detail":"com.agentrepl.shim-store loaded and running (pid 5151)"' ||
+grep_in "$DOCTOR_OUT" -q '"check":"service-shim-store","status":"PASS","detail":"com.zettel.shim-store loaded and running (pid 5151)"' ||
   fail "an active systemd unit was not read to its pid: $DOCTOR_OUT"
 
 start_fake_store healthy
 DOCTOR_PLATFORM=linux run_doctor --json
 stop_fake_store
-grep_in "$DOCTOR_OUT" -q '"check":"service-shim-claude-sidecar","status":"FAIL","detail":"com.agentrepl.shim-claude-sidecar not held by the service manager"' ||
+grep_in "$DOCTOR_OUT" -q '"check":"service-shim-claude-sidecar","status":"FAIL","detail":"com.zettel.shim-claude-sidecar not held by the service manager"' ||
   fail "an inactive systemd unit did not fail its check: $DOCTOR_OUT"
 
 [ "$FAIL" -ne 0 ] || pass "doctor probes the store Connect endpoints and bounds integrity scans"

@@ -29,7 +29,7 @@ import (
 //     sequence as well, and the two together identify the command.
 //   - THE CREATE PRODUCES A ROSTER ROW AND A DRAWN TAB. The state database
 //     gains exactly one workspace, Emacs's roster holds a row for it, and the
-//     tab bar's own order (`agent-repl-roster--tab-order`) holds its tab, with
+//     tab bar's own order (`zettel-workspace-roster--tab-order`) holds its tab, with
 //     `elisp.roster.tab-open:` naming it in the log.
 //   - ITS PANEL BECOMES USABLE. Per the settled paint-on-show model realtest 1
 //     established (owner ruling, 2026-09-11), Emacs is brought forward BEFORE
@@ -66,7 +66,7 @@ import (
 // creation ruling `SPC TAB n` takes its repository from the roster section the
 // CURRENT workspace's row sits in — it asks for nothing but the prompt — so the
 // scratch repository is registered first and the editor lands on the workspace
-// that register minted (`agent-repl-verbs-select-minted`). That standing place
+// that register minted (`zettel-workspace-verbs-select-minted`). That standing place
 // IS the repository the create will use, and it is asserted before the act
 // rather than assumed (wsActRequireDynamicRepository): a create against the
 // wrong current workspace would write into a repository this run is not
@@ -503,7 +503,7 @@ func TestRealtestCreateWorkDeleteAWorkspace(t *testing.T) {
 // ---- The act's chord ---------------------------------------------------
 
 // rt5ProveCreateChord presses `SPC TAB n` as real key events and proves it
-// reached `agent-repl-create-workspace`.
+// reached `zettel-workspace-create-workspace`.
 //
 // TWO FACTS, BECAUSE THE PROMPT IS NO LONGER UNIQUE. Before the 2026-09-12
 // creation ruling the create was the only command that opened with

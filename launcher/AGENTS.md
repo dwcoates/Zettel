@@ -1,6 +1,6 @@
-# launcher/ — Zettel.app, agent-repl's face to macOS
+# launcher/ — Zettel.app, Zettel's face to macOS
 
-Zettel.app is the launcher: the app that connects agent-repl to macOS. Opened by
+Zettel.app is the launcher: the app that connects Zettel to macOS. Opened by
 hand (Finder, Spotlight, the Dock) it opens Emacs, and Emacs's own startup
 brings up the backend exactly as opening Emacs does. Resident under launchd
 (`--resident`) it posts every desktop banner through `UNUserNotificationCenter`,
@@ -12,7 +12,7 @@ no Dock icon), bundle ID `app.zettel`, run by launchd as `app.zettel.launcher`
 `~/Applications/Zettel.app`, where Spotlight and Finder find it. Linux has no
 launcher: there the daemon's banner program (`notify-send`) posts.
 
-None of its names carries `agentrepl`: agent-repl is being renamed zettel
+None of its names carries `zettel`: Zettel is being renamed zettel
 (`docs/protobuf-design/zettel-launcher.md`).
 
 ## What it does, and what it never does
@@ -21,21 +21,21 @@ THE DAEMON OWNS EVERY BANNER (`daemon/AGENTS.md`, desktop banners). The launcher
 decides nothing about one: not whether it is wanted, not its text, not what its
 click selects. It is the SERVER of the posts and the reporter of the clicks.
 
-- It accepts on `~/.cache/agent-repl/sock/launcher.sock`, a unix socket a socket
+- It accepts on `~/.cache/zettel/sock/launcher.sock`, a unix socket a socket
   holder (`app.zettel.sockethold.launcher`, control socket
-  `~/.cache/agent-repl/sock/launcher-holder.sock`) owns for good: the same
+  `~/.cache/zettel/sock/launcher-holder.sock`) owns for good: the same
   sockethold program and pattern as the daemon's and the store's holders
   (`docs/investigations/2026-11-18-stable-sockets-design.md`). The launcher takes
   the listening fd from the holder at boot (`takeHeldSocket`, SCM_RIGHTS). A
   dial made while the launcher restarts queues in the held socket's backlog.
 - Each connection is one exchange on the `launcher.v1` wire (`proto/src/launcher/v1/launcher.proto`),
   protobuf length-delimited (a varint length, then the message): the daemon
-  writes a `PostBannerRequest` (an `agentrepl.v1.DesktopBanner` and the posting
+  writes a `PostBannerRequest` (an `zettel.v1.DesktopBanner` and the posting
   daemon's pid), the launcher posts it through `UNUserNotificationCenter`, using
   the banner's group as the notification's identifier (a newer banner of a
   workspace replaces its older one), with no sound (the daemon rings the one
   chime), and answers a `PostBannerResponse` once macOS's notification center
-  took or refused it: an `agentrepl.v1.DesktopBannerPostOutcome` (posted,
+  took or refused it: an `zettel.v1.DesktopBannerPostOutcome` (posted,
   not_allowed or failed) or a `PostBannerRefused`. `posted` means Zettel's
   settings draw the banner on screen: before each post it reads them
   (`offScreenSetting`), and a banner they keep off (denied, alerts off, style
@@ -55,7 +55,7 @@ click selects. It is the SERVER of the posts and the reporter of the clicks.
   only the dated `Emacs-<YYYYMMDD>-<HHMMSS>.app` backups an earlier installer
   left, and never any other Emacs. Stock Emacs builds are `org.gnu.Emacs`, and LaunchServices once answered a build
   without xwidgets among eleven installed, so each click launched an Emacs that
-  loaded agent-repl and could not host its gui (2026-12-15). `bin/build-launcher.sh`
+  loaded Zettel and could not host its gui (2026-12-15). `bin/build-launcher.sh`
   writes the `emacs` requirement's `install.source.darwin.app` into the bundle's
   Info.plist (`ZettelEmacsApplication`), and the launcher opens exactly that app
   (`Sources/ZettelLauncher/Emacs.swift`), which activates it when it runs. A
@@ -68,10 +68,10 @@ click selects. It is the SERVER of the posts and the reporter of the clicks.
   by hand opens Emacs, runs `launchctl kickstart gui/<uid>/app.zettel.launcher`
   and exits; while the resident one runs, macOS reopens that instance
   (`applicationShouldHandleReopen`), which opens Emacs.
-- One launcher runs at a time: a `flock` on `~/.cache/agent-repl/run/launcher.lock`
+- One launcher runs at a time: a `flock` on `~/.cache/zettel/run/launcher.lock`
   (the kernel releases it when the process dies).
-- It writes a build report, `~/.cache/agent-repl/run/launcher.build.json`
-  (`{"pid","build"}`, the shared `agentrepl/logging/buildreport` shape,
+- It writes a build report, `~/.cache/zettel/run/launcher.build.json`
+  (`{"pid","build"}`, the shared `zettel/logging/buildreport` shape,
   `buildreport.ServiceLauncher`), so the deploy judges it with the same
   `serviceStaleness` every service uses.
 
@@ -194,7 +194,7 @@ never committed as an image.
 ## Building and installing
 
 `bin/build-launcher.sh` builds the release products, assembles the bundle,
-signs it with the local identity (`bin/lib-signing.sh`; the build in the cache bin stands at `~/.cache/agent-repl/bin/Zettel.app.staged`, never named `*.app`, because macOS registers any `.app` it finds and System Settings then listed two Zettels; a leftover cache `Zettel.app` is removed and named at the next build or deploy. A deploy's staging copy is `cache-bin/Zettel.app` in the transient staging directory: the path the running daemon, built from the previous revision, reads, which never changes), and installs it at `~/Applications/Zettel.app` (swapped in by
+signs it with the local identity (`bin/lib-signing.sh`; the build in the cache bin stands at `~/.cache/zettel/bin/Zettel.app.staged`, never named `*.app`, because macOS registers any `.app` it finds and System Settings then listed two Zettels; a leftover cache `Zettel.app` is removed and named at the next build or deploy. A deploy's staging copy is `cache-bin/Zettel.app` in the transient staging directory: the path the running daemon, built from the previous revision, reads, which never changes), and installs it at `~/Applications/Zettel.app` (swapped in by
 rename), registers it with LaunchServices, and restarts the service. The deploy
 stages it through `bin/build-frontend.sh launcher` (`--out`, no install) and
 installs it itself (`daemon/AGENTS.md`, Deploy). `bin/requirements.sh` installs
@@ -206,7 +206,7 @@ and Accessibility (`launcher/requirements.json`: `service-launcher`,
 ## The Swift bindings
 
 `make -C proto swift` generates `proto/gen/swift` for the DESKTOP BANNERS
-section of `agentrepl.v1`, `launcher.v1` and their imports only (`SWIFT_PROTOS`
+section of `zettel.v1`, `launcher.v1` and their imports only (`SWIFT_PROTOS`
 in `proto/Makefile`), with the `protoc-gen-swift` built from this package's own
 pinned `swift-protobuf`, so the generator and the runtime library are one
 version by construction. A file the launcher comes to import is added to
@@ -215,7 +215,7 @@ version by construction. A file the launcher comes to import is added to
 ## Logging
 
 Every record goes through `FileLogger`, the launcher's one logging path, into
-`~/.cache/agent-repl/log/launcher.log` (runtime `launcher`), in the shared
+`~/.cache/zettel/log/launcher.log` (runtime `launcher`), in the shared
 JSONL shape and timestamp (`logging-contract.md`; `LogTests` holds the
 timestamp to `proto/vocab/log-timestamp.json`).
 

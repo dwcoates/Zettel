@@ -5,9 +5,9 @@ import (
 	"database/sql"
 	"errors"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
 	"google.golang.org/protobuf/proto"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // openask.go — the ask index: every page line that records an ask (a consent

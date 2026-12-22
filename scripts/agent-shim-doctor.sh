@@ -19,8 +19,8 @@
 # read-only service-manager reads (bin/lib-service.sh) / SQLite queries. Full integrity scans of large
 # live databases are opt-in because they can run for hours.
 #
-# State root: defaults to ${XDG_CACHE_HOME:-$HOME/.cache}/agent-repl. Override
-# with AGENT_REPL_STATE_ROOT (used by the unit dry-run to point at a fabricated
+# State root: defaults to ${XDG_CACHE_HOME:-$HOME/.cache}/zettel. Override
+# with ZETTEL_STATE_ROOT (used by the unit dry-run to point at a fabricated
 # temp dir so the real cache is never touched).
 #
 # Store health has NO verb: store.v1 deliberately defines none, so there is no
@@ -35,9 +35,9 @@
 # (an empty success serializes as {"success":{}}). A `failure` key, a non-200
 # status, a refused connection, a missing socket, a timeout and a malformed
 # body are each a distinct failure class with its own hint. Every probe sends
-# an X-Agent-Repl-Request-Id header and reports that id plus its latency.
+# an X-Zettel-Request-Id header and reports that id plus its latency.
 # Tests override the per-probe deadline with
-# AGENT_REPL_DOCTOR_STORE_PROBE_TIMEOUT (seconds).
+# ZETTEL_DOCTOR_STORE_PROBE_TIMEOUT (seconds).
 #
 # Usage:
 #   agent-shim-doctor.sh [--json] [--deep-integrity]
@@ -51,7 +51,7 @@ set -euo pipefail
 
 # --- Configuration ------------------------------------------------------
 
-STATE_ROOT="${AGENT_REPL_STATE_ROOT:-${XDG_CACHE_HOME:-$HOME/.cache}/agent-repl}"
+STATE_ROOT="${ZETTEL_STATE_ROOT:-${XDG_CACHE_HOME:-$HOME/.cache}/zettel}"
 SOCK_DIR="$STATE_ROOT/sock"
 LOG_DIR="$STATE_ROOT/log"
 STORE_DB="$STATE_ROOT/store/events.db"
@@ -64,10 +64,10 @@ FRONTEND_SOCK="$SOCK_DIR/daemon-frontend.sock"
 LIVE_WORK_PROBE_REQUEST='{"session":{"value":"agent-shim-doctor-probe"}}'
 
 # Per-probe deadline in whole seconds, handed to curl --max-time.
-STORE_PROBE_TIMEOUT="${AGENT_REPL_DOCTOR_STORE_PROBE_TIMEOUT:-2}"
+STORE_PROBE_TIMEOUT="${ZETTEL_DOCTOR_STORE_PROBE_TIMEOUT:-2}"
 
-STORE_LABEL="com.agentrepl.shim-store"
-SIDECAR_LABEL="com.agentrepl.shim-claude-sidecar"
+STORE_LABEL="com.zettel.shim-store"
+SIDECAR_LABEL="com.zettel.shim-claude-sidecar"
 
 # The services are read through the one driver of the platform's service
 # manager. A host it does not drive leaves SERVICE_PLATFORM empty, and the
@@ -88,7 +88,7 @@ DEEP_INTEGRITY=0
 # A 34 GiB production store made the nominal health sweep block indefinitely.
 # The routine probe declines an automatic deep scan above this size and reports
 # an explicit SKIP. --deep-integrity remains available for a maintenance window.
-INTEGRITY_AUTO_MAX_BYTES="${AGENT_REPL_DOCTOR_INTEGRITY_AUTO_MAX_BYTES:-1073741824}"
+INTEGRITY_AUTO_MAX_BYTES="${ZETTEL_DOCTOR_INTEGRITY_AUTO_MAX_BYTES:-1073741824}"
 
 # --- Result accumulation ------------------------------------------------
 
@@ -262,7 +262,7 @@ check_store_connect_rpc() {
   out="$(curl --silent --show-error --max-time "$STORE_PROBE_TIMEOUT" \
     --unix-socket "$STORE_SOCK" \
     -H 'Content-Type: application/json' \
-    -H "X-Agent-Repl-Request-Id: $request_id" \
+    -H "X-Zettel-Request-Id: $request_id" \
     -X POST "$url" -d "$request_json" \
     -o "$body" -w '%{http_code} %{time_total}' 2>"$err")"
   rc=$?
@@ -367,7 +367,7 @@ check_frontend_socket_present() {
     record "daemon-frontend-socket-present" "PASS" "socket exists at $FRONTEND_SOCK"
   else
     record "daemon-frontend-socket-present" "FAIL" "no socket at $FRONTEND_SOCK" \
-      "the daemon (agent-repld) is not serving its frontend UDS; check the daemon is running"
+      "the daemon (zettel) is not serving its frontend UDS; check the daemon is running"
   fi
 }
 

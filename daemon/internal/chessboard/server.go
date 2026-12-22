@@ -9,12 +9,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	chessboardv1 "agentrepl/proto/chessboard/v1"
-	"agentrepl/proto/chessboard/v1/chessboardv1connect"
+	chessboardv1 "zettel/proto/chessboard/v1"
+	"zettel/proto/chessboard/v1/chessboardv1connect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/h2cserver"
-	"agent-repld/internal/inflight"
+	"zettel/internal/dlog"
+	"zettel/internal/h2cserver"
+	"zettel/internal/inflight"
 )
 
 // Operations the server's records carry.

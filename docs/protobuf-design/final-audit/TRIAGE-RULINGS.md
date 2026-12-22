@@ -164,8 +164,8 @@ owed before landing.
     user re-prompts).
 44. Boot observability — SKIP.
 45. Env contracts — DOC: all four (-fake mode, FORBID_VENDOR_CALLS,
-    AGENT_REPL_STATE_DIR as a named cross-process contract,
-    AGENT_REPL_OWNED spawn marker).
+    ZETTEL_STATE_DIR as a named cross-process contract,
+    ZETTEL_OWNED spawn marker).
 46. Merge terminal durability + post-merge session — SKIP (resumed-or-
     loudly-failed covers it; ordinary close path).
 47. Key canonicalization — SKIP.
@@ -247,7 +247,7 @@ owed before landing.
 1. Login — RULED with daemon #1: the pty path is ported; the webapp
    keeps its xterm-style login overlay over the new duplex stream.
 2. Chess widget — DEAD (with daemon #26).
-3. Host hooks — DEAD: NO window.agentRepl* surface at all; the webview is
+3. Host hooks — DEAD: NO window.zettel* surface at all; the webview is
    purely daemon-driven.
 4. In-feed search — DEAD.
 5. Bubble navigation — DEAD (with elisp tail O).
@@ -324,7 +324,7 @@ owed before landing.
     comparison); ranking/similarity/conflict rules SKIP.
 13. Log correlation — DOC: store/sidecar work with the projectlead to
     consolidate the structured-logging + correlation scheme, unified
-    under /debug-emacs-agent-repl.
+    under /debug-emacs-zettel.
 14. Bounded-read losses — SKIP.
 15. Line taxonomy — SKIP.
 16. Context-lifecycle conversion — DOC: /clear via envelope unwrapping +

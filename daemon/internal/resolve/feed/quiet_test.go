@@ -5,10 +5,10 @@ import (
 	"reflect"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/viewquiet"
+	"zettel/internal/viewquiet"
 )
 
 // quietGate puts the harness's resolver behind a quiet gate, followed as the
@@ -80,7 +80,7 @@ func TestHoldQuietKeepsEachRowOnceAtItsLatestAndEveryHeldChange(t *testing.T) {
 	row := func(id, text string) Publication {
 		return Publication{Row: &frontendv1.FeedRow{Id: &frontendv1.FeedId{Value: id}, Order: &frontendv1.FeedRowOrder{Key: text}}}
 	}
-	held := Publication{Held: &agentreplv1.WatchFeedHeldChange{}}
+	held := Publication{Held: &zettelv1.WatchFeedHeldChange{}}
 
 	// Act
 	holdQuiet(f, row("a", "first"))

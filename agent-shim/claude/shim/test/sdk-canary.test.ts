@@ -10,7 +10,7 @@
  *
  * HOW IT READS THE SDK: as TEXT. It opens `sdk.d.ts` and `sdk-tools.d.ts` and
  * matches declarations with regexes. It deliberately does NOT import the SDK:
- * `AGENT_REPL_FORBID_VENDOR_CALLS` is set for the whole suite (test/setup.ts)
+ * `ZETTEL_FORBID_VENDOR_CALLS` is set for the whole suite (test/setup.ts)
  * and `src/vendor-guard.ts` is the one place allowed to load the vendor. A
  * canary that imported the package to reflect on it would be the second import
  * site, and the guard would stop being structural.

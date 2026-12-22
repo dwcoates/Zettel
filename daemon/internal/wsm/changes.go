@@ -6,9 +6,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/kernelevent"
+	"zettel/internal/dlog"
+	"zettel/internal/inflight"
+	"zettel/internal/kernelevent"
 )
 
 // Changes implements DB.

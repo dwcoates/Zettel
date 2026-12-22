@@ -5,13 +5,13 @@ package integration
 import (
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
-	"agentrepl/protohelpers/rosterwalk"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/protohelpers/rosterwalk"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 
 	"connectrpc.com/connect"
 )
@@ -26,12 +26,12 @@ func TestCreateWorkspaceStandardDerivesTheSlugCreatesTheBranchAndSubmitsTheIniti
 	repository := createRepositoryRef(t, d, repo)
 
 	// Act
-	resp, err := d.Client().CreateWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.CreateWorkspaceRequest{
-		Originator:    &agentreplv1.WorkspaceOriginator{Originator: &agentreplv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &agentreplv1.WorkspaceOriginatorUserOrWorkspace{}}},
+	resp, err := d.Client().CreateWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.CreateWorkspaceRequest{
+		Originator:    &zettelv1.WorkspaceOriginator{Originator: &zettelv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &zettelv1.WorkspaceOriginatorUserOrWorkspace{}}},
 		Repository:    repository,
 		Requester:     harness.User(),
 		ContextOrigin: harness.Fresh(),
-		Form: &agentreplv1.CreateWorkspaceRequest_Standard{Standard: &agentreplv1.CreateWorkspaceStandard{
+		Form: &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{
 			Relationship:  harness.Peer(),
 			InitialPrompt: said("fix the flaky reconnect test"),
 		}},
@@ -54,7 +54,7 @@ func TestCreateWorkspaceStandardDerivesTheSlugCreatesTheBranchAndSubmitsTheIniti
 
 	// Assert: a slug was derived.
 	host := d.WatchHost(ws)
-	naming := harness.AwaitView(t, d.Ctx(), host, "a derived slug", func(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+	naming := harness.AwaitView(t, d.Ctx(), host, "a derived slug", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 		return r.GetHost().GetNaming().GetSlug() != ""
 	}).GetHost().GetNaming()
 	if naming.GetSlug() == "" {
@@ -145,7 +145,7 @@ func createArgsContain(args []string, want string) bool {
 // own process with a fake mode, so it now FORCES the fake instead of refusing.
 //
 // NoFake withholds the whole stack's fake mode and WithoutFakeShimsHook
-// withholds AGENT_REPL_FAKE_SHIMS, which leaves the vendor guard as the ONLY
+// withholds ZETTEL_FAKE_SHIMS, which leaves the vendor guard as the ONLY
 // thing that can make this spawn fake — so a shim that comes up fake here came
 // up fake because of the guard and nothing else.
 func TestCreateWorkspaceUnderTheVendorGuardAloneSpawnsAFakeShim(t *testing.T) {
@@ -156,16 +156,16 @@ func TestCreateWorkspaceUnderTheVendorGuardAloneSpawnsAFakeShim(t *testing.T) {
 	repository := createRepositoryRef(t, d, repo)
 
 	// Act
-	resp, err := d.Client().CreateWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.CreateWorkspaceRequest{
-		Originator:    &agentreplv1.WorkspaceOriginator{Originator: &agentreplv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &agentreplv1.WorkspaceOriginatorUserOrWorkspace{}}},
+	resp, err := d.Client().CreateWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.CreateWorkspaceRequest{
+		Originator:    &zettelv1.WorkspaceOriginator{Originator: &zettelv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &zettelv1.WorkspaceOriginatorUserOrWorkspace{}}},
 		Repository:    repository,
 		Requester:     harness.User(),
 		ContextOrigin: harness.Fresh(),
-		Form: &agentreplv1.CreateWorkspaceRequest_Standard{Standard: &agentreplv1.CreateWorkspaceStandard{
+		Form: &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{
 			Relationship:  harness.Peer(),
 			InitialPrompt: said("fix the flaky reconnect test"),
 			// A NAME IS SUPPLIED SO THE SUBJECT STAYS THE SHIM. This daemon is
-			// started without AGENT_REPL_CLAUDE_BIN on purpose, so the
+			// started without ZETTEL_CLAUDE_BIN on purpose, so the
 			// headless naming call a nameless create makes would be refused by
 			// the very guard this test is about — and the create would never
 			// reach the spawn it is asserting on.
@@ -198,12 +198,12 @@ func TestCreateWorkspaceUnderTheVendorGuardAloneStartsTheSession(t *testing.T) {
 	repository := createRepositoryRef(t, d, repo)
 
 	// Act
-	resp, err := d.Client().CreateWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.CreateWorkspaceRequest{
-		Originator:    &agentreplv1.WorkspaceOriginator{Originator: &agentreplv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &agentreplv1.WorkspaceOriginatorUserOrWorkspace{}}},
+	resp, err := d.Client().CreateWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.CreateWorkspaceRequest{
+		Originator:    &zettelv1.WorkspaceOriginator{Originator: &zettelv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &zettelv1.WorkspaceOriginatorUserOrWorkspace{}}},
 		Repository:    repository,
 		Requester:     harness.User(),
 		ContextOrigin: harness.Fresh(),
-		Form: &agentreplv1.CreateWorkspaceRequest_Standard{Standard: &agentreplv1.CreateWorkspaceStandard{
+		Form: &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{
 			Relationship:  harness.Peer(),
 			InitialPrompt: said("fix the flaky reconnect test"),
 			// See the sibling test: the name is supplied so the guarded
@@ -262,12 +262,12 @@ func TestCreateWorkspaceWhoseShimWillNotComeUpAnswersTheSpawnFailedArm(t *testin
 	repository := createRepositoryRef(t, d, repo)
 
 	// Act
-	resp, err := d.Client().CreateWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.CreateWorkspaceRequest{
-		Originator:    &agentreplv1.WorkspaceOriginator{Originator: &agentreplv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &agentreplv1.WorkspaceOriginatorUserOrWorkspace{}}},
+	resp, err := d.Client().CreateWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.CreateWorkspaceRequest{
+		Originator:    &zettelv1.WorkspaceOriginator{Originator: &zettelv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &zettelv1.WorkspaceOriginatorUserOrWorkspace{}}},
 		Repository:    repository,
 		Requester:     harness.User(),
 		ContextOrigin: harness.Fresh(),
-		Form: &agentreplv1.CreateWorkspaceRequest_Standard{Standard: &agentreplv1.CreateWorkspaceStandard{
+		Form: &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{
 			Relationship:  harness.Peer(),
 			InitialPrompt: said("fix the flaky reconnect test"),
 		}},

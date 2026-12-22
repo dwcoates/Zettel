@@ -13,9 +13,9 @@ import (
 	"strings"
 	"sync"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/outputtext"
+	"zettel/internal/dlog"
+	"zettel/internal/inflight"
+	"zettel/internal/outputtext"
 )
 
 // The operations this package's records carry.
@@ -204,7 +204,7 @@ func (b *backend) readyOnce(ctx context.Context) (serving, *failure) {
 const webappBinary = "cee-webapp"
 
 // webappBuildName is the binary a build writes before it is installed.
-const webappBuildName = ".cee-webapp.agent-repl-build"
+const webappBuildName = ".cee-webapp.zettel-build"
 
 // ensureWebappBinary builds cee-webapp from the checkout and installs it when
 // it differs from the installed one, stopping the running singleton so the

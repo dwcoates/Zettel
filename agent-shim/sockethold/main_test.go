@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/logging/buildreport"
-	"agentrepl/logging/recordlog"
-	"agentrepl/logging/sockethold"
-	"agentrepl/logging/sockethold/activate"
+	sharedlogging "zettel/logging"
+	"zettel/logging/buildreport"
+	"zettel/logging/recordlog"
+	"zettel/logging/sockethold"
+	"zettel/logging/sockethold/activate"
 )
 
 // exchangeBound bounds a Take against a holder this test runs, a kernel-local

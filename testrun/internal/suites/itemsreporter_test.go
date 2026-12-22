@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/testtimes"
+	"zettel/testrun/internal/testtimes"
 )
 
 // testrun/vitest/items-reporter.mjs is driven here by node, its own runtime,
@@ -84,7 +84,7 @@ func TestItemsReporterRefusesAMissingTarget(t *testing.T) {
 	out, err := runReporter(t, "[]", "", false)
 
 	// Assert
-	if err == nil || !strings.Contains(out, "AGENT_REPL_TESTRUN_ITEMS names no output file") {
+	if err == nil || !strings.Contains(out, "ZETTEL_TESTRUN_ITEMS names no output file") {
 		t.Fatalf("err = %v, out = %s", err, out)
 	}
 }
@@ -130,7 +130,7 @@ func TestItemsReporterRefusesAMissingTestsTarget(t *testing.T) {
 	out, err := runReporterTo(t, "[]", filepath.Join(t.TempDir(), "items.json"), true, "")
 
 	// Assert
-	if err == nil || !strings.Contains(out, "AGENT_REPL_TESTRUN_TESTS names no output file") {
+	if err == nil || !strings.Contains(out, "ZETTEL_TESTRUN_TESTS names no output file") {
 		t.Fatalf("err = %v, out = %s", err, out)
 	}
 }

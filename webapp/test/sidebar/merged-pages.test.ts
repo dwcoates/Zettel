@@ -13,9 +13,9 @@ import {
   ListMergedWorkspacesResponseSchema,
   type ListMergedWorkspacesRequestSchema,
   type ListMergedWorkspacesResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_list_merged_workspaces_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_list_merged_workspaces_pb";
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import type { AgentReplClient } from "../../src/rpc/client.js";
+import type { ZettelClient } from "../../src/rpc/client.js";
 import type { UnaryContext } from "../../src/rpc/unary.js";
 import { RosterMergedRowSchema, type RosterMergedRepoGroup, type RosterMergedRow, type RosterMergedSection } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { WALK_LOADING_ATTRIBUTE, WALK_SPINNER_CLASS } from "../../src/feed/walk-control.js";
@@ -79,7 +79,7 @@ function harness(folded: Set<string> = new Set()) {
   let clock = 0;
   // THE ASK IS RECORDED AS IT IS MADE: the client stands in for the daemon
   // at the call itself, so a test reads what was asked with no wait.
-  const client: AgentReplClient = {
+  const client: ZettelClient = {
     ...appContext().client,
     listMergedWorkspaces: (request: MessageInitShape<typeof ListMergedWorkspacesRequestSchema>, options?: { timeoutMs?: number }) =>
       new Promise<ListMergedWorkspacesResponse>((resolve, reject) => {

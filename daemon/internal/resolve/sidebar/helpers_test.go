@@ -1,28 +1,28 @@
 package sidebar_test
 
 import (
-	"agent-repld/internal/clock/clocktest"
-	"agentrepl/protohelpers/rosterwalk"
 	"context"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"zettel/internal/clock/clocktest"
+	"zettel/protohelpers/rosterwalk"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	kinds "agent-repld/internal/detachedkindtest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/vocab"
-	"agent-repld/internal/wsm"
-	"agent-repld/internal/wsm/wsmtest"
+	kinds "zettel/internal/detachedkindtest"
+	"zettel/internal/dlog"
+	"zettel/internal/health"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/shimclient"
+	"zettel/internal/vocab"
+	"zettel/internal/wsm"
+	"zettel/internal/wsm/wsmtest"
 )
 
 // epoch is the instant every test's timestamps are relative to, so no

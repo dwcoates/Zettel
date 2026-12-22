@@ -17,7 +17,7 @@ ASYNC merge. A sync merge exists only as a ONE-SHOT.
   they are.
 - Frontend component: the merge bubble's first agentic tab is renamed from
   "pick" to "resolving"; nothing else in the webapp changes.
-- Systems: proto (agentrepl.v1 merge endpoint, frontend.v1 feed merge tab),
+- Systems: proto (zettel.v1 merge endpoint, frontend.v1 feed merge tab),
   daemon (request validation and routing, merge-workspace creation, the
   handback, landing-time close and cleanup), Emacs lisp (wire-verbs encoder of
   the request, SPC TAB M), the merge-queue skill and its run.sh, docs.
@@ -91,7 +91,7 @@ ASYNC merge. A sync merge exists only as a ONE-SHOT.
 
 ### Landed: MergeWorkspaceRequest is one_shot | async; the pick tab is the resolving tab
 
-- WHAT: `agentrepl.v1.MergeWorkspaceRequest.source` is replaced by the `mode`
+- WHAT: `zettel.v1.MergeWorkspaceRequest.source` is replaced by the `mode`
   oneof of `MergeWorkspaceOneShot` (landing: own_branch | merged_upstream) and
   `MergeWorkspaceAsync` (name, branch, optional instruction, optional
   one_shot workspace to close, cleanup_worktree, compact_after). Refusals:
@@ -136,6 +136,6 @@ ASYNC merge. A sync merge exists only as a ONE-SHOT.
   unchanged: it retires a requester only when the requester's HEAD is exactly
   the landed fork head, which a named-branch merge reaches only when the
   branch is the requester's own work.
-- The merge-queue skill's run.sh and `agent-repld merge-queue` speak the same
+- The merge-queue skill's run.sh and `zettel merge-queue` speak the same
   two modes (`--one-shot [--pr-merged]`, `--async <name> <branch> ...`); the
   command file's merge entry is `one_shot` or `async_name` + `branch`.

@@ -25,22 +25,22 @@
 package topbar
 
 import (
-	workspacev1 "agentrepl/proto/workspace/v1"
 	"time"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/claudesettings"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/resolve/viewbind"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/viewquiet"
-	"agent-repld/internal/vocab"
-	"agent-repld/internal/wsm"
+	"zettel/internal/claudesettings"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/publish"
+	"zettel/internal/resolve/viewbind"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/viewquiet"
+	"zettel/internal/vocab"
+	"zettel/internal/wsm"
 )
 
 // Account is the topbar's account cell: which root the session spends as, and
@@ -204,7 +204,7 @@ type Resolver interface {
 	// workspace of the repository.
 	SetProductionChecks(ws ids.WorkspaceID, chip ProductionChecks)
 	// SetSummary installs the workspace summary its agent set
-	// (agentrepl.v1.SetWorkspaceSummary): the short summary in the title's
+	// (zettel.v1.SetWorkspaceSummary): the short summary in the title's
 	// FIRST precedence, above the vendor's ai-title, and the long summary as
 	// the title's hover description (TopbarTitle.description). The zero
 	// summary retracts it. Its sole producer is the summary keeper
@@ -283,10 +283,10 @@ type Resolver interface {
 	// SetPersistentWifi states the machine's persistent-wifi standing, which
 	// every strip draws as its persistent-wifi chip. The persistent-wifi
 	// controller calls it on every change.
-	SetPersistentWifi(state *agentreplv1.PersistentWifiState)
-	// SetAgentReplSession states agent-repl's session, which every strip's
+	SetPersistentWifi(state *zettelv1.PersistentWifiState)
+	// SetZettelSession states Zettel's session, which every strip's
 	// connectivity indicator carries for its dropdown.
-	SetAgentReplSession(session *frontendv1.TopbarAgentReplSession)
+	SetZettelSession(session *frontendv1.TopbarZettelSession)
 	// Topic is the workspace's topbar publication.
 	Topic(ws ids.WorkspaceID) *publish.Topic[*frontendv1.TopbarView]
 	// StatusFacts answers the session facts the /status panel splices —

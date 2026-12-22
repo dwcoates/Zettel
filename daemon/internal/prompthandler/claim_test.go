@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 // TestInflightAcquireTakesAFreeKeyAtOnce pins the ordinary case: nothing else

@@ -13,16 +13,16 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/worktreereap"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/gitclient"
+	"zettel/internal/ids"
+	"zettel/internal/resolve/footer"
+	"zettel/internal/rollout"
+	"zettel/internal/sessionwatcher"
+	"zettel/internal/worktreereap"
+	"zettel/internal/wsm"
 )
 
 // TestOpenStartsNoShim pins the owner ruling of 2026-10-28: opening a

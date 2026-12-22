@@ -5,8 +5,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // THE FEED TEXT ZOOM lives here: the daemon owns the scale, applies a fixed
@@ -39,8 +39,8 @@ const (
 // open feed's watch (FeedTextScale) so the webapp re-scales its feed text.
 func (s *server) AdjustFeedTextScale(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AdjustFeedTextScaleRequest],
-) (*connect.Response[agentreplv1.AdjustFeedTextScaleResponse], error) {
+	req *connect.Request[zettelv1.AdjustFeedTextScaleRequest],
+) (*connect.Response[zettelv1.AdjustFeedTextScaleResponse], error) {
 	const rpc = "AdjustFeedTextScale"
 	if err := validateAdjustFeedTextScaleRequest(req.Msg); err != nil {
 		return nil, err
@@ -49,7 +49,7 @@ func (s *server) AdjustFeedTextScale(
 	if err != nil {
 		return nil, fail(s.log, rpc, err)
 	}
-	return connect.NewResponse(&agentreplv1.AdjustFeedTextScaleResponse{Scale: scale}), nil
+	return connect.NewResponse(&zettelv1.AdjustFeedTextScaleResponse{Scale: scale}), nil
 }
 
 // SetFeedTextScale sets the single daemon-global feed text zoom to the scale a
@@ -59,8 +59,8 @@ func (s *server) AdjustFeedTextScale(
 // is not a finite positive number is a Connect InvalidArgument.
 func (s *server) SetFeedTextScale(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetFeedTextScaleRequest],
-) (*connect.Response[agentreplv1.SetFeedTextScaleResponse], error) {
+	req *connect.Request[zettelv1.SetFeedTextScaleRequest],
+) (*connect.Response[zettelv1.SetFeedTextScaleResponse], error) {
 	const rpc = "SetFeedTextScale"
 	if err := validateSetFeedTextScaleRequest(req.Msg); err != nil {
 		return nil, err
@@ -70,14 +70,14 @@ func (s *server) SetFeedTextScale(
 	if err != nil {
 		return nil, fail(s.log, rpc, err)
 	}
-	return connect.NewResponse(&agentreplv1.SetFeedTextScaleResponse{Scale: scale}), nil
+	return connect.NewResponse(&zettelv1.SetFeedTextScaleResponse{Scale: scale}), nil
 }
 
 // applyFeedTextScaleStep moves the scale one step in DIRECTION
 // (textScale.move).
 func (s *server) applyFeedTextScaleStep(
 	ctx context.Context,
-	direction agentreplv1.AdjustFeedTextScaleDirection,
+	direction zettelv1.AdjustFeedTextScaleDirection,
 ) (float64, error) {
 	return s.moveFeedTextScale(ctx, direction.String(), func(current float64) float64 {
 		return nextFeedTextScale(current, direction)
@@ -112,11 +112,11 @@ func feedTextScaleSurface(db interface {
 // the direction rules are tested directly. It never touches server state and
 // never clamps — clampFeedTextScale does that so a value already at a bound
 // stays put rather than drifting past it.
-func nextFeedTextScale(current float64, direction agentreplv1.AdjustFeedTextScaleDirection) float64 {
+func nextFeedTextScale(current float64, direction zettelv1.AdjustFeedTextScaleDirection) float64 {
 	switch direction {
-	case agentreplv1.AdjustFeedTextScaleDirection_ADJUST_FEED_TEXT_SCALE_DIRECTION_INCREASE:
+	case zettelv1.AdjustFeedTextScaleDirection_ADJUST_FEED_TEXT_SCALE_DIRECTION_INCREASE:
 		return current + feedTextScaleStep
-	case agentreplv1.AdjustFeedTextScaleDirection_ADJUST_FEED_TEXT_SCALE_DIRECTION_DECREASE:
+	case zettelv1.AdjustFeedTextScaleDirection_ADJUST_FEED_TEXT_SCALE_DIRECTION_DECREASE:
 		return current - feedTextScaleStep
 	default:
 		return current

@@ -36,7 +36,7 @@ import (
 //
 // OPT-OUT: set
 //
-//	AGENT_REPL_E2E_ALLOW_MISSING_DEPS=1
+//	ZETTEL_E2E_ALLOW_MISSING_DEPS=1
 //
 // to turn kind (1) back into a skip. It is for someone poking at a single
 // test locally who genuinely does not want to install the dependency; it is
@@ -50,7 +50,7 @@ import (
 
 // allowMissingDepsEnv turns an absent dependency precondition back into a
 // skip instead of a failure. Set it to "1".
-const allowMissingDepsEnv = "AGENT_REPL_E2E_ALLOW_MISSING_DEPS"
+const allowMissingDepsEnv = "ZETTEL_E2E_ALLOW_MISSING_DEPS"
 
 // allowMissingDeps reports whether the opt-out is engaged.
 func allowMissingDeps() bool {

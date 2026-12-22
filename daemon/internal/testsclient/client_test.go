@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	testservicev1 "agentrepl/proto/testservice/v1"
-	"agentrepl/proto/testservice/v1/testservicev1connect"
+	testservicev1 "zettel/proto/testservice/v1"
+	"zettel/proto/testservice/v1/testservicev1connect"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/internal/h2cclient/h2ctest"
+	"zettel/internal/h2cclient/h2ctest"
 )
 
 // fakeTests answers each call with what the test set.

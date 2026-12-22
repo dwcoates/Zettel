@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Hermetic tests for bin/lib-signing.sh, the one choice of the identity
-# agent-repl's macOS apps are signed with. security is a stub that lists the
+# Zettel's macOS apps are signed with. security is a stub that lists the
 # case's identities.
 
 # shellcheck disable=SC2329
@@ -8,7 +8,7 @@
 # no caller for them or their helpers.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 

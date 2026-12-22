@@ -1,7 +1,7 @@
 package feed
 
 import (
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // eachDrawnMarkdown replaces every drawn markdown of PARSED with what EDIT

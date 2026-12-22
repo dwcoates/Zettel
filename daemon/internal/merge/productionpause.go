@@ -6,14 +6,14 @@ import (
 	"fmt"
 	"time"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
-// THE PRODUCTION PAUSE (agentrepl.v1.UpdateProductionPause; the store's half
+// THE PRODUCTION PAUSE (zettel.v1.UpdateProductionPause; the store's half
 // is wsm's productionpause.go). Pausing records the pause and drops every
 // undecided span in one write, retires a span brief still held in the
 // lead's prompt queue, then interrupts the lead's running turn.

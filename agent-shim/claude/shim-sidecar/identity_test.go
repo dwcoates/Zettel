@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/shim-claude-sidecar/internal/identity"
+	"zettel/shim-claude-sidecar/internal/identity"
 )
 
 // identity_test.go — WHICH BOOK A ROTATED TRANSCRIPT'S RECORDS LAND IN.
@@ -124,7 +124,7 @@ func TestAnUnlinkedTranscriptKeepsItsOwnBook(t *testing.T) {
 
 // TestATranscriptWithNoIdentityRecordIsNotWatched is the no-shim case — a
 // session no shim ever wrote a record for, which is a session run outside
-// agent-repl. No active workspace owns it, so it is never read (owner ruling,
+// Zettel. No active workspace owns it, so it is never read (owner ruling,
 // 2026-09-24; active.go). It used to be read and booked under its own id.
 func TestATranscriptWithNoIdentityRecordIsNotWatched(t *testing.T) {
 	// Arrange.

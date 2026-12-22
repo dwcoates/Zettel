@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file resourcemanager/v1/endpoint_host_processes.proto.
  */
 export const file_resourcemanager_v1_endpoint_host_processes: GenFile = /*@__PURE__*/
-  fileDesc("CjByZXNvdXJjZW1hbmFnZXIvdjEvZW5kcG9pbnRfaG9zdF9wcm9jZXNzZXMucHJvdG8SEnJlc291cmNlbWFuYWdlci52MSIWChRIb3N0UHJvY2Vzc2VzUmVxdWVzdCKTAQoVSG9zdFByb2Nlc3Nlc1Jlc3BvbnNlEhIKCmRhZW1vbl9waWQYASABKAMSFgoOZW1hY3Nfc3RhbmRpbmcYAiABKAgSEQoJZW1hY3NfcGlkGAMgASgDEjsKDnBhZ2VfcHJvY2Vzc2VzGAQgAygLMiMucmVzb3VyY2VtYW5hZ2VyLnYxLkhvc3RQYWdlUHJvY2VzcyIxCg9Ib3N0UGFnZVByb2Nlc3MSCwoDcGlkGAEgASgNEhEKCXdvcmtzcGFjZRgCIAEoCUI2WjRhZ2VudHJlcGwvcHJvdG8vcmVzb3VyY2VtYW5hZ2VyL3YxO3Jlc291cmNlbWFuYWdlcnYxYgZwcm90bzM");
+  fileDesc("CjByZXNvdXJjZW1hbmFnZXIvdjEvZW5kcG9pbnRfaG9zdF9wcm9jZXNzZXMucHJvdG8SEnJlc291cmNlbWFuYWdlci52MSIWChRIb3N0UHJvY2Vzc2VzUmVxdWVzdCKTAQoVSG9zdFByb2Nlc3Nlc1Jlc3BvbnNlEhIKCmRhZW1vbl9waWQYASABKAMSFgoOZW1hY3Nfc3RhbmRpbmcYAiABKAgSEQoJZW1hY3NfcGlkGAMgASgDEjsKDnBhZ2VfcHJvY2Vzc2VzGAQgAygLMiMucmVzb3VyY2VtYW5hZ2VyLnYxLkhvc3RQYWdlUHJvY2VzcyIxCg9Ib3N0UGFnZVByb2Nlc3MSCwoDcGlkGAEgASgNEhEKCXdvcmtzcGFjZRgCIAEoCUIzWjF6ZXR0ZWwvcHJvdG8vcmVzb3VyY2VtYW5hZ2VyL3YxO3Jlc291cmNlbWFuYWdlcnYxYgZwcm90bzM");
 
 /**
  * @generated from message resourcemanager.v1.HostProcessesRequest
@@ -57,7 +57,7 @@ export type HostProcessesResponse = Message<"resourcemanager.v1.HostProcessesRes
 
   /**
    * The web content process of every workspace page view Emacs reports
-   * holding (agentrepl.v1.PageWebProcess), one per page: each page is a web
+   * holding (zettel.v1.PageWebProcess), one per page: each page is a web
    * view of its own, so each process holds exactly one page. The web-content
    * sampler names each process's page from it. Empty while no page view has
    * reported a process.

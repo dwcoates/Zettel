@@ -5,9 +5,9 @@ import (
 	"database/sql"
 	"errors"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-store/internal/logging"
 	"google.golang.org/protobuf/proto"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-store/internal/logging"
 )
 
 // OpenedPage is the answer to an open: the page itself, and the write ordinal

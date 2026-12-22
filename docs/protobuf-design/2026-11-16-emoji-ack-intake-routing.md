@@ -10,7 +10,7 @@ workspace (`emoji-ack-intake-routing`), as the owner directed.
 
 ## Landed changes
 
-### `agentrepl.v1.FindWorkspacesRequest.login` (`workspace list -login here|WS`)
+### `zettel.v1.FindWorkspacesRequest.login` (`workspace list -login here|WS`)
 
 - WHAT: an optional `FindWorkspacesLogin` whose one arm, `of_workspace`, names
   a workspace. The find keeps only workspaces whose repository's main checkout
@@ -34,13 +34,13 @@ workspace (`emoji-ack-intake-routing`), as the owner directed.
 ### No skip-classification delivery
 
 - An earlier draft added `SUBMIT_PROMPT_DELIVERY_AFTER_TOOL_CALL` and
-  `agentrepl.v1.GatherWorkspacesRequest.delivery`, so the intake's questions
+  `zettel.v1.GatherWorkspacesRequest.delivery`, so the intake's questions
   would join the target's running turn without the classifier.
 - Dropped before landing: master's agent join (`promptqueue/agentjoin.go`)
   already joins every agent-sent prompt that way, and `workspace prompt` and
   `workspace gather` only send agent prompts.
 
-### `agentrepl.v1.SubmitPromptRequest.slack_forward` (`workspace prompt -slack-forward URL`)
+### `zettel.v1.SubmitPromptRequest.slack_forward` (`workspace prompt -slack-forward URL`)
 
 - WHAT: an optional `SubmitPromptSlackForward{thread_url}` on an agent-sent
   prompt. Once the prompt is accepted, the daemon stores the thread among the
@@ -60,11 +60,11 @@ workspace (`emoji-ack-intake-routing`), as the owner directed.
 - Posting goes through the recipient's agent, as the built-in emoji-ack
   creation and finish defaults already do. master's
   `TestTheDaemonNeverPostsToSlack` forbids the daemon itself running a Slack
-  send. `agent-repl-slack-threads` is waiting on an owner ruling about that
+  send. `zettel-workspace-slack-threads` is waiting on an owner ruling about that
   test, so a direct daemon post waits on that ruling.
 - Which posts each thread gets: a forwarded thread gets only the forward
   reply. The PR announcement and the `:merged:` reaction stay with the origin
   thread (`slack_origin`). The owner may widen this later.
-- Coordinated with `agent-repl-slack-threads`. Its reaction bindings carry
+- Coordinated with `zettel-workspace-slack-threads`. Its reaction bindings carry
   `-thread announced|subscribed`. A forward from a subscribed binding should
   also subscribe the target. That port waits on its landing and is a todo row.

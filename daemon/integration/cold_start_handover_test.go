@@ -5,9 +5,9 @@ package integration
 import (
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/integration/harness"
 
 	"connectrpc.com/connect"
 )
@@ -45,8 +45,8 @@ func TestAColdStartedDaemonHandsOverTheSessionsItBroughtUp(t *testing.T) {
 			name: "the boot bring-up spawns the session",
 			stopFirst: func(t *testing.T, f *fixture) {
 				expectSessionKillRecords(f.d)
-				if _, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-					Action: &agentreplv1.UpdateShutdownScheduleRequest_Now{Now: &agentreplv1.UpdateShutdownScheduleNow{
+				if _, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+					Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
 						Reason: drainReasonOperator("the cold start under test"),
 					}},
 				})); err != nil {
@@ -99,19 +99,19 @@ func TestAColdStartedDaemonHandsOverTheSessionsItBroughtUp(t *testing.T) {
 
 			// Act: the cold daemon hands over.
 			drainTriggerDeploy(t, cold, selfRepo, harness.DeployStaleDaemon)
-			announced := harness.AwaitView(t, cold.Ctx(), daemonStream, "shutdown_announced", func(r *agentreplv1.WatchDaemonResponse) bool {
+			announced := harness.AwaitView(t, cold.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 				return r.GetShutdownAnnounced() != nil
 			}).GetShutdownAnnounced()
 			successor := drainDial(announced.GetAddress())
 
 			// Assert: the session is TRANSFERRED -- the push only a transfer
 			// sends -- rather than skipped for the row a dead daemon wrote.
-			harness.AwaitView(t, cold.Ctx(), host, "transferred", func(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+			harness.AwaitView(t, cold.Ctx(), host, "transferred", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 				return r.GetTransferred() != nil
 			})
 
 			// Assert: the successor adopts it, dialing the running shim.
-			resp, err := successor.AdoptHostWorkspace(cold.Ctx(), connect.NewRequest(&agentreplv1.AdoptHostWorkspaceRequest{Workspace: f.ws}))
+			resp, err := successor.AdoptHostWorkspace(cold.Ctx(), connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{Workspace: f.ws}))
 			if err != nil {
 				t.Fatalf("AdoptHostWorkspace on the successor = error %v, want success", err)
 			}
@@ -141,7 +141,7 @@ func coldStartSelfRepoDaemon(t *testing.T, first *harness.Daemon, expect ...stri
 	script.SetExitCode(0)
 	script.SetStdout("daemon: passed in 1s\n")
 	opts := first.SuccessorOpts()
-	selfRepo.DeploysAsAgentRepl()
+	selfRepo.DeploysAsZettel()
 	opts.Timeout = harness.HandoverChainTimeout
 	opts.ExpectWarnings = expect
 	d := harness.StartDaemon(t, opts)

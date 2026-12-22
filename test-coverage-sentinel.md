@@ -2,7 +2,7 @@
 
 ## Functions and Edge Cases
 
-### `agent-repl--ws-for-dir-fast` (line 22)
+### `zettel-workspace--ws-for-dir-fast` (line 22)
 Resolves DIR -> git-root -> md5 hash -> buffer name -> buffer -> workspace.
 
 | # | Edge Case | Covered | Test Name |
@@ -15,7 +15,7 @@ Resolves DIR -> git-root -> md5 hash -> buffer name -> buffer -> workspace.
 | 6 | git-root returns a path with trailing slash (canonicalization) | NO | - |
 | 7 | DIR contains symlinks affecting canonical path | NO | - |
 
-### `agent-repl--ws-for-dir`
+### `zettel-workspace--ws-for-dir`
 Delegates to the git-root fast path. The Docker-sandbox container-path
 fallback it used to combine with was deleted with the sandbox feature.
 
@@ -24,7 +24,7 @@ fallback it used to combine with was deleted with the sandbox feature.
 | 1 | Fast path succeeds | YES | `test-ws-for-dir-returns-fast-path` |
 | 2 | Fast path misses, returns nil | YES | `test-ws-for-dir-returns-nil-when-fast-path-misses` |
 
-### `agent-repl--read-sentinel-file` (line 71)
+### `zettel-workspace--read-sentinel-file` (line 71)
 Reads and trims sentinel file contents. Handles race conditions.
 
 | # | Edge Case | Covered | Test Name |
@@ -38,7 +38,7 @@ Reads and trims sentinel file contents. Handles race conditions.
 | 7 | File with very long content | NO | - |
 | 8 | File permissions error | NO | implicit in generic error branch |
 
-### `agent-repl--process-sentinel-file` (line 89)
+### `zettel-workspace--process-sentinel-file` (line 89)
 Core orchestration: read file -> resolve workspace -> invoke callback -> delete file.
 
 | # | Edge Case | Covered | Test Name |
@@ -52,7 +52,7 @@ Core orchestration: read file -> resolve workspace -> invoke callback -> delete 
 | 7 | Handler plist missing :callback key | NO | - |
 | 8 | Handler plist missing :warning key (nil ws case would error in message) | NO | - |
 
-### `agent-repl--on-permission-event` (line 114)
+### `zettel-workspace--on-permission-event` (line 114)
 Sets :permission status on workspace.
 
 | # | Edge Case | Covered | Test Name |
@@ -61,7 +61,7 @@ Sets :permission status on workspace.
 | 2 | ws is nil (would error in ws-set) | NO | - |
 | 3 | Called when ws already has :permission status | NO | - |
 
-### `agent-repl--on-stop-event` (line 119)
+### `zettel-workspace--on-stop-event` (line 119)
 Clears :thinking, calls handle-claude-finished.
 
 | # | Edge Case | Covered | Test Name |
@@ -72,7 +72,7 @@ Clears :thinking, calls handle-claude-finished.
 | 4 | ws has nil status when stop fires | NO | - |
 | 5 | handle-claude-finished raises an error | NO | - |
 
-### `agent-repl--on-prompt-submit-event` (line 127)
+### `zettel-workspace--on-prompt-submit-event` (line 127)
 Marks workspace as thinking.
 
 | # | Edge Case | Covered | Test Name |
@@ -81,7 +81,7 @@ Marks workspace as thinking.
 | 2 | ws is nil | NO | - |
 | 3 | ws already in :thinking state | NO | - |
 
-### `agent-repl--sentinel-dispatch-alist` (constant, line 133)
+### `zettel-workspace--sentinel-dispatch-alist` (constant, line 133)
 Static dispatch table mapping filename prefixes to handler plists.
 
 | # | Edge Case | Covered | Test Name |
@@ -90,7 +90,7 @@ Static dispatch table mapping filename prefixes to handler plists.
 | 2 | All :callback symbols are fboundp | YES | `test-dispatch-alist-callbacks-are-fboundp` |
 | 3 | :warning strings contain %s for format interpolation | YES | `test-dispatch-alist-has-required-keys` |
 
-### `agent-repl--dispatch-sentinel-file` (line 149)
+### `zettel-workspace--dispatch-sentinel-file` (line 149)
 Matches filename against dispatch alist and calls process-sentinel-file.
 
 | # | Edge Case | Covered | Test Name |
@@ -104,7 +104,7 @@ Matches filename against dispatch alist and calls process-sentinel-file.
 | 7 | Filename is exactly the prefix (no suffix) | NO | - |
 | 8 | Filename matches multiple prefixes (first match wins) | NO | - |
 
-### `agent-repl--dispatch-sentinel-event` (line 161)
+### `zettel-workspace--dispatch-sentinel-event` (line 161)
 File-notify event handler. Filters by action and file existence.
 
 | # | Edge Case | Covered | Test Name |
@@ -118,7 +118,7 @@ File-notify event handler. Filters by action and file existence.
 | 7 | Event with nil action | NO | - |
 | 8 | Event with nil file path | NO | - |
 
-### `agent-repl--poll-workspace-notifications` (line 177)
+### `zettel-workspace--poll-workspace-notifications` (line 177)
 Polling fallback: scans sentinel directory for orphaned files.
 
 | # | Edge Case | Covered | Test Name |

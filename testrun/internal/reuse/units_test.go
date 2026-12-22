@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/reusewhy"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/reusewhy"
+	"zettel/testrun/roster"
 )
 
 func TestATallyNamesEveryReasonInTheVocabularyTheDaemonReads(t *testing.T) {

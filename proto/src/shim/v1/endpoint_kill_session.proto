@@ -12,7 +12,7 @@ package shim.v1;
 
 import "conversation/v1/session.proto";
 
-option go_package = "agentrepl/proto/shim/v1;shimv1";
+option go_package = "zettel/proto/shim/v1;shimv1";
 
 // Whether live work may be killed to end the session.
 message KillSessionRequest {

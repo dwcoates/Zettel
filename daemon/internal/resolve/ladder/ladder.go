@@ -33,9 +33,9 @@
 //     free keeps the claim: the turn is what it waits on, and it says so.
 //     The roster keeps the merge glyph beside the turn's arm
 //     (frontend.v1.RosterRowMergeTurn).
-//  2. agent_repl_fault  one of agent-repl's OWN services does not serve THE
+//  2. zettel_fault  one of Zettel's OWN services does not serve THE
 //     SESSION: the route to it is severed, dead or failed to start, or its
-//     last turn died with agent-repl's machinery. A daemon that is impaired
+//     last turn died with Zettel's machinery. A daemon that is impaired
 //     as a whole is not this rung's: it stands on daemon_impaired, at the
 //     bottom. SKIPPED WHOLE while the session is PARKED: the idle sweep put
 //     the route down itself and a prompt brings it back, so a parked session
@@ -44,7 +44,7 @@
 //     turn the daemon accepted awaits the bring-up of a route never seen
 //     (AwaitingBringUp). An expected step, never a fault (owner ruling,
 //     2026-10-13): GREY, and the composer stays open. It keeps the place the
-//     bring-up held inside agent_repl_fault, so only a real fault outranks
+//     bring-up held inside zettel_fault, so only a real fault outranks
 //     it. It STANDS WHILE PARKED (owner ruling, 2026-10-28: every shim start
 //     shows): a parked session coming back, for a keep-alive or a prompt,
 //     is booting, and its dialing link is what claims the rung.
@@ -53,7 +53,7 @@
 //     parked session asks nothing of the network.
 //  5. closing           a close was refused. The roster observes no close
 //     refusal, so only the footer ever stands here.
-//  6. vendor_fault      agent-repl serves, but the vendor (Claude, the Agent
+//  6. vendor_fault      Zettel serves, but the vendor (Claude, the Agent
 //     SDK) does not: a vendor start retried, rejected or given up on, an
 //     account or vendor block (ClassifyFailure), or a call the vendor is
 //     retrying. USABLE: the composer stays open and a prompt is held until
@@ -76,31 +76,31 @@
 //  12. daemon_impaired  the DAEMON ITSELF is impaired: a fault stands that
 //     costs the session something it needs from the daemon (its prompts
 //     directory, its state client, its durable log sink, its own redeploy),
-//     drawn as `agent_repl_fault · daemon_impaired` and the roster's
+//     drawn as `zettel_fault · daemon_impaired` and the roster's
 //     `daemon_impaired`. It outranks ONLY idle (owner ruling, 2026-11-13:
 //     "daemon impaired should only override the idle status, it shouldn't
 //     override the working status"): a daemon-wide fault stands on every
 //     workspace at once, and a failed deploy's `successor_spawn_failed` drew
 //     every workspace mid-turn as impaired, hiding what each was doing. So
 //     every rung that says what the session is doing or what is wrong with
-//     IT outranks the daemon's own state. Still BLUE, an agent-repl fault,
+//     IT outranks the daemon's own state. Still BLUE, an Zettel fault,
 //     so it is the one unusable rung ranked below usable ones. SKIPPED while
-//     PARKED, as it was when it stood inside agent_repl_fault: a parked
+//     PARKED, as it was when it stood inside zettel_fault: a parked
 //     session draws idle, and the daemon fault stands on the topbar.
 //  13. idle             the foreground is free: a turn end (read or not, a
 //     failed one included), detached work running, a wakeup pending, or
 //     nothing at all.
 //
 // THE FAULT DOMAINS (owner ruling, 2026-10-02; docs/protobuf-design/
-// startup-and-fault-domains.md): agent_repl_fault > network_fault >
+// startup-and-fault-domains.md): zettel_fault > network_fault >
 // vendor_fault. The first two are BLUE and close the composer; a vendor fault
 // is TURQUOISE and leaves it open. The precedence is the SESSION's faults':
-// an impaired daemon, though an agent-repl fault, ranks below them all on its
+// an impaired daemon, though an Zettel fault, ranks below them all on its
 // own daemon_impaired rung (owner ruling, 2026-11-13).
 //
 // THE COLORS FOLLOW THE RUNGS (owner rulings, 2026-09-28, 2026-10-02 and
 // 2026-10-13): every rung that makes the workspace UNUSABLE —
-// agent_repl_fault, network_fault, closing, and daemon_impaired below the
+// zettel_fault, network_fault, closing, and daemon_impaired below the
 // usable rungs — is blue; starting is grey;
 // merging is purple; a usable rung with something wrong — vendor_fault,
 // degraded, and idle's failed turn — is turquoise; a terminal merge, failed
@@ -111,7 +111,7 @@
 // momentary `interrupted` is a turn end (idle).
 //
 // WHERE THE TWO RESOLVERS' OLD ORDERS DISAGREED, this is what was chosen:
-//   - (owner ruling, 2026-10-02) `disconnected` became `agent_repl_fault`,
+//   - (owner ruling, 2026-10-02) `disconnected` became `zettel_fault`,
 //     `blocked` became `vendor_fault` and moved below `closing`, and
 //     `network_fault` was minted between them;
 //   - the footer ranked `disconnected` above every merge state; the roster
@@ -129,7 +129,7 @@
 //     rungs, and a degraded view left the disconnected rung for its own
 //     `degraded` rung below them: an unusable workspace outranks every
 //     usable one;
-//   - (owner ruling, 2026-11-13) an impaired daemon left agent_repl_fault
+//   - (owner ruling, 2026-11-13) an impaired daemon left zettel_fault
 //     for its own `daemon_impaired` rung just above idle, the one exception
 //     to the rule above: the daemon's own state never hides what a session
 //     is doing.
@@ -149,15 +149,15 @@ type Claim string
 const (
 	// Merging is a merge in flight.
 	Merging Claim = "merging"
-	// AgentReplFault is one of agent-repl's own services not serving.
-	AgentReplFault Claim = "agent_repl_fault"
+	// ZettelFault is one of Zettel's own services not serving.
+	ZettelFault Claim = "zettel_fault"
 	// Starting is the session booting: an expected step, never a fault.
 	Starting Claim = "starting"
 	// NetworkFault is this machine unable to reach the network.
 	NetworkFault Claim = "network_fault"
 	// Finishing is a refused or standing finish.
 	Finishing Claim = "finishing"
-	// VendorFault is the vendor unable to serve while agent-repl serves.
+	// VendorFault is the vendor unable to serve while Zettel serves.
 	VendorFault Claim = "vendor_fault"
 	// MergeFailed is a failed merge.
 	MergeFailed Claim = "merge_failed"
@@ -187,7 +187,7 @@ const Inactive Claim = "inactive"
 // Order is the ladder, strongest claim first. It is the ONE statement of the
 // precedence; the package comment explains every position.
 var Order = []Claim{
-	Merging, AgentReplFault, Starting, NetworkFault, Finishing, VendorFault,
+	Merging, ZettelFault, Starting, NetworkFault, Finishing, VendorFault,
 	MergeFailed, Merged, Degraded, Waiting, Thinking, DaemonImpaired, Idle,
 }
 
@@ -238,7 +238,7 @@ func Resolve[T any](merge string, parked bool, probe func(Claim) (T, bool), idle
 			if claim != standing {
 				continue
 			}
-		case AgentReplFault, NetworkFault, Degraded, DaemonImpaired:
+		case ZettelFault, NetworkFault, Degraded, DaemonImpaired:
 			if parked {
 				continue
 			}

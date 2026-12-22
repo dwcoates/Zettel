@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"math"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // sidebarViewDDL is the layout-23 addition (docs/protobuf-design/
@@ -87,7 +87,7 @@ ALTER TABLE sidebar_view ADD COLUMN merge_queue_folded INTEGER NOT NULL DEFAULT 
 `
 
 // sectionHeightsDDL is the layout-172 addition: the lines each band section
-// below the Open section shows (agentrepl.v1.UpdateSidebarView's
+// below the Open section shows (zettel.v1.UpdateSidebarView's
 // size_sections, owner request 2026-11-11: the rules between the sections are
 // dragged). NULL is FITTED, the height of a section nobody has sized, which
 // is how every section drew before.

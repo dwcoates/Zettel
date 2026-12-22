@@ -10,7 +10,7 @@
  * not have (a fake-vendor env, a store page size, a session-wide mode it
  * changes) shares a GROUP shim with every case needing the same one
  * ({@link groupShim}). Only a case whose subject is the shim's own lifecycle
- * spawns its own (`spawnShim`). The rule is modules/app/agent-repl/AGENTS.md
+ * spawns its own (`spawnShim`). The rule is modules/app/zettel/AGENTS.md
  * "Integration tests share one canonical process, each case on its own slice";
  * its mechanics here are agent-shim/claude/shim/AGENTS.md "Integration cases
  * share the canonical shim".

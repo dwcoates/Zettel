@@ -3,7 +3,7 @@ package db
 import (
 	"context"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // ReadOnly is the store as a reader other than its producers sees it: the page

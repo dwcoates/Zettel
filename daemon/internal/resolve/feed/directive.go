@@ -3,9 +3,9 @@ package feed
 import (
 	"strings"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/sessioncommand"
+	"zettel/internal/sessioncommand"
 )
 
 // A CONTEXT-CUT DIRECTIVE IS RECOGNISED FROM ITS OWN PROMPT TEXT, so the

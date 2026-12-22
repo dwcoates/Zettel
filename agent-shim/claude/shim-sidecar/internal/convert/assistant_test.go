@@ -11,8 +11,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 const ts1 = "2026-07-22T19:58:36.000Z"

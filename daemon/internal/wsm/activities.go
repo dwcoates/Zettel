@@ -5,13 +5,13 @@ import (
 	"database/sql"
 	"errors"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
 )
 
 // THE WORKSPACE ACTIVITY its status reads answer: the one short sentence the
 // workspace's own agent set to say what its last turn did
-// (agentrepl.v1.SetWorkspaceActivity). It is kept here so it stands across a
+// (zettel.v1.SetWorkspaceActivity). It is kept here so it stands across a
 // daemon restart.
 //
 // NO ROW IS NO ACTIVITY. A new workspace has none, and a /clear drops the one

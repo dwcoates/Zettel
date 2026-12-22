@@ -3,7 +3,7 @@ package footer
 import (
 	"testing"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 // awaiting is a merge that holds the workspace and waits for it to fall free.

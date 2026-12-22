@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/workspace"
+	"zettel/internal/workspace"
 )
 
 func TestHostNeutralNamingEnvClearsThePrefix(t *testing.T) {

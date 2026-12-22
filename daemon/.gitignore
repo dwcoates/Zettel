@@ -1,22 +1,22 @@
-# Build output of `go build -o bin/agent-repld` (produced by
+# Build output of `go build -o bin/zettel` (produced by
 # ../bin/build-frontend.sh). A platform-specific binary, never committed.
 bin/
 
-# Build output of a bare `go build ./cmd/agent-repld` run from this
+# Build output of a bare `go build ./cmd/zettel` run from this
 # directory, which drops the binary here rather than in bin/, and of the
-# auxiliary services' (./cmd/agent-repl-wifi, ./cmd/agent-repl-watcher). Same
+# auxiliary services' (./cmd/zettel-wifi, ./cmd/zettel-watcher). Same
 # platform-specific artifacts, equally never committed.
-/agent-repld
-/agent-repl-wifi
-/agent-repl-watcher
+/zettel
+/zettel-wifi
+/zettel-watcher
 
 # Build output of a bare `go build` run inside a package directory, which
 # names the binary after that directory and drops it there: the daemon from
-# cmd/agent-repld, and the fake shim from here or integration/fakeshim (the
+# cmd/zettel, and the fake shim from here or integration/fakeshim (the
 # integration harness builds its own into a temporary directory). All
 # platform-specific artifacts, never committed.
-/cmd/agent-repld/agent-repld
-/cmd/agent-repl-wifi/agent-repl-wifi
-/cmd/agent-repl-watcher/agent-repl-watcher
+/cmd/zettel/zettel
+/cmd/zettel-wifi/zettel-wifi
+/cmd/zettel-watcher/zettel-watcher
 /fakeshim
 /integration/fakeshim/fakeshim

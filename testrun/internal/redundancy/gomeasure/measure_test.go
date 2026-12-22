@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/gotest"
-	"agentrepl/testrun/internal/redundancy"
-	"agentrepl/testrun/internal/redundancy/gomut"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/testenv"
+	"zettel/testrun/internal/gotest"
+	"zettel/testrun/internal/redundancy"
+	"zettel/testrun/internal/redundancy/gomut"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/testenv"
 )
 
 // The fake package: one production function whose comparison is two
@@ -632,15 +632,15 @@ func TestMeasureRefusesANonPositiveHangBound(t *testing.T) {
 	}
 }
 
-// rootTree is an agent-repl root the roster's program builds resolve in.
+// rootTree is an Zettel root the roster's program builds resolve in.
 func rootTree(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	mods := map[string]string{
-		"daemon": "agent-repld", "agent-shim/claude/shim-sidecar": "agentrepl/shim-claude-sidecar",
-		"agent-shim/shim-store": "agentrepl/shim-store", "agent-shim/shim-lock": "agentrepl/shim-lock",
-		"agent-shim/vendor-holder": "agentrepl/vendor-holder",
-		"agent-shim/logging/go":    "agentrepl/logging", "proto/helpers/go": "agentrepl/protohelpers",
+		"daemon": "zettel", "agent-shim/claude/shim-sidecar": "zettel/shim-claude-sidecar",
+		"agent-shim/shim-store": "zettel/shim-store", "agent-shim/shim-lock": "zettel/shim-lock",
+		"agent-shim/vendor-holder": "zettel/vendor-holder",
+		"agent-shim/logging/go":    "zettel/logging", "proto/helpers/go": "zettel/protohelpers",
 	}
 	for dir, mod := range mods {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {

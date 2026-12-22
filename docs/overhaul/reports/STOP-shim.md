@@ -13,7 +13,7 @@ docs/overhaul/shim-fanout.md carries the per-dispatch history.
   no-store exit-1 step); `npm run test:integration` GREEN — 302 passed /
   0 failed / 3 todo in ~30 s (was 99 failed / 90 passed / 4 todo in ~30 min
   at the 2026-08-31 pause). Every test environment exports
-  `AGENT_REPL_FORBID_VENDOR_CALLS=1`; the vendor was never called by any
+  `ZETTEL_FORBID_VENDOR_CALLS=1`; the vendor was never called by any
   test; no real git in any test.
 - No shim agent worktrees or branches remain (shim-agents/ empty).
 - Landing 6 merged (c9280627f); no shim.v1 / conversation.v1 change.

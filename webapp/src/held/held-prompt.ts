@@ -93,15 +93,15 @@ import {
   UpdateHeldPromptResponseSchema,
   type UpdateHeldPromptError,
   type UpdateHeldPromptReleaseRefused,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_held_prompt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_update_held_prompt_pb";
 import {
   EditHeldPromptResponseSchema,
   type EditHeldPromptBeingEdited,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_edit_held_prompt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_edit_held_prompt_pb";
 import {
   FoldHeldPromptResponseSchema,
   type FoldHeldPromptError,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_fold_held_prompt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_fold_held_prompt_pb";
 import { ConnectError } from "@connectrpc/connect";
 import { controlPlaneFailed } from "../failure/sink.js";
 import { formatTickedAge } from "../duration.js";

@@ -7,7 +7,7 @@ package chessboard.v1;
 
 import "chessboard/v1/board.proto";
 
-option go_package = "agentrepl/proto/chessboard/v1;chessboardv1";
+option go_package = "zettel/proto/chessboard/v1;chessboardv1";
 
 // Asks for a board. The ask starts the board's resolution when none is under
 // way, and the service announces the board's state as it stands on every open

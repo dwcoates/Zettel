@@ -3,9 +3,9 @@ package merge
 import (
 	"sync"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 // Asks is the set of permission asks and question batches open in each

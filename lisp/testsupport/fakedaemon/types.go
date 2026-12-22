@@ -1,8 +1,8 @@
 package main
 
 import (
-	v1 "agentrepl/proto/agentrepl/v1"
 	"google.golang.org/protobuf/proto"
+	v1 "zettel/proto/zettel/v1"
 )
 
 // unaryResponseTypes is the closed set of methods /_fake/script accepts, and

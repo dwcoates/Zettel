@@ -12,11 +12,11 @@ Design ran autonomously (owner pre-approved contract changes, 2026-10-30).
 
 ## Iteration sequence
 
-Two increments, each self-contained: (1) the `main_workspace` refusal arm on `agentrepl.v1.SetWorkspaceOneShotError`; (2) the standing on `shim.v1.SessionProfileAgent`.
+Two increments, each self-contained: (1) the `main_workspace` refusal arm on `zettel.v1.SetWorkspaceOneShotError`; (2) the standing on `shim.v1.SessionProfileAgent`.
 
 ## Landed changes
 
-### 1. `agentrepl.v1.SetWorkspaceOneShotError.main_workspace`
+### 1. `zettel.v1.SetWorkspaceOneShotError.main_workspace`
 
 - WHAT: a new arm, tag 8 (7 stays reserved), with the empty `SetWorkspaceOneShotMainWorkspace`. The `no_creation_job` comment no longer names the main checkout.
 - WHY: a main workspace was refused only incidentally, as `no_creation_job`, because it happens to have no creation job. That answer says nothing about why, and would stop holding if a main workspace ever acquired a creation job.

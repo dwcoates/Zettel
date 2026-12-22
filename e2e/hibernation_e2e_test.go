@@ -18,7 +18,7 @@
 // fake engine exposes for exactly this reason are used instead of any
 // invented mechanism:
 //
-//   - AGENT_REPL_FAKE_TURN_GATE / AGENT_REPL_FAKE_TURN_GATE_TEXT
+//   - ZETTEL_FAKE_TURN_GATE / ZETTEL_FAKE_TURN_GATE_TEXT
 //     (agent-shim/claude/shim/src/main.ts... no: src/fake/index.ts's
 //     TURN_GATE_PATH_ENV/TURN_GATE_TEXT_ENV) parks a turn whose prompt text
 //     matches the gate until a file appears, so a test can arrange "this turn
@@ -40,7 +40,7 @@
 // exists), so — exactly like ruling 3's disposition of
 // StartSessionFailure.cause.vendor_start_failed — no scenario-prompt selector
 // could ever reach them. Unlike vendor_start_failed, the fake SDK's
-// AGENT_REPL_FAKE_REFUSE lever's REFUSABLE set (src/fake/index.ts) does not
+// ZETTEL_FAKE_REFUSE lever's REFUSABLE set (src/fake/index.ts) does not
 // include a Hibernate-refusing verb, and no other documented, already-tested
 // lever forces the shim's own compaction call to fail or reports "no
 // session" from inside a live Hibernate round trip. Provoking either for real
@@ -61,15 +61,15 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/e2e/kit/stack"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/e2e/kit/stack"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
+	"zettel/integration/grantedclock"
+	"zettel/integration/harness"
 
 	_ "modernc.org/sqlite"
 )
@@ -82,8 +82,8 @@ import (
 // ---------------------------------------------------------------------------
 
 const (
-	turnGatePathEnv = "AGENT_REPL_FAKE_TURN_GATE"
-	turnGateTextEnv = "AGENT_REPL_FAKE_TURN_GATE_TEXT"
+	turnGatePathEnv = "ZETTEL_FAKE_TURN_GATE"
+	turnGateTextEnv = "ZETTEL_FAKE_TURN_GATE_TEXT"
 )
 
 // ---------------------------------------------------------------------------
@@ -173,7 +173,7 @@ func sweepRecordDigest(w *stack.World, workspaceDir string) string {
 // existing session with no shim attached — the daemon.md-documented shape of
 // a park ("the host stream keeps the workspace LIVE with the shim
 // unattached, which is the whole of what a park is allowed to show").
-func shimDetached(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+func shimDetached(r *zettelv1.WatchHostWorkspaceResponse) bool {
 	live := r.GetHost().GetExisting().GetLive()
 	return live != nil && !live.GetShimAttached()
 }
@@ -183,7 +183,7 @@ func shimDetached(r *agentreplv1.WatchHostWorkspaceResponse) bool {
 // store's own WriteBatch verb and hand-authored vendor-transcript paths.
 func feedRows(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef) []*frontendv1.FeedRow {
 	t.Helper()
-	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ws}))
+	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws}))
 	if err != nil {
 		t.Fatalf("OpenFeed: %v", err)
 	}
@@ -253,7 +253,7 @@ func testKeepAliveAnswerAfterVendorTurnNeverServed(t *testing.T) {
 	var vendorTurnDrawn bool
 	for _, row := range rows {
 		drawn := row.String()
-		if strings.Contains(drawn, "agent-repl:keepalive") {
+		if strings.Contains(drawn, "zettel:keepalive") {
 			t.Errorf("feed row %v carries the keep-alive marker, want no keep-alive row served", row)
 		}
 		if strings.Contains(drawn, "A background task finished.") {
@@ -303,7 +303,7 @@ func testKeepAliveStoresNothingOnEitherPlane(t *testing.T) {
 		t.Fatalf("e2e: counting keepalive-kind rows: %v", err)
 	}
 	if err := db.QueryRowContext(w.Ctx(),
-		`SELECT COUNT(*) FROM entry WHERE instr(frame, CAST('agent-repl:keepalive' AS BLOB)) > 0`).Scan(&carryingMarker); err != nil {
+		`SELECT COUNT(*) FROM entry WHERE instr(frame, CAST('zettel:keepalive' AS BLOB)) > 0`).Scan(&carryingMarker); err != nil {
 		t.Fatalf("e2e: counting rows carrying the keep-alive marker: %v", err)
 	}
 	if keepaliveKind != 0 || carryingMarker != 0 {
@@ -585,9 +585,9 @@ func testRevivalRunsInTheSessionsModeNotTheSummarizers(t *testing.T) {
 // ruling, 2026-11-27), so a test of a hibernation says so.
 func remoteControlOff(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef) {
 	t.Helper()
-	resp, err := w.Client().UpdateRemoteControlMode(w.Ctx(), connect.NewRequest(&agentreplv1.UpdateRemoteControlModeRequest{
+	resp, err := w.Client().UpdateRemoteControlMode(w.Ctx(), connect.NewRequest(&zettelv1.UpdateRemoteControlModeRequest{
 		Workspace: ws,
-		Action:    &agentreplv1.UpdateRemoteControlModeRequest_Off{Off: &agentreplv1.UpdateRemoteControlModeOff{}},
+		Action:    &zettelv1.UpdateRemoteControlModeRequest_Off{Off: &zettelv1.UpdateRemoteControlModeOff{}},
 	}))
 	if err != nil || resp.Msg.GetSuccess() == nil || resp.Msg.GetSuccess().GetOn() {
 		t.Fatalf("UpdateRemoteControlMode(off) = (%v, %v), want a success leaving it off", resp, err)

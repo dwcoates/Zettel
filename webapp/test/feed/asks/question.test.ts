@@ -6,7 +6,7 @@ import {
   UpdateQuestionDraftErrorSchema,
   UpdateQuestionDraftResponseSchema,
   type UpdateQuestionDraftResponse,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_update_question_draft_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_update_question_draft_pb";
 import {
   FeedIdSchema,
   FeedQuestionItemSchema,
@@ -17,7 +17,7 @@ import {
 } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { FailureKind } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
 import { createTicker } from "../../../src/clock.js";
-import type { AgentReplClient } from "../../../src/rpc/client.js";
+import type { ZettelClient } from "../../../src/rpc/client.js";
 import { testAppContext } from "../../rpc/app-context.js";
 import type { RowContext } from "../../../src/feed/renderers.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";
@@ -792,7 +792,7 @@ function unalteredDraft(answer: UpdateQuestionDraftResponse): { rc: RowContext; 
     filed: failures.reports,
     rc: {
       ctx: testAppContext({
-        client: { updateQuestionDraft: () => Promise.resolve(answer) } as unknown as AgentReplClient,
+        client: { updateQuestionDraft: () => Promise.resolve(answer) } as unknown as ZettelClient,
         workspace: WORKSPACE,
         ticker: createTicker(1000),
         failures,

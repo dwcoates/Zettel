@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"testing"
 
-	"agentrepl/protohelpers/rosterwalk"
+	"zettel/protohelpers/rosterwalk"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/resolve/sidebar"
+	"zettel/internal/wsm"
 )
 
 // openRowsAndNumbers answers the Open section's rows top to bottom, as the

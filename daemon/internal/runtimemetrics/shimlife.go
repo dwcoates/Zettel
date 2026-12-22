@@ -5,7 +5,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"agent-repld/internal/ids"
+	"zettel/internal/ids"
 )
 
 // The shim lifecycle's series: why shims start and how long they take to load,
@@ -16,17 +16,17 @@ const (
 	// the session up or the start failing, by why it started (shimlife
 	// StartCause) and how it ended. Its count per cause is how many starts
 	// each cause made.
-	ShimStartName = "agentrepl_shim_start_seconds"
+	ShimStartName = "zettel_shim_start_seconds"
 	// ShimStandDownsName counts shims stood down on purpose, by why
 	// (shimlife StandDownReason).
-	ShimStandDownsName = "agentrepl_shim_stand_downs_total"
+	ShimStandDownsName = "zettel_shim_stand_downs_total"
 	// ColdGateAnswersName counts cold gates answered, by the choice and how
 	// the answer ended.
-	ColdGateAnswersName = "agentrepl_cold_gate_answers_total"
+	ColdGateAnswersName = "zettel_cold_gate_answers_total"
 	// ShimNetworkChangedName is how long a shim took to answer the daemon's
 	// network-change call, by how the call ended: the measurement the call's
 	// bound (workspace.networkChangedBound) is sized from.
-	ShimNetworkChangedName = "agentrepl_shim_network_changed_seconds"
+	ShimNetworkChangedName = "zettel_shim_network_changed_seconds"
 )
 
 // networkChangedBuckets span a local round trip in milliseconds to a host

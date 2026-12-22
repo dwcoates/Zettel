@@ -5,7 +5,7 @@ import (
 	"os"
 	"syscall"
 
-	"agentrepl/testrun/testenv"
+	"zettel/testrun/testenv"
 )
 
 // THE HARNESS TELLS ITS OWN PHASES' CPU APART FROM THE TESTS' (testenv.PhasesOut),

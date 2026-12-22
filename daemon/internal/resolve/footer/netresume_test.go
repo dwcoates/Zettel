@@ -4,11 +4,11 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/deployprogress"
-	"agent-repld/internal/dlog"
+	"zettel/internal/deployprogress"
+	"zettel/internal/dlog"
 )
 
 // resumeWaitOf is one standing wait for a piece of work.

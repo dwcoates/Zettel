@@ -1,9 +1,9 @@
 package sidebar
 
 import (
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/wsm"
 )
 
 // A ROW NESTS ONLY UNDER THE WORKSPACE IT MERGES INTO (owner ruling,

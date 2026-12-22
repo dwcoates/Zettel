@@ -12,14 +12,14 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/refusalarm"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/refusalarm"
+	"zettel/internal/wsm"
 )
 
 // TestEvictRefusesAWorkspaceWithNothingQueued covers the refusal an operator
@@ -132,7 +132,7 @@ func TestAMoveThatMovesNothingIsRefusedWithItsCause(t *testing.T) {
 			if !refused || refusal.Arm != ArmMoveBlocked || refusal.Fields["cause"] != refusalarm.Nested(tt.wantCause) {
 				t.Fatalf("Move = %v; want the %s refusal for %s", err, ArmMoveBlocked, tt.wantCause)
 			}
-			blocker, named := refusal.Fields["blocker"].(*agentreplv1.UpdateMergeQueueMoveBlocker)
+			blocker, named := refusal.Fields["blocker"].(*zettelv1.UpdateMergeQueueMoveBlocker)
 			if (tt.wantBlocker != "") != named || named && (blocker.GetWorkspace().GetId() != string(tt.wantBlocker) || blocker.GetName() == "") {
 				t.Fatalf("blocker = %v, want %q named", refusal.Fields["blocker"], tt.wantBlocker)
 			}

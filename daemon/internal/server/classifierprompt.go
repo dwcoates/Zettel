@@ -6,11 +6,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/classifier"
-	"agent-repld/internal/classifierupdate"
-	"agent-repld/internal/dlog"
+	"zettel/internal/classifier"
+	"zettel/internal/classifierupdate"
+	"zettel/internal/dlog"
 )
 
 // ClassifierPrompt is the server's view of the routing brief's updater
@@ -27,13 +27,13 @@ type ClassifierPrompt interface {
 // names no workspace and the records go to the daemon's own log.
 func (s *server) UpdateClassifierPrompt(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateClassifierPromptRequest],
-) (*connect.Response[agentreplv1.UpdateClassifierPromptResponse], error) {
+	req *connect.Request[zettelv1.UpdateClassifierPromptRequest],
+) (*connect.Response[zettelv1.UpdateClassifierPromptResponse], error) {
 	const rpc = "UpdateClassifierPrompt"
 	if err := validateUpdateClassifierPromptRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.UpdateClassifierPromptResponse{}
+	resp := &zettelv1.UpdateClassifierPromptResponse{}
 	example := req.Msg.GetExample()
 	result, err := s.deps.ClassifierPrompt.Update(ctx, classifierupdate.Request{
 		Instruction: req.Msg.GetInstruction(),
@@ -47,8 +47,8 @@ func (s *server) UpdateClassifierPrompt(
 	}
 	s.log.Info("daemon.server.update_classifier_prompt", "the routing classifier's brief was rewritten and committed",
 		dlog.Context{"commit": result.Commit, "path": result.Path})
-	resp.Result = &agentreplv1.UpdateClassifierPromptResponse_Success{
-		Success: &agentreplv1.UpdateClassifierPromptSuccess{Commit: result.Commit, Path: result.Path},
+	resp.Result = &zettelv1.UpdateClassifierPromptResponse_Success{
+		Success: &zettelv1.UpdateClassifierPromptSuccess{Commit: result.Commit, Path: result.Path},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -56,13 +56,13 @@ func (s *server) UpdateClassifierPrompt(
 // routeOf reads a wire verdict as the classifier's own route. The validator
 // has already refused UNSPECIFIED, so any other value here is a contract the
 // server has not been taught, and it panics rather than guess one.
-func routeOf(route agentreplv1.ClassifierRoute) classifier.Route {
+func routeOf(route zettelv1.ClassifierRoute) classifier.Route {
 	switch route {
-	case agentreplv1.ClassifierRoute_CLASSIFIER_ROUTE_INTERRUPT:
+	case zettelv1.ClassifierRoute_CLASSIFIER_ROUTE_INTERRUPT:
 		return classifier.RouteInterrupt
-	case agentreplv1.ClassifierRoute_CLASSIFIER_ROUTE_AFTER_TOOL_CALL:
+	case zettelv1.ClassifierRoute_CLASSIFIER_ROUTE_AFTER_TOOL_CALL:
 		return classifier.RouteAfterToolCall
-	case agentreplv1.ClassifierRoute_CLASSIFIER_ROUTE_HOLD_FOR_TURN_END:
+	case zettelv1.ClassifierRoute_CLASSIFIER_ROUTE_HOLD_FOR_TURN_END:
 		return classifier.RouteQueue
 	default:
 		panic(fmt.Sprintf("server: classifier route %v has no classifier.Route", route))

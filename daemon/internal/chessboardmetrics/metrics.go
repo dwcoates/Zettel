@@ -7,7 +7,7 @@ import "github.com/prometheus/client_golang/prometheus"
 
 // ResolutionsName counts each board resolution the service finished, by its
 // outcome.
-const ResolutionsName = "agentrepl_chessboard_resolutions_total"
+const ResolutionsName = "zettel_chessboard_resolutions_total"
 
 // Metrics holds the service's series. Its collectors register on the
 // service's own registry (Collectors).

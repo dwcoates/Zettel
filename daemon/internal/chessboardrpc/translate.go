@@ -1,11 +1,11 @@
 package chessboardrpc
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
 	"fmt"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	chessboardv1 "agentrepl/proto/chessboard/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	chessboardv1 "zettel/proto/chessboard/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // BundleRoute is where the daemon serves the widget bundle, on its own origin.

@@ -3,12 +3,12 @@ package footer
 import (
 	"fmt"
 
-	"agentrepl/logging/logsite"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/deployprogress"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/deployprogress"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 // THE UPDATE LINE: a deploy's progress on every workspace's strip (owner

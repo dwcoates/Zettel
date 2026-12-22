@@ -8,9 +8,9 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	rmv1 "agentrepl/proto/resourcemanager/v1"
+	rmv1 "zettel/proto/resourcemanager/v1"
 
-	"agent-repld/internal/storagesweep"
+	"zettel/internal/storagesweep"
 )
 
 func TestPruneStorageAnswersTheSweepsReport(t *testing.T) {

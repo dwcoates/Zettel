@@ -24,7 +24,7 @@ Owner rulings, 2026-10-27:
 
 ## Landed changes
 
-### `agentrepl.v1.ChangeWorkspaceLinks` replaces `agentrepl.v1.SetWorkspacePrincipalLink`
+### `zettel.v1.ChangeWorkspaceLinks` replaces `zettel.v1.SetWorkspacePrincipalLink`
 
 - WHAT: `endpoint_set_workspace_principal_link.proto` and its rpc are deleted.
   `endpoint_change_workspace_links.proto` declares `ChangeWorkspaceLinks`,
@@ -55,7 +55,7 @@ Owner rulings, 2026-10-27:
   shown link (it makes the daemon decide relevance, which the owner gave to
   the agent).
 
-### `agentrepl.v1.WorkspaceLinks` (new shared file `workspace_links.proto`)
+### `zettel.v1.WorkspaceLinks` (new shared file `workspace_links.proto`)
 
 - WHAT: `WorkspaceLinks { repeated WorkspaceLink links; WorkspaceLinksMenu
   menu }`, `WorkspaceLink { url, label, WorkspaceLinkPlacement placement }`,
@@ -67,7 +67,7 @@ Owner rulings, 2026-10-27:
 - `full` carries `unshown`, which may be zero (exactly five links, all shown):
   the agent acts only when `unshown` is non-zero.
 
-### `agentrepl.v1.WorkspaceStatus.links` replaces `principal_link`
+### `zettel.v1.WorkspaceStatus.links` replaces `principal_link`
 
 - WHAT: field 10 (`principal_link`) is reserved; field 11 is
   `WorkspaceLinks links`.

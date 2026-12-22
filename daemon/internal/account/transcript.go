@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	sharedlogging "agentrepl/logging"
+	sharedlogging "zettel/logging"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // projectsDir is the vendor CLI's own subdirectory of a config root under
@@ -26,7 +26,7 @@ const projectsDir = "projects"
 const transcriptExt = ".jsonl"
 
 // EncodeCWD returns the vendor CLI's `projects/<name>` encoding of an absolute
-// cwd. The rule has ONE spelling, agentrepl/logging's VendorProjectSlug, which
+// cwd. The rule has ONE spelling, zettel/logging's VendorProjectSlug, which
 // the sidecar attributes transcripts with; see it for the rule and its
 // verification.
 func EncodeCWD(cwd string) string {

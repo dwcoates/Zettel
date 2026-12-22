@@ -82,14 +82,14 @@ func TestParseGoReadsEveryTestAndSubtest(t *testing.T) {
 	}, "\n"))
 
 	// Act
-	got, err := ParseGo("daemon", "agent-repld/internal/x", out)
+	got, err := ParseGo("daemon", "zettel/internal/x", out)
 
 	// Assert
 	want := []Test{
-		{Suite: "daemon", Name: "agent-repld/internal/x.TestA/one", Outcome: Pass, Seconds: 0.25},
-		{Suite: "daemon", Name: "agent-repld/internal/x.TestA/two", Outcome: Skip, Seconds: 0},
-		{Suite: "daemon", Name: "agent-repld/internal/x.TestA", Outcome: Fail, Seconds: 0.3},
-		{Suite: "daemon", Name: "agent-repld/internal/x.TestB", Outcome: Pass, Seconds: 1.5},
+		{Suite: "daemon", Name: "zettel/internal/x.TestA/one", Outcome: Pass, Seconds: 0.25},
+		{Suite: "daemon", Name: "zettel/internal/x.TestA/two", Outcome: Skip, Seconds: 0},
+		{Suite: "daemon", Name: "zettel/internal/x.TestA", Outcome: Fail, Seconds: 0.3},
+		{Suite: "daemon", Name: "zettel/internal/x.TestB", Outcome: Pass, Seconds: 1.5},
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("ParseGo = %+v, %v; want %+v", got, err, want)
@@ -159,9 +159,9 @@ func TestParseERTReadsEveryResultLine(t *testing.T) {
 	// Arrange
 	out := []byte(strings.Join([]string{
 		"Running 3 tests (2026-10-23 17:00:54-0400, selector `t')",
-		"   passed  1/3  agent-repl-test-a (0.000231 sec)",
-		"   FAILED  2/3  agent-repl-test-b (1.500000 sec) at lisp/test-x.el:12",
-		"  skipped  3/3  agent-repl-test-c (0.000010 sec)",
+		"   passed  1/3  zettel-test-a (0.000231 sec)",
+		"   FAILED  2/3  zettel-test-b (1.500000 sec) at lisp/test-x.el:12",
+		"  skipped  3/3  zettel-test-c (0.000010 sec)",
 		"Ran 3 tests, 1 results as expected",
 	}, "\n"))
 
@@ -170,9 +170,9 @@ func TestParseERTReadsEveryResultLine(t *testing.T) {
 
 	// Assert
 	want := []Test{
-		{Suite: "elisp", Name: "agent-repl-test-a", Outcome: Pass, Seconds: 0.000231},
-		{Suite: "elisp", Name: "agent-repl-test-b", Outcome: Fail, Seconds: 1.5},
-		{Suite: "elisp", Name: "agent-repl-test-c", Outcome: Skip, Seconds: 0.00001},
+		{Suite: "elisp", Name: "zettel-test-a", Outcome: Pass, Seconds: 0.000231},
+		{Suite: "elisp", Name: "zettel-test-b", Outcome: Fail, Seconds: 1.5},
+		{Suite: "elisp", Name: "zettel-test-c", Outcome: Skip, Seconds: 0.00001},
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("ParseERT = %+v, %v; want %+v", got, err, want)
@@ -183,12 +183,12 @@ func TestParseERTGivesEachTestTheFileWhoseItemLineFollowsIt(t *testing.T) {
 	// Arrange: the driver runs each file's tests, then ends the file with its
 	// item line; the last file crashed before its line.
 	out := []byte(strings.Join([]string{
-		"   passed  1/2  agent-repl-test-a (0.000231 sec)",
-		"   FAILED  2/2  agent-repl-test-b (0.000100 sec)",
+		"   passed  1/2  zettel-test-a (0.000231 sec)",
+		"   FAILED  2/2  zettel-test-b (0.000100 sec)",
 		ItemMarker + " test-x.el 0.500000",
-		"   passed  1/1  agent-repl-test-c (0.000010 sec)",
+		"   passed  1/1  zettel-test-c (0.000010 sec)",
 		ItemMarker + " test-y.el 0.250000",
-		"   passed  1/1  agent-repl-test-d (0.000010 sec)",
+		"   passed  1/1  zettel-test-d (0.000010 sec)",
 	}, "\n"))
 
 	// Act
@@ -202,7 +202,7 @@ func TestParseERTGivesEachTestTheFileWhoseItemLineFollowsIt(t *testing.T) {
 	for _, tt := range got {
 		files[tt.Name] = tt.File
 	}
-	want := map[string]string{"agent-repl-test-a": "test-x.el", "agent-repl-test-b": "test-x.el", "agent-repl-test-c": "test-y.el", "agent-repl-test-d": ""}
+	want := map[string]string{"zettel-test-a": "test-x.el", "zettel-test-b": "test-x.el", "zettel-test-c": "test-y.el", "zettel-test-d": ""}
 	if !reflect.DeepEqual(files, want) {
 		t.Fatalf("files = %v, want %v", files, want)
 	}
@@ -211,8 +211,8 @@ func TestParseERTGivesEachTestTheFileWhoseItemLineFollowsIt(t *testing.T) {
 func TestParseERTGivesEachTestTheStartTheDriverWrote(t *testing.T) {
 	// Arrange: the driver writes six decimals.
 	out := []byte(strings.Join([]string{
-		StartMarker + " 1800000000.250000 agent-repl-test-a",
-		"   passed  1/1  agent-repl-test-a (0.000231 sec)",
+		StartMarker + " 1800000000.250000 zettel-test-a",
+		"   passed  1/1  zettel-test-a (0.000231 sec)",
 	}, "\n"))
 
 	// Act
@@ -220,7 +220,7 @@ func TestParseERTGivesEachTestTheStartTheDriverWrote(t *testing.T) {
 
 	// Assert
 	if err != nil || len(got) != 1 || !got[0].Start.Equal(at(0.25)) {
-		t.Fatalf("ParseERT = %+v, %v; want agent-repl-test-a started at %v", got, err, at(0.25))
+		t.Fatalf("ParseERT = %+v, %v; want zettel-test-a started at %v", got, err, at(0.25))
 	}
 }
 
@@ -331,24 +331,24 @@ func TestEncodeStampsEverySampleWithTheTriggerAndTheRunsEnd(t *testing.T) {
 	// Assert
 	unit := `{suite="webapp",unit="webapp#00",outcome="fail",trigger="merge_queue"}`
 	run := `{outcome="fail",trigger="merge_queue",batching="ert=max48-min12,webapp=max30-min8"}`
-	want := `agentrepl_test_seconds{suite="webapp",test="a > says \"hi\"\\n",outcome="pass",trigger="merge_queue"} 0.5 1700000000123` + "\n" +
-		`agentrepl_test_seconds{suite="webapp",test="b",outcome="pass",trigger="merge_queue"} 2 1700000000123` + "\n" +
-		`agentrepl_test_cpu_seconds{suite="webapp",test="b",outcome="pass",trigger="merge_queue"} 0.75 1700000000123` + "\n" +
-		`agentrepl_test_processes_started{suite="webapp",test="b",outcome="pass",trigger="merge_queue"} 1.5 1700000000123` + "\n" +
-		`agentrepl_test_seconds{suite="daemon",test="c",outcome="pass",trigger="merge_queue"} 1 1700000000123` + "\n" +
-		`agentrepl_test_log_records{suite="daemon",test="c",outcome="pass",trigger="merge_queue"} 42 1700000000123` + "\n" +
-		`agentrepl_test_suite_seconds{suite="webapp",outcome="pass",trigger="merge_queue",batching="max30-min8"} 12 1700000000123` + "\n" +
-		`agentrepl_test_run_seconds` + run + ` 95.5 1700000000123` + "\n" +
-		`agentrepl_test_run_predicted_seconds` + run + ` 80 1700000000123` + "\n" +
-		`agentrepl_test_run_idle_capacity_seconds` + run + ` 0 1700000000123` + "\n" +
-		`agentrepl_test_run_cpu_seconds` + run + ` 2.5 1700000000123` + "\n" +
-		`agentrepl_test_suite_units{suite="webapp",state="run",trigger="merge_queue",batching="max30-min8"} 15 1700000000123` + "\n" +
-		`agentrepl_test_suite_units{suite="webapp",state="reused",trigger="merge_queue",batching="max30-min8"} 2 1700000000123` + "\n" +
-		`agentrepl_test_unit_wall_seconds` + unit + ` 3 1700000000123` + "\n" +
-		`agentrepl_test_unit_cpu_seconds` + unit + ` 2.5 1700000000123` + "\n" +
-		`agentrepl_test_unit_max_rss_bytes` + unit + ` 1048576 1700000000123` + "\n" +
-		`agentrepl_test_unit_block_reads` + unit + ` 7 1700000000123` + "\n" +
-		`agentrepl_test_unit_block_writes` + unit + ` 9 1700000000123` + "\n"
+	want := `zettel_test_seconds{suite="webapp",test="a > says \"hi\"\\n",outcome="pass",trigger="merge_queue"} 0.5 1700000000123` + "\n" +
+		`zettel_test_seconds{suite="webapp",test="b",outcome="pass",trigger="merge_queue"} 2 1700000000123` + "\n" +
+		`zettel_test_cpu_seconds{suite="webapp",test="b",outcome="pass",trigger="merge_queue"} 0.75 1700000000123` + "\n" +
+		`zettel_test_processes_started{suite="webapp",test="b",outcome="pass",trigger="merge_queue"} 1.5 1700000000123` + "\n" +
+		`zettel_test_seconds{suite="daemon",test="c",outcome="pass",trigger="merge_queue"} 1 1700000000123` + "\n" +
+		`zettel_test_log_records{suite="daemon",test="c",outcome="pass",trigger="merge_queue"} 42 1700000000123` + "\n" +
+		`zettel_test_suite_seconds{suite="webapp",outcome="pass",trigger="merge_queue",batching="max30-min8"} 12 1700000000123` + "\n" +
+		`zettel_test_run_seconds` + run + ` 95.5 1700000000123` + "\n" +
+		`zettel_test_run_predicted_seconds` + run + ` 80 1700000000123` + "\n" +
+		`zettel_test_run_idle_capacity_seconds` + run + ` 0 1700000000123` + "\n" +
+		`zettel_test_run_cpu_seconds` + run + ` 2.5 1700000000123` + "\n" +
+		`zettel_test_suite_units{suite="webapp",state="run",trigger="merge_queue",batching="max30-min8"} 15 1700000000123` + "\n" +
+		`zettel_test_suite_units{suite="webapp",state="reused",trigger="merge_queue",batching="max30-min8"} 2 1700000000123` + "\n" +
+		`zettel_test_unit_wall_seconds` + unit + ` 3 1700000000123` + "\n" +
+		`zettel_test_unit_cpu_seconds` + unit + ` 2.5 1700000000123` + "\n" +
+		`zettel_test_unit_max_rss_bytes` + unit + ` 1048576 1700000000123` + "\n" +
+		`zettel_test_unit_block_reads` + unit + ` 7 1700000000123` + "\n" +
+		`zettel_test_unit_block_writes` + unit + ` 9 1700000000123` + "\n"
 	if got != want {
 		t.Fatalf("Encode =\n%s\nwant\n%s", got, want)
 	}
@@ -407,7 +407,7 @@ func TestPushSendsTheEncodedTimesToTheStore(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "store.json"), []byte(`{"import_url":"`+srv.URL+`/api/v1/import/prometheus","job":"agent-repl"}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "store.json"), []byte(`{"import_url":"`+srv.URL+`/api/v1/import/prometheus","job":"zettel"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	report := Report{Tests: []Test{{Suite: "elisp", Name: "t", Outcome: Pass, Seconds: 1}}}
@@ -416,7 +416,7 @@ func TestPushSendsTheEncodedTimesToTheStore(t *testing.T) {
 	err := Push(context.Background(), srv.Client(), Target{Root: root, Trigger: "merge_queue"}, report, time.UnixMilli(5))
 
 	// Assert
-	if err != nil || body != string(Encode(report, "merge_queue", time.UnixMilli(5))) || labels != "job=agent-repl,instance=testrun" {
+	if err != nil || body != string(Encode(report, "merge_queue", time.UnixMilli(5))) || labels != "job=zettel,instance=testrun" {
 		t.Fatalf("Push = %v; store got %q labeled %q", err, body, labels)
 	}
 }
@@ -490,12 +490,12 @@ func TestEncodeLandsEachTestsAndUnitsCPUByProgramAndPhase(t *testing.T) {
 	test := `{suite="daemon",test="TestA",outcome="pass",trigger="merge_queue"`
 	unit := `{suite="daemon",unit="daemon:x#00",outcome="pass",trigger="merge_queue"`
 	for _, line := range []string{
-		`agentrepl_test_program_cpu_seconds` + test + `,program="daemon"} 2.5 1700000000123`,
-		`agentrepl_test_program_cpu_seconds` + test + `,program="test_binary"} 0.5 1700000000123`,
-		`agentrepl_test_unit_program_cpu_seconds` + unit + `,program="daemon"} 3 1700000000123`,
-		`agentrepl_test_unit_program_cpu_seconds` + unit + `,program="test_binary"} 1 1700000000123`,
-		`agentrepl_test_unit_phase_cpu_seconds` + unit + `,phase="daemon_boot_fresh"} 1.5 1700000000123`,
-		`agentrepl_test_unit_phase_cpu_seconds` + unit + `,phase="harness_setup"} 0.25 1700000000123`,
+		`zettel_test_program_cpu_seconds` + test + `,program="daemon"} 2.5 1700000000123`,
+		`zettel_test_program_cpu_seconds` + test + `,program="test_binary"} 0.5 1700000000123`,
+		`zettel_test_unit_program_cpu_seconds` + unit + `,program="daemon"} 3 1700000000123`,
+		`zettel_test_unit_program_cpu_seconds` + unit + `,program="test_binary"} 1 1700000000123`,
+		`zettel_test_unit_phase_cpu_seconds` + unit + `,phase="daemon_boot_fresh"} 1.5 1700000000123`,
+		`zettel_test_unit_phase_cpu_seconds` + unit + `,phase="harness_setup"} 0.25 1700000000123`,
 	} {
 		if !strings.Contains(got, line+"\n") {
 			t.Fatalf("Encode =\n%s\nwant a line\n%s", got, line)
@@ -525,24 +525,24 @@ func TestEncodeLandsEachUnitsAdmissionAndCompletionGap(t *testing.T) {
 	a := `{suite="daemon",unit="daemon:a#00",outcome="pass",trigger="merge_queue"`
 	b := `{suite="daemon",unit="daemon:b#00",outcome="pass",trigger="merge_queue"`
 	for _, line := range []string{
-		`agentrepl_test_completion_to_admission_seconds` + a + `,admitted_suite="webapp"} 0.4 1700000000123`,
-		`agentrepl_test_unit_admission_wait_seconds` + a + `} 2.5 1700000000123`,
-		`agentrepl_test_unit_admission_idle_gap_seconds` + a + `} 1.25 1700000000123`,
-		`agentrepl_test_unit_admission_holds` + a + `,reason="ramp"} 2 1700000000123`,
-		`agentrepl_test_unit_admission_held_seconds` + a + `,reason="ramp"} 1.5 1700000000123`,
-		`agentrepl_test_unit_admission_holds` + a + `,reason="target"} 1 1700000000123`,
-		`agentrepl_test_unit_admission_held_seconds` + a + `,reason="target"} 0.75 1700000000123`,
-		`agentrepl_test_unit_admission_wait_seconds` + b + `} 0 1700000000123`,
-		`agentrepl_test_run_idle_capacity_seconds{outcome="pass",trigger="merge_queue",batching=""} 12.5 1700000000123`,
+		`zettel_test_completion_to_admission_seconds` + a + `,admitted_suite="webapp"} 0.4 1700000000123`,
+		`zettel_test_unit_admission_wait_seconds` + a + `} 2.5 1700000000123`,
+		`zettel_test_unit_admission_idle_gap_seconds` + a + `} 1.25 1700000000123`,
+		`zettel_test_unit_admission_holds` + a + `,reason="ramp"} 2 1700000000123`,
+		`zettel_test_unit_admission_held_seconds` + a + `,reason="ramp"} 1.5 1700000000123`,
+		`zettel_test_unit_admission_holds` + a + `,reason="target"} 1 1700000000123`,
+		`zettel_test_unit_admission_held_seconds` + a + `,reason="target"} 0.75 1700000000123`,
+		`zettel_test_unit_admission_wait_seconds` + b + `} 0 1700000000123`,
+		`zettel_test_run_idle_capacity_seconds{outcome="pass",trigger="merge_queue",batching=""} 12.5 1700000000123`,
 	} {
 		if !strings.Contains(got, line+"\n") {
 			t.Fatalf("Encode =\n%s\nwant a line\n%s", got, line)
 		}
 	}
 	for _, absent := range []string{
-		`agentrepl_test_unit_admission_idle_gap_seconds` + b,
-		`agentrepl_test_completion_to_admission_seconds` + b,
-		`agentrepl_test_unit_admission_holds` + b,
+		`zettel_test_unit_admission_idle_gap_seconds` + b,
+		`zettel_test_completion_to_admission_seconds` + b,
+		`zettel_test_unit_admission_holds` + b,
 	} {
 		if strings.Contains(got, absent) {
 			t.Fatalf("Encode =\n%s\nwant no sample %s", got, absent)
@@ -564,25 +564,25 @@ func TestEncodeLandsEveryGovernorDecisionAtItsOwnInstant(t *testing.T) {
 	}}, "merge_queue", end))
 
 	// Assert
-	want := `agentrepl_test_governor_decision_seconds{cause="start",trigger="merge_queue"} 0.002 1700000001000` + "\n" +
-		`agentrepl_test_governor_limit_cores{bound="target",limits="base",trigger="merge_queue"} 5.6 1700000001000` + "\n" +
-		`agentrepl_test_governor_limit_cores{bound="ceiling",limits="base",trigger="merge_queue"} 8 1700000001000` + "\n" +
-		`agentrepl_test_governor_waiting_units{trigger="merge_queue"} 0 1700000001000` + "\n" +
-		`agentrepl_test_governor_admitted_units{trigger="merge_queue"} 0 1700000001000` + "\n" +
-		`agentrepl_test_governor_decision_seconds{cause="tick",trigger="merge_queue"} 0.004 1700000002000` + "\n" +
-		`agentrepl_test_governor_decision_interval_seconds{cause="tick",trigger="merge_queue"} 1 1700000002000` + "\n" +
-		`agentrepl_test_governor_load_cores{part="host",trigger="merge_queue"} 6 1700000002000` + "\n" +
-		`agentrepl_test_governor_load_cores{part="tests",trigger="merge_queue"} 4 1700000002000` + "\n" +
-		`agentrepl_test_governor_load_cores{part="ramp",trigger="merge_queue"} 1.5 1700000002000` + "\n" +
-		`agentrepl_test_governor_load_cores{part="other",trigger="merge_queue"} 2 1700000002000` + "\n" +
-		`agentrepl_test_governor_limit_cores{bound="target",limits="base",trigger="merge_queue"} 5.6 1700000002000` + "\n" +
-		`agentrepl_test_governor_limit_cores{bound="ceiling",limits="base",trigger="merge_queue"} 8 1700000002000` + "\n" +
-		`agentrepl_test_governor_waiting_units{trigger="merge_queue"} 2 1700000002000` + "\n" +
-		`agentrepl_test_governor_admitted_units{trigger="merge_queue"} 0 1700000002000` + "\n" +
-		`agentrepl_test_governor_held_units{reason="behind",trigger="merge_queue"} 1 1700000002000` + "\n" +
-		`agentrepl_test_governor_held_units{reason="ramp",trigger="merge_queue"} 1 1700000002000` + "\n" +
-		`agentrepl_test_governor_decisions{cause="start",trigger="merge_queue"} 1 1700000009000` + "\n" +
-		`agentrepl_test_governor_decisions{cause="tick",trigger="merge_queue"} 1 1700000009000` + "\n"
+	want := `zettel_test_governor_decision_seconds{cause="start",trigger="merge_queue"} 0.002 1700000001000` + "\n" +
+		`zettel_test_governor_limit_cores{bound="target",limits="base",trigger="merge_queue"} 5.6 1700000001000` + "\n" +
+		`zettel_test_governor_limit_cores{bound="ceiling",limits="base",trigger="merge_queue"} 8 1700000001000` + "\n" +
+		`zettel_test_governor_waiting_units{trigger="merge_queue"} 0 1700000001000` + "\n" +
+		`zettel_test_governor_admitted_units{trigger="merge_queue"} 0 1700000001000` + "\n" +
+		`zettel_test_governor_decision_seconds{cause="tick",trigger="merge_queue"} 0.004 1700000002000` + "\n" +
+		`zettel_test_governor_decision_interval_seconds{cause="tick",trigger="merge_queue"} 1 1700000002000` + "\n" +
+		`zettel_test_governor_load_cores{part="host",trigger="merge_queue"} 6 1700000002000` + "\n" +
+		`zettel_test_governor_load_cores{part="tests",trigger="merge_queue"} 4 1700000002000` + "\n" +
+		`zettel_test_governor_load_cores{part="ramp",trigger="merge_queue"} 1.5 1700000002000` + "\n" +
+		`zettel_test_governor_load_cores{part="other",trigger="merge_queue"} 2 1700000002000` + "\n" +
+		`zettel_test_governor_limit_cores{bound="target",limits="base",trigger="merge_queue"} 5.6 1700000002000` + "\n" +
+		`zettel_test_governor_limit_cores{bound="ceiling",limits="base",trigger="merge_queue"} 8 1700000002000` + "\n" +
+		`zettel_test_governor_waiting_units{trigger="merge_queue"} 2 1700000002000` + "\n" +
+		`zettel_test_governor_admitted_units{trigger="merge_queue"} 0 1700000002000` + "\n" +
+		`zettel_test_governor_held_units{reason="behind",trigger="merge_queue"} 1 1700000002000` + "\n" +
+		`zettel_test_governor_held_units{reason="ramp",trigger="merge_queue"} 1 1700000002000` + "\n" +
+		`zettel_test_governor_decisions{cause="start",trigger="merge_queue"} 1 1700000009000` + "\n" +
+		`zettel_test_governor_decisions{cause="tick",trigger="merge_queue"} 1 1700000009000` + "\n"
 	if got != want {
 		t.Fatalf("Encode =\n%s\nwant\n%s", got, want)
 	}

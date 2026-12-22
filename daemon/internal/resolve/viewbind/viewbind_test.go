@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
 )
 
 func TestResolve(t *testing.T) {
@@ -103,7 +103,7 @@ func TestViolationRecord(t *testing.T) {
 		}
 	}
 	source, _ := rec.Context["source"].([]string)
-	if len(source) == 0 || source[0] != "agent-repld/internal/resolve/viewbind.TestViolationRecord" {
+	if len(source) == 0 || source[0] != "zettel/internal/resolve/viewbind.TestViolationRecord" {
 		t.Fatalf("source = %v, want the stack from Record's caller outward", rec.Context["source"])
 	}
 }
@@ -122,7 +122,7 @@ func TestViolationRecordNamesEachFunctionOnce(t *testing.T) {
 
 	// Assert
 	source, _ := surfaces.Records()[0].Context["source"].([]string)
-	if len(source) < 2 || source[0] != "agent-repld/internal/resolve/viewbind.TestViolationRecordNamesEachFunctionOnce" ||
+	if len(source) < 2 || source[0] != "zettel/internal/resolve/viewbind.TestViolationRecordNamesEachFunctionOnce" ||
 		source[1] == source[0] {
 		t.Fatalf("source = %v, want the enclosing test named once for its closure", source)
 	}

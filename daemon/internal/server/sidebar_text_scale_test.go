@@ -8,28 +8,28 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // subscribeSidebarTextScale attaches page PAGE and subscribes it to the
 // sidebar's zoom, answering the page's stream.
-func subscribeSidebarTextScale(t *testing.T, h *harness, ctx context.Context, page string) *connect.ServerStreamForClient[agentreplv1.WatchPageResponse] {
+func subscribeSidebarTextScale(t *testing.T, h *harness, ctx context.Context, page string) *connect.ServerStreamForClient[zettelv1.WatchPageResponse] {
 	t.Helper()
 	stream := attachPageStream(t, h, ctx, page)
-	subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{
+	subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{
 		Page: page, Subscription: "zoom-1",
-		Request: &agentreplv1.SubscribePageRequest_SidebarTextScale{SidebarTextScale: &agentreplv1.WatchSidebarTextScaleRequest{}},
+		Request: &zettelv1.SubscribePageRequest_SidebarTextScale{SidebarTextScale: &zettelv1.WatchSidebarTextScaleRequest{}},
 	})
 	return stream
 }
 
 // receiveSidebarScale reads the page stream's next sidebar zoom push.
-func receiveSidebarScale(t *testing.T, stream *connect.ServerStreamForClient[agentreplv1.WatchPageResponse]) *frontendv1.SidebarTextScale {
+func receiveSidebarScale(t *testing.T, stream *connect.ServerStreamForClient[zettelv1.WatchPageResponse]) *frontendv1.SidebarTextScale {
 	t.Helper()
-	return receivePush(t, stream, "a sidebar text scale", func(r *agentreplv1.WatchPageResponse) *frontendv1.SidebarTextScale {
+	return receivePush(t, stream, "a sidebar text scale", func(r *zettelv1.WatchPageResponse) *frontendv1.SidebarTextScale {
 		return r.GetPush().GetSidebarTextScale().GetScale()
 	})
 }
@@ -57,7 +57,7 @@ func TestSetSidebarTextScale(t *testing.T) {
 
 			// Act.
 			resp, err := h.Client.SetSidebarTextScale(context.Background(),
-				connect.NewRequest(&agentreplv1.SetSidebarTextScaleRequest{Scale: tc.scale}))
+				connect.NewRequest(&zettelv1.SetSidebarTextScaleRequest{Scale: tc.scale}))
 			pushed := receiveSidebarScale(t, stream)
 
 			// Assert.
@@ -90,7 +90,7 @@ func TestSetSidebarTextScaleToTheScaleInForcePersistsNothing(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.SetSidebarTextScale(context.Background(),
-		connect.NewRequest(&agentreplv1.SetSidebarTextScaleRequest{Scale: current}))
+		connect.NewRequest(&zettelv1.SetSidebarTextScaleRequest{Scale: current}))
 
 	// Assert.
 	if err != nil {
@@ -124,7 +124,7 @@ func TestSetSidebarTextScaleRefusesAScaleThatIsNoSize(t *testing.T) {
 
 			// Act.
 			_, err := h.Client.SetSidebarTextScale(context.Background(),
-				connect.NewRequest(&agentreplv1.SetSidebarTextScaleRequest{Scale: tc.scale}))
+				connect.NewRequest(&zettelv1.SetSidebarTextScaleRequest{Scale: tc.scale}))
 
 			// Assert.
 			if connectCode(t, err) != connect.CodeInvalidArgument {
@@ -148,7 +148,7 @@ func TestSetSidebarTextScalePersistFailureAborts(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.SetSidebarTextScale(context.Background(),
-		connect.NewRequest(&agentreplv1.SetSidebarTextScaleRequest{Scale: 1.5}))
+		connect.NewRequest(&zettelv1.SetSidebarTextScaleRequest{Scale: 1.5}))
 
 	// Assert.
 	if err == nil {

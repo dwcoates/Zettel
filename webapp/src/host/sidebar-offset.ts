@@ -4,7 +4,7 @@
  * The sidebar is a web view of its own, in a window that runs the frame's
  * whole height, and each workspace page is a web view of its own beside it
  * (host/protocol.ts). A sidebar row's popups are drawn by the page shown
- * beside it, their top on the row's line (agentrepl.v1.SidebarPopupRowLine),
+ * beside it, their top on the row's line (zettel.v1.SidebarPopupRowLine),
  * and a row at height Y in the sidebar stands at Y minus this offset in the
  * page. Emacs measures both windows and tells every page (`sidebarOffset`),
  * and replays it on each page's hello; zero while both start at the frame's

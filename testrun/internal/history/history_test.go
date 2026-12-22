@@ -292,7 +292,7 @@ func TestLoadRefusesAnUnreadableHistory(t *testing.T) {
 
 func TestDefaultPathHonorsTheOverride(t *testing.T) {
 	// Arrange
-	t.Setenv("AGENT_REPL_TEST_HISTORY", "/x/h.json")
+	t.Setenv("ZETTEL_TEST_HISTORY", "/x/h.json")
 
 	// Act
 	got, err := DefaultPath("ramdisk-io-default")
@@ -305,21 +305,21 @@ func TestDefaultPathHonorsTheOverride(t *testing.T) {
 
 func TestDefaultPathIsTheModulesHostCache(t *testing.T) {
 	// Arrange
-	t.Setenv("AGENT_REPL_TEST_HISTORY", "")
+	t.Setenv("ZETTEL_TEST_HISTORY", "")
 	t.Setenv("HOME", "/home/u")
 
 	// Act
 	got, err := DefaultPath("ramdisk-io-default")
 
 	// Assert
-	if err != nil || got != "/home/u/.cache/agent-repl/test-history.ramdisk-io-default.json" {
+	if err != nil || got != "/home/u/.cache/zettel/test-history.ramdisk-io-default.json" {
 		t.Fatalf("DefaultPath = %q, %v", got, err)
 	}
 }
 
 func TestDefaultPathWithoutAHomeFails(t *testing.T) {
 	// Arrange
-	t.Setenv("AGENT_REPL_TEST_HISTORY", "")
+	t.Setenv("ZETTEL_TEST_HISTORY", "")
 	t.Setenv("HOME", "")
 
 	// Act
@@ -342,7 +342,7 @@ func TestDefaultPathRefusesConditionsThatAreNotOneName(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			t.Setenv("AGENT_REPL_TEST_HISTORY", "")
+			t.Setenv("ZETTEL_TEST_HISTORY", "")
 			t.Setenv("HOME", "/home/u")
 
 			// Act

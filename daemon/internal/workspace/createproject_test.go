@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/refusalarm"
+	"zettel/internal/gitclient"
+	"zettel/internal/refusalarm"
 )
 
 // projectDir is where a project NAME of the personal kind is made in F.

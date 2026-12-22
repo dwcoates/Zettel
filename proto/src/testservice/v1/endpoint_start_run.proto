@@ -6,7 +6,7 @@ package testservice.v1;
 
 import "testservice/v1/run.proto";
 
-option go_package = "agentrepl/proto/testservice/v1;testservicev1";
+option go_package = "zettel/proto/testservice/v1;testservicev1";
 
 // Starts ARGV in DIR, in a process group of its own, its environment the
 // service's own scrubbed of every repository-selecting git variable, plus

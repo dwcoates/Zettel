@@ -6,10 +6,10 @@ import (
 	"slices"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/merge"
+	"zettel/internal/wsm"
 )
 
 const ws = ids.WorkspaceID("ws-1")

@@ -187,7 +187,7 @@ const file_watcher_v1_workspace_proto_rawDesc = "" +
 	"Repository\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"'\n" +
 	"\rWorkspaceLife\x12\x16\n" +
-	"\x06number\x18\x01 \x01(\x04R\x06numberB&Z$agentrepl/proto/watcher/v1;watcherv1b\x06proto3"
+	"\x06number\x18\x01 \x01(\x04R\x06numberB#Z!zettel/proto/watcher/v1;watcherv1b\x06proto3"
 
 var (
 	file_watcher_v1_workspace_proto_rawDescOnce sync.Once

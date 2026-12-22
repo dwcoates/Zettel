@@ -17,7 +17,7 @@ package convert
 import (
 	"strings"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // diffContext is how many unchanged lines ride on either side of the change.

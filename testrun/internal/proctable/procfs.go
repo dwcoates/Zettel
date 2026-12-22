@@ -8,7 +8,7 @@ import (
 	"strings"
 	"syscall"
 
-	"agentrepl/logging/procstat"
+	"zettel/logging/procstat"
 )
 
 // LINUX READS /proc (procstat.Tree), in process, never through ps. Unlike

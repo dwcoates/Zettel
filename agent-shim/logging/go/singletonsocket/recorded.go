@@ -5,7 +5,7 @@ import (
 	"net"
 	"time"
 
-	"agentrepl/logging/recordlog"
+	"zettel/logging/recordlog"
 )
 
 // ListenRecorded binds a standalone service's singleton socket at PATH, its

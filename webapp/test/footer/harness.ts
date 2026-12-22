@@ -1,5 +1,5 @@
 /**
- * The footer suites' shared fixtures: a scripted `AgentRepl` with a hand-fed
+ * The footer suites' shared fixtures: a scripted `Zettel` with a hand-fed
  * `WatchFooter` tail, a context wired to it, and builders for the view.
  *
  * NOT A SUITE — vitest collects only `*.test.ts`. It exists so every footer
@@ -8,22 +8,22 @@
  */
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   FinishWorkspaceResponseSchema,
   type FinishWorkspaceRequest,
   type FinishWorkspaceResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_finish_workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
 import {
   InterruptResponseSchema,
   type InterruptRequest,
   type InterruptResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_interrupt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
 import {
   WatchFooterResponseSchema,
   type WatchFooterRequest,
   type WatchFooterResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_footer_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_footer_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { FeedIdSchema, type FeedId } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import {
@@ -51,7 +51,7 @@ import {
 import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
 import { createTicker } from "../../src/clock.js";
 import type { ClientFailureArm, FailureSink } from "../../src/failure/sink.js";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { type AppContext } from "../../src/rpc/context.js";
 import { testAppContext } from "../rpc/app-context.js";
 import { USAGE_BEARING_ARMS, usageActivity, usageLine } from "./usage-line.js";
@@ -143,7 +143,7 @@ export function harness(script: FooterScript = {}): Harness {
   const sink = new RecordingSink();
   const tail = new Channel<WatchFooterResponse>();
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       watchFooter: async function* (req) {
         calls.watchFooter.push(req);
         yield* tail.iterate();
@@ -166,7 +166,7 @@ export function harness(script: FooterScript = {}): Harness {
     sink,
     tail,
     ctx: testAppContext({
-      client: createAgentReplClient(transport),
+      client: createZettelClient(transport),
       workspace: WORKSPACE,
       ticker: createTicker(1000),
       failures: sink,
@@ -228,7 +228,7 @@ export function feedId(value: string): FeedId {
 }
 
 /** A cause line, as every fault status carries one. */
-const QUIET_CAUSE = { at: { atMs: 0n }, text: "agent-repl hit a fault" };
+const QUIET_CAUSE = { at: { atMs: 0n }, text: "zettel hit a fault" };
 
 /**
  * The quietest legal activity for STATUSCASE: the account's usage, never

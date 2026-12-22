@@ -7,7 +7,7 @@
 # no caller for them or their helpers.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -79,7 +79,7 @@ test_roots_main_and_roots_linked_split_a_worktree_list() {
 }
 
 test_every_split_of_a_worktree_list_goes_through_roots_main_and_roots_linked() {
-  local req="$REPO_DIR/modules/app/agent-repl/bin/requirements.sh" bad=""
+  local req="$REPO_DIR/modules/app/zettel/bin/requirements.sh" bad=""
   # requirements.sh keeps its run's list (WORKTREE_ROOTS) and splits it here,
   # never by hand.
   grep -q 'roots_main "\$WORKTREE_ROOTS"' "$req" || bad="$bad [requirements.sh main]"
@@ -128,7 +128,7 @@ ALLOWED=()
 
 test_no_script_parses_the_worktree_list_itself() {
   local found f rel allowed entry real=""
-  found="$(grep -rlE 'worktree list --porcelain' --include='*.sh' "$REPO_DIR/.claude" "$REPO_DIR/modules/app/agent-repl/bin" "$REPO_DIR/modules/app/agent-repl/scripts" || true)"
+  found="$(grep -rlE 'worktree list --porcelain' --include='*.sh' "$REPO_DIR/.claude" "$REPO_DIR/modules/app/zettel/bin" "$REPO_DIR/modules/app/zettel/scripts" || true)"
   for f in $found; do
     rel="${f#"$REPO_DIR"/}"
     case "$rel" in */lib-worktrees.sh|*/fake-git.sh|*/test-*.sh) continue ;; esac

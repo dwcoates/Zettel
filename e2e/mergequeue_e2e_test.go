@@ -48,15 +48,15 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/e2e/kit"
-	"agentrepl/e2e/kit/stack"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/e2e/kit"
+	"zettel/e2e/kit/stack"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
+	"zettel/integration/grantedclock"
+	"zettel/integration/harness"
 
 	"connectrpc.com/connect"
 )
@@ -135,9 +135,9 @@ func mqFinish(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef) {
 
 // mqOpenFeedRows opens a feed (root when feed is nil, a sub-feed otherwise)
 // and answers its current page's rows plus the token to tail it further.
-func mqOpenFeedRows(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef, feed *frontendv1.FeedId) ([]*frontendv1.FeedRow, *agentreplv1.FeedWatchToken) {
+func mqOpenFeedRows(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef, feed *frontendv1.FeedId) ([]*frontendv1.FeedRow, *zettelv1.FeedWatchToken) {
 	t.Helper()
-	resp, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ws, Feed: feed}))
+	resp, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws, Feed: feed}))
 	if err != nil {
 		t.Fatalf("OpenFeed: %v", err)
 	}
@@ -231,7 +231,7 @@ func (fw *mqFeedWatch) AwaitRow(what string, pred func(*frontendv1.FeedRow) bool
 // (daemon-synthesized)": "the daemon coalesces everything produced during a
 // merge into one feed bubble... a sub-feed (own FeedId, OpenFeed/WatchFeed —
 // the same plumbing as subagent bubbles)." Driven for BOTH kinds of deploy
-// config: agent-repl's own (Repo.DeploysAsAgentRepl, a local merge) and a
+// config: Zettel's own (Repo.DeploysAsZettel, a local merge) and a
 // repository of hooks alone. In both cases the
 // child workspace's ROOT feed carries exactly ONE row for the whole merge
 // (the FeedMerge head); the phase detail (queue/rebasing/tests/... tabs) lives
@@ -256,8 +256,8 @@ func (fw *mqFeedWatch) AwaitRow(what string, pred func(*frontendv1.FeedRow) bool
 // it runs again from the queue, and it is the boot-time recovery sweep
 // (internal/merge/recover.go's recoverDisplaced) that performs the resubmit.
 //
-// THE CRASH LANDS IN A HELD WINDOW, NEVER A RACED ONE. agent-repld's own
-// test seam, AGENT_REPL_MERGE_PAUSE_AFTER_CAPTURE, holds a merge run right
+// THE CRASH LANDS IN A HELD WINDOW, NEVER A RACED ONE. zettel's own
+// test seam, ZETTEL_MERGE_PAUSE_AFTER_CAPTURE, holds a merge run right
 // after it captured and ended the displaced turn, and logs
 // `daemon.merge.capture_pause` once it is held. This test used to race the
 // crash against the merge's own next step instead — a scripted conflict whose
@@ -310,7 +310,7 @@ func testDisplacedTurnCapturedEndedThenResubmittedExactlyOnce(t *testing.T) {
 	// once, and that resubmission runs to its own ordinary terminal.
 	gatePath := filepath.Join(t.TempDir(), "displaced-turn-gate")
 	repo, _ := mqCleanRepo(t)
-	repo.DeploysAsAgentRepl()
+	repo.DeploysAsZettel()
 	// This step keeps its own store: its subject is what a crash leaves in
 	// the durable state (leases, displaced marks, the transcript a revival
 	// reads), and a store shared with the scenario's other steps made the
@@ -323,7 +323,7 @@ func testDisplacedTurnCapturedEndedThenResubmittedExactlyOnce(t *testing.T) {
 			turnGateTextEnv + "=" + displacedText,
 			// Only the incumbent holds its merge; the daemons booted after the
 			// crash recover it rather than run it.
-			"AGENT_REPL_MERGE_PAUSE_AFTER_CAPTURE=" + filepath.Join(t.TempDir(), "capture.rendezvous"),
+			"ZETTEL_MERGE_PAUSE_AFTER_CAPTURE=" + filepath.Join(t.TempDir(), "capture.rendezvous"),
 		},
 	}})
 	w.ExpectWarnings(mqExpectedBounceWarnings...)
@@ -365,7 +365,7 @@ func testDisplacedTurnCapturedEndedThenResubmittedExactlyOnce(t *testing.T) {
 	w.AwaitRunLogOperation("daemon.merge.capture_pause")
 	w.Kill()
 
-	// Act: a second real agent-repld boots on the SAME state root, store
+	// Act: a second real zettel boots on the SAME state root, store
 	// socket and lock dir.
 	d2Opts := w.SuccessorOpts(t)
 	d2Opts.ExpectWarnings = append(d2Opts.ExpectWarnings, mqExpectedBounceWarnings...)
@@ -449,7 +449,7 @@ func testDisplacedTurnCapturedEndedThenResubmittedExactlyOnce(t *testing.T) {
 	// OpenFeed here answers an empty page by contract, not by defect; the
 	// mount is what makes the transcript replay, and the mount is exactly
 	// what a frontend coming up against this daemon would do.
-	if _, err := w.Client().OpenWorkspace(w.Ctx(), connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: child})); err != nil {
+	if _, err := w.Client().OpenWorkspace(w.Ctx(), connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: child})); err != nil {
 		t.Fatalf("OpenWorkspace after the second bounce = error %v, want the parked workspace revived", err)
 	}
 
@@ -514,7 +514,7 @@ func testDisplacedTurnCapturedEndedThenResubmittedExactlyOnce(t *testing.T) {
 // detached items (two background agents, one background shell) and leaves
 // all three LIVE — the scenario deliberately stops there, because the
 // cancel itself is the caller's own stop, exactly what
-// agentrepl.v1.Interrupt's `all_agents` target is: "EVERY live detached
+// zettel.v1.Interrupt's `all_agents` target is: "EVERY live detached
 // agent at once — the fan-wide stop" (endpoint_interrupt.proto). This is
 // the file's one entry with no merge involved at all — filed here only
 // because SPEC.md's fanout table assigns #39-43 to this writer.
@@ -551,9 +551,9 @@ func testFanWideCancel(t *testing.T) {
 	})
 
 	// Act: the fan-wide stop — one Interrupt call, target all_agents.
-	resp, err := w.Client().Interrupt(w.Ctx(), connect.NewRequest(&agentreplv1.InterruptRequest{
+	resp, err := w.Client().Interrupt(w.Ctx(), connect.NewRequest(&zettelv1.InterruptRequest{
 		Workspace: ws,
-		Target:    &agentreplv1.InterruptRequest_AllAgents{AllAgents: &agentreplv1.InterruptAllAgents{}},
+		Target:    &zettelv1.InterruptRequest_AllAgents{AllAgents: &zettelv1.InterruptAllAgents{}},
 	}))
 
 	// Assert: it reached every live item in one call — not
@@ -572,9 +572,9 @@ func testFanWideCancel(t *testing.T) {
 	// Assert: the live set is now genuinely empty — a second fan-wide stop
 	// finds nothing running, proving the first one was truly fan-wide rather
 	// than leaving a straggler behind.
-	resp2, err := w.Client().Interrupt(w.Ctx(), connect.NewRequest(&agentreplv1.InterruptRequest{
+	resp2, err := w.Client().Interrupt(w.Ctx(), connect.NewRequest(&zettelv1.InterruptRequest{
 		Workspace: ws,
-		Target:    &agentreplv1.InterruptRequest_AllAgents{AllAgents: &agentreplv1.InterruptAllAgents{}},
+		Target:    &zettelv1.InterruptRequest_AllAgents{AllAgents: &zettelv1.InterruptAllAgents{}},
 	}))
 	if err != nil {
 		t.Fatalf("second Interrupt(all_agents) = error %v, want a success", err)
@@ -631,15 +631,15 @@ const mqMarkedAction = "run the release checks before landing (e2e-fail-this-tur
 
 // mqCreateChildWithHooks is mqCreateTopLevelChild with deploy hooks recorded
 // at creation, which is the only ingress that records them for a workspace's
-// own deploys (agentrepl.v1.CreateWorkspaceDeployHooks).
-func mqCreateChildWithHooks(t *testing.T, w *stack.World, repoRef *workspacev1.RepositoryRef, name string, hooks *agentreplv1.CreateWorkspaceDeployHooks) *workspacev1.WorkspaceRef {
+// own deploys (zettel.v1.CreateWorkspaceDeployHooks).
+func mqCreateChildWithHooks(t *testing.T, w *stack.World, repoRef *workspacev1.RepositoryRef, name string, hooks *zettelv1.CreateWorkspaceDeployHooks) *workspacev1.WorkspaceRef {
 	t.Helper()
-	resp, err := w.Client().CreateWorkspace(w.Ctx(), connect.NewRequest(&agentreplv1.CreateWorkspaceRequest{
-		Originator:    &agentreplv1.WorkspaceOriginator{Originator: &agentreplv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &agentreplv1.WorkspaceOriginatorUserOrWorkspace{}}},
+	resp, err := w.Client().CreateWorkspace(w.Ctx(), connect.NewRequest(&zettelv1.CreateWorkspaceRequest{
+		Originator:    &zettelv1.WorkspaceOriginator{Originator: &zettelv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &zettelv1.WorkspaceOriginatorUserOrWorkspace{}}},
 		Repository:    repoRef,
 		Requester:     harness.User(),
 		ContextOrigin: harness.Fresh(),
-		Form: &agentreplv1.CreateWorkspaceRequest_Standard{Standard: &agentreplv1.CreateWorkspaceStandard{
+		Form: &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{
 			Relationship: harness.Peer(),
 			Name:         mqStrPtr(name),
 			DeployHooks:  hooks,
@@ -660,7 +660,7 @@ func mqCreateChildWithHooks(t *testing.T, w *stack.World, repoRef *workspacev1.R
 	return ws
 }
 
-// mqSelfRepoWorld mints a world whose repository deploys as agent-repl's own
+// mqSelfRepoWorld mints a world whose repository deploys as Zettel's own
 // with a merge test gate that passes, so a deploy runs past the gate.
 func mqSelfRepoWorld(t *testing.T, repo *harness.Repo) *stack.World {
 	t.Helper()
@@ -671,7 +671,7 @@ func mqSelfRepoWorld(t *testing.T, repo *harness.Repo) *stack.World {
 	// on one wait, as in daemon/integration/merge_test.go; see
 	// harness.MergeChainTimeout. Under a full gate the landing's deploy was
 	// still installing at +4.4s when the 5s DefaultTimeout cut it (2026-10-14).
-	repo.DeploysAsAgentRepl()
+	repo.DeploysAsZettel()
 	return stack.ScenarioLifecycleWorld(t, harness.Opts{
 		Timeout: harness.MergeChainTimeout,
 	})
@@ -784,9 +784,9 @@ func testFailMarkerFailsAPreDeployHooksDeploy(t *testing.T) {
 // until resumed, and the pause is durable across daemon bounces.
 func mqPauseQueue(t *testing.T, w *stack.World, repoRef *workspacev1.RepositoryRef) {
 	t.Helper()
-	resp, err := w.Client().UpdateMergeQueue(w.Ctx(), connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{
+	resp, err := w.Client().UpdateMergeQueue(w.Ctx(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{
 		Requester: harness.User(),
-		Action:    &agentreplv1.UpdateMergeQueueRequest_Pause{Pause: &agentreplv1.UpdateMergeQueuePause{Repository: repoRef}},
+		Action:    &zettelv1.UpdateMergeQueueRequest_Pause{Pause: &zettelv1.UpdateMergeQueuePause{Repository: repoRef}},
 	}))
 	if err != nil {
 		t.Fatalf("UpdateMergeQueue(pause): %v, want the repository's queue paused", err)

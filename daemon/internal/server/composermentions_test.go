@@ -6,16 +6,16 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // receiveHostMentions reads the host stream up to its next `mentions` push.
-func receiveHostMentions(t *testing.T, h *harness, ctx context.Context) func() *agentreplv1.HostWorkspaceMentions {
+func receiveHostMentions(t *testing.T, h *harness, ctx context.Context) func() *zettelv1.HostWorkspaceMentions {
 	t.Helper()
 	stream := dialHostStream(t, h, ctx)
-	return func() *agentreplv1.HostWorkspaceMentions {
+	return func() *zettelv1.HostWorkspaceMentions {
 		t.Helper()
-		return receivePush(t, stream, "a mentions push", func(r *agentreplv1.WatchHostWorkspaceResponse) *agentreplv1.HostWorkspaceMentions {
+		return receivePush(t, stream, "a mentions push", func(r *zettelv1.WatchHostWorkspaceResponse) *zettelv1.HostWorkspaceMentions {
 			return r.GetMentions()
 		})
 	}
@@ -27,20 +27,20 @@ func receiveHostMentions(t *testing.T, h *harness, ctx context.Context) func() *
 func TestTheHostStreamServesTheComposerMentions(t *testing.T) {
 	tests := []struct {
 		name    string
-		before  *agentreplv1.HostWorkspaceMentions
-		after   *agentreplv1.HostWorkspaceMentions
-		wantAll []*agentreplv1.HostWorkspaceMentions
+		before  *zettelv1.HostWorkspaceMentions
+		after   *zettelv1.HostWorkspaceMentions
+		wantAll []*zettelv1.HostWorkspaceMentions
 	}{
 		{
 			name:    "the record in force is the first push",
-			before:  &agentreplv1.HostWorkspaceMentions{Commands: []string{"merge-queue"}, Workspaces: []string{"alpha"}},
-			wantAll: []*agentreplv1.HostWorkspaceMentions{{Commands: []string{"merge-queue"}, Workspaces: []string{"alpha"}}},
+			before:  &zettelv1.HostWorkspaceMentions{Commands: []string{"merge-queue"}, Workspaces: []string{"alpha"}},
+			wantAll: []*zettelv1.HostWorkspaceMentions{{Commands: []string{"merge-queue"}, Workspaces: []string{"alpha"}}},
 		},
 		{
 			name:   "a change after the open is pushed",
-			before: &agentreplv1.HostWorkspaceMentions{Commands: []string{"a"}},
-			after:  &agentreplv1.HostWorkspaceMentions{Commands: []string{"b", "a"}},
-			wantAll: []*agentreplv1.HostWorkspaceMentions{
+			before: &zettelv1.HostWorkspaceMentions{Commands: []string{"a"}},
+			after:  &zettelv1.HostWorkspaceMentions{Commands: []string{"b", "a"}},
+			wantAll: []*zettelv1.HostWorkspaceMentions{
 				{Commands: []string{"a"}},
 				{Commands: []string{"b", "a"}},
 			},
@@ -55,7 +55,7 @@ func TestTheHostStreamServesTheComposerMentions(t *testing.T) {
 			next := receiveHostMentions(t, h, t.Context())
 
 			// Act.
-			got := []*agentreplv1.HostWorkspaceMentions{next()}
+			got := []*zettelv1.HostWorkspaceMentions{next()}
 			if tt.after != nil {
 				topic.Publish(tt.after)
 				got = append(got, next())

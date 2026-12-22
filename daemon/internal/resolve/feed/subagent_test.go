@@ -5,14 +5,14 @@ import (
 	"strings"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	kinds "agent-repld/internal/detachedkindtest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/sessionwatcher"
+	kinds "zettel/internal/detachedkindtest"
+	"zettel/internal/dlog"
+	"zettel/internal/feedid"
+	"zettel/internal/ids"
+	"zettel/internal/sessionwatcher"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -3951,7 +3951,7 @@ func processEnded() sessionwatcher.LiveWorkSet {
 	return sessionwatcher.LiveWorkSet{ProcessEnded: true}
 }
 
-// replayedRunningSubagent replays a detached subagent the record shows
+// replayedRunningSubZettelays a detached subagent the record shows
 // running -- the 2026-10-07 regression's shape -- and answers its bubble.
 func (h *harness) replayedRunningSubagent() *frontendv1.FeedSubagent {
 	h.t.Helper()

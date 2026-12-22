@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // accountDefaultModelsDDL is the layout-84 addition: the model each LOGIN

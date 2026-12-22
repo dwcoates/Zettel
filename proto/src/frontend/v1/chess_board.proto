@@ -3,7 +3,7 @@
 // (`@chesscom/cee-web-widget`), at the place in the turn where the agent asked
 // for it (conversation.v1.AgentChessBoard).
 //
-// agent-repl ONLY RENDERS THE WIDGET. It reads no chess data: the daemon asks
+// Zettel ONLY RENDERS THE WIDGET. It reads no chess data: the daemon asks
 // the CEE CLI's webapp backend (cee-webapp) for the widget's data, the webapp
 // mounts the widget from it verbatim, and a square the reader clicks is
 // answered by the daemon asking cee-webapp again and handing the answer back
@@ -27,7 +27,7 @@ syntax = "proto3";
 
 package frontend.v1;
 
-option go_package = "agentrepl/proto/frontend/v1;frontendv1";
+option go_package = "zettel/proto/frontend/v1;frontendv1";
 
 // The chess board bubble. The daemon re-publishes it, under the same row id,
 // each time the board's state changes, so a board drawn while its widget was
@@ -112,13 +112,13 @@ message FeedChessBoardWidget {
   // as cee-webapp's `GetCeeWebWidget` answered it.
   //
   // UNTYPED BY NECESSITY: the schema is the CEE CLI's, in another repository,
-  // and agent-repl relays the message without reading it; the widget's own
+  // and Zettel relays the message without reading it; the widget's own
   // host contract takes these bytes. A client hands them to the widget
   // unchanged and never decodes them.
   bytes cee_web_widget = 1;
 }
 
-// The widget bundle's two files, served by the agent-repl daemon from the
+// The widget bundle's two files, served by the Zettel daemon from the
 // widget build it made. Both URLs are paths on the daemon's own origin and
 // carry the build's stamp, so a rebuilt widget is a new URL and a page never
 // keeps running a stale module.
@@ -132,7 +132,7 @@ message FeedChessBoardBundle {
 
 // THE BOARD'S ECHO TOKEN: minted by the daemon from the board's CEE session,
 // carried on the ready board, and handed back unchanged on every square click
-// (agentrepl.v1.InspectChessBoardSquareRequest.board). Opaque: a client
+// (zettel.v1.InspectChessBoardSquareRequest.board). Opaque: a client
 // never parses or constructs one.
 message FeedChessBoardSquareToken {
   // The token's value.

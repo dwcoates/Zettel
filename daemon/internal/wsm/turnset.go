@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/internal/dlog"
+	"zettel/internal/sqlrows"
 )
 
 // turnSet is a durable per-workspace SET OF TURNS the feed treats specially:

@@ -5,7 +5,7 @@ import (
 	"runtime"
 	"testing"
 
-	"agent-repld/internal/appfreeze"
+	"zettel/internal/appfreeze"
 )
 
 func TestConfigFromEnv(t *testing.T) {
@@ -58,7 +58,7 @@ func TestConfigFromEnv(t *testing.T) {
 				Networksetup: "/fake/bin/networksetup",
 				Caffeinate:   "/fake/bin/caffeinate", Brightness: "/fake/bin/mac-brightness", Ps: "/fake/bin/ps",
 				Pkill: "/fake/bin/pkill", Open: "/fake/bin/open", SystemProfiler: "/fake/bin/system_profiler", Log: "/fake/bin/log",
-				WifiApp: "/fake/bin/AgentReplWifi.app",
+				WifiApp: "/fake/bin/ZettelWifi.app",
 			}, WarpCli: "/fake/bin/warp-cli", FakeLid: "/fake/lid", FakePowerSource: "ac"},
 		},
 		{

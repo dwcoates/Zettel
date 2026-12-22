@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
+	"zettel/internal/dlog"
 )
 
 // This file is ONE OWNER PER PULL REQUEST: the workspace that owns a pull
@@ -64,7 +64,7 @@ func (e *PullRequestOwnedElsewhereError) Error() string {
 }
 
 // PullRequestOwner is the workspace a pull request's canonical owned link
-// belongs to (agentrepl.v1.FindPullRequestOwnerOwned).
+// belongs to (zettel.v1.FindPullRequestOwnerOwned).
 type PullRequestOwner struct {
 	Workspace WorkspaceID
 	// Closed is true when the owner is a closed workspace, which a click

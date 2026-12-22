@@ -4,7 +4,7 @@ That file carries the integration tip, the three e2e layers' state, the
 sandbox blocker (Emacs 30.2 + xwidgets from source), the in-flight worktrees
 that were NOT merged, and the ordered remaining queue.
 
-# RESUME-MASTER — agent-repl overhaul, paused 2026-08-31
+# RESUME-MASTER — Zettel overhaul, paused 2026-08-31
 
 The single entry point for resuming the overhaul. Written by the project
 lead at the wind-down; read this before anything else, then each system's
@@ -58,11 +58,11 @@ Store tightwaits merged 7c49a7d77; elisp tightwaits still running.
 
 Original list (all landed, none deferred beyond the two noted):
 
-- agentrepl SubmitPromptError.bubble_refused{kind: not_deliverable|agent_busy}
+- zettel SubmitPromptError.bubble_refused{kind: not_deliverable|agent_busy}
 - shim.v1 StartSessionFresh.model optional (SDK default)
 - shim.v1 WatchSession push arm session_started (re-announce on every new watch; adoption = pure attach)
 - shim.v1 UpdateAgentFailure.agent_busy
-- agentrepl CloseWorkspaceBlocked composed-reason fields
+- zettel CloseWorkspaceBlocked composed-reason fields
 - store.v1 OpenAgentSessionFailure.unknown_agent (cross-plane; store lead must agree)
 - deferred: AgentToolFailure denied marker (only if the permission-id join is awkward); OpenWorkspaceTranscriptMissing composed text
 
@@ -114,7 +114,7 @@ indicator, composer merge-parked badge).
 ## USER RULING 2026-09-02: only OUR systems run for real; e2e mocks git and the SDK
 
 Reverses the project lead's same-day ruling that e2e merge tests use real
-git. In every suite, including e2e, only agent-repld, the shim, shim-store,
+git. In every suite, including e2e, only zettel, the shim, shim-store,
 shim-sidecar (and the frontends where applicable) run for real; git is the
 scripted fake git, the SDK is the fake SDK, nothing external executes. Tests
 must be fast. After each suite run the worst offenders by duration get an
@@ -123,11 +123,11 @@ timer ridden, or misbehavior; findings feed remediation.
 
 ## E2E SUITE REBUILT AND MERGED 2026-09-02 (overhaul/integration 780ec2f6c)
 
-modules/app/agent-repl/e2e: own Go module importing the daemon integration
+modules/app/zettel/e2e: own Go module importing the daemon integration
 harness (three additive seams: MainAt, Opts.ShimNode/ShimMain/StoreSocket).
 20 area files, 98 tests, 69/69 goldens mapped (67 assert, 2 ctrl-b skips
 ruled out of scope, 1 KillTurn-not-open skip lacking a black-box trigger).
-Real agent-repld + shim + shim-store + shim-sidecar per test; fake SDK and
+Real zettel + shim + shim-store + shim-sidecar per test; fake SDK and
 scripted fake git only; tests write nothing; grep gate in TestMain. NEVER
 RUN YET (compile gate only) — step 7 is the first execution. SPEC.md in the
 package; coverage table in reports/E2E-SCENARIO-COVERAGE.md (with a
@@ -159,9 +159,9 @@ behavior"). Only after that are failures dispatched to opus-low implementers
 
 ## USER DECISION 2026-09-02: REBUILD the cross-system e2e suite
 
-Approved ("go for it"). New top-level package modules/app/agent-repl/e2e,
+Approved ("go for it"). New top-level package modules/app/zettel/e2e,
 owned by the project lead (only the project lead runs it). Basis: the daemon
-integration harness (real agent-repld binary), with the REAL shim, store and
+integration harness (real zettel binary), with the REAL shim, store and
 sidecar in place of its fakes; the fake SDK is the only mock and the only
 writer of vendor files; tests write nothing. Spec inputs: E2E-EVENT-INVENTORY
 (what the old suite asserted), the 69 goldens and E2E-SCENARIO-COVERAGE gaps,
@@ -242,7 +242,7 @@ overhaul/integration. No lead is re-woken for any of it.
 5. Run the cross-system e2e suite (~/.config/doom-overhaul/e2e worktree;
    only the project lead runs it): merge integration in, build, expect the
    README's red list, attribute failures to leads, drive the loop.
-6. Adversarial e2e audit, playtests via /debug-emacs-agent-repl, full
+6. Adversarial e2e audit, playtests via /debug-emacs-zettel, full
    verifier bin/test-all.sh.
 7. Put the UX lists to the user (webapp-briefs/UX-LIST.md + elisp STOP §16
    pointers; Interrupt placement; InterruptAllAgents affordance).
@@ -255,7 +255,7 @@ overhaul/integration. No lead is re-woken for any of it.
    needed and are committed on overhaul/shim (0369dffe3 config-root at the
    default root must leave CLAUDE_CONFIG_DIR unset; c50feea4d realpath the
    scratch world; 98f23d9c7 slug underscores). Invocation that works:
-   `unset AGENT_REPL_FORBID_VENDOR_CALLS && node scripts/capture/capture.mjs
+   `unset ZETTEL_FORBID_VENDOR_CALLS && node scripts/capture/capture.mjs
    --i-am-the-project-lead-capture-run --config-root ~/.claude --out
    ~/.config/doom-overhaul/captures [--only ...]`. Remaining: the full
    sweep (project lead only; may run concurrently with the fanout, it is an

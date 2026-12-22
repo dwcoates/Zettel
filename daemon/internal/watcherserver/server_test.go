@@ -5,15 +5,15 @@ import (
 	"testing"
 	"time"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prwatch"
-	"agent-repld/internal/slackwatch"
-	"agent-repld/internal/watcherstore"
-	"agent-repld/internal/watcherstore/watcherstoretest"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/ids"
+	"zettel/internal/prwatch"
+	"zettel/internal/slackwatch"
+	"zettel/internal/watcherstore"
+	"zettel/internal/watcherstore/watcherstoretest"
+	"zettel/internal/wsm"
 )
 
 // THE STORE IS THE WATCHER'S REAL ONE over the daemon's real one

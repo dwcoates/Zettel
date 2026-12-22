@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/wsrecord"
+	"zettel/internal/gitclient"
+	"zettel/internal/wsrecord"
 )
 
 // activity is a worktree's most recent sign of life and where it was read.

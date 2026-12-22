@@ -8,12 +8,12 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/refusalarm"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/internal/dlog"
+	"zettel/internal/refusalarm"
+	"zettel/internal/workspace"
+	"zettel/internal/wsm"
 )
 
 // madeProject is the verb's answer for a project made at /work/fresh.
@@ -23,17 +23,17 @@ var madeProject = workspace.RegisteredRepository{
 }
 
 // personalRequest asks for a personal project named NAME.
-func personalRequest(name string) *agentreplv1.CreateProjectRequest {
-	return &agentreplv1.CreateProjectRequest{Name: name, Kind: &agentreplv1.CreateProjectRequest_Personal{Personal: &agentreplv1.CreateProjectPersonal{}}}
+func personalRequest(name string) *zettelv1.CreateProjectRequest {
+	return &zettelv1.CreateProjectRequest{Name: name, Kind: &zettelv1.CreateProjectRequest_Personal{Personal: &zettelv1.CreateProjectPersonal{}}}
 }
 
 func TestCreateProjectRefusesAMalformedRequest(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.CreateProjectRequest
+		req  *zettelv1.CreateProjectRequest
 	}{
 		{name: "a blank name", req: personalRequest("  ")},
-		{name: "no kind", req: &agentreplv1.CreateProjectRequest{Name: "fresh"}},
+		{name: "no kind", req: &zettelv1.CreateProjectRequest{Name: "fresh"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -57,11 +57,11 @@ func TestCreateProjectRefusesAMalformedRequest(t *testing.T) {
 func TestCreateProjectHandsTheVerbTheNameAndKind(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.CreateProjectRequest
+		req  *zettelv1.CreateProjectRequest
 		want string
 	}{
 		{name: "personal", req: personalRequest("fresh"), want: "personal fresh"},
-		{name: "work", req: &agentreplv1.CreateProjectRequest{Name: "fresh", Kind: &agentreplv1.CreateProjectRequest_Work{Work: &agentreplv1.CreateProjectWork{}}}, want: "work fresh"},
+		{name: "work", req: &zettelv1.CreateProjectRequest{Name: "fresh", Kind: &zettelv1.CreateProjectRequest_Work{Work: &zettelv1.CreateProjectWork{}}}, want: "work fresh"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -144,32 +144,32 @@ func TestCreateProjectAnswersTheVerbsRefusalsOnTheirArms(t *testing.T) {
 	tests := []struct {
 		name    string
 		refusal *workspace.Refusal
-		got     func(*agentreplv1.CreateProjectError) bool
+		got     func(*zettelv1.CreateProjectError) bool
 	}{
 		{name: "an invalid name",
 			refusal: &workspace.Refusal{Rpc: "CreateProject", Arm: workspace.ArmInvalidName, Reason: "bad", Fields: map[string]any{"name": "../x"}},
-			got:     func(e *agentreplv1.CreateProjectError) bool { return e.GetInvalidName().GetName() == "../x" }},
+			got:     func(e *zettelv1.CreateProjectError) bool { return e.GetInvalidName().GetName() == "../x" }},
 		{name: "a directory that exists",
 			refusal: &workspace.Refusal{Rpc: "CreateProject", Arm: workspace.ArmDirectoryExists, Reason: "taken", Fields: map[string]any{"dir": "/work/taken"}},
-			got:     func(e *agentreplv1.CreateProjectError) bool { return e.GetDirectoryExists().GetDir() == "/work/taken" }},
+			got:     func(e *zettelv1.CreateProjectError) bool { return e.GetDirectoryExists().GetDir() == "/work/taken" }},
 		{name: "no multi-repo root",
 			refusal: &workspace.Refusal{Rpc: "CreateProject", Arm: workspace.ArmMultiRepoRootUnset, Reason: "unset"},
-			got:     func(e *agentreplv1.CreateProjectError) bool { return e.GetMultiRepoRootUnset() != nil }},
+			got:     func(e *zettelv1.CreateProjectError) bool { return e.GetMultiRepoRootUnset() != nil }},
 		{name: "git init failed",
 			refusal: &workspace.Refusal{Rpc: "CreateProject", Arm: workspace.ArmGitFailed, Reason: "init",
 				Fields: map[string]any{"dir": "/work/x", "step": refusalarm.Nested("init"), "detail": "fatal: no"}},
-			got: func(e *agentreplv1.CreateProjectError) bool {
+			got: func(e *zettelv1.CreateProjectError) bool {
 				arm := e.GetGitFailed()
 				return arm.GetInit() != nil && arm.GetDir() == "/work/x" && arm.GetDetail() == "fatal: no"
 			}},
 		{name: "the first commit failed",
 			refusal: &workspace.Refusal{Rpc: "CreateProject", Arm: workspace.ArmGitFailed, Reason: "commit",
 				Fields: map[string]any{"dir": "/work/x", "step": refusalarm.Nested("first_commit"), "detail": "Author identity unknown"}},
-			got: func(e *agentreplv1.CreateProjectError) bool { return e.GetGitFailed().GetFirstCommit() != nil }},
+			got: func(e *zettelv1.CreateProjectError) bool { return e.GetGitFailed().GetFirstCommit() != nil }},
 		{name: "inside a temporary directory",
 			refusal: &workspace.Refusal{Rpc: "CreateProject", Arm: workspace.ArmInsideTemporaryDirectory, Reason: "scratch",
 				Fields: map[string]any{"dir": "/tmp/fresh", "temporary_root": "/tmp"}},
-			got: func(e *agentreplv1.CreateProjectError) bool {
+			got: func(e *zettelv1.CreateProjectError) bool {
 				return e.GetInsideTemporaryDirectory().GetDir() == "/tmp/fresh"
 			}},
 	}

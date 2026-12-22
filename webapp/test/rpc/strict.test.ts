@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { StructSchema, ValueSchema } from "@bufbuild/protobuf/wkt";
-import { WatchFooterResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_footer_pb";
+import { WatchFooterResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_footer_pb";
 import {
   FooterAgentRowLabelSchema,
   FooterAgentRowSchema,
@@ -42,7 +42,7 @@ describe("assertNoUnknownFields", () => {
       assertNoUnknownFields(WatchFooterResponseSchema, msg);
       expect.unreachable();
     } catch (err) {
-      expect((err as MalformedView).path).toBe("agentrepl.v1.WatchFooterResponse");
+      expect((err as MalformedView).path).toBe("zettel.v1.WatchFooterResponse");
     }
   });
 
@@ -61,7 +61,7 @@ describe("assertNoUnknownFields", () => {
       assertNoUnknownFields(WatchFooterResponseSchema, msg);
       expect.unreachable();
     } catch (err) {
-      expect((err as MalformedView).path).toBe("agentrepl.v1.WatchFooterResponse.footer");
+      expect((err as MalformedView).path).toBe("zettel.v1.WatchFooterResponse.footer");
     }
   });
 

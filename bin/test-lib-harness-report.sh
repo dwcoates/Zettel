@@ -8,7 +8,7 @@
 # the child. SC2329: the tests are found and run by name (declare -F).
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -94,9 +94,9 @@ test_the_merge_gate_names_a_failure_from_its_line() {
 test_no_script_harness_hand_rolls_its_reporting() {
   local drifted
   drifted="$(grep -lE '^(pass|fail)\(\) \{|^(PASS|FAIL|FAILURES)=0$' \
-    "$REPO"/modules/app/agent-repl/bin/test-*.sh \
-    "$REPO"/modules/app/agent-repl/scripts/test-*.sh \
-    "$REPO"/modules/app/agent-repl/skills/*/test-run.sh \
+    "$REPO"/modules/app/zettel/bin/test-*.sh \
+    "$REPO"/modules/app/zettel/scripts/test-*.sh \
+    "$REPO"/modules/app/zettel/skills/*/test-run.sh \
     "$REPO"/.claude/test-*.sh 2>/dev/null || true)"
   if [ -z "$drifted" ]; then
     pass "no script harness defines its own pass, fail or counters"

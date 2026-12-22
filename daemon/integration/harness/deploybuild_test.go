@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/logging/buildreport"
+	"zettel/logging/buildreport"
 )
 
 // TestFakeDeployBuilderStagesTheServicesTheWorldRuns pins what the staged
@@ -43,30 +43,30 @@ func TestFakeDeployBuilderStagesTheServicesTheWorldRuns(t *testing.T) {
 			want: func(_, _, _ string) string { return fakeServiceBinary("shim-claude-sidecar") }},
 		{name: "learn stages the placeholder beside real services", real: true, service: "learn",
 			want: func(_, _, _ string) string { return fakeServiceBinary("learn") }},
-		{name: "a real test service is staged as a link to its binary", realTests: true, service: "agent-repl-tests",
+		{name: "a real test service is staged as a link to its binary", realTests: true, service: "zettel-tests",
 			want: func(_, _, tests string) string { return readOrFail(t, tests) }},
-		{name: "no real test service stages the placeholder", service: "agent-repl-tests",
-			want: func(_, _, _ string) string { return fakeServiceBinary("agent-repl-tests") }},
-		{name: "a real persistent-wifi service is staged as a link to its binary", realWifi: true, service: "agent-repl-wifi",
+		{name: "no real test service stages the placeholder", service: "zettel-tests",
+			want: func(_, _, _ string) string { return fakeServiceBinary("zettel-tests") }},
+		{name: "a real persistent-wifi service is staged as a link to its binary", realWifi: true, service: "zettel-wifi",
 			want: func(_, _, _ string) string { return "the real persistent-wifi service\n" }},
-		{name: "no real persistent-wifi service stages the placeholder", service: "agent-repl-wifi",
-			want: func(_, _, _ string) string { return fakeServiceBinary("agent-repl-wifi") }},
-		{name: "a real login service is staged as a link to its binary", realLogin: true, service: "agent-repl-login",
+		{name: "no real persistent-wifi service stages the placeholder", service: "zettel-wifi",
+			want: func(_, _, _ string) string { return fakeServiceBinary("zettel-wifi") }},
+		{name: "a real login service is staged as a link to its binary", realLogin: true, service: "zettel-login",
 			want: func(_, _, _ string) string { return "the real login service\n" }},
-		{name: "no real login service stages the placeholder", service: "agent-repl-login",
-			want: func(_, _, _ string) string { return fakeServiceBinary("agent-repl-login") }},
-		{name: "a real chess board service is staged as a link to its binary", realChess: true, service: "agent-repl-chessboard",
+		{name: "no real login service stages the placeholder", service: "zettel-login",
+			want: func(_, _, _ string) string { return fakeServiceBinary("zettel-login") }},
+		{name: "a real chess board service is staged as a link to its binary", realChess: true, service: "zettel-chessboard",
 			want: func(_, _, _ string) string { return "the real chess board service\n" }},
-		{name: "no real chess board service stages the placeholder", service: "agent-repl-chessboard",
-			want: func(_, _, _ string) string { return fakeServiceBinary("agent-repl-chessboard") }},
-		{name: "a real news digest service is staged as a link to its binary", realNewsDigest: true, service: "agent-repl-newsdigest",
+		{name: "no real chess board service stages the placeholder", service: "zettel-chessboard",
+			want: func(_, _, _ string) string { return fakeServiceBinary("zettel-chessboard") }},
+		{name: "a real news digest service is staged as a link to its binary", realNewsDigest: true, service: "zettel-newsdigest",
 			want: func(_, _, _ string) string { return "the real news digest service\n" }},
-		{name: "no real news digest service stages the placeholder", service: "agent-repl-newsdigest",
-			want: func(_, _, _ string) string { return fakeServiceBinary("agent-repl-newsdigest") }},
-		{name: "a real Resource Manager is staged as a link to its binary", realResources: true, service: "agent-repl-resources",
+		{name: "no real news digest service stages the placeholder", service: "zettel-newsdigest",
+			want: func(_, _, _ string) string { return fakeServiceBinary("zettel-newsdigest") }},
+		{name: "a real Resource Manager is staged as a link to its binary", realResources: true, service: "zettel-resources",
 			want: func(_, _, _ string) string { return "the real Resource Manager\n" }},
-		{name: "no real Resource Manager stages the placeholder", service: "agent-repl-resources",
-			want: func(_, _, _ string) string { return fakeServiceBinary("agent-repl-resources") }},
+		{name: "no real Resource Manager stages the placeholder", service: "zettel-resources",
+			want: func(_, _, _ string) string { return fakeServiceBinary("zettel-resources") }},
 		{name: "learn stages the placeholder beside placeholder services", service: "learn",
 			want: func(_, _, _ string) string { return fakeServiceBinary("learn") }},
 	}
@@ -75,7 +75,7 @@ func TestFakeDeployBuilderStagesTheServicesTheWorldRuns(t *testing.T) {
 			// Arrange: stand-ins for every artifact the staging copies.
 			dir := t.TempDir()
 			previous := daemonBinary
-			daemonBinary = writeStandIn(t, dir, "agent-repld", "a daemon\n")
+			daemonBinary = writeStandIn(t, dir, "zettel", "a daemon\n")
 			t.Cleanup(func() { daemonBinary = previous })
 			dist := filepath.Join(dir, "dist")
 			if err := os.MkdirAll(dist, 0o755); err != nil {
@@ -135,7 +135,7 @@ func TestFakeDeployBuilderLinksEveryRealBinaryItStages(t *testing.T) {
 	// Arrange
 	dir := t.TempDir()
 	previous := daemonBinary
-	daemonBinary = writeStandIn(t, dir, "agent-repld", "a daemon\n")
+	daemonBinary = writeStandIn(t, dir, "zettel", "a daemon\n")
 	t.Cleanup(func() { daemonBinary = previous })
 	dist := filepath.Join(dir, "dist")
 	if err := os.MkdirAll(dist, 0o755); err != nil {
@@ -164,7 +164,7 @@ func TestFakeDeployBuilderLinksEveryRealBinaryItStages(t *testing.T) {
 
 	// Assert
 	for staged, real := range map[string]string{
-		filepath.Join(out, "daemon", "bin", "agent-repld"):                 daemonBinary,
+		filepath.Join(out, "daemon", "bin", "zettel"):                      daemonBinary,
 		filepath.Join(out, "cache-bin", buildreport.ServiceStore):          src.Store,
 		filepath.Join(out, "cache-bin", buildreport.ServiceSidecar):        src.Sidecar,
 		filepath.Join(out, "cache-bin", buildreport.ServiceTests):          src.Tests,
@@ -272,7 +272,7 @@ func TestUnservedLearnEnvNamesTheLearnSocketUnderDir(t *testing.T) {
 	got := UnservedLearnEnv("/tmp/w")
 
 	// Assert
-	if want := "AGENT_REPL_LEARN_SOCKET=/tmp/w/unused-learn.sock"; got != want {
+	if want := "ZETTEL_LEARN_SOCKET=/tmp/w/unused-learn.sock"; got != want {
 		t.Fatalf("UnservedLearnEnv = %q, want %q", got, want)
 	}
 }

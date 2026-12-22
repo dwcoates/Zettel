@@ -3,7 +3,7 @@ package wsm_test
 import (
 	"testing"
 
-	"agent-repld/internal/wsm"
+	"zettel/internal/wsm"
 )
 
 func TestMintedIDsHaveTheSocketBudgetLength(t *testing.T) {

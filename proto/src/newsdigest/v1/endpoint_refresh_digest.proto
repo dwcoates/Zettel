@@ -6,7 +6,7 @@ syntax = "proto3";
 
 package newsdigest.v1;
 
-option go_package = "agentrepl/proto/newsdigest/v1;newsdigestv1";
+option go_package = "zettel/proto/newsdigest/v1;newsdigestv1";
 
 message RefreshDigestRequest {}
 

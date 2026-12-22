@@ -1,4 +1,4 @@
-// Package reposcans holds the tests that read the agent-repl module's whole
+// Package reposcans holds the tests that read the Zettel module's whole
 // tree rather than one system's: the checks that keep the merge gate's suite
 // selection honest against every suite's real dependencies, and the source
 // scan that pins "a system's integration tests run that system alone".
