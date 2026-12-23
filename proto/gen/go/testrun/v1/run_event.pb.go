@@ -690,8 +690,9 @@ type TestRunUnitFailed struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The process's exit status; -1 when it could not be started or waited on.
 	ExitCode int32 `protobuf:"varint,1,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
-	// The end of the unit's output, at most a few thousand bytes; the run's log
-	// holds all of it.
+	// What the unit's output says of its failure, at most a few thousand bytes:
+	// the lines around each failed test's report, then the output's end. A short
+	// output is whole. The run's log holds all of it.
 	OutputTail    string `protobuf:"bytes,2,opt,name=output_tail,json=outputTail,proto3" json:"output_tail,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

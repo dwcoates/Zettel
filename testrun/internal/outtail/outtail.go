@@ -7,11 +7,15 @@ const Bytes = 4000
 
 // Of is the end of output, at most Bytes, cut at a line start where one falls
 // inside the window.
-func Of(output []byte) string {
-	if len(output) <= Bytes {
+func Of(output []byte) string { return lastBytes(output, Bytes) }
+
+// lastBytes is the end of output, at most n bytes, cut at a line start where
+// one falls inside the window.
+func lastBytes(output []byte, n int) string {
+	if len(output) <= n {
 		return string(output)
 	}
-	cut := output[len(output)-Bytes:]
+	cut := output[len(output)-n:]
 	for i, b := range cut {
 		if b == '\n' && i+1 < len(cut) {
 			return string(cut[i+1:])

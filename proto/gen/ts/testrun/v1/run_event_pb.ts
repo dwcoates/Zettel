@@ -366,8 +366,9 @@ export type TestRunUnitFailed = Message<"testrun.v1.TestRunUnitFailed"> & {
   exitCode: number;
 
   /**
-   * The end of the unit's output, at most a few thousand bytes; the run's log
-   * holds all of it.
+   * What the unit's output says of its failure, at most a few thousand bytes:
+   * the lines around each failed test's report, then the output's end. A short
+   * output is whole. The run's log holds all of it.
    *
    * @generated from field: string output_tail = 2;
    */
