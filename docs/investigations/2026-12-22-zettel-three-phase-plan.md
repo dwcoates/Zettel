@@ -225,6 +225,14 @@ root is what lets the two run at once.
 6. One commit in the doom repository removes the module, its packages and its
    lifecycle steps.
 7. The old worktrees are removed once the owner confirms.
+8. The doom repository's history is rewritten to hold only the owner's own
+   configuration (owner ruling, 2026-12-23): every path that moved to Zettel is
+   removed from every commit, and a commit left empty goes with it. It happens
+   last, after Zettel's repository is verified and every workspace has moved,
+   from a complete bundle kept as a backup.
+
+Zettel's history holds only the commits that touch Zettel (owner ruling,
+2026-12-23), with build outputs and vendored packages removed from it.
 
 ## Phase 4: no Doom required
 
@@ -233,6 +241,18 @@ question of whether it can be done and how, before any code.
 
 **The goal** is that Zettel works as a standalone Emacs package for someone who
 does not use Doom, and loses nothing for someone who does.
+
+**The boundary** (owner, 2026-12-23): Zettel is an app that depends on Emacs,
+with its own Lisp, and runs beside any Emacs configuration.
+
+- A configuration loads it as a package. In a Doom configuration that is one
+  module in `init.el`, a thin adapter Zettel ships; another configuration uses
+  `use-package` or plain Lisp.
+- The installer builds Zettel Emacs, the services and the commands. The install
+  skill works out how this person's configuration should load the Lisp, and adds
+  it with their agreement.
+- The Doom that phase 2 installs is a stopgap, and goes when this phase ends.
+- The Lisp does nothing in an Emacs that is not Zettel's build.
 
 - Every Doom function, macro and variable Zettel calls gets an equivalent of
   Zettel's own, behind Zettel's names.
@@ -246,8 +266,7 @@ does not use Doom, and loses nothing for someone who does.
 - The check is a plain Emacs, with no Doom on the machine, that loads the
   package and passes the same suites as the Doom one.
 - The home, the starter and the command built in phase 2 do not depend on
-  Doom, so they stay. The Doom that phase 2 installs becomes one choice of
-  editor configuration, not a requirement.
+  Doom, so they stay.
 
 ## Open questions for the owner
 
