@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -334,17 +333,16 @@ func RenderDigest(sites []DigestSite, left []LeftOut, since, through time.Time) 
 	return b.String()
 }
 
-// DigestPath is where the digest of the check owed at OWED is written, in
-// the queue's logs directory DIR. It is one of the queue's logs (IsLog), so
-// the retention pass prunes it with the rest.
-func DigestPath(dir string, owed time.Time) string {
-	return filepath.Join(dir, fmt.Sprintf("deploy_check-%d.log", owed.Unix()))
+// DigestPath is where the digest of the check REPO's queue owed at OWED is
+// written (checkLogPath).
+func DigestPath(dir string, repo wsm.RepoKey, owed time.Time) string {
+	return checkLogPath(dir, "deploy_check", repo, owed)
 }
 
-// writeDigest writes WINDOW's digest for the check owed at OWED and answers
-// its path.
-func (o *orchestrator) writeDigest(window []LogRecord, left []LeftOut, owed, since, through time.Time) (string, error) {
-	path := DigestPath(LogsDir(o.deps.StateDir), owed)
+// writeDigest writes WINDOW's digest for the check REPO's queue owed at OWED
+// and answers its path.
+func (o *orchestrator) writeDigest(repo wsm.RepoKey, window []LogRecord, left []LeftOut, owed, since, through time.Time) (string, error) {
+	path := DigestPath(LogsDir(o.deps.StateDir), repo, owed)
 	if err := writeLog(path, RenderDigest(DigestSites(window), left, since, through)); err != nil {
 		return "", fmt.Errorf("merge: write the check's digest: %w", err)
 	}
@@ -414,7 +412,7 @@ func (o *orchestrator) intakeBrief(ctx context.Context, q checkedQueue, m wsm.De
 	// THE DIGEST IS WRITTEN BEFORE THE MEDIATOR IS TOLD, so its first read is
 	// one small file rather than every record: each logging site once, with
 	// its count and one sample.
-	digest, err := o.writeDigest(window, left, m.OwedAt, since, now)
+	digest, err := o.writeDigest(q.key, window, left, m.OwedAt, since, now)
 	if err != nil {
 		return "", wsm.CheckWindow{}, false, err
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -513,10 +512,10 @@ func (o *orchestrator) reattachProductionTurn(ctx context.Context, q checkedQueu
 	return closed, true, err
 }
 
-// ProductionSitePath is where the site file of the span ending UNTIL is
-// written, in the queue's logs directory DIR, pruned with its other logs.
-func ProductionSitePath(dir string, until time.Time) string {
-	return filepath.Join(dir, fmt.Sprintf("production_check-%d.log", until.Unix()))
+// ProductionSitePath is where the site file of REPO's span ending UNTIL is
+// written (checkLogPath).
+func ProductionSitePath(dir string, repo wsm.RepoKey, until time.Time) string {
+	return checkLogPath(dir, "production_check", repo, until)
 }
 
 // productionBrief composes span C's brief: the span, the build that served
@@ -526,7 +525,7 @@ func (o *orchestrator) productionBrief(ctx context.Context, q checkedQueue, c ws
 	if err != nil {
 		return "", err
 	}
-	path := ProductionSitePath(LogsDir(o.deps.StateDir), c.Until)
+	path := ProductionSitePath(LogsDir(o.deps.StateDir), q.key, c.Until)
 	if err := writeLog(path, RenderProductionSites(sites, c)); err != nil {
 		return "", fmt.Errorf("merge: write the production check's site file: %w", err)
 	}

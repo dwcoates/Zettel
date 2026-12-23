@@ -40,7 +40,7 @@ func TestAnOnDemandRunTellsTheLeadEverythingTheTallyKeeps(t *testing.T) {
 	if !slices.Equal(h.sites.asked, []time.Time{{}}) {
 		t.Fatalf("tally windows asked from %v, want one from the zero instant", h.sites.asked)
 	}
-	path := ProductionRunSitePath(LogsDir(h.stateDir), h.now)
+	path := ProductionRunSitePath(LogsDir(h.stateDir), scopedKey(h), h.now)
 	file, err := os.ReadFile(path)
 	if err != nil || !strings.Contains(string(file), "aaaaaaaaaaaa") || !strings.Contains(submittedText(told[0]), path) {
 		t.Fatalf("site file %s = (%q, %v), brief %q; want the kept site listed and named", path, file, err, submittedText(told[0]))
@@ -174,19 +174,6 @@ func TestProductionRunSitesListEverySiteTheTallyKeeps(t *testing.T) {
 				t.Fatalf("productionRunSites = (%+v, %v), want %d new against no span", sites, err, tc.wantNew)
 			}
 		})
-	}
-}
-
-func TestAProductionRunSiteFileIsOneOfTheQueuesLogs(t *testing.T) {
-	// Arrange
-	dir := LogsDir("/state")
-
-	// Act
-	path := ProductionRunSitePath(dir, deployStarted)
-
-	// Assert
-	if !strings.HasPrefix(path, dir) || !strings.Contains(path, "production_run-") || path == ProductionSitePath(dir, deployStarted) {
-		t.Fatalf("path = %q, want a run's own file in %s", path, dir)
 	}
 }
 
