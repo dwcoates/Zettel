@@ -43,4 +43,8 @@
 (when (modulep! :ui popup)
   (setq zettel-workspace-sibling-popup-side-function #'+popup-display-buffer-stacked-side-window-fn))
 
+(when (modulep! :term vterm)
+  (setq zettel-workspace-terminal-toggle-function #'+vterm/toggle
+        zettel-workspace-terminal-toggle-keys "SPC o t"))
+
 ;;; adapter-ui.el ends here

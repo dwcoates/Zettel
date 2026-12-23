@@ -396,7 +396,7 @@ Each result is `(RELATIVE-FILE OWNER FORM)'."
      "zettel: tab-bar set to %s on this frame"
      "confirms the interactive tab-bar layout command")
     ("terminal.el" zettel-workspace-terminal-finished
-     "zettel: the command %s; SPC o t shows its output"
+     "zettel: the command %s; %s shows its output"
      "tells the user the shell code block they ran failed or was interrupted, since its terminal popup closes on exit")
     ("threads.el" zettel-workspace-threads--create "[zettel] Starting a thread…"
      "tells the user their new-thread question was sent")
