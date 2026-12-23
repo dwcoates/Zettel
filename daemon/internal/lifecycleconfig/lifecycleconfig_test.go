@@ -303,7 +303,7 @@ func TestRunsForPanicsOnAnUncheckedEntry(t *testing.T) {
 // repoRoot is the repository this package is checked out in: Zettel's own.
 func repoRoot(t *testing.T) string {
 	t.Helper()
-	root, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "..", ".."))
+	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}

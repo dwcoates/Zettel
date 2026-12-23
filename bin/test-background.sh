@@ -723,7 +723,7 @@ expect_violation "a vitest config that does not import the guard" "$d" "vitest.c
 
 # --- 3m. a hook that runs a suite without the prologue ---------------------------
 d="$TMP/s-hook"; make_fixture "$d"
-printf '#!/usr/bin/env bash\nmodules/app/zettel/bin/test-all.sh\n' >"$d/.githooks/pre-commit"
+printf '#!/usr/bin/env bash\nbin/test-all.sh\n' >"$d/.githooks/pre-commit"
 expect_violation "a git hook that runs a suite without the prologue" "$d" "pre-commit: runs a test suite without the background prologue"
 
 # --- 3n. the deploy path referencing the helper ----------------------------------

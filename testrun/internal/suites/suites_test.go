@@ -1433,9 +1433,9 @@ func TestTheRosterRunsTheRepositoryHarnesses(t *testing.T) {
 	// These three ran only by hand until 2026-10-06, so no full run covered
 	// the install script or the repository's workspace CLIs.
 	for _, tc := range []struct{ name, path string }{
-		{"install-harness", "/bin/test-zettel-install.sh"},
-		{"workspace-cli-harness", "/bin/test-zettel_workspace.sh"},
-		{"workspace-open-cli-harness", "/bin/test-zettel_workspace_open.sh"},
+		{"install-harness", "bin/test-zettel-install.sh"},
+		{"workspace-cli-harness", "bin/test-zettel_workspace.sh"},
+		{"workspace-open-cli-harness", "bin/test-zettel_workspace_open.sh"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act

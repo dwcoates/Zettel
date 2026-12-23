@@ -661,7 +661,7 @@ func TestRestartStoreRefusesWithoutTheSidecarPlist(t *testing.T) {
 	err := h.r.RestartStore(context.Background())
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), "install.sh") {
+	if err == nil || !strings.Contains(err.Error(), "zettel-install") {
 		t.Fatalf("RestartStore = %v, want the missing plist named with its remedy", err)
 	}
 	if calls := h.services.Calls(); len(calls) != 0 {

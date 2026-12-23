@@ -955,7 +955,7 @@ func TestAGitCancelledBeforeItsSpawnIsRecordedWithoutAPid(t *testing.T) {
 // reference-transaction hook reads them by name.
 func TestTheHookSpellsTheMarkers(t *testing.T) {
 	// Arrange.
-	hook, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "..", ".githooks", "reference-transaction"))
+	hook, err := os.ReadFile(filepath.Join("..", "..", "..", ".githooks", "reference-transaction"))
 	if err != nil {
 		t.Fatalf("reading the reference-transaction hook: %v", err)
 	}

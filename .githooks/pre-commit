@@ -28,11 +28,6 @@
 # managed (so it can be refreshed or removed without touching foreign
 # pre-commit hooks).  Don't edit the marker.
 # ZETTEL_MANAGED_HOOK: zettel-precommit
-# Legacy marker kept alongside the current one during the
-# claude-repl -> Zettel transition: the installed hook is SHARED
-# across worktrees via core.hooksPath, so a pre-rename install.sh (on a
-# sibling worktree) must still recognize this copy as managed.
-# CLAUDE_REPL_MANAGED_HOOK: claude-repl-precommit
 set -euo pipefail
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
@@ -152,7 +147,7 @@ fi
 # Gate every authored runtime and its local verification infrastructure.
 STAGED_FILES="$(git diff --cached --name-only)"
 if ! printf '%s\n' "$STAGED_FILES" | grep -qE \
-  '^(modules/app/zettel/(.*\.(el|go|ts|tsx|proto)|(.*/)?(go\.(mod|sum)|package(-lock)?\.json|tsconfig[^/]*\.json|Makefile)|bin/(test-[^/]+|report-logging-density)\.sh)|\.githooks/(pre-commit|test-pre-commit\.sh))$'; then
+  '^(.*\.(el|go|ts|tsx|proto)|(.*/)?(go\.(mod|sum)|package(-lock)?\.json|tsconfig[^/]*\.json|Makefile)|bin/(test-[^/]+|report-logging-density)\.sh|\.githooks/(pre-commit|test-pre-commit\.sh))$'; then
   exit 0
 fi
 

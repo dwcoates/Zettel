@@ -41,7 +41,7 @@ func TestSelectSuitesNarrowsByBlastRadius(t *testing.T) {
 		{
 			name:  "an ordinary bin script selects the script harnesses",
 			paths: []string{"bin/build-frontend.sh"},
-			want:  append(append([]string(nil), scriptHarnessSuites...), "repo-scans"),
+			want:  append(append([]string(nil), scriptHarnessSuites...), "testrun", "shellcheck", "repo-scans"),
 		},
 		{
 			name:  "module-root elisp selects ert",
@@ -134,8 +134,8 @@ func TestSelectSuitesNarrowsByBlastRadius(t *testing.T) {
 			want:  []string{"daemon", "e2e-kit", "e2e", "repo-scans"},
 		},
 		{
-			name:  "the owner's configuration beside a daemon change adds nothing to the daemon's selection",
-			paths: []string{"config.el", "daemon/main.go"},
+			name:  "the license beside a daemon change adds nothing to the daemon's selection",
+			paths: []string{"LICENSE", "daemon/main.go"},
 			want:  []string{"daemon", "e2e-kit", "e2e", "repo-scans"},
 		},
 		{
@@ -202,11 +202,6 @@ func TestSelectSuitesNarrowsByBlastRadius(t *testing.T) {
 			name:  "the workspace command's test selects its harness, the background scan and testrun",
 			paths: []string{"bin/test-zettel_workspace.sh"},
 			want:  []string{"workspace-cli-harness", "background-harness", "testrun", "shellcheck"},
-		},
-		{
-			name:  "another repository bin script selects the background scan and testrun",
-			paths: []string{"bin/new-tool"},
-			want:  []string{"background-harness", "testrun", "shellcheck"},
 		},
 	}
 	for _, tc := range tests {

@@ -85,14 +85,14 @@ EOF
   # The unified runner exists in the fixture ON PURPOSE: its absence would
   # make "the suite did not run" trivially true.  Every assertion below is
   # therefore about the hook CHOOSING not to run a runner that is right there.
-  mkdir -p "$repo/modules/app/$module/bin"
-  touch "$repo/modules/app/$module/test-$module.el"
-  cat >"$repo/modules/app/$module/bin/test-all.sh" <<'EOF'
+  mkdir -p "$repo/bin"
+  touch "$repo/test-$module.el"
+  cat >"$repo/bin/test-all.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'unified\n' >"${HOOK_TEST_RUN_LOG:?HOOK_TEST_RUN_LOG is required}"
 exit "${HOOK_TEST_RUN_EXIT:-0}"
 EOF
-  chmod +x "$repo/modules/app/$module/bin/test-all.sh"
+  chmod +x "$repo/bin/test-all.sh"
 
   install_checked_in_hook "$repo" pre-commit
   printf '%s\n' "$repo"

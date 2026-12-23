@@ -1,5 +1,22 @@
 *.elc
+.DS_Store
+node_modules
 # A package's node_modules repair lock (bin/lib-node-store.sh node_store_lock):
 # install state like node_modules itself, left behind when its holder is
 # killed until the next install breaks it.
 .node_modules.lock/
+# The socket holder's binary, which a hand-run `go build` leaves in its module.
+/agent-shim/sockethold/sockethold
+skills/**/.last-update.json
+
+# Editor state.
+.projectile
+.zettel-workspace-history
+.zettel-workspace-state
+.workspace-snapshot.el
+
+# Chat threads and agent transcripts are never version controlled (metaprompt
+# "Never version control personal or private data").
+*.transcript.md
+docs/session-instructions/
+*-session-prompts.txt

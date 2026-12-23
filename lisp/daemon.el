@@ -136,7 +136,7 @@
                                              buffer-file-name
                                              default-directory))))
     (file-name-as-directory (expand-file-name ".." module-dir)))
-  "Absolute path to the `modules/app/zettel/' directory.
+  "Absolute path to the repository's root directory.
 This file lives in `lisp/', one level below that root, hence the `..'.")
 
 (defconst zettel-workspace--frontend-webapp-dir

@@ -478,7 +478,7 @@ nothing here can hang past it."
    (expand-file-name ".." (file-name-directory (or load-file-name
                                                    buffer-file-name
                                                    default-directory))))
-  "Absolute path to the `modules/app/zettel/' directory.
+  "Absolute path to the repository's root directory.
 Captured AT LOAD TIME, the way daemon.el captures its own root: inside an
 ERT body `load-file-name' is already nil, so deriving it there would ask
 the test to know the path the module derives for itself.")

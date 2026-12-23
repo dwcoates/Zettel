@@ -46,7 +46,7 @@ func TestBaselineUnitWaitsForEveryChunkAndReport(t *testing.T) {
 				t.Fatalf("baselineUnit = %+v, %t, %v", u, ok, err)
 			}
 			sp := u.Atomic[0]
-			wantArgv := append([]string{"/testrun", "coverage-baseline", "-module", "/r/m", "-work", "/w", "-commit", "abc123", "-out", "/logs/run-1/coverage-baseline.json"}, tt.selection...)
+			wantArgv := append([]string{"/testrun", "coverage-baseline", "-module", "/r", "-work", "/w", "-commit", "abc123", "-out", "/logs/run-1/coverage-baseline.json"}, tt.selection...)
 			if sp.ID != BaselineUnitID || !reflect.DeepEqual(sp.Argv, wantArgv) {
 				t.Fatalf("spec %s %v, want %v", sp.ID, sp.Argv, wantArgv)
 			}

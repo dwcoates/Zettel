@@ -1009,10 +1009,10 @@ has no pid and no group."
 (defconst zettel-workspace-test--module-root
   (file-name-as-directory
    (expand-file-name ".." (file-name-directory (or load-file-name buffer-file-name))))
-  "Absolute path of the `modules/app/zettel/' root.
+  "Absolute path of the repository's root directory.
 One level above `zettel-workspace-test--module-dir': the elisp lives in
 `lisp/', while `proto/', `prompts/', `webapp/', `bin/' and friends sit at
-the module root.")
+the root.")
 
 (defun zettel-workspace-test--code-match-lines (file regexp)
   "Return the lines of FILE where REGEXP matches in code, in file order.

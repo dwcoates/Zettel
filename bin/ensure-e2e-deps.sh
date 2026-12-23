@@ -22,7 +22,7 @@ set -euo pipefail
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$THIS_DIR/.." && pwd)"
 
-# The npm packages the e2e suite consumes, relative to modules/app/zettel.
+# The npm packages the e2e suite consumes, relative to the repository.
 E2E_NPM_PACKAGES=(
     agent-shim/claude/shim
     webapp
