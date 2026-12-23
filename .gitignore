@@ -10,6 +10,8 @@ node_modules
 skills/**/.last-update.json
 
 # Editor state.
+.claude/emacs/
+.claude-code-emacs-mcp.log
 .projectile
 .zettel-workspace-history
 .zettel-workspace-state

@@ -66,7 +66,7 @@ func (f *fakeLister) HarnessGroups(_ suites.Layout, s roster.Suite) ([]string, e
 func pruneTree(t *testing.T) suites.Layout {
 	t.Helper()
 	repo := t.TempDir()
-	module := filepath.Join(repo, "modules", "app", "zettel")
+	module := repo
 	files := map[string]string{
 		"daemon/internal/merge/merge_test.go": "package merge\n",
 		"daemon/internal/empty/empty.go":      "package empty\n",

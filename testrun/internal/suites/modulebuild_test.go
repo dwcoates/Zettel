@@ -323,11 +323,11 @@ func TestWidePinnedEnvPinsTheCoresItsSlotsGive(t *testing.T) {
 // per pass (its ordinary pass, and its tagged integration pass), and no unit
 // builds one package's binary alone.
 func TestEveryRosterGoSuitePlansOneBuildPerPass(t *testing.T) {
-	module, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	repo, err := filepath.Abs(filepath.Join("..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := Layout{Repo: filepath.Join(module, "..", "..", ".."), Work: t.TempDir(), Self: "/testrun"}
+	l := Layout{Repo: repo, Work: t.TempDir(), Self: "/testrun"}
 	for _, s := range roster.Suites {
 		if s.Kind != roster.GoModule && s.Kind != roster.E2E {
 			continue

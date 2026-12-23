@@ -448,6 +448,40 @@ func TestAnIgnoredPathMovesNoTreesKey(t *testing.T) {
 	}
 }
 
+func TestGitsOwnFilesMoveNoKeyOfTheWholeCheckout(t *testing.T) {
+	tests := []struct {
+		name string
+		at   string
+	}{
+		{name: "a main checkout's directory", at: ".git/index.lock"},
+		{name: "a linked worktree's pointer file", at: ".git"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			root := writeTree(t, map[string]string{"a.go": "package a"})
+			set := NewInputSet()
+			if err := set.AddTree("."); err != nil {
+				t.Fatal(err)
+			}
+			env := KeyEnv{Ignored: parseIgnored("")}
+			before, err := ComputeKeyCached(root, set, Facts{}, env)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			write(t, root, tt.at, "written while the run plans")
+			after, err := ComputeKeyCached(root, set, Facts{}, env)
+
+			// Assert
+			if err != nil || after.Digest != before.Digest {
+				t.Fatalf("keys %s %s (%v), want git's own files to move nothing", before.Short(), after.Short(), err)
+			}
+		})
+	}
+}
+
 func TestATrackedFileBesideAnIgnoredOneStillMovesTheKey(t *testing.T) {
 	// Arrange
 	root := writeTree(t, map[string]string{"prompts/p.md": "brief", "prompts/session/emacs.log": "one session"})
@@ -471,12 +505,12 @@ func TestATrackedFileBesideAnIgnoredOneStillMovesTheKey(t *testing.T) {
 	}
 }
 
-func TestParseIgnoredReadsEveryNULSeparatedPath(t *testing.T) {
+func TestParseIgnoredReadsEveryNULSeparatedPathBesideGitsOwnDirectory(t *testing.T) {
 	// Act
 	got := parseIgnored(".claude/emacs/\x00webapp/dist/\x00daemon/cmd/zettel/zettel\x00")
 
 	// Assert
-	want := Ignored{".claude/emacs/", "webapp/dist/", "daemon/cmd/zettel/zettel"}
+	want := Ignored{".git/", ".claude/emacs/", "webapp/dist/", "daemon/cmd/zettel/zettel"}
 	if len(got) != len(want) {
 		t.Fatalf("parseIgnored = %v, want %v", got, want)
 	}

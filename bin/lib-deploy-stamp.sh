@@ -212,7 +212,7 @@ service_needs_bounce() {
 # deploy_stamp_rel_root REPO_ROOT MODULE_ROOT — where the module sits inside the
 # checkout, as a repo-relative prefix ("" when the module IS the top level).
 #
-# Derived rather than hardcoded as "modules/app/zettel": the layout is the
+# Derived rather than assumed to be "": the layout is the
 # repo's to change, and a stale hardcoded prefix would make every pathspec
 # silently match nothing — which reads as "fully deployed".
 deploy_stamp_rel_root() {

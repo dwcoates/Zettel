@@ -501,7 +501,7 @@ Clicking a link to a file (not a web address) in a prompt or response bubble ope
 - **The daemon decides which file a link means, trying these in order.**
   - An absolute path opens as written.
   - A path with a directory part opens relative to the workspace's worktree.
-  - A bare file name opens from `modules/app/zettel/` in the worktree, then from the worktree's git root.
+  - A bare file name opens from the workspace's worktree, then from its git root.
   - A `:<line>` suffix (`core.el:42`) lands on that line.
 - **A link that leaves the worktree is refused.**
 - **A bare name whose ending is also a web domain** (`.org`, `.md`, `.sh`, `.py`, `.rs`) is tried as a file first, and opens as a web address when no file matches, with nothing reported.

@@ -151,8 +151,8 @@ REPO_HEAD="$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null)" || {
     exit 1
 }
 
-# Where the module sits inside the checkout, derived rather than hardcoded as
-# "modules/app/zettel": the layout is the repo's to change, and a stale
+# Where the module sits inside the checkout, derived rather than
+# assumed to be its top: the layout is the repo's to change, and a stale
 # hardcoded prefix would make every pathspec silently match nothing — which
 # reads as "fully deployed".
 REL_ROOT="$(deploy_stamp_rel_root "$REPO_ROOT" "$ROOT")"

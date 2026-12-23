@@ -139,7 +139,7 @@ describe("sourceReads", () => {
   it.each([
     {
       name: "a read of a vocabulary file",
-      text: 'const vocab = JSON.parse(readFileSync(new URL("../../../proto/vocab/render-colors.json", import.meta.url), "utf8"));',
+      text: 'const vocab = JSON.parse(readFileSync(new URL("../../proto/vocab/render-colors.json", import.meta.url), "utf8"));',
     },
     {
       name: "a read of a glyph picture",

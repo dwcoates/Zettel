@@ -273,7 +273,7 @@ PROTO_HELPERS_DIR="$ROOT/proto/helpers/go"
 
 # Where ROOT sits inside its checkout, so the same relative paths can be
 # applied to OTHER worktrees when building the gc protection set. Derived
-# rather than hardcoded as "modules/app/zettel": the layout is the repo's
+# rather than assumed to be its top: the layout is the repo's
 # to change, and a stale hardcoded path would silently protect nothing.
 if command -v git >/dev/null 2>&1 &&
        WORKTREE_ROOT="$(git -C "$ROOT" rev-parse --show-toplevel 2>/dev/null)"; then

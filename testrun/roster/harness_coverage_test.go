@@ -33,7 +33,7 @@ func harnessScripts(t *testing.T, module, repo string) []string {
 		}
 		for _, m := range matches {
 			rel, _ := filepath.Rel(repo, m)
-			found = append(found, "/"+rel)
+			found = append(found, rel)
 		}
 	}
 	claude, err := claudeHarnesses(repo)
@@ -44,7 +44,7 @@ func harnessScripts(t *testing.T, module, repo string) []string {
 }
 
 // claudeHarnesses answers every test-named shell script under repo/.claude,
-// "/"-prefixed and repository-relative.
+// repository-relative.
 //
 // IT NEVER DESCENDS INTO ANOTHER CHECKOUT. Claude Code keeps whole copies of
 // the repository under .claude/worktrees for its agent sessions, and a walk
@@ -70,7 +70,7 @@ func claudeHarnesses(repo string) ([]string, error) {
 		}
 		if strings.HasPrefix(d.Name(), "test") && strings.HasSuffix(d.Name(), ".sh") {
 			rel, _ := filepath.Rel(repo, path)
-			found = append(found, "/"+rel)
+			found = append(found, rel)
 		}
 		return nil
 	})
@@ -126,10 +126,10 @@ func TestClaudeHarnessesNeverEntersANestedCheckout(t *testing.T) {
 		files []string
 		want  []string
 	}{
-		{name: "a harness of this repository is found", files: []string{".claude/skills/q/test-run.sh"}, want: []string{"/.claude/skills/q/test-run.sh"}},
+		{name: "a harness of this repository is found", files: []string{".claude/skills/q/test-run.sh"}, want: []string{".claude/skills/q/test-run.sh"}},
 		{name: "a copy under .claude/worktrees is skipped", files: []string{".claude/worktrees/agent-1/bin/test-zettel-install.sh"}, want: nil},
 		{name: "a directory with its own .git is skipped", files: []string{".claude/vendor/other/.git", ".claude/vendor/other/test-x.sh"}, want: nil},
-		{name: "a script not named test is ignored", files: []string{"bin/zettel-install"}, want: nil},
+		{name: "a script not named test is ignored", files: []string{".claude/skills/q/run.sh"}, want: nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

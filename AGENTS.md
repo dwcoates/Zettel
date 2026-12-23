@@ -2343,7 +2343,7 @@ Zettel runs on a Linux desktop through freedesktop standards, never one distribu
   - persistent wifi (`daemon/internal/persistentwifi/linuxhost.go`): the logind inhibitor that keeps a closed lid awake, nmcli's joins, leaves and scans, the power-saver profile, DPMS display sleep, and the lid heard from the kernel's lid switch;
   - the application freezer's Linux naming (an application is its executable);
   - links opening in `google-chrome`'s routed profile.
-- **Trying a change on Linux** is `bin/linux-vm.sh`: `create` makes the Lima VM once, and `smoke [REV]` starts it, pushes the commit into the VM's `~/.config/doom` over Lima's ssh, runs the installer there, and stops the VM.
+- **Trying a change on Linux** is `bin/linux-vm.sh`: `create` makes the Lima VM once, and `smoke [REV]` starts it, pushes the commit into the VM's `~/Zettel` over Lima's ssh, runs the installer there, and stops the VM.
   - The VM shares no host folder (owner ruling, 2026-11-15): a mount of the worktree held ~49,500 of the host's open files and filled its file table. `create` makes it with no mounts, and `smoke` refuses one that has any.
   - The VM runs only while a smoke does, and a smoke stops it however it ends.
 - **The design is meant to be right, and the details may not be.** A Linux user whose machine answers differently (another tool's output, a polkit rule, a Wayland-only session) fixes the Linux implementation, and keeps the macOS one untouched.
@@ -2474,23 +2474,23 @@ is refused, never created. It shares its display with `zettel-workspace-popup-sh
 
 Every file or directory an agent names in a prompt, a response, a plan, a
 report or a commit message is written as its full path on disk, starting at
-the home directory: `~/.config/doom/webapp/src/footer/footer.ts`,
-with an optional `:<line>` suffix (`~/.config/doom/daemon/internal/workspace/links.go:193`).
+the home directory: `~/workspace/Zettel/webapp/src/footer/footer.ts`,
+with an optional `:<line>` suffix (`~/workspace/Zettel/daemon/internal/workspace/links.go:193`).
 This holds for an agent's visible reasoning as much as for its answer, because
 the feed renders both and both are clicked. Files TRACKED in the repository
 (this file, code comments, design docs) keep naming paths relative to the
-Zettel module, as they do throughout: a checkout can live anywhere, and
+repository's root, as they do throughout: a checkout can live anywhere, and
 those paths are read in the source, not clicked in a bubble.
 
 - **Name the copy in your own worktree.** A workspace on a feature branch
-  lives in its own worktree (`~/.config/doom-worktrees/<name>/...`), and the
-  same file under `~/.config/doom/...` is master's copy. A link that resolves
+  lives in its own worktree (`~/workspace/Zettel-worktrees/<name>/...`), and the
+  same file under `~/workspace/Zettel/...` is master's copy. A link that resolves
   outside the clicking workspace's worktree still opens, but it opens THAT
   file, so a master path opens master's copy rather than the one the
   reader's workspace holds.
 - **Never** a bare file name (`footer.ts`), a path relative to your working
   directory (`daemon/internal/workspace/links.go` while in
-  `~/.config/doom`), a path relative to the repository
+  `~/workspace/Zettel`), a path relative to the repository
   root, or an absolute path through a user's home (`/Users/<name>/...`).
 
 Why:
@@ -4363,11 +4363,11 @@ Two exceptions are grandfathered inside `core.el` itself: `zettel-workspace--ws-
 
 **Render-state unification:** every renderer (tab-bar composed-state via `--ws-display-state`/`--ws-bracket-state`, project picker emoji) MUST call `zettel-workspace--ws-render-status` to determine what state to display. Never re-derive status from `:claude-state` / `:repl-state` / `:merging` / `:merge-completed` in a renderer — that's what the unification eliminated. New visual states added to the system go in `--ws-render-status`'s `cond` (with a documented precedence comment) and in `zettel-workspace-ws-state-icons`; renderers automatically pick them up.
 
-Per-diff audit (mandatory on every diff touching `modules/app/zettel/`): grep the diff for `(gethash` / `(puthash` / `(maphash` against `zettel-workspace--workspaces` in any file other than `workspace.el`. If you find one, extract a wrapper into `workspace.el` first; only then write the calling logic.
+Per-diff audit (mandatory on every diff): grep the diff for `(gethash` / `(puthash` / `(maphash` against `zettel-workspace--workspaces` in any file other than `workspace.el`. If you find one, extract a wrapper into `workspace.el` first; only then write the calling logic.
 
 ## NEVER manipulate third-party internals from a high-level layer
 
-**ABSOLUTE RULE: a high-level layer in `modules/app/zettel/` must never touch a third-party dependency's internals directly. Every third-party API call must go through a dedicated wrapper module that owns the integration boundary.** "Third-party" here means anything outside `modules/app/zettel/` itself — external Emacs packages, Doom helpers, language-tool integrations, shell programs, etc.
+**ABSOLUTE RULE: a high-level layer in this repository must never touch a third-party dependency's internals directly. Every third-party API call must go through a dedicated wrapper module that owns the integration boundary.** "Third-party" here means anything outside this repository itself — external Emacs packages, Doom helpers, language-tool integrations, shell programs, etc.
 
 The shape is always the same, regardless of which dependency is in play:
 
@@ -4469,7 +4469,7 @@ When in doubt: fail loudly. When a precondition fails: abort entirely. When temp
 
 ## Testing
 
-After any changes to `modules/app/zettel/`, run the single full local
+After any change, run the single full local
 verification entry point:
 
 ```bash
@@ -4639,7 +4639,7 @@ This corollary is the policy reason `test-install.el` no longer ships its `bash 
 
 This is deliberate. A backstop would create moral hazard: the agent learns to rely on it ("the lint will catch me") and the primary obligation erodes. The system instead trusts the agent to do its job correctly, and the cost of a miss is borne immediately by the resulting silent state pollution — which is exactly the failure class that motivated this policy in the first place.
 
-**Required agent workflow on every diff that touches `modules/app/zettel/`:**
+**Required agent workflow on every diff:**
 
 1. **Audit step (mandatory, explicit).** Before staging the commit, search the diff for every occurrence of `call-process`, `start-process`, `make-process`, `shell-command`, `shell-command-to-string`, `async-shell-command`, `process-file` — in production files (NOT test files; NOT the wrapper-definition file core.el).
 

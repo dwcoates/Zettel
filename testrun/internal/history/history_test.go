@@ -322,6 +322,7 @@ func TestDefaultPathIsTheModulesHostCache(t *testing.T) {
 func TestDefaultPathWithoutAHomeFails(t *testing.T) {
 	// Arrange
 	t.Setenv("ZETTEL_TEST_HISTORY", "")
+	t.Setenv("ZETTEL_HOME", "")
 	t.Setenv("HOME", "")
 
 	// Act

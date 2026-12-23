@@ -507,7 +507,7 @@ type harness struct {
 func newHarness(t *testing.T, exits map[string]int, buildErr map[string]error) harness {
 	t.Helper()
 	root := t.TempDir()
-	module := filepath.Join(root, "modules", "app", "zettel")
+	module := root
 	if err := os.MkdirAll(module, 0o755); err != nil {
 		t.Fatal(err)
 	}

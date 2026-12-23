@@ -75,7 +75,7 @@ test_a_smoke_pushes_the_commit_installs_and_stops_the_vm() {
 test_a_vm_without_a_checkout_gets_an_empty_repository() {
   new_case
   EXTRA_ENV=STUB_NO_REPO=1 run smoke
-  if [ "$RC" -eq 0 ] && ran "git init -q .config/doom"; then
+  if [ "$RC" -eq 0 ] && ran "git init -q Zettel"; then
     pass "a VM with no checkout gets a repository to push into"
   else fail "git init" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
 }

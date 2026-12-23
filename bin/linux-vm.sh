@@ -31,7 +31,7 @@ VM="${ZETTEL_LINUX_VM:-zettel-linux}"
 LIMA_DIR="${LIMA_HOME:-$HOME/.lima}/$VM"
 # The VM's checkout sits where a Linux user's would, so the installer runs from
 # a main checkout, the one place it installs services from.
-VM_REPO=.config/doom
+VM_REPO=Zettel
 VM_MODULE="$VM_REPO"
 
 # Bounds, each two to three times the healthy time of what it bounds, measured

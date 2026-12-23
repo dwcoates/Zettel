@@ -1,9 +1,9 @@
 # Design: watcher-bubble expansion (live background-task progress in a response bubble)
 
 Status: **proposal — nothing implemented.**
-Scope: `modules/app/zettel/` (`webapp/`, `daemon/`).
+Scope: this repository (`webapp/`, `daemon/`).
 
-All `path:line` anchors are relative to `modules/app/zettel/`.
+All `path:line` anchors are relative to the repository's root.
 
 > **Citation note.** This document cites `shared/protocol.md`, the
 > pre-cutover NDJSON prose spec, which has since been **deleted**, along

@@ -206,9 +206,9 @@ func TestAKeyWithNoBindingsHashesGeneratedCodeByItsBytes(t *testing.T) {
 }
 
 func TestExecBindingsIndexesTheProtoSources(t *testing.T) {
-	// Arrange: one .proto under MODULE/proto/src.
-	repo := writeTree(t, map[string]string{"m/proto/src/x/v1/x.proto": "syntax = \"proto3\";\npackage x.v1;\nmessage Outer { string id = 1; }\n"})
-	if _, err := os.Stat(filepath.Join(repo, "m/proto/src/x/v1/x.proto")); err != nil {
+	// Arrange: one .proto under proto/src.
+	repo := writeTree(t, map[string]string{"proto/src/x/v1/x.proto": "syntax = \"proto3\";\npackage x.v1;\nmessage Outer { string id = 1; }\n"})
+	if _, err := os.Stat(filepath.Join(repo, "proto/src/x/v1/x.proto")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -219,7 +219,7 @@ func TestExecBindingsIndexesTheProtoSources(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExecBindings: %v", err)
 	}
-	if !b.Bound("m/proto/gen/go/x/v1/x.pb.go") || b.Bound("m/proto/src/x/v1/x.proto") {
+	if !b.Bound("proto/gen/go/x/v1/x.pb.go") || b.Bound("proto/src/x/v1/x.proto") {
 		t.Fatalf("roots %v, want m/proto/gen/ bound and the sources not", b.Roots)
 	}
 	if got := reached(b, "xv1.Outer"); !got["x.v1.Outer"] {

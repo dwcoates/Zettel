@@ -115,9 +115,16 @@ func ExecIgnored(repo string) (Ignored, error) {
 	return parseIgnored(string(out)), nil
 }
 
-// parseIgnored reads `ls-files -z --directory`'s NUL-separated answer.
+// gitDir is git's own directory in a main checkout, and its pointer file in a
+// linked worktree. Git never lists it as ignored, and it is no more an input
+// than what git ignores: its files come and go while a run plans
+// (index.lock, 2026-12-23).
+const gitDir = ".git/"
+
+// parseIgnored reads `ls-files -z --directory`'s NUL-separated answer, beside
+// git's own directory.
 func parseIgnored(out string) Ignored {
-	var ignored Ignored
+	ignored := Ignored{gitDir}
 	for _, p := range strings.Split(out, "\x00") {
 		if p != "" {
 			ignored = append(ignored, p)

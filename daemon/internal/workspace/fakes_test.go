@@ -4990,11 +4990,11 @@ func (p fixturePolicy) Text(_ string, name string) (string, error) {
 	return brief.Body, nil
 }
 
-// ownRepository makes dir the repository the daemon's own checkout lives in,
+// ownRepository makes dir the repository the daemon was deployed from,
 // so its one-shot policy is the daemon's corpus rather than its own tree.
 func (f *fixture) ownRepository(t *testing.T, dir string) {
 	t.Helper()
-	f.mutable(t).deps.CheckoutRoot = filepath.Join(dir, "modules", "app", "zettel")
+	f.mutable(t).deps.CheckoutRoot = dir
 }
 
 // mutable exposes the concrete verbs so a test can rearrange a collaborator

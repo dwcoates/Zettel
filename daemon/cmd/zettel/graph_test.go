@@ -932,7 +932,7 @@ func TestDeployConfigFiles(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			repo := t.TempDir()
-			root := filepath.Join(repo, "modules", "app", "zettel")
+			root := repo
 			p := paths{Checkout: root, LifecycleSnapshot: filepath.Join(root, "daemon", "bin", "lifecycle.yaml")}
 			if tt.snapshot {
 				if err := os.MkdirAll(filepath.Dir(p.LifecycleSnapshot), 0o755); err != nil {

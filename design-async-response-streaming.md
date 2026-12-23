@@ -3,7 +3,7 @@
 Status: **IMPLEMENTED.** The seam, the three renderers, and the fixes below
 all shipped. This document is kept as the record of WHY, and of what was
 deliberately left out (§1.4, §2.5).
-Scope: `modules/app/zettel/` (`agent-shim/claude/shim/`, `daemon/`,
+Scope: this repository (`agent-shim/claude/shim/`, `daemon/`,
 `webapp/`).
 
 > **Citation note.** This document cites `shared/protocol.md`, the
@@ -37,7 +37,7 @@ prose coupling stops at that one line.
 The types the analogy genuinely fails for are `Skill`, `auth_status`, and
 `compact_boundary` — see §1.4.
 
-All `path:line` anchors are relative to `modules/app/zettel/` unless absolute.
+All `path:line` anchors are relative to the repository's root unless absolute.
 
 Grounding for the SDK surface: `@anthropic-ai/claude-agent-sdk@0.1.77`, read from the
 resolved install at
