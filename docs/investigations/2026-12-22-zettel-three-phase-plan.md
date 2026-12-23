@@ -166,11 +166,11 @@ stops every service under its old name and starts it under the new one.
 
 ### Install
 
-- `bin/zettel-install` does everything deterministic and never asks a
-  question. `--check` reports one status per requirement: `ok`, `installed`,
+- `bin/zettel-install` (`.claude/install.sh` until phase 3 moves it) does
+  everything deterministic and never asks a question. `--check` reports one status per requirement: `ok`, `installed`,
   `needs-user`, or `failed` with its cause.
 - The `/zettel-install` skill handles what needs a person or judgment, and a
-  test asserts every `needs-user` id has a section in the skill.
+  test asserts every value the user supplies has a row in the guide's Setup table.
 
 ### What ships
 
@@ -182,13 +182,15 @@ stops every service under its old name and starts it under the new one.
 - A public-content scan fails on a personal path, a real Slack host, a work
   name, or an email address that is not a fixture's.
 - The metaprompt is split: the product's harness stays tracked, and the
-  owner's personal rules move to untracked user config that the product loads.
+  owner's personal rules move to `config/metaprompt.md` in Zettel's home.
 - The repository gets the MIT license (owner ruling, 2026-12-22).
 
 ### Built here for phase 3
 
-- The `workspace move -repository` verb, with tests.
-- A test that a Claude session directory moved to a new folder key resumes.
+- Nothing. The workspaces move while every service is stopped for the switch,
+  so the move is a tested one-time migration of phase 3, not a verb: a running
+  daemon would hold the old directory in memory, and a stopped one holds
+  nothing (2026-12-23).
 
 ### Layout
 

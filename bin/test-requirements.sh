@@ -197,6 +197,19 @@ test_every_system_with_a_manifest_is_included() {
   if [ -z "$missing" ]; then pass "every system manifest is included by the root"; else fail "manifests the root does not include:$missing"; fi
 }
 
+# A value only the user can supply is told to them with the guide's Setup table
+# as its fix, so every such value has a row there.
+test_every_value_the_user_supplies_has_a_guide_row() {
+  local missing="" names name
+  names="$(find "$MODULE" -name requirements.json -not -path '*/node_modules/*' -not -path '*/testdata/*' -print0 \
+    | xargs -0 jq -r '.requirements[]? | select(.kind | IN("env", "freeze_apps", "hotspot_low_data")) | .name' | sort -u)"
+  [ -n "$names" ] || { fail "no manifest names a value the user supplies: the kinds this test reads moved"; return; }
+  while IFS= read -r name; do
+    grep -q "^| \`$name\` |" "$MODULE/docs/USER-GUIDE.md" || missing="$missing $name"
+  done <<<"$names"
+  if [ -z "$missing" ]; then pass "every value the user supplies has a row in the guide's Setup table"; else fail "values with no Setup row in the user guide:$missing"; fi
+}
+
 # Every hook checked in under .githooks is installed by a git_hook entry, so a
 # machine whose hooks directory holds copies (no core.hooksPath) has them all.
 test_every_checked_in_hook_has_a_git_hook_entry() {
