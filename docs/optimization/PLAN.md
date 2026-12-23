@@ -126,6 +126,21 @@ code faster.
 - No lead is given a team count. Fifteen teams for production performance was
   the owner's rough picture of the scale, not a requirement.
 
+- Area leads and team leads never close themselves. This overrides the standing
+  rule that a workspace finishes itself once its work is done.
+  - A lead that has met its own goals reports its results, what it thinks could
+    still be done, and what it would try next. Then it stays open and idle, with
+    its context kept, because the owner will often want to push further.
+  - No lead is created as a one-shot, and none runs `zettel workspace finished`
+    on itself. A lead lands its own changes, if it has any, through a landing
+    child, which leaves it open.
+  - Only the owner decides that a lead is closed. This workspace never closes one
+    either, and the hourly check does not count a lead idle after reporting as
+    stuck.
+  - One-shot implementers are not leads. They still close when they land.
+  - This rule goes into the prompt of every lead, and leads pass it to the team
+    leads they create.
+
 ### Implementation
 
 - Each lead starts by writing a measured, ranked list of what it will tackle. The
