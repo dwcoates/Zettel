@@ -112,7 +112,7 @@ verb returns. Read its record
 component the deploy has not yet put into service.
 
 The elisp reload is pushed to the Emacs that reported older elisp and is
-loaded there (the whole module set in `config.el` order, then the heartbeat
+loaded there (the whole module set in `lisp/loader.el`'s order, then the heartbeat
 assertion). Verify a new symbol is actually bound
 (`"/Applications/Zettel Emacs.app/Contents/MacOS/bin/emacsclient" -e '(bound-and-true-p <new-var>)'`)
 before believing any result.

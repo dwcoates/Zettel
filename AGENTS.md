@@ -374,7 +374,7 @@ unit".
   with its config's and the config's setup files' (`tsimports.go`), and the
   package's manifests, and an integration file's also the graphs of what its
   integration build compiles the bundle it spawns from (the roster's
-  `IntegrationEntries`), since its own imports never reach that code; an ERT file, the helpers and the modules `config.el`
+  `IntegrationEntries`), since its own imports never reach that code; an ERT file, the helpers and the modules `lisp/loader.el`
   loads, and what the file loads (`ertloads.go`); a script suite's script.
   Every unit adds the runner's own code, but for `testrun/roster`, and what
   its suite's `Reuse` declares (`Inputs` for every unit, `Units["<unit>"]`
@@ -1962,7 +1962,7 @@ How the daemon puts each component into service:
      place of the other (daemon/AGENTS.md, "A coalesced bounce runs every
      kind it was asked");
    - a stale Emacs is pushed `reload_elisp` (the whole module set in
-     `config.el` load order, then the heartbeat and timer re-arm check). A
+     `lisp/loader.el`'s order, then the heartbeat and timer re-arm check). A
      deploy that moves the daemon pushes none: its successor decides each
      Emacs `WatchDaemon` stream AS IT CONNECTS
      (`deploy.Deployer.ElispVerdict`), and the stream's first frame is the

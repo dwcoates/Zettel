@@ -174,7 +174,7 @@ which every runtime stops by itself.
 - **Interaction**: launching Emacs.app to every workspace's session up and page painted.
 - **Budget**: seconds, but every workspace the user reaches for before it is loaded is a first-switch wait.
 - **Measured**: unknown; run the startup assessment (step 4).
-- **Code paths**: config.el load, the daemon boot and bring-up, each workspace's session and page.
+- **Code paths**: the load of `lisp/loader.el`, the daemon boot and bring-up, each workspace's session and page.
 - **Contributors**: unknown.
 - **Status / next step**: open; run the startup assessment with rollouts held.
 - **Flagged by**: the owner, 2026-10-12.
