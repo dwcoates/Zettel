@@ -126,6 +126,18 @@ test_a_warning_fails_the_gate_naming_its_file() {
   fi
 }
 
+test_the_init_directory_is_compiled_too() {
+  local module
+  module="$(fixture "clean.el=$CLEAN")"
+  mkdir "$module/emacs"; printf '%s\n' "$WARNS" >"$module/emacs/init.el"
+  run_gate "$module"
+  if [ "$RC" -eq 1 ] && grep -qF '=== emacs/init.el' <<<"$OUT"; then
+    pass "a source of emacs/ that warns fails the gate"
+  else
+    fail "a source of emacs/ that warns fails the gate" "rc=$RC" "$OUT"
+  fi
+}
+
 test_a_test_file_is_not_compiled() {
   local module
   module="$(fixture "clean.el=$CLEAN" "test-warns.el=$WARNS")"

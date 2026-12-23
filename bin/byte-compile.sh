@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Byte-compile every non-test elisp source in lisp/ and report warnings: the
+# Byte-compile every non-test elisp source in lisp/ and emacs/ and report warnings: the
 # `byte-compile` suite's gate. Exits 1 when any file warns or fails, so a new
 # warning fails the merge gate instead of landing.
 #
@@ -26,7 +26,8 @@ if ! command -v emacs >/dev/null 2>&1; then
 fi
 
 SOURCES=()
-for f in lisp/*.el; do
+for f in lisp/*.el emacs/*.el; do
+  [ -f "$f" ] || continue   # a pattern that matched nothing
   case "$f" in lisp/test-*) ;; *) SOURCES+=("$f") ;; esac
 done
 
