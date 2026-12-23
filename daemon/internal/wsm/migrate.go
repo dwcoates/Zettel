@@ -569,6 +569,9 @@ var migrations = []migration{
 	// hold, which the previous build reads and releases as ever
 	// (heldprompts.go).
 	{To: 265, Name: "cold_gate_holds_wait_on_the_session", Kind: MigrationAdditive, DDL: coldGateHoldsDDL},
+	// IT IS ADDITIVE: two columns with defaults the previous build never
+	// names (queuecontext.go).
+	{To: 266, Name: "queue_context_optimization", Kind: MigrationAdditive, DDL: queueContextDDL},
 }
 
 // coldGateHoldsDDL is the layout-265 rewrite (owner ruling, 2026-12-22): a

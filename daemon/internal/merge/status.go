@@ -24,6 +24,9 @@ type QueueStatus struct {
 	// owed, listed at the front as running its deploying step until the
 	// check ends (deployingstage.go); nil while none stands.
 	Deploying *QueueMember
+	// ContextOptimization is what the queue does to the context of a workspace
+	// entering it (queuecontext.go).
+	ContextOptimization wsm.QueueContextOptimization
 }
 
 // Status implements Orchestrator.
@@ -82,7 +85,12 @@ func (o *orchestrator) Status(ctx context.Context, scope *RepositoryScope) ([]Qu
 			o.deps.Log.Global().Error(op, "could not read a repository's landed merge still deploying", dlog.WithCause(dlog.Context{"repository": string(repository.ID)}, err))
 			return nil, fmt.Errorf("merge: reading the merge still deploying in %s: %w", repository.ID, err)
 		}
-		status := QueueStatus{Repository: repository, Queue: queue, OffQueue: off, DeployCheck: deployCheck}
+		optimization, err := o.deps.DB.QueueContextOptimizationOf(ctx, key)
+		if err != nil {
+			o.deps.Log.Global().Error(op, "could not read what a repository's queue does to the context of a workspace entering it", dlog.WithCause(dlog.Context{"repository": string(repository.ID)}, err))
+			return nil, fmt.Errorf("merge: reading the context optimization of %s: %w", repository.ID, err)
+		}
+		status := QueueStatus{Repository: repository, Queue: queue, OffQueue: off, DeployCheck: deployCheck, ContextOptimization: optimization}
 		if deploying != nil {
 			member := deployingMember(*deploying)
 			status.Deploying = &member

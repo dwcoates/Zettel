@@ -1535,6 +1535,15 @@ func validateUpdateMergeQueueRequest(req *zettelv1.UpdateMergeQueueRequest) *con
 			"an already-landed declaration says where the target carries the branch's work",
 			"a branch is declared already landed only by the agent of the workspace whose merge it is")
 	}
+	if context := req.GetContextOptimization(); context != nil {
+		if context.Repository == nil {
+			return invalid("context_optimization.repository", "a context optimization names the repository whose queue it is")
+		}
+		if context.Compaction == nil && context.ModelSwitch == nil {
+			return invalid("context_optimization", "the change sets the compaction, the model switch, or both")
+		}
+		return validateRepositoryRef("context_optimization.repository", context.GetRepository())
+	}
 	if release := req.GetReleaseEscalation(); release != nil {
 		if release.Repository == nil {
 			return invalid("release_escalation.repository", "a release names the repository whose queue the escalation holds")

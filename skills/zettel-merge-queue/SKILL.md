@@ -181,7 +181,22 @@ Either kind (a landing child's placement and version go on its own
   queue's `offQueue` lists the merges that left it without landing, with name,
   branch, kind and cause, and its `size` counts the queue now: `inQueue`
   (running, waiting and out of line together), `running`, `waiting`,
-  `outOfLine` and `offQueue`.
+  `outOfLine` and `offQueue`. Its `contextOptimization` says what the queue
+  does to a workspace entering it (`merge-queue context`, next).
+  - **A NEW QUEUE FEATURE OR SETTING UPDATES THIS REPORT IN THE SAME CHANGE**
+    (owner ruling, 2026-12-23): whatever changes how a queue treats its merges
+    is read here, so nobody has to guess it from the merges' behavior.
+- `merge-queue context on|off -repository here|DIR [-only compaction|model-switch]`
+  turns what ONE repository's queue does to the context of a workspace
+  entering it on or off, whole or one half alone. Both halves are on unless a
+  repository turned them off.
+  - `compaction` compacts the workspace's conversation before its merge goes in
+    line.
+  - `model-switch` runs its session on Sonnet while its merge is in the queue
+    and on Opus for a test repair, then returns it to its own model. Off, the
+    workspace keeps its own model throughout.
+  - A merge already in the queue keeps the model it entered on.
+  - Change it only when the user asks.
 - `merge-queue summary [-repository here|DIR|-all] [-window AGE]` prints the
   queue's state as plain text, for the owner to read on a phone while
   remote-controlling a workspace. It is the answer to "how is the queue",

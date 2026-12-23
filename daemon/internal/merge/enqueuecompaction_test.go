@@ -640,6 +640,7 @@ func failsOnceThenLands(h *harness) {
 	h.runner.runs = nil
 	h.gateFails("daemon")
 	h.gatePasses("daemon")
+	h.db.restoreModels[theWorkspace] = testSessionModel // its enqueue switched it
 }
 
 func TestATestRepairRunsOnOpusCompactedThereAndReturnsToSonnet(t *testing.T) {
@@ -775,6 +776,7 @@ func TestASwitchBackIsNotMadeAgainForASessionAlreadyOnSonnet(t *testing.T) {
 	h := newHarness(t)
 	ws := ids.WorkspaceID("ws-1")
 	h.db.sessions[ws] = wsm.Session{Workspace: ws, Model: EnqueueModel}
+	h.db.restoreModels[ws] = testSessionModel
 
 	// Act
 	h.o.backToEnqueueModel(context.Background(), ws)

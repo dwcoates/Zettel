@@ -78,6 +78,11 @@ message UpdateMergeQueueRequest {
     // declare it (UpdateMergeQueueError.no_repair_turn otherwise), and the
     // requester must be that workspace. (Added 2026-12-14.)
     UpdateMergeQueueAlreadyLanded already_landed = 20;
+    // Turn what ONE repository's queue does to the context of a workspace
+    // entering it on or off, whole or either half
+    // (MergeQueueStatus.context_optimization). Durable. A merge already in the
+    // queue keeps the model it entered on. (Added 2026-12-23.)
+    UpdateMergeQueueContextOptimization context_optimization = 21;
   }
   // WHO ASKED. REQUIRED: the user (the editor, the webapp) or a workspace's
   // agent (`zettel`'s command line). Every action on a queue is recorded
@@ -160,6 +165,15 @@ message UpdateMergeQueuePause {
   bool to_land = 3;
 }
 // The release of an escalation's hold.
+// At least one half is set; a half left unset stays as it stands.
+message UpdateMergeQueueContextOptimization {
+  // REQUIRED. The repository whose queue this is.
+  workspace.v1.RepositoryRef repository = 1;
+  // Whether the queue compacts a workspace entering it.
+  optional bool compaction = 2;
+  // Whether the queue switches the model of a workspace entering it.
+  optional bool model_switch = 3;
+}
 message UpdateMergeQueueReleaseEscalation {
   // REQUIRED. The repository whose queue the escalation holds.
   workspace.v1.RepositoryRef repository = 1;

@@ -365,6 +365,9 @@ type DB interface {
 	// TakeMergeRestoreModel answers and clears the model a workspace returns
 	// to, false when no merge switched it (mergerestoremodel.go).
 	TakeMergeRestoreModel(ctx context.Context, id WorkspaceID) (string, bool, error)
+	// MergeSwitchedModel answers whether a merge switched a workspace's model:
+	// whether a model it returns to is held (mergerestoremodel.go).
+	MergeSwitchedModel(ctx context.Context, id WorkspaceID) (bool, error)
 	// SetShimPID records, or clears with nil, the pid of the shim process
 	// serving a workspace's session. The rollout's intent manifest names it.
 	SetShimPID(ctx context.Context, id WorkspaceID, pid *int) error
@@ -849,6 +852,12 @@ type DB interface {
 	RecordDeploySkip(ctx context.Context, repo RepoKey) error
 	// DeployHoldOf reports one repository's deploy hold.
 	DeployHoldOf(ctx context.Context, repo RepoKey) (DeployHold, error)
+	// SetQueueContextOptimization records what one repository's queue does to
+	// the context of a workspace entering it (queuecontext.go).
+	SetQueueContextOptimization(ctx context.Context, repo RepoKey, to QueueContextOptimization) error
+	// QueueContextOptimizationOf answers it, both halves on for a repository
+	// that turned nothing off.
+	QueueContextOptimizationOf(ctx context.Context, repo RepoKey) (QueueContextOptimization, error)
 	// QueueDrainOwed reports whether a merge was admitted into one
 	// repository's queue since its queue_drained scripts last all succeeded.
 	QueueDrainOwed(ctx context.Context, repo RepoKey) (bool, error)

@@ -63,3 +63,14 @@ func (s *store) TakeMergeRestoreModel(ctx context.Context, id WorkspaceID) (stri
 	}
 	return model.String, model.Valid, nil
 }
+
+// MergeSwitchedModel answers whether a merge switched workspace ID's model:
+// whether a model it returns to is held. A workspace no longer registered is
+// refused.
+func (s *store) MergeSwitchedModel(ctx context.Context, id WorkspaceID) (bool, error) {
+	var model sql.NullString
+	err := s.read(ctx, "daemon.wsm.merge_switched_model", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+		return scanWorkspaceRow(ctx, s.q(ctx), id, "merge_restore_model", &model)
+	})
+	return model.Valid, err
+}

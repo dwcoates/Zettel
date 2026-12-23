@@ -247,6 +247,9 @@ var corpusMergeRows = []corpusStep{
 		if err := db.SetDeployHold(ctx, c.queue, true, now); err != nil {
 			return err
 		}
+		if err := db.SetQueueContextOptimization(ctx, c.queue, QueueContextOptimization{Compaction: true}); err != nil {
+			return err
+		}
 		return db.RecordDeploySkip(ctx, c.queue)
 	}},
 	{"a merge ledger with a settled round and a held live round", func(ctx context.Context, db DB, c *corpus) error {
@@ -477,6 +480,10 @@ var readMergeRows = []readStep{
 	})},
 	{"DeployHoldOf", eachQueueKey(func(ctx context.Context, db DB, key RepoKey) error {
 		_, err := db.DeployHoldOf(ctx, key)
+		return err
+	})},
+	{"QueueContextOptimizationOf", eachQueueKey(func(ctx context.Context, db DB, key RepoKey) error {
+		_, err := db.QueueContextOptimizationOf(ctx, key)
 		return err
 	})},
 	{"QueueDrainOwed", eachQueueKey(func(ctx context.Context, db DB, key RepoKey) error {

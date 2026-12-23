@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -5316,5 +5317,64 @@ func TestANameFromOutsideEveryWorkspaceIsWithinNoRepository(t *testing.T) {
 		if named := req.GetNamed(); named != nil && named.Within != nil {
 			t.Fatalf("named locate within %v, want none", named.GetWithin())
 		}
+	}
+}
+
+func TestQueueContextTurnsTheHalvesNamedOnOrOff(t *testing.T) {
+	on, off := true, false
+	tests := []struct {
+		name                    string
+		args                    []string
+		compaction, modelSwitch *bool
+	}{
+		{name: "both off", args: []string{"off"}, compaction: &off, modelSwitch: &off},
+		{name: "both on", args: []string{"on"}, compaction: &on, modelSwitch: &on},
+		{name: "the model switch off", args: []string{"off", "-only", "model-switch"}, modelSwitch: &off},
+		{name: "the compaction on", args: []string{"on", "-only", "compaction"}, compaction: &on},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newCLIFixture()
+
+			// Act
+			code := f.run(mergeQueueNoun, append([]string{"context", "-repository", "here"}, tt.args...)...)
+
+			// Assert
+			if code != exitSuccess {
+				t.Fatalf("exit %d, stderr %q", code, f.errOut.String())
+			}
+			got := only[*zettelv1.UpdateMergeQueueRequest](t, f).GetContextOptimization()
+			if got.GetRepository() == nil || !reflect.DeepEqual(got.Compaction, tt.compaction) || !reflect.DeepEqual(got.ModelSwitch, tt.modelSwitch) {
+				t.Fatalf("change = %v, want compaction %v and model switch %v for the repository", got, tt.compaction, tt.modelSwitch)
+			}
+		})
+	}
+}
+
+func TestQueueContextRefusesAnUnclearChange(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{name: "neither on nor off", args: []string{"context", "-repository", "here"}},
+		{name: "another word", args: []string{"context", "sideways", "-repository", "here"}},
+		{name: "no repository", args: []string{"context", "off"}},
+		{name: "every repository", args: []string{"context", "off", "-repository", "all"}},
+		{name: "another half", args: []string{"context", "off", "-repository", "here", "-only", "both"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newCLIFixture()
+
+			// Act
+			code := f.run(mergeQueueNoun, tt.args...)
+
+			// Assert
+			if code == exitSuccess || len(f.client.requests) != 0 {
+				t.Fatalf("exit %d, sent %d; want a usage failure and nothing sent", code, len(f.client.requests))
+			}
+		})
 	}
 }

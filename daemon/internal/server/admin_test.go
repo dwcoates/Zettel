@@ -1907,3 +1907,71 @@ func TestMoveMissingItsWorkspaceOrPlaceIsInvalid(t *testing.T) {
 		})
 	}
 }
+
+func TestUpdateMergeQueueSetsTheContextOptimization(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	off := false
+
+	// Act.
+	resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{
+		Requester: userRequester(),
+		Action: &zettelv1.UpdateMergeQueueRequest_ContextOptimization{ContextOptimization: &zettelv1.UpdateMergeQueueContextOptimization{
+			Repository: &workspacev1.RepositoryRef{Id: "repo-1", Dir: "/tmp/repo"}, ModelSwitch: &off}}}))
+
+	// Assert.
+	if err != nil || resp.Msg.GetSuccess() == nil {
+		t.Fatalf("UpdateMergeQueue = (%v, %v), want success", resp, err)
+	}
+	if len(h.Merge.contextChanges) != 1 {
+		t.Fatalf("changes = %+v, want one", h.Merge.contextChanges)
+	}
+	got := h.Merge.contextChanges[0]
+	if got.scope != (merge.RepositoryScope{ID: "repo-1", Dir: "/tmp/repo"}) || got.change.Compaction != nil || got.change.ModelSwitch == nil || *got.change.ModelSwitch {
+		t.Fatalf("change = %+v, want the model switch alone turned off for the repository", got)
+	}
+}
+
+func TestUpdateMergeQueueAnswersAContextOptimizationRefusal(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.Merge.contextErr = &merge.RefusalError{Arm: merge.ArmUnknownRepository, Reason: "no such repository"}
+	on := true
+
+	// Act.
+	resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{
+		Requester: userRequester(),
+		Action: &zettelv1.UpdateMergeQueueRequest_ContextOptimization{ContextOptimization: &zettelv1.UpdateMergeQueueContextOptimization{
+			Repository: &workspacev1.RepositoryRef{Id: "repo-1", Dir: "/tmp/repo"}, Compaction: &on}}}))
+
+	// Assert.
+	if err != nil || resp.Msg.GetError().GetUnknownRepository() == nil {
+		t.Fatalf("UpdateMergeQueue = (%v, %v), want unknown_repository", resp, err)
+	}
+}
+
+func TestUpdateMergeQueueRefusesAnIncompleteContextOptimization(t *testing.T) {
+	on := true
+	tests := []struct {
+		name   string
+		change *zettelv1.UpdateMergeQueueContextOptimization
+	}{
+		{name: "no repository", change: &zettelv1.UpdateMergeQueueContextOptimization{Compaction: &on}},
+		{name: "neither half", change: &zettelv1.UpdateMergeQueueContextOptimization{Repository: &workspacev1.RepositoryRef{Id: "repo-1", Dir: "/tmp/repo"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+
+			// Act.
+			_, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{
+				Requester: userRequester(), Action: &zettelv1.UpdateMergeQueueRequest_ContextOptimization{ContextOptimization: tt.change}}))
+
+			// Assert.
+			if connect.CodeOf(err) != connect.CodeInvalidArgument || len(h.Merge.contextChanges) != 0 {
+				t.Fatalf("UpdateMergeQueue = %v, changes %v; want invalid and nothing changed", err, h.Merge.contextChanges)
+			}
+		})
+	}
+}

@@ -143,6 +143,14 @@ func (s *server) UpdateMergeQueue(
 		})
 	}
 
+	if context := req.Msg.GetContextOptimization(); context != nil {
+		change := merge.ContextOptimizationChange{Compaction: context.Compaction, ModelSwitch: context.ModelSwitch}
+		if err := s.deps.Merge.SetContextOptimization(ctx, *scopeOf(context.GetRepository()), change); err != nil {
+			return answer(resp, s.answerRefusal(s.log, rpc, resp, err, nil))
+		}
+		return s.mergeQueueActed(resp)
+	}
+
 	if release := req.Msg.GetReleaseEscalation(); release != nil {
 		if err := s.deps.Merge.ReleaseEscalation(ctx, *scopeOf(release.GetRepository())); err != nil {
 			return answer(resp, s.answerRefusal(s.log, rpc, resp, err, nil))
@@ -256,6 +264,8 @@ func mergeQueueActionName(req *zettelv1.UpdateMergeQueueRequest) string {
 		return "already_landed"
 	case *zettelv1.UpdateMergeQueueRequest_IgnoredRecords:
 		return "ignored_records"
+	case *zettelv1.UpdateMergeQueueRequest_ContextOptimization:
+		return "context_optimization"
 	}
 	panic(fmt.Sprintf("server: UpdateMergeQueue arm %T past validation has no name", req.GetAction()))
 }

@@ -248,6 +248,7 @@ var cliNouns = map[string]map[string]cliCommand{
 		"discard":            {usage: "discard MERGE|here", run: queueDiscard},
 		"pause":              {usage: "pause -repository here|DIR|all [-hard] [-to-land]", run: queuePause(true)},
 		"resume":             {usage: "resume -repository here|DIR|all", run: queuePause(false)},
+		"context":            {usage: "context on|off -repository here|DIR [-only compaction|model-switch]", run: queueContext},
 		"release-escalation": {usage: "release-escalation -repository here|DIR", run: queueReleaseEscalation},
 		"give-up":            {usage: "give-up -reason TEXT", run: queueGiveUp},
 		"already-landed":     {usage: "already-landed -reason TEXT", run: queueAlreadyLanded},
@@ -3012,6 +3013,45 @@ func queuePause(pause bool) func(c *cliCall, args []string) int {
 		}
 		return c.updateMergeQueue("", req)
 	}
+}
+
+// queueContext turns what one repository's queue does to the context of a
+// workspace entering it on or off: the compaction, the model switch, or both.
+func queueContext(c *cliCall, args []string) int {
+	fs, stateDir := c.flags()
+	repository := fs.String("repository", "", "here, or a main checkout; required")
+	only := fs.String("only", "", "the one half changed, compaction or model-switch; unset is both")
+	positionals, ok := c.parse(fs, args)
+	if !ok {
+		return exitFailure
+	}
+	if len(positionals) != 1 || (positionals[0] != "on" && positionals[0] != "off") {
+		return c.usageFailed("the command names on or off")
+	}
+	if *repository == "" || *repository == allRepositories {
+		return c.usageFailed("-repository names one repository, here or a main checkout: each queue has its own setting")
+	}
+	on := positionals[0] == "on"
+	change := &zettelv1.UpdateMergeQueueContextOptimization{}
+	switch *only {
+	case "":
+		change.Compaction, change.ModelSwitch = &on, &on
+	case "compaction":
+		change.Compaction = &on
+	case "model-switch":
+		change.ModelSwitch = &on
+	default:
+		return c.usageFailed("-only names compaction or model-switch, not %q", *only)
+	}
+	if !c.dial(*stateDir) {
+		return exitFailure
+	}
+	scope, ok := c.repository(*repository)
+	if !ok {
+		return exitFailure
+	}
+	change.Repository = scope
+	return c.updateMergeQueue("", &zettelv1.UpdateMergeQueueRequest{Action: &zettelv1.UpdateMergeQueueRequest_ContextOptimization{ContextOptimization: change}})
 }
 
 // queueReleaseEscalation releases the hold a repository's escalation puts on

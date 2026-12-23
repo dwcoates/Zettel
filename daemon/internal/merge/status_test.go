@@ -181,3 +181,31 @@ func TestStatusAnswersAMergeBackInLineFromItsRepairAsWaiting(t *testing.T) {
 		})
 	}
 }
+
+func TestStatusAnswersWhatTheQueueDoesToAnEnteringContext(t *testing.T) {
+	// Arrange
+	h := statusHarness(t)
+	h.db.contextOff = wsm.QueueContextOptimization{ModelSwitch: true}
+
+	// Act
+	got, err := h.o.Status(context.Background(), nil)
+
+	// Assert
+	if want := (wsm.QueueContextOptimization{Compaction: true}); err != nil || len(got) != 1 || got[0].ContextOptimization != want {
+		t.Fatalf("Status = %+v, %v; want the context optimization %+v", got, err, want)
+	}
+}
+
+func TestStatusFailsHardWhenTheContextOptimizationCannotBeRead(t *testing.T) {
+	// Arrange
+	h := statusHarness(t)
+	h.db.contextErr = errors.New("disk I/O error")
+
+	// Act
+	_, err := h.o.Status(context.Background(), nil)
+
+	// Assert
+	if err == nil || len(h.recordsFor("error", "daemon.merge.status", "could not read what a repository's queue does to the context of a workspace entering it")) != 1 {
+		t.Fatalf("Status = %v with records %v, want the failure answered and recorded once", err, h.logs.Records())
+	}
+}

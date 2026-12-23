@@ -439,3 +439,17 @@ func TestMergeQueueStatusOfListsTheMergeStillDeployingFirst(t *testing.T) {
 		t.Fatalf("size = %v, want one running and one waiting", size)
 	}
 }
+
+func TestMergeQueueStatusOfSaysWhatTheQueueDoesToAnEnteringContext(t *testing.T) {
+	// Arrange
+	queue := aQueue()
+	queue.ContextOptimization = wsm.QueueContextOptimization{Compaction: true}
+
+	// Act
+	got := mergeQueueStatusOf(queue).GetContextOptimization()
+
+	// Assert
+	if got == nil || !got.GetCompaction() || got.GetModelSwitch() {
+		t.Fatalf("context optimization = %v, want the compaction on and the model switch off", got)
+	}
+}

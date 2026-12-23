@@ -243,7 +243,13 @@ type fakeDB struct {
 	// its read and deploySkipErr its skip record.
 	deployHold    wsm.DeployHold
 	deployHoldErr error
-	deploySkipErr error
+	// contextOff is what the harness repository's queue turned off of its
+	// context optimization, a half per field; contextErr fails its reads,
+	// setContextErr its writes, and switchedErr the read of whether a merge
+	// switched its workspace's model.
+	contextOff                             wsm.QueueContextOptimization
+	contextErr, setContextErr, switchedErr error
+	deploySkipErr                          error
 	// deployHoldLater, when set, is the hold every read after the first
 	// answers, so a test sees a second read.
 	deployHoldLater *wsm.DeployHold
@@ -2546,6 +2552,29 @@ func (f *fakeDB) RecordDeploySkip(context.Context, wsm.RepoKey) error {
 	}
 	f.deployHold.Skipped++
 	return nil
+}
+
+func (f *fakeDB) SetQueueContextOptimization(_ context.Context, _ wsm.RepoKey, to wsm.QueueContextOptimization) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.setContextErr != nil {
+		return f.setContextErr
+	}
+	f.contextOff = wsm.QueueContextOptimization{Compaction: !to.Compaction, ModelSwitch: !to.ModelSwitch}
+	return nil
+}
+
+func (f *fakeDB) QueueContextOptimizationOf(context.Context, wsm.RepoKey) (wsm.QueueContextOptimization, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return wsm.QueueContextOptimization{Compaction: !f.contextOff.Compaction, ModelSwitch: !f.contextOff.ModelSwitch}, f.contextErr
+}
+
+func (f *fakeDB) MergeSwitchedModel(_ context.Context, id ids.WorkspaceID) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	_, held := f.restoreModels[id]
+	return held, f.switchedErr
 }
 
 func (f *fakeDB) DeployHoldOf(context.Context, wsm.RepoKey) (wsm.DeployHold, error) {
