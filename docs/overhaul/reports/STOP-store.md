@@ -1,7 +1,7 @@
 # Stopping point — store + sidecar teamlead (second pause, 2026-09-01)
 
 ## Branch and tip
-- Branch `overhaul/store`, worktree /Users/owner/.config/doom-overhaul/store, tip: the commit that carries this file (parent 6e2795771, verified green).
+- Branch `overhaul/store`, worktree ~/.config/doom-overhaul/store, tip: the commit that carries this file (parent 6e2795771, verified green).
 - Carries merges of `overhaul/shim` 731aa5f00 and `overhaul/integration` (landing 6: protos d46e601e7, bindings 8a98e4fca).
 - Agent worktrees under ~/.config/doom-overhaul/store-agents/: NONE. No agents running. The lead is parked, resident.
 

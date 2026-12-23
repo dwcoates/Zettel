@@ -189,7 +189,7 @@ func TestIsRejection(t *testing.T) {
 		{"the gateway's invalid jwt", "HTTP 401: Invalid or expired JWT", true},
 		{"a missing login", "Error: not logged in", true},
 		{"an unauthenticated status", "Not authenticated. Run: gns auth login", true},
-		{"a name that does not resolve", `dial tcp: lookup gns.int.sgns.chess-platform.com: no such host`, false},
+		{"a name that does not resolve", `dial tcp: lookup gns.int.acme.example: no such host`, false},
 		{"a request that timed out", "context deadline exceeded", false},
 		{"empty output", "", false},
 	}

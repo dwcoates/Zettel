@@ -19,62 +19,62 @@ The merge **engine** is Emacs-agnostic and MULTI_REPO_ROOT-agnostic by design. B
 **Ingress differs**
 
 1. Emacs merges arrive as a frontend UDS `mergeWorkspace` command; non-Emacs merges arrive as a `merge` verb in a workspace command file.
-   - `/Users/owner/.config/doom/modules/app/zettel/lisp/merge-handlers.el:88` vs `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/workspace/create/inbox.go:264`
+   - `~/.config/doom/modules/app/zettel/lisp/merge-handlers.el:88` vs `~/.config/doom/modules/app/zettel/daemon/internal/workspace/create/inbox.go:264`
 
 2. A merge is deliberately **never** a host action, even when Emacs is attached — the round-trip was removed.
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/server/mergedispatch.go:24` — "It exists because that verb no longer round-trips through Emacs."
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/workspace/create/create_test.go:1698`
+   - `~/.config/doom/modules/app/zettel/daemon/internal/server/mergedispatch.go:24` — "It exists because that verb no longer round-trips through Emacs."
+   - `~/.config/doom/modules/app/zettel/daemon/internal/workspace/create/create_test.go:1698`
 
 3. An unrecorded workspace fails differently: the file route rejects/quarantines before any merge state is recorded, the Emacs route stamps `merge_enqueuing` then `merge_failed`.
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/server/mergedispatch.go:97` vs `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/server/frontendcmd.go:1303`
+   - `~/.config/doom/modules/app/zettel/daemon/internal/server/mergedispatch.go:97` vs `~/.config/doom/modules/app/zettel/daemon/internal/server/frontendcmd.go:1303`
 
 4. Conflict resume (`conflict_resolved_continue`) exists only on the Emacs route — the command-file `MergeCommand` has no such field.
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/server/frontendcmd.go:1286`; `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/workspace/create/inbox.go:38`
+   - `~/.config/doom/modules/app/zettel/daemon/internal/server/frontendcmd.go:1286`; `~/.config/doom/modules/app/zettel/daemon/internal/workspace/create/inbox.go:38`
 
 5. The Emacs route gets a `CommandAck` it defers/settles a host action on; the file route is acknowledgement-less.
-   - `/Users/owner/.config/doom/modules/app/zettel/lisp/merge-handlers.el:99`
+   - `~/.config/doom/modules/app/zettel/lisp/merge-handlers.el:99`
 
 **No-live-session / no-host branches (the closest thing to an "Emacs-ness" test in Go)**
 
 6. The merge lease's turn interrupt is a no-op with no live session controller, so no displaced turn is recorded or resumed.
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/sessioncontroller/mergelease.go:278`
+   - `~/.config/doom/modules/app/zettel/daemon/internal/sessioncontroller/mergelease.go:278`
 
 7. Post-merge teardown (hibernate + SIGTERM the shim) is skipped entirely when the workspace has no live session controller.
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/sessioncontroller/mergedteardown.go:31` — "merged from a sibling worktree without ever having been opened here."
+   - `~/.config/doom/modules/app/zettel/daemon/internal/sessioncontroller/mergedteardown.go:31` — "merged from a sibling worktree without ever having been opened here."
 
 8. Teardown is also skipped when no `MergedTeardown` is bound to the SSM — the merged workspace's session keeps running.
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/ssm/merged.go:146`
+   - `~/.config/doom/modules/app/zettel/daemon/internal/ssm/merged.go:146`
 
 9. Boot merge-geometry backfill **yields** to an Emacs host connect for 5s, then runs anyway — merges must not depend on Emacs being up.
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/cmd/zettel/bootbackfillgate.go:13,25`
+   - `~/.config/doom/modules/app/zettel/daemon/cmd/zettel/bootbackfillgate.go:13,25`
 
 10. A queued (not-yet-head) merge is never abandoned when its workspace closes; only a parked conflict is.
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/workspace/merge/coordinator.go:680`
+   - `~/.config/doom/modules/app/zettel/daemon/internal/workspace/merge/coordinator.go:680`
 
 11. CLI-created, Emacs-less workspaces are fully mergeable because the shared `WorktreeStage` records geometry for both callers.
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/workspace/create/worktreestage.go:8-25`; `/Users/owner/.config/doom/modules/app/zettel/daemon/cmd/zettel/workspace_create_cli.go:161` (`session=none emacs=none`)
+   - `~/.config/doom/modules/app/zettel/daemon/internal/workspace/create/worktreestage.go:8-25`; `~/.config/doom/modules/app/zettel/daemon/cmd/zettel/workspace_create_cli.go:161` (`session=none emacs=none`)
 
 **Emacs-only post-merge consequences (no non-Emacs equivalent)**
 
 12. Emacs closes the workspace's tab on `:merged`, preserving the data-only entry.
-   - `/Users/owner/.config/doom/modules/app/zettel/lisp/merge-handlers.el:372-404`
+   - `~/.config/doom/modules/app/zettel/lisp/merge-handlers.el:372-404`
 
 13. Emacs re-establishes and front-orders a tab on a pushed `:merge-failed`.
-   - `/Users/owner/.config/doom/modules/app/zettel/lisp/frontend-state.el:740`, `:772`
+   - `~/.config/doom/modules/app/zettel/lisp/frontend-state.el:740`, `:772`
 
 14. Emacs refuses to tear down a workspace whose merge is not terminal.
-   - `/Users/owner/.config/doom/modules/app/zettel/lisp/workspace.el:1117`
+   - `~/.config/doom/modules/app/zettel/lisp/workspace.el:1117`
 
 15. Worktree removal after merge is Emacs-only (`finish`); the daemon only removes its own temporary rebase worktree.
-   - `/Users/owner/.config/doom/modules/app/zettel/lisp/worktree.el:1838` vs `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/workspace/merge/rebasecleanup.go:95`
+   - `~/.config/doom/modules/app/zettel/lisp/worktree.el:1838` vs `~/.config/doom/modules/app/zettel/daemon/internal/workspace/merge/rebasecleanup.go:95`
 
 16. Merge narration (minibuffer echo) and merged/greyed sidebar-and-tab-bar filtering are Emacs-only.
-   - `/Users/owner/.config/doom/modules/app/zettel/lisp/merge-handlers.el:244`; `/Users/owner/.config/doom/modules/app/zettel/lisp/workspace.el:952`
+   - `~/.config/doom/modules/app/zettel/lisp/merge-handlers.el:244`; `~/.config/doom/modules/app/zettel/lisp/workspace.el:952`
 
 **Retired — do not carry over**
 
 17. Emacs-side geometry, handler registry, per-repo overrides, pre/post-merge actions, and the magit conflict popup are all deleted.
-   - `/Users/owner/.config/doom/modules/app/zettel/lisp/merge-handlers.el:14-29`; `/Users/owner/.config/doom/modules/app/zettel/lisp/worktree.el:1718`
+   - `~/.config/doom/modules/app/zettel/lisp/merge-handlers.el:14-29`; `~/.config/doom/modules/app/zettel/lisp/worktree.el:1718`
 
 ---
 
@@ -83,59 +83,59 @@ The merge **engine** is Emacs-agnostic and MULTI_REPO_ROOT-agnostic by design. B
 **What it is**
 
 1. An environment variable naming a directory whose subtree belongs to a second Claude account.
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/session/accountroute.go:28`; mirror at `/Users/owner/.config/doom/modules/app/zettel/lisp/session.el:42`
+   - `~/.config/doom/modules/app/zettel/daemon/internal/session/accountroute.go:28`; mirror at `~/.config/doom/modules/app/zettel/lisp/session.el:42`
 
 2. Its value is set only in the user's shell profile, not in any repo file or launchd plist.
-   - `/Users/owner/.zshrc:236` — `export MULTI_REPO_ROOT=~/workspace/ChessCom`
+   - `~/.zshrc:236` — `export MULTI_REPO_ROOT=~/workspace/ChessCom`
    - The daemon sees it only because Emacs (login-shell env) spawns it.
 
 **Behavioral differences**
 
 3. Under the root, the workspace's CLI runs under `~/.claude-chesscom`; outside, `""` meaning the CLI default `~/.claude`.
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/session/accountroute.go:93-99`; Emacs at `/Users/owner/.config/doom/modules/app/zettel/lisp/session.el:613`
+   - `~/.config/doom/modules/app/zettel/daemon/internal/session/accountroute.go:93-99`; Emacs at `~/.config/doom/modules/app/zettel/lisp/session.el:613`
 
 4. Transcript discovery probes the multi-repo root first for under-root workspaces, the default root first otherwise.
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/cmd/zettel/workspace_transcripts_cli.go:125`
+   - `~/.config/doom/modules/app/zettel/daemon/cmd/zettel/workspace_transcripts_cli.go:125`
 
 5. A parent's *resolved* account never propagates to a child — only a human's explicit selection does, precisely because sitting under the root "has chosen nothing".
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/server/accountresolve.go:102`
+   - `~/.config/doom/modules/app/zettel/daemon/internal/server/accountresolve.go:102`
 
 6. **The one merge-path difference: under-root repos land via PR + merge queue and then `close`; outside-root repos land via local cherry-pick `merge`.**
-   - `/Users/owner/.config/doom/modules/app/zettel/lisp/worktree.el:645-651` — "`close` rather than `merge`: a repo under `zettel-multi-repo-root-env` lands its change through the PR and merge queue, so cherry-picking … would duplicate the commits the CICD merge already owns."
-   - **Caveat:** in elisp this is *hard-pinned by directory constants*, not computed from the env var — `/Users/owner/.config/doom/modules/app/zettel/lisp/worktree.el:558`, `:565`, dispatched at `:733-734`. The env var is only the stated rationale.
+   - `~/.config/doom/modules/app/zettel/lisp/worktree.el:645-651` — "`close` rather than `merge`: a repo under `zettel-multi-repo-root-env` lands its change through the PR and merge queue, so cherry-picking … would duplicate the commits the CICD merge already owns."
+   - **Caveat:** in elisp this is *hard-pinned by directory constants*, not computed from the env var — `~/.config/doom/modules/app/zettel/lisp/worktree.el:558`, `:565`, dispatched at `:733-734`. The env var is only the stated rationale.
    - The out-of-repo skill (`~/.claude/skills/create-or-update-workspace/run.sh:379-405,590-594`) *does* compute it live, defaulting to merge-only when unset.
 
 7. Emacs has an extra way to count as "under the root" that the daemon cannot evaluate: `zettel-doom-multi-repo-mode` folds the doom tree in.
-   - `/Users/owner/.config/doom/modules/app/zettel/lisp/session.el:548`, `:581`
-   - Acknowledged as unevaluable in Go at `/Users/owner/.config/doom/modules/app/zettel/daemon/cmd/zettel/workspace_transcripts_cli.go:44-46`.
+   - `~/.config/doom/modules/app/zettel/lisp/session.el:548`, `:581`
+   - Acknowledged as unevaluable in Go at `~/.config/doom/modules/app/zettel/daemon/cmd/zettel/workspace_transcripts_cli.go:44-46`.
 
 **Confirmed NOT different**
 
 8. Merge queue keying is purely `git rev-parse --git-common-dir` + `EvalSymlinks`, with no account or path-family input.
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/workspace/merge/repokey.go:52-77`
+   - `~/.config/doom/modules/app/zettel/daemon/internal/workspace/merge/repokey.go:52-77`
 
 9. Merge geometry, pipeline, conflict/test-failure resolvers, suite selection, and post-merge after-action carry no MULTI_REPO_ROOT dependence.
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/workspace/geometry/derive.go`; `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/workspace/postmerge/postmerge.go:44`
+   - `~/.config/doom/modules/app/zettel/daemon/internal/workspace/geometry/derive.go`; `~/.config/doom/modules/app/zettel/daemon/internal/workspace/postmerge/postmerge.go:44`
 
 ---
 
 ## 3. Self-merge → self-reload (and its interaction)
 
 1. A `merged` outcome fires `merge.PostMergeHook` exactly once, off the drain goroutine, after the queue entry is dropped.
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/workspace/merge/posthook.go:18-36`
+   - `~/.config/doom/modules/app/zettel/daemon/internal/workspace/merge/posthook.go:18-36`
 
 2. `reload.Trigger` compares the merge target's git identity against the daemon's own checkout, resolved from the binary's location via `bin/deploy-all.sh` as marker.
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/reload/reload.go:128` — `if ident.CommonDir != t.self.CommonDir { return nil }`
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/reload/selfrepo.go:15`, `:73`
+   - `~/.config/doom/modules/app/zettel/daemon/internal/reload/reload.go:128` — `if ident.CommonDir != t.self.CommonDir { return nil }`
+   - `~/.config/doom/modules/app/zettel/daemon/internal/reload/selfrepo.go:15`, `:73`
 
 3. Same repo but a **sibling worktree** does not redeploy — the running code was not built from there.
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/reload/reload.go:131-139`
+   - `~/.config/doom/modules/app/zettel/daemon/internal/reload/reload.go:131-139`
 
 4. The landed range is re-derived from `cherry picked from commit <sha>` annotations reachable from the source branch, then classified against `modules/app/zettel/` prefixes; an empty classification skips the deploy.
-   - `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/reload/landed.go:55`; `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/reload/classify.go:50-57`, `:80`
+   - `~/.config/doom/modules/app/zettel/daemon/internal/reload/landed.go:55`; `~/.config/doom/modules/app/zettel/daemon/internal/reload/classify.go:50-57`, `:80`
 
 5. **Emacs-ness interaction:** the deploy script defers the daemon bounce *and* the elisp hot-load when no Emacs server answers, and the reload latch is re-armed for exactly that case.
-   - `/Users/owner/.config/doom/modules/app/zettel/bin/deploy-all.sh:317-330`; `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/reload/reload.go:105-114`, `:165`
+   - `~/.config/doom/modules/app/zettel/bin/deploy-all.sh:317-330`; `~/.config/doom/modules/app/zettel/daemon/internal/reload/reload.go:105-114`, `:165`
    - The restart itself is performed *by Emacs* via `emacsclient` (`bin/deploy-all.sh:377`).
 
 6. **MULTI_REPO_ROOT interaction: none.** Nothing under `daemon/internal/reload/` reads the env var; `~/.config/doom` reaches this hook only because, being outside the root, its one-shot uses the local `merge` verb rather than the PR flow.
@@ -155,36 +155,36 @@ The merge **engine** is Emacs-agnostic and MULTI_REPO_ROOT-agnostic by design. B
 
 ## Branch points — ingress (Emacs-issued vs daemon-dispatched)
 
-- **Ingress selection.** Emacs-backed merge goes over the frontend UDS as `mergeWorkspace`; a non-Emacs (skill/command-file) merge goes through the inbox `merge` verb. `/Users/owner/.config/doom/modules/app/zettel/lisp/merge-handlers.el:88` — `(zettel-workspace--uds-send-command "mergeWorkspace" … (zettel-workspace--frontend-ws-command-key ws) …)` vs `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/workspace/create/inbox.go:264` `func (i *Inbox) routeMerge(...)`.
-- **Unrecorded workspace: rejected-and-quarantined (file route) vs nack-plus-`merge_failed` state (Emacs route).** The file route pre-checks geometry and refuses *before* any merge phase is recorded: `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/server/mergedispatch.go:97` — `if !found { … reason=no-recorded-workspace }`. The Emacs route marks `merge_enqueuing` FIRST and then records `merge_failed`: `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/server/frontendcmd.go:1303` — `if err := h.markMergeEnqueuing(workspace, req.Name, requestID); err != nil`, then `:1306`/`failMergeAttempt`. So an unmergeable non-Emacs workspace leaves *no* merge state on the axis; an Emacs one leaves a visible `merge_enqueuing → merge_failed`.
-- **Missing merge route is fatal at bring-up but per-file for a one-shot drain** (the non-Emacs path only). `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/workspace/create/inbox.go:124` — `if i.Merges == nil { return errNoMergeDispatcher }` vs `:284` — same test inside `routeMerge`, which quarantines that one file and continues.
-- **Key normalization/validation differs.** File route requires an absolute path and `filepath.Clean`s it: `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/server/mergedispatch.go:83` — `if projectDir == "" || !filepath.IsAbs(projectDir)`. Emacs route derives the key from the registered `:project-dir` and signals client-side if absent: `/Users/owner/.config/doom/modules/app/zettel/lisp/frontend-client.el:129` and `/Users/owner/.config/doom/modules/app/zettel/lisp/merge-handlers.el:69` — `(unless (and (stringp ws) (not (string-empty-p ws))) … (user-error "Cannot merge: no workspace name given"))`.
-- **Conflict resume (`conflict_resolved_continue`) exists ONLY on the Emacs route.** `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/server/frontendcmd.go:1286` — `if cmd.GetConflictResolvedContinue() {` … `return h.merges.Resume(ctx, req)`. The command-file `MergeCommand` has no such field (`/Users/owner/.config/doom/modules/app/zettel/daemon/internal/workspace/create/inbox.go:38-45`: only `workspace`, `project_dir`, `ID`), so a non-Emacs client cannot resume a parked conflict — only `SPC TAB M`'s sibling `zettel-workspace-merge-continue-after-resolve` (`/Users/owner/.config/doom/modules/app/zettel/lisp/worktree.el:2952`) can.
-- **Outcome feedback: acked/deferred host action vs nothing.** Emacs defers the host action and settles it on the `CommandAck`: `/Users/owner/.config/doom/modules/app/zettel/lisp/merge-handlers.el:99` — `:on-registered (lambda (id) … (zettel-workspace--host-action-defer id))`. The file route is explicitly acknowledgement-less: `/Users/owner/.config/doom/modules/app/zettel/daemon/e2e/mergedispatch_e2e_test.go:26` — "There is no ack to nack, no connection to close, and no human watching."
-- **Merge is deliberately NOT a host action any more**, i.e. the daemon never hands a merge to Emacs even when Emacs is attached: `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/workspace/create/create_test.go:1698` — "A merge is NOT a host action any more. Emacs must never be handed one again"; Emacs-side confirmation at `/Users/owner/.config/doom/modules/app/zettel/lisp/workspace-create-client.el:777` — "`zettel-workspace--legacy-host-action-handlers` deliberately dropped its \"merge\" entry, so `zettel-workspace--merge-dispatch-over-uds` is reached only from `SPC TAB M`".
+- **Ingress selection.** Emacs-backed merge goes over the frontend UDS as `mergeWorkspace`; a non-Emacs (skill/command-file) merge goes through the inbox `merge` verb. `~/.config/doom/modules/app/zettel/lisp/merge-handlers.el:88` — `(zettel-workspace--uds-send-command "mergeWorkspace" … (zettel-workspace--frontend-ws-command-key ws) …)` vs `~/.config/doom/modules/app/zettel/daemon/internal/workspace/create/inbox.go:264` `func (i *Inbox) routeMerge(...)`.
+- **Unrecorded workspace: rejected-and-quarantined (file route) vs nack-plus-`merge_failed` state (Emacs route).** The file route pre-checks geometry and refuses *before* any merge phase is recorded: `~/.config/doom/modules/app/zettel/daemon/internal/server/mergedispatch.go:97` — `if !found { … reason=no-recorded-workspace }`. The Emacs route marks `merge_enqueuing` FIRST and then records `merge_failed`: `~/.config/doom/modules/app/zettel/daemon/internal/server/frontendcmd.go:1303` — `if err := h.markMergeEnqueuing(workspace, req.Name, requestID); err != nil`, then `:1306`/`failMergeAttempt`. So an unmergeable non-Emacs workspace leaves *no* merge state on the axis; an Emacs one leaves a visible `merge_enqueuing → merge_failed`.
+- **Missing merge route is fatal at bring-up but per-file for a one-shot drain** (the non-Emacs path only). `~/.config/doom/modules/app/zettel/daemon/internal/workspace/create/inbox.go:124` — `if i.Merges == nil { return errNoMergeDispatcher }` vs `:284` — same test inside `routeMerge`, which quarantines that one file and continues.
+- **Key normalization/validation differs.** File route requires an absolute path and `filepath.Clean`s it: `~/.config/doom/modules/app/zettel/daemon/internal/server/mergedispatch.go:83` — `if projectDir == "" || !filepath.IsAbs(projectDir)`. Emacs route derives the key from the registered `:project-dir` and signals client-side if absent: `~/.config/doom/modules/app/zettel/lisp/frontend-client.el:129` and `~/.config/doom/modules/app/zettel/lisp/merge-handlers.el:69` — `(unless (and (stringp ws) (not (string-empty-p ws))) … (user-error "Cannot merge: no workspace name given"))`.
+- **Conflict resume (`conflict_resolved_continue`) exists ONLY on the Emacs route.** `~/.config/doom/modules/app/zettel/daemon/internal/server/frontendcmd.go:1286` — `if cmd.GetConflictResolvedContinue() {` … `return h.merges.Resume(ctx, req)`. The command-file `MergeCommand` has no such field (`~/.config/doom/modules/app/zettel/daemon/internal/workspace/create/inbox.go:38-45`: only `workspace`, `project_dir`, `ID`), so a non-Emacs client cannot resume a parked conflict — only `SPC TAB M`'s sibling `zettel-workspace-merge-continue-after-resolve` (`~/.config/doom/modules/app/zettel/lisp/worktree.el:2952`) can.
+- **Outcome feedback: acked/deferred host action vs nothing.** Emacs defers the host action and settles it on the `CommandAck`: `~/.config/doom/modules/app/zettel/lisp/merge-handlers.el:99` — `:on-registered (lambda (id) … (zettel-workspace--host-action-defer id))`. The file route is explicitly acknowledgement-less: `~/.config/doom/modules/app/zettel/daemon/e2e/mergedispatch_e2e_test.go:26` — "There is no ack to nack, no connection to close, and no human watching."
+- **Merge is deliberately NOT a host action any more**, i.e. the daemon never hands a merge to Emacs even when Emacs is attached: `~/.config/doom/modules/app/zettel/daemon/internal/workspace/create/create_test.go:1698` — "A merge is NOT a host action any more. Emacs must never be handed one again"; Emacs-side confirmation at `~/.config/doom/modules/app/zettel/lisp/workspace-create-client.el:777` — "`zettel-workspace--legacy-host-action-handlers` deliberately dropped its \"merge\" entry, so `zettel-workspace--merge-dispatch-over-uds` is reached only from `SPC TAB M`".
 
 ## Branch points — no live session / no attached host
 
-- **Merge lease interrupt is a no-op when there is no live session controller** (the headless / never-opened / already-hibernated workspace). `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/sessioncontroller/mergelease.go:278` — `d, err := m.existing(workspace)` … "found no live session controller (%v) — nothing of the user's is in flight, so the lease's precondition already holds"; returns `nil, nil`, so **no displaced turn is recorded and none is resumed after the merge**.
-- **Post-merge teardown is skipped when no session controller exists.** `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/sessioncontroller/mergedteardown.go:31` — `d, err := m.existing(workspace)` … "decision=none … the merge landed over a workspace with no live session controller, so there is nothing to stand down". With a live one it hibernates + SIGTERMs the shim (`:39` `m.Hibernate(workspace, StopCauseMergedTeardown())`).
-- **Teardown is also skipped when no `MergedTeardown` is bound to the SSM.** `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/ssm/merged.go:146` — `if teardown == nil { … "no MergedTeardown is bound to this SSM, so the merged workspace's session keeps running" }`.
-- **Boot geometry backfill runs regardless of whether an Emacs ever connects** — it yields to a host connect, but only for a grace. `/Users/owner/.config/doom/modules/app/zettel/daemon/cmd/zettel/bootbackfillgate.go:25` — "no host connected within the grace. The repair runs anyway; refusing to would make merges depend on an Emacs being up." Merge commands then block on that gate: `/Users/owner/.config/doom/modules/app/zettel/daemon/cmd/zettel/bootgeometry.go:44` `func (d *deferredGeometryBackfill) Lookup(...)` — `select { case <-d.done: … }`.
-- **Awaiting-Emacs creation jobs are abandoned (and thus never become mergeable) when their worktree is gone.** `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/workspace/create/types.go:246` — `if job.State == StateAwaitingEmacs && worktreeExists != nil && !worktreeExists(job.WorktreePath)`. Geometry, the precondition for any merge, is recorded at materialization: `/Users/owner/.config/doom/modules/app/zettel/daemon/cmd/zettel/workspace_create.go:700` — "Required: a workspace materialized without it can never be merged." The headless CLI create records the same geometry (`/Users/owner/.config/doom/modules/app/zettel/daemon/cmd/zettel/workspace_create_cli.go:145` `Geometry: daemonGeometryRecorder{...}`, log at `:161` `session=none emacs=none`), so **CLI-created, Emacs-less workspaces are fully mergeable**.
-- **Queued merges survive a closed/Emacs-less workspace; only parked conflicts are abandoned.** `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/workspace/merge/coordinator.go:680` — "A workspace whose merge is QUEUED but not yet at the head is not abandoned … the work lives in git and does not need the closed workspace's frontend." The abandon is driven only by the frontend close command: `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/server/frontendcmd.go:1368` — `abandoned, err := h.merges.Abandon(ctx, workspace)`.
+- **Merge lease interrupt is a no-op when there is no live session controller** (the headless / never-opened / already-hibernated workspace). `~/.config/doom/modules/app/zettel/daemon/internal/sessioncontroller/mergelease.go:278` — `d, err := m.existing(workspace)` … "found no live session controller (%v) — nothing of the user's is in flight, so the lease's precondition already holds"; returns `nil, nil`, so **no displaced turn is recorded and none is resumed after the merge**.
+- **Post-merge teardown is skipped when no session controller exists.** `~/.config/doom/modules/app/zettel/daemon/internal/sessioncontroller/mergedteardown.go:31` — `d, err := m.existing(workspace)` … "decision=none … the merge landed over a workspace with no live session controller, so there is nothing to stand down". With a live one it hibernates + SIGTERMs the shim (`:39` `m.Hibernate(workspace, StopCauseMergedTeardown())`).
+- **Teardown is also skipped when no `MergedTeardown` is bound to the SSM.** `~/.config/doom/modules/app/zettel/daemon/internal/ssm/merged.go:146` — `if teardown == nil { … "no MergedTeardown is bound to this SSM, so the merged workspace's session keeps running" }`.
+- **Boot geometry backfill runs regardless of whether an Emacs ever connects** — it yields to a host connect, but only for a grace. `~/.config/doom/modules/app/zettel/daemon/cmd/zettel/bootbackfillgate.go:25` — "no host connected within the grace. The repair runs anyway; refusing to would make merges depend on an Emacs being up." Merge commands then block on that gate: `~/.config/doom/modules/app/zettel/daemon/cmd/zettel/bootgeometry.go:44` `func (d *deferredGeometryBackfill) Lookup(...)` — `select { case <-d.done: … }`.
+- **Awaiting-Emacs creation jobs are abandoned (and thus never become mergeable) when their worktree is gone.** `~/.config/doom/modules/app/zettel/daemon/internal/workspace/create/types.go:246` — `if job.State == StateAwaitingEmacs && worktreeExists != nil && !worktreeExists(job.WorktreePath)`. Geometry, the precondition for any merge, is recorded at materialization: `~/.config/doom/modules/app/zettel/daemon/cmd/zettel/workspace_create.go:700` — "Required: a workspace materialized without it can never be merged." The headless CLI create records the same geometry (`~/.config/doom/modules/app/zettel/daemon/cmd/zettel/workspace_create_cli.go:145` `Geometry: daemonGeometryRecorder{...}`, log at `:161` `session=none emacs=none`), so **CLI-created, Emacs-less workspaces are fully mergeable**.
+- **Queued merges survive a closed/Emacs-less workspace; only parked conflicts are abandoned.** `~/.config/doom/modules/app/zettel/daemon/internal/workspace/merge/coordinator.go:680` — "A workspace whose merge is QUEUED but not yet at the head is not abandoned … the work lives in git and does not need the closed workspace's frontend." The abandon is driven only by the frontend close command: `~/.config/doom/modules/app/zettel/daemon/internal/server/frontendcmd.go:1368` — `abandoned, err := h.merges.Abandon(ctx, workspace)`.
 
 ## Branch points — Emacs-only merge consequences
 
-- **Teardown guard: only Emacs refuses to kill a workspace mid-merge.** `/Users/owner/.config/doom/modules/app/zettel/lisp/workspace.el:1117` — `(when (zettel-workspace--ws-merge-unfinished-p ws) … (user-error "Cannot tear down workspace '%s': its merge is still %s"))`, enforced at `/Users/owner/.config/doom/modules/app/zettel/lisp/workspace.el:1168`.
-- **Merge-completed teardown preserves the hashmap entry** (Emacs-only lifecycle distinction). `/Users/owner/.config/doom/modules/app/zettel/lisp/workspace.el:1144-1146` — "the ws plist survives so the workspace's merged state stays visible … This is the merge-completed teardown path; standard kill/close callers pass nil".
-- **Worktree removal after merge is Emacs-only** (`finish`, not the daemon). `/Users/owner/.config/doom/modules/app/zettel/lisp/worktree.el:1838` — `(when (and worktree-p project-dir (file-directory-p project-dir)) (zettel-workspace--remove-git-worktree project-dir))`. The daemon's merge only removes its own temporary rebase worktree (`/Users/owner/.config/doom/modules/app/zettel/daemon/internal/workspace/merge/rebasecleanup.go:95`).
-- **Merged workspaces are dropped from the tab bar / greyed in the sidebar — Emacs only.** `/Users/owner/.config/doom/modules/app/zettel/lisp/workspace.el:952` — `(cl-remove-if #'zettel-workspace--merged-ws-p names)`; `/Users/owner/.config/doom/modules/app/zettel/lisp/sidebar.el:269-270` — `(let ((closed (or merged (eq repl-state :inactive))))`.
-- **Merge notification/narration exists only in Emacs.** `/Users/owner/.config/doom/modules/app/zettel/lisp/merge-handlers.el:244` `zettel-workspace--merge-echo-pushed-state`, gated on `zettel-workspace--merge-echo-states` (`:141`). No non-Emacs surface receives any merge notification; a dispatched merge produces log lines and pushed state only.
-- **Emacs holds a durable `:merge-completed` / `:merge-failed` restore across restart** that the daemon does not model: `/Users/owner/.config/doom/modules/app/zettel/lisp/session.el:260` — `(when (and saved (eq (plist-get saved :merge-completed) t)) …)`, with the failure re-classification probe at `/Users/owner/.config/doom/modules/app/zettel/lisp/worktree.el:2691` `zettel-workspace--detect-merge-actually-landed-p`.
+- **Teardown guard: only Emacs refuses to kill a workspace mid-merge.** `~/.config/doom/modules/app/zettel/lisp/workspace.el:1117` — `(when (zettel-workspace--ws-merge-unfinished-p ws) … (user-error "Cannot tear down workspace '%s': its merge is still %s"))`, enforced at `~/.config/doom/modules/app/zettel/lisp/workspace.el:1168`.
+- **Merge-completed teardown preserves the hashmap entry** (Emacs-only lifecycle distinction). `~/.config/doom/modules/app/zettel/lisp/workspace.el:1144-1146` — "the ws plist survives so the workspace's merged state stays visible … This is the merge-completed teardown path; standard kill/close callers pass nil".
+- **Worktree removal after merge is Emacs-only** (`finish`, not the daemon). `~/.config/doom/modules/app/zettel/lisp/worktree.el:1838` — `(when (and worktree-p project-dir (file-directory-p project-dir)) (zettel-workspace--remove-git-worktree project-dir))`. The daemon's merge only removes its own temporary rebase worktree (`~/.config/doom/modules/app/zettel/daemon/internal/workspace/merge/rebasecleanup.go:95`).
+- **Merged workspaces are dropped from the tab bar / greyed in the sidebar — Emacs only.** `~/.config/doom/modules/app/zettel/lisp/workspace.el:952` — `(cl-remove-if #'zettel-workspace--merged-ws-p names)`; `~/.config/doom/modules/app/zettel/lisp/sidebar.el:269-270` — `(let ((closed (or merged (eq repl-state :inactive))))`.
+- **Merge notification/narration exists only in Emacs.** `~/.config/doom/modules/app/zettel/lisp/merge-handlers.el:244` `zettel-workspace--merge-echo-pushed-state`, gated on `zettel-workspace--merge-echo-states` (`:141`). No non-Emacs surface receives any merge notification; a dispatched merge produces log lines and pushed state only.
+- **Emacs holds a durable `:merge-completed` / `:merge-failed` restore across restart** that the daemon does not model: `~/.config/doom/modules/app/zettel/lisp/session.el:260` — `(when (and saved (eq (plist-get saved :merge-completed) t)) …)`, with the failure re-classification probe at `~/.config/doom/modules/app/zettel/lisp/worktree.el:2691` `zettel-workspace--detect-merge-actually-landed-p`.
 
 ## Explicitly retired (so: no branch, despite older docs)
 
-- Emacs-side geometry, handler registry, per-repo overrides, pre/post-merge actions, magit conflict popup, and the merge host action are all deleted: `/Users/owner/.config/doom/modules/app/zettel/lisp/merge-handlers.el:14-29`, `/Users/owner/.config/doom/modules/app/zettel/lisp/worktree.el:1718-1738` and `:2304-2320`. `merge.Result`'s "tell Emacs to open magit on a conflict" comment (`/Users/owner/.config/doom/modules/app/zettel/daemon/internal/workspace/merge/merge.go:272`) is stale — no such call exists.
-- The interactive and skill paths are asserted to be the *same* request: `/Users/owner/.config/doom/modules/app/zettel/lisp/worktree.el:2941-2943` — "the interactive and headless paths are the SAME request rather than two strategies that can drift"; `/Users/owner/.config/doom/modules/app/zettel/lisp/worktree.el:1844-1846` — "there is no behavioral difference between the two callers."
+- Emacs-side geometry, handler registry, per-repo overrides, pre/post-merge actions, magit conflict popup, and the merge host action are all deleted: `~/.config/doom/modules/app/zettel/lisp/merge-handlers.el:14-29`, `~/.config/doom/modules/app/zettel/lisp/worktree.el:1718-1738` and `:2304-2320`. `merge.Result`'s "tell Emacs to open magit on a conflict" comment (`~/.config/doom/modules/app/zettel/daemon/internal/workspace/merge/merge.go:272`) is stale — no such call exists.
+- The interactive and skill paths are asserted to be the *same* request: `~/.config/doom/modules/app/zettel/lisp/worktree.el:2941-2943` — "the interactive and headless paths are the SAME request rather than two strategies that can drift"; `~/.config/doom/modules/app/zettel/lisp/worktree.el:1844-1846` — "there is no behavioral difference between the two callers."
 
 ## Could not determine
 
@@ -195,9 +195,9 @@ Findings below. All paths absolute.
 
 ## 1. What `MULTI_REPO_ROOT` is
 
-- **Definition (name only, no default in-tree):** `/Users/owner/.config/doom/modules/app/zettel/daemon/internal/session/accountroute.go:28` — `MultiRepoRootEnv = "MULTI_REPO_ROOT"`, described as "names the directory whose subtree belongs to the multi-repo account. It mirrors Emacs' zettel-multi-repo-root-env."
-- **Emacs mirror:** `/Users/owner/.config/doom/modules/app/zettel/lisp/session.el:42` `(defcustom zettel-multi-repo-root-env "MULTI_REPO_ROOT" ...)`.
-- **Where the VALUE is actually set:** only in the user's shell profile — `/Users/owner/.zshrc:236`: `export MULTI_REPO_ROOT=~/workspace/ChessCom`. Live value `/Users/owner/workspace/ChessCom`. It is **not** set in either launchd plist (`launchd/com.zettel.shim-store.plist`, `launchd/com.zettel.shim-claude-sidecar.plist`), not in `bin/`, not in `scripts/`. The daemon therefore only sees it because Emacs (which inherits the login shell env) spawns it.
+- **Definition (name only, no default in-tree):** `~/.config/doom/modules/app/zettel/daemon/internal/session/accountroute.go:28` — `MultiRepoRootEnv = "MULTI_REPO_ROOT"`, described as "names the directory whose subtree belongs to the multi-repo account. It mirrors Emacs' zettel-multi-repo-root-env."
+- **Emacs mirror:** `~/.config/doom/modules/app/zettel/lisp/session.el:42` `(defcustom zettel-multi-repo-root-env "MULTI_REPO_ROOT" ...)`.
+- **Where the VALUE is actually set:** only in the user's shell profile — `~/.zshrc:236`: `export MULTI_REPO_ROOT=~/workspace/ChessCom`. Live value `~/workspace/ChessCom`. It is **not** set in either launchd plist (`launchd/com.zettel.shim-store.plist`, `launchd/com.zettel.shim-claude-sidecar.plist`), not in `bin/`, not in `scripts/`. The daemon therefore only sees it because Emacs (which inherits the login shell env) spawns it.
 - **Meaning:** subtree → Claude account. Under it: `~/.claude-chesscom` (`accountroute.go:30-33`, `MultiRepoConfigDirEnv = "ZETTEL_MULTI_REPO_CONFIG_DIR"`, `DefaultMultiRepoConfigDir = "~/.claude-chesscom"`); outside it: `""` = the CLI default `~/.claude`.
 - **Unset ⇒ everything is "outside":** `accountroute.go:63-65` `if root == "" || path == "" { return false }`, so `AccountConfigDirFor` returns `""`.
 - **Emacs adds one extra way to be "inside":** `lisp/session.el:548` `zettel-doom-multi-repo-mode` (global, default off) makes the doom-config tree count as under the root. `lisp/session.el:581`: `(doom-match-p (and (not root-match-p) zettel-doom-multi-repo-mode (zettel-workspace--doom-config-tree-p project-dir)))`. The Go side deliberately cannot evaluate this (`daemon/cmd/zettel/workspace_transcripts_cli.go:44-46`: "an Emacs-session toggle with no on-disk representation, so this command cannot evaluate it").
@@ -215,7 +215,7 @@ Findings below. All paths absolute.
 - **Superseding / single-writer conflict detection.** Two accounts make the same claude uuid two different files: `daemon/internal/server/supersede.go:58-61` "the same claude session uuid legitimately exists under two accounts (one uuid lives under both ~/.claude and ~/.claude-chesscom on this machine)".
 - **One-shot wrap-up verb — the MERGE-vs-PR fork (Emacs).** Under-root repo → PR + merge queue, then `close`; outside → `merge` (host cherry-pick). Deciding constant `lisp/worktree.el:643-651`: "`close` rather than `merge`: a repo under `zettel-multi-repo-root-env` lands its change through the PR and merge queue, so cherry-picking the branch onto the local default branch (what `merge` does) would duplicate the commits the CICD merge already owns." Doom flavor uses `zettel-workspace--oneshot-merge-suffix` (`lisp/worktree.el:1543`), explanation-engine uses `zettel-workspace--oneshot-create-pr-suffix` (`lisp/worktree.el:1585`). Tests: `lisp/test-worktree.el:3425` and `:3578`.
   - **Caveat, important:** in Emacs this fork is **not computed from `$MULTI_REPO_ROOT` at all**. It is hard-pinned by directory constants — `lisp/worktree.el:558` `zettel-workspace--doom-config-dir` and `lisp/worktree.el:565-567` `zettel-workspace--explanation-engine-dir` (`~/workspace/ChessCom/explanation-engine`), dispatched by `lisp/worktree.el:732-733`: `((equal norm zettel-workspace--doom-config-dir) :doom) ((equal norm zettel-workspace--explanation-engine-dir) :explanation-engine)`. `$MULTI_REPO_ROOT` is only the *rationale* quoted in the docstring.
-- **One-shot wrap-up verb — the skill side, which IS `$MULTI_REPO_ROOT`-computed.** `/Users/owner/.claude/skills/create-or-update-workspace/run.sh:590-594`: `if entry_under_multi_repo_root(entry): append_prompt_instruction(entry, ONE_SHOT_INSTRUCTION) else: append_prompt_instruction(entry, MERGE_ONLY_INSTRUCTION)`; the predicate at `run.sh:379-405` reads `MULTI_REPO_ROOT`, prefers `git_root`, falls back to `source_ws.path`, and `if not multi_repo_root: return False` — i.e. **unset ⇒ merge-only** (documented at `/Users/owner/.claude/skills/create-or-update-workspace/create.md:10`).
+- **One-shot wrap-up verb — the skill side, which IS `$MULTI_REPO_ROOT`-computed.** `~/.claude/skills/create-or-update-workspace/run.sh:590-594`: `if entry_under_multi_repo_root(entry): append_prompt_instruction(entry, ONE_SHOT_INSTRUCTION) else: append_prompt_instruction(entry, MERGE_ONLY_INSTRUCTION)`; the predicate at `run.sh:379-405` reads `MULTI_REPO_ROOT`, prefers `git_root`, falls back to `source_ws.path`, and `if not multi_repo_root: return False` — i.e. **unset ⇒ merge-only** (documented at `~/.claude/skills/create-or-update-workspace/create.md:10`).
 - **Account roster advertised to the daemon.** `lisp/daemon.el:938-940`: `(format "personal=,work=%s" (expand-file-name zettel-multi-repo-config-dir))` — exactly two roots, mirroring the two answers.
 
 ### Things that are explicitly NOT different (checked, no `$MULTI_REPO_ROOT` dependence)
@@ -223,7 +223,7 @@ Findings below. All paths absolute.
 - **Merge queue keying:** purely `git rev-parse --git-common-dir` + `EvalSymlinks` — `daemon/internal/workspace/merge/repokey.go:52-77`. No account/path-family input.
 - **Merge geometry / merge pipeline / conflict + test-failure resolvers / suite selection / rebase sweep:** grep for `MultiRepo|multi-repo|ConfigDir|Account` across `daemon/internal/workspace/merge/*.go` and `daemon/internal/workspace/geometry/*.go` returns nothing. Suite selection is by changed-path prefix only (`daemon/internal/workspace/merge/suiteselect.go`).
 - **Post-merge after-action:** keyed by worktree path only — `daemon/internal/workspace/postmerge/postmerge.go:44-45` `s.postprocessing.PostprocessingPrompt(req.SourceDir)`.
-- **`--pr-was-merged` (fast-forward instead of cherry-pick):** exists **only** in the skill (`/Users/owner/.claude/skills/create-or-update-workspace/merge.md:10`). Zero occurrences anywhere in the Zettel repo (elisp, Go, proto, webapp). So the daemon/Emacs merge engine has no PR-merged branch at all.
+- **`--pr-was-merged` (fast-forward instead of cherry-pick):** exists **only** in the skill (`~/.claude/skills/create-or-update-workspace/merge.md:10`). Zero occurrences anywhere in the Zettel repo (elisp, Go, proto, webapp). So the daemon/Emacs merge engine has no PR-merged branch at all.
 - **Notifications and teardown:** no config-dir/multi-repo conditional found in `lisp/notifications.el` or `lisp/worktree.el` teardown paths.
 
 ### Could not determine

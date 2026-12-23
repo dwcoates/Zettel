@@ -591,7 +591,7 @@ quiet state, not the switch.
   associate took together (2026-11-26 13:07:49-13:08:03).
 - WHY: for one day (2026-12-01) the helper waited for macOS's own join
   instead, because its associate was suspected of rewriting the saved
-  `Dodge’s iPhone` profile behind the hotspot's DHCP silence. That was
+  `Ada’s iPhone` profile behind the hotspot's DHCP silence. That was
   wrong: the silence was a VPN, Private Relay or profile on the phone. And
   macOS does not join the hotspot by itself after sharingd starts it: 22
   attempts with the regular Wi-Fi forgotten (2026-12-02 15:40-15:49) each

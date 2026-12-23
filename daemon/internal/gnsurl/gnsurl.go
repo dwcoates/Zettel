@@ -11,7 +11,7 @@ import (
 
 // IsHost reports whether HOST (a url's hostname, in any case) is a GNS
 // host: one whose name carries "gns", as every GNS deployment's does
-// (gns.int.sgns.chess-platform.com).
+// (gns.int.acme.example).
 func IsHost(host string) bool {
 	return strings.Contains(strings.ToLower(host), "gns")
 }

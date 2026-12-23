@@ -2023,7 +2023,7 @@ func TestTheTotalSessionContextSumsTheContextEveryCutDiscarded(t *testing.T) {
 // one GNS host test (gnsurl.IsHost), so the icon never disagrees with every
 // other reading of a GNS url.
 func TestLinkIconDrawsGNSForExactlyTheHostsGNSURLRecognizes(t *testing.T) {
-	for _, host := range []string{"gns.int.sgns.chess-platform.com", "GNS.EXAMPLE.COM", "knowledge.gns.example.com", "example.com"} {
+	for _, host := range []string{"gns.int.acme.example", "GNS.EXAMPLE.COM", "knowledge.gns.example.com", "example.com"} {
 		t.Run(host, func(t *testing.T) {
 			// Act
 			got := linkIcon("https://" + host + "/key/teams.x")

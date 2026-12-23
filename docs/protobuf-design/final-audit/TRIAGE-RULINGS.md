@@ -1,6 +1,6 @@
 # Final-audit triage rulings — 2026-08-29
 
-Every finding in the seven final-audit reports was walked with Dodge
+Every finding in the seven final-audit reports was walked with the owner
 one-by-one (AskUserQuestion, dedicated options per finding). This ledger
 records each disposition. Legend: DOC = lands as doc edits; PROTO = also a
 sanctioned contract increment; DEAD = feature ruled removed; SKIP = nothing

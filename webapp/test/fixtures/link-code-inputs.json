@@ -1,8 +1,8 @@
 [
   {
-    "markdown": "i dont seem to have access to https://github.com/ChessCom/explanation-engine either. I can see https://github.com/ChessCom",
-    "spans": ["ChessCom", "explanation-engine"],
-    "hrefs": ["https://github.com/ChessCom/explanation-engine", "https://github.com/ChessCom"],
+    "markdown": "i dont seem to have access to https://github.com/Acme/acme-engine either. I can see https://github.com/Acme",
+    "spans": ["Acme", "acme-engine"],
+    "hrefs": ["https://github.com/Acme/acme-engine", "https://github.com/Acme"],
     "codes": []
   },
   { "markdown": "[`foo`](https://x.com/`y`)", "hrefs": ["https://x.com/y"], "codes": [] },

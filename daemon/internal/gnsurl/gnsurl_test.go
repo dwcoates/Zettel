@@ -8,7 +8,7 @@ func TestIsHost(t *testing.T) {
 		host string
 		want bool
 	}{
-		{name: "the deployed GNS host", host: "gns.int.sgns.chess-platform.com", want: true},
+		{name: "the deployed GNS host", host: "gns.int.acme.example", want: true},
 		{name: "a host in upper case", host: "GNS.EXAMPLE.COM", want: true},
 		{name: "a host naming gns past its first label", host: "knowledge.gns.example.com", want: true},
 		{name: "a host with no gns in it", host: "github.com", want: false},
@@ -34,8 +34,8 @@ func TestParsePage(t *testing.T) {
 		want   Page
 		wantOK bool
 	}{
-		{name: "a key page", raw: "https://gns.int.sgns.chess-platform.com/key/teams.core.docs",
-			want: Page{Host: "gns.int.sgns.chess-platform.com", Key: "teams.core.docs"}, wantOK: true},
+		{name: "a key page", raw: "https://gns.int.acme.example/key/teams.core.docs",
+			want: Page{Host: "gns.int.acme.example", Key: "teams.core.docs"}, wantOK: true},
 		{name: "a prefix browse", raw: "https://gns.example.com/keys/teams.core", want: Page{Host: "gns.example.com", Key: "teams.core"}, wantOK: true},
 		{name: "an app with its view state", raw: "https://gns.example.com/app/teams.core.review.app?s=v%3Dreview#top",
 			want: Page{Host: "gns.example.com", Key: "teams.core.review.app"}, wantOK: true},
