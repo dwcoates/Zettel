@@ -14,7 +14,8 @@
 
 (defun +zettel-load ()
   "Load Zettel, joined to this Doom."
-  (add-to-list 'load-path +zettel-lisp-dir)
+  ;; Last, so `magit.el' and the others named as a package is never answer for it.
+  (add-to-list 'load-path +zettel-lisp-dir t)
   (require 'zettel))
 
 ;;; adapter.el ends here
