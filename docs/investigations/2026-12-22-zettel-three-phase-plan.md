@@ -223,7 +223,9 @@ root is what lets the two run at once.
    - Its Claude session directory moves to the new folder key.
    - Workspaces whose work is not Zettel's stay in the doom section.
 6. One commit in the doom repository removes the module, its packages and its
-   lifecycle steps.
+   lifecycle steps. The owner's `init.el` keeps `zettel` under `:app`, with one
+   line naming the directory the adapter is in (phase 4, "How a configuration
+   loads Zettel"), so no file of Zettel stays behind.
 7. The old worktrees are removed once the owner confirms.
 8. The doom repository's history is rewritten to hold only the owner's own
    configuration (owner ruling, 2026-12-23): every path that moved to Zettel is
@@ -231,8 +233,16 @@ root is what lets the two run at once.
    last, after Zettel's repository is verified and every workspace has moved,
    from a complete bundle kept as a backup.
 
-Zettel's history holds only the commits that touch Zettel (owner ruling,
-2026-12-23), with build outputs and vendored packages removed from it.
+**The two histories** (owner ruling, 2026-12-23)
+
+- Zettel's history holds only the commits that touch Zettel, with build outputs
+  and vendored packages removed from it.
+- A commit that touched both becomes one commit in each repository. Both keep
+  its message, author and date, and each holds only the changes to the files
+  that repository owns. Their hashes differ.
+- The split is by whole file. The top-level `config.el` belongs to the
+  configuration, so its every change stays there.
+- A commit that touched one side appears only in that side's repository.
 
 ## Phase 4: no Doom required
 
@@ -245,14 +255,38 @@ does not use Doom, and loses nothing for someone who does.
 **The boundary** (owner, 2026-12-23): Zettel is an app that depends on Emacs,
 with its own Lisp, and runs beside any Emacs configuration.
 
-- A configuration loads it as a package. In a Doom configuration that is one
-  module in `init.el`, a thin adapter Zettel ships; another configuration uses
-  `use-package` or plain Lisp.
-- The installer builds Zettel Emacs, the services and the commands. The install
-  skill works out how this person's configuration should load the Lisp, and adds
-  it with their agreement.
-- The Doom that phase 2 installs is a stopgap, and goes when this phase ends.
+- The two repositories are mutually exclusive and share no code. No file or
+  function lives in both, and neither needs the other's code to build, test or
+  run.
+- What stays in a person's configuration is configuration alone: the lines that
+  load Zettel, their values for its settings, and their own agent rules.
+- A Zettel test holds the boundary: it fails when Zettel's Lisp loads a file of
+  a personal configuration, or calls a function that neither Zettel, Emacs nor a
+  package Zettel declares defines. The adapter is the one place Doom's names
+  are allowed.
 - The Lisp does nothing in an Emacs that is not Zettel's build.
+- The Doom that phase 2 installs is a stopgap, and goes when this phase ends.
+  The owner's Emacs is never moved onto it.
+
+### How a configuration loads Zettel
+
+- **Doom** loads it through the Doom adapter, a module directory that ships in
+  Zettel's repository and holds no feature of Zettel.
+  - `packages.el` declares the Emacs packages Zettel needs, so `doom sync`
+    installs them.
+  - `config.el` adds Zettel's Lisp to the load path, runs `(require 'zettel)`,
+    and binds its keys under the leader with Doom's `map!`.
+  - `doctor.el` reports Zettel's health in `doom doctor`.
+  - The person's `init.el` loads the adapter by listing `zettel` under `:app`,
+    beside one line that names the directory of Zettel's installed copy the
+    adapter is in.
+- **`use-package` or plain Lisp** needs no adapter: the configuration adds the
+  load path and runs `(require 'zettel)`.
+- The installer builds Zettel Emacs, the services and the commands. The install
+  skill works out which of these a person's configuration needs, and adds it
+  with their agreement.
+
+### The work
 
 - Every Doom function, macro and variable Zettel calls gets an equivalent of
   Zettel's own, behind Zettel's names.
