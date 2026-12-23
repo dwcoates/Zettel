@@ -288,6 +288,9 @@ with its own Lisp, and runs beside any Emacs configuration.
 
 ### The work
 
+- The `zettel-extraction` workspace may split the decoupling across Opus
+  subagents, by file or module, to shorten its wall clock time without lowering
+  its quality. It creates no child workspace for it (owner ruling, 2026-12-23).
 - Every Doom function, macro and variable Zettel calls gets an equivalent of
   Zettel's own, behind Zettel's names.
 - The first count, of direct uses in `lisp/` and `config.el`, is about 35 Doom
