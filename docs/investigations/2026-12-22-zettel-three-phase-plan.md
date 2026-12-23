@@ -305,6 +305,45 @@ with its own Lisp, and runs beside any Emacs configuration.
 - The home, the starter and the command built in phase 2 do not depend on
   Doom, so they stay.
 
+## Phase 5: the merge queue's context optimization and the test CPU governor become settings
+
+The owner added this on 2026-12-23. It starts once phase 4 is deployed.
+
+**The goal** is that the work of the `Zettel Optimization` workspace, which is
+critical and has tokens to spend, is never handed to a smaller model, and that
+the CPU governor never colors its test performance measurements.
+
+### The merge queue's context optimization
+
+A workspace entering the merge queue is compacted and switched to Sonnet
+(`daemon/internal/merge/enqueuecompaction.go`). Each half becomes a setting of
+its repository.
+
+- The `zettel` command turns the whole optimization on or off for a repository,
+  or either half alone: only the compaction, or only the model switch.
+- `merge-queue status` reports the setting of each queue's repository.
+- The `zettel-merge-queue` skill documents the setting, and states the general
+  rule: a new queue feature or a change like this one updates the status report
+  to show it, in the same change.
+- Once deployed, the model switch is turned off for Zettel's repository. The
+  compaction stays on.
+
+### The test CPU governor
+
+- The `zettel` command turns the CPU governor of test runs on or off. Today a
+  run leaves it only by its own `-ungoverned -as-user`.
+- Once deployed, it is turned off.
+
+### Done, and the completion notice
+
+- **No workspace waiting on this project is told it is complete before phase 5
+  is done**: both settings deployed, the model switch off for Zettel, and the
+  governor off. This comes on top of the earlier conditions, that phase 4 is
+  deployed and every workspace has moved.
+- The notice to `Zettel Optimization` says that the governor is off, that it
+  must not turn it back on, and that it must make sure all of its leads and
+  their implementers know not to either.
+
 ## Open questions for the owner
 
 1. **Which Doom settings Zettel ships**, reviewed when the tracked `doom/` is
