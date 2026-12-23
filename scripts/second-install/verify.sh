@@ -21,7 +21,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=lib.sh
 . "$HERE/lib.sh"
 # The names a session of the running install exports are not this one's.
-while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(ZETTEL_|CLAUDE|MULTI_REPO_|DOOM)')
+while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(ZETTEL_|CLAUDE|MULTI_REPO_|DOOM|EMACSDIR)')
 # IN THE TEMPORARY DIRECTORY, the one place a run on the fake vendor may keep
 # metrics (daemon/cmd/zettel refuses any other). Its name holds a space, as
 # the real home's path does, and is short, for a socket's path is limited.
@@ -35,9 +35,8 @@ export ZETTEL_DEFAULT_CONFIG_DIR="$CHECK_HOME/check/claude"
 export CLAUDE_CONFIG_DIR="$ZETTEL_DEFAULT_CONFIG_DIR"
 REPO="$CHECK_HOME/check/zettel"
 CHECK_MODULE="$REPO/modules/app/zettel"
-export DOOMDIR="$REPO"
-export DOOMLOCALDIR="$CHECK_HOME/check/doom"
-SUFFIX="$(zettel_label_suffix "$CHECK_HOME")"
+INSTALLED_DOOM="$(ZETTEL_HOME="" zettel_home)/doom"
+SUFFIX="$(zettel_label_suffix)"
 [ -n "$SUFFIX" ] || die "$CHECK_HOME has no suffix of its own; it would be the running install"
 CHECK_APP="$CHECK_HOME/Applications/Zettel Emacs.app"
 CHECK_CLIENT="$CHECK_APP/Contents/MacOS/bin/emacsclient"
@@ -98,18 +97,28 @@ perl -e 'use Fcntl ":flock"; open(my $d, "<&=", 9) or die $!; flock($d, LOCK_EX 
 # ---- 1. build it ----
 mkdir -p "$CHECK_HOME/Applications" "$ZETTEL_DEFAULT_CONFIG_DIR"
 cp -c -R "$EMACS_APP" "$CHECK_HOME/Applications/"
-# Doom's caches, histories and saved sessions are cloned, so the second Emacs
-# writes none of the running one's.
-cp -c -R "$HOME/.config/emacs/.local" "$DOOMLOCALDIR"
+# The running install's Doom is cloned without what its Emacs keeps there, only
+# to spare the downloads: the installer below syncs it for this home. With none
+# installed yet, that installer fetches everything.
+if [ -d "$INSTALLED_DOOM/.git" ]; then
+    cp -c -R "$INSTALLED_DOOM" "$CHECK_HOME/doom"
+    rm -rf "$CHECK_HOME"/doom/.local/{cache,state,env,zettel-synced}
+fi
 git clone -q --shared "$SOURCE" "$REPO"
 git -C "$REPO" remote remove origin
 git -C "$REPO" checkout -q -B master "$COMMIT"
+# Its Emacs opens with its own starter, on a Doom of its own. The two installs
+# and the build touch nothing of each other's, so they run at once.
+install_one() { "$CHECK_MODULE/bin/requirements.sh" install --only "$1" >"$CHECK_HOME/check/$1.log" 2>&1; }
+(install_one emacs && install_one doom) &
+EDITOR_PID=$!
 "$CHECK_MODULE/bin/build-frontend.sh" >"$CHECK_HOME/check/build.log" 2>&1 || { tail -20 "$CHECK_HOME/check/build.log"; die "the build failed"; }
+wait "$EDITOR_PID" || { tail -n 20 "$CHECK_HOME"/check/{emacs,doom}.log; die "Emacs or Doom did not install"; }
 say "built"
 
 # ---- 2. start it, hidden ----
 app_env=()
-for name in ZETTEL_HOME ZETTEL_FORBID_VENDOR_CALLS ZETTEL_TEMPORARY_REGISTRATION_TEST_ROOT ZETTEL_DEFAULT_CONFIG_DIR CLAUDE_CONFIG_DIR DOOMDIR DOOMLOCALDIR; do
+for name in ZETTEL_HOME ZETTEL_FORBID_VENDOR_CALLS ZETTEL_TEMPORARY_REGISTRATION_TEST_ROOT ZETTEL_DEFAULT_CONFIG_DIR CLAUDE_CONFIG_DIR; do
     app_env+=(--env "$name=${!name}")
 done
 open -gjn -a "$CHECK_APP" "${app_env[@]}"
