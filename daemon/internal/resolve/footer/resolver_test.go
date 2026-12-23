@@ -312,6 +312,23 @@ func TestAFailedCompactionIsRecordedAtWarn(t *testing.T) {
 	}
 }
 
+func TestACompactionWithNothingToCompactWarnsOfNothing(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+
+	// Act
+	h.r.OnContextCut(testWS, mainAgent, &conversationv1.ContextCut{
+		Cut: &conversationv1.ContextCut_NothingToCompact{
+			NothingToCompact: &conversationv1.ContextNothingToCompact{Detail: "Not enough messages to compact."},
+		},
+	})
+
+	// Assert
+	if hasLevel(h.log.Records(), dlog.LevelWarn, "daemon.footer.on_context_cut") {
+		t.Fatalf("records = %+v, want no WARN: the context is small already", h.log.Records())
+	}
+}
+
 // contains reports whether needle appears in haystack.
 func contains(haystack, needle string) bool {
 	if len(needle) > len(haystack) {

@@ -637,6 +637,24 @@ func TestAFailedCompactionKeepsTheContextFigure(t *testing.T) {
 	}
 }
 
+func TestACompactionWithNothingToCompactKeepsTheContextFigure(t *testing.T) {
+	// Arrange: the chip is stating a real total.
+	h := newHarness(t)
+	h.ready(t)
+
+	// Act
+	h.r.OnContextCut(testWS, cutAgent, &conversationv1.ContextCut{
+		Cut: &conversationv1.ContextCut_NothingToCompact{
+			NothingToCompact: &conversationv1.ContextNothingToCompact{Detail: "Not enough messages to compact."},
+		},
+	})
+
+	// Assert
+	if got := h.view(t).GetContext().GetText(); got != "142.3k" {
+		t.Fatalf("chip = %q, want the figure kept when nothing was cut", got)
+	}
+}
+
 func TestANilContextCutLeavesTheChipUntouched(t *testing.T) {
 	// Arrange: the chip is stating a real total.
 	h := newHarness(t)

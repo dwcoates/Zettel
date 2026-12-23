@@ -2002,7 +2002,7 @@ echoes."
   "The stale tombstone is purged, and the host state moves to the new name whole.
 The daemon frees a name once its workspace is forgotten or nuked, so a
 tombstone under the name the roster now gives another id is stale
-\(`zettel-workspace-roster--purge-foreign-tombstone'); the rename is never left
+\(`zettel-workspace-roster--purge-stale-tombstone'); the rename is never left
 half-applied."
   ;; Arrange
   (zettel-workspace-test-roster--with-editor
@@ -2052,6 +2052,30 @@ half-applied."
       (should-not (seq-some (lambda (text)
                               (string-search "elisp.roster.tab-rename-refused" text))
                             logs)))))
+
+(ert-deftest zettel-workspace-test-roster-a-rename-onto-its-own-tombstone-renames-whole ()
+  "A live tab is renamed onto the name its own workspace's earlier tab left.
+REGRESSION 2026-12-23: a tab closed while its name was suffixed, then
+reopened plain, was refused its suffixed name on every later push."
+  ;; Arrange -- "a" is closed under one name and reopened under another.
+  (zettel-workspace-test-roster--with-editor
+    (let ((logs nil)
+          (push-row (lambda (name)
+                      (zettel-workspace-roster-apply
+                       (zettel-workspace-test-roster--roster
+                        :spaces (list (zettel-workspace-test-roster--space
+                                       "repo" (and name (list (zettel-workspace-test-roster--row "a" name :ready))))))))))
+      (funcall push-row "lead·repo")
+      (funcall push-row nil)
+      (funcall push-row "lead")
+      (should (zettel-workspace--ws-tombstoned-p "lead·repo"))
+      ;; Act
+      (cl-letf (((symbol-function 'zettel-workspace--emit-error)
+                 (zettel-workspace-test--record-into logs)))
+        (funcall push-row "lead·repo"))
+      ;; Assert
+      (should (equal (list (zettel-workspace--ws-by-ref-id "a") (zettel-workspace--ws-known-p "lead") logs)
+                     '("lead·repo" nil nil))))))
 
 (ert-deftest zettel-workspace-test-roster-a-rename-opens-no-second-tab ()
   "A rename leaves exactly one tab: the same workspace, whatever its name."

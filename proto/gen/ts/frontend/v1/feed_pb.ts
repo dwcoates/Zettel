@@ -11628,7 +11628,9 @@ export type FeedContextCutCompactionFailed = Message<"frontend.v1.FeedContextCut
   /**
    * THE MARKER the client draws for the row, and nothing else: a
    * `vendor_fault` marker labelled "compaction failed", expanding to the
-   * producer's account.
+   * producer's account; or, for a conversation too short to compact
+   * (conversation.v1.ContextNothingToCompact), a `neutral` marker labelled
+   * "nothing to compact".
    *
    * @generated from field: frontend.v1.FeedOutcomeMarker marker = 2;
    */

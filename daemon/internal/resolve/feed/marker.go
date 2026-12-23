@@ -34,6 +34,9 @@ const (
 	markerLabelAnsweredRemotely = "answered on claude.ai"
 	// markerLabelCompactionFailed is a failed compaction's label.
 	markerLabelCompactionFailed = "compaction failed"
+	// markerLabelNothingToCompact is the label of a compaction asked of a
+	// conversation too short to summarize.
+	markerLabelNothingToCompact = "nothing to compact"
 	// compactionFailedType is a failed compaction's error type: the
 	// producer's own word for the cut (conversation.v1 ContextCut).
 	compactionFailedType = "compaction_failed"
@@ -48,6 +51,12 @@ func neutralMarker(label, detail string) *frontendv1.FeedOutcomeMarker {
 // interruptedMarker is the stop's neutral marker.
 func interruptedMarker() *frontendv1.FeedOutcomeMarker {
 	return neutralMarker(markerLabelInterrupted, "")
+}
+
+// nothingToCompactMarker is the neutral marker of a compaction that had
+// nothing to do: no fault, so none of the vendor fault's card.
+func nothingToCompactMarker() *frontendv1.FeedOutcomeMarker {
+	return neutralMarker(markerLabelNothingToCompact, "")
 }
 
 // planFailedMarker is the broken plan episode's neutral marker, its composed
