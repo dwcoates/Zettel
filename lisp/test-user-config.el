@@ -6,8 +6,6 @@
 (load (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
 (load (expand-file-name "user-config.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
 
-(defvar doom-module-load-path)
-
 (defvar zettel-test-user-config-loaded nil "What the user's files of a test evaluated.")
 
 (defmacro zettel-test-user-config--with-files (files &rest body)
@@ -30,7 +28,7 @@
 (ert-deftest zettel-test-user-config-file-stands-in-the-home ()
   "The user's directory is `config' under Zettel's home."
   (zettel-test-user-config--with-files nil
-    (should (equal (zettel-user-config-file "init.el") (concat home "/config/init.el")))))
+    (should (equal (zettel-user-config-file "config.el") (concat home "/config/config.el")))))
 
 (ert-deftest zettel-test-user-config-load-evaluates-the-users-file ()
   "A file that stands there is loaded, and answers so."
@@ -53,31 +51,27 @@
                    (list (list (zettel-user-config-file "config.el") 'error "no such package"))))))
 
 (ert-deftest zettel-test-user-config-load-ends-a-command-line-run ()
-  "An error in the user's file ends `doom sync' and every other batch run."
-  (zettel-test-user-config--with-files '(("packages.el" . "(error \"no such package\")"))
+  "An error in the user's file ends a batch run."
+  (zettel-test-user-config--with-files '(("config.el" . "(error \"no such package\")"))
     (let ((noninteractive t))
-      (should-error (zettel-user-config-load "packages.el")))
+      (should-error (zettel-user-config-load "config.el")))
     (should-not zettel-user-config-errors)))
 
-(ert-deftest zettel-test-user-config-modules-come-first ()
-  "The user's modules are found ahead of Doom's, when there are any."
-  (zettel-test-user-config--with-files '(("modules/lang/mine/config.el" . ""))
-    (let ((doom-module-load-path '("/doom/modules")))
-      (zettel-user-config-add-modules)
-      (should (equal doom-module-load-path (list (zettel-user-config-file "modules") "/doom/modules"))))))
-
-(ert-deftest zettel-test-user-config-without-modules-leaves-dooms ()
-  "A user with no modules leaves Doom's search path as it stands."
-  (zettel-test-user-config--with-files nil
-    (let ((doom-module-load-path '("/doom/modules")))
-      (zettel-user-config-add-modules)
-      (should (equal doom-module-load-path '("/doom/modules"))))))
+(ert-deftest zettel-test-user-config-try-reads-a-file-its-own-way ()
+  "READ is given the file's full name, and its error is kept like a load's."
+  (zettel-test-user-config--with-files '(("packages.json" . "{}"))
+    (let (seen)
+      (should (zettel-user-config-try "packages.json" (lambda (file) (setq seen file) nil)))
+      (should (equal seen (zettel-user-config-file "packages.json"))))
+    (should-not (zettel-user-config-try "packages.json" (lambda (_) (error "not installed"))))
+    (should (equal (cdar zettel-user-config-errors) '(error "not installed")))))
 
 (ert-deftest zettel-test-user-config-report-logs-and-shows-each-failure ()
   "Every failed file is logged with its error and shown on screen, oldest first."
   (let ((zettel-user-config-errors '(("/h/config/custom.el" error "two") ("/h/config/config.el" error "one")))
         logged shown)
-    (cl-letf (((symbol-function 'zettel-workspace--emit-warn)
+    (cl-letf (((symbol-function 'zettel-workspace--emit-log-record) #'ignore)
+              ((symbol-function 'zettel-workspace--emit-warn)
                (lambda (_scope site &rest values) (push (zettel-workspace-log-site-render site values) logged)))
               ((symbol-function 'display-warning)
                (lambda (type message level) (push (list type message level) shown))))
@@ -88,6 +82,15 @@
     (should (equal (nreverse shown)
                    '((zettel "/h/config/config.el did not load, and the rest of it is skipped: one" :error)
                      (zettel "/h/config/custom.el did not load, and the rest of it is skipped: two" :error))))))
+
+(ert-deftest zettel-test-user-config-report-without-a-log-shows-the-failure ()
+  "Zettel's log missing, the failure is shown and no other error is signalled."
+  (let ((zettel-user-config-errors '(("/h/config/config.el" error "one"))) shown)
+    (cl-letf (((symbol-function 'zettel-workspace--emit-log-record) nil)
+              ((symbol-function 'zettel-workspace--emit-warn) (lambda (&rest _) (error "No log yet")))
+              ((symbol-function 'display-warning) (lambda (_type message _level) (push message shown))))
+      (zettel-user-config-report))
+    (should (equal shown '("/h/config/config.el did not load, and the rest of it is skipped: one")))))
 
 (provide 'test-user-config)
 
