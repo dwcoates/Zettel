@@ -9,7 +9,7 @@
 ;; same case.  Every other frame keeps its dividers as they were.
 ;;
 ;; Emacs draws the line between two windows in the frame's
-;; `window-divider' faces (Doom turns `window-divider-mode' on, one pixel
+;; `window-divider' faces (a configuration may turn `window-divider-mode' on, one pixel
 ;; right and below) and, where a frame has no divider, in
 ;; `vertical-border'.  Both are frame-level faces no buffer can remap, so
 ;; the frame's own copy of each is set to `zettel-workspace-input-background',

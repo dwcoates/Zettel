@@ -205,7 +205,7 @@ body (host.el's own registration of
 turns a tab switch into a SelectWorkspace would otherwise be entirely
 absent from every integration test.  This macro registers it for real and
 simulates ONLY the Doom/persp-mode primitive underneath it
-\(`+workspace-switch', already a test-helpers no-op stub for every other
+\(`zettel-perspectives-switch', already a test-helpers no-op stub for every other
 test in this harness\) as firing `persp-activated-functions' the way the
 real one does; `zettel-workspace--ws-switch' and
 `zettel-workspace-host--on-workspace-activated' themselves run completely
@@ -214,11 +214,11 @@ unstubbed."
   `(let ((zettel-workspace-itest-roster--current-ws nil))
      (add-hook 'persp-activated-functions #'zettel-workspace-host--on-workspace-activated)
      (unwind-protect
-         (cl-letf (((symbol-function '+workspace-switch)
+         (cl-letf (((symbol-function 'zettel-perspectives-switch)
                     (lambda (name &rest _)
                       (setq zettel-workspace-itest-roster--current-ws name)
                       (run-hook-with-args 'persp-activated-functions)))
-                   ((symbol-function '+workspace-current-name)
+                   ((symbol-function 'zettel-perspectives-current-name)
                     (lambda () zettel-workspace-itest-roster--current-ws)))
            ,@body)
        (remove-hook 'persp-activated-functions #'zettel-workspace-host--on-workspace-activated))))
@@ -837,7 +837,7 @@ is enough to skip."
         (zettel-workspace--ws-put "itest-cur-eq" :project-dir (zettel-workspace-itest--fixture-dir "itest-cur-eq"))
         (cl-letf (((symbol-function 'zettel-workspace--ws-switch)
                    (lambda (ws &rest _) (push ws switched)))
-                  ((symbol-function '+workspace-current-name)
+                  ((symbol-function 'zettel-perspectives-current-name)
                    (lambda () "itest-cur-eq")))
           ;; Act.
           (zettel-workspace-itest-roster--push

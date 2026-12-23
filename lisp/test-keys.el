@@ -41,9 +41,9 @@
     (should (equal (car (cdr (assq ?j (cdr map)))) "zettel"))))
 
 (ert-deftest zettel-keys-test-leader/refuses-an-entry-that-runs-nothing ()
-  "An entry whose command does not exist, or that is misshapen, signals."
+  "An entry whose command is no symbol, or that is misshapen, signals."
   (zettel-keys-test--with-leader _map
-    (should-error (zettel-keys-leader '(("x" "Nothing" zettel-keys-test--no-such-command))))
+    (should-error (zettel-keys-leader '(("x" "Nothing" "not a command"))))
     (should-error (zettel-keys-leader '(("x" "Too long" ignore extra))))))
 
 (ert-deftest zettel-keys-test-in-states/binds-each-state-and-plainly-for-both ()

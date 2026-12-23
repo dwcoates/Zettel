@@ -77,6 +77,7 @@
 (require 'subr-x)
 (require 'color)
 
+(declare-function zettel-keys-in-states "keys" (map states keys command))
 (declare-function zettel-home "home" (&optional path))
 (declare-function zettel-workspace--ws-put "workspace" (ws key val))
 (declare-function zettel-workspace-host-report-interaction "host" (ws kind))
@@ -3037,54 +3038,37 @@ is sent now (`zettel-workspace-send-held-now')."
 
 ;;;; ---- Keybindings -----------------------------------------------------
 
-(map! :map zettel-workspace-input-mode-map
-      :ni "RET"       #'zettel-workspace-send
-      :ni "S-RET"     #'newline
-      :ni "C-RET"     #'zettel-workspace-input-control-return
-      :ni "M-s-<return>" #'zettel-workspace-send-update-response
-      ;; Deferred-prompt enqueue lives on `SPC j RET' in the leader map
-      ;; (keybindings.el) so it is reachable from any context with one
-      ;; canonical chord.  Prefix-send stays reachable on macOS via
-      ;; `S-s-RET' caught by the `[remap +default/newline-above]' entry.
-      [remap +default/newline-below] #'zettel-workspace-input-control-return
-      [remap +default/newline-above] #'zettel-workspace-send-with-prefix
-      :ni "C-c C-c"   #'zettel-workspace-discard-input
-      :n  "<up>"      #'zettel-workspace--history-prev
-      :n  "<down>"    #'zettel-workspace--history-next
-      ;; The selection's escape is COMMAND MODE ONLY (`:n' = evil normal
-      ;; state), scoped to THIS composer's mode map like the history walk
-      ;; above -- never global, so `<escape>' is only intercepted here.  The
-      ;; escape command itself no-ops back to the ordinary escape when no
-      ;; selection is active (see `zettel-workspace-input-selection-escape').  The
-      ;; turn-boundary steps (`M-s-j'/`M-s-k') are bound below, in both states.
-      :n  "<escape>"  #'zettel-workspace-input-selection-escape
-      :i  "<escape>"  #'zettel-workspace-input-insert-escape
-      ;; Prompt-history search sits on `C-M-r', not the `C-r' its shell
-      ;; reflex would suggest: `C-r' is vacated for the output feed's
-      ;; incremental search, whose isearch reflex wants it.
-      :ni "C-M-r"     #'zettel-workspace-history-search)
+(let ((map zettel-workspace-input-mode-map))
+  (zettel-keys-in-states map '(normal insert) "RET" #'zettel-workspace-send)
+  (zettel-keys-in-states map '(normal insert) "S-RET" #'newline)
+  (zettel-keys-in-states map '(normal insert) "C-RET" #'zettel-workspace-input-control-return)
+  (zettel-keys-in-states map '(normal insert) "M-s-<return>" #'zettel-workspace-send-update-response)
+  ;; Deferred-prompt enqueue lives on `SPC j RET' in the leader map
+  ;; (keybindings.el) so it is reachable from any context with one
+  ;; canonical chord.
+  (zettel-keys-in-states map '(normal insert) "C-c C-c" #'zettel-workspace-discard-input)
+  (zettel-keys-in-states map '(normal) "<up>" #'zettel-workspace--history-prev)
+  (zettel-keys-in-states map '(normal) "<down>" #'zettel-workspace--history-next)
+  ;; The selection's escape is COMMAND MODE ONLY (evil's normal state),
+  ;; scoped to THIS composer's mode map like the history walk above --
+  ;; never global, so `<escape>' is only intercepted here.  The escape
+  ;; command itself no-ops back to the ordinary escape when no selection is
+  ;; active (see `zettel-workspace-input-selection-escape').  The
+  ;; turn-boundary steps (`M-s-j'/`M-s-k') are bound below, in both states.
+  (zettel-keys-in-states map '(normal) "<escape>" #'zettel-workspace-input-selection-escape)
+  (zettel-keys-in-states map '(insert) "<escape>" #'zettel-workspace-input-insert-escape)
+  ;; Prompt-history search sits on `C-M-r', not the `C-r' its shell reflex
+  ;; would suggest: `C-r' is vacated for the output feed's incremental
+  ;; search, whose isearch reflex wants it.
+  (zettel-keys-in-states map '(normal insert) "C-M-r" #'zettel-workspace-history-search)
+  ;; What a graphical frame sends for these is `<return>', not RET.
+  (zettel-keys-in-states map '(normal insert) "C-<return>" #'zettel-workspace-input-control-return)
+  (zettel-keys-in-states map '(normal insert) "S-s-<return>" #'zettel-workspace-send-with-prefix))
 
-;; `C-c C-k' interrupts the running turn -- the chord that used to do it
-;; before the overhaul, restored against today's `Interrupt' verb.  It is
-;; bound with `define-key' rather than through the `map!' form above so the
-;; binding is OBSERVABLE under `emacs -Q' (where `map!' is a no-op stub) and
-;; the keybinding suite can assert it, mirroring the numerals map.  A
-;; `C-c'-prefixed chord is not shadowed by any evil state map, so a binding
-;; on the mode map is live in both normal and insert state exactly as the
-;; old `:ni' entry was.
+;; `C-c C-k' interrupts the running turn.  A `C-c'-prefixed chord is not
+;; shadowed by any evil state map, so a plain binding on the mode map is live
+;; in both normal and insert state.
 (define-key zettel-workspace-input-mode-map (kbd "C-c C-k") #'zettel-workspace-interrupt-turn)
-
-;; SEND AND NEWLINE IN EMACS STATE.  The `:ni' entries in the `map!' form above
-;; live in evil's normal and insert auxiliary maps only, so in evil's emacs
-;; state (and in a session without evil) `RET' fell through to the global
-;; `newline', and the only chord that sent was `C-RET', which sends now
-;; (`zettel-workspace-input-control-return').  The plain mode map is what emacs state reads;
-;; in normal and insert state the evil auxiliary maps still outrank it, so
-;; these change nothing there.
-(define-key zettel-workspace-input-mode-map (kbd "RET") #'zettel-workspace-send)
-(define-key zettel-workspace-input-mode-map (kbd "S-RET") #'newline)
-(define-key zettel-workspace-input-mode-map (kbd "C-<return>") #'zettel-workspace-input-control-return)
-(define-key zettel-workspace-input-mode-map (kbd "M-s-<return>") #'zettel-workspace-send-update-response)
 
 ;; ONLY `TAB' TAKES A COMPLETION.  Company's active map binds `RET' to
 ;; `company-complete-selection' and Doom binds `C-SPC' there to

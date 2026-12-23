@@ -38,6 +38,10 @@ Set before Zettel loads, to add them to a leader the configuration has.")
   "Return the keymap Zettel's leader keys are bound in."
   (symbol-value zettel-keys-leader-map-variable))
 
+(defun zettel-keys-leader-keys ()
+  "Return the key to press for the leader, as `kbd' reads it."
+  (or zettel-keys-leader-state-key zettel-keys-leader-key))
+
 (defun zettel-keys--name-prefix (map keys name)
   "Make KEYS a prefix called NAME in MAP, keeping what it already opens."
   (let ((under (lookup-key map keys)))
@@ -52,7 +56,7 @@ KEYS, which comes before the keys under it.  KEYS is what `kbd' reads."
       (pcase entry
         (`(,keys ,name) (zettel-keys--name-prefix map (kbd keys) name))
         (`(,keys ,description ,command)
-         (cl-assert (functionp command) nil "zettel-keys-leader: %s runs no command: %S" keys command)
+         (cl-assert (symbolp command) nil "zettel-keys-leader: %s names no command: %S" keys command)
          (define-key map (kbd keys) (cons description command)))
         (_ (error "zettel-keys-leader: not an entry: %S" entry))))))
 

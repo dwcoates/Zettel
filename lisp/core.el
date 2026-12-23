@@ -393,7 +393,7 @@ no-op while it is set:
   the caller's previous workspace and stamp a phantom `:last-viewed-at'.")
 
 (defgroup zettel-workspace nil
-  "Claude Code REPL integration for Doom Emacs."
+  "Coding agents in workspaces."
   :group 'tools
   :prefix "zettel-workspace-")
 
@@ -664,7 +664,7 @@ This does NOT control the per-workspace log BUFFERS; see
                  (const :tag "Errors only" error))
   :group 'zettel-workspace)
 
-;; `defcustom' preserves an already-bound value across a Doom reload.  The
+;; `defcustom' preserves an already-bound value across a reload.  The
 ;; process environment is the shared startup switch, so every module load
 ;; re-reads it and resets the Elisp knob to the process-level selection --
 ;; including its window's end, so a leftover debug level never outlives it.
@@ -794,7 +794,7 @@ directory is created on demand by `zettel-workspace--logfile-path'."
   :type 'string
   :group 'zettel-workspace)
 
-;; `defcustom' does not reset an already-bound variable during a Doom module
+;; `defcustom' does not reset an already-bound variable during a module
 ;; reload.  Redirect the exact retired default so this change takes effect
 ;; without an Emacs restart.  This runs before the logging ladder exists and
 ;; intentionally performs no file migration or logging.
@@ -1186,19 +1186,19 @@ perspective, a wire field, a workspace mid-teardown — can ask whether that
 name owns a sink before handing it to the ladder.  It never suppresses the
 invariant; it lets a caller avoid violating it.
 
-A PSEUDO-PERSPECTIVE IS REFUSED BEFORE THE REGISTRY IS CONSULTED, and the
-order is the whole point.  persp-mode's built-ins (\"none\",
-`+workspaces-main') are not workspaces and own no directory of their own —
-but nothing STOPS a stray `zettel-workspace--ws-put' from writing one into their
-hash entry, and one did: on 2026-08-11 the live registry held
-`main' -> .../marcos-pr-remediation/ and
-`none' -> .../slack-cee-ceac-integration-shj/,
-the trailing-slash shape of a captured `default-directory'.  Those entries
-satisfied every clause below, so both built-ins were ROUTABLE, and every
-record they carried was written into a real workspace's durable log and
-stamped with that workspace's `workspace_dir' / `workspace_id'.  Measured:
-60 of 60 `recovery-slo:' records in each of those two files named the
-pseudo, and neither workspace had ever produced a record of its own.
+A PSEUDO-PERSPECTIVE IS REFUSED BEFORE THE REGISTRY IS CONSULTED, and
+the order is the whole point. persp-mode's built-ins (\"none\",
+`zettel-perspectives-main-name') are not workspaces and own no directory
+of their own — but nothing STOPS a stray `zettel-workspace--ws-put' from
+writing one into their hash entry, and one did: on 2026-08-11 the live
+registry held `main' -> .../marcos-pr-remediation/ and `none' ->
+.../slack-cee-ceac-integration-shj/, the trailing-slash shape of a
+captured `default-directory'. Those entries satisfied every clause
+below, so both built-ins were ROUTABLE, and every record they carried
+was written into a real workspace's durable log and stamped with that
+workspace's `workspace_dir' / `workspace_id'. Measured: 60 of 60
+`recovery-slo:' records in each of those two files named the pseudo, and
+neither workspace had ever produced a record of its own.
 
 Deciding the name CLASS first makes that unrepresentable: a built-in
 perspective cannot own a sink no matter what got registered under its name,
@@ -1214,26 +1214,26 @@ cannot be confused with a workspace-owned record."
               (zettel-workspace--ws-dir-hash-cached ws)
               t))))
 
-;; persp-mode and Doom own these; core.el only reads them, and only when the
+;; persp-mode and perspectives.el own these; core.el only reads them, and only when the
 ;; owning package has bound them.
 (defvar persp-nil-name)
 (declare-function zettel-workspace--ws-main-name "workspace" ())
 
 (defun zettel-workspace--pseudo-workspace-name-p (ws)
   "Return non-nil when WS names one of persp-mode's own built-in perspectives.
-Those are `persp-nil-name' (\"none\", the perspective that is active outside
-any perspective) and Doom's startup perspective (`+workspaces-main', read
-through `zettel-workspace--ws-main-name').  Both are real, live perspectives
-that
+Those are `persp-nil-name' (\"none\", the perspective that is active
+outside any perspective) and the startup perspective
+\(`zettel-perspectives-main-name', read through
+`zettel-workspace--ws-main-name'). Both are real, live perspectives that
 Zettel never created and that intentionally own no `:project-dir', so a
 record attributed to one is not an anomaly — it is simply a record about
 something that is not a workspace.
 
-The classification is grounded in the two variables persp-mode and Doom
-publish for their own perspectives rather than in string literals, so it
-tracks a renamed built-in instead of drifting from it.  Neither variable being
-bound means the built-in does not exist in this session, and nothing can be
-that perspective.
+The classification is grounded in the two variables persp-mode and
+perspectives.el publish for their own perspectives rather than in string
+literals, so it tracks a renamed built-in instead of drifting from it.
+Neither variable being bound means the built-in does not exist in this
+session, and nothing can be that perspective.
 
 This is deliberately NOT \"any name without a registered directory\": a real
 Zettel workspace whose registration is missing is exactly the anomaly
@@ -4472,7 +4472,7 @@ to delete the input panel as orphaned."
       (zettel-workspace--log ws-name
                         "buffer-name: FAILED suffix={suffix} ws={ws} sanitized={sanitized} reason=empty-workspace-name"
                         :suffix (prin1-to-string suffix) :ws (prin1-to-string ws-name) :sanitized (prin1-to-string safe))
-      (error "zettel-workspace--buffer-name: empty workspace name (ws=%S, +workspace-current-name=%S, sanitized=%S)"
+      (error "zettel-workspace--buffer-name: empty workspace name (ws=%S, zettel-perspectives-current-name=%S, sanitized=%S)"
              ws (zettel-workspace--ws-current-name) safe))
     (let ((name (format zettel-workspace-panel-buffer-name-format (or suffix "") safe)))
       ;; Silent when the log sink is resolving its own buffer: instrumenting
@@ -4511,7 +4511,7 @@ Single entry point for every workspace-owned buffer.  Derives the
 canonical name, sets `zettel-workspace--owning-workspace' buffer-locally
 (permanent-local so it survives subsequent major-mode activation), and
 registers the buffer with WS's perspective so it appears in
-`+workspace-buffer-list' and related listings.
+the perspective's buffer list and related listings.
 
 Idempotent — `get-buffer-create' returns an existing buffer of the
 same name, and `persp-add-buffer' internally no-ops when the buffer is
@@ -4823,17 +4823,18 @@ Returns `:checked' with the assertion result consed on, or `:deferred'."
     ("C-=" . zettel-workspace-feed-text-scale-increase)
     ("C--" . zettel-workspace-feed-text-scale-decrease))
   "The feed text zoom chords and the commands they run.
-`C-=' zooms in as `C-+' does: Doom pairs it with `C--' as its own
+`C-=' zooms in as `C-+' does: a configuration may pair it with `C--' as its own
 text-scale increase, so the composer keeps that pairing for the feed.")
 
 (defun zettel-workspace-bind-feed-zoom-keys (map)
   "Bind the feed text zoom chords in MAP and in each of its Evil state maps.
-Doom binds `C-+', `C-=' and `C--' in `evil-normal-state-map', and an Evil state
-map outranks any major or minor mode map, so a plain binding in MAP alone
-never fires (observed 2026-10-06: the composer resolved `C-+' to
-`doom/reset-font-size').  Planting the chords in MAP's own state maps
-makes them win in every state; the plain binding keeps them observable
-under `emacs -Q', where Evil is absent."
+A configuration may bind `C-+', `C-=' and `C--' in
+`evil-normal-state-map', and an Evil state map outranks any major or
+minor mode map, so a plain binding in MAP alone never fires (observed
+2026-10-06: the composer resolved `C-+' to a font size command).
+Planting the chords in MAP's own state maps makes them win in every
+state; the plain binding keeps them observable under `emacs -Q', where
+Evil is absent."
   (dolist (binding zettel-workspace-feed-zoom-keys)
     (define-key map (kbd (car binding)) (cdr binding)))
   (when (fboundp 'evil-define-key*)
@@ -4864,8 +4865,8 @@ byte-compiles on its own.  Returns FACE."
 ;; A keymap built inside `(defvar MAP (let ...))' is built ONCE per Emacs:
 ;; `defvar' skips its initializer when MAP is already bound, so a hot reload
 ;; leaves the live keymap as the FIRST load built it and every chord added
-;; since is silently absent (observed 2026-10-11: `M-0' still ran Doom's
-;; `+workspace/switch-to-final' after the module that binds it reloaded).
+;; since is silently absent (observed 2026-10-11: `M-0' still ran the
+;; command it had before the module that binds it reloaded).
 ;; Refilling the map IN PLACE on every load makes the live map equal the
 ;; source by construction.  In place rather than a new keymap, because
 ;; `minor-mode-map-alist' and every buffer's `use-local-map' hold the keymap

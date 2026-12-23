@@ -684,7 +684,7 @@ transcripts."
   (zettel-workspace-test--with-clean-state
     (zettel-workspace-test--with-temp-buffer " *test-live-input*"
       (zettel-workspace--ws-put "test-ws" :input-buffer (current-buffer))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
         (should (eq (zettel-workspace--ws-live-input-buffer nil) (current-buffer)))))))
 
 (ert-deftest zettel-workspace-test-ws-live-input-buffer-returns-nil-for-dead ()
@@ -693,7 +693,7 @@ transcripts."
     (let ((buf (get-buffer-create " *test-dead-input*")))
       (zettel-workspace--ws-put "test-ws" :input-buffer buf)
       (kill-buffer buf)
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
         (should-not (zettel-workspace--ws-live-input-buffer nil))))))
 
 (ert-deftest zettel-workspace-test-ws-live-input-buffer-resolves-through-the-composer-lookup ()
@@ -714,7 +714,7 @@ never its own lookup."
 (ert-deftest zettel-workspace-test-ws-live-input-buffer-nil-when-no-buffer ()
   "ws-live-input-buffer returns nil when no input buffer is set."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
       (should-not (zettel-workspace--ws-live-input-buffer nil)))))
 
 (ert-deftest zettel-workspace-test-ws-live-input-buffer-explicit-ws ()
@@ -1445,10 +1445,10 @@ cause, and the error reaches the caller."
 ;;;; ---- Tests: ws-live-input-buffer edge cases ----
 
 (ert-deftest zettel-workspace-test-ws-live-input-buffer-both-ws-nil ()
-  "ws-live-input-buffer returns nil when WS is nil and +workspace-current-name
+  "ws-live-input-buffer returns nil when WS is nil and zettel-perspectives-current-name
 returns nil."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () nil)))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () nil)))
       (should-not (zettel-workspace--ws-live-input-buffer nil)))))
 
 ;;;; ---- Tests: history-save edge cases ----

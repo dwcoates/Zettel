@@ -17,6 +17,7 @@
 
 (require 'cl-lib)
 (require 'log-site)
+(require 'project)
 
 (defvar persp-mode)
 (defvar persp-names-cache)
@@ -67,6 +68,9 @@ Set before Zettel loads; Zettel then leaves persp-mode's set-up alone.")
 (defvar zettel-perspectives-switch-project-function #'zettel-perspectives-switch-to-project
   "Called with a directory to stand on that project's perspective.")
 
+(defvar zettel-perspectives-remember-project-function #'zettel-perspectives-remember-project
+  "Called with a directory to add it to the projects the user can pick.")
+
 (defvar zettel-perspectives-show-project-function #'ignore
   "Called with a project's directory once its perspective is current.")
 
@@ -83,6 +87,11 @@ Set before Zettel loads; Zettel then leaves persp-mode's set-up alone.")
 
 (defvar zettel-perspectives-tab-selected-face 'zettel-perspectives-tab-selected
   "The face of the current workspace's tab.")
+
+(defun zettel-perspectives-remember-project (dir)
+  "Add the project at DIR, if there is one, to those Emacs remembers."
+  (when-let* ((project (project-current nil dir)))
+    (project-remember-project project)))
 
 (defun zettel-perspectives-scratch-buffer ()
   "Return the scratch buffer, made when there is none."

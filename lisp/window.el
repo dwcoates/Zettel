@@ -44,6 +44,7 @@
 ;; Cross-file forward declarations.  These sources load in the dependency
 ;; order loader.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
+(declare-function zettel-perspectives-fallback-buffer "perspectives" ())
 (declare-function zettel-workspace--frontend-dispatch-show "frontends")
 (declare-function zettel-workspace-popup-standing-in-for "popup" (buffer &optional frame))
 (declare-function zettel-workspace--ws-current-name "workspace")
@@ -576,7 +577,7 @@ one), answer otherwise, and `delete-window' signals on them."
 Returns `deleted' when WIN was deleted, `neutralized' when its buffer was
 switched instead, and nil when WIN was not live to begin with.
 
-FALLBACK defaults to `doom-fallback-buffer'.  WS is used only for
+FALLBACK defaults to `zettel-perspectives-fallback-buffer'.  WS is used only for
 workspace-scoped diagnostics.
 
 Unhardens WIN first (`zettel-workspace-window--unharden'): a hardened
@@ -602,7 +603,7 @@ rather than silently leaving a retired buffer on screen."
           (delete-window win)
           'deleted)
       (let ((fb (or fallback
-                    (and (fboundp 'doom-fallback-buffer) (doom-fallback-buffer)))))
+                    (zettel-perspectives-fallback-buffer))))
         (zettel-workspace--log ws
                          "window--delete-or-neutralize: window={window} undeletable (deletable-p={deletable_p}) — switching buffer={buffer} to fallback={fallback}"
                          :window (prin1-to-string win) :deletable_p (prin1-to-string (window-deletable-p win))
@@ -1068,7 +1069,7 @@ Returns non-nil when a repair was dispatched, nil on every no-op."
 (defun zettel-workspace-window--foreign-windows (ws &optional frame)
   "Return FRAME's live windows that are not one of WS's two panel windows.
 The minibuffer window is never counted, nor is the sidebar's
-\(sidebar-view.el), which stands with the panels.  Other side windows (Doom
+\(sidebar-view.el), which stands with the panels.  Other side windows (Doom Emacs
 popups, a treemacs sidebar) are counted: a file popup opened from a feed
 link is exactly the kind of window whose close hands focus back to the
 input."

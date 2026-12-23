@@ -21,7 +21,7 @@
 ;;                                 `find-file' itself calls, plus other
 ;;                                 same-window opens.
 ;;   - `find-file'               — `SPC .', `SPC f f', and `SPC p f'
-;;                                 (projectile) all route through it.
+;;                                 (project switch) all route through it.
 ;;
 ;; The advice is a :before hook so the panels are gone before the wrapped
 ;; command picks the window it will display in.

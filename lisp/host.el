@@ -1534,7 +1534,7 @@ docstring in `core.el\=')."
       (zettel-workspace--info ws "elisp.host.select-skipped ws={ws} reason=teardown-landing selection={selection}"
                         :ws ws :selection zettel-workspace-roster-landing-under-selection))
      (t
-      ;; A switch Emacs made itself (a Doom command, a teardown landing the
+      ;; A switch Emacs made itself (another command, a teardown landing the
       ;; roster selects nothing else under, a file placed in its workspace)
       ;; is the user's, unless Emacs made it on its own account.
       (let ((started (if zettel-workspace-host-automatic-switch
@@ -1560,7 +1560,7 @@ copy is ever derived from a path.
 THE SELECTION THE ACTIVATION HOOK COULD NOT MAKE IS MADE HERE.
 `zettel-workspace-host--on-workspace-activated' issues the SelectWorkspace on
 every perspective activation, but a NEWLY REGISTERED workspace activates
-its perspective BEFORE the daemon has minted its ref -- Doom switches to
+its perspective BEFORE the daemon has minted its ref -- Emacs switches to
 the new perspective and the registration answers afterwards -- so that
 activation finds no ref and skips (`elisp.host.select-skipped
 reason=no-ref').  Nothing came back for it: the daemon therefore never
@@ -3155,7 +3155,7 @@ frontend.el derives the page url from `zettel-workspace-host-conn\='.  It is a
 no-op for a workspace with no live webview, so a headless one costs
 nothing."
   (let* (;; persp-mode's OWN perspectives -- `persp-nil-name' ("none") and
-         ;; Doom's initial "main" -- are not workspaces, own no project
+         ;; the initial "main" -- are not workspaces, own no project
          ;; directory and never will, so walking them warned
          ;; `link-up-skipped ws=none reason=no-dir' on every single link-up:
          ;; a warning about a condition that is not a fault, which is the

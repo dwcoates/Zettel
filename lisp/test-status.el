@@ -1349,8 +1349,8 @@ state."
   "tabline-advice with an empty names list should return an empty string."
   (zettel-workspace-test--with-clean-state
     (let ((zettel-workspace--tabline-space-toggle nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1")))
-        (let ((result (zettel-workspace--tabline-advice '())))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1")))
+        (let ((result (zettel-workspace--tabline '())))
           (should (equal result "")))))))
 
 (ert-deftest zettel-workspace-test-tabline-rendered-entries-paint-the-daemons-numbers ()
@@ -1451,8 +1451,8 @@ This is the core cache-bust property of the alternating-space hack — Emacs's
 tab-bar caches on string equality, so the format function must return strings
 that differ each tick or no repaint happens."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-list-names) (lambda () '("ws1" "ws2")))
-              ((symbol-function '+workspace-current-name) (lambda () "ws1"))
+    (cl-letf (((symbol-function 'zettel-perspectives-names) (lambda () '("ws1" "ws2")))
+              ((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
               ((symbol-function 'frame-width) (lambda () 80)))
       (let* ((zettel-workspace--tabline-space-toggle nil)
              (r-off (zettel-workspace-workspace-tabline-formatted))
@@ -1471,8 +1471,8 @@ when the toggle is nil; rendering and join already contribute some trailing
 whitespace from the unfaced terminators in `zettel-workspace--render-tab' and
 `zettel-workspace--join-tabline-rows', and the toggle layers exactly one more."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-list-names) (lambda () '("ws1")))
-              ((symbol-function '+workspace-current-name) (lambda () "ws1"))
+    (cl-letf (((symbol-function 'zettel-perspectives-names) (lambda () '("ws1")))
+              ((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
               ((symbol-function 'frame-width) (lambda () 80)))
       (let* ((zettel-workspace--tabline-space-toggle nil)
              (off (zettel-workspace-workspace-tabline-formatted))
@@ -1488,14 +1488,14 @@ whitespace from the unfaced terminators in `zettel-workspace--render-tab' and
   "Run BODY with ws-one..ws-eight registered and ws-five current.
 Registers each workspace via `zettel-workspace--ws-put' AND lists it in
 `persp-names-cache' so `zettel-workspace--ws-list-names' (which intersects
-the two) actually returns them, unlike a bare `+workspace-list-names'
+the two) actually returns them, unlike a bare `zettel-perspectives-names'
 mock."
   `(let ((names '("ws-one" "ws-two" "ws-three" "ws-four"
                   "ws-five" "ws-six" "ws-seven" "ws-eight")))
      (dolist (n names)
        (zettel-workspace--ws-put n :project-dir (concat "/tmp/" n)))
      (let ((persp-names-cache names))
-       (cl-letf (((symbol-function '+workspace-current-name)
+       (cl-letf (((symbol-function 'zettel-perspectives-current-name)
                   (lambda () "ws-five")))
          ,@body))))
 
@@ -1518,8 +1518,8 @@ test about what the bar SHOWS reads only the rest."
   "The segment is exactly ONE row: the fixed one-row count is what keeps
 the tab-bar's pixel height constant."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-list-names) (lambda () '("ws1" "ws2")))
-              ((symbol-function '+workspace-current-name) (lambda () "ws1"))
+    (cl-letf (((symbol-function 'zettel-perspectives-names) (lambda () '("ws1" "ws2")))
+              ((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
               ((symbol-function 'frame-width) (lambda () 80)))
       (let ((zettel-workspace--tabline-space-toggle nil))
         (should (= 0 (cl-count ?\n (zettel-workspace-workspace-tabline-formatted))))))))
@@ -1530,7 +1530,7 @@ A zero-length line would not occupy the pixel row the pinned
 `tab-bar-lines' reserves for it."
   (zettel-workspace-test--with-clean-state
     (cl-letf (((symbol-function 'zettel-workspace--ws-tabline-names) (lambda () nil))
-              ((symbol-function '+workspace-current-name) (lambda () nil))
+              ((symbol-function 'zettel-perspectives-current-name) (lambda () nil))
               ((symbol-function 'frame-width) (lambda () 80)))
       (let* ((zettel-workspace--tabline-space-toggle nil)
              (line (zettel-workspace-test-status--visible
@@ -1548,7 +1548,7 @@ started or ended, drawn in the bar's order behind a trailing count."
           (ranks '(("alpha" . 10) ("bravo" . 60) ("charlie" . 20)
                    ("delta" . 50) ("echo" . 30) ("foxtrot" . 40))))
       (cl-letf (((symbol-function 'zettel-workspace--ws-tabline-names) (lambda () names))
-                ((symbol-function '+workspace-current-name) (lambda () "alpha"))
+                ((symbol-function 'zettel-perspectives-current-name) (lambda () "alpha"))
                 ((symbol-function 'frame-width) (lambda () 40))
                 ((symbol-function 'zettel-workspace-roster-drawn-tab-numbers)
                  (lambda (ns) (number-sequence 1 (length ns))))
@@ -1627,7 +1627,7 @@ exercised on the selected tab instead."
     (let ((persp-names-cache '("ws1"))
           (zettel-workspace--tabline-space-toggle nil)
           (arm :thinking))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "current-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "current-ws"))
                 ((symbol-function 'frame-width) (lambda () 80))
                 ;; Before the roster's first push the registered names are drawn.
                 ((symbol-function 'zettel-workspace-roster-drawn-tab-order) (lambda () nil))
@@ -1652,7 +1652,7 @@ standing in still says when its status moves."
     (let ((persp-names-cache '("ws1"))
           (zettel-workspace--tabline-space-toggle nil)
           (arm :thinking))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
                 ((symbol-function 'frame-width) (lambda () 80))
                 ((symbol-function 'zettel-workspace-roster-drawn-tab-order) (lambda () nil))
                 ((symbol-function 'zettel-workspace--ws-display-state)
@@ -1670,7 +1670,7 @@ standing in still says when its status moves."
     (zettel-workspace--ws-put "ws1" :project-dir "/tmp/ws1")
     (let ((persp-names-cache '("ws1"))
           (zettel-workspace--tabline-space-toggle nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
                 ((symbol-function 'frame-width) (lambda () 80))
                 ;; Before the roster's first push the registered names are drawn.
                 ((symbol-function 'zettel-workspace-roster-drawn-tab-order) (lambda () nil))
@@ -1698,7 +1698,7 @@ standing in still says when its status moves."
     (zettel-workspace--ws-put "solo" :project-dir "/tmp/solo")
     (let ((persp-names-cache '("solo"))
           (zettel-workspace--tabline-space-toggle nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "solo"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "solo"))
                 ((symbol-function 'frame-width) (lambda () 80))
                 ;; Before the roster's first push the registered names are drawn.
                 ((symbol-function 'zettel-workspace-roster-drawn-tab-order) (lambda () nil)))
@@ -1714,7 +1714,7 @@ standing in still says when its status moves."
     (zettel-workspace--ws-put "second" :project-dir "/tmp/second")
     (let ((persp-names-cache '("first" "second"))
           (zettel-workspace--tabline-space-toggle nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "second"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "second"))
                 ((symbol-function 'frame-width) (lambda () 80))
                 ;; Before the roster's first push the registered names are drawn.
                 ((symbol-function 'zettel-workspace-roster-drawn-tab-order) (lambda () nil)))
@@ -1857,7 +1857,7 @@ back to echoing its caption (the whole bar) in the echo area."
     (zettel-workspace--ws-put "second" :project-dir "/tmp/second")
     (let ((persp-names-cache '("first" "second"))
           (zettel-workspace--tabline-space-toggle nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "second"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "second"))
                 ((symbol-function 'frame-width) (lambda () 80))
                 ((symbol-function 'zettel-workspace-roster-drawn-tab-order) (lambda () nil)))
         ;; Act
@@ -2071,7 +2071,7 @@ buffer."
 (ert-deftest zettel-workspace-test-ws-agent-open-current-ws ()
   "ws-agent-open-p should delegate to visible check for the current workspace."
   (let ((visible-called nil))
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1"))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
               ((symbol-function 'zettel-workspace--agent-visible-in-current-ws-p)
                (lambda () (setq visible-called t) t)))
       (should (zettel-workspace--ws-agent-open-p "ws1"))
@@ -2080,7 +2080,7 @@ buffer."
 (ert-deftest zettel-workspace-test-ws-agent-open-background-ws ()
   "ws-agent-open-p should delegate to saved wconf check for a background workspace."
   (let ((wconf-called nil))
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "current-ws"))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "current-ws"))
               ((symbol-function 'zettel-workspace--agent-in-saved-wconf-p)
                (lambda (ws) (setq wconf-called ws) t)))
       (should (zettel-workspace--ws-agent-open-p "bg-ws"))
@@ -2652,53 +2652,6 @@ row source is `<= W + 1' chars total -- with the caller passing
           (let ((ranks (mapcar (lambda (i) (if (= i newest) 100 i))
                                (number-sequence 0 (1- n)))))
             (should (<= (length (zettel-workspace--tabline-row entries ranks w)) w))))))))
-
-;;;; ---- Tests: +workspace--message-body override (suppress tabline flash) ----
-
-(ert-deftest zettel-workspace-test-workspace-message-body-advice-strips-tabline ()
-  "Override returns ONLY the message text — no tabline prefix, no ` | ' separator.
-Pins the merge-teardown contract: when `+workspace/kill' (called via
-`zettel-workspace--kill-one-workspace' during the merge-completed close) hits
-`+workspace--message-body', the resulting echo-area string must not flash
-the workspaces tabline."
-  (let ((result (zettel-workspace--workspace-message-body-advice
-                 "Deleted 'foo' workspace" 'success)))
-    (should (equal (substring-no-properties result) "Deleted 'foo' workspace"))
-    (should-not (string-match-p " | " result))))
-
-(ert-deftest zettel-workspace-test-workspace-message-body-advice-faces-by-type ()
-  "Override applies the correct face per TYPE (error/warn/success/info)."
-  (dolist (case '((error . error)
-                  (warn . warning)
-                  (success . success)
-                  (info . font-lock-comment-face)))
-    (let* ((type (car case))
-           (expected-face (cdr case))
-           (result (zettel-workspace--workspace-message-body-advice "msg" type)))
-      (should (equal (get-text-property 0 'face result) expected-face)))))
-
-(ert-deftest zettel-workspace-test-workspace-message-body-advice-installed ()
-  "The override is installed on `+workspace--message-body' at load time.
-Guards against accidental removal of the `advice-add' at the bottom of
-status.el — without it, the stock body (tabline + separator + message)
-would resurface."
-  (let ((advice-installed nil))
-    (advice-mapc (lambda (fn _props)
-                   (when (eq fn #'zettel-workspace--workspace-message-body-advice)
-                     (setq advice-installed t)))
-                 '+workspace--message-body)
-    (should advice-installed)))
-
-(ert-deftest zettel-workspace-test-workspace-message-body-advice-no-tabline-call ()
-  "Override must not invoke `+workspace--tabline' — the whole point is to
-avoid rendering the workspace list at all when the body is built for an
-echo-area message.  Counter-stubs `+workspace--tabline' to signal if
-called and verifies the advice runs cleanly."
-  (cl-letf (((symbol-function '+workspace--tabline)
-             (lambda (&optional _names)
-               (error "+workspace--tabline must not be called from the message-body override"))))
-    (let ((result (zettel-workspace--workspace-message-body-advice "ok" 'success)))
-      (should (equal (substring-no-properties result) "ok")))))
 
 ;;;; ---- Tests: fixed-height tab-bar livelock prevention ----
 

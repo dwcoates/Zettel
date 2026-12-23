@@ -102,7 +102,7 @@ badge run do (owner ruling, 2026-09-13)."
 
 ;; !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 ;; !! DO NOT REMOVE `zettel-workspace--tabline-space-toggle' OR ITS USAGE   !!
-;; !! IN `zettel-workspace--tabline-advice',                                !!
+;; !! IN `zettel-workspace--tabline',                                !!
 ;; !! `zettel-workspace--force-tab-bar-redraw', AND                         !!
 ;; !! `zettel-workspace--status-dwell-tick'.                            !!
 ;; !!                                                                  !!
@@ -125,9 +125,7 @@ badge run do (owner ruling, 2026-09-13)."
 ;; !! or width effect.                                                 !!
 ;; !!                                                                  !!
 ;; !! The toggle is read on TWO rendering paths:                       !!
-;; !!  - `zettel-workspace--tabline-advice' (override of `+workspace--      !!
-;; !!    tabline'), used by callers that still go through Doom's       !!
-;; !!    workspace tabline API (e.g. echo-area helpers, tests).        !!
+;; !!  - `zettel-workspace--tabline', the tabs as one line of text.      !!
 ;; !!  - `zettel-workspace-workspace-tabline-formatted' /                   !!
 ;; !!    `zettel-workspace-current-workspace-name-segment', installed in    !!
 ;; !!    `tab-bar-format' below and therefore driving the visible      !!
@@ -158,7 +156,7 @@ badge run do (owner ruling, 2026-09-13)."
   "Non-nil means append the zero-width cache-buster to the tabline string.
 Flipped on every repaint by `zettel-workspace--force-tab-bar-redraw'
 \(via `zettel-workspace--force-tab-bar-redraw').  Read (through
-`zettel-workspace--tabline-cache-buster') by `zettel-workspace--tabline-advice'
+`zettel-workspace--tabline-cache-buster') by `zettel-workspace--tabline'
 AND by `zettel-workspace-workspace-tabline-formatted' /
 `zettel-workspace-current-workspace-name-segment' (the functions installed
 into `tab-bar-format') so both rendering paths produce an alternating
@@ -1781,7 +1779,7 @@ unselected tab is the same color as the bar it sits in, so it takes that
 color from the bar itself rather than restating it.
 
 IT DOES NOT INHERIT ITS FOREGROUND, and that is the whole reason this
-face exists rather than Doom's `+workspace-tab-face'.  That one inherits
+face exists rather than `zettel-perspectives-tab'.  That one inherits
 BOTH halves from the frame, which is no pairing at all — measured, it
 drew BLACK glyphs on `#14141a', about 1.06:1.  The foreground is chosen
 against the bar's measured background by
@@ -1947,8 +1945,8 @@ not, so the whole entry (bracket, separator, name) reads as one grey
 region; the underline `zettel-workspace--render-tab' layers on top is the
 secondary marker, never the color.
 
-THE UN-ARMED UNSELECTED FALLTHROUGH IS THIS MODULE'S OWN FACE, not Doom's
-`+workspace-tab-face'.  Every other row here states a foreground legible
+THE UN-ARMED UNSELECTED FALLTHROUGH IS THIS MODULE'S OWN FACE, not
+`zettel-perspectives-tab'.  Every other row here states a foreground legible
 against its background; that one inherited both from the frame, which is
 no pairing at all — measured, it drew BLACK glyphs on `#14141a', about
 1.06:1."
@@ -2209,7 +2207,7 @@ Each element is the propertized output of `zettel-workspace--render-tab-entry'
 for the corresponding workspace, numbered as the daemon numbers it
 \(`zettel-workspace-roster-drawn-tab-numbers'), the number the sidebar paints
 beside the same workspace's row.  Used by both
-`zettel-workspace--tabline-advice' (which mapconcats with a space separator)
+`zettel-workspace--tabline' (which mapconcats with a space separator)
 and `zettel-workspace-workspace-tabline-formatted' (which draws the
 entries that fit one row, newest turn first, behind a \"+N\" badge).
 
@@ -2221,7 +2219,7 @@ so the raw persp list this renders is already the visible set.
 When NAMES is not supplied, defaults to `zettel-workspace--ws-tabline-names'
 (the persp-mode integration wrapper in `workspace.el', minus the
 workspaces of folded repos) rather than
-`+workspace-list-names' directly — the tab-bar reflects Zettel's
+`zettel-perspectives-names' directly — the tab-bar reflects Zettel's
 own notion of which workspaces it owns, not persp-mode's raw cache.
 Folded repos drop out here and take no number from the daemon, so the
 numbers stay contiguous; a tab held for its open leaves its number's gap,
@@ -2452,8 +2450,8 @@ leave room for the terminator."
       ""
     (concat (mapconcat #'identity lines " \n") " ")))
 
-(cl-defun zettel-workspace--tabline-advice (&optional (names nil names-supplied-p))
-  "Override for `+workspace--tabline' to color tabs by agent status.
+(cl-defun zettel-workspace--tabline (&optional (names nil names-supplied-p))
+  "Return the workspace tabs as one line, colored by agent status.
 
 The tab-bar reflects every workspace in NAMES (defaulting to
 `zettel-workspace--ws-tabline-names' — the persp-mode integration wrapper
@@ -2475,8 +2473,6 @@ listed as inactive."
      ;; Cache-buster toggle — DO NOT REMOVE.  See the block comment
      ;; above `zettel-workspace--tabline-space-toggle' for why this exists.
      (zettel-workspace--tabline-cache-buster))))
-
-(advice-add '+workspace--tabline :override #'zettel-workspace--tabline-advice)
 
 ;; --- Visible tab-bar installation -----------------------------------------
 ;;
@@ -3121,9 +3117,9 @@ parameters, and the watchdog cleanup result."
     (dolist (frame frames)
       (zettel-workspace--tabbar-pin-frame frame (zettel-workspace--tabbar-target-rows frame)))
     ;; Both hooks are APPENDED, and both registrations happen after
-    ;; `tab-bar-mode' above: that is what puts the re-assertion after Doom's
-    ;; `+workspaces-load-tab-bar-data-h' (which `tab-bar-mode-hook' installs
-    ;; on `persp-activated-functions') and after `frame-notice-user-settings'
+    ;; `tab-bar-mode' above: that is what puts the re-assertion after
+    ;; whatever a configuration's `tab-bar-mode-hook' installs on
+    ;; `persp-activated-functions', and after `frame-notice-user-settings'
     ;; (which `command-line' runs immediately before `window-setup-hook').
     ;; See `zettel-workspace--tabbar-reassert-row-count' for the measured cause.
     (add-hook 'window-setup-hook #'zettel-workspace--tabbar-reassert-row-count t)
@@ -3158,14 +3154,15 @@ parameters, and the watchdog cleanup result."
 Two resets undo `zettel-workspace--install-fixed-height-tab-bar' after it has
 already run, and neither is stopped by `tab-bar-lines-keep-state':
 
-- Doom's `+workspaces-load-tab-bar-data-h' (on `persp-activated-functions')
-  ends with `(tab-bar--update-tab-bar-lines t)'.  In Emacs 30.2 that
-  function honors `tab-bar-lines-keep-state' only for the per-frame
-  parameter; the `frames' = t branch afterwards rewrites
-  `default-frame-alist' unconditionally, putting `(tab-bar-lines . 1)'
-  back.  Every frame created after a workspace switch therefore starts
-  one row tall — and inherits the alist's `tab-bar-lines-keep-state' t,
-  which then LOCKS it at one row.
+- A configuration may restore each perspective's tab-bar data on
+`persp-activated-functions' (Doom Emacs does), which ends with
+`(tab-bar--update-tab-bar-lines t)'. In Emacs 30.2 that function honors
+`tab-bar-lines-keep-state' only for the per-frame parameter; the
+`frames' = t branch afterwards rewrites `default-frame-alist'
+unconditionally, putting `(tab-bar-lines . 1)' back. Every frame created
+after a workspace switch therefore starts one row tall — and inherits
+the alist's `tab-bar-lines-keep-state' t, which then LOCKS it at one
+row.
 
 - At startup `frame-notice-user-settings' applies `default-frame-alist'
   to the initial frame, so an alist already clobbered to 1 (by
@@ -3219,40 +3216,6 @@ re-pinned, in `frame-list' order."
 
 ;; Install after persp-mode loads so workspace names resolve during render.
 (zettel-workspace--ws-after-system-load #'zettel-workspace--install-fixed-height-tab-bar)
-
-;; Suppress the echo area flash when switching workspaces.
-;; Doom calls (+workspace/display) after switch/cycle/new/load, which uses
-;; (message ...) to show the tabline in the echo area.  Since tabs are
-;; already visible at the top, the bottom flash is redundant.
-(advice-add '+workspace/display :override #'ignore)
-
-(defun zettel-workspace--workspace-message-body-advice (message &optional type)
-  "Override for `+workspace--message-body' that strips the tabline prefix.
-
-Doom's stock `+workspace--message-body' builds the echo-area string as
-`<tabline> | <message>', so every `+workspace-message' / `+workspace-error'
-call (e.g. the `Deleted '<ws>' workspace' notification Doom's
-`+workspace/kill' emits) briefly flashes the full workspaces tabline in the
-minibuffer.
-
-Mirrors the rationale for the `+workspace/display' override above: the
-tab-bar is already painted at the top of the frame, so duplicating its
-contents in the echo area is redundant and visually disruptive — most
-noticeable right after a workspace merge, where the source workspace's
-teardown drops a tabline flash on top of an otherwise quiet UI.
-
-Returns only the propertized MESSAGE text, faced per TYPE
-\(`error' / `warn' / `success' / `info'), preserving the textual
-notification while dropping the leading workspace list."
-  (propertize (format "%s" message)
-              'face (pcase type
-                      ('error 'error)
-                      ('warn 'warning)
-                      ('success 'success)
-                      ('info 'font-lock-comment-face))))
-
-(advice-add '+workspace--message-body :override
-            #'zettel-workspace--workspace-message-body-advice)
 
 ;;; Agent panel visibility ---------------------------------------------------
 

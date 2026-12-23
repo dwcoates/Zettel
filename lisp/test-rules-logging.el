@@ -359,6 +359,12 @@ Each result is `(RELATIVE-FILE OWNER FORM)'."
      "tells the user why the daemon refused to send their held prompt now")
     ("keybindings.el" zettel-workspace-reload-config "[zettel] Reloaded %s"
      "confirms the interactive source reload")
+    ("loader.el" zettel-workspace--boot-emit "[zettel] WARNING: %s"
+     "shows a failed part of the boot before core.el's logging is loaded")
+    ("loader.el" zettel-workspace--boot-emit "[zettel] %s"
+     "keeps the boot's notices in *Messages* until core.el's logging is loaded")
+    ("loader.el" zettel-workspace-version "Zettel version: %s"
+     "answers the user's version command")
     ("magit.el" zettel-workspace-magit-copy-commit-link
      "GitHub commit link copied to clipboard: %s"
      "confirms an interactive clipboard write")
@@ -549,9 +555,8 @@ Each result is `(RELATIVE-FILE OWNER FORM)'."
 files, passing their template on to a rung.")
 
 (defun zettel-workspace-test-log-site--source-files ()
-  "Every Elisp source of the module: `lisp/*.el' and loader.el."
-  (cons (expand-file-name "loader.el" zettel-workspace-test--module-root)
-        (directory-files zettel-workspace-test--module-dir t "\\.el\\'")))
+  "Every Elisp source of the module."
+  (directory-files zettel-workspace-test--module-dir t "\\.el\\'"))
 
 (defun zettel-workspace-test-log-site--scan-form (form file enclosing quasi visit)
   "Call VISIT on every log macro call in FORM, read from FILE.

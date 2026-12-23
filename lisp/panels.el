@@ -82,6 +82,8 @@
 (defvar zettel-workspace--global-log-scope)
 (defvar zettel-workspace-frontend-webview-mode)
 (declare-function zettel-workspace--ws-add-before-collapse-hook "workspace" (fn))
+(declare-function zettel-workspace--ws-add-activated-hook "workspace" (fn))
+(declare-function zettel-workspace--ws-add-before-deactivate-hook "workspace" (fn))
 (declare-function zettel-workspace-window--panel-window "window")
 (declare-function zettel-workspace-window--panels-restorable-p "window")
 (declare-function zettel-workspace-window--restore-configuration "window" (config &optional ws))
@@ -352,7 +354,7 @@ webview).  The gui pre-creates a workspace's page WITHOUT displaying it
 becomes visible.
 
 WHO ARMS IT: `zettel-workspace-switch-to-project' for the workspace a
-projectile switch is about to stand on -- which is how a workspace you
+project switch is about to stand on -- which is how a workspace you
 just created comes up showing itself -- through
 `zettel-workspace--arm-landing-panels', which arms BEFORE the switch, so the
 flag is set by the time the persp activation hook drains it.  A teardown
@@ -516,19 +518,19 @@ or dead buffers."
   "Delete WIN, or swap its buffer to FALLBACK when WIN cannot be deleted.
 `delete-window' signals \"Attempt to delete sole window\" on a frame's
 only deletable ordinary window (and would close the frame itself when
-`window-deletable-p' reports `frame').  Unhandled inside the
+`window-deletable-p' reports `frame'). Unhandled inside the
 `--on-workspace-switch' timer, that error aborts the rest of the switch
 handler before `--reclaim-frame-fullscreen' runs, stranding the
 previously selected workspace's lone agent output window on screen with
-no input panel — the exact new-workspace bug this guards.  When
+no input panel — the exact new-workspace bug this guards. When
 `window-deletable-p' does not report WIN as a deletable ordinary window
 \(value `t'), this swaps WIN's buffer to FALLBACK (default
-`doom-fallback-buffer') instead, so a stale foreign buffer is never left
-displayed and the caller proceeds to reclaim the frame.  Un-dedicates
-WIN and strips `no-delete-other-windows' first so a dedicated panel
-window can be torn down.  No-op on a dead WIN.  Signals when WIN is
-undeletable and no live fallback buffer exists, rather than silently
-leaving the stale window in place.
+`zettel-perspectives-fallback-buffer') instead, so a stale foreign
+buffer is never left displayed and the caller proceeds to reclaim the
+frame. Un-dedicates WIN and strips `no-delete-other-windows' first so a
+dedicated panel window can be torn down. No-op on a dead WIN. Signals
+when WIN is undeletable and no live fallback buffer exists, rather than
+silently leaving the stale window in place.
 
 The recipe itself lives in `zettel-workspace-window--delete-or-neutralize',
 which is the one place Zettel answers \"what if this is the last
@@ -764,7 +766,7 @@ to tell it.
 never causes a silent decay.
 
 WS is whatever perspective persp-mode activated, which includes its own
-\"none\" and Doom's initial \"main\".  Those are not Zettel workspaces and
+\"none\" and the initial \"main\".  Those are not Zettel workspaces and
 own no durable log sink, so every record this path emits is scoped through
 `zettel-workspace--ws-log-scope' and carries the name in its message text.  A
 real
@@ -815,10 +817,10 @@ not be routed at all.
 (defun zettel-workspace--save-target-window-p (w)
   "Return non-nil when W is a safe selected-window for persp save.
 
-\"Safe\" means a later `switch-to-buffer' (e.g. Doom's `+workspace/kill'
-fallback path) can repurpose the window in-place rather than splitting
-a new one.  Excludes agent panel buffers, side windows, dedicated
-windows, and the minibuffer."
+\"Safe\" means a later `switch-to-buffer' (the fallback of a command
+that kills a perspective) can repurpose the window in-place rather than
+splitting a new one. Excludes agent panel buffers, side windows,
+dedicated windows, and the minibuffer."
   (and (window-live-p w)
        (not (window-minibuffer-p w))
        (not (window-parameter w 'window-side))
@@ -832,9 +834,9 @@ Redirects when the selected window is unsuitable as a future
 `switch-to-buffer' target: a agent panel buffer, a side window, or a
 dedicated window.  Persp saves the selected
 window into the workspace's restored layout; if that window is a
-side/dedicated/panel window, Doom's `+workspace/kill' fallback
-`(switch-to-buffer (doom-fallback-buffer))' cannot repurpose it and
-instead splits a new window showing the doom splash buffer.
+side/dedicated/panel window, a later
+`switch-to-buffer' of the fallback buffer cannot repurpose it and instead
+splits a new window showing the splash.
 
 Picks the first window that satisfies `zettel-workspace--save-target-window-p'.
 No-op when no safe target exists (fullscreen-agent or a
@@ -870,7 +872,7 @@ Logs `persp-names-cache' so cache mutations across persp lifecycle
 events (kill, switch, add) are traceable.
 
 This hook fires for EVERY perspective, including persp-mode's own
-placeholders (`persp-nil-name' \"none\", Doom's initial \"main\"), so the
+placeholders (`persp-nil-name' \"none\", the initial \"main\"), so the
 bookkeeping uses the unscreened name while the log lines use
 `zettel-workspace--ws-current-log-name': a placeholder owns no durable sink, and
 its deactivation is a genuinely global-scope event."
@@ -942,8 +944,7 @@ re-attach described above."
                        :window (prin1-to-string win) :over (prin1-to-string (selected-window)))
       (select-window win 'norecord)))))
 
-(when (modulep! :ui workspaces)
-  (zettel-workspace--ws-add-before-collapse-hook #'zettel-workspace--keep-webview-window-through-restore))
+(zettel-workspace--ws-add-before-collapse-hook #'zettel-workspace--keep-webview-window-through-restore)
 
 (defvar zettel-workspace--switch-activation-generation 0
   "The generation of the newest perspective activation.
@@ -1091,9 +1092,8 @@ finds it complete.  Answers non-nil when it laid WS out."
     (zettel-workspace--info ws "elisp.panels.gate-layout-before-redisplay ws={ws}" :ws ws)
     (zettel-workspace-window--ensure-layout)))
 
-(when (modulep! :ui workspaces)
-  (zettel-workspace--ws-add-before-deactivate-hook #'zettel-workspace--before-persp-deactivate)
-  (zettel-workspace--ws-add-activated-hook #'zettel-workspace--after-persp-activated))
+(zettel-workspace--ws-add-before-deactivate-hook #'zettel-workspace--before-persp-deactivate)
+(zettel-workspace--ws-add-activated-hook #'zettel-workspace--after-persp-activated)
 
 (defun zettel-workspace--hide-panels ()
   "Hide both agent panels without killing buffers."

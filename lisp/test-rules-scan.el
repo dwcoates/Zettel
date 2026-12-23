@@ -181,11 +181,7 @@ what reads a file, whatever file the test is in."
 ;;;; ---- What may read elisp source outside the rule suite ----
 
 (defconst zettel-workspace-test-rules-scan--allowed
-  '(("test-keybindings.el" nil
-     "`map!' is a no-op stub under `emacs -Q', so a leader binding is observable only in keybindings.el's source: these are the bindings' own tests, not rules")
-    ("test-magit.el" zettel-workspace-test-magit-status-main-worktree-bound-to-spc-g-G
-     "the same: `SPC g G' is observable only in magit.el's source")
-    ("test-history.el" zettel-workspace-test-write-sexp-file-leaves-no-temporary
+  '(("test-history.el" zettel-workspace-test-write-sexp-file-leaves-no-temporary
      "lists the temporary directory the test writes; `state.el' is the data file under test")
     ("test-history.el" zettel-workspace-test-write-sexp-file-failed-write-keeps-previous-contents
      "the same temporary directory and data file")

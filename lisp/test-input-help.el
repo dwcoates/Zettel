@@ -23,8 +23,6 @@
 ;; The live context's maps, special here so a test can `let'-bind them.
 (defvar evil-normal-state-map)
 (defvar evil-insert-state-map)
-(defvar doom-leader-map)
-(defvar doom-leader-key)
 
 (defvar zettel-workspace-test-input-help--fatals nil
   "Messages handed to `zettel-workspace--fatal' during a test, newest first.")
@@ -152,11 +150,11 @@ webapp/test/styles.test.ts."
                    '("elisp.input-help.keys: unbound command=nowhere")))))
 
 (ert-deftest zettel-workspace-test-input-help-binding-context-reads-the-live-maps ()
-  "The live context is the topic's keymaps, Evil's state maps and Doom's leader."
+  "The live context is the topic's keymaps, Evil's state maps and the leader."
   (let ((evil-insert-state-map (make-sparse-keymap))
         (evil-normal-state-map (make-sparse-keymap))
-        (doom-leader-map (make-sparse-keymap))
-        (doom-leader-key "SPC"))
+        (zettel-leader-map (make-sparse-keymap))
+        (zettel-keys-leader-key "SPC"))
     (let ((context (zettel-workspace--input-help-binding-context
                     '(:id x :keymaps (zettel-workspace-input-mode-map zettel-workspace-input-selection-mode-map)))))
       (should (equal (plist-get context :maps)
@@ -166,15 +164,15 @@ webapp/test/styles.test.ts."
                      (list (cons "insert" (cons 'evil-insert-state-map evil-insert-state-map))
                            (cons "normal" (cons 'evil-normal-state-map evil-normal-state-map))
                            (cons nil (cons 'global-map global-map)))))
-      (should (eq (plist-get context :leader) doom-leader-map))
+      (should (eq (plist-get context :leader) zettel-leader-map))
       (should (equal (plist-get context :leader-key) "SPC")))))
 
 (ert-deftest zettel-workspace-test-input-help-binding-context-loads-the-topic-requires ()
   "A topic's `:requires' are loaded before its keymaps are read."
   (let ((evil-insert-state-map (make-sparse-keymap))
         (evil-normal-state-map (make-sparse-keymap))
-        (doom-leader-map (make-sparse-keymap))
-        (doom-leader-key "SPC")
+        (zettel-leader-map (make-sparse-keymap))
+        (zettel-keys-leader-key "SPC")
         required)
     (cl-letf (((symbol-function 'require) (lambda (feature &rest _) (push feature required))))
       (zettel-workspace--input-help-binding-context '(:id x :requires (alpha beta))))
@@ -184,8 +182,8 @@ webapp/test/styles.test.ts."
   "A topic keymap still unbound once loaded signals, naming it and the topic."
   (let ((evil-insert-state-map (make-sparse-keymap))
         (evil-normal-state-map (make-sparse-keymap))
-        (doom-leader-map (make-sparse-keymap))
-        (doom-leader-key "SPC"))
+        (zettel-leader-map (make-sparse-keymap))
+        (zettel-keys-leader-key "SPC"))
     (zettel-workspace-test-input-help--capturing-fatals
       (should-error (zettel-workspace--input-help-binding-context
                      '(:id x :keymaps (zettel-workspace-test-input-help--no-such-map))))
@@ -224,7 +222,7 @@ Compared in description order: a keymap's own order says nothing."
                        (lambda (x y) (string< (plist-get x :description) (plist-get y :description))))
                  `((:description "<up>" :state "normal" :keymap composer-map :vector [normal-state up])
                    (:description "C-c C-c" :state nil :keymap composer-map :vector ,(vconcat (kbd "C-c C-c")))
-                   (:description "SPC j RET" :state nil :keymap doom-leader-map :vector ,(vconcat (kbd "j RET")))))))
+                   (:description "SPC j RET" :state nil :keymap zettel-leader-map :vector ,(vconcat (kbd "j RET")))))))
 
 (ert-deftest zettel-workspace-test-input-help-key-sources-name-a-remap-by-its-entry ()
   "A key reached through `[remap X]' names the remap entry, which it shares."

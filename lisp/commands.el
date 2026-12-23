@@ -700,7 +700,7 @@ REGISTERING A WORKSPACE COMES UP ON ITS PANEL EXACTLY LIKE CREATING ONE.
 The switch waits for the answer, because the answer is when the workspace
 EXISTS: switching on the way out of this function switched to a directory
 the daemon had not accepted yet, so `zettel-workspace-switch-to-project\' found
-no workspace at it, armed no landing panels, and Doom\'s empty-project
+no workspace at it, armed no landing panels, and the empty-project
 fallback put MAGIT STATUS in the main area instead of the new
 workspace\'s own panel.  The minted ref is handed to
 `zettel-workspace-verbs-select-minted\' -- the same landing
@@ -762,7 +762,7 @@ frontend pre-creates a workspace's page without displaying it
 `:pending-show-panels' drain shows it on arrival
 \(`zettel-workspace--drain-pending-show-panels').  Nothing armed that flag on
 this path, so `SPC TAB n' -- which stands on the workspace it just made
-by switching projectile to the minted worktree -- landed the user on an
+by switching project to the minted worktree -- landed the user on an
 EMPTY frame: no webview, no composer, only the tab bar to say the
 workspace existed at all.
 
@@ -1130,7 +1130,7 @@ or when ALIST does not offer that repository's lead."
 
 (defconst zettel-workspace--switch-ranked-logged 17
   "How many of a read's top ranked candidates `zettel-workspace--switch-rank' logs.
-Doom's ivy window draws 17 lines (`ivy-height'), so the logged top is
+An ivy window draws 17 lines (`ivy-height'), so the logged top is
 what the reader saw.")
 
 (defun zettel-workspace--switch-hoist-main (candidates main)
@@ -1169,7 +1169,7 @@ A CANDIDATE WHOSE VISIBLE NAME MATCHES INPUT RANKS ABOVE ONE THAT
 MATCHES ONLY THROUGH ITS INVISIBLE REPOSITORY OR SUMMARY TEXT
 \(`zettel-workspace--switch-candidate'): typing a repository's name matches
 every one of its workspaces, and the one wanted is the one named so
-\(owner report, 2026-11-30: \"doom\" buried `main (doom)' among 120
+\(owner report, 2026-11-30: \"web\" buried `main (web)' among 120
 matches).  NAME-MATCHES-P, called with INPUT and a visible name
 \(`zettel-workspace--switch-visible-name'), matches the way the reading UI's
 completion style does.  Within each group the order stays: MAIN first
@@ -1414,7 +1414,7 @@ it arrives on the roster push that the open provokes -- so the landing is
 registered with `zettel-workspace-verbs-select-minted' and fires when the tab
 does.  `zettel-workspace-verbs--land-on-tab' is the lander because the
 workspace's perspective carries the DAEMON's name, which need not be its
-directory's basename; landing by directory would let Doom mint a
+directory's basename; landing by directory would mint a
 perspective of its own and re-point the workspace being left.
 
 A CANDIDATE WITH NO REF CANNOT BE OPENED and says so: the ref is
@@ -1814,7 +1814,7 @@ The numeral chords name a tab by the daemon's number instead
 This replaced `zettel-workspace--live-ws-names' at every navigation site, and
 the difference was the whole defect: that list is the registry hash's key
 order, which is neither the drawn order nor even a stable one, and it
-carries persp-mode's own pseudo perspectives -- `none' and Doom's `main'
+carries persp-mode's own pseudo perspectives -- `none' and the initial `main'
 \(`zettel-workspace--pseudo-workspace-name-p') -- which own no workspace at all.
 Cycling over it therefore went the wrong way relative to the bar, and off
 one end it switched to a splash screen with no tab highlighted or signaled
@@ -2208,10 +2208,10 @@ workspace."
   "Switch to the workspace in the Nth slot of the tab bar, counting from 1.
 
 N is the DAEMON'S TAB NUMBER (`zettel-workspace--numbered-tab'), the number the
-bar and the sidebar both paint, which is why this exists at all: Doom's
-`+workspace/switch-to-N' indexes persp-mode's perspective list, whose
-slot 0 is Doom's own `main', so `M-1' landed on the splash screen and
-every numeral was off by one against the bar.  A tab still opening is
+bar and the sidebar both paint, which is why this exists at all: a
+configuration's own numbered switch indexes persp-mode's perspective list,
+whose slot 0 is the initial `main', so `M-1' landed on the splash screen
+and every numeral was off by one against the bar.  A tab still opening is
 NOT SELECTABLE, as its sidebar row is not: the press is a reported no-op.
 
 Called interactively with no prefix argument, completes over the
@@ -2360,7 +2360,7 @@ section\='s rows (B25), so the last slot is its last numbered row's."
 
 (defun zettel-workspace-switch-to-last-workspace ()
   "Switch to the LAST tab on the drawn bar, however many it draws.
-Bound to `M-s-)\=' and `s-0\=' in place of Doom's `+workspace/switch-to-final\=',
+Bound to `M-s-)\=' and `s-0\=' over a configuration's own switch,
 which indexes persp-mode's perspective list rather than the bar."
   (interactive)
   (zettel-workspace-switch-to-workspace (zettel-workspace--last-tab-slot)))

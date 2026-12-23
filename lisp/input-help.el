@@ -13,7 +13,7 @@
 ;; THE KEYS SHOWN ARE READ FROM THE LIVE KEYMAPS, never written down here.
 ;; A topic names COMMANDS; the popup asks the composer's mode map (with its
 ;; Evil state maps), the global maps a `[remap ...]' entry defers to, and
-;; Doom's leader map which keys run each one.  A rebinding therefore shows
+;; the leader map which keys run each one.  A rebinding therefore shows
 ;; up in the popup by construction.  A topic command no map binds is a
 ;; broken table and is fatal, and test-input-help.el pins both directions:
 ;; every topic command is bound, and every composer binding is in a topic.
@@ -34,8 +34,9 @@
 (defvar zettel-workspace-input-mode-map)
 (defvar evil-normal-state-map)
 (defvar evil-insert-state-map)
-(defvar doom-leader-map)
-(defvar doom-leader-key)
+(defvar zettel-keys-leader-map-variable)
+(declare-function zettel-keys-leader-map "keys" ())
+(declare-function zettel-keys-leader-keys "keys" ())
 
 (defconst zettel-workspace-input-help--log-scope
   '(:zettel-workspace-central "the composer's help is one fixed table, not workspace-scoped")
@@ -153,7 +154,7 @@
     (:id creating
      :group "Workspaces"
      :title "Creating workspaces"
-     :bindings ((zettel-workspace-create-workspace "New workspace in doom, from a prompt.")
+     :bindings ((zettel-workspace-create-workspace "New workspace on Zettel, from a prompt.")
                 (zettel-workspace-create-workspace-in-favorite-repository "New workspace in your favorite repository, from a prompt.")
                 (zettel-workspace-create-workspace-in-repository "New workspace in a picked repository, from a prompt and a model.")
                 (zettel-workspace-create-oneshot "New one-shot workspace, from a commission.")
@@ -385,7 +386,7 @@ surrounding text.")
 map rides inside each), loaded first through its `:requires'; `:global'
 the (STATE VARIABLE . MAP) triples a `[remap ...]' entry resolves
 through, and that are searched themselves (STATE nil for any state);
-`:leader' Doom's leader map, and `:leader-key' the key that opens it.
+`:leader' the leader map, and `:leader-key' the key that opens it.
 Each map travels with its variable, so a key found in it can be named,
 saved and changed (settings.el).  A keymap variable still unbound once
 its topic's features are loaded is a broken table, and is fatal."
@@ -401,8 +402,8 @@ its topic's features are loaded is a broken table, and is fatal."
         :global (list (cons "insert" (cons 'evil-insert-state-map evil-insert-state-map))
                       (cons "normal" (cons 'evil-normal-state-map evil-normal-state-map))
                       (cons nil (cons 'global-map global-map)))
-        :leader doom-leader-map
-        :leader-key doom-leader-key))
+        :leader (zettel-keys-leader-map)
+        :leader-key (zettel-keys-leader-keys)))
 
 (defun zettel-workspace--input-help-canonical-key (description)
   "Return DESCRIPTION, a `key-description', with each key under one name.
@@ -462,7 +463,7 @@ the leader."
       (dolist (key (where-is-internal command (list (plist-get context :leader)) nil t))
         (add (concat (plist-get context :leader-key) " "
                      (zettel-workspace--input-help-canonical-key (key-description key)))
-             nil 'doom-leader-map key)))
+             nil zettel-keys-leader-map-variable key)))
     (nreverse found)))
 
 (defun zettel-workspace--input-help-shadowed-p (key state command context)

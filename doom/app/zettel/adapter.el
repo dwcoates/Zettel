@@ -12,9 +12,29 @@
   (expand-file-name "../../../lisp/" (file-name-directory (file-truename load-file-name)))
   "Zettel's Lisp, in the checkout this adapter belongs to.")
 
+;; Set by zettel.el: nil in an Emacs that is not Zettel's build, where Zettel
+;; says so and loads nothing.
+(defvar zettel-supported-p)
+
+(defconst +zettel-adapter-dir (file-name-directory (file-truename load-file-name))
+  "This directory.")
+
+(dolist (part '("adapter-keys" "adapter-perspectives"))
+  (load (expand-file-name part +zettel-adapter-dir) nil 'nomessage))
+
+(declare-function +zettel-set-keys "adapter-keys" ())
+(declare-function +zettel-set-composer-keys "adapter-keys" ())
+(declare-function +zettel-set-perspectives "adapter-perspectives" ())
+(declare-function +zettel-set-doom-workspaces "adapter-perspectives" ())
+
 (defun +zettel-load ()
   "Load Zettel, joined to this Doom."
   (add-to-list 'load-path +zettel-lisp-dir)
-  (require 'zettel))
+  (+zettel-set-keys)
+  (+zettel-set-perspectives)
+  (require 'zettel)
+  (when zettel-supported-p
+    (+zettel-set-composer-keys)
+    (+zettel-set-doom-workspaces)))
 
 ;;; adapter.el ends here

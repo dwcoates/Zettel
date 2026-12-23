@@ -1,10 +1,11 @@
-# A fresh clone plus one command gives a working install, on machines that
-# have never held Zettel. The test suite is the merge queue's gate, run by
-# Zettel itself; this checks what no installed machine can.
+# A fresh clone plus one command gives a working install, on a Linux machine
+# that has never held Zettel. macOS is checked on a Mac, by hand. The test
+# suite is the merge queue's gate, run by Zettel itself; this checks what no
+# installed machine can.
 name: Install
 on:
   push:
-    # A branch named trial/... tries a change on both machines before it lands.
+    # A branch named trial/... tries a change before it lands.
     branches: [master, 'trial/**']
   workflow_dispatch:
 permissions:
@@ -14,42 +15,20 @@ concurrency:
   cancel-in-progress: true
 jobs:
   install:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
-    # The install takes most of its time building Zettel's Emacs. To be set to
-    # two to three times the first healthy run.
-    timeout-minutes: 90
+    runs-on: ubuntu-24.04
+    # Two to three times a healthy install, most of which is building Zettel's
+    # Emacs: 19 and 29 minutes in two runs on 2026-12-23.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      # The runner's own login keychain has a password nobody is told, and the
-      # install needs it once, for the certificate it signs the apps with.
-      - name: A login keychain of this run's own
-        if: runner.os == 'macOS'
-        run: |
-          security create-keychain -p zettel "$HOME/Library/Keychains/zettel-install.keychain-db"
-          security set-keychain-settings "$HOME/Library/Keychains/zettel-install.keychain-db"
-          security unlock-keychain -p zettel "$HOME/Library/Keychains/zettel-install.keychain-db"
-          security list-keychains -d user -s "$HOME/Library/Keychains/zettel-install.keychain-db"
-          security default-keychain -s "$HOME/Library/Keychains/zettel-install.keychain-db"
-          security login-keychain -s "$HOME/Library/Keychains/zettel-install.keychain-db"
       # Exit 1 is an install with something left unmet, which the check below
       # judges; any other failure stops here.
       - name: Install
-        env:
-          ZETTEL_KEYCHAIN_PASSWORD: ${{ runner.os == 'macOS' && 'zettel' || '' }}
         run: bin/zettel-install || [ $? -eq 1 ]
-      # macOS lets only a person at the machine give these three permissions.
-      # Everything else has to be met.
       - name: Every requirement is met
         run: |
           bin/requirements.sh check --json >"$RUNNER_TEMP/check.json" || [ $? -eq 1 ]
           unmet="$(jq -r '.[] | select(.status != "ok" and (.optional | not)) | "\(.id): \(.detail)"' "$RUNNER_TEMP/check.json")"
-          if [ "$RUNNER_OS" = macOS ]; then
-            unmet="$(grep -vE '^(wifi-helper-location|launcher-notification-permission|launcher-accessibility-permission): ' <<<"$unmet" || true)"
-          fi
           [ -z "$unmet" ] || { printf 'unmet: %s\n' "$unmet"; exit 1; }

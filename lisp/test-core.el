@@ -65,7 +65,7 @@
 
 (ert-deftest zettel-workspace-test-workspace-dir-hash-from-project-root ()
   "The workspace dir hash is the first 8 chars of MD5 of the canonical ws-dir."
-  (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1"))
+  (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
             ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/test/project")))
     (should (equal (zettel-workspace--workspace-dir-hash)
                    (substring (md5 (zettel-workspace--path-canonical "/test/project")) 0 8)))))
@@ -74,24 +74,24 @@
 
 (ert-deftest zettel-workspace-test-buffer-name-format ()
   "Buffer names should follow *agent-panel-WS* and *agent-panel-input-WS* pattern."
-  (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws")))
+  (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws")))
     (should (equal (zettel-workspace--buffer-name) "*agent-panel-my-ws*"))
     (should (equal (zettel-workspace--buffer-name "-input") "*agent-panel-input-my-ws*"))))
 
 (ert-deftest zettel-workspace-test-buffer-name-default ()
   "Buffer name signals an error when no workspace name is available."
-  (cl-letf (((symbol-function '+workspace-current-name) (lambda () nil)))
+  (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () nil)))
     (should-error (zettel-workspace--buffer-name) :type 'error)))
 
 (ert-deftest zettel-workspace-test-buffer-name-empty-ws ()
   "Buffer name signals an error when the resolved workspace name is empty."
-  (cl-letf (((symbol-function '+workspace-current-name) (lambda () "")))
+  (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "")))
     (should-error (zettel-workspace--buffer-name) :type 'error))
   (should-error (zettel-workspace--buffer-name nil "") :type 'error))
 
 (ert-deftest zettel-workspace-test-buffer-name-uses-explicit-ws ()
   "Buffer name should prefer the explicit WS argument over the current workspace."
-  (cl-letf (((symbol-function '+workspace-current-name) (lambda () "current-ws")))
+  (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "current-ws")))
     (should (equal (zettel-workspace--buffer-name nil "other-ws")
                    "*agent-panel-other-ws*"))))
 
@@ -2550,14 +2550,14 @@ path, where the default sentinel fires during the wait's
 
 (ert-deftest zettel-workspace-test-workspace-dir-hash-nil-when-no-ws-dir ()
   "workspace-dir-hash should return nil when no workspace has a :project-dir."
-  (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1"))
+  (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
             ((symbol-function 'zettel-workspace--ws-dir)
              (lambda (_ws) (error "no dir"))))
     (should-not (zettel-workspace--workspace-dir-hash))))
 
 (ert-deftest zettel-workspace-test-workspace-dir-hash-hash-length ()
   "workspace-dir-hash should return exactly 8 characters."
-  (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1"))
+  (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
             ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/test/project")))
     (let ((id (zettel-workspace--workspace-dir-hash)))
       (should (= (length id) 8)))))
@@ -2565,10 +2565,10 @@ path, where the default sentinel fires during the wait's
 (ert-deftest zettel-workspace-test-workspace-dir-hash-different-roots ()
   "Two different roots should produce different hashes."
   (let (id1 id2)
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1"))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
               ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/path/one")))
       (setq id1 (zettel-workspace--workspace-dir-hash)))
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws2"))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws2"))
               ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/path/two")))
       (setq id2 (zettel-workspace--workspace-dir-hash)))
     (should-not (equal id1 id2))))
@@ -2576,7 +2576,7 @@ path, where the default sentinel fires during the wait's
 (ert-deftest zettel-workspace-test-workspace-dir-hash-deterministic ()
   "Same root should always produce the same hash."
   (let (id1 id2)
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1"))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
               ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/stable/path")))
       (setq id1 (zettel-workspace--workspace-dir-hash))
       (setq id2 (zettel-workspace--workspace-dir-hash)))
@@ -2660,7 +2660,7 @@ ownership intact across that transition."
 
 (ert-deftest zettel-workspace-test-create-buffer-errors-when-ws-nil ()
   "create-buffer signals an error when WS is nil and no current workspace."
-  (cl-letf (((symbol-function '+workspace-current-name) (lambda () nil)))
+  (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () nil)))
     (should-error (zettel-workspace--create-buffer nil) :type 'error)))
 
 (ert-deftest zettel-workspace-test-create-buffer-idempotent ()
@@ -2728,12 +2728,12 @@ what gets rejected, so guessing would be strictly worse than saying nothing."
 
 (ert-deftest zettel-workspace-test-buffer-name-empty-suffix ()
   "Buffer name with empty string suffix should work like no suffix."
-  (cl-letf (((symbol-function '+workspace-current-name) (lambda () "abcd1234")))
+  (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "abcd1234")))
     (should (equal (zettel-workspace--buffer-name "") "*agent-panel-abcd1234*"))))
 
 (ert-deftest zettel-workspace-test-buffer-name-various-suffixes ()
   "Buffer name with various suffix values should include them."
-  (cl-letf (((symbol-function '+workspace-current-name) (lambda () "abcd1234")))
+  (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "abcd1234")))
     (should (equal (zettel-workspace--buffer-name "-debug") "*agent-panel-debug-abcd1234*"))
     (should (equal (zettel-workspace--buffer-name "-log") "*agent-panel-log-abcd1234*"))))
 
@@ -2806,17 +2806,17 @@ now that vterm is gone: the input composer and the webview."
 
 (ert-deftest zettel-workspace-test-current-ws-p-match ()
   "current-ws-p should return non-nil when WS matches current workspace."
-  (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws")))
+  (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws")))
     (should (zettel-workspace--current-ws-p "my-ws"))))
 
 (ert-deftest zettel-workspace-test-current-ws-p-no-match ()
   "current-ws-p should return nil when WS does not match."
-  (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws")))
+  (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws")))
     (should-not (zettel-workspace--current-ws-p "other-ws"))))
 
 (ert-deftest zettel-workspace-test-current-ws-p-empty-string ()
   "current-ws-p with empty string should not match non-empty workspace."
-  (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws")))
+  (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws")))
     (should-not (zettel-workspace--current-ws-p ""))))
 
 (ert-deftest zettel-workspace-test-current-ws-p-no-current-workspace-is-nil-not-an-error ()
@@ -2824,12 +2824,12 @@ now that vterm is gone: the input composer and the webview."
 `zettel-workspace--ws-current-name' documents nil as legal, and the finish-edge
 reactions read this predicate: a signal there would abort the reactions
 still queued behind it for that edge."
-  (cl-letf (((symbol-function '+workspace-current-name) (lambda () nil)))
+  (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () nil)))
     (should-not (zettel-workspace--current-ws-p "my-ws"))))
 
 (ert-deftest zettel-workspace-test-current-ws-p-nil-ws-is-nil-not-an-error ()
   "A nil WS is not the current workspace, and asking is not an error."
-  (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws")))
+  (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws")))
     (should-not (zettel-workspace--current-ws-p nil))))
 
 ;;;; ---- Tests: instantiation struct ----
@@ -3557,7 +3557,7 @@ persp-mode's \"none\" outside any workspace, and routing that name into the
 ladder made a debug line abort `doom-init-ui-hook'."
   (zettel-workspace-test--with-clean-state
     (zettel-workspace-test--with-temp-logfile path
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "none"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "none"))
                 ((symbol-function 'message) #'ignore))
         (zettel-workspace--log (zettel-workspace--ws-current-log-name) "placeholder probe")
         (with-temp-buffer
@@ -4339,7 +4339,7 @@ here."
   ;; Arrange
   (zettel-workspace-test--with-clean-state
     (zettel-workspace-test--with-temp-logfile path
-      (let ((+workspaces-main "main")
+      (let ((zettel-perspectives-main-name "main")
             (zettel-workspace--unroutable-log-workspaces (make-hash-table :test #'equal)))
         ;; Act
         (cl-letf (((symbol-function 'message) #'ignore))
@@ -4369,7 +4369,7 @@ here."
   ;; Arrange
   (zettel-workspace-test--with-clean-state
     (zettel-workspace-test--with-temp-logfile path
-      (let ((+workspaces-main "main")
+      (let ((zettel-perspectives-main-name "main")
             (zettel-workspace--unroutable-log-workspaces (make-hash-table :test #'equal)))
         ;; Act
         (cl-letf (((symbol-function 'message) #'ignore))
@@ -4384,7 +4384,7 @@ here."
   ;; Arrange
   (zettel-workspace-test--with-clean-state
     (zettel-workspace-test--with-temp-logfile path
-      (let ((+workspaces-main "main")
+      (let ((zettel-perspectives-main-name "main")
             (zettel-workspace--unroutable-log-workspaces (make-hash-table :test #'equal)))
         ;; Act
         (cl-letf (((symbol-function 'message) #'ignore))
@@ -4399,7 +4399,7 @@ here."
   ;; Arrange
   (zettel-workspace-test--with-clean-state
     (zettel-workspace-test--with-temp-logfile path
-      (let ((+workspaces-main "main")
+      (let ((zettel-perspectives-main-name "main")
             (zettel-workspace--unroutable-log-workspaces (make-hash-table :test #'equal)))
         ;; Act
         (cl-letf (((symbol-function 'message) #'ignore))
@@ -4425,7 +4425,7 @@ colliding with the perspective itself."
   ;; Arrange
   (zettel-workspace-test--with-clean-state
     (let* ((project (make-temp-file "zettel-workspace-real-main-" t))
-           (+workspaces-main "main")
+           (zettel-perspectives-main-name "main")
            (zettel-workspace--workspace-log-targets (make-hash-table :test #'equal)))
       (unwind-protect
           (progn
@@ -4446,7 +4446,7 @@ belongs to a workspace."
   ;; Arrange
   (zettel-workspace-test--with-clean-state
     (let* ((project (make-temp-file "zettel-workspace-shadowed-" t))
-           (+workspaces-main "main"))
+           (zettel-perspectives-main-name "main"))
       (unwind-protect
           (progn
             (zettel-workspace--ws-put "real-ws" :project-dir project)

@@ -40,7 +40,7 @@ applies."
   (zettel-workspace-test--with-clean-state
     (zettel-workspace-test--with-temp-buffer "*test-input*"
       (zettel-workspace--ws-put "test-ws" :input-buffer (current-buffer))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'get-buffer-window)
                  (lambda (_buf &rest _) (selected-window))))
         ;; Mock get-buffer-window: batch mode has no real display
@@ -49,7 +49,7 @@ applies."
 (ert-deftest zettel-workspace-test-panels-input-visible-p-no-buffer ()
   "input-visible-p returns nil when no input buffer is set."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
       (should-not (zettel-workspace--input-visible-p)))))
 
 (ert-deftest zettel-workspace-test-panels-input-visible-p-dead-buffer ()
@@ -58,19 +58,19 @@ applies."
     (let ((buf (get-buffer-create "*test-dead-input*")))
       (zettel-workspace--ws-put "test-ws" :input-buffer buf)
       (kill-buffer buf)
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
         (should-not (zettel-workspace--input-visible-p))))))
 
 (ert-deftest zettel-workspace-test-panels-view-visible-p-no-buffer ()
   "view-visible-p returns nil when no frontend (webview) buffer is set."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
       (should-not (zettel-workspace--view-visible-p)))))
 
 (ert-deftest zettel-workspace-test-panels-panels-visible-p-both-nil ()
   "panels-visible-p returns nil when neither panel exists."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
       (should-not (zettel-workspace--panels-visible-p)))))
 
 ;;;; ---- Tests: Safe buffer name ----
@@ -207,20 +207,20 @@ placeholder)."
 (ert-deftest zettel-workspace-test-panels-own-panel-p-current-ws ()
   "own-panel-p is non-nil for a panel buffer of the current workspace."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "cur")))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "cur")))
       (should (zettel-workspace--own-panel-p "*agent-panel-input-cur*"))
       (should (zettel-workspace--own-panel-p "*agent-frontend-cur*")))))
 
 (ert-deftest zettel-workspace-test-panels-own-panel-p-other-ws ()
   "own-panel-p is nil for a panel buffer of a different workspace."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "cur")))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "cur")))
       (should-not (zettel-workspace--own-panel-p "*agent-panel-input-other*")))))
 
 (ert-deftest zettel-workspace-test-panels-own-panel-p-non-panel ()
   "own-panel-p is nil for a non-panel buffer name."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "cur")))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "cur")))
       (should-not (zettel-workspace--own-panel-p "*scratch*")))))
 
 (ert-deftest zettel-workspace-test-panels-own-panel-p-sanitized-name ()
@@ -228,7 +228,7 @@ placeholder)."
   ;; Panel buffer names embed the sanitized ws name (\"my ws\" -> \"my_ws\"),
   ;; so a raw current name carrying unsafe chars must still match.
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my ws")))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my ws")))
       (should (zettel-workspace--own-panel-p "*agent-panel-input-my_ws*")))))
 
 ;;;; ---- Tests: sweepable-panel-p ----
@@ -236,7 +236,7 @@ placeholder)."
 (ert-deftest zettel-workspace-test-panels-sweepable-current-ws-not-sweepable ()
   "sweepable-panel-p is nil for the current workspace's own orphaned panel."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "cur"))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "cur"))
               ((symbol-function 'one-window-p) (lambda () nil))
               ((symbol-function 'get-buffer-window) (lambda (_buf) nil))
               ((symbol-function 'get-buffer) (lambda (_name) nil)))
@@ -249,7 +249,7 @@ placeholder)."
 (ert-deftest zettel-workspace-test-panels-sweepable-other-ws-sweepable ()
   "sweepable-panel-p is non-nil for another workspace's orphaned panel."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "cur"))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "cur"))
               ((symbol-function 'one-window-p) (lambda () nil))
               ((symbol-function 'get-buffer-window) (lambda (_buf) nil))
               ((symbol-function 'get-buffer) (lambda (_name) nil)))
@@ -258,7 +258,7 @@ placeholder)."
 (ert-deftest zettel-workspace-test-panels-sweepable-non-orphan-not-sweepable ()
   "sweepable-panel-p is nil when the panel is not orphaned."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "cur"))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "cur"))
               ((symbol-function 'one-window-p) (lambda () nil))
               ;; Partner webview window visible -> input panel not orphaned.
               ((symbol-function 'get-buffer-window)
@@ -270,7 +270,7 @@ placeholder)."
 
 (defun zettel-workspace-test--run-sync-panels (current-ws window-buffers)
   "Drive `zettel-workspace--sync-panels' over a mocked window layout.
-CURRENT-WS is returned by `+workspace-current-name'.  WINDOW-BUFFERS is
+CURRENT-WS is returned by `zettel-perspectives-current-name'.  WINDOW-BUFFERS is
 an alist of (WINDOW-SYMBOL . BUFFER-NAME).  Builds the layout with real,
 in-memory Emacs windows so native-compiled window primitives are never
 rebound through `cl-letf' (which can trigger trampoline compilation before
@@ -293,7 +293,7 @@ the test subject runs).  Returns the labels of windows actually deleted."
                 (setq first nil)
                 (set-window-buffer win buf)
                 (push (cons win (car cell)) window-labels)))
-            (cl-letf (((symbol-function '+workspace-current-name)
+            (cl-letf (((symbol-function 'zettel-perspectives-current-name)
                        (lambda () current-ws)))
               (zettel-workspace--sync-panels)
               (cl-loop for (win . label) in window-labels
@@ -651,7 +651,7 @@ path must not error."
   (zettel-workspace-test--with-clean-state
     (zettel-workspace--ws-put "test-ws" :frontend 'gui)
     (let ((hidden-ws 'unset) (vterm-hide-called 0))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'zettel-workspace--frontend-dispatch-hide)
                  (lambda (ws) (setq hidden-ws ws)))
                 ((symbol-function 'zettel-workspace--hide-panels)
@@ -666,7 +666,7 @@ path must not error."
     (zettel-workspace--ws-put "test-ws" :frontend 'vterm)
     (zettel-workspace--ws-put "test-ws" :fullscreen-config 'saved-config)
     (let ((dispatched 0) (hide-called 0))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'set-window-configuration) #'ignore)
                 ((symbol-function 'zettel-workspace--frontend-dispatch-hide)
                  (lambda (_ws) (cl-incf dispatched)))
@@ -682,7 +682,7 @@ view."
   ;; Arrange
   (zettel-workspace-test--with-clean-state
     (let ((closed nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ignored"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ignored"))
                 ((symbol-function 'zettel-workspace--hide-panels) (lambda () nil))
                 ((symbol-function 'zettel-workspace--close-view)
                  (lambda (ws _teardown) (setq closed ws))))
@@ -695,7 +695,7 @@ view."
   "The plain close writes no state either."
   ;; Arrange
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
               ((symbol-function 'zettel-workspace--hide-panels) (lambda () nil))
               ((symbol-function 'zettel-workspace--frontend-dispatch-hide) #'ignore))
       ;; Act
@@ -707,7 +707,7 @@ view."
   "on-simple-close with nil workspace hides panels but skips bookkeeping."
   (zettel-workspace-test--with-clean-state
     (let ((hide-called nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () nil))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () nil))
                 ((symbol-function 'zettel-workspace--hide-panels)
                  (lambda () (setq hide-called t))))
         (zettel-workspace--on-simple-close)
@@ -725,7 +725,7 @@ instead — which is exactly the point of the dispatch."
     (let ((hide-called 0))
       (zettel-workspace--ws-put "test-ws" :frontend 'vterm)
       (zettel-workspace--ws-put "test-ws" :fullscreen-config 'saved-config)
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'set-window-configuration) #'ignore)
                 ((symbol-function 'zettel-workspace--hide-panels)
                  (lambda () (cl-incf hide-called))))
@@ -737,7 +737,7 @@ instead — which is exactly the point of the dispatch."
   ;; Arrange
   (zettel-workspace-test--with-clean-state
     (let ((zettel-workspace-roster--tab-order '("a" "test-ws" "b")))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'zettel-workspace--hide-panels) (lambda () nil))
                 ((symbol-function 'zettel-workspace--frontend-dispatch-hide) #'ignore))
         ;; Act
@@ -759,7 +759,7 @@ from the restored splitscreen layout rather than from the full-frame one."
     (let ((order '()))
       (zettel-workspace--ws-put "test-ws" :frontend 'vterm)
       (zettel-workspace--ws-put "test-ws" :fullscreen-config 'saved-config)
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'set-window-configuration)
                  (lambda (_cfg &rest _) (push 'restore order)))
                 ((symbol-function 'zettel-workspace--hide-panels)
@@ -771,7 +771,7 @@ from the restored splitscreen layout rather than from the full-frame one."
   "on-simple-close clears :fullscreen-config when exiting fullscreen."
   (zettel-workspace-test--with-clean-state
     (zettel-workspace--ws-put "test-ws" :fullscreen-config 'saved-config)
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
               ((symbol-function 'set-window-configuration) #'ignore)
               ((symbol-function 'zettel-workspace--hide-panels) #'ignore))
       (zettel-workspace--on-simple-close)
@@ -781,7 +781,7 @@ from the restored splitscreen layout rather than from the full-frame one."
   "on-simple-close does NOT call set-window-configuration when not fullscreen."
   (zettel-workspace-test--with-clean-state
     (let ((restore-called 0))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'set-window-configuration)
                  (lambda (_cfg &rest _) (cl-incf restore-called))))
         ;; No :fullscreen-config set on test-ws.
@@ -800,7 +800,7 @@ panels, leaving just the work window — the `SPC o c' goes-away contract."
           (input-buf (generate-new-buffer "*agent-panel-input-fsclose*")))
       (zettel-workspace--ws-put "test-ws" :frontend 'vterm)
       (unwind-protect
-          (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+          (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
             (delete-other-windows)
             (let* ((work-win (selected-window))
                    (view-win (split-window work-win nil 'right))
@@ -967,7 +967,7 @@ the hardened composer window alive — that protection is what the
   "simple-hide-and-preserve-status delegates to on-simple-close."
   (zettel-workspace-test--with-clean-state
     (let ((received-ws nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'zettel-workspace--on-simple-close)
                  (lambda (&optional ws) (setq received-ws ws))))
         (zettel-workspace--simple-hide-and-preserve-status)
@@ -976,7 +976,7 @@ the hardened composer window alive — that protection is what the
 (ert-deftest zettel-workspace-test-panels-simple-hide-no-workspace-errors ()
   "simple-hide-and-preserve-status errors when no workspace is active."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () nil)))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () nil)))
       (should-error (zettel-workspace--simple-hide-and-preserve-status)))))
 
 ;;;; ---- Tests: zettel-workspace-simple toggle ----
@@ -994,7 +994,7 @@ are the alternative if the view isn't visible)."
           (progn
             (zettel-workspace--ws-put "test-ws" :frontend-buffer frontend-buf)
             (switch-to-buffer frontend-buf)
-            (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+            (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                       ((symbol-function 'use-region-p) (lambda () nil))
                       ((symbol-function 'zettel-workspace--simple-hide-and-preserve-status)
                        (lambda () (cl-incf simple-called)))
@@ -1015,7 +1015,7 @@ are the alternative if the view isn't visible)."
           (progn
             (zettel-workspace--ws-put "test-ws" :frontend-buffer frontend-buf)
             (switch-to-buffer frontend-buf)
-            (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+            (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                       ((symbol-function 'use-region-p) (lambda () nil))
                       ((symbol-function 'zettel-workspace--simple-hide-and-preserve-status)
                        (lambda () (cl-incf simple-called)))
@@ -1031,14 +1031,14 @@ are the alternative if the view isn't visible)."
 (ert-deftest zettel-workspace-test-panels-hide-and-preserve-no-workspace-errors ()
   "hide-and-preserve-status errors when no workspace is active."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () nil)))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () nil)))
       (should-error (zettel-workspace--hide-and-preserve-status)))))
 
 (ert-deftest zettel-workspace-test-panels-hide-and-preserve-routes-through-on-simple-close ()
   "hide-and-preserve-status puts the view away through the one close."
   (zettel-workspace-test--with-clean-state
     (let ((on-close-ws nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'zettel-workspace--on-simple-close)
                  (lambda (&optional ws) (setq on-close-ws ws)))
                 ((symbol-function 'zettel-workspace--ws-frontend)
@@ -1080,7 +1080,7 @@ path without ever consulting the frontend's running/open capabilities —
 pressing it hides the workspace whether or not an agent session exists."
   (zettel-workspace-test--with-clean-state
     (let ((opened nil) (hidden nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'use-region-p) (lambda () nil))
                 ((symbol-function 'zettel-workspace--gui-open) (lambda (&rest _) (setq opened t)))
                 ((symbol-function 'zettel-workspace--hide-and-preserve-status)
@@ -1094,7 +1094,7 @@ pressing it hides the workspace whether or not an agent session exists."
 Selection-handling stays orthogonal to the always-close hide path."
   (zettel-workspace-test--with-clean-state
     (let ((sent-text nil) (hidden nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'use-region-p) (lambda () t))
                 ((symbol-function 'region-beginning) (lambda () 1))
                 ((symbol-function 'region-end) (lambda () 12))
@@ -1119,7 +1119,7 @@ have been fatal at the first region send."
   ;; Arrange
   (zettel-workspace-test--with-clean-state
     (let ((origin nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'use-region-p) (lambda () t))
                 ((symbol-function 'region-beginning) (lambda () 1))
                 ((symbol-function 'region-end) (lambda () 12))
@@ -1139,7 +1139,7 @@ nothing is running, it opens the agent through the workspace's frontend
 \(in contrast to SPC o C, which always hides)."
   (zettel-workspace-test--with-clean-state
     (let ((opened nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'use-region-p) (lambda () nil))
                 ((symbol-function 'zettel-workspace-host-ref)
                  (lambda (_ws) '(:id "ws-1" :dir "/w/1")))
@@ -1165,7 +1165,7 @@ hides)."
   (zettel-workspace-test--with-clean-state
     (let ((shown nil))
       ;; No :frontend-buffer set on test-ws, so the view is not visible.
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'use-region-p) (lambda () nil))
                 ((symbol-function 'zettel-workspace--ws-frontend)
                  (lambda (_ws)
@@ -1190,7 +1190,7 @@ DISPATCH, not the frame layout.  The one scaffold every entry-point
 open test shares."
   (declare (indent 3))
   `(zettel-workspace-test--with-clean-state
-     (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+     (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                ((symbol-function 'use-region-p) (lambda () nil))
                ;; The open path ensures the workspace's host subscription
                ;; before mounting; a ref is what makes one possible.
@@ -1385,7 +1385,7 @@ warn record of the placeholder's failure lands in `warned'."
       (unwind-protect
           (progn
             (zettel-workspace--ws-put "test-ws" :input-buffer buf)
-            (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+            (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
               ;; Display a different buffer in the selected window
               (switch-to-buffer (get-buffer-create "*other-buf*"))
               (should-not (zettel-workspace--ws-buffer-visible-p :input-buffer))))
@@ -1400,7 +1400,7 @@ window."
   (zettel-workspace-test--with-clean-state
     (zettel-workspace-test--with-temp-buffer "*test-frontend*"
       (zettel-workspace--ws-put "test-ws" :frontend-buffer (current-buffer))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'get-buffer-window)
                  (lambda (_buf &rest _) (selected-window))))
         ;; Mock get-buffer-window: batch mode has no real display
@@ -1412,7 +1412,7 @@ window."
     (let ((buf (get-buffer-create "*test-dead-frontend*")))
       (zettel-workspace--ws-put "test-ws" :frontend-buffer buf)
       (kill-buffer buf)
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
         (should-not (zettel-workspace--view-visible-p))))))
 
 ;;;; ---- Tests: panels-visible-p multi-window cases ----
@@ -1424,7 +1424,7 @@ window."
       (let ((input-buf (current-buffer)))
         (zettel-workspace--ws-put "test-ws" :input-buffer input-buf)
         ;; No :frontend-buffer set
-        (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+        (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                   ((symbol-function 'get-buffer-window)
                    (lambda (buf &rest _) (and (eq buf input-buf) (selected-window)))))
           (should-not (zettel-workspace--panels-visible-p)))))))
@@ -1436,7 +1436,7 @@ window."
       (let ((frontend-buf (current-buffer)))
         (zettel-workspace--ws-put "test-ws" :frontend-buffer frontend-buf)
         ;; No :input-buffer set
-        (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+        (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                   ((symbol-function 'get-buffer-window)
                    (lambda (buf &rest _) (and (eq buf frontend-buf) (selected-window)))))
           (should-not (zettel-workspace--panels-visible-p)))))))
@@ -1447,7 +1447,7 @@ window."
     (zettel-workspace-test--with-temp-buffer "*test-view-gated*"
       (let ((frontend-buf (current-buffer)))
         (zettel-workspace--ws-put "test-ws" :frontend-buffer frontend-buf)
-        (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+        (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                   ((symbol-function 'zettel-workspace-host-state)
                    (lambda (_ws) '(:gate (:arm :cold-gate :value nil))))
                   ((symbol-function 'get-buffer-window)
@@ -1465,7 +1465,7 @@ are displayed in windows."
           (progn
             (zettel-workspace--ws-put "test-ws" :frontend-buffer frontend-buf)
             (zettel-workspace--ws-put "test-ws" :input-buffer input-buf)
-            (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+            (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
               ;; Show the agent view in current window
               (switch-to-buffer frontend-buf)
               ;; Split and show input in new window
@@ -1550,7 +1550,7 @@ are displayed in windows."
   (zettel-workspace-test--with-clean-state
     (let ((input-buf (get-buffer-create "*agent-panel-input-test-ws*")))
       (unwind-protect
-          (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+          (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
             (zettel-workspace--ws-put "test-ws" :input-buffer input-buf)
             (should (eq (zettel-workspace--ensure-input-buffer "test-ws") input-buf)))
         (when (buffer-live-p input-buf) (kill-buffer input-buf))))))
@@ -1562,7 +1562,7 @@ recorded :input-buffer is dead, and records it back on the plist."
     (let ((dead (get-buffer-create "*stale-input*"))
           (named (get-buffer-create "*agent-panel-input-test-ws*")))
       (unwind-protect
-          (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+          (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
             (zettel-workspace--ws-put "test-ws" :input-buffer dead)
             (kill-buffer dead)
             (let ((result (zettel-workspace--ensure-input-buffer "test-ws")))
@@ -1575,7 +1575,7 @@ recorded :input-buffer is dead, and records it back on the plist."
 recorded :input-buffer nor the canonically-named buffer is live."
   (zettel-workspace-test--with-clean-state
     (unwind-protect
-        (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+        (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
           (zettel-workspace--ws-put "test-ws" :input-buffer nil)
           (zettel-workspace--ws-put "test-ws" :project-dir temporary-file-directory)
           (let ((result (zettel-workspace--ensure-input-buffer "test-ws")))
@@ -1592,7 +1592,7 @@ foreign directory."
   (zettel-workspace-test--with-clean-state
     (let ((input-buf (get-buffer-create "*agent-panel-input-test-ws*")))
       (unwind-protect
-          (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+          (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
             (with-current-buffer input-buf
               (setq default-directory "/some/foreign/repo/"))
             (zettel-workspace--ws-put "test-ws" :input-buffer input-buf)
@@ -1622,7 +1622,7 @@ foreign directory."
             (setq input-win (split-window nil nil 'below))
             (set-window-buffer input-win input-buf)
             (select-window input-win)
-            (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+            (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
               (with-current-buffer input-buf
                 (zettel-workspace-focus-input))
               (should (eq (window-buffer (selected-window)) webview-buf))))
@@ -1644,7 +1644,7 @@ foreign directory."
             ;; used to raise "No window left from selected window".
             (delete-other-windows)
             (set-window-buffer (selected-window) input-buf)
-            (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+            (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
               (with-current-buffer input-buf
                 (zettel-workspace-focus-input))
               ;; Nowhere to go, so the composer keeps the selection.
@@ -1701,7 +1701,7 @@ foreign directory."
             (zettel-workspace--ws-put "test-ws" :input-buffer buf)
             (setq new-win (split-window))
             (set-window-buffer new-win buf)
-            (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+            (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                       ((symbol-function 'zettel-workspace--agent-running-p) (lambda () t))
                       ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () t)))
               (zettel-workspace-focus-input)
@@ -1721,7 +1721,7 @@ foreign directory."
             (zettel-workspace--ws-put "test-ws" :input-buffer buf)
             (setq new-win (split-window))
             (set-window-buffer new-win buf)
-            (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+            (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                       ((symbol-function 'zettel-workspace--agent-running-p) (lambda () t))
                       ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () t))
                       ((symbol-function 'evil-insert-state)
@@ -1737,7 +1737,7 @@ foreign directory."
 (ert-deftest zettel-workspace-test-panels-on-workspace-switch-nil-ws ()
   "on-workspace-switch does not error when workspace is nil."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () nil))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () nil))
               ((symbol-function 'zettel-workspace--update-all-workspace-states-now) (lambda () nil))
               ((symbol-function 'zettel-workspace--drain-pending-magit) (lambda (_ws) nil))
               ((symbol-function 'zettel-workspace--drain-pending-initial-buffers) (lambda (_ws) nil))
@@ -1759,13 +1759,13 @@ The stamp existed only to start the removed decay's dwell countdown."
 
 (ert-deftest zettel-workspace-test-panels-on-workspace-switch-explicit-ws-overrides-current ()
   "An explicit WS argument propagates to every per-ws side effect,
-overriding `(+workspace-current-name)' at call time.  This is how
+overriding `(zettel-perspectives-current-name)' at call time.  This is how
 `--after-persp-activated' delivers the just-switched-to ws name to
 the deferred call so back-to-back switches don't collapse onto the
 latest one."
   (zettel-workspace-test--with-clean-state
     (let ((received-ws nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "racing-current"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "racing-current"))
                 ((symbol-function 'zettel-workspace--update-all-workspace-states-now) (lambda () nil))
                 ((symbol-function 'zettel-workspace--drain-pending-magit)
                  (lambda (ws) (push (cons :magit ws) received-ws)))
@@ -1829,7 +1829,7 @@ when no eager-open is in progress."
     (zettel-workspace--ws-put "ws1" :project-dir "/tmp/ws1")
     (let ((scheduled nil)
           (zettel-workspace--eager-open-in-progress nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
                 ((symbol-function 'run-at-time)
                  (lambda (_secs _rep fn &rest args) (setq scheduled (cons fn args)))))
         (zettel-workspace--after-persp-activated)
@@ -1847,7 +1847,7 @@ background workspace's panels."
     (zettel-workspace--ws-put "ws1" :project-dir "/tmp/ws1")
     (let ((scheduled nil)
           (zettel-workspace--eager-open-in-progress t))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
                 ((symbol-function 'run-at-time)
                  (lambda (&rest _) (setq scheduled t))))
         (zettel-workspace--after-persp-activated)
@@ -1863,7 +1863,7 @@ firing and then warning about the fact."
   (zettel-workspace-test--with-clean-state
     (let ((scheduled nil)
           (zettel-workspace--eager-open-in-progress nil))
-      (cl-letf (((symbol-function '+workspace-current-name)
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name)
                  (lambda () "zettel-workspace-stale-restored-ws"))
                 ((symbol-function 'run-at-time)
                  (lambda (&rest _) (setq scheduled t))))
@@ -1877,7 +1877,7 @@ schedules the switch: it is not foreign, merely not committed yet."
     (let ((scheduled nil)
           (zettel-workspace--eager-open-in-progress nil)
           (zettel-workspace--log-preregistration-workspace "being-created"))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "being-created"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "being-created"))
                 ((symbol-function 'run-at-time)
                  (lambda (_secs _rep fn &rest args) (setq scheduled (cons fn args)))))
         (zettel-workspace--after-persp-activated)
@@ -2066,9 +2066,9 @@ The user left the workspace that pass is for, so it must not run."
     (zettel-workspace-test--with-switch-activations
       ;; Arrange.
       (zettel-workspace--ws-put "ws-b" :project-dir "/tmp/ws-b")
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws-b")))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws-b")))
         (zettel-workspace--after-persp-activated))
-      (cl-letf (((symbol-function '+workspace-current-name)
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name)
                  (lambda () "zettel-workspace-stale-restored-ws")))
         (zettel-workspace--after-persp-activated))
       ;; Act.
@@ -2086,10 +2086,10 @@ switch never run."
       ;; Arrange.
       (zettel-workspace--ws-put "ws-b" :project-dir "/tmp/ws-b")
       (zettel-workspace--ws-put "ws-bg" :project-dir "/tmp/ws-bg")
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws-b")))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws-b")))
         (zettel-workspace--after-persp-activated))
       (let ((zettel-workspace--eager-open-in-progress t))
-        (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws-bg")))
+        (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws-bg")))
           (zettel-workspace--after-persp-activated)))
       ;; Act.
       (zettel-workspace-test--fire-scheduled (car scheduled))
@@ -2288,7 +2288,7 @@ request, buffer or current-workspace scope and was a routing error."
             (let ((input-buf (current-buffer)))
               (zettel-workspace--ws-put "test-ws" :frontend-buffer frontend-buf)
               (zettel-workspace--ws-put "test-ws" :input-buffer input-buf)
-              (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+              (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                         ((symbol-function 'zettel-workspace--close-buffer-windows)
                          (lambda (&rest bufs) (setq closed-bufs bufs))))
                 (zettel-workspace--hide-panels)
@@ -2298,7 +2298,7 @@ request, buffer or current-workspace scope and was a routing error."
   "hide-panels does not error when neither buffer exists."
   (zettel-workspace-test--with-clean-state
     (let ((closed-bufs nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'zettel-workspace--close-buffer-windows)
                  (lambda (&rest bufs) (setq closed-bufs bufs))))
         (zettel-workspace--hide-panels)
@@ -2496,7 +2496,7 @@ zettel-workspace-input-mode."
 (ert-deftest zettel-workspace-test-initialize-input-buffer-requires-project-dir-before-mutation ()
   "Input creation fails before it records a composer without :project-dir."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
       (should-error (zettel-workspace--initialize-input-buffer "test-ws") :type 'error)
       (should-not (zettel-workspace--ws-get "test-ws" :input-buffer))
       (should-not (get-buffer "*agent-panel-input-test-ws*")))))
@@ -2508,7 +2508,7 @@ puts the view away."
   (zettel-workspace-test--with-clean-state
     (let ((killed nil)
           (closed nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
                 ((symbol-function 'zettel-workspace--on-simple-close)
                  (lambda (_ws) (setq closed t)))
                 ((symbol-function 'zettel-workspace--ws-frontend)
@@ -2529,7 +2529,7 @@ keep running."
     (zettel-workspace--ws-put "ws1" :project-dir "/tmp/ws1")
     (zettel-workspace--ws-put "ws1" :frontend 'vterm)
     (let ((killed nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
                 ((symbol-function 'zettel-workspace--hide-panels) (lambda () nil))
                 ((symbol-function 'zettel-workspace--ws-frontend)
                  (lambda (_ws) (zettel-workspace-frontend-create
@@ -2762,7 +2762,7 @@ into this persp, and nuking it would wipe that workspace's running session."
 restart-fn the workspace's frontend registers."
   (zettel-workspace-test--with-clean-state
     (let ((restarted nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'zettel-workspace--ws-frontend)
                  (lambda (_ws)
                    (zettel-workspace-frontend-create
@@ -2778,7 +2778,7 @@ restart-fn the workspace's frontend registers."
 (ert-deftest zettel-workspace-test-panels-kill-no-workspace ()
   "zettel-workspace-kill errors when no active workspace."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () nil)))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () nil)))
       (should-error (zettel-workspace-kill)))))
 
 (ert-deftest zettel-workspace-test-panels-kill-dispatches-through-frontend ()
@@ -2788,7 +2788,7 @@ state axes."
   (zettel-workspace-test--with-clean-state
     (zettel-workspace--ws-put "ws1" :frontend-buffer nil)
     (let ((killed-ws nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
                 ((symbol-function 'zettel-workspace--ws-frontend)
                  (lambda (_ws)
                    (zettel-workspace-frontend-create
@@ -3032,7 +3032,7 @@ windows."
             (switch-to-buffer agent-buf)
             (cl-letf (((symbol-function 'zettel-workspace-window--delete-where)
                        (lambda (&rest _) (setq sweep-called t) nil))
-                      ((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+                      ((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
               (zettel-workspace-fullscreen-and-focus)
               (should-not sweep-called)
               (should-not zettel-workspace--window-fullscreen-config)))
@@ -3051,7 +3051,7 @@ back."
           (other-buf (get-buffer-create "*fullscreen-toggle-other*"))
           (zettel-workspace--window-fullscreen-config nil))
       (unwind-protect
-          (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+          (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
             (delete-other-windows)
             (set-window-buffer (selected-window) work-buf)
             (set-window-buffer (split-window-right) other-buf)
@@ -3086,7 +3086,7 @@ buffer."
             (setq new-win (split-window))
             (set-window-buffer new-win input-buf)
             (cl-letf (
-                      ((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+                      ((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
               (zettel-workspace-fullscreen-and-focus)
               (should (eq (window-buffer (selected-window)) input-buf))))
         (when (and new-win (window-live-p new-win))
@@ -3109,7 +3109,7 @@ buffer."
             (setq new-win (split-window))
             (set-window-buffer new-win input-buf)
             (cl-letf (
-                      ((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+                      ((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                       ((symbol-function 'evil-insert-state)
                        (lambda (&rest _) (setq insert-called t))))
               (zettel-workspace-fullscreen-and-focus)
@@ -3131,7 +3131,7 @@ window."
             (zettel-workspace--ws-put "test-ws" :input-buffer input-buf)
             (switch-to-buffer agent-buf)
             (cl-letf (
-                      ((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+                      ((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
               ;; Input buffer exists but is not displayed — should not error
               (zettel-workspace-fullscreen-and-focus)
               (should-not (eq (window-buffer (selected-window)) input-buf))))
@@ -3148,7 +3148,7 @@ is set."
           (progn
             (switch-to-buffer agent-buf)
             (cl-letf (
-                      ((symbol-function '+workspace-current-name) (lambda () "test-ws")))
+                      ((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws")))
               ;; No input buffer at all — should not error
               (zettel-workspace-fullscreen-and-focus)))
         (switch-to-buffer "*scratch*")
@@ -3365,7 +3365,7 @@ the function takes the agent branch (focus input, no non-agent maximize)."
                               side-buf
                               '((side . left) (slot . 0)))))
               (select-window side-win)
-              (cl-letf (((symbol-function '+workspace-current-name)
+              (cl-letf (((symbol-function 'zettel-perspectives-current-name)
                          (lambda () "test-ws")))
                 (zettel-workspace-fullscreen-and-focus))
               ;; The redirect moved point onto the agent panel main window,
@@ -3414,7 +3414,7 @@ the agent used to destroy side windows)."
   (zettel-workspace-test--with-clean-state
     (let ((foreign-buf (get-buffer-create "*agent-frontend-other-ws*")))
       (unwind-protect
-          (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws"))
+          (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws"))
                     ((symbol-function 'window-list) (lambda (&rest _) (list (selected-window))))
                     ((symbol-function 'window-buffer) (lambda (_w) foreign-buf)))
             (let ((result (zettel-workspace--stale-panel-windows)))
@@ -3427,7 +3427,7 @@ the agent used to destroy side windows)."
   (zettel-workspace-test--with-clean-state
     (let ((own-buf (get-buffer-create "*agent-frontend-my-ws*")))
       (unwind-protect
-          (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws"))
+          (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws"))
                     ((symbol-function 'window-list) (lambda (&rest _) (list (selected-window))))
                     ((symbol-function 'window-buffer) (lambda (_w) own-buf)))
             (should-not (zettel-workspace--stale-panel-windows)))
@@ -3436,7 +3436,7 @@ the agent used to destroy side windows)."
 (ert-deftest zettel-workspace-test-panels-stale-panel-windows-nil-for-non-panel-buffers ()
   "stale-panel-windows returns nil when no agent panel buffers are visible."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws"))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws"))
               ((symbol-function 'window-list) (lambda (&rest _) (list (selected-window))))
               ((symbol-function 'window-buffer) (lambda (_w) (get-buffer-create "*scratch*"))))
       (should-not (zettel-workspace--stale-panel-windows)))))
@@ -3444,7 +3444,7 @@ the agent used to destroy side windows)."
 (ert-deftest zettel-workspace-test-panels-stale-panel-windows-nil-when-ws-nil ()
   "stale-panel-windows returns nil when current workspace is nil."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () nil)))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () nil)))
       (should-not (zettel-workspace--stale-panel-windows)))))
 
 (ert-deftest zettel-workspace-test-panels-stale-panel-windows-includes-input-buffers ()
@@ -3452,7 +3452,7 @@ the agent used to destroy side windows)."
   (zettel-workspace-test--with-clean-state
     (let ((foreign-input (get-buffer-create "*agent-panel-input-other-ws*")))
       (unwind-protect
-          (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws"))
+          (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws"))
                     ((symbol-function 'window-list) (lambda (&rest _) (list (selected-window))))
                     ((symbol-function 'window-buffer) (lambda (_w) foreign-input)))
             (should (= (length (zettel-workspace--stale-panel-windows)) 1)))
@@ -3464,7 +3464,7 @@ the agent used to destroy side windows)."
   "ensure-own-panels-on-persp-switch deletes a deletable stale panel window."
   (zettel-workspace-test--with-clean-state
     (let ((deleted nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws"))
                 ((symbol-function 'zettel-workspace--stale-panel-windows)
                  (lambda () (list (selected-window))))
                 ((symbol-function 'set-window-parameter) (lambda (_w _p _v) nil))
@@ -3486,7 +3486,7 @@ the fallback buffer instead of erroring, then still reclaims the frame."
           (reclaimed nil)
           (fallback (get-buffer-create "*agent-test-fallback*")))
       (unwind-protect
-          (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws"))
+          (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws"))
                     ((symbol-function 'zettel-workspace--stale-panel-windows)
                      (lambda () (list (selected-window))))
                     ((symbol-function 'set-window-parameter) (lambda (_w _p _v) nil))
@@ -3494,7 +3494,7 @@ the fallback buffer instead of erroring, then still reclaims the frame."
                     ;; Sole window — delete-window would signal; safe-delete must
                     ;; swap to fallback rather than delete.
                     ((symbol-function 'window-deletable-p) (lambda (_w) nil))
-                    ((symbol-function 'doom-fallback-buffer) (lambda () fallback))
+                    ((symbol-function 'zettel-perspectives-fallback-buffer) (lambda () fallback))
                     ((symbol-function 'delete-window)
                      (lambda (w) (push w deleted)))
                     ((symbol-function 'set-window-buffer)
@@ -3523,7 +3523,7 @@ is set, dispatching through WS's own frontend (the webview + input layout)."
             (progn
               (zettel-workspace--ws-put "my-ws" :frontend-buffer frontend-buf)
               (zettel-workspace--ws-put "my-ws" :input-buffer input-buf)
-              (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws"))
+              (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws"))
                         ((symbol-function 'zettel-workspace--stale-panel-windows) (lambda () nil))
                         ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () nil))
                         ((symbol-function 'zettel-workspace--frontend-dispatch-show)
@@ -3543,7 +3543,7 @@ reason=default-open-now-missing."
       (unwind-protect
           (progn
             (zettel-workspace--ws-put "my-ws" :frontend-buffer frontend-buf)
-            (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws"))
+            (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws"))
                       ((symbol-function 'zettel-workspace--stale-panel-windows) (lambda () nil))
                       ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () nil))
                       ((symbol-function 'zettel-workspace--frontend-dispatch-show) #'ignore)
@@ -3564,7 +3564,7 @@ workspace rather than a persp placeholder."
   `(zettel-workspace-test--with-clean-state
      (zettel-workspace--ws-put "my-ws" :project-dir "/tmp/test-panels-my-ws/")
      (let ((mounted nil) (infos nil))
-       (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws"))
+       (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws"))
                  ((symbol-function 'zettel-workspace--stale-panel-windows) (lambda () nil))
                  ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () nil))
                  ((symbol-function 'zettel-workspace--frontend-dispatch-show) #'ignore)
@@ -3622,7 +3622,7 @@ reason=already-visible."
       (unwind-protect
           (progn
             (zettel-workspace--ws-put "my-ws" :frontend-buffer frontend-buf)
-            (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws"))
+            (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws"))
                       ((symbol-function 'zettel-workspace--stale-panel-windows) (lambda () nil))
                       ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () t))
                       ((symbol-function 'zettel-workspace--frontend-dispatch-show) #'ignore)
@@ -3645,7 +3645,7 @@ reason=closed-by-user."
           (progn
             (zettel-workspace--ws-put "my-ws" :frontend-buffer frontend-buf)
             (zettel-workspace--ws-put "my-ws" :panels-closed-by-user t)
-            (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws"))
+            (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws"))
                       ((symbol-function 'zettel-workspace--stale-panel-windows) (lambda () nil))
                       ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () nil))
                       ((symbol-function 'zettel-workspace--frontend-dispatch-show) #'ignore)
@@ -3667,7 +3667,7 @@ reason=no-live-view."
       (unwind-protect
           (progn
             nil
-            (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws"))
+            (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws"))
                       ((symbol-function 'zettel-workspace--stale-panel-windows) (lambda () nil))
                       ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () nil))
                       ((symbol-function 'zettel-workspace--frontend-dispatch-show) #'ignore)
@@ -3685,7 +3685,7 @@ visible."
   (zettel-workspace-test--with-clean-state
     (let ((shown-ws nil))
       (zettel-workspace--ws-put "my-ws" :panels-were-visible t)
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws"))
                 ((symbol-function 'zettel-workspace--stale-panel-windows) (lambda () nil))
                 ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () t))
                 ((symbol-function 'zettel-workspace--frontend-dispatch-show)
@@ -3698,7 +3698,7 @@ visible."
   (zettel-workspace-test--with-clean-state
     (let ((shown-ws nil)
           (delete-called nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws"))
                 ((symbol-function 'zettel-workspace--stale-panel-windows) (lambda () nil))
                 ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () nil))
                 ((symbol-function 'zettel-workspace--frontend-dispatch-show)
@@ -3715,7 +3715,7 @@ visible."
     (let ((shown-ws nil))
       (zettel-workspace--ws-put "my-ws" :panels-were-visible t)
       ;; Buffers are nil (dead) — should not try to show.
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws"))
                 ((symbol-function 'zettel-workspace--stale-panel-windows) (lambda () nil))
                 ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () nil))
                 ((symbol-function 'zettel-workspace--frontend-dispatch-show)
@@ -3738,7 +3738,7 @@ liveness gates the restore."
               (zettel-workspace--ws-put "my-ws" :frontend-buffer frontend-buf)
               (zettel-workspace--ws-put "my-ws" :input-buffer input-buf)
               (kill-buffer input-buf)
-              (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws"))
+              (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws"))
                         ((symbol-function 'zettel-workspace--stale-panel-windows) (lambda () nil))
                         ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () nil))
                         ((symbol-function 'zettel-workspace--frontend-dispatch-show)
@@ -3827,7 +3827,7 @@ liveness gates the restore."
                     ((symbol-function 'zettel-workspace-window--unharden) #'ignore)
                     ((symbol-function 'window-deletable-p) (lambda (_w) nil))
                     ((symbol-function 'window-buffer) (lambda (_w) nil))
-                    ((symbol-function 'doom-fallback-buffer) (lambda () fallback))
+                    ((symbol-function 'zettel-perspectives-fallback-buffer) (lambda () fallback))
                     ((symbol-function 'delete-window) (lambda (w) (push w deleted)))
                     ((symbol-function 'set-window-buffer) (lambda (_w b) (push b swapped))))
             (zettel-workspace--safe-delete-window 'win)
@@ -3847,7 +3847,7 @@ liveness gates the restore."
                     ((symbol-function 'zettel-workspace-window--unharden) #'ignore)
                     ((symbol-function 'window-deletable-p) (lambda (_w) nil))
                     ((symbol-function 'window-buffer) (lambda (_w) nil))
-                    ((symbol-function 'doom-fallback-buffer) (lambda () default))
+                    ((symbol-function 'zettel-perspectives-fallback-buffer) (lambda () default))
                     ((symbol-function 'set-window-buffer) (lambda (_w b) (push b swapped))))
             (zettel-workspace--safe-delete-window 'win explicit)
             (should (equal swapped (list explicit))))
@@ -3862,7 +3862,7 @@ liveness gates the restore."
               ((symbol-function 'window-deletable-p) (lambda (_w) nil))
               ((symbol-function 'window-buffer) (lambda (_w) nil))
               ;; No fallback buffer available — must fail loudly, not no-op.
-              ((symbol-function 'doom-fallback-buffer) (lambda () nil))
+              ((symbol-function 'zettel-perspectives-fallback-buffer) (lambda () nil))
               ((symbol-function 'set-window-buffer) (lambda (_w _b) nil)))
       (should-error (zettel-workspace--safe-delete-window 'win)))))
 
@@ -3926,7 +3926,7 @@ present."
     (let ((detached nil)
           (foreign (get-buffer-create "*agent-panel-other-ws*")))
       (unwind-protect
-          (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws"))
+          (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws"))
                     ((symbol-function 'zettel-workspace--stale-panel-windows)
                      (lambda () (list (selected-window))))
                     ((symbol-function 'zettel-workspace--stale-window-buffers)
@@ -3946,7 +3946,7 @@ present."
 present."
   (zettel-workspace-test--with-clean-state
     (let ((reclaimed nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws"))
                 ((symbol-function 'zettel-workspace--stale-panel-windows)
                  (lambda () (list (selected-window))))
                 ((symbol-function 'zettel-workspace--stale-window-buffers) (lambda (_w) nil))
@@ -3965,7 +3965,7 @@ panels are present."
   (zettel-workspace-test--with-clean-state
     (let ((reclaimed nil)
           (detached nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws"))
                 ((symbol-function 'zettel-workspace--stale-panel-windows) (lambda () nil))
                 ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () nil))
                 ((symbol-function 'zettel-workspace--detach-foreign-panel-buffers)
@@ -3981,7 +3981,7 @@ panels are present."
 (ert-deftest zettel-workspace-test-panels-before-persp-deactivate-records-visible ()
   "before-persp-deactivate saves :panels-were-visible t when panels are visible."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1"))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
               ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () t))
               ((symbol-function 'zettel-workspace--redirect-from-agent-before-save) #'ignore))
       (zettel-workspace--before-persp-deactivate)
@@ -3990,7 +3990,7 @@ panels are present."
 (ert-deftest zettel-workspace-test-panels-before-persp-deactivate-records-hidden ()
   "before-persp-deactivate saves :panels-were-visible nil when panels are hidden."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1"))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
               ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () nil))
               ((symbol-function 'zettel-workspace--redirect-from-agent-before-save) #'ignore))
       (zettel-workspace--before-persp-deactivate)
@@ -4001,7 +4001,7 @@ panels are present."
   (zettel-workspace-test--with-clean-state
     ;; Arrange.
     (let ((captured 'unset))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () nil))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () nil))
                 ((symbol-function 'zettel-workspace--ws-current-log-name) (lambda () nil))
                 ((symbol-function 'zettel-workspace--with-log-context)
                  (lambda (workspace _request-id function)
@@ -4162,7 +4162,7 @@ that had never shown it."
   (zettel-workspace-test--with-clean-state
     ;; Arrange.
     (let ((snapshots 0))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
                 ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () nil))
                 ((symbol-function 'zettel-workspace--redirect-from-agent-before-save) #'ignore)
                 ((symbol-function 'persp-frame-save-state)
@@ -4182,7 +4182,7 @@ own `persp-frame-save-state'."
     (let ((snapshots 0)
           (persp-before-deactivate-functions
            (list #'zettel-workspace--before-persp-deactivate)))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
                 ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () nil))
                 ((symbol-function 'zettel-workspace--redirect-from-agent-before-save) #'ignore)
                 ((symbol-function 'persp-frame-save-state)
@@ -4201,7 +4201,7 @@ The snapshot follows the hooks, so the redirect is what it records."
     (let ((order nil)
           (persp-before-deactivate-functions
            (list #'zettel-workspace--before-persp-deactivate)))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
                 ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () nil))
                 ((symbol-function 'zettel-workspace--redirect-from-agent-before-save)
                  (lambda () (push :redirect order)))
@@ -4223,7 +4223,7 @@ own no durable sink, so the record is global by design."
   (zettel-workspace-test--with-clean-state
     ;; Arrange
     (let ((logged 'no-record))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "none"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "none"))
                 ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () nil))
                 ((symbol-function 'zettel-workspace--redirect-from-agent-before-save) #'ignore)
                 ((symbol-function 'zettel-workspace--emit-log)
@@ -4244,7 +4244,7 @@ Screening the log name must not demote records that legitimately own a sink."
       (unwind-protect
           (progn
             (zettel-workspace--ws-put "ws1" :project-dir project)
-            (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1"))
+            (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
                       ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () nil))
                       ((symbol-function 'zettel-workspace--redirect-from-agent-before-save) #'ignore)
                       ((symbol-function 'zettel-workspace--emit-log)
@@ -4274,7 +4274,7 @@ owns a `:project-dir', so a record attributed to one is unroutable and
                                         (zettel-workspace--context-log-scope-reason ws)
                                         (zettel-workspace--ws-log-routable-p ws))
                               (push ws unroutable))))
-                 ((symbol-function '+workspace-current-name) (lambda () "main"))
+                 ((symbol-function 'zettel-perspectives-current-name) (lambda () "main"))
                  ((symbol-function 'zettel-workspace--force-tab-bar-redraw) #'ignore)
                  ((symbol-function 'zettel-workspace--emit-log) collect)
                  ((symbol-function 'zettel-workspace--emit-log-verbose) collect)
@@ -4310,7 +4310,7 @@ Screening the log name must not demote records that legitimately own a sink."
       (unwind-protect
           (progn
             (zettel-workspace--ws-put "ws1" :project-dir project)
-            (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws1"))
+            (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
                       ((symbol-function 'zettel-workspace--force-tab-bar-redraw) #'ignore)
                       ((symbol-function 'zettel-workspace--emit-log)
                        (lambda (ws &rest _)
@@ -4395,7 +4395,7 @@ available now."
   ;; Arrange
   (zettel-workspace-test--with-clean-state
     (let ((opened nil) (input nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'use-region-p) (lambda () nil))
                 ((symbol-function 'zettel-workspace-host-ref) (lambda (_ws) nil))
                 ((symbol-function 'zettel-workspace--open-progress-show)
@@ -4448,7 +4448,7 @@ press."
   (zettel-workspace-test--with-clean-state
     (let ((close-calls 0)
           (show-checked nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "tw"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "tw"))
                 ((symbol-function 'zettel-workspace--ws-frontend) (lambda (_ws) nil))
                 ((symbol-function 'use-region-p) (lambda () nil))
                 ((symbol-function 'zettel-workspace--input-visible-p) (lambda () t))
@@ -4463,7 +4463,7 @@ press."
   "One `SPC o c' closes when the webview window is present."
   (zettel-workspace-test--with-clean-state
     (let ((close-calls 0))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "tw"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "tw"))
                 ((symbol-function 'zettel-workspace--ws-frontend) (lambda (_ws) nil))
                 ((symbol-function 'use-region-p) (lambda () nil))
                 ((symbol-function 'zettel-workspace--input-visible-p) (lambda () t))
@@ -4480,7 +4480,7 @@ press."
                 :name 'gui
                 :running-p-fn (lambda (_ws) nil)
                 :open-fn (lambda (_ws) (setq opened t) :done))))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "tw"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "tw"))
                 ((symbol-function 'zettel-workspace--ws-frontend) (lambda (_ws) fe))
                 ((symbol-function 'use-region-p) (lambda () nil))
                 ((symbol-function 'zettel-workspace--input-visible-p) (lambda () nil))
@@ -4701,7 +4701,7 @@ preference is recorded (panels default to open), given a live view buffer."
               (zettel-workspace--ws-put "def-ws" :input-buffer input-buf)
               ;; NB: :panels-were-visible is deliberately NOT set — a
               ;; never-stood-in workspace must still default open.
-              (cl-letf (((symbol-function '+workspace-current-name) (lambda () "def-ws"))
+              (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "def-ws"))
                         ((symbol-function 'zettel-workspace--stale-panel-windows) (lambda () nil))
                         ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () nil))
                         ((symbol-function 'zettel-workspace--frontend-dispatch-show)
@@ -4723,7 +4723,7 @@ explicitly closed the panels, even with a live view buffer."
               (zettel-workspace--ws-put "closed-ws" :frontend-buffer frontend-buf)
               (zettel-workspace--ws-put "closed-ws" :input-buffer input-buf)
               (zettel-workspace--ws-put "closed-ws" :panels-closed-by-user t)
-              (cl-letf (((symbol-function '+workspace-current-name) (lambda () "closed-ws"))
+              (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "closed-ws"))
                         ((symbol-function 'zettel-workspace--stale-panel-windows) (lambda () nil))
                         ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () nil))
                         ((symbol-function 'zettel-workspace--frontend-dispatch-show)
@@ -4736,7 +4736,7 @@ explicitly closed the panels, even with a live view buffer."
 (ert-deftest zettel-workspace-test-panels-on-simple-close-records-explicit-close ()
   "zettel-workspace--on-simple-close records the explicit-close preference."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws"))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws"))
               ((symbol-function 'zettel-workspace--close-view) #'ignore))
       (zettel-workspace--on-simple-close)
       (should (zettel-workspace--ws-get "ws" :panels-closed-by-user)))))
@@ -4759,7 +4759,7 @@ exemption has its own test."
      (let ((opened nil) (shown nil) (anchored nil) (records nil)
            (zettel-workspace--panels-arrivals-armed t))
        (zettel-workspace--ws-put "arrived-ws" :project-dir "/w/arrived")
-       (cl-letf (((symbol-function '+workspace-current-name) (lambda () "arrived-ws"))
+       (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "arrived-ws"))
                  ((symbol-function 'zettel-workspace--call-in-background-workspace)
                   (lambda (ws fn) (setq anchored ws) (funcall fn)))
                  ((symbol-function 'zettel-workspace--panels-any-visible-p) (lambda () nil))
@@ -5050,7 +5050,7 @@ the user switched away and back."
   "A placeholder perspective (no webview, no log sink) schedules no record."
   (zettel-workspace-test--with-clean-state
     (let ((scheduled nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "main"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "main"))
                 ((symbol-function 'zettel-workspace--stale-panel-windows) (lambda () nil))
                 ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () t))
                 ((symbol-function 'zettel-workspace--ws-log-name) (lambda (_ws) nil))
@@ -5068,7 +5068,7 @@ the user switched away and back."
     (let ((scheduled nil)
           (view (get-buffer-create "*agent-frontend-my-ws*")))
       (unwind-protect
-          (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws"))
+          (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws"))
                     ((symbol-function 'zettel-workspace--stale-panel-windows) (lambda () nil))
                     ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () t))
                     ((symbol-function 'zettel-workspace--ws-log-name) (lambda (ws) ws))
@@ -5180,7 +5180,7 @@ answered as held.  The frame's windows are restored afterwards."
        (zettel-workspace--ws-put ,ws :frontend 'gui)
        (zettel-workspace--ws-put ,ws :project-dir "/tmp/zettel-workspace-panels-gui")
        (unwind-protect
-           (cl-letf (((symbol-function '+workspace-current-name) (lambda () ,ws))
+           (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () ,ws))
                      ((symbol-function 'use-region-p) (lambda () nil))
                      ((symbol-function 'zettel-workspace--frontend-require-xwidget) #'ignore)
                      ((symbol-function 'zettel-workspace--frontend-validate-for-ws) #'ignore)

@@ -101,7 +101,7 @@ A log-site macro like `zettel-workspace--warn', delivered through
   "List of (FILE . ERROR) pairs for sub-files that failed to load.")
 
 ;; Reset the accumulator on every load — `defvar' only initializes once,
-;; so without this `M-x doom/reload' would re-report stale errors from a
+;; so without this a reload would re-report stale errors from a
 ;; prior failed load even after the next load succeeded, masking actual
 ;; status.
 (setq zettel-workspace--load-errors nil)
@@ -216,7 +216,7 @@ out to real `git'."
 ;;
 ;; `zettel-workspace--version' caches the git SHA of the checkout Zettel was
 ;; loaded from.  It is INVALIDATED via `setq' (NOT `defvar') on
-;; every load below, so `M-x doom/reload' recomputes it from the freshly
+;; every load below, so a reload recomputes it from the freshly
 ;; checked-out worktree instead of keeping the value captured at first
 ;; startup, and it is COMPUTED lazily on first use so no startup pays a
 ;; synchronous `git rev-parse' before the frame appears.
@@ -551,7 +551,7 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 (zettel-workspace--load-module "keybindings")
 (zettel-workspace--load-module "magit")
 ;; WHY: terminal.el answers the `run_in_terminal' host push arm (a shell code
-;; block's run control) through Doom's vterm popup.  host.el resolves its
+;; block's run control) in a vterm popup.  host.el resolves its
 ;; entry point at call time, so it only has to load before a push arrives.
 (zettel-workspace--load-module "terminal")
 (zettel-workspace--load-module "emoji")
@@ -584,6 +584,13 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 ;; capture the tail of the module load rather than the user's session.
 (zettel-workspace--load-module "interaction-record")
 
+(defvar zettel-perspectives-external)
+(declare-function zettel-perspectives-set-up "perspectives" ())
+
+;; persp-mode, unless the configuration sets it up itself or has it on already.
+(unless (or noninteractive zettel-perspectives-external (bound-and-true-p persp-mode))
+  (zettel-perspectives-set-up))
+
 ;; ---- What runs once every module had its turn, whichever failed ----
 ;;
 ;; A MODULE THAT FAILED TO LOAD COSTS ITSELF, NEVER THE LIFECYCLE.  The
@@ -613,13 +620,14 @@ signal `void-function' when it runs."
 BATCH non-nil (a batch run, `noninteractive') registers nothing: a batch
 run must never build or spawn a daemon, save composers or sweep logs.
 
-COLD START.  Emacs owns bringing a daemon up and nothing after that:
-`zettel-workspace-daemon-ensure' adopts any daemon that answers, and only
-builds and starts one when `daemon.addr' names nobody.  What is registered
-on `emacs-startup-hook' is `zettel-workspace-daemon-schedule-ensure', which only
-ARMS an idle timer: `emacs-startup-hook' runs before Doom\='s UI init and
-before the first redisplay, so an ensure run directly from it would hold
-the frame back until the whole stack build finishes.  Gated on
+COLD START. Emacs owns bringing a daemon up and nothing after that:
+`zettel-workspace-daemon-ensure' adopts any daemon that answers, and
+only builds and starts one when `daemon.addr' names nobody. What is
+registered on `emacs-startup-hook' is
+`zettel-workspace-daemon-schedule-ensure', which only ARMS an idle
+timer: `emacs-startup-hook' runs before the rest of the UI\='s set-up
+and before the first redisplay, so an ensure run directly from it would
+hold the frame back until the whole stack build finishes. Gated on
 `zettel-workspace-frontend-auto-start'.
 
 UNSENT INPUT SURVIVES A RESTART.  Every workspace\='s non-empty composer
