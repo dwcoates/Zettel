@@ -77,6 +77,7 @@
 (require 'subr-x)
 (require 'color)
 
+(declare-function zettel-home "home" (&optional path))
 (declare-function zettel-workspace--ws-put "workspace" (ws key val))
 (declare-function zettel-workspace-host-report-interaction "host" (ws kind))
 (defvar zettel-workspace--prompt-queue-drain-origin)
@@ -172,7 +173,7 @@
 ;;;; ---- Metaprompt on-demand re-read -----------------------------------
 
 ;; THE METAPROMPT IS THE SESSION'S SYSTEM PROMPT, and nothing here injects
-;; it.  The shim reads `metaprompt.md' out of the canonical doom checkout
+;; it.  The shim reads `metaprompt.md' out of the module it was built in
 ;; and hands it to the SDK as a preset append, so the guidelines are
 ;; re-sent with every request and survive `/clear', `/compact' and resume
 ;; without anyone re-establishing them.  What remains here is the MANUAL
@@ -204,6 +205,14 @@ Nil disables the on-demand re-read entirely."
 %s is replaced with the metaprompt path the workspace should read."
   :type 'string
   :group 'zettel-workspace)
+
+(defconst zettel-workspace-user-rules-path "config/metaprompt.md"
+  "The user's own rules, relative to Zettel's home, as the shim reads them.")
+
+(defconst zettel-workspace-user-rules-prefix-template
+  " Then re-read my own rules at %s and follow them too."
+  "What the read-directive adds for a user who keeps rules of their own.
+%s is replaced with their path.")
 
 (defvar zettel-workspace--command-prefix
   (format zettel-workspace-command-prefix-template zettel-workspace-metaprompt-file)
@@ -1850,30 +1859,18 @@ rather than as anything injected into a prompt."
                              :enabled enabled-p :prompt_len (length raw) :force force-p :skip skip-p :result result)
     result))
 
-(defun zettel-workspace--metaprompt-file-for (ws)
-  "Metaprompt path the read-directive should point WS at.
-`zettel-workspace-metaprompt-file' is fixed at load time to the checkout Emacs
-loaded this file from -- the main worktree -- so a WS running in a
-DIFFERENT worktree of the same repo would be told to read (and thereby be
-primed to edit against) that OTHER tree rather than its own.  When WS's
-own `:project-dir' carries the metaprompt at the in-repo path, return
-that copy; otherwise fall back to the canonical file."
-  (let* ((root (zettel-workspace--ws-get ws :project-dir))
-         (in-ws (and root
-                     (expand-file-name "modules/app/zettel/metaprompt.md" root)))
-         (worktree-copy-p (and in-ws (file-exists-p in-ws))))
-    (zettel-workspace--log ws "elisp.input.metaprompt-file root-present={root_present} worktree-copy={worktree_copy}"
-                     :root_present (not (null root)) :worktree_copy (not (null worktree-copy-p)))
-    (if worktree-copy-p in-ws zettel-workspace-metaprompt-file)))
-
 (defun zettel-workspace--command-prefix-for (ws)
-  "Read-directive string for WS, pointing at WS's own metaprompt copy."
-  (let ((file (zettel-workspace--metaprompt-file-for ws)))
-    (zettel-workspace--log ws "elisp.input.command-prefix selected={selected}"
-                     :selected (if (equal file zettel-workspace-metaprompt-file) "canonical" "workspace"))
-    (if (equal file zettel-workspace-metaprompt-file)
-        zettel-workspace--command-prefix
-      (format zettel-workspace-command-prefix-template file))))
+  "Read-directive string for WS: Zettel's own metaprompt, then the user's rules.
+Both are the files the shim composes the system prompt from.  The user's
+rules are named only when they keep some."
+  (let* ((rules (zettel-home zettel-workspace-user-rules-path))
+         (rules-p (file-exists-p rules)))
+    (zettel-workspace--log ws "elisp.input.command-prefix user-rules={user_rules}"
+                     :user_rules (and rules-p t))
+    (if rules-p
+        (concat zettel-workspace--command-prefix
+                (format zettel-workspace-user-rules-prefix-template rules))
+      zettel-workspace--command-prefix)))
 
 (defun zettel-workspace--input-prefix (ws raw &optional force-metaprompt)
   "Return the text WS's submission of RAW is prefixed with, or \"\".

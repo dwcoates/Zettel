@@ -935,7 +935,7 @@ var ReadByNoSuite = []string{
 	"test-coverage-overlay.md", "test-coverage-panels.md", "test-coverage-sentinel.md", "test-coverage-session.md",
 	"test-coverage-status.md", "test-coverage-worktree.md",
 	// The owner's own Doom configuration, which no Zettel suite loads.
-	"/config.el", "/init.el", "/packages.el", "/snippets/", "/modules/lang/", "/modules/config/",
+	"/config.el", "/init.el", "/packages.el", "/metaprompt.md", "/snippets/", "/modules/lang/", "/modules/config/",
 	"/clean-emacs.sh", "/.claude-repl-history", "/.gitignore",
 	// The agents' sandbox's own state, which no suite reads.
 	"/.agents-sandbox/",

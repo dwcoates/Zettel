@@ -22,7 +22,7 @@ Begin the persistence message with ✅ if the changes are not persistent after r
 
 ## Claude REPL
 
-Before starting any work under `modules/app/zettel/`, read and follow the complete metaprompt at `<current-repository-root>/modules/app/zettel/metaprompt.md` (full repository-relative path: `modules/app/zettel/metaprompt.md`). Always resolve it from the current worktree's repository root so the instructions match the revision being changed.
+Before starting any work under `modules/app/zettel/`, read and follow the complete metaprompt at `<current-repository-root>/modules/app/zettel/metaprompt.md` (full repository-relative path: `modules/app/zettel/metaprompt.md`), then the owner's rules at `<current-repository-root>/metaprompt.md`. Always resolve both from the current worktree's repository root so the instructions match the revision being changed.
 
 ### HARD GATE: never edit the top-level doomdir `config.el` without explicit permission
 

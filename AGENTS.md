@@ -910,12 +910,27 @@ than one version.
 - An upgrade of a shared dependency lands in EVERY module that requires it, in
   the same commit, followed by each affected module's tests.
 
+### The metaprompt is Zettel's rules, then the user's
+
+Code: `agent-shim/claude/shim/src/metaprompt.ts`.
+
+- `metaprompt.md` and its companions (`metaprompt-*.md`) hold ZETTEL'S rules:
+  how a workspace works with the daemon, the queue and other workspaces, and how
+  a response is laid out. The shim reads them from the module it was built in,
+  and a module without them fails the session.
+- The user's own rules (their git, testing and writing preferences) are
+  `config/metaprompt.md` in Zettel's home, appended after Zettel's. A user need
+  not keep any. A file that stands there and cannot be read fails the session.
+- A rule goes in `metaprompt.md` only when every user of Zettel needs it for
+  Zettel to work. One person's preference goes in their own file, never here.
+- Zettel's rules never point at the user's, because another user has none.
+
 ### Every timeout is sized deliberately: never very long, never too short
 
-The sizing rule (two to three times the measured expected time, never an
-arbitrary number, no unbounded wait) is the metaprompt's "Every timeout is two
-to three times the measured expected time of what it bounds". What this module
-adds:
+Every timeout, deadline, wait bound and poll limit is two to three times the
+MEASURED expected time of what it bounds: the healthy worst case under realistic
+load. Never an arbitrary number, never an unbounded wait, and a bound that fires
+is a failure, surfaced, never silently extended. What this module adds:
 
 - **Every test unit is bounded by the runner.** `testrun` kills a unit at
   `run.BoundFactor` (5, owner ruling 2026-11-13, raised while tests ran at
@@ -1151,7 +1166,7 @@ Owner rulings, 2026-10-14 and 2026-11-20. An integration test tests the API cont
 - **One act, several observers.** Tests that perform the byte-identical act and each assert a different view of its result are one test. Its observations are separate named cases using `t.Errorf`, so each one reports even when another fails.
 - **Sequential walks are the exception.** A case may start from another's end state only when the sequence is itself the subject. The walk's head states which later steps an early fatal failure hides.
 - **Mutation evidence first.** Merging existing tests under this section lands only with `testrun redundancy`'s evidence that no killed mutant is lost.
-- **Wait bounds are measured under sharing.** A shared process is busier than a fresh one, so a bound is sized from the healthy time measured with its siblings running, per the metaprompt's timeout rule.
+- **Wait bounds are measured under sharing.** A shared process is busier than a fresh one, so a bound is sized from the healthy time measured with its siblings running, per "Every timeout is sized deliberately".
 - **Each suite states its own mechanics in its AGENTS.md:**
   - The shim's: `agent-shim/claude/shim/AGENTS.md`, "Integration cases share the canonical shim".
   - The daemon's: `daemon/AGENTS.md`, "The integration suite's canonical daemon".
@@ -1472,8 +1487,8 @@ standing habit, and a landing that finished are none of them that ask.
   hook, which runs `bin/push-release.sh` when the merge queue drains. It is the
   lifecycle's own step, not an agent's, so this rule does not govern it, and
   the owner decides separately whether the hook stays.
-- This section is the one home of the rule. The metaprompt's git push rule and
-  the merge-queue skill point here and restate nothing.
+- This section is the one home of the rule. The merge-queue skill points here
+  and restates nothing.
 
 ## A request that fails before it is in line stands off its queue
 

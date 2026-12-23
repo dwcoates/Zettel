@@ -45,7 +45,7 @@ import type { AutoCompaction, SessionProfile, WorkspaceLanding } from "../engine
 import type { McpServerConfig, Options, SpawnedProcess, SpawnOptions } from "@anthropic-ai/claude-agent-sdk";
 import { bindLog } from "../log.js";
 import { MERGE_QUEUE_SKILL } from "../engine/profile.js";
-import { systemPromptOption } from "../metaprompt.js";
+import { systemPromptOption, type MetapromptSource } from "../metaprompt.js";
 import { importRealSDK } from "../vendor-guard.js";
 import { denyResult } from "../engine/deny-result.js";
 import { refusingEveryTool, zettelHooks } from "./zettel-hooks.js";
@@ -160,8 +160,8 @@ export interface RealQuerySpec {
   readonly refuseTools?: string;
   /** The query's ONLY lifecycle capability; aborting it ends the CLI child. */
   readonly abortController: AbortController;
-  /** Resolve the metaprompt against this home instead of the real one (tests). */
-  readonly home?: string;
+  /** Read the metaprompt from here instead of this shim's own module and the user's rules (tests). */
+  readonly metaprompt?: MetapromptSource;
   /**
    * Every chunk the vendor child writes to stderr.
    *
@@ -585,7 +585,7 @@ export function profileOptions(
       return {
         // The system prompt is assembled in systemPromptOption alone, whose
         // standing notice must stay its last section (metaprompt.ts).
-        systemPrompt: systemPromptOption(spec.workspaceName, spec.profile.standing, spec.profile.landing, spec.home),
+        systemPrompt: systemPromptOption(spec.workspaceName, spec.profile.standing, spec.profile.landing, spec.metaprompt),
         mcpServers,
         allowedTools: [...ZETTEL_AUTO_ALLOWED_TOOLS],
         settingSources: ["user", "project", "local"],

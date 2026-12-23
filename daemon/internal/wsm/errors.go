@@ -66,6 +66,21 @@ var ErrHoldRetired = fmt.Errorf("wsm: the held prompt was retired before the upd
 // names what kept it.
 var ErrRepositoryInUse = errors.New("wsm: repository still has an open workspace or live state")
 
+// RepositoryInUseError is ErrRepositoryInUse naming what kept the repository:
+// Count rows of What, one of them Workspace's.
+type RepositoryInUseError struct {
+	Repo      RepoID
+	What      string
+	Count     int
+	Workspace WorkspaceID
+}
+
+func (e *RepositoryInUseError) Error() string {
+	return fmt.Sprintf("wsm: repository %s has %d %s, one of workspace %s: %v", e.Repo, e.Count, e.What, e.Workspace, ErrRepositoryInUse)
+}
+
+func (e *RepositoryInUseError) Unwrap() error { return ErrRepositoryInUse }
+
 // ErrMainWorktreeUnregistered refuses a workspace registration that would mint
 // its repository from a LINKED worktree. A repository is known exactly as long
 // as its main worktree is a registered workspace, so the main worktree is

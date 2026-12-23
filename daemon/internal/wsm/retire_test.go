@@ -348,14 +348,43 @@ func TestForgetRepositoryRefusesMergeWork(t *testing.T) {
 			_, err := s.ForgetRepository(context.Background(), ws.Repo)
 
 			// Assert
-			if !errors.Is(err, ErrRepositoryInUse) {
-				t.Fatalf("ForgetRepository = %v, want ErrRepositoryInUse", err)
+			var inUse *RepositoryInUseError
+			if !errors.As(err, &inUse) || !errors.Is(err, ErrRepositoryInUse) || inUse.Workspace != ws.ID {
+				t.Fatalf("ForgetRepository = %v, want ErrRepositoryInUse naming %s", err, ws.ID)
 			}
 			if n := scalar[int](t, s, `SELECT count(*) FROM workspaces WHERE id = ?`, ws.ID); n != 1 {
 				t.Fatalf("a refused forget left %d workspace rows, want the workspace kept", n)
 			}
 			if n := scalar[int](t, s, `SELECT count(*) FROM repositories WHERE id = ?`, ws.Repo); n != 1 {
 				t.Fatalf("a refused forget left %d repository rows, want the repository kept", n)
+			}
+		})
+	}
+}
+
+// TestForgetRepositoryTakesEveryOtherHoldersLeaseWithIt pins that only a
+// merge's lease is a merge: an idle park under way once refused the forget
+// with a merge nobody had asked for.
+func TestForgetRepositoryTakesEveryOtherHoldersLeaseWithIt(t *testing.T) {
+	for _, holder := range []LeaseHolder{HolderRestart, HolderDrain, HolderHibernate, HolderFinish} {
+		t.Run(holder.String(), func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			ws := registerUnder(t, s, t.TempDir())
+			lease, err := s.AcquireLease(context.Background(), ws.ID, holder, PolicyHold)
+			if err != nil {
+				t.Fatalf("AcquireLease: %v", err)
+			}
+
+			// Act
+			_, err = s.ForgetRepository(context.Background(), ws.Repo)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("ForgetRepository = %v, want the repository forgotten", err)
+			}
+			if err := s.ReleaseLease(context.Background(), lease.ID); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("ReleaseLease = %v, want ErrNotFound for a lease that went with its workspace", err)
 			}
 		})
 	}

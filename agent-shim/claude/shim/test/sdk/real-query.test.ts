@@ -23,23 +23,22 @@ import {
   type SpawnChild,
   type VendorChildExit,
 } from "../../src/sdk/real-query.js";
-import { LANDING_REL_PATHS, METAPROMPT_REL_PATH, DOOM_CHECKOUT_REL_PATH, readLandingSection, standingSection, workspaceSection } from "../../src/metaprompt.js";
+import { LANDING_REL_PATHS, LEAD_PRESCRIPTION_REL_PATH, metapromptPath, readLandingSection, standingSection, workspaceSection, type MetapromptSource } from "../../src/metaprompt.js";
 import { zettelHooks } from "../../src/sdk/zettel-hooks.js";
 import { VendorCallsForbiddenError } from "../../src/vendor-guard.js";
 
 /** The servers argument of a test that is not about Zettel's own MCP server. */
 const NO_SERVERS = {};
 
-function homeWithMetaprompt(text: string): string {
-  const home = mkdtempSync(path.join(os.tmpdir(), "shim-real-query-"));
-  const file = path.join(home, DOOM_CHECKOUT_REL_PATH, METAPROMPT_REL_PATH);
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, text, "utf8");
-  // Every landing's section beside it, as a doom checkout carries.
-  for (const rel of Object.values(LANDING_REL_PATHS)) {
-    writeFileSync(path.join(home, DOOM_CHECKOUT_REL_PATH, rel), `landing section ${rel}`, "utf8");
+/** A throwaway module whose own rules are TEXT, and no user's rules. */
+function sourceWithMetaprompt(text: string): MetapromptSource {
+  const module = mkdtempSync(path.join(os.tmpdir(), "shim-real-query-"));
+  const source = { module, userRules: path.join(module, "no-user-rules.md") };
+  writeFileSync(metapromptPath(source), text, "utf8");
+  for (const rel of [...Object.values(LANDING_REL_PATHS), LEAD_PRESCRIPTION_REL_PATH]) {
+    writeFileSync(path.join(module, rel), `section ${rel}`, "utf8");
   }
-  return home;
+  return source;
 }
 
 function spec(overrides: Partial<RealQuerySpec> = {}): RealQuerySpec {
@@ -53,7 +52,7 @@ function spec(overrides: Partial<RealQuerySpec> = {}): RealQuerySpec {
     canUseTool: async () => denyResult("unused"),
     abortController: new AbortController(),
     autoCompaction: "on",
-    home: mkdtempSync(path.join(os.tmpdir(), "shim-real-query-empty-")),
+    metaprompt: sourceWithMetaprompt("BE KIND"),
     ...overrides,
   };
 }
@@ -86,7 +85,7 @@ describe("realQueryOptions", () => {
     expect(options.systemPrompt).toEqual({
       type: "preset",
       preset: "claude_code",
-      append: `${workspaceSection("parser-fix")}\n\n${standingSection({ kind: "linked_workspace" })}`,
+      append: expect.stringContaining(workspaceSection("parser-fix")),
     });
   });
 
@@ -135,16 +134,16 @@ describe("realQueryOptions", () => {
 
   it("appends the canonical metaprompt to the preset", () => {
     // Arrange.
-    const home = homeWithMetaprompt("BE EXCELLENT");
+    const metaprompt = sourceWithMetaprompt("BE EXCELLENT");
 
     // Act.
-    const options = realQueryOptions(spec({ home }), NO_SERVERS);
+    const options = realQueryOptions(spec({ metaprompt }), NO_SERVERS);
 
     // Assert.
     expect(options.systemPrompt).toEqual({
       type: "preset",
       preset: "claude_code",
-      append: `BE EXCELLENT\n\n${readLandingSection("through_queue", home)}\n\n${workspaceSection("parser-fix")}\n\n${standingSection({ kind: "linked_workspace" })}`,
+      append: `BE EXCELLENT\n\n${readLandingSection("through_queue", metaprompt)}\n\n${workspaceSection("parser-fix")}\n\n${standingSection({ kind: "linked_workspace" })}`,
     });
   });
 

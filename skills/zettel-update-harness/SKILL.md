@@ -12,7 +12,8 @@ Places one harness change in its one home and lands it. Every instruction to age
 | Home | Holds | Test |
 |---|---|---|
 | A memory | a fact about the user, or one that holds only for a period | It would be wrong to tell every future agent as a standing rule. |
-| The metaprompt (`metaprompt.md`) | how ANY agent working for the user behaves: their authority, the engineering values that hold everywhere, how responses address them, and how agents use Zettel as an application on every task | It would still hold in an unrelated repository on an unrelated task. |
+| The user's rules (`config/metaprompt.md` in Zettel's home) | what THIS user wants of every agent: the engineering values that hold everywhere, their git, testing and writing preferences | It would still hold in an unrelated repository on an unrelated task, and another user of Zettel could want otherwise. |
+| Zettel's metaprompt (`metaprompt.md`) | how ANY agent works inside Zettel: how it uses the application on every task, and how its responses are laid out | It holds on every task, for every user of Zettel. |
 | A GLOBAL skill | the procedure for one kind of task or tool that agents need in ANY repository, Zettel's application verbs included | It is needed only while doing that task, and outside Zettel's own repository too. |
 | A REPOSITORY skill | the procedure for one kind of task that only work on this repository's own code needs | It is needed only while doing that task, and only here. |
 | A repository's `AGENTS.md` | the facts and contracts of that codebase: architecture, its invariants, how to build and test it, its conventions | It would still hold for a different person contributing to that repository. |
@@ -28,11 +29,11 @@ Places one harness change in its one home and lands it. Every instruction to age
 1. Classify the change.
   - a. Walk the home table top to bottom and take the FIRST home whose test the instruction passes.
   - b. When the instruction passes more than one test, take the narrowest home that is loaded everywhere the instruction applies.
-  - c. CRITICAL: how agents behave when using Zettel as an application, in any repository, NEVER goes in an `AGENTS.md`. It goes in the metaprompt when it applies to every task, and otherwise in a GLOBAL skill.
+  - c. CRITICAL: how agents behave when using Zettel as an application, in any repository, NEVER goes in an `AGENTS.md`. It goes in Zettel's metaprompt when it applies to every task, and otherwise in a GLOBAL skill.
   - d. A memory is never written here: propose it in the response's memory branch, as the metaprompt's memory rule requires, and stop.
 
 2. Find the instruction's current home and every restatement of it.
-  - Search the metaprompt, every `AGENTS.md` and `CLAUDE.md` in the repository, every skill, and the daemon's prompt briefs for the rule's wording and its subject.
+  - Search both metaprompts (Zettel's and the user's), every `AGENTS.md` and `CLAUDE.md` in the repository, every skill, and the daemon's prompt briefs for the rule's wording and its subject.
   - Record each hit as either the home (step 1's answer) or a restatement.
 
 3. Write the instruction in its home, and only there.
