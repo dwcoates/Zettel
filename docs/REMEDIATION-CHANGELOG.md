@@ -1837,3 +1837,4 @@ commit and docs/REALTEST-JUDGEMENT-CALLS.md hold that.
 - 2026-12-23 zettel-extraction (landed in queue bypass mode): Zettel installs a Doom Emacs of its own beside your Emacs, keeps your settings in a directory of yours, and adds the zettel-emacs and zettel-doom commands.
 - 2026-12-23 zettel-extraction (landed in queue bypass mode): Zettel's rules for its agents and your own are two files, and yours live in your configuration directory; forgetting a repository no longer mistakes an idle park for a merge.
 - 2026-12-23 zettel-extraction (landed in queue bypass mode): Zettel has its own repository, which installs on a clean machine with one command; on Linux its Emacs builds and its services start.
+- 2026-12-23 zettel-loader-first (landed in queue bypass mode): A running Emacs reloads from lisp/loader.el when a checkout has one, ahead of the loader's move, and a clean Mac installs.
