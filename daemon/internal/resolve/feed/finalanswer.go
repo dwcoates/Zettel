@@ -2,6 +2,8 @@ package feed
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sort"
 	"time"
 
@@ -9,6 +11,7 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
@@ -108,24 +111,35 @@ type stallState struct {
 	seq   uint64
 }
 
-// answerOnUnloadedPage answers whether TURN's terminal is being replayed by a
-// reader's load while the turn's earlier steps -- its answering response
-// among them -- stand on an older page the walk has not loaded: the load drew
-// the turn's prompt from the page's turn heads with an earlier-steps row under
-// it, and no load has met the prompt itself since (heads.go). The newest page
-// is loaded first, so a turn cut by a page bound is exactly this, and on every
-// boot it recorded an answer that had landed as one that had not
-// (2026-10-25, `remove-analyze-position-skill`, 15:44:34).
+// answerOnUnloadedPage answers whether the steps TURN took before this view
+// could hear them -- its answering response among them -- stand on a page no
+// walk has loaded, whether its terminal arrives live or replayed:
+//
+//   - A LOAD CUT THE TURN: it drew the turn's prompt from its page's turn heads
+//     with an earlier-steps row under it, and no load has met the prompt itself
+//     since (heads.go). The newest page is loaded first, so a turn cut by a
+//     page bound is exactly this, and on every boot it recorded an answer that
+//     had landed as one that had not (2026-10-25,
+//     `remove-analyze-position-skill`, 15:44:34).
+//   - THIS VIEW ATTACHED IN THE TURN'S MIDDLE (runningAtAttach) and no load has
+//     drawn the turn's prompt. Its watch opened tail-only, so a response written
+//     before the attach reaches the feed only through a reader's page. On
+//     2026-12-23 a handover's successor attached to `zettel-extraction` two
+//     seconds after its predecessor drew the answer, and the turn's live
+//     terminal raised a fault about it 65 seconds later.
+//
+// Once a load reaches the turn's prompt with no step missing between, every
+// step is loaded, and an answer still undrawn is one that did not land.
 func (r *resolver) answerOnUnloadedPage(s *wsState, turn string) bool {
-	if !s.replaying || s.load == nil {
-		return false
+	if _, gap := r.feed(s, feedid.Feed{Root: true}).book.gaps[ids.TurnID(turn)]; gap {
+		return true
 	}
-	_, gap := s.load.book.gaps[ids.TurnID(turn)]
-	return gap
+	return s.runningAtAttach[ids.TurnID(turn)] && !s.knownTurns[ids.TurnID(turn)]
 }
 
-// holdPendingAnswer holds UNIT, the answer TURN's replayed terminal named, until
-// the walk draws its row (landPendingAnswer).
+// holdPendingAnswer holds UNIT, the answer TURN's terminal named, until a load
+// draws its row (landPendingAnswer) or loads the whole turn without it
+// (judgePendingAnswers).
 func (r *resolver) holdPendingAnswer(s *wsState, turn, unit string) {
 	s.pendingAnswers[unit] = turn
 	r.logger(s.id).Info("daemon.feed.final_answer_pending",
@@ -133,8 +147,37 @@ func (r *resolver) holdPendingAnswer(s *wsState, turn, unit string) {
 		dlog.Context{"turn": turn, "unit": unit, "plane": s.plane.String()})
 }
 
+// judgePendingAnswers raises the fault for every held answer whose turn the
+// page just replayed finished loading without drawing it: nothing older can
+// hold the row any more, so the answer did not land. A directive's turn and a
+// rolled-back one draw no answering row by design (concludedOutcome), which a
+// terminal that arrived before its prompt was loaded could not yet know.
+func (r *resolver) judgePendingAnswers(s *wsState) {
+	for _, unit := range slices.Sorted(maps.Keys(s.pendingAnswers)) {
+		turn := s.pendingAnswers[unit]
+		if r.answerOnUnloadedPage(s, turn) {
+			continue
+		}
+		delete(s.pendingAnswers, unit)
+		if s.directiveTurns[ids.TurnID(turn)] || s.directiveUnits[unit] || s.rolledBack[ids.TurnID(turn)] {
+			r.logger(s.id).Debug("daemon.feed.final_answer_pending_not_owed",
+				"a held answer's turn was loaded and is one that draws no answering row; it owes no final answer",
+				dlog.Context{"turn": turn, "unit": unit})
+			continue
+		}
+		// A RETIRED FRAGMENT'S UNIT names the row that survived it
+		// (aliasAnswerRow), which no draw of its own landed.
+		if id, known := s.answerRows[unit]; known && r.restampFinalAnswer(s, id, unit) {
+			r.recordFinalAnswer(s, id, unit)
+			continue
+		}
+		r.raiseAnswerFault(s, turn, unit, whyAnswerRowUnresolved,
+			logsite.Msg("the turn's held answering response was not among its steps once every one of them was loaded"))
+	}
+}
+
 // landPendingAnswer records the row ID just drawn for UNIT as its turn's final
-// answer when a replayed terminal held UNIT pending, so the draw that follows
+// answer when a terminal held UNIT pending, so the draw that follows
 // carries the green border (drawResponse stamps every recorded answer).
 func (r *resolver) landPendingAnswer(s *wsState, id *frontendv1.FeedId, unit string) {
 	turn, pending := s.pendingAnswers[unit]
