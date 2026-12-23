@@ -187,6 +187,23 @@ test_build_output_is_skipped() {
     report "SwiftPM's .build output is skipped" $c $ok
 }
 
+test_session_state_is_skipped() {
+    local c=session ok=0
+    file $c .claude/emacs/daemon.log "$FAKE_HOME"
+    file $c .claude/worktrees/w/a.md "$FAKE_HOME"
+    act $c
+    [ "$RUN_RC" -eq 0 ] && ok=1
+    report "a session's state under .claude is skipped" $c $ok
+}
+
+test_claude_settings_are_checked() {
+    local c=settings ok=0
+    file $c .claude/settings.json "$FAKE_HOME"
+    act $c
+    [ "$RUN_RC" -eq 1 ] && ok=1
+    report "a tracked file under .claude is checked" $c $ok
+}
+
 test_lineage_root_line_is_skipped() {
     local c=lineage ok=0
     file $c skills/x/SKILL.md '---
@@ -223,6 +240,8 @@ test_docs_are_checked
 test_anyones_values_fail_on_every_machine
 test_made_up_values_pass
 test_build_caches_are_skipped
+test_session_state_is_skipped
+test_claude_settings_are_checked
 test_lineage_root_line_is_skipped
 test_build_output_is_skipped
 test_real_module_is_clean

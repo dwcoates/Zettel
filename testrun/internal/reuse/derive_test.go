@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/testrun/internal/rootmarker"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/internal/suites"
 	"zettel/testrun/roster"
@@ -179,10 +180,52 @@ func TestDeriveGoPlacesThePackagesATestBinaryLinksAndTheProgramsItStarts(t *test
 		t.Fatal(err)
 	}
 	set := unitsByName(su)["."].Set
-	for _, p := range []string{"/lock/dep/dep.go", "/learn/main.go", "/testrun/main.go"} {
-		if !set.Contains(strings.TrimPrefix(p, "/")) {
+	for _, p := range []string{"lock/dep/dep.go", "learn/main.go", "testrun/main.go"} {
+		if !set.Contains(p) {
 			t.Errorf("the package's set does not place %s", p)
 		}
+	}
+}
+
+func TestDeriveGoPlacesTheRootsMarkerForABinaryThatFindsTheRoot(t *testing.T) {
+	tests := []struct {
+		name string
+		deps []string
+		want bool
+	}{
+		{name: "a binary that links the finder reads the marker", deps: []string{"lock", rootmarker.FinderPackage}, want: true},
+		{name: "a binary that does not is not keyed by it", deps: []string{"lock"}, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newFixture(t)
+			write(t, f.d.Repo, rootmarker.File, "{}")
+			write(t, f.d.Repo, "testrun/internal/testdir/testdir.go", "package testdir")
+			lockDir := filepath.Join(f.d.Repo, "lock")
+			f.d.GoList = func(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error) {
+				if dir != lockDir || !tests {
+					return fakeGoList(dir, tags, tests, patterns...)
+				}
+				mod := &GoModule{GoMod: filepath.Join(lockDir, "go.mod")}
+				return []GoPackage{
+					{ImportPath: "lock", Dir: lockDir, Module: mod},
+					{ImportPath: rootmarker.FinderPackage, Dir: filepath.Join(f.d.Repo, "testrun", "internal", "testdir"), Module: mod},
+					{ImportPath: "lock.test", Dir: lockDir, Module: mod, Deps: tt.deps},
+				}, nil
+			}
+
+			// Act
+			su, err := Derive(f.d, lockSuite, lockUnits(), true)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := unitsByName(su)["."].Set.Contains(rootmarker.File); got != tt.want {
+				t.Fatalf("the unit's set holds the marker: %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 

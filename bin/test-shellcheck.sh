@@ -59,10 +59,10 @@ test_the_roots_are_the_ones_the_roster_declares() {
   local module
   module="$(fixture)"
   run_gate "$module" --roots
-  if [ "$RC" -eq 0 ] && grep -qx 'bin/' <<<"$OUT" && grep -qx '/.githooks/' <<<"$OUT"; then
-    pass "--roots prints the module's and the repository's roots"
+  if [ "$RC" -eq 0 ] && grep -qx 'bin/' <<<"$OUT" && grep -qx '.githooks/' <<<"$OUT"; then
+    pass "--roots prints every root the roster declares"
   else
-    fail "--roots prints the module's and the repository's roots" "rc=$RC" "$OUT"
+    fail "--roots prints every root the roster declares" "rc=$RC" "$OUT"
   fi
 }
 
@@ -79,12 +79,12 @@ test_files_lists_scripts_and_bin_shebang_files_alone() {
     "bin/zettel-install=$CLEAN" \
     "bin/workspace=$CLEAN")"
   run_gate "$module" --files
-  want='bin/zettel-install
-.githooks/pre-commit
-bin/workspace
+  want='.githooks/pre-commit
 bin/a.sh
 bin/shellcheck.sh
 bin/tool
+bin/workspace
+bin/zettel-install
 skills/s/run.sh'
   if [ "$RC" -eq 0 ] && [ "$OUT" = "$want" ]; then
     pass "--files lists every *.sh and every sh shebang file of a bin/ or hooks directory, sorted, skipping node_modules"

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"zettel/testrun/internal/gobuild"
+	"zettel/testrun/internal/rootmarker"
 	"zettel/testrun/internal/suites"
 	"zettel/testrun/roster"
 )
@@ -458,7 +459,9 @@ func addTestBinary(d Deps, set *InputSet, byPath map[string]GoPackage, main stri
 // addTestedDir places what the test binary main reads of its own package's
 // directory and no build lists: the listing of the directory, which is the
 // binary's working directory (getcwd fails inside a sandbox that refuses it),
-// and its testdata tree, which `go test` gives the package by convention.
+// and its testdata tree, which `go test` gives the package by convention. A
+// binary that finds the repository's root (rootmarker.FinderPackage) reads
+// the file that marks it.
 func addTestedDir(d Deps, set *InputSet, byPath map[string]GoPackage, main string) error {
 	rel, inside, err := relInside(d.Repo, byPath[main].Dir)
 	if err != nil {
@@ -469,6 +472,11 @@ func addTestedDir(d Deps, set *InputSet, byPath map[string]GoPackage, main strin
 	}
 	if err := set.AddDir(rel); err != nil {
 		return err
+	}
+	if slices.Contains(byPath[main].Deps, rootmarker.FinderPackage) {
+		if err := set.AddFile(rootmarker.File); err != nil {
+			return err
+		}
 	}
 	return addTestdataDir(set, d.Repo, rel)
 }

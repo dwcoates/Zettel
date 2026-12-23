@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"zettel/testrun/internal/rootmarker"
 )
 
 func TestHereIsThePackageDirectory(t *testing.T) {
@@ -25,7 +27,7 @@ func TestRepoRootHoldsTheMarkerAndThisModule(t *testing.T) {
 	got := RepoRoot(t)
 
 	// Assert
-	for _, held := range []string{marker, "testrun/go.mod"} {
+	for _, held := range []string{rootmarker.File, "testrun/go.mod"} {
 		if _, err := os.Stat(filepath.Join(got, filepath.FromSlash(held))); err != nil {
 			t.Fatalf("RepoRoot() = %q, which holds no %s: %v", got, held, err)
 		}
@@ -51,7 +53,7 @@ func TestRootFrom(t *testing.T) {
 			// Arrange
 			tmp := t.TempDir()
 			for _, dir := range tt.marked {
-				file := filepath.Join(tmp, dir, filepath.FromSlash(marker))
+				file := filepath.Join(tmp, dir, filepath.FromSlash(rootmarker.File))
 				if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 					t.Fatal(err)
 				}

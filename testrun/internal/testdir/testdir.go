@@ -15,11 +15,9 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
-)
 
-// marker is the file, relative to the repository root, that only a Zettel
-// checkout holds.
-const marker = "proto/vocab/home.json"
+	"zettel/testrun/internal/rootmarker"
+)
 
 // Here is the running test's package directory.
 func Here(t testing.TB) string {
@@ -41,19 +39,19 @@ func RepoRoot(t testing.TB) string {
 	return root
 }
 
-// rootFrom is the nearest ancestor of dir (dir included) that holds the
-// marker.
+// rootFrom is the nearest ancestor of dir (dir included) that holds
+// rootmarker.File.
 func rootFrom(dir string) (string, error) {
 	for at := filepath.Clean(dir); ; at = filepath.Dir(at) {
-		info, err := os.Stat(filepath.Join(at, filepath.FromSlash(marker)))
+		info, err := os.Stat(filepath.Join(at, filepath.FromSlash(rootmarker.File)))
 		if err == nil && info.Mode().IsRegular() {
 			return at, nil
 		}
 		if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
-			return "", fmt.Errorf("testdir: look for %q above %q: %w", marker, dir, err)
+			return "", fmt.Errorf("testdir: look for %q above %q: %w", rootmarker.File, dir, err)
 		}
 		if filepath.Dir(at) == at {
-			return "", fmt.Errorf("testdir: no ancestor of %q holds %q", dir, marker)
+			return "", fmt.Errorf("testdir: no ancestor of %q holds %q", dir, rootmarker.File)
 		}
 	}
 }

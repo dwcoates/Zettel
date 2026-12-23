@@ -26,7 +26,8 @@
  *
  * WHAT IS SKIPPED. node_modules, dist, coverage,
  * .vite-cache, .typecheck-cache, .build (SwiftPM's build output, which
- * records absolute paths) and .git directories, binary files, and a skill's
+ * records absolute paths) and .git directories, a session's state under
+ * .claude (SKIPPED_PATHS), binary files, and a skill's
  * `lineage_root:` line (the GNS address a skill was first published under,
  * kept as published).
  *
@@ -79,6 +80,11 @@ function publicFaults(line) {
   return faults;
 }
 
+// What a session keeps in a checkout of its own: its log links, which name the
+// machine's directories (.claude/emacs), and other checkouts whole
+// (.claude/worktrees). Git ignores or never lists either.
+const SKIPPED_PATHS = new Set([path.join(".claude", "emacs"), path.join(".claude", "worktrees")]);
+
 /** Every file under root the check reads, as paths relative to root. */
 function filesUnder(root, rel = "") {
   const out = [];
@@ -86,7 +92,7 @@ function filesUnder(root, rel = "") {
     const child = path.join(rel, name);
     const info = statSync(path.join(root, child));
     if (info.isDirectory()) {
-      if (SKIPPED_DIRS.has(name)) continue;
+      if (SKIPPED_DIRS.has(name) || SKIPPED_PATHS.has(child)) continue;
       out.push(...filesUnder(root, child));
     } else if (info.isFile()) {
       out.push(child);
