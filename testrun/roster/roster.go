@@ -912,7 +912,7 @@ var AlwaysRunRegions = append([]string{
 	// The Doom module files the ERT suite loads, the metaprompt the shim
 	// suite reads, the logging contract ERT reads, the requirement manifest
 	// and timing history the harnesses read.
-	"config.el", "doctor.el", "packages.el", "logging-contract.md",
+	"config.el", "doctor.el", "doom/", "packages.el", "logging-contract.md",
 	"requirements.json", "test_time.csv",
 	// The hooks and the .claude scripts each have their harness.
 	".githooks/", ".claude/",
@@ -1140,7 +1140,7 @@ func Harnesses() []string {
 // Doom module files and the data the Emacs layer reads as the shared helpers
 // load it.
 var ertInputs = []string{
-	"config.el", "doctor.el", "packages.el", "proto/vocab/", "images/", "skills/", "hooks/",
+	"config.el", "doctor.el", "doom/", "packages.el", "proto/vocab/", "images/", "skills/", "hooks/",
 	"logging-contract.md", "metaprompt.md",
 }
 
