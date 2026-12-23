@@ -1396,8 +1396,10 @@ func TestRunAPlanOnlySelectionFailsASuiteItCannotPlan(t *testing.T) {
 
 	// Assert
 	evs := eventsOf(t, &stream)
-	if code != 1 || len(h.exec.ran) != 0 || evs[len(evs)-1].GetEnded().GetFailed().GetFailedUnits() != 1 {
-		t.Fatalf("exit = %d, ran %v, events = %v; want 1, nothing run, and ended failed for the unplanned suite", code, h.exec.ran, evs)
+	failed := evs[len(evs)-1].GetEnded().GetFailed()
+	if code != 1 || len(h.exec.ran) != 0 || failed.GetFailedUnits() != 1 ||
+		!slices.Equal(failed.GetRunFailures(), []string{"orchestrator-harness could not be planned: listing exploded"}) {
+		t.Fatalf("exit = %d, ran %v, events = %v; want 1, nothing run, and ended failed naming the unplanned suite", code, h.exec.ran, evs)
 	}
 	if !strings.Contains(h.errOut.String(), "orchestrator-harness could not be planned: listing exploded") {
 		t.Fatalf("stderr = %s, want the suite's planning failure logged", h.errOut)

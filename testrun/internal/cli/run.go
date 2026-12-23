@@ -310,11 +310,14 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	placed := reuse.ReportPlacement(log, unplaced)
 	var planned []suites.Units
 	var unbuilt []run.SuiteResult
+	var unplanned []string
 	for i, s := range selected {
 		if buildErrs[i] != nil {
 			now := d.Clock.Now()
 			log.Infof("%s: starting", s.Name)
-			log.Errorf("%s could not be planned: %v", s.Name, buildErrs[i])
+			failure := fmt.Sprintf("%s could not be planned: %v", s.Name, buildErrs[i])
+			log.Errorf("%s", failure)
+			unplanned = append(unplanned, failure)
 			log.Errorf("%s failed after 0.000s with exit code 1", s.Name)
 			unbuilt = append(unbuilt, run.SuiteResult{Name: s.Name, Outcome: run.Failed, Exit: 1, Start: now, End: now})
 			continue
@@ -372,7 +375,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		// that could not be planned fails it as it fails a real run.
 		log.Infof("plan only: %d units planned, none run", len(p.Specs))
 		if len(unbuilt) > 0 {
-			ev.Ended(nil, len(unbuilt), nil, "")
+			ev.Ended(nil, unplanned, nil, "")
 			return 1
 		}
 		ev.PlannedOnly(len(p.Specs))
@@ -383,9 +386,10 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	results, suiteResults, runErr := runner.Run(ctx, p.Specs)
 	end := d.Clock.Now()
 	if runErr != nil {
-		log.Errorf("the run was interrupted: %v", runErr)
+		interrupted := fmt.Sprintf("the run was interrupted: %v", runErr)
+		log.Errorf("%s", interrupted)
 		// The units it never ran are failures of the run, so it ended failed.
-		ev.Ended(results, len(unbuilt)+1, nil, profileDir)
+		ev.Ended(results, append(unplanned, interrupted), nil, profileDir)
 		return 130
 	}
 	// THE RUN'S END IS STATED ONLY ONCE IT IS DECIDED. Every check after the
@@ -405,7 +409,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	if runFailure != "" {
 		runFailures = []string{runFailure}
 	}
-	ev.Ended(results, len(unbuilt), runFailures, profileDir)
+	ev.Ended(results, unplanned, runFailures, profileDir)
 	return code
 }
 
