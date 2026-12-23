@@ -130,10 +130,13 @@ func (v *verbs) SetLeadAgent(ctx context.Context, ws wsm.WorkspaceID, cfg *repoc
 // already, and switches a live session to it.
 func (v *verbs) setLeadModel(ctx context.Context, ws wsm.WorkspaceID, model string) error {
 	fields := dlog.Context{"workspace": string(ws), "model": model}
-	session, _, err := v.deps.DB.Session(ctx, ws)
+	session, found, err := v.deps.DB.Session(ctx, ws)
 	if err != nil {
 		v.deps.Log.Global().Error(opDeployChecks, "the standing lead's recorded model could not be read", dlog.WithCause(fields, err))
 		return fmt.Errorf("read the standing lead %s's model: %w", ws, err)
+	}
+	if !found {
+		return v.recordFirstLeadModel(ctx, ws, model, fields)
 	}
 	if session.Model == model {
 		return nil
@@ -152,6 +155,26 @@ func (v *verbs) setLeadModel(ctx context.Context, ws wsm.WorkspaceID, model stri
 		return fmt.Errorf("switch the standing lead %s's model: %w", ws, err)
 	}
 	v.deps.Log.Global().Info(opDeployChecks, "switched the standing lead's live session to its model before its brief", fields)
+	return nil
+}
+
+// recordFirstLeadModel records MODEL for a lead that has never had a session:
+// a lead made with its space (wsm.insertLead) is a workspace row alone, so its
+// spawn facts are written here, as a create writes them, and its first session
+// starts on MODEL. Before, the model was written onto the absent row, the
+// write was refused, and the queue was held on a check nobody was briefed on
+// (2026-12-23 23:31:56Z).
+func (v *verbs) recordFirstLeadModel(ctx context.Context, ws wsm.WorkspaceID, model string, fields dlog.Context) error {
+	record, err := v.deps.DB.Workspace(ctx, ws)
+	if err != nil {
+		v.deps.Log.Global().Error(opDeployChecks, "the sessionless standing lead could not be read to record its model", dlog.WithCause(fields, err))
+		return fmt.Errorf("read the sessionless standing lead %s: %w", ws, err)
+	}
+	if err := v.deps.DB.PutSession(ctx, v.spawnFacts(record, model, "")); err != nil {
+		v.deps.Log.Global().Error(opDeployChecks, "the sessionless standing lead's spawn facts could not be recorded", dlog.WithCause(fields, err))
+		return fmt.Errorf("record the sessionless standing lead %s's spawn facts: %w", ws, err)
+	}
+	v.deps.Log.Global().Info(opDeployChecks, "recorded the spawn facts of a standing lead with no session yet; its first session starts on its model", fields)
 	return nil
 }
 
