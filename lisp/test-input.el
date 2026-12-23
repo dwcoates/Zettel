@@ -3517,6 +3517,29 @@ ran in onto `insert-buffers'; every INFO record lands on `infos'."
       ;; Assert
       (should (= defaulted 1)))))
 
+(defun zettel-workspace-test-input--configured-escape ()
+  "A configuration's own escape command."
+  (interactive)
+  (throw 'escaped 'configured))
+
+(ert-deftest zettel-workspace-test-input-escape-runs-the-configured-command ()
+  "Escape's ordinary meaning is whatever command a configuration names."
+  (let ((zettel-workspace-escape-function #'zettel-workspace-test-input--configured-escape))
+    (should (eq (catch 'escaped (zettel-workspace--input-escape-default)) 'configured))))
+
+(ert-deftest zettel-workspace-test-input-escape-returns-to-evil-s-normal-state ()
+  "Under Evil, Zettel's own escape goes back to normal state and does not quit."
+  (let ((forced 0))
+    (cl-letf (((symbol-function 'evil-force-normal-state) (lambda () (cl-incf forced))))
+      (defvar evil-local-mode)
+      (let ((evil-local-mode t))
+        (zettel-workspace-escape)))
+    (should (= forced 1))))
+
+(ert-deftest zettel-workspace-test-input-escape-quits-without-evil ()
+  "Without Evil, Zettel's own escape quits as `keyboard-quit' does."
+  (should (eq (condition-case nil (zettel-workspace-escape) (quit 'quit)) 'quit)))
+
 (ert-deftest zettel-workspace-test-input-first-escape-warns ()
   "The first command-mode escape over a selection only WARNS."
   (zettel-workspace-test-input--with-select nil

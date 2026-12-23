@@ -38,7 +38,8 @@
 (defvar zettel-workspace-terminal-toggle-function)
 (defvar zettel-workspace-terminal-toggle-keys)
 
-(setq zettel-workspace-env-file doom-env-file)
+(setq zettel-workspace-env-file doom-env-file
+      zettel-workspace-escape-function #'doom/escape)
 
 (when (modulep! :ui popup)
   (setq zettel-workspace-sibling-popup-side-function #'+popup-display-buffer-stacked-side-window-fn))

@@ -87,6 +87,7 @@
 (declare-function zettel-workspace-prompt-entries-opening "prompt-entries" (label))
 (declare-function zettel-workspace-prompt-entries-report-now "prompt-entries" ())
 (declare-function zettel-workspace--frontend-webview-buffer-name "frontend" (ws))
+(declare-function evil-force-normal-state "ext:evil-commands" ())
 (declare-function evil-normal-state "evil-states" (&optional arg))
 (declare-function evil-declare-abort-repeat "evil-common" (command))
 (declare-function zettel-workspace--now-unix-ms "zettel-workspace-core" ())
@@ -1729,16 +1730,22 @@ leave insert state exactly as escape always has."
   (zettel-workspace--input-dismiss-overlays (zettel-workspace--ws-current-name))
   (evil-normal-state))
 
+(defvar zettel-workspace-escape-function #'zettel-workspace-escape
+  "The command escape runs in the composer when it has nothing of its own to do.
+Set it to the command escape runs everywhere else in a configuration.")
+
+(defun zettel-workspace-escape ()
+  "Return to Evil's normal state, or quit as \\[keyboard-quit] does without Evil."
+  (interactive)
+  (if (bound-and-true-p evil-local-mode)
+      (evil-force-normal-state)
+    (keyboard-quit)))
+
 (defun zettel-workspace--input-escape-default ()
   "Run escape's ORDINARY meaning in the composer.
 Called only when NO feed selection is active, so this
-command never STEALS escape when there is nothing to clear.  `doom/escape'
-is the full Doom escape (it runs `doom-escape-hook', which is where evil's
-force-normal-state lives, and falls back to `keyboard-quit'); it is used
-when present and `keyboard-quit' otherwise."
-  (if (fboundp 'doom/escape)
-      (call-interactively 'doom/escape)
-    (keyboard-quit)))
+command never STEALS escape when there is nothing to clear."
+  (call-interactively zettel-workspace-escape-function))
 
 (defun zettel-workspace--input-selection-clear (ws)
   "Send `SelectFeedRow' CLEAR for WS.
