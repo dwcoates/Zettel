@@ -2368,6 +2368,8 @@ plain Emacs, with only the packages Zettel uses.
 - `init.el` loads the shell environment, the packages, the defaults, the
   person's `config.el` and `custom.el` (`lisp/user-config.el`), and Zettel,
   in that order.
+- `bin/zettel-emacs` starts the person's own init directory instead when
+  `config/init-directory` under the home names one.
 - `packages.json` is the one list of packages. Each has its git repository and
   a full commit hash. A package is added only when `lisp/` or `init.el` uses it
   or another package loads it.

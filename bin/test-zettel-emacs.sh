@@ -76,6 +76,38 @@ CASES
   if [ -z "$bad" ]; then pass "a home with no packages or no environment file is refused, naming the command to run"; else fail "not whole" "$bad"; fi
 }
 
+# own_init TEXT: the person's file naming their own init directory.
+own_init() { mkdir -p "$HOME_DIR/config"; printf "$1" >"$HOME_DIR/config/init-directory"; }
+
+test_a_persons_own_init_directory_is_started_with_nothing_of_zettels() {
+  local text want bad=""
+  mkdir -p "$TMP/person/own emacs" "$TMP/elsewhere"
+  while IFS='|' read -r text want; do
+    new_case; rm -r "$HOME_DIR/emacs" "$HOME_DIR/state"; own_init "$text"
+    run HOME="$TMP/person" "$CHECKOUT/bin/zettel-emacs" -nw
+    [ "$RC" -eq 0 ] && has "ZETTEL_HOME=$HOME_DIR" \
+      && [ "$(args)" = "$(printf 'arg:%s\n' --init-directory "$want" -nw)" ] || bad="$bad [$text: rc=$RC $OUT]"
+  done <<CASES
+~/own emacs\\n|$TMP/person/own emacs
+$TMP/elsewhere|$TMP/elsewhere
+CASES
+  if [ -z "$bad" ]; then pass "a person's own init directory is started, though nothing of Zettel's own is installed"; else fail "own init directory" "$bad"; fi
+}
+
+test_an_own_init_directory_that_cannot_be_used_is_refused() {
+  local text want bad=""
+  while IFS='|' read -r text want; do
+    new_case; own_init "$text"
+    run "$CHECKOUT/bin/zettel-emacs"
+    [ "$RC" -eq 1 ] && grep -qF "$want" <<<"$OUT" && [ -z "$(args)" ] || bad="$bad [$text: rc=$RC $OUT]"
+  done <<'CASES'
+|init-directory is empty
+emacs.d|names emacs.d, which is not an absolute path
+/no/such/dir|names /no/such/dir, which is no directory
+CASES
+  if [ -z "$bad" ]; then pass "an init directory that is not named, not absolute or not there is refused"; else fail "unusable init directory" "$bad"; fi
+}
+
 test_no_emacs_is_refused_by_both_commands() {
   local command bad=""
   for command in zettel-emacs zettel-emacs-refresh; do

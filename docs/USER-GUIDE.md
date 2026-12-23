@@ -63,6 +63,7 @@ your machine.
   | `config.el` | Your settings and keys. It loads after the defaults and before Zettel. |
   | `packages.json` | Emacs packages to add, as below. |
   | `custom.el` | What Emacs's own Customize saves. |
+  | `init-directory` | One line naming your own Emacs init directory, to run Zettel there instead, as below. |
   | `metaprompt.md` | Your own rules for every agent. New sessions follow them after Zettel's. |
 
 - To add a package, name it in `packages.json` with its git repository and the
@@ -97,6 +98,16 @@ your machine.
   installer puts programs in, after your own.
 - A mistake in one of your files is shown as a warning when Emacs starts, and
   Zettel starts without the rest of that file.
+- To run Zettel in an Emacs configuration you already have, name its init
+  directory in `init-directory` (such as `~/.config/emacs`). Zettel Emacs then
+  starts on it, and `config.el`, `packages.json` and `custom.el` here are not
+  read. Your configuration loads Zettel itself:
+  - In Doom, add the `doom` directory of Zettel's checkout to
+    `doom-module-load-path` and list `zettel` under `:app` in your `init.el`,
+    then run `doom sync`.
+  - In any other configuration, add the checkout's `lisp` directory to
+    `load-path` and end with `(require 'zettel)`. It needs the packages
+    `emacs/packages.json` names.
 - Uninstalling removes the packages and what Emacs saved, and leaves your
   `config` directory.
 

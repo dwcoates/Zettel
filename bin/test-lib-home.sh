@@ -72,7 +72,8 @@ test_a_relative_state_directory_is_refused() {
     fi
 }
 
-# Only the resolvers and the contract spell a default path. The rename tooling
+# Only the resolvers, the contract and the user guide, which tells a person
+# where their own files go, spell a default path. The rename tooling
 # the investigations and the changelog describe the old layout. Generated output is not
 # read: node_modules, dist, and every dot-directory, which in this module is
 # only ever a tool's cache or build output (.build, .vite-cache,
@@ -84,7 +85,7 @@ test_no_other_file_joins_a_default_path_of_its_own() {
         --include='*.go' --include='*.ts' --include='*.mjs' --include='*.el' --include='*.sh' --include='*.swift' --include='*.json' \
         --include='*.yml' --include='*.md' --include='*.org' \
         --exclude-dir=node_modules --exclude-dir=dist --exclude-dir='.[!.]*' --exclude-dir=rename --exclude-dir=investigations --exclude=REMEDIATION-CHANGELOG.md \
-        | grep -vE '/(proto/vocab/home\.json|agent-shim/logging/(go/zettelhome/[a-z_]+\.go|ts/home\.ts)|bin/(test-)?lib-home\.sh|lisp/home\.el|launcher/Sources/ZettelLauncher/Home\.swift):' || true)"
+        | grep -vE '/(proto/vocab/home\.json|agent-shim/logging/(go/zettelhome/[a-z_]+\.go|ts/home\.ts)|bin/(test-)?lib-home\.sh|lisp/home\.el|launcher/Sources/ZettelLauncher/Home\.swift|docs/USER-GUIDE\.md):' || true)"
     if [ -z "$hits" ]; then
         pass "every default path is resolved by the runtime's one resolver"
     else

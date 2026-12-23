@@ -1850,7 +1850,7 @@ test_the_signing_identity_is_made_as_macos_own_openssl_makes_it() {
   # The import keeps the identity it is handed, for the case to read back.
   sed -i.bak 's|import) |import) cp "$2" "$STUB_DIR/identity.p12"; |' "$CASE/stubs/security"
   run install
-  if [ "$RC" -eq 0 ] && /usr/bin/openssl pkcs12 -in "$CASE/stubs/identity.p12" -passin pass:zettel -nokeys 2>/dev/null | grep -q 'CN *= *case signing'; then
+  if [ "$RC" -eq 0 ] && grep_in "$(/usr/bin/openssl pkcs12 -in "$CASE/stubs/identity.p12" -passin pass:zettel -nokeys 2>/dev/null)" -q 'CN *= *case signing'; then
     pass "macOS's own openssl makes the identity the keychain is handed"
   else fail "macOS openssl" "rc=$RC" "$OUT"; fi
 }

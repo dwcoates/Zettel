@@ -196,6 +196,14 @@ test_session_state_is_skipped() {
     report "a session's state under .claude is skipped" $c $ok
 }
 
+test_a_worktrees_git_file_is_skipped() {
+    local c=gitfile ok=0
+    file $c .git "gitdir: $FAKE_HOME/repo/.git/worktrees/w"
+    act $c
+    [ "$RUN_RC" -eq 0 ] && ok=1
+    report "the .git file of a linked worktree is skipped" $c $ok
+}
+
 test_claude_settings_are_checked() {
     local c=settings ok=0
     file $c .claude/settings.json "$FAKE_HOME"
