@@ -285,6 +285,45 @@ describe("blankView", () => {
     expect(blank).toBe(true);
   });
 
+  it.each([
+    // 2026-12-23 20:07: a 1238px hold tray filled the 990px view, scrolled to
+    // the tail, and the feed was warned blank.
+    { name: "a tray fills the view", scrollTop: 12098, tray: 1238, past: true, trays: 1, blank: false },
+    { name: "the view starts at the tray's top", scrollTop: 11835, tray: 1238, past: true, trays: 1, blank: false },
+    { name: "the view starts above the tray", scrollTop: 11834, tray: 1238, past: false, trays: 1, blank: true },
+    { name: "the tray has no height", scrollTop: 12098, tray: 0, past: true, trays: 0, blank: true },
+    { name: "the tray ends at the view's top", scrollTop: 12098, tray: 263, past: true, trays: 0, blank: true },
+  ])("judges a view past the last row: $name", ({ scrollTop, tray, past, trays, blank }) => {
+    // Arrange
+    const { feed, rows } = shell(scrollTop, 13088, 990);
+    row(rows, scrollTop, 0, 300);
+    place(feed, 100 - scrollTop, 11835);
+    place(document.getElementById("hold-tray")!, 100 - scrollTop + 11835, tray);
+
+    // Act
+    const g = geometry();
+
+    // Assert
+    expect([g.view_past_feed, g.trays_in_view, blankView(g)]).toEqual([past, trays, blank]);
+  });
+
+  it("is no blank view while the ask tray past the feed's end is in it", () => {
+    // Arrange
+    const { box, feed, rows } = shell(1500, 2400, 400);
+    row(rows, 1500, 0, 300);
+    place(feed, 100 - 1500, 1000);
+    const ask = document.createElement("section");
+    ask.id = "ask-tray";
+    box.append(ask);
+    place(ask, 100 - 1500 + 1000, 1400);
+
+    // Act
+    const blank = blankView(geometry());
+
+    // Assert
+    expect(blank).toBe(false);
+  });
+
   it("is no blank view for an empty feed", () => {
     // Arrange
     shell(0, 400, 400);
