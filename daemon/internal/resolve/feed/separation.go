@@ -245,6 +245,24 @@ func (r *resolver) drawContextCut(s *wsState, agent *conversationv1.AgentId, cut
 		separation.Kind = &frontendv1.FeedSessionSeparation_CompactionFailed{
 			CompactionFailed: &frontendv1.FeedContextCutCompactionFailed{Error: reason, Marker: r.compactionFailedMarker(s, reason)},
 		}
+	case *conversationv1.ContextCut_NothingToCompact:
+		// NOTHING WAS CUT AND NOTHING NEEDED CUTTING: the same row as a failed
+		// compaction's, a marker with no divider, but a NEUTRAL marker and no
+		// warning, since nothing went wrong.
+		detail := arm.NothingToCompact.GetDetail()
+		if replay {
+			log.Debug("daemon.feed.nothing_to_compact",
+				"a recorded compaction with nothing to compact was drawn again as its neutral marker",
+				dlog.Context{"agent": agent.GetValue(), "detail": detail})
+		} else {
+			log.Info("daemon.feed.nothing_to_compact",
+				"a compaction had nothing to compact; the feed draws its neutral marker",
+				dlog.Context{"agent": agent.GetValue(), "detail": detail})
+		}
+		separation.Label = &frontendv1.FeedSessionSeparationLabel{Text: markerLabelNothingToCompact}
+		separation.Kind = &frontendv1.FeedSessionSeparation_CompactionFailed{
+			CompactionFailed: &frontendv1.FeedContextCutCompactionFailed{Error: detail, Marker: nothingToCompactMarker()},
+		}
 	default:
 		log.Warn("daemon.feed.context_cut_unset",
 			"a context cut arrived with no arm set; no divider was drawn",

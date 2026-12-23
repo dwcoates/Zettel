@@ -15,6 +15,7 @@ func TestBounds(t *testing.T) {
 		{name: "a clear bounds", cut: &conversationv1.ContextCut{Cut: &conversationv1.ContextCut_Cleared{Cleared: &conversationv1.ContextCleared{}}}, want: true},
 		{name: "a compaction bounds", cut: &conversationv1.ContextCut{Cut: &conversationv1.ContextCut_Compacted{Compacted: &conversationv1.ContextCompacted{}}}, want: true},
 		{name: "a failed compaction cut nothing", cut: &conversationv1.ContextCut{Cut: &conversationv1.ContextCut_CompactionFailed{CompactionFailed: &conversationv1.ContextCompactionFailed{}}}, want: false},
+		{name: "a compaction with nothing to compact cut nothing", cut: &conversationv1.ContextCut{Cut: &conversationv1.ContextCut_NothingToCompact{NothingToCompact: &conversationv1.ContextNothingToCompact{}}}, want: false},
 		{name: "an unset arm bounds nothing", cut: &conversationv1.ContextCut{}, want: false},
 		{name: "no cut bounds nothing", cut: nil, want: false},
 	}

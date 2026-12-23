@@ -461,6 +461,7 @@ type ContextCut struct {
 	//	*ContextCut_Cleared
 	//	*ContextCut_Compacted
 	//	*ContextCut_CompactionFailed
+	//	*ContextCut_NothingToCompact
 	Cut           isContextCut_Cut `protobuf_oneof:"cut"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -530,6 +531,15 @@ func (x *ContextCut) GetCompactionFailed() *ContextCompactionFailed {
 	return nil
 }
 
+func (x *ContextCut) GetNothingToCompact() *ContextNothingToCompact {
+	if x != nil {
+		if x, ok := x.Cut.(*ContextCut_NothingToCompact); ok {
+			return x.NothingToCompact
+		}
+	}
+	return nil
+}
+
 type isContextCut_Cut interface {
 	isContextCut_Cut()
 }
@@ -547,7 +557,15 @@ type ContextCut_Compacted struct {
 type ContextCut_CompactionFailed struct {
 	// A compaction was attempted and FAILED, so nothing was cut. The context
 	// is as it was — and still too large, which is why this is not silence.
-	CompactionFailed *ContextCompactionFailed `protobuf:"bytes,3,opt,name=compaction_failed,json=compactionFailed,proto3,oneof"` // Tag 4 is RETIRED: the server-side context edit is deferred.
+	CompactionFailed *ContextCompactionFailed `protobuf:"bytes,3,opt,name=compaction_failed,json=compactionFailed,proto3,oneof"`
+}
+
+type ContextCut_NothingToCompact struct {
+	// Tag 4 is RETIRED: the server-side context edit is deferred.
+	// A compaction was asked for and the conversation was too short to hold
+	// anything to summarize, so nothing was cut and nothing needs cutting.
+	// Not a failure: the turn that asked for it ends completed.
+	NothingToCompact *ContextNothingToCompact `protobuf:"bytes,5,opt,name=nothing_to_compact,json=nothingToCompact,proto3,oneof"`
 }
 
 func (*ContextCut_Cleared) isContextCut_Cut() {}
@@ -555,6 +573,8 @@ func (*ContextCut_Cleared) isContextCut_Cut() {}
 func (*ContextCut_Compacted) isContextCut_Cut() {}
 
 func (*ContextCut_CompactionFailed) isContextCut_Cut() {}
+
+func (*ContextCut_NothingToCompact) isContextCut_Cut() {}
 
 // A compaction that did not happen. The context is unchanged and still needs
 // cutting; a consumer must not draw the conversation as compacted.
@@ -613,6 +633,63 @@ func (x *ContextCompactionFailed) GetCompaction() *CompactionId {
 	return nil
 }
 
+// A compaction that had nothing to do. The context is unchanged and already
+// small, unlike ContextCompactionFailed's; a consumer must not draw the
+// conversation as compacted, nor warn that its context is still too large.
+type ContextNothingToCompact struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The producer's account, verbatim.
+	Detail string `protobuf:"bytes,1,opt,name=detail,proto3" json:"detail,omitempty"`
+	// Which compaction this ended: as on ContextCompacted.compaction.
+	Compaction    *CompactionId `protobuf:"bytes,2,opt,name=compaction,proto3,oneof" json:"compaction,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ContextNothingToCompact) Reset() {
+	*x = ContextNothingToCompact{}
+	mi := &file_conversation_v1_slash_command_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContextNothingToCompact) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContextNothingToCompact) ProtoMessage() {}
+
+func (x *ContextNothingToCompact) ProtoReflect() protoreflect.Message {
+	mi := &file_conversation_v1_slash_command_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContextNothingToCompact.ProtoReflect.Descriptor instead.
+func (*ContextNothingToCompact) Descriptor() ([]byte, []int) {
+	return file_conversation_v1_slash_command_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ContextNothingToCompact) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+func (x *ContextNothingToCompact) GetCompaction() *CompactionId {
+	if x != nil {
+		return x.Compaction
+	}
+	return nil
+}
+
 // One compaction's identity: the vendor's id for the FIRST `compacting` status
 // of that compaction (its later re-sends keep it). Opaque; compared
 // byte-wise. It ties a compaction's start signal to the cut that ends it.
@@ -625,7 +702,7 @@ type CompactionId struct {
 
 func (x *CompactionId) Reset() {
 	*x = CompactionId{}
-	mi := &file_conversation_v1_slash_command_proto_msgTypes[5]
+	mi := &file_conversation_v1_slash_command_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -637,7 +714,7 @@ func (x *CompactionId) String() string {
 func (*CompactionId) ProtoMessage() {}
 
 func (x *CompactionId) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_slash_command_proto_msgTypes[5]
+	mi := &file_conversation_v1_slash_command_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -650,7 +727,7 @@ func (x *CompactionId) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompactionId.ProtoReflect.Descriptor instead.
 func (*CompactionId) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_slash_command_proto_rawDescGZIP(), []int{5}
+	return file_conversation_v1_slash_command_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CompactionId) GetValue() string {
@@ -682,7 +759,7 @@ type ContextTokenDelta struct {
 
 func (x *ContextTokenDelta) Reset() {
 	*x = ContextTokenDelta{}
-	mi := &file_conversation_v1_slash_command_proto_msgTypes[6]
+	mi := &file_conversation_v1_slash_command_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -694,7 +771,7 @@ func (x *ContextTokenDelta) String() string {
 func (*ContextTokenDelta) ProtoMessage() {}
 
 func (x *ContextTokenDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_slash_command_proto_msgTypes[6]
+	mi := &file_conversation_v1_slash_command_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -707,7 +784,7 @@ func (x *ContextTokenDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextTokenDelta.ProtoReflect.Descriptor instead.
 func (*ContextTokenDelta) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_slash_command_proto_rawDescGZIP(), []int{6}
+	return file_conversation_v1_slash_command_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ContextTokenDelta) GetTokensBefore() int64 {
@@ -733,7 +810,7 @@ type ContextCleared struct {
 
 func (x *ContextCleared) Reset() {
 	*x = ContextCleared{}
-	mi := &file_conversation_v1_slash_command_proto_msgTypes[7]
+	mi := &file_conversation_v1_slash_command_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -745,7 +822,7 @@ func (x *ContextCleared) String() string {
 func (*ContextCleared) ProtoMessage() {}
 
 func (x *ContextCleared) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_slash_command_proto_msgTypes[7]
+	mi := &file_conversation_v1_slash_command_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -758,7 +835,7 @@ func (x *ContextCleared) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextCleared.ProtoReflect.Descriptor instead.
 func (*ContextCleared) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_slash_command_proto_rawDescGZIP(), []int{7}
+	return file_conversation_v1_slash_command_proto_rawDescGZIP(), []int{8}
 }
 
 // History was replaced by a summary of itself.
@@ -801,7 +878,7 @@ type ContextCompacted struct {
 
 func (x *ContextCompacted) Reset() {
 	*x = ContextCompacted{}
-	mi := &file_conversation_v1_slash_command_proto_msgTypes[8]
+	mi := &file_conversation_v1_slash_command_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -813,7 +890,7 @@ func (x *ContextCompacted) String() string {
 func (*ContextCompacted) ProtoMessage() {}
 
 func (x *ContextCompacted) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_slash_command_proto_msgTypes[8]
+	mi := &file_conversation_v1_slash_command_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -826,7 +903,7 @@ func (x *ContextCompacted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextCompacted.ProtoReflect.Descriptor instead.
 func (*ContextCompacted) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_slash_command_proto_rawDescGZIP(), []int{8}
+	return file_conversation_v1_slash_command_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ContextCompacted) GetSummary() *AgentResponseProse {
@@ -909,7 +986,7 @@ type ContextCompactionRequested struct {
 
 func (x *ContextCompactionRequested) Reset() {
 	*x = ContextCompactionRequested{}
-	mi := &file_conversation_v1_slash_command_proto_msgTypes[9]
+	mi := &file_conversation_v1_slash_command_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -921,7 +998,7 @@ func (x *ContextCompactionRequested) String() string {
 func (*ContextCompactionRequested) ProtoMessage() {}
 
 func (x *ContextCompactionRequested) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_slash_command_proto_msgTypes[9]
+	mi := &file_conversation_v1_slash_command_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -934,7 +1011,7 @@ func (x *ContextCompactionRequested) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextCompactionRequested.ProtoReflect.Descriptor instead.
 func (*ContextCompactionRequested) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_slash_command_proto_rawDescGZIP(), []int{9}
+	return file_conversation_v1_slash_command_proto_rawDescGZIP(), []int{10}
 }
 
 // The producer cut on its own because the context was filling.
@@ -946,7 +1023,7 @@ type ContextCompactionAutomatic struct {
 
 func (x *ContextCompactionAutomatic) Reset() {
 	*x = ContextCompactionAutomatic{}
-	mi := &file_conversation_v1_slash_command_proto_msgTypes[10]
+	mi := &file_conversation_v1_slash_command_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -958,7 +1035,7 @@ func (x *ContextCompactionAutomatic) String() string {
 func (*ContextCompactionAutomatic) ProtoMessage() {}
 
 func (x *ContextCompactionAutomatic) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_slash_command_proto_msgTypes[10]
+	mi := &file_conversation_v1_slash_command_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -971,7 +1048,7 @@ func (x *ContextCompactionAutomatic) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextCompactionAutomatic.ProtoReflect.Descriptor instead.
 func (*ContextCompactionAutomatic) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_slash_command_proto_rawDescGZIP(), []int{10}
+	return file_conversation_v1_slash_command_proto_rawDescGZIP(), []int{11}
 }
 
 var file_conversation_v1_slash_command_proto_extTypes = []protoimpl.ExtensionInfo{
@@ -1012,15 +1089,22 @@ const file_conversation_v1_slash_command_proto_rawDesc = "" +
 	"skill_file\x18\x05 \x01(\tH\x02R\tskillFile\x88\x01\x01B\x0e\n" +
 	"\f_descriptionB\x10\n" +
 	"\x0e_argument_hintB\r\n" +
-	"\v_skill_file\"\xec\x01\n" +
+	"\v_skill_file\"\xc6\x02\n" +
 	"\n" +
 	"ContextCut\x12;\n" +
 	"\acleared\x18\x01 \x01(\v2\x1f.conversation.v1.ContextClearedH\x00R\acleared\x12A\n" +
 	"\tcompacted\x18\x02 \x01(\v2!.conversation.v1.ContextCompactedH\x00R\tcompacted\x12W\n" +
-	"\x11compaction_failed\x18\x03 \x01(\v2(.conversation.v1.ContextCompactionFailedH\x00R\x10compactionFailedB\x05\n" +
+	"\x11compaction_failed\x18\x03 \x01(\v2(.conversation.v1.ContextCompactionFailedH\x00R\x10compactionFailed\x12X\n" +
+	"\x12nothing_to_compact\x18\x05 \x01(\v2(.conversation.v1.ContextNothingToCompactH\x00R\x10nothingToCompactB\x05\n" +
 	"\x03cut\"\x82\x01\n" +
 	"\x17ContextCompactionFailed\x12\x14\n" +
 	"\x05error\x18\x01 \x01(\tR\x05error\x12B\n" +
+	"\n" +
+	"compaction\x18\x02 \x01(\v2\x1d.conversation.v1.CompactionIdH\x00R\n" +
+	"compaction\x88\x01\x01B\r\n" +
+	"\v_compaction\"\x84\x01\n" +
+	"\x17ContextNothingToCompact\x12\x16\n" +
+	"\x06detail\x18\x01 \x01(\tR\x06detail\x12B\n" +
 	"\n" +
 	"compaction\x18\x02 \x01(\v2\x1d.conversation.v1.CompactionIdH\x00R\n" +
 	"compaction\x88\x01\x01B\r\n" +
@@ -1134,7 +1218,7 @@ func file_conversation_v1_slash_command_proto_rawDescGZIP() []byte {
 }
 
 var file_conversation_v1_slash_command_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_conversation_v1_slash_command_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_conversation_v1_slash_command_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_conversation_v1_slash_command_proto_goTypes = []any{
 	(SessionCommand)(0),                   // 0: conversation.v1.SessionCommand
 	(*SessionCommandSpec)(nil),            // 1: conversation.v1.SessionCommandSpec
@@ -1142,33 +1226,36 @@ var file_conversation_v1_slash_command_proto_goTypes = []any{
 	(*SessionCommandCatalogEntry)(nil),    // 3: conversation.v1.SessionCommandCatalogEntry
 	(*ContextCut)(nil),                    // 4: conversation.v1.ContextCut
 	(*ContextCompactionFailed)(nil),       // 5: conversation.v1.ContextCompactionFailed
-	(*CompactionId)(nil),                  // 6: conversation.v1.CompactionId
-	(*ContextTokenDelta)(nil),             // 7: conversation.v1.ContextTokenDelta
-	(*ContextCleared)(nil),                // 8: conversation.v1.ContextCleared
-	(*ContextCompacted)(nil),              // 9: conversation.v1.ContextCompacted
-	(*ContextCompactionRequested)(nil),    // 10: conversation.v1.ContextCompactionRequested
-	(*ContextCompactionAutomatic)(nil),    // 11: conversation.v1.ContextCompactionAutomatic
-	(*AgentResponseProse)(nil),            // 12: conversation.v1.AgentResponseProse
-	(*descriptorpb.EnumValueOptions)(nil), // 13: google.protobuf.EnumValueOptions
+	(*ContextNothingToCompact)(nil),       // 6: conversation.v1.ContextNothingToCompact
+	(*CompactionId)(nil),                  // 7: conversation.v1.CompactionId
+	(*ContextTokenDelta)(nil),             // 8: conversation.v1.ContextTokenDelta
+	(*ContextCleared)(nil),                // 9: conversation.v1.ContextCleared
+	(*ContextCompacted)(nil),              // 10: conversation.v1.ContextCompacted
+	(*ContextCompactionRequested)(nil),    // 11: conversation.v1.ContextCompactionRequested
+	(*ContextCompactionAutomatic)(nil),    // 12: conversation.v1.ContextCompactionAutomatic
+	(*AgentResponseProse)(nil),            // 13: conversation.v1.AgentResponseProse
+	(*descriptorpb.EnumValueOptions)(nil), // 14: google.protobuf.EnumValueOptions
 }
 var file_conversation_v1_slash_command_proto_depIdxs = []int32{
 	3,  // 0: conversation.v1.SessionCommandCatalog.commands:type_name -> conversation.v1.SessionCommandCatalogEntry
-	8,  // 1: conversation.v1.ContextCut.cleared:type_name -> conversation.v1.ContextCleared
-	9,  // 2: conversation.v1.ContextCut.compacted:type_name -> conversation.v1.ContextCompacted
+	9,  // 1: conversation.v1.ContextCut.cleared:type_name -> conversation.v1.ContextCleared
+	10, // 2: conversation.v1.ContextCut.compacted:type_name -> conversation.v1.ContextCompacted
 	5,  // 3: conversation.v1.ContextCut.compaction_failed:type_name -> conversation.v1.ContextCompactionFailed
-	6,  // 4: conversation.v1.ContextCompactionFailed.compaction:type_name -> conversation.v1.CompactionId
-	12, // 5: conversation.v1.ContextCompacted.summary:type_name -> conversation.v1.AgentResponseProse
-	7,  // 6: conversation.v1.ContextCompacted.tokens:type_name -> conversation.v1.ContextTokenDelta
-	10, // 7: conversation.v1.ContextCompacted.requested:type_name -> conversation.v1.ContextCompactionRequested
-	11, // 8: conversation.v1.ContextCompacted.automatic:type_name -> conversation.v1.ContextCompactionAutomatic
-	6,  // 9: conversation.v1.ContextCompacted.compaction:type_name -> conversation.v1.CompactionId
-	13, // 10: conversation.v1.session_command_spec:extendee -> google.protobuf.EnumValueOptions
-	1,  // 11: conversation.v1.session_command_spec:type_name -> conversation.v1.SessionCommandSpec
-	12, // [12:12] is the sub-list for method output_type
-	12, // [12:12] is the sub-list for method input_type
-	11, // [11:12] is the sub-list for extension type_name
-	10, // [10:11] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	6,  // 4: conversation.v1.ContextCut.nothing_to_compact:type_name -> conversation.v1.ContextNothingToCompact
+	7,  // 5: conversation.v1.ContextCompactionFailed.compaction:type_name -> conversation.v1.CompactionId
+	7,  // 6: conversation.v1.ContextNothingToCompact.compaction:type_name -> conversation.v1.CompactionId
+	13, // 7: conversation.v1.ContextCompacted.summary:type_name -> conversation.v1.AgentResponseProse
+	8,  // 8: conversation.v1.ContextCompacted.tokens:type_name -> conversation.v1.ContextTokenDelta
+	11, // 9: conversation.v1.ContextCompacted.requested:type_name -> conversation.v1.ContextCompactionRequested
+	12, // 10: conversation.v1.ContextCompacted.automatic:type_name -> conversation.v1.ContextCompactionAutomatic
+	7,  // 11: conversation.v1.ContextCompacted.compaction:type_name -> conversation.v1.CompactionId
+	14, // 12: conversation.v1.session_command_spec:extendee -> google.protobuf.EnumValueOptions
+	1,  // 13: conversation.v1.session_command_spec:type_name -> conversation.v1.SessionCommandSpec
+	14, // [14:14] is the sub-list for method output_type
+	14, // [14:14] is the sub-list for method input_type
+	13, // [13:14] is the sub-list for extension type_name
+	12, // [12:13] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_conversation_v1_slash_command_proto_init() }
@@ -1182,9 +1269,11 @@ func file_conversation_v1_slash_command_proto_init() {
 		(*ContextCut_Cleared)(nil),
 		(*ContextCut_Compacted)(nil),
 		(*ContextCut_CompactionFailed)(nil),
+		(*ContextCut_NothingToCompact)(nil),
 	}
 	file_conversation_v1_slash_command_proto_msgTypes[4].OneofWrappers = []any{}
-	file_conversation_v1_slash_command_proto_msgTypes[8].OneofWrappers = []any{
+	file_conversation_v1_slash_command_proto_msgTypes[5].OneofWrappers = []any{}
+	file_conversation_v1_slash_command_proto_msgTypes[9].OneofWrappers = []any{
 		(*ContextCompacted_Requested)(nil),
 		(*ContextCompacted_Automatic)(nil),
 	}
@@ -1194,7 +1283,7 @@ func file_conversation_v1_slash_command_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_conversation_v1_slash_command_proto_rawDesc), len(file_conversation_v1_slash_command_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   11,
+			NumMessages:   12,
 			NumExtensions: 1,
 			NumServices:   0,
 		},

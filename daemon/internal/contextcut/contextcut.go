@@ -9,8 +9,8 @@ import (
 )
 
 // Bounds reports whether a cut discarded or summarized the context before it.
-// Only `cleared` and `compacted` do: a `compaction_failed` cut cut nothing,
-// which is the whole of what it says.
+// Only `cleared` and `compacted` do: a `compaction_failed` or
+// `nothing_to_compact` cut cut nothing, which is the whole of what it says.
 func Bounds(cut *conversationv1.ContextCut) bool {
 	switch cut.GetCut().(type) {
 	case *conversationv1.ContextCut_Cleared, *conversationv1.ContextCut_Compacted:

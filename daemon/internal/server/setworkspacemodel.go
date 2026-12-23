@@ -25,7 +25,9 @@ const opSetWorkspaceModel = "daemon.server.set_workspace_model"
 // CompactWorkspace submits it, the compaction's turn ending is AWAITED (the
 // session watcher's latch, bounded only by the caller's own context), and
 // only a turn that COMPLETED lets the model be set. A compaction that did not
-// complete leaves the model unchanged.
+// complete leaves the model unchanged. A conversation with nothing to compact
+// completes its turn (conversation.v1.ContextNothingToCompact), so its model is
+// set.
 func (s *server) SetWorkspaceModel(
 	ctx context.Context,
 	req *connect.Request[zettelv1.SetWorkspaceModelRequest],
@@ -81,7 +83,7 @@ func (s *server) SetWorkspaceModel(
 		log.Error(opSetWorkspaceModel, "the compaction completed and the model change was refused", dlog.WithCause(nil, err))
 		return answer(resp, s.answerRefusal(log, opSetWorkspaceModel, resp, err, nil))
 	}
-	log.Info(opSetWorkspaceModel, "compacted the workspace and set its model", nil)
+	log.Info(opSetWorkspaceModel, "the compaction turn completed and the model was set", nil)
 	resp.Result = &zettelv1.SetWorkspaceModelResponse_Success{Success: &zettelv1.SetWorkspaceModelSuccess{}}
 	return connect.NewResponse(resp), nil
 }

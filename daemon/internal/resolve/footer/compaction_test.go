@@ -709,6 +709,15 @@ func TestCompactingNamedByItsOwnConcludedCut(t *testing.T) {
 			wantStale: 1,
 		},
 		{
+			name: "a compaction with nothing to compact is concluded too",
+			cut: &conversationv1.ContextCut{Cut: &conversationv1.ContextCut_NothingToCompact{
+				NothingToCompact: &conversationv1.ContextNothingToCompact{Detail: "x", Compaction: &conversationv1.CompactionId{Value: "c-1"}},
+			}},
+			start:     namedCompacting("c-1"),
+			wantLine:  "",
+			wantStale: 1,
+		},
+		{
 			name:      "a new compaction after a cut stands its line",
 			cut:       namedCompactedCut("c-1"),
 			start:     namedCompacting("c-2"),

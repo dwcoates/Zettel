@@ -328,6 +328,31 @@ export function contextCutFailed(error: string, compactionId?: string): conversa
 }
 
 /**
+ * The vendor's `compact_error` for a conversation too short to summarize,
+ * verbatim. The vendor states it as `compact_result: "failed"` with no typed
+ * reason, so its wording is the only thing that tells it from a compaction
+ * that was needed and did not happen.
+ */
+export const NOTHING_TO_COMPACT_ERROR = "Not enough messages to compact.";
+
+/**
+ * The `context_cut` page line for a compaction asked of a conversation that
+ * holds nothing to summarize, with the vendor's wording and, when its start
+ * signal opened one, the compaction it ends.
+ */
+export function contextCutNothingToCompact(detail: string, compactionId?: string): conversationv1.ContextCut {
+  return create(conversationv1.ContextCutSchema, {
+    cut: {
+      case: "nothingToCompact",
+      value: create(conversationv1.ContextNothingToCompactSchema, {
+        detail,
+        ...compactionIdField(compactionId),
+      }),
+    },
+  });
+}
+
+/**
  * The `context_cut` page line for a `/clear`.
  *
  * `ContextCleared.tokens` is a KNOWN-OPEN arm: nothing in the declared surface

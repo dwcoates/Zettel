@@ -260,6 +260,8 @@ func cutCompactionID(cut *conversationv1.ContextCut) string {
 		return c.Compacted.GetCompaction().GetValue()
 	case *conversationv1.ContextCut_CompactionFailed:
 		return c.CompactionFailed.GetCompaction().GetValue()
+	case *conversationv1.ContextCut_NothingToCompact:
+		return c.NothingToCompact.GetCompaction().GetValue()
 	}
 	return ""
 }
