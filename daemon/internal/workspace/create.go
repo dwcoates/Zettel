@@ -534,14 +534,7 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 	// withholding it for the life of the workspace. Bring-up rotates the
 	// identity when it starts a fresh conversation, exactly as it does for any
 	// other record; what it must never have to do is invent the first one.
-	session := wsm.Session{
-		Workspace:      record.ID,
-		HostSessionID:  wsm.NewHostSessionID(),
-		ConfigDir:      v.deps.Accounts.ConfigDirFor(record.Dir),
-		Model:          spec.Model,
-		PermissionMode: mintedPermissionMode(spec.PermissionMode),
-		StartedAt:      v.now(),
-	}
+	session := v.spawnFacts(record, spec.Model, spec.PermissionMode)
 	if spec.ForkFrom != nil {
 		// A FORK IS REFUSED HERE, before anything else is written for it, when
 		// its parent holds no conversation.
@@ -660,6 +653,21 @@ func (v *verbs) dropCreationJob(ctx context.Context, log dlog.Logger, cause erro
 	}
 	log.Debug(opCreate, "removed the failed create's creation job", fields)
 	return cause
+}
+
+// spawnFacts is the session row a workspace holds before its first session
+// starts: MODEL ("" for the login's default) and PERMISSIONMODE ("" for
+// DefaultPermissionMode), under a host identity minted with the row. Every
+// row written ahead of a first start is composed here.
+func (v *verbs) spawnFacts(record wsm.Workspace, model, permissionMode string) wsm.Session {
+	return wsm.Session{
+		Workspace:      record.ID,
+		HostSessionID:  wsm.NewHostSessionID(),
+		ConfigDir:      v.deps.Accounts.ConfigDirFor(record.Dir),
+		Model:          model,
+		PermissionMode: mintedPermissionMode(permissionMode),
+		StartedAt:      v.now(),
+	}
 }
 
 // mintedPermissionMode is the mode the new session's row carries: what the
