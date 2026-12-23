@@ -26,7 +26,7 @@
  *
  * WHAT IS SKIPPED. node_modules, dist, coverage,
  * .vite-cache, .typecheck-cache, .build (SwiftPM's build output, which
- * records absolute paths) and .git directories, a session's state under
+ * records absolute paths) and .git (a file in a linked worktree), a session's state under
  * .claude (SKIPPED_PATHS), binary files, and a skill's
  * `lineage_root:` line (the GNS address a skill was first published under,
  * kept as published).
@@ -49,7 +49,7 @@ import { envList, personalValuesFromHost } from "../agent-shim/claude/shim/scrip
 // Build output, never written by hand: vite's and vitest's caches
 // (webapp/vite-cache.ts) and the incremental typecheck's state
 // (testrun/internal/typecheck), which record the paths they were built at.
-const SKIPPED_DIRS = new Set([".git", "node_modules", "dist", "coverage", ".vite-cache", ".typecheck-cache", ".build"]);
+const SKIPPED_DIRS = new Set(["node_modules", "dist", "coverage", ".vite-cache", ".typecheck-cache", ".build"]);
 
 // The made-up people, mail domains and Slack workspaces fixtures use. A new
 // fixture uses one of these rather than adding to them.
@@ -90,6 +90,9 @@ function filesUnder(root, rel = "") {
   const out = [];
   for (const name of readdirSync(path.join(root, rel))) {
     const child = path.join(rel, name);
+    // A linked worktree's .git is a file naming the main checkout, which git
+    // never tracks.
+    if (name === ".git") continue;
     const info = statSync(path.join(root, child));
     if (info.isDirectory()) {
       if (SKIPPED_DIRS.has(name) || SKIPPED_PATHS.has(child)) continue;
