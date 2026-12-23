@@ -855,3 +855,25 @@ func TestDeployCheckContextTokensAreTheContextChipsFigure(t *testing.T) {
 		})
 	}
 }
+
+// Every session row written ahead of a first start is composed by spawnFacts.
+func TestSpawnFactsDefaultThePermissionModeAndMintAnIdentityPerRow(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	record := f.workspace("w1", t.TempDir())
+	v := f.verbs.(*verbs)
+
+	// Act
+	defaulted, asked := v.spawnFacts(record, "", ""), v.spawnFacts(record, "fable", "plan")
+
+	// Assert
+	if defaulted.Model != "" || defaulted.PermissionMode != DefaultPermissionMode || asked.Model != "fable" || asked.PermissionMode != "plan" {
+		t.Fatalf("facts = %+v and %+v, want the default mode with no model, then what was asked", defaulted, asked)
+	}
+	if defaulted.HostSessionID == "" || defaulted.HostSessionID == asked.HostSessionID {
+		t.Fatalf("host identities %q and %q, want one minted per row", defaulted.HostSessionID, asked.HostSessionID)
+	}
+	if defaulted.ConfigDir != v.deps.Accounts.ConfigDirFor(record.Dir) {
+		t.Fatalf("config dir %q, want the one the directory routes to", defaulted.ConfigDir)
+	}
+}
