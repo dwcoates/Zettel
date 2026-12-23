@@ -7,7 +7,8 @@
  * all the while. A page is a cross-origin frame of the webhost, so nothing
  * outside it can read its layout; the page states it itself. The census
  * carries the geometry every interval, and a feed that holds rows while none
- * of them meets its viewport is a WARN (`feed.blank-view`).
+ * of them meets its viewport is a WARN (`feed.blank-view`), unless the view
+ * stands past the feed's end, on a tray below it.
  *
  * Positions are in the scroll box's content coordinates (0 is the top of what
  * it scrolls), so they compare directly with `scroll_top`.
@@ -16,6 +17,9 @@ import { ROOT_ROWS_SELECTOR } from "./feed/row-id.js";
 
 /** How many of the feed's last root rows the geometry describes. */
 export const GEOMETRY_TAIL_ROWS = 3;
+
+/** The trays drawn after `#feed` in its scroll box (index.html), by id. */
+const TRAY_IDS: readonly string[] = ["hold-tray", "ask-tray"];
 
 /** One box, as the geometry describes it. */
 export interface BoxGeometry {
@@ -54,6 +58,13 @@ export interface FeedGeometry {
   readonly drawn_rows: number;
   /** How many of them meet the viewport. */
   readonly rows_in_view: number;
+  /**
+   * Whether the viewport starts at or below the end of `#feed`, where no row
+   * can meet it.
+   */
+  readonly view_past_feed: boolean;
+  /** How many of the trays below the feed (TRAY_IDS) meet the viewport. */
+  readonly trays_in_view: number;
   /** Every child of the scroll box, `#feed` and the trays included. */
   readonly children: readonly BoxGeometry[];
   /** The last GEOMETRY_TAIL_ROWS root items. */
@@ -89,17 +100,19 @@ export function feedGeometry(doc: Document): FeedGeometry | null {
   const rows = list === null ? [] : [...list.children];
   const viewTop = boxTop;
   const viewBottom = boxTop + box.clientHeight;
-  const inView = rows.filter((row) => {
-    const rect = row.getBoundingClientRect();
+  const meetsView = (el: Element): boolean => {
+    const rect = el.getBoundingClientRect();
     return rect.height > 0 && rect.bottom > viewTop && rect.top < viewBottom;
-  }).length;
+  };
   return {
     scroll_top: Math.round(scrollTop),
     scroll_height: box.scrollHeight,
     client_height: box.clientHeight,
     root_rows: rows.length,
     drawn_rows: rows.filter(displayed).length,
-    rows_in_view: inView,
+    rows_in_view: rows.filter(meetsView).length,
+    view_past_feed: feed.getBoundingClientRect().bottom <= viewTop,
+    trays_in_view: [...box.children].filter((el) => TRAY_IDS.includes(el.id) && meetsView(el)).length,
     children: [...box.children].map(describe),
     tail: rows.slice(-GEOMETRY_TAIL_ROWS).map(describe),
   };
@@ -109,9 +122,15 @@ export function feedGeometry(doc: Document): FeedGeometry | null {
  * Whether GEOMETRY is a feed drawing rows while none of them meets its
  * viewport. Root items not displayed are never expected in view, so a feed
  * holding only those is no blank view.
+ *
+ * Nor is a view resting on a tray past the feed's end (2026-12-23: a hold
+ * tray taller than the view filled it, and the feed was warned blank). A view
+ * that still reaches into the feed is judged by its rows alone, whatever tray
+ * stands below them.
  */
 export function blankView(geometry: FeedGeometry): boolean {
-  return geometry.drawn_rows > 0 && geometry.client_height > 0 && geometry.rows_in_view === 0;
+  const onTray = geometry.view_past_feed && geometry.trays_in_view > 0;
+  return geometry.drawn_rows > 0 && geometry.client_height > 0 && geometry.rows_in_view === 0 && !onTray;
 }
 
 /** EL's tag, id and classes, as a selector reads them. */

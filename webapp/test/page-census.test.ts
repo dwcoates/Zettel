@@ -39,9 +39,9 @@ function place(el: Element, top: number, height: number): void {
   el.getBoundingClientRect = () => boxRect({ top, width: 100, height });
 }
 
-/** A 400px feed box over 2000px of content scrolled to SCROLL_TOP, with one 300px row at its top; answers the row. */
-function blankFeed(scrollTop: number): HTMLElement {
-  const { box, rows } = drawRootFeedShell();
+/** A 400px feed box over 2000px of content scrolled to SCROLL_TOP, with one 300px row at its top, then TRAILING after `#feed`; answers the row. */
+function blankFeed(scrollTop: number, trailing = ""): HTMLElement {
+  const { box, rows } = drawRootFeedShell(trailing);
   const row = document.createElement("article");
   row.setAttribute("data-feed-row", "r");
   rows.append(row);
@@ -155,6 +155,20 @@ describe("installPageCensus", () => {
     // feed's one root item.
     const docked = blankFeed(1500);
     docked.style.display = "none";
+    installPageCensus(document, after);
+
+    // Act
+    fire();
+
+    // Assert
+    expect(await blankViewRecords()).toEqual([]);
+  });
+
+  it("does not warn while a hold tray past the feed's end fills the view", async () => {
+    // Arrange -- 2026-12-23 20:07: a held prompt taller than the view.
+    blankFeed(1500, `<section id="hold-tray"></section>`);
+    place(document.getElementById("feed")!, -1500, 1000);
+    place(document.getElementById("hold-tray")!, -500, 1000);
     installPageCensus(document, after);
 
     // Act
