@@ -268,6 +268,7 @@ var suiteRules = []suiteRule{
 	{Kind: matchSubtree, Path: ".claude/", Suites: []string{}},
 	{Kind: matchExact, Path: "LICENSE", Suites: []string{}},
 	{Kind: matchExact, Path: ".gitattributes", Suites: []string{}},
+	{Kind: matchSubtree, Path: ".github/", Suites: []string{}},
 }
 
 // maxReasonPaths bounds how many touched paths the recorded reason names before

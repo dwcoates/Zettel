@@ -1,0 +1,31 @@
+# A fresh clone plus one command gives a working install, on machines that
+# have never held Zettel. The test suite is the merge queue's gate, run by
+# Zettel itself; this checks what no installed machine can.
+name: Install
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: install-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    # The install takes most of its time building Zettel's Emacs. To be set to
+    # two to three times the first healthy run.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install
+        run: bin/zettel-install
+      - name: Every requirement is met
+        run: bin/zettel-install check

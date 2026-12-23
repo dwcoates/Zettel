@@ -374,6 +374,7 @@ func TestSelectSuitesSelectsNothing(t *testing.T) {
 		{name: "Markdown at the module root", paths: []string{"AGENTS.md"}},
 		{name: "the license", paths: []string{"LICENSE"}},
 		{name: "git's attributes", paths: []string{".gitattributes"}},
+		{name: "the workflows GitHub runs", paths: []string{".github/workflows/install.yml"}},
 		{name: ".claude prose", paths: []string{".claude/agents/opus-medium.md"}},
 		{name: "the repository's settings", paths: []string{".claude/settings.json"}},
 	}

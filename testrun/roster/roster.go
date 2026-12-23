@@ -931,7 +931,7 @@ var ReadByNoSuite = []string{
 	"test-coverage-input.md", "test-coverage-keybindings.md", "test-coverage-notifications.md",
 	"test-coverage-overlay.md", "test-coverage-panels.md", "test-coverage-sentinel.md", "test-coverage-session.md",
 	"test-coverage-status.md", "test-coverage-worktree.md",
-	"CLAUDE.md", "README.md", "LICENSE",
+	"CLAUDE.md", "README.md", "LICENSE", ".github/",
 }
 
 // NotSuites is every test-named script that is deliberately NOT a suite, with
