@@ -146,7 +146,7 @@ A ref id names the workspace of the same name."
                               (append zettel-workspace-test-open-tabs--switches
                                       (list (cons ws trigger))))
                         t))
-                     ((symbol-function 'zettel-workspace-startup-first-hooks-arm)
+                     ((symbol-function 'zettel-workspace-startup-idle-arm)
                       (lambda () (cl-incf zettel-workspace-test-open-tabs--armed)))
                      ((symbol-function 'zettel-workspace-startup-reach)
                       (lambda (milestone)

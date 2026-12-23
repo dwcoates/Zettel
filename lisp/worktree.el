@@ -46,6 +46,7 @@
 ;; Cross-file forward declarations.  These sources load in the dependency
 ;; order loader.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
+(defvar zettel-workspace-splash-buffer-name)
 (declare-function zettel-workspace--with-deferred-quit "core")
 (declare-function zettel-workspace--deferred-quit-arm-audit "zettel-workspace-core" (context))
 (declare-function zettel-workspace--deferred-quit-hand-off "zettel-workspace-core" (context))
@@ -98,16 +99,15 @@ sibling repo."
           (zettel-workspace--log ws "elisp.worktree.initial-buffers-unmatched path={path}" :path path)))
     (zettel-workspace--log ws "elisp.worktree.initial-buffers-no-persp ws={ws} path={path}" :ws ws :path path)))
 
-(defun zettel-workspace--remove-doom-dashboard ()
-  "Remove the Doom dashboard buffer from the current workspace.
+(defun zettel-workspace--remove-splash ()
+  "Remove the splash buffer from the current workspace.
 Called after `magit-status' opens so magit is the sole main buffer in a
 new workspace, rather than the splash screen lingering in the buffer
 list."
-  (when (boundp '+doom-dashboard-buffer-name)
-    (when-let ((dash (get-buffer +doom-dashboard-buffer-name)))
-      (zettel-workspace--log (zettel-workspace--ws-current-log-name)
-                       "elisp.worktree.remove-dashboard buffer={buffer}" :buffer (buffer-name dash))
-      (ignore-errors (zettel-workspace--ws-remove-buffer dash)))))
+  (when-let* ((splash (get-buffer zettel-workspace-splash-buffer-name)))
+    (zettel-workspace--log (zettel-workspace--ws-current-log-name)
+                     "elisp.worktree.remove-dashboard buffer={buffer}" :buffer (buffer-name splash))
+    (ignore-errors (zettel-workspace--ws-remove-buffer splash))))
 
 ;;;; ---- Thread-safe buffer teardown --------------------------------------
 

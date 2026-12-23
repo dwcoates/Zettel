@@ -758,7 +758,7 @@ foreground (owner ruling, 2026-10-01), for every state."
 (ert-deftest zettel-workspace-test-render-tab-bracket-bg-applied ()
   "render-tab should use :bracket-bg for the bracket background when present."
   (let* ((spec '(:bg "#c0c0c0" :fg "black" :bracket-bg "#cc3333" :bracket-fg "white" :weight bold))
-         (result (zettel-workspace--render-tab "ws1" spec "1" '+workspace-tab-face nil))
+         (result (zettel-workspace--render-tab "ws1" spec "1" 'zettel-perspectives-tab nil))
          (bracket-pos (string-match "\\[" result))
          (face (get-text-property bracket-pos 'face result)))
     (should (equal (plist-get face :background) "#cc3333"))
@@ -770,7 +770,7 @@ the name\='s (owner ruling, 2026-10-18)."
   ;; Arrange
   (let* ((spec '(:bg "#22c55e" :fg "black" :bracket-bg "#a21caf" :bracket-fg "white" :weight bold))
          ;; Act
-         (result (zettel-workspace--render-tab "ws1" spec "1" '+workspace-tab-face nil))
+         (result (zettel-workspace--render-tab "ws1" spec "1" 'zettel-perspectives-tab nil))
          (gap-pos (1+ (string-match "\\]" result))))
     ;; Assert
     (should (eq (plist-get (get-text-property gap-pos 'face result) :background) 'unspecified))))
@@ -781,7 +781,7 @@ precedes the name: the badge is drawn before [N] and splits nothing after it."
   ;; Arrange
   (let* ((spec '(:bg "#22c55e" :fg "black" :bracket-bg "#a21caf" :bracket-fg "white" :weight bold))
          ;; Act
-         (result (zettel-workspace--render-tab "ws1" spec "1" '+workspace-tab-face "IMG"))
+         (result (zettel-workspace--render-tab "ws1" spec "1" 'zettel-perspectives-tab "IMG"))
          (gap-pos (1+ (string-match "\\]" result)))
          (name-pos (string-match "ws1" result)))
     ;; Assert
@@ -792,7 +792,7 @@ precedes the name: the badge is drawn before [N] and splits nothing after it."
   "render-tab should fall back to :bg for bracket background when :bracket-bg is
 absent."
   (let* ((spec '(:bg "#c0c0c0" :fg "black" :bracket-fg "blue" :weight bold))
-         (result (zettel-workspace--render-tab "ws1" spec "1" '+workspace-tab-face nil))
+         (result (zettel-workspace--render-tab "ws1" spec "1" 'zettel-perspectives-tab nil))
          (bracket-pos (string-match "\\[" result))
          (face (get-text-property bracket-pos 'face result)))
     (should (equal (plist-get face :background) "#c0c0c0"))))
@@ -802,7 +802,7 @@ absent."
 (ert-deftest zettel-workspace-test-render-tab-with-img-str ()
   "render-tab should include img-str when non-nil."
   (let* ((spec '(:bg unspecified :fg "black" :bracket-fg "blue" :weight bold))
-         (result (zettel-workspace--render-tab "ws1" spec "1" '+workspace-tab-face "IMG")))
+         (result (zettel-workspace--render-tab "ws1" spec "1" 'zettel-perspectives-tab "IMG")))
     (should (string-match-p "IMG" result))
     (should (string-match-p "ws1" result))))
 
@@ -811,14 +811,14 @@ absent."
 one space from it, and [N] is one space from the name (owner request,
 2026-10-13)."
   (let* ((spec '(:bg "#c0c0c0" :fg "black" :bracket-fg "blue" :weight bold))
-         (result (zettel-workspace--render-tab "ws1" spec "1" '+workspace-tab-face "IMG")))
+         (result (zettel-workspace--render-tab "ws1" spec "1" 'zettel-perspectives-tab "IMG")))
     (should (string-match-p (regexp-quote " IMG [1] ws1") result))))
 
 (ert-deftest zettel-workspace-test-render-tab-paints-nothing-between-the-badge-and-the-bracket ()
   "The space between the badge run and [N] carries no background, so the
 entry\='s paint starts at [N]."
   (let* ((spec '(:bg "#c0c0c0" :fg "black" :bracket-bg "#a21caf" :bracket-fg "blue" :weight bold))
-         (result (zettel-workspace--render-tab "ws1" spec "1" '+workspace-tab-face "IMG"))
+         (result (zettel-workspace--render-tab "ws1" spec "1" 'zettel-perspectives-tab "IMG"))
          (space-pos (+ (string-match "IMG" result) 3)))
     (should (equal (substring result space-pos (1+ space-pos)) " "))
     (should (eq (plist-get (get-text-property space-pos 'face result) :background) 'unspecified))
@@ -827,13 +827,13 @@ entry\='s paint starts at [N]."
 (ert-deftest zettel-workspace-test-render-tab-empty-name ()
   "render-tab should handle an empty name string."
   (let* ((spec '(:bg unspecified :fg "black" :bracket-fg "blue" :weight bold))
-         (result (zettel-workspace--render-tab "" spec "1" '+workspace-tab-face nil)))
+         (result (zettel-workspace--render-tab "" spec "1" 'zettel-perspectives-tab nil)))
     (should (string-match-p "\\[1\\]" result))))
 
 (ert-deftest zettel-workspace-test-render-tab-selected-spec-bg ()
   "render-tab applies the spec :bg to the bracket face's background."
   (let* ((spec '(:bg "#c0c0c0" :fg "black" :bracket-fg "#2a8c2a" :weight bold))
-         (result (zettel-workspace--render-tab "ws1" spec "1" '+workspace-tab-face nil))
+         (result (zettel-workspace--render-tab "ws1" spec "1" 'zettel-perspectives-tab nil))
          (pos (string-match "\\[1\\]" result))
          (face (get-text-property pos 'face result)))
     (should (equal (plist-get face :background) "#c0c0c0"))
@@ -844,7 +844,7 @@ entry\='s paint starts at [N]."
 Without this terminator the name-face background bleeds to the row's
 right edge via `extend_face_to_end_of_line'."
   (let* ((spec '(:bg "#c0c0c0" :fg "black" :bracket-fg "blue" :weight bold))
-         (result (zettel-workspace--render-tab "ws1" spec "1" '+workspace-tab-face nil))
+         (result (zettel-workspace--render-tab "ws1" spec "1" 'zettel-perspectives-tab nil))
          (last-idx (1- (length result))))
     (should (equal (substring result last-idx) " "))
     (should-not (get-text-property last-idx 'face result))))
@@ -852,7 +852,7 @@ right edge via `extend_face_to_end_of_line'."
 (ert-deftest zettel-workspace-test-render-tab-ends-with-unfaced-space-with-img ()
   "render-tab's last character is an unfaced space even when img-str is supplied."
   (let* ((spec '(:bg "#c0c0c0" :fg "black" :bracket-fg "blue" :weight bold))
-         (result (zettel-workspace--render-tab "ws1" spec "1" '+workspace-tab-face "IMG"))
+         (result (zettel-workspace--render-tab "ws1" spec "1" 'zettel-perspectives-tab "IMG"))
          (last-idx (1- (length result))))
     (should (equal (substring result last-idx) " "))
     (should-not (get-text-property last-idx 'face result))))
@@ -862,11 +862,11 @@ right edge via `extend_face_to_end_of_line'."
 name-face's trailing padding fill — confirms the terminator was
 appended *after* the faced fill, not merged into it."
   (let* ((spec '(:bg "#c0c0c0" :fg "black" :bracket-fg "blue" :weight bold))
-         (result (zettel-workspace--render-tab "ws1" spec "1" '+workspace-tab-face nil))
+         (result (zettel-workspace--render-tab "ws1" spec "1" 'zettel-perspectives-tab nil))
          (penultimate (- (length result) 2)))
     (should (equal (substring result penultimate (1+ penultimate)) " "))
     (should (eq (get-text-property penultimate 'face result)
-                '+workspace-tab-face))))
+                'zettel-perspectives-tab))))
 
 ;;;; ---- Tests: exactly one space between [N] and the name (owner ruling, 2026-09-13) ----
 ;;
@@ -885,7 +885,7 @@ appended *after* the faced fill, not merged into it."
   ;; Arrange
   (let ((spec '(:bg "#c0c0c0" :fg "black" :bracket-fg "blue" :weight bold)))
     ;; Act
-    (let ((rendered (zettel-workspace--render-tab "ws1" spec "3" '+workspace-tab-face nil)))
+    (let ((rendered (zettel-workspace--render-tab "ws1" spec "3" 'zettel-perspectives-tab nil)))
       ;; Assert
       (should (equal (zettel-workspace-test--tab-gap rendered "ws1") " ")))))
 
@@ -894,7 +894,7 @@ appended *after* the faced fill, not merged into it."
   ;; Arrange
   (let ((spec '(:bg "#c0c0c0" :fg "black" :bracket-fg "blue" :weight bold)))
     ;; Act
-    (let ((rendered (zettel-workspace--render-tab "   ws1" spec "3" '+workspace-tab-face nil)))
+    (let ((rendered (zettel-workspace--render-tab "   ws1" spec "3" 'zettel-perspectives-tab nil)))
       ;; Assert
       (should (equal (zettel-workspace-test--tab-gap rendered "ws1") " ")))))
 
@@ -904,7 +904,7 @@ appended *after* the faced fill, not merged into it."
   (let ((spec '(:bg "#c0c0c0" :fg "black" :bracket-fg "blue" :weight bold
                 :underline t)))
     ;; Act
-    (let ((rendered (zettel-workspace--render-tab "ws1" spec "3" '+workspace-tab-face nil)))
+    (let ((rendered (zettel-workspace--render-tab "ws1" spec "3" 'zettel-perspectives-tab nil)))
       ;; Assert
       (should (equal (zettel-workspace-test--tab-gap rendered "ws1") " ")))))
 
@@ -913,7 +913,7 @@ appended *after* the faced fill, not merged into it."
   ;; Arrange
   (let ((spec '(:bg "#c0c0c0" :fg "black" :bracket-fg "blue" :weight bold)))
     ;; Act
-    (let ((rendered (zettel-workspace--render-tab "ws1" spec "3" '+workspace-tab-face nil)))
+    (let ((rendered (zettel-workspace--render-tab "ws1" spec "3" 'zettel-perspectives-tab nil)))
       ;; Assert
       (should (equal (zettel-workspace-test--tab-gap rendered "ws1") " ")))))
 
@@ -925,7 +925,7 @@ appended *after* the faced fill, not merged into it."
     ;; Act
     (let ((rendered (zettel-workspace--render-tab
                      "a-very-long-workspace-name" spec "3"
-                     '+workspace-tab-face nil)))
+                     'zettel-perspectives-tab nil)))
       ;; Assert
       (should (equal (zettel-workspace-test--tab-gap rendered "a-very-long-workspace-name")
                      " ")))))
@@ -937,7 +937,7 @@ appended *after* the faced fill, not merged into it."
         (zettel-workspace-tab-name-padding " %-8s "))
     ;; Act
     (let ((rendered (zettel-workspace--render-tab "ws1" spec "3"
-                                            '+workspace-tab-face nil)))
+                                            'zettel-perspectives-tab nil)))
       ;; Assert
       (should (equal (zettel-workspace-test--tab-gap rendered "ws1") " "))
       (should (equal (substring-no-properties rendered) " [3] ws1       ")))))
@@ -948,7 +948,7 @@ appended *after* the faced fill, not merged into it."
   (let ((spec '(:bg "#c0c0c0" :fg "black" :bracket-fg "blue" :weight bold)))
     ;; Act
     (let ((rendered (zettel-workspace--render-tab "ws1" spec "3"
-                                            '+workspace-tab-face "  ")))
+                                            'zettel-perspectives-tab "  ")))
       ;; Assert
       (should (equal (zettel-workspace-test--tab-gap rendered "ws1") " ")))))
 
@@ -966,7 +966,7 @@ now overrides the name face for every state, armed or not."
 
 (ert-deftest zettel-workspace-test-tab-face-nil-state-unselected ()
   "tab-face with nil state and unselected names this module\='s OWN un-armed
-face, not Doom\='s `+workspace-tab-face\='.  That one inherits both its colors
+face, not the configuration\='s tab face.  That one inherits both its colors
 from the frame, which is why an un-armed tab drew black glyphs on
 `#14141a\=' — the one appearance in the palette with no pairing at all."
   (should (memq 'zettel-workspace-tab-unarmed (zettel-workspace--tab-face nil nil))))
@@ -2583,9 +2583,9 @@ the last entry's face to the row's right edge — if the char before
 `\\n' carried a face, the extension would paint that face across the
 gap.  We assert: (a) every char preceding a newline is a space, and
 (b) none of those spaces carry a face text-property."
-  (let* ((faced-a (propertize "alpha" 'face '+workspace-tab-selected-face))
-         (faced-b (propertize "beta"  'face '+workspace-tab-face))
-         (faced-c (propertize "gamma" 'face '+workspace-tab-selected-face))
+  (let* ((faced-a (propertize "alpha" 'face 'zettel-perspectives-tab-selected))
+         (faced-b (propertize "beta"  'face 'zettel-perspectives-tab))
+         (faced-c (propertize "gamma" 'face 'zettel-perspectives-tab-selected))
          (joined  (zettel-workspace--join-tabline-rows
                    (list faced-a faced-b faced-c)))
          (newline-positions
@@ -2605,8 +2605,8 @@ Without this, the tab-bar's per-row face extension would paint the
 final entry's name-face background across the last row's remainder
 (the bug visible whenever multi-line tab-bar wraps and the last
 entry on the bottom row carries a stateful background)."
-  (let* ((faced-a (propertize "alpha" 'face '+workspace-tab-selected-face))
-         (faced-b (propertize "beta"  'face '+workspace-tab-face))
+  (let* ((faced-a (propertize "alpha" 'face 'zettel-perspectives-tab-selected))
+         (faced-b (propertize "beta"  'face 'zettel-perspectives-tab))
          (joined  (zettel-workspace--join-tabline-rows (list faced-a faced-b)))
          (last    (1- (length joined))))
     (should (eq (aref joined last) ?\s))
@@ -2617,7 +2617,7 @@ entry on the bottom row carries a stateful background)."
 Same face-extension reasoning as the multi-row case: when a single
 centered row is shorter than the frame width, the face extension would
 paint the rightmost entry's background to the right edge."
-  (let* ((faced (propertize "alpha" 'face '+workspace-tab-selected-face))
+  (let* ((faced (propertize "alpha" 'face 'zettel-perspectives-tab-selected))
          (joined (zettel-workspace--join-tabline-rows (list faced)))
          (last (1- (length joined))))
     (should (eq (aref joined last) ?\s))
@@ -2625,12 +2625,12 @@ paint the rightmost entry's background to the right edge."
 
 (ert-deftest zettel-workspace-test-join-tabline-rows-preserves-row-faces ()
   "Joining does not strip text properties from the original row content."
-  (let* ((faced (propertize "abc" 'face '+workspace-tab-selected-face))
+  (let* ((faced (propertize "abc" 'face 'zettel-perspectives-tab-selected))
          (joined (zettel-workspace--join-tabline-rows (list faced "def"))))
     (should (eq (get-text-property 0 'face joined)
-                '+workspace-tab-selected-face))
+                'zettel-perspectives-tab-selected))
     (should (eq (get-text-property 2 'face joined)
-                '+workspace-tab-selected-face))))
+                'zettel-perspectives-tab-selected))))
 
 ;;;; ---- Tests: pack-width / center-width reserve room for terminator ----
 
@@ -2859,17 +2859,17 @@ but nothing stops Emacs's own line recalculation from moving it."
         (should-not pinned)))))
 
 (ert-deftest zettel-workspace-test-fixed-height-tab-bar-appends-reassert-hooks ()
-  "Installation appends the re-assertion after Doom's persp handler."
+  "Installation appends the re-assertion after a configuration's persp handler."
   (zettel-workspace-test-status--with-tabbar-install nil
     ;; Arrange
-    (setq persp-activated-functions (list '+workspaces-load-tab-bar-data-h))
+    (setq persp-activated-functions (list 'a-configuration-s-tab-bar-handler))
     ;; Act
     (zettel-workspace--install-fixed-height-tab-bar)
     ;; Assert
     (should (equal window-setup-hook
                    '(zettel-workspace--tabbar-reassert-row-count)))
     (should (equal persp-activated-functions
-                   '(+workspaces-load-tab-bar-data-h
+                   '(a-configuration-s-tab-bar-handler
                      zettel-workspace--tabbar-reassert-row-count)))))
 
 (ert-deftest zettel-workspace-test-fixed-height-tab-bar-hooks-window-changes ()

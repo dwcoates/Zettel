@@ -278,7 +278,7 @@ buffer rather than failing on the dedicated side window."
 (ert-deftest zettel-workspace-test-magit-status-workspace-falls-back-to-default-directory ()
   "When the workspace is untracked (zettel-workspace--ws-dir errors), falls back
 to `default-directory' so magit still opens without signalling.
-Repro: SPC g g from the main \"doom\" workspace or after a workspace's
+Repro: SPC g g from the main workspace or after a workspace's
 hash entry has been killed."
   (zettel-workspace-test--with-clean-state
     (let ((magit-status-args nil)
@@ -319,48 +319,48 @@ directories need not exist."
   "Opens magit's status at the main worktree of the workspace's repository."
   (zettel-workspace-test--with-clean-state
     (let ((magit-status-args nil))
-      (zettel-workspace-test-magit--with-common-dir "/repos/doom/.git"
+      (zettel-workspace-test-magit--with-common-dir "/repos/app/.git"
         (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
-                  ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/repos/doom-worktrees/feat"))
+                  ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/repos/app-worktrees/feat"))
                   ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                   ((symbol-function 'magit-status-setup-buffer)
                    (lambda (&rest args) (setq magit-status-args args))))
           (zettel-workspace-magit-status-main-worktree)
-          (should (equal magit-status-args '("/repos/doom/"))))))))
+          (should (equal magit-status-args '("/repos/app/"))))))))
 
 (ert-deftest zettel-workspace-test-magit-status-main-worktree-resolves-from-workspace-dir ()
   "Resolves the main worktree from the workspace's own directory."
   (zettel-workspace-test--with-clean-state
     (let ((asked nil))
       (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
-                ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/repos/doom-worktrees/feat"))
+                ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/repos/app-worktrees/feat"))
                 ((symbol-function 'zettel-workspace--main-worktree-for-dir)
-                 (lambda (dir) (push dir asked) "/repos/doom"))
+                 (lambda (dir) (push dir asked) "/repos/app"))
                 ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                 ((symbol-function 'magit-status-setup-buffer) #'ignore))
         (zettel-workspace-magit-status-main-worktree)
-        (should (equal asked '("/repos/doom-worktrees/feat")))))))
+        (should (equal asked '("/repos/app-worktrees/feat")))))))
 
 (ert-deftest zettel-workspace-test-magit-status-main-worktree-untracked-resolves-from-default-directory ()
   "An untracked workspace resolves the main worktree from `default-directory'."
   (zettel-workspace-test--with-clean-state
     (let ((asked nil)
-          (default-directory "/repos/doom-worktrees/other/"))
+          (default-directory "/repos/app-worktrees/other/"))
       (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "untracked-ws"))
                 ((symbol-function 'zettel-workspace--main-worktree-for-dir)
-                 (lambda (dir) (push dir asked) "/repos/doom"))
+                 (lambda (dir) (push dir asked) "/repos/app"))
                 ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                 ((symbol-function 'magit-status-setup-buffer) #'ignore))
         (zettel-workspace-magit-status-main-worktree)
-        (should (equal asked '("/repos/doom-worktrees/other/")))))))
+        (should (equal asked '("/repos/app-worktrees/other/")))))))
 
 (ert-deftest zettel-workspace-test-magit-status-main-worktree-binds-same-window-display-fn ()
   "Opens with the same-window display function, exactly as `SPC g g' does."
   (zettel-workspace-test--with-clean-state
     (let ((observed-fn nil))
-      (zettel-workspace-test-magit--with-common-dir "/repos/doom/.git"
+      (zettel-workspace-test-magit--with-common-dir "/repos/app/.git"
         (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
-                  ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/repos/doom-worktrees/feat"))
+                  ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/repos/app-worktrees/feat"))
                   ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                   ((symbol-function 'magit-status-setup-buffer)
                    (lambda (&rest _) (setq observed-fn magit-display-buffer-function))))
@@ -370,9 +370,9 @@ directories need not exist."
 (ert-deftest zettel-workspace-test-magit-status-main-worktree-keeps-fullscreen-config ()
   "A tracked workspace's `:fullscreen-config' is kept, exactly as `SPC g g' does."
   (zettel-workspace-test--with-clean-state
-    (zettel-workspace--ws-put "test-ws" :project-dir "/repos/doom-worktrees/feat")
+    (zettel-workspace--ws-put "test-ws" :project-dir "/repos/app-worktrees/feat")
     (zettel-workspace--ws-put "test-ws" :fullscreen-config 'fake-config)
-    (zettel-workspace-test-magit--with-common-dir "/repos/doom/.git"
+    (zettel-workspace-test-magit--with-common-dir "/repos/app/.git"
       (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                 ((symbol-function 'magit-status-setup-buffer) #'ignore))
@@ -425,8 +425,8 @@ directories need not exist."
       (zettel-workspace-magit-status-main-worktree)
       (should (= (length target-fns) 2))
       (should (eq (car target-fns) #'zettel-workspace--magit-main-worktree-target))
-      (should (equal (funcall (cadr target-fns) "ws" "/repos/doom-worktrees/feat")
-                     "/repos/doom-worktrees/feat")))))
+      (should (equal (funcall (cadr target-fns) "ws" "/repos/app-worktrees/feat")
+                     "/repos/app-worktrees/feat")))))
 
 (ert-deftest zettel-workspace-test-magit-status-main-worktree-bound-to-spc-g-G ()
   "`SPC g G' runs the main-worktree command."
@@ -576,7 +576,7 @@ loop for good."
 (ert-deftest zettel-workspace-test-magit-status-same-window-binds-same-window-display-fn ()
   "Binds `magit-display-buffer-function' to the same-window helper for the
 `magit-status' call, so the status buffer replaces the current window
-instead of splitting via Doom's traditional display behavior."
+instead of splitting via the traditional display behavior."
   (let ((observed-fn nil))
     (cl-letf (((symbol-function 'magit-status-setup-buffer)
                (lambda (&rest _)

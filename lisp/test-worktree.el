@@ -232,6 +232,28 @@ runs no `git worktree add' and names no branch."
                  zettel-workspace-workspace-merge-current-into-source))
     (should-not (fboundp sym))))
 
+;;;; ---- Tests: removing the splash ----
+
+(ert-deftest zettel-workspace-test-worktree-remove-splash-takes-the-named-buffer ()
+  "The buffer `zettel-workspace-splash-buffer-name' names leaves the workspace."
+  (let ((removed nil))
+    (zettel-workspace-test--with-temp-buffer "*test-their-splash*"
+      (let ((zettel-workspace-splash-buffer-name "*test-their-splash*"))
+        (cl-letf (((symbol-function 'zettel-workspace--emit-log) #'ignore)
+                  ((symbol-function 'zettel-workspace--ws-remove-buffer)
+                   (lambda (buffer) (push (buffer-name buffer) removed))))
+          (zettel-workspace--remove-splash))))
+    (should (equal removed '("*test-their-splash*")))))
+
+(ert-deftest zettel-workspace-test-worktree-remove-splash-without-one-does-nothing ()
+  "With no splash buffer, nothing is removed."
+  (let ((removed nil)
+        (zettel-workspace-splash-buffer-name "*test-no-such-splash*"))
+    (cl-letf (((symbol-function 'zettel-workspace--ws-remove-buffer)
+               (lambda (buffer) (push buffer removed))))
+      (zettel-workspace--remove-splash))
+    (should-not removed)))
+
 (provide 'test-worktree)
 
 ;;; test-worktree.el ends here

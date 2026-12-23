@@ -20,6 +20,30 @@
                                             (or load-file-name buffer-file-name)))
       nil t)
 
+;;;; ---- The boundary with Doom ----
+
+(ert-deftest zettel-workspace-test-no-module-names-doom ()
+  "No source in lisp/ names Doom or uses one of its macros or commands.
+Zettel runs in any Emacs, so where a configuration has its own version of
+something, a module has a variable or a hook for it.  Doom's part of that is
+`doom/app/zettel/', the one place its names are allowed."
+  (let ((case-fold-search t)
+        (named nil))
+    (dolist (file (zettel-workspace-test--module-sources))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (while (re-search-forward
+                (rx (or "doom"
+                        (seq (any " ('`") "+" (or "workspace" "popup" "vterm" "magit" "default" "evil"))
+                        (seq "(" (or "after" "map" "cmd" "modulep" "load" "add-hook" "use-package"
+                                     "setq-hook" "undefadvice" "defadvice" "set-popup-rule")
+                             "!")))
+                nil t)
+          (push (format "%s:%d %s" (file-name-nondirectory file) (line-number-at-pos)
+                        (string-trim (thing-at-point 'line t)))
+                named))))
+    (should-not named)))
+
 ;;;; ---- loader.el ----
 
 (ert-deftest zettel-workspace-config-test-load-resets-the-record ()
@@ -127,15 +151,15 @@ module, so this is the cheapest place to catch a stale load line."
                                   text)))))
 
 (ert-deftest zettel-workspace-config-test-doctor-aggregates-the-requirements-provider ()
-  "The aggregation names the requirements provider, so doom doctor runs it."
+  "The aggregation names the requirements provider, so the doctor runs it."
   (with-temp-buffer
-    (insert-file-contents (expand-file-name "doctor.el" zettel-workspace-test--module-root))
+    (insert-file-contents (expand-file-name "lisp/doctor.el" zettel-workspace-test--module-root))
     (should (search-forward "zettel-workspace--doctor-requirements-issues\n" nil t))))
 
 (ert-deftest zettel-workspace-config-test-doctor-aggregates-the-spotlight-provider ()
-  "The aggregation names the Spotlight provider, so doom doctor runs it."
+  "The aggregation names the Spotlight provider, so the doctor runs it."
   (with-temp-buffer
-    (insert-file-contents (expand-file-name "doctor.el" zettel-workspace-test--module-root))
+    (insert-file-contents (expand-file-name "lisp/doctor.el" zettel-workspace-test--module-root))
     (should (search-forward "zettel-workspace--doctor-spotlight-issues\n" nil t))))
 
 ;;;; ---- core.el ----

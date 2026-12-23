@@ -237,8 +237,8 @@ Non-nil when the word flyspell is about to check is prose."
 (defconst zettel-workspace--spell-released-keys '("C-M-i" "C-;")
   "flyspell keys the composer leaves to what they already do.
 `C-M-i' is the composer's `completion-at-point' (slash commands), and `C-;'
-is Doom's `embark-act'.  flyspell's other keys stay: `C-.' and `C-,'
-correct and find a misspelling, and evil's `z=', `]s' and `[s' work too.")
+may be a configuration's `embark-act'.  flyspell's other keys stay: `C-.'
+and `C-,' correct and find a misspelling, and evil's `z=', `]s' and `[s' work too.")
 
 (defun zettel-workspace--spell-keymap ()
   "Return flyspell's keymap without `zettel-workspace--spell-released-keys'.

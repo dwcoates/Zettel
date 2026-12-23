@@ -136,11 +136,16 @@ Every elisp source and every ERT suite lives in `lisp/`. Exactly three files
 stay at the module root, because Doom's module loader resolves them by exact
 path and would not find them anywhere else:
 
-- `config.el` — the module loader Doom loads for an enabled module. It
-  `load!`s each source as `lisp/<name>`.
-- `packages.el` — read by Doom's package manager at the module root.
-- `doctor.el` — loaded by `doom doctor`; it loads `lisp/install.el`,
-  `lisp/codex.el` and `lisp/daemon.el` for their check functions.
+- `config.el`: a bridge to `doom/app/zettel/`, the Doom module.
+- `packages.el`: read by Doom's package manager.
+- `doctor.el`: a bridge to `doom/app/zettel/doctor.el`, read by `doom doctor`.
+
+`lisp/loader.el` loads every source, in any Emacs. Nothing in `lisp/` may ask
+whether Doom is there. Where Doom has its own version of something Zettel
+does, Zettel has one variable or hook whose default is its own version, and
+the Doom adapter in `doom/app/zettel/` sets it (`adapter-ui.el` sets the ones
+for the dashboard, popups, the terminal, escape and the environment file).
+`M-x zettel-doctor` (`lisp/doctor.el`) runs the checks `doom doctor` reports.
 
 Sources resolve module-root siblings (`prompts/`, `images/`, `hooks/`, `bin/`,
 `skills/`, `metaprompt.md`, `webapp/`) by climbing one level out of `lisp/`.

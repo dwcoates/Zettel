@@ -470,7 +470,7 @@ layout."
           (dash-called nil))
       (cl-letf (((symbol-function 'magit-status-setup-buffer)
                  (lambda (path) (setq magit-path path)))
-                ((symbol-function 'zettel-workspace--remove-doom-dashboard)
+                ((symbol-function 'zettel-workspace--remove-splash)
                  (lambda () (setq dash-called t))))
         (zettel-workspace--drain-pending-magit "test-ws")
         (should (equal magit-path "/tmp/my-worktree/"))
@@ -485,7 +485,7 @@ layout."
           (dash-called nil))
       (cl-letf (((symbol-function 'magit-status-setup-buffer)
                  (lambda (&rest _) (setq magit-called t)))
-                ((symbol-function 'zettel-workspace--remove-doom-dashboard)
+                ((symbol-function 'zettel-workspace--remove-splash)
                  (lambda () (setq dash-called t))))
         (zettel-workspace--drain-pending-magit "test-ws")
         (should-not magit-called)
@@ -499,7 +499,7 @@ layout."
     (let ((magit-call-count 0))
       (cl-letf (((symbol-function 'magit-status-setup-buffer)
                  (lambda (&rest _) (cl-incf magit-call-count)))
-                ((symbol-function 'zettel-workspace--remove-doom-dashboard) #'ignore))
+                ((symbol-function 'zettel-workspace--remove-splash) #'ignore))
         (zettel-workspace--drain-pending-magit "test-ws")
         (zettel-workspace--drain-pending-magit "test-ws")
         (should (equal magit-call-count 1))))))
@@ -516,7 +516,7 @@ created without a window."
     (let ((windows-before (length (window-list))))
       (cl-letf (((symbol-function 'magit-status-setup-buffer)
                  (lambda (_path) (split-window)))
-                ((symbol-function 'zettel-workspace--remove-doom-dashboard) #'ignore))
+                ((symbol-function 'zettel-workspace--remove-splash) #'ignore))
         (zettel-workspace--drain-pending-magit "test-ws")
         (should (equal (length (window-list)) windows-before))))))
 
@@ -531,7 +531,7 @@ remains the workspace's visible main buffer."
       (unwind-protect
           (cl-letf (((symbol-function 'magit-status-setup-buffer)
                      (lambda (_path) (split-window)))
-                    ((symbol-function 'zettel-workspace--remove-doom-dashboard) #'ignore))
+                    ((symbol-function 'zettel-workspace--remove-splash) #'ignore))
             (zettel-workspace--drain-pending-magit "test-ws")
             (should (equal (length (window-list)) (1+ windows-before))))
         (delete-other-windows)))))
@@ -547,7 +547,7 @@ path must not error."
     (let ((magit-called nil))
       (cl-letf (((symbol-function 'magit-status-setup-buffer)
                  (lambda (&rest _) (setq magit-called t)))
-                ((symbol-function 'zettel-workspace--remove-doom-dashboard) #'ignore))
+                ((symbol-function 'zettel-workspace--remove-splash) #'ignore))
         (zettel-workspace--drain-pending-magit "test-ws")
         (should-not magit-called)
         (should-not (zettel-workspace--ws-get "test-ws" :pending-magit))))))
@@ -2852,8 +2852,8 @@ window."
   "Redirect fires when selected window is a side window.
 
 Regression: a side window selected at persp save time would otherwise be
-restored as the selected window, causing `+workspace/kill's fallback
-`switch-to-buffer' to split a new window for the doom splash buffer."
+restored as the selected window, causing `a workspace kill's fallback
+`switch-to-buffer' to split a new window for the splash buffer."
   (zettel-workspace-test--with-clean-state
     (delete-other-windows)
     (let* ((regular-buf (get-buffer-create "*regular-buf*"))
@@ -4218,7 +4218,7 @@ The snapshot follows the hooks, so the redirect is what it records."
 (ert-deftest zettel-workspace-test-panels-before-persp-deactivate-placeholder-logs-globally ()
   "Deactivating a persp PLACEHOLDER logs against the global sink.
 The hook fires for persp-mode's own perspectives too (`persp-nil-name'
-\"none\", Doom's initial \"main\").  Those are not Zettel workspaces and
+\"none\", the initial \"main\").  Those are not Zettel workspaces and
 own no durable sink, so the record is global by design."
   (zettel-workspace-test--with-clean-state
     ;; Arrange
@@ -4261,7 +4261,7 @@ Screening the log name must not demote records that legitimately own a sink."
 (ert-deftest zettel-workspace-test-panels-on-workspace-switch-placeholder-logs-globally ()
   "Activating a persp PLACEHOLDER emits no workspace-attributed record.
 `--after-persp-activated' hands this path whatever perspective persp-mode
-activated, including its own \"none\" and Doom's initial \"main\".  Neither
+activated, including its own \"none\" and the initial \"main\".  Neither
 owns a `:project-dir', so a record attributed to one is unroutable and
 `--note-unroutable-log-workspace' warned about it once per boot."
   (zettel-workspace-test--with-clean-state

@@ -1,4 +1,4 @@
-;;; startup.el --- the editor's startup: its milestones, and Doom's one-time setup -*- lexical-binding: t; -*-
+;;; startup.el --- the editor's startup: its milestones, and what waits for its end -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
@@ -7,9 +7,9 @@
 ;; reported to the daemon's metrics (`ReportLatencies', the `editor_start'
 ;; restart).
 ;;
-;; The editor's first open (open-tabs.el) ends by arming Doom's one-time
-;; first-file and first-buffer setup for the next idle stretch, so no tab
-;; switch pays for it.
+;; The editor's first open (open-tabs.el) ends by arming
+;; `zettel-startup-idle-hook' for the next idle stretch: what a configuration
+;; wants done after the startup, and before the user's next key.
 
 ;;; Code:
 
@@ -19,14 +19,13 @@
 
 (require 'cl-lib)
 
-(declare-function doom-run-hooks "doom-lib" (&rest hooks))
 (declare-function zettel-workspace-daemon--spawned-here-p "daemon" ())
 (declare-function zettel-workspace-latency-report-startup "latency-report" (milestones))
 (declare-function zettel-workspace-verbs-fold-backlog "verbs" (conn))
 
 (defconst zettel-workspace-startup--central
   '(:zettel-workspace-central "the editor's startup spans every workspace")
-  "The log scope of Doom's one-time setup records.")
+  "The log scope of the startup's records.")
 
 ;;;; ---- The editor's startup milestones -----------------------------------
 
@@ -119,100 +118,89 @@ impossible: it is an invariant violation."
 
 (add-hook 'zettel-workspace-link-up-functions #'zettel-workspace-startup-on-link-up)
 
-;;;; ---- Doom's one-time first-file and first-buffer setup ------------------
+;;;; ---- What runs once Emacs is idle after the startup -----------------
 
-;; DOOM'S ONE-TIME SETUP RUNS WHILE EMACS SITS IDLE AFTER THE STARTUP, so no
-;; tab switch pays for it (owner ruling 2026-10-06).  Doom chains
-;; `doom-first-buffer-hook' to the first buffer switch it counts and
-;; `doom-first-file-hook' to the first file visit, runs each once and sets it
-;; to nil (doom.el `doom-run-hook-on').  The editor's first open (open-tabs.el) never makes a
-;; switch Doom counts, so the user's first tab switch ran ~450 ms of global
-;; modes (flycheck, its popup tip, ...) inside its redisplay.  Both hooks run
-;; here, file first, in the order Doom's own
-;; `doom-run-first-hooks-if-files-open-h' runs them when Emacs starts with
-;; files open.  A switch or visit that comes first runs its hook through
-;; Doom's own path, and finds nil here.
+(defvar zettel-startup-idle-hook nil
+  "Functions run once, in order, when Emacs is first idle after the startup.
+The startup has ended by then: every workspace's tab is open.  This is the
+place for setup that would otherwise make the user's first tab switch or
+file visit wait.  Each is called with no argument.
 
-(defvar zettel-workspace-startup--first-hooks '(doom-first-file-hook doom-first-buffer-hook)
-  "Doom's one-time hooks the idle run takes, in the order it runs them.")
+The run is NOT interruptible by input: a setup cut off in the middle would
+leave a mode half enabled, with no point to resume from.  Keys typed
+meanwhile wait for it, once.  A function that signals does not stop those
+after it, and is never run again; its failure is recorded, and signalled
+once all have run.")
 
-(defconst zettel-workspace-startup--first-hooks-idle-delay 0.5
-  "Seconds Emacs must sit idle after the startup ends before Doom's setup runs.
+(defconst zettel-workspace-startup--idle-delay 0.5
+  "Seconds Emacs must sit idle after the startup ends before the hook runs.
 Long enough that the burst of roster pushes and redraws that follows the
 last tab's opening is over; shorter than a person takes to read \"all N
 workspaces ready.\" and reach for another tab.")
 
-(defvar zettel-workspace-startup--first-hooks-timer nil
-  "The timer that will run Doom's pending one-time hooks, while one is armed.")
+(defvar zettel-workspace-startup--idle-timer nil
+  "The timer that will run `zettel-startup-idle-hook', while one is armed.")
 
-(defun zettel-workspace-startup--first-hooks-pending ()
-  "Return Doom's one-time hooks that have not run yet, in run order.
-Nil outside Doom (a -Q batch Emacs defines none of them)."
-  (and (fboundp 'doom-run-hooks)
-       (cl-remove-if-not (lambda (hook) (and (boundp hook) (symbol-value hook)))
-                         zettel-workspace-startup--first-hooks)))
+(defvar zettel-workspace-startup--idle-ran nil
+  "Non-nil once this process has run `zettel-startup-idle-hook'.")
 
-(defun zettel-workspace-startup-first-hooks-arm ()
-  "Arm the run of Doom's pending one-time hooks for the next idle stretch.
-The run comes once Emacs has sat idle
-`zettel-workspace-startup--first-hooks-idle-delay' seconds.  An idle timer
-counts
-from the start of the CURRENT idle stretch, and one armed for fewer seconds
-than Emacs has already sat idle waits for the NEXT stretch -- after the
-user's next key, which may be the very switch this run exists to spare.
-The startup ends from a stream event, often deep into an idle stretch, so
-that case waits the delay on the clock instead and then re-checks
-(`zettel-workspace-startup--first-hooks-arm-or-run')."
-  (when (and (null zettel-workspace-startup--first-hooks-timer)
-             (zettel-workspace-startup--first-hooks-pending))
+(defun zettel-workspace-startup-idle-arm ()
+  "Arm the run of `zettel-startup-idle-hook' for the next idle stretch.
+Nothing is armed once it has run, or while it is empty.  The run comes once
+Emacs has sat idle `zettel-workspace-startup--idle-delay' seconds.  An idle
+timer counts from the start of the CURRENT idle stretch, and one armed for
+fewer seconds than Emacs has already sat idle waits for the NEXT stretch --
+after the user's next key, which may be the very switch this run exists to
+spare.  The startup ends from a stream event, often deep into an idle
+stretch, so that case waits the delay on the clock instead and then
+re-checks (`zettel-workspace-startup--idle-arm-or-run')."
+  (when (and zettel-startup-idle-hook
+             (null zettel-workspace-startup--idle-timer)
+             (null zettel-workspace-startup--idle-ran))
     (let ((idle (current-idle-time))
-          (delay zettel-workspace-startup--first-hooks-idle-delay))
-      (setq zettel-workspace-startup--first-hooks-timer
+          (delay zettel-workspace-startup--idle-delay))
+      (setq zettel-workspace-startup--idle-timer
             (if (and idle (>= (float-time idle) delay))
-                (run-at-time delay nil #'zettel-workspace-startup--first-hooks-arm-or-run)
-              (run-with-idle-timer delay nil #'zettel-workspace-startup--first-hooks-run))))))
+                (run-at-time delay nil #'zettel-workspace-startup--idle-arm-or-run)
+              (run-with-idle-timer delay nil #'zettel-workspace-startup--idle-run))))))
 
-(defun zettel-workspace-startup--first-hooks-arm-or-run ()
-  "Run Doom's pending one-time hooks if Emacs has sat idle long enough, else arm.
+(defun zettel-workspace-startup--idle-arm-or-run ()
+  "Run the idle hook if Emacs has sat idle long enough, else arm it.
 Input since arming started a fresh idle stretch: the run waits for that
 stretch to reach the delay."
-  (setq zettel-workspace-startup--first-hooks-timer nil)
+  (setq zettel-workspace-startup--idle-timer nil)
   (let ((idle (current-idle-time)))
-    (if (and idle (>= (float-time idle) zettel-workspace-startup--first-hooks-idle-delay))
-        (zettel-workspace-startup--first-hooks-run)
-      (zettel-workspace-startup-first-hooks-arm))))
+    (if (and idle (>= (float-time idle) zettel-workspace-startup--idle-delay))
+        (zettel-workspace-startup--idle-run)
+      (zettel-workspace-startup-idle-arm))))
 
-(defun zettel-workspace-startup--first-hooks-run ()
-  "Run every one of Doom's one-time hooks still pending, exactly as Doom would.
-Each runs through `doom-run-hooks' and is set to nil after, as
-`doom-run-hook-on' does, so neither Doom's path nor this one runs it twice.
-The run is NOT interruptible by input: Doom's own triggers run these hooks
-whole, and a hook cut off mid-function leaves a mode half enabled with no
-point to resume from.  Keys typed meanwhile wait for it, once.  A hook that
-signals is still cleared -- a half-run hook is never left for Doom's path
-to run again -- and the failure is recorded and re-signalled."
-  (setq zettel-workspace-startup--first-hooks-timer nil)
-  (let ((hooks (zettel-workspace-startup--first-hooks-pending)))
-    (if (null hooks)
-        (zettel-workspace--log zettel-workspace-startup--central
-                         "elisp.startup.first-hooks-idle ran=none (Doom's own path ran them first)")
-      (let ((start (float-time))
-            ;; As Doom's switch path binds it around the same hooks.
-            (gc-cons-threshold most-positive-fixnum))
-        (dolist (hook hooks)
-          (unwind-protect
-              (condition-case err
-                  (doom-run-hooks hook)
-                (error
-                 (zettel-workspace--error zettel-workspace-startup--central
-                                    "elisp.startup.first-hooks-idle hook={hook} failed: {failed}"
-                                    :hook hook :failed (prin1-to-string err))
-                 (signal (car err) (cdr err))))
-            (set hook nil)))
-        (zettel-workspace--info zettel-workspace-startup--central
-                          "elisp.startup.first-hooks-idle ran={ran} ms={ms}"
-                          :ran (mapconcat #'symbol-name hooks ",")
-                          :ms (round (* 1000 (- (float-time) start))))))))
+(defun zettel-workspace-startup--idle-run ()
+  "Run every function of `zettel-startup-idle-hook', once per process.
+Each failure is recorded, and the first is signalled again after the last
+function has run."
+  (setq zettel-workspace-startup--idle-timer nil)
+  (unless zettel-workspace-startup--idle-ran
+    (setq zettel-workspace-startup--idle-ran t)
+    (let ((start (float-time))
+          (failure nil))
+      (run-hook-wrapped
+       'zettel-startup-idle-hook
+       (lambda (function)
+         (condition-case err
+             (funcall function)
+           (error
+            (zettel-workspace--error zettel-workspace-startup--central
+                               "elisp.startup.idle-hook function={function} failed: {failed}"
+                               :function (prin1-to-string function) :failed (prin1-to-string err))
+            (setq failure (or failure err))))
+         ;; Nil, so the run goes on to the next function.
+         nil))
+      (zettel-workspace--info zettel-workspace-startup--central
+                        "elisp.startup.idle-hook ran={ran} ms={ms}"
+                        :ran (prin1-to-string zettel-startup-idle-hook)
+                        :ms (round (* 1000 (- (float-time) start))))
+      (when failure
+        (signal (car failure) (cdr failure))))))
 
 (provide 'zettel-workspace-startup)
 ;;; startup.el ends here

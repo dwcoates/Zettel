@@ -125,7 +125,7 @@ type Env struct {
 //
 // The module log resolves the way lisp/core.el resolves it — the durable
 // central sink `logs/emacs.central.log` under the state root, beside the
-// daemon's own run log. Both earlier defaults (`doom-zettel.log` at the
+// daemon's own run log. Both earlier defaults (`zettel.log` at the
 // state root, then under the UID-qualified `temporary-file-directory`) are
 // RETIRED and redirected by `zettel-workspace--normalize-log-file-name`, so files
 // still standing at those paths hold only historical records and no run may

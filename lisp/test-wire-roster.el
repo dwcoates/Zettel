@@ -120,16 +120,16 @@ See `zettel-workspace-test-wire-roster--row-json'."
   (should (equal (plist-get (zettel-workspace-test-wire-roster--decode
                              #'zettel-workspace-wire-decode-roster-row
                              (zettel-workspace-test-wire-roster--row
-                              "\"ready\":{}" "\"repository\":{\"name\":\"doom\"}"))
+                              "\"ready\":{}" "\"repository\":{\"name\":\"app\"}"))
                             :repository)
-                 '(:name "doom"))))
+                 '(:name "app"))))
 
 (ert-deftest zettel-workspace-test-wire-roster-row-repository-refuses-an-extra-key ()
   "An unknown field inside `RosterRowRepository' is a breach naming that message."
   (should (equal (zettel-workspace-test-wire-roster--breach
                   #'zettel-workspace-wire-decode-roster-row
                   (zettel-workspace-test-wire-roster--row
-                   "\"ready\":{}" "\"repository\":{\"name\":\"doom\",\"dir\":\"/d\"}"))
+                   "\"ready\":{}" "\"repository\":{\"name\":\"app\",\"dir\":\"/d\"}"))
                  '("RosterRowRepository" dir "unknown field"))))
 
 (ert-deftest zettel-workspace-test-wire-roster-row-decodes-the-names-emoji-ack-glyph ()
@@ -922,21 +922,21 @@ name: each one's breach names that message exactly as the helper's does."
   "The repository-name decoder answers the plist `(:name)'."
   (should (equal (zettel-workspace-test-wire-roster--decode
                   (lambda (v) (zettel-workspace-wire-roster--decode-repository-name "Some" v))
-                  "{\"name\":\"doom\"}")
-                 '(:name "doom"))))
+                  "{\"name\":\"app\"}")
+                 '(:name "app"))))
 
 (ert-deftest zettel-workspace-test-wire-roster-decode-repository-name-refuses-an-extra-key ()
   "An unknown field is a breach naming the MESSAGE the caller passed."
   (should (equal (zettel-workspace-test-wire-roster--breach
                   (lambda (v) (zettel-workspace-wire-roster--decode-repository-name "Some" v))
-                  "{\"name\":\"doom\",\"extra\":1}")
+                  "{\"name\":\"app\",\"extra\":1}")
                  '("Some" extra "unknown field"))))
 
 (ert-deftest zettel-workspace-test-wire-roster-repository-name-decoders-share-the-helper ()
   "Every roster repository-name decoder is the shared helper under its own
 message name: each one's breach names that message exactly as the helper's does."
   (dolist (pair '((zettel-workspace-wire-decode-roster-row-repository . "RosterRowRepository")))
-    (let ((json "{\"name\":\"doom\",\"extra\":1}"))
+    (let ((json "{\"name\":\"app\",\"extra\":1}"))
       (should (equal (zettel-workspace-test-wire-roster--breach (car pair) json)
                      (zettel-workspace-test-wire-roster--breach
                       (lambda (v) (zettel-workspace-wire-roster--decode-repository-name (cdr pair) v))
@@ -1522,8 +1522,8 @@ A hand-rolled list decoder would skip the shared helper and fail here."
 pending.")
 
 (defun zettel-workspace-test-wire-roster--space (members)
-  "Return a `RosterOpenRowSpace' JSON named doom carrying MEMBERS, JSON members."
-  (format "{\"name\":{\"text\":\"doom\"}%s}" members))
+  "Return a `RosterOpenRowSpace' JSON named app carrying MEMBERS, JSON members."
+  (format "{\"name\":{\"text\":\"app\"}%s}" members))
 
 (defun zettel-workspace-test-wire-roster--lead (space &optional tab)
   "Return a `RosterOpenRow' JSON leading SPACE, a space JSON or nil.
@@ -1538,7 +1538,7 @@ TAB is the tab's JSON member, untabbed by default."
                   #'zettel-workspace-wire-decode-roster-open-row-space
                   (zettel-workspace-test-wire-roster--space
                    (concat "," zettel-workspace-test-wire-roster--repository-kind)))
-                 '(:name (:text "doom")
+                 '(:name (:text "app")
                    :kind (:arm :repository
                           :value (:key (:repository (:id "r1" :dir "/src"))
                                   :divergence (:state (:arm :pending :value nil))))))))
@@ -1623,7 +1623,7 @@ TAB is the tab's JSON member, untabbed by default."
 (ert-deftest zettel-workspace-test-wire-roster-space-name-refuses-an-unknown-field ()
   "An unknown key on a space's name is refused at the name."
   (should (equal (zettel-workspace-test-wire-roster--breach
-                  #'zettel-workspace-wire-decode-roster-open-row-space-name "{\"text\":\"doom\",\"icon\":\"x\"}")
+                  #'zettel-workspace-wire-decode-roster-open-row-space-name "{\"text\":\"app\",\"icon\":\"x\"}")
                  '("RosterOpenRowSpaceName" icon "unknown field"))))
 
 (ert-deftest zettel-workspace-test-wire-roster-repository-space-without-a-key-is-a-breach ()
@@ -1685,7 +1685,7 @@ TAB is the tab's JSON member, untabbed by default."
                                          (zettel-workspace-test-wire-roster--space ",\"mergeQueue\":{}")))
                                        :space)
                             :name)
-                 '(:text "doom"))))
+                 '(:text "app"))))
 
 (ert-deftest zettel-workspace-test-wire-roster-open-row-leading-no-space-decodes-none ()
   "An ordinary open row leads no space."
@@ -1880,7 +1880,7 @@ unnumbered arm."
   (concat "{\"repository\":{\"spaces\":[{"
           "\"row\":{\"workspace\":{\"workspace\":{\"id\":\"lead-1\",\"dir\":\"/src\"}}},"
           "\"tab\":{\"untabbed\":{}},\"foldCover\":{\"uncovered\":{}},"
-          "\"space\":{\"name\":{\"text\":\"doom\"},\"repository\":{"
+          "\"space\":{\"name\":{\"text\":\"app\"},\"repository\":{"
           "\"key\":{\"repository\":{\"id\":\"r1\",\"dir\":\"/src\"}},\"divergence\":{\"pending\":{}}}}}],"
           "\"openCount\":{\"workspaces\":2}},"
           "\"open\":{\"label\":{\"text\":\"Open\"},\"collapsed\":{}},"
@@ -1904,7 +1904,7 @@ current.")
                                           :fold-cover (:cover (:arm :uncovered :value nil) :drawn-if-covered nil)
                                           :recency-gutter nil
                                           :fold-hides nil
-                                          :space (:name (:text "doom")
+                                          :space (:name (:text "app")
                                                   :kind (:arm :repository
                                                          :value (:key (:repository (:id "r1" :dir "/src"))
                                                                  :divergence (:state (:arm :pending :value nil)))))))
@@ -2579,14 +2579,14 @@ for its keys and its decode, through the shared helper."
   "A section header carries how many workspaces the section holds."
   (should (equal (zettel-workspace-test-wire-roster--decode
                   #'zettel-workspace-wire-decode-roster-section-header
-                  "{\"label\":{\"text\":\"doom\"},\"count\":{\"workspaces\":14}}")
-                 '(:label (:text "doom") :count (:workspaces 14)))))
+                  "{\"label\":{\"text\":\"app\"},\"count\":{\"workspaces\":14}}")
+                 '(:label (:text "app") :count (:workspaces 14)))))
 
 (ert-deftest zettel-workspace-test-wire-roster-section-header-without-a-count-is-a-breach ()
   "The count is always set, so its absence is a contract breach."
   (should (equal (zettel-workspace-test-wire-roster--breach
                   #'zettel-workspace-wire-decode-roster-section-header
-                  "{\"label\":{\"text\":\"doom\"}}")
+                  "{\"label\":{\"text\":\"app\"}}")
                  '("RosterSectionHeader" count "required message field is absent"))))
 
 ;;;; ---- The repository view ----

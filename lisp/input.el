@@ -88,6 +88,7 @@
 (declare-function zettel-workspace-prompt-entries-opening "prompt-entries" (label))
 (declare-function zettel-workspace-prompt-entries-report-now "prompt-entries" ())
 (declare-function zettel-workspace--frontend-webview-buffer-name "frontend" (ws))
+(declare-function evil-force-normal-state "ext:evil-commands" ())
 (declare-function evil-normal-state "evil-states" (&optional arg))
 (declare-function evil-declare-abort-repeat "evil-common" (command))
 (declare-function zettel-workspace--now-unix-ms "zettel-workspace-core" ())
@@ -455,7 +456,7 @@ notice says only a refusal or a failure (`zettel-workspace--input-notify')."
   ;; `evil-respect-visual-line-mode' set in init.el, `visual-line-mode' also
   ;; moves Evil's `j'/`k'/`0'/`$' by screen line, `gj'/`gk' by logical line.
   ;; The composer's normal-state `<up>'/`<down>' history keys still win over
-  ;; Doom's motion-state screen-line `[up]'/`[down]', since evil consults
+  ;; a configuration's motion-state screen-line `[up]'/`[down]', since evil consults
   ;; normal-state maps before motion-state ones.
   (visual-line-mode 1)
   ;; Intentionally unlogged: `after-change-functions' runs per keystroke, so
@@ -1642,7 +1643,7 @@ With no prompt selected, cancel the latest prompt.  Asks nothing."
 ;; global feed text scale; Emacs only sends a DIRECTION per keypress and the
 ;; daemon applies a fixed small step, clamps it, and pushes the result to the
 ;; webapp.  These commands NEVER touch Emacs's own font or `text-scale' — they
-;; only nudge the webapp feed — which is why they replace Doom's global
+;; only nudge the webapp feed — which is why they replace the global
 ;; `C-+'/`C--' text-scale bindings in the composer rather than wrapping them.
 ;; They are PLAIN commands with no debounce: holding the key down lets Emacs
 ;; key auto-repeat re-invoke the command, which is exactly the continuous
@@ -1672,7 +1673,7 @@ silently dropped."
 
 (defun zettel-workspace-feed-text-scale-increase ()
   "Zoom the webapp FEED text IN one small step (daemon-owned, persisted).
-Bound to `C-+' and `C-=' in the composer, overriding Doom's text-scale
+Bound to `C-+' and `C-=' in the composer, overriding any global text-scale
 bindings there.  It NEVER changes Emacs's own font — only the webapp feed
 text — and holding the key auto-repeats the nudge for fine adjustment."
   (interactive)
@@ -1680,7 +1681,7 @@ text — and holding the key auto-repeats the nudge for fine adjustment."
 
 (defun zettel-workspace-feed-text-scale-decrease ()
   "Zoom the webapp FEED text OUT one small step (daemon-owned, persisted).
-Bound to `C--' in the composer, overriding Doom's global text-scale
+Bound to `C--' in the composer, overriding any global text-scale
 binding there.  It NEVER changes Emacs's own font — only the webapp feed
 text — and holding the key auto-repeats the nudge for fine adjustment."
   (interactive)
@@ -1730,16 +1731,22 @@ leave insert state exactly as escape always has."
   (zettel-workspace--input-dismiss-overlays (zettel-workspace--ws-current-name))
   (evil-normal-state))
 
+(defvar zettel-workspace-escape-function #'zettel-workspace-escape
+  "The command escape runs in the composer when it has nothing of its own to do.
+Set it to the command escape runs everywhere else in a configuration.")
+
+(defun zettel-workspace-escape ()
+  "Return to Evil's normal state, or quit as \\[keyboard-quit] does without Evil."
+  (interactive)
+  (if (bound-and-true-p evil-local-mode)
+      (evil-force-normal-state)
+    (keyboard-quit)))
+
 (defun zettel-workspace--input-escape-default ()
   "Run escape's ORDINARY meaning in the composer.
 Called only when NO feed selection is active, so this
-command never STEALS escape when there is nothing to clear.  `doom/escape'
-is the full Doom escape (it runs `doom-escape-hook', which is where evil's
-force-normal-state lives, and falls back to `keyboard-quit'); it is used
-when present and `keyboard-quit' otherwise."
-  (if (fboundp 'doom/escape)
-      (call-interactively 'doom/escape)
-    (keyboard-quit)))
+command never STEALS escape when there is nothing to clear."
+  (call-interactively zettel-workspace-escape-function))
 
 (defun zettel-workspace--input-selection-clear (ws)
   "Send `SelectFeedRow' CLEAR for WS.
@@ -3071,7 +3078,7 @@ is sent now (`zettel-workspace-send-held-now')."
 (define-key zettel-workspace-input-mode-map (kbd "C-c C-k") #'zettel-workspace-interrupt-turn)
 
 ;; ONLY `TAB' TAKES A COMPLETION.  Company's active map binds `RET' to
-;; `company-complete-selection' and Doom binds `C-SPC' there to
+;; `company-complete-selection' and a configuration can bind `C-SPC' there to
 ;; `company-complete-common', and company's keymap outranks every evil and
 ;; mode map while its popup is up, so `RET' completed the selected candidate
 ;; instead of sending and `C-SPC' completed instead of opening the next
@@ -3143,7 +3150,7 @@ On a response tree entry line that opens or advances the entry
 ;; above for the same reasons `C-c C-k' is: the binding is OBSERVABLE under
 ;; `emacs -Q' (where `map!' is a no-op stub) so the keybinding suite can assert
 ;; it, and it lives in EVERY evil state (`zettel-workspace-bind-feed-zoom-keys') so
-;; the zoom works while typing.  These SHADOW Doom's `C-+'/`C--' bindings inside
+;; the zoom works while typing.  These SHADOW a global `C-+'/`C--' binding inside
 ;; the composer and the webview (frontend.el binds the same chords there),
 ;; which is the intended override -- the Zettel commands send the daemon
 ;; RPC and never change Emacs's own font.

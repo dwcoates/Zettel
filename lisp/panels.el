@@ -38,7 +38,7 @@
 (declare-function zettel-workspace--magit-status-same-window "magit")
 (declare-function zettel-workspace--open-initial-buffers "worktree")
 (declare-function zettel-workspace--pseudo-workspace-name-p "core")
-(declare-function zettel-workspace--remove-doom-dashboard "worktree")
+(declare-function zettel-workspace--remove-splash "worktree")
 (declare-function zettel-workspace--safe-buffer-name "window")
 (declare-function zettel-workspace--sanitize-ws-name "core")
 (declare-function zettel-workspace--send-to-agent "commands")
@@ -376,7 +376,7 @@ old headless birth path armed it too; it went with
 (defun zettel-workspace--drain-pending-magit (ws)
   "Open `magit-status' for WS if it was created with `:pending-magit' set.
 Reads the worktree path from `:project-dir', clears the flag, and removes
-the Doom dashboard so magit is the sole main buffer in the new workspace.
+the splash screen so magit is the sole main buffer in the new workspace.
 
 When WS is also about to show its agent panels (`:pending-show-panels'
 still set — this drain runs before that one in
@@ -397,7 +397,7 @@ still displays magit as before."
               (if windowless
                   (save-window-excursion (zettel-workspace--magit-status-same-window path))
                 (zettel-workspace--magit-status-same-window path))
-              (zettel-workspace--remove-doom-dashboard))
+              (zettel-workspace--remove-splash))
           (zettel-workspace--log ws "drain-pending-magit: ws={ws} branch=missing-project-dir request-cleared=t"
                             :ws ws)))
     ;; See `--drain-pending-show-panels': the no-pending branch is the persp

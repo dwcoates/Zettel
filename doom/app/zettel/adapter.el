@@ -32,6 +32,7 @@
   (add-to-list 'load-path +zettel-lisp-dir)
   (+zettel-set-keys)
   (+zettel-set-perspectives)
+  (load (expand-file-name "adapter-ui" +zettel-adapter-dir) nil 'nomessage)
   (require 'zettel)
   (when zettel-supported-p
     (+zettel-set-composer-keys)

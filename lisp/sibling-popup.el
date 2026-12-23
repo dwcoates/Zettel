@@ -7,19 +7,19 @@
 ;;
 ;; With the panels open, the frame is the sidebar (a left side window,
 ;; sidebar-view.el) beside the agent column: the feed's window over the
-;; composer's.  The Doom popup default for `:side 'bottom' is a
+;; composer's.  A popup on the bottom side is a
 ;; frame-wide side window, and with `window-sides-vertical' nil a bottom
 ;; side window runs under the left one, so a bottom popup (e.g. the
-;; `*doom:vterm*' opened by `SPC o t') would span under the sidebar too.
+;; terminal's, terminal.el) would span under the sidebar too.
 ;;
 ;; `zettel-workspace-sibling-popup-display-fn' is a `display-buffer' action
 ;; that, when the agent view is visible, instead splits BELOW the agent
 ;; column: the window holding the feed over the composer.  The new popup
 ;; window inherits the column's width, so it sits under the composer
 ;; alone and the sidebar keeps the frame's whole height.  When the agent
-;; panels are NOT visible, it falls back to the standard Doom bottom
-;; side-window behavior so callers can install it as a drop-in
-;; replacement for `:side 'bottom'.
+;; panels are NOT visible, the popup is shown on the bottom side by
+;; `zettel-workspace-sibling-popup-side-function', which a configuration with
+;; popups of its own can set.
 
 ;;; Code:
 
@@ -31,7 +31,12 @@
 
 (declare-function zettel-workspace-window--panel-window "window")
 (declare-function zettel-workspace--ws-current-name "workspace")
-(declare-function +popup-display-buffer-stacked-side-window-fn "ext:popup")
+
+(defvar zettel-workspace-sibling-popup-side-function #'zettel-workspace-sibling-popup-side-window
+  "The `display-buffer' action that shows a popup on a side of the frame.
+Called with the buffer and its alist when no agent panels are visible, and
+answers the window.  Set it to show Zettel's popups the way a configuration
+shows its own.")
 
 (defun zettel-workspace-sibling-popup--target-window (&optional frame ws)
   "Return the window to split below for a sibling bottom popup.
@@ -84,25 +89,20 @@ at `window-min-height' so the split is always valid."
        :minimum window-min-height :result height-lines)
       height-lines)))
 
+(defun zettel-workspace-sibling-popup-side-window (buffer alist)
+  "Show BUFFER in a side window, on the bottom unless ALIST names a side."
+  (display-buffer-in-side-window
+   buffer
+   (if (assq 'side alist) alist (cons '(side . bottom) alist))))
+
 (defun zettel-workspace-sibling-popup--fallback (buffer alist &optional ws)
-  "Fallback display when the agent view is not visible.
-Prefers `+popup-display-buffer-stacked-side-window-fn' (Doom's
-stacked-side-window helper) so vslot/slot semantics are preserved
-when the popup module is loaded; otherwise uses the plain
-`display-buffer-in-side-window' with the requested or default side."
-  (cond
-   ((fboundp '+popup-display-buffer-stacked-side-window-fn)
-    (zettel-workspace--log ws
-                     "sibling-popup fallback: buffer={buffer} alist={alist} handler=stacked-side-window"
-                     :buffer (prin1-to-string buffer) :alist (prin1-to-string alist))
-    (+popup-display-buffer-stacked-side-window-fn buffer alist))
-   (t (zettel-workspace--log ws
-                        "sibling-popup fallback: buffer={buffer} alist={alist} handler=side-window side={side}"
-                        :buffer (prin1-to-string buffer) :alist (prin1-to-string alist) :side (prin1-to-string (cdr (assq 'side alist))))
-      (display-buffer-in-side-window
-       buffer
-       (cons (cons 'side (or (cdr (assq 'side alist)) 'bottom))
-             alist)))))
+  "Show BUFFER with ALIST where a popup goes when the agent view is not visible.
+WS is the workspace the record belongs to."
+  (zettel-workspace--log ws
+                   "sibling-popup fallback: buffer={buffer} alist={alist} handler={handler}"
+                   :buffer (prin1-to-string buffer) :alist (prin1-to-string alist)
+                   :handler (prin1-to-string zettel-workspace-sibling-popup-side-function))
+  (funcall zettel-workspace-sibling-popup-side-function buffer alist))
 
 ;;;###autoload
 (defun zettel-workspace-sibling-popup-display-fn (buffer alist)
@@ -111,13 +111,11 @@ when the popup module is loaded; otherwise uses the plain
 When the agent view panel is visible, splits BELOW the agent column
 \(`zettel-workspace-sibling-popup--target-window') and displays BUFFER there;
 the popup sits under the composer, as wide as the column, leaving the
-sidebar its whole height.  When the agent panels are absent, defers to the Doom
-stacked-side-window action so the default frame-wide bottom-popup
-behavior is preserved.
+sidebar its whole height.  When the agent panels are absent, defers to
+`zettel-workspace-sibling-popup-side-function'.
 
-Intended for installation as the `:actions' of a `set-popup-rule!'
-entry that would otherwise use `:side \\='bottom' — see config.el's
-vterm popup rule for the canonical caller."
+Zettel's terminal is shown with it, and a configuration can use it for any
+popup it would otherwise show on the bottom side."
   (let* ((ws (zettel-workspace--ws-current-name))
          (target (zettel-workspace-sibling-popup--target-window nil ws)))
     (zettel-workspace--log ws

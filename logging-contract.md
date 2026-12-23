@@ -85,7 +85,7 @@ scope -- workspace creation and fork, kill, teardown, daemon administration --
 so those records survive the session rather than living only in *Messages*.
 It is written through Emacs's one logging function, never a second writer, and
 it rotates by the global generation rule below. Its two earlier defaults
-(`<state>/doom-zettel.log`, then `$TMPDIR/doom-zettel-<uid>/doom-zettel.log`)
+(`<state>/zettel.log`, then `$TMPDIR/zettel-<uid>/zettel.log`)
 are redirected to it on reload and hold only historical records.
 `bin/logs.sh --central` and `scripts/zettel-log-discovery.sh --global`
 resolve it by default; `ZETTEL_EMACS_GLOBAL_LOG` names a customized path.

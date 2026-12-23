@@ -310,7 +310,7 @@ exist before its workspace directory is known."
 ;;      and no palette row spells its own shape out either: every one
 ;;      is built by `zettel-workspace--tab-palette-row'.
 ;;   3. Faces — four `defface' forms that reference the same named
-;;      constants (Doom theming hook).
+;;      constants (what a theme customizes).
 ;;   4. Renderers — take a spec, emit a propertized string.
 ;;
 ;; Palette shape (per-state):
@@ -1718,8 +1718,8 @@ spec's (unspecified) :bg/:fg."
 ;; Each `:unselected' palette row has the same colors these forms read,
 ;; by construction: both take their ground from the color constant and
 ;; their ink from `zettel-workspace--tab-bar-legible-fg' against it
-;; (`zettel-workspace--tab-face-spec').  Kept as explicit defface calls so Doom
-;; users can customize via `customize-face' (the Doom theming hook), and
+;; (`zettel-workspace--tab-face-spec').  Kept as explicit defface calls so a
+;; user or a theme can customize them (`customize-face'), and
 ;; RE-SPECCED ON EVERY LOAD (`zettel-workspace-defface'): a moved color would
 ;; otherwise leave the name region on the old one while the [N] bracket,
 ;; painted from the palette, took the new one (owner report, 2026-10-17:
@@ -1963,7 +1963,7 @@ no pairing at all — measured, it drew BLACK glyphs on `#14141a', about
 
 A list of two face references, innermost-wins order: the pair measured
 off the bar THIS frame is drawing, then `zettel-workspace-tab-unarmed' for
-everything else the face says (its weight, and whatever a Doom user has
+everything else the face says (its weight, and whatever a user has
 customized on it).
 
 WHY A SPEC AND NOT JUST THE FACE SYMBOL.  The background half of the
@@ -3155,7 +3155,7 @@ Two resets undo `zettel-workspace--install-fixed-height-tab-bar' after it has
 already run, and neither is stopped by `tab-bar-lines-keep-state':
 
 - A configuration may restore each perspective's tab-bar data on
-`persp-activated-functions' (Doom Emacs does), which ends with
+`persp-activated-functions', which ends with
 `(tab-bar--update-tab-bar-lines t)'. In Emacs 30.2 that function honors
 `tab-bar-lines-keep-state' only for the per-frame parameter; the
 `frames' = t branch afterwards rewrites `default-frame-alist'
@@ -3172,7 +3172,7 @@ row.
 Both resets are followed by a hook, so no advice on the private
 `tab-bar--update-tab-bar-lines' is needed: `window-setup-hook' runs
 immediately after `frame-notice-user-settings' in `command-line', and
-appending to `persp-activated-functions' places this after Doom's
+appending to `persp-activated-functions' places this after that
 handler.  `zettel-workspace--install-fixed-height-tab-bar' registers both.
 
 Each frame's contract is `zettel-workspace--tabbar-target-rows': zero rows

@@ -67,41 +67,8 @@ load (BATCH-P nil) is already inert and is never refused."
  (getenv "ZETTEL_BACKGROUND_PRIORITY") noninteractive)
 
 ;;;; ---- Stub layer ----
-;; Provide no-op stubs for Doom/vterm/evil/persp APIs so we can load
+;; Provide no-op stubs for vterm/evil/persp APIs so we can load
 ;; loader.el in a vanilla Emacs -Q environment.
-
-;; Doom macros
-(unless (fboundp 'cmd!)
-  (defmacro cmd! (&rest body)
-    "No-op stub: return a lambda wrapping BODY."
-    `(lambda () (interactive) ,@body)))
-
-(unless (fboundp 'modulep!)
-  (defmacro modulep! (&rest _args)
-    "No-op stub: always return nil."
-    nil))
-
-(unless (fboundp 'load!)
-  (defmacro load! (filename &optional path noerror)
-    "Stub: load FILENAME relative to the current file's directory."
-    `(load (expand-file-name ,filename
-                             ,(or path '(file-name-directory
-                                         (or load-file-name buffer-file-name))))
-           nil ,(if noerror noerror t))))
-
-;; Doom workspace API
-;; Doom's dashboard module, which splash.el dresses as LEARN: its widget
-;; list as Doom defines it (bound wherever `:ui doom-dashboard' is
-;; enabled, the only profile splash.el installs in).
-(defvar +doom-dashboard-functions
-  '(doom-dashboard-widget-banner doom-dashboard-widget-shortmenu
-    doom-dashboard-widget-loaded doom-dashboard-widget-footer)
-  "Stub: Doom's dashboard widgets, in Doom's order.")
-
-(unless (fboundp '+workspace-error)
-  (defun +workspace-error (message &optional _noerror)
-    "Stub: signal `user-error' with MESSAGE so tests can observe it."
-    (user-error "%s" message)))
 
 ;; No vterm stubs: Zettel has no vterm frontend, so no production code
 ;; path reaches a `vterm-*' symbol.  A test that still calls one is testing
@@ -233,10 +200,6 @@ load (BATCH-P nil) is already inert and is never refused."
   (defun get-current-persp (&rest _) "Stub: the test workspace." "test-ws"))
 (unless (fboundp 'safe-persp-name)
   (defun safe-persp-name (persp) "Stub." persp))
-
-;; Doom dashboard stubs
-(unless (boundp '+doom-dashboard-buffer-name)
-  (defvar +doom-dashboard-buffer-name "*doom*" "Stub."))
 
 ;; filenotify stub (prevent side effects at load time).  Batch-gated:
 ;; stubbing `file-notify-add-watch' in a live session would silently

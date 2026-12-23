@@ -15,7 +15,7 @@
 ;; every load.  Compiling the live definitions rather than building `.elc'
 ;; files means there is nothing to go stale (each compile reads the very
 ;; definition the load made) and no second build environment to keep in
-;; step with Doom's macros (this Emacs has them all).
+;; step with a configuration's macros (this Emacs has them all).
 ;;
 ;; THE COMPILE HOLDS A KEYSTROKE FOR ONE FUNCTION AT MOST.  It runs in slices
 ;; off a timer, each under `zettel-workspace-bytecode-slice-seconds', and a slice

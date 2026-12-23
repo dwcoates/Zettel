@@ -1069,8 +1069,8 @@ Returns non-nil when a repair was dispatched, nil on every no-op."
 (defun zettel-workspace-window--foreign-windows (ws &optional frame)
   "Return FRAME's live windows that are not one of WS's two panel windows.
 The minibuffer window is never counted, nor is the sidebar's
-\(sidebar-view.el), which stands with the panels.  Other side windows (Doom Emacs
-popups, a treemacs sidebar) are counted: a file popup opened from a feed
+\(sidebar-view.el), which stands with the panels.  Other side windows (a
+configuration's popups, a treemacs sidebar) are counted: a file popup opened from a feed
 link is exactly the kind of window whose close hands focus back to the
 input."
   (let ((view-win (zettel-workspace-window--panel-window :view ws frame))

@@ -8,7 +8,7 @@
 ;;
 ;; terminal.el runs a shell code block's command in the terminal popup and
 ;; closes the popup when the shell reports the command's exit.  Batch Emacs
-;; has no vterm and no Doom popup, so the toggle, the send and the popup's
+;; has no vterm, so the toggle, the send and the popup's
 ;; window are stubbed: what these tests pin is which buffer is shown, what
 ;; text reaches it, which run is awaited, and when the window is closed.
 
@@ -41,7 +41,7 @@
   "Each (ORIGIN TEXT WS) sent to the agent during a test, newest first.")
 
 (defmacro zettel-workspace-test-terminal--with-harness (toggle &rest body)
-  "Run BODY with the terminal's edges stubbed and TOGGLE as `SPC o t'.
+  "Run BODY with the terminal's edges stubbed and TOGGLE as the popup's toggle.
 TOGGLE is a function of the shown list answering the buffer it toggles."
   (declare (indent 1))
   `(let ((zettel-workspace-test-terminal--shown nil)
@@ -52,6 +52,7 @@ TOGGLE is a function of the shown list answering the buffer it toggles."
          (zettel-workspace-test-terminal--agent-sends nil)
          (zettel-workspace-terminal--runs (make-hash-table :test 'eq))
          (zettel-workspace-terminal-toggle-function (lambda (_arg) (funcall ,toggle)))
+         (zettel-workspace-terminal-toggle-keys "C-c t")
          (zettel-workspace-terminal-send-function
           (lambda (buffer text) (push (list buffer text) zettel-workspace-test-terminal--sent))))
      (cl-letf (((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/work/tree"))
@@ -274,7 +275,7 @@ Answers the finished run's plist."
         ;; Assert
         (should (equal zettel-workspace-test-terminal--deleted (list buffer)))
         (should (equal zettel-workspace-test-terminal--messages
-                       '("zettel: the command exited with status 1; SPC o t shows its output")))))))
+                       '("zettel: the command exited with status 1; C-c t shows its output")))))))
 
 (ert-deftest zettel-workspace-test-terminal-finished-interrupted-closes-and-says-so ()
   "An empty status closes the popup and the minibuffer says it was interrupted."
@@ -288,7 +289,7 @@ Answers the finished run's plist."
         ;; Assert
         (should (equal zettel-workspace-test-terminal--deleted (list buffer)))
         (should (equal zettel-workspace-test-terminal--messages
-                       '("zettel: the command was interrupted; SPC o t shows its output")))))))
+                       '("zettel: the command was interrupted; C-c t shows its output")))))))
 
 (ert-deftest zettel-workspace-test-terminal-finished-interrupted-sends-the-agent-a-report ()
   "An interrupted run reaches the agent with its output so far, like a finished
@@ -449,5 +450,101 @@ it."
     (should (equal vterm-eval-cmds
                    (list (list "zettel-workspace-terminal-finished" #'zettel-workspace-terminal-finished)
                          '("find-file" find-file))))))
+
+;;;; ---- Zettel's own terminal popup ----
+
+(define-derived-mode zettel-workspace-test-terminal--vterm-mode special-mode "VTerm"
+  "Stands in for `vterm-mode'.")
+
+(defmacro zettel-workspace-test-terminal--with-own-popup (&rest body)
+  "Run BODY for workspace \"ws\" with vterm stubbed and one window open."
+  (declare (indent 0))
+  `(save-window-excursion
+     (delete-other-windows)
+     (let ((real-require (symbol-function 'require))
+           (real-derived (symbol-function 'derived-mode-p))
+           (default-directory temporary-file-directory)
+           (name "*zettel terminal: ws*"))
+       (cl-letf (((symbol-function 'require)
+                  (lambda (feature &rest args)
+                    (if (eq feature 'vterm) t (apply real-require feature args))))
+                 ((symbol-function 'derived-mode-p)
+                  (lambda (&rest modes)
+                    (if (equal modes '(vterm-mode))
+                        (eq major-mode 'zettel-workspace-test-terminal--vterm-mode)
+                      (apply real-derived modes))))
+                 ((symbol-function 'vterm-mode) #'zettel-workspace-test-terminal--vterm-mode)
+                 ((symbol-function 'project-current) #'ignore)
+                 ((symbol-function 'zettel-workspace--ws-current-name) (lambda () "ws"))
+                 ((symbol-function 'zettel-workspace-window--panel-window) #'ignore))
+         (unwind-protect (progn ,@body)
+           (when (get-buffer name) (kill-buffer name)))))))
+
+(ert-deftest zettel-workspace-test-terminal-toggle-shows-and-selects-a-new-terminal ()
+  "The first toggle makes the workspace's terminal and selects its popup."
+  (zettel-workspace-test-terminal--with-own-popup
+    ;; Act
+    (let ((buffer (zettel-workspace-terminal-toggle nil)))
+      ;; Assert
+      (should (equal (buffer-name buffer) name))
+      (should (eq (window-buffer (selected-window)) buffer))
+      (should (eq (buffer-local-value 'major-mode buffer)
+                  'zettel-workspace-test-terminal--vterm-mode)))))
+
+(ert-deftest zettel-workspace-test-terminal-toggle-closes-the-popup-and-keeps-the-terminal ()
+  "The second toggle closes the popup, answering the terminal that lives on."
+  (zettel-workspace-test-terminal--with-own-popup
+    ;; Arrange
+    (let ((buffer (zettel-workspace-terminal-toggle nil)))
+      ;; Act / Assert
+      (should (eq (zettel-workspace-terminal-toggle nil) buffer))
+      (should-not (get-buffer-window buffer)))))
+
+(ert-deftest zettel-workspace-test-terminal-toggle-again-shows-the-same-terminal ()
+  "A terminal whose popup was closed is shown again, not started over."
+  (zettel-workspace-test-terminal--with-own-popup
+    ;; Arrange
+    (let ((buffer (zettel-workspace-terminal-toggle nil)))
+      (zettel-workspace-terminal-toggle nil)
+      ;; Act / Assert
+      (should (eq (zettel-workspace-terminal-toggle nil) buffer))
+      (should (get-buffer-window buffer)))))
+
+(ert-deftest zettel-workspace-test-terminal-toggle-with-a-prefix-starts-over ()
+  "With a prefix the old terminal dies and a new one is shown."
+  (zettel-workspace-test-terminal--with-own-popup
+    ;; Arrange
+    (let ((old (zettel-workspace-terminal-toggle nil)))
+      ;; Act
+      (let ((new (zettel-workspace-terminal-toggle t)))
+        ;; Assert
+        (should-not (buffer-live-p old))
+        (should (get-buffer-window new))))))
+
+(ert-deftest zettel-workspace-test-terminal-toggle-starts-in-the-project-root ()
+  "A new terminal starts in the project's root, and with a prefix right here."
+  (dolist (case (list '(nil . "/project/root/") (cons t temporary-file-directory)))
+    (zettel-workspace-test-terminal--with-own-popup
+      (cl-letf (((symbol-function 'project-current) (lambda (&rest _) 'project))
+                ((symbol-function 'project-root) (lambda (_project) "/project/root/")))
+        (should (equal (buffer-local-value 'default-directory
+                                           (zettel-workspace-terminal-toggle (car case)))
+                       (cdr case)))))))
+
+(ert-deftest zettel-workspace-test-terminal-toggle-without-vterm-signals ()
+  "Without vterm the toggle signals, and makes no terminal."
+  (cl-letf (((symbol-function 'require)
+             (lambda (feature &rest _) (signal 'file-missing (list feature))))
+            ((symbol-function 'zettel-workspace--ws-current-name) (lambda () "ws")))
+    (should-error (zettel-workspace-terminal-toggle nil) :type 'file-missing)
+    (should-not (get-buffer "*zettel terminal: ws*"))))
+
+(ert-deftest zettel-workspace-test-terminal-toggle-keys-name-the-command-by-default ()
+  "Where no configuration names the keys, the person is told the command."
+  (with-temp-buffer
+    (let ((zettel-workspace-terminal-toggle-keys nil)
+          (zettel-workspace-terminal-toggle-function #'zettel-workspace-terminal-toggle))
+      (should (equal (zettel-workspace-terminal--toggle-keys)
+                     "M-x zettel-workspace-terminal-toggle")))))
 
 ;;; test-terminal.el ends here

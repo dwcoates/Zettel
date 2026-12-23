@@ -307,7 +307,7 @@ func TestHarvestReportsAnAttributionConflict(t *testing.T) {
 
 func TestHarvestCountsInfoWithoutFailing(t *testing.T) {
 	// Arrange.
-	src := Source{Name: "emacs.global", Path: filepath.Join(t.TempDir(), "doom-zettel.log"), Kind: KindJSONL}
+	src := Source{Name: "emacs.global", Path: filepath.Join(t.TempDir(), "zettel.log"), Kind: KindJSONL}
 	lines := []string{
 		rec("2026-09-10T12:00:11.000000-04:00", "emacs", "info", "elisp.link.up", "elisp.link.up address=x", ""),
 		rec("2026-09-10T12:00:12.000000-04:00", "emacs", "info", "elisp.link.up", "elisp.link.up address=x", ""),
