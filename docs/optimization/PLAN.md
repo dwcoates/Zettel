@@ -92,6 +92,26 @@ code faster.
 - It coordinates the areas and lands nothing itself. The workspaces it creates
   do the work and land it.
 - It is a subsection's lead, so it never finishes.
+- It monitors every project for as long as the program runs. About once an hour it
+  checks on every area lead, team lead and implementer still open, whether or not
+  any of them has reported.
+  - The check is a recurring scheduled prompt to this workspace, set up when the
+    first lead is created. After a restart or a compaction, confirm it is still
+    scheduled and set it up again if not.
+  - Notices from the leads it follows come on top of the check and never replace
+    it, since a stuck workspace may send nothing.
+  - Stuck means, for example: a turn with no progress since the last check, a
+    session that ended or hit an error, a question or permission nobody answered,
+    a wait on something that already happened or never will, a merge that failed
+    or is not moving, or the same failed attempt repeated.
+  - It unsticks them to the best of its ability, without asking the owner: find
+    the cause first, then answer the question, send the missing information,
+    restart or reopen the workspace, requeue or repair the merge, or hand the
+    work to a new workspace when the old one cannot go on.
+  - A question only the owner can settle goes in the owner's file, and the
+    workspace is sent on to work that does not depend on it.
+  - The owner is told only what matters: what was stuck and could not be freed, or
+    a cause that keeps coming back.
 
 ### Leads and teams
 
@@ -462,5 +482,6 @@ Earlier studies in `docs/investigations`, read before repeating them:
 6. Create the area leads with `-relationship child -parent here`, landing into
    main, on Opus 5.6 at high effort. Each prompt carries its area's objective,
    the measurements that bear on it, the standard, and the rules above.
-7. Follow the leads whose work has to be combined. Coordinate CPU and landings,
+7. Set up the hourly check on every project, as "This workspace" describes.
+8. Follow the leads whose work has to be combined. Coordinate CPU and landings,
    check results against the baseline, and report to the owner.
