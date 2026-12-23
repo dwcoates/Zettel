@@ -1744,21 +1744,31 @@ install_socket_holder() {
   fi
 }
 
-# uninstall_socket_holder ENTRY: unload the holder and delete every
-# definition it renders, so the sockets it held are gone with it.
+# holder_defined ENTRY: succeeds when a definition the holder renders stands.
+holder_defined() {
+  local path name
+  while IFS=$'\t' read -r path name; do
+    [ ! -f "$path" ] || return 0
+  done < <(holder_definitions "$1")
+  return 1
+}
+
+# uninstall_socket_holder VERB ENTRY: unload the holder and delete every
+# definition it renders, so the sockets it held are gone with it. VERB, the one
+# running, opens each line it prints.
 uninstall_socket_holder() {
-  local e="$1" label path name
+  local verb="$1" e="$2" label path name
   label="$(field "$e" .label)"
   if [ "$(platform)" = linux ]; then
     while IFS= read -r name; do
       service_step systemctl "$SERVICE_SYSTEMCTL" --user disable --now "$label-$name.socket" || return 1
     done < <(holder_unit_names "$e")
   fi
-  service_unload "$label" || { err "install: $(field "$e" .id): $SERVICE_FAILED_STEP failed"; return 1; }
+  service_unload "$label" || { err "$verb: $(field "$e" .id): $SERVICE_FAILED_STEP failed"; return 1; }
   while IFS=$'\t' read -r path name; do
-    if [ -f "$path" ]; then rm -f "$path"; say "install: removed $path"; fi
+    if [ -f "$path" ]; then rm -f "$path"; say "$verb: removed $path"; fi
   done < <(holder_definitions "$e")
-  service_forget || { err "install: $(field "$e" .id): $SERVICE_FAILED_STEP failed"; return 1; }
+  service_forget || { err "$verb: $(field "$e" .id): $SERVICE_FAILED_STEP failed"; return 1; }
 }
 
 # service_files ENTRY: one "FROM<tab>TO" line per file a service copies from
@@ -1914,7 +1924,7 @@ install_off() {
   case "$(field "$e" .kind)" in
     skill_link) unlink_our_skill "$e" ;;
     service) uninstall_entry "$e" ;;
-    socket_holder) uninstall_socket_holder "$e" ;;
+    socket_holder) uninstall_socket_holder install "$e" ;;
     *) return 1 ;;
   esac
 }
@@ -2733,6 +2743,12 @@ uninstall_entry() {
         [ -n "$from" ] || continue
         if [ -f "$ZETTEL_DIR/$to" ]; then rm -f "$ZETTEL_DIR/$to"; say "uninstall: removed $ZETTEL_DIR/$to"; fi
       done < <(service_files "$e") ;;
+    socket_holder)
+      # A machine that never loaded it has nothing to unload.
+      if service_held "$(field "$e" .label)" || holder_defined "$e"; then uninstall_socket_holder uninstall "$e"; fi ;;
+    app_build)
+      dest="$(app_path "$e")"
+      if [ -d "$dest" ]; then rm -rf "$dest"; say "uninstall: removed $dest"; fi ;;
     sudo_grant)
       dest="$SUDOERS_DIR/$(field "$e" .file)"
       if [ -e "$dest" ]; then
@@ -2851,12 +2867,14 @@ cmd_install() {
   say "install: every required entry is met"
 }
 
+# cmd_uninstall: the socket holders go last, once no service stands on them.
 cmd_uninstall() {
-  local e
+  local e failed=0
   while IFS= read -r e; do
     [ -n "$e" ] || continue
-    uninstall_entry "$e"
-  done < <(PROFILE=all selected)
+    uninstall_entry "$e" || failed=1
+  done < <(PROFILE=all selected | jq -cs 'sort_by(.kind == "socket_holder")[]')
+  [ "$failed" -eq 0 ] || return 1
   [ -n "$NAMED_HOME" ] || purge_legacy_hook_entries
   say "uninstall: done"
 }

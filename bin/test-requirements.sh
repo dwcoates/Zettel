@@ -2693,6 +2693,33 @@ test_uninstall_removes_the_service() {
   else fail "systemd service uninstall" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
 }
 
+test_uninstall_removes_a_socket_holder_after_the_services_on_it() {
+  local bootouts
+  new_case
+  write_stub build 'mkdir -p "$Z/bin" && printf "#!/bin/sh\n" >"$Z/bin/svc" && chmod +x "$Z/bin/svc"'
+  manifest "[$HOLDER_ENTRY, $SVC_ENTRY]"
+  run install
+  : >"$CASE/transcript"
+  run uninstall
+  bootouts="$(grep "launchctl bootout" "$CASE/transcript")"
+  if [ "$RC" -eq 0 ] && [ ! -e "$CASE/home/Library/LaunchAgents/com.example.hold.plist" ] \
+     && has "uninstall: removed $CASE/home/Library/LaunchAgents/com.example.hold.plist" \
+     && case "$(tail -1 <<<"$bootouts")" in *com.example.hold*) true ;; *) false ;; esac; then
+    pass "uninstall boots a socket holder out after the services that stand on it and removes its definition"
+  else fail "holder uninstall" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
+  : >"$CASE/transcript"
+  run uninstall
+  if [ "$RC" -eq 0 ] && ! has "com.example.hold"; then pass "uninstall says nothing of a socket holder that is not installed"
+  else fail "absent holder uninstall" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
+}
+
+test_uninstall_removes_a_built_app() {
+  new_case; manifest "[$APP_BUILD]"; mkdir -p "$Z/Helper.app/Contents"
+  run uninstall
+  if [ "$RC" -eq 0 ] && [ ! -e "$Z/Helper.app" ] && has "uninstall: removed $Z/Helper.app"; then pass "uninstall removes an app the install built"
+  else fail "app uninstall" "rc=$RC" "$OUT"; fi
+}
+
 # command_service_case: a service whose program is an installed command, with
 # one config file it copies into the cache and one environment variable.
 command_service_case() {
