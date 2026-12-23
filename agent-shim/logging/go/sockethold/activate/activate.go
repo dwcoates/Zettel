@@ -1,8 +1,9 @@
 // Package activate takes the sockets a service manager created for the
 // holder: launchd's Sockets entries on macOS (launch_activate_socket), systemd
-// socket units on Linux (LISTEN_FDS). The service manager owns each socket
-// for as long as the holder's service is loaded, so not even a crash of the
-// holder closes it.
+// socket units on Linux (LISTEN_FDS), whose TCP sockets the holder binds itself
+// and gives systemd to keep (Bind). The service manager owns each socket for as
+// long as the holder's service is loaded, so not even a crash of the holder
+// closes it.
 //
 // It is its own package because the macOS half needs cgo, which only the
 // holder program pays for.
@@ -22,6 +23,9 @@ type Socket struct {
 	Name string
 	// File is the socket's descriptor.
 	File *os.File
+	// Bound says the holder bound the socket itself just now (Bind); it is
+	// false for one the service manager handed over.
+	Bound bool
 }
 
 // listenFDsStart is the first descriptor systemd passes (SD_LISTEN_FDS_START).
@@ -29,7 +33,8 @@ const listenFDsStart = 3
 
 // fromSystemdEnv reads the sockets systemd passed this process: LISTEN_PID
 // names it, LISTEN_FDS counts the descriptors from 3, and LISTEN_FDNAMES
-// names them, colon-separated. Every name is required: the holder hands a
+// names them, colon-separated, those systemd kept for an earlier holder
+// (Bind) among them. Every name is required: the holder hands a
 // socket out by name.
 func fromSystemdEnv(getenv func(string) string, pid int, newFile func(fd uintptr, name string) *os.File) ([]Socket, error) {
 	if got := getenv("LISTEN_PID"); got != strconv.Itoa(pid) {

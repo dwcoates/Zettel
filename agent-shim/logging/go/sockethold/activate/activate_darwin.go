@@ -17,8 +17,12 @@ import (
 
 // Sockets answers the sockets launchd created under each of NAMES (the
 // holder plist's Sockets keys). launchd hands each name exactly one
-// descriptor for a listening socket.
-func Sockets(names []string) ([]Socket, error) {
+// descriptor for a listening socket, a TCP one included, so BINDS must be
+// empty.
+func Sockets(names []string, binds []Bind) ([]Socket, error) {
+	if len(binds) > 0 {
+		return nil, fmt.Errorf("activate: launchd creates every held socket; %q is not the holder's to bind", binds[0].Name)
+	}
 	sockets := make([]Socket, 0, len(names))
 	for _, name := range names {
 		cname := C.CString(name)

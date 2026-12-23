@@ -9,8 +9,10 @@
 // socket standing, and a connect made while no server accepts queues in the
 // kernel's backlog.
 //
-//	argv: --control NAME --hold NAME [--hold NAME]... [--log PATH]
-//	      NAME is a socket's key in the service definition.
+//	argv: --control NAME --hold NAME [--hold NAME]... [--bind NAME=HOST]... [--log PATH]
+//	      NAME is a socket's key in the service definition. --bind is Linux's:
+//	      the held socket NAME is a TCP one systemd cannot create, which the
+//	      holder binds on HOST once and systemd keeps (activate.Bind).
 package main
 
 import (
@@ -43,10 +45,25 @@ type names []string
 func (n *names) String() string     { return strings.Join(*n, ",") }
 func (n *names) Set(v string) error { *n = append(*n, v); return nil }
 
+// binds is a repeatable flag of sockets the holder binds itself.
+type binds []activate.Bind
+
+func (b *binds) String() string { return fmt.Sprint(*b) }
+func (b *binds) Set(v string) error {
+	bind, err := activate.ParseBind(v)
+	if err != nil {
+		return err
+	}
+	*b = append(*b, bind)
+	return nil
+}
+
 func main() {
+	var bind binds
 	var hold names
 	control := flag.String("control", "", "the control socket's key in the service definition")
 	flag.Var(&hold, "hold", "a held socket's key in the service definition (repeatable)")
+	flag.Var(&bind, "bind", "NAME=HOST of a held TCP socket systemd cannot create, bound here and kept by systemd (repeatable, Linux only)")
 	home, err := zettelhome.Resolve()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "sockethold: %v\n", err)
@@ -62,7 +79,8 @@ func main() {
 	defer func() { _ = closeLog() }()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	if err := run(ctx, *control, hold, activate.Sockets, log, os.Getenv); err != nil {
+	fromManager := func(names []string) ([]activate.Socket, error) { return activate.Sockets(names, bind) }
+	if err := run(ctx, *control, hold, fromManager, log, os.Getenv); err != nil {
 		os.Exit(1)
 	}
 }
@@ -84,6 +102,9 @@ func run(ctx context.Context, control string, hold []string, activateSockets fun
 	byName := map[string]*os.File{}
 	for _, s := range sockets {
 		byName[s.Name] = s.File
+		if s.Bound {
+			log.Info("sockethold.bind", "bound a held socket the service manager cannot create, and gave it to the service manager to keep", recordlog.Context{"socket": s.Name})
+		}
 	}
 	controlFile, ok := byName[control]
 	if !ok {

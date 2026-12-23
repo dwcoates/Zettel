@@ -40,7 +40,7 @@ Owner rulings of 2026-11-18. The deploy mediator builds this in its own session.
 ## The holder's definition never changes
 
 - A holder is its own requirement kind, `socket_holder`, rendered by its own template (never `rendered_service`, whose shared settings change for every service: the 2026-11-17 ProcessType change re-rendered every plist and restarted the store). Its rendering is pinned by a golden test, so it changes only on purpose.
-- On macOS the plist declares the sockets in `Sockets` (the control socket and each held one); launchd creates them at load and keeps them while the job is loaded, so not even a crash of the holder closes one. On Linux a `.socket` unit names each with `FileDescriptorName`, and the holder's service takes them through `LISTEN_FDS`.
+- On macOS the plist declares the sockets in `Sockets` (the control socket and each held one); launchd creates them at load and keeps them while the job is loaded, so not even a crash of the holder closes one. On Linux a `.socket` unit names each with `FileDescriptorName`, and the holder's service takes them through `LISTEN_FDS`. systemd refuses a `ListenStream` of port 0, so there the holder binds a TCP socket itself, once, and gives it to systemd to keep (`FDSTORE`), which hands it back across every crash and restart of the holder (2026-12-23).
 - The daemon's TCP port is chosen once, at the first install, and kept in the cache (`sockethold/daemon.port`), so every rendering names the same port.
 - A holder's binary rebuilt by a deploy is never restarted into: the running holder keeps serving, and the new binary runs from its next start. Its control protocol is therefore kept stable (sockethold's one-line request, one status byte).
 
