@@ -10,13 +10,13 @@
 ;;
 ;; THE ALGORITHM IS THE CONTRACT (endpoint_watch_daemon.proto): the lowercase
 ;; hex SHA-256 of the concatenated lines `<module>\t<sha256>\n', one per
-;; module config.el loads through `zettel-workspace--load-module', in that load
+;; module loader.el loads through `zettel-workspace--load-module', in that load
 ;; order, where <sha256> is the SHA-256 of `lisp/<module>.el''s bytes.  A
 ;; module whose file is absent contributes no line.  The daemon computes the
 ;; same answer from the checkout, and `proto/vocab/elisp-build.json' holds
 ;; both implementations to it.
 ;;
-;; config.el records the (MODULE . SHA256) list as it loads
+;; loader.el records the (MODULE . SHA256) list as it loads
 ;; (`zettel-workspace--elisp-module-builds'); this file turns such a list into the
 ;; build, answers the running Emacs's build, and carries out a pushed reload.
 ;;
@@ -45,7 +45,7 @@
 ;;; Code:
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
-;; file is expanded; config.el loads it first.
+;; file is expanded; loader.el loads it first.
 (require 'log-site)
 
 (require 'cl-lib)
@@ -94,7 +94,7 @@ contract says."
 
 (defun zettel-workspace-elisp-build ()
   "Return the elisp build this Emacs has loaded.
-Computed from `zettel-workspace--elisp-module-builds', which config.el records
+Computed from `zettel-workspace--elisp-module-builds', which loader.el records
 as
 it loads and a pushed reload recomputes.  An EMPTY record is a loud
 failure, never an empty build: WatchDaemon's elisp_build is REQUIRED, and a
@@ -102,18 +102,18 @@ daemon told nothing could not tell whether this Emacs runs its elisp."
   (unless zettel-workspace--elisp-module-builds
     (zettel-workspace--fatal zettel-workspace--elisp-build-log-scope
                        "elisp.elisp-build.no-modules-recorded reason={reason}"
-                       :reason "config.el recorded no loaded module, so this Emacs has no elisp build to report"))
+                       :reason "loader.el recorded no loaded module, so this Emacs has no elisp build to report"))
   (let ((build (zettel-workspace-elisp-build-of zettel-workspace--elisp-module-builds)))
     (zettel-workspace--log zettel-workspace--elisp-build-log-scope
                      "elisp.elisp-build.current modules={modules} build={build}"
                      :modules (length zettel-workspace--elisp-module-builds) :build build)
     build))
 
-;;;; ---- config.el's module list ----
+;;;; ---- loader.el's module list ----
 
 (defconst zettel-workspace--elisp-config-module-regexp
   "^(zettel-workspace--load-module \"\\([^\"]*\\)\")"
-  "A TOP-LEVEL `zettel-workspace--load-module' form in config.el, capturing its
+  "A TOP-LEVEL `zettel-workspace--load-module' form in loader.el, capturing its
 name.
 Anchored at the line start, so the macro's own definition and any commented
 or nested mention is not a module.  The daemon reads the same lines.")
@@ -440,7 +440,7 @@ of every source found, in order, and FAILURES a list of (MODULE . REASON)."
           ('refused-test
            ;; A test file is a batch-only harness; loading one into a live
            ;; Emacs once disarmed its external boundaries and redirected its
-           ;; state.  config.el never names one, so this is a broken loader.
+           ;; state.  loader.el never names one, so this is a broken loader.
            (push (cons module "a test file is never loaded into a running Emacs") failures)
            (zettel-workspace--error zettel-workspace--elisp-build-log-scope
                               "elisp.elisp-build.reload-test-module-refused module={module} file={file}"
@@ -547,7 +547,7 @@ at the debug rung."
 
 (defun zettel-workspace--elisp-reload-run (root build)
   "Hot-load the module set from ROOT, which the daemon built as BUILD.
-Reads config.el's `zettel-workspace--load-module' order, loads every source in
+Reads loader.el's `zettel-workspace--load-module' order, loads every source in
 it, then runs the heartbeat assertion.  When every module loaded, the
 functions the new sources no longer define are retired
 \=(`zettel-workspace--elisp-retire-undefined'); a failed module skips that, at
@@ -558,7 +558,7 @@ between the deploy and the load, and is an ERROR.  Returns non-nil when
 every module loaded and the loaded build is BUILD, nil otherwise; every
 failure is already recorded at ERROR.
 
-Only reading config.el runs here before the loads; everything after the
+Only reading loader.el runs here before the loads; everything after the
 last load is `zettel-workspace--elisp-reload-finish', called by name, so it is
 the code of the build just loaded."
   (let ((config (zettel-workspace--elisp-loader-file root))
@@ -605,7 +605,7 @@ always the build before this one.  Its keys:
   :root               the module root the modules were loaded from;
   :build              the build the daemon pushed;
   :outcomes           `zettel-workspace--elisp-load-files''s answer for the
-                      reload's plan, one per module config.el names;
+                      reload's plan, one per module loader.el names;
   :defaults-snapshot  `zettel-workspace--elisp-defaults-snapshot' from before
                       the first load;
   :started            `zettel-workspace--now' just before the first load;

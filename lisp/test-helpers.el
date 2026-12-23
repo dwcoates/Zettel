@@ -68,7 +68,7 @@ load (BATCH-P nil) is already inert and is never refused."
 
 ;;;; ---- Stub layer ----
 ;; Provide no-op stubs for Doom/vterm/evil/persp APIs so we can load
-;; config.el in a vanilla Emacs -Q environment.
+;; loader.el in a vanilla Emacs -Q environment.
 
 ;; Doom macros
 (unless (fboundp 'after!)
@@ -460,9 +460,9 @@ file the run made unremovable, which the person reading the run must see."
   (advice-add 'run-with-timer :override #'zettel-workspace-test--inert-timer)
   (advice-add 'run-with-idle-timer :override #'zettel-workspace-test--inert-timer)
 
-  ;; Load the module.  config.el stays at the module ROOT (Doom resolves it
-  ;; there); this harness lives in `lisp/', hence the `..'.
-  (load (expand-file-name "../config.el" (file-name-directory
+  ;; Load every module.  loader.el itself, never zettel.el, which loads
+  ;; nothing in the plain Emacs a suite may run in.
+  (load (expand-file-name "loader.el" (file-name-directory
                                            (or load-file-name buffer-file-name)))
         nil t)
 
@@ -701,7 +701,7 @@ talks HTTP (the \"daemon never became ready\" incident)."
 session, so ANY later re-load of a production file silently DISARMS the
 guards for every wrapper that file `defun's: the re-`defun' overwrites
 the guard with the real implementation, and the install will not fire
-again.  A test file that re-loads a production file (e.g. `config.el',
+again.  A test file that re-loads a production file (e.g. `loader.el',
 to exercise a load-time code path) MUST call this afterwards — otherwise
 every test loaded after it in the aggregate run executes UNGUARDED and
 can silently reach the real `git' / `gh' / daemon.
@@ -758,7 +758,7 @@ shell out to the real binary."
 ;; side effect this file has when leaked into a live session.
 ;;
 ;; RE-ARM on every load, not just the first.  Every test file `load's this
-;; file, and this file's body re-`load's `config.el' (and with it every
+;; file, and this file's body re-`load's `loader.el' (and with it every
 ;; production module) — which re-`defun's the external-boundary wrappers and
 ;; overwrites the guards.  Since the install is once-per-session, the first
 ;; test file used to be the ONLY guarded one: from the second file onward the

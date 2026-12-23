@@ -9,7 +9,7 @@
 //     `assets/index-<hash>.js` as index.html names it. A webview reports the
 //     same value from its own entry tag.
 //   - Elisp is the module-set hash WatchDaemonEmacs.elisp_build states: the
-//     SHA-256 of `<module>\t<sha256 of lisp/<module>.el>\n` lines in config.el's
+//     SHA-256 of `<module>\t<sha256 of lisp/<module>.el>\n` lines in lisp/loader.el's
 //     load order. proto/vocab/elisp-build.json holds Emacs and this package to
 //     one answer.
 //
@@ -58,16 +58,16 @@ func Webapp(dist string) (string, error) {
 	return string(match[1]), nil
 }
 
-// loadModule is config.el's loader form, anchored at the start of a line
+// loadModule is lisp/loader.el's module form, anchored at the start of a line
 // exactly as the loader's own top-level calls are written.
 var loadModule = regexp.MustCompile(`^\(zettel-workspace--load-module "([^"]+)"\)`)
 
-// ElispModules answers the module names config.el loads, in load order.
+// ElispModules answers the module names lisp/loader.el loads, in load order.
 func ElispModules(moduleRoot string) ([]string, error) {
-	config := filepath.Join(moduleRoot, "config.el")
-	raw, err := os.ReadFile(config)
+	loader := filepath.Join(moduleRoot, "lisp", "loader.el")
+	raw, err := os.ReadFile(loader)
 	if err != nil {
-		return nil, fmt.Errorf("buildid: read the elisp loader %s: %w", config, err)
+		return nil, fmt.Errorf("buildid: read the elisp loader %s: %w", loader, err)
 	}
 	var modules []string
 	scanner := bufio.NewScanner(bytes.NewReader(raw))
@@ -77,10 +77,10 @@ func ElispModules(moduleRoot string) ([]string, error) {
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("buildid: scan %s: %w", config, err)
+		return nil, fmt.Errorf("buildid: scan %s: %w", loader, err)
 	}
 	if len(modules) == 0 {
-		return nil, fmt.Errorf("buildid: %s loads no module through zettel-workspace--load-module", config)
+		return nil, fmt.Errorf("buildid: %s loads no module through zettel-workspace--load-module", loader)
 	}
 	return modules, nil
 }
@@ -101,7 +101,7 @@ func ElispOf(modules []Module) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Elisp answers the checkout's elisp build: every module config.el loads,
+// Elisp answers the checkout's elisp build: every module lisp/loader.el loads,
 // hashed from lisp/<module>.el, in load order. A module the loader names whose
 // file is absent contributes nothing — exactly as it contributes nothing to
 // what Emacs loads.

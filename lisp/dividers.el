@@ -18,7 +18,7 @@
 ;; dragged where it was.
 ;;
 ;; THE FRAME'S OWN COLORS ARE KEPT IN THE MARK.  A face set with no frame
-;; (config.el's `vertical-border') has no spec to recalculate back to, so
+;; (loader.el's `vertical-border') has no spec to recalculate back to, so
 ;; the frame parameter marking a frame hidden holds each face's foreground
 ;; from before, and the restore puts exactly those back.  A theme loaded
 ;; while a frame is hidden rewrites the faces it defines on that frame:
@@ -49,7 +49,7 @@
 ;;; Code:
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
-;; file is expanded; config.el loads it first.
+;; file is expanded; loader.el loads it first.
 (require 'log-site)
 
 (require 'seq)

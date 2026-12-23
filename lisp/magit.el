@@ -9,7 +9,7 @@
 ;;; Code:
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
-;; file is expanded; config.el loads it first.
+;; file is expanded; loader.el loads it first.
 (require 'log-site)
 
 ;; magit is an external package and is not installable under `emacs -Q', so
@@ -43,7 +43,7 @@
 (defvar magit-section-initial-visibility-alist)
 
 ;; Cross-file forward declarations.  These sources load in the dependency
-;; order config.el establishes and resolve each other's calls at call time,
+;; order loader.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
 (declare-function zettel-workspace--close-buffer-window "panels")
 (declare-function zettel-workspace--gh-string-quiet "core")

@@ -37,7 +37,7 @@
 ;;; Code:
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
-;; file is expanded; config.el loads it first.
+;; file is expanded; loader.el loads it first.
 (require 'log-site)
 
 ;; `magit-section' objects are EIEIO instances; `eieio-oref' reads their
@@ -72,9 +72,9 @@
                   (id reason))
 (declare-function zettel-workspace--async-git "zettel-workspace-worktree" (label root args callback))
 (declare-function zettel-workspace--async-command "zettel-workspace-core" (label dir command callback &optional input))
-;; `zettel-workspace--config-file' is defined by config.el at the module root,
+;; `zettel-workspace--checkout-root' is defined by loader.el,
 ;; which is the loader rather than a lisp/ source.
-(defvar zettel-workspace--config-file)
+(defvar zettel-workspace--checkout-root)
 (declare-function zettel-workspace--send "zettel-workspace-input" (origin &optional prompt ws force))
 (declare-function zettel-workspace--read-input-buffer "zettel-workspace-input" (ws))
 (declare-function zettel-workspace-popup-open "zettel-workspace-popup" (path &optional line))
@@ -540,7 +540,7 @@ echo area shows either way.  A script killed before it printed has none."
 (defun zettel-workspace-push-release ()
   "Push master to origin as a release, with `bin/push-release.sh'."
   (interactive)
-  (let* ((dir (file-name-directory zettel-workspace--config-file))
+  (let* ((dir zettel-workspace--checkout-root)
          (script (expand-file-name "bin/push-release.sh" dir)))
     (zettel-workspace--info zettel-workspace--push-release-log-scope
                       "elisp.commands.push-release-start script={script}" :script script)

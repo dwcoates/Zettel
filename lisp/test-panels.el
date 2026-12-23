@@ -106,7 +106,7 @@ name."
   "extract-panel-id returns nil for non-agent buffer names."
   (should-not (zettel-workspace--extract-panel-id "*scratch*"))
   (should-not (zettel-workspace--extract-panel-id "*Messages*"))
-  (should-not (zettel-workspace--extract-panel-id "config.el")))
+  (should-not (zettel-workspace--extract-panel-id "loader.el")))
 
 (ert-deftest zettel-workspace-test-panels-extract-id-from-titled-input ()
   "The identity segment ends at the space that introduces the display title."

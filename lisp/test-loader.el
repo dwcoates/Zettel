@@ -1,11 +1,11 @@
-;;; test-config.el --- Tests for Zettel config.el -*- lexical-binding: t; -*-
+;;; test-loader.el --- Tests for Zettel loader.el -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; Tests for the pre-`core.el' surface defined in `config.el': the
+;; Tests for the pre-`core.el' surface defined in `loader.el': the
 ;; loaded-version SHA and the early-boundary wrapper
 ;; `zettel-workspace--early-git-string' it reads through.  That code runs at the
-;; top of config.el (before any module file is `require'd) and must
+;; top of loader.el (before any module file is `require'd) and must
 ;; therefore not depend on any other Zettel module having loaded.
 ;;
 ;; The orphan-cherry-pick recovery that used to live here is GONE with the
@@ -17,19 +17,19 @@
 (require 'ert)
 (require 'cl-lib)
 
-;; Load shared stubs first so `config.el' can be loaded in -Q.
+;; Load shared stubs first so `loader.el' can be loaded in -Q.
 (let ((dir (file-name-directory (or load-file-name buffer-file-name))))
   (load (expand-file-name "test-helpers.el" dir) nil t))
 
 (defvar zettel-workspace-config-test--harness-load-errors nil
-  "`zettel-workspace--load-errors' as the harness='s REAL load of config.el left
+  "`zettel-workspace--load-errors' as the harness='s REAL load of loader.el left
 it.
-test-helpers.el, loaded just above, loads config.el and with it every
-module config.el names, for real.  Captured here, before this file='s own
-stubbed reload of config.el (below) resets the accumulator.")
+test-helpers.el, loaded just above, loads loader.el and with it every
+module loader.el names, for real.  Captured here, before this file='s own
+stubbed reload of loader.el (below) resets the accumulator.")
 (setq zettel-workspace-config-test--harness-load-errors zettel-workspace--load-errors)
 
-;; `config.el' calls `zettel-workspace--load-module' for every sub-file; stub it
+;; `loader.el' calls `zettel-workspace--load-module' for every sub-file; stub it
 ;; to a no-op so we get the early defuns without re-loading the full module.
 ;;
 ;; This was previously spelled `(unless (fboundp 'load!) (defmacro load! ...))',
@@ -40,9 +40,9 @@ stubbed reload of config.el (below) resets the accumulator.")
 ;; therefore for every test file the aggregate loads after this one.  That is
 ;; how `zettel-workspace-test-daemon-stop-deletes-and-clears' came to HTTP-GET the
 ;; developer's real `zettel'.  The guards are re-armed below regardless,
-;; since `config.el' itself defines the `--early-git-string' wrapper.
+;; since `loader.el' itself defines the `--early-git-string' wrapper.
 ;;
-;; The elisp build record is BOUND around the load: config.el resets it (as
+;; The elisp build record is BOUND around the load: loader.el resets it (as
 ;; it must on every real load) and re-records whatever this load reaches, so
 ;; the binding keeps the harness's record exactly what the harness itself
 ;; loaded, whatever this reload does or does not get to.
@@ -50,12 +50,42 @@ stubbed reload of config.el (below) resets the accumulator.")
           ((symbol-function 'zettel-workspace--load-module) (lambda (&rest _args) nil)))
   (let ((dir (file-name-directory (or load-file-name buffer-file-name)))
         (zettel-workspace--elisp-module-builds zettel-workspace--elisp-module-builds))
-    ;; config.el stays at the module root; this suite lives in `lisp/'.
-    (load (expand-file-name "../config.el" dir) nil t)))
+    (load (expand-file-name "loader.el" dir) nil t)))
 
 ;; Re-arm the boundary guards over the wrappers this load re-`defun'-ed.
 (when noninteractive
   (zettel-workspace-test--reinstall-external-guards))
+
+;;;; ---- Tests: the `zettel' feature ----
+
+(defun zettel-workspace-config-test--load-feature (has)
+  "Load zettel.el in an Emacs whose features are HAS.
+Return the files it loads and the warnings it shows, as (LOADED . WARNINGS)."
+  (let ((file (expand-file-name "zettel.el" zettel-workspace-test--module-dir))
+        (load-file (symbol-function 'load))
+        (loaded nil) (warnings nil) (supported (bound-and-true-p zettel-supported-p)))
+    (unwind-protect
+        ;; Emacs keeps `features' lexical under `let', so its value cell is set.
+        (cl-letf (((symbol-value 'features) has)
+                  ((symbol-function 'load)
+                   (lambda (name &rest _) (push (file-name-nondirectory name) loaded)))
+                  ((symbol-function 'display-warning)
+                   (lambda (_type message &rest _) (push message warnings))))
+          (funcall load-file file nil t t))
+      (setq zettel-supported-p supported))
+    (cons loaded warnings)))
+
+(ert-deftest zettel-workspace-config-test-feature/loads-only-in-zettels-build ()
+  "`(require \='zettel)' loads the modules in Zettel's build, and elsewhere warns alone."
+  (pcase-dolist (`(,name ,has ,loaded ,warned)
+                 '(("Zettel's build" (xwidget-zettel-pages) ("loader.el") nil)
+                   ("another Emacs" (xwidget-internal) nil t)))
+    (ert-info (name)
+      ;; Act
+      (let ((result (zettel-workspace-config-test--load-feature has)))
+        ;; Assert
+        (should (equal (car result) loaded))
+        (should (eq (and (cdr result) t) warned))))))
 
 ;;;; ---- Tests: loaded-version SHA ----
 
@@ -66,7 +96,7 @@ the refresh `setq' is gated behind `noninteractive')."
 
 (ert-deftest zettel-workspace-config-test-compute-version/returns-trimmed-sha ()
   "`--compute-version' returns the SHA produced by the early-git wrapper."
-  (let ((zettel-workspace--config-file "/tmp/doom/config.el"))
+  (let ((zettel-workspace--config-file "/tmp/doom/loader.el"))
     (cl-letf (((symbol-function 'zettel-workspace--early-git-string)
                (lambda (&rest _args) "deadbeefcafef00d")))
       (should (equal (zettel-workspace--compute-version) "deadbeefcafef00d")))))
@@ -74,7 +104,7 @@ the refresh `setq' is gated behind `noninteractive')."
 (ert-deftest zettel-workspace-config-test-compute-version/passes-config-dir-to-git ()
   "`--compute-version' runs `rev-parse HEAD' in the config file's directory
 so a linked worktree reports its own SHA."
-  (let ((zettel-workspace--config-file "/tmp/doom/config.el")
+  (let ((zettel-workspace--config-file "/tmp/doom/loader.el")
         (captured nil))
     (cl-letf (((symbol-function 'zettel-workspace--early-git-string)
                (lambda (&rest args) (setq captured args) "abc123")))
@@ -85,7 +115,7 @@ so a linked worktree reports its own SHA."
 
 (ert-deftest zettel-workspace-config-test-compute-version/empty-sha-is-nil ()
   "An empty string from git (not a repo, etc.) maps to nil, not \"\"."
-  (let ((zettel-workspace--config-file "/tmp/doom/config.el"))
+  (let ((zettel-workspace--config-file "/tmp/doom/loader.el"))
     (cl-letf (((symbol-function 'zettel-workspace--early-git-string)
                (lambda (&rest _args) "")))
       (should (null (zettel-workspace--compute-version))))))
@@ -164,13 +194,13 @@ SHA is nil."
 
 ;;;; ---- Tests: bootstrap-phase emission ----
 ;;
-;; config.el runs before core.el defines the log-severity ladder, and is also
+;; loader.el runs before core.el defines the log-severity ladder, and is also
 ;; the code that reports core.el failing to load.  `--boot-info' / `--boot-warn'
 ;; must therefore hold the quiet/loud bifurcation on BOTH sides of that
 ;; boundary: delegating to the ladder once it exists, and degrading to a
 ;; correctly-pitched bare `message' when it does not.
 ;;
-;; Note this file loads config.el with `load!' stubbed out, so core.el is
+;; Note this file loads loader.el with `load!' stubbed out, so core.el is
 ;; genuinely absent here — the fallback branch is the default state, and the
 ;; delegating branch is the one that must be simulated.
 
@@ -252,7 +282,7 @@ delegated boot-warning is recorded but must NOT reach the echo area / modeline."
       (should (equal delegated '(:test-central-scope "bad thing"))))))
 
 (ert-deftest zettel-workspace-config-test-boundary-guards-survive-the-config-reload ()
-  "This file's `config.el' load leaves the external-boundary guards armed.
+  "This file's `loader.el' load leaves the external-boundary guards armed.
 Regression guard: the load used to re-`defun' the production wrappers and
 disarm every guard for the rest of the batch session, so tests in files
 loaded after this one silently reached the real `git' / `gh' / daemon."
@@ -334,7 +364,7 @@ loads."
       (zettel-workspace-config-test--write-bytes file ";;; probe.el\n")
       (let ((zettel-workspace--elisp-module-builds nil)
             (zettel-workspace--load-errors nil)
-            (load-file-name (expand-file-name "config.el" root)))
+            (load-file-name (expand-file-name "lisp/loader.el" root)))
         ;; Act
         (cl-letf (((symbol-function 'zettel-workspace--boot-emit) #'ignore))
           (eval '(zettel-workspace--load-module "probe") t))
@@ -358,7 +388,7 @@ load's expansions (the ert log-site scan, 2026-12-05)."
     (let ((zettel-workspace-config-test--probe-loaded nil)
           (zettel-workspace--elisp-module-builds nil)
           (zettel-workspace--load-errors nil)
-          (load-file-name (expand-file-name "config.el" root)))
+          (load-file-name (expand-file-name "lisp/loader.el" root)))
       ;; Act
       (cl-letf (((symbol-function 'zettel-workspace--boot-emit) #'ignore))
         (eval '(zettel-workspace--load-module "probe") t))
@@ -374,7 +404,7 @@ load's expansions (the ert log-site scan, 2026-12-05)."
                                          "(error \"probe boom\")\n")
     (let ((zettel-workspace--elisp-module-builds nil)
           (zettel-workspace--load-errors nil)
-          (load-file-name (expand-file-name "config.el" root))
+          (load-file-name (expand-file-name "lisp/loader.el" root))
           (infos nil)
           (warns nil))
       ;; Act
@@ -398,7 +428,7 @@ module); stubbed so here, the failing module is still recorded."
                                          "(error \"probe boom\")\n")
     (let ((zettel-workspace--elisp-module-builds nil)
           (zettel-workspace--load-errors nil)
-          (load-file-name (expand-file-name "config.el" root)))
+          (load-file-name (expand-file-name "lisp/loader.el" root)))
       ;; Act
       (cl-letf (((symbol-function 'doom-load) #'ignore)
                 ((symbol-function 'zettel-workspace--boot-emit) #'ignore))
@@ -409,7 +439,7 @@ module); stubbed so here, the failing module is still recorded."
 ;;;; ---- Every module loads ----
 
 (ert-deftest zettel-workspace-config-test-every-module-loads-in-batch ()
-  "The harness\='s real load of every module config.el names failed none.
+  "The harness\='s real load of every module loader.el names failed none.
 A module whose load fails is reported only at boot, so without this a
 broken module surfaced only as whatever downstream symptom it caused
 \(2026-11-02: a bytecode `module-not-loaded' record)."
@@ -783,6 +813,6 @@ A batch run must never write a workspace's history as it exits."
       (should (string-match-p "xwidget-zettel-pages" (cdar issues)))
       (should (string-match-p "requirements.json" (cdar issues))))))
 
-(provide 'test-config)
+(provide 'test-loader)
 
-;;; test-config.el ends here
+;;; test-loader.el ends here

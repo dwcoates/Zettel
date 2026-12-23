@@ -214,7 +214,7 @@ func TestEveryDaemonLaysItsOwnCheckout(t *testing.T) {
 		present bool
 	}{
 		{name: "the fake repository's common dir", rel: ".git", present: true},
-		{name: "the elisp loader", rel: "config.el", present: true},
+		{name: "the elisp loader", rel: "lisp/loader.el", present: true},
 		{name: "the requirements manifest", rel: "requirements.json", present: true},
 		{name: "the render vocabulary link", rel: "proto", present: true},
 		{name: "no deploy stamp", rel: filepath.Join("daemon", "bin", ".built-sha"), present: false},

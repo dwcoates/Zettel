@@ -85,8 +85,8 @@ source; so is every other binding form, wherever it nests."
       found)))
 
 (defun zettel-workspace-test-input-help--module-sources ()
-  "Return every non-test elisp source of the module, config.el included."
-  (cons (expand-file-name "config.el" zettel-workspace-test--module-root)
+  "Return every non-test elisp source of the module, loader.el included."
+  (cons (expand-file-name "loader.el" zettel-workspace-test--module-root)
         (seq-remove (lambda (file) (string-prefix-p "test-" (file-name-nondirectory file)))
                     (directory-files zettel-workspace-test--module-dir t "\\.el\\'"))))
 

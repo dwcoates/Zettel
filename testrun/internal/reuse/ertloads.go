@@ -10,7 +10,7 @@ import (
 )
 
 // ERT LOADS. Every ERT file loads the test helpers first, and the helpers
-// load the module's config.el, which loads every lisp module it names; a
+// load the module's loader.el, which loads every lisp module it names; a
 // file may load a sibling beside them. The scan reads those names; the
 // file's profile refuses whatever else it reads, so a miss fails loudly.
 
@@ -18,7 +18,7 @@ import (
 // (testrun/ert/driver.el).
 const ertHelpers = "test-helpers.el"
 
-// loadModulePattern finds config.el's `(zettel-workspace--load-module "NAME")`.
+// loadModulePattern finds loader.el's `(zettel-workspace--load-module "NAME")`.
 var loadModulePattern = regexp.MustCompile(`\(zettel-workspace--load-module\s+"([^"]+)"\)`)
 
 // elFileLiteral finds a quoted lisp file name.
@@ -26,18 +26,18 @@ var elFileLiteral = regexp.MustCompile(`"([A-Za-z0-9_.-]+\.el)"`)
 
 // ERTModuleSources is what every ERT file of the suite in lispRel
 // (repository-relative) loads before its own: the helpers, the module's
-// config.el beside lispRel, and every module config.el loads, sorted.
+// loader.el in lispRel, and every module it loads, sorted.
 func ERTModuleSources(repo, lispRel string) ([]string, error) {
-	config := path.Join(path.Dir(lispRel), "config.el")
-	src, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(config)))
+	loader := path.Join(lispRel, "loader.el")
+	src, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(loader)))
 	if err != nil {
-		return nil, fmt.Errorf("reuse: read %s: %w", config, err)
+		return nil, fmt.Errorf("reuse: read %s: %w", loader, err)
 	}
-	out := []string{config}
+	out := []string{loader}
 	for _, m := range loadModulePattern.FindAllSubmatch(src, -1) {
 		f := path.Join(lispRel, string(m[1])+".el")
 		if _, err := os.Stat(filepath.Join(repo, filepath.FromSlash(f))); err != nil {
-			return nil, fmt.Errorf("reuse: %s loads the module %s: %w", config, m[1], err)
+			return nil, fmt.Errorf("reuse: %s loads the module %s: %w", loader, m[1], err)
 		}
 		out = append(out, f)
 	}

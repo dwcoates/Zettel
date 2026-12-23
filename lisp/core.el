@@ -3,7 +3,7 @@
 ;;; Code:
 
 ;; Cross-file forward declarations.  These sources load in the dependency
-;; order config.el establishes and resolve each other's calls at call time,
+;; order loader.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
 (declare-function zettel-workspace--kill-buffer-safely "worktree")
 (declare-function zettel-workspace--ws-add-buffer "workspace")
@@ -13,7 +13,7 @@
 (declare-function zettel-workspace--ws-resolve-persp "workspace")
 
 ;; Every log call in this file is a log-site macro (log-site.el), so the
-;; macros must exist when this file is expanded: config.el loads log-site.el
+;; macros must exist when this file is expanded: loader.el loads log-site.el
 ;; before this file, and a standalone compile requires it here.
 (require 'log-site)
 (require 'home)
@@ -4692,7 +4692,7 @@ it exists to check for.")
 (defcustom zettel-workspace-heartbeat-assert-defer-delay 1.0
   "Idle seconds to wait before re-checking the timer contract on a cold load.
 Only used when core.el is loaded before its timer owners, which is the
-normal cold-boot order: config.el loads core.el first, then status.el
+normal cold-boot order: loader.el loads core.el first, then status.el
 and autosave.el."
   :type 'number
   :group 'zettel-workspace)
@@ -4792,7 +4792,7 @@ is the whole point:
   the bare core.el load repairs the heartbeat its own `--cancel-all-timers'
   just cleared.
 - Some arm function is undefined, which is what a COLD load looks like:
-  config.el loads core.el first and the owners afterwards.  Asserting now
+  loader.el loads core.el first and the owners afterwards.  Asserting now
   would report four bogus strands, so the check is deferred onto an idle
   timer that fires once the load has settled.  Under `noninteractive' the
   idle timer never fires, which is correct — a batch run has no heartbeat

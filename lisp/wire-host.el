@@ -20,7 +20,7 @@
 ;;; Code:
 
 ;; Cross-file forward declarations.  These sources load in the dependency
-;; order config.el establishes and resolve each other's calls at call time,
+;; order loader.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
 (declare-function zettel-workspace-wire--check-keys "wire-common")
 (declare-function zettel-workspace-wire-decode-daemon-new-thread-requested "wire-chat" (value))
@@ -88,7 +88,7 @@
 (declare-function zettel-workspace-wire-decode-workspace-ref "wire-common")
 (declare-function zettel-workspace-wire-encode-workspace-ref "wire-common")
 
-;; wire-common.el is loaded immediately before this file by config.el's
+;; wire-common.el is loaded immediately before this file by loader.el's
 ;; module list; that ordering is the dependency, as it is everywhere else in
 ;; this module (no file here `require's a sibling).
 

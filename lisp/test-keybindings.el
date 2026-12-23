@@ -669,7 +669,7 @@ A map built inside its `defvar' kept the first load's chords forever, so
   "Reloading inside a worktree picks up THAT worktree's checkout."
   (zettel-workspace-test--with-clean-state
     (let* ((root (make-temp-file "zettel-workspace-reload" t))
-           (config (expand-file-name "config.el" root)))
+           (config (expand-file-name "lisp/loader.el" root)))
       (unwind-protect
           (progn
             (make-directory (file-name-directory config) t)
@@ -682,10 +682,10 @@ A map built inside its `defvar' kept the first load's chords forever, so
 (ert-deftest zettel-workspace-test-keybindings-reload-falls-back-to-the-load-path ()
   "A project that does not vendor the module reloads the original copy."
   (zettel-workspace-test--with-clean-state
-    (let ((zettel-workspace--config-file "/tmp/original/config.el"))
+    (let ((zettel-workspace--config-file "/tmp/original/loader.el"))
       (cl-letf (((symbol-function 'zettel-workspace--ws-current-name) (lambda () "ws1")))
         (zettel-workspace--ws-put "ws1" :project-dir "/tmp/no-module-here")
-        (should (equal (zettel-workspace--reload-config-file) "/tmp/original/config.el"))))))
+        (should (equal (zettel-workspace--reload-config-file) "/tmp/original/loader.el"))))))
 
 (ert-deftest zettel-workspace-test-keybindings-revert-and-eval-reverts-then-evals ()
   "The fast config reload reverts from disk BEFORE evaluating."

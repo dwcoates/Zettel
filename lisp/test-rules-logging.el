@@ -544,13 +544,13 @@ Each result is `(RELATIVE-FILE OWNER FORM)'."
     (zettel-workspace--boot-info . 0) (zettel-workspace--boot-warn . 0)
     (zettel-workspace-open-tabs--say . 0))
   "Every log macro, with how many arguments precede its template.
-`zettel-workspace--boot-info', `zettel-workspace--boot-warn' (config.el) and
+`zettel-workspace--boot-info', `zettel-workspace--boot-warn' (loader.el) and
 `zettel-workspace-open-tabs--say' (open-tabs.el) are log macros of their own
 files, passing their template on to a rung.")
 
 (defun zettel-workspace-test-log-site--source-files ()
-  "Every Elisp source of the module: `lisp/*.el' and config.el."
-  (cons (expand-file-name "config.el" zettel-workspace-test--module-root)
+  "Every Elisp source of the module: `lisp/*.el' and loader.el."
+  (cons (expand-file-name "loader.el" zettel-workspace-test--module-root)
         (directory-files zettel-workspace-test--module-dir t "\\.el\\'")))
 
 (defun zettel-workspace-test-log-site--scan-form (form file enclosing quasi visit)
@@ -647,7 +647,7 @@ CALL).  Quoted data holds no calls and is not walked."
     ;; Act
     (dolist (site (plist-get (zettel-workspace-test-log-site--scan) :sites))
       (unless (or (string-prefix-p "test-" (nth 3 site))
-                  (equal (nth 3 site) "config.el")
+                  (equal (nth 3 site) "loader.el")
                   (gethash (car site) zettel-workspace-log-site--expanded))
         (push (format "%s: %s %S" (nth 3 site) (nth 1 site) (nth 2 site)) missing)))
     ;; Assert

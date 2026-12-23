@@ -43,7 +43,7 @@
   (load (expand-file-name "test-slack-channel-completion.el" dir) nil t)
   (load (expand-file-name "test-workspace-completion.el" dir) nil t)
   (load (expand-file-name "test-commands.el" dir) nil t)
-  (load (expand-file-name "test-config.el" dir) nil t)
+  (load (expand-file-name "test-loader.el" dir) nil t)
   (load (expand-file-name "test-connect.el" dir) nil t)
   (load (expand-file-name "test-conversations.el" dir) nil t)
   (load (expand-file-name "test-core.el" dir) nil t)

@@ -50,7 +50,7 @@
 ;;; Code:
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
-;; file is expanded; config.el loads it first.
+;; file is expanded; loader.el loads it first.
 (require 'log-site)
 
 (require 'cl-lib)
@@ -1995,7 +1995,7 @@ pending ref is cleared before the landing runs or is withdrawn."
                          :id id :dir (plist-get ref :dir))))))
 
 ;; `zettel-workspace-roster-update-functions' is roster.el's, and roster.el loads
-;; AFTER this file (config.el); `add-hook' binds the symbol itself, and a
+;; AFTER this file (loader.el); `add-hook' binds the symbol itself, and a
 ;; later `defvar' leaves an already-bound variable alone, so the
 ;; registration holds either way.
 (defvar zettel-workspace-roster-update-functions)

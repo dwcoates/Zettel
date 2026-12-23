@@ -38,20 +38,20 @@ func readVector(t *testing.T) vector {
 	return v
 }
 
-// writeModuleRoot lays a checkout out on disk: config.el naming the modules
+// writeModuleRoot lays a checkout out on disk: loader.el naming the modules
 // in order, and lisp/<module>.el for each module with content.
 func writeModuleRoot(t *testing.T, names []string, contents map[string]string) string {
 	t.Helper()
 	root := t.TempDir()
 	var config strings.Builder
-	config.WriteString(";;; config.el\n")
+	config.WriteString(";;; loader.el\n")
 	for _, name := range names {
 		config.WriteString(`(zettel-workspace--load-module "` + name + `")` + "\n")
 	}
-	if err := os.WriteFile(filepath.Join(root, "config.el"), []byte(config.String()), 0o644); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "lisp"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(root, "lisp"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "lisp", "loader.el"), []byte(config.String()), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for name, content := range contents {
@@ -117,7 +117,7 @@ func TestElispModules(t *testing.T) {
 		},
 		{
 			name:    "a loader naming nothing is refused",
-			config:  ";;; config.el\n",
+			config:  ";;; loader.el\n",
 			wantErr: "loads no module",
 		},
 	}
@@ -125,7 +125,10 @@ func TestElispModules(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			root := t.TempDir()
-			if err := os.WriteFile(filepath.Join(root, "config.el"), []byte(tc.config), 0o644); err != nil {
+			if err := os.MkdirAll(filepath.Join(root, "lisp"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "lisp", "loader.el"), []byte(tc.config), 0o644); err != nil {
 				t.Fatal(err)
 			}
 
@@ -157,8 +160,8 @@ func TestElispRefusesAMissingLoader(t *testing.T) {
 	_, err := Elisp(root)
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), "config.el") {
-		t.Fatalf("Elisp error = %v, want one naming config.el", err)
+	if err == nil || !strings.Contains(err.Error(), "loader.el") {
+		t.Fatalf("Elisp error = %v, want one naming loader.el", err)
 	}
 }
 

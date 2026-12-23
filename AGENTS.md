@@ -4334,7 +4334,7 @@ and its commit (or the open item). Test-performance lessons also go into the
 1. Pick the right file in `lisp/` (`core.el`, `panels.el`, `status.el`,
    `worktree.el`, `input.el`, `keybindings.el`, `magit.el`, and so on) or create
    one there.
-2. Register a new file in `config.el` with `(zettel-workspace--load-module
+2. Register a new file in `lisp/loader.el` with `(zettel-workspace--load-module
    "NAME")`, which loads it as `lisp/NAME`.
 3. A feature bridging Zettel with another package gets an integration file of
    its own, such as `magit.el`.

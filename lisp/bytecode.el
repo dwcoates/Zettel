@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; EVERY MODULE IS LOADED FROM ITS SOURCE (config.el's `zettel-workspace--load-module'
+;; EVERY MODULE IS LOADED FROM ITS SOURCE (loader.el's `zettel-workspace--load-module'
 ;; and the deploy's reload, elisp-build.el), so every function starts out
 ;; INTERPRETED.  Interpreted lexical code conses its environment for every
 ;; `let' it enters: decoding one roster push took 27.6ms and 554K conses
@@ -39,7 +39,7 @@
 ;;; Code:
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
-;; file is expanded; config.el loads it first.
+;; file is expanded; loader.el loads it first.
 (require 'log-site)
 
 (require 'cl-lib)

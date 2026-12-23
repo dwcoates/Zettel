@@ -80,11 +80,11 @@
 ;;; Code:
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
-;; file is expanded; config.el loads it first.
+;; file is expanded; loader.el loads it first.
 (require 'log-site)
 
 ;; Cross-file forward declarations.  These sources load in the dependency
-;; order config.el establishes and resolve each other's calls at call time,
+;; order loader.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
 (declare-function zettel-workspace--global-state-file "core")
 (declare-function zettel-workspace--log-rfc3339-timestamp "core")
@@ -487,7 +487,7 @@ Returns nil when no replay is in flight."
     replay-id))
 
 ;; Startup enablement.  Gated on interactive use: the batch ERT suite
-;; loads config.el, and a stray env var must not install a
+;; loads loader.el, and a stray env var must not install a
 ;; `pre-command-hook' under the test harness.  Tests call
 ;; `zettel-workspace--interaction-record-enable-from-env' directly instead.
 (unless noninteractive

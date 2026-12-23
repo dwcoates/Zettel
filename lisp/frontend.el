@@ -45,11 +45,11 @@
 ;;; Code:
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
-;; file is expanded; config.el loads it first.
+;; file is expanded; loader.el loads it first.
 (require 'log-site)
 
 ;; Cross-file forward declarations.  These sources load in the dependency
-;; order config.el establishes and resolve each other's calls at call time,
+;; order loader.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
 (declare-function zettel-workspace-input-hidden-p "window" (ws))
 (declare-function zettel-workspace-refill-keymap "core" (map fill))
@@ -83,7 +83,7 @@
 (declare-function zettel-workspace--ws-put "zettel-workspace-workspace" (ws key val))
 (declare-function zettel-workspace--align-buffer-to-ws-dir "zettel-workspace-status" (buf ws))
 ;; open-progress.el loads after this file; the placeholder API is resolved at
-;; call time (see config.el for why that ordering is the right one).
+;; call time (see loader.el for why that ordering is the right one).
 (declare-function zettel-workspace--open-progress-note "zettel-workspace-open-progress" (ws phase &optional detail))
 (declare-function zettel-workspace--open-progress-fail "zettel-workspace-open-progress" (ws detail))
 (declare-function zettel-workspace--open-progress-finish "zettel-workspace-open-progress" (ws))

@@ -292,7 +292,7 @@ func TestTheHarnessDaemonStatesTheUnservedLearn(t *testing.T) {
 }
 
 // TestWritePinnedConfigLaysOnlyTheLoader pins that laying a checkout's loader
-// writes config.el and nothing global: runPinned states PinnedElispBuild once,
+// writes loader.el and nothing global: runPinned states PinnedElispBuild once,
 // and a per-daemon write from parallel tests would race on it.
 func TestWritePinnedConfigLaysOnlyTheLoader(t *testing.T) {
 	tests := []struct {
@@ -300,11 +300,11 @@ func TestWritePinnedConfigLaysOnlyTheLoader(t *testing.T) {
 		check func(t *testing.T, dir string)
 	}{
 		{
-			name: "config.el carries the pinned loader",
+			name: "loader.el carries the pinned loader",
 			check: func(t *testing.T, dir string) {
-				body, err := os.ReadFile(filepath.Join(dir, "config.el"))
-				if err != nil || string(body) != pinnedConfigEl {
-					t.Fatalf("config.el = %q, %v; want %q", body, err, pinnedConfigEl)
+				body, err := os.ReadFile(filepath.Join(dir, "lisp", "loader.el"))
+				if err != nil || string(body) != pinnedLoader {
+					t.Fatalf("loader.el = %q, %v; want %q", body, err, pinnedLoader)
 				}
 			},
 		},

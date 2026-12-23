@@ -228,7 +228,7 @@ Binds `ran' to the runner's arguments, `logged' to (LEVEL SCOPE TEXT)
 records, and `said' to the last echo-area text."
   (declare (indent 0))
   `(let ((ran nil) (logged nil) (said nil)
-         (zettel-workspace--config-file "/repo/config.el"))
+         (zettel-workspace--checkout-root "/repo/"))
      (cl-letf (((symbol-function 'zettel-workspace--async-command)
                 (lambda (&rest args) (setq ran args)))
                ((symbol-function 'zettel-workspace--emit-info)

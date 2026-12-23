@@ -54,11 +54,11 @@
   `(zettel-workspace-test--with-temp-dir ,var "zettel-workspace-eb-root" ,@body))
 
 (defun zettel-workspace-test-eb--write-root (root modules &optional absent)
-  "Write a module root at ROOT: config.el naming MODULES, and their sources.
-Every module in ABSENT is named by config.el but gets no file."
+  "Write a module root at ROOT: loader.el naming MODULES, and their sources.
+Every module in ABSENT is named by loader.el but gets no file."
   (zettel-workspace-test-eb--write-bytes
-   (expand-file-name "config.el" root)
-   (concat ";;; config.el\n"
+   (expand-file-name "lisp/loader.el" root)
+   (concat ";;; loader.el\n"
            (mapconcat (lambda (m) (format "(zettel-workspace--load-module \"%s\")\n" m))
                       modules "")))
   (dolist (m modules)
@@ -224,7 +224,7 @@ a case binds it."
 ;;;; ---- The current build ----
 
 (ert-deftest zettel-workspace-test-eb-current-build-is-the-recorded-modules-build ()
-  "The running Emacs's build is the build of what config.el recorded."
+  "The running Emacs's build is the build of what loader.el recorded."
   (zettel-workspace-test-eb--with-harness
     ;; Arrange
     (setq zettel-workspace--elisp-module-builds '(("core" . "aa") ("status" . "bb")))
@@ -241,22 +241,22 @@ a case binds it."
     (should-error (zettel-workspace-elisp-build))))
 
 (ert-deftest zettel-workspace-test-eb-harness-records-the-loaded-module-set ()
-  "The batch load of config.el recorded one entry per module source, log-site
+  "The batch load of loader.el recorded one entry per module source, log-site
 first.
-config.el loads log-site.el as its first module: every later source's log
+loader.el loads log-site.el as its first module: every later source's log
 calls are log-site macros."
   ;; Arrange / Act / Assert
   (should (equal (caar zettel-workspace--elisp-module-builds) "log-site")))
 
-;;;; ---- config.el's module list ----
+;;;; ---- loader.el's module list ----
 
 (ert-deftest zettel-workspace-test-eb-config-modules-in-load-order ()
-  "The module list is config.el's top-level load forms, in order."
+  "The module list is loader.el's top-level load forms, in order."
   (zettel-workspace-test-eb--with-root root
     ;; Arrange
     (zettel-workspace-test-eb--write-root root '("core" "wire-common" "status"))
     ;; Act / Assert
-    (should (equal (zettel-workspace--elisp-config-modules (expand-file-name "config.el" root))
+    (should (equal (zettel-workspace--elisp-config-modules (expand-file-name "lisp/loader.el" root))
                    '("core" "wire-common" "status")))))
 
 (ert-deftest zettel-workspace-test-eb-config-modules-skip-indented-mentions ()
@@ -264,12 +264,12 @@ calls are log-site macros."
   (zettel-workspace-test-eb--with-root root
     ;; Arrange
     (zettel-workspace-test-eb--write-bytes
-     (expand-file-name "config.el" root)
+     (expand-file-name "lisp/loader.el" root)
      (concat "(zettel-workspace--load-module \"core\")\n"
              "  (zettel-workspace--load-module \"nested\")\n"
              ";; (zettel-workspace--load-module \"commented\")\n"))
     ;; Act / Assert
-    (should (equal (zettel-workspace--elisp-config-modules (expand-file-name "config.el" root))
+    (should (equal (zettel-workspace--elisp-config-modules (expand-file-name "lisp/loader.el" root))
                    '("core")))))
 
 (ert-deftest zettel-workspace-test-eb-loader-file-is-the-lisp-loader-when-there-is-one ()
@@ -286,9 +286,9 @@ calls are log-site macros."
         (should (equal (zettel-workspace--elisp-loader-file root) (expand-file-name want root)))))))
 
 (ert-deftest zettel-workspace-test-eb-config-modules-match-the-real-loader ()
-  "The reader finds exactly the modules the batch load of config.el recorded."
+  "The reader finds exactly the modules the batch load of loader.el recorded."
   ;; Arrange
-  (let ((config (expand-file-name "../../config.el"
+  (let ((config (expand-file-name "../../lisp/loader.el"
                                   (file-name-directory zettel-workspace-test-eb--vector-file))))
     ;; Act / Assert
     (should (equal (zettel-workspace--elisp-config-modules config)
@@ -387,7 +387,7 @@ propagates."
 ;;;; ---- The pushed reload: the load ----
 
 (ert-deftest zettel-workspace-test-eb-reload-loads-the-module-set-in-config-order ()
-  "Every module config.el names is loaded from ROOT, in config.el's order."
+  "Every module loader.el names is loaded from ROOT, in loader.el's order."
   (zettel-workspace-test-eb--with-harness
     (zettel-workspace-test-eb--with-root root
       ;; Arrange
@@ -550,7 +550,7 @@ propagates."
                       zettel-workspace-test-eb--messages)))))
 
 (ert-deftest zettel-workspace-test-eb-reload-absent-module-is-a-failure ()
-  "A module config.el names without a file is reported and not loaded."
+  "A module loader.el names without a file is reported and not loaded."
   (zettel-workspace-test-eb--with-harness
     (zettel-workspace-test-eb--with-root root
       ;; Arrange
@@ -577,10 +577,10 @@ propagates."
                      (list '("core") t))))))
 
 (ert-deftest zettel-workspace-test-eb-reload-unreadable-config-loads-nothing ()
-  "A root with no readable config.el is an ERROR and loads nothing."
+  "A root with no readable loader.el is an ERROR and loads nothing."
   (zettel-workspace-test-eb--with-harness
     (zettel-workspace-test-eb--with-root root
-      ;; Arrange: no config.el is written.
+      ;; Arrange: no loader.el is written.
       ;; Act
       (zettel-workspace--elisp-reload-run root "any")
       ;; Assert
@@ -589,7 +589,7 @@ propagates."
                      '(nil t))))))
 
 (ert-deftest zettel-workspace-test-eb-reload-config-naming-no-module-is-an-error ()
-  "A config.el naming no module is an ERROR, not a silent no-op."
+  "A loader.el naming no module is an ERROR, not a silent no-op."
   (zettel-workspace-test-eb--with-harness
     (zettel-workspace-test-eb--with-root root
       ;; Arrange

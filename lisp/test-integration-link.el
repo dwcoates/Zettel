@@ -1559,7 +1559,7 @@ to."
           (should (equal (list loaded (zettel-workspace-link-up-p)) '(nil t))))))))
 
 (ert-deftest zettel-workspace-itest-link-reload-elisp-for-this-root-loads-the-set ()
-  "A reload naming this Emacs's root loads config.el's modules in order."
+  "A reload naming this Emacs's root loads loader.el's modules in order."
   ;; Arrange.
   (let ((root (file-name-as-directory (make-temp-file "zettel-workspace-itest-root" t)))
         (loaded nil)
@@ -1567,7 +1567,7 @@ to."
     (unwind-protect
         (progn
           (zettel-workspace-itest-link--write-bytes
-           (expand-file-name "config.el" root)
+           (expand-file-name "lisp/loader.el" root)
            "(zettel-workspace--load-module \"core\")\n(zettel-workspace--load-module \"status\")\n")
           (zettel-workspace-itest-link--write-bytes (expand-file-name "lisp/core.el" root) ";; core\n")
           (zettel-workspace-itest-link--write-bytes (expand-file-name "lisp/status.el" root) ";; status\n")

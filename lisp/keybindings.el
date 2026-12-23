@@ -23,22 +23,22 @@
 ;;; Code:
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
-;; file is expanded; config.el loads it first.
+;; file is expanded; loader.el loads it first.
 (require 'log-site)
 
 (defvar zettel-workspace-chesscom-features)
 
-;; `zettel-workspace--config-file' is defined by config.el at the module root,
+;; `zettel-workspace--config-file' is defined by loader.el,
 ;; which is the loader rather than a lisp/ source.
 (defvar zettel-workspace--config-file)
 
-;; `commands.el' owns `zettel-workspace-switch-numeral-count', and `config.el'
+;; `commands.el' owns `zettel-workspace-switch-numeral-count', and `loader.el'
 ;; loads that file before this one; the declaration exists so this file
 ;; byte-compiles on its own.
 (defvar zettel-workspace-switch-numeral-count)
 
 ;; Cross-file forward declarations.  These sources load in the dependency
-;; order config.el establishes and resolve each other's calls at call time,
+;; order loader.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
 (declare-function zettel-workspace--live-ws-names "workspace")
 (declare-function zettel-workspace-refill-keymap "core" (map fill))
@@ -77,21 +77,19 @@ interactive picker."
   (eval-buffer))
 
 (defun zettel-workspace--reload-config-file ()
-  "Return the config.el path to reload for the current workspace.
-Prefers `<project-dir>/config.el' when it exists,
-so reloading inside a doom-config worktree picks up THAT worktree's
-checkout rather than the root copy the module was originally loaded from.
-Falls back to the original load path for workspaces that do not vendor
-the module."
+  "Return the loader.el path to reload for the current workspace.
+Prefers `<project-dir>/lisp/loader.el' when it exists, so reloading inside a
+worktree of Zettel picks up THAT worktree's checkout rather than the one
+Zettel was loaded from.  Any other workspace reloads the latter."
   (let* ((ws (zettel-workspace--ws-current-name))
          (proj (and ws (zettel-workspace--ws-get ws :project-dir)))
-         (candidate (and proj (expand-file-name "config.el" proj))))
+         (candidate (and proj (expand-file-name "lisp/loader.el" proj))))
     (if (and candidate (file-exists-p candidate))
         candidate
       zettel-workspace--config-file)))
 
 (defun zettel-workspace-reload-config ()
-  "Reload the Zettel module config for the current workspace."
+  "Reload Zettel for the current workspace."
   (interactive)
   (let ((file (zettel-workspace--reload-config-file)))
     (zettel-workspace--log (zettel-workspace--ws-current-log-name)
@@ -327,7 +325,7 @@ structurally; see the commentary above."
        :desc "Set/clear workspace priority"       "p"   #'zettel-workspace-set-priority
        :desc "Workspace notes"                    "n"   #'zettel-workspace-notes-open
        :desc "Keep-alive to every backlogged workspace" "R"  #'zettel-workspace-send-backlogged-keepalives
-       :desc "Reload Zettel config"            "C-r" #'zettel-workspace-reload-config
+       :desc "Reload Zettel"            "C-r" #'zettel-workspace-reload-config
        :desc "Register repository from file"       "."   #'zettel-workspace-register-repository
        :desc "Bind workspace to a conversation"    "c"   #'zettel-workspace-bind-conversation
        :desc "Toggle persistent wifi mode"         "w"   #'zettel-workspace-persistent-wifi-mode-toggle

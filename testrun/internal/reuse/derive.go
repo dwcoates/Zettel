@@ -796,7 +796,7 @@ func packageListings(repo, pkgRel string, env *InputSet) ([]string, error) {
 
 // ERT. Each test file is its own unit, run in its own Emacs, named by its
 // file name. Its inputs are the file, the helpers every file loads first, the
-// module files the helpers load (config.el and every lisp module it loads),
+// module files the helpers load (loader.el and every lisp module it loads),
 // what the file loads beside them, the runner's driver, and the fake daemon
 // its tests talk to, whose build (infra) its key covers by build graph.
 
