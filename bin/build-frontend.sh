@@ -1037,7 +1037,7 @@ build_launcher() {
     echo "[build-frontend] launcher: building..."
     local install=()
     [ -z "$OUT_DIR" ] || install=(--no-install)
-    "$THIS_DIR/build-launcher.sh" --out "$LAUNCHER_ARTIFACT" "${install[@]}"
+    "$THIS_DIR/build-launcher.sh" --out "$LAUNCHER_ARTIFACT" ${install[@]+"${install[@]}"}
     write_built_sha "$LAUNCHER_SHA_STAMP" "$ROOT"
     stamp_source_tree launcher "$LAUNCHER_TREE_STAMP"
     if [ -z "$OUT_DIR" ]; then

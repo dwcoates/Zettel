@@ -286,6 +286,53 @@ with its own Lisp, and runs beside any Emacs configuration.
   skill works out which of these a person's configuration needs, and adds it
   with their agreement.
 
+### Whether, and how (2026-12-23)
+
+**It can be done.** `lisp/` names about 60 of Doom's functions and variables,
+and they fall into eight groups. None is something only Doom can do: the largest
+group sits on `persp-mode`, a package of its own that Zettel can require.
+
+| What Zettel takes from Doom today | What it becomes |
+| --- | --- |
+| The loader at the root's `config.el`, which only Doom's module system finds | `lisp/zettel.el`, which provides `zettel` |
+| `+workspace-*` and Doom's persp-mode setup | `lisp/perspectives.el`: Zettel's own functions on persp-mode, and its own setup of it when nothing else has set it up |
+| `map!` | `lisp/keys.el`: the leader keys are one table in a plain keymap, and a key for one editing state goes through evil when evil is loaded, else into the plain map |
+| `after!`, `modulep!` | `with-eval-after-load`, and no condition: persp-mode is required |
+| The dashboard | Zettel's own splash buffer, which is also the buffer shown when there is nothing else |
+| `+popup-*`, `+vterm/toggle`, `doom/escape`, `+magit/quit-all` | Zettel's own function for each |
+| `doom-env-file` | a setting naming the environment file, which the installer writes from the login shell |
+| The first-file and first-buffer hooks run while idle | a hook of Zettel's, run once when Emacs is first idle after the startup |
+
+**The seams.** Where Doom has its own version of something Zettel does, Zettel
+has one variable or hook, documented as public, whose default is Zettel's own.
+The adapter sets it. Zettel's Lisp never asks whether Doom is there.
+
+**The adapter** is `doom/app/zettel/` (`packages.el`, `config.el`, `doctor.el`),
+so `(add-to-list 'doom-module-load-path "<checkout>/doom")` and `zettel` under
+`:app` load it. It holds every Doom name:
+
+- It loads Zettel on `doom-after-modules-config-hook`. As a plain `:app` module
+  Zettel once loaded before Doom's default bindings, which then took its keys.
+  The hook runs after every module and before the person's own `config.el`.
+- It gives the leader table to `map!`, points the seams at Doom's versions, and
+  carries the advice on Doom's own workspace commands.
+
+**Without Doom, Zettel Emacs is complete too.** The installed app starts with
+Zettel's own init directory (`emacs/`): plain Emacs with the packages Zettel uses, each
+cloned at a pinned commit into Zettel's home and compiled there. It takes the
+place of the stopgap Doom, reads the person's additions from `config/` as before,
+and shares nothing with another Emacs.
+
+**Moving the loader takes two landings.** A running Emacs reloads by reading the
+module list from the root's `config.el`. The first landing teaches it to read
+`lisp/zettel.el` when there is one, and the second moves the list. The root's
+`config.el` then only loads the adapter, and goes once the owner's configuration
+names the adapter.
+
+**What holds the boundary.** A test byte-compiles every source in an Emacs with
+only the declared packages, and fails on a function nothing defines, and on any
+name of Doom's in `lisp/`. The Lisp suites run in that Emacs.
+
 ### The work
 
 - The `zettel-extraction` workspace may split the decoupling across Opus

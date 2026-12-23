@@ -26,7 +26,30 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+      # The runner's own login keychain has a password nobody is told, and the
+      # install needs it once, for the certificate it signs the apps with.
+      - name: A login keychain of this run's own
+        if: runner.os == 'macOS'
+        run: |
+          security create-keychain -p zettel "$HOME/Library/Keychains/zettel-install.keychain-db"
+          security set-keychain-settings "$HOME/Library/Keychains/zettel-install.keychain-db"
+          security unlock-keychain -p zettel "$HOME/Library/Keychains/zettel-install.keychain-db"
+          security list-keychains -d user -s "$HOME/Library/Keychains/zettel-install.keychain-db"
+          security default-keychain -s "$HOME/Library/Keychains/zettel-install.keychain-db"
+          security login-keychain -s "$HOME/Library/Keychains/zettel-install.keychain-db"
+      # Exit 1 is an install with something left unmet, which the check below
+      # judges; any other failure stops here.
       - name: Install
-        run: bin/zettel-install
+        env:
+          ZETTEL_KEYCHAIN_PASSWORD: ${{ runner.os == 'macOS' && 'zettel' || '' }}
+        run: bin/zettel-install || [ $? -eq 1 ]
+      # macOS lets only a person at the machine give these three permissions.
+      # Everything else has to be met.
       - name: Every requirement is met
-        run: bin/zettel-install check
+        run: |
+          bin/requirements.sh check --json >"$RUNNER_TEMP/check.json" || [ $? -eq 1 ]
+          unmet="$(jq -r '.[] | select(.status != "ok" and (.optional | not)) | "\(.id): \(.detail)"' "$RUNNER_TEMP/check.json")"
+          if [ "$RUNNER_OS" = macOS ]; then
+            unmet="$(grep -vE '^(wifi-helper-location|launcher-notification-permission|launcher-accessibility-permission): ' <<<"$unmet" || true)"
+          fi
+          [ -z "$unmet" ] || { printf 'unmet: %s\n' "$unmet"; exit 1; }

@@ -272,6 +272,19 @@ calls are log-site macros."
     (should (equal (zettel-workspace--elisp-config-modules (expand-file-name "config.el" root))
                    '("core")))))
 
+(ert-deftest zettel-workspace-test-eb-loader-file-is-the-lisp-loader-when-there-is-one ()
+  "The module list is read from lisp/loader.el, else from the root's config.el."
+  (pcase-dolist (`(,name ,files ,want)
+                 '(("the loader beside a config.el" ("config.el" "lisp/loader.el") "lisp/loader.el")
+                   ("a checkout from before the move" ("config.el") "config.el")))
+    (ert-info (name)
+      (zettel-workspace-test-eb--with-root root
+        ;; Arrange
+        (dolist (file files)
+          (zettel-workspace-test-eb--write-bytes (expand-file-name file root) ";;; a loader\n"))
+        ;; Act / Assert
+        (should (equal (zettel-workspace--elisp-loader-file root) (expand-file-name want root)))))))
+
 (ert-deftest zettel-workspace-test-eb-config-modules-match-the-real-loader ()
   "The reader finds exactly the modules the batch load of config.el recorded."
   ;; Arrange

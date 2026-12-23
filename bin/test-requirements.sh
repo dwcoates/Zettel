@@ -117,7 +117,7 @@ run() {
   OUT="$(env -i HOME="$CASE/home" TMPDIR="$CASE/tmp" Z="$z" PATH="$CASE/stubs:/usr/bin:/bin" STUB_DIR="$CASE/stubs" \
     ZETTEL_REQUIREMENTS_ROOT="$CASE/module" ZETTEL_REQUIREMENTS_PLATFORM="${PLATFORM:-darwin}" \
     ZETTEL_REQUIREMENTS_BUILD="$CASE/stubs/build" ZETTEL_LAUNCHCTL="$CASE/stubs/launchctl" \
-    ZETTEL_SYSTEMCTL="$CASE/stubs/systemctl" \
+    ZETTEL_SYSTEMCTL="$CASE/stubs/systemctl" ZETTEL_REQUIREMENTS_OPENSSL="$CASE/stubs/openssl" \
     ZETTEL_BACKGROUND_PRIORITY=1 ${extra[@]+"${extra[@]}"} \
     /bin/bash "$RUNNER" "$@" 2>&1)"
   RC=$?
@@ -976,6 +976,48 @@ test_an_emacs_app_wanting_only_its_starter_is_branded_and_not_built() {
   else fail "starter alone" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
 }
 
+# listed_ids: the ids `list` prints, in the order install takes them.
+listed_ids() { printf '%s\n' "$OUT" | cut -f1 | paste -sd' ' -; }
+
+test_entries_install_after_what_makes_them() {
+  new_case
+  manifest '[{"id": "link", "kind": "skill_link", "why": "w", "profile": "run", "name": "n", "source": {"module": "s"}},
+    {"id": "plugin", "kind": "program", "why": "w", "profile": "dev", "platforms": ["darwin"], "command": "plugin", "install": {"go_install": "x@v1"}},
+    {"id": "signing", "kind": "signing_identity", "why": "w", "profile": "run", "platforms": ["darwin"], "name": "case signing"},
+    {"id": "first", "kind": "program", "why": "w", "profile": "run", "platforms": ["darwin"], "command": "first", "install": {"brew": "first"}}]' '["sub/requirements.json"]'
+  mkdir -p "$CASE/module/sub"
+  printf '{"system": "sub", "requirements": [{"id": "go", "kind": "program", "why": "w", "profile": "run", "platforms": ["darwin"], "command": "go", "install": {"brew": "go"}}]}\n' >"$CASE/module/sub/requirements.json"
+  run list
+  if [ "$(listed_ids)" = "first go plugin signing link" ]; then
+    pass "package programs come first, then what they make, then the rest, whichever manifest declares them"
+  else fail "install order" "$OUT"; fi
+}
+
+test_the_module_installs_every_tool_before_what_is_built_with_it() {
+  local ids bad="" pair
+  ids="$(/bin/bash "$RUNNER" list | cut -f1)"
+  for pair in go:protoc-gen-go go:socket-holder-daemon go:service-watcher node:service-watcher cmake:doom; do
+    [ "$(grep -nx "${pair%%:*}" <<<"$ids" | cut -d: -f1)" -lt "$(grep -nx "${pair#*:}" <<<"$ids" | cut -d: -f1)" ] || bad="$bad $pair"
+  done
+  if [ "$(uname)" = Darwin ]; then
+    [ "$(grep -nx local-signing <<<"$ids" | cut -d: -f1)" -lt "$(grep -nx emacs <<<"$ids" | cut -d: -f1)" ] || bad="$bad local-signing:emacs"
+  fi
+  if [ -z "$bad" ]; then pass "the module's own tools are installed before what is built with them"; else fail "module order" "$bad" "$ids"; fi
+}
+
+test_an_installer_that_reads_its_input_takes_no_later_entry_or_dependency() {
+  new_case; source_manifest; fake_emacs 30.2 "" "" "NS XWIDGETS NATIVE_COMP"; fake_source_build
+  rm -rf "$CASE/Applications/Zettel Emacs.app"
+  # brew as Homebrew is: it reads whatever its standard input holds.
+  mv "$CASE/stubs/brew" "$CASE/stubs/brew.real"
+  # shellcheck disable=SC2016 # the stub's own words
+  printf '#!/bin/bash\n[ "$1" != install ] || cat >/dev/null\nexec "$STUB_DIR/brew.real" "$@"\n' >"$CASE/stubs/brew"; chmod +x "$CASE/stubs/brew"
+  run install </dev/null
+  if [ "$RC" -eq 0 ] && ran "brew install autoconf" && ran "brew install tree-sitter"; then
+    pass "a brew that reads its input leaves every later dependency to be installed"
+  else fail "stdin of installers" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
+}
+
 test_a_starter_that_does_not_compile_leaves_the_installed_app() {
   new_case; source_manifest; fake_emacs 30.2 "" 636f166cfc86 "NS XWIDGETS NATIVE_COMP"; fake_source_build
   EXTRA_ENV="STUB_CC_EXIT=1" run install
@@ -1683,11 +1725,31 @@ test_install_reports_a_partition_list_it_could_not_set() {
 
 test_install_reports_a_signing_identity_it_could_not_make() {
   new_case; manifest "[$SIGNING]"; signing_security no
-  write_stub openssl 'exit 1'
+  write_stub openssl 'echo "unknown option -legacy" >&2; exit 1'
   run install
-  if [ "$RC" -eq 1 ] && has 'install: the signing identity "case signing" could not be made' && ! ran "security import"; then
+  if [ "$RC" -eq 1 ] && has 'install: the signing identity "case signing" could not be made: unknown option -legacy' && ! ran "security import"; then
     pass "install reports a signing identity it could not make, importing nothing"
   else fail "identity not made" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
+}
+
+test_install_unlocks_the_new_keys_partition_list_with_the_named_password() {
+  new_case; manifest "[$SIGNING]"; signing_security no
+  EXTRA_ENV="ZETTEL_KEYCHAIN_PASSWORD=pw" run install
+  if [ "$RC" -eq 0 ] && ran "-s -l case signing -k pw /k/login.keychain-db"; then
+    pass "on a machine nobody sits at, the partition list is set with the password the environment names"
+  else fail "keychain password" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
+}
+
+test_the_signing_identity_is_made_as_macos_own_openssl_makes_it() {
+  if [ "$(uname)" != Darwin ]; then pass "macOS's openssl: skipped off macOS"; return; fi
+  new_case; manifest "[$SIGNING]"; signing_security no
+  write_stub openssl 'exec /usr/bin/openssl "$@"'
+  # The import keeps the identity it is handed, for the case to read back.
+  sed -i.bak 's|import) |import) cp "$2" "$STUB_DIR/identity.p12"; |' "$CASE/stubs/security"
+  run install
+  if [ "$RC" -eq 0 ] && grep_in "$(/usr/bin/openssl pkcs12 -in "$CASE/stubs/identity.p12" -passin pass:zettel -nokeys 2>/dev/null)" -q 'CN *= *case signing'; then
+    pass "macOS's own openssl makes the identity the keychain is handed"
+  else fail "macOS openssl" "rc=$RC" "$OUT"; fi
 }
 
 test_a_signing_identity_with_no_name_is_refused() {

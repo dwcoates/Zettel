@@ -87,8 +87,9 @@ func TestJoinAdoptsAHeadlessWorkspaceAtOnce(t *testing.T) {
 }
 
 func TestJoinWaitsForTheParticipantsOfANonHeadlessWorkspace(t *testing.T) {
-	// Arrange
-	h := newHarness(t)
+	// Arrange: the seam holds the daemon's own adoption, which arming starts,
+	// until the participant calls.
+	h := newHarness(t, func(d *Deps) { d.AdoptAwaitsParticipants = true })
 	ws, _ := h.workspace(t)
 
 	// Act
@@ -148,10 +149,13 @@ func TestAdoptionWaitsForTheIncumbentServingRelease(t *testing.T) {
 			// announcement can race a busy incumbent's freeness gate.
 			h := newHarness(t)
 			ws, _ := h.workspace(t)
-			arm(t, h, ws, Participants{Host: true})
+			// The claim stands before the workspace is armed: arming starts the
+			// daemon's own adoption, which finds nothing to wait for if it reads
+			// the row first.
 			if err := h.db.ClaimServing(context.Background(), ws, test.outgoing); err != nil {
 				t.Fatalf("ClaimServing(outgoing): %v", err)
 			}
+			arm(t, h, ws, Participants{Host: true})
 
 			// Act: call adoption before the incumbent releases its serving
 			// claim.
@@ -1923,11 +1927,11 @@ func TestALateCallerOfASatisfiedRendezvousDoesNotAdoptASecondTime(t *testing.T) 
 	// Arrange: the first caller's adoption is parked on the serving latch.
 	h := newHarness(t)
 	ws, _ := h.workspace(t)
-	arm(t, h, ws, Participants{Web: true})
 	const outgoing = previousInstance
 	if err := h.db.ClaimServing(context.Background(), ws, outgoing); err != nil {
 		t.Fatalf("ClaimServing(outgoing): %v", err)
 	}
+	arm(t, h, ws, Participants{Web: true})
 	first := make(chan error, 1)
 	go func() { first <- h.c.AdoptWeb(context.Background(), ws) }()
 	awaitRecord(t, h, opAdopt, "waiting for the incumbent to release serving ownership at freeness")

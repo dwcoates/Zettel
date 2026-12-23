@@ -118,6 +118,13 @@ name.
 Anchored at the line start, so the macro's own definition and any commented
 or nested mention is not a module.  The daemon reads the same lines.")
 
+(defun zettel-workspace--elisp-loader-file (root)
+  "Return the file under ROOT that lists the modules, in load order.
+That is `lisp/loader.el', or the root's config.el in a checkout from before
+the list moved there."
+  (let ((loader (expand-file-name "lisp/loader.el" root)))
+    (if (file-exists-p loader) loader (expand-file-name "config.el" root))))
+
 (defun zettel-workspace--elisp-config-modules (config-file)
   "Return the modules CONFIG-FILE loads, in its `zettel-workspace--load-module'
 order."
@@ -554,7 +561,7 @@ failure is already recorded at ERROR.
 Only reading config.el runs here before the loads; everything after the
 last load is `zettel-workspace--elisp-reload-finish', called by name, so it is
 the code of the build just loaded."
-  (let ((config (expand-file-name "config.el" root))
+  (let ((config (zettel-workspace--elisp-loader-file root))
         (modules nil))
     (zettel-workspace--info zettel-workspace--elisp-build-log-scope
                       "elisp.elisp-build.reload-begin root={root} build={build}" :root (prin1-to-string root) :build (prin1-to-string build))
@@ -677,7 +684,7 @@ stand-down it fixes.  Returns a string the caller prints:
                             "elisp.elisp-build.reload-if-stale outcome=other-root asked-root={asked_root} running-root={running_root}"
                             :asked_root (prin1-to-string theirs) :running_root (prin1-to-string ours))
           "other-root")
-      (let* ((modules (zettel-workspace--elisp-config-modules (expand-file-name "config.el" ours)))
+      (let* ((modules (zettel-workspace--elisp-config-modules (zettel-workspace--elisp-loader-file ours)))
              (fresh (zettel-workspace-elisp-build-of (zettel-workspace-elisp-build-entries ours modules))))
         (cond
          ((string= fresh (zettel-workspace-elisp-build))

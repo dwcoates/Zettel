@@ -154,7 +154,7 @@ eval_emacs() {
         return 1
     }
     [ -z "${ZETTEL_EMACS_SOCKET:-}" ] || args=(-s "$ZETTEL_EMACS_SOCKET")
-    "$client" "${args[@]}" --eval "$1"
+    "$client" ${args[@]+"${args[@]}"} --eval "$1"
 }
 
 # call_emacs -- ask Emacs to reconcile; prints its answer or why it could not.
