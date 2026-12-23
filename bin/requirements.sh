@@ -87,8 +87,8 @@
 #                            outside the cache runs from `program` (a `~/` path
 #                            is the user's home)
 #   socket_holder            listening sockets (`sockets`, each a `unix` path or a
-#                            `tcp` host) the platform's service manager creates
-#                            and keeps for a sockethold program (`label`), which
+#                            `tcp` host) the platform's service manager keeps (and
+#                            creates, but for a `tcp` one under systemd) for a sockethold program (`label`), which
 #                            hands each to the server that asks on its `control`
 #                            socket. Its definition is rendered by its own
 #                            template and never changes with the services'
@@ -127,7 +127,9 @@
 # PACKAGES COME FROM THE PLATFORM'S OWN PACKAGE MANAGER: Homebrew on macOS, and
 # on Linux the distribution's, the first of apt, dnf, pacman and zypper on PATH
 # (package_manager). An entry names its package for each under `install`
-# (`brew`, `apt`, `dnf`, `pacman`, `zypper`). A program no Linux package manager
+# (`brew`, `apt`, `dnf`, `pacman`, `zypper`). A program its publisher installs
+# and updates itself names that installer instead (`script`, a URL), with what
+# is left to the user after it (`then`). A program no Linux package manager
 # carries everywhere names a pinned `release` instead: an archive its
 # publisher ships per machine, checked against its sha256 and installed into
 # the user's bin dir. A Linux install runs as root
@@ -721,6 +723,7 @@ install_text() {
       elif .go_install then "go install \(.go_install)"
       elif .release then (if .release[$machine] then "download the pinned \(.release[$machine].url) and install its \(.release.file) as \($bin)/\($command)"
                           else "no release is pinned for \($machine); add install.release.\($machine) to its manifest entry" end)
+      elif .script then "download \(.script) and run it with bash" + (if .then then ", then \(.then)" else "" end)
       elif .source then "build \(.source.repo) at the pinned revision and install it"
       elif .manual then .manual
       elif $pm == "" then "install it yourself: no package manager install knows (\($known)) is on PATH"
@@ -732,6 +735,7 @@ install_text() {
     if .brew then ((if .tap then "brew tap \(.tap) && " else "" end) + "brew install \(.brew)" + ((.options // []) | map(" " + .) | join("")))
     elif .brew_cask then "brew install --cask \(.brew_cask)"
     elif .go_install then "go install \(.go_install)"
+    elif .script then "download \(.script) and run it with bash" + (if .then then ", then \(.then)" else "" end)
     elif .source then "build \(.source.repo) at the pinned revision and install it as \(.source.darwin.app)"
     elif .manual then .manual
     else "no install step" end')"
@@ -1488,8 +1492,8 @@ rendered_service() {
 # HOLDER_JQ is the jq every holder rendering shares, so launchd's job and
 # systemd's service run the one argv: `home` expands a leading ~/ against
 # $home, `holder_argv` is the sockethold command line of a holder ENTRY
-# under $zettel, and `holder_sockets` is every socket it holds, its control
-# socket's first.
+# under $zettel, `holder_sockets` is every socket it holds, its control
+# socket's first, and `holder_unit_sockets` is each of those systemd creates.
 HOLDER_JQ='
     def home: gsub("~/"; $home + "/") | gsub("\\{zettel\\}"; $zettel);
     def holder_argv:
@@ -1499,6 +1503,7 @@ HOLDER_JQ='
     def unit: gsub("%"; "%%");
     def word: "\"" + (gsub("\\\\"; "\\\\") | gsub("\""; "\\\"") | gsub("\\$"; "$$") | unit) + "\"";
     def holder_sockets: [{name: "control", unix: .control}] + .sockets;
+    def holder_unit_sockets: holder_sockets | map(select(.unix));
 '
 
 # holder_plist ENTRY: the holder's launchd plist. Its Sockets are created by
@@ -1535,35 +1540,41 @@ holder_plist() {
 }
 
 # holder_service_unit ENTRY: the holder's systemd service, which takes every
-# socket unit of the holder (holder_socket_unit).
+# socket unit of the holder (holder_socket_unit). A `tcp` socket has none:
+# systemd refuses a ListenStream of port 0, which launchd takes as any free
+# port (GitHub's ubuntu-24.04, 2026-12-23). The holder binds it (--bind) and
+# systemd keeps it in the service's descriptor store, across every restart.
 holder_service_unit() {
   printf '%s\n' "$1" | jq -r --arg home "$HOME" --arg zettel "$ZETTEL_DIR" --arg named "$NAMED_HOME" "$HOLDER_JQ"'
-    holder_argv as $argv
+    (.sockets | map(select(.tcp))) as $bound
+    | (holder_argv + [$bound[] | "--bind", "\(.name)=\(.tcp)"]) as $argv
     | ["# Rendered by bin/requirements.sh holder_service_unit from the \(.id) entry; it never changes with the services.",
        "[Unit]", "Description=zettel socket holder \(.label)",
        "", "[Service]",
        "ExecStart=\($argv | map(home | word) | join(" "))",
-       "Sockets=\(([("control"), (.sockets[] | .name)] | map("\($ENV.HOLDER_LABEL)-" + . + ".socket")) | join(" "))",
+       "Sockets=\(holder_unit_sockets | map("\($ENV.HOLDER_LABEL)-\(.name).socket") | join(" "))",
+       (if ($bound | length) > 0 then "NotifyAccess=main", "FileDescriptorStoreMax=\($bound | length)" else empty end),
        "Restart=always",
        "", "[Install]", "WantedBy=default.target"] | .[]'
 }
 
-# holder_socket_unit ENTRY NAME: the systemd socket unit of the holder\'s socket
-# NAME ("control" for its control socket).
+# holder_socket_unit ENTRY NAME: the systemd socket unit of the holder\'s unix
+# socket NAME ("control" for its control socket).
 holder_socket_unit() {
   printf '%s\n' "$1" | jq -r --arg home "$HOME" --arg zettel "$ZETTEL_DIR" --arg named "$NAMED_HOME" --arg name "$2" "$HOLDER_JQ"'
     (holder_sockets | map(select(.name == $name)) | .[0]) as $s
     | ["# Rendered by bin/requirements.sh holder_socket_unit from the \(.id) entry; it never changes with the services.",
        "[Socket]",
-       (if $s.unix then "ListenStream=\($s.unix | home)" else "ListenStream=\($s.tcp):0" end),
+       "ListenStream=\($s.unix | home)",
        "FileDescriptorName=\($s.name)",
-       (if $s.unix then "SocketMode=0600" else empty end),
+       "SocketMode=0600",
        "Service=\(.label).service",
        "", "[Install]", "WantedBy=sockets.target"] | .[]'
 }
 
-# holder_names ENTRY: the holder's socket names, its control socket's first.
-holder_names() { printf '%s\n' "$1" | jq -r --arg home "$HOME" --arg zettel "$ZETTEL_DIR" --arg named "$NAMED_HOME" "$HOLDER_JQ"' holder_sockets[] | .name'; }
+# holder_unit_names ENTRY: the names of the holder's sockets that systemd
+# creates, its control socket's first.
+holder_unit_names() { printf '%s\n' "$1" | jq -r --arg home "$HOME" --arg zettel "$ZETTEL_DIR" --arg named "$NAMED_HOME" "$HOLDER_JQ"' holder_unit_sockets[] | .name'; }
 
 # holder_definitions ENTRY: one "PATH<tab>NAME" line per definition file the
 # holder renders; NAME is empty for the plist or the service unit.
@@ -1574,7 +1585,7 @@ holder_definitions() {
   printf '%s\t\n' "$def"
   if [ "$(platform)" = linux ]; then
     dir="$(dirname "$def")"
-    while IFS= read -r name; do printf '%s\t%s\n' "$dir/$label-$name.socket" "$name"; done < <(holder_names "$e")
+    while IFS= read -r name; do printf '%s\t%s\n' "$dir/$label-$name.socket" "$name"; done < <(holder_unit_names "$e")
   fi
 }
 
@@ -1625,7 +1636,7 @@ install_socket_holder() {
     service_step systemctl "$SERVICE_SYSTEMCTL" --user daemon-reload || return 1
     while IFS= read -r name; do
       service_step systemctl "$SERVICE_SYSTEMCTL" --user enable --now "$label-$name.socket" || return 1
-    done < <(holder_names "$e")
+    done < <(holder_unit_names "$e")
     service_step systemctl "$SERVICE_SYSTEMCTL" --user enable "$label.service" || return 1
     service_step systemctl "$SERVICE_SYSTEMCTL" --user restart "$label.service" || return 1
   fi
@@ -1639,7 +1650,7 @@ uninstall_socket_holder() {
   if [ "$(platform)" = linux ]; then
     while IFS= read -r name; do
       service_step systemctl "$SERVICE_SYSTEMCTL" --user disable --now "$label-$name.socket" || return 1
-    done < <(holder_names "$e")
+    done < <(holder_unit_names "$e")
   fi
   service_unload "$label" || { err "install: $(field "$e" .id): $SERVICE_FAILED_STEP failed"; return 1; }
   while IFS=$'\t' read -r path name; do
@@ -1813,6 +1824,7 @@ install_off() {
 
 install_program() {
   local e="$1" brew tap cask goi pm pkgs
+  if [ -n "$(field "$e" .install.script)" ]; then install_script "$e"; return; fi
   pm="$(package_manager)"
   goi="$(field "$e" .install.go_install)"
   if [ "$pm" != brew ]; then
@@ -1857,6 +1869,25 @@ install_program() {
 install_go() {
   mkdir -p "$BIN_DIR"
   GOBIN="$BIN_DIR" go install "$1"
+}
+
+# install_script ENTRY: install the program with its publisher's own installer,
+# which checks what it downloads, installs into the user's bin dir and keeps the
+# program updated. The script is downloaded whole before any of it runs. What
+# only the user can do after it (`then`) is said last.
+install_script() {
+  local e="$1" id url script status=0
+  id="$(field "$e" .id)"
+  url="$(field "$e" .install.script)"
+  script="$(mktemp "${TMPDIR:-/tmp}/zettel-install-script.XXXXXX")" || { err "install: $id: no temporary file could be made"; return 1; }
+  if ! curl -fsSL --retry 2 -o "$script" "$url"; then
+    err "install: $id: downloading $url failed"; rm -f "$script"; return 1
+  fi
+  bash "$script" || status=$?
+  rm -f "$script"
+  [ "$status" -eq 0 ] || { err "install: $id: the installer $url failed (exit $status); its output above says why"; return 1; }
+  say "install: $id: installed by $url"
+  [ -z "$(field "$e" .install.then)" ] || say "install: $id: one step is yours: $(field "$e" .install.then)"
 }
 
 # install_release ENTRY: install the program from the release its entry pins

@@ -674,7 +674,8 @@ another window.  Registered in `zettel-workspace--external-boundary-functions'."
 
 (defun zettel-workspace--frontend-webview-process-id (xw)
   "External-boundary wrapper: the pid of XW's WebKit web content process.
-Nil before the view has a process.  Registered in
+Nil before the view has a process, and always on Linux, whose WebKitGTK
+names no view's process.  Registered in
 `zettel-workspace--external-boundary-functions'."
   (require 'xwidget)
   (xwidget-webkit-process-id xw)) ;; ALLOW-EXTERNAL-BOUNDARY

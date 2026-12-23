@@ -21,6 +21,8 @@ Designed autonomously (no co-design was asked for).
   Evidence tier: existing code.
 - ASSUMPTION: WebKit reports a view's web content pid (`_webProcessIdentifier`
   on NS), which the zettel-emacs patch exposes as `xwidget-webkit-process-id`.
+  WebKitGTK's API names no view's process, so on Linux the function answers nil
+  and `web_process` stays unset (its library exports none, 2026-12-23).
   Evidence tier: observed (the 2026-12-14 probe read it for four views).
 
 ## Iteration sequence

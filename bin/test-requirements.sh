@@ -543,6 +543,52 @@ release_case() {
   write_stub curl 'while [ "$#" -gt 0 ]; do [ "$1" = -o ] && { cp "$STUB_DIR/../rel/fixture.tar.gz" "$2"; exit 0; }; shift; done; exit 7'
 }
 
+# script_case BODY: a program its publisher's installer installs, the installer
+# being BODY, served by a curl stub that writes it to its -o path.
+script_case() {
+  new_case
+  printf '%s\n' "$1" >"$CASE/installer"
+  manifest '[{"id": "tool", "kind": "program", "why": "w", "profile": "run", "platforms": ["darwin", "linux"], "command": "tool", "install": {"script": "https://example.test/install.sh", "then": "sign in once"}}]'
+  write_stub curl 'while [ "$#" -gt 0 ]; do [ "$1" = -o ] && { cp "$STUB_DIR/../installer" "$2"; exit 0; }; shift; done; exit 7'
+}
+
+test_install_runs_a_publishers_own_installer() {
+  local plat
+  for plat in darwin linux; do
+    script_case 'mkdir -p "$HOME/.local/bin"; printf "#!/bin/sh\n" >"$HOME/.local/bin/tool"; chmod +x "$HOME/.local/bin/tool"'
+    PLATFORM="$plat" run install
+    if [ "$RC" -eq 0 ] && ran "https://example.test/install.sh" && has "ok          tool: $(RELEASED)" \
+       && has "install: tool: one step is yours: sign in once"; then
+      pass "install runs a publisher's own installer, then names the step left to the user ($plat)"
+    else fail "installer script on $plat" "rc=$RC" "$OUT"; fi
+  done
+}
+
+test_a_publishers_installer_that_fails_fails_the_install() {
+  script_case 'exit 3'
+  run install
+  if [ "$RC" -eq 1 ] && has "ERROR: install: tool: the installer https://example.test/install.sh failed (exit 3)" && ! has "one step is yours"; then
+    pass "a publisher's installer that fails is named, and fails the install"
+  else fail "failing installer script" "rc=$RC" "$OUT"; fi
+}
+
+test_a_publishers_installer_that_does_not_download_runs_nothing() {
+  script_case 'touch "$HOME/ran"'
+  write_stub curl 'exit 22'
+  run install
+  if [ "$RC" -eq 1 ] && has "ERROR: install: tool: downloading https://example.test/install.sh failed" && [ ! -e "$CASE/home/ran" ]; then
+    pass "a publisher's installer that does not download is named, and nothing runs"
+  else fail "undownloaded installer script" "rc=$RC" "$OUT"; fi
+}
+
+test_a_missing_script_program_names_the_installer_as_its_fix() {
+  script_case 'exit 0'
+  run check
+  if [ "$RC" -eq 1 ] && has "Fix: download https://example.test/install.sh and run it with bash, then sign in once" && ! ran "curl"; then
+    pass "a missing program with a publisher's installer names it as the fix, and check downloads nothing"
+  else fail "installer script fix" "rc=$RC" "$OUT"; fi
+}
+
 RELEASED() { printf '%s\n' "$CASE/home/.local/bin/tool"; }
 
 test_install_installs_a_pinned_release_into_the_bin_dir() {
@@ -1972,15 +2018,38 @@ test_the_holders_systemd_units_name_each_socket() {
   PLATFORM=linux run install
   local dir="$CASE/home/.config/systemd/user"
   if [ "$RC" -eq 0 ] && grep -q "FileDescriptorName=store" "$dir/com.example.hold-store.socket" \
-     && grep -q "ListenStream=127.0.0.1:0" "$dir/com.example.hold-daemon.socket" \
-     && grep -q "Sockets=com.example.hold-control.socket com.example.hold-store.socket com.example.hold-daemon.socket" "$dir/com.example.hold.service" \
+     && grep -qxF "Sockets=com.example.hold-control.socket com.example.hold-store.socket" "$dir/com.example.hold.service" \
      && ran "systemctl --user enable --now com.example.hold-control.socket"; then
-    pass "on Linux each held socket is its own named socket unit, and the holder's service takes them all"
+    pass "on Linux each held unix socket is its own named socket unit, and the holder's service takes them all"
   else fail "holder systemd units" "rc=$RC" "$OUT" "$(ls "$dir" 2>&1)" "$(cat "$CASE/transcript")"; fi
 }
 
+# systemd refuses a ListenStream of port 0, so a tcp socket is the holder's to
+# bind and systemd's to keep (holder_service_unit).
+test_the_holder_binds_its_tcp_sockets_under_systemd() {
+  holder_case
+  PLATFORM=linux run install
+  local dir="$CASE/home/.config/systemd/user" unit
+  unit="$dir/com.example.hold.service"
+  if [ "$RC" -eq 0 ] && [ ! -e "$dir/com.example.hold-daemon.socket" ] && ! grep -rq ":0$" "$dir" \
+     && grep -q '^ExecStart=.*"--bind" "daemon=127.0.0.1"$' "$unit" \
+     && grep -qxF "NotifyAccess=main" "$unit" && grep -qxF "FileDescriptorStoreMax=1" "$unit"; then
+    pass "on Linux the holder binds each tcp socket itself, and systemd keeps it"
+  else fail "holder tcp socket" "rc=$RC" "$OUT" "$(ls "$dir" 2>&1)" "$(cat "$unit")"; fi
+}
+
+test_a_holder_of_unix_sockets_alone_asks_systemd_to_keep_nothing() {
+  holder_case
+  manifest "[$(jq -c '.sockets |= map(select(.unix))' <<<"$HOLDER_ENTRY")]"
+  PLATFORM=linux run install
+  local unit="$CASE/home/.config/systemd/user/com.example.hold.service"
+  if [ "$RC" -eq 0 ] && ! grep -qE -- "--bind|NotifyAccess|FileDescriptorStoreMax" "$unit"; then
+    pass "a holder of unix sockets alone binds none and asks systemd to keep none"
+  else fail "holder of unix sockets" "rc=$RC" "$OUT" "$(cat "$unit")"; fi
+}
+
 # The launchd job and the systemd service run the one argv (HOLDER_JQ's
-# holder_argv), so a holder never runs differently per platform.
+# holder_argv), but for --bind, which launchd never needs.
 # A home the environment names is stated in every definition, since no service
 # manager would tell the program of it.
 test_a_named_home_is_stated_in_the_definitions() {
@@ -2100,8 +2169,8 @@ test_the_holders_launchd_and_systemd_definitions_run_one_argv() {
   plist_argv="${plist_argv//"$Z"/HOME}"
   unit_argv="${unit_argv//"$ZL"/HOME}"
   unit_argv="${unit_argv//\"/}"
-  if [ -n "$plist_argv" ] && [ "$plist_argv" = "$unit_argv" ]; then
-    pass "the holder's launchd job and systemd service run the one argv"
+  if [ -n "$plist_argv" ] && [ "$plist_argv --bind daemon=127.0.0.1" = "$unit_argv" ]; then
+    pass "the holder's launchd job and systemd service run the one argv, but for systemd's --bind"
   else fail "holder argv differs per platform" "launchd: $plist_argv" "systemd: $unit_argv"; fi
 }
 

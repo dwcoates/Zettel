@@ -82,7 +82,7 @@
         "xwidget-internal",
         "xwidget-zettel-pages"
       ],
-      "revision": "e5ce8a739acdcd6e9730c8b6eab8c26a7a6105bd",
+      "revision": "103bba505936fd083cf0a387f822425a51dae3fa",
       "configuration_features": [
         "XWIDGETS",
         "NATIVE_COMP",
@@ -382,7 +382,8 @@
       ],
       "command": "claude",
       "install": {
-        "manual": "Install Claude Code (https://docs.claude.com/en/docs/claude-code) and sign in once with `claude`."
+        "script": "https://claude.ai/install.sh",
+        "then": "sign in once with `claude`"
       }
     },
     {
@@ -490,6 +491,7 @@
       "platforms": [
         "linux"
       ],
+      "optional": true,
       "name": "input"
     },
     {
@@ -595,7 +597,7 @@
       "kind": "env",
       "why": "names the phone hotspot persistent-wifi mode joins when Wi-Fi is lost with the lid closed and macOS has rejoined no saved network; without it nothing is joined, and every agent stops until the lid opens or a saved network returns",
       "profile": "run",
-      "optional": false,
+      "optional": true,
       "name": "ZETTEL_PERSISTENT_WIFI_HOTSPOT",
       "doc": "docs/USER-GUIDE.md#setup"
     },
