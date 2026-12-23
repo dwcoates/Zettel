@@ -101,7 +101,7 @@ A log-site macro like `zettel-workspace--warn', delivered through
   "List of (FILE . ERROR) pairs for sub-files that failed to load.")
 
 ;; Reset the accumulator on every load — `defvar' only initializes once,
-;; so without this `M-x doom/reload' would re-report stale errors from a
+;; so without this a reload would re-report stale errors from a
 ;; prior failed load even after the next load succeeded, masking actual
 ;; status.
 (setq zettel-workspace--load-errors nil)
@@ -216,7 +216,7 @@ out to real `git'."
 ;;
 ;; `zettel-workspace--version' caches the git SHA of the checkout Zettel was
 ;; loaded from.  It is INVALIDATED via `setq' (NOT `defvar') on
-;; every load below, so `M-x doom/reload' recomputes it from the freshly
+;; every load below, so a reload recomputes it from the freshly
 ;; checked-out worktree instead of keeping the value captured at first
 ;; startup, and it is COMPUTED lazily on first use so no startup pays a
 ;; synchronous `git rev-parse' before the frame appears.
@@ -381,8 +381,8 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 (zettel-workspace--load-module "roster")
 ;; WHY: open-tabs.el asks the daemon to open every workspace roster.el
 ;; reconciles, and holds each tab until it is answered open.  roster.el calls
-;; it at runtime only.  startup.el is Doom's one-time setup its first open
-;; arms.
+;; it at runtime only.  startup.el holds the hook its first open arms, for
+;; what waits until the startup is over.
 (zettel-workspace--load-module "startup")
 (zettel-workspace--load-module "open-tabs")
 ;; Chat threads: the new-thread prompt, and opening a thread (roster.el opens
@@ -551,7 +551,7 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 (zettel-workspace--load-module "keybindings")
 (zettel-workspace--load-module "magit")
 ;; WHY: terminal.el answers the `run_in_terminal' host push arm (a shell code
-;; block's run control) through Doom's vterm popup.  host.el resolves its
+;; block's run control) through a vterm popup.  host.el resolves its
 ;; entry point at call time, so it only has to load before a push arrives.
 (zettel-workspace--load-module "terminal")
 (zettel-workspace--load-module "emoji")
@@ -572,10 +572,14 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 ;; the modules above made, so it loads after all of them; its sections are
 ;; input-help.el's topics.
 (zettel-workspace--load-module "settings")
-;; WHY: splash.el dresses Doom's dashboard as LEARN.  Its shortcuts name
-;; commands from keybindings.el, worktree.el and input-help.el, and its mode
-;; line reads the release out of roster.el's view, all loaded above.
+;; WHY: splash.el is the buffer a window with nothing else shows, so it takes
+;; perspectives.el's default for one.  Its shortcuts name commands from
+;; keybindings.el, worktree.el and input-help.el, and its version line reads
+;; the release out of roster.el's view, all loaded above.
 (zettel-workspace--load-module "splash")
+;; WHY: doctor.el's checks ask the daemon through connect.el and rpc.el, and
+;; `zettel-doctor' shows what they find through popup.el, all loaded above.
+(zettel-workspace--load-module "doctor")
 ;; WHY: interaction-record.el depends on core.el alone (the logging
 ;; ladder and the state-dir resolver) and is loaded LAST so its
 ;; startup env check (`ZETTEL_RECORD_INTERACTIONS') arms
@@ -617,9 +621,9 @@ COLD START.  Emacs owns bringing a daemon up and nothing after that:
 `zettel-workspace-daemon-ensure' adopts any daemon that answers, and only
 builds and starts one when `daemon.addr' names nobody.  What is registered
 on `emacs-startup-hook' is `zettel-workspace-daemon-schedule-ensure', which only
-ARMS an idle timer: `emacs-startup-hook' runs before Doom\='s UI init and
-before the first redisplay, so an ensure run directly from it would hold
-the frame back until the whole stack build finishes.  Gated on
+ARMS an idle timer: `emacs-startup-hook' runs before the first redisplay,
+so an ensure run directly from it would hold the frame back until the
+whole stack build finishes.  Gated on
 `zettel-workspace-frontend-auto-start'.
 
 UNSENT INPUT SURVIVES A RESTART.  Every workspace\='s non-empty composer

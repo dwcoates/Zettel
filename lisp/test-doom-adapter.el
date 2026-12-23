@@ -317,6 +317,47 @@ and centering pads to the width as Doom's does."
         (+zettel-first-hooks-run))
       (should (string-prefix-p "elisp.startup.first-hooks-idle ran=none" (car logged))))))
 
+;;;; ---- `doom doctor' ----
+
+(defun zettel-doom-test--doctor (issues)
+  "Load the adapter's doctor with the checks finding ISSUES.
+Return what it reported, as (REPORTER . TEXT) pairs, oldest first."
+  (let ((load-path load-path)
+        (reported nil))
+    (cl-letf (((symbol-function 'warn!)
+               (lambda (&rest args) (push (cons 'warn! (apply #'format args)) reported)))
+              ((symbol-function 'error!)
+               (lambda (&rest args) (push (cons 'error! (apply #'format args)) reported)))
+              ((symbol-function 'zettel-workspace--doctor-emit) #'ignore)
+              ((symbol-function 'zettel-workspace-doctor-issues) (lambda () issues)))
+      (load (expand-file-name "doctor.el" zettel-doom-test--directory) nil t t))
+    (nreverse reported)))
+
+(ert-deftest zettel-doom-test-doctor-reports-each-finding-through-doom ()
+  "An error goes to Doom's `error!' and a warning to its `warn!'."
+  (should (equal (zettel-doom-test--doctor '((error . "100% broken") (warn . "odd")))
+                 '((error! . "100% broken") (warn! . "odd")))))
+
+(ert-deftest zettel-doom-test-doctor-without-findings-reports-nothing ()
+  "A Zettel with nothing wrong reports nothing."
+  (should-not (zettel-doom-test--doctor nil)))
+
+(ert-deftest zettel-doom-test-doctor-loads-a-source-and-records-what-came-of-it ()
+  "Each source's load is recorded: loaded, missing, or failed and signalled."
+  (zettel-doom-test--doctor nil)
+  (dolist (case '(("core.el" ignore "outcome=loaded")
+                  ("no-such-source.el" ignore "outcome=skipped reason=missing")
+                  ("core.el" error "outcome=failed")))
+    (let ((records nil))
+      (cl-letf (((symbol-function 'load) (lambda (&rest _) (funcall (nth 1 case) "Boom")))
+                ((symbol-function 'zettel-workspace--doctor-emit)
+                 (lambda (message)
+                   (push (zettel-workspace-log-site-render (car message) (cdr message)) records))))
+        (if (eq (nth 1 case) 'error)
+            (should-error (+zettel-doctor-load-source (car case)))
+          (+zettel-doctor-load-source (car case))))
+      (should (string-search (nth 2 case) (car records))))))
+
 (provide 'test-doom-adapter)
 
 ;;; test-doom-adapter.el ends here

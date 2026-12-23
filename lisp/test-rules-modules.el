@@ -127,15 +127,15 @@ module, so this is the cheapest place to catch a stale load line."
                                   text)))))
 
 (ert-deftest zettel-workspace-config-test-doctor-aggregates-the-requirements-provider ()
-  "The aggregation names the requirements provider, so doom doctor runs it."
+  "The aggregation names the requirements provider, so the doctor runs it."
   (with-temp-buffer
-    (insert-file-contents (expand-file-name "doctor.el" zettel-workspace-test--module-root))
+    (insert-file-contents (expand-file-name "lisp/doctor.el" zettel-workspace-test--module-root))
     (should (search-forward "zettel-workspace--doctor-requirements-issues\n" nil t))))
 
 (ert-deftest zettel-workspace-config-test-doctor-aggregates-the-spotlight-provider ()
-  "The aggregation names the Spotlight provider, so doom doctor runs it."
+  "The aggregation names the Spotlight provider, so the doctor runs it."
   (with-temp-buffer
-    (insert-file-contents (expand-file-name "doctor.el" zettel-workspace-test--module-root))
+    (insert-file-contents (expand-file-name "lisp/doctor.el" zettel-workspace-test--module-root))
     (should (search-forward "zettel-workspace--doctor-spotlight-issues\n" nil t))))
 
 ;;;; ---- core.el ----
