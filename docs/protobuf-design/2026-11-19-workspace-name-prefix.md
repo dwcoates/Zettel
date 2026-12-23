@@ -17,7 +17,7 @@ Design mode: autonomous.
 - WHAT: one message (`frontend/v1/workspace_name_prefix.proto`) carrying every
   mark drawn before a name, in drawn order. Today one field,
   `frontend.v1.WorkspaceNamePrefix.priority` (`frontend.v1.WorkspaceNamePriority`,
-  a oneof whose arm is the level, mirroring `agentrepl.v1.WorkspacePriority`).
+  a oneof whose arm is the level, mirroring `zettel.v1.WorkspacePriority`).
   Field 2 is held for the emoji-ack glyph.
 - `frontend.v1.RosterRowName.prefix` and `frontend.v1.TopbarWorkspaceName.prefix`
   (field 2 of each) carry it. UNSET when the name wears no mark, never set empty.
@@ -46,12 +46,12 @@ field 2 of each name element. Merging master folded it into this shape:
   (`frontend.v1.WorkspaceNameEmojiAck`), drawn to the right of the priority
   icon. The two glyph messages are gone.
 - Its daemon decision (`internal/resolve/nameglyph`) is now part of
-  `agent-repld.internal.resolve.nameprefix.Of()`.
+  `zettel.internal.resolve.nameprefix.Of()`.
 - Its drawings (the webapp's `name-glyph.ts`, the editor's
-  `agent-repl-name-glyph-string`) are the emoji-ack branch of
-  `src/name-prefix.ts` and of `agent-repl-name-prefix-string` in
+  `zettel-name-glyph-string`) are the emoji-ack branch of
+  `src/name-prefix.ts` and of `zettel-workspace-name-prefix-string` in
   `lisp/status.el`. Its sizing (1em in the webapp, the font-ratio scale of
-  `agent-repl-name-glyph-height` in Emacs) is unchanged, and the Emacs tab
+  `zettel-workspace-name-glyph-height` in Emacs) is unchanged, and the Emacs tab
   bar now draws the glyph too.
 
 ## Implementation consequences
@@ -61,7 +61,7 @@ field 2 of each name element. Merging master folded it into this shape:
   `topbar.Resolver.SetNamePrefix`, called by the priority verb.
 - Webapp: `src/name-prefix.ts` draws the prefix; the sidebar row, its stand-in
   and the topbar name use it.
-- Emacs: `agent-repl-name-prefix-string` draws the prefix; the tab bar's badge
+- Emacs: `zettel-workspace-name-prefix-string` draws the prefix; the tab bar's badge
   run and the `SPC p p` / `SPC p P` switcher use it.
 - Not covered: the composer's workspace-name completion and the merge queue's
   rows draw names from other messages.

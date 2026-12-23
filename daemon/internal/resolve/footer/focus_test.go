@@ -3,8 +3,8 @@ package footer
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // focusRead is the published focus as a reader sees it: the panel's name and

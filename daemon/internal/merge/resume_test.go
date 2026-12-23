@@ -11,16 +11,16 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/encoding/prototext"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/gitclient"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // The resumed merge's fixtures: the lease the dead run held, the tip it

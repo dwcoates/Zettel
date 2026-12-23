@@ -10,16 +10,16 @@ import (
 	"strings"
 	"time"
 
-	testrunv1 "agentrepl/proto/testrun/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
-	"agentrepl/testrun/internal/reuse"
-	"agentrepl/testrun/internal/selection"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/reuse"
+	"zettel/testrun/internal/selection"
+	"zettel/testrun/roster"
 )
 
 // Args is a parsed `testrun run` command line.
 type Args struct {
-	// Module is the agent-repl module root.
+	// Module is the Zettel module root.
 	Module string
 	// Record stages the run's suite timings for `testrun finish-record` to
 	// commit to test_time.csv. `run` itself never writes the canonical
@@ -35,7 +35,7 @@ type Args struct {
 	// Selected is the --suites narrowing; EMPTY MEANS EVERY SUITE.
 	Selected []string
 	// NoReuse (--no-reuse) runs every selected suite even when an earlier
-	// run passed its exact inputs (agentrepl/testrun/internal/reuse).
+	// run passed its exact inputs (zettel/testrun/internal/reuse).
 	NoReuse bool
 	// PlanOnly ends the run at its plan (testrun.v1.TestRunRequest.plan_only).
 	PlanOnly bool
@@ -230,7 +230,7 @@ func (a Args) profileAlone() error {
 
 // FinishRecordArgs is a parsed `testrun finish-record` command line.
 type FinishRecordArgs struct {
-	// Module is the agent-repl module root.
+	// Module is the Zettel module root.
 	Module string
 	// RecordOut is the path a prior `testrun run --record` staged its rows
 	// at.

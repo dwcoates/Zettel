@@ -3,7 +3,7 @@ package harness
 import (
 	"testing"
 
-	"agent-repld/internal/externalbrowser"
+	"zettel/daemon/internal/externalbrowser"
 )
 
 func TestHostNeutralSlackEnvClearsTheSlackTeams(t *testing.T) {

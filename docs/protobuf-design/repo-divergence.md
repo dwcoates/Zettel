@@ -15,7 +15,7 @@ so counting the checkout against itself would always read zero; the upstream is
 the only comparison that carries information. A count against a stale
 remote-tracking ref would never move "behind", so every measurement fetches the
 upstream's one branch first, into the daemon's private ref for it
-(`refs/agent-repl/<remote>/<branch>`, `gitclient.FetchBranch`), and counts
+(`refs/zettel/<remote>/<branch>`, `gitclient.FetchBranch`), and counts
 against that ref. The owner gave the go-ahead to execute without a design
 round, so this reading was taken as a judgment call, not a ruling.
 

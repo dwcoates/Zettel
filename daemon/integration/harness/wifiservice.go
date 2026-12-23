@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/persistentwifi"
-	"agent-repld/internal/wifirpc"
+	"zettel/daemon/internal/persistentwifi"
+	"zettel/daemon/internal/wifirpc"
 )
 
 // EVERY DAEMON'S PERSISTENT WIFI RUNS ON A REAL PERSISTENT-WIFI SERVICE OF ITS
 // TEST over the fake host, never the owner's
-// (~/.cache/agent-repl/sock/persistent-wifi.sock): a test daemon pointed at
+// (~/.cache/zettel/sock/persistent-wifi.sock): a test daemon pointed at
 // the owner's service would change the owner's power settings.
 //
 // The service is keyed to the STATE ROOT, as the test service is: sharing a
@@ -73,13 +73,13 @@ func ensureWifiService(t testing.TB, d *Daemon) string {
 		socket: socket,
 		args:   []string{"--state-dir", d.StateDir},
 		// Its build report goes to the daemons' lock directory, never the
-		// owner's ~/.cache/agent-repl/run.
+		// owner's ~/.cache/zettel/run.
 		env: []string{
-			"AGENT_REPL_LOCK_DIR=" + d.LockDir,
-			"AGENT_REPL_STATE_DIR=" + d.StateDir,
+			"ZETTEL_LOCK_DIR=" + d.LockDir,
+			"ZETTEL_STATE_DIR=" + d.StateDir,
 			wifirpc.EnvSocket + "=" + socket,
-			"AGENT_REPL_LOG_LEVEL=debug",
-			"AGENT_REPL_PERSISTENT_WIFI_TOOLS_DIR=" + d.HostToolsDir,
+			"ZETTEL_LOG_LEVEL=debug",
+			"ZETTEL_PERSISTENT_WIFI_TOOLS_DIR=" + d.HostToolsDir,
 			persistentwifi.EnvHotspot + "=" + FakeHotspot,
 			persistentwifi.EnvLid + "=" + d.Lid.Path,
 			persistentwifi.EnvPowerSource + "=" + d.PowerSource.Path,

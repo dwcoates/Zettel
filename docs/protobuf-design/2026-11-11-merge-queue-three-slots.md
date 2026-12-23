@@ -17,7 +17,7 @@ Designed autonomously (no co-design was asked for).
   and the "front" label go. Evidence tier: the request itself.
 - ASSUMPTION: systems involved are the daemon (`merge`, `wsm`, `cmd`), the
   webapp sidebar and feed, and the editor lisp wire codecs, all within
-  `modules/app/agent-repl/`. Evidence: grep of every racing/remediating/front
+  `modules/app/zettel/`. Evidence: grep of every racing/remediating/front
   symbol across the module.
 - ASSUMPTION: the frontend components affected are the sidebar's merge-queue
   group (figma→idl governs) and the feed's tests run subtab.
@@ -25,7 +25,7 @@ Designed autonomously (no co-design was asked for).
 ## Iteration sequence
 
 Default sequence applied: the endpoint inventory is unchanged; walked
-`agentrepl.v1` (UpdateMergeQueue, MergeQueueStatus), then `frontend.v1`
+`zettel.v1` (UpdateMergeQueue, MergeQueueStatus), then `frontend.v1`
 (sidebar roster queue, feed tests run), then the one `repoconfig.v1` comment.
 
 ## Landed changes
@@ -56,7 +56,7 @@ Default sequence applied: the endpoint inventory is unchanged; walked
   shape.
 - CONSEQUENCES: the daemon's status builder and the merge-queue notices
   (`daemon/internal/mergenotice`) switch on the new arms; the
-  `/agent-repl-merge-queue` skill's description of status changes.
+  `/zettel-merge-queue` skill's description of status changes.
 - WHY NOT queue-level optional holders here: status is one ordered entry list
   shared by reads, subscriptions and notices; the per-entry arm keeps that,
   while the store's one-holder index is what guarantees at most one holder.

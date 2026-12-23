@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -33,7 +33,7 @@ func TestSubmitPromptOnAnIdleSessionMintsATurnIdAndStartsTheTurn(t *testing.T) {
 	f := newCanonical(t)
 	feed := f.watchRootFeed()
 	visible := "fix the flaky reconnect test"
-	full := visible + "\n<!--agent-repl:meta-->extra injected context<!--/agent-repl:meta-->"
+	full := visible + "\n<!--zettel:meta-->extra injected context<!--/zettel:meta-->"
 
 	// Act
 	resp := f.submit(full, "k-idle", origin)
@@ -203,10 +203,10 @@ func TestARevivalTimeHeldPromptCarriesTheReconnectHoldAndItsReleaseWaits(t *test
 	}
 
 	// Act: a force-through is attempted.
-	relResp, err := f.d.Client().UpdateHeldPrompt(f.d.Ctx(), connect.NewRequest(&agentreplv1.UpdateHeldPromptRequest{
+	relResp, err := f.d.Client().UpdateHeldPrompt(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateHeldPromptRequest{
 		Workspace: f.ws,
 		Turn:      turn,
-		Action:    &agentreplv1.UpdateHeldPromptRequest_Release{Release: &agentreplv1.UpdateHeldPromptRelease{}},
+		Action:    &zettelv1.UpdateHeldPromptRequest_Release{Release: &zettelv1.UpdateHeldPromptRelease{}},
 	}))
 
 	// Assert: the release is accepted and the card says it waits.
@@ -234,10 +234,10 @@ func TestUpdateHeldPromptDropRemovesTheEntryDurablyAcrossADaemonRestart(t *testi
 	turn2 := resp2.GetSuccess().GetTurn().GetTurn()
 
 	// Act
-	dropResp, err := f.d.Client().UpdateHeldPrompt(f.d.Ctx(), connect.NewRequest(&agentreplv1.UpdateHeldPromptRequest{
+	dropResp, err := f.d.Client().UpdateHeldPrompt(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateHeldPromptRequest{
 		Workspace: f.ws,
 		Turn:      turn2,
-		Action:    &agentreplv1.UpdateHeldPromptRequest_Drop{Drop: &agentreplv1.UpdateHeldPromptDrop{}},
+		Action:    &zettelv1.UpdateHeldPromptRequest_Drop{Drop: &zettelv1.UpdateHeldPromptDrop{}},
 	}))
 	if err != nil {
 		t.Fatalf("UpdateHeldPrompt{drop} = error %v, want a success", err)
@@ -351,7 +351,7 @@ func TestACorruptedHeldPromptRowFailsBootLoudlyWithExactlyOneRestoreError(t *tes
 	// THE FAILED BOOT TEARS DOWN IN THE ORDERLY EXIT'S ORDER. This boot
 	// ADOPTED the surviving shim before the restore step failed it, so a
 	// watcher's frame pump is live when run() returns. The watcher close is
-	// armed BEFORE the boot sequence runs (cmd/agent-repld/run.go) precisely
+	// armed BEFORE the boot sequence runs (cmd/zettel/run.go) precisely
 	// so it still happens on this path; armed after it, the state client
 	// closed under those in-flight frames and the next resolver lookup read a
 	// closed database.
@@ -381,7 +381,7 @@ func promptMergeFixture(t *testing.T) (*fixture, *harness.Repo, string) {
 	// The view comes first: the repository is minted in its daemon's git world.
 	d := canonicalView(t)
 	selfRepo := harness.NewRepo(t)
-	selfRepo.DeploysAsAgentRepl()
+	selfRepo.DeploysAsZettel()
 	// The workspace is CREATED, never merely registered: a merge runs off the
 	// creation job's recorded geometry and a registered worktree has none, so
 	// a registered one is refused before any lease is ever taken.
@@ -447,7 +447,7 @@ func TestSubmitPromptToASubagentBubbleDeliversViaUpdateAgentPrompt(t *testing.T)
 	})
 
 	// Act
-	resp := f.submitRaw(&agentreplv1.SubmitPromptRequest{
+	resp := f.submitRaw(&zettelv1.SubmitPromptRequest{
 		Workspace:      f.ws,
 		Said:           said("please summarize your findings"),
 		IdempotencyKey: "k-bubble",
@@ -529,14 +529,14 @@ func TestContextPanelAnswersAComposedHeaderAndSectionsFromThePushedUsage(t *test
 
 func TestStatusAnswersAStatusPanelViewInlineAndMirrorsANonDurableCommandPanelRow(t *testing.T) {
 	t.Parallel()
-	// Arrange: a DEPLOYED daemon, stated through AGENT_REPL_DEPLOY_STAMP. The
+	// Arrange: a DEPLOYED daemon, stated through ZETTEL_DEPLOY_STAMP. The
 	// harness builds the binary with `go build -o <tmp>`, so no deploy chain
 	// ever wrote daemon/bin/.built-sha and the daemon knows no version to put
 	// in the Version row.
 	// The stamp MATCHES the fake shim's own reported build, or the staleness
 	// check would bounce the shim out from under the test.
 	f := newOpened(t, harness.Opts{DurableState: true, ExtraEnv: []string{
-		"AGENT_REPL_DEPLOY_STAMP=" + harness.FakeShimDefaultBuildSHA}})
+		"ZETTEL_DEPLOY_STAMP=" + harness.FakeShimDefaultBuildSHA}})
 	feed := f.watchRootFeed()
 
 	// Act
@@ -654,7 +654,7 @@ func TestSetModelWithACatalogTokenSendsSetSessionModelAndUpdatesTheTopbarOnlyOnM
 	})
 
 	// Act
-	resp, err := f.d.Client().SetModel(f.d.Ctx(), connect.NewRequest(&agentreplv1.SetModelRequest{
+	resp, err := f.d.Client().SetModel(f.d.Ctx(), connect.NewRequest(&zettelv1.SetModelRequest{
 		Workspace: f.ws,
 		Model:     &conversationv1.AgentModel{Name: "sonnet"},
 	}))
@@ -710,7 +710,7 @@ func TestAModelSwitchSurvivesAWorkspaceRestart(t *testing.T) {
 	awaitTopbar(t, f, topbar, "the initial model", func(v *frontendv1.TopbarView) bool {
 		return v.GetModelSelector().GetSelected().GetModel().GetName() != ""
 	})
-	resp, err := f.d.Client().SetModel(f.d.Ctx(), connect.NewRequest(&agentreplv1.SetModelRequest{
+	resp, err := f.d.Client().SetModel(f.d.Ctx(), connect.NewRequest(&zettelv1.SetModelRequest{
 		Workspace: f.ws,
 		Model:     &conversationv1.AgentModel{Name: "sonnet"},
 	}))
@@ -720,7 +720,7 @@ func TestAModelSwitchSurvivesAWorkspaceRestart(t *testing.T) {
 	f.shim.ExpectSetSessionModel()
 
 	// Act
-	restarted, err := f.d.Client().RestartWorkspace(f.d.Ctx(), connect.NewRequest(&agentreplv1.RestartWorkspaceRequest{Workspace: f.ws}))
+	restarted, err := f.d.Client().RestartWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.RestartWorkspaceRequest{Workspace: f.ws}))
 	if err != nil || restarted.Msg.GetSuccess() == nil {
 		t.Fatalf("RestartWorkspace = %v, %v, want a success", restarted, err)
 	}
@@ -760,7 +760,7 @@ func TestSetPermissionModeWithAServedModeSendsSetSessionPermissionModeAndUpdates
 	target := "accept_edits"
 
 	// Act
-	resp, err := f.d.Client().SetPermissionMode(f.d.Ctx(), connect.NewRequest(&agentreplv1.SetPermissionModeRequest{
+	resp, err := f.d.Client().SetPermissionMode(f.d.Ctx(), connect.NewRequest(&zettelv1.SetPermissionModeRequest{
 		Workspace: f.ws,
 		Mode:      target,
 	}))
@@ -810,9 +810,9 @@ func TestResendingInterruptWithConfirmAgentsStopsThem(t *testing.T) {
 	// background chip cannot serve as the signal: a turn is in flight here, and
 	// thinking outranks background in the status tree.
 	awaitLiveWork(t, f, 1)
-	first, err := f.d.Client().Interrupt(f.d.Ctx(), connect.NewRequest(&agentreplv1.InterruptRequest{
+	first, err := f.d.Client().Interrupt(f.d.Ctx(), connect.NewRequest(&zettelv1.InterruptRequest{
 		Workspace: f.ws,
-		Target:    &agentreplv1.InterruptRequest_Turn{Turn: &agentreplv1.InterruptTurn{}},
+		Target:    &zettelv1.InterruptRequest_Turn{Turn: &zettelv1.InterruptTurn{}},
 	}))
 	requireRPCAnswered(t, "the first Interrupt{turn}", first, err)
 	if first.Msg.GetError().GetConfirmRequired() == nil {
@@ -820,9 +820,9 @@ func TestResendingInterruptWithConfirmAgentsStopsThem(t *testing.T) {
 	}
 
 	// Act
-	_, err = f.d.Client().Interrupt(f.d.Ctx(), connect.NewRequest(&agentreplv1.InterruptRequest{
+	_, err = f.d.Client().Interrupt(f.d.Ctx(), connect.NewRequest(&zettelv1.InterruptRequest{
 		Workspace:     f.ws,
-		Target:        &agentreplv1.InterruptRequest_Turn{Turn: &agentreplv1.InterruptTurn{}},
+		Target:        &zettelv1.InterruptRequest_Turn{Turn: &zettelv1.InterruptTurn{}},
 		ConfirmAgents: true,
 	}))
 
@@ -850,9 +850,9 @@ func TestInterruptTurnWithOnlyADetachedShellNeedsNoConfirmation(t *testing.T) {
 	awaitLiveWork(t, f, 1)
 
 	// Act
-	resp, err := f.d.Client().Interrupt(f.d.Ctx(), connect.NewRequest(&agentreplv1.InterruptRequest{
+	resp, err := f.d.Client().Interrupt(f.d.Ctx(), connect.NewRequest(&zettelv1.InterruptRequest{
 		Workspace: f.ws,
-		Target:    &agentreplv1.InterruptRequest_Turn{Turn: &agentreplv1.InterruptTurn{}},
+		Target:    &zettelv1.InterruptRequest_Turn{Turn: &zettelv1.InterruptTurn{}},
 	}))
 
 	// Assert
@@ -895,9 +895,9 @@ func TestInterruptDetachedStopsTheNamedWorkAndAnUnknownFeedIdAnswersNotDetachedW
 	// at DEBUG.
 
 	// Act
-	resp, err := f.d.Client().Interrupt(f.d.Ctx(), connect.NewRequest(&agentreplv1.InterruptRequest{
+	resp, err := f.d.Client().Interrupt(f.d.Ctx(), connect.NewRequest(&zettelv1.InterruptRequest{
 		Workspace: f.ws,
-		Target:    &agentreplv1.InterruptRequest_Detached{Detached: row.GetId()},
+		Target:    &zettelv1.InterruptRequest_Detached{Detached: row.GetId()},
 	}))
 
 	// Assert
@@ -910,9 +910,9 @@ func TestInterruptDetachedStopsTheNamedWorkAndAnUnknownFeedIdAnswersNotDetachedW
 	f.shim.ExpectStopBash()
 
 	// Act: an unknown FeedId names no detached work.
-	resp2, err := f.d.Client().Interrupt(f.d.Ctx(), connect.NewRequest(&agentreplv1.InterruptRequest{
+	resp2, err := f.d.Client().Interrupt(f.d.Ctx(), connect.NewRequest(&zettelv1.InterruptRequest{
 		Workspace: f.ws,
-		Target:    &agentreplv1.InterruptRequest_Detached{Detached: &frontendv1.FeedId{Value: "not-a-real-feed-id"}},
+		Target:    &zettelv1.InterruptRequest_Detached{Detached: &frontendv1.FeedId{Value: "not-a-real-feed-id"}},
 	}))
 
 	// Assert: `not_detached_work` is a LANDED arm, so the refusal is typed.
@@ -937,9 +937,9 @@ func TestInterruptAllAgentsStopsEveryLiveDetachedAgent(t *testing.T) {
 	awaitLiveWork(t, f, 1)
 
 	// Act
-	resp, err := f.d.Client().Interrupt(f.d.Ctx(), connect.NewRequest(&agentreplv1.InterruptRequest{
+	resp, err := f.d.Client().Interrupt(f.d.Ctx(), connect.NewRequest(&zettelv1.InterruptRequest{
 		Workspace: f.ws,
-		Target:    &agentreplv1.InterruptRequest_AllAgents{AllAgents: &agentreplv1.InterruptAllAgents{}},
+		Target:    &zettelv1.InterruptRequest_AllAgents{AllAgents: &zettelv1.InterruptAllAgents{}},
 	}))
 
 	// Assert
@@ -975,9 +975,9 @@ func TestInterruptAllAgentsStopsEveryLiveShellBesideTheAgents(t *testing.T) {
 	awaitLiveWork(t, f, 2)
 
 	// Act
-	resp, err := f.d.Client().Interrupt(f.d.Ctx(), connect.NewRequest(&agentreplv1.InterruptRequest{
+	resp, err := f.d.Client().Interrupt(f.d.Ctx(), connect.NewRequest(&zettelv1.InterruptRequest{
 		Workspace: f.ws,
-		Target:    &agentreplv1.InterruptRequest_AllAgents{AllAgents: &agentreplv1.InterruptAllAgents{}},
+		Target:    &zettelv1.InterruptRequest_AllAgents{AllAgents: &zettelv1.InterruptAllAgents{}},
 	}))
 
 	// Assert: both stopped in one call.
@@ -1009,9 +1009,9 @@ func TestAnswerPermissionForwardsTheCorrectDecision(t *testing.T) {
 		}))
 		row := awaitRow(t, f, feed, "the permission card", func(r *frontendv1.FeedRow) bool { return r.GetPermission() != nil })
 
-		resp, err := f.d.Client().AnswerPermission(f.d.Ctx(), connect.NewRequest(&agentreplv1.AnswerPermissionRequest{
+		resp, err := f.d.Client().AnswerPermission(f.d.Ctx(), connect.NewRequest(&zettelv1.AnswerPermissionRequest{
 			Workspace: f.ws, Permission: row.GetId(),
-			Answer: &agentreplv1.AnswerPermissionRequest_AllowOnce{AllowOnce: &agentreplv1.AnswerPermissionAllowOnce{}},
+			Answer: &zettelv1.AnswerPermissionRequest_AllowOnce{AllowOnce: &zettelv1.AnswerPermissionAllowOnce{}},
 		}))
 		if err != nil || resp.Msg.GetSuccess() == nil {
 			t.Fatalf("AnswerPermission{allow_once} = %v, %v, want a success", resp, err)
@@ -1036,9 +1036,9 @@ func TestAnswerPermissionForwardsTheCorrectDecision(t *testing.T) {
 		}))
 		row := awaitRow(t, f, feed, "the standing-offer permission card", func(r *frontendv1.FeedRow) bool { return r.GetPermission() != nil })
 
-		resp, err := f.d.Client().AnswerPermission(f.d.Ctx(), connect.NewRequest(&agentreplv1.AnswerPermissionRequest{
+		resp, err := f.d.Client().AnswerPermission(f.d.Ctx(), connect.NewRequest(&zettelv1.AnswerPermissionRequest{
 			Workspace: f.ws, Permission: row.GetId(),
-			Answer: &agentreplv1.AnswerPermissionRequest_AllowStanding{AllowStanding: &agentreplv1.AnswerPermissionAllowStanding{}},
+			Answer: &zettelv1.AnswerPermissionRequest_AllowStanding{AllowStanding: &zettelv1.AnswerPermissionAllowStanding{}},
 		}))
 		if err != nil || resp.Msg.GetSuccess() == nil {
 			t.Fatalf("AnswerPermission{allow_standing} = %v, %v, want a success", resp, err)
@@ -1062,10 +1062,10 @@ func TestAnswerPermissionForwardsTheCorrectDecision(t *testing.T) {
 		}))
 		row := awaitRow(t, f, feed, "the permission card", func(r *frontendv1.FeedRow) bool { return r.GetPermission() != nil })
 
-		resp, err := f.d.Client().AnswerPermission(f.d.Ctx(), connect.NewRequest(&agentreplv1.AnswerPermissionRequest{
+		resp, err := f.d.Client().AnswerPermission(f.d.Ctx(), connect.NewRequest(&zettelv1.AnswerPermissionRequest{
 			Workspace: f.ws, Permission: row.GetId(),
-			Answer: &agentreplv1.AnswerPermissionRequest_Deny{Deny: &agentreplv1.AnswerPermissionDeny{
-				Reason: &agentreplv1.AnswerPermissionDenyReason{Text: "not needed"},
+			Answer: &zettelv1.AnswerPermissionRequest_Deny{Deny: &zettelv1.AnswerPermissionDeny{
+				Reason: &zettelv1.AnswerPermissionDenyReason{Text: "not needed"},
 			}},
 		}))
 		if err != nil || resp.Msg.GetSuccess() == nil {
@@ -1111,9 +1111,9 @@ func promptRestartDaemon(t *testing.T, f *fixture, expect ...string) *harness.Da
 
 // openFeedOn opens the root feed on an explicit daemon (for the tests that
 // reopen it against a restarted one).
-func (f *fixture) openFeedOn(d *harness.Daemon) (*frontendv1.FeedPage, *agentreplv1.FeedWatchToken) {
+func (f *fixture) openFeedOn(d *harness.Daemon) (*frontendv1.FeedPage, *zettelv1.FeedWatchToken) {
 	f.t.Helper()
-	resp, err := d.Client().OpenFeed(d.Ctx(), connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: f.ws}))
+	resp, err := d.Client().OpenFeed(d.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: f.ws}))
 	if err != nil {
 		f.t.Fatalf("OpenFeed = error %v, want a page and a token", err)
 	}
@@ -1130,13 +1130,13 @@ func awaitView[T any](t *testing.T, f *fixture, s *harness.Stream[T], what strin
 	return harness.AwaitView(t, f.d.Ctx(), s, what, pred)
 }
 
-// ---- a deferred prompt (agentrepl.v1 SubmitPromptDelivery.DEFERRED) ----
+// ---- a deferred prompt (zettel.v1 SubmitPromptDelivery.DEFERRED) ----
 
 // submitDeferred sends one deferred submission, as `SPC j RET` does.
-func (f *fixture) submitDeferred(text, key string) *agentreplv1.SubmitPromptResponse {
+func (f *fixture) submitDeferred(text, key string) *zettelv1.SubmitPromptResponse {
 	f.t.Helper()
-	deferred := agentreplv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_DEFERRED
-	return f.submitRaw(&agentreplv1.SubmitPromptRequest{
+	deferred := zettelv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_DEFERRED
+	return f.submitRaw(&zettelv1.SubmitPromptRequest{
 		Workspace:      f.ws,
 		Said:           said(text),
 		IdempotencyKey: key,
@@ -1197,7 +1197,7 @@ func TestAnAgentSentPromptIsDrawnUnderTheSendingWorkspace(t *testing.T) {
 	feed := f.watchRootFeed()
 
 	// Act
-	resp := f.submitRaw(&agentreplv1.SubmitPromptRequest{
+	resp := f.submitRaw(&zettelv1.SubmitPromptRequest{
 		Workspace: f.ws, Said: said("please review the parser"), IdempotencyKey: "k-agent",
 		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, SentBy: sender,
 	})
@@ -1264,7 +1264,7 @@ func TestASecondSubmitWhileATurnRunsOnTheSameAgentThroughTheBubblePathAnswersThe
 	row := awaitRow(t, f, feed, "the subagent bubble row", func(r *frontendv1.FeedRow) bool {
 		return r.GetDetachedSubagent() != nil
 	})
-	first := f.submitRaw(&agentreplv1.SubmitPromptRequest{
+	first := f.submitRaw(&zettelv1.SubmitPromptRequest{
 		Workspace: f.ws, Said: said("first"), IdempotencyKey: "k-bubble-1", Origin: origin, Feed: row.GetId(),
 	})
 	if first.GetError() != nil {
@@ -1282,7 +1282,7 @@ func TestASecondSubmitWhileATurnRunsOnTheSameAgentThroughTheBubblePathAnswersThe
 	})
 
 	// Act
-	resp := f.submitRaw(&agentreplv1.SubmitPromptRequest{
+	resp := f.submitRaw(&zettelv1.SubmitPromptRequest{
 		Workspace: f.ws, Said: said("second"), IdempotencyKey: "k-bubble-2", Origin: origin, Feed: row.GetId(),
 	})
 
@@ -1324,7 +1324,7 @@ func TestASubmitToASettledSubagentBubbleAnswersTheShimsNotDeliverableRefusal(t *
 	})
 
 	// Act
-	resp := f.submitRaw(&agentreplv1.SubmitPromptRequest{
+	resp := f.submitRaw(&zettelv1.SubmitPromptRequest{
 		Workspace: f.ws, Said: said("are you still there?"), IdempotencyKey: "k-bubble-settled", Origin: origin, Feed: row.GetId(),
 	})
 
@@ -1388,9 +1388,9 @@ func TestAnAnswerTheShimRefusesUnknownAgentIsRefusedByItsUnlandedArm(t *testing.
 	})
 
 	// Act
-	_, err := f.d.Client().AnswerPermission(f.d.Ctx(), connect.NewRequest(&agentreplv1.AnswerPermissionRequest{
+	_, err := f.d.Client().AnswerPermission(f.d.Ctx(), connect.NewRequest(&zettelv1.AnswerPermissionRequest{
 		Workspace: f.ws, Permission: row.GetId(),
-		Answer: &agentreplv1.AnswerPermissionRequest_Deny{Deny: &agentreplv1.AnswerPermissionDeny{}},
+		Answer: &zettelv1.AnswerPermissionRequest_Deny{Deny: &zettelv1.AnswerPermissionDeny{}},
 	}))
 
 	// Assert

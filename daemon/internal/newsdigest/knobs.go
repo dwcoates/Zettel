@@ -14,9 +14,9 @@ import (
 // is the third, and EnvStartDelay the fourth.
 const (
 	// EnvEvery replaces DefaultEvery.
-	EnvEvery = "AGENT_REPL_NEWS_DIGEST_EVERY"
+	EnvEvery = "ZETTEL_NEWS_DIGEST_EVERY"
 	// EnvRecheck replaces DefaultRecheck.
-	EnvRecheck = "AGENT_REPL_NEWS_DIGEST_RECHECK"
+	EnvRecheck = "ZETTEL_NEWS_DIGEST_RECHECK"
 )
 
 // Windows are the schedule's three windows, resolved from the knobs.

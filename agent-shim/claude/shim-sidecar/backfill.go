@@ -33,7 +33,7 @@ import (
 	"strings"
 	"unicode"
 
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // backfillDirName is the request directory under the state dir.

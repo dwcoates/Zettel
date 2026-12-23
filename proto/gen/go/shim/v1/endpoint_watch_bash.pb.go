@@ -9,12 +9,12 @@
 package shimv1
 
 import (
-	v1 "agentrepl/proto/conversation/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
 )
 
 const (
@@ -144,7 +144,7 @@ const file_shim_v1_endpoint_watch_bash_proto_rawDesc = "" +
 	"\x04work\x18\x01 \x01(\v2\x1f.conversation.v1.DetachedWorkIdR\x04work\x12\x1a\n" +
 	"\bexpected\x18\x02 \x01(\bR\bexpected\"C\n" +
 	"\x11WatchBashResponse\x12.\n" +
-	"\x04bash\x18\x01 \x01(\v2\x1a.conversation.v1.AgentBashR\x04bashB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"\x04bash\x18\x01 \x01(\v2\x1a.conversation.v1.AgentBashR\x04bashB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_watch_bash_proto_rawDescOnce sync.Once

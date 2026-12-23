@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 var raceTest = RaceFindingRef{Suite: "e2e", Test: "TestLanding"}

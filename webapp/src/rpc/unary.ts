@@ -38,14 +38,14 @@ import { outageAnnounced, type FailureSink } from "../failure/sink.js";
 import { clearClientFailures, reportClientFailure } from "./link.js";
 import { MalformedView } from "./malformed.js";
 import { assertNoUnknownFields, requireCase } from "./strict.js";
-import type { AgentReplClient } from "./client.js";
+import type { ZettelClient } from "./client.js";
 import { abandonedAtPageEnd, pageEnded } from "../page-teardown.js";
 
 const log = createLogger("webapp.rpc.unary");
 
 /** The slice of the context a unary call needs; the whole AppContext fits. */
 export interface UnaryContext {
-  readonly client: AgentReplClient;
+  readonly client: ZettelClient;
   /** Where the page's failures go; read for an announced outage. */
   readonly failures: FailureSink;
   /** Whether the page has gone quiet (the workspace moved to a successor). */
@@ -95,7 +95,7 @@ export const QUIESCED_MESSAGE = "transferring to the new daemon";
  * refusal is marked by type, as the daemon marks a withheld or handed-away
  * one, so a reader asks `isQuiescedRefusal` rather than matching the message.
  */
-export const QUIESCED_HEADER = "Agent-Repl-Quiesced";
+export const QUIESCED_HEADER = "Zettel-Quiesced";
 
 /** Whether ERR is a call this page refused locally during its quiet window. */
 export function isQuiescedRefusal(err: unknown): boolean {
@@ -123,7 +123,7 @@ export function isPlannedRefusal(err: unknown): boolean {
 export async function callUnary<Res extends Message>(
   ctx: UnaryContext,
   name: string,
-  fn: (client: AgentReplClient, send: UnarySendOptions) => Promise<Res>,
+  fn: (client: ZettelClient, send: UnarySendOptions) => Promise<Res>,
   schema: DescMessage,
   opts?: UnaryCallOptions,
 ): Promise<Res> {

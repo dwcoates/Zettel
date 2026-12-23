@@ -361,7 +361,7 @@ interface VendorFilesConfig {
   readonly configDir: string;
   /** The workspace directory; the slug's source and every record's `cwd`. */
   readonly cwd: string;
-  /** `$AGENT_REPL_FAKE_SPOOL_ROOT` or `/tmp/claude-<uid>`. */
+  /** `$ZETTEL_FAKE_SPOOL_ROOT` or `/tmp/claude-<uid>`. */
   readonly spoolRoot: string;
   /** The vendor session id in force; the transcript's name and `sessionId`. */
   readonly sessionId: string;

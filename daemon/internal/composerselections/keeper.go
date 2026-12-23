@@ -1,7 +1,7 @@
 // Package composerselections keeps every candidate the reader took from a
 // composer's completion -- a slash command, a workspace name, a Slack channel
 // -- which order the composer's completions in Emacs: the candidate taken most
-// recently is offered first (agentrepl.v1.HostComposerSelections).
+// recently is offered first (zettel.v1.HostComposerSelections).
 //
 // THE RECORD IS THE USER'S. Emacs reports each taking (ReportComposerSelection)
 // and the keeper holds one record for the whole daemon, so a command taken in
@@ -25,12 +25,12 @@ import (
 	"sync"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/recency"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/publish"
+	"zettel/daemon/internal/recency"
+	"zettel/daemon/internal/wsm"
 )
 
 // The keeper's operations, one per logical branch.
@@ -64,7 +64,7 @@ type Keeper struct {
 	mu     sync.Mutex
 	record map[wsm.ComposerSelectionKind]map[string]int64
 	last   int64
-	topic  publish.Topic[*agentreplv1.HostComposerSelections]
+	topic  publish.Topic[*zettelv1.HostComposerSelections]
 }
 
 // New builds a keeper holding the whole durable record, published when it
@@ -115,7 +115,7 @@ func (k *Keeper) Selected(ctx context.Context, kind wsm.ComposerSelectionKind, n
 // subscriber is handed it first. A record that never held a name publishes
 // none: the record only grows, so an empty one tells a subscriber nothing its
 // absence does not.
-func (k *Keeper) Topic() *publish.Topic[*agentreplv1.HostComposerSelections] {
+func (k *Keeper) Topic() *publish.Topic[*zettelv1.HostComposerSelections] {
 	return &k.topic
 }
 
@@ -133,8 +133,8 @@ func (k *Keeper) putLocked(kind wsm.ComposerSelectionKind, name string, at int64
 
 // viewLocked is the record as the host stream carries it: each kind's names,
 // the most recently taken first. Called with k.mu held.
-func (k *Keeper) viewLocked() *agentreplv1.HostComposerSelections {
-	return &agentreplv1.HostComposerSelections{
+func (k *Keeper) viewLocked() *zettelv1.HostComposerSelections {
+	return &zettelv1.HostComposerSelections{
 		Commands:   recency.NewestFirst(k.record[wsm.ComposerSelectionCommand]),
 		Workspaces: recency.NewestFirst(k.record[wsm.ComposerSelectionWorkspace]),
 		Channels:   recency.NewestFirst(k.record[wsm.ComposerSelectionChannel]),

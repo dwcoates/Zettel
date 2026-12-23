@@ -16,8 +16,8 @@
  * from the engine now and is to be removed with its tests.
  *
  * THE MARKER IS THE CONTRACT (ruled 2026-08-29). Every keep-alive prompt BEGINS
- * with the literal `<!--agent-repl:keepalive-->`, mirroring the existing
- * `<!--agent-repl:meta-->` marker. NOTHING OF A KEEP-ALIVE IS STORED (2026-09-23):
+ * with the literal `<!--zettel:keepalive-->`, mirroring the existing
+ * `<!--zettel:meta-->` marker. NOTHING OF A KEEP-ALIVE IS STORED (2026-09-23):
  * this plane drops every entry its {@link KeepaliveScope} tags at the writer's
  * door (`store/writer.ts`), and the sidecar skips the turn's transcript records
  * by the marker plus the transcript's own promptId and parentUuid links. None
@@ -119,6 +119,7 @@ import type { SdkMessage } from "../sdk/types.js";
 import { coverageContext, leftContextCached, type CacheCoverage, type CacheRequest, type TranscriptFacts } from "./cold.js";
 import type { SendVerdict } from "./sends.js";
 import { spawningCallOfMessage } from "../convert/fold-context.js";
+import { promptMarkerKind } from "./prompt-marker.js";
 
 const LOGGER = bindLog("shim.engine.keepalive", { component: "shim-engine-keepalive", operation: "shim.engine.keepalive" });
 
@@ -150,7 +151,7 @@ export function keepaliveFailed(frame: conversationv1.AgentFrame): conversationv
 }
 
 /** Every keep-alive prompt BEGINS with this literal. */
-export const KEEPALIVE_PROMPT_MARKER = "<!--agent-repl:keepalive-->";
+export const KEEPALIVE_PROMPT_MARKER = "<!--zettel:keepalive-->";
 
 /**
  * Fifty-two minutes: inside subscription billing's ~1-hour cache window, with
@@ -193,7 +194,7 @@ export function keepalivePromptText(counter: number): string {
 
 /** True when a prompt the shim is about to submit is one of its own keep-alives. */
 export function isKeepalivePrompt(text: string): boolean {
-  return text.startsWith(KEEPALIVE_PROMPT_MARKER);
+  return promptMarkerKind(text) === "keepalive";
 }
 
 /** What a rewind needs: the record to resume at, and why. */

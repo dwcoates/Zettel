@@ -4,8 +4,8 @@ The owner sees about 21 pages loaded for about 50 visible workspaces and wants
 the metrics alone to say why each page is loaded. Emacs decides every page load
 and unload (`lisp/page-unload.el`), so only Emacs can say it; visibility makes a
 page eligible and no longer says whether it is held (owner rulings of
-2026-11-23). The daemon needs the fact for `agentrepl_pages_loaded`,
-`agentrepl_page_loads_total`, `agentrepl_page_unloads_total`, and the sidebar's
+2026-11-23). The daemon needs the fact for `zettel_pages_loaded`,
+`zettel_page_loads_total`, `zettel_page_unloads_total`, and the sidebar's
 loaded-page count.
 
 Design mode: autonomous.
@@ -71,10 +71,10 @@ Obviated-declaration sweep: nothing; the change only adds.
 
 ## 2026-11-24: the web host's frames are the count
 
-Emacs's table (`agent-repl--webhost-pages`) is what it asked the host to hold,
+Emacs's table (`zettel-workspace--webhost-pages`) is what it asked the host to hold,
 and it runs ahead of the host: a call made while no host stands is replayed only
 when the host loads, a host reload retires every frame until that replay, and a
-host call that failed leaves the host short. So `agentrepl_pages_loaded` and the
+host call that failed leaves the host short. So `zettel_pages_loaded` and the
 sidebar's count read the frames the web host's census names, labelled with this
 report's reason (`unreported` for a frame Emacs reports no load of).
 

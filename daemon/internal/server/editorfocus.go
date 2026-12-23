@@ -6,12 +6,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/desktopnotify"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/desktopnotify"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // opEditorFocus is the operation ReportEditorFocus's records carry.
@@ -43,13 +43,13 @@ type Banners interface {
 // stream has nothing to belong to.
 func (s *server) ReportEditorFocus(
 	_ context.Context,
-	req *connect.Request[agentreplv1.ReportEditorFocusRequest],
-) (*connect.Response[agentreplv1.ReportEditorFocusResponse], error) {
+	req *connect.Request[zettelv1.ReportEditorFocusRequest],
+) (*connect.Response[zettelv1.ReportEditorFocusResponse], error) {
 	if req.Msg.GetFocus().GetFocus() == nil {
 		return nil, invalid("focus", "whether Emacs is focused is required")
 	}
 	focused := isFocused(req.Msg.GetFocus())
-	resp := &agentreplv1.ReportEditorFocusResponse{}
+	resp := &zettelv1.ReportEditorFocusResponse{}
 	gained, err := s.deps.Focus.Report(focused)
 	if err != nil {
 		if !errors.Is(err, desktopnotify.ErrNoEmacsStream) {
@@ -60,39 +60,39 @@ func (s *server) ReportEditorFocus(
 		s.log.Info(opEditorFocus, "a focus report arrived with no Emacs stream standing; it was refused", dlog.Context{
 			"focused": focused, "cause": err.Error(),
 		})
-		resp.Result = &agentreplv1.ReportEditorFocusResponse_Error{Error: &agentreplv1.ReportEditorFocusError{
-			Cause: &agentreplv1.ReportEditorFocusError_NoEmacsStream{
-				NoEmacsStream: &agentreplv1.ReportEditorFocusNoEmacsStream{},
+		resp.Result = &zettelv1.ReportEditorFocusResponse_Error{Error: &zettelv1.ReportEditorFocusError{
+			Cause: &zettelv1.ReportEditorFocusError_NoEmacsStream{
+				NoEmacsStream: &zettelv1.ReportEditorFocusNoEmacsStream{},
 			},
 		}}
 		return connect.NewResponse(resp), nil
 	}
-	resp.Result = &agentreplv1.ReportEditorFocusResponse_Success{Success: s.focusClaim(gained)}
+	resp.Result = &zettelv1.ReportEditorFocusResponse_Success{Success: s.focusClaim(gained)}
 	return connect.NewResponse(resp), nil
 }
 
 // focusClaim answers what an accepted report claimed: nothing unless it is a
 // gain, and for a gain the newest held banner's workspace, or that none was
 // held.
-func (s *server) focusClaim(gained bool) *agentreplv1.ReportEditorFocusSuccess {
+func (s *server) focusClaim(gained bool) *zettelv1.ReportEditorFocusSuccess {
 	if !gained {
-		return &agentreplv1.ReportEditorFocusSuccess{Claim: &agentreplv1.ReportEditorFocusSuccess_NoGain{
-			NoGain: &agentreplv1.ReportEditorFocusNoGain{},
+		return &zettelv1.ReportEditorFocusSuccess{Claim: &zettelv1.ReportEditorFocusSuccess_NoGain{
+			NoGain: &zettelv1.ReportEditorFocusNoGain{},
 		}}
 	}
 	claim := s.deps.Banners.Claim()
 	if !claim.Held {
-		return &agentreplv1.ReportEditorFocusSuccess{Claim: &agentreplv1.ReportEditorFocusSuccess_NothingHeld{
-			NothingHeld: &agentreplv1.ReportEditorFocusNothingHeld{},
+		return &zettelv1.ReportEditorFocusSuccess{Claim: &zettelv1.ReportEditorFocusSuccess_NothingHeld{
+			NothingHeld: &zettelv1.ReportEditorFocusNothingHeld{},
 		}}
 	}
-	return &agentreplv1.ReportEditorFocusSuccess{Claim: &agentreplv1.ReportEditorFocusSuccess_Banner{
-		Banner: &agentreplv1.ReportEditorFocusBannerClaimed{Workspace: wsm.FamilyRef{ID: claim.Target.ID, Dir: claim.Target.Dir}.Ref()},
+	return &zettelv1.ReportEditorFocusSuccess{Claim: &zettelv1.ReportEditorFocusSuccess_Banner{
+		Banner: &zettelv1.ReportEditorFocusBannerClaimed{Workspace: wsm.FamilyRef{ID: claim.Target.ID, Dir: claim.Target.Dir}.Ref()},
 	}}
 }
 
 // isFocused reads the focus arm. The caller has refused an unset arm.
-func isFocused(focus *agentreplv1.EditorFocus) bool {
+func isFocused(focus *zettelv1.EditorFocus) bool {
 	return focus.GetFocused() != nil
 }
 

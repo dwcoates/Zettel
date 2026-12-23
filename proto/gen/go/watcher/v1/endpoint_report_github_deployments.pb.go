@@ -280,7 +280,7 @@ const file_watcher_v1_endpoint_report_github_deployments_proto_rawDesc = "" +
 	"\x1fReportGithubDeploymentsResponse\x12F\n" +
 	"\asuccess\x18\x01 \x01(\v2*.watcher.v1.ReportGithubDeploymentsSuccessH\x00R\asuccessB\b\n" +
 	"\x06result\" \n" +
-	"\x1eReportGithubDeploymentsSuccessB&Z$agentrepl/proto/watcher/v1;watcherv1b\x06proto3"
+	"\x1eReportGithubDeploymentsSuccessB#Z!zettel/proto/watcher/v1;watcherv1b\x06proto3"
 
 var (
 	file_watcher_v1_endpoint_report_github_deployments_proto_rawDescOnce sync.Once

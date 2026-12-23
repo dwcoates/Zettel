@@ -7,13 +7,13 @@ import (
 	"sync"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
 )
 
 // op is the operation every record of an open is written under.
@@ -58,7 +58,7 @@ type Workspace struct {
 	// Name is its display name, for the finish's failed list.
 	Name string
 	// Refused, when set, is the refusal it is answered with at once.
-	Refused *agentreplv1.OpenTabsOpenedRefused
+	Refused *zettelv1.OpenTabsOpenedRefused
 	// Hidden is a workspace that is not visible (backlogged, or in a collapsed
 	// repository section): it is answered `hidden` at once, nothing started.
 	Hidden bool
@@ -370,7 +370,7 @@ type slot struct {
 	reading bool
 	read    bool
 	// servedTold is `served` relayed: a bring-up's first step that proves
-	// agent-repl's services serve the workspace.
+	// Zettel's services serve the workspace.
 	servedTold bool
 	// resumingTold is `resuming_cut_turn` relayed.
 	resumingTold bool
@@ -382,7 +382,7 @@ type slot struct {
 }
 
 // Emit sends one frame; an error is the client gone.
-type Emit func(*agentreplv1.OpenTabsResponse) error
+type Emit func(*zettelv1.OpenTabsResponse) error
 
 // Run serves one open: it answers each workspace `opened` as it opens, in
 // whatever order that is, and then `finished`, sending each frame through emit
@@ -466,7 +466,7 @@ type sender struct {
 	err  error
 }
 
-func (s *sender) send(frame *agentreplv1.OpenTabsResponse) {
+func (s *sender) send(frame *zettelv1.OpenTabsResponse) {
 	if s.gone {
 		return
 	}
@@ -475,16 +475,16 @@ func (s *sender) send(frame *agentreplv1.OpenTabsResponse) {
 	}
 }
 
-func (s *sender) step(ref *workspacev1.WorkspaceRef, set func(*agentreplv1.OpenTabsStep)) {
-	step := &agentreplv1.OpenTabsStep{Workspace: ref, AtMs: s.now().UnixMilli()}
+func (s *sender) step(ref *workspacev1.WorkspaceRef, set func(*zettelv1.OpenTabsStep)) {
+	step := &zettelv1.OpenTabsStep{Workspace: ref, AtMs: s.now().UnixMilli()}
 	set(step)
-	s.send(&agentreplv1.OpenTabsResponse{Frame: &agentreplv1.OpenTabsResponse_Step{Step: step}})
+	s.send(&zettelv1.OpenTabsResponse{Frame: &zettelv1.OpenTabsResponse_Step{Step: step}})
 }
 
-func (s *sender) opened(ref *workspacev1.WorkspaceRef, set func(*agentreplv1.OpenTabsOpened)) {
-	opened := &agentreplv1.OpenTabsOpened{Workspace: ref, AtMs: s.now().UnixMilli()}
+func (s *sender) opened(ref *workspacev1.WorkspaceRef, set func(*zettelv1.OpenTabsOpened)) {
+	opened := &zettelv1.OpenTabsOpened{Workspace: ref, AtMs: s.now().UnixMilli()}
 	set(opened)
-	s.send(&agentreplv1.OpenTabsResponse{Frame: &agentreplv1.OpenTabsResponse_Opened{Opened: opened}})
+	s.send(&zettelv1.OpenTabsResponse{Frame: &zettelv1.OpenTabsResponse_Opened{Opened: opened}})
 }
 
 // begin sends what one workspace's open already knows at the run's start: a
@@ -497,15 +497,15 @@ func (c *Coordinator) begin(out *sender, work *openWork, sl *slot) {
 		sl.answered = true
 		fields["cause"] = refusedCause(sl.ws.Refused)
 		c.deps.Log.Info(op, "a workspace the editor asked to open was refused", fields)
-		out.opened(ref, func(o *agentreplv1.OpenTabsOpened) {
-			o.Outcome = &agentreplv1.OpenTabsOpened_Refused{Refused: sl.ws.Refused}
+		out.opened(ref, func(o *zettelv1.OpenTabsOpened) {
+			o.Outcome = &zettelv1.OpenTabsOpened_Refused{Refused: sl.ws.Refused}
 		})
 		return
 	case sl.ws.Hidden:
 		sl.answered = true
 		c.deps.Log.Info(op, "a workspace the editor asked to open is backlogged or collapsed; nothing was started", fields)
-		out.opened(ref, func(o *agentreplv1.OpenTabsOpened) {
-			o.Outcome = &agentreplv1.OpenTabsOpened_Hidden{Hidden: &agentreplv1.OpenTabsOpenedHidden{}}
+		out.opened(ref, func(o *zettelv1.OpenTabsOpened) {
+			o.Outcome = &zettelv1.OpenTabsOpened_Hidden{Hidden: &zettelv1.OpenTabsOpenedHidden{}}
 		})
 		return
 	}
@@ -527,7 +527,7 @@ func (c *Coordinator) apply(out *sender, sl *slot, n note) {
 	case n.step != nil:
 		switch {
 		case n.step.relayed():
-			out.step(ref, func(s *agentreplv1.OpenTabsStep) { relay(s, *n.step) })
+			out.step(ref, func(s *zettelv1.OpenTabsStep) { relay(s, *n.step) })
 		case n.step.serves() && !sl.servedTold:
 			sl.servedTold = true
 			out.step(ref, servedStep)
@@ -615,29 +615,29 @@ func (c *Coordinator) answerIfOpen(out *sender, sl *slot) {
 		sl.failedWith = reason
 		fields["reason"] = reason
 		c.deps.Log.Info(op, "a workspace's open failed; its tab shows the fault", fields)
-		failed := &agentreplv1.OpenTabsOpenedFailed{Reason: reason, RosterRevision: revision}
+		failed := &zettelv1.OpenTabsOpenedFailed{Reason: reason, RosterRevision: revision}
 		switch {
 		case thread:
-			failed.Listing = &agentreplv1.OpenTabsOpenedFailed_Thread{Thread: &agentreplv1.OpenTabsOpenedThread{}}
+			failed.Listing = &zettelv1.OpenTabsOpenedFailed_Thread{Thread: &zettelv1.OpenTabsOpenedThread{}}
 		case row != nil:
-			failed.Listing = &agentreplv1.OpenTabsOpenedFailed_Row{Row: row}
+			failed.Listing = &zettelv1.OpenTabsOpenedFailed_Row{Row: row}
 		}
-		out.opened(ref, func(o *agentreplv1.OpenTabsOpened) {
-			o.Outcome = &agentreplv1.OpenTabsOpened_Failed{Failed: failed}
+		out.opened(ref, func(o *zettelv1.OpenTabsOpened) {
+			o.Outcome = &zettelv1.OpenTabsOpened_Failed{Failed: failed}
 		})
 		return
 	}
 	sl.ready = true
 	c.deps.Log.Info(op, "a workspace is open; its tab may show", fields)
-	ready := &agentreplv1.OpenTabsOpenedReady{RosterRevision: revision}
+	ready := &zettelv1.OpenTabsOpenedReady{RosterRevision: revision}
 	switch {
 	case thread:
-		ready.Listing = &agentreplv1.OpenTabsOpenedReady_Thread{Thread: &agentreplv1.OpenTabsOpenedThread{}}
+		ready.Listing = &zettelv1.OpenTabsOpenedReady_Thread{Thread: &zettelv1.OpenTabsOpenedThread{}}
 	case row != nil:
-		ready.Listing = &agentreplv1.OpenTabsOpenedReady_Row{Row: row}
+		ready.Listing = &zettelv1.OpenTabsOpenedReady_Row{Row: row}
 	}
-	out.opened(ref, func(o *agentreplv1.OpenTabsOpened) {
-		o.Outcome = &agentreplv1.OpenTabsOpened_Ready{Ready: ready}
+	out.opened(ref, func(o *zettelv1.OpenTabsOpened) {
+		o.Outcome = &zettelv1.OpenTabsOpened_Ready{Ready: ready}
 	})
 }
 
@@ -690,75 +690,75 @@ func (c *Coordinator) abandoned(slots []*slot, cause error) {
 
 // finish sends the open's last frame.
 func (c *Coordinator) finish(out *sender, slots []*slot) {
-	done := &agentreplv1.OpenTabsFinished{Total: uint32(len(slots))}
+	done := &zettelv1.OpenTabsFinished{Total: uint32(len(slots))}
 	var failedNames []string
 	for _, sl := range slots {
 		switch {
 		case sl.ready:
 			done.Ready++
 		case sl.failedWith != "":
-			done.Failed = append(done.Failed, &agentreplv1.OpenTabsFailedWorkspace{Workspace: sl.ws.Ref, Name: sl.ws.Name})
+			done.Failed = append(done.Failed, &zettelv1.OpenTabsFailedWorkspace{Workspace: sl.ws.Ref, Name: sl.ws.Name})
 			failedNames = append(failedNames, sl.ws.Name)
 		}
 	}
 	c.deps.Log.Info(op, "every workspace of the open was answered", dlog.Context{
 		"ready": done.Ready, "total": done.Total, "failed": failedNames,
 	})
-	out.send(&agentreplv1.OpenTabsResponse{Frame: &agentreplv1.OpenTabsResponse_Finished{Finished: done}})
+	out.send(&zettelv1.OpenTabsResponse{Frame: &zettelv1.OpenTabsResponse_Finished{Finished: done}})
 }
 
-func servedStep(s *agentreplv1.OpenTabsStep) {
-	s.Step = &agentreplv1.OpenTabsStep_Served{Served: &agentreplv1.OpenTabsStepServed{}}
+func servedStep(s *zettelv1.OpenTabsStep) {
+	s.Step = &zettelv1.OpenTabsStep_Served{Served: &zettelv1.OpenTabsStepServed{}}
 }
 
-func pageConnectedStep(s *agentreplv1.OpenTabsStep) {
-	s.Step = &agentreplv1.OpenTabsStep_PageConnected{PageConnected: &agentreplv1.OpenTabsStepPageConnected{}}
+func pageConnectedStep(s *zettelv1.OpenTabsStep) {
+	s.Step = &zettelv1.OpenTabsStep_PageConnected{PageConnected: &zettelv1.OpenTabsStepPageConnected{}}
 }
 
-func conversationReadStep(s *agentreplv1.OpenTabsStep) {
-	s.Step = &agentreplv1.OpenTabsStep_ConversationRead{ConversationRead: &agentreplv1.OpenTabsStepConversationRead{}}
+func conversationReadStep(s *zettelv1.OpenTabsStep) {
+	s.Step = &zettelv1.OpenTabsStep_ConversationRead{ConversationRead: &zettelv1.OpenTabsStepConversationRead{}}
 }
 
-func resumingCutTurnStep(s *agentreplv1.OpenTabsStep) {
-	s.Step = &agentreplv1.OpenTabsStep_ResumingCutTurn{ResumingCutTurn: &agentreplv1.OpenTabsStepResumingCutTurn{}}
+func resumingCutTurnStep(s *zettelv1.OpenTabsStep) {
+	s.Step = &zettelv1.OpenTabsStep_ResumingCutTurn{ResumingCutTurn: &zettelv1.OpenTabsStepResumingCutTurn{}}
 }
 
-func pageDrawnStep(s *agentreplv1.OpenTabsStep) {
-	s.Step = &agentreplv1.OpenTabsStep_PageDrawn{PageDrawn: &agentreplv1.OpenTabsStepPageDrawn{}}
+func pageDrawnStep(s *zettelv1.OpenTabsStep) {
+	s.Step = &zettelv1.OpenTabsStep_PageDrawn{PageDrawn: &zettelv1.OpenTabsStepPageDrawn{}}
 }
 
 // relay renders a relayed fleet step as its OpenTabsStep arm.
-func relay(out *agentreplv1.OpenTabsStep, step Step) {
+func relay(out *zettelv1.OpenTabsStep, step Step) {
 	switch step.Kind {
 	case StepStartingSession:
-		out.Step = &agentreplv1.OpenTabsStep_StartingSession{StartingSession: &agentreplv1.OpenTabsStepStartingSession{}}
+		out.Step = &zettelv1.OpenTabsStep_StartingSession{StartingSession: &zettelv1.OpenTabsStepStartingSession{}}
 	case StepWaking:
-		out.Step = &agentreplv1.OpenTabsStep_Waking{Waking: &agentreplv1.OpenTabsStepWaking{}}
+		out.Step = &zettelv1.OpenTabsStep_Waking{Waking: &zettelv1.OpenTabsStepWaking{}}
 	case StepResuming:
-		out.Step = &agentreplv1.OpenTabsStep_Resuming{Resuming: &agentreplv1.OpenTabsStepResuming{}}
+		out.Step = &zettelv1.OpenTabsStep_Resuming{Resuming: &zettelv1.OpenTabsStepResuming{}}
 	case StepVendorRetrying:
-		out.Step = &agentreplv1.OpenTabsStep_VendorRetrying{VendorRetrying: &agentreplv1.OpenTabsStepVendorRetrying{Attempt: step.Attempt}}
+		out.Step = &zettelv1.OpenTabsStep_VendorRetrying{VendorRetrying: &zettelv1.OpenTabsStepVendorRetrying{Attempt: step.Attempt}}
 	case StepVendorRejected:
-		out.Step = &agentreplv1.OpenTabsStep_VendorRejected{VendorRejected: &agentreplv1.OpenTabsStepVendorRejected{Cause: step.Text}}
+		out.Step = &zettelv1.OpenTabsStep_VendorRejected{VendorRejected: &zettelv1.OpenTabsStepVendorRejected{Cause: step.Text}}
 	case StepVendorFailed:
-		out.Step = &agentreplv1.OpenTabsStep_VendorFailed{VendorFailed: &agentreplv1.OpenTabsStepVendorFailed{}}
+		out.Step = &zettelv1.OpenTabsStep_VendorFailed{VendorFailed: &zettelv1.OpenTabsStepVendorFailed{}}
 	case StepColdGate:
-		out.Step = &agentreplv1.OpenTabsStep_ColdGate{ColdGate: &agentreplv1.OpenTabsStepColdGate{}}
+		out.Step = &zettelv1.OpenTabsStep_ColdGate{ColdGate: &zettelv1.OpenTabsStepColdGate{}}
 	case StepOffline:
-		out.Step = &agentreplv1.OpenTabsStep_Offline{Offline: &agentreplv1.OpenTabsStepOffline{}}
+		out.Step = &zettelv1.OpenTabsStep_Offline{Offline: &zettelv1.OpenTabsStepOffline{}}
 	}
 }
 
 // refusedCause names a refusal's arm for the record.
-func refusedCause(r *agentreplv1.OpenTabsOpenedRefused) string {
+func refusedCause(r *zettelv1.OpenTabsOpenedRefused) string {
 	switch r.GetCause().(type) {
-	case *agentreplv1.OpenTabsOpenedRefused_UnknownWorkspace:
+	case *zettelv1.OpenTabsOpenedRefused_UnknownWorkspace:
 		return "unknown_workspace"
-	case *agentreplv1.OpenTabsOpenedRefused_WorkspaceRefMismatch:
+	case *zettelv1.OpenTabsOpenedRefused_WorkspaceRefMismatch:
 		return "workspace_ref_mismatch"
-	case *agentreplv1.OpenTabsOpenedRefused_TransferringAway:
+	case *zettelv1.OpenTabsOpenedRefused_TransferringAway:
 		return "transferring_away"
-	case *agentreplv1.OpenTabsOpenedRefused_NotYetAdopted:
+	case *zettelv1.OpenTabsOpenedRefused_NotYetAdopted:
 		return "not_yet_adopted"
 	default:
 		return "unset"

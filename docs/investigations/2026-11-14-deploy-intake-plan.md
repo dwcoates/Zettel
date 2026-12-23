@@ -166,12 +166,12 @@ restored by a later dispatch of its chain as above.
 
 ### Metrics
 
-- The existing `agentrepl_deploy_mediation_seconds` outcomes become the
+- The existing `zettel_deploy_mediation_seconds` outcomes become the
   intake's: `approved`, `escalated`, `dispatched`, `undecided`, `superseded`,
   `unmediated`.
-- `agentrepl_deploy_remediation_seconds{outcome}`: each remediation, from
+- `zettel_deploy_remediation_seconds{outcome}`: each remediation, from
   dispatch to its fix's approval (`landed`) or its escalation, with its gate
-  rounds in `agentrepl_merge_rounds`-style counts.
+  rounds in `zettel_merge_rounds`-style counts.
 - The chain series stand as built.
 
 ## Owner rulings (2026-11-14)
@@ -273,7 +273,7 @@ the daemon that understands `deploy_checks` is deployed with it.
    `land-direct.sh` makes) and deploy; each step durable, resumed by the
    next daemon. The remediation workspace closes at the deploy; the deploy
    owes the chain's next check.
-8. CLI: `agent-repld merge-queue mediation dispatch` with problems and
+8. CLI: `zettel merge-queue mediation dispatch` with problems and
    restore or fresh; `merge-queue status` prints the stage.
 9. Sidebar: the resolver draws waiting, checking, fixing with targets; the
    webapp draws `fixing reload` and makes the label a click target that
@@ -281,7 +281,7 @@ the daemon that understands `deploy_checks` is deployed with it.
    the arm and targets.
 10. Metrics: the intake's outcomes (`approved`, `escalated`, `dispatched`,
     `undecided`, `superseded`, `unmediated`) and
-    `agentrepl_deploy_remediation_seconds{outcome}`; the catalog.
-11. The doom repository's `.agent-repl/lifecycle.yaml` moves to
+    `zettel_deploy_remediation_seconds{outcome}`; the catalog.
+11. The doom repository's `.zettel/lifecycle.yaml` moves to
     `deploy_checks: {remediations_before_escalation: 4}`; the standing
     `deploy-mediator` workspace is closed after the deploy.

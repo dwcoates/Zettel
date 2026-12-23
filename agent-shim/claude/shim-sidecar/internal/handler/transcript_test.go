@@ -12,10 +12,10 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/logging"
 
-	"agentrepl/shim-claude-sidecar/internal/convert"
-	"agentrepl/shim-claude-sidecar/internal/tail"
+	"zettel/shim-claude-sidecar/internal/convert"
+	"zettel/shim-claude-sidecar/internal/tail"
 )
 
 // boundary is a compaction boundary line; summary is the line the harness writes
@@ -367,7 +367,7 @@ func TestTwoCompactionsEachCoalesceWithTheirOwnFollowingSummary(t *testing.T) {
 // keepalivePrompt and keepaliveReply are a keep-alive turn split across a
 // restart: the prompt before the resumed cursor, its reply after it.
 const keepalivePrompt = `{"type":"user","uuid":"k-1","parentUuid":null,"promptId":"p-k","isSidechain":false,"entrypoint":"sdk-cli",` +
-	`"timestamp":"2026-07-21T20:14:05.040Z","message":{"role":"user","content":[{"type":"text","text":"<!--agent-repl:keepalive-->\nRespond with \".\" (1)"}]}}`
+	`"timestamp":"2026-07-21T20:14:05.040Z","message":{"role":"user","content":[{"type":"text","text":"<!--zettel:keepalive-->\nRespond with \".\" (1)"}]}}`
 
 const keepaliveReply = `{"type":"assistant","uuid":"k-2","parentUuid":"k-1","isSidechain":false,` +
 	`"timestamp":"2026-07-21T20:14:06.040Z","message":{"id":"msg_k","role":"assistant","content":[{"type":"text","text":"."}]}}`

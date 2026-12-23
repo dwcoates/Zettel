@@ -51,7 +51,7 @@ import (
 	"strings"
 	"syscall"
 
-	"agentrepl/shim-lock/internal/logging"
+	"zettel/shim-lock/internal/logging"
 )
 
 // The exit codes the protocol above fixes. They are the shim's only structured

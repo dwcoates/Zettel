@@ -338,7 +338,7 @@ const file_conversation_v1_user_proto_rawDesc = "" +
 	"\x0eUserQuoteBlock\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x1d\n" +
 	"\n" +
-	"quoted_row\x18\x02 \x01(\tR\tquotedRowB0Z.agentrepl/proto/conversation/v1;conversationv1b\x06proto3"
+	"quoted_row\x18\x02 \x01(\tR\tquotedRowB-Z+zettel/proto/conversation/v1;conversationv1b\x06proto3"
 
 var (
 	file_conversation_v1_user_proto_rawDescOnce sync.Once

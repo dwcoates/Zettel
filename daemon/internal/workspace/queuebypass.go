@@ -5,15 +5,15 @@ import (
 	"errors"
 	"fmt"
 
-	"agentrepl/logging/logsite"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/resolve/topbar"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/resolve/topbar"
+	"zettel/daemon/internal/wsm"
 )
 
 // opQueueBypass is the operation every queue-bypass record is filed under.

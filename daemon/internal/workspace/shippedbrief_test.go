@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/prompts"
+	"zettel/daemon/internal/prompts"
 )
 
 // shippedPromptsDir is the module's own brief corpus, as seen from this

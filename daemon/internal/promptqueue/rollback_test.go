@@ -8,8 +8,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // since is the fixed instant every TestHeldSince case measures against.

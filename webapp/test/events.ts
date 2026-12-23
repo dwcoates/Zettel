@@ -1,6 +1,6 @@
 /**
  * A test waits for the EVENT it needs, never for time or by polling (the
- * agent-repl-tests skill, "Synchronization: events, never time"). These are
+ * zettel-tests skill, "Synchronization: events, never time"). These are
  * the two events most webapp tests wait on: a fake rpc being called, and the
  * DOM reaching a state.
  */

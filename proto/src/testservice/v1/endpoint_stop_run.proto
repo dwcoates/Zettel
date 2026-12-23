@@ -6,7 +6,7 @@ package testservice.v1;
 
 import "testservice/v1/run.proto";
 
-option go_package = "agentrepl/proto/testservice/v1;testservicev1";
+option go_package = "zettel/proto/testservice/v1;testservicev1";
 
 // Kills RUN's whole process group. A run already ended is left as it ended:
 // stopping it is success, and its end says how it really ended.

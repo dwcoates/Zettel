@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"agentrepl/testrun/internal/command"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/command"
+	"zettel/testrun/roster"
 )
 
 // hostTool is one program the suites run, whose path and version are part of
@@ -181,5 +181,5 @@ func findTool(path, name string) (foundTool, error) {
 		}
 		return foundTool{run: p, resolved: resolved}, nil
 	}
-	return foundTool{}, fmt.Errorf("reuse: the tool %q is not on the runner's PATH (%s): the suites run it, so install it there (/agent-repl-install); the inherited PATH is never searched", name, path)
+	return foundTool{}, fmt.Errorf("reuse: the tool %q is not on the runner's PATH (%s): the suites run it, so install it there (/zettel-install); the inherited PATH is never searched", name, path)
 }

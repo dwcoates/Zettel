@@ -31,9 +31,9 @@ import (
 	"sort"
 	"time"
 
-	"agentrepl/shim-claude-sidecar/internal/discover"
-	"agentrepl/shim-claude-sidecar/internal/logging"
-	"agentrepl/shim-claude-sidecar/internal/stale"
+	"zettel/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/stale"
 )
 
 // trackDetached queues the LOST policy's clock for a file that IS a detached

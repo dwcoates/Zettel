@@ -1,6 +1,6 @@
 # Log site keys and the window query
 
-Every record agent-repl writes is to name the log call that wrote it, by a key
+Every record Zettel writes is to name the log call that wrote it, by a key
 that is the same for every record that call writes and survives every commit
 that leaves the call alone, with the call's unrendered template as the site's
 summary. The production checks planned on top of this compare which sites

@@ -1,11 +1,11 @@
 package dlog
 
 import (
-	"agent-repld/internal/inflight"
 	"fmt"
 	"io"
 	"sync"
 	"time"
+	"zettel/daemon/internal/inflight"
 )
 
 // mirrorDepth is the terminal mirror's queue depth. It is generous because the

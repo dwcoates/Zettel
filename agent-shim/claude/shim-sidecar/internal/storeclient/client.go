@@ -37,10 +37,10 @@ import (
 	"net/http"
 	"time"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/proto/store/v1/storev1connect"
-	"agentrepl/shim-claude-sidecar/internal/logging"
 	"connectrpc.com/connect"
+	storev1 "zettel/proto/store/v1"
+	"zettel/proto/store/v1/storev1connect"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // Producer is the sidecar's fixed WriteBatchRequest producer identity.

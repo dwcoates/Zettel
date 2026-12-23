@@ -14,18 +14,18 @@ import (
 	"fmt"
 	"time"
 
-	testservicev1 "agentrepl/proto/testservice/v1"
-	"agentrepl/proto/testservice/v1/testservicev1connect"
+	testservicev1 "zettel/proto/testservice/v1"
+	"zettel/proto/testservice/v1/testservicev1connect"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/internal/h2cclient"
+	"zettel/daemon/internal/h2cclient"
 )
 
 // EnvSocket overrides the test service socket's default path, so a test
 // harness can point the daemon at a private service without editing a
 // command line. It is the same variable the service reads.
-const EnvSocket = "AGENT_REPL_TESTS_SOCKET"
+const EnvSocket = "ZETTEL_TESTS_SOCKET"
 
 // ErrUnavailable is a call that never reached the service or never came
 // back: the service is down, restarting, or the socket is absent.

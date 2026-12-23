@@ -49,7 +49,7 @@
  */
 import { create, equals } from "@bufbuild/protobuf";
 import { FeedHeldSchema, type FeedHeld, type FeedHeldItem } from "../../../proto/gen/ts/frontend/v1/feed_held_pb";
-import type { WatchFeedHeldFold } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_feed_pb";
+import type { WatchFeedHeldFold } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
 import { createLogger } from "../log.js";
 import type { AppContext } from "../rpc/context.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";

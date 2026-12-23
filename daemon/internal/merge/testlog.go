@@ -1,7 +1,6 @@
 package merge
 
 import (
-	"agent-repld/internal/dirpath"
 	"context"
 	"errors"
 	"fmt"
@@ -10,14 +9,15 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"zettel/daemon/internal/dirpath"
 
-	"agentrepl/logging"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/refusalarm"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/refusalarm"
+	"zettel/daemon/internal/wsm"
 )
 
 // This file is a merge's TEST LOG as a link: the token the tests tab serves,
@@ -172,7 +172,7 @@ func (o *orchestrator) testLogLink(log testLog) *frontendv1.FeedMergeTestLog {
 }
 
 // The reasons a test log token is refused, spelled as the
-// agentrepl.v1.OpenInEditorUnknownMergeTestLog.reason arms.
+// zettel.v1.OpenInEditorUnknownMergeTestLog.reason arms.
 const (
 	reasonTestLogMalformed    = refusalarm.Nested("malformed")
 	reasonTestLogNotDrawnHere = refusalarm.Nested("not_drawn_here")

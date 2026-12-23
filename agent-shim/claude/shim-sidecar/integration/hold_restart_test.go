@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // CRITIQUE 18 — the hold ACROSS a restart, and a keep-alive beside a

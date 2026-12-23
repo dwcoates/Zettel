@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	testrunv1 "agentrepl/proto/testrun/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/testcases"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/testcases"
 )
 
 // testWorktree is the worktree a test gate run tested, which every
@@ -23,11 +23,11 @@ const testWorktree = "/wt"
 // failedUnit is the runner's account of one failed unit: its output block and
 // its FAILED verdict.
 func failedUnit(unit, suite string, lines ...string) string {
-	out := "[agent-repl-tests] unit " + unit + " [" + suite + "] output:\n"
+	out := "[zettel-tests] unit " + unit + " [" + suite + "] output:\n"
 	for _, line := range lines {
 		out += line + "\n"
 	}
-	return out + "[agent-repl-tests] ERROR: unit " + unit + " [" + suite + "] FAILED with exit code 1 after 2.000s\n"
+	return out + "[zettel-tests] ERROR: unit " + unit + " [" + suite + "] FAILED with exit code 1 after 2.000s\n"
 }
 
 // suiteOf answers the named suite's failing tests, failing the test when the
@@ -64,7 +64,7 @@ func TestReadFailingTestsRunsAGoPackageFromItsModule(t *testing.T) {
 	s := suiteOf(t, readFailingTests(out, testWorktree), "daemon")
 
 	// Assert.
-	want := TestRunCommand + " -go '/wt/modules/app/agent-repl/daemon/internal/merge=TestA'"
+	want := TestRunCommand + " -go '/wt/modules/app/zettel/daemon/internal/merge=TestA'"
 	if got := s.groups[0].command(testWorktree); got != want {
 		t.Fatalf("command = %q, want %q", got, want)
 	}
@@ -78,7 +78,7 @@ func TestReadFailingTestsRunsAnIntegrationPackageUnderItsTags(t *testing.T) {
 	s := suiteOf(t, readFailingTests(out, testWorktree), "daemon")
 
 	// Assert.
-	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -go '/wt/modules/app/agent-repl/daemon/integration=TestMergeLands'" {
+	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -go '/wt/modules/app/zettel/daemon/integration=TestMergeLands'" {
 		t.Fatalf("command = %q, want the integration package by its directory (the runner knows its tags)", got)
 	}
 }
@@ -123,7 +123,7 @@ func TestReadFailingTestsRunsTheCrossSystemSuiteFromItsDirectory(t *testing.T) {
 	s := suiteOf(t, readFailingTests(out, testWorktree), "e2e")
 
 	// Assert.
-	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -go '/wt/modules/app/agent-repl/e2e=TestWebappLayerSurfaces'" {
+	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -go '/wt/modules/app/zettel/e2e=TestWebappLayerSurfaces'" {
 		t.Fatalf("command = %q, want the e2e package by its directory", got)
 	}
 }
@@ -157,29 +157,29 @@ func TestReadFailingTestsLeavesAGoChunkWithNoFailLineUnnamed(t *testing.T) {
 func TestReadFailingTestsNamesAnERTTestWithItsFile(t *testing.T) {
 	// Arrange.
 	out := failedUnit("ert#00", "ert",
-		"Test agent-repl-test-wire-verbs-merge-queue-action-arms-pinned condition:",
-		"   FAILED  205/517  agent-repl-test-wire-verbs-merge-queue-action-arms-pinned (0.007587 sec) at test-wire-verbs.el:1537",
+		"Test zettel-workspace-test-wire-verbs-merge-queue-action-arms-pinned condition:",
+		"   FAILED  205/517  zettel-workspace-test-wire-verbs-merge-queue-action-arms-pinned (0.007587 sec) at test-wire-verbs.el:1537",
 		"1 unexpected results:",
-		"   FAILED  agent-repl-test-wire-verbs-merge-queue-action-arms-pinned")
+		"   FAILED  zettel-workspace-test-wire-verbs-merge-queue-action-arms-pinned")
 
 	// Act.
 	s := suiteOf(t, readFailingTests(out, testWorktree), "ert")
 
 	// Assert.
-	if !slices.Equal(s.groups[0].shown, []string{"test-wire-verbs.el: agent-repl-test-wire-verbs-merge-queue-action-arms-pinned"}) {
+	if !slices.Equal(s.groups[0].shown, []string{"test-wire-verbs.el: zettel-workspace-test-wire-verbs-merge-queue-action-arms-pinned"}) {
 		t.Fatalf("tests = %v, want the test named with its file", s.groups[0].shown)
 	}
 }
 
 func TestReadFailingTestsRunsERTTestsByNameInTheirFile(t *testing.T) {
 	// Arrange.
-	out := failedUnit("ert#00", "ert", "   FAILED  1/2  agent-repl-a (0.1 sec) at test-core.el:12")
+	out := failedUnit("ert#00", "ert", "   FAILED  1/2  zettel-workspace-a (0.1 sec) at test-core.el:12")
 
 	// Act.
 	s := suiteOf(t, readFailingTests(out, testWorktree), "ert")
 
 	// Assert.
-	want := TestRunCommand + " -ert '/wt/modules/app/agent-repl/lisp/test-core.el=agent-repl-a'"
+	want := TestRunCommand + " -ert '/wt/modules/app/zettel/lisp/test-core.el=zettel-workspace-a'"
 	if got := s.groups[0].command(testWorktree); got != want {
 		t.Fatalf("command = %q, want %q", got, want)
 	}
@@ -219,7 +219,7 @@ func TestReadFailingTestsRunsAVitestTestByItsFullName(t *testing.T) {
 	s := suiteOf(t, readFailingTests(out, testWorktree), "webapp")
 
 	// Assert.
-	want := TestRunCommand + ` -vitest '/wt/modules/app/agent-repl/webapp/test/link.test.ts=links opens a (file)'`
+	want := TestRunCommand + ` -vitest '/wt/modules/app/zettel/webapp/test/link.test.ts=links opens a (file)'`
 	if got := s.groups[0].command(testWorktree); got != want {
 		t.Fatalf("command = %q, want %q", got, want)
 	}
@@ -233,7 +233,7 @@ func TestReadFailingTestsRunsAnIntegrationVitestFileByItsPath(t *testing.T) {
 	s := suiteOf(t, readFailingTests(out, testWorktree), "webapp")
 
 	// Assert.
-	if got := s.groups[0].command(testWorktree); got != TestRunCommand+` -vitest '/wt/modules/app/agent-repl/webapp/test/integration/sidebar.integration.test.ts=arm coverage covers every roster status arm'` {
+	if got := s.groups[0].command(testWorktree); got != TestRunCommand+` -vitest '/wt/modules/app/zettel/webapp/test/integration/sidebar.integration.test.ts=arm coverage covers every roster status arm'` {
 		t.Fatalf("command = %q, want the integration file by its path (the runner knows its config)", got)
 	}
 }
@@ -246,7 +246,7 @@ func TestReadFailingTestsRunsAVitestFileThatFailedWholeWithNoPattern(t *testing.
 	s := suiteOf(t, readFailingTests(out, testWorktree), "shim")
 
 	// Assert.
-	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -vitest '/wt/modules/app/agent-repl/agent-shim/claude/shim/test/engine/session.test.ts'" {
+	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -vitest '/wt/modules/app/zettel/agent-shim/claude/shim/test/engine/session.test.ts'" {
 		t.Fatalf("command = %q, want the whole file run", got)
 	}
 }
@@ -295,7 +295,7 @@ func TestReadFailingTestsNamesAHarnessesFailedCases(t *testing.T) {
 			s := suiteOf(t, readFailingTests(out, testWorktree), "background-harness")
 
 			// Assert.
-			if !slices.Equal(s.groups[0].shown, []string{tt.want}) || s.groups[0].command(testWorktree) != TestRunCommand+" -harness '/wt/modules/app/agent-repl/bin/test-background.sh'" {
+			if !slices.Equal(s.groups[0].shown, []string{tt.want}) || s.groups[0].command(testWorktree) != TestRunCommand+" -harness '/wt/modules/app/zettel/bin/test-background.sh'" {
 				t.Fatalf("group = %+v, want %q run through its harness", s.groups[0], tt.want)
 			}
 		})
@@ -317,7 +317,7 @@ func TestReadFailingTestsRunsARepositoryHarnessFromTheRepositoryRoot(t *testing.
 
 func TestReadFailingTestsLeavesAUnitThatNeverStartedUnnamed(t *testing.T) {
 	// Arrange.
-	out := "[agent-repl-tests] ERROR: unit store:vet (store) could not start: exec: go: not found\n"
+	out := "[zettel-tests] ERROR: unit store:vet (store) could not start: exec: go: not found\n"
 
 	// Act.
 	s := suiteOf(t, readFailingTests(out, testWorktree), "store")
@@ -330,7 +330,7 @@ func TestReadFailingTestsLeavesAUnitThatNeverStartedUnnamed(t *testing.T) {
 
 func TestReadFailingTestsLeavesASuiteThatFailedWithNoUnitUnnamed(t *testing.T) {
 	// Arrange.
-	out := "[agent-repl-tests] ERROR: sidecar failed after 1s with exit code 2\n"
+	out := "[zettel-tests] ERROR: sidecar failed after 1s with exit code 2\n"
 
 	// Act.
 	s := suiteOf(t, readFailingTests(out, testWorktree), "sidecar")
@@ -343,7 +343,7 @@ func TestReadFailingTestsLeavesASuiteThatFailedWithNoUnitUnnamed(t *testing.T) {
 
 func TestReadFailingTestsIgnoresAUnitNotRunForItsDependency(t *testing.T) {
 	// Arrange.
-	out := "[agent-repl-tests] ERROR: unit daemon:internal/merge#00 [daemon] NOT RUN: its dependency daemon:internal/merge:build did not pass\n"
+	out := "[zettel-tests] ERROR: unit daemon:internal/merge#00 [daemon] NOT RUN: its dependency daemon:internal/merge:build did not pass\n"
 
 	// Act.
 	found := readFailingTests(out, testWorktree)
@@ -356,7 +356,7 @@ func TestReadFailingTestsIgnoresAUnitNotRunForItsDependency(t *testing.T) {
 
 func TestReadFailingTestsIgnoresAPassingUnit(t *testing.T) {
 	// Arrange.
-	out := "[agent-repl-tests] unit daemon:x#00 [daemon] output:\n--- FAIL: TestFlakyButRetried (0.0s)\n[agent-repl-tests] unit daemon:x#00 [daemon] ok, 1.000s wall, 1.000s cpu\n"
+	out := "[zettel-tests] unit daemon:x#00 [daemon] output:\n--- FAIL: TestFlakyButRetried (0.0s)\n[zettel-tests] unit daemon:x#00 [daemon] ok, 1.000s wall, 1.000s cpu\n"
 
 	// Act.
 	found := readFailingTests(out, testWorktree)
@@ -643,7 +643,7 @@ func TestAFixingAttemptsBriefCarriesTheFailingTestCasesInline(t *testing.T) {
 	landing(h, 1)
 	h.runner.runs = []scriptedRun{{
 		Output: failedUnit("daemon:internal/merge#00", "daemon", "--- FAIL: TestInline (0.01s)") +
-			"[agent-repl-tests] ERROR: daemon failed after 4s with exit code 1\n",
+			"[zettel-tests] ERROR: daemon failed after 4s with exit code 1\n",
 		Code: 1,
 	}}
 	h.gatePasses("daemon")
@@ -722,14 +722,14 @@ func TestAFixingAttemptWritesTheFailingTestsBeforeItsBrief(t *testing.T) {
 func TestRenderRunsEveryFailingTestInOneCommand(t *testing.T) {
 	// Arrange.
 	out := failedUnit("daemon:internal/merge#00", "daemon", "--- FAIL: TestA (0.01s)") +
-		failedUnit("ert#00", "ert", "   FAILED  1/2  agent-repl-a (0.1 sec) at test-core.el:12")
+		failedUnit("ert#00", "ert", "   FAILED  1/2  zettel-workspace-a (0.1 sec) at test-core.el:12")
 
 	// Act.
 	text := readFailingTests(out, testWorktree).render(gateFailingIntro, "/logs/x.log")
 
 	// Assert.
 	// In roster order: the ERT suite before the daemon's.
-	want := "\nrun all: " + TestRunCommand + " -ert '/wt/modules/app/agent-repl/lisp/test-core.el=agent-repl-a' -go '/wt/modules/app/agent-repl/daemon/internal/merge=TestA'\n"
+	want := "\nrun all: " + TestRunCommand + " -ert '/wt/modules/app/zettel/lisp/test-core.el=zettel-workspace-a' -go '/wt/modules/app/zettel/daemon/internal/merge=TestA'\n"
 	if !strings.Contains(text, want) {
 		t.Fatalf("text = %q, want the one command running every failing test: %q", text, want)
 	}
@@ -779,7 +779,7 @@ func TestNoFailingTestCommandRunsATestByHand(t *testing.T) {
 	// Arrange: a failure of every kind of suite.
 	out := failedUnit("daemon:internal/merge#00", "daemon", "--- FAIL: TestA (0.01s)") +
 		failedUnit("e2e:.#00", "e2e", "--- FAIL: TestE (1.00s)") +
-		failedUnit("ert#00", "ert", "   FAILED  1/2  agent-repl-a (0.1 sec) at test-core.el:12") +
+		failedUnit("ert#00", "ert", "   FAILED  1/2  zettel-workspace-a (0.1 sec) at test-core.el:12") +
 		failedUnit("webapp#00", "webapp", " FAIL  test/a.test.ts > b") +
 		failedUnit("background-harness", "background-harness", "  FAIL: x")
 
@@ -816,8 +816,8 @@ func TestAFailingRunsCasesAreEachTestItNamesAndEachUnitItCouldNot(t *testing.T) 
 			want: []*testrunv1.TestSelection{testcases.GoPackage(merge, []string{"TestA"}), testcases.GoPackage(merge, []string{"TestB"})}},
 		{name: "each failing vitest test", out: failedUnit("webapp#00", "webapp", " FAIL  test/feed.test.ts > feed > draws a row"),
 			want: []*testrunv1.TestSelection{testcases.VitestFile(moduleRoot+"webapp/test/feed.test.ts", "feed draws a row")}},
-		{name: "each failing ERT test", out: failedUnit("ert#00", "ert", "   FAILED  1/2  agent-repl-a (0.1 sec) at test-core.el:12"),
-			want: []*testrunv1.TestSelection{testcases.ErtFile(moduleRoot+"lisp/test-core.el", []string{"agent-repl-a"})}},
+		{name: "each failing ERT test", out: failedUnit("ert#00", "ert", "   FAILED  1/2  zettel-workspace-a (0.1 sec) at test-core.el:12"),
+			want: []*testrunv1.TestSelection{testcases.ErtFile(moduleRoot+"lisp/test-core.el", []string{"zettel-workspace-a"})}},
 		{name: "a failing harness, whole", out: failedUnit("background-harness", "background-harness", "FAIL - the pipe"),
 			want: []*testrunv1.TestSelection{testcases.Harness(moduleRoot+"bin/test-background.sh", nil)}},
 		{name: "an unnamed unit of a Go package in the tree, as its package", out: failedUnit("daemon:internal/merge:vet", "daemon", "vet: broken"),

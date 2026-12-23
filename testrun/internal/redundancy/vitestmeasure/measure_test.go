@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/redundancy/proc"
-	"agentrepl/testrun/internal/run"
+	"zettel/testrun/internal/redundancy/proc"
+	"zettel/testrun/internal/run"
 )
 
 // fakeNpx answers the traced runs and Stryker for a package with two tests.

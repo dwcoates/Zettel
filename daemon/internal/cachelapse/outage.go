@@ -4,9 +4,9 @@ import (
 	"slices"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/netstate"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/netstate"
 )
 
 // A LONG NETWORK OUTAGE PULLS THE NEAR KEEP-ALIVES FORWARD (owner request,
@@ -90,7 +90,7 @@ func (k *Keeper) beatAnswered(ws ids.WorkspaceID) { delete(k.early, ws) }
 
 // THE KEEPER LEDGERS THE OUTAGES IT WAS TOLD OF (2026-11-30). A keep-alive
 // sent just before the network drops goes unanswered past AnswerBound, and
-// that is the network's doing, not agent-repl's, so answersDue asks the
+// that is the network's doing, not Zettel's, so answersDue asks the
 // ledger whether an outage overlapped the wait. Only an outage restored
 // after the oldest awaited send can, so the ledger keeps those and the ones
 // restored within AnswerBound of now, and never grows past a handful.

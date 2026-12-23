@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/clock/clocktest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/procmetrics"
+	"zettel/daemon/internal/clock/clocktest"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/procmetrics"
 )
 
 // now is the sampler's clock; every fixture process started relative to it.

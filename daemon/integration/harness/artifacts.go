@@ -22,8 +22,8 @@ import (
 // the way out, so a red in a full run used to leave only its one failure line
 // ("waiting for the merge's terminal: context deadline exceeded") and no
 // record of what the daemon did. The e2e layer has had the same rule
-// (AGENT_REPL_E2E_ARTIFACTS) since its own reds went unreadable.
-const ArtifactsEnv = "AGENT_REPL_INTEGRATION_ARTIFACTS"
+// (ZETTEL_E2E_ARTIFACTS) since its own reds went unreadable.
+const ArtifactsEnv = "ZETTEL_INTEGRATION_ARTIFACTS"
 
 // artifactTailBytes bounds how much of one log a failing test prints when no
 // artifacts directory is configured: the whole of an ordinary single-test run
@@ -181,7 +181,7 @@ func useDefaultArtifacts() error {
 	if err != nil {
 		return fmt.Errorf("harness: locate the user cache dir for test artifacts: %w", err)
 	}
-	dir, err := defaultArtifacts(filepath.Join(cache, "agent-repl", "integration-artifacts"), time.Now(), os.Getpid())
+	dir, err := defaultArtifacts(filepath.Join(cache, "zettel", "integration-artifacts"), time.Now(), os.Getpid())
 	if err != nil {
 		return err
 	}

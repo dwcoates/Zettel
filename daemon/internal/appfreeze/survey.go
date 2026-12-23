@@ -195,7 +195,7 @@ func rank(byName map[string]float64) []Candidate {
 }
 
 // Propose drops what the survey must not propose: an application never
-// proposed (neverFrozen, agent-repl's own processes, claude), a VPN, and one
+// proposed (neverFrozen, Zettel's own processes, claude), a VPN, and one
 // already configured (the case ignored), keeping the ranking.
 func Propose(ranked []Candidate, configured []string) []Candidate {
 	have := configuredSet(configured)
@@ -217,11 +217,11 @@ func configuredSet(configured []string) map[string]bool {
 	return have
 }
 
-// ownPrefixes name agent-repl's own processes and claude, which the agents
-// need running: the daemon and services (agent-repl*), the shims (shim-*),
+// ownPrefixes name Zettel's own processes and claude, which the agents
+// need running: the daemon and services (zettel*), the shims (shim-*),
 // and claude, its desktop app and its helpers. Prefixes, since Linux's `comm`
 // truncates names to 15 characters.
-var ownPrefixes = []string{"agent-repl", "shim-", "claude"}
+var ownPrefixes = []string{"zettel", "shim-", "claude"}
 
 // vpns are the VPN clients whose traffic is other applications'.
 var vpns = []string{"Cloudflare WARP", "CloudflareWARP", "warp-svc", "warp-taskbar", "Tailscale", "tailscaled", "WireGuard", "wireguard-go", "openvpn"}

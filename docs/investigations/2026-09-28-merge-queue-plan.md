@@ -9,9 +9,9 @@ Written by the lead from its analysis of the first one-shot merge (workspace
 1. **The gate could never pass.**
    - `daemon.merge.tests` exited 127 in all three rounds.
      - The archive `~/.claude-emacs/merge-logs/c8a3a664006f46c1-tests-1.log` shows it ran
-       `…/modules/app/agent-repl/modules/app/agent-repl/bin/test-all.sh`.
+       `…/modules/app/zettel/modules/app/zettel/bin/test-all.sh`.
    - The running daemon's default SelfRepo was the module root, and `merge.TestCommandFor`
-     appended `modules/app/agent-repl` a second time.
+     appended `modules/app/zettel` a second time.
    - The source fix is `bcf9f91ec` (`checkout.RepoRoot` + `resolveSelfRepo`). It is on master
      but NOT deployed.
 2. **The requesting turn killed itself: "the turn was interrupted".**
@@ -47,7 +47,7 @@ Written by the lead from its analysis of the first one-shot merge (workspace
    - The merge commit `770fd9efa` and the fix commit `bcf9f91ec` landed directly on master.
    - The lead's manual merge (`5c38b5b24`) landed on top at 14:18, mid-run. Nothing else
      honors the queue's lock.
-   - The untracked `.agent-repl-merge-escalation` is left in the master checkout.
+   - The untracked `.zettel-merge-escalation` is left in the master checkout.
 8. **An undecodable merge feed row.**
    - At 14:13:05.603 the webapp reported `rpc.stream-frame-undecodable`:
      `WatchFeedResponse.row`, a non-optional message field unset. That filed a
@@ -145,7 +145,7 @@ Order: 1–5 first (the queue must be trustworthy before everything depends on i
 
 - Lease `c8a3a664006f46c1` (parked), its `merge_ledger` row, and the in-memory run keep the
   doom repo's queue blocked until the daemon restarts.
-- The untracked `.agent-repl-merge-escalation` is in the master checkout. Ask before deleting
+- The untracked `.zettel-merge-escalation` is in the master checkout. Ask before deleting
   it.
 - The owner's two prompts to `prompt-bubble-height` are held locally in Emacs as `:outage`.
 

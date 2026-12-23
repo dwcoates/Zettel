@@ -1,7 +1,6 @@
 package merge
 
 import (
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,20 +8,21 @@ import (
 	"slices"
 	"strings"
 	"time"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dirpath"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ctxend"
+	"zettel/daemon/internal/dirpath"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/wsm"
 )
 
 // THE DEPLOY CHECKS (repoconfig.v1.LifecycleConfig.deploy_checks; owner
@@ -42,7 +42,7 @@ import (
 // DEPLOY (owner ruling, 2026-11-22; deployHold). An approval while the
 // lead's finish stands releases the check but not the queue: the finish
 // holds it through its deploy, whose own check the lead then decides.
-// Only agent-repl's release of a check whose window holds no warning and no
+// Only Zettel's release of a check whose window holds no warning and no
 // error (releaseQuiet), a deploy that changed nothing, and the user's
 // release of an escalation release a check without the lead's word, and
 // none of them releases a queue a finish holds.
@@ -114,7 +114,7 @@ func (d DeployCheckDecision) String() string {
 }
 
 // DeployProblem is one problem a deploy caused, as the intake states it
-// (agentrepl.v1.DeployProblem).
+// (zettel.v1.DeployProblem).
 type DeployProblem struct {
 	Statement string
 	Evidence  []string
@@ -124,7 +124,7 @@ type DeployProblem struct {
 }
 
 // Decision is an intake's decision on the deploy its chain owes a check of
-// (agentrepl.v1.UpdateMergeQueueDeployCheck).
+// (zettel.v1.UpdateMergeQueueDeployCheck).
 type Decision struct {
 	Kind    DeployCheckDecision
 	Summary string
@@ -1261,7 +1261,7 @@ func (o *orchestrator) DecideDeployCheck(ctx context.Context, ws ids.WorkspaceID
 		case errors.As(err, &unknown):
 			o.deps.Log.Global().Info(opDeployCheck, "refused a decision naming a race finding the repository does not hold", withField(fields, "finding", unknown.Ref.String()))
 			r := refuse(ArmUnknownRaceFinding, ws, "the repository holds no race finding %s", unknown.Ref)
-			r.Fields = map[string]any{"finding": &agentreplv1.QueueRaceFindingRef{Suite: unknown.Ref.Suite, Test: unknown.Ref.Test}}
+			r.Fields = map[string]any{"finding": &zettelv1.QueueRaceFindingRef{Suite: unknown.Ref.Suite, Test: unknown.Ref.Test}}
 			return r
 		case err != nil:
 			o.deps.Log.Global().Error(opDeployCheck, "could not read the race findings the decision names", withField(fields, "error", err.Error()))

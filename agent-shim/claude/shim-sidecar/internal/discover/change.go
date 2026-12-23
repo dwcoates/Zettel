@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // A NEW FILE IS FOUND WITHIN ONE POLL, NOT ONE RESCAN.

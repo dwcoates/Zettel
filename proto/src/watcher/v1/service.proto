@@ -47,7 +47,7 @@ import "watcher/v1/endpoint_unsubscribe_slack_thread.proto";
 import "watcher/v1/endpoint_update_slack_reaction_settings.proto";
 import "watcher/v1/endpoint_watch_hotspot.proto";
 
-option go_package = "agentrepl/proto/watcher/v1;watcherv1";
+option go_package = "zettel/proto/watcher/v1;watcherv1";
 
 // The Watcher's own API. THE DAEMON IS THE ONLY CALLER: it resolves every
 // reference the agent API's caller made and passes the verb through.

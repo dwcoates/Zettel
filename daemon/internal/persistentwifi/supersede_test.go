@@ -13,7 +13,7 @@ const home = "Home"
 
 // argHotspotFrom is the hotspot join leaving FROM.
 func argHotspotFrom(from string) string {
-	return "/t/open -W -n -g -a /t/AgentReplWifi.app --args hotspot --name " + hotspot + " --from " + from + " --out OUT"
+	return "/t/open -W -n -g -a /t/ZettelWifi.app --args hotspot --name " + hotspot + " --from " + from + " --out OUT"
 }
 
 // helperSays is the helper's answer to the hotspot verb whose join ended at
@@ -43,7 +43,7 @@ func (h *harness) attemptsEvery(step, last time.Duration) {
 
 // TestKnownWifiInSightKeepsTheFailoverOffTheHotspotFor30Seconds pins ruling
 // 1's first guarantee: a known network the survey sees is not dropped for the
-// hotspot while macOS has its window, and macOS, not agent-repl, joins it.
+// hotspot while macOS has its window, and macOS, not Zettel, joins it.
 func TestKnownWifiInSightKeepsTheFailoverOffTheHotspotFor30Seconds(t *testing.T) {
 	// Arrange: Wi-Fi lost with Home in sight, macOS never joining it.
 	h := lostClosed(t)
@@ -195,7 +195,7 @@ func TestTheHotspotJoinNamesTheNetworkTheSurveyReadTheInterfaceOn(t *testing.T) 
 }
 
 // TestTheMacStaysOnTheHotspotWhileKnownWifiIsInSight pins the decision that
-// agent-repl never leaves a joined hotspot: no scan, no join and no record of
+// Zettel never leaves a joined hotspot: no scan, no join and no record of
 // a choice follows the hotspot's join, however long Home stays in sight.
 func TestTheMacStaysOnTheHotspotWhileKnownWifiIsInSight(t *testing.T) {
 	// Arrange: nothing in sight at the loss; the hotspot joins; Home comes

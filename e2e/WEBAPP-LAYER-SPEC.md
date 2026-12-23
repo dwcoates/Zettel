@@ -4,7 +4,7 @@ Scope: how the REAL webapp is put in the loop of the cross-system e2e world,
 so the chain under test is
 
 ```
-fake SDK -> real shim -> real store + real sidecar -> real agent-repld -> real webapp (jsdom)
+fake SDK -> real shim -> real store + real sidecar -> real zettel -> real webapp (jsdom)
 ```
 
 This document is a design record plus a scenario list. It states what to
@@ -57,12 +57,12 @@ assertions.**
 
    | variable | value | read by |
    |---|---|---|
-   | `AGENT_REPL_WEBAPP_LAYER` | `1` | the layer's gate — the vitest project refuses to run without it |
-   | `AGENT_REPL_E2E_DAEMON_URL` | `http://<daemon.addr>` | the transport's base url |
-   | `AGENT_REPL_E2E_WORKSPACE_ID` | the registered ref's id | `workspaceRef(...)` |
-   | `AGENT_REPL_E2E_WORKSPACE_DIR` | the registered ref's dir | `workspaceRef(...)` |
-   | `AGENT_REPL_E2E_WEBAPP_BUILD` | the entry the daemon's served dist names (`harness.FakeWebappEntry`) | the harness shell's built entry tag, which the page reads as its webapp build |
-   | `AGENT_REPL_FORBID_VENDOR_CALLS` | `1` | standing tripwire, as in the fake-daemon integration config |
+   | `ZETTEL_WEBAPP_LAYER` | `1` | the layer's gate — the vitest project refuses to run without it |
+   | `ZETTEL_E2E_DAEMON_URL` | `http://<daemon.addr>` | the transport's base url |
+   | `ZETTEL_E2E_WORKSPACE_ID` | the registered ref's id | `workspaceRef(...)` |
+   | `ZETTEL_E2E_WORKSPACE_DIR` | the registered ref's dir | `workspaceRef(...)` |
+   | `ZETTEL_E2E_WEBAPP_BUILD` | the entry the daemon's served dist names (`harness.FakeWebappEntry`) | the harness shell's built entry tag, which the page reads as its webapp build |
+   | `ZETTEL_FORBID_VENDOR_CALLS` | `1` | standing tripwire, as in the fake-daemon integration config |
 
    The child's stdout/stderr are streamed into the Go test's log, so a vitest
    failure is read in the Go failure output rather than hunted for.
@@ -132,15 +132,15 @@ an inverted process tree, and gives the webapp no way to fail the Go suite.
 ## B. How the real daemon is reached
 
 - **Address**: `http://<harness.Daemon.Addr>` — loopback TCP, read from
-  `daemon.addr`. Passed in as `AGENT_REPL_E2E_DAEMON_URL`.
+  `daemon.addr`. Passed in as `ZETTEL_E2E_DAEMON_URL`.
 - **Transport**: the app's own `createDaemonTransport(baseUrl, { fetch })`.
   Node's global `fetch` is handed in because jsdom's window has none; it needs
   no undici dispatcher, since the url is a real reachable origin. The
   jsdom-`AbortSignal` bridge (`node:util`'s transferable controller) stays —
   it is the same missing-capability fix, and without it every `Watch*` request
   throws before leaving the page.
-- **Workspace**: `workspaceRef(AGENT_REPL_E2E_WORKSPACE_ID,
-  AGENT_REPL_E2E_WORKSPACE_DIR)`, the ref `RegisterWorkspace` minted.
+- **Workspace**: `workspaceRef(ZETTEL_E2E_WORKSPACE_ID,
+  ZETTEL_E2E_WORKSPACE_DIR)`, the ref `RegisterWorkspace` minted.
 - **Boot**: production's own order, unchanged — `adoptAtBoot` (a real
   `AdoptWebWorkspace` against the real daemon), then `startLifecycle`, then
   feed, footer, login, topbar, sidebar, tray, and the composer when the dev
@@ -192,7 +192,7 @@ environment read and the loud skip.
 
 The layer refuses to pass quietly when it cannot run. Every unmet prerequisite
 names itself and the exact command that supplies it, and FAILS the test — a run
-that covered nothing must never look like a pass. `AGENT_REPL_E2E_ALLOW_MISSING_DEPS=1`
+that covered nothing must never look like a pass. `ZETTEL_E2E_ALLOW_MISSING_DEPS=1`
 turns those failures back into skips for a deliberate local poke, and every skip
 so taken is reprinted in the end-of-run summary block (`kit/stack/precondition.go`).
 
@@ -209,7 +209,7 @@ so taken is reprinted in the end-of-run summary block (`kit/stack/precondition.g
   - the webapp package directory not writable (`wlRequireWebappWritable`,
     over the pure `wlWebappWritable` that `kit/stack/harness_selftest_test.go` covers in
     both directions). This one is a hard failure and NOT the
-    `AGENT_REPL_E2E_ALLOW_MISSING_DEPS` opt-out: no command the reader could
+    `ZETTEL_E2E_ALLOW_MISSING_DEPS` opt-out: no command the reader could
     run supplies it. It exists because the layer already paid for its absence
     — the e2e sandbox (removed 2026-11-13) linked `webapp/node_modules` at a read-only image layer,
     vite's default `cacheDir` is `node_modules/.vite`, and all eleven areas
@@ -219,7 +219,7 @@ so taken is reprinted in the end-of-run summary block (`kit/stack/precondition.g
     this precondition is what makes the next such regression say "the layer
     cannot run here" once, by name, instead of eleven times from inside a node
     process.
-- **Vitest side** (`real-daemon.ts`): if `AGENT_REPL_WEBAPP_LAYER` is unset
+- **Vitest side** (`real-daemon.ts`): if `ZETTEL_WEBAPP_LAYER` is unset
   the config's own setup THROWS naming that the layer is Go-driven and must
   be run through `go test ./e2e -run TestWebappLayer`, so a stray
   `npx vitest -c vitest.webapp-layer.config.ts` cannot silently pass with

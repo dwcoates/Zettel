@@ -108,7 +108,7 @@ func TestAScanNeverReadsAnAnswerLeftFromBefore(t *testing.T) {
 	h := newHarness(t)
 	h.r.onPrefix(argScan, func([]string) answer { return answer{} })
 	host := h.c.host.(*darwinHost)
-	stale := host.scanDir + "/agent-repl-wifi-scan-" + strconv.Itoa(os.Getpid()) + "-1.json"
+	stale := host.scanDir + "/zettel-wifi-scan-" + strconv.Itoa(os.Getpid()) + "-1.json"
 	if err := os.WriteFile(stale, []byte(`{"authorization":"authorized","visible":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestRunHelperDecodesAnyVerbsAnswer(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange: a verb with a flag, answering in its file.
 			h := newHarness(t)
-			h.r.onPrefix("/t/open -W -n -g -a /t/AgentReplWifi.app --args probe --name A --out ", func(argv []string) answer {
+			h.r.onPrefix("/t/open -W -n -g -a /t/ZettelWifi.app --args probe --name A --out ", func(argv []string) answer {
 				writing(`{"value":3}`)(argv)
 				return tc.said
 			})
@@ -170,8 +170,8 @@ func abandonedLaunch(t *testing.T, stop answer) (error, string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, err := h.JoinHotspot(ctx, "en0", hotspot, "")
-	want := `^/t/AgentReplWifi\.app/Contents/MacOS/agent-repl-wifi hotspot .*--out ` +
-		regexp.QuoteMeta(filepath.Join(dir, "agent-repl-wifi-hotspot-"+strconv.Itoa(os.Getpid())+"-1.json")) + "$"
+	want := `^/t/ZettelWifi\.app/Contents/MacOS/zettel-wifi hotspot .*--out ` +
+		regexp.QuoteMeta(filepath.Join(dir, "zettel-wifi-hotspot-"+strconv.Itoa(os.Getpid())+"-1.json")) + "$"
 	if pattern != want {
 		t.Fatalf("pkill pattern = %q, want the one launch's %q", pattern, want)
 	}

@@ -11,12 +11,12 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/netstate"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/netstate"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/wsm"
 )
 
 // remoteControlFailure is a shim refusal carrying CAUSE.

@@ -1,6 +1,6 @@
 # testservice/
 
-The test service, `com.agentrepl.tests`: a singleton process the platform's
+The test service, `com.zettel.tests`: a singleton process the platform's
 service manager keeps running, like the store and the sidecar, that owns
 every merge queue gate's run and serves `testservice.v1.Tests`
 (`proto/src/testservice/v1/`) over Connect on a unix socket. The daemon is
@@ -35,7 +35,7 @@ daemon:
   The service's own shutdown leaves its runs going; the next life settles
   each one it finds unended as lost, killing its group.
 - **A stop kills the whole group**, until no live member is left
-  (`agentrepl/logging/childgroup.KillGroup`): a script's background children
+  (`zettel/logging/childgroup.KillGroup`): a script's background children
   die with it.
 - **Ended runs are pruned after `runs.Retention` (24h)**, when the registry
   opens.
@@ -48,5 +48,5 @@ daemon:
 ## Tests
 
 The suite is `testservice` in the roster (`testrun/roster/roster.go`); run
-only the tests a change adds or changes, through `agent-repld test run`, as
-the `agent-repl-tests` skill says.
+only the tests a change adds or changes, through `zettel test run`, as
+the `zettel-tests` skill says.

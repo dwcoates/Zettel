@@ -10,7 +10,7 @@ created, by any path, asynchronously and starting immediately.
 - Emacs: request to webview placed 90-160ms (up to 390ms under load): daemon
   round trip 45-50ms (select 2ms, full 153-row roster republished at +15ms,
   Emacs decode), frame switch and redisplay ~35ms, webview placement ~15ms.
-- Logging's per-record `file-directory-p` in `agent-repl--log-dir-truename`:
+- Logging's per-record `file-directory-p` in `zettel-workspace--log-dir-truename`:
   844 of 3,201 Emacs CPU samples (26%).
 - Pages: boot to painted 30-160ms, but WebKit suspends a hidden page ~0.5s
   after boot (main thread stalled ~97 of 97s); on show it resumes in up to
@@ -53,7 +53,7 @@ E. Emacs-first switch (needs a contract addition; designed with the owner via
    the daemon; the daemon's roster `current` is followed only when it is newer
    than Emacs's own latest selection, decided by a revision, not by arrival.
 
-F. Measure every interaction again with /profile-agent-repl; remediate what is
+F. Measure every interaction again with /profile-zettel; remediate what is
    still over budget (per-frame drawing coalescing of non-roster streams in an
    unshown iframe if measured necessary).
 

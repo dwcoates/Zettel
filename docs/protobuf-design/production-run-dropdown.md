@@ -24,8 +24,8 @@ Design ran autonomously.
 ## Iteration sequence
 
 1. The topbar chip's menu (frontend.v1).
-2. The new rpc RunProductionCheck (agentrepl.v1).
-3. The approved-dispatch arm of UpdateProductionMediation (agentrepl.v1).
+2. The new rpc RunProductionCheck (zettel.v1).
+3. The approved-dispatch arm of UpdateProductionMediation (zettel.v1).
 
 ## Landed changes
 
@@ -39,7 +39,7 @@ Design ran autonomously.
   (`daemon/internal/resolve/topbar/productionchecks.go`); the webapp chip opens
   a reveal instead of toggling on click.
 
-### `agentrepl.v1.RunProductionCheck`
+### `zettel.v1.RunProductionCheck`
 
 - WHAT: a request naming a repository; success names the mediator told;
   refusals `unknown_repository` and `checks_off`, the arm names the merge
@@ -50,7 +50,7 @@ Design ran autonomously.
   daemon restart before the brief is delivered loses nothing the prompt
   queue does not already keep.
 
-### `agentrepl.v1.UpdateProductionMediationRequest.dispatch_approved`
+### `zettel.v1.UpdateProductionMediationRequest.dispatch_approved`
 
 - WHAT: a summary and a `ProductionMediationDispatch`; success reuses the
   `dispatched` outcome.

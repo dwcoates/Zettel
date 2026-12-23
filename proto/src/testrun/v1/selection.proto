@@ -13,13 +13,13 @@
 // what only a whole suite answers: its coverage, or a stated systemic reason.
 //
 // Every path is RELATIVE TO THE REPOSITORY ROOT (for example
-// "modules/app/agent-repl/daemon/internal/merge"), so a selection reads the
+// "modules/app/zettel/daemon/internal/merge"), so a selection reads the
 // same from every directory and names one place.
 syntax = "proto3";
 
 package testrun.v1;
 
-option go_package = "agentrepl/proto/testrun/v1;testrunv1";
+option go_package = "zettel/proto/testrun/v1;testrunv1";
 
 // What one run is asked to run.
 message TestRunRequest {
@@ -47,12 +47,12 @@ message TestRunRequest {
   // would let it be reused: a fresh run, for measuring what the selection
   // costs with nothing skipped. A narrower selection than whole units never
   // reuses anyway, so this matters for suites and whole files. The daemon
-  // passes it only at the user's request (agentrepl.v1.RunTestsUserOnlyRefused).
+  // passes it only at the user's request (zettel.v1.RunTestsUserOnlyRefused).
   bool no_reuse = 5;
   // Build and plan the selection, then stop: no unit runs, nothing is reused
   // or recorded, and the run ends `planned` (TestRunEnded.planned) after its
   // `planned` event, or refused or failed as a real run would before its
-  // first unit. `agent-repld test run -dry-run` sends it, so a selection the
+  // first unit. `zettel test run -dry-run` sends it, so a selection the
   // planner refuses fails its dry run (2026-11-02: an atomic unit's refusal
   // passed every dry run and failed only the real one).
   bool plan_only = 6;
@@ -76,7 +76,7 @@ message TestRunRequest {
   // `coverage`, whose instrumentation is what a profile would then measure,
   // and with `record`, whose timings the profiler's overhead would skew.
   bool profile = 8;
-  // A RERUN of cases recorded earlier (agentrepl.v1.RunTestsRerun): a
+  // A RERUN of cases recorded earlier (zettel.v1.RunTestsRerun): a
   // selection naming a package, file, script, suite, test or group the tree no
   // longer holds is DROPPED and reported (TestRunDropped) rather than refused,
   // so a case renamed, moved or deleted since it was recorded never fails the

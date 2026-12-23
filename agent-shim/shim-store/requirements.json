@@ -47,16 +47,16 @@
         "darwin",
         "linux"
       ],
-      "label": "com.agentrepl.sockethold.store",
-      "control": "~/.cache/agent-repl/sock/store-holder.sock",
+      "label": "com.zettel.sockethold.store",
+      "control": "~/.cache/zettel/sock/store-holder.sock",
       "sockets": [
         {
           "name": "store",
-          "unix": "~/.cache/agent-repl/sock/store.sock"
+          "unix": "~/.cache/zettel/sock/store.sock"
         },
         {
           "name": "store-read",
-          "unix": "~/.cache/agent-repl/sock/store-read.sock"
+          "unix": "~/.cache/zettel/sock/store-read.sock"
         }
       ],
       "log": "sockethold-store.log"
@@ -70,16 +70,16 @@
         "darwin",
         "linux"
       ],
-      "label": "com.agentrepl.shim-store",
+      "label": "com.zettel.shim-store",
       "args": [
         "--socket",
-        "~/.cache/agent-repl/sock/store.sock",
+        "~/.cache/zettel/sock/store.sock",
         "--holder",
-        "~/.cache/agent-repl/sock/store-holder.sock",
+        "~/.cache/zettel/sock/store-holder.sock",
         "--db",
-        "~/.cache/agent-repl/store/events.db",
+        "~/.cache/zettel/store/events.db",
         "--metrics-root",
-        "~/.cache/agent-repl/metrics"
+        "~/.cache/zettel/metrics"
       ],
       "log": {
         "stdout": "shim-store.out.log",

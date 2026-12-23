@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
-	"agent-repld/internal/wsm/wsmtest"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wsm/wsmtest"
 )
 
 // foldRepository folds repository REPO's space through FoldSpace, naming its

@@ -5,16 +5,16 @@ import (
 	"fmt"
 	"strconv"
 
-	"agentrepl/logging/logsite"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/feedorder"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/feedorder"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // The operation this file's records carry.

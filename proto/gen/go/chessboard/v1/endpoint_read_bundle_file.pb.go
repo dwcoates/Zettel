@@ -415,7 +415,7 @@ const file_chessboard_v1_endpoint_read_bundle_file_proto_rawDesc = "" +
 	"\x14current_widget_stamp\x18\x01 \x01(\tR\x12currentWidgetStamp\"=\n" +
 	"\x1aReadBundleFileErrorMissing\x12\x1f\n" +
 	"\vdetail_text\x18\x01 \x01(\tR\n" +
-	"detailTextB,Z*agentrepl/proto/chessboard/v1;chessboardv1b\x06proto3"
+	"detailTextB)Z'zettel/proto/chessboard/v1;chessboardv1b\x06proto3"
 
 var (
 	file_chessboard_v1_endpoint_read_bundle_file_proto_rawDescOnce sync.Once

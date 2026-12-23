@@ -7,11 +7,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
-	"agentrepl/proto/watcher/v1/watcherv1connect"
+	watcherv1 "zettel/proto/watcher/v1"
+	"zettel/proto/watcher/v1/watcherv1connect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/wsm"
 )
 
 // fakeRPC is the Watcher's client: the calls a case makes answer from its

@@ -3,7 +3,7 @@ package suites
 import (
 	"time"
 
-	"agentrepl/testrun/internal/command"
+	"zettel/testrun/internal/command"
 )
 
 // THE BOUNDS OF PLANNING'S AND A RERUN'S HELPER COMMANDS. Each is two to

@@ -34,12 +34,12 @@
  *
  * EVERY BUTTON IS NUMBERED, `1.` first in drawn order, because a number typed
  * into the editor's empty composer presses the button it names
- * (agentrepl.v1.HostAskPermission states the order: allow once, always allow
+ * (zettel.v1.HostAskPermission states the order: allow once, always allow
  * when offered, deny).
  *
  * A DENY WITH A REASON IS TYPED IN THE EDITOR. The card's deny button refuses
  * with no reason; a plain send made while the card stands denies it with the
- * text as the reason relayed to the agent (agentrepl.v1.
+ * text as the reason relayed to the agent (zettel.v1.
  * SubmitPromptAskAnswered), and the card says so. It has no text field.
  */
 import { drawToolCardBadge, drawToolCardHead } from "../cards/tool-head.js";
@@ -51,7 +51,7 @@ import { createLogger } from "../../log.js";
 import {
   AnswerPermissionResponseSchema,
   type AnswerPermissionResponse,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_answer_permission_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_permission_pb";
 import type {
   FeedPermission,
   FeedPermissionAbandoned,
@@ -319,7 +319,7 @@ function drawOpenActions(u: FeedPermission, rc: RowContext): HTMLElement {
     const button = createControl();
     button.className = `perm-button perm-${kind}`;
     button.setAttribute("data-permission", kind);
-    // NUMBERED IN DRAWN ORDER, the order agentrepl.v1.HostAskPermission
+    // NUMBERED IN DRAWN ORDER, the order zettel.v1.HostAskPermission
     // states, because a number typed into the editor's empty composer presses
     // the button it names.
     const label = document.createElement("span");

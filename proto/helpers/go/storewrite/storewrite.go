@@ -7,7 +7,7 @@ package storewrite
 import (
 	"fmt"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // The refusal sites this validation names. Each is a stable machine name the

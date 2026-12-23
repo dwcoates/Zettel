@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/refusalarm"
-	"agent-repld/internal/wsm"
-	"agent-repld/internal/wssummary"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/refusalarm"
+	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wssummary"
 )
 
 // rpcSetSummary is the rpc a summary's refusals are spelled under.
@@ -18,14 +18,14 @@ const rpcSetSummary = "SetWorkspaceSummary"
 const opSetSummary = "daemon.workspace.set_summary"
 
 // The parts of a summary an invalid_summary refusal names
-// (agentrepl.v1.SetWorkspaceSummaryInvalidSummary.part).
+// (zettel.v1.SetWorkspaceSummaryInvalidSummary.part).
 const (
 	summaryPartLong  = refusalarm.Nested("long_summary")
 	summaryPartShort = refusalarm.Nested("short_summary")
 )
 
 // SetSummary records SUMMARY as the workspace's own statement of its task and
-// draws it in the topbar (agentrepl.v1.SetWorkspaceSummary). A long summary
+// draws it in the topbar (zettel.v1.SetWorkspaceSummary). A long summary
 // that is not two to four sentences in one paragraph, or a short summary that
 // is not one plain sentence of two to fifteen words, is refused
 // invalid_summary naming the part and the validator's reason, before
@@ -61,7 +61,7 @@ const opSetActivity = "daemon.workspace.set_activity"
 
 // SetActivity records ACTIVITY as the one sentence saying what the
 // workspace's last turn did and draws it in its parent's footer
-// (agentrepl.v1.SetWorkspaceActivity). An activity that is not one sentence
+// (zettel.v1.SetWorkspaceActivity). An activity that is not one sentence
 // of two to fifteen words is refused invalid_activity with the validator's
 // reason, before anything is written. It answers the activity the workspace
 // now has.
@@ -83,7 +83,7 @@ func (v *verbs) SetActivity(ctx context.Context, ws ids.WorkspaceID, activity st
 }
 
 // SummaryFields answers SUMMARY's two parts as the wire's optional fields
-// (agentrepl.v1.WorkspaceStatus, agentrepl.v1.FoundWorkspace): both nil when
+// (zettel.v1.WorkspaceStatus, zettel.v1.FoundWorkspace): both nil when
 // no summary stands, and the long part nil for a summary set before long
 // summaries existed. It is the ONE mapping every read that answers a summary
 // takes.

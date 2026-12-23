@@ -9,7 +9,7 @@
 package detachedkindtest
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // Subagent is a subagent's kind, running as AGENT.

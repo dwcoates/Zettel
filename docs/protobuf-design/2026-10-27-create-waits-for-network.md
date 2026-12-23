@@ -1,7 +1,7 @@
 # A create waits for the network
 
 On 2026-10-27 the machine's network flapped and two identical one-shot creates
-failed with `agentrepl.v1.CreateWorkspaceError.naming_failed`: both Haiku naming
+failed with `zettel.v1.CreateWorkspaceError.naming_failed`: both Haiku naming
 attempts timed out while a `network_unreachable` fault stood. The owner asked
 that such a create be QUEUED until the network is back and then completed, and
 that repeated identical creates be DEDUPLICATED into the one queued or
@@ -22,14 +22,14 @@ in-flight create. The contract change was pre-approved (owner, 2026-10-27:
 
 ### 1. `waiting_for_network` outcome, `PendingCreateRef`, `joined`
 
-- WHAT: `agentrepl.v1.CreateWorkspaceResponse.result` gains
-  `waiting_for_network` (`agentrepl.v1.CreateWorkspaceWaitingForNetwork`), the
+- WHAT: `zettel.v1.CreateWorkspaceResponse.result` gains
+  `waiting_for_network` (`zettel.v1.CreateWorkspaceWaitingForNetwork`), the
   synchronous form's answer for a held create.
-  `agentrepl.v1.WorkspaceCreateProgress.step` gains the same message as a
-  NON-terminal step for the option-B form. `agentrepl.v1.PendingCreateRef` is
+  `zettel.v1.WorkspaceCreateProgress.step` gains the same message as a
+  NON-terminal step for the option-B form. `zettel.v1.PendingCreateRef` is
   the typed identity of a pending create, minted by the daemon.
-  `agentrepl.v1.CreateWorkspaceAccepted.joined` (optional
-  `agentrepl.v1.CreateWorkspaceJoined`) says an option-B request joined an
+  `zettel.v1.CreateWorkspaceAccepted.joined` (optional
+  `zettel.v1.CreateWorkspaceJoined`) says an option-B request joined an
   identical pending create.
 - WHY: the owner wants the network named, the create completed, and repeats
   collapsed into one create.

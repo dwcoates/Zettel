@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/shimsocket"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimsocket"
 )
 
 // TestASpawnRecordsItsIdentityAtTheForkAndRetiresItAtTheAnnouncement pins

@@ -29,7 +29,7 @@ import { isMalformedView } from "../rpc/malformed.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";
 import { callUnary } from "../rpc/unary.js";
 import type { AppContext } from "../rpc/context.js";
-import { FindPullRequestOwnerResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_find_pull_request_owner_pb";
+import { FindPullRequestOwnerResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_find_pull_request_owner_pb";
 import { drawJumpRefusal, jumpForStanding, type JumpSite } from "./merge/jump.js";
 
 const log = createLogger("webapp.feed.pull-request-owner");

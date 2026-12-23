@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 )
 
 // builtins is the defaults' checkout in every test.
-var builtins = Builtins{CheckoutRoot: "/agent-repl"}
+var builtins = Builtins{CheckoutRoot: "/zettel"}
 
 // mustParse is a config document parsed, failing the test when it is refused.
 func mustParse(t *testing.T, doc string) *repoconfigv1.LifecycleConfig {
@@ -46,7 +46,7 @@ func shapes(hooks []*repoconfigv1.Hook) []string {
 }
 
 func TestHooksRunsEachKindsDefaultForAnUnsetList(t *testing.T) {
-	postDeploy := "script:" + filepath.Join("/agent-repl", DefaultPostDeployScript)
+	postDeploy := "script:" + filepath.Join("/zettel", DefaultPostDeployScript)
 	tests := []struct {
 		name  string
 		stage Stage
@@ -315,9 +315,9 @@ func TestHookEnv(t *testing.T) {
 		want         []string
 	}{
 		{name: "a workspace with a Slack origin", thread: "https://w.slack.com/archives/C1/p1",
-			want: []string{"AGENT_REPL_CALLING_WORKSPACE=/w", "AGENT_REPL_HOOK_STAGE=finish", "AGENT_REPL_SLACK_THREAD=https://w.slack.com/archives/C1/p1"}},
+			want: []string{"ZETTEL_CALLING_WORKSPACE=/w", "ZETTEL_HOOK_STAGE=finish", "ZETTEL_SLACK_THREAD=https://w.slack.com/archives/C1/p1"}},
 		{name: "a workspace with none", thread: "",
-			want: []string{"AGENT_REPL_CALLING_WORKSPACE=/w", "AGENT_REPL_HOOK_STAGE=finish"}},
+			want: []string{"ZETTEL_CALLING_WORKSPACE=/w", "ZETTEL_HOOK_STAGE=finish"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

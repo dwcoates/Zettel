@@ -56,7 +56,7 @@ func TestReadDeleteSet(t *testing.T) {
 // copy of its own, so a request and a hand-written flag read alike.
 func TestTheDaemonsRedundancyCommandReadsItsListsHere(t *testing.T) {
 	// Arrange
-	src, err := os.ReadFile(filepath.Join("..", "..", "daemon", "cmd", "agent-repld", "testredundancycli.go"))
+	src, err := os.ReadFile(filepath.Join("..", "..", "daemon", "cmd", "zettel", "testredundancycli.go"))
 	if err != nil {
 		t.Fatal(err)
 	}

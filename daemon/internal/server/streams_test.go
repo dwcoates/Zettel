@@ -1,7 +1,6 @@
 package server
 
 import (
-	"agent-repld/internal/restarttiming"
 	"bytes"
 	"context"
 	"encoding/binary"
@@ -14,21 +13,22 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zettel/daemon/internal/restarttiming"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/pageheld"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/pageheld"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
 // footerView is one complete footer view, distinguished by the clock's instant
@@ -56,7 +56,7 @@ func TestStandingStreamFlushesHeadersOnAccept(t *testing.T) {
 	defer cancel()
 
 	// Act.
-	stream, dialErr := h.Client.WatchFooter(ctx, connect.NewRequest(&agentreplv1.WatchFooterRequest{
+	stream, dialErr := h.Client.WatchFooter(ctx, connect.NewRequest(&zettelv1.WatchFooterRequest{
 		Workspace: ref(),
 	}))
 	if dialErr != nil {
@@ -84,7 +84,7 @@ func TestStandingStreamSendsLatestViewFirst(t *testing.T) {
 	defer cancel()
 
 	// Act.
-	stream, dialErr := h.Client.WatchFooter(ctx, connect.NewRequest(&agentreplv1.WatchFooterRequest{
+	stream, dialErr := h.Client.WatchFooter(ctx, connect.NewRequest(&zettelv1.WatchFooterRequest{
 		Workspace: ref(),
 	}))
 	if dialErr != nil {
@@ -107,7 +107,7 @@ func TestStandingStreamSendsLaterViewsInOrder(t *testing.T) {
 	h := newHarness(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	stream, dialErr := h.Client.WatchFooter(ctx, connect.NewRequest(&agentreplv1.WatchFooterRequest{
+	stream, dialErr := h.Client.WatchFooter(ctx, connect.NewRequest(&zettelv1.WatchFooterRequest{
 		Workspace: ref(),
 	}))
 	if dialErr != nil {
@@ -138,7 +138,7 @@ func TestStandingStreamEndsOnClientCancel(t *testing.T) {
 	h := newHarness(t)
 	h.Footer.topic.Publish(footerView(1))
 	ctx, cancel := context.WithCancel(context.Background())
-	stream, dialErr := h.Client.WatchFooter(ctx, connect.NewRequest(&agentreplv1.WatchFooterRequest{
+	stream, dialErr := h.Client.WatchFooter(ctx, connect.NewRequest(&zettelv1.WatchFooterRequest{
 		Workspace: ref(),
 	}))
 	if dialErr != nil {
@@ -167,7 +167,7 @@ func TestStandingStreamRefusesUnownedWorkspace(t *testing.T) {
 	defer cancel()
 
 	// Act.
-	stream, dialErr := h.Client.WatchFooter(ctx, connect.NewRequest(&agentreplv1.WatchFooterRequest{
+	stream, dialErr := h.Client.WatchFooter(ctx, connect.NewRequest(&zettelv1.WatchFooterRequest{
 		Workspace: ref(),
 	}))
 	if dialErr != nil {
@@ -191,7 +191,7 @@ func TestWatchDaemonServesEveryClient(t *testing.T) {
 	stream := dialEmacsDaemon(t, h, ctx, emacsDaemonRequest)
 
 	// Act.
-	h.Server.ShutdownAnnounced(&agentreplv1.DaemonShutdownAnnounced{MintedAtMs: 7})
+	h.Server.ShutdownAnnounced(&zettelv1.DaemonShutdownAnnounced{MintedAtMs: 7})
 	if !stream.Receive() {
 		t.Fatalf("receive the announcement: %v", stream.Err())
 	}
@@ -210,13 +210,13 @@ func TestDrainCancelledReachesAWatchDaemonStream(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stream := dialEmacsDaemon(t, h, ctx, emacsDaemonRequest)
-	h.Server.DrainScheduled(&agentreplv1.DaemonDrainScheduled{AtMs: 11})
+	h.Server.DrainScheduled(&zettelv1.DaemonDrainScheduled{AtMs: 11})
 	if !stream.Receive() {
 		t.Fatalf("receive the schedule that proves the subscription: %v", stream.Err())
 	}
 
 	// Act.
-	h.Server.DrainCancelled(&agentreplv1.DaemonDrainCancelled{})
+	h.Server.DrainCancelled(&zettelv1.DaemonDrainCancelled{})
 
 	// Assert.
 	if !stream.Receive() {
@@ -240,14 +240,14 @@ func TestShutdownAnnouncedReachesAClientBeforeTheSurfaceCloses(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stream := dialEmacsDaemon(t, h, ctx, emacsDaemonRequest)
-	h.Server.DrainScheduled(&agentreplv1.DaemonDrainScheduled{AtMs: 11})
+	h.Server.DrainScheduled(&zettelv1.DaemonDrainScheduled{AtMs: 11})
 	if !stream.Receive() {
 		t.Fatalf("receive the schedule that proves the subscription: %v", stream.Err())
 	}
 
 	// Act: announce, then tear the surface down at once, exactly as the
 	// orderly exit does.
-	h.Server.ShutdownAnnounced(&agentreplv1.DaemonShutdownAnnounced{MintedAtMs: 7})
+	h.Server.ShutdownAnnounced(&zettelv1.DaemonShutdownAnnounced{MintedAtMs: 7})
 	if err := h.Server.Close(); err != nil {
 		t.Fatalf("close the surface: %v", err)
 	}
@@ -270,7 +270,7 @@ func TestShutdownAnnouncedDoesNotWaitOnAStreamThatHasGone(t *testing.T) {
 	h := newHarness(t, func(d *Deps) { d.Log = &fakeSurfaces{global: log, workspace: log} })
 	ctx, cancel := context.WithCancel(context.Background())
 	stream := dialEmacsDaemon(t, h, ctx, emacsDaemonRequest)
-	h.Server.DrainScheduled(&agentreplv1.DaemonDrainScheduled{AtMs: 11})
+	h.Server.DrainScheduled(&zettelv1.DaemonDrainScheduled{AtMs: 11})
 	if !stream.Receive() {
 		t.Fatalf("receive the schedule that proves the subscription: %v", stream.Err())
 	}
@@ -280,7 +280,7 @@ func TestShutdownAnnouncedDoesNotWaitOnAStreamThatHasGone(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		h.Server.ShutdownAnnounced(&agentreplv1.DaemonShutdownAnnounced{MintedAtMs: 7})
+		h.Server.ShutdownAnnounced(&zettelv1.DaemonShutdownAnnounced{MintedAtMs: 7})
 	}()
 
 	// Assert: it returns, and not by riding the flush bound -- a ride is
@@ -562,15 +562,15 @@ func TestWatchDaemonReplaysTheDrainBannerBesideNotInsteadOfAProgressEvent(t *tes
 	// mutation-progress event (event).
 	h := newHarness(t)
 	s := h.Server.(*server)
-	h.Server.DrainScheduled(&agentreplv1.DaemonDrainScheduled{AtMs: 42})
-	s.MutationProgress(&agentreplv1.WorkspaceMutationProgress{
+	h.Server.DrainScheduled(&zettelv1.DaemonDrainScheduled{AtMs: 42})
+	s.MutationProgress(&zettelv1.WorkspaceMutationProgress{
 		OpId: "op-x",
-		Event: &agentreplv1.WorkspaceMutationProgress_Create{
-			Create: &agentreplv1.WorkspaceCreateProgress{
-				Step: &agentreplv1.WorkspaceCreateProgress_EnteredStage{
-					EnteredStage: &agentreplv1.WorkspaceCreateStage{
-						Stage: &agentreplv1.WorkspaceCreateStage_DerivingName{
-							DerivingName: &agentreplv1.WorkspaceCreateStageDerivingName{},
+		Event: &zettelv1.WorkspaceMutationProgress_Create{
+			Create: &zettelv1.WorkspaceCreateProgress{
+				Step: &zettelv1.WorkspaceCreateProgress_EnteredStage{
+					EnteredStage: &zettelv1.WorkspaceCreateStage{
+						Stage: &zettelv1.WorkspaceCreateStage_DerivingName{
+							DerivingName: &zettelv1.WorkspaceCreateStageDerivingName{},
 						},
 					},
 				},
@@ -642,7 +642,7 @@ func TestAPlannedCloseEndsEachStandingStreamWithItsEndingFrame(t *testing.T) {
 		{
 			name: "WatchWorkspaceRoster",
 			open: func(t *testing.T, ctx context.Context, h *harness) func() (bool, error) {
-				stream, err := h.Client.WatchWorkspaceRoster(ctx, connect.NewRequest(&agentreplv1.WatchWorkspaceRosterRequest{}))
+				stream, err := h.Client.WatchWorkspaceRoster(ctx, connect.NewRequest(&zettelv1.WatchWorkspaceRosterRequest{}))
 				if err != nil {
 					t.Fatalf("open the roster stream: %v", err)
 				}
@@ -659,7 +659,7 @@ func TestAPlannedCloseEndsEachStandingStreamWithItsEndingFrame(t *testing.T) {
 		{
 			name: "WatchWorkspaceMentions",
 			open: func(t *testing.T, ctx context.Context, h *harness) func() (bool, error) {
-				stream, err := h.Client.WatchWorkspaceMentions(ctx, connect.NewRequest(&agentreplv1.WatchWorkspaceMentionsRequest{
+				stream, err := h.Client.WatchWorkspaceMentions(ctx, connect.NewRequest(&zettelv1.WatchWorkspaceMentionsRequest{
 					Viewer: &workspacev1.WorkspaceRef{Id: "v"},
 				}))
 				if err != nil {
@@ -703,10 +703,10 @@ func TestAPlannedCloseEndsEachStandingStreamWithItsEndingFrame(t *testing.T) {
 
 // endingSink records what endStandingStream sent.
 type endingSink struct {
-	sent []*agentreplv1.WatchDaemonResponse
+	sent []*zettelv1.WatchDaemonResponse
 }
 
-func (s *endingSink) Send(r *agentreplv1.WatchDaemonResponse) error {
+func (s *endingSink) Send(r *zettelv1.WatchDaemonResponse) error {
 	s.sent = append(s.sent, r)
 	return nil
 }
@@ -736,9 +736,9 @@ func TestEndStandingStreamSendsOnlyWhenTheLifetimeEnded(t *testing.T) {
 			sink := &endingSink{}
 
 			// Act.
-			endStandingStream(s, "WatchDaemon", &recordingLogger{}, streamSink[agentreplv1.WatchDaemonResponse](sink),
-				&agentreplv1.WatchDaemonResponse{
-					Push: &agentreplv1.WatchDaemonResponse_Ending{Ending: &agentreplv1.DaemonStreamEnding{}},
+			endStandingStream(s, "WatchDaemon", &recordingLogger{}, streamSink[zettelv1.WatchDaemonResponse](sink),
+				&zettelv1.WatchDaemonResponse{
+					Push: &zettelv1.WatchDaemonResponse_Ending{Ending: &zettelv1.DaemonStreamEnding{}},
 				})
 
 			// Assert.
@@ -760,9 +760,9 @@ func TestEndStandingStreamLogsUnderTheContractedOperation(t *testing.T) {
 	log := &recordingLogger{}
 
 	// Act.
-	endStandingStream(s, "WatchDaemon", log, streamSink[agentreplv1.WatchDaemonResponse](&endingSink{}),
-		&agentreplv1.WatchDaemonResponse{
-			Push: &agentreplv1.WatchDaemonResponse_Ending{Ending: &agentreplv1.DaemonStreamEnding{}},
+	endStandingStream(s, "WatchDaemon", log, streamSink[zettelv1.WatchDaemonResponse](&endingSink{}),
+		&zettelv1.WatchDaemonResponse{
+			Push: &zettelv1.WatchDaemonResponse_Ending{Ending: &zettelv1.DaemonStreamEnding{}},
 		})
 
 	// Assert.
@@ -801,7 +801,7 @@ func TestServeThenEndFollowsACleanBodyWithTheEnding(t *testing.T) {
 			ran := false
 
 			// Act.
-			err := serveThenEnd(s, "WatchDaemon", streamSink[agentreplv1.WatchDaemonResponse](sink), daemonEnding(), func() error {
+			err := serveThenEnd(s, "WatchDaemon", streamSink[zettelv1.WatchDaemonResponse](sink), daemonEnding(), func() error {
 				ran = true
 				return tc.bodyErr
 			})
@@ -821,22 +821,22 @@ func TestServeThenEndFollowsACleanBodyWithTheEnding(t *testing.T) {
 }
 
 // standingFaults is a one-fault standing set.
-func standingFaults(id string) *agentreplv1.DaemonFaultsStanding {
-	return &agentreplv1.DaemonFaultsStanding{Faults: []*agentreplv1.DaemonStandingFault{{
+func standingFaults(id string) *zettelv1.DaemonFaultsStanding {
+	return &zettelv1.DaemonFaultsStanding{Faults: []*zettelv1.DaemonStandingFault{{
 		FaultId: id, Line: "deploy failed: build webapp: tsc",
-		Fault: &agentreplv1.DaemonFault{Detail: "tsc"}, OpenedAtMs: 5,
+		Fault: &zettelv1.DaemonFault{Detail: "tsc"}, OpenedAtMs: 5,
 	}}}
 }
 
 // openDaemonStream opens WatchDaemon as the named client and proves it
 // subscribed with a drain push it has taken.
-func openDaemonStream(t *testing.T, h *harness, ctx context.Context, req *agentreplv1.WatchDaemonRequest) *connect.ServerStreamForClient[agentreplv1.WatchDaemonResponse] {
+func openDaemonStream(t *testing.T, h *harness, ctx context.Context, req *zettelv1.WatchDaemonRequest) *connect.ServerStreamForClient[zettelv1.WatchDaemonResponse] {
 	t.Helper()
 	stream, err := h.Client.WatchDaemon(ctx, connect.NewRequest(req))
 	if err != nil {
 		t.Fatalf("open the stream: %v", err)
 	}
-	h.Server.DrainScheduled(&agentreplv1.DaemonDrainScheduled{AtMs: 11})
+	h.Server.DrainScheduled(&zettelv1.DaemonDrainScheduled{AtMs: 11})
 	for stream.Receive() {
 		if stream.Msg().GetDrainScheduled() != nil {
 			return stream
@@ -847,15 +847,15 @@ func openDaemonStream(t *testing.T, h *harness, ctx context.Context, req *agentr
 }
 
 // emacsDaemonRequest is an Emacs's WatchDaemon request.
-var emacsDaemonRequest = &agentreplv1.WatchDaemonRequest{
-	Client: &agentreplv1.WatchDaemonRequest_Emacs{Emacs: &agentreplv1.WatchDaemonEmacs{Focus: unfocusedEditor(), ElispBuild: "elisp-test", Instance: testEditorInstance()}},
+var emacsDaemonRequest = &zettelv1.WatchDaemonRequest{
+	Client: &zettelv1.WatchDaemonRequest_Emacs{Emacs: &zettelv1.WatchDaemonEmacs{Focus: unfocusedEditor(), ElispBuild: "elisp-test", Instance: testEditorInstance()}},
 }
 
 // dialEmacsDaemon opens an Emacs WatchDaemon stream and takes its first
 // frame, which must be the verdict that its elisp is current: every Emacs
 // stream's first frame is its verdict, so a test reading what follows reads
 // it from here.
-func dialEmacsDaemon(t *testing.T, h *harness, ctx context.Context, req *agentreplv1.WatchDaemonRequest) *connect.ServerStreamForClient[agentreplv1.WatchDaemonResponse] {
+func dialEmacsDaemon(t *testing.T, h *harness, ctx context.Context, req *zettelv1.WatchDaemonRequest) *connect.ServerStreamForClient[zettelv1.WatchDaemonResponse] {
 	t.Helper()
 	stream, err := h.Client.WatchDaemon(ctx, connect.NewRequest(req))
 	if err != nil {
@@ -902,8 +902,8 @@ func TestAnEmacsStreamOnOlderElispIsPushedOnlyTheReloadAndEnds(t *testing.T) {
 	defer cancel()
 
 	// Act
-	stream, err := h.Client.WatchDaemon(ctx, connect.NewRequest(&agentreplv1.WatchDaemonRequest{
-		Client: &agentreplv1.WatchDaemonRequest_Emacs{Emacs: &agentreplv1.WatchDaemonEmacs{Focus: unfocusedEditor(), ElispBuild: "older", Instance: testEditorInstance()}},
+	stream, err := h.Client.WatchDaemon(ctx, connect.NewRequest(&zettelv1.WatchDaemonRequest{
+		Client: &zettelv1.WatchDaemonRequest_Emacs{Emacs: &zettelv1.WatchDaemonEmacs{Focus: unfocusedEditor(), ElispBuild: "older", Instance: testEditorInstance()}},
 	}))
 	if err != nil {
 		t.Fatalf("open the stream: %v", err)
@@ -1012,12 +1012,12 @@ func TestALateEmacsDaemonStreamIsToldWhatStands(t *testing.T) {
 func TestWhichDaemonStreamsSubscribeToTheLoudFaults(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.WatchDaemonRequest
+		req  *zettelv1.WatchDaemonRequest
 		want int
 	}{
 		{"an Emacs stream subscribes", emacsDaemonRequest, 1},
-		{"a webview stream does not", &agentreplv1.WatchDaemonRequest{
-			Client: &agentreplv1.WatchDaemonRequest_Webview{Webview: &agentreplv1.WatchDaemonWebview{}},
+		{"a webview stream does not", &zettelv1.WatchDaemonRequest{
+			Client: &zettelv1.WatchDaemonRequest_Webview{Webview: &zettelv1.WatchDaemonWebview{}},
 		}, 0},
 	}
 	for _, tc := range tests {
@@ -1061,19 +1061,19 @@ func firstStreamErr[T any](stream *connect.ServerStreamForClient[T], err error) 
 func perWorkspaceWatches() []perWorkspaceWatch {
 	return []perWorkspaceWatch{
 		{"WatchFooter", func(h *harness, ctx context.Context, ws *workspacev1.WorkspaceRef) error {
-			return firstStreamErr(h.Client.WatchFooter(ctx, connect.NewRequest(&agentreplv1.WatchFooterRequest{Workspace: ws})))
+			return firstStreamErr(h.Client.WatchFooter(ctx, connect.NewRequest(&zettelv1.WatchFooterRequest{Workspace: ws})))
 		}},
 		{"WatchTopbar", func(h *harness, ctx context.Context, ws *workspacev1.WorkspaceRef) error {
-			return firstStreamErr(h.Client.WatchTopbar(ctx, connect.NewRequest(&agentreplv1.WatchTopbarRequest{Workspace: ws})))
+			return firstStreamErr(h.Client.WatchTopbar(ctx, connect.NewRequest(&zettelv1.WatchTopbarRequest{Workspace: ws})))
 		}},
 		{"WatchHostWorkspace", func(h *harness, ctx context.Context, ws *workspacev1.WorkspaceRef) error {
-			return firstStreamErr(h.Client.WatchHostWorkspace(ctx, connect.NewRequest(&agentreplv1.WatchHostWorkspaceRequest{Workspace: ws})))
+			return firstStreamErr(h.Client.WatchHostWorkspace(ctx, connect.NewRequest(&zettelv1.WatchHostWorkspaceRequest{Workspace: ws})))
 		}},
 		{"WatchWebWorkspace", func(h *harness, ctx context.Context, ws *workspacev1.WorkspaceRef) error {
-			return firstStreamErr(h.Client.WatchWebWorkspace(ctx, connect.NewRequest(&agentreplv1.WatchWebWorkspaceRequest{Workspace: ws, WebappBuild: "webapp-test"})))
+			return firstStreamErr(h.Client.WatchWebWorkspace(ctx, connect.NewRequest(&zettelv1.WatchWebWorkspaceRequest{Workspace: ws, WebappBuild: "webapp-test"})))
 		}},
 		{"WatchLoginTerminal", func(h *harness, ctx context.Context, ws *workspacev1.WorkspaceRef) error {
-			return firstStreamErr(h.Client.WatchLoginTerminal(ctx, connect.NewRequest(&agentreplv1.WatchLoginTerminalRequest{Workspace: ws})))
+			return firstStreamErr(h.Client.WatchLoginTerminal(ctx, connect.NewRequest(&zettelv1.WatchLoginTerminalRequest{Workspace: ws})))
 		}},
 	}
 }
@@ -1189,7 +1189,7 @@ func TestARefusedHandoverStreamNamesItsDaemonInTheEndFrame(t *testing.T) {
 	body := make([]byte, 5, 5+len(payload))
 	binary.BigEndian.PutUint32(body[1:], uint32(len(payload)))
 	body = append(body, payload...)
-	req, err := http.NewRequest(http.MethodPost, h.HTTP.URL+agentreplv1connect.AgentReplWatchHostWorkspaceProcedure, bytes.NewReader(body))
+	req, err := http.NewRequest(http.MethodPost, h.HTTP.URL+zettelv1connect.ZettelWatchHostWorkspaceProcedure, bytes.NewReader(body))
 	if err != nil {
 		t.Fatalf("build the request: %v", err)
 	}
@@ -1268,7 +1268,7 @@ func TestAnExpectedStreamIsTimedWhenItOpens(t *testing.T) {
 			name:  "the host stream",
 			phase: restarttiming.ReconnectHost,
 			open: func(ctx context.Context, h *harness) bool {
-				s, err := h.Client.WatchHostWorkspace(ctx, connect.NewRequest(&agentreplv1.WatchHostWorkspaceRequest{Workspace: ref()}))
+				s, err := h.Client.WatchHostWorkspace(ctx, connect.NewRequest(&zettelv1.WatchHostWorkspaceRequest{Workspace: ref()}))
 				return err == nil && s.Receive()
 			},
 		},
@@ -1276,7 +1276,7 @@ func TestAnExpectedStreamIsTimedWhenItOpens(t *testing.T) {
 			name:  "the web stream",
 			phase: restarttiming.ReconnectWeb,
 			open: func(ctx context.Context, h *harness) bool {
-				s, err := h.Client.WatchWebWorkspace(ctx, connect.NewRequest(&agentreplv1.WatchWebWorkspaceRequest{Workspace: ref(), WebappBuild: "webapp-test"}))
+				s, err := h.Client.WatchWebWorkspace(ctx, connect.NewRequest(&zettelv1.WatchWebWorkspaceRequest{Workspace: ref(), WebappBuild: "webapp-test"}))
 				return err == nil && s.Receive()
 			},
 		},
@@ -1306,7 +1306,7 @@ func TestAnExpectedStreamIsTimedWhenItOpens(t *testing.T) {
 // openHostStream opens the workspace's host stream and returns once its
 // handler has registered: the relay's publication reaching the stream proves
 // it live, so no test waits on a delay.
-func openHostStream(t *testing.T, h *harness, ctx context.Context) *connect.ServerStreamForClient[agentreplv1.WatchHostWorkspaceResponse] {
+func openHostStream(t *testing.T, h *harness, ctx context.Context) *connect.ServerStreamForClient[zettelv1.WatchHostWorkspaceResponse] {
 	t.Helper()
 	stream := dialHostStream(t, h, ctx)
 	h.Server.Relay().ReloadWebapp(testWorkspaceID)
@@ -1316,7 +1316,7 @@ func openHostStream(t *testing.T, h *harness, ctx context.Context) *connect.Serv
 
 // dialHostStream opens the workspace's host stream and returns at once, for a
 // test that reads the stream's first event itself.
-func dialHostStream(t *testing.T, h *harness, ctx context.Context) *connect.ServerStreamForClient[agentreplv1.WatchHostWorkspaceResponse] {
+func dialHostStream(t *testing.T, h *harness, ctx context.Context) *connect.ServerStreamForClient[zettelv1.WatchHostWorkspaceResponse] {
 	t.Helper()
 	return dialEditorHostStream(t, h, ctx, nil)
 }
@@ -1324,9 +1324,9 @@ func dialHostStream(t *testing.T, h *harness, ctx context.Context) *connect.Serv
 // dialEditorHostStream opens EDITOR's host stream of the workspace and
 // returns at once; a nil EDITOR is an editor of a build before requests
 // named it.
-func dialEditorHostStream(t *testing.T, h *harness, ctx context.Context, editor *agentreplv1.EditorInstance) *connect.ServerStreamForClient[agentreplv1.WatchHostWorkspaceResponse] {
+func dialEditorHostStream(t *testing.T, h *harness, ctx context.Context, editor *zettelv1.EditorInstance) *connect.ServerStreamForClient[zettelv1.WatchHostWorkspaceResponse] {
 	t.Helper()
-	stream, err := h.Client.WatchHostWorkspace(ctx, connect.NewRequest(&agentreplv1.WatchHostWorkspaceRequest{
+	stream, err := h.Client.WatchHostWorkspace(ctx, connect.NewRequest(&zettelv1.WatchHostWorkspaceRequest{
 		Workspace: ref(), Editor: editor,
 	}))
 	if err != nil {
@@ -1340,7 +1340,7 @@ func dialEditorHostStream(t *testing.T, h *harness, ctx context.Context, editor 
 func reportPageUnloading(t *testing.T, h *harness) {
 	t.Helper()
 	resp, err := h.Client.ReportPageUnloading(context.Background(),
-		connect.NewRequest(&agentreplv1.ReportPageUnloadingRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.ReportPageUnloadingRequest{Workspace: ref()}))
 	if err != nil {
 		t.Fatalf("ReportPageUnloading: %v", err)
 	}
@@ -1505,7 +1505,7 @@ func TestReportPageUnloadingRefusesAnUnknownWorkspace(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.ReportPageUnloading(context.Background(),
-		connect.NewRequest(&agentreplv1.ReportPageUnloadingRequest{
+		connect.NewRequest(&zettelv1.ReportPageUnloadingRequest{
 			Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"},
 		}))
 
@@ -1562,9 +1562,9 @@ func TestAnEmacsStreamMeasuresTheEmacsItStatesWhileItStands(t *testing.T) {
 	h := newHarness(t)
 	h.Emacs.released = make(chan struct{}, 1)
 	ctx, cancel := context.WithCancel(context.Background())
-	_, err := h.Client.WatchDaemon(ctx, connect.NewRequest(&agentreplv1.WatchDaemonRequest{
-		Client: &agentreplv1.WatchDaemonRequest_Emacs{Emacs: &agentreplv1.WatchDaemonEmacs{ElispBuild: "elisp-test",
-			Focus: unfocusedEditor(), Instance: testEditorInstance(), Process: &agentreplv1.EditorProcess{Pid: 4242}}},
+	_, err := h.Client.WatchDaemon(ctx, connect.NewRequest(&zettelv1.WatchDaemonRequest{
+		Client: &zettelv1.WatchDaemonRequest_Emacs{Emacs: &zettelv1.WatchDaemonEmacs{ElispBuild: "elisp-test",
+			Focus: unfocusedEditor(), Instance: testEditorInstance(), Process: &zettelv1.EditorProcess{Pid: 4242}}},
 	}))
 	if err != nil {
 		t.Fatalf("open the daemon stream: %v", err)
@@ -1791,7 +1791,7 @@ func TestWatchWebWorkspaceRefusesAWorkspaceThatIsNotVisible(t *testing.T) {
 
 	// Act
 	stream, err := h.Client.WatchWebWorkspace(ctx,
-		connect.NewRequest(&agentreplv1.WatchWebWorkspaceRequest{Workspace: ref(), WebappBuild: "webapp-test"}))
+		connect.NewRequest(&zettelv1.WatchWebWorkspaceRequest{Workspace: ref(), WebappBuild: "webapp-test"}))
 	err = firstStreamErr(stream, err)
 
 	// Assert
@@ -2022,7 +2022,7 @@ func TestRosterStreamsSendOnlyWhatTheSubscriptionHasNotSeen(t *testing.T) {
 
 // receiveRosterPush reads STREAM's next frame's push, failing on anything
 // else.
-func receiveRosterPush(t *testing.T, stream *connect.ServerStreamForClient[agentreplv1.WatchWorkspaceRosterResponse]) *frontendv1.RosterPush {
+func receiveRosterPush(t *testing.T, stream *connect.ServerStreamForClient[zettelv1.WatchWorkspaceRosterResponse]) *frontendv1.RosterPush {
 	t.Helper()
 	if !stream.Receive() {
 		t.Fatalf("the roster stream ended: %v", stream.Err())
@@ -2039,7 +2039,7 @@ func TestWatchWorkspaceRosterSendsEachSubscriptionItsUnseenStreams(t *testing.T)
 	h := newHarness(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	early, err := h.Client.WatchWorkspaceRoster(ctx, connect.NewRequest(&agentreplv1.WatchWorkspaceRosterRequest{}))
+	early, err := h.Client.WatchWorkspaceRoster(ctx, connect.NewRequest(&zettelv1.WatchWorkspaceRosterRequest{}))
 	if err != nil {
 		t.Fatalf("open the roster stream: %v", err)
 	}
@@ -2051,7 +2051,7 @@ func TestWatchWorkspaceRosterSendsEachSubscriptionItsUnseenStreams(t *testing.T)
 	second := nextPush(first)
 	h.Sidebar.topic.Publish(second)
 	secondFrame := receiveRosterPush(t, early)
-	late, err := h.Client.WatchWorkspaceRoster(ctx, connect.NewRequest(&agentreplv1.WatchWorkspaceRosterRequest{}))
+	late, err := h.Client.WatchWorkspaceRoster(ctx, connect.NewRequest(&zettelv1.WatchWorkspaceRosterRequest{}))
 	if err != nil {
 		t.Fatalf("open the late roster stream: %v", err)
 	}
@@ -2081,7 +2081,7 @@ func TestWatchWorkspaceRosterSendsEachSubscriptionItsUnseenStreams(t *testing.T)
 
 // reportPageState sends REQ's report for the test workspace and answers the
 // response, failing on a transport error.
-func reportPageState(t *testing.T, h *harness, req *agentreplv1.ReportPageStateRequest) *agentreplv1.ReportPageStateResponse {
+func reportPageState(t *testing.T, h *harness, req *zettelv1.ReportPageStateRequest) *zettelv1.ReportPageStateResponse {
 	t.Helper()
 	if req.Workspace == nil {
 		req.Workspace = ref()
@@ -2093,30 +2093,30 @@ func reportPageState(t *testing.T, h *harness, req *agentreplv1.ReportPageStateR
 	return resp.Msg
 }
 
-func shownReason() *agentreplv1.ReportPageStateLoadReason {
-	return &agentreplv1.ReportPageStateLoadReason{Reason: &agentreplv1.ReportPageStateLoadReason_Shown{Shown: &agentreplv1.ReportPageStateLoadShown{}}}
+func shownReason() *zettelv1.ReportPageStateLoadReason {
+	return &zettelv1.ReportPageStateLoadReason{Reason: &zettelv1.ReportPageStateLoadReason_Shown{Shown: &zettelv1.ReportPageStateLoadShown{}}}
 }
 
-func dormantReason() *agentreplv1.ReportPageStateUnloadReason {
-	return &agentreplv1.ReportPageStateUnloadReason{Reason: &agentreplv1.ReportPageStateUnloadReason_Deallocated{Deallocated: &agentreplv1.ReportPageStateUnloadDeallocated{}}}
+func dormantReason() *zettelv1.ReportPageStateUnloadReason {
+	return &zettelv1.ReportPageStateUnloadReason{Reason: &zettelv1.ReportPageStateUnloadReason_Deallocated{Deallocated: &zettelv1.ReportPageStateUnloadDeallocated{}}}
 }
 
 func TestReportPageStateRecordsEachArm(t *testing.T) {
-	loaded := &agentreplv1.ReportPageStateRequest{Report: &agentreplv1.ReportPageStateRequest_Loaded{Loaded: &agentreplv1.ReportPageStateLoaded{Reason: shownReason()}}}
-	held := &agentreplv1.ReportPageStateRequest{Report: &agentreplv1.ReportPageStateRequest_Held{Held: &agentreplv1.ReportPageStateHeld{Reason: shownReason()}}}
-	unloaded := &agentreplv1.ReportPageStateRequest{Report: &agentreplv1.ReportPageStateRequest_Unloaded{Unloaded: &agentreplv1.ReportPageStateUnloaded{Reason: dormantReason()}}}
-	notHeld := &agentreplv1.ReportPageStateRequest{Report: &agentreplv1.ReportPageStateRequest_NotHeld{NotHeld: &agentreplv1.ReportPageStateNotHeld{}}}
+	loaded := &zettelv1.ReportPageStateRequest{Report: &zettelv1.ReportPageStateRequest_Loaded{Loaded: &zettelv1.ReportPageStateLoaded{Reason: shownReason()}}}
+	held := &zettelv1.ReportPageStateRequest{Report: &zettelv1.ReportPageStateRequest_Held{Held: &zettelv1.ReportPageStateHeld{Reason: shownReason()}}}
+	unloaded := &zettelv1.ReportPageStateRequest{Report: &zettelv1.ReportPageStateRequest_Unloaded{Unloaded: &zettelv1.ReportPageStateUnloaded{Reason: dormantReason()}}}
+	notHeld := &zettelv1.ReportPageStateRequest{Report: &zettelv1.ReportPageStateRequest_NotHeld{NotHeld: &zettelv1.ReportPageStateNotHeld{}}}
 	tests := []struct {
 		name        string
-		reports     []*agentreplv1.ReportPageStateRequest
+		reports     []*zettelv1.ReportPageStateRequest
 		wantHeld    bool
 		wantLoads   int
 		wantUnloads int
 	}{
-		{name: "a load is held and counted", reports: []*agentreplv1.ReportPageStateRequest{loaded}, wantHeld: true, wantLoads: 1},
-		{name: "a restated held page is held and counted as nothing", reports: []*agentreplv1.ReportPageStateRequest{held}, wantHeld: true},
-		{name: "an unload drops the page and is counted", reports: []*agentreplv1.ReportPageStateRequest{loaded, unloaded}, wantLoads: 1, wantUnloads: 1},
-		{name: "a restated page not held drops it and is counted as nothing", reports: []*agentreplv1.ReportPageStateRequest{held, notHeld}},
+		{name: "a load is held and counted", reports: []*zettelv1.ReportPageStateRequest{loaded}, wantHeld: true, wantLoads: 1},
+		{name: "a restated held page is held and counted as nothing", reports: []*zettelv1.ReportPageStateRequest{held}, wantHeld: true},
+		{name: "an unload drops the page and is counted", reports: []*zettelv1.ReportPageStateRequest{loaded, unloaded}, wantLoads: 1, wantUnloads: 1},
+		{name: "a restated page not held drops it and is counted as nothing", reports: []*zettelv1.ReportPageStateRequest{held, notHeld}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2126,7 +2126,7 @@ func TestReportPageStateRecordsEachArm(t *testing.T) {
 
 			// Act.
 			for _, req := range tt.reports {
-				if resp := reportPageState(t, h, proto.Clone(req).(*agentreplv1.ReportPageStateRequest)); resp.GetSuccess() == nil {
+				if resp := reportPageState(t, h, proto.Clone(req).(*zettelv1.ReportPageStateRequest)); resp.GetSuccess() == nil {
 					t.Fatalf("result = %v, want success", resp.GetResult())
 				}
 			}
@@ -2146,8 +2146,8 @@ func TestARestatedPageHeldBeforeReasonsIsHeldUnderItsOwnReason(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	holdHostStream(t, h)
-	reason := &agentreplv1.ReportPageStateLoadReason{Reason: &agentreplv1.ReportPageStateLoadReason_HeldBeforeReasons{HeldBeforeReasons: &agentreplv1.ReportPageStateLoadHeldBeforeReasons{}}}
-	req := &agentreplv1.ReportPageStateRequest{Report: &agentreplv1.ReportPageStateRequest_Held{Held: &agentreplv1.ReportPageStateHeld{Reason: reason}}}
+	reason := &zettelv1.ReportPageStateLoadReason{Reason: &zettelv1.ReportPageStateLoadReason_HeldBeforeReasons{HeldBeforeReasons: &zettelv1.ReportPageStateLoadHeldBeforeReasons{}}}
+	req := &zettelv1.ReportPageStateRequest{Report: &zettelv1.ReportPageStateRequest_Held{Held: &zettelv1.ReportPageStateHeld{Reason: reason}}}
 
 	// Act.
 	resp := reportPageState(t, h, req)
@@ -2162,22 +2162,22 @@ func TestARestatedPageHeldBeforeReasonsIsHeldUnderItsOwnReason(t *testing.T) {
 }
 
 func TestReportPageStateKeepsThePageViewsProcess(t *testing.T) {
-	process := func(pid uint32) *agentreplv1.PageWebProcess { return &agentreplv1.PageWebProcess{Pid: pid} }
+	process := func(pid uint32) *zettelv1.PageWebProcess { return &zettelv1.PageWebProcess{Pid: pid} }
 	tests := []struct {
 		name    string
-		reports []*agentreplv1.ReportPageStateRequest
+		reports []*zettelv1.ReportPageStateRequest
 		wantPID int
 		known   bool
 	}{
-		{name: "a load naming its view's process", reports: []*agentreplv1.ReportPageStateRequest{
-			{Report: &agentreplv1.ReportPageStateRequest_Loaded{Loaded: &agentreplv1.ReportPageStateLoaded{Reason: shownReason(), WebProcess: process(41)}}},
+		{name: "a load naming its view's process", reports: []*zettelv1.ReportPageStateRequest{
+			{Report: &zettelv1.ReportPageStateRequest_Loaded{Loaded: &zettelv1.ReportPageStateLoaded{Reason: shownReason(), WebProcess: process(41)}}},
 		}, wantPID: 41, known: true},
-		{name: "a load whose view has no process yet", reports: []*agentreplv1.ReportPageStateRequest{
-			{Report: &agentreplv1.ReportPageStateRequest_Loaded{Loaded: &agentreplv1.ReportPageStateLoaded{Reason: shownReason()}}},
+		{name: "a load whose view has no process yet", reports: []*zettelv1.ReportPageStateRequest{
+			{Report: &zettelv1.ReportPageStateRequest_Loaded{Loaded: &zettelv1.ReportPageStateLoaded{Reason: shownReason()}}},
 		}},
-		{name: "a restatement naming the view's new process", reports: []*agentreplv1.ReportPageStateRequest{
-			{Report: &agentreplv1.ReportPageStateRequest_Loaded{Loaded: &agentreplv1.ReportPageStateLoaded{Reason: shownReason(), WebProcess: process(41)}}},
-			{Report: &agentreplv1.ReportPageStateRequest_Held{Held: &agentreplv1.ReportPageStateHeld{Reason: shownReason(), WebProcess: process(57)}}},
+		{name: "a restatement naming the view's new process", reports: []*zettelv1.ReportPageStateRequest{
+			{Report: &zettelv1.ReportPageStateRequest_Loaded{Loaded: &zettelv1.ReportPageStateLoaded{Reason: shownReason(), WebProcess: process(41)}}},
+			{Report: &zettelv1.ReportPageStateRequest_Held{Held: &zettelv1.ReportPageStateHeld{Reason: shownReason(), WebProcess: process(57)}}},
 		}, wantPID: 57, known: true},
 	}
 	for _, tt := range tests {
@@ -2205,17 +2205,17 @@ func TestReportPageStateKeepsThePageViewsProcess(t *testing.T) {
 func TestReportPageStateRefusesAMalformedReport(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.ReportPageStateRequest
+		req  *zettelv1.ReportPageStateRequest
 	}{
-		{name: "no report arm", req: &agentreplv1.ReportPageStateRequest{}},
-		{name: "a load with no reason", req: &agentreplv1.ReportPageStateRequest{Report: &agentreplv1.ReportPageStateRequest_Loaded{Loaded: &agentreplv1.ReportPageStateLoaded{}}}},
-		{name: "a held page with no reason", req: &agentreplv1.ReportPageStateRequest{Report: &agentreplv1.ReportPageStateRequest_Held{Held: &agentreplv1.ReportPageStateHeld{}}}},
-		{name: "an unload with no reason", req: &agentreplv1.ReportPageStateRequest{Report: &agentreplv1.ReportPageStateRequest_Unloaded{Unloaded: &agentreplv1.ReportPageStateUnloaded{}}}},
-		{name: "a load naming process zero", req: &agentreplv1.ReportPageStateRequest{Report: &agentreplv1.ReportPageStateRequest_Loaded{Loaded: &agentreplv1.ReportPageStateLoaded{
-			Reason: shownReason(), WebProcess: &agentreplv1.PageWebProcess{}}}}},
-		{name: "a held page naming process zero", req: &agentreplv1.ReportPageStateRequest{Report: &agentreplv1.ReportPageStateRequest_Held{Held: &agentreplv1.ReportPageStateHeld{
-			Reason: shownReason(), WebProcess: &agentreplv1.PageWebProcess{}}}}},
-		{name: "a report naming an editor with no id", req: &agentreplv1.ReportPageStateRequest{Editor: &agentreplv1.EditorInstance{}, Report: &agentreplv1.ReportPageStateRequest_Held{Held: &agentreplv1.ReportPageStateHeld{
+		{name: "no report arm", req: &zettelv1.ReportPageStateRequest{}},
+		{name: "a load with no reason", req: &zettelv1.ReportPageStateRequest{Report: &zettelv1.ReportPageStateRequest_Loaded{Loaded: &zettelv1.ReportPageStateLoaded{}}}},
+		{name: "a held page with no reason", req: &zettelv1.ReportPageStateRequest{Report: &zettelv1.ReportPageStateRequest_Held{Held: &zettelv1.ReportPageStateHeld{}}}},
+		{name: "an unload with no reason", req: &zettelv1.ReportPageStateRequest{Report: &zettelv1.ReportPageStateRequest_Unloaded{Unloaded: &zettelv1.ReportPageStateUnloaded{}}}},
+		{name: "a load naming process zero", req: &zettelv1.ReportPageStateRequest{Report: &zettelv1.ReportPageStateRequest_Loaded{Loaded: &zettelv1.ReportPageStateLoaded{
+			Reason: shownReason(), WebProcess: &zettelv1.PageWebProcess{}}}}},
+		{name: "a held page naming process zero", req: &zettelv1.ReportPageStateRequest{Report: &zettelv1.ReportPageStateRequest_Held{Held: &zettelv1.ReportPageStateHeld{
+			Reason: shownReason(), WebProcess: &zettelv1.PageWebProcess{}}}}},
+		{name: "a report naming an editor with no id", req: &zettelv1.ReportPageStateRequest{Editor: &zettelv1.EditorInstance{}, Report: &zettelv1.ReportPageStateRequest_Held{Held: &zettelv1.ReportPageStateHeld{
 			Reason: shownReason()}}}},
 	}
 	for _, tt := range tests {
@@ -2241,26 +2241,26 @@ func TestReportPageStateRefusesAMalformedReport(t *testing.T) {
 // retiredUnloadReason is an unload reason as an editor of an older build sends
 // it: the retired `dormant` arm (field 1), which this revision reads as an
 // unassigned oneof carrying an unknown field.
-func retiredUnloadReason() *agentreplv1.ReportPageStateUnloadReason {
-	reason := &agentreplv1.ReportPageStateUnloadReason{}
+func retiredUnloadReason() *zettelv1.ReportPageStateUnloadReason {
+	reason := &zettelv1.ReportPageStateUnloadReason{}
 	reason.ProtoReflect().SetUnknown(protowire.AppendBytes(protowire.AppendTag(nil, 1, protowire.BytesType), nil))
 	return reason
 }
 
 func TestReportPageStateRecordsAReasonItsContractDoesNotNameAsUnnamed(t *testing.T) {
-	loaded := &agentreplv1.ReportPageStateRequest{Report: &agentreplv1.ReportPageStateRequest_Loaded{Loaded: &agentreplv1.ReportPageStateLoaded{Reason: &agentreplv1.ReportPageStateLoadReason{}}}}
-	held := &agentreplv1.ReportPageStateRequest{Report: &agentreplv1.ReportPageStateRequest_Held{Held: &agentreplv1.ReportPageStateHeld{Reason: &agentreplv1.ReportPageStateLoadReason{}}}}
-	retired := &agentreplv1.ReportPageStateRequest{Report: &agentreplv1.ReportPageStateRequest_Unloaded{Unloaded: &agentreplv1.ReportPageStateUnloaded{Reason: retiredUnloadReason()}}}
+	loaded := &zettelv1.ReportPageStateRequest{Report: &zettelv1.ReportPageStateRequest_Loaded{Loaded: &zettelv1.ReportPageStateLoaded{Reason: &zettelv1.ReportPageStateLoadReason{}}}}
+	held := &zettelv1.ReportPageStateRequest{Report: &zettelv1.ReportPageStateRequest_Held{Held: &zettelv1.ReportPageStateHeld{Reason: &zettelv1.ReportPageStateLoadReason{}}}}
+	retired := &zettelv1.ReportPageStateRequest{Report: &zettelv1.ReportPageStateRequest_Unloaded{Unloaded: &zettelv1.ReportPageStateUnloaded{Reason: retiredUnloadReason()}}}
 	tests := []struct {
 		name        string
-		reports     []*agentreplv1.ReportPageStateRequest
+		reports     []*zettelv1.ReportPageStateRequest
 		wantHeld    pageheld.LoadReason
 		wantLoads   []pageheld.LoadReason
 		wantUnloads []pageheld.UnloadReason
 	}{
-		{name: "a load is held and counted unnamed", reports: []*agentreplv1.ReportPageStateRequest{loaded}, wantHeld: pageheld.LoadUnnamed, wantLoads: []pageheld.LoadReason{pageheld.LoadUnnamed}},
-		{name: "a restated page is held unnamed", reports: []*agentreplv1.ReportPageStateRequest{held}, wantHeld: pageheld.LoadUnnamed},
-		{name: "a retired unload arm drops the page and is counted unnamed", reports: []*agentreplv1.ReportPageStateRequest{held, retired}, wantUnloads: []pageheld.UnloadReason{pageheld.UnloadUnnamed}},
+		{name: "a load is held and counted unnamed", reports: []*zettelv1.ReportPageStateRequest{loaded}, wantHeld: pageheld.LoadUnnamed, wantLoads: []pageheld.LoadReason{pageheld.LoadUnnamed}},
+		{name: "a restated page is held unnamed", reports: []*zettelv1.ReportPageStateRequest{held}, wantHeld: pageheld.LoadUnnamed},
+		{name: "a retired unload arm drops the page and is counted unnamed", reports: []*zettelv1.ReportPageStateRequest{held, retired}, wantUnloads: []pageheld.UnloadReason{pageheld.UnloadUnnamed}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2270,7 +2270,7 @@ func TestReportPageStateRecordsAReasonItsContractDoesNotNameAsUnnamed(t *testing
 
 			// Act.
 			for _, req := range tt.reports {
-				if resp := reportPageState(t, h, proto.Clone(req).(*agentreplv1.ReportPageStateRequest)); resp.GetSuccess() == nil {
+				if resp := reportPageState(t, h, proto.Clone(req).(*zettelv1.ReportPageStateRequest)); resp.GetSuccess() == nil {
 					t.Fatalf("result = %v, want success", resp.GetResult())
 				}
 			}
@@ -2290,9 +2290,9 @@ func TestReportPageStateRefusesAnUnknownWorkspace(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	resp := reportPageState(t, h, &agentreplv1.ReportPageStateRequest{
+	resp := reportPageState(t, h, &zettelv1.ReportPageStateRequest{
 		Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"},
-		Report:    &agentreplv1.ReportPageStateRequest_Loaded{Loaded: &agentreplv1.ReportPageStateLoaded{Reason: shownReason()}},
+		Report:    &zettelv1.ReportPageStateRequest_Loaded{Loaded: &zettelv1.ReportPageStateLoaded{Reason: shownReason()}},
 	})
 
 	// Assert.
@@ -2313,8 +2313,8 @@ func TestReportPageStateRecordsTheLoadAndItsReason(t *testing.T) {
 	holdHostStream(t, h)
 
 	// Act.
-	reportPageState(t, h, &agentreplv1.ReportPageStateRequest{
-		Report: &agentreplv1.ReportPageStateRequest_Loaded{Loaded: &agentreplv1.ReportPageStateLoaded{Reason: shownReason()}},
+	reportPageState(t, h, &zettelv1.ReportPageStateRequest{
+		Report: &zettelv1.ReportPageStateRequest_Loaded{Loaded: &zettelv1.ReportPageStateLoaded{Reason: shownReason()}},
 	})
 
 	// Assert.
@@ -2327,14 +2327,14 @@ func TestReportPageStateRecordsTheLoadAndItsReason(t *testing.T) {
 }
 
 // editorNamed answers the editor instance VALUE.
-func editorNamed(value string) *agentreplv1.EditorInstance {
-	return &agentreplv1.EditorInstance{Value: value}
+func editorNamed(value string) *zettelv1.EditorInstance {
+	return &zettelv1.EditorInstance{Value: value}
 }
 
 // holdEditorHostStream opens EDITOR's host stream of the workspace, waits for
 // the server to count it (its participant edge), and answers the stream's
 // cancel.
-func holdEditorHostStream(t *testing.T, h *harness, editor *agentreplv1.EditorInstance) context.CancelFunc {
+func holdEditorHostStream(t *testing.T, h *harness, editor *zettelv1.EditorInstance) context.CancelFunc {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -2345,23 +2345,23 @@ func holdEditorHostStream(t *testing.T, h *harness, editor *agentreplv1.EditorIn
 
 // heldIn is a held restatement EDITOR makes of the workspace's page, in the
 // web content process PID.
-func heldIn(editor string, pid uint32) *agentreplv1.ReportPageStateRequest {
-	return &agentreplv1.ReportPageStateRequest{
+func heldIn(editor string, pid uint32) *zettelv1.ReportPageStateRequest {
+	return &zettelv1.ReportPageStateRequest{
 		Editor: editorNamed(editor),
-		Report: &agentreplv1.ReportPageStateRequest_Held{Held: &agentreplv1.ReportPageStateHeld{Reason: shownReason(), WebProcess: &agentreplv1.PageWebProcess{Pid: pid}}},
+		Report: &zettelv1.ReportPageStateRequest_Held{Held: &zettelv1.ReportPageStateHeld{Reason: shownReason(), WebProcess: &zettelv1.PageWebProcess{Pid: pid}}},
 	}
 }
 
 func TestAnEditorsPageReportNeverChangesAnotherEditorsPage(t *testing.T) {
 	tests := []struct {
 		name   string
-		report *agentreplv1.ReportPageStateRequest
+		report *zettelv1.ReportPageStateRequest
 	}{
-		{name: "the other editor restates it holds no page", report: &agentreplv1.ReportPageStateRequest{
-			Editor: editorNamed("second"), Report: &agentreplv1.ReportPageStateRequest_NotHeld{NotHeld: &agentreplv1.ReportPageStateNotHeld{}},
+		{name: "the other editor restates it holds no page", report: &zettelv1.ReportPageStateRequest{
+			Editor: editorNamed("second"), Report: &zettelv1.ReportPageStateRequest_NotHeld{NotHeld: &zettelv1.ReportPageStateNotHeld{}},
 		}},
-		{name: "the other editor unloads its page", report: &agentreplv1.ReportPageStateRequest{
-			Editor: editorNamed("second"), Report: &agentreplv1.ReportPageStateRequest_Unloaded{Unloaded: &agentreplv1.ReportPageStateUnloaded{Reason: dormantReason()}},
+		{name: "the other editor unloads its page", report: &zettelv1.ReportPageStateRequest{
+			Editor: editorNamed("second"), Report: &zettelv1.ReportPageStateRequest_Unloaded{Unloaded: &zettelv1.ReportPageStateUnloaded{Reason: dormantReason()}},
 		}},
 	}
 	for _, tt := range tests {
@@ -2432,8 +2432,8 @@ func TestAHostStreamNamingAnEditorWithNoIdIsRefused(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	stream, err := h.Client.WatchHostWorkspace(context.Background(), connect.NewRequest(&agentreplv1.WatchHostWorkspaceRequest{
-		Workspace: ref(), Editor: &agentreplv1.EditorInstance{},
+	stream, err := h.Client.WatchHostWorkspace(context.Background(), connect.NewRequest(&zettelv1.WatchHostWorkspaceRequest{
+		Workspace: ref(), Editor: &zettelv1.EditorInstance{},
 	}))
 	if err == nil && stream.Receive() {
 		t.Fatal("the host stream opened")
@@ -2451,7 +2451,7 @@ func TestAHostStreamNamingAnEditorWithNoIdIsRefused(t *testing.T) {
 func TestEditorPageNamesTheRequestsEditor(t *testing.T) {
 	tests := []struct {
 		name   string
-		editor *agentreplv1.EditorInstance
+		editor *zettelv1.EditorInstance
 		want   pageheld.Page
 	}{
 		{name: "a request naming its editor", editor: editorNamed("emacs-1"), want: pageheld.Page{Editor: "emacs-1", Workspace: "ws"}},
@@ -2476,8 +2476,8 @@ func TestTheLastHostStreamClosingForgetsTheWorkspacesPage(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	openHostStream(t, h, ctx)
 	h.Footer.AwaitEdge(t) // the open edge
-	reportPageState(t, h, &agentreplv1.ReportPageStateRequest{
-		Report: &agentreplv1.ReportPageStateRequest_Held{Held: &agentreplv1.ReportPageStateHeld{Reason: shownReason()}},
+	reportPageState(t, h, &zettelv1.ReportPageStateRequest{
+		Report: &zettelv1.ReportPageStateRequest_Held{Held: &zettelv1.ReportPageStateHeld{Reason: shownReason()}},
 	})
 
 	// Act.
@@ -2491,14 +2491,14 @@ func TestTheLastHostStreamClosingForgetsTheWorkspacesPage(t *testing.T) {
 }
 
 func TestAPageReportWithNoHostStreamStandingSetsNothing(t *testing.T) {
-	loaded := &agentreplv1.ReportPageStateRequest{Report: &agentreplv1.ReportPageStateRequest_Loaded{Loaded: &agentreplv1.ReportPageStateLoaded{Reason: shownReason()}}}
-	held := &agentreplv1.ReportPageStateRequest{Report: &agentreplv1.ReportPageStateRequest_Held{Held: &agentreplv1.ReportPageStateHeld{Reason: shownReason()}}}
+	loaded := &zettelv1.ReportPageStateRequest{Report: &zettelv1.ReportPageStateRequest_Loaded{Loaded: &zettelv1.ReportPageStateLoaded{Reason: shownReason()}}}
+	held := &zettelv1.ReportPageStateRequest{Report: &zettelv1.ReportPageStateRequest_Held{Held: &zettelv1.ReportPageStateHeld{Reason: shownReason()}}}
 	tests := []struct {
 		name string
 		// closed opens the host stream and closes it before the report, as a
 		// release does when its load report is still in flight.
 		closed bool
-		report *agentreplv1.ReportPageStateRequest
+		report *zettelv1.ReportPageStateRequest
 		arm    string
 	}{
 		{name: "a load before any host stream", report: loaded, arm: "loaded"},
@@ -2521,7 +2521,7 @@ func TestAPageReportWithNoHostStreamStandingSetsNothing(t *testing.T) {
 			}
 
 			// Act.
-			resp := reportPageState(t, h, proto.Clone(tt.report).(*agentreplv1.ReportPageStateRequest))
+			resp := reportPageState(t, h, proto.Clone(tt.report).(*zettelv1.ReportPageStateRequest))
 
 			// Assert.
 			if resp.GetSuccess() == nil {

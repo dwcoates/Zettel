@@ -42,21 +42,21 @@
 
 (require 'seq)
 
-(declare-function agent-repl--emacs-focused-p "notifications" (&optional ws))
-(declare-function agent-repl-status--color-value "status" (color))
-(declare-function agent-repl-frame-border-set-pinned "frame-border" (frame color))
-(defvar agent-repl--focus-log-scope)
-(defvar agent-repl-focus-settled-hook)
+(declare-function zettel-workspace--emacs-focused-p "notifications" (&optional ws))
+(declare-function zettel-workspace-status--color-value "status" (color))
+(declare-function zettel-workspace-frame-border-set-pinned "frame-border" (frame color))
+(defvar zettel-workspace--focus-log-scope)
+(defvar zettel-workspace-focus-settled-hook)
 
-(defconst agent-repl-titlebar-unfocused-color (agent-repl-status--color-value "orange")
+(defconst zettel-workspace-titlebar-unfocused-color (zettel-workspace-status--color-value "orange")
   "The title bar's color while Emacs is unfocused.
 Render-colors.json\='s dark `orange\=', the webapp\='s `--compact-rule\=', so
 the editor\='s one orange is one color everywhere.")
 
-(defconst agent-repl--titlebar-painted 'agent-repl-titlebar-painted
+(defconst zettel-workspace--titlebar-painted 'zettel-workspace-titlebar-painted
   "The frame parameter a frame whose title bar is orange holds non-nil.")
 
-(defun agent-repl--titlebar-frames ()
+(defun zettel-workspace--titlebar-frames ()
   "Return every live frame whose title bar Emacs can color.
 A top-level macOS frame: a child frame has no title bar, and no other
 platform draws its title bar in the frame\='s background."
@@ -65,15 +65,15 @@ platform draws its title bar in the frame\='s background."
                      (not (frame-parameter frame 'parent-frame))))
               (frame-list)))
 
-(defun agent-repl--titlebar-paint (frame)
+(defun zettel-workspace--titlebar-paint (frame)
   "Turn FRAME\='s title bar orange, keeping its internal border its color.
 A frame already painted is left as it is."
-  (unless (frame-parameter frame agent-repl--titlebar-painted)
+  (unless (frame-parameter frame zettel-workspace--titlebar-painted)
     (let ((background (face-background 'default frame)))
-      (agent-repl--log agent-repl--focus-log-scope
+      (zettel-workspace--log zettel-workspace--focus-log-scope
                        "elisp.titlebar.paint frame={frame} background={background} color={color}"
-                       :frame (prin1-to-string frame) :background background :color agent-repl-titlebar-unfocused-color)
-      (agent-repl-frame-border-set-pinned frame background)
+                       :frame (prin1-to-string frame) :background background :color zettel-workspace-titlebar-unfocused-color)
+      (zettel-workspace-frame-border-set-pinned frame background)
       ;; THE FRAME KEEPS ITS LIGHT OR DARK MODE.  Setting `background-color'
       ;; has Emacs derive the frame's `background-mode' from the new color
       ;; (`frame-set-background-mode'), and the orange reads as light, so
@@ -81,42 +81,42 @@ A frame already painted is left as it is."
       ;; the whole theme changed while Emacs was unfocused.  The variable,
       ;; non-nil, is what that derivation takes instead of the color.
       (let ((frame-background-mode (frame-parameter frame 'background-mode)))
-        (set-frame-parameter frame 'background-color agent-repl-titlebar-unfocused-color))
-      (set-frame-parameter frame agent-repl--titlebar-painted t))))
+        (set-frame-parameter frame 'background-color zettel-workspace-titlebar-unfocused-color))
+      (set-frame-parameter frame zettel-workspace--titlebar-painted t))))
 
-(defun agent-repl--titlebar-unpaint (frame)
+(defun zettel-workspace--titlebar-unpaint (frame)
   "Return FRAME\='s title bar to the theme\='s color.
 A frame not painted is left as it is."
-  (when (frame-parameter frame agent-repl--titlebar-painted)
-    (agent-repl--log agent-repl--focus-log-scope "elisp.titlebar.unpaint frame={frame}" :frame (prin1-to-string frame))
-    (agent-repl-frame-border-set-pinned frame nil)
+  (when (frame-parameter frame zettel-workspace--titlebar-painted)
+    (zettel-workspace--log zettel-workspace--focus-log-scope "elisp.titlebar.unpaint frame={frame}" :frame (prin1-to-string frame))
+    (zettel-workspace-frame-border-set-pinned frame nil)
     (face-spec-recalc 'default frame)
-    (set-frame-parameter frame agent-repl--titlebar-painted nil)))
+    (set-frame-parameter frame zettel-workspace--titlebar-painted nil)))
 
-(defun agent-repl-titlebar-sync (&rest _)
+(defun zettel-workspace-titlebar-sync (&rest _)
   "Paint every title bar for Emacs\='s focus now.
 Orange while Emacs is unfocused, the theme\='s color while it is focused.
 The focus is read at the call, never kept.  Takes and ignores the
 argument `after-make-frame-functions\=' hands it."
-  (let ((focused (agent-repl--emacs-focused-p))
-        (frames (agent-repl--titlebar-frames)))
-    (agent-repl--log agent-repl--focus-log-scope
+  (let ((focused (zettel-workspace--emacs-focused-p))
+        (frames (zettel-workspace--titlebar-frames)))
+    (zettel-workspace--log zettel-workspace--focus-log-scope
                      "elisp.titlebar.sync focused={focused} frames={frames}" :focused (and focused t) :frames (length frames))
     (dolist (frame frames)
       (if focused
-          (agent-repl--titlebar-unpaint frame)
-        (agent-repl--titlebar-paint frame)))))
+          (zettel-workspace--titlebar-unpaint frame)
+        (zettel-workspace--titlebar-paint frame)))))
 
-(defun agent-repl--titlebar-on-theme (_theme)
+(defun zettel-workspace--titlebar-on-theme (_theme)
   "Repaint every title bar after a theme load.
 The load recalculated every frame\='s background but left a painted
 frame\='s border pinned to the old theme\='s color, so each painted frame is
 unpainted before the paint is taken afresh."
-  (dolist (frame (agent-repl--titlebar-frames))
-    (agent-repl--titlebar-unpaint frame))
-  (agent-repl-titlebar-sync))
+  (dolist (frame (zettel-workspace--titlebar-frames))
+    (zettel-workspace--titlebar-unpaint frame))
+  (zettel-workspace-titlebar-sync))
 
-(defun agent-repl--titlebar-install (system)
+(defun zettel-workspace--titlebar-install (system)
   "Install the title bar\='s paint on SYSTEM, a `system-type\='.
 On macOS the paint follows every settled focus change, new frame and
 theme load, and the frames are painted now: an Emacs started behind
@@ -125,14 +125,14 @@ brought forward.  Anywhere else nothing is installed, and the log says
 the title bar is unavailable and why."
   (if (eq system 'darwin)
       (progn
-        (add-hook 'agent-repl-focus-settled-hook #'agent-repl-titlebar-sync)
-        (add-hook 'after-make-frame-functions #'agent-repl-titlebar-sync)
-        (add-hook 'enable-theme-functions #'agent-repl--titlebar-on-theme)
-        (agent-repl-titlebar-sync))
-    (agent-repl--info '(:agent-repl-central "the title bar belongs to Emacs's frames, not a workspace") "elisp.titlebar.unavailable system-type={system_type}: the unfocused orange title bar is macOS's alone; this window manager draws the title bar, so it keeps the window manager's color"
+        (add-hook 'zettel-workspace-focus-settled-hook #'zettel-workspace-titlebar-sync)
+        (add-hook 'after-make-frame-functions #'zettel-workspace-titlebar-sync)
+        (add-hook 'enable-theme-functions #'zettel-workspace--titlebar-on-theme)
+        (zettel-workspace-titlebar-sync))
+    (zettel-workspace--info '(:zettel-workspace-central "the title bar belongs to Emacs's frames, not a workspace") "elisp.titlebar.unavailable system-type={system_type}: the unfocused orange title bar is macOS's alone; this window manager draws the title bar, so it keeps the window manager's color"
                       :system_type system)))
 
-(agent-repl--titlebar-install system-type)
+(zettel-workspace--titlebar-install system-type)
 
 (provide 'titlebar)
 ;;; titlebar.el ends here

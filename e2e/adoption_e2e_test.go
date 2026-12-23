@@ -3,7 +3,7 @@
 // Every test here drives a REAL daemon, a REAL shim-store, a REAL sidecar,
 // and the REAL shim (its `--fake` scripted vendor), per kit/stack/world.go and
 // kit/stack/main.go. Git is the harness's scripted fake-git world
-// (agent-repld/integration/harness.NewRepo) — never a real git process —
+// (zettel/daemon/integration/harness.NewRepo) — never a real git process —
 // exactly like every other daemon/integration test; only the daemon, store,
 // sidecar, and shim are real. No test seeds the store with hand-written
 // rows: #47 and #48 use driveScenarioToCompletion (kit/stack/world.go) to drive a
@@ -49,7 +49,7 @@
 //
 // #49 and #50 fire a REAL self-merge rollout (daemon.md's own blue-green
 // mechanism: the incumbent re-execs itself with --joining) by giving a
-// fake-git repository agent-repl's own deploy config (DeploysAsAgentRepl),
+// fake-git repository Zettel's own deploy config (DeploysAsZettel),
 // landing a real (scripted, fake-git) commit through a real CreateWorkspace + FinishWorkspace round
 // trip, and checking a passing test script in to the repository
 // (Repo.TestAllScript) so the merge gate passes —
@@ -73,19 +73,19 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/e2e/kit"
-	"agentrepl/e2e/kit/stack"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/e2e/kit"
+	"zettel/e2e/kit/stack"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 
 	"connectrpc.com/connect"
 	"golang.org/x/net/http2"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/grantedclock"
+	"zettel/daemon/integration/harness"
 )
 
 // ===========================================================================
@@ -147,7 +147,7 @@ func testColdBootReadsReplayFromStore(t *testing.T) {
 // never the run's budget itself.
 func adAwaitReplayedFeedRow(t *testing.T, d *harness.Daemon, ws *workspacev1.WorkspaceRef, what string, pred func(*frontendv1.FeedRow) bool) *frontendv1.FeedRow {
 	t.Helper()
-	opened, err := d.Client().OpenFeed(d.Ctx(), connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ws}))
+	opened, err := d.Client().OpenFeed(d.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws}))
 	if err != nil {
 		t.Fatalf("OpenFeed on the cold-booted successor = error %v, want a success", err)
 	}
@@ -193,7 +193,7 @@ func adColdBoot(t *testing.T, w *stack.World) *harness.Daemon {
 // ===========================================================================
 
 // adSelfRepoWorld starts a World with a fresh fake-git repository that
-// deploys as agent-repl's own, with a passing merge gate, so a landed commit
+// deploys as Zettel's own, with a passing merge gate, so a landed commit
 // on its main branch fires a real self-merge rollout (daemon.md "Rollout / handover"). The
 // whole handover — the incumbent's own re-exec, the successor's boot, and
 // its adoption of every workspace — runs on this ONE World's context, so it
@@ -204,7 +204,7 @@ func adSelfRepoWorld(t *testing.T) (*harness.Repo, *stack.World) {
 	script := selfRepo.TestAllScript()
 	script.SetExitCode(0)
 	script.SetStdout("e2e: passed in 1s\n")
-	selfRepo.DeploysAsAgentRepl()
+	selfRepo.DeploysAsZettel()
 	w := stack.ScenarioLifecycleWorld(t, harness.Opts{
 		DurableState: true,
 		Timeout:      stack.HandoverChainTimeout,
@@ -259,7 +259,7 @@ func adStrPtr(s string) *string { return &s }
 // caller does not track (CreateWorkspaceSuccess mints no TurnId of its own).
 func adAwaitAnyTurnEnded(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef) {
 	t.Helper()
-	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ws}))
+	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws}))
 	if err != nil {
 		t.Fatalf("OpenFeed(%s) = error %v, want a success", ws.GetId(), err)
 	}
@@ -286,12 +286,12 @@ func adAwaitAnyTurnEnded(t *testing.T, w *stack.World, ws *workspacev1.Workspace
 // state MergeWorkspace requires.
 func adCreateAndFinishChild(t *testing.T, w *stack.World, repoRef *workspacev1.RepositoryRef, name string) *workspacev1.WorkspaceRef {
 	t.Helper()
-	resp, err := w.Client().CreateWorkspace(w.Ctx(), connect.NewRequest(&agentreplv1.CreateWorkspaceRequest{
-		Originator:    &agentreplv1.WorkspaceOriginator{Originator: &agentreplv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &agentreplv1.WorkspaceOriginatorUserOrWorkspace{}}},
+	resp, err := w.Client().CreateWorkspace(w.Ctx(), connect.NewRequest(&zettelv1.CreateWorkspaceRequest{
+		Originator:    &zettelv1.WorkspaceOriginator{Originator: &zettelv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &zettelv1.WorkspaceOriginatorUserOrWorkspace{}}},
 		Repository:    repoRef,
 		Requester:     harness.User(),
 		ContextOrigin: harness.Fresh(),
-		Form: &agentreplv1.CreateWorkspaceRequest_Standard{Standard: &agentreplv1.CreateWorkspaceStandard{
+		Form: &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{
 			Relationship:  harness.Peer(),
 			InitialPrompt: adSaidText("!prose-streamed"),
 			Name:          adStrPtr(name),
@@ -339,7 +339,7 @@ func adTriggerDeploy(t *testing.T, w *stack.World, selfRepo *harness.Repo, build
 // reaching a handover's successor before it is discoverable any other way
 // (its address rides the shutdown_announced push, never a harness field).
 // Mirrors daemon/integration/drain_rollout_test.go's drainDial.
-func adDial(addr string) agentreplv1connect.AgentReplClient {
+func adDial(addr string) zettelv1connect.ZettelClient {
 	client := &http.Client{
 		Transport: &http2.Transport{
 			AllowHTTP: true,
@@ -349,7 +349,7 @@ func adDial(addr string) agentreplv1connect.AgentReplClient {
 			},
 		},
 	}
-	return agentreplv1connect.NewAgentReplClient(client, "http://"+addr)
+	return zettelv1connect.NewZettelClient(client, "http://"+addr)
 }
 
 // adAwaitAddrFileChange polls daemon.addr until it holds exactly `want`,
@@ -375,7 +375,7 @@ func adAwaitAddrFileChange(t *testing.T, d *harness.Daemon, want string) {
 // own checkout, the same one daemon/integration/drain_rollout_test.go's
 // drainTriggerDeploy commits. What the landing's deploy changes is the staged
 // build's, never the path's.
-const adSelfMergeTriggerPath = "modules/app/agent-repl/daemon/cmd/agent-repld/main.go"
+const adSelfMergeTriggerPath = "modules/app/zettel/daemon/cmd/zettel/main.go"
 
 // ===========================================================================
 // A handed-over workspace with no session draws its feed with no prompt

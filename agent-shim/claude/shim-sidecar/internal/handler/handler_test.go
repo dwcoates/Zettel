@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/shim-claude-sidecar/internal/logging"
-	"agentrepl/shim-claude-sidecar/internal/tail"
+	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/tail"
 )
 
 // captured is one decoded log record, read back the way the integration loop

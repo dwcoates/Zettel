@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // TestRequestBoundaryRecordsAnEndedReadAtInfo: a caller that leaves while the
@@ -57,13 +57,13 @@ func TestRequestBoundaryAfterCloseReadsNoRegistry(t *testing.T) {
 }
 
 // clientLogRequestMessage is a ClientLog request naming the harness workspace.
-func clientLogRequestMessage() *agentreplv1.ClientLogRequest {
-	return &agentreplv1.ClientLogRequest{Source: &agentreplv1.ClientLogRequest_Workspace{Workspace: ref()}}
+func clientLogRequestMessage() *zettelv1.ClientLogRequest {
+	return &zettelv1.ClientLogRequest{Source: &zettelv1.ClientLogRequest_Workspace{Workspace: ref()}}
 }
 
 func TestRequestWorkspaceIDReadsTheRequestsOwnWorkspace(t *testing.T) {
 	// Arrange
-	req := &agentreplv1.SubmitPromptRequest{Workspace: &workspacev1.WorkspaceRef{Id: "ws-own"}}
+	req := &zettelv1.SubmitPromptRequest{Workspace: &workspacev1.WorkspaceRef{Id: "ws-own"}}
 
 	// Act
 	got := requestWorkspaceID(req)
@@ -76,8 +76,8 @@ func TestRequestWorkspaceIDReadsTheRequestsOwnWorkspace(t *testing.T) {
 
 func TestRequestWorkspaceIDReadsTheChosenArmsWorkspace(t *testing.T) {
 	// Arrange: an eviction names its workspace inside its action arm.
-	req := &agentreplv1.UpdateMergeQueueRequest{Action: &agentreplv1.UpdateMergeQueueRequest_Evict{
-		Evict: &agentreplv1.UpdateMergeQueueEvict{Workspace: &workspacev1.WorkspaceRef{Id: "ws-evicted"}},
+	req := &zettelv1.UpdateMergeQueueRequest{Action: &zettelv1.UpdateMergeQueueRequest_Evict{
+		Evict: &zettelv1.UpdateMergeQueueEvict{Workspace: &workspacev1.WorkspaceRef{Id: "ws-evicted"}},
 	}}
 
 	// Act
@@ -91,7 +91,7 @@ func TestRequestWorkspaceIDReadsTheChosenArmsWorkspace(t *testing.T) {
 
 func TestRequestWorkspaceIDAnswersNothingForARequestNamingNoWorkspace(t *testing.T) {
 	// Arrange
-	req := &agentreplv1.UpdateMergeQueueRequest{}
+	req := &zettelv1.UpdateMergeQueueRequest{}
 
 	// Act
 	got := requestWorkspaceID(req)

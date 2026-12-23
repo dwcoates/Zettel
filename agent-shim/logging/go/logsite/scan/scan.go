@@ -25,7 +25,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 )
 
 // Call is one shape of log call: a method or function of this selector

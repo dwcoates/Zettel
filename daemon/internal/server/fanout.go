@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // THE FAN-OUT CAP: AN AGENT NEVER BROADCASTS TO THE FLEET.
@@ -15,7 +15,7 @@ import (
 // its whole context to the vendor. On 2026-10-30 one workspace's agent sent a
 // notice "on the user's behalf" to every open workspace -- 33 of them -- and
 // every one went into the working state at once to answer it (owner's report:
-// "like all these prompts are being sent, why?"). Nothing in agent-repl asked
+// "like all these prompts are being sent, why?"). Nothing in Zettel asked
 // for it, and nothing stopped it.
 //
 // So the daemon, not the agent's judgement, bounds it: in the trailing

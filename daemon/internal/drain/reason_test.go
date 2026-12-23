@@ -5,17 +5,17 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/wsm"
 )
 
 func TestEncodeReasonRoundTripsTheOperatorNote(t *testing.T) {
 	// Arrange
-	reason := &agentreplv1.DrainReason{
-		Kind: &agentreplv1.DrainReason_Operator{
-			Operator: &agentreplv1.DrainReasonOperator{Note: "swapping the disk"},
+	reason := &zettelv1.DrainReason{
+		Kind: &zettelv1.DrainReason_Operator{
+			Operator: &zettelv1.DrainReasonOperator{Note: "swapping the disk"},
 		},
 	}
 
@@ -37,7 +37,7 @@ func TestEncodeReasonRoundTripsTheOperatorNote(t *testing.T) {
 
 func TestEncodeReasonRefusesAnArmlessReason(t *testing.T) {
 	// Arrange
-	reason := &agentreplv1.DrainReason{}
+	reason := &zettelv1.DrainReason{}
 
 	// Act
 	_, err := EncodeReason(reason)
@@ -50,8 +50,8 @@ func TestEncodeReasonRefusesAnArmlessReason(t *testing.T) {
 
 func TestEncodeReasonRefusesABlankOperatorNote(t *testing.T) {
 	// Arrange
-	reason := &agentreplv1.DrainReason{
-		Kind: &agentreplv1.DrainReason_Operator{Operator: &agentreplv1.DrainReasonOperator{}},
+	reason := &zettelv1.DrainReason{
+		Kind: &zettelv1.DrainReason_Operator{Operator: &zettelv1.DrainReasonOperator{}},
 	}
 
 	// Act
@@ -106,23 +106,23 @@ func TestScheduleIDDistinguishesTwoSchedules(t *testing.T) {
 func TestReasonFieldsNamesTheArm(t *testing.T) {
 	tests := []struct {
 		name   string
-		reason *agentreplv1.DrainReason
+		reason *zettelv1.DrainReason
 		want   dlog.Context
 	}{
 		{
 			name:   "deploy",
-			reason: &agentreplv1.DrainReason{Kind: &agentreplv1.DrainReason_Deploy{Deploy: &agentreplv1.DrainReasonDeploy{}}},
+			reason: &zettelv1.DrainReason{Kind: &zettelv1.DrainReason_Deploy{Deploy: &zettelv1.DrainReasonDeploy{}}},
 			want:   dlog.Context{"reason": "deploy"},
 		},
 		{
 			name:   "maintenance",
-			reason: &agentreplv1.DrainReason{Kind: &agentreplv1.DrainReason_Maintenance{Maintenance: &agentreplv1.DrainReasonMaintenance{}}},
+			reason: &zettelv1.DrainReason{Kind: &zettelv1.DrainReason_Maintenance{Maintenance: &zettelv1.DrainReasonMaintenance{}}},
 			want:   dlog.Context{"reason": "maintenance"},
 		},
 		{
 			name: "operator, with its note",
-			reason: &agentreplv1.DrainReason{Kind: &agentreplv1.DrainReason_Operator{
-				Operator: &agentreplv1.DrainReasonOperator{Note: "swapping the disk"},
+			reason: &zettelv1.DrainReason{Kind: &zettelv1.DrainReason_Operator{
+				Operator: &zettelv1.DrainReasonOperator{Note: "swapping the disk"},
 			}},
 			want: dlog.Context{"reason": "operator", "note": "swapping the disk"},
 		},
@@ -148,5 +148,5 @@ func TestReasonFieldsPanicsOnAnArmlessReason(t *testing.T) {
 		}
 	}()
 	// Act
-	reasonFields(&agentreplv1.DrainReason{})
+	reasonFields(&zettelv1.DrainReason{})
 }

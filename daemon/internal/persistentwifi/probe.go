@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"strings"
 
-	"agentrepl/logging/hostpower"
-	persistentwifiv1 "agentrepl/proto/persistentwifi/v1"
+	"zettel/logging/hostpower"
+	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 )
 
 // Runner runs one host tool and answers its combined output and exit code. An

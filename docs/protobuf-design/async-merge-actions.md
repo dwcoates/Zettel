@@ -1,6 +1,6 @@
 # Async merge actions
 
-An async merge (`agentrepl.v1.MergeWorkspaceAsync`) requested from a
+An async merge (`zettel.v1.MergeWorkspaceAsync`) requested from a
 repository's main checkout always failed at hand-off, because the merge
 workspace's create derived its landing from the requester's creation job,
 which a registered main checkout never has. The same create also copied the
@@ -10,10 +10,10 @@ lets the async request name its own merge actions.
 
 ## Landed changes
 
-### `agentrepl.v1.MergeWorkspaceAsync.merge_actions` (2026-10-14)
+### `zettel.v1.MergeWorkspaceAsync.merge_actions` (2026-10-14)
 
 - **What changed.** `MergeWorkspaceAsync` gains
-  `optional agentrepl.v1.CreateWorkspaceMergeActions merge_actions = 7`,
+  `optional zettel.v1.CreateWorkspaceMergeActions merge_actions = 7`,
   reusing the create's message rather than declaring a second spelling of the
   same two prompts.
 - **Why.** Owner ruling: a merge workspace never inherits its requester's
@@ -38,5 +38,5 @@ lets the async request name its own merge actions.
   - One-shot merges and a workspace's own merges are unchanged: they keep the
     actions configured at the workspace's creation.
   - The command-file ingress (`commandfile.Entry`) and the
-    `agent-repld merge-queue` verb gain the two prompts too, so the
-    `/agent-repl-merge-queue` skill can pass them.
+    `zettel merge-queue` verb gain the two prompts too, so the
+    `/zettel-merge-queue` skill can pass them.

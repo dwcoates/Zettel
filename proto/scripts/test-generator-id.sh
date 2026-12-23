@@ -12,13 +12,13 @@
 # EVERY ROW RUNS. Failures are collected and reported together.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -uo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$THIS_DIR/generator-id.sh"
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/agent-repl-generator-id-test.XXXXXX")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-generator-id-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 failures=0

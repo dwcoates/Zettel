@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/merge"
-	"agent-repld/internal/metricsquery"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/semver"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/metricsquery"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/semver"
+	"zettel/daemon/internal/wsm"
 )
 
 var now = time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
@@ -556,7 +556,7 @@ func TestReadTimingsReadsTheWindowsFigures(t *testing.T) {
 	// Arrange
 	reader := &fakeReader{answer: func(q string) ([]metricsquery.Sample, error) {
 		switch {
-		case strings.Contains(q, "agentrepl_merge_queue_changes_total"):
+		case strings.Contains(q, "zettel_merge_queue_changes_total"):
 			return []metricsquery.Sample{
 				{Labels: map[string]string{"change": "failed", "cause": "failed"}, Value: 2.0000001},
 				{Labels: map[string]string{"change": "failed", "cause": "pick_failed"}, Value: 0},

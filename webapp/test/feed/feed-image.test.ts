@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { OpenFeedImageResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_feed_image_pb";
-import { CloseFeedImageResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_close_feed_image_pb";
+import { OpenFeedImageResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_image_pb";
+import { CloseFeedImageResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_close_feed_image_pb";
 import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
 import { FeedImageBlockSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { closeFeedImage, installImageOpen, openDrawnImage } from "../../src/feed/feed-image.js";

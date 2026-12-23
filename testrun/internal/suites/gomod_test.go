@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/testrun/internal/gobuild"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/gobuild"
+	"zettel/testrun/roster"
 )
 
 func TestPkgOfMakesThePackageAsItsBuildDoes(t *testing.T) {

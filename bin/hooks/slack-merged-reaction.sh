@@ -6,8 +6,8 @@
 # THE MESSAGES ARE FOUND THROUGH THE WORKSPACE'S STORED LINKS ALONE. The finish
 # stage's default stores each Slack post saying a pull request was created as
 # an owned link announcing that pull request
-# (agentrepl.v1.WorkspaceLinkOwned.announces); this reads the links back with
-# `agent-repld workspace status` and never searches the thread.
+# (zettel.v1.WorkspaceLinkOwned.announces); this reads the links back with
+# `zettel workspace status` and never searches the thread.
 #
 # A PULL REQUEST GITHUB DOES NOT REPORT MERGED is left unreacted, with a line
 # saying so: a repository whose deploy does not wait for the merge reaches
@@ -15,7 +15,7 @@
 # failure, so the hook bears running again.
 #
 #   slack-merged-reaction.sh    run by the daemon as a script hook, with
-#                               AGENT_REPL_CALLING_WORKSPACE set
+#                               ZETTEL_CALLING_WORKSPACE set
 #
 # Exit status: 0 every merged announcement carries the reaction (or there was
 # none); 1 a read or a reaction failed.
@@ -29,14 +29,14 @@ die() {
   exit 1
 }
 
-workspace="${AGENT_REPL_CALLING_WORKSPACE:-}"
-[ -n "$workspace" ] || die "AGENT_REPL_CALLING_WORKSPACE is unset; the daemon runs this as a workspace's hook"
+workspace="${ZETTEL_CALLING_WORKSPACE:-}"
+[ -n "$workspace" ] || die "ZETTEL_CALLING_WORKSPACE is unset; the daemon runs this as a workspace's hook"
 
-status="$(agent-repld workspace status "$workspace")" || die "could not read the links of $workspace"
+status="$(zettel workspace status "$workspace")" || die "could not read the links of $workspace"
 # Every owned link announcing another, as "<permalink><TAB><announced url>".
 announcements="$(jq -r '.. | objects | select(.ownership?.owned?.announces?.url? != null)
   | [.url, .ownership.owned.announces.url] | @tsv' <<<"$status")" ||
-  die "the status of $workspace is not the JSON agent-repld answers"
+  die "the status of $workspace is not the JSON zettel answers"
 
 if [ -z "$announcements" ]; then
   say "no stored Slack message of $workspace announces a pull request; nothing to react on"

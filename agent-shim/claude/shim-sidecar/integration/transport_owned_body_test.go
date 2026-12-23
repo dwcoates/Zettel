@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"agentrepl/shim-claude-sidecar/internal/testclose"
+	"zettel/shim-claude-sidecar/internal/testclose"
 )
 
 // transport_owned_body_test.go — the guard that keeps a declared-length request

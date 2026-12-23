@@ -10,12 +10,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	loginv1 "agentrepl/proto/login/v1"
+	loginv1 "zettel/proto/login/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/heldlistenertest"
-	"agent-repld/internal/loginpty"
-	"agent-repld/internal/tempdirs/tempdirstest"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/heldlistenertest"
+	"zettel/daemon/internal/loginpty"
+	"zettel/daemon/internal/tempdirs/tempdirstest"
 )
 
 // awaitBound is a FAILURE bound on every wait below, never a synchronization

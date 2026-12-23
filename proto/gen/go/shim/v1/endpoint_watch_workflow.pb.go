@@ -9,12 +9,12 @@
 package shimv1
 
 import (
-	v1 "agentrepl/proto/conversation/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
 )
 
 const (
@@ -185,7 +185,7 @@ const file_shim_v1_endpoint_watch_workflow_proto_rawDesc = "" +
 	"\x06update\x18\x01 \x01(\v2$.conversation.v1.AgentWorkflowUpdateH\x00R\x06update\x12A\n" +
 	"\asuccess\x18\x02 \x01(\v2%.conversation.v1.AgentWorkflowSuccessH\x00R\asuccess\x12A\n" +
 	"\afailure\x18\x03 \x01(\v2%.conversation.v1.AgentWorkflowFailureH\x00R\afailureB\b\n" +
-	"\x06resultB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"\x06resultB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_watch_workflow_proto_rawDescOnce sync.Once

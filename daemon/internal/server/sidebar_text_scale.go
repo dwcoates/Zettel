@@ -5,8 +5,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // THE SIDEBAR TEXT ZOOM lives here, owned exactly as the feed's is
@@ -32,8 +32,8 @@ const (
 // finite positive number is a Connect InvalidArgument.
 func (s *server) SetSidebarTextScale(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetSidebarTextScaleRequest],
-) (*connect.Response[agentreplv1.SetSidebarTextScaleResponse], error) {
+	req *connect.Request[zettelv1.SetSidebarTextScaleRequest],
+) (*connect.Response[zettelv1.SetSidebarTextScaleResponse], error) {
 	const rpc = "SetSidebarTextScale"
 	if err := validateSetSidebarTextScaleRequest(req.Msg); err != nil {
 		return nil, err
@@ -43,7 +43,7 @@ func (s *server) SetSidebarTextScale(
 	if err != nil {
 		return nil, fail(s.log, rpc, err)
 	}
-	return connect.NewResponse(&agentreplv1.SetSidebarTextScaleResponse{Scale: scale}), nil
+	return connect.NewResponse(&zettelv1.SetSidebarTextScaleResponse{Scale: scale}), nil
 }
 
 // sidebarTextScaleSurface is the sidebar's zoom: its range, its persistence
@@ -83,8 +83,8 @@ func (s *server) SeedSidebarTextScale(scale float64) {
 // WatchPage.
 func (s *server) WatchSidebarTextScale(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchSidebarTextScaleRequest],
-	out *connect.ServerStream[agentreplv1.WatchSidebarTextScaleResponse],
+	req *connect.Request[zettelv1.WatchSidebarTextScaleRequest],
+	out *connect.ServerStream[zettelv1.WatchSidebarTextScaleResponse],
 ) error {
 	return serveThenEnd(s, "WatchSidebarTextScale", out, sidebarTextScaleEnding(), func() error { return s.watchSidebarTextScale(ctx, req.Msg, out) })
 }
@@ -93,17 +93,17 @@ func (s *server) WatchSidebarTextScale(
 // the scale in force (the topic replays its latest value), then every change.
 func (s *server) watchSidebarTextScale(
 	ctx context.Context,
-	_ *agentreplv1.WatchSidebarTextScaleRequest,
-	out streamSink[agentreplv1.WatchSidebarTextScaleResponse],
+	_ *zettelv1.WatchSidebarTextScaleRequest,
+	out streamSink[zettelv1.WatchSidebarTextScaleResponse],
 ) error {
 	return serveTopic(s, ctx, "WatchSidebarTextScale", s.log, &s.sidebarText.topic, out,
-		func(scale *frontendv1.SidebarTextScale) *agentreplv1.WatchSidebarTextScaleResponse {
-			return &agentreplv1.WatchSidebarTextScaleResponse{Frame: &agentreplv1.WatchSidebarTextScaleResponse_Scale{Scale: scale}}
+		func(scale *frontendv1.SidebarTextScale) *zettelv1.WatchSidebarTextScaleResponse {
+			return &zettelv1.WatchSidebarTextScaleResponse{Frame: &zettelv1.WatchSidebarTextScaleResponse_Scale{Scale: scale}}
 		})
 }
 
 // sidebarTextScaleEnding is the last frame of a sidebar's zoom subscription in
 // a planned exit.
-func sidebarTextScaleEnding() *agentreplv1.WatchSidebarTextScaleResponse {
-	return &agentreplv1.WatchSidebarTextScaleResponse{Frame: &agentreplv1.WatchSidebarTextScaleResponse_Ending{Ending: &agentreplv1.DaemonStreamEnding{}}}
+func sidebarTextScaleEnding() *zettelv1.WatchSidebarTextScaleResponse {
+	return &zettelv1.WatchSidebarTextScaleResponse{Frame: &zettelv1.WatchSidebarTextScaleResponse_Ending{Ending: &zettelv1.DaemonStreamEnding{}}}
 }

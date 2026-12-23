@@ -24,18 +24,18 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/shimsocket"
-	"agent-repld/internal/startingshim"
-	"agent-repld/internal/stateroot"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimsocket"
+	"zettel/daemon/internal/startingshim"
+	"zettel/daemon/internal/stateroot"
+	"zettel/daemon/internal/wsm"
 )
 
 // DefaultAdoptBound is how long a surviving shim's adoption may take before
@@ -43,7 +43,7 @@ import (
 // bound is paid once for a whole boot rather than once per workspace.
 //
 // IT IS WHY THE DAEMON SERVES AT ALL. The listener is bound and daemon.addr is
-// published BEFORE this reconciliation runs (cmd/agent-repld/run.go steps 5
+// published BEFORE this reconciliation runs (cmd/zettel/run.go steps 5
 // and 6) and `http.Server.Serve` is not reached until after it, so every
 // instant this step spends is an instant the kernel is queueing client
 // connections onto a socket nobody is accepting. An unbounded adoption is
@@ -234,10 +234,10 @@ type Deps struct {
 	// repositories are retired, so only a repository still on disk is asked
 	// for one. Required.
 	EnsureMainWorktrees func(ctx context.Context) error
-	// EnsureHomeRepository registers agent-repl's own repository, with its
+	// EnsureHomeRepository registers Zettel's own repository, with its
 	// main worktree open, when the registry does not hold it
 	// (workspace.Verbs.EnsureHomeRepository bound to the daemon's checkout):
-	// agent-repl is always a known project, so a first start with nothing
+	// Zettel is always a known project, so a first start with nothing
 	// registered opens on it. It runs after the gone repositories are retired
 	// and before EnsureMainWorktrees. Required.
 	EnsureHomeRepository func(ctx context.Context) error
@@ -320,7 +320,7 @@ type Deps struct {
 	// is built and installed from its requirements entry first. It runs BESIDE the
 	// bring-up's starts like the sidecar's half: no shim writes into one, so
 	// no bring-up waits on it. The persistent-wifi standing watch does
-	// (cmd/agent-repld's standalones gate): this step installs the socket
+	// (cmd/zettel's standalones gate): this step installs the socket
 	// holder that watch dials.
 	EnsureStandalones func(context.Context) error
 	// Unserved states, on a workspace's views, that this daemon serves no

@@ -12,7 +12,7 @@ import (
 // with EnvToolsDir, so a daemon running against fake host tools never hears
 // the real machine's power source (ConfigFromEnv refuses the one without the
 // other).
-const EnvPowerSource = "AGENT_REPL_PERSISTENT_WIFI_POWER_SOURCE"
+const EnvPowerSource = "ZETTEL_PERSISTENT_WIFI_POWER_SOURCE"
 
 // PowerSource is what the operating system says the machine draws its power
 // from.

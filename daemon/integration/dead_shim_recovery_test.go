@@ -6,11 +6,11 @@ import (
 	"syscall"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 
 	"connectrpc.com/connect"
 )
@@ -68,7 +68,7 @@ func footerSettled(v *frontendv1.FooterView) bool {
 
 // footerDisconnected is a strip drawing a lost link.
 func footerDisconnected(v *frontendv1.FooterView) bool {
-	return v.GetStrip().GetStatus().GetAgentReplFault() != nil
+	return v.GetStrip().GetStatus().GetZettelFault() != nil
 }
 
 // rosterLost is the workspace's roster row in a link-loss arm.
@@ -91,7 +91,7 @@ func rosterServing(f *fixture) func(*frontendv1.RosterPush) bool {
 // fault the death opened was closed by the healthy attach that followed it.
 func expectSessionHealthy(t *testing.T, d *harness.Daemon, f *fixture) {
 	t.Helper()
-	resp, err := d.Client().SessionHealth(d.Ctx(), connect.NewRequest(&agentreplv1.SessionHealthRequest{Workspace: f.ws}))
+	resp, err := d.Client().SessionHealth(d.Ctx(), connect.NewRequest(&zettelv1.SessionHealthRequest{Workspace: f.ws}))
 	if err != nil {
 		t.Fatalf("SessionHealth = error %v, want a success", err)
 	}

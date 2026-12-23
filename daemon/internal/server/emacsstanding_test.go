@@ -3,13 +3,13 @@ package server
 import (
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
-func wrapWifi(v *agentreplv1.PersistentWifiState) *agentreplv1.WatchDaemonResponse {
-	return &agentreplv1.WatchDaemonResponse{Push: &agentreplv1.WatchDaemonResponse_PersistentWifi{PersistentWifi: v}}
+func wrapWifi(v *zettelv1.PersistentWifiState) *zettelv1.WatchDaemonResponse {
+	return &zettelv1.WatchDaemonResponse{Push: &zettelv1.WatchDaemonResponse_PersistentWifi{PersistentWifi: v}}
 }
 
 func TestStandingPushWrapsAValue(t *testing.T) {
@@ -30,7 +30,7 @@ func TestStandingPushEndsOnAClosedSubscription(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act.
-	push, ended := standingPush[*agentreplv1.PersistentWifiState](log, nil, false, "standing", wrapWifi)
+	push, ended := standingPush[*zettelv1.PersistentWifiState](log, nil, false, "standing", wrapWifi)
 
 	// Assert.
 	if !ended || push != nil {
@@ -43,7 +43,7 @@ func TestStandingPushRecordsAnEmptyValueAndSendsNothing(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act.
-	push, ended := standingPush[*agentreplv1.PersistentWifiState](log, nil, true, "persistent-wifi standing", wrapWifi)
+	push, ended := standingPush[*zettelv1.PersistentWifiState](log, nil, true, "persistent-wifi standing", wrapWifi)
 
 	// Assert.
 	if ended || push != nil {

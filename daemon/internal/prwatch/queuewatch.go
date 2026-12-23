@@ -1,25 +1,25 @@
 package prwatch
 
 import (
-	"agent-repld/internal/standdown"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
+	"zettel/daemon/internal/standdown"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ghclient"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/watcherhost"
-	"agent-repld/internal/watcherstore"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ghclient"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/watcherhost"
+	"zettel/daemon/internal/watcherstore"
 )
 
 // The whole-queue follow: a workspace told each time a repository branch's
-// GitHub merge queue moves (agentrepl/v1/github_merge_queue.proto). It reads
+// GitHub merge queue moves (zettel/v1/github_merge_queue.proto). It reads
 // the queue's entries in order, compares them with what each subscriber was
 // last told, and reads each entry that left once more, to tell whether it
 // merged or was removed.

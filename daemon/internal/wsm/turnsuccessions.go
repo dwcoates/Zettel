@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
 // This file is the durable record of a PROMPT MOVING FROM ONE TURN TO ANOTHER.

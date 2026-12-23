@@ -5,22 +5,22 @@ import (
 	"errors"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // receiveWebIdentity reads the web stream up to its next `session_identity`
 // push.
 func receiveWebIdentity(
 	t *testing.T,
-	stream *connect.ServerStreamForClient[agentreplv1.WatchWebWorkspaceResponse],
-) *agentreplv1.WebWorkspaceSessionIdentity {
+	stream *connect.ServerStreamForClient[zettelv1.WatchWebWorkspaceResponse],
+) *zettelv1.WebWorkspaceSessionIdentity {
 	t.Helper()
-	return receivePush(t, stream, "an identity", (*agentreplv1.WatchWebWorkspaceResponse).GetSessionIdentity)
+	return receivePush(t, stream, "an identity", (*zettelv1.WatchWebWorkspaceResponse).GetSessionIdentity)
 }
 
 // openWebStream opens the workspace's web link stream.
@@ -28,10 +28,10 @@ func openWebStream(
 	t *testing.T,
 	h *harness,
 	ctx context.Context,
-) *connect.ServerStreamForClient[agentreplv1.WatchWebWorkspaceResponse] {
+) *connect.ServerStreamForClient[zettelv1.WatchWebWorkspaceResponse] {
 	t.Helper()
 	stream, err := h.Client.WatchWebWorkspace(ctx,
-		connect.NewRequest(&agentreplv1.WatchWebWorkspaceRequest{Workspace: ref(), WebappBuild: "webapp-test"}))
+		connect.NewRequest(&zettelv1.WatchWebWorkspaceRequest{Workspace: ref(), WebappBuild: "webapp-test"}))
 	if err != nil {
 		t.Fatalf("open the web stream: %v", err)
 	}
@@ -55,9 +55,9 @@ func TestTheWebStreamOpensWithTheOperatedSessionsIdentity(t *testing.T) {
 	identity := receiveWebIdentity(t, openWebStream(t, h, ctx))
 
 	// Assert.
-	if identity.GetAgentReplSessionId() != "sess-live" {
-		t.Fatalf("agent_repl_session_id = %q, want the operating fleet's",
-			identity.GetAgentReplSessionId())
+	if identity.GetZettelSessionId() != "sess-live" {
+		t.Fatalf("zettel_session_id = %q, want the operating fleet's",
+			identity.GetZettelSessionId())
 	}
 }
 
@@ -99,9 +99,9 @@ func TestTheWebIdentityFallsBackToTheDurableRecord(t *testing.T) {
 	identity := receiveWebIdentity(t, openWebStream(t, h, ctx))
 
 	// Assert.
-	if identity.GetAgentReplSessionId() != "sess-row" {
-		t.Fatalf("agent_repl_session_id = %q, want the durable record's",
-			identity.GetAgentReplSessionId())
+	if identity.GetZettelSessionId() != "sess-row" {
+		t.Fatalf("zettel_session_id = %q, want the durable record's",
+			identity.GetZettelSessionId())
 	}
 }
 
@@ -119,8 +119,8 @@ func TestTheWebIdentityIsEmptyBeforeAnySessionExists(t *testing.T) {
 	identity := receiveWebIdentity(t, openWebStream(t, h, ctx))
 
 	// Assert.
-	if identity.GetAgentReplSessionId() != "" {
-		t.Fatalf("agent_repl_session_id = %q, want empty", identity.GetAgentReplSessionId())
+	if identity.GetZettelSessionId() != "" {
+		t.Fatalf("zettel_session_id = %q, want empty", identity.GetZettelSessionId())
 	}
 }
 
@@ -137,8 +137,8 @@ func TestTheWebIdentityIsRepublishedWhenTheSessionRotates(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stream := openWebStream(t, h, ctx)
-	if got := receiveWebIdentity(t, stream).GetAgentReplSessionId(); got != "sess-1" {
-		t.Fatalf("opening agent_repl_session_id = %q, want sess-1", got)
+	if got := receiveWebIdentity(t, stream).GetZettelSessionId(); got != "sess-1" {
+		t.Fatalf("opening zettel_session_id = %q, want sess-1", got)
 	}
 
 	// Act.
@@ -146,8 +146,8 @@ func TestTheWebIdentityIsRepublishedWhenTheSessionRotates(t *testing.T) {
 	h.Server.Relay().PublishHostWorkspace(testWorkspaceID)
 
 	// Assert.
-	if got := receiveWebIdentity(t, stream).GetAgentReplSessionId(); got != "sess-2" {
-		t.Fatalf("republished agent_repl_session_id = %q, want sess-2", got)
+	if got := receiveWebIdentity(t, stream).GetZettelSessionId(); got != "sess-2" {
+		t.Fatalf("republished zettel_session_id = %q, want sess-2", got)
 	}
 }
 

@@ -6,12 +6,12 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // standingsDDL is the layout-64 addition: awaiting_correspondence, the
 // workspace a workspace awaits correspondence from
-// (agentrepl.v1.SetWorkspaceCorrespondence), NULL while it awaits none.
+// (zettel.v1.SetWorkspaceCorrespondence), NULL while it awaits none.
 // Every close clears it (SetClosed), and forgetting the awaited workspace
 // does too (SET NULL): a mark naming nobody waits on nothing.
 const standingsDDL = `
@@ -32,7 +32,7 @@ func (s *store) SetAwaiting(ctx context.Context, id WorkspaceID, awaited *Worksp
 }
 
 // SetOneShot marks the workspace's creation a one-shot, or unmarks it
-// (agentrepl.v1.SetWorkspaceOneShot): the fact every surface draws a one-shot
+// (zettel.v1.SetWorkspaceOneShot): the fact every surface draws a one-shot
 // from (Workspace.OneShot). A workspace with no creation job -- one that was
 // registered rather than created -- has nothing to mark, ErrNotFound. A mark
 // on a repository's main workspace is refused, ErrMainWorkspaceOneShot.

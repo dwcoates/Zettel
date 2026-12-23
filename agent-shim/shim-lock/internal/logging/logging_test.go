@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/logging/logsite"
+	sharedlogging "zettel/logging"
+	"zettel/logging/logsite"
 )
 
 type failingWriter struct{}
@@ -48,7 +48,7 @@ func TestLogWritesTheCanonicalRecordShape(t *testing.T) {
 		"component": Component,
 		"operation": "shim-lock.hold",
 		"message":   "holding the lock until stdin closes",
-		"site":      logsite.Key(Runtime, "agentrepl/shim-lock/internal/logging.TestLogWritesTheCanonicalRecordShape", "holding the lock until stdin closes"),
+		"site":      logsite.Key(Runtime, "zettel/shim-lock/internal/logging.TestLogWritesTheCanonicalRecordShape", "holding the lock until stdin closes"),
 		"template":  "holding the lock until stdin closes",
 		"context":   map[string]any{"lock_path": "/run/a.lock"},
 	}
@@ -170,7 +170,7 @@ func TestAnUnmarshallableContextStillEmitsTheBranchItWasReporting(t *testing.T) 
 }
 
 func TestEveryRecordRendersItsTemplateFromItsNamedValues(t *testing.T) {
-	const function = "agentrepl/shim-lock/internal/logging.TestEveryRecordRendersItsTemplateFromItsNamedValues"
+	const function = "zettel/shim-lock/internal/logging.TestEveryRecordRendersItsTemplateFromItsNamedValues"
 	tests := []struct {
 		name        string
 		log         func(l *Logger)

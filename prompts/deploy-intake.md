@@ -14,24 +14,24 @@ What you have:
 - A digest of every warning and error since the last check, one line and one sample record per logging site: `{{digest}}`
 - The same, sampled live: `bin/logs.sh --all --level warn --since {{window_started}} --tally --sample 1`
   - Add `--runtime A,B` to narrow it, and drop `--tally --sample 1` only to read one site's records in full.
-- Errors Emacs drew only on screen: `agent-repld editor eval '(mapcar (lambda (name) (and (get-buffer name) (with-current-buffer name (buffer-substring-no-properties (max (point-min) (- (point-max) 2000)) (point-max))))) (list "*Compile-Log*" "*Warnings*" "*Backtrace*"))'`
-- Metrics: the `/agent-repl-metrics` skill
-- Health: `~/.claude/skills/agent-repl-runtime/run.sh --doctor`
+- Errors Emacs drew only on screen: `zettel editor eval '(mapcar (lambda (name) (and (get-buffer name) (with-current-buffer name (buffer-substring-no-properties (max (point-min) (- (point-max) 2000)) (point-max))))) (list "*Compile-Log*" "*Warnings*" "*Backtrace*"))'`
+- Metrics: the `/zettel-metrics` skill
+- Health: `~/.claude/skills/zettel-runtime/run.sh --doctor`
 - The last test gate before the deploy: {{gate_log}}
 - What your earlier fixes changed: `docs/REMEDIATION-CHANGELOG.md`
 - Your own notes on records that need judgement: `docs/LEAD-NOTES.md`
   - It is yours to write: add a note when you learn something about a record that the `ignore` verb cannot express, and land it with your next fix.
 
-Decide the deploy with one `agent-repld merge-queue check` verb:
+Decide the deploy with one `zettel merge-queue check` verb:
 - `approve -summary "<one sentence>"`
   - Releases the queue, and ends this check.
   - Call it when the deploy broke nothing and no race is open, or when everything you found is transient or ignorable.
 - `dispatch -summary "<one sentence>"`, with the problems as JSON on standard input
   - Records the problems as yours and keeps the queue held while you fix them.
-  - Call it when you can fix what the deploy broke yourself, before you start the fix. Then fix it and run `agent-repld workspace finished here`.
+  - Call it when you can fix what the deploy broke yourself, before you start the fix. Then fix it and run `zettel workspace finished here`.
 - `ignore -operation <operation> [-message <text>] -why "<one sentence>"`
   - Records a kind of record every later check leaves out: every record of the operation, or only those whose message holds the text. It decides no deploy.
-  - Call it when a record is a fault outside agent-repl that passes on its own, or a one-off the user's own action causes, whatever the circumstances. `unignore` withdraws one.
+  - Call it when a record is a fault outside Zettel that passes on its own, or a one-off the user's own action causes, whatever the circumstances. `unignore` withdraws one.
 - `escalate -problems -summary "<one or two sentences>"`, with the problems as JSON on standard input
   - Notifies the user. The queue stays held until they rule.
   - Call it when the fix turns on a decision that is the user's, or when you cannot fix the problem from the evidence.

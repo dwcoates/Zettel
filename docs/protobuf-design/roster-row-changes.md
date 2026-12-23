@@ -1,6 +1,6 @@
 # Roster row changes
 
-`agentrepl.v1.WatchWorkspaceRoster` sent the whole `frontend.v1.WorkspaceRoster`
+`zettel.v1.WatchWorkspaceRoster` sent the whole `frontend.v1.WorkspaceRoster`
 tree, about 600 rows and 166 KB, for every one-field change: one row's
 `contextHeat.windowFill` moving, one row's status arm, one section's
 `divergence.behind`. Measured 2026-11-25 to 2026-11-27 (3074
@@ -90,8 +90,8 @@ Why a gap is unrepresentable or always recovered:
   answers `(joined, error)` and joins rows to the tree. `Split`, `Join` and
   `Rows` are the one walk of a tree's rows.
 - Emacs holds the joined tree, a node index (`:nodes` in
-  `agent-repl-roster--streams`) and an entry index
-  (`agent-repl-roster--entries-by-id`). A row-only change patches the node and
+  `zettel-workspace-roster--streams`) and an entry index
+  (`zettel-workspace-roster--entries-by-id`). A row-only change patches the node and
   entry in place and runs the status, finish and viewed edges for those entries
   alone, skipping the walk and the tab reconcile, **provided the row's tab facts
   are unchanged** (`closed`, name, visibility, availability, ref, visible-p).
@@ -110,7 +110,7 @@ Why a gap is unrepresentable or always recovered:
 `endpoint_watch_workspace_roster.proto`, `sidebar.proto` (`RosterPush`,
 `WorkspaceRoster`, the file header), `service.proto`'s `WatchWorkspaceRoster`
 comment, `sidebar-roster-streams.md` (reversal recorded, old text kept),
-`skills/agent-repl-profile/SKILL.md`, `webapp/src/sidebar/sidebar.ts`,
+`skills/zettel-profile/SKILL.md`, `webapp/src/sidebar/sidebar.ts`,
 `roster-streams.ts`, `lisp/roster.el`, `lisp/wire-roster.el`,
 `daemon/internal/server/streams.go`.
 
@@ -118,4 +118,4 @@ comment, `sidebar-roster-streams.md` (reversal recorded, old text kept),
 
 Before and after: the share of `elisp.alloc.minute` for
 `process-filter:WatchWorkspaceRoster`; its `elisp.stall.culprit` count and
-seconds per hour; `agentrepl_editor_allocated_bytes_total` per minute.
+seconds per hour; `zettel_editor_allocated_bytes_total` per minute.

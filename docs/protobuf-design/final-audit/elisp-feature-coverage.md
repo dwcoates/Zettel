@@ -35,7 +35,7 @@ this file was consulted.
   **no** lifecycle or turn axis: `session{none|existing}` →
   `standing{live|terminal}` → `generation`, `shim_attached`, `vendor_info`,
   `backfill`, `composer`, `faults`, plus `naming`
-  (`proto/src/agentrepl/v1/endpoint_watch_host_workspace.proto:69-82`,
+  (`proto/src/zettel/v1/endpoint_watch_host_workspace.proto:69-82`,
   `:100-138`). `composer=open` is equally true while a turn runs and while the
   agent is idle. The roster *does* carry the dot
   (`proto/src/frontend/v1/sidebar.proto:184` region), but the plan explicitly
@@ -67,7 +67,7 @@ this file was consulted.
   nothing), so the non-current-workspace echo is an unlisted fourth.
 - **Confidence.** High.
 
-### 3. `agent-repl-rename-workspace` — a 577-line feature with no successor verb and no removal ruling
+### 3. `zettel-workspace-rename-workspace` — a 577-line feature with no successor verb and no removal ruling
 
 - **Feature.** `SPC TAB r` renames a workspace: validates against collisions
   and in-flight cherry-pick/merge/rebase, renames the git branch, moves the
@@ -180,9 +180,9 @@ this file was consulted.
   fact on any stream Emacs holds, and the plan never rules the ladder removed.
 - **Confidence.** High.
 
-### 9. Codex as a second backend, and `agent-repl-select-backend`
+### 9. Codex as a second backend, and `zettel-select-backend`
 
-- **Feature.** A whole second vendor: `agent-repl-select-backend` picks the
+- **Feature.** A whole second vendor: `zettel-select-backend` picks the
   backend per workspace (or session-default under `C-u`), refuses to switch
   mid-turn, persists across restart, and resumes the prior backend's earlier
   conversation on switch-back; codex carries its own model, `CODEX_HOME`,
@@ -218,7 +218,7 @@ this file was consulted.
 
 ### 11. The scheduled-restart **reason**, and the drain lease
 
-- **Feature.** `agent-repl-frontend-daemon-restart-scheduled` reads a
+- **Feature.** `zettel-frontend-daemon-restart-scheduled` reads a
   **mandatory reason** (blank is refused loudly) that other clients see in
   their drain banner, takes a drain lease, and bounces once every workspace
   is quiet; a companion command cancels the schedule and releases the lease,
@@ -248,7 +248,7 @@ this file was consulted.
 - **Why unaccounted.** The roster states "Order is the resolver's; clients do
   not re-sort" twice (`sidebar.proto:96`, and the repository view's twin), and
   the plan gives Emacs exactly two roster inputs (Register, Select). The plan
-  kills `agent-repl-doom-multi-repo-mode` but is silent on `hide-project-dirs`,
+  kills `zettel-doom-multi-repo-mode` but is silent on `hide-project-dirs`,
   on priority-driven ordering, and on the fold→tab-bar coupling. The
   hide-by-killing implementation is additionally hazardous under the new
   vocabulary, where KILL is forced session death.
@@ -404,7 +404,7 @@ this file was consulted.
   accounted — see the accounted list.)
 - **Confidence.** Medium-high.
 
-### 22. The `agent-repl-restart-session` compound: shim restart **plus** webapp rebuild/redeploy
+### 22. The `zettel-restart-session` compound: shim restart **plus** webapp rebuild/redeploy
 
 - **Feature.** `SPC o C-c` hard-restarts the shim keeping the same
   conversation, non-blocking, while rebuilding and redeploying the webapp in
@@ -426,7 +426,7 @@ this file was consulted.
 - **Feature.** Webviews are pre-created ahead of use and staggered so the frame
   does not stall; stale webviews are automatically swept back onto the deployed
   bundle on daemon link-up and on deploy, debounced so reconnect storms do not
-  thrash pages; `agent-repl-frontend-rescue-webview` brings a webview that
+  thrash pages; `zettel-workspace-frontend-rescue-webview` brings a webview that
   navigated away back home and reports where it went.
 - **Evidence.** `lisp/webview-recovery.el:102`, `:150`, `:330`, `:407`, `:87`;
   `lisp/frontend.el:1381`, `:1399`.
@@ -478,7 +478,7 @@ explicit rather than assumed.
 - External-browser pinning of `browse-url` to a named Chrome profile —
   `lisp/external-browser.el:103`, `:156` (the daemon has its own Go twin, so
   only the Emacs half is uncovered).
-- Interaction record/replay, including `AGENT_REPL_RECORD_INTERACTIONS=1` —
+- Interaction record/replay, including `ZETTEL_RECORD_INTERACTIONS=1` —
   `lisp/interaction-record.el:98`, `:212`, `:281`, `:404`, `:466`.
 - Autosave sweep of every modified buffer every 5 minutes —
   `lisp/autosave.el:62`, `:110`.
@@ -503,9 +503,9 @@ explicit rather than assumed.
 - Input-history persistence per project root, fuzzy history search, the ⏎
   glyph for multi-line entries — `lisp/history.el:195`, `:577`, `:560`.
 - Output-feed navigation commands (six, wrapping) — `lisp/output-nav.el:129`.
-- `agent-repl-copy-reference`, `agent-repl-copy-workspace-name`,
-  `agent-repl-revert-and-eval-buffer`, `agent-repl-reload-config`,
-  `agent-repl-print-git-branch` — `lisp/commands.el:992`, `:1006`,
+- `zettel-workspace-copy-reference`, `zettel-workspace-copy-workspace-name`,
+  `zettel-workspace-revert-and-eval-buffer`, `zettel-workspace-reload-config`,
+  `zettel-workspace-print-git-branch` — `lisp/commands.el:992`, `:1006`,
   `lisp/keybindings.el:361`, `:389`, `lisp/core.el:2348`.
 - **Confidence.** High that each is unmentioned; low significance, since none
   crosses the wire.
@@ -518,10 +518,10 @@ Features verified as covered — explicitly or implicitly — and therefore NOT 
 
 **Explicitly ruled removed / dead by the plan**
 - The `:hibernated` render state, teal color, tab palette row and face, the 💤
-  glyph, hibernated decoders, `agent-repl-hibernate-workspace` (`SPC o z`,
+  glyph, hibernated decoders, `zettel-workspace-hibernate-workspace` (`SPC o z`,
   `lisp/frontend.el:1579`) and its rpc plumbing — named dead code; the
   *Hibernation does not exist on the wire* section is exhaustive on this.
-- `agent-repl--context-cost-keep-alive-origin` / `--keep-alive-p` and the
+- `zettel-workspace--context-cost-keep-alive-origin` / `--keep-alive-p` and the
   keep-alive alarm's re-derivation — named dead code (`lisp/context-cost.el:216`).
 - The UDS frame/command envelope tables (`lisp/frontend-uds.el`) — named dead
   code; the transport re-points at Connect rpcs.
@@ -533,7 +533,7 @@ Features verified as covered — explicitly or implicitly — and therefore NOT 
 - Merged-tab hiding/greying and sidebar greying of merged workspaces
   (`lisp/merge-handlers.el:372`, `lisp/workspace.el:914`, `lisp/sidebar.el:452`)
   — REMOVED by ruling; the information is deliberately not given to Emacs.
-- `agent-repl-doom-multi-repo-mode` (`lisp/session.el:548`) — KILLED by ruling.
+- `zettel-doom-multi-repo-mode` (`lisp/session.el:548`) — KILLED by ruling.
 - Auto-decline of parked permission asks on prompt, and owed-redelivery
   cancellation — dropped by ruling.
 - `sidebar.el`'s status table and roster publishing (all of `lisp/sidebar.el`'s
@@ -543,10 +543,10 @@ Features verified as covered — explicitly or implicitly — and therefore NOT 
   merge's whole life is the webapp feed's merge bubble and the roster/footer.
 
 **Ported / subsumed by a named verb, stream, or proto comment**
-- Register a workspace by directory, including `agent-repl-add-project-workspace`
+- Register a workspace by directory, including `zettel-workspace-add-project-workspace`
   (`lisp/commands.el:3290`) → `RegisterWorkspace`, idempotent by dir.
 - Tab switch clearing the attention marker, and all 20 jump chords /
-  `SPC 1..0` / `s-1..9` / `M-1..9` / `agent-repl-switch-left|right`
+  `SPC 1..0` / `s-1..9` / `M-1..9` / `zettel-workspace-switch-left|right`
   (`lisp/commands.el:3443`, `:3490-3585`, `lisp/keybindings.el:734`) →
   `SelectWorkspace`, which the plan names as the clearing act.
 - Blink-on-notification and the OS banner with its click-raises-and-selects
@@ -560,7 +560,7 @@ Features verified as covered — explicitly or implicitly — and therefore NOT 
   detail beneath "post an OS desktop notification".
 - Close (tab gone, worktree kept) — `lisp/worktree.el:1792` → `CloseWorkspace`,
   including the quiet requirement and footer-surfaced refusal.
-- `agent-repl-kill-workspace` / `-kill-all-workspaces`
+- `zettel-workspace-kill-workspace` / `-kill-all-workspaces`
   (`lisp/commands.el:889`, `:916`) → `KillWorkspace`, under the doom→contract
   vocabulary rename the plan states.
 - `finish` / worktree+branch removal (`lisp/worktree.el:1812`) →
@@ -606,7 +606,7 @@ Features verified as covered — explicitly or implicitly — and therefore NOT 
 - Doctor output for standing faults (`doctor.el`, `lisp/daemon.el:294`) →
   `HostSessionLive.faults` ("for doctor output") plus
   `DaemonHealth`/`SessionHealth`, where UNHEALTHY IS AN ANSWER.
-- `agent-repl-session-health` (`lisp/frontend-client.el:755`) →
+- `zettel-workspace-session-health` (`lisp/frontend-client.el:755`) →
   `SessionHealth`.
 - Transcript selection and resume (`lisp/transcripts.el:171`, `:199`) → the
   `existing`/`terminal{rehydratable}` session model plus `backfill`; the plan

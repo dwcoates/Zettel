@@ -1,6 +1,6 @@
 # Flaky tests: where they come from, and what removes them (2026-11-02)
 
-Workspace `flaky-test-elimination`. Covers every agent-repl suite: Go unit,
+Workspace `flaky-test-elimination`. Covers every Zettel suite: Go unit,
 integration and e2e (the Emacs layer and Doom tier included), vitest, ERT and
 the shell harnesses.
 
@@ -17,7 +17,7 @@ the shell harnesses.
   synchronization (sleeps, sleep loops, polls ending only on a bound) and for
   waits that ignore their dependency's failure.
 - **Reproduction.** Suspects with no surviving artifacts were repeated alone
-  on the tip with `agent-repld test run -runs N`.
+  on the tip with `zettel test run -runs N`.
 
 ## What the gate history shows
 
@@ -77,7 +77,7 @@ and the wrong thing everywhere else:
 | `e2e/world_test.go` `awaitBuildReport`, `awaitCursors`; `e2e/doomworld_test.go` `AwaitCall` | the sidecar's, store's or fake daemon's exit |
 | `agent-shim/claude/shim-sidecar/integration` every `await*` | the sidecar's exit (`p.done` exists and is not selected) |
 | shim vitest `LogTail.record` | the shim's exit, an ERROR record |
-| `lisp/test-integration-helpers.el` `agent-repl-itest--wait-until` (about 293 callers) | the fake daemon's death, unless the caller's predicate checks it |
+| `lisp/test-integration-helpers.el` `zettel-workspace-itest--wait-until` (about 293 callers) | the fake daemon's death, unless the caller's predicate checks it |
 | `vi.waitFor` (54 sites) | anything but its bound |
 
 ## Time-based synchronization still in the suites
@@ -90,7 +90,7 @@ and the wrong thing everywhere else:
   `agent-shim/claude/shim/scripts/capture/capture.test.mjs:1037,1050,1063`.
 - Elisp (1 sleep, 2 unbounded polls): `lisp/test-daemon.el:2640,2651`,
   `lisp/test-test-helpers.el:539`.
-- Shell (3): `bin/test-profile-agent-repl.sh:134,180`, `bin/profile-agent-repl.sh:452`;
+- Shell (3): `bin/test-profile-zettel.sh:134,180`, `bin/profile-zettel.sh:452`;
   and two blind lock polls in `e2e/sandbox/bin/e2e-sandbox.sh:252,787`.
 - About 70 `await new Promise(r => setTimeout(r, 0))` flushes in the webapp
   tests: no wall clock, but each assumes one macrotask drains the work it
@@ -126,7 +126,7 @@ and the wrong thing everywhere else:
    existing `harness.Suite()`/`SharedWorld` pattern shares the e2e World, and a
    case owns only its own slice.
 
-The rules are in the `agent-repl-tests` skill, "Synchronization: events, never
+The rules are in the `zettel-tests` skill, "Synchronization: events, never
 time".
 
 ## What landed
@@ -136,7 +136,7 @@ time".
 | daemon integration, e2e worlds | the daemon's unasked exit; a WARN/ERROR its test did not declare; the world's store, sidecar or zettel exiting unasked | `daemon/integration/harness/fault.go`, `e2e/kit/stack/world.go` `latchExit` |
 | sidecar integration | the sidecar exiting unasked | `agent-shim/claude/shim-sidecar/integration/helpers_test.go` `waitLatched` |
 | shim vitest integration | the shim's exit (file sink) or its log pipe's end | `test/integration-support/log.ts` `endOfRecords` |
-| ERT integration | a fake daemon dying unasked | `lisp/test-integration-helpers.el` `agent-repl-itest--daemon-fault` |
+| ERT integration | a fake daemon dying unasked | `lisp/test-integration-helpers.el` `zettel-workspace-itest--daemon-fault` |
 
 - Every time-based wait in the list above became an event: the Go sleep loops
   (a kernel exit event, `changesignal.Signal`; master fixed the page and
@@ -155,7 +155,7 @@ time".
 
 - **The window panel finder logs with no scope**
   (`elisp.core.log-routing-error ... window-panel-buffer`), an ERROR every
-  Emacs session writes. Scoping it globally (`agent-repl--ws-log-scope`) made
+  Emacs session writes. Scoping it globally (`zettel-workspace--ws-log-scope`) made
   the removed `TestEmacsLayout` steps fail with "Cannot split side window";
   why was never diagnosed (the `org/todo.md` row).
 - **The WebKit suite's** `webapp/test/webkit/containment-page.ts:236` still

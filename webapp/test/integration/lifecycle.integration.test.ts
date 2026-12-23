@@ -15,9 +15,9 @@
 import { create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { WatchDaemonResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_daemon_pb";
-import { DrainReasonSchema } from "../../../proto/gen/ts/agentrepl/v1/drain_reason_pb";
-import { AdoptWebWorkspaceResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_adopt_web_workspace_pb";
+import { WatchDaemonResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
+import { DrainReasonSchema } from "../../../proto/gen/ts/zettel/v1/drain_reason_pb";
+import { AdoptWebWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_adopt_web_workspace_pb";
 
 import { bootColdOnce, startHarness, type Harness } from "./harness";
 import { REFUSAL_FACTS, ROOT_FEED, type RpcName } from "./fake-daemon";

@@ -65,7 +65,7 @@ final class Driver: NSObject, WKNavigationDelegate {
     window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 1100, height: 900),
                       styleMask: [.titled], backing: .buffered, defer: false)
     super.init()
-    window.title = "agent-repl page retention"
+    window.title = "Zettel page retention"
     window.contentView = web
     window.orderFrontRegardless()
   }
@@ -89,7 +89,7 @@ final class Driver: NSObject, WKNavigationDelegate {
       let s = String(data: data, encoding: .utf8)!
       return String(s.dropFirst().dropLast())
     }
-    return await eval("window.agentReplHost.\(method)(\(encoded.joined(separator: ",")))")
+    return await eval("window.zettelHost.\(method)(\(encoded.joined(separator: ",")))")
   }
 
   /// Wait until CHECK answers true, failing loudly after BOUND seconds.
@@ -168,7 +168,7 @@ final class Driver: NSObject, WKNavigationDelegate {
     web.load(URLRequest(url: url))
     let hostStarted = Date()
     await await_("the host starting", bound: plan.drawnBoundSeconds) {
-      await eval("typeof window.agentReplHost") == "object"
+      await eval("typeof window.zettelHost") == "object"
     }
     FileHandle.standardError.write(
       "WebRetention: the host started in \(String(format: "%.2f", Date().timeIntervalSince(hostStarted)))s\n".data(using: .utf8)!)

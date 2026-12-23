@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/clock/clocktest"
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/clock/clocktest"
+	"zettel/daemon/internal/dlog"
 
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
@@ -125,7 +125,7 @@ func newWorld() *fakeReader {
 	return &fakeReader{
 		ids: map[int]Identity{
 			testEmacs: {PID: testEmacs, PPID: 1, Name: "Emacs", Responsible: testEmacs, StartUnixMicros: 1},
-			testSelf:  {PID: testSelf, PPID: 1, Name: "agent-repld", Responsible: testEmacs, StartUnixMicros: 2},
+			testSelf:  {PID: testSelf, PPID: 1, Name: "zettel", Responsible: testEmacs, StartUnixMicros: 2},
 			30:        {PID: 30, PPID: testSelf, Name: "node", Responsible: testEmacs, StartUnixMicros: 3},
 			40:        {PID: 40, PPID: 30, Name: "claude", Responsible: testEmacs, StartUnixMicros: 4},
 		},
@@ -238,13 +238,13 @@ func TestTheFirstScrapeTakesTheBaselineAndCountsNothing(t *testing.T) {
 	get := h.scrape(t)
 
 	// Assert
-	mustValue(t, get, 0, "agentrepl_process_cpu_seconds_total", "process", ProcessEmacs)
-	mustValue(t, get, 0, "agentrepl_process_cpu_seconds_total", shim()...)
-	mustValue(t, get, 500, "agentrepl_process_resident_bytes", "process", ProcessEmacs)
-	mustValue(t, get, 70, "agentrepl_process_resident_bytes", shimTools()...)
-	mustValue(t, get, 1, "agentrepl_process_count", shimTools()...)
-	mustValue(t, get, 20, "agentrepl_process_threads", "process", ProcessDaemon)
-	mustValue(t, get, 30, "agentrepl_process_open_fds", "process", ProcessDaemon)
+	mustValue(t, get, 0, "zettel_process_cpu_seconds_total", "process", ProcessEmacs)
+	mustValue(t, get, 0, "zettel_process_cpu_seconds_total", shim()...)
+	mustValue(t, get, 500, "zettel_process_resident_bytes", "process", ProcessEmacs)
+	mustValue(t, get, 70, "zettel_process_resident_bytes", shimTools()...)
+	mustValue(t, get, 1, "zettel_process_count", shimTools()...)
+	mustValue(t, get, 20, "zettel_process_threads", "process", ProcessDaemon)
+	mustValue(t, get, 30, "zettel_process_open_fds", "process", ProcessDaemon)
 }
 
 func TestALiveProcessAddsItsGrowth(t *testing.T) {
@@ -257,9 +257,9 @@ func TestALiveProcessAddsItsGrowth(t *testing.T) {
 	get := h.scrape(t)
 
 	// Assert
-	mustValue(t, get, 3, "agentrepl_process_cpu_seconds_total", shim()...)
-	mustValue(t, get, 500, "agentrepl_process_disk_written_bytes_total", shim()...)
-	mustValue(t, get, 0.5, "agentrepl_process_energy_joules_total", shim()...)
+	mustValue(t, get, 3, "zettel_process_cpu_seconds_total", shim()...)
+	mustValue(t, get, 500, "zettel_process_disk_written_bytes_total", shim()...)
+	mustValue(t, get, 0.5, "zettel_process_energy_joules_total", shim()...)
 }
 
 func TestAProcessNewToItsGroupAddsAllItUsed(t *testing.T) {
@@ -272,9 +272,9 @@ func TestAProcessNewToItsGroupAddsAllItUsed(t *testing.T) {
 	get := h.scrape(t)
 
 	// Assert
-	mustValue(t, get, 4, "agentrepl_process_cpu_seconds_total", shimTools()...)
-	mustValue(t, get, 100, "agentrepl_process_resident_bytes", shimTools()...)
-	mustValue(t, get, 2, "agentrepl_process_count", shimTools()...)
+	mustValue(t, get, 4, "zettel_process_cpu_seconds_total", shimTools()...)
+	mustValue(t, get, 100, "zettel_process_resident_bytes", shimTools()...)
+	mustValue(t, get, 2, "zettel_process_count", shimTools()...)
 }
 
 func TestAProcessTheLastSampleListedTakesItsBaselineWhenItJoinsAGroup(t *testing.T) {
@@ -343,7 +343,7 @@ func TestAProcessTheLastSampleListedTakesItsBaselineWhenItJoinsAGroup(t *testing
 			get := h.scrape(t)
 
 			// Assert: only the 4s since it joined, none of its lifetime.
-			mustValue(t, get, 4, "agentrepl_process_cpu_seconds_total", tt.group...)
+			mustValue(t, get, 4, "zettel_process_cpu_seconds_total", tt.group...)
 		})
 	}
 }
@@ -359,8 +359,8 @@ func TestAProcessMovingToAnotherGroupCarriesOnlyItsGrowth(t *testing.T) {
 	get := h.scrape(t)
 
 	// Assert
-	mustValue(t, get, 3, "agentrepl_process_cpu_seconds_total", shimTools()...)
-	mustValue(t, get, 0, "agentrepl_process_cpu_seconds_total", "process", ProcessDaemonTools)
+	mustValue(t, get, 3, "zettel_process_cpu_seconds_total", shimTools()...)
+	mustValue(t, get, 0, "zettel_process_cpu_seconds_total", "process", ProcessDaemonTools)
 }
 
 func TestAReusedPidIsANewProcess(t *testing.T) {
@@ -373,7 +373,7 @@ func TestAReusedPidIsANewProcess(t *testing.T) {
 	get := h.scrape(t)
 
 	// Assert: the reused pid's 2s are all new, not 2-7 clamped to zero.
-	mustValue(t, get, 2, "agentrepl_process_cpu_seconds_total", shimTools()...)
+	mustValue(t, get, 2, "zettel_process_cpu_seconds_total", shimTools()...)
 }
 
 func TestAnExitedProcessKeepsItsGroupsCounterAndLeavesItsGauges(t *testing.T) {
@@ -388,9 +388,9 @@ func TestAnExitedProcessKeepsItsGroupsCounterAndLeavesItsGauges(t *testing.T) {
 	get := h.scrape(t)
 
 	// Assert
-	mustValue(t, get, 2, "agentrepl_process_cpu_seconds_total", shimTools()...)
-	mustValue(t, get, 0, "agentrepl_process_resident_bytes", shimTools()...)
-	mustValue(t, get, 0, "agentrepl_process_count", shimTools()...)
+	mustValue(t, get, 2, "zettel_process_cpu_seconds_total", shimTools()...)
+	mustValue(t, get, 0, "zettel_process_resident_bytes", shimTools()...)
+	mustValue(t, get, 0, "zettel_process_count", shimTools()...)
 }
 
 func TestAChildExitingBetweenScrapesCountsThroughItsParent(t *testing.T) {
@@ -403,7 +403,7 @@ func TestAChildExitingBetweenScrapesCountsThroughItsParent(t *testing.T) {
 	get := h.scrape(t)
 
 	// Assert
-	mustValue(t, get, 3, "agentrepl_process_cpu_seconds_total", shimTools()...)
+	mustValue(t, get, 3, "zettel_process_cpu_seconds_total", shimTools()...)
 }
 
 func TestASampledChildIsNotCountedAgainWhenItsParentReapsIt(t *testing.T) {
@@ -420,7 +420,7 @@ func TestASampledChildIsNotCountedAgainWhenItsParentReapsIt(t *testing.T) {
 	get := h.scrape(t)
 
 	// Assert: the 4s counted at 41's own sample, then only its last 1s.
-	mustValue(t, get, 5, "agentrepl_process_cpu_seconds_total", shimTools()...)
+	mustValue(t, get, 5, "zettel_process_cpu_seconds_total", shimTools()...)
 }
 
 func TestWhatAnExitedChildWasCountedWaitsForItsReap(t *testing.T) {
@@ -438,7 +438,7 @@ func TestWhatAnExitedChildWasCountedWaitsForItsReap(t *testing.T) {
 	get := h.scrape(t)
 
 	// Assert: 4s at 41's sample, then the 2s it ran after it.
-	mustValue(t, get, 6, "agentrepl_process_cpu_seconds_total", shimTools()...)
+	mustValue(t, get, 6, "zettel_process_cpu_seconds_total", shimTools()...)
 }
 
 func TestAChildWhoseParentLeftOwesNothingToItsPidsNextHolder(t *testing.T) {
@@ -455,7 +455,7 @@ func TestAChildWhoseParentLeftOwesNothingToItsPidsNextHolder(t *testing.T) {
 	get := h.scrape(t)
 
 	// Assert: 4s for 41, then the new holder's whole 3s.
-	mustValue(t, get, 7, "agentrepl_process_cpu_seconds_total", shimTools()...)
+	mustValue(t, get, 7, "zettel_process_cpu_seconds_total", shimTools()...)
 }
 
 func TestTheHostAndItsPowerAreServed(t *testing.T) {
@@ -467,13 +467,13 @@ func TestTheHostAndItsPowerAreServed(t *testing.T) {
 	get := h.scrape(t)
 
 	// Assert
-	mustValue(t, get, 0, "agentrepl_host_cpu_seconds_total", "mode", "idle")
-	mustValue(t, get, 4, "agentrepl_host_memory_bytes", "state", "wired")
-	mustValue(t, get, 16, "agentrepl_host_memory_total_bytes")
-	mustValue(t, get, 1, "agentrepl_host_memory_pressure")
-	mustValue(t, get, 3, "agentrepl_host_disk_free_bytes")
-	mustValue(t, get, 10, "agentrepl_host_disk_total_bytes")
-	mustValue(t, get, 1, "agentrepl_host_on_battery")
+	mustValue(t, get, 0, "zettel_host_cpu_seconds_total", "mode", "idle")
+	mustValue(t, get, 4, "zettel_host_memory_bytes", "state", "wired")
+	mustValue(t, get, 16, "zettel_host_memory_total_bytes")
+	mustValue(t, get, 1, "zettel_host_memory_pressure")
+	mustValue(t, get, 3, "zettel_host_disk_free_bytes")
+	mustValue(t, get, 10, "zettel_host_disk_total_bytes")
+	mustValue(t, get, 1, "zettel_host_on_battery")
 }
 
 func TestAPlatformThatMeasuresNoEnergyOrPressureServesNeitherSeries(t *testing.T) {
@@ -487,14 +487,14 @@ func TestAPlatformThatMeasuresNoEnergyOrPressureServesNeitherSeries(t *testing.T
 	get := h.scrape(t)
 
 	// Assert
-	if _, ok := get("agentrepl_process_energy_joules_total", shim()...); ok {
+	if _, ok := get("zettel_process_energy_joules_total", shim()...); ok {
 		t.Fatal("the energy series is served on a platform that measures no energy")
 	}
-	if _, ok := get("agentrepl_host_memory_pressure"); ok {
+	if _, ok := get("zettel_host_memory_pressure"); ok {
 		t.Fatal("the pressure series is served on a platform with no pressure level")
 	}
-	mustValue(t, get, 0, "agentrepl_process_cpu_seconds_total", shim()...)
-	mustValue(t, get, 16, "agentrepl_host_memory_total_bytes")
+	mustValue(t, get, 0, "zettel_process_cpu_seconds_total", shim()...)
+	mustValue(t, get, 16, "zettel_host_memory_total_bytes")
 }
 
 func TestTheHostsCPUCountsFromTheDaemonsFirstRead(t *testing.T) {
@@ -511,9 +511,9 @@ func TestTheHostsCPUCountsFromTheDaemonsFirstRead(t *testing.T) {
 
 	// Assert: each mode counts its growth since then, a mode first seen now
 	// starting from zero.
-	mustValue(t, get, 5, "agentrepl_host_cpu_seconds_total", "mode", "idle")
-	mustValue(t, get, 2, "agentrepl_host_cpu_seconds_total", "mode", "user")
-	mustValue(t, get, 0, "agentrepl_host_cpu_seconds_total", "mode", "system")
+	mustValue(t, get, 5, "zettel_host_cpu_seconds_total", "mode", "idle")
+	mustValue(t, get, 2, "zettel_host_cpu_seconds_total", "mode", "user")
+	mustValue(t, get, 0, "zettel_host_cpu_seconds_total", "mode", "system")
 }
 
 func errorRecords(log *dlog.TestLogger) []dlog.Record {
@@ -537,10 +537,10 @@ func TestAFailedListingOmitsTheProcessesOnceAndKeepsTheHost(t *testing.T) {
 	get := h.scrape(t)
 
 	// Assert
-	if _, ok := get("agentrepl_process_cpu_seconds_total", "process", ProcessDaemon); ok {
+	if _, ok := get("zettel_process_cpu_seconds_total", "process", ProcessDaemon); ok {
 		t.Fatalf("a failed listing still served process series")
 	}
-	mustValue(t, get, 16, "agentrepl_host_memory_total_bytes")
+	mustValue(t, get, 16, "zettel_host_memory_total_bytes")
 	errs := errorRecords(h.log)
 	if len(errs) != 1 || errs[0].Operation != Operation || errs[0].Context["step"] != "list" ||
 		!strings.Contains(errs[0].Context["error"].(string), "operation not permitted") {
@@ -562,7 +562,7 @@ func TestARecoveredListingIsRecorded(t *testing.T) {
 	get := h.scrape(t)
 
 	// Assert
-	mustValue(t, get, 1, "agentrepl_process_count", "process", ProcessDaemon)
+	mustValue(t, get, 1, "zettel_process_count", "process", ProcessDaemon)
 	var recovered bool
 	for _, r := range h.log.Records() {
 		if r.Level == "info" && r.Context["step"] == "list" {
@@ -590,7 +590,7 @@ func TestAnUnknownWebKitRoleIsRecordedOnceAndItsRecoveryToo(t *testing.T) {
 	h.scrape(t)
 
 	// Assert
-	if _, ok := get("agentrepl_process_count", "process", "webkit_model"); ok {
+	if _, ok := get("zettel_process_count", "process", "webkit_model"); ok {
 		t.Fatalf("an unknown WebKit role became a group")
 	}
 	errs := errorRecords(h.log)
@@ -619,7 +619,7 @@ func TestAFailedUsageReadIsRecordedAndAGoneProcessIsNot(t *testing.T) {
 	get := h.scrape(t)
 
 	// Assert
-	mustValue(t, get, 1, "agentrepl_process_count", "process", ProcessDaemon)
+	mustValue(t, get, 1, "zettel_process_count", "process", ProcessDaemon)
 	errs := errorRecords(h.log)
 	if len(errs) != 1 || errs[0].Context["step"] != "usage" {
 		t.Fatalf("error records = %+v, want only the usage failure", errs)
@@ -637,13 +637,13 @@ func TestAFailedHostOrPowerReadOmitsOnlyItsOwnSeries(t *testing.T) {
 	get := h.scrape(t)
 
 	// Assert
-	if _, ok := get("agentrepl_host_memory_total_bytes"); ok {
+	if _, ok := get("zettel_host_memory_total_bytes"); ok {
 		t.Fatalf("a failed host read still served host series")
 	}
-	if _, ok := get("agentrepl_host_on_battery"); ok {
+	if _, ok := get("zettel_host_on_battery"); ok {
 		t.Fatalf("a failed power read still served the battery series")
 	}
-	mustValue(t, get, 1, "agentrepl_process_count", "process", ProcessDaemon)
+	mustValue(t, get, 1, "zettel_process_count", "process", ProcessDaemon)
 	steps := map[any]bool{}
 	for _, r := range errorRecords(h.log) {
 		steps[r.Context["step"]] = true
@@ -836,7 +836,7 @@ func TestASampleBetweenScrapesCountsEachGrowthOnce(t *testing.T) {
 	get := h.scrape(t)
 
 	// Assert
-	mustValue(t, get, 5, "agentrepl_process_cpu_seconds_total", shim()...)
+	mustValue(t, get, 5, "zettel_process_cpu_seconds_total", shim()...)
 	if err := r.stop(); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Run = %v, want context.Canceled once stopped", err)
 	}
@@ -876,14 +876,14 @@ func TestTheEmacsGroupLeavesWhenTheDaemonStatesNone(t *testing.T) {
 	get := h.scrape(t)
 
 	// Assert: the group keeps its counters, and its gauges read nothing live.
-	mustValue(t, get, 0, "agentrepl_process_resident_bytes", "process", ProcessEmacs)
-	mustValue(t, get, 0, "agentrepl_process_count", "process", ProcessEmacs)
+	mustValue(t, get, 0, "zettel_process_resident_bytes", "process", ProcessEmacs)
+	mustValue(t, get, 0, "zettel_process_count", "process", ProcessEmacs)
 }
 
 func TestTheServiceAndItsToolsAreTheResourcesGroup(t *testing.T) {
 	// Arrange
 	reader := newWorld()
-	reader.ids[testService] = Identity{PID: testService, PPID: 1, Name: "agent-repl-resources", StartUnixMicros: 9}
+	reader.ids[testService] = Identity{PID: testService, PPID: 1, Name: "zettel-resources", StartUnixMicros: 9}
 	reader.ids[testService+1] = Identity{PID: testService + 1, PPID: testService, Name: "git", StartUnixMicros: 10}
 	reader.usage[testService] = Usage{ResidentBytes: 70}
 	reader.usage[testService+1] = Usage{ResidentBytes: 30}
@@ -893,8 +893,8 @@ func TestTheServiceAndItsToolsAreTheResourcesGroup(t *testing.T) {
 	get := h.scrape(t)
 
 	// Assert
-	mustValue(t, get, 100, "agentrepl_process_resident_bytes", "process", ProcessResources)
-	mustValue(t, get, 2, "agentrepl_process_count", "process", ProcessResources)
+	mustValue(t, get, 100, "zettel_process_resident_bytes", "process", ProcessResources)
+	mustValue(t, get, 2, "zettel_process_count", "process", ProcessResources)
 }
 
 func TestADaemonThatIsDownIsNoGroup(t *testing.T) {
@@ -907,8 +907,8 @@ func TestADaemonThatIsDownIsNoGroup(t *testing.T) {
 
 	// Assert: the daemon's process is no group, and the shim it runs keeps
 	// its own.
-	if got, ok := get("agentrepl_process_count", "process", ProcessDaemon); ok && got != 0 {
+	if got, ok := get("zettel_process_count", "process", ProcessDaemon); ok && got != 0 {
 		t.Fatalf("the daemon group counts %v processes with no daemon stated", got)
 	}
-	mustValue(t, get, 1, "agentrepl_process_count", shim()...)
+	mustValue(t, get, 1, "zettel_process_count", shim()...)
 }

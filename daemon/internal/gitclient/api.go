@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // Git is the leaf's whole surface.

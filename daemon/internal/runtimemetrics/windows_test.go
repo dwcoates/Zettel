@@ -4,10 +4,10 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/powerlabels/powerlabelstest"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/restarttiming/restarttimingtest"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/powerlabels/powerlabelstest"
+	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/restarttiming/restarttimingtest"
 )
 
 func TestOpenWindowGoesToTheWindowsSet(t *testing.T) {

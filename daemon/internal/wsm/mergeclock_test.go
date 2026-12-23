@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 func TestStampClock(t *testing.T) {

@@ -9,20 +9,20 @@ fixes what those leave open: where code lives, what each package exports,
 and how the packages meet.
 
 Nothing from the old daemon tree is copied. Three areas may be consulted via
-`git show e1eb8ca18:modules/app/agent-repl/daemon/<path>` as behavioral
+`git show e1eb8ca18:modules/app/zettel/daemon/<path>` as behavioral
 reference only: `internal/workspace/merge/` (git edge cases),
 `internal/sessioncontroller/classify.go` (hold/classification policy),
 `internal/errclass/` (the errclass taxonomy).
 
 ## Module and toolchain
 
-- Module `agent-repld` at `daemon/`, Go 1.24 toolchain (`go 1.23` in
+- Module `zettel` at `daemon/`, Go 1.24 toolchain (`go 1.23` in
   go.mod is fine). Dependencies: `connectrpc.com/connect`,
   `golang.org/x/net/http2` (+ `h2c`), `modernc.org/sqlite`,
   `github.com/google/uuid`, `github.com/creack/pty` (login pty),
   `google.golang.org/protobuf`. Replace directives stay:
-  `agentrepl/proto => ../proto/gen/go`, `agentrepl/logging =>
-  ../agent-shim/logging/go`, `agentrepl/wire => ../agent-shim/wire`.
+  `zettel/proto => ../proto/gen/go`, `zettel/logging =>
+  ../agent-shim/logging/go`, `zettel/wire => ../agent-shim/wire`.
 - `proto/gen/go/go.mod` requires `connectrpc.com/connect v1.17.0` (landed by
   the project lead); the daemon pins the same version.
 - `agent-shim/wire` is NOT imported by the rebuild; once nothing in the
@@ -35,16 +35,16 @@ reference only: `internal/workspace/merge/` (git edge cases),
 
 ```
 daemon/
-  cmd/agent-repld/main.go        boot only: flags, env contracts, pprof (before deps), log
+  cmd/zettel/main.go        boot only: flags, env contracts, pprof (before deps), log
                                   surfaces, state root, addr claim + daemon.addr, WSM open,
                                   joining mode, wire the graph, serve, orderly exit
   internal/
     dlog/          canonical JSONL logging API + log surfaces (per-workspace symlinked sinks,
                    run log w/ backups + cap, terminal mirror decoupled, non-closeable borrow
                    handle, shared-fd shim sink for fd 3, ClientLog persistence)
-    envc/          the four env contracts (-fake, AGENT_REPL_FORBID_VENDOR_CALLS,
-                   AGENT_REPL_STATE_DIR, AGENT_REPL_OWNED) + vendor guard Check(site)
-    stateroot/     $AGENT_REPL_STATE_DIR resolution + layout (paths below)
+    envc/          the four env contracts (-fake, ZETTEL_FORBID_VENDOR_CALLS,
+                   ZETTEL_STATE_DIR, ZETTEL_OWNED) + vendor guard Check(site)
+    stateroot/     $ZETTEL_STATE_DIR resolution + layout (paths below)
     pprofsurface/  opt-in local-only profiling listener
     daemonaddr/    the loopback listener claim + daemon.addr write/remove (atomic)
     vocab/         readers + assertions for proto/vocab/render-colors.json and paint-classes.json
@@ -88,7 +88,7 @@ daemon/
                    queue-change reports and subscription records)
     gnsclient/     the daemon's one way to Slack: the user's own `gns` CLI (pipe streams, thread reads, posts,
                    searches, reaction lists), every one-shot call bounded, every failure recorded once here
-    slackwatch/    [the Watcher service's, cmd/agent-repl-watcher] Slack-thread subscriptions: one stream
+    slackwatch/    [the Watcher service's, cmd/zettel-watcher] Slack-thread subscriptions: one stream
                    worker per subscription over the channel's echo pipe, pending messages and cursor stored
                    together (watcherstore), one digest per quiet period submitted through the daemon's host
                    service (urgent = ordinary delivery, else deferred), posts with a nonce footer recorded
@@ -117,11 +117,11 @@ daemon/
                    workspace); the roster's `opening` arm
     worktreereap/  the landed-worktree reaper: a daily low-priority sweep that removes linked
                    worktrees whose changes landed on the default branch (see AGENTS.md)
-    newsdigest/    the news digest service's digest (cmd/agent-repl-newsdigest): reads the watched sources,
+    newsdigest/    the news digest service's digest (cmd/zettel-newsdigest): reads the watched sources,
                    keeps what is new, has Sonnet condense it (through headless/), stands it until dismissed;
                    a durable daily cadence in its own file (newsdigeststore/), served over newsdigestrpc/;
                    the daemon's side is newsdigestfront/, a translating passthrough (see AGENTS.md)
-    agentreplsession/ agent-repl's session (since the later of an agent-repl login and the editor's
+    zettelsession/ Zettel's session (since the later of a Zettel login and the editor's
                    start), durable in wsm; the topbar's
                    connectivity dropdown states it (see AGENTS.md)
     runecap/       the one rune bound for every composed model prompt
@@ -136,7 +136,7 @@ daemon/
                    SetModel/SetDefaultModel/SetPermissionMode/SetEffort/UpdateRemoteControlMode
     health/        DaemonHealth / SessionHealth answers (unhealthy is an answer) + fault records
                    mapped onto the same internal paths as the rpcs
-    heldingress/   the held-prompt ingress ($AGENT_REPL_STATE_DIR/held-prompts/held_*.json): prompts a
+    heldingress/   the held-prompt ingress ($ZETTEL_STATE_DIR/held-prompts/held_*.json): prompts a
                    client could not hand to a live daemon, submitted through the prompt handler under
                    their own idempotency keys once one serves
     intakegate/    whether THIS daemon takes the two on-disk intakes: only the daemon that serves (not a
@@ -153,12 +153,12 @@ below it in this list): proto gen, dlog, envc, stateroot, vocab, paint,
 feedid, prompts, publish, apiresponses, flock, clock, sessioncommand, runecap  <  wsm, sessionlock, shimclient, gitclient,
 account, externalbrowser, login  <  sessionwatcher, resolve/*, bringup, opentabs  <
 prompthandler, promptqueue, classifier, merge, drain, rollout, workspace,
-health, intakegate  <  heldingress, worktreereap, newsdigest, agentreplsession  <  server, boot  <  cmd. The shim client and git
+health, intakegate  <  heldingress, worktreereap, newsdigest, zettelsession  <  server, boot  <  cmd. The shim client and git
 client know no other daemon package. The prompt queue, merge orchestrator
 and drain controller never import each other; they meet at wsm (the
 lease) and at the shim client.
 
-## State root layout (`$AGENT_REPL_STATE_DIR`, default `~/.claude-emacs`)
+## State root layout (`$ZETTEL_STATE_DIR`, default `~/.claude-emacs`)
 
 - `daemon.addr` — `127.0.0.1:<port>\n`, written atomically after the
   listener is bound, removed on orderly exit. A joining daemon writes it only
@@ -178,7 +178,7 @@ lease) and at the shim client.
   session), written by the outgoing daemon, reconciled by the incoming one.
 - `held-prompts/held_*.json` — the held-prompt ingress ("heldingress" below);
   `held-prompts/quarantine/` keeps a malformed entry where a person can read it.
-- `logs/agent-repl-<workspace-log-id>-<sink>-*.log` — the per-workspace durable
+- `logs/zettel-<workspace-log-id>-<sink>-*.log` — the per-workspace durable
   sink TARGETS. The sinks themselves are symlinks at
   `<workspace>/.claude/emacs/{daemon,shim,webapp,sidecar}.log` per
   `logging-contract.md`, pointing here. They are NOT in the OS temp dir: a
@@ -188,7 +188,7 @@ lease) and at the shim client.
 
 ## Shim-held kernel locks (probe only)
 
-RULED (project lead, 2026-08-29). Directory `~/.cache/agent-repl/run/`.
+RULED (project lead, 2026-08-29). Directory `~/.cache/zettel/run/`.
 Workspace lock `workspace-<md5hex(filepath.Clean(absDir))[:8]>.lock`, taken
 by the shim at startup with flock(LOCK_EX). Session lock
 `session-<vendor-session-id>.lock`, taken inside StartSession (the shim
@@ -202,15 +202,15 @@ read as free.
 
 `node <module>/agent-shim/claude/shim/dist/main.js --listen <uds> --store-socket <store uds> --log-fd 3 [--fake]`
 (the store socket is ALWAYS passed explicitly: `-store-socket` flag beats
-env `AGENT_REPL_STORE_SOCKET` beats the default
-`~/.cache/agent-repl/sock/store.sock`),
+env `ZETTEL_STORE_SOCKET` beats the default
+`~/.cache/zettel/sock/store.sock`),
 env = the daemon's OWN environment passed through (never an allowlist) with
-`CLAUDE_CONFIG_DIR=<account root>`, `AGENT_REPL_OWNED=1`,
-`AGENT_REPL_STATE_DIR`, `SHIM_BUILD_SHA`, `AGENT_REPL_SESSION_ID=<HostSessionId.value>`
-(log correlation only), `AGENT_REPL_WORKSPACE_DIR=<workspace dir>` (which
-workspace `agent-repld ... here` names when its caller runs in a separate
+`CLAUDE_CONFIG_DIR=<account root>`, `ZETTEL_OWNED=1`,
+`ZETTEL_STATE_DIR`, `SHIM_BUILD_SHA`, `ZETTEL_SESSION_ID=<HostSessionId.value>`
+(log correlation only), `ZETTEL_WORKSPACE_DIR=<workspace dir>` (which
+workspace `zettel ... here` names when its caller runs in a separate
 worktree nested under a workspace's directory) set/overridden, and in tests
-`AGENT_REPL_FORBID_VENDOR_CALLS=1` (which also forces `--fake` onto the argv);
+`ZETTEL_FORBID_VENDOR_CALLS=1` (which also forces `--fake` onto the argv);
 cwd is the workspace dir; fd 3 is the
 already-open shim log sink (never a pipe to the daemon's stderr). Process
 group discipline; stderr captured in a ring buffer as failure evidence.
@@ -490,7 +490,7 @@ type Orchestrator interface {
   Drain(ctx); Recover(ctx) error                 // orderly exit suspends mid-step merges; boot resumes them from their progress record
 }
 ```
-What a deploy runs is its repository's `.agent-repl/lifecycle.yaml`
+What a deploy runs is its repository's `.zettel/lifecycle.yaml`
 (`repoconfig.v1.LifecycleConfig`, read by `internal/lifecycleconfig` at every use):
 pre-deploy hooks → the LOCAL MERGE, when the config has one → the deploy hook
 (skipped while the repository is held) → post-deploy hooks. Each hook is a
@@ -506,7 +506,7 @@ nothing for documentation or the owner's configuration outside the module --
 an empty selection passes without starting the runner; no flake re-run,
 output archived, every edge timed at INFO; a gate that failed to run fails
 the merge at once) → fixes (the agent is handed the failing tests by name in
-`.agent-repl-merge-failing-tests`, read off the archive by `failingtests.go`,
+`.zettel-merge-failing-tests`, read off the archive by `failingtests.go`,
 and commits a repair on its own branch; the selected suites run again; five
 fixing attempts in a row that leave the gate failing fail the merge, a pass
 resets the count, and an attempt a restart cut never counts) → a fast-forward of the target to the tested
@@ -586,7 +586,7 @@ land is handed back, in place, to its own open workspace; `CoverLandings` and
 hands nothing back: its workspace closed, and the child's deployed change
 reaches its parent as one line
 (`prompts/workspace-child-deployed.md`, `internal/workspacesubs`), when its merge leaves the deploy queue, or,
-for a landing in a repository whose deploys the merge queue lead checks (agent-repl's
+for a landing in a repository whose deploys the merge queue lead checks (Zettel's
 own), once the check that covers it is released (`merge.DeployJudgments`, from
 `releaseCheck`): an approval tells the line, a check released as escalated tells a
 failed-deploy notice instead. After either
@@ -711,7 +711,7 @@ UpdateAgent.stop / StopBash; all_agents → fan-wide), `AnswerPermission`,
   scripted fake `git` executable first on PATH; the merge test gate is a
   scripted fake script. No `git init`, no temp repositories in any test.
 - No real vendor calls anywhere: every test sets
-  `AGENT_REPL_FORBID_VENDOR_CALLS=1`; the classifier and any exec site
+  `ZETTEL_FORBID_VENDOR_CALLS=1`; the classifier and any exec site
   check `envc.VendorGuard`. THE SHIM SPAWN IS THE ONE SITE THAT DOES NOT
   REFUSE: the shim is the daemon's own process and runs the whole real shim
   over a scripted SDK under `--fake`, so the guard forces fake mode on the
@@ -736,7 +736,7 @@ UpdateAgent.stop / StopBash; all_agents → fan-wide), `AnswerPermission`,
   FeedIds from (workspace, a per-workspace monotonically increasing
   synthesized sequence) so re-pushes upsert. Roster `closed = true` on
   merged, closed AND killed rows; a nuked row leaves the roster. Emacs
-  launches `daemon/bin/agent-repld` with NO argv (state via env); the
+  launches `daemon/bin/zettel` with NO argv (state via env); the
   joining successor is spawned with `-joining <incumbent address>`
   (documented in daemon/AGENTS.md).
 - RULINGS (project lead landing, 2026-08-29):
@@ -829,8 +829,8 @@ generated arms when the landing merges (one place each):
   `bin/build-frontend.sh --out`, judges staleness by content hash, installs,
   and restarts what is out of date (`internal/deploy`; daemon/AGENTS.md
   "Deploy").
-- `build-frontend.sh` without `--out` builds `daemon/bin/agent-repld` from
-  `./cmd/agent-repld` for Emacs's cold start.
+- `build-frontend.sh` without `--out` builds `daemon/bin/zettel` from
+  `./cmd/zettel` for Emacs's cold start.
 - `agent-shim/wire` is deleted with the rewrite (nothing in the daemon
   imports it) and its `bin/test-all.sh` roster entry dropped.
 
@@ -863,7 +863,7 @@ generated arms when the landing merges (one place each):
   stay refusals. A proven copy (read-only reference): branch
   overhaul/elisp-integration, worktree
   ~/.config/doom-overhaul/elisp-agents/integration, file
-  modules/app/agent-repl/lisp/testsupport/fakedaemon/accept.go (+ test).
+  modules/app/zettel/lisp/testsupport/fakedaemon/accept.go (+ test).
   Verify in the integration suite: a Watch* open on a workspace with no
   published view returns headers before any frame.
 - Live-work items restored from `SessionStarted.live_work` have NO
@@ -874,8 +874,8 @@ generated arms when the landing merges (one place each):
 
 ## Cross-system literals the daemon consumes (pinned)
 
-- METAPROMPT SENTINELS (Emacs `agent-repl--meta-wrap`, lisp/core.el): an
-  injected span is `<!--agent-repl:meta-->` + text + `<!--/agent-repl:meta-->`.
+- METAPROMPT SENTINELS (Emacs `zettel-workspace--meta-wrap`, lisp/core.el): an
+  injected span is `<!--zettel:meta-->` + text + `<!--/zettel:meta-->`.
   `prompts.StripSentinels` removes every such span (and the whitespace it
   leaves) from the DRAWN prompt text only; the record keeps the full text.
   The daemon wraps its own injected spans (one-shot decoration, add-support
@@ -1027,7 +1027,7 @@ topbar swap imports):
 
 ## Retargeting a workspace's merge
 
-`SetWorkspaceParent` (the editor, and `agent-repld workspace set -parent` or
+`SetWorkspaceParent` (the editor, and `zettel workspace set -parent` or
 `-top-level`) calls `internal/retarget`, which re-applies the ownership and
 landing rules.
 
@@ -1045,7 +1045,7 @@ in line reads the new target when it is admitted.
 
 A client whose `SubmitPrompt` the daemon did not answer — no daemon, a stuck
 one, a handover refusal — never holds the prompt in its own memory. It writes
-ONE file per prompt into `$AGENT_REPL_STATE_DIR/held-prompts/`, under a
+ONE file per prompt into `$ZETTEL_STATE_DIR/held-prompts/`, under a
 dot-prefixed temporary name renamed into place, named
 `held_<UTC %Y%m%dT%H%M%S.%N>_<md5hex(dir)[:8]>_<idempotency key>.json` so
 name order is write order and a client can count a workspace's waiting prompts
@@ -1142,7 +1142,7 @@ asks for the workspaces it wants open with the `OpenTabs` server stream.
   another bring-up is already starting is followed, not restarted.
 - **Steps** are the fleet's own bring-up steps (`opentabs.Step`, reported by
   `Fleet` for EVERY bring-up) relayed as `OpenTabsStep` arms, plus `served`
-  once agent-repl's services serve it, `page_connected` the first time an
+  once Zettel's services serve it, `page_connected` the first time an
   attached page stream's accepted subscription names the workspace (web
   workspace, topbar or footer: `server.pageSubscriptionWorkspace`, hooked at
   `SubscribePage`'s acceptance), and `page_drawn` when `ReportPageDrawn` says

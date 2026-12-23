@@ -3,13 +3,13 @@ package merge
 import (
 	"context"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/logging/logsite"
 )
 
-// This file is the merge-tab interrupt (agentrepl.v1.InterruptRequest
+// This file is the merge-tab interrupt (zettel.v1.InterruptRequest
 // .merge_tab): the user stops the agent an AGENTIC tab draws, from the tab.
 // For an ASYNC merge that agent runs in the hidden merge workspace, and
 // stopping it reveals that workspace (owner ruling, 2026-10-11); for a SYNC

@@ -67,7 +67,7 @@ describe("a vendor child held by the real holder", () => {
       warningsFd: fs.openSync(path.join(logs, "warnings.log"), "a"),
       cwd: logs,
       workspaceId: "aaaa000011112222",
-      agentReplSessionId: "held-child-integration",
+      zettelSessionId: "held-child-integration",
     });
   });
 

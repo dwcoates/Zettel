@@ -11,13 +11,13 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/deploy"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/protoarm"
-	"agent-repld/internal/rollout"
+	"zettel/daemon/internal/deploy"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/protoarm"
+	"zettel/daemon/internal/rollout"
 )
 
 // Deployer is the daemon's deploy, as the Deploy rpc asks it.
@@ -31,7 +31,7 @@ type Deployer interface {
 	// whether the elisp it runs is the checkout's (deploy.Deployer).
 	ElispVerdict(stream, running string) (deploy.ElispVerdict, error)
 	// InstalledWebapp answers the installed webapp's build, which a page's
-	// attach states (agentrepl.v1.PageAttached.webapp_build).
+	// attach states (zettel.v1.PageAttached.webapp_build).
 	InstalledWebapp() (string, error)
 }
 
@@ -43,8 +43,8 @@ const opDeployRPC = "daemon.server.deploy"
 // lifetime after it.
 func (s *server) Deploy(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.DeployRequest],
-) (*connect.Response[agentreplv1.DeployResponse], error) {
+	req *connect.Request[zettelv1.DeployRequest],
+) (*connect.Response[zettelv1.DeployResponse], error) {
 	force := req.Msg.GetForce()
 	fields := dlog.Context{"forced": force}
 	result, err := s.deps.Deploy.Deploy(ctx, force)
@@ -54,8 +54,8 @@ func (s *server) Deploy(
 			return nil, fail(s.log, "Deploy", err)
 		}
 		s.log.Info(opDeployRPC, "answered a typed deploy refusal", dlog.Merge(fields, dlog.Context{"cause": err.Error()}))
-		return connect.NewResponse(&agentreplv1.DeployResponse{
-			Result: &agentreplv1.DeployResponse_Error{Error: cause},
+		return connect.NewResponse(&zettelv1.DeployResponse{
+			Result: &zettelv1.DeployResponse_Error{Error: cause},
 		}), nil
 	}
 	success, err := deploySuccessOf(result)
@@ -63,14 +63,14 @@ func (s *server) Deploy(
 		return nil, fail(s.log, "Deploy", err)
 	}
 	s.log.Info(opDeployRPC, "answered the deploy's decisions", dlog.Merge(fields, dlog.Context{"components": len(success.Components)}))
-	return connect.NewResponse(&agentreplv1.DeployResponse{
-		Result: &agentreplv1.DeployResponse_Success{Success: success},
+	return connect.NewResponse(&zettelv1.DeployResponse{
+		Result: &zettelv1.DeployResponse_Success{Success: success},
 	}), nil
 }
 
 // deploySuccessOf renders a deploy's decisions, one per component.
-func deploySuccessOf(result deploy.Result) (*agentreplv1.DeploySuccess, error) {
-	success := &agentreplv1.DeploySuccess{}
+func deploySuccessOf(result deploy.Result) (*zettelv1.DeploySuccess, error) {
+	success := &zettelv1.DeploySuccess{}
 	for _, o := range result.Outcomes {
 		out, err := deployOutcome(o)
 		if err != nil {
@@ -83,7 +83,7 @@ func deploySuccessOf(result deploy.Result) (*agentreplv1.DeploySuccess, error) {
 
 // deployError maps the deploy's typed refusals onto their arms. An error with
 // no arm is not a refusal and is answered as a failure.
-func deployError(err error) (*agentreplv1.DeployError, bool) {
+func deployError(err error) (*zettelv1.DeployError, bool) {
 	var (
 		build    *deploy.BuildFailed
 		service  *deploy.ServiceRestartFailed
@@ -92,28 +92,28 @@ func deployError(err error) (*agentreplv1.DeployError, bool) {
 	)
 	switch {
 	case errors.As(err, &build):
-		return &agentreplv1.DeployError{Cause: &agentreplv1.DeployError_BuildFailed{
-			BuildFailed: &agentreplv1.DeployBuildFailed{Step: build.Step, Detail: build.Detail, Log: build.Log},
+		return &zettelv1.DeployError{Cause: &zettelv1.DeployError_BuildFailed{
+			BuildFailed: &zettelv1.DeployBuildFailed{Step: build.Step, Detail: build.Detail, Log: build.Log},
 		}}, true
 	case errors.Is(err, deploy.ErrAlreadyDeploying):
-		return &agentreplv1.DeployError{Cause: &agentreplv1.DeployError_AlreadyDeploying{
-			AlreadyDeploying: &agentreplv1.DeployAlreadyDeploying{},
+		return &zettelv1.DeployError{Cause: &zettelv1.DeployError_AlreadyDeploying{
+			AlreadyDeploying: &zettelv1.DeployAlreadyDeploying{},
 		}}, true
 	case errors.As(err, &inFlight):
-		return &agentreplv1.DeployError{Cause: &agentreplv1.DeployError_AlreadyRollingOut{
-			AlreadyRollingOut: &agentreplv1.DeployAlreadyRollingOut{WaitingOn: ids.Strings(inFlight.WaitingOn)},
+		return &zettelv1.DeployError{Cause: &zettelv1.DeployError_AlreadyRollingOut{
+			AlreadyRollingOut: &zettelv1.DeployAlreadyRollingOut{WaitingOn: ids.Strings(inFlight.WaitingOn)},
 		}}, true
 	case errors.Is(err, rollout.ErrJoining):
-		return &agentreplv1.DeployError{Cause: &agentreplv1.DeployError_Joining{
-			Joining: &agentreplv1.DeployJoining{},
+		return &zettelv1.DeployError{Cause: &zettelv1.DeployError_Joining{
+			Joining: &zettelv1.DeployJoining{},
 		}}, true
 	case errors.As(err, &service):
-		return &agentreplv1.DeployError{Cause: &agentreplv1.DeployError_ServiceRestartFailed{
-			ServiceRestartFailed: &agentreplv1.DeployServiceRestartFailed{Component: service.Component.Arm(), Detail: service.Detail},
+		return &zettelv1.DeployError{Cause: &zettelv1.DeployError_ServiceRestartFailed{
+			ServiceRestartFailed: &zettelv1.DeployServiceRestartFailed{Component: service.Component.Arm(), Detail: service.Detail},
 		}}, true
 	case errors.As(err, &install):
-		return &agentreplv1.DeployError{Cause: &agentreplv1.DeployError_InstallFailed{
-			InstallFailed: &agentreplv1.DeployInstallFailed{Component: install.Component.Arm(), Detail: install.Detail},
+		return &zettelv1.DeployError{Cause: &zettelv1.DeployError_InstallFailed{
+			InstallFailed: &zettelv1.DeployInstallFailed{Component: install.Component.Arm(), Detail: install.Detail},
 		}}, true
 	}
 	return nil, false
@@ -121,19 +121,19 @@ func deployError(err error) (*agentreplv1.DeployError, bool) {
 
 // deployOutcome renders one decision. A component or a decision this handler
 // cannot name is an invariant violation, never a defaulted arm.
-func deployOutcome(o deploy.Outcome) (*agentreplv1.DeployComponentOutcome, error) {
+func deployOutcome(o deploy.Outcome) (*zettelv1.DeployComponentOutcome, error) {
 	component := o.Component.Arm()
-	if component == agentreplv1.DeployComponent_DEPLOY_COMPONENT_UNSPECIFIED {
+	if component == zettelv1.DeployComponent_DEPLOY_COMPONENT_UNSPECIFIED {
 		return nil, fmt.Errorf("server: the deploy decided for a component the contract does not name: %q", o.Component)
 	}
-	out := &agentreplv1.DeployComponentOutcome{Component: component, Build: o.Build}
+	out := &zettelv1.DeployComponentOutcome{Component: component, Build: o.Build}
 	switch o.Kind {
 	case deploy.UpToDate:
-		out.Outcome = &agentreplv1.DeployComponentOutcome_UpToDate{UpToDate: &agentreplv1.DeployUpToDate{}}
+		out.Outcome = &zettelv1.DeployComponentOutcome_UpToDate{UpToDate: &zettelv1.DeployUpToDate{}}
 	case deploy.Restarted:
-		out.Outcome = &agentreplv1.DeployComponentOutcome_Restarted{Restarted: &agentreplv1.DeployServiceRestarted{}}
+		out.Outcome = &zettelv1.DeployComponentOutcome_Restarted{Restarted: &zettelv1.DeployServiceRestarted{}}
 	case deploy.HandingOver:
-		out.Outcome = &agentreplv1.DeployComponentOutcome_HandingOver{HandingOver: &agentreplv1.DeployHandingOver{
+		out.Outcome = &zettelv1.DeployComponentOutcome_HandingOver{HandingOver: &zettelv1.DeployHandingOver{
 			Workspaces: uint32(o.Handover.Workspaces), Busy: uint32(o.Handover.Busy), Forced: o.Handover.Forced,
 		}}
 	case deploy.RestartingAcrossLayout:
@@ -145,30 +145,30 @@ func deployOutcome(o deploy.Outcome) (*agentreplv1.DeployComponentOutcome, error
 			return nil, fmt.Errorf("server: the deploy decided a layout restart the contract cannot state: running layout %d, fresh layout %d",
 				o.Layouts.Running, o.Layouts.Fresh)
 		}
-		out.Outcome = &agentreplv1.DeployComponentOutcome_Restarting{Restarting: &agentreplv1.DeployRestarting{
+		out.Outcome = &zettelv1.DeployComponentOutcome_Restarting{Restarting: &zettelv1.DeployRestarting{
 			RunningStateLayout: uint32(o.Layouts.Running), FreshStateLayout: uint32(o.Layouts.Fresh),
 			Workspaces: uint32(o.Handover.Workspaces), Busy: uint32(o.Handover.Busy), Forced: o.Handover.Forced,
 		}}
 	case deploy.ShimsBouncing:
-		bounces := &agentreplv1.DeployShimBounces{}
+		bounces := &zettelv1.DeployShimBounces{}
 		for _, b := range o.Shims {
-			one := &agentreplv1.DeployShimBounce{Workspace: string(b.Workspace)}
+			one := &zettelv1.DeployShimBounce{Workspace: string(b.Workspace)}
 			if b.Decision.Now {
-				one.When = &agentreplv1.DeployShimBounce_BouncedNow{BouncedNow: &agentreplv1.DeployBouncedNow{Forced: b.Decision.Forced}}
+				one.When = &zettelv1.DeployShimBounce_BouncedNow{BouncedNow: &zettelv1.DeployBouncedNow{Forced: b.Decision.Forced}}
 			} else {
-				one.When = &agentreplv1.DeployShimBounce_Registered{Registered: &agentreplv1.DeployBounceRegistered{
+				one.When = &zettelv1.DeployShimBounce_Registered{Registered: &zettelv1.DeployBounceRegistered{
 					TurnInFlight: b.Decision.TurnInFlight, DetachedWork: uint32(b.Decision.DetachedWork),
 				}}
 			}
 			bounces.Bounces = append(bounces.Bounces, one)
 		}
-		out.Outcome = &agentreplv1.DeployComponentOutcome_Shims{Shims: bounces}
+		out.Outcome = &zettelv1.DeployComponentOutcome_Shims{Shims: bounces}
 	case deploy.ReloadPushed:
-		out.Outcome = &agentreplv1.DeployComponentOutcome_ReloadPushed{ReloadPushed: &agentreplv1.DeployReloadPushed{
+		out.Outcome = &zettelv1.DeployComponentOutcome_ReloadPushed{ReloadPushed: &zettelv1.DeployReloadPushed{
 			Recipients: uint32(o.Recipients),
 		}}
 	case deploy.DeferredToSuccessor:
-		out.Outcome = &agentreplv1.DeployComponentOutcome_DeferredToSuccessor{DeferredToSuccessor: &agentreplv1.DeployDeferredToSuccessor{}}
+		out.Outcome = &zettelv1.DeployComponentOutcome_DeferredToSuccessor{DeferredToSuccessor: &zettelv1.DeployDeferredToSuccessor{}}
 	default:
 		return nil, fmt.Errorf("server: the deploy made a decision the contract does not name: %q", o.Kind)
 	}
@@ -220,9 +220,9 @@ func (s *server) PushReloadElisp(streams []string, moduleRoot, build string) int
 // reloadElispPush is the reload_elisp frame naming the checkout MODULEROOT
 // and its elisp BUILD: the one shape both a deploy's push and a stale
 // stream's verdict send.
-func reloadElispPush(moduleRoot, build string) *agentreplv1.WatchDaemonResponse {
-	return &agentreplv1.WatchDaemonResponse{Push: &agentreplv1.WatchDaemonResponse_ReloadElisp{
-		ReloadElisp: &agentreplv1.DaemonReloadElisp{ModuleRoot: moduleRoot, Build: build},
+func reloadElispPush(moduleRoot, build string) *zettelv1.WatchDaemonResponse {
+	return &zettelv1.WatchDaemonResponse{Push: &zettelv1.WatchDaemonResponse_ReloadElisp{
+		ReloadElisp: &zettelv1.DaemonReloadElisp{ModuleRoot: moduleRoot, Build: build},
 	}}
 }
 
@@ -234,7 +234,7 @@ func everyEditor(*daemonWatcher) bool { return true }
 // the stream's own addressed queue, and answers how many it reached. REACHED,
 // when set, runs for each stream reached, under the server's lock. A full
 // queue is recorded at ERROR under OP and the stream is not reached.
-func (s *server) pushToEditors(op string, push *agentreplv1.WatchDaemonResponse, want func(*daemonWatcher) bool, reached func(*daemonWatcher)) int {
+func (s *server) pushToEditors(op string, push *zettelv1.WatchDaemonResponse, want func(*daemonWatcher) bool, reached func(*daemonWatcher)) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	count := 0
@@ -260,7 +260,7 @@ func (s *server) pushToEditors(op string, push *agentreplv1.WatchDaemonResponse,
 }
 
 // pushArm names a WatchDaemon push's arm for a log record.
-func pushArm(push *agentreplv1.WatchDaemonResponse) string {
+func pushArm(push *zettelv1.WatchDaemonResponse) string {
 	return string(protoarm.Must(push.ProtoReflect(), "push", "pushArm"))
 }
 
@@ -317,7 +317,7 @@ func (s *server) holdWebBuild(ws ids.WorkspaceID, build string) func() {
 // WebhostPages answers what every standing web view host's page stream
 // stated of itself, in the order the streams attached. Each is a clone, so no
 // caller can reach a stream's own message.
-func (s *server) WebhostPages() []*agentreplv1.WebhostPage {
+func (s *server) WebhostPages() []*zettelv1.WebhostPage {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	keys := make([]uint64, 0, len(s.webhostPages))
@@ -325,7 +325,7 @@ func (s *server) WebhostPages() []*agentreplv1.WebhostPage {
 		keys = append(keys, key)
 	}
 	slices.Sort(keys)
-	out := make([]*agentreplv1.WebhostPage, 0, len(keys))
+	out := make([]*zettelv1.WebhostPage, 0, len(keys))
 	for _, key := range keys {
 		out = append(out, proto.CloneOf(s.webhostPages[key]))
 	}
@@ -334,7 +334,7 @@ func (s *server) WebhostPages() []*agentreplv1.WebhostPage {
 
 // holdWebhostPage records what the page stream of web view host document ID
 // stated of itself for as long as the stream stands, and answers the release.
-func (s *server) holdWebhostPage(id string, page *agentreplv1.WebhostPage) func() {
+func (s *server) holdWebhostPage(id string, page *zettelv1.WebhostPage) func() {
 	s.deps.HotReload.WebhostReported(page.GetWebappBuild())
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -353,8 +353,8 @@ func (s *server) holdWebhostPage(id string, page *agentreplv1.WebhostPage) func(
 // reached. Emacs owns the host, so a webview's WatchDaemon never carries it.
 // A stream whose queue is full is reported loudly rather than blocked on.
 func (s *server) PushReloadWebhost(build string) int {
-	push := &agentreplv1.WatchDaemonResponse{Push: &agentreplv1.WatchDaemonResponse_ReloadWebhost{
-		ReloadWebhost: &agentreplv1.DaemonReloadWebhost{Build: build},
+	push := &zettelv1.WatchDaemonResponse{Push: &zettelv1.WatchDaemonResponse_ReloadWebhost{
+		ReloadWebhost: &zettelv1.DaemonReloadWebhost{Build: build},
 	}}
 	return s.pushToEditors("daemon.server.reload_webhost", push, everyEditor, func(w *daemonWatcher) {
 		s.log.Info("daemon.server.reload_webhost", "pushed the web view host's reload to an Emacs", dlog.Context{
@@ -365,9 +365,9 @@ func (s *server) PushReloadWebhost(build string) int {
 
 // validateWatchDaemonRequest is WatchDaemonRequest's base function: the client
 // is REQUIRED, and an Emacs states the elisp it loaded.
-func validateWatchDaemonRequest(req *agentreplv1.WatchDaemonRequest) *connect.Error {
+func validateWatchDaemonRequest(req *zettelv1.WatchDaemonRequest) *connect.Error {
 	switch client := req.GetClient().(type) {
-	case *agentreplv1.WatchDaemonRequest_Emacs:
+	case *zettelv1.WatchDaemonRequest_Emacs:
 		if client.Emacs.GetElispBuild() == "" {
 			return invalid("client.emacs.elisp_build", "the elisp build this Emacs loaded is required")
 		}
@@ -381,7 +381,7 @@ func validateWatchDaemonRequest(req *agentreplv1.WatchDaemonRequest) *connect.Er
 			return invalid("client.emacs.process.pid", "a stated Emacs process must name a positive pid")
 		}
 		return nil
-	case *agentreplv1.WatchDaemonRequest_Webview:
+	case *zettelv1.WatchDaemonRequest_Webview:
 		return nil
 	default:
 		return invalid("client", "the connecting client (emacs or webview) is required")
@@ -390,7 +390,7 @@ func validateWatchDaemonRequest(req *agentreplv1.WatchDaemonRequest) *connect.Er
 
 // validateWatchWebWorkspaceRequest is WatchWebWorkspaceRequest's base
 // function: the workspace and the page's own webapp build are REQUIRED.
-func validateWatchWebWorkspaceRequest(req *agentreplv1.WatchWebWorkspaceRequest) *connect.Error {
+func validateWatchWebWorkspaceRequest(req *zettelv1.WatchWebWorkspaceRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}

@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agentrepl/logging/procstat"
+	"zettel/logging/procstat"
 )
 
 // procfs reads Linux's process table from a /proc tree (procstat.Tree). It

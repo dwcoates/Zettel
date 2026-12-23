@@ -287,7 +287,7 @@ independent of the deferred item.
 - **CTRL-16 (unreachable control verbs), for internal uses** — the verbs are
   parked as UNROUTED, not as unusable inside the shim. The keep-alive YIELD
   OBLIGATION (`shim.md`: "a real prompt rolls context back to just after the
-  last real prompt") is wholly shim-internal and needs no agentrepl/shim verb,
+  last real prompt") is wholly shim-internal and needs no zettel/shim verb,
   so it is not a dependency on the parked routing pass. (`supportedAgents` is
   the one exception and is finding 1.)
 - **TOOLIO-23 (plan mode's product)** — the deferral text is STALE, not

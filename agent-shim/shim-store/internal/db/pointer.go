@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // pointerPrefix marks a value as one THIS store minted, in THIS encoding.

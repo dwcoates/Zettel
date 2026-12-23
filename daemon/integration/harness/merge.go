@@ -1,11 +1,11 @@
 package harness
 
 import (
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/lifecycleconfig"
+	"zettel/daemon/internal/lifecycleconfig"
 )
 
 // merge.go holds the merge-request shapes and the landing wait that the daemon
@@ -16,66 +16,66 @@ import (
 // request names each choice it makes; these are the spellings.
 
 // User is the user asking.
-func User() *agentreplv1.WorkspaceRequester {
-	return &agentreplv1.WorkspaceRequester{Asker: &agentreplv1.WorkspaceRequester_User{User: &agentreplv1.WorkspaceRequesterUser{}}}
+func User() *zettelv1.WorkspaceRequester {
+	return &zettelv1.WorkspaceRequester{Asker: &zettelv1.WorkspaceRequester_User{User: &zettelv1.WorkspaceRequesterUser{}}}
 }
 
 // AskedBy is WS's agent asking.
-func AskedBy(ws *workspacev1.WorkspaceRef) *agentreplv1.WorkspaceRequester {
-	return &agentreplv1.WorkspaceRequester{Asker: &agentreplv1.WorkspaceRequester_Workspace{Workspace: &agentreplv1.WorkspaceRequesterWorkspace{Workspace: ws}}}
+func AskedBy(ws *workspacev1.WorkspaceRef) *zettelv1.WorkspaceRequester {
+	return &zettelv1.WorkspaceRequester{Asker: &zettelv1.WorkspaceRequester_Workspace{Workspace: &zettelv1.WorkspaceRequesterWorkspace{Workspace: ws}}}
 }
 
 // Fresh is a fresh conversation.
-func Fresh() *agentreplv1.WorkspaceContextOrigin {
-	return &agentreplv1.WorkspaceContextOrigin{Origin: &agentreplv1.WorkspaceContextOrigin_Fresh{Fresh: &agentreplv1.WorkspaceContextOriginFresh{}}}
+func Fresh() *zettelv1.WorkspaceContextOrigin {
+	return &zettelv1.WorkspaceContextOrigin{Origin: &zettelv1.WorkspaceContextOrigin_Fresh{Fresh: &zettelv1.WorkspaceContextOriginFresh{}}}
 }
 
 // Fork is a fork of WS's conversation.
-func Fork(ws *workspacev1.WorkspaceRef) *agentreplv1.WorkspaceContextOrigin {
-	return &agentreplv1.WorkspaceContextOrigin{Origin: &agentreplv1.WorkspaceContextOrigin_Fork{Fork: &agentreplv1.WorkspaceContextOriginFork{Workspace: ws}}}
+func Fork(ws *workspacev1.WorkspaceRef) *zettelv1.WorkspaceContextOrigin {
+	return &zettelv1.WorkspaceContextOrigin{Origin: &zettelv1.WorkspaceContextOrigin_Fork{Fork: &zettelv1.WorkspaceContextOriginFork{Workspace: ws}}}
 }
 
 // Peer is a workspace standing on its own, landing by default on the primary
 // branch.
-func Peer() *agentreplv1.WorkspaceRelationship {
-	return &agentreplv1.WorkspaceRelationship{Kind: &agentreplv1.WorkspaceRelationship_Peer{Peer: &agentreplv1.WorkspaceRelationshipPeer{}}}
+func Peer() *zettelv1.WorkspaceRelationship {
+	return &zettelv1.WorkspaceRelationship{Kind: &zettelv1.WorkspaceRelationship_Peer{Peer: &zettelv1.WorkspaceRelationshipPeer{}}}
 }
 
 // Child is a child of PARENT, landing by default into PARENT's branch when the
 // two share a repository.
-func Child(parent *workspacev1.WorkspaceRef) *agentreplv1.WorkspaceRelationship {
-	return &agentreplv1.WorkspaceRelationship{Kind: &agentreplv1.WorkspaceRelationship_Child{Child: &agentreplv1.WorkspaceRelationshipChild{Parent: parent}}}
+func Child(parent *workspacev1.WorkspaceRef) *zettelv1.WorkspaceRelationship {
+	return &zettelv1.WorkspaceRelationship{Kind: &zettelv1.WorkspaceRelationship_Child{Child: &zettelv1.WorkspaceRelationshipChild{Parent: parent}}}
 }
 
 // LandsInto is the landing target into WS's branch.
-func LandsInto(ws *workspacev1.WorkspaceRef) *agentreplv1.WorkspaceLandingTarget {
-	return &agentreplv1.WorkspaceLandingTarget{Target: &agentreplv1.WorkspaceLandingTarget_Workspace{Workspace: &agentreplv1.WorkspaceLandingTargetWorkspace{Workspace: ws}}}
+func LandsInto(ws *workspacev1.WorkspaceRef) *zettelv1.WorkspaceLandingTarget {
+	return &zettelv1.WorkspaceLandingTarget{Target: &zettelv1.WorkspaceLandingTarget_Workspace{Workspace: &zettelv1.WorkspaceLandingTargetWorkspace{Workspace: ws}}}
 }
 
 // LandsOnPrimary is the landing target on the primary branch.
-func LandsOnPrimary() *agentreplv1.WorkspaceLandingTarget {
-	return &agentreplv1.WorkspaceLandingTarget{Target: &agentreplv1.WorkspaceLandingTarget_Primary{Primary: &agentreplv1.WorkspaceLandingTargetPrimary{}}}
+func LandsOnPrimary() *zettelv1.WorkspaceLandingTarget {
+	return &zettelv1.WorkspaceLandingTarget{Target: &zettelv1.WorkspaceLandingTarget_Primary{Primary: &zettelv1.WorkspaceLandingTargetPrimary{}}}
 }
 
 // Back and Front are a merge's placements.
-func Back() *agentreplv1.MergeQueuePlacement {
-	return &agentreplv1.MergeQueuePlacement{Place: &agentreplv1.MergeQueuePlacement_Back{Back: &agentreplv1.MergeQueuePlacementBack{}}}
+func Back() *zettelv1.MergeQueuePlacement {
+	return &zettelv1.MergeQueuePlacement{Place: &zettelv1.MergeQueuePlacement_Back{Back: &zettelv1.MergeQueuePlacementBack{}}}
 }
 
 // Front is the front of the queue.
-func Front() *agentreplv1.MergeQueuePlacement {
-	return &agentreplv1.MergeQueuePlacement{Place: &agentreplv1.MergeQueuePlacement_Front{Front: &agentreplv1.MergeQueuePlacementFront{}}}
+func Front() *zettelv1.MergeQueuePlacement {
+	return &zettelv1.MergeQueuePlacement{Place: &zettelv1.MergeQueuePlacement_Front{Front: &zettelv1.MergeQueuePlacementFront{}}}
 }
 
 // CreateEdit shapes a create request.
-type CreateEdit func(*agentreplv1.CreateWorkspaceRequest)
+type CreateEdit func(*zettelv1.CreateWorkspaceRequest)
 
 // Create is a standard create of a peer in REPOSITORY asked by the user, with
 // a fresh conversation, landing on the primary branch, shaped by EDITS.
-func Create(repository *workspacev1.RepositoryRef, edits ...CreateEdit) *agentreplv1.CreateWorkspaceRequest {
-	req := &agentreplv1.CreateWorkspaceRequest{
+func Create(repository *workspacev1.RepositoryRef, edits ...CreateEdit) *zettelv1.CreateWorkspaceRequest {
+	req := &zettelv1.CreateWorkspaceRequest{
 		Repository:    repository,
-		Form:          &agentreplv1.CreateWorkspaceRequest_Standard{Standard: &agentreplv1.CreateWorkspaceStandard{Relationship: Peer()}},
+		Form:          &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{Relationship: Peer()}},
 		Requester:     User(),
 		ContextOrigin: Fresh(),
 		Originator:    UserOrWorkspace(),
@@ -88,32 +88,32 @@ func Create(repository *workspacev1.RepositoryRef, edits ...CreateEdit) *agentre
 
 // UserOrWorkspace is the originator of every create the user or a workspace
 // makes.
-func UserOrWorkspace() *agentreplv1.WorkspaceOriginator {
-	return &agentreplv1.WorkspaceOriginator{Originator: &agentreplv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &agentreplv1.WorkspaceOriginatorUserOrWorkspace{}}}
+func UserOrWorkspace() *zettelv1.WorkspaceOriginator {
+	return &zettelv1.WorkspaceOriginator{Originator: &zettelv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &zettelv1.WorkspaceOriginatorUserOrWorkspace{}}}
 }
 
 // EmojiAck is the originator of a create the Slack emoji-ack system makes,
 // for the Slack message THREAD.
 func EmojiAck(thread string) CreateEdit {
-	return func(req *agentreplv1.CreateWorkspaceRequest) {
-		req.Originator = &agentreplv1.WorkspaceOriginator{Originator: &agentreplv1.WorkspaceOriginator_EmojiAck{EmojiAck: &agentreplv1.WorkspaceOriginatorEmojiAck{}}}
-		req.SlackOrigin = &agentreplv1.CreateWorkspaceSlackOrigin{ThreadUrl: thread}
+	return func(req *zettelv1.CreateWorkspaceRequest) {
+		req.Originator = &zettelv1.WorkspaceOriginator{Originator: &zettelv1.WorkspaceOriginator_EmojiAck{EmojiAck: &zettelv1.WorkspaceOriginatorEmojiAck{}}}
+		req.SlackOrigin = &zettelv1.CreateWorkspaceSlackOrigin{ThreadUrl: thread}
 	}
 }
 
 // Standard edits the standard form.
-func Standard(edit func(*agentreplv1.CreateWorkspaceStandard)) CreateEdit {
-	return func(req *agentreplv1.CreateWorkspaceRequest) { edit(req.GetStandard()) }
+func Standard(edit func(*zettelv1.CreateWorkspaceStandard)) CreateEdit {
+	return func(req *zettelv1.CreateWorkspaceRequest) { edit(req.GetStandard()) }
 }
 
 // FinishEdit changes a FinishWorkspace request.
-type FinishEdit func(*agentreplv1.FinishWorkspaceRequest)
+type FinishEdit func(*zettelv1.FinishWorkspaceRequest)
 
 // FinishRequest is a FinishWorkspace request landing WS's own work, asked by
 // the user at the back of the queue; EDITS change it.
-func FinishRequest(ws *workspacev1.WorkspaceRef, edits ...FinishEdit) *agentreplv1.FinishWorkspaceRequest {
-	req := &agentreplv1.FinishWorkspaceRequest{Workspace: ws, Requester: User(),
-		Outcome: &agentreplv1.FinishWorkspaceRequest_Land{Land: &agentreplv1.FinishWorkspaceLand{Placement: Back()}}}
+func FinishRequest(ws *workspacev1.WorkspaceRef, edits ...FinishEdit) *zettelv1.FinishWorkspaceRequest {
+	req := &zettelv1.FinishWorkspaceRequest{Workspace: ws, Requester: User(),
+		Outcome: &zettelv1.FinishWorkspaceRequest_Land{Land: &zettelv1.FinishWorkspaceLand{Placement: Back()}}}
 	for _, edit := range edits {
 		edit(req)
 	}
@@ -122,7 +122,7 @@ func FinishRequest(ws *workspacev1.WorkspaceRef, edits ...FinishEdit) *agentrepl
 
 // AtFront places a deploy at the front of its queue.
 func AtFront() FinishEdit {
-	return func(req *agentreplv1.FinishWorkspaceRequest) { req.GetLand().Placement = Front() }
+	return func(req *zettelv1.FinishWorkspaceRequest) { req.GetLand().Placement = Front() }
 }
 
 // IsLandingDeployed reports whether a run-log record is the ONE deploy a
@@ -156,12 +156,12 @@ func PromptHooks(texts ...string) []*repoconfigv1.Hook {
 
 // PreDeployPrompts are a request's deploy hooks: TEXTS as its pre-deploy
 // prompts, in place of the repository's.
-func PreDeployPrompts(texts ...string) *agentreplv1.CreateWorkspaceDeployHooks {
-	return &agentreplv1.CreateWorkspaceDeployHooks{PreDeploy: PromptHooks(texts...)}
+func PreDeployPrompts(texts ...string) *zettelv1.CreateWorkspaceDeployHooks {
+	return &zettelv1.CreateWorkspaceDeployHooks{PreDeploy: PromptHooks(texts...)}
 }
 
 // PostDeployPrompts are a request's deploy hooks: TEXTS as its post-deploy
 // prompts, in place of the repository's.
-func PostDeployPrompts(texts ...string) *agentreplv1.CreateWorkspaceDeployHooks {
-	return &agentreplv1.CreateWorkspaceDeployHooks{PostDeploy: PromptHooks(texts...)}
+func PostDeployPrompts(texts ...string) *zettelv1.CreateWorkspaceDeployHooks {
+	return &zettelv1.CreateWorkspaceDeployHooks{PostDeploy: PromptHooks(texts...)}
 }

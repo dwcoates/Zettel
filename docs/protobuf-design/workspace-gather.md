@@ -19,7 +19,7 @@ skill's flow, where every target replied on purpose with its own
 
 ## Iteration sequence
 
-1. Transport: ConnectRPC, the existing `agentrepl.v1.AgentRepl` service.
+1. Transport: ConnectRPC, the existing `zettel.v1.Zettel` service.
 2. Inventory: `GatherWorkspaces`, `GetGatherStatus`, both in the AGENT API
    suite.
 3. Conventions: the canonical `oneof result { success; error; }`.

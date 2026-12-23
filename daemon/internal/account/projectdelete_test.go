@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agent-repld/internal/account"
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/account"
+	"zettel/daemon/internal/dlog"
 )
 
 func TestDeleteProjectDeletesTheFolderUnderEveryRoot(t *testing.T) {

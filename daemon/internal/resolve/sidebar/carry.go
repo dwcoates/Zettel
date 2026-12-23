@@ -1,10 +1,10 @@
 package sidebar
 
 import (
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 )
 
 // A JOINING DAEMON PUBLISHES NO ARM IT HAS NOT THE FACTS FOR (2026-11-24).

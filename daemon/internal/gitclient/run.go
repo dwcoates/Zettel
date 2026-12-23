@@ -13,7 +13,6 @@
 package gitclient
 
 import (
-	"agentrepl/logging/childgroup"
 	"context"
 	"errors"
 	"os"
@@ -21,9 +20,10 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"zettel/logging/childgroup"
 
-	"agent-repld/internal/childproc"
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/childproc"
+	"zettel/daemon/internal/dlog"
 )
 
 // terminatingSignal reports the signal that killed the process, when one did.
@@ -44,8 +44,8 @@ func terminatingSignal(state *os.ProcessState) (syscall.Signal, bool) {
 // the same hook. The hook spells both names; TestTheHookSpellsTheMarkers holds
 // the two spellings together.
 const (
-	MergeQueueMarker = "AGENT_REPL_MERGE_QUEUE"
-	OwnerOverride    = "AGENT_REPL_OWNER_OVERRIDE"
+	MergeQueueMarker = "ZETTEL_MERGE_QUEUE"
+	OwnerOverride    = "ZETTEL_OWNER_OVERRIDE"
 )
 
 // hookMarkerVars are stripped from the INHERITED environment like the
@@ -177,7 +177,7 @@ func (in invocation) logContext() dlog.Context {
 
 // gitBinary is the git executable every invocation runs: "git", found on PATH,
 // unless the build named another. Test builds of the daemon link the mocked git
-// in here (`-ldflags -X agent-repld/internal/gitclient.gitBinary=<path>`,
+// in here (`-ldflags -X zettel/daemon/internal/gitclient.gitBinary=<path>`,
 // daemon/integration/harness), so a test daemon cannot reach the host's git
 // whatever its PATH holds.
 var gitBinary = "git"

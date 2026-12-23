@@ -47,9 +47,9 @@ tests view.
   workspace, and naming it by a blank string would be a sentinel.
 - Consequences: the runner's wait line is a contract between testrun and the
   daemon. It is defined ONCE, in a testrun package the daemon imports
-  (`agentrepl/testrun/seatwait`), so the line's format and its parse cannot
+  (`zettel/testrun/seatwait`), so the line's format and its parse cannot
   drift apart. The daemon reads lines, not `--events-fd` events, because the
   merge gate reads the runner's lines for every other edge it draws; the
-  agent-facing `agent-repld test run` stream gains no seat event in this change.
+  agent-facing `zettel test run` stream gains no seat event in this change.
 - Accepted cost: `started_at_ms` is the daemon's first reading of the wait, so a
   daemon restart mid-wait restarts the clock.

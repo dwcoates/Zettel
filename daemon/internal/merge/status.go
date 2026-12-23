@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/wsm"
 )
 
 // QueueStatus is one registered repository's queue as it stands.

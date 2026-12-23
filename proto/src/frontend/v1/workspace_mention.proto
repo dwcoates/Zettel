@@ -16,7 +16,7 @@ package frontend.v1;
 
 import "workspace/v1/workspace.proto";
 
-option go_package = "agentrepl/proto/frontend/v1;frontendv1";
+option go_package = "zettel/proto/frontend/v1;frontendv1";
 
 // Every workspace a response or prompt may mention, as one viewing workspace
 // links them in its feed and completes them in its composer.

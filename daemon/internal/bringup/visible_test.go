@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
-	"agent-repld/internal/wsm/wsmtest"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wsm/wsmtest"
 )
 
 // fakeRegistry answers the arrangement, merge queues and workspace records.

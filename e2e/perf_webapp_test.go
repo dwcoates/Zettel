@@ -22,14 +22,14 @@
 package e2e
 
 import (
-	"agentrepl/e2e/kit/stack"
 	"context"
 	"math"
 	"testing"
 	"time"
+	"zettel/e2e/kit/stack"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/grantedclock"
+	"zettel/daemon/integration/harness"
 )
 
 // WebappLayerPerfTimeout bounds the perf area's vitest child.
@@ -63,8 +63,8 @@ const wlPerfSamplesOperation = "webapp-layer.perf.samples"
 // The second workspace row 11c alternates the selection between. Read by
 // `perf.layer.test.ts`; the names are documented on each other.
 const (
-	wlPerfWorkspaceIDBEnv  = "AGENT_REPL_E2E_WORKSPACE_ID_B"
-	wlPerfWorkspaceDirBEnv = "AGENT_REPL_E2E_WORKSPACE_DIR_B"
+	wlPerfWorkspaceIDBEnv  = "ZETTEL_E2E_WORKSPACE_ID_B"
+	wlPerfWorkspaceDirBEnv = "ZETTEL_E2E_WORKSPACE_DIR_B"
 )
 
 // wlPerfRow is one shipped assertion and the budget it meets.

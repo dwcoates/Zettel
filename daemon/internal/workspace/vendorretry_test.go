@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
 )
 
 // retried is the shim's answer that it made the retry.

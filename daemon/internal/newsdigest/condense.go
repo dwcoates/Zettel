@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	newsdigestv1 "agentrepl/proto/newsdigest/v1"
+	newsdigestv1 "zettel/proto/newsdigest/v1"
 
-	"agent-repld/internal/headless"
-	"agent-repld/internal/mdfence"
-	"agent-repld/internal/prompts"
+	"zettel/daemon/internal/headless"
+	"zettel/daemon/internal/mdfence"
+	"zettel/daemon/internal/prompts"
 )
 
 // The condensing call.
@@ -52,7 +52,7 @@ type kindSpec struct {
 
 // kinds are the section kinds, most important first.
 var kinds = []kindSpec{
-	{token: "backend", heading: "Affects the agent-repl backend", arm: func() *newsdigestv1.DigestSectionKind {
+	{token: "backend", heading: "Affects the Zettel backend", arm: func() *newsdigestv1.DigestSectionKind {
 		return &newsdigestv1.DigestSectionKind{Kind: &newsdigestv1.DigestSectionKind_Backend{Backend: &newsdigestv1.DigestKindBackend{}}}
 	}},
 	{token: "deprecation", heading: "Deprecations", arm: func() *newsdigestv1.DigestSectionKind {
@@ -93,7 +93,7 @@ type answerItem struct {
 	Summary   string       `json:"summary"`
 	Effective *string      `json:"effective,omitempty"`
 	Links     []answerLink `json:"links"`
-	// Risk is the one-line reason the item could regress agent-repl; absent
+	// Risk is the one-line reason the item could regress Zettel; absent
 	// when the model did not mark it.
 	Risk *string `json:"risk,omitempty"`
 }

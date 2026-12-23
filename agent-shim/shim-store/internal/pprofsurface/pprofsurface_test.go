@@ -1,7 +1,6 @@
 package pprofsurface
 
 import (
-	"agentrepl/shim-store/internal/testclose"
 	"context"
 	"errors"
 	"net"
@@ -10,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zettel/shim-store/internal/testclose"
 )
 
 // shortSock keeps a socket path inside the platform's sun_path limit, which
@@ -48,7 +48,7 @@ func serve(t *testing.T, s *Surface) *http.Client {
 }
 
 func TestOpenIsOffByDefault(t *testing.T) {
-	// Arrange, Act. An unset AGENT_REPL_PPROF_ADDR reaches Open as "".
+	// Arrange, Act. An unset ZETTEL_PPROF_ADDR reaches Open as "".
 	surface, err := Open("")
 
 	// Assert. No listener exists at all: the capability is absent, not bound

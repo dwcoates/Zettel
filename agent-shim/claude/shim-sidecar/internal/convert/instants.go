@@ -11,7 +11,7 @@ package convert
 import (
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // parseInstant reads the vendor's RFC3339 timestamp into unix millis. A record

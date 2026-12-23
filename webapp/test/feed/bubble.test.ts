@@ -3,7 +3,7 @@ import { createControl } from "../../src/control.js";
 import { READER_TOGGLE_EVENT } from "../../src/expand.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clone, create } from "@bufbuild/protobuf";
-import { OpenFeedResponseSchema, type OpenFeedResponse } from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_feed_pb";
+import { OpenFeedResponseSchema, type OpenFeedResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
 import { FeedIdSchema, FeedRowOrderPinnedSchema, FeedRowSchema, type FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { clearClientFailures, onClientVerdict } from "../../src/rpc/link.js";
 import { mountBubble, type BubbleOverlay, type OverlayControls, type WireFold } from "../../src/feed/bubble.js";
@@ -30,7 +30,7 @@ import {
   type Harness,
   pagedRowContext,
 } from "./harness.js";
-import type { WatchFeedResponse } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_feed_pb";
+import type { WatchFeedResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
 import { TailFollow } from "../../src/scroll.js";
 import { DEFAULT_BACKOFF_INITIAL_MS, DEFAULT_BACKOFF_MAX_MS } from "../../src/rpc/streams.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";

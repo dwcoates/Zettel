@@ -30,7 +30,7 @@
 //     standing FeedColdGate row with the shim's own facts, plus
 //     Footer.SetColdGate), and answers it by re-opening with the chosen
 //     remediation (daemon/internal/workspace/answers.go:167-214).
-//   - proto/src/agentrepl/v1/endpoint_answer_cold_gate.proto: the three
+//   - proto/src/zettel/v1/endpoint_answer_cold_gate.proto: the three
 //     buttons (pay | clear | compact{model, scope}), and
 //     proto/src/frontend/v1/feed.proto's FeedColdGate{standing, resolved}.
 //
@@ -45,7 +45,7 @@
 // COLD_SEED) runs an ordinary, honestly stamped turn whose context is above the
 // cold-gate floor, and the successor daemon's shims judge the cache two hours
 // later than the clock (coldGateResumedLaterEnv: the shim's --fake-only
-// AGENT_REPL_FAKE_COLD_GATE_LATER_MS). Two hours clears the tier the fake's
+// ZETTEL_FAKE_COLD_GATE_LATER_MS). Two hours clears the tier the fake's
 // own usage object buys: its `cache_creation.ephemeral_1h_input_tokens` is
 // non-zero, so engine/cold.ts reads CACHE_TTL_1H_MS (one hour) as the lapse
 // bound.
@@ -83,8 +83,8 @@
 //     (it is `lock_holder_unavailable` now). The
 //     symptom was an AnswerColdGate refused "another process already owns
 //     vendor session ...", and it hit ONLY the remediated re-open because the
-//     cold refusal returns before either lock is taken. AGENT_REPL_SHIM_LOCK_BIN
-//     is now restated on the successor beside AGENT_REPL_LOCK_DIR.
+//     cold refusal returns before either lock is taken. ZETTEL_SHIM_LOCK_BIN
+//     is now restated on the successor beside ZETTEL_LOCK_DIR.
 //
 // The shim was checked and is CLEAN on the point the daemon half was suspected
 // of: a `SessionCold` refusal takes NO lock to leave behind, because both
@@ -110,7 +110,7 @@
 // THE SIDECAR NOW RESOLVES A TRANSCRIPT'S BOOK THROUGH THOSE FILES
 // (agent-shim/claude/shim-sidecar/internal/identity, wired at
 // cycle.go's mainAgentFor / rekeyRotations). It learns the state root from
-// --state-dir ($AGENT_REPL_STATE_DIR, else ~/.claude-emacs — the daemon's own
+// --state-dir ($ZETTEL_STATE_DIR, else ~/.claude-emacs — the daemon's own
 // precedence), which NewWorld passes it as the world's own root, and it never
 // derives a workspace key: it ENUMERATES `<state>/shim/*`, because the only
 // thing it holds for a transcript is the vendor's lossy, non-invertible cwd
@@ -135,16 +135,16 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/e2e/kit/stack"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/e2e/kit/stack"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/grantedclock"
+	"zettel/daemon/integration/harness"
 )
 
 // coldGateChainTimeout bounds every wait in this file. Reused verbatim from
@@ -243,7 +243,7 @@ type coldGate struct {
 // gate-free. Driving it here would have meant faking something.
 // coldGateResumedLaterEnv makes a daemon's shims judge the cold gate two hours
 // after the clock: past the fake usage's one-hour cache window.
-var coldGateResumedLaterEnv = "AGENT_REPL_FAKE_COLD_GATE_LATER_MS=" + strconv.Itoa(2*60*60*1000)
+var coldGateResumedLaterEnv = "ZETTEL_FAKE_COLD_GATE_LATER_MS=" + strconv.Itoa(2*60*60*1000)
 
 func raiseColdGate(t *testing.T) *coldGate {
 	t.Helper()
@@ -302,7 +302,7 @@ func raiseColdGate(t *testing.T) *coldGate {
 	opts.ExtraArgs = []string{"--default-config-dir", first.DefaultConfigDir}
 	// THE SUCCESSOR'S SHIMS JUDGE THE CACHE TWO HOURS ON. The seed turn is
 	// stamped honestly by every producer; only the successor's cold gate reads
-	// now as later (the shim's --fake-only AGENT_REPL_FAKE_COLD_GATE_LATER_MS),
+	// now as later (the shim's --fake-only ZETTEL_FAKE_COLD_GATE_LATER_MS),
 	// which is what a resume two hours after the seed would read.
 	opts.ExtraEnv = append(opts.ExtraEnv, coldGateResumedLaterEnv)
 	// The successor's boot and the resume its bring-up performs are two real
@@ -320,7 +320,7 @@ func raiseColdGate(t *testing.T) *coldGate {
 
 	// Mounting the workspace on the successor IS the implicit revival
 	// (daemon.md's SPAWN ON MOUNT), and its resume is what the shim refuses.
-	opened, err := w.Client().OpenWorkspace(w.Ctx(), connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: ws}))
+	opened, err := w.Client().OpenWorkspace(w.Ctx(), connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: ws}))
 	if err != nil {
 		footer.Close()
 		t.Fatalf("OpenWorkspace (cold resume): %v", err)
@@ -462,14 +462,14 @@ func awaitColdFooter(t *testing.T, w *stack.World, f *stack.FooterWatch, what st
 // success arm.
 func answerColdGate(t *testing.T, g *coldGate, choice any) {
 	t.Helper()
-	req := &agentreplv1.AnswerColdGateRequest{Workspace: g.ws, Gate: g.row.GetId()}
+	req := &zettelv1.AnswerColdGateRequest{Workspace: g.ws, Gate: g.row.GetId()}
 	switch c := choice.(type) {
-	case *agentreplv1.AnswerColdGatePay:
-		req.Choice = &agentreplv1.AnswerColdGateRequest_Pay{Pay: c}
-	case *agentreplv1.AnswerColdGateClear:
-		req.Choice = &agentreplv1.AnswerColdGateRequest_Clear{Clear: c}
-	case *agentreplv1.AnswerColdGateCompact:
-		req.Choice = &agentreplv1.AnswerColdGateRequest_Compact{Compact: c}
+	case *zettelv1.AnswerColdGatePay:
+		req.Choice = &zettelv1.AnswerColdGateRequest_Pay{Pay: c}
+	case *zettelv1.AnswerColdGateClear:
+		req.Choice = &zettelv1.AnswerColdGateRequest_Clear{Clear: c}
+	case *zettelv1.AnswerColdGateCompact:
+		req.Choice = &zettelv1.AnswerColdGateRequest_Compact{Compact: c}
 	default:
 		t.Fatalf("answerColdGate: unsupported choice %T", choice)
 	}
@@ -488,7 +488,7 @@ func answerColdGate(t *testing.T, g *coldGate, choice any) {
 // nothing is waited for, because the retirement is ordered before the ack.
 func assertGateRetiredByTheAnswer(t *testing.T, g *coldGate) {
 	t.Helper()
-	opened, err := g.w.Client().OpenFeed(g.w.Ctx(), connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: g.ws}))
+	opened, err := g.w.Client().OpenFeed(g.w.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: g.ws}))
 	if err != nil {
 		t.Fatalf("OpenFeed: %v", err)
 	}
@@ -539,7 +539,7 @@ func testColdGate(t *testing.T) {
 		defer g.footer.Close()
 
 		// Act
-		answerColdGate(t, g, &agentreplv1.AnswerColdGatePay{})
+		answerColdGate(t, g, &zettelv1.AnswerColdGatePay{})
 
 		// Assert
 		assertGateRetiredByTheAnswer(t, g)
@@ -552,7 +552,7 @@ func testColdGate(t *testing.T) {
 		defer g.footer.Close()
 
 		// Act
-		answerColdGate(t, g, &agentreplv1.AnswerColdGateClear{})
+		answerColdGate(t, g, &zettelv1.AnswerColdGateClear{})
 
 		// Assert
 		assertGateRetiredByTheAnswer(t, g)
@@ -571,7 +571,7 @@ func testColdGate(t *testing.T) {
 		wantScope := menu.GetScopes()[0]
 
 		// Act
-		answerColdGate(t, g, &agentreplv1.AnswerColdGateCompact{
+		answerColdGate(t, g, &zettelv1.AnswerColdGateCompact{
 			Model: &conversationv1.AgentModel{Name: wantModel.GetName()},
 			Scope: wantScope,
 		})

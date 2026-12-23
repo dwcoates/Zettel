@@ -3,11 +3,11 @@ package server
 import (
 	"context"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ctxend"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 )
 
 // THE WEB LINK'S SESSION IDENTITY (landing 15). The webapp is the one runtime
@@ -38,7 +38,7 @@ func (s *server) publishWebSessionIdentity(ctx context.Context, log dlog.Logger,
 	}
 	s.webStateTopic(ws).Publish(identity)
 	log.Debug(op, "published the web link's session identity", dlog.Context{
-		dlog.KeyAgentReplSessionID: identity.GetAgentReplSessionId(),
+		dlog.KeyZettelSessionID: identity.GetZettelSessionId(),
 	})
 }
 
@@ -50,7 +50,7 @@ func (s *server) composeWebSessionIdentity(
 	ctx context.Context,
 	log dlog.Logger,
 	ws ids.WorkspaceID,
-) (*agentreplv1.WebWorkspaceSessionIdentity, bool) {
+) (*zettelv1.WebWorkspaceSessionIdentity, bool) {
 	const op = "daemon.server.compose_web_session_identity"
 	session, hasSession, err := s.deps.DB.Session(ctx, ws)
 	if err != nil {
@@ -62,16 +62,16 @@ func (s *server) composeWebSessionIdentity(
 		log.Error(op, "could not read the session record", dlog.Context{"cause": err.Error()})
 		return nil, false
 	}
-	identity := &agentreplv1.WebWorkspaceSessionIdentity{}
+	identity := &zettelv1.WebWorkspaceSessionIdentity{}
 	if hasSession {
 		identity.ClaudeSessionId = session.VendorSessionID
-		identity.AgentReplSessionId = session.HostSessionID
+		identity.ZettelSessionId = session.HostSessionID
 	}
 	// THE OPERATING DAEMON'S ANSWER WINS. The fleet mints the identity, so
 	// while this daemon operates the session its answer is newer than the row
 	// the mint has not been written back to yet.
 	if facts, live := s.deps.SessionFacts.HostSessionFacts(ws); live && facts.SessionID != "" {
-		identity.AgentReplSessionId = facts.SessionID
+		identity.ZettelSessionId = facts.SessionID
 	}
 	return identity, true
 }

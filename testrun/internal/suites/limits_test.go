@@ -4,9 +4,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agentrepl/testrun/internal/command"
-	"agentrepl/testrun/internal/command/commandtest"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/command"
+	"zettel/testrun/internal/command/commandtest"
+	"zettel/testrun/roster"
 )
 
 // vitestTree is a module whose ensure script runs ensure, and a package in it

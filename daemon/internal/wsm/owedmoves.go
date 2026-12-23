@@ -6,12 +6,12 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
 // owedMovesDDL is the layout-212 addition: the move a rename owes a
-// workspace (agentrepl.v1.SetWorkspaceName). IT IS ADDITIVE: a new table the
+// workspace (zettel.v1.SetWorkspaceName). IT IS ADDITIVE: a new table the
 // previous build never names.
 //
 // A RENAME IS TOTAL: the workspace's branch and worktree directory move with

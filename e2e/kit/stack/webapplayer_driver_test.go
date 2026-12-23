@@ -1,14 +1,14 @@
 package stack
 
 import (
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
 	"context"
 	"fmt"
 	"os/exec"
 	"syscall"
 	"testing"
 	"time"
+	"zettel/daemon/integration/grantedclock"
+	"zettel/daemon/integration/harness"
 )
 
 // TestWebappLayerParticipantHoldOutlivesTheWaitBound pins the bound the host

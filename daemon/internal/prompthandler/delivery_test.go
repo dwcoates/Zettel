@@ -3,19 +3,19 @@ package prompthandler
 import (
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/wsm"
 )
 
 func TestDeliveryOfMapsEveryValue(t *testing.T) {
-	deferred := agentreplv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_DEFERRED
-	now := agentreplv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_NOW
-	unspecified := agentreplv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_UNSPECIFIED
-	unknown := agentreplv1.SubmitPromptDelivery(99)
+	deferred := zettelv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_DEFERRED
+	now := zettelv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_NOW
+	unspecified := zettelv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_UNSPECIFIED
+	unknown := zettelv1.SubmitPromptDelivery(99)
 	tests := []struct {
 		name    string
-		in      *agentreplv1.SubmitPromptDelivery
+		in      *zettelv1.SubmitPromptDelivery
 		want    wsm.Delivery
 		wantErr bool
 	}{

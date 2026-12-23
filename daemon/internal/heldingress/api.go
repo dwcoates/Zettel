@@ -1,5 +1,5 @@
 // Package heldingress is the held-prompt ingress:
-// $AGENT_REPL_STATE_DIR/held-prompts/held_*.json.
+// $ZETTEL_STATE_DIR/held-prompts/held_*.json.
 //
 // A client whose SubmitPrompt the daemon did not answer (no daemon, a stuck
 // one, a handover refusal) writes the prompt here instead of holding it in its
@@ -26,12 +26,12 @@ import (
 	"path/filepath"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/intakegate"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/resolve/holds"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/intakegate"
+	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/resolve/holds"
+	"zettel/daemon/internal/wsm"
 )
 
 // Ingress watches the held-prompt directory and ingests what it finds.
@@ -111,7 +111,7 @@ type Deps struct {
 }
 
 // DefaultSubmitBound bounds one entry's submission: the bound the editor
-// gives the same SubmitPrompt (agent-repl-connect-unary-timeout-seconds),
+// gives the same SubmitPrompt (zettel-workspace-connect-unary-timeout-seconds),
 // whose attempt the entry re-drives. Unbounded, a submission whose delivery
 // never answered held the workspace's one shim call and every sweep after it:
 // on 2026-10-20 a re-driven /compact waited on a session that never came up,

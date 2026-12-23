@@ -35,9 +35,9 @@ import (
 	"os"
 	"time"
 
-	"agentrepl/shim-claude-sidecar/internal/discover"
-	"agentrepl/shim-claude-sidecar/internal/logging"
-	"agentrepl/shim-claude-sidecar/internal/tail"
+	"zettel/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/tail"
 )
 
 type workspaceAttribution struct {

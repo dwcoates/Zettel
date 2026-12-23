@@ -16,7 +16,7 @@ struct Invocation: Equatable {
 // parseArgs reads ARGS (the arguments after the program): `scan --out FILE`,
 // `authorize --out FILE`, or `hotspot --name NAME [--from NETWORK] --out
 // FILE`, the flags in any order. Anything else is nil: an unknown verb or
-// flag (a `join` verb included: agent-repl never joins a known network
+// flag (a `join` verb included: Zettel never joins a known network
 // itself), a flag given twice or without its value, a hotspot without a
 // name, or another verb with a name or a from.
 func parseArgs(_ args: [String]) -> Invocation? {

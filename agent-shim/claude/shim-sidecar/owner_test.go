@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-claude-sidecar/internal/discover"
-	"agentrepl/shim-claude-sidecar/internal/logging"
-	"agentrepl/shim-claude-sidecar/internal/tail"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/tail"
 )
 
 func ownerIndexFor(t *testing.T) (*ownerIndex, *[]string) {

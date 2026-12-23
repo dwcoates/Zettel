@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/childproc"
-	"agent-repld/internal/envc"
+	"zettel/daemon/internal/childproc"
+	"zettel/daemon/internal/envc"
 )
 
 // execFunc is the one exec site, as a seam so the client's own tests never
@@ -55,7 +55,7 @@ func (c *Client) Run(ctx context.Context, req Request) (Response, error) {
 	// here for every headless call: the guard refuses only the DEFAULT
 	// `claude` on PATH, because an explicitly named binary is by definition
 	// not a call to the real CLI. That is what lets a test point
-	// AGENT_REPL_CLAUDE_BIN at a scripted stand-in and still exercise the
+	// ZETTEL_CLAUDE_BIN at a scripted stand-in and still exercise the
 	// whole call path, and what makes a run with no binary named refuse.
 	if c.bin == DefaultBin {
 		if err := c.guard.Check(req.Site); err != nil {

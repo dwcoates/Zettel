@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/account"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/replyquote"
-	"agent-repld/internal/resolve/feed"
+	"zettel/daemon/internal/account"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/replyquote"
+	"zettel/daemon/internal/resolve/feed"
 )
 
 // quoteBubble is SAID replying to QUOTED, the root-feed bubble ROW names, in

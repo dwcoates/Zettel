@@ -3,10 +3,10 @@ package topbar
 import (
 	"fmt"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/wsm"
 )
 
 // The link states the render-colors topbar_connectivity table is keyed by.

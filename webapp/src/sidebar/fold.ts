@@ -26,7 +26,7 @@
 import { FOLDED_CLASS } from "./folded-class.js";
 import { paintFoldCover } from "./fold-cover.js";
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import type { SidebarViewFoldSectionSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_sidebar_view_pb";
+import type { SidebarViewFoldSectionSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
 import type { RosterOpenRowChildrenFold } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import type { SidebarContext } from "./context.js";

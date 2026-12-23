@@ -24,7 +24,7 @@
 // it twice.
 //
 // THE MIRROR OF
-// agentrepl.v1's pull_request.proto: every message, field name and number is the
+// zettel.v1's pull_request.proto: every message, field name and number is the
 // same, so the daemon translates between the two on the wire, and its
 // descriptor-parity test fails the moment either side changes alone
 // (proto/AGENTS.md, "An auxiliary service's protos are its own").
@@ -4580,7 +4580,7 @@ const file_watcher_v1_pull_request_proto_rawDesc = "" +
 	",PULL_REQUEST_AUTHOR_ASSOCIATION_COLLABORATOR\x10\x03\x12/\n" +
 	"+PULL_REQUEST_AUTHOR_ASSOCIATION_CONTRIBUTOR\x10\x04\x12:\n" +
 	"6PULL_REQUEST_AUTHOR_ASSOCIATION_FIRST_TIME_CONTRIBUTOR\x10\x05\x12(\n" +
-	"$PULL_REQUEST_AUTHOR_ASSOCIATION_NONE\x10\x06B&Z$agentrepl/proto/watcher/v1;watcherv1b\x06proto3"
+	"$PULL_REQUEST_AUTHOR_ASSOCIATION_NONE\x10\x06B#Z!zettel/proto/watcher/v1;watcherv1b\x06proto3"
 
 var (
 	file_watcher_v1_pull_request_proto_rawDescOnce sync.Once

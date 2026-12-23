@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	"zettel/logging/logsite"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/wsm"
 )
 
 func TestSchedulePersistsTheScheduleInForce(t *testing.T) {
@@ -145,9 +145,9 @@ func TestCancelRefusesWhenNothingIsScheduled(t *testing.T) {
 func TestShutdownNowAnnouncesTheImmediateCauseAndExits(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	reason := &agentreplv1.DrainReason{
-		Kind: &agentreplv1.DrainReason_Operator{
-			Operator: &agentreplv1.DrainReasonOperator{Note: "the operator said so"},
+	reason := &zettelv1.DrainReason{
+		Kind: &zettelv1.DrainReason_Operator{
+			Operator: &zettelv1.DrainReasonOperator{Note: "the operator said so"},
 		},
 	}
 
@@ -182,8 +182,8 @@ func TestShutdownNowCarriesNoSuccessorAddress(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	if err := h.c.ShutdownNow(context.Background(), &agentreplv1.DrainReason{
-		Kind: &agentreplv1.DrainReason_Maintenance{Maintenance: &agentreplv1.DrainReasonMaintenance{}},
+	if err := h.c.ShutdownNow(context.Background(), &zettelv1.DrainReason{
+		Kind: &zettelv1.DrainReason_Maintenance{Maintenance: &zettelv1.DrainReasonMaintenance{}},
 	}); err != nil {
 		t.Fatalf("ShutdownNow: %v", err)
 	}
@@ -493,9 +493,9 @@ func assertStandDownBounded(t *testing.T, h *harness, wedged ids.WorkspaceID, bo
 
 // maintenanceReason is the typed reason the immediate-shutdown tests state
 // when the reason itself is not the subject.
-func maintenanceReason() *agentreplv1.DrainReason {
-	return &agentreplv1.DrainReason{
-		Kind: &agentreplv1.DrainReason_Maintenance{Maintenance: &agentreplv1.DrainReasonMaintenance{}},
+func maintenanceReason() *zettelv1.DrainReason {
+	return &zettelv1.DrainReason{
+		Kind: &zettelv1.DrainReason_Maintenance{Maintenance: &zettelv1.DrainReasonMaintenance{}},
 	}
 }
 
@@ -504,7 +504,7 @@ func TestShutdownNowRefusesAnArmlessReason(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	err := h.c.ShutdownNow(context.Background(), &agentreplv1.DrainReason{})
+	err := h.c.ShutdownNow(context.Background(), &zettelv1.DrainReason{})
 
 	// Assert
 	if err == nil {
@@ -1414,8 +1414,8 @@ func TestFireRecordsAFailedAcquisitionAtError(t *testing.T) {
 func TestShutdownNowRecordsWhyTheDaemonIsGoingDown(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	reason := &agentreplv1.DrainReason{Kind: &agentreplv1.DrainReason_Operator{
-		Operator: &agentreplv1.DrainReasonOperator{Note: "hard bounce"},
+	reason := &zettelv1.DrainReason{Kind: &zettelv1.DrainReason_Operator{
+		Operator: &zettelv1.DrainReasonOperator{Note: "hard bounce"},
 	}}
 
 	// Act
@@ -1438,8 +1438,8 @@ func TestShutdownNowRecordsWhyTheDaemonIsGoingDown(t *testing.T) {
 func TestScheduleRecordsWhyTheDaemonWillGoDown(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	note, err := EncodeReason(&agentreplv1.DrainReason{Kind: &agentreplv1.DrainReason_Operator{
-		Operator: &agentreplv1.DrainReasonOperator{Note: "replacing the disk"},
+	note, err := EncodeReason(&zettelv1.DrainReason{Kind: &zettelv1.DrainReason_Operator{
+		Operator: &zettelv1.DrainReasonOperator{Note: "replacing the disk"},
 	}})
 	if err != nil {
 		t.Fatalf("EncodeReason: %v", err)

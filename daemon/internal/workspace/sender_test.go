@@ -9,13 +9,13 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/shimclient"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/shimclient"
 )
 
 // fakeSenderClient answers each shim verb with whatever a test arranged.

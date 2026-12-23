@@ -12,7 +12,7 @@ package storeread.v1;
 import "conversation/v1/agent_activity.proto";
 import "conversation/v1/history.proto";
 
-option go_package = "agentrepl/proto/storeread/v1;storereadv1";
+option go_package = "zettel/proto/storeread/v1;storereadv1";
 
 // Which book, and where in it.
 message ReadHistoryPageRequest {

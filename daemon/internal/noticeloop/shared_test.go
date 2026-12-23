@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/mergenotice"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/workspacenotice"
-	"agent-repld/internal/workspacesubs"
+	"zettel/daemon/internal/mergenotice"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/workspacenotice"
+	"zettel/daemon/internal/workspacesubs"
 )
 
 // TestEveryNotifierDeliversThroughTheSharedLoop pins that each notifier of an

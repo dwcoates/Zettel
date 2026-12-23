@@ -2,18 +2,18 @@
 // run at background priority (see that script and require-background.mjs).
 import "../../../bin/require-background.mjs";
 import { defineConfig } from "vitest/config";
-import { agentReplViteServer } from "../../../bin/vite-server.mjs";
+import { zettelViteServer } from "../../../bin/vite-server.mjs";
 import { protobufRuntimeAliases } from "./protobuf-runtime-aliases.js";
 
 // The generated protobuf TS stubs live at proto/gen/ts, outside this
 // package. Vite's dev-server fs guard blocks files outside the project
-// root by default, so the server serves the agent-repl module
+// root by default, so the server serves the Zettel module
 // (bin/vite-server.mjs) and the relatively-imported stubs load. Their bare `@bufbuild/protobuf` imports resolve to this
 // package's own copy through the runtime aliases (protobuf-runtime-aliases.ts).
 
 export default defineConfig({
   resolve: { alias: protobufRuntimeAliases },
-  server: agentReplViteServer,
+  server: zettelViteServer,
   test: {
     // WORKER COUNT IS CAPPED. Vitest defaults to one worker per CPU, which is
     // a claim on the whole machine; measured on a 16-CPU host that is 2-5 GiB
@@ -73,14 +73,14 @@ export default defineConfig({
       provider: "istanbul",
       // A CONFINED CHUNK REPORTS ONLY WHAT IT LOADED. A coverage run cuts the
       // suite into chunks, each confined to its own files' inputs
-      // (testrun's AGENT_REPL_COVERAGE_LOADED_ONLY), and with an `include`
+      // (testrun's ZETTEL_COVERAGE_LOADED_ONLY), and with an `include`
       // set vitest also reads every included file the chunk never loaded, to
       // report it at zero: reads outside the chunk's inputs. So a chunk runs
       // without `include`, and the run's one merge (`--merge-reports`, which
       // no confinement holds) applies it, adding the files no chunk loaded
       // and, through `excludeAfterRemap`, keeping only what `include` and
       // `exclude` name.
-      include: process.env.AGENT_REPL_COVERAGE_LOADED_ONLY === "1" ? undefined : ["src/**/*.ts"],
+      include: process.env.ZETTEL_COVERAGE_LOADED_ONLY === "1" ? undefined : ["src/**/*.ts"],
       excludeAfterRemap: true,
       exclude: [
         "src/**/*.d.ts",

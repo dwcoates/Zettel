@@ -3,9 +3,9 @@ package prwatch
 import (
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ghclient"
-	"agent-repld/internal/watcherstore"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ghclient"
+	"zettel/daemon/internal/watcherstore"
 )
 
 // own anchors and records the rig's workspace's owned-link subscription to

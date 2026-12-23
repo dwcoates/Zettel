@@ -3,9 +3,9 @@ package promptqueue
 import (
 	"context"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // A RUNNING TURN WHOSE KILL THE SHIM CONFIRMED IS STOPPING (2026-12-14,

@@ -9,13 +9,13 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	testrunv1 "agentrepl/proto/testrun/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/testcases"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/testcases"
 )
 
-const casePkg = "modules/app/agent-repl/daemon/internal/merge"
+const casePkg = "modules/app/zettel/daemon/internal/merge"
 
 // mustRecordTestCases records CASES for WS, failing the test on any error.
 func mustRecordTestCases(t *testing.T, s *store, ws WorkspaceID, at int64, cases ...*testrunv1.TestSelection) {

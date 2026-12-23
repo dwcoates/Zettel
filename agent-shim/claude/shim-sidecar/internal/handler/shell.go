@@ -17,10 +17,10 @@ import (
 	"bytes"
 	"strconv"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-claude-sidecar/internal/convert"
-	"agentrepl/shim-claude-sidecar/internal/logging"
-	"agentrepl/shim-claude-sidecar/internal/tail"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/convert"
+	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/tail"
 )
 
 // exitMarkerPrefix opens the terminator line the harness appends to a shell spool

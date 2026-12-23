@@ -6,7 +6,7 @@
 // daemon/integration/scenariogoldens_test.go). What stays here is the one
 // test that wires the seam end to end -- a real prompt through SubmitPrompt,
 // answered by the real (--fake) shim against a named fake-SDK scenario --
-// and asserts what the feed and the footer draw for a failure agent-repl
+// and asserts what the feed and the footer draw for a failure Zettel
 // retries.
 //
 // UNGROUNDED FAKES. Per agent-shim/claude/shim/AGENTS.md and
@@ -27,8 +27,8 @@ package e2e
 import (
 	"testing"
 
-	"agentrepl/e2e/kit/stack"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/e2e/kit/stack"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // ---------------------------------------------------------------------------
@@ -50,7 +50,7 @@ var faApiErrorWarnings = []string{"daemon.feed.api_error"}
 // ---------------------------------------------------------------------------
 
 // testARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown wires the
-// owner's ruling of 2026-11-15 end to end: a failure agent-repl retries draws
+// owner's ruling of 2026-11-15 end to end: a failure Zettel retries draws
 // no error row while its retry waits, and the footer says the retry is
 // pending. `!api-429`'s fake fails the turn on a passing rate limit (no
 // exhausted allowance), which the shim retries on its 30-second cadence, so

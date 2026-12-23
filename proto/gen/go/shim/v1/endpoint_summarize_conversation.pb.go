@@ -32,12 +32,12 @@
 package shimv1
 
 import (
-	v1 "agentrepl/proto/conversation/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
 )
 
 const (
@@ -713,7 +713,7 @@ const file_shim_v1_endpoint_summarize_conversation_proto_rawDesc = "" +
 	"\x0funknown_session\x18\x02 \x01(\v2#.shim.v1.StartSessionUnknownSessionH\x00R\x0eunknownSession\x12N\n" +
 	"\x0falready_started\x18\x03 \x01(\v2#.shim.v1.StartSessionAlreadyStartedH\x00R\x0ealreadyStarted\x12\x16\n" +
 	"\x06detail\x18\x04 \x01(\tR\x06detailB\a\n" +
-	"\x05causeB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"\x05causeB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_summarize_conversation_proto_rawDescOnce sync.Once

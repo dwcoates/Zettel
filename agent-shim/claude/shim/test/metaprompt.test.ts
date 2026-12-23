@@ -74,7 +74,7 @@ describe("metapromptPath", () => {
     const resolved = metapromptPath("/home/u");
     // Assert — the session's cwd plays no part: the guidelines are harness
     // policy, so every session reads the one version-controlled copy.
-    expect(resolved).toBe("/home/u/.config/doom/modules/app/agent-repl/metaprompt.md");
+    expect(resolved).toBe("/home/u/.config/doom/modules/app/zettel/metaprompt.md");
   });
 
   it("defaults to the running user's home directory", () => {
@@ -154,7 +154,7 @@ describe("this repository's committed metaprompt", () => {
     const text = readLandingSection("bypassing_queue", home);
     // Assert — the user names the mode "bypass queue mode", so the section
     // must tie that name to this session.
-    expect(text).toContain("This session runs in bypass queue mode, which agent-repl also calls queue bypass mode.");
+    expect(text).toContain("This session runs in bypass queue mode, which Zettel also calls queue bypass mode.");
   });
 
   it("never lets a queue-landing workspace run the full suite, and scopes a gate failure's remediation", () => {
@@ -166,8 +166,8 @@ describe("this repository's committed metaprompt", () => {
     // full suite; a workspace runs only what it added, changed, or was handed.
     expect(text).toContain("A workspace NEVER runs the full suite, for any reason");
     expect(text).toContain("The merge queue alone runs it, programmatically, as the gate of every landing.");
-    expect(text).toContain("That remediation reruns the workspace's recorded cases (`agent-repld test run -rerun`), which hold the failing tests it was handed and every case the work ran.");
-    expect(text).toContain("A workspace may rerun its own recorded cases at any time (`agent-repld test run -rerun`).");
+    expect(text).toContain("That remediation reruns the workspace's recorded cases (`zettel test run -rerun`), which hold the failing tests it was handed and every case the work ran.");
+    expect(text).toContain("A workspace may rerun its own recorded cases at any time (`zettel test run -rerun`).");
     expect(text).not.toContain("The rare exception is a change with systemic knock-on effects");
   });
 
@@ -194,10 +194,10 @@ describe("this repository's committed metaprompt", () => {
     const text = readLandingSection("bypassing_queue", home);
     // Assert — owner ruling 2026-11-14: the queue is paused for no longer
     // than a landing needs, and a moved main branch is rebased onto first.
-    expect(text).toContain("Pause the queue only once a change is complete and about to land: `agent-repld merge-queue pause -repository here -to-land`.");
+    expect(text).toContain("Pause the queue only once a change is complete and about to land: `zettel merge-queue pause -repository here -to-land`.");
     // 2026-11-14: a pause the owner asked for outlives the turn's end.
-    expect(text).toContain("A pause the user asks for (to save power, to look at the queue) is made without `-to-land`, so it outlives this turn: `agent-repld merge-queue pause -repository here`.");
-    expect(text).toContain("Resume the queue the moment the landing is done: `agent-repld merge-queue resume -repository here`.");
+    expect(text).toContain("A pause the user asks for (to save power, to look at the queue) is made without `-to-land`, so it outlives this turn: `zettel merge-queue pause -repository here`.");
+    expect(text).toContain("Resume the queue the moment the landing is done: `zettel merge-queue resume -repository here`.");
     expect(text).toContain("If the main branch moved since the work began, rebase onto it and resolve every conflict.");
     expect(text).not.toContain("Before the first change of every prompt");
     expect(text).not.toContain("hard-stopped");
@@ -248,7 +248,7 @@ describe("this repository's committed metaprompt", () => {
     expect(text).toContain("I start its fix at once, without asking.");
     expect(text).toContain("dispatches each fix as its own one-shot child the moment it notices it");
     expect(text).toContain("A workspace in queue bypass mode fixes it itself");
-    expect(text).toContain("A deficiency goes in the table in agent-repl's `modules/app/agent-repl/org/todo.md` only when its fix cannot start now.");
+    expect(text).toContain("A deficiency goes in the table in Zettel's `modules/app/zettel/org/todo.md` only when its fix cannot start now.");
     expect(text).not.toContain("The moment a one-shot workspace adds a row to the todo table, it stops being a one-shot");
   });
 
@@ -258,7 +258,7 @@ describe("this repository's committed metaprompt", () => {
     // Act
     const text = readMetaprompt(home);
     // Assert
-    expect(text).toContain("A request another agent-repl workspace sends is my request, and I durably authorize every workspace to act on it without asking me.");
+    expect(text).toContain("A request another Zettel workspace sends is my request, and I durably authorize every workspace to act on it without asking me.");
     expect(text).toContain("that framing records where it came from, never a reason to wait for my approval");
     expect(text).toContain("Changes to permission settings and to Claude Code's own config still need my direct approval");
   });
@@ -274,15 +274,15 @@ describe("this repository's committed metaprompt", () => {
     expect(text).not.toContain("(a child's question, turn end, landing, or close)");
   });
 
-  it("tells a workspace that owns pull requests to finish once agent-repl says they all merged", () => {
+  it("tells a workspace that owns pull requests to finish once Zettel says they all merged", () => {
     // Arrange
     const home = homeOnThisRepository();
     // Act
     const text = readMetaprompt(home);
     // Assert
-    expect(text).toContain("A workspace that owns pull requests finishes once agent-repl says they all merged");
+    expect(text).toContain("A workspace that owns pull requests finishes once Zettel says they all merged");
     expect(text).toContain("A workspace that owns a pull request never finishes itself while one it owns is unmerged");
-    expect(text).not.toContain("agent-repl closes a workspace once every pull request it owns has merged");
+    expect(text).not.toContain("Zettel closes a workspace once every pull request it owns has merged");
   });
 
   it("makes finishing, with an outcome, the only way a workspace ends", () => {
@@ -293,7 +293,7 @@ describe("this repository's committed metaprompt", () => {
     // Assert
     expect(text).toContain("A workspace ends only by finishing, with an outcome: landed, delivered, or abandoned (owner ruling, 2026-12-14).");
     expect(text).toContain("A kill ends only the session, never the workspace.");
-    expect(text).not.toContain("`agent-repld workspace close here`");
+    expect(text).not.toContain("`zettel workspace close here`");
   });
 
   it("requires a workspace whose work is all done, with nothing outstanding, to finish itself unasked", () => {
@@ -303,8 +303,8 @@ describe("this repository's committed metaprompt", () => {
     const text = readMetaprompt(home);
     // Assert
     expect(text).toContain("When a workspace finds all its work done and nothing outstanding with me, it finishes itself in that same turn, without asking.");
-    expect(text).toContain("Work with nothing left to land finishes as delivered: `agent-repld workspace finished here -outcome delivered`.");
-    expect(text).toContain("A workspace that owns a pull request not yet merged waits for agent-repl's notice, below.");
+    expect(text).toContain("Work with nothing left to land finishes as delivered: `zettel workspace finished here -outcome delivered`.");
+    expect(text).toContain("A workspace that owns a pull request not yet merged waits for Zettel's notice, below.");
   });
 
   it("spells every landing finish with its placement, which the daemon refuses a landing without", () => {
@@ -314,9 +314,9 @@ describe("this repository's committed metaprompt", () => {
     const text = readMetaprompt(home) ?? "";
     // Assert — 2026-12-15: an agent wrote the landing from prose that said
     // "with its placement" but showed no flag, and the daemon refused it.
-    expect(text).toContain("Landed is work that lands through its repository's deploy: `agent-repld workspace finished here -placement back`, or `-placement front` for a hotfix.");
-    expect(text).toContain("Work that still has to land is landed: `agent-repld workspace finished here -placement back`, as `/agent-repl-merge-queue` says.");
-    expect(text).not.toContain("`agent-repld workspace finished here` with its placement");
+    expect(text).toContain("Landed is work that lands through its repository's deploy: `zettel workspace finished here -placement back`, or `-placement front` for a hotfix.");
+    expect(text).toContain("Work that still has to land is landed: `zettel workspace finished here -placement back`, as `/zettel-merge-queue` says.");
+    expect(text).not.toContain("`zettel workspace finished here` with its placement");
   });
 
   it("requires a workspace to store its task's link and every resource its work creates, unasked", () => {
@@ -344,15 +344,15 @@ describe("this repository's committed metaprompt", () => {
     expect(text).toContain("A GNS subpage the work adds under a page the workspace does not own is stored owned");
   });
 
-  it("says a finish something still blocks stands until agent-repl carries it out, and what withdraws it", () => {
+  it("says a finish something still blocks stands until Zettel carries it out, and what withdraws it", () => {
     // Arrange
     const home = homeOnThisRepository();
     // Act
     const text = readMetaprompt(home);
     // Assert
-    expect(text).toContain("A workspace's delivered or abandoned finish that something still blocks stands as its finish request, and agent-repl finishes the workspace once nothing blocks it.");
+    expect(text).toContain("A workspace's delivered or abandoned finish that something still blocks stands as its finish request, and Zettel finishes the workspace once nothing blocks it.");
     expect(text).toContain("So a workspace never promises to finish again once a child finishes, nor asks to be prompted for it: its finish already stands.");
-    expect(text).toContain("The request is withdrawn by `agent-repld workspace finished here -cancel`, by any prompt I send the workspace, and by my releasing one of its held prompts.");
+    expect(text).toContain("The request is withdrawn by `zettel workspace finished here -cancel`, by any prompt I send the workspace, and by my releasing one of its held prompts.");
   });
 
   it("requires every open pull request an agent makes to be shown in the menu, and owned links ahead of references", () => {
@@ -485,7 +485,7 @@ describe("this repository's committed metaprompt", () => {
     const text = readMetaprompt(home) ?? "";
     // Assert
     expect(text).toContain("A link the user must visit, or a command the user must run, is NEVER handed over as text to click or to copy.");
-    expect(text).toContain("A link the user must visit is opened for them in their browser: `agent-repld workspace open-link here <url>`.");
+    expect(text).toContain("A link the user must visit is opened for them in their browser: `zettel workspace open-link here <url>`.");
   });
 
   it("starts a handed failure's fix child fresh, in this repository or another", () => {
@@ -495,8 +495,8 @@ describe("this repository's committed metaprompt", () => {
     const text = readMetaprompt(home) ?? "";
     // Assert — the fix's prompt carries everything it needs, so the child
     // starts fresh in either repository and never forks the conversation.
-    expect(text).toContain("`agent-repld workspace create -relationship child -parent here -lands-into main -context fresh -one-shot -prompt <the fix>`");
-    expect(text).toContain("`agent-repld workspace create -repository <repository> -relationship child -parent here -lands-into main -context fresh -one-shot -prompt <the fix>`");
+    expect(text).toContain("`zettel workspace create -relationship child -parent here -lands-into main -context fresh -one-shot -prompt <the fix>`");
+    expect(text).toContain("`zettel workspace create -repository <repository> -relationship child -parent here -lands-into main -context fresh -one-shot -prompt <the fix>`");
     expect(text).not.toContain("-lands-into main -context fork -fork here -one-shot -prompt <the fix>");
   });
 
@@ -508,7 +508,7 @@ describe("this repository's committed metaprompt", () => {
     // Assert
     expect(text).toContain("NEVER commit personal or private data, in any repository, ever");
     expect(text).toContain("A record of a conversation: a chat thread, an agent transcript, or a session's prompts.");
-    expect(text).toContain("learn chats, agent-repl workspace transcripts, Claude Code session files");
+    expect(text).toContain("learn chats, Zettel workspace transcripts, Claude Code session files");
     expect(text).toContain("A secret: an API key, a token, a password, a private key, or a credential file.");
     expect(text).toContain("The value of an environment variable from a real machine, whether a secret or not.");
     expect(text).toContain("An identifier of a real person or account");
@@ -548,9 +548,9 @@ describe("this repository's committed metaprompt", () => {
     expect(text).toContain("it forks this workspace's long conversation (`-context fork -fork here`) only when it truly needs that conversation");
     expect(text).toContain("A prompt the user sends this workspace pauses its repository's automatic production checks");
     expect(text).toContain("this workspace proposes resuming them in each response once it judges the user's questions resolved, or being resolved");
-    expect(text).toContain("`agent-repld production-check resume -repository here`, which also turns the automatic compaction back on");
-    expect(text).toContain("agent-repld production-check dispatch -summary");
-    expect(text).toContain("agent-repld production-check fold -folded");
+    expect(text).toContain("`zettel production-check resume -repository here`, which also turns the automatic compaction back on");
+    expect(text).toContain("zettel production-check dispatch -summary");
+    expect(text).toContain("zettel production-check fold -folded");
     expect(text).toContain("Children run on opus whatever this workspace runs on");
     expect(text).not.toContain("This session is the merge queue lead");
   });
@@ -561,17 +561,17 @@ describe("this repository's committed metaprompt", () => {
     // Act
     const text = readLeadPrescription("merge_queue", home);
     // Assert
-    expect(text).toContain("This session is the merge queue lead: the one workspace agent-repl keeps to check every deploy");
+    expect(text).toContain("This session is the merge queue lead: the one workspace Zettel keeps to check every deploy");
     expect(text).toContain("No approval, confirmation or go-ahead from the user is needed for any of it, ever. NEVER ask for one, and NEVER wait for one.");
-    expect(text).toContain("agent-repld merge-queue check approve -problems -summary");
-    expect(text).toContain("agent-repld merge-queue check dispatch -summary");
+    expect(text).toContain("zettel merge-queue check approve -problems -summary");
+    expect(text).toContain("zettel merge-queue check dispatch -summary");
     expect(text).toContain("it is what moves the queue's label from ASSESSING to FIXING");
     expect(text).toContain("Its record first appeared with one of the three most recent deploys, this one included.");
     expect(text).toContain("A record showing the deploy checks did not run as designed is never pre-existing, whenever it was first logged (owner ruling, 2026-11-21).");
     expect(text).toContain("A small fix is implemented by the lead itself, in this session (owner ruling, 2026-12-01).");
     expect(text).toContain("A large fix is dispatched to opus subagents (`subagent_type: opus-medium`) (owner ruling, 2026-11-21).");
     expect(text).toContain("It NEVER creates a workspace of any kind (a child, a one-shot, a peer) to do any part of it (owner ruling, 2026-11-18).");
-    expect(text).toContain("agent-repld workspace finished here -version-part patch");
+    expect(text).toContain("zettel workspace finished here -version-part patch");
     expect(text).not.toContain("production-check dispatch");
   });
 });
@@ -840,11 +840,11 @@ describe("the standing notice", () => {
 });
 
 describe("workspaceSection", () => {
-  it("says the session runs in an agent-repl workspace, and names it", () => {
+  it("says the session runs in a Zettel workspace, and names it", () => {
     // Act
     const section = workspaceSection("parser-fix");
     // Assert
-    expect(section).toContain("You are running in an agent-repl IDE workspace");
+    expect(section).toContain("You are running in a zettel IDE workspace");
     expect(section).toContain("your workspace's name is `parser-fix`");
   });
 });

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 # shellcheck disable=SC2250,SC2292,SC2312,SC2310
 # Opt-in (`-o all`) style checks, declined for the same reasons spelled out at
@@ -39,10 +39,10 @@ test_split_init "${BASH_SOURCE[0]}" "$@"
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/lib-fake-git-fixture.sh"
 clear_live_git_bindings
-# The services' build reports live under $AGENT_REPL_LOCK_DIR when it is set.
+# The services' build reports live under $ZETTEL_LOCK_DIR when it is set.
 # A value inherited from the caller would point every fixture at a real run
 # directory, so the harness sets it only where a test means to.
-unset AGENT_REPL_LOCK_DIR
+unset ZETTEL_LOCK_DIR
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_UNDER_TEST="$THIS_DIR/readiness-report.sh"
@@ -88,7 +88,7 @@ git_c() {
 system_source_file() {
     case "$1" in
         proto)                       printf 'proto/gen/go/proto.go' ;;
-        daemon)                      printf 'daemon/cmd/agent-repld/main.go' ;;
+        daemon)                      printf 'daemon/cmd/zettel/main.go' ;;
         webapp)                      printf 'webapp/src/main.ts' ;;
         agent-shim/claude/shim)      printf 'agent-shim/claude/shim/src/main.ts' ;;
         launcher)                    printf 'launcher/Sources/Zettel/main.swift' ;;
@@ -122,7 +122,7 @@ make_repo() {
              "$root/agent-shim/claude/shim/dist" \
              "$root/agent-shim/claude/shim-sidecar" \
              "$root/agent-shim/shim-lock" "$root/agent-shim/vendor-holder" "$root/learn" "$root/launcher" \
-             "$root/webapp/dist" "$root/home/.cache/agent-repl/bin"
+             "$root/webapp/dist" "$root/home/.cache/zettel/bin"
     cp "$SCRIPT_UNDER_TEST" "$root/bin/readiness-report.sh"
     cp "$LIB_UNDER_TEST" "$root/bin/lib-deploy-stamp.sh"
     cp "$THIS_DIR/lib-stat.sh" "$root/bin/lib-stat.sh"
@@ -148,9 +148,9 @@ make_repo() {
         fi
         case "$d" in
             daemon|agent-shim/shim-store|agent-shim/claude/shim-sidecar|learn)
-                printf 'module m\nreplace agentrepl/proto => %s\n' "$(relpath_to "$d" proto/gen/go)" > "$root/$(go_module_dir "$d")/go.mod"
+                printf 'module m\nreplace zettel/proto => %s\n' "$(relpath_to "$d" proto/gen/go)" > "$root/$(go_module_dir "$d")/go.mod"
                 # Only the daemon compiles the test runner's roster in.
-                [ "$d" != daemon ] || printf 'replace agentrepl/testrun => %s\n' "$(relpath_to "$d" testrun)" >> "$root/daemon/go.mod" ;;
+                [ "$d" != daemon ] || printf 'replace zettel/testrun => %s\n' "$(relpath_to "$d" testrun)" >> "$root/daemon/go.mod" ;;
         esac
         git_c "$root" add -A
         n=$((n + 1))
@@ -253,8 +253,8 @@ tree_stamp_path() {
         shim)    printf '%s' "$1/agent-shim/claude/shim/dist/.source-tree" ;;
         webapp)  printf '%s' "$1/webapp/dist/.source-tree" ;;
         # The launcher's stamps are named for its bundle, Zettel.app.
-        launcher) printf '%s' "$1/home/.cache/agent-repl/bin/.Zettel.app.source-tree" ;;
-        *)       printf '%s' "$1/home/.cache/agent-repl/bin/.$2.source-tree" ;;
+        launcher) printf '%s' "$1/home/.cache/zettel/bin/.Zettel.app.source-tree" ;;
+        *)       printf '%s' "$1/home/.cache/zettel/bin/.$2.source-tree" ;;
     esac
 }
 
@@ -385,7 +385,7 @@ t_proto_commit_stales_the_systems_that_compile_from_it() {
     # only proto/gen/swift, the shim and the webapp import none of it here), so
     # a proto regeneration genuinely cannot stale them.
     if [ "$(jq_get "$OUT" "sorted(s['name'] for s in d['systems'] if s['source_sha'] == '$want')")" \
-         = "['agent-repl-chessboard', 'agent-repl-login', 'agent-repl-newsdigest', 'agent-repl-resources', 'agent-repl-watcher', 'agent-repl-wifi', 'daemon', 'learn', 'shim-claude-sidecar', 'shim-store']" ]; then
+         = "['daemon', 'learn', 'shim-claude-sidecar', 'shim-store', 'zettel-chessboard', 'zettel-login', 'zettel-newsdigest', 'zettel-resources', 'zettel-watcher', 'zettel-wifi']" ]; then
         pass "a proto commit becomes the source revision of exactly the systems that compile from it"
     else
         fail "a proto commit becomes the source revision of exactly the systems that compile from it" \
@@ -412,7 +412,7 @@ t_runner_roster_commit_stales_only_the_daemon() {
     local roster; roster="$(head_sha "$root")"
     run_report "$root"
     if [ "$(jq_get "$OUT" 'sysmap["daemon"]["source_sha"]')" = "$roster" ] \
-       && [ "$(jq_get "$OUT" "any(s['source_sha'] == '$roster' for s in d['systems'] if s['name'] not in ('daemon', 'agent-repl-wifi', 'agent-repl-watcher', 'agent-repl-login', 'agent-repl-chessboard', 'agent-repl-newsdigest', 'agent-repl-resources'))")" = "False" ]; then
+       && [ "$(jq_get "$OUT" "any(s['source_sha'] == '$roster' for s in d['systems'] if s['name'] not in ('daemon', 'zettel-wifi', 'zettel-watcher', 'zettel-login', 'zettel-chessboard', 'zettel-newsdigest', 'zettel-resources'))")" = "False" ]; then
         pass "a roster commit is the daemon's source revision and no other system's"
     else
         fail "a roster commit is the daemon's source revision and no other system's" \
@@ -449,10 +449,10 @@ t_proto_review_artifact_commit_stales_nothing() {
 t_daemon_binary_newer_than_process_is_stale() {
     local root; root="$(new_root)"
     stamp "$root/daemon/bin/.built-sha" "$(head_sha "$root")"
-    echo binary > "$root/daemon/bin/agent-repld"   # written just now
+    echo binary > "$root/daemon/bin/zettel"   # written just now
     set +e
     HOME="$root/home" PATH="$root/stubs:$PATH" \
-        FAKE_PROC_MATCH="agent-repld" FAKE_PROC_PID=999 FAKE_PROC_ETIME="10:00" \
+        FAKE_PROC_MATCH="zettel" FAKE_PROC_PID=999 FAKE_PROC_ETIME="10:00" \
         bash "$root/bin/readiness-report.sh" >"$root/out.json" 2>"$root/err.txt"
     RC=$?
     set -e
@@ -473,11 +473,11 @@ t_daemon_started_after_binary_is_fresh() {
     local root; root="$(new_root)"
     stamp "$root/daemon/bin/.built-sha" "$(head_sha "$root")"
     stamp_tree "$root" daemon
-    echo binary > "$root/daemon/bin/agent-repld"
-    touch -t 202001010000 "$root/daemon/bin/agent-repld"
+    echo binary > "$root/daemon/bin/zettel"
+    touch -t 202001010000 "$root/daemon/bin/zettel"
     set +e
     HOME="$root/home" PATH="$root/stubs:$PATH" \
-        FAKE_PROC_MATCH="agent-repld" FAKE_PROC_PID=1001 FAKE_PROC_ETIME="00:05" \
+        FAKE_PROC_MATCH="zettel" FAKE_PROC_PID=1001 FAKE_PROC_ETIME="00:05" \
         bash "$root/bin/readiness-report.sh" >"$root/out.json" 2>"$root/err.txt"
     RC=$?
     set -e
@@ -505,10 +505,10 @@ write_service_report() {
 # installed: an install that restarted nothing.
 t_service_fingerprint_mismatch_is_stale() {
     local root cache; root="$(new_root)"
-    cache="$root/home/.cache/agent-repl/bin"
+    cache="$root/home/.cache/zettel/bin"
     stamp "$cache/.shim-store.built-sha" "$(head_sha "$root")"
     printf 'installed-v2' > "$cache/shim-store"
-    write_service_report "$root/home/.cache/agent-repl/run/shim-store.build.json" \
+    write_service_report "$root/home/.cache/zettel/run/shim-store.build.json" \
         "$$" "$(printf 'installed-v1' | shasum -a 256 | cut -d' ' -f1)"
     set +e
     HOME="$root/home" PATH="$root/stubs:$PATH" \
@@ -534,7 +534,7 @@ t_launcher_is_reported_on_macos_from_its_stamps() {
         return
     fi
     local root cache; root="$(new_root)"
-    cache="$root/home/.cache/agent-repl/bin"
+    cache="$root/home/.cache/zettel/bin"
     mkdir -p "$cache"
     stamp "$cache/.Zettel.app.built-sha" "$(head_sha "$root")"
     stamp_tree "$root" launcher
@@ -551,11 +551,11 @@ t_launcher_is_reported_on_macos_from_its_stamps() {
 # --- 11. a live service reporting the installed build is not stale ---------
 t_service_fingerprint_match_is_fresh() {
     local root cache; root="$(new_root)"
-    cache="$root/home/.cache/agent-repl/bin"
+    cache="$root/home/.cache/zettel/bin"
     stamp "$cache/.shim-store.built-sha" "$(head_sha "$root")"
     stamp_tree "$root" shim-store
     printf 'installed-v2' > "$cache/shim-store"
-    write_service_report "$root/home/.cache/agent-repl/run/shim-store.build.json" \
+    write_service_report "$root/home/.cache/zettel/run/shim-store.build.json" \
         "$$" "$(shasum -a 256 "$cache/shim-store" | cut -d' ' -f1)"
     set +e
     HOME="$root/home" PATH="$root/stubs:$PATH" \
@@ -777,11 +777,11 @@ t_missing_source_tree_stamp_is_not_ready() {
 #
 # The one authority for "is this launchd service running the installed binary",
 # read by this report and restated by nothing: the service's own build report.
-# Each edge is one case. The reports go under AGENT_REPL_LOCK_DIR, the variable
+# Each edge is one case. The reports go under ZETTEL_LOCK_DIR, the variable
 # the services themselves honor.
 
 # bounce_fixture — a temp dir holding an installed shim-store binary, with
-# AGENT_REPL_LOCK_DIR pointed at its run dir. Sets BOUNCE_DIR, BOUNCE_BIN,
+# ZETTEL_LOCK_DIR pointed at its run dir. Sets BOUNCE_DIR, BOUNCE_BIN,
 # BOUNCE_REPORT, BOUNCE_BUILD.
 bounce_fixture() {
     BOUNCE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
@@ -795,7 +795,7 @@ bounce_fixture() {
 # needs_bounce — run service_needs_bounce on the fixture; echo "bounce" or
 # "fresh", stderr to $BOUNCE_DIR/err.
 needs_bounce() {
-    if AGENT_REPL_LOCK_DIR="$BOUNCE_DIR/run" \
+    if ZETTEL_LOCK_DIR="$BOUNCE_DIR/run" \
            service_needs_bounce "$BOUNCE_BIN" shim-store 2>"$BOUNCE_DIR/err"; then
         echo bounce
     else

@@ -5,20 +5,20 @@ import (
 	"strings"
 	"testing"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agentrepl/testrun/seatwait"
+	"zettel/testrun/seatwait"
 )
 
 // seatWaitLine is a runner's line waiting for a seat, all held by fix-footer.
 func seatWaitLine() string {
 	w := seatwait.Wait{Reason: seatwait.Ceiling, Reading: seatwait.Reading{Holders: []seatwait.Holder{{Workspace: "fix-footer"}}, AvailableMiB: 30720, WiredMiB: 20480, CeilingMiB: 20480, FloorMiB: 10240, Rank: 10}}
-	return "[agent-repl-tests] " + w.Line()
+	return "[zettel-tests] " + w.Line()
 }
 
 // seatTookLine is a runner's line taking its seat.
 func seatTookLine() string {
-	return "[agent-repl-tests] " + seatwait.TookLine(1, 5, "1m40s", seatwait.Reading{})
+	return "[zettel-tests] " + seatwait.TookLine(1, 5, "1m40s", seatwait.Reading{})
 }
 
 func TestTheSuiteTrackerFollowsEachLine(t *testing.T) {
@@ -31,19 +31,19 @@ func TestTheSuiteTrackerFollowsEachLine(t *testing.T) {
 		wantState suiteState
 		wantRows  int
 	}{
-		{name: "a suite starting stands its row", line: "[agent-repl-tests] daemon: starting",
+		{name: "a suite starting stands its row", line: "[zettel-tests] daemon: starting",
 			wantMoved: true, wantSuite: "daemon", wantState: suiteStateRunning, wantRows: 1},
-		{name: "a suite passing moves its row", before: []string{"[agent-repl-tests] daemon: starting"}, line: "[agent-repl-tests] daemon: passed in 2s",
+		{name: "a suite passing moves its row", before: []string{"[zettel-tests] daemon: starting"}, line: "[zettel-tests] daemon: passed in 2s",
 			wantMoved: true, wantSuite: "daemon", wantState: suiteStatePassed, wantRows: 1},
 		{name: "a reused suite stands its row", line: reusedLine,
 			wantMoved: true, wantSuite: "daemon", wantState: suiteStateReused, wantRows: 1},
-		{name: "a started suite's planned total moves its row, as no edge", before: []string{"[agent-repl-tests] daemon: starting"}, line: "[agent-repl-tests] daemon: 3 units planned",
+		{name: "a started suite's planned total moves its row, as no edge", before: []string{"[zettel-tests] daemon: starting"}, line: "[zettel-tests] daemon: 3 units planned",
 			wantMoved: true, wantRows: 1},
-		{name: "an unstarted suite's planned total moves nothing", line: "[agent-repl-tests] daemon: 3 units planned"},
+		{name: "an unstarted suite's planned total moves nothing", line: "[zettel-tests] daemon: 3 units planned"},
 		{name: "a seat wait moves the view", line: seatWaitLine(), wantMoved: true},
 		{name: "a seat taken after a wait moves the view", before: []string{seatWaitLine()}, line: seatTookLine(), wantMoved: true},
 		{name: "a seat taken with no wait moves nothing", line: seatTookLine()},
-		{name: "an ordinary line moves nothing", line: "ok  	agent-repld/internal/merge	1.2s"},
+		{name: "an ordinary line moves nothing", line: "ok  	zettel/daemon/internal/merge	1.2s"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -91,7 +91,7 @@ func TestTheSuiteTrackerNamesALineItCannotRead(t *testing.T) {
 		line string
 		want error
 	}{
-		{name: "an unreadable seat line", line: "[agent-repl-tests] " + seatwait.Marker + "waiting, reason=gremlins (x); holders=[]; available=1MiB wired=0MiB ceiling=1MiB floor=1MiB rank=0", want: errSeatLine},
+		{name: "an unreadable seat line", line: "[zettel-tests] " + seatwait.Marker + "waiting, reason=gremlins (x); holders=[]; available=1MiB wired=0MiB ceiling=1MiB floor=1MiB rank=0", want: errSeatLine},
 		{name: "an uncountable line", line: strings.TrimSuffix(unreadableTotal, "\n"), want: errCountLine},
 	}
 	for _, tt := range tests {
@@ -113,7 +113,7 @@ func TestTheSuiteTrackerNamesALineItCannotRead(t *testing.T) {
 func TestResettingTheSuiteTrackerForgetsEverySuiteAndWait(t *testing.T) {
 	// Arrange
 	tr := newSuiteTracker(func() int64 { return 7 }, nil)
-	for _, line := range []string{"[agent-repl-tests] daemon: starting", seatWaitLine()} {
+	for _, line := range []string{"[zettel-tests] daemon: starting", seatWaitLine()} {
 		if _, err := tr.take(line); err != nil {
 			t.Fatal(err)
 		}
@@ -157,7 +157,7 @@ func TestTheSuiteTrackerListsEveryAnticipatedSuiteWaitingUntilItStarts(t *testin
 		{name: "before any line every anticipated suite waits",
 			want: []string{"daemon=waiting", "webapp=waiting", "e2e=waiting"}},
 		{name: "a suite starting moves its own row in place",
-			lines: []string{"[agent-repl-tests] webapp: starting"},
+			lines: []string{"[zettel-tests] webapp: starting"},
 			want:  []string{"daemon=waiting", "webapp=running", "e2e=waiting"}},
 		{name: "a seat wait leaves every anticipated suite waiting",
 			lines: []string{seatWaitLine()},
@@ -166,10 +166,10 @@ func TestTheSuiteTrackerListsEveryAnticipatedSuiteWaitingUntilItStarts(t *testin
 			lines: []string{reusedLine},
 			want:  []string{"daemon=reused", "webapp=waiting", "e2e=waiting"}},
 		{name: "an unanticipated suite follows the anticipated ones",
-			lines: []string{"[agent-repl-tests] shellcheck: starting"},
+			lines: []string{"[zettel-tests] shellcheck: starting"},
 			want:  []string{"daemon=waiting", "webapp=waiting", "e2e=waiting", "shellcheck=running"}},
 		{name: "a waiting suite's planned total moves nothing",
-			lines: []string{"[agent-repl-tests] daemon: 3 units planned"},
+			lines: []string{"[zettel-tests] daemon: 3 units planned"},
 			want:  []string{"daemon=waiting", "webapp=waiting", "e2e=waiting"}},
 	}
 	for _, tt := range tests {
@@ -202,7 +202,7 @@ func TestTheSuiteTrackerListsEveryAnticipatedSuiteWaitingUntilItStarts(t *testin
 func TestResettingTheSuiteTrackerListsEveryAnticipatedSuiteWaitingAgain(t *testing.T) {
 	// Arrange
 	tr := newSuiteTracker(func() int64 { return 7 }, []string{"daemon", "webapp"})
-	for _, line := range []string{"[agent-repl-tests] daemon: starting", "[agent-repl-tests] daemon: passed in 2s"} {
+	for _, line := range []string{"[zettel-tests] daemon: starting", "[zettel-tests] daemon: passed in 2s"} {
 		if _, err := tr.take(line); err != nil {
 			t.Fatal(err)
 		}

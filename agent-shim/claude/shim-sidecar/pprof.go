@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"agentrepl/shim-claude-sidecar/internal/logging"
-	"agentrepl/shim-claude-sidecar/internal/pprofsurface"
+	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/pprofsurface"
 )
 
 // openPprofSurface opens the OPT-IN profiling surface and starts serving it.

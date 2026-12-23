@@ -28,7 +28,7 @@ describe("pageAddress", () => {
     expect(pageAddress(BOTH).logLevel).toBe("info");
   });
 
-  it("reads the host-delivered AGENT_REPL_LOG_LEVEL value", () => {
+  it("reads the host-delivered ZETTEL_LOG_LEVEL value", () => {
     expect(pageAddress(`${BOTH}&log_level=debug`).logLevel).toBe("debug");
   });
 

@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/feedid"
+	"zettel/daemon/internal/feedid"
 )
 
 // Feed addresses are persisted as their STRUCTURE, not as an encoded FeedId.

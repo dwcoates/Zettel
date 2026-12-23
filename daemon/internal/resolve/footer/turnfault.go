@@ -3,14 +3,14 @@ package footer
 import (
 	"time"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/ladder"
-	"agent-repld/internal/resolve/turnfault"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/ladder"
+	"zettel/daemon/internal/resolve/turnfault"
+	"zettel/daemon/internal/wsm"
 )
 
 // THE TURN FAULT (owner ruling, 2026-10-06): a turn that ended abnormally puts
@@ -19,7 +19,7 @@ import (
 // carries as its headline (resolve/turnfault). Every cause the vendor ended or
 // refused is `vendor_fault · vendor_error` (or the standing account block's
 // own step); the query or the agent process dying under the turn is
-// `agent_repl_fault · turn_died`; an interrupt and an expected stop raise
+// `zettel_fault · turn_died`; an interrupt and an expected stop raise
 // nothing. It stands until the next turn starts.
 //
 // THE FAULT IS RAISED FROM THE TURN'S CLOSE, NOT ITS TERMINAL. The roster
@@ -75,7 +75,7 @@ func (r *resolver) recordFailedEnding(s *wsState, failure *conversationv1.AgentF
 
 // recordQueryDeath records the query dying under the turn in flight.
 func (s *wsState) recordQueryDeath(died *conversationv1.SessionQueryDied) {
-	s.pendingEnding = &pendingEnding{class: ladder.AgentReplFailed, words: turnfault.OfQueryDeath(died)}
+	s.pendingEnding = &pendingEnding{class: ladder.ZettelFailed, words: turnfault.OfQueryDeath(died)}
 }
 
 // SetTurnEnded takes the close the prompt queue's door recorded for the last
@@ -156,9 +156,9 @@ func (s *wsState) vendorTurnFault() bool {
 	return s.turnFault != nil && s.turnFault.fault == ladder.VendorTurnFault
 }
 
-// agentReplTurnFault reports whether an agent-repl turn fault stands.
-func (s *wsState) agentReplTurnFault() bool {
-	return s.turnFault != nil && s.turnFault.fault == ladder.AgentReplTurnFault
+// zettelTurnFault reports whether a Zettel turn fault stands.
+func (s *wsState) zettelTurnFault() bool {
+	return s.turnFault != nil && s.turnFault.fault == ladder.ZettelTurnFault
 }
 
 // OnSignedIn takes a completed sign-in for the workspace's account root: the

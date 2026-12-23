@@ -68,7 +68,7 @@
             "text": "the query died — the agent binary's stream ended without closing"
           },
           "marker": {
-            "agentReplFault": {
+            "zettelFault": {
               "expansion": {
                 "resend": {
                   "said": {
@@ -99,7 +99,7 @@
               "text": "query died"
             },
             "label": {
-              "text": "agent-repl"
+              "text": "zettel"
             }
           },
           "queryDied": {

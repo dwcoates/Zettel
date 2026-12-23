@@ -3,12 +3,12 @@ import { type Control } from "../../../src/control.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
-import { AgentRepl } from "../../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   OpenInEditorResponseSchema,
   type OpenInEditorRequest,
   type OpenInEditorResponse,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_open_in_editor_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_open_in_editor_pb";
 import {
   FeedFindingsRowSchema,
   FeedFindingsSchema,
@@ -19,7 +19,7 @@ import {
 import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createTicker } from "../../../src/clock.js";
 import type { FailureSink } from "../../../src/failure/sink.js";
-import { createAgentReplClient } from "../../../src/rpc/client.js";
+import { createZettelClient } from "../../../src/rpc/client.js";
 import { testAppContext } from "../../rpc/app-context.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import {
@@ -44,7 +44,7 @@ interface Harness {
 function harness(answer?: OpenInEditorResponse, previous?: HTMLElement): Harness {
   const opened: OpenInEditorRequest[] = [];
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       openInEditor: (req) => {
         opened.push(req);
         return (
@@ -58,7 +58,7 @@ function harness(answer?: OpenInEditorResponse, previous?: HTMLElement): Harness
     opened,
     rc: {
       ctx: testAppContext({
-        client: createAgentReplClient(transport),
+        client: createZettelClient(transport),
         workspace: create(WorkspaceRefSchema, { id: "ws-1", dir: "/w" }),
         ticker: createTicker(1000),
         failures: SINK,

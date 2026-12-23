@@ -18,9 +18,9 @@ import (
 	"fmt"
 	"sync"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // Catalogs is the per-workspace table. The zero value is not usable; build

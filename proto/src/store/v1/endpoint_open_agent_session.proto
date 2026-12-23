@@ -8,7 +8,7 @@ package store.v1;
 import "conversation/v1/agent_activity.proto";
 import "store/v1/store.proto";
 
-option go_package = "agentrepl/proto/store/v1;storev1";
+option go_package = "zettel/proto/store/v1;storev1";
 
 // Open one agent's reading session: the first page, and the address of the
 // tail that follows it.

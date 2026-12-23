@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	learnv1 "agentrepl/proto/learn/v1"
+	learnv1 "zettel/proto/learn/v1"
 )
 
 func TestRegisterThreadMintsAThreadInTheZettelHome(t *testing.T) {

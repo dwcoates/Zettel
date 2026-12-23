@@ -12,8 +12,8 @@ reports/elisp-suite-audit-{1,2,3}.md.
 
 - connect 32/32, link 44/44, host 90/90, roster 71/71, daemon 30/30,
   verbs 99/99, composer 74/74 — every integration suite green standalone.
-- All-suite `lisp/test-agent-repl.el`: 3517/3518. ONE SURVIVING RED, order/
-  load-dependent only: `agent-repl-itest-link-bounce-indicator-clears-once-
+- All-suite `lisp/test-zettel.el`: 3517/3518. ONE SURVIVING RED, order/
+  load-dependent only: `zettel-itest-link-bounce-indicator-clears-once-
   reconnected` (test-integration-link.el:1193; audit-3 #10) timed out
   "waiting for 1 subscriber(s) on the daemon stream" after 132 s in the
   all-suite order; green standalone. First candidate cause: the bounce
@@ -45,12 +45,12 @@ URL builder.
 
 - Hook containment: a consumer's error inside link up/down/handover/promote
   runs is logged ERROR and the rest still run (never swallowed silently).
-- Promote hook `agent-repl-link-promote-functions` (OLD NEW); roster and the
+- Promote hook `zettel-workspace-link-promote-functions` (OLD NEW); roster and the
   prompt-queue drain register on it.
 - Connect finding: a server-streaming REFUSAL arrives as HTTP 200 + error end
   frame; ON-OPEN legitimately fires once before it; "subscribed" is keyed on
   acceptance AND the close outcome.
-- `agent-repl-install-commit-emoji-hook` stays (interactive provisioning of a
+- `zettel-workspace-install-commit-emoji-hook` stays (interactive provisioning of a
   blessed feature; no install.sh exists) — the 2026-08-29 removal targets the
   AUTO-installer.
 - Frontend gui send/interrupt plumbing (leaf in deleted frontend-client.el)
@@ -62,7 +62,7 @@ URL builder.
   address other than the standing successor is logged ERROR, not dialed.
 - Audit-3 #41: the finish-edge banner passes ACTIVATE nil (the backend's
   workspace-activation default).
-- `not_yet_adopted` retry paced by `agent-repl-host-handover-retry-delay`
+- `not_yet_adopted` retry paced by `zettel-workspace-host-handover-retry-delay`
   (implementation-detail override of "retry on acceptance"; the acceptance
   path stays for the no-successor case).
 - The webview buffer name stays a lookup key; naming.title renames the INPUT
@@ -87,8 +87,8 @@ URL builder.
 2. test-roster's `--with-editor` stub writes `:project-dir` itself and masked a
    gap; decide whether the stub should stop (touches every test in the file).
 3. Cosmetic: test-integration-composer.el:28 `declare-function
-   agent-repl--meta-wrap "prompts"` should name "agent-repl-core".
-4. A suite-wide `agent-repl--prompt-queue` cleanup helper (cross-test residue).
+   zettel-workspace--meta-wrap "prompts"` should name "zettel-workspace-core".
+4. A suite-wide `zettel-workspace--prompt-queue` cleanup helper (cross-test residue).
 5. Adversarial audit 4 (fable, fresh context) → loop per TEAMLEAD.md, then a
    sonnet-medium dead-code rescan over everything landed since R-DEADCODE-2.
 6. The create-or-update-workspace skill's `status` verb lost its
@@ -101,5 +101,5 @@ composer on none/terminal/unknown sends; foreign daemon adopted, never killed;
 drain indicator = global-mode-string segment; HostWorkspaceTransferred is
 empty — the successor address is always WatchDaemon's announcement; the
 webview reloads at the successor and self-adopts; Ctrl-B detach shows and
-refuses honestly. AGENT_REPL_FORBID_VENDOR_CALLS=1 on every test invocation;
+refuses honestly. ZETTEL_FORBID_VENDOR_CALLS=1 on every test invocation;
 no real git in tests; nothing deployed, hot-loaded or pushed.

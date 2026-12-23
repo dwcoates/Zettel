@@ -1,6 +1,6 @@
 # Workspace place swap
 
-The owner wants `SPC TAB p` (`agent-repl-workspace-place`) to read one digit
+The owner wants `SPC TAB p` (`zettel-workspace-place`) to read one digit
 0-9 without a return, naming a drawn tab slot (0 = slot 10), and swap that
 workspace's roster place with the current workspace's, so both the tab bar and
 the sidebar draw the two swapped. Roster order today is computed by the
@@ -21,7 +21,7 @@ so a swap needs a stored place and a daemon rpc to exchange two of them.
   among siblings is place order; creating a workspace assigns a place derived
   from its priority, and re-opening one moves it after every other place; setting a priority later does not move the
   workspace.
-- **Reopens:** `agent-repld.internal.resolve.sidebar.lessWorkspace()`'s
+- **Reopens:** `zettel.internal.resolve.sidebar.lessWorkspace()`'s
   priority-then-name order, and the `SetWorkspacePriority` comment "the roster
   orders by it".
 - **Does not claim:** that priority is retired; it still draws its badge and
@@ -45,7 +45,7 @@ so a swap needs a stored place and a daemon rpc to exchange two of them.
 
 ### SwapWorkspacePlaces (2026-10-11)
 
-- **What:** added `agentrepl.v1.SwapWorkspacePlaces` and its endpoint file
+- **What:** added `zettel.v1.SwapWorkspacePlaces` and its endpoint file
   `endpoint_swap_workspace_places.proto`, listed in `service.proto` beside
   `SetWorkspacePriority`.
 - **Why:** the owner's `SPC TAB p` swaps the current workspace with the one at
@@ -210,13 +210,13 @@ sidebar's walk" and the create-landing rule above. Not yet implemented.
 - **Why:** the tab bar is now the registry order, not the sidebar read top to
   bottom, so the daemon resolves it and Emacs draws it as sent.
 - **Consequences:** Emacs' tab bar, numerals, `s-{`/`s-}` and the daemon's
-  startup bring-up order read this list; `agent-repl-roster-walk` and
+  startup bring-up order read this list; `zettel-workspace-roster-walk` and
   `sidebar.TabOrder()` stop deriving tab order from the groupings. Collapsed
   and backlogged workspaces behave exactly as today (no number, no stop).
 
 ### MoveWorkspace replaces SwapWorkspacePlaces (2026-10-11)
 
-- **What:** `agentrepl.v1.MoveWorkspace` (`endpoint_move_workspace.proto`)
+- **What:** `zettel.v1.MoveWorkspace` (`endpoint_move_workspace.proto`)
   replaces `SwapWorkspacePlaces` and its file, including the `not_siblings`
   arm, as agreed.
 - **Why:** `SPC TAB p` moves the current workspace onto the pressed tab;
@@ -257,7 +257,7 @@ sidebar's walk" and the create-landing rule above. Not yet implemented.
 
 ### SwapWorkspaces replaces MoveWorkspace (2026-10-17)
 
-- **What:** `agentrepl.v1.SwapWorkspaces` (`endpoint_swap_workspaces.proto`)
+- **What:** `zettel.v1.SwapWorkspaces` (`endpoint_swap_workspaces.proto`)
   replaces `MoveWorkspace` and its file. The request keeps the same two
   roster-served refs, and the error arms are unchanged
   (`unknown_workspace`, `workspace_ref_mismatch`, `transferring_away`,
@@ -271,8 +271,8 @@ sidebar's walk" and the create-landing rule above. Not yet implemented.
 - **Consequences:** `wsm.SwapPlaces` replaces `MovePlace`. It parks the mover
   on the parking slot and exchanges the two places in one transaction, so no
   other row's place is written. The workspace verb, server handler, elisp
-  codec, verb (`agent-repl-verb-swap`) and command
-  (`agent-repl-workspace-swap`) are renamed the same way. Log operations
+  codec, verb (`zettel-workspace-verb-swap`) and command
+  (`zettel-workspace-workspace-swap`) are renamed the same way. Log operations
   become `daemon.wsm.swap_places`, `daemon.workspace.swap` and
   `elisp.commands.swap*`.
 
@@ -289,7 +289,7 @@ sidebar's walk" and the create-landing rule above. Not yet implemented.
 
 ### MoveWorkspace returns, judged against the grouped tab bar (2026-10-18)
 
-- **What:** `agentrepl.v1.MoveWorkspace` (`endpoint_move_workspace.proto`),
+- **What:** `zettel.v1.MoveWorkspace` (`endpoint_move_workspace.proto`),
   listed in `service.proto` beside `SwapWorkspaces`. Same two roster-served
   refs as before; two new error arms, `other_repository` and `not_siblings`.
 - **Semantics (implementer's, carried through under the owner's 2026-10-13
@@ -320,7 +320,7 @@ sidebar's walk" and the create-landing rule above. Not yet implemented.
 - **Ruling:** `SPC TAB p` must not work across repositories. This supersedes
   "any two workspaces can swap" (2026-10-17) for pairs of different
   repositories.
-- **What:** `agentrepl.v1.SwapWorkspacesError.other_repository`, an empty
+- **What:** `zettel.v1.SwapWorkspacesError.other_repository`, an empty
   arm; the request comment states the one-repository rule.
 - **Why:** the tab bar groups by repository, so a swap across repositories
   exchanged stored places and moved no tab.
@@ -376,7 +376,7 @@ sidebar's walk" and the create-landing rule above. Not yet implemented.
   `hidden_rows`, `merged_rows` under new field numbers (the old ones
   reserved); `RosterRow.children` retired (families nest in their list's row
   type); `RosterRows`, `RosterTabBar`, `RosterTab` and its arms removed.
-  `agentrepl.v1.family.proto`: `WorkspaceHasOpenChildren` (on CloseWorkspace,
+  `zettel.v1.family.proto`: `WorkspaceHasOpenChildren` (on CloseWorkspace,
   KillWorkspace, NukeWorkspace, SetWorkspaceBacklogged, MergeWorkspace) and
   `WorkspaceParentNotOpen` (on SetWorkspaceBacklogged, SetWorkspaceParent,
   CreateWorkspace, OpenWorkspace). `SwapWorkspacesError.not_siblings`.

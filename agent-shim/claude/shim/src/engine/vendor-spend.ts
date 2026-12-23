@@ -2,7 +2,7 @@
  * engine/vendor-spend.ts — what this session's vendor calls spent, counted
  * from the vendor's own usage, for the daemon's always-on spend metrics
  * (conversation.v1 vendor_spend.proto, shim.v1.ShimMeasurements
- * `vendor_spend`, skills/agent-repl-metrics/CATALOG.md `agentrepl_vendor_*`).
+ * `vendor_spend`, skills/zettel-metrics/CATALOG.md `zettel_vendor_*`).
  *
  * ONE CALL IS ONE MESSAGE ID. The SDK streams one API response as several
  * assistant messages, each restating the response's usage, the output count

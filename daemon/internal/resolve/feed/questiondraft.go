@@ -8,19 +8,19 @@ import (
 	"strings"
 	"unicode"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
 )
 
 // THE QUESTION DRAFT: what a standing question batch has been given so far,
 // and which question the card shows.
 //
-// ONE RECORD, TWO INPUTS. The webapp's clicks (agentrepl.v1.UpdateQuestionDraft)
-// and the editor's typed answer (agentrepl.v1.SubmitPromptAskAnswered) both
+// ONE RECORD, TWO INPUTS. The webapp's clicks (zettel.v1.UpdateQuestionDraft)
+// and the editor's typed answer (zettel.v1.SubmitPromptAskAnswered) both
 // edit the draft held on the ask's questionState, and the open card is drawn
 // from it (frontend.v1.FeedQuestionOpen). There is no submit: the edit that
 // answers the batch's last question CLAIMS the batch for delivery and hands the

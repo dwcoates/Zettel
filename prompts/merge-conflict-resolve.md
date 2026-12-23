@@ -5,12 +5,12 @@ The rebase is stopped in progress in {{worktree_dir}}. Resolve the conflict ther
 
 If {{target_branch}} already carries ALL of {{source_branch}}'s work under other commits (the same change landed separately), say so, then make this commit change nothing: restore every file it touches to the rebase's HEAD version (`git restore --source=HEAD --staged --worktree <file>` for each), so the rebase drops it. Declare it before your turn ends, naming where {{target_branch}} carries the work:
 
-`agent-repld merge-queue already-landed -reason "<the commit or change on {{target_branch}} that carries this branch's work>"`
+`zettel merge-queue already-landed -reason "<the commit or change on {{target_branch}} that carries this branch's work>"`
 
 The merge then ends with nothing to land once the rebase keeps none of the branch's commits. Declare it only when the whole branch is already there: a rebase that still keeps a commit after the declaration fails the merge. A branch with only some of its work already there is resolved as usual, keeping what is new.
 
 Never leave a resolution broken, unresolved or half done on purpose to make the merge fail: that spends the queue's test run on a merge that cannot land. If you cannot resolve the conflict correctly, give the merge up instead, then end your turn with a reply saying why:
 
-`agent-repld merge-queue give-up -reason "<why the conflict cannot be resolved here, in a sentence or two>"`
+`zettel merge-queue give-up -reason "<why the conflict cannot be resolved here, in a sentence or two>"`
 
 The merge leaves the queue at once, and the rebase is aborted so the branch keeps its base. {{after_give_up}}

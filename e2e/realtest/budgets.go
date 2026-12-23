@@ -19,7 +19,7 @@ import (
 // So realtest 1 is a MEASUREMENT run first and a gate second, and the two are
 // distinguished in the open:
 //
-//   - With AGENT_REPL_REALTEST_MEASURE=1 the test performs its one cold start,
+//   - With ZETTEL_REALTEST_MEASURE=1 the test performs its one cold start,
 //     reports every phase timing at the site, writes the manifest, and
 //     enforces the LOG HARVEST — which is the actual remediation bar — while
 //     saying in its output that the phase budgets are NOT enforced. Nothing

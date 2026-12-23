@@ -13,20 +13,20 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/features"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/refusalarm"
-	"agent-repld/internal/semver"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/features"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/refusalarm"
+	"zettel/daemon/internal/semver"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
 // TestUnknownWorkspaceIsRefusedByArm pins that a ref naming an id the registry
@@ -37,7 +37,7 @@ func TestUnknownWorkspaceIsRefusedByArm(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.SelectWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{
+		connect.NewRequest(&zettelv1.SelectWorkspaceRequest{
 			Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"},
 		}))
 
@@ -59,7 +59,7 @@ func TestWorkspaceRefMismatchCarriesTheRegistryDir(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.SelectWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{
+		connect.NewRequest(&zettelv1.SelectWorkspaceRequest{
 			Workspace: &workspacev1.WorkspaceRef{Id: string(testWorkspaceID), Dir: "/elsewhere"},
 		}))
 
@@ -81,7 +81,7 @@ func TestTransferringAwayCarriesTheSuccessorAddress(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.SelectWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -101,7 +101,7 @@ func TestNotYetAdoptedIsRefusedOnAJoiningDaemon(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.SelectWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -133,7 +133,7 @@ func TestNotYetAdoptedNamesTheServingDaemon(t *testing.T) {
 
 			// Act.
 			resp, err := h.Client.SelectWorkspace(context.Background(),
-				connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: ref()}))
+				connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ref()}))
 
 			// Assert.
 			if err != nil {
@@ -160,7 +160,7 @@ func TestOwnedWorkspaceIsServed(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.SelectWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -178,7 +178,7 @@ func TestFinishWorkspaceMapsTheVerbsRefusalsOntoItsArms(t *testing.T) {
 	tests := []struct {
 		name string
 		err  error
-		got  func(*agentreplv1.FinishWorkspaceError) bool
+		got  func(*zettelv1.FinishWorkspaceError) bool
 	}{
 		{name: "blocked carries its four fields", err: &workspace.Refusal{
 			Rpc: "FinishWorkspace", Arm: "blocked", Reason: "2 detached agents are still live",
@@ -188,17 +188,17 @@ func TestFinishWorkspaceMapsTheVerbsRefusalsOntoItsArms(t *testing.T) {
 				"merge_queued":   true,
 				"summary":        "2 detached agents are still live",
 			},
-		}, got: func(e *agentreplv1.FinishWorkspaceError) bool {
+		}, got: func(e *zettelv1.FinishWorkspaceError) bool {
 			b := e.GetBlocked()
 			return b.GetTurnInFlight() && b.GetLiveWork() == 3 &&
 				b.GetMergeQueued() && b.GetSummary() == "2 detached agents are still live"
 		}},
 		{name: "a repository's lead", err: fmt.Errorf("finish: %w", wsm.ErrRepositoryLeadStaysOpen),
-			got: func(e *agentreplv1.FinishWorkspaceError) bool { return e.GetRepositoryLead() != nil }},
+			got: func(e *zettelv1.FinishWorkspaceError) bool { return e.GetRepositoryLead() != nil }},
 		{name: "uncommitted changes", err: &workspace.Refusal{
 			Rpc: "FinishWorkspace", Arm: workspace.ArmUncommittedChanges, Reason: "the worktree holds uncommitted changes",
 			Fields: map[string]any{"dir": "/w/dirty", "detail": "the worktree holds uncommitted or untracked changes"},
-		}, got: func(e *agentreplv1.FinishWorkspaceError) bool {
+		}, got: func(e *zettelv1.FinishWorkspaceError) bool {
 			u := e.GetUncommittedChanges()
 			return u.GetDir() == "/w/dirty" && u.GetDetail() == "the worktree holds uncommitted or untracked changes"
 		}},
@@ -230,12 +230,12 @@ func TestFinishWorkspaceAnswersAnUnresolvableRefInBand(t *testing.T) {
 	tests := []struct {
 		name string
 		ref  *workspacev1.WorkspaceRef
-		got  func(*agentreplv1.FinishWorkspaceError) bool
+		got  func(*zettelv1.FinishWorkspaceError) bool
 	}{
 		{name: "an unknown workspace", ref: &workspacev1.WorkspaceRef{Id: "ws-nope", Dir: "/tmp/ws-nope"},
-			got: func(e *agentreplv1.FinishWorkspaceError) bool { return e.GetUnknownWorkspace() != nil }},
+			got: func(e *zettelv1.FinishWorkspaceError) bool { return e.GetUnknownWorkspace() != nil }},
 		{name: "a ref whose dir disagrees", ref: &workspacev1.WorkspaceRef{Id: string(testWorkspaceID), Dir: "/elsewhere"},
-			got: func(e *agentreplv1.FinishWorkspaceError) bool {
+			got: func(e *zettelv1.FinishWorkspaceError) bool {
 				return e.GetWorkspaceRefMismatch().GetRegistryDir() == testWorkspaceDir
 			}},
 	}
@@ -272,7 +272,7 @@ func TestOpenWorkspaceMapsThePurgingArm(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.OpenWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -311,7 +311,7 @@ func TestCreateWorkspaceRefusesAnUnknownRepository(t *testing.T) {
 // it, so a create reaches the verb instead of being refused on unknown_repository.
 func registeredRepoRef(h *harness) *workspacev1.RepositoryRef {
 	repo := wsm.Repository{
-		ID: wsm.RepoID("repo-1"), Dir: "/tmp/agent-repl-test-repo",
+		ID: wsm.RepoID("repo-1"), Dir: "/tmp/zettel-test-repo",
 		Name: "repo", DefaultBranch: "master",
 	}
 	h.DB.repositories = append(h.DB.repositories, repo)
@@ -320,11 +320,11 @@ func registeredRepoRef(h *harness) *workspacev1.RepositoryRef {
 
 // standardCreate builds a standard create request for repoRef, with opID set
 // when non-empty.
-func standardCreate(repoRef *workspacev1.RepositoryRef, opID string) *agentreplv1.CreateWorkspaceRequest {
-	req := &agentreplv1.CreateWorkspaceRequest{
+func standardCreate(repoRef *workspacev1.RepositoryRef, opID string) *zettelv1.CreateWorkspaceRequest {
+	req := &zettelv1.CreateWorkspaceRequest{
 		Repository: repoRef,
-		Form: &agentreplv1.CreateWorkspaceRequest_Standard{
-			Standard: &agentreplv1.CreateWorkspaceStandard{Relationship: peerRelationship()},
+		Form: &zettelv1.CreateWorkspaceRequest_Standard{
+			Standard: &zettelv1.CreateWorkspaceStandard{Relationship: peerRelationship()},
 		},
 		Requester:     userRequester(),
 		ContextOrigin: freshContext(),
@@ -339,12 +339,12 @@ func standardCreate(repoRef *workspacev1.RepositoryRef, opID string) *agentreplv
 // proveDaemonSubscription opens a WatchDaemon stream and proves it is live by
 // pushing a drain schedule and receiving it, so a later progress event cannot
 // be lost to a subscription that had not finished attaching.
-func proveDaemonSubscription(t *testing.T, h *harness) *connect.ServerStreamForClient[agentreplv1.WatchDaemonResponse] {
+func proveDaemonSubscription(t *testing.T, h *harness) *connect.ServerStreamForClient[zettelv1.WatchDaemonResponse] {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	stream := dialEmacsDaemon(t, h, ctx, emacsDaemonRequest)
-	h.Server.DrainScheduled(&agentreplv1.DaemonDrainScheduled{AtMs: 1})
+	h.Server.DrainScheduled(&zettelv1.DaemonDrainScheduled{AtMs: 1})
 	if !stream.Receive() {
 		t.Fatalf("prove the subscription: %v", stream.Err())
 	}
@@ -531,13 +531,13 @@ func TestCreateWorkspaceRelaysProgressStagesInOrder(t *testing.T) {
 
 // createStageArm names the arm set on an entered_stage, so a test compares the
 // stage a push carried by name. An unset or unknown arm names itself as such.
-func createStageArm(stage *agentreplv1.WorkspaceCreateStage) string {
+func createStageArm(stage *zettelv1.WorkspaceCreateStage) string {
 	switch stage.GetStage().(type) {
-	case *agentreplv1.WorkspaceCreateStage_DerivingName:
+	case *zettelv1.WorkspaceCreateStage_DerivingName:
 		return "deriving_name"
-	case *agentreplv1.WorkspaceCreateStage_CreatingWorktree:
+	case *zettelv1.WorkspaceCreateStage_CreatingWorktree:
 		return "creating_worktree"
-	case *agentreplv1.WorkspaceCreateStage_StartingSession:
+	case *zettelv1.WorkspaceCreateStage_StartingSession:
 		return "starting_session"
 	case nil:
 		return "<unset>"
@@ -718,7 +718,7 @@ func TestOpenWorkspaceRelaysProgressStagesInOrder(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.OpenWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: ref(), OpId: "op-open"}))
+		connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: ref(), OpId: "op-open"}))
 	if err != nil {
 		t.Fatalf("OpenWorkspace: %v", err)
 	}
@@ -745,17 +745,17 @@ func TestOpenWorkspaceRelaysProgressStagesInOrder(t *testing.T) {
 // openStageArm names the arm set on an open's entered_stage, so a test compares
 // the stage a push carried by name. An unset or unknown arm names itself as
 // such.
-func openStageArm(stage *agentreplv1.WorkspaceOpenStage) string {
+func openStageArm(stage *zettelv1.WorkspaceOpenStage) string {
 	switch stage.GetStage().(type) {
-	case *agentreplv1.WorkspaceOpenStage_CheckingWorktree:
+	case *zettelv1.WorkspaceOpenStage_CheckingWorktree:
 		return "checking_worktree"
-	case *agentreplv1.WorkspaceOpenStage_StartingSession:
+	case *zettelv1.WorkspaceOpenStage_StartingSession:
 		return "starting_session"
-	case *agentreplv1.WorkspaceOpenStage_ClearingFinished:
+	case *zettelv1.WorkspaceOpenStage_ClearingFinished:
 		return "clearing_closed"
-	case *agentreplv1.WorkspaceOpenStage_CheckingBuild:
+	case *zettelv1.WorkspaceOpenStage_CheckingBuild:
 		return "checking_build"
-	case *agentreplv1.WorkspaceOpenStage_RestoringWorktree:
+	case *zettelv1.WorkspaceOpenStage_RestoringWorktree:
 		return "restoring_worktree"
 	case nil:
 		return "<unset>"
@@ -773,7 +773,7 @@ func TestOpenWorkspaceArmsNoReporterWithoutAnOpID(t *testing.T) {
 
 	// Act.
 	if _, err := h.Client.OpenWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: ref()})); err != nil {
+		connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: ref()})); err != nil {
 		t.Fatalf("OpenWorkspace: %v", err)
 	}
 
@@ -794,14 +794,14 @@ func TestOpenWorkspaceRelaysNoUnmappedStage(t *testing.T) {
 
 	// Act.
 	if _, err := h.Client.OpenWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: ref(), OpId: "op-bad"})); err != nil {
+		connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: ref(), OpId: "op-bad"})); err != nil {
 		t.Fatalf("OpenWorkspace: %v", err)
 	}
 	// A second, MAPPED open proves the stream is live and carried nothing for
 	// the unmapped stage — the only way to assert an absence on a stream.
 	h.Verbs.openStages = []workspace.OpenStage{workspace.OpenStageCheckingWorktree}
 	if _, err := h.Client.OpenWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: ref(), OpId: "op-good"})); err != nil {
+		connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: ref(), OpId: "op-good"})); err != nil {
 		t.Fatalf("OpenWorkspace: %v", err)
 	}
 
@@ -816,12 +816,12 @@ func TestOpenWorkspaceRelaysNoUnmappedStage(t *testing.T) {
 
 // ---- SetWorkspaceBacklogged ----------------------------------------------------
 
-func hideArm() *agentreplv1.SetWorkspaceBackloggedRequest_Hide {
-	return &agentreplv1.SetWorkspaceBackloggedRequest_Hide{Hide: &agentreplv1.SetWorkspaceBackloggedHide{}}
+func hideArm() *zettelv1.SetWorkspaceBackloggedRequest_Hide {
+	return &zettelv1.SetWorkspaceBackloggedRequest_Hide{Hide: &zettelv1.SetWorkspaceBackloggedHide{}}
 }
 
-func showArm() *agentreplv1.SetWorkspaceBackloggedRequest_Show {
-	return &agentreplv1.SetWorkspaceBackloggedRequest_Show{Show: &agentreplv1.SetWorkspaceBackloggedShow{}}
+func showArm() *zettelv1.SetWorkspaceBackloggedRequest_Show {
+	return &zettelv1.SetWorkspaceBackloggedRequest_Show{Show: &zettelv1.SetWorkspaceBackloggedShow{}}
 }
 
 // TestSetWorkspaceBackloggedHandsThePlaceToTheVerb pins each visibility arm
@@ -829,11 +829,11 @@ func showArm() *agentreplv1.SetWorkspaceBackloggedRequest_Show {
 func TestSetWorkspaceBackloggedHandsThePlaceToTheVerb(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.SetWorkspaceBackloggedRequest
+		req  *zettelv1.SetWorkspaceBackloggedRequest
 		want bool
 	}{
-		{"hide", &agentreplv1.SetWorkspaceBackloggedRequest{Workspace: ref(), Visibility: hideArm()}, true},
-		{"show", &agentreplv1.SetWorkspaceBackloggedRequest{Workspace: ref(), Visibility: showArm()}, false},
+		{"hide", &zettelv1.SetWorkspaceBackloggedRequest{Workspace: ref(), Visibility: hideArm()}, true},
+		{"show", &zettelv1.SetWorkspaceBackloggedRequest{Workspace: ref(), Visibility: showArm()}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -867,7 +867,7 @@ func TestSetWorkspaceBackloggedRefusesAnUnknownWorkspace(t *testing.T) {
 
 	// Act
 	resp, err := h.Client.SetWorkspaceBacklogged(context.Background(),
-		connect.NewRequest(&agentreplv1.SetWorkspaceBackloggedRequest{
+		connect.NewRequest(&zettelv1.SetWorkspaceBackloggedRequest{
 			Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"}, Visibility: hideArm(),
 		}))
 
@@ -892,7 +892,7 @@ func TestSetWorkspaceBackloggedMapsTheVerbsRefusal(t *testing.T) {
 
 	// Act
 	resp, err := h.Client.SetWorkspaceBacklogged(context.Background(),
-		connect.NewRequest(&agentreplv1.SetWorkspaceBackloggedRequest{Workspace: ref(), Visibility: hideArm()}))
+		connect.NewRequest(&zettelv1.SetWorkspaceBackloggedRequest{Workspace: ref(), Visibility: hideArm()}))
 
 	// Assert
 	if err != nil {
@@ -910,22 +910,22 @@ func TestSetWorkspaceBackloggedMapsTheVerbsRefusal(t *testing.T) {
 func TestChangeWorkspaceLinksHandsTheChangeToTheVerb(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.ChangeWorkspaceLinksRequest
+		req  *zettelv1.ChangeWorkspaceLinksRequest
 		want string
 	}{
-		{"set", &agentreplv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &agentreplv1.ChangeWorkspaceLinksRequest_Set{Set: &agentreplv1.ChangeWorkspaceLinksSet{Url: "https://example.com/pr/1", Label: "The pull request", Ownership: workspace.LinkOwnershipView(true)}}},
+		{"set", &zettelv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &zettelv1.ChangeWorkspaceLinksRequest_Set{Set: &zettelv1.ChangeWorkspaceLinksSet{Url: "https://example.com/pr/1", Label: "The pull request", Ownership: workspace.LinkOwnershipView(true)}}},
 			"set https://example.com/pr/1 The pull request owned"},
-		{"set of an announcement", &agentreplv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &agentreplv1.ChangeWorkspaceLinksRequest_Set{Set: &agentreplv1.ChangeWorkspaceLinksSet{Url: "https://w.slack.com/archives/C1/p1", Label: "The pull request's announcement",
-			Ownership: &agentreplv1.WorkspaceLinkOwnership{Ownership: &agentreplv1.WorkspaceLinkOwnership_Owned{Owned: &agentreplv1.WorkspaceLinkOwned{Announces: &agentreplv1.WorkspaceLinkAnnouncement{Url: "https://example.com/pr/1"}}}}}}},
+		{"set of an announcement", &zettelv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &zettelv1.ChangeWorkspaceLinksRequest_Set{Set: &zettelv1.ChangeWorkspaceLinksSet{Url: "https://w.slack.com/archives/C1/p1", Label: "The pull request's announcement",
+			Ownership: &zettelv1.WorkspaceLinkOwnership{Ownership: &zettelv1.WorkspaceLinkOwnership_Owned{Owned: &zettelv1.WorkspaceLinkOwned{Announces: &zettelv1.WorkspaceLinkAnnouncement{Url: "https://example.com/pr/1"}}}}}}},
 			"set https://w.slack.com/archives/C1/p1 The pull request's announcement owned announcing https://example.com/pr/1"},
-		{"set of a reference", &agentreplv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &agentreplv1.ChangeWorkspaceLinksRequest_Set{Set: &agentreplv1.ChangeWorkspaceLinksSet{Url: "https://example.com/t/1", Label: "The tracking ticket", Ownership: workspace.LinkOwnershipView(false)}}},
+		{"set of a reference", &zettelv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &zettelv1.ChangeWorkspaceLinksRequest_Set{Set: &zettelv1.ChangeWorkspaceLinksSet{Url: "https://example.com/t/1", Label: "The tracking ticket", Ownership: workspace.LinkOwnershipView(false)}}},
 			"set https://example.com/t/1 The tracking ticket reference"},
-		{"remove", &agentreplv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &agentreplv1.ChangeWorkspaceLinksRequest_Remove{Remove: &agentreplv1.ChangeWorkspaceLinksRemove{Url: "https://example.com/pr/1"}}},
+		{"remove", &zettelv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &zettelv1.ChangeWorkspaceLinksRequest_Remove{Remove: &zettelv1.ChangeWorkspaceLinksRemove{Url: "https://example.com/pr/1"}}},
 			"remove https://example.com/pr/1"},
-		{"show", &agentreplv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &agentreplv1.ChangeWorkspaceLinksRequest_Show{Show: &agentreplv1.ChangeWorkspaceLinksShow{Urls: []string{"https://a", "https://b"}}}},
+		{"show", &zettelv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &zettelv1.ChangeWorkspaceLinksRequest_Show{Show: &zettelv1.ChangeWorkspaceLinksShow{Urls: []string{"https://a", "https://b"}}}},
 			"show https://a,https://b"},
-		{"clear", &agentreplv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &agentreplv1.ChangeWorkspaceLinksRequest_Clear{Clear: &agentreplv1.ChangeWorkspaceLinksClear{}}}, "clear"},
-		{"relabel", &agentreplv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &agentreplv1.ChangeWorkspaceLinksRequest_Relabel{Relabel: &agentreplv1.ChangeWorkspaceLinksRelabel{Labels: []*agentreplv1.ChangeWorkspaceLinksRelabeling{
+		{"clear", &zettelv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &zettelv1.ChangeWorkspaceLinksRequest_Clear{Clear: &zettelv1.ChangeWorkspaceLinksClear{}}}, "clear"},
+		{"relabel", &zettelv1.ChangeWorkspaceLinksRequest{Workspace: ref(), Change: &zettelv1.ChangeWorkspaceLinksRequest_Relabel{Relabel: &zettelv1.ChangeWorkspaceLinksRelabel{Labels: []*zettelv1.ChangeWorkspaceLinksRelabeling{
 			{Url: "https://a", Label: "Game Review with Marcos"}, {Url: "https://b", Label: "Game Review with Dmitry"}}}}},
 			"relabel https://a=Game Review with Marcos,https://b=Game Review with Dmitry"},
 	}
@@ -962,9 +962,9 @@ func TestChangeWorkspaceLinksRefusesAnUnknownWorkspace(t *testing.T) {
 
 	// Act
 	resp, err := h.Client.ChangeWorkspaceLinks(context.Background(),
-		connect.NewRequest(&agentreplv1.ChangeWorkspaceLinksRequest{
+		connect.NewRequest(&zettelv1.ChangeWorkspaceLinksRequest{
 			Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"},
-			Change:    &agentreplv1.ChangeWorkspaceLinksRequest_Clear{Clear: &agentreplv1.ChangeWorkspaceLinksClear{}},
+			Change:    &zettelv1.ChangeWorkspaceLinksRequest_Clear{Clear: &zettelv1.ChangeWorkspaceLinksClear{}},
 		}))
 
 	// Assert
@@ -985,43 +985,43 @@ func TestChangeWorkspaceLinksMapsTheVerbsRefusals(t *testing.T) {
 	tests := []struct {
 		name    string
 		refusal *workspace.Refusal
-		check   func(e *agentreplv1.ChangeWorkspaceLinksError) bool
+		check   func(e *zettelv1.ChangeWorkspaceLinksError) bool
 	}{
 		{name: "invalid_link", refusal: &workspace.Refusal{Arm: workspace.ArmInvalidLink, Fields: map[string]any{"url": "ftp://x", "reason": "url must be http or https"}},
-			check: func(e *agentreplv1.ChangeWorkspaceLinksError) bool {
+			check: func(e *zettelv1.ChangeWorkspaceLinksError) bool {
 				return e.GetInvalidLink().GetUrl() == "ftp://x" && e.GetInvalidLink().GetReason() == "url must be http or https"
 			}},
 		{name: "invalid_label", refusal: &workspace.Refusal{Arm: workspace.ArmInvalidLabel, Fields: map[string]any{"label": "Doc", "reason": "a label is 2 to 8 words, not 1"}},
-			check: func(e *agentreplv1.ChangeWorkspaceLinksError) bool {
+			check: func(e *zettelv1.ChangeWorkspaceLinksError) bool {
 				return e.GetInvalidLabel().GetLabel() == "Doc" && e.GetInvalidLabel().GetReason() == "a label is 2 to 8 words, not 1"
 			}},
 		{name: "unknown_link", refusal: &workspace.Refusal{Arm: workspace.ArmUnknownLink, Fields: map[string]any{"url": "https://absent"}},
-			check: func(e *agentreplv1.ChangeWorkspaceLinksError) bool {
+			check: func(e *zettelv1.ChangeWorkspaceLinksError) bool {
 				return e.GetUnknownLink().GetUrl() == "https://absent"
 			}},
 		{name: "unknown_announced_link", refusal: &workspace.Refusal{Arm: workspace.ArmUnknownAnnouncedLink, Fields: map[string]any{"url": "https://absent"}},
-			check: func(e *agentreplv1.ChangeWorkspaceLinksError) bool {
+			check: func(e *zettelv1.ChangeWorkspaceLinksError) bool {
 				return e.GetUnknownAnnouncedLink().GetUrl() == "https://absent"
 			}},
 		{name: "too_many_shown", refusal: &workspace.Refusal{Arm: workspace.ArmTooManyShown, Fields: map[string]any{"named": uint32(6), "limit": uint32(5)}},
-			check: func(e *agentreplv1.ChangeWorkspaceLinksError) bool {
+			check: func(e *zettelv1.ChangeWorkspaceLinksError) bool {
 				return e.GetTooManyShown().GetNamed() == 6 && e.GetTooManyShown().GetLimit() == 5
 			}},
 		{name: "pull_request_owned_elsewhere", refusal: &workspace.Refusal{Arm: workspace.ArmPullRequestOwnedElsewhere,
 			Fields: map[string]any{"url": "https://github.com/o/r/pull/7", "owner": &workspacev1.WorkspaceRef{Id: "w2", Dir: "/w2"}, "owner_name": "owner"}},
-			check: func(e *agentreplv1.ChangeWorkspaceLinksError) bool {
+			check: func(e *zettelv1.ChangeWorkspaceLinksError) bool {
 				got := e.GetPullRequestOwnedElsewhere()
 				return got.GetUrl() == "https://github.com/o/r/pull/7" && got.GetOwner().GetId() == "w2" && got.GetOwnerName() == "owner"
 			}},
 		{name: "subpage_of_owned_link", refusal: &workspace.Refusal{Arm: workspace.ArmSubpageOfOwnedLink,
 			Fields: map[string]any{"url": "https://gns.example.com/key/a.b", "owned_page_url": "https://gns.example.com/key/a"}},
-			check: func(e *agentreplv1.ChangeWorkspaceLinksError) bool {
+			check: func(e *zettelv1.ChangeWorkspaceLinksError) bool {
 				got := e.GetSubpageOfOwnedLink()
 				return got.GetUrl() == "https://gns.example.com/key/a.b" && got.GetOwnedPageUrl() == "https://gns.example.com/key/a"
 			}},
 		{name: "owned_link_unshown", refusal: &workspace.Refusal{Arm: workspace.ArmOwnedLinkUnshown,
 			Fields: map[string]any{"owned_url": "https://example.com/owned", "reference_url": "https://example.com/reference"}},
-			check: func(e *agentreplv1.ChangeWorkspaceLinksError) bool {
+			check: func(e *zettelv1.ChangeWorkspaceLinksError) bool {
 				got := e.GetOwnedLinkUnshown()
 				return got.GetOwnedUrl() == "https://example.com/owned" && got.GetReferenceUrl() == "https://example.com/reference"
 			}},
@@ -1034,8 +1034,8 @@ func TestChangeWorkspaceLinksMapsTheVerbsRefusals(t *testing.T) {
 
 			// Act
 			resp, err := h.Client.ChangeWorkspaceLinks(context.Background(),
-				connect.NewRequest(&agentreplv1.ChangeWorkspaceLinksRequest{Workspace: ref(),
-					Change: &agentreplv1.ChangeWorkspaceLinksRequest_Set{Set: &agentreplv1.ChangeWorkspaceLinksSet{Url: "ftp://x", Label: "Doc", Ownership: workspace.LinkOwnershipView(false)}}}))
+				connect.NewRequest(&zettelv1.ChangeWorkspaceLinksRequest{Workspace: ref(),
+					Change: &zettelv1.ChangeWorkspaceLinksRequest_Set{Set: &zettelv1.ChangeWorkspaceLinksSet{Url: "ftp://x", Label: "Doc", Ownership: workspace.LinkOwnershipView(false)}}}))
 
 			// Assert
 			if err != nil {
@@ -1070,7 +1070,7 @@ func TestFamilyRefusalsReachEveryRpcThatCarriesThem(t *testing.T) {
 			name:  "SetWorkspaceBacklogged has_open_children",
 			setUp: func(h *harness) { h.Verbs.setBackloggedErr = fmt.Errorf("hide: %w", familyChildren) },
 			call: func(h *harness) (bool, error) {
-				resp, err := h.Client.SetWorkspaceBacklogged(context.Background(), connect.NewRequest(&agentreplv1.SetWorkspaceBackloggedRequest{Workspace: ref(), Visibility: hideArm()}))
+				resp, err := h.Client.SetWorkspaceBacklogged(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceBackloggedRequest{Workspace: ref(), Visibility: hideArm()}))
 				return err == nil && resp.Msg.GetError().GetHasOpenChildren() != nil, err
 			},
 		},
@@ -1086,7 +1086,7 @@ func TestFamilyRefusalsReachEveryRpcThatCarriesThem(t *testing.T) {
 			name:  "SetWorkspaceBacklogged repository_lead",
 			setUp: func(h *harness) { h.Verbs.setBackloggedErr = fmt.Errorf("hide: %w", wsm.ErrRepositoryLeadStaysOpen) },
 			call: func(h *harness) (bool, error) {
-				resp, err := h.Client.SetWorkspaceBacklogged(context.Background(), connect.NewRequest(&agentreplv1.SetWorkspaceBackloggedRequest{Workspace: ref(), Visibility: hideArm()}))
+				resp, err := h.Client.SetWorkspaceBacklogged(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceBackloggedRequest{Workspace: ref(), Visibility: hideArm()}))
 				return err == nil && resp.Msg.GetError().GetRepositoryLead() != nil, err
 			},
 		},
@@ -1094,7 +1094,7 @@ func TestFamilyRefusalsReachEveryRpcThatCarriesThem(t *testing.T) {
 			name:  "SetWorkspaceBacklogged parent_not_open",
 			setUp: func(h *harness) { h.Verbs.setBackloggedErr = fmt.Errorf("show: %w", parentNotOpen) },
 			call: func(h *harness) (bool, error) {
-				resp, err := h.Client.SetWorkspaceBacklogged(context.Background(), connect.NewRequest(&agentreplv1.SetWorkspaceBackloggedRequest{Workspace: ref(), Visibility: hideArm()}))
+				resp, err := h.Client.SetWorkspaceBacklogged(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceBackloggedRequest{Workspace: ref(), Visibility: hideArm()}))
 				return err == nil && resp.Msg.GetError().GetParentNotOpen().GetBacklogged() != nil, err
 			},
 		},
@@ -1102,7 +1102,7 @@ func TestFamilyRefusalsReachEveryRpcThatCarriesThem(t *testing.T) {
 			name:  "OpenWorkspace parent_not_open",
 			setUp: func(h *harness) { h.Verbs.openErr = fmt.Errorf("open: %w", parentNotOpen) },
 			call: func(h *harness) (bool, error) {
-				resp, err := h.Client.OpenWorkspace(context.Background(), connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: ref()}))
+				resp, err := h.Client.OpenWorkspace(context.Background(), connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: ref()}))
 				return err == nil && resp.Msg.GetError().GetParentNotOpen() != nil, err
 			},
 		},
@@ -1132,7 +1132,7 @@ func TestSetWorkspaceBackloggedRefusesAMissingVisibility(t *testing.T) {
 
 	// Act
 	_, err := h.Client.SetWorkspaceBacklogged(context.Background(),
-		connect.NewRequest(&agentreplv1.SetWorkspaceBackloggedRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.SetWorkspaceBackloggedRequest{Workspace: ref()}))
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -1151,7 +1151,7 @@ func TestRegisterRepositoryRefusesABlankPathAsMalformed(t *testing.T) {
 
 	// Act
 	_, err := h.Client.RegisterRepository(context.Background(),
-		connect.NewRequest(&agentreplv1.RegisterRepositoryRequest{}))
+		connect.NewRequest(&zettelv1.RegisterRepositoryRequest{}))
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -1189,7 +1189,7 @@ func TestRegisterRepositoryAnswersTheRegisteredRepositoryAndWorkspace(t *testing
 
 			// Act.
 			resp, err := h.Client.RegisterRepository(context.Background(),
-				connect.NewRequest(&agentreplv1.RegisterRepositoryRequest{Path: "/repos/one/README.md"}))
+				connect.NewRequest(&zettelv1.RegisterRepositoryRequest{Path: "/repos/one/README.md"}))
 
 			// Assert.
 			if err != nil {
@@ -1218,18 +1218,18 @@ func TestRegisterRepositoryAnswersTheVerbsRefusalsOnTheirArms(t *testing.T) {
 	tests := []struct {
 		name    string
 		refusal *workspace.Refusal
-		got     func(*agentreplv1.RegisterRepositoryError) bool
+		got     func(*zettelv1.RegisterRepositoryError) bool
 	}{
 		{name: "not in a repository",
 			refusal: &workspace.Refusal{Rpc: "RegisterRepository", Arm: workspace.ArmNotInARepository, Reason: "no repository"},
-			got:     func(e *agentreplv1.RegisterRepositoryError) bool { return e.GetNotInARepository() != nil }},
+			got:     func(e *zettelv1.RegisterRepositoryError) bool { return e.GetNotInARepository() != nil }},
 		{name: "an unreadable path",
 			refusal: &workspace.Refusal{Rpc: "RegisterRepository", Arm: workspace.ArmUnreadablePath, Reason: "no such file"},
-			got:     func(e *agentreplv1.RegisterRepositoryError) bool { return e.GetUnreadablePath() != nil }},
+			got:     func(e *zettelv1.RegisterRepositoryError) bool { return e.GetUnreadablePath() != nil }},
 		{name: "inside a temporary directory",
 			refusal: &workspace.Refusal{Rpc: "RegisterRepository", Arm: workspace.ArmInsideTemporaryDirectory, Reason: "scratch",
 				Fields: map[string]any{"dir": "/tmp/scratch/cwd", "temporary_root": "/tmp"}},
-			got: func(e *agentreplv1.RegisterRepositoryError) bool {
+			got: func(e *zettelv1.RegisterRepositoryError) bool {
 				arm := e.GetInsideTemporaryDirectory()
 				return arm.GetDir() == "/tmp/scratch/cwd" && arm.GetTemporaryRoot() == "/tmp"
 			}},
@@ -1242,7 +1242,7 @@ func TestRegisterRepositoryAnswersTheVerbsRefusalsOnTheirArms(t *testing.T) {
 
 			// Act.
 			resp, err := h.Client.RegisterRepository(context.Background(),
-				connect.NewRequest(&agentreplv1.RegisterRepositoryRequest{Path: "/somewhere"}))
+				connect.NewRequest(&zettelv1.RegisterRepositoryRequest{Path: "/somewhere"}))
 
 			// Assert.
 			if err != nil {
@@ -1263,15 +1263,15 @@ const parentWorkspaceID = ids.WorkspaceID("ws-parent")
 
 // withParent registers the parent workspace beside the test workspace.
 func withParent(h *harness) {
-	h.DB.workspaces[parentWorkspaceID] = wsm.Workspace{ID: parentWorkspaceID, Dir: "/tmp/agent-repl-parent", Name: "parent"}
+	h.DB.workspaces[parentWorkspaceID] = wsm.Workspace{ID: parentWorkspaceID, Dir: "/tmp/zettel-parent", Name: "parent"}
 }
 
-func childOf(ref *workspacev1.WorkspaceRef) *agentreplv1.SetWorkspaceParentRequest_ChildOf {
-	return &agentreplv1.SetWorkspaceParentRequest_ChildOf{ChildOf: &agentreplv1.SetWorkspaceParentChild{Parent: ref}}
+func childOf(ref *workspacev1.WorkspaceRef) *zettelv1.SetWorkspaceParentRequest_ChildOf {
+	return &zettelv1.SetWorkspaceParentRequest_ChildOf{ChildOf: &zettelv1.SetWorkspaceParentChild{Parent: ref}}
 }
 
-func topLevel() *agentreplv1.SetWorkspaceParentRequest_TopLevel {
-	return &agentreplv1.SetWorkspaceParentRequest_TopLevel{TopLevel: &agentreplv1.SetWorkspaceParentTopLevel{}}
+func topLevel() *zettelv1.SetWorkspaceParentRequest_TopLevel {
+	return &zettelv1.SetWorkspaceParentRequest_TopLevel{TopLevel: &zettelv1.SetWorkspaceParentTopLevel{}}
 }
 
 // TestSetWorkspaceParentHandsTheTargetToTheRetarget pins each target arm
@@ -1279,29 +1279,29 @@ func topLevel() *agentreplv1.SetWorkspaceParentRequest_TopLevel {
 func TestSetWorkspaceParentHandsTheTargetToTheRetarget(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.SetWorkspaceParentRequest
+		req  *zettelv1.SetWorkspaceParentRequest
 		want retargetCall
 	}{
-		{"child of a workspace", &agentreplv1.SetWorkspaceParentRequest{
-			Workspace: ref(), Parent: childOf(&workspacev1.WorkspaceRef{Id: string(parentWorkspaceID), Dir: "/tmp/agent-repl-parent"}),
+		{"child of a workspace", &zettelv1.SetWorkspaceParentRequest{
+			Workspace: ref(), Parent: childOf(&workspacev1.WorkspaceRef{Id: string(parentWorkspaceID), Dir: "/tmp/zettel-parent"}),
 		}, retargetCall{ws: testWorkspaceID, parent: string(parentWorkspaceID)}},
-		{"top-level", &agentreplv1.SetWorkspaceParentRequest{Workspace: ref(), Parent: topLevel()},
+		{"top-level", &zettelv1.SetWorkspaceParentRequest{Workspace: ref(), Parent: topLevel()},
 			retargetCall{ws: testWorkspaceID}},
-		{"a child landing on the primary branch", &agentreplv1.SetWorkspaceParentRequest{
-			Workspace: ref(), Parent: childOf(&workspacev1.WorkspaceRef{Id: string(parentWorkspaceID), Dir: "/tmp/agent-repl-parent"}),
-			LandingTarget: &agentreplv1.WorkspaceLandingTarget{Target: &agentreplv1.WorkspaceLandingTarget_Primary{Primary: &agentreplv1.WorkspaceLandingTargetPrimary{}}},
+		{"a child landing on the primary branch", &zettelv1.SetWorkspaceParentRequest{
+			Workspace: ref(), Parent: childOf(&workspacev1.WorkspaceRef{Id: string(parentWorkspaceID), Dir: "/tmp/zettel-parent"}),
+			LandingTarget: &zettelv1.WorkspaceLandingTarget{Target: &zettelv1.WorkspaceLandingTarget_Primary{Primary: &zettelv1.WorkspaceLandingTargetPrimary{}}},
 		}, retargetCall{ws: testWorkspaceID, parent: string(parentWorkspaceID), landing: "primary"}},
-		{"the relationship kept and the landing moved into a workspace", &agentreplv1.SetWorkspaceParentRequest{
-			Workspace: ref(), Parent: &agentreplv1.SetWorkspaceParentRequest_Unchanged{Unchanged: &agentreplv1.SetWorkspaceParentUnchanged{}},
-			LandingTarget: &agentreplv1.WorkspaceLandingTarget{Target: &agentreplv1.WorkspaceLandingTarget_Workspace{Workspace: &agentreplv1.WorkspaceLandingTargetWorkspace{
+		{"the relationship kept and the landing moved into a workspace", &zettelv1.SetWorkspaceParentRequest{
+			Workspace: ref(), Parent: &zettelv1.SetWorkspaceParentRequest_Unchanged{Unchanged: &zettelv1.SetWorkspaceParentUnchanged{}},
+			LandingTarget: &zettelv1.WorkspaceLandingTarget{Target: &zettelv1.WorkspaceLandingTarget_Workspace{Workspace: &zettelv1.WorkspaceLandingTargetWorkspace{
 				Workspace: &workspacev1.WorkspaceRef{Id: "ws-into"}}}},
 		}, retargetCall{ws: testWorkspaceID, keep: true, landing: "ws-into"}},
-		{"an agent adopting the workspace under itself names itself the asker", &agentreplv1.SetWorkspaceParentRequest{
-			Workspace: ref(), Parent: childOf(&workspacev1.WorkspaceRef{Id: string(parentWorkspaceID), Dir: "/tmp/agent-repl-parent"}),
+		{"an agent adopting the workspace under itself names itself the asker", &zettelv1.SetWorkspaceParentRequest{
+			Workspace: ref(), Parent: childOf(&workspacev1.WorkspaceRef{Id: string(parentWorkspaceID), Dir: "/tmp/zettel-parent"}),
 			Requester: workspaceRequester(&workspacev1.WorkspaceRef{Id: string(parentWorkspaceID)}),
 		}, retargetCall{ws: testWorkspaceID, parent: string(parentWorkspaceID), asker: string(parentWorkspaceID)}},
-		{"the user asking by name names no asker", &agentreplv1.SetWorkspaceParentRequest{
-			Workspace: ref(), Parent: childOf(&workspacev1.WorkspaceRef{Id: string(parentWorkspaceID), Dir: "/tmp/agent-repl-parent"}),
+		{"the user asking by name names no asker", &zettelv1.SetWorkspaceParentRequest{
+			Workspace: ref(), Parent: childOf(&workspacev1.WorkspaceRef{Id: string(parentWorkspaceID), Dir: "/tmp/zettel-parent"}),
 			Requester: userRequester(),
 		}, retargetCall{ws: testWorkspaceID, parent: string(parentWorkspaceID)}},
 	}
@@ -1330,10 +1330,10 @@ func TestSetWorkspaceParentHandsTheTargetToTheRetarget(t *testing.T) {
 
 func TestSetWorkspaceParentIntoASpaceIsAFiling(t *testing.T) {
 	sidebar := ids.WorkspaceID("ws-sidebar")
-	primary := &agentreplv1.WorkspaceLandingTarget{Target: &agentreplv1.WorkspaceLandingTarget_Primary{Primary: &agentreplv1.WorkspaceLandingTargetPrimary{}}}
+	primary := &zettelv1.WorkspaceLandingTarget{Target: &zettelv1.WorkspaceLandingTarget_Primary{Primary: &zettelv1.WorkspaceLandingTargetPrimary{}}}
 	tests := []struct {
 		name string
-		req  *agentreplv1.SetWorkspaceParentRequest
+		req  *zettelv1.SetWorkspaceParentRequest
 		// wantSpace and wantNew are the filing asked for.
 		wantSpace *ids.WorkspaceID
 		wantNew   string
@@ -1341,14 +1341,14 @@ func TestSetWorkspaceParentIntoASpaceIsAFiling(t *testing.T) {
 		wantRetargets []retargetCall
 	}{
 		{name: "a space's lead as the parent files the workspace, telling nobody",
-			req:       &agentreplv1.SetWorkspaceParentRequest{Workspace: ref(), Parent: childOf(&workspacev1.WorkspaceRef{Id: string(sidebar), Dir: "/tmp/agent-repl-sidebar"})},
+			req:       &zettelv1.SetWorkspaceParentRequest{Workspace: ref(), Parent: childOf(&workspacev1.WorkspaceRef{Id: string(sidebar), Dir: "/tmp/zettel-sidebar"})},
 			wantSpace: &sidebar},
 		{name: "a new subsection files the workspace into it",
-			req: &agentreplv1.SetWorkspaceParentRequest{Workspace: ref(),
-				Parent: &agentreplv1.SetWorkspaceParentRequest_IntoNewSubsection{IntoNewSubsection: &agentreplv1.SetWorkspaceParentNewSubsection{Name: "Spaces"}}},
+			req: &zettelv1.SetWorkspaceParentRequest{Workspace: ref(),
+				Parent: &zettelv1.SetWorkspaceParentRequest_IntoNewSubsection{IntoNewSubsection: &zettelv1.SetWorkspaceParentNewSubsection{Name: "Spaces"}}},
 			wantNew: "Spaces"},
 		{name: "a landing named with a filing follows it as a landing-only retarget",
-			req: &agentreplv1.SetWorkspaceParentRequest{Workspace: ref(), Parent: childOf(&workspacev1.WorkspaceRef{Id: string(sidebar), Dir: "/tmp/agent-repl-sidebar"}),
+			req: &zettelv1.SetWorkspaceParentRequest{Workspace: ref(), Parent: childOf(&workspacev1.WorkspaceRef{Id: string(sidebar), Dir: "/tmp/zettel-sidebar"}),
 				LandingTarget: primary},
 			wantSpace: &sidebar, wantRetargets: []retargetCall{{ws: testWorkspaceID, keep: true, landing: "primary"}}},
 	}
@@ -1356,7 +1356,7 @@ func TestSetWorkspaceParentIntoASpaceIsAFiling(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.DB.workspaces[sidebar] = wsm.Workspace{ID: sidebar, Dir: "/tmp/agent-repl-sidebar", Name: "Sidebar", Leads: wsm.SpaceSubsection}
+			h.DB.workspaces[sidebar] = wsm.Workspace{ID: sidebar, Dir: "/tmp/zettel-sidebar", Name: "Sidebar", Leads: wsm.SpaceSubsection}
 
 			// Act
 			resp, err := h.Client.SetWorkspaceParent(context.Background(), connect.NewRequest(tt.req))
@@ -1380,11 +1380,11 @@ func TestSetWorkspaceParentMapsTheFilingsRefusals(t *testing.T) {
 	tests := []struct {
 		name string
 		arm  string
-		want func(*agentreplv1.SetWorkspaceParentError) bool
+		want func(*zettelv1.SetWorkspaceParentError) bool
 	}{
-		{name: "a lead", arm: workspace.ArmLeadsASpace, want: func(e *agentreplv1.SetWorkspaceParentError) bool { return e.GetLeadsASpace() != nil }},
-		{name: "the merge queue's space", arm: workspace.ArmMergeQueueSpace, want: func(e *agentreplv1.SetWorkspaceParentError) bool { return e.GetMergeQueueSpace() != nil }},
-		{name: "a subsection's name taken", arm: workspace.ArmSubsectionExists, want: func(e *agentreplv1.SetWorkspaceParentError) bool { return e.GetSubsectionExists() != nil }},
+		{name: "a lead", arm: workspace.ArmLeadsASpace, want: func(e *zettelv1.SetWorkspaceParentError) bool { return e.GetLeadsASpace() != nil }},
+		{name: "the merge queue's space", arm: workspace.ArmMergeQueueSpace, want: func(e *zettelv1.SetWorkspaceParentError) bool { return e.GetMergeQueueSpace() != nil }},
+		{name: "a subsection's name taken", arm: workspace.ArmSubsectionExists, want: func(e *zettelv1.SetWorkspaceParentError) bool { return e.GetSubsectionExists() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1393,8 +1393,8 @@ func TestSetWorkspaceParentMapsTheFilingsRefusals(t *testing.T) {
 			h.Verbs.fileErr = &workspace.Refusal{Rpc: "SetWorkspaceParent", Arm: tt.arm, Reason: "refused"}
 
 			// Act
-			resp, err := h.Client.SetWorkspaceParent(context.Background(), connect.NewRequest(&agentreplv1.SetWorkspaceParentRequest{Workspace: ref(),
-				Parent: &agentreplv1.SetWorkspaceParentRequest_IntoNewSubsection{IntoNewSubsection: &agentreplv1.SetWorkspaceParentNewSubsection{Name: "Spaces"}}}))
+			resp, err := h.Client.SetWorkspaceParent(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceParentRequest{Workspace: ref(),
+				Parent: &zettelv1.SetWorkspaceParentRequest_IntoNewSubsection{IntoNewSubsection: &zettelv1.SetWorkspaceParentNewSubsection{Name: "Spaces"}}}))
 
 			// Assert
 			if err != nil || !tt.want(resp.Msg.GetError()) {
@@ -1409,8 +1409,8 @@ func TestSetWorkspaceParentRefusesANewSubsectionWithNoName(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	_, err := h.Client.SetWorkspaceParent(context.Background(), connect.NewRequest(&agentreplv1.SetWorkspaceParentRequest{Workspace: ref(),
-		Parent: &agentreplv1.SetWorkspaceParentRequest_IntoNewSubsection{IntoNewSubsection: &agentreplv1.SetWorkspaceParentNewSubsection{Name: " "}}}))
+	_, err := h.Client.SetWorkspaceParent(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceParentRequest{Workspace: ref(),
+		Parent: &zettelv1.SetWorkspaceParentRequest_IntoNewSubsection{IntoNewSubsection: &zettelv1.SetWorkspaceParentNewSubsection{Name: " "}}}))
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeInvalidArgument || len(h.Verbs.filings) != 0 {
@@ -1428,8 +1428,8 @@ func TestSetWorkspaceParentAnswersTheRosterRevisionThatCarriesTheNesting(t *test
 	h.Deps.Sidebar.(*fakeSidebar).revision = 42
 
 	// Act
-	resp, err := h.Client.SetWorkspaceParent(context.Background(), connect.NewRequest(&agentreplv1.SetWorkspaceParentRequest{
-		Workspace: ref(), Parent: childOf(&workspacev1.WorkspaceRef{Id: string(parentWorkspaceID), Dir: "/tmp/agent-repl-parent"}),
+	resp, err := h.Client.SetWorkspaceParent(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceParentRequest{
+		Workspace: ref(), Parent: childOf(&workspacev1.WorkspaceRef{Id: string(parentWorkspaceID), Dir: "/tmp/zettel-parent"}),
 	}))
 
 	// Assert
@@ -1445,44 +1445,44 @@ func TestSetWorkspaceParentRefusesBeforeRetargeting(t *testing.T) {
 	tests := []struct {
 		name    string
 		arrange func(h *harness)
-		req     *agentreplv1.SetWorkspaceParentRequest
-		check   func(e *agentreplv1.SetWorkspaceParentError) bool
+		req     *zettelv1.SetWorkspaceParentRequest
+		check   func(e *zettelv1.SetWorkspaceParentError) bool
 	}{
 		{
 			name:  "an unknown workspace",
-			req:   &agentreplv1.SetWorkspaceParentRequest{Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"}, Parent: topLevel()},
-			check: func(e *agentreplv1.SetWorkspaceParentError) bool { return e.GetUnknownWorkspace() != nil },
+			req:   &zettelv1.SetWorkspaceParentRequest{Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"}, Parent: topLevel()},
+			check: func(e *zettelv1.SetWorkspaceParentError) bool { return e.GetUnknownWorkspace() != nil },
 		},
 		{
 			name: "a workspace ref whose dir disagrees",
-			req:  &agentreplv1.SetWorkspaceParentRequest{Workspace: &workspacev1.WorkspaceRef{Id: string(testWorkspaceID), Dir: "/elsewhere"}, Parent: topLevel()},
-			check: func(e *agentreplv1.SetWorkspaceParentError) bool {
+			req:  &zettelv1.SetWorkspaceParentRequest{Workspace: &workspacev1.WorkspaceRef{Id: string(testWorkspaceID), Dir: "/elsewhere"}, Parent: topLevel()},
+			check: func(e *zettelv1.SetWorkspaceParentError) bool {
 				return e.GetWorkspaceRefMismatch().GetRegistryDir() == testWorkspaceDir
 			},
 		},
 		{
 			name:    "a workspace handed to a successor",
 			arrange: func(h *harness) { h.Ownership.standing = workspace.StandingTransferringAway },
-			req:     &agentreplv1.SetWorkspaceParentRequest{Workspace: ref(), Parent: topLevel()},
-			check:   func(e *agentreplv1.SetWorkspaceParentError) bool { return e.GetTransferringAway() != nil },
+			req:     &zettelv1.SetWorkspaceParentRequest{Workspace: ref(), Parent: topLevel()},
+			check:   func(e *zettelv1.SetWorkspaceParentError) bool { return e.GetTransferringAway() != nil },
 		},
 		{
 			name:    "a workspace not yet adopted",
 			arrange: func(h *harness) { h.Ownership.standing = workspace.StandingNotYetAdopted },
-			req:     &agentreplv1.SetWorkspaceParentRequest{Workspace: ref(), Parent: topLevel()},
-			check:   func(e *agentreplv1.SetWorkspaceParentError) bool { return e.GetNotYetAdopted() != nil },
+			req:     &zettelv1.SetWorkspaceParentRequest{Workspace: ref(), Parent: topLevel()},
+			check:   func(e *zettelv1.SetWorkspaceParentError) bool { return e.GetNotYetAdopted() != nil },
 		},
 		{
 			name:  "an unknown parent",
-			req:   &agentreplv1.SetWorkspaceParentRequest{Workspace: ref(), Parent: childOf(&workspacev1.WorkspaceRef{Id: "ws-gone"})},
-			check: func(e *agentreplv1.SetWorkspaceParentError) bool { return e.GetUnknownParent() != nil },
+			req:   &zettelv1.SetWorkspaceParentRequest{Workspace: ref(), Parent: childOf(&workspacev1.WorkspaceRef{Id: "ws-gone"})},
+			check: func(e *zettelv1.SetWorkspaceParentError) bool { return e.GetUnknownParent() != nil },
 		},
 		{
 			name: "a parent ref whose dir disagrees",
-			req: &agentreplv1.SetWorkspaceParentRequest{Workspace: ref(),
+			req: &zettelv1.SetWorkspaceParentRequest{Workspace: ref(),
 				Parent: childOf(&workspacev1.WorkspaceRef{Id: string(parentWorkspaceID), Dir: "/elsewhere"})},
-			check: func(e *agentreplv1.SetWorkspaceParentError) bool {
-				return e.GetParentRefMismatch().GetRegistryDir() == "/tmp/agent-repl-parent"
+			check: func(e *zettelv1.SetWorkspaceParentError) bool {
+				return e.GetParentRefMismatch().GetRegistryDir() == "/tmp/zettel-parent"
 			},
 		},
 	}
@@ -1518,16 +1518,16 @@ func TestSetWorkspaceParentMapsTheRetargetsRefusals(t *testing.T) {
 	tests := []struct {
 		name  string
 		err   error
-		check func(e *agentreplv1.SetWorkspaceParentError) bool
+		check func(e *zettelv1.SetWorkspaceParentError) bool
 	}{
 		{"unknown parent", &workspace.Refusal{Arm: workspace.ArmUnknownParent, Reason: "gone", NotFound: true},
-			func(e *agentreplv1.SetWorkspaceParentError) bool { return e.GetUnknownParent() != nil }},
+			func(e *zettelv1.SetWorkspaceParentError) bool { return e.GetUnknownParent() != nil }},
 		{"cycle", &workspace.Refusal{Arm: workspace.ArmCycle, Reason: "loop"},
-			func(e *agentreplv1.SetWorkspaceParentError) bool { return e.GetCycle() != nil }},
+			func(e *zettelv1.SetWorkspaceParentError) bool { return e.GetCycle() != nil }},
 		{"no merge layout", &workspace.Refusal{Arm: workspace.ArmNoMergeLayout, Reason: "registered"},
-			func(e *agentreplv1.SetWorkspaceParentError) bool { return e.GetNoMergeLayout() != nil }},
+			func(e *zettelv1.SetWorkspaceParentError) bool { return e.GetNoMergeLayout() != nil }},
 		{"cold gate", fmt.Errorf("retarget ws-1: notify: submit: %w", &promptqueue.ColdGateRefusal{Detail: "resumed cold"}),
-			func(e *agentreplv1.SetWorkspaceParentError) bool { return e.GetColdGate() != nil }},
+			func(e *zettelv1.SetWorkspaceParentError) bool { return e.GetColdGate() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1537,7 +1537,7 @@ func TestSetWorkspaceParentMapsTheRetargetsRefusals(t *testing.T) {
 
 			// Act
 			resp, err := h.Client.SetWorkspaceParent(context.Background(),
-				connect.NewRequest(&agentreplv1.SetWorkspaceParentRequest{Workspace: ref(), Parent: topLevel()}))
+				connect.NewRequest(&zettelv1.SetWorkspaceParentRequest{Workspace: ref(), Parent: topLevel()}))
 
 			// Assert
 			if err != nil {
@@ -1561,7 +1561,7 @@ func TestSetWorkspaceParentFailsAFailedRetargetAsInternal(t *testing.T) {
 
 	// Act
 	_, err := h.Client.SetWorkspaceParent(context.Background(),
-		connect.NewRequest(&agentreplv1.SetWorkspaceParentRequest{Workspace: ref(), Parent: topLevel()}))
+		connect.NewRequest(&zettelv1.SetWorkspaceParentRequest{Workspace: ref(), Parent: topLevel()}))
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeInternal {
@@ -1581,15 +1581,15 @@ func TestSetWorkspaceParentFailsAFailedRetargetAsInternal(t *testing.T) {
 func TestSetWorkspaceParentRefusesAMalformedRequest(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.SetWorkspaceParentRequest
+		req  *zettelv1.SetWorkspaceParentRequest
 	}{
-		{"no target arm", &agentreplv1.SetWorkspaceParentRequest{Workspace: ref()}},
-		{"a child_of naming no parent", &agentreplv1.SetWorkspaceParentRequest{Workspace: ref(), Parent: childOf(nil)}},
-		{"the relationship kept with no landing target", &agentreplv1.SetWorkspaceParentRequest{Workspace: ref(),
-			Parent: &agentreplv1.SetWorkspaceParentRequest_Unchanged{Unchanged: &agentreplv1.SetWorkspaceParentUnchanged{}}}},
-		{"a landing target cut from origin", &agentreplv1.SetWorkspaceParentRequest{Workspace: ref(), Parent: topLevel(),
-			LandingTarget: &agentreplv1.WorkspaceLandingTarget{Target: &agentreplv1.WorkspaceLandingTarget_Primary{Primary: &agentreplv1.WorkspaceLandingTargetPrimary{
-				FromOrigin: &agentreplv1.WorkspaceLandingTargetPrimaryFromOrigin{}}}}}},
+		{"no target arm", &zettelv1.SetWorkspaceParentRequest{Workspace: ref()}},
+		{"a child_of naming no parent", &zettelv1.SetWorkspaceParentRequest{Workspace: ref(), Parent: childOf(nil)}},
+		{"the relationship kept with no landing target", &zettelv1.SetWorkspaceParentRequest{Workspace: ref(),
+			Parent: &zettelv1.SetWorkspaceParentRequest_Unchanged{Unchanged: &zettelv1.SetWorkspaceParentUnchanged{}}}},
+		{"a landing target cut from origin", &zettelv1.SetWorkspaceParentRequest{Workspace: ref(), Parent: topLevel(),
+			LandingTarget: &zettelv1.WorkspaceLandingTarget{Target: &zettelv1.WorkspaceLandingTarget_Primary{Primary: &zettelv1.WorkspaceLandingTargetPrimary{
+				FromOrigin: &zettelv1.WorkspaceLandingTargetPrimaryFromOrigin{}}}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1617,17 +1617,17 @@ func TestSetWorkspaceParentRefusesAMalformedRequest(t *testing.T) {
 func TestReportUserInteractionHandsEachKindToTheVerb(t *testing.T) {
 	cases := []struct {
 		name string
-		kind *agentreplv1.UserInteraction
+		kind *zettelv1.UserInteraction
 		want workspace.Interaction
 	}{
-		{name: "feed scrolled", want: workspace.InteractionFeedScrolled, kind: &agentreplv1.UserInteraction{
-			Kind: &agentreplv1.UserInteraction_FeedScrolled{FeedScrolled: &agentreplv1.UserInteractionFeedScrolled{}}}},
-		{name: "composer typed", want: workspace.InteractionComposerTyped, kind: &agentreplv1.UserInteraction{
-			Kind: &agentreplv1.UserInteraction_ComposerTyped{ComposerTyped: &agentreplv1.UserInteractionComposerTyped{}}}},
-		{name: "feed navigated", want: workspace.InteractionFeedNavigated, kind: &agentreplv1.UserInteraction{
-			Kind: &agentreplv1.UserInteraction_FeedNavigated{FeedNavigated: &agentreplv1.UserInteractionFeedNavigated{}}}},
-		{name: "left with draft", want: workspace.InteractionLeftWithDraft, kind: &agentreplv1.UserInteraction{
-			Kind: &agentreplv1.UserInteraction_LeftWithDraft{LeftWithDraft: &agentreplv1.UserInteractionLeftWithDraft{}}}},
+		{name: "feed scrolled", want: workspace.InteractionFeedScrolled, kind: &zettelv1.UserInteraction{
+			Kind: &zettelv1.UserInteraction_FeedScrolled{FeedScrolled: &zettelv1.UserInteractionFeedScrolled{}}}},
+		{name: "composer typed", want: workspace.InteractionComposerTyped, kind: &zettelv1.UserInteraction{
+			Kind: &zettelv1.UserInteraction_ComposerTyped{ComposerTyped: &zettelv1.UserInteractionComposerTyped{}}}},
+		{name: "feed navigated", want: workspace.InteractionFeedNavigated, kind: &zettelv1.UserInteraction{
+			Kind: &zettelv1.UserInteraction_FeedNavigated{FeedNavigated: &zettelv1.UserInteractionFeedNavigated{}}}},
+		{name: "left with draft", want: workspace.InteractionLeftWithDraft, kind: &zettelv1.UserInteraction{
+			Kind: &zettelv1.UserInteraction_LeftWithDraft{LeftWithDraft: &zettelv1.UserInteractionLeftWithDraft{}}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1636,7 +1636,7 @@ func TestReportUserInteractionHandsEachKindToTheVerb(t *testing.T) {
 
 			// Act.
 			resp, err := h.Client.ReportUserInteraction(context.Background(), connect.NewRequest(
-				&agentreplv1.ReportUserInteractionRequest{Workspace: ref(), Interaction: tc.kind}))
+				&zettelv1.ReportUserInteractionRequest{Workspace: ref(), Interaction: tc.kind}))
 
 			// Assert.
 			if err != nil {
@@ -1658,10 +1658,10 @@ func TestReportUserInteractionHandsEachKindToTheVerb(t *testing.T) {
 func TestReportUserInteractionRefusesAnUnsetKind(t *testing.T) {
 	cases := []struct {
 		name        string
-		interaction *agentreplv1.UserInteraction
+		interaction *zettelv1.UserInteraction
 	}{
 		{name: "no interaction", interaction: nil},
-		{name: "an interaction with no kind", interaction: &agentreplv1.UserInteraction{}},
+		{name: "an interaction with no kind", interaction: &zettelv1.UserInteraction{}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1670,7 +1670,7 @@ func TestReportUserInteractionRefusesAnUnsetKind(t *testing.T) {
 
 			// Act.
 			_, err := h.Client.ReportUserInteraction(context.Background(), connect.NewRequest(
-				&agentreplv1.ReportUserInteractionRequest{Workspace: ref(), Interaction: tc.interaction}))
+				&zettelv1.ReportUserInteractionRequest{Workspace: ref(), Interaction: tc.interaction}))
 
 			// Assert.
 			if connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -1691,9 +1691,9 @@ func TestReportUserInteractionRefusesAnUnknownWorkspace(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	resp, err := h.Client.ReportUserInteraction(context.Background(), connect.NewRequest(&agentreplv1.ReportUserInteractionRequest{
+	resp, err := h.Client.ReportUserInteraction(context.Background(), connect.NewRequest(&zettelv1.ReportUserInteractionRequest{
 		Workspace:   &workspacev1.WorkspaceRef{Id: "ws-nope"},
-		Interaction: &agentreplv1.UserInteraction{Kind: &agentreplv1.UserInteraction_FeedScrolled{FeedScrolled: &agentreplv1.UserInteractionFeedScrolled{}}},
+		Interaction: &zettelv1.UserInteraction{Kind: &zettelv1.UserInteraction_FeedScrolled{FeedScrolled: &zettelv1.UserInteractionFeedScrolled{}}},
 	}))
 
 	// Assert.
@@ -1716,9 +1716,9 @@ func TestReportUserInteractionAnswersTheVerbsRefusal(t *testing.T) {
 	h.Verbs.interactionErr = errors.New("the store is gone")
 
 	// Act.
-	resp, err := h.Client.ReportUserInteraction(context.Background(), connect.NewRequest(&agentreplv1.ReportUserInteractionRequest{
+	resp, err := h.Client.ReportUserInteraction(context.Background(), connect.NewRequest(&zettelv1.ReportUserInteractionRequest{
 		Workspace:   ref(),
-		Interaction: &agentreplv1.UserInteraction{Kind: &agentreplv1.UserInteraction_ComposerTyped{ComposerTyped: &agentreplv1.UserInteractionComposerTyped{}}},
+		Interaction: &zettelv1.UserInteraction{Kind: &zettelv1.UserInteraction_ComposerTyped{ComposerTyped: &zettelv1.UserInteractionComposerTyped{}}},
 	}))
 
 	// Assert.
@@ -1739,7 +1739,7 @@ func TestASelectWhoseCallerLeftRecordsNoError(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	answered := make(chan error, 1)
 	go func() {
-		_, err := h.Client.SelectWorkspace(ctx, connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: ref()}))
+		_, err := h.Client.SelectWorkspace(ctx, connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ref()}))
 		answered <- err
 	}()
 
@@ -1777,9 +1777,9 @@ func awaitClosed(t *testing.T, ch <-chan struct{}, what string) {
 
 // ownFinish is the workspace's deploy of its own work, asked by the user,
 // at the back of the queue.
-func ownFinish() *agentreplv1.FinishWorkspaceRequest {
-	return &agentreplv1.FinishWorkspaceRequest{Workspace: ref(), Requester: userRequester(),
-		Outcome: &agentreplv1.FinishWorkspaceRequest_Land{Land: &agentreplv1.FinishWorkspaceLand{Placement: backPlacement()}}}
+func ownFinish() *zettelv1.FinishWorkspaceRequest {
+	return &zettelv1.FinishWorkspaceRequest{Workspace: ref(), Requester: userRequester(),
+		Outcome: &zettelv1.FinishWorkspaceRequest_Land{Land: &zettelv1.FinishWorkspaceLand{Placement: backPlacement()}}}
 }
 
 func strPtr(s string) *string { return &s }
@@ -1788,34 +1788,34 @@ func TestFinishWorkspaceMapsTheQueuesRefusalsOntoItsArms(t *testing.T) {
 	tests := []struct {
 		name    string
 		refusal *merge.RefusalError
-		got     func(*agentreplv1.FinishWorkspaceError) bool
+		got     func(*zettelv1.FinishWorkspaceError) bool
 	}{
 		{name: "already queued", refusal: &merge.RefusalError{Arm: merge.ArmAlreadyQueued, Reason: "already waiting"},
-			got: func(e *agentreplv1.FinishWorkspaceError) bool { return e.GetAlreadyQueued() != nil }},
+			got: func(e *zettelv1.FinishWorkspaceError) bool { return e.GetAlreadyQueued() != nil }},
 		{name: "already deploying", refusal: &merge.RefusalError{Arm: merge.ArmAlreadyMerging, Reason: "already running"},
-			got: func(e *agentreplv1.FinishWorkspaceError) bool { return e.GetAlreadyDeploying() != nil }},
+			got: func(e *zettelv1.FinishWorkspaceError) bool { return e.GetAlreadyDeploying() != nil }},
 		{name: "no deploy config", refusal: &merge.RefusalError{Arm: merge.ArmNoDeployConfig, Reason: "none",
-			Fields: map[string]any{"path": "/repo/.agent-repl/lifecycle.yaml"}},
-			got: func(e *agentreplv1.FinishWorkspaceError) bool {
-				return e.GetNoDeployConfig().GetPath() == "/repo/.agent-repl/lifecycle.yaml"
+			Fields: map[string]any{"path": "/repo/.zettel/lifecycle.yaml"}},
+			got: func(e *zettelv1.FinishWorkspaceError) bool {
+				return e.GetNoDeployConfig().GetPath() == "/repo/.zettel/lifecycle.yaml"
 			}},
 		{name: "an unusable deploy config", refusal: &merge.RefusalError{Arm: merge.ArmDeployConfigInvalid, Reason: "bad",
-			Fields: map[string]any{"path": "/repo/.agent-repl/lifecycle.yaml", "detail": "pre_deploy is required"}},
-			got: func(e *agentreplv1.FinishWorkspaceError) bool {
-				return e.GetDeployConfigInvalid().GetPath() == "/repo/.agent-repl/lifecycle.yaml" && e.GetDeployConfigInvalid().GetDetail() == "pre_deploy is required"
+			Fields: map[string]any{"path": "/repo/.zettel/lifecycle.yaml", "detail": "pre_deploy is required"}},
+			got: func(e *zettelv1.FinishWorkspaceError) bool {
+				return e.GetDeployConfigInvalid().GetPath() == "/repo/.zettel/lifecycle.yaml" && e.GetDeployConfigInvalid().GetDetail() == "pre_deploy is required"
 			}},
 		{name: "placed behind a merge not in line", refusal: &merge.RefusalError{Arm: merge.ArmPlacementBehindNotInLine, Reason: "none",
 			Fields: map[string]any{"behind": "two"}},
-			got: func(e *agentreplv1.FinishWorkspaceError) bool {
+			got: func(e *zettelv1.FinishWorkspaceError) bool {
 				return e.GetPlacementBehindNotInLine().GetBehind() == "two"
 			}},
 		{name: "its merge stands off its queue", refusal: &merge.RefusalError{Arm: merge.ArmMergeOffQueue, Reason: "left",
 			Fields: map[string]any{"cause": merge.OffQueueCause("failed")}},
-			got: func(e *agentreplv1.FinishWorkspaceError) bool {
+			got: func(e *zettelv1.FinishWorkspaceError) bool {
 				return e.GetMergeOffQueue().GetCause().GetFailed() != nil
 			}},
 		{name: "a workspace with no layout facts", refusal: &merge.RefusalError{Arm: merge.ArmNoLayoutFacts, Reason: "no recorded geometry"},
-			got: func(e *agentreplv1.FinishWorkspaceError) bool { return e.GetNoLayoutFacts() != nil }},
+			got: func(e *zettelv1.FinishWorkspaceError) bool { return e.GetNoLayoutFacts() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1841,7 +1841,7 @@ func TestFinishWorkspaceMapsTheRequest(t *testing.T) {
 	asked.Requester = workspaceRequester(ref())
 	tests := []struct {
 		name      string
-		req       *agentreplv1.FinishWorkspaceRequest
+		req       *zettelv1.FinishWorkspaceRequest
 		want      wsm.MergeSource
 		wantBy    merge.Requester
 		wantAsker ids.WorkspaceID
@@ -1886,7 +1886,7 @@ func TestFinishWorkspaceJoinsWhereItsCreateFixed(t *testing.T) {
 		name string
 		// stored is the placement the workspace's create fixed.
 		stored wsm.FinishPlacement
-		req    *agentreplv1.FinishWorkspaceRequest
+		req    *zettelv1.FinishWorkspaceRequest
 		// wantFront is whether the finish joined at the front; wantRefused
 		// whether it was refused against the stored placement.
 		wantFront, wantRefused bool
@@ -1957,10 +1957,10 @@ func TestFinishWorkspaceAnswersWhoMayLandIt(t *testing.T) {
 	tests := []struct {
 		name string
 		arm  string
-		got  func(*agentreplv1.FinishWorkspaceError) bool
+		got  func(*zettelv1.FinishWorkspaceError) bool
 	}{
-		{name: "a stranger", arm: merge.ArmRequesterMayNotLand, got: func(e *agentreplv1.FinishWorkspaceError) bool { return e.GetRequesterMayNotLand() != nil }},
-		{name: "a detached head", arm: merge.ArmNoBranchCheckedOut, got: func(e *agentreplv1.FinishWorkspaceError) bool { return e.GetNoBranchCheckedOut().GetDir() == "/wt" }},
+		{name: "a stranger", arm: merge.ArmRequesterMayNotLand, got: func(e *zettelv1.FinishWorkspaceError) bool { return e.GetRequesterMayNotLand() != nil }},
+		{name: "a detached head", arm: merge.ArmNoBranchCheckedOut, got: func(e *zettelv1.FinishWorkspaceError) bool { return e.GetNoBranchCheckedOut().GetDir() == "/wt" }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1989,7 +1989,7 @@ func TestFinishWorkspaceRefusesARequestMissingAChoiceAsInvalid(t *testing.T) {
 	noOutcome.Outcome = nil
 	tests := []struct {
 		name string
-		req  *agentreplv1.FinishWorkspaceRequest
+		req  *zettelv1.FinishWorkspaceRequest
 	}{
 		{name: "no requester", req: noRequester},
 		{name: "no placement", req: noPlacement},
@@ -2064,7 +2064,7 @@ func TestEveryRepositoryRPCFailsAnUnreadableRegistryAsInternal(t *testing.T) {
 func swapHarness(t *testing.T) (*harness, *workspacev1.WorkspaceRef) {
 	t.Helper()
 	h := newHarness(t)
-	other := wsm.Workspace{ID: "ws-2", Dir: "/tmp/agent-repl-test-workspace-2"}
+	other := wsm.Workspace{ID: "ws-2", Dir: "/tmp/zettel-test-workspace-2"}
 	h.DB.workspaces[other.ID] = other
 	return h, &workspacev1.WorkspaceRef{Id: string(other.ID), Dir: other.Dir}
 }
@@ -2075,7 +2075,7 @@ func TestSwapWorkspacesHandsBothResolvedIdsToTheVerb(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.SwapWorkspaces(context.Background(),
-		connect.NewRequest(&agentreplv1.SwapWorkspacesRequest{Workspace: ref(), Target: target}))
+		connect.NewRequest(&zettelv1.SwapWorkspacesRequest{Workspace: ref(), Target: target}))
 
 	// Assert.
 	if err != nil {
@@ -2096,7 +2096,7 @@ func TestSwapWorkspacesNamesTheUnknownRef(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.SwapWorkspaces(context.Background(),
-		connect.NewRequest(&agentreplv1.SwapWorkspacesRequest{Workspace: ref(), Target: missing}))
+		connect.NewRequest(&zettelv1.SwapWorkspacesRequest{Workspace: ref(), Target: missing}))
 
 	// Assert.
 	if err != nil {
@@ -2118,7 +2118,7 @@ func TestSwapWorkspacesNamesTheMismatchedRef(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.SwapWorkspaces(context.Background(),
-		connect.NewRequest(&agentreplv1.SwapWorkspacesRequest{Workspace: ref(), Target: stale}))
+		connect.NewRequest(&zettelv1.SwapWorkspacesRequest{Workspace: ref(), Target: stale}))
 
 	// Assert.
 	if err != nil {
@@ -2137,7 +2137,7 @@ func TestSwapWorkspacesAnswersOtherRepository(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.SwapWorkspaces(context.Background(),
-		connect.NewRequest(&agentreplv1.SwapWorkspacesRequest{Workspace: ref(), Target: target}))
+		connect.NewRequest(&zettelv1.SwapWorkspacesRequest{Workspace: ref(), Target: target}))
 
 	// Assert.
 	if err != nil {
@@ -2155,7 +2155,7 @@ func TestSwapWorkspacesAnswersNotSiblings(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.SwapWorkspaces(context.Background(),
-		connect.NewRequest(&agentreplv1.SwapWorkspacesRequest{Workspace: ref(), Target: target}))
+		connect.NewRequest(&zettelv1.SwapWorkspacesRequest{Workspace: ref(), Target: target}))
 
 	// Assert.
 	if err != nil {
@@ -2173,7 +2173,7 @@ func TestSwapWorkspacesFailsAVerbError(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.SwapWorkspaces(context.Background(),
-		connect.NewRequest(&agentreplv1.SwapWorkspacesRequest{Workspace: ref(), Target: target}))
+		connect.NewRequest(&zettelv1.SwapWorkspacesRequest{Workspace: ref(), Target: target}))
 
 	// Assert.
 	if connect.CodeOf(err) != connect.CodeInternal {
@@ -2189,7 +2189,7 @@ func TestMoveWorkspaceHandsBothResolvedIdsToTheVerb(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.MoveWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.MoveWorkspaceRequest{Workspace: ref(), Target: target}))
+		connect.NewRequest(&zettelv1.MoveWorkspaceRequest{Workspace: ref(), Target: target}))
 
 	// Assert.
 	if err != nil {
@@ -2210,7 +2210,7 @@ func TestMoveWorkspaceNamesTheUnknownRef(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.MoveWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.MoveWorkspaceRequest{Workspace: ref(), Target: missing}))
+		connect.NewRequest(&zettelv1.MoveWorkspaceRequest{Workspace: ref(), Target: missing}))
 
 	// Assert.
 	if err != nil {
@@ -2229,12 +2229,12 @@ func TestMoveWorkspaceAnswersTheVerbsRefusals(t *testing.T) {
 	tests := []struct {
 		name string
 		arm  string
-		set  func(*agentreplv1.MoveWorkspaceError) bool
+		set  func(*zettelv1.MoveWorkspaceError) bool
 	}{
 		{name: "other repository", arm: workspace.ArmOtherRepository,
-			set: func(e *agentreplv1.MoveWorkspaceError) bool { return e.GetOtherRepository() != nil }},
+			set: func(e *zettelv1.MoveWorkspaceError) bool { return e.GetOtherRepository() != nil }},
 		{name: "not siblings", arm: workspace.ArmNotSiblings,
-			set: func(e *agentreplv1.MoveWorkspaceError) bool { return e.GetNotSiblings() != nil }},
+			set: func(e *zettelv1.MoveWorkspaceError) bool { return e.GetNotSiblings() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2244,7 +2244,7 @@ func TestMoveWorkspaceAnswersTheVerbsRefusals(t *testing.T) {
 
 			// Act.
 			resp, err := h.Client.MoveWorkspace(context.Background(),
-				connect.NewRequest(&agentreplv1.MoveWorkspaceRequest{Workspace: ref(), Target: target}))
+				connect.NewRequest(&zettelv1.MoveWorkspaceRequest{Workspace: ref(), Target: target}))
 
 			// Assert.
 			if err != nil {
@@ -2264,7 +2264,7 @@ func TestMoveWorkspaceFailsAVerbError(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.MoveWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.MoveWorkspaceRequest{Workspace: ref(), Target: target}))
+		connect.NewRequest(&zettelv1.MoveWorkspaceRequest{Workspace: ref(), Target: target}))
 
 	// Assert.
 	if connect.CodeOf(err) != connect.CodeInternal {
@@ -2276,14 +2276,14 @@ func TestMoveWorkspaceFailsAVerbError(t *testing.T) {
 
 // oneShotCreate builds a one-shot create request for repoRef naming the
 // context workspace about, when it is non-nil.
-func oneShotCreate(repoRef *workspacev1.RepositoryRef, about *workspacev1.WorkspaceRef) *agentreplv1.CreateWorkspaceRequest {
-	oneShot := &agentreplv1.CreateWorkspaceOneShot{Prompt: workspace.SaidText("fix the feed"), Relationship: peerRelationship()}
+func oneShotCreate(repoRef *workspacev1.RepositoryRef, about *workspacev1.WorkspaceRef) *zettelv1.CreateWorkspaceRequest {
+	oneShot := &zettelv1.CreateWorkspaceOneShot{Prompt: workspace.SaidText("fix the feed"), Relationship: peerRelationship()}
 	if about != nil {
-		oneShot.Context = &agentreplv1.CreateWorkspaceOneShotContext{Workspace: about}
+		oneShot.Context = &zettelv1.CreateWorkspaceOneShotContext{Workspace: about}
 	}
-	return &agentreplv1.CreateWorkspaceRequest{
+	return &zettelv1.CreateWorkspaceRequest{
 		Repository:    repoRef,
-		Form:          &agentreplv1.CreateWorkspaceRequest_OneShot{OneShot: oneShot},
+		Form:          &zettelv1.CreateWorkspaceRequest_OneShot{OneShot: oneShot},
 		Requester:     userRequester(),
 		ContextOrigin: freshContext(),
 		Originator:    userOrWorkspaceOriginator(),
@@ -2327,7 +2327,7 @@ func TestCreateWorkspaceMapsAOneShotContextToTheSpec(t *testing.T) {
 func TestCreateWorkspaceFixesAOneShotsFinishPlacement(t *testing.T) {
 	tests := []struct {
 		name      string
-		placement *agentreplv1.MergeQueuePlacement
+		placement *zettelv1.MergeQueuePlacement
 		want      wsm.FinishPlacement
 		// wantInvalid is whether the create is refused as invalid.
 		wantInvalid bool
@@ -2336,7 +2336,7 @@ func TestCreateWorkspaceFixesAOneShotsFinishPlacement(t *testing.T) {
 		{name: "the front is fixed", placement: frontPlacement(), want: wsm.FinishPlacementFront},
 		{name: "the back is fixed", placement: backPlacement(), want: wsm.FinishPlacementBack},
 		{name: "a placement behind a merge cannot be fixed", wantInvalid: true,
-			placement: &agentreplv1.MergeQueuePlacement{Place: &agentreplv1.MergeQueuePlacement_Behind{Behind: &agentreplv1.MergeQueuePlacementBehind{Merge: "other"}}}},
+			placement: &zettelv1.MergeQueuePlacement{Place: &zettelv1.MergeQueuePlacement_Behind{Behind: &zettelv1.MergeQueuePlacementBehind{Merge: "other"}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2367,10 +2367,10 @@ func TestCreateWorkspaceMapsASlackOriginToTheSpec(t *testing.T) {
 	const thread = "https://w.slack.com/archives/C1/p1730000000123456"
 	tests := []struct {
 		name   string
-		origin *agentreplv1.CreateWorkspaceSlackOrigin
+		origin *zettelv1.CreateWorkspaceSlackOrigin
 		want   string
 	}{
-		{name: "an origin names its thread", origin: &agentreplv1.CreateWorkspaceSlackOrigin{ThreadUrl: thread}, want: thread},
+		{name: "an origin names its thread", origin: &zettelv1.CreateWorkspaceSlackOrigin{ThreadUrl: thread}, want: thread},
 		{name: "no origin names none", origin: nil, want: ""},
 	}
 	for _, tt := range tests {
@@ -2485,7 +2485,7 @@ func TestCreateWorkspaceNamesAnUnknownContextWorkspace(t *testing.T) {
 }
 
 // versioned is a finish request carrying INCREMENT.
-func versioned(increment *agentreplv1.MergeWorkspaceVersionIncrement) *agentreplv1.FinishWorkspaceRequest {
+func versioned(increment *zettelv1.MergeWorkspaceVersionIncrement) *zettelv1.FinishWorkspaceRequest {
 	req := ownFinish()
 	req.GetLand().VersionIncrement = increment
 	return req
@@ -2494,14 +2494,14 @@ func versioned(increment *agentreplv1.MergeWorkspaceVersionIncrement) *agentrepl
 func TestFinishWorkspaceMapsTheVersionIncrement(t *testing.T) {
 	tests := []struct {
 		name      string
-		increment *agentreplv1.MergeWorkspaceVersionIncrement
+		increment *zettelv1.MergeWorkspaceVersionIncrement
 		want      *wsm.VersionIncrement
 	}{
-		{name: "a minor", increment: &agentreplv1.MergeWorkspaceVersionIncrement{
-			Increment: &agentreplv1.MergeWorkspaceVersionIncrement_Minor{Minor: &agentreplv1.MergeWorkspaceVersionIncrementMinor{}}, ChangelogLine: "Merges record a version"},
+		{name: "a minor", increment: &zettelv1.MergeWorkspaceVersionIncrement{
+			Increment: &zettelv1.MergeWorkspaceVersionIncrement_Minor{Minor: &zettelv1.MergeWorkspaceVersionIncrementMinor{}}, ChangelogLine: "Merges record a version"},
 			want: &wsm.VersionIncrement{Part: semver.Minor, ChangelogLine: "Merges record a version"}},
-		{name: "a patch", increment: &agentreplv1.MergeWorkspaceVersionIncrement{
-			Increment: &agentreplv1.MergeWorkspaceVersionIncrement_Patch{Patch: &agentreplv1.MergeWorkspaceVersionIncrementPatch{}}, ChangelogLine: "Fix the footer"},
+		{name: "a patch", increment: &zettelv1.MergeWorkspaceVersionIncrement{
+			Increment: &zettelv1.MergeWorkspaceVersionIncrement_Patch{Patch: &zettelv1.MergeWorkspaceVersionIncrementPatch{}}, ChangelogLine: "Fix the footer"},
 			want: &wsm.VersionIncrement{Part: semver.Patch, ChangelogLine: "Fix the footer"}},
 		{name: "none", increment: nil, want: nil},
 	}
@@ -2528,15 +2528,15 @@ func TestFinishWorkspaceMapsTheVersionIncrement(t *testing.T) {
 }
 
 func TestFinishWorkspaceRefusesAMalformedVersionIncrementAsInvalid(t *testing.T) {
-	patch := func(line string) *agentreplv1.MergeWorkspaceVersionIncrement {
-		return &agentreplv1.MergeWorkspaceVersionIncrement{
-			Increment: &agentreplv1.MergeWorkspaceVersionIncrement_Patch{Patch: &agentreplv1.MergeWorkspaceVersionIncrementPatch{}}, ChangelogLine: line}
+	patch := func(line string) *zettelv1.MergeWorkspaceVersionIncrement {
+		return &zettelv1.MergeWorkspaceVersionIncrement{
+			Increment: &zettelv1.MergeWorkspaceVersionIncrement_Patch{Patch: &zettelv1.MergeWorkspaceVersionIncrementPatch{}}, ChangelogLine: line}
 	}
 	tests := []struct {
 		name      string
-		increment *agentreplv1.MergeWorkspaceVersionIncrement
+		increment *zettelv1.MergeWorkspaceVersionIncrement
 	}{
-		{name: "no increment arm", increment: &agentreplv1.MergeWorkspaceVersionIncrement{ChangelogLine: "x"}},
+		{name: "no increment arm", increment: &zettelv1.MergeWorkspaceVersionIncrement{ChangelogLine: "x"}},
 		{name: "a blank changelog line", increment: patch(" ")},
 		{name: "a changelog line of two lines", increment: patch("a\nb")},
 	}
@@ -2563,18 +2563,18 @@ func TestFinishWorkspaceAnswersTheVersionRefusalsOnTheirArms(t *testing.T) {
 	tests := []struct {
 		name  string
 		err   *merge.RefusalError
-		check func(*agentreplv1.FinishWorkspaceError) bool
+		check func(*zettelv1.FinishWorkspaceError) bool
 	}{
 		{name: "a missing increment", err: &merge.RefusalError{Arm: merge.ArmVersionIncrementRequired, Workspace: testWorkspaceID, Reason: "required"},
-			check: func(e *agentreplv1.FinishWorkspaceError) bool { return e.GetVersionIncrementRequired() != nil }},
+			check: func(e *zettelv1.FinishWorkspaceError) bool { return e.GetVersionIncrementRequired() != nil }},
 		{name: "an increment in an unversioned repository", err: &merge.RefusalError{Arm: merge.ArmVersionIncrementUnexpected, Workspace: testWorkspaceID, Reason: "unversioned",
 			Fields: map[string]any{"reason": refusalarm.Nested("unversioned_repository")}},
-			check: func(e *agentreplv1.FinishWorkspaceError) bool {
+			check: func(e *zettelv1.FinishWorkspaceError) bool {
 				return e.GetVersionIncrementUnexpected().GetUnversionedRepository() != nil
 			}},
 		{name: "an increment off the default branch", err: &merge.RefusalError{Arm: merge.ArmVersionIncrementUnexpected, Workspace: testWorkspaceID, Reason: "parent",
 			Fields: map[string]any{"reason": refusalarm.Nested("not_default_branch")}},
-			check: func(e *agentreplv1.FinishWorkspaceError) bool {
+			check: func(e *zettelv1.FinishWorkspaceError) bool {
 				return e.GetVersionIncrementUnexpected().GetNotDefaultBranch() != nil
 			}},
 	}
@@ -2601,12 +2601,12 @@ func TestFinishWorkspaceAnswersTheVersionRefusalsOnTheirArms(t *testing.T) {
 func TestOpenWorkspaceRoutesTheOpenItAsks(t *testing.T) {
 	tests := []struct {
 		name        string
-		revert      *agentreplv1.OpenWorkspaceRevertMerge
+		revert      *zettelv1.OpenWorkspaceRevertMerge
 		wantOpens   int32
 		wantReverts int32
 	}{
 		{name: "an ordinary open", revert: nil, wantOpens: 1, wantReverts: 0},
-		{name: "an open that reverts the merge", revert: &agentreplv1.OpenWorkspaceRevertMerge{}, wantOpens: 0, wantReverts: 1},
+		{name: "an open that reverts the merge", revert: &zettelv1.OpenWorkspaceRevertMerge{}, wantOpens: 0, wantReverts: 1},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -2615,7 +2615,7 @@ func TestOpenWorkspaceRoutesTheOpenItAsks(t *testing.T) {
 
 			// Act.
 			resp, err := h.Client.OpenWorkspace(context.Background(),
-				connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: ref(), RevertMerge: tc.revert}))
+				connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: ref(), RevertMerge: tc.revert}))
 
 			// Assert.
 			if err != nil || resp.Msg.GetSuccess() == nil {
@@ -2637,12 +2637,12 @@ func TestOpenWorkspaceAnswersTheRevertRefusalsByTheirArms(t *testing.T) {
 	tests := []struct {
 		name  string
 		arm   string
-		check func(*agentreplv1.OpenWorkspaceError) bool
+		check func(*zettelv1.OpenWorkspaceError) bool
 	}{
-		{name: "not merged", arm: workspace.ArmNotMerged, check: func(e *agentreplv1.OpenWorkspaceError) bool {
+		{name: "not merged", arm: workspace.ArmNotMerged, check: func(e *zettelv1.OpenWorkspaceError) bool {
 			return e.GetNotMerged() != nil
 		}},
-		{name: "brief missing", arm: workspace.ArmBriefMissing, check: func(e *agentreplv1.OpenWorkspaceError) bool {
+		{name: "brief missing", arm: workspace.ArmBriefMissing, check: func(e *zettelv1.OpenWorkspaceError) bool {
 			return e.GetBriefMissing().GetDetail() == "the brief is gone"
 		}},
 	}
@@ -2653,8 +2653,8 @@ func TestOpenWorkspaceAnswersTheRevertRefusalsByTheirArms(t *testing.T) {
 			h.Verbs.revertErr = &workspace.Refusal{Arm: tc.arm, Reason: "the brief is gone"}
 
 			// Act.
-			resp, err := h.Client.OpenWorkspace(context.Background(), connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{
-				Workspace: ref(), RevertMerge: &agentreplv1.OpenWorkspaceRevertMerge{}}))
+			resp, err := h.Client.OpenWorkspace(context.Background(), connect.NewRequest(&zettelv1.OpenWorkspaceRequest{
+				Workspace: ref(), RevertMerge: &zettelv1.OpenWorkspaceRevertMerge{}}))
 
 			// Assert.
 			if err != nil || !tc.check(resp.Msg.GetError()) {
@@ -2681,7 +2681,7 @@ func TestOpenWorkspaceIsTimedOnlyWhenTheSessionComesUp(t *testing.T) {
 
 			// Act.
 			_, _ = h.Client.OpenWorkspace(context.Background(),
-				connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: ref()}))
+				connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: ref()}))
 
 			// Assert.
 			opens := 0
@@ -2704,14 +2704,14 @@ func TestCreateWorkspaceRefusesWhileTheGateIsClosed(t *testing.T) {
 	cases := []struct {
 		name      string
 		successor string
-		check     func(t *testing.T, e *agentreplv1.CreateWorkspaceError)
+		check     func(t *testing.T, e *zettelv1.CreateWorkspaceError)
 	}{
-		{name: "a handover names its successor", successor: "127.0.0.1:4242", check: func(t *testing.T, e *agentreplv1.CreateWorkspaceError) {
+		{name: "a handover names its successor", successor: "127.0.0.1:4242", check: func(t *testing.T, e *zettelv1.CreateWorkspaceError) {
 			if got := e.GetTransferringAway().GetAddress(); got != "127.0.0.1:4242" {
 				t.Fatalf("error = %v, want transferring_away to 127.0.0.1:4242", e)
 			}
 		}},
-		{name: "a stand-down with no successor names none", check: func(t *testing.T, e *agentreplv1.CreateWorkspaceError) {
+		{name: "a stand-down with no successor names none", check: func(t *testing.T, e *zettelv1.CreateWorkspaceError) {
 			if e.GetStandingDown() == nil {
 				t.Fatalf("error = %v, want standing_down", e)
 			}
@@ -2783,8 +2783,8 @@ func TestCreateWorkspaceReleasesASynchronousTicketWithItsAnswer(t *testing.T) {
 }
 
 // behindPlacement places a merge directly behind MERGE.
-func behindPlacement(merge string) *agentreplv1.MergeQueuePlacement {
-	return &agentreplv1.MergeQueuePlacement{Place: &agentreplv1.MergeQueuePlacement_Behind{Behind: &agentreplv1.MergeQueuePlacementBehind{Merge: merge}}}
+func behindPlacement(merge string) *zettelv1.MergeQueuePlacement {
+	return &zettelv1.MergeQueuePlacement{Place: &zettelv1.MergeQueuePlacement_Behind{Behind: &zettelv1.MergeQueuePlacementBehind{Merge: merge}}}
 }
 
 func TestFinishWorkspaceCarriesABehindPlacement(t *testing.T) {
@@ -2852,19 +2852,19 @@ func TestValidateWorkspaceNameJudgesByTheNamingRule(t *testing.T) {
 		legal     bool
 		trimmed   string
 		component string
-		rule      func(*agentreplv1.CreateWorkspaceInvalidName) bool
+		rule      func(*zettelv1.CreateWorkspaceInvalidName) bool
 		message   string
 	}{
 		{name: "a legal slug", supplied: " fix-login ", legal: true, trimmed: "fix-login", message: "the supplied name keeps the naming rule"},
 		{name: "a legal prefixed slug", supplied: "ABC/fix-login", legal: true, trimmed: "ABC/fix-login", message: "the supplied name keeps the naming rule"},
 		{
 			name: "a paragraph breaks the slug rule", supplied: "Please fix the login page.", trimmed: "Please fix the login page.",
-			component: "Please fix the login page.", rule: func(m *agentreplv1.CreateWorkspaceInvalidName) bool { return m.GetSlug() != nil },
+			component: "Please fix the login page.", rule: func(m *zettelv1.CreateWorkspaceInvalidName) bool { return m.GetSlug() != nil },
 			message: "the supplied name breaks the naming rule",
 		},
 		{
 			name: "a bad prefix breaks the prefix rule", supplied: "A B/fix-login", trimmed: "A B/fix-login",
-			component: "A B", rule: func(m *agentreplv1.CreateWorkspaceInvalidName) bool { return m.GetPrefix() != nil },
+			component: "A B", rule: func(m *zettelv1.CreateWorkspaceInvalidName) bool { return m.GetPrefix() != nil },
 			message: "the supplied name breaks the naming rule",
 		},
 	}
@@ -2876,7 +2876,7 @@ func TestValidateWorkspaceNameJudgesByTheNamingRule(t *testing.T) {
 
 			// Act
 			resp, err := h.Client.ValidateWorkspaceName(context.Background(),
-				connect.NewRequest(&agentreplv1.ValidateWorkspaceNameRequest{Name: tt.supplied}))
+				connect.NewRequest(&zettelv1.ValidateWorkspaceNameRequest{Name: tt.supplied}))
 
 			// Assert
 			if err != nil {
@@ -2912,7 +2912,7 @@ func TestValidateWorkspaceNameRefusesABlankName(t *testing.T) {
 
 	// Act
 	_, err := h.Client.ValidateWorkspaceName(context.Background(),
-		connect.NewRequest(&agentreplv1.ValidateWorkspaceNameRequest{Name: "  "}))
+		connect.NewRequest(&zettelv1.ValidateWorkspaceNameRequest{Name: "  "}))
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -2945,7 +2945,7 @@ func TestListCreationModelsAnswersTheCreatingLoginsCatalog(t *testing.T) {
 
 			// Act.
 			resp, err := h.Client.ListCreationModels(context.Background(),
-				connect.NewRequest(&agentreplv1.ListCreationModelsRequest{Repository: ref}))
+				connect.NewRequest(&zettelv1.ListCreationModelsRequest{Repository: ref}))
 
 			// Assert.
 			if err != nil {
@@ -2955,7 +2955,7 @@ func TestListCreationModelsAnswersTheCreatingLoginsCatalog(t *testing.T) {
 			if success.GetConfigDir() != "/home/.claude" {
 				t.Fatalf("config_dir = %q, want the login", success.GetConfigDir())
 			}
-			if len(h.Verbs.creationCatalogDirs) != 1 || h.Verbs.creationCatalogDirs[0] != "/tmp/agent-repl-test-repo" {
+			if len(h.Verbs.creationCatalogDirs) != 1 || h.Verbs.creationCatalogDirs[0] != "/tmp/zettel-test-repo" {
 				t.Fatalf("asked about %v, want the registered repository's dir", h.Verbs.creationCatalogDirs)
 			}
 			if tt.wantKnown == nil {
@@ -2981,7 +2981,7 @@ func TestListCreationModelsRefusesAnUnknownRepository(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.ListCreationModels(context.Background(),
-		connect.NewRequest(&agentreplv1.ListCreationModelsRequest{Repository: &workspacev1.RepositoryRef{Id: "repo-nope"}}))
+		connect.NewRequest(&zettelv1.ListCreationModelsRequest{Repository: &workspacev1.RepositoryRef{Id: "repo-nope"}}))
 
 	// Assert.
 	if err != nil {
@@ -3001,7 +3001,7 @@ func TestListCreationModelsRefusesAMissingRepository(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.ListCreationModels(context.Background(),
-		connect.NewRequest(&agentreplv1.ListCreationModelsRequest{}))
+		connect.NewRequest(&zettelv1.ListCreationModelsRequest{}))
 
 	// Assert.
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -3018,7 +3018,7 @@ func TestListCreationModelsFailsWhenTheCatalogCannotBeRead(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.ListCreationModels(context.Background(),
-		connect.NewRequest(&agentreplv1.ListCreationModelsRequest{Repository: ref}))
+		connect.NewRequest(&zettelv1.ListCreationModelsRequest{Repository: ref}))
 
 	// Assert.
 	if connect.CodeOf(err) != connect.CodeInternal {
@@ -3033,13 +3033,13 @@ func TestCreateWorkspaceCarriesTheModelRefusalsOnTheirArms(t *testing.T) {
 	tests := []struct {
 		name   string
 		refuse *workspace.Refusal
-		check  func(*agentreplv1.CreateWorkspaceError) bool
+		check  func(*zettelv1.CreateWorkspaceError) bool
 	}{
 		{
 			name: "model_not_in_catalog carries the model, the login and the catalog",
 			refuse: &workspace.Refusal{Rpc: "CreateWorkspace", Arm: workspace.ArmModelNotInCatalog, Reason: "not offered",
 				Fields: map[string]any{"model": "gpt-9", "config_dir": "/home/.claude", "options": []proto.Message{modelOption("opus")}}},
-			check: func(e *agentreplv1.CreateWorkspaceError) bool {
+			check: func(e *zettelv1.CreateWorkspaceError) bool {
 				arm := e.GetModelNotInCatalog()
 				return arm.GetModel() == "gpt-9" && arm.GetConfigDir() == "/home/.claude" &&
 					len(arm.GetOptions()) == 1 && arm.GetOptions()[0].GetModel().GetName() == "opus"
@@ -3049,7 +3049,7 @@ func TestCreateWorkspaceCarriesTheModelRefusalsOnTheirArms(t *testing.T) {
 			name: "model_catalog_unknown carries the model and the login",
 			refuse: &workspace.Refusal{Rpc: "CreateWorkspace", Arm: workspace.ArmModelCatalogUnknown, Reason: "no catalog",
 				Fields: map[string]any{"model": "opus", "config_dir": "/home/.claude"}},
-			check: func(e *agentreplv1.CreateWorkspaceError) bool {
+			check: func(e *zettelv1.CreateWorkspaceError) bool {
 				arm := e.GetModelCatalogUnknown()
 				return arm.GetModel() == "opus" && arm.GetConfigDir() == "/home/.claude"
 			},
@@ -3089,7 +3089,7 @@ func TestSetWorkspaceSummaryHandsTheSummaryToTheVerb(t *testing.T) {
 
 	// Act
 	resp, err := h.Client.SetWorkspaceSummary(context.Background(),
-		connect.NewRequest(&agentreplv1.SetWorkspaceSummaryRequest{Workspace: ref(), LongSummary: footerLong, ShortSummary: "Fix the footer"}))
+		connect.NewRequest(&zettelv1.SetWorkspaceSummaryRequest{Workspace: ref(), LongSummary: footerLong, ShortSummary: "Fix the footer"}))
 
 	// Assert
 	if err != nil {
@@ -3112,7 +3112,7 @@ func TestSetWorkspaceSummaryRefusesAnUnknownWorkspace(t *testing.T) {
 
 	// Act
 	resp, err := h.Client.SetWorkspaceSummary(context.Background(),
-		connect.NewRequest(&agentreplv1.SetWorkspaceSummaryRequest{Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"}, LongSummary: footerLong, ShortSummary: "Fix the footer"}))
+		connect.NewRequest(&zettelv1.SetWorkspaceSummaryRequest{Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"}, LongSummary: footerLong, ShortSummary: "Fix the footer"}))
 
 	// Assert
 	if err != nil {
@@ -3132,17 +3132,17 @@ func TestSetWorkspaceSummaryMapsAnInvalidSummary(t *testing.T) {
 	tests := []struct {
 		name    string
 		refusal *workspace.Refusal
-		check   func(*agentreplv1.SetWorkspaceSummaryInvalidSummary) bool
+		check   func(*zettelv1.SetWorkspaceSummaryInvalidSummary) bool
 	}{
 		{name: "the long summary", refusal: &workspace.Refusal{Arm: workspace.ArmInvalidSummary, Reason: "one sentence",
 			Fields: map[string]any{"part": refusalarm.Nested("long_summary"), "long_summary": "Fix it.", "reason": "a long summary is 2 to 4 sentences, not 1"}},
-			check: func(e *agentreplv1.SetWorkspaceSummaryInvalidSummary) bool {
+			check: func(e *zettelv1.SetWorkspaceSummaryInvalidSummary) bool {
 				got := e.GetLongSummary()
 				return got.GetLongSummary() == "Fix it." && got.GetReason() == "a long summary is 2 to 4 sentences, not 1"
 			}},
 		{name: "the short summary", refusal: &workspace.Refusal{Arm: workspace.ArmInvalidSummary, Reason: "two clauses",
 			Fields: map[string]any{"part": refusalarm.Nested("short_summary"), "short_summary": "Fix it, then that", "reason": "a short summary carries no comma"}},
-			check: func(e *agentreplv1.SetWorkspaceSummaryInvalidSummary) bool {
+			check: func(e *zettelv1.SetWorkspaceSummaryInvalidSummary) bool {
 				got := e.GetShortSummary()
 				return got.GetShortSummary() == "Fix it, then that" && got.GetReason() == "a short summary carries no comma"
 			}},
@@ -3155,7 +3155,7 @@ func TestSetWorkspaceSummaryMapsAnInvalidSummary(t *testing.T) {
 
 			// Act
 			resp, err := h.Client.SetWorkspaceSummary(context.Background(),
-				connect.NewRequest(&agentreplv1.SetWorkspaceSummaryRequest{Workspace: ref(), LongSummary: footerLong, ShortSummary: "Fix it, then that"}))
+				connect.NewRequest(&zettelv1.SetWorkspaceSummaryRequest{Workspace: ref(), LongSummary: footerLong, ShortSummary: "Fix it, then that"}))
 
 			// Assert
 			if err != nil {
@@ -3178,7 +3178,7 @@ func TestSetWorkspaceActivityHandsTheActivityToTheVerb(t *testing.T) {
 
 	// Act
 	resp, err := h.Client.SetWorkspaceActivity(context.Background(),
-		connect.NewRequest(&agentreplv1.SetWorkspaceActivityRequest{Workspace: ref(), Activity: "Fixed the footer."}))
+		connect.NewRequest(&zettelv1.SetWorkspaceActivityRequest{Workspace: ref(), Activity: "Fixed the footer."}))
 
 	// Assert
 	if err != nil {
@@ -3200,7 +3200,7 @@ func TestSetWorkspaceActivityRefusesAnUnknownWorkspace(t *testing.T) {
 
 	// Act
 	resp, err := h.Client.SetWorkspaceActivity(context.Background(),
-		connect.NewRequest(&agentreplv1.SetWorkspaceActivityRequest{Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"}, Activity: "Fixed the footer."}))
+		connect.NewRequest(&zettelv1.SetWorkspaceActivityRequest{Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"}, Activity: "Fixed the footer."}))
 
 	// Assert
 	if err != nil {
@@ -3224,7 +3224,7 @@ func TestSetWorkspaceActivityMapsAnInvalidActivity(t *testing.T) {
 
 	// Act
 	resp, err := h.Client.SetWorkspaceActivity(context.Background(),
-		connect.NewRequest(&agentreplv1.SetWorkspaceActivityRequest{Workspace: ref(), Activity: "Fixed it. Then that."}))
+		connect.NewRequest(&zettelv1.SetWorkspaceActivityRequest{Workspace: ref(), Activity: "Fixed it. Then that."}))
 
 	// Assert
 	if err != nil {
@@ -3246,7 +3246,7 @@ func TestSetWorkspaceNameHandsTheNameToTheVerb(t *testing.T) {
 
 	// Act
 	resp, err := h.Client.SetWorkspaceName(context.Background(),
-		connect.NewRequest(&agentreplv1.SetWorkspaceNameRequest{Workspace: ref(), Name: "better-name"}))
+		connect.NewRequest(&zettelv1.SetWorkspaceNameRequest{Workspace: ref(), Name: "better-name"}))
 
 	// Assert
 	if err != nil {
@@ -3267,16 +3267,16 @@ func TestSetWorkspaceNameAnswersWhereTheMoveStands(t *testing.T) {
 	tests := []struct {
 		name    string
 		renamed workspace.Renamed
-		check   func(*agentreplv1.SetWorkspaceNameMove) bool
+		check   func(*zettelv1.SetWorkspaceNameMove) bool
 	}{
 		{name: "nothing moves", renamed: workspace.Renamed{Move: workspace.MoveNone},
-			check: func(m *agentreplv1.SetWorkspaceNameMove) bool { return m.GetNone() != nil }},
+			check: func(m *zettelv1.SetWorkspaceNameMove) bool { return m.GetNone() != nil }},
 		{name: "the move is owed", renamed: workspace.Renamed{Move: workspace.MoveOwed, To: to},
-			check: func(m *agentreplv1.SetWorkspaceNameMove) bool {
+			check: func(m *zettelv1.SetWorkspaceNameMove) bool {
 				return m.GetOwed().GetBranch() == to.Branch && m.GetOwed().GetDir() == to.Dir
 			}},
 		{name: "the move ran", renamed: workspace.Renamed{Move: workspace.MoveMoved, To: to},
-			check: func(m *agentreplv1.SetWorkspaceNameMove) bool {
+			check: func(m *zettelv1.SetWorkspaceNameMove) bool {
 				return m.GetMoved().GetBranch() == to.Branch && m.GetMoved().GetDir() == to.Dir
 			}},
 	}
@@ -3288,7 +3288,7 @@ func TestSetWorkspaceNameAnswersWhereTheMoveStands(t *testing.T) {
 
 			// Act
 			resp, err := h.Client.SetWorkspaceName(context.Background(),
-				connect.NewRequest(&agentreplv1.SetWorkspaceNameRequest{Workspace: ref(), Name: "better-name"}))
+				connect.NewRequest(&zettelv1.SetWorkspaceNameRequest{Workspace: ref(), Name: "better-name"}))
 
 			// Assert
 			if err != nil {
@@ -3309,7 +3309,7 @@ func TestSetWorkspaceNameRefusesAnUnknownWorkspace(t *testing.T) {
 
 	// Act
 	resp, err := h.Client.SetWorkspaceName(context.Background(),
-		connect.NewRequest(&agentreplv1.SetWorkspaceNameRequest{Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"}, Name: "better-name"}))
+		connect.NewRequest(&zettelv1.SetWorkspaceNameRequest{Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"}, Name: "better-name"}))
 
 	// Assert
 	if err != nil {
@@ -3329,45 +3329,45 @@ func TestSetWorkspaceNameMapsTheVerbsRefusals(t *testing.T) {
 	tests := []struct {
 		name    string
 		refusal *workspace.Refusal
-		check   func(*agentreplv1.SetWorkspaceNameError) bool
+		check   func(*zettelv1.SetWorkspaceNameError) bool
 	}{
 		{name: "invalid_name, with its rule", refusal: &workspace.Refusal{Arm: workspace.ArmInvalidName, Reason: "bad slug",
 			Fields: map[string]any{"name": "Bad Name", "component": "Bad Name", "rule": workspace.NameRuleSlug}},
-			check: func(e *agentreplv1.SetWorkspaceNameError) bool {
+			check: func(e *zettelv1.SetWorkspaceNameError) bool {
 				got := e.GetInvalidName()
 				return got.GetName() == "Bad Name" && got.GetComponent() == "Bad Name" && got.GetSlug() != nil
 			}},
 		{name: "name_taken by a workspace", refusal: &workspace.Refusal{Arm: workspace.ArmNameTaken, Reason: "held",
 			Fields: map[string]any{"name": "better-name", "workspace": &workspacev1.WorkspaceRef{Id: "ws-holder", Dir: "/tmp/holder"}}},
-			check: func(e *agentreplv1.SetWorkspaceNameError) bool {
+			check: func(e *zettelv1.SetWorkspaceNameError) bool {
 				got := e.GetNameTaken()
 				return got.GetName() == "better-name" && got.GetWorkspace().GetId() == "ws-holder" && got.GetWorkspace().GetDir() == "/tmp/holder"
 			}},
 		{name: "name_taken by a pending reservation", refusal: &workspace.Refusal{Arm: workspace.ArmNameTaken, Reason: "reserved",
 			Fields: map[string]any{"name": "better-name", "holder": refusalarm.Nested("pending")}},
-			check: func(e *agentreplv1.SetWorkspaceNameError) bool {
+			check: func(e *zettelv1.SetWorkspaceNameError) bool {
 				got := e.GetNameTaken()
 				return got.GetName() == "better-name" && got.GetPending() != nil
 			}},
 		{name: "merging", refusal: &workspace.Refusal{Arm: workspace.ArmMerging, Reason: "merging"},
-			check: func(e *agentreplv1.SetWorkspaceNameError) bool { return e.GetMerging() != nil }},
+			check: func(e *zettelv1.SetWorkspaceNameError) bool { return e.GetMerging() != nil }},
 		{name: "branch_published, with its upstream", refusal: &workspace.Refusal{Arm: workspace.ArmBranchPublished, Reason: "tracks",
 			Fields: map[string]any{"upstream": "origin/feature"}},
-			check: func(e *agentreplv1.SetWorkspaceNameError) bool {
+			check: func(e *zettelv1.SetWorkspaceNameError) bool {
 				return e.GetBranchPublished().GetUpstream() == "origin/feature"
 			}},
 		{name: "branch_exists, with its branch", refusal: &workspace.Refusal{Arm: workspace.ArmBranchExists, Reason: "exists",
 			Fields: map[string]any{"branch": "better-name"}},
-			check: func(e *agentreplv1.SetWorkspaceNameError) bool {
+			check: func(e *zettelv1.SetWorkspaceNameError) bool {
 				return e.GetBranchExists().GetBranch() == "better-name"
 			}},
 		{name: "directory_exists, with its dir", refusal: &workspace.Refusal{Arm: workspace.ArmDirectoryExists, Reason: "exists",
 			Fields: map[string]any{"dir": "/trees/better-name"}},
-			check: func(e *agentreplv1.SetWorkspaceNameError) bool {
+			check: func(e *zettelv1.SetWorkspaceNameError) bool {
 				return e.GetDirectoryExists().GetDir() == "/trees/better-name"
 			}},
 		{name: "moving", refusal: &workspace.Refusal{Arm: workspace.ArmMoving, Reason: "moving"},
-			check: func(e *agentreplv1.SetWorkspaceNameError) bool { return e.GetMoving() != nil }},
+			check: func(e *zettelv1.SetWorkspaceNameError) bool { return e.GetMoving() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -3377,7 +3377,7 @@ func TestSetWorkspaceNameMapsTheVerbsRefusals(t *testing.T) {
 
 			// Act
 			resp, err := h.Client.SetWorkspaceName(context.Background(),
-				connect.NewRequest(&agentreplv1.SetWorkspaceNameRequest{Workspace: ref(), Name: "better-name"}))
+				connect.NewRequest(&zettelv1.SetWorkspaceNameRequest{Workspace: ref(), Name: "better-name"}))
 
 			// Assert
 			if err != nil {
@@ -3399,7 +3399,7 @@ func TestSetWorkspaceNameAnswersTheRosterRevisionThatCarriesTheName(t *testing.T
 
 	// Act
 	resp, err := h.Client.SetWorkspaceName(context.Background(),
-		connect.NewRequest(&agentreplv1.SetWorkspaceNameRequest{Workspace: ref(), Name: "better-name"}))
+		connect.NewRequest(&zettelv1.SetWorkspaceNameRequest{Workspace: ref(), Name: "better-name"}))
 
 	// Assert
 	if err != nil || resp.Msg.GetSuccess().GetRosterRevision() != 42 {
@@ -3536,26 +3536,26 @@ func TestACreatesReporterPublishesEveryStepOnItsOp(t *testing.T) {
 	tests := []struct {
 		name   string
 		report func(r workspace.CreateProgress)
-		check  func(p *agentreplv1.WorkspaceCreateProgress) bool
+		check  func(p *zettelv1.WorkspaceCreateProgress) bool
 	}{
 		{name: "waiting for the network",
 			report: func(r workspace.CreateProgress) { r.WaitingForNetwork("create-1") },
-			check: func(p *agentreplv1.WorkspaceCreateProgress) bool {
+			check: func(p *zettelv1.WorkspaceCreateProgress) bool {
 				return p.GetWaitingForNetwork().GetCreate().GetId() == "create-1"
 			}},
 		{name: "waiting for the requester's turn",
 			report: func(r workspace.CreateProgress) { r.WaitingForRequesterTurn("create-1") },
-			check: func(p *agentreplv1.WorkspaceCreateProgress) bool {
+			check: func(p *zettelv1.WorkspaceCreateProgress) bool {
 				return p.GetWaitingForRequesterTurn().GetCreate().GetId() == "create-1"
 			}},
 		{name: "created",
 			report: func(r workspace.CreateProgress) { r.Created(wsm.Workspace{ID: "ws-1", Dir: "/d", Name: "minted"}) },
-			check: func(p *agentreplv1.WorkspaceCreateProgress) bool {
+			check: func(p *zettelv1.WorkspaceCreateProgress) bool {
 				return p.GetSucceeded().GetName() == "minted" && p.GetSucceeded().GetWorkspace().GetId() == "ws-1"
 			}},
 		{name: "failed",
 			report: func(r workspace.CreateProgress) { r.Failed(errors.New("disk full")) },
-			check: func(p *agentreplv1.WorkspaceCreateProgress) bool {
+			check: func(p *zettelv1.WorkspaceCreateProgress) bool {
 				return p.GetFailed().GetInternal() == "disk full"
 			}},
 	}
@@ -3603,11 +3603,11 @@ func TestRegisterWorkspacesAnswersEachDirsOutcome(t *testing.T) {
 	tests := []struct {
 		name   string
 		answer workspace.Registered
-		check  func(t *testing.T, outcome *agentreplv1.RegisterWorkspacesOutcome)
+		check  func(t *testing.T, outcome *zettelv1.RegisterWorkspacesOutcome)
 	}{
 		{"a registered dir answers its ref",
 			workspace.Registered{Dir: "/w/a", Record: wsm.Workspace{ID: "ws-a", Dir: "/w/a"}},
-			func(t *testing.T, outcome *agentreplv1.RegisterWorkspacesOutcome) {
+			func(t *testing.T, outcome *zettelv1.RegisterWorkspacesOutcome) {
 				if got := outcome.GetRegistered().GetWorkspace().GetId(); got != "ws-a" {
 					t.Fatalf("registered id = %q (outcome %v), want ws-a", got, outcome)
 				}
@@ -3616,7 +3616,7 @@ func TestRegisterWorkspacesAnswersEachDirsOutcome(t *testing.T) {
 			workspace.Registered{Dir: "/w/b", Err: &workspace.Refusal{
 				Arm: workspace.ArmNotAWorktree, Reason: "not a worktree", Rpc: "RegisterWorkspaces",
 			}},
-			func(t *testing.T, outcome *agentreplv1.RegisterWorkspacesOutcome) {
+			func(t *testing.T, outcome *zettelv1.RegisterWorkspacesOutcome) {
 				if outcome.GetRefused().GetNotAWorktree() == nil {
 					t.Fatalf("outcome = %v, want refused not_a_worktree", outcome)
 				}
@@ -3625,14 +3625,14 @@ func TestRegisterWorkspacesAnswersEachDirsOutcome(t *testing.T) {
 			workspace.Registered{Dir: "/w/d", Err: &workspace.Refusal{
 				Arm: workspace.ArmTransferringAway, Reason: "handed to the successor", Rpc: "RegisterWorkspaces",
 			}},
-			func(t *testing.T, outcome *agentreplv1.RegisterWorkspacesOutcome) {
+			func(t *testing.T, outcome *zettelv1.RegisterWorkspacesOutcome) {
 				if got := outcome.GetRefused().GetTransferringAway().GetAddress(); got != "127.0.0.1:9999" {
 					t.Fatalf("transferring_away address = %q (outcome %v), want the successor's", got, outcome)
 				}
 			}},
 		{"a faulted dir answers failed with its cause",
 			workspace.Registered{Dir: "/w/c", Err: errors.New("git broke")},
-			func(t *testing.T, outcome *agentreplv1.RegisterWorkspacesOutcome) {
+			func(t *testing.T, outcome *zettelv1.RegisterWorkspacesOutcome) {
 				if got := outcome.GetFailed().GetCause(); got != "git broke" {
 					t.Fatalf("failed cause = %q (outcome %v), want git broke", got, outcome)
 				}
@@ -3646,7 +3646,7 @@ func TestRegisterWorkspacesAnswersEachDirsOutcome(t *testing.T) {
 
 			// Act.
 			resp, err := h.Client.RegisterWorkspaces(context.Background(),
-				connect.NewRequest(&agentreplv1.RegisterWorkspacesRequest{Dirs: []string{tc.answer.Dir}}))
+				connect.NewRequest(&zettelv1.RegisterWorkspacesRequest{Dirs: []string{tc.answer.Dir}}))
 
 			// Assert.
 			if err != nil {
@@ -3673,7 +3673,7 @@ func TestRegisterWorkspaceRefusesAHandedAwayWorkspaceWithItsSuccessor(t *testing
 
 	// Act.
 	resp, err := h.Client.RegisterWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.RegisterWorkspaceRequest{Dir: "/w/a"}))
+		connect.NewRequest(&zettelv1.RegisterWorkspaceRequest{Dir: "/w/a"}))
 
 	// Assert.
 	if err != nil {
@@ -3694,15 +3694,15 @@ func TestRegisterWorkspaceAnswersTheVerbsRefusalsOnTheirArms(t *testing.T) {
 	tests := []struct {
 		name    string
 		refusal *workspace.Refusal
-		got     func(*agentreplv1.RegisterWorkspaceError) bool
+		got     func(*zettelv1.RegisterWorkspaceError) bool
 	}{
 		{name: "not a worktree",
 			refusal: &workspace.Refusal{Rpc: "RegisterWorkspace", Arm: workspace.ArmNotAWorktree, Reason: "not a worktree"},
-			got:     func(e *agentreplv1.RegisterWorkspaceError) bool { return e.GetNotAWorktree() != nil }},
+			got:     func(e *zettelv1.RegisterWorkspaceError) bool { return e.GetNotAWorktree() != nil }},
 		{name: "inside a temporary directory",
 			refusal: &workspace.Refusal{Rpc: "RegisterWorkspace", Arm: workspace.ArmInsideTemporaryDirectory, Reason: "scratch",
 				Fields: map[string]any{"dir": "/tmp/scratch/cwd", "temporary_root": "/tmp"}},
-			got: func(e *agentreplv1.RegisterWorkspaceError) bool {
+			got: func(e *zettelv1.RegisterWorkspaceError) bool {
 				arm := e.GetInsideTemporaryDirectory()
 				return arm.GetDir() == "/tmp/scratch/cwd" && arm.GetTemporaryRoot() == "/tmp"
 			}},
@@ -3715,7 +3715,7 @@ func TestRegisterWorkspaceAnswersTheVerbsRefusalsOnTheirArms(t *testing.T) {
 
 			// Act.
 			resp, err := h.Client.RegisterWorkspace(context.Background(),
-				connect.NewRequest(&agentreplv1.RegisterWorkspaceRequest{Dir: "/w/a"}))
+				connect.NewRequest(&zettelv1.RegisterWorkspaceRequest{Dir: "/w/a"}))
 
 			// Assert.
 			if err != nil {
@@ -3741,7 +3741,7 @@ func TestRegisterWorkspacesHandsEveryDirToOneBatch(t *testing.T) {
 
 	// Act.
 	if _, err := h.Client.RegisterWorkspaces(context.Background(),
-		connect.NewRequest(&agentreplv1.RegisterWorkspacesRequest{Dirs: dirs})); err != nil {
+		connect.NewRequest(&zettelv1.RegisterWorkspacesRequest{Dirs: dirs})); err != nil {
 		t.Fatalf("RegisterWorkspaces: %v", err)
 	}
 
@@ -3761,7 +3761,7 @@ func TestRegisterWorkspacesRecordsAFaultedDirAtError(t *testing.T) {
 
 	// Act.
 	if _, err := h.Client.RegisterWorkspaces(context.Background(),
-		connect.NewRequest(&agentreplv1.RegisterWorkspacesRequest{Dirs: []string{"/w/c"}})); err != nil {
+		connect.NewRequest(&zettelv1.RegisterWorkspacesRequest{Dirs: []string{"/w/c"}})); err != nil {
 		t.Fatalf("RegisterWorkspaces: %v", err)
 	}
 
@@ -3791,7 +3791,7 @@ func TestRegisterWorkspacesRefusesAMalformedRequest(t *testing.T) {
 
 			// Act.
 			_, err := h.Client.RegisterWorkspaces(context.Background(),
-				connect.NewRequest(&agentreplv1.RegisterWorkspacesRequest{Dirs: tc.dirs}))
+				connect.NewRequest(&zettelv1.RegisterWorkspacesRequest{Dirs: tc.dirs}))
 
 			// Assert.
 			if connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -3808,7 +3808,7 @@ func TestCreateWorkspaceMapsTheOriginatorToTheSpec(t *testing.T) {
 	const thread = "https://w.slack.com/archives/C1/p1730000000123456"
 	tests := []struct {
 		name       string
-		originator *agentreplv1.WorkspaceOriginator
+		originator *zettelv1.WorkspaceOriginator
 		want       lifecycleconfig.Originator
 	}{
 		{name: "the emoji-ack system", originator: emojiAckOriginator(), want: lifecycleconfig.OriginatorEmojiAck},
@@ -3821,7 +3821,7 @@ func TestCreateWorkspaceMapsTheOriginatorToTheSpec(t *testing.T) {
 			h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 			req := oneShotCreate(registeredRepoRef(h), nil)
 			req.Originator = tt.originator
-			req.SlackOrigin = &agentreplv1.CreateWorkspaceSlackOrigin{ThreadUrl: thread}
+			req.SlackOrigin = &zettelv1.CreateWorkspaceSlackOrigin{ThreadUrl: thread}
 
 			// Act.
 			resp, err := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(req))
@@ -3841,18 +3841,18 @@ func TestCreateWorkspaceAnswersTheLifecycleRefusals(t *testing.T) {
 	tests := []struct {
 		name    string
 		refusal *workspace.Refusal
-		check   func(*agentreplv1.CreateWorkspaceError) bool
+		check   func(*zettelv1.CreateWorkspaceError) bool
 	}{
 		{name: "a failed creation hook", refusal: &workspace.Refusal{Rpc: "CreateWorkspace", Arm: workspace.ArmCreationHookFailed,
 			Fields: map[string]any{"path": "bin/setup.sh", "detail": "it exited 2", "log_path": "/state/merge-logs/creation-1-0.log"}},
-			check: func(e *agentreplv1.CreateWorkspaceError) bool {
+			check: func(e *zettelv1.CreateWorkspaceError) bool {
 				f := e.GetCreationHookFailed()
 				return f.GetPath() == "bin/setup.sh" && f.GetDetail() == "it exited 2" && f.GetLogPath() == "/state/merge-logs/creation-1-0.log"
 			}},
 		{name: "an unusable lifecycle config", refusal: &workspace.Refusal{Rpc: "CreateWorkspace", Arm: workspace.ArmLifecycleConfigInvalid,
-			Fields: map[string]any{"path": "/r/.agent-repl/lifecycle.yaml", "detail": "unknown field"}},
-			check: func(e *agentreplv1.CreateWorkspaceError) bool {
-				return e.GetLifecycleConfigInvalid().GetPath() == "/r/.agent-repl/lifecycle.yaml" && e.GetLifecycleConfigInvalid().GetDetail() == "unknown field"
+			Fields: map[string]any{"path": "/r/.zettel/lifecycle.yaml", "detail": "unknown field"}},
+			check: func(e *zettelv1.CreateWorkspaceError) bool {
+				return e.GetLifecycleConfigInvalid().GetPath() == "/r/.zettel/lifecycle.yaml" && e.GetLifecycleConfigInvalid().GetDetail() == "unknown field"
 			}},
 	}
 	for _, tt := range tests {
@@ -3876,17 +3876,17 @@ func TestCreateWorkspaceMapsBackloggedAndPlacementToTheSpec(t *testing.T) {
 	tests := []struct {
 		name           string
 		backlogged     *bool
-		placement      *agentreplv1.CreateWorkspacePlacement
+		placement      *zettelv1.CreateWorkspacePlacement
 		wantBacklogged bool
 		wantPlacement  *workspace.CreatePlacement
 	}{
 		{name: "neither", wantBacklogged: false},
 		{name: "born backlogged", backlogged: boolPtr(true), wantBacklogged: true},
-		{name: "an existing subsection", placement: &agentreplv1.CreateWorkspacePlacement{
-			Target: &agentreplv1.CreateWorkspacePlacement_Subsection{Subsection: "auth"}},
+		{name: "an existing subsection", placement: &zettelv1.CreateWorkspacePlacement{
+			Target: &zettelv1.CreateWorkspacePlacement_Subsection{Subsection: "auth"}},
 			wantPlacement: &workspace.CreatePlacement{Subsection: "auth"}},
-		{name: "a new subsection with a gather", placement: &agentreplv1.CreateWorkspacePlacement{
-			Target: &agentreplv1.CreateWorkspacePlacement_NewSubsection{NewSubsection: &agentreplv1.CreateWorkspaceNewSubsection{Name: "auth", Gather: []string{"a", "b"}}}},
+		{name: "a new subsection with a gather", placement: &zettelv1.CreateWorkspacePlacement{
+			Target: &zettelv1.CreateWorkspacePlacement_NewSubsection{NewSubsection: &zettelv1.CreateWorkspaceNewSubsection{Name: "auth", Gather: []string{"a", "b"}}}},
 			wantPlacement: &workspace.CreatePlacement{NewSubsection: &wsm.NewSubsectionPlacement{Name: "auth", Gather: []string{"a", "b"}}}},
 	}
 	for _, tt := range tests {
@@ -4040,9 +4040,9 @@ func leadHarness(t *testing.T) *harness {
 func TestCreateWorkspaceRefusesEveryFormTheMergeQueueLeadRequests(t *testing.T) {
 	tests := []struct {
 		name string
-		req  func(h *harness) *agentreplv1.CreateWorkspaceRequest
+		req  func(h *harness) *zettelv1.CreateWorkspaceRequest
 	}{
-		{name: "a standard create", req: func(h *harness) *agentreplv1.CreateWorkspaceRequest {
+		{name: "a standard create", req: func(h *harness) *zettelv1.CreateWorkspaceRequest {
 			req := standardCreate(registeredRepoRef(h), "")
 			req.Requester = workspaceRequester(&workspacev1.WorkspaceRef{Id: string(testWorkspaceID)})
 			return req
@@ -4214,44 +4214,44 @@ func TestCreateWorkspaceFailsWhenTheRequestersBypassStandingCannotBeRead(t *test
 }
 
 // oneShotForm is a one-shot peer of PROMPT, edited by EDIT.
-func oneShotForm(edit func(*agentreplv1.CreateWorkspaceOneShot)) *agentreplv1.CreateWorkspaceRequest_OneShot {
-	form := &agentreplv1.CreateWorkspaceOneShot{Prompt: workspace.SaidText("land the fix"), Relationship: peerRelationship()}
+func oneShotForm(edit func(*zettelv1.CreateWorkspaceOneShot)) *zettelv1.CreateWorkspaceRequest_OneShot {
+	form := &zettelv1.CreateWorkspaceOneShot{Prompt: workspace.SaidText("land the fix"), Relationship: peerRelationship()}
 	if edit != nil {
 		edit(form)
 	}
-	return &agentreplv1.CreateWorkspaceRequest_OneShot{OneShot: form}
+	return &zettelv1.CreateWorkspaceRequest_OneShot{OneShot: form}
 }
 
 func TestCreateWorkspaceMapsTheSourceBranchAndTheLandingEffectsOntoTheSpec(t *testing.T) {
 	closer := ids.WorkspaceID("ws-close")
 	tests := []struct {
 		name        string
-		edit        func(r *agentreplv1.CreateWorkspaceRequest)
+		edit        func(r *zettelv1.CreateWorkspaceRequest)
 		wantSource  string
 		wantCleanup bool
 		wantEffects *wsm.LandingEffects
 	}{
-		{name: "a standard create cut from a source branch", edit: func(r *agentreplv1.CreateWorkspaceRequest) {
-			r.GetStandard().SourceBranch = &agentreplv1.WorkspaceSourceBranch{Branch: " agent/fix "}
+		{name: "a standard create cut from a source branch", edit: func(r *zettelv1.CreateWorkspaceRequest) {
+			r.GetStandard().SourceBranch = &zettelv1.WorkspaceSourceBranch{Branch: " agent/fix "}
 		}, wantSource: "agent/fix"},
-		{name: "a one-shot cut from a source branch it cleans up", edit: func(r *agentreplv1.CreateWorkspaceRequest) {
-			r.Form = oneShotForm(func(o *agentreplv1.CreateWorkspaceOneShot) {
-				o.SourceBranch = &agentreplv1.WorkspaceSourceBranch{Branch: "agent/fix"}
+		{name: "a one-shot cut from a source branch it cleans up", edit: func(r *zettelv1.CreateWorkspaceRequest) {
+			r.Form = oneShotForm(func(o *zettelv1.CreateWorkspaceOneShot) {
+				o.SourceBranch = &zettelv1.WorkspaceSourceBranch{Branch: "agent/fix"}
 				o.CleanupSourceWorktree = true
 			})
 		}, wantSource: "agent/fix", wantCleanup: true},
-		{name: "a one-shot that compacts its requester and profiles its gate", edit: func(r *agentreplv1.CreateWorkspaceRequest) {
+		{name: "a one-shot that compacts its requester and profiles its gate", edit: func(r *zettelv1.CreateWorkspaceRequest) {
 			r.Requester = workspaceRequester(ref())
-			r.Form = oneShotForm(func(o *agentreplv1.CreateWorkspaceOneShot) {
+			r.Form = oneShotForm(func(o *zettelv1.CreateWorkspaceOneShot) {
 				o.CompactRequesterAfter, o.ProfileGate = true, true
 			})
 		}, wantEffects: &wsm.LandingEffects{CompactRequester: true, ProfileGate: true}},
-		{name: "a one-shot that closes another workspace once it lands", edit: func(r *agentreplv1.CreateWorkspaceRequest) {
-			r.Form = oneShotForm(func(o *agentreplv1.CreateWorkspaceOneShot) {
-				o.CloseAfter = &agentreplv1.CreateWorkspaceCloseAfter{Workspace: &workspacev1.WorkspaceRef{Id: string(closer)}}
+		{name: "a one-shot that closes another workspace once it lands", edit: func(r *zettelv1.CreateWorkspaceRequest) {
+			r.Form = oneShotForm(func(o *zettelv1.CreateWorkspaceOneShot) {
+				o.CloseAfter = &zettelv1.CreateWorkspaceCloseAfter{Workspace: &workspacev1.WorkspaceRef{Id: string(closer)}}
 			})
 		}, wantEffects: &wsm.LandingEffects{CloseAfter: closer}},
-		{name: "a one-shot with no effects", edit: func(r *agentreplv1.CreateWorkspaceRequest) { r.Form = oneShotForm(nil) }},
+		{name: "a one-shot with no effects", edit: func(r *zettelv1.CreateWorkspaceRequest) { r.Form = oneShotForm(nil) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -4283,18 +4283,18 @@ func TestCreateWorkspaceRefusesACloseAfterItCannotClose(t *testing.T) {
 	closer := ids.WorkspaceID("ws-close")
 	tests := []struct {
 		name    string
-		arrange func(h *harness, r *agentreplv1.CreateWorkspaceRequest)
+		arrange func(h *harness, r *zettelv1.CreateWorkspaceRequest)
 	}{
-		{name: "the requester itself", arrange: func(_ *harness, r *agentreplv1.CreateWorkspaceRequest) {
+		{name: "the requester itself", arrange: func(_ *harness, r *zettelv1.CreateWorkspaceRequest) {
 			r.Requester = workspaceRequester(&workspacev1.WorkspaceRef{Id: string(closer)})
 		}},
-		{name: "an unregistered workspace", arrange: func(h *harness, _ *agentreplv1.CreateWorkspaceRequest) { delete(h.DB.workspaces, closer) }},
-		{name: "a closed workspace", arrange: func(h *harness, _ *agentreplv1.CreateWorkspaceRequest) {
+		{name: "an unregistered workspace", arrange: func(h *harness, _ *zettelv1.CreateWorkspaceRequest) { delete(h.DB.workspaces, closer) }},
+		{name: "a closed workspace", arrange: func(h *harness, _ *zettelv1.CreateWorkspaceRequest) {
 			ws := h.DB.workspaces[closer]
 			ws.Finished = true
 			h.DB.workspaces[closer] = ws
 		}},
-		{name: "a workspace of another repository", arrange: func(h *harness, _ *agentreplv1.CreateWorkspaceRequest) {
+		{name: "a workspace of another repository", arrange: func(h *harness, _ *zettelv1.CreateWorkspaceRequest) {
 			ws := h.DB.workspaces[closer]
 			ws.Repo = "repo-2"
 			h.DB.workspaces[closer] = ws
@@ -4306,9 +4306,9 @@ func TestCreateWorkspaceRefusesACloseAfterItCannotClose(t *testing.T) {
 			h := newHarness(t)
 			repoRef := registeredRepoRef(h)
 			h.DB.workspaces[closer] = wsm.Workspace{ID: closer, Repo: "repo-1", Dir: "/tmp/close", Name: "close"}
-			req := validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
-				r.Form = oneShotForm(func(o *agentreplv1.CreateWorkspaceOneShot) {
-					o.CloseAfter = &agentreplv1.CreateWorkspaceCloseAfter{Workspace: &workspacev1.WorkspaceRef{Id: string(closer)}}
+			req := validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+				r.Form = oneShotForm(func(o *zettelv1.CreateWorkspaceOneShot) {
+					o.CloseAfter = &zettelv1.CreateWorkspaceCloseAfter{Workspace: &workspacev1.WorkspaceRef{Id: string(closer)}}
 				})
 			})
 			req.Repository = repoRef
@@ -4334,10 +4334,10 @@ func TestCreateWorkspaceForksTheSessionThatSpawnedASubagent(t *testing.T) {
 		name     string
 		spawners map[string]wsm.Workspace
 		findErr  error
-		want     func(t *testing.T, h *harness, resp *agentreplv1.CreateWorkspaceResponse, err error)
+		want     func(t *testing.T, h *harness, resp *zettelv1.CreateWorkspaceResponse, err error)
 	}{
 		{name: "a subagent its spawner's session holds", spawners: map[string]wsm.Workspace{"a1": {ID: spawner}},
-			want: func(t *testing.T, h *harness, resp *agentreplv1.CreateWorkspaceResponse, err error) {
+			want: func(t *testing.T, h *harness, resp *zettelv1.CreateWorkspaceResponse, err error) {
 				if err != nil || resp.GetSuccess() == nil {
 					t.Fatalf("CreateWorkspace = %v, %v; want success", resp, err)
 				}
@@ -4347,13 +4347,13 @@ func TestCreateWorkspaceForksTheSessionThatSpawnedASubagent(t *testing.T) {
 				}
 			}},
 		{name: "a subagent no session holds",
-			want: func(t *testing.T, h *harness, resp *agentreplv1.CreateWorkspaceResponse, err error) {
+			want: func(t *testing.T, h *harness, resp *zettelv1.CreateWorkspaceResponse, err error) {
 				if err != nil || resp.GetError().GetUnknownSubagent().GetAgentId() != "a1" || len(h.Verbs.createSpecs) != 0 {
 					t.Fatalf("CreateWorkspace = %v, %v (creates %d); want the unknown_subagent refusal naming a1", resp, err, len(h.Verbs.createSpecs))
 				}
 			}},
 		{name: "a finder that fails", findErr: errors.New("transcripts unreadable"),
-			want: func(t *testing.T, h *harness, resp *agentreplv1.CreateWorkspaceResponse, err error) {
+			want: func(t *testing.T, h *harness, resp *zettelv1.CreateWorkspaceResponse, err error) {
 				if err == nil || len(h.Verbs.createSpecs) != 0 {
 					t.Fatalf("CreateWorkspace = %v, %v (creates %d); want the failure and nothing created", resp, err, len(h.Verbs.createSpecs))
 				}
@@ -4366,9 +4366,9 @@ func TestCreateWorkspaceForksTheSessionThatSpawnedASubagent(t *testing.T) {
 			repoRef := registeredRepoRef(h)
 			h.Makers.spawners, h.Makers.err = tt.spawners, tt.findErr
 			h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
-			req := validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
-				r.ContextOrigin = &agentreplv1.WorkspaceContextOrigin{Origin: &agentreplv1.WorkspaceContextOrigin_Subagent{
-					Subagent: &agentreplv1.WorkspaceContextOriginSubagent{AgentId: " a1 "}}}
+			req := validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+				r.ContextOrigin = &zettelv1.WorkspaceContextOrigin{Origin: &zettelv1.WorkspaceContextOrigin_Subagent{
+					Subagent: &zettelv1.WorkspaceContextOriginSubagent{AgentId: " a1 "}}}
 			})
 			req.Repository = repoRef
 
@@ -4376,7 +4376,7 @@ func TestCreateWorkspaceForksTheSessionThatSpawnedASubagent(t *testing.T) {
 			resp, err := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(req))
 
 			// Assert
-			var msg *agentreplv1.CreateWorkspaceResponse
+			var msg *zettelv1.CreateWorkspaceResponse
 			if resp != nil {
 				msg = resp.Msg
 			}
@@ -4389,10 +4389,10 @@ func TestCreateWorkspaceForksATranscriptByItsAbsolutePath(t *testing.T) {
 	tests := []struct {
 		name string
 		path string
-		want func(t *testing.T, h *harness, resp *agentreplv1.CreateWorkspaceResponse, err error)
+		want func(t *testing.T, h *harness, resp *zettelv1.CreateWorkspaceResponse, err error)
 	}{
 		{name: "an absolute path reaches the create", path: "/accounts/personal/projects/-w/s.jsonl",
-			want: func(t *testing.T, h *harness, resp *agentreplv1.CreateWorkspaceResponse, err error) {
+			want: func(t *testing.T, h *harness, resp *zettelv1.CreateWorkspaceResponse, err error) {
 				if err != nil || resp.GetSuccess() == nil {
 					t.Fatalf("CreateWorkspace = %v, %v; want success", resp, err)
 				}
@@ -4402,13 +4402,13 @@ func TestCreateWorkspaceForksATranscriptByItsAbsolutePath(t *testing.T) {
 				}
 			}},
 		{name: "a relative path is malformed", path: "projects/-w/s.jsonl",
-			want: func(t *testing.T, h *harness, _ *agentreplv1.CreateWorkspaceResponse, err error) {
+			want: func(t *testing.T, h *harness, _ *zettelv1.CreateWorkspaceResponse, err error) {
 				if connect.CodeOf(err) != connect.CodeInvalidArgument || len(h.Verbs.createSpecs) != 0 {
 					t.Fatalf("code = %v (%v), creates %d; want InvalidArgument and nothing created", connect.CodeOf(err), err, len(h.Verbs.createSpecs))
 				}
 			}},
 		{name: "a blank path is malformed",
-			want: func(t *testing.T, h *harness, _ *agentreplv1.CreateWorkspaceResponse, err error) {
+			want: func(t *testing.T, h *harness, _ *zettelv1.CreateWorkspaceResponse, err error) {
 				if connect.CodeOf(err) != connect.CodeInvalidArgument || len(h.Verbs.createSpecs) != 0 {
 					t.Fatalf("code = %v (%v), creates %d; want InvalidArgument and nothing created", connect.CodeOf(err), err, len(h.Verbs.createSpecs))
 				}
@@ -4420,9 +4420,9 @@ func TestCreateWorkspaceForksATranscriptByItsAbsolutePath(t *testing.T) {
 			h := newHarness(t)
 			repoRef := registeredRepoRef(h)
 			h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
-			req := validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
-				r.ContextOrigin = &agentreplv1.WorkspaceContextOrigin{Origin: &agentreplv1.WorkspaceContextOrigin_Transcript{
-					Transcript: &agentreplv1.WorkspaceContextOriginTranscript{Path: tt.path}}}
+			req := validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+				r.ContextOrigin = &zettelv1.WorkspaceContextOrigin{Origin: &zettelv1.WorkspaceContextOrigin_Transcript{
+					Transcript: &zettelv1.WorkspaceContextOriginTranscript{Path: tt.path}}}
 			})
 			req.Repository = repoRef
 
@@ -4430,7 +4430,7 @@ func TestCreateWorkspaceForksATranscriptByItsAbsolutePath(t *testing.T) {
 			resp, err := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(req))
 
 			// Assert
-			var msg *agentreplv1.CreateWorkspaceResponse
+			var msg *zettelv1.CreateWorkspaceResponse
 			if resp != nil {
 				msg = resp.Msg
 			}
@@ -4444,18 +4444,18 @@ func TestCreateWorkspaceAnswersATranscriptRefusalOnItsArm(t *testing.T) {
 		name   string
 		arm    string
 		fields map[string]any
-		check  func(e *agentreplv1.CreateWorkspaceError) bool
+		check  func(e *zettelv1.CreateWorkspaceError) bool
 	}{
 		{name: "missing", arm: workspace.ArmTranscriptMissing, fields: map[string]any{"path": "/p.jsonl"},
-			check: func(e *agentreplv1.CreateWorkspaceError) bool {
+			check: func(e *zettelv1.CreateWorkspaceError) bool {
 				return e.GetTranscriptMissing().GetPath() == "/p.jsonl"
 			}},
 		{name: "unreadable", arm: workspace.ArmTranscriptUnreadable, fields: map[string]any{"path": "/p.jsonl", "detail": "open: denied"},
-			check: func(e *agentreplv1.CreateWorkspaceError) bool {
+			check: func(e *zettelv1.CreateWorkspaceError) bool {
 				return e.GetTranscriptUnreadable().GetPath() == "/p.jsonl" && e.GetTranscriptUnreadable().GetDetail() == "open: denied"
 			}},
 		{name: "not a transcript", arm: workspace.ArmNotATranscript, fields: map[string]any{"path": "/p.jsonl", "detail": "not named"},
-			check: func(e *agentreplv1.CreateWorkspaceError) bool {
+			check: func(e *zettelv1.CreateWorkspaceError) bool {
 				return e.GetNotATranscript().GetPath() == "/p.jsonl" && e.GetNotATranscript().GetDetail() == "not named"
 			}},
 	}
@@ -4465,9 +4465,9 @@ func TestCreateWorkspaceAnswersATranscriptRefusalOnItsArm(t *testing.T) {
 			h := newHarness(t)
 			repoRef := registeredRepoRef(h)
 			h.Verbs.createErr = &workspace.Refusal{Rpc: "CreateWorkspace", Arm: tt.arm, Reason: "refused", Fields: tt.fields}
-			req := validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
-				r.ContextOrigin = &agentreplv1.WorkspaceContextOrigin{Origin: &agentreplv1.WorkspaceContextOrigin_Transcript{
-					Transcript: &agentreplv1.WorkspaceContextOriginTranscript{Path: "/p.jsonl"}}}
+			req := validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+				r.ContextOrigin = &zettelv1.WorkspaceContextOrigin{Origin: &zettelv1.WorkspaceContextOrigin_Transcript{
+					Transcript: &zettelv1.WorkspaceContextOriginTranscript{Path: "/p.jsonl"}}}
 			})
 			req.Repository = repoRef
 
@@ -4487,13 +4487,13 @@ func TestCreateWorkspaceAnswersATranscriptRefusalOnItsArm(t *testing.T) {
 func TestForgetRepositoryRefusesAMalformedRequest(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.ForgetRepositoryRequest
+		req  *zettelv1.ForgetRepositoryRequest
 	}{
-		{name: "no target", req: &agentreplv1.ForgetRepositoryRequest{}},
-		{name: "a blank path", req: &agentreplv1.ForgetRepositoryRequest{Target: &agentreplv1.ForgetRepositoryRequest_Containing{
-			Containing: &agentreplv1.ForgetRepositoryContaining{}}}},
-		{name: "a blank directory", req: &agentreplv1.ForgetRepositoryRequest{Target: &agentreplv1.ForgetRepositoryRequest_Under{
-			Under: &agentreplv1.ForgetRepositoryUnder{}}}},
+		{name: "no target", req: &zettelv1.ForgetRepositoryRequest{}},
+		{name: "a blank path", req: &zettelv1.ForgetRepositoryRequest{Target: &zettelv1.ForgetRepositoryRequest_Containing{
+			Containing: &zettelv1.ForgetRepositoryContaining{}}}},
+		{name: "a blank directory", req: &zettelv1.ForgetRepositoryRequest{Target: &zettelv1.ForgetRepositoryRequest_Under{
+			Under: &zettelv1.ForgetRepositoryUnder{}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -4523,16 +4523,16 @@ func TestForgetRepositoryAnswersTheForgottenRepositories(t *testing.T) {
 	}
 	tests := []struct {
 		name     string
-		req      *agentreplv1.ForgetRepositoryRequest
+		req      *zettelv1.ForgetRepositoryRequest
 		wantCall string
 		want     []workspace.ForgottenRepository
 	}{
 		{name: "a path inside one repository", wantCall: "containing /work/one/README.md", want: forgotten[:1],
-			req: &agentreplv1.ForgetRepositoryRequest{Target: &agentreplv1.ForgetRepositoryRequest_Containing{
-				Containing: &agentreplv1.ForgetRepositoryContaining{Path: "/work/one/README.md"}}}},
+			req: &zettelv1.ForgetRepositoryRequest{Target: &zettelv1.ForgetRepositoryRequest_Containing{
+				Containing: &zettelv1.ForgetRepositoryContaining{Path: "/work/one/README.md"}}}},
 		{name: "a directory of repositories", wantCall: "under /work", want: forgotten,
-			req: &agentreplv1.ForgetRepositoryRequest{Target: &agentreplv1.ForgetRepositoryRequest_Under{
-				Under: &agentreplv1.ForgetRepositoryUnder{Dir: "/work"}}}},
+			req: &zettelv1.ForgetRepositoryRequest{Target: &zettelv1.ForgetRepositoryRequest_Under{
+				Under: &zettelv1.ForgetRepositoryUnder{Dir: "/work"}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -4578,36 +4578,36 @@ func TestForgetRepositoryAnswersTheVerbsRefusalsOnTheirArms(t *testing.T) {
 	tests := []struct {
 		name    string
 		refusal *workspace.Refusal
-		got     func(*agentreplv1.ForgetRepositoryError) bool
+		got     func(*zettelv1.ForgetRepositoryError) bool
 	}{
 		{name: "not in a repository",
 			refusal: &workspace.Refusal{Rpc: "ForgetRepository", Arm: workspace.ArmNotInARepository, Reason: "no repository"},
-			got:     func(e *agentreplv1.ForgetRepositoryError) bool { return e.GetNotInARepository() != nil }},
+			got:     func(e *zettelv1.ForgetRepositoryError) bool { return e.GetNotInARepository() != nil }},
 		{name: "an unreadable path",
 			refusal: &workspace.Refusal{Rpc: "ForgetRepository", Arm: workspace.ArmUnreadablePath, Reason: "no such file"},
-			got:     func(e *agentreplv1.ForgetRepositoryError) bool { return e.GetUnreadablePath() != nil }},
+			got:     func(e *zettelv1.ForgetRepositoryError) bool { return e.GetUnreadablePath() != nil }},
 		{name: "an unknown repository",
 			refusal: &workspace.Refusal{Rpc: "ForgetRepository", Arm: workspace.ArmUnknownRepository, Reason: "unknown",
 				Fields: map[string]any{"dir": "/work/one"}},
-			got: func(e *agentreplv1.ForgetRepositoryError) bool {
+			got: func(e *zettelv1.ForgetRepositoryError) bool {
 				return e.GetUnknownRepository().GetDir() == "/work/one"
 			}},
 		{name: "a merge pending",
 			refusal: &workspace.Refusal{Rpc: "ForgetRepository", Arm: workspace.ArmMergePending, Reason: "merging",
 				Fields: map[string]any{"workspace": pending.Ref(), "merge_state": "merging"}},
-			got: func(e *agentreplv1.ForgetRepositoryError) bool {
+			got: func(e *zettelv1.ForgetRepositoryError) bool {
 				arm := e.GetMergePending()
 				return proto.Equal(arm.GetWorkspace(), pending.Ref()) && arm.GetMergeState() == "merging"
 			}},
 		{name: "transferring away",
 			refusal: &workspace.Refusal{Rpc: "ForgetRepository", Arm: workspace.ArmTransferringAway, Reason: "handed",
 				Fields: map[string]any{"address": "127.0.0.1:9"}},
-			got: func(e *agentreplv1.ForgetRepositoryError) bool {
+			got: func(e *zettelv1.ForgetRepositoryError) bool {
 				return e.GetTransferringAway().GetAddress() == "127.0.0.1:9"
 			}},
 		{name: "not yet adopted",
 			refusal: &workspace.Refusal{Rpc: "ForgetRepository", Arm: workspace.ArmNotYetAdopted, Reason: "joining"},
-			got:     func(e *agentreplv1.ForgetRepositoryError) bool { return e.GetNotYetAdopted() != nil }},
+			got:     func(e *zettelv1.ForgetRepositoryError) bool { return e.GetNotYetAdopted() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -4616,8 +4616,8 @@ func TestForgetRepositoryAnswersTheVerbsRefusalsOnTheirArms(t *testing.T) {
 			h.Verbs.forgetRepositoryErr = tt.refusal
 
 			// Act
-			resp, err := h.Client.ForgetRepository(context.Background(), connect.NewRequest(&agentreplv1.ForgetRepositoryRequest{
-				Target: &agentreplv1.ForgetRepositoryRequest_Under{Under: &agentreplv1.ForgetRepositoryUnder{Dir: "/work"}}}))
+			resp, err := h.Client.ForgetRepository(context.Background(), connect.NewRequest(&zettelv1.ForgetRepositoryRequest{
+				Target: &zettelv1.ForgetRepositoryRequest_Under{Under: &zettelv1.ForgetRepositoryUnder{Dir: "/work"}}}))
 
 			// Assert
 			if err != nil {
@@ -4638,8 +4638,8 @@ func TestForgetRepositorySurfacesAVerbFailureAsAnInternalError(t *testing.T) {
 	h.Verbs.forgetRepositoryErr = errors.New("database is locked")
 
 	// Act
-	_, err := h.Client.ForgetRepository(context.Background(), connect.NewRequest(&agentreplv1.ForgetRepositoryRequest{
-		Target: &agentreplv1.ForgetRepositoryRequest_Containing{Containing: &agentreplv1.ForgetRepositoryContaining{Path: "/work/one"}}}))
+	_, err := h.Client.ForgetRepository(context.Background(), connect.NewRequest(&zettelv1.ForgetRepositoryRequest{
+		Target: &zettelv1.ForgetRepositoryRequest_Containing{Containing: &zettelv1.ForgetRepositoryContaining{Path: "/work/one"}}}))
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeInternal {
@@ -4653,7 +4653,7 @@ func TestCreateWorkspaceForASlackMessageIsRefusedWhileTheSlackFeaturesAreOff(t *
 	h := newHarness(t, func(d *Deps) { d.Features = features.Set{Chesscom: true} })
 	req := standardCreate(registeredRepoRef(h), "")
 	req.Requester = workspaceRequester(ref())
-	req.SlackOrigin = &agentreplv1.CreateWorkspaceSlackOrigin{ThreadUrl: "https://acme.slack.com/archives/C1/p1730000000123456"}
+	req.SlackOrigin = &zettelv1.CreateWorkspaceSlackOrigin{ThreadUrl: "https://acme.slack.com/archives/C1/p1730000000123456"}
 
 	// Act.
 	_, err := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(req))
@@ -4673,7 +4673,7 @@ func TestCreateWorkspaceForASlackMessageIsRefusedWhileTheSlackFeaturesAreOff(t *
 
 // deparentingFinish is REQ with its delivered or abandoned arm asking to
 // de-parent the workspace's open children.
-func deparentingFinish(req *agentreplv1.FinishWorkspaceRequest) *agentreplv1.FinishWorkspaceRequest {
+func deparentingFinish(req *zettelv1.FinishWorkspaceRequest) *zettelv1.FinishWorkspaceRequest {
 	if d := req.GetDelivered(); d != nil {
 		d.DeparentChildren = true
 	}
@@ -4686,7 +4686,7 @@ func deparentingFinish(req *agentreplv1.FinishWorkspaceRequest) *agentreplv1.Fin
 func TestFinishWorkspaceCarriesWhetherItDeparentsTheChildren(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.FinishWorkspaceRequest
+		req  *zettelv1.FinishWorkspaceRequest
 		got  func(h *harness) []wsm.ChildrenPolicy
 		want wsm.ChildrenPolicy
 	}{
@@ -4770,9 +4770,9 @@ func TestFinishWorkspaceAnswersALandingIntoAFinishedWorkspaceOnParentNotOpen(t *
 }
 
 // forcedFinishRequest is the user's forced delivered finish.
-func forcedFinishRequest(edit func(*agentreplv1.FinishWorkspaceRequest)) *agentreplv1.FinishWorkspaceRequest {
+func forcedFinishRequest(edit func(*zettelv1.FinishWorkspaceRequest)) *zettelv1.FinishWorkspaceRequest {
 	req := ownFinish()
-	req.Outcome = &agentreplv1.FinishWorkspaceRequest_Delivered{Delivered: &agentreplv1.FinishWorkspaceDelivered{Force: true}}
+	req.Outcome = &zettelv1.FinishWorkspaceRequest_Delivered{Delivered: &zettelv1.FinishWorkspaceDelivered{Force: true}}
 	if edit != nil {
 		edit(req)
 	}
@@ -4782,12 +4782,12 @@ func forcedFinishRequest(edit func(*agentreplv1.FinishWorkspaceRequest)) *agentr
 func TestFinishWorkspaceForcesTheUsersConfirmedFinish(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.FinishWorkspaceRequest
+		req  *zettelv1.FinishWorkspaceRequest
 		want wsm.FinishOutcome
 	}{
 		{name: "delivered", req: forcedFinishRequest(nil), want: wsm.OutcomeDelivered},
-		{name: "abandoned", req: forcedFinishRequest(func(r *agentreplv1.FinishWorkspaceRequest) {
-			r.Outcome = &agentreplv1.FinishWorkspaceRequest_Abandoned{Abandoned: &agentreplv1.FinishWorkspaceAbandoned{Force: true}}
+		{name: "abandoned", req: forcedFinishRequest(func(r *zettelv1.FinishWorkspaceRequest) {
+			r.Outcome = &zettelv1.FinishWorkspaceRequest_Abandoned{Abandoned: &zettelv1.FinishWorkspaceAbandoned{Force: true}}
 		}), want: wsm.OutcomeAbandoned},
 	}
 	for _, tt := range tests {
@@ -4811,12 +4811,12 @@ func TestFinishWorkspaceForcesTheUsersConfirmedFinish(t *testing.T) {
 func TestFinishWorkspaceRefusesAForceThatIsNotTheUsersOneTimeFinish(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.FinishWorkspaceRequest
+		req  *zettelv1.FinishWorkspaceRequest
 	}{
-		{name: "asked by an agent", req: forcedFinishRequest(func(r *agentreplv1.FinishWorkspaceRequest) {
+		{name: "asked by an agent", req: forcedFinishRequest(func(r *zettelv1.FinishWorkspaceRequest) {
 			r.Requester = workspaceRequester(ref())
 		})},
-		{name: "asked to stand", req: forcedFinishRequest(func(r *agentreplv1.FinishWorkspaceRequest) {
+		{name: "asked to stand", req: forcedFinishRequest(func(r *zettelv1.FinishWorkspaceRequest) {
 			r.GetDelivered().Stand = true
 		})},
 	}

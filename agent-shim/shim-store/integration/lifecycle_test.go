@@ -8,8 +8,6 @@
 package integration
 
 import (
-	"agentrepl/shim-store/internal/testclose"
-	"agentrepl/testrun/testenv"
 	"context"
 	"fmt"
 	"net"
@@ -20,6 +18,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"zettel/shim-store/internal/testclose"
+	"zettel/testrun/testenv"
 )
 
 // TestSigtermEndsAnOpenWatchCleanly: a shutdown is not a way for a caller to

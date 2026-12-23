@@ -13,18 +13,18 @@ import (
 	"strings"
 	"sync"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/netstate"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/netstate"
+	"zettel/daemon/internal/wsm"
 )
 
 // A CREATE IS PENDING from the moment it is asked for until its outcome is
@@ -57,7 +57,7 @@ const opPendingCreate = "daemon.workspace.pending_create"
 const BriefCreateDequeued = "workspace-create-dequeued"
 
 // PendingCreateID is a pending create's identity
-// (agentrepl.v1.PendingCreateRef.id).
+// (zettel.v1.PendingCreateRef.id).
 type PendingCreateID string
 
 // newPendingCreateID mints a pending create's identity.
@@ -626,9 +626,9 @@ func (v *verbs) RecoverQueuedCreates(ctx context.Context) error {
 // HELDFOR (holdReason.cause).
 func heldWhy(heldFor string) string {
 	if heldFor == "requester_turn" {
-		return "because it forked your own conversation from inside its first turn, which had nothing finished to carry yet, so agent-repl held it until that turn ended"
+		return "because it forked your own conversation from inside its first turn, which had nothing finished to carry yet, so Zettel held it until that turn ended"
 	}
-	return "because this machine could not reach the network, so agent-repl held it until the network was back"
+	return "because this machine could not reach the network, so Zettel held it until the network was back"
 }
 
 // tellRequesterDequeued tells a held create's requesting workspace how it

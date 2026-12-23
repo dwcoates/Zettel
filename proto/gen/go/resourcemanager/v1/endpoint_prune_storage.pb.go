@@ -1,7 +1,7 @@
 // endpoint_prune_storage.proto — PruneStorage: run the daemon's storage sweep
 // now, or judge one without deleting anything. RUNTIME section.
 //
-// The sweep deletes agent-repl's own stored data once nothing will read it
+// The sweep deletes Zettel's own stored data once nothing will read it
 // again (daemon/internal/storagesweep): each workspace's shim state directory
 // (<state root>/shim/<key>), judged by the workspace's close record, the
 // dated entries of the host's cache directories no record points at
@@ -902,7 +902,7 @@ const file_resourcemanager_v1_endpoint_prune_storage_proto_rawDesc = "" +
 	"+PRUNE_STORAGE_KEEP_REASON_KEPT_BY_DIRECTORY\x10\x06\x12.\n" +
 	"*PRUNE_STORAGE_KEEP_REASON_RECENTLY_TOUCHED\x10\a\x12'\n" +
 	"#PRUNE_STORAGE_KEEP_REASON_HELD_LOGS\x10\b\x127\n" +
-	"3PRUNE_STORAGE_KEEP_REASON_RECENTLY_USED_BUILD_CACHE\x10\tB6Z4agentrepl/proto/resourcemanager/v1;resourcemanagerv1b\x06proto3"
+	"3PRUNE_STORAGE_KEEP_REASON_RECENTLY_USED_BUILD_CACHE\x10\tB3Z1zettel/proto/resourcemanager/v1;resourcemanagerv1b\x06proto3"
 
 var (
 	file_resourcemanager_v1_endpoint_prune_storage_proto_rawDescOnce sync.Once

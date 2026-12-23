@@ -1,11 +1,11 @@
 package wsm
 
 import (
-	"agent-repld/internal/sqlrows"
 	"context"
 	"errors"
 	"strings"
 	"testing"
+	"zettel/daemon/internal/sqlrows"
 )
 
 func TestListRowsDecodesEveryRowInOrder(t *testing.T) {

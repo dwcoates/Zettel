@@ -3,11 +3,11 @@ package health
 import (
 	"sync"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/publish"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/publish"
 )
 
 // THE DAEMON'S STANDING LOUD FAULTS, as Emacs is told them (owner request,
@@ -37,8 +37,8 @@ type LoudFaults struct {
 
 	mu sync.Mutex
 	// standing are the standing loud faults, oldest first.
-	standing []*agentreplv1.DaemonStandingFault
-	topic    publish.Topic[*agentreplv1.DaemonFaultsStanding]
+	standing []*zettelv1.DaemonStandingFault
+	topic    publish.Topic[*zettelv1.DaemonFaultsStanding]
 }
 
 // NewLoudFaults builds the empty set. Nothing is published until a fault
@@ -50,7 +50,7 @@ func NewLoudFaults(log dlog.Logger) *LoudFaults {
 
 // Topic is the publication the WatchDaemon stream of every Emacs subscribes
 // to.
-func (l *LoudFaults) Topic() *publish.Topic[*agentreplv1.DaemonFaultsStanding] {
+func (l *LoudFaults) Topic() *publish.Topic[*zettelv1.DaemonFaultsStanding] {
 	return &l.topic
 }
 
@@ -63,7 +63,7 @@ func (l *LoudFaults) Opened(line FaultLine) {
 		l.log.Error(opLoudFaults, "a fault with no loud line was handed on as loud; Emacs is not told it", fields)
 		return
 	}
-	fault := &agentreplv1.DaemonStandingFault{
+	fault := &zettelv1.DaemonStandingFault{
 		FaultId:    string(line.ID),
 		Line:       line.Loud,
 		Fault:      DaemonFaultOf(line.Record),
@@ -108,7 +108,7 @@ func (l *LoudFaults) Closed(id ids.FaultID) {
 // publishLocked publishes a fresh snapshot of the set. The elements are never
 // mutated once published, so the snapshot shares them.
 func (l *LoudFaults) publishLocked() {
-	l.topic.Publish(&agentreplv1.DaemonFaultsStanding{
-		Faults: append([]*agentreplv1.DaemonStandingFault(nil), l.standing...),
+	l.topic.Publish(&zettelv1.DaemonFaultsStanding{
+		Faults: append([]*zettelv1.DaemonStandingFault(nil), l.standing...),
 	})
 }

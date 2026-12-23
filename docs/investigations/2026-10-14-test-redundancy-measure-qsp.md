@@ -4,7 +4,7 @@ STATUS: the pilot and the baseline are measured; the cross-tier
 verification of the audits' deletion sets is running.
 
 Option A of the test-slimming effort (parent workspace
-`agent-repl-test-slimming`): build the measurement that says which test
+`zettel-test-slimming`): build the measurement that says which test
 cases may go without losing coverage, judged by MUTANTS KILLED, pilot it on
 `daemon/internal/workspace/sessions_test.go`, and propose its rollout.
 
@@ -24,7 +24,7 @@ Per case, each leaf test measured alone:
 
 `internal/redundancy/gomut` rewrites a package's production files into a
 mutant SCHEMA: every mutant is compiled into the one binary behind
-`AGENT_REPL_MUTANT`, reaching the compiler through `go -overlay`, so no source
+`ZETTEL_MUTANT`, reaching the compiler through `go -overlay`, so no source
 file is ever written. Measured: 794 mutants of `sessions.go` built in one 14s
 compile, where one compile per mutant would have cost 794.
 
@@ -137,7 +137,7 @@ load under 32 throughout, against the pinned baseline; the full report is
 | Removable, kills-only | 117 (proven cheapest), keeping 123 |
 | Removable, strict | 106; kills-only removes 12 more for 2.7ms |
 | Case runtime | 110ms total, 37ms of it saved |
-| Coverage, agent-repld | 87.85% to 87.82% estimated (0.04 points) |
+| Coverage, zettel | 87.85% to 87.82% estimated (0.04 points) |
 | Mutants | 1445: 494 killed, 313 survived, 638 unreached (61.2% over reached) |
 | Kills by hang | 66 mutants' hangs confirmed at 11s; 2 only slowed a bound-measuring test and were not counted |
 | Measurement cost | 31m23s wall, 4m00s CPU, 13287 processes; builds 7s, mutant runs 31m |
@@ -196,7 +196,7 @@ Measuring conditions, for every batch:
 - Nothing starts while the 1-minute load is over 32, and a hang seen above
   it is invalid.
 - One batch at a time, through `bin/background.sh`.
-- `GOCACHE=/tmp/agent-repl-slimming-gocache`.
+- `GOCACHE=/tmp/zettel-slimming-gocache`.
 
 The coverage budget is one point of cumulative loss per workspace. The
 parent arbitrates the shared five.

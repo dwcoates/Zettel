@@ -163,7 +163,7 @@ func TestSkipRefusesAMissingList(t *testing.T) {
 	out, err := runNode(t, dir, `await import("./redundancy-skip.mjs");`, SkipEnv+"=")
 
 	// Assert
-	if err == nil || !strings.Contains(out, "AGENT_REPL_REDUNDANCY_SKIP names no skip list") {
+	if err == nil || !strings.Contains(out, "ZETTEL_REDUNDANCY_SKIP names no skip list") {
 		t.Fatalf("err = %v, out = %s", err, out)
 	}
 }

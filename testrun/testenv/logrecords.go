@@ -10,7 +10,7 @@ import (
 // processes wrote anyway (the daemon harness's sweep) appends the count there
 // (CountLogRecords), and the runner gives each test the sum of its counts
 // (ReadLogRecords). Unset, nothing is counted.
-const LogRecordsOut = "AGENT_REPL_TEST_LOG_RECORDS_OUT"
+const LogRecordsOut = "ZETTEL_TEST_LOG_RECORDS_OUT"
 
 // logRecordsLine is one count in a LogRecordsOut file.
 type logRecordsLine struct {

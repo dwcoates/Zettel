@@ -1,7 +1,7 @@
 /**
  * The runtime profiling session every TypeScript runtime answers identically.
  *
- * bin/profile-agent-repl.sh opens a session by writing its id into
+ * bin/profile-zettel.sh opens a session by writing its id into
  * `<root>/active` and closes it by removing that file; a runtime reconciles on
  * SIGWINCH, starting a profile into `<root>/<id>/` or stopping one, and stops
  * by itself after `MAX_SECONDS`. While it listens it holds an armed marker,
@@ -13,9 +13,9 @@
 import { join } from "node:path";
 
 /** The environment variable overriding the profiles root. */
-export const ROOT_ENV = "AGENT_REPL_PROFILE_ROOT";
+export const ROOT_ENV = "ZETTEL_PROFILE_ROOT";
 /** The profiles root under the user's home. */
-export const DEFAULT_ROOT = ".cache/agent-repl/profiles";
+export const DEFAULT_ROOT = ".cache/zettel/profiles";
 /** The file under the root that names the open session. */
 export const ACTIVE_FILE = "active";
 /** The directory under the root holding one marker per listening runtime. */
@@ -36,7 +36,7 @@ export const LOG_LEVEL_FILE = "log-level";
  * `<runtime>-<pid>.cpuprofile` when it exits, and is not armed for a session.
  * A profiling test run sets it on every production process it starts.
  */
-export const EXIT_PROFILE_ENV = "AGENT_REPL_EXIT_PROFILE_DIR";
+export const EXIT_PROFILE_ENV = "ZETTEL_EXIT_PROFILE_DIR";
 
 const SESSION = /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/;
 

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/discover"
 )
 
 // SUBJECT — the boot record names the roots THE SIDECAR ACTUALLY GLOBS.

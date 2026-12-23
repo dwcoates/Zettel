@@ -6,11 +6,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/wsm"
 )
 
 // THE SIDEBAR'S APPS: the rail title's switcher, the thread section, and the

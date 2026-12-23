@@ -3,7 +3,7 @@ package promptqueue
 import (
 	"context"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // redriveKey marks a context whose submission RE-DRIVES an earlier attempt.

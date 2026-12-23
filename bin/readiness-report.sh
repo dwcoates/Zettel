@@ -4,7 +4,7 @@
 # Opt-in (`-o all`) style checks, declined for the same reasons spelled out at
 # the top of build-frontend.sh.
 #
-# readiness-report.sh — print ONE JSON document saying, per agent-repl system,
+# readiness-report.sh — print ONE JSON document saying, per Zettel system,
 # whether what is deployed is what master says it should be.
 #
 # The problem it answers is the one AGENTS.md opens with: every component here
@@ -13,7 +13,7 @@
 # looks exactly like a fix that does not work. This report makes that state
 # visible instead of leaving it to be rediscovered during a debugging session.
 #
-# Systems reported: daemon, shim, webapp, shim-store, shim-claude-sidecar, learn, agent-repl-tests, agent-repl-wifi, agent-repl-watcher, agent-repl-login, agent-repl-chessboard, agent-repl-newsdigest, agent-repl-resources,
+# Systems reported: daemon, shim, webapp, shim-store, shim-claude-sidecar, learn, zettel-tests, zettel-wifi, zettel-watcher, zettel-login, zettel-chessboard, zettel-newsdigest, zettel-resources,
 # shim-lock, and on macOS launcher (Zettel.app, installed in ~/Applications). shim-lock has no long-lived process — it lives exactly as long as
 # the claim it holds — so it reports staleness only, never a running build. So
 # does vendor-holder: each one lives as long as its vendor child, on the build
@@ -113,7 +113,7 @@ ROOT="$(cd "$THIS_DIR/.." && pwd)"
 
 usage() {
     echo "usage: readiness-report.sh [--require-ready SYSTEM]" >&2
-    echo "  prints one JSON deploy-readiness document for agent-repl" >&2
+    echo "  prints one JSON deploy-readiness document for Zettel" >&2
 }
 
 REQUIRED_SYSTEM=""
@@ -152,17 +152,17 @@ REPO_HEAD="$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null)" || {
 }
 
 # Where the module sits inside the checkout, derived rather than hardcoded as
-# "modules/app/agent-repl": the layout is the repo's to change, and a stale
+# "modules/app/zettel": the layout is the repo's to change, and a stale
 # hardcoded prefix would make every pathspec silently match nothing — which
 # reads as "fully deployed".
 REL_ROOT="$(deploy_stamp_rel_root "$REPO_ROOT" "$ROOT")"
 
-CACHE_BIN="$HOME/.cache/agent-repl/bin"
+CACHE_BIN="$HOME/.cache/zettel/bin"
 
-SYSTEMS=(daemon shim webapp shim-store shim-claude-sidecar shim-lock vendor-holder learn agent-repl-tests agent-repl-wifi agent-repl-watcher agent-repl-login agent-repl-chessboard agent-repl-newsdigest agent-repl-resources)
+SYSTEMS=(daemon shim webapp shim-store shim-claude-sidecar shim-lock vendor-holder learn zettel-tests zettel-wifi zettel-watcher zettel-login zettel-chessboard zettel-newsdigest zettel-resources)
 # The launcher is macOS's alone: elsewhere a banner program posts.
 [ "$(uname)" != Darwin ] || SYSTEMS+=(launcher)
-APPLICATIONS_DIR="${AGENT_REPL_APPLICATIONS_DIR:-$HOME/Applications}"
+APPLICATIONS_DIR="${ZETTEL_APPLICATIONS_DIR:-$HOME/Applications}"
 
 system_known() {
     local system
@@ -194,13 +194,13 @@ system_stamp() {
         shim-lock)           printf '%s' "$CACHE_BIN/.shim-lock.built-sha" ;;
         vendor-holder)       printf '%s' "$CACHE_BIN/.vendor-holder.built-sha" ;;
         learn)              printf '%s' "$CACHE_BIN/.learn.built-sha" ;;
-        agent-repl-tests)    printf '%s' "$CACHE_BIN/.agent-repl-tests.built-sha" ;;
-        agent-repl-wifi)     printf '%s' "$CACHE_BIN/.agent-repl-wifi.built-sha" ;;
-        agent-repl-watcher)  printf '%s' "$CACHE_BIN/.agent-repl-watcher.built-sha" ;;
-        agent-repl-login)    printf '%s' "$CACHE_BIN/.agent-repl-login.built-sha" ;;
-        agent-repl-chessboard) printf '%s' "$CACHE_BIN/.agent-repl-chessboard.built-sha" ;;
-        agent-repl-newsdigest) printf '%s' "$CACHE_BIN/.agent-repl-newsdigest.built-sha" ;;
-        agent-repl-resources) printf '%s' "$CACHE_BIN/.agent-repl-resources.built-sha" ;;
+        zettel-tests)    printf '%s' "$CACHE_BIN/.zettel-tests.built-sha" ;;
+        zettel-wifi)     printf '%s' "$CACHE_BIN/.zettel-wifi.built-sha" ;;
+        zettel-watcher)  printf '%s' "$CACHE_BIN/.zettel-watcher.built-sha" ;;
+        zettel-login)    printf '%s' "$CACHE_BIN/.zettel-login.built-sha" ;;
+        zettel-chessboard) printf '%s' "$CACHE_BIN/.zettel-chessboard.built-sha" ;;
+        zettel-newsdigest) printf '%s' "$CACHE_BIN/.zettel-newsdigest.built-sha" ;;
+        zettel-resources) printf '%s' "$CACHE_BIN/.zettel-resources.built-sha" ;;
         launcher)            printf '%s' "$CACHE_BIN/.Zettel.app.built-sha" ;;
         *) return 1 ;;
     esac
@@ -227,13 +227,13 @@ system_tree_stamp() {
         shim-lock)           printf '%s' "$CACHE_BIN/.shim-lock.source-tree" ;;
         vendor-holder)       printf '%s' "$CACHE_BIN/.vendor-holder.source-tree" ;;
         learn)              printf '%s' "$CACHE_BIN/.learn.source-tree" ;;
-        agent-repl-tests)    printf '%s' "$CACHE_BIN/.agent-repl-tests.source-tree" ;;
-        agent-repl-wifi)     printf '%s' "$CACHE_BIN/.agent-repl-wifi.source-tree" ;;
-        agent-repl-watcher)  printf '%s' "$CACHE_BIN/.agent-repl-watcher.source-tree" ;;
-        agent-repl-login)    printf '%s' "$CACHE_BIN/.agent-repl-login.source-tree" ;;
-        agent-repl-chessboard) printf '%s' "$CACHE_BIN/.agent-repl-chessboard.source-tree" ;;
-        agent-repl-newsdigest) printf '%s' "$CACHE_BIN/.agent-repl-newsdigest.source-tree" ;;
-        agent-repl-resources) printf '%s' "$CACHE_BIN/.agent-repl-resources.source-tree" ;;
+        zettel-tests)    printf '%s' "$CACHE_BIN/.zettel-tests.source-tree" ;;
+        zettel-wifi)     printf '%s' "$CACHE_BIN/.zettel-wifi.source-tree" ;;
+        zettel-watcher)  printf '%s' "$CACHE_BIN/.zettel-watcher.source-tree" ;;
+        zettel-login)    printf '%s' "$CACHE_BIN/.zettel-login.source-tree" ;;
+        zettel-chessboard) printf '%s' "$CACHE_BIN/.zettel-chessboard.source-tree" ;;
+        zettel-newsdigest) printf '%s' "$CACHE_BIN/.zettel-newsdigest.source-tree" ;;
+        zettel-resources) printf '%s' "$CACHE_BIN/.zettel-resources.source-tree" ;;
         launcher)            printf '%s' "$CACHE_BIN/.Zettel.app.source-tree" ;;
         *) return 1 ;;
     esac
@@ -250,17 +250,17 @@ load_system_pathspec() { deploy_stamp_load_pathspec "$1" "$REPO_ROOT" "$REL_ROOT
 # runs, or nothing when NAME has no single long-lived process.
 system_process_match() {
     case "$1" in
-        daemon)              printf '%s' "$ROOT/daemon/bin/agent-repld" ;;
+        daemon)              printf '%s' "$ROOT/daemon/bin/zettel" ;;
         shim-store)          printf '%s' "$CACHE_BIN/shim-store" ;;
         shim-claude-sidecar) printf '%s' "$CACHE_BIN/shim-claude-sidecar" ;;
         learn)              printf '%s' "$CACHE_BIN/learn" ;;
-        agent-repl-tests)    printf '%s' "$CACHE_BIN/agent-repl-tests" ;;
-        agent-repl-wifi)     printf '%s' "$CACHE_BIN/agent-repl-wifi" ;;
-        agent-repl-watcher)  printf '%s' "$CACHE_BIN/agent-repl-watcher" ;;
-        agent-repl-login)    printf '%s' "$CACHE_BIN/agent-repl-login" ;;
-        agent-repl-chessboard) printf '%s' "$CACHE_BIN/agent-repl-chessboard" ;;
-        agent-repl-newsdigest) printf '%s' "$CACHE_BIN/agent-repl-newsdigest" ;;
-        agent-repl-resources) printf '%s' "$CACHE_BIN/agent-repl-resources" ;;
+        zettel-tests)    printf '%s' "$CACHE_BIN/zettel-tests" ;;
+        zettel-wifi)     printf '%s' "$CACHE_BIN/zettel-wifi" ;;
+        zettel-watcher)  printf '%s' "$CACHE_BIN/zettel-watcher" ;;
+        zettel-login)    printf '%s' "$CACHE_BIN/zettel-login" ;;
+        zettel-chessboard) printf '%s' "$CACHE_BIN/zettel-chessboard" ;;
+        zettel-newsdigest) printf '%s' "$CACHE_BIN/zettel-newsdigest" ;;
+        zettel-resources) printf '%s' "$CACHE_BIN/zettel-resources" ;;
         launcher)            printf '%s' "$APPLICATIONS_DIR/Zettel.app/Contents/MacOS/Zettel" ;;
         *) printf '' ;;
     esac

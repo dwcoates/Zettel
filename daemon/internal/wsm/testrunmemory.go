@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/envc"
+	"zettel/daemon/internal/envc"
 )
 
 // EnvTestStateInMemory asks a TEST RUN's daemon to keep its state database in
@@ -17,7 +17,7 @@ import (
 // ruling, 2026-10-12). A test whose state must outlive the process -- a
 // successor, a restart, a harness read of the file -- keeps the file; the
 // integration harness decides, and refuses loudly when it decided wrong.
-const EnvTestStateInMemory = "AGENT_REPL_TEST_STATE_IN_MEMORY"
+const EnvTestStateInMemory = "ZETTEL_TEST_STATE_IN_MEMORY"
 
 // InMemoryTestRun is the proof that this process may keep its state in
 // memory. Only InMemoryFromEnv makes an enabled one, so no other path can hand

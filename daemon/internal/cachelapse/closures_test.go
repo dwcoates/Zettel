@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // closingDB is the slice of a state client ObserveClosures wraps: the

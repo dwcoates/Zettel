@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/prompts"
+	"zettel/daemon/internal/prompts"
 )
 
 // testPolicy is the policy source the decoration unit tests read from. The
@@ -135,7 +135,7 @@ func TestOneShotPolicyBriefsAreThePreambleAlone(t *testing.T) {
 // in the bubble. The literals are asserted here, not read from a constant.
 func TestOneShotMetaSentinelsAreTheCrossSystemLiterals(t *testing.T) {
 	// Arrange.
-	const want = "<!--agent-repl:meta-->span<!--/agent-repl:meta-->"
+	const want = "<!--zettel:meta-->span<!--/zettel:meta-->"
 
 	// Act.
 	got := prompts.Wrap("span")
@@ -170,7 +170,7 @@ func TestAOneShotCarriesTheDaemonsDirectiveNotItsRepositorys(t *testing.T) {
 	f := newFixture(t)
 	oneShotBriefs(f)
 	v := f.verbs.(*verbs)
-	repository := prompts.Source{Dir: "/repo/.agent-repl/prompts", Kind: prompts.SourceRepository, RepositoryRoot: "/repo"}
+	repository := prompts.Source{Dir: "/repo/.zettel/prompts", Kind: prompts.SourceRepository, RepositoryRoot: "/repo"}
 	daemons := v.load
 	v.load = func(dir, name string) (prompts.Prompt, error) {
 		if dir == repository.Dir && name == BriefOneShotCompletionDirective {

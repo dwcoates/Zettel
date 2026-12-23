@@ -9,7 +9,7 @@ var nonAlphanumeric = regexp.MustCompile(`[^A-Za-z0-9]`)
 // VendorProjectSlug returns the vendor CLI's `projects/<name>` encoding of an
 // absolute cwd: the directory, inside one config root, that the vendor files
 // that cwd's transcripts under. It lives beside WorkspaceID because it is the
-// same kind of thing, a path-derived correlation key every agent-repl runtime
+// same kind of thing, a path-derived correlation key every Zettel runtime
 // must spell identically: the daemon locates a transcript with it, and the
 // sidecar attributes one with it.
 //

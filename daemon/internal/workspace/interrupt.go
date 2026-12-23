@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shimclient"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/shimclient"
 )
 
 // InterruptOutcome is what an interrupt did, which is an ANSWER in every case —

@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // A WORKSPACE'S STANDING IS ONE STATE, never independent facts (owner ruling,

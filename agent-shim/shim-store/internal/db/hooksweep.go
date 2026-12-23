@@ -31,9 +31,9 @@ package db
 import (
 	"context"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-store/internal/logging"
 	"google.golang.org/protobuf/proto"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-store/internal/logging"
 )
 
 // hookSweepBatch is how many candidate rows one sweep batch reads and judges.

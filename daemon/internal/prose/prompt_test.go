@@ -7,9 +7,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // promptShape is a parsed prompt in a form a test can state: each block on

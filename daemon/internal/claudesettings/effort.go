@@ -26,9 +26,9 @@ import (
 	"sort"
 	"strings"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/effortlevel"
+	"zettel/daemon/internal/effortlevel"
 )
 
 // FileName is the settings file inside a config root.

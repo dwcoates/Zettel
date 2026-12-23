@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/cores"
-	"agentrepl/testrun/internal/history"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/suites"
+	"zettel/testrun/internal/cores"
+	"zettel/testrun/internal/history"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/suites"
 )
 
 // estimates is a history of estimates alone, with no peaks: every unit is

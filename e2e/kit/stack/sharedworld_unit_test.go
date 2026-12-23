@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 )
 
 func TestASharedWorldWhoseBuildFailedFailsEveryTestThatAsks(t *testing.T) {

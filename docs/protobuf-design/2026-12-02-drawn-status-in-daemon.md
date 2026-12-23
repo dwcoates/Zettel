@@ -45,7 +45,7 @@ One increment: the roster's wait arms and the child mark's arm comment.
   which to read. The arm the daemon sets is the drawn arm, so there is one.
 - CONSEQUENCES:
   - The daemon resolves the drawn arm in one function,
-    `agent-repld.internal.resolve.sidebar.drawnArm()`
+    `zettel.internal.resolve.sidebar.drawnArm()`
     (`daemon/internal/resolve/sidebar/status.go`), which every status output
     is built from: the row's status (`setStatus`) and the mark handed to the
     children tracker (`markOf` → `MarkSink` → `frontend.v1.FeedChildMark`).
@@ -57,7 +57,7 @@ One increment: the roster's wait arms and the child mark's arm comment.
     redraws the row and notes the mark move.
   - The roster's arm-change records, agent status reads and status-change
     sinks now see `thinking` during the hold, the same arm the user sees.
-  - Emacs's `agent-repl-roster-row-drawn-status` and the webapp's
+  - Emacs's `zettel-roster-row-drawn-status` and the webapp's
     `statusWithinGrace` and the `withinGrace` parameters of `rosterArmMark`
     and `rosterRowMark` are deleted. A wait arm arriving with `withinGrace` is
     an unknown field to the Emacs decoder and is refused.

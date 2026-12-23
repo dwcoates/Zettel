@@ -23,7 +23,7 @@ const maxRecordedRawBody = 1 << 20
 
 type rawBodyKey struct{}
 
-// withRawBodyCapture buffers each agentrepl.v1 request body, hands the
+// withRawBodyCapture buffers each zettel.v1 request body, hands the
 // handler an identical reader, and carries the bytes to `record' through the
 // request context.
 func withRawBodyCapture(next http.Handler) http.Handler {

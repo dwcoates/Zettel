@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
 // internalRatewindowDir is the package these rules hold, under the daemon module's root.

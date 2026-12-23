@@ -1,14 +1,14 @@
 package kit
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/proto/store/v1/storev1connect"
 	"context"
 	"errors"
 	"strings"
 	"testing"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	storev1 "zettel/proto/store/v1"
+	"zettel/proto/store/v1/storev1connect"
 
 	"connectrpc.com/connect"
 )

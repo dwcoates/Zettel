@@ -3,9 +3,9 @@ package workspace
 import (
 	"time"
 
-	"agent-repld/internal/bringup"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/restarttiming"
+	"zettel/daemon/internal/bringup"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/restarttiming"
 )
 
 // sessionTiming times the steps of ONE workspace's session start for the

@@ -6,10 +6,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/loginrpc"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/loginrpc"
 )
 
 // The login flow and the two link verbs. The login pty's output is a SERVER
@@ -19,10 +19,10 @@ import (
 // OpenLogin begins, or joins, the account login flow the daemon owns.
 func (s *server) OpenLogin(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.OpenLoginRequest],
-) (*connect.Response[agentreplv1.OpenLoginResponse], error) {
+	req *connect.Request[zettelv1.OpenLoginRequest],
+) (*connect.Response[zettelv1.OpenLoginResponse], error) {
 	const rpc = "OpenLogin"
-	resp := &agentreplv1.OpenLoginResponse{}
+	resp := &zettelv1.OpenLoginResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -39,8 +39,8 @@ func (s *server) OpenLogin(
 	}
 	subject.Log.Info("daemon.server.open_login", "opened a login flow",
 		dlog.Context{"config_dir": configDir})
-	resp.Result = &agentreplv1.OpenLoginResponse_Success{
-		Success: &agentreplv1.OpenLoginSuccess{ConfigDir: configDir},
+	resp.Result = &zettelv1.OpenLoginResponse_Success{
+		Success: &zettelv1.OpenLoginSuccess{ConfigDir: configDir},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -50,8 +50,8 @@ func (s *server) OpenLogin(
 // cancellation.
 func (s *server) WatchLoginTerminal(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.WatchLoginTerminalRequest],
-	out *connect.ServerStream[agentreplv1.LoginTerminalOutput],
+	req *connect.Request[zettelv1.WatchLoginTerminalRequest],
+	out *connect.ServerStream[zettelv1.LoginTerminalOutput],
 ) error {
 	return s.watchLoginTerminal(ctx, req.Msg, out)
 }
@@ -59,8 +59,8 @@ func (s *server) WatchLoginTerminal(
 // watchLoginTerminal is the body, written to whatever sink carries it.
 func (s *server) watchLoginTerminal(
 	ctx context.Context,
-	msg *agentreplv1.WatchLoginTerminalRequest,
-	out streamSink[agentreplv1.LoginTerminalOutput],
+	msg *zettelv1.WatchLoginTerminalRequest,
+	out streamSink[zettelv1.LoginTerminalOutput],
 ) error {
 	const rpc = "WatchLoginTerminal"
 	if err := validateWorkspaceRef("workspace", msg.GetWorkspace()); err != nil {
@@ -112,17 +112,17 @@ func (s *server) watchLoginTerminal(
 
 // loginFrame renders one pty frame. `closed` is the stream's LAST frame, and
 // the two arms are never both set.
-func loginFrame(frame loginrpc.Output) *agentreplv1.LoginTerminalOutput {
+func loginFrame(frame loginrpc.Output) *zettelv1.LoginTerminalOutput {
 	if frame.Closed {
-		return &agentreplv1.LoginTerminalOutput{
-			Output: &agentreplv1.LoginTerminalOutput_Closed{
-				Closed: &agentreplv1.LoginTerminalClosed{},
+		return &zettelv1.LoginTerminalOutput{
+			Output: &zettelv1.LoginTerminalOutput_Closed{
+				Closed: &zettelv1.LoginTerminalClosed{},
 			},
 		}
 	}
-	return &agentreplv1.LoginTerminalOutput{
-		Output: &agentreplv1.LoginTerminalOutput_Bytes{
-			Bytes: &agentreplv1.LoginTerminalBytes{Data: frame.Bytes},
+	return &zettelv1.LoginTerminalOutput{
+		Output: &zettelv1.LoginTerminalOutput_Bytes{
+			Bytes: &zettelv1.LoginTerminalBytes{Data: frame.Bytes},
 		},
 	}
 }
@@ -130,13 +130,13 @@ func loginFrame(frame loginrpc.Output) *agentreplv1.LoginTerminalOutput {
 // SendLoginInput carries keystrokes or a resize into the login pty.
 func (s *server) SendLoginInput(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SendLoginInputRequest],
-) (*connect.Response[agentreplv1.SendLoginInputResponse], error) {
+	req *connect.Request[zettelv1.SendLoginInputRequest],
+) (*connect.Response[zettelv1.SendLoginInputResponse], error) {
 	const rpc = "SendLoginInput"
 	if err := validateSendLoginInputRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.SendLoginInputResponse{}
+	resp := &zettelv1.SendLoginInputResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -158,8 +158,8 @@ func (s *server) SendLoginInput(
 		}
 		return nil, fail(subject.Log, rpc, err)
 	}
-	resp.Result = &agentreplv1.SendLoginInputResponse_Success{
-		Success: &agentreplv1.SendLoginInputSuccess{},
+	resp.Result = &zettelv1.SendLoginInputResponse_Success{
+		Success: &zettelv1.SendLoginInputSuccess{},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -167,10 +167,10 @@ func (s *server) SendLoginInput(
 // CloseLogin ends the login session. Closing an ABSENT one is a success.
 func (s *server) CloseLogin(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.CloseLoginRequest],
-) (*connect.Response[agentreplv1.CloseLoginResponse], error) {
+	req *connect.Request[zettelv1.CloseLoginRequest],
+) (*connect.Response[zettelv1.CloseLoginResponse], error) {
 	const rpc = "CloseLogin"
-	resp := &agentreplv1.CloseLoginResponse{}
+	resp := &zettelv1.CloseLoginResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -178,8 +178,8 @@ func (s *server) CloseLogin(
 	if err := s.deps.Login.Close(ctx, subject.Record.ID); err != nil && !errors.Is(err, loginrpc.ErrNoLoginOpen) {
 		return nil, fail(subject.Log, rpc, err)
 	}
-	resp.Result = &agentreplv1.CloseLoginResponse_Success{
-		Success: &agentreplv1.CloseLoginSuccess{},
+	resp.Result = &zettelv1.CloseLoginResponse_Success{
+		Success: &zettelv1.CloseLoginSuccess{},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -189,13 +189,13 @@ func (s *server) CloseLogin(
 // as the user's interaction with it (recordLinkFollowed).
 func (s *server) OpenExternal(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.OpenExternalRequest],
-) (*connect.Response[agentreplv1.OpenExternalResponse], error) {
+	req *connect.Request[zettelv1.OpenExternalRequest],
+) (*connect.Response[zettelv1.OpenExternalResponse], error) {
 	const rpc = "OpenExternal"
 	if err := validateOpenExternalRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.OpenExternalResponse{}
+	resp := &zettelv1.OpenExternalResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -204,8 +204,8 @@ func (s *server) OpenExternal(
 	if err := s.deps.Verbs.OpenExternal(ctx, subject.Record.ID, req.Msg.GetUrl()); err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
-	resp.Result = &agentreplv1.OpenExternalResponse_Success{
-		Success: &agentreplv1.OpenExternalSuccess{},
+	resp.Result = &zettelv1.OpenExternalResponse_Success{
+		Success: &zettelv1.OpenExternalSuccess{},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -216,20 +216,20 @@ func (s *server) OpenExternal(
 // which is recorded first as the user's interaction with it (recordLinkFollowed).
 func (s *server) OpenInEditor(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.OpenInEditorRequest],
-) (*connect.Response[agentreplv1.OpenInEditorResponse], error) {
+	req *connect.Request[zettelv1.OpenInEditorRequest],
+) (*connect.Response[zettelv1.OpenInEditorResponse], error) {
 	const rpc = "OpenInEditor"
 	if err := validateOpenInEditorRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.OpenInEditorResponse{}
+	resp := &zettelv1.OpenInEditorResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
 	}
 	s.recordLinkFollowed(ctx, subject.Log, rpc, subject.Record.ID)
 	switch target := req.Msg.GetTarget().(type) {
-	case *agentreplv1.OpenInEditorRequest_WorkspaceFile:
+	case *zettelv1.OpenInEditorRequest_WorkspaceFile:
 		var line *uint32
 		if target.WorkspaceFile.Line != nil {
 			value := target.WorkspaceFile.GetLine()
@@ -238,7 +238,7 @@ func (s *server) OpenInEditor(
 		if err := s.deps.Verbs.OpenInEditor(ctx, subject.Record.ID, target.WorkspaceFile.GetPath(), line); err != nil {
 			return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 		}
-	case *agentreplv1.OpenInEditorRequest_MergeTestLog:
+	case *zettelv1.OpenInEditorRequest_MergeTestLog:
 		// THE LOG LIVES IN THE DAEMON'S STATE, outside the worktree, so it is
 		// named by the token the bubble served and resolved here, for this
 		// workspace, rather than by a path a client could choose.
@@ -249,15 +249,15 @@ func (s *server) OpenInEditor(
 		if err := s.deps.Verbs.OpenDaemonFileInEditor(ctx, subject.Record.ID, path); err != nil {
 			return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 		}
-	case *agentreplv1.OpenInEditorRequest_CommitLog:
+	case *zettelv1.OpenInEditorRequest_CommitLog:
 		if err := s.deps.Verbs.OpenCommitLogInEditor(ctx, subject.Record.ID, target.CommitLog); err != nil {
 			return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 		}
-	case *agentreplv1.OpenInEditorRequest_TerminalCommand:
+	case *zettelv1.OpenInEditorRequest_TerminalCommand:
 		if err := s.deps.Verbs.RunInTerminal(ctx, subject.Record.ID, target.TerminalCommand); err != nil {
 			return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 		}
-	case *agentreplv1.OpenInEditorRequest_FeedLink:
+	case *zettelv1.OpenInEditorRequest_FeedLink:
 		report := target.FeedLink.GetReport() != nil
 		unresolved, err := s.deps.Verbs.OpenFeedLink(ctx, subject.Record.ID, target.FeedLink.GetHref(), report)
 		if unresolved != nil {
@@ -271,8 +271,8 @@ func (s *server) OpenInEditor(
 			return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 		}
 	}
-	resp.Result = &agentreplv1.OpenInEditorResponse_Success{
-		Success: &agentreplv1.OpenInEditorSuccess{},
+	resp.Result = &zettelv1.OpenInEditorResponse_Success{
+		Success: &zettelv1.OpenInEditorSuccess{},
 	}
 	return connect.NewResponse(resp), nil
 }

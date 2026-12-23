@@ -11,8 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"agentrepl/shim-store/internal/logging"
 	"modernc.org/sqlite"
+	"zettel/shim-store/internal/logging"
 )
 
 // THE IN-MEMORY STORE IS A UNIT-TEST SEAM AND NOTHING ELSE (owner ruling,

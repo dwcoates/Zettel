@@ -10,13 +10,13 @@ the project lead's delegation and is tracked in RESUME-2026-09-03.md.
 1. Delete seven leftover capture directories in the real `~/.claude/projects/`
    (left by the capture harness's reclaim running before the vendor child had
    exited; the harness bug is fixed in 7b530ffcc so no new ones will appear):
-   - -private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-auto-compaction-e7PBGB-cwd
-   - -private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-auto-compaction-PS2TGH-cwd
-   - -private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-auto-compaction-Uzawus-cwd
-   - -private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-context-budget-warning-GNFp1s-cwd
-   - -private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-context-budget-warning-qfobth-cwd
-   - -private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-context-budget-warning-SjFpvk-cwd
-   - -private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-conversation-history-fJyhbV-cwd
+   - -private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-auto-compaction-e7PBGB-cwd
+   - -private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-auto-compaction-PS2TGH-cwd
+   - -private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-auto-compaction-Uzawus-cwd
+   - -private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-context-budget-warning-GNFp1s-cwd
+   - -private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-context-budget-warning-qfobth-cwd
+   - -private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-context-budget-warning-SjFpvk-cwd
+   - -private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-conversation-history-fJyhbV-cwd
 
 ## Needs a contract judgment
 
@@ -31,7 +31,7 @@ the project lead's delegation and is tracked in RESUME-2026-09-03.md.
 
 3. `SubmitPrompt.sent_at_ms` proto field DECLINED for the perf spec (rows 1a/1b
    measure the two halves with existing clocks).
-4. Three declared correlation fields (`request_id`, `agent_repl_session_id`,
+4. Three declared correlation fields (`request_id`, `zettel_session_id`,
    `claude_session_id`) are populated by nothing; decision after perf phase 1
    reports whether any perf row needs them (populate or retire).
 5. `!context-budget-warning` stays UNGROUNDED after three real-vendor levers; no

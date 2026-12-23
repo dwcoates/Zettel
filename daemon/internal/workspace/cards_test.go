@@ -3,11 +3,11 @@ package workspace
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/resolve/topbar"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/resolve/topbar"
 )
 
 // fakeServedFeed is a feed.Resolver that answers only the served-ask reads.

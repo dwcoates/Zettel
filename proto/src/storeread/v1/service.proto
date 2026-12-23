@@ -24,7 +24,7 @@ package storeread.v1;
 
 import "storeread/v1/endpoint_read_history_page.proto";
 
-option go_package = "agentrepl/proto/storeread/v1;storereadv1";
+option go_package = "zettel/proto/storeread/v1;storereadv1";
 
 // The store's read-only face: what a reader other than the store's producers
 // may ask of it.

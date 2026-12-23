@@ -75,7 +75,7 @@ func TestUnauthorizedScan(t *testing.T) {
 		standing   string
 		wantRemedy string
 	}{
-		{standing: "not_determined", wantRemedy: "macOS never asked about it, so it is not yet listed in System Settings; allow it in the Location Services prompt agent-repl asks macOS to show, or run `bin/requirements.sh install` to ask again"},
+		{standing: "not_determined", wantRemedy: "macOS never asked about it, so it is not yet listed in System Settings; allow it in the Location Services prompt Zettel asks macOS to show, or run `bin/requirements.sh install` to ask again"},
 		{standing: "denied", wantRemedy: systemSettings},
 		{standing: "restricted", wantRemedy: systemSettings},
 		{standing: "unknown", wantRemedy: systemSettings},
@@ -199,7 +199,7 @@ func TestAScanOfAStandingNeverAskedForAsksOnce(t *testing.T) {
 			if len(asked) != tc.wantAsked {
 				t.Fatalf("asked records = %+v, want %d", asked, tc.wantAsked)
 			}
-			if tc.wantAsked > 0 && asked[0]["app"] != "/t/AgentReplWifi.app" {
+			if tc.wantAsked > 0 && asked[0]["app"] != "/t/ZettelWifi.app" {
 				t.Fatalf("asked record = %+v, want the helper named", asked[0])
 			}
 		})
@@ -219,7 +219,7 @@ func TestAnAuthorizeLaunchThatFailsIsAnError(t *testing.T) {
 		t.Fatalf("scanWifi error = %v, want the unauthorized standing still named", err)
 	}
 	errs := h.failoverRecords("error", "could not ask macOS for the Wi-Fi helper's Location Services permission")
-	if len(errs) != 1 || errs[0]["app"] != "/t/AgentReplWifi.app" || errs[0]["cause"] == nil {
+	if len(errs) != 1 || errs[0]["app"] != "/t/ZettelWifi.app" || errs[0]["cause"] == nil {
 		t.Fatalf("error records = %+v, want one naming the helper and the cause", errs)
 	}
 	if asked := h.failoverRecords("info", "asked macOS for the Wi-Fi helper's Location Services permission; its prompt waits for the owner"); len(asked) != 0 {
@@ -238,12 +238,12 @@ func TestHelperLaunch(t *testing.T) {
 		{name: "a scan waits for its answer", wait: helperWaits, verb: "scan", want: argScan + "/f"},
 		{name: "an authorize is launched and left", wait: helperLeftRunning, verb: "authorize", want: argAuthorize + "/f"},
 		{name: "a verb's flags come before its answer file", wait: helperWaits, verb: "probe", flags: []string{"--name", "A B"},
-			want: "/t/open -W -n -g -a /t/AgentReplWifi.app --args probe --name A B --out /f"},
+			want: "/t/open -W -n -g -a /t/ZettelWifi.app --args probe --name A B --out /f"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			tools := Tools{Open: "/t/open", WifiApp: "/t/AgentReplWifi.app"}
+			tools := Tools{Open: "/t/open", WifiApp: "/t/ZettelWifi.app"}
 
 			// Act
 			got := strings.Join(helperLaunch(tools, tc.wait, tc.verb, "/f", tc.flags...), " ")
@@ -277,7 +277,7 @@ func TestAStandingForgottenAfterAnAllowedScanIsAskedForAgain(t *testing.T) {
 
 func TestStopAsks(t *testing.T) {
 	// argv is the one pkill StopAsks runs against the helper at /t.
-	const argv = `/t/pkill -f ^/t/AgentReplWifi\.app/Contents/MacOS/agent-repl-wifi authorize( |$)`
+	const argv = `/t/pkill -f ^/t/ZettelWifi\.app/Contents/MacOS/zettel-wifi authorize( |$)`
 	cases := []struct {
 		name        string
 		answer      answer
@@ -295,7 +295,7 @@ func TestStopAsks(t *testing.T) {
 			r := newFakeRunner(t).on(argv, tc.answer)
 
 			// Act
-			stopped, err := StopAsks(context.Background(), r, Tools{Pkill: "/t/pkill", WifiApp: "/t/AgentReplWifi.app"})
+			stopped, err := StopAsks(context.Background(), r, Tools{Pkill: "/t/pkill", WifiApp: "/t/ZettelWifi.app"})
 
 			// Assert
 			if tc.wantErr != "" {
@@ -319,7 +319,7 @@ func TestAStopAsksThatOutlivesItsBoundSaysSo(t *testing.T) {
 	r := newFakeRunner(t).hangPrefix("/t/pkill")
 
 	// Act
-	_, err := StopAsks(context.Background(), r, Tools{Pkill: "/t/pkill", WifiApp: "/t/AgentReplWifi.app"})
+	_, err := StopAsks(context.Background(), r, Tools{Pkill: "/t/pkill", WifiApp: "/t/ZettelWifi.app"})
 
 	// Assert
 	if err == nil || !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "did not end within 500ms (expected 200ms)") {
@@ -329,7 +329,7 @@ func TestAStopAsksThatOutlivesItsBoundSaysSo(t *testing.T) {
 
 func TestPkillHelper(t *testing.T) {
 	// argv is the pkill of the helper at /t running VERB with the tail " x$".
-	const argv = `/t/pkill -f ^/t/AgentReplWifi\.app/Contents/MacOS/agent-repl-wifi verb x$`
+	const argv = `/t/pkill -f ^/t/ZettelWifi\.app/Contents/MacOS/zettel-wifi verb x$`
 	cases := []struct {
 		name        string
 		answer      answer
@@ -347,7 +347,7 @@ func TestPkillHelper(t *testing.T) {
 			r := newFakeRunner(t).on(argv, tc.answer)
 
 			// Act
-			stopped, err := pkillHelper(context.Background(), r, Tools{Pkill: "/t/pkill", WifiApp: "/t/AgentReplWifi.app"}, "things", "verb", " x$")
+			stopped, err := pkillHelper(context.Background(), r, Tools{Pkill: "/t/pkill", WifiApp: "/t/ZettelWifi.app"}, "things", "verb", " x$")
 
 			// Assert
 			gotErr := ""
@@ -369,7 +369,7 @@ func TestAPkillHelperThatOutlivesItsBoundNamesWhatItStopped(t *testing.T) {
 	r := newFakeRunner(t).hangPrefix("/t/pkill")
 
 	// Act
-	_, err := pkillHelper(context.Background(), r, Tools{Pkill: "/t/pkill", WifiApp: "/t/AgentReplWifi.app"}, "things", "verb", "$")
+	_, err := pkillHelper(context.Background(), r, Tools{Pkill: "/t/pkill", WifiApp: "/t/ZettelWifi.app"}, "things", "verb", "$")
 
 	// Assert
 	if err == nil || !errors.Is(err, context.DeadlineExceeded) ||

@@ -23,9 +23,9 @@
  * own push. There is no account state on this end to refresh.
  */
 import { createControl } from "../control.js";
-import { CloseLoginResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_close_login_pb";
-import { OpenLoginResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_login_pb";
-import type { LoginTerminalOutput } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_login_terminal_pb";
+import { CloseLoginResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_close_login_pb";
+import { OpenLoginResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_open_login_pb";
+import type { LoginTerminalOutput } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_login_terminal_pb";
 import { controlPlaneFailed } from "../failure/sink.js";
 import { createLogger } from "../log.js";
 import type { AppContext } from "../rpc/context.js";

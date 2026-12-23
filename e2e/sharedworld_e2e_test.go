@@ -1,8 +1,8 @@
 package e2e
 
 import (
-	"agentrepl/e2e/kit/stack"
 	"testing"
+	"zettel/e2e/kit/stack"
 )
 
 // testTheSharedWorldGivesEachTestItsOwnViewOfOneDaemon drives a turn in two

@@ -59,7 +59,7 @@
 //     log (see CONTRACT GROUNDING above) since AgentId itself "never crosses
 //     the wire" to any frontend rpc (subagents_e2e_test.go's own header
 //     comment, independently confirmed by grep of every frontend .proto
-//     under proto/src/frontend and proto/src/agentrepl).
+//     under proto/src/frontend and proto/src/zettel).
 //  3. push-notification-not-sent — ACCEPTABLE AS WRITTEN. The generic
 //     FeedSimpleToolCall shell exposes no per-reason (config_off/
 //     user_present/no_transport) field BY CONTRACT (feed.proto declares no
@@ -119,16 +119,16 @@ import (
 	"fmt"
 	"testing"
 
-	"agentrepl/e2e/kit"
-	"agentrepl/e2e/kit/stack"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/e2e/kit"
+	"zettel/e2e/kit/stack"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/integration/grantedclock"
+	"zettel/daemon/integration/grantedclock"
 )
 
 // ---------------------------------------------------------------------------
@@ -198,7 +198,7 @@ func testPlanModeCoalescesOntoOneBubble(t *testing.T) {
 	stack.DriveScenarioToCompletion(t, w, ws, w.DefaultConfigDir, "plan")
 
 	// Assert
-	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ws}))
+	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws}))
 	if err != nil {
 		t.Fatalf("OpenFeed: %v", err)
 	}
@@ -233,7 +233,7 @@ func testPlanModeSettlesPlanned(t *testing.T) {
 	stack.DriveScenarioToCompletion(t, w, ws, w.DefaultConfigDir, "plan")
 
 	// Assert
-	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ws}))
+	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws}))
 	if err != nil {
 		t.Fatalf("OpenFeed: %v", err)
 	}

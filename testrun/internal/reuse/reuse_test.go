@@ -5,14 +5,15 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/suites"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/suites"
+	"zettel/testrun/roster"
 )
 
 type logLines struct{ info, errs []string }
@@ -22,13 +23,13 @@ func (l *logLines) Errorf(f string, a ...any) { l.errs = append(l.errs, fmt.Spri
 
 // fixture is a checkout holding a script suite, "harness" (one whole-suite
 // unit, its script bin/test-x.sh), and a Go suite, "lock" (the module lock/,
-// one tested package and a vet), in the module at modules/app/agent-repl.
+// one tested package and a vet), in the module at modules/app/zettel.
 type fixture struct {
 	d   Deps
 	log *logLines
 }
 
-const fixtureModule = "modules/app/agent-repl"
+const fixtureModule = "modules/app/zettel"
 
 func newFixture(t *testing.T) fixture {
 	t.Helper()
@@ -886,6 +887,32 @@ func TestAScriptSuitesEnvelopeIsItsScriptAndItsDeclaredInputs(t *testing.T) {
 	}
 	if set.Contains(fixtureModule + "/prompts/p.md") {
 		t.Error("the envelope places what the suite never declared")
+	}
+}
+
+func TestAScriptSuitesEnvelopeHoldsTheNpmDepsItDeclares(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	write(t, f.d.Repo, fixtureModule+"/web/package-lock.json", "{}")
+	write(t, f.d.Repo, fixtureModule+"/web/src/a.ts", "export {}")
+	s := harnessSuite
+	s.NpmDeps = "web"
+
+	// Act
+	set, err := SuiteInputs(f.d, s)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !set.Contains(fixtureModule + "/web/package-lock.json") {
+		t.Error("the envelope does not place the package's lockfile")
+	}
+	if got, want := set.Generated(), []string{fixtureModule + "/web/node_modules"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("generated = %v, want %v", got, want)
+	}
+	if set.Contains(fixtureModule + "/web/src/a.ts") {
+		t.Error("the envelope places the package's sources, which the suite never declared")
 	}
 }
 

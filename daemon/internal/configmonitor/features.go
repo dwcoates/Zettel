@@ -4,11 +4,11 @@ import (
 	"errors"
 	"fmt"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // Description is what a Configuration Monitor notice says about one
-// unconfigured feature (agentrepl.v1.UnconfiguredFeature).
+// unconfigured feature (zettel.v1.UnconfiguredFeature).
 type Description struct {
 	// Key is the feature's arm name, the key a workspace is told once under
 	// (wsm configuration_notices.feature).
@@ -32,7 +32,7 @@ var ErrMissingDetail = errors.New("configmonitor: the unconfigured feature lacks
 // Describe answers the notice's words for FEATURE: THE ONE TABLE of every
 // feature the Configuration Monitor knows. A feature with no arm set is
 // ErrUnknownFeature, and an arm missing its detail is ErrMissingDetail.
-func Describe(feature *agentreplv1.UnconfiguredFeature) (Description, error) {
+func Describe(feature *zettelv1.UnconfiguredFeature) (Description, error) {
 	detail := func(key, value string) error {
 		if value == "" {
 			return fmt.Errorf("%w: %s", ErrMissingDetail, key)
@@ -40,15 +40,15 @@ func Describe(feature *agentreplv1.UnconfiguredFeature) (Description, error) {
 		return nil
 	}
 	switch f := feature.GetFeature().(type) {
-	case *agentreplv1.UnconfiguredFeature_PersistentWifiHotspot:
+	case *zettelv1.UnconfiguredFeature_PersistentWifiHotspot:
 		return Description{
 			Key:      "persistent_wifi_hotspot",
 			Name:     "persistent wifi's phone hotspot",
-			Missing:  "`AGENT_REPL_PERSISTENT_WIFI_HOTSPOT` is unset, so no phone hotspot is named",
+			Missing:  "`ZETTEL_PERSISTENT_WIFI_HOTSPOT` is unset, so no phone hotspot is named",
 			Effect:   "persistent-wifi mode joined no hotspot, so a lost Wi-Fi connection with the lid closed stops every agent until the lid opens or macOS rejoins a saved network",
-			SetupRow: "`AGENT_REPL_PERSISTENT_WIFI_HOTSPOT`",
+			SetupRow: "`ZETTEL_PERSISTENT_WIFI_HOTSPOT`",
 		}, nil
-	case *agentreplv1.UnconfiguredFeature_PmsetSudoGrant:
+	case *zettelv1.UnconfiguredFeature_PmsetSudoGrant:
 		if err := detail("pmset_sudo_grant.refusal", f.PmsetSudoGrant.GetRefusal()); err != nil {
 			return Description{}, err
 		}
@@ -59,7 +59,7 @@ func Describe(feature *agentreplv1.UnconfiguredFeature) (Description, error) {
 			Effect:   "persistent-wifi mode could not change the power settings, so the mode stayed as it was",
 			SetupRow: "A passwordless `sudo` grant for `pmset`",
 		}, nil
-	case *agentreplv1.UnconfiguredFeature_ChromeProfile:
+	case *zettelv1.UnconfiguredFeature_ChromeProfile:
 		if err := detail("chrome_profile.account_email", f.ChromeProfile.GetAccountEmail()); err != nil {
 			return Description{}, err
 		}
@@ -70,29 +70,29 @@ func Describe(feature *agentreplv1.UnconfiguredFeature) (Description, error) {
 			Effect:   "a link this workspace opened was not opened",
 			SetupRow: "A Chrome profile per account",
 		}, nil
-	case *agentreplv1.UnconfiguredFeature_SlackTeam:
+	case *zettelv1.UnconfiguredFeature_SlackTeam:
 		if err := detail("slack_team.subdomain", f.SlackTeam.GetSubdomain()); err != nil {
 			return Description{}, err
 		}
 		return Description{
 			Key:      "slack_team",
 			Name:     "opening Slack links in the Slack app",
-			Missing:  "`AGENT_REPL_SLACK_TEAMS` names no team for the Slack workspace `" + f.SlackTeam.GetSubdomain() + ".slack.com`",
+			Missing:  "`ZETTEL_SLACK_TEAMS` names no team for the Slack workspace `" + f.SlackTeam.GetSubdomain() + ".slack.com`",
 			Effect:   "a Slack link opened in the browser instead of the Slack app, and Slack's redirect page left its tab behind",
-			SetupRow: "`AGENT_REPL_SLACK_TEAMS`",
+			SetupRow: "`ZETTEL_SLACK_TEAMS`",
 		}, nil
-	case *agentreplv1.UnconfiguredFeature_GithubOwner:
+	case *zettelv1.UnconfiguredFeature_GithubOwner:
 		if err := detail("github_owner.config_dir", f.GithubOwner.GetConfigDir()); err != nil {
 			return Description{}, err
 		}
 		return Description{
 			Key:      "github_owner",
 			Name:     "linking `#<number>` pull request references",
-			Missing:  "`AGENT_REPL_GITHUB_OWNERS` names no GitHub owner for the account `" + f.GithubOwner.GetConfigDir() + "`",
+			Missing:  "`ZETTEL_GITHUB_OWNERS` names no GitHub owner for the account `" + f.GithubOwner.GetConfigDir() + "`",
 			Effect:   "this workspace's `#<number>` references stay plain text instead of linking to their pull requests",
-			SetupRow: "`AGENT_REPL_GITHUB_OWNERS`",
+			SetupRow: "`ZETTEL_GITHUB_OWNERS`",
 		}, nil
-	case *agentreplv1.UnconfiguredFeature_MultiRepoRoot:
+	case *zettelv1.UnconfiguredFeature_MultiRepoRoot:
 		if err := detail("multi_repo_root.refused", f.MultiRepoRoot.GetRefused()); err != nil {
 			return Description{}, err
 		}
@@ -103,7 +103,7 @@ func Describe(feature *agentreplv1.UnconfiguredFeature) (Description, error) {
 			Effect:   f.MultiRepoRoot.GetRefused() + " was refused",
 			SetupRow: "`MULTI_REPO_ROOT`",
 		}, nil
-	case *agentreplv1.UnconfiguredFeature_NotificationPermission:
+	case *zettelv1.UnconfiguredFeature_NotificationPermission:
 		return Description{
 			Key:      "notification_permission",
 			Name:     "Zettel's notification permission",
@@ -111,7 +111,7 @@ func Describe(feature *agentreplv1.UnconfiguredFeature) (Description, error) {
 			Effect:   "this workspace's desktop banner was refused by macOS",
 			SetupRow: "Zettel's notification permission",
 		}, nil
-	case *agentreplv1.UnconfiguredFeature_FocusAllowance:
+	case *zettelv1.UnconfiguredFeature_FocusAllowance:
 		if err := detail("focus_allowance.focus", f.FocusAllowance.GetFocus()); err != nil {
 			return Description{}, err
 		}
@@ -122,27 +122,27 @@ func Describe(feature *agentreplv1.UnconfiguredFeature) (Description, error) {
 			Effect:   "this workspace's desktop banner went to Notification Center unseen",
 			SetupRow: "Zettel's notification permission",
 		}, nil
-	case *agentreplv1.UnconfiguredFeature_ChesscomFeatures:
+	case *zettelv1.UnconfiguredFeature_ChesscomFeatures:
 		if err := detail("chesscom_features.refused", f.ChesscomFeatures.GetRefused()); err != nil {
 			return Description{}, err
 		}
 		return Description{
 			Key:      "chesscom_features",
 			Name:     "the Chess.com features",
-			Missing:  "`AGENT_REPL_CHESSCOM` is not `on`, so the Chess.com features are off",
+			Missing:  "`ZETTEL_CHESSCOM` is not `on`, so the Chess.com features are off",
 			Effect:   f.ChesscomFeatures.GetRefused() + " was refused",
-			SetupRow: "`AGENT_REPL_CHESSCOM`",
+			SetupRow: "`ZETTEL_CHESSCOM`",
 		}, nil
-	case *agentreplv1.UnconfiguredFeature_SlackFeatures:
+	case *zettelv1.UnconfiguredFeature_SlackFeatures:
 		if err := detail("slack_features.refused", f.SlackFeatures.GetRefused()); err != nil {
 			return Description{}, err
 		}
 		return Description{
 			Key:      "slack_features",
 			Name:     "the Slack features",
-			Missing:  "`AGENT_REPL_SLACK` is not `on`, so the Slack features are off",
+			Missing:  "`ZETTEL_SLACK` is not `on`, so the Slack features are off",
 			Effect:   f.SlackFeatures.GetRefused() + " was refused",
-			SetupRow: "`AGENT_REPL_SLACK`",
+			SetupRow: "`ZETTEL_SLACK`",
 		}, nil
 	case nil:
 		return Description{}, ErrUnknownFeature

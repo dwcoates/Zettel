@@ -4,8 +4,8 @@ import (
 	"os"
 	"testing"
 
-	"agentrepl/logging/sockethold"
-	"agentrepl/logging/sockethold/holdtest"
+	"zettel/logging/sockethold"
+	"zettel/logging/sockethold/holdtest"
 )
 
 // SocketHolder is a socket holder for a test's daemons, standing in for the

@@ -7,16 +7,16 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ghrefs"
-	"agent-repld/internal/watcherpass"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ghrefs"
+	"zettel/daemon/internal/watcherpass"
 )
 
 // The agent API's GitHub merge-queue follows: a workspace's subscription to
-// a repository branch's GITHUB merge queue, and the list of them. Agent-repl's
+// a repository branch's GITHUB merge queue, and the list of them. Zettel's
 // own landing queue is SubscribeMergeQueue's (mergesubscriptions.go).
 
 // opGithubMergeQueues is the operation every record of these rpcs carries.
@@ -27,25 +27,25 @@ const opGithubMergeQueues = "daemon.server.github_merge_queues"
 // subscription is anchored on it.
 func (s *server) SubscribeGithubMergeQueue(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SubscribeGithubMergeQueueRequest],
-) (*connect.Response[agentreplv1.SubscribeGithubMergeQueueResponse], error) {
+	req *connect.Request[zettelv1.SubscribeGithubMergeQueueRequest],
+) (*connect.Response[zettelv1.SubscribeGithubMergeQueueResponse], error) {
 	const rpc = "SubscribeGithubMergeQueue"
 	if err := validateSubscribeGithubMergeQueueRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.SubscribeGithubMergeQueueResponse{}
+	resp := &zettelv1.SubscribeGithubMergeQueueResponse{}
 	subscriber, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetSubscriber(), subscriberRenames)
 	if done {
 		return answer(resp, refused)
 	}
 	log := subscriber.Log
-	refuse := func(cause *agentreplv1.SubscribeGithubMergeQueueError, reason string) (*connect.Response[agentreplv1.SubscribeGithubMergeQueueResponse], error) {
+	refuse := func(cause *zettelv1.SubscribeGithubMergeQueueError, reason string) (*connect.Response[zettelv1.SubscribeGithubMergeQueueResponse], error) {
 		log.Info(opGithubMergeQueues, "refused a GitHub merge-queue subscription", dlog.Context{"rpc": rpc, "reason": reason})
-		resp.Result = &agentreplv1.SubscribeGithubMergeQueueResponse_Error{Error: cause}
+		resp.Result = &zettelv1.SubscribeGithubMergeQueueResponse_Error{Error: cause}
 		return connect.NewResponse(resp), nil
 	}
 	if subscriber.Record.Closed {
-		return refuse(&agentreplv1.SubscribeGithubMergeQueueError{Cause: &agentreplv1.SubscribeGithubMergeQueueError_SubscriberFinished{SubscriberFinished: &agentreplv1.SubscribeGithubMergeQueueSubscriberFinished{}}},
+		return refuse(&zettelv1.SubscribeGithubMergeQueueError{Cause: &zettelv1.SubscribeGithubMergeQueueError_SubscriberFinished{SubscriberFinished: &zettelv1.SubscribeGithubMergeQueueSubscriberFinished{}}},
 			"a closed workspace runs no agent to tell")
 	}
 	owner, repo := req.Msg.GetNamed().GetOwner(), req.Msg.GetNamed().GetRepo()
@@ -57,7 +57,7 @@ func (s *server) SubscribeGithubMergeQueue(
 			return nil, fail(log, rpc, err)
 		}
 		if !ok {
-			return refuse(&agentreplv1.SubscribeGithubMergeQueueError{Cause: &agentreplv1.SubscribeGithubMergeQueueError_NotOnGithub{NotOnGithub: &agentreplv1.SubscribeGithubMergeQueueNotOnGithub{Origin: remote}}},
+			return refuse(&zettelv1.SubscribeGithubMergeQueueError{Cause: &zettelv1.SubscribeGithubMergeQueueError_NotOnGithub{NotOnGithub: &zettelv1.SubscribeGithubMergeQueueNotOnGithub{Origin: remote}}},
 				fmt.Sprintf("the repository's origin %q is not on github.com", remote))
 		}
 	}
@@ -73,8 +73,8 @@ func (s *server) SubscribeGithubMergeQueue(
 // merge queue. Holding none is an answer, not a refusal.
 func (s *server) UnsubscribeGithubMergeQueue(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UnsubscribeGithubMergeQueueRequest],
-) (*connect.Response[agentreplv1.UnsubscribeGithubMergeQueueResponse], error) {
+	req *connect.Request[zettelv1.UnsubscribeGithubMergeQueueRequest],
+) (*connect.Response[zettelv1.UnsubscribeGithubMergeQueueResponse], error) {
 	const rpc = "UnsubscribeGithubMergeQueue"
 	if err := validateWorkspaceRef("subscriber", req.Msg.GetSubscriber()); err != nil {
 		return nil, err
@@ -82,7 +82,7 @@ func (s *server) UnsubscribeGithubMergeQueue(
 	if err := validateGithubMergeQueueRef("merge_queue", req.Msg.GetMergeQueue()); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.UnsubscribeGithubMergeQueueResponse{}
+	resp := &zettelv1.UnsubscribeGithubMergeQueueResponse{}
 	subscriber, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetSubscriber(), subscriberRenames)
 	if done {
 		return answer(resp, refused)
@@ -99,13 +99,13 @@ func (s *server) UnsubscribeGithubMergeQueue(
 // workspace follows.
 func (s *server) ListGithubMergeQueueSubscriptions(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ListGithubMergeQueueSubscriptionsRequest],
-) (*connect.Response[agentreplv1.ListGithubMergeQueueSubscriptionsResponse], error) {
+	req *connect.Request[zettelv1.ListGithubMergeQueueSubscriptionsRequest],
+) (*connect.Response[zettelv1.ListGithubMergeQueueSubscriptionsResponse], error) {
 	const rpc = "ListGithubMergeQueueSubscriptions"
 	if err := validateWorkspaceRef("subscriber", req.Msg.GetSubscriber()); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.ListGithubMergeQueueSubscriptionsResponse{}
+	resp := &zettelv1.ListGithubMergeQueueSubscriptionsResponse{}
 	subscriber, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetSubscriber(), subscriberRenames)
 	if done {
 		return answer(resp, refused)
@@ -119,16 +119,16 @@ func (s *server) ListGithubMergeQueueSubscriptions(
 
 // validateSubscribeGithubMergeQueueRequest is
 // SubscribeGithubMergeQueueRequest's base function.
-func validateSubscribeGithubMergeQueueRequest(req *agentreplv1.SubscribeGithubMergeQueueRequest) *connect.Error {
+func validateSubscribeGithubMergeQueueRequest(req *zettelv1.SubscribeGithubMergeQueueRequest) *connect.Error {
 	if err := validateWorkspaceRef("subscriber", req.GetSubscriber()); err != nil {
 		return err
 	}
 	switch repo := req.GetRepository().(type) {
-	case *agentreplv1.SubscribeGithubMergeQueueRequest_Named:
+	case *zettelv1.SubscribeGithubMergeQueueRequest_Named:
 		if repo.Named.GetOwner() == "" || repo.Named.GetRepo() == "" {
 			return invalid("named", "a repository names its owner and name")
 		}
-	case *agentreplv1.SubscribeGithubMergeQueueRequest_Subscribers:
+	case *zettelv1.SubscribeGithubMergeQueueRequest_Subscribers:
 	default:
 		return invalid("repository", "a subscription names its repository")
 	}
@@ -139,7 +139,7 @@ func validateSubscribeGithubMergeQueueRequest(req *agentreplv1.SubscribeGithubMe
 }
 
 // validateGithubMergeQueueRef refuses a ref missing any part.
-func validateGithubMergeQueueRef(field string, ref *agentreplv1.GithubMergeQueueRef) *connect.Error {
+func validateGithubMergeQueueRef(field string, ref *zettelv1.GithubMergeQueueRef) *connect.Error {
 	if ref.GetRepository().GetOwner() == "" || ref.GetRepository().GetRepo() == "" || ref.GetBranch() == "" {
 		return invalid(field, "a merge queue names its owner, repository and branch")
 	}

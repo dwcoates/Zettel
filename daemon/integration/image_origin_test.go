@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // THE ATTACHED IMAGE IS DRAWN, AND ITS BYTES ARE SERVED BY THE DAEMON.
@@ -63,7 +63,7 @@ func writeAttachment(t *testing.T) string {
 func submitWithAttachment(t *testing.T, f *fixture, path string) *frontendv1.FeedImageBlock {
 	t.Helper()
 	feed := f.watchRootFeed()
-	f.submitRaw(&agentreplv1.SubmitPromptRequest{
+	f.submitRaw(&zettelv1.SubmitPromptRequest{
 		Workspace:      f.ws,
 		Said:           saidWithImage("what is in this picture?", path, "image/png"),
 		IdempotencyKey: "k-image",

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   WorkspaceHasOpenChildrenSchema,
   WorkspaceParentNotOpenSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/family_pb";
+} from "../../../proto/gen/ts/zettel/v1/family_pb";
 import {
   hasOpenChildrenSentence,
   mergeHasOpenChildrenSentence,

@@ -6,22 +6,22 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/workspace"
+	"zettel/daemon/internal/workspace"
 )
 
 // bypassOn is an on request naming CONTEXT (nil: none).
-func bypassOn(named *frontendv1.TopbarQueueBypassContext) *agentreplv1.UpdateQueueBypassModeRequest {
-	return &agentreplv1.UpdateQueueBypassModeRequest{Workspace: ref(), Action: &agentreplv1.UpdateQueueBypassModeRequest_On{
-		On: &agentreplv1.UpdateQueueBypassModeOn{Context: named}}}
+func bypassOn(named *frontendv1.TopbarQueueBypassContext) *zettelv1.UpdateQueueBypassModeRequest {
+	return &zettelv1.UpdateQueueBypassModeRequest{Workspace: ref(), Action: &zettelv1.UpdateQueueBypassModeRequest_On{
+		On: &zettelv1.UpdateQueueBypassModeOn{Context: named}}}
 }
 
 func TestUpdateQueueBypassModeHandsTheVerbTheNamedContext(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.UpdateQueueBypassModeRequest
+		req  *zettelv1.UpdateQueueBypassModeRequest
 		want workspace.QueueBypassContext
 	}{
 		{name: "an on naming no context keeps the default", req: bypassOn(nil), want: workspace.QueueBypassContextDefault},
@@ -33,8 +33,8 @@ func TestUpdateQueueBypassModeHandsTheVerbTheNamedContext(t *testing.T) {
 			Context: &frontendv1.TopbarQueueBypassContext_Existing{Existing: &frontendv1.TopbarQueueBypassContextExisting{}}}), want: workspace.QueueBypassContextExisting},
 		{name: "existing plus compacted main context", req: bypassOn(&frontendv1.TopbarQueueBypassContext{
 			Context: &frontendv1.TopbarQueueBypassContext_ExistingPlusCompactedMain{ExistingPlusCompactedMain: &frontendv1.TopbarQueueBypassContextExistingPlusCompactedMain{}}}), want: workspace.QueueBypassContextExistingPlusCompactedMain},
-		{name: "a toggle keeps the default", req: &agentreplv1.UpdateQueueBypassModeRequest{Workspace: ref(),
-			Action: &agentreplv1.UpdateQueueBypassModeRequest_Toggle{Toggle: &agentreplv1.UpdateQueueBypassModeToggle{}}}, want: workspace.QueueBypassContextDefault},
+		{name: "a toggle keeps the default", req: &zettelv1.UpdateQueueBypassModeRequest{Workspace: ref(),
+			Action: &zettelv1.UpdateQueueBypassModeRequest_Toggle{Toggle: &zettelv1.UpdateQueueBypassModeToggle{}}}, want: workspace.QueueBypassContextDefault},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -76,12 +76,12 @@ func TestUpdateQueueBypassModeAnswersTheContextRefusals(t *testing.T) {
 	tests := []struct {
 		name   string
 		err    error
-		assert func(t *testing.T, e *agentreplv1.UpdateQueueBypassModeError)
+		assert func(t *testing.T, e *zettelv1.UpdateQueueBypassModeError)
 	}{
 		{
 			name: "no bypass conversation",
 			err:  &workspace.Refusal{Arm: workspace.ArmNoBypassConversation, Reason: "nothing parked"},
-			assert: func(t *testing.T, e *agentreplv1.UpdateQueueBypassModeError) {
+			assert: func(t *testing.T, e *zettelv1.UpdateQueueBypassModeError) {
 				if e.GetNoBypassConversation() == nil {
 					t.Fatalf("error = %v, want no_bypass_conversation", e)
 				}
@@ -90,7 +90,7 @@ func TestUpdateQueueBypassModeAnswersTheContextRefusals(t *testing.T) {
 		{
 			name: "compaction failed",
 			err:  &workspace.Refusal{Arm: workspace.ArmCompactionFailed, Reason: "failed", Fields: map[string]any{"detail": "the summarizer failed"}},
-			assert: func(t *testing.T, e *agentreplv1.UpdateQueueBypassModeError) {
+			assert: func(t *testing.T, e *zettelv1.UpdateQueueBypassModeError) {
 				if got := e.GetCompactionFailed().GetDetail(); got != "the summarizer failed" {
 					t.Fatalf("compaction_failed detail = %q, want the shim's account", got)
 				}

@@ -6,14 +6,14 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/kernelevent"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/kernelevent"
 )
 
 // ON LINUX THE MODE IS HEARD FROM logind (linuxHost): every inhibitor taken
 // or released changes the manager's BlockInhibited property, and logind says
 // so with PropertiesChanged on the system bus. A mode turned off outside
-// agent-repl (its inhibitor killed) is heard as it happens, as macOS's power
+// Zettel (its inhibitor killed) is heard as it happens, as macOS's power
 // preference files are.
 
 // logind's manager on the system bus.

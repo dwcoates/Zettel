@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
 	"google.golang.org/protobuf/proto"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // turnPromptLine is the prompt line of `turn` in `book`, stamped with it and

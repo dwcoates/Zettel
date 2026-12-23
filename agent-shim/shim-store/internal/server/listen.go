@@ -6,14 +6,14 @@ import (
 	"net"
 	"time"
 
-	"agentrepl/logging/singletonsocket"
-	"agentrepl/shim-store/internal/logging"
+	"zettel/logging/singletonsocket"
+	"zettel/shim-store/internal/logging"
 )
 
 // EnvSocket is the environment variable the store's socket path defaults from.
 // An explicit --socket flag beats it; it exists so a test harness can point
 // every participant at a private store without editing any command line.
-const EnvSocket = "AGENT_REPL_STORE_SOCKET"
+const EnvSocket = "ZETTEL_STORE_SOCKET"
 
 // occupancyDialTimeout bounds the exclusivity probe. Connecting to a unix
 // socket is a kernel-local operation: a live listener accepts at once and an

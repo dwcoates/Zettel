@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
 // RegisterPlacement is where a workspace is FILED by the insert that mints it

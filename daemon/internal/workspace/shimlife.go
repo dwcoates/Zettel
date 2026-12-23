@@ -4,10 +4,10 @@ import (
 	"context"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/shimlife"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/shimlife"
 )
 
 // ShimLifeTelemetry is where the fleet counts its shims' lives

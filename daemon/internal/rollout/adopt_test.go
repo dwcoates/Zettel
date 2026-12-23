@@ -10,18 +10,18 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/daemonaddr"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/rostermirror"
-	"agent-repld/internal/rostermirror/rostermirrortest"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/daemonaddr"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/rostermirror"
+	"zettel/daemon/internal/rostermirror/rostermirrortest"
+	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/wsm"
 )
 
 // writeHandoverManifest writes the incumbent's intent manifest naming one
@@ -3038,8 +3038,8 @@ func joiningMirror(t *testing.T) (*harness, ids.WorkspaceID, *rostermirrortest.S
 
 // incumbentRoster is a whole roster push, the first frame of a subscription,
 // carrying WS's row drawing `thinking` in its closed stream.
-func incumbentRoster(ws ids.WorkspaceID) *agentreplv1.WatchWorkspaceRosterResponse {
-	return &agentreplv1.WatchWorkspaceRosterResponse{Push: &agentreplv1.WatchWorkspaceRosterResponse_Streams{
+func incumbentRoster(ws ids.WorkspaceID) *zettelv1.WatchWorkspaceRosterResponse {
+	return &zettelv1.WatchWorkspaceRosterResponse{Push: &zettelv1.WatchWorkspaceRosterResponse_Streams{
 		Streams: &frontendv1.RosterPush{
 			Revision:       1,
 			Basis:          &frontendv1.RosterPush_Whole{Whole: &frontendv1.RosterPushWhole{}},

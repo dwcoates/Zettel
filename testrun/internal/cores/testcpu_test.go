@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/proctable"
+	"zettel/testrun/internal/proctable"
 )
 
 // proc is a marked process's scan entry: pid, parent, own and reaped
@@ -283,29 +283,29 @@ func TestTestsCPUReadGrowthByMarkSplitsEachMarksCPUByProgram(t *testing.T) {
 		{
 			name: "each live process counts under its own program",
 			scans: [][]proctable.Usage{
-				{program(marked("a", 10, 1, 1, 0), "_.test"), program(marked("a", 11, 10, 1, 0), "agent-repld")},
-				{program(marked("a", 10, 1, 1.5, 0), "_.test"), program(marked("a", 11, 10, 3, 0), "agent-repld")},
+				{program(marked("a", 10, 1, 1, 0), "_.test"), program(marked("a", 11, 10, 1, 0), "zettel")},
+				{program(marked("a", 10, 1, 1.5, 0), "_.test"), program(marked("a", 11, 10, 3, 0), "zettel")},
 			},
-			want: map[string]float64{"_.test": 0.5, "agent-repld": 2},
+			want: map[string]float64{"_.test": 0.5, "zettel": 2},
 		},
 		{
 			name: "a child that lived and was reaped between two reads counts under its reaping parent",
 			scans: [][]proctable.Usage{
-				{program(marked("a", 11, 1, 1, 0), "agent-repld")},
-				{program(marked("a", 11, 1, 1, 0.75), "agent-repld")},
+				{program(marked("a", 11, 1, 1, 0), "zettel")},
+				{program(marked("a", 11, 1, 1, 0.75), "zettel")},
 			},
-			want: map[string]float64{"agent-repld": 0.75},
+			want: map[string]float64{"zettel": 0.75},
 		},
 		{
 			name: "a reaped child keeps what reads saw of it under its own program, and its unseen rest goes to its parent's",
 			scans: [][]proctable.Usage{
-				{program(marked("a", 11, 1, 1, 0), "agent-repld"), program(marked("a", 12, 11, 2, 0), "git")},
-				{program(marked("a", 11, 1, 1, 0), "agent-repld"), program(marked("a", 12, 11, 3, 0), "git")},
-				{program(marked("a", 11, 1, 1, 3.5), "agent-repld")},
+				{program(marked("a", 11, 1, 1, 0), "zettel"), program(marked("a", 12, 11, 2, 0), "git")},
+				{program(marked("a", 11, 1, 1, 0), "zettel"), program(marked("a", 12, 11, 3, 0), "git")},
+				{program(marked("a", 11, 1, 1, 3.5), "zettel")},
 			},
 			// The second read: git 1. The third: the daemon reaped git's 3.5,
 			// of which 3 was already counted.
-			want: map[string]float64{"agent-repld": 0.5},
+			want: map[string]float64{"zettel": 0.5},
 		},
 	}
 	for _, tc := range cases {

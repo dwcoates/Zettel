@@ -23,8 +23,8 @@ writes trees that fit.
 - Range 20 to 200 columns (`wsm.MinTreeWrapColumns`, `wsm.MaxTreeWrapColumns`).
   A width outside it answers `invalid_columns` carrying the range.
 - Set ONLY through the agent API (owner ruling, 2026-11-27): the rpc
-  `agentrepl.v1.UpdateTreeWrapColumns` (`set` or `clear`), which
-  `agent-repld workspace set WS -tree-wrap auto|COLUMNS` sends. The topbar has
+  `zettel.v1.UpdateTreeWrapColumns` (`set` or `clear`), which
+  `zettel workspace set WS -tree-wrap auto|COLUMNS` sends. The topbar has
   no selector and `frontend.v1.TopbarView` carries no width (field 19 is
   reserved), so the webapp never learns it and still wraps each tree to the
   bubble's own measured width.

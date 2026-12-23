@@ -7,17 +7,17 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/gather"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/gather"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
 // fakeGathers is the gather service: Create submits once to the harness
@@ -27,15 +27,15 @@ type fakeGathers struct {
 	req     gather.Request
 	target  wsm.Workspace
 	turn    ids.TurnID
-	refused *agentreplv1.SubmitPromptError
+	refused *zettelv1.SubmitPromptError
 	subErr  error
-	resp    *agentreplv1.GatherWorkspacesResponse
-	status  *agentreplv1.GetGatherStatusResponse
+	resp    *zettelv1.GatherWorkspacesResponse
+	status  *zettelv1.GetGatherStatusResponse
 	asked   wsm.GatherID
 	err     error
 }
 
-func (f *fakeGathers) Create(ctx context.Context, req gather.Request) (*agentreplv1.GatherWorkspacesResponse, error) {
+func (f *fakeGathers) Create(ctx context.Context, req gather.Request) (*zettelv1.GatherWorkspacesResponse, error) {
 	f.req = req
 	if f.target.ID != "" {
 		f.turn, f.refused, f.subErr = req.Submit(ctx, f.target, req.Key+"/"+string(f.target.ID))
@@ -44,33 +44,33 @@ func (f *fakeGathers) Create(ctx context.Context, req gather.Request) (*agentrep
 		return nil, f.err
 	}
 	if f.resp == nil {
-		return &agentreplv1.GatherWorkspacesResponse{Result: &agentreplv1.GatherWorkspacesResponse_Success{Success: &agentreplv1.GatherWorkspacesSuccess{Gather: &agentreplv1.GatherRef{Id: "g-1"}}}}, nil
+		return &zettelv1.GatherWorkspacesResponse{Result: &zettelv1.GatherWorkspacesResponse_Success{Success: &zettelv1.GatherWorkspacesSuccess{Gather: &zettelv1.GatherRef{Id: "g-1"}}}}, nil
 	}
 	return f.resp, nil
 }
 
-func (f *fakeGathers) Status(_ context.Context, id wsm.GatherID) (*agentreplv1.GetGatherStatusResponse, error) {
+func (f *fakeGathers) Status(_ context.Context, id wsm.GatherID) (*zettelv1.GetGatherStatusResponse, error) {
 	f.asked = id
 	return f.status, f.err
 }
 
-func gatherRequest(sentBy *workspacev1.WorkspaceRef) *agentreplv1.GatherWorkspacesRequest {
-	return &agentreplv1.GatherWorkspacesRequest{Caller: sentBy, TargetNames: []string{"target"}, Said: workspace.SaidText("status?"), IdempotencyKey: "k-1", AsUser: true}
+func gatherRequest(sentBy *workspacev1.WorkspaceRef) *zettelv1.GatherWorkspacesRequest {
+	return &zettelv1.GatherWorkspacesRequest{Caller: sentBy, TargetNames: []string{"target"}, Said: workspace.SaidText("status?"), IdempotencyKey: "k-1", AsUser: true}
 }
 
 func TestValidateGatherWorkspacesRequest(t *testing.T) {
 	caller := &workspacev1.WorkspaceRef{Id: "c", Dir: "/c"}
 	tests := []struct {
 		name  string
-		req   *agentreplv1.GatherWorkspacesRequest
+		req   *zettelv1.GatherWorkspacesRequest
 		valid bool
 	}{
 		{"a whole request", gatherRequest(caller), true},
-		{"no caller", &agentreplv1.GatherWorkspacesRequest{TargetNames: []string{"a"}, Said: workspace.SaidText("x"), IdempotencyKey: "k"}, false},
-		{"no target", &agentreplv1.GatherWorkspacesRequest{Caller: caller, Said: workspace.SaidText("x"), IdempotencyKey: "k"}, false},
-		{"a blank target name", &agentreplv1.GatherWorkspacesRequest{Caller: caller, TargetNames: []string{"a", " "}, Said: workspace.SaidText("x"), IdempotencyKey: "k"}, false},
-		{"no prompt", &agentreplv1.GatherWorkspacesRequest{Caller: caller, TargetNames: []string{"a"}, IdempotencyKey: "k"}, false},
-		{"no key", &agentreplv1.GatherWorkspacesRequest{Caller: caller, TargetNames: []string{"a"}, Said: workspace.SaidText("x")}, false},
+		{"no caller", &zettelv1.GatherWorkspacesRequest{TargetNames: []string{"a"}, Said: workspace.SaidText("x"), IdempotencyKey: "k"}, false},
+		{"no target", &zettelv1.GatherWorkspacesRequest{Caller: caller, Said: workspace.SaidText("x"), IdempotencyKey: "k"}, false},
+		{"a blank target name", &zettelv1.GatherWorkspacesRequest{Caller: caller, TargetNames: []string{"a", " "}, Said: workspace.SaidText("x"), IdempotencyKey: "k"}, false},
+		{"no prompt", &zettelv1.GatherWorkspacesRequest{Caller: caller, TargetNames: []string{"a"}, IdempotencyKey: "k"}, false},
+		{"no key", &zettelv1.GatherWorkspacesRequest{Caller: caller, TargetNames: []string{"a"}, Said: workspace.SaidText("x")}, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -88,12 +88,12 @@ func TestValidateGatherWorkspacesRequest(t *testing.T) {
 func TestValidateGetGatherStatusRequest(t *testing.T) {
 	tests := []struct {
 		name  string
-		req   *agentreplv1.GetGatherStatusRequest
+		req   *zettelv1.GetGatherStatusRequest
 		valid bool
 	}{
-		{"a ref", &agentreplv1.GetGatherStatusRequest{Gather: &agentreplv1.GatherRef{Id: "g"}}, true},
-		{"no ref", &agentreplv1.GetGatherStatusRequest{}, false},
-		{"a blank ref", &agentreplv1.GetGatherStatusRequest{Gather: &agentreplv1.GatherRef{}}, false},
+		{"a ref", &zettelv1.GetGatherStatusRequest{Gather: &zettelv1.GatherRef{Id: "g"}}, true},
+		{"no ref", &zettelv1.GetGatherStatusRequest{}, false},
+		{"a blank ref", &zettelv1.GetGatherStatusRequest{Gather: &zettelv1.GatherRef{}}, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -190,11 +190,11 @@ func TestGatherFailureNamesHowTheServiceFailed(t *testing.T) {
 func TestGetGatherStatusAnswersTheServicesRead(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Gathers.status = &agentreplv1.GetGatherStatusResponse{Result: &agentreplv1.GetGatherStatusResponse_Error{Error: &agentreplv1.GetGatherStatusError{
-		Cause: &agentreplv1.GetGatherStatusError_UnknownGather{UnknownGather: &agentreplv1.GetGatherStatusUnknownGather{}}}}}
+	h.Gathers.status = &zettelv1.GetGatherStatusResponse{Result: &zettelv1.GetGatherStatusResponse_Error{Error: &zettelv1.GetGatherStatusError{
+		Cause: &zettelv1.GetGatherStatusError_UnknownGather{UnknownGather: &zettelv1.GetGatherStatusUnknownGather{}}}}}
 
 	// Act
-	resp, err := h.Client.GetGatherStatus(context.Background(), connect.NewRequest(&agentreplv1.GetGatherStatusRequest{Gather: &agentreplv1.GatherRef{Id: "g-9"}}))
+	resp, err := h.Client.GetGatherStatus(context.Background(), connect.NewRequest(&zettelv1.GetGatherStatusRequest{Gather: &zettelv1.GatherRef{Id: "g-9"}}))
 
 	// Assert
 	if err != nil || resp.Msg.GetError().GetUnknownGather() == nil || h.Gathers.asked != "g-9" {
@@ -208,7 +208,7 @@ func TestGetGatherStatusSurfacesTheServicesFailure(t *testing.T) {
 	h.Gathers.err = errors.New("io")
 
 	// Act
-	_, err := h.Client.GetGatherStatus(context.Background(), connect.NewRequest(&agentreplv1.GetGatherStatusRequest{Gather: &agentreplv1.GatherRef{Id: "g-9"}}))
+	_, err := h.Client.GetGatherStatus(context.Background(), connect.NewRequest(&zettelv1.GetGatherStatusRequest{Gather: &zettelv1.GatherRef{Id: "g-9"}}))
 
 	// Assert
 	if code := connectCode(t, err); code != connect.CodeInternal {

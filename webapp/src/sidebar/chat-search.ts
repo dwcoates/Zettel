@@ -11,7 +11,7 @@
  * a query the bar no longer holds is dropped, so a slow answer can never draw
  * matches for words the user has since changed.
  */
-import { SearchChatsResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_search_chats_pb.js";
+import { SearchChatsResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_search_chats_pb.js";
 import type { Snippet } from "../../../proto/gen/ts/learn/v1/endpoint_search_threads_pb.js";
 import { childrenMatching, queryAll } from "../dom.js";
 import { createLogger } from "../log.js";

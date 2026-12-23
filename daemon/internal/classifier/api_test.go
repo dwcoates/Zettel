@@ -1,11 +1,11 @@
 package classifier
 
 import (
-	"agent-repld/internal/vendorcall"
 	"context"
 	"testing"
+	"zettel/daemon/internal/vendorcall"
 
-	"agent-repld/internal/headless"
+	"zettel/daemon/internal/headless"
 )
 
 // TestNewBuildsTheVendorJudge pins that the production constructor hands back

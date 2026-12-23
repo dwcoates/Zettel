@@ -9,11 +9,11 @@
  * browser, a suite) does none of it.
  *
  * THE TRANSPORT. Out, the page posts each message as a JSON string on the
- * `agentRepl` script message handler Emacs registers on every web view
+ * `zettel` script message handler Emacs registers on every web view
  * (zettel-emacs, `script-message` xwidget events); in, Emacs evaluates
- * `window.agentReplPage.post(MESSAGE)`, which answers a JSON string Emacs
+ * `window.zettelPage.post(MESSAGE)`, which answers a JSON string Emacs
  * records (host/answers.ts). A call Emacs makes before the page has connected
- * is queued on `window.__agentReplPagePending` by the call's own script and
+ * is queued on `window.__zettelPagePending` by the call's own script and
  * run, in order, the moment it connects: the page's code arrives by a dynamic
  * import, so no call may depend on timing.
  */
@@ -88,7 +88,7 @@ export interface EmbedEnv {
   readonly sidebarOffset: SidebarOffsetSource;
 }
 
-/** What the page hands Emacs at `window.agentReplPage`. */
+/** What the page hands Emacs at `window.zettelPage`. */
 export interface PageEndpoint {
   /** Take MESSAGE, one host-to-page message; answers a JSON string Emacs records. */
   post(message: unknown): string;
@@ -99,8 +99,8 @@ export type PendingPageCall = (page: PageEndpoint) => unknown;
 
 declare global {
   interface Window {
-    agentReplPage?: PageEndpoint;
-    __agentReplPagePending?: PendingPageCall[];
+    zettelPage?: PageEndpoint;
+    __zettelPagePending?: PendingPageCall[];
   }
 }
 
@@ -291,20 +291,20 @@ export function connectToHost(env: EmbedEnv): HostLink | null {
   doc.addEventListener("focusin", onFocusIn);
   doc.addEventListener("focusout", onFocusOut);
 
-  win.agentReplPage = endpoint;
+  win.zettelPage = endpoint;
   send({ channel: HOST_CHANNEL, kind: "hello" });
   reportDrawn();
   // THE CALLS EMACS QUEUED BEFORE THE PAGE CONNECTED run after its hello, so
   // they land on the state its hello asked Emacs to replay.
-  const pending = win.__agentReplPagePending;
-  delete win.__agentReplPagePending;
+  const pending = win.__zettelPagePending;
+  delete win.__zettelPagePending;
   runQueuedCalls(pending, endpoint);
   log.info("the page joined Emacs", { operation: "page.host-joined", context: {} });
 
   return {
     dispose() {
       drawnWatch.disconnect();
-      if (win.agentReplPage === endpoint) delete win.agentReplPage;
+      if (win.zettelPage === endpoint) delete win.zettelPage;
       stopHighlightWords();
       doc.removeEventListener("selectionchange", reportSelection);
       win.removeEventListener("focus", reportSelection);

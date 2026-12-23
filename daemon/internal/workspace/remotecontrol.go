@@ -7,13 +7,13 @@ import (
 	"sync"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/wsm"
 )
 
 // REMOTE CONTROL: a workspace's session reachable from claude.ai (and its
@@ -160,7 +160,7 @@ func (f *Fleet) putRemoteControlInForce(ctx context.Context, log dlog.Logger, ws
 		}
 		log.Info(opRemoteControl, "the workspace is parked at its cold gate; remote control on passes the gate by paying the cold read", fields)
 		f.Detach(ws, func(ctx context.Context) {
-			answer := &agentreplv1.AnswerColdGateRequest{Choice: &agentreplv1.AnswerColdGateRequest_Pay{Pay: &agentreplv1.AnswerColdGatePay{}}}
+			answer := &zettelv1.AnswerColdGateRequest{Choice: &zettelv1.AnswerColdGateRequest_Pay{Pay: &zettelv1.AnswerColdGatePay{}}}
 			if err := f.deps.AnswerColdGate(ctx, ws, answer); err != nil {
 				log.Error(opRemoteControl, "the cold gate could not be passed by pay for the workspace turned to remote control", dlog.WithCause(fields, err))
 			}

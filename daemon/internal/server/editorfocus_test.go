@@ -7,35 +7,35 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/desktopnotify"
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/desktopnotify"
+	"zettel/daemon/internal/ids"
 )
 
 // unfocusedEditor is the focus an Emacs stream in these tests connects with.
-func unfocusedEditor() *agentreplv1.EditorFocus {
-	return &agentreplv1.EditorFocus{Focus: &agentreplv1.EditorFocus_Unfocused{Unfocused: &agentreplv1.EditorFocusUnfocused{}}}
+func unfocusedEditor() *zettelv1.EditorFocus {
+	return &zettelv1.EditorFocus{Focus: &zettelv1.EditorFocus_Unfocused{Unfocused: &zettelv1.EditorFocusUnfocused{}}}
 }
 
 // testEditorInstance is the Emacs process identity every test Emacs stream
 // carries.
-func testEditorInstance() *agentreplv1.EditorInstance {
-	return &agentreplv1.EditorInstance{Value: "emacs-test"}
+func testEditorInstance() *zettelv1.EditorInstance {
+	return &zettelv1.EditorInstance{Value: "emacs-test"}
 }
 
 // focusedEditor is the focus a focused Emacs reports.
-func focusedEditor() *agentreplv1.EditorFocus {
-	return &agentreplv1.EditorFocus{Focus: &agentreplv1.EditorFocus_Focused{Focused: &agentreplv1.EditorFocusFocused{}}}
+func focusedEditor() *zettelv1.EditorFocus {
+	return &zettelv1.EditorFocus{Focus: &zettelv1.EditorFocus_Focused{Focused: &zettelv1.EditorFocusFocused{}}}
 }
 
 // emacsDaemonStream opens an Emacs WatchDaemon stream connecting with focus.
 // The call returns once the stream's headers arrive, which the daemon flushes
 // on acceptance, after the focus is attached.
-func emacsDaemonStream(t *testing.T, h *harness, ctx context.Context, focus *agentreplv1.EditorFocus) *connect.ServerStreamForClient[agentreplv1.WatchDaemonResponse] {
+func emacsDaemonStream(t *testing.T, h *harness, ctx context.Context, focus *zettelv1.EditorFocus) *connect.ServerStreamForClient[zettelv1.WatchDaemonResponse] {
 	t.Helper()
-	stream, err := h.Client.WatchDaemon(ctx, connect.NewRequest(&agentreplv1.WatchDaemonRequest{
-		Client: &agentreplv1.WatchDaemonRequest_Emacs{Emacs: &agentreplv1.WatchDaemonEmacs{ElispBuild: "elisp-test", Focus: focus, Instance: testEditorInstance()}},
+	stream, err := h.Client.WatchDaemon(ctx, connect.NewRequest(&zettelv1.WatchDaemonRequest{
+		Client: &zettelv1.WatchDaemonRequest_Emacs{Emacs: &zettelv1.WatchDaemonEmacs{ElispBuild: "elisp-test", Focus: focus, Instance: testEditorInstance()}},
 	}))
 	if err != nil {
 		t.Fatalf("open the daemon stream: %v", err)
@@ -43,10 +43,10 @@ func emacsDaemonStream(t *testing.T, h *harness, ctx context.Context, focus *age
 	return stream
 }
 
-func reportFocus(t *testing.T, h *harness, focus *agentreplv1.EditorFocus) (*agentreplv1.ReportEditorFocusResponse, error) {
+func reportFocus(t *testing.T, h *harness, focus *zettelv1.EditorFocus) (*zettelv1.ReportEditorFocusResponse, error) {
 	t.Helper()
 	resp, err := h.Client.ReportEditorFocus(context.Background(),
-		connect.NewRequest(&agentreplv1.ReportEditorFocusRequest{Focus: focus}))
+		connect.NewRequest(&zettelv1.ReportEditorFocusRequest{Focus: focus}))
 	if err != nil {
 		return nil, err
 	}
@@ -130,8 +130,8 @@ func TestAFocusGainWithNothingHeldAnswersNothingHeld(t *testing.T) {
 func TestAReportThatIsNoGainClaimsNothing(t *testing.T) {
 	cases := []struct {
 		name     string
-		connect  *agentreplv1.EditorFocus
-		reported *agentreplv1.EditorFocus
+		connect  *zettelv1.EditorFocus
+		reported *zettelv1.EditorFocus
 	}{
 		{name: "focused after focused", connect: focusedEditor(), reported: focusedEditor()},
 		{name: "unfocused after focused", connect: focusedEditor(), reported: unfocusedEditor()},
@@ -201,7 +201,7 @@ func TestReportEditorFocusWithNoFocusIsInvalid(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	_, err := reportFocus(t, h, &agentreplv1.EditorFocus{})
+	_, err := reportFocus(t, h, &zettelv1.EditorFocus{})
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -211,8 +211,8 @@ func TestReportEditorFocusWithNoFocusIsInvalid(t *testing.T) {
 
 func TestAnEmacsStreamWithNoFocusIsInvalid(t *testing.T) {
 	// Act
-	err := validateWatchDaemonRequest(&agentreplv1.WatchDaemonRequest{
-		Client: &agentreplv1.WatchDaemonRequest_Emacs{Emacs: &agentreplv1.WatchDaemonEmacs{ElispBuild: "elisp-test", Instance: testEditorInstance()}},
+	err := validateWatchDaemonRequest(&zettelv1.WatchDaemonRequest{
+		Client: &zettelv1.WatchDaemonRequest_Emacs{Emacs: &zettelv1.WatchDaemonEmacs{ElispBuild: "elisp-test", Instance: testEditorInstance()}},
 	})
 
 	// Assert

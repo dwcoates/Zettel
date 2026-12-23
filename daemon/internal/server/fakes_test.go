@@ -19,60 +19,60 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	rmv1 "agentrepl/proto/resourcemanager/v1"
-	shimv1 "agentrepl/proto/shim/v1"
-	testrunv1 "agentrepl/proto/testrun/v1"
-	watcherv1 "agentrepl/proto/watcher/v1"
-	"agentrepl/proto/watcher/v1/watcherv1connect"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	rmv1 "zettel/proto/resourcemanager/v1"
+	shimv1 "zettel/proto/shim/v1"
+	testrunv1 "zettel/proto/testrun/v1"
+	watcherv1 "zettel/proto/watcher/v1"
+	"zettel/proto/watcher/v1/watcherv1connect"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 
-	"agent-repld/internal/briefprompt/briefprompttest"
-	"agent-repld/internal/classifierupdate"
-	"agent-repld/internal/commandcatalog"
-	"agent-repld/internal/creategate"
-	"agent-repld/internal/deploy"
-	"agent-repld/internal/desktopnotify"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/drain"
-	"agent-repld/internal/features"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/h2cclient"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/loginrpc"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/metricsquery"
-	"agent-repld/internal/netstate"
-	"agent-repld/internal/opentabs"
-	"agent-repld/internal/pageheld"
-	"agent-repld/internal/popuprelay"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/resolve/topbar"
-	"agent-repld/internal/resourcesclient"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/restarttiming/restarttimingtest"
-	"agent-repld/internal/revision"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/runtimemetrics"
-	"agent-repld/internal/stallbeat"
-	"agent-repld/internal/streamslot"
-	"agent-repld/internal/subagentmaker"
-	"agent-repld/internal/testcases"
-	"agent-repld/internal/unconfigured/unconfiguredtest"
-	"agent-repld/internal/vendorspend"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
-	"agent-repld/internal/wsm/wsmtest"
+	"zettel/daemon/internal/briefprompt/briefprompttest"
+	"zettel/daemon/internal/classifierupdate"
+	"zettel/daemon/internal/commandcatalog"
+	"zettel/daemon/internal/creategate"
+	"zettel/daemon/internal/deploy"
+	"zettel/daemon/internal/desktopnotify"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/drain"
+	"zettel/daemon/internal/features"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/h2cclient"
+	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/loginrpc"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/metricsquery"
+	"zettel/daemon/internal/netstate"
+	"zettel/daemon/internal/opentabs"
+	"zettel/daemon/internal/pageheld"
+	"zettel/daemon/internal/popuprelay"
+	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/publish"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/resolve/topbar"
+	"zettel/daemon/internal/resourcesclient"
+	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/restarttiming/restarttimingtest"
+	"zettel/daemon/internal/revision"
+	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/runtimemetrics"
+	"zettel/daemon/internal/stallbeat"
+	"zettel/daemon/internal/streamslot"
+	"zettel/daemon/internal/subagentmaker"
+	"zettel/daemon/internal/testcases"
+	"zettel/daemon/internal/unconfigured/unconfiguredtest"
+	"zettel/daemon/internal/vendorspend"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wsm/wsmtest"
 )
 
 // The test doubles. Every fake EMBEDS its interface, so a method the test never
@@ -83,7 +83,7 @@ import (
 const testWorkspaceID = ids.WorkspaceID("ws-1")
 
 // testWorkspaceDir is that workspace's registry directory.
-const testWorkspaceDir = "/tmp/agent-repl-test-workspace"
+const testWorkspaceDir = "/tmp/zettel-test-workspace"
 
 // fakeSurfaces answers one logger for everything and records client records.
 type fakeSurfaces struct {
@@ -551,7 +551,7 @@ func (f *fakeRetarget) Retarget(_ context.Context, ws ids.WorkspaceID, retarget 
 
 // AnswerColdGate records the request the handler handed it, and answers
 // answerColdGateErr.
-func (v *fakeVerbs) AnswerColdGate(_ context.Context, _ ids.WorkspaceID, answer *agentreplv1.AnswerColdGateRequest) error {
+func (v *fakeVerbs) AnswerColdGate(_ context.Context, _ ids.WorkspaceID, answer *zettelv1.AnswerColdGateRequest) error {
 	v.coldGateAnswers = append(v.coldGateAnswers, answer)
 	return v.answerColdGateErr
 }
@@ -593,7 +593,7 @@ type fakeVerbs struct {
 
 	// coldGateAnswers records every AnswerColdGate request the handler handed
 	// the verb, in order; answerColdGateErr is what it answers.
-	coldGateAnswers   []*agentreplv1.AnswerColdGateRequest
+	coldGateAnswers   []*zettelv1.AnswerColdGateRequest
 	answerColdGateErr error
 	// passedColdGates records every workspace PassColdGate was handed, in
 	// order; passColdGateErr is what it answers.
@@ -769,7 +769,7 @@ type fakeVerbs struct {
 
 	// listTranscripts is what ListTranscripts answers, and
 	// listTranscriptsErr the refusal it answers instead.
-	listTranscripts    []*agentreplv1.WorkspaceTranscript
+	listTranscripts    []*zettelv1.WorkspaceTranscript
 	listTranscriptsErr error
 	// bindStages are replayed into whatever reporter the bind rpc armed;
 	// bindProgress is the reporter itself so a test can assert its absence,
@@ -1049,7 +1049,7 @@ func (f *fakeVerbs) OpenToRevertMerge(context.Context, ids.WorkspaceID, workspac
 	return f.revertErr
 }
 
-func (f *fakeVerbs) ListTranscripts(context.Context, ids.WorkspaceID) ([]*agentreplv1.WorkspaceTranscript, error) {
+func (f *fakeVerbs) ListTranscripts(context.Context, ids.WorkspaceID) ([]*zettelv1.WorkspaceTranscript, error) {
 	if f.listTranscriptsErr != nil {
 		return nil, f.listTranscriptsErr
 	}
@@ -1266,7 +1266,7 @@ type interactionCall struct {
 // agentAPI is what the fake verbs answer, and record, for the agent API's
 // verbs.
 type agentAPI struct {
-	status    *agentreplv1.WorkspaceStatus
+	status    *zettelv1.WorkspaceStatus
 	statusErr error
 	// selfFinishes records every FinishSelf's outcome; finishesLater and
 	// selfFinishWaits are what each answers, and finishSelfErr refuses it.
@@ -1328,7 +1328,7 @@ type fakeAwait struct {
 	awaited *ids.WorkspaceID
 }
 
-func (f *fakeVerbs) Status(context.Context, ids.WorkspaceID) (*agentreplv1.WorkspaceStatus, error) {
+func (f *fakeVerbs) Status(context.Context, ids.WorkspaceID) (*zettelv1.WorkspaceStatus, error) {
 	return f.api.status, f.api.statusErr
 }
 
@@ -1868,12 +1868,12 @@ func (v *fakeVerbs) OpenFeedLink(_ context.Context, _ ids.WorkspaceID, href stri
 	return v.feedLinkUnresolved, v.feedLinkErr
 }
 
-func (v *fakeVerbs) OpenCommitLogInEditor(_ context.Context, _ ids.WorkspaceID, target *agentreplv1.OpenInEditorCommitLog) error {
+func (v *fakeVerbs) OpenCommitLogInEditor(_ context.Context, _ ids.WorkspaceID, target *zettelv1.OpenInEditorCommitLog) error {
 	v.editorOpens = append(v.editorOpens, "commit:"+target.GetRepositoryDir()+"@"+target.GetBranch()+"#"+target.GetCommit())
 	return nil
 }
 
-func (v *fakeVerbs) RunInTerminal(_ context.Context, _ ids.WorkspaceID, target *agentreplv1.OpenInEditorTerminalCommand) error {
+func (v *fakeVerbs) RunInTerminal(_ context.Context, _ ids.WorkspaceID, target *zettelv1.OpenInEditorTerminalCommand) error {
 	v.editorOpens = append(v.editorOpens, "terminal:"+target.GetCommand())
 	return nil
 }
@@ -2093,7 +2093,7 @@ type fakeDrain struct {
 	drain.Controller
 	scheduled []wsm.DrainSchedule
 	cancelErr error
-	nowReason *agentreplv1.DrainReason
+	nowReason *zettelv1.DrainReason
 	// cycled are the workspaces CycleDown was asked to park.
 	cycled []ids.WorkspaceID
 }
@@ -2109,7 +2109,7 @@ func (f *fakeDrain) Schedule(_ context.Context, s wsm.DrainSchedule) error {
 
 func (f *fakeDrain) Cancel(context.Context) error { return f.cancelErr }
 
-func (f *fakeDrain) ShutdownNow(_ context.Context, reason *agentreplv1.DrainReason) error {
+func (f *fakeDrain) ShutdownNow(_ context.Context, reason *zettelv1.DrainReason) error {
 	f.nowReason = reason
 	return nil
 }
@@ -2184,7 +2184,7 @@ type fakeDeployer struct {
 const freshElisp = "elisp-fresh"
 
 // fakeModuleRoot is the checkout a fake deployer's stale verdict reloads from.
-const fakeModuleRoot = "/fake/agent-repl"
+const fakeModuleRoot = "/fake/zettel"
 
 func (f *fakeDeployer) ElispVerdict(stream, running string) (deploy.ElispVerdict, error) {
 	f.mu.Lock()
@@ -2265,8 +2265,8 @@ func (f *fakeRollout) AdoptWeb(context.Context, ids.WorkspaceID) error {
 // fakeHealth answers the two health reports.
 type fakeHealth struct {
 	health.Reporter
-	daemon  *agentreplv1.DaemonHealthResponse
-	session *agentreplv1.SessionHealthResponse
+	daemon  *zettelv1.DaemonHealthResponse
+	session *zettelv1.SessionHealthResponse
 	// sessionAsks counts every Session report asked for.
 	sessionAsks int
 	// daemonErr, when set, fails every daemon report.
@@ -2302,14 +2302,14 @@ func (f *fakeSessionFacts) HostSessionFacts(ws ids.WorkspaceID) (HostFacts, bool
 	return got, ok
 }
 
-func (f *fakeHealth) Daemon(context.Context) (*agentreplv1.DaemonHealthResponse, error) {
+func (f *fakeHealth) Daemon(context.Context) (*zettelv1.DaemonHealthResponse, error) {
 	if f.daemonErr != nil {
 		return nil, f.daemonErr
 	}
 	return f.daemon, nil
 }
 
-func (f *fakeHealth) Session(context.Context, ids.WorkspaceID) (*agentreplv1.SessionHealthResponse, error) {
+func (f *fakeHealth) Session(context.Context, ids.WorkspaceID) (*zettelv1.SessionHealthResponse, error) {
 	f.sessionAsks++
 	return f.session, nil
 }
@@ -2390,10 +2390,10 @@ type fakeFeed struct {
 	// hostAsks is each workspace's standing ask HostAsk answers, and
 	// askMoves the stream WatchHostAsks hands the server.
 	hostAsksMu sync.Mutex
-	hostAsks   map[ids.WorkspaceID]*agentreplv1.HostAsk
+	hostAsks   map[ids.WorkspaceID]*zettelv1.HostAsk
 	askMoves   publish.Events[ids.WorkspaceID]
 	page       *frontendv1.FeedPage
-	token      *agentreplv1.FeedWatchToken
+	token      *zettelv1.FeedWatchToken
 	openErr    error
 	// held is the held section OpenPage answers with.
 	held      *frontendv1.FeedHeld
@@ -2474,7 +2474,7 @@ type fakeFeed struct {
 }
 
 // LoadOlder loads the next scripted older page, false when none is left.
-func (f *fakeFeed) HostAsk(ws ids.WorkspaceID) *agentreplv1.HostAsk {
+func (f *fakeFeed) HostAsk(ws ids.WorkspaceID) *zettelv1.HostAsk {
 	f.hostAsksMu.Lock()
 	defer f.hostAsksMu.Unlock()
 	return f.hostAsks[ws]
@@ -2486,10 +2486,10 @@ func (f *fakeFeed) WatchHostAsks(ctx context.Context) (<-chan ids.WorkspaceID, f
 
 // setHostAsk stands ASK (nil: none) for WS and announces the move, as the
 // feed resolver does on a card's draw.
-func (f *fakeFeed) setHostAsk(ws ids.WorkspaceID, ask *agentreplv1.HostAsk) {
+func (f *fakeFeed) setHostAsk(ws ids.WorkspaceID, ask *zettelv1.HostAsk) {
 	f.hostAsksMu.Lock()
 	if f.hostAsks == nil {
-		f.hostAsks = map[ids.WorkspaceID]*agentreplv1.HostAsk{}
+		f.hostAsks = map[ids.WorkspaceID]*zettelv1.HostAsk{}
 	}
 	f.hostAsks[ws] = ask
 	f.hostAsksMu.Unlock()
@@ -2676,7 +2676,7 @@ func (f *fakeFeed) RollBackTurns(_ ids.WorkspaceID, turns []ids.TurnID) error {
 	return f.rollBackTurnsErr
 }
 
-func (f *fakeFeed) OpenPage(_ context.Context, ws ids.WorkspaceID, target feedid.Feed) (*frontendv1.FeedPage, *agentreplv1.FeedWatchToken, *frontendv1.FeedHeld, error) {
+func (f *fakeFeed) OpenPage(_ context.Context, ws ids.WorkspaceID, target feedid.Feed) (*frontendv1.FeedPage, *zettelv1.FeedWatchToken, *frontendv1.FeedHeld, error) {
 	f.openCalls++
 	f.lastWS = ws
 	f.lastFeed = target
@@ -2690,7 +2690,7 @@ func (f *fakeFeed) OlderPage(_ context.Context, ws ids.WorkspaceID, target feedi
 	return f.olderPage, f.olderErr
 }
 
-func (f *fakeFeed) Tail(context.Context, ids.WorkspaceID, feedid.Feed, *agentreplv1.FeedWatchToken) (feed.Tail, error) {
+func (f *fakeFeed) Tail(context.Context, ids.WorkspaceID, feedid.Feed, *zettelv1.FeedWatchToken) (feed.Tail, error) {
 	if f.tailErr != nil {
 		return nil, f.tailErr
 	}
@@ -2700,14 +2700,14 @@ func (f *fakeFeed) Tail(context.Context, ids.WorkspaceID, feedid.Feed, *agentrep
 // fakeTail hands the handler a publication channel the test drives.
 type fakeTail struct {
 	pubs  chan feed.Publication
-	token *agentreplv1.FeedWatchToken
+	token *zettelv1.FeedWatchToken
 }
 
 func (t *fakeTail) Publications(context.Context) (<-chan feed.Publication, func()) {
 	return t.pubs, func() {}
 }
 
-func (t *fakeTail) Token() *agentreplv1.FeedWatchToken { return t.token }
+func (t *fakeTail) Token() *zettelv1.FeedWatchToken { return t.token }
 
 // fakeFooter, fakeTopbar and fakeSidebar each own one topic per
 // workspace, which is exactly the publisher seam the handlers subscribe to.
@@ -2963,8 +2963,8 @@ type harness struct {
 	// surface does not serve reaches its handler here, which is what nearly
 	// every test exercises. Unmarked is a plain client, whose calls the
 	// surface forwards to the daemon serving their workspace (forward.go).
-	Client    agentreplv1connect.AgentReplClient
-	Unmarked  agentreplv1connect.AgentReplClient
+	Client    zettelv1connect.ZettelClient
+	Unmarked  zettelv1connect.ZettelClient
 	DB        *fakeDB
 	Ownership *fakeOwnership
 	Verbs     *fakeVerbs
@@ -2994,7 +2994,7 @@ type harness struct {
 	Sidebar  *fakeSidebar
 	Memory   *fakeMemory
 	// LoudFaults is the standing loud faults every Emacs stream is told.
-	LoudFaults publish.Topic[*agentreplv1.DaemonFaultsStanding]
+	LoudFaults publish.Topic[*zettelv1.DaemonFaultsStanding]
 	// Focus is Emacs's desktop focus, attached by an Emacs WatchDaemon stream.
 	Focus *desktopnotify.Focus
 	// Emacs records every Emacs pid a stream attached and every release.
@@ -3147,7 +3147,7 @@ type option func(*Deps)
 // the real transport, so the codecs and the transport are covered by every one.
 func newHarness(t *testing.T, opts ...option) *harness {
 	t.Helper()
-	t.Setenv("AGENT_REPL_FORBID_VENDOR_CALLS", "1")
+	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
 
 	dist := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dist, entryPoint), []byte("<html>first</html>"), 0o644); err != nil {
@@ -3213,7 +3213,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		LogSites:             &fakeLogSites{},
 		SlashCommands:        commandcatalog.New(),
 		SlackChannels:        &fakeSlackChannels{},
-		Mentions:             &fakeMentions{topics: map[ids.WorkspaceID]*publish.Topic[*agentreplv1.HostWorkspaceMentions]{}},
+		Mentions:             &fakeMentions{topics: map[ids.WorkspaceID]*publish.Topic[*zettelv1.HostWorkspaceMentions]{}},
 		Selections:           &fakeSelections{},
 		StallBeat:            &fakeStallBeat{},
 		Pages:                &fakeSupersededPages{},
@@ -3334,8 +3334,8 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		h.HTTP.Close()
 		_ = surface.Close()
 	})
-	h.Client = echoingAttachments{agentreplv1connect.NewAgentReplClient(h.HTTP.Client(), h.HTTP.URL, connect.WithInterceptors(markForwarded{})), h}
-	h.Unmarked = echoingAttachments{agentreplv1connect.NewAgentReplClient(h.HTTP.Client(), h.HTTP.URL), h}
+	h.Client = echoingAttachments{zettelv1connect.NewZettelClient(h.HTTP.Client(), h.HTTP.URL, connect.WithInterceptors(markForwarded{})), h}
+	h.Unmarked = echoingAttachments{zettelv1connect.NewZettelClient(h.HTTP.Client(), h.HTTP.URL), h}
 	return h
 }
 
@@ -3348,32 +3348,32 @@ const testInstance = ids.InstanceID("daemon-under-test")
 // a call with another attachment, or with none, sets the field itself (an
 // empty PageAttachment is sent as it is).
 type echoingAttachments struct {
-	agentreplv1connect.AgentReplClient
+	zettelv1connect.ZettelClient
 	h *harness
 }
 
 // attachmentOf answers the attachment PAGE stands under on the harness's
 // surface, or one of this daemon's that names no stream when it holds none.
-func (h *harness) attachmentOf(page string) *agentreplv1.PageAttachment {
-	out := &agentreplv1.PageAttachment{Instance: string(h.Deps.Instance)}
+func (h *harness) attachmentOf(page string) *zettelv1.PageAttachment {
+	out := &zettelv1.PageAttachment{Instance: string(h.Deps.Instance)}
 	if held, ok := h.Server.(*server).pageFor(page); ok {
 		out.Sequence = held.sequence
 	}
 	return out
 }
 
-func (c echoingAttachments) SubscribePage(ctx context.Context, req *connect.Request[agentreplv1.SubscribePageRequest]) (*connect.Response[agentreplv1.SubscribePageResponse], error) {
+func (c echoingAttachments) SubscribePage(ctx context.Context, req *connect.Request[zettelv1.SubscribePageRequest]) (*connect.Response[zettelv1.SubscribePageResponse], error) {
 	if req.Msg.Attachment == nil {
 		req.Msg.Attachment = c.h.attachmentOf(req.Msg.GetPage())
 	}
-	return c.AgentReplClient.SubscribePage(ctx, req)
+	return c.ZettelClient.SubscribePage(ctx, req)
 }
 
-func (c echoingAttachments) UnsubscribePage(ctx context.Context, req *connect.Request[agentreplv1.UnsubscribePageRequest]) (*connect.Response[agentreplv1.UnsubscribePageResponse], error) {
+func (c echoingAttachments) UnsubscribePage(ctx context.Context, req *connect.Request[zettelv1.UnsubscribePageRequest]) (*connect.Response[zettelv1.UnsubscribePageResponse], error) {
 	if req.Msg.Attachment == nil {
 		req.Msg.Attachment = c.h.attachmentOf(req.Msg.GetPage())
 	}
-	return c.AgentReplClient.UnsubscribePage(ctx, req)
+	return c.ZettelClient.UnsubscribePage(ctx, req)
 }
 
 // markForwarded marks every call as forwarded (ForwardedHeader).
@@ -3468,10 +3468,10 @@ func (l *recordingLogger) at(level string) []logRecord {
 // host stream's state.
 func receiveWebEvent(
 	t *testing.T,
-	stream *connect.ServerStreamForClient[agentreplv1.WatchWebWorkspaceResponse],
-) *agentreplv1.WatchWebWorkspaceResponse {
+	stream *connect.ServerStreamForClient[zettelv1.WatchWebWorkspaceResponse],
+) *zettelv1.WatchWebWorkspaceResponse {
 	t.Helper()
-	return receivePush(t, stream, "an event", func(r *agentreplv1.WatchWebWorkspaceResponse) *agentreplv1.WatchWebWorkspaceResponse {
+	return receivePush(t, stream, "an event", func(r *zettelv1.WatchWebWorkspaceResponse) *zettelv1.WatchWebWorkspaceResponse {
 		if r.GetSessionIdentity() != nil {
 			return nil
 		}
@@ -3482,7 +3482,7 @@ func receiveWebEvent(
 // hostStandingState reports whether R is standing state every host
 // subscription is sent first (the host state, the mention targets), never the
 // event a test waits for.
-func hostStandingState(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+func hostStandingState(r *zettelv1.WatchHostWorkspaceResponse) bool {
 	return r.GetHost() != nil || r.GetMentionTargets() != nil
 }
 
@@ -3494,16 +3494,16 @@ func markHostStream(h *harness, ws ids.WorkspaceID) {
 }
 
 // isHostMark reports whether PUSH is the event markHostStream raises.
-func isHostMark(push *agentreplv1.WatchHostWorkspaceResponse) bool {
+func isHostMark(push *zettelv1.WatchHostWorkspaceResponse) bool {
 	return push.GetLoadPageRequested() != nil
 }
 
 func receiveHostEvent(
 	t *testing.T,
-	stream *connect.ServerStreamForClient[agentreplv1.WatchHostWorkspaceResponse],
-) *agentreplv1.WatchHostWorkspaceResponse {
+	stream *connect.ServerStreamForClient[zettelv1.WatchHostWorkspaceResponse],
+) *zettelv1.WatchHostWorkspaceResponse {
 	t.Helper()
-	return receivePush(t, stream, "an event", func(r *agentreplv1.WatchHostWorkspaceResponse) *agentreplv1.WatchHostWorkspaceResponse {
+	return receivePush(t, stream, "an event", func(r *zettelv1.WatchHostWorkspaceResponse) *zettelv1.WatchHostWorkspaceResponse {
 		if hostStandingState(r) {
 			return nil
 		}
@@ -3610,10 +3610,10 @@ func (v *fakeVerbs) FoldOpenSection(_ context.Context, folded bool) error {
 // fakeBackloggedKeepalives counts every call and answers a scripted response.
 type fakeBackloggedKeepalives struct {
 	calls    int
-	response *agentreplv1.SendBackloggedKeepalivesResponse
+	response *zettelv1.SendBackloggedKeepalivesResponse
 }
 
-func (f *fakeBackloggedKeepalives) SendBackloggedKeepalives(context.Context) *agentreplv1.SendBackloggedKeepalivesResponse {
+func (f *fakeBackloggedKeepalives) SendBackloggedKeepalives(context.Context) *zettelv1.SendBackloggedKeepalivesResponse {
 	f.calls++
 	return f.response
 }
@@ -3622,11 +3622,11 @@ func (f *fakeBackloggedKeepalives) SendBackloggedKeepalives(context.Context) *ag
 // the workspaces it was asked to keep live.
 type fakeKeepLives struct {
 	asked    []ids.WorkspaceID
-	response *agentreplv1.KeepLiveWorkspaceResponse
+	response *zettelv1.KeepLiveWorkspaceResponse
 	err      error
 }
 
-func (f *fakeKeepLives) KeepLive(_ context.Context, ws ids.WorkspaceID) (*agentreplv1.KeepLiveWorkspaceResponse, error) {
+func (f *fakeKeepLives) KeepLive(_ context.Context, ws ids.WorkspaceID) (*zettelv1.KeepLiveWorkspaceResponse, error) {
 	f.asked = append(f.asked, ws)
 	return f.response, f.err
 }
@@ -3635,20 +3635,20 @@ func (f *fakeKeepLives) KeepLive(_ context.Context, ws ids.WorkspaceID) (*agentr
 // or the scripted err when one is set (a service the call could not reach).
 type fakePersistentWifi struct {
 	mu       sync.Mutex
-	topic    publish.Topic[*agentreplv1.PersistentWifiState]
-	requests []*agentreplv1.UpdatePersistentWifiModeRequest
-	response *agentreplv1.UpdatePersistentWifiModeResponse
+	topic    publish.Topic[*zettelv1.PersistentWifiState]
+	requests []*zettelv1.UpdatePersistentWifiModeRequest
+	response *zettelv1.UpdatePersistentWifiModeResponse
 	err      error
 }
 
-func (f *fakePersistentWifi) Update(_ context.Context, req *agentreplv1.UpdatePersistentWifiModeRequest) (*agentreplv1.UpdatePersistentWifiModeResponse, error) {
+func (f *fakePersistentWifi) Update(_ context.Context, req *zettelv1.UpdatePersistentWifiModeRequest) (*zettelv1.UpdatePersistentWifiModeResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.requests = append(f.requests, req)
 	return f.response, f.err
 }
 
-func (f *fakePersistentWifi) Topic() *publish.Topic[*agentreplv1.PersistentWifiState] {
+func (f *fakePersistentWifi) Topic() *publish.Topic[*zettelv1.PersistentWifiState] {
 	return &f.topic
 }
 
@@ -3686,25 +3686,25 @@ func (noEmacs) EmacsPID() (int, bool) { return 0, false }
 
 type fakeNewsDigest struct {
 	mu           sync.Mutex
-	topic        publish.Topic[*agentreplv1.NewsDigestStanding]
-	dismissals   []*agentreplv1.DismissNewsDigestRequest
+	topic        publish.Topic[*zettelv1.NewsDigestStanding]
+	dismissals   []*zettelv1.DismissNewsDigestRequest
 	refreshes    int
-	dismiss      *agentreplv1.DismissNewsDigestResponse
+	dismiss      *zettelv1.DismissNewsDigestResponse
 	dismissErr   error
-	refresh      *agentreplv1.RefreshNewsDigestResponse
+	refresh      *zettelv1.RefreshNewsDigestResponse
 	refreshErr   error
 	redisplays   int
 	redisplayErr error
 }
 
-func (f *fakeNewsDigest) Dismiss(_ context.Context, req *agentreplv1.DismissNewsDigestRequest) (*agentreplv1.DismissNewsDigestResponse, error) {
+func (f *fakeNewsDigest) Dismiss(_ context.Context, req *zettelv1.DismissNewsDigestRequest) (*zettelv1.DismissNewsDigestResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.dismissals = append(f.dismissals, req)
 	return f.dismiss, f.dismissErr
 }
 
-func (f *fakeNewsDigest) Refresh(context.Context) (*agentreplv1.RefreshNewsDigestResponse, error) {
+func (f *fakeNewsDigest) Refresh(context.Context) (*zettelv1.RefreshNewsDigestResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.refreshes++
@@ -3786,7 +3786,7 @@ func (f *fakeEditorInstances) Connected(_ context.Context, instance string) (boo
 	return f.isNew, f.err
 }
 
-func (f *fakeNewsDigest) Topic() *publish.Topic[*agentreplv1.NewsDigestStanding] {
+func (f *fakeNewsDigest) Topic() *publish.Topic[*zettelv1.NewsDigestStanding] {
 	return &f.topic
 }
 
@@ -4308,15 +4308,15 @@ func (d *fakeDB) QueueBypass(_ context.Context, ws ids.WorkspaceID) (wsm.QueueBy
 // mentioned anything holds nothing.
 type fakeMentions struct {
 	mu     sync.Mutex
-	topics map[ids.WorkspaceID]*publish.Topic[*agentreplv1.HostWorkspaceMentions]
+	topics map[ids.WorkspaceID]*publish.Topic[*zettelv1.HostWorkspaceMentions]
 }
 
-func (f *fakeMentions) Topic(ws ids.WorkspaceID) *publish.Topic[*agentreplv1.HostWorkspaceMentions] {
+func (f *fakeMentions) Topic(ws ids.WorkspaceID) *publish.Topic[*zettelv1.HostWorkspaceMentions] {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	topic, ok := f.topics[ws]
 	if !ok {
-		topic = &publish.Topic[*agentreplv1.HostWorkspaceMentions]{}
+		topic = &publish.Topic[*zettelv1.HostWorkspaceMentions]{}
 		f.topics[ws] = topic
 	}
 	return topic
@@ -4333,7 +4333,7 @@ type fakeSelection struct {
 // it, refused with err when a test sets one.
 type fakeSelections struct {
 	mu       sync.Mutex
-	topic    publish.Topic[*agentreplv1.HostComposerSelections]
+	topic    publish.Topic[*zettelv1.HostComposerSelections]
 	err      error
 	selected []fakeSelection
 }
@@ -4345,21 +4345,21 @@ func (f *fakeSelections) Selected(_ context.Context, kind wsm.ComposerSelectionK
 	return f.err
 }
 
-func (f *fakeSelections) Topic() *publish.Topic[*agentreplv1.HostComposerSelections] {
+func (f *fakeSelections) Topic() *publish.Topic[*zettelv1.HostComposerSelections] {
 	return &f.topic
 }
 
 // fakeSlackChannels answers ListSlackChannels with the response a test set,
 // and pending when it set none.
 type fakeSlackChannels struct {
-	response *agentreplv1.ListSlackChannelsResponse
+	response *zettelv1.ListSlackChannelsResponse
 }
 
-func (f *fakeSlackChannels) Response() *agentreplv1.ListSlackChannelsResponse {
+func (f *fakeSlackChannels) Response() *zettelv1.ListSlackChannelsResponse {
 	if f.response == nil {
-		return &agentreplv1.ListSlackChannelsResponse{Result: &agentreplv1.ListSlackChannelsResponse_Success{
-			Success: &agentreplv1.ListSlackChannelsSuccess{Listing: &agentreplv1.ListSlackChannelsSuccess_Pending{
-				Pending: &agentreplv1.ListSlackChannelsPending{},
+		return &zettelv1.ListSlackChannelsResponse{Result: &zettelv1.ListSlackChannelsResponse_Success{
+			Success: &zettelv1.ListSlackChannelsSuccess{Listing: &zettelv1.ListSlackChannelsSuccess_Pending{
+				Pending: &zettelv1.ListSlackChannelsPending{},
 			}},
 		}}
 	}
@@ -4479,76 +4479,76 @@ func (w *fakeWatcher) last(t *testing.T) proto.Message {
 	return w.asked[len(w.asked)-1]
 }
 
-func (w *fakeWatcher) SubscribePullRequest(_ context.Context, req *watcherv1.SubscribePullRequestRequest) (*agentreplv1.SubscribePullRequestResponse, error) {
-	return answerAs(w, req, &agentreplv1.SubscribePullRequestResponse{})
+func (w *fakeWatcher) SubscribePullRequest(_ context.Context, req *watcherv1.SubscribePullRequestRequest) (*zettelv1.SubscribePullRequestResponse, error) {
+	return answerAs(w, req, &zettelv1.SubscribePullRequestResponse{})
 }
 
-func (w *fakeWatcher) UnsubscribePullRequest(_ context.Context, req *watcherv1.UnsubscribePullRequestRequest) (*agentreplv1.UnsubscribePullRequestResponse, error) {
-	return answerAs(w, req, &agentreplv1.UnsubscribePullRequestResponse{})
+func (w *fakeWatcher) UnsubscribePullRequest(_ context.Context, req *watcherv1.UnsubscribePullRequestRequest) (*zettelv1.UnsubscribePullRequestResponse, error) {
+	return answerAs(w, req, &zettelv1.UnsubscribePullRequestResponse{})
 }
 
-func (w *fakeWatcher) ListPullRequestSubscriptions(_ context.Context, req *watcherv1.ListPullRequestSubscriptionsRequest) (*agentreplv1.ListPullRequestSubscriptionsResponse, error) {
-	return answerAs(w, req, &agentreplv1.ListPullRequestSubscriptionsResponse{})
+func (w *fakeWatcher) ListPullRequestSubscriptions(_ context.Context, req *watcherv1.ListPullRequestSubscriptionsRequest) (*zettelv1.ListPullRequestSubscriptionsResponse, error) {
+	return answerAs(w, req, &zettelv1.ListPullRequestSubscriptionsResponse{})
 }
 
-func (w *fakeWatcher) CommentOnPullRequest(_ context.Context, req *watcherv1.CommentOnPullRequestRequest) (*agentreplv1.CommentOnPullRequestResponse, error) {
-	return answerAs(w, req, &agentreplv1.CommentOnPullRequestResponse{})
+func (w *fakeWatcher) CommentOnPullRequest(_ context.Context, req *watcherv1.CommentOnPullRequestRequest) (*zettelv1.CommentOnPullRequestResponse, error) {
+	return answerAs(w, req, &zettelv1.CommentOnPullRequestResponse{})
 }
 
-func (w *fakeWatcher) SubscribeGithubMergeQueue(_ context.Context, req *watcherv1.SubscribeGithubMergeQueueRequest) (*agentreplv1.SubscribeGithubMergeQueueResponse, error) {
-	return answerAs(w, req, &agentreplv1.SubscribeGithubMergeQueueResponse{})
+func (w *fakeWatcher) SubscribeGithubMergeQueue(_ context.Context, req *watcherv1.SubscribeGithubMergeQueueRequest) (*zettelv1.SubscribeGithubMergeQueueResponse, error) {
+	return answerAs(w, req, &zettelv1.SubscribeGithubMergeQueueResponse{})
 }
 
-func (w *fakeWatcher) UnsubscribeGithubMergeQueue(_ context.Context, req *watcherv1.UnsubscribeGithubMergeQueueRequest) (*agentreplv1.UnsubscribeGithubMergeQueueResponse, error) {
-	return answerAs(w, req, &agentreplv1.UnsubscribeGithubMergeQueueResponse{})
+func (w *fakeWatcher) UnsubscribeGithubMergeQueue(_ context.Context, req *watcherv1.UnsubscribeGithubMergeQueueRequest) (*zettelv1.UnsubscribeGithubMergeQueueResponse, error) {
+	return answerAs(w, req, &zettelv1.UnsubscribeGithubMergeQueueResponse{})
 }
 
-func (w *fakeWatcher) ListGithubMergeQueueSubscriptions(_ context.Context, req *watcherv1.ListGithubMergeQueueSubscriptionsRequest) (*agentreplv1.ListGithubMergeQueueSubscriptionsResponse, error) {
-	return answerAs(w, req, &agentreplv1.ListGithubMergeQueueSubscriptionsResponse{})
+func (w *fakeWatcher) ListGithubMergeQueueSubscriptions(_ context.Context, req *watcherv1.ListGithubMergeQueueSubscriptionsRequest) (*zettelv1.ListGithubMergeQueueSubscriptionsResponse, error) {
+	return answerAs(w, req, &zettelv1.ListGithubMergeQueueSubscriptionsResponse{})
 }
 
-func (w *fakeWatcher) SubscribeGithubWorkflowRun(_ context.Context, req *watcherv1.SubscribeGithubWorkflowRunRequest) (*agentreplv1.SubscribeGithubWorkflowRunResponse, error) {
-	return answerAs(w, req, &agentreplv1.SubscribeGithubWorkflowRunResponse{})
+func (w *fakeWatcher) SubscribeGithubWorkflowRun(_ context.Context, req *watcherv1.SubscribeGithubWorkflowRunRequest) (*zettelv1.SubscribeGithubWorkflowRunResponse, error) {
+	return answerAs(w, req, &zettelv1.SubscribeGithubWorkflowRunResponse{})
 }
 
-func (w *fakeWatcher) UnsubscribeGithubWorkflowRun(_ context.Context, req *watcherv1.UnsubscribeGithubWorkflowRunRequest) (*agentreplv1.UnsubscribeGithubWorkflowRunResponse, error) {
-	return answerAs(w, req, &agentreplv1.UnsubscribeGithubWorkflowRunResponse{})
+func (w *fakeWatcher) UnsubscribeGithubWorkflowRun(_ context.Context, req *watcherv1.UnsubscribeGithubWorkflowRunRequest) (*zettelv1.UnsubscribeGithubWorkflowRunResponse, error) {
+	return answerAs(w, req, &zettelv1.UnsubscribeGithubWorkflowRunResponse{})
 }
 
-func (w *fakeWatcher) ListGithubWorkflowRunSubscriptions(_ context.Context, req *watcherv1.ListGithubWorkflowRunSubscriptionsRequest) (*agentreplv1.ListGithubWorkflowRunSubscriptionsResponse, error) {
-	return answerAs(w, req, &agentreplv1.ListGithubWorkflowRunSubscriptionsResponse{})
+func (w *fakeWatcher) ListGithubWorkflowRunSubscriptions(_ context.Context, req *watcherv1.ListGithubWorkflowRunSubscriptionsRequest) (*zettelv1.ListGithubWorkflowRunSubscriptionsResponse, error) {
+	return answerAs(w, req, &zettelv1.ListGithubWorkflowRunSubscriptionsResponse{})
 }
 
-func (w *fakeWatcher) SubscribeSlackThread(_ context.Context, req *watcherv1.SubscribeSlackThreadRequest) (*agentreplv1.SubscribeSlackThreadResponse, error) {
-	return answerAs(w, req, &agentreplv1.SubscribeSlackThreadResponse{})
+func (w *fakeWatcher) SubscribeSlackThread(_ context.Context, req *watcherv1.SubscribeSlackThreadRequest) (*zettelv1.SubscribeSlackThreadResponse, error) {
+	return answerAs(w, req, &zettelv1.SubscribeSlackThreadResponse{})
 }
 
-func (w *fakeWatcher) UnsubscribeSlackThread(_ context.Context, req *watcherv1.UnsubscribeSlackThreadRequest) (*agentreplv1.UnsubscribeSlackThreadResponse, error) {
-	return answerAs(w, req, &agentreplv1.UnsubscribeSlackThreadResponse{})
+func (w *fakeWatcher) UnsubscribeSlackThread(_ context.Context, req *watcherv1.UnsubscribeSlackThreadRequest) (*zettelv1.UnsubscribeSlackThreadResponse, error) {
+	return answerAs(w, req, &zettelv1.UnsubscribeSlackThreadResponse{})
 }
 
-func (w *fakeWatcher) SetSlackThreadMode(_ context.Context, req *watcherv1.SetSlackThreadModeRequest) (*agentreplv1.SetSlackThreadModeResponse, error) {
-	return answerAs(w, req, &agentreplv1.SetSlackThreadModeResponse{})
+func (w *fakeWatcher) SetSlackThreadMode(_ context.Context, req *watcherv1.SetSlackThreadModeRequest) (*zettelv1.SetSlackThreadModeResponse, error) {
+	return answerAs(w, req, &zettelv1.SetSlackThreadModeResponse{})
 }
 
-func (w *fakeWatcher) ListSlackThreadSubscriptions(_ context.Context, req *watcherv1.ListSlackThreadSubscriptionsRequest) (*agentreplv1.ListSlackThreadSubscriptionsResponse, error) {
-	return answerAs(w, req, &agentreplv1.ListSlackThreadSubscriptionsResponse{})
+func (w *fakeWatcher) ListSlackThreadSubscriptions(_ context.Context, req *watcherv1.ListSlackThreadSubscriptionsRequest) (*zettelv1.ListSlackThreadSubscriptionsResponse, error) {
+	return answerAs(w, req, &zettelv1.ListSlackThreadSubscriptionsResponse{})
 }
 
-func (w *fakeWatcher) ReadSlackThread(_ context.Context, req *watcherv1.ReadSlackThreadRequest) (*agentreplv1.ReadSlackThreadResponse, error) {
-	return answerAs(w, req, &agentreplv1.ReadSlackThreadResponse{})
+func (w *fakeWatcher) ReadSlackThread(_ context.Context, req *watcherv1.ReadSlackThreadRequest) (*zettelv1.ReadSlackThreadResponse, error) {
+	return answerAs(w, req, &zettelv1.ReadSlackThreadResponse{})
 }
 
-func (w *fakeWatcher) PostToSlackThread(_ context.Context, req *watcherv1.PostToSlackThreadRequest) (*agentreplv1.PostToSlackThreadResponse, error) {
-	return answerAs(w, req, &agentreplv1.PostToSlackThreadResponse{})
+func (w *fakeWatcher) PostToSlackThread(_ context.Context, req *watcherv1.PostToSlackThreadRequest) (*zettelv1.PostToSlackThreadResponse, error) {
+	return answerAs(w, req, &zettelv1.PostToSlackThreadResponse{})
 }
 
-func (w *fakeWatcher) GetSlackStatus(_ context.Context, req *watcherv1.GetSlackStatusRequest) (*agentreplv1.GetSlackStatusResponse, error) {
-	return answerAs(w, req, &agentreplv1.GetSlackStatusResponse{})
+func (w *fakeWatcher) GetSlackStatus(_ context.Context, req *watcherv1.GetSlackStatusRequest) (*zettelv1.GetSlackStatusResponse, error) {
+	return answerAs(w, req, &zettelv1.GetSlackStatusResponse{})
 }
 
-func (w *fakeWatcher) UpdateSlackReactionSettings(_ context.Context, req *watcherv1.UpdateSlackReactionSettingsRequest) (*agentreplv1.UpdateSlackReactionSettingsResponse, error) {
-	return answerAs(w, req, &agentreplv1.UpdateSlackReactionSettingsResponse{})
+func (w *fakeWatcher) UpdateSlackReactionSettings(_ context.Context, req *watcherv1.UpdateSlackReactionSettingsRequest) (*zettelv1.UpdateSlackReactionSettingsResponse, error) {
+	return answerAs(w, req, &zettelv1.UpdateSlackReactionSettingsResponse{})
 }
 
 // LinkFollowsOf answers follows.

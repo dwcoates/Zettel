@@ -17,7 +17,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"agentrepl/logging/metrics/storeimport"
+	"zettel/logging/metrics/storeimport"
 )
 
 // errSink records every error the surface hands its caller.
@@ -125,7 +125,7 @@ func TestServeAnswersMetricsOnLoopbackOnly(t *testing.T) {
 	if err != nil || host != "127.0.0.1" {
 		t.Fatalf("Addr = %q, want a 127.0.0.1 host", s.Addr())
 	}
-	if status != http.StatusOK || !strings.Contains(body, `agentrepl_build_info{build="deadbeef",program="sidecar"} 1`) {
+	if status != http.StatusOK || !strings.Contains(body, `zettel_build_info{build="deadbeef",program="sidecar"} 1`) {
 		t.Fatalf("GET /metrics = %d:\n%s", status, body)
 	}
 	if otherStatus != http.StatusNotFound {
@@ -147,7 +147,7 @@ func (c failingCollector) Collect(ch chan<- prometheus.Metric) {
 func TestScrapeFailureReachesTheErrorSink(t *testing.T) {
 	// Arrange
 	reg := newTestRegistry(t, ProgramStore)
-	reg.MustRegister(failingCollector{desc: prometheus.NewDesc("agentrepl_test_broken", "broken", nil, nil)})
+	reg.MustRegister(failingCollector{desc: prometheus.NewDesc("zettel_test_broken", "broken", nil, nil)})
 	sink := &errSink{}
 	s := openTestServer(t, ProgramStore, reg, sink)
 
@@ -292,7 +292,7 @@ func newFakeStore(t *testing.T, root string, status int) *fakeStore {
 		w.WriteHeader(status)
 	}))
 	t.Cleanup(srv.Close)
-	writeStoreFile(t, root, fmt.Sprintf(`{"import_url":%q,"job":"agent-repl"}`, srv.URL+"/api/v1/import/prometheus"))
+	writeStoreFile(t, root, fmt.Sprintf(`{"import_url":%q,"job":"zettel"}`, srv.URL+"/api/v1/import/prometheus"))
 	return fs
 }
 
@@ -326,11 +326,11 @@ func TestCloseImportsTheFinalValuesLabeledAsTheScrapesLabelThem(t *testing.T) {
 		t.Fatalf("pushes = %d, want one POST to the import endpoint", len(store.pushes))
 	}
 	labels := store.pushes[0].URL.Query()["extra_label"]
-	want := []string{"job=agent-repl", "instance=daemon", "run=" + Run}
+	want := []string{"job=zettel", "instance=daemon", "run=" + Run}
 	if strings.Join(labels, ",") != strings.Join(want, ",") {
 		t.Fatalf("extra labels = %v, want %v", labels, want)
 	}
-	if !strings.Contains(store.bodies[0], "agentrepl_build_info{") {
+	if !strings.Contains(store.bodies[0], "zettel_build_info{") {
 		t.Fatalf("the push carries no build info:\n%s", store.bodies[0])
 	}
 	if ops, _ := sink.snapshot(); len(ops) != 0 {
@@ -345,7 +345,7 @@ func TestAPushThatCannotHappenIsRecordedAndTheListenerStillStops(t *testing.T) {
 		want    string
 	}{
 		{name: "no store file", arrange: func(*testing.T, string) {}, want: "read the store's address"},
-		{name: "a store file without an address", arrange: func(t *testing.T, root string) { writeStoreFile(t, root, `{"job":"agent-repl"}`) }, want: "names no import_url and job"},
+		{name: "a store file without an address", arrange: func(t *testing.T, root string) { writeStoreFile(t, root, `{"job":"zettel"}`) }, want: "names no import_url and job"},
 		{name: "a store that refuses", arrange: func(t *testing.T, root string) { newFakeStore(t, root, http.StatusBadRequest) }, want: "were refused"},
 	}
 	for _, tt := range tests {

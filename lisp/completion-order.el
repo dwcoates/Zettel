@@ -15,20 +15,20 @@
 ;;      other's too.  THE DAEMON OWNS THE RECORD: the exit function reports the
 ;;      taking (ReportComposerSelection), and the daemon keeps the record
 ;;      durably and pushes it whole on every host stream
-;;      (`agent-repl-host-composer-selections', host.el), so it survives a
+;;      (`zettel-workspace-host-composer-selections', host.el), so it survives a
 ;;      restart of either side and Emacs never orders from a copy of its own.
 ;;   2. MENTIONED: every candidate this composer's own workspace mentioned in
 ;;      its final responses, the most recently mentioned first.  The daemon
 ;;      reads each response as it records it and keeps the record durably,
 ;;      and the host stream hands Emacs the record whole, first on every
-;;      subscription and then on each change (`agent-repl-host-mentions',
+;;      subscription and then on each change (`zettel-workspace-host-mentions',
 ;;      host.el), so the order is in hand before the composer asks and
 ;;      survives a restart of either side.
 ;;   3. THE REST, in the order the completion's own table offered them.
 ;;
 ;; THE ORDER RIDES THE TABLE'S METADATA, as its `display-sort-function' and
 ;; `cycle-sort-function', which company and `completion-at-point' both honor,
-;; so no completion UI re-sorts it (`agent-repl-completion-match-table').
+;; so no completion UI re-sorts it (`zettel-workspace-completion-match-table').
 ;; Ordering is unlogged: it runs per keystroke.
 
 ;;; Code:
@@ -40,45 +40,45 @@
 (require 'cl-lib)
 (require 'subr-x)
 
-(declare-function agent-repl-host-composer-selections "agent-repl-host" (kind))
-(declare-function agent-repl-host-conn-or-primary "agent-repl-host" (ws))
-(declare-function agent-repl-rpc-report-composer-selection "agent-repl-rpc" (conn request &rest keys))
+(declare-function zettel-workspace-host-composer-selections "zettel-workspace-host" (kind))
+(declare-function zettel-workspace-host-conn-or-primary "zettel-workspace-host" (ws))
+(declare-function zettel-workspace-rpc-report-composer-selection "zettel-workspace-rpc" (conn request &rest keys))
 
-(defun agent-repl--completion-order-answered (ws kind name response)
+(defun zettel-workspace--completion-order-answered (ws kind name response)
   "Log RESPONSE, the decoded `ReportComposerSelectionResponse' for NAME of KIND.
 WS names the composer's workspace for the log.  The order itself arrives on
 the host stream, never in the response."
   (pcase (plist-get response :arm)
     (:success
-     (agent-repl--log ws "elisp.completion-order.recorded ws={ws} kind={kind} name={name}"
+     (zettel-workspace--log ws "elisp.completion-order.recorded ws={ws} kind={kind} name={name}"
                       :ws ws :kind kind :name name))
     (:error
-     (agent-repl--warn ws "elisp.completion-order.not-recorded ws={ws} kind={kind} name={name} cause={cause}"
+     (zettel-workspace--warn ws "elisp.completion-order.not-recorded ws={ws} kind={kind} name={name} cause={cause}"
                        :ws ws :kind kind :name name
                        :cause (prin1-to-string (plist-get (plist-get response :value) :cause))))
     (other
-     (agent-repl--error ws "elisp.completion-order.unknown-response-arm ws={ws} kind={kind} name={name} arm={arm}"
+     (zettel-workspace--error ws "elisp.completion-order.unknown-response-arm ws={ws} kind={kind} name={name} arm={arm}"
                         :ws ws :kind kind :name name :arm (prin1-to-string other)))))
 
-(defun agent-repl-completion-order-report-selected (ws kind name)
+(defun zettel-workspace-completion-order-report-selected (ws kind name)
   "Report that the reader just took NAME, a completion of KIND, in WS's composer.
 The daemon records it as the newest of KIND and pushes the restated record
 on every host stream, which reorders every composer.  No connection reports
 nothing and says so in the log."
   (cl-assert (memq kind '(command workspace channel)) nil "unknown completion kind: %S" kind)
-  (if-let* ((conn (agent-repl-host-conn-or-primary ws)))
-      (agent-repl-rpc-report-composer-selection
+  (if-let* ((conn (zettel-workspace-host-conn-or-primary ws)))
+      (zettel-workspace-rpc-report-composer-selection
        conn (list :selection (list :arm (intern (concat ":" (symbol-name kind)))
                                    :value (list :name name)))
        :on-response (lambda (response)
-                      (agent-repl--completion-order-answered ws kind name response))
+                      (zettel-workspace--completion-order-answered ws kind name response))
        :on-failure (lambda (detail)
-                     (agent-repl--warn ws "elisp.completion-order.transport-failure ws={ws} kind={kind} name={name} detail={detail}"
+                     (zettel-workspace--warn ws "elisp.completion-order.transport-failure ws={ws} kind={kind} name={name} detail={detail}"
                                        :ws ws :kind kind :name name :detail (prin1-to-string detail))))
-    (agent-repl--warn ws "elisp.completion-order.report-skipped ws={ws} kind={kind} name={name} reason=no-connection"
+    (zettel-workspace--warn ws "elisp.completion-order.report-skipped ws={ws} kind={kind} name={name} reason=no-connection"
                       :ws ws :kind kind :name name)))
 
-(defun agent-repl-completion-order-exit-function (ws kind key)
+(defun zettel-workspace-completion-order-exit-function (ws kind key)
   "Return the `:exit-function' reporting a taken candidate of KIND.
 WS is the composer's workspace, whose connection reports it.  KEY maps
 the candidate string to the NAME it is reported under.  Only a finished
@@ -86,9 +86,9 @@ completion (`finished' or `sole') is a selection; `exact' leaves the
 reader still choosing."
   (lambda (candidate status)
     (when (memq status '(finished sole))
-      (agent-repl-completion-order-report-selected ws kind (funcall key candidate)))))
+      (zettel-workspace-completion-order-report-selected ws kind (funcall key candidate)))))
 
-(defun agent-repl-completion-order-sort (kind mentioned key candidates)
+(defun zettel-workspace-completion-order-sort (kind mentioned key candidates)
   "Return CANDIDATES of KIND in the composer's order.
 MENTIONED is the composer's workspace's mentions of KIND, the most recently
 mentioned first; KEY maps a candidate to its NAME.  Taken candidates come
@@ -101,7 +101,7 @@ order.  CANDIDATES is not modified."
                 (dolist (name names rank)
                   (unless (gethash name rank)
                     (puthash name (cl-incf i) rank))))))
-    (let ((taken (ranks (agent-repl-host-composer-selections kind)))
+    (let ((taken (ranks (zettel-workspace-host-composer-selections kind)))
           (said (ranks mentioned)))
       (cl-flet ((tier (candidate)
                   (let* ((name (funcall key candidate))
@@ -119,13 +119,14 @@ order.  CANDIDATES is not modified."
                                 (and (= (car ta) (car tb))
                                      (< (cadr ta) (cadr tb)))))))))))))
 
-(defun agent-repl-completion-order-sorter (kind mentioned key)
+(defun zettel-workspace-completion-order-sorter (kind mentioned key)
   "Return a `display-sort-function' ordering candidates of KIND.
-MENTIONED and KEY are as `agent-repl-completion-order-sort' takes them.  The
+MENTIONED and KEY are as `zettel-workspace-completion-order-sort' takes them. 
+The
 daemon's record of taken candidates is read each time it sorts, so a push
 since the table was built is honored."
   (lambda (candidates)
-    (agent-repl-completion-order-sort kind mentioned key candidates)))
+    (zettel-workspace-completion-order-sort kind mentioned key candidates)))
 
 (provide 'completion-order)
 ;;; completion-order.el ends here

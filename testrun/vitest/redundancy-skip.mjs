@@ -6,15 +6,15 @@
 // mutant it would "kill" by text, not behavior. The measurement pins those
 // tests instead.
 //
-// AGENT_REPL_REDUNDANCY_SKIP names a JSON file of [{"file", "name"}], the
+// ZETTEL_REDUNDANCY_SKIP names a JSON file of [{"file", "name"}], the
 // test file's absolute path and its fullName.
 import { beforeEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { fullName } from "./redundancy-names.mjs";
 
-const list = process.env.AGENT_REPL_REDUNDANCY_SKIP;
+const list = process.env.ZETTEL_REDUNDANCY_SKIP;
 if (!list) {
-  throw new Error("redundancy-skip.mjs: AGENT_REPL_REDUNDANCY_SKIP names no skip list");
+  throw new Error("redundancy-skip.mjs: ZETTEL_REDUNDANCY_SKIP names no skip list");
 }
 const skip = new Set(JSON.parse(readFileSync(list, "utf8")).map((t) => `${t.file}\0${t.name}`));
 

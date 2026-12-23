@@ -3,9 +3,9 @@ package topbar
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // responseSettled is a settled response unit carrying U.

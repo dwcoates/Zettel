@@ -3,10 +3,10 @@ package topbar
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 func TestSharedColumnsStateWhatTheStripDraws(t *testing.T) {

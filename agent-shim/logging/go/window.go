@@ -6,13 +6,13 @@ import (
 	"sync"
 	"time"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 )
 
-// UntilEnvironment names the Unix second a non-info AGENT_REPL_LOG_LEVEL
+// UntilEnvironment names the Unix second a non-info ZETTEL_LOG_LEVEL
 // lasts until. proto/vocab/log-level-window.json holds the rule every runtime
 // answers identically.
-const UntilEnvironment = "AGENT_REPL_LOG_LEVEL_UNTIL"
+const UntilEnvironment = "ZETTEL_LOG_LEVEL_UNTIL"
 
 // WindowMax is the longest a level other than info may last: a level window
 // ends at most this long after the runtime reads it.
@@ -38,9 +38,9 @@ const (
 
 // Selection is a runtime's startup level decision.
 type Selection struct {
-	// Requested is the AGENT_REPL_LOG_LEVEL value as read, empty when unset.
+	// Requested is the ZETTEL_LOG_LEVEL value as read, empty when unset.
 	Requested string
-	// RequestedUntil is the AGENT_REPL_LOG_LEVEL_UNTIL value as read.
+	// RequestedUntil is the ZETTEL_LOG_LEVEL_UNTIL value as read.
 	RequestedUntil string
 	// Level is the level the runtime starts at.
 	Level Level
@@ -209,7 +209,7 @@ func (w *Window) Level() Level {
 }
 
 // Open raises a running runtime to level for lasting, from now: the same
-// window AGENT_REPL_LOG_LEVEL opens at startup, opened live (a profiling
+// window ZETTEL_LOG_LEVEL opens at startup, opened live (a profiling
 // session asking for one, profiling.Options.Level). It answers the window's
 // end. A level of info, or a window longer than WindowMax, is refused: a level
 // other than info is a window, never a standing setting. An open window is

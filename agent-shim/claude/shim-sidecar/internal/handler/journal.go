@@ -11,10 +11,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-claude-sidecar/internal/convert"
-	"agentrepl/shim-claude-sidecar/internal/logging"
-	"agentrepl/shim-claude-sidecar/internal/tail"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/convert"
+	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/tail"
 )
 
 // WorkflowJournalHandler reads a workflow run's journal.

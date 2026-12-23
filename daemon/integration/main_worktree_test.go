@@ -5,7 +5,7 @@ package integration
 import (
 	"testing"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 )
 
 // TestRegisteringALinkedWorktreeRegistersItsMainWorktreeAsTheRepositorysLead drives the

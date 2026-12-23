@@ -1,8 +1,8 @@
-// lifecycle_config.proto — the schema of `.agent-repl/lifecycle.yaml`, the
+// lifecycle_config.proto — the schema of `.zettel/lifecycle.yaml`, the
 // file a repository commits at its main checkout root to say what happens at
 // each point of one of its workspaces' lives: when the workspace is CREATED
-// (agentrepl.v1.CreateWorkspace), when it is FINISHED
-// (agentrepl.v1.FinishWorkspace) and its deploy runs.
+// (zettel.v1.CreateWorkspace), when it is FINISHED
+// (zettel.v1.FinishWorkspace) and its deploy runs.
 //
 // THE FILE IS READ AT EVERY USE, never cached, so an edit takes effect on the
 // next create or deploy without a daemon restart. The daemon converts the
@@ -25,7 +25,7 @@
 //   pre_deploy   its hooks, then the built-in local merge when configured;
 //                never held
 //   deploy       one hook; the only thing a repository hold
-//                (agentrepl.v1.UpdateDeployHold) skips
+//                (zettel.v1.UpdateDeployHold) skips
 //   post_deploy  its hooks, in order; never held
 //
 // and then the daemon's own last steps, which no config changes: the report to
@@ -38,7 +38,7 @@
 // `queue_drained` runs apart from every workspace, when the queue empties.
 //
 // TWO KINDS OF WORKSPACE, decided only by who created it
-// (agentrepl.v1.WorkspaceOriginator, stated by the creator and recorded at
+// (zettel.v1.WorkspaceOriginator, stated by the creator and recorded at
 // creation): `emoji_ack`, created by the Slack emoji-ack reaction system, and
 // `user_or_workspace`, created by the user or by another workspace. Every
 // workspace stage holds one list of hooks for each kind, and a workspace runs
@@ -52,7 +52,7 @@
 //   finish       a prompt: post to the thread that the work's pull request was
 //                created, with a hyperlink to it, then store that post's
 //                permalink as an owned link announcing the pull request
-//                (agentrepl.v1.WorkspaceLinkOwned.announces)
+//                (zettel.v1.WorkspaceLinkOwned.announces)
 //   post_deploy  a script: add the `:merged:` reaction to every Slack message
 //                whose stored link announces a pull request that has merged,
 //                found through the workspace's links alone
@@ -73,10 +73,10 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file repoconfig/v1/lifecycle_config.proto.
  */
 export const file_repoconfig_v1_lifecycle_config: GenFile = /*@__PURE__*/
-  fileDesc("CiRyZXBvY29uZmlnL3YxL2xpZmVjeWNsZV9jb25maWcucHJvdG8SDXJlcG9jb25maWcudjEiggYKD0xpZmVjeWNsZUNvbmZpZxI5CghjcmVhdGlvbhgGIAEoCzIiLnJlcG9jb25maWcudjEuTGlmZWN5Y2xlU3RhZ2VIb29rc0gAiAEBEjcKBmZpbmlzaBgHIAEoCzIiLnJlcG9jb25maWcudjEuTGlmZWN5Y2xlU3RhZ2VIb29rc0gBiAEBEjcKCnByZV9kZXBsb3kYASABKAsyIy5yZXBvY29uZmlnLnYxLkRlcGxveVByZURlcGxveVN0YWdlEjgKBmRlcGxveRgJIAEoCzIjLnJlcG9jb25maWcudjEuTGlmZWN5Y2xlRGVwbG95U3RhZ2VIAogBARI8Cgtwb3N0X2RlcGxveRgKIAEoCzIiLnJlcG9jb25maWcudjEuTGlmZWN5Y2xlU3RhZ2VIb29rc0gDiAEBEj4KCmNvbmN1cnJlbnQYBCABKAsyJS5yZXBvY29uZmlnLnYxLkRlcGxveUNvbmN1cnJlbnRTdGFnZXNIBIgBARIwCg1xdWV1ZV9kcmFpbmVkGAUgAygLMhkucmVwb2NvbmZpZy52MS5Ib29rU2NyaXB0EjcKDWRlcGxveV9jaGVja3MYDCABKAsyGy5yZXBvY29uZmlnLnYxLkRlcGxveUNoZWNrc0gFiAEBEj8KDXB1bGxfcmVxdWVzdHMYDSABKAsyIy5yZXBvY29uZmlnLnYxLlB1bGxSZXF1ZXN0Rm9sbG93aW5nSAaIAQESPwoRcHJvZHVjdGlvbl9jaGVja3MYDiABKAsyHy5yZXBvY29uZmlnLnYxLlByb2R1Y3Rpb25DaGVja3NIB4gBAUILCglfY3JlYXRpb25CCQoHX2ZpbmlzaEIJCgdfZGVwbG95Qg4KDF9wb3N0X2RlcGxveUINCgtfY29uY3VycmVudEIQCg5fZGVwbG95X2NoZWNrc0IQCg5fcHVsbF9yZXF1ZXN0c0IUChJfcHJvZHVjdGlvbl9jaGVja3NKBAgCEANKBAgDEARKBAgLEAxSD2RlcGxveV9tZWRpYXRvciIrChRQdWxsUmVxdWVzdEZvbGxvd2luZxITCgtnYXRlX2NoZWNrcxgBIAMoCSJuCgxEZXBsb3lDaGVja3MSJgoecmVtZWRpYXRpb25zX2JlZm9yZV9lc2NhbGF0aW9uGAEgASgNEiwKBWFnZW50GAIgASgLMhgucmVwb2NvbmZpZy52MS5MZWFkQWdlbnRIAIgBAUIICgZfYWdlbnQiSgoQUHJvZHVjdGlvbkNoZWNrcxIsCgVhZ2VudBgBIAEoCzIYLnJlcG9jb25maWcudjEuTGVhZEFnZW50SACIAQFCCAoGX2FnZW50ImwKCUxlYWRBZ2VudBISCgVtb2RlbBgBIAEoCUgAiAEBEjYKBmVmZm9ydBgCIAEoDjIhLmNvbnZlcnNhdGlvbi52MS5BZ2VudEVmZm9ydExldmVsSAGIAQFCCAoGX21vZGVsQgkKB19lZmZvcnQitQEKE0xpZmVjeWNsZVN0YWdlSG9va3MSOAoJZW1vamlfYWNrGAEgASgLMiAucmVwb2NvbmZpZy52MS5MaWZlY3ljbGVIb29rTGlzdEgAiAEBEkAKEXVzZXJfb3Jfd29ya3NwYWNlGAIgASgLMiAucmVwb2NvbmZpZy52MS5MaWZlY3ljbGVIb29rTGlzdEgBiAEBQgwKCl9lbW9qaV9hY2tCFAoSX3VzZXJfb3Jfd29ya3NwYWNlIjwKEUxpZmVjeWNsZUhvb2tMaXN0EicKBWhvb2tzGAEgAygLMhgucmVwb2NvbmZpZy52MS5Ib29rRW50cnkipgEKFExpZmVjeWNsZURlcGxveVN0YWdlEjAKCWVtb2ppX2FjaxgBIAEoCzIYLnJlcG9jb25maWcudjEuSG9va0VudHJ5SACIAQESOAoRdXNlcl9vcl93b3Jrc3BhY2UYAiABKAsyGC5yZXBvY29uZmlnLnYxLkhvb2tFbnRyeUgBiAEBQgwKCl9lbW9qaV9hY2tCFAoSX3VzZXJfb3Jfd29ya3NwYWNlIo4CChREZXBsb3lQcmVEZXBsb3lTdGFnZRI4CgllbW9qaV9hY2sYAyABKAsyIC5yZXBvY29uZmlnLnYxLkxpZmVjeWNsZUhvb2tMaXN0SACIAQESQAoRdXNlcl9vcl93b3Jrc3BhY2UYBCABKAsyIC5yZXBvY29uZmlnLnYxLkxpZmVjeWNsZUhvb2tMaXN0SAGIAQESOQoLbG9jYWxfbWVyZ2UYAiABKAsyHy5yZXBvY29uZmlnLnYxLkRlcGxveUxvY2FsTWVyZ2VIAogBAUIMCgpfZW1vamlfYWNrQhQKEl91c2VyX29yX3dvcmtzcGFjZUIOCgxfbG9jYWxfbWVyZ2VKBAgBEAJSBWhvb2tzIroBChZEZXBsb3lDb25jdXJyZW50U3RhZ2VzEk0KEnRocm91Z2hfcHJlX2RlcGxveRgBIAEoCzIvLnJlcG9jb25maWcudjEuRGVwbG95Q29uY3VycmVudFRocm91Z2hQcmVEZXBsb3lIABJGCg50aHJvdWdoX2RlcGxveRgCIAEoCzIsLnJlcG9jb25maWcudjEuRGVwbG95Q29uY3VycmVudFRocm91Z2hEZXBsb3lIAEIJCgd0aHJvdWdoIiIKIERlcGxveUNvbmN1cnJlbnRUaHJvdWdoUHJlRGVwbG95Ih8KHURlcGxveUNvbmN1cnJlbnRUaHJvdWdoRGVwbG95IpIBChBEZXBsb3lMb2NhbE1lcmdlEjMKBXRlc3RzGAEgASgLMiQucmVwb2NvbmZpZy52MS5EZXBsb3lMb2NhbE1lcmdlVGVzdHMSOQoLdmVyc2lvbl90YWcYAiABKAsyHy5yZXBvY29uZmlnLnYxLkRlcGxveVZlcnNpb25UYWdIAIgBAUIOCgxfdmVyc2lvbl90YWcinwEKFURlcGxveUxvY2FsTWVyZ2VUZXN0cxJGChFhZ2VudF9yZXBsX3N1aXRlcxgBIAEoCzIpLnJlcG9jb25maWcudjEuRGVwbG95VGVzdHNBZ2VudFJlcGxTdWl0ZXNIABI2Cgh1bnRlc3RlZBgCIAEoCzIiLnJlcG9jb25maWcudjEuRGVwbG95VGVzdHNVbnRlc3RlZEgAQgYKBGtpbmQiMQoaRGVwbG95VGVzdHNBZ2VudFJlcGxTdWl0ZXMSEwoLc2NyaXB0X3BhdGgYASABKAkiFQoTRGVwbG95VGVzdHNVbnRlc3RlZCISChBEZXBsb3lWZXJzaW9uVGFnIlwKCUhvb2tFbnRyeRIhCgRob29rGAEgASgLMhMucmVwb2NvbmZpZy52MS5Ib29rEiwKCHJ1bnNfZm9yGAIgASgLMhoucmVwb2NvbmZpZy52MS5Ib29rUnVuc0ZvciKXAQoESG9vaxIrCgZzY3JpcHQYASABKAsyGS5yZXBvY29uZmlnLnYxLkhvb2tTY3JpcHRIABIrCgZwcm9tcHQYAiABKAsyGS5yZXBvY29uZmlnLnYxLkhvb2tQcm9tcHRIABItCgdidWlsdGluGAMgASgLMhoucmVwb2NvbmZpZy52MS5Ib29rQnVpbHRJbkgAQgYKBGhvb2siMwoKSG9va1NjcmlwdBIMCgRwYXRoGAEgASgJEhcKD3RpbWVvdXRfc2Vjb25kcxgCIAEoDSIaCgpIb29rUHJvbXB0EgwKBHRleHQYASABKAkiDQoLSG9va0J1aWx0SW4igQEKC0hvb2tSdW5zRm9yEi4KBG1haW4YASABKAsyHi5yZXBvY29uZmlnLnYxLkhvb2tSdW5zRm9yTWFpbkgAEjkKCmFueV90YXJnZXQYAiABKAsyIy5yZXBvY29uZmlnLnYxLkhvb2tSdW5zRm9yQW55VGFyZ2V0SABCBwoFc2NvcGUiEQoPSG9va1J1bnNGb3JNYWluIhYKFEhvb2tSdW5zRm9yQW55VGFyZ2V0QixaKmFnZW50cmVwbC9wcm90by9yZXBvY29uZmlnL3YxO3JlcG9jb25maWd2MWIGcHJvdG8z", [file_conversation_v1_api]);
+  fileDesc("CiRyZXBvY29uZmlnL3YxL2xpZmVjeWNsZV9jb25maWcucHJvdG8SDXJlcG9jb25maWcudjEiggYKD0xpZmVjeWNsZUNvbmZpZxI5CghjcmVhdGlvbhgGIAEoCzIiLnJlcG9jb25maWcudjEuTGlmZWN5Y2xlU3RhZ2VIb29rc0gAiAEBEjcKBmZpbmlzaBgHIAEoCzIiLnJlcG9jb25maWcudjEuTGlmZWN5Y2xlU3RhZ2VIb29rc0gBiAEBEjcKCnByZV9kZXBsb3kYASABKAsyIy5yZXBvY29uZmlnLnYxLkRlcGxveVByZURlcGxveVN0YWdlEjgKBmRlcGxveRgJIAEoCzIjLnJlcG9jb25maWcudjEuTGlmZWN5Y2xlRGVwbG95U3RhZ2VIAogBARI8Cgtwb3N0X2RlcGxveRgKIAEoCzIiLnJlcG9jb25maWcudjEuTGlmZWN5Y2xlU3RhZ2VIb29rc0gDiAEBEj4KCmNvbmN1cnJlbnQYBCABKAsyJS5yZXBvY29uZmlnLnYxLkRlcGxveUNvbmN1cnJlbnRTdGFnZXNIBIgBARIwCg1xdWV1ZV9kcmFpbmVkGAUgAygLMhkucmVwb2NvbmZpZy52MS5Ib29rU2NyaXB0EjcKDWRlcGxveV9jaGVja3MYDCABKAsyGy5yZXBvY29uZmlnLnYxLkRlcGxveUNoZWNrc0gFiAEBEj8KDXB1bGxfcmVxdWVzdHMYDSABKAsyIy5yZXBvY29uZmlnLnYxLlB1bGxSZXF1ZXN0Rm9sbG93aW5nSAaIAQESPwoRcHJvZHVjdGlvbl9jaGVja3MYDiABKAsyHy5yZXBvY29uZmlnLnYxLlByb2R1Y3Rpb25DaGVja3NIB4gBAUILCglfY3JlYXRpb25CCQoHX2ZpbmlzaEIJCgdfZGVwbG95Qg4KDF9wb3N0X2RlcGxveUINCgtfY29uY3VycmVudEIQCg5fZGVwbG95X2NoZWNrc0IQCg5fcHVsbF9yZXF1ZXN0c0IUChJfcHJvZHVjdGlvbl9jaGVja3NKBAgCEANKBAgDEARKBAgLEAxSD2RlcGxveV9tZWRpYXRvciIrChRQdWxsUmVxdWVzdEZvbGxvd2luZxITCgtnYXRlX2NoZWNrcxgBIAMoCSJuCgxEZXBsb3lDaGVja3MSJgoecmVtZWRpYXRpb25zX2JlZm9yZV9lc2NhbGF0aW9uGAEgASgNEiwKBWFnZW50GAIgASgLMhgucmVwb2NvbmZpZy52MS5MZWFkQWdlbnRIAIgBAUIICgZfYWdlbnQiSgoQUHJvZHVjdGlvbkNoZWNrcxIsCgVhZ2VudBgBIAEoCzIYLnJlcG9jb25maWcudjEuTGVhZEFnZW50SACIAQFCCAoGX2FnZW50ImwKCUxlYWRBZ2VudBISCgVtb2RlbBgBIAEoCUgAiAEBEjYKBmVmZm9ydBgCIAEoDjIhLmNvbnZlcnNhdGlvbi52MS5BZ2VudEVmZm9ydExldmVsSAGIAQFCCAoGX21vZGVsQgkKB19lZmZvcnQitQEKE0xpZmVjeWNsZVN0YWdlSG9va3MSOAoJZW1vamlfYWNrGAEgASgLMiAucmVwb2NvbmZpZy52MS5MaWZlY3ljbGVIb29rTGlzdEgAiAEBEkAKEXVzZXJfb3Jfd29ya3NwYWNlGAIgASgLMiAucmVwb2NvbmZpZy52MS5MaWZlY3ljbGVIb29rTGlzdEgBiAEBQgwKCl9lbW9qaV9hY2tCFAoSX3VzZXJfb3Jfd29ya3NwYWNlIjwKEUxpZmVjeWNsZUhvb2tMaXN0EicKBWhvb2tzGAEgAygLMhgucmVwb2NvbmZpZy52MS5Ib29rRW50cnkipgEKFExpZmVjeWNsZURlcGxveVN0YWdlEjAKCWVtb2ppX2FjaxgBIAEoCzIYLnJlcG9jb25maWcudjEuSG9va0VudHJ5SACIAQESOAoRdXNlcl9vcl93b3Jrc3BhY2UYAiABKAsyGC5yZXBvY29uZmlnLnYxLkhvb2tFbnRyeUgBiAEBQgwKCl9lbW9qaV9hY2tCFAoSX3VzZXJfb3Jfd29ya3NwYWNlIo4CChREZXBsb3lQcmVEZXBsb3lTdGFnZRI4CgllbW9qaV9hY2sYAyABKAsyIC5yZXBvY29uZmlnLnYxLkxpZmVjeWNsZUhvb2tMaXN0SACIAQESQAoRdXNlcl9vcl93b3Jrc3BhY2UYBCABKAsyIC5yZXBvY29uZmlnLnYxLkxpZmVjeWNsZUhvb2tMaXN0SAGIAQESOQoLbG9jYWxfbWVyZ2UYAiABKAsyHy5yZXBvY29uZmlnLnYxLkRlcGxveUxvY2FsTWVyZ2VIAogBAUIMCgpfZW1vamlfYWNrQhQKEl91c2VyX29yX3dvcmtzcGFjZUIOCgxfbG9jYWxfbWVyZ2VKBAgBEAJSBWhvb2tzIroBChZEZXBsb3lDb25jdXJyZW50U3RhZ2VzEk0KEnRocm91Z2hfcHJlX2RlcGxveRgBIAEoCzIvLnJlcG9jb25maWcudjEuRGVwbG95Q29uY3VycmVudFRocm91Z2hQcmVEZXBsb3lIABJGCg50aHJvdWdoX2RlcGxveRgCIAEoCzIsLnJlcG9jb25maWcudjEuRGVwbG95Q29uY3VycmVudFRocm91Z2hEZXBsb3lIAEIJCgd0aHJvdWdoIiIKIERlcGxveUNvbmN1cnJlbnRUaHJvdWdoUHJlRGVwbG95Ih8KHURlcGxveUNvbmN1cnJlbnRUaHJvdWdoRGVwbG95IpIBChBEZXBsb3lMb2NhbE1lcmdlEjMKBXRlc3RzGAEgASgLMiQucmVwb2NvbmZpZy52MS5EZXBsb3lMb2NhbE1lcmdlVGVzdHMSOQoLdmVyc2lvbl90YWcYAiABKAsyHy5yZXBvY29uZmlnLnYxLkRlcGxveVZlcnNpb25UYWdIAIgBAUIOCgxfdmVyc2lvbl90YWcimAEKFURlcGxveUxvY2FsTWVyZ2VUZXN0cxI/Cg16ZXR0ZWxfc3VpdGVzGAEgASgLMiYucmVwb2NvbmZpZy52MS5EZXBsb3lUZXN0c1pldHRlbFN1aXRlc0gAEjYKCHVudGVzdGVkGAIgASgLMiIucmVwb2NvbmZpZy52MS5EZXBsb3lUZXN0c1VudGVzdGVkSABCBgoEa2luZCIuChdEZXBsb3lUZXN0c1pldHRlbFN1aXRlcxITCgtzY3JpcHRfcGF0aBgBIAEoCSIVChNEZXBsb3lUZXN0c1VudGVzdGVkIhIKEERlcGxveVZlcnNpb25UYWciXAoJSG9va0VudHJ5EiEKBGhvb2sYASABKAsyEy5yZXBvY29uZmlnLnYxLkhvb2sSLAoIcnVuc19mb3IYAiABKAsyGi5yZXBvY29uZmlnLnYxLkhvb2tSdW5zRm9yIpcBCgRIb29rEisKBnNjcmlwdBgBIAEoCzIZLnJlcG9jb25maWcudjEuSG9va1NjcmlwdEgAEisKBnByb21wdBgCIAEoCzIZLnJlcG9jb25maWcudjEuSG9va1Byb21wdEgAEi0KB2J1aWx0aW4YAyABKAsyGi5yZXBvY29uZmlnLnYxLkhvb2tCdWlsdEluSABCBgoEaG9vayIzCgpIb29rU2NyaXB0EgwKBHBhdGgYASABKAkSFwoPdGltZW91dF9zZWNvbmRzGAIgASgNIhoKCkhvb2tQcm9tcHQSDAoEdGV4dBgBIAEoCSINCgtIb29rQnVpbHRJbiKBAQoLSG9va1J1bnNGb3ISLgoEbWFpbhgBIAEoCzIeLnJlcG9jb25maWcudjEuSG9va1J1bnNGb3JNYWluSAASOQoKYW55X3RhcmdldBgCIAEoCzIjLnJlcG9jb25maWcudjEuSG9va1J1bnNGb3JBbnlUYXJnZXRIAEIHCgVzY29wZSIRCg9Ib29rUnVuc0Zvck1haW4iFgoUSG9va1J1bnNGb3JBbnlUYXJnZXRCKVonemV0dGVsL3Byb3RvL3JlcG9jb25maWcvdjE7cmVwb2NvbmZpZ3YxYgZwcm90bzM", [file_conversation_v1_api]);
 
 /**
- * A repository's lifecycle: the whole of `.agent-repl/lifecycle.yaml`.
+ * A repository's lifecycle: the whole of `.zettel/lifecycle.yaml`.
  *
  * @generated from message repoconfig.v1.LifecycleConfig
  */
@@ -92,7 +92,7 @@ export type LifecycleConfig = Message<"repoconfig.v1.LifecycleConfig"> & {
    * the stage's prompt hooks. A SCRIPT HOOK runs once the worktree exists and
    * is registered, before the session's first prompt. A failed script FAILS
    * THE CREATE: the create is undone, as any failed create is, and reported
-   * (agentrepl.v1.CreateWorkspaceError.creation_hook_failed). The `runs_for`
+   * (zettel.v1.CreateWorkspaceError.creation_hook_failed). The `runs_for`
    * of a creation hook reads the workspace's landing target.
    *
    * @generated from field: optional repoconfig.v1.LifecycleStageHooks creation = 6;
@@ -101,7 +101,7 @@ export type LifecycleConfig = Message<"repoconfig.v1.LifecycleConfig"> & {
 
   /**
    * The finish stage: hooks run when a workspace calls `workspace finished`
-   * (agentrepl.v1.FinishWorkspace), once the turn that called it has ended,
+   * (zettel.v1.FinishWorkspace), once the turn that called it has ended,
    * and before its deploy is put in the queue: nothing about the deploy is
    * drawn while they run, and they never wait for another deploy. Prompt
    * hooks are turns of the finishing workspace, drawn in its own feed
@@ -123,7 +123,7 @@ export type LifecycleConfig = Message<"repoconfig.v1.LifecycleConfig"> & {
 
   /**
    * The deploy stage's one hook per kind: what DEPLOYING means for this
-   * repository (agent-repl's runtime redeploying itself, a pull request
+   * repository (Zettel's runtime redeploying itself, a pull request
    * merged upstream). The only part of a deploy a repository hold skips.
    * UNSET: neither kind's deploy has such a step.
    *
@@ -152,7 +152,7 @@ export type LifecycleConfig = Message<"repoconfig.v1.LifecycleConfig"> & {
   /**
    * Scripts run, in order, when the repository's queue FULLY DEPLETES: no
    * deploy waits in it or runs, it is not paused, and a deploy was admitted
-   * since these scripts last all succeeded (agent-repl's: push master to
+   * since these scripts last all succeeded (Zettel's: push master to
    * origin as a release).
    *
    * THEY ARE OWED DURABLY from each deploy's admission, in the write that
@@ -180,7 +180,7 @@ export type LifecycleConfig = Message<"repoconfig.v1.LifecycleConfig"> & {
    * beside and ends when the queue advances. Each chain has one backlogged
    * INTAKE workspace that states the problems THIS deploy caused, from facts
    * the daemon sorts for it, and approves the deploy, escalates it to the
-   * user, or dispatches a fix (agentrepl.v1.UpdateMergeQueueDeployCheck). A
+   * user, or dispatches a fix (zettel.v1.UpdateMergeQueueDeployCheck). A
    * dispatched fix is done by a visible REMEDIATION workspace whose finish
    * runs the full gate, lands directly on the main branch and deploys, which
    * owes the chain's next check; only the intake's approval releases the
@@ -194,7 +194,7 @@ export type LifecycleConfig = Message<"repoconfig.v1.LifecycleConfig"> & {
 
   /**
    * How the daemon tells a workspace about one of this repository's pull
-   * requests it follows (agentrepl.v1.PullRequestSubscription). UNSET: every
+   * requests it follows (zettel.v1.PullRequestSubscription). UNSET: every
    * check run counts toward a commit's CI outcome.
    *
    * UNLIKE EVERY OTHER KEY, THIS ONE IS READ FROM GITHUB, from the file as it
@@ -218,7 +218,7 @@ export type LifecycleConfig = Message<"repoconfig.v1.LifecycleConfig"> & {
    * states the warnings and errors new to that span and the performance
    * regressions between the two versions, and hands each to a one-shot child
    * workspace that lands at the front of the merge queue
-   * (agentrepl.v1.UpdateProductionCheck). It never holds the queue or a
+   * (zettel.v1.UpdateProductionCheck). It never holds the queue or a
    * deploy, and neither it nor any child lands outside the queue. The deploy
    * checks review the landings themselves, so the two never read the same
    * record (docs/investigations/2026-11-23-production-mediator-plan.md).
@@ -246,7 +246,7 @@ export type PullRequestFollowing = Message<"repoconfig.v1.PullRequestFollowing">
    * The names of the repository's GATE CHECKS: check runs that fail until a
    * person acts (an approval, a label), not until the code is right, such as
    * a required-review gate. They are left out of every commit's CI outcome
-   * (agentrepl.v1.PullRequestActivityChecksConcluded), so a pull request
+   * (zettel.v1.PullRequestActivityChecksConcluded), so a pull request
    * still waiting on its reviewer is told its CI passed, and is told nothing
    * of the gate itself: the approval is told as a review. A name matches a
    * check run's name exactly, as GitHub shows it.
@@ -331,7 +331,7 @@ export const ProductionChecksSchema: GenMessage<ProductionChecks> = /*@__PURE__*
  */
 export type LeadAgent = Message<"repoconfig.v1.LeadAgent"> & {
   /**
-   * The model the lead runs on, as `agent-repld workspace create -model`
+   * The model the lead runs on, as `zettel workspace create -model`
    * names one (an alias such as `fable`, or a dated id). UNSET: the daemon's
    * default launch model. A model the lead's login does not offer fails
    * the session's start, which the daemon logs naming the model and the
@@ -453,7 +453,7 @@ export type DeployPreDeployStage = Message<"repoconfig.v1.DeployPreDeployStage">
    * The hooks of a workspace the Slack emoji-ack system created, run before
    * the local merge. A failed hook fails the deploy before anything lands.
    * UNSET: the kind's built-in default, which is none. A request's own pre-
-   * deploy hooks (agentrepl.v1.CreateWorkspaceDeployHooks, or those a
+   * deploy hooks (zettel.v1.CreateWorkspaceDeployHooks, or those a
    * workspace's creation recorded) REPLACE both kinds' for that deploy.
    *
    * @generated from field: optional repoconfig.v1.LifecycleHookList emoji_ack = 3;
@@ -592,7 +592,7 @@ export type DeployLocalMerge = Message<"repoconfig.v1.DeployLocalMerge"> & {
   /**
    * Present when the repository versions its landings: a landing in the
    * repository's MAIN worktree carries a `minor` or `patch` increment, which an
-   * agent's request must state (agentrepl.v1.MergeWorkspaceVersionIncrement)
+   * agent's request must state (zettel.v1.MergeWorkspaceVersionIncrement)
    * and the landing tags as the next `MAJOR.MINOR.PATCH`. A landing elsewhere
    * (a child into its parent's worktree) never carries one. UNSET when the
    * repository is not versioned, and no request may carry an increment.
@@ -623,12 +623,12 @@ export type DeployLocalMergeTests = Message<"repoconfig.v1.DeployLocalMergeTests
    */
   kind: {
     /**
-     * agent-repl's own suites, through its `test-all.sh`.
+     * Zettel's own suites, through its `test-all.sh`.
      *
-     * @generated from field: repoconfig.v1.DeployTestsAgentReplSuites agent_repl_suites = 1;
+     * @generated from field: repoconfig.v1.DeployTestsZettelSuites zettel_suites = 1;
      */
-    value: DeployTestsAgentReplSuites;
-    case: "agentReplSuites";
+    value: DeployTestsZettelSuites;
+    case: "zettelSuites";
   } | {
     /**
      * No test step: the rebased branch lands untested, with no gate, no
@@ -649,17 +649,17 @@ export const DeployLocalMergeTestsSchema: GenMessage<DeployLocalMergeTests> = /*
   messageDesc(file_repoconfig_v1_lifecycle_config, 13);
 
 /**
- * agent-repl's test runner: the suites a change touches are selected from the
+ * Zettel's test runner: the suites a change touches are selected from the
  * changed paths, run through the named script, read off its pass and skip
  * lines, and a failing case is handed to the owner with the exact command that
  * reruns it.
  *
- * @generated from message repoconfig.v1.DeployTestsAgentReplSuites
+ * @generated from message repoconfig.v1.DeployTestsZettelSuites
  */
-export type DeployTestsAgentReplSuites = Message<"repoconfig.v1.DeployTestsAgentReplSuites"> & {
+export type DeployTestsZettelSuites = Message<"repoconfig.v1.DeployTestsZettelSuites"> & {
   /**
    * The runner script, relative to the repository's main checkout root (for
-   * agent-repl, `modules/app/agent-repl/bin/test-all.sh`). It is run from the
+   * Zettel, `modules/app/zettel/bin/test-all.sh`). It is run from the
    * checkout being tested, at the same relative path. REQUIRED.
    *
    * @generated from field: string script_path = 1;
@@ -668,10 +668,10 @@ export type DeployTestsAgentReplSuites = Message<"repoconfig.v1.DeployTestsAgent
 };
 
 /**
- * Describes the message repoconfig.v1.DeployTestsAgentReplSuites.
- * Use `create(DeployTestsAgentReplSuitesSchema)` to create a new message.
+ * Describes the message repoconfig.v1.DeployTestsZettelSuites.
+ * Use `create(DeployTestsZettelSuitesSchema)` to create a new message.
  */
-export const DeployTestsAgentReplSuitesSchema: GenMessage<DeployTestsAgentReplSuites> = /*@__PURE__*/
+export const DeployTestsZettelSuitesSchema: GenMessage<DeployTestsZettelSuites> = /*@__PURE__*/
   messageDesc(file_repoconfig_v1_lifecycle_config, 14);
 
 /**
@@ -795,19 +795,19 @@ export const HookSchema: GenMessage<Hook> = /*@__PURE__*/
  * A script hook. The daemon runs it with bash, with the repository's MAIN
  * checkout root as its working directory, in an environment carrying:
  *
- *   AGENT_REPL_CALLING_WORKSPACE  the full path of the workspace's worktree
+ *   ZETTEL_CALLING_WORKSPACE  the full path of the workspace's worktree
  *                                 (a deploy's owner's)
- *   AGENT_REPL_HOOK_STAGE         creation, finish, pre_deploy, deploy or
+ *   ZETTEL_HOOK_STAGE         creation, finish, pre_deploy, deploy or
  *                                 post_deploy
- *   AGENT_REPL_SLACK_THREAD       the link of the Slack message the workspace
+ *   ZETTEL_SLACK_THREAD       the link of the Slack message the workspace
  *                                 was created for; set only for a workspace
  *                                 with a Slack origin
- *                                 (agentrepl.v1.CreateWorkspaceSlackOrigin)
- *   AGENT_REPL_DEPLOY_LEDGER      in a deploy stage, the deploy's ledger, which
+ *                                 (zettel.v1.CreateWorkspaceSlackOrigin)
+ *   ZETTEL_DEPLOY_LEDGER      in a deploy stage, the deploy's ledger, which
  *                                 a script names when it calls back into the
  *                                 daemon about this deploy
- *                                 (agentrepl.v1.RollOutLanding)
- *   AGENT_REPL_DEPLOY_DAEMON      in a deploy stage, the address of the
+ *                                 (zettel.v1.RollOutLanding)
+ *   ZETTEL_DEPLOY_DAEMON      in a deploy stage, the address of the
  *                                 daemon running the deploy
  *
  * Exit 0 is success; any other exit, or running past the timeout (the script

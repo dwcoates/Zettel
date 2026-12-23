@@ -1,4 +1,4 @@
-// Package stateroot resolves $AGENT_REPL_STATE_DIR and names every path
+// Package stateroot resolves $ZETTEL_STATE_DIR and names every path
 // beneath it.
 //
 // The layout is fixed by ARCHITECTURE.md "State root layout"; nothing else in
@@ -40,7 +40,7 @@ type Layout struct {
 }
 
 // Root resolves the state root. Precedence is the -state-dir flag (passed as
-// override), then $AGENT_REPL_STATE_DIR (passed as fromEnv), then
+// override), then $ZETTEL_STATE_DIR (passed as fromEnv), then
 // $HOME/.claude-emacs. The result is absolute and cleaned; resolving it is an
 // error the caller surfaces rather than defaults away.
 func Root(override, fromEnv string) (Layout, error) {

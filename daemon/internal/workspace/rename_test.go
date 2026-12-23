@@ -8,16 +8,16 @@ import (
 	"slices"
 	"testing"
 
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/refusalarm"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/gitclient"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/refusalarm"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/wsm"
 )
 
 // renameFixture is a fixture with no workspace-name prefix and workspace w1,

@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"testing"
 
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
 // TestTheMergeBubbleDrawsItsStepWordsFromTheTable holds internal/mergestepword's

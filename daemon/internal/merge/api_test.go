@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agent-repld/internal/prompts"
+	"zettel/daemon/internal/prompts"
 )
 
 // TestBriefsFromIsLoudAboutAMissingBrief covers the brief contract: a missing

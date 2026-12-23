@@ -11,7 +11,7 @@ func TestTheViewsSkippedSeriesIsServed(t *testing.T) {
 	body := scrape(t, s)
 
 	// Assert
-	mustContain(t, body, `agentrepl_view_renders_skipped_total{view="sidebar"} 1`)
+	mustContain(t, body, `zettel_view_renders_skipped_total{view="sidebar"} 1`)
 }
 
 func TestTheOffSurfaceRecordsNoViewsSkippedSeries(t *testing.T) {

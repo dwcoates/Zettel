@@ -5,11 +5,11 @@ package integration
 import (
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/grantedclock"
+	"zettel/daemon/integration/harness"
 
 	"connectrpc.com/connect"
 )
@@ -112,7 +112,7 @@ func TestRegisterWorkspaceAnswersWhileTheBootsOwnBringUpIsStuck(t *testing.T) {
 		"daemon.sessionwatcher.watch_agent", "daemon.workspace.kill",
 		"daemon.shimclient.redial", "daemon.sessionwatcher.reopen")
 	f.shim.ExpectStartSession()
-	if _, err := f.d.Client().KillWorkspace(f.d.Ctx(), connect.NewRequest(&agentreplv1.KillWorkspaceRequest{Workspace: f.ws})); err != nil {
+	if _, err := f.d.Client().KillWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.KillWorkspaceRequest{Workspace: f.ws})); err != nil {
 		t.Fatalf("KillWorkspace = error %v, want a success", err)
 	}
 	f.shim.AwaitGone()
@@ -136,7 +136,7 @@ func TestRegisterWorkspaceAnswersWhileTheBootsOwnBringUpIsStuck(t *testing.T) {
 	// bound -- rather than the whole run budget.
 	ctx, cancel := grantedclock.WithBound(successor.Ctx(), harness.DefaultTimeout)
 	defer cancel()
-	resp, err := successor.Client().RegisterWorkspace(ctx, connect.NewRequest(&agentreplv1.RegisterWorkspaceRequest{Dir: f.ws.GetDir()}))
+	resp, err := successor.Client().RegisterWorkspace(ctx, connect.NewRequest(&zettelv1.RegisterWorkspaceRequest{Dir: f.ws.GetDir()}))
 
 	// Assert: it answers, naming the same workspace, well inside the bound --
 	// even though the boot's own bring-up of this same workspace is stuck in

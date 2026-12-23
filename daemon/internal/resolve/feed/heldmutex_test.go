@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // heldClock is a clock a test moves by hand.

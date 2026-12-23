@@ -10,26 +10,26 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/chat"
-	"agent-repld/internal/classifierupdate"
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/daemonaddr"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/drain"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/refusalarm"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/chat"
+	"zettel/daemon/internal/classifierupdate"
+	"zettel/daemon/internal/ctxend"
+	"zettel/daemon/internal/daemonaddr"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/drain"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/refusalarm"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
 // THE ONE REFUSAL PATH. Every component states its refusal as an ARM NAME —
@@ -287,13 +287,13 @@ func (s *server) refuse(log dlog.Logger, rpc string, resp proto.Message, r refus
 
 // SuccessorHeader is the error metadata a transferring_away refusal answered
 // as an error names its successor's address under.
-const SuccessorHeader = "Agent-Repl-Successor"
+const SuccessorHeader = "Zettel-Successor"
 
 // WithheldHeader is the error metadata a stream's not_visible refusal carries
 // (any value; presence is the fact): the daemon serves no page of a workspace
 // that is not visible, which the editor is releasing, so a page reads it as
-// planned rather than as an outage (agentrepl.v1.PageSubscriptionWithheld).
-const WithheldHeader = "Agent-Repl-Withheld"
+// planned rather than as an outage (zettel.v1.PageSubscriptionWithheld).
+const WithheldHeader = "Zettel-Withheld"
 
 // armNotVisible is the refusal arm of a page stream opened for a workspace
 // that is not visible (watchWebWorkspace).
@@ -425,7 +425,7 @@ func setListField(armMessage protoreflect.Message, field protoreflect.FieldDescr
 }
 
 // familyRefusal maps a family rule's refusal (wsm.HasOpenChildrenError,
-// wsm.ParentNotOpenError, wsm.ErrRepositoryLeadStaysOpen) onto its shared arm (agentrepl.v1 family.proto),
+// wsm.ParentNotOpenError, wsm.ErrRepositoryLeadStaysOpen) onto its shared arm (zettel.v1 family.proto),
 // reporting false for any other error.
 func familyRefusal(err error) (refusal, bool) {
 	var children *wsm.HasOpenChildrenError

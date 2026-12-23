@@ -13,15 +13,15 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/logging/buildreport"
-	"agentrepl/logging/logsite"
+	"zettel/logging/buildreport"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/tempdirs/tempdirstest"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/tempdirs/tempdirstest"
 )
 
 // testService is a service as its command names itself.
-var testService = Service{Program: "agent-repl-test", Op: "test.service", HolderSocket: "test", Build: buildreport.ServiceWatcher, ProbeTimeout: 100 * time.Millisecond}
+var testService = Service{Program: "zettel-workspace-test", Op: "test.service", HolderSocket: "test", Build: buildreport.ServiceWatcher, ProbeTimeout: 100 * time.Millisecond}
 
 // shortDir is a directory whose path fits a unix socket's length limit.
 func shortDir(t *testing.T) string { return tempdirstest.ShortDir(t, "sm") }
@@ -254,7 +254,7 @@ func TestServeStopsOnEachOfItsEnds(t *testing.T) {
 			record: "received a termination signal"},
 		{name: "a loop's failure", arrange: func(chan os.Signal, *fakeServer) []Loop {
 			return []Loop{{Name: "broken", Run: func(context.Context) error { return boom }}}
-		}, want: "agent-repl-test: loop broken: boom", record: "a service loop ended on a failure"},
+		}, want: "zettel-workspace-test: loop broken: boom", record: "a service loop ended on a failure"},
 		{name: "the server's own failure", arrange: func(_ chan os.Signal, srv *fakeServer) []Loop { srv.serveErr = boom; return nil }, want: "boom",
 			record: "serving ended on a failure"},
 	}

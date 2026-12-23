@@ -9,12 +9,12 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ghclient"
-	"agent-repld/internal/watcherhost"
-	"agent-repld/internal/watcherstore"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ghclient"
+	"zettel/daemon/internal/watcherhost"
+	"zettel/daemon/internal/watcherstore"
 )
 
 // runK is the run every test waits on.
@@ -198,7 +198,7 @@ func TestRejectedCredentialsAreToldOnceAndTheRunIsStillToldWhenItFinishes(t *tes
 
 	// Assert
 	told := r.told()
-	if len(told) != 2 || !contains(told[0], "GitHub rejected agent-repl's credentials") || !contains(told[1], "finished: success.") {
+	if len(told) != 2 || !contains(told[0], "GitHub rejected Zettel's credentials") || !contains(told[1], "finished: success.") {
 		t.Fatalf("told = %q, want one notice of the rejected credentials, then the completion", told)
 	}
 	if len(failing) != 1 || failing[0].Failing == nil || failing[0].Failing.Kind != watcherstore.PullRequestFailureUnauthorized {

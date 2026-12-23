@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // ErrGap is the error Hold answers for a change it cannot apply: its base

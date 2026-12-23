@@ -6,7 +6,7 @@ package conversation.v1;
 
 import "conversation/v1/content_blocks.proto";
 
-option go_package = "agentrepl/proto/conversation/v1;conversationv1";
+option go_package = "zettel/proto/conversation/v1;conversationv1";
 
 // Something a person typed — the opening of a turn — or, when nested inside
 // detached agent work, the prompt that work was given by whoever spawned it.

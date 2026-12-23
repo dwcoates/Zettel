@@ -31,7 +31,7 @@ import "conversation/v1/session.proto";
 import "conversation/v1/turn.proto";
 import "shim/v1/endpoint_start_session.proto";
 
-option go_package = "agentrepl/proto/shim/v1;shimv1";
+option go_package = "zettel/proto/shim/v1;shimv1";
 
 // One summary, and what it is for.
 message SummarizeConversationRequest {

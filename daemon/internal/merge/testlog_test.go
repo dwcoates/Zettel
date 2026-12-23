@@ -1,7 +1,6 @@
 package merge
 
 import (
-	"agent-repld/internal/dirpath"
 	"context"
 	"errors"
 	"os"
@@ -9,13 +8,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zettel/daemon/internal/dirpath"
 
-	"agentrepl/logging"
+	"zettel/logging"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/refusalarm"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/refusalarm"
+	"zettel/daemon/internal/wsm"
 )
 
 // servedLog writes one test log of the harness workspace's lease and answers

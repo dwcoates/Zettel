@@ -7,13 +7,13 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/bringup"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/opentabs"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/bringup"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/opentabs"
+	"zettel/daemon/internal/wsm"
 )
 
 // Opens is what OpenTabs and ReportPageDrawn drive (internal/opentabs): the
@@ -42,8 +42,8 @@ type Opens interface {
 // answered `hidden` and nothing is started for it.
 func (s *server) OpenTabs(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.OpenTabsRequest],
-	out *connect.ServerStream[agentreplv1.OpenTabsResponse],
+	req *connect.Request[zettelv1.OpenTabsRequest],
+	out *connect.ServerStream[zettelv1.OpenTabsResponse],
 ) error {
 	const rpc = "OpenTabs"
 	if err := validateOpenTabsRequest(req.Msg); err != nil {
@@ -57,7 +57,7 @@ func (s *server) OpenTabs(
 		return err
 	}
 	s.acceptStream(ctx, rpc)
-	s.deps.Opens.Run(streamCtx, workspaces, func(frame *agentreplv1.OpenTabsResponse) error {
+	s.deps.Opens.Run(streamCtx, workspaces, func(frame *zettelv1.OpenTabsResponse) error {
 		if err := out.Send(frame); err != nil {
 			s.log.Debug(rpc, "the editor's open stream went away", dlog.Context{"cause": err.Error()})
 			return err
@@ -69,7 +69,7 @@ func (s *server) OpenTabs(
 
 // validateOpenTabsRequest is OpenTabsRequest's base function: at least one
 // workspace, each named once, each with its ref and its page arm set.
-func validateOpenTabsRequest(req *agentreplv1.OpenTabsRequest) *connect.Error {
+func validateOpenTabsRequest(req *zettelv1.OpenTabsRequest) *connect.Error {
 	if len(req.GetWorkspaces()) == 0 {
 		return invalid("workspaces", "an open names at least one workspace")
 	}
@@ -93,7 +93,7 @@ func validateOpenTabsRequest(req *agentreplv1.OpenTabsRequest) *connect.Error {
 
 // resolveOpens resolves every workspace of an open: its refusal, or its
 // visibility, name and page.
-func (s *server) resolveOpens(ctx context.Context, rpc string, asked []*agentreplv1.OpenTabsWorkspace) ([]opentabs.Workspace, error) {
+func (s *server) resolveOpens(ctx context.Context, rpc string, asked []*zettelv1.OpenTabsWorkspace) ([]opentabs.Workspace, error) {
 	out := make([]opentabs.Workspace, len(asked))
 	var records []wsm.Workspace
 	at := map[ids.WorkspaceID]int{}
@@ -105,7 +105,7 @@ func (s *server) resolveOpens(ctx context.Context, rpc string, asked []*agentrep
 			return nil, failResolution(s.log, rpc, err)
 		}
 		if r != nil {
-			refused := &agentreplv1.OpenTabsOpenedRefused{}
+			refused := &zettelv1.OpenTabsOpenedRefused{}
 			if !setArm(refused.ProtoReflect(), r.Arm, r.Fields) {
 				s.log.Error(rpc, "a workspace was refused with an arm OpenTabs does not carry", dlog.Context{
 					"workspace": ref.GetId(), "arm": r.Arm, "reason": r.Reason,
@@ -144,8 +144,8 @@ func (s *server) resolveOpens(ctx context.Context, rpc string, asked []*agentrep
 // (endpoint_report_page_drawn.proto). The fact lives with the page's stream.
 func (s *server) ReportPageDrawn(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReportPageDrawnRequest],
-) (*connect.Response[agentreplv1.ReportPageDrawnResponse], error) {
+	req *connect.Request[zettelv1.ReportPageDrawnRequest],
+) (*connect.Response[zettelv1.ReportPageDrawnResponse], error) {
 	const rpc = "ReportPageDrawn"
 	if err := validateWorkspaceRef("workspace", req.Msg.GetWorkspace()); err != nil {
 		return nil, err
@@ -153,7 +153,7 @@ func (s *server) ReportPageDrawn(
 	if req.Msg.GetPage() == "" {
 		return nil, invalid("page", "the page's connection id is required")
 	}
-	resp := &agentreplv1.ReportPageDrawnResponse{}
+	resp := &zettelv1.ReportPageDrawnResponse{}
 	subject, r, err := s.resolveRegistered(ctx, rpc, req.Msg.GetWorkspace())
 	if err != nil {
 		return nil, failResolution(s.log, rpc, err)
@@ -178,7 +178,7 @@ func (s *server) ReportPageDrawn(
 	s.log.Debug(rpc, "a page reported its workspace drawn", dlog.Context{
 		"page": req.Msg.GetPage(), "workspace": string(subject.Record.ID),
 	})
-	resp.Result = &agentreplv1.ReportPageDrawnResponse_Success{Success: &agentreplv1.ReportPageDrawnSuccess{}}
+	resp.Result = &zettelv1.ReportPageDrawnResponse_Success{Success: &zettelv1.ReportPageDrawnSuccess{}}
 	return connect.NewResponse(resp), nil
 }
 
@@ -186,14 +186,14 @@ func (s *server) ReportPageDrawn(
 // the arms that watch one workspace's conversation surfaces. A feed's token
 // is opaque here and the roster, daemon and login watches name no
 // conversation, so they serve none.
-func pageSubscriptionWorkspace(req *agentreplv1.SubscribePageRequest) (ids.WorkspaceID, bool) {
+func pageSubscriptionWorkspace(req *zettelv1.SubscribePageRequest) (ids.WorkspaceID, bool) {
 	var id string
 	switch watch := req.GetRequest().(type) {
-	case *agentreplv1.SubscribePageRequest_WebWorkspace:
+	case *zettelv1.SubscribePageRequest_WebWorkspace:
 		id = watch.WebWorkspace.GetWorkspace().GetId()
-	case *agentreplv1.SubscribePageRequest_Topbar:
+	case *zettelv1.SubscribePageRequest_Topbar:
 		id = watch.Topbar.GetWorkspace().GetId()
-	case *agentreplv1.SubscribePageRequest_Footer:
+	case *zettelv1.SubscribePageRequest_Footer:
 		id = watch.Footer.GetWorkspace().GetId()
 	}
 	return ids.WorkspaceID(id), id != ""

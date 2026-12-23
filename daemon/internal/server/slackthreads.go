@@ -8,17 +8,17 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/features"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/slacklink"
-	"agent-repld/internal/watcherpass"
-	"agent-repld/internal/watchkeys"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/features"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/slacklink"
+	"zettel/daemon/internal/watcherpass"
+	"zettel/daemon/internal/watchkeys"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
 // The agent API's Slack follows: a workspace's subscription to a Slack
@@ -27,7 +27,7 @@ import (
 // the daemon validates the request, resolves the caller's references, and
 // answers the Watcher's answer.
 
-// The read's bounds (agentrepl.v1.ReadSlackThreadRequest.limit).
+// The read's bounds (zettel.v1.ReadSlackThreadRequest.limit).
 const (
 	defaultSlackReadLimit = 25
 	maxSlackReadLimit     = 200
@@ -47,8 +47,8 @@ func (s *server) refuseSlackOff(log dlog.Logger, rpc string, resp proto.Message,
 		return nil, false
 	}
 	if ws != "" {
-		s.deps.Configuration.Report(ws, &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_SlackFeatures{
-			SlackFeatures: &agentreplv1.UnconfiguredSlackFeatures{Refused: what},
+		s.deps.Configuration.Report(ws, &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_SlackFeatures{
+			SlackFeatures: &zettelv1.UnconfiguredSlackFeatures{Refused: what},
 		}})
 	}
 	return s.refuse(log, rpc, resp, refusal{Arm: armSlackOff, Reason: "the Slack features are off: " + features.EnvSlack + " is not on", Info: true}), true
@@ -63,20 +63,20 @@ func validateSlackThreadURL(field, url string) *connect.Error {
 }
 
 // slackModeOf reads a contract mode, false for one with no arm set.
-func slackModeOf(m *agentreplv1.SlackThreadMode) (wsm.SlackThreadMode, bool) {
+func slackModeOf(m *zettelv1.SlackThreadMode) (wsm.SlackThreadMode, bool) {
 	switch m.GetMode().(type) {
-	case *agentreplv1.SlackThreadMode_Listen:
+	case *zettelv1.SlackThreadMode_Listen:
 		return watchkeys.SlackThreadModeListen, true
-	case *agentreplv1.SlackThreadMode_Respond:
+	case *zettelv1.SlackThreadMode_Respond:
 		return watchkeys.SlackThreadModeRespond, true
-	case *agentreplv1.SlackThreadMode_Interact:
+	case *zettelv1.SlackThreadMode_Interact:
 		return watchkeys.SlackThreadModeInteract, true
 	}
 	return "", false
 }
 
 // validateSlackThreadMode is a mode's base function.
-func validateSlackThreadMode(field string, mode *agentreplv1.SlackThreadMode) *connect.Error {
+func validateSlackThreadMode(field string, mode *zettelv1.SlackThreadMode) *connect.Error {
 	if _, ok := slackModeOf(mode); !ok {
 		return invalid(field, "a mode is listen, respond or interact")
 	}
@@ -86,8 +86,8 @@ func validateSlackThreadMode(field string, mode *agentreplv1.SlackThreadMode) *c
 // SubscribeSlackThread subscribes one workspace's agent to a Slack thread.
 func (s *server) SubscribeSlackThread(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SubscribeSlackThreadRequest],
-) (*connect.Response[agentreplv1.SubscribeSlackThreadResponse], error) {
+	req *connect.Request[zettelv1.SubscribeSlackThreadRequest],
+) (*connect.Response[zettelv1.SubscribeSlackThreadResponse], error) {
 	const rpc = "SubscribeSlackThread"
 	if err := validateWorkspaceRef("subscriber", req.Msg.GetSubscriber()); err != nil {
 		return nil, err
@@ -98,7 +98,7 @@ func (s *server) SubscribeSlackThread(
 	if err := validateSlackThreadMode("mode", req.Msg.GetMode()); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.SubscribeSlackThreadResponse{}
+	resp := &zettelv1.SubscribeSlackThreadResponse{}
 	subscriber, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetSubscriber(), subscriberRenames)
 	if done {
 		return answer(resp, refused)
@@ -123,8 +123,8 @@ func (s *server) SubscribeSlackThread(
 // Holding none is an answer, not a refusal.
 func (s *server) UnsubscribeSlackThread(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UnsubscribeSlackThreadRequest],
-) (*connect.Response[agentreplv1.UnsubscribeSlackThreadResponse], error) {
+	req *connect.Request[zettelv1.UnsubscribeSlackThreadRequest],
+) (*connect.Response[zettelv1.UnsubscribeSlackThreadResponse], error) {
 	const rpc = "UnsubscribeSlackThread"
 	if err := validateWorkspaceRef("subscriber", req.Msg.GetSubscriber()); err != nil {
 		return nil, err
@@ -132,7 +132,7 @@ func (s *server) UnsubscribeSlackThread(
 	if err := validateSlackThreadURL("thread_url", req.Msg.GetThreadUrl()); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.UnsubscribeSlackThreadResponse{}
+	resp := &zettelv1.UnsubscribeSlackThreadResponse{}
 	subscriber, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetSubscriber(), subscriberRenames)
 	if done {
 		return answer(resp, refused)
@@ -151,8 +151,8 @@ func (s *server) UnsubscribeSlackThread(
 // thread.
 func (s *server) SetSlackThreadMode(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetSlackThreadModeRequest],
-) (*connect.Response[agentreplv1.SetSlackThreadModeResponse], error) {
+	req *connect.Request[zettelv1.SetSlackThreadModeRequest],
+) (*connect.Response[zettelv1.SetSlackThreadModeResponse], error) {
 	const rpc = "SetSlackThreadMode"
 	if err := validateWorkspaceRef("subscriber", req.Msg.GetSubscriber()); err != nil {
 		return nil, err
@@ -163,7 +163,7 @@ func (s *server) SetSlackThreadMode(
 	if err := validateSlackThreadMode("mode", req.Msg.GetMode()); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.SetSlackThreadModeResponse{}
+	resp := &zettelv1.SetSlackThreadModeResponse{}
 	subscriber, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetSubscriber(), subscriberRenames)
 	if done {
 		return answer(resp, refused)
@@ -183,10 +183,10 @@ func (s *server) SetSlackThreadMode(
 // workspace, follows.
 func (s *server) ListSlackThreadSubscriptions(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ListSlackThreadSubscriptionsRequest],
-) (*connect.Response[agentreplv1.ListSlackThreadSubscriptionsResponse], error) {
+	req *connect.Request[zettelv1.ListSlackThreadSubscriptionsRequest],
+) (*connect.Response[zettelv1.ListSlackThreadSubscriptionsResponse], error) {
 	const rpc = "ListSlackThreadSubscriptions"
-	resp := &agentreplv1.ListSlackThreadSubscriptionsResponse{}
+	resp := &zettelv1.ListSlackThreadSubscriptionsResponse{}
 	pass := &watcherv1.ListSlackThreadSubscriptionsRequest{}
 	if req.Msg.Subscriber != nil {
 		if err := validateWorkspaceRef("subscriber", req.Msg.GetSubscriber()); err != nil {
@@ -211,8 +211,8 @@ func (s *server) ListSlackThreadSubscriptions(
 // ReadSlackThread answers a thread's newest messages, read at once.
 func (s *server) ReadSlackThread(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReadSlackThreadRequest],
-) (*connect.Response[agentreplv1.ReadSlackThreadResponse], error) {
+	req *connect.Request[zettelv1.ReadSlackThreadRequest],
+) (*connect.Response[zettelv1.ReadSlackThreadResponse], error) {
 	const rpc = "ReadSlackThread"
 	if err := validateWorkspaceRef("reader", req.Msg.GetReader()); err != nil {
 		return nil, err
@@ -227,7 +227,7 @@ func (s *server) ReadSlackThread(
 		}
 		limit = req.Msg.GetLimit()
 	}
-	resp := &agentreplv1.ReadSlackThreadResponse{}
+	resp := &zettelv1.ReadSlackThreadResponse{}
 	reader, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetReader(), map[string]string{workspace.ArmUnknownWorkspace: "unknown_reader"})
 	if done {
 		return answer(resp, refused)
@@ -245,8 +245,8 @@ func (s *server) ReadSlackThread(
 // PostToSlackThread posts a reply into a subscribed thread for a workspace.
 func (s *server) PostToSlackThread(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.PostToSlackThreadRequest],
-) (*connect.Response[agentreplv1.PostToSlackThreadResponse], error) {
+	req *connect.Request[zettelv1.PostToSlackThreadRequest],
+) (*connect.Response[zettelv1.PostToSlackThreadResponse], error) {
 	const rpc = "PostToSlackThread"
 	if err := validateWorkspaceRef("poster", req.Msg.GetPoster()); err != nil {
 		return nil, err
@@ -257,7 +257,7 @@ func (s *server) PostToSlackThread(
 	if req.Msg.GetText() == "" {
 		return nil, invalid("text", "a post says something")
 	}
-	resp := &agentreplv1.PostToSlackThreadResponse{}
+	resp := &zettelv1.PostToSlackThreadResponse{}
 	poster, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetPoster(), map[string]string{workspace.ArmUnknownWorkspace: "unknown_poster"})
 	if done {
 		return answer(resp, refused)
@@ -276,10 +276,10 @@ func (s *server) PostToSlackThread(
 // GetSlackStatus answers how the Slack follows stand.
 func (s *server) GetSlackStatus(
 	ctx context.Context,
-	_ *connect.Request[agentreplv1.GetSlackStatusRequest],
-) (*connect.Response[agentreplv1.GetSlackStatusResponse], error) {
+	_ *connect.Request[zettelv1.GetSlackStatusRequest],
+) (*connect.Response[zettelv1.GetSlackStatusResponse], error) {
 	const rpc = "GetSlackStatus"
-	resp := &agentreplv1.GetSlackStatusResponse{}
+	resp := &zettelv1.GetSlackStatusResponse{}
 	if refused, off := s.refuseSlackOff(s.log, rpc, resp, "", ""); off {
 		return answer(resp, refused)
 	}
@@ -297,30 +297,30 @@ var slackEmoji = regexp.MustCompile(`^[a-z0-9_+'-]+$`)
 var slackUserID = regexp.MustCompile(`^[UW][A-Z0-9]+$`)
 
 // validateUpdateSlackReactionSettingsRequest is its request's base function.
-func validateUpdateSlackReactionSettingsRequest(req *agentreplv1.UpdateSlackReactionSettingsRequest) *connect.Error {
+func validateUpdateSlackReactionSettingsRequest(req *zettelv1.UpdateSlackReactionSettingsRequest) *connect.Error {
 	switch change := req.GetChange().(type) {
-	case *agentreplv1.UpdateSlackReactionSettingsRequest_WatchUser:
+	case *zettelv1.UpdateSlackReactionSettingsRequest_WatchUser:
 		if !slackUserID.MatchString(change.WatchUser.GetUserId()) {
 			return invalid("watch_user.user_id", "a Slack member id is U or W, then capitals and digits")
 		}
-	case *agentreplv1.UpdateSlackReactionSettingsRequest_Repository:
+	case *zettelv1.UpdateSlackReactionSettingsRequest_Repository:
 		if change.Repository.GetId() == "" && change.Repository.GetDir() == "" {
 			return invalid("repository", "a repository ref names an id or a directory")
 		}
-	case *agentreplv1.UpdateSlackReactionSettingsRequest_Bind:
+	case *zettelv1.UpdateSlackReactionSettingsRequest_Bind:
 		if !slackEmoji.MatchString(change.Bind.GetEmoji()) {
 			return invalid("bind.emoji", "an emoji name is lowercase letters, digits, -, _ and +, without colons")
 		}
 		switch arm := change.Bind.GetAction().GetThread().(type) {
-		case *agentreplv1.SlackReactionAction_Announced:
-		case *agentreplv1.SlackReactionAction_Subscribed:
+		case *zettelv1.SlackReactionAction_Announced:
+		case *zettelv1.SlackReactionAction_Subscribed:
 			if _, ok := slackModeOf(arm.Subscribed.GetMode()); !ok {
 				return invalid("bind.action", "an action names its thread arm, and a subscribed one its mode")
 			}
 		default:
 			return invalid("bind.action", "an action names its thread arm, and a subscribed one its mode")
 		}
-	case *agentreplv1.UpdateSlackReactionSettingsRequest_Unbind:
+	case *zettelv1.UpdateSlackReactionSettingsRequest_Unbind:
 		if !slackEmoji.MatchString(change.Unbind) {
 			return invalid("unbind", "an emoji name is lowercase letters, digits, -, _ and +, without colons")
 		}
@@ -334,26 +334,26 @@ func validateUpdateSlackReactionSettingsRequest(req *agentreplv1.UpdateSlackReac
 // settings.
 func (s *server) UpdateSlackReactionSettings(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateSlackReactionSettingsRequest],
-) (*connect.Response[agentreplv1.UpdateSlackReactionSettingsResponse], error) {
+	req *connect.Request[zettelv1.UpdateSlackReactionSettingsRequest],
+) (*connect.Response[zettelv1.UpdateSlackReactionSettingsResponse], error) {
 	const rpc = "UpdateSlackReactionSettings"
 	if err := validateUpdateSlackReactionSettingsRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.UpdateSlackReactionSettingsResponse{}
+	resp := &zettelv1.UpdateSlackReactionSettingsResponse{}
 	pass := &watcherv1.UpdateSlackReactionSettingsRequest{}
 	switch change := req.Msg.GetChange().(type) {
-	case *agentreplv1.UpdateSlackReactionSettingsRequest_WatchUser:
+	case *zettelv1.UpdateSlackReactionSettingsRequest_WatchUser:
 		pass.Change = &watcherv1.UpdateSlackReactionSettingsRequest_WatchUser{WatchUser: watcherpass.Translate(change.WatchUser, &watcherv1.SlackReactionWatchUser{})}
-	case *agentreplv1.UpdateSlackReactionSettingsRequest_Repository:
+	case *zettelv1.UpdateSlackReactionSettingsRequest_Repository:
 		repository, cerr, done := s.resolveRepository(ctx, rpc, resp, change.Repository)
 		if done {
 			return answer(resp, cerr)
 		}
 		pass.Change = &watcherv1.UpdateSlackReactionSettingsRequest_Repository{Repository: &watcherv1.Repository{Id: string(repository.ID)}}
-	case *agentreplv1.UpdateSlackReactionSettingsRequest_Bind:
+	case *zettelv1.UpdateSlackReactionSettingsRequest_Bind:
 		pass.Change = &watcherv1.UpdateSlackReactionSettingsRequest_Bind{Bind: watcherpass.Translate(change.Bind, &watcherv1.SlackReactionBinding{})}
-	case *agentreplv1.UpdateSlackReactionSettingsRequest_Unbind:
+	case *zettelv1.UpdateSlackReactionSettingsRequest_Unbind:
 		pass.Change = &watcherv1.UpdateSlackReactionSettingsRequest_Unbind{Unbind: change.Unbind}
 	}
 	if refused, off := s.refuseSlackOff(s.log, rpc, resp, "", ""); off {

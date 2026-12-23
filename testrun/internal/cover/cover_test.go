@@ -60,7 +60,7 @@ func TestReportMergesEveryPackageDirectory(t *testing.T) {
 	if merge.dir != "/m" || !reflect.DeepEqual(merge.args, wantArgs) {
 		t.Fatalf("merge call = %+v, want %v in /m", merge, wantArgs)
 	}
-	if !strings.HasSuffix(out.String(), "[agent-repl-coverage] lock: total:\t(statements)\t80.0%\n") {
+	if !strings.HasSuffix(out.String(), "[zettel-coverage] lock: total:\t(statements)\t80.0%\n") {
 		t.Fatalf("report output = %q", out.String())
 	}
 }

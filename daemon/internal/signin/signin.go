@@ -1,9 +1,9 @@
 // Package signin carries a completed sign-in to every workspace it answers.
 //
-// A login made through agent-repl logs an ACCOUNT ROOT in, never one
+// A login made through Zettel logs an ACCOUNT ROOT in, never one
 // workspace (internal/login), so every workspace whose session spends from
 // that root had the same rejected credential and is answered by the one
-// sign-in. internal/agentreplsession's LoginWatch decides that a flow made a
+// sign-in. internal/zettelsession's LoginWatch decides that a flow made a
 // login (nothing parses the login TUI); this package routes that edge to each
 // such workspace's feed, footer and roster, which each lift the account
 // failure the sign-in answers.
@@ -13,9 +13,9 @@ import (
 	"context"
 	"errors"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // Feed is the feed's half: it retires the answered failure rows. Its error
@@ -91,7 +91,7 @@ func New(deps Deps) (*Fanout, error) {
 
 const opSignedIn = "daemon.signin.signed_in"
 
-// SignedIn takes a login made through agent-repl into CONFIGDIR and tells
+// SignedIn takes a login made through Zettel into CONFIGDIR and tells
 // every workspace on that root. A workspace list that cannot be read is
 // logged at ERROR and answers no workspace: the failures stay drawn, which is
 // the honest account of a sign-in nothing could route.

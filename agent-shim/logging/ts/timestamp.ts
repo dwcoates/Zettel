@@ -1,11 +1,11 @@
 /**
- * The parts of the agent-repl logging contract that every TypeScript runtime
+ * The parts of the Zettel logging contract that every TypeScript runtime
  * must answer identically.
  *
  * The shim and the webapp are separate packages with separate sinks, but their
  * records are read together, so the representation lives here rather than in
  * each package. `agent-shim/logging/go` holds the same answer for Go and
- * `agent-repl--log-timestamp-format` in `core.el` holds it for elisp;
+ * `zettel-workspace--log-timestamp-format` in `core.el` holds it for elisp;
  * `proto/vocab/log-timestamp.json` is the seam the three are asserted against.
  */
 

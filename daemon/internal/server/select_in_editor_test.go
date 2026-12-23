@@ -7,23 +7,23 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/workspace"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/workspace"
 )
 
 // holdHostStream opens the workspace's host stream and waits for its opening
 // `host` push, which the server sends only after it has subscribed the stream's
 // events: from then on an event emitted for the workspace reaches it.
-func holdHostStream(t *testing.T, h *harness) *connect.ServerStreamForClient[agentreplv1.WatchHostWorkspaceResponse] {
+func holdHostStream(t *testing.T, h *harness) *connect.ServerStreamForClient[zettelv1.WatchHostWorkspaceResponse] {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	stream := dialHostStream(t, h, ctx)
-	receivePush(t, stream, "the opening host push", func(r *agentreplv1.WatchHostWorkspaceResponse) *agentreplv1.HostWorkspace {
+	receivePush(t, stream, "the opening host push", func(r *zettelv1.WatchHostWorkspaceResponse) *zettelv1.HostWorkspace {
 		return r.GetHost()
 	})
 	return stream
@@ -36,10 +36,10 @@ func holdEditor(h *harness) *daemonWatcher {
 
 // selectInEditor calls SelectInEditor for the harness's workspace, failing the
 // test on a transport error.
-func selectInEditor(t *testing.T, h *harness) *agentreplv1.SelectInEditorResponse {
+func selectInEditor(t *testing.T, h *harness) *zettelv1.SelectInEditorResponse {
 	t.Helper()
 	resp, err := h.Client.SelectInEditor(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectInEditorRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.SelectInEditorRequest{Workspace: ref()}))
 	if err != nil {
 		t.Fatalf("SelectInEditor: %v", err)
 	}
@@ -170,7 +170,7 @@ func TestSelectInEditorOfAnUnknownWorkspaceIsRefusedByArm(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.SelectInEditor(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectInEditorRequest{
+		connect.NewRequest(&zettelv1.SelectInEditorRequest{
 			Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"},
 		}))
 
@@ -192,7 +192,7 @@ func TestSelectInEditorWithNoRefIsInvalidArgument(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.SelectInEditor(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectInEditorRequest{}))
+		connect.NewRequest(&zettelv1.SelectInEditorRequest{}))
 
 	// Assert.
 	if got := connectCode(t, err); got != connect.CodeInvalidArgument {
@@ -214,7 +214,7 @@ func TestTheDaemonsSelectIsOneSelectForBothRpcs(t *testing.T) {
 			name: "SelectWorkspace",
 			call: func(h *harness) (uint64, error) {
 				resp, err := h.Client.SelectWorkspace(context.Background(),
-					connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: ref()}))
+					connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ref()}))
 				if err != nil {
 					return 0, err
 				}
@@ -225,7 +225,7 @@ func TestTheDaemonsSelectIsOneSelectForBothRpcs(t *testing.T) {
 			name: "SelectInEditor with no editor",
 			call: func(h *harness) (uint64, error) {
 				resp, err := h.Client.SelectInEditor(context.Background(),
-					connect.NewRequest(&agentreplv1.SelectInEditorRequest{Workspace: ref()}))
+					connect.NewRequest(&zettelv1.SelectInEditorRequest{Workspace: ref()}))
 				if err != nil {
 					return 0, err
 				}
@@ -258,9 +258,9 @@ func TestTheDaemonsSelectIsOneSelectForBothRpcs(t *testing.T) {
 
 // selectInEditorRevealing calls SelectInEditor for the harness's workspace,
 // naming ROW to reveal ("" names none).
-func selectInEditorRevealing(t *testing.T, h *harness, row string) *agentreplv1.SelectInEditorResponse {
+func selectInEditorRevealing(t *testing.T, h *harness, row string) *zettelv1.SelectInEditorResponse {
 	t.Helper()
-	req := &agentreplv1.SelectInEditorRequest{Workspace: ref()}
+	req := &zettelv1.SelectInEditorRequest{Workspace: ref()}
 	if row != "" {
 		req.Reveal = &frontendv1.FeedId{Value: row}
 	}
@@ -290,7 +290,7 @@ func TestSelectInEditorNamingARowRevealsItOnThePage(t *testing.T) {
 			if tt.editor {
 				holdEditor(h)
 			}
-			var stream *connect.ServerStreamForClient[agentreplv1.WatchWebWorkspaceResponse]
+			var stream *connect.ServerStreamForClient[zettelv1.WatchWebWorkspaceResponse]
 			if tt.attachedFirst {
 				stream = openWeb(t, h)
 			}
@@ -356,7 +356,7 @@ func TestSelectInEditorFollowedFromAFeedRecordsTheSourceAndRelaysTheSwitch(t *te
 
 	// Act.
 	_, err := h.Client.SelectInEditor(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectInEditorRequest{Workspace: ref(), FollowedFrom: ref()}))
+		connect.NewRequest(&zettelv1.SelectInEditorRequest{Workspace: ref(), FollowedFrom: ref()}))
 	relayed := <-w.elisp
 	relayed.sent()
 
@@ -377,7 +377,7 @@ func TestSelectInEditorFollowedFromAnUnknownWorkspaceIsRefusedByArm(t *testing.T
 
 	// Act.
 	resp, err := h.Client.SelectInEditor(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectInEditorRequest{
+		connect.NewRequest(&zettelv1.SelectInEditorRequest{
 			Workspace:    ref(),
 			FollowedFrom: &workspacev1.WorkspaceRef{Id: "ws-nope"},
 		}))
@@ -400,7 +400,7 @@ func TestSelectInEditorFollowedFromABlankRefIsInvalidArgument(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.SelectInEditor(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectInEditorRequest{Workspace: ref(), FollowedFrom: &workspacev1.WorkspaceRef{}}))
+		connect.NewRequest(&zettelv1.SelectInEditorRequest{Workspace: ref(), FollowedFrom: &workspacev1.WorkspaceRef{}}))
 
 	// Assert.
 	if got := connectCode(t, err); got != connect.CodeInvalidArgument {
@@ -410,11 +410,11 @@ func TestSelectInEditorFollowedFromABlankRefIsInvalidArgument(t *testing.T) {
 
 // selectInEditorNarrowing calls SelectInEditor for the harness's workspace
 // as a shift-click (NARROW) or a plain click.
-func selectInEditorNarrowing(t *testing.T, h *harness, narrow bool) *agentreplv1.SelectInEditorResponse {
+func selectInEditorNarrowing(t *testing.T, h *harness, narrow bool) *zettelv1.SelectInEditorResponse {
 	t.Helper()
-	req := &agentreplv1.SelectInEditorRequest{Workspace: ref()}
+	req := &zettelv1.SelectInEditorRequest{Workspace: ref()}
 	if narrow {
-		req.NarrowKeys = &agentreplv1.NarrowKeysToSelection{}
+		req.NarrowKeys = &zettelv1.NarrowKeysToSelection{}
 	}
 	resp, err := h.Client.SelectInEditor(context.Background(), connect.NewRequest(req))
 	if err != nil {
@@ -471,11 +471,11 @@ func TestSelectInEditorWithNoEditorNarrowsAsTheClickAsked(t *testing.T) {
 func TestSelectSwitchCarriesTheNarrowingAsked(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.SelectWorkspaceRequest
+		req  *zettelv1.SelectWorkspaceRequest
 		want bool
 	}{
-		{"asked", &agentreplv1.SelectWorkspaceRequest{NarrowKeys: &agentreplv1.NarrowKeysToSelection{}}, true},
-		{"not asked", &agentreplv1.SelectWorkspaceRequest{}, false},
+		{"asked", &zettelv1.SelectWorkspaceRequest{NarrowKeys: &zettelv1.NarrowKeysToSelection{}}, true},
+		{"not asked", &zettelv1.SelectWorkspaceRequest{}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -494,20 +494,20 @@ func TestSelectSwitchCarriesTheRollback(t *testing.T) {
 	unshown := &workspacev1.WorkspaceRef{Id: "w2", Dir: "/w2"}
 	tests := []struct {
 		name string
-		req  *agentreplv1.SelectWorkspaceRequest
+		req  *zettelv1.SelectWorkspaceRequest
 		want *workspace.Rollback
 	}{
-		{"no rollback", &agentreplv1.SelectWorkspaceRequest{}, nil},
-		{"no perspective", &agentreplv1.SelectWorkspaceRequest{Rollback: &agentreplv1.SelectionRollback{
+		{"no rollback", &zettelv1.SelectWorkspaceRequest{}, nil},
+		{"no perspective", &zettelv1.SelectWorkspaceRequest{Rollback: &zettelv1.SelectionRollback{
 			Unshown: unshown,
-			Cause:   &agentreplv1.SelectionRollbackCause{Cause: &agentreplv1.SelectionRollbackCause_NoPerspective{NoPerspective: &agentreplv1.SelectionRollbackNoPerspective{}}},
+			Cause:   &zettelv1.SelectionRollbackCause{Cause: &zettelv1.SelectionRollbackCause_NoPerspective{NoPerspective: &zettelv1.SelectionRollbackNoPerspective{}}},
 		}}, &workspace.Rollback{Unshown: "w2", Cause: "no_perspective"}},
-		{"switch failed", &agentreplv1.SelectWorkspaceRequest{Rollback: &agentreplv1.SelectionRollback{
+		{"switch failed", &zettelv1.SelectWorkspaceRequest{Rollback: &zettelv1.SelectionRollback{
 			Unshown: unshown,
-			Cause:   &agentreplv1.SelectionRollbackCause{Cause: &agentreplv1.SelectionRollbackCause_SwitchFailed{SwitchFailed: &agentreplv1.SelectionRollbackSwitchFailed{Error: "boom"}}},
+			Cause:   &zettelv1.SelectionRollbackCause{Cause: &zettelv1.SelectionRollbackCause_SwitchFailed{SwitchFailed: &zettelv1.SelectionRollbackSwitchFailed{Error: "boom"}}},
 		}}, &workspace.Rollback{Unshown: "w2", Cause: "switch_failed: boom"}},
-		{"a cause this revision does not name", &agentreplv1.SelectWorkspaceRequest{Rollback: &agentreplv1.SelectionRollback{
-			Unshown: unshown, Cause: &agentreplv1.SelectionRollbackCause{},
+		{"a cause this revision does not name", &zettelv1.SelectWorkspaceRequest{Rollback: &zettelv1.SelectionRollback{
+			Unshown: unshown, Cause: &zettelv1.SelectionRollbackCause{},
 		}}, &workspace.Rollback{Unshown: "w2", Cause: "unnamed"}},
 	}
 	for _, tt := range tests {

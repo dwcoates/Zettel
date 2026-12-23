@@ -18,10 +18,10 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/logging/recordlog"
-	testservicev1 "agentrepl/proto/testservice/v1"
-	"agentrepl/proto/testservice/v1/testservicev1connect"
-	"agentrepl/testservice/internal/runs"
+	"zettel/logging/recordlog"
+	testservicev1 "zettel/proto/testservice/v1"
+	"zettel/proto/testservice/v1/testservicev1connect"
+	"zettel/testservice/internal/runs"
 
 	"connectrpc.com/connect"
 	"golang.org/x/net/http2"
@@ -30,7 +30,7 @@ import (
 
 // EnvSocket overrides the default socket path, so a test harness can point the
 // daemon and the service at a private socket without editing a command line.
-const EnvSocket = "AGENT_REPL_TESTS_SOCKET"
+const EnvSocket = "ZETTEL_TESTS_SOCKET"
 
 // Server is the Connect handler set plus the HTTP server that serves it.
 type Server struct {

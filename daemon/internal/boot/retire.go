@@ -7,9 +7,9 @@ import (
 	"io/fs"
 	"os"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // retireGoneRepositories retires every registered repository whose directory

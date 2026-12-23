@@ -8,8 +8,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
-	"agentrepl/proto/watcher/v1/watcherv1connect"
+	watcherv1 "zettel/proto/watcher/v1"
+	"zettel/proto/watcher/v1/watcherv1connect"
 )
 
 // watchHotspot opens the rig's host service's hotspot watch over a local

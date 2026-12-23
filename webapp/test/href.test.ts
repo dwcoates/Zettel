@@ -69,7 +69,7 @@ describe("codeSpanFileHref", () => {
     { name: "another user's home", code: "~user/a.el", want: null },
     { name: "a path followed by more words", code: "~/a.el foo", want: null },
     { name: "a bare tilde-slash", code: "~/", want: null },
-    { name: "an identifier", code: "agent-repl-send", want: null },
+    { name: "an identifier", code: "zettel-workspace-send", want: null },
   ])("answers $want for $name", ({ code, want }) => {
     // Act + Assert
     expect(codeSpanFileHref(code)).toBe(want);

@@ -3,14 +3,14 @@ import { type Control } from "../../src/control.js";
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import { oneofArms } from "../arms.js";
 import {
   RequestCommandSupportErrorSchema,
   RequestCommandSupportResponseSchema,
   type RequestCommandSupportRequest,
   type RequestCommandSupportResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_request_command_support_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_request_command_support_pb";
 import {
   FeedCommandRefusedSchema,
   FeedRowSchema,
@@ -20,7 +20,7 @@ import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace
 import { createTicker } from "../../src/clock.js";
 import type { FailureSink } from "../../src/failure/sink.js";
 import type { RowContext } from "../../src/feed/cards/context.js";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { testAppContext } from "../rpc/app-context.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import {
@@ -56,7 +56,7 @@ function rowContext(
   throws?: Error,
 ): { rc: RowContext; seen: RequestCommandSupportRequest[] } {
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       requestCommandSupport: (request) => {
         seen.push(request);
         if (throws !== undefined) throw throws;
@@ -65,7 +65,7 @@ function rowContext(
     });
   });
   const ctx = testAppContext({
-    client: createAgentReplClient(transport),
+    client: createZettelClient(transport),
     workspace: WORKSPACE,
     ticker: createTicker(60_000),
     failures: SINK,
@@ -247,10 +247,10 @@ describe("an answer this build cannot read", () => {
   } {
     const failures = recordingFailures();
     const transport = createRouterTransport(({ service }) => {
-      service(AgentRepl, { requestCommandSupport: () => answer() });
+      service(Zettel, { requestCommandSupport: () => answer() });
     });
     const ctx = testAppContext({
-      client: createAgentReplClient(transport),
+      client: createZettelClient(transport),
       workspace: WORKSPACE,
       ticker: createTicker(60_000),
       failures,

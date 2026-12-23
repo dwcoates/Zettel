@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/logging/logsite"
+	sharedlogging "zettel/logging"
+	"zettel/logging/logsite"
 )
 
 func TestMain(m *testing.M) {
-	if err := os.Setenv("AGENT_REPL_FORBID_VENDOR_CALLS", "1"); err != nil {
+	if err := os.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1"); err != nil {
 		panic(err)
 	}
 	os.Exit(m.Run())
@@ -636,7 +636,7 @@ func TestRetiredAddressingKeysAbsent(t *testing.T) {
 	l.With(Context{Operation: "cycle", AgentID: "agent-1"}).Log("no session ordinals here", nil)
 
 	// Assert.
-	for _, retired := range []string{"claude_session_id", "seq", "from_seq", "replay_from_seq", "agent_repl_session_id"} {
+	for _, retired := range []string{"claude_session_id", "seq", "from_seq", "replay_from_seq", "zettel_session_id"} {
 		if strings.Contains(file.String(), retired) {
 			t.Errorf("record still carries the retired key %q: %s", retired, file.String())
 		}
@@ -1356,7 +1356,7 @@ func TestLevelWindowRaisesEveryBoundCopy(t *testing.T) {
 func forwardedNote() logsite.Message { return logsite.Msg("a forwarded note about {subject}") }
 
 func TestEveryRecordNamesItsSiteAndTemplate(t *testing.T) {
-	const testFunction = "agentrepl/shim-claude-sidecar/internal/logging.TestEveryRecordNamesItsSiteAndTemplate"
+	const testFunction = "zettel/shim-claude-sidecar/internal/logging.TestEveryRecordNamesItsSiteAndTemplate"
 	tests := []struct {
 		name         string
 		log          func(b *Bound)
@@ -1387,12 +1387,12 @@ func TestEveryRecordNamesItsSiteAndTemplate(t *testing.T) {
 		{
 			name:         "a forwarded message is keyed by the function that made it",
 			log:          func(b *Bound) { b.LogMessage(forwardedNote(), Values{"subject": "x"}) },
-			wantFunction: "agentrepl/shim-claude-sidecar/internal/logging.forwardedNote", wantTemplate: "a forwarded note about {subject}", wantMessage: "a forwarded note about x",
+			wantFunction: "zettel/shim-claude-sidecar/internal/logging.forwardedNote", wantTemplate: "a forwarded note about {subject}", wantMessage: "a forwarded note about x",
 		},
 		{
 			name:         "a forwarded verbose message is keyed by the function that made it",
 			log:          func(b *Bound) { b.LogVerboseMessage(forwardedNote(), Values{"subject": "y"}) },
-			wantFunction: "agentrepl/shim-claude-sidecar/internal/logging.forwardedNote", wantTemplate: "a forwarded note about {subject}", wantMessage: "a forwarded note about y",
+			wantFunction: "zettel/shim-claude-sidecar/internal/logging.forwardedNote", wantTemplate: "a forwarded note about {subject}", wantMessage: "a forwarded note about y",
 		},
 	}
 	for _, tt := range tests {
@@ -1437,7 +1437,7 @@ func TestSiteAndTemplateFollowTheMessage(t *testing.T) {
 	l.With(Context{Operation: "test"}).Log("said", nil)
 
 	// Assert
-	want := fmt.Sprintf(`"message":"said","site":%q,"template":"said"`, logsite.Key(Runtime, "agentrepl/shim-claude-sidecar/internal/logging.TestSiteAndTemplateFollowTheMessage", "said"))
+	want := fmt.Sprintf(`"message":"said","site":%q,"template":"said"`, logsite.Key(Runtime, "zettel/shim-claude-sidecar/internal/logging.TestSiteAndTemplateFollowTheMessage", "said"))
 	if !strings.Contains(file.String(), want) {
 		t.Fatalf("record = %s, want %s", file.String(), want)
 	}
@@ -1490,7 +1490,7 @@ func TestAForwardedRecordCarriesItsSiteAndTemplate(t *testing.T) {
 		t.Fatalf("forwarded records = %d, want 1", len(records))
 	}
 	const template = "watching {count} files"
-	want := logsite.Key(Runtime, "agentrepl/shim-claude-sidecar/internal/logging.TestAForwardedRecordCarriesItsSiteAndTemplate", template)
+	want := logsite.Key(Runtime, "zettel/shim-claude-sidecar/internal/logging.TestAForwardedRecordCarriesItsSiteAndTemplate", template)
 	if got := records[0]; got.Site != want || got.Template != template || got.Message != "watching 2 files" {
 		t.Fatalf("forwarded record = %+v, want site %q, template %q", got, want, template)
 	}
@@ -1510,7 +1510,7 @@ func TestAnUndeliveredRecordKeepsItsSiteAndTemplate(t *testing.T) {
 
 	// Assert
 	const template = "polling {count} files"
-	want := logsite.Key(Runtime, "agentrepl/shim-claude-sidecar/internal/logging.TestAnUndeliveredRecordKeepsItsSiteAndTemplate", template)
+	want := logsite.Key(Runtime, "zettel/shim-claude-sidecar/internal/logging.TestAnUndeliveredRecordKeepsItsSiteAndTemplate", template)
 	for _, line := range strings.Split(strings.TrimSpace(global.String()), "\n") {
 		if got := decode(t, line); got.Operation == "poll" {
 			if got.Site != want || got.Template != template {
@@ -1536,7 +1536,7 @@ func TestTheForwardFailureRecordNamesItsSite(t *testing.T) {
 
 	// Assert
 	const template = "a file-scoped diagnostic could not be forwarded to the daemon; it was retried and then written to the global sink"
-	want := logsite.Key(Runtime, "agentrepl/shim-claude-sidecar/internal/logging.(*Logger).reportForwardFailure", template)
+	want := logsite.Key(Runtime, "zettel/shim-claude-sidecar/internal/logging.(*Logger).reportForwardFailure", template)
 	for _, line := range strings.Split(strings.TrimSpace(global.String()), "\n") {
 		if got := decode(t, line); got.Operation == "sidecar.logging.forward-failure" {
 			if got.Site != want || got.Template != template {
@@ -1561,7 +1561,7 @@ func TestTheSinkFailureRecordNamesItsSite(t *testing.T) {
 
 	// Assert
 	const template = "persistent log sink write failed"
-	want := logsite.Key(Runtime, "agentrepl/shim-claude-sidecar/internal/logging.(*Logger).reportSinkFailure", template)
+	want := logsite.Key(Runtime, "zettel/shim-claude-sidecar/internal/logging.(*Logger).reportSinkFailure", template)
 	if got := decode(t, strings.TrimSpace(stderr.String())); got.Site != want || got.Template != template {
 		t.Fatalf("emergency record = %+v, want site %q, template %q", got, want, template)
 	}
@@ -1580,7 +1580,7 @@ func TestTheLevelWindowsRecordsAreKeyedWhereTheirNotesAreWritten(t *testing.T) {
 
 	// Assert
 	template := "log level {requested_level} ignored without {until_environment}; starting at info"
-	want := logsite.Key(Runtime, "agentrepl/logging.Selection.Note", template)
+	want := logsite.Key(Runtime, "zettel/logging.Selection.Note", template)
 	if got := decode(t, strings.TrimSpace(file.String())); got.Site != want || got.Template != template {
 		t.Fatalf("record = %+v, want site %q, template %q", got, want, template)
 	}

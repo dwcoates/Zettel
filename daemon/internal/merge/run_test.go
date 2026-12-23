@@ -10,18 +10,18 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/gitclient"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/wsm"
 )
 
 // TestHookTabsCannotPark covers the tab family's legality: the hook tabs have
@@ -88,7 +88,7 @@ func TestTheAdmissionPauseRunsAfterTheDisplacedCapture(t *testing.T) {
 	h.emacsRepo()
 	h.displaceTurn("carry on with the refactor")
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gatePasses("daemon")
 	o, err := newOrchestrator(h.deps())
 	if err != nil {
@@ -116,7 +116,7 @@ func TestNoAdmissionPauseIsCalledWhenTheSeamIsUnwired(t *testing.T) {
 	h.emacsRepo()
 	h.displaceTurn("carry on with the refactor")
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -276,7 +276,7 @@ func TestAnAdmittedMergeWaitsForTheWorkspaceToFallFree(t *testing.T) {
 			h.emacsRepo()
 			h.displaceTurn("carry on with the refactor")
 			h.landsCleanly("abc123def4567")
-			h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+			h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 			h.gatePasses("daemon")
 			h.freeness.busy = tt.busy
 			h.freeness.awaitErr = tt.awaitErr
@@ -705,7 +705,7 @@ func TestEveryPublishedTabCarriesItsRoundsLedgerStart(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gateFails("daemon")
 	h.gatePasses("daemon")
 	enqueue(t, h)
@@ -805,7 +805,7 @@ func TestTakeSessionFailsOnAnUnusableDeployConfig(t *testing.T) {
 	h := newHarness(t)
 	r := ledgeredRun(t, h)
 	h.mu.Lock()
-	h.configErr = &lifecycleconfig.InvalidError{Path: "/repo/.agent-repl/lifecycle.yaml", Detail: "pre_deploy is required"}
+	h.configErr = &lifecycleconfig.InvalidError{Path: "/repo/.zettel/lifecycle.yaml", Detail: "pre_deploy is required"}
 	h.mu.Unlock()
 
 	// Act.
@@ -989,7 +989,7 @@ func TestRecordFailedUnderLevelsOnlyItsOwnContextsEndingAsACut(t *testing.T) {
 			if !ok || rec.Message != tt.wantMessage || rec.Context["error"] != tt.err.Error() || rec.Context["workspace"] != "ws-1" {
 				t.Fatalf("record %+v (found %v), want %s %q carrying the cause and the fields", rec, ok, tt.wantLevel, tt.wantMessage)
 			}
-			wantSite := logsite.Key(dlog.RuntimeDaemon, "agent-repld/internal/merge.TestRecordFailedUnderLevelsOnlyItsOwnContextsEndingAsACut", tt.wantMessage)
+			wantSite := logsite.Key(dlog.RuntimeDaemon, "zettel/daemon/internal/merge.TestRecordFailedUnderLevelsOnlyItsOwnContextsEndingAsACut", tt.wantMessage)
 			if rec.Site != wantSite {
 				t.Fatalf("site = %s, want %s: the record names the function that wrote its message", rec.Site, wantSite)
 			}

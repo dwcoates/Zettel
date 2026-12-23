@@ -6,8 +6,8 @@
 package integration
 
 import (
-	"agentrepl/shim-store/internal/db"
 	"testing"
+	"zettel/shim-store/internal/db"
 )
 
 // TestUpsertMidWalkDoesNotTeleportAcrossAContinuation.

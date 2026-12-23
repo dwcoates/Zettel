@@ -4,14 +4,14 @@ import (
 	"context"
 	"fmt"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	shimv1 "agentrepl/proto/shim/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	shimv1 "zettel/proto/shim/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/shimlife"
+	"zettel/daemon/internal/wsm"
 )
 
 // The operations this file's records carry.
@@ -34,7 +34,7 @@ const (
 // shim distinguishes "nothing has ever run here" from "the directory exists
 // and holds nothing"; to a person choosing a conversation the two are the same
 // answer, and ListWorkspaceTranscriptsError carries no arm for the first.
-func (v *verbs) ListTranscripts(ctx context.Context, ws ids.WorkspaceID) ([]*agentreplv1.WorkspaceTranscript, error) {
+func (v *verbs) ListTranscripts(ctx context.Context, ws ids.WorkspaceID) ([]*zettelv1.WorkspaceTranscript, error) {
 	_, log, err := v.owned(ctx, "ListWorkspaceTranscripts", ws)
 	if err != nil {
 		return nil, err
@@ -52,7 +52,7 @@ func (v *verbs) listTranscripts(
 	log dlog.Logger,
 	rpc string,
 	ws ids.WorkspaceID,
-) ([]*agentreplv1.WorkspaceTranscript, error) {
+) ([]*zettelv1.WorkspaceTranscript, error) {
 	shim, live := v.deps.Shim(ws)
 	if !live {
 		return nil, refuse(log, rpc, ArmNoSession,
@@ -99,7 +99,7 @@ func (v *verbs) listTranscripts(
 	}
 
 	read := response.GetSuccess().GetTranscripts()
-	out := make([]*agentreplv1.WorkspaceTranscript, 0, len(read))
+	out := make([]*zettelv1.WorkspaceTranscript, 0, len(read))
 	for _, transcript := range read {
 		out = append(out, workspaceTranscript(transcript, current, holders))
 	}
@@ -116,9 +116,9 @@ func workspaceTranscript(
 	transcript *shimv1.Transcript,
 	current string,
 	holders map[string]*workspacev1.WorkspaceRef,
-) *agentreplv1.WorkspaceTranscript {
+) *zettelv1.WorkspaceTranscript {
 	id := transcript.GetVendorSessionId()
-	out := &agentreplv1.WorkspaceTranscript{
+	out := &zettelv1.WorkspaceTranscript{
 		VendorSessionId: id,
 		// EVERY OPTIONAL FIELD IS RELAYED AS THE SHIM SET IT, presence and
 		// all: an absence re-spelled as a zero is how a chooser comes to rank
@@ -130,10 +130,10 @@ func workspaceTranscript(
 		Prompts:         transcript.GetPrompts(),
 	}
 	if cleared := transcript.GetCleared(); cleared != nil {
-		out.Cleared = &agentreplv1.WorkspaceTranscriptCleared{AtMs: cleared.GetAtMs()}
+		out.Cleared = &zettelv1.WorkspaceTranscriptCleared{AtMs: cleared.GetAtMs()}
 	}
 	if active := transcript.GetActive(); active != nil {
-		out.Active = &agentreplv1.WorkspaceTranscriptActive{AtMs: active.GetAtMs()}
+		out.Active = &zettelv1.WorkspaceTranscriptActive{AtMs: active.GetAtMs()}
 	}
 	// THE DAEMON'S RECORD DECIDES WHAT THE WORKSPACE RUNS, because the record
 	// is the binding: it is what survives a restart and what the next resume
@@ -141,9 +141,9 @@ func workspaceTranscript(
 	// no conversation yet — an adopted transcript is exactly that case — so
 	// neither a freshly adopted conversation nor a recorded one goes unmarked.
 	if (current != "" && id == current) || (current == "" && transcript.GetBound() != nil) {
-		out.Current = &agentreplv1.WorkspaceTranscriptCurrent{}
+		out.Current = &zettelv1.WorkspaceTranscriptCurrent{}
 	} else if holder, held := holders[id]; held {
-		out.Held = &agentreplv1.WorkspaceTranscriptHeld{Workspace: holder}
+		out.Held = &zettelv1.WorkspaceTranscriptHeld{Workspace: holder}
 	}
 	return out
 }
@@ -344,10 +344,10 @@ func (v *verbs) swapConversation(
 func (v *verbs) validateBind(
 	log dlog.Logger,
 	rpc string,
-	transcripts []*agentreplv1.WorkspaceTranscript,
+	transcripts []*zettelv1.WorkspaceTranscript,
 	vendorSessionID string,
 ) error {
-	var chosen *agentreplv1.WorkspaceTranscript
+	var chosen *zettelv1.WorkspaceTranscript
 	for _, transcript := range transcripts {
 		if transcript.GetVendorSessionId() == vendorSessionID {
 			chosen = transcript

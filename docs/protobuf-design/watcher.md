@@ -2,13 +2,13 @@
 
 The daemon refactor plan (`docs/investigations/2026-11-26-daemon-refactor-plan.md`,
 section 5.2, owner-approved) moves every watcher of an outside system out of the
-daemon into one auxiliary service, `agent-repl-watcher`: the Slack-thread
+daemon into one auxiliary service, `zettel-watcher`: the Slack-thread
 follows and the Slack emoji initiator (`internal/slackwatch`), and the GitHub
 pull-request, merge-queue and workflow-run follows (`internal/prwatch`). The
 service posts on GitHub and Slack itself, keeps its subscription tables in its
 own SQLite file, and reaches workspaces only through a host service the daemon
 serves to it. The owner directed that the protobufs be designed autonomously
-(2026-11-27), under `/agent-repl-extract-service` and the three contracts it
+(2026-11-27), under `/zettel-extract-service` and the three contracts it
 names (`AGENTS.md`, `proto/AGENTS.md`, `services/AGENTS.md`).
 
 ## Context (step 1, autonomous assumptions)
@@ -16,13 +16,13 @@ names (`AGENTS.md`, `proto/AGENTS.md`, `services/AGENTS.md`).
 - OBJECTIVE: a change to the daemon, a frontend or a core proto never rebuilds,
   retests or redeploys the watchers, and a fault in them never takes the
   daemon down.
-- WHAT IS BUILT: the command `daemon/cmd/agent-repl-watcher`, its packages,
+- WHAT IS BUILT: the command `daemon/cmd/zettel-watcher`, its packages,
   the package `watcher.v1` holding both directions, the daemon's passthrough
   and host service, and the service's wiring (copied from persistent wifi).
 - FRONTEND: none. No frontend message changes; the public API stays
-  `agentrepl.v1`, served by the daemon, which passes each call through.
+  `zettel.v1`, served by the daemon, which passes each call through.
 - SYSTEMS: the daemon (`internal/server`, `internal/workspace`, `internal/wsm`,
-  `cmd/agent-repld`), the new service, the build and deploy scripts, the
+  `cmd/zettel`), the new service, the build and deploy scripts, the
   installer manifests, the readiness report, the integration harness.
 - NON-ADDITIVE CHANGES: `wsm` stops writing and reading the watcher tables
   through its own handle (it reads them only through the read-only attach);
@@ -31,7 +31,7 @@ names (`AGENTS.md`, `proto/AGENTS.md`, `services/AGENTS.md`).
 
 ## Inventory (procedure step 1)
 
-Measured 2026-11-27 with `go list` over `modules/app/agent-repl/daemon`.
+Measured 2026-11-27 with `go list` over `modules/app/zettel/daemon`.
 
 - MOVES: `internal/prwatch` (about 6.9k lines with tests) and
   `internal/slackwatch` (about 3.4k), and from `internal/wsm` the watcher
@@ -51,11 +51,11 @@ Measured 2026-11-27 with `go list` over `modules/app/agent-repl/daemon`.
   `ListSlackChannels`).
 - DROPPED IN THE SERVICE: `intakegate`. It existed so that only the serving
   daemon of a handover polls; one Watcher process polls whatever the daemons do.
-- CORE PROTOS IN THE OLD CLOSURE: both packages imported `agentrepl.v1`,
+- CORE PROTOS IN THE OLD CLOSURE: both packages imported `zettel.v1`,
   `conversation.v1` and `workspace.v1` directly and reached 115 daemon
   packages through `merge`, `prompthandler`, `briefprompt`, `prioritywire`,
   `lifecycleconfig` and `wsm`. `prwatch`'s internal model WAS
-  `agentrepl.v1`'s pull-request activity messages (226 distinct symbols).
+  `zettel.v1`'s pull-request activity messages (226 distinct symbols).
 - DAEMON CALLBACKS FOUND (each becomes a host rpc or disappears):
   `prompthandler.Submitter` (every notice), `untoldnotice.Holds.Supersede`,
   `merge.Orchestrator.SetGithubDeployments`, `workspace.Verbs.PullRequestEnded`,
@@ -102,7 +102,7 @@ Measured 2026-11-27 with `go list` over `modules/app/agent-repl/daemon`.
   and the shared model files `workspace.proto`, `pull_request.proto`,
   `github_merge_queue.proto`, `github_workflow_run.proto`,
   `slack_thread.proto` and `slack_reactions.proto`.
-- The model files RESPELL `agentrepl.v1`'s with the same message names, field
+- The model files RESPELL `zettel.v1`'s with the same message names, field
   names and numbers, in `watcher.v1`. `workspace.v1.WorkspaceRef` is
   respelled `watcher.v1.Workspace` with only its id (field 1): the Watcher
   never knows a worktree, and the daemon fills `dir` (field 2) after
@@ -122,7 +122,7 @@ Measured 2026-11-27 with `go list` over `modules/app/agent-repl/daemon`.
     author of every mapping, and nothing detects a field one side gains.
 - ENUMS: `PullRequestNoticeEvent` and `PullRequestAuthorAssociation` are
   respelled with the same value names and numbers: enum values are scoped to
-  their package, so `watcher.v1`'s never collide with `agentrepl.v1`'s.
+  their package, so `watcher.v1`'s never collide with `zettel.v1`'s.
 
 ### 2. `WatcherService` (the daemon calls it)
 
@@ -217,7 +217,7 @@ resolved inputs and each response mirroring the public response:
   stamps, so that write would read as live after a reopen. Raised at reopen,
   every row written in a life, whenever, is dead from the reopen on, and a
   row's life can be read from the daemon's table at write time.
-- `agentrepl.v1.WorkspaceLinkOwnedFollow` gains `watcher_unreachable` (5),
+- `zettel.v1.WorkspaceLinkOwnedFollow` gains `watcher_unreachable` (5),
   `WorkspaceLinkOwnedFollowWatcherUnreachable { detail }`. A link's
   follow-standing arms other than `following` are read from the attach; the
   `following` arm carries the whole subscription, which only the Watcher
@@ -243,7 +243,7 @@ resolved inputs and each response mirroring the public response:
 
 ### 6. Deploying the Watcher, and the two core additions it took
 
-- `agentrepl.v1.DeployComponent` gains `DEPLOY_COMPONENT_WATCHER` (11), and
+- `zettel.v1.DeployComponent` gains `DEPLOY_COMPONENT_WATCHER` (11), and
   `frontend.v1.FooterStatusActivityUpdateComponent` gains `watcher` (10,
   `FooterStatusActivityUpdateComponentWatcher {}`): the deploy names the
   Watcher among its components and the footer's update line among what it

@@ -23,9 +23,9 @@ import (
 // difference is HOW LONG EMACS HOLDS FOCUS, and that is a property of the
 // product's drain, not of the assertion:
 //
-//   - `agent-repl--webview-precreate-drain` (lisp/webview-recovery.el) pops ONE
-//     workspace per timer tick, `agent-repl-webview-precreate-stagger-seconds`
-//     apart, and re-evaluates `agent-repl--webview-precreate-hold-p` before
+//   - `zettel-workspace--webview-precreate-drain` (lisp/webview-recovery.el) pops ONE
+//     workspace per timer tick, `zettel-webview-precreate-stagger-seconds`
+//     apart, and re-evaluates `zettel-workspace--webview-precreate-hold-p` before
 //     every single one. The instant Emacs is visible-but-unfocused again, the
 //     whole remaining queue re-parks and waits for another focus edge.
 //   - The key driver holds Emacs active for about 0.3s per keypress and then

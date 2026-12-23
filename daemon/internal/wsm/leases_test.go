@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 func TestAcquireLeaseRoundTripsThePolicyMetadata(t *testing.T) {

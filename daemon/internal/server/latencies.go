@@ -5,16 +5,16 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/runtimemetrics"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/runtimemetrics"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // LatencyRecorder is where ReportLatencies records what it accepts: the
@@ -48,8 +48,8 @@ type LatencyRecorder interface {
 // latencies are dropped and counted, the rest recorded.
 func (s *server) ReportLatencies(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReportLatenciesRequest],
-) (*connect.Response[agentreplv1.ReportLatenciesResponse], error) {
+	req *connect.Request[zettelv1.ReportLatenciesRequest],
+) (*connect.Response[zettelv1.ReportLatenciesResponse], error) {
 	const rpc = "ReportLatencies"
 	kinds := make([]runtimemetrics.LatencyKind, len(req.Msg.GetLatencies()))
 	for i, l := range req.Msg.GetLatencies() {
@@ -96,10 +96,10 @@ func (s *server) ReportLatencies(
 		}
 		memory[i] = window
 	}
-	resp := &agentreplv1.ReportLatenciesResponse{}
+	resp := &zettelv1.ReportLatenciesResponse{}
 	if !s.deps.Latencies.Enabled() {
-		resp.Result = &agentreplv1.ReportLatenciesResponse_Success{Success: &agentreplv1.ReportLatenciesSuccess{
-			Outcome: &agentreplv1.ReportLatenciesSuccess_MetricsOff{MetricsOff: &agentreplv1.ReportLatenciesMetricsOff{}},
+		resp.Result = &zettelv1.ReportLatenciesResponse_Success{Success: &zettelv1.ReportLatenciesSuccess{
+			Outcome: &zettelv1.ReportLatenciesSuccess_MetricsOff{MetricsOff: &zettelv1.ReportLatenciesMetricsOff{}},
 		}}
 		return connect.NewResponse(resp), nil
 	}
@@ -161,15 +161,15 @@ func (s *server) ReportLatencies(
 	for _, window := range memory {
 		s.deps.Latencies.ObserveEditorMemory(window)
 	}
-	success := &agentreplv1.ReportLatenciesSuccess{}
+	success := &zettelv1.ReportLatenciesSuccess{}
 	if dropped == 0 {
-		success.Outcome = &agentreplv1.ReportLatenciesSuccess_Recorded{Recorded: &agentreplv1.ReportLatenciesRecorded{Recorded: recorded}}
+		success.Outcome = &zettelv1.ReportLatenciesSuccess_Recorded{Recorded: &zettelv1.ReportLatenciesRecorded{Recorded: recorded}}
 	} else {
 		s.log.Debug(rpc, "dropped latencies of workspaces the registry no longer holds", dlog.Context{"recorded": recorded, "dropped": dropped})
-		success.Outcome = &agentreplv1.ReportLatenciesSuccess_PartlyRecorded{PartlyRecorded: &agentreplv1.ReportLatenciesPartlyRecorded{
+		success.Outcome = &zettelv1.ReportLatenciesSuccess_PartlyRecorded{PartlyRecorded: &zettelv1.ReportLatenciesPartlyRecorded{
 			Recorded: recorded, DroppedUnknownWorkspace: dropped,
 		}}
 	}
-	resp.Result = &agentreplv1.ReportLatenciesResponse_Success{Success: success}
+	resp.Result = &zettelv1.ReportLatenciesResponse_Success{Success: success}
 	return connect.NewResponse(resp), nil
 }

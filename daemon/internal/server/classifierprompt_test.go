@@ -7,19 +7,19 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/classifier"
-	"agent-repld/internal/classifierupdate"
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/classifier"
+	"zettel/daemon/internal/classifierupdate"
+	"zettel/daemon/internal/dlog"
 )
 
-func classifierPromptRequest() *agentreplv1.UpdateClassifierPromptRequest {
-	return &agentreplv1.UpdateClassifierPromptRequest{
+func classifierPromptRequest() *zettelv1.UpdateClassifierPromptRequest {
+	return &zettelv1.UpdateClassifierPromptRequest{
 		Instruction: "always interrupt for an 'after' ordering",
-		Example: &agentreplv1.ClassifiedPromptExample{
+		Example: &zettelv1.ClassifiedPromptExample{
 			Text:  "after the tests pass, bump the version",
-			Route: agentreplv1.ClassifierRoute_CLASSIFIER_ROUTE_HOLD_FOR_TURN_END,
+			Route: zettelv1.ClassifierRoute_CLASSIFIER_ROUTE_HOLD_FOR_TURN_END,
 		},
 	}
 }
@@ -65,20 +65,20 @@ func TestUpdateClassifierPromptMapsEveryRefusal(t *testing.T) {
 	// Arrange.
 	tests := []struct {
 		arm   string
-		armOf func(*agentreplv1.UpdateClassifierPromptError) bool
+		armOf func(*zettelv1.UpdateClassifierPromptError) bool
 	}{
-		{classifierupdate.ArmInProgress, func(e *agentreplv1.UpdateClassifierPromptError) bool { return e.GetInProgress() != nil }},
-		{classifierupdate.ArmRewriteFailed, func(e *agentreplv1.UpdateClassifierPromptError) bool {
+		{classifierupdate.ArmInProgress, func(e *zettelv1.UpdateClassifierPromptError) bool { return e.GetInProgress() != nil }},
+		{classifierupdate.ArmRewriteFailed, func(e *zettelv1.UpdateClassifierPromptError) bool {
 			return e.GetRewriteFailed().GetDetail() == "why"
 		}},
-		{classifierupdate.ArmRewriteRejected, func(e *agentreplv1.UpdateClassifierPromptError) bool {
+		{classifierupdate.ArmRewriteRejected, func(e *zettelv1.UpdateClassifierPromptError) bool {
 			return e.GetRewriteRejected().GetDetail() == "why"
 		}},
-		{classifierupdate.ArmUnchanged, func(e *agentreplv1.UpdateClassifierPromptError) bool { return e.GetUnchanged() != nil }},
-		{classifierupdate.ArmChangedDuringRewrite, func(e *agentreplv1.UpdateClassifierPromptError) bool {
+		{classifierupdate.ArmUnchanged, func(e *zettelv1.UpdateClassifierPromptError) bool { return e.GetUnchanged() != nil }},
+		{classifierupdate.ArmChangedDuringRewrite, func(e *zettelv1.UpdateClassifierPromptError) bool {
 			return e.GetChangedDuringRewrite() != nil
 		}},
-		{classifierupdate.ArmCommitFailed, func(e *agentreplv1.UpdateClassifierPromptError) bool {
+		{classifierupdate.ArmCommitFailed, func(e *zettelv1.UpdateClassifierPromptError) bool {
 			return e.GetCommitFailed().GetDetail() == "why"
 		}},
 	}
@@ -145,12 +145,12 @@ func TestUpdateClassifierPromptSurfacesAnOrdinaryFailureAsAnError(t *testing.T) 
 func TestRouteOfReadsEveryWireRoute(t *testing.T) {
 	// Arrange.
 	tests := []struct {
-		wire agentreplv1.ClassifierRoute
+		wire zettelv1.ClassifierRoute
 		want classifier.Route
 	}{
-		{agentreplv1.ClassifierRoute_CLASSIFIER_ROUTE_INTERRUPT, classifier.RouteInterrupt},
-		{agentreplv1.ClassifierRoute_CLASSIFIER_ROUTE_AFTER_TOOL_CALL, classifier.RouteAfterToolCall},
-		{agentreplv1.ClassifierRoute_CLASSIFIER_ROUTE_HOLD_FOR_TURN_END, classifier.RouteQueue},
+		{zettelv1.ClassifierRoute_CLASSIFIER_ROUTE_INTERRUPT, classifier.RouteInterrupt},
+		{zettelv1.ClassifierRoute_CLASSIFIER_ROUTE_AFTER_TOOL_CALL, classifier.RouteAfterToolCall},
+		{zettelv1.ClassifierRoute_CLASSIFIER_ROUTE_HOLD_FOR_TURN_END, classifier.RouteQueue},
 	}
 	for _, tt := range tests {
 		t.Run(tt.wire.String(), func(t *testing.T) {
@@ -171,5 +171,5 @@ func TestRouteOfPanicsOnUnspecified(t *testing.T) {
 	}()
 
 	// Act.
-	routeOf(agentreplv1.ClassifierRoute_CLASSIFIER_ROUTE_UNSPECIFIED)
+	routeOf(zettelv1.ClassifierRoute_CLASSIFIER_ROUTE_UNSPECIFIED)
 }

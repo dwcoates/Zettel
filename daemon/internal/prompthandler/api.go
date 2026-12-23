@@ -12,17 +12,17 @@ import (
 	"errors"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/classifier"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/promptorigin"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/classifier"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/promptorigin"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/wsm"
 )
 
 // The typed refusals this package answers with.
@@ -98,7 +98,7 @@ const (
 	RecognizedAct
 	// RecognizedAskAnswer is a plain user send made while an ask stands on the
 	// addressed feed: it was delivered as that ask's typed answer and minted
-	// no turn (agentrepl.v1.SubmitPromptAskAnswered).
+	// no turn (zettel.v1.SubmitPromptAskAnswered).
 	RecognizedAskAnswer
 )
 
@@ -129,7 +129,7 @@ type Outcome struct {
 	Turn ids.TurnID
 	// Panel is the answered panel, set when Recognition is RecognizedPanel. It
 	// is ALSO mirrored into the root feed as a non-durable row.
-	Panel *agentreplv1.SubmitPromptCommandPanel
+	Panel *zettelv1.SubmitPromptCommandPanel
 	// RefusedCommand is the literal command as typed, set when Recognition is
 	// RecognizedRefused. Its refusal card is mirrored into the root feed too.
 	RefusedCommand string
@@ -152,7 +152,7 @@ type Submitter interface {
 	// minted or mirrored. sentBy is the workspace whose agent sent the prompt,
 	// set exactly when origin is PROMPT_ORIGIN_AGENT_SENT; a submission
 	// breaking either half is refused (ErrSenderMismatch). delivery is how the prompt asked to be delivered
-	// (agentrepl.v1 SubmitPromptDelivery; wsm.DeliveryOrdinary for an absent
+	// (zettel.v1 SubmitPromptDelivery; wsm.DeliveryOrdinary for an absent
 	// field) and is carried to the queue, which stores it on any hold. feed,
 	// when set, addresses a subagent bubble's composer; recognition is
 	// unchanged either way.
@@ -272,7 +272,7 @@ type OwedSummaries interface {
 }
 
 // PanelFunc resolves one recognized panel command for a workspace.
-type PanelFunc func(ctx context.Context, ws ids.WorkspaceID, command conversationv1.SessionCommand) (*agentreplv1.SubmitPromptCommandPanel, error)
+type PanelFunc func(ctx context.Context, ws ids.WorkspaceID, command conversationv1.SessionCommand) (*zettelv1.SubmitPromptCommandPanel, error)
 
 // New builds the handler.
 func New(deps Deps) (Handler, error) {

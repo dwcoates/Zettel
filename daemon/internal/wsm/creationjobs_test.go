@@ -1,8 +1,8 @@
 package wsm
 
 import (
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
 	"path/filepath"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"context"
 	"database/sql"

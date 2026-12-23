@@ -2,7 +2,7 @@
 // (resourcemanager.v1.ResourceManager) and its client of the daemon's host
 // service (resourcemanager.v1.ResourceManagerHost).
 //
-// The service (cmd/agent-repl-resources) owns the process collector
+// The service (cmd/zettel-resources) owns the process collector
 // (internal/procmetrics) and its restart windows, the web-content sampler
 // (internal/webfootprint), the storage sweep (internal/storagesweep) and the
 // landed-worktree reaper (internal/worktreereap). Every message is the
@@ -22,22 +22,22 @@ import (
 
 	"connectrpc.com/connect"
 
-	rmv1 "agentrepl/proto/resourcemanager/v1"
-	"agentrepl/proto/resourcemanager/v1/resourcemanagerv1connect"
+	rmv1 "zettel/proto/resourcemanager/v1"
+	"zettel/proto/resourcemanager/v1/resourcemanagerv1connect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/h2cserver"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/procmetrics"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/servicemain"
-	"agent-repld/internal/webfootprint"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/h2cserver"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/procmetrics"
+	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/servicemain"
+	"zettel/daemon/internal/webfootprint"
 )
 
 // EnvSocket overrides the service socket's default path, so a test harness
 // can point the daemon and the service at a private socket without editing a
 // command line. The daemon's --resources-socket beats it.
-const EnvSocket = "AGENT_REPL_RESOURCES_SOCKET"
+const EnvSocket = "ZETTEL_RESOURCES_SOCKET"
 
 // Operations every record of this package carries.
 const (

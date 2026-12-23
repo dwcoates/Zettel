@@ -1,23 +1,23 @@
 package prwatch
 
 import (
-	"agent-repld/internal/standdown"
 	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
+	"zettel/daemon/internal/standdown"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/watcherhost"
-	"agent-repld/internal/watcherstore"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/watcherhost"
+	"zettel/daemon/internal/watcherstore"
 )
 
 // The workflow-run follow: a workspace told ONCE that a GitHub Actions run
-// finished (agentrepl/v1/github_workflow_run.proto). Each tick reads every
+// finished (zettel/v1/github_workflow_run.proto). Each tick reads every
 // waited-on run once; a run still going is told nothing, and a finished one
 // owes each subscriber its one notice while its subscription is removed, in
 // one transaction (watcherstore.OweGithubWorkflowRunCompletion).

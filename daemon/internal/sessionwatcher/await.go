@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
+	"zettel/logging/logsite"
 )
 
 // ErrWatcherClosed is what a wait answers when the watcher was torn down under
@@ -211,7 +211,7 @@ func (w *watcher) registerTurnWaiter(turn ids.TurnID) (ch chan turnEnd, standing
 // turn is cleared, the lifecycle sink is told, the close is remembered for a
 // late waiter, the retry chain the session awaits moves (moveRetryChainLocked),
 // every standing waiter on that turn is answered, and the freeness signal is
-// raised. RETRYPROMISED is the turn's terminal stating that agent-repl
+// raised. RETRYPROMISED is the turn's terminal stating that Zettel
 // retries its failure (conversation.v1.AgentFailure.retry_promised).
 func (w *watcher) turnEndedLocked(turn ids.TurnID, how TurnClose, retryPromised bool) {
 	if w.turn != nil && *w.turn == turn {

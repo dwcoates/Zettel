@@ -29,8 +29,8 @@ Design mode: autonomous.
   `SidebarMemoryAgents`, `SidebarMemoryAgentsNone` and
   `SidebarMemoryAgentsRunning` are deleted: nothing else referenced them.
 - WHY: the owner's ruling, and each count reads the one fact its metric reads
-  (visibility for `agentrepl_workspaces_visible`, the sessions census for
-  `agentrepl_sessions_up`, the held-page table for `agentrepl_pages_loaded`),
+  (visibility for `zettel_workspaces_visible`, the sessions census for
+  `zettel_sessions_up`, the held-page table for `zettel_pages_loaded`),
   so the hover and the metrics cannot disagree. The old `pages.loaded` counted
   visible workspaces as loaded, which has been false since visibility only
   makes a page eligible.

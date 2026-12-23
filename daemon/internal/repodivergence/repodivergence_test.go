@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/clock/clocktest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/hotspotpace"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/clock/clocktest"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/gitclient"
+	"zettel/daemon/internal/hotspotpace"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // GIT IS NEVER CALLED: every git fact is a scripted answer of fakeGit.
@@ -228,13 +228,13 @@ func TestATrackedBranchIsFetchedThenCounted(t *testing.T) {
 		"default_branch /src/a",
 		"upstream /src/a master",
 		"fetch_branch /src/a origin master",
-		"ahead_behind /src/a master refs/agent-repl/origin/master",
+		"ahead_behind /src/a master refs/zettel/origin/master",
 	}
 	if !reflect.DeepEqual(w.git.calls, want) {
 		t.Fatalf("git calls = %v, want %v", w.git.calls, want)
 	}
 	wantTold := []told{{repo: "a", measure: Counted{Branch: "master", Upstream: "origin/master",
-		Fetched: "refs/agent-repl/origin/master", Ahead: 2, Behind: 7}}}
+		Fetched: "refs/zettel/origin/master", Ahead: 2, Behind: 7}}}
 	if got := w.told(); !reflect.DeepEqual(got, wantTold) {
 		t.Fatalf("sink told %+v, want %+v", got, wantTold)
 	}
@@ -256,7 +256,7 @@ func TestAnUpstreamOfAnotherNameFetchesTheRemotesOwnBranch(t *testing.T) {
 		"default_branch /src/a",
 		"upstream /src/a master",
 		"fetch_branch /src/a origin main",
-		"ahead_behind /src/a master refs/agent-repl/origin/main",
+		"ahead_behind /src/a master refs/zettel/origin/main",
 	}
 	if !reflect.DeepEqual(w.git.calls, want) {
 		t.Fatalf("git calls = %v, want %v", w.git.calls, want)

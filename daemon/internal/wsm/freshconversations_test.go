@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 func announced(t *testing.T, s *store, ws WorkspaceID, vendor string) bool {

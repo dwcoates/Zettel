@@ -3,7 +3,7 @@
 Record of the extraction of the vendor's login terminal from the daemon into
 the Login service, plan section 5.3 of
 `docs/investigations/2026-11-26-daemon-refactor-plan.md`. The procedure is
-`/agent-repl-extract-service`; the contracts are the repository `AGENTS.md`
+`/zettel-extract-service`; the contracts are the repository `AGENTS.md`
 ("Frontends connect only to the daemon; auxiliary services sit behind it"),
 `proto/AGENTS.md` ("An auxiliary service's protos are its own, and import no
 core package") and `services/AGENTS.md` ("An auxiliary service is isolated from
@@ -12,11 +12,11 @@ the daemon").
 ## 1. Inventory (2026-11-27)
 
 - What moved: `daemon/internal/login` (the pty manager, its sessions and
-  viewers), now `daemon/internal/loginpty`, run by `daemon/cmd/agent-repl-login`.
+  viewers), now `daemon/internal/loginpty`, run by `daemon/cmd/zettel-login`.
 - Importers before the move: `internal/server` (the four verbs),
-  `cmd/agent-repld/graph.go` (the wiring). Its collaborators were injected:
+  `cmd/zettel/graph.go` (the wiring). Its collaborators were injected:
   `ConfigDirFunc` (the daemon's account resolver) and `Observer` (the daemon's
-  `agentreplsession.LoginWatch`).
+  `zettelsession.LoginWatch`).
 - Core protos in its closure: none (`go list -deps ./internal/login`).
 - Database tables read or written: none. The service holds no state of its own.
 - Verbs: `OpenLogin`, `SendLoginInput`, `CloseLogin` (unary) and
@@ -57,7 +57,7 @@ the daemon").
 
 The daemon needs to know when an account root's login flow opens and ends,
 because it reads the root's login record at both
-(`agentreplsession.LoginWatch`), which is how a login made through agent-repl is
+(`zettelsession.LoginWatch`), which is how a login made through Zettel is
 known to have completed without anything parsing the TUI. The first design had
 the service call a `LoginHost` service on the daemon, which needs a retry
 timer, an event id the daemon stores in a transaction, and a journal so a
@@ -96,29 +96,29 @@ one lock, so no event falls between them.
 ## 6. Wiring
 
 - Service entry and socket holder: `daemon/requirements.json`
-  (`service-login`, `socket-holder-login`, `com.agentrepl.login`). `PATH` is
+  (`service-login`, `socket-holder-login`, `com.zettel.login`). `PATH` is
   passed through (`env_passthrough`) so `claude` is found.
 - Build: `bin/build-frontend.sh login`, the daemon module's command
-  `./cmd/agent-repl-login`.
-- Deploy stamp: `agent-repl-login` in `bin/lib-deploy-stamp.sh`, its own
+  `./cmd/zettel-login`.
+- Deploy stamp: `zettel-login` in `bin/lib-deploy-stamp.sh`, its own
   package closure.
-- Readiness: `agent-repl-login` in `bin/readiness-report.sh`.
+- Readiness: `zettel-login` in `bin/readiness-report.sh`.
 - Deploy: a standalone service (`deploy.Login`, `deploy.ComponentLogin`,
   `DEPLOY_COMPONENT_LOGIN`, footer `login` arm), restarted when stale and
   installed from its requirements entry when missing.
 - Logs: its run log is `login.run.log` under the state root's logs, through
   `dlog`; the daemon's records of a call that failed are `login.rpc.client.*`.
-- Metrics: program `login`, `agentrepl_login_flows_open`.
-- The daemon's flag is `--login-socket` (`$AGENT_REPL_LOGIN_SOCKET`), default
-  `~/.cache/agent-repl/sock/login.sock`.
-- The service's vendor binary is `--vendor-bin`, then `$AGENT_REPL_CLAUDE_BIN`,
-  then `claude`; the vendor guard (`AGENT_REPL_FORBID_VENDOR_CALLS`) refuses
+- Metrics: program `login`, `zettel_login_flows_open`.
+- The daemon's flag is `--login-socket` (`$ZETTEL_LOGIN_SOCKET`), default
+  `~/.cache/zettel/sock/login.sock`.
+- The service's vendor binary is `--vendor-bin`, then `$ZETTEL_CLAUDE_BIN`,
+  then `claude`; the vendor guard (`ZETTEL_FORBID_VENDOR_CALLS`) refuses
   only the default.
 
 ## 7. Isolation check
 
 ```text
-$ go list -deps ./cmd/agent-repl-login | grep proto/
-agentrepl/proto/login/v1
-agentrepl/proto/login/v1/loginv1connect
+$ go list -deps ./cmd/zettel-login | grep proto/
+zettel/proto/login/v1
+zettel/proto/login/v1/loginv1connect
 ```

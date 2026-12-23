@@ -32,8 +32,8 @@ import (
 	"sort"
 	"strings"
 
-	"agentrepl/testrun/internal/command"
-	"agentrepl/testrun/internal/gobuild"
+	"zettel/testrun/internal/command"
+	"zettel/testrun/internal/gobuild"
 )
 
 // Flags is the analyzer subset `go test` vets with (`go help test`): a

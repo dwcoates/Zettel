@@ -15,7 +15,7 @@ import (
 	"sync"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 func TestOpenMigratesALayoutThreeDatabaseForward(t *testing.T) {
@@ -1090,8 +1090,8 @@ func TestChainKind(t *testing.T) {
 		// additiveOnly runs the case under markBreakingStepsAdditive.
 		additiveOnly bool
 	}{
-		{name: "the dropped traffic step alone is breaking", from: stepNamed(t, "agent_repl_session_drop_traffic") - 1, want: MigrationBreaking},
-		{name: "the additive steps after the dropped traffic are additive", from: stepNamed(t, "agent_repl_session_drop_traffic"), want: MigrationAdditive, additiveOnly: true},
+		{name: "the dropped traffic step alone is breaking", from: stepNamed(t, "zettel_session_drop_traffic") - 1, want: MigrationBreaking},
+		{name: "the additive steps after the dropped traffic are additive", from: stepNamed(t, "zettel_session_drop_traffic"), want: MigrationAdditive, additiveOnly: true},
 		{name: "the deploy hooks step alone is breaking", from: stepNamed(t, "deploy_hooks") - 1, want: MigrationBreaking},
 		{name: "a chain through the deploy holds crosses the deploy hooks", from: stepNamed(t, "deploy_holds") - 1, want: MigrationBreaking},
 		{name: "a chain through the dropped column is breaking", from: 5, want: MigrationBreaking},
@@ -1212,7 +1212,7 @@ func TestOpenJoiningRefusesTheSessionTrafficDrop(t *testing.T) {
 	if !errors.As(err, &refusal) || !strings.Contains(refusal.Error(), "breaking migration") {
 		t.Fatalf("OpenJoining = %v, want a *LayoutError naming the breaking migration", err)
 	}
-	if got := rawScalar[int](t, path, `SELECT count(*) FROM pragma_table_info('agent_repl_session') WHERE name IN ('bytes_received', 'bytes_sent')`); got != 2 {
+	if got := rawScalar[int](t, path, `SELECT count(*) FROM pragma_table_info('zettel_session') WHERE name IN ('bytes_received', 'bytes_sent')`); got != 2 {
 		t.Fatalf("traffic columns after the refusal = %d, want both left in place", got)
 	}
 }

@@ -15,9 +15,9 @@
  * `nowMs` is the drive's clock origin, which every instant in the golden counts
  * from). Other
  * systems' unit suites read them instead of booting this shim
- * (`agent-repl/AGENTS.md`, "A system's integration tests run that system
+ * (`zettel/AGENTS.md`, "A system's integration tests run that system
  * alone"); goldens.test.ts keeps them fresh, and
- * `AGENT_REPL_SCENARIO_GOLDENS_WRITE=1` rewrites them.
+ * `ZETTEL_SCENARIO_GOLDENS_WRITE=1` rewrites them.
  *
  * TWO THINGS ARE SUBSTITUTED, the two a fresh drive makes different. Every other
  * id and instant is already fixed at the source.
@@ -44,7 +44,7 @@ import { filesUnder } from "../files-under.js";
 export const GOLDENS_DIR = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../../../../testdata/scenario-goldens");
 
 /** The environment switch that rewrites every golden from a fresh drive. */
-export const GOLDENS_WRITE_ENV = "AGENT_REPL_SCENARIO_GOLDENS_WRITE";
+export const GOLDENS_WRITE_ENV = "ZETTEL_SCENARIO_GOLDENS_WRITE";
 
 /** The drive's temp root, wherever it appears in a golden. */
 export const ROOT_TOKEN = "${GOLDEN_ROOT}";

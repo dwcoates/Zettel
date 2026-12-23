@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/watcherstore"
+	"zettel/daemon/internal/watcherstore"
 )
 
 // kinds names each activity's arm, in order.

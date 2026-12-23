@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/testrun/internal/testdir"
+	"zettel/testrun/internal/testdir"
 )
 
 func TestIsTestFunc(t *testing.T) {

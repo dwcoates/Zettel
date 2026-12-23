@@ -1600,7 +1600,7 @@ type SessionUpdate_RollbackSettled struct {
 }
 
 type SessionUpdate_VendorErrorRetry struct {
-	// THE RETRY AGENT-REPL HAS SCHEDULED for a main turn the vendor ended on
+	// THE RETRY ZETTEL HAS SCHEDULED for a main turn the vendor ended on
 	// a retryable API failure or an exhausted usage allowance. A STANDING
 	// LEVEL: every statement is the whole truth, the shim states it whenever
 	// it changes and restates it on every WatchSession open once it has been
@@ -2055,10 +2055,10 @@ func (x *SessionSkillsChanged) GetPaths() []string {
 	return nil
 }
 
-// THE VENDOR-ERROR RETRY AGENT-REPL OWNS (owner ruling, 2026-10-20). The shim
+// THE VENDOR-ERROR RETRY ZETTEL OWNS (owner ruling, 2026-10-20). The shim
 // runs the vendor with its own in-process API retries OFF, so a main turn
 // whose API call fails retryably ends at once, and the shim retries it on
-// agent-repl's cadence: every 30 seconds, at the reset of an exhausted usage
+// Zettel's cadence: every 30 seconds, at the reset of an exhausted usage
 // window, or -- for a failure that never reached the API -- the moment the
 // network fault resolves. Each retry asks the main agent to continue, as a
 // turn the shim opens on its own. shim.v1.RetryVendorErrorNow makes the
@@ -9087,7 +9087,7 @@ const file_conversation_v1_session_proto_rawDesc = "" +
 	"\x1cSESSION_CONTRACT_UNSPECIFIED\x10\x00\x12$\n" +
 	" SESSION_CONTRACT_LIVE_WORK_LEVEL\x10\x01\x12*\n" +
 	"&SESSION_CONTRACT_VENDOR_ACTIVITY_LEVEL\x10\x02\x12(\n" +
-	"$SESSION_CONTRACT_RESPONSE_WAIT_LEVEL\x10\x03B0Z.agentrepl/proto/conversation/v1;conversationv1b\x06proto3"
+	"$SESSION_CONTRACT_RESPONSE_WAIT_LEVEL\x10\x03B-Z+zettel/proto/conversation/v1;conversationv1b\x06proto3"
 
 var (
 	file_conversation_v1_session_proto_rawDescOnce sync.Once

@@ -86,7 +86,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `attachment.content.contentDiffersFromDisk` | 146 | bool | false |
 | `attachment.content.file` | 343 | dict |  |
 | `attachment.content.file.content` | 343 | str | import { describe, expect, it } from "vitest";\nimport { readFileSync } from "no… / /**\n * The shim's exclusi |
-| `attachment.content.file.filePath` | 343 | str | /Users/owner/.config/doom/modules/app/agent-repl/agent-shim/claude/shim/te… / /Users/owner/.config |
+| `attachment.content.file.filePath` | 343 | str | /Users/owner/.config/doom/modules/app/zettel/agent-shim/claude/shim/te… / /Users/owner/.config |
 | `attachment.content.file.numLines` | 343 | int | 247 / 118 |
 | `attachment.content.file.startLine` | 343 | int | 1 |
 | `attachment.content.file.totalLines` | 343 | int | 247 / 118 |
@@ -115,7 +115,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `attachment.displayPath` | 897 | str | Users/owner/.claude/CLAUDE.md / Users/owner/.claude/skills |
 | `attachment.durationMs` | 148117 | int | 23 / 64 |
 | `attachment.exitCode` | 148108 | int | 0 / 1 |
-| `attachment.filename` | 1557 | str | /Users/owner/.config/doom/modules/app/agent-repl/frontend-client.el / /Users/owner/.config/doom/AG |
+| `attachment.filename` | 1557 | str | /Users/owner/.config/doom/modules/app/zettel/frontend-client.el / /Users/owner/.config/doom/AG |
 | `attachment.files` | 2426 | list |  |
 | `attachment.files[]` | 6213 | dict |  |
 | `attachment.files[].diagnostics` | 6213 | list |  |
@@ -131,7 +131,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `attachment.files[].diagnostics[].range.start.line` | 29126 | int | 29 / 31 |
 | `attachment.files[].diagnostics[].severity` | 29126 | str | Error / Info |
 | `attachment.files[].diagnostics[].source` | 29126 | str | compiler / unusedfunc |
-| `attachment.files[].uri` | 6213 | str | /Users/owner/.config/doom/modules/app/agent-repl/daemon/internal/sessiondr… / /Users/owner/.config |
+| `attachment.files[].uri` | 6213 | str | /Users/owner/.config/doom/modules/app/zettel/daemon/internal/sessiondr… / /Users/owner/.config |
 | `attachment.hookEvent` | 148491 | str | SessionStart / PreToolUse |
 | `attachment.hookName` | 148491 | str | SessionStart:startup / PreToolUse:Read |
 | `attachment.isInitial` | 6600 | bool | true / false |
@@ -175,9 +175,9 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `attachment.skills` | 74 | list |  |
 | `attachment.skills[]` | 317 | dict |  |
 | `attachment.skills[].content` | 317 | str | Base directory for this skill: /Users/owner/.claude/skills/structural-inva… / Base directory for this sk |
-| `attachment.skills[].name` | 317 | str | structural-invariants / debug-emacs-agent-repl |
-| `attachment.skills[].path` | 317 | str | userSettings:structural-invariants / userSettings:debug-emacs-agent-repl |
-| `attachment.snippet` | 825 | str | 1	;;; frontend-client.el --- HTTP session client for the agent-repld daemon -*-… / 1	# Agents \n2	\n3	Always  |
+| `attachment.skills[].name` | 317 | str | structural-invariants / debug-emacs-zettel |
+| `attachment.skills[].path` | 317 | str | userSettings:structural-invariants / userSettings:debug-emacs-zettel |
+| `attachment.snippet` | 825 | str | 1	;;; frontend-client.el --- HTTP session client for the zettel daemon -*-… / 1	# Agents \n2	\n3	Always  |
 | `attachment.source_uuid` | 28 | str | ebe707f6-d286-4c8c-b5c7-a1e9fe674f60 / f7c156e3-395a-421d-a37b-65bcc209e48d |
 | `attachment.status` | 48 | str | running / failed |
 | `attachment.stderr` | 148108 | str |  / Failed to run: Hook "powershell -NoProfile -ExecutionPolicy Bypass -File ${CLAUD… |
@@ -476,7 +476,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `messageId` | 611 | str | 0f7c358e-5805-4a1e-ac57-8b6e8f74cddc / fdd43ffc-5a7c-466d-83db-d9e1b605602d |
 | `snapshotMessageId` | 611 | str | 09e64d52-15c2-4a2b-848a-14be345f16a7 / 6546d75d-a4bb-4228-8f9c-17ddec34442b |
 | `timestamp` | 611 | str | 2026-08-18T21:03:58.567Z / 2026-07-18T18:35:10.281Z |
-| `trackingPath` | 611 | str | /private/tmp/claude-501/-Users-owner/f933d4e9-45f2-4259-b293-3bc02fa17e91/… / modules/app/agent-repl/sta |
+| `trackingPath` | 611 | str | /private/tmp/claude-501/-Users-owner/f933d4e9-45f2-4259-b293-3bc02fa17e91/… / modules/app/zettel/sta |
 | `type` | 611 | str | file-history-delta |
 
 ### Record type `relocated` — envelope paths (4)
@@ -541,7 +541,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | path | n | types | example |
 |---|---|---|---|
 | `(record)` | 18 | dict |  |
-| `customTitle` | 18 | str | agent-repl-ab-iterm-20260804T1328 / agent-repl-ab-iterm-20260804T1352 |
+| `customTitle` | 18 | str | zettel-ab-iterm-20260804T1328 / zettel-ab-iterm-20260804T1352 |
 | `sessionId` | 18 | str | 3548dee3-444c-4827-9b3d-4132f9293ef7 / 10bad6ca-7ceb-4658-b80a-f7171c4e97ee |
 | `type` | 18 | str | custom-title |
 
@@ -550,7 +550,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | path | n | types | example |
 |---|---|---|---|
 | `(record)` | 93 | dict |  |
-| `agentName` | 93 | str | agent-repl-ab-iterm-20260804T1328 / agent-repl-ab-iterm-20260804T1352 |
+| `agentName` | 93 | str | zettel-ab-iterm-20260804T1328 / zettel-ab-iterm-20260804T1352 |
 | `sessionId` | 93 | str | 3548dee3-444c-4827-9b3d-4132f9293ef7 / 10bad6ca-7ceb-4658-b80a-f7171c4e97ee |
 | `type` | 93 | str | agent-name |
 
@@ -581,7 +581,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `content[].input` | 12514 | dict |  |
 | `content[].input.__unparsedToolInput` | 18 | dict |  |
 | `content[].input.__unparsedToolInput.len` | 18 | int | 122 / 118 |
-| `content[].input.__unparsedToolInput.raw` | 18 | str | {"file_path": "/Users/owner/.config/doom/modules/app/agent-repl/frontend-c… / {"file_path": "/Users/dodg |
+| `content[].input.__unparsedToolInput.raw` | 18 | str | {"file_path": "/Users/owner/.config/doom/modules/app/zettel/frontend-c… / {"file_path": "/Users/dodg |
 | `content[].input.file_offset` | 1 | str | 1 |
 | `content[].input.file_path` | 12496 | str | /Users/owner/.claude/skills/create-or-update-workspace/create.md / /Users/owner/.zshrc |
 | `content[].input.limit` | 6178 | int | 62 / 32 |

@@ -11,14 +11,14 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ctxend"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
-const requestIDHeader = "X-Agent-Repl-Request-Id"
+const requestIDHeader = "X-Zettel-Request-Id"
 
 func boundaryOperation(rpc string) string {
 	var name strings.Builder

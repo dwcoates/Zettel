@@ -24,7 +24,7 @@
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join, normalize } from "node:path";
-import type { ClientLogRequest } from "../../../proto/gen/ts/agentrepl/v1/endpoint_client_log_pb";
+import type { ClientLogRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 import type { FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { ENTRY_SCRIPT_SRC_PATTERN } from "../../src/webapp-build";
 import { createFakeDaemon, ROOT_FEED, type FakeDaemon } from "../integration/fake-daemon";

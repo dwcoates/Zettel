@@ -1,10 +1,10 @@
 # Zettel deploy-check labels
 
 The merge queue's deploy-check label beside a repository's name reads the
-product's name, Zettel, which will soon replace "agent-repl" everywhere, and
+product's name, Zettel, which will soon replace "zettel" everywhere, and
 gains a stage for the time a remediation's fix is being tested (owner
 ruling, 2026-11-16). The words are fixed text, the same for every
-repository; only agent-repl's repository opts into deploy checks today.
+repository; only Zettel's repository opts into deploy checks today.
 
 ## Assumptions
 

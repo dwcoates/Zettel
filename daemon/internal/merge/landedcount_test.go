@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"agent-repld/internal/gitclient"
+	"zettel/daemon/internal/gitclient"
 )
 
 // TestLandedCount covers the count a landed merge stamps: the commits its

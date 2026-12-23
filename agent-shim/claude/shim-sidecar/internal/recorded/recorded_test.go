@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/shim-claude-sidecar/internal/recorded"
+	"zettel/shim-claude-sidecar/internal/recorded"
 )
 
 // homeTokenVectors are shared with the capture tooling's expandHome

@@ -7,14 +7,14 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/resolve/ladder"
+	"zettel/daemon/internal/resolve/ladder"
 )
 
 // THE ACTIVITY CELL is the strip's finest cell, and every status arm ALWAYS
 // sets it. EACH STATUS SHOWS EXACTLY ONE SOURCE, which its activity message
-// can alone carry (owner ruling, 2026-12-22; agent-repl AGENTS.md "Each footer
+// can alone carry (owner ruling, 2026-12-22; Zettel AGENTS.md "Each footer
 // status shows exactly one activity source"):
 //
 //	idle, interrupted, merged, background   the workspace's activity sentence,

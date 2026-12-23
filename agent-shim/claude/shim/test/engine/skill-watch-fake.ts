@@ -133,7 +133,7 @@ export class FakeSkillWatchFs implements SkillWatchFs {
 
   probeDir(): ProbeDir {
     if (this.probeUnavailable) throw new Error("ENOSPC: no space left on device, mkdtemp");
-    const dir = "/tmp/agent-repl-skill-probe-1";
+    const dir = "/tmp/zettel-skill-probe-1";
     this.mkdir(dir);
     this.probe = dir;
     return {

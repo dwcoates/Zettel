@@ -32,8 +32,8 @@ import (
 	"syscall"
 	"time"
 
-	"agentrepl/logging/childgroup"
-	"agentrepl/logging/recordlog"
+	"zettel/logging/childgroup"
+	"zettel/logging/recordlog"
 )
 
 // Retention is how long an ended run's record is kept. A gate's merge

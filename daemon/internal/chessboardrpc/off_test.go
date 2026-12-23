@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"agent-repld/internal/unconfigured/unconfiguredtest"
+	"zettel/daemon/internal/unconfigured/unconfiguredtest"
 )
 
 func TestOffDrawsEveryBoardUnavailableNamingTheVariable(t *testing.T) {

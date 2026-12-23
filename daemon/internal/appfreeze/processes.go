@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agentrepl/logging/procstat"
+	"zettel/logging/procstat"
 )
 
 // Process is one running process as the process table lists it.
@@ -147,7 +147,7 @@ func ProcLister(tree procstat.Tree) Lister {
 // Protection says which processes are never frozen: each process of Selves
 // (the service itself and every daemon connected to it) and every ancestor
 // of them below launchd (the editor that started a daemon), every
-// process whose executable lies under one of PathPrefixes (agent-repl's own
+// process whose executable lies under one of PathPrefixes (Zettel's own
 // binaries: the store, the sidecar, the shims), every process of a bundle
 // named in neverFrozen (the editor and terminals), and every descendant of
 // any of those, which is everything an agent session spawned.
@@ -158,7 +158,7 @@ type Protection struct {
 	// A daemon is protected only while its connection lives, so the answer
 	// changes as daemons come and go.
 	Selves func() []int
-	// PathPrefixes are the directories agent-repl's binaries run from.
+	// PathPrefixes are the directories Zettel's binaries run from.
 	PathPrefixes []string
 }
 

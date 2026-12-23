@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/reposcans/internal/sourcescan"
-	"agentrepl/logging/procstat"
+	"zettel/daemon/reposcans/internal/sourcescan"
+	"zettel/logging/procstat"
 )
 
 // internalProcgroupDir is the package these rules hold, under the daemon module's root.
@@ -50,7 +50,7 @@ func TestOnlyProcgroupReadsAProcessState(t *testing.T) {
 }
 
 // TestEveryDaemonProcFileIsParsedByProcstat holds the daemon's sources to
-// procstat.HandParsed: every /proc read goes through agentrepl/logging/procstat.
+// procstat.HandParsed: every /proc read goes through zettel/logging/procstat.
 // The logging module's own tests run in a sandbox that may read only their
 // package, so that module, and testrun, are not yet held to it (org/todo.md).
 func TestEveryDaemonProcFileIsParsedByProcstat(t *testing.T) {

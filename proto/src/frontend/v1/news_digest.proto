@@ -21,7 +21,7 @@
 //   │ │        └──────────────────────────────────────────┘ │ │
 //   │ │ quiet: [NewsDigestWeekQuiet]                        │ │
 //   │ └─────────────────────────────────────────────────────┘ │
-//   │ ┌ NewsDigestSection (affects the agent-repl backend) ─┐ │
+//   │ ┌ NewsDigestSection (affects the Zettel backend) ─┐ │
 //   │ │ [NewsDigestSectionHeading]                          │ │
 //   │ │ ┌ NewsDigestItem ─────────────────────────────────┐ │ │
 //   │ │ │ [title]                                [impact] │ │ │
@@ -39,7 +39,7 @@ syntax = "proto3";
 
 package frontend.v1;
 
-option go_package = "agentrepl/proto/frontend/v1;frontendv1";
+option go_package = "zettel/proto/frontend/v1;frontendv1";
 
 // The whole digest overlay. Always complete: a webview replaces whatever it
 // drew with this, never merges.
@@ -54,7 +54,7 @@ message NewsDigestOverlay {
   // Every source the digest read, with whether reading it worked.
   NewsDigestSources sources = 4;
   // "Since last week": the digest of the past seven days' digests, holding
-  // only what could regress agent-repl. Drawn after the IPO outlook and
+  // only what could regress Zettel. Drawn after the IPO outlook and
   // before the sections.
   // Set on every digest the daemon makes; UNSET only on a digest made before
   // the weekly section existed (kept standing across the deploy that added
@@ -112,7 +112,7 @@ message NewsDigestIpoBasis {
 }
 
 // "Since last week": every item of the past seven days' digests that could
-// regress agent-repl (a breaking, deprecated, removed or changed-default
+// regress Zettel (a breaking, deprecated, removed or changed-default
 // behavior of the Agent SDK, Claude Code or the Messages API; a pricing,
 // billing, plan or limit change; an auth or account change; a model
 // retirement or rename; a terms or policy change touching automated use),
@@ -122,7 +122,7 @@ message NewsDigestWeek {
   NewsDigestSectionHeading heading = 1;
   // THE ARM IS THE OUTCOME; exactly one is set.
   oneof outcome {
-    // Something in the past week could regress agent-repl.
+    // Something in the past week could regress Zettel.
     NewsDigestWeekRisks risks = 2;
     // Nothing in the covered span could: told, never left to silence.
     NewsDigestWeekQuiet quiet = 3;
@@ -134,25 +134,25 @@ message NewsDigestWeekRisks {
   repeated NewsDigestRiskItem items = 1;
 }
 
-// One piece of news that could regress agent-repl.
+// One piece of news that could regress Zettel.
 message NewsDigestRiskItem {
   // The news itself, drawn as any section's item: its effective date is set
   // when the change is announced for a stated future date.
   NewsDigestItem item = 1;
-  // Why it could regress agent-repl, naming what in agent-repl it touches.
+  // Why it could regress Zettel, naming what in Zettel it touches.
   NewsDigestRiskReason reason = 2;
 }
 
-// Why an item could regress agent-repl: one line, drawn verbatim.
+// Why an item could regress Zettel: one line, drawn verbatim.
 message NewsDigestRiskReason {
   string text = 1;
 }
 
-// A week in which nothing could regress agent-repl. The daemon says so, and
+// A week in which nothing could regress Zettel. The daemon says so, and
 // says over what span: when its record of digests began within the week, the
 // text names that start rather than claiming the whole week.
 message NewsDigestWeekQuiet {
-  // Drawn verbatim ("Nothing since last week could regress agent-repl.").
+  // Drawn verbatim ("Nothing since last week could regress zettel.").
   string text = 1;
 }
 
@@ -164,19 +164,19 @@ message NewsDigestId {
   string value = 1;
 }
 
-// The overlay's header row: the title, the SDK version agent-repl runs (in
+// The overlay's header row: the title, the SDK version Zettel runs (in
 // the MIDDLE of the row), and the covered period. The dismiss control beside
 // them is the webview's own, wired to DismissNewsDigest.
 message NewsDigestHeader {
   NewsDigestTitle title = 1;
   NewsDigestPeriod period = 2;
-  // The Claude Agent SDK version agent-repl currently runs, drawn as
+  // The Claude Agent SDK version Zettel currently runs, drawn as
   // "SDK Version: <version>". Set on every digest the daemon makes; UNSET
   // only on a digest made before the field existed, which draws none.
   NewsDigestSdkVersion sdk_version = 3;
 }
 
-// The Claude Agent SDK version agent-repl runs, as the daemon knows it: the
+// The Claude Agent SDK version Zettel runs, as the daemon knows it: the
 // `SessionRuntime.sdk_version` the shim last reported on a session start.
 // THE ARM IS THE ANSWER; exactly one is set.
 message NewsDigestSdkVersion {
@@ -232,7 +232,7 @@ message NewsDigestSectionHeading {
 // What kind of news a section holds. THE ARM IS THE KIND; exactly one is set.
 message NewsDigestSectionKind {
   oneof kind {
-    // Changes that affect agent-repl's own backend: the Claude Agent SDK and
+    // Changes that affect Zettel's own backend: the Claude Agent SDK and
     // Claude Code (removals, breaking changes, deprecations, changes to how
     // they may be paid for or used with a subscription). Ranked first and
     // drawn as a warning.
@@ -250,7 +250,7 @@ message NewsDigestSectionKind {
     NewsDigestKindIncident incident = 6;
   }
 }
-// Affects agent-repl's backend.
+// Affects Zettel's backend.
 message NewsDigestKindBackend {}
 // A deprecation or announced removal.
 message NewsDigestKindDeprecation {}

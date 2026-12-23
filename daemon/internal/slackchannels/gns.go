@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/gnsclient"
+	"zettel/daemon/internal/gnsclient"
 )
 
 // ChannelLister reads the GNS login's channels (gnsclient.Client), the
@@ -19,7 +19,7 @@ type ChannelLister interface {
 // GNSReader reads the channels through LISTER. Its failures are recorded by
 // gnsclient, and the read's by the Directory.
 func GNSReader(lister ChannelLister) Reader {
-	return func(ctx context.Context) ([]*agentreplv1.SlackChannel, error) {
+	return func(ctx context.Context) ([]*zettelv1.SlackChannel, error) {
 		channels, err := lister.ListMyChannels(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("gns could not list the channels: %w", err)
@@ -30,8 +30,8 @@ func GNSReader(lister ChannelLister) Reader {
 
 // completable answers the channels a composer completes: archived channels,
 // direct messages and group DMs are dropped, Slack's order is kept.
-func completable(all []gnsclient.Channel) ([]*agentreplv1.SlackChannel, error) {
-	channels := make([]*agentreplv1.SlackChannel, 0, len(all))
+func completable(all []gnsclient.Channel) ([]*zettelv1.SlackChannel, error) {
+	channels := make([]*zettelv1.SlackChannel, 0, len(all))
 	for _, c := range all {
 		if c.IsArchived || c.IsIM || c.IsMPIM {
 			continue
@@ -39,11 +39,11 @@ func completable(all []gnsclient.Channel) ([]*agentreplv1.SlackChannel, error) {
 		if c.ID == "" || c.Name == "" {
 			return nil, fmt.Errorf("gns answered a channel without an id or a name: %+v", c)
 		}
-		channel := &agentreplv1.SlackChannel{Id: c.ID, Name: c.Name}
+		channel := &zettelv1.SlackChannel{Id: c.ID, Name: c.Name}
 		if c.IsPrivate {
-			channel.Visibility = &agentreplv1.SlackChannel_PrivateChannel{PrivateChannel: &agentreplv1.SlackChannelPrivate{}}
+			channel.Visibility = &zettelv1.SlackChannel_PrivateChannel{PrivateChannel: &zettelv1.SlackChannelPrivate{}}
 		} else {
-			channel.Visibility = &agentreplv1.SlackChannel_PublicChannel{PublicChannel: &agentreplv1.SlackChannelPublic{}}
+			channel.Visibility = &zettelv1.SlackChannel_PublicChannel{PublicChannel: &zettelv1.SlackChannelPublic{}}
 		}
 		if purpose := strings.TrimSpace(c.Purpose); purpose != "" {
 			channel.Purpose = &purpose

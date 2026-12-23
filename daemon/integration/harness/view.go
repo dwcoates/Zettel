@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/grantedclock"
+	"zettel/daemon/integration/grantedclock"
 
 	"connectrpc.com/connect"
 )
@@ -127,7 +127,7 @@ func (d *Daemon) retireSlice() {
 // repositoriesOf answers the repository directory of every workspace of SLICE
 // that FOUND, every workspace the daemon holds, still holds, each once, in
 // the slice's order.
-func repositoriesOf(found []*agentreplv1.FoundWorkspace, slice []*workspacev1.WorkspaceRef) []string {
+func repositoriesOf(found []*zettelv1.FoundWorkspace, slice []*workspacev1.WorkspaceRef) []string {
 	byID := make(map[string]string, len(found))
 	for _, w := range found {
 		byID[w.GetWorkspace().GetId()] = w.GetRepository().GetDir()
@@ -149,7 +149,7 @@ func repositoriesOf(found []*agentreplv1.FoundWorkspace, slice []*workspacev1.Wo
 // removed is gone, which is what the retirement wants.
 func (d *Daemon) killRetired(ws *workspacev1.WorkspaceRef) {
 	d.t.Helper()
-	kill, err := d.Client().KillWorkspace(d.ctx, connect.NewRequest(&agentreplv1.KillWorkspaceRequest{Workspace: ws}))
+	kill, err := d.Client().KillWorkspace(d.ctx, connect.NewRequest(&zettelv1.KillWorkspaceRequest{Workspace: ws}))
 	if err != nil {
 		d.t.Errorf("harness: retire %s from the shared daemon: KillWorkspace = error %v", ws.GetDir(), err)
 		return
@@ -165,8 +165,8 @@ func (d *Daemon) killRetired(ws *workspacev1.WorkspaceRef) {
 // once; a repository already gone is what the retirement wants.
 func (d *Daemon) forgetRepository(repo string, evict bool) {
 	d.t.Helper()
-	forget, err := d.Client().ForgetRepository(d.ctx, connect.NewRequest(&agentreplv1.ForgetRepositoryRequest{
-		Target: &agentreplv1.ForgetRepositoryRequest_Containing{Containing: &agentreplv1.ForgetRepositoryContaining{Path: repo}},
+	forget, err := d.Client().ForgetRepository(d.ctx, connect.NewRequest(&zettelv1.ForgetRepositoryRequest{
+		Target: &zettelv1.ForgetRepositoryRequest_Containing{Containing: &zettelv1.ForgetRepositoryContaining{Path: repo}},
 	}))
 	if err != nil {
 		d.t.Errorf("harness: retire the repository %s from the shared daemon: ForgetRepository = error %v", repo, err)
@@ -176,9 +176,9 @@ func (d *Daemon) forgetRepository(repo string, evict bool) {
 	case forget.Msg.GetSuccess() != nil, forget.Msg.GetError().GetUnknownRepository() != nil, forget.Msg.GetError().GetNotInARepository() != nil:
 	case evict && forget.Msg.GetError().GetMergePending() != nil:
 		pending := forget.Msg.GetError().GetMergePending().GetWorkspace()
-		evicted, err := d.Client().UpdateMergeQueue(d.ctx, connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{
+		evicted, err := d.Client().UpdateMergeQueue(d.ctx, connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{
 			Requester: User(),
-			Action:    &agentreplv1.UpdateMergeQueueRequest_Evict{Evict: &agentreplv1.UpdateMergeQueueEvict{Workspace: pending}},
+			Action:    &zettelv1.UpdateMergeQueueRequest_Evict{Evict: &zettelv1.UpdateMergeQueueEvict{Workspace: pending}},
 		}))
 		if err != nil || evicted.Msg.GetSuccess() == nil {
 			d.t.Errorf("harness: retire the repository %s from the shared daemon: evict %s's merge = (%v, %v)", repo, pending.GetDir(), evicted, err)
@@ -193,10 +193,10 @@ func (d *Daemon) forgetRepository(repo string, evict bool) {
 // everyWorkspace answers every workspace the daemon holds, in one answer: a
 // partial one could omit a workspace the retirement must take. WHAT names the
 // retirement step a failure is reported against.
-func (d *Daemon) everyWorkspace(what string) []*agentreplv1.FoundWorkspace {
+func (d *Daemon) everyWorkspace(what string) []*zettelv1.FoundWorkspace {
 	d.t.Helper()
 	limit := uint32(100000)
-	resp, err := d.Client().FindWorkspaces(d.ctx, connect.NewRequest(&agentreplv1.FindWorkspacesRequest{Limit: &limit}))
+	resp, err := d.Client().FindWorkspaces(d.ctx, connect.NewRequest(&zettelv1.FindWorkspacesRequest{Limit: &limit}))
 	if err != nil || resp.Msg.GetSuccess().GetComplete() == nil {
 		d.t.Errorf("harness: %s from the shared daemon: FindWorkspaces = (%v, %v), want every workspace in one answer", what, resp, err)
 		return nil
@@ -216,7 +216,7 @@ func canonicalDir(dir string) string {
 // dropHeld drops every prompt the workspace's held section holds.
 func (d *Daemon) dropHeld(ws *workspacev1.WorkspaceRef) {
 	d.t.Helper()
-	resp, err := d.Client().OpenFeed(d.ctx, connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ws}))
+	resp, err := d.Client().OpenFeed(d.ctx, connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws}))
 	if err != nil || resp.Msg.GetSuccess() == nil {
 		d.t.Errorf("harness: retire %s from the shared daemon: OpenFeed for its held section = (%v, %v)", ws.GetDir(), resp, err)
 		return
@@ -226,8 +226,8 @@ func (d *Daemon) dropHeld(ws *workspacev1.WorkspaceRef) {
 		if prompt == nil {
 			continue
 		}
-		drop, err := d.Client().UpdateHeldPrompt(d.ctx, connect.NewRequest(&agentreplv1.UpdateHeldPromptRequest{
-			Workspace: ws, Turn: prompt.GetTurn(), Action: &agentreplv1.UpdateHeldPromptRequest_Drop{Drop: &agentreplv1.UpdateHeldPromptDrop{}},
+		drop, err := d.Client().UpdateHeldPrompt(d.ctx, connect.NewRequest(&zettelv1.UpdateHeldPromptRequest{
+			Workspace: ws, Turn: prompt.GetTurn(), Action: &zettelv1.UpdateHeldPromptRequest_Drop{Drop: &zettelv1.UpdateHeldPromptDrop{}},
 		}))
 		if err != nil || drop.Msg.GetSuccess() == nil {
 			d.t.Errorf("harness: retire %s from the shared daemon: drop held prompt %s = (%v, %v)", ws.GetDir(), prompt.GetTurn().GetValue(), drop, err)

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // TestANestedStoreCallRunsOnItsOperationsConnection pins the reuse: the pool

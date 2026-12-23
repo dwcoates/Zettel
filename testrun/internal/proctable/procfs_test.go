@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/logging/procstat"
+	"zettel/logging/procstat"
 )
 
 // procFixture is one process in a /proc fixture tree.

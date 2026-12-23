@@ -6,7 +6,7 @@ it started. The vendor loads its skills once, at its process's start
 0.3.280: a skill written into `<config>/skills/` or `<cwd>/.claude/skills/`
 after the start is not listed by `supportedCommands()` 2s or 10s later), so
 re-reading the catalog at every turn end can never surface it. The live
-symptom was `agentic-puzzle-gns-spec`, whose catalog lacked every agent-repl
+symptom was `agentic-puzzle-gns-spec`, whose catalog lacked every Zettel
 skill linked into `~/.claude-chesscom/skills` after it started.
 
 Every proto change here is pre-approved by the owner's standing ruling

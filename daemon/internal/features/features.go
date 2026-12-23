@@ -1,19 +1,19 @@
-// Package features reads which of agent-repl's optional features the user has
+// Package features reads which of Zettel's optional features the user has
 // turned on. Each is a feature a person may not have, so each is OFF unless
 // its variable says `on`, and a feature that is off is never built: nothing
 // of it runs, and none of its requirements is checked or installed
 // (bin/requirements.sh, `enabled_by`).
 //
 // THE FEATURES.
-//   - Chesscom (AGENT_REPL_CHESSCOM): what only Chess.com's own services and
+//   - Chesscom (ZETTEL_CHESSCOM): what only Chess.com's own services and
 //     repositories serve. These are the chess board service and its
 //     show_chess_board tool, GNS page links, the `ChessCom` GitHub owner of
 //     the work account, and the explanation-engine skills and keys.
-//   - Slack (AGENT_REPL_SLACK): reading and following Slack, which runs
+//   - Slack (ZETTEL_SLACK): reading and following Slack, which runs
 //     through the user's own `gns` command line and its kept-alive sign-in.
 //
 // A feature that is off and is met while serving a workspace is reported to
-// the Configuration Monitor (agentrepl.v1.UnconfiguredFeature), which tells
+// the Configuration Monitor (zettel.v1.UnconfiguredFeature), which tells
 // the workspace once and offers to turn it on.
 package features
 
@@ -21,7 +21,7 @@ import (
 	"fmt"
 	"strings"
 
-	"agent-repld/internal/usersetup"
+	"zettel/daemon/internal/usersetup"
 )
 
 // The features' names, as a requirements manifest's `enabled_by` names them.
@@ -41,9 +41,9 @@ var EnvChesscom = Var(Chesscom)
 var EnvSlack = Var(Slack)
 
 // Var answers the variable that turns the feature NAME on:
-// AGENT_REPL_<NAME>, upper-cased, as bin/requirements.sh's feature_var does.
+// ZETTEL_<NAME>, upper-cased, as bin/requirements.sh's feature_var does.
 func Var(name string) string {
-	return "AGENT_REPL_" + strings.ToUpper(name)
+	return "ZETTEL_" + strings.ToUpper(name)
 }
 
 // On and Off are the two values a feature's variable may hold. Unset is Off.

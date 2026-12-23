@@ -3,10 +3,10 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
-import { ShowChatNodeResponseSchema, type ShowChatNodeResponse } from "../../../proto/gen/ts/agentrepl/v1/endpoint_show_chat_node_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
+import { ShowChatNodeResponseSchema, type ShowChatNodeResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_show_chat_node_pb";
 import { spyLog } from "../log-spy.js";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { sendGesture } from "../../src/rpc/gesture.js";
 import { NOW, SINK, WORKSPACE, fakeTicker } from "../sidebar/harness.js";
 import { testAppContext } from "./app-context.js";
@@ -14,10 +14,10 @@ import { testAppContext } from "./app-context.js";
 /** Send ShowChatNode to a daemon answering ANSWER. */
 function send(answer: () => ShowChatNodeResponse): Promise<string | null> {
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, { showChatNode: answer });
+    service(Zettel, { showChatNode: answer });
   });
   const ctx = testAppContext({
-    client: createAgentReplClient(transport),
+    client: createZettelClient(transport),
     workspace: WORKSPACE,
     ticker: fakeTicker(NOW),
     failures: SINK,

@@ -9,10 +9,10 @@ import (
 	"runtime"
 	"testing"
 
-	"agentrepl/logging/sockethold"
+	"zettel/logging/sockethold"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/features"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/features"
 )
 
 // writeManifests writes the root manifest and its includes under a fresh

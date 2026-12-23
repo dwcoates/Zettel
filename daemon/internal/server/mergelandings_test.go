@@ -7,11 +7,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/merge"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/wsm"
 )
 
 // landingAt is a landing of HEAD by PATH at second AT.
@@ -21,9 +21,9 @@ func landingAt(head string, path wsm.LandingPath, at int64) wsm.MergeLanding {
 
 // listLandings asks for repo-1's landings from SINCE to UNTIL, seconds; a
 // zero UNTIL leaves the end unset.
-func listLandings(t *testing.T, h *harness, since, until int64) *connect.Response[agentreplv1.ListMergeLandingsResponse] {
+func listLandings(t *testing.T, h *harness, since, until int64) *connect.Response[zettelv1.ListMergeLandingsResponse] {
 	t.Helper()
-	req := &agentreplv1.ListMergeLandingsRequest{Repository: &workspacev1.RepositoryRef{Id: "repo-1"}, SinceMs: since * 1000}
+	req := &zettelv1.ListMergeLandingsRequest{Repository: &workspacev1.RepositoryRef{Id: "repo-1"}, SinceMs: since * 1000}
 	if until != 0 {
 		ms := until * 1000
 		req.UntilMs = &ms
@@ -136,7 +136,7 @@ func TestListMergeLandingsRefusesAMalformedWindow(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			req := &agentreplv1.ListMergeLandingsRequest{Repository: &workspacev1.RepositoryRef{Id: "repo-1"}, SinceMs: tt.since * 1000}
+			req := &zettelv1.ListMergeLandingsRequest{Repository: &workspacev1.RepositoryRef{Id: "repo-1"}, SinceMs: tt.since * 1000}
 			if tt.until != 0 {
 				ms := tt.until * 1000
 				req.UntilMs = &ms
@@ -159,7 +159,7 @@ func TestRecordDirectLandingReportsTheCallerAndAnswersThePath(t *testing.T) {
 	h.Merge.directPath = wsm.LandingQueueBypass
 
 	// Act
-	resp, err := h.Client.RecordDirectLanding(context.Background(), connect.NewRequest(&agentreplv1.RecordDirectLandingRequest{
+	resp, err := h.Client.RecordDirectLanding(context.Background(), connect.NewRequest(&zettelv1.RecordDirectLandingRequest{
 		Repository: &workspacev1.RepositoryRef{Dir: "/repo"}, Branch: "feature", LandedHead: "abc", Caller: ref()}))
 
 	// Assert
@@ -177,7 +177,7 @@ func TestRecordDirectLandingWithNoCallerNamesNone(t *testing.T) {
 	h.Merge.directPath = wsm.LandingDirect
 
 	// Act
-	resp, err := h.Client.RecordDirectLanding(context.Background(), connect.NewRequest(&agentreplv1.RecordDirectLandingRequest{
+	resp, err := h.Client.RecordDirectLanding(context.Background(), connect.NewRequest(&zettelv1.RecordDirectLandingRequest{
 		Repository: &workspacev1.RepositoryRef{Dir: "/repo"}, Branch: "feature", LandedHead: "abc"}))
 
 	// Assert
@@ -191,7 +191,7 @@ func TestRecordDirectLandingRefusesAnUnknownCaller(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	resp, err := h.Client.RecordDirectLanding(context.Background(), connect.NewRequest(&agentreplv1.RecordDirectLandingRequest{
+	resp, err := h.Client.RecordDirectLanding(context.Background(), connect.NewRequest(&zettelv1.RecordDirectLandingRequest{
 		Repository: &workspacev1.RepositoryRef{Dir: "/repo"}, Branch: "feature", LandedHead: "abc", Caller: &workspacev1.WorkspaceRef{Id: "ws-nobody"}}))
 
 	// Assert
@@ -203,11 +203,11 @@ func TestRecordDirectLandingRefusesAnUnknownCaller(t *testing.T) {
 func TestRecordDirectLandingRefusesAMalformedReport(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.RecordDirectLandingRequest
+		req  *zettelv1.RecordDirectLandingRequest
 	}{
-		{name: "no repository", req: &agentreplv1.RecordDirectLandingRequest{Branch: "feature", LandedHead: "abc"}},
-		{name: "no branch", req: &agentreplv1.RecordDirectLandingRequest{Repository: &workspacev1.RepositoryRef{Dir: "/repo"}, LandedHead: "abc"}},
-		{name: "no head", req: &agentreplv1.RecordDirectLandingRequest{Repository: &workspacev1.RepositoryRef{Dir: "/repo"}, Branch: "feature"}},
+		{name: "no repository", req: &zettelv1.RecordDirectLandingRequest{Branch: "feature", LandedHead: "abc"}},
+		{name: "no branch", req: &zettelv1.RecordDirectLandingRequest{Repository: &workspacev1.RepositoryRef{Dir: "/repo"}, LandedHead: "abc"}},
+		{name: "no head", req: &zettelv1.RecordDirectLandingRequest{Repository: &workspacev1.RepositoryRef{Dir: "/repo"}, Branch: "feature"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

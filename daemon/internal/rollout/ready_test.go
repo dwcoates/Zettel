@@ -10,33 +10,33 @@ import (
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 )
 
 // healthOnly answers DaemonHealth and nothing else.
 type healthOnly struct {
-	agentreplv1connect.UnimplementedAgentReplHandler
+	zettelv1connect.UnimplementedZettelHandler
 	answer error
 }
 
-func (h healthOnly) DaemonHealth(context.Context, *connect.Request[agentreplv1.DaemonHealthRequest]) (*connect.Response[agentreplv1.DaemonHealthResponse], error) {
+func (h healthOnly) DaemonHealth(context.Context, *connect.Request[zettelv1.DaemonHealthRequest]) (*connect.Response[zettelv1.DaemonHealthResponse], error) {
 	if h.answer != nil {
 		return nil, h.answer
 	}
-	return connect.NewResponse(&agentreplv1.DaemonHealthResponse{}), nil
+	return connect.NewResponse(&zettelv1.DaemonHealthResponse{}), nil
 }
 
 // serveHealth serves svc over h2c on a loopback listener and answers its
 // address; the server is closed at the end of the test.
-func serveHealth(t *testing.T, svc agentreplv1connect.AgentReplHandler) string {
+func serveHealth(t *testing.T, svc zettelv1connect.ZettelHandler) string {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
 	mux := http.NewServeMux()
-	mux.Handle(agentreplv1connect.NewAgentReplHandler(svc))
+	mux.Handle(zettelv1connect.NewZettelHandler(svc))
 	server := &http.Server{Handler: h2c.NewHandler(mux, &http2.Server{})}
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(listener) }()

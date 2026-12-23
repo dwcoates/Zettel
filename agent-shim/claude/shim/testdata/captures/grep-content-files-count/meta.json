@@ -19,7 +19,7 @@
     "tool:Grep(output_mode=count)",
     "tool_result:grep"
   ],
-  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-conversation-history-TcFrqH-cwd",
+  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-conversation-history-TcFrqH-cwd",
   "api_key_source": "none",
   "auth_mode": "config_root",
   "captured_at": "2026-09-01T20:19:07.437Z",

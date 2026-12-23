@@ -3,7 +3,7 @@ package dlog
 import (
 	"testing"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 )
 
 // renderOnce logs one row decision for each named workspace through a fresh
@@ -135,7 +135,7 @@ func TestAHeldRecordIsReplayedKeyedByTheCallThatWroteIt(t *testing.T) {
 	f.Flush()
 
 	// Assert.
-	want := logsite.Key(RuntimeDaemon, "agent-repld/internal/dlog.TestAHeldRecordIsReplayedKeyedByTheCallThatWroteIt", "held for the flush")
+	want := logsite.Key(RuntimeDaemon, "zettel/daemon/internal/dlog.TestAHeldRecordIsReplayedKeyedByTheCallThatWroteIt", "held for the flush")
 	if rec, ok := FindRecord(log.Records(), RecordQuery{Operation: "daemon.sidebar.row"}); !ok || rec.Site != want {
 		t.Fatalf("record = %+v, %v; want it keyed %s, not by the flush", rec, ok, want)
 	}

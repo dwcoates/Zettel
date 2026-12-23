@@ -34,7 +34,7 @@ import {
   type InterruptResponse,
   type InterruptSuccess,
   InterruptRequestSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_interrupt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
 import { frameUndecodable } from "../failure/sink.js";
 import { interruptErrorSentence, logInterruptRefusal } from "../interrupt-error.js";
 import { createLogger } from "../log.js";

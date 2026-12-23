@@ -4,7 +4,7 @@
  * its own (the roster or the chat view that follows is the answer).
  */
 import type { DescMessage, Message } from "@bufbuild/protobuf";
-import type { AgentReplClient } from "./client.js";
+import type { ZettelClient } from "./client.js";
 import { noteRefusedArm } from "./refusal.js";
 import { requireCase } from "./strict.js";
 import { callUnary, type UnaryContext } from "./unary.js";
@@ -21,7 +21,7 @@ export function sendGesture<Res extends GestureResponse>(
   ctx: UnaryContext,
   rpc: string,
   operation: string,
-  fn: (client: AgentReplClient) => Promise<Res>,
+  fn: (client: ZettelClient) => Promise<Res>,
   schema: DescMessage,
 ): Promise<string | null> {
   return callUnary(ctx, rpc, fn, schema).then(

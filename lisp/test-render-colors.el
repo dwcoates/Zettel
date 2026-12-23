@@ -15,7 +15,7 @@
 ;; bar declares, and which glyph each merge arm draws.
 ;;
 ;; Run with:
-;;   AGENT_REPL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
+;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
 ;;     -l lisp/test-render-colors.el -f ert-run-tests-batch-and-exit
 
 ;;; Code:
@@ -26,260 +26,260 @@
 (let ((dir (file-name-directory (or load-file-name buffer-file-name))))
   (load (expand-file-name "test-helpers.el" dir) nil t))
 
-(defconst agent-repl-test--color-fixture
+(defconst zettel-workspace-test--color-fixture
   (with-temp-buffer
-    (insert-file-contents agent-repl-test--render-colors-path)
+    (insert-file-contents zettel-workspace-test--render-colors-path)
     (let ((json-object-type 'alist)
           (json-array-type 'list)
           (json-key-type 'string))
       (json-read)))
   "The checked-in cross-language color assignment, decoded.")
 
-(defconst agent-repl-test--color-fixture-text
+(defconst zettel-workspace-test--color-fixture-text
   (with-temp-buffer
-    (insert-file-contents agent-repl-test--render-colors-path)
+    (insert-file-contents zettel-workspace-test--render-colors-path)
     (buffer-string))
   "The fixture's raw text, for the assertions that are about what is ABSENT.")
 
-(defun agent-repl-test--fixture (key)
+(defun zettel-workspace-test--fixture (key)
   "Return the fixture's KEY section."
-  (cdr (assoc key agent-repl-test--color-fixture)))
+  (cdr (assoc key zettel-workspace-test--color-fixture)))
 
-(defun agent-repl-test--arm-keyword (wire-name)
+(defun zettel-workspace-test--arm-keyword (wire-name)
   "Return the elisp arm keyword for the fixture's WIRE-NAME (snake_case)."
   (intern (concat ":" (replace-regexp-in-string "_" "-" wire-name))))
 
-(defun agent-repl-test--wire-name (arm)
+(defun zettel-workspace-test--wire-name (arm)
   "Return the fixture's snake_case spelling of the elisp ARM keyword."
   (replace-regexp-in-string "-" "_" (substring (symbol-name arm) 1)))
 
-(defun agent-repl-test--glyph-table-mismatches (key table)
+(defun zettel-workspace-test--glyph-table-mismatches (key table)
   "Return where the glyph TABLE disagrees with the fixture's KEY section.
 Every fixture row must have the fixture\='s glyph NAME in TABLE, and every
 TABLE row must be named by the fixture.  The result lists each offending
 wire name, fixture rows first, so nil means the two agree row for row."
-  (let ((fixture (agent-repl-test--fixture key)))
+  (let ((fixture (zettel-workspace-test--fixture key)))
     (append
      (seq-keep (lambda (entry)
-                 (unless (equal (alist-get (agent-repl-test--arm-keyword (car entry))
+                 (unless (equal (alist-get (zettel-workspace-test--arm-keyword (car entry))
                                            table)
                                 (cdr entry))
                    (car entry)))
                fixture)
      (seq-keep (lambda (row)
-                 (let ((wire (agent-repl-test--wire-name (car row))))
+                 (let ((wire (zettel-workspace-test--wire-name (car row))))
                    (unless (assoc wire fixture) wire)))
                table))))
 
-(ert-deftest agent-repl-test-colors-glyph-mismatches-agree ()
+(ert-deftest zettel-workspace-test-colors-glyph-mismatches-agree ()
   "A table matching the fixture row for row has no mismatches."
   ;; Act / Assert
-  (should (null (agent-repl-test--glyph-table-mismatches
+  (should (null (zettel-workspace-test--glyph-table-mismatches
                  "gate_glyphs" '((:permission . "exclaim") (:question . "ask") (:cold-gate . "snowflake"))))))
 
-(ert-deftest agent-repl-test-colors-glyph-mismatches-a-missing-row ()
+(ert-deftest zettel-workspace-test-colors-glyph-mismatches-a-missing-row ()
   "A fixture row with no glyph in the table is reported."
   ;; Act / Assert
-  (should (equal (agent-repl-test--glyph-table-mismatches
+  (should (equal (zettel-workspace-test--glyph-table-mismatches
                   "gate_glyphs" '((:permission . "exclaim") (:cold-gate . "snowflake")))
                  '("question"))))
 
-(ert-deftest agent-repl-test-colors-glyph-mismatches-a-non-string-glyph ()
+(ert-deftest zettel-workspace-test-colors-glyph-mismatches-a-non-string-glyph ()
   "A table row whose glyph is not a string counts as missing."
   ;; Act / Assert
-  (should (equal (agent-repl-test--glyph-table-mismatches
+  (should (equal (zettel-workspace-test--glyph-table-mismatches
                   "gate_glyphs" '((:permission . "exclaim") (:question . nil) (:cold-gate . "snowflake")))
                  '("question"))))
 
-(ert-deftest agent-repl-test-colors-glyph-mismatches-another-name ()
+(ert-deftest zettel-workspace-test-colors-glyph-mismatches-another-name ()
   "A table row naming a glyph other than the fixture\='s is reported."
   ;; Act / Assert
-  (should (equal (agent-repl-test--glyph-table-mismatches
+  (should (equal (zettel-workspace-test--glyph-table-mismatches
                   "gate_glyphs" '((:permission . "exclaim") (:question . "❓") (:cold-gate . "snowflake")))
                  '("question"))))
 
-(ert-deftest agent-repl-test-colors-glyph-mismatches-an-extra-row ()
+(ert-deftest zettel-workspace-test-colors-glyph-mismatches-an-extra-row ()
   "A table row the fixture does not name is reported."
   ;; Act / Assert
-  (should (equal (agent-repl-test--glyph-table-mismatches
+  (should (equal (zettel-workspace-test--glyph-table-mismatches
                   "gate_glyphs"
                   '((:permission . "exclaim") (:question . "ask") (:cold-gate . "snowflake") (:waiting . "~")))
                  '("waiting"))))
 
 ;;;; ---- roster_status, row for row --------------------------------------
 
-(ert-deftest agent-repl-test-colors-every-fixture-arm-has-a-local-row ()
+(ert-deftest zettel-workspace-test-colors-every-fixture-arm-has-a-local-row ()
   "Every arm the fixture assigns a color has a row in the local table.
 An arm landing in the contract with no local row would reach the palette
 needing a color nobody agreed on."
   ;; Act / Assert
-  (dolist (entry (agent-repl-test--fixture "roster_status"))
-    (should (assq (agent-repl-test--arm-keyword (car entry))
-                  agent-repl-status-color-table))))
+  (dolist (entry (zettel-workspace-test--fixture "roster_status"))
+    (should (assq (zettel-workspace-test--arm-keyword (car entry))
+                  zettel-workspace-status-color-table))))
 
-(ert-deftest agent-repl-test-colors-every-local-row-is-a-fixture-arm ()
+(ert-deftest zettel-workspace-test-colors-every-local-row-is-a-fixture-arm ()
   "Every arm the local table colors is one the fixture declares.
 A local row for an arm the contract does not have is a private state, and
 a private state is exactly the drift this file exists to catch."
   ;; Act / Assert
-  (dolist (row agent-repl-status-color-table)
-    (should (assoc (agent-repl-test--wire-name (car row))
-                   (agent-repl-test--fixture "roster_status")))))
+  (dolist (row zettel-workspace-status-color-table)
+    (should (assoc (zettel-workspace-test--wire-name (car row))
+                   (zettel-workspace-test--fixture "roster_status")))))
 
-(ert-deftest agent-repl-test-colors-every-arm-takes-the-fixture-color ()
+(ert-deftest zettel-workspace-test-colors-every-arm-takes-the-fixture-color ()
   "Each arm takes exactly the color the fixture assigns it."
   ;; Act / Assert
-  (dolist (entry (agent-repl-test--fixture "roster_status"))
-    (should (equal (alist-get (agent-repl-test--arm-keyword (car entry))
-                              agent-repl-status-color-table)
+  (dolist (entry (zettel-workspace-test--fixture "roster_status"))
+    (should (equal (alist-get (zettel-workspace-test--arm-keyword (car entry))
+                              zettel-workspace-status-color-table)
                    (cdr entry)))))
 
-(ert-deftest agent-repl-test-colors-the-arm-set-is-the-protos-arm-set ()
+(ert-deftest zettel-workspace-test-colors-the-arm-set-is-the-protos-arm-set ()
   "The colored arms are exactly the ones the codec decodes.
 The codec's list comes from `RosterRow.status' in sidebar.proto, so this
 is the assertion that ties the color table to the contract's own arm set
 rather than to a hand-kept copy of it."
   ;; Act / Assert
   (should (equal (sort (mapcar (lambda (row) (symbol-name (car row)))
-                               agent-repl-status-color-table)
+                               zettel-workspace-status-color-table)
                        #'string<)
-                 (sort (mapcar #'symbol-name agent-repl-wire-roster-row-status-keywords)
+                 (sort (mapcar #'symbol-name zettel-workspace-wire-roster-row-status-keywords)
                        #'string<))))
 
 ;;;; ---- surface_overrides.emacs_tab_bar ---------------------------------
 
-(ert-deftest agent-repl-test-colors-every-declared-override-is-applied ()
+(ert-deftest zettel-workspace-test-colors-every-declared-override-is-applied ()
   "Every override the fixture declares for the tab bar is the color it paints."
   ;; Arrange
   (let ((declared (cdr (assoc "emacs_tab_bar"
-                              (agent-repl-test--fixture "surface_overrides")))))
+                              (zettel-workspace-test--fixture "surface_overrides")))))
     ;; Act / Assert
     (dolist (entry declared)
-      (should (equal (alist-get (agent-repl-test--arm-keyword (car entry))
-                                agent-repl-status-tab-bar-color-table)
+      (should (equal (alist-get (zettel-workspace-test--arm-keyword (car entry))
+                                zettel-workspace-status-tab-bar-color-table)
                      (cdr entry))))))
 
-(ert-deftest agent-repl-test-colors-no-undeclared-override-exists ()
+(ert-deftest zettel-workspace-test-colors-no-undeclared-override-exists ()
   "The tab bar overrides nothing the fixture has not declared.
 An undeclared divergence is illegible from the contract, which is the
 whole reason the escape hatch is a declaration."
   ;; Arrange
   (let ((declared (cdr (assoc "emacs_tab_bar"
-                              (agent-repl-test--fixture "surface_overrides")))))
+                              (zettel-workspace-test--fixture "surface_overrides")))))
     ;; Act / Assert
-    (dolist (row agent-repl-status-tab-bar-color-table)
-      (let ((shared (alist-get (car row) agent-repl-status-color-table)))
+    (dolist (row zettel-workspace-status-tab-bar-color-table)
+      (let ((shared (alist-get (car row) zettel-workspace-status-color-table)))
         (unless (equal (cdr row) shared)
-          (should (assoc (agent-repl-test--wire-name (car row)) declared)))))))
+          (should (assoc (zettel-workspace-test--wire-name (car row)) declared)))))))
 
-(ert-deftest agent-repl-test-colors-an-unoverridden-arm-keeps-the-shared-color ()
+(ert-deftest zettel-workspace-test-colors-an-unoverridden-arm-keeps-the-shared-color ()
   "An arm absent from the overrides takes the shared assignment verbatim."
   ;; Act / Assert
-  (should (equal (alist-get :thinking agent-repl-status-tab-bar-color-table)
-                 (alist-get :thinking agent-repl-status-color-table))))
+  (should (equal (alist-get :thinking zettel-workspace-status-tab-bar-color-table)
+                 (alist-get :thinking zettel-workspace-status-color-table))))
 
 ;;;; ---- merge_glyphs and gate_glyphs, row for row ----------------------
 
-(ert-deftest agent-repl-test-colors-merge-glyphs-match-the-fixture ()
+(ert-deftest zettel-workspace-test-colors-merge-glyphs-match-the-fixture ()
   "The merge glyph table agrees with the fixture row for row.
 The merge arms report which merge state they are by glyph, so a missing
 glyph would leave them unable to say."
   ;; Act / Assert
-  (should (null (agent-repl-test--glyph-table-mismatches
-                 "merge_glyphs" agent-repl-status-merge-glyphs))))
+  (should (null (zettel-workspace-test--glyph-table-mismatches
+                 "merge_glyphs" zettel-workspace-status-merge-glyphs))))
 
-(ert-deftest agent-repl-test-colors-gate-glyphs-match-the-fixture ()
+(ert-deftest zettel-workspace-test-colors-gate-glyphs-match-the-fixture ()
   "The gate glyph table agrees with the fixture row for row."
   ;; Act / Assert
-  (should (null (agent-repl-test--glyph-table-mismatches
-                 "gate_glyphs" agent-repl-status-gate-glyphs))))
+  (should (null (zettel-workspace-test--glyph-table-mismatches
+                 "gate_glyphs" zettel-workspace-status-gate-glyphs))))
 
-(ert-deftest agent-repl-test-colors-every-glyph-section-is-checked ()
+(ert-deftest zettel-workspace-test-colors-every-glyph-section-is-checked ()
   "Every fixture section named `*_glyphs' keyed by roster arms is asserted here.
 A new glyph section checked by a hand-rolled loop instead of
-`agent-repl-test--glyph-table-mismatches' would fail this test."
+`zettel-workspace-test--glyph-table-mismatches' would fail this test."
   ;; Arrange
   (let ((checked '("merge_glyphs" "gate_glyphs"))
         (feed-sections '("feed_outcome_marker_glyphs")))
     ;; Act / Assert
-    (dolist (entry agent-repl-test--color-fixture)
+    (dolist (entry zettel-workspace-test--color-fixture)
       (when (and (string-suffix-p "_glyphs" (car entry))
                  (not (member (car entry) feed-sections)))
         (should (member (car entry) checked))))))
 
 ;;;; ---- glyph_inks and one_shot_glyph_arms --------------------------------
 
-(ert-deftest agent-repl-test-colors-glyph-inks-match-the-fixture ()
+(ert-deftest zettel-workspace-test-colors-glyph-inks-match-the-fixture ()
   "The glyph ink table is the fixture's `glyph_inks', row for row."
   ;; Act / Assert
   (should (equal (sort (mapcar (lambda (row)
-                                 (cons (agent-repl-test--wire-name (car row)) (cdr row)))
-                               agent-repl-status-glyph-inks)
+                                 (cons (zettel-workspace-test--wire-name (car row)) (cdr row)))
+                               zettel-workspace-status-glyph-inks)
                        (lambda (a b) (string< (car a) (car b))))
-                 (sort (copy-sequence (agent-repl-test--fixture "glyph_inks"))
+                 (sort (copy-sequence (zettel-workspace-test--fixture "glyph_inks"))
                        (lambda (a b) (string< (car a) (car b)))))))
 
-(ert-deftest agent-repl-test-colors-every-ink-has-a-color ()
+(ert-deftest zettel-workspace-test-colors-every-ink-has-a-color ()
   "Every ink the fixture names is one this renderer can draw."
   ;; Act / Assert
-  (dolist (entry (agent-repl-test--fixture "glyph_inks"))
-    (should (stringp (cdr (assoc (cdr entry) agent-repl--ink-by-name))))))
+  (dolist (entry (zettel-workspace-test--fixture "glyph_inks"))
+    (should (stringp (cdr (assoc (cdr entry) zettel-workspace--ink-by-name))))))
 
-(ert-deftest agent-repl-test-colors-one-shot-glyph-arms-match-the-fixture ()
+(ert-deftest zettel-workspace-test-colors-one-shot-glyph-arms-match-the-fixture ()
   "The one-shot glyph's arms are the fixture's `one_shot_glyph_arms'."
   ;; Act / Assert
-  (should (equal (sort (mapcar #'agent-repl-test--wire-name
-                               agent-repl-status-one-shot-glyph-arms)
+  (should (equal (sort (mapcar #'zettel-workspace-test--wire-name
+                               zettel-workspace-status-one-shot-glyph-arms)
                        #'string<)
-                 (sort (copy-sequence (agent-repl-test--fixture "one_shot_glyph_arms"))
+                 (sort (copy-sequence (zettel-workspace-test--fixture "one_shot_glyph_arms"))
                        #'string<))))
 
 ;;;; ---- The five colors -------------------------------------------------
 
-(ert-deftest agent-repl-test-colors-the-palette-is-the-fixtures-five ()
+(ert-deftest zettel-workspace-test-colors-the-palette-is-the-fixtures-five ()
   "The renderer draws exactly the five colors the fixture declares."
   ;; Act / Assert
-  (should (equal (sort (mapcar #'car agent-repl--color-by-name) #'string<)
-                 (sort (copy-sequence (agent-repl-test--fixture "colors")) #'string<))))
+  (should (equal (sort (mapcar #'car zettel-workspace--color-by-name) #'string<)
+                 (sort (copy-sequence (zettel-workspace-test--fixture "colors")) #'string<))))
 
-(ert-deftest agent-repl-test-colors-precedence-matches-the-fixture-exactly ()
+(ert-deftest zettel-workspace-test-colors-precedence-matches-the-fixture-exactly ()
   "The precedence order is the fixture's, in order — not merely its set."
   ;; Act / Assert
-  (should (equal agent-repl--color-precedence
-                 (agent-repl-test--fixture "precedence"))))
+  (should (equal zettel-workspace--color-precedence
+                 (zettel-workspace-test--fixture "precedence"))))
 
-(ert-deftest agent-repl-test-colors-every-assigned-color-is-one-of-the-five ()
+(ert-deftest zettel-workspace-test-colors-every-assigned-color-is-one-of-the-five ()
   "No arm is assigned a color outside the five (or the real answer `none')."
   ;; Act / Assert
-  (dolist (row agent-repl-status-tab-bar-color-table)
+  (dolist (row zettel-workspace-status-tab-bar-color-table)
     (should (member (cdr row)
-                    (cons "none" (agent-repl-test--fixture "colors"))))))
+                    (cons "none" (zettel-workspace-test--fixture "colors"))))))
 
 ;;;; ---- Teal is gone ----------------------------------------------------
 
-(ert-deftest agent-repl-test-colors-the-fixture-carries-no-teal ()
+(ert-deftest zettel-workspace-test-colors-the-fixture-carries-no-teal ()
   "Teal left the contract with hibernation."
   ;; Act / Assert
-  (should-not (member "teal" (agent-repl-test--fixture "colors"))))
+  (should-not (member "teal" (zettel-workspace-test--fixture "colors"))))
 
-(ert-deftest agent-repl-test-colors-no-arm-is-painted-teal ()
+(ert-deftest zettel-workspace-test-colors-no-arm-is-painted-teal ()
   "No local assignment names teal."
   ;; Act / Assert
-  (should-not (cl-find "teal" agent-repl-status-tab-bar-color-table
+  (should-not (cl-find "teal" zettel-workspace-status-tab-bar-color-table
                        :key #'cdr :test #'equal)))
 
-(ert-deftest agent-repl-test-colors-the-renderer-defines-no-teal ()
+(ert-deftest zettel-workspace-test-colors-the-renderer-defines-no-teal ()
   "The renderer holds no teal value to paint with."
   ;; Act / Assert
-  (should-not (assoc "teal" agent-repl--color-by-name)))
+  (should-not (assoc "teal" zettel-workspace--color-by-name)))
 
 ;;;; ---- The retired enum ------------------------------------------------
 
-(ert-deftest agent-repl-test-colors-the-fixture-carries-no-render-state-enum ()
+(ert-deftest zettel-workspace-test-colors-the-fixture-carries-no-render-state-enum ()
   "States are named by their frontend.v1 oneof arms, never by RENDER_STATE_*.
 The daemon resolves every view, so the arm it sets IS the state a
 renderer paints and there is no second spelling to keep aligned."
   ;; Act / Assert
-  (should-not (string-match-p "RENDER_STATE_" agent-repl-test--color-fixture-text)))
+  (should-not (string-match-p "RENDER_STATE_" zettel-workspace-test--color-fixture-text)))
 
 ;;; test-render-colors.el ends here

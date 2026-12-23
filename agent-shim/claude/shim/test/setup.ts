@@ -4,4 +4,4 @@
 // set, src/vendor-guard.ts throws at the one chokepoint that can load the
 // vendor SDK, so a test that accidentally takes a non-fake path fails loudly
 // instead of spending tokens.
-process.env.AGENT_REPL_FORBID_VENDOR_CALLS = "1";
+process.env.ZETTEL_FORBID_VENDOR_CALLS = "1";

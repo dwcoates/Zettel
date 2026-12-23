@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 func TestStream(t *testing.T) {
@@ -27,7 +27,7 @@ func TestStream(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			s := New(ctx)
-			frame := &agentreplv1.WatchWorkspaceRosterResponse{}
+			frame := &zettelv1.WatchWorkspaceRosterResponse{}
 			s.Frames <- frame
 
 			// Act

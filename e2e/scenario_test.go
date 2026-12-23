@@ -3,7 +3,7 @@ package e2e
 import (
 	"testing"
 
-	scenariokit "agentrepl/e2e/kit/scenario"
+	scenariokit "zettel/e2e/kit/scenario"
 )
 
 // A SCENARIO IS ONE TOP-LEVEL TEST WHOSE NAMED STEPS RUN IN ORDER

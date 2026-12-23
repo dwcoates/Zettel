@@ -1,6 +1,6 @@
 package main
 
-import "agentrepl/logging/hostboot"
+import "zettel/logging/hostboot"
 
 // platformBootTimeMillis reads darwin's kern.boottime through the shared
 // hostboot package, the one reader of the host's boot instant every Go

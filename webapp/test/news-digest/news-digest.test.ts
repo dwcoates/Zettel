@@ -5,15 +5,15 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import {
   DismissNewsDigestResponseSchema,
   type DismissNewsDigestRequest,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_dismiss_news_digest_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_dismiss_news_digest_pb";
 import {
   OpenExternalResponseSchema,
   type OpenExternalRequest,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_external_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
 import {
   NewsDigestStandingSchema,
   type NewsDigestStanding,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_daemon_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
 import { NewsDigestOverlaySchema } from "../../../proto/gen/ts/frontend/v1/news_digest_pb";
 import {
   CLOSE_LABEL,
@@ -44,7 +44,7 @@ function overlayInit(): OverlayInit {
     header: { title: { text: "Claude news · Oct 2" }, period: { fromMs: FROM_MS, toMs: TO_MS } },
     sections: [
       {
-        heading: { text: "Affects the agent-repl backend" },
+        heading: { text: "Affects the Zettel backend" },
         kind: { kind: { case: "backend", value: {} } },
         items: [
           {
@@ -159,7 +159,7 @@ describe("mountNewsDigest: drawing the standing", () => {
     expect(w.host.hidden).toBe(false);
     expect(w.host.querySelector(".news-digest-title")?.textContent).toBe("Claude news · Oct 2");
     expect([...w.host.querySelectorAll(".news-digest-section-heading")].map((h) => h.textContent)).toEqual([
-      "Affects the agent-repl backend",
+      "Affects the Zettel backend",
       "New features",
     ]);
   });
@@ -354,7 +354,7 @@ function quietInit(): OverlayInit {
   const init = overlayInit();
   init.week = {
     heading: { text: "Since last week" },
-    outcome: { case: "quiet", value: { text: "Nothing since last week could regress agent-repl." } },
+    outcome: { case: "quiet", value: { text: "Nothing since last week could regress Zettel." } },
   };
   return init;
 }
@@ -463,7 +463,7 @@ describe("mountNewsDigest: since last week", () => {
     w.digest.apply(shown(quietInit()));
     // ASSERT
     expect(w.host.querySelector('[data-week="quiet"] [data-week-quiet]')?.textContent).toBe(
-      "Nothing since last week could regress agent-repl.",
+      "Nothing since last week could regress Zettel.",
     );
   });
 

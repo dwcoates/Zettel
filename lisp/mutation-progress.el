@@ -22,8 +22,8 @@
 (require 'log-site)
 
 
-(defconst agent-repl-mutation-progress--scope
-  '(:agent-repl-central "workspace creation and daemon administration can precede workspace ownership")
+(defconst zettel-workspace-mutation-progress--scope
+  '(:zettel-workspace-central "workspace creation and daemon administration can precede workspace ownership")
   "The log scope for mutation progress: it precedes any workspace's ownership.")
 
 ;;;; ---- The one progress report ------------------------------------------
@@ -35,15 +35,15 @@
 ;; vocabularies for one operation, so the vocabulary is a TABLE here and the
 ;; entry points supply only which phase they reached.
 ;;
-;; The echo goes through `agent-repl--backend-phase', which is the module's
+;; The echo goes through `zettel-workspace--backend-phase', which is the module's
 ;; existing startup-phase channel: one call produces both the durable log
-;; record and the minibuffer line, and the line is prefixed "agent-repl: "
+;; record and the minibuffer line, and the line is prefixed "zettel: "
 ;; exactly as "bouncing the store service…" and "backend restart complete"
 ;; already are.  That is deliberate -- a workspace coming up is the same kind
 ;; of event as the backend coming up, and it should read the same.
 
 (eval-and-compile
-(defconst agent-repl-workspace-progress-phases
+(defconst zettel-workspace-workspace-progress-phases
   '((:create
      (:requested . "creating workspace…")
      (:accepted . "creating workspace: request accepted…")
@@ -78,7 +78,7 @@
      (:failed . "registering the repository FAILED: %s"))
     (:forget-repository
      (:requested . "forgetting the repository %s…")
-     (:completed . "repository forgotten: %s, %s workspace(s) removed from agent-repl, no file touched")
+     (:completed . "repository forgotten: %s, %s workspace(s) removed from Zettel, no file touched")
      (:failed . "forgetting the repository FAILED: %s")))
   "The sentence every workspace create/open/register phase is echoed as.
 
@@ -110,9 +110,9 @@ and FAILED in capitals because a failure has to be readable at a glance
 in a line the user was not watching for.
 
 The table is read at COMPILE time too: each entry is its own log site
-\(`agent-repl-workspace-progress--record').")
+\(`zettel-workspace-workspace-progress--record').")
 
-(defun agent-repl-workspace-progress--site-template (template)
+(defun zettel-workspace-workspace-progress--site-template (template)
   "Return phase TEMPLATE as its log site's template.
 Each `%s' hole becomes the next placeholder, {detail_1}, {detail_2} ...,
 and a literal brace is doubled, so the site renders from the details
@@ -123,10 +123,11 @@ exactly as `format' fills TEMPLATE from them."
      (replace-regexp-in-string "[{}]" "\\&\\&" template t)
      t t))))
 
-(defmacro agent-repl-workspace-progress--record (kind phase details)
+(defmacro zettel-workspace-workspace-progress--record (kind phase details)
   "Record and echo KIND's PHASE, filled from DETAILS, at the phase's own site.
-Expands to one literal `agent-repl--backend-phase' call per entry of
-`agent-repl-workspace-progress-phases', so every phase is its own log site:
+Expands to one literal `zettel-workspace--backend-phase' call per entry of
+`zettel-workspace-workspace-progress-phases', so every phase is its own log
+site:
 its template is the phase's sentence (each `%s' a {detail_N}), its
 operation names the phase, and the details ride as its named values.  A
 KIND/PHASE the table does not hold signals."
@@ -134,28 +135,28 @@ KIND/PHASE the table does not hold signals."
     `(let ((,k ,kind) (,p ,phase) (,d ,details))
        (pcase (cons ,k ,p)
          ,@(cl-loop
-            for (kind-key . phases) in agent-repl-workspace-progress-phases
+            for (kind-key . phases) in zettel-workspace-workspace-progress-phases
             append
             (cl-loop
              for (phase-key . template) in phases
              collect
-             (let* ((site-template (agent-repl-workspace-progress--site-template template))
-                    (holes (length (agent-repl-log-site-placeholders site-template))))
+             (let* ((site-template (zettel-workspace-workspace-progress--site-template template))
+                    (holes (length (zettel-workspace-log-site-placeholders site-template))))
                `(',(cons kind-key phase-key)
-                 (agent-repl--backend-phase
-                  agent-repl-workspace-progress--scope ,site-template
+                 (zettel-workspace--backend-phase
+                  zettel-workspace-workspace-progress--scope ,site-template
                   ,@(cl-loop for i from 1 to holes
                              append (list (intern (format ":detail_%d" i))
                                           `(nth ,(1- i) ,d))))))))
-         (_ (error "agent-repl-workspace-progress--record: %S %S is no phase" ,k ,p))))))
+         (_ (error "zettel-workspace-workspace-progress--record: %S %S is no phase" ,k ,p))))))
 
-(defconst agent-repl-workspace-progress--scope
-  agent-repl-mutation-progress--scope
+(defconst zettel-workspace-workspace-progress--scope
+  zettel-workspace-mutation-progress--scope
   "The log scope every workspace-progress phase is recorded under.
 The same scope the correlation seat uses: a create\='s phases PRECEDE the
 workspace\='s existence, so none of them has a workspace sink to route to.")
 
-(defun agent-repl-workspace-progress-report (kind phase &rest details)
+(defun zettel-workspace-workspace-progress-report (kind phase &rest details)
   "Report that a workspace mutation of KIND reached PHASE, naming DETAILS.
 
 THE ONE REPORTING FUNCTION.  It records the phase and echoes it in a
@@ -171,15 +172,15 @@ that scrolls away.
 
 Returns the echoed sentence, or nil when KIND/PHASE names no template --
 which is a bug in the caller, reported and never guessed at."
-  (let ((template (alist-get phase (alist-get kind agent-repl-workspace-progress-phases))))
+  (let ((template (alist-get phase (alist-get kind zettel-workspace-workspace-progress-phases))))
     (if (null template)
         (progn
-          (agent-repl--error agent-repl-workspace-progress--scope
+          (zettel-workspace--error zettel-workspace-workspace-progress--scope
                              "elisp.workspace-progress.unknown-phase kind={kind} phase={phase} details={details}"
                              :kind (prin1-to-string kind) :phase (prin1-to-string phase) :details (prin1-to-string details))
           nil)
       (when (eq phase :failed)
-        (agent-repl--error agent-repl-workspace-progress--scope
+        (zettel-workspace--error zettel-workspace-workspace-progress--scope
                            "elisp.workspace-progress.failed kind={kind} details={details}" :kind (prin1-to-string kind) :details (prin1-to-string details)))
       ;; The sentence is the user's copy, worded per phase by the table, and
       ;; each phase is its own site, rendered from the details as `format'
@@ -187,29 +188,29 @@ which is a bug in the caller, reported and never guessed at."
       ;; sentence is made first so a phase given too few details signals,
       ;; as `format' does, before anything is recorded.
       (let ((sentence (apply #'format template details)))
-        (agent-repl-workspace-progress--record kind phase details)
+        (zettel-workspace-workspace-progress--record kind phase details)
         sentence))))
 
-(defvar agent-repl-mutation-progress--pending (make-hash-table :test 'equal)
+(defvar zettel-workspace-mutation-progress--pending (make-hash-table :test 'equal)
   "Map of op id -> callback plist for an in-flight workspace mutation.
 The plist keys are `:on-stage', `:on-succeeded' and `:on-failed'; each is
 optional.  A terminal event (succeeded or failed) removes the entry.")
 
-(defvar agent-repl-mutation-progress--counter 0
+(defvar zettel-workspace-mutation-progress--counter 0
   "A per-session monotonic counter, the tail of every minted op id.")
 
-(defun agent-repl-mutation-progress-new-op-id ()
+(defun zettel-workspace-mutation-progress-new-op-id ()
   "Mint a fresh op id, unique among this Emacs's in-flight mutations.
 The wall-clock prefix keeps it from colliding with an id a previous
 session minted, whose stale progress the daemon's topic could replay to a
 fresh subscription."
-  (setq agent-repl-mutation-progress--counter
-        (1+ agent-repl-mutation-progress--counter))
+  (setq zettel-workspace-mutation-progress--counter
+        (1+ zettel-workspace-mutation-progress--counter))
   (format "op-%d-%d"
           (time-convert nil 'integer)
-          agent-repl-mutation-progress--counter))
+          zettel-workspace-mutation-progress--counter))
 
-(defun agent-repl-mutation-progress-register (op-id &rest callbacks)
+(defun zettel-workspace-mutation-progress-register (op-id &rest callbacks)
   "Register CALLBACKS for the mutation OP-ID.
 CALLBACKS is a plist of `:on-stage' (called with the stage keyword),
 `:on-waiting-for-network' (called with the held create's value),
@@ -217,19 +218,19 @@ CALLBACKS is a plist of `:on-stage' (called with the stage keyword),
 for its requester's first turn),
 `:on-succeeded' (called with the succeeded value) and `:on-failed' (called
 with the failure ARM and VALUE).  Each is optional."
-  (puthash op-id callbacks agent-repl-mutation-progress--pending)
-  (agent-repl--info agent-repl-mutation-progress--scope
+  (puthash op-id callbacks zettel-workspace-mutation-progress--pending)
+  (zettel-workspace--info zettel-workspace-mutation-progress--scope
                     "elisp.mutation-progress.register op-id={op_id}" :op_id op-id))
 
-(defun agent-repl-mutation-progress-forget (op-id)
+(defun zettel-workspace-mutation-progress-forget (op-id)
   "Drop any pending callbacks for OP-ID."
-  (remhash op-id agent-repl-mutation-progress--pending))
+  (remhash op-id zettel-workspace-mutation-progress--pending))
 
-(defun agent-repl-mutation-progress--arm-failure (value)
+(defun zettel-workspace-mutation-progress--arm-failure (value)
   "Return a failed VALUE shaped `(:arm ARM :value V)' as the list (ARM V)."
   (list (plist-get value :arm) (plist-get value :value)))
 
-(defun agent-repl-mutation-progress--dispatch-steps (op-id callbacks progress failure)
+(defun zettel-workspace-mutation-progress--dispatch-steps (op-id callbacks progress failure)
   "Dispatch one decoded step-shaped PROGRESS for OP-ID to CALLBACKS.
 PROGRESS is `(:arm STEP :value V)': an `entered_stage', a create's
 `waiting_for_network' or `waiting_for_requester_turn', or a terminal
@@ -257,25 +258,25 @@ the terminal rule below holds for all of them."
       (:succeeded
        ;; TERMINAL: the op is done, so forget it BEFORE the callback runs its
        ;; editor changes -- a callback that errors must not leave the op live.
-       (agent-repl-mutation-progress-forget op-id)
+       (zettel-workspace-mutation-progress-forget op-id)
        (when-let ((fn (plist-get callbacks :on-succeeded)))
          (funcall fn value)))
       (:failed
-       (agent-repl-mutation-progress-forget op-id)
+       (zettel-workspace-mutation-progress-forget op-id)
        (when-let ((fn (plist-get callbacks :on-failed)))
          (apply fn (funcall failure value))))
       (_
-       (agent-repl--error agent-repl-mutation-progress--scope
+       (zettel-workspace--error zettel-workspace-mutation-progress--scope
                           "elisp.mutation-progress.unknown-step op-id={op_id} step={step}"
                           :op_id op-id :step (prin1-to-string step))))))
 
-(defun agent-repl-mutation-progress--dispatch-create (op-id callbacks create)
+(defun zettel-workspace-mutation-progress--dispatch-create (op-id callbacks create)
   "Dispatch one decoded WorkspaceCreateProgress CREATE for OP-ID to CALLBACKS.
 CREATE is `(:arm STEP :value V)'."
-  (agent-repl-mutation-progress--dispatch-steps
-   op-id callbacks create #'agent-repl-mutation-progress--arm-failure))
+  (zettel-workspace-mutation-progress--dispatch-steps
+   op-id callbacks create #'zettel-workspace-mutation-progress--arm-failure))
 
-(defun agent-repl-mutation-progress--dispatch-open (op-id callbacks open)
+(defun zettel-workspace-mutation-progress--dispatch-open (op-id callbacks open)
   "Dispatch one decoded WorkspaceOpenProgress OPEN for OP-ID to CALLBACKS.
 OPEN is `(:stage STAGE)\='.
 
@@ -285,34 +286,34 @@ answer and forgets the op there.  Everything that arrives here is a
 stage."
   (let ((stage (plist-get open :stage)))
     (if (null stage)
-        (agent-repl--error agent-repl-mutation-progress--scope
+        (zettel-workspace--error zettel-workspace-mutation-progress--scope
                            "elisp.mutation-progress.open-without-a-stage op-id={op_id} open={open}"
                            :op_id op-id :open (prin1-to-string open))
       (when-let ((fn (plist-get callbacks :on-stage)))
         (funcall fn stage)))))
 
-(defun agent-repl-mutation-progress-handle (progress)
+(defun zettel-workspace-mutation-progress-handle (progress)
   "Dispatch one decoded WorkspaceMutationProgress PROGRESS to its op's callbacks.
 PROGRESS is `(:op-id ID :event (:arm ARM :value V))'.  An op id this Emacs
 never registered is dropped quietly: the stream is a broadcast, so a push
 for another client's op, or a replayed stale one, is expected."
   (let* ((op-id (plist-get progress :op-id))
-         (callbacks (gethash op-id agent-repl-mutation-progress--pending)))
+         (callbacks (gethash op-id zettel-workspace-mutation-progress--pending)))
     (if (null callbacks)
-        (agent-repl--log agent-repl-mutation-progress--scope
+        (zettel-workspace--log zettel-workspace-mutation-progress--scope
                          "elisp.mutation-progress.unknown-op op-id={op_id}" :op_id (prin1-to-string op-id))
       (let* ((event (plist-get progress :event))
              (arm (plist-get event :arm))
              (value (plist-get event :value)))
         (pcase arm
-          (:create (agent-repl-mutation-progress--dispatch-create op-id callbacks value))
-          (:open (agent-repl-mutation-progress--dispatch-open op-id callbacks value))
+          (:create (zettel-workspace-mutation-progress--dispatch-create op-id callbacks value))
+          (:open (zettel-workspace-mutation-progress--dispatch-open op-id callbacks value))
           ;; A kill's failure is a bare sentence.
-          (:kill (agent-repl-mutation-progress--dispatch-steps
+          (:kill (zettel-workspace-mutation-progress--dispatch-steps
                   op-id callbacks value
                   (lambda (failed) (list :internal (plist-get failed :internal)))))
           (_
-           (agent-repl--error agent-repl-mutation-progress--scope
+           (zettel-workspace--error zettel-workspace-mutation-progress--scope
                               "elisp.mutation-progress.unknown-mutation op-id={op_id} arm={arm}"
                               :op_id op-id :arm (prin1-to-string arm))))))))
 

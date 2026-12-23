@@ -35,12 +35,12 @@ EVERY ITEM CARRIES AT LEAST ONE LINK: an item kept from an earlier digest
 keeps its links, and an item no URL below backs is left out.
 
 Then judge EVERY item, whatever its kind, on one more question: could it
-REGRESS agent-repl? agent-repl is an editor tool that drives Claude
+REGRESS Zettel? Zettel is an editor tool that drives Claude
 unattended: its shim runs sessions through the Claude Agent SDK (TypeScript),
 its daemon makes headless `claude -p` calls to the Claude Code CLI, both reach
 the Messages API through them, and it signs in with a Claude subscription
 account. Give an item a "risk" when it changed, or announces it will change,
-something agent-repl relies on in a way that could break or degrade it:
+something Zettel relies on in a way that could break or degrade it:
 
 - a breaking change, deprecation or removal, or a changed default or
   behavior, of the Agent SDK, the Claude Code CLI (its flags, output formats,
@@ -52,10 +52,10 @@ something agent-repl relies on in a way that could break or degrade it:
 
 Give NO "risk" to bug fixes, performance improvements, or new features that
 change no existing behavior. The "risk" is ONE line saying how it could
-regress agent-repl and naming what in agent-repl it touches ("The shim's
+regress Zettel and naming what in Zettel it touches ("The shim's
 Agent SDK sessions lose the `resume` option it passes."). An item announced
 for a future date keeps that date in "effective". Omit "risk" from every
-item that could not regress agent-repl.
+item that could not regress Zettel.
 
 {{carried}}
 

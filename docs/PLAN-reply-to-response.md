@@ -152,7 +152,7 @@ Receipt-backed diagnosis (subagent-bubble agent):
 
 ## Bug B — detached subagent bubble restores as "failed"
 
-Lead investigation of the store (`~/.cache/agent-repl/store/events.db`):
+Lead investigation of the store (`~/.cache/zettel/store/events.db`):
 - `detached_work` records ALL have a stored terminal; sampled terminals are
   `success` (kind=bash 737, kind=detached 19, all has_terminal=1).
 - So "failed" is NOT what's stored — the resume path isn't reading the stored
@@ -183,7 +183,7 @@ Additive proto only if needed. Spans sessionwatcher + shim `WatchAgent`.
   workspace loads (fixes M-<n> off-by-one). "none"/persp-nil is UNKILLABLE
   (persp-mode refuses), so only "main" is killed; off-by-one was by ONE, so
   killing the one killable phantom should resolve it. Hooked
-  `agent-repl-roster-bringup-functions` (finished + opened>0). Batch ERT 274/274.
+  `zettel-workspace-roster-bringup-functions` (finished + opened>0). Batch ERT 274/274.
   NEEDS: merge + deploy + LIVE-VERIFY (this is a startup-bringup event; hot-load
   won't re-run it — verify by eval'ing the deletion fn live or after a restart,
   then check `persp-names` no longer has "main" and M-1 → first real workspace).

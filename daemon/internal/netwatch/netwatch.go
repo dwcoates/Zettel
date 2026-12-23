@@ -23,8 +23,8 @@ import (
 	"fmt"
 	"sync"
 
-	"agent-repld/internal/changesignal"
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/changesignal"
+	"zettel/daemon/internal/dlog"
 )
 
 const opWatch = "daemon.netwatch"

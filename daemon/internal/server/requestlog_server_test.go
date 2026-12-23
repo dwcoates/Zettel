@@ -10,100 +10,100 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/proflabel"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/proflabel"
 )
 
 func TestRepresentativeRPCHandlersRecordRequestBoundaries(t *testing.T) {
 	tests := []struct {
 		name      string
 		operation string
-		invoke    func(context.Context, agentreplv1connect.AgentReplClient, string) error
+		invoke    func(context.Context, zettelv1connect.ZettelClient, string) error
 	}{
-		{name: "submit prompt", operation: "daemon.server.submit_prompt", invoke: func(ctx context.Context, client agentreplv1connect.AgentReplClient, id string) error {
-			req := connect.NewRequest(&agentreplv1.SubmitPromptRequest{})
+		{name: "submit prompt", operation: "daemon.server.submit_prompt", invoke: func(ctx context.Context, client zettelv1connect.ZettelClient, id string) error {
+			req := connect.NewRequest(&zettelv1.SubmitPromptRequest{})
 			req.Header().Set(requestIDHeader, id)
 			_, err := client.SubmitPrompt(ctx, req)
 			return err
 		}},
-		{name: "request command support", operation: "daemon.server.request_command_support", invoke: func(ctx context.Context, client agentreplv1connect.AgentReplClient, id string) error {
-			req := connect.NewRequest(&agentreplv1.RequestCommandSupportRequest{})
+		{name: "request command support", operation: "daemon.server.request_command_support", invoke: func(ctx context.Context, client zettelv1connect.ZettelClient, id string) error {
+			req := connect.NewRequest(&zettelv1.RequestCommandSupportRequest{})
 			req.Header().Set(requestIDHeader, id)
 			_, err := client.RequestCommandSupport(ctx, req)
 			return err
 		}},
-		{name: "open feed", operation: "daemon.server.open_feed", invoke: func(ctx context.Context, client agentreplv1connect.AgentReplClient, id string) error {
-			req := connect.NewRequest(&agentreplv1.OpenFeedRequest{})
+		{name: "open feed", operation: "daemon.server.open_feed", invoke: func(ctx context.Context, client zettelv1connect.ZettelClient, id string) error {
+			req := connect.NewRequest(&zettelv1.OpenFeedRequest{})
 			req.Header().Set(requestIDHeader, id)
 			_, err := client.OpenFeed(ctx, req)
 			return err
 		}},
-		{name: "get feed page", operation: "daemon.server.get_feed_page", invoke: func(ctx context.Context, client agentreplv1connect.AgentReplClient, id string) error {
-			req := connect.NewRequest(&agentreplv1.GetFeedPageRequest{})
+		{name: "get feed page", operation: "daemon.server.get_feed_page", invoke: func(ctx context.Context, client zettelv1connect.ZettelClient, id string) error {
+			req := connect.NewRequest(&zettelv1.GetFeedPageRequest{})
 			req.Header().Set(requestIDHeader, id)
 			_, err := client.GetFeedPage(ctx, req)
 			return err
 		}},
-		{name: "interrupt", operation: "daemon.server.interrupt", invoke: func(ctx context.Context, client agentreplv1connect.AgentReplClient, id string) error {
-			req := connect.NewRequest(&agentreplv1.InterruptRequest{})
+		{name: "interrupt", operation: "daemon.server.interrupt", invoke: func(ctx context.Context, client zettelv1connect.ZettelClient, id string) error {
+			req := connect.NewRequest(&zettelv1.InterruptRequest{})
 			req.Header().Set(requestIDHeader, id)
 			_, err := client.Interrupt(ctx, req)
 			return err
 		}},
-		{name: "answer permission", operation: "daemon.server.answer_permission", invoke: func(ctx context.Context, client agentreplv1connect.AgentReplClient, id string) error {
-			req := connect.NewRequest(&agentreplv1.AnswerPermissionRequest{})
+		{name: "answer permission", operation: "daemon.server.answer_permission", invoke: func(ctx context.Context, client zettelv1connect.ZettelClient, id string) error {
+			req := connect.NewRequest(&zettelv1.AnswerPermissionRequest{})
 			req.Header().Set(requestIDHeader, id)
 			_, err := client.AnswerPermission(ctx, req)
 			return err
 		}},
-		{name: "answer question", operation: "daemon.server.answer_question", invoke: func(ctx context.Context, client agentreplv1connect.AgentReplClient, id string) error {
-			req := connect.NewRequest(&agentreplv1.AnswerQuestionRequest{})
+		{name: "answer question", operation: "daemon.server.answer_question", invoke: func(ctx context.Context, client zettelv1connect.ZettelClient, id string) error {
+			req := connect.NewRequest(&zettelv1.AnswerQuestionRequest{})
 			req.Header().Set(requestIDHeader, id)
 			_, err := client.AnswerQuestion(ctx, req)
 			return err
 		}},
-		{name: "answer cold gate", operation: "daemon.server.answer_cold_gate", invoke: func(ctx context.Context, client agentreplv1connect.AgentReplClient, id string) error {
-			req := connect.NewRequest(&agentreplv1.AnswerColdGateRequest{})
+		{name: "answer cold gate", operation: "daemon.server.answer_cold_gate", invoke: func(ctx context.Context, client zettelv1connect.ZettelClient, id string) error {
+			req := connect.NewRequest(&zettelv1.AnswerColdGateRequest{})
 			req.Header().Set(requestIDHeader, id)
 			_, err := client.AnswerColdGate(ctx, req)
 			return err
 		}},
-		{name: "create workspace", operation: "daemon.server.create_workspace", invoke: func(ctx context.Context, client agentreplv1connect.AgentReplClient, id string) error {
-			req := connect.NewRequest(&agentreplv1.CreateWorkspaceRequest{})
+		{name: "create workspace", operation: "daemon.server.create_workspace", invoke: func(ctx context.Context, client zettelv1connect.ZettelClient, id string) error {
+			req := connect.NewRequest(&zettelv1.CreateWorkspaceRequest{})
 			req.Header().Set(requestIDHeader, id)
 			_, err := client.CreateWorkspace(ctx, req)
 			return err
 		}},
-		{name: "open workspace", operation: "daemon.server.open_workspace", invoke: func(ctx context.Context, client agentreplv1connect.AgentReplClient, id string) error {
-			req := connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{})
+		{name: "open workspace", operation: "daemon.server.open_workspace", invoke: func(ctx context.Context, client zettelv1connect.ZettelClient, id string) error {
+			req := connect.NewRequest(&zettelv1.OpenWorkspaceRequest{})
 			req.Header().Set(requestIDHeader, id)
 			_, err := client.OpenWorkspace(ctx, req)
 			return err
 		}},
-		{name: "kill workspace", operation: "daemon.server.kill_workspace", invoke: func(ctx context.Context, client agentreplv1connect.AgentReplClient, id string) error {
-			req := connect.NewRequest(&agentreplv1.KillWorkspaceRequest{})
+		{name: "kill workspace", operation: "daemon.server.kill_workspace", invoke: func(ctx context.Context, client zettelv1connect.ZettelClient, id string) error {
+			req := connect.NewRequest(&zettelv1.KillWorkspaceRequest{})
 			req.Header().Set(requestIDHeader, id)
 			_, err := client.KillWorkspace(ctx, req)
 			return err
 		}},
-		{name: "finish workspace", operation: "daemon.server.finish_workspace", invoke: func(ctx context.Context, client agentreplv1connect.AgentReplClient, id string) error {
-			req := connect.NewRequest(&agentreplv1.FinishWorkspaceRequest{})
+		{name: "finish workspace", operation: "daemon.server.finish_workspace", invoke: func(ctx context.Context, client zettelv1connect.ZettelClient, id string) error {
+			req := connect.NewRequest(&zettelv1.FinishWorkspaceRequest{})
 			req.Header().Set(requestIDHeader, id)
 			_, err := client.FinishWorkspace(ctx, req)
 			return err
 		}},
-		{name: "set workspace parent", operation: "daemon.server.set_workspace_parent", invoke: func(ctx context.Context, client agentreplv1connect.AgentReplClient, id string) error {
-			req := connect.NewRequest(&agentreplv1.SetWorkspaceParentRequest{})
+		{name: "set workspace parent", operation: "daemon.server.set_workspace_parent", invoke: func(ctx context.Context, client zettelv1connect.ZettelClient, id string) error {
+			req := connect.NewRequest(&zettelv1.SetWorkspaceParentRequest{})
 			req.Header().Set(requestIDHeader, id)
 			_, err := client.SetWorkspaceParent(ctx, req)
 			return err
 		}},
-		{name: "watch footer, a streaming rpc", operation: "daemon.server.watch_footer", invoke: func(ctx context.Context, client agentreplv1connect.AgentReplClient, id string) error {
-			req := connect.NewRequest(&agentreplv1.WatchFooterRequest{})
+		{name: "watch footer, a streaming rpc", operation: "daemon.server.watch_footer", invoke: func(ctx context.Context, client zettelv1connect.ZettelClient, id string) error {
+			req := connect.NewRequest(&zettelv1.WatchFooterRequest{})
 			req.Header().Set(requestIDHeader, id)
 			stream, err := client.WatchFooter(ctx, req)
 			if err != nil {
@@ -114,8 +114,8 @@ func TestRepresentativeRPCHandlersRecordRequestBoundaries(t *testing.T) {
 			}
 			return stream.Err()
 		}},
-		{name: "restart workspace", operation: "daemon.server.restart_workspace", invoke: func(ctx context.Context, client agentreplv1connect.AgentReplClient, id string) error {
-			req := connect.NewRequest(&agentreplv1.RestartWorkspaceRequest{})
+		{name: "restart workspace", operation: "daemon.server.restart_workspace", invoke: func(ctx context.Context, client zettelv1connect.ZettelClient, id string) error {
+			req := connect.NewRequest(&zettelv1.RestartWorkspaceRequest{})
 			req.Header().Set(requestIDHeader, id)
 			_, err := client.RestartWorkspace(ctx, req)
 			return err
@@ -181,7 +181,7 @@ func TestRequestBoundaryReachesTheHandlerWhenTheWorkspaceSinkCannotBeResolved(t 
 
 	// Act.
 	resp, err := h.Client.OpenWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -204,7 +204,7 @@ func TestRequestBoundaryRecordsNoErrorWhenTheWorkspaceSinkCannotBeResolved(t *te
 
 	// Act.
 	if _, err := h.Client.OpenWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: ref()})); err != nil {
+		connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: ref()})); err != nil {
 		t.Fatalf("OpenWorkspace: %v", err)
 	}
 
@@ -263,7 +263,7 @@ func TestAnUnrecordedRPCsBoundaryRecordsNothing(t *testing.T) {
 func TestEveryUnaryRPCIsTimedByMethodAndOutcome(t *testing.T) {
 	tests := []struct {
 		name string
-		lat  *agentreplv1.ReportedLatency
+		lat  *zettelv1.ReportedLatency
 		want string
 	}{
 		{name: "an answered rpc is ok", lat: latency(switchRepeat, ref(), 0.08), want: "ReportLatencies:ok"},
@@ -364,19 +364,19 @@ func TestTheBoundaryLabelsItsHandlerByTheRequestsWorkspace(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			s := &requestLoggingServer{server: h.Server.(*server)}
-			req := connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: tt.workspace})
+			req := connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: tt.workspace})
 			req.Header().Set(ForwardedHeader, "1")
 			var unary, stream ids.WorkspaceID
 			var unaryLabeled, streamLabeled bool
 
 			// Act
 			_, unaryErr := serveUnary(s, context.Background(), "OpenWorkspace", req,
-				func(ctx context.Context, _ *connect.Request[agentreplv1.OpenWorkspaceRequest]) (*connect.Response[agentreplv1.OpenWorkspaceResponse], error) {
+				func(ctx context.Context, _ *connect.Request[zettelv1.OpenWorkspaceRequest]) (*connect.Response[zettelv1.OpenWorkspaceResponse], error) {
 					unary, unaryLabeled = proflabel.Of(ctx)
-					return connect.NewResponse(&agentreplv1.OpenWorkspaceResponse{}), nil
+					return connect.NewResponse(&zettelv1.OpenWorkspaceResponse{}), nil
 				})
 			streamErr := serveStream(s, context.Background(), "OpenWorkspace", req, nil,
-				func(ctx context.Context, _ *connect.Request[agentreplv1.OpenWorkspaceRequest], _ *connect.ServerStream[agentreplv1.OpenWorkspaceResponse]) error {
+				func(ctx context.Context, _ *connect.Request[zettelv1.OpenWorkspaceRequest], _ *connect.ServerStream[zettelv1.OpenWorkspaceResponse]) error {
 					stream, streamLabeled = proflabel.Of(ctx)
 					return nil
 				})

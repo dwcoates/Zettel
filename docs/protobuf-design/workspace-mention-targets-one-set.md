@@ -8,7 +8,7 @@ the canonical mention with its code markers stripped.
 ## Assumptions (autonomous design)
 
 - Before this change the composer completed every roster row that was not
-  closed (Emacs, `agent-repl-roster-open-workspaces`), while the page linked
+  closed (Emacs, `zettel-roster-open-workspaces`), while the page linked
   only the Open section's rows less the viewer and less shared names
   (daemon, `mentionTargets`). Two lists, built by two systems.
 - The page's response linker searched only TLDR trees, so a prose response
@@ -38,11 +38,11 @@ the canonical mention with its code markers stripped.
   - The composer no longer completes the viewer's own name, nor a name shared
     across repositories that the viewer's repository does not settle. A
     composer annotation always names one repository.
-  - `agent-repl-roster-open-workspaces`, `agent-repl-roster-open-workspace-names`
-    and `agent-repl-roster-row-repository-name` (`lisp/roster.el`) have no
+  - `zettel-roster-open-workspaces`, `zettel-roster-open-workspace-names`
+    and `zettel-workspace-roster-row-repository-name` (`lisp/roster.el`) have no
     reader left and were removed with their tests.
 
-### `agentrepl.v1.WatchHostWorkspaceResponse.mention_targets` (field 22)
+### `zettel.v1.WatchHostWorkspaceResponse.mention_targets` (field 22)
 
 - WHAT: the host stream carries the viewer's `WorkspaceMentionTargets` as
   state: the set in force first, then each change.

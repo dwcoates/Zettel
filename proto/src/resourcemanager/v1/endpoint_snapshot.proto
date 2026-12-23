@@ -5,7 +5,7 @@ syntax = "proto3";
 
 package resourcemanager.v1;
 
-option go_package = "agentrepl/proto/resourcemanager/v1;resourcemanagerv1";
+option go_package = "zettel/proto/resourcemanager/v1;resourcemanagerv1";
 
 message SnapshotRequest {}
 
@@ -43,7 +43,7 @@ message WebFootprint {
   int64 largest_bytes = 3;
   // Every web content process the sample read, largest first. Each workspace
   // page runs in a web content process of its own, so the daemon joins these
-  // with the page processes Emacs reports (agentrepl.v1.PageWebProcess) to
+  // with the page processes Emacs reports (zettel.v1.PageWebProcess) to
   // state each beating page's own footprint, never only the largest's.
   repeated WebFootprintProcess process_footprints = 4;
 }

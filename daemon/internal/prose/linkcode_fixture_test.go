@@ -6,8 +6,8 @@ import (
 	"os"
 	"testing"
 
-	"agent-repld/internal/codespans"
-	"agent-repld/internal/goldenfile"
+	"zettel/daemon/internal/codespans"
+	"zettel/daemon/internal/goldenfile"
 )
 
 // The webapp's renderer is the authority on where a link is, so its tests draw

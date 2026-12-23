@@ -40,7 +40,7 @@ const hold = (fields: Record<string, unknown>): SdkMessage =>
     state: "held",
     message_uuid: UUID,
     lane: "stdin",
-    from: "agent-repl:parser-fix",
+    from: "zettel:parser-fix",
     cause: "mode-mismatch",
     uuid: "frame-uuid",
     session_id: "s",
@@ -112,14 +112,14 @@ describe("peerDeclarationOf", () => {
     // Arrange
     const sentBy = create(shimv1.StartTurnSentBySchema, { workspaceId: "ws-1", workspaceName: "parser-fix", permissionMode: mode("bypass") });
     // Act, Assert
-    expect(peerDeclarationOf(sentBy)).toEqual({ from: "agent-repl:parser-fix", fromName: "parser-fix", fromMode: "bypass" });
+    expect(peerDeclarationOf(sentBy)).toEqual({ from: "zettel:parser-fix", fromName: "parser-fix", fromMode: "bypass" });
   });
 
   it("declares a sender the daemon cannot name by its id, with no name", () => {
     // Arrange
     const sentBy = create(shimv1.StartTurnSentBySchema, { workspaceId: "ws-1", permissionMode: mode("auto") });
     // Act, Assert
-    expect(peerDeclarationOf(sentBy)).toEqual({ from: "agent-repl:ws-1", fromMode: "prompting" });
+    expect(peerDeclarationOf(sentBy)).toEqual({ from: "zettel:ws-1", fromMode: "prompting" });
   });
 
   it("declares no class for a sender whose mode the daemon does not hold", () => {
@@ -133,26 +133,26 @@ describe("peerDeclarationOf", () => {
 describe("peerEnvelope", () => {
   it("wraps the prompt in the vendor's cross-session envelope", () => {
     // Arrange, Act, Assert
-    expect(peerEnvelope("review the parser", { from: "agent-repl:parser-fix", fromName: "parser-fix" })).toBe(
-      '<cross-session-message from="agent-repl:parser-fix" from-name="parser-fix">\nreview the parser\n</cross-session-message>',
+    expect(peerEnvelope("review the parser", { from: "zettel:parser-fix", fromName: "parser-fix" })).toBe(
+      '<cross-session-message from="zettel:parser-fix" from-name="parser-fix">\nreview the parser\n</cross-session-message>',
     );
   });
 
   it("states no from-name for an unnamed sender", () => {
     // Arrange, Act, Assert
-    expect(peerEnvelope("hi", { from: "agent-repl:ws-1" })).toBe('<cross-session-message from="agent-repl:ws-1">\nhi\n</cross-session-message>');
+    expect(peerEnvelope("hi", { from: "zettel:ws-1" })).toBe('<cross-session-message from="zettel:ws-1">\nhi\n</cross-session-message>');
   });
 
   it("escapes a name the attribute could not carry", () => {
     // Arrange, Act
-    const envelope = peerEnvelope("hi", { from: "agent-repl:x", fromName: 'a "b" <c>\nd & e' });
+    const envelope = peerEnvelope("hi", { from: "zettel:x", fromName: 'a "b" <c>\nd & e' });
     // Assert
-    expect(envelope.split("\n")[0]).toBe('<cross-session-message from="agent-repl:x" from-name="a &quot;b&quot; &lt;c&gt; d &amp; e">');
+    expect(envelope.split("\n")[0]).toBe('<cross-session-message from="zettel:x" from-name="a &quot;b&quot; &lt;c&gt; d &amp; e">');
   });
 });
 
 describe("peerContent", () => {
-  const peer = { from: "agent-repl:ws-1" };
+  const peer = { from: "zettel:ws-1" };
 
   it("is the envelope's string for words alone, exactly as peerEnvelope spells it", () => {
     expect(peerContent("hi", peer)).toBe(peerEnvelope("hi", peer));
@@ -167,7 +167,7 @@ describe("peerContent", () => {
 
     // Assert
     expect(content).toEqual([
-      { type: "text", text: '<cross-session-message from="agent-repl:ws-1">' },
+      { type: "text", text: '<cross-session-message from="zettel:ws-1">' },
       { type: "text", text: "look" },
       image,
       { type: "text", text: "</cross-session-message>" },
@@ -214,7 +214,7 @@ describe("PeerAdmissions", () => {
   it.each([["queued"], ["started"]])("admits a send the vendor %s", async (state) => {
     // Arrange
     const admissions = new PeerAdmissions();
-    const admitted = admissions.expect(UUID, "turn-1", "agent-repl:parser-fix");
+    const admitted = admissions.expect(UUID, "turn-1", "zettel:parser-fix");
     // Act
     admissions.observe(lifecycle(state));
     // Assert
@@ -224,7 +224,7 @@ describe("PeerAdmissions", () => {
   it("refuses a send the vendor held, naming why", async () => {
     // Arrange
     const admissions = new PeerAdmissions();
-    const admitted = admissions.expect(UUID, "turn-1", "agent-repl:parser-fix");
+    const admitted = admissions.expect(UUID, "turn-1", "zettel:parser-fix");
     // Act
     admissions.observe(hold({}));
     // Assert
@@ -235,7 +235,7 @@ describe("PeerAdmissions", () => {
   it("refuses a send held by this session's settings, naming the setting", async () => {
     // Arrange
     const admissions = new PeerAdmissions();
-    const admitted = admissions.expect(UUID, "turn-1", "agent-repl:parser-fix");
+    const admitted = admissions.expect(UUID, "turn-1", "zettel:parser-fix");
     // Act
     admissions.observe(hold({ cause: "managed-setting" }));
     // Assert
@@ -245,7 +245,7 @@ describe("PeerAdmissions", () => {
   it.each([["cancelled"], ["discarded"], ["refused"]])("refuses a send the vendor %s", async (state) => {
     // Arrange
     const admissions = new PeerAdmissions();
-    const admitted = admissions.expect(UUID, "turn-1", "agent-repl:parser-fix");
+    const admitted = admissions.expect(UUID, "turn-1", "zettel:parser-fix");
     // Act
     admissions.observe(lifecycle(state));
     // Assert
@@ -256,7 +256,7 @@ describe("PeerAdmissions", () => {
     // Arrange
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const admissions = new PeerAdmissions(50);
-    const admitted = admissions.expect(UUID, "turn-1", "agent-repl:parser-fix");
+    const admitted = admissions.expect(UUID, "turn-1", "zettel:parser-fix");
     const refused = rejection(admitted);
     // Act
     vi.advanceTimersByTime(51);
@@ -267,7 +267,7 @@ describe("PeerAdmissions", () => {
   it("refuses every waiting send when the query ends", async () => {
     // Arrange
     const admissions = new PeerAdmissions();
-    const admitted = admissions.expect(UUID, "turn-1", "agent-repl:parser-fix");
+    const admitted = admissions.expect(UUID, "turn-1", "zettel:parser-fix");
     // Act
     admissions.abandonAll("the stream ended");
     // Assert
@@ -277,7 +277,7 @@ describe("PeerAdmissions", () => {
   it("is not settled by a lifecycle frame about another send", async () => {
     // Arrange
     const admissions = new PeerAdmissions();
-    const admitted = admissions.expect(UUID, "turn-1", "agent-repl:parser-fix");
+    const admitted = admissions.expect(UUID, "turn-1", "zettel:parser-fix");
     // Act
     admissions.observe(lifecycle("queued", "00000000-0000-4000-8000-0000000000ff"));
     // Assert
@@ -287,7 +287,7 @@ describe("PeerAdmissions", () => {
   it("is not settled by a hold on the socket lane, whose uuid is another session's", async () => {
     // Arrange
     const admissions = new PeerAdmissions();
-    const admitted = admissions.expect(UUID, "turn-1", "agent-repl:parser-fix");
+    const admitted = admissions.expect(UUID, "turn-1", "zettel:parser-fix");
     // Act
     admissions.observe(hold({ lane: "socket" }));
     // Assert
@@ -297,15 +297,15 @@ describe("PeerAdmissions", () => {
   it("refuses a second wait on one send", async () => {
     // Arrange
     const admissions = new PeerAdmissions();
-    void admissions.expect(UUID, "turn-1", "agent-repl:parser-fix");
+    void admissions.expect(UUID, "turn-1", "zettel:parser-fix");
     // Act, Assert
-    expect((await rejection(admissions.expect(UUID, "turn-1", "agent-repl:parser-fix"))).message).toMatch(/already awaiting/);
+    expect((await rejection(admissions.expect(UUID, "turn-1", "zettel:parser-fix"))).message).toMatch(/already awaiting/);
   });
 
   it("records at ERROR a hold about a send it already admitted", () => {
     // Arrange
     const admissions = new PeerAdmissions();
-    void admissions.expect(UUID, "turn-1", "agent-repl:parser-fix");
+    void admissions.expect(UUID, "turn-1", "zettel:parser-fix");
     admissions.observe(lifecycle("queued"));
     const mark = logSinkMark();
     // Act
@@ -319,7 +319,7 @@ describe("PeerAdmissions", () => {
   it("records the drop that ends a refused hold at INFO, not as a fault", () => {
     // Arrange
     const admissions = new PeerAdmissions();
-    void admissions.expect(UUID, "turn-1", "agent-repl:parser-fix").catch(() => undefined);
+    void admissions.expect(UUID, "turn-1", "zettel:parser-fix").catch(() => undefined);
     admissions.observe(hold({}));
     const mark = logSinkMark();
     // Act
@@ -334,7 +334,7 @@ describe("PeerAdmissions", () => {
     // Arrange
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const admissions = new PeerAdmissions(50);
-    const admitted = admissions.expect(UUID, "turn-1", "agent-repl:parser-fix");
+    const admitted = admissions.expect(UUID, "turn-1", "zettel:parser-fix");
     // Act
     admissions.withdraw(UUID);
     vi.advanceTimersByTime(51);
@@ -351,7 +351,7 @@ describe("peer admissions and a hand-over", () => {
   it("name a send the vendor has not queued as in the way, until it does", async () => {
     // Arrange
     const admissions = new PeerAdmissions();
-    const admitted = admissions.expect(UUID, "turn-1", "agent-repl:parser-fix");
+    const admitted = admissions.expect(UUID, "turn-1", "zettel:parser-fix");
 
     // Act / Assert
     expect(admissions.uncarried).toBe("an agent's prompt waits for the vendor to queue it");

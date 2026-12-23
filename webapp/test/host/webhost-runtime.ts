@@ -4,8 +4,8 @@
  * and keeping the suite's own page-wide logger, for a suite that starts a
  * document without dialing a daemon.
  */
-import type { ClientLogRequest } from "../../../proto/gen/ts/agentrepl/v1/endpoint_client_log_pb";
-import type { WatchPageRequest } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_page_pb";
+import type { ClientLogRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
+import type { WatchPageRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb";
 import { startWebhostRuntime, type WebhostDocument, type WebhostRuntime, type WebhostRuntimeDeps } from "../../src/host/document.js";
 import { clientLogRecorder } from "../rpc/client-log-recorder.js";
 

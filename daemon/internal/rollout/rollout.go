@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 )
 
 const opRollOut = "daemon.rollout.roll_out"

@@ -67,7 +67,7 @@ switched off. Designed autonomously (owner request, 2026-11-10).
 
 ## Landed changes
 
-- `agentrepl.v1.UpdateQueueBypassMode` (endpoint_update_queue_bypass_mode.proto):
+- `zettel.v1.UpdateQueueBypassMode` (endpoint_update_queue_bypass_mode.proto):
   on, off and toggle, refused for a work account, while another workspace of
   the repository holds the mode, and while a turn is in flight.
 - `frontend.v1.TopbarView.queue_bypass` (field 17, `TopbarQueueBypass`): the
@@ -88,19 +88,19 @@ switched off. Designed autonomously (owner request, 2026-11-10).
   `compacted_main`, `existing`, `existing_plus_compacted_main`). It is the
   TYPED ECHO TOKEN the chip's menu rows serve and the request echoes, so the
   arms are declared once. It lives in `frontend.v1` because the daemon serves
-  it in the topbar view and `frontend.v1` may not import `agentrepl.v1`; the
+  it in the topbar view and `frontend.v1` may not import `zettel.v1`; the
   request imports it, as other endpoints import `frontend.v1.FeedId`.
 - `frontend.v1.TopbarQueueBypassOff.options` (field 1,
   `TopbarQueueBypassContextOption`: `context`, `display_name`): the menu's
   rows in display order, the two main-context options always and the two
   existing ones only while a bypass conversation is parked.
-- `agentrepl.v1.UpdateQueueBypassModeOn.context` (field 1, optional
+- `zettel.v1.UpdateQueueBypassModeOn.context` (field 1, optional
   `frontend.v1.TopbarQueueBypassContext`): the settled "oneof context with
   four empty-message arms" lands as the echo token holding that oneof, rather
   than a second oneof declared on the request, which would respell the
   topbar's vocabulary. Unset is the default behavior; set with no arm is
   InvalidArgument.
-- `agentrepl.v1.UpdateQueueBypassModeError`: `no_bypass_conversation` (8,
+- `zettel.v1.UpdateQueueBypassModeError`: `no_bypass_conversation` (8,
   empty: an existing option named while nothing is parked; nothing changed)
   and `compaction_failed` (9, `detail`: the compaction or summary did not
   complete; the swap stands and the next start asks again).

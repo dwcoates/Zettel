@@ -10,12 +10,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/workspace"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/workspace"
 )
 
 // TestAdoptWebAnswersNoTransferAnnouncedOnAnOrdinaryBoot pins the project-lead
@@ -29,7 +29,7 @@ func TestAdoptWebAnswersNoTransferAnnouncedOnAnOrdinaryBoot(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AdoptWebWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.AdoptWebWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: ref()}))
 
 	// Assert: answered as its arm, and recorded at INFO on the workspace's
 	// own sink, naming the arm.
@@ -54,7 +54,7 @@ func TestAdoptWebSuccessNamesTheInstalledWebapp(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AdoptWebWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.AdoptWebWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -77,7 +77,7 @@ func TestAdoptWebIsRefusedBeforeTheRendezvousWhenTheWebappCannotBeRead(t *testin
 
 	// Act.
 	_, err := h.Client.AdoptWebWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.AdoptWebWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if connect.CodeOf(err) != connect.CodeInternal {
@@ -104,7 +104,7 @@ func TestAdoptWebAnswersNotYetAdoptedWhileAdoptionRuns(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AdoptWebWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.AdoptWebWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -124,7 +124,7 @@ func TestAdoptHostAnswersParticipantNotExpected(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AdoptHostWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.AdoptHostWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -146,7 +146,7 @@ func TestAdoptHostAnswersNoTransferAnnouncedAtInfo(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AdoptHostWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.AdoptHostWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -174,7 +174,7 @@ func TestAdoptionIsReachableOnAJoiningDaemon(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AdoptHostWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.AdoptHostWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -193,7 +193,7 @@ func TestAdoptionRefusesAnUnknownWorkspace(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AdoptHostWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.AdoptHostWorkspaceRequest{
+		connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{
 			Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"},
 		}))
 
@@ -211,14 +211,14 @@ func TestAdoptionRefusesAnUnknownWorkspace(t *testing.T) {
 func adoptBoth(h *harness, web bool, ws *workspacev1.WorkspaceRef) (unknown bool, err error) {
 	if web {
 		resp, err := h.Client.AdoptWebWorkspace(context.Background(),
-			connect.NewRequest(&agentreplv1.AdoptWebWorkspaceRequest{Workspace: ws}))
+			connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: ws}))
 		if err != nil {
 			return false, err
 		}
 		return resp.Msg.GetError().GetUnknownWorkspace() != nil, nil
 	}
 	resp, err := h.Client.AdoptHostWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.AdoptHostWorkspaceRequest{Workspace: ws}))
+		connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{Workspace: ws}))
 	if err != nil {
 		return false, err
 	}
@@ -320,7 +320,7 @@ func TestAdoptHostAnswersTransferDeferredForARefusedMidWorkAdoption(t *testing.T
 
 	// Act.
 	resp, err := h.Client.AdoptHostWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.AdoptHostWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -340,7 +340,7 @@ func TestAdoptWebTransferDeferredNamesThePage(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AdoptWebWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.AdoptWebWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -360,7 +360,7 @@ func TestAdoptWebAnswersTransferDeferredForARefusedMidWorkAdoption(t *testing.T)
 
 	// Act.
 	resp, err := h.Client.AdoptWebWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.AdoptWebWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -382,7 +382,7 @@ func TestAdoptWebOnTheDaemonThatHandedTheWorkspaceAwayPointsAtTheSuccessor(t *te
 
 	// Act.
 	resp, err := h.Client.AdoptWebWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.AdoptWebWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -448,13 +448,13 @@ func TestAdoptionAnswerRecordNamesItsCall(t *testing.T) {
 		invoke    func(context.Context, *harness, string) error
 	}{
 		{name: "host", operation: "daemon.server.adopt_host", invoke: func(ctx context.Context, h *harness, id string) error {
-			req := connect.NewRequest(&agentreplv1.AdoptHostWorkspaceRequest{Workspace: ref()})
+			req := connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{Workspace: ref()})
 			req.Header().Set(requestIDHeader, id)
 			_, err := h.Client.AdoptHostWorkspace(ctx, req)
 			return err
 		}},
 		{name: "web", operation: "daemon.server.adopt_web", invoke: func(ctx context.Context, h *harness, id string) error {
-			req := connect.NewRequest(&agentreplv1.AdoptWebWorkspaceRequest{Workspace: ref()})
+			req := connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: ref()})
 			req.Header().Set(requestIDHeader, id)
 			_, err := h.Client.AdoptWebWorkspace(ctx, req)
 			return err
@@ -502,11 +502,11 @@ func TestAcceptHandedWorkspaceArmsTheMoveOrRefusesIt(t *testing.T) {
 	tests := []struct {
 		name      string
 		acceptErr error
-		wantArm   func(*agentreplv1.AcceptHandedWorkspaceResponse) bool
+		wantArm   func(*zettelv1.AcceptHandedWorkspaceResponse) bool
 	}{
-		{name: "the newest daemon arms the move", wantArm: func(r *agentreplv1.AcceptHandedWorkspaceResponse) bool { return r.GetSuccess() != nil }},
+		{name: "the newest daemon arms the move", wantArm: func(r *zettelv1.AcceptHandedWorkspaceResponse) bool { return r.GetSuccess() != nil }},
 		{name: "a daemon handing over itself is no longer the newest", acceptErr: rollout.ErrNotNewest,
-			wantArm: func(r *agentreplv1.AcceptHandedWorkspaceResponse) bool { return r.GetError().GetNotNewest() != nil }},
+			wantArm: func(r *zettelv1.AcceptHandedWorkspaceResponse) bool { return r.GetError().GetNotNewest() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -515,7 +515,7 @@ func TestAcceptHandedWorkspaceArmsTheMoveOrRefusesIt(t *testing.T) {
 			h.Rollout.acceptErr = tt.acceptErr
 
 			// Act.
-			resp, err := h.Client.AcceptHandedWorkspace(context.Background(), connect.NewRequest(&agentreplv1.AcceptHandedWorkspaceRequest{
+			resp, err := h.Client.AcceptHandedWorkspace(context.Background(), connect.NewRequest(&zettelv1.AcceptHandedWorkspaceRequest{
 				Workspace: ref(), OutgoingDaemon: "elder", ExpectedHost: true}))
 
 			// Assert.
@@ -534,7 +534,7 @@ func TestAcceptHandedWorkspaceNamingNoOutgoingDaemonIsInvalid(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	_, err := h.Client.AcceptHandedWorkspace(context.Background(), connect.NewRequest(&agentreplv1.AcceptHandedWorkspaceRequest{Workspace: ref()}))
+	_, err := h.Client.AcceptHandedWorkspace(context.Background(), connect.NewRequest(&zettelv1.AcceptHandedWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if connect.CodeOf(err) != connect.CodeInvalidArgument || len(h.Rollout.accepted) != 0 {

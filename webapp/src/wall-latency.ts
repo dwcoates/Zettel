@@ -11,7 +11,7 @@
  * start and the end. It measured nothing real, so it is recorded as a warning
  * and not reported (the daemon refuses negative durations).
  */
-import { ReportedLatencyKind } from "../../proto/gen/ts/agentrepl/v1/endpoint_report_latencies_pb";
+import { ReportedLatencyKind } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import { createLogger } from "./log.js";
 
 const log = createLogger("webapp.wall-latency");

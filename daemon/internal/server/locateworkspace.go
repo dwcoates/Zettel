@@ -9,13 +9,13 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/workspacefind"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/workspacefind"
+	"zettel/daemon/internal/wsm"
 )
 
 // LocateWorkspace answers which workspace a name, a directory, or a directory
@@ -25,8 +25,8 @@ import (
 // locate could name (workspacefind.Candidates), never the whole registry.
 func (s *server) LocateWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.LocateWorkspaceRequest],
-) (*connect.Response[agentreplv1.LocateWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.LocateWorkspaceRequest],
+) (*connect.Response[zettelv1.LocateWorkspaceResponse], error) {
 	const rpc = "LocateWorkspace"
 	by, err := locateByOf(req.Msg)
 	if err != nil {
@@ -56,24 +56,24 @@ func (s *server) LocateWorkspace(
 	}
 	s.log.Debug("daemon.server.locate_workspace", "located the workspaces a name or directory names", dlog.Context{
 		"name": by.Name, "within": ids.Optional(by.Within), "at": by.At, "containing": by.Containing, "located": locatedIDs, "roster_revision": roster.GetRevision()})
-	return connect.NewResponse(&agentreplv1.LocateWorkspaceResponse{Result: &agentreplv1.LocateWorkspaceResponse_Success{
-		Success: &agentreplv1.LocateWorkspaceSuccess{Workspaces: refs}}}), nil
+	return connect.NewResponse(&zettelv1.LocateWorkspaceResponse{Result: &zettelv1.LocateWorkspaceResponse_Success{
+		Success: &zettelv1.LocateWorkspaceSuccess{Workspaces: refs}}}), nil
 }
 
 // locateByOf validates a LocateWorkspaceRequest and answers what it matches on.
-func locateByOf(req *agentreplv1.LocateWorkspaceRequest) (workspacefind.LocateBy, *connect.Error) {
+func locateByOf(req *zettelv1.LocateWorkspaceRequest) (workspacefind.LocateBy, *connect.Error) {
 	switch by := req.GetBy().(type) {
-	case *agentreplv1.LocateWorkspaceRequest_Named:
+	case *zettelv1.LocateWorkspaceRequest_Named:
 		if strings.TrimSpace(by.Named.GetName()) == "" {
 			return workspacefind.LocateBy{}, invalid("named.name", "a name is not blank")
 		}
 		return workspacefind.LocateBy{Name: by.Named.GetName()}, nil
-	case *agentreplv1.LocateWorkspaceRequest_At:
+	case *zettelv1.LocateWorkspaceRequest_At:
 		if !filepath.IsAbs(by.At.GetDir()) {
 			return workspacefind.LocateBy{}, invalid("at.dir", "a directory is absolute")
 		}
 		return workspacefind.LocateBy{At: by.At.GetDir()}, nil
-	case *agentreplv1.LocateWorkspaceRequest_Containing:
+	case *zettelv1.LocateWorkspaceRequest_Containing:
 		if !filepath.IsAbs(by.Containing.GetDir()) {
 			return workspacefind.LocateBy{}, invalid("containing.dir", "a directory is absolute")
 		}
@@ -86,7 +86,7 @@ func locateByOf(req *agentreplv1.LocateWorkspaceRequest) (workspacefind.LocateBy
 // the daemon holds none by it: a repository or workspace the daemon does not
 // hold matches no space, as the contract says, so the name is still matched
 // as a workspace's.
-func (s *server) locateWithin(ctx context.Context, named *agentreplv1.LocateWorkspaceNamed) (*wsm.RepoID, error) {
+func (s *server) locateWithin(ctx context.Context, named *zettelv1.LocateWorkspaceNamed) (*wsm.RepoID, error) {
 	if of := named.GetRepositoryOf(); of != nil {
 		head, err := s.deps.DB.WorkspaceHead(ctx, wsm.WorkspaceID(of.GetId()))
 		if errors.Is(err, wsm.ErrNotFound) {

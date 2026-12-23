@@ -5,18 +5,18 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	"agentrepl/protohelpers/rosterwalk"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/protohelpers/rosterwalk"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/ratelimittest"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/vocab"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/ratelimittest"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/vocab"
+	"zettel/daemon/internal/wsm"
 )
 
 // theWS is the workspace every status test drives facts into.
@@ -425,7 +425,7 @@ func failedTurn(r sidebarResolver, failure *conversationv1.AgentFailure) {
 // TestEveryAgentFailureArmTakesItsClassifiedArmAndColor walks every
 // AgentFailure arm (owner rulings, 2026-09-28 and 2026-10-06): every cause the
 // vendor ended or refused stands as `vendor_blocked` (any future arm
-// included), the query dying is agent-repl's `turn_died`, and the two
+// included), the query dying is Zettel's `turn_died`, and the two
 // expected stops are a green `done`.
 // The colors are the real vocabulary's, on the shared assignment and on the
 // tab bar, which paints the same arm.
@@ -963,7 +963,7 @@ func TestAParkedSessionKeepsAnIdleArm(t *testing.T) {
 // shape of the leading `ready`: the daemon is bringing the session up before
 // any link state lands, and that window is `init`, never `ready`. The window
 // is the BRING-UP, a fact the footer takes too, so the footer's
-// `agent_repl_fault · starting` is what the row projects.
+// `zettel_fault · starting` is what the row projects.
 func TestRowIsInitWhileABringUpRunsAndNoLinkHasBeenSeen(t *testing.T) {
 	// Arrange: a registry that already carries the session, with no OnLink yet.
 	r := arrange(t)
@@ -1272,7 +1272,7 @@ func TestLiveDetachedWorkDrawsIdleAsyncOverATurnEnd(t *testing.T) {
 			wantStatus: "vendor_blocked",
 		},
 		{
-			name:       "agent died with async live is its agent-repl turn fault, full",
+			name:       "agent died with async live is its Zettel turn fault, full",
 			how:        wsm.CloseAgentDied,
 			act:        func(sidebarResolver) {},
 			wantStatus: "turn_died",
@@ -1536,7 +1536,7 @@ func TestANewTurnEndsTheRowsTurnFault(t *testing.T) {
 		how  sidebar.TurnClose
 	}{
 		{name: "a vendor turn fault", how: wsm.CloseFailed},
-		{name: "an agent-repl turn fault", how: wsm.CloseAgentDied},
+		{name: "a Zettel turn fault", how: wsm.CloseAgentDied},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1915,7 +1915,7 @@ func TestARedialingLinkOutranksARetriedVendorStart(t *testing.T) {
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "severed" {
-		t.Fatalf("status = %q, want severed: agent-repl's own fault outranks the vendor's", got)
+		t.Fatalf("status = %q, want severed: Zettel's own fault outranks the vendor's", got)
 	}
 }
 
@@ -1956,7 +1956,7 @@ func TestADeadLinkOutranksANetworkFault(t *testing.T) {
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "dead" {
-		t.Fatalf("status = %q, want dead: agent-repl's own fault outranks the network's", got)
+		t.Fatalf("status = %q, want dead: Zettel's own fault outranks the network's", got)
 	}
 }
 

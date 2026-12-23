@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // awaitedSwitch is the awaited model switch the tests submit, as the merge's

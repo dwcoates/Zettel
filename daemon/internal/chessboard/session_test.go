@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	chessboardv1 "agentrepl/proto/chessboard/v1"
+	chessboardv1 "zettel/proto/chessboard/v1"
 )
 
 func TestSessionOf(t *testing.T) {

@@ -6,7 +6,7 @@
 // The reaper (daemon/internal/worktreereap) removes every linked worktree
 // whose changes have landed on its repository's default branch once it has
 // been idle a day, and deletes its branch; it preserves under
-// refs/agent-repl/expired/<workspace> (refs/agent-repl/reaped/ for a tree no
+// refs/zettel/expired/<workspace> (refs/zettel/reaped/ for a tree no
 // workspace names) and removes a worktree that never landed once it has
 // existed a week of unbroken repository activity, or once its workspace is
 // closed and nobody has touched it for three days; it prunes stale
@@ -20,7 +20,7 @@ syntax = "proto3";
 
 package resourcemanager.v1;
 
-option go_package = "agentrepl/proto/resourcemanager/v1;resourcemanagerv1";
+option go_package = "zettel/proto/resourcemanager/v1;resourcemanagerv1";
 
 message ReapWorktreesRequest {
   // Judge only: change nothing and answer what a sweep would do.

@@ -6,13 +6,13 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"agent-repld/internal/account"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/headless"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompts"
+	"zettel/daemon/internal/account"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/headless"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/prompts"
 
-	learnv1 "agentrepl/proto/learn/v1"
+	learnv1 "zettel/proto/learn/v1"
 )
 
 // A QUESTION'S ABBREVIATION (owner ruling, 2026-10-26): the few words the

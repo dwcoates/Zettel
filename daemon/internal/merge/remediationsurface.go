@@ -3,10 +3,10 @@ package merge
 import (
 	"context"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/wsm"
 )
 
 // THE MEDIATOR'S FINISH IS DRAWN AS A MERGE (owner ruling, 2026-11-17). A

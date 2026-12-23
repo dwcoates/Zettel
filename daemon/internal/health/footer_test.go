@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // TestFaultFooterCellPartitionsEverySessionKind is the partition itself, one
@@ -22,20 +22,20 @@ func TestFaultFooterCellPartitionsEverySessionKind(t *testing.T) {
 		kind string
 		want FaultCell
 	}{
-		{"a shim that would not come up", KindShimStartFailed, FaultCell{Status: FaultStatusAgentReplFault, SubStatus: FaultSubStatusStartFailed}},
-		{"a resume the shim refused", KindResumeFailed, FaultCell{Status: FaultStatusAgentReplFault, SubStatus: FaultSubStatusStartFailed}},
-		{"the legacy relaunch spelling of the same class", KindRelaunchResumeFailed, FaultCell{Status: FaultStatusAgentReplFault, SubStatus: FaultSubStatusStartFailed}},
-		{"an adoption window nobody claimed", KindAdoptionWindowExpired, FaultCell{Status: FaultStatusAgentReplFault, SubStatus: FaultSubStatusStartFailed}},
-		{"a cold gate whose re-open failed", KindColdGateReopenFailed, FaultCell{Status: FaultStatusAgentReplFault, SubStatus: FaultSubStatusStartFailed}},
+		{"a shim that would not come up", KindShimStartFailed, FaultCell{Status: FaultStatusZettelFault, SubStatus: FaultSubStatusStartFailed}},
+		{"a resume the shim refused", KindResumeFailed, FaultCell{Status: FaultStatusZettelFault, SubStatus: FaultSubStatusStartFailed}},
+		{"the legacy relaunch spelling of the same class", KindRelaunchResumeFailed, FaultCell{Status: FaultStatusZettelFault, SubStatus: FaultSubStatusStartFailed}},
+		{"an adoption window nobody claimed", KindAdoptionWindowExpired, FaultCell{Status: FaultStatusZettelFault, SubStatus: FaultSubStatusStartFailed}},
+		{"a cold gate whose re-open failed", KindColdGateReopenFailed, FaultCell{Status: FaultStatusZettelFault, SubStatus: FaultSubStatusStartFailed}},
 		{"a vendor start being retried", KindVendorStartRetrying, FaultCell{Status: FaultStatusVendorFault, SubStatus: FaultSubStatusVendorRetry}},
 		{"a vendor start the vendor refused", KindVendorStartRejected, FaultCell{Status: FaultStatusVendorFault, SubStatus: FaultSubStatusVendorRejection}},
 		{"a vendor start that failed for the whole window", KindVendorStartFailed, FaultCell{Status: FaultStatusVendorFault, SubStatus: FaultSubStatusVendorFailed}},
-		{"a shim that exited while serving", KindShimDied, FaultCell{Status: FaultStatusAgentReplFault, SubStatus: FaultSubStatusDead}},
-		{"a bounce whose replacement died", KindBounceDied, FaultCell{Status: FaultStatusAgentReplFault, SubStatus: FaultSubStatusDead}},
-		{"a workspace with no live session", KindSessionAbsent, FaultCell{Status: FaultStatusAgentReplFault, SubStatus: FaultSubStatusDead}},
-		{"a link that stopped serving", KindLinkSevered, FaultCell{Status: FaultStatusAgentReplFault, SubStatus: FaultSubStatusSevered}},
-		{"a watch open the shim refused", KindWatchOpenRefused, FaultCell{Status: FaultStatusAgentReplFault, SubStatus: FaultSubStatusSevered}},
-		{"a state client that will not answer", KindStateUnreadable, FaultCell{Status: FaultStatusAgentReplFault, SubStatus: FaultSubStatusDaemonImpaired}},
+		{"a shim that exited while serving", KindShimDied, FaultCell{Status: FaultStatusZettelFault, SubStatus: FaultSubStatusDead}},
+		{"a bounce whose replacement died", KindBounceDied, FaultCell{Status: FaultStatusZettelFault, SubStatus: FaultSubStatusDead}},
+		{"a workspace with no live session", KindSessionAbsent, FaultCell{Status: FaultStatusZettelFault, SubStatus: FaultSubStatusDead}},
+		{"a link that stopped serving", KindLinkSevered, FaultCell{Status: FaultStatusZettelFault, SubStatus: FaultSubStatusSevered}},
+		{"a watch open the shim refused", KindWatchOpenRefused, FaultCell{Status: FaultStatusZettelFault, SubStatus: FaultSubStatusSevered}},
+		{"a state client that will not answer", KindStateUnreadable, FaultCell{Status: FaultStatusZettelFault, SubStatus: FaultSubStatusDaemonImpaired}},
 		{"the network the shim could not reach", KindNetworkUnreachable, FaultCell{Status: FaultStatusNetworkFault, SubStatus: FaultSubStatusOffline}},
 		{"a fault the shim reported about itself", KindShimReported, FaultCell{}},
 		{"a headless classifier run that failed", KindClassifierFailed, FaultCell{}},
@@ -75,7 +75,7 @@ func TestFaultFooterCellPartitionsEveryDaemonKind(t *testing.T) {
 		{"a state client that will not answer", KindStateUnreadable},
 		{"a handover nobody claimed", KindAdoptionWindowExpired},
 	}
-	want := FaultCell{Status: FaultStatusAgentReplFault, SubStatus: FaultSubStatusDaemonImpaired}
+	want := FaultCell{Status: FaultStatusZettelFault, SubStatus: FaultSubStatusDaemonImpaired}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange, Act
@@ -293,7 +293,7 @@ func TestObserveFaultsTellsTheSinkWhereAnOpenedFaultLands(t *testing.T) {
 	got := sink.opened[0]
 	want := FaultLine{
 		ID: "fault-1", Kind: KindResumeFailed,
-		Cell:   FaultCell{Status: FaultStatusAgentReplFault, SubStatus: FaultSubStatusStartFailed, Cause: "the session could not be resumed"},
+		Cell:   FaultCell{Status: FaultStatusZettelFault, SubStatus: FaultSubStatusStartFailed, Cause: "the session could not be resumed"},
 		Detail: "the shim refused", At: fixedNow, Record: fault,
 	}
 	if got.ws != ws || !reflect.DeepEqual(got.line, want) {
@@ -318,7 +318,7 @@ func TestObserveFaultsDeliversADaemonScopedFaultWithNoWorkspace(t *testing.T) {
 	if len(sink.opened) != 1 || sink.opened[0].ws != "" {
 		t.Fatalf("sink saw %+v, want one fault with an empty workspace", sink.opened)
 	}
-	if want := (FaultCell{Status: FaultStatusAgentReplFault, SubStatus: FaultSubStatusDaemonImpaired, Cause: "the daemon's prompt files are missing"}); sink.opened[0].line.Cell != want {
+	if want := (FaultCell{Status: FaultStatusZettelFault, SubStatus: FaultSubStatusDaemonImpaired, Cause: "the daemon's prompt files are missing"}); sink.opened[0].line.Cell != want {
 		t.Fatalf("cell = %+v, want %+v", sink.opened[0].line.Cell, want)
 	}
 }
@@ -424,7 +424,7 @@ func TestFaultLoudLineCarriesAFailedDeployAlone(t *testing.T) {
 			wsm.Fault{Kind: KindDeployFailed, Evidence: build}, "deploy failed: build webapp: tsc: nope"},
 		{"a failed rollback likewise",
 			wsm.Fault{Kind: KindDeployFailed, Evidence: DeployFailure{Step: DeployStepRollback,
-				Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_DAEMON, Detail: "EROFS"}.Evidence()},
+				Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_DAEMON, Detail: "EROFS"}.Evidence()},
 			"deploy failed: rollback daemon: EROFS"},
 		{"a workspace-scoped failed deploy is not the daemon's",
 			wsm.Fault{Kind: KindDeployFailed, Workspace: &ws, Evidence: build}, ""},

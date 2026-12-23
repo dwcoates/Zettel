@@ -22,13 +22,13 @@ store.md, sidecar.md, the protos, the shim AGENTS.md.
 5. SetSessionModel cold gate: cold_threshold_tokens below the context →
    failure.cold{model_switch}; retry with a remediation succeeds; the next
    turn-end context_usage.model shows the switch (session.test).
-6. Transcript backup: after a turn `$AGENT_REPL_STATE_DIR/shim/<key>/backups/`
+6. Transcript backup: after a turn `$ZETTEL_STATE_DIR/shim/<key>/backups/`
    holds a byte-equal copy; after `!rotate` a second; count bounded by the
    keep constant (record.test).
 7. StartTurn query_dead (`!query-eof` then StartTurn) and every no_session
    arm (each verb before StartSession) (turn.test/session.test).
 8. StartSession conversation_owned: two shims in different workspaces sharing
-   one AGENT_REPL_LOCK_DIR, the second resuming the first's vendor id
+   one ZETTEL_LOCK_DIR, the second resuming the first's vendor id
    (process.test).
 9. StartTurn known_through returns only newer entries; page_size honored
    with a `more` boundary when older exist (turn.test).
@@ -154,7 +154,7 @@ store.md, sidecar.md, the protos, the shim AGENTS.md.
 
 ## D. The four todos
 
-1–2 keep-alive: remediation #1 adds `AGENT_REPL_FAKE_KEEPALIVE_INTERVAL_MS`;
+1–2 keep-alive: remediation #1 adds `ZETTEL_FAKE_KEEPALIVE_INTERVAL_MS`;
    the rewind assertion also needs the mock to record the rewind target
    (which uuid `resumeSessionAt` named) — add that ledger to the mock
    (src/fake) and assert it.

@@ -11,18 +11,18 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/briefprompt/briefprompttest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/briefprompt/briefprompttest"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
 // ---- CreateWorkspace: topology, context and requester -------------------------
@@ -32,7 +32,7 @@ func TestCreateWorkspaceMapsItsChoicesOntoTheSpec(t *testing.T) {
 	other := ids.WorkspaceID("ws-other")
 	tests := []struct {
 		name          string
-		edit          func(*agentreplv1.CreateWorkspaceRequest)
+		edit          func(*zettelv1.CreateWorkspaceRequest)
 		wantParent    *ids.WorkspaceID
 		wantFork      *ids.WorkspaceID
 		wantRequester *ids.WorkspaceID
@@ -40,23 +40,23 @@ func TestCreateWorkspaceMapsItsChoicesOntoTheSpec(t *testing.T) {
 		wantOrigin    bool
 	}{
 		{name: "a fresh workspace on the primary branch, asked by the user"},
-		{name: "a fork of another workspace onto the primary branch", edit: func(r *agentreplv1.CreateWorkspaceRequest) {
+		{name: "a fork of another workspace onto the primary branch", edit: func(r *zettelv1.CreateWorkspaceRequest) {
 			r.ContextOrigin = forkContext(&workspacev1.WorkspaceRef{Id: string(other)})
 		}, wantFork: &other},
-		{name: "a fresh child of an owner, asked by a workspace", edit: func(r *agentreplv1.CreateWorkspaceRequest) {
-			r.Form = &agentreplv1.CreateWorkspaceRequest_Standard{Standard: &agentreplv1.CreateWorkspaceStandard{
+		{name: "a fresh child of an owner, asked by a workspace", edit: func(r *zettelv1.CreateWorkspaceRequest) {
+			r.Form = &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{
 				Relationship: childRelationship(&workspacev1.WorkspaceRef{Id: string(owner)})}}
 			r.Requester = workspaceRequester(ref())
 		}, wantParent: &owner, wantRequester: func() *ids.WorkspaceID { id := testWorkspaceID; return &id }()},
-		{name: "a child landing on the primary branch cut from origin", edit: func(r *agentreplv1.CreateWorkspaceRequest) {
-			r.Form = &agentreplv1.CreateWorkspaceRequest_Standard{Standard: &agentreplv1.CreateWorkspaceStandard{
+		{name: "a child landing on the primary branch cut from origin", edit: func(r *zettelv1.CreateWorkspaceRequest) {
+			r.Form = &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{
 				Relationship:  childRelationship(&workspacev1.WorkspaceRef{Id: string(owner)}),
-				LandingTarget: &agentreplv1.WorkspaceLandingTarget{Target: &agentreplv1.WorkspaceLandingTarget_Primary{Primary: &agentreplv1.WorkspaceLandingTargetPrimary{FromOrigin: &agentreplv1.WorkspaceLandingTargetPrimaryFromOrigin{}}}}}}
+				LandingTarget: &zettelv1.WorkspaceLandingTarget{Target: &zettelv1.WorkspaceLandingTarget_Primary{Primary: &zettelv1.WorkspaceLandingTargetPrimary{FromOrigin: &zettelv1.WorkspaceLandingTargetPrimaryFromOrigin{}}}}}}
 		}, wantParent: &owner, wantLanding: &wsm.LandingChoice{}, wantOrigin: true},
-		{name: "a one-shot peer landing into another workspace", edit: func(r *agentreplv1.CreateWorkspaceRequest) {
-			r.Form = &agentreplv1.CreateWorkspaceRequest_OneShot{OneShot: &agentreplv1.CreateWorkspaceOneShot{
+		{name: "a one-shot peer landing into another workspace", edit: func(r *zettelv1.CreateWorkspaceRequest) {
+			r.Form = &zettelv1.CreateWorkspaceRequest_OneShot{OneShot: &zettelv1.CreateWorkspaceOneShot{
 				Prompt: workspace.SaidText("fix the feed"), Relationship: peerRelationship(),
-				LandingTarget: &agentreplv1.WorkspaceLandingTarget{Target: &agentreplv1.WorkspaceLandingTarget_Workspace{Workspace: &agentreplv1.WorkspaceLandingTargetWorkspace{
+				LandingTarget: &zettelv1.WorkspaceLandingTarget{Target: &zettelv1.WorkspaceLandingTarget_Workspace{Workspace: &zettelv1.WorkspaceLandingTargetWorkspace{
 					Workspace: &workspacev1.WorkspaceRef{Id: string(other)}}}}}}
 		}, wantLanding: &wsm.LandingChoice{Into: &other}},
 	}
@@ -96,14 +96,14 @@ func TestCreateWorkspaceMapsTheSuppliedNameOntoTheSpecInEitherForm(t *testing.T)
 		want string
 	}{
 		{name: "a standard create's name", want: name, form: func() any {
-			return &agentreplv1.CreateWorkspaceRequest_Standard{Standard: &agentreplv1.CreateWorkspaceStandard{Relationship: peerRelationship(), Name: &name}}
+			return &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{Relationship: peerRelationship(), Name: &name}}
 		}},
 		{name: "a one-shot's name", want: name, form: func() any {
-			return &agentreplv1.CreateWorkspaceRequest_OneShot{OneShot: &agentreplv1.CreateWorkspaceOneShot{
+			return &zettelv1.CreateWorkspaceRequest_OneShot{OneShot: &zettelv1.CreateWorkspaceOneShot{
 				Prompt: workspace.SaidText("fix the parser"), Relationship: peerRelationship(), Name: &name}}
 		}},
 		{name: "a one-shot with no name", want: "", form: func() any {
-			return &agentreplv1.CreateWorkspaceRequest_OneShot{OneShot: &agentreplv1.CreateWorkspaceOneShot{
+			return &zettelv1.CreateWorkspaceRequest_OneShot{OneShot: &zettelv1.CreateWorkspaceOneShot{
 				Prompt: workspace.SaidText("fix the parser"), Relationship: peerRelationship()}}
 		}},
 	}
@@ -113,11 +113,11 @@ func TestCreateWorkspaceMapsTheSuppliedNameOntoTheSpecInEitherForm(t *testing.T)
 			h := newHarness(t)
 			repoRef := registeredRepoRef(h)
 			h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
-			req := validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
+			req := validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
 				switch form := tt.form().(type) {
-				case *agentreplv1.CreateWorkspaceRequest_Standard:
+				case *zettelv1.CreateWorkspaceRequest_Standard:
 					r.Form = form
-				case *agentreplv1.CreateWorkspaceRequest_OneShot:
+				case *zettelv1.CreateWorkspaceRequest_OneShot:
 					r.Form = form
 				}
 			})
@@ -143,21 +143,21 @@ func TestCreateWorkspaceMapsTheSuppliedNameOntoTheSpecInEitherForm(t *testing.T)
 
 // deliveredFinish is a delivered finish of the test workspace asked by
 // REQUESTER, standing when STAND says.
-func deliveredFinish(requester *agentreplv1.WorkspaceRequester, stand bool) *agentreplv1.FinishWorkspaceRequest {
-	return &agentreplv1.FinishWorkspaceRequest{Workspace: ref(), Requester: requester,
-		Outcome: &agentreplv1.FinishWorkspaceRequest_Delivered{Delivered: &agentreplv1.FinishWorkspaceDelivered{Stand: stand}}}
+func deliveredFinish(requester *zettelv1.WorkspaceRequester, stand bool) *zettelv1.FinishWorkspaceRequest {
+	return &zettelv1.FinishWorkspaceRequest{Workspace: ref(), Requester: requester,
+		Outcome: &zettelv1.FinishWorkspaceRequest_Delivered{Delivered: &zettelv1.FinishWorkspaceDelivered{Stand: stand}}}
 }
 
 // abandonedFinish is deliveredFinish as abandoned.
-func abandonedFinish(requester *agentreplv1.WorkspaceRequester, stand bool) *agentreplv1.FinishWorkspaceRequest {
-	return &agentreplv1.FinishWorkspaceRequest{Workspace: ref(), Requester: requester,
-		Outcome: &agentreplv1.FinishWorkspaceRequest_Abandoned{Abandoned: &agentreplv1.FinishWorkspaceAbandoned{Stand: stand}}}
+func abandonedFinish(requester *zettelv1.WorkspaceRequester, stand bool) *zettelv1.FinishWorkspaceRequest {
+	return &zettelv1.FinishWorkspaceRequest{Workspace: ref(), Requester: requester,
+		Outcome: &zettelv1.FinishWorkspaceRequest_Abandoned{Abandoned: &zettelv1.FinishWorkspaceAbandoned{Stand: stand}}}
 }
 
 func TestFinishWorkspaceEndsAsItsRequesterAsks(t *testing.T) {
 	tests := []struct {
 		name      string
-		req       *agentreplv1.FinishWorkspaceRequest
+		req       *zettelv1.FinishWorkspaceRequest
 		later     bool
 		wantBy    []fakeFinish
 		wantSelf  []fakeSelfFinish
@@ -212,7 +212,7 @@ func childWaits() *workspace.FinishWaits {
 func TestAFinishThatStandsAnswersWhatItWaitsOn(t *testing.T) {
 	tests := []struct {
 		name         string
-		req          *agentreplv1.FinishWorkspaceRequest
+		req          *zettelv1.FinishWorkspaceRequest
 		standing     *workspace.FinishWaits
 		selfWaits    *workspace.FinishWaits
 		wantStanding []fakeFinish
@@ -279,10 +279,10 @@ func TestWithdrawWorkspaceFinishAnswersWhetherARequestStood(t *testing.T) {
 	tests := []struct {
 		name      string
 		withdrawn bool
-		want      func(*agentreplv1.WithdrawWorkspaceFinishSuccess) bool
+		want      func(*zettelv1.WithdrawWorkspaceFinishSuccess) bool
 	}{
-		{name: "a request stood", withdrawn: true, want: func(s *agentreplv1.WithdrawWorkspaceFinishSuccess) bool { return s.GetWithdrawn() != nil }},
-		{name: "none stood", want: func(s *agentreplv1.WithdrawWorkspaceFinishSuccess) bool { return s.GetNoneStood() != nil }},
+		{name: "a request stood", withdrawn: true, want: func(s *zettelv1.WithdrawWorkspaceFinishSuccess) bool { return s.GetWithdrawn() != nil }},
+		{name: "none stood", want: func(s *zettelv1.WithdrawWorkspaceFinishSuccess) bool { return s.GetNoneStood() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -291,7 +291,7 @@ func TestWithdrawWorkspaceFinishAnswersWhetherARequestStood(t *testing.T) {
 			h.Verbs.api.withdrawn = tt.withdrawn
 
 			// Act
-			resp, err := h.Client.WithdrawWorkspaceFinish(context.Background(), connect.NewRequest(&agentreplv1.WithdrawWorkspaceFinishRequest{Workspace: ref(), Requester: workspaceRequester(ref())}))
+			resp, err := h.Client.WithdrawWorkspaceFinish(context.Background(), connect.NewRequest(&zettelv1.WithdrawWorkspaceFinishRequest{Workspace: ref(), Requester: workspaceRequester(ref())}))
 
 			// Assert
 			if err != nil || !tt.want(resp.Msg.GetSuccess()) {
@@ -308,12 +308,12 @@ func TestWithdrawWorkspaceFinishAnswersWhetherARequestStood(t *testing.T) {
 func TestWithdrawWorkspaceFinishRefusals(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.WithdrawWorkspaceFinishRequest
+		req  *zettelv1.WithdrawWorkspaceFinishRequest
 		err  error
 		code connect.Code
 	}{
-		{name: "no requester is invalid", req: &agentreplv1.WithdrawWorkspaceFinishRequest{Workspace: ref()}, code: connect.CodeInvalidArgument},
-		{name: "a failed withdrawal fails", req: &agentreplv1.WithdrawWorkspaceFinishRequest{Workspace: ref(), Requester: userRequester()},
+		{name: "no requester is invalid", req: &zettelv1.WithdrawWorkspaceFinishRequest{Workspace: ref()}, code: connect.CodeInvalidArgument},
+		{name: "a failed withdrawal fails", req: &zettelv1.WithdrawWorkspaceFinishRequest{Workspace: ref(), Requester: userRequester()},
 			err: errors.New("the store is gone"), code: connect.CodeInternal},
 	}
 	for _, tt := range tests {
@@ -338,7 +338,7 @@ func TestWithdrawWorkspaceFinishOfAnUnknownWorkspaceRefuses(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	resp, err := h.Client.WithdrawWorkspaceFinish(context.Background(), connect.NewRequest(&agentreplv1.WithdrawWorkspaceFinishRequest{
+	resp, err := h.Client.WithdrawWorkspaceFinish(context.Background(), connect.NewRequest(&zettelv1.WithdrawWorkspaceFinishRequest{
 		Workspace: &workspacev1.WorkspaceRef{Id: "ws-none", Dir: "/tmp/none"}, Requester: userRequester()}))
 
 	// Assert
@@ -365,10 +365,10 @@ func TestFinishWorkspaceWithNoRequesterIsInvalid(t *testing.T) {
 func TestGetWorkspaceStatusAnswersTheVerbsStatus(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Verbs.api.status = &agentreplv1.WorkspaceStatus{Workspace: ref(), Name: "test", OneShot: true}
+	h.Verbs.api.status = &zettelv1.WorkspaceStatus{Workspace: ref(), Name: "test", OneShot: true}
 
 	// Act
-	resp, err := h.Client.GetWorkspaceStatus(context.Background(), connect.NewRequest(&agentreplv1.GetWorkspaceStatusRequest{Workspace: ref()}))
+	resp, err := h.Client.GetWorkspaceStatus(context.Background(), connect.NewRequest(&zettelv1.GetWorkspaceStatusRequest{Workspace: ref()}))
 
 	// Assert
 	if err != nil || resp.Msg.GetSuccess().GetStatus().GetName() != "test" || !resp.Msg.GetSuccess().GetStatus().GetOneShot() {
@@ -381,7 +381,7 @@ func TestGetWorkspaceStatusOfAnUnknownWorkspaceIsAnAnswer(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	resp, err := h.Client.GetWorkspaceStatus(context.Background(), connect.NewRequest(&agentreplv1.GetWorkspaceStatusRequest{
+	resp, err := h.Client.GetWorkspaceStatus(context.Background(), connect.NewRequest(&zettelv1.GetWorkspaceStatusRequest{
 		Workspace: &workspacev1.WorkspaceRef{Id: "ws-none"}}))
 
 	// Assert
@@ -395,12 +395,12 @@ func followHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t)
 	h.DB.workspaces["ws-2"] = wsm.Workspace{ID: "ws-2", Dir: "/tmp/ws-2", Name: "two"}
-	h.Verbs.api.status = &agentreplv1.WorkspaceStatus{Workspace: &workspacev1.WorkspaceRef{Id: "ws-2"}, Name: "two"}
+	h.Verbs.api.status = &zettelv1.WorkspaceStatus{Workspace: &workspacev1.WorkspaceRef{Id: "ws-2"}, Name: "two"}
 	return h
 }
 
-func followRequest(events ...agentreplv1.WorkspaceNoticeEvent) *connect.Request[agentreplv1.SubscribeWorkspaceRequest] {
-	return connect.NewRequest(&agentreplv1.SubscribeWorkspaceRequest{Subscriber: ref(), Followed: &workspacev1.WorkspaceRef{Id: "ws-2"}, Events: events})
+func followRequest(events ...zettelv1.WorkspaceNoticeEvent) *connect.Request[zettelv1.SubscribeWorkspaceRequest] {
+	return connect.NewRequest(&zettelv1.SubscribeWorkspaceRequest{Subscriber: ref(), Followed: &workspacev1.WorkspaceRef{Id: "ws-2"}, Events: events})
 }
 
 func TestSubscribeWorkspaceRecordsTheEventsAndAnswersTheStatus(t *testing.T) {
@@ -420,8 +420,8 @@ func TestSubscribeWorkspaceRecordsTheEventsAndAnswersTheStatus(t *testing.T) {
 
 			// Act
 			resp, err := h.Client.SubscribeWorkspace(context.Background(), followRequest(
-				agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED, agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_FINISHED,
-				agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED))
+				zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED, zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_FINISHED,
+				zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED))
 
 			// Assert
 			if err != nil {
@@ -448,7 +448,7 @@ func TestSubscribeWorkspaceRepublishesTheSubscribersLinks(t *testing.T) {
 	h := followHarness(t)
 
 	// Act
-	_, err := h.Client.SubscribeWorkspace(context.Background(), followRequest(agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED))
+	_, err := h.Client.SubscribeWorkspace(context.Background(), followRequest(zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED))
 
 	// Assert
 	if err != nil {
@@ -465,7 +465,7 @@ func TestSubscribeWorkspaceFailsWhenTheSubscribersLinksCannotBeRepublished(t *te
 	h.Verbs.republishErr = errors.New("the links are unreadable")
 
 	// Act
-	_, err := h.Client.SubscribeWorkspace(context.Background(), followRequest(agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED))
+	_, err := h.Client.SubscribeWorkspace(context.Background(), followRequest(zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED))
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeInternal {
@@ -475,20 +475,20 @@ func TestSubscribeWorkspaceFailsWhenTheSubscribersLinksCannotBeRepublished(t *te
 
 func TestSubscribeWorkspaceHoldsTheEventsItsRequestNames(t *testing.T) {
 	const (
-		bundle   = agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_LIFECYCLE
-		turn     = agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_TURN_ENDED
-		deployed = agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED
+		bundle   = zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_LIFECYCLE
+		turn     = zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_TURN_ENDED
+		deployed = zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED
 	)
 	tests := []struct {
 		name   string
-		events []agentreplv1.WorkspaceNoticeEvent
+		events []zettelv1.WorkspaceNoticeEvent
 		want   wsm.WorkspaceEvents
 	}{
 		{name: "no events hold the lifecycle bundle", want: wsm.LifecycleWorkspaceEvents()},
-		{name: "the bundle named", events: []agentreplv1.WorkspaceNoticeEvent{bundle}, want: wsm.LifecycleWorkspaceEvents()},
-		{name: "the bundle beside a turn event", events: []agentreplv1.WorkspaceNoticeEvent{bundle, turn},
+		{name: "the bundle named", events: []zettelv1.WorkspaceNoticeEvent{bundle}, want: wsm.LifecycleWorkspaceEvents()},
+		{name: "the bundle beside a turn event", events: []zettelv1.WorkspaceNoticeEvent{bundle, turn},
 			want: wsm.LifecycleWorkspaceEvents() | wsm.NewWorkspaceEvents(wsm.WorkspaceEventTurnEnded)},
-		{name: "one event holds only itself", events: []agentreplv1.WorkspaceNoticeEvent{deployed}, want: wsm.NewWorkspaceEvents(wsm.WorkspaceEventDeployed)},
+		{name: "one event holds only itself", events: []zettelv1.WorkspaceNoticeEvent{deployed}, want: wsm.NewWorkspaceEvents(wsm.WorkspaceEventDeployed)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -514,7 +514,7 @@ func TestSubscribeWorkspaceWithAnUndeclaredEventIsInvalid(t *testing.T) {
 	h := followHarness(t)
 
 	// Act
-	_, err := h.Client.SubscribeWorkspace(context.Background(), followRequest(agentreplv1.WorkspaceNoticeEvent(99)))
+	_, err := h.Client.SubscribeWorkspace(context.Background(), followRequest(zettelv1.WorkspaceNoticeEvent(99)))
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeInvalidArgument || len(h.DB.subscribed) != 0 {
@@ -525,21 +525,21 @@ func TestSubscribeWorkspaceWithAnUndeclaredEventIsInvalid(t *testing.T) {
 func TestSubscribeWorkspaceIsRefused(t *testing.T) {
 	tests := []struct {
 		name    string
-		arrange func(h *harness) *connect.Request[agentreplv1.SubscribeWorkspaceRequest]
-		got     func(*agentreplv1.SubscribeWorkspaceError) bool
+		arrange func(h *harness) *connect.Request[zettelv1.SubscribeWorkspaceRequest]
+		got     func(*zettelv1.SubscribeWorkspaceError) bool
 	}{
-		{name: "following itself", arrange: func(*harness) *connect.Request[agentreplv1.SubscribeWorkspaceRequest] {
-			return connect.NewRequest(&agentreplv1.SubscribeWorkspaceRequest{Subscriber: ref(), Followed: ref(),
-				Events: []agentreplv1.WorkspaceNoticeEvent{agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED}})
-		}, got: func(e *agentreplv1.SubscribeWorkspaceError) bool { return e.GetFollowsItself() != nil }},
-		{name: "an unknown followed workspace", arrange: func(*harness) *connect.Request[agentreplv1.SubscribeWorkspaceRequest] {
-			return connect.NewRequest(&agentreplv1.SubscribeWorkspaceRequest{Subscriber: ref(), Followed: &workspacev1.WorkspaceRef{Id: "ws-none"},
-				Events: []agentreplv1.WorkspaceNoticeEvent{agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED}})
-		}, got: func(e *agentreplv1.SubscribeWorkspaceError) bool { return e.GetUnknownFollowed() != nil }},
-		{name: "a closed subscriber", arrange: func(h *harness) *connect.Request[agentreplv1.SubscribeWorkspaceRequest] {
+		{name: "following itself", arrange: func(*harness) *connect.Request[zettelv1.SubscribeWorkspaceRequest] {
+			return connect.NewRequest(&zettelv1.SubscribeWorkspaceRequest{Subscriber: ref(), Followed: ref(),
+				Events: []zettelv1.WorkspaceNoticeEvent{zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED}})
+		}, got: func(e *zettelv1.SubscribeWorkspaceError) bool { return e.GetFollowsItself() != nil }},
+		{name: "an unknown followed workspace", arrange: func(*harness) *connect.Request[zettelv1.SubscribeWorkspaceRequest] {
+			return connect.NewRequest(&zettelv1.SubscribeWorkspaceRequest{Subscriber: ref(), Followed: &workspacev1.WorkspaceRef{Id: "ws-none"},
+				Events: []zettelv1.WorkspaceNoticeEvent{zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED}})
+		}, got: func(e *zettelv1.SubscribeWorkspaceError) bool { return e.GetUnknownFollowed() != nil }},
+		{name: "a closed subscriber", arrange: func(h *harness) *connect.Request[zettelv1.SubscribeWorkspaceRequest] {
 			h.DB.subscribeErr = wsm.ErrSubscriberClosed
-			return followRequest(agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED)
-		}, got: func(e *agentreplv1.SubscribeWorkspaceError) bool { return e.GetSubscriberFinished() != nil }},
+			return followRequest(zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED)
+		}, got: func(e *zettelv1.SubscribeWorkspaceError) bool { return e.GetSubscriberFinished() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -563,7 +563,7 @@ func TestSubscribeWorkspaceWithAnUnspecifiedEventIsInvalid(t *testing.T) {
 	h := followHarness(t)
 
 	// Act
-	_, err := h.Client.SubscribeWorkspace(context.Background(), followRequest(agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_UNSPECIFIED))
+	_, err := h.Client.SubscribeWorkspace(context.Background(), followRequest(zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_UNSPECIFIED))
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeInvalidArgument || len(h.DB.subscribed) != 0 {
@@ -579,7 +579,7 @@ func TestUnsubscribeWorkspaceAnswersWhetherOneStood(t *testing.T) {
 			h.DB.endsSub = ends
 
 			// Act
-			resp, err := h.Client.UnsubscribeWorkspace(context.Background(), connect.NewRequest(&agentreplv1.UnsubscribeWorkspaceRequest{
+			resp, err := h.Client.UnsubscribeWorkspace(context.Background(), connect.NewRequest(&zettelv1.UnsubscribeWorkspaceRequest{
 				Subscriber: ref(), Followed: &workspacev1.WorkspaceRef{Id: "ws-2"}}))
 
 			// Assert
@@ -595,11 +595,11 @@ func TestUnsubscribeWorkspaceAnswersWhetherOneStood(t *testing.T) {
 func TestCompactWorkspaceSubmitsTheCompactionDeferred(t *testing.T) {
 	tests := []struct {
 		name         string
-		instructions *agentreplv1.CompactWorkspaceInstructions
+		instructions *zettelv1.CompactWorkspaceInstructions
 		want         string
 	}{
 		{name: "with no instructions", want: "/compact"},
-		{name: "with instructions", instructions: &agentreplv1.CompactWorkspaceInstructions{Text: " keep the plan "}, want: "/compact keep the plan"},
+		{name: "with instructions", instructions: &zettelv1.CompactWorkspaceInstructions{Text: " keep the plan "}, want: "/compact keep the plan"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -607,7 +607,7 @@ func TestCompactWorkspaceSubmitsTheCompactionDeferred(t *testing.T) {
 			h := newHarness(t)
 
 			// Act
-			resp, err := h.Client.CompactWorkspace(context.Background(), connect.NewRequest(&agentreplv1.CompactWorkspaceRequest{
+			resp, err := h.Client.CompactWorkspace(context.Background(), connect.NewRequest(&zettelv1.CompactWorkspaceRequest{
 				Workspace: ref(), Requester: workspaceRequester(ref()), Instructions: tt.instructions}))
 
 			// Assert
@@ -626,16 +626,16 @@ func TestCompactWorkspaceIsRefused(t *testing.T) {
 	tests := []struct {
 		name    string
 		arrange func(h *harness)
-		got     func(*agentreplv1.CompactWorkspaceError) bool
+		got     func(*zettelv1.CompactWorkspaceError) bool
 	}{
 		{name: "a closed workspace", arrange: func(h *harness) {
 			ws := h.DB.workspaces[testWorkspaceID]
 			ws.Finished = true
 			h.DB.workspaces[testWorkspaceID] = ws
-		}, got: func(e *agentreplv1.CompactWorkspaceError) bool { return e.GetFinished() != nil }},
+		}, got: func(e *zettelv1.CompactWorkspaceError) bool { return e.GetFinished() != nil }},
 		{name: "a session at its cold gate", arrange: func(h *harness) {
 			h.Prompts.err = &workspace.Refusal{Arm: "cold_gate", Reason: "cold"}
-		}, got: func(e *agentreplv1.CompactWorkspaceError) bool { return e.GetColdGate() != nil }},
+		}, got: func(e *zettelv1.CompactWorkspaceError) bool { return e.GetColdGate() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -644,7 +644,7 @@ func TestCompactWorkspaceIsRefused(t *testing.T) {
 			tt.arrange(h)
 
 			// Act
-			resp, err := h.Client.CompactWorkspace(context.Background(), connect.NewRequest(&agentreplv1.CompactWorkspaceRequest{
+			resp, err := h.Client.CompactWorkspace(context.Background(), connect.NewRequest(&zettelv1.CompactWorkspaceRequest{
 				Workspace: ref(), Requester: userRequester()}))
 
 			// Assert
@@ -676,7 +676,7 @@ func TestAnAgentSentSlashCommandIsRefused(t *testing.T) {
 			}
 
 			// Act
-			resp, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(&agentreplv1.SubmitPromptRequest{
+			resp, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
 				Workspace: ref(), Said: workspace.SaidText(tt.text), IdempotencyKey: "k-1", Origin: tt.origin, SentBy: sentBy}))
 
 			// Assert
@@ -704,8 +704,8 @@ func registerSender(h *harness) *workspacev1.WorkspaceRef {
 
 // submitAgentPrompt submits an agent-sent prompt naming SENTBY to the harness
 // workspace.
-func submitAgentPrompt(h *harness, origin conversationv1.PromptOrigin, sentBy *workspacev1.WorkspaceRef) (*connect.Response[agentreplv1.SubmitPromptResponse], error) {
-	return h.Client.SubmitPrompt(context.Background(), connect.NewRequest(&agentreplv1.SubmitPromptRequest{
+func submitAgentPrompt(h *harness, origin conversationv1.PromptOrigin, sentBy *workspacev1.WorkspaceRef) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
+	return h.Client.SubmitPrompt(context.Background(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
 		Workspace: ref(), Said: workspace.SaidText("hello"), IdempotencyKey: "k-1", Origin: origin, SentBy: sentBy}))
 }
 
@@ -785,7 +785,7 @@ func TestSubmitPromptDrawsTheSendersRowWithHowTheSendFared(t *testing.T) {
 			h.Prompts.outcome, h.Prompts.err = tt.outcome, tt.err
 
 			// Act
-			_, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(&agentreplv1.SubmitPromptRequest{
+			_, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
 				Workspace: ref(), Said: workspace.SaidText(tt.text), IdempotencyKey: "k-1",
 				Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, SentBy: sentBy}))
 
@@ -899,13 +899,13 @@ func TestSubmitPromptSurfacesAnUnreadableSender(t *testing.T) {
 // evaluating starts an evaluation of TEXT for the harness workspace, with one
 // Emacs daemon stream standing, and answers the push that stream received,
 // the stream, and the channel the rpc's answer arrives on.
-func evaluating(t *testing.T, h *harness, text string) (*agentreplv1.DaemonEvaluate, *daemonWatcher, <-chan *connect.Response[agentreplv1.EvaluateInEditorResponse]) {
+func evaluating(t *testing.T, h *harness, text string) (*zettelv1.DaemonEvaluate, *daemonWatcher, <-chan *connect.Response[zettelv1.EvaluateInEditorResponse]) {
 	t.Helper()
 	s := h.Server.(*server)
 	w := emacsWatcher(s)
-	answers := make(chan *connect.Response[agentreplv1.EvaluateInEditorResponse], 1)
+	answers := make(chan *connect.Response[zettelv1.EvaluateInEditorResponse], 1)
 	go func() {
-		resp, err := h.Client.EvaluateInEditor(context.Background(), connect.NewRequest(&agentreplv1.EvaluateInEditorRequest{Workspace: ref(), Text: text}))
+		resp, err := h.Client.EvaluateInEditor(context.Background(), connect.NewRequest(&zettelv1.EvaluateInEditorRequest{Workspace: ref(), Text: text}))
 		if err != nil {
 			t.Errorf("EvaluateInEditor: %v", err)
 		}
@@ -920,11 +920,11 @@ func TestAnEvaluationIsAnsweredWithTheEditorsOutcome(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	push, _, answers := evaluating(t, h, "(+ 1 2)")
-	outcome := &agentreplv1.EditorEvaluationOutcome{Outcome: &agentreplv1.EditorEvaluationOutcome_Value{Value: &agentreplv1.EditorEvaluationValue{Printed: "3", Readable: true}},
+	outcome := &zettelv1.EditorEvaluationOutcome{Outcome: &zettelv1.EditorEvaluationOutcome_Value{Value: &zettelv1.EditorEvaluationValue{Printed: "3", Readable: true}},
 		Messages: []string{"done"}}
 
 	// Act
-	answer, err := h.Client.AnswerEditorEvaluation(context.Background(), connect.NewRequest(&agentreplv1.AnswerEditorEvaluationRequest{
+	answer, err := h.Client.AnswerEditorEvaluation(context.Background(), connect.NewRequest(&zettelv1.AnswerEditorEvaluationRequest{
 		Workspace: ref(), Token: push.GetToken(), Outcome: outcome}))
 
 	// Assert
@@ -948,7 +948,7 @@ func TestAnEvaluationWithNoEditorIsAnAnswer(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	resp, err := h.Client.EvaluateInEditor(context.Background(), connect.NewRequest(&agentreplv1.EvaluateInEditorRequest{Workspace: ref(), Text: "(+ 1 2)"}))
+	resp, err := h.Client.EvaluateInEditor(context.Background(), connect.NewRequest(&zettelv1.EvaluateInEditorRequest{Workspace: ref(), Text: "(+ 1 2)"}))
 
 	// Assert
 	if err != nil || resp.Msg.GetError().GetNoEditor() == nil {
@@ -995,9 +995,9 @@ func TestAnEvaluationOutlivesAllButTheLastEditorItReached(t *testing.T) {
 
 	// Act: the first leaves, then the evaluation is answered.
 	s.removeDaemonWatcher(w)
-	answer, err := h.Client.AnswerEditorEvaluation(context.Background(), connect.NewRequest(&agentreplv1.AnswerEditorEvaluationRequest{
+	answer, err := h.Client.AnswerEditorEvaluation(context.Background(), connect.NewRequest(&zettelv1.AnswerEditorEvaluationRequest{
 		Workspace: ref(), Token: push.GetToken(),
-		Outcome: &agentreplv1.EditorEvaluationOutcome{Outcome: &agentreplv1.EditorEvaluationOutcome_Value{Value: &agentreplv1.EditorEvaluationValue{Printed: "nil"}}}}))
+		Outcome: &zettelv1.EditorEvaluationOutcome{Outcome: &zettelv1.EditorEvaluationOutcome_Value{Value: &zettelv1.EditorEvaluationValue{Printed: "nil"}}}}))
 
 	// Assert
 	if err != nil || answer.Msg.GetSuccess() == nil {
@@ -1045,9 +1045,9 @@ func TestAnAnswerNobodyWaitsOnIsTakenOrRefused(t *testing.T) {
 			token := tt.token(h)
 
 			// Act
-			resp, err := h.Client.AnswerEditorEvaluation(context.Background(), connect.NewRequest(&agentreplv1.AnswerEditorEvaluationRequest{
-				Workspace: ref(), Token: &agentreplv1.EditorEvaluationToken{Value: token},
-				Outcome: &agentreplv1.EditorEvaluationOutcome{Outcome: &agentreplv1.EditorEvaluationOutcome_ReadError{ReadError: &agentreplv1.EditorEvaluationReadError{Message: "eof"}}}}))
+			resp, err := h.Client.AnswerEditorEvaluation(context.Background(), connect.NewRequest(&zettelv1.AnswerEditorEvaluationRequest{
+				Workspace: ref(), Token: &zettelv1.EditorEvaluationToken{Value: token},
+				Outcome: &zettelv1.EditorEvaluationOutcome{Outcome: &zettelv1.EditorEvaluationOutcome_ReadError{ReadError: &zettelv1.EditorEvaluationReadError{Message: "eof"}}}}))
 
 			// Assert
 			if err != nil || (resp.Msg.GetError().GetUnknownToken() != nil) != tt.refused {
@@ -1075,7 +1075,7 @@ func TestSetWorkspaceOneShotHandsTheVerbItsAskAndAnswersTheDirective(t *testing.
 			h.Verbs.api.directive = "when you're all done, land it"
 
 			// Act
-			resp, err := h.Client.SetWorkspaceOneShot(context.Background(), connect.NewRequest(&agentreplv1.SetWorkspaceOneShotRequest{
+			resp, err := h.Client.SetWorkspaceOneShot(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceOneShotRequest{
 				Workspace: ref(), Requester: workspaceRequester(ref()), OneShot: tt.oneShot}))
 
 			// Assert
@@ -1097,7 +1097,7 @@ func TestSetWorkspaceOneShotAnswersTheRosterRevisionThatCarriesTheChange(t *test
 	h.Deps.Sidebar.(*fakeSidebar).revision = 42
 
 	// Act
-	resp, err := h.Client.SetWorkspaceOneShot(context.Background(), connect.NewRequest(&agentreplv1.SetWorkspaceOneShotRequest{
+	resp, err := h.Client.SetWorkspaceOneShot(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceOneShotRequest{
 		Workspace: ref(), Requester: userRequester(), OneShot: true}))
 
 	// Assert
@@ -1112,7 +1112,7 @@ func TestSetWorkspaceOneShotAnswersTheVerbsRefusal(t *testing.T) {
 	h.Verbs.api.oneShotErr = &workspace.Refusal{Arm: workspace.ArmClosed, Reason: "closed"}
 
 	// Act
-	resp, err := h.Client.SetWorkspaceOneShot(context.Background(), connect.NewRequest(&agentreplv1.SetWorkspaceOneShotRequest{
+	resp, err := h.Client.SetWorkspaceOneShot(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceOneShotRequest{
 		Workspace: ref(), Requester: userRequester(), OneShot: true}))
 
 	// Assert
@@ -1127,7 +1127,7 @@ func TestSetWorkspaceOneShotAnswersTheMainWorkspaceRefusal(t *testing.T) {
 	h.Verbs.api.oneShotErr = &workspace.Refusal{Arm: workspace.ArmMainWorkspace, Reason: "main workspace"}
 
 	// Act
-	resp, err := h.Client.SetWorkspaceOneShot(context.Background(), connect.NewRequest(&agentreplv1.SetWorkspaceOneShotRequest{
+	resp, err := h.Client.SetWorkspaceOneShot(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceOneShotRequest{
 		Workspace: ref(), Requester: userRequester(), OneShot: true}))
 
 	// Assert
@@ -1140,13 +1140,13 @@ func TestSetWorkspaceCorrespondenceHandsTheVerbItsMark(t *testing.T) {
 	awaited := ids.WorkspaceID("ws-planner")
 	tests := []struct {
 		name string
-		req  *agentreplv1.SetWorkspaceCorrespondenceRequest
+		req  *zettelv1.SetWorkspaceCorrespondenceRequest
 		want *ids.WorkspaceID
 	}{
-		{name: "awaiting a workspace", req: &agentreplv1.SetWorkspaceCorrespondenceRequest{Workspace: ref(), Requester: workspaceRequester(ref()),
-			Mark: &agentreplv1.SetWorkspaceCorrespondenceRequest_Awaiting{Awaiting: &agentreplv1.SetWorkspaceCorrespondenceAwaiting{Awaited: &workspacev1.WorkspaceRef{Id: string(awaited)}}}}},
-		{name: "clearing", req: &agentreplv1.SetWorkspaceCorrespondenceRequest{Workspace: ref(), Requester: workspaceRequester(ref()),
-			Mark: &agentreplv1.SetWorkspaceCorrespondenceRequest_Clear{Clear: &agentreplv1.SetWorkspaceCorrespondenceClear{}}}},
+		{name: "awaiting a workspace", req: &zettelv1.SetWorkspaceCorrespondenceRequest{Workspace: ref(), Requester: workspaceRequester(ref()),
+			Mark: &zettelv1.SetWorkspaceCorrespondenceRequest_Awaiting{Awaiting: &zettelv1.SetWorkspaceCorrespondenceAwaiting{Awaited: &workspacev1.WorkspaceRef{Id: string(awaited)}}}}},
+		{name: "clearing", req: &zettelv1.SetWorkspaceCorrespondenceRequest{Workspace: ref(), Requester: workspaceRequester(ref()),
+			Mark: &zettelv1.SetWorkspaceCorrespondenceRequest_Clear{Clear: &zettelv1.SetWorkspaceCorrespondenceClear{}}}},
 	}
 	tests[0].want = &awaited
 	for _, tt := range tests {
@@ -1174,7 +1174,7 @@ func TestSetWorkspaceCorrespondenceWithNoMarkIsInvalid(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	_, err := h.Client.SetWorkspaceCorrespondence(context.Background(), connect.NewRequest(&agentreplv1.SetWorkspaceCorrespondenceRequest{
+	_, err := h.Client.SetWorkspaceCorrespondence(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceCorrespondenceRequest{
 		Workspace: ref(), Requester: userRequester()}))
 
 	// Assert

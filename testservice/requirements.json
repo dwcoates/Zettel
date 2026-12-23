@@ -10,21 +10,21 @@
         "darwin",
         "linux"
       ],
-      "label": "com.agentrepl.tests",
+      "label": "com.zettel.tests",
       "args": [
         "--socket",
-        "~/.cache/agent-repl/sock/tests.sock",
+        "~/.cache/zettel/sock/tests.sock",
         "--runs",
-        "~/.cache/agent-repl/tests/runs",
+        "~/.cache/zettel/tests/runs",
         "--log",
-        "~/.cache/agent-repl/log/tests.log"
+        "~/.cache/zettel/log/tests.log"
       ],
       "log": {
         "stdout": "tests.out.log",
         "stderr": "tests.err.log"
       },
       "build_target": "tests",
-      "binary": "agent-repl-tests"
+      "binary": "zettel-tests"
     }
   ]
 }

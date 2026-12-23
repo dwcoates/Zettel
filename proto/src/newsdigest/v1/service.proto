@@ -19,7 +19,7 @@ import "newsdigest/v1/endpoint_redisplay_digest.proto";
 import "newsdigest/v1/endpoint_refresh_digest.proto";
 import "newsdigest/v1/endpoint_watch_digest.proto";
 
-option go_package = "agentrepl/proto/newsdigest/v1;newsdigestv1";
+option go_package = "zettel/proto/newsdigest/v1;newsdigestv1";
 
 service NewsDigest {
   // ---- The standing digest: what every webview draws ----

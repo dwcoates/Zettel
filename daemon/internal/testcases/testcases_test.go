@@ -5,12 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	testrunv1 "agentrepl/proto/testrun/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
 	"google.golang.org/protobuf/proto"
 )
 
-const pkg = "modules/app/agent-repl/daemon/internal/merge"
+const pkg = "modules/app/zettel/daemon/internal/merge"
 
 func TestOfSplitsARunIntoItsCases(t *testing.T) {
 	tests := []struct {

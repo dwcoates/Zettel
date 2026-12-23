@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/wsm"
 )
 
 func TestDaemonFaultFillsEveryTypedArm(t *testing.T) {
@@ -99,34 +99,34 @@ func TestDaemonFaultCarriesTheFailedDeployStep(t *testing.T) {
 	tests := []struct {
 		name    string
 		failure DeployFailure
-		want    *agentreplv1.DaemonFaultDeployFailed
+		want    *zettelv1.DaemonFaultDeployFailed
 	}{
 		{
 			name:    "a failed build names its step, its output and its log",
 			failure: DeployFailure{Step: DeployStepBuild, BuildStep: "webapp", Detail: "tsc: 1 error", Log: "/s/deploy/logs/build-1.log"},
-			want: &agentreplv1.DaemonFaultDeployFailed{Step: &agentreplv1.DaemonFaultDeployFailed_Build{
-				Build: &agentreplv1.DeployBuildFailed{Step: "webapp", Detail: "tsc: 1 error", Log: "/s/deploy/logs/build-1.log"},
+			want: &zettelv1.DaemonFaultDeployFailed{Step: &zettelv1.DaemonFaultDeployFailed_Build{
+				Build: &zettelv1.DeployBuildFailed{Step: "webapp", Detail: "tsc: 1 error", Log: "/s/deploy/logs/build-1.log"},
 			}},
 		},
 		{
 			name:    "a failed install names the component",
-			failure: DeployFailure{Step: DeployStepInstall, Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_STORE, Detail: "permission denied"},
-			want: &agentreplv1.DaemonFaultDeployFailed{Step: &agentreplv1.DaemonFaultDeployFailed_Install{
-				Install: &agentreplv1.DeployInstallFailed{Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_STORE, Detail: "permission denied"},
+			failure: DeployFailure{Step: DeployStepInstall, Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE, Detail: "permission denied"},
+			want: &zettelv1.DaemonFaultDeployFailed{Step: &zettelv1.DaemonFaultDeployFailed_Install{
+				Install: &zettelv1.DeployInstallFailed{Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE, Detail: "permission denied"},
 			}},
 		},
 		{
 			name:    "a failed service restart names the service",
-			failure: DeployFailure{Step: DeployStepRestartServices, Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_SIDECAR, Detail: "exit 5"},
-			want: &agentreplv1.DaemonFaultDeployFailed{Step: &agentreplv1.DaemonFaultDeployFailed_RestartServices{
-				RestartServices: &agentreplv1.DeployServiceRestartFailed{Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_SIDECAR, Detail: "exit 5"},
+			failure: DeployFailure{Step: DeployStepRestartServices, Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_SIDECAR, Detail: "exit 5"},
+			want: &zettelv1.DaemonFaultDeployFailed{Step: &zettelv1.DaemonFaultDeployFailed_RestartServices{
+				RestartServices: &zettelv1.DeployServiceRestartFailed{Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_SIDECAR, Detail: "exit 5"},
 			}},
 		},
 		{
 			name:    "a failed rollback",
-			failure: DeployFailure{Step: DeployStepRollback, Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_DAEMON, Detail: "EROFS"},
-			want: &agentreplv1.DaemonFaultDeployFailed{Step: &agentreplv1.DaemonFaultDeployFailed_Rollback{
-				Rollback: &agentreplv1.DeployRollbackFailed{Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_DAEMON, Detail: "EROFS"},
+			failure: DeployFailure{Step: DeployStepRollback, Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_DAEMON, Detail: "EROFS"},
+			want: &zettelv1.DaemonFaultDeployFailed{Step: &zettelv1.DaemonFaultDeployFailed_Rollback{
+				Rollback: &zettelv1.DeployRollbackFailed{Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_DAEMON, Detail: "EROFS"},
 			}},
 		},
 	}
@@ -513,7 +513,7 @@ func TestDetailArmPrefersTheRecordedEvidenceOverTheProse(t *testing.T) {
 	tests := []struct {
 		name   string
 		fault  wsm.Fault
-		detail func(*agentreplv1.DaemonFault) string
+		detail func(*zettelv1.DaemonFault) string
 		want   string
 	}{
 		{
@@ -523,7 +523,7 @@ func TestDetailArmPrefersTheRecordedEvidenceOverTheProse(t *testing.T) {
 				Detail:   "the prose",
 				Evidence: map[string]string{"detail": "fork failed"},
 			},
-			detail: func(f *agentreplv1.DaemonFault) string { return f.GetSuccessorSpawnFailed().GetDetail() },
+			detail: func(f *zettelv1.DaemonFault) string { return f.GetSuccessorSpawnFailed().GetDetail() },
 			want:   "fork failed",
 		},
 	}
@@ -624,7 +624,7 @@ func TestDaemonFaultOfIsTheHealthAnswersOwnRendering(t *testing.T) {
 	// Arrange
 	fault := wsm.Fault{
 		Kind:     KindDeployFailed,
-		Evidence: DeployFailure{Step: DeployStepInstall, Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_STORE, Detail: "EACCES", Rollback: RollbackRestored}.Evidence(),
+		Evidence: DeployFailure{Step: DeployStepInstall, Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE, Detail: "EACCES", Rollback: RollbackRestored}.Evidence(),
 	}
 
 	// Act

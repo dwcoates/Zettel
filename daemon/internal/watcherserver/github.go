@@ -7,12 +7,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prwatch"
-	"agent-repld/internal/watcherstore"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/prwatch"
+	"zettel/daemon/internal/watcherstore"
 )
 
 // SubscribeGithubMergeQueue follows one repository branch's GitHub merge

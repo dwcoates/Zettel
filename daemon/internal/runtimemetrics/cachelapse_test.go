@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/wsm"
 )
 
 func TestCacheSeriesAreServed(t *testing.T) {
@@ -21,13 +21,13 @@ func TestCacheSeriesAreServed(t *testing.T) {
 
 	// Assert
 	mustContain(t, body,
-		`agentrepl_keepalive_lateness_seconds_bucket{outcome="sent",workspace="ws-1",le="30"} 1`,
-		`agentrepl_keepalive_lateness_seconds_count{outcome="sent",workspace="ws-1"} 1`,
-		`agentrepl_keepalive_lateness_seconds_bucket{outcome="cache_lapsed",workspace="ws-1",le="3600"} 0`,
-		`agentrepl_keepalive_lateness_seconds_bucket{outcome="cache_lapsed",workspace="ws-1",le="7200"} 1`,
-		`agentrepl_cache_lapses_total{outcome="stood_down",workspace="ws-1"} 2`,
-		`agentrepl_cold_gate_idle_seconds_bucket{outcome="lapsed_5m",workspace="ws-1",le="900"} 1`,
-		`agentrepl_cold_gate_idle_seconds_count{outcome="lapsed_5m",workspace="ws-1"} 1`,
+		`zettel_keepalive_lateness_seconds_bucket{outcome="sent",workspace="ws-1",le="30"} 1`,
+		`zettel_keepalive_lateness_seconds_count{outcome="sent",workspace="ws-1"} 1`,
+		`zettel_keepalive_lateness_seconds_bucket{outcome="cache_lapsed",workspace="ws-1",le="3600"} 0`,
+		`zettel_keepalive_lateness_seconds_bucket{outcome="cache_lapsed",workspace="ws-1",le="7200"} 1`,
+		`zettel_cache_lapses_total{outcome="stood_down",workspace="ws-1"} 2`,
+		`zettel_cold_gate_idle_seconds_bucket{outcome="lapsed_5m",workspace="ws-1",le="900"} 1`,
+		`zettel_cold_gate_idle_seconds_count{outcome="lapsed_5m",workspace="ws-1"} 1`,
 	)
 }
 

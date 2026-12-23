@@ -11,7 +11,7 @@ import (
 const WorkspaceIDLength = 8
 
 // WorkspaceID derives md5hex(filepath.Clean(absolute dir))[:8], the canonical
-// workspace correlation key used across agent-repl runtimes.
+// workspace correlation key used across Zettel runtimes.
 func WorkspaceID(dir string) (string, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {

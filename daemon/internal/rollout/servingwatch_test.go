@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // servingCountDB records every serving read the controller makes, and can

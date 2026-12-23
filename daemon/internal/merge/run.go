@@ -1,25 +1,25 @@
 package merge
 
 import (
-	"agent-repld/internal/lifecycleconfig"
 	"context"
 	"errors"
 	"fmt"
 	"sync"
 	"time"
+	"zettel/daemon/internal/lifecycleconfig"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ctxend"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/gitclient"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/shimlife"
+	"zettel/daemon/internal/wsm"
 )
 
 // This file is ONE MERGE, from admission to its method.

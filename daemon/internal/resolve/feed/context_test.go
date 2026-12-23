@@ -3,9 +3,9 @@ package feed
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // HOW FULL THE CONTEXT WAS BEFORE A PROMPT (context.go): the newest main-agent

@@ -3,10 +3,10 @@ package sidebar
 import (
 	"google.golang.org/protobuf/proto"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
-	"agentrepl/protohelpers/rosterwalk"
+	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/protohelpers/rosterwalk"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // Row implements Resolver. The row is looked up in the last push's streams

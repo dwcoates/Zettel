@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/rollout"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/rollout"
 )
 
 // THE SERVING STANDING COMES FROM THE ROLLOUT.

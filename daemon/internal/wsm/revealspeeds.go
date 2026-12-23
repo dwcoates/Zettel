@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"math"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // revealGapsDDL is the layout-27 addition (docs/protobuf-design/

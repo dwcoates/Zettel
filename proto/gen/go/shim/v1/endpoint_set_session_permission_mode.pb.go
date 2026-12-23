@@ -10,12 +10,12 @@
 package shimv1
 
 import (
-	v1 "agentrepl/proto/conversation/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
 )
 
 const (
@@ -378,7 +378,7 @@ const file_shim_v1_endpoint_set_session_permission_mode_proto_rawDesc = "" +
 	"\x0evendor_refused\x18\x03 \x01(\v2..shim.v1.SetSessionPermissionModeVendorRefusedH\x00R\rvendorRefusedB\x06\n" +
 	"\x04kind\"#\n" +
 	"!SetSessionPermissionModeNoSession\"'\n" +
-	"%SetSessionPermissionModeVendorRefusedB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"%SetSessionPermissionModeVendorRefusedB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_set_session_permission_mode_proto_rawDescOnce sync.Once

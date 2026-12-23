@@ -8,12 +8,12 @@ import (
 	"slices"
 	"testing"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedorder"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedorder"
 )
 
 // durableRow is one durable row of a workspace at KEY, its encoded row

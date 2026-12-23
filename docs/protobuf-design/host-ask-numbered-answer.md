@@ -14,7 +14,7 @@ multi-select tick.
 
 ## Landed changes
 
-### `agentrepl.v1.HostWorkspace.ask` (2026-10-16)
+### `zettel.v1.HostWorkspace.ask` (2026-10-16)
 
 - WHAT: `HostWorkspace` gains `optional HostAsk ask = 6`. It names the oldest
   open question or permission card on the root feed, giving its row

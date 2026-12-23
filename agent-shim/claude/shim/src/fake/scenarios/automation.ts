@@ -1,6 +1,6 @@
 /**
  * fake/scenarios/automation.ts — plan mode, findings, worktrees, cron,
- * notifications, monitors, wakeups, artifacts, and agent-repl's own chess board.
+ * notifications, monitors, wakeups, artifacts, and Zettel's own chess board.
  *
  * These nine tool kinds share nothing but their shape of evidence: each has a
  * declared Output in `sdk-tools.d.ts` and (except `ExitPlanMode`, `Monitor` and
@@ -14,7 +14,7 @@
  * distinct reasons, and a mock that only ever sent one would leave two of them
  * unreachable.
  */
-import { SHOW_CHESS_BOARD_TOOL_NAME } from "../../sdk/agent-repl-mcp.js";
+import { SHOW_CHESS_BOARD_TOOL_NAME } from "../../sdk/zettel-mcp.js";
 import { conclude, scenario } from "./support.js";
 
 const PLAN_MODE = scenario({
@@ -87,7 +87,7 @@ const CHESS_BOARD = scenario({
   name: "chess-board",
   prompt: "!chess-board",
   emits:
-    "a call of agent-repl's own `show_chess_board` tool naming a CEE session and its game, answered the way " +
+    "a call of Zettel's own `show_chess_board` tool naming a CEE session and its game, answered the way " +
     "the shim's in-process handler answers it",
   writes: "the tool_use line, the tool_result line, the closing text line",
   arms: "AgentChessBoard.start + Success with the session restated",

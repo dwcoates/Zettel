@@ -10,7 +10,7 @@ import (
 // EnvSources names a JSON file of sources that REPLACES DefaultSources. It is
 // a TEST knob: the integration suite points it at fixture servers, so no test
 // reads Anthropic's real sources.
-const EnvSources = "AGENT_REPL_NEWS_DIGEST_SOURCES"
+const EnvSources = "ZETTEL_NEWS_DIGEST_SOURCES"
 
 // sourceFile is one source as the sources file spells it.
 type sourceFile struct {

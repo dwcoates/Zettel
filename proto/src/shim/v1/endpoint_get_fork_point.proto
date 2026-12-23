@@ -17,7 +17,7 @@ import "conversation/v1/history.proto";
 import "conversation/v1/turn.proto";
 import "shim/v1/fork_point.proto";
 
-option go_package = "agentrepl/proto/shim/v1;shimv1";
+option go_package = "zettel/proto/shim/v1;shimv1";
 
 // Ask for the fork point of the shim's own conversation. The shim resolves it
 // from its own session, so the request names nothing.

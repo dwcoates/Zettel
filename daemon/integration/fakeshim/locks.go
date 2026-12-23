@@ -11,17 +11,17 @@ import (
 )
 
 // EnvLockDir redirects the kernel-lock directory so a test never touches the
-// real ~/.cache/agent-repl/run.
-const EnvLockDir = "AGENT_REPL_LOCK_DIR"
+// real ~/.cache/zettel/run.
+const EnvLockDir = "ZETTEL_LOCK_DIR"
 
 // LockDir resolves the directory holding the shim's kernel locks: the
-// AGENT_REPL_LOCK_DIR override when set, else the contracted
-// ~/.cache/agent-repl/run.
+// ZETTEL_LOCK_DIR override when set, else the contracted
+// ~/.cache/zettel/run.
 func LockDir(env func(string) string, home string) string {
 	if d := env(EnvLockDir); d != "" {
 		return d
 	}
-	return filepath.Join(home, ".cache", "agent-repl", "run")
+	return filepath.Join(home, ".cache", "zettel", "run")
 }
 
 // WorkspaceLockPath derives the workspace lock's path from the workspace's

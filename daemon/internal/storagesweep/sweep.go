@@ -1,6 +1,6 @@
 // Package storagesweep is the daemon's STORAGE SWEEP: a low-priority
-// background sweep that deletes agent-repl's own on-disk data once nothing
-// will read it again, run once a day and on demand (agentrepl.v1.PruneStorage).
+// background sweep that deletes Zettel's own on-disk data once nothing
+// will read it again, run once a day and on demand (zettel.v1.PruneStorage).
 //
 // It owns five kinds of data:
 //
@@ -29,10 +29,10 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/clock"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sweepguard"
-	"agent-repld/internal/wsrecord"
+	"zettel/daemon/internal/clock"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sweepguard"
+	"zettel/daemon/internal/wsrecord"
 )
 
 // The records this package writes.
@@ -233,7 +233,7 @@ func (s *Sweeper) guarded(dryRun bool, pass func(*Report) error) (Report, error)
 // sweep is one sweep, run under the guard.
 func (s *Sweeper) sweep(ctx context.Context, report *Report) error {
 	now := s.deps.Clock.Now()
-	s.deps.Log.Info(opSweep, "sweeping agent-repl's stored data", dlog.Context{
+	s.deps.Log.Info(opSweep, "sweeping Zettel's stored data", dlog.Context{
 		"dry_run": report.DryRun, "landed_after": s.deps.LandedAfter.String(), "closed_after": s.deps.ClosedAfter.String(),
 		"logs_after": s.deps.LogsAfter.String(),
 	})

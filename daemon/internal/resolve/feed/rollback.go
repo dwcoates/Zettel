@@ -5,17 +5,17 @@ import (
 	"slices"
 	"time"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/feedorder"
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/feedorder"
+	"zettel/daemon/internal/ids"
 )
 
-// ROLLED-BACK TURNS (agentrepl.v1.RollBack): turns the user rolled the
+// ROLLED-BACK TURNS (zettel.v1.RollBack): turns the user rolled the
 // conversation back past. THE FEED NEVER DRAWS A ROW OF ONE, and the refusal
 // lives at the one upsert door every row passes (upsertOne), so it holds for a
 // live frame that was already in flight, for a history page replayed after a

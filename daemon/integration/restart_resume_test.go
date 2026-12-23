@@ -8,10 +8,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 )
 
 // cutAndReopen runs a turn, stands the daemon down under it, and opens the
@@ -26,7 +26,7 @@ func cutAndReopen(t *testing.T) (*fixture, *harness.ShimControl) {
 	// The fake shim writes no vendor transcript, so the successor's resume
 	// finds none and says so; a real session's transcript is on disk.
 	f.d = harness.StartDaemon(t, harness.Opts{StateDir: f.d.StateDir, ExpectWarnings: []string{"daemon.workspace.bring_up"}})
-	resp, err := f.d.Client().OpenWorkspace(f.d.Ctx(), connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: f.ws}))
+	resp, err := f.d.Client().OpenWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: f.ws}))
 	if err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("OpenWorkspace on the successor = (%v, %v), want a success", resp, err)
 	}
@@ -52,7 +52,7 @@ func cutByCrashAndReopen(t *testing.T) (*fixture, *harness.ShimControl) {
 	}
 	f.d.AwaitProcessExit(pid)
 	f.d = harness.StartDaemon(t, harness.Opts{StateDir: f.d.StateDir, ExpectWarnings: []string{"daemon.workspace.bring_up", "daemon.promptqueue.restore_holds"}})
-	resp, err := f.d.Client().OpenWorkspace(f.d.Ctx(), connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: f.ws}))
+	resp, err := f.d.Client().OpenWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: f.ws}))
 	if err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("OpenWorkspace on the successor = (%v, %v), want a success", resp, err)
 	}

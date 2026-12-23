@@ -18,7 +18,7 @@
  *   - `page_boot` runs from this page booting to its conversation drawn, on
  *     the page's own monotonic clock.
  */
-import { ReportedLatencyKind } from "../../proto/gen/ts/agentrepl/v1/endpoint_report_latencies_pb";
+import { ReportedLatencyKind } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import { CONVERSATION_DRAWN_ATTRIBUTE } from "./feed/conversation-drawn.js";
 import { pageMutationObserver } from "./dom.js";
 import { nextFrame } from "./frame.js";

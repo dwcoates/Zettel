@@ -6,28 +6,28 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/workspace"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/workspace"
 )
 
 // UpdateQuestionDraft: one click on a standing question card, decoded to the
 // typed edit the verbs apply; its refusals land on the endpoint's own arms.
 
-func draftRequest(edit any) *agentreplv1.UpdateQuestionDraftRequest {
-	req := &agentreplv1.UpdateQuestionDraftRequest{
+func draftRequest(edit any) *zettelv1.UpdateQuestionDraftRequest {
+	req := &zettelv1.UpdateQuestionDraftRequest{
 		Workspace: ref(),
 		Question:  questionIDFor(testWorkspaceID, "ask-2"),
 	}
 	switch e := edit.(type) {
-	case *agentreplv1.UpdateQuestionDraftShow:
-		req.Edit = &agentreplv1.UpdateQuestionDraftRequest_Show{Show: e}
-	case *agentreplv1.UpdateQuestionDraftPick:
-		req.Edit = &agentreplv1.UpdateQuestionDraftRequest_Pick{Pick: e}
-	case *agentreplv1.UpdateQuestionDraftConfirm:
-		req.Edit = &agentreplv1.UpdateQuestionDraftRequest_Confirm{Confirm: e}
+	case *zettelv1.UpdateQuestionDraftShow:
+		req.Edit = &zettelv1.UpdateQuestionDraftRequest_Show{Show: e}
+	case *zettelv1.UpdateQuestionDraftPick:
+		req.Edit = &zettelv1.UpdateQuestionDraftRequest_Pick{Pick: e}
+	case *zettelv1.UpdateQuestionDraftConfirm:
+		req.Edit = &zettelv1.UpdateQuestionDraftRequest_Confirm{Confirm: e}
 	}
 	return req
 }
@@ -38,11 +38,11 @@ func TestUpdateQuestionDraftDecodesEachArmIntoItsEdit(t *testing.T) {
 		edit any
 		want feed.QuestionEdit
 	}{
-		{"show", &agentreplv1.UpdateQuestionDraftShow{QuestionText: "which?"},
+		{"show", &zettelv1.UpdateQuestionDraftShow{QuestionText: "which?"},
 			feed.QuestionEdit{Kind: feed.EditShow, Question: "which?"}},
-		{"pick", &agentreplv1.UpdateQuestionDraftPick{QuestionText: "which?", Label: "a"},
+		{"pick", &zettelv1.UpdateQuestionDraftPick{QuestionText: "which?", Label: "a"},
 			feed.QuestionEdit{Kind: feed.EditPick, Question: "which?", Label: "a"}},
-		{"confirm", &agentreplv1.UpdateQuestionDraftConfirm{QuestionText: "which?"},
+		{"confirm", &zettelv1.UpdateQuestionDraftConfirm{QuestionText: "which?"},
 			feed.QuestionEdit{Kind: feed.EditConfirm, Question: "which?"}},
 	}
 	for _, tc := range tests {
@@ -71,13 +71,13 @@ func TestUpdateQuestionDraftDecodesEachArmIntoItsEdit(t *testing.T) {
 func TestUpdateQuestionDraftRefusesAMalformedRequest(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.UpdateQuestionDraftRequest
+		req  *zettelv1.UpdateQuestionDraftRequest
 	}{
 		{"no edit", draftRequest(nil)},
-		{"a show naming no question", draftRequest(&agentreplv1.UpdateQuestionDraftShow{})},
-		{"a pick naming no option", draftRequest(&agentreplv1.UpdateQuestionDraftPick{QuestionText: "which?"})},
-		{"a pick naming no question", draftRequest(&agentreplv1.UpdateQuestionDraftPick{Label: "a"})},
-		{"a confirm naming no question", draftRequest(&agentreplv1.UpdateQuestionDraftConfirm{})},
+		{"a show naming no question", draftRequest(&zettelv1.UpdateQuestionDraftShow{})},
+		{"a pick naming no option", draftRequest(&zettelv1.UpdateQuestionDraftPick{QuestionText: "which?"})},
+		{"a pick naming no question", draftRequest(&zettelv1.UpdateQuestionDraftPick{Label: "a"})},
+		{"a confirm naming no question", draftRequest(&zettelv1.UpdateQuestionDraftConfirm{})},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -102,16 +102,16 @@ func TestUpdateQuestionDraftNamesEachRefusalByItsArm(t *testing.T) {
 	tests := []struct {
 		name  string
 		err   error
-		check func(*agentreplv1.UpdateQuestionDraftError) bool
+		check func(*zettelv1.UpdateQuestionDraftError) bool
 	}{
 		{"an ask that is not standing", &workspace.Refusal{Arm: workspace.ArmAskNotStanding, Reason: "gone", NotFound: true},
-			func(e *agentreplv1.UpdateQuestionDraftError) bool { return e.GetAskNotStanding() != nil }},
+			func(e *zettelv1.UpdateQuestionDraftError) bool { return e.GetAskNotStanding() != nil }},
 		{"the shim's closed ask", &workspace.Refusal{Arm: workspace.ArmShimNoOpenAsk, Reason: "closed"},
-			func(e *agentreplv1.UpdateQuestionDraftError) bool { return e.GetAskNotStanding() != nil }},
+			func(e *zettelv1.UpdateQuestionDraftError) bool { return e.GetAskNotStanding() != nil }},
 		{"an unserved value", &workspace.Refusal{Arm: workspace.ArmUnservedAnswer, Reason: "never offered", Fields: map[string]any{"text": "c"}},
-			func(e *agentreplv1.UpdateQuestionDraftError) bool { return e.GetUnservedValue().GetText() == "c" }},
+			func(e *zettelv1.UpdateQuestionDraftError) bool { return e.GetUnservedValue().GetText() == "c" }},
 		{"no session", &workspace.Refusal{Arm: workspace.ArmNoSession, Reason: "down"},
-			func(e *agentreplv1.UpdateQuestionDraftError) bool { return e.GetNoSession() != nil }},
+			func(e *zettelv1.UpdateQuestionDraftError) bool { return e.GetNoSession() != nil }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -121,7 +121,7 @@ func TestUpdateQuestionDraftNamesEachRefusalByItsArm(t *testing.T) {
 
 			// Act.
 			resp, err := h.Client.UpdateQuestionDraft(context.Background(),
-				connect.NewRequest(draftRequest(&agentreplv1.UpdateQuestionDraftShow{QuestionText: "which?"})))
+				connect.NewRequest(draftRequest(&zettelv1.UpdateQuestionDraftShow{QuestionText: "which?"})))
 
 			// Assert.
 			if err != nil {
@@ -137,7 +137,7 @@ func TestUpdateQuestionDraftNamesEachRefusalByItsArm(t *testing.T) {
 func TestUpdateQuestionDraftRefusesARowOfAnotherWorkspace(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	req := draftRequest(&agentreplv1.UpdateQuestionDraftShow{QuestionText: "which?"})
+	req := draftRequest(&zettelv1.UpdateQuestionDraftShow{QuestionText: "which?"})
 	req.Question = questionIDFor("another-workspace", "ask-2")
 
 	// Act.
@@ -161,13 +161,13 @@ func TestAskRowAnswersARowOfAnotherWorkspaceAsNotStandingOnEveryCardVerb(t *test
 	elsewhere := questionIDFor("another-workspace", "ask-2")
 
 	// Act.
-	perm, permErr := h.Client.AnswerPermission(context.Background(), connect.NewRequest(&agentreplv1.AnswerPermissionRequest{
+	perm, permErr := h.Client.AnswerPermission(context.Background(), connect.NewRequest(&zettelv1.AnswerPermissionRequest{
 		Workspace: ref(), Permission: elsewhere,
-		Answer: &agentreplv1.AnswerPermissionRequest_AllowOnce{AllowOnce: &agentreplv1.AnswerPermissionAllowOnce{}},
+		Answer: &zettelv1.AnswerPermissionRequest_AllowOnce{AllowOnce: &zettelv1.AnswerPermissionAllowOnce{}},
 	}))
-	question, questionErr := h.Client.AnswerQuestion(context.Background(), connect.NewRequest(&agentreplv1.AnswerQuestionRequest{
+	question, questionErr := h.Client.AnswerQuestion(context.Background(), connect.NewRequest(&zettelv1.AnswerQuestionRequest{
 		Workspace: ref(), Question: elsewhere,
-		Answers: []*agentreplv1.AnswerQuestionAnswer{{QuestionText: "which?", Chosen: []string{"a"}}},
+		Answers: []*zettelv1.AnswerQuestionAnswer{{QuestionText: "which?", Chosen: []string{"a"}}},
 	}))
 
 	// Assert.
@@ -182,7 +182,7 @@ func TestAskRowAnswersARowOfAnotherWorkspaceAsNotStandingOnEveryCardVerb(t *test
 func TestAskRowAnswersAnUnknownWorkspaceByItsOwnArm(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	req := draftRequest(&agentreplv1.UpdateQuestionDraftShow{QuestionText: "which?"})
+	req := draftRequest(&zettelv1.UpdateQuestionDraftShow{QuestionText: "which?"})
 	req.Workspace = &workspacev1.WorkspaceRef{Id: "no-such-workspace", Dir: "/nowhere"}
 
 	// Act.

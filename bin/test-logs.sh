@@ -2,7 +2,7 @@
 # Hermetic fixture tests for bin/logs.sh.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -30,7 +30,7 @@ targets="$TMP/targets"
 workspace_a="$TMP/workspaces/alpha-dir"
 workspace_b="$TMP/workspaces/beta-dir"
 rows="$TMP/workspaces.tsv"
-mkdir -p "$bin" "$home" "$state/logs" "$cache/agent-repl/log" "$runtime_tmp" \
+mkdir -p "$bin" "$home" "$state/logs" "$cache/zettel/log" "$runtime_tmp" \
     "$targets" "$workspace_a/.claude/emacs" "$workspace_b/.claude/emacs"
 : >"$state/wsm.db"
 
@@ -44,8 +44,8 @@ make_empty_workspace_sink() {
 cat >"$bin/sqlite3" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-[ -f "${AGENT_REPL_LOGS_TEST_ROWS:?workspace rows fixture required}" ]
-cat "$AGENT_REPL_LOGS_TEST_ROWS"
+[ -f "${ZETTEL_LOGS_TEST_ROWS:?workspace rows fixture required}" ]
+cat "$ZETTEL_LOGS_TEST_ROWS"
 EOF
 chmod +x "$bin/sqlite3"
 
@@ -94,21 +94,21 @@ make_empty_workspace_sink "$workspace_b" beta sidecar
 cat >"$state/logs/daemon.run.log" <<'EOF'
 {"timestamp":"2026-09-10T10:00:30.000000Z","runtime":"daemon","pid":30,"level":"info","verbosity":"normal","operation":"daemon.boot","message":"daemon central","context":{}}
 EOF
-: >"$cache/agent-repl/log/shim-store.log"
-cat >"$cache/agent-repl/log/shim-store.warn.log" <<'EOF'
+: >"$cache/zettel/log/shim-store.log"
+cat >"$cache/zettel/log/shim-store.warn.log" <<'EOF'
 {"timestamp":"2026-09-10T10:05:00.000000Z","runtime":"store","pid":40,"level":"error","verbosity":"normal","operation":"store.failure","message":"store failed","context":{"cause":"fixture"}}
 EOF
-: >"$cache/agent-repl/log/shim-claude-sidecar.log"
-cat >"$cache/agent-repl/log/tests.log" <<'EOF'
+: >"$cache/zettel/log/shim-claude-sidecar.log"
+cat >"$cache/zettel/log/tests.log" <<'EOF'
 {"timestamp":"2026-09-10T10:06:30.000000Z","runtime":"tests","pid":61,"level":"info","verbosity":"normal","operation":"tests.runs.start","message":"started a run","context":{}}
 EOF
-cat >"$cache/agent-repl/log/learn.log" <<'EOF'
+cat >"$cache/zettel/log/learn.log" <<'EOF'
 {"timestamp":"2026-09-10T10:06:00.000000Z","runtime":"learn","pid":60,"level":"info","verbosity":"normal","operation":"learn.rpc.record_exchange","message":"learn recorded","context":{}}
 EOF
-cat >"$cache/agent-repl/log/launcher.log" <<'EOF'
+cat >"$cache/zettel/log/launcher.log" <<'EOF'
 {"timestamp":"2026-09-10T10:06:10.000000Z","runtime":"launcher","pid":62,"level":"info","verbosity":"normal","operation":"launcher.app","message":"launcher served","context":{},"site":"0123456789ab","template":"launcher served"}
 EOF
-cat >"$cache/agent-repl/log/launcher.warn.log" <<'EOF'
+cat >"$cache/zettel/log/launcher.warn.log" <<'EOF'
 {"timestamp":"2026-09-10T10:06:20.000000Z","runtime":"launcher","pid":62,"level":"error","verbosity":"normal","operation":"launcher.server.post","message":"launcher refused","context":{},"site":"ba9876543210","template":"launcher refused"}
 EOF
 emacs_global="$runtime_tmp/emacs-global.log"
@@ -119,7 +119,7 @@ EOF
 # The store's emergency stderr sink: unstructured text, not JSONL. One line
 # names an error plainly; the other does not, so --level exercises the
 # inferred default of warn against the inferred error.
-cat >"$cache/agent-repl/log/shim-store.err.log" <<'EOF'
+cat >"$cache/zettel/log/shim-store.err.log" <<'EOF'
 unexpected error: disk write failed
 heartbeat skipped this cycle
 EOF
@@ -163,11 +163,11 @@ logs_env() {
         HOME="$home"
         TMPDIR="$runtime_tmp"
         GOCACHE="$TMP/go-cache"
-        AGENT_REPL_LOGS_BUILD_DIR="$TMP/build"
-        AGENT_REPL_LOGS_TEST_ROWS="${AGENT_REPL_LOGS_TEST_ROWS_OVERRIDE:-$rows}"
-        AGENT_REPL_STATE_DIR="$state"
+        ZETTEL_LOGS_BUILD_DIR="$TMP/build"
+        ZETTEL_LOGS_TEST_ROWS="${ZETTEL_LOGS_TEST_ROWS_OVERRIDE:-$rows}"
+        ZETTEL_STATE_DIR="$state"
         XDG_CACHE_HOME="${XDG_CACHE_HOME_OVERRIDE:-$cache}"
-        AGENT_REPL_EMACS_GLOBAL_LOG="${AGENT_REPL_EMACS_GLOBAL_LOG_OVERRIDE-$emacs_global}"
+        ZETTEL_EMACS_GLOBAL_LOG="${ZETTEL_EMACS_GLOBAL_LOG_OVERRIDE-$emacs_global}"
         TZ=UTC
     )
 }
@@ -216,7 +216,7 @@ test_ambiguous_workspace_name() {
     cp "$rows" "$ambiguous_rows"
     printf 'ws-c\t%s\talpha\n' "$workspace_b" >>"$ambiguous_rows"
     set +e
-    AGENT_REPL_LOGS_TEST_ROWS_OVERRIDE="$ambiguous_rows" \
+    ZETTEL_LOGS_TEST_ROWS_OVERRIDE="$ambiguous_rows" \
         run_logs --workspace alpha --json >"$TMP/ambiguous.out" 2>"$TMP/ambiguous.err"
     rc=$?
     set -e
@@ -244,7 +244,7 @@ test_central_default_emacs_sink() {
     mkdir -p "$state/logs"
     printf '%s\n' '{"timestamp":"2026-09-10T10:00:16.000000Z","runtime":"emacs","pid":51,"level":"info","verbosity":"normal","operation":"emacs.durable","message":"emacs durable central","context":{}}' \
         >"$state/logs/emacs.central.log"
-    out="$(AGENT_REPL_EMACS_GLOBAL_LOG_OVERRIDE='' run_logs --central --runtime emacs --json)"
+    out="$(ZETTEL_EMACS_GLOBAL_LOG_OVERRIDE='' run_logs --central --runtime emacs --json)"
     rm -f "$state/logs/emacs.central.log"
     if grep_in "$out" -q '"operation":"emacs.durable"'; then
         pass "--central reads the durable <state>/logs/emacs.central.log by default"
@@ -269,7 +269,7 @@ test_central_reads_a_record_longer_than_16mb() {
         printf '{"timestamp":"2026-09-10T10:00:18.000000Z","runtime":"emacs","pid":51,"level":"info","verbosity":"normal","operation":"emacs.long","message":"%s","context":{}}\n' "$(over_long_payload)"
         printf '%s\n' '{"timestamp":"2026-09-10T10:00:19.000000Z","runtime":"emacs","pid":51,"level":"info","verbosity":"normal","operation":"emacs.after_long","message":"after","context":{}}'
     } >"$state/logs/emacs.central.log"
-    out="$(AGENT_REPL_EMACS_GLOBAL_LOG_OVERRIDE='' run_logs --central --runtime emacs --fields operation 2>"$TMP/long-record.err")"
+    out="$(ZETTEL_EMACS_GLOBAL_LOG_OVERRIDE='' run_logs --central --runtime emacs --fields operation 2>"$TMP/long-record.err")"
     err="$(cat "$TMP/long-record.err")"
     rm -f "$state/logs/emacs.central.log"
     if [ "$out" = $'operation=emacs.before_long\noperation=emacs.long\noperation=emacs.after_long' ] &&
@@ -283,14 +283,14 @@ test_central_reads_a_record_longer_than_16mb() {
 
 test_stderr_sink_reads_a_line_longer_than_16mb() {
     local out err saved="$TMP/store-err.saved"
-    cp "$cache/agent-repl/log/shim-store.err.log" "$saved"
+    cp "$cache/zettel/log/shim-store.err.log" "$saved"
     {
         printf 'error: %s\n' "$(over_long_payload)"
         printf '%s\n' 'error: after the long line'
-    } >"$cache/agent-repl/log/shim-store.err.log"
+    } >"$cache/zettel/log/shim-store.err.log"
     out="$(run_logs --central --runtime store --level error --timeline --width 30 2>"$TMP/long-stderr.err")"
     err="$(cat "$TMP/long-stderr.err")"
-    mv "$saved" "$cache/agent-repl/log/shim-store.err.log"
+    mv "$saved" "$cache/zettel/log/shim-store.err.log"
     if grep_in "$out" -q 'error: xxxx' &&
         grep_in "$out" -q 'error: after the long line' &&
         ! grep_in "$err" -q 'sink unreadable'; then
@@ -330,7 +330,7 @@ test_all_beyond_the_argument_limit() {
     last="$many/workspace-with-a-long-enough-directory-name-to-fill-the-argument-list-2500"
     printf '{"timestamp":"2026-09-10T10:06:00.000000Z","runtime":"daemon","pid":60,"level":"warn","verbosity":"normal","operation":"daemon.many","message":"the last of many","context":{},"workspace_dir":"%s","workspace_id":"ws-many-2500"}\n' "$last" >"$targets/many-2500-daemon.warn.log"
     ln -s "$targets/many-2500-daemon.warn.log" "$last/.claude/emacs/daemon.warn.log"
-    out="$(AGENT_REPL_LOGS_TEST_ROWS_OVERRIDE="$rows_many" run_logs --all --level warn --json 2>/dev/null)" || true
+    out="$(ZETTEL_LOGS_TEST_ROWS_OVERRIDE="$rows_many" run_logs --all --level warn --json 2>/dev/null)" || true
     if grep_in "$out" -q '"operation":"daemon.many"'; then
         pass "--all reads past the kernel's argument limit"
     else
@@ -370,9 +370,9 @@ arrange_enumeration_fixture() {
     done
     dir="$TMP/workspaces/enum-landed"
     for runtime in emacs daemon shim webapp sidecar; do
-        : >"$state/logs/agent-repl-ws-enum-landed-$runtime-4444444444.log"
+        : >"$state/logs/zettel-ws-enum-landed-$runtime-4444444444.log"
         enumeration_record "$minute" "$runtime" enum-landed "$dir" ws-enum-landed \
-            >"$state/logs/agent-repl-ws-enum-landed-$runtime-4444444444.warn.log"
+            >"$state/logs/zettel-ws-enum-landed-$runtime-4444444444.warn.log"
         minute=$((minute + 1))
     done
     printf 'ws-enum-landed\t%s\tenum-landed\n' "$dir" >>"$enumeration_rows"
@@ -387,7 +387,7 @@ test_all_reads_every_runtime_of_every_workspace_by_name() {
             expected+="workspace_name=$label operation=$label.$runtime"$'\n'
         done
     done
-    out="$(AGENT_REPL_LOGS_TEST_ROWS_OVERRIDE="$enumeration_rows" \
+    out="$(ZETTEL_LOGS_TEST_ROWS_OVERRIDE="$enumeration_rows" \
         run_logs --all "${enumeration_window[@]}" --fields workspace_name,operation 2>/dev/null)"
     if [ "$out" = "${expected%$'\n'}" ]; then
         pass "--all reads every runtime of every daemon workspace, open or landed, each by its name"
@@ -400,7 +400,7 @@ test_all_reads_every_runtime_of_every_workspace_by_name() {
 test_all_selects_only_the_requested_runtimes_of_every_workspace() {
     local out
     arrange_enumeration_fixture
-    out="$(AGENT_REPL_LOGS_TEST_ROWS_OVERRIDE="$enumeration_rows" \
+    out="$(ZETTEL_LOGS_TEST_ROWS_OVERRIDE="$enumeration_rows" \
         run_logs --all --runtime shim,sidecar "${enumeration_window[@]}" --fields operation 2>/dev/null)"
     if [ "$out" = $'operation=enum-one.shim\noperation=enum-one.sidecar\noperation=enum-two.shim\noperation=enum-two.sidecar\noperation=enum-landed.shim\noperation=enum-landed.sidecar' ]; then
         pass "--all --runtime selects only those runtimes of every daemon workspace"
@@ -419,7 +419,7 @@ test_all_finds_absent_workspace_sinks_in_workspace_then_runtime_order() {
         ln -s "$targets/enum-bare-$runtime.missing" "$bare/.claude/emacs/$runtime.log"
     done
     printf 'ws-enum-bare\t%s\tenum-bare\n' "$bare" >"$bare_rows"
-    err="$(AGENT_REPL_LOGS_TEST_ROWS_OVERRIDE="$bare_rows" \
+    err="$(ZETTEL_LOGS_TEST_ROWS_OVERRIDE="$bare_rows" \
         run_logs --all --level debug --json 2>&1 >/dev/null |
         sed -nE 's/^logs-reader: sink absent: .*enum-bare-([a-z]+)\.missing \[enum-bare\]$/\1/p' | paste -sd, -)" || true
     if [ "$err" = emacs,daemon,shim,webapp,sidecar ]; then
@@ -433,7 +433,7 @@ test_all_finds_absent_workspace_sinks_in_workspace_then_runtime_order() {
 test_all_reads_central_logs_when_the_workspace_table_is_empty() {
     local empty_rows="$TMP/empty-workspaces.tsv" out
     : >"$empty_rows"
-    out="$(AGENT_REPL_LOGS_TEST_ROWS_OVERRIDE="$empty_rows" run_logs --all --json 2>/dev/null)"
+    out="$(ZETTEL_LOGS_TEST_ROWS_OVERRIDE="$empty_rows" run_logs --all --json 2>/dev/null)"
     if grep_in "$out" -q '"operation":"daemon.boot"' &&
         grep_in "$out" -q '"operation":"store.failure"' &&
         ! grep_in "$out" -q '"workspace_id":"ws-'; then
@@ -446,7 +446,7 @@ test_all_reads_central_logs_when_the_workspace_table_is_empty() {
 
 test_all_refuses_an_unreadable_workspace_table() {
     local rc=0 out err
-    out="$(AGENT_REPL_LOGS_TEST_ROWS_OVERRIDE="$TMP/no-such-workspaces.tsv" \
+    out="$(ZETTEL_LOGS_TEST_ROWS_OVERRIDE="$TMP/no-such-workspaces.tsv" \
         run_logs --all --json 2>"$TMP/unreadable-table.err")" || rc=$?
     err="$(cat "$TMP/unreadable-table.err")"
     if [ "$rc" -eq 2 ] && [ -z "$out" ] &&
@@ -461,7 +461,7 @@ test_all_refuses_an_unreadable_workspace_table() {
 test_all_refuses_a_workspace_with_no_directory() {
     local dirless="$TMP/dirless-workspaces.tsv" rc=0 err
     printf 'ws-dirless\t\tdirless\n' >"$dirless"
-    err="$(AGENT_REPL_LOGS_TEST_ROWS_OVERRIDE="$dirless" run_logs --all --json 2>&1 >/dev/null)" || rc=$?
+    err="$(ZETTEL_LOGS_TEST_ROWS_OVERRIDE="$dirless" run_logs --all --json 2>&1 >/dev/null)" || rc=$?
     if [ "$rc" -ne 0 ] && grep_in "$err" -q 'daemon workspace ws-dirless has an empty directory'; then
         pass "--all refuses a daemon workspace with no directory"
     else
@@ -510,14 +510,14 @@ test_until() {
 mixed_offset_cache() {
     local root="$TMP/mixed-offset-cache"
     if [ ! -d "$root" ]; then
-        mkdir -p "$root/agent-repl/log"
-        cat >"$root/agent-repl/log/shim-store.log" <<'MIXED'
+        mkdir -p "$root/zettel/log"
+        cat >"$root/zettel/log/shim-store.log" <<'MIXED'
 {"timestamp":"2026-10-06T05:01:50.000000-04:00","runtime":"store","pid":60,"level":"info","verbosity":"normal","operation":"store.offset","message":"written at -04:00","context":{}}
 {"timestamp":"2026-10-06T12:01:45.000000+03:00","runtime":"store","pid":61,"level":"info","verbosity":"normal","operation":"store.offset","message":"written at +03:00","context":{}}
 {"timestamp":"2026-10-06T12:01:50.000000-04:00","runtime":"store","pid":60,"level":"info","verbosity":"normal","operation":"store.offset","message":"wall clock inside, instant outside","context":{}}
 MIXED
-        : >"$root/agent-repl/log/shim-claude-sidecar.log"
-        : >"$root/agent-repl/log/shim-store.err.log"
+        : >"$root/zettel/log/shim-claude-sidecar.log"
+        : >"$root/zettel/log/shim-store.err.log"
     fi
     printf '%s\n' "$root"
 }
@@ -670,7 +670,7 @@ EOF
     cp "$rows" "$incomplete_rows"
     printf 'ws-incomplete\t%s\tincomplete\n' "$workspace" >>"$incomplete_rows"
     set +e
-    AGENT_REPL_LOGS_TEST_ROWS_OVERRIDE="$incomplete_rows" \
+    ZETTEL_LOGS_TEST_ROWS_OVERRIDE="$incomplete_rows" \
         run_logs --harvest 2026-09-10T10:00:00Z 2026-09-10T10:10:00Z \
         >"$TMP/incomplete.out" 2>"$TMP/incomplete.err"
     rc=$?
@@ -814,7 +814,7 @@ EOF
     # Act
     set +e
     if [ "$mode" = harvest ]; then
-        AGENT_REPL_LOGS_TEST_ROWS_OVERRIDE="$case_rows" \
+        ZETTEL_LOGS_TEST_ROWS_OVERRIDE="$case_rows" \
             run_logs --harvest 2026-09-10T10:00:00Z 2026-09-10T10:10:00Z >"$out" 2>"$err"
     elif [ "$mode" = zero ]; then
         run_logs --workspace "$workspace" --runtime "$broken_runtime" --json >"$out" 2>"$err"
@@ -885,9 +885,9 @@ test_orphan_generations() {
     local canonical_target orphan_first orphan_second rows_orphan out err
     local first_operation second_operation third_operation
     mkdir -p "$workspace/.claude/emacs" "$targets_dir"
-    canonical_target="$targets_dir/agent-repl-ws-orphan-daemon-current.log"
-    orphan_first="$targets_dir/agent-repl-ws-orphan-daemon-1111111111.log"
-    orphan_second="$targets_dir/agent-repl-ws-orphan-daemon-2222222222.log"
+    canonical_target="$targets_dir/zettel-ws-orphan-daemon-current.log"
+    orphan_first="$targets_dir/zettel-ws-orphan-daemon-1111111111.log"
+    orphan_second="$targets_dir/zettel-ws-orphan-daemon-2222222222.log"
     cat >"$canonical_target" <<EOF
 {"timestamp":"2026-09-10T12:02:00.000000Z","runtime":"daemon","pid":90,"level":"info","verbosity":"normal","operation":"daemon.orphan.current","message":"current instance","context":{},"workspace_dir":"$workspace","workspace_id":"ws-orphan"}
 EOF
@@ -907,7 +907,7 @@ EOF
     printf 'ws-orphan\t%s\torphan\n' "$workspace" >>"$rows_orphan"
     out="$TMP/orphan.out"
     err="$TMP/orphan.err"
-    AGENT_REPL_LOGS_TEST_ROWS_OVERRIDE="$rows_orphan" \
+    ZETTEL_LOGS_TEST_ROWS_OVERRIDE="$rows_orphan" \
         run_logs --workspace ws-orphan --runtime daemon >"$out" 2>"$err"
     first_operation="$(sed -n '1p' "$out" | awk '{print $4}')"
     second_operation="$(sed -n '2p' "$out" | awk '{print $4}')"
@@ -941,7 +941,7 @@ test_orphan_generations_absent_when_none_minted() {
 # state root's logs directory under its ID: they are still the workspace's.
 test_a_workspace_whose_directory_is_gone_is_read_by_its_id() {
     local gone="$TMP/workspaces/gone-dir" rows_gone out err
-    cat >"$state/logs/agent-repl-ws-gone-daemon-3333333333.log" <<EOF
+    cat >"$state/logs/zettel-ws-gone-daemon-3333333333.log" <<EOF
 {"timestamp":"2026-09-10T12:03:00.000000Z","runtime":"daemon","pid":93,"level":"info","verbosity":"normal","operation":"daemon.gone.landed","message":"a merge landed","context":{},"workspace_dir":"$gone","workspace_id":"ws-gone"}
 EOF
     rows_gone="$TMP/gone-workspaces.tsv"
@@ -949,7 +949,7 @@ EOF
     printf 'ws-gone\t%s\tgone\n' "$gone" >>"$rows_gone"
     out="$TMP/gone.out"
     err="$TMP/gone.err"
-    AGENT_REPL_LOGS_TEST_ROWS_OVERRIDE="$rows_gone" \
+    ZETTEL_LOGS_TEST_ROWS_OVERRIDE="$rows_gone" \
         run_logs --workspace gone --runtime daemon >"$out" 2>"$err" || true
     if grep -q 'daemon.gone.landed' "$out" && grep -q 'included 1 orphan generation(s)' "$err"; then
         pass "a workspace whose directory is gone is still read by its ID from the logs directory"
@@ -967,7 +967,7 @@ test_a_workspace_with_no_link_and_no_targets_reads_nothing() {
     printf 'ws-none\t%s\tnone\n' "$none" >>"$rows_none"
     out="$TMP/none.out"
     err="$TMP/none.err"
-    AGENT_REPL_LOGS_TEST_ROWS_OVERRIDE="$rows_none" \
+    ZETTEL_LOGS_TEST_ROWS_OVERRIDE="$rows_none" \
         run_logs --workspace none --runtime daemon >"$out" 2>"$err" || true
     if [ ! -s "$out" ] && grep -q 'included 0 orphan generation(s)' "$err"; then
         pass "a workspace with neither a link nor a target reads nothing"
@@ -1231,7 +1231,7 @@ test_fields_projects_the_workspace_name() {
 test_an_unknown_workspace_keeps_its_id() {
     local only_b="$TMP/only-beta-workspaces.tsv" out
     printf 'ws-b\t%s\tbeta\n' "$workspace_b" >"$only_b"
-    out="$(AGENT_REPL_LOGS_TEST_ROWS_OVERRIDE="$only_b" run_logs --workspace "$workspace_a" --runtime daemon)"
+    out="$(ZETTEL_LOGS_TEST_ROWS_OVERRIDE="$only_b" run_logs --workspace "$workspace_a" --runtime daemon)"
     if grep_in "$out" -q 'workspace_id=ws-a' && ! grep_in "$out" -q 'workspace='; then
         pass "a record whose workspace the daemon cannot name keeps its ID"
     else
@@ -1242,7 +1242,7 @@ test_an_unknown_workspace_keeps_its_id() {
 test_an_unnamed_daemon_workspace_is_refused() {
     local unnamed="$TMP/unnamed-workspaces.tsv" rc=0 err
     printf 'ws-a\t%s\t\nws-b\t%s\tbeta\n' "$workspace_a" "$workspace_b" >"$unnamed"
-    err="$(AGENT_REPL_LOGS_TEST_ROWS_OVERRIDE="$unnamed" run_logs --workspace "$workspace_b" 2>&1 >/dev/null)" || rc=$?
+    err="$(ZETTEL_LOGS_TEST_ROWS_OVERRIDE="$unnamed" run_logs --workspace "$workspace_b" 2>&1 >/dev/null)" || rc=$?
     if [ "$rc" -ne 0 ] && grep_in "$err" -q 'daemon workspace ws-a has an empty name'; then
         pass "a daemon workspace with no name is refused rather than shown by its ID"
     else
@@ -1333,8 +1333,8 @@ EOF
     ln -s "$targets/only-warnings-daemon.warn.log" "$workspace/.claude/emacs/daemon.warn.log"
     rows_only="$TMP/only-warnings-workspaces.tsv"
     printf 'ws-only\t%s\tonly\n' "$workspace" >"$rows_only"
-    out_warn="$(AGENT_REPL_LOGS_TEST_ROWS_OVERRIDE="$rows_only" run_logs --workspace only --runtime daemon --level warn --json 2>/dev/null)"
-    out_all="$(AGENT_REPL_LOGS_TEST_ROWS_OVERRIDE="$rows_only" run_logs --workspace only --runtime daemon --json 2>/dev/null)"
+    out_warn="$(ZETTEL_LOGS_TEST_ROWS_OVERRIDE="$rows_only" run_logs --workspace only --runtime daemon --level warn --json 2>/dev/null)"
+    out_all="$(ZETTEL_LOGS_TEST_ROWS_OVERRIDE="$rows_only" run_logs --workspace only --runtime daemon --json 2>/dev/null)"
     if grep_in "$out_warn" -q '"operation":"daemon.in.the.warnings"' &&
         ! grep_in "$out_warn" -q '"operation":"daemon.in.the.log"' &&
         grep_in "$out_all" -q '"operation":"daemon.in.the.log"' &&
@@ -1388,16 +1388,16 @@ test_an_absent_central_warnings_file_is_no_finding() {
 # by its own sink and never as the other's.
 test_a_gone_workspaces_warnings_targets_are_read_by_its_id() {
     local gone="$TMP/workspaces/gone-warned-dir" rows_gone out_warn out_all
-    cat >"$state/logs/agent-repl-ws-gone-warned-daemon-4444444444.log" <<EOF
+    cat >"$state/logs/zettel-ws-gone-warned-daemon-4444444444.log" <<EOF
 {"timestamp":"2026-09-10T12:04:00.000000Z","runtime":"daemon","pid":96,"level":"info","verbosity":"normal","operation":"daemon.gone.info","message":"an info record","context":{},"workspace_dir":"$gone","workspace_id":"ws-gone-warned"}
 EOF
-    cat >"$state/logs/agent-repl-ws-gone-warned-daemon-4444444444.warn.log" <<EOF
+    cat >"$state/logs/zettel-ws-gone-warned-daemon-4444444444.warn.log" <<EOF
 {"timestamp":"2026-09-10T12:04:30.000000Z","runtime":"daemon","pid":96,"level":"warn","verbosity":"normal","operation":"daemon.gone.warning","message":"a warning","context":{},"workspace_dir":"$gone","workspace_id":"ws-gone-warned"}
 EOF
     rows_gone="$TMP/gone-warned-workspaces.tsv"
     printf 'ws-gone-warned\t%s\tgone-warned\n' "$gone" >"$rows_gone"
-    out_warn="$(AGENT_REPL_LOGS_TEST_ROWS_OVERRIDE="$rows_gone" run_logs --workspace gone-warned --runtime daemon --level warn --json 2>/dev/null)" || true
-    out_all="$(AGENT_REPL_LOGS_TEST_ROWS_OVERRIDE="$rows_gone" run_logs --workspace gone-warned --runtime daemon --json 2>/dev/null)" || true
+    out_warn="$(ZETTEL_LOGS_TEST_ROWS_OVERRIDE="$rows_gone" run_logs --workspace gone-warned --runtime daemon --level warn --json 2>/dev/null)" || true
+    out_all="$(ZETTEL_LOGS_TEST_ROWS_OVERRIDE="$rows_gone" run_logs --workspace gone-warned --runtime daemon --json 2>/dev/null)" || true
     if grep_in "$out_warn" -q '"operation":"daemon.gone.warning"' &&
         ! grep_in "$out_warn" -q '"operation":"daemon.gone.info"' &&
         [ "$(grep_in "$out_all" -c '"operation":"daemon.gone.warning"')" -eq 1 ] &&

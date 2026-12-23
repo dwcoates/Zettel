@@ -3,7 +3,7 @@
 ## Problem
 
 Selecting a workspace that has not been viewed yet starts the editor's view
-dwell (`agent-repl--tab-dwell-arm`, five seconds, or one for a `done` the user
+dwell (`zettel-workspace--tab-dwell-arm`, five seconds, or one for a `done` the user
 watched land). While it counts, the sidebar row's name keeps its unviewed
 colour, the green of a finished turn. When the dwell completes, the editor
 reports the workspace viewed and the name jumps to the viewed grey. The owner
@@ -24,7 +24,7 @@ unviewed colour when the user leaves before the dwell completes.
 
 ## Landed changes
 
-### `agentrepl.v1.ReportViewDwell` (new endpoint)
+### `zettel.v1.ReportViewDwell` (new endpoint)
 
 - What: the editor reports a dwell `counting` (its length in ms) or `stopped`,
   on a workspace subject, with the same refusal arms as
@@ -37,7 +37,7 @@ unviewed colour when the user leaves before the dwell completes.
   the editor's timer fires, and the viewed marker follows a round trip later.
 - Ordering: two reports in flight for one workspace could be served out of
   order, and a stop served after the count that followed it would end a live
-  dwell. The editor (`agent-repl-host-report-view-dwell`) keeps at most one
+  dwell. The editor (`zettel-host-report-view-dwell`) keeps at most one
   report in flight per workspace and sends the latest wanted report when the
   previous one is answered. This rules out reordering by design instead of
   relying on timing. The alternatives considered, and why they lost:
@@ -64,7 +64,7 @@ unviewed colour when the user leaves before the dwell completes.
   selection arrives. `ReportViewDwell` and `SelectWorkspace` travel
   independently.
 - The editor reports a stop when a deadline finds the workspace ineligible
-  (`agent-repl--tab-dwell-fire`). Without that report, the sidebar would have
+  (`zettel-workspace--tab-dwell-fire`). Without that report, the sidebar would have
   carried the name to the grey with no demotion following.
 
 ## Consequences

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The shell scripts' lint gate: shellcheck, at warning severity, over every
-# shell script of the agent-repl module and of the repository's hooks,
+# shell script of the Zettel module and of the repository's hooks,
 # .claude scripts and bin/. Exits 1 when shellcheck reports anything, so a
 # new warning fails the `shellcheck` suite instead of landing.
 #
@@ -90,7 +90,7 @@ case "${1:-}" in
 esac
 
 command -v shellcheck >/dev/null || {
-    printf 'shellcheck.sh: shellcheck is not installed; the agent-repl-install skill installs it\n' >&2
+    printf 'shellcheck.sh: shellcheck is not installed; the zettel-install skill installs it\n' >&2
     exit 1
 }
 

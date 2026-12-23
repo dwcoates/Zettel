@@ -29,8 +29,8 @@ import (
 	"strings"
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-claude-sidecar/internal/tail"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/tail"
 )
 
 // goldenSpoolRun is the spawning call the corpus's spool fixtures are driven

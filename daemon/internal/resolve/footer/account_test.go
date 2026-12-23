@@ -6,14 +6,14 @@ import (
 	"testing"
 	"time"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/ratelimittest"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/ratelimittest"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/wsm"
 )
 
 // The account roots the tests bind workspaces to.
@@ -452,7 +452,7 @@ func TestTheActivityCellIsNeverEmptyUnderAnyStatus(t *testing.T) {
 		}, "background"},
 		{"degraded", func(_ *testing.T, h *harness) { h.r.SetStateUnreported(testWS, true) }, "degraded"},
 		{"vendor_fault", func(_ *testing.T, h *harness) { h.r.OnSessionUpdate(testWS, rejectedFiveHour()) }, "vendor_fault"},
-		{"agent_repl_fault", func(_ *testing.T, h *harness) { h.r.OnLink(testWS, shimclient.LinkRedialing) }, "agent_repl_fault"},
+		{"zettel_fault", func(_ *testing.T, h *harness) { h.r.OnLink(testWS, shimclient.LinkRedialing) }, "zettel_fault"},
 		{"network_fault", func(t *testing.T, h *harness) {
 			h.r.OpenFault(testWS, faultOf(t, "f-1", health.KindNetworkUnreachable, false))
 		}, "network_fault"},

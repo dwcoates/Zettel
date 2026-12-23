@@ -1,7 +1,6 @@
 package footer
 
 import (
-	"agent-repld/internal/clock/clocktest"
 	"context"
 	"errors"
 	"fmt"
@@ -9,19 +8,20 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zettel/daemon/internal/clock/clocktest"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	kinds "agent-repld/internal/detachedkindtest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/vocab"
-	"agent-repld/internal/wsm"
+	kinds "zettel/daemon/internal/detachedkindtest"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/vocab"
+	"zettel/daemon/internal/wsm"
 )
 
 // instant is the fixed clock every test starts from, so no assertion depends
@@ -373,8 +373,8 @@ func TestADaemonScopedFaultRecordsTheArmItMoves(t *testing.T) {
 	h.r.OpenFault("", faultOf(t, "fault-1", health.KindPromptsDirMissing, true))
 
 	// Assert
-	if got := armChanges(h.log.Records()); !slices.Equal(got, []string{"idle", "agent_repl_fault"}) {
-		t.Fatalf("recorded arms = %v, want idle, agent_repl_fault", got)
+	if got := armChanges(h.log.Records()); !slices.Equal(got, []string{"idle", "zettel_fault"}) {
+		t.Fatalf("recorded arms = %v, want idle, zettel_fault", got)
 	}
 }
 
@@ -1142,7 +1142,7 @@ func TestConcurrentChangesLeaveTheNewestViewPublished(t *testing.T) {
 	wg.Wait()
 
 	// Assert
-	if got := h.view(t).GetStrip().GetStatus().GetAgentReplFault(); got != nil {
+	if got := h.view(t).GetStrip().GetStatus().GetZettelFault(); got != nil {
 		t.Fatalf("published status = disconnected %+v, want none: a stale view (a fault still standing) was published after a newer one", got)
 	}
 }

@@ -8,14 +8,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/wsm"
 )
 
 // runningTurn arranges an open turn with the given number of live detached
@@ -765,7 +765,7 @@ func runningShells(f *fixture, shells int) {
 }
 
 // TestInterruptAllAgentsStopsEveryLiveDetachedItem pins the fan-wide stop's
-// REACH: agentrepl.v1.Interrupt's all_agents target is "the fan-wide stop", and
+// REACH: zettel.v1.Interrupt's all_agents target is "the fan-wide stop", and
 // a sweep that walked past a live detached SHELL would leave the live set
 // non-empty — the one thing the caller asked it to empty.
 func TestInterruptAllAgentsStopsEveryLiveDetachedItem(t *testing.T) {

@@ -10,8 +10,8 @@ import (
 	"sort"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
 // encodeEvidence renders a fault's typed-arm fields as the JSON object the

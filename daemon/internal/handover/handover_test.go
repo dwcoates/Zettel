@@ -1,7 +1,6 @@
 package handover
 
 import (
-	"agent-repld/internal/tempdirs/tempdirstest"
 	"context"
 	"errors"
 	"fmt"
@@ -9,18 +8,19 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zettel/daemon/internal/tempdirs/tempdirstest"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/resolve/topbar"
-	"agent-repld/internal/vocab"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/publish"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/resolve/topbar"
+	"zettel/daemon/internal/vocab"
+	"zettel/daemon/internal/wsm"
 )
 
 // fakeQueue records the lease re-evaluations the intake asked for.

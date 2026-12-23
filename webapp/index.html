@@ -12,11 +12,11 @@
          no record anywhere: on 2026-11-01 every host page threw `Cannot
          access uninitialized variable` in a chunk's module code, and only a
          probe like this one could name it. Emacs reads the list at the host's
-         load (lisp/webhost.el `agent-repl--webview-on-finish`). The first
+         load (lisp/webhost.el `zettel-workspace--webview-on-finish`). The first
          few are kept, as the earliest are the boot's. -->
-    <script data-agent-repl="page-errors">
+    <script data-zettel="page-errors">
       (function () {
-        var errors = (window.__agentReplPageErrors = []);
+        var errors = (window.__zettelPageErrors = []);
         var keep = function (text) {
           if (errors.length < 20) errors.push(String(text).slice(0, 2000));
         };

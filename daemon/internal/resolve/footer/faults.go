@@ -1,10 +1,10 @@
 package footer
 
 import (
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/ids"
+	"zettel/logging/logsite"
 )
 
 // THE FOOTER'S FAULT CELL. The owner's ruling of 2026-09-13 is that every

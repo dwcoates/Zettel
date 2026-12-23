@@ -5,9 +5,9 @@
 // reads the roster row (the tab bar, the SPC p p / SPC p P switcher).
 //
 // ONE MESSAGE FOR EVERY SURFACE. The prefix is resolved once in the daemon
-// (agent-repld internal/resolve/nameprefix), drawn by one helper per client
+// (zettel internal/resolve/nameprefix), drawn by one helper per client
 // (the webapp's src/name-prefix.ts, the editor's
-// `agent-repl-name-prefix-string' in lisp/status.el), and every surface that
+// `zettel-workspace-name-prefix-string' in lisp/status.el), and every surface that
 // draws a workspace's name draws its prefix through that helper. A new mark is
 // one new field here and one new branch in each of those helpers, never a
 // second per-surface message.
@@ -42,7 +42,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file frontend/v1/workspace_name_prefix.proto.
  */
 export const file_frontend_v1_workspace_name_prefix: GenFile = /*@__PURE__*/
-  fileDesc("Cidmcm9udGVuZC92MS93b3Jrc3BhY2VfbmFtZV9wcmVmaXgucHJvdG8SC2Zyb250ZW5kLnYxIqcBChNXb3Jrc3BhY2VOYW1lUHJlZml4EjkKCHByaW9yaXR5GAEgASgLMiIuZnJvbnRlbmQudjEuV29ya3NwYWNlTmFtZVByaW9yaXR5SACIAQESOgoJZW1vamlfYWNrGAIgASgLMiIuZnJvbnRlbmQudjEuV29ya3NwYWNlTmFtZUVtb2ppQWNrSAGIAQFCCwoJX3ByaW9yaXR5QgwKCl9lbW9qaV9hY2siJQoVV29ya3NwYWNlTmFtZUVtb2ppQWNrEgwKBHRleHQYASABKAki8gEKFVdvcmtzcGFjZU5hbWVQcmlvcml0eRI0CgNwMDUYASABKAsyJS5mcm9udGVuZC52MS5Xb3Jrc3BhY2VOYW1lUHJpb3JpdHlQMDVIABIyCgJwMRgCIAEoCzIkLmZyb250ZW5kLnYxLldvcmtzcGFjZU5hbWVQcmlvcml0eVAxSAASMgoCcDIYAyABKAsyJC5mcm9udGVuZC52MS5Xb3Jrc3BhY2VOYW1lUHJpb3JpdHlQMkgAEjIKAnAzGAQgASgLMiQuZnJvbnRlbmQudjEuV29ya3NwYWNlTmFtZVByaW9yaXR5UDNIAEIHCgVsZXZlbCIaChhXb3Jrc3BhY2VOYW1lUHJpb3JpdHlQMDUiGQoXV29ya3NwYWNlTmFtZVByaW9yaXR5UDEiGQoXV29ya3NwYWNlTmFtZVByaW9yaXR5UDIiGQoXV29ya3NwYWNlTmFtZVByaW9yaXR5UDNCKFomYWdlbnRyZXBsL3Byb3RvL2Zyb250ZW5kL3YxO2Zyb250ZW5kdjFiBnByb3RvMw");
+  fileDesc("Cidmcm9udGVuZC92MS93b3Jrc3BhY2VfbmFtZV9wcmVmaXgucHJvdG8SC2Zyb250ZW5kLnYxIqcBChNXb3Jrc3BhY2VOYW1lUHJlZml4EjkKCHByaW9yaXR5GAEgASgLMiIuZnJvbnRlbmQudjEuV29ya3NwYWNlTmFtZVByaW9yaXR5SACIAQESOgoJZW1vamlfYWNrGAIgASgLMiIuZnJvbnRlbmQudjEuV29ya3NwYWNlTmFtZUVtb2ppQWNrSAGIAQFCCwoJX3ByaW9yaXR5QgwKCl9lbW9qaV9hY2siJQoVV29ya3NwYWNlTmFtZUVtb2ppQWNrEgwKBHRleHQYASABKAki8gEKFVdvcmtzcGFjZU5hbWVQcmlvcml0eRI0CgNwMDUYASABKAsyJS5mcm9udGVuZC52MS5Xb3Jrc3BhY2VOYW1lUHJpb3JpdHlQMDVIABIyCgJwMRgCIAEoCzIkLmZyb250ZW5kLnYxLldvcmtzcGFjZU5hbWVQcmlvcml0eVAxSAASMgoCcDIYAyABKAsyJC5mcm9udGVuZC52MS5Xb3Jrc3BhY2VOYW1lUHJpb3JpdHlQMkgAEjIKAnAzGAQgASgLMiQuZnJvbnRlbmQudjEuV29ya3NwYWNlTmFtZVByaW9yaXR5UDNIAEIHCgVsZXZlbCIaChhXb3Jrc3BhY2VOYW1lUHJpb3JpdHlQMDUiGQoXV29ya3NwYWNlTmFtZVByaW9yaXR5UDEiGQoXV29ya3NwYWNlTmFtZVByaW9yaXR5UDIiGQoXV29ya3NwYWNlTmFtZVByaW9yaXR5UDNCJVojemV0dGVsL3Byb3RvL2Zyb250ZW5kL3YxO2Zyb250ZW5kdjFiBnByb3RvMw");
 
 /**
  * The marks drawn before a workspace's name, in field order (the file
@@ -78,7 +78,7 @@ export const WorkspaceNamePrefixSchema: GenMessage<WorkspaceNamePrefix> = /*@__P
 /**
  * The glyph an emoji-ack workspace's name wears: a mark of how the workspace
  * came to be. THE DAEMON DECIDES IT: a workspace the Slack emoji-ack reaction
- * system created (agentrepl.v1.WorkspaceOriginator.emoji_ack) wears a thumbs
+ * system created (zettel.v1.WorkspaceOriginator.emoji_ack) wears a thumbs
  * up, and every other workspace none. A client draws the text verbatim at the
  * name's own size, and never derives a glyph of its own.
  *
@@ -102,7 +102,7 @@ export const WorkspaceNameEmojiAckSchema: GenMessage<WorkspaceNameEmojiAck> = /*
 
 /**
  * The priority icon. THE ARM IS THE LEVEL, highest first, mirroring
- * agentrepl.v1.WorkspacePriority. Each client draws the arm as the picture of
+ * zettel.v1.WorkspacePriority. Each client draws the arm as the picture of
  * the same name (images/p05.png, images/p1.png, images/p2.png,
  * images/p3.png), the one set of pictures the webapp and Emacs share, at the
  * height of the name's own line.

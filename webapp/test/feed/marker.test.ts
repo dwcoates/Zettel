@@ -6,7 +6,7 @@ import {
   type FeedOutcomeMarker,
 } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { PromptOrigin } from "../../../proto/gen/ts/conversation/v1/prompt_origin_pb";
-import { SubmitPromptResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_submit_prompt_pb";
+import { SubmitPromptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import renderColors from "../../../proto/vocab/render-colors.json";
 import {
   MARKER_GLYPH_CHARS,
@@ -55,12 +55,12 @@ const VENDOR: MarkerInit = vendor({ time: { atMs: 1_000_000n }, errorType: { tex
 
 const SAID = { content: { blocks: [{ block: { case: "text" as const, value: { text: "hello again" } } }] } };
 
-function agentRepl(extra: { restarted?: { atMs: bigint }; resend?: { said: typeof SAID } } = {}): MarkerInit {
+function zettel(extra: { restarted?: { atMs: bigint }; resend?: { said: typeof SAID } } = {}): MarkerInit {
   return {
-    label: { text: "agent-repl" },
+    label: { text: "zettel" },
     detail: { text: "query died" },
     family: {
-      case: "agentReplFault",
+      case: "zettelFault",
       value: {
         expansion: {
           time: { atMs: 1_000_000n },
@@ -77,7 +77,7 @@ function agentRepl(extra: { restarted?: { atMs: bigint }; resend?: { said: typeo
   };
 }
 
-const AGENT_REPL: MarkerInit = agentRepl();
+const ZETTEL: MarkerInit = zettel();
 
 
 function draw(init: MarkerInit, script: FeedScript = {}) {
@@ -134,7 +134,7 @@ describe("drawOutcomeMarker: the anatomy", () => {
   it.each([
     ["neutral", NEUTRAL, "◼"],
     ["vendorFault", VENDOR, "◆"],
-    ["agentReplFault", AGENT_REPL, "✕"],
+    ["zettelFault", ZETTEL, "✕"],
   ])("draws the %s family's glyph from the shared vocabulary", (_name, init, char) => {
     const { el } = draw(init);
     expect(el.querySelector(".outcome-marker-glyph")?.textContent).toBe(char);
@@ -143,7 +143,7 @@ describe("drawOutcomeMarker: the anatomy", () => {
   it.each([
     ["neutral", NEUTRAL, "tone-none"],
     ["vendorFault", VENDOR, "tone-turquoise"],
-    ["agentReplFault", AGENT_REPL, "tone-blue"],
+    ["zettelFault", ZETTEL, "tone-blue"],
   ])("paints the %s family with the shared vocabulary's tone", (_name, init, tone) => {
     const { el } = draw(init);
     expect(el.classList.contains(tone)).toBe(true);
@@ -180,7 +180,7 @@ describe("drawOutcomeMarker: a neutral marker is a pill, a fault is a card", () 
 
   it.each([
     ["vendorFault", VENDOR],
-    ["agentReplFault", AGENT_REPL],
+    ["zettelFault", ZETTEL],
   ])("draws a %s marker as a tool card, with no pill", (_name, init) => {
     const { el } = draw(init);
     expect([el.classList.contains(OUTCOME_CARD_CLASS), el.classList.contains("tool-card"), pill(el)]).toEqual([true, true, null]);
@@ -188,7 +188,7 @@ describe("drawOutcomeMarker: a neutral marker is a pill, a fault is a card", () 
 
   it.each([
     ["vendorFault", VENDOR],
-    ["agentReplFault", AGENT_REPL],
+    ["zettelFault", ZETTEL],
   ])("makes a %s card the tool card's fold, its expansion the fold's hidden section", (_name, init) => {
     const { el } = draw(init);
     const expansion = el.querySelector(".outcome-marker-expansion") as HTMLElement;
@@ -237,8 +237,8 @@ describe("drawOutcomeCard: the closed face", () => {
     expect(said(el)).toEqual(["Internal server error", "API Error: 500", "API Error: 500 again"]);
   });
 
-  it("shows an agent-repl fault's notices, which has no vendor message", () => {
-    const el = drawCard({ ...AGENT_REPL, notices: [{ text: "Claude's response was interrupted" }] } as MarkerInit);
+  it("shows a Zettel fault's notices, which has no vendor message", () => {
+    const el = drawCard({ ...ZETTEL, notices: [{ text: "Claude's response was interrupted" }] } as MarkerInit);
     expect(said(el)).toEqual(["Claude's response was interrupted"]);
   });
 
@@ -314,27 +314,27 @@ describe("drawOutcomeMarker: a vendor fault's expansion", () => {
   });
 });
 
-describe("drawOutcomeMarker: an agent-repl fault's expansion", () => {
+describe("drawOutcomeMarker: a Zettel fault's expansion", () => {
   it("draws the time", () => {
-    const { el } = draw(AGENT_REPL);
+    const { el } = draw(ZETTEL);
     expect(lineValue(el, "time")).toBe(formatMarkerTime(1_000_000));
   });
 
   it("draws what died, and how", () => {
-    const { el } = draw(AGENT_REPL);
+    const { el } = draw(ZETTEL);
     expect(el.querySelector('[data-line="what-died"]')?.textContent).toBe("querythe query died — the SDK's iterator threw");
   });
 
   it("draws what the query threw", () => {
-    const { el } = draw(AGENT_REPL);
+    const { el } = draw(ZETTEL);
     expect(lineValue(el, "thrown")).toBe("socket hang up");
   });
 
   it("draws a process death", () => {
     const { el } = draw({
-      label: { text: "agent-repl" },
+      label: { text: "zettel" },
       family: {
-        case: "agentReplFault",
+        case: "zettelFault",
         value: {
           expansion: {
             time: { atMs: 1_000_000n },
@@ -347,20 +347,20 @@ describe("drawOutcomeMarker: an agent-repl fault's expansion", () => {
   });
 
   it("says the restart worked when it did", () => {
-    const { el } = draw(agentRepl({ restarted: { atMs: 1_005_000n } }));
+    const { el } = draw(zettel({ restarted: { atMs: 1_005_000n } }));
     expect(lineValue(el, "restarted")).toBe(`the session started again at ${formatMarkerTime(1_005_000)}`);
   });
 
   it("says nothing of a restart not yet seen", () => {
-    const { el } = draw(AGENT_REPL);
+    const { el } = draw(ZETTEL);
     expect(el.querySelector('[data-line="restarted"]')).toBeNull();
   });
 
-  it("refuses an agent-repl fault that says nothing of what died", () => {
+  it("refuses a Zettel fault that says nothing of what died", () => {
     expect(() =>
       draw({
-        label: { text: "agent-repl" },
-        family: { case: "agentReplFault", value: { expansion: { time: { atMs: 1n } } } },
+        label: { text: "zettel" },
+        family: { case: "zettelFault", value: { expansion: { time: { atMs: 1n } } } },
       }),
     ).toThrow(MalformedView);
   });
@@ -421,8 +421,8 @@ describe("drawOutcomeMarker: the actions", () => {
     expect(el.querySelector('.outcome-marker-actions .refusal')?.getAttribute("data-arm")).toBe("noSession");
   });
 
-  it("offers a resend on an agent-repl fault too", () => {
-    const { el } = draw(agentRepl({ resend: { said: SAID } }));
+  it("offers a resend on a Zettel fault too", () => {
+    const { el } = draw(zettel({ resend: { said: SAID } }));
     expect(el.querySelector('[data-action="resend"]')).not.toBeNull();
   });
 });

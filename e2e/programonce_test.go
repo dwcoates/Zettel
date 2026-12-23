@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"testing"
 
-	"agentrepl/e2e/kit/stack"
-	"agentrepl/testrun/testenv"
+	"zettel/e2e/kit/stack"
+	"zettel/testrun/testenv"
 )
 
 // fakeFatal records require's failure instead of ending the test.

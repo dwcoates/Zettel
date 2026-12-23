@@ -19,12 +19,12 @@
 package shimv1
 
 import (
-	v1 "agentrepl/proto/conversation/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
 )
 
 const (
@@ -51,8 +51,8 @@ type StartSessionRequest struct {
 	// THE WORKSPACE'S NAME, as the sidebar draws it. REQUIRED: never empty, and
 	// a request without one is refused as invalid. The shim appends it to the
 	// session's system prompt, after the metaprompt, so the agent knows it runs
-	// in an agent-repl workspace and the name the user, other workspaces and the
-	// agent API (`agent-repld workspace ...`) call that workspace by. A
+	// in a Zettel workspace and the name the user, other workspaces and the
+	// agent API (`zettel workspace ...`) call that workspace by. A
 	// workspace's name never changes, so it holds for the session's life.
 	WorkspaceName string `protobuf:"bytes,4,opt,name=workspace_name,json=workspaceName,proto3" json:"workspace_name,omitempty"`
 	// What kind of session this is, which decides what the vendor is given:
@@ -257,7 +257,7 @@ func (*SessionProfile_Agent) isSessionProfile_Kind() {}
 func (*SessionProfile_Chat) isSessionProfile_Kind() {}
 
 // An agent session in a workspace: the user's and project's settings, the
-// coding tools, agent-repl's own tools, and the agent metaprompt appended to
+// coding tools, Zettel's own tools, and the agent metaprompt appended to
 // the vendor's coding preset. Everything else it implies is the shim's
 // standing policy for agent sessions; what it carries is the one fact about
 // the workspace that policy cannot know.
@@ -280,7 +280,7 @@ type SessionProfileAgent struct {
 	// conversations each keep one landing for their whole life: switching the
 	// mode switches the conversation, never a running session's landing.
 	Landing *SessionProfileAgentLanding `protobuf:"bytes,2,opt,name=landing,proto3" json:"landing,omitempty"`
-	// agent-repl's own tools the session offers its agent, each one present
+	// Zettel's own tools the session offers its agent, each one present
 	// only when the daemon serves what it needs. REQUIRED, like standing: the
 	// shim refuses an agent profile that leaves it unset rather than guess
 	// which tools to offer. A session's tools hold for its life.
@@ -518,7 +518,7 @@ func (*SessionProfileAgentAutoCompactionOff) Descriptor() ([]byte, []int) {
 	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{5}
 }
 
-// agent-repl's own tools an agent session offers, beside the vendor's coding
+// Zettel's own tools an agent session offers, beside the vendor's coding
 // tools. Each tool is a field whose PRESENCE offers it: an unset field means
 // the agent never sees the tool at all, so it never calls one whose feature
 // is off.
@@ -526,7 +526,7 @@ type SessionProfileAgentTools struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The show_chess_board tool, which draws a CEE session's game as a board in
 	// the feed. Set only while the Chess.com features are on
-	// (AGENT_REPL_CHESSCOM), since only they serve the chess board service the
+	// (ZETTEL_CHESSCOM), since only they serve the chess board service the
 	// board is drawn from.
 	ChessBoard    *SessionProfileAgentToolsChessBoard `protobuf:"bytes,1,opt,name=chess_board,json=chessBoard,proto3,oneof" json:"chess_board,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -571,7 +571,7 @@ func (x *SessionProfileAgentTools) GetChessBoard() *SessionProfileAgentToolsChes
 }
 
 // The show_chess_board tool, offered. DELIBERATELY EMPTY: the tool's name,
-// description and input are the shim's own (agent-repl-mcp.ts), so offering
+// description and input are the shim's own (zettel-mcp.ts), so offering
 // it is the whole fact.
 type SessionProfileAgentToolsChessBoard struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -2627,7 +2627,7 @@ const file_shim_v1_endpoint_start_session_proto_rawDesc = "" +
 	"\x1dStartSessionConversationOwned\"\x1a\n" +
 	"\x18StartSessionAttachFailed\"\x7f\n" +
 	"!StartSessionLockHolderUnavailable\x12<\n" +
-	"\afailure\x18\x03 \x01(\v2\".conversation.v1.LockHolderFailureR\afailureJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03R\x06binaryR\bos_errorB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"\afailure\x18\x03 \x01(\v2\".conversation.v1.LockHolderFailureR\afailureJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03R\x06binaryR\bos_errorB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_start_session_proto_rawDescOnce sync.Once

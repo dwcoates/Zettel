@@ -37,10 +37,10 @@ const EmacsBinDir = "/Applications/Zettel Emacs.app/Contents/MacOS/bin"
 // different version can fail to speak to this server, and the failure reads as
 // "Emacs is not answering".
 //
-// AGENT_REPL_REALTEST_EMACSCLIENT overrides it, and bin/realtest.sh exports the
+// ZETTEL_REALTEST_EMACSCLIENT overrides it, and bin/realtest.sh exports the
 // client it used, so the script's refusals and the run's probes can never end
 // up talking to two different clients.
-var EmacsClientPath = envOr("AGENT_REPL_REALTEST_EMACSCLIENT", filepath.Join(EmacsBinDir, "emacsclient"))
+var EmacsClientPath = envOr("ZETTEL_REALTEST_EMACSCLIENT", filepath.Join(EmacsBinDir, "emacsclient"))
 
 func envOr(name, fallback string) string {
 	if value := os.Getenv(name); value != "" {
@@ -298,7 +298,7 @@ func (c *Client) IdleSeconds(ctx context.Context) (float64, error) {
 //
 // This is the ONE write this file performs, it exists only for the takeover
 // path, and bin/realtest.sh is the only thing that may reach it — after the
-// backups, and only with AGENT_REPL_REALTEST_TAKEOVER=1. It is `kill-emacs`
+// backups, and only with ZETTEL_REALTEST_TAKEOVER=1. It is `kill-emacs`
 // rather than `save-buffers-kill-emacs` deliberately: the second one PROMPTS,
 // and a prompt on a headless takeover hangs the run holding the owner's editor
 // open on a modal question nobody will answer.

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
 // coreProtoPackages are the proto packages every auxiliary service stays
@@ -21,16 +21,16 @@ import (
 // retest or redeploy a service, and the deploy stamp of a service is its Go
 // closure.
 var coreProtoPackages = []string{
-	"conversation/v1", "frontend/v1", "agentrepl/v1", "shim/v1",
+	"conversation/v1", "frontend/v1", "zettel/v1", "shim/v1",
 	"state/v1", "workspace/v1", "repoconfig/v1", "testrun/v1",
 }
 
-const coreProtoImportRoot = "agentrepl/proto/"
+const coreProtoImportRoot = "zettel/proto/"
 
 // daemonCommands are the daemon's own commands under cmd, which are no
 // services: the daemon's, and the state probe the merge queue's handover gate
 // runs, which is the daemon's own state store (wsm/handoverprobe.go).
-var daemonCommands = []string{"agent-repld", "agent-repl-wsm-probe"}
+var daemonCommands = []string{"zettel", "zettel-wsm-probe"}
 
 // closureLister answers the import paths in the Go closure of the command in
 // dir (`go list -deps`).
@@ -142,40 +142,40 @@ func TestServiceIsolationGateWatchedToFailAndPass(t *testing.T) {
 	}{
 		{
 			name: "a closure with only the service's own proto passes",
-			cmds: []string{"agent-repld", "svc"},
-			deps: map[string][]string{"./cmd/svc": {"agentrepl/proto/persistentwifi/v1", "net/http"}},
+			cmds: []string{"zettel", "svc"},
+			deps: map[string][]string{"./cmd/svc": {"zettel/proto/persistentwifi/v1", "net/http"}},
 		},
 		{
 			name: "the daemon's own command is not scanned",
-			cmds: []string{"agent-repld", "svc"},
-			deps: map[string][]string{"./cmd/agent-repld": {"agentrepl/proto/agentrepl/v1"}, "./cmd/svc": {"net/http"}},
+			cmds: []string{"zettel", "svc"},
+			deps: map[string][]string{"./cmd/zettel": {"zettel/proto/zettel/v1"}, "./cmd/svc": {"net/http"}},
 		},
 		{
 			name: "the daemon's state probe is not scanned",
-			cmds: []string{"agent-repld", "agent-repl-wsm-probe", "svc"},
-			deps: map[string][]string{"./cmd/agent-repl-wsm-probe": {"agentrepl/proto/conversation/v1"}, "./cmd/svc": {"net/http"}},
+			cmds: []string{"zettel", "zettel-wsm-probe", "svc"},
+			deps: map[string][]string{"./cmd/zettel-wsm-probe": {"zettel/proto/conversation/v1"}, "./cmd/svc": {"net/http"}},
 		},
 		{
 			name: "a core package in the closure fails",
-			cmds: []string{"agent-repld", "svc"},
-			deps: map[string][]string{"./cmd/svc": {"agentrepl/proto/agentrepl/v1", "net/http"}},
-			want: []string{"svc imports agentrepl/proto/agentrepl/v1"},
+			cmds: []string{"zettel", "svc"},
+			deps: map[string][]string{"./cmd/svc": {"zettel/proto/zettel/v1", "net/http"}},
+			want: []string{"svc imports zettel/proto/zettel/v1"},
 		},
 		{
 			name: "a connect subpackage of a core package fails",
 			cmds: []string{"svc"},
-			deps: map[string][]string{"./cmd/svc": {"agentrepl/proto/shim/v1/shimv1connect"}},
-			want: []string{"svc imports agentrepl/proto/shim/v1/shimv1connect"},
+			deps: map[string][]string{"./cmd/svc": {"zettel/proto/shim/v1/shimv1connect"}},
+			want: []string{"svc imports zettel/proto/shim/v1/shimv1connect"},
 		},
 		{
 			name: "a service nobody registered is covered",
-			cmds: []string{"agent-repld", "old", "brand-new"},
-			deps: map[string][]string{"./cmd/brand-new": {"agentrepl/proto/testrun/v1"}},
-			want: []string{"brand-new imports agentrepl/proto/testrun/v1"},
+			cmds: []string{"zettel", "old", "brand-new"},
+			deps: map[string][]string{"./cmd/brand-new": {"zettel/proto/testrun/v1"}},
+			want: []string{"brand-new imports zettel/proto/testrun/v1"},
 		},
 		{
 			name:    "no service command is an error, never a pass",
-			cmds:    []string{"agent-repld"},
+			cmds:    []string{"zettel"},
 			wantErr: true,
 		},
 	}

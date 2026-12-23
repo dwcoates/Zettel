@@ -1,14 +1,14 @@
 package feed
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 )
 
-// A FAILURE AGENT-REPL RETRIES DRAWS NO ROW (owner ruling, 2026-11-15). The
+// A FAILURE ZETTEL RETRIES DRAWS NO ROW (owner ruling, 2026-11-15). The
 // shim retries a main turn the vendor failed retryably itself, and states on
 // the failed terminal that it will (conversation.v1.AgentFailure
 // .retry_promised): the retry continues the work, the footer says the retry
@@ -46,7 +46,7 @@ type withheldEnding struct {
 	row *frontendv1.FeedRow
 }
 
-// retriedFailure reports whether FAILURE of TURN is a failure agent-repl
+// retriedFailure reports whether FAILURE of TURN is a failure Zettel
 // retries and whose retry was not abandoned: its row is withheld.
 func (s *wsState) retriedFailure(turn ids.TurnID, failure *conversationv1.AgentFailure) bool {
 	return failure.GetRetryPromised() != nil && !s.abandonedRetries[turn]
@@ -61,7 +61,7 @@ func (r *resolver) withholdRetriedFailure(s *wsState, turn ids.TurnID, at placem
 	}
 	s.withheldEndings[turn] = withheldEnding{at: at, row: row}
 	r.logger(s.id).Info(opRetriedFailureWithheld,
-		"the turn failed on a failure agent-repl retries; its errored row is withheld while the retry stands",
+		"the turn failed on a failure Zettel retries; its errored row is withheld while the retry stands",
 		dlog.Context{"turn": string(turn), "attempt": failure.GetRetryPromised().GetAttempt(), "outcome": terminalArm(row.GetTurnEnded())})
 }
 
@@ -86,14 +86,14 @@ func (r *resolver) observeVendorErrorRetry(s *wsState, stated *conversationv1.Se
 	withheld, held := s.withheldEndings[turn]
 	if !held {
 		r.logger(s.id).Info(opRetryAbandoned,
-			"agent-repl abandoned a promised retry; the failed turn's errored row draws when its terminal is seen",
+			"Zettel abandoned a promised retry; the failed turn's errored row draws when its terminal is seen",
 			dlog.Context{"turn": string(turn), "cause": abandoned.GetCause()})
 		return
 	}
 	delete(s.withheldEndings, turn)
 	r.upsert(s, withheld.at, withheld.row, true)
 	r.logger(s.id).Info(opRetryAbandoned,
-		"agent-repl abandoned a promised retry; the failed turn's withheld errored row was drawn",
+		"Zettel abandoned a promised retry; the failed turn's withheld errored row was drawn",
 		dlog.Context{"turn": string(turn), "cause": abandoned.GetCause(), "row": withheld.row.GetId().GetValue()})
 }
 

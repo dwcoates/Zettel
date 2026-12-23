@@ -61,7 +61,7 @@ was routed to that dead ask, so the workspace could never be prompted again.
   - The shim settles every ask the store answers as abandoned before it states its
     session's facts.
 
-### `ask_session_ended` on `agentrepl.v1.AnswerPermissionError`, `agentrepl.v1.AnswerQuestionError`, `agentrepl.v1.UpdateQuestionDraftError` and `agentrepl.v1.SubmitPromptError`
+### `ask_session_ended` on `zettel.v1.AnswerPermissionError`, `zettel.v1.AnswerQuestionError`, `zettel.v1.UpdateQuestionDraftError` and `zettel.v1.SubmitPromptError`
 
 - WHAT: a new empty refusal arm on each endpoint that delivers an answer to an
   ask.

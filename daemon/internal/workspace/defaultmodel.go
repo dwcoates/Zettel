@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/account"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/account"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 const opSetDefaultModel = "daemon.workspace.set_default_model"

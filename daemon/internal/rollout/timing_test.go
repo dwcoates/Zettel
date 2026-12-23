@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/wsm"
 )
 
 // timed answers one restart's observations for ws, each as

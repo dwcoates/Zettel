@@ -9,7 +9,7 @@ import {
   ReportLatenciesResponseSchema,
   type ReportedLatency,
   type ReportLatenciesResponse,
-} from "../../proto/gen/ts/agentrepl/v1/endpoint_report_latencies_pb";
+} from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import { WorkspaceRefSchema, type WorkspaceRef } from "../../proto/gen/ts/workspace/v1/workspace_pb";
 import {
   installDaemonLatencyReport,

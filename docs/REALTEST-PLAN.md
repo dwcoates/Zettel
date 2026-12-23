@@ -11,7 +11,7 @@ personal bindings — the owner's environment is the fixture, never a debugging
 target), the real `~/.claude-emacs` state, the real store, sidecar, shim and
 daemon deployed from master, and the owner's real `~/.claude` transcripts.
 There is NO sandbox and NO image. The one substitution is the vendor: the fake
-SDK answers every model call (`AGENT_REPL_FORBID_VENDOR_CALLS=1` on the Emacs
+SDK answers every model call (`ZETTEL_FORBID_VENDOR_CALLS=1` on the Emacs
 process, inherited by everything it spawns) so no real Claude call can occur;
 the owner may lift this per test.
 
@@ -91,8 +91,8 @@ e2e and Emacs-layer suites stay.
   once per realtest: the copy is of the state as it was before the run began.
 - Refuse to run unless every deployed system is at master's HEAD (the
   readiness report is the judge) and no human is using Emacs.
-- Set BOTH consents. `AGENT_REPL_REALTEST_TAKEOVER=1` lets the run quit the
-  standing editor; `AGENT_REPL_REALTEST_STOP_DAEMON=1` lets it stop the
+- Set BOTH consents. `ZETTEL_REALTEST_TAKEOVER=1` lets the run quit the
+  standing editor; `ZETTEL_REALTEST_STOP_DAEMON=1` lets it stop the
   standing daemon. The second one is needed on EVERY sweep, not only when
   realtest 3 is asked for: the previous sweep's handback deliberately leaves
   the owner a guard-free daemon, so a sweep always opens against a daemon that
@@ -129,7 +129,7 @@ this; the runner is what gets out of their way.
 - **The editor.** A cold-start realtest (1, 5, 6, 7, 8) gets a socket with
   nothing answering: the runner quits what the previous realtest left.
   Realtests 2 and 4 keep the standing editor, because a restart and an
-  adoption are what they measure. `AGENT_REPL_REALTEST_TAKEOVER=1` is one
+  adoption are what they measure. `ZETTEL_REALTEST_TAKEOVER=1` is one
   answer for the whole run, and the refusal says how many quits the plan holds
   before any of them happens.
 - **The focus.** The sweep steals it ONCE at the start (Emacs frontmost, so the
@@ -141,19 +141,19 @@ this; the runner is what gets out of their way.
   cooperate (a declined activation, a locked screen) is REPORTED and the sweep
   runs anyway.
 - **The daemon.** Realtest 3 needs none running, and stopping the owner's
-  daemon is a consent of its own: `AGENT_REPL_REALTEST_STOP_DAEMON=1`. Without
+  daemon is a consent of its own: `ZETTEL_REALTEST_STOP_DAEMON=1`. Without
   it realtest 3 is SKIPPED with the reason rather than run into its refusal.
   The stop is the daemon's own `UpdateShutdownSchedule{now}`, so it stands its
   sessions down on the way out; SIGTERM is the stated fallback when nothing
   answers that door, and a daemon that ignores both is a skip too.
 - **The editor the owner gets back.** Every editor a realtest launches carries
-  `AGENT_REPL_FORBID_VENDOR_CALLS`, so the one left standing at the end is never
+  `ZETTEL_FORBID_VENDOR_CALLS`, so the one left standing at the end is never
   the one the owner should keep: until 2026-09-13 it was, and the owner's real
   workspaces spent the hours after a sweep talking to the FAKE vendor through
   the daemon that editor spawned. From the same EXIT trap, after the focus
   handback, the run reads the standing editor's environment from the kernel; a
   GUARDED one is quit (the same consented takeover path), a guarded DAEMON is
-  stopped under `AGENT_REPL_REALTEST_STOP_DAEMON=1` — or LEFT and said loudly
+  stopped under `ZETTEL_REALTEST_STOP_DAEMON=1` — or LEFT and said loudly
   without it — and a normal editor is cold-started with `open -gj -a Emacs` and
   the guard removed from its environment. A guard-free editor is left exactly
   alone. The run names the editor the owner gets back before it starts and
@@ -259,8 +259,8 @@ Daemon lifecycle
     and selection survive.
 18. Schedule a drain; shut down now. The banner, the held prompts, the
     handover to a new daemon.
-19. Deploy from master while Emacs runs (`daemon/bin/agent-repld deploy`, or
-    `M-x agent-repl-deploy`). What the user sees during the bounce.
+19. Deploy from master while Emacs runs (`daemon/bin/zettel deploy`, or
+    `M-x zettel-workspace-deploy`). What the user sees during the bounce.
 
 Failure
 20. Kill the shim under a workspace; the link severs and recovers on the next
@@ -320,7 +320,7 @@ confirmed.
 It is the first realtest that needs a prompt to be ANSWERED. The daemon refuses
 a fork whose parent has no conversation, so realtest 7 gives its parent one
 before it forks, and a submitted prompt reaches the shim's `createRealQuery`,
-which is where `AGENT_REPL_FORBID_VENDOR_CALLS=1` makes the shim's own guard
+which is where `ZETTEL_FORBID_VENDOR_CALLS=1` makes the shim's own guard
 throw.
 
 NOTHING EXTRA IS STATED ON THE LAUNCH. A daemon that is itself under the guard
@@ -331,7 +331,7 @@ The guard used to REFUSE that spawn instead, which is what made realtests 4, 5
 and 7 impossible to run: creating or forking a workspace brings a session up,
 and the refusal cascaded to "the shim did not come up".
 
-`AGENT_REPL_FAKE_SHIMS=1` remains a separate daemon test hook — it turns fake
+`ZETTEL_FAKE_SHIMS=1` remains a separate daemon test hook — it turns fake
 shims on WITHOUT the guard, so a suite can exercise a real vendor call site
 against a live session — and it is not needed here.
 
@@ -346,9 +346,9 @@ before a run.
 
 - **The whole act is real keys.** `SPC o v` selects the workspace's composer,
   the prompt goes in one key event per character, and `RET` — the composer's
-  own send key (`lisp/input.el`, `agent-repl-input-mode-map`, `:ni "RET"`) — is
+  own send key (`lisp/input.el`, `zettel-workspace-input-mode-map`, `:ni "RET"`) — is
   the act. Nothing about the send is supplied through the probe transport:
-  `agent-repl-send` reads the COMPOSER rather than taking an argument, so a
+  `zettel-workspace-send` reads the COMPOSER rather than taking an argument, so a
   prompt inserted through a probe would be testing the send with the composer
   removed from it. The composer is read back before the send, so a dropped
   character is a stated harness finding and the turn is still judged against
@@ -383,10 +383,10 @@ establishes both (see "Running a sweep"):
   start one, so with no daemon running it SKIPS realtest 2 and says so. The
   test quits the standing editor itself — the quit is the restart it measures,
   so the runner leaves the editor alone for it — which needs
-  `AGENT_REPL_REALTEST_TAKEOVER=1` exactly as the script's second refusal does.
+  `ZETTEL_REALTEST_TAKEOVER=1` exactly as the script's second refusal does.
 - **3 — start with the daemon down** needs NO daemon running. The test still
   refuses and names the pid rather than stopping the owner's daemon. What
-  changed is who may: with `AGENT_REPL_REALTEST_STOP_DAEMON=1` the runner quits
+  changed is who may: with `ZETTEL_REALTEST_STOP_DAEMON=1` the runner quits
   the editor, stops the daemon through its own door and waits for it to go
   before realtest 3 starts, so it can be the third test of a sweep after all. Without that
   consent it is skipped, and the manual route is unchanged — stop the daemon

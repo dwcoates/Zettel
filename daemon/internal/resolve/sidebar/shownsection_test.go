@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/protohelpers/rosterwalk"
+	"zettel/protohelpers/rosterwalk"
 
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/wsm"
 )
 
 // The one section heading (shownsection.go): the menu, and the number keys

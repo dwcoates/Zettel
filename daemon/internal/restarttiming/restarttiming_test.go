@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/restarttiming/restarttimingtest"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/restarttiming/restarttimingtest"
 )
 
 func TestConstructorsLabelEachRestart(t *testing.T) {

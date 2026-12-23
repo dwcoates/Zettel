@@ -3,7 +3,7 @@ package sessionwatcher
 import (
 	"errors"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // NO WATCH REPLAYS HISTORY (owner ruling, feed paging on demand, 2026-10-02;

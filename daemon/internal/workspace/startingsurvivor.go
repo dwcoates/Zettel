@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/startingshim"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/startingshim"
 )
 
 // spawnRecorded spawns SPEC's shim with its spawn DURABLE from the fork until

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/account"
+	"zettel/daemon/internal/account"
 )
 
 // sourceSession is the vendor session id every transcript-source case files.

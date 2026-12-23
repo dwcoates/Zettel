@@ -7,30 +7,30 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/lifecycleconfig"
+	"zettel/daemon/internal/lifecycleconfig"
 )
 
 // EVERY FIXTURE REPOSITORY STATES ITS DEPLOY. A repository with no
-// `.agent-repl/lifecycle.yaml` refuses every deploy (no_deploy_config), so a
+// `.zettel/lifecycle.yaml` refuses every deploy (no_deploy_config), so a
 // fixture repository carries one exactly as a real repository's author would
-// write one: HooksOnlyDeploy by default, AgentReplDeploy once a test makes the
-// repository agent-repl's own (DeploysAsAgentRepl).
+// write one: HooksOnlyDeploy by default, ZettelDeploy once a test makes the
+// repository Zettel's own (DeploysAsZettel).
 
 // HooksOnlyDeploy is a deploy that runs its request's hooks and nothing else:
 // no local merge and no deploy hook.
 const HooksOnlyDeploy = "pre_deploy: {}\n"
 
 // DeployLandingScript is the path, relative to a repository's main checkout
-// root, of the deploy hook AgentReplDeploy names.
+// root, of the deploy hook ZettelDeploy names.
 const DeployLandingScript = "bin/deploy-landing.sh"
 
-// AgentReplDeploy is agent-repl's own deploy, as its repository commits it:
+// ZettelDeploy is Zettel's own deploy, as its repository commits it:
 // the local merge, tested and version-tagged, then a deploy hook that asks
 // the daemon to roll out what landed on main.
-const AgentReplDeploy = `pre_deploy:
+const ZettelDeploy = `pre_deploy:
   local_merge:
     tests:
-      agent_repl_suites:
+      zettel_suites:
         script_path: bin/test-all.sh
     version_tag: {}
 deploy:
@@ -57,14 +57,14 @@ func (r *Repo) RemoveDeployConfig() {
 	}
 }
 
-// DeploysAsAgentRepl makes the repository deploy as agent-repl's own does
-// (AgentReplDeploy), with agent-repl's REAL deploy hook, bin/deploy-landing.sh,
+// DeploysAsZettel makes the repository deploy as Zettel's own does
+// (ZettelDeploy), with Zettel's REAL deploy hook, bin/deploy-landing.sh,
 // copied in verbatim: the front door it execs is linked to the daemon binary
-// under test, and the hook inherits the daemon's AGENT_REPL_STATE_DIR and the
+// under test, and the hook inherits the daemon's ZETTEL_STATE_DIR and the
 // deploy's environment, so it calls back the daemon exactly as in production.
-func (r *Repo) DeploysAsAgentRepl() {
+func (r *Repo) DeploysAsZettel() {
 	r.t.Helper()
-	r.WriteDeployConfig(AgentReplDeploy)
+	r.WriteDeployConfig(ZettelDeploy)
 	source := filepath.Join(RepoRoot(r.t), DeployLandingScript)
 	script, err := os.ReadFile(source)
 	if err != nil {
@@ -77,7 +77,7 @@ func (r *Repo) DeploysAsAgentRepl() {
 }
 
 // linkFrontDoor links DOOR to BINARY. A test restating its repository's deploy
-// (a fresh daemon on the same repository) calls DeploysAsAgentRepl again, so
+// (a fresh daemon on the same repository) calls DeploysAsZettel again, so
 // a door already linked to BINARY is left as it is; a door that is anything
 // else is no door this harness made, and is refused.
 func linkFrontDoor(door, binary string) error {

@@ -4,7 +4,7 @@ import "../bin/require-background.mjs";
 import { defineConfig } from "vitest/config";
 import { protobufRuntimeAliases } from "./protobuf-runtime-aliases";
 import { viteCacheDir, vitestModuleCacheDir } from "./vite-cache";
-import { agentReplViteServer } from "../bin/vite-server.mjs";
+import { zettelViteServer } from "../bin/vite-server.mjs";
 
 /**
  * The REAL-WEBKIT suite's config (`npm run test:webkit`), separate from the
@@ -19,7 +19,7 @@ import { agentReplViteServer } from "../bin/vite-server.mjs";
  */
 export default defineConfig({
   cacheDir: viteCacheDir,
-  server: agentReplViteServer,
+  server: zettelViteServer,
   resolve: { alias: protobufRuntimeAliases },
   test: {
     fsModuleCachePath: vitestModuleCacheDir,

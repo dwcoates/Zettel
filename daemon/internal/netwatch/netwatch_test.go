@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // fakeSource answers the changes and errors a test feeds it, one per Next.

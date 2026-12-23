@@ -7,12 +7,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/slacklink"
-	"agent-repld/internal/slackwatch"
-	"agent-repld/internal/watcherstore"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/slacklink"
+	"zettel/daemon/internal/slackwatch"
+	"zettel/daemon/internal/watcherstore"
 )
 
 // slackWorkspace reads the workspace a Slack verb acts for from the daemon's

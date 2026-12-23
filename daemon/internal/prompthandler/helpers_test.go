@@ -10,16 +10,16 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/wsm"
 )
 
 // This file holds the prompt handler's fakes. Nothing here reaches a database,
@@ -422,7 +422,7 @@ type harness struct {
 	// asked records every panel command the source was asked for.
 	askedMu  sync.Mutex
 	asked    []conversationv1.SessionCommand
-	panel    *agentreplv1.SubmitPromptCommandPanel
+	panel    *zettelv1.SubmitPromptCommandPanel
 	panelErr error
 
 	// minted is the turn the handler mints, so a subject can assert on it.
@@ -561,8 +561,8 @@ func newHarness(t *testing.T) *harness {
 		judge:      &fakeImperative{},
 		minted:     "minted-turn",
 		log:        dlog.NewTestSurfaces(),
-		panel: &agentreplv1.SubmitPromptCommandPanel{
-			Panel: &agentreplv1.SubmitPromptCommandPanel_Status{Status: &frontendv1.StatusPanelView{}},
+		panel: &zettelv1.SubmitPromptCommandPanel{
+			Panel: &zettelv1.SubmitPromptCommandPanel_Status{Status: &frontendv1.StatusPanelView{}},
 		},
 	}
 	built, err := newHandler(Deps{
@@ -576,7 +576,7 @@ func newHarness(t *testing.T) *harness {
 		Production: h.production,
 		Imperative: h.judge,
 		PromptsDir: contextSummaryBriefDir(t),
-		Panels: func(_ context.Context, _ ids.WorkspaceID, command conversationv1.SessionCommand) (*agentreplv1.SubmitPromptCommandPanel, error) {
+		Panels: func(_ context.Context, _ ids.WorkspaceID, command conversationv1.SessionCommand) (*zettelv1.SubmitPromptCommandPanel, error) {
 			h.askedMu.Lock()
 			h.asked = append(h.asked, command)
 			h.askedMu.Unlock()

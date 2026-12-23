@@ -77,8 +77,8 @@ func TestDiscardWorkspaceRemovesItsTargetsAndTheLinksThatNamedThem(t *testing.T)
 func TestDiscardWorkspaceLeavesOtherWorkspacesAndEmacsFilesAlone(t *testing.T) {
 	// Arrange: another workspace's target, and this workspace's Emacs file.
 	f := newDiscardFixture(t)
-	other := filepath.Join(f.logsDir, "agent-repl-ffffffffffffffff-daemon-1.log")
-	emacs := filepath.Join(f.logsDir, "agent-repl-"+f.id+"-emacs-AbCdEf.log")
+	other := filepath.Join(f.logsDir, "zettel-ffffffffffffffff-daemon-1.log")
+	emacs := filepath.Join(f.logsDir, "zettel-"+f.id+"-emacs-AbCdEf.log")
 	for _, path := range []string{other, emacs} {
 		if err := os.WriteFile(path, []byte("x\n"), 0o644); err != nil {
 			t.Fatalf("write %s: %v", path, err)

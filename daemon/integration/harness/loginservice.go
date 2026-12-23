@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/internal/loginrpc"
+	"zettel/daemon/integration/grantedclock"
+	"zettel/daemon/internal/loginrpc"
 )
 
 // EVERY DAEMON'S LOGIN VERBS PASS THROUGH TO A REAL LOGIN SERVICE OF ITS TEST,
 // over the fake vendor binary, never the owner's
-// (~/.cache/agent-repl/sock/login.sock): a test daemon pointed at the owner's
+// (~/.cache/zettel/sock/login.sock): a test daemon pointed at the owner's
 // service would open the owner's real login.
 //
 // The service is keyed to the STATE ROOT, as the persistent-wifi service is:
@@ -29,7 +29,7 @@ import (
 // there is no readiness to wait for.
 
 // loginServiceStopBound bounds the service's exit on SIGTERM: its orderly
-// drain (cmd/agent-repl-login's shutdownGrace, 100ms) and the process's own
+// drain (cmd/zettel-login's shutdownGrace, 100ms) and the process's own
 // exit, at the persistent-wifi service's own 10s bound for the same stop.
 const loginServiceStopBound = 2 * 5 * time.Second
 
@@ -78,13 +78,13 @@ func ensureLoginService(t testing.TB, d *Daemon, vendorBin string, noFake bool) 
 	cmd := exec.Command(LoginServiceBinary(t), args...)
 	cmd.ExtraFiles = []*os.File{file}
 	// Its build report goes to the daemons' lock directory, never the
-	// owner's ~/.cache/agent-repl/run.
+	// owner's ~/.cache/zettel/run.
 	cmd.Env = append(cleanGitEnv(os.Environ()),
-		"AGENT_REPL_LOCK_DIR="+d.LockDir,
-		"AGENT_REPL_STATE_DIR="+d.StateDir,
-		"AGENT_REPL_FORBID_VENDOR_CALLS=1",
+		"ZETTEL_LOCK_DIR="+d.LockDir,
+		"ZETTEL_STATE_DIR="+d.StateDir,
+		"ZETTEL_FORBID_VENDOR_CALLS=1",
 		loginrpc.EnvSocket+"="+socket,
-		"AGENT_REPL_LOG_LEVEL=debug",
+		"ZETTEL_LOG_LEVEL=debug",
 	)
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	if err := cmd.Start(); err != nil {

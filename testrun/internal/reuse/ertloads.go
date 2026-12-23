@@ -18,8 +18,8 @@ import (
 // (testrun/ert/driver.el).
 const ertHelpers = "test-helpers.el"
 
-// loadModulePattern finds config.el's `(agent-repl--load-module "NAME")`.
-var loadModulePattern = regexp.MustCompile(`\(agent-repl--load-module\s+"([^"]+)"\)`)
+// loadModulePattern finds config.el's `(zettel-workspace--load-module "NAME")`.
+var loadModulePattern = regexp.MustCompile(`\(zettel-workspace--load-module\s+"([^"]+)"\)`)
 
 // elFileLiteral finds a quoted lisp file name.
 var elFileLiteral = regexp.MustCompile(`"([A-Za-z0-9_.-]+\.el)"`)

@@ -119,7 +119,7 @@ const file_persistentwifi_v1_endpoint_watch_standing_proto_rawDesc = "" +
 	"/persistentwifi/v1/endpoint_watch_standing.proto\x12\x11persistentwifi.v1\x1a persistentwifi/v1/standing.proto\"\x16\n" +
 	"\x14WatchStandingRequest\"[\n" +
 	"\x15WatchStandingResponse\x12B\n" +
-	"\bstanding\x18\x01 \x01(\v2&.persistentwifi.v1.PersistentWifiStateR\bstandingB4Z2agentrepl/proto/persistentwifi/v1;persistentwifiv1b\x06proto3"
+	"\bstanding\x18\x01 \x01(\v2&.persistentwifi.v1.PersistentWifiStateR\bstandingB1Z/zettel/proto/persistentwifi/v1;persistentwifiv1b\x06proto3"
 
 var (
 	file_persistentwifi_v1_endpoint_watch_standing_proto_rawDescOnce sync.Once

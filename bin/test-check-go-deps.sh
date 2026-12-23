@@ -8,13 +8,13 @@
 # to one version of every shared third-party dependency.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 CHECK="$THIS_DIR/check-go-deps.sh"
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/agent-repl-check-go-deps-test.XXXXXX")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-check-go-deps-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 # shellcheck source=lib-harness-report.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
@@ -142,27 +142,27 @@ test_local_replace_is_exempt() {
 module example/a
 
 require (
-	agentrepl/proto v0.0.0
-	agentrepl/logging v0.0.0-00010101000000-000000000000
+	zettel/proto v0.0.0
+	zettel/logging v0.0.0-00010101000000-000000000000
 )
 
-replace agentrepl/proto => ../proto
+replace zettel/proto => ../proto
 
 replace (
-	agentrepl/logging => ./logging
+	zettel/logging => ./logging
 )
 EOF
     gomod $c b <<'EOF'
 module example/b
 
 require (
-	agentrepl/proto v0.0.0-00010101000000-000000000000
-	agentrepl/logging v0.0.0
+	zettel/proto v0.0.0-00010101000000-000000000000
+	zettel/logging v0.0.0
 )
 
-replace agentrepl/proto => ../proto
+replace zettel/proto => ../proto
 
-replace agentrepl/logging v0.0.0 => ../logging
+replace zettel/logging v0.0.0 => ../logging
 EOF
     act $c
     [ "$RUN_RC" -eq 0 ] && ok=1
@@ -228,9 +228,9 @@ test_real_module_tree_passes() {
     rc=$?
     set -e
     if [ "$rc" -eq 0 ]; then
-        pass "the real agent-repl module tree pins every shared dependency at one version"
+        pass "the real Zettel module tree pins every shared dependency at one version"
     else
-        fail "the real agent-repl module tree pins every shared dependency at one version"
+        fail "the real Zettel module tree pins every shared dependency at one version"
         printf '%s\n' "$out" >&2
     fi
 }

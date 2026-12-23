@@ -7,12 +7,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/memorypopup"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/memorypopup"
 )
 
 // MemoryPopups is what the rail's memory popups read (memorypopup.Popups).
@@ -26,8 +26,8 @@ const opMemory = "daemon.server.memory"
 // GetMemoryOverview answers the version hover's popup.
 func (s *server) GetMemoryOverview(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.GetMemoryOverviewRequest],
-) (*connect.Response[agentreplv1.GetMemoryOverviewResponse], error) {
+	req *connect.Request[zettelv1.GetMemoryOverviewRequest],
+) (*connect.Response[zettelv1.GetMemoryOverviewResponse], error) {
 	records, err := s.deps.DB.ListWorkspaces(ctx)
 	if err != nil {
 		s.log.Error(opMemory, "could not read the registry for the memory overview", dlog.Context{"cause": err.Error()})
@@ -39,25 +39,25 @@ func (s *server) GetMemoryOverview(
 			open = append(open, record.ID)
 		}
 	}
-	resp := &agentreplv1.GetMemoryOverviewResponse{}
+	resp := &zettelv1.GetMemoryOverviewResponse{}
 	overview, err := s.deps.Memory.Overview(open)
 	switch {
 	case errors.Is(err, memorypopup.ErrMeasurementFailed):
-		resp.Result = &agentreplv1.GetMemoryOverviewResponse_Error{Error: &agentreplv1.GetMemoryOverviewError{
-			Cause: &agentreplv1.GetMemoryOverviewError_MeasurementFailed{MeasurementFailed: &agentreplv1.GetMemoryOverviewMeasurementFailed{
-				Reason: "the latest sample could not list agent-repl's processes",
+		resp.Result = &zettelv1.GetMemoryOverviewResponse_Error{Error: &zettelv1.GetMemoryOverviewError{
+			Cause: &zettelv1.GetMemoryOverviewError_MeasurementFailed{MeasurementFailed: &zettelv1.GetMemoryOverviewMeasurementFailed{
+				Reason: "the latest sample could not list Zettel's processes",
 			}},
 		}}
 	case err != nil:
 		s.log.Error(opMemory, "the memory overview failed", dlog.Context{"cause": err.Error()})
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("GetMemoryOverview: %w", err))
 	case overview == nil:
-		resp.Result = &agentreplv1.GetMemoryOverviewResponse_Success{Success: &agentreplv1.GetMemoryOverviewSuccess{
-			Outcome: &agentreplv1.GetMemoryOverviewSuccess_NotYetMeasured{NotYetMeasured: &agentreplv1.GetMemoryOverviewNotYetMeasured{}},
+		resp.Result = &zettelv1.GetMemoryOverviewResponse_Success{Success: &zettelv1.GetMemoryOverviewSuccess{
+			Outcome: &zettelv1.GetMemoryOverviewSuccess_NotYetMeasured{NotYetMeasured: &zettelv1.GetMemoryOverviewNotYetMeasured{}},
 		}}
 	default:
-		resp.Result = &agentreplv1.GetMemoryOverviewResponse_Success{Success: &agentreplv1.GetMemoryOverviewSuccess{
-			Outcome: &agentreplv1.GetMemoryOverviewSuccess_Measured{Measured: overview},
+		resp.Result = &zettelv1.GetMemoryOverviewResponse_Success{Success: &zettelv1.GetMemoryOverviewSuccess{
+			Outcome: &zettelv1.GetMemoryOverviewSuccess_Measured{Measured: overview},
 		}}
 	}
 	return connect.NewResponse(resp), nil
@@ -66,18 +66,18 @@ func (s *server) GetMemoryOverview(
 // GetWorkspaceMemory answers a workspace row's memory lines.
 func (s *server) GetWorkspaceMemory(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.GetWorkspaceMemoryRequest],
-) (*connect.Response[agentreplv1.GetWorkspaceMemoryResponse], error) {
+	req *connect.Request[zettelv1.GetWorkspaceMemoryRequest],
+) (*connect.Response[zettelv1.GetWorkspaceMemoryResponse], error) {
 	const rpc = "GetWorkspaceMemory"
 	if err := validateWorkspaceRef("workspace", req.Msg.GetWorkspace()); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.GetWorkspaceMemoryResponse{}
+	resp := &zettelv1.GetWorkspaceMemoryResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
 	}
-	resp.Result = &agentreplv1.GetWorkspaceMemoryResponse_Success{Success: &agentreplv1.GetWorkspaceMemorySuccess{
+	resp.Result = &zettelv1.GetWorkspaceMemoryResponse_Success{Success: &zettelv1.GetWorkspaceMemorySuccess{
 		Memory: s.deps.Memory.Workspace(subject.Record.ID),
 	}}
 	return connect.NewResponse(resp), nil

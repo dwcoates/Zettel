@@ -6,7 +6,7 @@ package learn.v1;
 
 import "learn/v1/learn.proto";
 
-option go_package = "agentrepl/proto/learn/v1;learnv1";
+option go_package = "zettel/proto/learn/v1;learnv1";
 
 // Adds one sighting to each named node. All or nothing: an unknown node
 // refuses the whole request.

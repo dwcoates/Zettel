@@ -10,15 +10,15 @@ import (
 	"strings"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	"agent-repld/internal/atomicfile"
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/sessionwatcher"
+	"zettel/daemon/internal/atomicfile"
+	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/sessionwatcher"
 )
 
 // opCarry is the operation the handover carry records under.

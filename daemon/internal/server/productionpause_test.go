@@ -7,18 +7,18 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/merge"
+	"zettel/daemon/internal/merge"
 )
 
 // productionPauseRequest asks UpdateProductionPause to pause, or (resume) to
 // resume, theHeldRepository.
-func productionPauseRequest(resume bool) *connect.Request[agentreplv1.UpdateProductionPauseRequest] {
-	req := &agentreplv1.UpdateProductionPauseRequest{Repository: theHeldRepository,
-		Action: &agentreplv1.UpdateProductionPauseRequest_Pause{Pause: &agentreplv1.UpdateProductionPausePause{}}}
+func productionPauseRequest(resume bool) *connect.Request[zettelv1.UpdateProductionPauseRequest] {
+	req := &zettelv1.UpdateProductionPauseRequest{Repository: theHeldRepository,
+		Action: &zettelv1.UpdateProductionPauseRequest_Pause{Pause: &zettelv1.UpdateProductionPausePause{}}}
 	if resume {
-		req.Action = &agentreplv1.UpdateProductionPauseRequest_Resume{Resume: &agentreplv1.UpdateProductionPauseResume{}}
+		req.Action = &zettelv1.UpdateProductionPauseRequest_Resume{Resume: &zettelv1.UpdateProductionPauseResume{}}
 	}
 	return connect.NewRequest(req)
 }
@@ -30,14 +30,14 @@ func TestAProductionPauseAnswersWhatItStoppedAndRestatesTheChip(t *testing.T) {
 	cases := []struct {
 		name   string
 		paused merge.ProductionPaused
-		check  func(*agentreplv1.UpdateProductionPauseSuccessPaused) bool
+		check  func(*zettelv1.UpdateProductionPauseSuccessPaused) bool
 	}{
 		{name: "a pause that interrupted the lead names it", paused: merge.ProductionPaused{Interrupted: "ws-lead", Dropped: 2},
-			check: func(p *agentreplv1.UpdateProductionPauseSuccessPaused) bool {
+			check: func(p *zettelv1.UpdateProductionPauseSuccessPaused) bool {
 				return p.GetInterrupted().GetId() == "ws-lead" && p.GetDroppedSpans() == 2
 			}},
 		{name: "a pause that interrupted nothing leaves it unset", paused: merge.ProductionPaused{},
-			check: func(p *agentreplv1.UpdateProductionPauseSuccessPaused) bool {
+			check: func(p *zettelv1.UpdateProductionPauseSuccessPaused) bool {
 				return p.Interrupted == nil && p.GetDroppedSpans() == 0
 			}},
 	}
@@ -82,16 +82,16 @@ func TestTheProductionPauseRefusalsAreAnswersAndRestateNothing(t *testing.T) {
 		name   string
 		resume bool
 		arm    string
-		got    func(*agentreplv1.UpdateProductionPauseError) bool
+		got    func(*zettelv1.UpdateProductionPauseError) bool
 	}{
 		{name: "a pause of paused checks", arm: merge.ArmAlreadyPaused,
-			got: func(e *agentreplv1.UpdateProductionPauseError) bool { return e.GetAlreadyPaused() != nil }},
+			got: func(e *zettelv1.UpdateProductionPauseError) bool { return e.GetAlreadyPaused() != nil }},
 		{name: "a resume of running checks", resume: true, arm: merge.ArmNotPaused,
-			got: func(e *agentreplv1.UpdateProductionPauseError) bool { return e.GetNotPaused() != nil }},
+			got: func(e *zettelv1.UpdateProductionPauseError) bool { return e.GetNotPaused() != nil }},
 		{name: "an unknown repository", arm: merge.ArmUnknownRepository,
-			got: func(e *agentreplv1.UpdateProductionPauseError) bool { return e.GetUnknownRepository() != nil }},
+			got: func(e *zettelv1.UpdateProductionPauseError) bool { return e.GetUnknownRepository() != nil }},
 		{name: "a repository that checks no production", resume: true, arm: merge.ArmProductionChecksOff,
-			got: func(e *agentreplv1.UpdateProductionPauseError) bool { return e.GetChecksOff() != nil }},
+			got: func(e *zettelv1.UpdateProductionPauseError) bool { return e.GetChecksOff() != nil }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -127,10 +127,10 @@ func TestAProductionPauseThatFailsIsATransportErrorAndStillRestatesTheChip(t *te
 func TestUpdateProductionPauseRefusesAnIncompleteRequest(t *testing.T) {
 	cases := []struct {
 		name string
-		req  *agentreplv1.UpdateProductionPauseRequest
+		req  *zettelv1.UpdateProductionPauseRequest
 	}{
-		{name: "no repository", req: &agentreplv1.UpdateProductionPauseRequest{Action: &agentreplv1.UpdateProductionPauseRequest_Pause{Pause: &agentreplv1.UpdateProductionPausePause{}}}},
-		{name: "no action", req: &agentreplv1.UpdateProductionPauseRequest{Repository: theHeldRepository}},
+		{name: "no repository", req: &zettelv1.UpdateProductionPauseRequest{Action: &zettelv1.UpdateProductionPauseRequest_Pause{Pause: &zettelv1.UpdateProductionPausePause{}}}},
+		{name: "no action", req: &zettelv1.UpdateProductionPauseRequest{Repository: theHeldRepository}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

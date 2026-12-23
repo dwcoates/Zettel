@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/clock/clocktest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/wsrecord"
+	"zettel/daemon/internal/clock/clocktest"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/wsrecord"
 )
 
 var now = time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)
@@ -299,7 +299,7 @@ func TestADaemonWithNoRecordsYetSweepsNothingAndSaysSo(t *testing.T) {
 	// (a fresh install, a daemon whose state is in memory).
 	w := newWorld(t)
 	dir := w.shim("deadbeef", now)
-	logged := filepath.Join(w.logsDir(), "agent-repl-00000000000000aa-daemon-1.log")
+	logged := filepath.Join(w.logsDir(), "zettel-00000000000000aa-daemon-1.log")
 	w.write(logged, "x", now.Add(-40*day))
 	w.reg.err = fmt.Errorf("%w: /state/wsm.db", wsrecord.ErrNoDatabase)
 

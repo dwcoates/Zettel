@@ -46,12 +46,12 @@ describe("createDrawnStatusLog", () => {
     const statuses = createDrawnStatusLog("footer", OPERATION);
     statuses.note("w1", { arm: "working", substatus: "thinking", source: "daemon" });
     // Act
-    statuses.note("w1", { arm: "agentReplFault", substatus: "severed", source: "daemon" });
+    statuses.note("w1", { arm: "zettelFault", substatus: "severed", source: "daemon" });
     // Assert
     const records = await drawn(capture);
     expect(records[1].context).toEqual(
       expect.objectContaining({
-        arm: "agentReplFault",
+        arm: "zettelFault",
         substatus: "severed",
         previous_arm: "working",
         previous_substatus: "thinking",

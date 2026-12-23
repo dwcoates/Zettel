@@ -4,7 +4,7 @@
  *
  * `viewed_downtime` (proto/vocab/latencies.json) starts in Emacs, at the
  * instant it finds the shown workspace's host stream detached or handed on by
- * a daemon change (lisp/webhost.el `agent-repl-webhost-note-downtime`). Emacs
+ * a daemon change (lisp/webhost.el `zettel-webhost-note-downtime`). Emacs
  * hands the instant to the host with the call that loads the page, and the
  * host hands it here with the presence its hello replays (host/protocol.ts
  * `downtimeStartedAtMs`). It ends here, at the page's conversation drawn: a
@@ -19,7 +19,7 @@
  * stream's part is the start to the page's reload (when the reload began
  * after the start), the page's part is the reload to the draw.
  */
-import { ReportedLatencyKind } from "../../proto/gen/ts/agentrepl/v1/endpoint_report_latencies_pb";
+import { ReportedLatencyKind } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import { createLogger } from "./log.js";
 import type { Presence } from "./presence.js";
 import type { SwitchLatencyEnv } from "./switch-latency.js";

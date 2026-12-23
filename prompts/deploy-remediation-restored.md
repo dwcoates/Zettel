@@ -3,4 +3,4 @@ You dispatched to yourself the problems below, which the deploy of {{repo_dir}} 
 
 {{problems}}
 
-Fix them as your session's rules say, with tests, and commit; then finish: `agent-repld workspace finished here -version-part patch -changelog-line "<what the fix changes>"`. If you find a problem you cannot or should not fix, do not finish: say why in your reply and end the turn, which puts the check before the user.
+Fix them as your session's rules say, with tests, and commit; then finish: `zettel workspace finished here -version-part patch -changelog-line "<what the fix changes>"`. If you find a problem you cannot or should not fix, do not finish: say why in your reply and end the turn, which puts the check before the user.

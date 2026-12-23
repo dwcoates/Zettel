@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/cores"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/testtimes"
+	"zettel/testrun/internal/cores"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/testtimes"
 )
 
 // reads scripts a sampler's reads: each read answers the next growth, or the
@@ -162,7 +162,7 @@ func TestSamplerFoldsEachIntervalsProgramsIntoTheirLabels(t *testing.T) {
 	t0 := time.Unix(1_800_000_000, 0)
 	r := &reads{now: t0, growth: []map[string]cores.MarkGrowth{
 		{},
-		{"7/a": {CPU: 3, Programs: map[string]float64{"agent-repld": 1, "git": 0.5, "_.test": 1, "integration.test": 0.5}}},
+		{"7/a": {CPU: 3, Programs: map[string]float64{"zettel": 1, "git": 0.5, "_.test": 1, "integration.test": 0.5}}},
 	}}
 	s := newSampler(r, &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}})
 

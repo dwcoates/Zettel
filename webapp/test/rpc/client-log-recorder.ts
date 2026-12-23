@@ -7,17 +7,17 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
 
-import { ClientLogResponseSchema, type ClientLogRequest } from "../../../proto/gen/ts/agentrepl/v1/endpoint_client_log_pb";
-import type { WatchPageRequest } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_page_pb";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
-import { createAgentReplClient, type AgentReplClient } from "../../src/rpc/client.js";
+import { ClientLogResponseSchema, type ClientLogRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
+import type { WatchPageRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
+import { createZettelClient, type ZettelClient } from "../../src/rpc/client.js";
 
 /** What the recorder answers each request with, or the error it throws. */
 export type ClientLogAnswer = MessageInitShape<typeof ClientLogResponseSchema> | Error;
 
 /** The client, and every ClientLog and WatchPage request it was handed, oldest first. */
 export interface ClientLogRecorder {
-  client: AgentReplClient;
+  client: ZettelClient;
   logged: ClientLogRequest[];
   pages: WatchPageRequest[];
   /** Settles with the first WatchPage request, the instant it is handed over. */
@@ -32,7 +32,7 @@ export function clientLogRecorder(
   let pageOpened: (request: WatchPageRequest) => void = () => undefined;
   const firstPage = new Promise<WatchPageRequest>((resolve) => (pageOpened = resolve));
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       clientLog(request) {
         logged.push(request);
         if (answer instanceof Error) throw answer;
@@ -45,5 +45,5 @@ export function clientLogRecorder(
       },
     });
   });
-  return { client: createAgentReplClient(transport), logged, pages, firstPage };
+  return { client: createZettelClient(transport), logged, pages, firstPage };
 }

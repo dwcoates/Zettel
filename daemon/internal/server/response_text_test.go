@@ -8,14 +8,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/revision"
-	"agent-repld/internal/workspace"
+	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/revision"
+	"zettel/daemon/internal/workspace"
 )
 
 // withRevisable seeds row-1 as a final response a highlight may name.
@@ -24,12 +24,12 @@ func withRevisable(h *harness) {
 }
 
 // highlight holds WORDS of ROW as the workspace's highlight.
-func highlight(t *testing.T, h *harness, row, words string) *agentreplv1.SelectResponseTextResponse {
+func highlight(t *testing.T, h *harness, row, words string) *zettelv1.SelectResponseTextResponse {
 	t.Helper()
-	resp, err := h.Client.SelectResponseText(context.Background(), connect.NewRequest(&agentreplv1.SelectResponseTextRequest{
+	resp, err := h.Client.SelectResponseText(context.Background(), connect.NewRequest(&zettelv1.SelectResponseTextRequest{
 		Workspace: ref(),
-		Selection: &agentreplv1.SelectResponseTextSelection{State: &agentreplv1.SelectResponseTextSelection_Highlighted{
-			Highlighted: &agentreplv1.SelectResponseTextHighlighted{Row: &frontendv1.FeedId{Value: row}, Words: words},
+		Selection: &zettelv1.SelectResponseTextSelection{State: &zettelv1.SelectResponseTextSelection_Highlighted{
+			Highlighted: &zettelv1.SelectResponseTextHighlighted{Row: &frontendv1.FeedId{Value: row}, Words: words},
 		}},
 	}))
 	if err != nil {
@@ -41,9 +41,9 @@ func highlight(t *testing.T, h *harness, row, words string) *agentreplv1.SelectR
 // clearHighlight clears the workspace's highlight.
 func clearHighlight(t *testing.T, h *harness) {
 	t.Helper()
-	if _, err := h.Client.SelectResponseText(context.Background(), connect.NewRequest(&agentreplv1.SelectResponseTextRequest{
+	if _, err := h.Client.SelectResponseText(context.Background(), connect.NewRequest(&zettelv1.SelectResponseTextRequest{
 		Workspace: ref(),
-		Selection: &agentreplv1.SelectResponseTextSelection{State: &agentreplv1.SelectResponseTextSelection_Cleared{Cleared: &agentreplv1.SelectResponseTextCleared{}}},
+		Selection: &zettelv1.SelectResponseTextSelection{State: &zettelv1.SelectResponseTextSelection_Cleared{Cleared: &zettelv1.SelectResponseTextCleared{}}},
 	})); err != nil {
 		t.Fatalf("SelectResponseText: %v", err)
 	}
@@ -147,7 +147,7 @@ func TestAnAgentsPromptLeavesTheHighlightStanding(t *testing.T) {
 	highlight(t, h, "row-1", "entropy")
 
 	// Act.
-	if _, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(&agentreplv1.SubmitPromptRequest{
+	if _, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
 		Workspace: ref(), Said: workspace.SaidText("from an agent"), IdempotencyKey: "k-2",
 		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, SentBy: sentBy})); err != nil {
 		t.Fatalf("SubmitPrompt: %v", err)
@@ -232,14 +232,14 @@ func TestARefusedHighlightHoldsNothing(t *testing.T) {
 func TestSelectResponseTextRefusesAMalformedSelection(t *testing.T) {
 	tests := []struct {
 		name      string
-		selection *agentreplv1.SelectResponseTextSelection
+		selection *zettelv1.SelectResponseTextSelection
 	}{
-		{name: "no state", selection: &agentreplv1.SelectResponseTextSelection{}},
-		{name: "no row", selection: &agentreplv1.SelectResponseTextSelection{State: &agentreplv1.SelectResponseTextSelection_Highlighted{
-			Highlighted: &agentreplv1.SelectResponseTextHighlighted{Words: "entropy"},
+		{name: "no state", selection: &zettelv1.SelectResponseTextSelection{}},
+		{name: "no row", selection: &zettelv1.SelectResponseTextSelection{State: &zettelv1.SelectResponseTextSelection_Highlighted{
+			Highlighted: &zettelv1.SelectResponseTextHighlighted{Words: "entropy"},
 		}}},
-		{name: "blank words", selection: &agentreplv1.SelectResponseTextSelection{State: &agentreplv1.SelectResponseTextSelection_Highlighted{
-			Highlighted: &agentreplv1.SelectResponseTextHighlighted{Row: &frontendv1.FeedId{Value: "row-1"}, Words: " \n "},
+		{name: "blank words", selection: &zettelv1.SelectResponseTextSelection{State: &zettelv1.SelectResponseTextSelection_Highlighted{
+			Highlighted: &zettelv1.SelectResponseTextHighlighted{Row: &frontendv1.FeedId{Value: "row-1"}, Words: " \n "},
 		}}},
 	}
 	for _, tt := range tests {
@@ -248,7 +248,7 @@ func TestSelectResponseTextRefusesAMalformedSelection(t *testing.T) {
 			h := newHarness(t)
 
 			// Act.
-			_, err := h.Client.SelectResponseText(context.Background(), connect.NewRequest(&agentreplv1.SelectResponseTextRequest{
+			_, err := h.Client.SelectResponseText(context.Background(), connect.NewRequest(&zettelv1.SelectResponseTextRequest{
 				Workspace: ref(), Selection: tt.selection,
 			}))
 
@@ -268,17 +268,17 @@ func TestSelectResponseTextRefusesAMalformedSelection(t *testing.T) {
 func TestSelectResponseTextAsksTheHostToFocusTheComposerOnlyForAHighlight(t *testing.T) {
 	tests := []struct {
 		name      string
-		selection *agentreplv1.SelectResponseTextSelection
+		selection *zettelv1.SelectResponseTextSelection
 		wantFocus bool
 	}{
-		{name: "a highlight", wantFocus: true, selection: &agentreplv1.SelectResponseTextSelection{State: &agentreplv1.SelectResponseTextSelection_Highlighted{
-			Highlighted: &agentreplv1.SelectResponseTextHighlighted{Row: &frontendv1.FeedId{Value: "row-1"}, Words: "entropy"},
+		{name: "a highlight", wantFocus: true, selection: &zettelv1.SelectResponseTextSelection{State: &zettelv1.SelectResponseTextSelection_Highlighted{
+			Highlighted: &zettelv1.SelectResponseTextHighlighted{Row: &frontendv1.FeedId{Value: "row-1"}, Words: "entropy"},
 		}}},
-		{name: "a refused highlight", selection: &agentreplv1.SelectResponseTextSelection{State: &agentreplv1.SelectResponseTextSelection_Highlighted{
-			Highlighted: &agentreplv1.SelectResponseTextHighlighted{Row: &frontendv1.FeedId{Value: "row-9"}, Words: "entropy"},
+		{name: "a refused highlight", selection: &zettelv1.SelectResponseTextSelection{State: &zettelv1.SelectResponseTextSelection_Highlighted{
+			Highlighted: &zettelv1.SelectResponseTextHighlighted{Row: &frontendv1.FeedId{Value: "row-9"}, Words: "entropy"},
 		}}},
-		{name: "a clear", selection: &agentreplv1.SelectResponseTextSelection{State: &agentreplv1.SelectResponseTextSelection_Cleared{
-			Cleared: &agentreplv1.SelectResponseTextCleared{},
+		{name: "a clear", selection: &zettelv1.SelectResponseTextSelection{State: &zettelv1.SelectResponseTextSelection_Cleared{
+			Cleared: &zettelv1.SelectResponseTextCleared{},
 		}}},
 	}
 	for _, tc := range tests {
@@ -291,7 +291,7 @@ func TestSelectResponseTextAsksTheHostToFocusTheComposerOnlyForAHighlight(t *tes
 			stream := dialHostStream(t, h, ctx)
 
 			// Act.
-			if _, err := h.Client.SelectResponseText(context.Background(), connect.NewRequest(&agentreplv1.SelectResponseTextRequest{
+			if _, err := h.Client.SelectResponseText(context.Background(), connect.NewRequest(&zettelv1.SelectResponseTextRequest{
 				Workspace: ref(), Selection: tc.selection,
 			})); err != nil {
 				t.Fatalf("SelectResponseText: %v", err)
@@ -308,9 +308,9 @@ func TestSelectResponseTextAsksTheHostToFocusTheComposerOnlyForAHighlight(t *tes
 }
 
 // receiveHighlight reads the watch stream until a response-highlight frame arrives.
-func receiveHighlight(t *testing.T, stream *connect.ServerStreamForClient[agentreplv1.WatchFeedResponse]) *frontendv1.FeedResponseHighlight {
+func receiveHighlight(t *testing.T, stream *connect.ServerStreamForClient[zettelv1.WatchFeedResponse]) *frontendv1.FeedResponseHighlight {
 	t.Helper()
-	return receivePush(t, stream, "a response highlight", (*agentreplv1.WatchFeedResponse).GetResponseHighlight)
+	return receivePush(t, stream, "a response highlight", (*zettelv1.WatchFeedResponse).GetResponseHighlight)
 }
 
 // wordsOf answers WORDS' row and words, "" for none.

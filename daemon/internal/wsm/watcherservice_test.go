@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
-	"agent-repld/internal/stateroot"
-	"agent-repld/internal/watcherstore"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
+	"zettel/daemon/internal/stateroot"
+	"zettel/daemon/internal/watcherstore"
 )
 
 // prKey is the pull request every owner and follow case names, at ownedURL.

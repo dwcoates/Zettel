@@ -20,7 +20,7 @@ bind+listen has succeeded, so the harness's blocking read returns exactly when
 the socket is accepting and never races a duration-based startup guess.
 
 CALL_LOG accumulates one TAB-separated line per received request:
-    <path>\t<X-Agent-Repl-Request-Id>\t<body>
+    <path>\t<X-Zettel-Request-Id>\t<body>
 """
 
 import os
@@ -62,7 +62,7 @@ class Handler(BaseHTTPRequestHandler):
         with open(CALL_LOG, "a") as fh:
             fh.write(
                 "%s\t%s\t%s\n"
-                % (self.path, self.headers.get("X-Agent-Repl-Request-Id", ""), body)
+                % (self.path, self.headers.get("X-Zettel-Request-Id", ""), body)
             )
         if MODE == "slow":
             time.sleep(SLOW_SECONDS)

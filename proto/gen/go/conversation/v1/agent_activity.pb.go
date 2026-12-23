@@ -873,12 +873,12 @@ type AgentActivity_Read struct {
 }
 
 type AgentActivity_Write struct {
-	// The agent replacing a file's contents wholesale, or creating it.
+	// The Zettelacing a file's contents wholesale, or creating it.
 	Write *AgentWrite `protobuf:"bytes,7,opt,name=write,proto3,oneof"`
 }
 
 type AgentActivity_Edit struct {
-	// The agent replacing a matched string inside an existing file.
+	// The Zettelacing a matched string inside an existing file.
 	Edit *AgentEdit `protobuf:"bytes,8,opt,name=edit,proto3,oneof"`
 }
 
@@ -2556,9 +2556,9 @@ func (x *AgentReportFindingsFailure) GetError() *AgentToolFailure {
 	return nil
 }
 
-// The agent asked agent-repl to show the reader a chess board for a CEE CLI
-// session, through agent-repl's own `show_chess_board` tool. The call names
-// the session and nothing else: agent-repl reads no chess data, and what the
+// The agent asked Zettel to show the reader a chess board for a CEE CLI
+// session, through Zettel's own `show_chess_board` tool. The call names
+// the session and nothing else: Zettel reads no chess data, and what the
 // board draws is resolved from the session by the daemon when it draws the
 // board, so a board whose session has since gone away is drawn as unavailable
 // rather than from anything recorded here.
@@ -2835,7 +2835,7 @@ func (x *AgentChessBoardFailure) GetSession() *AgentChessBoardSession {
 
 // A CEE CLI session and the game loaded in it: the pair every CEE request
 // that reads a session's game carries (CEE's own `CeeSessionMetadata`).
-// Both values are CEE's, handed through verbatim; agent-repl never
+// Both values are CEE's, handed through verbatim; Zettel never
 // interprets either.
 type AgentChessBoardSession struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -4781,7 +4781,7 @@ func (x *AgentReadNotificationsFailure) GetError() *AgentToolFailure {
 }
 
 // One SendUserFile tool call. The vendor uploads each named file and hands it
-// to the user's Claude app with the agent's caption; agent-repl delivers
+// to the user's Claude app with the agent's caption; Zettel delivers
 // nothing itself and only records the call.
 type AgentSendUserFile struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -23195,7 +23195,7 @@ const file_conversation_v1_agent_activity_proto_rawDesc = "" +
 	"\x1fAGENT_DIAGNOSTIC_SEVERITY_ERROR\x10\x01\x12%\n" +
 	"!AGENT_DIAGNOSTIC_SEVERITY_WARNING\x10\x02\x12)\n" +
 	"%AGENT_DIAGNOSTIC_SEVERITY_INFORMATION\x10\x03\x12\"\n" +
-	"\x1eAGENT_DIAGNOSTIC_SEVERITY_HINT\x10\x04B0Z.agentrepl/proto/conversation/v1;conversationv1b\x06proto3"
+	"\x1eAGENT_DIAGNOSTIC_SEVERITY_HINT\x10\x04B-Z+zettel/proto/conversation/v1;conversationv1b\x06proto3"
 
 var (
 	file_conversation_v1_agent_activity_proto_rawDescOnce sync.Once

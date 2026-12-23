@@ -19,12 +19,12 @@
 package frontendv1
 
 import (
-	v1 "agentrepl/proto/workspace/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/workspace/v1"
 )
 
 const (
@@ -429,7 +429,7 @@ const file_frontend_v1_workspace_mention_proto_rawDesc = "" +
 	"\x1aWorkspaceMentionTargetOpen\" \n" +
 	"\x1eWorkspaceMentionTargetFinished\"*\n" +
 	"\x14WorkspaceMentionName\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04textB(Z&agentrepl/proto/frontend/v1;frontendv1b\x06proto3"
+	"\x04text\x18\x01 \x01(\tR\x04textB%Z#zettel/proto/frontend/v1;frontendv1b\x06proto3"
 
 var (
 	file_frontend_v1_workspace_mention_proto_rawDescOnce sync.Once

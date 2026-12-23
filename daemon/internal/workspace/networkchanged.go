@@ -6,12 +6,12 @@ import (
 	"sync"
 	"time"
 
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/hoststall"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shimclient"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/hoststall"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/shimclient"
 )
 
 // THE NETWORK CHANGING REACHES EVERY SHIM (owner ruling, 2026-10-27). The
@@ -29,7 +29,7 @@ const opNetworkChanged = "daemon.workspace.network_changed"
 // which is recorded, and the next change asks it again.
 //
 // IT IS NOT YET MEASURED. Nothing recorded how long a shim took to answer
-// until agentrepl_shim_network_changed_seconds (2026-12-14), and the one miss
+// until zettel_shim_network_changed_seconds (2026-12-14), and the one miss
 // on record (2026-12-07 02:25Z, nine shims) was the host stalling as it woke
 // from sleep, which HostStalls now tells apart. The bound is resized to two to
 // three times that histogram's healthy worst case, wakes included, once it
@@ -46,7 +46,7 @@ type HostStalls interface {
 }
 
 // How a shim's network-change call ended, as
-// agentrepl_shim_network_changed_seconds labels it.
+// zettel_shim_network_changed_seconds labels it.
 const (
 	networkAnswerProbing   = "probing"
 	networkAnswerIdle      = "idle"

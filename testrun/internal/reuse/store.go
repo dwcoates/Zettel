@@ -11,7 +11,7 @@ import (
 	"sort"
 	"time"
 
-	"agentrepl/testrun/internal/atomicfile"
+	"zettel/testrun/internal/atomicfile"
 )
 
 // Record says one unit passed on one set of inputs, or, as a unit's last
@@ -63,17 +63,17 @@ type Store struct {
 	Dir string
 }
 
-// DefaultStoreDir is where the host's records live: $AGENT_REPL_TEST_PASSES
-// when set, else ~/.cache/agent-repl/test-passes beside the run history.
+// DefaultStoreDir is where the host's records live: $ZETTEL_TEST_PASSES
+// when set, else ~/.cache/zettel/test-passes beside the run history.
 func DefaultStoreDir() (string, error) {
-	if p := os.Getenv("AGENT_REPL_TEST_PASSES"); p != "" {
+	if p := os.Getenv("ZETTEL_TEST_PASSES"); p != "" {
 		return p, nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("reuse: resolve the home directory: %w", err)
 	}
-	return filepath.Join(home, ".cache", "agent-repl", "test-passes"), nil
+	return filepath.Join(home, ".cache", "zettel", "test-passes"), nil
 }
 
 var hexKey = regexp.MustCompile(`^[0-9a-f]{64}$`)

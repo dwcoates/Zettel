@@ -1,11 +1,11 @@
 package feed
 
 import (
-	"agentrepl/logging/logsite"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
 )
 
 // A RESPONSE IS INTERIM ONCE A LATER ROW OF ITS TURN LANDS AFTER IT (owner

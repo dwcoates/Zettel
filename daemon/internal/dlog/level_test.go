@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/logging"
+	"zettel/logging"
 )
 
 func TestLogLevelFiltersPersistenceAndTerminalMirror(t *testing.T) {

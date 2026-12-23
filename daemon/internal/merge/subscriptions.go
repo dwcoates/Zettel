@@ -6,15 +6,15 @@ import (
 	"fmt"
 	"sync"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // This file is the merge queue's half of SUBSCRIPTIONS
-// (agentrepl.v1.UpdateMergeQueueSubscribe): recording a workspace's
+// (zettel.v1.UpdateMergeQueueSubscribe): recording a workspace's
 // subscription, and REPORTING every change of a queue, with the queue as it
 // stands after it, to the observer that tells the subscribers
 // (Deps.QueueEvents; internal/mergenotice).

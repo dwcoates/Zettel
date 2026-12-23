@@ -21,7 +21,7 @@
   `internal/identity` is their file-only reader: a rotated id answers from
   its link file, an id an `agent-id.json` names answers itself, and an id no
   record names keeps its own book (R9's resume rule). The state root arrives
-  as `--state-dir` (`$AGENT_REPL_STATE_DIR`, else `~/.claude-emacs` — the
+  as `--state-dir` (`$ZETTEL_STATE_DIR`, else `~/.claude-emacs` — the
   daemon's own precedence), and the workspace key is never derived: the
   reader holds only the vendor's lossy cwd slug, so it ENUMERATES
   `<state>/shim/*` and takes the key from the records themselves.
@@ -300,7 +300,7 @@ orchestration chain. Cross-cutting conventions are in
 - LOG CORRELATION: store and sidecar work WITH THE PROJECT LEAD to
   consolidate the structured-logging and log-correlation scheme (the old
   keys — claude_session_id, seq counters — are retired with the
-  addressing), unified under the /debug-emacs-agent-repl logging contract.
+  addressing), unified under the /debug-emacs-zettel logging contract.
 - WORKFLOW IS KICKED: workflow journal/transcript ingestion vocabulary
   stays in the contract but the workflow feature is NOT implemented in
   this wave.
@@ -344,25 +344,25 @@ orchestration chain. Cross-cutting conventions are in
   the store's cursor REWOUND to the in-progress turn's first record (one
   bounded backward scan per file per boot); the re-emitted records mint
   identical write_ids and absorb as success. The mock vendor's files live
-  under `$AGENT_REPL_FAKE_SPOOL_ROOT` and `$CLAUDE_CONFIG_DIR/projects/
+  under `$ZETTEL_FAKE_SPOOL_ROOT` and `$CLAUDE_CONFIG_DIR/projects/
   <cwd-slug>/`.
 
 - CROSS-SYSTEM PROCESS CONTRACTS (project lead, kickoff): one state root
-  `$AGENT_REPL_STATE_DIR` (default ~/.claude-emacs); the daemon binds ONE
+  `$ZETTEL_STATE_DIR` (default ~/.claude-emacs); the daemon binds ONE
   loopback TCP listener serving Connect (HTTP/1.1 + h2c, binary + JSON) and
   the webapp assets on one origin, writes `127.0.0.1:<port>` to
-  `$AGENT_REPL_STATE_DIR/daemon.addr` (atomic replace; removed on orderly
+  `$ZETTEL_STATE_DIR/daemon.addr` (atomic replace; removed on orderly
   exit; a joining successor writes it only after it owns every workspace);
   the webview URL is `http://<daemon.addr>/?workspace=<id>&dir=<dir>`
   (`&composer=1` only in dev mode); the shim is spawned as `node
   agent-shim/claude/shim/dist/main.js --listen <uds> --store-socket <uds>
-  --log-fd 3 [--fake]` with CLAUDE_CONFIG_DIR, AGENT_REPL_OWNED=1,
-  AGENT_REPL_STATE_DIR, SHIM_BUILD_SHA (tests add
-  AGENT_REPL_FORBID_VENDOR_CALLS=1), cwd = the workspace; session facts
+  --log-fd 3 [--fake]` with CLAUDE_CONFIG_DIR, ZETTEL_OWNED=1,
+  ZETTEL_STATE_DIR, SHIM_BUILD_SHA (tests add
+  ZETTEL_FORBID_VENDOR_CALLS=1), cwd = the workspace; session facts
   travel only in StartSession; readiness = the first healthy `diagnostics`
-  push on WatchSession; the store serves on ~/.cache/agent-repl/sock/
-  store.sock (tests: env AGENT_REPL_STORE_SOCKET, a flag beats it); kernel
-  locks live in ~/.cache/agent-repl/run/ — `workspace-<md5hex(clean abs
+  push on WatchSession; the store serves on ~/.cache/zettel/sock/
+  store.sock (tests: env ZETTEL_STORE_SOCKET, a flag beats it); kernel
+  locks live in ~/.cache/zettel/run/ — `workspace-<md5hex(clean abs
   dir)[:8]>.lock` (shim-held from startup; the daemon probes ONLY this one,
   flock LOCK_EX|LOCK_NB) and `session-<vendor session id>.lock` (taken
   inside StartSession; pre-minted on a fresh start); proto/vocab/

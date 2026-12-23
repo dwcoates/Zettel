@@ -17,21 +17,21 @@ func TestStateLogsOwnsEverySinkAndItsGenerations(t *testing.T) {
 		{"thaw-guard.run.log", true},
 		{"emacs.central.log", true},
 		{"emacs.central.log.5", true},
-		{"agent-repl-0123456789abcdef-daemon-12345.log", true},
-		{"agent-repl-0123456789abcdef-shim-x9.log.1", true},
-		{"agent-repl-99808d49-webapp-42.log", true},
-		{"agent-repl-0123456789abcdef-sidecar-7.log", true},
-		{"agent-repl-0123456789abcdef-emacs-abc.log", true},
+		{"zettel-0123456789abcdef-daemon-12345.log", true},
+		{"zettel-0123456789abcdef-shim-x9.log.1", true},
+		{"zettel-99808d49-webapp-42.log", true},
+		{"zettel-0123456789abcdef-sidecar-7.log", true},
+		{"zettel-0123456789abcdef-emacs-abc.log", true},
 		{"daemon.run.warn.log", true},
 		{"daemon.run.warn.log.2", true},
 		{"thaw-guard.run.warn.log", true},
 		{"emacs.central.warn.log", true},
-		{"agent-repl-0123456789abcdef-webapp-42.warn.log", true},
-		{"agent-repl-0123456789abcdef-shim-x9.warn.log.1", true},
+		{"zettel-0123456789abcdef-webapp-42.warn.log", true},
+		{"zettel-0123456789abcdef-shim-x9.warn.log.1", true},
 		{"daemon.run.log.warn", false},
 		{"daemon.stdio.warn.log", false},
 		{"daemon.stdio.log", false},
-		{"agent-repl-0123456789abcdef-notifier-1.log", false},
+		{"zettel-0123456789abcdef-notifier-1.log", false},
 		{"daemon.run.log.0", false},
 		{"daemon.run.log.bak", false},
 	}
@@ -94,10 +94,10 @@ func TestListSourcesAnswersEveryOwnedRegularFileSorted(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.Mkdir(filepath.Join(dir, "agent-repl-0a-daemon-1.log"), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, "zettel-0a-daemon-1.log"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Join(dir, "daemon.run.log"), filepath.Join(dir, "agent-repl-0a-shim-1.log")); err != nil {
+	if err := os.Symlink(filepath.Join(dir, "daemon.run.log"), filepath.Join(dir, "zettel-0a-shim-1.log")); err != nil {
 		t.Fatal(err)
 	}
 

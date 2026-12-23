@@ -4,7 +4,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   SelectInEditorResponseSchema,
   type SelectInEditorRequest,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_select_in_editor_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
 import { FeedChildSchema, type FeedChild } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { CHILD_CLASS, CHILD_LONG_SUMMARY_CLASS, CHILD_NAME_CLASS, CHILD_SHORT_SUMMARY_CLASS, drawFeedChild } from "../../src/feed/child.js";

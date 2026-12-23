@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/logging/buildreport"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	"zettel/logging/buildreport"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // failInstall makes the fresh daemon uninstallable: its live directory is
@@ -30,7 +30,7 @@ func failInstall(t *testing.T, h *harness) {
 // deployFault seeds a standing `deploy_failed` fault of one step.
 func deployFault(t *testing.T, h *harness, step string) ids.FaultID {
 	t.Helper()
-	failure := health.DeployFailure{Step: step, BuildStep: "webapp", Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_STORE, Detail: "earlier"}
+	failure := health.DeployFailure{Step: step, BuildStep: "webapp", Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE, Detail: "earlier"}
 	return h.faults.seed(t, wsm.Fault{Kind: health.KindDeployFailed, Evidence: failure.Evidence()})
 }
 
@@ -61,21 +61,21 @@ func TestEachFailingStepOpensTheFaultNamingIt(t *testing.T) {
 		}, health.DeployFailure{Step: health.DeployStepBuild, BuildStep: "shim"}},
 		{"a failed install names the component", func(t *testing.T, h *harness) {
 			failInstall(t, h)
-		}, health.DeployFailure{Step: health.DeployStepInstall, Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_DAEMON}},
+		}, health.DeployFailure{Step: health.DeployStepInstall, Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_DAEMON}},
 		{"a failed store restart names the store", func(t *testing.T, h *harness) {
 			h.report(t, buildreport.ServiceStore, 101, hashOf(t, theOld.store))
 			h.services.storeErr = errors.New("launchctl refused")
 			// The restart fails once, so the rollback's own restart restores the
 			// previous build and the step's fault stands alone.
 			h.services.recovers = true
-		}, health.DeployFailure{Step: health.DeployStepRestartServices, Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_STORE, Detail: "launchctl refused"}},
+		}, health.DeployFailure{Step: health.DeployStepRestartServices, Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE, Detail: "launchctl refused"}},
 		{"a failed sidecar restart names the sidecar", func(t *testing.T, h *harness) {
 			h.report(t, buildreport.ServiceSidecar, 102, hashOf(t, theOld.sidecar))
 			h.services.sidecarErr = errors.New("bootstrap refused")
 			// The restart fails once, so the rollback's own restart restores the
 			// previous build and the step's fault stands alone.
 			h.services.recovers = true
-		}, health.DeployFailure{Step: health.DeployStepRestartServices, Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_SIDECAR, Detail: "bootstrap refused"}},
+		}, health.DeployFailure{Step: health.DeployStepRestartServices, Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_SIDECAR, Detail: "bootstrap refused"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -412,17 +412,17 @@ func TestARollbackThatFailsOpensItsOwnFault(t *testing.T) {
 	tests := []struct {
 		name      string
 		arrange   func(t *testing.T, h *harness)
-		component agentreplv1.DeployComponent
+		component zettelv1.DeployComponent
 	}{
 		{"an artifact that cannot be restored", func(t *testing.T, h *harness) {
 			staleDaemon(t, h)
 			h.rollout.handErr = errors.New("a handover is in flight")
 			h.rollout.onHandOver = func() { failInstall(t, h) }
-		}, agentreplv1.DeployComponent_DEPLOY_COMPONENT_DAEMON},
+		}, zettelv1.DeployComponent_DEPLOY_COMPONENT_DAEMON},
 		{"a service that will not restart onto the restored build", func(t *testing.T, h *harness) {
 			h.report(t, buildreport.ServiceStore, 101, hashOf(t, theOld.store))
 			h.services.storeErr = errors.New("launchctl refused")
-		}, agentreplv1.DeployComponent_DEPLOY_COMPONENT_STORE},
+		}, zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

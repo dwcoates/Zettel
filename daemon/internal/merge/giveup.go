@@ -4,9 +4,9 @@ import (
 	"context"
 	"slices"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // repairOrigins are the origins of the turns the queue gives a merge's own

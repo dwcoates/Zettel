@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/account"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/headless"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompts"
+	"zettel/daemon/internal/account"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/headless"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/prompts"
 )
 
 // A QUESTION'S ABBREVIATION: the rule, the headless call, and the service's

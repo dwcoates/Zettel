@@ -14,10 +14,10 @@ below is the lead's decision, recorded with its reasoning.
 - **The daemon is the only holder of the selection.** Everything that acts on
   a selection (a sent prompt replying to a response, a rollback to a prompt)
   reads the daemon's own selection; no client carries a copy back.
-  - Consequence: `agentrepl.v1.SubmitPromptRequest.reference_response_feedid`
+  - Consequence: `zettel.v1.SubmitPromptRequest.reference_response_feedid`
     is retired; the daemon applies the selected response itself.
   - Consequence: Emacs learns the selection from a push
-    (`agentrepl.v1.HostWorkspaceSelection` on the host workspace watch) and
+    (`zettel.v1.HostWorkspaceSelection` on the host workspace watch) and
     uses it only to decide what escape does.
   - Why: the owner sent a prompt that went out as a reply to a response they
     had selected and scrolled away from. Emacs held its own copy of the
@@ -45,7 +45,7 @@ below is the lead's decision, recorded with its reasoning.
   moves to a new row (the old `center` always equalled `selected`). The
   old bool beside an optional was the state-enum defect the oneof removes.
 
-### 2. `agentrepl.v1.SelectFeedRow` replaces `SelectResponse`
+### 2. `zettel.v1.SelectFeedRow` replaces `SelectResponse`
 
 - What: one rpc whose request is a oneof move: step through responses, step
   through prompts, clear, or report a row that left the view
@@ -67,7 +67,7 @@ below is the lead's decision, recorded with its reasoning.
   refusal for an unresolvable reference stays (a selection naming a row the
   feed no longer has is refused, never dropped).
 
-### 4. `agentrepl.v1.HostWorkspaceSelection` pushed on the host workspace watch
+### 4. `zettel.v1.HostWorkspaceSelection` pushed on the host workspace watch
 
 - What: which kind of row is selected (none / response / prompt), never the
   row itself, because Emacs never names it back.
@@ -122,7 +122,7 @@ below is the lead's decision, recorded with its reasoning.
   rolled-back turns include the prompt opening its transcript starts fresh
   the same way.
 
-### 6. `agentrepl.v1.PlanRollback` / `RollBack` with a typed `RollbackToken`
+### 6. `zettel.v1.PlanRollback` / `RollBack` with a typed `RollbackToken`
 
 - What: PlanRollback (files kept or restored) answers a plan — token, target
   (selected or latest, with an excerpt and how many prompts drop), files

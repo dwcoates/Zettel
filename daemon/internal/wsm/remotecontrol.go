@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"strings"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // remoteControlDDL is the layout-95 addition: each workspace's remote-control
-// mode (agentrepl.v1.UpdateRemoteControlMode), and the claude.ai session its
+// mode (zettel.v1.UpdateRemoteControlMode), and the claude.ai session its
 // last shim's bridge answered (shim.v1.SetSessionRemoteControlSuccess
 // .bridge_session_id), so the next shim re-binds that session rather than
 // listing a new one. IT IS ADDITIVE: a new table the previous build never

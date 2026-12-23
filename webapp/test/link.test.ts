@@ -2,18 +2,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
-import { AgentRepl } from "../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../proto/gen/ts/zettel/v1/service_pb";
 import {
   OpenExternalErrorSchema,
   OpenExternalResponseSchema,
   type OpenExternalRequest,
-} from "../../proto/gen/ts/agentrepl/v1/endpoint_open_external_pb";
+} from "../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
 import {
   OpenInEditorErrorSchema,
   OpenInEditorResponseSchema,
   type OpenInEditorRequest,
   type OpenInEditorWorkspaceFile,
-} from "../../proto/gen/ts/agentrepl/v1/endpoint_open_in_editor_pb";
+} from "../../proto/gen/ts/zettel/v1/endpoint_open_in_editor_pb";
 import {
   FeedMergeLandedOnSchema,
   FeedMergeTestLogSchema,
@@ -41,7 +41,7 @@ import {
 import { renderMarkdown } from "../src/markdown.js";
 import { codeBlockHtml } from "../src/code-block.js";
 import { CODE_RUN_CLASS } from "../src/run-control.js";
-import { createAgentReplClient } from "../src/rpc/client.js";
+import { createZettelClient } from "../src/rpc/client.js";
 import { MalformedView } from "../src/rpc/malformed.js";
 import { type AppContext } from "../src/rpc/context.js";
 import { testAppContext } from "./rpc/app-context.js";
@@ -90,7 +90,7 @@ function harness(
   const external: OpenExternalRequest[] = [];
   const editor: OpenInEditorRequest[] = [];
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       openExternal: (req) => {
         external.push(req);
         if (arm === "throw") throw new ConnectError("gone", Code.Unavailable);
@@ -117,7 +117,7 @@ function harness(
     });
   });
   const ctx = testAppContext({
-    client: createAgentReplClient(transport),
+    client: createZettelClient(transport),
     workspace: WORKSPACE,
     ticker: createTicker(1000),
     failures: SINK,
@@ -598,7 +598,7 @@ describe("renderExternalLink: the click", () => {
 
   // EVERY CLICK IS CLAIMED (owner ruling, 2026-10-26): inside Emacs the
   // "platform" a modified or middle click was once left to is this webview,
-  // which navigated the agent-repl host to the site. A middle click arrives as
+  // which navigated the Zettel host to the site. A middle click arrives as
   // `auxclick`.
   const claimed: ReadonlyArray<[string, string, MouseEventInit]> = [
     ["a meta-click", "click", { metaKey: true }],

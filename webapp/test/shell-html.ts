@@ -26,7 +26,7 @@ export function shellHTML(): string {
 
 /** The page's error hook from `index.html`: the inline script Emacs reads the earliest errors through. */
 export function pageErrorHookScript(): string {
-  const found = /<script data-agent-repl="page-errors">([\s\S]*?)<\/script>/.exec(indexHTML);
-  if (found === null) throw new Error('index.html has no <script data-agent-repl="page-errors">');
+  const found = /<script data-zettel="page-errors">([\s\S]*?)<\/script>/.exec(indexHTML);
+  if (found === null) throw new Error('index.html has no <script data-zettel="page-errors">');
   return found[1];
 }

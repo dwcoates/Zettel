@@ -7,14 +7,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/resolve/footer"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/resolve/footer"
 )
 
 // The footer fault kinds a LoadFeedThrough's target-scoped failure is
@@ -37,14 +37,14 @@ const (
 // it delivered.
 func (s *server) LoadFeedThrough(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.LoadFeedThroughRequest],
-	out *connect.ServerStream[agentreplv1.LoadFeedThroughResponse],
+	req *connect.Request[zettelv1.LoadFeedThroughRequest],
+	out *connect.ServerStream[zettelv1.LoadFeedThroughResponse],
 ) error {
 	const rpc = "LoadFeedThrough"
 	if err := validateLoadFeedThroughRequest(req.Msg); err != nil {
 		return err
 	}
-	resp := &agentreplv1.LoadFeedThroughResponse{}
+	resp := &zettelv1.LoadFeedThroughResponse{}
 	subject, r, err := s.resolveRef(ctx, rpc, req.Msg.GetWorkspace())
 	if err != nil {
 		return failResolution(s.log, rpc, err)
@@ -70,8 +70,8 @@ func (s *server) LoadFeedThrough(
 	pages := 0
 	reached, err := s.deps.Feed.LoadThrough(ctx, ws, oldestHeld, target, func(page *frontendv1.FeedPage) error {
 		pages++
-		return out.Send(&agentreplv1.LoadFeedThroughResponse{
-			Frame: &agentreplv1.LoadFeedThroughResponse_Page{Page: page},
+		return out.Send(&zettelv1.LoadFeedThroughResponse{
+			Frame: &zettelv1.LoadFeedThroughResponse_Page{Page: page},
 		})
 	})
 	switch {
@@ -79,8 +79,8 @@ func (s *server) LoadFeedThrough(
 		subject.Log.Info("daemon.server.load_feed_through",
 			"a walk to a selected row reached it",
 			dlog.Context{"target": target.GetValue(), "pages": pages})
-		return out.Send(&agentreplv1.LoadFeedThroughResponse{Frame: &agentreplv1.LoadFeedThroughResponse_Reached{
-			Reached: &agentreplv1.LoadFeedThroughReached{Target: reached},
+		return out.Send(&zettelv1.LoadFeedThroughResponse{Frame: &zettelv1.LoadFeedThroughResponse_Reached{
+			Reached: &zettelv1.LoadFeedThroughReached{Target: reached},
 		}})
 	case errors.Is(err, feed.ErrTargetNotFound):
 		detail := fmt.Sprintf("the selected item's row %q is not in this conversation", target.GetValue())
@@ -132,7 +132,7 @@ func (s *server) announceWalkFault(log dlog.Logger, ws ids.WorkspaceID, kind, de
 
 // sendTerminal sends a refusal's terminal error frame, or answers the
 // transport error a refusal with no landed arm became.
-func sendTerminal(out *connect.ServerStream[agentreplv1.LoadFeedThroughResponse], resp *agentreplv1.LoadFeedThroughResponse, cerr *connect.Error) error {
+func sendTerminal(out *connect.ServerStream[zettelv1.LoadFeedThroughResponse], resp *zettelv1.LoadFeedThroughResponse, cerr *connect.Error) error {
 	if cerr != nil {
 		return cerr
 	}

@@ -3,9 +3,9 @@ package main
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 )
 
 // pushed files N prompts on the main agent's book.

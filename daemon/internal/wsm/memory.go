@@ -29,7 +29,7 @@ var memoryNames atomic.Uint64
 // database every connection opening the same name shares, alive while one
 // stays open (see memoryKeeper).
 func memoryURI() string {
-	return fmt.Sprintf("file:/agent-repl-wsm-%d?vfs=memdb", memoryNames.Add(1))
+	return fmt.Sprintf("file:/zettel-wsm-%d?vfs=memdb", memoryNames.Add(1))
 }
 
 // memoryKeeper holds one connection to a handle's in-memory database for the
@@ -137,7 +137,7 @@ func openInMemory(ctx context.Context, opts []Option) (DB, error) {
 
 // templateURI names the template: a memdb database SHARED by every connection
 // in this process that opens the same name, alive while one stays open.
-const templateURI = "file:/agent-repl-wsm-schema-template?vfs=memdb"
+const templateURI = "file:/zettel-wsm-schema-template?vfs=memdb"
 
 var (
 	templateOnce sync.Once

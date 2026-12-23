@@ -3,7 +3,7 @@
 // incumbent's own roster draws.
 //
 // WHY IT EXISTS. During a handover Emacs takes its whole roster stream from
-// the successor (lisp/roster.el, `agent-repl-roster-on-link-handover`), but
+// the successor (lisp/roster.el, `zettel-workspace-roster-on-link-handover`), but
 // the successor's row for a workspace it has not adopted comes from its own
 // footer state, which is frozen at what it read before the incumbent kept
 // serving the workspace. On 2026-11-13 a mid-work holdout
@@ -36,18 +36,18 @@ import (
 
 	"connectrpc.com/connect"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	"agentrepl/protohelpers/rosterwalk"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
+	"zettel/protohelpers/rosterwalk"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/h2cclient"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/protoarm"
-	"agent-repld/internal/resolve/ladder"
-	"agent-repld/internal/transportcut"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/h2cclient"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/protoarm"
+	"zettel/daemon/internal/resolve/ladder"
+	"zettel/daemon/internal/transportcut"
 )
 
 // Op is every record's operation.
@@ -57,7 +57,7 @@ const Op = "daemon.rostermirror"
 // of connect's server stream for WatchWorkspaceRoster.
 type Stream interface {
 	Receive() bool
-	Msg() *agentreplv1.WatchWorkspaceRosterResponse
+	Msg() *zettelv1.WatchWorkspaceRosterResponse
 	Err() error
 	Close() error
 }
@@ -68,8 +68,8 @@ type Dial func(ctx context.Context, address string) (Stream, error)
 // DialIncumbent is the production Dial: WatchWorkspaceRoster over h2c, the
 // call every editor makes.
 func DialIncumbent(ctx context.Context, address string) (Stream, error) {
-	stream, err := agentreplv1connect.NewAgentReplClient(h2cclient.Client(), "http://"+address).
-		WatchWorkspaceRoster(ctx, connect.NewRequest(&agentreplv1.WatchWorkspaceRosterRequest{}))
+	stream, err := zettelv1connect.NewZettelClient(h2cclient.Client(), "http://"+address).
+		WatchWorkspaceRoster(ctx, connect.NewRequest(&zettelv1.WatchWorkspaceRosterRequest{}))
 	if err != nil {
 		return nil, fmt.Errorf("rostermirror: WatchWorkspaceRoster at %s: %w", address, err)
 	}
@@ -176,12 +176,12 @@ func (m *Mirror) Run(ctx context.Context) {
 	m.deps.Log.Info(Op, "subscribed to the incumbent's roster; rows not yet adopted draw its status", fields)
 	for stream.Receive() {
 		switch push := stream.Msg().GetPush().(type) {
-		case *agentreplv1.WatchWorkspaceRosterResponse_Streams:
+		case *zettelv1.WatchWorkspaceRosterResponse_Streams:
 			if err := m.take(push.Streams, fields); err != nil {
 				m.end(ctx, fields, logsite.Msg("the incumbent's roster push could not be applied to the roster held; every row is this daemon's own"), err)
 				return
 			}
-		case *agentreplv1.WatchWorkspaceRosterResponse_Ending:
+		case *zettelv1.WatchWorkspaceRosterResponse_Ending:
 			m.deps.Log.Info(Op, "the incumbent ended its roster stream; every row is this daemon's own", fields)
 			m.withdraw("ending")
 			return

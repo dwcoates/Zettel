@@ -2,7 +2,7 @@
 # e2e-perf.sh report|baseline|enforce -- the e2e perf phase (e2e/PERF-SPEC.md
 # section D4), as three roster suites that run only when named
 # (testrun/roster: e2e-perf, e2e-perf-baseline, e2e-perf-enforce). The daemon
-# runs them: `agent-repld test run -suite e2e-perf`.
+# runs them: `zettel test run -suite e2e-perf`.
 #
 #   report    measure, and REPORT the drift from the committed baselines
 #             rather than failing on it (PERF-SPEC.md section I5 finding 17).
@@ -22,13 +22,13 @@
 #
 # `-v` is not optional: PerfRecorder.Report writes through t.Logf, and a
 # passing run printing its numbers is the whole discipline. The perf build tag
-# keeps every perf file out of the functional binary; AGENT_REPL_E2E_PERF is
+# keeps every perf file out of the functional binary; ZETTEL_E2E_PERF is
 # the second gate, so a stray `-tags perf` sweep skips loudly.
 #
 # E2E_PERF_TIMEOUT overrides the go test -timeout (default 45m).
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -54,16 +54,16 @@ esac
 cd "$MODULE_DIR/e2e"
 case "$mode" in
     report)
-        exec env AGENT_REPL_E2E_PERF=1 \
+        exec env ZETTEL_E2E_PERF=1 \
             go test ./... -tags perf -run 'TestPerf' -count=1 -timeout "$TIMEOUT" -parallel 1 -v
         ;;
     enforce)
-        exec env AGENT_REPL_E2E_PERF=1 AGENT_REPL_E2E_PERF_BASELINE=enforce \
+        exec env ZETTEL_E2E_PERF=1 ZETTEL_E2E_PERF_BASELINE=enforce \
             go test ./... -tags perf -run 'TestPerf' -count=1 -timeout "$TIMEOUT" -parallel 1 -v
         ;;
     baseline)
         tip="$(git -C "$MODULE_DIR" rev-parse --short HEAD)" || die "the tip the baselines are measured at could not be read"
-        exec env AGENT_REPL_E2E_PERF=1 AGENT_REPL_E2E_PERF_BASELINE=write AGENT_REPL_E2E_PERF_TIP="$tip" \
+        exec env ZETTEL_E2E_PERF=1 ZETTEL_E2E_PERF_BASELINE=write ZETTEL_E2E_PERF_TIP="$tip" \
             go test ./... -tags perf -run 'TestPerf' -count=5 -timeout "$TIMEOUT" -parallel 1 -v
         ;;
 esac

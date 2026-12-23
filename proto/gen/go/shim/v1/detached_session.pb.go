@@ -138,7 +138,7 @@ const file_shim_v1_detached_session_proto_rawDesc = "" +
 	"\x05value\x18\x01 \x01(\tR\x05value\"0\n" +
 	"\x0fDetachedSession\x12\x1d\n" +
 	"\n" +
-	"carry_path\x18\x01 \x01(\tR\tcarryPathB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"carry_path\x18\x01 \x01(\tR\tcarryPathB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_detached_session_proto_rawDescOnce sync.Once

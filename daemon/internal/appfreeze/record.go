@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"agent-repld/internal/atomicfile"
+	"zettel/daemon/internal/atomicfile"
 )
 
 // Record is the frozen set: every process the quiet state may have stopped,

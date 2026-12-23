@@ -3,7 +3,7 @@ package metrics
 import (
 	"fmt"
 
-	"agentrepl/logging/buildreport"
+	"zettel/logging/buildreport"
 
 	"github.com/prometheus/client_golang/prometheus"
 )

@@ -4,7 +4,7 @@ syntax = "proto3";
 
 package login.v1;
 
-option go_package = "agentrepl/proto/login/v1;loginv1";
+option go_package = "zettel/proto/login/v1;loginv1";
 
 message CloseRequest {
   // The account root whose login ends. REQUIRED.

@@ -62,7 +62,7 @@ import { callUnary } from "../../rpc/unary.js";
 import {
   UpdateMergeQueueResponseSchema,
   type UpdateMergeQueueMoveTo,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_update_merge_queue_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_update_merge_queue_pb";
 import type {
   FeedMergeQueue,
   FeedMergeQueueEntry,

@@ -7,9 +7,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gitclient"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/gitclient"
+	"zettel/logging/logsite"
 )
 
 // A LEFTOVER is a directory in a repository's worktrees directory that git no

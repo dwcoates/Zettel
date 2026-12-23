@@ -4,8 +4,8 @@ import (
 	"context"
 	"database/sql"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-store/internal/logging"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-store/internal/logging"
 )
 
 // shape.go — the residue shape catalog (owner ruling 2026-09-13,

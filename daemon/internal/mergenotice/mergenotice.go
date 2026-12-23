@@ -1,5 +1,5 @@
 // Package mergenotice tells each MERGE QUEUE SUBSCRIBER's agent about the
-// changes of the queues it subscribed to (agentrepl.v1.UpdateMergeQueueSubscribe).
+// changes of the queues it subscribed to (zettel.v1.UpdateMergeQueueSubscribe).
 //
 // The merge orchestrator reports every change of every queue it makes, with
 // the queue as it stands after it (merge.QueueObserver). This package keeps
@@ -12,7 +12,7 @@
 // notice wakes its subscriber and costs it a full read of its context, and
 // what one merge does (put in line, started, stepped, landed, failed, taken
 // off, deployed) is told by the per-workspace subscription to that merge's
-// workspace (agentrepl.v1.SubscribeWorkspace), so the orchestrator still
+// workspace (zettel.v1.SubscribeWorkspace), so the orchestrator still
 // reports those changes (other observers read them) and this package drops
 // them.
 //
@@ -65,17 +65,17 @@ import (
 	"strings"
 	"sync"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/briefprompt"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/noticeloop"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/untoldnotice"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/briefprompt"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/noticeloop"
+	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/untoldnotice"
+	"zettel/daemon/internal/wsm"
 )
 
 // op is the operation every record of this package carries.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # land-direct.sh — land branches straight on a repository's main branch, for a
 # workspace holding the repository's queue bypass mode
-# (agentrepl.v1.UpdateQueueBypassMode), and for the merge queue lead. The
+# (zettel.v1.UpdateQueueBypassMode), and for the merge queue lead. The
 # workspace's agent has paused the queue before landing
 # (metaprompt-queue-bypass.md); this script gates and lands.
 #
@@ -75,7 +75,7 @@ branch="$1"
 main=$(main_worktree "$repo")
 [[ -n "$main" ]] || die "could not find the main worktree of $repo"
 versioned=false
-grep -q 'version_tag:' "$main/.agent-repl/lifecycle.yaml" 2>/dev/null && versioned=true
+grep -q 'version_tag:' "$main/.zettel/lifecycle.yaml" 2>/dev/null && versioned=true
 case "$part" in
   minor|patch) $versioned || { echo "the lifecycle config of $main versions nothing; land with PART none"; exit 3; } ;;
   none) $versioned && { echo "the lifecycle config of $main versions every landing on main; land with PART minor or patch"; exit 3; } ;;

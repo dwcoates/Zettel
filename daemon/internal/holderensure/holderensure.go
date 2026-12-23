@@ -4,7 +4,7 @@
 // control socket with a probe, one connect and one byte. Only when no holder
 // serves it at all is the holder's own installer run (`requirements.sh
 // ensure-holder`), the same renderer `install` uses, so no machine is left
-// without the holder agent-repl's sockets depend on
+// without the holder Zettel's sockets depend on
 // (docs/investigations/2026-11-18-stable-sockets-design.md, owner ruling
 // 2026-11-18).
 package holderensure
@@ -18,13 +18,13 @@ import (
 	"slices"
 	"time"
 
-	"agentrepl/logging/buildreport"
-	"agentrepl/logging/sockethold"
+	"zettel/logging/buildreport"
+	"zettel/logging/sockethold"
 
-	"agent-repld/internal/dirpath"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/features"
-	"agent-repld/internal/reqmanifest"
+	"zettel/daemon/internal/dirpath"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/features"
+	"zettel/daemon/internal/reqmanifest"
 )
 
 // op is the operation every record of the ensure is filed under.
@@ -187,7 +187,7 @@ type Ensurer struct {
 
 // Ensure proves a holder serves CONTROL. The probe is the whole cost when
 // one does. A control socket no holder serves is installed when a declared
-// holder owns it, and an error otherwise: agent-repl installs only the
+// holder owns it, and an error otherwise: Zettel installs only the
 // holders its requirements declare. Any other probe failure is the holder's,
 // and is answered as it is.
 func (e *Ensurer) Ensure(ctx context.Context, control string) error {

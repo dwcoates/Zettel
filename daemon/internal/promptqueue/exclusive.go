@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 )
 
 const opExclusive = "daemon.promptqueue.exclusive"

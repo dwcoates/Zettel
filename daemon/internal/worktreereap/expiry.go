@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsrecord"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsrecord"
 )
 
 // THE EXPIRY RULE. A linked worktree that survived every safety gate but is
@@ -38,12 +38,12 @@ const RepoIdleGap = 24 * time.Hour
 
 // reapedRefPrefix is where the preservation commit of an expired worktree NO
 // WORKSPACE NAMES lives, under the worktree's own id.
-const reapedRefPrefix = "refs/agent-repl/reaped/"
+const reapedRefPrefix = "refs/zettel/reaped/"
 
 // expiredRefPrefix is where the preservation commit of an expired worktree
 // that IS A WORKSPACE'S lives, under the workspace's id: the id outlives the
 // worktree, so a reopen finds what the expiry preserved (PreservedRefs).
-const expiredRefPrefix = "refs/agent-repl/expired/"
+const expiredRefPrefix = "refs/zettel/expired/"
 
 // PreservedRefs is the prefix every preservation of WS's expired worktree
 // lives under, for `for-each-ref`.

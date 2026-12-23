@@ -9,7 +9,7 @@ import (
 func TestERTModuleSourcesAreConfigItsModulesAndTheHelpers(t *testing.T) {
 	// Arrange
 	root := writeTree(t, map[string]string{
-		"m/config.el":            `(agent-repl--load-module "core") (agent-repl--load-module "wire")`,
+		"m/config.el":            `(zettel-workspace--load-module "core") (zettel-workspace--load-module "wire")`,
 		"m/lisp/core.el":         "",
 		"m/lisp/wire.el":         "",
 		"m/lisp/unloaded.el":     "",
@@ -37,7 +37,7 @@ func TestERTModuleSourcesFailures(t *testing.T) {
 		want  string
 	}{
 		{"no config.el", map[string]string{"m/lisp/test-helpers.el": ""}, "read m/config.el"},
-		{"a module config.el loads that is missing", map[string]string{"m/config.el": `(agent-repl--load-module "gone")`, "m/lisp/test-helpers.el": ""}, "loads the module gone"},
+		{"a module config.el loads that is missing", map[string]string{"m/config.el": `(zettel-workspace--load-module "gone")`, "m/lisp/test-helpers.el": ""}, "loads the module gone"},
 		{"no helpers", map[string]string{"m/config.el": ""}, "read m/lisp/test-helpers.el"},
 	}
 	for _, tt := range tests {

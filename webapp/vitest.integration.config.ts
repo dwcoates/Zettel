@@ -4,7 +4,7 @@ import "../bin/require-background.mjs";
 import { defineConfig } from "vitest/config";
 import { protobufRuntimeAliases } from "./protobuf-runtime-aliases";
 import { viteCacheDir, vitestModuleCacheDir } from "./vite-cache";
-import { agentReplViteServer } from "../bin/vite-server.mjs";
+import { zettelViteServer } from "../bin/vite-server.mjs";
 
 /**
  * The INTEGRATION suite's config, separate from the unit one.
@@ -14,7 +14,7 @@ import { agentReplViteServer } from "../bin/vite-server.mjs";
  * reasons than a unit test does. Keeping them out of `npm test` means a unit
  * run stays fast and a red integration run names an integration fault.
  *
- * AGENT_REPL_FORBID_VENDOR_CALLS is set as a standing tripwire: nothing in
+ * ZETTEL_FORBID_VENDOR_CALLS is set as a standing tripwire: nothing in
  * this suite may reach a vendor, and a component that tried would find the
  * flag rather than the network.
  */
@@ -25,7 +25,7 @@ export default defineConfig({
   // account, and test/vite-cache.test.ts for the check that keeps every
   // config in this package on it.
   cacheDir: viteCacheDir,
-  server: agentReplViteServer,
+  server: zettelViteServer,
   resolve: { alias: protobufRuntimeAliases },
   test: {
     fsModuleCachePath: vitestModuleCacheDir,
@@ -47,7 +47,7 @@ export default defineConfig({
     // must stay green for any seed: a new order dependency is a bug in the
     // file that leaks, never a reason to turn isolation back on.
     isolate: false,
-    env: { AGENT_REPL_FORBID_VENDOR_CALLS: "1" },
+    env: { ZETTEL_FORBID_VENDOR_CALLS: "1" },
     css: true,
     // TIGHT ON PURPOSE, MEASURED WHERE THE SUITE RUNS. These tests boot the
     // whole app against a real loopback fake daemon, which is in-process and

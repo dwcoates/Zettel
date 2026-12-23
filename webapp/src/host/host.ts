@@ -30,7 +30,7 @@
  *     (`webhostPressed`, webhost-pressed.ts);
  *   - `selection`: the text selected in it (its gate) and whether it has
  *     focus, as each changes, which Emacs mirrors for its copy keys as it
- *     does each page's (lisp/webhost.el `agent-repl-webhost-selection').
+ *     does each page's (lisp/webhost.el `zettel-workspace-webhost-selection').
  */
 import { focusLeftReason, focusMovedCause, pageFocusLeft, type FocusLeftSource } from "../focus-left.js";
 import { pageQuiet, type QuietSource } from "../quiet.js";
@@ -71,7 +71,7 @@ export type ChromeToEmacs =
   | { readonly channel: typeof HOST_CHANNEL; readonly kind: "pressed" }
   | { readonly channel: typeof HOST_CHANNEL; readonly kind: "selection"; readonly text: string; readonly focused: boolean };
 
-/** The chrome view's API, as Emacs calls it through `window.agentReplHost`. */
+/** The chrome view's API, as Emacs calls it through `window.zettelHost`. */
 export interface Host {
   /**
    * Workspace ID is the one the user stands in now, whether or not its page is

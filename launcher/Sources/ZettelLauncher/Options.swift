@@ -26,7 +26,7 @@ public enum Mode: Equatable {
 /// `--resident`; an open by hand (Spotlight, Finder, the Dock) or by a
 /// banner's click passes nothing.
 public struct Options: Equatable {
-    /// The agent-repl state root whose `daemon.addr` names the daemon.
+    /// The Zettel state root whose `daemon.addr` names the daemon.
     public var stateDir: URL
     /// The launcher's JSONL log.
     public var logPath: URL
@@ -34,8 +34,8 @@ public struct Options: Equatable {
     /// launcher accepts banners on (app.zettel.sockethold.launcher).
     public var holder: String
     /// The run directory: the one-instance lock and the build report live
-    /// here, beside every service's ($AGENT_REPL_LOCK_DIR, else
-    /// ~/.cache/agent-repl/run).
+    /// here, beside every service's ($ZETTEL_LOCK_DIR, else
+    /// ~/.cache/zettel/run).
     public var runDir: URL
     /// Started by launchd to run in the background. An instance started any
     /// other way was opened by the user, so it brings Emacs forward.
@@ -59,20 +59,20 @@ public struct OptionsError: Error, Equatable, CustomStringConvertible {
 }
 
 /// Parses the arguments after the program name. The state root defaults as
-/// the daemon's does: $AGENT_REPL_STATE_DIR, else ~/.claude-emacs; the run
-/// directory as every service's: $AGENT_REPL_LOCK_DIR, else
-/// ~/.cache/agent-repl/run. macOS adds
+/// the daemon's does: $ZETTEL_STATE_DIR, else ~/.claude-emacs; the run
+/// directory as every service's: $ZETTEL_LOCK_DIR, else
+/// ~/.cache/zettel/run. macOS adds
 /// a `-psn_…` argument to an app it launches from Finder on older systems;
 /// it is ignored.
 public func parseOptions(_ arguments: [String], environment: [String: String], home: URL) throws -> Options {
-    let stateDefault = environment["AGENT_REPL_STATE_DIR"].map { URL(fileURLWithPath: $0) }
+    let stateDefault = environment["ZETTEL_STATE_DIR"].map { URL(fileURLWithPath: $0) }
         ?? home.appendingPathComponent(".claude-emacs")
-    let runDefault = environment["AGENT_REPL_LOCK_DIR"].map { URL(fileURLWithPath: $0) }
-        ?? home.appendingPathComponent(".cache/agent-repl/run")
+    let runDefault = environment["ZETTEL_LOCK_DIR"].map { URL(fileURLWithPath: $0) }
+        ?? home.appendingPathComponent(".cache/zettel/run")
     var options = Options(
         stateDir: stateDefault,
-        logPath: home.appendingPathComponent(".cache/agent-repl/log/launcher.log"),
-        holder: home.appendingPathComponent(".cache/agent-repl/sock/launcher-holder.sock").path,
+        logPath: home.appendingPathComponent(".cache/zettel/log/launcher.log"),
+        holder: home.appendingPathComponent(".cache/zettel/sock/launcher-holder.sock").path,
         runDir: runDefault,
         resident: false)
     var rest = arguments[...]

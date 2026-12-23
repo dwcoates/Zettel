@@ -1,4 +1,4 @@
-# daemon/ — the rebuilt agent-repl daemon (Go)
+# daemon/ — the rebuilt Zettel daemon (Go)
 
 Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
 `integration/SPEC.md` is the integration suite's specification;
@@ -7,7 +7,7 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
 ## Build and test
 
 - Tests run through the daemon, naming the packages and tests a change needs
-  (`agent-repld test run -go DIR[=TestA]`; the `agent-repl-tests` skill says
+  (`zettel test run -go DIR[=TestA]`; the `zettel-tests` skill says
   how). The integration harness refuses a run the daemon did not start.
 - The unit suite: every package but `integration`. Measured 2.2s wall; slowest
   package 1.21s (`internal/gitclient`), slowest test 0.19s
@@ -67,7 +67,7 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
   Reclaim tests make their dead roots in a private `runRootSpace`, never in
   `hostRunRoots`, which every other run on the host reclaims.
 - **The suite bounds its own load**: `harness.DefaultDaemonSlots` (8,
-  `AGENT_REPL_ITEST_DAEMON_SLOTS`) top-level tests hold a live daemon at once,
+  `ZETTEL_ITEST_DAEMON_SLOTS`) top-level tests hold a live daemon at once,
   whatever `-p`/`-parallel` the run was invoked with, because
   `go test -tags integration ./...` otherwise runs up to `nproc x nproc`
   daemons and every wait bound above was measured at eight.
@@ -77,10 +77,10 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
   ruling, 2026-10-14). The 2026-10-12 host flock was removed because inside
   one `testrun` run it serialized the run's own integration and e2e processes
   behind each other.
-- Every test process exports `AGENT_REPL_FORBID_VENDOR_CALLS=1`. No test
+- Every test process exports `ZETTEL_FORBID_VENDOR_CALLS=1`. No test
   ever calls the vendor.
 - **Wait bounds are TIGHT, on purpose.** Every wait the harness performs is
-  bounded, and waits on events (the rule is the `agent-repl-tests` skill, "Synchronization: events, never time"). Teamlead run 8 measured 443 passing tests at
+  bounded, and waits on events (the rule is the `zettel-tests` skill, "Synchronization: events, never time"). Teamlead run 8 measured 443 passing tests at
   a 0.2s median and 1.7s max wall time each, so a wait that only ever needs to
   observe ORDINARY daemon behavior does not need anywhere near 30s to prove
   itself — and a red test that DOES time out should burn seconds, not 30 of
@@ -91,12 +91,12 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
   | --- | --- | --- | --- |
   | `harness.DefaultTimeout` | 5s | ONE wait's failure bound: every `Daemon.waitCtx` child, `harness.AwaitView`, and the per-call contexts the e2e suite derives for a single rpc | ~3x run 8's observed 1.7s max. RE-MEASURED at `-parallel 8`: the suite's slowest test is 2.84s and its p99 leaf is under 1s, so 5s is still ~1.8x the observed max under the concurrency the suite now runs at |
   | the `harness.Daemon` context (`DefaultTimeout * runBudgetWaits`) | 35s | the WHOLE-RUN budget one daemon process's test shares, and the lifetime of every watch stream held across it | **it used to be `DefaultTimeout` itself**, so a test's whole run was as short as its single longest permitted wait, and the LAST call in a test answered `deadline_exceeded` for budget the earlier ones had spent. That is what made `TestHostRequestedStopLeavesNoProcessBehind` fail ~1 in 20 at ~5.09s on the stop -- a step measured at 9ms p50 and 15ms max across 104 runs. Sized as five `DefaultTimeout` waits (25s) plus one `drain.DefaultStandBound` stand-down (6s, now 7s) = 31s (32s), rounded up to the next whole multiple (7 x 5s = 35s); it is a MULTIPLE so an `Opts.Timeout` override widens the run in the same proportion it widens the wait |
-  | `harness.HandoverChainTimeout` (`Opts.Timeout`) | 15s wait bound (3x default), 90s run budget | the handful of tests whose ONE daemon context must span an entire self-reload handover — a merge landing, the rollout trigger, a SECOND real `agent-repld`'s full boot and adoption, and the incumbent's orderly exit, all on the incumbent's own budget rather than a fresh one | structurally two real process lifecycles sharing one budget, not one; run 8 already saw this chain finish inside 1.7s, so 15s is headroom, not a measured need |
+  | `harness.HandoverChainTimeout` (`Opts.Timeout`) | 15s wait bound (3x default), 90s run budget | the handful of tests whose ONE daemon context must span an entire self-reload handover — a merge landing, the rollout trigger, a SECOND real `zettel`'s full boot and adoption, and the incumbent's orderly exit, all on the incumbent's own budget rather than a fresh one | structurally two real process lifecycles sharing one budget, not one; run 8 already saw this chain finish inside 1.7s, so 15s is headroom, not a measured need |
   | `harness.MergeChainTimeout` (`Opts.Timeout`) | 15s wait bound (3x default), 105s run budget | every daemon that runs a merge's test gate (a repository's checked-in `Repo.TestAllScript`) outside a handover: `mergeCleanRepo` and its siblings in `merge_test.go`, and `create_test.go`'s parent-target merge | one wait spans the WHOLE merge, a sequential chain of 36-52 subprocesses (fake git per call, plus the gate script), so its cost scales with process-spawn latency. MEASURED 2026-10-06 from the daemon logs, `-test.parallel=1 GOMAXPROCS=2` chunks: ~0.1s unloaded; 2.82s max under 24 chunks + `with-cpu-load.sh 24`; 4.22s passing max under 48 chunks + `with-cpu-load.sh 32`, where 16 runs were cut at 5s while still advancing (no record gap over 1.54s, target fast-forwarded at +3.9-4.95s). A bound under the healthy chain, not a stall; 15s is ~3.5x the passing max |
-  | `harness.Daemon.AwaitIdle` (the test barrier) | none: a latch, never a window | `harness.ExpectNoPush`, `harness.ExpectNoPushMatching`, `harness.Daemon.ExpectFileUnchanged`, the suite's `expectRPCCount`/`expectNoRPC` | a NEGATIVE assertion waits on the daemon's own report that nothing it started is still in flight (the `AwaitIdle` rpc, `internal/inflight`), then on its stream having read every frame the daemon wrote on it (the frame counts the barrier answers per `Agent-Repl-Stream-Tag`), and then checks at once. It replaced `ProbeWindow`, a 500ms wait paid in full at every such site. Served only to a daemon the harness started (`AGENT_REPL_TEST_BARRIER=1`); its one wait is bounded by `DefaultTimeout`. WHAT IT COUNTS: every goroutine the daemon starts (`inflight.Go`, pinned), every value from enqueue to its consumer's ack (`publish.Mailbox`, stream pushes on `publish.StreamPushes`, addressed `elisp` pushes, `publish.Changes` wakes). WHAT IT DOES NOT, by contract: an EXTERNAL event before the daemon takes it -- a file change the kernel reports, a fake shim's frame still on the wire, a process exit -- because the daemon has not started that work yet; a test that caused one awaits the daemon's own record of taking it first. Standing loops (`inflight.Standing`) wait between events and are never counted, and a merge run is standing: a test waits on its records |
+  | `harness.Daemon.AwaitIdle` (the test barrier) | none: a latch, never a window | `harness.ExpectNoPush`, `harness.ExpectNoPushMatching`, `harness.Daemon.ExpectFileUnchanged`, the suite's `expectRPCCount`/`expectNoRPC` | a NEGATIVE assertion waits on the daemon's own report that nothing it started is still in flight (the `AwaitIdle` rpc, `internal/inflight`), then on its stream having read every frame the daemon wrote on it (the frame counts the barrier answers per `Zettel-Stream-Tag`), and then checks at once. It replaced `ProbeWindow`, a 500ms wait paid in full at every such site. Served only to a daemon the harness started (`ZETTEL_TEST_BARRIER=1`); its one wait is bounded by `DefaultTimeout`. WHAT IT COUNTS: every goroutine the daemon starts (`inflight.Go`, pinned), every value from enqueue to its consumer's ack (`publish.Mailbox`, stream pushes on `publish.StreamPushes`, addressed `elisp` pushes, `publish.Changes` wakes). WHAT IT DOES NOT, by contract: an EXTERNAL event before the daemon takes it -- a file change the kernel reports, a fake shim's frame still on the wire, a process exit -- because the daemon has not started that work yet; a test that caused one awaits the daemon's own record of taking it first. Standing loops (`inflight.Standing`) wait between events and are never counted, and a merge run is standing: a test waits on its records |
   | `shortTimeout` (integration/support_session_test.go) | 200ms | `TestSessionSurvivesADaemonRestart`-style old-PID-gone probes | a structural "is it already true" check that should fail fast rather than ride the whole test's deadline |
   | inline `context.WithTimeout` (drain_rollout_test.go, the drain-schedule-survives-a-restart test) | 2s | asserting the drain banner does NOT reappear after a restart | an expected-to-time-out negative probe, deliberately tighter than `DefaultTimeout` |
-  | `loopJoinBound` (cmd/agent-repld/run.go) | 2s | the orderly exit's wait for the background loops, and for the prompt queue's own goroutines, to leave their cancelled serving context | NOT a shutdown budget: every loop is a ticker whose iteration is itself bounded, so this covers one in-flight iteration finishing. An overrun is reported at ERROR and the teardown proceeds, because an unbounded wait is a daemon that does not exit |
+  | `loopJoinBound` (cmd/zettel/run.go) | 2s | the orderly exit's wait for the background loops, and for the prompt queue's own goroutines, to leave their cancelled serving context | NOT a shutdown budget: every loop is a ticker whose iteration is itself bounded, so this covers one in-flight iteration finishing. An overrun is reported at ERROR and the teardown proceeds, because an unbounded wait is a daemon that does not exit |
 
   A wait that needs longer than `DefaultTimeout` gets one of the rows above —
   never a bigger default. And a wait's bound is never the run's: `Daemon.Ctx()`
@@ -110,15 +110,15 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
 
   | production window | value | override | why it is overridable |
   | --- | --- | --- | --- |
-  | `footer.DefaultMomentaryDwell` | 1500ms | `--footer-momentary-dwell`, `AGENT_REPL_FOOTER_MOMENTARY_DWELL` (the environment beats the flag; a malformed or non-positive value is REFUSED, never ignored), `harness.Opts.FooterMomentaryDwell` | the window is sized for a PERSON to read a momentary status, so it is a real product window and not a bound to be tightened. The two tests whose subject is its RETIREMENT read no clock, so they run the daemon at 150ms — ~25x the measured p90 push arrival, wide enough that the status and its successor stay two separately observed pushes — and cost 0.39s each instead of 1.74s |
-  | `boot.DefaultAdoptBound` | 10s | `AGENT_REPL_BOOT_ADOPT_BOUND` (malformed or non-positive is REFUSED, never ignored), the suite runs it at 300ms | THE BOUND THAT KEEPS THE DAEMON SERVING AT ALL. The listener is bound and daemon.addr published at boot steps 5 and 6 and `http.Server.Serve` is not reached until the reconciliation has finished, so every instant one workspace's adoption spends is an instant the kernel is queueing connections onto a socket nobody accepts on. `shimclient.bringUp` redials a shim whose lock reads HELD forever — correctly, a held flock is a living process — so a survivor whose socket path is gone never resolves: pid 31984 listened for TEN HOURS with its accept queue at 128/128. A healthy adoption is a local AF_UNIX connect (itself bounded by `shimsocket.DialTimeout`, 2s) plus the shim's first pushed diagnostics frame, so 10s is ~5x one bounded connect. An overrun is ERROR and the workspace is UNDETERMINED — neither adopted nor orphan-closed — and the boot goes on |
-  | `bootStallBound` (cmd/agent-repld/run.go) | 90s | `hooks.BootStall` | the LAST RESORT on the WHOLE reconciliation, for a step whose own bound somebody forgot. Its expiry dumps every goroutine into the run log at ERROR and ends the process, because Emacs respawns a daemon that exited and cannot tell one that is listening and dead from a healthy one. Sized above the worst LEGITIMATE boot: a handful of workspaces adopted serially at `boot.DefaultAdoptBound` apiece plus the manifest, the holds, the orphan closes and the merge recovery, all local sqlite work in milliseconds. Never paid on a healthy boot |
-  | `workspace.DefaultStartSessionBound` | 60s | `AGENT_REPL_START_SESSION_BOUND` (malformed or non-positive is REFUSED, never ignored), the integration suite runs it short | ONE `StartSession` call, and the LAST step of the bring-up that had no bound at all: the dial ladder is bounded, an adoption is bounded by `boot.DefaultAdoptBound`, and then the rpc that actually starts the session could take forever -- holding the workspace's START GATE, and so every other route to starting that workspace, with it. MEASURED, realtest run 2026-09-13T16:20:34: workspace `2b81f45a724642ef`'s shim accepted the start, logged `shim.convert.hooks: a hook blocked the gated action` on `SessionStart:resume`, and never answered; three daemon generations sat in that call for 35s, 3m30s and 8m30s, each ended only by the NEXT deploy's SIGTERM. It is a PRODUCT window, not a bound on the daemon's own work -- what it covers is the shim's vendor resume plus whatever `SessionStart` hooks the user configured, which are arbitrary commands -- so it is sized the way the adopt bound is: every healthy bring-up in that same run (spawn, ready, StartSession and the watcher, end to end) ran 116ms, 245ms and 254ms, and 60s is ~240x the slowest of them. An overrun is ERROR naming the unanswered call, and the bring-up fails rather than waiting |
+  | `footer.DefaultMomentaryDwell` | 1500ms | `--footer-momentary-dwell`, `ZETTEL_FOOTER_MOMENTARY_DWELL` (the environment beats the flag; a malformed or non-positive value is REFUSED, never ignored), `harness.Opts.FooterMomentaryDwell` | the window is sized for a PERSON to read a momentary status, so it is a real product window and not a bound to be tightened. The two tests whose subject is its RETIREMENT read no clock, so they run the daemon at 150ms — ~25x the measured p90 push arrival, wide enough that the status and its successor stay two separately observed pushes — and cost 0.39s each instead of 1.74s |
+  | `boot.DefaultAdoptBound` | 10s | `ZETTEL_BOOT_ADOPT_BOUND` (malformed or non-positive is REFUSED, never ignored), the suite runs it at 300ms | THE BOUND THAT KEEPS THE DAEMON SERVING AT ALL. The listener is bound and daemon.addr published at boot steps 5 and 6 and `http.Server.Serve` is not reached until the reconciliation has finished, so every instant one workspace's adoption spends is an instant the kernel is queueing connections onto a socket nobody accepts on. `shimclient.bringUp` redials a shim whose lock reads HELD forever — correctly, a held flock is a living process — so a survivor whose socket path is gone never resolves: pid 31984 listened for TEN HOURS with its accept queue at 128/128. A healthy adoption is a local AF_UNIX connect (itself bounded by `shimsocket.DialTimeout`, 2s) plus the shim's first pushed diagnostics frame, so 10s is ~5x one bounded connect. An overrun is ERROR and the workspace is UNDETERMINED — neither adopted nor orphan-closed — and the boot goes on |
+  | `bootStallBound` (cmd/zettel/run.go) | 90s | `hooks.BootStall` | the LAST RESORT on the WHOLE reconciliation, for a step whose own bound somebody forgot. Its expiry dumps every goroutine into the run log at ERROR and ends the process, because Emacs respawns a daemon that exited and cannot tell one that is listening and dead from a healthy one. Sized above the worst LEGITIMATE boot: a handful of workspaces adopted serially at `boot.DefaultAdoptBound` apiece plus the manifest, the holds, the orphan closes and the merge recovery, all local sqlite work in milliseconds. Never paid on a healthy boot |
+  | `workspace.DefaultStartSessionBound` | 60s | `ZETTEL_START_SESSION_BOUND` (malformed or non-positive is REFUSED, never ignored), the integration suite runs it short | ONE `StartSession` call, and the LAST step of the bring-up that had no bound at all: the dial ladder is bounded, an adoption is bounded by `boot.DefaultAdoptBound`, and then the rpc that actually starts the session could take forever -- holding the workspace's START GATE, and so every other route to starting that workspace, with it. MEASURED, realtest run 2026-09-13T16:20:34: workspace `2b81f45a724642ef`'s shim accepted the start, logged `shim.convert.hooks: a hook blocked the gated action` on `SessionStart:resume`, and never answered; three daemon generations sat in that call for 35s, 3m30s and 8m30s, each ended only by the NEXT deploy's SIGTERM. It is a PRODUCT window, not a bound on the daemon's own work -- what it covers is the shim's vendor resume plus whatever `SessionStart` hooks the user configured, which are arbitrary commands -- so it is sized the way the adopt bound is: every healthy bring-up in that same run (spawn, ready, StartSession and the watcher, end to end) ran 116ms, 245ms and 254ms, and 60s is ~240x the slowest of them. An overrun is ERROR naming the unanswered call, and the bring-up fails rather than waiting |
   | `workspace.DefaultWorktreeBound` | 2m | `workspace.Deps.WorktreeBound` (tests only) | ONE create's worktree step, the `git worktree add` that cuts the branch and checks it out. It runs the repository's hooks, which are arbitrary commands, and a hook that never returned held four creates for good on 2026-10-23. MEASURED from the editor's stage records over 102 creates (2026-10-20 to 2026-10-23): median 1.4s, p90 6.8s, p95 10.7s, slowest 48.5s and 51.4s, both healthy explanation-engine checkouts; 2m is just over twice the slowest. An overrun stops git, is ERROR `daemon.workspace.create` with `bound_ms`, and fails the create |
   | `server.acceptBackoffFloor` / `acceptBackoffCeiling` | 5ms doubling to 1s | none | how long `server.RetryAccept` waits between retries of a TRANSIENT accept failure (EMFILE, ENFILE, ENOBUFS, ENOMEM, ECONNABORTED, ECONNRESET, EINTR, EAGAIN — named explicitly, never read off the deprecated `net.Error.Temporary`). Nothing waits here unless Accept actually failed; what the ceiling covers is descriptor exhaustion, where retrying at full speed spins a core and writes a record per attempt without making a descriptor available. `net.ErrClosed` is the daemon's OWN shutdown closing the listener: DEBUG and returned, never an ERROR against a clean exit |
 | `drain.ParkRetryCeiling` | one sweep cadence doubling per consecutive failure, capped at 1h | none | how long the idle sweep waits before asking a workspace whose park FAILED (a failed or unreadable directive, a warned refusal, a failed stand-down or record) again. An ordinary deferral (lease held, turn in flight, session gone) is not backed off and resets it. Before it, a failure was retried on every pass forever, and the pass cadence is the idle cutoff when that is shorter than 5m: an orphaned integration daemon at a 50ms cutoff re-ran the directive, the lease round trip, the host republish and an ERROR twenty times a second |
-| state-root watch (cmd/agent-repld/rootwatch.go `rootWatch`) | none: the kernel's report | none | a SERVING daemon verifies what it owns on disk (`daemonaddr.Claim.Verify`) once its watch is taken and at every change the kernel reports to the state root (`daemon.lock` removed or replaced among them), its parent and `daemon.addr` (`kernelevent.Follow`; never a lock file itself, since a watch's descriptor closing drops this process's record lock on the file: the watch's source is built by `followRootPaths` alone, which PANICS on any path that is one of the daemon's lock files, `daemonaddr.LockFiles` by cleaned path (the boot claim `daemon.lock`, the serving lock `daemon.serving`, its life lock `daemons/<instance>.lock` and that lock's pending name `<instance>.lock.pending`), or carries a lock file's name (`daemonaddr.LockKindOf`); `TestOnlyFollowRootPathsBuildsTheRootWatchsSource` keeps every other follow out of the package): the state root is the directory it bound in, `daemon.lock` is the inode its record lock holds, and `daemon.addr` (while published) names its address. A loss is ERROR `daemon.cmd.state_root` naming what vanished, the serving lifetime ends, and the process exits non-zero with `stood down: <loss>`. A check that cannot tell is ERROR and the next change checks again; a watch that fails is ERROR and the root goes unwatched. A daemon whose root is deleted otherwise serves on forever, and a second daemon booting on a recreated root takes a `daemon.lock` inode the first one's record lock does not conflict with |
-| `rootLossShimStopBound` (cmd/agent-repld/shimstop.go) | `drain.DefaultStandBound`, per forced stop | none | on a STATE-ROOT-LOSS stand-down ONLY (`standDownReason` `standDownStateRootLost`), the daemon force-stops every shim it supervises before exiting: each held session through `Fleet.KillSession(force)` (walked from `Fleet.Workspaces`, the in-memory map, never the store), then `Supervisor.StandDownEverySpawn` for spawns still in flight, the latch raised first; each stop gets this bound. Nothing can adopt a shim whose root is gone, because adoption goes through the store and state under that root. The outcome is INFO `daemon.cmd.state_root` with `stopped`, or ERROR naming every shim that would not stop. An orderly exit (`standDownOrderly`: drain deadline, signal) and a handover (`standDownHandover`) leave the shims for adoption, unchanged. The integration suite holds the fakeshim's kernel exit event inside 200ms of the daemon's exit |
+| state-root watch (cmd/zettel/rootwatch.go `rootWatch`) | none: the kernel's report | none | a SERVING daemon verifies what it owns on disk (`daemonaddr.Claim.Verify`) once its watch is taken and at every change the kernel reports to the state root (`daemon.lock` removed or replaced among them), its parent and `daemon.addr` (`kernelevent.Follow`; never a lock file itself, since a watch's descriptor closing drops this process's record lock on the file: the watch's source is built by `followRootPaths` alone, which PANICS on any path that is one of the daemon's lock files, `daemonaddr.LockFiles` by cleaned path (the boot claim `daemon.lock`, the serving lock `daemon.serving`, its life lock `daemons/<instance>.lock` and that lock's pending name `<instance>.lock.pending`), or carries a lock file's name (`daemonaddr.LockKindOf`); `TestOnlyFollowRootPathsBuildsTheRootWatchsSource` keeps every other follow out of the package): the state root is the directory it bound in, `daemon.lock` is the inode its record lock holds, and `daemon.addr` (while published) names its address. A loss is ERROR `daemon.cmd.state_root` naming what vanished, the serving lifetime ends, and the process exits non-zero with `stood down: <loss>`. A check that cannot tell is ERROR and the next change checks again; a watch that fails is ERROR and the root goes unwatched. A daemon whose root is deleted otherwise serves on forever, and a second daemon booting on a recreated root takes a `daemon.lock` inode the first one's record lock does not conflict with |
+| `rootLossShimStopBound` (cmd/zettel/shimstop.go) | `drain.DefaultStandBound`, per forced stop | none | on a STATE-ROOT-LOSS stand-down ONLY (`standDownReason` `standDownStateRootLost`), the daemon force-stops every shim it supervises before exiting: each held session through `Fleet.KillSession(force)` (walked from `Fleet.Workspaces`, the in-memory map, never the store), then `Supervisor.StandDownEverySpawn` for spawns still in flight, the latch raised first; each stop gets this bound. Nothing can adopt a shim whose root is gone, because adoption goes through the store and state under that root. The outcome is INFO `daemon.cmd.state_root` with `stopped`, or ERROR naming every shim that would not stop. An orderly exit (`standDownOrderly`: drain deadline, signal) and a handover (`standDownHandover`) leave the shims for adoption, unchanged. The integration suite holds the fakeshim's kernel exit event inside 200ms of the daemon's exit |
 | `handovercheck.Bound` (internal/handovercheck) | 60s | `handovercheck.New`'s bound (tests only) | the WHOLE handover check a merge gate runs once a landing's suites pass: the tip's source read out of git, the tip's and the branch's state probes built (`-p 2`, `GOMAXPROCS=2`), and the four probe runs over the whole corpus. MEASURED 2026-12-05, High Power Mode, load average 11-12, the branch changing wsm: 6.9-7.1s with the build cache warm, 21.8s (32.8 CPU-s) with it empty; about 2.75 times the worst case. A check past it fails the merge as the check's own failure, naming the bound |
 | `rollout.advertiseRefusedBound` | ERROR once after 30s | none | a SUCCESSOR waits for the boot claim in the KERNEL (`daemonaddr.Claim.AwaitBootClaim`, a blocking record lock), never on a poll, and writes `daemon.addr` the moment the incumbent's exit releases it; a claim still held after the bound is said once at ERROR and the wait goes on. A failed wait or a failed write under the held claim is ERROR and is not retried; the wait ends with the serving lifetime |
 | takeover-settled latch (`rollout.awaitTakeoverSettled`) | none: a latch, never a delay | the caller's | a HANDOVER waits before it plans anything until this daemon's own takeover has settled: `becomeIncumbent` ran and every adoption and session bring-up it started finished. A daemon that never joined is born settled. Planned beside a takeover bring-up, a handover moved a workspace the bring-up then claimed, and two daemons served it |
@@ -148,7 +148,7 @@ enqueue until its stream sent it (`publish.StreamPushes`).
 
 No client stream ends without an end frame, on ANY exit path: a handover's
 last transfer, a layout restart's stand-down, a drain, a signal, a state-root
-loss. `serve` (cmd/agent-repld/run.go) takes ONE deadline, the exit's grace,
+loss. `serve` (cmd/zettel/run.go) takes ONE deadline, the exit's grace,
 and waits on events up to it: every unary handler returned (`AwaitQuiet`),
 every push owed to a standing stream sent (`AwaitPushesSent`), then
 `Serving.EndStreams` with the surface's `Close` (idempotent), which ends every
@@ -164,13 +164,13 @@ does `http.Server.Shutdown` run, which waits for every HTTP/1.1 response to be
 flushed.
 
 The standing streams are those of EVERY service the daemon's mux serves
-(`server.servedServices`: `agentrepl.v1.AgentRepl` and the host services its
+(`server.servedServices`: `zettel.v1.Zettel` and the host services its
 auxiliary services dial, `watcher.v1.WatcherHost` and
 `resourcemanager.v1.ResourceManagerHost`), read off their descriptors;
 `server.mountService` panics on a service outside that set. A host service's
 streams end with the surface's lifetime through `server.endsWithLife`, since
 their handlers know only their request context. Regression, 2026-12-03: the
-set was read from `agentrepl.v1` alone, so the Watcher's `WatchHotspot` was
+set was read from `zettel.v1` alone, so the Watcher's `WatchHotspot` was
 counted as a call and cut at every handover.
 
 Regression, 2026-09-27: the streams were left to `Shutdown`, which waits out
@@ -243,7 +243,7 @@ length must not be sent at all.
 
 ### The integration suite's canonical daemon
 
-The rule is `modules/app/agent-repl/AGENTS.md`, "Integration tests share one
+The rule is `modules/app/zettel/AGENTS.md`, "Integration tests share one
 canonical process, each case on its own slice"; these are this suite's
 mechanics (`integration/shareddaemon_test.go`).
 
@@ -284,7 +284,7 @@ mechanics (`integration/shareddaemon_test.go`).
   banner of any workspace), `groupLoginTerminal` (one login terminal per
   account root), `groupSignInRequest` (a turn ending on a failure a sign-in
   cures asks every strip of the one login to sign in), `groupDefaultModel` (the one login's default model) and
-  `groupEditorSession` (a new editor begins agent-repl's one session) and
+  `groupEditorSession` (a new editor begins Zettel's one session) and
   `groupDerived` (a case creating a child or a fork, whose notice reaches its
   source after the case: `newDerivingDaemon`, `newDerivingOpened`). A new
   precondition is a new `daemonGroup`
@@ -312,7 +312,7 @@ mechanics (`integration/shareddaemon_test.go`).
   `"workspace"` context key, or no view owns the record.
 - **A view's idle barrier is its own slice's** (`ExpectNoPush`,
   `ExpectNoPushMatching`, `ExpectFileUnchanged`, `Daemon.AwaitIdle`): it names
-  the view's workspaces (`agentrepl.v1.AwaitIdleRequest.workspaces`) and waits
+  the view's workspaces (`zettel.v1.AwaitIdleRequest.workspaces`) and waits
   for their work and for work no workspace owns, never for another case's. Work
   a workspace owns is begun on its tracker (`inflight.ForWorkspace`); a new
   per-workspace goroutine begun on the daemon's tracker instead still works,
@@ -340,7 +340,7 @@ in-memory logger's (owner ruling, 2026-11-20).
   real daemon (`endToEndScenarios`) to prove the seam the projection cannot:
   frames over the shim socket, routed by the daemon's watcher into its feed
   and read back over its API. A new scenario needs nothing but its golden.
-- **Rewriting a golden** is `AGENT_REPL_SCENARIO_GOLDENS_WRITE=1` on the
+- **Rewriting a golden** is `ZETTEL_SCENARIO_GOLDENS_WRITE=1` on the
   in-process test.
 - **A new projection golden** (any check of what given input draws) follows
   the same shape: the real resolver and the real router in process, the
@@ -351,31 +351,31 @@ in-memory logger's (owner ruling, 2026-11-20).
 
 ## Command line (binding spellings; Go's flag package accepts one or two dashes)
 
-Emacs launches `daemon/bin/agent-repld` with NO argv — state comes from the
+Emacs launches `daemon/bin/zettel` with NO argv — state comes from the
 environment. Every flag is optional.
 
 | flag | meaning | default |
 | --- | --- | --- |
-| `--state-dir <dir>` | the state root | `$AGENT_REPL_STATE_DIR`, else `~/.claude-emacs` |
+| `--state-dir <dir>` | the state root | `$ZETTEL_STATE_DIR`, else `~/.claude-emacs` |
 | `--fake` | force the shim's offline scripted SDK (`--fake`) onto every session, and the `-fake` classifier | off |
 | `--joining <addr>` | start as the blue-green SUCCESSOR of the incumbent at `<addr>`: bind a fresh port, own no workspace, write `daemon.addr` only once every workspace is adopted | absent = incumbent |
-| `--store-socket <uds>` | the store socket passed to every shim | `$AGENT_REPL_STORE_SOCKET`, else `~/.cache/agent-repl/sock/store.sock` |
+| `--store-socket <uds>` | the store socket passed to every shim | `$ZETTEL_STORE_SOCKET`, else `~/.cache/zettel/sock/store.sock` |
 | `--shim-main <path>` | the shim entry (`agent-shim/claude/shim/dist/main.js`) | resolved from the checkout the binary was deployed from |
 | `--node <bin>` | the node binary that runs the shim | `node` on PATH |
 | `--webapp-dist <dir>` | the webapp's built assets to serve at `/` | `webapp/dist` in the checkout |
-| `--prompts-dir <dir>` | the prompts directory | `$AGENT_REPL_PROMPTS_DIR`, else `modules/app/agent-repl/prompts` in the checkout |
+| `--prompts-dir <dir>` | the prompts directory | `$ZETTEL_PROMPTS_DIR`, else `modules/app/zettel/prompts` in the checkout |
 | `--default-config-dir <dir>` | the default account root | the CLI's default (`~/.claude`) |
 | `--multi-repo-config-dir <dir>` | the account root for workspaces under `$MULTI_REPO_ROOT` | unset = the default root |
 | `--idle-cutoff <duration>` | park a session idle this long (the idle sweep) | the keep-alive idle cutoff |
 | `--pprof <unix path or 127.0.0.1:port>` | opt-in local profiling surface, opened BEFORE any dependency; a wildcard or routable bind is refused, not opened | off |
-| `--no-browser` | this daemon has NO external browser: `OpenExternal` answers `no_browser_configured` and nothing is launched. Without it the browser is still absent on a host where neither `$AGENT_REPL_BROWSER_CMD` nor the pinned default launcher exists | off |
-| `--feed-tail-retention <rows>` | how many published rows one feed retains for a tail's replay, which is what makes WatchFeed's `token_expired` refusal reachable | `$AGENT_REPL_FEED_TAIL_RETENTION`, else the resolver's `DefaultTailRetention` (4096) |
-| `--footer-momentary-dwell <duration>` | how long a MOMENTARY footer status (`interrupted`, `loading`) stands before the daemon's own successor push retires it | `$AGENT_REPL_FOOTER_MOMENTARY_DWELL`, else the resolver's `DefaultMomentaryDwell` (1.5s) |
+| `--no-browser` | this daemon has NO external browser: `OpenExternal` answers `no_browser_configured` and nothing is launched. Without it the browser is still absent on a host where neither `$ZETTEL_BROWSER_CMD` nor the pinned default launcher exists | off |
+| `--feed-tail-retention <rows>` | how many published rows one feed retains for a tail's replay, which is what makes WatchFeed's `token_expired` refusal reachable | `$ZETTEL_FEED_TAIL_RETENTION`, else the resolver's `DefaultTailRetention` (4096) |
+| `--footer-momentary-dwell <duration>` | how long a MOMENTARY footer status (`interrupted`, `loading`) stands before the daemon's own successor push retires it | `$ZETTEL_FOOTER_MOMENTARY_DWELL`, else the resolver's `DefaultMomentaryDwell` (1.5s) |
 | `--layout-version` | print the state layout this binary writes (`wsm.LayoutVersion`) and exit, opening nothing; a deploy asks it of the STAGED binary | off |
 | `--migration-kind-from=N` | print whether the migration steps from layout N to this binary's own are `additive` or `breaking` (`wsm.ChainKind`) and exit, opening nothing; exit 1 with the reason on stderr when no chain reaches this layout; a deploy asks it of the STAGED binary | unset |
 | `--replacing` | this daemon replaces an incumbent restarting across a state layout change: it waits `rollout.ReplacementClaimWait` (1m) for the boot claim instead of `daemonaddr.ClaimWaitBound`; exclusive with `--joining` | off |
 
-## Run and boot order (binding; `cmd/agent-repld`)
+## Run and boot order (binding; `cmd/zettel`)
 
 `run` performs exactly this sequence, and every step's failure is fatal:
 
@@ -389,10 +389,10 @@ environment. Every flag is optional.
    wrong;
 4. `--pprof`, BEFORE any dependency, so a boot wedged on one is still
    diagnosable through it;
-   beside it, RUNTIME profiling is armed (`cmd/agent-repld/profiling.go`,
-   `agentrepl/logging/profiling`): a session `bin/profile-agent-repl.sh`
+   beside it, RUNTIME profiling is armed (`cmd/zettel/profiling.go`,
+   `zettel/logging/profiling`): a session `bin/profile-zettel.sh`
    opens starts and stops CPU and heap profiling on SIGWINCH without a
-   restart (`/agent-repl-profile`);
+   restart (`/zettel-profile`);
 5. the ONE loopback listener, bound FIRST as the boot-exclusivity claim (an
    exclusive kernel lock on `daemon.lock` beside `daemon.addr`); an UNFLAGGED
    second daemon loses there and exits without touching the incumbent's
@@ -609,7 +609,7 @@ turn, is taken, or is dropped because the workspace was shown again).
 An ordinary boot's service step (`boot.Deps.EnsureServices`, the first thing
 the bring-up does) is `deploy.Restarter.EnsureCurrent`: launchd holds the
 store and the sidecar, and a RUNNING one whose build report is not the build
-installed in `~/.cache/agent-repl/bin` is restarted in the recorded safe
+installed in `~/.cache/zettel/bin` is restarted in the recorded safe
 order (a store restart takes the sidecar with it), judged by the one
 staleness check a deploy uses (`serviceStaleness`). A service the step just
 bootstrapped, or one launchd runs no process for, starts from the installed
@@ -621,7 +621,7 @@ on a latch (`serviceGate`, `shimclient.WithServicesReady`) the step opens,
 whether it succeeded or failed, because the editor's OpenTabs, OpenWorkspace
 and revivals start sessions concurrently with the boot's own bring-up.
 
-This is what a bounce relies on: `scripts/bounce-agent-repl-forcefully.sh`
+This is what a bounce relies on: `scripts/bounce-zettel-forcefully.sh`
 installs the fresh service binaries and stands the daemon down, and never
 touches the services itself. Stopped from outside, they went down under
 whatever the freshly relaunched daemon had already started (2026-10-03).
@@ -640,46 +640,46 @@ ending row, live and on replay.
 
 | variable | scope | meaning |
 | --- | --- | --- |
-| `AGENT_REPL_STATE_DIR` | contract | the one state root shared with Emacs, skills and tests |
-| `AGENT_REPL_FAKE` | contract | the whole stack's fake mode: shims spawn with `--fake` and the classifier is scripted. `--fake` overrides it; the flag can only turn it ON |
-| `AGENT_REPL_FORBID_VENDOR_CALLS` | contract | every REAL vendor exec site refuses (classifier, login pty with the default binary, which the Login service runs and guards itself). A SHIM SPAWN IS NOT REFUSED: the shim is our own process and has a fake mode, so the guard FORCES `--fake` on every spawn instead (`shimclient.fakeMode`) and a guarded daemon still creates, forks and prompts workspaces against the scripted SDK |
-| `AGENT_REPL_OWNED=1` | contract | propagated into every shim so vendor hooks recognize our processes |
-| (shim spawn env) | contract | the daemon's OWN environment passed through, with CLAUDE_CONFIG_DIR, AGENT_REPL_OWNED, AGENT_REPL_STATE_DIR, SHIM_BUILD_SHA, AGENT_REPL_SESSION_ID (the HostSessionId, log correlation only), AGENT_REPL_WORKSPACE_DIR (the workspace `here` names from a nested foreign worktree) set/overridden; the store socket rides argv — never a curated allowlist |
-| `AGENT_REPL_STORE_SOCKET` | contract | the store socket (a flag beats it) |
-| `AGENT_REPL_EXIT_PROFILE_DIR` | test only | a directory the daemon profiles its WHOLE LIFE into: a CPU profile starts at boot and is written as `daemon-<pid>.cpu.pprof` when the daemon stops (`agentrepl/logging/profiling`, `StartExitProfile`; `daemon.profiling.exit_started` and `exit_stopped`). Every shim it spawns inherits it and writes `shim-<pid>.cpuprofile`. A daemon started with it arms no profiling session. A profiling test run sets it on every daemon a test starts (`integration/harness/profile.go`); see "Profiler labels" |
+| `ZETTEL_STATE_DIR` | contract | the one state root shared with Emacs, skills and tests |
+| `ZETTEL_FAKE` | contract | the whole stack's fake mode: shims spawn with `--fake` and the classifier is scripted. `--fake` overrides it; the flag can only turn it ON |
+| `ZETTEL_FORBID_VENDOR_CALLS` | contract | every REAL vendor exec site refuses (classifier, login pty with the default binary, which the Login service runs and guards itself). A SHIM SPAWN IS NOT REFUSED: the shim is our own process and has a fake mode, so the guard FORCES `--fake` on every spawn instead (`shimclient.fakeMode`) and a guarded daemon still creates, forks and prompts workspaces against the scripted SDK |
+| `ZETTEL_OWNED=1` | contract | propagated into every shim so vendor hooks recognize our processes |
+| (shim spawn env) | contract | the daemon's OWN environment passed through, with CLAUDE_CONFIG_DIR, ZETTEL_OWNED, ZETTEL_STATE_DIR, SHIM_BUILD_SHA, ZETTEL_SESSION_ID (the HostSessionId, log correlation only), ZETTEL_WORKSPACE_DIR (the workspace `here` names from a nested foreign worktree) set/overridden; the store socket rides argv — never a curated allowlist |
+| `ZETTEL_STORE_SOCKET` | contract | the store socket (a flag beats it) |
+| `ZETTEL_EXIT_PROFILE_DIR` | test only | a directory the daemon profiles its WHOLE LIFE into: a CPU profile starts at boot and is written as `daemon-<pid>.cpu.pprof` when the daemon stops (`zettel/logging/profiling`, `StartExitProfile`; `daemon.profiling.exit_started` and `exit_stopped`). Every shim it spawns inherits it and writes `shim-<pid>.cpuprofile`. A daemon started with it arms no profiling session. A profiling test run sets it on every daemon a test starts (`integration/harness/profile.go`); see "Profiler labels" |
 | `MULTI_REPO_ROOT` | contract | a workspace whose main repo is under it uses the multi-repo account root |
-| `AGENT_REPL_TEMPORARY_REGISTRATION_TEST_ROOT` | test only | the ONE directory beneath which a test-run daemon may register directories inside a temporary root, which the registry otherwise refuses (owner ruling 2026-10-06, `internal/tempdirs`: `os.TempDir()`, `/tmp`, `/var/tmp`, `/var/folders`, canonicalized). It must lie strictly beneath a temporary root and not be one. It is honored ONLY with `AGENT_REPL_FORBID_VENDOR_CALLS` set; set without it, it is a BOOT REFUSAL. The integration harness names its run root and moves the daemon's `TMPDIR` to `<run root>/daemon-tmp`; unit-test binaries that open a real registry run through `tempdirstest.Main`. A test-run daemon that refuses a temporary folder with NO test root records ERROR `daemon.refusal.temporary_seam_missing`, so a launcher that forgot the seam fails its warning sweep instead of passing silently |
-| `AGENT_REPL_FAKE_SHIMS` | test only | forces every shim spawn into the shim's offline scripted SDK WITHOUT putting the whole stack in fake mode, so a suite can exercise a REAL vendor call site (the classifier's headless run) against a live session. It can only turn fake ON. It is NOT needed merely to get fake shims under the vendor guard -- the guard implies them |
-| `AGENT_REPL_TEST_HOLD_FIRST_WATCHER_START` | test only | an absolute unix socket path: the daemon dials it before starting its FIRST session watcher, after the bring-up marked the session started, and holds that start until the test closes the connection (`internal/workspace/watcherhold.go`). It pins open the window a prompt was once refused `no_session` in; the integration harness serves it as `harness.HoldFirstWatcherStart`. It is honored ONLY with `AGENT_REPL_FORBID_VENDOR_CALLS` set; set without it, or relative, it is a BOOT REFUSAL. An unreachable hold, or one that ends in anything but the test's close, fails that watcher start at ERROR `daemon.workspace.watcher_hold` |
-| `AGENT_REPL_HIBERNATE_IDLE_CUTOFF_MS` | test only | compresses the idle cutoff (the name predates the one park and is kept so an existing setting still holds) |
-| `AGENT_REPL_FEED_TAIL_RETENTION` | test only | compresses the feed's tail retention (a whole number of rows). It BEATS `--feed-tail-retention`. A malformed or non-positive value is a BOOT REFUSAL, never a fall-through to the default |
-| `AGENT_REPL_HOLDOUT_WARN_EVERY` | test only | compresses the rollout's never-free holdout warning cadence (a Go duration; the default is ten minutes). A malformed or non-positive value is a BOOT REFUSAL, never a fall-through to the default |
-| `AGENT_REPL_HANDOVER_FACTS_BOUND` | test only | bounds a successor's wait, on a mid-work adoption, for the adopted shim to re-announce its session facts (a Go duration; the default is 10s). A malformed or non-positive value is a BOOT REFUSAL |
-| `AGENT_REPL_WORKTREE_REAP_IDLE` | operator | read by the Resource Manager service, not the daemon (`cmd/agent-repl-resources/reaper.go`), as are the other `AGENT_REPL_WORKTREE_REAP_*` knobs: the landed-worktree reaper's idle threshold (a Go duration; default `24h`): a worktree with any sign of activity newer than this is never judged. A malformed or non-positive value is a BOOT REFUSAL. See "The landed-worktree reaper" |
-| `AGENT_REPL_WORKTREE_REAP_EXPIRE` | operator | the reaper's expiry (a Go duration; default `168h`, 7 days): how long a worktree that never lands may exist over unbroken repository activity before it is preserved and removed. A malformed or non-positive value is a BOOT REFUSAL. See "The landed-worktree reaper" |
-| `AGENT_REPL_WORKTREE_REAP_START_DELAY` / `AGENT_REPL_WORKTREE_REAP_EVERY` | test only | compress the reaper's schedule (defaults `5m` after start, then `24h`). Same refusal rule |
-| `AGENT_REPL_NEWS_DIGEST_SOURCES` | test only (read by the news digest service) | a JSON file of sources (`[{key, name, url, home, format}]`, format one of `atom`, `rss`, `npm`, `changelog`, `page`) that REPLACES the news digest's real sources; they are fetched unguarded, the real ones only when `AGENT_REPL_FORBID_VENDOR_CALLS` is unset. A missing or malformed file is a BOOT REFUSAL. See "The news digest" |
-| `AGENT_REPL_NEWS_DIGEST_START_DELAY` / `AGENT_REPL_NEWS_DIGEST_EVERY` / `AGENT_REPL_NEWS_DIGEST_RECHECK` | test only (read by the news digest service) | compress the news digest's schedule (defaults `2m` after start, `24h` from the previous run's end, a `15m` longest wait). A malformed or non-positive value is a BOOT REFUSAL |
-| `AGENT_REPL_INTEGRATION_ARTIFACTS` | test only (harness, not the daemon) | the directory a FAILING integration test copies its daemon's `<state root>/logs/*.log` into, one subdirectory per test (`integration/harness/artifacts.go`); unset, a failing test prints a bounded tail of each log instead, so a red in a full run never leaves only its failure line. The e2e layer's sibling is `AGENT_REPL_E2E_ARTIFACTS` |
-| `AGENT_REPL_LOCK_DIR` | test only | overrides `~/.cache/agent-repl/run` for the kernel-lock probes (the fake shim honors it too) |
-| `AGENT_REPL_BROWSER_CMD` | operator/test | the external browser launcher command for OpenExternal |
-| `AGENT_REPL_SLACK_TEAMS` | user | the Slack teams whose permalinks `OpenExternal` hands to the Slack app as `slack://` deep links instead of a browser, as `<subdomain>=<team-id>` pairs (`internal/externalbrowser/slack.go`; user guide Setup). When it names exactly one team, the feed links each `#<channel-name>` of the user's channels to its permalink on that subdomain (`internal/slackrefs`, `slackChannelSubdomain`). Applies before `AGENT_REPL_BROWSER_CMD`. A malformed value is a BOOT REFUSAL. The integration harness states it empty (`HostNeutralSlackEnv`) |
-| `AGENT_REPL_NOTIFIER_CMD` | operator/test | the Linux desktop banner program's binary (`internal/desktopnotify`); the platform's argv is unchanged, only the program it is handed to. Unset: `notify-send` on PATH, and a missing one is ERROR at boot and on every banner. macOS has no banner program: the launcher (Zettel.app) posts every banner, so this is ignored there. The integration harness and the Emacs e2e layer point it at a recorder, so no test raises a real banner |
-| `AGENT_REPL_CHIME_CMD` | operator/test | the banner chime player's binary (`internal/desktopnotify`); the platform's argv is unchanged. Unset: `afplay` playing `Glass.aiff` (macOS) or `canberra-gtk-play --id=complete` (Linux) on PATH, and a missing one is ERROR at boot and on every chime. A SOUND IS ONLY EVER A BANNER'S: the chime rings if and only if a desktop banner is made, from the one edge the banner backend reports it made on (`desktopnotify.Backend.Post`'s `made`: a handed banner once its program exits cleanly, a read-back banner once its program is up), so every banner is posted without a sound of its own and a focused Emacs, a banner given up or a failed banner program rings nothing. A made banner rings no chime while the lid is heard closed and the current audio output is the built-in speakers (`desktopnotify.BuiltInSpeakers`) or could not be read: the built-in speakers play nothing with the lid closed, so a player sent to them only runs until its bound kills it (measured 2026-12-15). The chime and the reading aloud are decided from one read per made banner (`desktopnotify.Speech.Hear`: the standing, and the audio output only while the lid is heard closed), and a silenced chime is recorded at INFO with the condition that decided it (`decided_by`). A turn the merge queue caused (conflict repair, test repair, the before and after actions, a detached merge's handback) raises no banner (`promptqueue.earnsBanner`); the merge queue raises one of its own, as a merge leaves the queue without landing (failed or abandoned; `merge.Banners`, `desktopnotify.MergeBanners`), and a merge put in line or landed raises none. It is also the player a banner read aloud is played with (`AGENT_REPL_SAY_CMD`). The integration harness and the Emacs e2e layer point it at a recorder, so no test plays a real sound |
-| `AGENT_REPL_SAY_CMD` | operator/test | the banner speech program's binary (`internal/desktopnotify`, `Speech`); its argv (`-o FILE -- TEXT`, which renders the reading to a temporary AIFF file the chime's player then plays, so `AGENT_REPL_CHIME_CMD` overrides that player too) is unchanged. Unset: `/usr/bin/say` and `/usr/bin/afplay` on macOS; no other platform reads banners aloud, which is recorded once at INFO. A MADE BANNER IS READ ALOUD IF AND ONLY IF the daemon's persistent wifi mode is on AND the lid is heard closed (both from its controller's published standing; an open lid, no lid, or a lid not heard is silent) AND the current audio output is a private listening device (`desktopnotify.PrivateListeningDevice`, owner ruling 2026-11-18: only a kind macOS positively identifies as worn, the built-in headphone jack or a Bluetooth headphones or headset class such as AirPods; every speaker and every unidentifiable output is silent). It is read from the same made edge the chime rings from, so every kind of banner is read alike, after the banner is out; the render is bounded by the text's measured rendering time and the playback by the rendered audio's own length (read from the file's COMM chunk), and a step killed by its bound is recorded as that, naming the step; every decision is recorded at INFO with the condition that decided it (`decided_by`). The integration harness points it at a recorder, so no test speaks |
-| `AGENT_REPL_AUDIO_OUTPUT_CMD` | operator/test | the program the current audio output is read with; its argv (`audio-output`) is unchanged. Unset: this daemon binary's own `audio-output` verb, which prints CoreAudio's default output device, transport, UID and data source as one `audiooutput.Device` line, run as a child bounded at 240ms so a hung CoreAudio call never holds a daemon thread. A failed read is ERROR and the banner is not read aloud. The integration harness points it at a stand-in printing the built-in speakers |
-| `AGENT_REPL_BLUETOOTH_CMD` | operator/test | the program a Bluetooth output's device class is read with; its argv (`SPBluetoothDataType -json`) is unchanged. Unset: `/usr/sbin/system_profiler`, joined to the output on its address, bounded at 240ms. IOBluetooth is not used: a command-line process asking it for a device's class is killed by macOS's privacy check. A failed read is ERROR and the banner is not read aloud; a device the report does not show connected is unidentified, so silent. The integration harness points it at a stand-in printing no device |
-| `AGENT_REPL_CLAUDE_BIN` | test only | the `claude` binary every one of the daemon's OWN calls execs, and the Login service's login pty (its `--vendor-bin` beats it): the login pty, and `internal/headless`'s runs (the classifier's routing question and the workspace naming call). A fake script in tests. Naming it EXPLICITLY is also what makes those spawns legal under `AGENT_REPL_FORBID_VENDOR_CALLS`: the guard refuses only the bare default `claude`, since an explicit path is by definition not a call to the real CLI |
-| `AGENT_REPL_DEPLOY_BUILDER` | test only | ONE executable a deploy runs as `<exe> --out <staging>` in place of the real build (`make -C proto all`, then `bin/build-frontend.sh --out <staging> <target>` per target). The integration harness's fake stages what runs, a stale component, or a failure (`integration/harness/deploybuild.go`) |
-| `AGENT_REPL_LAUNCHCTL` | operator/test | the launchctl a deploy's store/sidecar restart drives (default: `launchctl` on PATH); the harness points it at a recorder so no test reaches launchd |
-| `AGENT_REPL_LAUNCH_AGENTS_DIR` | operator/test | where the services' plists are installed (default `~/Library/LaunchAgents`); a store restart bootstraps the sidecar back from it |
-| `AGENT_REPL_SYSTEMCTL` | operator/test | the systemctl a deploy's service restart drives on Linux (default: `systemctl` on PATH); the harness points it at a recorder so no test reaches systemd |
-| `AGENT_REPL_SYSTEMD_USER_DIR` | operator/test | where the services' units are installed on Linux (default `$XDG_CONFIG_HOME/systemd/user`, else `~/.config/systemd/user`); a store restart starts the sidecar back from it |
-| `AGENT_REPL_LAUNCHER_SOCKET` | operator/test | the unix socket the launcher accepts banner posts on (flag `-launcher-socket`; `internal/desktopnotify`, `Launcher`). Default `~/.cache/agent-repl/sock/launcher.sock`, the socket the launcher's holder owns. The integration harness points it at its `FakeLauncher`'s socket, so no test reaches the real launcher |
-| `AGENT_REPL_APPLICATIONS_DIR` / `AGENT_REPL_LSREGISTER` | operator/test | where a macOS deploy installs the launcher app (default `~/Applications`) and the `lsregister` its restart registers the bundle with (default LaunchServices' own); `bin/build-launcher.sh` honors both. The integration harness points them at a directory of the test's and a recorder, so no test reaches `~/Applications` or LaunchServices |
-| `AGENT_REPL_PROMPTS_DIR` | operator | the prompts directory (the `--prompts-dir` flag beats it) |
+| `ZETTEL_TEMPORARY_REGISTRATION_TEST_ROOT` | test only | the ONE directory beneath which a test-run daemon may register directories inside a temporary root, which the registry otherwise refuses (owner ruling 2026-10-06, `internal/tempdirs`: `os.TempDir()`, `/tmp`, `/var/tmp`, `/var/folders`, canonicalized). It must lie strictly beneath a temporary root and not be one. It is honored ONLY with `ZETTEL_FORBID_VENDOR_CALLS` set; set without it, it is a BOOT REFUSAL. The integration harness names its run root and moves the daemon's `TMPDIR` to `<run root>/daemon-tmp`; unit-test binaries that open a real registry run through `tempdirstest.Main`. A test-run daemon that refuses a temporary folder with NO test root records ERROR `daemon.refusal.temporary_seam_missing`, so a launcher that forgot the seam fails its warning sweep instead of passing silently |
+| `ZETTEL_FAKE_SHIMS` | test only | forces every shim spawn into the shim's offline scripted SDK WITHOUT putting the whole stack in fake mode, so a suite can exercise a REAL vendor call site (the classifier's headless run) against a live session. It can only turn fake ON. It is NOT needed merely to get fake shims under the vendor guard -- the guard implies them |
+| `ZETTEL_TEST_HOLD_FIRST_WATCHER_START` | test only | an absolute unix socket path: the daemon dials it before starting its FIRST session watcher, after the bring-up marked the session started, and holds that start until the test closes the connection (`internal/workspace/watcherhold.go`). It pins open the window a prompt was once refused `no_session` in; the integration harness serves it as `harness.HoldFirstWatcherStart`. It is honored ONLY with `ZETTEL_FORBID_VENDOR_CALLS` set; set without it, or relative, it is a BOOT REFUSAL. An unreachable hold, or one that ends in anything but the test's close, fails that watcher start at ERROR `daemon.workspace.watcher_hold` |
+| `ZETTEL_HIBERNATE_IDLE_CUTOFF_MS` | test only | compresses the idle cutoff (the name predates the one park and is kept so an existing setting still holds) |
+| `ZETTEL_FEED_TAIL_RETENTION` | test only | compresses the feed's tail retention (a whole number of rows). It BEATS `--feed-tail-retention`. A malformed or non-positive value is a BOOT REFUSAL, never a fall-through to the default |
+| `ZETTEL_HOLDOUT_WARN_EVERY` | test only | compresses the rollout's never-free holdout warning cadence (a Go duration; the default is ten minutes). A malformed or non-positive value is a BOOT REFUSAL, never a fall-through to the default |
+| `ZETTEL_HANDOVER_FACTS_BOUND` | test only | bounds a successor's wait, on a mid-work adoption, for the adopted shim to re-announce its session facts (a Go duration; the default is 10s). A malformed or non-positive value is a BOOT REFUSAL |
+| `ZETTEL_WORKTREE_REAP_IDLE` | operator | read by the Resource Manager service, not the daemon (`cmd/zettel-resources/reaper.go`), as are the other `ZETTEL_WORKTREE_REAP_*` knobs: the landed-worktree reaper's idle threshold (a Go duration; default `24h`): a worktree with any sign of activity newer than this is never judged. A malformed or non-positive value is a BOOT REFUSAL. See "The landed-worktree reaper" |
+| `ZETTEL_WORKTREE_REAP_EXPIRE` | operator | the reaper's expiry (a Go duration; default `168h`, 7 days): how long a worktree that never lands may exist over unbroken repository activity before it is preserved and removed. A malformed or non-positive value is a BOOT REFUSAL. See "The landed-worktree reaper" |
+| `ZETTEL_WORKTREE_REAP_START_DELAY` / `ZETTEL_WORKTREE_REAP_EVERY` | test only | compress the reaper's schedule (defaults `5m` after start, then `24h`). Same refusal rule |
+| `ZETTEL_NEWS_DIGEST_SOURCES` | test only (read by the news digest service) | a JSON file of sources (`[{key, name, url, home, format}]`, format one of `atom`, `rss`, `npm`, `changelog`, `page`) that REPLACES the news digest's real sources; they are fetched unguarded, the real ones only when `ZETTEL_FORBID_VENDOR_CALLS` is unset. A missing or malformed file is a BOOT REFUSAL. See "The news digest" |
+| `ZETTEL_NEWS_DIGEST_START_DELAY` / `ZETTEL_NEWS_DIGEST_EVERY` / `ZETTEL_NEWS_DIGEST_RECHECK` | test only (read by the news digest service) | compress the news digest's schedule (defaults `2m` after start, `24h` from the previous run's end, a `15m` longest wait). A malformed or non-positive value is a BOOT REFUSAL |
+| `ZETTEL_INTEGRATION_ARTIFACTS` | test only (harness, not the daemon) | the directory a FAILING integration test copies its daemon's `<state root>/logs/*.log` into, one subdirectory per test (`integration/harness/artifacts.go`); unset, a failing test prints a bounded tail of each log instead, so a red in a full run never leaves only its failure line. The e2e layer's sibling is `ZETTEL_E2E_ARTIFACTS` |
+| `ZETTEL_LOCK_DIR` | test only | overrides `~/.cache/zettel/run` for the kernel-lock probes (the fake shim honors it too) |
+| `ZETTEL_BROWSER_CMD` | operator/test | the external browser launcher command for OpenExternal |
+| `ZETTEL_SLACK_TEAMS` | user | the Slack teams whose permalinks `OpenExternal` hands to the Slack app as `slack://` deep links instead of a browser, as `<subdomain>=<team-id>` pairs (`internal/externalbrowser/slack.go`; user guide Setup). When it names exactly one team, the feed links each `#<channel-name>` of the user's channels to its permalink on that subdomain (`internal/slackrefs`, `slackChannelSubdomain`). Applies before `ZETTEL_BROWSER_CMD`. A malformed value is a BOOT REFUSAL. The integration harness states it empty (`HostNeutralSlackEnv`) |
+| `ZETTEL_NOTIFIER_CMD` | operator/test | the Linux desktop banner program's binary (`internal/desktopnotify`); the platform's argv is unchanged, only the program it is handed to. Unset: `notify-send` on PATH, and a missing one is ERROR at boot and on every banner. macOS has no banner program: the launcher (Zettel.app) posts every banner, so this is ignored there. The integration harness and the Emacs e2e layer point it at a recorder, so no test raises a real banner |
+| `ZETTEL_CHIME_CMD` | operator/test | the banner chime player's binary (`internal/desktopnotify`); the platform's argv is unchanged. Unset: `afplay` playing `Glass.aiff` (macOS) or `canberra-gtk-play --id=complete` (Linux) on PATH, and a missing one is ERROR at boot and on every chime. A SOUND IS ONLY EVER A BANNER'S: the chime rings if and only if a desktop banner is made, from the one edge the banner backend reports it made on (`desktopnotify.Backend.Post`'s `made`: a handed banner once its program exits cleanly, a read-back banner once its program is up), so every banner is posted without a sound of its own and a focused Emacs, a banner given up or a failed banner program rings nothing. A made banner rings no chime while the lid is heard closed and the current audio output is the built-in speakers (`desktopnotify.BuiltInSpeakers`) or could not be read: the built-in speakers play nothing with the lid closed, so a player sent to them only runs until its bound kills it (measured 2026-12-15). The chime and the reading aloud are decided from one read per made banner (`desktopnotify.Speech.Hear`: the standing, and the audio output only while the lid is heard closed), and a silenced chime is recorded at INFO with the condition that decided it (`decided_by`). A turn the merge queue caused (conflict repair, test repair, the before and after actions, a detached merge's handback) raises no banner (`promptqueue.earnsBanner`); the merge queue raises one of its own, as a merge leaves the queue without landing (failed or abandoned; `merge.Banners`, `desktopnotify.MergeBanners`), and a merge put in line or landed raises none. It is also the player a banner read aloud is played with (`ZETTEL_SAY_CMD`). The integration harness and the Emacs e2e layer point it at a recorder, so no test plays a real sound |
+| `ZETTEL_SAY_CMD` | operator/test | the banner speech program's binary (`internal/desktopnotify`, `Speech`); its argv (`-o FILE -- TEXT`, which renders the reading to a temporary AIFF file the chime's player then plays, so `ZETTEL_CHIME_CMD` overrides that player too) is unchanged. Unset: `/usr/bin/say` and `/usr/bin/afplay` on macOS; no other platform reads banners aloud, which is recorded once at INFO. A MADE BANNER IS READ ALOUD IF AND ONLY IF the daemon's persistent wifi mode is on AND the lid is heard closed (both from its controller's published standing; an open lid, no lid, or a lid not heard is silent) AND the current audio output is a private listening device (`desktopnotify.PrivateListeningDevice`, owner ruling 2026-11-18: only a kind macOS positively identifies as worn, the built-in headphone jack or a Bluetooth headphones or headset class such as AirPods; every speaker and every unidentifiable output is silent). It is read from the same made edge the chime rings from, so every kind of banner is read alike, after the banner is out; the render is bounded by the text's measured rendering time and the playback by the rendered audio's own length (read from the file's COMM chunk), and a step killed by its bound is recorded as that, naming the step; every decision is recorded at INFO with the condition that decided it (`decided_by`). The integration harness points it at a recorder, so no test speaks |
+| `ZETTEL_AUDIO_OUTPUT_CMD` | operator/test | the program the current audio output is read with; its argv (`audio-output`) is unchanged. Unset: this daemon binary's own `audio-output` verb, which prints CoreAudio's default output device, transport, UID and data source as one `audiooutput.Device` line, run as a child bounded at 240ms so a hung CoreAudio call never holds a daemon thread. A failed read is ERROR and the banner is not read aloud. The integration harness points it at a stand-in printing the built-in speakers |
+| `ZETTEL_BLUETOOTH_CMD` | operator/test | the program a Bluetooth output's device class is read with; its argv (`SPBluetoothDataType -json`) is unchanged. Unset: `/usr/sbin/system_profiler`, joined to the output on its address, bounded at 240ms. IOBluetooth is not used: a command-line process asking it for a device's class is killed by macOS's privacy check. A failed read is ERROR and the banner is not read aloud; a device the report does not show connected is unidentified, so silent. The integration harness points it at a stand-in printing no device |
+| `ZETTEL_CLAUDE_BIN` | test only | the `claude` binary every one of the daemon's OWN calls execs, and the Login service's login pty (its `--vendor-bin` beats it): the login pty, and `internal/headless`'s runs (the classifier's routing question and the workspace naming call). A fake script in tests. Naming it EXPLICITLY is also what makes those spawns legal under `ZETTEL_FORBID_VENDOR_CALLS`: the guard refuses only the bare default `claude`, since an explicit path is by definition not a call to the real CLI |
+| `ZETTEL_DEPLOY_BUILDER` | test only | ONE executable a deploy runs as `<exe> --out <staging>` in place of the real build (`make -C proto all`, then `bin/build-frontend.sh --out <staging> <target>` per target). The integration harness's fake stages what runs, a stale component, or a failure (`integration/harness/deploybuild.go`) |
+| `ZETTEL_LAUNCHCTL` | operator/test | the launchctl a deploy's store/sidecar restart drives (default: `launchctl` on PATH); the harness points it at a recorder so no test reaches launchd |
+| `ZETTEL_LAUNCH_AGENTS_DIR` | operator/test | where the services' plists are installed (default `~/Library/LaunchAgents`); a store restart bootstraps the sidecar back from it |
+| `ZETTEL_SYSTEMCTL` | operator/test | the systemctl a deploy's service restart drives on Linux (default: `systemctl` on PATH); the harness points it at a recorder so no test reaches systemd |
+| `ZETTEL_SYSTEMD_USER_DIR` | operator/test | where the services' units are installed on Linux (default `$XDG_CONFIG_HOME/systemd/user`, else `~/.config/systemd/user`); a store restart starts the sidecar back from it |
+| `ZETTEL_LAUNCHER_SOCKET` | operator/test | the unix socket the launcher accepts banner posts on (flag `-launcher-socket`; `internal/desktopnotify`, `Launcher`). Default `~/.cache/zettel/sock/launcher.sock`, the socket the launcher's holder owns. The integration harness points it at its `FakeLauncher`'s socket, so no test reaches the real launcher |
+| `ZETTEL_APPLICATIONS_DIR` / `ZETTEL_LSREGISTER` | operator/test | where a macOS deploy installs the launcher app (default `~/Applications`) and the `lsregister` its restart registers the bundle with (default LaunchServices' own); `bin/build-launcher.sh` honors both. The integration harness points them at a directory of the test's and a recorder, so no test reaches `~/Applications` or LaunchServices |
+| `ZETTEL_PROMPTS_DIR` | operator | the prompts directory (the `--prompts-dir` flag beats it) |
 | `SHIM_BUILD_SHA` | operator/test | the shim build stated for a checkout with NO bundle on disk. In production every spawn is stamped with the CONTENT HASH (sha256) of the installed bundle it runs, held from the hash to the shim's answer so an install cannot swap the bytes between them (`buildid.ShimBundle`); this variable answers only while no bundle exists at `--shim-main`. With neither, the SPAWN refuses (`spawn_failed`), naming both — an unstamped shim cannot be judged for staleness. It has no flag |
-| `AGENT_REPL_CHECKOUT` | operator | the agent-repl module root (`modules/app/agent-repl`) the binary was deployed from. It is resolved without this: the executable's own ancestors are walked first, and the path this daemon's source was COMPILED from answers when the binary was built outside the tree (`go build -o <tmp>`, which every test harness does). `--shim-main`, `--webapp-dist` and `--prompts-dir` default beneath it; `proto/vocab/` (the render colors and paint classes) and `daemon/bin/.built-sha` are read from it and have NO flag |
+| `ZETTEL_CHECKOUT` | operator | the Zettel module root (`modules/app/zettel`) the binary was deployed from. It is resolved without this: the executable's own ancestors are walked first, and the path this daemon's source was COMPILED from answers when the binary was built outside the tree (`go build -o <tmp>`, which every test harness does). `--shim-main`, `--webapp-dist` and `--prompts-dir` default beneath it; `proto/vocab/` (the render colors and paint classes) and `daemon/bin/.built-sha` are read from it and have NO flag |
 
 ## The daemon posts every desktop banner (`internal/desktopnotify`)
 
@@ -713,8 +713,8 @@ so it steers no later return to Emacs.
 - **On macOS the launcher posts every banner** (`launcher/`, `launcher/AGENTS.md`;
   `desktopnotify.Launcher`, `internal/desktopnotify/launcher.go`). Zettel.app, run
   resident by launchd as `app.zettel.launcher`, is the SERVER: it accepts on
-  `~/.cache/agent-repl/sock/launcher.sock` (flag `-launcher-socket`, env
-  `AGENT_REPL_LAUNCHER_SOCKET`), a socket its holder owns for good, and the
+  `~/.cache/zettel/sock/launcher.sock` (flag `-launcher-socket`, env
+  `ZETTEL_LAUNCHER_SOCKET`), a socket its holder owns for good, and the
   daemon DIALS it per banner, so a daemon standing down (a drain) or either
   daemon of a handover posts exactly like a serving one, and a dial made while the
   launcher restarts queues in the held socket's backlog. A banner is never lost
@@ -761,24 +761,24 @@ so it steers no later return to Emacs.
   and again after, and `Notifier.Close` cancels and joins them before the state
   client closes.
 
-## Persistent wifi is its own service (`cmd/agent-repl-wifi`, `internal/persistentwifi`, `internal/wifirpc`)
+## Persistent wifi is its own service (`cmd/zettel-wifi`, `internal/persistentwifi`, `internal/wifirpc`)
 
 - THE DAEMON DOES NOT RUN PERSISTENT WIFI. The lid and power-source watchers, the
   `pmset` settings, the display sleep, the application freeze
   (`internal/appfreeze`, with its thaw guard) and the Wi-Fi failover run in the
-  persistent-wifi service, `com.agentrepl.persistent-wifi` (`services/AGENTS.md`),
+  persistent-wifi service, `com.zettel.persistent-wifi` (`services/AGENTS.md`),
   a command of this module, so a daemon restart or deploy never stops the
   failover and a fault in the Wi-Fi code never takes the daemon down.
   `docs/protobuf-design/persistent-wifi.md`, section 15, is the record.
 - THE SERVICE KEEPS THE ISOLATION CONTRACT: `persistentwifi.v1` holds both
   directions in its own messages (`UpdatePersistentWifiMode*`, `PersistentWifi*`,
   respelled one to one) and imports no core proto package, so the Go closure of
-  `cmd/agent-repl-wifi` reaches none. The daemon translates `agentrepl.v1` to and
+  `cmd/zettel-wifi` reaches none. The daemon translates `zettel.v1` to and
   from them in `internal/wifitranslate` (a unit test per translation, and a
   descriptor test that both packages keep one shape); `wifirpc` and
   `persistentwifi` speak only `persistentwifi.v1`.
   `TestNoServiceImportsACoreProtoPackage` (`reposcans/daemonrules`) refuses a core
-  proto package in the closure of every command under `cmd` but `agent-repld`.
+  proto package in the closure of every command under `cmd` but `zettel`.
 - THE DAEMON KEEPS THE API SURFACE AND ITS OWN REACTION. `UpdatePersistentWifiMode`
   is validated by `persistentwifi.ValidateUpdate` (the one validator, whose
   `ValidUpdate` is the only request `persistentwifi.Controller.Update` takes) and
@@ -786,11 +786,11 @@ so it steers no later return to Emacs.
   streams show is the one `wifirpc.Client` follows (`persistentwifi.v1.WatchStanding`)
   on a socket a socket holder owns, so a connect queues until the service
   accepts. The standing watch dials only once the boot's standalone step, which
-  ensures that holder, has returned (`afterGate` in `cmd/agent-repld`). The daemon moves its own view gate (`viewquiet`) from the quiet state
+  ensures that holder, has returned (`afterGate` in `cmd/zettel`). The daemon moves its own view gate (`viewquiet`) from the quiet state
   the standing carries (`wifiStandingReceiver`): its views stop and its page
   views freeze while the lid is closed, as before.
 - A STANDING THE SERVICE DID NOT SERVE IS NEVER SHOWN. The client publishes
-  `agentrepl.v1.PersistentWifiState.service_unreachable` from daemon start until
+  `zettel.v1.PersistentWifiState.service_unreachable` from daemon start until
   the first connection serves, and the moment a serving connection ends, before
   it reopens; that standing carries no quiet state, so the gate lifts. The boot
   never waits on the service, and a service that is down is recorded, never
@@ -805,15 +805,15 @@ so it steers no later return to Emacs.
   it before the display wakes, so the daemon's views stop first and lift first.
 - Every timeout in these packages is five times its measured expected time, with
   the measurement and its date at the site (`wifirpc.DefaultFirstStandingBound`,
-  `readHeaderTimeout`, `cmd/agent-repl-wifi`'s `shutdownGrace`, `probeTimeout`
+  `readHeaderTimeout`, `cmd/zettel-wifi`'s `shutdownGrace`, `probeTimeout`
   and `stopGrace`).
 
-## The Watcher is its own service (`cmd/agent-repl-watcher`, `internal/watcherpass`)
+## The Watcher is its own service (`cmd/zettel-watcher`, `internal/watcherpass`)
 
 - THE DAEMON WATCHES NO OUTSIDE SYSTEM. Pull requests, GitHub merge queues and
   workflow runs (`internal/prwatch`) and Slack threads with the reaction
   initiator (`internal/slackwatch`) run in the Watcher service,
-  `com.agentrepl.watcher` (`services/AGENTS.md`), a command of this module
+  `com.zettel.watcher` (`services/AGENTS.md`), a command of this module
   that this binary does not link. `docs/protobuf-design/watcher.md` is the
   record.
 - THE DAEMON IS THE PASSTHROUGH. Each agent API verb the Watcher owns is
@@ -839,11 +839,11 @@ so it steers no later return to Emacs.
   (`ReconcileFollows`), which derives the owned and followed-workspace
   follows from those tables; a lost wake delays a follow by one tick.
 
-## The login terminal is its own service (`cmd/agent-repl-login`, `internal/loginpty`, `internal/loginrpc`, `internal/loginroute`)
+## The login terminal is its own service (`cmd/zettel-login`, `internal/loginpty`, `internal/loginrpc`, `internal/loginroute`)
 
 - THE DAEMON DOES NOT RUN THE LOGIN PTY. The vendor's login terminal per account
   root (the pty, its scrollback and its viewers) runs in the Login service,
-  `com.agentrepl.login` (`services/AGENTS.md`), a command of this module, so a
+  `com.zettel.login` (`services/AGENTS.md`), a command of this module, so a
   daemon restart or deploy never ends a login in progress and a change to the
   daemon never rebuilds the service. `docs/protobuf-design/login.md` is the
   record.
@@ -852,30 +852,30 @@ so it steers no later return to Emacs.
   translates `OpenLogin`, `SendLoginInput`, `CloseLogin` and `WatchLoginTerminal`
   one to one into `login.v1` calls (`loginrpc.Client`). It holds no login logic,
   and the mirrored messages are never a consolidation candidate.
-- THE SERVICE'S CLOSURE REACHES NO CORE PROTO: `go list -deps ./cmd/agent-repl-login | grep proto/`
+- THE SERVICE'S CLOSURE REACHES NO CORE PROTO: `go list -deps ./cmd/zettel-login | grep proto/`
   shows `login.v1` alone. `internal/loginpty`, `internal/loginrpc` and every
   package they import stay free of core protos; a core proto in that closure
   rebuilds the service with every daemon change.
 - THE DAEMON FOLLOWS THE FLOWS; THE SERVICE NEVER CALLS IT. `loginrpc.Client.FollowFlows`
   (the `login_flows` background loop, after the boot's standalone step) tells
-  `agentreplsession.LoginWatch` each account root's opening and ending, from a
+  `zettelsession.LoginWatch` each account root's opening and ending, from a
   standing the service begins every connection with, so a flow lost with a
   restarted service is told as ended. No event id or journal exists because no
   event is lost.
 - A SERVICE THAT IS DOWN IS RECORDED, NEVER COVERED. `loginrpc.Client` records a
   call it could not complete once, at ERROR, and answers it unavailable.
 
-## The chess boards are their own service (`cmd/agent-repl-chessboard`, `internal/chessboard`, `internal/chessboardrpc`)
+## The chess boards are their own service (`cmd/zettel-chessboard`, `internal/chessboard`, `internal/chessboardrpc`)
 
 - THE DAEMON DOES NOT RUN THE CHESS BOARDS. Finding the explanation-engine
   checkout, building the widget and `cee-webapp` from it, starting `cee-webapp`
   through `gns cee debug webapp`, and asking it for a board's widget data and a
-  square's answer run in the chess board service, `com.agentrepl.chessboard`
+  square's answer run in the chess board service, `com.zettel.chessboard`
   (`services/AGENTS.md`), a command of this module, so a daemon restart or
   deploy never rebuilds the widget or stops `cee-webapp`, and a fault in the
   board code never takes the daemon down. `docs/protobuf-design/chessboard.md`
   is the record.
-- ITS CLOSURE IS ITS OWN. `go list -deps ./cmd/agent-repl-chessboard | grep proto/`
+- ITS CLOSURE IS ITS OWN. `go list -deps ./cmd/zettel-chessboard | grep proto/`
   names `chessboard/v1` and its Connect package and nothing else; its deploy stamp
   is that closure (`bin/lib-deploy-stamp.sh`). `internal/chessboard` must never
   import `frontend.v1`, `conversation.v1` or any core package.
@@ -894,7 +894,7 @@ so it steers no later return to Emacs.
   watch. A watch that ends before it opened ends the follow with an error, since
   reopening it at once would only spin. The loop dials only once the boot's
   standalone step, which ensures the service's socket holder, has returned
-  (`afterGate` in `cmd/agent-repld`). The boot never waits on the service.
+  (`afterGate` in `cmd/zettel`). The boot never waits on the service.
 - THE SERVICE'S BOOT RECOVERY is `chessboard.Boards.RecoverBuilt`: it serves the
   widget build the checkout already holds under its current stamp, so a bundle URL
   drawn before a restart resolves before any board does. Boards themselves hold no
@@ -904,18 +904,18 @@ so it steers no later return to Emacs.
   each call records its `took_ms` and each stop its `drain_us`, and the bounds are
   re-sized from those records.
 
-## The Resource Manager is its own service (`cmd/agent-repl-resources`, `internal/resourcesrpc`, `internal/resourcesclient`)
+## The Resource Manager is its own service (`cmd/zettel-resources`, `internal/resourcesrpc`, `internal/resourcesclient`)
 
 - THE DAEMON DOES NOT MEASURE OR SWEEP. The process collector and its restart
   windows (`internal/procmetrics`), the web-content sampler
   (`internal/webfootprint`), the storage sweep (`internal/storagesweep`) and the
   landed-worktree reaper (`internal/worktreereap`) run in the Resource Manager,
-  `com.agentrepl.resources` (`services/AGENTS.md`), a command of this module.
+  `com.zettel.resources` (`services/AGENTS.md`), a command of this module.
   `docs/protobuf-design/resource-manager.md` is the record.
 - ITS CLOSURE REACHES NO CORE PROTO: it reads the workspace and repository
   records through `internal/wsrecord` (a read-only connection of its own over
   named columns), never `internal/wsm`, and its own package is
-  `resourcemanager.v1`. `go list -deps ./cmd/agent-repl-resources | grep proto/`
+  `resourcemanager.v1`. `go list -deps ./cmd/zettel-resources | grep proto/`
   names only `resourcemanager/v1`.
 - THE DAEMON IS A PASSTHROUGH. `PruneStorage` and `ReapWorktrees` are translated
   one to one (`internal/server` `storage.go`, `reap.go`), the memory popups and
@@ -960,7 +960,7 @@ every other prompt is `hold_for_turn_end`.
 
 ## Kernel locks (shim-held; the daemon only probes)
 
-`~/.cache/agent-repl/run/workspace-<md5hex(clean abs dir)[:8]>.lock` (probed
+`~/.cache/zettel/run/workspace-<md5hex(clean abs dir)[:8]>.lock` (probed
 with `open + flock(LOCK_EX|LOCK_NB)`, released at once) and
 `session-<vendor session id>.lock` (never probed by the daemon).
 
@@ -986,7 +986,7 @@ vendor child's socket and files), `merge-logs/`.
 
 ## Wiring (wave 3: the graph is complete)
 
-`cmd/agent-repld`'s `buildGraph` builds every component and returns the
+`cmd/zettel`'s `buildGraph` builds every component and returns the
 server's and the boot sequence's dependencies, the LATE BINDINGS and the
 background loops. `graph.go`'s `unwired` list is EMPTY: every Deps field has a
 landed producer. The list stays so a future dependency with no producer is
@@ -994,7 +994,7 @@ declared there and fails the boot loudly, naming it, rather than being filled
 with a stand-in at the composition root.
 
 Two edges point backwards and are closed with FORWARDERS in
-`cmd/agent-repld/forward.go`, bound by `run` immediately after `server.New`
+`cmd/zettel/forward.go`, bound by `run` immediately after `server.New`
 and before anything is served: the rollout's and the drain's pushes
 (`WorkspacePusher`, `ParticipantSource`, the announcers) and the workspace
 verbs' `HostRelay` (`srv.Relay()`). The background loops, the drain sweep
@@ -1322,7 +1322,7 @@ relaunch engine already used. Whether a SESSION runs on it is a separate fact
   start the shim answers `already_started` TAKES the running session
   (`takeRunningSession`, its watches opened attach-only): never a failed
   start, a fault or a relaunch.
-- A start that met a vendor or network fault is no agent-repl failure to
+- A start that met a vendor or network fault is no Zettel failure to
   its callers (`startEndedByDaemon`): the fault itself is the record.
 
 ## A feed's history source is the store, never a shim or the vendor session
@@ -1444,7 +1444,7 @@ stamped frame keeps the WARN `daemon.feed.subagent_without_start`.
 ## Deploy (`internal/deploy`, `internal/buildid`)
 
 THE DAEMON OWNS DEPLOYS; there is no deploy script. `Deploy{force}` (and the
-`agent-repld deploy [-force]` verb and Emacs's `agent-repl-deploy`, both thin
+`zettel deploy [-force]` verb and Emacs's `zettel-workspace-deploy`, both thin
 callers of it) and a self-merge landing (`merge.Trigger.Landed`, ONCE per
 landing however many commits it carries) run `deploy.Deployer.Deploy`:
 
@@ -1470,11 +1470,11 @@ landing however many commits it carries) run `deploy.Deployer.Deploy`:
    `~/Applications`, `Live.LauncherApp`, and a stray `Zettel.app` in the live cache bin from an
    older build removed with an INFO record, `removeStrayLauncherApp`);
 4. decide, component by component, against each RUNNING process's reported
-   build: store/sidecar by their build report (`agentrepl/logging/buildreport`)
+   build: store/sidecar by their build report (`zettel/logging/buildreport`)
    and restart them in the recorded safe order (`Restarter`); the launcher app
    by its build report (`launcher.build.json`), judged by the same
    `serviceStaleness`, restarted with `Restarter.RestartLauncher` (first retires the
-   old `com.agentrepl.notifier` launch agent, booting it out and deleting its
+   old `com.zettel.notifier` launch agent, booting it out and deleting its
    plist when present, and logging each; ensures the
    launcher's socket holder, `Restarter.LauncherHolder`; `lsregister -f` on the
    installed bundle; then a start or kickstart of `app.zettel.launcher`) when
@@ -1618,7 +1618,7 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   - an empty selection passes without starting the runner, at INFO, drawn as
     a settled tests tab with no suites (`gate.go`, `gateNothing`);
   - a fixing attempt is handed the failing tests by name in
-    `.agent-repl-merge-failing-tests` (`failingtests.go`), kept out of commits
+    `.zettel-merge-failing-tests` (`failingtests.go`), kept out of commits
     through the repository's `info/exclude`, and the selected suites run again
     after it;
   - tests-then-fix fails the merge once its last fixing attempt leaves the
@@ -1631,7 +1631,7 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   - every gate edge is INFO `daemon.merge.tests`, timed.
 - **THE TARGET IS NEVER A WORKING TREE FOR A MERGE.** The target moves only by
   `gitclient.FastForward`, the ONE git carrying `gitclient.MergeQueueMarker`
-  (`AGENT_REPL_MERGE_QUEUE=1`), which is how the repository's
+  (`ZETTEL_MERGE_QUEUE=1`), which is how the repository's
   `.githooks/reference-transaction` tells the queue's move of master from a
   hand merge; every other git has the marker scrubbed.
 - **NOTHING PARKS.** A failed merge leaves the queue at once as `merge_failed`
@@ -1813,13 +1813,13 @@ gate governor are gone.
     in flight never stands as a lease with no entry, because its teardown
     releases the lease before it removes the entry.
 
-## `agent-repld merge-queue` is how an agent reads and steers a queue
+## `zettel merge-queue` is how an agent reads and steers a queue
 
-`cmd/agent-repld/agentcli.go` (the `merge-queue` noun), one of the agent
+`cmd/zettel/agentcli.go` (the `merge-queue` noun), one of the agent
 API's nouns. Like every agent API command it is ONE rpc, prints the answer
 as protojson, decides nothing and never runs git. Asking for a merge is not
-this noun's: `agent-repld workspace finished` lands a workspace's own branch
-and a landing child (`agent-repld workspace create -source-branch BRANCH -one-shot`) a
+this noun's: `zettel workspace finished` lands a workspace's own branch
+and a landing child (`zettel workspace create -source-branch BRANCH -one-shot`) a
 named branch.
 
 - `status [-repository here|DIR]` reads `GetMergeQueueStatus`, every queue
@@ -1851,7 +1851,7 @@ named branch.
 
 A workspace's parent is its merge target (`creation_jobs.target_dir`) and
 its roster nesting (`workspaces.parent_id`). `SetWorkspaceParent`, which
-`agent-repld workspace set -parent` sends, changes both through ONE
+`zettel workspace set -parent` sends, changes both through ONE
 operation, `internal/retarget`, which never answers success unless the
 notice naming the new target is queued in the workspace's session.
 
@@ -2296,9 +2296,9 @@ run; the contract steps between them are owed. So every deploy is a handover,
 and two daemons serve side by side for as long as a busy turn keeps a
 workspace on the old one.
 
-The deploy asks the STAGED daemon binary its layout (`agent-repld
+The deploy asks the STAGED daemon binary its layout (`zettel
 -layout-version`, `deploy.BinaryLayout`), and when it differs from the running
-one, what the steps between them are (`agent-repld -migration-kind-from=N`,
+one, what the steps between them are (`zettel -migration-kind-from=N`,
 `deploy.BinaryMigrationKind`, answering `additive` or `breaking` from
 `wsm.ChainKind`). A binary that cannot answer either question is refused at
 ERROR: nothing is handed over or restarted on a guess.
@@ -2360,7 +2360,7 @@ The `Deploy` rpc answers this decision with the daemon's
 `DeployComponentOutcome.restarting` arm (`DeployRestarting`: the running and
 fresh state layouts, the workspaces standing down, how many were busy, and
 whether it is forced); equal or negative layouts are refused as a decision the
-arm cannot state. `agent-repld deploy` prints it as
+arm cannot state. `zettel deploy` prints it as
 `daemon build=… restarting layout=N→M workspaces=W busy=B forced=F`.
 
 OPEN CONTRACT QUESTION: the announcement reuses `self_merge_rollout` with the
@@ -2370,7 +2370,7 @@ ruling.
 ## A prompt that moves to another turn records the move (`wsm` turn successions)
 
 Owner contract, 2026-11-10 (`docs/protobuf-design/workspace-gather.md`). A
-workspace gather (`internal/gather`, `agent-repld workspace gather`) takes a
+workspace gather (`internal/gather`, `zettel workspace gather`) takes a
 target's answer from the turn its prompt went into, so every path that moves
 a prompt off the turn it was minted as writes a turn succession
 (`wsm.RecordTurnSuccession`), and `wsm.SucceedingTurn` follows the chain.
@@ -2426,18 +2426,18 @@ profile splits by test.
 `internal/dlog` owns the daemon's logging function and exposes `Logger.Debug`,
 `Logger.Info`, `Logger.Warn`, and `Logger.Error`. Every logical branch records
 `operation = daemon.<package>.<verb>` plus structured context, per
-`../logging-contract.md`. `AGENT_REPL_LOG_LEVEL` selects the minimum persisted
+`../logging-contract.md`. `ZETTEL_LOG_LEVEL` selects the minimum persisted
 and terminal-mirrored level (`debug`, `info`, `warn`, or `error`) and defaults
 to `info`; any other value is a boot error. A level other than `info` is a
-window that holds only with an unexpired `AGENT_REPL_LOG_LEVEL_UNTIL` at most
+window that holds only with an unexpired `ZETTEL_LOG_LEVEL_UNTIL` at most
 five minutes away and reverts to `info` by itself
-(`agentrepl/logging.Window`, `daemon.dlog.level_window`). The daemon's level
+(`zettel/logging.Window`, `daemon.dlog.level_window`). The daemon's level
 also gates the webapp and sidecar records it persists. The integration
 harness grants its debug level the full window.
 
 Global records land in `<state>/logs/daemon.run.log`. The run log appends
 across process restarts and rotates at 64 MiB through
-`agentrepl/logging.OpenRotating`, retaining `logging.DefaultBackups`
+`zettel/logging.OpenRotating`, retaining `logging.DefaultBackups`
 generations. Workspace-bound daemon records go to
 `<workspace>/.claude/emacs/daemon.log`; the shim writes `shim.log` through its
 inherited descriptor, and forwarded webapp and sidecar records go to
@@ -2460,7 +2460,7 @@ ONE group per workspace. `run.go` binds the lookup
 (`Surfaces.BindWorkspaceIDs`, `db.WorkspaceByDir`) the moment the state client
 is open and before any workspace-owned record; a workspace the roster cannot
 name is REFUSED, never attributed to anything derived from the path. A newly
-minted target is `logs/agent-repl-<minted id>-<sink>-*.log`, and an INFO
+minted target is `logs/zettel-<minted id>-<sink>-*.log`, and an INFO
 (`daemon.dlog.sink_opened`) states the scheme on every sink open. Registration
 therefore resolves its workspace sink only AFTER `RegisterWorkspace` mints the
 row; the git derivations before it go to the run log with the announced
@@ -2485,7 +2485,7 @@ postcondition logged "still present after removal" at ERROR. The mark is taken
 under the mutex every sink open holds, so the race is closed, not narrowed.
 
 `daemon.log`, `webapp.log`, and `sidecar.log` rotate synchronously at 64 MiB
-through `agentrepl/logging.OpenRotating`, retain `logging.DefaultBackups`
+through `zettel/logging.OpenRotating`, retain `logging.DefaultBackups`
 generations, and atomically refresh their canonical symlink after each roll.
 An already-open reader remains on the retired inode.
 
@@ -2648,7 +2648,7 @@ states none:
   `headless.Request.Tools`, which it must name. Only the IPO outlook is this
   kind today.
 
-When an agent adds a headless call to an agent-repl backend, it asks the user
+When an agent adds a headless call to a Zettel backend, it asks the user
 which kind the call is, and never picks one itself.
 
 ## Workspace naming: one call, and a fork brings its conversation
@@ -2751,7 +2751,7 @@ trips rule 2(b) — correctly.
 ## A final response revised from highlighted words
 
 While the user's text selection holds words of one final response
-(`agentrepl.v1.SelectResponseText`, held by `internal/server/response_text.go`),
+(`zettel.v1.SelectResponseText`, held by `internal/server/response_text.go`),
 the user's next prompt to the root feed takes the highlight and revises that
 response instead of minting a turn (`SubmitPromptSuccess.response_revising`).
 An agent's prompt never takes it.
@@ -2860,7 +2860,7 @@ The integration fake pushes one with `push_retired` (`ShimControl.PushRetired`).
 
 Table-driven tests, Arrange/Act/Assert, one test file per source file, one
 edge case per test CASE (a case is the smallest unit the runner names: a
-`t.Run` subtest counts); synchronization is the `agent-repl-tests` skill, "Synchronization: events, never time". GIT IS NEVER CALLED
+`t.Run` subtest counts); synchronization is the `zettel-tests` skill, "Synchronization: events, never time". GIT IS NEVER CALLED
 DURING TESTING (user directive): every package above the git client tests
 against a fake `gitclient.Git`; the integration harness scripts every git
 fact (commits, conflicts, landed ranges, worktree lists) as fixture data;
@@ -2928,7 +2928,7 @@ AGENTS.md section "The viewed mode" owns the cross-surface invariant.
 Owner ruling, 2026-09-20. A workspace's session row records a terminal — its
 cause of death — and three surfaces compose off it; the roster RECEDES a row
 whose session reads `killed`, and Emacs gives a tab only to a row that is not
-receded (`lisp/roster.el`'s `agent-repl-roster-desired-tabs`). So a stale
+receded (`lisp/roster.el`'s `zettel-workspace-roster-desired-tabs`). So a stale
 terminal is not a cosmetic wrong: it is a workspace the user cannot reach.
 
 Nothing ever RETIRED one. The only write that cleared a terminal was a
@@ -3190,7 +3190,7 @@ Owner ruling, 2026-10-06 (`internal/promptqueue/vendorblock.go`,
   standing account or vendor block (`auth`, `usage_limit`, `billing`,
   `vendor_error`) or a retry holding the running turn (`api_retrying`). A
   vendor that will not START is not one; `Deps.SessionStarted` covers it.
-  NOR IS A RETRY AGENT-REPL HAS SCHEDULED (owner ruling, 2026-10-20,
+  NOR IS A RETRY ZETTEL HAS SCHEDULED (owner ruling, 2026-10-20,
   `internal/resolve/footer/vendorretry.go`): while the shim's
   `SessionVendorErrorRetry` names one, `VendorBlock` answers none whatever
   else stands, because a prompt sent then is itself the retry and goes at
@@ -3203,10 +3203,10 @@ Owner ruling, 2026-10-06 (`internal/promptqueue/vendorblock.go`,
   `SubmitSessionAct` are not held by it.
 - **THE RELEASE EDGE** is the footer mutation in which the block stops
   standing (`footer.WithVendorServes`, bound through
-  `cmd/agent-repld`'s `vendorServesForwarder` to `Queue.OnVendorServes`,
+  `cmd/zettel`'s `vendorServesForwarder` to `Queue.OnVendorServes`,
   which runs off the caller's goroutine and is joined by `Drain`): a session
   (re)start, a rate-limit verdict that is not rejected, a new turn opening, the
-  retried call answered, the retried turn ending, agent-repl scheduling its own
+  retried call answered, the retried turn ending, Zettel scheduling its own
   retry of a failed turn. A session coming up
   (`ReleaseReconnectHolds`) releases them too, which carries them across a
   daemon restart. No release happens while the block still stands, and the
@@ -3268,7 +3268,7 @@ source"; `internal/resolve/footer/activity.go` composes it.
 ## A deferred prompt is held for the turn's end, never classified, and durable
 
 Owner ruling, 2026-09-28: held prompts survive outages AND restarts, deferred
-ones (`SPC j RET`) included. `agentrepl.v1.SubmitPromptRequest.delivery =
+ones (`SPC j RET`) included. `zettel.v1.SubmitPromptRequest.delivery =
 SUBMIT_PROMPT_DELIVERY_DEFERRED` (`internal/promptqueue/classify.go`,
 `internal/wsm` `held_prompts.delivery`, layout 12).
 
@@ -3349,10 +3349,10 @@ its serving row. Those are independent, so two rules hold
   minted its token (`FeedWatchToken.instance`), which holds its pin. Every
   stream carried from another daemon goes through `pipeStream`, forwarded and
   relayed alike.
-  - The target states its acceptance in the `Agent-Repl-Accepted` response
+  - The target states its acceptance in the `Zettel-Accepted` response
     header, since a refused stream answers headers too.
   - The target holds the relayed page as connected to the workspace
-    (`Agent-Repl-Relayed-Page`, `holdRelayedPage`), so the page facts an open
+    (`Zettel-Relayed-Page`, `holdRelayedPage`), so the page facts an open
     waits on live with the daemon that serves the workspace.
   - A target that ends the view cleanly ends the subscription `moved`, and the
     page subscribes again. A handed-away workspace still ends `failed` with
@@ -3401,13 +3401,13 @@ Rules that fall out of it, and that a change to any of these numbers must keep:
 
 ## The storage sweep (`internal/storagesweep`)
 
-The Resource Manager service (`cmd/agent-repl-resources`, "The Resource
-Manager is its own service" above) deletes agent-repl's own stored data once
+The Resource Manager service (`cmd/zettel-resources`, "The Resource
+Manager is its own service" above) deletes Zettel's own stored data once
 nothing will read it again; the daemon only passes `PruneStorage` through. One
 background loop (`storage_sweep` in the service's `main.go`): the first sweep
 `10m` after start, then one every `24h`, under `internal/sweepguard` with
-`<lock dir>/storage-sweep.lock`. `agent-repld runtime prune-storage
-[-preview]` (`agentrepl.v1.PruneStorage`) runs one now; `-preview` judges
+`<lock dir>/storage-sweep.lock`. `zettel runtime prune-storage
+[-preview]` (`zettel.v1.PruneStorage`) runs one now; `-preview` judges
 exactly as a sweep does and deletes nothing. Beside it, on its own goroutine
 and under the same guard, the Go build cache is trimmed alone as the daemon
 starts and then every `1h` (below).
@@ -3432,9 +3432,9 @@ deadline any row allows and no more than the least any allows:
 A registry that cannot be read, or a row whose key cannot be derived, deletes
 no shim state that sweep (ERROR).
 
-**Aged caches.** `~/.cache/agent-repl/profiles` (`AGENT_REPL_PROFILE_ROOT`,
+**Aged caches.** `~/.cache/zettel/profiles` (`ZETTEL_PROFILE_ROOT`,
 keeping `active`, `armed` and the session `active` names) and
-`~/.cache/agent-repl/test-passes` (`AGENT_REPL_TEST_PASSES`): an entry whose
+`~/.cache/zettel/test-passes` (`ZETTEL_TEST_PASSES`): an entry whose
 own modification time is over 5 days old is deleted (`aged`).
 
 **Logs of untouched workspaces** (`logs.go`). The writers' retention removes
@@ -3444,7 +3444,7 @@ reaches such a file. The sweep reads the workspace's own record instead: a
 CLOSED workspace whose newest stamp (`wsm.Workspace.LastTouched`: created, last
 activity, last selection, merge, close) is over 5 days old loses every
 daemon-written log file it has under `<state root>/logs`
-(`agent-repl-<id>-(daemon|shim|webapp|sidecar)-*.log` and their generations),
+(`zettel-<id>-(daemon|shim|webapp|sidecar)-*.log` and their generations),
 (`untouched_logs`). An open workspace is never eligible, whatever its stamps
 (`open_workspace`): its runtimes hold or reopen those files. The removal is `dlog.Surfaces.DiscardWorkspace`:
 under the mutex every sink open holds it releases the daemon's own
@@ -3455,7 +3455,7 @@ link `<workspace>/.claude/emacs/<runtime>.log` that named a removed file, so
 the log reader sees a runtime that never wrote, never a lost log
 (`bin/logs-reader.go` `linkAgedOut`). The workspace's next record opens a
 fresh target and link. Emacs's own per-workspace files
-(`agent-repl-<id>-emacs-*.log`) are NOT touched: Emacs opens them per write
+(`zettel-<id>-emacs-*.log`) are NOT touched: Emacs opens them per write
 and holds no lock, so nothing can prove them unheld, and Emacs ages them
 itself. A log of a workspace the registry does not know is left to the
 writers' retention.
@@ -3472,7 +3472,7 @@ the cutoff keeps the hour of the day: on a Monday it is the Thursday before
 at the same hour, and on a Saturday or a Sunday that same Thursday; holidays
 are not counted (`businessDaysBefore`). The cache is the one `go env GOCACHE`
 names, resolved at boot without running the go command (`goBuildCacheDir` in
-`cmd/agent-repl-resources/storagesweep.go`: the `GOCACHE` variable, else the go
+`cmd/zettel-resources/storagesweep.go`: the `GOCACHE` variable, else the go
 command's environment file, else `<user cache dir>/go-build`; `off` is a host
 with no cache). NEVER `go clean -cache` and never the directory itself:
 everything in it but those entry files stays. The whole sweep trims it, and
@@ -3500,7 +3500,7 @@ failure is ERROR and the sweep goes on.
 
 The merge queue retires the worktrees it merges. Agents also cut worktrees
 for themselves, and a branch can land by a squash or a cherry-pick the queue
-never saw, so the Resource Manager service (`cmd/agent-repl-resources`) sweeps
+never saw, so the Resource Manager service (`cmd/zettel-resources`) sweeps
 for them itself; the daemon only passes `ReapWorktrees` through. The decision is
 PROGRAMMATIC; nothing about it is agentic. A live session is a running shim,
 read from each node process's argv (`procmetrics.LiveShims`); a process table
@@ -3564,7 +3564,7 @@ needs git >= 2.38.
    absent), the HEAD commit's COMMITTER time, and -- for a registered
    workspace -- the record's stamps (`wsm.Workspace.Stamps`: `created_at`,
    `last_activity_at`, `last_selected_at`, `merged_at` and the close), must
-   be older than the threshold (`AGENT_REPL_WORKTREE_REAP_IDLE`, default
+   be older than the threshold (`ZETTEL_WORKTREE_REAP_IDLE`, default
    `24h`). A record touched inside the threshold keeps its tree before git is
    asked anything about it. The admin files move on
    every checkout, add, commit, reset and rebase step; the committer time
@@ -3580,7 +3580,7 @@ needs git >= 2.38.
    files do not count);
 7. the landed rule (`merge_conflicts`, `unlanded`);
 8. **the expiry rule** (`expiry.go`): a tree kept by 6 or 7 is EXPIRED once it
-   has existed for `AGENT_REPL_WORKTREE_REAP_EXPIRE` (default 7 days) of
+   has existed for `ZETTEL_WORKTREE_REAP_EXPIRE` (default 7 days) of
    UNBROKEN REPOSITORY ACTIVITY. Its clock starts at the later of its birth
    (the mtime of `<git dir>/worktrees/<name>/commondir`, which `worktree add`
    writes once) and the end of the repository's most recent full idle day
@@ -3597,7 +3597,7 @@ needs git >= 2.38.
 
 9. **the closed-workspace rule** (owner ruling 2026-11-11): a tree kept by 6
    or 7 that a CLOSED workspace names is EXPIRED once nobody has touched it
-   for `AGENT_REPL_WORKTREE_REAP_CLOSED_EXPIRE` (default 3 days, by the idle
+   for `ZETTEL_WORKTREE_REAP_CLOSED_EXPIRE` (default 3 days, by the idle
    gate's own reading, which counts the close), whatever the repository's
    activity. Nobody works in a closed workspace without reopening it, and
    `workspace.Open` restores a missing worktree from its kept branch and
@@ -3622,11 +3622,11 @@ the workspaces it merges.
 `gitclient.PreserveWorktree` -- HEAD, staged and unstaged changes and
 untracked files (ignored files excepted) staged through a PRIVATE index into
 one commit on top of HEAD -- at a create-only ref:
-`refs/agent-repl/expired/<workspace id>/<UTC instant>` for a tree a workspace
+`refs/zettel/expired/<workspace id>/<UTC instant>` for a tree a workspace
 names (the id outlives the worktree, so the open that restores the worktree
 from its kept branch lists them with `worktreereap.PreservedRefs` and names
 them at INFO under `daemon.workspace.open`, reapplying none; an open with no
-branch left to restore from is refused, `OpenWorkspaceWorktreeUnrestorable`), `refs/agent-repl/reaped/<worktree id>/<UTC
+branch left to restore from is refused, `OpenWorkspaceWorktreeUnrestorable`), `refs/zettel/reaped/<worktree id>/<UTC
 instant>` for a tree no workspace names. The expiry's INFO record carries the
 workspace's id and name, the worktree, its branch, the rule
 (`expiry_rule`) and the ref. Only then is the tree
@@ -3649,7 +3649,7 @@ its log link inside a worktree mid-removal left behind (eight under
 holding nothing, or named by an OPEN workspace is kept (`not_only_log_links`,
 `open_workspace`). INFO `daemon.worktreereap.leftover` per removal.
 
-**On request** (`ReapWorktrees`, `agent-repld runtime reap-worktrees
+**On request** (`ReapWorktrees`, `zettel runtime reap-worktrees
 [-preview] [-force]`): `SweepWith` runs one sweep now under the same guard
 (`already_running`, `held_elsewhere`). A DRY RUN (`-preview`) judges exactly
 as a sweep does and removes, prunes, preserves and deletes nothing. FORCE
@@ -3782,25 +3782,25 @@ child is quiet to its parent.
   cannot disagree. A held or unread rollout is reported at once, saying why
   nothing deployed the landing.
 
-## The news digest is its own service (`cmd/agent-repl-newsdigest`, `internal/newsdigest`, `internal/newsdigestrpc`, `internal/newsdigeststore`, `internal/newsdigestfront`)
+## The news digest is its own service (`cmd/zettel-newsdigest`, `internal/newsdigest`, `internal/newsdigestrpc`, `internal/newsdigeststore`, `internal/newsdigestfront`)
 
 A daily digest of Claude news (new features, and above all announced changes
 to the Agent SDK and Claude Code this backend runs on), drawn as one overlay
 over the feed in every webview until one of them dismisses it. Contract:
-`frontend.v1.NewsDigestOverlay`, `agentrepl.v1.NewsDigestStanding`
+`frontend.v1.NewsDigestOverlay`, `zettel.v1.NewsDigestStanding`
 (`WatchDaemonResponse.news_digest`), `DismissNewsDigest`,
 `RefreshNewsDigest`; design records `docs/protobuf-design/news-digest.md` and
 `docs/protobuf-design/news-digest-service.md`.
 
 - THE DAEMON DOES NOT MAKE THE DIGEST. The fetch, the condensing, the cadence
   and the standing digest run in the news digest service,
-  `com.agentrepl.news-digest` (`services/AGENTS.md`), a command of this module
+  `com.zettel.news-digest` (`services/AGENTS.md`), a command of this module
   that imports no core proto (its closure holds `newsdigest.v1` alone, proved by
-  `go list -deps ./cmd/agent-repl-newsdigest | grep proto/`), so a daemon
+  `go list -deps ./cmd/zettel-newsdigest | grep proto/`), so a daemon
   restart or deploy never interrupts a run or loses the cadence.
 - THE DAEMON IS A PASSTHROUGH (`internal/newsdigestfront`). It follows
   `newsdigest.v1.NewsDigest.WatchDigest` on a socket a socket holder owns and
-  translates each standing into `agentrepl.v1.NewsDigestStanding`, stating the
+  translates each standing into `zettel.v1.NewsDigestStanding`, stating the
   one fact the service does not know: the header's Agent SDK version
   (`workspace.Fleet.SDKVersion`; the version drawn is the one known when the
   digest is served). It passes the dismissal, the refresh and a new Emacs's
@@ -3841,7 +3841,7 @@ the URLs the sources gave each refuse the whole answer as `model_failed`
 are ordered backend first; their headings and the title are the daemon's. A
 digest nobody dismissed is handed to the next run's model to keep, and the
 new digest's period starts where it did. The same answer marks every item that
-could REGRESS agent-repl with a one-line `risk` (blank or multi-line refuses
+could REGRESS Zettel with a one-line `risk` (blank or multi-line refuses
 the answer); the per-run sections on the wire carry no mark.
 
 **Since last week** (`week.go`, `NewsDigestOverlay.week`). Every digest-making
@@ -3889,28 +3889,28 @@ until dismissed, republished at the service's start (so it survives restarts),
 and pushed on WEBVIEW `WatchDaemon` streams only. A dismiss naming the newest digest takes
 it down everywhere (twice is success); any other id is `unknown_digest`.
 
-## agent-repl's session (`internal/agentreplsession`)
+## Zettel's session (`internal/zettelsession`)
 
-The topbar's connectivity glyph opens a dropdown stating agent-repl's SESSION
+The topbar's connectivity glyph opens a dropdown stating Zettel's SESSION
 (owner ruling, 2026-10-06): how long it has run, labeled by what began it.
-Contract: `frontend.v1.TopbarConnectivity.session` (`TopbarAgentReplSession`),
+Contract: `frontend.v1.TopbarConnectivity.session` (`TopbarZettelSession`),
 ABSENT until a session began.
 
-**The session** begins at the LATER of the last login made THROUGH agent-repl
+**The session** begins at the LATER of the last login made THROUGH Zettel
 and this Emacs's start. Each event begins a new session unless the standing
 one began at or after it (`Tracker.begin`). It is the wsm singleton
-`agent_repl_session` (created at layout 21; layout 26 dropped its traffic
+`zettel_session` (created at layout 21; layout 26 dropped its traffic
 columns), and the STORE IS ITS ONE SOURCE OF TRUTH: every begin reads it,
 decides and writes it back, so a successor that took over mid-session begins
 against the incumbent's last write. A daemon restart under the same Emacs
 keeps it; only a new Emacs process (`internal/editorinstance`, judged by the
 serving daemon) begins one.
 
-**A login made through agent-repl** is read off the account root, because
+**A login made through zettel** is read off the account root, because
 nothing parses the login TUI: the Login service tells the daemon each flow's
 opening and ending (`loginrpc.Client.FollowFlows` from the service's `WatchFlows`,
 whose events are queued in order, so an ending never precedes its opening), and
-`agentreplsession.LoginWatch` reads the root's `oauthAccount`
+`zettelsession.LoginWatch` reads the root's `oauthAccount`
 block (`account.ReadLoginRecord`) at both. A block that changed is a login the
 flow made, begun at the vendor's own `profileFetchedAt` stamp when it falls
 inside the flow, else when the change was seen; an unchanged block, or a root
@@ -3926,12 +3926,12 @@ close-on-exec, so every daemon generation leaked them into its successor and
 children, where nobody read them; they filled and are the inferred cause of
 the kernel's mbuf exhaustion (`mbuf alloc failed (err 12)`) that froze the
 owner's keyboard. The package, the proto fields (reserved 4 and 5 on
-`TopbarAgentReplSession`) and the wsm columns are gone; see
+`TopbarZettelSession`) and the wsm columns are gone; see
 `docs/protobuf-design/drop-vendor-traffic.md`. Do not reintroduce a kernel
 network-statistics subscription, and see "Descriptors never leak into a
 child" below for the rule every raw descriptor follows.
 
-**Records.** `daemon.agentreplsession.{load,begin,login_opened,login_ended}`;
+**Records.** `daemon.zettelsession.{load,begin,login_opened,login_ended}`;
 a store that cannot be read or written is ERROR with its cause.
 
 ## Descriptors never leak into a child
@@ -3940,7 +3940,7 @@ The daemon spawns its successor and every shim, so a descriptor it holds
 without close-on-exec rides into each of them, where nobody reads or closes
 it. That is how the removed vendor traffic sampler's kernel-control sockets
 outlived every daemon generation and exhausted the kernel's network buffers
-(see "agent-repl's session" above).
+(see "zettel's session" above).
 
 - Everything opened through `os`, `net` and `os/exec` is close-on-exec
   already; prefer them.
@@ -3976,19 +3976,19 @@ THIS SECTION IS A LIVING DOCUMENT. Whenever an important performance lesson
 about the daemon is found -- at runtime or in its tests -- add or update an entry
 here: what was slow or heavy, the evidence with numbers and the date, the fix
 and its commit (or the open item). Test-performance lessons also go into the
-`/agent-repl-tests` skill; runtime profiling and the perf-sensitive list live in
-`/agent-repl-profile`.
+`/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
+`/zettel-profile`.
 
 - Debug-log volume: test daemons run at debug, ~680 records per test. The roster re-logged every workspace's unchanged row decisions on every render, in each of its three views (26% of a test daemon's records); 40482a061 logs a row's decisions only when they change and counts what it skipped.
 - Merge "tests" feed rows carry every suite's output inline: avg 1.4MB, max 9.6MB, ~300MB of wsm.db (415MB by 15:45), re-marshalled, rewritten and pushed on every counted test line and never retired; the live daemon's footprint was 551MB (peak 682MB), 547MB of it Go heap (docs/investigations/2026-10-12-first-switch-and-daemon-rss.md). Open item: keep counts and a tail in the row and read the full output from the gate's archive on demand.
 - The idle sweep could hibernate the shim an open was bringing up (it read the previous engagement before the start recorded the new one): only the sweep skips a start in flight (Fleet.StartUnderWay, dcec14621). Fixing it by changing Serving instead blocked held prompts on session-up; keep predicates narrow.
 - The merge pump read a run's lease and chain base from its own goroutine while the run wrote them (a data race the race detector caught 2 in 6 runs); they are read under the run's lock (db277cff6).
-- SQLite allocations paid an mmap and munmap pair per turnover under modernc.org/memory v1.11.0 (43-64% of `internal/wsm`'s test CPU in profiles, 21% of `internal/merge`'s, 31% of an integration daemon's under concurrent turns, 3% of the live daemon's in use, 2026-11-25); v1.12.1 keeps emptied regions, and the runner's unit CPU fell 6% for `wsm` and 21% for `merge` (/agent-repl-tests pitfall 25).
-- Tests: fake git hard-linked, not copied (~3GB per daemon suite, da3219969); test logs stay in files: the log pipe (49cfaafc6) was reverted (4e5d4c563) because one collector in the test process became the bottleneck under load, even with non-blocking daemon writes (see /agent-repl-tests pitfall 2); test state in memory unless a test restarts on the same root (DurableState); isZombie reads the kernel in process instead of spawning ps (409602c36).
+- SQLite allocations paid an mmap and munmap pair per turnover under modernc.org/memory v1.11.0 (43-64% of `internal/wsm`'s test CPU in profiles, 21% of `internal/merge`'s, 31% of an integration daemon's under concurrent turns, 3% of the live daemon's in use, 2026-11-25); v1.12.1 keeps emptied regions, and the runner's unit CPU fell 6% for `wsm` and 21% for `merge` (/zettel-tests pitfall 25).
+- Tests: fake git hard-linked, not copied (~3GB per daemon suite, da3219969); test logs stay in files: the log pipe (49cfaafc6) was reverted (4e5d4c563) because one collector in the test process became the bottleneck under load, even with non-blocking daemon writes (see /zettel-tests pitfall 2); test state in memory unless a test restarts on the same root (DurableState); isZombie reads the kernel in process instead of spawning ps (409602c36).
 
 ## A workspace subscription tells the agent a workspace's outcomes, under the hood
 
-`SubscribeWorkspace` (`/agent-repl-workspaces subscribe`) holds a DURABLE set of
+`SubscribeWorkspace` (`/zettel-workspaces subscribe`) holds a DURABLE set of
 `wsm.WorkspaceEvents` per (subscriber, followed). A subscription naming no
 events, or the `LIFECYCLE` bundle, holds `wsm.LifecycleWorkspaceEvents()`:
 landed, closed, deployed, evicted, cold_gated. Turn events, `needs_input` and
@@ -4010,7 +4010,7 @@ origin (`internal/wsedges`) and reaches `internal/workspacesubs`:
 
 ## A merge queue subscription tells the agent, under the hood
 
-`UpdateMergeQueue.subscribe` (the `/agent-repl-merge-queue subscribe` verb) records a
+`UpdateMergeQueue.subscribe` (the `/zettel-merge-queue subscribe` verb) records a
 DURABLE subscription (wsm `merge_queue_subscriptions`): a restart or a
 handover keeps it, because a landing's own deploy restarts the daemon. It
 ends on unsubscribe, on the workspace's close, in the close's own

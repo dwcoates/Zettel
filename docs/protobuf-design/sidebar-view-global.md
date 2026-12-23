@@ -20,7 +20,7 @@ Each workspace has its own webview page, and the rail kept task and merged folds
 3. `frontend.v1.RosterMergedSection` gains `oneof fold { RosterMergedSectionExpanded expanded = 3; RosterMergedSectionCollapsed collapsed = 4; }`.
    - Never folded or unfolded by anyone, it is collapsed.
 
-4. New verb `agentrepl.v1.UpdateSidebarView`, `oneof change`:
+4. New verb `zettel.v1.UpdateSidebarView`, `oneof change`:
    - `fold_section`: `oneof section { workspace.v1.RepositoryRef repository; TaskRef task; SidebarViewRecentlyMerged recently_merged }` and `oneof fold { expand; collapse }`.
    - `show_grouping`: `oneof grouping { repository; task }`.
    - Response `oneof result { success; error }`, error `oneof cause { unknown_repository; unknown_task }`.

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/wsm"
 )
 
 // lastChange answers the last change the harness's orchestrator reported,

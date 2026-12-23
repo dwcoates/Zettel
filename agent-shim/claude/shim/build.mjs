@@ -52,7 +52,7 @@ await build({
   external: ["@anthropic-ai/claude-agent-sdk"],
   // The one value that IS baked: the shape of the state this bundle's code
   // hands to the shim replacing it, which is a fact of the code (src/engine/carry.ts).
-  define: { AGENT_REPL_CARRY_SHAPE: JSON.stringify(carryShape()) },
+  define: { ZETTEL_CARRY_SHAPE: JSON.stringify(carryShape()) },
   // THE BUILD IDENTITY IS NOT BAKED. It is read from the SPAWN ENV at
   // runtime (`process.env.SHIM_BUILD_SHA`, src/build-identity.ts), because a
   // shim outlives its daemon and the daemon must be able to tell what the

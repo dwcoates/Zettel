@@ -4,10 +4,10 @@ import { createDeploysFold, DEPLOYS_GROUP_CLASS, DEPLOYS_REPOSITORY_ATTRIBUTE, D
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureLogRecords, forwardedRecord, type LogCapture } from "../log-capture.js";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
-import { OpenWorkspaceResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_workspace_pb";
-import { SelectInEditorResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_select_in_editor_pb";
-import { SetWorkspaceBackloggedResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_workspace_backlogged_pb";
-import { UpdateSidebarViewResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_sidebar_view_pb";
+import { OpenWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_open_workspace_pb";
+import { SelectInEditorResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
+import { SetWorkspaceBackloggedResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_backlogged_pb";
+import { UpdateSidebarViewResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
 import {
   RosterBacklogRowSchema,
   RosterMergedRowSchema,
@@ -68,7 +68,7 @@ import { drawStatusMark } from "../../src/status-mark.js";
 import { contextFigureColor } from "../../src/topbar/context-chip.js";
 import { GLYPH_IMAGES, NO_MARKERS, type RosterStatusCase } from "../../src/sidebar/tones.js";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
-import { GetWorkspaceMemoryResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_get_workspace_memory_pb";
+import { GetWorkspaceMemoryResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_get_workspace_memory_pb";
 import {
   NOW,
   appContext,

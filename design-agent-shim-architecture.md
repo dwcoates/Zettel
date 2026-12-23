@@ -4,7 +4,7 @@ Status: **APPROVED DESIGN, IMPLEMENTATION PENDING.** This document supersedes
 (and replaces wholesale) the deleted `design-status-single-source-of-truth.md`.
 It is the single design doc for the system; there is no other.
 
-Scope: `modules/app/agent-repl/` — the daemon (`daemon/`), the shim ecosystem
+Scope: `modules/app/zettel/` — the daemon (`daemon/`), the shim ecosystem
 (`agent-shim/`: `claude/shim/`, `claude/shim-sidecar/`, `shim-store/`), the
 protobuf protocol (`proto/`), the Emacs elisp, and the webapp (`webapp/`).
 
@@ -52,7 +52,7 @@ Non-goals:
 | `claude-shim` | one per session, spawned by daemon | TypeScript (Node) | Drive the Claude Agent SDK; convert SDK stream ↔ protobuf; forward file-plane events; delta bypass |
 | `shim-claude-sidecar` | singleton, launchd-managed | Go | Read/parse harness JSONL + spool files into protobuf events; write them to the `shim-store` |
 | `shim-store` | singleton, launchd-managed | Go | Sole owner of the event DB (SQLite); assign per-session seq; merge+dedup producers; serve subscriptions |
-| daemon (`agent-repld`) | singleton (existing) | Go | Fleet supervision; consume shim streams; session-state manager; merge execution; frontend serving |
+| daemon (`zettel`) | singleton (existing) | Go | Fleet supervision; consume shim streams; session-state manager; merge execution; frontend serving |
 | Emacs elisp | in-editor (existing) | elisp | Dumb frontend: render daemon-pushed state; workspace UX |
 | webapp | per-workspace webview (existing) | TypeScript | Dumb frontend: render daemon-pushed conversation + state |
 
@@ -95,7 +95,7 @@ state (`:done`, `:thinking`, `:merged`, …). See §9.2.
   literally identical shapes and can never diverge.
 - Webapp ↔ Emacs never communicate directly; anything crossing goes through
   the daemon.
-- Socket paths live under `~/.cache/agent-repl/sock/`:
+- Socket paths live under `~/.cache/zettel/sock/`:
   `store.sock` (shim-store server), `daemon-frontend.sock` (Emacs), and one
   `session-<id>.sock` per claude-shim (shim listens; daemon connects, which is
   what makes daemon-restart REATTACH possible — see §4.4).
@@ -457,8 +457,8 @@ impossible state, and reconciliation removes its cause rather than its voice.
 ### 6.1 Process & storage
 
 Go daemon, launchd-managed (§13), UDS server at
-`~/.cache/agent-repl/sock/store.sock`. SQLite (WAL) at
-`~/.cache/agent-repl/store/events.db`. The store is deliberately TINY and
+`~/.cache/zettel/sock/store.sock`. SQLite (WAL) at
+`~/.cache/zettel/store/events.db`. The store is deliberately TINY and
 frozen: schema, seq assignment, dedup, fan-out — no interpretation, no
 parsing, no vendor knowledge (payloads are opaque `Any` bytes to it).
 
@@ -628,7 +628,7 @@ spawn/`--resume` model) with:
 ### 9.2 Session-state manager (SSM)
 
 In-daemon Go module (`daemon/internal/ssm/`), own SQLite DB
-(`~/.cache/agent-repl/ssm/state.db`):
+(`~/.cache/zettel/ssm/state.db`):
 
 ```sql
 CREATE TABLE workspace_state (
@@ -664,7 +664,7 @@ cherry-pick and writes the resulting transition into the SSM.
 
 - DELETE: sentinel dispatch for `stop_`/`stop_failure_`/`subagent_start_`/
   `subagent_stop_`/`prompt_submit_`/`session_start_` (`sentinel.el`), the
-  `:pending-subagents` machinery + `agent-repl--fully-stopped-p`
+  `:pending-subagents` machinery + `zettel-workspace--fully-stopped-p`
   (`status.el`), managed settings hooks (`install.el`), the `GET /sessions`
   poller + `async_live` handling (`frontend-client.el`), the render-status
   precedence `cond` (`workspace.el` — replaced by daemon-pushed state),
@@ -672,7 +672,7 @@ cherry-pick and writes the resulting transition into the SSM.
 - ADD: a UDS client (`make-network-process :family 'local`) speaking
   protojson `frontend.v1` frames; a thin JSON→plist mapping layer; render =
   lookup of the pushed `WorkspaceState.state` keyword in
-  `agent-repl-ws-state-icons`. The metaprompt read-directive re-fire moves to
+  `zettel-workspace-ws-state-icons`. The metaprompt read-directive re-fire moves to
   the daemon (it owns prompt submission context now).
 
 ## 11. Webapp changes
@@ -701,14 +701,14 @@ cherry-pick and writes the resulting transition into the SSM.
 - Store: ingest anomalies (dedup storms, slow-consumer disconnects) logged.
 - NO steady-state poll logging; log deltas and transitions only. Coalesce
   repeated identical errors (log once per distinct error, log recovery).
-- Each service logs to `~/.cache/agent-repl/log/<service>.log` with a shared
+- Each service logs to `~/.cache/zettel/log/<service>.log` with a shared
   prefix format (`HH:MM:SS.mmm [component] {session=… ws=…}`).
 
 ## 13. Lifecycle & supervision
 
 - `shim-store` and `shim-claude-sidecar`: launchd user agents (`KeepAlive`,
   `RunAtLoad`), installed by `.claude/install.sh`; plists under
-  `modules/app/agent-repl/launchd/`.
+  `modules/app/zettel/launchd/`.
 - claude-shims: spawned/supervised by the daemon (existing model), except
   they now survive daemon death until their session ends.
 - Heartbeats on every long-lived UDS connection; a missed-heartbeat window
@@ -736,7 +736,7 @@ M = modification, D = deletion; ✓ = already landed on `master`.
 ├── AGENTS.md                                                M ✓ (protocol gate, doctrine, shim scope)
 ├── .claude/
 │   └── install.sh                                           M ✓ (build + launchctl bootstrap both services)
-└── modules/app/agent-repl/
+└── modules/app/zettel/
     ├── design-agent-shim-architecture.md                    A ✓
     ├── metaprompt.md                                        M ✓ (no-fallbacks rule)
     ├── bin/build-frontend.sh                                M ✓ (SHIM_DIR → agent-shim/claude/shim; S5: SHIM_ARTIFACT is the esbuild bundle at dist/main.js)
@@ -812,7 +812,7 @@ M = modification, D = deletion; ✓ = already landed on `master`.
     │           ├── server/fanout.go (+_test)                A ✓
     │           └── dedup/dedup.go (+_test)                  A ✓
     ├── daemon/
-    │   ├── go.mod                                           M ✓ (agentrepl/proto, agentrepl/wire, protobuf, sqlite)
+    │   ├── go.mod                                           M ✓ (zettel/proto, zettel/wire, protobuf, sqlite)
     │   └── internal/
     │       ├── protodeps/protodeps.go                       D ✓ (temporary dep pin; deleted at stitch as planned)
     │       ├── ssm/                                           (G6)
@@ -881,8 +881,8 @@ M = modification, D = deletion; ✓ = already landed on `master`.
     │   └── (src/render.ts, src/wslog.ts, package.json)          (unchanged: render consumes the store model as before; wslog keeps only ClientLogCmd; frontend-proto is hand-typed so no protojson dep)
     ├── launchd/                                               (G12)
     │   ├── AGENTS.md                                        A ✓
-    │   ├── com.agentrepl.shim-store.plist                   A ✓
-    │   └── com.agentrepl.shim-claude-sidecar.plist          A ✓
+    │   ├── com.zettel.shim-store.plist                   A ✓
+    │   └── com.zettel.shim-claude-sidecar.plist          A ✓
     ├── scripts/
     │   ├── AGENTS.md                                        A ✓
     │   └── agent-shim-doctor.sh                             A ✓
@@ -893,10 +893,10 @@ M = modification, D = deletion; ✓ = already landed on `master`.
 ```
 
 Notes: `proto/gen/` (generated Go/TS stubs via `proto/Makefile`, plus
-`gen/go/go.mod` as module `agentrepl/proto`) IS COMMITTED (A ✓) so every
+`gen/go/go.mod` as module `zettel/proto`) IS COMMITTED (A ✓) so every
 group compiles against identical stubs; regenerate with `make` after any
 `.proto` change. Consumers import Go stubs via a
-`replace agentrepl/proto => <relative>/proto/gen/go` directive and TS stubs
+`replace zettel/proto => <relative>/proto/gen/go` directive and TS stubs
 via relative imports plus the `@bufbuild/protobuf` runtime. Exact fixture
 filenames under `testdata/corpus/` are chosen by the G13 agent from the real
 corpus.
@@ -969,7 +969,7 @@ corpus.
   (every message type at least once; every union arm).
 
 **G5 `agent-shim/claude/shim/` transport layer (TS):**
-- `agent-shim/claude/shim/src/uds/framing.ts` — the `agentrepl/wire` twin
+- `agent-shim/claude/shim/src/uds/framing.ts` — the `zettel/wire` twin
   (4-byte BE length prefix, 32MiB `MAX_FRAME`, clean-EOF only at a boundary,
   loud errors + decoder-poison on truncation/oversize, no resync) PLUS the
   message-multiplexing envelope: each frame payload is a serialized
@@ -1063,8 +1063,8 @@ corpus.
   for the final report.
 
 **G12 supervision + install:**
-- `launchd/com.agentrepl.shim-store.plist`,
-  `launchd/com.agentrepl.shim-claude-sidecar.plist` — KeepAlive user agents.
+- `launchd/com.zettel.shim-store.plist`,
+  `launchd/com.zettel.shim-claude-sidecar.plist` — KeepAlive user agents.
 - `.claude/install.sh` additions — build + `launchctl bootstrap` both
   services; idempotent re-install.
 - `scripts/agent-shim-doctor.sh` — connectivity/liveness check across all
@@ -1086,8 +1086,8 @@ corpus.
 | `daemon/internal/session/*` | delete `tailer.go`; delete prose-regex spawn parsing from `asyncsource.go` (typed events replace it); session registry gains shim-socket reattach fields |
 | `daemon/internal/workspacecmd/*` | route results through SSM + frontend push instead of Emacs sentinels |
 | `sentinel.el` | delete status-hook dispatch (keep only non-status sentinels if any remain; expected: file shrinks drastically or dies) |
-| `status.el` | delete counter machinery + `agent-repl--fully-stopped-p` |
-| `workspace.el` | `agent-repl--ws-render-status` becomes a lookup of daemon-pushed state |
+| `status.el` | delete counter machinery + `zettel-workspace--fully-stopped-p` |
+| `workspace.el` | `zettel-workspace--ws-render-status` becomes a lookup of daemon-pushed state |
 | `frontend-client.el` | delete HTTP poller; delegate to `frontend-uds.el` |
 | `merge-handlers.el` | delete producers; keep conflict-UX consumer reacting to pushed state |
 | `install.el` | delete managed settings hooks |

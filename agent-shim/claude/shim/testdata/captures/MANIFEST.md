@@ -46,10 +46,10 @@ the row below) by lengthening the shared world's own prompt list until
 `compaction-directed` row is now a real `compact_boundary` capture, not a
 `Not enough messages` non-event.
 
-The `chessBoard` arm (agent-repl's OWN `show_chess_board` tool, `!chess-board`)
+The `chessBoard` arm (Zettel's OWN `show_chess_board` tool, `!chess-board`)
 has no capture either: the tool is served by the shim's in-process MCP server,
 which no capture session registered, so the mock's call follows the tool's own
-schema and handler in `src/sdk/agent-repl-mcp.ts`.
+schema and handler in `src/sdk/zettel-mcp.ts`.
 
 NO CAPTURE CAN GROUND THE `diagnostics` ATTACHMENT, on this or any host. The
 record only exists when an editor integration is connected to the scratch cwd,
@@ -470,7 +470,7 @@ the narrower/alternate state**:
   SEPARATE HYGIENE BUG, found while working this and NOT fixed here: under
   `--config-root` the per-scenario reclaim and the sweep-end `lateReclaimAll`
   do not fully clean up. `~/.claude/projects/` held seven
-  `*agent-repl-capture-*` directories — from the 2026-09-03 runs and from
+  `*zettel-capture-*` directories — from the 2026-09-03 runs and from
   2026-09-04's — each with one file the vendor late-flushed after the reclaim
   pass had already run. They are unambiguously capture residue rather than
   the operator's own projects, but the harness claims to "LEAVE THE ACCOUNT

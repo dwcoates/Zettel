@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	newsdigestv1 "agentrepl/proto/newsdigest/v1"
+	newsdigestv1 "zettel/proto/newsdigest/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/headless"
-	store "agent-repld/internal/newsdigeststore"
-	"agent-repld/internal/prompts"
+	"zettel/daemon/internal/headless"
+	store "zettel/daemon/internal/newsdigeststore"
+	"zettel/daemon/internal/prompts"
 )
 
 // newsItem is a digest item titled title linking url, with an effective date
@@ -61,7 +61,7 @@ func TestAWeekWithNothingMarkedIsTheQuietArm(t *testing.T) {
 	week, err := weekOf(t, w)
 
 	// Assert
-	if err != nil || week.GetQuiet().GetText() != "Nothing since last week could regress agent-repl." || week.GetHeading().GetText() != "Since last week" {
+	if err != nil || week.GetQuiet().GetText() != "Nothing since last week could regress Zettel." || week.GetHeading().GetText() != "Since last week" {
 		t.Fatalf("week = (%v, %v), want the quiet arm under its heading", week, err)
 	}
 	if len(w.runner.asked()) != 0 {
@@ -78,11 +78,11 @@ func TestQuietText(t *testing.T) {
 		want         string
 	}{
 		{name: "a history older than the week claims the week", coversFrom: now.Add(-24 * time.Hour), historySince: windowStart.Add(-time.Hour),
-			want: "Nothing since last week could regress agent-repl."},
+			want: "Nothing since last week could regress Zettel."},
 		{name: "a history begun inside the week names its start", coversFrom: now.Add(-24 * time.Hour), historySince: now.Add(-3 * 24 * time.Hour),
-			want: "Nothing since " + now.Add(-3*24*time.Hour).Local().Format("Jan 2") + " could regress agent-repl."},
+			want: "Nothing since " + now.Add(-3*24*time.Hour).Local().Format("Jan 2") + " could regress Zettel."},
 		{name: "the first kept run names what it covers", coversFrom: now.Add(-24 * time.Hour),
-			want: "Nothing since " + now.Add(-24*time.Hour).Local().Format("Jan 2") + " could regress agent-repl."},
+			want: "Nothing since " + now.Add(-24*time.Hour).Local().Format("Jan 2") + " could regress Zettel."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

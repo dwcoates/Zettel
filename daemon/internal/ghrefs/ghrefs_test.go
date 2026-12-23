@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"agent-repld/internal/pullrefs"
-	"agent-repld/internal/watchkeys"
+	"zettel/daemon/internal/pullrefs"
+	"zettel/daemon/internal/watchkeys"
 )
 
 func TestParseURLNamesAGitHubPullRequest(t *testing.T) {

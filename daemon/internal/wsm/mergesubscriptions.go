@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
+	"zettel/logging/logsite"
 )
 
 // This file is the durable half of MERGE QUEUE SUBSCRIPTIONS
-// (agentrepl.v1.UpdateMergeQueueSubscribe): which workspace's agent is told
+// (zettel.v1.UpdateMergeQueueSubscribe): which workspace's agent is told
 // about which repository's merge queue. A subscription is
 // DURABLE because a landing in the daemon's own checkout redeploys and
 // restarts the daemon: one that a restart dropped would end at the very change

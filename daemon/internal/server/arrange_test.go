@@ -8,89 +8,89 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
-func subRef(id string) *agentreplv1.SubsectionRef { return &agentreplv1.SubsectionRef{Id: id} }
+func subRef(id string) *zettelv1.SubsectionRef { return &zettelv1.SubsectionRef{Id: id} }
 
 func repoRef(id string) *workspacev1.RepositoryRef { return &workspacev1.RepositoryRef{Id: id} }
 
-func endPlace() *agentreplv1.ArrangeEnd { return &agentreplv1.ArrangeEnd{} }
+func endPlace() *zettelv1.ArrangeEnd { return &zettelv1.ArrangeEnd{} }
 
-func createSubsection(repo, name string) *agentreplv1.ArrangeSidebarRequest {
-	return &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_CreateSubsection{
-		CreateSubsection: &agentreplv1.ArrangeCreateSubsection{Repository: repoRef(repo), Name: name}}}
+func createSubsection(repo, name string) *zettelv1.ArrangeSidebarRequest {
+	return &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_CreateSubsection{
+		CreateSubsection: &zettelv1.ArrangeCreateSubsection{Repository: repoRef(repo), Name: name}}}
 }
 
-func moveRepository(repo string, before *workspacev1.RepositoryRef) *agentreplv1.ArrangeSidebarRequest {
-	move := &agentreplv1.ArrangeMoveRepository{Repository: repoRef(repo)}
+func moveRepository(repo string, before *workspacev1.RepositoryRef) *zettelv1.ArrangeSidebarRequest {
+	move := &zettelv1.ArrangeMoveRepository{Repository: repoRef(repo)}
 	if before != nil {
-		move.To = &agentreplv1.ArrangeMoveRepository_Before{Before: before}
+		move.To = &zettelv1.ArrangeMoveRepository_Before{Before: before}
 	} else {
-		move.To = &agentreplv1.ArrangeMoveRepository_End{End: endPlace()}
+		move.To = &zettelv1.ArrangeMoveRepository_End{End: endPlace()}
 	}
-	return &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_MoveRepository{MoveRepository: move}}
+	return &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_MoveRepository{MoveRepository: move}}
 }
 
 // moveRepositoryBlock is a move_repository_block change of PARENT's block of
 // REPO, before BEFORE's block (nil: last).
-func moveRepositoryBlock(parent *workspacev1.WorkspaceRef, repo string, before *workspacev1.RepositoryRef) *agentreplv1.ArrangeSidebarRequest {
-	move := &agentreplv1.ArrangeMoveRepositoryBlock{Parent: parent, Repository: repoRef(repo)}
+func moveRepositoryBlock(parent *workspacev1.WorkspaceRef, repo string, before *workspacev1.RepositoryRef) *zettelv1.ArrangeSidebarRequest {
+	move := &zettelv1.ArrangeMoveRepositoryBlock{Parent: parent, Repository: repoRef(repo)}
 	if before != nil {
-		move.To = &agentreplv1.ArrangeMoveRepositoryBlock_Before{Before: before}
+		move.To = &zettelv1.ArrangeMoveRepositoryBlock_Before{Before: before}
 	} else {
-		move.To = &agentreplv1.ArrangeMoveRepositoryBlock_End{End: endPlace()}
+		move.To = &zettelv1.ArrangeMoveRepositoryBlock_End{End: endPlace()}
 	}
-	return &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_MoveRepositoryBlock{MoveRepositoryBlock: move}}
+	return &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_MoveRepositoryBlock{MoveRepositoryBlock: move}}
 }
 
 // moveChild is a move_child change of WS, before sibling BEFORE (nil: last).
-func moveChild(ws, before *workspacev1.WorkspaceRef) *agentreplv1.ArrangeSidebarRequest {
-	move := &agentreplv1.ArrangeMoveChild{Workspace: ws}
+func moveChild(ws, before *workspacev1.WorkspaceRef) *zettelv1.ArrangeSidebarRequest {
+	move := &zettelv1.ArrangeMoveChild{Workspace: ws}
 	if before != nil {
-		move.To = &agentreplv1.ArrangeMoveChild_Before{Before: before}
+		move.To = &zettelv1.ArrangeMoveChild_Before{Before: before}
 	} else {
-		move.To = &agentreplv1.ArrangeMoveChild_End{End: endPlace()}
+		move.To = &zettelv1.ArrangeMoveChild_End{End: endPlace()}
 	}
-	return &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_MoveChild{MoveChild: move}}
+	return &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_MoveChild{MoveChild: move}}
 }
 
 // placeBeforeSubsection is a place_workspace change of WS into no
 // subsection, just before subsection SUB.
-func placeBeforeSubsection(ws *workspacev1.WorkspaceRef, sub string) *agentreplv1.ArrangeSidebarRequest {
-	return &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_PlaceWorkspace{PlaceWorkspace: &agentreplv1.ArrangePlaceWorkspace{
+func placeBeforeSubsection(ws *workspacev1.WorkspaceRef, sub string) *zettelv1.ArrangeSidebarRequest {
+	return &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_PlaceWorkspace{PlaceWorkspace: &zettelv1.ArrangePlaceWorkspace{
 		Workspace: ws,
-		Into:      &agentreplv1.ArrangePlaceWorkspace_NoSubsection{NoSubsection: &agentreplv1.ArrangeNoSubsection{}},
-		At:        &agentreplv1.ArrangePlaceWorkspace_BeforeSubsection{BeforeSubsection: subRef(sub)},
+		Into:      &zettelv1.ArrangePlaceWorkspace_NoSubsection{NoSubsection: &zettelv1.ArrangeNoSubsection{}},
+		At:        &zettelv1.ArrangePlaceWorkspace_BeforeSubsection{BeforeSubsection: subRef(sub)},
 	}}}
 }
 
 // byAgent marks REQ as an agent's request (ArrangeSidebarRequest.by_agent).
-func byAgent(req *agentreplv1.ArrangeSidebarRequest) *agentreplv1.ArrangeSidebarRequest {
+func byAgent(req *zettelv1.ArrangeSidebarRequest) *zettelv1.ArrangeSidebarRequest {
 	req.ByAgent = true
 	return req
 }
 
-func placeWorkspace(ws *workspacev1.WorkspaceRef, into string, before *workspacev1.WorkspaceRef) *agentreplv1.ArrangeSidebarRequest {
-	place := &agentreplv1.ArrangePlaceWorkspace{Workspace: ws}
+func placeWorkspace(ws *workspacev1.WorkspaceRef, into string, before *workspacev1.WorkspaceRef) *zettelv1.ArrangeSidebarRequest {
+	place := &zettelv1.ArrangePlaceWorkspace{Workspace: ws}
 	if into == "" {
-		place.Into = &agentreplv1.ArrangePlaceWorkspace_NoSubsection{NoSubsection: &agentreplv1.ArrangeNoSubsection{}}
+		place.Into = &zettelv1.ArrangePlaceWorkspace_NoSubsection{NoSubsection: &zettelv1.ArrangeNoSubsection{}}
 	} else {
-		place.Into = &agentreplv1.ArrangePlaceWorkspace_Subsection{Subsection: subRef(into)}
+		place.Into = &zettelv1.ArrangePlaceWorkspace_Subsection{Subsection: subRef(into)}
 	}
 	if before != nil {
-		place.At = &agentreplv1.ArrangePlaceWorkspace_Before{Before: before}
+		place.At = &zettelv1.ArrangePlaceWorkspace_Before{Before: before}
 	} else {
-		place.At = &agentreplv1.ArrangePlaceWorkspace_End{End: endPlace()}
+		place.At = &zettelv1.ArrangePlaceWorkspace_End{End: endPlace()}
 	}
-	return &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_PlaceWorkspace{PlaceWorkspace: place}}
+	return &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_PlaceWorkspace{PlaceWorkspace: place}}
 }
 
 // arrangeHarness is a harness holding two repositories and two workspaces.
@@ -106,28 +106,28 @@ func TestArrangeSidebarHandsEachChangeToItsVerb(t *testing.T) {
 	_, other := arrangeHarness(t)
 	tests := []struct {
 		name string
-		req  *agentreplv1.ArrangeSidebarRequest
+		req  *zettelv1.ArrangeSidebarRequest
 		want string
 	}{
 		{name: "create a subsection", req: createSubsection("repo-1", "later"), want: "CreateSubsection repo-1 later"},
 		{name: "rename a subsection", want: "RenameSubsection sub-1 sooner",
-			req: &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_RenameSubsection{
-				RenameSubsection: &agentreplv1.ArrangeRenameSubsection{Subsection: subRef("sub-1"), Name: "sooner"}}}},
+			req: &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_RenameSubsection{
+				RenameSubsection: &zettelv1.ArrangeRenameSubsection{Subsection: subRef("sub-1"), Name: "sooner"}}}},
 		{name: "delete a subsection", want: "DeleteSubsection sub-1",
-			req: &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_DeleteSubsection{
-				DeleteSubsection: &agentreplv1.ArrangeDeleteSubsection{Subsection: subRef("sub-1")}}}},
+			req: &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_DeleteSubsection{
+				DeleteSubsection: &zettelv1.ArrangeDeleteSubsection{Subsection: subRef("sub-1")}}}},
 		{name: "move a subsection before another", want: "MoveSubsection sub-1 before subsection sub-2",
-			req: &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_MoveSubsection{
-				MoveSubsection: &agentreplv1.ArrangeMoveSubsection{Subsection: subRef("sub-1"),
-					To: &agentreplv1.ArrangeMoveSubsection_Before{Before: subRef("sub-2")}}}}},
+			req: &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_MoveSubsection{
+				MoveSubsection: &zettelv1.ArrangeMoveSubsection{Subsection: subRef("sub-1"),
+					To: &zettelv1.ArrangeMoveSubsection_Before{Before: subRef("sub-2")}}}}},
 		{name: "move a subsection before a workspace", want: "MoveSubsection sub-1 before workspace ws-2",
-			req: &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_MoveSubsection{
-				MoveSubsection: &agentreplv1.ArrangeMoveSubsection{Subsection: subRef("sub-1"),
-					To: &agentreplv1.ArrangeMoveSubsection_BeforeWorkspace{BeforeWorkspace: other}}}}},
+			req: &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_MoveSubsection{
+				MoveSubsection: &zettelv1.ArrangeMoveSubsection{Subsection: subRef("sub-1"),
+					To: &zettelv1.ArrangeMoveSubsection_BeforeWorkspace{BeforeWorkspace: other}}}}},
 		{name: "move a subsection to the end", want: "MoveSubsection sub-1 end",
-			req: &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_MoveSubsection{
-				MoveSubsection: &agentreplv1.ArrangeMoveSubsection{Subsection: subRef("sub-1"),
-					To: &agentreplv1.ArrangeMoveSubsection_End{End: endPlace()}}}}},
+			req: &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_MoveSubsection{
+				MoveSubsection: &zettelv1.ArrangeMoveSubsection{Subsection: subRef("sub-1"),
+					To: &zettelv1.ArrangeMoveSubsection_End{End: endPlace()}}}}},
 		{name: "move a repository before another", req: moveRepository("repo-2", repoRef("repo-1")), want: "MoveRepository repo-2 repo-1"},
 		{name: "move a repository to the end", req: moveRepository("repo-1", nil), want: "MoveRepository repo-1 "},
 		{name: "move a repository block before another", req: moveRepositoryBlock(ref(), "repo-2", repoRef("repo-1")),
@@ -143,29 +143,29 @@ func TestArrangeSidebarHandsEachChangeToItsVerb(t *testing.T) {
 		{name: "place a workspace before a subsection", req: placeBeforeSubsection(ref(), "sub-2"),
 			want: "PlaceWorkspaces [" + string(testWorkspaceID) + "]  before subsection sub-2"},
 		{name: "place several workspaces before a subsection", want: "PlaceWorkspaces [ws-2]  before subsection sub-2",
-			req: &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_PlaceWorkspaces{
-				PlaceWorkspaces: &agentreplv1.ArrangePlaceWorkspaces{
+			req: &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_PlaceWorkspaces{
+				PlaceWorkspaces: &zettelv1.ArrangePlaceWorkspaces{
 					Workspaces: []*workspacev1.WorkspaceRef{other},
-					Into:       &agentreplv1.ArrangePlaceWorkspaces_NoSubsection{NoSubsection: &agentreplv1.ArrangeNoSubsection{}},
-					At:         &agentreplv1.ArrangePlaceWorkspaces_BeforeSubsection{BeforeSubsection: subRef("sub-2")},
+					Into:       &zettelv1.ArrangePlaceWorkspaces_NoSubsection{NoSubsection: &zettelv1.ArrangeNoSubsection{}},
+					At:         &zettelv1.ArrangePlaceWorkspaces_BeforeSubsection{BeforeSubsection: subRef("sub-2")},
 				}}}},
 		{name: "create an agent's subsection", want: "CreateAgentSubsection " + string(testWorkspaceID) + " auth [" + string(testWorkspaceID) + " ws-2]",
 			req: createAgentSubsection(ref(), "auth", ref(), other)},
 		{name: "place a workspace as an agent", want: "PlaceWorkspacesByAgent [" + string(testWorkspaceID) + "]  end",
 			req: byAgent(placeWorkspace(ref(), "", nil))},
 		{name: "place several workspaces as an agent", want: "PlaceWorkspacesByAgent [ws-2] sub-1 end",
-			req: byAgent(&agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_PlaceWorkspaces{
-				PlaceWorkspaces: &agentreplv1.ArrangePlaceWorkspaces{
+			req: byAgent(&zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_PlaceWorkspaces{
+				PlaceWorkspaces: &zettelv1.ArrangePlaceWorkspaces{
 					Workspaces: []*workspacev1.WorkspaceRef{other},
-					Into:       &agentreplv1.ArrangePlaceWorkspaces_Subsection{Subsection: subRef("sub-1")},
-					At:         &agentreplv1.ArrangePlaceWorkspaces_End{End: endPlace()},
+					Into:       &zettelv1.ArrangePlaceWorkspaces_Subsection{Subsection: subRef("sub-1")},
+					At:         &zettelv1.ArrangePlaceWorkspaces_End{End: endPlace()},
 				}}})},
 		{name: "place several workspaces as one block", want: "PlaceWorkspaces [ws-2 " + string(testWorkspaceID) + "] sub-1 end",
-			req: &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_PlaceWorkspaces{
-				PlaceWorkspaces: &agentreplv1.ArrangePlaceWorkspaces{
+			req: &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_PlaceWorkspaces{
+				PlaceWorkspaces: &zettelv1.ArrangePlaceWorkspaces{
 					Workspaces: []*workspacev1.WorkspaceRef{other, ref()},
-					Into:       &agentreplv1.ArrangePlaceWorkspaces_Subsection{Subsection: subRef("sub-1")},
-					At:         &agentreplv1.ArrangePlaceWorkspaces_End{End: endPlace()},
+					Into:       &zettelv1.ArrangePlaceWorkspaces_Subsection{Subsection: subRef("sub-1")},
+					At:         &zettelv1.ArrangePlaceWorkspaces_End{End: endPlace()},
 				}}}},
 	}
 	for _, tt := range tests {
@@ -193,7 +193,7 @@ func TestArrangeSidebarHandsEachChangeToItsVerb(t *testing.T) {
 func TestArrangeSidebarRefusesAnUnknownRepositoryBeforeTheVerb(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.ArrangeSidebarRequest
+		req  *zettelv1.ArrangeSidebarRequest
 	}{
 		{name: "creating in it", req: createSubsection("repo-nope", "later")},
 		{name: "moving it", req: moveRepository("repo-nope", nil)},
@@ -299,23 +299,23 @@ func TestArrangeSidebarMapsAVerbRefusalOntoItsArm(t *testing.T) {
 	tests := []struct {
 		arm    string
 		fields map[string]any
-		check  func(*agentreplv1.ArrangeSidebarError) bool
+		check  func(*zettelv1.ArrangeSidebarError) bool
 	}{
 		{arm: workspace.ArmUnknownSubsection, fields: map[string]any{"subsection": subRef("sub-gone")},
-			check: func(e *agentreplv1.ArrangeSidebarError) bool {
+			check: func(e *zettelv1.ArrangeSidebarError) bool {
 				return e.GetUnknownSubsection().GetSubsection().GetId() == "sub-gone"
 			}},
-		{arm: workspace.ArmBlankName, check: func(e *agentreplv1.ArrangeSidebarError) bool { return e.GetBlankName() != nil }},
-		{arm: workspace.ArmOtherRepository, check: func(e *agentreplv1.ArrangeSidebarError) bool { return e.GetOtherRepository() != nil }},
-		{arm: workspace.ArmAnchorElsewhere, check: func(e *agentreplv1.ArrangeSidebarError) bool { return e.GetAnchorElsewhere() != nil }},
-		{arm: workspace.ArmRowsBeforeSubsections, check: func(e *agentreplv1.ArrangeSidebarError) bool { return e.GetRowsBeforeSubsections() != nil }},
-		{arm: workspace.ArmNoOpenWorkspace, check: func(e *agentreplv1.ArrangeSidebarError) bool { return e.GetNoOpenWorkspace() != nil }},
-		{arm: workspace.ArmMainWorkspaceNotSortable, check: func(e *agentreplv1.ArrangeSidebarError) bool { return e.GetMainWorkspaceNotSortable() != nil }},
-		{arm: workspace.ArmNotAChild, check: func(e *agentreplv1.ArrangeSidebarError) bool { return e.GetNotAChild() != nil }},
-		{arm: workspace.ArmNotSiblings, check: func(e *agentreplv1.ArrangeSidebarError) bool { return e.GetNotSiblings() != nil }},
-		{arm: workspace.ArmNoRepositoryBlock, check: func(e *agentreplv1.ArrangeSidebarError) bool { return e.GetNoRepositoryBlock() != nil }},
-		{arm: workspace.ArmTransferringAway, check: func(e *agentreplv1.ArrangeSidebarError) bool { return e.GetTransferringAway() != nil }},
-		{arm: workspace.ArmNotYetAdopted, check: func(e *agentreplv1.ArrangeSidebarError) bool { return e.GetNotYetAdopted() != nil }},
+		{arm: workspace.ArmBlankName, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetBlankName() != nil }},
+		{arm: workspace.ArmOtherRepository, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetOtherRepository() != nil }},
+		{arm: workspace.ArmAnchorElsewhere, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetAnchorElsewhere() != nil }},
+		{arm: workspace.ArmRowsBeforeSubsections, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetRowsBeforeSubsections() != nil }},
+		{arm: workspace.ArmNoOpenWorkspace, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetNoOpenWorkspace() != nil }},
+		{arm: workspace.ArmMainWorkspaceNotSortable, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetMainWorkspaceNotSortable() != nil }},
+		{arm: workspace.ArmNotAChild, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetNotAChild() != nil }},
+		{arm: workspace.ArmNotSiblings, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetNotSiblings() != nil }},
+		{arm: workspace.ArmNoRepositoryBlock, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetNoRepositoryBlock() != nil }},
+		{arm: workspace.ArmTransferringAway, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetTransferringAway() != nil }},
+		{arm: workspace.ArmNotYetAdopted, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetNotYetAdopted() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.arm, func(t *testing.T) {
@@ -355,36 +355,36 @@ func TestValidateArrangeSidebarRequestRefusesAnIncompleteRequest(t *testing.T) {
 	selfBefore := placeWorkspace(ref(), "", ref())
 	tests := []struct {
 		name string
-		req  *agentreplv1.ArrangeSidebarRequest
+		req  *zettelv1.ArrangeSidebarRequest
 	}{
-		{"no change arm", &agentreplv1.ArrangeSidebarRequest{}},
-		{"a create with no repository", &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_CreateSubsection{
-			CreateSubsection: &agentreplv1.ArrangeCreateSubsection{Name: "x"}}}},
-		{"a rename with a blank id", &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_RenameSubsection{
-			RenameSubsection: &agentreplv1.ArrangeRenameSubsection{Subsection: subRef(""), Name: "x"}}}},
-		{"a delete with no ref", &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_DeleteSubsection{
-			DeleteSubsection: &agentreplv1.ArrangeDeleteSubsection{}}}},
-		{"a subsection move with no place", &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_MoveSubsection{
-			MoveSubsection: &agentreplv1.ArrangeMoveSubsection{Subsection: subRef("sub-1")}}}},
-		{"a subsection moved before itself", &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_MoveSubsection{
-			MoveSubsection: &agentreplv1.ArrangeMoveSubsection{Subsection: subRef("sub-1"),
-				To: &agentreplv1.ArrangeMoveSubsection_Before{Before: subRef("sub-1")}}}}},
-		{"a repository move with no place", &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_MoveRepository{
-			MoveRepository: &agentreplv1.ArrangeMoveRepository{Repository: repoRef("repo-1")}}}},
-		{"a repository block move with no place", &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_MoveRepositoryBlock{
-			MoveRepositoryBlock: &agentreplv1.ArrangeMoveRepositoryBlock{Parent: ref(), Repository: repoRef("repo-1")}}}},
+		{"no change arm", &zettelv1.ArrangeSidebarRequest{}},
+		{"a create with no repository", &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_CreateSubsection{
+			CreateSubsection: &zettelv1.ArrangeCreateSubsection{Name: "x"}}}},
+		{"a rename with a blank id", &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_RenameSubsection{
+			RenameSubsection: &zettelv1.ArrangeRenameSubsection{Subsection: subRef(""), Name: "x"}}}},
+		{"a delete with no ref", &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_DeleteSubsection{
+			DeleteSubsection: &zettelv1.ArrangeDeleteSubsection{}}}},
+		{"a subsection move with no place", &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_MoveSubsection{
+			MoveSubsection: &zettelv1.ArrangeMoveSubsection{Subsection: subRef("sub-1")}}}},
+		{"a subsection moved before itself", &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_MoveSubsection{
+			MoveSubsection: &zettelv1.ArrangeMoveSubsection{Subsection: subRef("sub-1"),
+				To: &zettelv1.ArrangeMoveSubsection_Before{Before: subRef("sub-1")}}}}},
+		{"a repository move with no place", &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_MoveRepository{
+			MoveRepository: &zettelv1.ArrangeMoveRepository{Repository: repoRef("repo-1")}}}},
+		{"a repository block move with no place", &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_MoveRepositoryBlock{
+			MoveRepositoryBlock: &zettelv1.ArrangeMoveRepositoryBlock{Parent: ref(), Repository: repoRef("repo-1")}}}},
 		{"a child move with no workspace", moveChild(nil, nil)},
-		{"a child move with no place", &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_MoveChild{
-			MoveChild: &agentreplv1.ArrangeMoveChild{Workspace: ref()}}}},
+		{"a child move with no place", &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_MoveChild{
+			MoveChild: &zettelv1.ArrangeMoveChild{Workspace: ref()}}}},
 		{"a child moved before itself", moveChild(ref(), ref())},
 		{"a repository block move with no parent", moveRepositoryBlock(nil, "repo-1", nil)},
-		{"a repository block move with no repository", &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_MoveRepositoryBlock{
-			MoveRepositoryBlock: &agentreplv1.ArrangeMoveRepositoryBlock{Parent: ref(), To: &agentreplv1.ArrangeMoveRepositoryBlock_End{End: endPlace()}}}}},
-		{"a placement with no destination", &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_PlaceWorkspace{
-			PlaceWorkspace: &agentreplv1.ArrangePlaceWorkspace{Workspace: ref(), At: &agentreplv1.ArrangePlaceWorkspace_End{End: endPlace()}}}}},
-		{"a placement with no place", &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_PlaceWorkspace{
-			PlaceWorkspace: &agentreplv1.ArrangePlaceWorkspace{Workspace: ref(),
-				Into: &agentreplv1.ArrangePlaceWorkspace_NoSubsection{NoSubsection: &agentreplv1.ArrangeNoSubsection{}}}}}},
+		{"a repository block move with no repository", &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_MoveRepositoryBlock{
+			MoveRepositoryBlock: &zettelv1.ArrangeMoveRepositoryBlock{Parent: ref(), To: &zettelv1.ArrangeMoveRepositoryBlock_End{End: endPlace()}}}}},
+		{"a placement with no destination", &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_PlaceWorkspace{
+			PlaceWorkspace: &zettelv1.ArrangePlaceWorkspace{Workspace: ref(), At: &zettelv1.ArrangePlaceWorkspace_End{End: endPlace()}}}}},
+		{"a placement with no place", &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_PlaceWorkspace{
+			PlaceWorkspace: &zettelv1.ArrangePlaceWorkspace{Workspace: ref(),
+				Into: &zettelv1.ArrangePlaceWorkspace_NoSubsection{NoSubsection: &zettelv1.ArrangeNoSubsection{}}}}}},
 		{"a workspace placed before itself", selfBefore},
 		{"a bulk placement of nothing", bulk(nil, nil)},
 		{"a bulk placement naming one workspace twice", bulk([]*workspacev1.WorkspaceRef{ref(), ref()}, nil)},
@@ -392,18 +392,18 @@ func TestValidateArrangeSidebarRequestRefusesAnIncompleteRequest(t *testing.T) {
 		{"an agent's subsection with no creator", createAgentSubsection(nil, "auth", ref())},
 		{"an agent's subsection gathering nothing", createAgentSubsection(ref(), "auth")},
 		{"an agent's subsection gathering one workspace twice", createAgentSubsection(ref(), "auth", ref(), ref())},
-		{"a subsection moved before a workspace with a blank id", &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_MoveSubsection{
-			MoveSubsection: &agentreplv1.ArrangeMoveSubsection{Subsection: subRef("sub-1"),
-				To: &agentreplv1.ArrangeMoveSubsection_BeforeWorkspace{BeforeWorkspace: &workspacev1.WorkspaceRef{}}}}}},
+		{"a subsection moved before a workspace with a blank id", &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_MoveSubsection{
+			MoveSubsection: &zettelv1.ArrangeMoveSubsection{Subsection: subRef("sub-1"),
+				To: &zettelv1.ArrangeMoveSubsection_BeforeWorkspace{BeforeWorkspace: &workspacev1.WorkspaceRef{}}}}}},
 		{"a placement before a subsection with a blank id", placeBeforeSubsection(ref(), "")},
-		{"a placement into a subsection before a subsection", &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_PlaceWorkspace{
-			PlaceWorkspace: &agentreplv1.ArrangePlaceWorkspace{Workspace: ref(),
-				Into: &agentreplv1.ArrangePlaceWorkspace_Subsection{Subsection: subRef("sub-1")},
-				At:   &agentreplv1.ArrangePlaceWorkspace_BeforeSubsection{BeforeSubsection: subRef("sub-2")}}}}},
-		{"a bulk placement into a subsection before a subsection", &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_PlaceWorkspaces{
-			PlaceWorkspaces: &agentreplv1.ArrangePlaceWorkspaces{Workspaces: []*workspacev1.WorkspaceRef{ref()},
-				Into: &agentreplv1.ArrangePlaceWorkspaces_Subsection{Subsection: subRef("sub-1")},
-				At:   &agentreplv1.ArrangePlaceWorkspaces_BeforeSubsection{BeforeSubsection: subRef("sub-2")}}}}},
+		{"a placement into a subsection before a subsection", &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_PlaceWorkspace{
+			PlaceWorkspace: &zettelv1.ArrangePlaceWorkspace{Workspace: ref(),
+				Into: &zettelv1.ArrangePlaceWorkspace_Subsection{Subsection: subRef("sub-1")},
+				At:   &zettelv1.ArrangePlaceWorkspace_BeforeSubsection{BeforeSubsection: subRef("sub-2")}}}}},
+		{"a bulk placement into a subsection before a subsection", &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_PlaceWorkspaces{
+			PlaceWorkspaces: &zettelv1.ArrangePlaceWorkspaces{Workspaces: []*workspacev1.WorkspaceRef{ref()},
+				Into: &zettelv1.ArrangePlaceWorkspaces_Subsection{Subsection: subRef("sub-1")},
+				At:   &zettelv1.ArrangePlaceWorkspaces_BeforeSubsection{BeforeSubsection: subRef("sub-2")}}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -451,23 +451,23 @@ func TestArrangeSidebarAnswersTheRevisionOfTheRosterThatCarriesTheChange(t *test
 
 // bulk is a place_workspaces change of WORKSPACES into no subsection, before
 // BEFORE or else last.
-func bulk(workspaces []*workspacev1.WorkspaceRef, before *workspacev1.WorkspaceRef) *agentreplv1.ArrangeSidebarRequest {
-	place := &agentreplv1.ArrangePlaceWorkspaces{
+func bulk(workspaces []*workspacev1.WorkspaceRef, before *workspacev1.WorkspaceRef) *zettelv1.ArrangeSidebarRequest {
+	place := &zettelv1.ArrangePlaceWorkspaces{
 		Workspaces: workspaces,
-		Into:       &agentreplv1.ArrangePlaceWorkspaces_NoSubsection{NoSubsection: &agentreplv1.ArrangeNoSubsection{}},
-		At:         &agentreplv1.ArrangePlaceWorkspaces_End{End: endPlace()},
+		Into:       &zettelv1.ArrangePlaceWorkspaces_NoSubsection{NoSubsection: &zettelv1.ArrangeNoSubsection{}},
+		At:         &zettelv1.ArrangePlaceWorkspaces_End{End: endPlace()},
 	}
 	if before != nil {
-		place.At = &agentreplv1.ArrangePlaceWorkspaces_Before{Before: before}
+		place.At = &zettelv1.ArrangePlaceWorkspaces_Before{Before: before}
 	}
-	return &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_PlaceWorkspaces{PlaceWorkspaces: place}}
+	return &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_PlaceWorkspaces{PlaceWorkspaces: place}}
 }
 
 // createAgentSubsection is a create_agent_subsection change by CREATOR,
 // gathering MEMBERS.
-func createAgentSubsection(creator *workspacev1.WorkspaceRef, name string, members ...*workspacev1.WorkspaceRef) *agentreplv1.ArrangeSidebarRequest {
-	return &agentreplv1.ArrangeSidebarRequest{Change: &agentreplv1.ArrangeSidebarRequest_CreateAgentSubsection{
-		CreateAgentSubsection: &agentreplv1.ArrangeCreateAgentSubsection{CreatedBy: creator, Name: name, Workspaces: members}}}
+func createAgentSubsection(creator *workspacev1.WorkspaceRef, name string, members ...*workspacev1.WorkspaceRef) *zettelv1.ArrangeSidebarRequest {
+	return &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_CreateAgentSubsection{
+		CreateAgentSubsection: &zettelv1.ArrangeCreateAgentSubsection{CreatedBy: creator, Name: name, Workspaces: members}}}
 }
 
 func TestArrangeSidebarResolvesAnAgentSubsectionsWorkspacesBeforeTheVerb(t *testing.T) {
@@ -504,7 +504,7 @@ func TestArrangeSidebarResolvesAnAgentSubsectionsWorkspacesBeforeTheVerb(t *test
 func TestArrangeSidebarNamesTheSubsectionItCreated(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.ArrangeSidebarRequest
+		req  *zettelv1.ArrangeSidebarRequest
 		want string
 	}{
 		{name: "a create names it", req: createSubsection("repo-1", "later"), want: "sub-new"},
@@ -567,7 +567,7 @@ func TestGetSidebarArrangementAnswersTheArrangement(t *testing.T) {
 	}}
 
 	// Act
-	resp, err := h.Client.GetSidebarArrangement(context.Background(), connect.NewRequest(&agentreplv1.GetSidebarArrangementRequest{}))
+	resp, err := h.Client.GetSidebarArrangement(context.Background(), connect.NewRequest(&zettelv1.GetSidebarArrangementRequest{}))
 
 	// Assert
 	if err != nil {
@@ -597,7 +597,7 @@ func TestGetSidebarArrangementFailsAnUnreadableRegistry(t *testing.T) {
 	h.Verbs.arrangementErr = errors.New("the registry could not be read")
 
 	// Act
-	_, err := h.Client.GetSidebarArrangement(context.Background(), connect.NewRequest(&agentreplv1.GetSidebarArrangementRequest{}))
+	_, err := h.Client.GetSidebarArrangement(context.Background(), connect.NewRequest(&zettelv1.GetSidebarArrangementRequest{}))
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeInternal {

@@ -10,15 +10,15 @@ import (
 	"sync"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
-	"agentrepl/proto/shim/v1/shimv1connect"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
+	"zettel/proto/shim/v1/shimv1connect"
 
 	"connectrpc.com/connect"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 
-	"agent-repld/internal/hangup"
+	"zettel/daemon/internal/hangup"
 )
 
 // fakeShim is an in-process shim.v1 server on a unix socket: the test double

@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file shim/v1/detached_session.proto.
  */
 export const file_shim_v1_detached_session: GenFile = /*@__PURE__*/
-  fileDesc("Ch5zaGltL3YxL2RldGFjaGVkX3Nlc3Npb24ucHJvdG8SB3NoaW0udjEiGwoKQ2FycnlTaGFwZRINCgV2YWx1ZRgBIAEoCSIlCg9EZXRhY2hlZFNlc3Npb24SEgoKY2FycnlfcGF0aBgBIAEoCUIgWh5hZ2VudHJlcGwvcHJvdG8vc2hpbS92MTtzaGltdjFiBnByb3RvMw");
+  fileDesc("Ch5zaGltL3YxL2RldGFjaGVkX3Nlc3Npb24ucHJvdG8SB3NoaW0udjEiGwoKQ2FycnlTaGFwZRINCgV2YWx1ZRgBIAEoCSIlCg9EZXRhY2hlZFNlc3Npb24SEgoKY2FycnlfcGF0aBgBIAEoCUIdWht6ZXR0ZWwvcHJvdG8vc2hpbS92MTtzaGltdjFiBnByb3RvMw");
 
 /**
  * The shape of the session state a shim build writes when it detaches and

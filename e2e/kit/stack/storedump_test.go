@@ -14,7 +14,7 @@ import (
 
 // envStandInStore selects the stand-in store a re-exec of this test binary
 // runs instead of the suite (TestMain): one of the standIn* modes below.
-const envStandInStore = "AGENT_REPL_E2E_STANDIN_STORE"
+const envStandInStore = "ZETTEL_E2E_STANDIN_STORE"
 
 // The stand-in store's SIGQUIT dispositions.
 const (

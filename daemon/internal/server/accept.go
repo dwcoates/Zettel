@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // THE STANDING-STREAM ACCEPTANCE RULE (ARCHITECTURE.md "Standing-stream

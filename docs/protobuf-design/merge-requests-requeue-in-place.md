@@ -1,6 +1,6 @@
 # A merge's request outlives its place in line
 
-A merge that left the agent-repl merge queue without landing lost everything
+A merge that left the Zettel merge queue without landing lost everything
 that described it: its queue row was the only record of its request (version
 part, changelog line, hooks, cleanup flags, placement), and every exit deleted
 it. An async merge's helper workspace was closed on an evict or a dequeue, and
@@ -32,7 +32,7 @@ Design mode: autonomous (contract changes pre-approved by the owner).
 - Objective: requeue a merge that left its queue as itself.
 - Frontend: yes, the sidebar's Merge Queue section (figma→idl governs).
 - Systems: the daemon (wsm store, merge orchestrator, server, the
-  `agent-repld` command line), the webapp sidebar. The editor lisp draws the
+  `zettel` command line), the webapp sidebar. The editor lisp draws the
   sidebar through the webapp and is untouched.
 - Non-additive changes: the removal of close-on-exit from the queue-exit
   store writes (`wsm.RemoveMergeQueueEntry` and `wsm.DropAdmittedMerge` lose
@@ -40,7 +40,7 @@ Design mode: autonomous (contract changes pre-approved by the owner).
 
 ## Iteration sequence
 
-Default sequence: protocol (ConnectRPC, the existing `agentrepl.v1.AgentRepl`
+Default sequence: protocol (ConnectRPC, the existing `zettel.v1.Zettel`
 service) → endpoint inventory (`RequeueMerge`, `DiscardMerge`; the status
 read and the async-merge create gain arms) → conventions (the canonical
 `result { success; error; }` oneof, carried forward) → each endpoint's shapes →
@@ -53,7 +53,7 @@ the sidebar component.
 The owner's brief called the new state OUT OF LINE. That phrase already names
 something else in this codebase: a merge repairing inside its queue, holding
 or awaiting the fixing-tests or resolving-conflicts slot
-(`agentrepl.v1.MergeQueueStatus.entries`, "every merge out of line"). Reusing
+(`zettel.v1.MergeQueueStatus.entries`, "every merge out of line"). Reusing
 it would make "a merge out of line" mean two opposite things (still in the
 queue, repairing; and gone from it). The new state is named OFF THE QUEUE
 everywhere: `off_queue` fields, `MergeQueueStatusOffQueue`, the refusal
@@ -62,7 +62,7 @@ everywhere: `off_queue` fields, `MergeQueueStatusOffQueue`, the refusal
 ### RequeueMerge (`endpoint_requeue_merge.proto`)
 
 - WHAT: a new rpc taking the merge's workspace ref, a required
-  `agentrepl.v1.MergeQueuePlacement`, an optional version increment and the
+  `zettel.v1.MergeQueuePlacement`, an optional version increment and the
   requester. Success answers the merge's place in line. Typed refusals:
   unknown workspace, ref mismatch, `unknown_merge`, `still_queued`,
   `branch_gone`, `already_landed`, `version_increment_required`,

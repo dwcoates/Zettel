@@ -3,9 +3,9 @@ package health
 import (
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/wsm"
 )
 
 func TestDeployFailureReadsBackWhatItRecorded(t *testing.T) {
@@ -19,19 +19,19 @@ func TestDeployFailureReadsBackWhatItRecorded(t *testing.T) {
 		},
 		{
 			name:    "a failed install",
-			failure: DeployFailure{Step: DeployStepInstall, Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_WEBAPP, Detail: "rename: busy"},
+			failure: DeployFailure{Step: DeployStepInstall, Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_WEBAPP, Detail: "rename: busy"},
 		},
 		{
 			name:    "a failed service restart",
-			failure: DeployFailure{Step: DeployStepRestartServices, Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_STORE, Detail: "socket never came"},
+			failure: DeployFailure{Step: DeployStepRestartServices, Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE, Detail: "socket never came"},
 		},
 		{
 			name:    "a failed install that was rolled back",
-			failure: DeployFailure{Step: DeployStepInstall, Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_DAEMON, Detail: "EACCES", Rollback: RollbackRestored},
+			failure: DeployFailure{Step: DeployStepInstall, Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_DAEMON, Detail: "EACCES", Rollback: RollbackRestored},
 		},
 		{
 			name:    "a failed rollback",
-			failure: DeployFailure{Step: DeployStepRollback, Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_SIDECAR, Detail: "kickstart refused"},
+			failure: DeployFailure{Step: DeployStepRollback, Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_SIDECAR, Detail: "kickstart refused"},
 		},
 	}
 	for _, tt := range tests {
@@ -63,27 +63,27 @@ func TestDeployFailedDetailNamesTheStepAndTheLastLine(t *testing.T) {
 		},
 		{
 			name:    "an install names the component in words",
-			failure: DeployFailure{Step: DeployStepInstall, Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_SIDECAR, Detail: "permission denied"},
+			failure: DeployFailure{Step: DeployStepInstall, Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_SIDECAR, Detail: "permission denied"},
 			want:    "install sidecar: permission denied",
 		},
 		{
 			name:    "a service restart spells its step with a space",
-			failure: DeployFailure{Step: DeployStepRestartServices, Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_STORE, Detail: "exit 5"},
+			failure: DeployFailure{Step: DeployStepRestartServices, Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE, Detail: "exit 5"},
 			want:    "restart services store: exit 5",
 		},
 		{
 			name:    "an install that was rolled back says so",
-			failure: DeployFailure{Step: DeployStepInstall, Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_DAEMON, Detail: "EACCES", Rollback: RollbackRestored},
+			failure: DeployFailure{Step: DeployStepInstall, Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_DAEMON, Detail: "EACCES", Rollback: RollbackRestored},
 			want:    "install daemon, rolled back: EACCES",
 		},
 		{
 			name:    "a service restart whose rollback failed says so",
-			failure: DeployFailure{Step: DeployStepRestartServices, Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_STORE, Detail: "exit 5", Rollback: RollbackIncomplete},
+			failure: DeployFailure{Step: DeployStepRestartServices, Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE, Detail: "exit 5", Rollback: RollbackIncomplete},
 			want:    "restart services store, rollback failed: exit 5",
 		},
 		{
 			name:    "a failed rollback names the component it could not restore",
-			failure: DeployFailure{Step: DeployStepRollback, Component: agentreplv1.DeployComponent_DEPLOY_COMPONENT_DAEMON, Detail: "restore daemon: EROFS"},
+			failure: DeployFailure{Step: DeployStepRollback, Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_DAEMON, Detail: "restore daemon: EROFS"},
 			want:    "rollback daemon: restore daemon: EROFS",
 		},
 		{

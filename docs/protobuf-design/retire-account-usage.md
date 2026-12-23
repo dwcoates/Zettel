@@ -97,7 +97,7 @@ Walked top-down by containment, leaf package first:
   stamp, and the long-retired `no_allowance`. The fresh-file DDL declares the
   final shape directly; the layout-24 step's text is kept as shipped under its
   own name so older files still migrate through it, following the
-  `agent_repl_session` precedent (layouts 21 and 26), and a test pins that a
+  `zettel_session` precedent (layouts 21 and 26), and a test pins that a
   migrated table matches a fresh one.
 - WHY BREAKING, not two deploys: `no_allowance` is `NOT NULL` with no default
   and each window's figure columns decode only when set together, so a build

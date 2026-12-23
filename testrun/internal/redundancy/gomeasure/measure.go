@@ -17,15 +17,15 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/testrun/internal/goprofile"
-	"agentrepl/testrun/internal/gotest"
-	"agentrepl/testrun/internal/redundancy"
-	"agentrepl/testrun/internal/redundancy/gomut"
-	"agentrepl/testrun/internal/redundancy/proc"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/suites"
-	"agentrepl/testrun/roster"
-	"agentrepl/testrun/testenv"
+	"zettel/testrun/internal/goprofile"
+	"zettel/testrun/internal/gotest"
+	"zettel/testrun/internal/redundancy"
+	"zettel/testrun/internal/redundancy/gomut"
+	"zettel/testrun/internal/redundancy/proc"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/suites"
+	"zettel/testrun/roster"
+	"zettel/testrun/testenv"
 )
 
 // Bounds. Each names what it bounds and what it was sized on (M4 Max, the
@@ -71,7 +71,7 @@ type Suite struct {
 	// Kept marks the kept population: its cases are measured so that what
 	// they catch counts, and none of them is a removal candidate.
 	Kept bool
-	// Module is the suite's Go module directory, relative to the agent-repl
+	// Module is the suite's Go module directory, relative to the Zettel
 	// root, when it is not Config.Module (the e2e suite's own module spawns
 	// the daemon whose packages are mutated); "" is Config.Module.
 	Module string `json:",omitempty"`
@@ -103,7 +103,7 @@ type Config struct {
 	// HangBound confirms a hang: a case that hung at twice its healthy
 	// latency reruns alone this long.
 	HangBound time.Duration
-	// Root is the agent-repl module root the roster's paths are relative to;
+	// Root is the Zettel module root the roster's paths are relative to;
 	// "" finds it above Module.
 	Root string
 	// Delete, when set, is a deletion set to verify (verify.go) instead of
@@ -418,7 +418,7 @@ func (m *measurer) testBuild(st *suiteState, bin string, flags ...string) []stri
 	return append(append(argv, flags...), st.Package)
 }
 
-// root is the agent-repl module root the roster resolves in.
+// root is the Zettel module root the roster resolves in.
 func (m *measurer) root() (string, error) {
 	if m.cfg.Root != "" {
 		return m.cfg.Root, nil

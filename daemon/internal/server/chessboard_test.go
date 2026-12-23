@@ -11,10 +11,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/chessboardrpc"
+	"zettel/daemon/internal/chessboardrpc"
 )
 
 // fakeChessSquares answers square clicks from a fixed answer or error, and
@@ -33,9 +33,9 @@ func (f *fakeChessSquares) InspectSquare(_ context.Context, s chessboardrpc.Sess
 var squareSession = chessboardrpc.Session{ID: "agent-a", GameID: "g-1"}
 
 // inspect sends one square click through the server.
-func inspect(t *testing.T, h *harness, token *frontendv1.FeedChessBoardSquareToken) (*agentreplv1.InspectChessBoardSquareResponse, error) {
+func inspect(t *testing.T, h *harness, token *frontendv1.FeedChessBoardSquareToken) (*zettelv1.InspectChessBoardSquareResponse, error) {
 	t.Helper()
-	resp, err := h.Server.(*server).InspectChessBoardSquare(context.Background(), connect.NewRequest(&agentreplv1.InspectChessBoardSquareRequest{
+	resp, err := h.Server.(*server).InspectChessBoardSquare(context.Background(), connect.NewRequest(&zettelv1.InspectChessBoardSquareRequest{
 		Board: token, GamePoint: 42, Square: 28,
 	}))
 	if err != nil {

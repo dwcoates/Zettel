@@ -12,7 +12,7 @@ describe("drawnBodyOf", () => {
     { name: "a text block draws its words", said: userSaid("fix it"), want: [{ case: "text", value: { prose: plainProse("fix it") } }] },
     {
       name: "an image by path draws the served source and the file's name",
-      said: saidOf([{ case: "image", value: { location: { case: "path", value: { path: "/w/.agent-repl/clip-ab.png" } } } }]),
+      said: saidOf([{ case: "image", value: { location: { case: "path", value: { path: "/w/.zettel/clip-ab.png" } } } }]),
       want: [{ case: "image", value: { src: "/feed-images/clip-ab.png", alt: "clip-ab.png" } }],
     },
     {

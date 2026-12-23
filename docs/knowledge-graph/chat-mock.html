@@ -2,7 +2,7 @@
 <!-- Design mock for learn's chat (see docs/knowledge-graph/PLAN.md). Static,
      self-contained, no build step: open directly in a browser. Palette
      variables are copied from webapp/src/styles.css so the mock previews the
-     chat in agent-repl's real light and dark themes.
+     chat in Zettel's real light and dark themes.
 
      What it shows:
      - the shared sidebar, whose title is the app switcher: click it for a
@@ -85,7 +85,7 @@
     border-right: 1px solid var(--border); box-shadow: var(--sidebar-shadow);
     display: flex; flex-direction: column; z-index: 2;
   }
-  /* The rail's head, as agent-repl draws it (.sb-head): the search toggle,
+  /* The rail's head, as Zettel draws it (.sb-head): the search toggle,
      then the title. The title is now the app switcher. */
   .sb-head {
     position: relative; display: flex; align-items: center; gap: .5rem;
@@ -237,7 +237,7 @@
       </button>
       <button class="sb-title" id="apptitle"><span id="appname">Chat</span><svg class="caret" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button>
       <div class="apps-menu" id="appsmenu">
-        <button data-app="Workspaces"><span class="check"></span>Workspaces<span class="hint">agent-repl</span></button>
+        <button data-app="Workspaces"><span class="check"></span>Workspaces<span class="hint">zettel</span></button>
         <button data-app="Chat"><span class="check">✓</span>Chat<span class="hint">learn</span></button>
       </div>
     </div>

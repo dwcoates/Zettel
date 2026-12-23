@@ -35,7 +35,7 @@ coordinator's call, delegated to this workspace.
 ## Iteration sequence
 
 Autonomous default: the roster's numbering (`frontend.v1.RosterOpenRowTab`),
-then the select path's ask (`agentrepl.v1.NarrowKeysToSelection` on the three
+then the select path's ask (`zettel.v1.NarrowKeysToSelection` on the three
 messages a click travels through), then the sweep.
 
 ## Landed changes
@@ -58,7 +58,7 @@ messages a click travels through), then the sweep.
 
 ### 2. The shift-click's ask
 
-- WHAT: `agentrepl.v1.NarrowKeysToSelection`, an empty message in its own
+- WHAT: `zettel.v1.NarrowKeysToSelection`, an empty message in its own
   file, on `SelectInEditorRequest.narrow_keys` (the page's click),
   `DaemonWorkspaceSelectRequested.narrow_keys` (the daemon's relay to Emacs)
   and `SelectWorkspaceRequest.narrow_keys` (Emacs's switch).

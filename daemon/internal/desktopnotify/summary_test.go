@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/headless"
-	"agent-repld/internal/ids"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/headless"
+	"zettel/daemon/internal/ids"
+	"zettel/logging/logsite"
 )
 
 // fakeHeadless answers one scripted response and records the request.

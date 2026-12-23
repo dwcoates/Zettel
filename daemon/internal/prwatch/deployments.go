@@ -4,15 +4,15 @@ import (
 	"context"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/watcherstore"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/watcherstore"
 )
 
 // The GITHUB DEPLOYMENTS: each owned pull request (its one owned-link
 // follow, watcherstore/follows.go) standing in its GitHub merge queue, told to
 // the daemon WHOLE after every poll (watcher.v1.ReportGithubDeployments),
 // whose merge orchestrator draws its owner at the pull request's GitHub place
-// in the agent-repl merge queue and as deploying. The workspace does nothing
+// in the Zettel merge queue and as deploying. The workspace does nothing
 // but own the pull request: every place is the Watcher's reading of GitHub.
 
 // opDeployments is the operation the deployments record under.

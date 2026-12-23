@@ -45,7 +45,7 @@ import (
 const (
 	// sweepFocusEnv is what bin/realtest.sh sets to select which half of the
 	// sweep's focus handling this invocation is.
-	sweepFocusEnv = "AGENT_REPL_REALTEST_FOCUS"
+	sweepFocusEnv = "ZETTEL_REALTEST_FOCUS"
 	// sweepFocusTake and sweepFocusGiveBack are its two values.
 	sweepFocusTake     = "take"
 	sweepFocusGiveBack = "give-back"
@@ -57,7 +57,7 @@ const (
 	// that could not take focus falls back to the per-press restore rather
 	// than leaving the owner's desktop parked on Emacs with nobody holding the
 	// handback.
-	sweepFocusHeldEnv = "AGENT_REPL_REALTEST_FOCUS_HELD"
+	sweepFocusHeldEnv = "ZETTEL_REALTEST_FOCUS_HELD"
 
 	// sweepFocusTokenFile is where the take writes the token and the give-back
 	// reads it, inside the run directory both invocations share.

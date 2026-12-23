@@ -1,5 +1,5 @@
-// Package semver is agent-repl's own version arithmetic: the bare
-// `MAJOR.MINOR.PATCH` tags the merge queue reads and writes on agent-repl's
+// Package semver is Zettel's own version arithmetic: the bare
+// `MAJOR.MINOR.PATCH` tags the merge queue reads and writes on Zettel's
 // master (docs/protobuf-design/merge-version-increment.md).
 //
 // A TAG IS A VERSION ONLY WHEN IT IS EXACTLY THREE DECIMAL NUMBERS. No `v`

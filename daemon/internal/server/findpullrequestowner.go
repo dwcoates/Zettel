@@ -7,10 +7,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ghrefs"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ghrefs"
 )
 
 // FindPullRequestOwner answers which workspace owns the pull request a
@@ -21,22 +21,22 @@ import (
 // is the same for every page.
 func (s *server) FindPullRequestOwner(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.FindPullRequestOwnerRequest],
-) (*connect.Response[agentreplv1.FindPullRequestOwnerResponse], error) {
+	req *connect.Request[zettelv1.FindPullRequestOwnerRequest],
+) (*connect.Response[zettelv1.FindPullRequestOwnerResponse], error) {
 	const rpc = "FindPullRequestOwner"
 	url := req.Msg.GetUrl()
 	if strings.TrimSpace(url) == "" {
 		return nil, invalid("url", "a url is not blank")
 	}
-	answer := func(success *agentreplv1.FindPullRequestOwnerSuccess) *connect.Response[agentreplv1.FindPullRequestOwnerResponse] {
-		return connect.NewResponse(&agentreplv1.FindPullRequestOwnerResponse{
-			Result: &agentreplv1.FindPullRequestOwnerResponse_Success{Success: success}})
+	answer := func(success *zettelv1.FindPullRequestOwnerSuccess) *connect.Response[zettelv1.FindPullRequestOwnerResponse] {
+		return connect.NewResponse(&zettelv1.FindPullRequestOwnerResponse{
+			Result: &zettelv1.FindPullRequestOwnerResponse_Success{Success: success}})
 	}
 	pr, ok := ghrefs.ParseURL(url)
 	if !ok {
 		s.log.Debug(rpc, "the url names no pull request", dlog.Context{"url": url})
-		return answer(&agentreplv1.FindPullRequestOwnerSuccess{Answer: &agentreplv1.FindPullRequestOwnerSuccess_NotPullRequest{
-			NotPullRequest: &agentreplv1.FindPullRequestOwnerNotPullRequest{}}}), nil
+		return answer(&zettelv1.FindPullRequestOwnerSuccess{Answer: &zettelv1.FindPullRequestOwnerSuccess_NotPullRequest{
+			NotPullRequest: &zettelv1.FindPullRequestOwnerNotPullRequest{}}}), nil
 	}
 	fields := dlog.Context{"url": url, "pull_request": pr.String()}
 	owner, found, err := s.deps.DB.PullRequestOwnerOf(ctx, pr)
@@ -45,20 +45,20 @@ func (s *server) FindPullRequestOwner(
 	}
 	if !found {
 		s.log.Info(rpc, "no workspace owns the pull request", fields)
-		return answer(&agentreplv1.FindPullRequestOwnerSuccess{Answer: &agentreplv1.FindPullRequestOwnerSuccess_Unowned{
-			Unowned: &agentreplv1.FindPullRequestOwnerUnowned{}}}), nil
+		return answer(&zettelv1.FindPullRequestOwnerSuccess{Answer: &zettelv1.FindPullRequestOwnerSuccess_Unowned{
+			Unowned: &zettelv1.FindPullRequestOwnerUnowned{}}}), nil
 	}
 	record, err := s.deps.DB.Workspace(ctx, owner.Workspace)
 	if err != nil {
 		return nil, fail(s.log.With(fields), rpc, fmt.Errorf("read the owning workspace %s: %w", owner.Workspace, err))
 	}
-	owned := &agentreplv1.FindPullRequestOwnerOwned{Workspace: record.Ref()}
+	owned := &zettelv1.FindPullRequestOwnerOwned{Workspace: record.Ref()}
 	if owner.Closed {
-		owned.Standing = &agentreplv1.FindPullRequestOwnerOwned_Finished{Finished: &agentreplv1.FindPullRequestOwnerFinished{}}
+		owned.Standing = &zettelv1.FindPullRequestOwnerOwned_Finished{Finished: &zettelv1.FindPullRequestOwnerFinished{}}
 	} else {
-		owned.Standing = &agentreplv1.FindPullRequestOwnerOwned_Open{Open: &agentreplv1.FindPullRequestOwnerOpen{}}
+		owned.Standing = &zettelv1.FindPullRequestOwnerOwned_Open{Open: &zettelv1.FindPullRequestOwnerOpen{}}
 	}
 	fields["owner"], fields["owner_name"], fields["closed"] = string(owner.Workspace), record.Name, owner.Closed
 	s.log.Info(rpc, "found the workspace that owns the pull request", fields)
-	return answer(&agentreplv1.FindPullRequestOwnerSuccess{Answer: &agentreplv1.FindPullRequestOwnerSuccess_Owned{Owned: owned}}), nil
+	return answer(&zettelv1.FindPullRequestOwnerSuccess{Answer: &zettelv1.FindPullRequestOwnerSuccess_Owned{Owned: owned}}), nil
 }

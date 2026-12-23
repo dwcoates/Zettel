@@ -28,11 +28,11 @@ import (
 
 const (
 	// Prebuild names a directory one test process fills with shared binaries.
-	Prebuild = "AGENT_REPL_TEST_PREBUILD"
+	Prebuild = "ZETTEL_TEST_PREBUILD"
 	// Prebuilt names the directory later test processes read shared binaries from.
-	Prebuilt = "AGENT_REPL_TEST_PREBUILT"
+	Prebuilt = "ZETTEL_TEST_PREBUILT"
 	// Coverage names the directory spawned Go systems write coverage counters into.
-	Coverage = "AGENT_REPL_E2E_COVERAGE"
+	Coverage = "ZETTEL_E2E_COVERAGE"
 )
 
 // BuildMode is how a test process gets the binaries it starts.
@@ -95,14 +95,14 @@ func PrebuildDir(shared, sub string) (string, error) {
 // the lock helper, each by its roster name (roster.Programs). Every test
 // process that runs one of them reads it from here instead of building it
 // again, whichever suite it belongs to.
-const Programs = "AGENT_REPL_TEST_PROGRAMS"
+const Programs = "ZETTEL_TEST_PROGRAMS"
 
 // ProgramsInstrumented says the programs directory and the shared prebuilt
 // binaries were cover-built, so they may serve a coverage run. Only a run
 // that built them so sets it: `testrun run --coverage`, and `testrun
 // redundancy` for the programs directory it builds itself. An ordinary run's
 // programs are never instrumented.
-const ProgramsInstrumented = "AGENT_REPL_TEST_PROGRAMS_INSTRUMENTED"
+const ProgramsInstrumented = "ZETTEL_TEST_PROGRAMS_INSTRUMENTED"
 
 // Program answers the run's built program name: its path and true when the
 // run named a programs directory, or false when the process runs outside such

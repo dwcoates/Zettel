@@ -4,9 +4,9 @@ import (
 	"sync"
 	"testing"
 
-	"agentrepl/logging/storesocket"
+	"zettel/logging/storesocket"
 
-	"agent-repld/integration/fakestore"
+	"zettel/daemon/integration/fakestore"
 )
 
 // fakeStores names every store socket whose read-only face is served in this

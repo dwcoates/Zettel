@@ -5,7 +5,7 @@ syntax = "proto3";
 
 package watcher.v1;
 
-option go_package = "agentrepl/proto/watcher/v1;watcherv1";
+option go_package = "zettel/proto/watcher/v1;watcherv1";
 
 // The Watcher's own id for one request that changes the daemon's state. The
 // Watcher mints it and records it with the effect it is about BEFORE it sends

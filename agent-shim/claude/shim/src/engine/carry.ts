@@ -60,11 +60,11 @@ import type { RateLimitReading, VendorErrorRetry } from "./vendor-error-retry.js
 export const CARRY_MEANING = 1;
 
 /** Replaced by the bundler with this build's shape (build.mjs); undeclared when the sources run unbundled. */
-declare const AGENT_REPL_CARRY_SHAPE: string | undefined;
+declare const ZETTEL_CARRY_SHAPE: string | undefined;
 
 /** The shape this build writes and reads, or absence when it was never bundled. */
 export function carryShape(): string | undefined {
-  return typeof AGENT_REPL_CARRY_SHAPE === "undefined" ? undefined : AGENT_REPL_CARRY_SHAPE;
+  return typeof ZETTEL_CARRY_SHAPE === "undefined" ? undefined : ZETTEL_CARRY_SHAPE;
 }
 
 /** What each stateful part of the session answers from its own `carry`. */

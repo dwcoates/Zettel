@@ -3,7 +3,7 @@
 // the fd 3 JSONL log, the shim.v1 service on a unix socket) and adds a
 // control listener at `<uds>.ctl` through which a test scripts it.
 //
-// It never calls the vendor, so AGENT_REPL_FORBID_VENDOR_CALLS costs it
+// It never calls the vendor, so ZETTEL_FORBID_VENDOR_CALLS costs it
 // nothing to honor.
 package main
 
@@ -26,16 +26,16 @@ import (
 	"syscall"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	"agentrepl/proto/shim/v1/shimv1connect"
+	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/proto/shim/v1/shimv1connect"
 
-	"agent-repld/integration/fakestore"
+	"zettel/daemon/integration/fakestore"
 
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/hangup"
+	"zettel/daemon/internal/hangup"
 )
 
 func main() {

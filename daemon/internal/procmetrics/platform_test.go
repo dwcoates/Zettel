@@ -13,7 +13,7 @@ func linuxHost(extra ...Identity) map[int]Identity {
 		{PID: 1, Name: "systemd"},
 		{PID: 2, PPID: 1, Name: "systemd"},
 		{PID: testEmacs, PPID: 2, Name: "emacs-30.2"},
-		{PID: testSelf, PPID: 2, Name: "agent-repld"},
+		{PID: testSelf, PPID: 2, Name: "zettel"},
 		{PID: 60, PPID: testEmacs, Name: "bwrap"},
 		{PID: 61, PPID: 60, Name: "bwrap"},
 		{PID: 62, PPID: 61, Name: "WebKitWebProcess"},

@@ -6,14 +6,14 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/shimlife"
+	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/ctxend"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimlife"
 )
 
 // DefaultRestartStopBound bounds the ONE stop a restart asks of the shim before
@@ -170,7 +170,7 @@ func (v *verbs) RestartWhenIdle(ctx context.Context, ws ids.WorkspaceID) (IdleRe
 func (v *verbs) startForRestart(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) error {
 	log.Info(opRestart, "no shim is up; the restart starts the session", nil)
 	if err := v.deps.Sessions.Start(shimlife.WithStart(ctx, shimlife.StartRestart), ws); err != nil {
-		if why, notOurs := startNotAgentReplFault(err); notOurs {
+		if why, notOurs := startNotZettelFault(err); notOurs {
 			log.Info(opRestart, "the restart's start {why}", dlog.Context{"why": why, "cause": err.Error()})
 		} else {
 			log.Error(opRestart, "the restart could not start the session", dlog.Context{"cause": err.Error()})
@@ -341,14 +341,14 @@ func (v *verbs) forceEndTurn(ctx context.Context, log dlog.Logger, ws ids.Worksp
 	})
 }
 
-// startNotAgentReplFault reports whether a start ended for a reason that is no
-// agent-repl failure of the session coming up, and says which: this daemon
+// startNotZettelFault reports whether a start ended for a reason that is no
+// Zettel failure of the session coming up, and says which: this daemon
 // leaving (its context ending, or a standing-down refusal), its shim taken by
 // a handover or a kill, or a VENDOR FAULT -- the vendor would not start, or
 // this machine could not reach the network -- which the start itself recorded
 // as that fault, on the footer and the roster (owner rule: vendor faults never
-// gate agent-repl's own functions, and are not agent-repl's errors).
-func startNotAgentReplFault(err error) (string, bool) {
+// gate Zettel's own functions, and are not Zettel's errors).
+func startNotZettelFault(err error) (string, bool) {
 	var label *startLabel
 	switch {
 	case errors.As(err, &label) && label.network:

@@ -21,7 +21,7 @@ import { createControl, type Control } from "../control.js";
 import {
   RequestCommandSupportResponseSchema,
   type RequestCommandSupportError,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_request_command_support_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_request_command_support_pb";
 import type {
   FeedCommandAddSupportOffer,
   FeedCommandRefused,

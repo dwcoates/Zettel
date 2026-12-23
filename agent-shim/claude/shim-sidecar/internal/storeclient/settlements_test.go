@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 func TestRunSettlementsReturnsTheSettledRunsAnswered(t *testing.T) {

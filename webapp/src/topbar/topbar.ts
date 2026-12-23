@@ -43,7 +43,7 @@
  * as it is drawn so a reader with the model list open sees the NEW list rather
  * than the one from the push before.
  */
-import { WatchTopbarResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_topbar_pb";
+import { WatchTopbarResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_topbar_pb";
 import type { TopbarView } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { jumpToWorkspace, type JumpSite } from "../feed/merge/jump.js";
 import { stopTicking } from "../feed/ticking.js";
@@ -63,7 +63,7 @@ import { drawTopbarQueueBypass } from "./queue-bypass.js";
 import { bindAccountReveal } from "./account.js";
 import type { FocusLeft } from "../focus-left.js";
 import { mountRevealLayer, type RevealGeometry } from "./reveal.js";
-import { bindAgentReplSessionReveal } from "./session.js";
+import { bindZettelSessionReveal } from "./session.js";
 import {
   bindHeadingSessionReveal,
   drawTopbarAccount,
@@ -232,9 +232,9 @@ export function drawTopbarView(u: TopbarView, tc: TopbarContext): HTMLElement {
   const accountView = requireMessage(u.account, "TopbarView.account");
   const connectivity = requireMessage(u.connectivity, "TopbarView.connectivity");
   const glyph = drawTopbarConnectivity(connectivity);
-  // THE GLYPH OPENS AGENT-REPL'S SESSION (owner ruling, 2026-10-06), when the
+  // THE GLYPH OPENS ZETTEL'S SESSION (owner ruling, 2026-10-06), when the
   // daemon states one; the rest of the cell keeps the login options.
-  bindAgentReplSessionReveal(glyph, connectivity.session, tc);
+  bindZettelSessionReveal(glyph, connectivity.session, tc);
   accountCell.append(glyph, drawTopbarAccount(accountView));
   // THE CELL'S CLICK IS THE LOGIN OPTIONS, in both arms (owner ruling,
   // 2026-09-13). The session line rides the HEADING, which carries it whatever

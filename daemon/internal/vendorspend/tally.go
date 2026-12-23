@@ -3,9 +3,9 @@ package vendorspend
 import (
 	"fmt"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/vendorcall"
+	"zettel/daemon/internal/vendorcall"
 )
 
 // Call is one vendor call of a one-shot run: its model and its usage.

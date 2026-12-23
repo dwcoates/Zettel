@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/shim-claude-sidecar/internal/discover"
-	"agentrepl/shim-claude-sidecar/internal/logging"
-	"agentrepl/shim-claude-sidecar/internal/storeclient"
-	"agentrepl/shim-claude-sidecar/internal/tail"
+	"zettel/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/storeclient"
+	"zettel/shim-claude-sidecar/internal/tail"
 )
 
 func TestUnownedSpoolIsHeldNotTailed(t *testing.T) {

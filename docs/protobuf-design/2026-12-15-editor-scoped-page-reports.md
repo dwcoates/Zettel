@@ -38,9 +38,9 @@ on the wire, so no stage beyond the shapes needed settling.
 
 ## Landed changes
 
-### 1. `agentrepl.v1.EditorInstance` moves to its own file, and three requests name it
+### 1. `zettel.v1.EditorInstance` moves to its own file, and three requests name it
 
-**What changed.** `agentrepl.v1.EditorInstance` already existed, declared in
+**What changed.** `zettel.v1.EditorInstance` already existed, declared in
 `endpoint_watch_daemon.proto` for `WatchDaemonEmacs.instance`. It moves
 unchanged to `editor_instance.proto`, a shared file, because four requests now
 name it. `WatchHostWorkspaceRequest`, `ReportPageStateRequest` and
@@ -48,7 +48,7 @@ name it. `WatchHostWorkspaceRequest`, `ReportPageStateRequest` and
 
 **Why reuse it.** It is the same fact: one Emacs process's identity, minted at
 startup and stable across reconnects and hot reloads
-(`agent-repl-editor-instance` in `lisp/rpc.el`). A second message for the same
+(`zettel-workspace-editor-instance` in `lisp/rpc.el`). A second message for the same
 identity would be a respelling. The first draft of this change declared a new
 `EditorInstance` with an `id` field, and protoc refused it as a duplicate. That
 is how the existing message was found.
@@ -70,10 +70,10 @@ share no connection, and the request id header is free-form text for logs.
 
 **Why the identity is per editor process, not per page view.** The proposal put
 to the owner was a per-view id. The design settled on the editor, because
-Emacs holds at most one page per workspace (`agent-repl--webhost-pages` is
+Emacs holds at most one page per workspace (`zettel-workspace--webhost-pages` is
 keyed by workspace id). So (editor, workspace) already names exactly one page
 view's worth of state. A per-xwidget id would split one page across a
-replacement view and the view it replaces (`agent-repl--webhost-incoming`),
+replacement view and the view it replaces (`zettel-workspace--webhost-incoming`),
 which would be a new kind of disagreement with no defect behind it. The
 property the owner approved still holds: an editor can only report on, or
 forget, the pages it holds.
@@ -96,7 +96,7 @@ forget, the pages it holds.
   still share one key until both reload.
 - The page URL gains `&editor=<id>`. On the deploy that lands this, every held
   page view's URL changes once, so Emacs re-points each held view once
-  (`agent-repl--webhost-point`).
+  (`zettel-workspace--webhost-point`).
 - A page document loaded before the deploy keeps its old URL, with no
   `&editor=`, until Emacs reloads it, so its view names the unnamed editor
   while Emacs reports the page under its own editor. The daemon therefore

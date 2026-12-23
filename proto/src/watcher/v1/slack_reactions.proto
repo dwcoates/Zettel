@@ -22,7 +22,7 @@
 // (SlackReactionAction), then closes.
 //
 // THE MIRROR OF
-// agentrepl.v1's slack_reactions.proto: every message, field name and number is the
+// zettel.v1's slack_reactions.proto: every message, field name and number is the
 // same, so the daemon translates between the two on the wire, and its
 // descriptor-parity test fails the moment either side changes alone
 // (proto/AGENTS.md, "An auxiliary service's protos are its own").
@@ -38,7 +38,7 @@ import "watcher/v1/workspace_priority.proto";
 import "google/protobuf/timestamp.proto";
 import "watcher/v1/workspace.proto";
 
-option go_package = "agentrepl/proto/watcher/v1;watcherv1";
+option go_package = "zettel/proto/watcher/v1;watcherv1";
 
 // The reaction initiator's settings as they stand.
 message SlackReactionSettings {

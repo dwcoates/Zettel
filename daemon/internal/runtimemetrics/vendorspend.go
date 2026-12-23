@@ -8,25 +8,25 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/vendorspend"
-	"agentrepl/logging/causelog"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/vendorspend"
+	"zettel/logging/causelog"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 )
 
-// The vendor spend series (skills/agent-repl-metrics/CATALOG.md).
+// The vendor spend series (skills/zettel-metrics/CATALOG.md).
 const (
 	// VendorTokensName is every vendor call's tokens by kind.
-	VendorTokensName = "agentrepl_vendor_tokens_total"
+	VendorTokensName = "zettel_vendor_tokens_total"
 	// VendorCallsName is how many vendor calls were made.
-	VendorCallsName = "agentrepl_vendor_calls_total"
+	VendorCallsName = "zettel_vendor_calls_total"
 	// VendorContextTokensName is the tokens by the context bucket of the
 	// call that spent them.
-	VendorContextTokensName = "agentrepl_vendor_context_tokens_total"
+	VendorContextTokensName = "zettel_vendor_context_tokens_total"
 	// VendorCallContextName is the distribution of the calls' contexts.
-	VendorCallContextName = "agentrepl_vendor_call_context_tokens"
+	VendorCallContextName = "zettel_vendor_call_context_tokens"
 )
 
 // spendKey names one kind of call of one workspace.

@@ -4,11 +4,11 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/linediff"
-	"agent-repld/internal/pyedit"
+	"zettel/daemon/internal/linediff"
+	"zettel/daemon/internal/pyedit"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // pythonEdit is a command that states one edit to f.go: "b" becomes "B"

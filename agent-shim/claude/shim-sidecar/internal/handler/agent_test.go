@@ -12,9 +12,9 @@ package handler
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	"agentrepl/shim-claude-sidecar/internal/convert"
-	"agentrepl/shim-claude-sidecar/internal/tail"
+	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shim-claude-sidecar/internal/convert"
+	"zettel/shim-claude-sidecar/internal/tail"
 )
 
 // agentSpoolContext is the attribution an `a*` spool is read under: its book is

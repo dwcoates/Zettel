@@ -28,7 +28,7 @@ type Panic struct {
 	// Message is its first line, as the runtime wrote it ("panic: ...",
 	// "fatal error: ...").
 	Message string
-	// Site is the first agent-repld frame of the panicking goroutine: the
+	// Site is the first zettel frame of the panicking goroutine: the
 	// function and its file:line, "" when the stack names none.
 	Site string
 }
@@ -64,7 +64,7 @@ func LastPanic(logsDir string, pid int) (Panic, bool, error) {
 }
 
 // lastPanicIn finds the last panic in OUT written by the daemon of process
-// PID: its first line, and the first agent-repld frame after it with that
+// PID: its first line, and the first zettel frame after it with that
 // frame's file:line.
 func lastPanicIn(out string, pid int) (Panic, bool) {
 	lines := strings.Split(out, "\n")
@@ -81,7 +81,7 @@ func lastPanicIn(out string, pid int) (Panic, bool) {
 	p := Panic{Message: strings.TrimSpace(lines[at])}
 	for i := at + 1; i < len(lines)-1; i++ {
 		frame := strings.TrimSpace(lines[i])
-		if strings.HasPrefix(frame, "agent-repld/") {
+		if strings.HasPrefix(frame, "zettel/") {
 			fn := frame
 			if open := strings.LastIndex(fn, "("); open > 0 {
 				fn = fn[:open]

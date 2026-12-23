@@ -21,7 +21,7 @@
 # Run with:   bash bin/test-realtest.sh
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 # shellcheck source=/dev/null
@@ -317,7 +317,7 @@ test_prune_defaults_to_keeping_three() {
         realtest_backup_database "$dir/wsm.db" "$s" >/dev/null
     done
 
-    realtest_prune_backups "$dir/wsm.db" "${AGENT_REPL_REALTEST_BACKUP_KEEP:-3}" >/dev/null
+    realtest_prune_backups "$dir/wsm.db" "${ZETTEL_REALTEST_BACKUP_KEEP:-3}" >/dev/null
 
     local kept=0 f
     for f in "$dir/wsm.db.realtest-bak-"*; do
@@ -395,7 +395,7 @@ done
 printf '%s\n' "$name" >> "${STUB_RUN_MARKER:?the case must state a marker path}"
 held_name="${name#^}"
 held_name="${held_name%$}"
-printf '%s %s\n' "$held_name" "${AGENT_REPL_REALTEST_FOCUS_HELD:-unset}" \
+printf '%s %s\n' "$held_name" "${ZETTEL_REALTEST_FOCUS_HELD:-unset}" \
     >> "${STUB_HELD_MARKER:?the case must state a focus-held marker path}"
 [ -n "${STUB_ALIVE_FLAG:-}" ] && : > "$STUB_ALIVE_FLAG"
 if [ -n "${STUB_RUN_FAIL:-}" ] && grep -q -- "$STUB_RUN_FAIL" <<<"$name"; then
@@ -437,7 +437,7 @@ STUB
     # into the launch, which is the whole point of the `env -u`.
     cat > "$dir/open" <<'STUB'
 #!/usr/bin/env bash
-printf '%s guard=%s\n' "$*" "${AGENT_REPL_FORBID_VENDOR_CALLS:-unset}" \
+printf '%s guard=%s\n' "$*" "${ZETTEL_FORBID_VENDOR_CALLS:-unset}" \
     >> "${STUB_OPEN_MARKER:?the case must state an open marker path}"
 [ "${STUB_OPEN_FAIL:-}" = "1" ] && exit 1
 # The editor the launch brings up is answering, the same way the low-priority stub's is.
@@ -512,15 +512,15 @@ done
 # asserts on the test name rather than on the regexp spelling.
 name="${name#^}"
 name="${name%$}"
-printf '%s %s %s %s\n' "$name" "${AGENT_REPL_REALTEST_LEFTOVERS:-none}" \
-    "${AGENT_REPL_REALTEST_GAP_SCAN:-0}" "${AGENT_REPL_REALTEST_LEFTOVER_PREFIX:-none}" \
+printf '%s %s %s %s\n' "$name" "${ZETTEL_REALTEST_LEFTOVERS:-none}" \
+    "${ZETTEL_REALTEST_GAP_SCAN:-0}" "${ZETTEL_REALTEST_LEFTOVER_PREFIX:-none}" \
     >> "${STUB_GO_MARKER:?the case must state a go marker path}"
 # THE SWEEP'S FOCUS GETS ITS OWN MARKER rather than a fifth field above: the
 # cases that assert the leftover clean anchor their grep on the end of that
 # line, and widening it would rewrite tests that are about something else.
-if [ -n "${AGENT_REPL_REALTEST_FOCUS:-}" ]; then
-    printf '%s %s\n' "$AGENT_REPL_REALTEST_FOCUS" "$name" >> "${STUB_FOCUS_MARKER:?the case must state a focus marker path}"
-    if [ "${STUB_FOCUS_TAKE_FAIL:-}" = "1" ] && [ "$AGENT_REPL_REALTEST_FOCUS" = "take" ]; then
+if [ -n "${ZETTEL_REALTEST_FOCUS:-}" ]; then
+    printf '%s %s\n' "$ZETTEL_REALTEST_FOCUS" "$name" >> "${STUB_FOCUS_MARKER:?the case must state a focus marker path}"
+    if [ "${STUB_FOCUS_TAKE_FAIL:-}" = "1" ] && [ "$ZETTEL_REALTEST_FOCUS" = "take" ]; then
         printf 'build the key helper to take the sweep FAILED\n'
         exit 1
     fi
@@ -535,23 +535,23 @@ fi
 #                              to say so and fall back to SIGTERM.
 #   STUB_ORDERLY_IGNORED=1     the door is answered and the daemon stays, which
 #                              is a skip and never an escalation.
-if [ "${AGENT_REPL_REALTEST_DAEMON_STOP:-}" = "1" ]; then
+if [ "${ZETTEL_REALTEST_DAEMON_STOP:-}" = "1" ]; then
     printf '%s\n' "$name" >> "${STUB_ORDERLY_MARKER:?the case must state an orderly-stop marker path}"
     if [ "${STUB_ORDERLY_NO_ANSWER:-}" = "1" ]; then
         printf 'the daemon did not accept an orderly stop: dial tcp 127.0.0.1:1: connect: connection refused\n'
         exit 1
     fi
     if [ -f "${STUB_PROCS:-}" ] && [ "${STUB_ORDERLY_IGNORED:-}" != "1" ]; then
-        grep -v 'agent-repld' "$STUB_PROCS" > "$STUB_PROCS.next" || true
+        grep -v 'zettel' "$STUB_PROCS" > "$STUB_PROCS.next" || true
         mv "$STUB_PROCS.next" "$STUB_PROCS"
     fi
     exit 0
 fi
-if [ -n "${STUB_LEFTOVERS_FAIL:-}" ] && [ "${AGENT_REPL_REALTEST_LEFTOVERS:-}" = "$STUB_LEFTOVERS_FAIL" ]; then
+if [ -n "${STUB_LEFTOVERS_FAIL:-}" ] && [ "${ZETTEL_REALTEST_LEFTOVERS:-}" = "$STUB_LEFTOVERS_FAIL" ]; then
     printf 'REALTEST LEFTOVER WORKSPACES\n  ws-c22fed997b234b27 rt-8 (closed, MISSING) /leftover/dir\n'
     exit 1
 fi
-if [ -n "${STUB_GAPSCAN_FAIL:-}" ] && [ "${AGENT_REPL_REALTEST_GAP_SCAN:-}" = "1" ]; then
+if [ -n "${STUB_GAPSCAN_FAIL:-}" ] && [ "${ZETTEL_REALTEST_GAP_SCAN:-}" = "1" ]; then
     printf 'BETWEEN-SWEEPS FINDINGS: 3 finding(s)\n'
     exit 1
 fi
@@ -570,8 +570,8 @@ exec /bin/cp "$@"
 STUB
 
     # THE KILL IS THE TEST'S TOO. `kill` is a shell builtin, so a PATH stub
-    # would never be reached; realtest.sh calls AGENT_REPL_REALTEST_KILL for
-    # the same reason it calls AGENT_REPL_REALTEST_EMACSCLIENT. This one logs
+    # would never be reached; realtest.sh calls ZETTEL_REALTEST_KILL for
+    # the same reason it calls ZETTEL_REALTEST_EMACSCLIENT. This one logs
     # the signalled pids and removes them from the process table, which is what
     # a daemon exiting looks like from pgrep's side.
     cat > "$dir/kill" <<'STUB'
@@ -633,12 +633,12 @@ run_script() {
     STUB_KILL_MARKER="${STUB_KILL_MARKER:-$SCRATCH/killed}" \
     STUB_KILL_LOG="${STUB_KILL_LOG:-$SCRATCH/kill-log}" \
     STUB_ALIVE_FLAG="${STUB_ALIVE_FLAG:-$SCRATCH/alive}" \
-    AGENT_REPL_REALTEST_EMACS_APP="$dir/Zettel Emacs.app" \
-    AGENT_REPL_REALTEST_EMACSCLIENT="$dir/emacsclient" \
-    AGENT_REPL_REALTEST_KILL="$dir/kill" \
-    AGENT_REPL_REALTEST_OPEN="$dir/open" \
+    ZETTEL_REALTEST_EMACS_APP="$dir/Zettel Emacs.app" \
+    ZETTEL_REALTEST_EMACSCLIENT="$dir/emacsclient" \
+    ZETTEL_REALTEST_KILL="$dir/kill" \
+    ZETTEL_REALTEST_OPEN="$dir/open" \
     STUB_OPEN_MARKER="${STUB_OPEN_MARKER:-$SCRATCH/open-reached}" \
-    AGENT_REPL_REALTEST_OUT="$SCRATCH/out" \
+    ZETTEL_REALTEST_OUT="$SCRATCH/out" \
     "$@" bash "$dir/realtest.sh" ${SCRIPT_ARGS[@]+"${SCRIPT_ARGS[@]}"} 2>&1
     local status=$?
     set -e
@@ -652,9 +652,9 @@ prepare_home() {
         "${SCRATCH:?}/focus-reached" "${SCRATCH:?}/focus-held" "${SCRATCH:?}/open-reached" \
         "${SCRATCH:?}/orderly-reached"
     : > "$SCRATCH/procs"
-    mkdir -p "$SCRATCH/home/.claude-emacs" "$SCRATCH/home/.cache/agent-repl/store"
+    mkdir -p "$SCRATCH/home/.claude-emacs" "$SCRATCH/home/.cache/zettel/store"
     printf 'workspaces' > "$SCRATCH/home/.claude-emacs/wsm.db"
-    printf 'events' > "$SCRATCH/home/.cache/agent-repl/store/events.db"
+    printf 'events' > "$SCRATCH/home/.cache/zettel/store/events.db"
 }
 
 # standing_emacs — an editor is answering the socket when the script starts.
@@ -663,14 +663,14 @@ standing_emacs() { : > "$SCRATCH/alive"; }
 # guarded_daemon_line PID DIR — a daemon of this checkout, carrying the vendor
 # guard, in the stub process table.
 guarded_daemon_line() {
-    printf '%s %s/daemon/bin/agent-repld --state-dir /tmp AGENT_REPL_FORBID_VENDOR_CALLS=1\n' \
+    printf '%s %s/daemon/bin/zettel --state-dir /tmp ZETTEL_FORBID_VENDOR_CALLS=1\n' \
         "$1" "$(cd "$2/.." && pwd)"
 }
 
 # The refusal hands the owner the one command that clears it: the daemon owns
 # deploys, so the remedy is its `deploy` subcommand.
 test_declining_names_the_daemon_deploy_remedy() {
-    local name="the not-deployed refusal names agent-repld deploy as the remedy"
+    local name="the not-deployed refusal names zettel deploy as the remedy"
     local dir out status=0
     dir="$(scratch_bin not-deployed-remedy)"
     prepare_home
@@ -681,7 +681,7 @@ test_declining_names_the_daemon_deploy_remedy() {
         fail "$name" "exit was $status, want $EXIT_DECLINED; output: $out"
         return
     fi
-    if ! grep_in "$out" -qF 'run daemon/bin/agent-repld deploy, then try again'; then
+    if ! grep_in "$out" -qF 'run daemon/bin/zettel deploy, then try again'; then
         fail "$name" "the refusal does not name the deploy remedy: $out"
         return
     fi
@@ -728,7 +728,7 @@ test_declines_when_emacs_is_running_without_a_takeover() {
         fail "$name" "exit was $status, want $EXIT_DECLINED; output: $out"
         return
     fi
-    if ! grep_in "$out" -q 'AGENT_REPL_REALTEST_TAKEOVER=1'; then
+    if ! grep_in "$out" -q 'ZETTEL_REALTEST_TAKEOVER=1'; then
         fail "$name" "the refusal does not say how to authorize the takeover: $out"
         return
     fi
@@ -765,7 +765,7 @@ test_backs_up_before_refusing_the_takeover() {
     # THE STORE IS NOT COPIED. It is a cache that needs no retention during
     # development (owner ruling 2026-09-13), and its per-run clones cost
     # gigabytes for a file every byte of which is re-derivable.
-    if ls "$SCRATCH/home/.cache/agent-repl/store/events.db.realtest-bak-"* >/dev/null 2>&1; then
+    if ls "$SCRATCH/home/.cache/zettel/store/events.db.realtest-bak-"* >/dev/null 2>&1; then
         fail "$name" "the store was copied aside; it is a cache and needs no backup"
         return
     fi
@@ -916,11 +916,11 @@ test_declines_when_a_listening_shim_lacks_the_guard() {
 }
 
 # The shim scan looks under the OWNER's state root whatever the caller's shell
-# says. An agent session inherits AGENT_REPL_STATE_DIR from the daemon that
+# says. An agent session inherits ZETTEL_STATE_DIR from the daemon that
 # spawned it; honoring it here once pointed the scan at another directory, and
 # an unguarded shim under the owner's root went unseen.
 test_declines_on_an_owner_shim_whatever_the_callers_state_dir() {
-    local name="the unguarded-shim scan ignores the caller's AGENT_REPL_STATE_DIR"
+    local name="the unguarded-shim scan ignores the caller's ZETTEL_STATE_DIR"
     local dir out status=0
     dir="$(scratch_bin caller-state-dir)"
     prepare_home
@@ -928,7 +928,7 @@ test_declines_on_an_owner_shim_whatever_the_callers_state_dir() {
     printf '94292 node /opt/agent-shim/claude/shim/dist/main.js --listen %s/.claude-emacs/sock/0100059cb65649bc.n1.sock PATH=/usr/bin\n' \
         "$SCRATCH/home" > "$SCRATCH/procs"
 
-    out="$(run_script "$dir" env AGENT_REPL_STATE_DIR="$SCRATCH/elsewhere")" || status=$?
+    out="$(run_script "$dir" env ZETTEL_STATE_DIR="$SCRATCH/elsewhere")" || status=$?
     if [ "$status" -ne "$EXIT_DECLINED" ]; then
         fail "$name" "exit was $status, want $EXIT_DECLINED; output: $out"
         return
@@ -946,7 +946,7 @@ test_runs_when_every_listening_shim_carries_the_guard() {
     dir="$(scratch_bin guarded-shim)"
     prepare_home
     ready_json > "$SCRATCH/readiness.json"
-    printf '94292 node /opt/agent-shim/claude/shim/dist/main.js --listen %s/.claude-emacs/sock/aaaa.n1.sock AGENT_REPL_FORBID_VENDOR_CALLS=1\n' \
+    printf '94292 node /opt/agent-shim/claude/shim/dist/main.js --listen %s/.claude-emacs/sock/aaaa.n1.sock ZETTEL_FORBID_VENDOR_CALLS=1\n' \
         "$SCRATCH/home" > "$SCRATCH/procs"
     SCRIPT_ARGS=(1)
 
@@ -995,7 +995,7 @@ test_declines_when_a_shim_helper_lacks_the_guard() {
     ready_json > "$SCRATCH/readiness.json"
     # A helper inherits the shim's environment, so it tells the same story
     # about the shim that spawned it.
-    printf '81003 /Users/someone/.cache/agent-repl/bin/%s --hold /tmp/lock PATH=/usr/bin\n' "$helper" > "$SCRATCH/procs"
+    printf '81003 /Users/someone/.cache/zettel/bin/%s --hold /tmp/lock PATH=/usr/bin\n' "$helper" > "$SCRATCH/procs"
 
     out="$(run_script "$dir")" || status=$?
     if [ "$status" -ne "$EXIT_DECLINED" ]; then
@@ -1017,7 +1017,7 @@ test_declines_when_the_daemon_lacks_the_guard() {
     ready_json > "$SCRATCH/readiness.json"
     # The daemon is matched by its path under the module root, which is the
     # copied script's own parent in this arrangement.
-    printf '55501 %s/daemon/bin/agent-repld --state-dir /tmp PATH=/usr/bin\n' \
+    printf '55501 %s/daemon/bin/zettel --state-dir /tmp PATH=/usr/bin\n' \
         "$(cd "$dir/.." && pwd)" > "$SCRATCH/procs"
 
     out="$(run_script "$dir")" || status=$?
@@ -1037,12 +1037,12 @@ test_declines_when_the_daemon_lacks_the_guard() {
 # the machine every time, because the previous sweep's handback deliberately
 # left the owner a guard-free one.
 unguarded_daemon_line() {
-    printf '%s %s/daemon/bin/agent-repld --state-dir /tmp PATH=/usr/bin\n' \
+    printf '%s %s/daemon/bin/zettel --state-dir /tmp PATH=/usr/bin\n' \
         "$1" "$(cd "$2/.." && pwd)"
 }
 
 test_the_unguarded_daemon_refusal_names_the_consent() {
-    local name="the refusal over an unguarded daemon names AGENT_REPL_REALTEST_STOP_DAEMON=1 as the remedy"
+    local name="the refusal over an unguarded daemon names ZETTEL_REALTEST_STOP_DAEMON=1 as the remedy"
     local dir out status=0
     dir="$(scratch_bin unguarded-daemon-remedy)"
     prepare_home
@@ -1054,7 +1054,7 @@ test_the_unguarded_daemon_refusal_names_the_consent() {
         fail "$name" "exit was $status, want $EXIT_DECLINED; output: $out"
         return
     fi
-    if ! grep_in "$out" -q 'AGENT_REPL_REALTEST_STOP_DAEMON=1'; then
+    if ! grep_in "$out" -q 'ZETTEL_REALTEST_STOP_DAEMON=1'; then
         fail "$name" "the refusal does not name the consent that resolves it: $out"
         return
     fi
@@ -1062,7 +1062,7 @@ test_the_unguarded_daemon_refusal_names_the_consent() {
 }
 
 test_the_unguarded_daemon_is_stopped_under_the_consent() {
-    local name="an unguarded daemon is STOPPED under AGENT_REPL_REALTEST_STOP_DAEMON=1 and the run continues"
+    local name="an unguarded daemon is STOPPED under ZETTEL_REALTEST_STOP_DAEMON=1 and the run continues"
     local dir out status=0
     dir="$(scratch_bin unguarded-daemon-stopped)"
     prepare_home
@@ -1070,7 +1070,7 @@ test_the_unguarded_daemon_is_stopped_under_the_consent() {
     unguarded_daemon_line 55501 "$dir" > "$SCRATCH/procs"
     SCRIPT_ARGS=(1)
 
-    out="$(AGENT_REPL_REALTEST_TAKEOVER=1 AGENT_REPL_REALTEST_STOP_DAEMON=1 run_script "$dir")" || status=$?
+    out="$(ZETTEL_REALTEST_TAKEOVER=1 ZETTEL_REALTEST_STOP_DAEMON=1 run_script "$dir")" || status=$?
     if [ "$status" -ne 0 ]; then
         fail "$name" "exit was $status, want 0; output: $out"
         return
@@ -1083,7 +1083,7 @@ test_the_unguarded_daemon_is_stopped_under_the_consent() {
         fail "$name" "a daemon that answered its own door was signalled anyway: $(cat "$SCRATCH/kill-log")"
         return
     fi
-    if ! grep_in "$out" -q "the owner's unguarded daemon pid 55501 was stopped under AGENT_REPL_REALTEST_STOP_DAEMON"; then
+    if ! grep_in "$out" -q "the owner's unguarded daemon pid 55501 was stopped under ZETTEL_REALTEST_STOP_DAEMON"; then
         fail "$name" "the run did not state that it stopped the owner's unguarded daemon: $out"
         return
     fi
@@ -1109,7 +1109,7 @@ test_the_editor_is_quit_before_the_unguarded_daemon_is_stopped() {
     # unguarded daemon straight back up.
     out="$(STUB_KILL_MARKER="$SCRATCH/order-log" STUB_KILL_LOG="$SCRATCH/order-log" \
         STUB_ORDERLY_MARKER="$SCRATCH/order-log" \
-        AGENT_REPL_REALTEST_TAKEOVER=1 AGENT_REPL_REALTEST_STOP_DAEMON=1 run_script "$dir")" || status=$?
+        ZETTEL_REALTEST_TAKEOVER=1 ZETTEL_REALTEST_STOP_DAEMON=1 run_script "$dir")" || status=$?
     if [ "$status" -ne 0 ]; then
         fail "$name" "exit was $status, want 0; output: $out"
         return
@@ -1141,7 +1141,7 @@ unguarded_shim_line() {
 }
 
 test_the_unguarded_shim_refusal_names_the_consent() {
-    local name="the refusal over unguarded shims names AGENT_REPL_REALTEST_STOP_DAEMON=1 as the remedy"
+    local name="the refusal over unguarded shims names ZETTEL_REALTEST_STOP_DAEMON=1 as the remedy"
     local dir out status=0
     dir="$(scratch_bin unguarded-shim-remedy)"
     prepare_home
@@ -1153,7 +1153,7 @@ test_the_unguarded_shim_refusal_names_the_consent() {
         fail "$name" "exit was $status, want $EXIT_DECLINED; output: $out"
         return
     fi
-    if ! grep_in "$out" -q 'THE REMEDY IS AGENT_REPL_REALTEST_STOP_DAEMON=1'; then
+    if ! grep_in "$out" -q 'THE REMEDY IS ZETTEL_REALTEST_STOP_DAEMON=1'; then
         fail "$name" "the refusal does not name the consent that resolves it: $out"
         return
     fi
@@ -1161,18 +1161,18 @@ test_the_unguarded_shim_refusal_names_the_consent() {
 }
 
 test_the_unguarded_shims_are_stopped_under_the_consent() {
-    local name="unguarded shims are STOPPED under AGENT_REPL_REALTEST_STOP_DAEMON=1 and the run continues"
+    local name="unguarded shims are STOPPED under ZETTEL_REALTEST_STOP_DAEMON=1 and the run continues"
     local dir out status=0
     dir="$(scratch_bin unguarded-shim-stopped)"
     prepare_home
     ready_json > "$SCRATCH/readiness.json"
     {
         unguarded_shim_line 39689 0100059cb65649bc.n1.sock
-        printf '39736 /Users/someone/.cache/agent-repl/bin/shim-lock --hold /tmp/lock PATH=/usr/bin\n'
+        printf '39736 /Users/someone/.cache/zettel/bin/shim-lock --hold /tmp/lock PATH=/usr/bin\n'
     } > "$SCRATCH/procs"
     SCRIPT_ARGS=(1)
 
-    out="$(AGENT_REPL_REALTEST_TAKEOVER=1 AGENT_REPL_REALTEST_STOP_DAEMON=1 run_script "$dir")" || status=$?
+    out="$(ZETTEL_REALTEST_TAKEOVER=1 ZETTEL_REALTEST_STOP_DAEMON=1 run_script "$dir")" || status=$?
     if [ "$status" -ne 0 ]; then
         fail "$name" "exit was $status, want 0; output: $out"
         return
@@ -1185,11 +1185,11 @@ test_the_unguarded_shims_are_stopped_under_the_consent() {
         fail "$name" "the unguarded shim-lock was never signalled: $(cat "$SCRATCH/kill-log")"
         return
     fi
-    if ! grep_in "$out" -q "the owner's unguarded shim pid 39689 listening on .*0100059cb65649bc.n1.sock was stopped under AGENT_REPL_REALTEST_STOP_DAEMON"; then
+    if ! grep_in "$out" -q "the owner's unguarded shim pid 39689 listening on .*0100059cb65649bc.n1.sock was stopped under ZETTEL_REALTEST_STOP_DAEMON"; then
         fail "$name" "the run did not state the shim it stopped: $out"
         return
     fi
-    if ! grep_in "$out" -q "the owner's unguarded shim-lock pid 39736 was stopped under AGENT_REPL_REALTEST_STOP_DAEMON"; then
+    if ! grep_in "$out" -q "the owner's unguarded shim-lock pid 39736 was stopped under ZETTEL_REALTEST_STOP_DAEMON"; then
         fail "$name" "the run did not state the shim-lock it stopped: $out"
         return
     fi
@@ -1214,8 +1214,8 @@ test_a_preflight_decline_after_a_quit_still_hands_an_editor_back() {
     standing_emacs
     SCRIPT_ARGS=(1)
 
-    out="$(STUB_ORDERLY_IGNORED=1 STUB_KILL_IGNORED=1 AGENT_REPL_REALTEST_TAKEOVER=1 AGENT_REPL_REALTEST_STOP_DAEMON=1 \
-        AGENT_REPL_REALTEST_DAEMON_STOP_SECONDS=1 run_script "$dir")" || status=$?
+    out="$(STUB_ORDERLY_IGNORED=1 STUB_KILL_IGNORED=1 ZETTEL_REALTEST_TAKEOVER=1 ZETTEL_REALTEST_STOP_DAEMON=1 \
+        ZETTEL_REALTEST_DAEMON_STOP_SECONDS=1 run_script "$dir")" || status=$?
     if [ "$status" -ne "$EXIT_DECLINED" ]; then
         fail "$name" "exit was $status, want $EXIT_DECLINED; output: $out"
         return
@@ -1312,7 +1312,7 @@ test_a_sweep_runs_one_invocation_per_realtest_in_order() {
     ready_json > "$SCRATCH/readiness.json"
     SCRIPT_ARGS=(5 1 7)
 
-    out="$(AGENT_REPL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
+    out="$(ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
     if [ "$status" -ne 0 ]; then
         fail "$name" "exit was $status, want 0; output: $out"
         return
@@ -1337,7 +1337,7 @@ test_a_sweep_quits_the_editor_between_cold_starts() {
     # quit, and each of the other two faces the editor its predecessor left.
     SCRIPT_ARGS=(1 5 6)
 
-    out="$(AGENT_REPL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
+    out="$(ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
     if [ "$status" -ne 0 ]; then
         fail "$name" "exit was $status, want 0; output: $out"
         return
@@ -1359,7 +1359,7 @@ test_a_sweep_backs_up_once() {
     ready_json > "$SCRATCH/readiness.json"
     SCRIPT_ARGS=(1 5 6 7)
 
-    AGENT_REPL_REALTEST_TAKEOVER=1 run_script "$dir" >/dev/null || status=$?
+    ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir" >/dev/null || status=$?
     if [ "$status" -ne 0 ]; then
         fail "$name" "exit was $status, want 0"
         return
@@ -1413,12 +1413,12 @@ test_realtest_3_is_skipped_without_the_daemon_consent() {
     guarded_daemon_line 55501 "$dir" > "$SCRATCH/procs"
     SCRIPT_ARGS=(1 3)
 
-    out="$(AGENT_REPL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
+    out="$(ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
     if [ "$status" -ne "$EXIT_INCOMPLETE" ]; then
         fail "$name" "exit was $status, want $EXIT_INCOMPLETE; output: $out"
         return
     fi
-    if ! grep_in "$out" -q 'AGENT_REPL_REALTEST_STOP_DAEMON=1'; then
+    if ! grep_in "$out" -q 'ZETTEL_REALTEST_STOP_DAEMON=1'; then
         fail "$name" "the skip does not say what consent would let it run: $out"
         return
     fi
@@ -1442,7 +1442,7 @@ test_realtest_3_is_skipped_without_the_daemon_consent() {
 }
 
 test_realtest_3_stops_the_daemon_under_its_own_consent() {
-    local name="realtest 3 runs, and the daemon is stopped through its own door, under AGENT_REPL_REALTEST_STOP_DAEMON=1"
+    local name="realtest 3 runs, and the daemon is stopped through its own door, under ZETTEL_REALTEST_STOP_DAEMON=1"
     local dir out status=0
     dir="$(scratch_bin rt3-consent)"
     prepare_home
@@ -1450,7 +1450,7 @@ test_realtest_3_stops_the_daemon_under_its_own_consent() {
     guarded_daemon_line 55501 "$dir" > "$SCRATCH/procs"
     SCRIPT_ARGS=(3)
 
-    out="$(AGENT_REPL_REALTEST_TAKEOVER=1 AGENT_REPL_REALTEST_STOP_DAEMON=1 run_script "$dir")" || status=$?
+    out="$(ZETTEL_REALTEST_TAKEOVER=1 ZETTEL_REALTEST_STOP_DAEMON=1 run_script "$dir")" || status=$?
     if [ "$status" -ne 0 ]; then
         fail "$name" "exit was $status, want 0; output: $out"
         return
@@ -1482,8 +1482,8 @@ test_a_daemon_that_ignores_sigterm_is_not_escalated() {
     # STUB_ORDERLY_IGNORED: the door is answered and the process stays.
     # STUB_KILL_IGNORED covers the fallback for the same daemon, so neither
     # route can be the one that quietly removed it.
-    out="$(STUB_ORDERLY_IGNORED=1 STUB_KILL_IGNORED=1 AGENT_REPL_REALTEST_TAKEOVER=1 AGENT_REPL_REALTEST_STOP_DAEMON=1 \
-        AGENT_REPL_REALTEST_DAEMON_STOP_SECONDS=1 run_script "$dir")" || status=$?
+    out="$(STUB_ORDERLY_IGNORED=1 STUB_KILL_IGNORED=1 ZETTEL_REALTEST_TAKEOVER=1 ZETTEL_REALTEST_STOP_DAEMON=1 \
+        ZETTEL_REALTEST_DAEMON_STOP_SECONDS=1 run_script "$dir")" || status=$?
     if [ "$status" -ne "$EXIT_DECLINED" ]; then
         fail "$name" "exit was $status, want $EXIT_DECLINED (nothing ran); output: $out"
         return
@@ -1520,7 +1520,7 @@ test_the_stop_goes_through_the_daemons_own_door() {
     guarded_daemon_line 55501 "$dir" > "$SCRATCH/procs"
     SCRIPT_ARGS=(3)
 
-    out="$(AGENT_REPL_REALTEST_TAKEOVER=1 AGENT_REPL_REALTEST_STOP_DAEMON=1 run_script "$dir")" || status=$?
+    out="$(ZETTEL_REALTEST_TAKEOVER=1 ZETTEL_REALTEST_STOP_DAEMON=1 run_script "$dir")" || status=$?
     if [ "$status" -ne 0 ]; then
         fail "$name" "exit was $status, want 0; output: $out"
         return
@@ -1549,7 +1549,7 @@ test_the_sigterm_fallback_is_stated_when_the_door_is_unanswered() {
     guarded_daemon_line 55501 "$dir" > "$SCRATCH/procs"
     SCRIPT_ARGS=(3)
 
-    out="$(STUB_ORDERLY_NO_ANSWER=1 AGENT_REPL_REALTEST_TAKEOVER=1 AGENT_REPL_REALTEST_STOP_DAEMON=1 \
+    out="$(STUB_ORDERLY_NO_ANSWER=1 ZETTEL_REALTEST_TAKEOVER=1 ZETTEL_REALTEST_STOP_DAEMON=1 \
         run_script "$dir")" || status=$?
     if [ "$status" -ne 0 ]; then
         fail "$name" "exit was $status, want 0; output: $out"
@@ -1578,7 +1578,7 @@ test_realtest_2_is_skipped_when_no_daemon_is_serving() {
     ready_json > "$SCRATCH/readiness.json"
     SCRIPT_ARGS=(2)
 
-    out="$(AGENT_REPL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
+    out="$(ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
     if [ "$status" -ne "$EXIT_DECLINED" ]; then
         fail "$name" "exit was $status, want $EXIT_DECLINED (nothing ran); output: $out"
         return
@@ -1604,7 +1604,7 @@ test_realtest_2_keeps_the_standing_editor() {
     standing_emacs
     SCRIPT_ARGS=(2)
 
-    out="$(AGENT_REPL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
+    out="$(ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
     if [ "$status" -ne 0 ]; then
         fail "$name" "exit was $status, want 0; output: $out"
         return
@@ -1645,7 +1645,7 @@ test_a_failing_realtest_does_not_stop_the_sweep() {
     ready_json > "$SCRATCH/readiness.json"
     SCRIPT_ARGS=(1 5 6)
 
-    out="$(STUB_RUN_FAIL=TestRealtestCreateWorkDeleteAWorkspace AGENT_REPL_REALTEST_TAKEOVER=1 \
+    out="$(STUB_RUN_FAIL=TestRealtestCreateWorkDeleteAWorkspace ZETTEL_REALTEST_TAKEOVER=1 \
         run_script "$dir")" || status=$?
     if [ "$status" -eq 0 ] || [ "$status" -eq "$EXIT_DECLINED" ] || [ "$status" -eq "$EXIT_INCOMPLETE" ]; then
         fail "$name" "exit was $status, want a realtest failure; output: $out"
@@ -1762,7 +1762,7 @@ test_the_sweep_reads_the_gap_before_any_realtest() {
     ready_json > "$SCRATCH/readiness.json"
     SCRIPT_ARGS=(1)
 
-    out="$(AGENT_REPL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
+    out="$(ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
     if [ "$status" -ne 0 ]; then
         fail "$name" "exit was $status, want 0; output: $out"
         return
@@ -1782,7 +1782,7 @@ test_between_sweep_findings_fail_an_otherwise_green_sweep() {
     ready_json > "$SCRATCH/readiness.json"
     SCRIPT_ARGS=(1)
 
-    out="$(STUB_GAPSCAN_FAIL=1 AGENT_REPL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
+    out="$(STUB_GAPSCAN_FAIL=1 ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
     if [ "$status" -eq 0 ] || [ "$status" -eq "$EXIT_DECLINED" ] || [ "$status" -eq "$EXIT_INCOMPLETE" ]; then
         fail "$name" "exit was $status, want a failure; output: $out"
         return
@@ -1802,7 +1802,7 @@ test_the_sweep_cleans_its_own_rows_even_after_a_failure() {
     ready_json > "$SCRATCH/readiness.json"
     SCRIPT_ARGS=(5)
 
-    STUB_RUN_FAIL=TestRealtestCreateWorkDeleteAWorkspace AGENT_REPL_REALTEST_TAKEOVER=1 \
+    STUB_RUN_FAIL=TestRealtestCreateWorkDeleteAWorkspace ZETTEL_REALTEST_TAKEOVER=1 \
         run_script "$dir" >/dev/null 2>&1 || status=$?
     if ! grep -q "^TestCleanRealtestLeftovers clean 0 $SCRATCH/out\$" "$SCRATCH/go-reached"; then
         fail "$name" "no clean was asked for over the run directory: $(cat "$SCRATCH/go-reached")"
@@ -1819,7 +1819,7 @@ test_a_row_the_sweep_could_not_remove_fails_the_run() {
     ready_json > "$SCRATCH/readiness.json"
     SCRIPT_ARGS=(1)
 
-    out="$(STUB_LEFTOVERS_FAIL=clean AGENT_REPL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
+    out="$(STUB_LEFTOVERS_FAIL=clean ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
     if [ "$status" -eq 0 ] || [ "$status" -eq "$EXIT_DECLINED" ] || [ "$status" -eq "$EXIT_INCOMPLETE" ]; then
         fail "$name" "exit was $status, want a failure; output: $out"
         return
@@ -1839,7 +1839,7 @@ test_the_sweep_marks_where_it_ended() {
     ready_json > "$SCRATCH/readiness.json"
     SCRIPT_ARGS=(1)
 
-    AGENT_REPL_REALTEST_TAKEOVER=1 run_script "$dir" >/dev/null 2>&1 || status=$?
+    ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir" >/dev/null 2>&1 || status=$?
     if ! grep -q 'TestBetweenSweepsMarkTheSweepEnd' "$SCRATCH/go-reached"; then
         fail "$name" "the mark was never written, so the next sweep has no window start: $(cat "$SCRATCH/go-reached")"
         return
@@ -1857,7 +1857,7 @@ test_the_sweep_takes_focus_before_any_realtest() {
     ready_json > "$SCRATCH/readiness.json"
     SCRIPT_ARGS=(1)
 
-    out="$(AGENT_REPL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
+    out="$(ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
     if [ "$status" -ne 0 ]; then
         fail "$name" "exit was $status, want 0; output: $out"
         return
@@ -1877,7 +1877,7 @@ test_the_sweep_hands_focus_back_at_its_end() {
     ready_json > "$SCRATCH/readiness.json"
     SCRIPT_ARGS=(1)
 
-    out="$(AGENT_REPL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
+    out="$(ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
     if [ "$status" -ne 0 ]; then
         fail "$name" "exit was $status, want 0; output: $out"
         return
@@ -1897,7 +1897,7 @@ test_focus_goes_back_after_a_failing_realtest() {
     ready_json > "$SCRATCH/readiness.json"
     SCRIPT_ARGS=(1)
 
-    STUB_RUN_FAIL=TestRealtestStartTheEditor AGENT_REPL_REALTEST_TAKEOVER=1 \
+    STUB_RUN_FAIL=TestRealtestStartTheEditor ZETTEL_REALTEST_TAKEOVER=1 \
         run_script "$dir" >/dev/null 2>&1 || status=$?
     if ! grep -q '^give-back ' "$SCRATCH/focus-reached"; then
         fail "$name" "focus was never handed back, so the owner's desktop stays on Emacs: $(cat "$SCRATCH/focus-reached")"
@@ -1914,7 +1914,7 @@ test_focus_goes_back_after_a_sweep_of_one() {
     ready_json > "$SCRATCH/readiness.json"
     SCRIPT_ARGS=(-run TestRealtestStartTheEditor)
 
-    AGENT_REPL_REALTEST_TAKEOVER=1 run_script "$dir" >/dev/null 2>&1 || status=$?
+    ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir" >/dev/null 2>&1 || status=$?
     if ! grep -q '^take ' "$SCRATCH/focus-reached" || ! grep -q '^give-back ' "$SCRATCH/focus-reached"; then
         fail "$name" "a single -run did not do both halves: $(cat "$SCRATCH/focus-reached")"
         return
@@ -1930,7 +1930,7 @@ test_the_presses_are_told_the_sweep_holds_focus() {
     ready_json > "$SCRATCH/readiness.json"
     SCRIPT_ARGS=(1)
 
-    AGENT_REPL_REALTEST_TAKEOVER=1 run_script "$dir" >/dev/null 2>&1 || status=$?
+    ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir" >/dev/null 2>&1 || status=$?
     if ! grep -q '^TestRealtestStartTheEditor 1$' "$SCRATCH/focus-held"; then
         fail "$name" "the realtest did not carry the focus-held flag: $(cat "$SCRATCH/focus-held")"
         return
@@ -1946,7 +1946,7 @@ test_a_take_that_failed_owes_no_handback() {
     ready_json > "$SCRATCH/readiness.json"
     SCRIPT_ARGS=(1)
 
-    out="$(STUB_FOCUS_TAKE_FAIL=1 AGENT_REPL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
+    out="$(STUB_FOCUS_TAKE_FAIL=1 ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
     if grep -q '^give-back ' "$SCRATCH/focus-reached"; then
         fail "$name" "focus was handed back although it was never taken: $(cat "$SCRATCH/focus-reached")"
         return
@@ -1970,7 +1970,7 @@ test_a_take_that_failed_does_not_stop_the_sweep() {
     ready_json > "$SCRATCH/readiness.json"
     SCRIPT_ARGS=(1)
 
-    out="$(STUB_FOCUS_TAKE_FAIL=1 AGENT_REPL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
+    out="$(STUB_FOCUS_TAKE_FAIL=1 ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
     if ! grep -q 'TestRealtestStartTheEditor' "$SCRATCH/run-reached"; then
         fail "$name" "the sweep ran nothing; a desktop that would not cooperate must not cost the run its findings: $out"
         return
@@ -2049,7 +2049,7 @@ test_clean_leftovers_refuses_to_also_run_a_realtest() {
 # guarded_emacs_line PID — an Emacs in the stub process table whose kernel
 # environment carries the vendor guard.
 guarded_emacs_line() {
-    printf '%s /Applications/Zettel Emacs.app/Contents/MacOS/Emacs AGENT_REPL_FORBID_VENDOR_CALLS=1\n' "$1"
+    printf '%s /Applications/Zettel Emacs.app/Contents/MacOS/Emacs ZETTEL_FORBID_VENDOR_CALLS=1\n' "$1"
 }
 
 # plain_emacs_line PID — an Emacs the owner started themselves.
@@ -2115,7 +2115,7 @@ test_the_replacement_editor_carries_no_guard() {
     # exists for: an operator who exported it, or a sweep re-run from a shell
     # that still holds it, must not hand the owner another guarded editor.
     SCRIPT_ARGS=(1)
-    out="$(STUB_EMACS_PID=7777 AGENT_REPL_FORBID_VENDOR_CALLS=1 run_script "$dir")" || status=$?
+    out="$(STUB_EMACS_PID=7777 ZETTEL_FORBID_VENDOR_CALLS=1 run_script "$dir")" || status=$?
     if [ "$status" -ne 0 ]; then
         fail "$name" "exit was $status, want 0; output: $out"
         return
@@ -2182,7 +2182,7 @@ test_a_guard_free_editor_is_left_alone() {
 }
 
 test_a_guarded_daemon_is_stopped_under_its_consent() {
-    local name="the handback stops a guarded daemon under AGENT_REPL_REALTEST_STOP_DAEMON=1"
+    local name="the handback stops a guarded daemon under ZETTEL_REALTEST_STOP_DAEMON=1"
     local dir out status=0
     dir="$(scratch_bin handback-daemon-stop)"
     prepare_home
@@ -2190,7 +2190,7 @@ test_a_guarded_daemon_is_stopped_under_its_consent() {
     { guarded_emacs_line 7777; guarded_daemon_line 4242 "$dir"; } > "$SCRATCH/procs"
 
     SCRIPT_ARGS=(1)
-    out="$(STUB_EMACS_PID=7777 AGENT_REPL_REALTEST_STOP_DAEMON=1 run_script "$dir")" || status=$?
+    out="$(STUB_EMACS_PID=7777 ZETTEL_REALTEST_STOP_DAEMON=1 run_script "$dir")" || status=$?
     if [ "$status" -ne 0 ]; then
         fail "$name" "exit was $status, want 0; output: $out"
         return

@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/drain"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/drain"
 )
 
 // keepLiveHarness is a visible workspace whose cache was warmed ten minutes
@@ -35,8 +35,8 @@ func parkedKeepLiveHarness(t *testing.T) *harness {
 
 // keepLive begins a keep-live run on the harness's workspace and answers the
 // channel its answer arrives on.
-func (h *harness) keepLive() chan *agentreplv1.KeepLiveWorkspaceResponse {
-	done := make(chan *agentreplv1.KeepLiveWorkspaceResponse, 1)
+func (h *harness) keepLive() chan *zettelv1.KeepLiveWorkspaceResponse {
+	done := make(chan *zettelv1.KeepLiveWorkspaceResponse, 1)
 	h.keeper.apply(context.Background(), edge{ws: theWorkspace, kind: edgeKeepLive, keepLive: done, why: "test"})
 	return done
 }
@@ -86,7 +86,7 @@ func (h *harness) standDownSettles(t *testing.T, outcome drain.CycleOutcome) {
 }
 
 // answer reads the run's answer, failing when none came.
-func answerOf(t *testing.T, done chan *agentreplv1.KeepLiveWorkspaceResponse) *agentreplv1.KeepLiveWorkspaceResponse {
+func answerOf(t *testing.T, done chan *zettelv1.KeepLiveWorkspaceResponse) *zettelv1.KeepLiveWorkspaceResponse {
 	t.Helper()
 	select {
 	case resp := <-done:
@@ -161,18 +161,18 @@ func TestAKeepLiveIsRefused(t *testing.T) {
 	tests := []struct {
 		name    string
 		arrange func(h *harness)
-		want    func(*agentreplv1.KeepLiveWorkspaceError) bool
+		want    func(*zettelv1.KeepLiveWorkspaceError) bool
 	}{
 		{name: "for a cold-gated workspace", arrange: func(h *harness) { h.gate = &conversationv1.SessionCold{} },
-			want: func(e *agentreplv1.KeepLiveWorkspaceError) bool { return e.GetColdGated() != nil }},
+			want: func(e *zettelv1.KeepLiveWorkspaceError) bool { return e.GetColdGated() != nil }},
 		{name: "for a closed workspace", arrange: func(h *harness) { h.db.records[theWorkspace] = beatable(closed(), 10*time.Minute) },
-			want: func(e *agentreplv1.KeepLiveWorkspaceError) bool { return e.GetFinished() != nil }},
+			want: func(e *zettelv1.KeepLiveWorkspaceError) bool { return e.GetFinished() != nil }},
 		{name: "for an unknown workspace", arrange: func(h *harness) { delete(h.db.records, theWorkspace) },
-			want: func(e *agentreplv1.KeepLiveWorkspaceError) bool { return e.GetUnknownWorkspace() != nil }},
+			want: func(e *zettelv1.KeepLiveWorkspaceError) bool { return e.GetUnknownWorkspace() != nil }},
 		{name: "for a backlogged workspace, which owes no keep-alive", arrange: func(h *harness) { h.db.records[theWorkspace] = beatable(backlogged(), 10*time.Minute) },
-			want: func(e *agentreplv1.KeepLiveWorkspaceError) bool { return e.GetOwesNoKeepalive().GetReason() != "" }},
+			want: func(e *zettelv1.KeepLiveWorkspaceError) bool { return e.GetOwesNoKeepalive().GetReason() != "" }},
 		{name: "when the registry cannot be read", arrange: func(h *harness) { h.db.readErr = errors.New("the store is gone") },
-			want: func(e *agentreplv1.KeepLiveWorkspaceError) bool {
+			want: func(e *zettelv1.KeepLiveWorkspaceError) bool {
 				return e.GetRegistryUnreadable().GetDetail() == "the store is gone"
 			}},
 	}
@@ -200,16 +200,16 @@ func TestAKeepLiveOnABusySessionSendsNothingAndStopsNothing(t *testing.T) {
 	tests := []struct {
 		name   string
 		reason *shimv1.SendKeepaliveSkipped
-		want   func(*agentreplv1.KeepLiveWorkspaceBusy) bool
+		want   func(*zettelv1.KeepLiveWorkspaceBusy) bool
 	}{
 		{name: "the main agent is busy",
 			reason: &shimv1.SendKeepaliveSkipped{Reason: &shimv1.SendKeepaliveSkipped_MainAgentBusy{MainAgentBusy: &shimv1.SendKeepaliveSkippedMainAgentBusy{Detail: "a turn is in flight"}}},
-			want: func(b *agentreplv1.KeepLiveWorkspaceBusy) bool {
+			want: func(b *zettelv1.KeepLiveWorkspaceBusy) bool {
 				return b.GetMainAgent().GetDetail() == "a turn is in flight"
 			}},
 		{name: "detached work is live",
 			reason: &shimv1.SendKeepaliveSkipped{Reason: &shimv1.SendKeepaliveSkipped_DetachedWorkLive{DetachedWorkLive: &shimv1.SendKeepaliveSkippedDetachedWorkLive{LiveItems: 2}}},
-			want:   func(b *agentreplv1.KeepLiveWorkspaceBusy) bool { return b.GetDetachedWork().GetLiveItems() == 2 }},
+			want:   func(b *zettelv1.KeepLiveWorkspaceBusy) bool { return b.GetDetachedWork().GetLiveItems() == 2 }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -280,7 +280,7 @@ func TestAKeepLiveStepThatOutrunsItsBound(t *testing.T) {
 		// reach drives the run to the step whose bound fires, then moves the
 		// clock past it and lets the loop take its deadlines.
 		reach     func(t *testing.T, h *harness)
-		wantStep  func(*agentreplv1.KeepLiveWorkspaceTimedOut) bool
+		wantStep  func(*zettelv1.KeepLiveWorkspaceTimedOut) bool
 		wantBound time.Duration
 		// wantDowns is the stand-downs asked by the time the run ends: the
 		// start's timeout asks one for the session the run started.
@@ -289,18 +289,18 @@ func TestAKeepLiveStepThatOutrunsItsBound(t *testing.T) {
 		{name: "start", reach: func(t *testing.T, h *harness) {
 			h.clock.Set(now.Add(KeepLiveStartBound))
 			h.keeper.keepLivesDue()
-		}, wantStep: func(s *agentreplv1.KeepLiveWorkspaceTimedOut) bool { return s.GetStart() != nil }, wantBound: KeepLiveStartBound, wantDowns: 1},
+		}, wantStep: func(s *zettelv1.KeepLiveWorkspaceTimedOut) bool { return s.GetStart() != nil }, wantBound: KeepLiveStartBound, wantDowns: 1},
 		{name: "ack", reach: func(t *testing.T, h *harness) {
 			h.restoreUp(t)
 			h.clock.Set(now.Add(AnswerBound))
 			h.keeper.answersDue(context.Background())
-		}, wantStep: func(s *agentreplv1.KeepLiveWorkspaceTimedOut) bool { return s.GetAck() != nil }, wantBound: AnswerBound, wantDowns: 1},
+		}, wantStep: func(s *zettelv1.KeepLiveWorkspaceTimedOut) bool { return s.GetAck() != nil }, wantBound: AnswerBound, wantDowns: 1},
 		{name: "stand-down", reach: func(t *testing.T, h *harness) {
 			h.restoreUp(t)
 			h.vendorAnswers()
 			h.clock.Set(now.Add(KeepLiveStandDownBound))
 			h.keeper.keepLivesDue()
-		}, wantStep: func(s *agentreplv1.KeepLiveWorkspaceTimedOut) bool { return s.GetStandDown() != nil }, wantBound: KeepLiveStandDownBound, wantDowns: 1},
+		}, wantStep: func(s *zettelv1.KeepLiveWorkspaceTimedOut) bool { return s.GetStandDown() != nil }, wantBound: KeepLiveStandDownBound, wantDowns: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -330,32 +330,32 @@ func TestAKeepLiveThatFails(t *testing.T) {
 	tests := []struct {
 		name      string
 		reach     func(t *testing.T, h *harness)
-		want      func(*agentreplv1.KeepLiveWorkspaceError) bool
+		want      func(*zettelv1.KeepLiveWorkspaceError) bool
 		wantDowns int
 	}{
 		{name: "to restore the session answers start_failed", reach: func(t *testing.T, h *harness) {
 			h.restoring[0].done(errors.New("the vendor would not start"))
 			h.settle()
-		}, want: func(e *agentreplv1.KeepLiveWorkspaceError) bool {
+		}, want: func(e *zettelv1.KeepLiveWorkspaceError) bool {
 			return e.GetStartFailed().GetDetail() == "the vendor would not start"
 		}},
 		{name: "to submit the keep-alive answers beat_failed and stands its start down", reach: func(t *testing.T, h *harness) {
 			h.shim.beatErr = &BeatSubmitFailed{Detail: "the vendor refused the request"}
 			h.restoreUp(t)
-		}, want: func(e *agentreplv1.KeepLiveWorkspaceError) bool {
+		}, want: func(e *zettelv1.KeepLiveWorkspaceError) bool {
 			return e.GetBeatFailed().GetDetail() == "the vendor refused the request"
 		}, wantDowns: 1},
 		{name: "on a lapsed cache answers cache_lapsed", reach: func(t *testing.T, h *harness) {
 			h.shim.answer = skipped(&shimv1.SendKeepaliveSkipped{Reason: &shimv1.SendKeepaliveSkipped_CacheLapsed{CacheLapsed: &shimv1.SendKeepaliveSkippedCacheLapsed{LapsedAtMs: now.UnixMilli()}}})
 			h.restoreUp(t)
-		}, want: func(e *agentreplv1.KeepLiveWorkspaceError) bool {
+		}, want: func(e *zettelv1.KeepLiveWorkspaceError) bool {
 			return e.GetCacheLapsed().GetLapsedAtMs() == now.UnixMilli()
 		}},
 		{name: "to stand the session down answers stand_down_failed", reach: func(t *testing.T, h *harness) {
 			h.restoreUp(t)
 			h.vendorAnswers()
 			h.standDownSettles(t, drain.CycleOutcome{Failed: true, Why: "the park failed; its record above says why"})
-		}, want: func(e *agentreplv1.KeepLiveWorkspaceError) bool {
+		}, want: func(e *zettelv1.KeepLiveWorkspaceError) bool {
 			return e.GetStandDownFailed().GetDetail() == "the park failed; its record above says why"
 		}, wantDowns: 1},
 	}

@@ -19,7 +19,7 @@ import { createLocalFailures, type LocalFailures } from "../failure/local.js";
 import type { ClientLogLevel, ForwardingLogger } from "../log.js";
 import { installTextAffordances, startPageRuntime } from "../document-runtime.js";
 import { endPageAtPagehide, stopAtPageTeardown } from "../page-teardown.js";
-import { createAgentReplClient, type AgentReplClient } from "../rpc/client.js";
+import { createZettelClient, type ZettelClient } from "../rpc/client.js";
 import { createDaemonContext, type DaemonContext } from "../rpc/context.js";
 import { createPageTransport } from "../rpc/transport.js";
 import { createDaemonOrigin, webhostOriginAt, type DaemonOrigin } from "../rpc/daemon-origin.js";
@@ -40,7 +40,7 @@ export interface WebhostRuntime {
   /** The document's connection, which its records and its streams carry. */
   readonly connectionId: string;
   /** The document's daemon client: its logger's sink, and its calls. */
-  readonly client: AgentReplClient;
+  readonly client: ZettelClient;
   /** The document's live log threshold (`setLogLevel`). */
   readonly level: LevelWindow;
   /** The daemon the document dials; the one that served it, until a handover moves it (`setDaemon`). */
@@ -52,7 +52,7 @@ export interface WebhostRuntime {
 /** What the runtime's start may have injected, for a suite that drives it. */
 export interface WebhostRuntimeDeps {
   /** The daemon client; the real one dials the document's own origin. */
-  client?: AgentReplClient;
+  client?: ZettelClient;
   /** Install the document's logger; the real one is the page-wide logger. */
   installLogger?: (logger: ForwardingLogger) => void;
 }
@@ -88,14 +88,14 @@ export interface WebhostDocumentDeps {
   /** Install the load census; the real one times the document itself. */
   installCensus?: (doc: Document) => LoadCensus;
   /** A client for the daemon at an address; one on that daemon's host origin when absent. */
-  clientAt?: (address: string) => AgentReplClient;
+  clientAt?: (address: string) => ZettelClient;
   /** The webapp build the document was loaded from; read off its own entry script when absent. */
   webappBuild?: () => string;
 }
 
 /**
  * THE HOST'S RELOAD GENERATION, as Emacs handed it to this document in its
- * URL (`reload=<n>`, lisp/webhost.el `agent-repl-webhost-document-url`):
+ * URL (`reload=<n>`, lisp/webhost.el `zettel-workspace-webhost-document-url`):
  * how many times Emacs has reloaded the host since it created it. Undefined
  * when the URL carries none, which an Emacs older than the parameter loads;
  * the daemon then cannot judge the document's reload. A parameter that is
@@ -160,7 +160,7 @@ export function startWebhostDocument(
     // that still serves it, which a not_yet_adopted refusal names.
     clientAt:
       deps.clientAt ??
-      ((address) => createAgentReplClient(createPageTransport(webhostOriginAt(address), "webhost", connectionId))),
+      ((address) => createZettelClient(createPageTransport(webhostOriginAt(address), "webhost", connectionId))),
   });
   const unwatch = endPageAtPagehide(win);
   stopAtPageTeardown(() => census.stop());

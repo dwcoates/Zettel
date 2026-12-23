@@ -254,7 +254,7 @@ describe("pageIsEmbedded", () => {
   });
 
   it("is true for a window in an Emacs web view, which carries its message handler", () => {
-    const win = { webkit: { messageHandlers: { agentRepl: { postMessage: () => undefined } } } };
+    const win = { webkit: { messageHandlers: { zettel: { postMessage: () => undefined } } } };
     expect(pageIsEmbedded(win as unknown as Window)).toBe(true);
   });
 

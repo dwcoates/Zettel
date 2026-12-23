@@ -1,5 +1,5 @@
 // Package slacklink reads a Slack message link: the message a workspace was
-// created to act on (agentrepl.v1.CreateWorkspaceSlackOrigin), whose link the
+// created to act on (zettel.v1.CreateWorkspaceSlackOrigin), whose link the
 // create request carries and the daemon validates before anything is made.
 // The daemon itself never posts to Slack: what a thread is told is its
 // repository's hooks' to say (repoconfig.v1.LifecycleConfig).

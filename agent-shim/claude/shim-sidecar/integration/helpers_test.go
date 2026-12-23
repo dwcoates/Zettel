@@ -8,7 +8,7 @@
 // crossed the wire (store.v1 envelopes around conversation.v1 facts, read back
 // from the store's own read verbs) or on the sidecar's structured log. The
 // vendor's files are BUILT here — copied from testdata/corpus and the captured
-// transcript under modules/app/agent-repl/testdata/projects/ into vendor-shaped trees —
+// transcript under modules/app/zettel/testdata/projects/ into vendor-shaped trees —
 // and GROWN line by line with an fsync after each append, so the sidecar sees
 // exactly what a writing vendor produces.
 //
@@ -46,16 +46,16 @@ import (
 	"golang.org/x/net/http2/h2c"
 	"google.golang.org/protobuf/proto"
 
-	sharedlogging "agentrepl/logging"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/proto/store/v1/storev1connect"
-	"agentrepl/protohelpers/storewrite"
-	"agentrepl/shim-claude-sidecar/internal/convert"
-	"agentrepl/shim-claude-sidecar/internal/recorded"
-	"agentrepl/shim-claude-sidecar/internal/tail"
-	"agentrepl/shim-claude-sidecar/internal/testclose"
-	"agentrepl/testrun/testenv"
+	sharedlogging "zettel/logging"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
+	"zettel/proto/store/v1/storev1connect"
+	"zettel/protohelpers/storewrite"
+	"zettel/shim-claude-sidecar/internal/convert"
+	"zettel/shim-claude-sidecar/internal/recorded"
+	"zettel/shim-claude-sidecar/internal/tail"
+	"zettel/shim-claude-sidecar/internal/testclose"
+	"zettel/testrun/testenv"
 )
 
 // ---------------------------------------------------------------------------
@@ -64,7 +64,7 @@ import (
 
 const (
 	// keepaliveMarker prefixes the first text block of a keep-alive user prompt.
-	keepaliveMarker = "<!--agent-repl:keepalive-->"
+	keepaliveMarker = "<!--zettel:keepalive-->"
 
 	// spoolUID is the uid segment of the vendor's spool root (claude-<uid>).
 	spoolUID = "501"
@@ -101,9 +101,9 @@ type layout struct {
 	integrationDir string // .../agent-shim/claude/shim-sidecar/integration
 	sidecarDir     string // .../agent-shim/claude/shim-sidecar
 	agentShimDir   string // .../agent-shim
-	moduleRoot     string // .../modules/app/agent-repl
-	corpusDir      string // .../modules/app/agent-repl/testdata/corpus
-	projectsDir    string // .../modules/app/agent-repl/testdata/projects
+	moduleRoot     string // .../modules/app/zettel
+	corpusDir      string // .../modules/app/zettel/testdata/corpus
+	projectsDir    string // .../modules/app/zettel/testdata/projects
 }
 
 func resolveLayout() (layout, error) {
@@ -154,7 +154,7 @@ func itestBinDirOnce() (string, error) {
 	if itestBinDir != "" {
 		return itestBinDir, nil
 	}
-	dir, err := os.MkdirTemp("", "agent-repl-itest-bin-")
+	dir, err := os.MkdirTemp("", "zettel-itest-bin-")
 	if err != nil {
 		return "", fmt.Errorf("temp bin dir: %w", err)
 	}
@@ -171,12 +171,12 @@ func runSuite(m *testing.M) int {
 	repo = l
 
 	// NO SIDECAR THIS SUITE STARTS REPORTS INTO THE OWNER'S RUN DIRECTORY. Every
-	// launcher passes its own AGENT_REPL_LOCK_DIR, and this is the floor under
+	// launcher passes its own ZETTEL_LOCK_DIR, and this is the floor under
 	// one that forgets: the ambient environment every launcher inherits names
-	// a throwaway directory, never ~/.cache/agent-repl/run, where a test's
+	// a throwaway directory, never ~/.cache/zettel/run, where a test's
 	// build report made the next daemon boot restart the live sidecar.
-	if os.Getenv("AGENT_REPL_LOCK_DIR") == "" {
-		runDir, err := os.MkdirTemp("", "agent-repl-itest-run-")
+	if os.Getenv("ZETTEL_LOCK_DIR") == "" {
+		runDir, err := os.MkdirTemp("", "zettel-itest-run-")
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "integration: temp run dir: %v\n", err)
 			return 1
@@ -186,7 +186,7 @@ func runSuite(m *testing.M) int {
 				fmt.Fprintf(os.Stderr, "integration: removing temp run dir %s: %v\n", runDir, err)
 			}
 		}()
-		if err := os.Setenv("AGENT_REPL_LOCK_DIR", runDir); err != nil {
+		if err := os.Setenv("ZETTEL_LOCK_DIR", runDir); err != nil {
 			fmt.Fprintf(os.Stderr, "integration: isolate the run dir: %v\n", err)
 			return 1
 		}
@@ -222,7 +222,7 @@ func runSuite(m *testing.M) int {
 
 	// Nothing here ever reaches a vendor; the guard is stated so a regression
 	// that tried would fail loudly rather than silently make a call.
-	if err := os.Setenv("AGENT_REPL_FORBID_VENDOR_CALLS", "1"); err != nil {
+	if err := os.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1"); err != nil {
 		fmt.Fprintf(os.Stderr, "integration: %v\n", err)
 		return 1
 	}
@@ -364,7 +364,7 @@ func (v *vendorTree) projectDir(slug string) string {
 	return filepath.Join(v.Root, "projects", slug)
 }
 
-// sessionPath is the transcript path of a LIVE agent-repl session: asking for
+// sessionPath is the transcript path of a LIVE Zettel session: asking for
 // it makes the session live (helpers_live_test.go), because only an active
 // workspace's files are read.
 func (v *vendorTree) sessionPath(slug, session string) string {
@@ -373,7 +373,7 @@ func (v *vendorTree) sessionPath(slug, session string) string {
 }
 
 // inactiveSessionPath is the transcript path of a session that is NOT live: a
-// session run outside agent-repl, a closed workspace's, or a rotation whose
+// session run outside Zettel, a closed workspace's, or a rotation whose
 // link has not landed yet.
 func (v *vendorTree) inactiveSessionPath(slug, session string) string {
 	return filepath.Join(v.projectDir(slug), session+".jsonl")
@@ -696,7 +696,7 @@ func retargetSession(t *testing.T, obj map[string]any, session, cwd string) map[
 
 type sidecarOptions struct {
 	StoreSocket string
-	// StateDir is the agent-repl state root the shim writes its identity
+	// StateDir is the Zettel state root the shim writes its identity
 	// records under, passed as --state-dir. A zero value is not passed at all,
 	// so the sidecar resolves its production default and no subject that is not
 	// about identity is affected.
@@ -878,21 +878,21 @@ func startSidecar(t *testing.T, opts sidecarOptions) *sidecarProc {
 	cmd := exec.Command(sidecarBin, args...)
 	cmd.Env = make([]string, 0, len(os.Environ())+len(opts.ExtraEnv)+3)
 	for _, value := range os.Environ() {
-		if !strings.HasPrefix(value, "AGENT_REPL_LOG_LEVEL=") &&
-			!strings.HasPrefix(value, "AGENT_REPL_LOG_LEVEL_UNTIL=") {
+		if !strings.HasPrefix(value, "ZETTEL_LOG_LEVEL=") &&
+			!strings.HasPrefix(value, "ZETTEL_LOG_LEVEL_UNTIL=") {
 			cmd.Env = append(cmd.Env, value)
 		}
 	}
 	cmd.Env = append(cmd.Env,
-		"AGENT_REPL_STORE_SOCKET="+opts.StoreSocket,
-		"AGENT_REPL_FORBID_VENDOR_CALLS=1",
+		"ZETTEL_STORE_SOCKET="+opts.StoreSocket,
+		"ZETTEL_FORBID_VENDOR_CALLS=1",
 		// A private lock dir keeps the boot's build-report write
-		// (agentrepl/logging/buildreport) out of the owner's real
-		// ~/.cache/agent-repl/run.
+		// (zettel/logging/buildreport) out of the owner's real
+		// ~/.cache/zettel/run.
 		// It is also where the sidecar probes the shims' WORKSPACE LOCKS, so a
 		// session the subject made live (helpers_live_test.go) is one this
 		// sidecar reads.
-		"AGENT_REPL_LOCK_DIR="+liveLockDir(opts.StateDir),
+		"ZETTEL_LOCK_DIR="+liveLockDir(opts.StateDir),
 	)
 	// A PROFILING RUN PROFILES THE SIDECAR'S WHOLE LIFE into the test's own
 	// directory (testenv.ExitProfile).
@@ -900,21 +900,21 @@ func startSidecar(t *testing.T, opts sidecarOptions) *sidecarProc {
 	cmd.Env = append(cmd.Env, profileEnv...)
 	hasLogLevel, hasUntil := false, false
 	for _, value := range opts.ExtraEnv {
-		if strings.HasPrefix(value, "AGENT_REPL_LOG_LEVEL=") {
+		if strings.HasPrefix(value, "ZETTEL_LOG_LEVEL=") {
 			hasLogLevel = true
 		}
-		if strings.HasPrefix(value, "AGENT_REPL_LOG_LEVEL_UNTIL=") {
+		if strings.HasPrefix(value, "ZETTEL_LOG_LEVEL_UNTIL=") {
 			hasUntil = true
 		}
 	}
 	if !hasLogLevel {
-		cmd.Env = append(cmd.Env, "AGENT_REPL_LOG_LEVEL=info")
+		cmd.Env = append(cmd.Env, "ZETTEL_LOG_LEVEL=info")
 	}
 	if hasLogLevel && !hasUntil {
 		// A level other than info is a window, never a standing setting
 		// (proto/vocab/log-level-window.json): the harness grants the level a
 		// test asks for the longest window there is.
-		cmd.Env = append(cmd.Env, fmt.Sprintf("AGENT_REPL_LOG_LEVEL_UNTIL=%d", time.Now().Add(5*time.Minute).Unix()))
+		cmd.Env = append(cmd.Env, fmt.Sprintf("ZETTEL_LOG_LEVEL_UNTIL=%d", time.Now().Add(5*time.Minute).Unix()))
 	}
 	cmd.Env = append(cmd.Env, opts.ExtraEnv...)
 	captured := captureChild(t, "the sidecar (log: "+opts.LogPath+")")
@@ -1462,7 +1462,7 @@ func (f *fakeStore) Rejections() []string {
 }
 
 // validateWriteBatchEnvelope is the store's own validation
-// (agentrepl/protohelpers/storewrite, which shim-store's server refuses with),
+// (zettel/protohelpers/storewrite, which shim-store's server refuses with),
 // answering the offending field and the store's account, or "" when the
 // request is well formed. It is the ENVELOPE only, exactly like the real
 // store's: the frame inside a StoreEntry is routed by arm further down.
@@ -2411,7 +2411,7 @@ func testContext(t *testing.T) (context.Context, context.CancelFunc) {
 }
 
 // testFault is one test's fault latch: closed, with its cause, when a process
-// the test started fails in a way no wait of the test can outlast (the agent-repl-tests
+// the test started fails in a way no wait of the test can outlast (the zettel-tests
 // skill, "Synchronization: events, never time").
 type testFault struct {
 	ctx    context.Context
@@ -2970,7 +2970,7 @@ func TestTheSpoolRootIsTheParentOfTheUidSegment(t *testing.T) {
 // debugLogging turns on the sidecar's verbose emission, which is what the
 // per-record residue-withholding records are written at.
 func debugLogging(opts sidecarOptions) sidecarOptions {
-	opts.ExtraEnv = append(opts.ExtraEnv, "AGENT_REPL_LOG_LEVEL=debug")
+	opts.ExtraEnv = append(opts.ExtraEnv, "ZETTEL_LOG_LEVEL=debug")
 	return opts
 }
 

@@ -18,7 +18,7 @@ const (
 	// every version's manifest, is the largest source by far.
 	DefaultMaxBody = 32 << 20
 	// userAgent names the daemon to the sources it reads.
-	userAgent = "agent-repl-news-digest/1"
+	userAgent = "zettel-news-digest/1"
 )
 
 // Fetcher reads one URL's body.
@@ -87,7 +87,7 @@ type Guard interface {
 }
 
 // GuardedFetcher refuses every fetch the vendor guard forbids. It wraps the
-// fetcher of the REAL sources, so a daemon under AGENT_REPL_FORBID_VENDOR_CALLS
+// fetcher of the REAL sources, so a daemon under ZETTEL_FORBID_VENDOR_CALLS
 // never reaches Anthropic's servers; a test that names its own sources
 // (EnvSources) fetches them unguarded, exactly as an explicitly named vendor
 // binary is spawned unguarded.

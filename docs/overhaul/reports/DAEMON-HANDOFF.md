@@ -18,16 +18,16 @@ section). The lead's running notes are at
 ## State at handoff
 
 - Branch `overhaul/daemon`, worktree `~/.config/doom-overhaul/daemon`. Tip is
-  named in the handoff message; `cd modules/app/agent-repl/daemon && go build
+  named in the handoff message; `cd modules/app/zettel/daemon && go build
   ./... && go vet ./... && go test ./...` is GREEN (3712 unit tests, ~9 s).
-- Integration suite: `TMPDIR=/tmp AGENT_REPL_FORBID_VENDOR_CALLS=1 go test
+- Integration suite: `TMPDIR=/tmp ZETTEL_FORBID_VENDOR_CALLS=1 go test
   -tags integration ./integration/... -count=1 -timeout 180s` — 534 tests,
   ~140 s. TMPDIR=/tmp is REQUIRED on macOS (unix-socket path budget).
 - Sweep leaked fixtures ONLY when no agent is running a suite, keyed on state
-  dirs: `pkill -9 -f agent-repl-integration-bin; pkill -9 -f
+  dirs: `pkill -9 -f zettel-integration-bin; pkill -9 -f
   '/private/tmp/ar[A-Za-z0-9]*/state'`, then remove `/private/tmp/ar*`,
-  `/private/tmp/agent-repl-integration-bin-*`, and
-  `/private/tmp/agent-repl-*-{daemon,shim}-*.log` (find, not glob; /tmp is a
+  `/private/tmp/zettel-integration-bin-*`, and
+  `/private/tmp/zettel-*-{daemon,shim}-*.log` (find, not glob; /tmp is a
   symlink so use /private/tmp).
 - Run logs (verbose, `-json`-free): scratchpad `daemon-integration-run{1..8}.log`.
   The >1 s profile table: scratchpad `daemon-slow-tests.md`.
@@ -48,14 +48,14 @@ parent, open/close/kill/nuke/restart, tasks, priority, relays), account
 externalbrowser, commandfile ingress (general verbs, quarantine at parse and
 apply), health, boot sequence, server (47 rpcs, publishers, asset origin,
 flush-on-accept, arm mapping), cmd graph wiring, deploy chain
-(`bin/deploy-all.sh` → `(agent-repl-runtime-restart-await)`; `agent-shim/wire`
+(`bin/deploy-all.sh` → `(zettel-runtime-restart-await)`; `agent-shim/wire`
 deleted). Integration harness + fakeshim + fakegit + 14 suites (534 tests).
 
 Deviations / overrides (all recorded in daemon.md or ARCHITECTURE.md):
 
 1. Merge recovery re-queues at the FRONT and re-runs from the queue tab (daemon.md override 2026-08-29).
 2. Shim relaunch: an INTERIM sequential order (stand down → reap → launch) was implemented because the shim held the workspace lock at startup; the project lead ruled (a) the shim takes both locks inside StartSession (landed on overhaul/shim be119abbf), and the engine was FLIPPED BACK to the prescribed prelaunch-then-wait; the fakeshim locks at StartSession. daemon.md "Ruling relay: shim relaunch vs the workspace lock".
-3. `server.Deps.SessionFacts` (host arm identity facts) was first a named null object (`unwiredSessionFacts`) so server.New never failed boot; it is now REQUIRED in `cmd/agent-repld/graph.go` (buildGraph refuses when unwired) and produced by `workspace.Fleet.HostSessionFacts` (host_session_id minted at session creation, persisted in wsm.Session; generation = fleet spawn count).
+3. `server.Deps.SessionFacts` (host arm identity facts) was first a named null object (`unwiredSessionFacts`) so server.New never failed boot; it is now REQUIRED in `cmd/zettel/graph.go` (buildGraph refuses when unwired) and produced by `workspace.Fleet.HostSessionFacts` (host_session_id minted at session creation, persisted in wsm.Session; generation = fleet spawn count).
 4. Host arm publishing: `WatchHostWorkspace` uses a per-workspace STATE topic beside the event topic (compose-then-subscribe so a late subscriber gets the state); `Server.PublishHostWorkspace(ctx, ws)` is exported and called by the fleet (session up/stopped/installed/resumed, link changes) and by merge publish/forget; it dedupes by proto.Equal. A workspace with a session record this daemon does not operate composes `existing{terminal|live{shim_attached:false}}` from the durable record.
 5. Watch* transport-closed refusals (unknown/mismatched/unowned workspace, unminted/expired feed token, no login open) log INFO `daemon.refusal.transport_closed` via `server.TransportClosed`, never the unlanded_arm WARN; typed LANDED refusals in workspace/close/login log INFO `daemon.refusal.typed`; only `server.UnlandedArm` logs WARN `daemon.refusal.unlanded_arm`.
 6. CONNECTIVITY TRUTH PER HOP landed late: the server states host/web stream liveness to footer and topbar on every open/close edge; connected iff shim link + host + web are live.
@@ -66,7 +66,7 @@ Deviations / overrides (all recorded in daemon.md or ARCHITECTURE.md):
 11. Interrupt confirm_required counts live AGENTS only (a detached shell never raises the challenge).
 12. /clear and /compact run as the turn they mint (command_acted is for /model <arg>); unknown slash text falls through to the vendor; duplicate idempotency_key → duplicate_submission.
 13. ShimBuildSHA: stamp file first (`agent-shim/claude/shim/dist/.built-sha`), `SHIM_BUILD_SHA` env when absent; a present-but-blank stamp refuses. Flagged fragile (a built stamp silently outranks a test env).
-14. Default model when CreateWorkspaceRequest.model is unset: `AGENT_REPL_DEFAULT_MODEL`, fallback "opus" (landing-7 candidate below removes the need).
+14. Default model when CreateWorkspaceRequest.model is unset: `ZETTEL_DEFAULT_MODEL`, fallback "opus" (landing-7 candidate below removes the need).
 15. Log-sink eviction on close evicts the HANDLE (link and target stay on disk); dlog durable targets live under `<state>/logs/` (moved from os.TempDir by remed8).
 
 Landing-7 sentinels (all unlanded; every one answers via `server.UnlandedArm`
@@ -116,12 +116,12 @@ republished at boot; corrupt creation_jobs folded into "geometry gone";
 FeedMergeAbandoned had no producer; NukeWorkspace git error not wrapped;
 shim_refused unreachable; Fleet.Shim liveness by map presence; dlog targets in
 os.TempDir (now `<state>/logs/`); feed tail retention unwired (now
-`--feed-tail-retention` / `AGENT_REPL_FEED_TAIL_RETENTION`); displaced turn
+`--feed-tail-retention` / `ZETTEL_FEED_TAIL_RETENTION`); displaced turn
 never ended and worktree removed before resubmit; refusing lease released
 holds at turn end; Diagnostics arm never reached the roster (degraded); idle
 sweep wrote per-workspace records to the run log; answered cold gate never
 retired; merge pump died on one start error. New test-only knob:
-`AGENT_REPL_FAKE_SHIMS` (turn fake ON only) so a suite reaches a real vendor
+`ZETTEL_FAKE_SHIMS` (turn fake ON only) so a suite reaches a real vendor
 call site with a live session.
 
 ## (c) Remaining queue, in order
@@ -155,7 +155,7 @@ call site with a live session.
   fresh-context adversarial audits (the audit loop is CLOSED at three rounds
   unless the project lead reopens it).
 - No real git in any test (fake `git` executable / fake `gitclient.Git`); no
-  vendor calls (`AGENT_REPL_FORBID_VENDOR_CALLS=1`, `--fake`); no
+  vendor calls (`ZETTEL_FORBID_VENDOR_CALLS=1`, `--fake`); no
   `time.Sleep` for synchronization; tight timeouts (harness default 5 s,
   `HandoverChainTimeout` 15 s, package 180 s — never raise the default; a
   longer per-site bound needs a one-line justification).

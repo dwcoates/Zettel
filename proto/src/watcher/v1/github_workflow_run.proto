@@ -21,7 +21,7 @@
 // its completion notice, so a run is never told twice to one subscription,
 // and a run that completed is never left followed.//
 // THE MIRROR OF
-// agentrepl.v1's github_workflow_run.proto: every message, field name and number is the
+// zettel.v1's github_workflow_run.proto: every message, field name and number is the
 // same, so the daemon translates between the two on the wire, and its
 // descriptor-parity test fails the moment either side changes alone
 // (proto/AGENTS.md, "An auxiliary service's protos are its own").
@@ -36,7 +36,7 @@ import "watcher/v1/github_merge_queue.proto";
 import "watcher/v1/pull_request.proto";
 import "watcher/v1/workspace.proto";
 
-option go_package = "agentrepl/proto/watcher/v1;watcherv1";
+option go_package = "zettel/proto/watcher/v1;watcherv1";
 
 // ---- Identity: which run ----
 

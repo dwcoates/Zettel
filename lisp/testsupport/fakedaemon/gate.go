@@ -22,7 +22,7 @@ import (
 
 // streamMethods is the closed set of stream rpcs a gate may hold the
 // acceptance of: the three streams Emacs itself opens.  Every other
-// agentrepl.v1 stream belongs to the webapp and this fake refuses it outright,
+// zettel.v1 stream belongs to the webapp and this fake refuses it outright,
 // so gating one would stage nothing.
 var streamMethods = map[string]struct{}{
 	"WatchHostWorkspace":   {},

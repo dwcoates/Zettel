@@ -18,9 +18,9 @@ const (
 // table and every refusal that names a verb read these, so a flag change
 // reaches both.
 const (
-	// CompactUsage is `agent-repld workspace compact`'s usage.
+	// CompactUsage is `zettel workspace compact`'s usage.
 	CompactUsage = "compact WS [-instructions TEXT] [-as-user]"
-	// ModelUsage is `agent-repld workspace model`'s usage.
+	// ModelUsage is `zettel workspace model`'s usage.
 	ModelUsage = "model WS -model M [-as-user]"
 )
 
@@ -43,8 +43,8 @@ func ReplacementUsage(command string) (string, bool) {
 // usage; any other names every replacement.
 func SlashCommandRefusal(command string) string {
 	if usage, ok := ReplacementUsage(command); ok {
-		return fmt.Sprintf("slash commands are not supported from agents, so the prompt beginning with %s was not sent; use `agent-repld workspace %s` instead", command, usage)
+		return fmt.Sprintf("slash commands are not supported from agents, so the prompt beginning with %s was not sent; use `zettel workspace %s` instead", command, usage)
 	}
-	return fmt.Sprintf("slash commands are not supported from agents, so the prompt beginning with %s was not sent; the dedicated verbs replace them: `agent-repld workspace compact` for %s and `agent-repld workspace model` for %s",
+	return fmt.Sprintf("slash commands are not supported from agents, so the prompt beginning with %s was not sent; the dedicated verbs replace them: `zettel workspace compact` for %s and `zettel workspace model` for %s",
 		command, SlashCompact, SlashModel)
 }

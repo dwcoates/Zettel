@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"agent-repld/internal/pullrefs"
+	"zettel/daemon/internal/pullrefs"
 )
 
 // corpusWorkspaceRows writes one row of every shape of the registry's rows:
@@ -303,7 +303,7 @@ var corpusWorkspaceRows = []corpusStep{
 		if err != nil {
 			return err
 		}
-		pr := PullRequestKey{Owner: "agent-repl", Repo: "corpus-" + c.key, Number: 1}
+		pr := PullRequestKey{Owner: "zettel", Repo: "corpus-" + c.key, Number: 1}
 		if _, err := db.SetWorkspaceLink(ctx, linker.ID, LinkSet{
 			URL: "https://github.com/" + pr.Owner + "/" + pr.Repo + "/pull/1", Label: "Pull request", Owned: true, PullRequest: &pr,
 		}); err != nil {
@@ -313,7 +313,7 @@ var corpusWorkspaceRows = []corpusStep{
 		return err
 	}},
 	{"a pull request reference", func(ctx context.Context, db DB, c *corpus) error {
-		ref := pullrefs.Ref{Target: pullrefs.Target{Owner: "agent-repl", Repo: "corpus-" + c.key}, Number: "2"}
+		ref := pullrefs.Ref{Target: pullrefs.Target{Owner: "zettel", Repo: "corpus-" + c.key}, Number: "2"}
 		return db.RecordPullReference(ctx, c.feature.ID, ref, time.Now())
 	}},
 	{"a slack origin", func(ctx context.Context, db DB, c *corpus) error {

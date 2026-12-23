@@ -38,7 +38,7 @@ import (
 // THE QUIT IS AN ACT OF THIS TEST, NOT ITS SETUP. The plan's item is "quit and
 // restart", so the quit happens inside the run window and its records are
 // harvested like everything else. It goes through the existing takeover path —
-// Client.Kill behind the AGENT_REPL_REALTEST_TAKEOVER flag, exactly as
+// Client.Kill behind the ZETTEL_REALTEST_TAKEOVER flag, exactly as
 // bin/realtest.sh's second refusal does it (quitStandingEmacs says why the
 // script's own check cannot cover this one). No new way to close the owner's
 // editor is invented here.
@@ -46,7 +46,7 @@ import (
 // THE DAEMON SURVIVING THE QUIT IS ITSELF AN ASSERTION. The plan's premise is
 // that the daemon is still up after Emacs goes away; the frontend spawns it as
 // a `make-process` child (lisp/daemon.el,
-// `agent-repl--frontend-spawn-daemon`), so whether it outlives the parent is a
+// `zettel-workspace--frontend-spawn-daemon`), so whether it outlives the parent is a
 // property of the product and not something this test may assume. If the
 // daemon dies with Emacs, this test fails naming that — which is the finding,
 // not a harness problem to work around by restarting it.

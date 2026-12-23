@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // seedUnit counts the units seeded in one test process, so every seeded line

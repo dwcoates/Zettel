@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/recordlock"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/recordlock"
 )
 
 // LockName is the boot-exclusivity lock file beside daemon.addr.

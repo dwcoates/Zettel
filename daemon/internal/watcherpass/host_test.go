@@ -7,20 +7,20 @@ import (
 
 	"connectrpc.com/connect"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	watcherv1 "agentrepl/proto/watcher/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/briefprompt/briefprompttest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/hotspotpace"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/prwatch"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/briefprompt/briefprompttest"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/hotspotpace"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/prwatch"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
 // fakeHostDB answers the registry from its fields.

@@ -40,7 +40,7 @@ Work uninterrupted, no questions, in-session (no implementation subagents).
 
 ## In progress (UNCOMMITTED in the worktree)
 
-- e2e module (`modules/app/agent-repl/e2e`) moved onto the combined model:
+- e2e module (`modules/app/zettel/e2e`) moved onto the combined model:
   new shared reader `footeractivity_e2e_test.go`; rewritten
   `sessionfacts_e2e_test.go` (rate-limit tests now assert the salient line;
   usage tests read the enduring usage via `sfAwaitUsage`),
@@ -196,19 +196,19 @@ Work uninterrupted, no questions, in-session (no implementation subagents).
    held-queue fix).
 6. Green everywhere, CHECK EXIT CODES (`make test` hides a gofmt failure
    behind a 2-line output): daemon `make test`, `make integration`; shim
-   typecheck/lint/test/test:integration (AGENT_REPL_FORBID_VENDOR_CALLS=1,
+   typecheck/lint/test/test:integration (ZETTEL_FORBID_VENDOR_CALLS=1,
    via bin/background.sh); webapp typecheck/lint/test/test:integration/
    test:webkit; proto `make validate`; the touched e2e scenarios.
 7. Consolidation sweep over `git diff master..HEAD`; extractions as their own
    behavior-preserving commits with tests.
 8. LAND THROUGH THE MERGE QUEUE (owner, 2026-09-30, supersedes the
    cherry-pick plan): the daemon's merge-queue handling is fixed, so the
-   finished branch merges via the merge-queue skill (`/agent-repl-merge-queue`,
-   `.claude/skills/agent-repl-merge-queue/SKILL.md`), NOT by cherry-pick. Run the final
+   finished branch merges via the merge-queue skill (`/zettel-merge-queue`,
+   `.claude/skills/zettel-merge-queue/SKILL.md`), NOT by cherry-pick. Run the final
    consolidation sweep first. On a parked, failed or refused merge, report
    the reason and stop.
-9. Bounce all systems: `bin/build-frontend.sh` + restart agent-repld; build
-   shim-store and shim-claude-sidecar into `~/.cache/agent-repl/bin` and
+9. Bounce all systems: `bin/build-frontend.sh` + restart zettel; build
+   shim-store and shim-claude-sidecar into `~/.cache/zettel/bin` and
    `launchctl kickstart`; verify `bin/readiness-report.sh` and
    `scripts/agent-shim-doctor.sh`; hot-load touched `.el` (lisp/panels.el) into
    the main Emacs (never test-*.el).

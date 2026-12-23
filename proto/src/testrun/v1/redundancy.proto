@@ -4,8 +4,8 @@
 // catches, and "catches" is measured by mutants killed (owner ruling,
 // 2026-10-14). `testrun redundancy` is the one tool that measures it; this is
 // its request, which the daemon hands the workspace's runner whole
-// (agentrepl.v1.RunRedundancy). Every field is one of the tool's flags,
-// documented in modules/app/agent-repl/AGENTS.md, "Which tests are redundant".
+// (zettel.v1.RunRedundancy). Every field is one of the tool's flags,
+// documented in modules/app/zettel/AGENTS.md, "Which tests are redundant".
 //
 // Every path is RELATIVE TO THE REPOSITORY ROOT, as a selection's is, except
 // `out_dir`, which is absolute: the measurement writes outside the checkout.
@@ -14,7 +14,7 @@ syntax = "proto3";
 
 package testrun.v1;
 
-option go_package = "agentrepl/proto/testrun/v1;testrunv1";
+option go_package = "zettel/proto/testrun/v1;testrunv1";
 
 // One measurement or report.
 message RedundancyRequest {
@@ -50,7 +50,7 @@ message RedundancyMeasurement {
   // (-max-coverage-drop).
   optional double max_coverage_drop = 3;
   // The pinned coverage baseline, e.g.
-  // "modules/app/agent-repl/testrun/coverage-baseline.json" (-baseline); ""
+  // "modules/app/zettel/testrun/coverage-baseline.json" (-baseline); ""
   // holds each system to the measured population's own coverage.
   string baseline = 4;
   // A deletion set to VERIFY instead of minimizing, one case each (-delete).
@@ -76,7 +76,7 @@ message RedundancyGo {
   // REQUIRED. The common measurement settings.
   RedundancyMeasurement measurement = 1;
   // The Go module whose packages are mutated (-module), e.g.
-  // "modules/app/agent-repl/daemon". "" is the one roster suite's own module,
+  // "modules/app/zettel/daemon". "" is the one roster suite's own module,
   // and only with `roster_suites` naming one suite.
   string module_dir = 2;
   // REQUIRED. What is measured.
@@ -141,7 +141,7 @@ message RedundancyGoSuite {
   repeated string programs = 4;
   // The kept population: measured so what it catches counts, never removed.
   bool kept = 5;
-  // Its Go module, relative to the agent-repl module, when it is not the
+  // Its Go module, relative to the Zettel module, when it is not the
   // measurement's own.
   string module = 6;
 }
@@ -156,7 +156,7 @@ message RedundancyGoPinCalls {
 message RedundancyVitest {
   // REQUIRED. The common measurement settings.
   RedundancyMeasurement measurement = 1;
-  // REQUIRED. The npm package directory, e.g. "modules/app/agent-repl/webapp"
+  // REQUIRED. The npm package directory, e.g. "modules/app/zettel/webapp"
   // (-package).
   string package_dir = 2;
   // Its coverage system's name in the baseline (-system); "" is the package

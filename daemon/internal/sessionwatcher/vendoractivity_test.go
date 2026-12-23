@@ -3,9 +3,9 @@ package sessionwatcher
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // The vendor's activity level (vendoractivity.go): a busy vendor is work in

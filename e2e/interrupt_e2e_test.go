@@ -5,7 +5,7 @@
 // scripted vendor. Contract: daemon.md's "Queue, holds, leases — contract
 // facts" ("PERMISSION DECLINE IS DENY-AND-CONTINUE... Stopping is what
 // Interrupt is for") and its "Session lifecycle" section's END act
-// (`agentrepl Interrupt` as one of the narrow, single-target stops); the
+// (`zettel Interrupt` as one of the narrow, single-target stops); the
 // wire shape is endpoint_interrupt.proto (InterruptRequest{target: turn} ->
 // InterruptResponse{success.interrupted_turn}) and frontend/v1/feed.proto's
 // FeedTurnEnded.interrupted terminal arm.
@@ -64,13 +64,13 @@ package e2e
 import (
 	"testing"
 
-	"agentrepl/e2e/kit/stack"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/e2e/kit/stack"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 )
 
 // testInterruptAfterTextDelta drives the `interrupt` golden (#18): a real
@@ -82,13 +82,13 @@ import (
 // Seam: interrupt-live-tool
 func testInterruptAfterTextDelta(t *testing.T) {
 	// Arrange: a world with a scripted-fake-git workspace (a later user
-	// ruling reversed real git: only agent-repld, the shim, shim-store, and
+	// ruling reversed real git: only zettel, the shim, shim-store, and
 	// shim-sidecar run for real), and a feed watch opened BEFORE the prompt
 	// is submitted, so no push in between can be missed.
 	w := stack.SharedWorld(t)
 	ws := w.NewWorkspace(t)
 
-	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ws}))
+	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws}))
 	if err != nil {
 		t.Fatalf("OpenFeed: %v", err)
 	}
@@ -117,9 +117,9 @@ func testInterruptAfterTextDelta(t *testing.T) {
 			r.GetActivity().GetSimpleToolCall().GetRunning() != nil
 	})
 
-	resp, err := w.Client().Interrupt(w.Ctx(), connect.NewRequest(&agentreplv1.InterruptRequest{
+	resp, err := w.Client().Interrupt(w.Ctx(), connect.NewRequest(&zettelv1.InterruptRequest{
 		Workspace: ws,
-		Target:    &agentreplv1.InterruptRequest_Turn{Turn: &agentreplv1.InterruptTurn{}},
+		Target:    &zettelv1.InterruptRequest_Turn{Turn: &zettelv1.InterruptTurn{}},
 	}))
 	if err != nil {
 		t.Fatalf("Interrupt(turn): %v", err)

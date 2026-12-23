@@ -20,10 +20,10 @@ import (
 	"strconv"
 	"strings"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompts"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/prompts"
 )
 
 // Host is the daemon's host service, as the Watcher calls it

@@ -5,22 +5,22 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // SetWorkspaceOneShot marks a workspace a one-shot, or unmarks it, and
 // answers the completion directive a marked workspace follows.
 func (s *server) SetWorkspaceOneShot(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetWorkspaceOneShotRequest],
-) (*connect.Response[agentreplv1.SetWorkspaceOneShotResponse], error) {
+	req *connect.Request[zettelv1.SetWorkspaceOneShotRequest],
+) (*connect.Response[zettelv1.SetWorkspaceOneShotResponse], error) {
 	const rpc = "SetWorkspaceOneShot"
 	if err := validateWorkspaceRequester("requester", req.Msg.GetRequester()); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.SetWorkspaceOneShotResponse{}
+	resp := &zettelv1.SetWorkspaceOneShotResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -38,11 +38,11 @@ func (s *server) SetWorkspaceOneShot(
 	}
 	// THE VERB REPUBLISHED BEFORE ANSWERING, so the roster resolved now draws
 	// the family in or out of the one-shot subsection.
-	success := &agentreplv1.SetWorkspaceOneShotSuccess{RosterRevision: s.deps.Sidebar.Revision()}
+	success := &zettelv1.SetWorkspaceOneShotSuccess{RosterRevision: s.deps.Sidebar.Revision()}
 	if req.Msg.GetOneShot() {
 		success.CompletionDirective = &directive
 	}
-	resp.Result = &agentreplv1.SetWorkspaceOneShotResponse_Success{Success: success}
+	resp.Result = &zettelv1.SetWorkspaceOneShotResponse_Success{Success: success}
 	return connect.NewResponse(resp), nil
 }
 
@@ -50,13 +50,13 @@ func (s *server) SetWorkspaceOneShot(
 // mark.
 func (s *server) SetWorkspaceCorrespondence(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetWorkspaceCorrespondenceRequest],
-) (*connect.Response[agentreplv1.SetWorkspaceCorrespondenceResponse], error) {
+	req *connect.Request[zettelv1.SetWorkspaceCorrespondenceRequest],
+) (*connect.Response[zettelv1.SetWorkspaceCorrespondenceResponse], error) {
 	const rpc = "SetWorkspaceCorrespondence"
 	if err := validateSetWorkspaceCorrespondenceRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.SetWorkspaceCorrespondenceResponse{}
+	resp := &zettelv1.SetWorkspaceCorrespondenceResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -71,6 +71,6 @@ func (s *server) SetWorkspaceCorrespondence(
 	}
 	// The footer's background arm moved; the host view is recomposed from it.
 	s.PublishHostWorkspace(ctx, subject.Record.ID)
-	resp.Result = &agentreplv1.SetWorkspaceCorrespondenceResponse_Success{Success: &agentreplv1.SetWorkspaceCorrespondenceSuccess{}}
+	resp.Result = &zettelv1.SetWorkspaceCorrespondenceResponse_Success{Success: &zettelv1.SetWorkspaceCorrespondenceSuccess{}}
 	return connect.NewResponse(resp), nil
 }

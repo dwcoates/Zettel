@@ -21,7 +21,7 @@ func ingestGreenPath(t *testing.T) []logRecord {
 	tree := newVendorTree(t)
 	captured := loadCapturedSession(t)
 	opts := defaultSidecarOptions(t, fake.Socket, tree)
-	opts.ExtraEnv = []string{"AGENT_REPL_LOG_LEVEL=debug"}
+	opts.ExtraEnv = []string{"ZETTEL_LOG_LEVEL=debug"}
 
 	startSidecar(t, opts)
 	g := newGrowingFile(t, tree.sessionPath(captured.Slug, captured.Session))
@@ -153,7 +153,7 @@ func TestRetiredCorrelationKeysAreGone(t *testing.T) {
 }
 
 // TestHotDiagnosticsRideTheVerboseHelper asserts per-record chatter is gated:
-// with AGENT_REPL_LOG_LEVEL at its default info threshold, the log is lifecycle-sized rather than
+// with ZETTEL_LOG_LEVEL at its default info threshold, the log is lifecycle-sized rather than
 // one record per converted line.
 func TestHotDiagnosticsRideTheVerboseHelper(t *testing.T) {
 	t.Parallel()
@@ -165,7 +165,7 @@ func TestHotDiagnosticsRideTheVerboseHelper(t *testing.T) {
 	captured := loadCapturedSession(t)
 	opts := defaultSidecarOptions(t, fake.Socket, tree)
 
-	// Act: no AGENT_REPL_LOG_LEVEL in the environment, so info is the threshold.
+	// Act: no ZETTEL_LOG_LEVEL in the environment, so info is the threshold.
 	startSidecar(t, opts)
 	g := newGrowingFile(t, tree.sessionPath(captured.Slug, captured.Session))
 	for _, line := range captured.Lines {

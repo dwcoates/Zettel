@@ -13,7 +13,7 @@ syntax = "proto3";
 
 package frontend.v1;
 
-option go_package = "agentrepl/proto/frontend/v1;frontendv1";
+option go_package = "zettel/proto/frontend/v1;frontendv1";
 
 message ContextPanelView {
   // The structured header. The client composes the one-line summary from the

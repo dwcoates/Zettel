@@ -6,10 +6,10 @@
 //
 // IT IS conversation.v1 BECAUSE EVERY OTHER SURFACE NEEDS IT AND IT NEEDS
 // NONE OF THEM. It arrived in this tree in frontend.v1's slash-menu.proto,
-// moved to agentrepl.v1 because a durable record names one of these and a
+// moved to zettel.v1 because a durable record names one of these and a
 // stored conversation record cannot depend on the daemon's resolved output
 // surface, and moves here for the same argument carried one step further: the
-// feed draws one of these, the footer's composer completes one, an agentrepl
+// feed draws one of these, the footer's composer completes one, a zettel
 // refusal names the cut a queued prompt is stuck behind, and the daemon
 // recognizes one before it forwards a prompt. A vocabulary four surfaces read
 // belongs in the leaf every surface may import, which is this one. Anywhere
@@ -25,7 +25,7 @@ package conversation.v1;
 import "conversation/v1/agent_activity.proto";
 import "google/protobuf/descriptor.proto";
 
-option go_package = "agentrepl/proto/conversation/v1;conversationv1";
+option go_package = "zettel/proto/conversation/v1;conversationv1";
 
 // Everything about a session command that is a FACT rather than an event: how
 // it is spelled, and whether text after the name belongs to it.

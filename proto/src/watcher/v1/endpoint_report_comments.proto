@@ -8,7 +8,7 @@ package watcher.v1;
 
 import "watcher/v1/workspace.proto";
 
-option go_package = "agentrepl/proto/watcher/v1;watcherv1";
+option go_package = "zettel/proto/watcher/v1;watcherv1";
 
 // One subscriber's new comments.
 message ReportCommentsRequest {

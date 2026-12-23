@@ -8,10 +8,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
-	"agent-repld/internal/persistentwifi"
+	"zettel/daemon/integration/harness"
+	"zettel/daemon/internal/persistentwifi"
 )
 
 // recordedEnergyMode answers the energy mode d's quiet state recorded, empty
@@ -66,7 +66,7 @@ func TestAnEmacsStreamIsToldTheStandingAndAToggleTurnsItOver(t *testing.T) {
 	awaitPowerSource(d, "battery")
 	bootCtx, cancelBoot := d.WaitCtx()
 	defer cancelBoot()
-	first := harness.AwaitView(t, bootCtx, stream, "the standing off on battery, joined, with the lid heard", func(r *agentreplv1.WatchDaemonResponse) bool {
+	first := harness.AwaitView(t, bootCtx, stream, "the standing off on battery, joined, with the lid heard", func(r *zettelv1.WatchDaemonResponse) bool {
 		s := r.GetPersistentWifi()
 		return s.GetOff() != nil && s.GetLidOpen() != nil && s.GetAcHold() == nil
 	}).GetPersistentWifi()
@@ -77,8 +77,8 @@ func TestAnEmacsStreamIsToldTheStandingAndAToggleTurnsItOver(t *testing.T) {
 	// Act.
 	ctx, cancel := d.WaitCtx()
 	defer cancel()
-	resp, err := d.Client().UpdatePersistentWifiMode(ctx, connect.NewRequest(&agentreplv1.UpdatePersistentWifiModeRequest{
-		Action: &agentreplv1.UpdatePersistentWifiModeRequest_Toggle{Toggle: &agentreplv1.UpdatePersistentWifiModeToggle{}},
+	resp, err := d.Client().UpdatePersistentWifiMode(ctx, connect.NewRequest(&zettelv1.UpdatePersistentWifiModeRequest{
+		Action: &zettelv1.UpdatePersistentWifiModeRequest_Toggle{Toggle: &zettelv1.UpdatePersistentWifiModeToggle{}},
 	}))
 
 	// Assert.
@@ -98,7 +98,7 @@ func TestAnEmacsStreamIsToldTheStandingAndAToggleTurnsItOver(t *testing.T) {
 	}
 	toggledCtx, cancelToggled := d.WaitCtx()
 	defer cancelToggled()
-	harness.AwaitView(t, toggledCtx, stream, "the toggled standing", func(r *agentreplv1.WatchDaemonResponse) bool {
+	harness.AwaitView(t, toggledCtx, stream, "the toggled standing", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetPersistentWifi().GetOn() != nil
 	})
 }
@@ -111,8 +111,8 @@ func TestUnderAClosedLidLowPowerModeFollowsThePowerSource(t *testing.T) {
 	awaitPowerSource(d, "ac")
 	onCtx, cancelOn := d.WaitCtx()
 	defer cancelOn()
-	if _, err := d.Client().UpdatePersistentWifiMode(onCtx, connect.NewRequest(&agentreplv1.UpdatePersistentWifiModeRequest{
-		Action: &agentreplv1.UpdatePersistentWifiModeRequest_On{On: &agentreplv1.UpdatePersistentWifiModeOn{}},
+	if _, err := d.Client().UpdatePersistentWifiMode(onCtx, connect.NewRequest(&zettelv1.UpdatePersistentWifiModeRequest{
+		Action: &zettelv1.UpdatePersistentWifiModeRequest_On{On: &zettelv1.UpdatePersistentWifiModeOn{}},
 	})); err != nil {
 		t.Fatalf("UpdatePersistentWifiMode(on) error = %v", err)
 	}
@@ -124,7 +124,7 @@ func TestUnderAClosedLidLowPowerModeFollowsThePowerSource(t *testing.T) {
 		// Assert
 		closedCtx, cancelClosed := d.WaitCtx()
 		defer cancelClosed()
-		harness.AwaitView(t, closedCtx, stream, "the closed lid quieted the machine", func(r *agentreplv1.WatchDaemonResponse) bool {
+		harness.AwaitView(t, closedCtx, stream, "the closed lid quieted the machine", func(r *zettelv1.WatchDaemonResponse) bool {
 			s := r.GetPersistentWifi()
 			return s.GetLidClosed() != nil && s.GetQuiet().GetDisplayAsleep() != nil
 		})

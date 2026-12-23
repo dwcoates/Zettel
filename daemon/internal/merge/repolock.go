@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"agent-repld/internal/recordlock"
+	"zettel/daemon/internal/recordlock"
 )
 
 // This file holds the merge queue's REPO-SCOPED KERNEL LOCK.

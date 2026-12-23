@@ -3,12 +3,12 @@ package server
 import (
 	"context"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/publish"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/publish"
 )
 
 // A SELECTION THAT NAMES A ROW REVEALS IT ON THE SELECTED WORKSPACE'S PAGE
@@ -75,8 +75,8 @@ func (s *server) subscribeReveals(ctx context.Context, ws ids.WorkspaceID) (<-ch
 }
 
 // revealPush is the web stream's push asking the page to reveal ROW.
-func revealPush(row *frontendv1.FeedId) *agentreplv1.WatchWebWorkspaceResponse {
-	return &agentreplv1.WatchWebWorkspaceResponse{
-		Push: &agentreplv1.WatchWebWorkspaceResponse_RevealRow{RevealRow: &agentreplv1.WebWorkspaceRevealRow{Row: row}},
+func revealPush(row *frontendv1.FeedId) *zettelv1.WatchWebWorkspaceResponse {
+	return &zettelv1.WatchWebWorkspaceResponse{
+		Push: &zettelv1.WatchWebWorkspaceResponse_RevealRow{RevealRow: &zettelv1.WebWorkspaceRevealRow{Row: row}},
 	}
 }

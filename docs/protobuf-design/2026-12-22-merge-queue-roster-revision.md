@@ -12,9 +12,9 @@ Designed autonomously (no co-design was asked for).
 
 ## Landed changes
 
-### agentrepl.v1.UpdateMergeQueueSuccess.roster_revision
+### zettel.v1.UpdateMergeQueueSuccess.roster_revision
 
-- WHAT: the success, empty until now, names the revision of a roster that carries the action, with the meaning `agentrepl.v1.ArrangeSidebarSuccess.roster_revision` already has.
+- WHAT: the success, empty until now, names the revision of a roster that carries the action, with the meaning `zettel.v1.ArrangeSidebarSuccess.roster_revision` already has.
 - WHY: the answer and the roster push travel on separate streams. With no revision to wait for, the page let its drawing go with the answer, so a page whose push had not arrived drew the old order again.
 - EVERY ACTION ANSWERS IT, not only the moves: the daemon has one success for the rpc, and each action republishes the queue before it returns.
 - EVIDENCE: in the logs of 2026-12-22 one drop was drawn 893ms later, though the daemon told its roster the new order after 163ms.

@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/suites"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/suites"
+	"zettel/testrun/roster"
 )
 
 // Mode is how a run treats pass records.
@@ -39,7 +39,7 @@ type Logger interface {
 
 // Deps are a reuse decision's seams to the outside.
 type Deps struct {
-	// Repo and Module are the checkout's root and the agent-repl module root,
+	// Repo and Module are the checkout's root and the Zettel module root,
 	// both resolved through symlinks.
 	Repo, Module string
 	// DenyRoots are every checkout of the repository on the host (this one
@@ -124,6 +124,15 @@ func SuiteInputs(d Deps, s roster.Suite) (*InputSet, error) {
 		if len(s.Reuse.Scripts) > 0 {
 			if err := addScriptGraph(d, set, s.Path, s.Reuse.Scripts); err != nil {
 				return nil, fmt.Errorf("reuse: %s's scripts: %w", s.Name, err)
+			}
+		}
+		if s.NpmDeps != "" {
+			deps := &roster.Reuse{
+				Inputs:    []string{s.NpmDeps + "/package-lock.json"},
+				Generated: []string{s.NpmDeps + "/node_modules/"},
+			}
+			if err := addDeclared(d, set, deps); err != nil {
+				return nil, fmt.Errorf("reuse: %s's npm deps: %w", s.Name, err)
 			}
 		}
 	case roster.GoModule, roster.E2E:

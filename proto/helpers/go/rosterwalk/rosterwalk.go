@@ -7,7 +7,7 @@
 package rosterwalk
 
 import (
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // FlattenOpen lists every open row of a region depth-first, each row before
@@ -122,7 +122,7 @@ func ClosedRows(closed *frontendv1.RosterFinishedRows) []*frontendv1.RosterRow {
 // AllRows lists every row a push's streams carry -- the workspaces stream's
 // Open section walk and backlog, then the closed stream. Each
 // workspace appears once. A MERGED WORKSPACE IS IN NO STREAM
-// (agentrepl.v1.ListMergedWorkspaces pages its row), so none is listed. The
+// (zettel.v1.ListMergedWorkspaces pages its row), so none is listed. The
 // push must hold every stream: a subscription's first push does, and so does
 // every value the daemon's topic carries; a later wire push leaves out the
 // streams it did not change.

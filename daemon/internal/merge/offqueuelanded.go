@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"sync"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/wsm"
 )
 
 // This file decides which merges off their queues are SHOWN (owner request,

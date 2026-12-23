@@ -4,22 +4,22 @@
  * feed does.
  *
  * - The daemon pushes the scale in force, with its clamp range, on the
- *   sidebar's own stream (agentrepl.v1.WatchSidebarTextScale, the WatchPage
+ *   sidebar's own stream (zettel.v1.WatchSidebarTextScale, the WatchPage
  *   `sidebarTextScale` subscription); every push lands on the page's sidebar
  *   scale (sidebar-text-scale.ts).
  * - A pinch over the rail is the shared pinch (pinch-zoom.ts): drawn live once
- *   a frame, and set where it settled through agentrepl.v1.SetSidebarTextScale,
+ *   a frame, and set where it settled through zettel.v1.SetSidebarTextScale,
  *   which the daemon clamps, persists and pushes to every other sidebar.
  */
 import { create } from "@bufbuild/protobuf";
 import {
   SetSidebarTextScaleRequestSchema,
   SetSidebarTextScaleResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_sidebar_text_scale_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_set_sidebar_text_scale_pb";
 import {
   WatchSidebarTextScaleResponseSchema,
   type WatchSidebarTextScaleResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_sidebar_text_scale_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_text_scale_pb";
 import { reportedUnary } from "../rpc/control-call.js";
 import type { DaemonContext } from "../rpc/context.js";
 import { requireMessage, unreachablePushArm } from "../rpc/strict.js";

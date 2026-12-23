@@ -23,7 +23,7 @@ import type {
   PageWatchRequest,
   PageWatchResponse,
 } from "../../src/rpc/page-streams.js";
-import type { AgentReplClient } from "../../src/rpc/client.js";
+import type { ZettelClient } from "../../src/rpc/client.js";
 
 /** Which rpc each subscription arm stands for. */
 const RPC_FOR_KIND = {
@@ -39,10 +39,10 @@ const RPC_FOR_KIND = {
   sidebarPopups: "watchSidebarPopups",
   sidebarPopupReplies: "watchSidebarPopupReplies",
   sidebarTextScale: "watchSidebarTextScale",
-} as const satisfies Record<PageWatchKind, keyof AgentReplClient>;
+} as const satisfies Record<PageWatchKind, keyof ZettelClient>;
 
 /** A page-streams stand-in that calls each subscription's own rpc directly. */
-export function directPageStreams(client: AgentReplClient, page = "test-page"): PageStreams {
+export function directPageStreams(client: ZettelClient, page = "test-page"): PageStreams {
   return {
     page,
     watch<K extends PageWatchKind>(

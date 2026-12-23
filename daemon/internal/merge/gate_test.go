@@ -12,21 +12,21 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
-	"agentrepl/testrun/roster"
-	"agentrepl/testrun/seatwait"
+	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/testrun/roster"
+	"zettel/testrun/seatwait"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/wsm"
 )
 
 // streamingGate scripts one passing gate run that announces each suite.
 func (h *harness) streamingGate(suites ...string) {
 	out := ""
 	for _, suite := range suites {
-		out += "[agent-repl-tests] " + suite + ": starting\n"
-		out += "[agent-repl-tests] " + suite + ": passed in 2s\n"
+		out += "[zettel-tests] " + suite + ": starting\n"
+		out += "[zettel-tests] " + suite + ": passed in 2s\n"
 	}
 	h.runner.runs = append(h.runner.runs, scriptedRun{Output: out, Code: 0})
 }
@@ -91,7 +91,7 @@ func TestAReusedSuiteSettlesItsRowAndDrawsNoFooterEdge(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	landing(h, 1)
-	h.runner.runs = []scriptedRun{{Output: reusedLine + "\n[agent-repl-tests] e2e: starting\n[agent-repl-tests] e2e: passed in 2s\n", Code: 0}}
+	h.runner.runs = []scriptedRun{{Output: reusedLine + "\n[zettel-tests] e2e: starting\n[zettel-tests] e2e: passed in 2s\n", Code: 0}}
 
 	// Act.
 	admitted(t, h)
@@ -180,10 +180,10 @@ func TestSuiteEdgeReadsTheScriptsLines(t *testing.T) {
 		state suiteState
 		ok    bool
 	}{
-		{line: "[agent-repl-tests] daemon: starting", name: "daemon", state: suiteStateRunning, ok: true},
-		{line: "[agent-repl-tests] daemon: passed in 3s", name: "daemon", state: suiteStatePassed, ok: true},
-		{line: "[agent-repl-tests] ERROR: webapp failed after 4s with exit code 1", name: "webapp", state: suiteStateFailed, ok: true},
-		{line: "[agent-repl-tests] proto: DECLINED after 0.125s — its precondition is not met (exit 77)", ok: false},
+		{line: "[zettel-tests] daemon: starting", name: "daemon", state: suiteStateRunning, ok: true},
+		{line: "[zettel-tests] daemon: passed in 3s", name: "daemon", state: suiteStatePassed, ok: true},
+		{line: "[zettel-tests] ERROR: webapp failed after 4s with exit code 1", name: "webapp", state: suiteStateFailed, ok: true},
+		{line: "[zettel-tests] proto: DECLINED after 0.125s — its precondition is not met (exit 77)", ok: false},
 		{line: reusedLine, name: "daemon", state: suiteStateReused, ok: true},
 		{line: "some output", ok: false},
 	}
@@ -207,7 +207,7 @@ func docsOnlyMerge(t *testing.T) *harness {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/docs/USER-GUIDE.md"}
+	h.git.changed = []string{"modules/app/zettel/docs/USER-GUIDE.md"}
 	enqueue(t, h)
 	return h
 }
@@ -409,7 +409,7 @@ func gateRuns(t *testing.T, output string, code int) *harness {
 
 func TestAGatesStartIsRecordedWithItsSelection(t *testing.T) {
 	// Act.
-	h := gateRuns(t, "[agent-repl-tests] daemon: passed in 3s\n", 0)
+	h := gateRuns(t, "[zettel-tests] daemon: passed in 3s\n", 0)
 
 	// Assert.
 	got := gateRecord(t, h, "the merge's test gate started")
@@ -420,7 +420,7 @@ func TestAGatesStartIsRecordedWithItsSelection(t *testing.T) {
 
 func TestAGatesRunnerStartIsRecorded(t *testing.T) {
 	// Act.
-	h := gateRuns(t, "[agent-repl-tests] daemon: passed in 3s\n", 0)
+	h := gateRuns(t, "[zettel-tests] daemon: passed in 3s\n", 0)
 
 	// Assert.
 	if got := gateRecord(t, h, "the merge's test runner began"); got["round"] == nil {
@@ -430,7 +430,7 @@ func TestAGatesRunnerStartIsRecorded(t *testing.T) {
 
 func TestAGatesRunnerStartIsRecordedOnce(t *testing.T) {
 	// Act.
-	h := gateRuns(t, "[agent-repl-tests] daemon: starting\n[agent-repl-tests] daemon: passed in 3s\n", 0)
+	h := gateRuns(t, "[zettel-tests] daemon: starting\n[zettel-tests] daemon: passed in 3s\n", 0)
 
 	// Assert.
 	if got := gateRecords(h, "the merge's test runner began"); got != 1 {
@@ -450,7 +450,7 @@ func TestALineBeforeTheRunnerRecordsNoRunnerStart(t *testing.T) {
 
 func TestAGatesRunnerEndIsRecordedWithItsExit(t *testing.T) {
 	// Act.
-	h := gateRuns(t, "[agent-repl-tests] ERROR: daemon failed after 4s with exit code 1\n", 1)
+	h := gateRuns(t, "[zettel-tests] ERROR: daemon failed after 4s with exit code 1\n", 1)
 
 	// Assert.
 	got := gateRecord(t, h, "test runner finished")
@@ -464,7 +464,7 @@ func TestAGatesRunnerEndIsRecordedWithItsExit(t *testing.T) {
 
 func TestAPassingGatesVerdictIsRecordedWithItsTotal(t *testing.T) {
 	// Act.
-	h := gateRuns(t, "[agent-repl-tests] daemon: passed in 3s\n", 0)
+	h := gateRuns(t, "[zettel-tests] daemon: passed in 3s\n", 0)
 
 	// Assert.
 	got := gateRecord(t, h, "the merge's suites passed")
@@ -475,7 +475,7 @@ func TestAPassingGatesVerdictIsRecordedWithItsTotal(t *testing.T) {
 
 func TestAFailingGatesVerdictIsRecordedWithItsTotal(t *testing.T) {
 	// Act.
-	h := gateRuns(t, "[agent-repl-tests] ERROR: daemon failed after 4s with exit code 1\n", 1)
+	h := gateRuns(t, "[zettel-tests] ERROR: daemon failed after 4s with exit code 1\n", 1)
 
 	// Assert.
 	got := gateRecord(t, h, "the merge's suites failed")
@@ -593,11 +593,11 @@ func TestSeatWaitView(t *testing.T) {
 func (h *harness) seatWaitGate() {
 	full := seatwait.Wait{Reason: seatwait.Ceiling, Reading: seatwait.Reading{Holders: []seatwait.Holder{{Workspace: "fix-footer"}}, AvailableMiB: 30720, WiredMiB: 20480, CeilingMiB: 20480, FloorMiB: 10240, Rank: 10}}
 	memory := seatwait.Wait{Reason: seatwait.Memory, Reading: seatwait.Reading{Holders: []seatwait.Holder{{Workspace: "fix-footer"}, {Pid: 99}}, AvailableMiB: 17408, WiredMiB: 8192, CeilingMiB: 20480, FloorMiB: 10240, Rank: 10}}
-	out := "[agent-repl-tests] " + full.Line() + "\n" +
-		"[agent-repl-tests] " + memory.Line() + "\n" +
-		"[agent-repl-tests] " + seatwait.TookLine(1, 5, "1m40s", memory.Reading) + "\n" +
-		"[agent-repl-tests] daemon: starting\n" +
-		"[agent-repl-tests] daemon: passed in 2s\n"
+	out := "[zettel-tests] " + full.Line() + "\n" +
+		"[zettel-tests] " + memory.Line() + "\n" +
+		"[zettel-tests] " + seatwait.TookLine(1, 5, "1m40s", memory.Reading) + "\n" +
+		"[zettel-tests] daemon: starting\n" +
+		"[zettel-tests] daemon: passed in 2s\n"
 	h.runner.runs = append(h.runner.runs, scriptedRun{Output: out, Code: 0})
 }
 
@@ -652,7 +652,7 @@ func TestAnUnreadableSeatWaitLineIsRecordedAtError(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	g := &gateRun{r: &run{o: h.o, ws: theWorkspace}, tracker: newSuiteTracker(h.o.nowMS, nil)}
-	line := "[agent-repl-tests] " + seatwait.Marker + "waiting, reason=gremlins (x); holders=[]; available=1MiB wired=0MiB ceiling=1MiB floor=1MiB rank=0"
+	line := "[zettel-tests] " + seatwait.Marker + "waiting, reason=gremlins (x); holders=[]; available=1MiB wired=0MiB ceiling=1MiB floor=1MiB rank=0"
 
 	// Act
 	g.edge(line)
@@ -692,7 +692,7 @@ func TestAGatesCommandNamesTheRequestingWorkspace(t *testing.T) {
 // resolved-vendor-notices-clear printed it.
 var runnerUnavailable = scriptedRun{Code: gateRunnerUnavailable, Output: "" +
 	"go/src/crypto/tls/handshake_client.go:14:2: open go/src/crypto/internal/fips140/tls13/cast.go: too many open files in system\n" +
-	"[agent-repl-tests] ERROR: building the test runner in /w/modules/app/agent-repl/testrun failed\n"}
+	"[zettel-tests] ERROR: building the test runner in /w/modules/app/zettel/testrun failed\n"}
 
 // hostFaulted runs the head's gate to a runner that could not be built, and
 // answers once the hold's pause has let the run go.
@@ -817,9 +817,9 @@ func TestRunnerUnavailableCauseNamesWhatTheRunnerHit(t *testing.T) {
 		want string
 	}{
 		{name: "the descriptor table full", tail: runnerUnavailable.Output,
-			want: "go/src/crypto/tls/handshake_client.go:14:2: open go/src/crypto/internal/fips140/tls13/cast.go: too many open files in system; [agent-repl-tests] ERROR: building the test runner in /w/modules/app/agent-repl/testrun failed"},
-		{name: "no go on PATH", tail: "[agent-repl-tests] ERROR: go is not on PATH; the test runner (testrun) is a Go program\n",
-			want: "[agent-repl-tests] ERROR: go is not on PATH; the test runner (testrun) is a Go program"},
+			want: "go/src/crypto/tls/handshake_client.go:14:2: open go/src/crypto/internal/fips140/tls13/cast.go: too many open files in system; [zettel-tests] ERROR: building the test runner in /w/modules/app/zettel/testrun failed"},
+		{name: "no go on PATH", tail: "[zettel-tests] ERROR: go is not on PATH; the test runner (testrun) is a Go program\n",
+			want: "[zettel-tests] ERROR: go is not on PATH; the test runner (testrun) is a Go program"},
 		{name: "a tail naming nothing", tail: "\n", want: "the test runner could not be built or started (exit 75)"},
 		{name: "only the last three lines", tail: "ERROR a\nERROR b\nERROR c\nERROR d\n", want: "ERROR b; ERROR c; ERROR d"},
 	}
@@ -854,7 +854,7 @@ func TestABranchConfigThisDaemonCannotReadFailsTheMergeBeforeItsGate(t *testing.
 		err        error
 		wantDetail string
 	}{
-		{name: "a field this build does not read", err: &lifecycleconfig.InvalidError{Path: "/ws/.agent-repl/lifecycle.yaml", Detail: `unknown field "new_field"`},
+		{name: "a field this build does not read", err: &lifecycleconfig.InvalidError{Path: "/ws/.zettel/lifecycle.yaml", Detail: `unknown field "new_field"`},
 			wantDetail: "cannot read (unknown field \"new_field\"); land the support for a new field first"},
 	}
 	for _, tt := range tests {
@@ -875,7 +875,7 @@ func TestABranchConfigThisDaemonCannotReadFailsTheMergeBeforeItsGate(t *testing.
 
 func TestABranchCarryingNoLifecycleConfigIsGatedAsUsual(t *testing.T) {
 	// Arrange: the repository's config lives in its main checkout alone.
-	h := branchConfigFails(t, &lifecycleconfig.MissingError{Path: "/ws/.agent-repl/lifecycle.yaml"})
+	h := branchConfigFails(t, &lifecycleconfig.MissingError{Path: "/ws/.zettel/lifecycle.yaml"})
 
 	// Act.
 	admitted(t, h)
@@ -888,7 +888,7 @@ func TestABranchCarryingNoLifecycleConfigIsGatedAsUsual(t *testing.T) {
 
 func TestABranchConfigThisDaemonCannotReadStartsNoRunner(t *testing.T) {
 	// Arrange.
-	h := branchConfigFails(t, &lifecycleconfig.InvalidError{Path: "/ws/.agent-repl/lifecycle.yaml", Detail: "bad"})
+	h := branchConfigFails(t, &lifecycleconfig.InvalidError{Path: "/ws/.zettel/lifecycle.yaml", Detail: "bad"})
 
 	// Act.
 	admitted(t, h)
@@ -903,7 +903,7 @@ func TestABranchConfigThisDaemonCannotReadStartsNoRunner(t *testing.T) {
 
 func TestABranchConfigThisDaemonCannotReadIsRecordedAtWarn(t *testing.T) {
 	// Arrange.
-	h := branchConfigFails(t, &lifecycleconfig.InvalidError{Path: "/ws/.agent-repl/lifecycle.yaml", Detail: "bad"})
+	h := branchConfigFails(t, &lifecycleconfig.InvalidError{Path: "/ws/.zettel/lifecycle.yaml", Detail: "bad"})
 
 	// Act.
 	admitted(t, h)
@@ -1008,7 +1008,7 @@ func noCheckpoint(int) error { return nil }
 
 // shimChange is a change selecting rule suites (repo-scans, shellcheck) and
 // others (the shim's).
-var shimChange = []string{"modules/app/agent-repl/agent-shim/claude/shim/src/x.ts"}
+var shimChange = []string{"modules/app/zettel/agent-shim/claude/shim/src/x.ts"}
 
 // phasedGateRun answers a run heading its queue, whose roster names the rule
 // suites repo-scans and shellcheck, and whose branch changes PATHS.
@@ -1319,7 +1319,7 @@ func resumedAtPhaseOne(t *testing.T, h *harness, before string) (*run, tabRound)
 func TestAGateResumedInItsSecondPhaseRunsOnlyTheRestInTheLiveRound(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	r, round := resumedAtPhaseOne(t, h, "[agent-repl-tests] repo-scans: passed in 3s\n[agent-repl-tests] shellcheck: passed in 3s\n")
+	r, round := resumedAtPhaseOne(t, h, "[zettel-tests] repo-scans: passed in 3s\n[zettel-tests] shellcheck: passed in 3s\n")
 	checkpoints := 0
 
 	// Act
@@ -1494,7 +1494,7 @@ func TestAGateWhoseRuleSuitesFailRunsNoOtherSuite(t *testing.T) {
 func TestAGateSelectingOnlyRuleSuitesRunsThemOnce(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	r := phasedGateRun(t, h, []string{"modules/app/agent-repl/daemon/reposcans/scan_test.go"})
+	r := phasedGateRun(t, h, []string{"modules/app/zettel/daemon/reposcans/scan_test.go"})
 	h.gatePasses("repo-scans")
 	round := r.openTab(context.Background(), TabTests)
 
@@ -1579,7 +1579,7 @@ func TestRulesFirstSplitsAFullSelectionIntoPhasesAFullRunRuns(t *testing.T) {
 	}
 }
 
-// metricsArgs answers the AGENT_REPL_TEST_METRICS_* settings of each runner
+// metricsArgs answers the ZETTEL_TEST_METRICS_* settings of each runner
 // invocation, in order, as KEY=value strings.
 func (h *harness) metricsArgs() [][]string {
 	h.runner.mu.Lock()
@@ -1588,7 +1588,7 @@ func (h *harness) metricsArgs() [][]string {
 	for _, argv := range h.runner.argv {
 		var args []string
 		for _, a := range argv {
-			if strings.HasPrefix(a, "AGENT_REPL_TEST_METRICS_") {
+			if strings.HasPrefix(a, "ZETTEL_TEST_METRICS_") {
 				args = append(args, a)
 			}
 		}
@@ -1644,10 +1644,10 @@ func TestAGatesRunsNameTheMergeEntryAndTheirKind(t *testing.T) {
 					continue
 				}
 				want := []string{
-					"AGENT_REPL_TEST_METRICS_ROOT=/m", "AGENT_REPL_TEST_METRICS_TRIGGER=merge_queue",
-					"AGENT_REPL_TEST_METRICS_MERGE=" + string(r.lease.ID),
-					"AGENT_REPL_TEST_METRICS_WORKSPACE=" + h.gateWorkspaces[0],
-					"AGENT_REPL_TEST_METRICS_GATE=" + tt.wantGates[i],
+					"ZETTEL_TEST_METRICS_ROOT=/m", "ZETTEL_TEST_METRICS_TRIGGER=merge_queue",
+					"ZETTEL_TEST_METRICS_MERGE=" + string(r.lease.ID),
+					"ZETTEL_TEST_METRICS_WORKSPACE=" + h.gateWorkspaces[0],
+					"ZETTEL_TEST_METRICS_GATE=" + tt.wantGates[i],
 				}
 				if !slices.Equal(args, want) {
 					t.Fatalf("run %d settings = %v, want %v", i, args, want)

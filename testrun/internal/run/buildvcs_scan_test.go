@@ -1,7 +1,6 @@
 package run
 
 import (
-	"agentrepl/testrun/internal/testdir"
 	"bufio"
 	"io/fs"
 	"os"
@@ -10,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"zettel/testrun/internal/testdir"
 )
 
 // A `go build` of a main package inside a git checkout may ask git to stamp the

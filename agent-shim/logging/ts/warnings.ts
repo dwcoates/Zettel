@@ -1,7 +1,7 @@
 /**
  * WARN AND ERROR RECORDS LIVE IN THEIR OWN FILE.
  *
- * Every agent-repl runtime writes its warn and error records ONLY to a
+ * Every Zettel runtime writes its warn and error records ONLY to a
  * warnings file beside its log, and its debug and info records only to the
  * log, so a reader of warnings opens the small warnings files alone.
  * `proto/vocab/log-warnings-sink.json` is the contract the Go

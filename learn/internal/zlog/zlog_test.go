@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/logging/recordlog"
+	sharedlogging "zettel/logging"
+	"zettel/logging/recordlog"
 )
 
 func fixedClock() time.Time { return time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC) }

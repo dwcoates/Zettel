@@ -2,7 +2,7 @@
  * The vendor's own session fork, for ForkSession (engine/fork-session.ts).
  *
  * Routes through {@link importRealSDK}, the single vendor chokepoint: under
- * AGENT_REPL_FORBID_VENDOR_CALLS this throws rather than reaching the vendor.
+ * ZETTEL_FORBID_VENDOR_CALLS this throws rather than reaching the vendor.
  * The fork reads and writes files only and makes no model call, but it is still
  * the vendor's code, so it enters the process the one way the vendor may.
  *

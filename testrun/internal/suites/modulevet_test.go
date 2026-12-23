@@ -4,9 +4,9 @@ import (
 	"reflect"
 	"testing"
 
-	"agentrepl/testrun/internal/govet"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/govet"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/roster"
 )
 
 func TestModuleVetID(t *testing.T) {

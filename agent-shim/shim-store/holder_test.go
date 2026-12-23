@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/logging/sockethold/holdtest"
-	"agentrepl/shim-store/internal/logging"
+	"zettel/logging/sockethold/holdtest"
+	"zettel/shim-store/internal/logging"
 )
 
 // testHolder serves NAMES from a holder in this test, answering its control

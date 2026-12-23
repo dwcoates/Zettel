@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 func sortedMentions(ms []ComposerMention) []ComposerMention {

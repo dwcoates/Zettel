@@ -181,7 +181,7 @@ describe("where the holder and its files are", () => {
     expect(holderBinaryPath()).toBe("/x/holder");
   });
   it("takes the installed binary when the environment names none", () => {
-    expect(holderBinaryPath()).toMatch(/\.cache\/agent-repl\/bin\/vendor-holder$/);
+    expect(holderBinaryPath()).toMatch(/\.cache\/zettel\/bin\/vendor-holder$/);
   });
   it("names a holder's files for the workspace, under the state root", () => {
     expect(holderPlace("/state", "aaaa000011112222")).toEqual({ dir: "/state/vendor", workspace: "aaaa000011112222" });

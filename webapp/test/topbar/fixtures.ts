@@ -4,12 +4,12 @@ import { jumpToWorkspace, type JumpSite } from "../../src/feed/merge/jump.js";
 import { onTestFinished } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { createRouterTransport, type ServiceImpl } from "@connectrpc/connect";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import type { Ticker } from "../../src/clock.js";
 import type { ClientFailureArm, FailureSink } from "../../src/failure/sink.js";
 import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { type AppContext } from "../../src/rpc/context.js";
 import { testAppContext } from "../rpc/app-context.js";
 import type { TopbarContext } from "../../src/topbar/context.js";
@@ -55,15 +55,15 @@ export function fakeTicker(): Ticker & { set(nowMs: number): void } {
 
 /** An AppContext whose service is exactly what IMPL scripts. */
 export function appContext(
-  impl: Partial<ServiceImpl<typeof AgentRepl>> = {},
+  impl: Partial<ServiceImpl<typeof Zettel>> = {},
   failures: FailureSink = new RecordingSink(),
   ticker: Ticker = fakeTicker(),
 ): AppContext {
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, impl);
+    service(Zettel, impl);
   });
   return testAppContext({
-    client: createAgentReplClient(transport),
+    client: createZettelClient(transport),
     workspace: WORKSPACE,
     ticker,
     failures,

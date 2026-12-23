@@ -1,10 +1,10 @@
 package feed
 
 import (
-	"agent-repld/internal/codespans"
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/codespans"
+	"zettel/daemon/internal/ids"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // RecentFinalResponses is how many of a workspace's latest final responses

@@ -14,12 +14,12 @@
 package storereadv1
 
 import (
-	v1 "agentrepl/proto/conversation/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
 )
 
 const (
@@ -774,7 +774,7 @@ const file_storeread_v1_endpoint_read_history_page_proto_rawDesc = "" +
 	"\x05field\x18\x01 \x01(\tR\x05field\"\x1d\n" +
 	"\x1bReadHistoryPageUnknownAgent\"\x1d\n" +
 	"\x1bReadHistoryPageStalePointer\"\x1f\n" +
-	"\x1dReadHistoryPageStorageFailureB*Z(agentrepl/proto/storeread/v1;storereadv1b\x06proto3"
+	"\x1dReadHistoryPageStorageFailureB'Z%zettel/proto/storeread/v1;storereadv1b\x06proto3"
 
 var (
 	file_storeread_v1_endpoint_read_history_page_proto_rawDescOnce sync.Once

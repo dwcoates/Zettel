@@ -10,12 +10,12 @@ import (
 	"syscall"
 	"testing"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/internal/newsdigestfront"
+	"zettel/daemon/integration/grantedclock"
+	"zettel/daemon/internal/newsdigestfront"
 )
 
 // EVERY DAEMON'S NEWS DIGEST RUNS ON A REAL NEWS DIGEST SERVICE OF ITS TEST,
-// never the owner's (~/.cache/agent-repl/sock/news-digest.sock): a test
+// never the owner's (~/.cache/zettel/sock/news-digest.sock): a test
 // daemon pointed at the owner's service would stand the owner's digest and
 // dismiss it. The service reads a test's own sources (a sources file named
 // through ExtraEnv) and calls the test's fake claude.
@@ -31,7 +31,7 @@ import (
 // there is no readiness to wait for.
 
 // newsDigestServiceStopBound bounds the service's exit on SIGTERM: its orderly
-// drain (cmd/agent-repl-newsdigest's shutdownGrace, 100ms) and the process's
+// drain (cmd/zettel-newsdigest's shutdownGrace, 100ms) and the process's
 // own exit, at the persistent-wifi service's bound for the same stop
 // (wifiServiceStopBound).
 const newsDigestServiceStopBound = wifiServiceStopBound
@@ -77,13 +77,13 @@ func ensureNewsDigestService(t testing.TB, d *Daemon, extraEnv []string) string 
 		"--prompts-dir", d.PromptsDir, "--listen-fd", "3")
 	cmd.ExtraFiles = []*os.File{file}
 	// Its build report goes to the daemons' lock directory, never the
-	// owner's ~/.cache/agent-repl/run.
+	// owner's ~/.cache/zettel/run.
 	cmd.Env = append(cleanGitEnv(os.Environ()),
-		"AGENT_REPL_LOCK_DIR="+d.LockDir,
-		"AGENT_REPL_STATE_DIR="+d.StateDir,
+		"ZETTEL_LOCK_DIR="+d.LockDir,
+		"ZETTEL_STATE_DIR="+d.StateDir,
 		newsdigestfront.EnvSocket+"="+socket,
-		"AGENT_REPL_FORBID_VENDOR_CALLS=1",
-		"AGENT_REPL_LOG_LEVEL=debug",
+		"ZETTEL_FORBID_VENDOR_CALLS=1",
+		"ZETTEL_LOG_LEVEL=debug",
 	)
 	cmd.Env = append(cmd.Env, HostNeutralNewsDigestEnv()...)
 	cmd.Env = append(cmd.Env, extraEnv...)

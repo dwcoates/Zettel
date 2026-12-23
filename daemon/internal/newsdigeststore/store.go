@@ -24,7 +24,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // pragmas are the pragmas of every connection on the file: WAL for durable
@@ -135,7 +135,7 @@ type History struct {
 type KeptItem struct {
 	// Item is the encoded newsdigest.v1.DigestItem. Required.
 	Item []byte
-	// Risk is the one-line reason the item could regress agent-repl; empty
+	// Risk is the one-line reason the item could regress Zettel; empty
 	// when the model did not mark it.
 	Risk string
 }
@@ -146,7 +146,7 @@ type Risk struct {
 	RunEnd time.Time
 	// Item is the encoded newsdigest.v1.DigestItem.
 	Item []byte
-	// Reason is why it could regress agent-repl. Never empty.
+	// Reason is why it could regress Zettel. Never empty.
 	Reason string
 }
 

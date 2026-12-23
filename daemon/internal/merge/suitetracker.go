@@ -4,11 +4,11 @@ import (
 	"errors"
 	"sync"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 
-	"agentrepl/testrun/seatwait"
+	"zettel/testrun/seatwait"
 )
 
 // suiteTracker follows one test run's lines into the tests view the client

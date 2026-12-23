@@ -1,6 +1,6 @@
 # The ⏱ panel draws the pending wakeup the ⏱ chip counts
 
-The owner's report (2026-10-17): the `agent-repl-response-tree` workspace's
+The owner's report (2026-10-17): the `zettel-response-tree` workspace's
 footer showed a scheduled-work chip reading "1", and its expanded panel read
 "nothing scheduled". The chip must never show for detached work that has
 nothing corresponding to it in its panel.

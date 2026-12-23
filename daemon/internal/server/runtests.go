@@ -1,7 +1,6 @@
 package server
 
 import (
-	"agent-repld/internal/standdown"
 	"bufio"
 	"context"
 	"errors"
@@ -11,30 +10,31 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"zettel/daemon/internal/standdown"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protodelim"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	testrunv1 "agentrepl/proto/testrun/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	testrunv1 "zettel/proto/testrun/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/daemonaddr"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gitlayout"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/scriptrunner"
-	"agent-repld/internal/workspace"
+	"zettel/daemon/internal/ctxend"
+	"zettel/daemon/internal/daemonaddr"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/gitlayout"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/scriptrunner"
+	"zettel/daemon/internal/workspace"
 )
 
 // runtests.go — RunTests: the daemon is the one runner of tests on the host.
 //
 // AN AGENT'S RUN IS THE WORKSPACE'S OWN. The daemon runs the test script the
-// workspace's own deploy config names (the agent_repl_suites step, the same
+// workspace's own deploy config names (the zettel_suites step, the same
 // script the merge queue gates on) from the workspace's worktree, handing it
 // the selection as a file and an events pipe as fd 3. The script builds and
 // runs the worktree's own runner (testrun), at background priority and inside
@@ -69,29 +69,29 @@ type TestRunner interface {
 // the run reports, once or as many times as the request repeats it.
 func (s *server) RunTests(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RunTestsRequest],
-	stream *connect.ServerStream[agentreplv1.RunTestsResponse],
+	req *connect.Request[zettelv1.RunTestsRequest],
+	stream *connect.ServerStream[zettelv1.RunTestsResponse],
 ) (err error) {
 	const rpc = "RunTests"
 	msg := req.Msg
 	if msg.GetRerun() != nil && len(msg.GetRun().GetSelections()) > 0 {
 		s.log.Info(opRunTests, "refused a rerun that names its own selections", dlog.Context{"workspace_id": msg.GetWorkspace().GetId()})
-		return sendRunTestsError(stream, 1, &agentreplv1.RunTestsError{Cause: &agentreplv1.RunTestsError_Invalid{Invalid: &agentreplv1.RunTestsInvalid{
+		return sendRunTestsError(stream, 1, &zettelv1.RunTestsError{Cause: &zettelv1.RunTestsError_Invalid{Invalid: &zettelv1.RunTestsInvalid{
 			Detail: "a rerun runs the workspace's recorded cases, so it names no selection of its own"}}})
 	}
 	if msg.GetRerun() == nil && len(msg.GetRun().GetSelections()) == 0 {
 		s.log.Info(opRunTests, "refused a test run that names no test", nil)
-		return sendRunTestsError(stream, 1, &agentreplv1.RunTestsError{Cause: &agentreplv1.RunTestsError_NoSelection{NoSelection: &agentreplv1.RunTestsNoSelection{}}})
+		return sendRunTestsError(stream, 1, &zettelv1.RunTestsError{Cause: &zettelv1.RunTestsError_NoSelection{NoSelection: &zettelv1.RunTestsNoSelection{}}})
 	}
 	if detail := invalidRunTests(msg); detail != "" {
 		s.log.Info(opRunTests, "refused a test run whose options contradict each other", dlog.Context{"workspace_id": msg.GetWorkspace().GetId(), "detail": detail})
-		return sendRunTestsError(stream, 1, &agentreplv1.RunTestsError{Cause: &agentreplv1.RunTestsError_Invalid{Invalid: &agentreplv1.RunTestsInvalid{Detail: detail}}})
+		return sendRunTestsError(stream, 1, &zettelv1.RunTestsError{Cause: &zettelv1.RunTestsError_Invalid{Invalid: &zettelv1.RunTestsInvalid{Detail: detail}}})
 	}
 	if msg.GetCpuLoad() != nil && msg.GetRequester().GetUser() == nil {
 		// LOAD IS THE USER'S ALONE (owner ruling, 2026-10-06).
 		s.log.Info(opRunTests, "refused CPU load a workspace asked for", dlog.Context{"workspace_id": msg.GetWorkspace().GetId(),
 			"requester": msg.GetRequester().GetWorkspace().GetWorkspace().GetId(), "loops": msg.GetCpuLoad().GetLoops()})
-		return sendRunTestsError(stream, 1, &agentreplv1.RunTestsError{Cause: &agentreplv1.RunTestsError_CpuLoadRefused{CpuLoadRefused: &agentreplv1.RunTestsCpuLoadRefused{}}})
+		return sendRunTestsError(stream, 1, &zettelv1.RunTestsError{Cause: &zettelv1.RunTestsError_CpuLoadRefused{CpuLoadRefused: &zettelv1.RunTestsCpuLoadRefused{}}})
 	}
 	if refused := userOnlyOptions(msg); len(refused) > 0 && msg.GetRequester().GetUser() == nil {
 		// MEASURING THE TESTS IS THE USER'S ALONE (owner ruling, 2026-11-13):
@@ -99,16 +99,16 @@ func (s *server) RunTests(
 		// an agent's ordinary run.
 		s.log.Info(opRunTests, "refused an option only the user may ask for", dlog.Context{"workspace_id": msg.GetWorkspace().GetId(),
 			"requester": msg.GetRequester().GetWorkspace().GetWorkspace().GetId(), "options": refused})
-		return sendRunTestsError(stream, 1, &agentreplv1.RunTestsError{Cause: &agentreplv1.RunTestsError_UserOnlyRefused{UserOnlyRefused: &agentreplv1.RunTestsUserOnlyRefused{Options: refused}}})
+		return sendRunTestsError(stream, 1, &zettelv1.RunTestsError{Cause: &zettelv1.RunTestsError_UserOnlyRefused{UserOnlyRefused: &zettelv1.RunTestsUserOnlyRefused{Options: refused}}})
 	}
 	w, err := s.testWorktreeOf(ctx, rpc, opRunTests, msg.GetWorkspace())
 	var noScript *noTestScriptError
 	var transferred *transferredTestWorkspace
 	switch {
 	case errors.As(err, &transferred):
-		return sendRunTestsError(stream, 1, &agentreplv1.RunTestsError{Cause: &agentreplv1.RunTestsError_TransferringAway{TransferringAway: &agentreplv1.RunTestsTransferringAway{Address: transferred.address}}})
+		return sendRunTestsError(stream, 1, &zettelv1.RunTestsError{Cause: &zettelv1.RunTestsError_TransferringAway{TransferringAway: &zettelv1.RunTestsTransferringAway{Address: transferred.address}}})
 	case errors.Is(err, errUnknownTestWorkspace):
-		return sendRunTestsError(stream, 1, &agentreplv1.RunTestsError{Cause: &agentreplv1.RunTestsError_UnknownWorkspace{UnknownWorkspace: &agentreplv1.RunTestsUnknownWorkspace{}}})
+		return sendRunTestsError(stream, 1, &zettelv1.RunTestsError{Cause: &zettelv1.RunTestsError_UnknownWorkspace{UnknownWorkspace: &zettelv1.RunTestsUnknownWorkspace{}}})
 	case errors.As(err, &noScript):
 		return sendRunnerFailed(stream, 1, -1, noScript.Error())
 	case err != nil:
@@ -122,7 +122,7 @@ func (s *server) RunTests(
 		}
 		if detail != "" {
 			w.log.Info(opRunTests, "refused a test run in a worktree its workspace may not run tests in", dlog.Context{"dir": w.dir, "worktree": named.GetDir(), "detail": detail})
-			return sendRunTestsError(stream, 1, &agentreplv1.RunTestsError{Cause: &agentreplv1.RunTestsError_WorktreeRefused{WorktreeRefused: &agentreplv1.RunTestsWorktreeRefused{Detail: detail}}})
+			return sendRunTestsError(stream, 1, &zettelv1.RunTestsError{Cause: &zettelv1.RunTestsError_WorktreeRefused{WorktreeRefused: &zettelv1.RunTestsWorktreeRefused{Detail: detail}}})
 		}
 		if errors.As(cut.err, &noScript) {
 			return sendRunnerFailed(stream, 1, -1, noScript.Error())
@@ -137,7 +137,7 @@ func (s *server) RunTests(
 			return err
 		}
 		if rerun == nil {
-			return sendRunTestsError(stream, 1, &agentreplv1.RunTestsError{Cause: &agentreplv1.RunTestsError_NothingToRerun{NothingToRerun: &agentreplv1.RunTestsNothingToRerun{}}})
+			return sendRunTestsError(stream, 1, &zettelv1.RunTestsError{Cause: &zettelv1.RunTestsError_NothingToRerun{NothingToRerun: &zettelv1.RunTestsNothingToRerun{}}})
 		}
 		request = rerun
 	} else if err := s.recordTestCases(ctx, w, request); err != nil {
@@ -151,7 +151,7 @@ func (s *server) RunTests(
 			err = forgetErr
 		}
 	}()
-	selection, err := writeRequest(request, "agent-repl-run-tests-*.pb")
+	selection, err := writeRequest(request, "zettel-run-tests-*.pb")
 	if err != nil {
 		log.Error(opRunTests, "a test run's selection could not be handed to its runner", dlog.Context{"dir": dir, "cause": err.Error()})
 		return sendRunnerFailed(stream, 1, -1, err.Error())
@@ -215,7 +215,7 @@ func (s *server) RunTests(
 
 // invalidRunTests answers why a request's options contradict each other, or
 // "" when they do not.
-func invalidRunTests(msg *agentreplv1.RunTestsRequest) string {
+func invalidRunTests(msg *zettelv1.RunTestsRequest) string {
 	switch {
 	case msg.GetRequester().GetAsker() == nil:
 		return "the request names no requester"
@@ -265,10 +265,10 @@ func (o runOutcome) String() string {
 // answerRunCutByExit ends the stream of run RUN, which this daemon's exit
 // stopped: transferring_away naming the successor the caller sends the run
 // to, or runner_failed when no successor serves (a plain stop).
-func (s *server) answerRunCutByExit(log dlog.Logger, stream *connect.ServerStream[agentreplv1.RunTestsResponse], dir string, run uint32) error {
+func (s *server) answerRunCutByExit(log dlog.Logger, stream *connect.ServerStream[zettelv1.RunTestsResponse], dir string, run uint32) error {
 	if successor := s.deps.SuccessorAddress(); successor != "" {
 		log.Info(opRunTests, "this daemon is exiting for a handover; it stopped a test run and hands it to its successor", dlog.Context{"dir": dir, "run": run, "successor": successor})
-		return sendRunTestsError(stream, run, &agentreplv1.RunTestsError{Cause: &agentreplv1.RunTestsError_TransferringAway{TransferringAway: &agentreplv1.RunTestsTransferringAway{Address: daemonaddr.ClientAddress(s.deps.SharedAddress(), successor)}}})
+		return sendRunTestsError(stream, run, &zettelv1.RunTestsError{Cause: &zettelv1.RunTestsError_TransferringAway{TransferringAway: &zettelv1.RunTestsTransferringAway{Address: daemonaddr.ClientAddress(s.deps.SharedAddress(), successor)}}})
 	}
 	log.Info(opRunTests, "this daemon is stopping; it stopped a test run before its end", dlog.Context{"dir": dir, "run": run})
 	return sendRunnerFailed(stream, run, -1, "the daemon stopped before the run ended, and no successor serves; run it again once the daemon is back")
@@ -277,7 +277,7 @@ func (s *server) answerRunCutByExit(log dlog.Logger, stream *connect.ServerStrea
 // relayTestRun runs argv in dir with an events pipe as its fd 3, sending every
 // event on as it arrives, each framed as run RUN, and answers runner_failed
 // when the run ends without saying how.
-func (s *server) relayTestRun(ctx context.Context, log dlog.Logger, stream *connect.ServerStream[agentreplv1.RunTestsResponse], dir string, argv []string, run uint32, seen func(*testrunv1.TestRunEvent)) (runOutcome, error) {
+func (s *server) relayTestRun(ctx context.Context, log dlog.Logger, stream *connect.ServerStream[zettelv1.RunTestsResponse], dir string, argv []string, run uint32, seen func(*testrunv1.TestRunEvent)) (runOutcome, error) {
 	events, pipe, err := os.Pipe()
 	if err != nil {
 		log.Error(opRunTests, "a test run's events pipe could not be made", dlog.Context{"dir": dir, "run": run, "cause": err.Error()})
@@ -354,7 +354,7 @@ relay:
 			continue
 		}
 		if sendErr == nil {
-			sendErr = stream.Send(&agentreplv1.RunTestsResponse{Frame: &agentreplv1.RunTestsResponse_Event{Event: ev}, Run: run})
+			sendErr = stream.Send(&zettelv1.RunTestsResponse{Frame: &zettelv1.RunTestsResponse_Event{Event: ev}, Run: run})
 			if sendErr != nil {
 				// The caller is gone: the run is stopped, and what it still
 				// writes is drained so it is never held on a full pipe.
@@ -387,7 +387,7 @@ relay:
 			outcome = runFailed
 		}
 		if sendErr == nil {
-			sendErr = stream.Send(&agentreplv1.RunTestsResponse{Frame: &agentreplv1.RunTestsResponse_Event{Event: ended}, Run: run})
+			sendErr = stream.Send(&zettelv1.RunTestsResponse{Frame: &zettelv1.RunTestsResponse_Event{Event: ended}, Run: run})
 			if sendErr != nil {
 				log.Info(opRunTests, "a test run's caller went away before its end was relayed", dlog.Context{"dir": dir, "run": run, "cause": sendErr.Error()})
 			}
@@ -584,7 +584,7 @@ func (s *server) testScriptOf(dir string) (string, error) {
 	}
 	script := lifecycleconfig.TestScript(cfg)
 	if script == "" {
-		return "", fmt.Errorf("the worktree's deploy config %s names no agent_repl_suites test script, so this repository's tests are not the daemon's to run", lifecycleconfig.Path(dir))
+		return "", fmt.Errorf("the worktree's deploy config %s names no zettel_suites test script, so this repository's tests are not the daemon's to run", lifecycleconfig.Path(dir))
 	}
 	return script, nil
 }
@@ -609,13 +609,13 @@ func writeRequest(m proto.Message, pattern string) (string, error) {
 	return f.Name(), nil
 }
 
-func sendRunTestsError(stream *connect.ServerStream[agentreplv1.RunTestsResponse], run uint32, e *agentreplv1.RunTestsError) error {
-	return stream.Send(&agentreplv1.RunTestsResponse{Frame: &agentreplv1.RunTestsResponse_Error{Error: e}, Run: run})
+func sendRunTestsError(stream *connect.ServerStream[zettelv1.RunTestsResponse], run uint32, e *zettelv1.RunTestsError) error {
+	return stream.Send(&zettelv1.RunTestsResponse{Frame: &zettelv1.RunTestsResponse_Error{Error: e}, Run: run})
 }
 
-func sendRunnerFailed(stream *connect.ServerStream[agentreplv1.RunTestsResponse], run uint32, exit int32, detail string) error {
-	return sendRunTestsError(stream, run, &agentreplv1.RunTestsError{Cause: &agentreplv1.RunTestsError_RunnerFailed{
-		RunnerFailed: &agentreplv1.RunTestsRunnerFailed{ExitCode: exit, Detail: detail}}})
+func sendRunnerFailed(stream *connect.ServerStream[zettelv1.RunTestsResponse], run uint32, exit int32, detail string) error {
+	return sendRunTestsError(stream, run, &zettelv1.RunTestsError{Cause: &zettelv1.RunTestsError_RunnerFailed{
+		RunnerFailed: &zettelv1.RunTestsRunnerFailed{ExitCode: exit, Detail: detail}}})
 }
 
 // lineTail keeps the last lines of a script's output.
@@ -642,7 +642,7 @@ func (t *lineTail) String() string {
 
 // userOnlyOptions names the options of a run that only the user may ask for,
 // as the command line spells them: a fresh run and an ungoverned run.
-func userOnlyOptions(msg *agentreplv1.RunTestsRequest) []string {
+func userOnlyOptions(msg *zettelv1.RunTestsRequest) []string {
 	var out []string
 	if msg.GetRun().GetNoReuse() {
 		out = append(out, "-no-reuse")

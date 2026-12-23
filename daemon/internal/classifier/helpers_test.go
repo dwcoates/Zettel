@@ -1,14 +1,14 @@
 package classifier
 
 import (
-	"agent-repld/internal/vendorcall"
 	"context"
 	"errors"
 	"testing"
+	"zettel/daemon/internal/vendorcall"
 
-	"agent-repld/internal/envc"
-	"agent-repld/internal/headless"
-	"agent-repld/internal/prompts"
+	"zettel/daemon/internal/envc"
+	"zettel/daemon/internal/headless"
+	"zettel/daemon/internal/prompts"
 )
 
 // routingBrief is the loaded brief every vendor-judge subject is served, so no

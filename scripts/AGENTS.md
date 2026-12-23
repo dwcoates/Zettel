@@ -1,6 +1,6 @@
 # scripts/
 
-Operational/diagnostic scripts for the agent-repl system. Notably
+Operational/diagnostic scripts for the Zettel system. Notably
 `agent-shim-doctor.sh`: a connectivity and liveness check across every UDS
 socket (store, sidecar-facing, per-session shims, daemon frontend) plus log
 pointers — the first stop when diagnosing a degraded state. It is strictly
@@ -14,7 +14,7 @@ therefore probes the store's real endpoints directly with `curl
 --unix-socket`, POSTing the empty request message to
 `store.v1.ShimStore/GetLiveWork` and `store.v1.ShimStore/GetSidecarCursors`.
 Both are pure reads, which is what keeps the probe read-only. The store serves
-on `~/.cache/agent-repl/sock/store.sock`; `AGENT_REPL_STORE_SOCKET` is the
+on `~/.cache/zettel/sock/store.sock`; `ZETTEL_STORE_SOCKET` is the
 test-only override of that default and an explicit `--socket` beats it, so the
 doctor resolves the path from its state root rather than from the environment.
 
@@ -27,8 +27,8 @@ separate failure class with its own hint, never collapsed into one "unhealthy":
 `detail` is retained), and `unexpected_body`. When `curl` or `python3` is
 absent the probe SKIPs — an honest environment report, never a pass and never a
 silently different classification. Each probe sends an
-`X-Agent-Repl-Request-Id` header and reports that id and its latency in the
-result metadata. `AGENT_REPL_DOCTOR_STORE_PROBE_TIMEOUT` (whole seconds) sets
+`X-Zettel-Request-Id` header and reports that id and its latency in the
+result metadata. `ZETTEL_DOCTOR_STORE_PROBE_TIMEOUT` (whole seconds) sets
 the per-probe deadline.
 
 The sidecar has no socket of its own; its health is read from launchd state and
@@ -40,21 +40,21 @@ It builds and runs no Go binary, so it stays deterministic and independent of
 the store's own build. The fixture's readiness latch is a FIFO it opens only
 after bind+listen, so the harness never sleep-polls for startup.
 
-`agent-repl-log-discovery.sh` is the read-only resolver for structured logs.
+`zettel-log-discovery.sh` is the read-only resolver for structured logs.
 It lists canonical workspace links at `<workspace>/.claude/emacs/*.log`, the
-small set of genuine global logs, and can filter JSONL by a Claude/agent-repl
+small set of genuine global logs, and can filter JSONL by a Claude/zettel
 session identifier or process id. It also extracts latency evidence from those
 records with `--spans`, `--latency-by` and `--gaps`, which compose with every
 selector and emit headerless TSV; `--help` documents the exact columns.
 Keep its focused test beside it in
-`test-agent-repl-log-discovery.sh`; the test must create all state under a
+`test-zettel-log-discovery.sh`; the test must create all state under a
 temporary directory.
 
-`test-agent-repl-log-discovery.sh` exercises the resolver, and
-`modules/app/agent-repl/bin/test-all.sh` runs every tracked suite across the
+`test-zettel-log-discovery.sh` exercises the resolver, and
+`modules/app/zettel/bin/test-all.sh` runs every tracked suite across the
 module. Dependencies include
-the running services' sockets under `~/.cache/agent-repl/sock/`, global logs
-under `~/.cache/agent-repl/log/`, `~/.claude-emacs/`, and Emacs's
+the running services' sockets under `~/.cache/zettel/sock/`, global logs
+under `~/.cache/zettel/log/`, `~/.claude-emacs/`, and Emacs's
 UID-qualified OS-temporary log directory, plus workspace symlinks under
 `<workspace>/.claude/emacs/`.
 
@@ -65,12 +65,12 @@ remains the focused session/PID/span/gap diagnostic.
 
 ## Bouncing every backend by force
 
-`bounce-agent-repl-forcefully.sh` rebuilds every component in place in this
+`bounce-zettel-forcefully.sh` rebuilds every component in place in this
 checkout (protobufs, shim, webapp, daemon, store, sidecar, lock; the service
-binaries are installed into `~/.cache/agent-repl/bin`), then stands the daemon
+binaries are installed into `~/.cache/zettel/bin`), then stands the daemon
 and its shims down so every one of them comes back on the fresh build:
 
-1. the daemon is asked to stand down now (`agent-repld call
+1. the daemon is asked to stand down now (`zettel call
    UpdateShutdownSchedule {"now":...}`), which announces its ending to every
    client and stands each of its shims down itself before it exits -- so the
    daemon reads every shim exit as one it ordered, and every shim concludes
@@ -95,7 +95,7 @@ a deploy-started daemon and its shims run from the checkout the daemon was
 deployed from (2026-10-03: an old-build shim survived a bounce and was
 adopted). A daemon or shim of another checkout serving another state root is
 left alone.
-`test-bounce-agent-repl-forcefully.sh` covers
+`test-bounce-zettel-forcefully.sh` covers
 it hermetically: a temporary checkout, stand-in processes, and a `launchctl` on PATH that
 only records it was called (any call fails the run).
 
@@ -105,8 +105,8 @@ THIS SECTION IS A LIVING DOCUMENT. Whenever an important performance lesson
 about the scripts is found -- at runtime or in its tests -- add or update an entry
 here: what was slow or heavy, the evidence with numbers and the date, the fix
 and its commit (or the open item). Test-performance lessons also go into the
-`/agent-repl-tests` skill; runtime profiling and the perf-sensitive list live in
-`/agent-repl-profile`.
+`/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
+`/zettel-profile`.
 
 - Every hdiutil, diskutil and lsof call testrun makes is bounded at 60s (7c18e136e): a wedged diskarbitrationd once hung a full run 36 minutes in `diskutil unmount` with nothing printed. A wedged disk manager also leaves dead mounts under /tmp that hang anything that stats them.
 - Units run at `taskpolicy -d default` on the run's RAM disk (2026-10-14): the throttled tiers made SSD reads of build caches and binaries 2.5-5x slower and starved units past their bounds (docs/investigations/2026-10-14-test-suite-runtime-remediation.md).

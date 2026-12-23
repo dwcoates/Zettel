@@ -6,11 +6,11 @@ import (
 	"regexp"
 	"strings"
 
-	"agent-repld/internal/watcherstore"
+	"zettel/daemon/internal/watcherstore"
 )
 
 // DefaultPostLimit is how many posts a subscription makes before it pauses
-// for the user's approval (agentrepl.v1.SlackThreadPosts), the gns-sockets
+// for the user's approval (zettel.v1.SlackThreadPosts), the gns-sockets
 // plugin's default.
 const DefaultPostLimit = 20
 
@@ -38,10 +38,10 @@ func emojiRefusal(text string) string {
 }
 
 // bannerText is the small context line above every post the daemon makes,
-// naming agent-repl and the workspace, so a reader of the thread tells a
+// naming Zettel and the workspace, so a reader of the thread tells a
 // workspace's post from a person's.
 func bannerText(workspace string) string {
-	return fmt.Sprintf(":satellite_antenna: *agent-repl*  ·  `%s`", workspace)
+	return fmt.Sprintf(":satellite_antenna: *zettel*  ·  `%s`", workspace)
 }
 
 // postBlocks is the Block Kit body of one post: the banner, then TEXT with

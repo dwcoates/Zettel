@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"slices"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // THE OPEN SECTION IS THE TAB BAR. One tree, built here (openTree), is drawn

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"agentrepl/logging/procstat"
+	"zettel/logging/procstat"
 )
 
 // linuxPFExiting is PF_EXITING (include/linux/sched.h), set as do_exit

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
 // internalDlogDir is the package these rules hold, under the daemon module's root.

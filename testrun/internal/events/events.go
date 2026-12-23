@@ -15,11 +15,11 @@ import (
 
 	"google.golang.org/protobuf/encoding/protodelim"
 
-	testrunv1 "agentrepl/proto/testrun/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
-	"agentrepl/testrun/internal/outtail"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/testtimes"
+	"zettel/testrun/internal/outtail"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/testtimes"
 )
 
 // TailBytes bounds how much of a failed unit's output its event carries; the

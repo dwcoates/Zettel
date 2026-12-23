@@ -5,13 +5,13 @@ import (
 	"errors"
 	"fmt"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // opOwedStartWork is the operation every owed-start-work record is filed
@@ -99,9 +99,9 @@ func defaultSummarizer() *conversationv1.SessionColdCompact {
 // defaultSummarizerAnswer is a gate answer's compact payload for the default
 // summarizer (defaultSummarizer): the one compaction the daemon chooses on a
 // gate's behalf, whoever it answers for.
-func defaultSummarizerAnswer() *agentreplv1.AnswerColdGateCompact {
+func defaultSummarizerAnswer() *zettelv1.AnswerColdGateCompact {
 	summarizer := defaultSummarizer()
-	return &agentreplv1.AnswerColdGateCompact{Model: summarizer.GetModel(), Scope: summarizer.GetScope()}
+	return &zettelv1.AnswerColdGateCompact{Model: summarizer.GetModel(), Scope: summarizer.GetScope()}
 }
 
 // compactionFailure answers the shim's account when ERR is a start that

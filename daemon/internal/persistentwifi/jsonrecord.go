@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"agent-repld/internal/atomicfile"
+	"zettel/daemon/internal/atomicfile"
 )
 
 // jsonRecord is THE ONE SHAPE of every record the service keeps as a file

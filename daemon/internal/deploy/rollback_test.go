@@ -9,9 +9,9 @@ import (
 	"reflect"
 	"testing"
 
-	"agentrepl/logging/buildreport"
+	"zettel/logging/buildreport"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // liveTree answers every file under the harness's live locations — the

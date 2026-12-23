@@ -6,7 +6,7 @@
 // (RenderState, coarsened onto the dot vocabulary below), merge state and git
 // facts, and the two things only Emacs can tell it — that a workspace exists
 // (RegisterWorkspace) and which one is selected (SelectWorkspace), both
-// agentrepl.v1 verbs. Emacs never builds, sends, or reads this message.
+// zettel.v1 verbs. Emacs never builds, sends, or reads this message.
 //
 // GLOBAL, NOT PER-WORKSPACE. This is the one component whose stream carries
 // no workspace: every webview (one per workspace) watches the same roster,
@@ -15,8 +15,8 @@
 // epoch to reconcile, because there is no outside publisher.
 //
 // VIEW ONLY. The sidebar's clicks (open, finish, create, merge,
-// navigate) are agentrepl.v1 requests with plain fields — a request type is
-// agentrepl, never frontend (the drawn/called test, which stands).
+// navigate) are zettel.v1 requests with plain fields — a request type is
+// zettel, never frontend (the drawn/called test, which stands).
 //
 // THE MESSAGE TREE IS THE UI TREE. Every drawn box is one message and every
 // message is one drawn box, nesting equal, and no value rides bare:
@@ -38,7 +38,7 @@
 //   │ ▾ Recently Merged                     │  RosterMergedSection (its stream)
 //   │     repo-name (3 today, last 4m ago)  │    RosterMergedRepoGroup → header + summary
 //   │       merged-row                4m    │      a page of RosterMergedRows, fetched
-//   └───────────────────────────────────────┘        (agentrepl.v1.ListMergedWorkspaces)
+//   └───────────────────────────────────────┘        (zettel.v1.ListMergedWorkspaces)
 //
 // The Backlog, Merge Queue and Recently Merged sections share one header shape
 // (label + fold); a space's header is its lead's row (RosterOpenRowSpace).
@@ -52,14 +52,14 @@
 package frontendv1
 
 import (
-	v11 "agentrepl/proto/learn/v1"
-	v1 "agentrepl/proto/workspace/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v11 "zettel/proto/learn/v1"
+	v1 "zettel/proto/workspace/v1"
 )
 
 const (
@@ -378,7 +378,7 @@ type WorkspaceRoster struct {
 	// row states its own tab (RosterOpenRow.tab), so tab N is always the row
 	// drawn immediately before tab N+1.
 	Repository *RosterRepositoryView `protobuf:"bytes,1,opt,name=repository,proto3" json:"repository,omitempty"`
-	// Workspaces the user has backlogged (agentrepl.v1.SetWorkspaceBacklogged). A
+	// Workspaces the user has backlogged (zettel.v1.SetWorkspaceBacklogged). A
 	// backlogged workspace may keep its session until it is gated, but it has NO
 	// TAB: the Emacs tab bar never draws, numbers or steps to it. Always set.
 	Backlog *RosterBacklogSection `protobuf:"bytes,9,opt,name=backlog,proto3" json:"backlog,omitempty"`
@@ -389,7 +389,7 @@ type WorkspaceRoster struct {
 	// The selected workspace — the last SelectWorkspace the daemon received.
 	// UNSET when there is none.
 	Current *RosterCurrentWorkspace `protobuf:"bytes,4,opt,name=current,proto3,oneof" json:"current,omitempty"`
-	// THE AGENT-REPL VERSION the daemon deploys from, drawn small and receded
+	// THE ZETTEL VERSION the daemon deploys from, drawn small and receded
 	// at the right of the rail's header. UNSET until the daemon has resolved
 	// it, and while it cannot (the failure is the daemon's to log).
 	Version *RosterVersion `protobuf:"bytes,15,opt,name=version,proto3,oneof" json:"version,omitempty"`
@@ -512,7 +512,7 @@ func (x *WorkspaceRoster) GetColdGates() []*RosterColdGate {
 }
 
 // The apps the sidebar can show. Used as an echo token: the switcher serves
-// one per option, and agentrepl.v1.ShowSidebarApp hands it back.
+// one per option, and zettel.v1.ShowSidebarApp hands it back.
 type SidebarApp struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Which app. The set arm IS the app.
@@ -597,7 +597,7 @@ func (*SidebarApp_Workspaces) isSidebarApp_App() {}
 
 func (*SidebarApp_Chat) isSidebarApp_App() {}
 
-// agent-repl's workspaces: the repository sections and their bands.
+// Zettel's workspaces: the repository sections and their bands.
 type SidebarAppWorkspaces struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -790,7 +790,7 @@ type RosterAppSwitcherOption struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The app's name, drawn as the option.
 	Label *RosterAppSwitcherOptionLabel `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
-	// The app, handed back by agentrepl.v1.ShowSidebarApp when picked.
+	// The app, handed back by zettel.v1.ShowSidebarApp when picked.
 	App *SidebarApp `protobuf:"bytes,3,opt,name=app,proto3" json:"app,omitempty"`
 	// Drawn with a check mark: this is the app shown.
 	Shown         *RosterAppSwitcherOptionShown `protobuf:"bytes,4,opt,name=shown,proto3,oneof" json:"shown,omitempty"`
@@ -935,11 +935,11 @@ func (*RosterAppSwitcherOptionShown) Descriptor() ([]byte, []int) {
 // THE SIDEBAR TEXT SCALE (zoom). A SINGLE daemon-global multiplier applied to
 // the sidebar's text and nothing else, apart from the feed's own
 // (frontend.v1.FeedTextScale). A trackpad pinch over the sidebar sets it
-// (agentrepl.v1.SetSidebarTextScale) once the fingers lift; while they move,
+// (zettel.v1.SetSidebarTextScale) once the fingers lift; while they move,
 // the webapp draws the pinch on its own page, clamped to `min_scale` and
 // `max_scale`, the very range the daemon clamps to. The daemon persists it
 // across restarts and pushes it on every sidebar's `sidebar_text_scale` page
-// subscription (agentrepl.v1.WatchSidebarTextScaleResponse). The webapp maps
+// subscription (zettel.v1.WatchSidebarTextScaleResponse). The webapp maps
 // `scale` onto the `--sidebar-text-scale` CSS custom property, which every
 // sidebar font size multiplies into.
 type SidebarTextScale struct {
@@ -1013,7 +1013,7 @@ func (x *SidebarTextScale) GetMaxScale() float64 {
 // shown. The heading's own text is the shown section's header as it draws
 // today ("Open (14/20)", "Recently Merged (2 today, last 2h ago)", "Backlog
 // (3)"), so the menu carries no title. The heading never folds. DAEMON-HELD
-// (agentrepl.v1.UpdateSidebarView's show_section), so every page draws the
+// (zettel.v1.UpdateSidebarView's show_section), so every page draws the
 // same section and Emacs's number keys select its rows; nothing returns the
 // rail to Open on its own (A14).
 type RosterSectionMenu struct {
@@ -1071,7 +1071,7 @@ func (x *RosterSectionMenu) GetOptions() []*RosterSectionMenuOption {
 }
 
 // Which of the three sections is shown, and the token a pick hands back
-// (agentrepl.v1.SidebarViewShowSection.section). THE ARM IS THE SECTION;
+// (zettel.v1.SidebarViewShowSection.section). THE ARM IS THE SECTION;
 // unset is malformed.
 type RosterShownSection struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1291,7 +1291,7 @@ type RosterSectionMenuOption struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The section's name, drawn as the option.
 	Label *RosterSectionMenuOptionLabel `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
-	// The section, handed back by agentrepl.v1.UpdateSidebarView's
+	// The section, handed back by zettel.v1.UpdateSidebarView's
 	// show_section when picked.
 	Section *RosterShownSection `protobuf:"bytes,2,opt,name=section,proto3" json:"section,omitempty"`
 	// Drawn with a check mark: this is the section shown. UNSET for the other
@@ -1491,7 +1491,7 @@ func (x *RosterThreadSection) GetRows() []*RosterThreadRow {
 	return nil
 }
 
-// The new-thread button. A click is agentrepl.v1.RequestNewThread.
+// The new-thread button. A click is zettel.v1.RequestNewThread.
 type RosterThreadNewButton struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The button's label, verbatim.
@@ -1537,7 +1537,7 @@ func (x *RosterThreadNewButton) GetLabel() string {
 	return ""
 }
 
-// One thread in the list. A click is agentrepl.v1.SelectWorkspace with the
+// One thread in the list. A click is zettel.v1.SelectWorkspace with the
 // row's thread.
 type RosterThreadRow struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1963,7 +1963,7 @@ func (x *RosterThreadOutlineBreadcrumbElided) GetLast() *RosterThreadOutlineCrum
 // One folded level: a run above the rows. A click shows its first question.
 type RosterThreadOutlineCrumb struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The run's first question, handed back to agentrepl.v1.ShowChatNode.
+	// The run's first question, handed back to zettel.v1.ShowChatNode.
 	Node *v11.NodeId `protobuf:"bytes,1,opt,name=node,proto3" json:"node,omitempty"`
 	// The run's first question's text.
 	Label         *RosterThreadOutlineLabel `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
@@ -2075,7 +2075,7 @@ func (x *RosterThreadOutlineLabel) GetQuestion() string {
 // One run of the outline. A click shows its first question.
 type RosterThreadOutlineRow struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The run's first question, handed back to agentrepl.v1.ShowChatNode.
+	// The run's first question, handed back to zettel.v1.ShowChatNode.
 	Node *v11.NodeId `protobuf:"bytes,1,opt,name=node,proto3" json:"node,omitempty"`
 	// The run's first question's text.
 	Label *RosterThreadOutlineLabel `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
@@ -2780,7 +2780,7 @@ func (x *RosterColdGate) GetGate() *FeedColdGate {
 	return nil
 }
 
-// The agent-repl release the daemon's checkout is at: the highest version tag
+// The Zettel release the daemon's checkout is at: the highest version tag
 // reachable from its HEAD, so a commit between landings states the last
 // landing's version. A bare semver (`0.129.0`), never carrying build metadata.
 type RosterVersion struct {
@@ -2849,7 +2849,7 @@ func (x *RosterVersion) GetReleasedAt() *timestamppb.Timestamp {
 //
 // A SPACE'S MEMBERS ARE ORDERED BY THE DAEMON: the workspaces the lead
 // created (its followed children) first, then the others, each run in the
-// arrangement's order (agentrepl.v1.ArrangeSidebar). Clients do not re-sort.
+// arrangement's order (zettel.v1.ArrangeSidebar). Clients do not re-sort.
 //
 // Its children are open rows too, so a family is one run of rows and tabs: a child sits right after
 // its parent, its siblings in their order, and no child can leave its
@@ -2885,7 +2885,7 @@ type RosterOpenRow struct {
 	ChildrenFold *RosterOpenRowChildrenFold `protobuf:"bytes,5,opt,name=children_fold,json=childrenFold,proto3,oneof" json:"children_fold,omitempty"`
 	// The workspace's open children of OTHER repositories, one block per
 	// repository, in the order the user arranged the blocks
-	// (agentrepl.v1.ArrangeMoveRepositoryBlock; a block never arranged comes
+	// (zettel.v1.ArrangeMoveRepositoryBlock; a block never arranged comes
 	// after the arranged ones, in the repositories' stored order). Every
 	// block holds at least one row. Their tabs follow `children`'s, block by
 	// block. Empty when every child is of the row's own repository.
@@ -2893,7 +2893,7 @@ type RosterOpenRow struct {
 	// The row's RECENCY GUTTER: the bar drawn left of its tab number when
 	// Emacs's recency walk reaches the tab in few presses. SET exactly when
 	// the connected Emacs reported a reach for the workspace
-	// (agentrepl.v1.ReportRecencyReach); UNSET otherwise. At most six rows
+	// (zettel.v1.ReportRecencyReach); UNSET otherwise. At most six rows
 	// carry each direction.
 	RecencyGutter *RosterOpenRowRecencyGutter `protobuf:"bytes,8,opt,name=recency_gutter,json=recencyGutter,proto3,oneof" json:"recency_gutter,omitempty"`
 	// THE ROW'S STANDING UNDER THE FOLDS. DAEMON-HELD, always set: the daemon
@@ -2918,7 +2918,7 @@ type RosterOpenRow struct {
 	// A header's gestures are a row's: a click on it while its lead is not the
 	// selection selects the lead (its feed is the space's view), and a click on
 	// it while its lead is the selection (RosterRow.current) folds or unfolds
-	// the space (`children_fold`) through agentrepl.v1.UpdateSidebarView's
+	// the space (`children_fold`) through zettel.v1.UpdateSidebarView's
 	// fold_section.space arm. A parent workspace's row folds the same way.
 	Space         *RosterOpenRowSpace `protobuf:"bytes,11,opt,name=space,proto3,oneof" json:"space,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -3270,8 +3270,8 @@ func (x *RosterOpenRowSpaceRepository) GetDivergence() *RosterRepoDivergence {
 // A subsection's space.
 type RosterOpenRowSpaceSubsection struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The subsection's stable identity, echoed back as agentrepl.v1.SubsectionRef
-	// by agentrepl.v1.ArrangeSidebar (a rename, a move, a delete, a drop into
+	// The subsection's stable identity, echoed back as zettel.v1.SubsectionRef
+	// by zettel.v1.ArrangeSidebar (a rename, a move, a delete, a drop into
 	// it). It is the lead workspace's id.
 	Key *RosterSubsectionKey `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
 	// THE SPACE'S COUNT, drawn as "(N)" after the header's name ("Release
@@ -3384,7 +3384,7 @@ func (x *RosterOpenRowSpaceSubsectionCount) GetHidden() uint32 {
 // The one-shots space.
 type RosterOpenRowSpaceOneShots struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The space's stable identity, echoed back as agentrepl.v1.SubsectionRef as a
+	// The space's stable identity, echoed back as zettel.v1.SubsectionRef as a
 	// subsection's is. It is the lead workspace's id.
 	Key *RosterSubsectionKey `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
 	// THE SPACE'S COUNT, drawn as "(N)" after the header's name ("One-shots
@@ -3505,7 +3505,7 @@ func (x *RosterOpenRowSpaceOneShotsCount) GetHidden() uint32 {
 type RosterOpenRowSpaceMergeQueue struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The queue's repository: what the header's pause glyph names in
-	// agentrepl.v1.UpdateMergeQueueRequest's pause and resume arms.
+	// zettel.v1.UpdateMergeQueueRequest's pause and resume arms.
 	Key *RosterRepoKey `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
 	// WHETHER THE QUEUE RUNS. The set arm chooses the ring's and the label's ink
 	// and what a click on the glyph asks. Exactly one arm is set; unset is
@@ -3758,7 +3758,7 @@ func (x *RosterOpenRowSpaceMergeQueueCount) GetHidden() uint32 {
 type RosterOpenRowSpaceMergeQueueEscalation struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The control that releases the escalation: a click sends
-	// agentrepl.v1.UpdateMergeQueueRequest's release_escalation arm naming the
+	// zettel.v1.UpdateMergeQueueRequest's release_escalation arm naming the
 	// queue's repository (`RosterOpenRowSpaceMergeQueue.key`).
 	Release       *RosterOpenRowSpaceMergeQueueRelease `protobuf:"bytes,1,opt,name=release,proto3" json:"release,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -3937,7 +3937,7 @@ type RosterMergeQueuePauser_User struct {
 }
 
 type RosterMergeQueuePauser_Workspace struct {
-	// A workspace's agent, from `agent-repld`'s command line.
+	// A workspace's agent, from `zettel`'s command line.
 	Workspace *RosterMergeQueuePauserWorkspace `protobuf:"bytes,2,opt,name=workspace,proto3,oneof"`
 }
 
@@ -4051,7 +4051,7 @@ func (x *RosterMergeQueuePauserHost) GetCause() string {
 // merge queue lead approves a deploy, the whole of a remediation's gate,
 // landing and deploy included, since a remediation never releases the queue;
 // its own deploy owes the next check, which only the lead's approval
-// releases. The lead's own status says why the queue is held. Agent-repl's
+// releases. The lead's own status says why the queue is held. Zettel's
 // own release of a check whose window holds no warning and no error, a
 // deploy that changed nothing, and the user's release of an escalation end it
 // too, unless a remediation finish stands. DELIBERATELY EMPTY: the arm is the
@@ -4491,7 +4491,7 @@ func (*RosterOpenRowFoldCoverSurfaced) Descriptor() ([]byte, []int) {
 
 // THE RECENCY GUTTER: which chord of the recency walk reaches the row's tab
 // in fewer presses, and how many. Emacs resolves it with the walk's own
-// stepping (agentrepl.v1.RecencyReach), so the bar always tells the truth
+// stepping (zettel.v1.RecencyReach), so the bar always tells the truth
 // about where the presses land. The webapp paints `older` the canonical
 // orange and `newer` the canonical purple, full at one press and more muted
 // with every press after it.
@@ -4845,11 +4845,11 @@ func (*RosterOpenRowChildrenCollapsed) Descriptor() ([]byte, []int) {
 // repository's name, a rule) drawn above the block's rows, the rows indented
 // as the parent's own-repository children are. The block is the unit a drag
 // of its divider moves among the parent's blocks
-// (agentrepl.v1.ArrangeMoveRepositoryBlock).
+// (zettel.v1.ArrangeMoveRepositoryBlock).
 type RosterOpenRowRepositoryBlock struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The block's repository: the key a block move names
-	// (agentrepl.v1.ArrangeMoveRepositoryBlock.repository) and the block's
+	// (zettel.v1.ArrangeMoveRepositoryBlock.repository) and the block's
 	// stable identity across pushes.
 	Repository *v1.RepositoryRef `protobuf:"bytes,1,opt,name=repository,proto3" json:"repository,omitempty"`
 	// The divider heading the block.
@@ -4983,7 +4983,7 @@ func (x *RosterOpenRowRepositoryDivider) GetMainWorkspace() *v1.WorkspaceRef {
 // every other drawn row is `unnumbered`: the tab bar still draws it (B24), and
 // no `M-<number>` reaches it. The keys are narrowed while the selection sits
 // in an unfolded space with members that the selection last entered, or that
-// a shift-click narrowed to (agentrepl.v1.NarrowKeysToSelection).
+// a shift-click narrowed to (zettel.v1.NarrowKeysToSelection).
 type RosterOpenRowTab struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Whether the tab is drawn now. Exactly one arm is set; unset is malformed.
@@ -5379,7 +5379,7 @@ func (x *RosterBacklogRow) GetKeyNumber() *RosterBacklogRowKeyNumber {
 	return nil
 }
 
-// ONE PAGE of merged rows, as agentrepl.v1.ListMergedWorkspaces answers it:
+// ONE PAGE of merged rows, as zettel.v1.ListMergedWorkspaces answers it:
 // at most ten, in the order the request asked for. It rides on no stream.
 type RosterMergedRows struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -5637,7 +5637,7 @@ func (*RosterRowAttention) Descriptor() ([]byte, []int) {
 // the muted colour while the marker stands. FULL draws the name in the status
 // colour.
 //
-// ONLY THE USER'S INTERACTION RAISES IT (agentrepl.v1.ReportUserInteraction):
+// ONLY THE USER'S INTERACTION RAISES IT (zettel.v1.ReportUserInteraction):
 // scrolling the workspace's feed, typing in its composer, moving through its
 // feed with the editor's keys, or following a link in its page. Selecting the
 // workspace, or looking at it for any length of time, raises nothing.
@@ -5709,7 +5709,7 @@ func (*RosterRowViewed) Descriptor() ([]byte, []int) {
 //     turn end's color.
 //
 // AN INTERACTION READS IT. The user's interaction with the `idle_async` row
-// (agentrepl.v1.ReportUserInteraction) draws the row PARTIAL, as
+// (zettel.v1.ReportUserInteraction) draws the row PARTIAL, as
 // RosterRowViewed states, and the next push omits this marker, so the whole
 // row draws the background's yellow. Like every viewed marker it is lowered
 // by the next turn's start, which resets the result and this marker with it. The daemon resolves the marker in the
@@ -6823,13 +6823,13 @@ type RosterRowClick_Select struct {
 
 type RosterRowClick_Show struct {
 	// The workspace is backlogged: the click shows it again
-	// (agentrepl.v1.SetWorkspaceBacklogged), then selects it.
+	// (zettel.v1.SetWorkspaceBacklogged), then selects it.
 	Show *RosterRowClickShow `protobuf:"bytes,2,opt,name=show,proto3,oneof"`
 }
 
 type RosterRowClick_Reopen struct {
 	// The workspace is closed: the click reopens it
-	// (agentrepl.v1.OpenWorkspace), then selects it.
+	// (zettel.v1.OpenWorkspace), then selects it.
 	Reopen *RosterRowClickReopen `protobuf:"bytes,3,opt,name=reopen,proto3,oneof"`
 }
 
@@ -6968,7 +6968,7 @@ func (x *RosterRowClickReopen) GetRevert() *RosterRowClickReopenRevert {
 }
 
 // A merged workspace may be reopened to REVERT ITS MERGE
-// (agentrepl.v1.OpenWorkspace with its revert): beside the plain reopening,
+// (zettel.v1.OpenWorkspace with its revert): beside the plain reopening,
 // the daemon queues the brief that has the workspace's agent revert the
 // merge, which the user then follows from the workspace. DELIBERATELY EMPTY:
 // presence is the fact.
@@ -7263,7 +7263,7 @@ type RosterCurrentWorkspace struct {
 	// display path (the row's own elements carry what is drawn).
 	Workspace *v1.WorkspaceRef `protobuf:"bytes,1,opt,name=workspace,proto3" json:"workspace,omitempty"`
 	// THE SELECT THAT MADE IT CURRENT, by an id the daemon mints per select
-	// (agentrepl.v1.SelectWorkspace), so a client keys what it does about a
+	// (zettel.v1.SelectWorkspace), so a client keys what it does about a
 	// selection to that select: the sidebar records the first frame it paints
 	// a selection in (`sidebar.selection-painted`) under it, beside the
 	// daemon's own `selected the workspace` record. EMPTY when no select of
@@ -7272,9 +7272,9 @@ type RosterCurrentWorkspace struct {
 	SelectionId string `protobuf:"bytes,2,opt,name=selection_id,json=selectionId,proto3" json:"selection_id,omitempty"`
 	// WHEN THE USER'S SWITCH BEGAN, in Unix milliseconds on the host's wall
 	// clock: the keystroke instant the select carried
-	// (agentrepl.v1.SelectWorkspaceRequest.switch_started_at_ms). The sidebar
+	// (zettel.v1.SelectWorkspaceRequest.switch_started_at_ms). The sidebar
 	// measures the switch to its paint of the selection from it
-	// (agentrepl.v1.ReportedLatencyKind.REPORTED_LATENCY_KIND_SWITCH_SIDEBAR).
+	// (zettel.v1.ReportedLatencyKind.REPORTED_LATENCY_KIND_SWITCH_SIDEBAR).
 	// Unset when the select carried none.
 	SwitchStartedAtMs *int64 `protobuf:"varint,3,opt,name=switch_started_at_ms,json=switchStartedAtMs,proto3,oneof" json:"switch_started_at_ms,omitempty"`
 	// WHERE THE USER LANDS WHEN THE SELECTED WORKSPACE LEAVES THE TAB BAR by a
@@ -7354,7 +7354,7 @@ type RosterRepositoryView struct {
 	// ONE ROW PER REPOSITORY: the repository's LEAD, the workspace on its main
 	// checkout, drawn as its repository's header (RosterOpenRow.space, the
 	// repository arm), its members its children. In the repositories' stored
-	// order (agentrepl.v1.ArrangeSidebar); clients do not re-sort. THE WHOLE
+	// order (zettel.v1.ArrangeSidebar); clients do not re-sort. THE WHOLE
 	// OPEN SECTION IS THIS ONE TREE: every subsection, the one-shots space and
 	// the merge queue's lead are rows beneath a repository's lead, and the Emacs
 	// tab bar is its depth-first walk.
@@ -7712,7 +7712,7 @@ func (x *RosterFoldHides) GetWorkspaces() uint32 {
 	return 0
 }
 
-// A subsection's stable identity, echoed back as agentrepl.v1.SubsectionRef.
+// A subsection's stable identity, echoed back as zettel.v1.SubsectionRef.
 type RosterSubsectionKey struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SubsectionId  string                 `protobuf:"bytes,1,opt,name=subsection_id,json=subsectionId,proto3" json:"subsection_id,omitempty"`
@@ -8157,7 +8157,7 @@ type RosterMergedSection struct {
 	// merge in progress, and its COUNT: every merged workspace of every group,
 	// drawn beside the label while the section is folded or holds a group
 	// whose merges are not all loaded, since its rows are paged on demand
-	// (agentrepl.v1.ListMergedWorkspaces) and the count is then the only
+	// (zettel.v1.ListMergedWorkspaces) and the count is then the only
 	// account of the merges not drawn. The section is drawn directly under the
 	// Open section, above the Backlog section.
 	Header *RosterSectionHeader `protobuf:"bytes,1,opt,name=header,proto3" json:"header,omitempty"`
@@ -8167,7 +8167,7 @@ type RosterMergedSection struct {
 	// section is folded. A group carries its SUMMARY, never its rows.
 	Groups []*RosterMergedRepoGroup `protobuf:"bytes,5,rep,name=groups,proto3" json:"groups,omitempty"`
 	// WHICH SET OF MERGED WORKSPACES this summary was resolved from. Every
-	// page of merged rows (agentrepl.v1.ListMergedWorkspacesSuccess.revision)
+	// page of merged rows (zettel.v1.ListMergedWorkspacesSuccess.revision)
 	// states the same token, and a client draws a loaded page beside this
 	// summary ONLY when the two are equal: a merge landing, or a merged
 	// workspace reopened, changes the set and this token in the same push that
@@ -8181,7 +8181,7 @@ type RosterMergedSection struct {
 	// nine, in the section's canonical order (newest merge first, every
 	// repository), the numbers each page's rows carry
 	// (RosterMergedRow.key_number). The rows themselves are paged
-	// (agentrepl.v1.ListMergedWorkspaces), so the editor, which pages none,
+	// (zettel.v1.ListMergedWorkspaces), so the editor, which pages none,
 	// reads its `M-<number>` targets here. Empty while another section is
 	// shown.
 	KeyTargets []*RosterMergedKeyTarget `protobuf:"bytes,13,rep,name=key_targets,json=keyTargets,proto3" json:"key_targets,omitempty"`
@@ -8198,7 +8198,7 @@ type RosterMergedSection struct {
 	//	*RosterMergedSection_Expanded
 	//	*RosterMergedSection_Collapsed
 	Fold isRosterMergedSection_Fold `protobuf_oneof:"fold"`
-	// THE SECTION'S HEIGHT. DAEMON-HELD (agentrepl.v1.UpdateSidebarView's
+	// THE SECTION'S HEIGHT. DAEMON-HELD (zettel.v1.UpdateSidebarView's
 	// size_sections), so every page draws the same sections, set by dragging
 	// the rule above or below the section. Never sized by anyone, it is
 	// FITTED. Never unset on the wire.
@@ -8944,7 +8944,7 @@ type RosterBacklogSection struct {
 	//	*RosterBacklogSection_Expanded
 	//	*RosterBacklogSection_Collapsed
 	Fold isRosterBacklogSection_Fold `protobuf_oneof:"fold"`
-	// THE SECTION'S HEIGHT. DAEMON-HELD (agentrepl.v1.UpdateSidebarView's
+	// THE SECTION'S HEIGHT. DAEMON-HELD (zettel.v1.UpdateSidebarView's
 	// size_sections), so every page draws the same sections, set by dragging
 	// the rule above or below the section. Never sized by anyone, it is
 	// FITTED. Never unset on the wire.
@@ -9103,7 +9103,7 @@ func (*RosterBacklogSection_Sized) isRosterBacklogSection_Height() {}
 type RosterBacklogSpaces struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// One group per repository holding a backlogged workspace, in the
-	// repositories' stored order (agentrepl.v1.ArrangeSidebar). A repository
+	// repositories' stored order (zettel.v1.ArrangeSidebar). A repository
 	// with no backlogged workspace has no group.
 	Repositories  []*RosterBacklogRepository `protobuf:"bytes,1,rep,name=repositories,proto3" json:"repositories,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -10169,7 +10169,7 @@ type RosterRow struct {
 	// The expanded detail panel under the row.
 	Detail *RosterRowDetail `protobuf:"bytes,30,opt,name=detail,proto3" json:"detail,omitempty"`
 	// Whether the row renders RECEDED (greyed): the workspace exists and is
-	// switchable, but its agent-repl panes are dismissed. Deliberately NOT a
+	// switchable, but its Zettel panes are dismissed. Deliberately NOT a
 	// status arm: finished is orthogonal to the lifecycle — a finished workspace
 	// still has one.
 	Finished      *RosterRowFinished `protobuf:"bytes,31,opt,name=finished,proto3" json:"finished,omitempty"`
@@ -10834,7 +10834,7 @@ type RosterRow_IdleAsync struct {
 }
 
 type RosterRow_VendorBlocked struct {
-	// Blocked on the vendor or the account, not on agent-repl — and ONLY
+	// Blocked on the vendor or the account, not on Zettel — and ONLY
 	// that (owner ruling, 2026-09-28): an api request the vendor refused or
 	// failed, an account blocking limit, a rapid-refill breaker, a model
 	// error, or a rejected rate limit. It is ALSO the row while a TURN the
@@ -10846,7 +10846,7 @@ type RosterRow_VendorBlocked struct {
 
 type RosterRow_VendorFault struct {
 	// The vendor will not START: its start is being retried, was rejected,
-	// or kept failing for the whole retry window, while agent-repl's own
+	// or kept failing for the whole retry window, while Zettel's own
 	// services are up. A VENDOR FAULT: TURQUOISE, the workspace is usable and
 	// prompts are held until the vendor starts. The footer's `vendor_fault`
 	// substatus says which of the three.
@@ -10854,7 +10854,7 @@ type RosterRow_VendorFault struct {
 }
 
 type RosterRow_NetworkFault struct {
-	// This machine cannot reach the network, though agent-repl's own services
+	// This machine cannot reach the network, though Zettel's own services
 	// are up. A NETWORK FAULT: BLUE, the workspace is unusable until the
 	// network returns. The same coarse claim as the footer's `network_fault`.
 	NetworkFault *RosterRowStatusNetworkFault `protobuf:"bytes,51,opt,name=network_fault,json=networkFault,proto3,oneof"`
@@ -10892,10 +10892,10 @@ type RosterRow_Dead struct {
 }
 
 type RosterRow_TurnDied struct {
-	// THE LAST TURN DIED WITH AGENT-REPL'S OWN MACHINERY: its vendor query
+	// THE LAST TURN DIED WITH ZETTEL'S OWN MACHINERY: its vendor query
 	// died, or the agent process died under it (owner ruling, 2026-10-06). An
-	// AGENT-REPL FAULT: BLUE, the same coarse claim as the footer's
-	// `agent_repl_fault · turn_died`. It stands until the next turn starts,
+	// ZETTEL FAULT: BLUE, the same coarse claim as the footer's
+	// `zettel_fault · turn_died`. It stands until the next turn starts,
 	// and like that substatus it leaves the composer open: the next prompt is
 	// what ends it.
 	TurnDied *RosterRowStatusTurnDied `protobuf:"bytes,52,opt,name=turn_died,json=turnDied,proto3,oneof"`
@@ -10972,12 +10972,12 @@ type RosterRow_Finishing struct {
 }
 
 type RosterRow_DaemonImpaired struct {
-	// The DAEMON is impaired: a fault in agent-repl's own process (its
+	// The DAEMON is impaired: a fault in Zettel's own process (its
 	// state store read-only, its log sink poisoned, its state unreadable, a
 	// successor that would not start) leaves it unable to serve this
-	// workspace however healthy the session is. BLUE, an agent-repl fault:
+	// workspace however healthy the session is. BLUE, a Zettel fault:
 	// the same coarse claim as the footer's
-	// `agent_repl_fault · daemon_impaired`.
+	// `zettel_fault · daemon_impaired`.
 	DaemonImpaired *RosterRowStatusDaemonImpaired `protobuf:"bytes,54,opt,name=daemon_impaired,json=daemonImpaired,proto3,oneof"`
 }
 
@@ -11282,7 +11282,7 @@ func (x *RosterRowLastSelected) GetAtMs() int64 {
 
 // When the user last INTERACTED with the workspace, in epoch MILLISECONDS: the
 // instant the daemon stamped on the most recent interaction it recorded
-// (agentrepl.v1.ReportUserInteraction, or a link followed in the workspace's
+// (zettel.v1.ReportUserInteraction, or a link followed in the workspace's
 // page), read from the durable workspace record, so it survives a restart of
 // the daemon and of every client.
 //
@@ -11550,7 +11550,7 @@ type RosterRowFinish struct {
 	//	*RosterRowFinish_Merge
 	//	*RosterRowFinish_Daemon
 	By isRosterRowFinish_By `protobuf_oneof:"by"`
-	// HOW ITS WORK ENDED (agentrepl.v1.FinishWorkspaceRequest.outcome). THE SET
+	// HOW ITS WORK ENDED (zettel.v1.FinishWorkspaceRequest.outcome). THE SET
 	// ARM IS THE OUTCOME. Unassigned for a finish recorded before outcomes were:
 	// nothing says how that work ended.
 	//
@@ -12664,7 +12664,7 @@ type isRosterRowQueue_Standing interface {
 type RosterRowQueue_Waiting struct {
 	// The merge waits in line. Its row is drawn grey, with its place in line
 	// beside its name, and a drag of it reorders the real queue
-	// (agentrepl.v1.UpdateMergeQueueRequest.move_to, naming the row's
+	// (zettel.v1.UpdateMergeQueueRequest.move_to, naming the row's
 	// workspace and the waiting member it is dropped beside).
 	Waiting *RosterRowQueueWaiting `protobuf:"bytes,1,opt,name=waiting,proto3,oneof"`
 }
@@ -12677,14 +12677,14 @@ type RosterRowQueue_Active struct {
 
 type RosterRowQueue_Evicted struct {
 	// The merge left its queue without landing and its request still stands
-	// (agentrepl.v1.MergeQueueStatus.off_queue): drawn at the bottom of the
+	// (zettel.v1.MergeQueueStatus.off_queue): drawn at the bottom of the
 	// space with its word and the control that puts it back in line.
 	Evicted *RosterRowQueueEvicted `protobuf:"bytes,3,opt,name=evicted,proto3,oneof"`
 }
 
 type RosterRowQueue_Github struct {
 	// The workspace's owned pull request stands in a GitHub merge queue. Such
-	// a workspace never joins agent-repl's queue, so it stays drawn where it
+	// a workspace never joins Zettel's queue, so it stays drawn where it
 	// is filed, with its GitHub place beside its name.
 	Github *RosterRowQueueGithub `protobuf:"bytes,4,opt,name=github,proto3,oneof"`
 }
@@ -12970,10 +12970,10 @@ type RosterRowQueueEvicted struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The word, always "evicted", whatever made the merge leave its line.
 	Word *RosterRowQueueWord `protobuf:"bytes,1,opt,name=word,proto3" json:"word,omitempty"`
-	// The control drawn after the word: a click sends agentrepl.v1.RequeueMerge
+	// The control drawn after the word: a click sends zettel.v1.RequeueMerge
 	// for its merge, placed at the back.
 	Requeue *RosterRowQueueRequeue `protobuf:"bytes,2,opt,name=requeue,proto3" json:"requeue,omitempty"`
-	// The row menu's discard item: a click sends agentrepl.v1.DiscardMerge for
+	// The row menu's discard item: a click sends zettel.v1.DiscardMerge for
 	// its merge, which ends the request and returns the workspace to the
 	// parent it had before it joined the queue.
 	Discard       *RosterRowQueueDiscard `protobuf:"bytes,3,opt,name=discard,proto3" json:"discard,omitempty"`
@@ -14571,7 +14571,7 @@ func (*RosterRowStatusVendorBlocked) Descriptor() ([]byte, []int) {
 	return file_frontend_v1_sidebar_proto_rawDescGZIP(), []int{224}
 }
 
-// The last turn died with agent-repl's own machinery.
+// The last turn died with Zettel's own machinery.
 type RosterRowStatusTurnDied struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -14937,7 +14937,7 @@ func (*RosterRowStatusDegraded) Descriptor() ([]byte, []int) {
 	return file_frontend_v1_sidebar_proto_rawDescGZIP(), []int{234}
 }
 
-// The vendor will not start; agent-repl is up.
+// The vendor will not start; Zettel is up.
 type RosterRowStatusVendorFault struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -14974,7 +14974,7 @@ func (*RosterRowStatusVendorFault) Descriptor() ([]byte, []int) {
 	return file_frontend_v1_sidebar_proto_rawDescGZIP(), []int{235}
 }
 
-// The machine is offline; agent-repl is up.
+// The machine is offline; Zettel is up.
 type RosterRowStatusNetworkFault struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -16229,7 +16229,7 @@ const file_frontend_v1_sidebar_proto_rawDesc = "" +
 	"\x06number\x18\x01 \x01(\rR\x06number\x128\n" +
 	"\tworkspace\x18\x02 \x01(\v2\x1a.workspace.v1.WorkspaceRefR\tworkspace\"2\n" +
 	"\x18RosterMergedRowKeyNumber\x12\x16\n" +
-	"\x06number\x18\x01 \x01(\rR\x06numberB(Z&agentrepl/proto/frontend/v1;frontendv1b\x06proto3"
+	"\x06number\x18\x01 \x01(\rR\x06numberB%Z#zettel/proto/frontend/v1;frontendv1b\x06proto3"
 
 var (
 	file_frontend_v1_sidebar_proto_rawDescOnce sync.Once

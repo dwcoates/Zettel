@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/shim-store/internal/logging"
+	"zettel/shim-store/internal/logging"
 )
 
 func TestSlowQueryFromEnvUsesTheShippedDefaultWhenUnset(t *testing.T) {

@@ -279,7 +279,7 @@ describe("the echo of the send a turn answers", () => {
  * and a queued one's turn echoes no client uuid, its lifecycle naming it.
  */
 describe("a peer message on the input", () => {
-  const PEER = { from: "agent-repl:parser-fix", fromMode: "prompting" };
+  const PEER = { from: "zettel:parser-fix", fromMode: "prompting" };
   const lifecycles = (driven: { messages: readonly unknown[] }): string[] =>
     (driven.messages as Record<string, unknown>[])
       .filter((message) => message.type === "command_lifecycle")
@@ -321,7 +321,7 @@ describe("a peer message on the input", () => {
     // Arrange + Act
     const driven = await driveScenario(["hello"], {
       clientUuids: ["peer-send-1"],
-      peerOrigins: [{ from: "agent-repl:parser-fix", fromMode: "bypass" }],
+      peerOrigins: [{ from: "zettel:parser-fix", fromMode: "bypass" }],
     });
 
     // Assert
@@ -335,7 +335,7 @@ describe("a peer message on the input", () => {
     // Arrange + Act
     const driven = await driveScenario(["hello"], {
       clientUuids: ["peer-send-1"],
-      peerOrigins: [{ from: "agent-repl:parser-fix" }],
+      peerOrigins: [{ from: "zettel:parser-fix" }],
       opts: { permissionMode: "bypassPermissions" },
     });
 
@@ -620,7 +620,7 @@ describe("getSettings", () => {
 
   it("refuses under the get_settings lever", async () => {
     // Arrange
-    vi.stubEnv("AGENT_REPL_FAKE_REFUSE", "get_settings");
+    vi.stubEnv("ZETTEL_FAKE_REFUSE", "get_settings");
     const query = createFakeQuery(emptyPrompt, ALLOW, { sessionId: "s", newUuid: () => "u" });
     // Act / Assert
     await expect(query.getSettings()).rejects.toThrow(/refused get_settings/);
@@ -637,7 +637,7 @@ describe("a vendor gone at boot", () => {
     "fails its control calls under %s, as a gone process does",
     async (lever) => {
       // Arrange
-      vi.stubEnv("AGENT_REPL_FAKE_REFUSE", lever);
+      vi.stubEnv("ZETTEL_FAKE_REFUSE", lever);
       const query = createFakeQuery(emptyPrompt, ALLOW, { sessionId: "s", newUuid: () => "u" });
 
       // Act + Assert
@@ -648,7 +648,7 @@ describe("a vendor gone at boot", () => {
 
   it("delivers what it wrote before the control call fails", async () => {
     // Arrange: the refusal's error result is the stream's first message.
-    vi.stubEnv("AGENT_REPL_FAKE_REFUSE", "start-error-result");
+    vi.stubEnv("ZETTEL_FAKE_REFUSE", "start-error-result");
     const query = createFakeQuery(emptyPrompt, ALLOW, { sessionId: "s", newUuid: () => "u" });
     const order: string[] = [];
 
@@ -725,7 +725,7 @@ describe("applyFlagSettings", () => {
 
   it("refuses under the apply_flag_settings lever", async () => {
     // Arrange
-    vi.stubEnv("AGENT_REPL_FAKE_REFUSE", "apply_flag_settings");
+    vi.stubEnv("ZETTEL_FAKE_REFUSE", "apply_flag_settings");
     const query = createFakeQuery(emptyPrompt, ALLOW, { sessionId: "s", newUuid: () => "u" });
 
     // Act
@@ -1084,7 +1084,7 @@ describe("cancelAsyncMessage", () => {
 
   it("refuses the cancel when told to refuse cancel_async_message", async () => {
     // Arrange
-    vi.stubEnv("AGENT_REPL_FAKE_REFUSE", "cancel_async_message");
+    vi.stubEnv("ZETTEL_FAKE_REFUSE", "cancel_async_message");
     const query = createFakeQuery(emptyPrompt, ALLOW, { sessionId: "s", newUuid: () => "u" });
 
     // Act / Assert
@@ -1532,7 +1532,7 @@ describe("a truncating resume and file checkpointing", () => {
 
   it("answers canRewind false under the rewind_files lever", async () => {
     // Arrange
-    vi.stubEnv("AGENT_REPL_FAKE_REFUSE", "rewind_files");
+    vi.stubEnv("ZETTEL_FAKE_REFUSE", "rewind_files");
     const where = world(twoTurns());
     const query = resumed(where, []);
 
@@ -1643,7 +1643,7 @@ describe("enableRemoteControl", () => {
 
   it("refuses when told to refuse remote_control", async () => {
     // Arrange
-    vi.stubEnv("AGENT_REPL_FAKE_REFUSE", "remote_control");
+    vi.stubEnv("ZETTEL_FAKE_REFUSE", "remote_control");
     const query = createFakeQuery(emptyPrompt, ALLOW, { sessionId: "s", newUuid: () => "u" });
 
     // Act + Assert

@@ -312,7 +312,7 @@ const file_login_v1_endpoint_watch_flows_proto_rawDesc = "" +
 	"config_dir\x18\x01 \x01(\tR\tconfigDir\"*\n" +
 	"\tFlowEnded\x12\x1d\n" +
 	"\n" +
-	"config_dir\x18\x01 \x01(\tR\tconfigDirB\"Z agentrepl/proto/login/v1;loginv1b\x06proto3"
+	"config_dir\x18\x01 \x01(\tR\tconfigDirB\x1fZ\x1dzettel/proto/login/v1;loginv1b\x06proto3"
 
 var (
 	file_login_v1_endpoint_watch_flows_proto_rawDescOnce sync.Once

@@ -1,9 +1,6 @@
 package drain
 
 import (
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/tempdirs/tempdirstest"
 	"context"
 	"errors"
 	"path/filepath"
@@ -11,19 +8,22 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimlife"
+	"zettel/daemon/internal/tempdirs/tempdirstest"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/bringup"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycle"
-	"agent-repld/internal/lifecycle/ordinary"
-	"agent-repld/internal/lifecycle/remote"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/bringup"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lifecycle"
+	"zettel/daemon/internal/lifecycle/ordinary"
+	"zettel/daemon/internal/lifecycle/remote"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/wsm"
 )
 
 // instant is the fixed instant every test's arithmetic starts from: no test in
@@ -90,33 +90,33 @@ func (c *fakeClock) Tick() {
 // fakeAnnouncer captures the WatchDaemon pushes.
 type fakeAnnouncer struct {
 	mu        sync.Mutex
-	scheduled []*agentreplv1.DaemonDrainScheduled
+	scheduled []*zettelv1.DaemonDrainScheduled
 	cancelled int
-	shutdowns []*agentreplv1.DaemonShutdownAnnounced
+	shutdowns []*zettelv1.DaemonShutdownAnnounced
 }
 
-func (a *fakeAnnouncer) DrainScheduled(push *agentreplv1.DaemonDrainScheduled) {
+func (a *fakeAnnouncer) DrainScheduled(push *zettelv1.DaemonDrainScheduled) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.scheduled = append(a.scheduled, push)
 }
 
-func (a *fakeAnnouncer) DrainCancelled(*agentreplv1.DaemonDrainCancelled) {
+func (a *fakeAnnouncer) DrainCancelled(*zettelv1.DaemonDrainCancelled) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.cancelled++
 }
 
-func (a *fakeAnnouncer) ShutdownAnnounced(push *agentreplv1.DaemonShutdownAnnounced) {
+func (a *fakeAnnouncer) ShutdownAnnounced(push *zettelv1.DaemonShutdownAnnounced) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.shutdowns = append(a.shutdowns, push)
 }
 
-func (a *fakeAnnouncer) Scheduled() []*agentreplv1.DaemonDrainScheduled {
+func (a *fakeAnnouncer) Scheduled() []*zettelv1.DaemonDrainScheduled {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return append([]*agentreplv1.DaemonDrainScheduled(nil), a.scheduled...)
+	return append([]*zettelv1.DaemonDrainScheduled(nil), a.scheduled...)
 }
 
 func (a *fakeAnnouncer) Cancelled() int {
@@ -125,10 +125,10 @@ func (a *fakeAnnouncer) Cancelled() int {
 	return a.cancelled
 }
 
-func (a *fakeAnnouncer) Shutdowns() []*agentreplv1.DaemonShutdownAnnounced {
+func (a *fakeAnnouncer) Shutdowns() []*zettelv1.DaemonShutdownAnnounced {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return append([]*agentreplv1.DaemonShutdownAnnounced(nil), a.shutdowns...)
+	return append([]*zettelv1.DaemonShutdownAnnounced(nil), a.shutdowns...)
 }
 
 // fakeReviving answers the prompt queue's revival state from a set the test
@@ -919,8 +919,8 @@ func (h *harness) bareLinked(t *testing.T) ids.WorkspaceID {
 // deployReason is the typed reason every scheduling test uses.
 func deployReason(t *testing.T) string {
 	t.Helper()
-	encoded, err := EncodeReason(&agentreplv1.DrainReason{
-		Kind: &agentreplv1.DrainReason_Deploy{Deploy: &agentreplv1.DrainReasonDeploy{}},
+	encoded, err := EncodeReason(&zettelv1.DrainReason{
+		Kind: &zettelv1.DrainReason_Deploy{Deploy: &zettelv1.DrainReasonDeploy{}},
 	})
 	if err != nil {
 		t.Fatalf("EncodeReason: %v", err)

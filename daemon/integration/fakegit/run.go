@@ -1622,7 +1622,7 @@ func addExisting(repo *Repo, dir, branch string) Result {
 
 // fetch implements the two fetches of origin: the daemon's one-branch fetch
 // (`fetch --no-tags --no-write-fetch-head --recurse-submodules=no
-// --no-auto-maintenance origin +refs/heads/<b>:refs/agent-repl/origin/<b>`),
+// --no-auto-maintenance origin +refs/heads/<b>:refs/zettel/origin/<b>`),
 // which writes that one private ref from RemoteHeads, and a whole-remote
 // `fetch origin`, which updates every `refs/remotes/origin/<b>`. Either fails,
 // as real git does, when a ref it would write is one of RacingRefs.
@@ -1641,8 +1641,8 @@ func fetch(repo *Repo, subject []string) Result {
 	}
 	src, dst, ok := strings.Cut(strings.TrimPrefix(subject[len(flags)], "+"), ":")
 	branch, isBranch := strings.CutPrefix(src, "refs/heads/")
-	if !ok || !isBranch || !strings.HasPrefix(subject[len(flags)], "+") || dst != "refs/agent-repl/origin/"+branch {
-		return Result{Stderr: "fatal: fakegit: the one-branch fetch takes +refs/heads/<b>:refs/agent-repl/origin/<b>\n", Exit: 128}
+	if !ok || !isBranch || !strings.HasPrefix(subject[len(flags)], "+") || dst != "refs/zettel/origin/"+branch {
+		return Result{Stderr: "fatal: fakegit: the one-branch fetch takes +refs/heads/<b>:refs/zettel/origin/<b>\n", Exit: 128}
 	}
 	sha, found := repo.RemoteHeads[branch]
 	if !found || sha == "" {

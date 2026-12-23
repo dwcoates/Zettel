@@ -15,15 +15,15 @@ import (
 	"testing"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/proto/store/v1/storev1connect"
-	"agentrepl/shim-claude-sidecar/internal/convert"
-	"agentrepl/shim-claude-sidecar/internal/discover"
-	"agentrepl/shim-claude-sidecar/internal/handler"
-	"agentrepl/shim-claude-sidecar/internal/livelock"
-	"agentrepl/shim-claude-sidecar/internal/logging"
 	"connectrpc.com/connect"
+	sharedlogging "zettel/logging"
+	storev1 "zettel/proto/store/v1"
+	"zettel/proto/store/v1/storev1connect"
+	"zettel/shim-claude-sidecar/internal/convert"
+	"zettel/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/handler"
+	"zettel/shim-claude-sidecar/internal/livelock"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // currentConversion is the conversion a stored cursor states when this binary
@@ -37,7 +37,7 @@ func currentConversion() *storev1.CursorConversion {
 }
 
 func TestMain(m *testing.M) {
-	if err := os.Setenv("AGENT_REPL_FORBID_VENDOR_CALLS", "1"); err != nil {
+	if err := os.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1"); err != nil {
 		panic(err)
 	}
 	os.Exit(m.Run())
@@ -281,7 +281,7 @@ type harness struct {
 	rootA     string
 	spool     string
 	workspace string
-	// state is the agent-repl state root the shim writes its identity records
+	// state is the Zettel state root the shim writes its identity records
 	// under. It exists for every harness so a subject can drop a record into it
 	// without rebuilding the sidecar; an empty one resolves nothing, which is
 	// what every other subject sees.
@@ -357,7 +357,7 @@ func newHarnessAtLevel(t testing.TB, store *fakeStore, level sharedlogging.Level
 			h.release(t, key)
 		}
 	})
-	// THE SESSION EVERY SPAWN FIXTURE NAMES IS A LIVE agent-repl SESSION, so a
+	// THE SESSION EVERY SPAWN FIXTURE NAMES IS A LIVE Zettel SESSION, so a
 	// spool its launch claims belongs to an active workspace.
 	h.activate(t, "session-1")
 	return h
@@ -411,7 +411,7 @@ func workspaceKeyOf(session string) string {
 	return hex.EncodeToString(sum[:])[:8]
 }
 
-// activate makes session a LIVE agent-repl session: the shim's agent-id.json
+// activate makes session a LIVE Zettel session: the shim's agent-id.json
 // names it as its workspace's conversation, and the workspace's kernel lock is
 // held, exactly as a shim inside StartSession holds it. It answers the key.
 //
@@ -505,7 +505,7 @@ func (h *harness) serve(t testing.TB, store *fakeStore) {
 // advance moves the fake clock.
 func (h *harness) advance(d time.Duration) { h.clock = h.clock.Add(d) }
 
-// transcript writes a LIVE agent-repl session's transcript and returns its
+// transcript writes a LIVE Zettel session's transcript and returns its
 // resolved path; the session is activated first.
 func (h *harness) transcript(t testing.TB, session string, lines ...string) string {
 	t.Helper()

@@ -7,10 +7,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/chessboardrpc"
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/chessboardrpc"
+	"zettel/daemon/internal/dlog"
 )
 
 // ChessSquares answers a feed chess board's square clicks
@@ -26,8 +26,8 @@ type ChessSquares interface {
 // board's CEE backend, and hands its answer back whole for the widget.
 func (s *server) InspectChessBoardSquare(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.InspectChessBoardSquareRequest],
-) (*connect.Response[agentreplv1.InspectChessBoardSquareResponse], error) {
+	req *connect.Request[zettelv1.InspectChessBoardSquareRequest],
+) (*connect.Response[zettelv1.InspectChessBoardSquareResponse], error) {
 	session, err := chessboardrpc.SessionFromToken(req.Msg.GetBoard())
 	if err != nil {
 		s.log.Info("daemon.server.inspect_chess_board_square", "refused a square click whose board token this daemon did not mint", dlog.Context{
@@ -36,17 +36,17 @@ func (s *server) InspectChessBoardSquare(
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	answer, err := s.deps.ChessBoards.InspectSquare(ctx, session, req.Msg.GetGamePoint(), req.Msg.GetSquare())
-	resp := &agentreplv1.InspectChessBoardSquareResponse{}
+	resp := &zettelv1.InspectChessBoardSquareResponse{}
 	switch {
 	case errors.Is(err, chessboardrpc.ErrSessionGone):
-		resp.Result = &agentreplv1.InspectChessBoardSquareResponse_Error{Error: &agentreplv1.InspectChessBoardSquareError{
-			Cause: &agentreplv1.InspectChessBoardSquareError_SessionGone{SessionGone: &agentreplv1.InspectChessBoardSquareSessionGone{
+		resp.Result = &zettelv1.InspectChessBoardSquareResponse_Error{Error: &zettelv1.InspectChessBoardSquareError{
+			Cause: &zettelv1.InspectChessBoardSquareError_SessionGone{SessionGone: &zettelv1.InspectChessBoardSquareSessionGone{
 				Detail: err.Error(),
 			}},
 		}}
 	case errors.Is(err, chessboardrpc.ErrBackend):
-		resp.Result = &agentreplv1.InspectChessBoardSquareResponse_Error{Error: &agentreplv1.InspectChessBoardSquareError{
-			Cause: &agentreplv1.InspectChessBoardSquareError_BackendUnreachable{BackendUnreachable: &agentreplv1.InspectChessBoardSquareBackendUnreachable{
+		resp.Result = &zettelv1.InspectChessBoardSquareResponse_Error{Error: &zettelv1.InspectChessBoardSquareError{
+			Cause: &zettelv1.InspectChessBoardSquareError_BackendUnreachable{BackendUnreachable: &zettelv1.InspectChessBoardSquareBackendUnreachable{
 				Detail: err.Error(),
 			}},
 		}}
@@ -54,7 +54,7 @@ func (s *server) InspectChessBoardSquare(
 		// InspectSquare's contract wraps every failure in one of the two above.
 		panic(fmt.Sprintf("server: InspectSquare answered an error outside its contract: %v", err))
 	default:
-		resp.Result = &agentreplv1.InspectChessBoardSquareResponse_Success{Success: &agentreplv1.InspectChessBoardSquareSuccess{
+		resp.Result = &zettelv1.InspectChessBoardSquareResponse_Success{Success: &zettelv1.InspectChessBoardSquareSuccess{
 			GetSquareEventsResponse: answer,
 		}}
 	}

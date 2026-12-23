@@ -1,7 +1,7 @@
 import { FeedRowOrderSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { FeedWatchTokenSchema } from "../../../proto/gen/ts/agentrepl/v1/feed_token_pb";
+import { FeedWatchTokenSchema } from "../../../proto/gen/ts/zettel/v1/feed_token_pb";
 import {
   buildGetFeedPageRequest,
   buildInterruptDetachedRequest,

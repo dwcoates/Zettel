@@ -32,7 +32,7 @@ describe("assertVendorCallsAllowed", () => {
     process.env[FORBID_VENDOR_CALLS_ENV] = "1";
     // Act + Assert
     expect(() => assertVendorCallsAllowed("site-under-test")).toThrow(
-      /AGENT_REPL_FORBID_VENDOR_CALLS is set: the shim is running in test mode and real Claude Agent SDK calls are forbidden \(blocked at: site-under-test\)/,
+      /ZETTEL_FORBID_VENDOR_CALLS is set: the shim is running in test mode and real Claude Agent SDK calls are forbidden \(blocked at: site-under-test\)/,
     );
   });
 

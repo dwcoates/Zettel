@@ -6,11 +6,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/queuesummary"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/queuesummary"
 )
 
 // GetMergeQueueSummary answers the merge queue's state as plain text
@@ -24,14 +24,14 @@ import (
 // refusal that hides the queue.
 func (s *server) GetMergeQueueSummary(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.GetMergeQueueSummaryRequest],
-) (*connect.Response[agentreplv1.GetMergeQueueSummaryResponse], error) {
+	req *connect.Request[zettelv1.GetMergeQueueSummaryRequest],
+) (*connect.Response[zettelv1.GetMergeQueueSummaryResponse], error) {
 	const rpc = "GetMergeQueueSummary"
 	const op = "daemon.server.merge_queue_summary"
 	if err := validateGetMergeQueueSummaryRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.GetMergeQueueSummaryResponse{}
+	resp := &zettelv1.GetMergeQueueSummaryResponse{}
 	window := time.Duration(req.Msg.GetWindowMs()) * time.Millisecond
 	until := s.now()
 	since := until.Add(-window)
@@ -55,19 +55,19 @@ func (s *server) GetMergeQueueSummary(
 	}
 	text := queuesummary.Render(in)
 	s.log.Debug(op, "answered the merge queue summary", dlog.Context{"queues": len(in.Queues), "window": window.String(), "bytes": len(text)})
-	resp.Result = &agentreplv1.GetMergeQueueSummaryResponse_Success{Success: &agentreplv1.GetMergeQueueSummarySuccess{Text: text}}
+	resp.Result = &zettelv1.GetMergeQueueSummaryResponse_Success{Success: &zettelv1.GetMergeQueueSummarySuccess{Text: text}}
 	return connect.NewResponse(resp), nil
 }
 
 // validateGetMergeQueueSummaryRequest is GetMergeQueueSummaryRequest's base
 // function.
-func validateGetMergeQueueSummaryRequest(req *agentreplv1.GetMergeQueueSummaryRequest) *connect.Error {
+func validateGetMergeQueueSummaryRequest(req *zettelv1.GetMergeQueueSummaryRequest) *connect.Error {
 	switch scope := req.GetScope().(type) {
-	case *agentreplv1.GetMergeQueueSummaryRequest_Repository:
+	case *zettelv1.GetMergeQueueSummaryRequest_Repository:
 		if err := validateRepositoryRef("repository", scope.Repository); err != nil {
 			return err
 		}
-	case *agentreplv1.GetMergeQueueSummaryRequest_All:
+	case *zettelv1.GetMergeQueueSummaryRequest_All:
 	default:
 		return invalid("scope", "name one repository or all of them")
 	}

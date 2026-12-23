@@ -17,12 +17,12 @@
  * inapplicable here, not its refusal of a frame carrying fields this build
  * cannot read.
  */
-import { LoginTerminalOutputSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_login_terminal_pb";
-import type { LoginTerminalOutput } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_login_terminal_pb";
+import { LoginTerminalOutputSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_login_terminal_pb";
+import type { LoginTerminalOutput } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_login_terminal_pb";
 import {
   SendLoginInputResponseSchema,
   type SendLoginInputResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_send_login_input_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_send_login_input_pb";
 import { createLogger } from "../log.js";
 import type { AppContext } from "../rpc/context.js";
 import { assertNoUnknownFields } from "../rpc/strict.js";

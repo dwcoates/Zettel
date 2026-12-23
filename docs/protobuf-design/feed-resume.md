@@ -88,7 +88,7 @@ at once, then any rows that arrived meanwhile appear. Nothing else changes.
   impossible but still ships and decodes the whole page on the main thread for
   every reattach. The reader's equality check stays as the second guarantee.
 
-### `agentrepl.v1.OpenFeedRequest.resume` and `agentrepl.v1.OpenFeedSuccess.resumed`
+### `zettel.v1.OpenFeedRequest.resume` and `zettel.v1.OpenFeedSuccess.resumed`
 
 - What: a reopen names the rows it holds (`FeedResume`); the answer's `page`
   then holds only new or changed rows, and `resumed.standing` names every row

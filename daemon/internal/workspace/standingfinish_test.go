@@ -1,21 +1,21 @@
 package workspace
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
 	"context"
 	"errors"
 	"reflect"
 	"slices"
 	"testing"
 	"time"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/wsm"
 )
 
 // standingRequest is a fixture whose w1 holds a standing delivered finish
@@ -519,7 +519,7 @@ func TestTheFinishWaitsOnTheWireCarryEveryBlocker(t *testing.T) {
 
 func TestMessageFieldsCarriesEveryScalarFieldWithItsDefault(t *testing.T) {
 	// Arrange
-	m := &agentreplv1.WorkspaceFinishBlocked{LiveWork: 2, Summary: "busy"}
+	m := &zettelv1.WorkspaceFinishBlocked{LiveWork: 2, Summary: "busy"}
 
 	// Act
 	got := messageFields(m)
@@ -540,7 +540,7 @@ func TestMessageFieldsRefusesANonScalarField(t *testing.T) {
 	}()
 
 	// Act
-	messageFields(&agentreplv1.WorkspaceFinishWaits{})
+	messageFields(&zettelv1.WorkspaceFinishWaits{})
 }
 
 // THE REFUSAL AND THE STANDING CLOSE SHARE ONE MAPPING: the `blocked` arm's

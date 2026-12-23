@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
 // ConversationPrompt is one prompt of a workspace's conversation as a reader of

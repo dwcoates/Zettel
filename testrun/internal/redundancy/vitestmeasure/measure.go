@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/testrun/internal/redundancy"
-	"agentrepl/testrun/internal/redundancy/proc"
-	"agentrepl/testrun/internal/run"
+	"zettel/testrun/internal/redundancy"
+	"zettel/testrun/internal/redundancy/proc"
+	"zettel/testrun/internal/run"
 )
 
 // Bounds, each naming what it bounds and what it was sized on (the
@@ -39,8 +39,8 @@ const (
 // TraceEnv names the file redundancy-trace.mjs appends to; SkipEnv the
 // list redundancy-skip.mjs reads.
 const (
-	TraceEnv = "AGENT_REPL_REDUNDANCY_TRACE"
-	SkipEnv  = "AGENT_REPL_REDUNDANCY_SKIP"
+	TraceEnv = "ZETTEL_REDUNDANCY_TRACE"
+	SkipEnv  = "ZETTEL_REDUNDANCY_SKIP"
 )
 
 // Config is one vitest measurement.

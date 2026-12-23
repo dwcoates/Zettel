@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 )
 
 // vocabTimestampPattern is the cross-language timestamp contract from
@@ -20,7 +20,7 @@ func vocabTimestampPattern(t *testing.T) *regexp.Regexp {
 	if err != nil {
 		t.Fatalf("getwd: %v", err)
 	}
-	// daemon/internal/dlog -> modules/app/agent-repl
+	// daemon/internal/dlog -> modules/app/zettel
 	path := filepath.Join(dir, "..", "..", "..", "proto", "vocab", "log-timestamp.json")
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -122,7 +122,7 @@ func TestRecordPromotesIdentityOutOfContext(t *testing.T) {
 	}{
 		{name: "workspace_dir", key: KeyWorkspaceDir, field: func(r record) string { return r.WorkspaceDir }},
 		{name: "workspace_id", key: KeyWorkspaceID, field: func(r record) string { return r.WorkspaceID }},
-		{name: "agent_repl_session_id", key: KeyAgentReplSessionID, field: func(r record) string { return r.AgentReplSessionID }},
+		{name: "zettel_session_id", key: KeyZettelSessionID, field: func(r record) string { return r.ZettelSessionID }},
 		{name: "claude_session_id", key: KeyClaudeSessionID, field: func(r record) string { return r.ClaudeSessionID }},
 		{name: "request_id", key: KeyRequestID, field: func(r record) string { return r.RequestID }},
 	}
@@ -248,7 +248,7 @@ func TestASiteRecordIsKeyedByTheFunctionThatMadeItsMessage(t *testing.T) {
 	rec := newSiteRecord(time.Now(), RuntimeDaemon, LevelError, "daemon.dlog.test", logsite.Msg("a sink failed"), nil, 42)
 
 	// Assert.
-	if want := logsite.Key(RuntimeDaemon, "agent-repld/internal/dlog.TestASiteRecordIsKeyedByTheFunctionThatMadeItsMessage", "a sink failed"); rec.Site != want {
+	if want := logsite.Key(RuntimeDaemon, "zettel/daemon/internal/dlog.TestASiteRecordIsKeyedByTheFunctionThatMadeItsMessage", "a sink failed"); rec.Site != want {
 		t.Fatalf("site = %s, want %s", rec.Site, want)
 	}
 }

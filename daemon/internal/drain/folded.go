@@ -4,11 +4,11 @@ import (
 	"context"
 	"time"
 
-	"agent-repld/internal/bringup"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/bringup"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // opFolded is the operation a folded workspace's wait records under.

@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"testing"
 
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/shimsocket"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimsocket"
 )
 
 // vendorStartFailed is the shim's own refusal of the start, which is the shape

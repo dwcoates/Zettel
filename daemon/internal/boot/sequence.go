@@ -12,18 +12,18 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/bringup"
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/shimsocket"
-	"agent-repld/internal/startingshim"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/bringup"
+	"zettel/daemon/internal/ctxend"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimsocket"
+	"zettel/daemon/internal/startingshim"
+	"zettel/daemon/internal/wsm"
 )
 
 // sequence is the boot sequence.
@@ -163,12 +163,12 @@ func (s *sequence) Run(ctx context.Context) (Report, error) {
 		if err := s.retireGoneRepositories(ctx, log, &report); err != nil {
 			return Report{}, err
 		}
-		// AGENT-REPL'S OWN REPOSITORY IS ALWAYS KNOWN (owner ruling,
+		// ZETTEL'S OWN REPOSITORY IS ALWAYS KNOWN (owner ruling,
 		// 2026-10-30), so a first start with nothing registered opens on its
 		// main worktree. It is registered after the gone repositories are
 		// retired, so a stale row for it never stands in for it.
 		if err := s.deps.EnsureHomeRepository(ctx); err != nil {
-			log.Error("daemon.boot.run", "agent-repl's own repository could not be ensured", dlog.Context{
+			log.Error("daemon.boot.run", "Zettel's own repository could not be ensured", dlog.Context{
 				"error": err.Error(),
 			})
 			return Report{}, fmt.Errorf("boot: ensure the home repository: %w", err)

@@ -5,8 +5,8 @@ import {
   CreateProjectResponseSchema,
   type CreateProjectError,
   type CreateProjectRequest,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_create_project_pb";
-import { RequestAddRepositoryResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_request_add_repository_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_create_project_pb";
+import { RequestAddRepositoryResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_request_add_repository_pb";
 import {
   buildCreateProjectRequest,
   createProjectRefusal,

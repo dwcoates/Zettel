@@ -13,17 +13,17 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/replyquote"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/prompts"
+	"zettel/daemon/internal/replyquote"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
 const opRollback = "daemon.server.rollback"
@@ -69,8 +69,8 @@ func (p rollbackPlan) sameEffects(other rollbackPlan) bool {
 // mints the token that names it. See endpoint_plan_rollback.proto.
 func (s *server) PlanRollback(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.PlanRollbackRequest],
-) (*connect.Response[agentreplv1.PlanRollbackResponse], error) {
+	req *connect.Request[zettelv1.PlanRollbackRequest],
+) (*connect.Response[zettelv1.PlanRollbackResponse], error) {
 	const rpc = "PlanRollback"
 	if req.Msg.GetFiles() == nil {
 		return nil, invalid("files", "a rollback states whether files are restored")
@@ -78,7 +78,7 @@ func (s *server) PlanRollback(
 	if err := validateWorkspaceRef("workspace", req.Msg.GetWorkspace()); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.PlanRollbackResponse{}
+	resp := &zettelv1.PlanRollbackResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -102,22 +102,22 @@ func (s *server) PlanRollback(
 	plan.named = named != nil
 	if !ok {
 		subject.Log.Info(opRollback, "a rollback was asked for with no prompt to roll back to", dlog.Context{"restore_files": restore})
-		resp.Result = &agentreplv1.PlanRollbackResponse_Success{Success: &agentreplv1.PlanRollbackSuccess{
-			Outcome: &agentreplv1.PlanRollbackSuccess_NothingToRollBack{NothingToRollBack: &agentreplv1.PlanRollbackNothingToRollBack{}}}}
+		resp.Result = &zettelv1.PlanRollbackResponse_Success{Success: &zettelv1.PlanRollbackSuccess{
+			Outcome: &zettelv1.PlanRollbackSuccess_NothingToRollBack{NothingToRollBack: &zettelv1.PlanRollbackNothingToRollBack{}}}}
 		return connect.NewResponse(resp), nil
 	}
 	token := s.mintRollbackToken(plan)
 	subject.Log.Info(opRollback, "planned a rollback for the user to confirm", plan.context())
-	resp.Result = &agentreplv1.PlanRollbackResponse_Success{Success: &agentreplv1.PlanRollbackSuccess{
-		Outcome: &agentreplv1.PlanRollbackSuccess_Plan{Plan: plan.view(token)}}}
+	resp.Result = &zettelv1.PlanRollbackResponse_Success{Success: &zettelv1.PlanRollbackSuccess{
+		Outcome: &zettelv1.PlanRollbackSuccess_Plan{Plan: plan.view(token)}}}
 	return connect.NewResponse(resp), nil
 }
 
 // RollBack performs a confirmed plan. See endpoint_roll_back.proto.
 func (s *server) RollBack(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RollBackRequest],
-) (*connect.Response[agentreplv1.RollBackResponse], error) {
+	req *connect.Request[zettelv1.RollBackRequest],
+) (*connect.Response[zettelv1.RollBackResponse], error) {
 	const rpc = "RollBack"
 	if req.Msg.GetToken().GetValue() == "" {
 		return nil, invalid("token", "a rollback names the plan the user confirmed")
@@ -128,7 +128,7 @@ func (s *server) RollBack(
 	if err := validateRollBackResend(req.Msg.Resend); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.RollBackResponse{}
+	resp := &zettelv1.RollBackResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -140,7 +140,7 @@ func (s *server) RollBack(
 	planned, known := s.rollbackPlans[req.Msg.GetToken().GetValue()]
 	delete(s.rollbackPlans, req.Msg.GetToken().GetValue())
 	s.mu.Unlock()
-	stale := func(why string) (*connect.Response[agentreplv1.RollBackResponse], error) {
+	stale := func(why string) (*connect.Response[zettelv1.RollBackResponse], error) {
 		return answer(resp, s.refuse(subject.Log, rpc, resp, s.fill(refusal{Arm: "plan_stale", Reason: why, Info: true})))
 	}
 	if !known || planned.ws != ws {
@@ -159,9 +159,9 @@ func (s *server) RollBack(
 	// THE RESEND IS COMPOSED, AND VALIDATED AS SUBMITPROMPT VALIDATES IT,
 	// BEFORE ANYTHING IS ROLLED BACK: a resend that cannot be sent refuses
 	// the whole call while the conversation is still whole.
-	var resend *agentreplv1.SubmitPromptRequest
+	var resend *zettelv1.SubmitPromptRequest
 	if r := req.Msg.Resend; r != nil {
-		resend = &agentreplv1.SubmitPromptRequest{
+		resend = &zettelv1.SubmitPromptRequest{
 			Workspace: req.Msg.GetWorkspace(), Said: r.GetWhole().GetSaid(), IdempotencyKey: r.GetIdempotencyKey(), Origin: r.GetOrigin(),
 		}
 		if err := validateSubmitPromptRequest(resend); err != nil {
@@ -185,9 +185,9 @@ func (s *server) RollBack(
 		s.endSelection(subject.Log, ws, planned.row, returnToTail(), "rolled_back")
 	}
 	// THE COMPOSER HOLDS THE PERSON'S WORDS AGAIN (composerWords).
-	success := &agentreplv1.RollBackSuccess{Prompt: composerWords(subject.Log, planned.said)}
+	success := &zettelv1.RollBackSuccess{Prompt: composerWords(subject.Log, planned.said)}
 	if planned.restore {
-		success.FilesRestored = &agentreplv1.RollBackFilesRestored{Files: uint32(result.FilesRestored)}
+		success.FilesRestored = &zettelv1.RollBackFilesRestored{Files: uint32(result.FilesRestored)}
 	}
 	subject.Log.Info(opRollback, "the conversation was rolled back", planned.context())
 	if resend != nil {
@@ -201,13 +201,13 @@ func (s *server) RollBack(
 		subject.Log.Info(opRollback, "the rollback's resend was submitted",
 			dlog.Context{"idempotency_key": resend.GetIdempotencyKey(), "accepted": sent.Msg.GetSuccess() != nil})
 	}
-	resp.Result = &agentreplv1.RollBackResponse_Success{Success: success}
+	resp.Result = &zettelv1.RollBackResponse_Success{Success: success}
 	return connect.NewResponse(resp), nil
 }
 
 // validateRollBackResend requires a resend, when one is carried, to name its
 // key, its origin and its whole prompt.
-func validateRollBackResend(r *agentreplv1.RollBackResend) *connect.Error {
+func validateRollBackResend(r *zettelv1.RollBackResend) *connect.Error {
 	if r == nil {
 		return nil
 	}
@@ -218,7 +218,7 @@ func validateRollBackResend(r *agentreplv1.RollBackResend) *connect.Error {
 		return invalid("resend.origin", "a resend's origin is required")
 	}
 	switch edit := r.GetEdit().(type) {
-	case *agentreplv1.RollBackResend_Whole:
+	case *zettelv1.RollBackResend_Whole:
 		return validateUserSaid("resend.whole.said", edit.Whole.GetSaid())
 	}
 	return invalid("resend.edit", "a resend's edit is required")
@@ -256,7 +256,7 @@ func (s *server) planLatestPrompt(ctx context.Context, ws ids.WorkspaceID, log d
 }
 
 // unansweredRollback plans the rollback a turn stop that asked for one
-// performs (agentrepl.v1.InterruptTurn.roll_back_unanswered): the latest
+// performs (zettel.v1.InterruptTurn.roll_back_unanswered): the latest
 // prompt's, when a turn is open and nothing the agent produced follows the
 // prompt. ok is false, and the stop only stops, otherwise.
 func (s *server) unansweredRollback(ctx context.Context, ws ids.WorkspaceID, log dlog.Logger) (rollbackPlan, bool, error) {
@@ -275,12 +275,12 @@ func (s *server) unansweredRollback(ctx context.Context, ws ids.WorkspaceID, log
 // rollBackErrorOf answers the RollBackError a refused rollback ERR is
 // relayed as. ERR is always a refusal (workspace.InterruptOutcome
 // .RollbackRefused), so a failure here is a defect, answered as one.
-func (s *server) rollBackErrorOf(log dlog.Logger, rpc string, err error) (*agentreplv1.RollBackError, error) {
+func (s *server) rollBackErrorOf(log dlog.Logger, rpc string, err error) (*zettelv1.RollBackError, error) {
 	r, ok := s.rollBackRefusalOf(err)
 	if !ok {
 		return nil, fail(log, rpc, fmt.Errorf("a refused rollback carried a failure, not a refusal: %w", err))
 	}
-	holder := &agentreplv1.RollBackResponse{}
+	holder := &zettelv1.RollBackResponse{}
 	if !setResponseError(holder, r.Arm, r.Fields) {
 		return nil, UnlandedArm(log, rpc, r.Arm, r.Reason, r.NotFound)
 	}
@@ -291,21 +291,21 @@ func (s *server) rollBackErrorOf(log dlog.Logger, rpc string, err error) (*agent
 // WS: nil when no prompt can be rolled back; `immediate`, with a token minted
 // for the latest prompt, when nothing the agent produced follows it; `choose`
 // when agent output does. See endpoint_interrupt.proto.
-func (s *server) interruptRollbackOffer(ctx context.Context, ws ids.WorkspaceID, log dlog.Logger) (*agentreplv1.InterruptNothingRunningRollback, error) {
+func (s *server) interruptRollbackOffer(ctx context.Context, ws ids.WorkspaceID, log dlog.Logger) (*zettelv1.InterruptNothingRunningRollback, error) {
 	plan, ok, err := s.planLatestPrompt(ctx, ws, log, "the stop key found nothing running")
 	if err != nil || !ok {
 		return nil, err
 	}
 	if plan.followed {
 		log.Info(opRollback, "the stop key found nothing running; agent output follows the latest prompt, so the reader chooses", plan.context())
-		return &agentreplv1.InterruptNothingRunningRollback{Offer: &agentreplv1.InterruptNothingRunningRollback_Choose{
-			Choose: &agentreplv1.InterruptNothingRunningRollbackChoose{}}}, nil
+		return &zettelv1.InterruptNothingRunningRollback{Offer: &zettelv1.InterruptNothingRunningRollback_Choose{
+			Choose: &zettelv1.InterruptNothingRunningRollbackChoose{}}}, nil
 	}
 	plan.requireBare = true
 	token := s.mintRollbackToken(plan)
 	log.Info(opRollback, "the stop key found nothing running and nothing after the latest prompt; it is offered for rollback at once", plan.context())
-	return &agentreplv1.InterruptNothingRunningRollback{Offer: &agentreplv1.InterruptNothingRunningRollback_Immediate{
-		Immediate: &agentreplv1.InterruptNothingRunningRollbackImmediate{Token: &agentreplv1.RollbackToken{Value: token}}}}, nil
+	return &zettelv1.InterruptNothingRunningRollback{Offer: &zettelv1.InterruptNothingRunningRollback_Immediate{
+		Immediate: &zettelv1.InterruptNothingRunningRollbackImmediate{Token: &zettelv1.RollbackToken{Value: token}}}}, nil
 }
 
 // rollBackRefusalOf answers the RollBackError arm a rollback the verbs
@@ -384,34 +384,34 @@ func (s *server) planRollback(ctx context.Context, ws ids.WorkspaceID, log dlog.
 }
 
 // view is the plan as the confirmation draws it.
-func (p rollbackPlan) view(token string) *agentreplv1.RollbackPlan {
-	view := &agentreplv1.RollbackPlan{
-		Token:  &agentreplv1.RollbackToken{Value: token},
-		Target: &agentreplv1.RollbackPlanTarget{Excerpt: p.excerpt, PromptsDropped: uint32(len(p.turns))},
-		Files:  &agentreplv1.RollbackPlanFiles{},
+func (p rollbackPlan) view(token string) *zettelv1.RollbackPlan {
+	view := &zettelv1.RollbackPlan{
+		Token:  &zettelv1.RollbackToken{Value: token},
+		Target: &zettelv1.RollbackPlanTarget{Excerpt: p.excerpt, PromptsDropped: uint32(len(p.turns))},
+		Files:  &zettelv1.RollbackPlanFiles{},
 	}
 	switch {
 	case p.named:
-		view.Target.Chosen = &agentreplv1.RollbackPlanTarget_Named{Named: &agentreplv1.RollbackPlanTargetNamed{}}
+		view.Target.Chosen = &zettelv1.RollbackPlanTarget_Named{Named: &zettelv1.RollbackPlanTargetNamed{}}
 	case p.selected:
-		view.Target.Chosen = &agentreplv1.RollbackPlanTarget_Selected{Selected: &agentreplv1.RollbackPlanTargetSelected{}}
+		view.Target.Chosen = &zettelv1.RollbackPlanTarget_Selected{Selected: &zettelv1.RollbackPlanTargetSelected{}}
 	default:
-		view.Target.Chosen = &agentreplv1.RollbackPlanTarget_Latest{Latest: &agentreplv1.RollbackPlanTargetLatest{}}
+		view.Target.Chosen = &zettelv1.RollbackPlanTarget_Latest{Latest: &zettelv1.RollbackPlanTargetLatest{}}
 	}
 	if p.restore {
-		restored := &agentreplv1.RollbackPlanFilesRestored{}
+		restored := &zettelv1.RollbackPlanFilesRestored{}
 		if p.detached > 0 {
-			restored.CancelDetached = &agentreplv1.RollbackPlanCancelDetached{Items: uint32(p.detached)}
+			restored.CancelDetached = &zettelv1.RollbackPlanCancelDetached{Items: uint32(p.detached)}
 		}
-		view.Files.Files = &agentreplv1.RollbackPlanFiles_Restored{Restored: restored}
+		view.Files.Files = &zettelv1.RollbackPlanFiles_Restored{Restored: restored}
 	} else {
-		view.Files.Files = &agentreplv1.RollbackPlanFiles_Kept{Kept: &agentreplv1.RollbackPlanFilesKept{}}
+		view.Files.Files = &zettelv1.RollbackPlanFiles_Kept{Kept: &zettelv1.RollbackPlanFilesKept{}}
 	}
 	if p.running {
-		view.Interrupt = &agentreplv1.RollbackPlanInterrupt{}
+		view.Interrupt = &zettelv1.RollbackPlanInterrupt{}
 	}
 	if len(p.dropHeld) > 0 {
-		view.DropQueued = &agentreplv1.RollbackPlanDropQueued{Prompts: uint32(len(p.dropHeld))}
+		view.DropQueued = &zettelv1.RollbackPlanDropQueued{Prompts: uint32(len(p.dropHeld))}
 	}
 	return view
 }

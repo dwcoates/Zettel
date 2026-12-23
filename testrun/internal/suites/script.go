@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"agentrepl/testrun/internal/command"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/testtimes"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/command"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/roster"
 )
 
 func splitScriptUnits(l Layout, s roster.Suite) (Units, error) {

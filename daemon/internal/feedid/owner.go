@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // owner.go — THE ONE RULE for which feed an agent's work is drawn in. The feed

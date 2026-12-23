@@ -1,7 +1,7 @@
-module agentrepl/sockethold
+module zettel/sockethold
 
 go 1.24.0
 
-require agentrepl/logging v0.0.0
+require zettel/logging v0.0.0
 
-replace agentrepl/logging => ../logging/go
+replace zettel/logging => ../logging/go

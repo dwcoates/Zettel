@@ -14,21 +14,21 @@ import (
 	"syscall"
 	"time"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
-	"agentrepl/proto/shim/v1/shimv1connect"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
+	"zettel/proto/shim/v1/shimv1connect"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/kernelevent"
-	"agent-repld/internal/procgroup"
-	"agent-repld/internal/protoarm"
-	"agent-repld/internal/shimsocket"
-	"agent-repld/internal/transportcut"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/kernelevent"
+	"zettel/daemon/internal/procgroup"
+	"zettel/daemon/internal/protoarm"
+	"zettel/daemon/internal/shimsocket"
+	"zettel/daemon/internal/transportcut"
 )
 
 // HealthyStandDownExit is the MEASURED time a healthy shim takes to leave on

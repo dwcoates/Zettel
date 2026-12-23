@@ -19,7 +19,7 @@ import (
 // EnvWorkspace names, to a test run the daemon starts, the workspace the run
 // is for (its own tests, or its merge's gate): the name the run writes into
 // the seat it holds, and the name a waiting run's line gives it.
-const EnvWorkspace = "AGENT_REPL_TEST_WORKSPACE"
+const EnvWorkspace = "ZETTEL_TEST_WORKSPACE"
 
 // Marker opens every RAM disk seat line, after the runner's own prefix.
 const Marker = "RAM disk seat: "
@@ -49,7 +49,7 @@ var explain = map[Reason]string{
 // name, or, when no workspace started it, by its runner's pid.
 type Holder struct {
 	// Workspace is the name of the workspace whose run holds the seat, empty
-	// for a run started outside agent-repl.
+	// for a run started outside Zettel.
 	Workspace string
 	// Pid is the holding runner's process id.
 	Pid int

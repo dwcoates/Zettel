@@ -1,9 +1,9 @@
 package loginpty
 
 import (
-	"agent-repld/internal/inflight"
 	"context"
 	"sync"
+	"zettel/daemon/internal/inflight"
 )
 
 // subscriber is one attached viewer's stream.

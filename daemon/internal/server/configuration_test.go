@@ -7,14 +7,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // slackGap is a feature the report tests send.
-func slackGap() *agentreplv1.UnconfiguredFeature {
-	return &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_SlackTeam{
-		SlackTeam: &agentreplv1.UnconfiguredSlackTeam{Subdomain: "acme"},
+func slackGap() *zettelv1.UnconfiguredFeature {
+	return &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_SlackTeam{
+		SlackTeam: &zettelv1.UnconfiguredSlackTeam{Subdomain: "acme"},
 	}}
 }
 
@@ -24,7 +24,7 @@ func TestReportUnconfiguredFeatureHandsTheMeetingToTheMonitor(t *testing.T) {
 
 	// Act
 	resp, err := h.Client.ReportUnconfiguredFeature(context.Background(),
-		connect.NewRequest(&agentreplv1.ReportUnconfiguredFeatureRequest{Workspace: ref(), Feature: slackGap()}))
+		connect.NewRequest(&zettelv1.ReportUnconfiguredFeatureRequest{Workspace: ref(), Feature: slackGap()}))
 
 	// Assert
 	if err != nil {
@@ -45,7 +45,7 @@ func TestReportUnconfiguredFeatureRefusesAnUnknownWorkspace(t *testing.T) {
 
 	// Act
 	resp, err := h.Client.ReportUnconfiguredFeature(context.Background(),
-		connect.NewRequest(&agentreplv1.ReportUnconfiguredFeatureRequest{Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"}, Feature: slackGap()}))
+		connect.NewRequest(&zettelv1.ReportUnconfiguredFeatureRequest{Workspace: &workspacev1.WorkspaceRef{Id: "ws-nope"}, Feature: slackGap()}))
 
 	// Assert
 	if err != nil {
@@ -62,13 +62,13 @@ func TestReportUnconfiguredFeatureRefusesAnUnknownWorkspace(t *testing.T) {
 func TestReportUnconfiguredFeatureRefusesAMalformedRequest(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.ReportUnconfiguredFeatureRequest
+		req  *zettelv1.ReportUnconfiguredFeatureRequest
 	}{
-		{name: "no workspace", req: &agentreplv1.ReportUnconfiguredFeatureRequest{Feature: slackGap()}},
-		{name: "no feature", req: &agentreplv1.ReportUnconfiguredFeatureRequest{Workspace: ref()}},
-		{name: "a feature with no arm", req: &agentreplv1.ReportUnconfiguredFeatureRequest{Workspace: ref(), Feature: &agentreplv1.UnconfiguredFeature{}}},
-		{name: "a feature missing its detail", req: &agentreplv1.ReportUnconfiguredFeatureRequest{Workspace: ref(),
-			Feature: &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_SlackTeam{SlackTeam: &agentreplv1.UnconfiguredSlackTeam{}}}}},
+		{name: "no workspace", req: &zettelv1.ReportUnconfiguredFeatureRequest{Feature: slackGap()}},
+		{name: "no feature", req: &zettelv1.ReportUnconfiguredFeatureRequest{Workspace: ref()}},
+		{name: "a feature with no arm", req: &zettelv1.ReportUnconfiguredFeatureRequest{Workspace: ref(), Feature: &zettelv1.UnconfiguredFeature{}}},
+		{name: "a feature missing its detail", req: &zettelv1.ReportUnconfiguredFeatureRequest{Workspace: ref(),
+			Feature: &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_SlackTeam{SlackTeam: &zettelv1.UnconfiguredSlackTeam{}}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -90,19 +90,19 @@ func TestReportUnconfiguredFeatureRefusesAMalformedRequest(t *testing.T) {
 }
 
 func TestPersistentWifiGaps(t *testing.T) {
-	refused := &agentreplv1.UpdatePersistentWifiModeResponse{Result: &agentreplv1.UpdatePersistentWifiModeResponse_Error{
-		Error: &agentreplv1.UpdatePersistentWifiModeError{Cause: &agentreplv1.UpdatePersistentWifiModeError_PowerSettingsRefused{
-			PowerSettingsRefused: &agentreplv1.UpdatePersistentWifiModePowerSettingsRefused{Detail: "sudo: a password is required"},
+	refused := &zettelv1.UpdatePersistentWifiModeResponse{Result: &zettelv1.UpdatePersistentWifiModeResponse_Error{
+		Error: &zettelv1.UpdatePersistentWifiModeError{Cause: &zettelv1.UpdatePersistentWifiModeError_PowerSettingsRefused{
+			PowerSettingsRefused: &zettelv1.UpdatePersistentWifiModePowerSettingsRefused{Detail: "sudo: a password is required"},
 		}},
 	}}
-	unkept := &agentreplv1.UpdatePersistentWifiModeResponse{Result: &agentreplv1.UpdatePersistentWifiModeResponse_Error{
-		Error: &agentreplv1.UpdatePersistentWifiModeError{Cause: &agentreplv1.UpdatePersistentWifiModeError_ChoiceUnkept{
-			ChoiceUnkept: &agentreplv1.UpdatePersistentWifiModeChoiceUnkept{Detail: "read-only"},
+	unkept := &zettelv1.UpdatePersistentWifiModeResponse{Result: &zettelv1.UpdatePersistentWifiModeResponse_Error{
+		Error: &zettelv1.UpdatePersistentWifiModeError{Cause: &zettelv1.UpdatePersistentWifiModeError_ChoiceUnkept{
+			ChoiceUnkept: &zettelv1.UpdatePersistentWifiModeChoiceUnkept{Detail: "read-only"},
 		}},
 	}}
 	tests := []struct {
 		name string
-		resp *agentreplv1.UpdatePersistentWifiModeResponse
+		resp *zettelv1.UpdatePersistentWifiModeResponse
 		goos string
 		want []string
 	}{
@@ -145,13 +145,13 @@ func TestAPersistentWifiChangeTellsTheWorkspaceThatAskedOfAGap(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.PersistentWifi.response = &agentreplv1.UpdatePersistentWifiModeResponse{Result: &agentreplv1.UpdatePersistentWifiModeResponse_Error{
-				Error: &agentreplv1.UpdatePersistentWifiModeError{Cause: &agentreplv1.UpdatePersistentWifiModeError_PowerSettingsRefused{
-					PowerSettingsRefused: &agentreplv1.UpdatePersistentWifiModePowerSettingsRefused{Detail: "sudo: a password is required"},
+			h.PersistentWifi.response = &zettelv1.UpdatePersistentWifiModeResponse{Result: &zettelv1.UpdatePersistentWifiModeResponse_Error{
+				Error: &zettelv1.UpdatePersistentWifiModeError{Cause: &zettelv1.UpdatePersistentWifiModeError_PowerSettingsRefused{
+					PowerSettingsRefused: &zettelv1.UpdatePersistentWifiModePowerSettingsRefused{Detail: "sudo: a password is required"},
 				}},
 			}}
-			req := &agentreplv1.UpdatePersistentWifiModeRequest{
-				Action:    &agentreplv1.UpdatePersistentWifiModeRequest_On{On: &agentreplv1.UpdatePersistentWifiModeOn{}},
+			req := &zettelv1.UpdatePersistentWifiModeRequest{
+				Action:    &zettelv1.UpdatePersistentWifiModeRequest_On{On: &zettelv1.UpdatePersistentWifiModeOn{}},
 				AskedFrom: tt.asked,
 			}
 
@@ -176,8 +176,8 @@ func TestAPersistentWifiChangeTellsTheWorkspaceThatAskedOfAGap(t *testing.T) {
 func TestAPersistentWifiChangeRefusesAMalformedAskingWorkspace(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	req := &agentreplv1.UpdatePersistentWifiModeRequest{
-		Action:    &agentreplv1.UpdatePersistentWifiModeRequest_On{On: &agentreplv1.UpdatePersistentWifiModeOn{}},
+	req := &zettelv1.UpdatePersistentWifiModeRequest{
+		Action:    &zettelv1.UpdatePersistentWifiModeRequest_On{On: &zettelv1.UpdatePersistentWifiModeOn{}},
 		AskedFrom: &workspacev1.WorkspaceRef{},
 	}
 

@@ -17,7 +17,7 @@
     "task_updated{patch.is_backgrounded} present or ABSENT — either answer settles the gotcha",
     "whatever the agent tool result carries when it is backgrounded by the user"
   ],
-  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-ctrl-b-detach-of-foreground-subagent-8iME4O-cwd",
+  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-ctrl-b-detach-of-foreground-subagent-8iME4O-cwd",
   "api_key_source": "none",
   "auth_mode": "config_root",
   "captured_at": "2026-09-01T21:31:30.543Z",

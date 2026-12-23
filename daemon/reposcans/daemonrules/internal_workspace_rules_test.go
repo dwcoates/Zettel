@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
 // internalWorkspaceDir is the package these rules hold, under the daemon module's root.
@@ -337,7 +337,7 @@ func TestEveryReapedCheckGoesThroughHeld(t *testing.T) {
 // speaks in Slack. What a thread is told of a workspace's LIFECYCLE is its
 // repository's hooks' to say, never the daemon's. The daemon posts only the
 // message an agent hands it for a thread its workspace follows
-// (agentrepl.v1.PostToSlackThread), so:
+// (zettel.v1.PostToSlackThread), so:
 //   - every Slack command line is spelled in internal/gnsclient alone, the
 //     daemon's one way to Slack;
 //   - gnsclient's Post is called from slackwatch's post verb alone.
@@ -555,7 +555,7 @@ func TestEveryGateAnswerTheDaemonChoosesUsesTheDefaultSummarizerAnswer(t *testin
 		// compaction through one helper, never by hand. The helper's one call
 		// lives in deploychecks.go (answerColdGateByCompaction), which every
 		// automatic pass, answers.go's included, goes through.
-		if strings.Contains(string(body), "&agentreplv1.AnswerColdGateCompact{") {
+		if strings.Contains(string(body), "&zettelv1.AnswerColdGateCompact{") {
 			t.Fatalf("%s builds a gate's compaction by hand; it must use defaultSummarizerAnswer()", file)
 		}
 		if file == "deploychecks.go" && !strings.Contains(string(body), "defaultSummarizerAnswer()") {

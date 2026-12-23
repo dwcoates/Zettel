@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/gitclient"
+	"zettel/daemon/internal/gitclient"
 )
 
 var (

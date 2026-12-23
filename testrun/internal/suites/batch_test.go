@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/testrun/roster"
+	"zettel/testrun/roster"
 )
 
 // sizes is the batching the cases batch under: the default, so the sizes the

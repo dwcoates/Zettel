@@ -1,4 +1,4 @@
-// Package checkout resolves the agent-repl checkout the daemon binary was
+// Package checkout resolves the Zettel checkout the daemon binary was
 // deployed from, which is what the --shim-main, --webapp-dist and
 // --prompts-dir defaults are relative to.
 package checkout
@@ -11,16 +11,16 @@ import (
 )
 
 // Env is the environment override for the checkout root.
-const Env = "AGENT_REPL_CHECKOUT"
+const Env = "ZETTEL_CHECKOUT"
 
 // marker is the module-root directory name, relative to a repository root,
-// that identifies a checkout of agent-repl.
-const marker = "modules/app/agent-repl"
+// that identifies a checkout of Zettel.
+const marker = "modules/app/zettel"
 
-// Root resolves the checkout root: $AGENT_REPL_CHECKOUT when set, otherwise
+// Root resolves the checkout root: $ZETTEL_CHECKOUT when set, otherwise
 // the nearest ancestor of exePath that contains the marker
-// "modules/app/agent-repl". The answer is the module root, i.e. the
-// "modules/app/agent-repl" directory itself.
+// "modules/app/zettel". The answer is the module root, i.e. the
+// "modules/app/zettel" directory itself.
 //
 // When the environment variable is set, it is used verbatim (cleaned with
 // filepath.Clean) and is not validated against the marker, because an
@@ -31,7 +31,7 @@ const marker = "modules/app/agent-repl"
 // and the search walks upward from the executable's directory. At each
 // ancestor, that ancestor is the root if its path ends with the marker, or
 // if it contains the marker as a subdirectory, in which case
-// "<ancestor>/modules/app/agent-repl" is the root; whichever is found first
+// "<ancestor>/modules/app/zettel" is the root; whichever is found first
 // walking up wins.
 //
 // If neither the environment variable nor the walk yields a root, Root
@@ -59,7 +59,7 @@ func BuiltFromLink(root string) string {
 }
 
 // builtFromSymbol is builtFrom's linker name.
-const builtFromSymbol = "agent-repld/internal/checkout.builtFrom"
+const builtFromSymbol = "zettel/daemon/internal/checkout.builtFrom"
 
 // resolveRoot is Root with its LAST RESORT injected. The stamp is the one
 // input the process cannot change, so the refusal that follows a walk finding
@@ -97,13 +97,13 @@ func resolveRoot(exePath, stamp string) (string, error) {
 	// would have been copied out of.
 	if stamp == "" {
 		return "", fmt.Errorf(
-			"resolve agent-repl checkout: no ancestor of %q contains %q, and the binary carries no %s stamp; set %s to override",
+			"resolve Zettel checkout: no ancestor of %q contains %q, and the binary carries no %s stamp; set %s to override",
 			exePath, marker, builtFromSymbol, Env)
 	}
 	root := filepath.Clean(stamp)
 	if !hasMarkerSuffix(root) {
 		return "", fmt.Errorf(
-			"resolve agent-repl checkout: no ancestor of %q contains %q, and the stamped root %q is not a %q module root; set %s to override",
+			"resolve Zettel checkout: no ancestor of %q contains %q, and the stamped root %q is not a %q module root; set %s to override",
 			exePath, marker, stamp, marker, Env)
 	}
 	// A checkout that moved after the binary was built leaves a stamp that no
@@ -111,20 +111,20 @@ func resolveRoot(exePath, stamp string) (string, error) {
 	info, err := os.Stat(root)
 	if err != nil {
 		return "", fmt.Errorf(
-			"resolve agent-repl checkout: no ancestor of %q contains %q, and the stamped root is unusable: %w; set %s to override",
+			"resolve Zettel checkout: no ancestor of %q contains %q, and the stamped root is unusable: %w; set %s to override",
 			exePath, marker, err, Env)
 	}
 	if !info.IsDir() {
 		return "", fmt.Errorf(
-			"resolve agent-repl checkout: no ancestor of %q contains %q, and the stamped root %q is not a directory; set %s to override",
+			"resolve Zettel checkout: no ancestor of %q contains %q, and the stamped root %q is not a directory; set %s to override",
 			exePath, marker, stamp, Env)
 	}
 	return root, nil
 }
 
 // RepoRoot answers the repository root that contains the module root root:
-// root with its trailing "modules/app/agent-repl" segments removed. A root that
-// does not end in the marker (an unvalidated $AGENT_REPL_CHECKOUT) names no
+// root with its trailing "modules/app/zettel" segments removed. A root that
+// does not end in the marker (an unvalidated $ZETTEL_CHECKOUT) names no
 // repository, so RepoRoot refuses it loudly rather than guessing one.
 func RepoRoot(root string) (string, error) {
 	clean := filepath.Clean(root)
@@ -145,7 +145,7 @@ func VocabDir(root string) string {
 }
 
 // hasMarkerSuffix reports whether dir's path ends with the marker's
-// segments, i.e. dir is itself the "modules/app/agent-repl" directory.
+// segments, i.e. dir is itself the "modules/app/zettel" directory.
 func hasMarkerSuffix(dir string) bool {
 	markerSegments := strings.Split(marker, "/")
 	dirSegments := strings.Split(filepath.ToSlash(dir), "/")
@@ -185,7 +185,7 @@ func Repository(root string) string {
 	clean := filepath.Clean(root)
 	repo, ok := strings.CutSuffix(clean, string(filepath.Separator)+filepath.FromSlash(marker))
 	if !ok {
-		panic(fmt.Sprintf("checkout: %s is no agent-repl module root (it does not end with %s)", root, marker))
+		panic(fmt.Sprintf("checkout: %s is no Zettel module root (it does not end with %s)", root, marker))
 	}
 	return repo
 }

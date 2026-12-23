@@ -17,11 +17,11 @@ package main
 import (
 	"fmt"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-claude-sidecar/internal/handler"
-	"agentrepl/shim-claude-sidecar/internal/logging"
-	"agentrepl/shim-claude-sidecar/internal/stale"
-	"agentrepl/shim-claude-sidecar/internal/tail"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/handler"
+	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/stale"
+	"zettel/shim-claude-sidecar/internal/tail"
 )
 
 // taskObserverSink is implemented by a handler whose converter accepts the

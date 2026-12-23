@@ -21,7 +21,7 @@ import type { DescMessage, Message } from "@bufbuild/protobuf";
 import { ConnectError } from "@connectrpc/connect";
 import { controlPlaneFailed } from "../failure/sink.js";
 import { createLogger } from "../log.js";
-import type { AgentReplClient } from "./client.js";
+import type { ZettelClient } from "./client.js";
 import type { AppContext } from "./context.js";
 import { callFailure, refusalOf, type Cause, type SentenceTable } from "./refuse.js";
 import { requireCase, unreachableArm } from "./strict.js";
@@ -42,7 +42,7 @@ export interface ControlCall<Res extends Message, Success> {
   /** What the reader asked for, in their words: the chip's request and the refusal record's verb. */
   readonly what: string;
   /** Send the request. */
-  readonly send: (client: AgentReplClient) => Promise<Res>;
+  readonly send: (client: ZettelClient) => Promise<Res>;
   /** The response's schema. */
   readonly schema: DescMessage;
   /** The response's result oneof. */
@@ -97,7 +97,7 @@ export async function reportedUnary<Res extends Message>(
   ctx: UnaryContext,
   what: string,
   rpc: string,
-  send: (client: AgentReplClient) => Promise<Res>,
+  send: (client: ZettelClient) => Promise<Res>,
   schema: DescMessage,
 ): Promise<Res | undefined> {
   try {

@@ -1,7 +1,6 @@
 package run
 
 import (
-	"agentrepl/testrun/internal/testdir"
 	"bufio"
 	"os"
 	"path/filepath"
@@ -9,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"zettel/testrun/internal/testdir"
 )
 
 // A reader that can stop before its input ends must never be fed by a pipe.

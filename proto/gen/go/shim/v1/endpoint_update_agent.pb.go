@@ -11,12 +11,12 @@
 package shimv1
 
 import (
-	v1 "agentrepl/proto/conversation/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
 )
 
 const (
@@ -671,7 +671,7 @@ const file_shim_v1_endpoint_update_agent_proto_rawDesc = "" +
 	"\x19UpdateAgentAnswerMismatch\"\x1b\n" +
 	"\x19UpdateAgentNothingRunning\"\x16\n" +
 	"\x14UpdateAgentNoSession\"\x1b\n" +
-	"\x19UpdateAgentNotDeliverableB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"\x19UpdateAgentNotDeliverableB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_update_agent_proto_rawDescOnce sync.Once

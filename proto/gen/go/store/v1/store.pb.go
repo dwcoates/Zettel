@@ -27,13 +27,13 @@
 package storev1
 
 import (
-	v1 "agentrepl/proto/conversation/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	structpb "google.golang.org/protobuf/types/known/structpb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
 )
 
 const (
@@ -2519,7 +2519,7 @@ const file_store_v1_store_proto_rawDesc = "" +
 	"\rsteps_between\x18\x03 \x01(\v2#.store.v1.StoreTurnHeadStepsBetweenH\x00R\fstepsBetweenB\t\n" +
 	"\abetween\"\x17\n" +
 	"\x15StoreTurnHeadAdjacent\"\x1b\n" +
-	"\x19StoreTurnHeadStepsBetweenB\"Z agentrepl/proto/store/v1;storev1b\x06proto3"
+	"\x19StoreTurnHeadStepsBetweenB\x1fZ\x1dzettel/proto/store/v1;storev1b\x06proto3"
 
 var (
 	file_store_v1_store_proto_rawDescOnce sync.Once

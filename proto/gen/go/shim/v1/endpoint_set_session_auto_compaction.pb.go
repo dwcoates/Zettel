@@ -399,7 +399,7 @@ const file_shim_v1_endpoint_set_session_auto_compaction_proto_rawDesc = "" +
 	"\x06detail\x18\x03 \x01(\tR\x06detailB\a\n" +
 	"\x05cause\"#\n" +
 	"!SetSessionAutoCompactionNoSession\"'\n" +
-	"%SetSessionAutoCompactionVendorRefusedB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"%SetSessionAutoCompactionVendorRefusedB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_set_session_auto_compaction_proto_rawDescOnce sync.Once

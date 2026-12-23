@@ -22,8 +22,8 @@ import (
 	"testing"
 	"time"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-claude-sidecar/internal/convert"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/convert"
 )
 
 const (

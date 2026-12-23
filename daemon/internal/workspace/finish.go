@@ -9,15 +9,15 @@ import (
 	"strings"
 	"sync"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/wsm"
 )
 
 // Finish ends a workspace whose work was DELIVERED or ABANDONED, as BY asked:
@@ -45,7 +45,7 @@ func (v *verbs) Finish(ctx context.Context, ws ids.WorkspaceID, by wsm.FinishCau
 }
 
 // FinishForced is the user closing WS over its unfinished work
-// (agentrepl.v1.FinishWorkspaceDelivered.force): none of the quietness
+// (zettel.v1.FinishWorkspaceDelivered.force): none of the quietness
 // blockers but a held lease refuses it, and the worktree goes with whatever it
 // holds. See clearForForcedFinish. The family rule still applies under
 // wsm.ChildrenHold.

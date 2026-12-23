@@ -7,12 +7,12 @@
 package integration
 
 import (
-	"agentrepl/shim-store/internal/testclose"
 	"fmt"
 	"strings"
 	"testing"
+	"zettel/shim-store/internal/testclose"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // smallWatchBuffer is deliberately far below the production default so the

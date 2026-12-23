@@ -23,7 +23,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file frontend/v1/status_panel.proto.
  */
 export const file_frontend_v1_status_panel: GenFile = /*@__PURE__*/
-  fileDesc("Ch5mcm9udGVuZC92MS9zdGF0dXNfcGFuZWwucHJvdG8SC2Zyb250ZW5kLnYxIjwKD1N0YXR1c1BhbmVsVmlldxIpCgRyb3dzGAEgAygLMhsuZnJvbnRlbmQudjEuU3RhdHVzUGFuZWxSb3ciLgoOU3RhdHVzUGFuZWxSb3cSDQoFbGFiZWwYASABKAkSDQoFdmFsdWUYAiABKAlCKFomYWdlbnRyZXBsL3Byb3RvL2Zyb250ZW5kL3YxO2Zyb250ZW5kdjFiBnByb3RvMw");
+  fileDesc("Ch5mcm9udGVuZC92MS9zdGF0dXNfcGFuZWwucHJvdG8SC2Zyb250ZW5kLnYxIjwKD1N0YXR1c1BhbmVsVmlldxIpCgRyb3dzGAEgAygLMhsuZnJvbnRlbmQudjEuU3RhdHVzUGFuZWxSb3ciLgoOU3RhdHVzUGFuZWxSb3cSDQoFbGFiZWwYASABKAkSDQoFdmFsdWUYAiABKAlCJVojemV0dGVsL3Byb3RvL2Zyb250ZW5kL3YxO2Zyb250ZW5kdjFiBnByb3RvMw");
 
 /**
  * The panel, resolved. EMPTY rows means no init has landed yet, which the

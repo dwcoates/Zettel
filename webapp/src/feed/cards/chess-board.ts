@@ -27,7 +27,7 @@ import type {
   FeedChessBoard,
   FeedChessBoardReady,
 } from "../../../../proto/gen/ts/frontend/v1/chess_board_pb";
-import { InspectChessBoardSquareResponseSchema } from "../../../../proto/gen/ts/agentrepl/v1/endpoint_inspect_chess_board_square_pb";
+import { InspectChessBoardSquareResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_inspect_chess_board_square_pb";
 import { createLogger } from "../../log.js";
 import type { AppContext } from "../../rpc/context.js";
 import { requireCase, requireMessage, unreachableArm } from "../../rpc/strict.js";

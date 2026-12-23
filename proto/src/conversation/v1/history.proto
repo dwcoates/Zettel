@@ -13,7 +13,7 @@ import "conversation/v1/agent.proto";
 import "conversation/v1/peer.proto";
 import "conversation/v1/turn.proto";
 
-option go_package = "agentrepl/proto/conversation/v1;conversationv1";
+option go_package = "zettel/proto/conversation/v1;conversationv1";
 
 // One page: a contiguous run of an agent's history in DESCENDING CONVERSATION
 // PLACE (the entry the conversation reached last comes first), and whether

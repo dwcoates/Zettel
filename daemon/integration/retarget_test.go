@@ -9,12 +9,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 )
 
 // retarget_test.go exercises SetWorkspaceParent and the command file's
@@ -54,12 +54,12 @@ func newRetargetFamily(t *testing.T, opts harness.Opts, repo *harness.Repo) *ret
 	// cannot be the creator. These families exist to pin what a parent is told
 	// of such a child.
 	create := func(parent, requester *workspacev1.WorkspaceRef) *workspacev1.WorkspaceRef {
-		req := &agentreplv1.CreateWorkspaceRequest{
-			Originator:    &agentreplv1.WorkspaceOriginator{Originator: &agentreplv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &agentreplv1.WorkspaceOriginatorUserOrWorkspace{}}},
+		req := &zettelv1.CreateWorkspaceRequest{
+			Originator:    &zettelv1.WorkspaceOriginator{Originator: &zettelv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &zettelv1.WorkspaceOriginatorUserOrWorkspace{}}},
 			Repository:    repository,
 			Requester:     harness.User(),
 			ContextOrigin: harness.Fresh(),
-			Form:          &agentreplv1.CreateWorkspaceRequest_Standard{Standard: &agentreplv1.CreateWorkspaceStandard{Relationship: harness.Peer()}},
+			Form:          &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{Relationship: harness.Peer()}},
 		}
 		if parent != nil {
 			req.GetStandard().Relationship = harness.Child(parent)
@@ -110,15 +110,15 @@ func TestSetWorkspaceParentToTopLevelUnnestsTellsTheSessionAndMergesToTheMainChe
 	script := repo.TestAllScript()
 	script.SetExitCode(0)
 	script.SetStdout("daemon: passed in 1s\n")
-	repo.DeploysAsAgentRepl()
+	repo.DeploysAsZettel()
 	f := newRetargetFamily(t, harness.Opts{
 		Timeout: harness.MergeChainTimeout,
 	}, repo)
 
 	// Act
-	resp, err := f.d.Client().SetWorkspaceParent(f.d.Ctx(), connect.NewRequest(&agentreplv1.SetWorkspaceParentRequest{
+	resp, err := f.d.Client().SetWorkspaceParent(f.d.Ctx(), connect.NewRequest(&zettelv1.SetWorkspaceParentRequest{
 		Workspace: f.child,
-		Parent:    &agentreplv1.SetWorkspaceParentRequest_TopLevel{TopLevel: &agentreplv1.SetWorkspaceParentTopLevel{}},
+		Parent:    &zettelv1.SetWorkspaceParentRequest_TopLevel{TopLevel: &zettelv1.SetWorkspaceParentTopLevel{}},
 		// A retarget keeps its landing unless it names one: unnesting AND
 		// landing on main is asked for by name.
 		LandingTarget: harness.LandsOnPrimary(),
@@ -130,7 +130,7 @@ func TestSetWorkspaceParentToTopLevelUnnestsTellsTheSessionAndMergesToTheMainChe
 	}
 	awaitRoster(t, f.d, f.roster, "the child at the top level", f.topLevel)
 	notice := f.expectNotice(t)
-	if !strings.Contains(notice, "main checkout at `"+repo.Dir+"`") || !strings.Contains(notice, "`agent-repld workspace finished here -placement back`") {
+	if !strings.Contains(notice, "main checkout at `"+repo.Dir+"`") || !strings.Contains(notice, "`zettel workspace finished here -placement back`") {
 		t.Fatalf("notice = %q, want the main checkout named and the merge command", notice)
 	}
 	pushConcludedTurn(f.d.Shim(f.child), mainAgent, "notice-read")

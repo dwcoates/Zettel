@@ -19,7 +19,7 @@ func TestLockDirPrefersTheTestOverride(t *testing.T) {
 
 	// Assert
 	if got != "/tmp/locks" {
-		t.Fatalf("LockDir = %q, want the AGENT_REPL_LOCK_DIR override", got)
+		t.Fatalf("LockDir = %q, want the ZETTEL_LOCK_DIR override", got)
 	}
 }
 
@@ -31,7 +31,7 @@ func TestLockDirFallsBackToTheContractedCacheDir(t *testing.T) {
 	got := LockDir(env, "/Users/someone")
 
 	// Assert
-	want := filepath.Join("/Users/someone", ".cache", "agent-repl", "run")
+	want := filepath.Join("/Users/someone", ".cache", "zettel", "run")
 	if got != want {
 		t.Fatalf("LockDir = %q, want %q", got, want)
 	}

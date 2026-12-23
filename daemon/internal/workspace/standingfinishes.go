@@ -3,14 +3,14 @@ package workspace
 import (
 	"context"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/noticeloop"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/noticeloop"
+	"zettel/daemon/internal/wsm"
 )
 
 // StandingFinishes judges standing finish requests again
-// (agentrepl.v1.FinishWorkspaceDelivered.stand) on every edge that can clear
+// (zettel.v1.FinishWorkspaceDelivered.stand) on every edge that can clear
 // what blocks one, and finishes the workspace once nothing does. NOTHING POLLS: each
 // edge reports a workspace, or every request, and one loop judges them in
 // order, so no two judgments of one workspace ever race.

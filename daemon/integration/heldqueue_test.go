@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 )
 
 // TestTheOwnersWorkedExampleOfTheHeldQueue is the owner's worked example of

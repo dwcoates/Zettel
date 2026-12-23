@@ -114,7 +114,7 @@ substatus that stands for the whole turn. The owner wants the status called
    section) never grows in height. The status and substatus may wrap on word
    boundaries. Codify the one-line activity rule in the webapp's AGENTS.md.
 
-### Definitions (codify in `modules/app/agent-repl/AGENTS.md`)
+### Definitions (codify in `modules/app/zettel/AGENTS.md`)
 
 - **QUIET STRETCH**: the period between the moment a feed item has FULLY
   LANDED and the moment the next feed item FIRST SURFACES (partially — it need
@@ -156,7 +156,7 @@ substatus that stands for the whole turn. The owner wants the status called
   this file as they are decided) → regenerate bindings → daemon footer
   resolver (+ unit tests, one edge case per test, canonical logging) → webapp
   footer (+ vitest, typecheck) → daemon integration / e2e as touched → AGENTS.md
-  (agent-repl quiet-stretch definition; webapp one-line activity rule) →
+  (Zettel quiet-stretch definition; webapp one-line activity rule) →
   REMEDIATION-CHANGELOG line → full test-all green.
 - Commit granularly on `workspace-turn-notifications` (atomic units;
   extractions as their own commits); consolidation sweep before landing.

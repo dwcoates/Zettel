@@ -5,19 +5,19 @@ package integration
 import (
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 
 	"connectrpc.com/connect"
 )
 
 // registerRepository calls the rpc and answers the whole message, so a test can
 // read either arm.
-func registerRepository(t *testing.T, d *harness.Daemon, path string) *agentreplv1.RegisterRepositoryResponse {
+func registerRepository(t *testing.T, d *harness.Daemon, path string) *zettelv1.RegisterRepositoryResponse {
 	t.Helper()
-	resp, err := d.Client().RegisterRepository(d.Ctx(), connect.NewRequest(&agentreplv1.RegisterRepositoryRequest{Path: path}))
+	resp, err := d.Client().RegisterRepository(d.Ctx(), connect.NewRequest(&zettelv1.RegisterRepositoryRequest{Path: path}))
 	if err != nil {
 		t.Fatalf("RegisterRepository(%s) = transport error %v, want an in-band answer", path, err)
 	}

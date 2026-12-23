@@ -3,7 +3,7 @@
 Two owner requests of 2026-10-29, built on branch `page-residency-by-status`
 with the page residency change they depend on:
 
-1. The rail's version hovers a popup of agent-repl's memory taken as a whole,
+1. The rail's version hovers a popup of Zettel's memory taken as a whole,
    and a workspace row in the Open section hovers that workspace's own memory.
 2. The topbar's model, effort and permission-mode controls keep working while a
    workspace has no shim: the last-known selections and options are kept in wsm
@@ -30,7 +30,7 @@ and report after; every decision below was taken that way.
 
 ### Memory figures are pulled on hover, not pushed on the roster
 
-- WHAT: `agentrepl.v1.GetMemoryOverview` and `GetWorkspaceMemory` (SIDEBAR
+- WHAT: `zettel.v1.GetMemoryOverview` and `GetWorkspaceMemory` (SIDEBAR
   section) answer `frontend.v1.SidebarMemoryOverview` and
   `SidebarWorkspaceMemory` (new file `frontend/v1/sidebar_memory.proto`). The
   page asks when a popup opens and again while it stays open.

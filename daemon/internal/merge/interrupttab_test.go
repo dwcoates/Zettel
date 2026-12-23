@@ -5,13 +5,13 @@ import (
 	"errors"
 	"testing"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/mergetab"
-	"agent-repld/internal/promptqueue"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/mergetab"
+	"zettel/daemon/internal/promptqueue"
 )
 
 // conflictHeld starts a merge whose rebase conflicts and holds it in its

@@ -1,16 +1,16 @@
 package footer
 
 import (
-	frontendv1 "agentrepl/proto/frontend/v1"
 	"strings"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/protoarm"
-	"agent-repld/internal/resolve/ladder"
-	"agent-repld/internal/shimclient"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/protoarm"
+	"zettel/daemon/internal/resolve/ladder"
+	"zettel/daemon/internal/shimclient"
 )
 
 // status resolves the whole status family — the coarse status, its step and
@@ -83,8 +83,8 @@ func (r *resolver) rung(claim ladder.Claim, s *wsState, log dlog.Logger) *fronte
 	switch claim {
 	case ladder.Merging:
 		return r.merging(s, log)
-	case ladder.AgentReplFault:
-		return r.agentReplFault(s, log)
+	case ladder.ZettelFault:
+		return r.zettelFault(s, log)
 	case ladder.Starting:
 		return r.starting(s, log)
 	case ladder.NetworkFault:
@@ -144,8 +144,8 @@ func (r *resolver) idleFamily(s *wsState) *frontendv1.FooterStatus {
 	return r.idle(s)
 }
 
-// agentReplFault resolves the link's step, or a standing agent-repl fault of
-// the session's own, or nil while agent-repl's own services serve it. A link
+// zettelFault resolves the link's step, or a standing Zettel fault of
+// the session's own, or nil while Zettel's own services serve it. A link
 // that serves WITH DEGRADATION is not a fault: it is usable, and the degraded
 // rung draws it (owner ruling, 2026-09-28). An impaired DAEMON is not this
 // rung's either: it outranks only idle, and daemonImpaired draws it (owner
@@ -157,7 +157,7 @@ func (r *resolver) idleFamily(s *wsState) *frontendv1.FooterStatus {
 // The webapp makes that more than a wording question: its composer gate is
 // this arm's color (render-colors.json, blue closes it), so `dead` for a
 // parked session would withhold the very prompt that revives it.
-func (r *resolver) agentReplFault(s *wsState, log dlog.Logger) *frontendv1.FooterStatus {
+func (r *resolver) zettelFault(s *wsState, log dlog.Logger) *frontendv1.FooterStatus {
 	if !s.linkSeen {
 		// NO LINK STATE YET IS NOT "SERVING". A standing fault that says the
 		// session cannot be reached is evidence in its own right — a bring-up
@@ -165,23 +165,23 @@ func (r *resolver) agentReplFault(s *wsState, log dlog.Logger) *frontendv1.Foote
 		// of the footer topology audit was about.
 		// A route never seen that only awaits its bring-up is the starting
 		// rung's, never a fault.
-		return r.agentReplByFault(s, log)
+		return r.zettelByFault(s, log)
 	}
 	// A VENDOR THAT DID NOT START IS THE VENDOR'S FAULT, NOT THE LINK'S: a
 	// spawned shim stopped after its vendor failed reads as a dead link that
 	// never connected, which is the shim PROCESS's word, and the stop was this
 	// daemon's own doing. So while a vendor-start fault stands, only a route
-	// still being dialed or redialed, or a standing agent-repl fault, claims
+	// still being dialed or redialed, or a standing Zettel fault, claims
 	// this rung; the vendor rung draws the rest (owner ruling, 2026-10-02).
 	if s.link != shimclient.LinkDialing && s.link != shimclient.LinkRedialing && r.standingFault(s, health.FaultStatusVendorFault) != nil {
-		return r.agentReplByFault(s, log)
+		return r.zettelByFault(s, log)
 	}
 	// A STANDING COLD GATE RUNS NO SHIM until it is answered (owner ruling,
 	// 2026-10-27): its route being down is the gate's own state, never a
 	// fault, so only a RECORDED fault (a failed answer's re-open) claims this
 	// rung, and otherwise the gate's `waiting` rung draws the workspace.
 	if s.coldGate.Standing && s.link == shimclient.LinkDead {
-		return r.agentReplByFault(s, log)
+		return r.zettelByFault(s, log)
 	}
 	// A SHIM A RELAUNCH STOOD DOWN IS NO FAULT (2026-11-23): the relaunch
 	// replaces it at once and the session carries on in the replacement, so
@@ -192,9 +192,9 @@ func (r *resolver) agentReplFault(s *wsState, log dlog.Logger) *frontendv1.Foote
 	if s.replacing && s.link == shimclient.LinkDead {
 		log.Debug("daemon.footer.status_decision", "selected a footer status branch: a relaunch is replacing the stood-down shim",
 			dlog.Context{"function": "status", "branch": "a relaunch is replacing the stood-down shim"})
-		return r.agentReplByFault(s, log)
+		return r.zettelByFault(s, log)
 	}
-	arm := &frontendv1.FooterStatusAgentReplFault{}
+	arm := &frontendv1.FooterStatusZettelFault{}
 	substatus := ""
 	switch {
 	case s.link == shimclient.LinkDialing:
@@ -206,18 +206,18 @@ func (r *resolver) agentReplFault(s *wsState, log dlog.Logger) *frontendv1.Foote
 		return nil
 	case s.link == shimclient.LinkRedialing:
 		log.Debug("daemon.footer.status_decision", "selected a footer status branch: case s.link == shimclient.LinkRedialing", dlog.Context{"function": "status", "branch": "case s.link == shimclient.LinkRedialing"})
-		arm.Substatus = &frontendv1.FooterStatusAgentReplFault_Severed{
-			Severed: &frontendv1.FooterSubStatusAgentReplFaultSevered{}}
+		arm.Substatus = &frontendv1.FooterStatusZettelFault_Severed{
+			Severed: &frontendv1.FooterSubStatusZettelFaultSevered{}}
 		substatus = health.FaultSubStatusSevered
 	case s.link == shimclient.LinkDead && s.everConnected:
 		log.Debug("daemon.footer.status_decision", "selected a footer status branch: case s.link == shimclient.LinkDead && s.everConnected", dlog.Context{"function": "status", "branch": "case s.link == shimclient.LinkDead && s.everConnected"})
-		arm.Substatus = &frontendv1.FooterStatusAgentReplFault_Dead{
-			Dead: &frontendv1.FooterSubStatusAgentReplFaultDead{}}
+		arm.Substatus = &frontendv1.FooterStatusZettelFault_Dead{
+			Dead: &frontendv1.FooterSubStatusZettelFaultDead{}}
 		substatus = health.FaultSubStatusDead
 	case s.link == shimclient.LinkDead:
 		log.Debug("daemon.footer.status_decision", "selected a footer status branch: case s.link == shimclient.LinkDead", dlog.Context{"function": "status", "branch": "case s.link == shimclient.LinkDead"})
-		arm.Substatus = &frontendv1.FooterStatusAgentReplFault_StartFailed{
-			StartFailed: &frontendv1.FooterSubStatusAgentReplFaultStartFailed{}}
+		arm.Substatus = &frontendv1.FooterStatusZettelFault_StartFailed{
+			StartFailed: &frontendv1.FooterSubStatusZettelFaultStartFailed{}}
 		substatus = health.FaultSubStatusStartFailed
 	case s.hostStream != s.webStream && s.turn == nil && !s.servedOverBrokenHop:
 		log.Debug("daemon.footer.status_decision", "selected a footer status branch: case s.hostStream != s.webStream", dlog.Context{"function": "status", "branch": "case s.hostStream != s.webStream"})
@@ -236,38 +236,38 @@ func (r *resolver) agentReplFault(s *wsState, log dlog.Logger) *frontendv1.Foote
 		// be cut off, and this status is also the roster row's, which a
 		// closed or merged workspace keeps: drawing it severed would paint
 		// every workspace nobody is viewing blue.
-		arm.Substatus = &frontendv1.FooterStatusAgentReplFault_Severed{
-			Severed: &frontendv1.FooterSubStatusAgentReplFaultSevered{}}
+		arm.Substatus = &frontendv1.FooterStatusZettelFault_Severed{
+			Severed: &frontendv1.FooterSubStatusZettelFaultSevered{}}
 		arm.Activity = cause(causeReaderCutOff, s.hopDownAt)
 		return &frontendv1.FooterStatus{
-			Status: &frontendv1.FooterStatus_AgentReplFault{AgentReplFault: arm}}
+			Status: &frontendv1.FooterStatus_ZettelFault{ZettelFault: arm}}
 	default:
 		log.Debug("daemon.footer.status_decision", "selected a footer status branch: default", dlog.Context{"function": "status", "branch": "default"})
-		// THE LINK SERVES. Only a standing agent-repl fault, or the last
-		// turn dying with agent-repl's own machinery, can still claim the rung.
-		if arm := r.agentReplByFault(s, log); arm != nil {
+		// THE LINK SERVES. Only a standing Zettel fault, or the last
+		// turn dying with Zettel's own machinery, can still claim the rung.
+		if arm := r.zettelByFault(s, log); arm != nil {
 			return arm
 		}
-		if !s.agentReplTurnFault() {
+		if !s.zettelTurnFault() {
 			return nil
 		}
-		log.Debug("daemon.footer.status_decision", "selected a footer status branch: an agent-repl turn fault stands", dlog.Context{"function": "status", "branch": "an agent-repl turn fault stands", "cause": s.turnFault.words.Cause})
-		arm.Substatus = &frontendv1.FooterStatusAgentReplFault_TurnDied{
-			TurnDied: &frontendv1.FooterSubStatusAgentReplFaultTurnDied{}}
+		log.Debug("daemon.footer.status_decision", "selected a footer status branch: a Zettel turn fault stands", dlog.Context{"function": "status", "branch": "a Zettel turn fault stands", "cause": s.turnFault.words.Cause})
+		arm.Substatus = &frontendv1.FooterStatusZettelFault_TurnDied{
+			TurnDied: &frontendv1.FooterSubStatusZettelFaultTurnDied{}}
 		arm.Activity = cause(s.turnFault.words.Plainly(), s.turnFault.at)
 		return &frontendv1.FooterStatus{
-			Status: &frontendv1.FooterStatus_AgentReplFault{AgentReplFault: arm}}
+			Status: &frontendv1.FooterStatus_ZettelFault{ZettelFault: arm}}
 	}
-	arm.Activity = r.agentReplCause(s, substatus, log)
+	arm.Activity = r.zettelCause(s, substatus, log)
 	return &frontendv1.FooterStatus{
-		Status: &frontendv1.FooterStatus_AgentReplFault{AgentReplFault: arm}}
+		Status: &frontendv1.FooterStatus_ZettelFault{ZettelFault: arm}}
 }
 
 // starting resolves the starting rung: the session is BOOTING, an expected step
 // and never a fault (owner ruling, 2026-10-13). It stands while the shim is
 // being dialed, or while a turn accepted, a session announced or a bring-up
 // under way awaits a route never seen (ladder.AwaitingBringUp); the
-// agent_repl_fault rung above has already drawn any fault of the session's
+// zettel_fault rung above has already drawn any fault of the session's
 // own that stands, and an impaired daemon ranks below this rung.
 func (r *resolver) starting(s *wsState, log dlog.Logger) *frontendv1.FooterStatus {
 	booting := s.linkSeen && s.link == shimclient.LinkDialing ||
@@ -281,45 +281,45 @@ func (r *resolver) starting(s *wsState, log dlog.Logger) *frontendv1.FooterStatu
 		Starting: &frontendv1.FooterStatusStarting{Activity: r.usage(s)}}}
 }
 
-// agentReplByFault resolves the agent-repl step a STANDING FAULT OF THE
+// zettelByFault resolves the Zettel step a STANDING FAULT OF THE
 // SESSION'S OWN claims, where the link state itself claimed none. The bucket
 // is the health package's verdict (THE FAULT PARTITION,
 // internal/health/footer.go), taken as given: no mapping is derived here. A
 // daemon-impaired fault is passed over: it stands on the ladder's
 // daemon_impaired rung, which daemonImpaired draws.
-func (r *resolver) agentReplByFault(s *wsState, log dlog.Logger) *frontendv1.FooterStatus {
+func (r *resolver) zettelByFault(s *wsState, log dlog.Logger) *frontendv1.FooterStatus {
 	fault := r.strongestFault(s, func(f *Fault) bool {
-		return f.Status == string(health.FaultStatusAgentReplFault) && f.SubStatus != health.FaultSubStatusDaemonImpaired
+		return f.Status == string(health.FaultStatusZettelFault) && f.SubStatus != health.FaultSubStatusDaemonImpaired
 	})
 	if fault == nil {
 		return nil
 	}
-	arm := &frontendv1.FooterStatusAgentReplFault{}
+	arm := &frontendv1.FooterStatusZettelFault{}
 	switch fault.SubStatus {
 	case health.FaultSubStatusStartFailed:
-		arm.Substatus = &frontendv1.FooterStatusAgentReplFault_StartFailed{
-			StartFailed: &frontendv1.FooterSubStatusAgentReplFaultStartFailed{}}
+		arm.Substatus = &frontendv1.FooterStatusZettelFault_StartFailed{
+			StartFailed: &frontendv1.FooterSubStatusZettelFaultStartFailed{}}
 	case health.FaultSubStatusDead:
-		arm.Substatus = &frontendv1.FooterStatusAgentReplFault_Dead{
-			Dead: &frontendv1.FooterSubStatusAgentReplFaultDead{}}
+		arm.Substatus = &frontendv1.FooterStatusZettelFault_Dead{
+			Dead: &frontendv1.FooterSubStatusZettelFaultDead{}}
 	case health.FaultSubStatusSevered:
-		arm.Substatus = &frontendv1.FooterStatusAgentReplFault_Severed{
-			Severed: &frontendv1.FooterSubStatusAgentReplFaultSevered{}}
+		arm.Substatus = &frontendv1.FooterStatusZettelFault_Severed{
+			Severed: &frontendv1.FooterSubStatusZettelFaultSevered{}}
 	default:
 		log.Error("daemon.footer.fault_bucket_unknown",
-			"a standing fault claims the agent-repl fault status with a step this resolver cannot draw",
+			"a standing fault claims the Zettel fault status with a step this resolver cannot draw",
 			dlog.Context{
 				"kind": fault.Kind, "substatus": fault.SubStatus,
-				"invariant_violation": "every agent-repl fault bucket has a drawing",
-				"remediation":         "add the bucket to agentReplByFault",
+				"invariant_violation": "every Zettel fault bucket has a drawing",
+				"remediation":         "add the bucket to zettelByFault",
 			})
 		return nil
 	}
-	log.Debug("daemon.footer.status_decision", "selected a footer status branch: agent-repl fault by standing fault",
-		dlog.Context{"function": "status", "branch": "agent-repl fault by standing fault", "kind": fault.Kind})
+	log.Debug("daemon.footer.status_decision", "selected a footer status branch: Zettel fault by standing fault",
+		dlog.Context{"function": "status", "branch": "Zettel fault by standing fault", "kind": fault.Kind})
 	arm.Activity = faultCause(fault)
 	return &frontendv1.FooterStatus{
-		Status: &frontendv1.FooterStatus_AgentReplFault{AgentReplFault: arm}}
+		Status: &frontendv1.FooterStatus_ZettelFault{ZettelFault: arm}}
 }
 
 // daemonImpaired resolves the daemon_impaired rung: a standing fault that says
@@ -327,21 +327,21 @@ func (r *resolver) agentReplByFault(s *wsState, log dlog.Logger) *frontendv1.Foo
 // the ladder's lowest claim above idle (owner ruling, 2026-11-13), so it is
 // drawn only where nothing the session is doing, and nothing wrong with the
 // session itself, claims the strip. It keeps the arm it has always drawn,
-// `agent_repl_fault · daemon_impaired`, which ladder.FooterClaim projects onto
+// `zettel_fault · daemon_impaired`, which ladder.FooterClaim projects onto
 // this rung.
 func (r *resolver) daemonImpaired(s *wsState, log dlog.Logger) *frontendv1.FooterStatus {
 	fault := r.strongestFault(s, func(f *Fault) bool {
-		return f.Status == string(health.FaultStatusAgentReplFault) && f.SubStatus == health.FaultSubStatusDaemonImpaired
+		return f.Status == string(health.FaultStatusZettelFault) && f.SubStatus == health.FaultSubStatusDaemonImpaired
 	})
 	if fault == nil {
 		return nil
 	}
 	log.Debug("daemon.footer.status_decision", "selected a footer status branch: daemon impaired by standing fault",
 		dlog.Context{"function": "status", "branch": "daemon impaired by standing fault", "kind": fault.Kind})
-	return &frontendv1.FooterStatus{Status: &frontendv1.FooterStatus_AgentReplFault{
-		AgentReplFault: &frontendv1.FooterStatusAgentReplFault{
-			Substatus: &frontendv1.FooterStatusAgentReplFault_DaemonImpaired{
-				DaemonImpaired: &frontendv1.FooterSubStatusAgentReplFaultDaemonImpaired{}},
+	return &frontendv1.FooterStatus{Status: &frontendv1.FooterStatus_ZettelFault{
+		ZettelFault: &frontendv1.FooterStatusZettelFault{
+			Substatus: &frontendv1.FooterStatusZettelFault_DaemonImpaired{
+				DaemonImpaired: &frontendv1.FooterSubStatusZettelFaultDaemonImpaired{}},
 			Activity: faultCause(fault),
 		}}}
 }
@@ -498,9 +498,9 @@ func (r *resolver) vendorFault(s *wsState, log dlog.Logger) *frontendv1.FooterSt
 		}
 		// A TURN WHOSE CALL THE VENDOR IS RETRYING CANNOT ADVANCE, so it is a
 		// vendor fault until the retried agent is answered (ladder/retry.go);
-		// a turn agent-repl will retry is one too, until its retry runs
+		// a turn Zettel will retry is one too, until its retry runs
 		// (vendorretry.go).
-		log.Debug("daemon.footer.status_decision", "selected a footer status branch: the turn's call is being retried", dlog.Context{"function": "status", "branch": "the turn's call is being retried", "agent_repl_retry": s.vendorRetry != nil})
+		log.Debug("daemon.footer.status_decision", "selected a footer status branch: the turn's call is being retried", dlog.Context{"function": "status", "branch": "the turn's call is being retried", "zettel_retry": s.vendorRetry != nil})
 		return &frontendv1.FooterStatus{Status: &frontendv1.FooterStatus_VendorFault{VendorFault: &frontendv1.FooterStatusVendorFault{
 			Substatus: &frontendv1.FooterStatusVendorFault_ApiRetrying{ApiRetrying: &frontendv1.FooterSubStatusVendorFaultApiRetrying{}},
 			Activity:  s.retryingActivity(),
@@ -893,7 +893,7 @@ func (r *resolver) degraded(s *wsState, log dlog.Logger) *frontendv1.FooterStatu
 // idle is the bottom of the tree: nothing in flight.
 //
 // A FAILED TURN never stands here: its fault claims a rung above
-// (`vendor_fault`, `agent_repl_fault`), owner ruling 2026-10-06, so the
+// (`vendor_fault`, `zettel_fault`), owner ruling 2026-10-06, so the
 // `turn_failed` arm is no longer emitted.
 func (r *resolver) idle(s *wsState) *frontendv1.FooterStatus {
 	arm := &frontendv1.FooterStatusIdle{Activity: r.settled(s)}
@@ -933,8 +933,8 @@ func statusName(status *frontendv1.FooterStatus) string {
 		return "degraded"
 	case *frontendv1.FooterStatus_TurnFailed:
 		return "turn_failed"
-	case *frontendv1.FooterStatus_AgentReplFault:
-		return "agent_repl_fault"
+	case *frontendv1.FooterStatus_ZettelFault:
+		return "zettel_fault"
 	case *frontendv1.FooterStatus_Starting:
 		return "starting"
 	case *frontendv1.FooterStatus_Finishing:

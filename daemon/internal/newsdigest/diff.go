@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/runecap"
+	"zettel/daemon/internal/runecap"
 )
 
 // The bounds on what one source hands the model, so one source that changed

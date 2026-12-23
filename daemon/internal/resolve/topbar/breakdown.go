@@ -3,7 +3,7 @@ package topbar
 import (
 	"sort"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // tokenBreakdown resolves the context chip's hover content: the SESSION's token

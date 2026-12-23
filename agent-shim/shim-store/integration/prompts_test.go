@@ -7,8 +7,8 @@
 package integration
 
 import (
-	"agentrepl/shim-store/internal/testclose"
 	"testing"
+	"zettel/shim-store/internal/testclose"
 )
 
 func TestADeliveredPromptIsAPageLineOfItsAddresseesBook(t *testing.T) {

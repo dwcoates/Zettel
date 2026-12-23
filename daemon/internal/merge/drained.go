@@ -8,16 +8,16 @@ import (
 	"slices"
 	"time"
 
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"agent-repld/internal/backoff"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/backoff"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/wsm"
 )
 
 // This file is a repository's QUEUE DRAIN: the scripts its deploy config runs
 // once its merge queue fully depletes (repoconfig.v1.LifecycleConfig.queue_drained),
-// which for agent-repl push master to origin as a release.
+// which for Zettel push master to origin as a release.
 //
 // THE DEBT IS DURABLE. The store owes a repository its drain in the write that
 // admits each of its merges (wsm's AdmitMerge), and clears it only once every
@@ -45,7 +45,7 @@ const opQueueDrained = "daemon.merge.queue_drained"
 // The waits before a failed drain's queue is offered to its pump again: the
 // first after one failure, doubling with each failure in a row up to the
 // most. The scripts that fail on their own are the ones that reach a remote
-// (agent-repl's release push to GitHub), whose outages run from minutes to
+// (Zettel's release push to GitHub), whose outages run from minutes to
 // hours, so the first re-offer comes soon, and the most bounds a long
 // outage's failure records to one an hour.
 const (

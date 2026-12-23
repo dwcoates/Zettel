@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/discover"
 )
 
 const (

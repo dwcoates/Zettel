@@ -7,9 +7,9 @@ import (
 	"os"
 	"syscall"
 
-	"agentrepl/logging/sockethold"
-	"agentrepl/shim-store/internal/logging"
-	"agentrepl/shim-store/internal/server"
+	"zettel/logging/sockethold"
+	"zettel/shim-store/internal/logging"
+	"zettel/shim-store/internal/server"
 )
 
 // The names the store's holder holds its sockets under (requirements.json,

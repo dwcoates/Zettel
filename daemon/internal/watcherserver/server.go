@@ -19,14 +19,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
-	"agentrepl/proto/watcher/v1/watcherv1connect"
+	watcherv1 "zettel/proto/watcher/v1"
+	"zettel/proto/watcher/v1/watcherv1connect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prwatch"
-	"agent-repld/internal/slackwatch"
-	"agent-repld/internal/watcherstore"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/prwatch"
+	"zettel/daemon/internal/slackwatch"
+	"zettel/daemon/internal/watcherstore"
 )
 
 // The operations this package records under.

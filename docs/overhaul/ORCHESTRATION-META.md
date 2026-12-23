@@ -145,7 +145,7 @@ survive compaction. It joins the post-compaction mandatory-reload set.
    conversation lands in the owning subsystem's planning doc the moment it
    settles, marked per (1).
 
-5. THE DAEMON ARCHITECTURE METHOD: by agentrepl.v1 ENDPOINT — one sequence
+5. THE DAEMON ARCHITECTURE METHOD: by zettel.v1 ENDPOINT — one sequence
    diagram per rpc (31) plus exactly two non-endpoint diagrams (BOOT
    RECOVERY, IDLE SWEEP); shim.v1 calls are implementation details inside
    diagrams, never the set's basis; other systems appear as interface

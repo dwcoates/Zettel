@@ -5,13 +5,13 @@ import (
 	"slices"
 	"sort"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
+	"zettel/logging/logsite"
 )
 
-// THE ARRANGEMENT IS ONE ORDER, walked by two surfaces (agentrepl.v1
+// THE ARRANGEMENT IS ONE ORDER, walked by two surfaces (zettel.v1
 // ArrangeSidebar). The repository grouping draws it and the editor's tab bar
 // lists the open workspaces in it:
 //

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/run"
+	"zettel/testrun/internal/run"
 )
 
 // keyedSubject is the fixture's one keyed subject: the file prompts/p.md.

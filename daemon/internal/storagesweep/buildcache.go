@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/clock"
-	"agent-repld/internal/dlog"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/clock"
+	"zettel/daemon/internal/dlog"
+	"zettel/logging/logsite"
 )
 
 // The build cache rule's reasons.

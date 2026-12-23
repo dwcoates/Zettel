@@ -3,33 +3,33 @@ package popuprelay
 import (
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
-func sidebarOf(page string) *agentreplv1.SidebarPopupSidebar {
-	return &agentreplv1.SidebarPopupSidebar{Page: page}
+func sidebarOf(page string) *zettelv1.SidebarPopupSidebar {
+	return &zettelv1.SidebarPopupSidebar{Page: page}
 }
 
-func show(sidebar, key string) *agentreplv1.SidebarPopupToPage {
-	return &agentreplv1.SidebarPopupToPage{Sidebar: sidebarOf(sidebar), Change: &agentreplv1.SidebarPopupToPage_Show{Show: &agentreplv1.SidebarPopupShow{Key: key}}}
+func show(sidebar, key string) *zettelv1.SidebarPopupToPage {
+	return &zettelv1.SidebarPopupToPage{Sidebar: sidebarOf(sidebar), Change: &zettelv1.SidebarPopupToPage_Show{Show: &zettelv1.SidebarPopupShow{Key: key}}}
 }
 
-func hide(sidebar, key string) *agentreplv1.SidebarPopupToPage {
-	return &agentreplv1.SidebarPopupToPage{Sidebar: sidebarOf(sidebar), Change: &agentreplv1.SidebarPopupToPage_Hide{Hide: &agentreplv1.SidebarPopupHide{Key: key}}}
+func hide(sidebar, key string) *zettelv1.SidebarPopupToPage {
+	return &zettelv1.SidebarPopupToPage{Sidebar: sidebarOf(sidebar), Change: &zettelv1.SidebarPopupToPage_Hide{Hide: &zettelv1.SidebarPopupHide{Key: key}}}
 }
 
-func dismissKey(sidebar string) *agentreplv1.SidebarPopupToPage {
-	return &agentreplv1.SidebarPopupToPage{Sidebar: sidebarOf(sidebar), Change: &agentreplv1.SidebarPopupToPage_DismissKey{DismissKey: &agentreplv1.SidebarPopupDismissKey{}}}
+func dismissKey(sidebar string) *zettelv1.SidebarPopupToPage {
+	return &zettelv1.SidebarPopupToPage{Sidebar: sidebarOf(sidebar), Change: &zettelv1.SidebarPopupToPage_DismissKey{DismissKey: &zettelv1.SidebarPopupDismissKey{}}}
 }
 
-func click(key string) *agentreplv1.SidebarPopupToSidebar {
-	return &agentreplv1.SidebarPopupToSidebar{Gesture: &agentreplv1.SidebarPopupToSidebar_Click{Click: &agentreplv1.SidebarPopupClick{Key: key}}}
+func click(key string) *zettelv1.SidebarPopupToSidebar {
+	return &zettelv1.SidebarPopupToSidebar{Gesture: &zettelv1.SidebarPopupToSidebar_Click{Click: &zettelv1.SidebarPopupClick{Key: key}}}
 }
 
 // drained answers every change QUEUE holds now, by arm and key.
-func drained(queue <-chan *agentreplv1.SidebarPopupToPage) []string {
+func drained(queue <-chan *zettelv1.SidebarPopupToPage) []string {
 	var out []string
 	for {
 		select {
@@ -98,22 +98,22 @@ func TestRelay(t *testing.T) {
 				t.Fatal("no panic")
 			}
 		}()
-		New(dlog.NewTestLogger()).Relay(&agentreplv1.SidebarPopupToPage{Change: &agentreplv1.SidebarPopupToPage_DismissKey{DismissKey: &agentreplv1.SidebarPopupDismissKey{}}})
+		New(dlog.NewTestLogger()).Relay(&zettelv1.SidebarPopupToPage{Change: &zettelv1.SidebarPopupToPage_DismissKey{DismissKey: &zettelv1.SidebarPopupDismissKey{}}})
 	})
 }
 
 func TestAPageThatSubscribesIsHandedTheStandingPopups(t *testing.T) {
 	tests := []struct {
 		name    string
-		changes []*agentreplv1.SidebarPopupToPage
+		changes []*zettelv1.SidebarPopupToPage
 		want    []string
 	}{
-		{name: "a show stands", changes: []*agentreplv1.SidebarPopupToPage{show("sb", "row")}, want: []string{"show:row"}},
-		{name: "a later show replaces the earlier", changes: []*agentreplv1.SidebarPopupToPage{show("sb", "a"), show("sb", "b")}, want: []string{"show:b"}},
-		{name: "a hide of the standing key drops it", changes: []*agentreplv1.SidebarPopupToPage{show("sb", "row"), hide("sb", "row")}},
-		{name: "a hide of another key leaves it", changes: []*agentreplv1.SidebarPopupToPage{show("sb", "row"), hide("sb", "other")}, want: []string{"show:row"}},
-		{name: "a dismiss key is no standing state", changes: []*agentreplv1.SidebarPopupToPage{dismissKey("sb")}},
-		{name: "each sidebar's popup stands on its own", changes: []*agentreplv1.SidebarPopupToPage{show("sb-2", "b"), show("sb-1", "a")}, want: []string{"show:a", "show:b"}},
+		{name: "a show stands", changes: []*zettelv1.SidebarPopupToPage{show("sb", "row")}, want: []string{"show:row"}},
+		{name: "a later show replaces the earlier", changes: []*zettelv1.SidebarPopupToPage{show("sb", "a"), show("sb", "b")}, want: []string{"show:b"}},
+		{name: "a hide of the standing key drops it", changes: []*zettelv1.SidebarPopupToPage{show("sb", "row"), hide("sb", "row")}},
+		{name: "a hide of another key leaves it", changes: []*zettelv1.SidebarPopupToPage{show("sb", "row"), hide("sb", "other")}, want: []string{"show:row"}},
+		{name: "a dismiss key is no standing state", changes: []*zettelv1.SidebarPopupToPage{dismissKey("sb")}},
+		{name: "each sidebar's popup stands on its own", changes: []*zettelv1.SidebarPopupToPage{show("sb-2", "b"), show("sb-1", "a")}, want: []string{"show:a", "show:b"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

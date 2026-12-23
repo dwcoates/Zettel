@@ -6,15 +6,15 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/agentverbs"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/holdfold"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/sessioncommand"
-	"agent-repld/internal/workspace"
+	"zettel/daemon/internal/agentverbs"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/holdfold"
+	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/sessioncommand"
+	"zettel/daemon/internal/workspace"
 )
 
 // CompactWorkspace submits the vendor's compaction to a workspace's prompt
@@ -22,13 +22,13 @@ import (
 // agent may perform besides prompting it.
 func (s *server) CompactWorkspace(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.CompactWorkspaceRequest],
-) (*connect.Response[agentreplv1.CompactWorkspaceResponse], error) {
+	req *connect.Request[zettelv1.CompactWorkspaceRequest],
+) (*connect.Response[zettelv1.CompactWorkspaceResponse], error) {
 	const rpc = "CompactWorkspace"
 	if err := validateCompactWorkspaceRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.CompactWorkspaceResponse{}
+	resp := &zettelv1.CompactWorkspaceResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -43,7 +43,7 @@ func (s *server) CompactWorkspace(
 	asker, by := askerOf(req.Msg.GetRequester())
 	subject.Log.Info("daemon.server.compact_workspace", "submitted a compaction to the workspace's prompt queue", dlog.Context{
 		"requested_by": asker.String(), "requester": string(by), "instructions": req.Msg.Instructions != nil, "turn": string(outcome.Turn)})
-	resp.Result = &agentreplv1.CompactWorkspaceResponse_Success{Success: &agentreplv1.CompactWorkspaceSuccess{}}
+	resp.Result = &zettelv1.CompactWorkspaceResponse_Success{Success: &zettelv1.CompactWorkspaceSuccess{}}
 	return connect.NewResponse(resp), nil
 }
 
@@ -56,7 +56,7 @@ func (s *server) CompactWorkspace(
 func (s *server) submitCompaction(
 	ctx context.Context,
 	subject resolved,
-	instructions *agentreplv1.CompactWorkspaceInstructions,
+	instructions *zettelv1.CompactWorkspaceInstructions,
 ) (outcome prompthandler.Outcome, refused error, err error) {
 	if subject.Record.Closed {
 		return prompthandler.Outcome{}, &workspace.Refusal{Arm: "finished", Reason: "a finished workspace runs no session to compact"}, nil
@@ -75,7 +75,7 @@ func (s *server) submitCompaction(
 // CompactionPrompt is the compaction a CompactWorkspace request submits: the
 // vendor's command, followed by the summary's instructions when it names any
 // (prompthandler.CompactionText).
-func CompactionPrompt(instructions *agentreplv1.CompactWorkspaceInstructions) string {
+func CompactionPrompt(instructions *zettelv1.CompactWorkspaceInstructions) string {
 	return prompthandler.CompactionText(instructions.GetText())
 }
 

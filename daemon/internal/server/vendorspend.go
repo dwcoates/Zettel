@@ -5,14 +5,14 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/vendorspend"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/vendorspend"
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // VendorSpendRecorder is where ReportVendorSpend records what it accepts: the
@@ -33,16 +33,16 @@ type VendorSpendRecorder interface {
 // recorded at ERROR, so nothing of it is half-counted.
 func (s *server) ReportVendorSpend(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReportVendorSpendRequest],
-) (*connect.Response[agentreplv1.ReportVendorSpendResponse], error) {
+	req *connect.Request[zettelv1.ReportVendorSpendRequest],
+) (*connect.Response[zettelv1.ReportVendorSpendResponse], error) {
 	const rpc = "ReportVendorSpend"
 	if err := validateWorkspaceRef("workspace", req.Msg.GetWorkspace()); err != nil {
 		return nil, err
 	}
 	ws := ids.WorkspaceID(req.Msg.GetWorkspace().GetId())
 	if !s.deps.VendorSpend.Enabled() {
-		return connect.NewResponse(&agentreplv1.ReportVendorSpendResponse{Result: &agentreplv1.ReportVendorSpendResponse_Success{Success: &agentreplv1.ReportVendorSpendSuccess{
-			Outcome: &agentreplv1.ReportVendorSpendSuccess_MetricsOff{MetricsOff: &agentreplv1.ReportVendorSpendMetricsOff{}},
+		return connect.NewResponse(&zettelv1.ReportVendorSpendResponse{Result: &zettelv1.ReportVendorSpendResponse_Success{Success: &zettelv1.ReportVendorSpendSuccess{
+			Outcome: &zettelv1.ReportVendorSpendSuccess_MetricsOff{MetricsOff: &zettelv1.ReportVendorSpendMetricsOff{}},
 		}}}), nil
 	}
 	entries, err := tallyReport(req.Msg)
@@ -56,19 +56,19 @@ func (s *server) ReportVendorSpend(
 		s.log.Error(rpc, "refused a vendor spend report that breaks the contract; nothing of it was recorded", dlog.Context{
 			"workspace": string(ws), "config_dir": req.Msg.GetConfigDir(), "cause": req.Msg.GetCause().String(), "calls": len(req.Msg.GetCalls()), "error": err.Error(),
 		})
-		return connect.NewResponse(&agentreplv1.ReportVendorSpendResponse{Result: &agentreplv1.ReportVendorSpendResponse_Error{Error: &agentreplv1.ReportVendorSpendError{
-			Kind: &agentreplv1.ReportVendorSpendError_Invalid{Invalid: &agentreplv1.ReportVendorSpendInvalid{Detail: err.Error()}},
+		return connect.NewResponse(&zettelv1.ReportVendorSpendResponse{Result: &zettelv1.ReportVendorSpendResponse_Error{Error: &zettelv1.ReportVendorSpendError{
+			Kind: &zettelv1.ReportVendorSpendError_Invalid{Invalid: &zettelv1.ReportVendorSpendInvalid{Detail: err.Error()}},
 		}}}), nil
 	}
 	s.log.Debug(rpc, "recorded a vendor spend report", dlog.Context{"workspace": string(ws), "calls": len(req.Msg.GetCalls())})
-	return connect.NewResponse(&agentreplv1.ReportVendorSpendResponse{Result: &agentreplv1.ReportVendorSpendResponse_Success{Success: &agentreplv1.ReportVendorSpendSuccess{
-		Outcome: &agentreplv1.ReportVendorSpendSuccess_Recorded{Recorded: &agentreplv1.ReportVendorSpendRecorded{}},
+	return connect.NewResponse(&zettelv1.ReportVendorSpendResponse{Result: &zettelv1.ReportVendorSpendResponse_Success{Success: &zettelv1.ReportVendorSpendSuccess{
+		Outcome: &zettelv1.ReportVendorSpendSuccess_Recorded{Recorded: &zettelv1.ReportVendorSpendRecorded{}},
 	}}}), nil
 }
 
 // tallyReport checks a report against its contract and files its calls by
 // the one tally (vendorspend.Tally). Every error wraps vendorspend.ErrInvalid.
-func tallyReport(r *agentreplv1.ReportVendorSpendRequest) ([]*conversationv1.VendorSpend, error) {
+func tallyReport(r *zettelv1.ReportVendorSpendRequest) ([]*conversationv1.VendorSpend, error) {
 	cause := r.GetCause()
 	switch {
 	case r.GetConfigDir() == "":

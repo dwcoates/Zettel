@@ -1,17 +1,17 @@
 package convert
 
-// user_test.go — R15 holds for agent-repl's own prompts (any sdk-* entrypoint, withheld) and
+// user_test.go — R15 holds for Zettel's own prompts (any sdk-* entrypoint, withheld) and
 // is crossed for adopted external prompts (any other entrypoint, emitted).
 
 import (
 	"encoding/json"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
-func TestAgentReplsOwnSdkCliPromptIsStillWithheld(t *testing.T) {
-	// Arrange. R15 regression lock: a prompt agent-repl submitted through its
+func TestZettelsOwnSdkCliPromptIsStillWithheld(t *testing.T) {
+	// Arrange. R15 regression lock: a prompt Zettel submitted through its
 	// SDK carries entrypoint "sdk-cli". The daemon minted its TurnId and drew
 	// its bubble live, so the file-plane copy must stay withheld as
 	// vendor_specific — emitting it would draw the bubble twice.
@@ -25,14 +25,14 @@ func TestAgentReplsOwnSdkCliPromptIsStillWithheld(t *testing.T) {
 		t.Fatalf("entries = %d, want 1", len(entries))
 	}
 	if pageLine(entries[0]) != nil {
-		t.Fatal("agent-repl's own sdk-cli prompt must never be a page line")
+		t.Fatal("Zettel's own sdk-cli prompt must never be a page line")
 	}
 	if got := vendorKindOf(entries[0]); got != "user_prompt" {
 		t.Fatalf("kind = %q, want user_prompt", got)
 	}
 }
 
-func TestAgentReplsOwnSdkTsPromptIsWithheld(t *testing.T) {
+func TestZettelsOwnSdkTsPromptIsWithheld(t *testing.T) {
 	// Arrange. Regression lock: the TypeScript Agent SDK stamps entrypoint
 	// "sdk-ts", not "sdk-cli". Matching only "sdk-cli" emitted every such prompt
 	// as an adopted external one, and the daemon drew each prompt twice.
@@ -46,7 +46,7 @@ func TestAgentReplsOwnSdkTsPromptIsWithheld(t *testing.T) {
 		t.Fatalf("entries = %d, want 1", len(entries))
 	}
 	if pageLine(entries[0]) != nil {
-		t.Fatal("agent-repl's own sdk-ts prompt must never be a page line")
+		t.Fatal("Zettel's own sdk-ts prompt must never be a page line")
 	}
 	if got := vendorKindOf(entries[0]); got != "user_prompt" {
 		t.Fatalf("kind = %q, want user_prompt", got)
@@ -83,7 +83,7 @@ func TestIsSDKEntrypointRejectsTheBarePrefixWord(t *testing.T) {
 
 func TestAdoptedExternalCliPromptIsEmittedAsAPageLine(t *testing.T) {
 	// Arrange. A prompt typed in interactive Claude Code carries entrypoint
-	// "cli". It was never submitted through agent-repl, so the daemon never drew
+	// "cli". It was never submitted through Zettel, so the daemon never drew
 	// it — it must be emitted as a real prompt page line, or an adopted
 	// conversation shows answers with no prompts above them.
 	c := newTestConverter(t)
@@ -322,8 +322,8 @@ func TestAnInterSessionMessageStatesItsSender(t *testing.T) {
 		check func(*conversationv1.PeerMessageInterSession) string
 		want  string
 	}{
-		{name: "the sender's session name, trimmed", extra: `,"name":" agent-repl-test-slimming-54 "`,
-			check: func(i *conversationv1.PeerMessageInterSession) string { return i.GetSenderSessionName().GetText() }, want: "agent-repl-test-slimming-54"},
+		{name: "the sender's session name, trimmed", extra: `,"name":" zettel-test-slimming-54 "`,
+			check: func(i *conversationv1.PeerMessageInterSession) string { return i.GetSenderSessionName().GetText() }, want: "zettel-test-slimming-54"},
 		{name: "no session name when the vendor states none", extra: ``,
 			check: func(i *conversationv1.PeerMessageInterSession) string {
 				return presence(i.GetSenderSessionName() != nil)
@@ -438,31 +438,31 @@ func TestGenuineHumanPromptStillEmittedNotAsPeer(t *testing.T) {
 	}
 }
 
-// agentReplPeerLine builds agent-repl's own peer message as the vendor files
-// it: an agent's prompt injected on an SDK session's input, from agent-repl's
+// zettelPeerLine builds Zettel's own peer message as the vendor files
+// it: an agent's prompt injected on an SDK session's input, from Zettel's
 // address, ENTRYPOINT naming the session's host.
-func agentReplPeerLine(uuid, from, entrypoint string) string {
+func zettelPeerLine(uuid, from, entrypoint string) string {
 	return `{"type":"user","uuid":"` + uuid + `","isSidechain":false,"isMeta":true,"entrypoint":"` + entrypoint + `",` +
 		`"origin":{"kind":"peer","from":` + quote(from) + `,"fromMode":"prompting","hostInjected":true,"body":"review the parser"},` +
 		`"timestamp":"` + ts1 + `","message":{"role":"user","content":[{"type":"text","text":"<cross-session-message from=\"` + from +
 		`\">\nreview the parser\n</cross-session-message>"}]}}`
 }
 
-func TestAgentReplsOwnPeerMessageIsWithheldAsItsPrompt(t *testing.T) {
+func TestZettelsOwnPeerMessageIsWithheldAsItsPrompt(t *testing.T) {
 	// Arrange. An agent's prompt to this workspace reaches the vendor as a peer
-	// message from agent-repl's address; the daemon drew its prompt row, so
+	// message from Zettel's address; the daemon drew its prompt row, so
 	// drawing this copy too would show the prompt twice.
 	c := newTestConverter(t)
 
 	// Act.
-	entries := convertLines(t, c, agentReplPeerLine("u1", "agent-repl:parser-fix", "sdk-ts"))
+	entries := convertLines(t, c, zettelPeerLine("u1", "zettel:parser-fix", "sdk-ts"))
 
 	// Assert.
 	if len(entries) != 1 {
 		t.Fatalf("entries = %d, want 1", len(entries))
 	}
 	if pageLine(entries[0]) != nil {
-		t.Fatal("agent-repl's own peer message must never be a page line")
+		t.Fatal("Zettel's own peer message must never be a page line")
 	}
 	if got := vendorKindOf(entries[0]); got != "user_prompt" {
 		t.Fatalf("kind = %q, want user_prompt", got)
@@ -475,8 +475,8 @@ func TestIsOwnPeerInjection(t *testing.T) {
 		line string
 		want bool
 	}{
-		{name: "agent-repl's address in an SDK session", line: agentReplPeerLine("u1", "agent-repl:parser-fix", "sdk-ts"), want: true},
-		{name: "agent-repl's address in an interactive session", line: agentReplPeerLine("u1", "agent-repl:parser-fix", "cli"), want: false},
+		{name: "Zettel's address in an SDK session", line: zettelPeerLine("u1", "zettel:parser-fix", "sdk-ts"), want: true},
+		{name: "Zettel's address in an interactive session", line: zettelPeerLine("u1", "zettel:parser-fix", "cli"), want: false},
 		{name: "another session's socket address", line: interSessionLine("u1", ""), want: false},
 		{name: "a subagent's hand-back", line: peerMessageLine("u1", "child", "done", "envelope", true), want: false},
 	}
@@ -499,13 +499,13 @@ func TestIsOwnPeerInjection(t *testing.T) {
 	}
 }
 
-func TestAPeerMessageFromAgentReplsAddressInAnInteractiveSessionIsStillDrawn(t *testing.T) {
-	// Arrange. Only an SDK-hosted session is agent-repl's own; the same address
+func TestAPeerMessageFromZettelsAddressInAnInteractiveSessionIsStillDrawn(t *testing.T) {
+	// Arrange. Only an SDK-hosted session is Zettel's own; the same address
 	// in a transcript an interactive session wrote is another session's message.
 	c := newTestConverter(t)
 
 	// Act.
-	entries := convertLines(t, c, agentReplPeerLine("u1", "agent-repl:parser-fix", "cli"))
+	entries := convertLines(t, c, zettelPeerLine("u1", "zettel:parser-fix", "cli"))
 
 	// Assert.
 	if peerLineOf(entries[0]) == nil {

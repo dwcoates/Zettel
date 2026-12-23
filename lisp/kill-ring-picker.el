@@ -2,10 +2,10 @@
 
 ;;; Commentary:
 
-;; `agent-repl-kill-ring-paste' PICKS A KILL TO PASTE.  It has no key:
+;; `zettel-workspace-kill-ring-paste' PICKS A KILL TO PASTE.  It has no key:
 ;; `M-p' and `M-P' are unassigned in the composer.
 ;; `p' pastes the top of the kill ring; the command offers the last
-;; `agent-repl-kill-ring-limit' kills in a picker drawn like `SPC p p''s
+;; `zettel-workspace-kill-ring-limit' kills in a picker drawn like `SPC p p''s
 ;; (a completion table with an affixation function, so every completion UI
 ;; draws it the same way) and pastes the one chosen at point.
 ;;
@@ -33,81 +33,84 @@
 (require 'seq)
 (require 'subr-x)
 
-(declare-function agent-repl--buffer-owner "agent-repl-core" (buf))
-(declare-function agent-repl--ws-current-name "agent-repl-workspace" ())
-(declare-function agent-repl--input-image-present-p "agent-repl-input" (path))
-(declare-function agent-repl-annotation-column "agent-repl-core" (names gap))
+(declare-function zettel-workspace--buffer-owner "zettel-workspace-core" (buf))
+(declare-function zettel-workspace--ws-current-name "zettel-workspace-workspace" ())
+(declare-function zettel-workspace--input-image-present-p "zettel-workspace-input" (path))
+(declare-function zettel-workspace-annotation-column "zettel-workspace-core" (names gap))
 (declare-function evil-normal-state-p "evil-states")
-(defvar agent-repl-input-mode-map)
-(defvar agent-repl--input-image-marker-property)
-(defvar agent-repl--image-marker-text)
+(defvar zettel-workspace-input-mode-map)
+(defvar zettel-workspace--input-image-marker-property)
+(defvar zettel-workspace--image-marker-text)
 
-(defcustom agent-repl-kill-ring-limit 50
-  "How many of the newest kills `agent-repl-kill-ring-paste' offers."
+(defcustom zettel-workspace-kill-ring-limit 50
+  "How many of the newest kills `zettel-workspace-kill-ring-paste' offers."
   :type 'integer
-  :group 'agent-repl)
+  :group 'zettel-workspace)
 
-(defconst agent-repl--kill-ring-text-width 80
+(defconst zettel-workspace--kill-ring-text-width 80
   "Columns a kill's one-line text is cut to in the picker.")
 
-(defconst agent-repl--kill-ring-image-label "[image]"
+(defconst zettel-workspace--kill-ring-image-label "[image]"
   "What an image in a kill is named in the picker's line.")
 
-(defconst agent-repl--kill-ring-missing-mark "✕"
+(defconst zettel-workspace--kill-ring-missing-mark "✕"
   "What opens the line of a kill whose image file is gone.")
 
 ;;;; ---- Reading the kill ring ------------------------------------------------
 
-(defun agent-repl--kill-ring-images (text)
+(defun zettel-workspace--kill-ring-images (text)
   "Return the image plists TEXT carries, in order.
-Each is the value of `agent-repl--input-image-marker-property' on one
+Each is the value of `zettel-workspace--input-image-marker-property' on one
 character of TEXT."
   (let ((pos 0) (images nil) (end (length text)))
     (while (< pos end)
-      (let ((image (get-text-property pos agent-repl--input-image-marker-property text))
+      (let ((image (get-text-property pos zettel-workspace--input-image-marker-property text))
             (next (next-single-property-change
-                   pos agent-repl--input-image-marker-property text end)))
+                   pos zettel-workspace--input-image-marker-property text end)))
         (when image
           (dotimes (_ (- next pos)) (push image images)))
         (setq pos next)))
     (nreverse images)))
 
-(defun agent-repl--kill-ring-line (text)
+(defun zettel-workspace--kill-ring-line (text)
   "Return TEXT as the one line the picker names it by.
-Each image becomes `agent-repl--kill-ring-image-label', whitespace runs
-become one space, and a line past `agent-repl--kill-ring-text-width' is cut
+Each image becomes `zettel-workspace--kill-ring-image-label', whitespace runs
+become one space, and a line past `zettel-workspace--kill-ring-text-width' is
+cut
 with an ellipsis.  A kill of nothing but whitespace is `[blank]'."
   (let* ((plain (substring-no-properties text))
          (named (replace-regexp-in-string
-                 (regexp-quote agent-repl--image-marker-text)
-                 agent-repl--kill-ring-image-label plain t t))
+                 (regexp-quote zettel-workspace--image-marker-text)
+                 zettel-workspace--kill-ring-image-label plain t t))
          (line (string-trim (replace-regexp-in-string "[ \t\n\r]+" " " named))))
     (cond ((string-empty-p line) "[blank]")
-          ((> (string-width line) agent-repl--kill-ring-text-width)
-           (concat (truncate-string-to-width line (1- agent-repl--kill-ring-text-width)) "…"))
+          ((> (string-width line) zettel-workspace--kill-ring-text-width)
+           (concat (truncate-string-to-width line (1- zettel-workspace--kill-ring-text-width)) "…"))
           (t line))))
 
-(defun agent-repl--kill-ring-entries ()
-  "Return the picker's entries: the newest `agent-repl-kill-ring-limit' kills.
+(defun zettel-workspace--kill-ring-entries ()
+  "Return the picker's entries: the newest `zettel-workspace-kill-ring-limit'
+kills.
 Newest first.  Each entry is a plist of :candidate (the unique string the
 picker completes over), :text (the kill, properties kept so an image stays
-one) and :images (`agent-repl--kill-ring-images').  Two kills that read the
+one) and :images (`zettel-workspace--kill-ring-images').  Two kills that read
+the
 same line are told apart by a number after the line, so a candidate names
 exactly one kill."
   (let ((seen (make-hash-table :test 'equal))
         (entries nil))
-    (dolist (text (seq-take (seq-filter #'stringp kill-ring) agent-repl-kill-ring-limit))
-      (let* ((line (agent-repl--kill-ring-line text))
+    (dolist (text (seq-take (seq-filter #'stringp kill-ring) zettel-workspace-kill-ring-limit))
+      (let* ((line (zettel-workspace--kill-ring-line text))
              (count (puthash line (1+ (gethash line seen 0)) seen)))
         (push (list :candidate (if (= count 1) line (format "%s (%d)" line count))
                     :text text
-                    :images (agent-repl--kill-ring-images text))
+                    :images (zettel-workspace--kill-ring-images text))
               entries)))
     (nreverse entries)))
 
 ;;;; ---- Drawing a line -------------------------------------------------------
 
-(defun agent-repl--kill-ring-thumbnail (path)
+(defun zettel-workspace--kill-ring-thumbnail (path)
   "Return PATH's image as a thumbnail one line of text high, or nil.
 Nil when this frame cannot draw images.  The height is the frame's line of
 text, so the thumbnail never makes its line taller than the others."
@@ -117,22 +120,23 @@ text, so the thumbnail never makes its line taller than the others."
                      :max-width (* 4 (frame-char-height))
                      :ascent 'center)))
 
-(defun agent-repl--kill-ring-prefix (entry)
+(defun zettel-workspace--kill-ring-prefix (entry)
   "Return what opens ENTRY's line: its first image as a thumbnail, else blanks.
-An image whose file is gone is drawn as `agent-repl--kill-ring-missing-mark'.
+An image whose file is gone is drawn as
+`zettel-workspace--kill-ring-missing-mark'.
 A frame that cannot draw images opens an image's line with the label's
-bracket mark instead, which `agent-repl--kill-ring-line' already writes."
+bracket mark instead, which `zettel-workspace--kill-ring-line' already writes."
   (let* ((image (car (plist-get entry :images)))
          (path (plist-get image :path))
-         (present (and image (agent-repl--input-image-present-p path)))
-         (thumbnail (and present (agent-repl--kill-ring-thumbnail path))))
+         (present (and image (zettel-workspace--input-image-present-p path)))
+         (thumbnail (and present (zettel-workspace--kill-ring-thumbnail path))))
     (cond
      ((and image (not present))
-      (concat (propertize agent-repl--kill-ring-missing-mark 'face 'error) " "))
+      (concat (propertize zettel-workspace--kill-ring-missing-mark 'face 'error) " "))
      (thumbnail (concat (propertize " " 'display thumbnail) " "))
      (t "  "))))
 
-(defun agent-repl--kill-ring-size (entry)
+(defun zettel-workspace--kill-ring-size (entry)
   "Return the size column for ENTRY: its lines and characters."
   (let* ((text (plist-get entry :text))
          (lines (1+ (cl-count ?\n text))))
@@ -140,30 +144,30 @@ bracket mark instead, which `agent-repl--kill-ring-line' already writes."
             lines (if (= lines 1) "line" "lines")
             (length text) (if (= (length text) 1) "char" "chars"))))
 
-(defun agent-repl--kill-ring-affixation (entries)
+(defun zettel-workspace--kill-ring-affixation (entries)
   "Return the `affixation-function' for the picker over ENTRIES.
 Each line is the thumbnail (or blanks), the candidate, and the size column
 aligned past the widest candidate in `completions-annotations'."
-  (let ((column (agent-repl-annotation-column
+  (let ((column (zettel-workspace-annotation-column
                  (mapcar (lambda (entry) (plist-get entry :candidate)) entries) 4)))
     (lambda (candidates)
       (mapcar
        (lambda (candidate)
          (let* ((entry (seq-find (lambda (e) (equal (plist-get e :candidate) candidate)) entries))
-                (size (agent-repl--kill-ring-size entry)))
+                (size (zettel-workspace--kill-ring-size entry)))
            (add-face-text-property 0 (length size) 'completions-annotations t size)
            (list candidate
-                 (agent-repl--kill-ring-prefix entry)
+                 (zettel-workspace--kill-ring-prefix entry)
                  (concat (propertize " " 'display `(space :align-to ,column)) size))))
        candidates))))
 
-(defun agent-repl--kill-ring-table (entries)
+(defun zettel-workspace--kill-ring-table (entries)
   "Return the completion table offering ENTRIES' candidates, newest first.
 A function table, because that is how a table states its affixation
-function (`agent-repl--kill-ring-affixation').  It states its own sort
+function (`zettel-workspace--kill-ring-affixation').  It states its own sort
 functions too, so a completion UI never undoes the newest-first order."
   (let ((candidates (mapcar (lambda (entry) (plist-get entry :candidate)) entries))
-        (affixation (agent-repl--kill-ring-affixation entries)))
+        (affixation (zettel-workspace--kill-ring-affixation entries)))
     (lambda (string predicate action)
       (if (eq action 'metadata)
           `(metadata (affixation-function . ,affixation)
@@ -173,24 +177,25 @@ functions too, so a completion UI never undoes the newest-first order."
 
 ;;;; ---- Pasting --------------------------------------------------------------
 
-(defun agent-repl--kill-ring-read (entries)
+(defun zettel-workspace--kill-ring-read (entries)
   "Read one of ENTRIES from the user and return it."
-  (let ((choice (completing-read "Paste kill: " (agent-repl--kill-ring-table entries) nil t)))
+  (let ((choice (completing-read "Paste kill: " (zettel-workspace--kill-ring-table entries) nil t)))
     (seq-find (lambda (entry) (equal (plist-get entry :candidate) choice)) entries)))
 
 ;;;###autoload
-(defun agent-repl-kill-ring-paste ()
-  "Pick one of the last `agent-repl-kill-ring-limit' kills and paste it at point.
+(defun zettel-workspace-kill-ring-paste ()
+  "Pick one of the last `zettel-workspace-kill-ring-limit' kills and paste it at
+point.
 In evil's normal state it pastes after the cursor, as `p' does.  Signals a
 `user-error' when the kill ring is empty."
   (interactive "*")
-  (let* ((ws (agent-repl--buffer-owner (current-buffer)))
-         (entries (agent-repl--kill-ring-entries)))
+  (let* ((ws (zettel-workspace--buffer-owner (current-buffer)))
+         (entries (zettel-workspace--kill-ring-entries)))
     (unless entries
-      (agent-repl--error ws "kill-ring-picker: kill ring is empty ws={ws}" :ws ws)
-      (user-error "agent-repl: the kill ring is empty"))
-    (let ((chosen (agent-repl--kill-ring-read entries)))
-      (agent-repl--info ws "kill-ring-picker: pasting candidate={candidate} images={images} offered={offered}"
+      (zettel-workspace--error ws "kill-ring-picker: kill ring is empty ws={ws}" :ws ws)
+      (user-error "zettel: the kill ring is empty"))
+    (let ((chosen (zettel-workspace--kill-ring-read entries)))
+      (zettel-workspace--info ws "kill-ring-picker: pasting candidate={candidate} images={images} offered={offered}"
                         :candidate (plist-get chosen :candidate)
                         :images (length (plist-get chosen :images))
                         :offered (length entries))

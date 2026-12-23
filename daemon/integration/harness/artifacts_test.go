@@ -223,7 +223,7 @@ func TestUseDefaultArtifactsNamesAFreshRunUnderTheUserCache(t *testing.T) {
 
 	// Assert
 	got := os.Getenv(ArtifactsEnv)
-	if err != nil || !strings.HasPrefix(got, home) || !strings.Contains(got, filepath.Join("agent-repl", "integration-artifacts")) {
+	if err != nil || !strings.HasPrefix(got, home) || !strings.Contains(got, filepath.Join("zettel", "integration-artifacts")) {
 		t.Fatalf("useDefaultArtifacts = %v, env %q; want a run directory under %s", err, got, home)
 	}
 	if info, statErr := os.Stat(got); statErr != nil || !info.IsDir() {

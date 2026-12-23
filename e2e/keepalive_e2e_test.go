@@ -42,13 +42,13 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/e2e/kit/stack"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/e2e/kit/stack"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 
 	_ "modernc.org/sqlite"
 )
@@ -299,7 +299,7 @@ func testRestartedShimCarriesItsKeepAlivesUntilARealReply(t *testing.T) {
 	stack.DriveScenarioToCompletion(t, w, ws, w.DefaultConfigDir, "prose-streamed")
 	firstPID := w.Daemon.AwaitLogRecord(shimLog, "the first shim's own record",
 		func(r harness.LogRecord) bool { return r.Message == "closed a turn" }).PID
-	resp, err := w.Client().RestartWorkspace(w.Ctx(), connect.NewRequest(&agentreplv1.RestartWorkspaceRequest{Workspace: ws}))
+	resp, err := w.Client().RestartWorkspace(w.Ctx(), connect.NewRequest(&zettelv1.RestartWorkspaceRequest{Workspace: ws}))
 	if err != nil {
 		t.Fatalf("RestartWorkspace: %v", err)
 	}

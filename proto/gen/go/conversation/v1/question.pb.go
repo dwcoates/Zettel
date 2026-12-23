@@ -1356,7 +1356,7 @@ const file_conversation_v1_question_proto_rawDesc = "" +
 	"\x05value\x18\x01 \x01(\tR\x05value\"\x8a\x01\n" +
 	"\x13AgentQuestionAnswer\x122\n" +
 	"\x03ask\x18\x01 \x01(\v2 .conversation.v1.AgentQuestionIdR\x03ask\x12?\n" +
-	"\aanswers\x18\x02 \x01(\v2%.conversation.v1.AgentQuestionAnswersR\aanswersB0Z.agentrepl/proto/conversation/v1;conversationv1b\x06proto3"
+	"\aanswers\x18\x02 \x01(\v2%.conversation.v1.AgentQuestionAnswersR\aanswersB-Z+zettel/proto/conversation/v1;conversationv1b\x06proto3"
 
 var (
 	file_conversation_v1_question_proto_rawDescOnce sync.Once

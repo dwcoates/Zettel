@@ -3,7 +3,7 @@ These directives are addressed to the forked workspace: the workspace that does 
 {{subscribed}}
 FIRST: make sure you understand the request. The turn you were forked from read the originating thread; read it again (`gns slack convo {{link}} --all --json`) whenever you need more of it.
 
-THEN, before planning or doing any work: run `/agent-repl-workspaces` and follow its "Reorganizing across repositories" section. This workspace was created in its repository by default, which may not be where the work belongs.
+THEN, before planning or doing any work: run `/zettel-workspaces` and follow its "Reorganizing across repositories" section. This workspace was created in its repository by default, which may not be where the work belongs.
 
 THEN: plan the work and act on it.
 

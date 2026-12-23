@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	persistentwifiv1 "agentrepl/proto/persistentwifi/v1"
+	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // lostClosed is a harness whose lid is closed into the quiet state with the
@@ -26,11 +26,11 @@ func lostClosed(t *testing.T) *harness {
 }
 
 // argScan is the prefix of every Wi-Fi scan's argv; its answer file follows.
-const argScan = "/t/open -W -n -g -a /t/AgentReplWifi.app --args scan --out "
+const argScan = "/t/open -W -n -g -a /t/ZettelWifi.app --args scan --out "
 
 // argAuthorize is the prefix of the helper's authorize launch; its answer
 // file follows.
-const argAuthorize = "/t/open -n -g -a /t/AgentReplWifi.app --args authorize --out "
+const argAuthorize = "/t/open -n -g -a /t/ZettelWifi.app --args authorize --out "
 
 // launchesAuthorize scripts the helper's authorize launch to succeed.
 func (h *harness) launchesAuthorize() *harness {
@@ -622,7 +622,7 @@ func TestALidOpeningDuringAHotspotJoinStopsThatJoinsHelper(t *testing.T) {
 	h.tickAt(0)
 
 	// Assert
-	if len(stopped) != 1 || !strings.HasPrefix(stopped[0], `^/t/AgentReplWifi\.app/Contents/MacOS/agent-repl-wifi hotspot .*--out `) {
+	if len(stopped) != 1 || !strings.HasPrefix(stopped[0], `^/t/ZettelWifi\.app/Contents/MacOS/zettel-wifi hotspot .*--out `) {
 		t.Fatalf("helper stops = %q, want the abandoned join's one helper stopped", stopped)
 	}
 	if errs := h.failoverRecords("error", "an abandoned Wi-Fi helper could not be stopped; it may still act on the network"); len(errs) != 0 {
@@ -713,7 +713,7 @@ func TestEachAttemptsSurveyRecordsTheHotspotsSighting(t *testing.T) {
 			// Arrange: the hotspot configured with a straight apostrophe.
 			h := newHarnessFor(t, "Test's Phone").standing(pmsetIn(true, energyModeLowPower), summary(false, "")).withLid(lidClosed)
 			h.c.quiet, h.c.displayAsleep = true, true
-			h.r.on("/t/open -W -n -g -a /t/AgentReplWifi.app --args hotspot --name Test's Phone --out OUT",
+			h.r.on("/t/open -W -n -g -a /t/ZettelWifi.app --args hotspot --name Test's Phone --out OUT",
 				hotspotSays("no_phone", "", ""))
 			h.sight(tc.scan)
 

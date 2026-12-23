@@ -5,16 +5,16 @@ import (
 	"errors"
 	"fmt"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	"zettel/logging/logsite"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/externalbrowser"
-	"agent-repld/internal/ghrefs"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/topbar"
-	"agent-repld/internal/textline"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/externalbrowser"
+	"zettel/daemon/internal/ghrefs"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/topbar"
+	"zettel/daemon/internal/textline"
+	"zettel/daemon/internal/wsm"
 )
 
 // rpcChangeWorkspaceLinks is the rpc every links verb answers for.
@@ -38,12 +38,12 @@ type WatcherFollows interface {
 	SubscribeSlackThreadAtCreation(ctx context.Context, ws wsm.Workspace, url string, mode wsm.SlackThreadMode) error
 	// PullRequestSubscriptions answers every pull request WS follows, ended
 	// ones included, as the agent API spells each.
-	PullRequestSubscriptions(ctx context.Context, ws ids.WorkspaceID) (map[wsm.PullRequestKey]*agentreplv1.PullRequestSubscription, error)
+	PullRequestSubscriptions(ctx context.Context, ws ids.WorkspaceID) (map[wsm.PullRequestKey]*zettelv1.PullRequestSubscription, error)
 }
 
 // SetLink stores URL under LABEL on the workspace, owned or a reference, or
 // relabels it and sets its ownership anew when the workspace already holds it
-// (agentrepl.v1.ChangeWorkspaceLinksSet), and republishes the topbar title
+// (zettel.v1.ChangeWorkspaceLinksSet), and republishes the topbar title
 // that opens the shown links. A GitHub pull request link wakes the Watcher
 // (wakeFollows), which derives an OWNED one's follow from the ownership the
 // same write records (wsm.SetWorkspaceLink), unread: the Watcher's first read
@@ -52,7 +52,7 @@ type WatcherFollows interface {
 // that is not two to eight words in one sentence invalid_label, before
 // anything is written, and a label another link carries duplicate_label,
 // nothing stored. An owned link may name ANNOUNCES, a link the workspace
-// already holds that it announces (agentrepl.v1.WorkspaceLinkOwned.announces);
+// already holds that it announces (zettel.v1.WorkspaceLinkOwned.announces);
 // an announced url it does not hold is refused unknown_announced_link. An
 // owned GNS subpage of a GNS page the workspace already owns is refused
 // subpage_of_owned_link (wsm.SubpageOfOwnedLinkError), nothing stored. It
@@ -132,7 +132,7 @@ func (v *verbs) wakeFollows(ctx context.Context, log dlog.Logger, fields dlog.Co
 	}
 }
 
-// RemoveLink removes one stored link (agentrepl.v1.ChangeWorkspaceLinksRemove);
+// RemoveLink removes one stored link (zettel.v1.ChangeWorkspaceLinksRemove);
 // a url the workspace does not hold is refused unknown_link.
 func (v *verbs) RemoveLink(ctx context.Context, ws ids.WorkspaceID, url string) ([]wsm.WorkspaceLink, error) {
 	return v.changeLinks(ctx, ws, dlog.Context{"url": url}, logsite.Msg("removed a link"), func(dlog.Logger) ([]wsm.WorkspaceLink, error) {
@@ -141,7 +141,7 @@ func (v *verbs) RemoveLink(ctx context.Context, ws ids.WorkspaceID, url string) 
 }
 
 // ShowLinks names exactly the links the summary's menu shows
-// (agentrepl.v1.ChangeWorkspaceLinksShow). More than the menu shows is refused
+// (zettel.v1.ChangeWorkspaceLinksShow). More than the menu shows is refused
 // too_many_shown, a url the workspace does not hold unknown_link, and a show
 // leaving an owned link out while it shows a reference owned_link_unshown
 // (wsm.OwnedLinkUnshownError), with nothing changed.
@@ -157,7 +157,7 @@ func (v *verbs) ShowLinks(ctx context.Context, ws ids.WorkspaceID, urls []string
 }
 
 // RelabelLinks gives each of LABELS' links its new label in one write
-// (agentrepl.v1.ChangeWorkspaceLinksRelabel), keeping each link's ownership,
+// (zettel.v1.ChangeWorkspaceLinksRelabel), keeping each link's ownership,
 // placement and recency. A label that is not two to eight words in one
 // sentence is refused invalid_label, a url the workspace does not hold
 // unknown_link, and a label another link carries duplicate_label, with
@@ -175,7 +175,7 @@ func (v *verbs) RelabelLinks(ctx context.Context, ws ids.WorkspaceID, labels []w
 	})
 }
 
-// ClearLinks removes every stored link (agentrepl.v1.ChangeWorkspaceLinksClear).
+// ClearLinks removes every stored link (zettel.v1.ChangeWorkspaceLinksClear).
 func (v *verbs) ClearLinks(ctx context.Context, ws ids.WorkspaceID) ([]wsm.WorkspaceLink, error) {
 	return v.changeLinks(ctx, ws, dlog.Context{}, logsite.Msg("cleared the links"), func(dlog.Logger) ([]wsm.WorkspaceLink, error) {
 		return nil, v.deps.DB.ClearWorkspaceLinks(ctx, ws)
@@ -278,7 +278,7 @@ func (v *verbs) PullRequestEnded(ctx context.Context, ws ids.WorkspaceID, merged
 }
 
 // refuseOwnedElsewhere refuses a set owning a pull request another open
-// workspace owns (agentrepl.v1.ChangeWorkspaceLinksPullRequestOwnedElsewhere),
+// workspace owns (zettel.v1.ChangeWorkspaceLinksPullRequestOwnedElsewhere),
 // naming the owner. An owner whose row cannot be read is a store failure.
 func (v *verbs) refuseOwnedElsewhere(ctx context.Context, log dlog.Logger, fields dlog.Context, e *wsm.PullRequestOwnedElsewhereError) error {
 	owner, err := v.deps.DB.Workspace(ctx, e.Owner)
@@ -300,12 +300,12 @@ func validLinkLabel(label string) error {
 }
 
 // LinkOwnershipView renders whether a link is owned
-// (agentrepl.v1.WorkspaceLinkOwnership).
-func LinkOwnershipView(owned bool) *agentreplv1.WorkspaceLinkOwnership {
+// (zettel.v1.WorkspaceLinkOwnership).
+func LinkOwnershipView(owned bool) *zettelv1.WorkspaceLinkOwnership {
 	if owned {
-		return &agentreplv1.WorkspaceLinkOwnership{Ownership: &agentreplv1.WorkspaceLinkOwnership_Owned{Owned: &agentreplv1.WorkspaceLinkOwned{}}}
+		return &zettelv1.WorkspaceLinkOwnership{Ownership: &zettelv1.WorkspaceLinkOwnership_Owned{Owned: &zettelv1.WorkspaceLinkOwned{}}}
 	}
-	return &agentreplv1.WorkspaceLinkOwnership{Ownership: &agentreplv1.WorkspaceLinkOwnership_Reference{Reference: &agentreplv1.WorkspaceLinkReference{}}}
+	return &zettelv1.WorkspaceLinkOwnership{Ownership: &zettelv1.WorkspaceLinkOwnership_Reference{Reference: &zettelv1.WorkspaceLinkReference{}}}
 }
 
 // ShownLinks is the links the summary's menu shows, in the order given (most
@@ -325,7 +325,7 @@ func ShownLinks(links []wsm.WorkspaceLink) []topbar.Link {
 // with (LinksView): Subscriptions by pull request, or Unreachable when the
 // Watcher did not answer.
 type LinkFollows struct {
-	Subscriptions map[wsm.PullRequestKey]*agentreplv1.PullRequestSubscription
+	Subscriptions map[wsm.PullRequestKey]*zettelv1.PullRequestSubscription
 	// Unreachable is why the Watcher could not be asked, empty when it
 	// answered.
 	Unreachable string
@@ -357,39 +357,39 @@ func (v *verbs) LinkFollowsOf(ctx context.Context, ws ids.WorkspaceID, links []w
 }
 
 // LinksView renders a workspace's stored links as an agent reads them
-// (agentrepl.v1.WorkspaceLinks): every link with its placement, and whether
+// (zettel.v1.WorkspaceLinks): every link with its placement, and whether
 // the menu has room for another, each owned pull request with its follow.
-func LinksView(links []wsm.WorkspaceLink, follows LinkFollows) *agentreplv1.WorkspaceLinks {
-	out := &agentreplv1.WorkspaceLinks{Links: make([]*agentreplv1.WorkspaceLink, len(links))}
+func LinksView(links []wsm.WorkspaceLink, follows LinkFollows) *zettelv1.WorkspaceLinks {
+	out := &zettelv1.WorkspaceLinks{Links: make([]*zettelv1.WorkspaceLink, len(links))}
 	var shown uint32
 	for i, link := range links {
-		placement := &agentreplv1.WorkspaceLinkPlacement{}
+		placement := &zettelv1.WorkspaceLinkPlacement{}
 		if link.Shown {
 			shown++
-			placement.Placement = &agentreplv1.WorkspaceLinkPlacement_Shown{Shown: &agentreplv1.WorkspaceLinkPlacementShown{}}
+			placement.Placement = &zettelv1.WorkspaceLinkPlacement_Shown{Shown: &zettelv1.WorkspaceLinkPlacementShown{}}
 		} else {
-			placement.Placement = &agentreplv1.WorkspaceLinkPlacement_Unshown{Unshown: &agentreplv1.WorkspaceLinkPlacementUnshown{}}
+			placement.Placement = &zettelv1.WorkspaceLinkPlacement_Unshown{Unshown: &zettelv1.WorkspaceLinkPlacementUnshown{}}
 		}
-		out.Links[i] = &agentreplv1.WorkspaceLink{Url: link.URL, Label: link.Label, Placement: placement, Ownership: ownershipView(link, follows)}
+		out.Links[i] = &zettelv1.WorkspaceLink{Url: link.URL, Label: link.Label, Placement: placement, Ownership: ownershipView(link, follows)}
 	}
 	if shown < wsm.ShownLinkLimit {
-		out.Menu = &agentreplv1.WorkspaceLinksMenu{Standing: &agentreplv1.WorkspaceLinksMenu_Room{
-			Room: &agentreplv1.WorkspaceLinksMenuRoom{Free: wsm.ShownLinkLimit - shown}}}
+		out.Menu = &zettelv1.WorkspaceLinksMenu{Standing: &zettelv1.WorkspaceLinksMenu_Room{
+			Room: &zettelv1.WorkspaceLinksMenuRoom{Free: wsm.ShownLinkLimit - shown}}}
 	} else {
-		out.Menu = &agentreplv1.WorkspaceLinksMenu{Standing: &agentreplv1.WorkspaceLinksMenu_Full{
-			Full: &agentreplv1.WorkspaceLinksMenuFull{Limit: wsm.ShownLinkLimit, Unshown: uint32(len(links)) - shown}}}
+		out.Menu = &zettelv1.WorkspaceLinksMenu{Standing: &zettelv1.WorkspaceLinksMenu_Full{
+			Full: &zettelv1.WorkspaceLinksMenuFull{Limit: wsm.ShownLinkLimit, Unshown: uint32(len(links)) - shown}}}
 	}
 	return out
 }
 
 // ownershipView renders whether the workspace's work made what LINK points
 // at, and for an owned link how the daemon follows it.
-func ownershipView(link wsm.WorkspaceLink, follows LinkFollows) *agentreplv1.WorkspaceLinkOwnership {
+func ownershipView(link wsm.WorkspaceLink, follows LinkFollows) *zettelv1.WorkspaceLinkOwnership {
 	view := LinkOwnershipView(link.Owned)
 	if owned := view.GetOwned(); owned != nil {
 		owned.Follow = followView(link, follows)
 		if link.Announces != "" {
-			owned.Announces = &agentreplv1.WorkspaceLinkAnnouncement{Url: link.Announces}
+			owned.Announces = &zettelv1.WorkspaceLinkAnnouncement{Url: link.Announces}
 		}
 	}
 	return view
@@ -398,31 +398,31 @@ func ownershipView(link wsm.WorkspaceLink, follows LinkFollows) *agentreplv1.Wor
 // followView renders how the daemon follows an owned LINK: its standing from
 // the attach (wsm.WorkspaceLink.Follow), and a live follow's subscription from
 // the Watcher's answer.
-func followView(link wsm.WorkspaceLink, follows LinkFollows) *agentreplv1.WorkspaceLinkOwnedFollow {
-	follow := &agentreplv1.WorkspaceLinkOwnedFollow{}
+func followView(link wsm.WorkspaceLink, follows LinkFollows) *zettelv1.WorkspaceLinkOwnedFollow {
+	follow := &zettelv1.WorkspaceLinkOwnedFollow{}
 	switch sub := link.Follow; {
 	case link.PullRequest == nil:
-		follow.Standing = &agentreplv1.WorkspaceLinkOwnedFollow_NotFollowable{NotFollowable: &agentreplv1.WorkspaceLinkOwnedFollowNotFollowable{}}
+		follow.Standing = &zettelv1.WorkspaceLinkOwnedFollow_NotFollowable{NotFollowable: &zettelv1.WorkspaceLinkOwnedFollowNotFollowable{}}
 	case sub == nil:
-		follow.Standing = &agentreplv1.WorkspaceLinkOwnedFollow_Unsubscribed{Unsubscribed: &agentreplv1.WorkspaceLinkOwnedFollowUnsubscribed{}}
+		follow.Standing = &zettelv1.WorkspaceLinkOwnedFollow_Unsubscribed{Unsubscribed: &zettelv1.WorkspaceLinkOwnedFollowUnsubscribed{}}
 	case sub.Ended != nil:
-		state := &agentreplv1.PullRequestState{State: &agentreplv1.PullRequestState_Closed{Closed: &agentreplv1.PullRequestStateClosed{}}}
+		state := &zettelv1.PullRequestState{State: &zettelv1.PullRequestState_Closed{Closed: &zettelv1.PullRequestStateClosed{}}}
 		if sub.Ended.Merged {
-			state.State = &agentreplv1.PullRequestState_Merged{Merged: &agentreplv1.PullRequestStateMerged{MergeCommitSha: sub.Ended.MergeSHA}}
+			state.State = &zettelv1.PullRequestState_Merged{Merged: &zettelv1.PullRequestStateMerged{MergeCommitSha: sub.Ended.MergeSHA}}
 		}
-		follow.Standing = &agentreplv1.WorkspaceLinkOwnedFollow_Ended{Ended: &agentreplv1.WorkspaceLinkOwnedFollowEnded{State: state}}
+		follow.Standing = &zettelv1.WorkspaceLinkOwnedFollow_Ended{Ended: &zettelv1.WorkspaceLinkOwnedFollowEnded{State: state}}
 	case follows.Unreachable != "":
-		follow.Standing = &agentreplv1.WorkspaceLinkOwnedFollow_WatcherUnreachable{WatcherUnreachable: &agentreplv1.WorkspaceLinkOwnedFollowWatcherUnreachable{Detail: follows.Unreachable}}
+		follow.Standing = &zettelv1.WorkspaceLinkOwnedFollow_WatcherUnreachable{WatcherUnreachable: &zettelv1.WorkspaceLinkOwnedFollowWatcherUnreachable{Detail: follows.Unreachable}}
 	default:
 		subscription, held := follows.Subscriptions[*link.PullRequest]
 		if !held {
 			// THE ATTACH AND THE WATCHER READ ONE FILE, a moment apart: a
 			// follow the attach saw and the Watcher's answer lacks ended
 			// between the two reads.
-			follow.Standing = &agentreplv1.WorkspaceLinkOwnedFollow_Unsubscribed{Unsubscribed: &agentreplv1.WorkspaceLinkOwnedFollowUnsubscribed{}}
+			follow.Standing = &zettelv1.WorkspaceLinkOwnedFollow_Unsubscribed{Unsubscribed: &zettelv1.WorkspaceLinkOwnedFollowUnsubscribed{}}
 			return follow
 		}
-		follow.Standing = &agentreplv1.WorkspaceLinkOwnedFollow_Following{Following: &agentreplv1.WorkspaceLinkOwnedFollowFollowing{Subscription: subscription}}
+		follow.Standing = &zettelv1.WorkspaceLinkOwnedFollow_Following{Following: &zettelv1.WorkspaceLinkOwnedFollowFollowing{Subscription: subscription}}
 	}
 	return follow
 }

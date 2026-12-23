@@ -6,11 +6,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 func TestMain(m *testing.M) {
-	if err := os.Setenv("AGENT_REPL_FORBID_VENDOR_CALLS", "1"); err != nil {
+	if err := os.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1"); err != nil {
 		panic(err)
 	}
 	os.Exit(m.Run())

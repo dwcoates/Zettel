@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
 // normalizeRepoKey is the ONE spelling of a merge queue's repository key. It is
@@ -554,7 +554,7 @@ func waitingInLine(ctx context.Context, tx *sql.Tx, key RepoKey) ([]waitingRow, 
 
 // PlaceMerge moves a merge WAITING in line to PLACE among the merges waiting
 // on its queue, in one transaction, answering whether it moved
-// (agentrepl.v1.UpdateMergeQueueMove).
+// (zettel.v1.UpdateMergeQueueMove).
 //
 // ONLY WAITING MERGES CHANGE PLACES (reorderWaiting): the admitted merge keeps
 // the slot, and behind it is the head of the waiting line.

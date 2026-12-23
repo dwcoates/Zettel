@@ -22,7 +22,7 @@ import (
 // think, read the answer. Tab arm, footer and feed through the whole turn."
 //
 // It is the first realtest whose SUBJECT is a turn. Realtest 7 already gives a
-// workspace a conversation, but it does so through `agent-repl--send` as a
+// workspace a conversation, but it does so through `zettel-workspace--send` as a
 // stated PRECONDITION and asserts nothing about the turn; here the send is the
 // act, it is entered by real keys, and the whole turn is watched from the
 // press to the conclusion.
@@ -33,10 +33,10 @@ import (
 //     REGISTERED, exactly as realtests 5 through 8 do it and through the same
 //     substrate. Registering is realtest 6's subject; here it is only the
 //     ground the send stands on, and the editor lands on the workspace it
-//     minted (`agent-repl-verbs-select-minted`), which is the workspace every
+//     minted (`zettel-workspace-verbs-select-minted`), which is the workspace every
 //     act below addresses.
 //
-//  2. `SPC o v` — `agent-repl-focus-input` (lisp/keybindings.el) — is PRESSED
+//  2. `SPC o v` — `zettel-workspace-focus-input` (lisp/keybindings.el) — is PRESSED
 //     as real key events, and the composer becoming the selected buffer is the
 //     proof it arrived, read back through the read-only probe. It asks no
 //     minibuffer question, so the substrate's prompt-shaped proof
@@ -46,7 +46,7 @@ import (
 //
 //  3. THE PROMPT IS TYPED, CHARACTER BY CHARACTER, AS REAL KEY EVENTS. This is
 //     the one realtest where nothing about the send may be supplied through the
-//     probe transport: `agent-repl-send` reads the COMPOSER rather than taking
+//     probe transport: `zettel-workspace-send` reads the COMPOSER rather than taking
 //     an argument, so a prompt inserted through a probe would be testing the
 //     send with the composer's own path removed — and the composer is half of
 //     what item 9 names. `i` enters evil insert state, the prompt's characters
@@ -57,8 +57,8 @@ import (
 //     own right, and the turn is still judged against the prompt the editor
 //     actually holds rather than the one the run meant to type.
 //
-//  4. `RET` in the composer — `agent-repl-send` (lisp/input.el's
-//     `agent-repl-input-mode-map`, `:ni "RET"`) — is PRESSED as a real key
+//  4. `RET` in the composer — `zettel-workspace-send` (lisp/input.el's
+//     `zettel-workspace-input-mode-map`, `:ni "RET"`) — is PRESSED as a real key
 //     event. That press is the act under test. `S-RET` is `newline`, `C-RET`
 //     is the postfix send and `[remap +default/newline-above]` is the prefix
 //     send; the plain RET is the ordinary one the owner presses, and the one
@@ -66,12 +66,12 @@ import (
 //
 // # WHAT THE FAKE VENDOR ANSWERS, AND WHY THAT SCENARIO
 //
-// The vendor is forbidden for the whole run (`AGENT_REPL_FORBID_VENDOR_CALLS=1`
+// The vendor is forbidden for the whole run (`ZETTEL_FORBID_VENDOR_CALLS=1`
 // on the Emacs process), and a daemon under the guard spawns every shim with
 // `--fake` (`daemon/internal/shimclient/supervisor.go`, `fakeMode`), so the
 // turn is answered from the offline scripted SDK. NOTHING EXTRA IS STATED ON
 // THE LAUNCH, for the reason docs/REALTEST-PLAN.md gives under "Running
-// realtest 7": `AGENT_REPL_FAKE_SHIMS=1` is a separate daemon test hook and is
+// realtest 7": `ZETTEL_FAKE_SHIMS=1` is a separate daemon test hook and is
 // not needed here.
 //
 // The prompt names no `!scenario`, so it falls through to the DEFAULT PROSE
@@ -103,7 +103,7 @@ import (
 // that exist are:
 //
 //	submit      `elisp.input.send ws=… origin=:user-sent` — INFO, written by
-//	            `agent-repl--send`, the one body every production send site
+//	            `zettel-workspace--send`, the one body every production send site
 //	            shares (lisp/input.el).
 //	recorded    the `turns` row in `~/.claude-emacs/wsm.db` carrying the prompt
 //	            text — the DAEMON'S OWN durable statement that the prompt
@@ -228,7 +228,7 @@ var (
 		Why:       "the leader's session-control prefix; on its own it only opens that prefix",
 	}
 	// rt9FocusInputKey is the `v` of `SPC o v`, bound to
-	// `agent-repl-focus-input` (lisp/keybindings.el).
+	// `zettel-workspace-focus-input` (lisp/keybindings.el).
 	rt9FocusInputKey = Chord{
 		Emacs:     "v",
 		Keycode:   9,
@@ -238,7 +238,7 @@ var (
 	// rt9InsertKey is `i`, evil's insert-state entry.
 	//
 	// The composer does NOT enter insert state on its own when it is focused —
-	// only `agent-repl-discard-input` does that — so the run presses the key
+	// only `zettel-workspace-discard-input` does that — so the run presses the key
 	// the owner would press before typing.
 	rt9InsertKey = Chord{
 		Emacs:     "i",
@@ -246,8 +246,8 @@ var (
 		Modifiers: nil,
 		Why:       "enters evil insert state in the composer so the characters that follow are typed, not commands",
 	}
-	// rt9SendKey is `RET` in the composer, bound to `agent-repl-send`
-	// (lisp/input.el, `agent-repl-input-mode-map`, `:ni "RET"`).
+	// rt9SendKey is `RET` in the composer, bound to `zettel-workspace-send`
+	// (lisp/input.el, `zettel-workspace-input-mode-map`, `:ni "RET"`).
 	//
 	// EMACS RECORDS IT AS `<return>`, NOT `RET`, for exactly the reason
 	// wsActTab records as `<tab>`: the physical return key on this GUI (NS)
@@ -531,20 +531,20 @@ func TestRealtestSendAPrompt(t *testing.T) {
 
 	// EVERY ACT BELOW ADDRESSES THE WORKSPACE THE EDITOR IS STANDING ON, and
 	// nothing takes it as a parameter: `SPC o v` focuses the CURRENT
-	// workspace's composer and `agent-repl-send` submits to the CURRENT
+	// workspace's composer and `zettel-workspace-send` submits to the CURRENT
 	// workspace. Registering lands on the workspace it minted
-	// (`agent-repl-verbs-select-minted`), and that is asserted here rather than
+	// (`zettel-workspace-verbs-select-minted`), and that is asserted here rather than
 	// assumed — a prompt sent into the wrong workspace would be a wrong answer
 	// about the product produced entirely by a wrong assumption about where the
 	// editor was standing.
-	current, err := client.ReadString(ctx, `(or (agent-repl--ws-current-name) "")`)
+	current, err := client.ReadString(ctx, `(or (zettel-workspace--ws-current-name) "")`)
 	if err != nil {
 		t.Fatalf("read which workspace the editor is standing on before the prompt is typed: %v", err)
 	}
 	if current != wsName {
 		t.Fatalf("the editor is standing on %q, not on the registered workspace %q, so `SPC o v` would focus "+
 			"another workspace's composer and the prompt would be sent into it. Registering a directory is "+
-			"supposed to land on the workspace it minted (agent-repl-verbs-select-minted)", current, wsName)
+			"supposed to land on the workspace it minted (zettel-workspace-verbs-select-minted)", current, wsName)
 	}
 
 	// ---- Act one: `SPC o v` --------------------------------------------
@@ -596,7 +596,7 @@ func TestRealtestSendAPrompt(t *testing.T) {
 		func(hit rt9Hit) bool { return strings.Contains(hit.Text, "ws="+wsName) })
 	if !submitOK {
 		t.Errorf("`RET` was pressed in %q's composer and no `elisp.input.send` record names that workspace "+
-			"inside the run window. Either the send key did not reach `agent-repl-send`, or the send refused "+
+			"inside the run window. Either the send key did not reach `zettel-workspace-send`, or the send refused "+
 			"before it logged; both are in this run's harvest", wsName)
 		// The submit edge is the origin every phase below is measured from, so
 		// the press time stands in for it and every measurement says so.
@@ -767,10 +767,10 @@ func TestRealtestSendAPrompt(t *testing.T) {
 
 // rt9FocusTheComposer leaves the editor standing in the workspace's composer,
 // pressing `SPC o v` as real key events and proving each press reached
-// `agent-repl-focus-input`.
+// `zettel-workspace-focus-input`.
 //
 // `SPC o v` IS A TOGGLE, NOT A SELECT, and this act is written for the command
-// the product actually ships. `agent-repl-focus-input` (lisp/panels.el) jumps
+// the product actually ships. `zettel-workspace-focus-input` (lisp/panels.el) jumps
 // BACK to the workspace's webview when the editor is already standing in the
 // composer, and selects the composer from anywhere else. A minted workspace
 // auto-selects its composer on arrival (`maybe-autoselect-input`,
@@ -889,13 +889,13 @@ func rt9PressFocusInput(ctx context.Context, t *testing.T, client *Client, drive
 	}
 	if where != want {
 		t.Fatalf("CHORD DID NOT REACH ITS COMMAND: the %s `%s` was pressed with the editor standing in %q of "+
-			"%q, so `agent-repl-focus-input` should have left it in %q, and it is standing in %q instead. "+
+			"%q, so `zettel-workspace-focus-input` should have left it in %q, and it is standing in %q instead. "+
 			"Emacs's own (recent-keys) ends with: %s. Everything after this types characters wherever the "+
 			"point is, so the run stops rather than typing a prompt into whatever buffer this is",
 			ordinal, spelled, from, wsName, want, where, tail(keys, 120))
 	}
 
-	note := fmt.Sprintf("the %s real key events `%s` reached `agent-repl-focus-input`: the editor moved from "+
+	note := fmt.Sprintf("the %s real key events `%s` reached `zettel-workspace-focus-input`: the editor moved from "+
 		"%q to %q of %q and (recent-keys) ends with %s", ordinal, spelled, from, want, wsName, tail(keys, 60))
 	manifest.Notes = append(manifest.Notes, note)
 	t.Logf("%s", note)
@@ -904,7 +904,7 @@ func rt9PressFocusInput(ctx context.Context, t *testing.T, client *Client, drive
 
 // rt9TypePrompt enters insert state and types rt9Prompt one real key at a time.
 //
-// ONE KEY PER CHARACTER, and no probe writes the text. `agent-repl-send` reads
+// ONE KEY PER CHARACTER, and no probe writes the text. `zettel-workspace-send` reads
 // the COMPOSER rather than taking an argument, so a prompt inserted through the
 // probe transport would remove the composer from the very act item 9 names.
 // This is the one place in the realtest layer where text is typed rather than
@@ -912,7 +912,7 @@ func rt9PressFocusInput(ctx context.Context, t *testing.T, client *Client, drive
 // testing the product.
 //
 // `<escape>` returns evil to normal state before the send. Both states carry
-// the binding (`map! :ni "RET" #'agent-repl-send`), and normal state is chosen
+// the binding (`map! :ni "RET" #'zettel-workspace-send`), and normal state is chosen
 // because it is unambiguous: nothing in insert state can be reinterpreting the
 // return key when the run presses it.
 func rt9TypePrompt(ctx context.Context, t *testing.T, client *Client, driver *KeyDriver, manifest *Manifest) {
@@ -1014,8 +1014,8 @@ func rt9PressSend(ctx context.Context, t *testing.T, client *Client, driver *Key
 func rt9ComposerSelected(ctx context.Context, client *Client, wsName string) (string, error) {
 	form := fmt.Sprintf(`(let* ((ws %q)
        (sel (window-buffer (selected-window)))
-       (buf (and (fboundp 'agent-repl--ws-get) (agent-repl--ws-get ws :input-buffer)))
-       (webview (and (fboundp 'agent-repl--ws-get) (agent-repl--ws-get ws :frontend-buffer))))
+       (buf (and (fboundp 'zettel-workspace--ws-get) (zettel-workspace--ws-get ws :input-buffer)))
+       (webview (and (fboundp 'zettel-workspace--ws-get) (zettel-workspace--ws-get ws :frontend-buffer))))
   (cond
    ((and buf (buffer-live-p buf) (eq sel buf)) "composer")
    ((and webview (buffer-live-p webview) (eq sel webview)) "webview")
@@ -1026,14 +1026,14 @@ func rt9ComposerSelected(ctx context.Context, client *Client, wsName string) (st
 // rt9ReadComposer reads the composer's contents through the product's own
 // reader.
 //
-// `agent-repl--read-input-buffer` is the ONE body every send site and the
+// `zettel-workspace--read-input-buffer` is the ONE body every send site and the
 // history push alike read the composer through, and it strips the drawn
 // attachment markers that are not composed text. Reading the buffer directly
 // would read something no send site ever sees.
 func rt9ReadComposer(ctx context.Context, t *testing.T, client *Client, wsName string) string {
 	t.Helper()
-	form := fmt.Sprintf(`(or (and (fboundp 'agent-repl--read-input-buffer)
-             (agent-repl--read-input-buffer %q))
+	form := fmt.Sprintf(`(or (and (fboundp 'zettel-workspace--read-input-buffer)
+             (zettel-workspace--read-input-buffer %q))
         "")`, wsName)
 	text, err := client.ReadString(ctx, form)
 	if err != nil {
@@ -1051,7 +1051,7 @@ type rt9ArmSample struct {
 	// the roster has not spoken about the workspace.
 	Arm string
 	// Color is the hue the tab bar paints that arm with
-	// (`agent-repl-status-tab-color`), so the manifest carries the vocabulary
+	// (`zettel-workspace-status-tab-color`), so the manifest carries the vocabulary
 	// AGENTS.md's colour split is written in.
 	Color string
 	// Extent is "full" or "partial", the tab-bar vocabulary's own words for
@@ -1094,15 +1094,15 @@ func rt9StartArmWatch(ctx context.Context, t *testing.T, socket, runDir, wsName 
 	}
 	client := &Client{Socket: socket, Scratch: scratch}
 	form := fmt.Sprintf(`(let* ((ws %q)
-       (arm (ignore-errors (and (fboundp 'agent-repl-status-tab-state)
-                                (agent-repl-status-tab-state ws)))))
+       (arm (ignore-errors (and (fboundp 'zettel-workspace-status-tab-state)
+                                (zettel-workspace-status-tab-state ws)))))
   (format "%%s\037%%s\037%%s"
           (if arm (symbol-name arm) "nil")
-          (or (ignore-errors (and (fboundp 'agent-repl-status-tab-color)
-                                  (agent-repl-status-tab-color arm)))
+          (or (ignore-errors (and (fboundp 'zettel-workspace-status-tab-color)
+                                  (zettel-workspace-status-tab-color arm)))
               "unreadable")
-          (if (ignore-errors (and (fboundp 'agent-repl--ws-display-state)
-                                  (agent-repl--ws-display-state ws)))
+          (if (ignore-errors (and (fboundp 'zettel-workspace--ws-display-state)
+                                  (zettel-workspace--ws-display-state ws)))
               "full" "partial")))`, wsName)
 
 	watch := &rt9ArmWatch{stop: make(chan struct{}), done: make(chan struct{})}
@@ -1221,7 +1221,7 @@ func rt9AssertTheArm(ctx context.Context, t *testing.T, client *Client, watch *r
 	}
 
 	settled, err := client.ReadString(ctx, fmt.Sprintf(`(let ((arm (ignore-errors
-        (and (fboundp 'agent-repl-status-tab-state) (agent-repl-status-tab-state %q)))))
+        (and (fboundp 'zettel-workspace-status-tab-state) (zettel-workspace-status-tab-state %q)))))
   (if arm (symbol-name arm) "nil"))`, wsName))
 	if err != nil {
 		t.Errorf("read %q's tab arm after the turn concluded: %v", wsName, err)

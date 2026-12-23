@@ -9,11 +9,11 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/wsm"
 )
 
 // FormatVersion is the one entry format this ingress reads. A file naming any
@@ -34,7 +34,7 @@ const FormatVersion = 1
 //	}
 //
 // `delivery` is OPTIONAL and mirrors SubmitPromptRequest.delivery: absent is
-// the ordinary delivery, and a present one names the agentrepl.v1
+// the ordinary delivery, and a present one names the zettel.v1
 // SubmitPromptDelivery value the attempt asked for.
 //
 // One file holds one prompt, so a file is removed exactly when its one prompt
@@ -123,10 +123,10 @@ func deliveryOf(name string) (wsm.Delivery, error) {
 	if name == "" {
 		return prompthandler.DeliveryOf(nil)
 	}
-	value, ok := agentreplv1.SubmitPromptDelivery_value[name]
+	value, ok := zettelv1.SubmitPromptDelivery_value[name]
 	if !ok {
 		return 0, fmt.Errorf("delivery %q is not a delivery this ingress honors", name)
 	}
-	delivery := agentreplv1.SubmitPromptDelivery(value)
+	delivery := zettelv1.SubmitPromptDelivery(value)
 	return prompthandler.DeliveryOf(&delivery)
 }

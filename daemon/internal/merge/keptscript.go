@@ -6,10 +6,10 @@ import (
 	"path/filepath"
 	"time"
 
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/scriptrunner"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/scriptrunner"
 )
 
 // This file is EVERY SCRIPT HOOK RUN OUTSIDE A DEPLOY RUN: a hold's release, a

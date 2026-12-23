@@ -14,13 +14,13 @@ import (
 	"connectrpc.com/connect"
 	_ "modernc.org/sqlite"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
-	"agent-repld/internal/daemonaddr"
-	"agent-repld/internal/stateroot"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/integration/harness"
+	"zettel/daemon/internal/daemonaddr"
+	"zettel/daemon/internal/stateroot"
+	"zettel/daemon/internal/wsm"
 )
 
 // THE 2026-09-27 INCIDENT, END TO END.
@@ -32,7 +32,7 @@ import (
 // address, and their quiesce holds outlived every daemon after it: the
 // composer drew `restarting` and Emacs refused every prompt.
 //
-// These tests stage that world for real -- a real agent-repld successor,
+// These tests stage that world for real -- a real zettel successor,
 // really spawned, really dying on a state database stamped with a layout it refuses
 // -- and pin each invariant the fix stands on.
 
@@ -145,7 +145,7 @@ func TestAHandoverWhoseSuccessorDiesAtBootTransfersNothingAndKeepsServing(t *tes
 		t.Fatalf("leases after the abandoned handover = %v, want none", leases)
 	}
 	// Assert: the incumbent still serves the workspace.
-	resp, err := d.Client().SubmitPrompt(d.Ctx(), connect.NewRequest(&agentreplv1.SubmitPromptRequest{
+	resp, err := d.Client().SubmitPrompt(d.Ctx(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
 		Workspace: f.ws, Said: said("still served"), IdempotencyKey: "k-after-abandon",
 		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT,
 	}))
@@ -206,7 +206,7 @@ func TestALayoutChangeRestartsTheDaemonAndItsReplacementServes(t *testing.T) {
 	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemonNewLayout)
 
 	// Assert: a plain bounce is announced -- no successor is listening.
-	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *agentreplv1.WatchDaemonResponse) bool {
+	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetShutdownAnnounced() != nil
 	}).GetShutdownAnnounced()
 	if announced.Address != nil || announced.GetCause().GetSelfMergeRollout() == nil {
@@ -217,7 +217,7 @@ func TestALayoutChangeRestartsTheDaemonAndItsReplacementServes(t *testing.T) {
 		t.Fatalf("the incumbent's exit code = %d, want an orderly 0", code)
 	}
 	replacement := awaitNewAdvertisement(t, d, incumbent)
-	health, err := drainDial(replacement).DaemonHealth(d.Ctx(), connect.NewRequest(&agentreplv1.DaemonHealthRequest{}))
+	health, err := drainDial(replacement).DaemonHealth(d.Ctx(), connect.NewRequest(&zettelv1.DaemonHealthRequest{}))
 	if err != nil || health.Msg == nil {
 		t.Fatalf("DaemonHealth on the replacement = (%v, %v), want it serving", health, err)
 	}
@@ -260,7 +260,7 @@ func TestAnAdditiveLayoutChangeIsHandedOverRatherThanRestarted(t *testing.T) {
 	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemonAdditiveLayout)
 
 	// Assert: the announcement names a successor -- a handover, not a restart.
-	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *agentreplv1.WatchDaemonResponse) bool {
+	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetShutdownAnnounced() != nil
 	}).GetShutdownAnnounced()
 	if announced.GetAddress() == "" {

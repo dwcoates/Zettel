@@ -11,19 +11,19 @@ import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import {
   EditHeldPromptResponseSchema,
   type EditHeldPromptRequest,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_edit_held_prompt_pb";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_edit_held_prompt_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   FoldHeldPromptErrorSchema,
   FoldHeldPromptResponseSchema,
   type FoldHeldPromptRequest,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_fold_held_prompt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_fold_held_prompt_pb";
 import {
   UpdateHeldPromptErrorSchema,
   UpdateHeldPromptReleaseRefusedSchema,
   UpdateHeldPromptResponseSchema,
   type UpdateHeldPromptRequest,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_held_prompt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_update_held_prompt_pb";
 import { oneofArms } from "../arms.js";
 import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
 import {
@@ -37,7 +37,7 @@ import {
 } from "../../../proto/gen/ts/frontend/v1/feed_held_pb";
 import { SessionCommand } from "../../../proto/gen/ts/conversation/v1/slash_command_pb";
 import { receivedFromWorkspace } from "../feed/addresses.js";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { testAppContext } from "../rpc/app-context.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import {
@@ -1920,7 +1920,7 @@ function editContext(
   const seen: EditHeldPromptRequest[] = [];
   const failures = recordingFailures();
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       editHeldPrompt: (request) => {
         seen.push(request);
         return answer() as never;
@@ -1928,7 +1928,7 @@ function editContext(
     });
   });
   const ctx = testAppContext({
-    client: createAgentReplClient(transport),
+    client: createZettelClient(transport),
     workspace: WORKSPACE,
     ticker: fakeTicker(),
     failures,
@@ -2379,7 +2379,7 @@ function foldContext(
   seen: FoldHeldPromptRequest[] = [],
 ): { tc: HeldContext; seen: FoldHeldPromptRequest[] } {
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       foldHeldPrompt: (request) => {
         seen.push(request);
         return answer();
@@ -2387,7 +2387,7 @@ function foldContext(
     });
   });
   const ctx = testAppContext({
-    client: createAgentReplClient(transport),
+    client: createZettelClient(transport),
     workspace: WORKSPACE,
     ticker: fakeTicker(),
     failures: SINK,

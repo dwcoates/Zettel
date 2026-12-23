@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 // The sidebar page's start: the rail in a web view of its own, handed to Emacs
-// as `window.agentReplSidebar`. See src/host/sidebar-page.ts.
+// as `window.zettelSidebar`. See src/host/sidebar-page.ts.
 import { pageQuiet } from "../../src/quiet.js";
 import { create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ReportedLatencyKind } from "../../../proto/gen/ts/agentrepl/v1/endpoint_report_latencies_pb";
+import { ReportedLatencyKind } from "../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 
 import { FOCUS_LEFT_COMPOSER, FOCUS_LEFT_EMACS, type FocusLeftSource } from "../../src/focus-left.js";
@@ -26,8 +26,8 @@ const log = createLogger("webapp.test.host.sidebar-page");
 
 afterEach(() => {
   document.documentElement.classList.remove(SIDEBAR_ROOT_CLASS);
-  delete window.agentReplSidebar;
-  delete window.__agentReplSidebarPending;
+  delete window.zettelSidebar;
+  delete window.__zettelSidebarPending;
   document.body.replaceChildren();
   document.head.replaceChildren();
   tearDownPage();
@@ -178,13 +178,13 @@ describe("startSidebarPage", () => {
     const page = start();
 
     // Assert
-    expect(window.agentReplSidebar).toBe(page);
+    expect(window.zettelSidebar).toBe(page);
   });
 
   it("runs the calls Emacs queued before it started, in order", () => {
     // Arrange
     const order: string[] = [];
-    window.__agentReplSidebarPending = [
+    window.__zettelSidebarPending = [
       (page) => order.push(outcome(page.markShown("ws-a"))),
       (page) => order.push(outcome(page.setDaemon("nope"))),
     ];
@@ -198,13 +198,13 @@ describe("startSidebarPage", () => {
 
   it("leaves no queue behind once it has run it", () => {
     // Arrange
-    window.__agentReplSidebarPending = [];
+    window.__zettelSidebarPending = [];
 
     // Act
     start();
 
     // Assert
-    expect(window.__agentReplSidebarPending).toBeUndefined();
+    expect(window.__zettelSidebarPending).toBeUndefined();
   });
 
   it("counts the warnings it records in its notices", () => {

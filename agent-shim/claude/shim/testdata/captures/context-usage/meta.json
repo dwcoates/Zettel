@@ -17,7 +17,7 @@
     "SDKControlGetContextUsageResponse with categories, memoryFiles, mcpTools, agents, skills, messageBreakdown, apiUsage",
     "the totals differing between the two calls"
   ],
-  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-context-usage-YEyVtk-cwd",
+  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-context-usage-YEyVtk-cwd",
   "api_key_source": "none",
   "auth_mode": "config_root",
   "captured_at": "2026-09-02T00:34:06.178Z",

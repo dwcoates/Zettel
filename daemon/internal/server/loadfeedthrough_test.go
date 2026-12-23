@@ -8,26 +8,26 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/resolve/feed"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/resolve/feed"
 )
 
 // loadThrough calls LoadFeedThrough for TARGET and answers every frame.
-func (h *harness) loadThrough(t *testing.T, target *frontendv1.FeedId) []*agentreplv1.LoadFeedThroughResponse {
+func (h *harness) loadThrough(t *testing.T, target *frontendv1.FeedId) []*zettelv1.LoadFeedThroughResponse {
 	t.Helper()
-	stream, err := h.Client.LoadFeedThrough(context.Background(), connect.NewRequest(&agentreplv1.LoadFeedThroughRequest{
+	stream, err := h.Client.LoadFeedThrough(context.Background(), connect.NewRequest(&zettelv1.LoadFeedThroughRequest{
 		Workspace: ref(), Target: target,
 	}))
 	if err != nil {
 		t.Fatalf("LoadFeedThrough: %v", err)
 	}
 	defer stream.Close()
-	var frames []*agentreplv1.LoadFeedThroughResponse
+	var frames []*zettelv1.LoadFeedThroughResponse
 	for stream.Receive() {
 		frames = append(frames, stream.Msg())
 	}
@@ -80,7 +80,7 @@ func TestLoadFeedThroughWalksAboveTheReadersOldestHeldRow(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	stream, err := h.Client.LoadFeedThrough(context.Background(), connect.NewRequest(&agentreplv1.LoadFeedThroughRequest{
+	stream, err := h.Client.LoadFeedThrough(context.Background(), connect.NewRequest(&zettelv1.LoadFeedThroughRequest{
 		Workspace: ref(), Target: feedIDFor(testWorkspaceID), OldestHeld: &frontendv1.FeedRowOrder{Key: "k-3"},
 	}))
 	if err != nil {
@@ -190,14 +190,14 @@ func TestLoadFeedThroughRefusesAnUnknownWorkspace(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	stream, err := h.Client.LoadFeedThrough(context.Background(), connect.NewRequest(&agentreplv1.LoadFeedThroughRequest{
+	stream, err := h.Client.LoadFeedThrough(context.Background(), connect.NewRequest(&zettelv1.LoadFeedThroughRequest{
 		Workspace: &workspacev1.WorkspaceRef{Id: "ws-unknown", Dir: "/tmp/unknown"}, Target: feedIDFor("ws-unknown"),
 	}))
 	if err != nil {
 		t.Fatalf("LoadFeedThrough: %v", err)
 	}
 	defer stream.Close()
-	var last *agentreplv1.LoadFeedThroughResponse
+	var last *zettelv1.LoadFeedThroughResponse
 	for stream.Receive() {
 		last = stream.Msg()
 	}
@@ -213,7 +213,7 @@ func TestLoadFeedThroughValidatesTheTarget(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	stream, err := h.Client.LoadFeedThrough(context.Background(), connect.NewRequest(&agentreplv1.LoadFeedThroughRequest{Workspace: ref()}))
+	stream, err := h.Client.LoadFeedThrough(context.Background(), connect.NewRequest(&zettelv1.LoadFeedThroughRequest{Workspace: ref()}))
 	if err == nil {
 		for stream.Receive() {
 		}
@@ -233,7 +233,7 @@ func TestLoadFeedThroughOtherFailureIsATransportError(t *testing.T) {
 	h.Feed.throughErr = errors.New("the reader went away")
 
 	// Act.
-	stream, err := h.Client.LoadFeedThrough(context.Background(), connect.NewRequest(&agentreplv1.LoadFeedThroughRequest{
+	stream, err := h.Client.LoadFeedThrough(context.Background(), connect.NewRequest(&zettelv1.LoadFeedThroughRequest{
 		Workspace: ref(), Target: feedIDFor(testWorkspaceID),
 	}))
 	if err == nil {

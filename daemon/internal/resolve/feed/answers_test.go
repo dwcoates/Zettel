@@ -4,10 +4,10 @@ import (
 	"slices"
 	"testing"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/prose"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/prose"
 )
 
 // A RESPONSE'S ANSWERS are the prompts whose entries answer its tree's labels:

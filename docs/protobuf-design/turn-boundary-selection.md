@@ -16,7 +16,7 @@ lands, from rows in the order it draws them. Emacs sends only the direction.
 
 ## Landed changes
 
-### `agentrepl.v1.SelectFeedRowRequest.move` steps through turn boundaries
+### `zettel.v1.SelectFeedRowRequest.move` steps through turn boundaries
 
 - **What changed.**
   - Added the `turn_boundary` arm (field 7, `SelectFeedRowStep`).

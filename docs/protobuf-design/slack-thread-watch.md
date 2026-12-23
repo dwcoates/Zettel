@@ -4,7 +4,7 @@ The gns-sockets plugin (a separate Go daemon, LaunchAgent
 `com.chesscom.gns-sockets`) streamed Slack thread messages into per-session
 queue files that Claude Code hooks drained at tool boundaries, with an idle
 Haiku subagent bridging idle moments; the subagent died every few minutes and
-left gaps. agent-repl's daemon outlives every session and starts turns from
+left gaps. Zettel's daemon outlives every session and starts turns from
 outside, so it takes the whole job over: it follows subscribed threads itself
 and tells each workspace as a prompt. The same daemon also takes over the
 plugin's reaction initiator (an emoji the user types or reacts creates a
@@ -21,7 +21,7 @@ co-designed).
   reaction initiator in.
 - Built: a daemon package `slackwatch` (stream workers, batching, posting,
   reaction polls), durable `wsm` tables, agent API endpoints and
-  `agent-repld` verbs.
+  `zettel` verbs.
 - Frontend: none beyond the feed drawing the new prompt origin's bubble as an
   ordinary daemon-sent prompt.
 - Systems: daemon (all logic), proto, elisp (`wire-common.el`'s list of
@@ -33,7 +33,7 @@ co-designed).
 ## Iteration sequence
 
 Default sequence, walked once: transport (ConnectRPC, the existing
-`agentrepl.v1.AgentRepl` service); suites (one new "Slack threads" run of
+`zettel.v1.Zettel` service); suites (one new "Slack threads" run of
 rpcs after the GitHub merge-queue rpcs); inventory; conventions (the standing
 `oneof result { success; error; }`, the package's `error` spelling, causes
 under `oneof cause`); then shapes one endpoint at a time.

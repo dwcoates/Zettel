@@ -10,7 +10,6 @@
 package integration
 
 import (
-	"agentrepl/shim-store/internal/testclose"
 	"database/sql"
 	"fmt"
 	"os"
@@ -18,8 +17,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zettel/shim-store/internal/testclose"
 
-	"agentrepl/shim-store/internal/db"
+	"zettel/shim-store/internal/db"
 
 	_ "modernc.org/sqlite"
 )

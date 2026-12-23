@@ -1,10 +1,10 @@
 package sidebar
 
 import (
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // THE SHOWN SECTION FOLLOWS THE SELECTION. The sidebar shows one of Open,
@@ -16,7 +16,7 @@ import (
 // when one of three things happened since the last settle.
 //
 //   - A NEW SELECTION: the selected workspace is not the one last followed
-//     (a click, a number or cycle key, `agent-repld workspace select`, an
+//     (a click, a number or cycle key, `zettel workspace select`, an
 //     Emacs switch, another daemon's selection in the registry). Shown becomes
 //     the section the new selection is drawn in.
 //   - A STANDING CHANGE of the followed selection: it was backlogged, landed,

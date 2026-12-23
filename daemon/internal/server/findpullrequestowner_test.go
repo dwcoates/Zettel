@@ -7,20 +7,20 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 const ownedPullURL = "https://github.com/ChessCom/explanation-engine/pull/42"
 
 var ownedPull = wsm.PullRequestKey{Owner: "ChessCom", Repo: "explanation-engine", Number: 42}
 
-func findOwner(t *testing.T, h *harness, url string) (*connect.Response[agentreplv1.FindPullRequestOwnerResponse], error) {
+func findOwner(t *testing.T, h *harness, url string) (*connect.Response[zettelv1.FindPullRequestOwnerResponse], error) {
 	t.Helper()
-	return h.Client.FindPullRequestOwner(context.Background(), connect.NewRequest(&agentreplv1.FindPullRequestOwnerRequest{Url: url}))
+	return h.Client.FindPullRequestOwner(context.Background(), connect.NewRequest(&zettelv1.FindPullRequestOwnerRequest{Url: url}))
 }
 
 func TestFindPullRequestOwnerAnswersWhatTheUrlNames(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // workspaceBookDDL is the layout-87 addition: the book each workspace's

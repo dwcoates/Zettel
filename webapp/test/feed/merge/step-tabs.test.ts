@@ -5,15 +5,15 @@ import { create } from "@bufbuild/protobuf";
 import {
   OpenInEditorResponseSchema,
   type OpenInEditorRequest,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_open_in_editor_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_open_in_editor_pb";
 import {
   OpenWorkspaceResponseSchema,
   type OpenWorkspaceRequest,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_open_workspace_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_open_workspace_pb";
 import {
   SelectInEditorResponseSchema,
   type SelectInEditorRequest,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_select_in_editor_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
 import { scriptedAppContext } from "../../rpc/app-context.js";
 import { RecordingSink, WORKSPACE, harness, mergeRow, rowContext } from "../harness.js";
 import { cascadedValue, installStylesheet } from "../../stylesheet.js";

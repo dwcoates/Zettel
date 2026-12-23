@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
 // internalServerDir is the package these rules hold, under the daemon module's root.
@@ -678,7 +678,7 @@ func TestEveryRolledBackUnansweredAnswerIsBuiltByTheHelper(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s: %v", e.Name(), err)
 		}
-		builds += strings.Count(string(raw), "&agentreplv1.InterruptSuccess_RolledBackUnanswered{")
+		builds += strings.Count(string(raw), "&zettelv1.InterruptSuccess_RolledBackUnanswered{")
 	}
 
 	// Assert.
@@ -708,9 +708,9 @@ func TestEveryComposerHandbackIsBuiltByTheHelper(t *testing.T) {
 			t.Fatalf("read %s: %v", e.Name(), err)
 		}
 		src := string(raw)
-		handbacks += strings.Count(src, "&agentreplv1.RollBackSuccess{") + strings.Count(src, "&agentreplv1.InterruptRolledBackUnanswered{")
-		helped += strings.Count(src, "&agentreplv1.RollBackSuccess{Prompt: composerWords(") +
-			strings.Count(src, "&agentreplv1.InterruptRolledBackUnanswered{Prompt: composerWords(")
+		handbacks += strings.Count(src, "&zettelv1.RollBackSuccess{") + strings.Count(src, "&zettelv1.InterruptRolledBackUnanswered{")
+		helped += strings.Count(src, "&zettelv1.RollBackSuccess{Prompt: composerWords(") +
+			strings.Count(src, "&zettelv1.InterruptRolledBackUnanswered{Prompt: composerWords(")
 	}
 
 	// Assert.
@@ -818,7 +818,7 @@ func TestEveryHostStreamDialInTheseTestsGoesThroughTheHelpers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list the test files: %v", err)
 	}
-	handRolled := regexp.MustCompile(`h\.Client\.WatchHostWorkspace\(ctx,\s*connect\.NewRequest\(&agentreplv1\.WatchHostWorkspaceRequest\{\s*Workspace: ref\(\),?\s*(?:Editor: \w+,?\s*)?\}\)\)\s*if \w+ != nil \{\s*t\.Fatalf`)
+	handRolled := regexp.MustCompile(`h\.Client\.WatchHostWorkspace\(ctx,\s*connect\.NewRequest\(&zettelv1\.WatchHostWorkspaceRequest\{\s*Workspace: ref\(\),?\s*(?:Editor: \w+,?\s*)?\}\)\)\s*if \w+ != nil \{\s*t\.Fatalf`)
 
 	// Act.
 	counts := map[string]int{}

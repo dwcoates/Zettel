@@ -21,8 +21,8 @@ import {
   UpdateMergeQueueResponseSchema,
   type UpdateMergeQueueMoveTo,
   type UpdateMergeQueueResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_merge_queue_pb";
-import { RequeueMergeResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_requeue_merge_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_update_merge_queue_pb";
+import { RequeueMergeResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_requeue_merge_pb";
 import {
   RosterShownSectionSchema,
   type RosterMergeQueuePauser,

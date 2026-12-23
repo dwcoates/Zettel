@@ -96,7 +96,7 @@ describe("the lock holder binary", () => {
     const home = isolateHome();
     delete process.env[LOCK_BIN_ENV];
     // Act / Assert
-    expect(lockBinaryPath()).toBe(path.join(home, ".cache", "agent-repl", "bin", "shim-lock"));
+    expect(lockBinaryPath()).toBe(path.join(home, ".cache", "zettel", "bin", "shim-lock"));
   });
 
   it("honors the override, so a suite spawns the binary it built itself", () => {
@@ -357,7 +357,7 @@ describe("the claim protocol over a synthetic holder", () => {
     vi.resetModules();
     vi.doMock("node:child_process", () => ({ spawn: spawnImpl }));
     const log = await import("../src/log.js");
-    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/ws", workspaceId: "00000000000000bb", agentReplSessionId: "locks-suite" });
+    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/ws", workspaceId: "00000000000000bb", zettelSessionId: "locks-suite" });
     return import("../src/locks.js");
   }
 

@@ -31,7 +31,7 @@ import { file_storeread_v1_endpoint_read_history_page } from "./endpoint_read_hi
  * Describes the file storeread/v1/service.proto.
  */
 export const file_storeread_v1_service: GenFile = /*@__PURE__*/
-  fileDesc("ChpzdG9yZXJlYWQvdjEvc2VydmljZS5wcm90bxIMc3RvcmVyZWFkLnYxMmsKCVN0b3JlUmVhZBJeCg9SZWFkSGlzdG9yeVBhZ2USJC5zdG9yZXJlYWQudjEuUmVhZEhpc3RvcnlQYWdlUmVxdWVzdBolLnN0b3JlcmVhZC52MS5SZWFkSGlzdG9yeVBhZ2VSZXNwb25zZUIqWihhZ2VudHJlcGwvcHJvdG8vc3RvcmVyZWFkL3YxO3N0b3JlcmVhZHYxYgZwcm90bzM", [file_storeread_v1_endpoint_read_history_page]);
+  fileDesc("ChpzdG9yZXJlYWQvdjEvc2VydmljZS5wcm90bxIMc3RvcmVyZWFkLnYxMmsKCVN0b3JlUmVhZBJeCg9SZWFkSGlzdG9yeVBhZ2USJC5zdG9yZXJlYWQudjEuUmVhZEhpc3RvcnlQYWdlUmVxdWVzdBolLnN0b3JlcmVhZC52MS5SZWFkSGlzdG9yeVBhZ2VSZXNwb25zZUInWiV6ZXR0ZWwvcHJvdG8vc3RvcmVyZWFkL3YxO3N0b3JlcmVhZHYxYgZwcm90bzM", [file_storeread_v1_endpoint_read_history_page]);
 
 /**
  * The store's read-only face: what a reader other than the store's producers

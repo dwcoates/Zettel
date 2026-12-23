@@ -6,7 +6,7 @@ import {
   SetWorkspaceNameResponseSchema,
   type SetWorkspaceNameRequest,
   type SetWorkspaceNameResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_workspace_name_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_name_pb";
 import { drawWorkspaceRoster } from "../../src/sidebar/roster.js";
 import { setWorkspaceNameRefusal } from "../../src/sidebar/rename.js";
 import type { RailContext, SidebarContext } from "../../src/sidebar/context.js";

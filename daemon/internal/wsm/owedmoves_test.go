@@ -3,10 +3,10 @@ package wsm
 import (
 	"context"
 
-	"agent-repld/internal/dlog"
 	"errors"
 	"path/filepath"
 	"testing"
+	"zettel/daemon/internal/dlog"
 )
 
 // moveTarget is a move to a fresh directory under the test's temp dir.

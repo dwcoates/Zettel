@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 
 	"connectrpc.com/connect"
 )
@@ -53,7 +53,7 @@ func busyOnAnOldBuild(t *testing.T, running harness.ShimProfile) *fixture {
 // mountAgain opens the workspace again, which judges its shim's build.
 func mountAgain(t *testing.T, f *fixture) {
 	t.Helper()
-	resp, err := f.d.Client().OpenWorkspace(f.d.Ctx(), connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: f.ws}))
+	resp, err := f.d.Client().OpenWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: f.ws}))
 	if err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("OpenWorkspace = (%v, %v), want the session still up", resp, err)
 	}

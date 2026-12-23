@@ -21,10 +21,10 @@ records the reasoning that settled it.
   an ordinary prompt bubble.
 - Systems: daemon (poller, `ghclient` leaf, main sync, notice delivery,
   links), state store `wsm` (subscriptions, told cursors, own-comment ids),
-  `agent-repld` CLI (verbs), harness (metaprompt "Workspace links", the
-  `/agent-repl-workspaces` skill). The webapp and Emacs only meet the new
+  `zettel` CLI (verbs), harness (metaprompt "Workspace links", the
+  `/zettel-workspaces` skill). The webapp and Emacs only meet the new
   prompt origins.
-- Non-additive change: `agentrepl.v1.ChangeWorkspaceLinksSet.relation` is
+- Non-additive change: `zettel.v1.ChangeWorkspaceLinksSet.relation` is
   REQUIRED, so every existing `workspace link` call must name `-owned` or
   `-referenced`. The verb and both harness homes change together.
 
@@ -44,7 +44,7 @@ records the reasoning that settled it.
 
 ## Iteration sequence
 
-Transport: the existing ConnectRPC `agentrepl.v1.AgentRepl` service. Suites:
+Transport: the existing ConnectRPC `zettel.v1.Zettel` service. Suites:
 one new run of rpcs inside the existing AGENT API section, beside
 `SubscribeWorkspace`. Inventory, then shapes one family at a time: shared
 pull-request vocabulary, the four endpoints, the link relation, main sync,
@@ -54,7 +54,7 @@ lifetime and "nothing slips" contract.
 
 ## Landed changes
 
-### 1. `agentrepl/v1/pull_request.proto` (new, shared)
+### 1. `zettel/v1/pull_request.proto` (new, shared)
 
 WHAT: `PullRequestRef`; `PullRequestSubscription` with its origin (owned
 link or requested) and health (healthy or failing, with a typed
@@ -123,9 +123,9 @@ workspace storing a merged PR it amends must not be subscribed.
 
 Consequences: removing an owned link, or setting it referenced, ends the
 subscription. Every existing caller of `workspace link` breaks until it names
-a relation. Harness edits land through `/agent-repl-update-harness`.
+a relation. Harness edits land through `/zettel-update-harness`.
 
-### 4. `agentrepl/v1/main_sync.proto` (new)
+### 4. `zettel/v1/main_sync.proto` (new)
 
 WHAT: `MainSyncFailure` and its cause: diverged (ahead and behind), local
 changes (paths), or git failed (command, exit status, stderr).
@@ -154,7 +154,7 @@ Bindings are not regenerated and nothing is implemented. `protoc` accepts
 every file (`make lint`). The new rpcs will break the daemon's handler build
 once bindings regenerate, until the daemon implements them.
 
-### 6. `agentrepl.v1.PullRequestGitHubFailure.refused` (implementation increment)
+### 6. `zettel.v1.PullRequestGitHubFailure.refused` (implementation increment)
 
 WHAT: a fifth cause arm, `refused`, carrying the HTTP status and GitHub's
 message.
@@ -198,7 +198,7 @@ failure.
 ### 7. The link relation folded into master's `WorkspaceLinkOwnership` (2026-10-31)
 
 CORRECTION to entry 3. While this branch was in flight, master landed the
-same fact under another name: `agentrepl.v1.WorkspaceLink.ownership`, a
+same fact under another name: `zettel.v1.WorkspaceLink.ownership`, a
 `WorkspaceLinkOwnership` whose arms are `owned` and `reference`, on the same
 field numbers (4 on `WorkspaceLink`, 3 on `ChangeWorkspaceLinksSet`). Master
 uses it to post a Slack-created workspace's owned links into its thread. Two

@@ -306,7 +306,7 @@ const file_frontend_v1_todos_panel_proto_rawDesc = "" +
 	"\x06status\"\x13\n" +
 	"\x11TodosPanelPending\"\x13\n" +
 	"\x11TodosPanelRunning\"\x15\n" +
-	"\x13TodosPanelCompletedB(Z&agentrepl/proto/frontend/v1;frontendv1b\x06proto3"
+	"\x13TodosPanelCompletedB%Z#zettel/proto/frontend/v1;frontendv1b\x06proto3"
 
 var (
 	file_frontend_v1_todos_panel_proto_rawDescOnce sync.Once

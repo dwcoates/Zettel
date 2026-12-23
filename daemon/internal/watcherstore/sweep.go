@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // SweepDead deletes every row whose subscriber is no longer open at the row's

@@ -11,24 +11,24 @@ import (
 	"fmt"
 	"sync"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/deployedversion"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/protoarm"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/repodivergence"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/ladder"
-	"agent-repld/internal/semver"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/viewquiet"
-	"agent-repld/internal/vocab"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/deployedversion"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/protoarm"
+	"zettel/daemon/internal/publish"
+	"zettel/daemon/internal/repodivergence"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/resolve/ladder"
+	"zettel/daemon/internal/semver"
+	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/viewquiet"
+	"zettel/daemon/internal/vocab"
+	"zettel/daemon/internal/wsm"
 )
 
 // resolver is the roster resolver: a view of its one core. The view New
@@ -1271,7 +1271,7 @@ func (r *resolver) SetInteracted(ws ids.WorkspaceID, at time.Time) {
 }
 
 // SetUnviewed lowers the workspace's viewed fact because the user switched
-// away with text still in its composer (agentrepl.v1.UserInteraction's
+// away with text still in its composer (zettel.v1.UserInteraction's
 // left_with_draft): the row is drawn unviewed again until the user's next
 // interaction. It is the one lowering that is not a status change or a turn's
 // start, and it leaves the interaction recency as it stands. A row that is
@@ -1624,7 +1624,7 @@ func (r *resolver) SetStateUnreported(ws ids.WorkspaceID, unreported bool) {
 // (sawActivity) and the answer to a retried call (retrying). Every other
 // streamed frame declines, so it renders and publishes nothing: rendered, it
 // was a whole-roster render the topic dropped as a duplicate, on every frame
-// (2026-11-11, agent-repld's top cost in a `sample`). A footer status the
+// (2026-11-11, zettel's top cost in a `sample`). A footer status the
 // frame moved reaches the row through FooterStatusChanged, not here.
 func (r *resolver) OnActivity(ws ids.WorkspaceID, agent *conversationv1.AgentId, act *conversationv1.AgentActivity) {
 	r.mutateWorkspaceIf(ws, "daemon.sidebar.on_activity", logsite.Msg("the roster took a turn's activity"),
@@ -1760,10 +1760,10 @@ func sessionUpdateArm(update *conversationv1.SessionUpdate) (string, func(*wsSta
 		// account refuses the session.
 		return "query_died", func(s *wsState) {
 			// THE TURN THE DEATH CUT DIED OF IT: its close raises the
-			// agent-repl turn fault (ladder.ResolveTurnFault), as the footer's
+			// Zettel turn fault (ladder.ResolveTurnFault), as the footer's
 			// does from the same close.
 			if s.turn != nil {
-				s.lastFailure = ladder.AgentReplFailed
+				s.lastFailure = ladder.ZettelFailed
 			}
 			s.turn = nil
 			s.retrying = ""

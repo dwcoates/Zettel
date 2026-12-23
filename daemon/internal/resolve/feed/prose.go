@@ -1,9 +1,9 @@
 package feed
 
 import (
-	"agent-repld/internal/prose"
+	"zettel/daemon/internal/prose"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // parsedProse is TEXT parsed for the webapp (internal/prose) at STAGE: every

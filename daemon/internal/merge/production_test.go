@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/logsites"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/slugrule"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/logsites"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/slugrule"
+	"zettel/daemon/internal/wsm"
 )
 
 // priorDeploy is when the deploy before the production harness's began: a

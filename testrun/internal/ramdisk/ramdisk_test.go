@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/proctable"
-	"agentrepl/testrun/reap"
+	"zettel/testrun/internal/proctable"
+	"zettel/testrun/reap"
 )
 
 // fakeHost is a scripted hdiutil/diskutil: it records every call and answers
@@ -1246,7 +1246,7 @@ func holdRegistryLock(t *testing.T, m Manager) func() {
 	return release
 }
 
-const lockLsof = "COMMAND   PID USER   FD   TYPE DEVICE SIZE/OFF NODE NAME\ntestrun  7583 me    3u    REG   1,30       0    5 /tmp/agent-repl-test-ramdisks/registry.mutex\n"
+const lockLsof = "COMMAND   PID USER   FD   TYPE DEVICE SIZE/OFF NODE NAME\ntestrun  7583 me    3u    REG   1,30       0    5 /tmp/zettel-test-ramdisks/registry.mutex\n"
 
 func TestLockRegistryTakesAFreeLock(t *testing.T) {
 	// Arrange
@@ -1609,10 +1609,10 @@ func TestBoundedRunsShareOneOutcome(t *testing.T) {
 func strayDir(t *testing.T, m Manager, name string) string {
 	t.Helper()
 	dir := filepath.Join(m.MountParent, name)
-	if err := os.MkdirAll(filepath.Join(dir, "tr-1", "agent-repl-ert-x"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "tr-1", "zettel-ert-x"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "tr-1", "agent-repl-ert-x", "f"), []byte("x"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "tr-1", "zettel-ert-x", "f"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -1700,7 +1700,7 @@ func TestReclaimLeavesAStrayWithAVolumeMounted(t *testing.T) {
 	done, err := m.Reclaim()
 
 	// Assert
-	if _, statErr := os.Stat(filepath.Join(dir, "tr-1", "agent-repl-ert-x", "f")); err != nil || len(done) != 0 || statErr != nil {
+	if _, statErr := os.Stat(filepath.Join(dir, "tr-1", "zettel-ert-x", "f")); err != nil || len(done) != 0 || statErr != nil {
 		t.Fatalf("Reclaim = %+v, %v (stat err = %v); want the mounted volume left to the leak check", done, err, statErr)
 	}
 }

@@ -9,15 +9,15 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/wsm"
 )
 
 // page is one answered feed page.
@@ -38,11 +38,11 @@ func TestOpenFeedMintsTheWatchToken(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	h.Feed.page = page()
-	h.Feed.token = &agentreplv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
+	h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
 
 	// Act.
 	resp, err := h.Client.OpenFeed(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -59,11 +59,11 @@ func TestOpenFeedDefaultsToTheRootFeed(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	h.Feed.page = page()
-	h.Feed.token = &agentreplv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
+	h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
 
 	// Act.
 	if _, err := h.Client.OpenFeed(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ref()})); err != nil {
+		connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ref()})); err != nil {
 		t.Fatalf("OpenFeed: %v", err)
 	}
 
@@ -83,7 +83,7 @@ func TestOpenFeedCarriesTheResolversHeldSection(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.OpenFeed(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -103,7 +103,7 @@ func TestOpenFeedRefusesAForeignFeed(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.OpenFeed(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenFeedRequest{
+		connect.NewRequest(&zettelv1.OpenFeedRequest{
 			Workspace: ref(),
 			Feed:      feedAddressFor("ws-other"),
 		}))
@@ -123,13 +123,13 @@ func TestGetFeedPageFirstServesTheNewestPage(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	h.Feed.page = page()
-	h.Feed.token = &agentreplv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
+	h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
 
 	// Act.
 	resp, err := h.Client.GetFeedPage(context.Background(),
-		connect.NewRequest(&agentreplv1.GetFeedPageRequest{
+		connect.NewRequest(&zettelv1.GetFeedPageRequest{
 			Workspace: ref(),
-			Page:      &agentreplv1.GetFeedPageRequest_First{First: &agentreplv1.GetFeedPageFirst{}},
+			Page:      &zettelv1.GetFeedPageRequest_First{First: &zettelv1.GetFeedPageFirst{}},
 		}))
 
 	// Assert.
@@ -150,9 +150,9 @@ func TestGetFeedPageOlderThanAsksAboveTheNamedRow(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.GetFeedPage(context.Background(),
-		connect.NewRequest(&agentreplv1.GetFeedPageRequest{
+		connect.NewRequest(&zettelv1.GetFeedPageRequest{
 			Workspace: ref(),
-			Page: &agentreplv1.GetFeedPageRequest_OlderThan{OlderThan: &agentreplv1.GetFeedPageOlderThan{
+			Page: &zettelv1.GetFeedPageRequest_OlderThan{OlderThan: &zettelv1.GetFeedPageOlderThan{
 				OldestHeld: &frontendv1.FeedRowOrder{Key: "k-7"},
 			}},
 		}))
@@ -177,13 +177,13 @@ func TestGetFeedPageOnASubagentBubbleWalksItsSubFeed(t *testing.T) {
 	})
 	tests := []struct {
 		name string
-		req  *agentreplv1.GetFeedPageRequest
+		req  *zettelv1.GetFeedPageRequest
 	}{
-		{name: "first", req: &agentreplv1.GetFeedPageRequest{
-			Page: &agentreplv1.GetFeedPageRequest_First{First: &agentreplv1.GetFeedPageFirst{}},
+		{name: "first", req: &zettelv1.GetFeedPageRequest{
+			Page: &zettelv1.GetFeedPageRequest_First{First: &zettelv1.GetFeedPageFirst{}},
 		}},
-		{name: "older than", req: &agentreplv1.GetFeedPageRequest{
-			Page: &agentreplv1.GetFeedPageRequest_OlderThan{OlderThan: &agentreplv1.GetFeedPageOlderThan{
+		{name: "older than", req: &zettelv1.GetFeedPageRequest{
+			Page: &zettelv1.GetFeedPageRequest_OlderThan{OlderThan: &zettelv1.GetFeedPageOlderThan{
 				OldestHeld: &frontendv1.FeedRowOrder{Key: "k-7"},
 			}},
 		}},
@@ -216,10 +216,10 @@ func TestGetFeedPageOnASubagentBubbleWalksItsSubFeed(t *testing.T) {
 func TestGetFeedPageOlderThanWithoutAKeyIsInvalid(t *testing.T) {
 	tests := []struct {
 		name  string
-		older *agentreplv1.GetFeedPageOlderThan
+		older *zettelv1.GetFeedPageOlderThan
 	}{
-		{name: "no oldest held row", older: &agentreplv1.GetFeedPageOlderThan{}},
-		{name: "an oldest held row without its key", older: &agentreplv1.GetFeedPageOlderThan{OldestHeld: &frontendv1.FeedRowOrder{}}},
+		{name: "no oldest held row", older: &zettelv1.GetFeedPageOlderThan{}},
+		{name: "an oldest held row without its key", older: &zettelv1.GetFeedPageOlderThan{OldestHeld: &frontendv1.FeedRowOrder{}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -228,9 +228,9 @@ func TestGetFeedPageOlderThanWithoutAKeyIsInvalid(t *testing.T) {
 
 			// Act.
 			_, err := h.Client.GetFeedPage(context.Background(),
-				connect.NewRequest(&agentreplv1.GetFeedPageRequest{
+				connect.NewRequest(&zettelv1.GetFeedPageRequest{
 					Workspace: ref(),
-					Page:      &agentreplv1.GetFeedPageRequest_OlderThan{OlderThan: tt.older},
+					Page:      &zettelv1.GetFeedPageRequest_OlderThan{OlderThan: tt.older},
 				}))
 
 			// Assert.
@@ -250,10 +250,10 @@ func TestGetFeedPageRefusesAForeignFeed(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.GetFeedPage(context.Background(),
-		connect.NewRequest(&agentreplv1.GetFeedPageRequest{
+		connect.NewRequest(&zettelv1.GetFeedPageRequest{
 			Workspace: ref(),
 			Feed:      feedAddressFor("ws-other"),
-			Page:      &agentreplv1.GetFeedPageRequest_First{First: &agentreplv1.GetFeedPageFirst{}},
+			Page:      &zettelv1.GetFeedPageRequest_First{First: &zettelv1.GetFeedPageFirst{}},
 		}))
 
 	// Assert.
@@ -273,10 +273,10 @@ func TestGetFeedPageRefusesAnUndecodableFeed(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.GetFeedPage(context.Background(),
-		connect.NewRequest(&agentreplv1.GetFeedPageRequest{
+		connect.NewRequest(&zettelv1.GetFeedPageRequest{
 			Workspace: ref(),
 			Feed:      &frontendv1.FeedId{Value: "not-a-feed-id"},
-			Page:      &agentreplv1.GetFeedPageRequest_First{First: &agentreplv1.GetFeedPageFirst{}},
+			Page:      &zettelv1.GetFeedPageRequest_First{First: &zettelv1.GetFeedPageFirst{}},
 		}))
 
 	// Assert.
@@ -297,8 +297,8 @@ func TestWatchFeedRefusesAnUnmintedToken(t *testing.T) {
 	defer cancel()
 
 	// Act.
-	stream, err := h.Client.WatchFeed(ctx, connect.NewRequest(&agentreplv1.WatchFeedRequest{
-		Watch: &agentreplv1.FeedWatchToken{Value: "ft-never", Instance: string(testInstance)},
+	stream, err := h.Client.WatchFeed(ctx, connect.NewRequest(&zettelv1.WatchFeedRequest{
+		Watch: &zettelv1.FeedWatchToken{Value: "ft-never", Instance: string(testInstance)},
 	}))
 	err = firstStreamErr(stream, err)
 
@@ -314,14 +314,14 @@ func TestWatchFeedRefusesAnUnmintedToken(t *testing.T) {
 func TestWatchFeedRefusesATokenAnotherDaemonMinted(t *testing.T) {
 	// Arrange: this daemon minted ft-1 too.
 	h := newHarness(t)
-	h.Feed.token = &agentreplv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
-	if _, err := h.Client.OpenFeed(context.Background(), connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ref()})); err != nil {
+	h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
+	if _, err := h.Client.OpenFeed(context.Background(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ref()})); err != nil {
 		t.Fatalf("OpenFeed: %v", err)
 	}
 
 	// Act.
-	stream, err := h.Client.WatchFeed(context.Background(), connect.NewRequest(&agentreplv1.WatchFeedRequest{
-		Watch: &agentreplv1.FeedWatchToken{Value: "ft-1", Instance: "daemon-that-exited"},
+	stream, err := h.Client.WatchFeed(context.Background(), connect.NewRequest(&zettelv1.WatchFeedRequest{
+		Watch: &zettelv1.FeedWatchToken{Value: "ft-1", Instance: "daemon-that-exited"},
 	}))
 	err = firstStreamErr(stream, err)
 
@@ -337,18 +337,18 @@ func TestWatchFeedTailsFromTheMintedToken(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	h.Feed.page = page()
-	h.Feed.token = &agentreplv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
+	h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
 	h.Feed.tail = &fakeTail{pubs: make(chan feed.Publication, 1), token: h.Feed.token}
 	if _, err := h.Client.OpenFeed(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ref()})); err != nil {
+		connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ref()})); err != nil {
 		t.Fatalf("OpenFeed: %v", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
 	// Act.
-	stream, err := h.Client.WatchFeed(ctx, connect.NewRequest(&agentreplv1.WatchFeedRequest{
-		Watch: &agentreplv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)},
+	stream, err := h.Client.WatchFeed(ctx, connect.NewRequest(&zettelv1.WatchFeedRequest{
+		Watch: &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)},
 	}))
 	if err != nil {
 		t.Fatalf("WatchFeed: %v", err)
@@ -356,7 +356,7 @@ func TestWatchFeedTailsFromTheMintedToken(t *testing.T) {
 	h.Feed.tail.pubs <- feed.Publication{Row: &frontendv1.FeedRow{Id: &frontendv1.FeedId{Value: "row-1"}}}
 	// A root watch opens on the response highlight's state, so the row is
 	// read past the pushes ahead of it (endpoint_watch_feed.proto).
-	row := receivePush(t, stream, "a row", (*agentreplv1.WatchFeedResponse).GetRow)
+	row := receivePush(t, stream, "a row", (*zettelv1.WatchFeedResponse).GetRow)
 
 	// Assert.
 	if got := row.GetId().GetValue(); got != "row-1" {
@@ -366,17 +366,17 @@ func TestWatchFeedTailsFromTheMintedToken(t *testing.T) {
 
 // openRootWatch opens the root feed and its watch, returning the live stream —
 // the shared arrange step for the selection-push tests.
-func openRootWatch(t *testing.T, h *harness, ctx context.Context) *connect.ServerStreamForClient[agentreplv1.WatchFeedResponse] {
+func openRootWatch(t *testing.T, h *harness, ctx context.Context) *connect.ServerStreamForClient[zettelv1.WatchFeedResponse] {
 	t.Helper()
 	h.Feed.page = page()
-	h.Feed.token = &agentreplv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
+	h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
 	h.Feed.tail = &fakeTail{pubs: make(chan feed.Publication, 1), token: h.Feed.token}
 	if _, err := h.Client.OpenFeed(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ref()})); err != nil {
+		connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ref()})); err != nil {
 		t.Fatalf("OpenFeed: %v", err)
 	}
-	stream, err := h.Client.WatchFeed(ctx, connect.NewRequest(&agentreplv1.WatchFeedRequest{
-		Watch: &agentreplv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)},
+	stream, err := h.Client.WatchFeed(ctx, connect.NewRequest(&zettelv1.WatchFeedRequest{
+		Watch: &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)},
 	}))
 	if err != nil {
 		t.Fatalf("WatchFeed: %v", err)
@@ -388,10 +388,10 @@ func openRootWatch(t *testing.T, h *harness, ctx context.Context) *connect.Serve
 // skipping any row frames.
 func receiveSelection(
 	t *testing.T,
-	stream *connect.ServerStreamForClient[agentreplv1.WatchFeedResponse],
+	stream *connect.ServerStreamForClient[zettelv1.WatchFeedResponse],
 ) *frontendv1.FeedSelection {
 	t.Helper()
-	return receivePush(t, stream, "a selection", (*agentreplv1.WatchFeedResponse).GetSelection)
+	return receivePush(t, stream, "a selection", (*zettelv1.WatchFeedResponse).GetSelection)
 }
 
 // TestWatchFeedPushesTheSelectionOnTheRootFeed pins that a SelectFeedRow
@@ -455,11 +455,11 @@ func TestOpenFeedRecordsTheOpenAtInfoWithItsDuration(t *testing.T) {
 	log := dlog.NewTestLogger()
 	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
 	h.Feed.page = page()
-	h.Feed.token = &agentreplv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
+	h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
 
 	// Act.
 	if _, err := h.Client.OpenFeed(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ref()})); err != nil {
+		connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ref()})); err != nil {
 		t.Fatalf("OpenFeed: %v", err)
 	}
 
@@ -502,11 +502,11 @@ func TestOpenFeedOpensAChildsOwnRootFeed(t *testing.T) {
 	h := newHarness(t)
 	registerChild(h, "ws-child", testWorkspaceID)
 	h.Feed.page = page()
-	h.Feed.token = &agentreplv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
+	h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
 
 	// Act.
 	resp, err := h.Client.OpenFeed(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ref(), Feed: childRowID("ws-child")}))
+		connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ref(), Feed: childRowID("ws-child")}))
 
 	// Assert.
 	if err != nil {
@@ -525,11 +525,11 @@ func TestOpenFeedOpensAFeedOfAGrandchild(t *testing.T) {
 	registerChild(h, "ws-child", testWorkspaceID)
 	registerChild(h, "ws-grandchild", "ws-child")
 	h.Feed.page = page()
-	h.Feed.token = &agentreplv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
+	h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
 
 	// Act.
 	resp, err := h.Client.OpenFeed(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ref(), Feed: feedAddressFor("ws-grandchild")}))
+		connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ref(), Feed: feedAddressFor("ws-grandchild")}))
 
 	// Assert.
 	if err != nil {
@@ -551,7 +551,7 @@ func TestOpenFeedCarriesNoHeldSectionOnAChildsFeed(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.OpenFeed(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ref(), Feed: childRowID("ws-child")}))
+		connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ref(), Feed: childRowID("ws-child")}))
 
 	// Assert.
 	if err != nil {
@@ -571,7 +571,7 @@ func TestOpenFeedRefusesAFeedOfAnUnregisteredWorkspace(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.OpenFeed(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ref(), Feed: childRowID("ws-removed")}))
+		connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ref(), Feed: childRowID("ws-removed")}))
 
 	// Assert.
 	if err != nil {
@@ -596,7 +596,7 @@ func TestOpenFeedFailsLoudlyWhenTheParentsCannotBeRead(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.OpenFeed(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ref(), Feed: childRowID("ws-child")}))
+		connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ref(), Feed: childRowID("ws-child")}))
 
 	// Assert.
 	if connect.CodeOf(err) != connect.CodeInternal || h.Feed.openCalls != 0 {
@@ -618,10 +618,10 @@ func TestGetFeedPageWalksAChildsOwnRootFeed(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.GetFeedPage(context.Background(),
-		connect.NewRequest(&agentreplv1.GetFeedPageRequest{
+		connect.NewRequest(&zettelv1.GetFeedPageRequest{
 			Workspace: ref(),
 			Feed:      childRowID("ws-child"),
-			Page: &agentreplv1.GetFeedPageRequest_OlderThan{OlderThan: &agentreplv1.GetFeedPageOlderThan{
+			Page: &zettelv1.GetFeedPageRequest_OlderThan{OlderThan: &zettelv1.GetFeedPageOlderThan{
 				OldestHeld: &frontendv1.FeedRowOrder{Key: "k-7"},
 			}},
 		}))

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/shim-store/internal/logging"
+	"zettel/shim-store/internal/logging"
 )
 
 // ---- harness ----

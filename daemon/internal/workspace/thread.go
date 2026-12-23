@@ -1,17 +1,17 @@
 package workspace
 
 import (
-	"agent-repld/internal/shimlife"
 	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"zettel/daemon/internal/shimlife"
 
-	"agent-repld/internal/chat"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/chat"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/prompts"
+	"zettel/daemon/internal/wsm"
 )
 
 // A LEARN CHAT THREAD is a workspace with no repository, branch or worktree:

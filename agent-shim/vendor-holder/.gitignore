@@ -1,2 +1,2 @@
-# `go build` writes the binary here; the deployed one is built into ~/.cache/agent-repl/bin.
+# `go build` writes the binary here; the deployed one is built into ~/.cache/zettel/bin.
 /vendor-holder

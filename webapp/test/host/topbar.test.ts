@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
 import { createTicker } from "../../src/clock.js";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { WEBHOST_LOGIN_ID, WEBHOST_TOPBAR_ID, createWebhostTopbar, type WebhostTopbar } from "../../src/host/topbar.js";
 import type { LoginHandle } from "../../src/login/login.js";
 import type { AppContext } from "../../src/rpc/context.js";
@@ -30,7 +30,7 @@ beforeEach(() => {
   watched = [];
   openLogin = undefined;
   const ctx = testAppContext({
-    client: createAgentReplClient(createRouterTransport(() => undefined)),
+    client: createZettelClient(createRouterTransport(() => undefined)),
     ticker: createTicker(),
     failures: { report: () => {}, retract: () => {} },
     workspace: create(WorkspaceRefSchema, { id: "webhost", dir: "" }),

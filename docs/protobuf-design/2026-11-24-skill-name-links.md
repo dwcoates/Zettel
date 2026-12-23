@@ -36,7 +36,7 @@ file, and the session's command catalog carried names only.
   `gns-cowork:gns-bootstrap` with their plugin cache path. Both names are
   exactly the names `supportedCommands()` lists. Built-in skills carry no
   path. The vendor strips `path` only on remote and bridged connections, which
-  agent-repl's local shim never uses.
+  Zettel's local shim never uses.
 - Consequences: the catalog's skill files arrive with the context reading,
   which can land after the catalog's first statement, so a catalog is first
   stated without files and restated with them. The daemon redraws its rows'

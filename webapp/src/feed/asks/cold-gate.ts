@@ -65,8 +65,8 @@ import { createLogger } from "../../log.js";
 import {
   AnswerColdGateResponseSchema,
   type AnswerColdGateReopenFailed,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_answer_cold_gate_pb";
-import { SetWorkspaceBackloggedResponseSchema } from "../../../../proto/gen/ts/agentrepl/v1/endpoint_set_workspace_backlogged_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_cold_gate_pb";
+import { SetWorkspaceBackloggedResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_backlogged_pb";
 import type { AgentModel } from "../../../../proto/gen/ts/conversation/v1/api_pb";
 import { SessionCompactScope } from "../../../../proto/gen/ts/conversation/v1/session_pb";
 import type {
@@ -79,7 +79,7 @@ import type {
   FeedColdGateResolvedCompact,
   FeedColdGateStanding,
 } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { AgentReplClient } from "../../rpc/client.js";
+import type { ZettelClient } from "../../rpc/client.js";
 import { MalformedView } from "../../rpc/malformed.js";
 import { msOf, requireCase, requireMessage, unreachableArm } from "../../rpc/strict.js";
 import { callUnary } from "../../rpc/unary.js";
@@ -698,7 +698,7 @@ async function callFromGate<Res extends GateResponse>(
   buttons: readonly Control[],
   spec: {
     rpc: string;
-    call: (client: AgentReplClient) => Promise<Res>;
+    call: (client: ZettelClient) => Promise<Res>;
     schema: DescMessage;
     own: SentenceTable;
     malformedOperation: string;

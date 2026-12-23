@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/envc"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/kernelevent"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/envc"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/kernelevent"
 )
 
 // TestSpawnArgvIsTheContractVerbatim asserts the shim's argv is exactly the

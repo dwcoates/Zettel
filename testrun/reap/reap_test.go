@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/proctable"
+	"zettel/testrun/internal/proctable"
 )
 
 // recLog records every line Reap logs.
@@ -245,7 +245,7 @@ func TestReapLeavesNonMembersAlone(t *testing.T) {
 func TestReapTakesTheSessionsEscapeThroughTheDirectoryNet(t *testing.T) {
 	// Arrange: the rollout successor, in a session of its own, running out of
 	// the run's mount.
-	table := newFakeTable(Proc{Pid: 901, Sid: 901, Start: after, Line: "agent-repld TMPDIR=/tmp/artr-7/tr-1"})
+	table := newFakeTable(Proc{Pid: 901, Sid: 901, Start: after, Line: "zettel TMPDIR=/tmp/artr-7/tr-1"})
 
 	// Act.
 	res, err := Reap(table, runMembers(), &recLog{})
@@ -444,7 +444,7 @@ func TestNames(t *testing.T) {
 	}{
 		{name: "a path under dir", line: "/tmp/artr-7/bin/daemon", want: true},
 		{name: "dir in the environment", line: "emacs TMPDIR=/tmp/artr-7/tr-1", want: true},
-		{name: "dir at the end", line: "go test AGENT_REPL_TEST_SHORT_BASE=/tmp/artr-7", want: true},
+		{name: "dir at the end", line: "go test ZETTEL_TEST_SHORT_BASE=/tmp/artr-7", want: true},
 		{name: "dir before a space", line: "x=/tmp/artr-7 y", want: true},
 		{name: "a sibling sharing the prefix", line: "sh /tmp/artr-71/x", want: false},
 		{name: "a sibling then dir", line: "sh /tmp/artr-71/x /tmp/artr-7/y", want: true},

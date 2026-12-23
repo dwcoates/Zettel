@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/structpb"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/logsites"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/logsites"
 )
 
 // LogSites answers the log sites that fired in a window (logsites.Tallier).
@@ -23,8 +23,8 @@ type LogSites interface {
 
 func (s *requestLoggingServer) ListLogSites(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ListLogSitesRequest],
-) (*connect.Response[agentreplv1.ListLogSitesResponse], error) {
+	req *connect.Request[zettelv1.ListLogSitesRequest],
+) (*connect.Response[zettelv1.ListLogSitesResponse], error) {
 	return serveUnary(s, ctx, "ListLogSites", req, s.server.ListLogSites)
 }
 
@@ -33,8 +33,8 @@ func (s *requestLoggingServer) ListLogSites(
 // the tally up to now first (logsites.Tallier.Window).
 func (s *server) ListLogSites(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ListLogSitesRequest],
-) (*connect.Response[agentreplv1.ListLogSitesResponse], error) {
+	req *connect.Request[zettelv1.ListLogSitesRequest],
+) (*connect.Response[zettelv1.ListLogSitesResponse], error) {
 	const rpc = "ListLogSites"
 	since, until, minimum, cerr := listLogSitesQuery(req.Msg, time.Now())
 	if cerr != nil {
@@ -50,9 +50,9 @@ func (s *server) ListLogSites(
 		s.log.Info(rpc, "the window lies before every kept log site row", dlog.Context{
 			"since": since, "until": until, "oldest": unrecorded.Oldest,
 		})
-		return connect.NewResponse(&agentreplv1.ListLogSitesResponse{Result: &agentreplv1.ListLogSitesResponse_Error{
-			Error: &agentreplv1.ListLogSitesError{Cause: &agentreplv1.ListLogSitesError_UnrecordedWindow{
-				UnrecordedWindow: &agentreplv1.ListLogSitesUnrecordedWindow{OldestSinceMs: unrecorded.Oldest.UnixMilli()},
+		return connect.NewResponse(&zettelv1.ListLogSitesResponse{Result: &zettelv1.ListLogSitesResponse_Error{
+			Error: &zettelv1.ListLogSitesError{Cause: &zettelv1.ListLogSitesError_UnrecordedWindow{
+				UnrecordedWindow: &zettelv1.ListLogSitesUnrecordedWindow{OldestSinceMs: unrecorded.Oldest.UnixMilli()},
 			}},
 		}}), nil
 	case errors.As(err, &malformed):
@@ -64,14 +64,14 @@ func (s *server) ListLogSites(
 	if err != nil {
 		return nil, fail(s.log, rpc, err)
 	}
-	return connect.NewResponse(&agentreplv1.ListLogSitesResponse{
-		Result: &agentreplv1.ListLogSitesResponse_Success{Success: success},
+	return connect.NewResponse(&zettelv1.ListLogSitesResponse{
+		Result: &zettelv1.ListLogSitesResponse_Success{Success: success},
 	}), nil
 }
 
 // listLogSitesQuery reads the window and the minimum level a request asks
 // for; an unset end is NOW.
-func listLogSitesQuery(req *agentreplv1.ListLogSitesRequest, now time.Time) (time.Time, time.Time, string, *connect.Error) {
+func listLogSitesQuery(req *zettelv1.ListLogSitesRequest, now time.Time) (time.Time, time.Time, string, *connect.Error) {
 	w := req.GetWindow()
 	if w == nil {
 		return time.Time{}, time.Time{}, "", invalid("window", "is required")
@@ -96,14 +96,14 @@ func listLogSitesQuery(req *agentreplv1.ListLogSitesRequest, now time.Time) (tim
 }
 
 // listLogSitesSuccess is ANSWER on the wire.
-func listLogSitesSuccess(answer logsites.Answer) (*agentreplv1.ListLogSitesSuccess, error) {
-	out := &agentreplv1.ListLogSitesSuccess{Covered: &agentreplv1.ListLogSitesCovered{}}
+func listLogSitesSuccess(answer logsites.Answer) (*zettelv1.ListLogSitesSuccess, error) {
+	out := &zettelv1.ListLogSitesSuccess{Covered: &zettelv1.ListLogSitesCovered{}}
 	if answer.Partial {
-		out.Covered.Extent = &agentreplv1.ListLogSitesCovered_Partial{Partial: &agentreplv1.ListLogSitesCoveredPartial{
+		out.Covered.Extent = &zettelv1.ListLogSitesCovered_Partial{Partial: &zettelv1.ListLogSitesCoveredPartial{
 			SinceMs: answer.From.UnixMilli(), UntilMs: answer.To.UnixMilli(),
 		}}
 	} else {
-		out.Covered.Extent = &agentreplv1.ListLogSitesCovered_Whole{Whole: &agentreplv1.ListLogSitesCoveredWhole{
+		out.Covered.Extent = &zettelv1.ListLogSitesCovered_Whole{Whole: &zettelv1.ListLogSitesCoveredWhole{
 			SinceMs: answer.From.UnixMilli(), UntilMs: answer.To.UnixMilli(),
 		}}
 	}
@@ -120,13 +120,13 @@ func listLogSitesSuccess(answer logsites.Answer) (*agentreplv1.ListLogSitesSucce
 		if err != nil {
 			return nil, fmt.Errorf("the sample context of log site %s has no protobuf Struct: %w", site.Key, err)
 		}
-		sample := &agentreplv1.LogSiteSample{AtMs: site.SampleAt.UnixMilli(), Message: site.SampleMessage, Context: sampleContext}
+		sample := &zettelv1.LogSiteSample{AtMs: site.SampleAt.UnixMilli(), Message: site.SampleMessage, Context: sampleContext}
 		if site.SampleWorkspace != "" {
 			ws := site.SampleWorkspace
 			sample.WorkspaceId = &ws
 		}
-		out.Sites = append(out.Sites, &agentreplv1.LogSite{
-			Site: &agentreplv1.LogSiteKey{Hex: site.Key}, Template: site.Template, Runtime: site.Runtime, Level: level,
+		out.Sites = append(out.Sites, &zettelv1.LogSite{
+			Site: &zettelv1.LogSiteKey{Hex: site.Key}, Template: site.Template, Runtime: site.Runtime, Level: level,
 			Operation: site.Operation, Count: uint64(site.Count),
 			FirstSeenMs: site.FirstSeen.UnixMilli(), LastSeenMs: site.LastSeen.UnixMilli(),
 			Sample: sample,
@@ -137,16 +137,16 @@ func listLogSitesSuccess(answer logsites.Answer) (*agentreplv1.ListLogSitesSucce
 
 // logSiteLevel is LEVEL as its arm. A level the tally does not keep never
 // reaches here (wsm's log_site_tally CHECK).
-func logSiteLevel(level string) (*agentreplv1.LogSiteLevel, error) {
+func logSiteLevel(level string) (*zettelv1.LogSiteLevel, error) {
 	switch level {
 	case "debug":
-		return &agentreplv1.LogSiteLevel{Level: &agentreplv1.LogSiteLevel_Debug{Debug: &agentreplv1.ClientLogLevelDebug{}}}, nil
+		return &zettelv1.LogSiteLevel{Level: &zettelv1.LogSiteLevel_Debug{Debug: &zettelv1.ClientLogLevelDebug{}}}, nil
 	case "info":
-		return &agentreplv1.LogSiteLevel{Level: &agentreplv1.LogSiteLevel_Info{Info: &agentreplv1.ClientLogLevelInfo{}}}, nil
+		return &zettelv1.LogSiteLevel{Level: &zettelv1.LogSiteLevel_Info{Info: &zettelv1.ClientLogLevelInfo{}}}, nil
 	case "warn":
-		return &agentreplv1.LogSiteLevel{Level: &agentreplv1.LogSiteLevel_Warn{Warn: &agentreplv1.ClientLogLevelWarn{}}}, nil
+		return &zettelv1.LogSiteLevel{Level: &zettelv1.LogSiteLevel_Warn{Warn: &zettelv1.ClientLogLevelWarn{}}}, nil
 	case "error":
-		return &agentreplv1.LogSiteLevel{Level: &agentreplv1.LogSiteLevel_Error{Error: &agentreplv1.ClientLogLevelError{}}}, nil
+		return &zettelv1.LogSiteLevel{Level: &zettelv1.LogSiteLevel_Error{Error: &zettelv1.ClientLogLevelError{}}}, nil
 	}
 	return nil, fmt.Errorf("log site level %q is no level the tally keeps", level)
 }
@@ -155,26 +155,26 @@ func logSiteLevel(level string) (*agentreplv1.LogSiteLevel, error) {
 // name: the one table both directions read.
 var logSitesMinimums = []struct {
 	name string
-	arm  func() *agentreplv1.ListLogSitesMinimumLevel
-	is   func(*agentreplv1.ListLogSitesMinimumLevel) bool
+	arm  func() *zettelv1.ListLogSitesMinimumLevel
+	is   func(*zettelv1.ListLogSitesMinimumLevel) bool
 }{
-	{"debug", func() *agentreplv1.ListLogSitesMinimumLevel {
-		return &agentreplv1.ListLogSitesMinimumLevel{Level: &agentreplv1.ListLogSitesMinimumLevel_Debug{Debug: &agentreplv1.ClientLogLevelDebug{}}}
-	}, func(m *agentreplv1.ListLogSitesMinimumLevel) bool { return m.GetDebug() != nil }},
-	{"info", func() *agentreplv1.ListLogSitesMinimumLevel {
-		return &agentreplv1.ListLogSitesMinimumLevel{Level: &agentreplv1.ListLogSitesMinimumLevel_Info{Info: &agentreplv1.ClientLogLevelInfo{}}}
-	}, func(m *agentreplv1.ListLogSitesMinimumLevel) bool { return m.GetInfo() != nil }},
-	{"warn", func() *agentreplv1.ListLogSitesMinimumLevel {
-		return &agentreplv1.ListLogSitesMinimumLevel{Level: &agentreplv1.ListLogSitesMinimumLevel_Warn{Warn: &agentreplv1.ClientLogLevelWarn{}}}
-	}, func(m *agentreplv1.ListLogSitesMinimumLevel) bool { return m.GetWarn() != nil }},
-	{"error", func() *agentreplv1.ListLogSitesMinimumLevel {
-		return &agentreplv1.ListLogSitesMinimumLevel{Level: &agentreplv1.ListLogSitesMinimumLevel_Error{Error: &agentreplv1.ClientLogLevelError{}}}
-	}, func(m *agentreplv1.ListLogSitesMinimumLevel) bool { return m.GetError() != nil }},
+	{"debug", func() *zettelv1.ListLogSitesMinimumLevel {
+		return &zettelv1.ListLogSitesMinimumLevel{Level: &zettelv1.ListLogSitesMinimumLevel_Debug{Debug: &zettelv1.ClientLogLevelDebug{}}}
+	}, func(m *zettelv1.ListLogSitesMinimumLevel) bool { return m.GetDebug() != nil }},
+	{"info", func() *zettelv1.ListLogSitesMinimumLevel {
+		return &zettelv1.ListLogSitesMinimumLevel{Level: &zettelv1.ListLogSitesMinimumLevel_Info{Info: &zettelv1.ClientLogLevelInfo{}}}
+	}, func(m *zettelv1.ListLogSitesMinimumLevel) bool { return m.GetInfo() != nil }},
+	{"warn", func() *zettelv1.ListLogSitesMinimumLevel {
+		return &zettelv1.ListLogSitesMinimumLevel{Level: &zettelv1.ListLogSitesMinimumLevel_Warn{Warn: &zettelv1.ClientLogLevelWarn{}}}
+	}, func(m *zettelv1.ListLogSitesMinimumLevel) bool { return m.GetWarn() != nil }},
+	{"error", func() *zettelv1.ListLogSitesMinimumLevel {
+		return &zettelv1.ListLogSitesMinimumLevel{Level: &zettelv1.ListLogSitesMinimumLevel_Error{Error: &zettelv1.ClientLogLevelError{}}}
+	}, func(m *zettelv1.ListLogSitesMinimumLevel) bool { return m.GetError() != nil }},
 }
 
 // LogSitesMinimum is the minimum level named NAME (debug, info, warn or
 // error), and false for any other name.
-func LogSitesMinimum(name string) (*agentreplv1.ListLogSitesMinimumLevel, bool) {
+func LogSitesMinimum(name string) (*zettelv1.ListLogSitesMinimumLevel, bool) {
 	for _, l := range logSitesMinimums {
 		if l.name == name {
 			return l.arm(), true
@@ -184,7 +184,7 @@ func LogSitesMinimum(name string) (*agentreplv1.ListLogSitesMinimumLevel, bool) 
 }
 
 // LogSitesMinimumName is M's level name, and false when M sets no arm.
-func LogSitesMinimumName(m *agentreplv1.ListLogSitesMinimumLevel) (string, bool) {
+func LogSitesMinimumName(m *zettelv1.ListLogSitesMinimumLevel) (string, bool) {
 	for _, l := range logSitesMinimums {
 		if l.is(m) {
 			return l.name, true

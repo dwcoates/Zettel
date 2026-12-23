@@ -11,11 +11,11 @@ every other workspace is drained before the work begins (owner ruling,
 
 ## Goal
 
-Rename agent-repl to Zettel and move it into its own public repository,
+Rename Zettel to Zettel and move it into its own public repository,
 `dwcoates/Zettel`, where a fresh clone plus one install command gives a
 working app that shares nothing with any other Emacs or Doom on the machine.
 
-- **Zettel Workspace** is what is now agent-repl.
+- **Zettel Workspace** is what is now Zettel.
 - **Zettel Learn** is what is now called zettel (the chats and knowledge
   graph, `zettel/`, `zettel.v1`).
 
@@ -66,14 +66,14 @@ hand.
 | `zettel/` (the service) | `learn/` |
 | `zettel.v1` | `learn.v1` |
 | elisp `zettel-` names of the Learn feature | `zettel-learn-` |
-| elisp `agent-repl-` | `zettel-workspace-` |
-| `agentrepl.v1` (222 proto files) | `zettel.v1` |
-| `AGENT_REPL_*` environment variables | `ZETTEL_*` |
-| the `agent-repld` command | `zettel` |
-| skills `agent-repl-*` | `zettel-*` |
-| `.agent-repl/lifecycle.yaml` in every managed repository | `.zettel/lifecycle.yaml` |
-| `~/.cache/agent-repl` | `~/.cache/zettel` |
-| launchd labels, log file names, the MCP server name, the `agent-repl:meta` markers | the same, under `zettel` |
+| elisp `zettel-` | `zettel-workspace-` |
+| `zettel.v1` (222 proto files) | `zettel.v1` |
+| `ZETTEL_*` environment variables | `ZETTEL_*` |
+| the `zettel` command | `zettel` |
+| skills `zettel-*` | `zettel-*` |
+| `.zettel/lifecycle.yaml` in every managed repository | `.zettel/lifecycle.yaml` |
+| `~/.cache/zettel` | `~/.cache/zettel` |
+| launchd labels, log file names, the MCP server name, the `zettel:meta` markers | the same, under `zettel` |
 
 Protobuf packages that carry no product name (`conversation.v1`, `store.v1`
 and the rest) keep their names.
@@ -81,7 +81,7 @@ and the rest) keep their names.
 ### Order inside the rename
 
 The Learn rename runs first. Today "zettel" means the Learn feature, so
-`zettel` → `learn` must finish before `agent-repl` → `zettel`, or the two
+`zettel` → `learn` must finish before `zettel` → `zettel`, or the two
 meanings collide in one pass. That holds for `zettel.v1` above all: the name
 is freed by Learn and then taken by the main contract.
 
@@ -95,14 +95,14 @@ deployed together.
    transform: each row of the map, the ordering above, and a second run that
    changes nothing.
 2. Add a source scan that fails on any tracked file still spelling
-   `agent-repl`, `agentrepl`, `AGENT_REPL` or `AgentRepl`, with the map itself
+   `zettel`, `zettel`, `ZETTEL` or `Zettel`, with the map itself
    as the only exemption. Docs are renamed too, so the scan needs no list of
    exceptions.
 3. Rename the protobuf packages and regenerate bindings, as a contract change.
 4. Run the script over the tree, then fix what a script cannot: prose that
    reads wrong, generated files, and build outputs.
 5. Write the one-time state migration, run by the deploy.
-   - It copies `~/.cache/agent-repl` to `~/.cache/zettel` and leaves the
+   - It copies `~/.cache/zettel` to `~/.cache/zettel` and leaves the
      original in place.
    - It rewrites the stored names that are persisted: repository lifecycle
      paths, protobuf type names in stored rows, and the meta markers in

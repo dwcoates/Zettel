@@ -28,8 +28,8 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/testrun/internal/command"
-	"agentrepl/testrun/internal/run"
+	"zettel/testrun/internal/command"
+	"zettel/testrun/internal/run"
 )
 
 // TrimFile is cmd/go's record of the cache's last completed trim, in unix

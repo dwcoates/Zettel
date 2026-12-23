@@ -12,10 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/audiooutput"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/standdown"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	"zettel/daemon/internal/audiooutput"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/standdown"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // opSpeak is the operation a banner's reading aloud carries.
@@ -25,19 +25,19 @@ const opSpeak = "daemon.desktopnotify.speak"
 // does the chime's: the platform's argv is unchanged, so a test points it at
 // a recorder and no test ever speaks on the host. The rendered reading is
 // played by the chime's player, so EnvChimeCmd overrides that one too.
-const EnvSayCmd = "AGENT_REPL_SAY_CMD"
+const EnvSayCmd = "ZETTEL_SAY_CMD"
 
 // EnvAudioOutputCmd overrides the program the current audio output is read
 // with. Its argv is unchanged, so a test points it at a stand-in that prints
 // a scripted device and no test ever reads the host's audio.
-const EnvAudioOutputCmd = "AGENT_REPL_AUDIO_OUTPUT_CMD"
+const EnvAudioOutputCmd = "ZETTEL_AUDIO_OUTPUT_CMD"
 
 // EnvBluetoothCmd overrides the program a Bluetooth output's device class is
 // read with, exactly as EnvAudioOutputCmd does the audio output's.
-const EnvBluetoothCmd = "AGENT_REPL_BLUETOOTH_CMD"
+const EnvBluetoothCmd = "ZETTEL_BLUETOOTH_CMD"
 
 // audioOutputBound bounds one read of the current audio output. The read
-// (`agent-repld audio-output`) took 40-80ms over five runs at a load average
+// (`zettel audio-output`) took 40-80ms over five runs at a load average
 // of 8.4 (measured 2026-11-18), so three times the slowest.
 const audioOutputBound = 240 * time.Millisecond
 
@@ -51,7 +51,7 @@ const bluetoothBound = 240 * time.Millisecond
 // banner aloud at 0.37s a word (measured 2026-11-18 at a load average of 7).
 // Rendering to a file is faster than speaking: `say -o` rendered
 // "✅ ws-name\nFixed the bug." (5 words, 2.58s of audio) in 1.34s wall, and a
-// merge_queued banner ("🔀 agent-repl-slack-links" and its label, 6.13s of
+// merge_queued banner ("🔀 zettel-slack-links" and its label, 6.13s of
 // audio) in 1.95s wall (measured 2026-11-24). Words count what a render costs
 // only roughly (an emoji is spoken as several words, a hyphenated name as one
 // per part), so they size the render alone, where the per-word rate at three
@@ -153,7 +153,7 @@ func BuiltInSpeakers(out AudioOutput) bool {
 // reads the standing, never re-derives it.
 type WifiStanding interface {
 	// Latest answers the last standing published, and false before the first.
-	Latest() (*agentreplv1.PersistentWifiState, bool)
+	Latest() (*zettelv1.PersistentWifiState, bool)
 }
 
 // SpeechPlatform names a platform's speech programs. A platform with no Say
@@ -273,7 +273,7 @@ const opOutput = "daemon.desktopnotify.output"
 // (Speech.Speak).
 type Hearing struct {
 	// state is the standing, and standingRead false before the first.
-	state        *agentreplv1.PersistentWifiState
+	state        *zettelv1.PersistentWifiState
 	standingRead bool
 	// outputRead is whether the audio output was read: only on a platform
 	// that reads it, and only while the lid is heard closed, so an open lid
@@ -360,15 +360,15 @@ func (s *Speech) decide(h Hearing, log dlog.Logger) (bool, Silence) {
 
 // lidName names the standing's lid arm for the decision record, "unheard"
 // while none is assigned.
-func lidName(state *agentreplv1.PersistentWifiState) string {
+func lidName(state *zettelv1.PersistentWifiState) string {
 	switch state.GetLid().(type) {
-	case *agentreplv1.PersistentWifiState_LidOpen:
+	case *zettelv1.PersistentWifiState_LidOpen:
 		return "open"
-	case *agentreplv1.PersistentWifiState_LidClosed:
+	case *zettelv1.PersistentWifiState_LidClosed:
 		return "closed"
-	case *agentreplv1.PersistentWifiState_NoLid:
+	case *zettelv1.PersistentWifiState_NoLid:
 		return "no_lid"
-	case *agentreplv1.PersistentWifiState_LidUnwatched:
+	case *zettelv1.PersistentWifiState_LidUnwatched:
 		return "unwatched"
 	case nil:
 		return "unheard"
@@ -391,7 +391,7 @@ func (s *Speech) Speak(ctx context.Context, banner Banner, h Hearing, log dlog.L
 		return
 	}
 	started := time.Now()
-	file, err := os.CreateTemp("", "agent-repl-speech-*.aiff")
+	file, err := os.CreateTemp("", "zettel-speech-*.aiff")
 	if err != nil {
 		log.Error(opSpeak, "the file the banner's reading is rendered to could not be made; the banner is not read aloud", dlog.Context{
 			"cause": err.Error(),

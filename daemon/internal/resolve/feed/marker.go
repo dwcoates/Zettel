@@ -3,15 +3,15 @@ package feed
 import (
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedmarker"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/ladder"
-	"agent-repld/internal/resolve/turnfault"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedmarker"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/ladder"
+	"zettel/daemon/internal/resolve/turnfault"
+	"zettel/daemon/internal/wsm"
 )
 
 // THE OUTCOME MARKER (owner ruling, 2026-10-06; feed.proto FeedOutcomeMarker):
@@ -26,7 +26,7 @@ import (
 const (
 	markerLabelVendor      = "vendor error"
 	markerLabelNetwork     = "connection failed"
-	markerLabelAgentRepl   = "agent-repl"
+	markerLabelZettel      = "zettel"
 	markerLabelInterrupted = "interrupted"
 	markerLabelPlanFailed  = "plan failed"
 	markerLabelDeniedByYou = "permission denied by you"
@@ -83,7 +83,7 @@ type ending struct {
 	retryAfter *time.Duration
 	// signIn reports an account cause the existing login flow can cure.
 	signIn bool
-	// died is what died, for an agent-repl fault: nil otherwise.
+	// died is what died, for a Zettel fault: nil otherwise.
 	died *frontendv1.FeedOutcomeWhatDied
 }
 
@@ -105,7 +105,7 @@ func endingOfFailure(turn ids.TurnID, endedAtMs int64, failure *conversationv1.A
 // endingOfQueryDeath gathers a query death's ending.
 func endingOfQueryDeath(turn ids.TurnID, endedAtMs int64, died *conversationv1.SessionQueryDied) ending {
 	return ending{
-		turn: turn, fault: ladder.AgentReplTurnFault, words: turnfault.OfQueryDeath(died),
+		turn: turn, fault: ladder.ZettelTurnFault, words: turnfault.OfQueryDeath(died),
 		endedAtMs: endedAtMs, died: queryDiedWhat(died),
 	}
 }
@@ -186,17 +186,17 @@ func (r *resolver) endingMarker(s *wsState, e ending) *frontendv1.FeedOutcomeMar
 		if died == nil {
 			died = processDiedWhat(e.words)
 		}
-		expansion := &frontendv1.FeedOutcomeAgentReplFaultExpansion{
+		expansion := &frontendv1.FeedOutcomeZettelFaultExpansion{
 			Time:     &frontendv1.FeedOutcomeTime{AtMs: e.endedAtMs},
 			WhatDied: died,
 			Resend:   r.resendFor(s, e.turn),
 		}
-		log.Debug("daemon.feed.outcome_marker", "a turn's ending drew an agent-repl-fault marker",
+		log.Debug("daemon.feed.outcome_marker", "a turn's ending drew a zettel-fault marker",
 			dlog.Context{"turn": string(e.turn), "cause": e.words.Cause, "resend": expansion.Resend != nil})
 		return &frontendv1.FeedOutcomeMarker{
-			Label:  &frontendv1.FeedOutcomeMarkerLabel{Text: markerLabelAgentRepl},
+			Label:  &frontendv1.FeedOutcomeMarkerLabel{Text: markerLabelZettel},
 			Detail: &frontendv1.FeedOutcomeMarkerDetail{Text: e.words.Detail},
-			Family: &frontendv1.FeedOutcomeMarker_AgentReplFault{AgentReplFault: &frontendv1.FeedOutcomeMarkerAgentReplFault{Expansion: expansion}},
+			Family: &frontendv1.FeedOutcomeMarker_ZettelFault{ZettelFault: &frontendv1.FeedOutcomeMarkerZettelFault{Expansion: expansion}},
 		}
 	}
 }
@@ -240,19 +240,19 @@ func (s *wsState) noteProduced(row *frontendv1.FeedRow) {
 	s.turnProduced[ids.TurnID(turn)] = true
 }
 
-// awaitRestart records an agent-repl-fault ending drawn LIVE, so the session's
+// awaitRestart records a zettel-fault ending drawn LIVE, so the session's
 // next start can say on it that the restart that followed worked.
 func (s *wsState) awaitRestart(at placement, row *frontendv1.FeedRow) {
 	if s.plane != planeLive {
 		return
 	}
-	if row.GetTurnEnded().GetErrored().GetMarker().GetAgentReplFault() == nil {
+	if row.GetTurnEnded().GetErrored().GetMarker().GetZettelFault() == nil {
 		return
 	}
 	s.awaitingRestart = append(s.awaitingRestart, restartWatch{at: at, row: row})
 }
 
-// restartWatch is one agent-repl-fault ending waiting on the session's next
+// restartWatch is one zettel-fault ending waiting on the session's next
 // start.
 type restartWatch struct {
 	at  placement
@@ -260,7 +260,7 @@ type restartWatch struct {
 }
 
 // OnSessionStarted takes the session's start: the model it runs, and the edge
-// on which every agent-repl-fault ending drawn before it learns the restart
+// on which every zettel-fault ending drawn before it learns the restart
 // that followed it worked.
 func (r *resolver) OnSessionStarted(ws ids.WorkspaceID, started *conversationv1.SessionStarted) {
 	r.prime(ws)
@@ -291,10 +291,10 @@ func (r *resolver) OnSessionStarted(ws ids.WorkspaceID, started *conversationv1.
 	s.awaitingRestart = nil
 	now := r.deps.Now().UnixMilli()
 	for _, watch := range watches {
-		expansion := watch.row.GetTurnEnded().GetErrored().GetMarker().GetAgentReplFault().GetExpansion()
+		expansion := watch.row.GetTurnEnded().GetErrored().GetMarker().GetZettelFault().GetExpansion()
 		expansion.Restarted = &frontendv1.FeedOutcomeRestarted{AtMs: now}
 		r.logger(ws).Info("daemon.feed.outcome_restarted",
-			"the session started again after an agent-repl fault ended a turn; its marker says the restart worked",
+			"the session started again after a Zettel fault ended a turn; its marker says the restart worked",
 			dlog.Context{"turn": watch.row.GetTurn().GetValue(), "vendor_session_id": started.GetVendorSessionId()})
 		r.upsert(s, watch.at, watch.row, true)
 	}

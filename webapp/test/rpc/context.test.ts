@@ -4,7 +4,7 @@ import { createRouterTransport } from "@connectrpc/connect";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createTicker } from "../../src/clock.js";
 import type { FailureSink } from "../../src/failure/sink.js";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { testAppContext } from "./app-context.js";
 import { createAppContext, createDaemonContext } from "../../src/rpc/context.js";
 import { directPageStreams } from "./direct-page-streams.js";
@@ -12,7 +12,7 @@ import { fakePageSeen } from "../page-seen-fake.js";
 import { createDaemonOrigin } from "../../src/rpc/daemon-origin.js";
 
 const SINK: FailureSink = { report: () => {}, retract: () => {} };
-const client = () => createAgentReplClient(createRouterTransport(() => {}));
+const client = () => createZettelClient(createRouterTransport(() => {}));
 
 function ctx(composerEnabled = false) {
   return testAppContext({

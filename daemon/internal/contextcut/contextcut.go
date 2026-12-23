@@ -5,7 +5,7 @@
 package contextcut
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // Bounds reports whether a cut discarded or summarized the context before it.

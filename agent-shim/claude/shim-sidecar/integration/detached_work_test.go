@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // SUBJECT 3 — the detached-shell lifecycle, read entirely out of files.

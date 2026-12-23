@@ -1,6 +1,6 @@
 # Merge-queue move up and down: a move that moves nothing is refused
 
-`agent-repld merge-queue move-up` and `move-down` answered success when the
+`zettel merge-queue move-up` and `move-down` answered success when the
 merge did not move (2026-11-20 ~19:56: `move-up wifi-failover-known-join-option`
 answered success twice while the merge stayed fourth, behind three merges an
 earlier build had returned admitted from their repairs). A move that moves

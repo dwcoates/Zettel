@@ -17,13 +17,13 @@
 # aborting on the first, because the rows are independent spellings of one rule.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -uo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$THIS_DIR/check-conversation-isolation.sh"
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/agent-repl-conversation-isolation-test.XXXXXX")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-conversation-isolation-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 failures=0
@@ -37,7 +37,7 @@ newFixture() {
     cat >"$root/daemon/internal/frontend/translate.go" <<'EOF'
 package frontend
 
-import shimv1 "agentrepl/proto/shim/v1"
+import shimv1 "zettel/proto/shim/v1"
 
 func Render(e *shimv1.ExternalEntry) string { return e.GetSessionId() }
 EOF
@@ -49,7 +49,7 @@ EOF
     cat >"$root/agent-shim/claude/shim-sidecar/write.go" <<'EOF'
 package sidecar
 
-import internalv1 "agentrepl/proto/store/v1"
+import internalv1 "zettel/proto/store/v1"
 
 func New() *internalv1.Entry { return &internalv1.Entry{} }
 EOF
@@ -87,7 +87,7 @@ root="$(newFixture go-import)"
 cat >>"$root/daemon/internal/frontend/plane.go" <<'EOF'
 package frontend
 
-import internalv1 "agentrepl/proto/store/v1"
+import internalv1 "zettel/proto/store/v1"
 
 func Plane(e *internalv1.Entry) any { return e.GetInternal().GetPlane() }
 EOF
@@ -97,7 +97,7 @@ root="$(newFixture write-validation-import)"
 cat >>"$root/daemon/internal/frontend/batch.go" <<'EOF'
 package frontend
 
-import "agentrepl/protohelpers/storewrite"
+import "zettel/protohelpers/storewrite"
 
 var _ = storewrite.ValidateWriteBatchRequest
 EOF
@@ -125,7 +125,7 @@ root="$(newFixture prose-only)"
 cat >>"$root/daemon/internal/frontend/note.go" <<'EOF'
 package frontend
 
-// The observation plane lives in agentrepl/proto/store/v1
+// The observation plane lives in zettel/proto/store/v1
 // and is deliberately unreachable from here: read the fact off the record it
 // belongs to instead. See store/v1/entry.proto.
 func Note() {}
@@ -138,7 +138,7 @@ package frontend
 
 /*
 Historical note: this used to import
-agentrepl/proto/store/v1
+zettel/proto/store/v1
 before the split.
 */
 func Block() {}
@@ -154,7 +154,7 @@ cat >>"$root/daemon/internal/frontend/plane.go" <<'EOF'
 package frontend
 
 // The second line names store/v1 in prose only.
-import internalv1 "agentrepl/proto/store/v1"
+import internalv1 "zettel/proto/store/v1"
 EOF
 out="$("$CHECK" "$root" 2>&1)"
 if grep -qx 'daemon/internal/frontend/plane.go:4: IMPORTS the conversation-shimside package' <<<"$out" &&
@@ -169,12 +169,12 @@ root="$(newFixture prefilter-spaced-name)"
 cat >>"$root/daemon/internal/frontend/odd name.go" <<'EOF'
 package frontend
 
-import internalv1 "agentrepl/proto/store/v1"
+import internalv1 "zettel/proto/store/v1"
 EOF
 expect 1 "an import in a file whose name holds a space is refused" "$root"
 
 root="$(newFixture prefilter-no-candidates)"
-out="$(printf 'import internalv1 "agentrepl/proto/store/v1"\n' | "$CHECK" "$root" 2>&1)"
+out="$(printf 'import internalv1 "zettel/proto/store/v1"\n' | "$CHECK" "$root" 2>&1)"
 status=$?
 if [ "$status" -eq 0 ]; then
     printf 'ok a tree with no candidate file passes without reading standard input\n'
@@ -197,7 +197,7 @@ expect 1 "a storeread proto importing the store's storage package is refused" "$
 
 root="$(newFixture storeread-other-import)"
 cat >>"$root/proto/src/storeread/v1/service.proto" <<'EOF'
-import "agentrepl/v1/service.proto";
+import "zettel/v1/service.proto";
 EOF
 expect 1 "a storeread proto importing any package but the conversation vocabulary is refused" "$root"
 

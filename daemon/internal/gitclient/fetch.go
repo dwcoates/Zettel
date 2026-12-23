@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // This file holds the daemon's ONE network git: FetchBranch.
@@ -17,7 +17,7 @@ import (
 // branch failed it with "cannot lock ref ... is at X but expected Y", and a
 // create cut from origin was refused for a branch it never read (2026-11-05,
 // explanation-engine). So the daemon names one branch and fetches it into its
-// own namespace, refs/agent-repl/<remote>/<branch>, which no other process
+// own namespace, refs/zettel/<remote>/<branch>, which no other process
 // writes: no fetch outside the daemon can race it, structurally. It also writes
 // no tag (--no-tags), no FETCH_HEAD (--no-write-fetch-head), recurses into no
 // submodule and starts no maintenance, so a daemon fetch changes nothing in the
@@ -36,11 +36,11 @@ import (
 // rather than failing at once on git's default bound.
 
 // privateRefRoot is the namespace every daemon fetch writes into.
-const privateRefRoot = "refs/agent-repl/"
+const privateRefRoot = "refs/zettel/"
 
 // fetchLockName is the record lock, in the repository's common dir, that one
 // daemon fetch of the repository holds at a time.
-const fetchLockName = "agent-repl-fetch.lock"
+const fetchLockName = "zettel-fetch.lock"
 
 // fetchRefLockWait is how long a fetch's git waits for a ref lock another git
 // holds (core.filesRefLockTimeout, milliseconds): three times the slowest

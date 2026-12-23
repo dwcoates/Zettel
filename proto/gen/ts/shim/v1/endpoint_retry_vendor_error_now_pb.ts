@@ -3,7 +3,7 @@
 //
 // THE USER ASKING FOR THE RETRY NOW (owner ruling, 2026-10-20). A main turn
 // the vendor ended on a retryable failure is retried by the shim on
-// agent-repl's cadence (conversation.v1.SessionVendorErrorRetry); pressing RET
+// Zettel's cadence (conversation.v1.SessionVendorErrorRetry); pressing RET
 // in an empty composer asks for that retry now instead of at the end of the
 // countdown. NOTHING IS SENT AS CONTENT by the caller: the retry is the
 // shim's own continue prompt, exactly as a scheduled one is.
@@ -22,7 +22,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file shim/v1/endpoint_retry_vendor_error_now.proto.
  */
 export const file_shim_v1_endpoint_retry_vendor_error_now: GenFile = /*@__PURE__*/
-  fileDesc("Ci1zaGltL3YxL2VuZHBvaW50X3JldHJ5X3ZlbmRvcl9lcnJvcl9ub3cucHJvdG8SB3NoaW0udjEiHAoaUmV0cnlWZW5kb3JFcnJvck5vd1JlcXVlc3QikQIKG1JldHJ5VmVuZG9yRXJyb3JOb3dSZXNwb25zZRI2CgdyZXRyaWVkGAEgASgLMiMuc2hpbS52MS5SZXRyeVZlbmRvckVycm9yTm93UmV0cmllZEgAEkkKEW5vdGhpbmdfc2NoZWR1bGVkGAIgASgLMiwuc2hpbS52MS5SZXRyeVZlbmRvckVycm9yTm93Tm90aGluZ1NjaGVkdWxlZEgAEjAKBGJ1c3kYAyABKAsyIC5zaGltLnYxLlJldHJ5VmVuZG9yRXJyb3JOb3dCdXN5SAASMgoFZW5kZWQYBCABKAsyIS5zaGltLnYxLlJldHJ5VmVuZG9yRXJyb3JOb3dFbmRlZEgAQgkKB291dGNvbWUiHAoaUmV0cnlWZW5kb3JFcnJvck5vd1JldHJpZWQiJQojUmV0cnlWZW5kb3JFcnJvck5vd05vdGhpbmdTY2hlZHVsZWQiKQoXUmV0cnlWZW5kb3JFcnJvck5vd0J1c3kSDgoGZGV0YWlsGAEgASgJIioKGFJldHJ5VmVuZG9yRXJyb3JOb3dFbmRlZBIOCgZkZXRhaWwYASABKAlCIFoeYWdlbnRyZXBsL3Byb3RvL3NoaW0vdjE7c2hpbXYxYgZwcm90bzM");
+  fileDesc("Ci1zaGltL3YxL2VuZHBvaW50X3JldHJ5X3ZlbmRvcl9lcnJvcl9ub3cucHJvdG8SB3NoaW0udjEiHAoaUmV0cnlWZW5kb3JFcnJvck5vd1JlcXVlc3QikQIKG1JldHJ5VmVuZG9yRXJyb3JOb3dSZXNwb25zZRI2CgdyZXRyaWVkGAEgASgLMiMuc2hpbS52MS5SZXRyeVZlbmRvckVycm9yTm93UmV0cmllZEgAEkkKEW5vdGhpbmdfc2NoZWR1bGVkGAIgASgLMiwuc2hpbS52MS5SZXRyeVZlbmRvckVycm9yTm93Tm90aGluZ1NjaGVkdWxlZEgAEjAKBGJ1c3kYAyABKAsyIC5zaGltLnYxLlJldHJ5VmVuZG9yRXJyb3JOb3dCdXN5SAASMgoFZW5kZWQYBCABKAsyIS5zaGltLnYxLlJldHJ5VmVuZG9yRXJyb3JOb3dFbmRlZEgAQgkKB291dGNvbWUiHAoaUmV0cnlWZW5kb3JFcnJvck5vd1JldHJpZWQiJQojUmV0cnlWZW5kb3JFcnJvck5vd05vdGhpbmdTY2hlZHVsZWQiKQoXUmV0cnlWZW5kb3JFcnJvck5vd0J1c3kSDgoGZGV0YWlsGAEgASgJIioKGFJldHJ5VmVuZG9yRXJyb3JOb3dFbmRlZBIOCgZkZXRhaWwYASABKAlCHVobemV0dGVsL3Byb3RvL3NoaW0vdjE7c2hpbXYxYgZwcm90bzM");
 
 /**
  * DELIBERATELY EMPTY: the call is the request. The retry is the one session

@@ -1,7 +1,6 @@
 package wsm
 
 import (
-	"agent-repld/internal/dlog"
 	"context"
 	"database/sql"
 	"errors"
@@ -12,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zettel/daemon/internal/dlog"
 )
 
 func TestAdmitMergeRefusesAnEntryNotInTheQueue(t *testing.T) {

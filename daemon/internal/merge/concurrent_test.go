@@ -5,12 +5,12 @@ import (
 	"errors"
 	"testing"
 
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/wsm"
 )
 
 // The scripts the concurrent configs name: the deploy stage's pull request,
@@ -179,7 +179,7 @@ func TestOnlyAOneAtATimeStageOfAConcurrentConfigWaitsForItsTurn(t *testing.T) {
 		{name: "deploy of a config through deploy", cfg: concurrentThrough("deploy"), stage: lifecycleconfig.StageDeploy},
 		{name: "pre_deploy of a config through pre_deploy", cfg: concurrentThrough("pre_deploy"), stage: lifecycleconfig.StagePreDeploy},
 		{name: "post_deploy of a config with no concurrent stages", cfg: concurrentThrough(""), stage: lifecycleconfig.StagePostDeploy},
-		{name: "post_deploy of agent-repl's local merge", cfg: localMergeConfig(), stage: lifecycleconfig.StagePostDeploy},
+		{name: "post_deploy of Zettel's local merge", cfg: localMergeConfig(), stage: lifecycleconfig.StagePostDeploy},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

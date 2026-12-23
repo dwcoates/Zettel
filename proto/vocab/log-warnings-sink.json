@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "THE cross-language warnings-sink contract. Every agent-repl runtime writes",
+    "THE cross-language warnings-sink contract. Every Zettel runtime writes",
     "its warn and error records ONLY to a warnings file beside its log, and its",
     "debug and info records only to the log itself, so a reader that wants",
     "warnings and errors (bin/logs.sh --level warn, the deploy intake, the",
@@ -22,7 +22,7 @@
   "log_levels": ["debug", "info"],
   "paths": [
     {"path": "/state/logs/daemon.run.log", "warnings": "/state/logs/daemon.run.warn.log"},
-    {"path": "/cache/agent-repl/log/shim-store.log", "warnings": "/cache/agent-repl/log/shim-store.warn.log"},
+    {"path": "/cache/zettel/log/shim-store.log", "warnings": "/cache/zettel/log/shim-store.warn.log"},
     {"path": "/state/logs/emacs.central.log", "warnings": "/state/logs/emacs.central.warn.log"},
     {"path": "/tmp/custom-emacs-log", "warnings": "/tmp/custom-emacs-log.warn.log"}
   ],

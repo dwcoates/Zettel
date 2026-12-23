@@ -3,19 +3,19 @@
 // record the graph reads serve.
 //
 // LEARN HOLDS THE KNOWLEDGE GRAPH AND NOTHING ELSE. Conversation transcripts
-// stay in agent-repl's store; learn keeps its OWN COPY of each question and
+// stay in Zettel's store; learn keeps its OWN COPY of each question and
 // answer, taken when the node is created, because a node's question and answer
 // can later be revised while a stored transcript never changes. Nothing here
 // points into the store for its content.
 //
 // THE DAEMON IS THE ONLY CALLER. Clients reach learn through the daemon's
-// agentrepl.v1 verbs, which resolve into these.
+// zettel.v1 verbs, which resolve into these.
 
 syntax = "proto3";
 
 package learn.v1;
 
-option go_package = "agentrepl/proto/learn/v1;learnv1";
+option go_package = "zettel/proto/learn/v1;learnv1";
 
 // ---- Identities ----
 

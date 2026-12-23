@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
-	"agent-repld/internal/watchkeys"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
+	"zettel/daemon/internal/watchkeys"
 )
 
 // This file is the durable half of PULL-REQUEST SUBSCRIPTIONS
@@ -32,7 +32,7 @@ import (
 type PullRequestKey = watchkeys.PullRequestKey
 
 // PullRequestEvent is one activity kind a subscription may ask for
-// (agentrepl.v1.PullRequestNoticeEvent). ITS VALUES ARE DURABLE bit
+// (zettel.v1.PullRequestNoticeEvent). ITS VALUES ARE DURABLE bit
 // positions and must not be renumbered.
 type PullRequestEvent int
 
@@ -150,7 +150,7 @@ func (o PullRequestOrigin) Valid() bool {
 type PullRequestEnd = watchkeys.PullRequestEnd
 
 // PullRequestFailureKind is why the latest read of a pull request failed
-// (agentrepl.v1.PullRequestGitHubFailure's arms).
+// (zettel.v1.PullRequestGitHubFailure's arms).
 type PullRequestFailureKind string
 
 // The kinds.

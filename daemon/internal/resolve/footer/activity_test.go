@@ -10,15 +10,15 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/deployprogress"
-	kinds "agent-repld/internal/detachedkindtest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ratelimittest"
-	"agent-repld/internal/shimclient"
+	"zettel/daemon/internal/deployprogress"
+	kinds "zettel/daemon/internal/detachedkindtest"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/ratelimittest"
+	"zettel/daemon/internal/shimclient"
 )
 
 // ptr is the address of a value, which is how an optional scalar is set.
@@ -63,10 +63,10 @@ func TestASecondApiFailureCountsTheNextAttempt(t *testing.T) {
 	}
 }
 
-// agentReplLine is the cause drawn under an agent-repl fault.
-func agentReplLine(t *testing.T, h *harness) string {
+// zettelLine is the cause drawn under a Zettel fault.
+func zettelLine(t *testing.T, h *harness) string {
 	t.Helper()
-	return h.view(t).GetStrip().GetStatus().GetAgentReplFault().GetActivity().GetText()
+	return h.view(t).GetStrip().GetStatus().GetZettelFault().GetActivity().GetText()
 }
 
 func TestABringUpFailureStatesAPlainCauseWhateverItsOwnAccount(t *testing.T) {
@@ -87,7 +87,7 @@ func TestABringUpFailureStatesAPlainCauseWhateverItsOwnAccount(t *testing.T) {
 			h.r.OnLink(testWS, shimclient.LinkDead)
 
 			// Assert
-			if got := agentReplLine(t, h); got != "the agent process could not start" {
+			if got := zettelLine(t, h); got != "the agent process could not start" {
 				t.Fatalf("cause = %q, want the plain one", got)
 			}
 		})
@@ -103,7 +103,7 @@ func TestTheBringUpFailureLineStandsUnderTheStartFailedStep(t *testing.T) {
 	h.r.OnLink(testWS, shimclient.LinkDead)
 
 	// Assert
-	if h.view(t).GetStrip().GetStatus().GetAgentReplFault().GetStartFailed() == nil {
+	if h.view(t).GetStrip().GetStatus().GetZettelFault().GetStartFailed() == nil {
 		t.Fatalf("want the line under disconnected · start_failed, got %+v",
 			h.view(t).GetStrip().GetStatus())
 	}
@@ -120,7 +120,7 @@ func TestASuccessfulLinkClearsTheBringUpFailureLine(t *testing.T) {
 	h.r.OnLink(testWS, shimclient.LinkDead)
 
 	// Assert
-	if got := agentReplLine(t, h); got != "the agent process died" {
+	if got := zettelLine(t, h); got != "the agent process died" {
 		t.Fatalf("cause = %q, want the bring-up's spent once the session served", got)
 	}
 }
@@ -565,21 +565,21 @@ func TestEachStatusShowsItsOneSource(t *testing.T) {
 		{"a turn the query's death ended", func(h *harness) {
 			h.r.SetTurn(testWS, &TurnStarted{At: instant})
 			failTurn(h, queryDiedFailure())
-		}, "agent_repl_fault", why("Claude stopped unexpectedly in the middle of the turn")},
+		}, "zettel_fault", why("Claude stopped unexpectedly in the middle of the turn")},
 		{"an impaired daemon", func(h *harness) {
 			h.r.OpenFault(testWS, faultOf(t, "f-1", health.KindStateUnreadable, false))
-		}, "agent_repl_fault", why("the daemon cannot read its stored state")},
+		}, "zettel_fault", why("the daemon cannot read its stored state")},
 		{"a severed link with no fault recorded", func(h *harness) {
 			h.r.OnLink(testWS, shimclient.LinkRedialing)
-		}, "agent_repl_fault", why("the connection to the agent process was lost")},
+		}, "zettel_fault", why("the connection to the agent process was lost")},
 		{"a recorded fault of the drawn step", func(h *harness) {
 			h.r.OpenFault(testWS, faultOf(t, "f-1", health.KindWatchOpenRefused, false))
-		}, "agent_repl_fault", why("the daemon and the agent process disagree about what is running")},
+		}, "zettel_fault", why("the daemon and the agent process disagree about what is running")},
 		{"a failed bring-up over a recorded fault", func(h *harness) {
 			h.r.OnLink(testWS, shimclient.LinkRedialing)
 			h.r.OpenFault(testWS, faultOf(t, "f-1", health.KindBounceDied, false))
 			h.r.SetStartFailed(testWS, &StartFailed{Detail: "exit 1"})
-		}, "agent_repl_fault", why("the agent process could not start")},
+		}, "zettel_fault", why("the agent process could not start")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

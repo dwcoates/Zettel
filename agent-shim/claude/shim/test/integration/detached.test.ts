@@ -996,7 +996,7 @@ describe("a detached shell's lifecycle: the shim writes its start, the sidecar i
     // Arrange: the run parks on its gate, so the watch is opened on a LIVE run.
     const gate = detachGate();
     try {
-      const shim = await spawnShim({ env: { AGENT_REPL_FAKE_DETACH_GATE: gate.path } });
+      const shim = await spawnShim({ env: { ZETTEL_FAKE_DETACH_GATE: gate.path } });
       const started = sessionStarted(await shim.clients.h1.startSession(freshSession()));
       const stream = await openAgentStream(shim);
       await shim.clients.h1.startTurn(startTurnRequest({ turn: "t1", text: "!bash-detach" }));
@@ -1026,7 +1026,7 @@ describe("a detached shell's lifecycle: the shim writes its start, the sidecar i
     // the shim refused its stand-down over that shell).
     const gate = detachGate();
     try {
-      const shim = await spawnShim({ env: { AGENT_REPL_FAKE_DETACH_GATE: gate.path } });
+      const shim = await spawnShim({ env: { ZETTEL_FAKE_DETACH_GATE: gate.path } });
       await shim.clients.h1.startSession(freshSession());
       const stream = await openAgentStream(shim);
       await shim.clients.h1.startTurn(startTurnRequest({ turn: "t1", text: "!bash-detach" }));
@@ -1573,9 +1573,9 @@ describe("a subagent a network outage cut off", () => {
     const gate = join(dir, "reachable");
     const shim = await spawnShim({
       env: {
-        AGENT_REPL_FAKE_API_REACHABLE_GATE: gate,
-        AGENT_REPL_FAKE_NETWORK_RESUME_INTERVAL_MS: "20",
-        AGENT_REPL_FAKE_NETWORK_RESUME_WINDOW_MS: String(windowMs),
+        ZETTEL_FAKE_API_REACHABLE_GATE: gate,
+        ZETTEL_FAKE_NETWORK_RESUME_INTERVAL_MS: "20",
+        ZETTEL_FAKE_NETWORK_RESUME_WINDOW_MS: String(windowMs),
       },
     });
     await shim.clients.h1.startSession(freshSession());
@@ -1604,9 +1604,9 @@ describe("a subagent a network outage cut off", () => {
     const reachable = gate;
     const { shim } = await groupSession(`network-outage ${String(windowMs)}`, {
       env: {
-        AGENT_REPL_FAKE_API_REACHABLE_GATE: reachable,
-        AGENT_REPL_FAKE_NETWORK_RESUME_INTERVAL_MS: "20",
-        AGENT_REPL_FAKE_NETWORK_RESUME_WINDOW_MS: String(windowMs),
+        ZETTEL_FAKE_API_REACHABLE_GATE: reachable,
+        ZETTEL_FAKE_NETWORK_RESUME_INTERVAL_MS: "20",
+        ZETTEL_FAKE_NETWORK_RESUME_WINDOW_MS: String(windowMs),
       },
     });
     rmSync(reachable, { force: true });

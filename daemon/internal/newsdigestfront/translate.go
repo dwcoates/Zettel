@@ -6,9 +6,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	newsdigestv1 "agentrepl/proto/newsdigest/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	newsdigestv1 "zettel/proto/newsdigest/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // THE TRANSLATION IS ONE TO ONE. newsdigest.v1.Digest* is the service's own
@@ -16,7 +16,7 @@ import (
 // names, with the SAME field numbers. Every message of the digest therefore
 // crosses by its wire form (digestToFrontend), which cannot drop or reorder a
 // field, and the one fact the service does not have, the Agent SDK version
-// agent-repl runs, is stated here. TestDigestMirrorsFrontend walks both
+// Zettel runs, is stated here. TestDigestMirrorsFrontend walks both
 // packages' descriptors and fails when a field, an arm or a message is added
 // on one side and not the other, which is what the compiler would otherwise
 // catch between two spellings of one type.
@@ -55,14 +55,14 @@ func sdkVersion(version string) *frontendv1.NewsDigestSdkVersion {
 
 // standingToFrontend translates the service's standing into the standing the
 // webviews draw.
-func standingToFrontend(standing *newsdigestv1.WatchDigestResponse, version string) (*agentreplv1.NewsDigestStanding, error) {
+func standingToFrontend(standing *newsdigestv1.WatchDigestResponse, version string) (*zettelv1.NewsDigestStanding, error) {
 	switch s := standing.GetStanding().(type) {
 	case *newsdigestv1.WatchDigestResponse_Shown:
 		overlay, err := digestToFrontend(s.Shown, version)
 		if err != nil {
 			return nil, err
 		}
-		return &agentreplv1.NewsDigestStanding{Standing: &agentreplv1.NewsDigestStanding_Shown{Shown: overlay}}, nil
+		return &zettelv1.NewsDigestStanding{Standing: &zettelv1.NewsDigestStanding_Shown{Shown: overlay}}, nil
 	case *newsdigestv1.WatchDigestResponse_None:
 		return noneStanding(), nil
 	default:
@@ -71,30 +71,30 @@ func standingToFrontend(standing *newsdigestv1.WatchDigestResponse, version stri
 }
 
 // noneStanding is the standing that draws no digest.
-func noneStanding() *agentreplv1.NewsDigestStanding {
-	return &agentreplv1.NewsDigestStanding{Standing: &agentreplv1.NewsDigestStanding_None{
-		None: &agentreplv1.NewsDigestNone{},
+func noneStanding() *zettelv1.NewsDigestStanding {
+	return &zettelv1.NewsDigestStanding{Standing: &zettelv1.NewsDigestStanding_None{
+		None: &zettelv1.NewsDigestNone{},
 	}}
 }
 
 // dismissToService translates the webview's dismissal into the service's.
-func dismissToService(req *agentreplv1.DismissNewsDigestRequest) *newsdigestv1.DismissDigestRequest {
+func dismissToService(req *zettelv1.DismissNewsDigestRequest) *newsdigestv1.DismissDigestRequest {
 	return &newsdigestv1.DismissDigestRequest{Id: &newsdigestv1.DigestId{Value: req.GetId().GetValue()}}
 }
 
 // dismissToFrontend translates the service's answer into the agent API's. The
 // service's own failure is no answer of the contract: it is returned as the
 // error it is, for the server to surface as a failure.
-func dismissToFrontend(resp *newsdigestv1.DismissDigestResponse) (*agentreplv1.DismissNewsDigestResponse, error) {
+func dismissToFrontend(resp *newsdigestv1.DismissDigestResponse) (*zettelv1.DismissNewsDigestResponse, error) {
 	switch {
 	case resp.GetSuccess() != nil:
-		return &agentreplv1.DismissNewsDigestResponse{Result: &agentreplv1.DismissNewsDigestResponse_Success{
-			Success: &agentreplv1.DismissNewsDigestSuccess{},
+		return &zettelv1.DismissNewsDigestResponse{Result: &zettelv1.DismissNewsDigestResponse_Success{
+			Success: &zettelv1.DismissNewsDigestSuccess{},
 		}}, nil
 	case resp.GetError().GetUnknownDigest() != nil:
-		return &agentreplv1.DismissNewsDigestResponse{Result: &agentreplv1.DismissNewsDigestResponse_Error{
-			Error: &agentreplv1.DismissNewsDigestError{Cause: &agentreplv1.DismissNewsDigestError_UnknownDigest{
-				UnknownDigest: &agentreplv1.DismissNewsDigestUnknownDigest{},
+		return &zettelv1.DismissNewsDigestResponse{Result: &zettelv1.DismissNewsDigestResponse_Error{
+			Error: &zettelv1.DismissNewsDigestError{Cause: &zettelv1.DismissNewsDigestError_UnknownDigest{
+				UnknownDigest: &zettelv1.DismissNewsDigestUnknownDigest{},
 			}},
 		}}, nil
 	case resp.GetError().GetFailed() != nil:
@@ -105,16 +105,16 @@ func dismissToFrontend(resp *newsdigestv1.DismissDigestResponse) (*agentreplv1.D
 }
 
 // refreshToFrontend translates the service's answer into the agent API's.
-func refreshToFrontend(resp *newsdigestv1.RefreshDigestResponse) (*agentreplv1.RefreshNewsDigestResponse, error) {
+func refreshToFrontend(resp *newsdigestv1.RefreshDigestResponse) (*zettelv1.RefreshNewsDigestResponse, error) {
 	if success := resp.GetSuccess(); success != nil {
 		switch produced := success.GetProduced().(type) {
 		case *newsdigestv1.RefreshDigestSuccess_Shown:
-			return refreshSuccess(&agentreplv1.RefreshNewsDigestSuccess{Produced: &agentreplv1.RefreshNewsDigestSuccess_Shown{
-				Shown: &agentreplv1.RefreshNewsDigestShown{Items: produced.Shown.GetItems()},
+			return refreshSuccess(&zettelv1.RefreshNewsDigestSuccess{Produced: &zettelv1.RefreshNewsDigestSuccess_Shown{
+				Shown: &zettelv1.RefreshNewsDigestShown{Items: produced.Shown.GetItems()},
 			}}), nil
 		case *newsdigestv1.RefreshDigestSuccess_NothingNew:
-			return refreshSuccess(&agentreplv1.RefreshNewsDigestSuccess{Produced: &agentreplv1.RefreshNewsDigestSuccess_NothingNew{
-				NothingNew: &agentreplv1.RefreshNewsDigestNothingNew{},
+			return refreshSuccess(&zettelv1.RefreshNewsDigestSuccess{Produced: &zettelv1.RefreshNewsDigestSuccess_NothingNew{
+				NothingNew: &zettelv1.RefreshNewsDigestNothingNew{},
 			}}), nil
 		default:
 			return nil, errors.New("newsdigestfront: the service's refresh success names no product")
@@ -122,16 +122,16 @@ func refreshToFrontend(resp *newsdigestv1.RefreshDigestResponse) (*agentreplv1.R
 	}
 	switch cause := resp.GetError().GetCause().(type) {
 	case *newsdigestv1.RefreshDigestError_AlreadyRunning:
-		return refreshError(&agentreplv1.RefreshNewsDigestError{Cause: &agentreplv1.RefreshNewsDigestError_AlreadyRunning{
-			AlreadyRunning: &agentreplv1.RefreshNewsDigestAlreadyRunning{},
+		return refreshError(&zettelv1.RefreshNewsDigestError{Cause: &zettelv1.RefreshNewsDigestError_AlreadyRunning{
+			AlreadyRunning: &zettelv1.RefreshNewsDigestAlreadyRunning{},
 		}}), nil
 	case *newsdigestv1.RefreshDigestError_ModelFailed:
-		return refreshError(&agentreplv1.RefreshNewsDigestError{Cause: &agentreplv1.RefreshNewsDigestError_ModelFailed{
-			ModelFailed: &agentreplv1.RefreshNewsDigestModelFailed{Reason: cause.ModelFailed.GetReason()},
+		return refreshError(&zettelv1.RefreshNewsDigestError{Cause: &zettelv1.RefreshNewsDigestError_ModelFailed{
+			ModelFailed: &zettelv1.RefreshNewsDigestModelFailed{Reason: cause.ModelFailed.GetReason()},
 		}}), nil
 	case *newsdigestv1.RefreshDigestError_NoSourceRead:
-		return refreshError(&agentreplv1.RefreshNewsDigestError{Cause: &agentreplv1.RefreshNewsDigestError_NoSourceRead{
-			NoSourceRead: &agentreplv1.RefreshNewsDigestNoSourceRead{},
+		return refreshError(&zettelv1.RefreshNewsDigestError{Cause: &zettelv1.RefreshNewsDigestError_NoSourceRead{
+			NoSourceRead: &zettelv1.RefreshNewsDigestNoSourceRead{},
 		}}), nil
 	case *newsdigestv1.RefreshDigestError_Failed:
 		return nil, &ServiceFailure{Verb: "RefreshDigest", Reason: cause.Failed.GetReason()}
@@ -140,12 +140,12 @@ func refreshToFrontend(resp *newsdigestv1.RefreshDigestResponse) (*agentreplv1.R
 	}
 }
 
-func refreshSuccess(s *agentreplv1.RefreshNewsDigestSuccess) *agentreplv1.RefreshNewsDigestResponse {
-	return &agentreplv1.RefreshNewsDigestResponse{Result: &agentreplv1.RefreshNewsDigestResponse_Success{Success: s}}
+func refreshSuccess(s *zettelv1.RefreshNewsDigestSuccess) *zettelv1.RefreshNewsDigestResponse {
+	return &zettelv1.RefreshNewsDigestResponse{Result: &zettelv1.RefreshNewsDigestResponse_Success{Success: s}}
 }
 
-func refreshError(e *agentreplv1.RefreshNewsDigestError) *agentreplv1.RefreshNewsDigestResponse {
-	return &agentreplv1.RefreshNewsDigestResponse{Result: &agentreplv1.RefreshNewsDigestResponse_Error{Error: e}}
+func refreshError(e *zettelv1.RefreshNewsDigestError) *zettelv1.RefreshNewsDigestResponse {
+	return &zettelv1.RefreshNewsDigestResponse{Result: &zettelv1.RefreshNewsDigestResponse_Error{Error: e}}
 }
 
 // redisplayResult reads the service's redisplay answer: nil when it was

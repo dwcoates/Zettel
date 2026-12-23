@@ -2,7 +2,7 @@
 // host's wall clock. See src/wall-latency.ts.
 import { describe, expect, it } from "vitest";
 
-import { ReportedLatencyKind } from "../../proto/gen/ts/agentrepl/v1/endpoint_report_latencies_pb";
+import { ReportedLatencyKind } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import { recordWallLatency } from "../src/wall-latency.js";
 import { captureLogRecords, forwardedRecord } from "./log-capture.js";
 

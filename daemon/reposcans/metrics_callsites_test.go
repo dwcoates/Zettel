@@ -10,7 +10,7 @@ import (
 )
 
 // TestEveryRuntimeOpensItsMetricsThroughTheSharedHelpers pins the shape the
-// shared metrics package (agentrepl/logging/metrics) gives every Go runtime:
+// shared metrics package (zettel/logging/metrics) gives every Go runtime:
 // the daemon opens its surface in exactly one place through OpenRunning, the
 // store and the sidecar each through OpenService, and none assembles a
 // registry or calls Open or OpenSelf itself, so no runtime can serve a

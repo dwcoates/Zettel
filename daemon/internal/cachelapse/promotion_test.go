@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/wsm"
 )
 
 const (

@@ -9,7 +9,7 @@
  * copy control (cards/response.ts) draws it in its own corner, just left of
  * the copy control; every other card wears it at its top right. A click asks
  * the daemon to toggle the workspace's question about that card
- * (agentrepl.v1.AskAboutResponse):
+ * (zettel.v1.AskAboutResponse):
  * while a question stands, Emacs's composer has set its draft aside and the
  * next prompt sent is that question, sent to the home repository's main
  * workspace. A second click withdraws the question, and Emacs puts the draft
@@ -29,7 +29,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   AskAboutResponseRequestSchema,
   AskAboutResponseResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_ask_about_response_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_ask_about_response_pb";
 import type { FeedResponseQuestion } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { RowContext } from "./cards/context.js";
 import { queryAll } from "../dom.js";

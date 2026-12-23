@@ -8,7 +8,7 @@ import { createTicker } from "../../../src/clock.js";
 import { tick } from "../../../src/feed/ticking.js";
 import { FakeSubfeed, childRow, id, tabRow } from "./fixtures.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";
-import { InterruptResponseSchema } from "../../../../proto/gen/ts/agentrepl/v1/endpoint_interrupt_pb";
+import { InterruptResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
 
 beforeEach(() => {
   vi.useFakeTimers();

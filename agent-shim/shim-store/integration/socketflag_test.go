@@ -1,7 +1,7 @@
 // socketflag_test.go — SUBJECT: which of the two ways to name the store's
 // socket wins.
 //
-// $AGENT_REPL_STORE_SOCKET exists so a harness can point every participant at a
+// $ZETTEL_STORE_SOCKET exists so a harness can point every participant at a
 // private store without editing anybody's command line, and it supplies the
 // --socket flag's DEFAULT. An explicit flag therefore beats it — which is the
 // half that is easy to break silently, because a store that read the variable

@@ -1,7 +1,6 @@
 package profiling
 
 import (
-	"agentrepl/logging/logsite"
 	"errors"
 	"os"
 	"path/filepath"
@@ -9,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zettel/logging/logsite"
 )
 
 func TestArmRefusesAMissingHomeWithNoOverride(t *testing.T) {
@@ -131,7 +131,7 @@ func TestDescribe(t *testing.T) {
 			if got.Operation != tt.operation || got.Level != tt.level || got.Message.Template() != tt.template {
 				t.Fatalf("Describe = %+v, want operation %q level %q template %q", got, tt.operation, tt.level, tt.template)
 			}
-			if fn := got.Message.Function(); fn != "agentrepl/logging/profiling.Describe" {
+			if fn := got.Message.Function(); fn != "zettel/logging/profiling.Describe" {
 				t.Errorf("message keyed by %q, want Describe", fn)
 			}
 			if rendered, err := logsite.RenderFields(tt.template, got.Context()); err != nil || rendered != tt.rendered {

@@ -19,7 +19,7 @@
  * `shimv1.GetWorkflowRequest` and `storev1.GetWorkflowRequest` are different
  * messages on different wires, and the spelling now says so.
  *
- * `workspace.v1` and `frontend.v1`/`agentrepl.v1` stay absent: the shim echoes
+ * `workspace.v1` and `frontend.v1`/`zettel.v1` stay absent: the shim echoes
  * no workspace identity on any of its three surfaces, serves no frontend, and
  * holds no daemon state, so naming them here would be reaching across a
  * boundary rather than importing a type.

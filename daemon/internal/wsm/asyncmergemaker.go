@@ -1,7 +1,7 @@
 package wsm
 
 // asyncMergeMakerDDL is the layout-61 addition: an async request's MAKER and
-// TARGET (agentrepl.v1.CreateWorkspaceAsyncMerge), carried on the requester's
+// TARGET (zettel.v1.CreateWorkspaceAsyncMerge), carried on the requester's
 // detached request until its hand-off forks the merge workspace.
 //
 //   - source_detach_maker: the workspace whose conversation the merge

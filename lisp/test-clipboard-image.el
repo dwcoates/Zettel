@@ -3,13 +3,13 @@
 ;;; Commentary:
 
 ;; Run with:
-;;   AGENT_REPL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
+;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
 ;;     -l lisp/test-clipboard-image.el -f ert-run-tests-batch-and-exit
 ;;
 ;; Both external boundaries are stubbed per test, so no case reads the real
-;; clipboard or runs a program: `agent-repl--image-clipboard-selection' is a
+;; clipboard or runs a program: `zettel-workspace--image-clipboard-selection' is a
 ;; clipboard the test scripts (its TARGETS and each type's bytes), and
-;; `agent-repl--image-call-process' records `sips' and the image opener.
+;; `zettel-workspace--image-call-process' records `sips' and the image opener.
 ;;
 ;; The behavior under test: a paste with an image (and no text) on the
 ;; clipboard puts ONE marker character at point, and that character is the
@@ -28,33 +28,33 @@
 
 ;;;; ---- Fixtures ----
 
-(defvar agent-repl-test-image--clipboard nil
+(defvar zettel-workspace-test-image--clipboard nil
   "The scripted clipboard: an alist of (TYPE . VALUE), TARGETS included.")
 
-(defvar agent-repl-test-image--calls nil
+(defvar zettel-workspace-test-image--calls nil
   "Program invocations, oldest first, as (PROGRAM . ARGS).")
 
-(defvar agent-repl-test-image--exit 0
+(defvar zettel-workspace-test-image--exit 0
   "The exit code the stubbed program boundary answers.")
 
-(defvar agent-repl-test-image--errors nil
+(defvar zettel-workspace-test-image--errors nil
   "Error records, oldest first, as formatted lines.")
 
-(defvar agent-repl-test-image--gone nil
+(defvar zettel-workspace-test-image--gone nil
   "Image paths whose files the current test says are gone.")
 
-(defvar agent-repl-test-image--dir nil
+(defvar zettel-workspace-test-image--dir nil
   "The temporary workspace directory for the test.")
 
-(defun agent-repl-test-image--run (program &rest args)
+(defun zettel-workspace-test-image--run (program &rest args)
   "Record PROGRAM ARGS; a `sips' run writes its `--out' file when it succeeds."
-  (setq agent-repl-test-image--calls
-        (append agent-repl-test-image--calls (list (cons program args))))
-  (when (and (equal program "sips") (eq 0 agent-repl-test-image--exit))
+  (setq zettel-workspace-test-image--calls
+        (append zettel-workspace-test-image--calls (list (cons program args))))
+  (when (and (equal program "sips") (eq 0 zettel-workspace-test-image--exit))
     (with-temp-file (car (last args)) (insert "converted-png")))
-  agent-repl-test-image--exit)
+  zettel-workspace-test-image--exit)
 
-(defun agent-repl-test-image--clip (&rest pairs)
+(defun zettel-workspace-test-image--clip (&rest pairs)
   "Script the clipboard to hold PAIRS, alternating TYPE and VALUE.
 TARGETS is derived from the types, as a vector, the way Emacs answers it."
   (let ((alist nil))
@@ -62,107 +62,107 @@ TARGETS is derived from the types, as a vector, the way Emacs answers it."
       (push (cons (car pairs) (cadr pairs)) alist)
       (setq pairs (cddr pairs)))
     (setq alist (nreverse alist))
-    (setq agent-repl-test-image--clipboard
+    (setq zettel-workspace-test-image--clipboard
           (cons (cons 'TARGETS (vconcat (cons 'TARGETS (mapcar #'car alist)))) alist))))
 
-(defmacro agent-repl-test-image--with (&rest body)
+(defmacro zettel-workspace-test-image--with (&rest body)
   "Run BODY in a live composer buffer with both boundaries stubbed."
   (declare (indent 0))
-  `(let* ((agent-repl-test-image--clipboard nil)
-          (agent-repl-test-image--calls nil)
-          (agent-repl-test-image--exit 0)
-          (agent-repl-test-image--errors nil)
-          (agent-repl-test-image--gone nil)
+  `(let* ((zettel-workspace-test-image--clipboard nil)
+          (zettel-workspace-test-image--calls nil)
+          (zettel-workspace-test-image--exit 0)
+          (zettel-workspace-test-image--errors nil)
+          (zettel-workspace-test-image--gone nil)
           (system-type 'darwin)
-          (agent-repl-test-image--dir (make-temp-file "agent-repl-image-test" t))
-          (buf (generate-new-buffer " *agent-repl-test-composer*")))
+          (zettel-workspace-test-image--dir (make-temp-file "zettel-workspace-image-test" t))
+          (buf (generate-new-buffer " *zettel-workspace-test-composer*")))
      (unwind-protect
          (progn
            (with-current-buffer buf
-             (setq-local agent-repl--owning-workspace "ws-one")
-             (agent-repl-input-mode))
-           (cl-letf (((symbol-function 'agent-repl--ws-current-name) (lambda () "ws-one"))
-                     ((symbol-function 'agent-repl--ws-dir)
-                      (lambda (_ws) agent-repl-test-image--dir))
-                     ((symbol-function 'agent-repl--ws-get)
+             (setq-local zettel-workspace--owning-workspace "ws-one")
+             (zettel-workspace-input-mode))
+           (cl-letf (((symbol-function 'zettel-workspace--ws-current-name) (lambda () "ws-one"))
+                     ((symbol-function 'zettel-workspace--ws-dir)
+                      (lambda (_ws) zettel-workspace-test-image--dir))
+                     ((symbol-function 'zettel-workspace--ws-get)
                       (lambda (_ws key) (when (eq key :input-buffer) buf)))
-                     ((symbol-function 'agent-repl--image-clipboard-selection)
-                      (lambda (type) (cdr (assq type agent-repl-test-image--clipboard))))
-                     ((symbol-function 'agent-repl--image-call-process)
-                      #'agent-repl-test-image--run)
-                     ((symbol-function 'agent-repl--emit-error)
+                     ((symbol-function 'zettel-workspace--image-clipboard-selection)
+                      (lambda (type) (cdr (assq type zettel-workspace-test-image--clipboard))))
+                     ((symbol-function 'zettel-workspace--image-call-process)
+                      #'zettel-workspace-test-image--run)
+                     ((symbol-function 'zettel-workspace--emit-error)
                       (lambda (_ws fmt &rest args)
-                        (setq agent-repl-test-image--errors
-                              (append agent-repl-test-image--errors
-                                      (list (agent-repl-log-site-render fmt args))))))
+                        (setq zettel-workspace-test-image--errors
+                              (append zettel-workspace-test-image--errors
+                                      (list (zettel-workspace-log-site-render fmt args))))))
                      ((symbol-function 'display-images-p) (lambda (&rest _) nil))
                      ;; Images name files no test writes: each is present
                      ;; unless a test says its file is gone.
-                     ((symbol-function 'agent-repl--input-image-present-p)
-                      (lambda (path) (not (member path agent-repl-test-image--gone))))
+                     ((symbol-function 'zettel-workspace--input-image-present-p)
+                      (lambda (path) (not (member path zettel-workspace-test-image--gone))))
                      ((symbol-function 'message) (lambda (&rest _) nil)))
              (with-current-buffer buf ,@body)))
        (kill-buffer buf)
-       (delete-directory agent-repl-test-image--dir t))))
+       (delete-directory zettel-workspace-test-image--dir t))))
 
-(defun agent-repl-test-image--images ()
+(defun zettel-workspace-test-image--images ()
   "Return the images the current composer holds, in order."
-  (agent-repl-input-attachments))
+  (zettel-workspace-input-attachments))
 
-(defun agent-repl-test-image--kept (name)
+(defun zettel-workspace-test-image--kept (name)
   "Return the absolute path of NAME in the test's image directory."
-  (expand-file-name (concat ".claude/emacs/images/" name) agent-repl-test-image--dir))
+  (expand-file-name (concat ".claude/emacs/images/" name) zettel-workspace-test-image--dir))
 
-(defun agent-repl-test-image--kept-name (data extension)
+(defun zettel-workspace-test-image--kept-name (data extension)
   "Return the file name DATA is kept under, with EXTENSION."
   (format "clip-%s.%s" (substring (secure-hash 'sha256 data) 0 16) extension))
 
 ;;;; ---- What the clipboard holds ----
 
-(ert-deftest agent-repl-image-paste-type-is-the-image-when-no-text-rides-with-it ()
+(ert-deftest zettel-workspace-image-paste-type-is-the-image-when-no-text-rides-with-it ()
   "An image with no text on the clipboard is pasted as the image."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'image/png "PNG")
-    (should (equal (car (agent-repl--image-clipboard-paste-type "ws-one")) 'image/png))))
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'image/png "PNG")
+    (should (equal (car (zettel-workspace--image-clipboard-paste-type "ws-one")) 'image/png))))
 
-(ert-deftest agent-repl-image-paste-type-is-nil-when-text-rides-with-the-image ()
+(ert-deftest zettel-workspace-image-paste-type-is-nil-when-text-rides-with-the-image ()
   "Text on the clipboard makes the paste the ordinary one, image or not."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'STRING "report.png" 'image/tiff "TIFF")
-    (should (null (agent-repl--image-clipboard-paste-type "ws-one")))))
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'STRING "report.png" 'image/tiff "TIFF")
+    (should (null (zettel-workspace--image-clipboard-paste-type "ws-one")))))
 
-(ert-deftest agent-repl-image-paste-type-is-nil-with-no-image ()
+(ert-deftest zettel-workspace-image-paste-type-is-nil-with-no-image ()
   "A clipboard holding only text pastes text."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'STRING "words")
-    (should (null (agent-repl--image-clipboard-paste-type "ws-one")))))
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'STRING "words")
+    (should (null (zettel-workspace--image-clipboard-paste-type "ws-one")))))
 
-(ert-deftest agent-repl-image-paste-type-is-nil-on-an-empty-clipboard ()
+(ert-deftest zettel-workspace-image-paste-type-is-nil-on-an-empty-clipboard ()
   "A clipboard answering no TARGETS at all pastes as usual."
-  (agent-repl-test-image--with
-    (should (null (agent-repl--image-clipboard-paste-type "ws-one")))))
+  (zettel-workspace-test-image--with
+    (should (null (zettel-workspace--image-clipboard-paste-type "ws-one")))))
 
-(ert-deftest agent-repl-image-paste-type-prefers-png-over-tiff ()
+(ert-deftest zettel-workspace-image-paste-type-prefers-png-over-tiff ()
   "PNG wins over the TIFF a macOS app offers beside it."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'image/tiff "TIFF" 'image/png "PNG")
-    (should (equal (car (agent-repl--image-clipboard-paste-type "ws-one")) 'image/png))))
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'image/tiff "TIFF" 'image/png "PNG")
+    (should (equal (car (zettel-workspace--image-clipboard-paste-type "ws-one")) 'image/png))))
 
-(ert-deftest agent-repl-image-targets-read-a-list-answer ()
+(ert-deftest zettel-workspace-image-targets-read-a-list-answer ()
   "A TARGETS answer given as a list is read like the vector."
-  (agent-repl-test-image--with
-    (setq agent-repl-test-image--clipboard '((TARGETS . (TARGETS image/gif))))
-    (should (equal (agent-repl--image-clipboard-targets "ws-one") '(TARGETS image/gif)))))
+  (zettel-workspace-test-image--with
+    (setq zettel-workspace-test-image--clipboard '((TARGETS . (TARGETS image/gif))))
+    (should (equal (zettel-workspace--image-clipboard-targets "ws-one") '(TARGETS image/gif)))))
 
 ;;;; ---- Capture ----
 
-(ert-deftest agent-repl-image-capture-keeps-the-bytes-under-their-digest ()
+(ert-deftest zettel-workspace-image-capture-keeps-the-bytes-under-their-digest ()
   "The clipboard's bytes are written to a file named by their digest."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'image/png "PNG-BYTES")
-    (let ((kept (agent-repl--image-capture "ws-one" (assq 'image/png agent-repl--image-clipboard-types))))
-      (should (equal kept (cons (agent-repl-test-image--kept
-                                 (agent-repl-test-image--kept-name "PNG-BYTES" "png"))
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'image/png "PNG-BYTES")
+    (let ((kept (zettel-workspace--image-capture "ws-one" (assq 'image/png zettel-workspace--image-clipboard-types))))
+      (should (equal kept (cons (zettel-workspace-test-image--kept
+                                 (zettel-workspace-test-image--kept-name "PNG-BYTES" "png"))
                                 "image/png")))
       (should (equal (with-temp-buffer
                        (set-buffer-multibyte nil)
@@ -170,204 +170,206 @@ TARGETS is derived from the types, as a vector, the way Emacs answers it."
                        (buffer-string))
                      "PNG-BYTES")))))
 
-(ert-deftest agent-repl-image-capture-of-the-same-image-twice-is-one-file ()
+(ert-deftest zettel-workspace-image-capture-of-the-same-image-twice-is-one-file ()
   "Pasting the same bytes twice keeps one file."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'image/png "PNG-BYTES")
-    (let ((entry (assq 'image/png agent-repl--image-clipboard-types)))
-      (should (equal (agent-repl--image-capture "ws-one" entry)
-                     (agent-repl--image-capture "ws-one" entry)))
-      (should (equal (length (directory-files (agent-repl-test-image--kept "") nil "\\`clip-")) 1)))))
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'image/png "PNG-BYTES")
+    (let ((entry (assq 'image/png zettel-workspace--image-clipboard-types)))
+      (should (equal (zettel-workspace--image-capture "ws-one" entry)
+                     (zettel-workspace--image-capture "ws-one" entry)))
+      (should (equal (length (directory-files (zettel-workspace-test-image--kept "") nil "\\`clip-")) 1)))))
 
-(ert-deftest agent-repl-image-capture-keeps-a-jpeg-as-a-jpeg ()
+(ert-deftest zettel-workspace-image-capture-keeps-a-jpeg-as-a-jpeg ()
   "A JPEG is kept and attached as `image/jpeg'."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'image/jpeg "JPEG")
-    (should (equal (cdr (agent-repl--image-capture
-                         "ws-one" (assq 'image/jpeg agent-repl--image-clipboard-types)))
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'image/jpeg "JPEG")
+    (should (equal (cdr (zettel-workspace--image-capture
+                         "ws-one" (assq 'image/jpeg zettel-workspace--image-clipboard-types)))
                    "image/jpeg"))))
 
-(ert-deftest agent-repl-image-capture-converts-a-tiff-with-sips ()
+(ert-deftest zettel-workspace-image-capture-converts-a-tiff-with-sips ()
   "A TIFF is converted to PNG and attached as PNG."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'image/tiff "TIFF")
-    (let* ((tiff (agent-repl-test-image--kept (agent-repl-test-image--kept-name "TIFF" "tiff")))
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'image/tiff "TIFF")
+    (let* ((tiff (zettel-workspace-test-image--kept (zettel-workspace-test-image--kept-name "TIFF" "tiff")))
            (png (concat (file-name-sans-extension tiff) ".png")))
-      (should (equal (agent-repl--image-capture
-                      "ws-one" (assq 'image/tiff agent-repl--image-clipboard-types))
+      (should (equal (zettel-workspace--image-capture
+                      "ws-one" (assq 'image/tiff zettel-workspace--image-clipboard-types))
                      (cons png "image/png")))
-      (should (equal agent-repl-test-image--calls
+      (should (equal zettel-workspace-test-image--calls
                      (list (list "sips" "-s" "format" "png" tiff "--out" png)))))))
 
-(ert-deftest agent-repl-image-capture-refuses-a-failed-tiff-conversion ()
+(ert-deftest zettel-workspace-image-capture-refuses-a-failed-tiff-conversion ()
   "A `sips' that fails is a refusal, recorded at error."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'image/tiff "TIFF")
-    (setq agent-repl-test-image--exit 1)
-    (should-error (agent-repl--image-capture
-                   "ws-one" (assq 'image/tiff agent-repl--image-clipboard-types))
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'image/tiff "TIFF")
+    (setq zettel-workspace-test-image--exit 1)
+    (should-error (zettel-workspace--image-capture
+                   "ws-one" (assq 'image/tiff zettel-workspace--image-clipboard-types))
                   :type 'user-error)
     (should (string-match-p "tiff conversion failed .* exit=1"
-                            (car agent-repl-test-image--errors)))))
+                            (car zettel-workspace-test-image--errors)))))
 
-(ert-deftest agent-repl-image-capture-refuses-a-tiff-off-macos ()
+(ert-deftest zettel-workspace-image-capture-refuses-a-tiff-off-macos ()
   "Off macOS a TIFF cannot be converted: refused, recorded, nothing run."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'image/tiff "TIFF")
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'image/tiff "TIFF")
     (let ((system-type 'gnu/linux))
-      (should-error (agent-repl--image-capture
-                     "ws-one" (assq 'image/tiff agent-repl--image-clipboard-types))
+      (should-error (zettel-workspace--image-capture
+                     "ws-one" (assq 'image/tiff zettel-workspace--image-clipboard-types))
                     :type 'user-error))
     (should (string-match-p "tiff conversion unsupported system-type=gnu/linux"
-                            (car agent-repl-test-image--errors)))
-    (should (null agent-repl-test-image--calls))))
+                            (car zettel-workspace-test-image--errors)))
+    (should (null zettel-workspace-test-image--calls))))
 
-(ert-deftest agent-repl-image-capture-refuses-a-clipboard-with-no-bytes ()
+(ert-deftest zettel-workspace-image-capture-refuses-a-clipboard-with-no-bytes ()
   "A type that answers no bytes is refused and recorded, and nothing is kept."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'image/png "")
-    (should-error (agent-repl--image-capture
-                   "ws-one" (assq 'image/png agent-repl--image-clipboard-types))
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'image/png "")
+    (should-error (zettel-workspace--image-capture
+                   "ws-one" (assq 'image/png zettel-workspace--image-clipboard-types))
                   :type 'user-error)
     (should (string-match-p "no image bytes target=image/png"
-                            (car agent-repl-test-image--errors)))
-    (should (null (file-exists-p (agent-repl-test-image--kept ""))))))
+                            (car zettel-workspace-test-image--errors)))
+    (should (null (file-exists-p (zettel-workspace-test-image--kept ""))))))
 
-(ert-deftest agent-repl-image-write-failure-is-recorded-and-resignalled ()
+(ert-deftest zettel-workspace-image-write-failure-is-recorded-and-resignalled ()
   "A write that fails is recorded at error with its path, then re-signalled."
-  (agent-repl-test-image--with
-    (cl-letf (((symbol-function 'agent-repl--write-file-atomically)
+  (zettel-workspace-test-image--with
+    (cl-letf (((symbol-function 'zettel-workspace--write-file-atomically)
                (lambda (&rest _) (signal 'file-error '("Opening output file" "denied")))))
-      (should-error (agent-repl--image-write "/nowhere/clip.png" "PNG" "ws-one")
+      (should-error (zettel-workspace--image-write "/nowhere/clip.png" "PNG" "ws-one")
                     :type 'file-error))
     (should (string-match-p "image write failed path=/nowhere/clip.png bytes=3"
-                            (car agent-repl-test-image--errors)))))
+                            (car zettel-workspace-test-image--errors)))))
 
-(ert-deftest agent-repl-image-write-goes-through-the-shared-atomic-writer-as-binary ()
+(ert-deftest zettel-workspace-image-write-goes-through-the-shared-atomic-writer-as-binary ()
   "The bytes are written by the one atomic writer, unencoded."
-  (agent-repl-test-image--with
+  (zettel-workspace-test-image--with
     (let (written)
-      (cl-letf (((symbol-function 'agent-repl--write-file-atomically)
+      (cl-letf (((symbol-function 'zettel-workspace--write-file-atomically)
                  (lambda (&rest args) (setq written args))))
-        (agent-repl--image-write "/nowhere/clip.png" "PNG" "ws-one"))
+        (zettel-workspace--image-write "/nowhere/clip.png" "PNG" "ws-one"))
       (should (equal written '("/nowhere/clip.png" "PNG" t))))))
 
 ;;;; ---- The image in the composer ----
 
-(ert-deftest agent-repl-image-attach-inserts-one-character-at-point ()
+(ert-deftest zettel-workspace-image-attach-inserts-one-character-at-point ()
   "An attached image is one character, inserted where point is."
-  (agent-repl-test-image--with
+  (zettel-workspace-test-image--with
     (insert "look  here")
     (goto-char 6)
-    (agent-repl-input-attach-image "/tmp/a.png" "image/png")
+    (zettel-workspace-input-attach-image "/tmp/a.png" "image/png")
     (should (equal (buffer-substring-no-properties (point-min) (point-max))
-                   (concat "look " agent-repl--image-marker-text " here")))))
+                   (concat "look " zettel-workspace--image-marker-text " here")))))
 
-(ert-deftest agent-repl-image-attach-records-the-path-and-media-type ()
+(ert-deftest zettel-workspace-image-attach-records-the-path-and-media-type ()
   "The character carries the image's path and MIME type."
-  (agent-repl-test-image--with
-    (agent-repl-input-attach-image "/tmp/a.png" "image/png")
-    (should (equal (get-text-property (point-min) agent-repl--input-image-marker-property)
+  (zettel-workspace-test-image--with
+    (zettel-workspace-input-attach-image "/tmp/a.png" "image/png")
+    (should (equal (get-text-property (point-min) zettel-workspace--input-image-marker-property)
                    '(:path "/tmp/a.png" :media-type "image/png")))))
 
-(ert-deftest agent-repl-image-attach-returns-the-character-position ()
+(ert-deftest zettel-workspace-image-attach-returns-the-character-position ()
   "The entry point answers where the image went."
-  (agent-repl-test-image--with
+  (zettel-workspace-test-image--with
     (insert "ab")
-    (should (equal (agent-repl-input-attach-image "/tmp/a.png" "image/png") 3))))
+    (should (equal (zettel-workspace-input-attach-image "/tmp/a.png" "image/png") 3))))
 
-(ert-deftest agent-repl-image-attach-outside-a-composer-is-fatal ()
+(ert-deftest zettel-workspace-image-attach-outside-a-composer-is-fatal ()
   "Attaching anywhere but a composer is an invariant break."
-  (agent-repl-test-image--with
+  (zettel-workspace-test-image--with
     (with-temp-buffer
-      (should-error (agent-repl-input-attach-image "/tmp/a.png" "image/png")))))
+      (should-error (zettel-workspace-input-attach-image "/tmp/a.png" "image/png")))))
 
-(ert-deftest agent-repl-image-words-typed-after-it-are-not-the-image ()
+(ert-deftest zettel-workspace-image-words-typed-after-it-are-not-the-image ()
   "Text typed right after the image is the user's own, not more image."
-  (agent-repl-test-image--with
-    (agent-repl-input-attach-image "/tmp/a.png" "image/png")
+  (zettel-workspace-test-image--with
+    (zettel-workspace-input-attach-image "/tmp/a.png" "image/png")
     (insert-and-inherit "x")
-    (should (null (get-text-property (1- (point-max)) agent-repl--input-image-marker-property)))))
+    (should (null (get-text-property (1- (point-max)) zettel-workspace--input-image-marker-property)))))
 
-(defun agent-repl-test-image--drawn ()
-  "Draw the whole composer as redisplay would, and return its first character's look."
-  (agent-repl--image-decorate (point-min) (point-max))
+(defun zettel-workspace-test-image--drawn ()
+  "Draw the whole composer as redisplay would, and return its first character's
+look."
+  (zettel-workspace--image-decorate (point-min) (point-max))
   (list :display (get-text-property (point-min) 'display)
         :keymap (get-text-property (point-min) 'keymap)
         :help-echo (get-text-property (point-min) 'help-echo)))
 
-(ert-deftest agent-repl-image-carries-only-its-record-until-drawn ()
+(ert-deftest zettel-workspace-image-carries-only-its-record-until-drawn ()
   "The inserted character holds the record; how it looks is derived when drawn."
-  (agent-repl-test-image--with
-    (agent-repl-input-attach-image "/tmp/a.png" "image/png")
+  (zettel-workspace-test-image--with
+    (zettel-workspace-input-attach-image "/tmp/a.png" "image/png")
     (should (null (get-text-property (point-min) 'display)))))
 
-(ert-deftest agent-repl-image-is-drawn-as-copied-image-without-graphics ()
+(ert-deftest zettel-workspace-image-is-drawn-as-copied-image-without-graphics ()
   "A frame that cannot draw images shows the fallback text."
-  (agent-repl-test-image--with
-    (agent-repl-input-attach-image "/tmp/a.png" "image/png")
-    (should (equal (plist-get (agent-repl-test-image--drawn) :display) "[Copied Image]"))))
+  (zettel-workspace-test-image--with
+    (zettel-workspace-input-attach-image "/tmp/a.png" "image/png")
+    (should (equal (plist-get (zettel-workspace-test-image--drawn) :display) "[Copied Image]"))))
 
-(ert-deftest agent-repl-image-is-drawn-as-a-fixed-height-thumbnail-with-graphics ()
-  "A frame that draws images shows the image scaled to the thumbnail height, width capped."
-  (agent-repl-test-image--with
-    (agent-repl-input-attach-image "/tmp/a.png" "image/png")
+(ert-deftest zettel-workspace-image-is-drawn-as-a-fixed-height-thumbnail-with-graphics ()
+  "A frame that draws images shows the image scaled to the thumbnail height, width
+capped."
+  (zettel-workspace-test-image--with
+    (zettel-workspace-input-attach-image "/tmp/a.png" "image/png")
     (cl-letf (((symbol-function 'display-images-p) (lambda (&rest _) t))
               ((symbol-function 'create-image)
                (lambda (file &rest props) (append (list 'image :file file) (cddr props)))))
-      (should (equal (plist-get (agent-repl-test-image--drawn) :display)
+      (should (equal (plist-get (zettel-workspace-test-image--drawn) :display)
                      (list 'image :file "/tmp/a.png"
-                           :height agent-repl-image-thumbnail-height
-                           :max-width agent-repl-image-thumbnail-max-width
+                           :height zettel-workspace-image-thumbnail-height
+                           :max-width zettel-workspace-image-thumbnail-max-width
                            :ascent 'center))))))
 
-(ert-deftest agent-repl-image-a-present-image-opens-on-a-click ()
+(ert-deftest zettel-workspace-image-a-present-image-opens-on-a-click ()
   "An image whose file exists carries the click that opens it."
-  (agent-repl-test-image--with
-    (agent-repl-input-attach-image "/tmp/a.png" "image/png")
-    (should (eq (plist-get (agent-repl-test-image--drawn) :keymap) agent-repl--image-marker-map))))
+  (zettel-workspace-test-image--with
+    (zettel-workspace-input-attach-image "/tmp/a.png" "image/png")
+    (should (eq (plist-get (zettel-workspace-test-image--drawn) :keymap) zettel-workspace--image-marker-map))))
 
-(ert-deftest agent-repl-image-a-missing-image-is-drawn-as-no-longer-available ()
+(ert-deftest zettel-workspace-image-a-missing-image-is-drawn-as-no-longer-available ()
   "An image whose file is gone says so, and a click opens nothing."
-  (agent-repl-test-image--with
-    (agent-repl-input-attach-image "/tmp/gone.png" "image/png")
-    (setq agent-repl-test-image--gone '("/tmp/gone.png"))
-    (should (equal (agent-repl-test-image--drawn)
+  (zettel-workspace-test-image--with
+    (zettel-workspace-input-attach-image "/tmp/gone.png" "image/png")
+    (setq zettel-workspace-test-image--gone '("/tmp/gone.png"))
+    (should (equal (zettel-workspace-test-image--drawn)
                    '(:display "[Image no longer available]" :keymap nil
                      :help-echo "/tmp/gone.png no longer exists")))))
 
-(ert-deftest agent-repl-image-an-image-whose-file-goes-is-redrawn-as-missing ()
+(ert-deftest zettel-workspace-image-an-image-whose-file-goes-is-redrawn-as-missing ()
   "Drawing again after the file went replaces the image and its click."
-  (agent-repl-test-image--with
-    (agent-repl-input-attach-image "/tmp/a.png" "image/png")
-    (agent-repl-test-image--drawn)
-    (setq agent-repl-test-image--gone '("/tmp/a.png"))
-    (should (equal (plist-get (agent-repl-test-image--drawn) :keymap) nil))))
+  (zettel-workspace-test-image--with
+    (zettel-workspace-input-attach-image "/tmp/a.png" "image/png")
+    (zettel-workspace-test-image--drawn)
+    (setq zettel-workspace-test-image--gone '("/tmp/a.png"))
+    (should (equal (plist-get (zettel-workspace-test-image--drawn) :keymap) nil))))
 
-(ert-deftest agent-repl-image-every-image-in-the-span-is-drawn ()
+(ert-deftest zettel-workspace-image-every-image-in-the-span-is-drawn ()
   "Two images side by side are each drawn from their own record."
-  (agent-repl-test-image--with
-    (agent-repl-input-attach-image "/tmp/a.png" "image/png")
-    (agent-repl-input-attach-image "/tmp/gone.png" "image/png")
-    (setq agent-repl-test-image--gone '("/tmp/gone.png"))
-    (agent-repl--image-decorate (point-min) (point-max))
+  (zettel-workspace-test-image--with
+    (zettel-workspace-input-attach-image "/tmp/a.png" "image/png")
+    (zettel-workspace-input-attach-image "/tmp/gone.png" "image/png")
+    (setq zettel-workspace-test-image--gone '("/tmp/gone.png"))
+    (zettel-workspace--image-decorate (point-min) (point-max))
     (should (equal (list (get-text-property 1 'display) (get-text-property 2 'display))
                    '("[Copied Image]" "[Image no longer available]")))))
 
-(ert-deftest agent-repl-image-drawing-leaves-the-composer-unmodified ()
+(ert-deftest zettel-workspace-image-drawing-leaves-the-composer-unmodified ()
   "Drawing is not editing: the buffer's modified flag is untouched."
-  (agent-repl-test-image--with
-    (agent-repl-input-attach-image "/tmp/a.png" "image/png")
+  (zettel-workspace-test-image--with
+    (zettel-workspace-input-attach-image "/tmp/a.png" "image/png")
     (set-buffer-modified-p nil)
-    (agent-repl-test-image--drawn)
+    (zettel-workspace-test-image--drawn)
     (should-not (buffer-modified-p))))
 
-(ert-deftest agent-repl-image-a-composer-draws-its-images-through-jit-lock ()
+(ert-deftest zettel-workspace-image-a-composer-draws-its-images-through-jit-lock ()
   "Every composer registers the drawing, so redisplay derives each image's look."
-  (agent-repl-test-image--with
-    (should (memq #'agent-repl--image-decorate jit-lock-functions))))
+  (zettel-workspace-test-image--with
+    (should (memq #'zettel-workspace--image-decorate jit-lock-functions))))
 
-(defconst agent-repl-test-image--vocab
+(defconst zettel-workspace-test-image--vocab
   (let* ((dir (file-name-directory (or load-file-name buffer-file-name)))
          (path (expand-file-name "../proto/vocab/image-thumbnail.json" dir)))
     (with-temp-buffer
@@ -377,269 +379,271 @@ TARGETS is derived from the types, as a vector, the way Emacs answers it."
         (json-read))))
   "The checked-in cross-language look of an image, decoded.")
 
-(ert-deftest agent-repl-image-thumbnail-height-is-a-third-of-the-feeds ()
+(ert-deftest zettel-workspace-image-thumbnail-height-is-a-third-of-the-feeds ()
   "The composer draws images a third as tall as the feed (image-thumbnail.json)."
-  (should (equal (* 3 (default-value 'agent-repl-image-thumbnail-height))
-                 (cdr (assoc "height_px" agent-repl-test-image--vocab)))))
+  (should (equal (* 3 (default-value 'zettel-workspace-image-thumbnail-height))
+                 (cdr (assoc "height_px" zettel-workspace-test-image--vocab)))))
 
-(ert-deftest agent-repl-image-thumbnail-max-width-is-a-third-of-the-former-cap ()
+(ert-deftest zettel-workspace-image-thumbnail-max-width-is-a-third-of-the-former-cap ()
   "The composer's width cap is 160 pixels, a third of the former 480."
-  (should (equal (default-value 'agent-repl-image-thumbnail-max-width) 160)))
+  (should (equal (default-value 'zettel-workspace-image-thumbnail-max-width) 160)))
 
-(ert-deftest agent-repl-image-missing-display-says-the-shared-words ()
+(ert-deftest zettel-workspace-image-missing-display-says-the-shared-words ()
   "A lost image says what the feed says (image-thumbnail.json), bracketed."
-  (should (equal agent-repl--image-missing-display
-                 (format "[%s]" (cdr (assoc "missing_text" agent-repl-test-image--vocab))))))
+  (should (equal zettel-workspace--image-missing-display
+                 (format "[%s]" (cdr (assoc "missing_text" zettel-workspace-test-image--vocab))))))
 
-(ert-deftest agent-repl-image-is-drawn-again-after-kill-and-yank ()
+(ert-deftest zettel-workspace-image-is-drawn-again-after-kill-and-yank ()
   "A killed and yanked image keeps its record, and drawing gives it back its click."
-  (agent-repl-test-image--with
-    (agent-repl-input-attach-image "/tmp/a.png" "image/png")
+  (zettel-workspace-test-image--with
+    (zettel-workspace-input-attach-image "/tmp/a.png" "image/png")
     (kill-region (point-min) (point-max))
     (insert-for-yank (current-kill 0))
-    (should (eq (plist-get (agent-repl-test-image--drawn) :keymap) agent-repl--image-marker-map))
-    (should (equal (agent-repl-test-image--images)
+    (should (eq (plist-get (zettel-workspace-test-image--drawn) :keymap) zettel-workspace--image-marker-map))
+    (should (equal (zettel-workspace-test-image--images)
                    '((:path "/tmp/a.png" :media-type "image/png"))))))
 
 ;;;; ---- Opening ----
 
-(defconst agent-repl-test-image--png '(:path "/tmp/a.png" :media-type "image/png")
+(defconst zettel-workspace-test-image--png '(:path "/tmp/a.png" :media-type "image/png")
   "A composer image the tests open.")
 
-(ert-deftest agent-repl-image-open-asks-the-daemon-to-show-it-over-the-feed ()
+(ert-deftest zettel-workspace-image-open-asks-the-daemon-to-show-it-over-the-feed ()
   "Opening a present image hands it, whole, to the composer's OpenFeedImage send."
-  (agent-repl-test-image--with
+  (zettel-workspace-test-image--with
     (let (sent)
-      (cl-letf (((symbol-function 'agent-repl--input-open-feed-image)
+      (cl-letf (((symbol-function 'zettel-workspace--input-open-feed-image)
                  (lambda (ws image) (setq sent (list ws image)))))
-        (agent-repl--image-open agent-repl-test-image--png "ws-one"))
-      (should (equal sent (list "ws-one" agent-repl-test-image--png))))))
+        (zettel-workspace--image-open zettel-workspace-test-image--png "ws-one"))
+      (should (equal sent (list "ws-one" zettel-workspace-test-image--png))))))
 
-(ert-deftest agent-repl-image-open-runs-no-program ()
+(ert-deftest zettel-workspace-image-open-runs-no-program ()
   "The image opens in the webapp: no viewer process is run."
-  (agent-repl-test-image--with
-    (cl-letf (((symbol-function 'agent-repl--input-open-feed-image) #'ignore))
-      (agent-repl--image-open agent-repl-test-image--png "ws-one"))
-    (should (null agent-repl-test-image--calls))))
+  (zettel-workspace-test-image--with
+    (cl-letf (((symbol-function 'zettel-workspace--input-open-feed-image) #'ignore))
+      (zettel-workspace--image-open zettel-workspace-test-image--png "ws-one"))
+    (should (null zettel-workspace-test-image--calls))))
 
-(ert-deftest agent-repl-image-open-refuses-a-missing-file ()
-  "A file that is gone is refused, recorded below error, and the daemon is not asked."
-  (agent-repl-test-image--with
-    (setq agent-repl-test-image--gone '("/tmp/a.png"))
+(ert-deftest zettel-workspace-image-open-refuses-a-missing-file ()
+  "A file that is gone is refused, recorded below error, and the daemon is not
+asked."
+  (zettel-workspace-test-image--with
+    (setq zettel-workspace-test-image--gone '("/tmp/a.png"))
     (let (sent)
-      (cl-letf (((symbol-function 'agent-repl--input-open-feed-image)
+      (cl-letf (((symbol-function 'zettel-workspace--input-open-feed-image)
                  (lambda (&rest args) (setq sent args))))
-        (should-error (agent-repl--image-open agent-repl-test-image--png "ws-one") :type 'user-error))
-      (should (equal (list sent agent-repl-test-image--errors) '(nil nil))))))
+        (should-error (zettel-workspace--image-open zettel-workspace-test-image--png "ws-one") :type 'user-error))
+      (should (equal (list sent zettel-workspace-test-image--errors) '(nil nil))))))
 
-(ert-deftest agent-repl-image-click-opens-the-clicked-image ()
+(ert-deftest zettel-workspace-image-click-opens-the-clicked-image ()
   "A click on the image opens that image, path and MIME type."
-  (agent-repl-test-image--with
+  (zettel-workspace-test-image--with
     (let ((opened nil)
           (window-buffer (current-buffer)))
-      (agent-repl-input-attach-image "/tmp/a.png" "image/png")
+      (zettel-workspace-input-attach-image "/tmp/a.png" "image/png")
       (cl-letf (((symbol-function 'posn-window) (lambda (_) 'window))
                 ((symbol-function 'window-buffer) (lambda (_) window-buffer))
                 ((symbol-function 'posn-point) (lambda (_) 1))
-                ((symbol-function 'agent-repl--image-open)
+                ((symbol-function 'zettel-workspace--image-open)
                  (lambda (image _ws) (setq opened image))))
-        (agent-repl-input-open-image-at-mouse '(mouse-1 (window 1))))
-      (should (equal opened agent-repl-test-image--png)))))
+        (zettel-workspace-input-open-image-at-mouse '(mouse-1 (window 1))))
+      (should (equal opened zettel-workspace-test-image--png)))))
 
 ;;;; ---- Pasting ----
 
-(ert-deftest agent-repl-image-yank-pastes-the-clipboard-image-at-point ()
+(ert-deftest zettel-workspace-image-yank-pastes-the-clipboard-image-at-point ()
   "`yank' with an image on the clipboard puts the image where point is."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'image/png "PNG")
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'image/png "PNG")
     (insert "see ")
-    (agent-repl-input-yank)
-    (should (equal (agent-repl-test-image--images)
-                   (list (list :path (agent-repl-test-image--kept
-                                      (agent-repl-test-image--kept-name "PNG" "png"))
+    (zettel-workspace-input-yank)
+    (should (equal (zettel-workspace-test-image--images)
+                   (list (list :path (zettel-workspace-test-image--kept
+                                      (zettel-workspace-test-image--kept-name "PNG" "png"))
                                :media-type "image/png"))))
-    (should (equal (get-text-property 5 agent-repl--input-image-marker-property)
-                   (car (agent-repl-test-image--images))))))
+    (should (equal (get-text-property 5 zettel-workspace--input-image-marker-property)
+                   (car (zettel-workspace-test-image--images))))))
 
-(ert-deftest agent-repl-image-yank-with-text-on-the-clipboard-yanks ()
+(ert-deftest zettel-workspace-image-yank-with-text-on-the-clipboard-yanks ()
   "`yank' with text on the clipboard is the ordinary yank."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'STRING "words")
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'STRING "words")
     (let ((yanked nil))
       (cl-letf (((symbol-function 'yank) (lambda (&optional _) (interactive) (setq yanked t))))
-        (agent-repl-input-yank))
+        (zettel-workspace-input-yank))
       (should yanked)
-      (should (null (agent-repl-test-image--images))))))
+      (should (null (zettel-workspace-test-image--images))))))
 
-(ert-deftest agent-repl-image-yank-with-a-prefix-yanks-an-older-kill ()
+(ert-deftest zettel-workspace-image-yank-with-a-prefix-yanks-an-older-kill ()
   "A prefix argument asks for an older kill, so the clipboard image is not pasted."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'image/png "PNG")
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'image/png "PNG")
     (let ((yanked nil)
           (current-prefix-arg 2))
       (cl-letf (((symbol-function 'yank) (lambda (&optional _) (interactive) (setq yanked t))))
-        (agent-repl-input-yank))
+        (zettel-workspace-input-yank))
       (should yanked)
-      (should (null (agent-repl-test-image--images))))))
+      (should (null (zettel-workspace-test-image--images))))))
 
-(ert-deftest agent-repl-image-evil-paste-after-goes-after-the-cursor ()
+(ert-deftest zettel-workspace-image-evil-paste-after-goes-after-the-cursor ()
   "Evil's `p' puts the image after the character under the cursor."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'image/png "PNG")
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'image/png "PNG")
     (insert "ab")
     (goto-char 1)
     (let ((evil-this-register nil))
-      (agent-repl-input-evil-paste-after))
-    (should (get-text-property 2 agent-repl--input-image-marker-property))))
+      (zettel-workspace-input-evil-paste-after))
+    (should (get-text-property 2 zettel-workspace--input-image-marker-property))))
 
-(ert-deftest agent-repl-image-evil-paste-before-goes-at-the-cursor ()
+(ert-deftest zettel-workspace-image-evil-paste-before-goes-at-the-cursor ()
   "Evil's `P' puts the image before the character under the cursor."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'image/png "PNG")
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'image/png "PNG")
     (insert "ab")
     (goto-char 1)
     (let ((evil-this-register nil))
-      (agent-repl-input-evil-paste-before))
-    (should (get-text-property 1 agent-repl--input-image-marker-property))))
+      (zettel-workspace-input-evil-paste-before))
+    (should (get-text-property 1 zettel-workspace--input-image-marker-property))))
 
-(ert-deftest agent-repl-image-evil-paste-from-a-named-register-pastes-the-register ()
+(ert-deftest zettel-workspace-image-evil-paste-from-a-named-register-pastes-the-register ()
   "A named register holds what the user put in it, so evil pastes it."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'image/png "PNG")
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'image/png "PNG")
     (let ((evil-this-register ?a)
           (pasted nil))
       (cl-letf (((symbol-function 'evil-paste-after)
                  (lambda (&rest _) (interactive) (setq pasted t))))
-        (agent-repl-input-evil-paste-after))
+        (zettel-workspace-input-evil-paste-after))
       (should pasted)
-      (should (null (agent-repl-test-image--images))))))
+      (should (null (zettel-workspace-test-image--images))))))
 
-(ert-deftest agent-repl-image-attach-command-takes-the-image-beside-text ()
+(ert-deftest zettel-workspace-image-attach-command-takes-the-image-beside-text ()
   "`C-c C-i' attaches the image even when text rides beside it."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'STRING "icon.png" 'image/png "PNG")
-    (agent-repl-attach-clipboard-image)
-    (should (equal (length (agent-repl-test-image--images)) 1))))
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'STRING "icon.png" 'image/png "PNG")
+    (zettel-workspace-attach-clipboard-image)
+    (should (equal (length (zettel-workspace-test-image--images)) 1))))
 
-(ert-deftest agent-repl-image-attach-command-refuses-a-clipboard-with-no-image ()
+(ert-deftest zettel-workspace-image-attach-command-refuses-a-clipboard-with-no-image ()
   "`C-c C-i' with no image on the clipboard is refused, and nothing is attached."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'STRING "words")
-    (should-error (agent-repl-attach-clipboard-image) :type 'user-error)
-    (should (null (agent-repl-test-image--images)))))
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'STRING "words")
+    (should-error (zettel-workspace-attach-clipboard-image) :type 'user-error)
+    (should (null (zettel-workspace-test-image--images)))))
 
 ;;;; ---- The shared paste decisions ----
 
-(ert-deftest agent-repl-image-ensure-dir-creates-the-directory ()
+(ert-deftest zettel-workspace-image-ensure-dir-creates-the-directory ()
   "The directory is made, parents included, and answered."
-  (agent-repl-test-image--with
-    (let ((dir (expand-file-name "a/b/" agent-repl-test-image--dir)))
-      (should (equal (agent-repl--image-ensure-dir "ws-one" dir) dir))
+  (zettel-workspace-test-image--with
+    (let ((dir (expand-file-name "a/b/" zettel-workspace-test-image--dir)))
+      (should (equal (zettel-workspace--image-ensure-dir "ws-one" dir) dir))
       (should (file-directory-p dir)))))
 
-(ert-deftest agent-repl-image-capture-into-keeps-the-image-where-dir-fn-says ()
+(ert-deftest zettel-workspace-image-capture-into-keeps-the-image-where-dir-fn-says ()
   "The image is kept in the directory DIR-FN answers, under its digest."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'image/png "PNG")
-    (let ((dir (file-name-as-directory (expand-file-name "elsewhere" agent-repl-test-image--dir))))
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'image/png "PNG")
+    (let ((dir (file-name-as-directory (expand-file-name "elsewhere" zettel-workspace-test-image--dir))))
       (make-directory dir)
-      (should (equal (agent-repl--image-capture-into
-                      "scope" (lambda () dir) (assq 'image/png agent-repl--image-clipboard-types))
-                     (cons (expand-file-name (agent-repl-test-image--kept-name "PNG" "png") dir)
+      (should (equal (zettel-workspace--image-capture-into
+                      "scope" (lambda () dir) (assq 'image/png zettel-workspace--image-clipboard-types))
+                     (cons (expand-file-name (zettel-workspace-test-image--kept-name "PNG" "png") dir)
                            "image/png"))))))
 
-(ert-deftest agent-repl-image-capture-into-refuses-no-bytes-without-making-a-directory ()
+(ert-deftest zettel-workspace-image-capture-into-refuses-no-bytes-without-making-a-directory ()
   "A clipboard with no bytes is refused at error, and DIR-FN is never called."
-  (agent-repl-test-image--with
+  (zettel-workspace-test-image--with
     (let ((asked nil))
-      (should-error (agent-repl--image-capture-into
-                     "scope" (lambda () (setq asked t)) (assq 'image/png agent-repl--image-clipboard-types))
+      (should-error (zettel-workspace--image-capture-into
+                     "scope" (lambda () (setq asked t)) (assq 'image/png zettel-workspace--image-clipboard-types))
                     :type 'user-error)
       (should-not asked)
-      (should (equal agent-repl-test-image--errors
+      (should (equal zettel-workspace-test-image--errors
                      '("clipboard-image: clipboard answered no image bytes target=image/png"))))))
 
-(ert-deftest agent-repl-image-yank-runs-attach-on-an-image-only-clipboard ()
+(ert-deftest zettel-workspace-image-yank-runs-attach-on-an-image-only-clipboard ()
   "The shared yank hands the clipboard's image entry to ATTACH."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'image/png "PNG")
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'image/png "PNG")
     (let ((attached nil))
-      (agent-repl--image-yank "scope" (lambda (entry) (setq attached entry)))
+      (zettel-workspace--image-yank "scope" (lambda (entry) (setq attached entry)))
       (should (equal (car attached) 'image/png)))))
 
-(ert-deftest agent-repl-image-yank-yanks-text-without-attaching ()
+(ert-deftest zettel-workspace-image-yank-yanks-text-without-attaching ()
   "With text on the clipboard the shared yank yanks, and ATTACH is not run."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'STRING "words")
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'STRING "words")
     (let ((attached nil) (yanked nil))
       (cl-letf (((symbol-function 'yank) (lambda (&optional _) (interactive) (setq yanked t))))
-        (agent-repl--image-yank "scope" (lambda (entry) (setq attached entry))))
+        (zettel-workspace--image-yank "scope" (lambda (entry) (setq attached entry))))
       (should yanked)
       (should-not attached))))
 
-(ert-deftest agent-repl-image-attach-forced-runs-attach-beside-text ()
+(ert-deftest zettel-workspace-image-attach-forced-runs-attach-beside-text ()
   "The forced attach takes the image even with text beside it."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'STRING "icon.png" 'image/png "PNG")
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'STRING "icon.png" 'image/png "PNG")
     (let ((attached nil))
-      (agent-repl--image-attach-forced "scope" (lambda (entry) (setq attached entry)))
+      (zettel-workspace--image-attach-forced "scope" (lambda (entry) (setq attached entry)))
       (should (equal (car attached) 'image/png)))))
 
-(ert-deftest agent-repl-image-attach-forced-refuses-no-image ()
+(ert-deftest zettel-workspace-image-attach-forced-refuses-no-image ()
   "The forced attach with no image is refused, and ATTACH is not run."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'STRING "words")
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'STRING "words")
     (let ((attached nil))
-      (should-error (agent-repl--image-attach-forced "scope" (lambda (entry) (setq attached entry)))
+      (should-error (zettel-workspace--image-attach-forced "scope" (lambda (entry) (setq attached entry)))
                     :type 'user-error)
       (should-not attached))))
 
-(ert-deftest agent-repl-image-evil-paste-runs-attach-after-the-cursor ()
+(ert-deftest zettel-workspace-image-evil-paste-runs-attach-after-the-cursor ()
   "The shared evil paste steps past the cursor's character, then runs ATTACH."
-  (agent-repl-test-image--with
-    (agent-repl-test-image--clip 'image/png "PNG")
+  (zettel-workspace-test-image--with
+    (zettel-workspace-test-image--clip 'image/png "PNG")
     (insert "ab")
     (goto-char 1)
     (let ((evil-this-register nil) (at nil))
-      (agent-repl--image-evil-paste #'ignore t "scope" (lambda (_entry) (setq at (point))))
+      (zettel-workspace--image-evil-paste #'ignore t "scope" (lambda (_entry) (setq at (point))))
       (should (equal at 2)))))
 
-(ert-deftest agent-repl-image-composer-paste-commands-share-the-decisions ()
-  "Every composer paste command runs its shared decision with the composer's ATTACH."
-  (agent-repl-test-image--with
+(ert-deftest zettel-workspace-image-composer-paste-commands-share-the-decisions ()
+  "Every composer paste command runs its shared decision with the composer's
+ATTACH."
+  (zettel-workspace-test-image--with
     (let ((calls nil))
-      (cl-letf (((symbol-function 'agent-repl--image-composer-attach) (lambda () 'composer))
-                ((symbol-function 'agent-repl--image-yank)
+      (cl-letf (((symbol-function 'zettel-workspace--image-composer-attach) (lambda () 'composer))
+                ((symbol-function 'zettel-workspace--image-yank)
                  (lambda (scope attach) (push (list 'yank scope attach) calls)))
-                ((symbol-function 'agent-repl--image-attach-forced)
+                ((symbol-function 'zettel-workspace--image-attach-forced)
                  (lambda (scope attach) (push (list 'forced scope attach) calls)))
-                ((symbol-function 'agent-repl--image-evil-paste)
+                ((symbol-function 'zettel-workspace--image-evil-paste)
                  (lambda (command after scope attach) (push (list command after scope attach) calls))))
-        (agent-repl-input-yank)
-        (agent-repl-attach-clipboard-image)
-        (agent-repl-input-evil-paste-after)
-        (agent-repl-input-evil-paste-before))
+        (zettel-workspace-input-yank)
+        (zettel-workspace-attach-clipboard-image)
+        (zettel-workspace-input-evil-paste-after)
+        (zettel-workspace-input-evil-paste-before))
       (should (equal (nreverse calls)
                      '((yank "ws-one" composer)
                        (forced "ws-one" composer)
                        (evil-paste-after t "ws-one" composer)
                        (evil-paste-before nil "ws-one" composer)))))))
 
-(ert-deftest agent-repl-image-paste-commands-are-remapped-in-the-composer ()
+(ert-deftest zettel-workspace-image-paste-commands-are-remapped-in-the-composer ()
   "Every paste command the composer has runs the image-aware paste."
-  (should (equal (list (lookup-key agent-repl-input-mode-map [remap yank])
-                       (lookup-key agent-repl-input-mode-map [remap clipboard-yank])
-                       (lookup-key agent-repl-input-mode-map [remap evil-paste-after])
-                       (lookup-key agent-repl-input-mode-map [remap evil-paste-before]))
-                 '(agent-repl-input-yank
-                   agent-repl-input-yank
-                   agent-repl-input-evil-paste-after
-                   agent-repl-input-evil-paste-before))))
+  (should (equal (list (lookup-key zettel-workspace-input-mode-map [remap yank])
+                       (lookup-key zettel-workspace-input-mode-map [remap clipboard-yank])
+                       (lookup-key zettel-workspace-input-mode-map [remap evil-paste-after])
+                       (lookup-key zettel-workspace-input-mode-map [remap evil-paste-before]))
+                 '(zettel-workspace-input-yank
+                   zettel-workspace-input-yank
+                   zettel-workspace-input-evil-paste-after
+                   zettel-workspace-input-evil-paste-before))))
 
-(ert-deftest agent-repl-image-boundaries-are-registered ()
+(ert-deftest zettel-workspace-image-boundaries-are-registered ()
   "Both external boundaries are registered, so the harness guards them."
-  (should (memq 'agent-repl--image-call-process agent-repl--external-boundary-functions))
-  (should (memq 'agent-repl--image-clipboard-selection agent-repl--external-boundary-functions)))
+  (should (memq 'zettel-workspace--image-call-process zettel-workspace--external-boundary-functions))
+  (should (memq 'zettel-workspace--image-clipboard-selection zettel-workspace--external-boundary-functions)))
 
 (provide 'test-clipboard-image)
 
@@ -647,94 +651,97 @@ TARGETS is derived from the types, as a vector, the way Emacs answers it."
 
 ;;;; ---- Pasting into a creation prompt ----
 
-(defmacro agent-repl-test-image--with-prompt (&rest body)
+(defmacro zettel-workspace-test-image--with-prompt (&rest body)
   "Run BODY in a stand-in creation-prompt minibuffer, state dir under the test's."
   (declare (indent 0))
-  `(agent-repl-test-image--with
-     (cl-letf (((symbol-function 'agent-repl--global-state-file)
-                (lambda (relative) (expand-file-name relative agent-repl-test-image--dir))))
+  `(zettel-workspace-test-image--with
+     (cl-letf (((symbol-function 'zettel-workspace--global-state-file)
+                (lambda (relative) (expand-file-name relative zettel-workspace-test-image--dir))))
        (with-temp-buffer ,@body))))
 
-(defun agent-repl-test-image--prompt-kept (data extension)
+(defun zettel-workspace-test-image--prompt-kept (data extension)
   "Return where a creation prompt keeps image DATA with EXTENSION."
-  (expand-file-name (concat "prompt-images/" (agent-repl-test-image--kept-name data extension))
-                    agent-repl-test-image--dir))
+  (expand-file-name (concat "prompt-images/" (zettel-workspace-test-image--kept-name data extension))
+                    zettel-workspace-test-image--dir))
 
-(ert-deftest agent-repl-image-prompt-marker-is-the-composer-marker-drawn-as-text ()
+(ert-deftest zettel-workspace-image-prompt-marker-is-the-composer-marker-drawn-as-text ()
   "The prompt marker carries the image record and is drawn as `[pasted image]'."
-  (let ((marker (agent-repl--image-prompt-marker "/a.png" "image/png")))
-    (should (equal (get-text-property 0 agent-repl--input-image-marker-property marker)
+  (let ((marker (zettel-workspace--image-prompt-marker "/a.png" "image/png")))
+    (should (equal (get-text-property 0 zettel-workspace--input-image-marker-property marker)
                    '(:path "/a.png" :media-type "image/png")))
     (should (equal (get-text-property 0 'display marker) "[pasted image]"))
-    (should (equal (substring-no-properties marker) agent-repl--image-marker-text))))
+    (should (equal (substring-no-properties marker) zettel-workspace--image-marker-text))))
 
-(ert-deftest agent-repl-image-prompt-text-reads-back-as-its-parts ()
+(ert-deftest zettel-workspace-image-prompt-text-reads-back-as-its-parts ()
   "Prompt text built from parts reads back as those parts."
   (let ((parts '("look " (:path "/a.png" :media-type "image/png") " and")))
-    (should (equal (agent-repl--input-string-parts (agent-repl--image-prompt-text parts)) parts))))
+    (should (equal (zettel-workspace--input-string-parts (zettel-workspace--image-prompt-text parts)) parts))))
 
-(ert-deftest agent-repl-image-prompt-yank-pastes-the-image-as-a-marker ()
-  "`yank' in a creation prompt inserts the image\\='s marker, kept in the prompt directory."
-  (agent-repl-test-image--with-prompt
-    (agent-repl-test-image--clip 'image/png "PNG")
+(ert-deftest zettel-workspace-image-prompt-yank-pastes-the-image-as-a-marker ()
+  "`yank' in a creation prompt inserts the image\\='s marker, kept in the prompt
+directory."
+  (zettel-workspace-test-image--with-prompt
+    (zettel-workspace-test-image--clip 'image/png "PNG")
     (insert "see ")
-    (agent-repl-prompt-yank)
-    (should (equal (agent-repl--input-string-parts (buffer-string))
-                   (list "see " (list :path (agent-repl-test-image--prompt-kept "PNG" "png")
+    (zettel-workspace-prompt-yank)
+    (should (equal (zettel-workspace--input-string-parts (buffer-string))
+                   (list "see " (list :path (zettel-workspace-test-image--prompt-kept "PNG" "png")
                                       :media-type "image/png"))))
     (should (equal (get-text-property 5 'display) "[pasted image]"))
-    (should (file-exists-p (agent-repl-test-image--prompt-kept "PNG" "png")))))
+    (should (file-exists-p (zettel-workspace-test-image--prompt-kept "PNG" "png")))))
 
-(ert-deftest agent-repl-image-prompt-yank-with-text-yanks ()
+(ert-deftest zettel-workspace-image-prompt-yank-with-text-yanks ()
   "`yank' in a creation prompt with text on the clipboard is the ordinary yank."
-  (agent-repl-test-image--with-prompt
-    (agent-repl-test-image--clip 'STRING "words")
+  (zettel-workspace-test-image--with-prompt
+    (zettel-workspace-test-image--clip 'STRING "words")
     (let ((yanked nil))
       (cl-letf (((symbol-function 'yank) (lambda (&optional _) (interactive) (setq yanked t))))
-        (agent-repl-prompt-yank))
+        (zettel-workspace-prompt-yank))
       (should yanked)
       (should (equal (buffer-string) "")))))
 
-(ert-deftest agent-repl-image-prompt-paste-with-no-bytes-is-refused-and-logged ()
-  "A clipboard naming an image but answering no bytes is refused, recorded at error."
-  (agent-repl-test-image--with-prompt
-    (setq agent-repl-test-image--clipboard '((TARGETS . [TARGETS image/png])))
-    (should-error (agent-repl-prompt-yank) :type 'user-error)
+(ert-deftest zettel-workspace-image-prompt-paste-with-no-bytes-is-refused-and-logged ()
+  "A clipboard naming an image but answering no bytes is refused, recorded at
+error."
+  (zettel-workspace-test-image--with-prompt
+    (setq zettel-workspace-test-image--clipboard '((TARGETS . [TARGETS image/png])))
+    (should-error (zettel-workspace-prompt-yank) :type 'user-error)
     (should (equal (buffer-string) ""))
-    (should (equal agent-repl-test-image--errors
+    (should (equal zettel-workspace-test-image--errors
                    '("clipboard-image: clipboard answered no image bytes target=image/png")))))
 
-(ert-deftest agent-repl-image-prompt-paste-commands-share-the-decisions ()
-  "Every creation-prompt paste command runs its shared decision with the prompt\\='s ATTACH."
+(ert-deftest zettel-workspace-image-prompt-paste-commands-share-the-decisions ()
+  "Every creation-prompt paste command runs its shared decision with the prompt\\='s
+ATTACH."
   (let ((calls nil)
-        (scope agent-repl--image-prompt-log-scope)
-        (attach #'agent-repl--image-prompt-attach))
-    (cl-letf (((symbol-function 'agent-repl--image-yank)
+        (scope zettel-workspace--image-prompt-log-scope)
+        (attach #'zettel-workspace--image-prompt-attach))
+    (cl-letf (((symbol-function 'zettel-workspace--image-yank)
                (lambda (scope attach) (push (list 'yank scope attach) calls)))
-              ((symbol-function 'agent-repl--image-attach-forced)
+              ((symbol-function 'zettel-workspace--image-attach-forced)
                (lambda (scope attach) (push (list 'forced scope attach) calls)))
-              ((symbol-function 'agent-repl--image-evil-paste)
+              ((symbol-function 'zettel-workspace--image-evil-paste)
                (lambda (command after scope attach) (push (list command after scope attach) calls))))
       (with-temp-buffer
-        (agent-repl-prompt-yank)
-        (agent-repl-prompt-attach-clipboard-image)
-        (agent-repl-prompt-evil-paste-after)
-        (agent-repl-prompt-evil-paste-before)))
+        (zettel-workspace-prompt-yank)
+        (zettel-workspace-prompt-attach-clipboard-image)
+        (zettel-workspace-prompt-evil-paste-after)
+        (zettel-workspace-prompt-evil-paste-before)))
     (should (equal (nreverse calls)
                    (list (list 'yank scope attach)
                          (list 'forced scope attach)
                          (list #'evil-paste-after t scope attach)
                          (list #'evil-paste-before nil scope attach))))))
 
-(ert-deftest agent-repl-image-prompt-map-remaps-every-paste-command ()
+(ert-deftest zettel-workspace-image-prompt-map-remaps-every-paste-command ()
   "The creation prompt\\='s map remaps each paste command the composer\\='s does."
-  (should (equal (list (lookup-key agent-repl-image-prompt-map [remap yank])
-                       (lookup-key agent-repl-image-prompt-map [remap clipboard-yank])
-                       (lookup-key agent-repl-image-prompt-map [remap evil-paste-after])
-                       (lookup-key agent-repl-image-prompt-map [remap evil-paste-before])
-                       (lookup-key agent-repl-image-prompt-map (kbd "C-c C-i")))
-                 '(agent-repl-prompt-yank
-                   agent-repl-prompt-yank
-                   agent-repl-prompt-evil-paste-after
-                   agent-repl-prompt-evil-paste-before
-                   agent-repl-prompt-attach-clipboard-image))))
+  (should (equal (list (lookup-key zettel-workspace-image-prompt-map [remap yank])
+                       (lookup-key zettel-workspace-image-prompt-map [remap clipboard-yank])
+                       (lookup-key zettel-workspace-image-prompt-map [remap evil-paste-after])
+                       (lookup-key zettel-workspace-image-prompt-map [remap evil-paste-before])
+                       (lookup-key zettel-workspace-image-prompt-map (kbd "C-c C-i")))
+                 '(zettel-workspace-prompt-yank
+                   zettel-workspace-prompt-yank
+                   zettel-workspace-prompt-evil-paste-after
+                   zettel-workspace-prompt-evil-paste-before
+                   zettel-workspace-prompt-attach-clipboard-image))))

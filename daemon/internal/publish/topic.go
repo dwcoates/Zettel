@@ -9,12 +9,12 @@
 package publish
 
 import (
-	"agent-repld/internal/changesignal"
-	"agent-repld/internal/inflight"
 	"context"
 	"fmt"
 	"reflect"
 	"sync"
+	"zettel/daemon/internal/changesignal"
+	"zettel/daemon/internal/inflight"
 
 	"google.golang.org/protobuf/proto"
 )

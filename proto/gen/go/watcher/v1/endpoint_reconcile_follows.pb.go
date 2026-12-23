@@ -212,7 +212,7 @@ const file_watcher_v1_endpoint_reconcile_follows_proto_rawDesc = "" +
 	"\x06result\"E\n" +
 	"\x17ReconcileFollowsSuccess\x12\x14\n" +
 	"\x05taken\x18\x01 \x01(\rR\x05taken\x12\x14\n" +
-	"\x05ended\x18\x02 \x01(\rR\x05endedB&Z$agentrepl/proto/watcher/v1;watcherv1b\x06proto3"
+	"\x05ended\x18\x02 \x01(\rR\x05endedB#Z!zettel/proto/watcher/v1;watcherv1b\x06proto3"
 
 var (
 	file_watcher_v1_endpoint_reconcile_follows_proto_rawDescOnce sync.Once

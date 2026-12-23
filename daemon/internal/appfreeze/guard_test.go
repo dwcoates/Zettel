@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/recordlock"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/recordlock"
 )
 
 func TestRunGuard(t *testing.T) {

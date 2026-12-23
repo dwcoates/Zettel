@@ -18,7 +18,7 @@ import (
 	"errors"
 	"strings"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // The reply preamble around the quoted text. Kept verbatim: the exact wording
@@ -40,7 +40,7 @@ const (
 	// HeadingQuestionCard names any other card of the feed the person asks a
 	// question about, quoted as the row the feed drew it from; the card's
 	// kind follows it in backticks.
-	HeadingQuestionCard = "⟢ A question about a card agent-repl drew in this conversation's feed, quoted as the JSON it was drawn from"
+	HeadingQuestionCard = "⟢ A question about a card Zettel drew in this conversation's feed, quoted as the JSON it was drawn from"
 	// LabelResponse is how a prompt bubble NAMES a quoted response of the
 	// agent's (owner request, 2026-10-20): shorter than HeadingResponse, which
 	// stays what the agent is told, so the bubble's label can change without

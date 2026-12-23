@@ -40,7 +40,7 @@ The packages, and who owns each:
   package precisely so a daemon import cannot get it for free, and
   `check-conversation-isolation.sh` refuses that import at codegen time.
 - **`shim.v1`** — the daemon↔shim service, and only that boundary.
-- **`agentrepl.v1`** — the daemon's client-facing service: the verbs a client
+- **`zettel.v1`** — the daemon's client-facing service: the verbs a client
   calls and the streams it watches.
 - **`frontend.v1`** — the daemon's RESOLVED views, the ones a client draws.
 
@@ -70,7 +70,7 @@ the vendor never saw, drawn beside the feed and never in it. So:
   no vendor fact for "a prompt the user typed that we have not sent yet"; it is
   an artifact of the DAEMON's decision to hold it back. It is never written to
   the store, so it has no `store.v1` envelope either.
-- **The tray's actions** are `agentrepl.v1` requests (`UpdateHeldPrompt`,
+- **The tray's actions** are `zettel.v1` requests (`UpdateHeldPrompt`,
   `EditHeldPrompt`, `FoldHeldPrompt`). None of them crosses to the store. They are the user's
   INTENT; the MECHANISM is an `Interrupt` followed by a `SubmitPrompt`, and
   that mechanism is what actually crosses the shim boundary. Giving the store
@@ -92,7 +92,7 @@ material.
 
 Dependencies: the protos under `proto/src/` — `store/v1` and
 `conversation/v1` for everything at this level — with the generated Go in
-`proto/gen/go/` (module `agentrepl/proto`; the Connect handlers and clients
+`proto/gen/go/` (module `zettel/proto`; the Connect handlers and clients
 live in `proto/gen/go/store/v1/storev1connect`).
 
 ## Performance lessons (living document)
@@ -101,7 +101,7 @@ THIS SECTION IS A LIVING DOCUMENT. Whenever an important performance lesson
 about the agent shim family is found -- at runtime or in its tests -- add or update an entry
 here: what was slow or heavy, the evidence with numbers and the date, the fix
 and its commit (or the open item). Test-performance lessons also go into the
-`/agent-repl-tests` skill; runtime profiling and the perf-sensitive list live in
-`/agent-repl-profile`.
+`/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
+`/zettel-profile`.
 
 - See the per-component sections (shim, sidecar, store, lock, logging). A test that boots a real component must isolate every directory it reports into (run dir, lock dir); one that does not overwrites the live component's state (496a17d14).

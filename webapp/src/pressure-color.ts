@@ -20,7 +20,7 @@ import { MalformedView } from "./rpc/malformed.js";
  * assumes, yellow starts at 300k, orange at 500k and red at 1M.
  *
  * EMACS COLORS THE ROLLBACK PICKER BY THE SAME RULE: its twin is
- * `agent-repl--input-pressure-percent-stops` (lisp/input.el), and the two
+ * `zettel-workspace--input-pressure-percent-stops` (lisp/input.el), and the two
  * tables change together.
  */
 const PRESSURE_PERCENT_STOPS: readonly PercentStop[] = [

@@ -18,7 +18,7 @@ import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import {
   SelectFeedRowRequestSchema,
   SelectFeedRowResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_select_feed_row_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_select_feed_row_pb";
 import { createLogger } from "../log.js";
 import type { AppContext } from "../rpc/context.js";
 import { controlCall } from "../rpc/control-call.js";

@@ -1,6 +1,6 @@
 package convert
 
-// toolnames_test.go — the tool vocabulary: agent-repl's own tools classify to
+// toolnames_test.go — the tool vocabulary: Zettel's own tools classify to
 // their own kinds, and their names agree with the cross-language vocabulary.
 
 import (
@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// agentReplToolsVocab is proto/vocab/agent-repl-tools.json's shape.
-type agentReplToolsVocab struct {
+// zettelToolsVocab is proto/vocab/zettel-tools.json's shape.
+type zettelToolsVocab struct {
 	Server string `json:"server"`
 	Tools  []struct {
 		Tool      string `json:"tool"`
@@ -18,22 +18,22 @@ type agentReplToolsVocab struct {
 	} `json:"tools"`
 }
 
-func readAgentReplToolsVocab(t *testing.T) agentReplToolsVocab {
+func readZettelToolsVocab(t *testing.T) zettelToolsVocab {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../../proto/vocab/agent-repl-tools.json")
+	raw, err := os.ReadFile("../../../../../proto/vocab/zettel-tools.json")
 	if err != nil {
-		t.Fatalf("read the agent-repl tools vocabulary: %v", err)
+		t.Fatalf("read the Zettel tools vocabulary: %v", err)
 	}
-	var vocab agentReplToolsVocab
+	var vocab zettelToolsVocab
 	if err := json.Unmarshal(raw, &vocab); err != nil {
-		t.Fatalf("decode the agent-repl tools vocabulary: %v", err)
+		t.Fatalf("decode the Zettel tools vocabulary: %v", err)
 	}
 	return vocab
 }
 
-func TestAgentReplToolNamesMatchTheVocabulary(t *testing.T) {
+func TestZettelToolNamesMatchTheVocabulary(t *testing.T) {
 	// Arrange.
-	vocab := readAgentReplToolsVocab(t)
+	vocab := readZettelToolsVocab(t)
 	want := map[string]bool{}
 	for _, tool := range vocab.Tools {
 		want[tool.Qualified] = true
@@ -41,13 +41,13 @@ func TestAgentReplToolNamesMatchTheVocabulary(t *testing.T) {
 
 	// Act.
 	got := map[string]bool{}
-	for name := range agentReplTools {
+	for name := range zettelTools {
 		got[name] = true
 	}
 
 	// Assert.
 	if len(got) != len(want) {
-		t.Fatalf("agent-repl tools = %v, want exactly the vocabulary's %v", got, want)
+		t.Fatalf("Zettel tools = %v, want exactly the vocabulary's %v", got, want)
 	}
 	for name := range want {
 		if !got[name] {
@@ -56,7 +56,7 @@ func TestAgentReplToolNamesMatchTheVocabulary(t *testing.T) {
 	}
 }
 
-func TestClassifyToolReadsAgentReplsOwnBoardTool(t *testing.T) {
+func TestClassifyToolReadsZettelsOwnBoardTool(t *testing.T) {
 	// Arrange, Act.
 	kind, known := classifyTool(showChessBoardToolName)
 
@@ -68,10 +68,10 @@ func TestClassifyToolReadsAgentReplsOwnBoardTool(t *testing.T) {
 
 func TestClassifyToolLeavesAnotherMcpToolUnknown(t *testing.T) {
 	// Arrange, Act.
-	_, known := classifyTool("mcp__agent-repl__unknown_tool")
+	_, known := classifyTool("mcp__zettel__unknown_tool")
 
 	// Assert.
 	if known {
-		t.Fatal("an agent-repl server tool with no conversion must stay unknown, for the MCP card")
+		t.Fatal("a Zettel server tool with no conversion must stay unknown, for the MCP card")
 	}
 }

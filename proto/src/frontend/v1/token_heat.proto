@@ -7,7 +7,7 @@ syntax = "proto3";
 
 package frontend.v1;
 
-option go_package = "agentrepl/proto/frontend/v1;frontendv1";
+option go_package = "zettel/proto/frontend/v1;frontendv1";
 
 // A token figure's color, as a position on ONE continuous gradient running
 // green → yellow → orange → red. The DAEMON owns the thresholds: it maps the

@@ -3,7 +3,7 @@ package reuse
 import (
 	"time"
 
-	"agentrepl/testrun/internal/command"
+	"zettel/testrun/internal/command"
 )
 
 // THE BOUNDS OF REUSE PLANNING'S HELPER COMMANDS. Each is two to three times

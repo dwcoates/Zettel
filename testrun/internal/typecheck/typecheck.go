@@ -31,7 +31,7 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"agentrepl/testrun/internal/atomicfile"
+	"zettel/testrun/internal/atomicfile"
 )
 
 // CacheDir is where a package's incremental typecheck keeps its state, under
@@ -44,7 +44,7 @@ const CacheDir = ".typecheck-cache"
 const BuildInfoFile = "tsbuildinfo"
 
 // SeedsEnv overrides DefaultSeedDir, for tests.
-const SeedsEnv = "AGENT_REPL_TYPECHECK_SEEDS"
+const SeedsEnv = "ZETTEL_TYPECHECK_SEEDS"
 
 // BuildInfoPath is package pkgDir's own incremental state.
 func BuildInfoPath(pkgDir string) string {
@@ -60,7 +60,7 @@ func DefaultSeedDir() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("typecheck: resolve the home directory: %w", err)
 	}
-	return filepath.Join(home, ".cache", "agent-repl", "typecheck"), nil
+	return filepath.Join(home, ".cache", "zettel", "typecheck"), nil
 }
 
 var seedName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)

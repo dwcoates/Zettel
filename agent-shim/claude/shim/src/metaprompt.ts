@@ -1,7 +1,7 @@
 /**
  * The metaprompt, as the session's SYSTEM PROMPT.
  *
- * `metaprompt.md` holds the guidelines every agent-repl session must answer
+ * `metaprompt.md` holds the guidelines every Zettel session must answer
  * under. It used to reach the agent as a read-DIRECTIVE — a sentence in the
  * user turn telling the agent to go read the file — fired periodically by
  * Emacs and re-fired by the daemon after a `/clear` or a resume. That shape
@@ -34,10 +34,10 @@ export const DOOM_CHECKOUT_REL_PATH = ".config/doom";
 /**
  * In-repo location of the metaprompt, relative to the doom checkout root.
  *
- * Mirrors the Emacs side (`agent-repl-metaprompt-file` in input.el), which
+ * Mirrors the Emacs side (`zettel-workspace-metaprompt-file` in input.el), which
  * resolves the same file inside the checkout Emacs itself was loaded from.
  */
-export const METAPROMPT_REL_PATH = "modules/app/agent-repl/metaprompt.md";
+export const METAPROMPT_REL_PATH = "modules/app/zettel/metaprompt.md";
 
 /**
  * In-repo location of each landing's section, relative to the doom checkout
@@ -47,8 +47,8 @@ export const METAPROMPT_REL_PATH = "modules/app/agent-repl/metaprompt.md";
  * the lead prescription (LEAD_PRESCRIPTION_REL_PATH).
  */
 export const LANDING_REL_PATHS: Readonly<Record<Exclude<WorkspaceLanding, "lead">, string>> = {
-  through_queue: "modules/app/agent-repl/metaprompt-merge-queue.md",
-  bypassing_queue: "modules/app/agent-repl/metaprompt-queue-bypass.md",
+  through_queue: "modules/app/zettel/metaprompt-merge-queue.md",
+  bypassing_queue: "modules/app/zettel/metaprompt-queue-bypass.md",
 };
 
 /**
@@ -57,7 +57,7 @@ export const LANDING_REL_PATHS: Readonly<Record<Exclude<WorkspaceLanding, "lead"
  * part every lead shares; each marker starts its kind's section, which runs to
  * the next marker or the end of the file.
  */
-export const LEAD_PRESCRIPTION_REL_PATH = "modules/app/agent-repl/metaprompt-lead.md";
+export const LEAD_PRESCRIPTION_REL_PATH = "modules/app/zettel/metaprompt-lead.md";
 
 /** A lead prescription's section marker line, naming the kind of space the section is for. */
 const LEAD_SECTION_MARKER = /^<!-- lead-section: (.*) -->$/;
@@ -194,8 +194,8 @@ interface SystemPromptOption {
  */
 export function workspaceSection(workspaceName: string): string {
   return (
-    `You are running in an agent-repl IDE workspace, and your workspace's name is \`${workspaceName}\`. ` +
-    "The user, other workspaces, and the agent API (`agent-repld workspace ...`) refer to this workspace by that name."
+    `You are running in a zettel IDE workspace, and your workspace's name is \`${workspaceName}\`. ` +
+    "The user, other workspaces, and the agent API (`zettel workspace ...`) refer to this workspace by that name."
   );
 }
 

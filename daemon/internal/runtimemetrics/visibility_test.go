@@ -3,8 +3,8 @@ package runtimemetrics
 import (
 	"testing"
 
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/wsm"
 )
 
 func TestVisibilityCountsAreServedByVisibilityAndReason(t *testing.T) {
@@ -25,11 +25,11 @@ func TestVisibilityCountsAreServedByVisibilityAndReason(t *testing.T) {
 
 	// Assert
 	mustContain(t, body,
-		`agentrepl_workspaces_visible{reason="selected",visibility="selected"} 1`,
-		`agentrepl_workspaces_visible{reason="uncovered",visibility="unselected_visible"} 42`,
-		`agentrepl_workspaces_visible{reason="covered_working",visibility="unselected_visible"} 3`,
-		`agentrepl_workspaces_visible{reason="covered",visibility="not_visible"} 1500`,
-		`agentrepl_workspaces_visible{reason="parent_of_visible",visibility="unselected_visible"} 0`,
+		`zettel_workspaces_visible{reason="selected",visibility="selected"} 1`,
+		`zettel_workspaces_visible{reason="uncovered",visibility="unselected_visible"} 42`,
+		`zettel_workspaces_visible{reason="covered_working",visibility="unselected_visible"} 3`,
+		`zettel_workspaces_visible{reason="covered",visibility="not_visible"} 1500`,
+		`zettel_workspaces_visible{reason="parent_of_visible",visibility="unselected_visible"} 0`,
 	)
 }
 
@@ -42,7 +42,7 @@ func TestEveryVisibilityReasonIsServedFromZero(t *testing.T) {
 
 	// Assert
 	for _, r := range wsm.VisibilityReasonsAll {
-		mustContain(t, body, `agentrepl_workspaces_visible{reason="`+r.String()+`",visibility="`+r.Visibility().String()+`"} 0`)
+		mustContain(t, body, `zettel_workspaces_visible{reason="`+r.String()+`",visibility="`+r.Visibility().String()+`"} 0`)
 	}
 }
 
@@ -58,8 +58,8 @@ func TestAVisibilityChangeIsCountedByFromToAndReason(t *testing.T) {
 
 	// Assert
 	mustContain(t, body,
-		`agentrepl_visibility_changes_total{from="not_visible",reason="covered_unviewed",to="unselected_visible"} 2`,
-		`agentrepl_visibility_changes_total{from="unselected_visible",reason="covered",to="not_visible"} 1`,
+		`zettel_visibility_changes_total{from="not_visible",reason="covered_unviewed",to="unselected_visible"} 2`,
+		`zettel_visibility_changes_total{from="unselected_visible",reason="covered",to="not_visible"} 1`,
 	)
 }
 
@@ -73,7 +73,7 @@ func TestAResultReadIsCountedByWhatReadIt(t *testing.T) {
 	body := scrape(t, s)
 
 	// Assert
-	mustContain(t, body, `agentrepl_workspace_results_read_total{by="interaction"} 2`)
+	mustContain(t, body, `zettel_workspace_results_read_total{by="interaction"} 2`)
 }
 
 func TestUndeclaredVisibilityLabelsPanic(t *testing.T) {

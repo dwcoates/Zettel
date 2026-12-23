@@ -5,17 +5,17 @@ package integration
 import (
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 
 	"connectrpc.com/connect"
 )
 
 // updateSidebarView sends one UpdateSidebarView and answers its response,
 // failing the test on a transport error.
-func updateSidebarView(t *testing.T, f *fixture, req *agentreplv1.UpdateSidebarViewRequest) *agentreplv1.UpdateSidebarViewResponse {
+func updateSidebarView(t *testing.T, f *fixture, req *zettelv1.UpdateSidebarViewRequest) *zettelv1.UpdateSidebarViewResponse {
 	t.Helper()
 	resp, err := f.d.Client().UpdateSidebarView(f.d.Ctx(), connect.NewRequest(req))
 	if err != nil {
@@ -24,16 +24,16 @@ func updateSidebarView(t *testing.T, f *fixture, req *agentreplv1.UpdateSidebarV
 	return resp.Msg
 }
 
-func foldSection(section *agentreplv1.SidebarViewFoldSection) *agentreplv1.UpdateSidebarViewRequest {
-	return &agentreplv1.UpdateSidebarViewRequest{
-		Change: &agentreplv1.UpdateSidebarViewRequest_FoldSection{FoldSection: section},
+func foldSection(section *zettelv1.SidebarViewFoldSection) *zettelv1.UpdateSidebarViewRequest {
+	return &zettelv1.UpdateSidebarViewRequest{
+		Change: &zettelv1.UpdateSidebarViewRequest_FoldSection{FoldSection: section},
 	}
 }
 
-func collapseMergedBand() *agentreplv1.UpdateSidebarViewRequest {
-	return foldSection(&agentreplv1.SidebarViewFoldSection{
-		Section: &agentreplv1.SidebarViewFoldSection_RecentlyMerged{RecentlyMerged: &agentreplv1.SidebarViewRecentlyMerged{}},
-		Fold:    &agentreplv1.SidebarViewFoldSection_Collapse{Collapse: &agentreplv1.SidebarViewCollapse{}},
+func collapseMergedBand() *zettelv1.UpdateSidebarViewRequest {
+	return foldSection(&zettelv1.SidebarViewFoldSection{
+		Section: &zettelv1.SidebarViewFoldSection_RecentlyMerged{RecentlyMerged: &zettelv1.SidebarViewRecentlyMerged{}},
+		Fold:    &zettelv1.SidebarViewFoldSection_Collapse{Collapse: &zettelv1.SidebarViewCollapse{}},
 	})
 }
 

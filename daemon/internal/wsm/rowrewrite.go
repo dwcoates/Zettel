@@ -5,15 +5,15 @@ import (
 	"database/sql"
 	"fmt"
 
-	"agentrepl/logging/logsite"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedorder"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedorder"
 )
 
 // THE ONE WAY A LAYOUT STEP EDITS STORED FEED ROWS: every row of

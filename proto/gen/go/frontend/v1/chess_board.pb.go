@@ -3,7 +3,7 @@
 // (`@chesscom/cee-web-widget`), at the place in the turn where the agent asked
 // for it (conversation.v1.AgentChessBoard).
 //
-// agent-repl ONLY RENDERS THE WIDGET. It reads no chess data: the daemon asks
+// Zettel ONLY RENDERS THE WIDGET. It reads no chess data: the daemon asks
 // the CEE CLI's webapp backend (cee-webapp) for the widget's data, the webapp
 // mounts the widget from it verbatim, and a square the reader clicks is
 // answered by the daemon asking cee-webapp again and handing the answer back
@@ -529,7 +529,7 @@ type FeedChessBoardWidget struct {
 	// as cee-webapp's `GetCeeWebWidget` answered it.
 	//
 	// UNTYPED BY NECESSITY: the schema is the CEE CLI's, in another repository,
-	// and agent-repl relays the message without reading it; the widget's own
+	// and Zettel relays the message without reading it; the widget's own
 	// host contract takes these bytes. A client hands them to the widget
 	// unchanged and never decodes them.
 	CeeWebWidget  []byte `protobuf:"bytes,1,opt,name=cee_web_widget,json=ceeWebWidget,proto3" json:"cee_web_widget,omitempty"`
@@ -574,7 +574,7 @@ func (x *FeedChessBoardWidget) GetCeeWebWidget() []byte {
 	return nil
 }
 
-// The widget bundle's two files, served by the agent-repl daemon from the
+// The widget bundle's two files, served by the Zettel daemon from the
 // widget build it made. Both URLs are paths on the daemon's own origin and
 // carry the build's stamp, so a rebuilt widget is a new URL and a page never
 // keeps running a stale module.
@@ -635,7 +635,7 @@ func (x *FeedChessBoardBundle) GetStylesheetUrl() string {
 
 // THE BOARD'S ECHO TOKEN: minted by the daemon from the board's CEE session,
 // carried on the ready board, and handed back unchanged on every square click
-// (agentrepl.v1.InspectChessBoardSquareRequest.board). Opaque: a client
+// (zettel.v1.InspectChessBoardSquareRequest.board). Opaque: a client
 // never parses or constructs one.
 type FeedChessBoardSquareToken struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -718,7 +718,7 @@ const file_frontend_v1_chess_board_proto_rawDesc = "" +
 	"script_url\x18\x01 \x01(\tR\tscriptUrl\x12%\n" +
 	"\x0estylesheet_url\x18\x02 \x01(\tR\rstylesheetUrl\"1\n" +
 	"\x19FeedChessBoardSquareToken\x12\x14\n" +
-	"\x05value\x18\x01 \x01(\tR\x05valueB(Z&agentrepl/proto/frontend/v1;frontendv1b\x06proto3"
+	"\x05value\x18\x01 \x01(\tR\x05valueB%Z#zettel/proto/frontend/v1;frontendv1b\x06proto3"
 
 var (
 	file_frontend_v1_chess_board_proto_rawDescOnce sync.Once

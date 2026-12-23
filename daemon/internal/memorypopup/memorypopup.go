@@ -1,6 +1,6 @@
 // Package memorypopup resolves the rail's two memory popups (owner request,
 // 2026-10-29; frontend.v1 sidebar_memory.proto): the version's hover, which
-// says what agent-repl holds in memory taken as a whole, and a workspace
+// says what Zettel holds in memory taken as a whole, and a workspace
 // row's hover, which says what that one workspace holds.
 //
 // EVERY FIGURE IS MEASURED. The Resource Manager's latest process sample
@@ -8,10 +8,10 @@
 // footprint and the stall detector (stallbeat) the page process's recent
 // stalls. EVERY COUNT READS THE ONE FACT ITS METRIC READS, so the hover and
 // the metrics never disagree: a workspace is visible by its visibility
-// (wsm.Visibility, agentrepl_workspaces_visible), a shim is up by the
-// sessions census (sessionwhy.Census, agentrepl_sessions_up), and a page is
+// (wsm.Visibility, zettel_workspaces_visible), a shim is up by the
+// sessions census (sessionwhy.Census, zettel_sessions_up), and a page is
 // loaded exactly while Emacs's web view holds it (pageheld.Table,
-// agentrepl_pages_loaded): visibility only makes a page eligible.
+// zettel_pages_loaded): visibility only makes a page eligible.
 // Nothing is estimated: the pages share one web content process, so no
 // per-page byte figure exists, and none is served.
 package memorypopup
@@ -20,14 +20,14 @@ import (
 	"errors"
 	"time"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/pageheld"
-	"agent-repld/internal/resourcesclient"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/sessionwhy"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/pageheld"
+	"zettel/daemon/internal/resourcesclient"
+	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/sessionwhy"
+	"zettel/daemon/internal/wsm"
 )
 
 // Deps are the popups' sources, every one required.

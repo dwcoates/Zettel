@@ -6,11 +6,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
 // TestCreateTaskAnswersTheMintedRef pins the ordinary path.
@@ -21,7 +21,7 @@ func TestCreateTaskAnswersTheMintedRef(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.CreateTask(context.Background(),
-		connect.NewRequest(&agentreplv1.CreateTaskRequest{Title: "ship it"}))
+		connect.NewRequest(&zettelv1.CreateTaskRequest{Title: "ship it"}))
 
 	// Assert.
 	if err != nil {
@@ -41,7 +41,7 @@ func TestCreateTaskMapsTheBlankTitleArm(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.CreateTask(context.Background(),
-		connect.NewRequest(&agentreplv1.CreateTaskRequest{}))
+		connect.NewRequest(&zettelv1.CreateTaskRequest{}))
 
 	// Assert.
 	if err != nil {
@@ -60,8 +60,8 @@ func TestUpdateTaskRequiresAChangeArm(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.UpdateTask(context.Background(),
-		connect.NewRequest(&agentreplv1.UpdateTaskRequest{
-			Task: &agentreplv1.TaskRef{Id: "task-1"},
+		connect.NewRequest(&zettelv1.UpdateTaskRequest{
+			Task: &zettelv1.TaskRef{Id: "task-1"},
 		}))
 
 	// Assert.
@@ -75,23 +75,23 @@ func TestUpdateTaskRequiresAChangeArm(t *testing.T) {
 func TestUpdateTaskResolvesEachChangeArm(t *testing.T) {
 	tests := []struct {
 		name      string
-		req       *agentreplv1.UpdateTaskRequest
+		req       *zettelv1.UpdateTaskRequest
 		wantTitle string
 		wantDone  *bool
 	}{
 		{
 			name:      "set_title",
-			req:       &agentreplv1.UpdateTaskRequest{Change: &agentreplv1.UpdateTaskRequest_SetTitle{SetTitle: &agentreplv1.UpdateTaskSetTitle{Title: "renamed"}}},
+			req:       &zettelv1.UpdateTaskRequest{Change: &zettelv1.UpdateTaskRequest_SetTitle{SetTitle: &zettelv1.UpdateTaskSetTitle{Title: "renamed"}}},
 			wantTitle: "renamed",
 		},
 		{
 			name:     "set_done",
-			req:      &agentreplv1.UpdateTaskRequest{Change: &agentreplv1.UpdateTaskRequest_SetDone{SetDone: &agentreplv1.UpdateTaskSetDone{}}},
+			req:      &zettelv1.UpdateTaskRequest{Change: &zettelv1.UpdateTaskRequest_SetDone{SetDone: &zettelv1.UpdateTaskSetDone{}}},
 			wantDone: func() *bool { b := true; return &b }(),
 		},
 		{
 			name:     "set_open",
-			req:      &agentreplv1.UpdateTaskRequest{Change: &agentreplv1.UpdateTaskRequest_SetOpen{SetOpen: &agentreplv1.UpdateTaskSetOpen{}}},
+			req:      &zettelv1.UpdateTaskRequest{Change: &zettelv1.UpdateTaskRequest_SetOpen{SetOpen: &zettelv1.UpdateTaskSetOpen{}}},
 			wantDone: func() *bool { b := false; return &b }(),
 		},
 	}
@@ -99,7 +99,7 @@ func TestUpdateTaskResolvesEachChangeArm(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			tt.req.Task = &agentreplv1.TaskRef{Id: "task-1"}
+			tt.req.Task = &zettelv1.TaskRef{Id: "task-1"}
 
 			// Act.
 			resp, err := h.Client.UpdateTask(context.Background(), connect.NewRequest(tt.req))
@@ -130,7 +130,7 @@ func TestAssignWorkspaceTaskAcceptsAnUnsetTaskAsUnassign(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AssignWorkspaceTask(context.Background(),
-		connect.NewRequest(&agentreplv1.AssignWorkspaceTaskRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.AssignWorkspaceTaskRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -150,7 +150,7 @@ func TestAssignWorkspaceTaskAnswersAnUnknownTaskInBand(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AssignWorkspaceTask(context.Background(),
-		connect.NewRequest(&agentreplv1.AssignWorkspaceTaskRequest{Workspace: ref(), Task: &agentreplv1.TaskRef{Id: "task-bogus"}}))
+		connect.NewRequest(&zettelv1.AssignWorkspaceTaskRequest{Workspace: ref(), Task: &zettelv1.TaskRef{Id: "task-bogus"}}))
 
 	// Assert.
 	if err != nil {
@@ -171,9 +171,9 @@ func TestUpdateTaskAnswersTheVerbsRefusalInBand(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.UpdateTask(context.Background(),
-		connect.NewRequest(&agentreplv1.UpdateTaskRequest{
-			Task:   &agentreplv1.TaskRef{Id: "task-1"},
-			Change: &agentreplv1.UpdateTaskRequest_SetDone{SetDone: &agentreplv1.UpdateTaskSetDone{}},
+		connect.NewRequest(&zettelv1.UpdateTaskRequest{
+			Task:   &zettelv1.TaskRef{Id: "task-1"},
+			Change: &zettelv1.UpdateTaskRequest_SetDone{SetDone: &zettelv1.UpdateTaskSetDone{}},
 		}))
 
 	// Assert.

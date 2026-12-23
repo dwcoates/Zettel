@@ -7,8 +7,8 @@ carried nothing. Emacs and the webapp therefore waited for a reattach before
 they opened the tab or made a switch. A workspace the incumbent still served
 (mid-turn, merging) was unviewable for the whole handover. The sidebar even
 drew the refusal as a red error under the row (2026-10-30 ~17:55 to 17:59 on
-`restrict-workspace-test-runs`, `agent-repl-slack-formatting`,
-`agent-repl-memory-measure`; the webapp recorded `sidebar.verbs.refused`
+`restrict-workspace-test-runs`, `zettel-slack-formatting`,
+`zettel-memory-measure`; the webapp recorded `sidebar.verbs.refused`
 `SelectInEditor notYetAdopted` at 17:59:45, and Emacs recorded
 `elisp.open-tabs.refused-handover ... cause=not-yet-adopted reattached=nil` at
 17:41:19).
@@ -24,7 +24,7 @@ drew the refusal as a red error under the row (2026-10-30 ~17:55 to 17:59 on
   the existing handover and footer affordances, and the sidebar row draws
   nothing for it.
 - **Systems:**
-  - The proto (`agentrepl.v1`).
+  - The proto (`zettel.v1`).
   - The daemon: the server's one refusal path (`server.fill`) and the rollout
     controller.
   - The elisp wire decoders and Emacs's host and open-tabs.
@@ -43,7 +43,7 @@ settled once and applied to every endpoint. No per-endpoint stage remains.
 
 ### Every `<Rpc>NotYetAdopted` carries `optional string address = 1`
 
-- **What:** all 67 `agentrepl.v1` `*NotYetAdopted` arm messages gain
+- **What:** all 67 `zettel.v1` `*NotYetAdopted` arm messages gain
   `optional string address = 1`. It holds the `127.0.0.1:<port>` of the daemon
   that serves the workspace until the joining daemon adopts it, which is the
   handover's incumbent.

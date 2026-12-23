@@ -2,18 +2,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { ConnectError, Code, createRouterTransport } from "@connectrpc/connect";
-import { AgentRepl } from "../../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   InspectChessBoardSquareResponseSchema,
   type InspectChessBoardSquareRequest,
   type InspectChessBoardSquareResponse,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_inspect_chess_board_square_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_inspect_chess_board_square_pb";
 import { FeedChessBoardSchema, type FeedChessBoard } from "../../../../proto/gen/ts/frontend/v1/chess_board_pb";
 import { FeedRowSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createTicker } from "../../../src/clock.js";
 import type { FailureSink } from "../../../src/failure/sink.js";
-import { createAgentReplClient } from "../../../src/rpc/client.js";
+import { createZettelClient } from "../../../src/rpc/client.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import { stopTicking } from "../../../src/feed/ticking.js";
 import type { RowContext } from "../../../src/feed/renderers.js";
@@ -70,7 +70,7 @@ let asked: InspectChessBoardSquareRequest[] = [];
 
 function rowContext(previous?: HTMLElement): RowContext {
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       inspectChessBoardSquare: (req) => {
         asked.push(req);
         const next = answers.shift();
@@ -81,7 +81,7 @@ function rowContext(previous?: HTMLElement): RowContext {
   });
   return {
     ctx: testAppContext({
-      client: createAgentReplClient(transport),
+      client: createZettelClient(transport),
       workspace: create(WorkspaceRefSchema, { id: "ws-1", dir: "/w" }),
       ticker: createTicker(1000),
       failures: SINK,

@@ -1,6 +1,6 @@
 # Workspace rename
 
-The owner asked on 2026-10-25 whether the agent-repld harness supports
+The owner asked on 2026-10-25 whether the zettel harness supports
 renaming a workspace, and if not, to add it. Before this change a workspace's
 name was the slug it was created with, and nothing changed it afterward.
 
@@ -27,7 +27,7 @@ this record is written without per-increment selections.
 
 ## Landed changes
 
-### `agentrepl.v1.SetWorkspaceName` (new rpc)
+### `zettel.v1.SetWorkspaceName` (new rpc)
 
 - WHAT: a new endpoint file `endpoint_set_workspace_name.proto` and its rpc in
   `service.proto`. The request names the workspace and the new `name`. The
@@ -39,7 +39,7 @@ this record is written without per-increment selections.
     shape as `CreateWorkspaceInvalidName`.
   - `name_taken { name, holder { workspace | pending } }` is the remaining
     arm.
-- WHY ITS OWN RPC: `agentrepld workspace set` calls one rpc per setting
+- WHY ITS OWN RPC: `zetteld workspace set` calls one rpc per setting
   (`SetWorkspaceBacklogged`, `SetWorkspacePriority`, `SetWorkspaceParent`,
   `SetWorkspaceOneShot`, `SetWorkspaceCorrespondence`,
   `SetWorkspacePrincipalLink`). The brief asked the rename to match that.
@@ -69,7 +69,7 @@ this record is written without per-increment selections.
     claims a name and the rename that checks it therefore never race.
   - A rename republishes everything that drew the old name:
     - the roster, which also renames the Emacs tab in place through
-      `agent-repl-roster--rename-tab`, keyed by the row's id;
+      `zettel-workspace-roster--rename-tab`, keyed by the row's id;
     - the topbar's workspace-name line, through a new
       `topbar.Resolver.SetName`;
     - the host view, whose `HostWorkspaceNaming.slug` names Emacs buffers;
@@ -77,7 +77,7 @@ this record is written without per-increment selections.
       renamed one;
     - the merge queue's labels of the renamed workspace's repository.
 
-### `agentrepl.v1.SetWorkspaceNameSuccess.roster_revision` (new field)
+### `zettel.v1.SetWorkspaceNameSuccess.roster_revision` (new field)
 
 - WHAT: `uint64 roster_revision = 2`, the revision of the roster the daemon
   resolved after the rename.
@@ -117,9 +117,9 @@ The audit read every `.Name` read of a `wsm.Workspace` in the daemon
   resolves at once and the old one stops resolving.
 - Emacs keys tabs, buffers and host state by the roster name. It already
   treats a changed name under the same row id as a rename
-  (`agent-repl-roster--rename-tab`), so nothing new is needed there.
+  (`zettel-workspace-roster--rename-tab`), so nothing new is needed there.
 - `workspace.verbs.claimSupplied` (`create -name`) checks a supplied name only
   against reservations, claims and git's own branch refusal. After a rename,
   a create can therefore take a name a renamed workspace holds. This place
   relied on name equal to branch, so the decision on its rule was reported
-  to `agent-repl-skill-migration` rather than made here.
+  to `zettel-workspace-skill-migration` rather than made here.

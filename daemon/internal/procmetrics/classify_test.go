@@ -37,7 +37,7 @@ func argvOf(table map[int][]string) func(int) ([]string, error) {
 func baseHost(extra ...Identity) map[int]Identity {
 	rows := append([]Identity{
 		{PID: testEmacs, PPID: 1, Name: "Emacs", Responsible: testEmacs},
-		{PID: testSelf, PPID: 1, Name: "agent-repld", Responsible: testEmacs},
+		{PID: testSelf, PPID: 1, Name: "zettel", Responsible: testEmacs},
 	}, extra...)
 	return host(rows...)
 }
@@ -66,18 +66,18 @@ func TestClassify(t *testing.T) {
 		{
 			name: "launchd's persistent-wifi service and the tools it runs are one group, a test's service is not",
 			ids: baseHost(
-				Identity{PID: 13, PPID: 1, Name: "agent-repl-wifi"},
+				Identity{PID: 13, PPID: 1, Name: "zettel-wifi"},
 				Identity{PID: 14, PPID: 13, Name: "pmset"},
-				Identity{PID: 15, PPID: 900, Name: "agent-repl-wifi"},
+				Identity{PID: 15, PPID: 900, Name: "zettel-wifi"},
 			),
 			want: map[int]Group{testSelf: {Process: ProcessDaemon}, testEmacs: {Process: ProcessEmacs}, 13: {Process: ProcessPersistentWifi}, 14: {Process: ProcessPersistentWifi}},
 		},
 		{
 			name: "launchd's Watcher service and the gns it runs are one group, a test's service is not",
 			ids: baseHost(
-				Identity{PID: 16, PPID: 1, Name: "agent-repl-watcher"},
+				Identity{PID: 16, PPID: 1, Name: "zettel-watcher"},
 				Identity{PID: 17, PPID: 16, Name: "gns"},
-				Identity{PID: 18, PPID: 900, Name: "agent-repl-watcher"},
+				Identity{PID: 18, PPID: 900, Name: "zettel-watcher"},
 			),
 			want: map[int]Group{testSelf: {Process: ProcessDaemon}, testEmacs: {Process: ProcessEmacs}, 16: {Process: ProcessWatcher}, 17: {Process: ProcessWatcher}},
 		},
@@ -158,7 +158,7 @@ func TestClassify(t *testing.T) {
 		{
 			name: "an Emacs that did not spawn the daemon is found from its stream",
 			ids: host(
-				Identity{PID: testSelf, PPID: 1, Name: "agent-repld", Responsible: 99},
+				Identity{PID: testSelf, PPID: 1, Name: "zettel", Responsible: 99},
 				Identity{PID: testEmacs, PPID: 1, Name: "Emacs", Responsible: testEmacs},
 				Identity{PID: 20, PPID: 1, Name: "com.apple.WebKit.WebContent", Responsible: testEmacs},
 			),
@@ -167,7 +167,7 @@ func TestClassify(t *testing.T) {
 		{
 			name: "an Emacs whose stream names a pid that has exited is nobody",
 			ids: host(
-				Identity{PID: testSelf, PPID: 1, Name: "agent-repld", Responsible: testSelf},
+				Identity{PID: testSelf, PPID: 1, Name: "zettel", Responsible: testSelf},
 				Identity{PID: 20, PPID: 1, Name: "com.apple.WebKit.WebContent", Responsible: testEmacs},
 			),
 			want: map[int]Group{testSelf: {Process: ProcessDaemon}},

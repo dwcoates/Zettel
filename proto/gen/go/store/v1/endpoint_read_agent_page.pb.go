@@ -11,12 +11,12 @@
 package storev1
 
 import (
-	v1 "agentrepl/proto/conversation/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
 )
 
 const (
@@ -646,7 +646,7 @@ const file_store_v1_endpoint_read_agent_page_proto_rawDesc = "" +
 	"\x1bReadAgentPageInvalidRequest\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\"\x1d\n" +
 	"\x1bReadAgentPageStorageFailure\"\x1b\n" +
-	"\x19ReadAgentPageStalePointerB\"Z agentrepl/proto/store/v1;storev1b\x06proto3"
+	"\x19ReadAgentPageStalePointerB\x1fZ\x1dzettel/proto/store/v1;storev1b\x06proto3"
 
 var (
 	file_store_v1_endpoint_read_agent_page_proto_rawDescOnce sync.Once

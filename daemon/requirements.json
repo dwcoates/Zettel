@@ -10,8 +10,8 @@
         "darwin",
         "linux"
       ],
-      "label": "com.agentrepl.sockethold.daemon",
-      "control": "~/.cache/agent-repl/sock/daemon-holder.sock",
+      "label": "com.zettel.sockethold.daemon",
+      "control": "~/.cache/zettel/sock/daemon-holder.sock",
       "sockets": [
         {
           "name": "daemon",
@@ -29,12 +29,12 @@
         "darwin",
         "linux"
       ],
-      "label": "com.agentrepl.sockethold.persistent-wifi",
-      "control": "~/.cache/agent-repl/sock/persistent-wifi-holder.sock",
+      "label": "com.zettel.sockethold.persistent-wifi",
+      "control": "~/.cache/zettel/sock/persistent-wifi-holder.sock",
       "sockets": [
         {
           "name": "persistent-wifi",
-          "unix": "~/.cache/agent-repl/sock/persistent-wifi.sock"
+          "unix": "~/.cache/zettel/sock/persistent-wifi.sock"
         }
       ],
       "log": "sockethold-persistent-wifi.log"
@@ -48,12 +48,12 @@
         "darwin",
         "linux"
       ],
-      "label": "com.agentrepl.sockethold.watcher",
-      "control": "~/.cache/agent-repl/sock/watcher-holder.sock",
+      "label": "com.zettel.sockethold.watcher",
+      "control": "~/.cache/zettel/sock/watcher-holder.sock",
       "sockets": [
         {
           "name": "watcher",
-          "unix": "~/.cache/agent-repl/sock/watcher.sock"
+          "unix": "~/.cache/zettel/sock/watcher.sock"
         }
       ],
       "log": "sockethold-watcher.log"
@@ -67,28 +67,28 @@
         "darwin",
         "linux"
       ],
-      "label": "com.agentrepl.persistent-wifi",
+      "label": "com.zettel.persistent-wifi",
       "args": [
         "--socket",
-        "~/.cache/agent-repl/sock/persistent-wifi.sock",
+        "~/.cache/zettel/sock/persistent-wifi.sock",
         "--holder",
-        "~/.cache/agent-repl/sock/persistent-wifi-holder.sock",
+        "~/.cache/zettel/sock/persistent-wifi-holder.sock",
         "--state-dir",
         "~/.claude-emacs",
         "--metrics-root",
-        "~/.cache/agent-repl/metrics"
+        "~/.cache/zettel/metrics"
       ],
       "log": {
         "stdout": "persistent-wifi.out.log",
         "stderr": "persistent-wifi.err.log"
       },
       "env_passthrough": [
-        "AGENT_REPL_PERSISTENT_WIFI_HOTSPOT",
-        "AGENT_REPL_PERSISTENT_WIFI_FREEZE_APPS",
-        "AGENT_REPL_PERSISTENT_WIFI_PAUSE_WARP"
+        "ZETTEL_PERSISTENT_WIFI_HOTSPOT",
+        "ZETTEL_PERSISTENT_WIFI_FREEZE_APPS",
+        "ZETTEL_PERSISTENT_WIFI_PAUSE_WARP"
       ],
       "build_target": "persistent-wifi",
-      "binary": "agent-repl-wifi"
+      "binary": "zettel-wifi"
     },
     {
       "id": "persistent-wifi-freeze-apps",
@@ -100,8 +100,8 @@
         "darwin",
         "linux"
       ],
-      "name": "AGENT_REPL_PERSISTENT_WIFI_FREEZE_APPS",
-      "binary": "agent-repl-wifi",
+      "name": "ZETTEL_PERSISTENT_WIFI_FREEZE_APPS",
+      "binary": "zettel-wifi",
       "doc": "docs/USER-GUIDE.md#setup"
     },
     {
@@ -114,8 +114,8 @@
         "darwin",
         "linux"
       ],
-      "name": "AGENT_REPL_PERSISTENT_WIFI_HOTSPOT",
-      "binary": "agent-repl-wifi",
+      "name": "ZETTEL_PERSISTENT_WIFI_HOTSPOT",
+      "binary": "zettel-wifi",
       "doc": "docs/USER-GUIDE.md#setup"
     },
     {
@@ -128,27 +128,27 @@
         "linux"
       ],
       "env_passthrough": [
-        "AGENT_REPL_SLACK"
+        "ZETTEL_SLACK"
       ],
-      "label": "com.agentrepl.watcher",
+      "label": "com.zettel.watcher",
       "args": [
         "--socket",
-        "~/.cache/agent-repl/sock/watcher.sock",
+        "~/.cache/zettel/sock/watcher.sock",
         "--holder",
-        "~/.cache/agent-repl/sock/watcher-holder.sock",
+        "~/.cache/zettel/sock/watcher-holder.sock",
         "--state-dir",
         "~/.claude-emacs",
         "--prompts-dir",
         "{module}/prompts",
         "--metrics-root",
-        "~/.cache/agent-repl/metrics"
+        "~/.cache/zettel/metrics"
       ],
       "log": {
         "stdout": "watcher.out.log",
         "stderr": "watcher.err.log"
       },
       "build_target": "watcher",
-      "binary": "agent-repl-watcher"
+      "binary": "zettel-watcher"
     },
     {
       "id": "socket-holder-login",
@@ -159,12 +159,12 @@
         "darwin",
         "linux"
       ],
-      "label": "com.agentrepl.sockethold.login",
-      "control": "~/.cache/agent-repl/sock/login-holder.sock",
+      "label": "com.zettel.sockethold.login",
+      "control": "~/.cache/zettel/sock/login-holder.sock",
       "sockets": [
         {
           "name": "login",
-          "unix": "~/.cache/agent-repl/sock/login.sock"
+          "unix": "~/.cache/zettel/sock/login.sock"
         }
       ],
       "log": "sockethold-login.log"
@@ -178,12 +178,12 @@
         "darwin",
         "linux"
       ],
-      "label": "com.agentrepl.sockethold.news-digest",
-      "control": "~/.cache/agent-repl/sock/news-digest-holder.sock",
+      "label": "com.zettel.sockethold.news-digest",
+      "control": "~/.cache/zettel/sock/news-digest-holder.sock",
       "sockets": [
         {
           "name": "news-digest",
-          "unix": "~/.cache/agent-repl/sock/news-digest.sock"
+          "unix": "~/.cache/zettel/sock/news-digest.sock"
         }
       ],
       "log": "sockethold-news-digest.log"
@@ -197,16 +197,16 @@
         "darwin",
         "linux"
       ],
-      "label": "com.agentrepl.login",
+      "label": "com.zettel.login",
       "args": [
         "--socket",
-        "~/.cache/agent-repl/sock/login.sock",
+        "~/.cache/zettel/sock/login.sock",
         "--holder",
-        "~/.cache/agent-repl/sock/login-holder.sock",
+        "~/.cache/zettel/sock/login-holder.sock",
         "--state-dir",
         "~/.claude-emacs",
         "--metrics-root",
-        "~/.cache/agent-repl/metrics"
+        "~/.cache/zettel/metrics"
       ],
       "log": {
         "stdout": "login.out.log",
@@ -216,7 +216,7 @@
         "PATH"
       ],
       "build_target": "login",
-      "binary": "agent-repl-login"
+      "binary": "zettel-login"
     },
     {
       "id": "socket-holder-chessboard",
@@ -228,12 +228,12 @@
         "darwin",
         "linux"
       ],
-      "label": "com.agentrepl.sockethold.chessboard",
-      "control": "~/.cache/agent-repl/sock/chessboard-holder.sock",
+      "label": "com.zettel.sockethold.chessboard",
+      "control": "~/.cache/zettel/sock/chessboard-holder.sock",
       "sockets": [
         {
           "name": "chessboard",
-          "unix": "~/.cache/agent-repl/sock/chessboard.sock"
+          "unix": "~/.cache/zettel/sock/chessboard.sock"
         }
       ],
       "log": "sockethold-chessboard.log"
@@ -248,16 +248,16 @@
         "darwin",
         "linux"
       ],
-      "label": "com.agentrepl.chessboard",
+      "label": "com.zettel.chessboard",
       "args": [
         "--socket",
-        "~/.cache/agent-repl/sock/chessboard.sock",
+        "~/.cache/zettel/sock/chessboard.sock",
         "--holder",
-        "~/.cache/agent-repl/sock/chessboard-holder.sock",
+        "~/.cache/zettel/sock/chessboard-holder.sock",
         "--state-dir",
         "~/.claude-emacs",
         "--metrics-root",
-        "~/.cache/agent-repl/metrics"
+        "~/.cache/zettel/metrics"
       ],
       "log": {
         "stdout": "chessboard.out.log",
@@ -269,7 +269,7 @@
         "MULTI_REPO_ROOT"
       ],
       "build_target": "chessboard",
-      "binary": "agent-repl-chessboard"
+      "binary": "zettel-chessboard"
     },
     {
       "id": "service-news-digest",
@@ -280,18 +280,18 @@
         "darwin",
         "linux"
       ],
-      "label": "com.agentrepl.news-digest",
+      "label": "com.zettel.news-digest",
       "args": [
         "--socket",
-        "~/.cache/agent-repl/sock/news-digest.sock",
+        "~/.cache/zettel/sock/news-digest.sock",
         "--holder",
-        "~/.cache/agent-repl/sock/news-digest-holder.sock",
+        "~/.cache/zettel/sock/news-digest-holder.sock",
         "--state-dir",
         "~/.claude-emacs",
         "--prompts-dir",
         "{module}/prompts",
         "--metrics-root",
-        "~/.cache/agent-repl/metrics"
+        "~/.cache/zettel/metrics"
       ],
       "log": {
         "stdout": "news-digest.out.log",
@@ -301,7 +301,7 @@
         "CLAUDE_CONFIG_DIR"
       ],
       "build_target": "news-digest",
-      "binary": "agent-repl-newsdigest"
+      "binary": "zettel-newsdigest"
     },
     {
       "id": "socket-holder-resources",
@@ -312,12 +312,12 @@
         "darwin",
         "linux"
       ],
-      "label": "com.agentrepl.sockethold.resources",
-      "control": "~/.cache/agent-repl/sock/resources-holder.sock",
+      "label": "com.zettel.sockethold.resources",
+      "control": "~/.cache/zettel/sock/resources-holder.sock",
       "sockets": [
         {
           "name": "resources",
-          "unix": "~/.cache/agent-repl/sock/resources.sock"
+          "unix": "~/.cache/zettel/sock/resources.sock"
         }
       ],
       "log": "sockethold-resources.log"
@@ -325,29 +325,29 @@
     {
       "id": "service-resources",
       "kind": "service",
-      "why": "the Resource Manager service, which measures every agent-repl process and runs the daily storage sweep and landed-worktree reaper, kept running by the platform's service manager so a daemon deploy never interrupts them",
+      "why": "the Resource Manager service, which measures every Zettel process and runs the daily storage sweep and landed-worktree reaper, kept running by the platform's service manager so a daemon deploy never interrupts them",
       "profile": "run",
       "platforms": [
         "darwin",
         "linux"
       ],
-      "label": "com.agentrepl.resources",
+      "label": "com.zettel.resources",
       "args": [
         "--socket",
-        "~/.cache/agent-repl/sock/resources.sock",
+        "~/.cache/zettel/sock/resources.sock",
         "--holder",
-        "~/.cache/agent-repl/sock/resources-holder.sock",
+        "~/.cache/zettel/sock/resources-holder.sock",
         "--state-dir",
         "~/.claude-emacs",
         "--metrics-root",
-        "~/.cache/agent-repl/metrics"
+        "~/.cache/zettel/metrics"
       ],
       "log": {
         "stdout": "resources.out.log",
         "stderr": "resources.err.log"
       },
       "build_target": "resources",
-      "binary": "agent-repl-resources"
+      "binary": "zettel-resources"
     },
     {
       "id": "go",
@@ -376,7 +376,7 @@
     {
       "id": "pmset-sudo-grant",
       "kind": "sudo_grant",
-      "why": "the persistent-wifi service (com.agentrepl.persistent-wifi) runs each pmset change as `sudo -n`: the sleep lines turn the mode on and off, and the powermode lines move the energy mode with the lid and the power source",
+      "why": "the persistent-wifi service (com.zettel.persistent-wifi) runs each pmset change as `sudo -n`: the sleep lines turn the mode on and off, and the powermode lines move the energy mode with the lid and the power source",
       "profile": "run",
       "platforms": [
         "darwin"
@@ -393,7 +393,7 @@
         "-a powermode 1",
         "-a powermode 2"
       ],
-      "file": "agent-repl-pmset"
+      "file": "zettel-pmset"
     },
     {
       "id": "gh",

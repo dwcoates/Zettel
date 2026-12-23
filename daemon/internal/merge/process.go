@@ -9,18 +9,18 @@ import (
 	"sort"
 	"strings"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/shorthash"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ctxend"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/gitclient"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/shorthash"
+	"zettel/daemon/internal/wsm"
 )
 
 // This file is the Emacs-repo method: the process a merge goes through once it
@@ -983,7 +983,7 @@ func (r *run) cutShort(close wsm.TurnClose, resumed bool) string {
 // unresolved (its turn failed, or files still conflict). A resolution that
 // resolves starts the count over, and so does a conflict on another commit; an
 // attempt a restart cut is prompted again and never counts. The bound is
-// owner-ruled (2026-10-12): modules/app/agent-repl/AGENTS.md, "The merge
+// owner-ruled (2026-10-12): modules/app/zettel/AGENTS.md, "The merge
 // queue's test gate and remediation contract".
 const MaxConflictAttempts = 5
 
@@ -1845,10 +1845,10 @@ func (r *run) dropTree(ctx context.Context) {
 // the merge orchestrator itself and the gate's entrypoint (owner ruling,
 // 2026-09-28). A fix to either goes through a branch of its own and a deploy.
 var mergeMachinery = []string{
-	"modules/app/agent-repl/daemon/internal/merge/",
-	"modules/app/agent-repl/bin/test-all.sh",
+	"modules/app/zettel/daemon/internal/merge/",
+	"modules/app/zettel/bin/test-all.sh",
 	// The entry point's logic: test-all.sh builds and runs this.
-	"modules/app/agent-repl/testrun/",
+	"modules/app/zettel/testrun/",
 }
 
 // isMachinery reports whether a repository path is merge machinery.

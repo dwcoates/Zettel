@@ -7,11 +7,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport, type ServiceImpl } from "@connectrpc/connect";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
-import { SetSidebarTextScaleResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_sidebar_text_scale_pb";
-import { WatchSidebarTextScaleResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_sidebar_text_scale_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
+import { SetSidebarTextScaleResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_sidebar_text_scale_pb";
+import { WatchSidebarTextScaleResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_text_scale_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { UnknownPushArm } from "../../src/rpc/malformed.js";
 import { RAIL_ON_SCREEN, SIDEBAR_TEXT_LIVE_ATTRIBUTE, SIDEBAR_TEXT_SCALE_PROPERTY, createSidebarTextScale } from "../../src/sidebar/sidebar-text-scale.js";
 import type { PresenceCause } from "../../src/presence.js";
@@ -23,11 +23,11 @@ import { awaitDom, recorded } from "../events.js";
 import { fakeTicker, NOW } from "./harness.js";
 
 /** A page whose daemon answers IMPL, filing its failures in the sink answered. */
-function page(impl: Partial<ServiceImpl<typeof AgentRepl>>) {
+function page(impl: Partial<ServiceImpl<typeof Zettel>>) {
   const sink = recordingFailures();
-  const transport = createRouterTransport(({ service }) => service(AgentRepl, impl));
+  const transport = createRouterTransport(({ service }) => service(Zettel, impl));
   const ctx = testAppContext({
-    client: createAgentReplClient(transport),
+    client: createZettelClient(transport),
     workspace: create(WorkspaceRefSchema, { id: "ws-1", dir: "/w" }),
     ticker: fakeTicker(NOW),
     failures: sink,

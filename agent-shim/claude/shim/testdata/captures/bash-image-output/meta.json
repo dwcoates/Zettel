@@ -19,7 +19,7 @@
     "tool_result:read(type=image)",
     "content_block:image"
   ],
-  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-bash-image-output-mGCNZQ-cwd",
+  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-bash-image-output-mGCNZQ-cwd",
   "api_key_source": "none",
   "auth_mode": "config_root",
   "captured_at": "2026-09-01T20:20:36.911Z",

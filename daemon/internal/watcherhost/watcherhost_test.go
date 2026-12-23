@@ -7,10 +7,10 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/watcherhost"
-	"agent-repld/internal/watcherhost/watcherhosttest"
+	"zettel/daemon/internal/watcherhost"
+	"zettel/daemon/internal/watcherhost/watcherhosttest"
 )
 
 func briefs(name string, values map[string]string) (string, error) {

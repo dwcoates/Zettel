@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	loginv1 "agentrepl/proto/login/v1"
+	loginv1 "zettel/proto/login/v1"
 )
 
 // nextEvent answers the watcher's next event, failing past awaitBound.

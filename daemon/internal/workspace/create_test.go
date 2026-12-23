@@ -14,17 +14,17 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	"agent-repld/internal/account"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/account"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/gitclient"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/prompts"
+	"zettel/daemon/internal/wsm"
 )
 
 // mainWorktree makes a directory that looks like a repository's MAIN worktree,
@@ -2363,8 +2363,8 @@ func TestCreateFromOriginCutsFromThePrivateRef(t *testing.T) {
 
 	// Assert: the cut point is the ref only the daemon writes, never
 	// refs/remotes/origin/main.
-	if f.git.created[0].BaseRef != "refs/agent-repl/origin/main" {
-		t.Fatalf("base ref = %q, want refs/agent-repl/origin/main", f.git.created[0].BaseRef)
+	if f.git.created[0].BaseRef != "refs/zettel/origin/main" {
+		t.Fatalf("base ref = %q, want refs/zettel/origin/main", f.git.created[0].BaseRef)
 	}
 }
 
@@ -2380,8 +2380,8 @@ func TestCreateFromOriginRecordsThePrivateRefAsItsParentBranch(t *testing.T) {
 
 	// Assert.
 	created := f.db.registered[len(f.db.registered)-1]
-	if created.Branch != f.git.created[0].Branch || created.ParentBranch != "refs/agent-repl/origin/main" {
-		t.Fatalf("registered %+v, want the created workspace's parent branch refs/agent-repl/origin/main", created)
+	if created.Branch != f.git.created[0].Branch || created.ParentBranch != "refs/zettel/origin/main" {
+		t.Fatalf("registered %+v, want the created workspace's parent branch refs/zettel/origin/main", created)
 	}
 }
 
@@ -2421,7 +2421,7 @@ func TestCreateFromOriginWhoseFetchFailsIsRefusedAndBuildsNothing(t *testing.T) 
 	for _, r := range f.log.logger.Records() {
 		logged = logged || (r.Context["arm"] == ArmOriginFetchFailed && r.Context["arm_detail"] == "could not resolve host" &&
 			r.Context["arm_repo_dir"] == spec.RepoDir && r.Context["arm_remote"] == "origin" && r.Context["arm_branch"] == "main" &&
-			r.Context["arm_ref"] == "refs/agent-repl/origin/main")
+			r.Context["arm_ref"] == "refs/zettel/origin/main")
 	}
 	if !logged {
 		t.Fatalf("records = %+v, want the refusal recorded with git's failure, the repository and what was fetched", f.log.logger.Records())
@@ -3086,13 +3086,13 @@ func TestTheShippedSubsectionPlacementBriefNamesTheVerbs(t *testing.T) {
 	// Act.
 	text, err := brief.Splice(nil)
 
-	// Assert: the verbs as `agent-repld workspace` spells them
-	// (cmd/agent-repld/agentcli.go).
+	// Assert: the verbs as `zettel workspace` spells them
+	// (cmd/zettel/agentcli.go).
 	if err != nil {
 		t.Fatalf("Splice: %v", err)
 	}
-	for _, want := range []string{"agent-repld workspace spaces here", "agent-repld workspace set here -parent NAME",
-		"agent-repld workspace set here -parent NAME -new-subsection", "agent-repld workspace set WS -parent NAME",
+	for _, want := range []string{"zettel workspace spaces here", "zettel workspace set here -parent NAME",
+		"zettel workspace set here -parent NAME -new-subsection", "zettel workspace set WS -parent NAME",
 		"read what it points at"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("brief = %q, want it to name %q", text, want)

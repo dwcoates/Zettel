@@ -98,11 +98,11 @@ turn:
 
 ## Where the binary lives
 
-`bin/build-frontend.sh vendor-holder` builds it to `~/.cache/agent-repl/bin/vendor-holder`.
+`bin/build-frontend.sh vendor-holder` builds it to `~/.cache/zettel/bin/vendor-holder`.
 
 ## Tests
 
-Tests run through the daemon, naming only the tests the change added or changed (`agent-repld test run -go agent-shim/vendor-holder`); the `agent-repl-tests` skill says how, and the full suite is the merge queue's gate.
+Tests run through the daemon, naming only the tests the change added or changed (`zettel test run -go agent-shim/vendor-holder`); the `zettel-tests` skill says how, and the full suite is the merge queue's gate.
 
 The suite re-executes its own test binary as the child (`TestMain` honors
 `VENDOR_HOLDER_TEST_CHILD`), so it drives a REAL child over a REAL socket and

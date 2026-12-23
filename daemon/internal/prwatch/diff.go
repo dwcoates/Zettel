@@ -12,9 +12,9 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/watcherstore"
+	"zettel/daemon/internal/watcherstore"
 )
 
 // told is what one subscriber was told of a pull request: the snapshot a

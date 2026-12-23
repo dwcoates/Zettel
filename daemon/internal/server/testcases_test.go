@@ -9,37 +9,37 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	testrunv1 "agentrepl/proto/testrun/v1"
+	testrunv1 "zettel/proto/testrun/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/testcases"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/testcases"
 )
 
-const casesPkg = "modules/app/agent-repl/daemon/internal/merge"
+const casesPkg = "modules/app/zettel/daemon/internal/merge"
 
 // casesHarness is a harness whose logs are captured, with the tests
 // workspace registered.
-func casesHarness(t *testing.T) (*harness, *dlog.TestLogger, *agentreplv1.RunTestsRequest) {
+func casesHarness(t *testing.T) (*harness, *dlog.TestLogger, *zettelv1.RunTestsRequest) {
 	t.Helper()
 	log := dlog.NewTestLogger()
 	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
 	ref := testsWorkspace(t, h, testsDeploy)
 	h.Tests.events = []*testrunv1.TestRunEvent{endedPassed()}
-	return h, log, &agentreplv1.RunTestsRequest{Workspace: ref, Requester: agent()}
+	return h, log, &zettelv1.RunTestsRequest{Workspace: ref, Requester: agent()}
 }
 
 // runTestsEnded calls RunTests and answers its frames and how its stream
 // ended.
-func runTestsEnded(t *testing.T, h *harness, req *agentreplv1.RunTestsRequest) ([]*agentreplv1.RunTestsResponse, error) {
+func runTestsEnded(t *testing.T, h *harness, req *zettelv1.RunTestsRequest) ([]*zettelv1.RunTestsResponse, error) {
 	t.Helper()
 	stream, err := h.Client.RunTests(context.Background(), connect.NewRequest(req))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer stream.Close()
-	var frames []*agentreplv1.RunTestsResponse
+	var frames []*zettelv1.RunTestsResponse
 	for stream.Receive() {
 		frames = append(frames, stream.Msg())
 	}
@@ -117,7 +117,7 @@ func TestARerunRunsTheRecordedCasesDroppingWhatTheTreeNoLongerHolds(t *testing.T
 	h, _, req := casesHarness(t)
 	recorded := []*testrunv1.TestSelection{testcases.GoPackage(casesPkg, []string{"TestA"}), testcases.Suite("daemon")}
 	h.DB.testCases = map[ids.WorkspaceID][]*testrunv1.TestSelection{testsWS: recorded}
-	req.Rerun, req.Run = &agentreplv1.RunTestsRerun{}, &testrunv1.TestRunRequest{Remeasure: true}
+	req.Rerun, req.Run = &zettelv1.RunTestsRerun{}, &testrunv1.TestRunRequest{Remeasure: true}
 
 	// Act
 	frames := runTests(t, h, req)
@@ -140,7 +140,7 @@ func TestARerunForgetsTheCasesItDropped(t *testing.T) {
 	dropped := &testrunv1.TestRunEvent{Event: &testrunv1.TestRunEvent_Dropped{Dropped: &testrunv1.TestRunDropped{Cases: []*testrunv1.TestRunDroppedCase{
 		{Selection: gone, Detail: "it no longer defines TestRenamed"}}}}}
 	h.Tests.events = []*testrunv1.TestRunEvent{dropped, endedPassed()}
-	req.Rerun, req.Run = &agentreplv1.RunTestsRerun{}, &testrunv1.TestRunRequest{}
+	req.Rerun, req.Run = &zettelv1.RunTestsRerun{}, &testrunv1.TestRunRequest{}
 
 	// Act
 	frames := runTests(t, h, req)
@@ -164,7 +164,7 @@ func TestARerunWhoseDroppedCasesCannotBeForgottenFailsLoudly(t *testing.T) {
 	h.DB.testCases = map[ids.WorkspaceID][]*testrunv1.TestSelection{testsWS: {gone, testcases.Suite("daemon")}}
 	h.DB.forgetCasesErr = errors.New("database is locked")
 	h.Tests.events = []*testrunv1.TestRunEvent{{Event: &testrunv1.TestRunEvent_Dropped{Dropped: &testrunv1.TestRunDropped{Cases: []*testrunv1.TestRunDroppedCase{{Selection: gone, Detail: "gone"}}}}}, endedPassed()}
-	req.Rerun, req.Run = &agentreplv1.RunTestsRerun{}, &testrunv1.TestRunRequest{}
+	req.Rerun, req.Run = &zettelv1.RunTestsRerun{}, &testrunv1.TestRunRequest{}
 
 	// Act
 	frames, err := runTestsEnded(t, h, req)
@@ -182,7 +182,7 @@ func TestARerunWhoseDroppedCasesCannotBeForgottenFailsLoudly(t *testing.T) {
 func TestARerunOfAnEmptyRecordIsRefusedAsNothingToRerun(t *testing.T) {
 	// Arrange
 	h, log, req := casesHarness(t)
-	req.Rerun, req.Run = &agentreplv1.RunTestsRerun{}, &testrunv1.TestRunRequest{}
+	req.Rerun, req.Run = &zettelv1.RunTestsRerun{}, &testrunv1.TestRunRequest{}
 
 	// Act
 	frames := runTests(t, h, req)
@@ -200,7 +200,7 @@ func TestARerunWhoseRecordCannotBeReadDoesNotStart(t *testing.T) {
 	// Arrange
 	h, log, req := casesHarness(t)
 	h.DB.testCasesErr = errors.New("disk I/O error")
-	req.Rerun, req.Run = &agentreplv1.RunTestsRerun{}, &testrunv1.TestRunRequest{}
+	req.Rerun, req.Run = &zettelv1.RunTestsRerun{}, &testrunv1.TestRunRequest{}
 
 	// Act
 	_, err := runTestsEnded(t, h, req)
@@ -218,7 +218,7 @@ func TestARerunWhoseRecordCannotBeReadDoesNotStart(t *testing.T) {
 func TestARerunNamingItsOwnSelectionIsRefused(t *testing.T) {
 	// Arrange
 	h, _, req := casesHarness(t)
-	req.Rerun, req.Run = &agentreplv1.RunTestsRerun{}, oneHarness()
+	req.Rerun, req.Run = &zettelv1.RunTestsRerun{}, oneHarness()
 
 	// Act
 	frames := runTests(t, h, req)

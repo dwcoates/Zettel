@@ -248,7 +248,7 @@ const file_login_v1_endpoint_close_proto_rawDesc = "" +
 	"\x06result\"\x0e\n" +
 	"\fCloseSuccess\"%\n" +
 	"\vCloseFailed\x12\x16\n" +
-	"\x06detail\x18\x01 \x01(\tR\x06detailB\"Z agentrepl/proto/login/v1;loginv1b\x06proto3"
+	"\x06detail\x18\x01 \x01(\tR\x06detailB\x1fZ\x1dzettel/proto/login/v1;loginv1b\x06proto3"
 
 var (
 	file_login_v1_endpoint_close_proto_rawDescOnce sync.Once

@@ -1,10 +1,10 @@
-module agentrepl/testservice
+module zettel/testservice
 
 go 1.24.0
 
 require (
-	agentrepl/logging v0.0.0
-	agentrepl/proto v0.0.0
+	zettel/logging v0.0.0
+	zettel/proto v0.0.0
 	connectrpc.com/connect v1.17.0
 	golang.org/x/net v0.43.0
 )
@@ -15,6 +15,6 @@ require (
 	google.golang.org/protobuf v1.36.11 // indirect
 )
 
-replace agentrepl/logging => ../agent-shim/logging/go
+replace zettel/logging => ../agent-shim/logging/go
 
-replace agentrepl/proto => ../proto/gen/go
+replace zettel/proto => ../proto/gen/go

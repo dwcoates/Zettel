@@ -5,21 +5,21 @@ import (
 	"math"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 func TestValidateEditorMemory(t *testing.T) {
 	tests := []struct {
 		name    string
-		window  *agentreplv1.ReportedEditorMemory
+		window  *zettelv1.ReportedEditorMemory
 		want    EditorMemory
 		invalid bool
 	}{
-		{name: "a window with collections", window: &agentreplv1.ReportedEditorMemory{Collections: 3, CollectionSeconds: 0.6, AllocatedBytes: 50 << 20}, want: EditorMemory{Collections: 3, CollectionSeconds: 0.6, AllocatedBytes: 50 << 20}},
-		{name: "a quiet window", window: &agentreplv1.ReportedEditorMemory{}, want: EditorMemory{}},
-		{name: "negative seconds", window: &agentreplv1.ReportedEditorMemory{Collections: 1, CollectionSeconds: -0.1}, invalid: true},
-		{name: "NaN seconds", window: &agentreplv1.ReportedEditorMemory{Collections: 1, CollectionSeconds: math.NaN()}, invalid: true},
-		{name: "infinite seconds", window: &agentreplv1.ReportedEditorMemory{Collections: 1, CollectionSeconds: math.Inf(1)}, invalid: true},
+		{name: "a window with collections", window: &zettelv1.ReportedEditorMemory{Collections: 3, CollectionSeconds: 0.6, AllocatedBytes: 50 << 20}, want: EditorMemory{Collections: 3, CollectionSeconds: 0.6, AllocatedBytes: 50 << 20}},
+		{name: "a quiet window", window: &zettelv1.ReportedEditorMemory{}, want: EditorMemory{}},
+		{name: "negative seconds", window: &zettelv1.ReportedEditorMemory{Collections: 1, CollectionSeconds: -0.1}, invalid: true},
+		{name: "NaN seconds", window: &zettelv1.ReportedEditorMemory{Collections: 1, CollectionSeconds: math.NaN()}, invalid: true},
+		{name: "infinite seconds", window: &zettelv1.ReportedEditorMemory{Collections: 1, CollectionSeconds: math.Inf(1)}, invalid: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -51,9 +51,9 @@ func TestEditorMemoryWindowsAreServedAsCounters(t *testing.T) {
 
 	// Assert
 	mustContain(t, body,
-		`agentrepl_editor_gc_collections_total 6`,
-		`agentrepl_editor_gc_seconds_total 0.75`,
-		`agentrepl_editor_allocated_bytes_total 1024`,
+		`zettel_editor_gc_collections_total 6`,
+		`zettel_editor_gc_seconds_total 0.75`,
+		`zettel_editor_allocated_bytes_total 1024`,
 	)
 }
 

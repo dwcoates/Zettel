@@ -1,4 +1,4 @@
-// Package logging owns the parts of the agent-repl logging contract that every
+// Package logging owns the parts of the Zettel logging contract that every
 // Go runtime must answer identically.
 //
 // The daemon, the store and the sidecar are separate modules with separate
@@ -8,7 +8,7 @@ package logging
 
 import "time"
 
-// TimestampLayout is the representation every agent-repl runtime writes into a
+// TimestampLayout is the representation every Zettel runtime writes into a
 // record's timestamp field: RFC 3339 in the machine's local zone, on a 24-hour
 // clock, with fixed-width microseconds and an explicit numeric offset.
 //

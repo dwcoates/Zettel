@@ -10,14 +10,14 @@
         "darwin",
         "linux"
       ],
-      "label": "com.agentrepl.learn",
+      "label": "com.zettel.learn",
       "args": [
         "--socket",
-        "~/.cache/agent-repl/sock/learn.sock",
+        "~/.cache/zettel/sock/learn.sock",
         "--db",
         "~/zettel/learn.db",
         "--log",
-        "~/.cache/agent-repl/log/learn.log"
+        "~/.cache/zettel/log/learn.log"
       ],
       "log": {
         "stdout": "learn.out.log",

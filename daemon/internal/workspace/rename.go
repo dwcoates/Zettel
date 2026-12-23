@@ -8,14 +8,14 @@ import (
 	"os"
 	"strings"
 
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/refusalarm"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/refusalarm"
+	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/wsm"
 )
 
 // rpcSetName is the rpc a rename's refusals are spelled under.
@@ -24,7 +24,7 @@ const rpcSetName = "SetWorkspaceName"
 // opRenameMove is the operation a rename's move is recorded under.
 const opRenameMove = "daemon.workspace.rename_move"
 
-// The rename's refusals of a move (agentrepl.v1.SetWorkspaceNameError).
+// The rename's refusals of a move (zettel.v1.SetWorkspaceNameError).
 const (
 	// ArmMerging refuses a rename of a workspace a merge holds or names.
 	ArmMerging = "merging"
@@ -68,7 +68,7 @@ type Renamed struct {
 	To wsm.MoveTarget
 }
 
-// SetName renames WS (agentrepl.v1.SetWorkspaceName).
+// SetName renames WS (zettel.v1.SetWorkspaceName).
 //
 // A RENAME IS TOTAL (owner ruling, 2026-11-25): the workspace's branch and its
 // worktree directory move with its name, so its old name, branch and

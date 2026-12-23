@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/logging/recordlog"
+	sharedlogging "zettel/logging"
+	"zettel/logging/recordlog"
 )
 
 func TestTheCacheDirFollowsXDGWhenItIsSet(t *testing.T) {
@@ -19,8 +19,8 @@ func TestTheCacheDirFollowsXDGWhenItIsSet(t *testing.T) {
 		xdg  string
 		want string
 	}{
-		{name: "the home's cache by default", want: filepath.Join("/home/u", ".cache", "agent-repl")},
-		{name: "XDG's cache when set", xdg: "/xdg", want: filepath.Join("/xdg", "agent-repl")},
+		{name: "the home's cache by default", want: filepath.Join("/home/u", ".cache", "zettel")},
+		{name: "XDG's cache when set", xdg: "/xdg", want: filepath.Join("/xdg", "zettel")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -50,10 +50,10 @@ func TestTheSocketEnvironmentOverridesTheDefault(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			t.Setenv("AGENT_REPL_TESTS_SOCKET", tt.env)
+			t.Setenv("ZETTEL_TESTS_SOCKET", tt.env)
 
 			// Act
-			got := envOr("AGENT_REPL_TESTS_SOCKET", "/default.sock")
+			got := envOr("ZETTEL_TESTS_SOCKET", "/default.sock")
 
 			// Assert
 			if got != tt.want {

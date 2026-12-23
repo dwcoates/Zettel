@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/refusalarm"
-	"agent-repld/internal/semver"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/refusalarm"
+	"zettel/daemon/internal/semver"
+	"zettel/daemon/internal/wsm"
 )
 
 // aPatch is a well-formed increment.
@@ -147,13 +147,13 @@ func TestAnUnreadableRepositoryFailsTheRequestLoudlyAndRecordsNothing(t *testing
 	}
 }
 
-// landWithVersion runs one agent's merge onto agent-repl's master carrying v
+// landWithVersion runs one agent's merge onto Zettel's master carrying v
 // to its end, and answers the error the admission ended on.
 func landWithVersion(t *testing.T, h *harness, v *wsm.VersionIncrement) error {
 	t.Helper()
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gatePasses("daemon")
 	if err := h.request(t, withVersion(v), RequestedByAgent); err != nil {
 		t.Fatalf("Enqueue: %v", err)

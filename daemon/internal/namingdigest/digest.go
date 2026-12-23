@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"agent-repld/internal/runecap"
+	"zettel/daemon/internal/runecap"
 )
 
 // The digest's bounds.

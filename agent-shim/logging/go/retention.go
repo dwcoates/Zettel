@@ -5,7 +5,7 @@ package logging
 //
 // THE RULE. A log file is kept until its LAST WRITE is DefaultRetention old,
 // and is then removed. It is the same rule for every runtime and every log, so
-// nothing on disk is older than a few days and the whole of agent-repl's
+// nothing on disk is older than a few days and the whole of Zettel's
 // logging is bounded by what a few days of writing produces.
 //
 // WHO REMOVES WHAT. Only a file's own writer, or a pruner that has proved no

@@ -5,10 +5,10 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import {
   FindPullRequestOwnerResponseSchema,
   type FindPullRequestOwnerResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_find_pull_request_owner_pb";
-import { OpenExternalResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_external_pb";
-import { SelectInEditorResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_select_in_editor_pb";
-import { OpenWorkspaceResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_find_pull_request_owner_pb";
+import { OpenExternalResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
+import { SelectInEditorResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
+import { OpenWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_open_workspace_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import {

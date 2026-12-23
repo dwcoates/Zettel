@@ -13,7 +13,7 @@
 ;; Programmatic selection (`switch-to-buffer', `display-buffer',
 ;; `pop-to-buffer-same-window' invoked by code) is unaffected — those
 ;; functions never consult the skip predicate, so the rest of the
-;; agent-repl machinery that puts panels into their own dedicated
+;; Zettel machinery that puts panels into their own dedicated
 ;; windows keeps working.
 
 ;;; Code:
@@ -25,33 +25,33 @@
 ;; Cross-file forward declarations.  These sources load in the dependency
 ;; order config.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
-(declare-function agent-repl--agent-panel-buffer-p "core")
-(declare-function agent-repl--buffer-owner "core")
+(declare-function zettel-workspace--agent-panel-buffer-p "core")
+(declare-function zettel-workspace--buffer-owner "core")
 
 (require 'cl-lib)
 
-(defun agent-repl--prev-buffer-skip-agent-panel (_window buffer bury-or-kill)
+(defun zettel-workspace--prev-buffer-skip-agent-panel (_window buffer bury-or-kill)
   "Predicate for `switch-to-prev-buffer-skip'.
 Return non-nil when BUFFER is a Claude panel buffer (the input
 composer or the webview) so it is skipped by `next-buffer',
 `previous-buffer', and the replacement chooser invoked after
 `kill-buffer'."
   (let* ((live-p (buffer-live-p buffer))
-         (ws (and live-p (agent-repl--buffer-owner buffer)))
-         (panel-p (and live-p (agent-repl--agent-panel-buffer-p buffer))))
+         (ws (and live-p (zettel-workspace--buffer-owner buffer)))
+         (panel-p (and live-p (zettel-workspace--agent-panel-buffer-p buffer))))
     ;; This predicate can run once for every candidate in a window's history.
     ;; Keep its branch trace behind verbose logging so buffer cycling remains
     ;; cheap outside an explicitly requested diagnostic session.
-    (agent-repl--log-verbose
+    (zettel-workspace--log-verbose
      ws
      "prevent-select: candidate buffer={buffer} live={live} panel={panel} bury-or-kill={bury_or_kill} skip={skip}"
      :buffer (prin1-to-string (and live-p (buffer-name buffer))) :live live-p :panel panel-p :bury_or_kill (prin1-to-string bury-or-kill) :skip panel-p)
     panel-p))
 
 (setq switch-to-prev-buffer-skip
-      #'agent-repl--prev-buffer-skip-agent-panel)
+      #'zettel-workspace--prev-buffer-skip-agent-panel)
 
-(agent-repl--log '(:agent-repl-central "host-wide buffer selection policy is process-wide")
+(zettel-workspace--log '(:zettel-workspace-central "host-wide buffer selection policy is process-wide")
                   "prevent-select: installed switch-to-prev-buffer-skip predicate={predicate}"
                   :predicate (prin1-to-string switch-to-prev-buffer-skip))
 

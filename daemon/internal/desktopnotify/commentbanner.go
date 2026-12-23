@@ -3,7 +3,7 @@ package desktopnotify
 import (
 	"context"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // KindPullRequestComment is the banner a comment on a followed pull request

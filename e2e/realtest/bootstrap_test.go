@@ -87,7 +87,7 @@ func TestBootstrapGuardMessageNamesTheFakeShimsHook(t *testing.T) {
 	message := rt4BootstrapGuardMessage("/tmp/run/rt4-bootstrap-1", "no record appeared")
 
 	// Assert
-	if !strings.Contains(message, "AGENT_REPL_FAKE_SHIMS=1") {
+	if !strings.Contains(message, "ZETTEL_FAKE_SHIMS=1") {
 		t.Errorf("a failed bootstrap must name the remedy the lead sets on the launch; it said %q", message)
 	}
 }

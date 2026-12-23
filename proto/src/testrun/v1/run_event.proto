@@ -1,7 +1,7 @@
 // run_event.proto — WHAT A TEST RUN REPORTS AS IT GOES: what it planned, each
 // unit's verdict as the unit ends (with the tests it ran), and how the run
 // ended. The runner (testrun) writes these as it runs a selection, and the
-// daemon relays them verbatim to whoever asked (agentrepl.v1 RunTests).
+// daemon relays them verbatim to whoever asked (zettel.v1 RunTests).
 //
 // THE ORDER IS FIXED. A run that can plan states `planned` first, then one
 // `unit_ended` per planned unit, then `ended` last. A selection the runner
@@ -19,7 +19,7 @@ package testrun.v1;
 
 import "testrun/v1/selection.proto";
 
-option go_package = "agentrepl/proto/testrun/v1;testrunv1";
+option go_package = "zettel/proto/testrun/v1;testrunv1";
 
 // One thing a run reports.
 message TestRunEvent {

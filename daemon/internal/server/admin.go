@@ -8,15 +8,15 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/drain"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/drain"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
 // The daemon-admin verbs: the drain schedule, the merge queue, the two health
@@ -28,13 +28,13 @@ import (
 // force answers `nothing_scheduled`.
 func (s *server) UpdateShutdownSchedule(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateShutdownScheduleRequest],
-) (*connect.Response[agentreplv1.UpdateShutdownScheduleResponse], error) {
+	req *connect.Request[zettelv1.UpdateShutdownScheduleRequest],
+) (*connect.Response[zettelv1.UpdateShutdownScheduleResponse], error) {
 	const rpc = "UpdateShutdownSchedule"
 	if err := validateUpdateShutdownScheduleRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.UpdateShutdownScheduleResponse{}
+	resp := &zettelv1.UpdateShutdownScheduleResponse{}
 
 	var err error
 	switch {
@@ -58,8 +58,8 @@ func (s *server) UpdateShutdownSchedule(
 		return answer(resp, s.answerRefusal(s.log, rpc, resp, err, nil))
 	}
 	s.log.Info("daemon.server.update_shutdown_schedule", "applied the shutdown schedule", nil)
-	resp.Result = &agentreplv1.UpdateShutdownScheduleResponse_Success{
-		Success: &agentreplv1.UpdateShutdownScheduleSuccess{},
+	resp.Result = &zettelv1.UpdateShutdownScheduleResponse_Success{
+		Success: &zettelv1.UpdateShutdownScheduleSuccess{},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -69,13 +69,13 @@ func (s *server) UpdateShutdownSchedule(
 // workspace's queued merge, or move one in its queue.
 func (s *server) UpdateMergeQueue(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateMergeQueueRequest],
-) (*connect.Response[agentreplv1.UpdateMergeQueueResponse], error) {
+	req *connect.Request[zettelv1.UpdateMergeQueueRequest],
+) (*connect.Response[zettelv1.UpdateMergeQueueResponse], error) {
 	const rpc = "UpdateMergeQueue"
 	if err := validateUpdateMergeQueueRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.UpdateMergeQueueResponse{}
+	resp := &zettelv1.UpdateMergeQueueResponse{}
 	s.recordMergeQueueAsk(req.Msg)
 
 	if evict := req.Msg.GetEvict(); evict != nil {
@@ -114,13 +114,13 @@ func (s *server) UpdateMergeQueue(
 		_, lead := askerOf(req.Msg.GetRequester())
 		var err error
 		switch change := ignored.GetChange().(type) {
-		case *agentreplv1.UpdateMergeQueueIgnoredRecords_Add:
+		case *zettelv1.UpdateMergeQueueIgnoredRecords_Add:
 			err = s.deps.Merge.IgnoreRecords(ctx, lead, wsm.IgnoredRecordKind{
 				Operation:       change.Add.GetKind().GetOperation(),
 				MessageContains: change.Add.GetKind().GetMessageContains(),
 				Why:             change.Add.GetWhy(),
 			})
-		case *agentreplv1.UpdateMergeQueueIgnoredRecords_Remove:
+		case *zettelv1.UpdateMergeQueueIgnoredRecords_Remove:
 			err = s.deps.Merge.UnignoreRecords(ctx, lead, change.Remove.GetKind().GetOperation(), change.Remove.GetKind().GetMessageContains())
 		default:
 			panic(fmt.Sprintf("server: UpdateMergeQueue ignored_records change %T past validation", ignored.GetChange()))
@@ -188,9 +188,9 @@ func (s *server) actOnQueuedMerge(
 	ctx context.Context,
 	rpc string,
 	ref *workspacev1.WorkspaceRef,
-	resp *agentreplv1.UpdateMergeQueueResponse,
+	resp *zettelv1.UpdateMergeQueueResponse,
 	act func(ids.WorkspaceID) error,
-) (*connect.Response[agentreplv1.UpdateMergeQueueResponse], error) {
+) (*connect.Response[zettelv1.UpdateMergeQueueResponse], error) {
 	subject, cerr, done := s.subjectFor(ctx, rpc, ref, resp)
 	if done {
 		return answer(resp, cerr)
@@ -205,9 +205,9 @@ func (s *server) actOnQueuedMerge(
 // ORCHESTRATOR REPUBLISHED THE QUEUE BEFORE IT RETURNED (merge.rosterQueueDB),
 // so the roster standing now carries the action: its revision is the one a
 // page that already drew the action waits for.
-func (s *server) mergeQueueActed(resp *agentreplv1.UpdateMergeQueueResponse) (*connect.Response[agentreplv1.UpdateMergeQueueResponse], error) {
-	resp.Result = &agentreplv1.UpdateMergeQueueResponse_Success{
-		Success: &agentreplv1.UpdateMergeQueueSuccess{RosterRevision: s.deps.Sidebar.Revision()},
+func (s *server) mergeQueueActed(resp *zettelv1.UpdateMergeQueueResponse) (*connect.Response[zettelv1.UpdateMergeQueueResponse], error) {
+	resp.Result = &zettelv1.UpdateMergeQueueResponse_Success{
+		Success: &zettelv1.UpdateMergeQueueSuccess{RosterRevision: s.deps.Sidebar.Revision()},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -217,7 +217,7 @@ func (s *server) mergeQueueActed(resp *agentreplv1.UpdateMergeQueueResponse) (*c
 // eviction, move and pause. A merge that leaves the queue is
 // never unaccounted for: an eviction the store records only as "the operator"
 // could not be told from a loss (2026-10-24).
-func (s *server) recordMergeQueueAsk(req *agentreplv1.UpdateMergeQueueRequest) {
+func (s *server) recordMergeQueueAsk(req *zettelv1.UpdateMergeQueueRequest) {
 	by, asker := askerOf(req.GetRequester())
 	fields := dlog.Context{"action": mergeQueueActionName(req), "requested_by": by.String()}
 	if asker != "" {
@@ -230,31 +230,31 @@ func (s *server) recordMergeQueueAsk(req *agentreplv1.UpdateMergeQueueRequest) {
 }
 
 // mergeQueueActionName names an UpdateMergeQueue arm for the record.
-func mergeQueueActionName(req *agentreplv1.UpdateMergeQueueRequest) string {
+func mergeQueueActionName(req *zettelv1.UpdateMergeQueueRequest) string {
 	switch req.GetAction().(type) {
-	case *agentreplv1.UpdateMergeQueueRequest_Pause:
+	case *zettelv1.UpdateMergeQueueRequest_Pause:
 		return "pause"
-	case *agentreplv1.UpdateMergeQueueRequest_Resume:
+	case *zettelv1.UpdateMergeQueueRequest_Resume:
 		return "resume"
-	case *agentreplv1.UpdateMergeQueueRequest_Evict:
+	case *zettelv1.UpdateMergeQueueRequest_Evict:
 		return "evict"
-	case *agentreplv1.UpdateMergeQueueRequest_MoveUp:
+	case *zettelv1.UpdateMergeQueueRequest_MoveUp:
 		return "move_up"
-	case *agentreplv1.UpdateMergeQueueRequest_MoveDown:
+	case *zettelv1.UpdateMergeQueueRequest_MoveDown:
 		return "move_down"
-	case *agentreplv1.UpdateMergeQueueRequest_MoveTo:
+	case *zettelv1.UpdateMergeQueueRequest_MoveTo:
 		return "move_to"
-	case *agentreplv1.UpdateMergeQueueRequest_Move:
+	case *zettelv1.UpdateMergeQueueRequest_Move:
 		return "move"
-	case *agentreplv1.UpdateMergeQueueRequest_DeployCheck:
+	case *zettelv1.UpdateMergeQueueRequest_DeployCheck:
 		return "deploy check"
-	case *agentreplv1.UpdateMergeQueueRequest_ReleaseEscalation:
+	case *zettelv1.UpdateMergeQueueRequest_ReleaseEscalation:
 		return "release_escalation"
-	case *agentreplv1.UpdateMergeQueueRequest_GiveUp:
+	case *zettelv1.UpdateMergeQueueRequest_GiveUp:
 		return "give_up"
-	case *agentreplv1.UpdateMergeQueueRequest_AlreadyLanded:
+	case *zettelv1.UpdateMergeQueueRequest_AlreadyLanded:
 		return "already_landed"
-	case *agentreplv1.UpdateMergeQueueRequest_IgnoredRecords:
+	case *zettelv1.UpdateMergeQueueRequest_IgnoredRecords:
 		return "ignored_records"
 	}
 	panic(fmt.Sprintf("server: UpdateMergeQueue arm %T past validation has no name", req.GetAction()))
@@ -262,7 +262,7 @@ func mergeQueueActionName(req *agentreplv1.UpdateMergeQueueRequest) string {
 
 // mergeQueueTarget is the workspace whose merge an arm acts on, nil for a
 // queue-wide arm.
-func mergeQueueTarget(req *agentreplv1.UpdateMergeQueueRequest) *workspacev1.WorkspaceRef {
+func mergeQueueTarget(req *zettelv1.UpdateMergeQueueRequest) *workspacev1.WorkspaceRef {
 	if evict := req.GetEvict(); evict != nil {
 		return evict.GetWorkspace()
 	}
@@ -286,15 +286,15 @@ func mergeQueueTarget(req *agentreplv1.UpdateMergeQueueRequest) *workspacev1.Wor
 
 // movePlaceOf reads a move arm's place as the orchestrator's. Validation
 // refused an unset place before this.
-func movePlaceOf(move *agentreplv1.UpdateMergeQueueMove) merge.MovePlace {
+func movePlaceOf(move *zettelv1.UpdateMergeQueueMove) merge.MovePlace {
 	switch place := move.GetPlace().(type) {
-	case *agentreplv1.UpdateMergeQueueMove_Front:
+	case *zettelv1.UpdateMergeQueueMove_Front:
 		return merge.MovePlace{Kind: wsm.MergePlaceFront}
-	case *agentreplv1.UpdateMergeQueueMove_Back:
+	case *zettelv1.UpdateMergeQueueMove_Back:
 		return merge.MovePlace{Kind: wsm.MergePlaceBack}
-	case *agentreplv1.UpdateMergeQueueMove_Behind:
+	case *zettelv1.UpdateMergeQueueMove_Behind:
 		return merge.MovePlace{Kind: wsm.MergePlaceBehind, Behind: place.Behind.GetMerge()}
-	case *agentreplv1.UpdateMergeQueueMove_Index:
+	case *zettelv1.UpdateMergeQueueMove_Index:
 		return merge.MovePlace{Kind: wsm.MergePlaceIndex, Index: int(place.Index.GetIndex())}
 	}
 	panic(fmt.Sprintf("server: UpdateMergeQueueMove place %T past validation has no place", move.GetPlace()))
@@ -302,11 +302,11 @@ func movePlaceOf(move *agentreplv1.UpdateMergeQueueMove) merge.MovePlace {
 
 // moveToPlaceOf reads a move_to arm's place as the anchor it names and the
 // side of it the merge goes to. Validation refused an unset place before this.
-func moveToPlaceOf(to *agentreplv1.UpdateMergeQueueMoveTo) (*workspacev1.WorkspaceRef, wsm.MergeSide) {
+func moveToPlaceOf(to *zettelv1.UpdateMergeQueueMoveTo) (*workspacev1.WorkspaceRef, wsm.MergeSide) {
 	switch place := to.GetPlace().(type) {
-	case *agentreplv1.UpdateMergeQueueMoveTo_AheadOf:
+	case *zettelv1.UpdateMergeQueueMoveTo_AheadOf:
 		return place.AheadOf, wsm.MergeSideAheadOf
-	case *agentreplv1.UpdateMergeQueueMoveTo_Behind:
+	case *zettelv1.UpdateMergeQueueMoveTo_Behind:
 		return place.Behind, wsm.MergeSideBehind
 	}
 	panic(fmt.Sprintf("server: UpdateMergeQueueMoveTo place %T past validation has no side", to.GetPlace()))
@@ -314,11 +314,11 @@ func moveToPlaceOf(to *agentreplv1.UpdateMergeQueueMoveTo) (*workspacev1.Workspa
 
 // mergeMoveOf reads a move_up or move_down arm as the workspace it names and
 // the move it asks for; ok is false for every other arm.
-func mergeMoveOf(req *agentreplv1.UpdateMergeQueueRequest) (*workspacev1.WorkspaceRef, wsm.MergeMove, bool) {
+func mergeMoveOf(req *zettelv1.UpdateMergeQueueRequest) (*workspacev1.WorkspaceRef, wsm.MergeMove, bool) {
 	switch action := req.GetAction().(type) {
-	case *agentreplv1.UpdateMergeQueueRequest_MoveUp:
+	case *zettelv1.UpdateMergeQueueRequest_MoveUp:
 		return action.MoveUp.GetWorkspace(), wsm.MergeMoveUp, true
-	case *agentreplv1.UpdateMergeQueueRequest_MoveDown:
+	case *zettelv1.UpdateMergeQueueRequest_MoveDown:
 		return action.MoveDown.GetWorkspace(), wsm.MergeMoveDown, true
 	}
 	return nil, 0, false
@@ -337,8 +337,8 @@ func scopeOf(ref *workspacev1.RepositoryRef) *merge.RepositoryScope {
 // ANSWER: it is never a transport error.
 func (s *server) DaemonHealth(
 	ctx context.Context,
-	_ *connect.Request[agentreplv1.DaemonHealthRequest],
-) (*connect.Response[agentreplv1.DaemonHealthResponse], error) {
+	_ *connect.Request[zettelv1.DaemonHealthRequest],
+) (*connect.Response[zettelv1.DaemonHealthResponse], error) {
 	const rpc = "DaemonHealth"
 	report, err := s.deps.Health.Daemon(ctx)
 	if err != nil {
@@ -354,10 +354,10 @@ func (s *server) DaemonHealth(
 // is an answer here too.
 func (s *server) SessionHealth(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SessionHealthRequest],
-) (*connect.Response[agentreplv1.SessionHealthResponse], error) {
+	req *connect.Request[zettelv1.SessionHealthRequest],
+) (*connect.Response[zettelv1.SessionHealthResponse], error) {
 	const rpc = "SessionHealth"
-	resp := &agentreplv1.SessionHealthResponse{}
+	resp := &zettelv1.SessionHealthResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -377,17 +377,17 @@ func (s *server) SessionHealth(
 // record centrally, naming the workspace, and the rpc succeeds.
 func (s *server) ClientLog(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ClientLogRequest],
-) (*connect.Response[agentreplv1.ClientLogResponse], error) {
+	req *connect.Request[zettelv1.ClientLogRequest],
+) (*connect.Response[zettelv1.ClientLogResponse], error) {
 	const rpc = "ClientLog"
 	if err := validateClientLogRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.ClientLogResponse{}
+	resp := &zettelv1.ClientLogResponse{}
 	record := req.Msg.GetRecord()
 	// THE WEBHOST OWNS NO WORKSPACE: its records go to the central sink, and
 	// no workspace is resolved for them.
-	if _, ok := req.Msg.GetSource().(*agentreplv1.ClientLogRequest_Webhost); ok {
+	if _, ok := req.Msg.GetSource().(*zettelv1.ClientLogRequest_Webhost); ok {
 		clientKind, err := clientRuntime(record)
 		if err != nil {
 			return nil, fail(s.log, rpc, err)
@@ -397,7 +397,7 @@ func (s *server) ClientLog(
 		}
 		s.observeWebhostStall(record)
 		s.observeWebhostCensus(record)
-		resp.Result = &agentreplv1.ClientLogResponse_Success{Success: &agentreplv1.ClientLogSuccess{}}
+		resp.Result = &zettelv1.ClientLogResponse_Success{Success: &zettelv1.ClientLogSuccess{}}
 		return connect.NewResponse(resp), nil
 	}
 	subject, cerr, done := s.subjectForClientLog(ctx, rpc, req.Msg.GetWorkspace(), resp)
@@ -413,13 +413,13 @@ func (s *server) ClientLog(
 	}
 	s.observePageCensus(subject.Log, subject.Record.ID, record)
 	s.observePageStall(subject.Log, subject.Record.ID, record)
-	resp.Result = &agentreplv1.ClientLogResponse_Success{Success: &agentreplv1.ClientLogSuccess{}}
+	resp.Result = &zettelv1.ClientLogResponse_Success{Success: &zettelv1.ClientLogSuccess{}}
 	return connect.NewResponse(resp), nil
 }
 
 // clientRecord is RECORD, written by a client of kind CLIENT_KIND, as the
 // durable log takes it.
-func clientRecord(clientKind string, record *agentreplv1.ClientLogRecord) dlog.ClientRecord {
+func clientRecord(clientKind string, record *zettelv1.ClientLogRecord) dlog.ClientRecord {
 	return dlog.ClientRecord{
 		ClientKind: clientKind,
 		Level:      clientLevel(record),
@@ -496,11 +496,11 @@ func (s *server) subjectForClientLog(
 // sink. UNSET intentionally means webapp: the browser was the historical
 // forwarder before the runtime oneof existed, so old senders retain their
 // declared routing while every set arm is handled explicitly.
-func clientRuntime(record *agentreplv1.ClientLogRecord) (string, error) {
+func clientRuntime(record *zettelv1.ClientLogRecord) (string, error) {
 	switch record.GetRuntime().(type) {
-	case nil, *agentreplv1.ClientLogRecord_Webapp:
+	case nil, *zettelv1.ClientLogRecord_Webapp:
 		return dlog.RuntimeWebapp, nil
-	case *agentreplv1.ClientLogRecord_Sidecar:
+	case *zettelv1.ClientLogRecord_Sidecar:
 		return dlog.RuntimeSidecar, nil
 	default:
 		return "", fmt.Errorf("client log record carries an unsupported runtime arm %T", record.GetRuntime())
@@ -508,7 +508,7 @@ func clientRuntime(record *agentreplv1.ClientLogRecord) (string, error) {
 }
 
 // clientLevel renders the record's level arm as the log level's name.
-func clientLevel(record *agentreplv1.ClientLogRecord) string {
+func clientLevel(record *zettelv1.ClientLogRecord) string {
 	switch {
 	case record.GetDebug() != nil:
 		return dlog.LevelDebug
@@ -523,14 +523,14 @@ func clientLevel(record *agentreplv1.ClientLogRecord) string {
 
 // decisionOf reads an intake's decision into the queue's (its validation
 // refused a malformed one before this).
-func decisionOf(m *agentreplv1.UpdateMergeQueueDeployCheck) merge.Decision {
+func decisionOf(m *zettelv1.UpdateMergeQueueDeployCheck) merge.Decision {
 	d := merge.Decision{Kind: merge.DeployCheckApprove, Summary: m.GetSummary()}
 	switch m.GetDecision().(type) {
-	case *agentreplv1.UpdateMergeQueueDeployCheck_Approve:
+	case *zettelv1.UpdateMergeQueueDeployCheck_Approve:
 		d.Problems = problemsOf(m.GetApprove().GetIgnored())
-	case *agentreplv1.UpdateMergeQueueDeployCheck_Escalate:
+	case *zettelv1.UpdateMergeQueueDeployCheck_Escalate:
 		d.Kind, d.Problems = merge.DeployCheckEscalate, problemsOf(m.GetEscalate().GetProblems())
-	case *agentreplv1.UpdateMergeQueueDeployCheck_Dispatch:
+	case *zettelv1.UpdateMergeQueueDeployCheck_Dispatch:
 		dispatch := m.GetDispatch()
 		d.Kind, d.Problems = merge.DeployCheckDispatch, problemsOf(dispatch.GetProblems())
 	}
@@ -538,7 +538,7 @@ func decisionOf(m *agentreplv1.UpdateMergeQueueDeployCheck) merge.Decision {
 }
 
 // problemsOf reads a decision's problems into the queue's.
-func problemsOf(problems []*agentreplv1.DeployProblem) []merge.DeployProblem {
+func problemsOf(problems []*zettelv1.DeployProblem) []merge.DeployProblem {
 	var out []merge.DeployProblem
 	for _, p := range problems {
 		problem := merge.DeployProblem{Statement: p.GetStatement(), Evidence: p.GetEvidence()}

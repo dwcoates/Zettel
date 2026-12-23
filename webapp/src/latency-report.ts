@@ -32,7 +32,7 @@ import {
   type ReportedLatency,
   type ReportedLatencyKind,
   type ReportLatenciesResponse,
-} from "../../proto/gen/ts/agentrepl/v1/endpoint_report_latencies_pb";
+} from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import type { WorkspaceRef } from "../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createLogger } from "./log.js";
 import type { DaemonContext } from "./rpc/context.js";

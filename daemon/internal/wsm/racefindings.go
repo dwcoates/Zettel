@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
 // THE QUEUE'S RACE FINDINGS (owner ruling, 2026-11-25). A test that failed in a
@@ -134,7 +134,7 @@ FROM queue_race_findings f, (
   UNION ALL SELECT 'TestQueryDiedDrawsTheTurnsTerminal', 'land-handover-keeps-pages'
   UNION ALL SELECT 'TestRosterRowIsTurnDiedWhenTheQueryDiesUnderATurn', 'handover-page-single-attach'
   UNION ALL SELECT 'TestAParentWithAnOpenChildIsNotKilled', 'visibility-page-load-metrics'
-  UNION ALL SELECT 'TestPromptsHeldBeforeAMergeLeaseStayHeld', 'agent-repl-slack-threads'
+  UNION ALL SELECT 'TestPromptsHeldBeforeAMergeLeaseStayHeld', 'zettel-workspace-slack-threads'
   UNION ALL SELECT 'TestARequiredWarningCountsAsStaleUntilItIsProduced', 'repository-lead-land-3'
 ) m
 WHERE f.test = m.test;
@@ -146,7 +146,7 @@ WHERE f.test = m.test;
 const GateFailureKeep = 30 * 24 * time.Hour
 
 // RaceFindingRef names one race finding of a repository: its test, in the
-// suite that ran it (agentrepl.v1.QueueRaceFindingRef).
+// suite that ran it (zettel.v1.QueueRaceFindingRef).
 type RaceFindingRef struct {
 	Suite string
 	Test  string

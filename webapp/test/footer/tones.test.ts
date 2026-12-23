@@ -26,7 +26,7 @@ describe("FOOTER_STATUS_CASES: the arm set is the schema's", () => {
   it("names the nineteen arms the contract carries", () => {
     expect([...FOOTER_STATUS_CASES].sort()).toEqual(
       [
-        "agentReplFault",
+        "zettelFault",
         "background",
         "finishing",
         "degraded",
@@ -94,7 +94,7 @@ describe("statusArmClass", () => {
     // unusable — the same claim, and the same color, as the roster's
     // vendor_blocked.
     ["vendorFault", "tone-turquoise"],
-    ["agentReplFault", "tone-blue"],
+    ["zettelFault", "tone-blue"],
     ["networkFault", "tone-blue"],
     ["finishing", "tone-blue"],
     ["loading", "tone-red"],

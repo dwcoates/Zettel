@@ -9,26 +9,26 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/structpb"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/pageheld"
-	"agent-repld/internal/stallbeat"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/pageheld"
+	"zettel/daemon/internal/stallbeat"
 )
 
 // webhostRecord is a webhost ClientLog request carrying one record.
-func webhostRecord(t *testing.T, operation, timestamp string, ctx map[string]any) *connect.Request[agentreplv1.ClientLogRequest] {
+func webhostRecord(t *testing.T, operation, timestamp string, ctx map[string]any) *connect.Request[zettelv1.ClientLogRequest] {
 	t.Helper()
 	fields, err := structpb.NewStruct(ctx)
 	if err != nil {
 		t.Fatalf("structpb.NewStruct: %v", err)
 	}
-	return connect.NewRequest(&agentreplv1.ClientLogRequest{
-		Source: &agentreplv1.ClientLogRequest_Webhost{Webhost: &agentreplv1.ClientLogWebhost{}},
-		Record: &agentreplv1.ClientLogRecord{
+	return connect.NewRequest(&zettelv1.ClientLogRequest{
+		Source: &zettelv1.ClientLogRequest_Webhost{Webhost: &zettelv1.ClientLogWebhost{}},
+		Record: &zettelv1.ClientLogRecord{
 			Site: "0123456789ab", Template: "a test record",
-			Level:     &agentreplv1.ClientLogRecord_Info{Info: &agentreplv1.ClientLogLevelInfo{}},
+			Level:     &zettelv1.ClientLogRecord_Info{Info: &zettelv1.ClientLogLevelInfo{}},
 			Operation: operation,
 			Message:   "a record",
 			Timestamp: timestamp,
@@ -104,10 +104,10 @@ func TestClientLogRecordsAnUnreadableStallAndObservesNothing(t *testing.T) {
 }
 
 // workspaceRecord is a workspace ClientLog request carrying one record.
-func workspaceRecord(t *testing.T, operation, timestamp string, ctx map[string]any) *connect.Request[agentreplv1.ClientLogRequest] {
+func workspaceRecord(t *testing.T, operation, timestamp string, ctx map[string]any) *connect.Request[zettelv1.ClientLogRequest] {
 	t.Helper()
 	req := webhostRecord(t, operation, timestamp, ctx)
-	req.Msg.Source = &agentreplv1.ClientLogRequest_Workspace{Workspace: ref()}
+	req.Msg.Source = &zettelv1.ClientLogRequest_Workspace{Workspace: ref()}
 	return req
 }
 
@@ -122,12 +122,12 @@ func TestClientLogHandsACensusToTheStallBeat(t *testing.T) {
 	notShown := false
 	tests := []struct {
 		name string
-		req  func(t *testing.T) *connect.Request[agentreplv1.ClientLogRequest]
+		req  func(t *testing.T) *connect.Request[zettelv1.ClientLogRequest]
 		want []observedCensus
 	}{
 		{
 			name: "a page census reaches the beat named by its workspace",
-			req: func(t *testing.T) *connect.Request[agentreplv1.ClientLogRequest] {
+			req: func(t *testing.T) *connect.Request[zettelv1.ClientLogRequest] {
 				return workspaceRecord(t, "page.census", censusStamp, map[string]any{
 					"dom_nodes": 1701, "feed_rows": 53, "animations": 3, "visibility": "hidden"})
 			},
@@ -136,7 +136,7 @@ func TestClientLogHandsACensusToTheStallBeat(t *testing.T) {
 		},
 		{
 			name: "a page census states whether the host shows the page",
-			req: func(t *testing.T) *connect.Request[agentreplv1.ClientLogRequest] {
+			req: func(t *testing.T) *connect.Request[zettelv1.ClientLogRequest] {
 				return workspaceRecord(t, "page.census", censusStamp, map[string]any{
 					"dom_nodes": 1701, "feed_rows": 53, "animations": 3, "visibility": "visible", "shown": false})
 			},
@@ -145,7 +145,7 @@ func TestClientLogHandsACensusToTheStallBeat(t *testing.T) {
 		},
 		{
 			name: "a webhost census reaches the beat named by its document",
-			req: func(t *testing.T) *connect.Request[agentreplv1.ClientLogRequest] {
+			req: func(t *testing.T) *connect.Request[zettelv1.ClientLogRequest] {
 				return webhostRecord(t, "webhost.census", censusStamp, map[string]any{
 					"webhost_document": "sidebar", "pages": 0, "host": map[string]any{"dom_nodes": 8911, "feed_rows": 0}})
 			},
@@ -154,7 +154,7 @@ func TestClientLogHandsACensusToTheStallBeat(t *testing.T) {
 		},
 		{
 			name: "any other workspace record does not",
-			req: func(t *testing.T) *connect.Request[agentreplv1.ClientLogRequest] {
+			req: func(t *testing.T) *connect.Request[zettelv1.ClientLogRequest] {
 				return workspaceRecord(t, "page.repaint", censusStamp, map[string]any{"dom_nodes": 1})
 			},
 		},
@@ -192,24 +192,24 @@ func TestClientLogHandsACensusToTheStallBeat(t *testing.T) {
 func TestClientLogRecordsAnUnreadableCensusAndObservesNothing(t *testing.T) {
 	tests := []struct {
 		name string
-		req  func(t *testing.T) *connect.Request[agentreplv1.ClientLogRequest]
+		req  func(t *testing.T) *connect.Request[zettelv1.ClientLogRequest]
 	}{
-		{name: "a page census with no readable moment", req: func(t *testing.T) *connect.Request[agentreplv1.ClientLogRequest] {
+		{name: "a page census with no readable moment", req: func(t *testing.T) *connect.Request[zettelv1.ClientLogRequest] {
 			return workspaceRecord(t, "page.census", "not a time", map[string]any{"dom_nodes": 1, "feed_rows": 0, "animations": 0, "visibility": "hidden"})
 		}},
-		{name: "a page census with no element count", req: func(t *testing.T) *connect.Request[agentreplv1.ClientLogRequest] {
+		{name: "a page census with no element count", req: func(t *testing.T) *connect.Request[zettelv1.ClientLogRequest] {
 			return workspaceRecord(t, "page.census", censusStamp, map[string]any{"feed_rows": 0, "animations": 0, "visibility": "hidden"})
 		}},
-		{name: "a page census with no visibility", req: func(t *testing.T) *connect.Request[agentreplv1.ClientLogRequest] {
+		{name: "a page census with no visibility", req: func(t *testing.T) *connect.Request[zettelv1.ClientLogRequest] {
 			return workspaceRecord(t, "page.census", censusStamp, map[string]any{"dom_nodes": 1, "feed_rows": 0, "animations": 0})
 		}},
-		{name: "a page census whose shown is not a boolean", req: func(t *testing.T) *connect.Request[agentreplv1.ClientLogRequest] {
+		{name: "a page census whose shown is not a boolean", req: func(t *testing.T) *connect.Request[zettelv1.ClientLogRequest] {
 			return workspaceRecord(t, "page.census", censusStamp, map[string]any{"dom_nodes": 1, "feed_rows": 0, "animations": 0, "visibility": "visible", "shown": "yes"})
 		}},
-		{name: "a webhost census with no document", req: func(t *testing.T) *connect.Request[agentreplv1.ClientLogRequest] {
+		{name: "a webhost census with no document", req: func(t *testing.T) *connect.Request[zettelv1.ClientLogRequest] {
 			return webhostRecord(t, "webhost.census", censusStamp, map[string]any{"host": map[string]any{"dom_nodes": 1, "feed_rows": 0}})
 		}},
-		{name: "a webhost census with no document size", req: func(t *testing.T) *connect.Request[agentreplv1.ClientLogRequest] {
+		{name: "a webhost census with no document size", req: func(t *testing.T) *connect.Request[zettelv1.ClientLogRequest] {
 			return webhostRecord(t, "webhost.census", censusStamp, map[string]any{"webhost_document": "host"})
 		}},
 	}
@@ -239,19 +239,19 @@ func TestClientLogRecordsAnUnreadableCensusAndObservesNothing(t *testing.T) {
 func TestAWorkspaceSubscriptionTellsTheSupersededPageTracker(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.SubscribePageRequest
+		req  *zettelv1.SubscribePageRequest
 		want []servedPage
 	}{
 		{
 			name: "a topbar subscription names its page and workspace",
-			req: &agentreplv1.SubscribePageRequest{Page: "page-1", Subscription: "topbar-1",
-				Request: &agentreplv1.SubscribePageRequest_Topbar{Topbar: &agentreplv1.WatchTopbarRequest{Workspace: ref()}}},
+			req: &zettelv1.SubscribePageRequest{Page: "page-1", Subscription: "topbar-1",
+				Request: &zettelv1.SubscribePageRequest_Topbar{Topbar: &zettelv1.WatchTopbarRequest{Workspace: ref()}}},
 			want: []servedPage{{page: "page-1", ws: testWorkspaceID}},
 		},
 		{
 			name: "a roster subscription serves no workspace",
-			req: &agentreplv1.SubscribePageRequest{Page: "page-1", Subscription: "roster-1",
-				Request: &agentreplv1.SubscribePageRequest_Roster{Roster: &agentreplv1.WatchWorkspaceRosterRequest{}}},
+			req: &zettelv1.SubscribePageRequest{Page: "page-1", Subscription: "roster-1",
+				Request: &zettelv1.SubscribePageRequest_Roster{Roster: &zettelv1.WatchWorkspaceRosterRequest{}}},
 		},
 	}
 	for _, tt := range tests {
@@ -342,17 +342,17 @@ func TestClientLogRecordsAnUnreadablePageStallAndObservesNothing(t *testing.T) {
 
 // openPageView opens a workspace page view's stream for WS and reads its
 // attachment latch, so the held-page table counts the view.
-func openPageView(t *testing.T, h *harness, ctx context.Context, page string, ws *workspacev1.WorkspaceRef) *connect.ServerStreamForClient[agentreplv1.WatchPageResponse] {
+func openPageView(t *testing.T, h *harness, ctx context.Context, page string, ws *workspacev1.WorkspaceRef) *connect.ServerStreamForClient[zettelv1.WatchPageResponse] {
 	t.Helper()
 	return openEditorPageView(t, h, ctx, page, ws, nil)
 }
 
 // openEditorPageView opens a page view's stream of WS that EDITOR's web view
 // holds, and reads its attachment latch, so the held-page table counts it.
-func openEditorPageView(t *testing.T, h *harness, ctx context.Context, page string, ws *workspacev1.WorkspaceRef, editor *agentreplv1.EditorInstance) *connect.ServerStreamForClient[agentreplv1.WatchPageResponse] {
+func openEditorPageView(t *testing.T, h *harness, ctx context.Context, page string, ws *workspacev1.WorkspaceRef, editor *zettelv1.EditorInstance) *connect.ServerStreamForClient[zettelv1.WatchPageResponse] {
 	t.Helper()
-	stream, err := h.Client.WatchPage(ctx, connect.NewRequest(&agentreplv1.WatchPageRequest{
-		Page: page, Document: &agentreplv1.WatchPageRequest_WorkspacePage{WorkspacePage: &agentreplv1.WorkspacePageDocument{Workspace: ws, Editor: editor}},
+	stream, err := h.Client.WatchPage(ctx, connect.NewRequest(&zettelv1.WatchPageRequest{
+		Page: page, Document: &zettelv1.WatchPageRequest_WorkspacePage{WorkspacePage: &zettelv1.WorkspacePageDocument{Workspace: ws, Editor: editor}},
 	}))
 	if err != nil {
 		t.Fatalf("open the page view's stream: %v", err)
@@ -389,10 +389,10 @@ func TestAPageViewsStreamCountsItsPageHeldWhileItStands(t *testing.T) {
 func TestAMalformedPageViewIsRefused(t *testing.T) {
 	tests := []struct {
 		name     string
-		document *agentreplv1.WorkspacePageDocument
+		document *zettelv1.WorkspacePageDocument
 	}{
-		{name: "a page view naming no workspace", document: &agentreplv1.WorkspacePageDocument{}},
-		{name: "a page view naming an editor with no id", document: &agentreplv1.WorkspacePageDocument{Workspace: ref(), Editor: &agentreplv1.EditorInstance{}}},
+		{name: "a page view naming no workspace", document: &zettelv1.WorkspacePageDocument{}},
+		{name: "a page view naming an editor with no id", document: &zettelv1.WorkspacePageDocument{Workspace: ref(), Editor: &zettelv1.EditorInstance{}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -400,8 +400,8 @@ func TestAMalformedPageViewIsRefused(t *testing.T) {
 			h := newHarness(t)
 
 			// Act
-			stream, err := h.Client.WatchPage(context.Background(), connect.NewRequest(&agentreplv1.WatchPageRequest{
-				Page: "page-1", Document: &agentreplv1.WatchPageRequest_WorkspacePage{WorkspacePage: tt.document},
+			stream, err := h.Client.WatchPage(context.Background(), connect.NewRequest(&zettelv1.WatchPageRequest{
+				Page: "page-1", Document: &zettelv1.WatchPageRequest_WorkspacePage{WorkspacePage: tt.document},
 			}))
 			if err == nil && stream.Receive() {
 				t.Fatal("the malformed page view attached")
@@ -425,7 +425,7 @@ func TestAPageViewIsComparedWithItsOwnEditorsReport(t *testing.T) {
 	tests := []struct {
 		name string
 		// viewEditor is the editor the page view names; main reports the page.
-		viewEditor *agentreplv1.EditorInstance
+		viewEditor *zettelv1.EditorInstance
 		want       []pageheld.Cause
 	}{
 		{name: "the view names the editor that reports it", viewEditor: editorNamed("main")},
@@ -436,9 +436,9 @@ func TestAPageViewIsComparedWithItsOwnEditorsReport(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			holdEditorHostStream(t, h, editorNamed("main"))
-			reportPageState(t, h, &agentreplv1.ReportPageStateRequest{
+			reportPageState(t, h, &zettelv1.ReportPageStateRequest{
 				Editor: editorNamed("main"),
-				Report: &agentreplv1.ReportPageStateRequest_Held{Held: &agentreplv1.ReportPageStateHeld{Reason: shownReason()}},
+				Report: &zettelv1.ReportPageStateRequest_Held{Held: &zettelv1.ReportPageStateHeld{Reason: shownReason()}},
 			})
 			ctx, cancel := context.WithTimeout(context.Background(), openBound)
 			defer cancel()

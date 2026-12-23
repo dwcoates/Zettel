@@ -26,7 +26,7 @@ syntax = "proto3";
 
 package frontend.v1;
 
-option go_package = "agentrepl/proto/frontend/v1;frontendv1";
+option go_package = "zettel/proto/frontend/v1;frontendv1";
 
 // ---- Prose: a parsed text ------------------------------------------------
 
@@ -114,7 +114,7 @@ message ProseEntryTreeNode {
   // What the node is. THE ARM IS THE KIND.
   oneof kind {
     // An entry the person wrote: a click target that reveals the response
-    // node it answers (agentrepl.v1.SelectFeedRowEntry).
+    // node it answers (zettel.v1.SelectFeedRowEntry).
     ProseEntryTreeNodeAnswer answer = 5;
     // An ancestor a deeper entry's label implies, which no entry answers:
     // drawn by its label alone, dimmed.

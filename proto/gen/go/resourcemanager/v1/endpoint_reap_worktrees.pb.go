@@ -6,7 +6,7 @@
 // The reaper (daemon/internal/worktreereap) removes every linked worktree
 // whose changes have landed on its repository's default branch once it has
 // been idle a day, and deletes its branch; it preserves under
-// refs/agent-repl/expired/<workspace> (refs/agent-repl/reaped/ for a tree no
+// refs/zettel/expired/<workspace> (refs/zettel/reaped/ for a tree no
 // workspace names) and removes a worktree that never landed once it has
 // existed a week of unbroken repository activity, or once its workspace is
 // closed and nobody has touched it for three days; it prunes stale
@@ -858,7 +858,7 @@ const file_resourcemanager_v1_endpoint_reap_worktrees_proto_rawDesc = "" +
 	"#REAP_WORKTREES_KEEP_REASON_UNLANDED\x10\x0e\x121\n" +
 	"-REAP_WORKTREES_KEEP_REASON_NOT_ONLY_LOG_LINKS\x10\x0f\x12,\n" +
 	"(REAP_WORKTREES_KEEP_REASON_REMOVE_FAILED\x10\x10\x12.\n" +
-	"*REAP_WORKTREES_KEEP_REASON_PRESERVE_FAILED\x10\x11B6Z4agentrepl/proto/resourcemanager/v1;resourcemanagerv1b\x06proto3"
+	"*REAP_WORKTREES_KEEP_REASON_PRESERVE_FAILED\x10\x11B3Z1zettel/proto/resourcemanager/v1;resourcemanagerv1b\x06proto3"
 
 var (
 	file_resourcemanager_v1_endpoint_reap_worktrees_proto_rawDescOnce sync.Once

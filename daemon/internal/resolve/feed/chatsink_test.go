@@ -4,9 +4,9 @@ import (
 	"reflect"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // THE CHAT SINK: a turn's prose, its concluded answer and its end, told to

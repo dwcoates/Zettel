@@ -8,13 +8,13 @@ highlight sets up.
 ## Assumptions (autonomous design)
 
 - The webview already reports every settled highlight to the daemon
-  (`agentrepl.v1.SelectResponseText`), and the daemon is the highlight's only
+  (`zettel.v1.SelectResponseText`), and the daemon is the highlight's only
   holder, so the daemon is where the focus request originates. Evidence tier:
   existing code (`daemon/internal/server/response_text.go`).
 - Chat threads already do exactly this for their own highlight through
-  `agentrepl.v1.WatchHostWorkspaceResponse.chat_text_highlighted`, and Emacs
+  `zettel.v1.WatchHostWorkspaceResponse.chat_text_highlighted`, and Emacs
   handles both reply picks through one handler
-  (`lisp/host.el` `agent-repl-host--reply-target-picked`). Evidence tier:
+  (`lisp/host.el` `zettel-workspace-host--reply-target-picked`). Evidence tier:
   existing code.
 
 ## Iteration sequence
@@ -24,10 +24,10 @@ conventions are unchanged (the host watch stream already exists).
 
 ## Landed changes
 
-### `agentrepl.v1.WatchHostWorkspaceResponse.push` gains `response_text_highlighted`
+### `zettel.v1.WatchHostWorkspaceResponse.push` gains `response_text_highlighted`
 
 - **What changed.** A new event arm, `response_text_highlighted` (field 18),
-  carrying the empty `agentrepl.v1.HostWorkspaceResponseTextHighlighted`.
+  carrying the empty `zettel.v1.HostWorkspaceResponseTextHighlighted`.
 - **Why.** After highlighting words the reader's next act is typing the
   revision, and the keyboard is still in the webview.
 - **Why a new arm and not `chat_text_highlighted`.** That arm names a chat

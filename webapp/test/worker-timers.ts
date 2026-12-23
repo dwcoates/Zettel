@@ -16,7 +16,7 @@ const TIMERS = ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] as
 type Timers = Array<[name: string, made: PropertyDescriptor]>;
 
 /** Where the worker keeps its timers: modules are evaluated again for each file, the global is not. */
-const REAL_TIMERS = Symbol.for("agent-repl.test.real-timers");
+const REAL_TIMERS = Symbol.for("zettel.test.real-timers");
 
 /**
  * Records the worker's timers the first time it is called in the worker,

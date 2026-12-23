@@ -4,10 +4,10 @@ import (
 	"context"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	testrunv1 "agentrepl/proto/testrun/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
-	"agent-repld/internal/pullrefs"
+	"zettel/daemon/internal/pullrefs"
 
 	// The daemon's SQLite driver. Registered here because wsm is the sole
 	// owner of the database handle; nothing else opens it.
@@ -1418,11 +1418,11 @@ type DB interface {
 	// carried, answering true when it differs from the last one recorded (a
 	// full Emacs restart) and false for the same one (a reconnect).
 	NoteEditorInstance(ctx context.Context, instance string, at time.Time) (bool, error)
-	// AgentReplSession loads agent-repl's session, reporting false when none
+	// ZettelSession loads Zettel's session, reporting false when none
 	// has begun.
-	AgentReplSession(ctx context.Context) (AgentReplSession, bool, error)
-	// PutAgentReplSession replaces agent-repl's session whole.
-	PutAgentReplSession(ctx context.Context, session AgentReplSession) error
+	ZettelSession(ctx context.Context) (ZettelSession, bool, error)
+	// PutZettelSession replaces Zettel's session whole.
+	PutZettelSession(ctx context.Context, session ZettelSession) error
 
 	// Turn answers one recorded turn whole; ErrNotFound for a turn the
 	// workspace never recorded.

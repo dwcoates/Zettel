@@ -5,10 +5,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/workspace"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/workspace"
 )
 
 // ListWorkspaceTranscripts answers every vendor conversation filed under a
@@ -18,10 +18,10 @@ import (
 // transcript set changes only when a conversation is started or cleared.
 func (s *server) ListWorkspaceTranscripts(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ListWorkspaceTranscriptsRequest],
-) (*connect.Response[agentreplv1.ListWorkspaceTranscriptsResponse], error) {
+	req *connect.Request[zettelv1.ListWorkspaceTranscriptsRequest],
+) (*connect.Response[zettelv1.ListWorkspaceTranscriptsResponse], error) {
 	const rpc = "ListWorkspaceTranscripts"
-	resp := &agentreplv1.ListWorkspaceTranscriptsResponse{}
+	resp := &zettelv1.ListWorkspaceTranscriptsResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -30,8 +30,8 @@ func (s *server) ListWorkspaceTranscripts(
 	if err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
-	resp.Result = &agentreplv1.ListWorkspaceTranscriptsResponse_Success{
-		Success: &agentreplv1.ListWorkspaceTranscriptsSuccess{Transcripts: transcripts},
+	resp.Result = &zettelv1.ListWorkspaceTranscriptsResponse_Success{
+		Success: &zettelv1.ListWorkspaceTranscriptsSuccess{Transcripts: transcripts},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -40,10 +40,10 @@ func (s *server) ListWorkspaceTranscripts(
 // in its own directory.
 func (s *server) BindWorkspaceSession(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.BindWorkspaceSessionRequest],
-) (*connect.Response[agentreplv1.BindWorkspaceSessionResponse], error) {
+	req *connect.Request[zettelv1.BindWorkspaceSessionRequest],
+) (*connect.Response[zettelv1.BindWorkspaceSessionResponse], error) {
 	const rpc = "BindWorkspaceSession"
-	resp := &agentreplv1.BindWorkspaceSessionResponse{}
+	resp := &zettelv1.BindWorkspaceSessionResponse{}
 	if cerr := validateBindWorkspaceSessionRequest(req.Msg); cerr != nil {
 		return answer(resp, cerr)
 	}
@@ -65,8 +65,8 @@ func (s *server) BindWorkspaceSession(
 	// The bind swapped the session behind the workspace; the host view is
 	// recomposed from what the swap left behind, as an open's is.
 	s.PublishHostWorkspace(ctx, subject.Record.ID)
-	resp.Result = &agentreplv1.BindWorkspaceSessionResponse_Success{
-		Success: &agentreplv1.BindWorkspaceSessionSuccess{},
+	resp.Result = &zettelv1.BindWorkspaceSessionResponse_Success{
+		Success: &zettelv1.BindWorkspaceSessionSuccess{},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -95,13 +95,13 @@ type bindProgressReporter struct {
 func (r bindProgressReporter) Stage(stage workspace.BindStage) {
 	switch stage {
 	case workspace.BindStageStartingSession:
-		r.server.MutationProgress(&agentreplv1.WorkspaceMutationProgress{
+		r.server.MutationProgress(&zettelv1.WorkspaceMutationProgress{
 			OpId: r.opID,
-			Event: &agentreplv1.WorkspaceMutationProgress_Open{
-				Open: &agentreplv1.WorkspaceOpenProgress{
-					EnteredStage: &agentreplv1.WorkspaceOpenStage{
-						Stage: &agentreplv1.WorkspaceOpenStage_StartingSession{
-							StartingSession: &agentreplv1.WorkspaceOpenStageStartingSession{},
+			Event: &zettelv1.WorkspaceMutationProgress_Open{
+				Open: &zettelv1.WorkspaceOpenProgress{
+					EnteredStage: &zettelv1.WorkspaceOpenStage{
+						Stage: &zettelv1.WorkspaceOpenStage_StartingSession{
+							StartingSession: &zettelv1.WorkspaceOpenStageStartingSession{},
 						},
 					},
 				},

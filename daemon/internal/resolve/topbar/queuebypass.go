@@ -3,14 +3,14 @@ package topbar
 import (
 	"fmt"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 )
 
 // THE QUEUE-BYPASS CHIP is the daemon's view of the workspace's standing
-// toward its repository's queue bypass mode (agentrepl.v1.UpdateQueueBypassMode).
+// toward its repository's queue bypass mode (zettel.v1.UpdateQueueBypassMode).
 // It rides the naming (Naming.QueueBypass) so the strip the naming completes
 // already draws it, and a change is stated alone (SetQueueBypass) for every
 // workspace of the repository, since a take or a release changes each

@@ -19,14 +19,14 @@ import (
 	"syscall"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
-	"agentrepl/protohelpers/rosterwalk"
-	"agentrepl/shim-claude-sidecar/internal/logging"
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/structpb"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
+	"zettel/protohelpers/rosterwalk"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 const requestTimeout = 2 * time.Second
@@ -79,7 +79,7 @@ type cachedWorkspaceRef struct {
 }
 
 // Client resolves daemon.addr and forwards one file-scoped diagnostic through
-// agentrepl.v1.AgentRepl.ClientLog. The HTTP client is shared so sequential
+// zettel.v1.Zettel.ClientLog. The HTTP client is shared so sequential
 // records reuse the loopback connection; the generated Connect client is
 // rebuilt from the current address because daemon handover changes it.
 type Client struct {
@@ -118,7 +118,7 @@ type Client struct {
 	seenServing map[string]struct{}
 }
 
-// New constructs the forwarding boundary for one resolved agent-repl state
+// New constructs the forwarding boundary for one resolved Zettel state
 // root. An empty state root is an invariant violation: there is then no honest
 // place from which to resolve the daemon that owns sidecar.log.
 func New(stateDir string) *Client {
@@ -217,7 +217,7 @@ func (c *Client) Forward(record logging.ForwardRecord) (string, error) {
 	if err != nil {
 		return address, fmt.Errorf("encode context for %s: %w", record.Operation, err)
 	}
-	requestRecord := &agentreplv1.ClientLogRecord{
+	requestRecord := &zettelv1.ClientLogRecord{
 		Operation: record.Operation,
 		Message:   record.Message,
 		Site:      record.Site,
@@ -225,12 +225,12 @@ func (c *Client) Forward(record logging.ForwardRecord) (string, error) {
 		Context:   contextValue,
 		Timestamp: record.Timestamp,
 		Verbose:   record.Verbose,
-		Runtime: &agentreplv1.ClientLogRecord_Sidecar{
-			Sidecar: &agentreplv1.ClientLogRuntimeSidecar{},
+		Runtime: &zettelv1.ClientLogRecord_Sidecar{
+			Sidecar: &zettelv1.ClientLogRuntimeSidecar{},
 		},
 	}
 	setLevel(requestRecord, record.Level)
-	client := agentreplv1connect.NewAgentReplClient(c.http, "http://"+address)
+	client := zettelv1connect.NewZettelClient(c.http, "http://"+address)
 	ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
 	defer cancel()
 	dir, err := normalizeWorkspaceDir(record.WorkspaceDir)
@@ -281,22 +281,22 @@ func (c *Client) Forward(record logging.ForwardRecord) (string, error) {
 // is about the transport or the record and is final for this attempt.
 func (c *Client) deliver(
 	ctx context.Context,
-	client agentreplv1connect.AgentReplClient,
+	client zettelv1connect.ZettelClient,
 	address string,
 	workspace *workspacev1.WorkspaceRef,
-	requestRecord *agentreplv1.ClientLogRecord,
+	requestRecord *zettelv1.ClientLogRecord,
 ) (departed bool, err error) {
-	response, err := client.ClientLog(ctx, connect.NewRequest(&agentreplv1.ClientLogRequest{
-		Source: &agentreplv1.ClientLogRequest_Workspace{Workspace: workspace},
+	response, err := client.ClientLog(ctx, connect.NewRequest(&zettelv1.ClientLogRequest{
+		Source: &zettelv1.ClientLogRequest_Workspace{Workspace: workspace},
 		Record: requestRecord,
 	}))
 	if err != nil {
 		return false, fmt.Errorf("ClientLog at %s: %w", address, err)
 	}
 	switch response.Msg.GetResult().(type) {
-	case *agentreplv1.ClientLogResponse_Success:
+	case *zettelv1.ClientLogResponse_Success:
 		return false, nil
-	case *agentreplv1.ClientLogResponse_Error:
+	case *zettelv1.ClientLogResponse_Error:
 		if response.Msg.GetError().GetUnknownWorkspace() != nil {
 			// THE WORKSPACE DEPARTED WHILE THIS RECORD WAS IN FLIGHT, or the
 			// ref came from a roster that has since moved. Either way the id
@@ -357,7 +357,7 @@ func (c *Client) classifyForward(err error, usedAddress string, usedPID int, use
 // for the roster now, and from the roster itself otherwise.
 func (c *Client) resolveWorkspace(
 	ctx context.Context,
-	client agentreplv1connect.AgentReplClient,
+	client zettelv1connect.ZettelClient,
 	address string,
 	wanted string,
 ) (*workspacev1.WorkspaceRef, error) {
@@ -367,7 +367,7 @@ func (c *Client) resolveWorkspace(
 
 	streamCtx, stopStream := context.WithCancel(ctx)
 	stream, err := client.WatchWorkspaceRoster(streamCtx,
-		connect.NewRequest(&agentreplv1.WatchWorkspaceRosterRequest{}))
+		connect.NewRequest(&zettelv1.WatchWorkspaceRosterRequest{}))
 	if err != nil {
 		stopStream()
 		return nil, fmt.Errorf("WatchWorkspaceRoster at %s: %w", address, err)
@@ -379,7 +379,7 @@ func (c *Client) resolveWorkspace(
 	// The roster topic replays its current, COMPLETE snapshot to every fresh
 	// subscriber as the first streamed message, every stream of the push set
 	// (see the daemon's watchWorkspaceRoster). A MERGED workspace is in no
-	// stream (agentrepl.v1.ListMergedWorkspaces pages it), so its dir is
+	// stream (zettel.v1.ListMergedWorkspaces pages it), so its dir is
 	// absent here like any other dir the roster does not carry.
 	// So the first delivered roster is authoritative for "which workspaces
 	// exist right now": if it does not name this dir, the dir is not a real
@@ -390,8 +390,8 @@ func (c *Client) resolveWorkspace(
 	// errored or never connected), which stays a transport failure below.
 	if stream.Receive() {
 		switch stream.Msg().GetPush().(type) {
-		case *agentreplv1.WatchWorkspaceRosterResponse_Streams:
-		case *agentreplv1.WatchWorkspaceRosterResponse_Ending:
+		case *zettelv1.WatchWorkspaceRosterResponse_Streams:
+		case *zettelv1.WatchWorkspaceRosterResponse_Ending:
 			// THE DAEMON IS STANDING DOWN BEFORE IT DELIVERED A ROSTER: a
 			// planned exit, not an answer. It says nothing about whether the
 			// dir is a workspace, so it is never read as "absent"; the daemon
@@ -467,14 +467,14 @@ func normalizeWorkspaceDir(dir string) (string, error) {
 // with nothing to record.
 func (c *Client) locateWorkspace(
 	ctx context.Context,
-	client agentreplv1connect.AgentReplClient,
+	client zettelv1connect.ZettelClient,
 	address string,
 	wanted string,
 ) (*workspacev1.WorkspaceRef, error) {
 	locateCtx, cancel := context.WithTimeout(ctx, locateTimeout)
 	defer cancel()
-	response, err := client.LocateWorkspace(locateCtx, connect.NewRequest(&agentreplv1.LocateWorkspaceRequest{
-		By: &agentreplv1.LocateWorkspaceRequest_At{At: &agentreplv1.LocateWorkspaceAt{Dir: wanted}},
+	response, err := client.LocateWorkspace(locateCtx, connect.NewRequest(&zettelv1.LocateWorkspaceRequest{
+		By: &zettelv1.LocateWorkspaceRequest_At{At: &zettelv1.LocateWorkspaceAt{Dir: wanted}},
 	}))
 	var located []*workspacev1.WorkspaceRef
 	switch {
@@ -702,16 +702,16 @@ func validateAddress(address string) error {
 	return nil
 }
 
-func setLevel(record *agentreplv1.ClientLogRecord, level string) {
+func setLevel(record *zettelv1.ClientLogRecord, level string) {
 	switch level {
 	case "debug":
-		record.Level = &agentreplv1.ClientLogRecord_Debug{Debug: &agentreplv1.ClientLogLevelDebug{}}
+		record.Level = &zettelv1.ClientLogRecord_Debug{Debug: &zettelv1.ClientLogLevelDebug{}}
 	case "info":
-		record.Level = &agentreplv1.ClientLogRecord_Info{Info: &agentreplv1.ClientLogLevelInfo{}}
+		record.Level = &zettelv1.ClientLogRecord_Info{Info: &zettelv1.ClientLogLevelInfo{}}
 	case "warn":
-		record.Level = &agentreplv1.ClientLogRecord_Warn{Warn: &agentreplv1.ClientLogLevelWarn{}}
+		record.Level = &zettelv1.ClientLogRecord_Warn{Warn: &zettelv1.ClientLogLevelWarn{}}
 	case "error":
-		record.Level = &agentreplv1.ClientLogRecord_Error{Error: &agentreplv1.ClientLogLevelError{}}
+		record.Level = &zettelv1.ClientLogRecord_Error{Error: &zettelv1.ClientLogLevelError{}}
 	default:
 		panic(fmt.Sprintf("sidecar daemonclient: unsupported log level %q", level))
 	}

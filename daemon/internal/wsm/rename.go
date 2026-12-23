@@ -6,10 +6,10 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
-// SetName records the workspace's new name (agentrepl.v1.SetWorkspaceName),
+// SetName records the workspace's new name (zettel.v1.SetWorkspaceName),
 // and owes it to the workspace's agent in the same transaction. It moves
 // nothing: it is Rename with no move, for the renames whose branch and
 // directory are not the workspace's to move (a repository's main checkout, a

@@ -29,8 +29,8 @@ import (
 	"sync"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/logging/logsite"
+	sharedlogging "zettel/logging"
+	"zettel/logging/logsite"
 )
 
 // Runtime is the runtime every sidecar record names, and part of every site
@@ -114,14 +114,14 @@ type Context struct {
 	Operation string
 	// Level is one of debug/info/warn/error; empty means info.
 	Level string
-	// RequestID is the caller-supplied X-Agent-Repl-Request-Id, when one exists.
+	// RequestID is the caller-supplied X-Zettel-Request-Id, when one exists.
 	RequestID string
 	// SinkEmergency records a delivery-channel failure to stderr only. It is
 	// deliberately not an alternate logging API: callers still use Log or
 	// LogVerbose, but this record must not re-enter the failed durable sink.
 	SinkEmergency bool
 	// LevelWindow is the evidence of a log level window decision: a startup
-	// selection or a window that ended (agentrepl/logging Selection.Context
+	// selection or a window that ended (zettel/logging Selection.Context
 	// and Expiry.Context). Its keys land in the record's context as given.
 	LevelWindow map[string]any
 	// WorkspaceDir and WorkspaceID identify the workspace whose file produced
@@ -358,7 +358,7 @@ type Bound struct {
 }
 
 // LevelWindow is the process's live threshold, shared by every bound copy: a
-// profiling session raises it (agentrepl/logging/profiling).
+// profiling session raises it (zettel/logging/profiling).
 func (b *Bound) LevelWindow() *sharedlogging.Window { return b.logger.threshold }
 
 // New constructs a debug-enabled logger for focused tests and foreground
@@ -584,7 +584,7 @@ func (b *Bound) Log(message template, values Values) {
 	b.logger.write(false, b.context, string(message), logsite.Caller(), values)
 }
 
-// LogVerbose records a debug-level verbose diagnostic. AGENT_REPL_LOG_LEVEL
+// LogVerbose records a debug-level verbose diagnostic. ZETTEL_LOG_LEVEL
 // decides whether the record reaches either sink.
 func (b *Bound) LogVerbose(message template, values Values) {
 	if b == nil {

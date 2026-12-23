@@ -7,13 +7,13 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	loginv1 "agentrepl/proto/login/v1"
+	loginv1 "zettel/proto/login/v1"
 )
 
 // FlowsOpenName is the series the Login service serves on its metrics
 // surface (metrics.ProgramLogin): how many account roots have a login flow
 // open now.
-const FlowsOpenName = "agentrepl_login_flows_open"
+const FlowsOpenName = "zettel_login_flows_open"
 
 // Flows is the Login service's feed of account roots' login flows: it is the
 // loginpty.Observer, and each WatchFlows connection follows it.

@@ -2,7 +2,7 @@
 
 Owner-led planning, started 2026-10-17. This file is the living record of what
 has been decided, what is proposed, and what is set aside. It is updated
-continually, throughout the project. The project lives inside agent-repl.
+continually, throughout the project. The project lives inside Zettel.
 
 ## Ground rules
 
@@ -19,7 +19,7 @@ continually, throughout the project. The project lives inside agent-repl.
 
 ## Vision
 
-agent-repl grows from managing coding agents into also organizing general
+Zettel grows from managing coding agents into also organizing general
 knowledge. Its new parts:
 
 - a chatbot with persistent conversations;
@@ -28,11 +28,11 @@ knowledge. Its new parts:
   response, a chat answer, later a book), with the question and answer landing
   in the graph, traceable back to the text that was highlighted.
 
-The knowledge graph is its own system, orthogonal to agent-repl, called
+The knowledge graph is its own system, orthogonal to Zettel, called
 learn (after a Zettelkasten, a box of linked note slips).
 
-agent-repl is heading toward being a general tool rather than only an agent
-manager. That is context for this project, not part of it: renaming agent-repl
+Zettel is heading toward being a general tool rather than only an agent
+manager. That is context for this project, not part of it: renaming Zettel
 and moving it out of the doom config into its own repository both come at a
 later date.
 
@@ -44,7 +44,7 @@ Prior art: `~/workspace/notertame` (a question-and-answer card app with
 ### Contributor and consumer UIs
 
 - A contributor UI is any interface that adds to the data model. Examples:
-  - agent-repl's feed: highlight text in a response bubble and ask about it,
+  - Zettel's feed: highlight text in a response bubble and ask about it,
     and the question and answer land in learn;
   - a book reader: read as normal, highlight text and ask about it;
   - the chat, in the style of claude.ai or ChatGPT, whose questions and
@@ -71,13 +71,13 @@ Prior art: `~/workspace/notertame` (a question-and-answer card app with
   beyond native app chrome.
 - Clients hold no domain logic. Anything a second client would have to
   reimplement belongs in the daemon.
-- Chats converge onto agent-repl's architecture (owner, 2026-10-24):
+- Chats converge onto Zettel's architecture (owner, 2026-10-24):
   - chats share the daemon, shim and store with agent workspaces;
   - a thread is to a shim instance what a worktree is to one today, one to one;
-  - the store keeps every transcript, chats' included, as agent-repl's;
+  - the store keeps every transcript, chats' included, as Zettel's;
   - the learn service keeps its own database, holding only the graph:
     nodes, parents, premises, revisions, embeddings and sightings.
-  This keeps learn separable from agent-repl, leaves the store's role
+  This keeps learn separable from Zettel, leaves the store's role
   unchanged, keeps embedding and premise work off the store (which every
   workspace depends on), and gives corrected revisions a natural home.
 - The learn service is the only owner of the graph database. The daemon
@@ -86,7 +86,7 @@ Prior art: `~/workspace/notertame` (a question-and-answer card app with
   rollout.
 - Remote clients, such as the future mobile app, reach the workstation's
   daemon only through a relay over HTTP. The mobile app is not built now. It
-  will eventually work with agent-repl's workspaces too, so remote access is
+  will eventually work with Zettel's workspaces too, so remote access is
   designed once for the whole contract.
 - Each user's own workstation is the server. No shared server ever holds a
   user's data in readable form.
@@ -108,9 +108,9 @@ Prior art: `~/workspace/notertame` (a question-and-answer card app with
 ### Answering
 
 - Chat answers are billed to the Claude subscription, not an API key. They
-  run through agent-repl's existing shim (`agent-shim/claude/shim`), which
+  run through Zettel's existing shim (`agent-shim/claude/shim`), which
   drives the Agent SDK (the renamed Claude Code SDK) under the same logins
-  agent-repl uses. One adapter knows the SDK, the topbar's model selection,
+  Zettel uses. One adapter knows the SDK, the topbar's model selection,
   token count and login already work off shim sessions, answers stream as
   `conversation.v1`, which the webapp already renders, and the shim's fake
   SDK keeps tests off the real vendor.
@@ -140,7 +140,7 @@ Prior art: `~/workspace/notertame` (a question-and-answer card app with
   added to the prompt as extra context.
 - Anthropic's Agent SDK docs say third-party developers may not offer
   claude.ai login for their products unless approved. learn runs on its
-  owner's own login, as agent-repl does.
+  owner's own login, as Zettel does.
 
 ### Data model
 
@@ -193,11 +193,11 @@ Prior art: `~/workspace/notertame` (a question-and-answer card app with
   prompt is sent.
 - The daemon owns the highlight, as it already owns the whole-response
   selection (`frontend.v1.FeedSelectionResponse`, see
-  `proto/src/agentrepl/v1/endpoint_submit_prompt.proto`). A text highlight
+  `proto/src/zettel/v1/endpoint_submit_prompt.proto`). A text highlight
   becomes a second kind of selection beside it.
 - Every view uses one shared highlight component, so building highlights for
   answers also builds them for books.
-- The webapp has no input box of its own. Input comes from agent-repl's
+- The webapp has no input box of its own. Input comes from Zettel's
   composer in Emacs, the same as for agent workspaces. The mobile app will
   need its own input later. The webapp already has a composer
   (`webapp/src/composer/composer.ts`), drawn in production only inside
@@ -207,7 +207,7 @@ Prior art: `~/workspace/notertame` (a question-and-answer card app with
 
 - The first implementation includes the chat, the principal contributor UI.
   It looks much like the ChatGPT and claude.ai chat interfaces, slick and
-  professional, in agent-repl's existing colors (the light and dark themes'
+  professional, in Zettel's existing colors (the light and dark themes'
   variables in `webapp/src/styles.css`).
 - Design mock: `docs/knowledge-graph/chat-mock.html` (open it directly in a
   browser). Its chat stream is the reference; its sidebar is not.
@@ -290,8 +290,8 @@ What landed, by system. The contract decisions are in
 `docs/protobuf-design/learn-phase1.md`.
 
 - **learn** (`learn/`): the service, a launchd singleton
-  (`com.agentrepl.learn`) serving `learn.v1` on
-  `~/.cache/agent-repl/sock/learn.sock`, its graph in `~/zettel/learn.db`.
+  (`com.zettel.learn`) serving `learn.v1` on
+  `~/.cache/zettel/sock/learn.sock`, its graph in `~/zettel/learn.db`.
   Nodes, revisions (revision 1 so far) and sightings. `RecordExchange` is
   idempotent by the daemon turn, so an answer learned twice is one node.
 - **The daemon:**
@@ -383,7 +383,7 @@ What landed, by system. The contract decisions are in
 - Requirements:
   - what it does: persistent chat stored as the graph, asking about a
     highlight in any view, similarity search over the graph, reading and
-    annotating books later, and a simpler way to work with agent-repl's
+    annotating books later, and a simpler way to work with Zettel's
     agents from mobile;
   - how it behaves: the workstation is the only place state is stored, one
     contract serves every client, and tests never reach a real vendor.
@@ -410,7 +410,7 @@ What landed, by system. The contract decisions are in
   - `embedding`: node id, revision, embedding model, vector;
   - premise inference state per node;
   - sighting counts per node.
-- Stack: protobuf over Connect, as agent-repl already uses, which the relay
+- Stack: protobuf over Connect, as Zettel already uses, which the relay
   can carry unchanged; SQLite through `modernc.org/sqlite`, which cannot load
   vector extensions, so similarity search runs in Go over embeddings held in
   memory, fast enough for one person's graph.
@@ -431,7 +431,7 @@ What landed, by system. The contract decisions are in
     recent thread (`SPC TAB R` already opens the most recent workspace),
     and `SPC TAB .` for picking a thread by name from a minibuffer list (owner);
   - in the Chat view the topbar's tab bar is shown, as it is when
-    agent-repl's panels are closed, so a workspace is one click away;
+    Zettel's panels are closed, so a workspace is one click away;
   - the sidebar's view always follows what is shown: showing a thread
     shows the Chat view with the tab bar, and showing a workspace shows the
     Workspaces view. The view is derived from what is shown rather than kept
@@ -462,7 +462,7 @@ What landed, by system. The contract decisions are in
   back through the daemon and a shim.
 - Premises feeding the model's context make the prompt grow with how many
   premises a node has.
-- agent-repl's workspace assumes a git worktree plus an Agent SDK session
+- Zettel's workspace assumes a git worktree plus an Agent SDK session
   (`workspace.v1.WorkspaceRef.dir`).
 - Embeddings need a provider, and Anthropic does not offer one.
 
@@ -501,4 +501,4 @@ Only rows marked settled are settled.
 ## Open questions
 
 - Is the least-seen pick for exploring the graph, or for remembering what's in it (spaced repetition)?
-- How much of agent-repl's elisp is domain logic that a second input client would have to rewrite? (audit)
+- How much of Zettel's elisp is domain logic that a second input client would have to rewrite? (audit)

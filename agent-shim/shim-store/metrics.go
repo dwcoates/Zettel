@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"time"
 
-	"agentrepl/logging/causelog"
-	"agentrepl/logging/logsite"
-	"agentrepl/logging/metrics"
-	"agentrepl/shim-store/internal/logging"
+	"zettel/logging/causelog"
+	"zettel/logging/logsite"
+	"zettel/logging/metrics"
+	"zettel/shim-store/internal/logging"
 
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -45,7 +45,7 @@ func metricsRecord(log *logging.Logger) metrics.Record {
 // (sender, recipient). Read from the index at scrape time, so it is exact and
 // durable across restarts; its differences over time are the messages sent
 // and received.
-const peerMessagesName = "agentrepl_peer_messages"
+const peerMessagesName = "zettel_peer_messages"
 
 // peerMessagesMeasured is the healthy worst case of one count on a loaded
 // host. The count runs inside the store's scrape, on the store's own read
@@ -80,7 +80,7 @@ type peerMessageEnds interface {
 	PeerMessageEnds(ctx context.Context) (map[string]int64, error)
 }
 
-// peerMessages is the collector of agentrepl_peer_messages. A count that
+// peerMessages is the collector of zettel_peer_messages. A count that
 // fails or runs out its bound omits only this series from the scrape, and is
 // recorded once per cause through the store's logger: the scrape after it
 // that fails the same way records nothing, and the first that answers again
@@ -122,7 +122,7 @@ func (p *peerMessages) Collect(ch chan<- prometheus.Metric) {
 	}
 }
 
-// registerPeerMessages serves agentrepl_peer_messages on an open surface from
+// registerPeerMessages serves zettel_peer_messages on an open surface from
 // the opened database. The off surface (nil) serves nothing.
 func registerPeerMessages(surface *metrics.Server, ends peerMessageEnds, log *logging.Logger) error {
 	if surface == nil {

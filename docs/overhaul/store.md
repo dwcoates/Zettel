@@ -14,7 +14,7 @@
 
 ## Blockers / decisions owed (surfaced at reconciliation)
 - NO GO SERVICE STUBS EXIST: the Makefile runs protoc-gen-go only, so
-  store.v1 (and shim.v1, agentrepl.v1) have message types but no Connect
+  store.v1 (and shim.v1, zettel.v1) have message types but no Connect
   handler interfaces in Go — protoc-gen-connect-go must join the codegen
   before any Go service can be implemented. (LEAD-LEVEL, cross-system.)
 - StoreItemPointer minting and the row key under StoreEntry's upsert_key
@@ -46,7 +46,7 @@
 ## Contract context (for implementers)
 
 Meta: the protos live under `proto/src/` (packages `store/v1`, `conversation/v1`,
-`shim/v1`, `agentrepl/v1`, `frontend/v1`, `workspace/v1`); the comments IN the
+`shim/v1`, `zettel/v1`, `frontend/v1`, `workspace/v1`); the comments IN the
 `.proto` files are the authoritative documentation — read them at the symbol you
 implement. Implementers never change protobufs; a needed change is a request up
 the orchestration chain. Cross-cutting conventions (response-outcome spelling,
@@ -261,7 +261,7 @@ bounded streams, clock convention, validation/logging invariants) are in
   loopback; wildcard refused), opened BEFORE the database so a wedged
   migration/boot is still diagnosable.
 - LOG CORRELATION: consolidated with the project lead under the
-  /debug-emacs-agent-repl logging contract (retired addressing keys die
+  /debug-emacs-zettel logging contract (retired addressing keys die
   with the schema).
 - KEEP-ALIVE OWNERSHIP: the keep-alive stamp on turns is written by the
   SHIM at submission; the store's never-served index rides that stamp —
@@ -275,7 +275,7 @@ bounded streams, clock convention, validation/logging invariants) are in
   restarted) closes at the transport with Connect CodeNotFound and the
   shim re-opens — the contract's refused-open convention.
 - R11: the doctor probes the Connect endpoints; the Serve/Close race is fixed
-  in production; the private test socket is env AGENT_REPL_STORE_SOCKET (a
+  in production; the private test socket is env ZETTEL_STORE_SOCKET (a
   flag beats it). The upsert-key rule and keep-alive marker in shim.md are
   the cross-plane contract. Go modules pin connect v1.17.0 + x/net v0.43.0.
   agent-shim/wire is dropped as a dependency here and deleted by the daemon
@@ -283,21 +283,21 @@ bounded streams, clock convention, validation/logging invariants) are in
   answers the typed not-implemented failure.
 
 - CROSS-SYSTEM PROCESS CONTRACTS (project lead, kickoff): one state root
-  `$AGENT_REPL_STATE_DIR` (default ~/.claude-emacs); the daemon binds ONE
+  `$ZETTEL_STATE_DIR` (default ~/.claude-emacs); the daemon binds ONE
   loopback TCP listener serving Connect (HTTP/1.1 + h2c, binary + JSON) and
   the webapp assets on one origin, writes `127.0.0.1:<port>` to
-  `$AGENT_REPL_STATE_DIR/daemon.addr` (atomic replace; removed on orderly
+  `$ZETTEL_STATE_DIR/daemon.addr` (atomic replace; removed on orderly
   exit; a joining successor writes it only after it owns every workspace);
   the webview URL is `http://<daemon.addr>/?workspace=<id>&dir=<dir>`
   (`&composer=1` only in dev mode); the shim is spawned as `node
   agent-shim/claude/shim/dist/main.js --listen <uds> --store-socket <uds>
-  --log-fd 3 [--fake]` with CLAUDE_CONFIG_DIR, AGENT_REPL_OWNED=1,
-  AGENT_REPL_STATE_DIR, SHIM_BUILD_SHA (tests add
-  AGENT_REPL_FORBID_VENDOR_CALLS=1), cwd = the workspace; session facts
+  --log-fd 3 [--fake]` with CLAUDE_CONFIG_DIR, ZETTEL_OWNED=1,
+  ZETTEL_STATE_DIR, SHIM_BUILD_SHA (tests add
+  ZETTEL_FORBID_VENDOR_CALLS=1), cwd = the workspace; session facts
   travel only in StartSession; readiness = the first healthy `diagnostics`
-  push on WatchSession; the store serves on ~/.cache/agent-repl/sock/
-  store.sock (tests: env AGENT_REPL_STORE_SOCKET, a flag beats it); kernel
-  locks live in ~/.cache/agent-repl/run/ — `workspace-<md5hex(clean abs
+  push on WatchSession; the store serves on ~/.cache/zettel/sock/
+  store.sock (tests: env ZETTEL_STORE_SOCKET, a flag beats it); kernel
+  locks live in ~/.cache/zettel/run/ — `workspace-<md5hex(clean abs
   dir)[:8]>.lock` (shim-held from startup; the daemon probes ONLY this one,
   flock LOCK_EX|LOCK_NB) and `session-<vendor session id>.lock` (taken
   inside StartSession; pre-minted on a fresh start); proto/vocab/

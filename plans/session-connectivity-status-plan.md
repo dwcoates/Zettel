@@ -77,7 +77,7 @@ status axis.
 Each open fault is identified by:
 
 - absolute workspace
-- agent-repl session ID
+- Zettel session ID
 - session-controller generation ID
 - component
 - stable fault type
@@ -120,7 +120,7 @@ Persist the current connectivity lifecycle as a dedicated append-only table:
 ```sql
 CREATE TABLE session_connectivity (
   workspace TEXT NOT NULL,
-  agent_repl_session_id TEXT NOT NULL,
+  zettel_session_id TEXT NOT NULL,
   controller_generation_id TEXT NOT NULL,
   state TEXT NOT NULL,
   cause_kind TEXT NOT NULL,
@@ -140,7 +140,7 @@ Persist component-scoped fault edges:
 ```sql
 CREATE TABLE session_fault (
   workspace TEXT NOT NULL,
-  agent_repl_session_id TEXT NOT NULL,
+  zettel_session_id TEXT NOT NULL,
   controller_generation_id TEXT NOT NULL,
   component TEXT NOT NULL,
   fault_type TEXT NOT NULL,
@@ -258,7 +258,7 @@ with secondary status "thinking" rather than deleting the turn fact.
 Every lifecycle and fault edge logs:
 
 - workspace
-- agent-repl session ID
+- Zettel session ID
 - controller-generation ID
 - component and fault type when applicable
 - impact
@@ -326,7 +326,7 @@ rewriting historical evidence.
 10. Add unit, integration, cross-language, and observed-history regression
     tests.
 11. Run daemon coverage, logging-density review, the mandatory diff audits,
-    and `modules/app/agent-repl/bin/test-all.sh`.
+    and `modules/app/zettel/bin/test-all.sh`.
 12. Build the frontend and daemon, bounce the daemon through the approved Emacs
     path, and verify both formerly stale workspaces from canonical state and
     logs.

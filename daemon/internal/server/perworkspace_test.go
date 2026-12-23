@@ -3,7 +3,7 @@ package server
 import (
 	"testing"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 func TestPerWorkspaceMintsAnEntryOnFirstUse(t *testing.T) {

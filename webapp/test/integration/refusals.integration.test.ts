@@ -19,13 +19,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 
-import { AdoptWebWorkspaceResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_adopt_web_workspace_pb";
-import { SubmitPromptResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_submit_prompt_pb";
-import { InterruptResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_interrupt_pb";
-import { FinishWorkspaceResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_finish_workspace_pb";
-import { SetModelResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_model_pb";
-import { AnswerPermissionResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_answer_permission_pb";
-import { UpdateHeldPromptResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_held_prompt_pb";
+import { AdoptWebWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_adopt_web_workspace_pb";
+import { SubmitPromptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+import { InterruptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
+import { FinishWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
+import { SetModelResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_model_pb";
+import { AnswerPermissionResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_answer_permission_pb";
+import { UpdateHeldPromptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_held_prompt_pb";
 
 import { bootColdOnce, filedFailureArms, sharedMount, startHarness, type Harness } from "./harness";
 import { SELECT_WORKSPACE_EXPECTED_ARMS } from "../../src/rpc/refusal";
@@ -1042,7 +1042,7 @@ describe("a bubble composer's refusal", () => {
 });
 
 // ---------------------------------------------------------------------------
-// THE NEW-SUBSECTION POPUP (agentrepl.v1.ArrangeSidebar)
+// THE NEW-SUBSECTION POPUP (zettel.v1.ArrangeSidebar)
 //
 // The repository section's "+" names a new subsection. Every ArrangeSidebar
 // arm, the cross-cutting four included, is drawn at the popup that asked.
@@ -1106,7 +1106,7 @@ describe("the new-subsection popup", () => {
 
 
 // ---------------------------------------------------------------------------
-// THE WORKSPACE RENAME POPUP (agentrepl.v1.SetWorkspaceName)
+// THE WORKSPACE RENAME POPUP (zettel.v1.SetWorkspaceName)
 //
 // A double-click on a row's name renames the workspace. Every SetWorkspaceName
 // arm, the cross-cutting four included, is drawn at the popup that asked.

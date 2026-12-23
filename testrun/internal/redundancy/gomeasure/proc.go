@@ -1,6 +1,6 @@
 package gomeasure
 
-import "agentrepl/testrun/internal/redundancy/proc"
+import "zettel/testrun/internal/redundancy/proc"
 
 // The process runner is proc's, shared with every adapter.
 type (

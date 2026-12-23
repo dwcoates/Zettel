@@ -1,8 +1,6 @@
 package harness
 
 import (
-	"agent-repld/internal/kernelevent"
-	"agentrepl/logging"
 	"context"
 	"errors"
 	"fmt"
@@ -11,10 +9,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"zettel/daemon/internal/kernelevent"
+	"zettel/logging"
 )
 
 // A WAIT LEARNS OF ITS DAEMON'S FAILURE THE MOMENT IT HAPPENS, NOT WHEN ITS
-// BOUND RUNS OUT (the agent-repl-tests skill, "Synchronization: events, never
+// BOUND RUNS OUT (the zettel-tests skill, "Synchronization: events, never
 // time"). Every wait this harness makes is a child of the daemon's run budget
 // (Daemon.ctx), and the run budget is a child of two FAULT LATCHES:
 //
@@ -187,7 +187,7 @@ func (d *Daemon) watchRecords(t testing.TB, parent context.Context) context.Cont
 		defer close(done)
 		read := map[string]int{}
 		for {
-			targets, _ := filepath.Glob(filepath.Join(logs, "agent-repl-*-daemon-*.log"))
+			targets, _ := filepath.Glob(filepath.Join(logs, "zettel-*-daemon-*.log"))
 			changes, stopFollowing := kernelevent.Follow(watched, append([]string{filepath.Dir(logs), logs, d.RunLogPath(), logging.WarningsPath(d.RunLogPath())}, targets...)...)
 			cause, err := d.recordFault(read)
 			if err != nil {
@@ -228,7 +228,7 @@ func (d *Daemon) recordFault(read map[string]int) (error, error) {
 	if d.cmd == nil || d.cmd.Process == nil {
 		return nil, nil
 	}
-	targets, err := filepath.Glob(filepath.Join(d.StateDir, "logs", "agent-repl-*-daemon-*.log"))
+	targets, err := filepath.Glob(filepath.Join(d.StateDir, "logs", "zettel-*-daemon-*.log"))
 	if err != nil {
 		return nil, err
 	}

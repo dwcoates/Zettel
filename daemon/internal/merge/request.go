@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"strings"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // This file is a merge REQUEST: its pre-state refusals, its durable record,
@@ -262,9 +262,9 @@ func (o *orchestrator) Enqueue(ctx context.Context, req Request) error {
 func duplicateRequestText(record wsm.Workspace, queued *wsm.MergeQueuedError) string {
 	where := fmt.Sprintf("the merge of %s already stands %s at position %d of repository %s's queue", record.Name, queued.State, queued.Position, queued.Repo)
 	if queued.State == wsm.MergeRequested {
-		return where + ": it is recorded and not yet in line, waiting for its requesting turn to end, its finish stage and its enqueue compaction, and a failure of any of them takes it off the queue for `agent-repld merge-queue requeue " + record.Name + "` or `discard`"
+		return where + ": it is recorded and not yet in line, waiting for its requesting turn to end, its finish stage and its enqueue compaction, and a failure of any of them takes it off the queue for `zettel merge-queue requeue " + record.Name + "` or `discard`"
 	}
-	return where + ", which `agent-repld merge-queue status` lists"
+	return where + ", which `zettel merge-queue status` lists"
 }
 
 // checkAsker refuses an in-place merge of WS asked by a workspace that may not

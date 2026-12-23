@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // queueDrainOwedDDL is the layout-94 addition: whether a repository owes the

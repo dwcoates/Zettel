@@ -8,16 +8,16 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/replyquote"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/replyquote"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/wsm"
 )
 
 // withAskable seeds the cards a question may name and its prompt quotes:
@@ -34,13 +34,13 @@ func withAskable(h *harness) {
 // withQuestionIntake has the fake verbs answer one intake workspace as every
 // question's recipient.
 func withQuestionIntake(h *harness) {
-	h.Verbs.questionIntake = wsm.Workspace{ID: "ws-intake", Dir: "/tmp/agent-repl-test-repo-intake", Name: "question-intake-1"}
+	h.Verbs.questionIntake = wsm.Workspace{ID: "ws-intake", Dir: "/tmp/zettel-test-repo-intake", Name: "question-intake-1"}
 }
 
 // ask toggles the workspace's question about ROW.
-func ask(t *testing.T, h *harness, row string) *agentreplv1.AskAboutResponseResponse {
+func ask(t *testing.T, h *harness, row string) *zettelv1.AskAboutResponseResponse {
 	t.Helper()
-	resp, err := h.Client.AskAboutResponse(context.Background(), connect.NewRequest(&agentreplv1.AskAboutResponseRequest{
+	resp, err := h.Client.AskAboutResponse(context.Background(), connect.NewRequest(&zettelv1.AskAboutResponseRequest{
 		Workspace: ref(), Row: &frontendv1.FeedId{Value: row},
 	}))
 	if err != nil {
@@ -50,15 +50,15 @@ func ask(t *testing.T, h *harness, row string) *agentreplv1.AskAboutResponseResp
 }
 
 // receiveQuestion reads the watch stream until a response-question frame arrives.
-func receiveQuestion(t *testing.T, stream *connect.ServerStreamForClient[agentreplv1.WatchFeedResponse]) *frontendv1.FeedResponseQuestion {
+func receiveQuestion(t *testing.T, stream *connect.ServerStreamForClient[zettelv1.WatchFeedResponse]) *frontendv1.FeedResponseQuestion {
 	t.Helper()
-	return receivePush(t, stream, "a response question", (*agentreplv1.WatchFeedResponse).GetResponseQuestion)
+	return receivePush(t, stream, "a response question", (*zettelv1.WatchFeedResponse).GetResponseQuestion)
 }
 
 // receiveHostQuestion reads the host stream until a response-question event arrives.
-func receiveHostQuestion(t *testing.T, stream *connect.ServerStreamForClient[agentreplv1.WatchHostWorkspaceResponse]) *agentreplv1.HostWorkspaceResponseQuestion {
+func receiveHostQuestion(t *testing.T, stream *connect.ServerStreamForClient[zettelv1.WatchHostWorkspaceResponse]) *zettelv1.HostWorkspaceResponseQuestion {
 	t.Helper()
-	return receivePush(t, stream, "a response question", (*agentreplv1.WatchHostWorkspaceResponse).GetResponseQuestion)
+	return receivePush(t, stream, "a response question", (*zettelv1.WatchHostWorkspaceResponse).GetResponseQuestion)
 }
 
 func TestAskAboutResponseToggles(t *testing.T) {
@@ -126,10 +126,10 @@ func TestAskAboutResponseRefusesARowThatIsNoCard(t *testing.T) {
 func TestAskAboutResponseRefusesAnIncompleteRequest(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.AskAboutResponseRequest
+		req  *zettelv1.AskAboutResponseRequest
 	}{
-		{name: "no workspace", req: &agentreplv1.AskAboutResponseRequest{Row: &frontendv1.FeedId{Value: "row-1"}}},
-		{name: "no row", req: &agentreplv1.AskAboutResponseRequest{Workspace: ref()}},
+		{name: "no workspace", req: &zettelv1.AskAboutResponseRequest{Row: &frontendv1.FeedId{Value: "row-1"}}},
+		{name: "no row", req: &zettelv1.AskAboutResponseRequest{Workspace: ref()}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -151,11 +151,11 @@ func TestAskAboutResponseTellsTheHostEachTransition(t *testing.T) {
 	tests := []struct {
 		name   string
 		clicks []string
-		want   func(*agentreplv1.HostWorkspaceResponseQuestion) bool
+		want   func(*zettelv1.HostWorkspaceResponseQuestion) bool
 	}{
-		{name: "asked", clicks: []string{"row-1"}, want: func(q *agentreplv1.HostWorkspaceResponseQuestion) bool { return q.GetAsked() != nil }},
-		{name: "moved", clicks: []string{"row-1", "row-2"}, want: func(q *agentreplv1.HostWorkspaceResponseQuestion) bool { return q.GetMoved() != nil }},
-		{name: "withdrawn", clicks: []string{"row-1", "row-1"}, want: func(q *agentreplv1.HostWorkspaceResponseQuestion) bool { return q.GetWithdrawn() != nil }},
+		{name: "asked", clicks: []string{"row-1"}, want: func(q *zettelv1.HostWorkspaceResponseQuestion) bool { return q.GetAsked() != nil }},
+		{name: "moved", clicks: []string{"row-1", "row-2"}, want: func(q *zettelv1.HostWorkspaceResponseQuestion) bool { return q.GetMoved() != nil }},
+		{name: "withdrawn", clicks: []string{"row-1", "row-1"}, want: func(q *zettelv1.HostWorkspaceResponseQuestion) bool { return q.GetWithdrawn() != nil }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -167,7 +167,7 @@ func TestAskAboutResponseTellsTheHostEachTransition(t *testing.T) {
 			stream := dialHostStream(t, h, ctx)
 
 			// Act.
-			var last *agentreplv1.HostWorkspaceResponseQuestion
+			var last *zettelv1.HostWorkspaceResponseQuestion
 			for _, row := range tc.clicks {
 				ask(t, h, row)
 				last = receiveHostQuestion(t, stream)

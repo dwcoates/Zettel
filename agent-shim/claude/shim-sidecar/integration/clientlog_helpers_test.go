@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	sharedlogging "zettel/logging"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -35,7 +35,7 @@ type fakeClientLog struct {
 	listener net.Listener
 
 	mu       sync.Mutex
-	requests []*agentreplv1.ClientLogRequest
+	requests []*zettelv1.ClientLogRequest
 	records  []logRecord
 	received chan struct{}
 	roots    []string
@@ -57,10 +57,10 @@ func startFakeClientLog(t *testing.T, stateDir, globalLogPath string, roots []st
 		roots: append([]string(nil), roots...),
 	}
 	mux := http.NewServeMux()
-	mux.Handle(agentreplv1connect.AgentReplWatchWorkspaceRosterProcedure,
-		connect.NewServerStreamHandler(agentreplv1connect.AgentReplWatchWorkspaceRosterProcedure, fake.watchWorkspaceRoster))
-	mux.Handle(agentreplv1connect.AgentReplClientLogProcedure,
-		connect.NewUnaryHandler(agentreplv1connect.AgentReplClientLogProcedure, fake.handle))
+	mux.Handle(zettelv1connect.ZettelWatchWorkspaceRosterProcedure,
+		connect.NewServerStreamHandler(zettelv1connect.ZettelWatchWorkspaceRosterProcedure, fake.watchWorkspaceRoster))
+	mux.Handle(zettelv1connect.ZettelClientLogProcedure,
+		connect.NewUnaryHandler(zettelv1connect.ZettelClientLogProcedure, fake.handle))
 	fake.server = &http.Server{Handler: mux}
 	if err := os.WriteFile(filepath.Join(stateDir, "daemon.addr"), []byte(listener.Addr().String()+"\n"), 0o600); err != nil {
 		closeErr := listener.Close()
@@ -79,8 +79,8 @@ func startFakeClientLog(t *testing.T, stateDir, globalLogPath string, roots []st
 
 func (f *fakeClientLog) watchWorkspaceRoster(
 	ctx context.Context,
-	_ *connect.Request[agentreplv1.WatchWorkspaceRosterRequest],
-	stream *connect.ServerStream[agentreplv1.WatchWorkspaceRosterResponse],
+	_ *connect.Request[zettelv1.WatchWorkspaceRosterRequest],
+	stream *connect.ServerStream[zettelv1.WatchWorkspaceRosterResponse],
 ) error {
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
@@ -173,23 +173,23 @@ func normalizeFakeWorkspaceDir(dir string) (string, error) {
 	}
 }
 
-func fakeRoster(refs []*workspacev1.WorkspaceRef) *agentreplv1.WatchWorkspaceRosterResponse {
+func fakeRoster(refs []*workspacev1.WorkspaceRef) *zettelv1.WatchWorkspaceRosterResponse {
 	rows := make([]*frontendv1.RosterOpenRow, 0, len(refs))
 	for _, ref := range refs {
 		rows = append(rows, &frontendv1.RosterOpenRow{Row: &frontendv1.RosterRow{
 			Workspace: &frontendv1.RosterRowWorkspace{Workspace: ref},
 		}})
 	}
-	return &agentreplv1.WatchWorkspaceRosterResponse{Push: &agentreplv1.WatchWorkspaceRosterResponse_Streams{Streams: firstPush(&frontendv1.WorkspaceRoster{
+	return &zettelv1.WatchWorkspaceRosterResponse{Push: &zettelv1.WatchWorkspaceRosterResponse_Streams{Streams: firstPush(&frontendv1.WorkspaceRoster{
 		Repository: &frontendv1.RosterRepositoryView{Spaces: rows},
 	})}}
 }
 
 func (f *fakeClientLog) handle(
 	_ context.Context,
-	req *connect.Request[agentreplv1.ClientLogRequest],
-) (*connect.Response[agentreplv1.ClientLogResponse], error) {
-	recorded := proto.Clone(req.Msg).(*agentreplv1.ClientLogRequest)
+	req *connect.Request[zettelv1.ClientLogRequest],
+) (*connect.Response[zettelv1.ClientLogResponse], error) {
+	recorded := proto.Clone(req.Msg).(*zettelv1.ClientLogRequest)
 	log := forwardedLogRecord(recorded)
 	f.mu.Lock()
 	f.requests = append(f.requests, recorded)
@@ -199,12 +199,12 @@ func (f *fakeClientLog) handle(
 	case f.received <- struct{}{}:
 	default:
 	}
-	return connect.NewResponse(&agentreplv1.ClientLogResponse{
-		Result: &agentreplv1.ClientLogResponse_Success{Success: &agentreplv1.ClientLogSuccess{}},
+	return connect.NewResponse(&zettelv1.ClientLogResponse{
+		Result: &zettelv1.ClientLogResponse_Success{Success: &zettelv1.ClientLogSuccess{}},
 	}), nil
 }
 
-func forwardedLogRecord(req *agentreplv1.ClientLogRequest) logRecord {
+func forwardedLogRecord(req *zettelv1.ClientLogRequest) logRecord {
 	record := req.GetRecord()
 	ctx := record.GetContext().AsMap()
 	pid, _ := ctx["pid"].(float64)
@@ -239,17 +239,17 @@ func (f *fakeClientLog) recordsSnapshot() []logRecord {
 	return append([]logRecord(nil), f.records...)
 }
 
-func (f *fakeClientLog) requestsSnapshot() []*agentreplv1.ClientLogRequest {
+func (f *fakeClientLog) requestsSnapshot() []*zettelv1.ClientLogRequest {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	out := make([]*agentreplv1.ClientLogRequest, len(f.requests))
+	out := make([]*zettelv1.ClientLogRequest, len(f.requests))
 	for i, req := range f.requests {
-		out[i] = proto.Clone(req).(*agentreplv1.ClientLogRequest)
+		out[i] = proto.Clone(req).(*zettelv1.ClientLogRequest)
 	}
 	return out
 }
 
-func (f *fakeClientLog) awaitRequest(ctx context.Context, match func(*agentreplv1.ClientLogRequest) bool) *agentreplv1.ClientLogRequest {
+func (f *fakeClientLog) awaitRequest(ctx context.Context, match func(*zettelv1.ClientLogRequest) bool) *zettelv1.ClientLogRequest {
 	f.t.Helper()
 	for {
 		for _, req := range f.requestsSnapshot() {

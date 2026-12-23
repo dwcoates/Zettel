@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	persistentwifiv1 "agentrepl/proto/persistentwifi/v1"
+	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 )
 
 func TestValidateUpdate(t *testing.T) {

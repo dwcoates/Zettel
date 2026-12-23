@@ -6,7 +6,7 @@ package learn.v1;
 
 import "learn/v1/learn.proto";
 
-option go_package = "agentrepl/proto/learn/v1;learnv1";
+option go_package = "zettel/proto/learn/v1;learnv1";
 
 // Reads one thread whole, which is what the daemon resolves the chat view
 // from. A thread learn has never seen reads back empty: that is an answer,

@@ -36,7 +36,7 @@ const HOME_PATH = /^~\/\S+$/;
 
 /**
  * THE FILE-LINK HREF A CODE SPAN NAMES, or null (owner request, 2026-10-11).
- * Agents write every path as inline code starting at `~/` (agent-repl
+ * Agents write every path as inline code starting at `~/` (Zettel
  * AGENTS.md, "Every file path an agent writes starts at `~/`"), and a code
  * span is never autolinked, so those paths were never clickable. A span whose
  * WHOLE content is such a path is a file link; any other span (an identifier,

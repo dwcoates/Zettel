@@ -13,10 +13,10 @@ import (
 
 	"google.golang.org/protobuf/encoding/protodelim"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	launcherv1 "agentrepl/proto/launcher/v1"
+	launcherv1 "zettel/proto/launcher/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // launcherTarget is the fixture's banner target.
@@ -54,14 +54,14 @@ func fakeLauncher(t *testing.T, answer *launcherv1.PostBannerResponse) (dial fun
 }
 
 // outcomeAnswer is the launcher's answer carrying outcome.
-func outcomeAnswer(outcome *agentreplv1.DesktopBannerPostOutcome) *launcherv1.PostBannerResponse {
+func outcomeAnswer(outcome *zettelv1.DesktopBannerPostOutcome) *launcherv1.PostBannerResponse {
 	return &launcherv1.PostBannerResponse{Result: &launcherv1.PostBannerResponse_Outcome{Outcome: outcome}}
 }
 
 func TestLauncherPostHandsTheBannerAndIsMadeOnceMacOSTookIt(t *testing.T) {
 	// Arrange
-	dial, got := fakeLauncher(t, outcomeAnswer(&agentreplv1.DesktopBannerPostOutcome{
-		Outcome: &agentreplv1.DesktopBannerPostOutcome_Posted{Posted: &agentreplv1.DesktopBannerPostOutcomePosted{}},
+	dial, got := fakeLauncher(t, outcomeAnswer(&zettelv1.DesktopBannerPostOutcome{
+		Outcome: &zettelv1.DesktopBannerPostOutcome_Posted{Posted: &zettelv1.DesktopBannerPostOutcomePosted{}},
 	}))
 	l := newLauncher("/sock/launcher.sock", time.Minute, dlog.NewTestLogger(), dial)
 	made := false
@@ -92,28 +92,28 @@ func TestLauncherPostSurfacesEveryRefusal(t *testing.T) {
 		answer *launcherv1.PostBannerResponse
 		want   string
 	}{
-		{"Zettel's settings keep the banner off screen", outcomeAnswer(&agentreplv1.DesktopBannerPostOutcome{
-			Outcome: &agentreplv1.DesktopBannerPostOutcome_NotAllowed{NotAllowed: &agentreplv1.DesktopBannerPostOutcomeNotAllowed{Setting: "the alert style is None"}},
+		{"Zettel's settings keep the banner off screen", outcomeAnswer(&zettelv1.DesktopBannerPostOutcome{
+			Outcome: &zettelv1.DesktopBannerPostOutcome_NotAllowed{NotAllowed: &zettelv1.DesktopBannerPostOutcomeNotAllowed{Setting: "the alert style is None"}},
 		}), ErrNotAllowed.Error() + ": the alert style is None"},
-		{"a Focus silences Zettel", outcomeAnswer(&agentreplv1.DesktopBannerPostOutcome{
-			Outcome: &agentreplv1.DesktopBannerPostOutcome_Silenced{Silenced: &agentreplv1.DesktopBannerPostOutcomeSilenced{
-				Cause: &agentreplv1.DesktopBannerPostOutcomeSilenced_Focus{Focus: "Work"}}},
+		{"a Focus silences Zettel", outcomeAnswer(&zettelv1.DesktopBannerPostOutcome{
+			Outcome: &zettelv1.DesktopBannerPostOutcome_Silenced{Silenced: &zettelv1.DesktopBannerPostOutcomeSilenced{
+				Cause: &zettelv1.DesktopBannerPostOutcomeSilenced_Focus{Focus: "Work"}}},
 		}), "the Work Focus silences Zettel"},
-		{"the Focus state could not be read", outcomeAnswer(&agentreplv1.DesktopBannerPostOutcome{
-			Outcome: &agentreplv1.DesktopBannerPostOutcome_Silenced{Silenced: &agentreplv1.DesktopBannerPostOutcomeSilenced{
-				Cause: &agentreplv1.DesktopBannerPostOutcomeSilenced_FocusUnreadable{FocusUnreadable: "Assertions.json is not JSON"}}},
+		{"the Focus state could not be read", outcomeAnswer(&zettelv1.DesktopBannerPostOutcome{
+			Outcome: &zettelv1.DesktopBannerPostOutcome_Silenced{Silenced: &zettelv1.DesktopBannerPostOutcomeSilenced{
+				Cause: &zettelv1.DesktopBannerPostOutcomeSilenced_FocusUnreadable{FocusUnreadable: "Assertions.json is not JSON"}}},
 		}), "could not read the Focus state, so the banner is not known to be on screen: Assertions.json is not JSON"},
-		{"a silenced banner with no cause", outcomeAnswer(&agentreplv1.DesktopBannerPostOutcome{
-			Outcome: &agentreplv1.DesktopBannerPostOutcome_Silenced{Silenced: &agentreplv1.DesktopBannerPostOutcomeSilenced{}},
+		{"a silenced banner with no cause", outcomeAnswer(&zettelv1.DesktopBannerPostOutcome{
+			Outcome: &zettelv1.DesktopBannerPostOutcome_Silenced{Silenced: &zettelv1.DesktopBannerPostOutcomeSilenced{}},
 		}), "no cause this daemon knows"},
-		{"macOS refused it for another reason", outcomeAnswer(&agentreplv1.DesktopBannerPostOutcome{
-			Outcome: &agentreplv1.DesktopBannerPostOutcome_Failed{Failed: &agentreplv1.DesktopBannerPostOutcomeFailed{PlatformError: "center busy"}},
+		{"macOS refused it for another reason", outcomeAnswer(&zettelv1.DesktopBannerPostOutcome{
+			Outcome: &zettelv1.DesktopBannerPostOutcome_Failed{Failed: &zettelv1.DesktopBannerPostOutcomeFailed{PlatformError: "center busy"}},
 		}), "center busy"},
 		{"the launcher could not read the request", &launcherv1.PostBannerResponse{Result: &launcherv1.PostBannerResponse_Refused{
 			Refused: &launcherv1.PostBannerRefused{Reason: "banner.title is empty"},
 		}}, "banner.title is empty"},
 		{"the launcher answered with no arm", &launcherv1.PostBannerResponse{}, "nothing this daemon knows"},
-		{"the launcher answered an outcome with no arm", outcomeAnswer(&agentreplv1.DesktopBannerPostOutcome{}), "no outcome this daemon knows"},
+		{"the launcher answered an outcome with no arm", outcomeAnswer(&zettelv1.DesktopBannerPostOutcome{}), "no outcome this daemon knows"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -216,8 +216,8 @@ func TestLauncherPostsOverARealUnixSocket(t *testing.T) {
 			t.Errorf("read the request: %v", err)
 			return
 		}
-		_, _ = protodelim.MarshalTo(conn, outcomeAnswer(&agentreplv1.DesktopBannerPostOutcome{
-			Outcome: &agentreplv1.DesktopBannerPostOutcome_Posted{Posted: &agentreplv1.DesktopBannerPostOutcomePosted{}},
+		_, _ = protodelim.MarshalTo(conn, outcomeAnswer(&zettelv1.DesktopBannerPostOutcome{
+			Outcome: &zettelv1.DesktopBannerPostOutcome_Posted{Posted: &zettelv1.DesktopBannerPostOutcomePosted{}},
 		}))
 	}()
 	l := NewLauncher(socket, time.Minute, dlog.NewTestLogger())

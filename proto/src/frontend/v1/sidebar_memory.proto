@@ -1,16 +1,16 @@
 // sidebar_memory.proto — THE RAIL'S TWO MEMORY POPUPS, resolved by the daemon
 // and drawn verbatim (owner request, 2026-10-29).
 //
-// THE VERSION'S POPUP says what agent-repl holds in memory taken as a whole,
+// THE VERSION'S POPUP says what Zettel holds in memory taken as a whole,
 // naming no workspace. A WORKSPACE ROW'S HOVER (Open section rows only) adds
 // what that one workspace holds. Every figure is MEASURED: the daemon's
 // process collector (procmetrics) samples each process's physical footprint,
 // and a workspace's page is loaded exactly while Emacs's web view holds it, as
-// Emacs reports it (agentrepl.v1 ReportPageState): visibility only makes a
+// Emacs reports it (zettel.v1 ReportPageState): visibility only makes a
 // page eligible, so a visible workspace whose page is unloaded counts as not
 // loaded. Each count is read from the one fact the matching metric reads
-// (agentrepl_workspaces_visible, agentrepl_sessions_up,
-// agentrepl_pages_loaded), so the popups and the metrics never disagree.
+// (zettel_workspaces_visible, zettel_sessions_up,
+// zettel_pages_loaded), so the popups and the metrics never disagree.
 // Nothing here is estimated: the workspace pages share one WebKit web content
 // process, which reports one footprint for all of them, so no per-page byte
 // figure exists to draw and none is served.
@@ -18,16 +18,16 @@
 // FETCHED WHILE OPEN, NOT PUSHED. The figures move every sample, so they ride no
 // roster push (a whole-roster push per sample would redraw every row and
 // decode in Emacs every two seconds); the page asks for them when the popup
-// opens (agentrepl.v1 GetMemoryOverview, GetWorkspaceMemory) and again while it
+// opens (zettel.v1 GetMemoryOverview, GetWorkspaceMemory) and again while it
 // stays open.
 
 syntax = "proto3";
 
 package frontend.v1;
 
-option go_package = "agentrepl/proto/frontend/v1;frontendv1";
+option go_package = "zettel/proto/frontend/v1;frontendv1";
 
-// ---- The version's popup: agent-repl as a whole ----------------------------
+// ---- The version's popup: Zettel as a whole ----------------------------
 
 // The version's popup: one line per element, top to bottom. Fields 1
 // (`pages`) and 3 (`agents`) are RETIRED: their counts and footprints are the
@@ -41,11 +41,11 @@ message SidebarMemoryOverview {
   // How hard the workspace-page process is struggling: its main-thread stalls
   // of late.
   SidebarMemoryStrain strain = 2;
-  // Each other agent-repl process the daemon measures, in the daemon's drawn
+  // Each other Zettel process the daemon measures, in the daemon's drawn
   // order: the daemon, Emacs, the store, the sidecar. A process not running
   // is still listed, drawn as not running.
   repeated SidebarMemoryProcess processes = 4;
-  // Every measured agent-repl process together.
+  // Every measured Zettel process together.
   SidebarMemoryTotal total = 5;
 }
 
@@ -71,7 +71,7 @@ message SidebarMemoryWorkspacesVisible {
 }
 
 // The workspaces with a shim up (not parked), the sessions
-// agentrepl_sessions_up counts, whether or not they are visible.
+// zettel_sessions_up counts, whether or not they are visible.
 message SidebarMemoryWorkspacesShims {
   // How many shims are up.
   uint32 up = 1;
@@ -83,7 +83,7 @@ message SidebarMemoryWorkspacesShims {
   optional uint64 average_bytes = 3;
 }
 
-// The workspaces whose page the web view holds now (agentrepl_pages_loaded),
+// The workspaces whose page the web view holds now (zettel_pages_loaded),
 // never the ones whose visibility only makes a page eligible.
 message SidebarMemoryWorkspacesPages {
   // How many pages the web view holds.
@@ -106,7 +106,7 @@ message SidebarMemoryStrain {
   uint32 window_seconds = 3;
 }
 
-// One other agent-repl process.
+// One other Zettel process.
 message SidebarMemoryProcess {
   // Which process, as the line names it ("daemon", "Emacs", "store",
   // "sidecar").
@@ -116,7 +116,7 @@ message SidebarMemoryProcess {
   optional uint64 footprint_bytes = 2;
 }
 
-// Every measured agent-repl process together: the pages' process, the shims
+// Every measured Zettel process together: the pages' process, the shims
 // and every listed process.
 message SidebarMemoryTotal {
   // The sum of every footprint above.
@@ -129,7 +129,7 @@ message SidebarMemoryTotal {
 message SidebarWorkspaceMemory {
   // The workspace's shim.
   SidebarWorkspaceMemoryAgent agent = 1;
-  // The workspace's page, as Emacs's web view holds it (agentrepl.v1
+  // The workspace's page, as Emacs's web view holds it (zettel.v1
   // ReportPageState). Always set.
   SidebarWorkspaceMemoryPage page = 2;
 }

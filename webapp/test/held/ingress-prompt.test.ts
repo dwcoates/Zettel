@@ -7,7 +7,7 @@ import { UserSaidSchema } from "../../../proto/gen/ts/conversation/v1/user_pb";
 import { BUBBLE_QUOTE_CLASS } from "../../src/bubble/quote.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { createRouterTransport } from "@connectrpc/connect";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   HeldIngressPromptBadgeSchema,
   HeldIngressPromptSchema,
@@ -16,7 +16,7 @@ import {
 } from "../../../proto/gen/ts/frontend/v1/feed_held_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import type { Ticker } from "../../src/clock.js";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { HELD_STATUS_ATTRIBUTE, drawHeldPrompt } from "../../src/held/held-prompt.js";
 import {
@@ -41,7 +41,7 @@ const ticker: Ticker = { now: () => NOW, subscribe: () => () => undefined };
 const heldContext = () =>
   testHeldContext(
     testAppContext({
-      client: createAgentReplClient(createRouterTransport(({ service }) => service(AgentRepl, {}))),
+      client: createZettelClient(createRouterTransport(({ service }) => service(Zettel, {}))),
       workspace: create(WorkspaceRefSchema, { id: "ws-1", dir: "/w" }),
       ticker,
       failures: { report: () => undefined, retract: () => undefined },

@@ -14,7 +14,7 @@ found the pill ugly and asked for one consolidated look.
   status, then it gets blue border."
   - Consequence: the border is the marker FAMILY's color, because the family
     already follows `ladder.ResolveTurnFault`, the table the footer and roster
-    raise their fault from (vendor fault turquoise, agent-repl fault blue).
+    raise their fault from (vendor fault turquoise, Zettel fault blue).
   - A notice on its own raises no status, so it is the neutral family (grey).
   - Does not claim: that every neutral marker (interrupted, denied, plan
     failed) becomes a card. Those stay pills; only faults and notices are cards.

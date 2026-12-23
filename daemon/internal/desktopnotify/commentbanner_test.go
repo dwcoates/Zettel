@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // fakeCommentSummaries answers one summary and records what it was asked.

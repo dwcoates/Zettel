@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/testrun/internal/redundancy"
-	"agentrepl/testrun/internal/redundancy/gomut"
+	"zettel/testrun/internal/redundancy"
+	"zettel/testrun/internal/redundancy/gomut"
 )
 
 // Verification mode (owner ruling, 2026-10-15, option (c)): instead of every

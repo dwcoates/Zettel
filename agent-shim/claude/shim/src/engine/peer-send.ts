@@ -9,7 +9,7 @@
  * everything the shim needs to WRITE such a message, which until now it only
  * ever read (convert/peer.ts, the sidecar's convert/user.go):
  *
- *   - the declaration: the address `agent-repl:<sender>`, the sender's name,
+ *   - the declaration: the address `zettel:<sender>`, the sender's name,
  *     and the SENDER's own permission class, honestly ({@link peerDeclarationOf});
  *   - the envelope the vendor recognizes ({@link peerEnvelope});
  *   - the vendor's two undeclared frames about such a message: its
@@ -33,7 +33,7 @@
 import type { SaidContent } from "./said-content.js";
 import { conversationv1, type shimv1 } from "../proto.js";
 import { bindLog, type LogFields } from "../log.js";
-import { AGENT_REPL_PEER_PREFIX } from "../convert/peer.js";
+import { ZETTEL_PEER_PREFIX } from "../convert/peer.js";
 import type { SdkMessage } from "../sdk/types.js";
 
 const LOGGER = bindLog("shim.engine.peer-send", { component: "shim-engine-peer-send", operation: "shim.engine.peer_send" });
@@ -43,7 +43,7 @@ export type PeerPermissionClass = "bypass" | "prompting";
 
 /** What the shim declares to the vendor about the session a peer message is from. */
 export interface PeerDeclaration {
-  /** The envelope's and the origin's `from`: `agent-repl:<name>`, or `agent-repl:<id>` unnamed. */
+  /** The envelope's and the origin's `from`: `zettel:<name>`, or `zettel:<id>` unnamed. */
   readonly from: string;
   /** The sender's display name (`from-name`), absent when the daemon could not name it. */
   readonly fromName?: string;
@@ -99,7 +99,7 @@ export function peerDeclarationOf(sentBy: shimv1.StartTurnSentBy): PeerDeclarati
   const name = sentBy.workspaceName;
   const label = name !== undefined && name !== "" ? name : sentBy.workspaceId;
   return {
-    from: `${AGENT_REPL_PEER_PREFIX}${peerAddressLabel(label)}`,
+    from: `${ZETTEL_PEER_PREFIX}${peerAddressLabel(label)}`,
     ...(name !== undefined && name !== "" ? { fromName: name } : {}),
     ...(sentBy.permissionMode === undefined ? {} : { fromMode: permissionClassOf(sentBy.permissionMode) }),
   };

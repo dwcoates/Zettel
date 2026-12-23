@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/stateroot"
+	"zettel/daemon/internal/stateroot"
 )
 
 func TestRootPrecedence(t *testing.T) {

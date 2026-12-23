@@ -1,6 +1,6 @@
 // Package viewquiet is THE ONE SWITCH that stops the daemon drawing views
 // nobody can see: while persistent wifi's lid-closed quiet state stands
-// (agentrepl.v1 PersistentWifiState.quiet), the view resolvers (sidebar,
+// (zettel.v1 PersistentWifiState.quiet), the view resolvers (sidebar,
 // footer, topbar, feed tails) stop rendering and publishing to the local
 // pages, and when it ends each brings every view it skipped to current state
 // in ONE publication, never a replay of the states it missed.

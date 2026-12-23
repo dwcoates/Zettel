@@ -44,7 +44,7 @@ func TestPostSendsTheBodyLabeledWithTheJobAndTheCallersLabels(t *testing.T) {
 	// Arrange
 	root := t.TempDir()
 	store := newFakeStore(t, http.StatusNoContent)
-	writeStore(t, root, `{"import_url":"`+store.srv.URL+`/api/v1/import/prometheus","job":"agent-repl"}`)
+	writeStore(t, root, `{"import_url":"`+store.srv.URL+`/api/v1/import/prometheus","job":"zettel"}`)
 
 	// Act
 	err := Post(context.Background(), http.DefaultClient, root, []byte("x 1\n"), "instance=testrun", "suite=go")
@@ -56,7 +56,7 @@ func TestPostSendsTheBodyLabeledWithTheJobAndTheCallersLabels(t *testing.T) {
 	if store.path != "/api/v1/import/prometheus" || store.body != "x 1\n" {
 		t.Fatalf("store got %q at %q", store.body, store.path)
 	}
-	if want := []string{"job=agent-repl", "instance=testrun", "suite=go"}; !slices.Equal(store.labels, want) {
+	if want := []string{"job=zettel", "instance=testrun", "suite=go"}; !slices.Equal(store.labels, want) {
 		t.Fatalf("labels = %v, want %v", store.labels, want)
 	}
 }
@@ -69,7 +69,7 @@ func TestPostAnswersEveryFailure(t *testing.T) {
 		want  string
 	}{
 		{name: "no store file", want: "read the store's address"},
-		{name: "a store file without an address", store: `{"job":"agent-repl"}`, want: "names no import_url and job"},
+		{name: "a store file without an address", store: `{"job":"zettel"}`, want: "names no import_url and job"},
 		{name: "a store file without a job", store: `{"import_url":"http://127.0.0.1:1/"}`, want: "names no import_url and job"},
 		{name: "an unreadable store file", store: `{`, want: "names no import_url and job"},
 		{name: "an import_url that is no URL", store: `{"import_url":"::nope","job":"j"}`, want: "import_url"},

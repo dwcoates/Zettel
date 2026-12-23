@@ -1,8 +1,6 @@
 package buildreport
 
 import (
-	sharedlogging "agentrepl/logging"
-	"agentrepl/logging/recordlog"
 	"bytes"
 	"encoding/json"
 	"os"
@@ -10,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+	sharedlogging "zettel/logging"
+	"zettel/logging/recordlog"
 )
 
 func TestHashFile(t *testing.T) {
@@ -190,7 +190,7 @@ func TestResolveDir(t *testing.T) {
 		want string
 	}{
 		{name: "the override wins", env: map[string]string{DirEnv: "/tmp/elsewhere"}, want: "/tmp/elsewhere"},
-		{name: "unset is the run directory", env: map[string]string{}, want: filepath.Join(home, ".cache", "agent-repl", "run")},
+		{name: "unset is the run directory", env: map[string]string{}, want: filepath.Join(home, ".cache", "zettel", "run")},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

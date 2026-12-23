@@ -18,7 +18,7 @@ derived from cannot agree with us by construction.
 Nothing under `captures/` exists yet, and this wave does not create it. Until
 the lead dispatches the capture run, the repository's goldens are:
 
-- the existing real fixtures in `modules/app/agent-repl/testdata/corpus/`
+- the existing real fixtures in `modules/app/zettel/testdata/corpus/`
   (harvested 2026-07-23, documented in that directory's `MANIFEST.md`), and
 - the pinned SDK's own declarations, guarded by `test/sdk-canary.test.ts`.
 
@@ -27,7 +27,7 @@ the lead dispatches the capture run, the repository's goldens are:
 `capture.mjs` makes real API calls against the operator's account. It runs only
 when BOTH hold:
 
-1. `AGENT_REPL_FORBID_VENDOR_CALLS` is unset or empty — every test harness in
+1. `ZETTEL_FORBID_VENDOR_CALLS` is unset or empty — every test harness in
    this repo and every shim implementation agent's shell sets it, on purpose;
 2. `--i-am-the-project-lead-capture-run` is passed on the command line.
 
@@ -85,7 +85,7 @@ never reach a committed fixture. Only allowlisted account fields are seeded in
 the first place — never the operator's project history, MCP connections, or
 telemetry.
 
-### A capture never reaches the live agent-repl
+### A capture never reaches the live Zettel
 
 Under `--config-root` the vendor runs the operator's user-level skills and
 hooks. On 2026-09-01 the worktree scenario's model reached for the
@@ -94,10 +94,10 @@ into the LIVE `~/.claude-emacs/output/`; the running daemon's command-file
 ingress applied it and registered the scratch repository and a
 `ABC/first-kept-fdp` workspace in the owner's `wsm.db`.
 
-- Every world carries its own `agent-repl-state/` root, and the vendor child's
-  `AGENT_REPL_STATE_DIR` and `CLAUDE_REPL_STATE_DIR` name it, overriding any
+- Every world carries its own `zettel-workspace-state/` root, and the vendor child's
+  `ZETTEL_STATE_DIR` and `CLAUDE_REPL_STATE_DIR` name it, overriding any
   inherited value (`childEnvFor`). Every in-repo producer honors
-  `AGENT_REPL_STATE_DIR` first.
+  `ZETTEL_STATE_DIR` first.
 - That workspace skill lives outside this repository and prefers
   `~/.claude-emacs` over either variable whenever the directory exists, so the
   harness also runs a tripwire after each scenario: any command file in the
@@ -108,8 +108,8 @@ ingress applied it and registered the scratch repository and a
 ## Running it (the project lead)
 
 ```
-cd modules/app/agent-repl/agent-shim/claude/shim
-unset AGENT_REPL_FORBID_VENDOR_CALLS
+cd modules/app/zettel/agent-shim/claude/shim
+unset ZETTEL_FORBID_VENDOR_CALLS
 node scripts/capture/capture.mjs --i-am-the-project-lead-capture-run \
   --config-root ~/.claude
 ```

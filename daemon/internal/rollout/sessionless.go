@@ -3,12 +3,12 @@ package rollout
 import (
 	"context"
 
-	"agent-repld/internal/bringup"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/bringup"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/wsm"
 )
 
 // opBringUp is the operation a successor's session starts are recorded under.

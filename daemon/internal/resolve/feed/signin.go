@@ -3,12 +3,12 @@ package feed
 import (
 	"context"
 
-	"agentrepl/logging/logsite"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
 )
 
 // A SIGN-IN ANSWERS AN ACCOUNT FAILURE. A turn that ended on an account cause
@@ -16,7 +16,7 @@ import (
 // failure: the broken response bubble the failure cut short, which offers the
 // sign-in action inside it (frontend.v1.FeedResponseError.sign_in), and the
 // turn's errored ending, whose marker offers it too. When a sign-in made
-// through agent-repl completes for the workspace's account root (OnSignedIn),
+// through Zettel completes for the workspace's account root (OnSignedIn),
 // both rows leave the feed: the failure has been answered, and a "sign in"
 // still on screen would ask for what was just done.
 //

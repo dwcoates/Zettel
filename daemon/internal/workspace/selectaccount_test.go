@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"agent-repld/internal/account"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/account"
+	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/wsm"
 )
 
 // twoRoots is the fixture arrangement the account cell's dropdown exists for:

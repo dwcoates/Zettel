@@ -16,13 +16,13 @@ import (
 	"strings"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 func TestMain(m *testing.M) {
-	if err := os.Setenv("AGENT_REPL_FORBID_VENDOR_CALLS", "1"); err != nil {
+	if err := os.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1"); err != nil {
 		panic(err)
 	}
 	// Verbose records are exercised too: a verbose-only branch that panicked
@@ -136,14 +136,14 @@ func vendorKindOf(e *storev1.StoreEntry) string {
 // daemon draws it as the plain "You" author label.
 const promptOriginUnspecified = conversationv1.PromptOrigin_PROMPT_ORIGIN_UNSPECIFIED
 
-// sdkPromptLine builds a prompt agent-repl submitted through its own SDK
+// sdkPromptLine builds a prompt Zettel submitted through its own SDK
 // (entrypoint "sdk-cli"), which is withheld as vendor_specific (R15).
 func sdkPromptLine(uuid, text string) string {
 	return externalPromptLine(uuid, "sdk-cli", text)
 }
 
 // externalPromptLine builds a genuine human prompt stamped with a given
-// entrypoint: "sdk-cli" for agent-repl's own, "cli" for an adopted interactive
+// entrypoint: "sdk-cli" for Zettel's own, "cli" for an adopted interactive
 // session.
 func externalPromptLine(uuid, entrypoint, text string) string {
 	return `{"type":"user","uuid":"` + uuid + `","isSidechain":false,"entrypoint":"` + entrypoint +

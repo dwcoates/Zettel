@@ -1,23 +1,23 @@
 package server
 
 import (
-	"agent-repld/internal/inflight"
 	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"zettel/daemon/internal/inflight"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/deploy"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/rollout"
+	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/deploy"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/rollout"
 )
 
 func TestDeployPassesTheForceThrough(t *testing.T) {
@@ -34,7 +34,7 @@ func TestDeployPassesTheForceThrough(t *testing.T) {
 			h := newHarness(t)
 
 			// Act
-			_, err := h.Client.Deploy(context.Background(), connect.NewRequest(&agentreplv1.DeployRequest{Force: tc.force}))
+			_, err := h.Client.Deploy(context.Background(), connect.NewRequest(&zettelv1.DeployRequest{Force: tc.force}))
 
 			// Assert
 			if err != nil {
@@ -51,25 +51,25 @@ func TestDeployAnswersEveryDecision(t *testing.T) {
 	tests := []struct {
 		name    string
 		outcome deploy.Outcome
-		check   func(*agentreplv1.DeployComponentOutcome) bool
+		check   func(*zettelv1.DeployComponentOutcome) bool
 	}{
 		{
 			name:    "up to date",
 			outcome: deploy.Outcome{Component: deploy.ComponentStore, Build: "b", Kind: deploy.UpToDate},
-			check: func(o *agentreplv1.DeployComponentOutcome) bool {
-				return o.GetUpToDate() != nil && o.GetComponent() == agentreplv1.DeployComponent_DEPLOY_COMPONENT_STORE && o.GetBuild() == "b"
+			check: func(o *zettelv1.DeployComponentOutcome) bool {
+				return o.GetUpToDate() != nil && o.GetComponent() == zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE && o.GetBuild() == "b"
 			},
 		},
 		{
 			name:    "restarted",
 			outcome: deploy.Outcome{Component: deploy.ComponentSidecar, Build: "b", Kind: deploy.Restarted},
-			check:   func(o *agentreplv1.DeployComponentOutcome) bool { return o.GetRestarted() != nil },
+			check:   func(o *zettelv1.DeployComponentOutcome) bool { return o.GetRestarted() != nil },
 		},
 		{
 			name: "handing over",
 			outcome: deploy.Outcome{Component: deploy.ComponentDaemon, Build: "b", Kind: deploy.HandingOver,
 				Handover: rollout.HandoverAcceptance{Workspaces: 3, Busy: 1, Forced: true}},
-			check: func(o *agentreplv1.DeployComponentOutcome) bool {
+			check: func(o *zettelv1.DeployComponentOutcome) bool {
 				h := o.GetHandingOver()
 				return h.GetWorkspaces() == 3 && h.GetBusy() == 1 && h.GetForced()
 			},
@@ -80,7 +80,7 @@ func TestDeployAnswersEveryDecision(t *testing.T) {
 				{Workspace: "ws-now", Decision: bounce.Decision{Now: true, Forced: true}},
 				{Workspace: "ws-later", Decision: bounce.Decision{TurnInFlight: true, DetachedWork: 2}},
 			}},
-			check: func(o *agentreplv1.DeployComponentOutcome) bool {
+			check: func(o *zettelv1.DeployComponentOutcome) bool {
 				b := o.GetShims().GetBounces()
 				return len(b) == 2 && b[0].GetWorkspace() == "ws-now" && b[0].GetBouncedNow().GetForced() &&
 					b[1].GetRegistered().GetTurnInFlight() && b[1].GetRegistered().GetDetachedWork() == 2
@@ -91,7 +91,7 @@ func TestDeployAnswersEveryDecision(t *testing.T) {
 			outcome: deploy.Outcome{Component: deploy.ComponentDaemon, Build: "b", Kind: deploy.RestartingAcrossLayout,
 				Handover: rollout.HandoverAcceptance{Workspaces: 4, Busy: 2, Forced: true},
 				Layouts:  deploy.LayoutChange{Running: 7, Fresh: 8}},
-			check: func(o *agentreplv1.DeployComponentOutcome) bool {
+			check: func(o *zettelv1.DeployComponentOutcome) bool {
 				r := o.GetRestarting()
 				return r.GetRunningStateLayout() == 7 && r.GetFreshStateLayout() == 8 &&
 					r.GetWorkspaces() == 4 && r.GetBusy() == 2 && r.GetForced()
@@ -100,12 +100,12 @@ func TestDeployAnswersEveryDecision(t *testing.T) {
 		{
 			name:    "reload pushed",
 			outcome: deploy.Outcome{Component: deploy.ComponentElisp, Build: "b", Kind: deploy.ReloadPushed, Recipients: 2},
-			check:   func(o *agentreplv1.DeployComponentOutcome) bool { return o.GetReloadPushed().GetRecipients() == 2 },
+			check:   func(o *zettelv1.DeployComponentOutcome) bool { return o.GetReloadPushed().GetRecipients() == 2 },
 		},
 		{
 			name:    "deferred to the successor",
 			outcome: deploy.Outcome{Component: deploy.ComponentWebapp, Build: "b", Kind: deploy.DeferredToSuccessor},
-			check:   func(o *agentreplv1.DeployComponentOutcome) bool { return o.GetDeferredToSuccessor() != nil },
+			check:   func(o *zettelv1.DeployComponentOutcome) bool { return o.GetDeferredToSuccessor() != nil },
 		},
 	}
 	for _, tc := range tests {
@@ -115,7 +115,7 @@ func TestDeployAnswersEveryDecision(t *testing.T) {
 			h.Deployer.result = deploy.Result{Outcomes: []deploy.Outcome{tc.outcome}}
 
 			// Act
-			resp, err := h.Client.Deploy(context.Background(), connect.NewRequest(&agentreplv1.DeployRequest{}))
+			resp, err := h.Client.Deploy(context.Background(), connect.NewRequest(&zettelv1.DeployRequest{}))
 
 			// Assert
 			if err != nil {
@@ -133,12 +133,12 @@ func TestDeployAnswersEveryRefusalAsItsArm(t *testing.T) {
 	tests := []struct {
 		name  string
 		err   error
-		check func(*agentreplv1.DeployError) bool
+		check func(*zettelv1.DeployError) bool
 	}{
 		{
 			name: "a build failure",
 			err:  &deploy.BuildFailed{Step: "webapp", Detail: "tsc failed", Log: "/l"},
-			check: func(e *agentreplv1.DeployError) bool {
+			check: func(e *zettelv1.DeployError) bool {
 				b := e.GetBuildFailed()
 				return b.GetStep() == "webapp" && b.GetDetail() == "tsc failed" && b.GetLog() == "/l"
 			},
@@ -146,12 +146,12 @@ func TestDeployAnswersEveryRefusalAsItsArm(t *testing.T) {
 		{
 			name:  "a deploy already running",
 			err:   deploy.ErrAlreadyDeploying,
-			check: func(e *agentreplv1.DeployError) bool { return e.GetAlreadyDeploying() != nil },
+			check: func(e *zettelv1.DeployError) bool { return e.GetAlreadyDeploying() != nil },
 		},
 		{
 			name: "a handover in flight",
 			err:  &rollout.ErrAlreadyRollingOut{WaitingOn: []ids.WorkspaceID{"ws-busy"}},
-			check: func(e *agentreplv1.DeployError) bool {
+			check: func(e *zettelv1.DeployError) bool {
 				w := e.GetAlreadyRollingOut().GetWaitingOn()
 				return len(w) == 1 && w[0] == "ws-busy"
 			},
@@ -159,21 +159,21 @@ func TestDeployAnswersEveryRefusalAsItsArm(t *testing.T) {
 		{
 			name:  "a successor still joining",
 			err:   rollout.ErrJoining,
-			check: func(e *agentreplv1.DeployError) bool { return e.GetJoining() != nil },
+			check: func(e *zettelv1.DeployError) bool { return e.GetJoining() != nil },
 		},
 		{
 			name: "a service that did not come back",
 			err:  &deploy.ServiceRestartFailed{Component: deploy.ComponentStore, Detail: "died"},
-			check: func(e *agentreplv1.DeployError) bool {
+			check: func(e *zettelv1.DeployError) bool {
 				s := e.GetServiceRestartFailed()
-				return s.GetComponent() == agentreplv1.DeployComponent_DEPLOY_COMPONENT_STORE && s.GetDetail() == "died"
+				return s.GetComponent() == zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE && s.GetDetail() == "died"
 			},
 		},
 		{
 			name: "an install that failed",
 			err:  &deploy.InstallFailed{Component: deploy.ComponentShim, Detail: "rename failed"},
-			check: func(e *agentreplv1.DeployError) bool {
-				return e.GetInstallFailed().GetComponent() == agentreplv1.DeployComponent_DEPLOY_COMPONENT_SHIM
+			check: func(e *zettelv1.DeployError) bool {
+				return e.GetInstallFailed().GetComponent() == zettelv1.DeployComponent_DEPLOY_COMPONENT_SHIM
 			},
 		},
 	}
@@ -184,7 +184,7 @@ func TestDeployAnswersEveryRefusalAsItsArm(t *testing.T) {
 			h.Deployer.err = tc.err
 
 			// Act
-			resp, err := h.Client.Deploy(context.Background(), connect.NewRequest(&agentreplv1.DeployRequest{}))
+			resp, err := h.Client.Deploy(context.Background(), connect.NewRequest(&zettelv1.DeployRequest{}))
 
 			// Assert
 			if err != nil {
@@ -214,7 +214,7 @@ func TestDeployAnswersAnUntypedFailureAsAFailure(t *testing.T) {
 	h.Deployer.err = errors.New("the staging root is gone")
 
 	// Act
-	_, err := h.Client.Deploy(context.Background(), connect.NewRequest(&agentreplv1.DeployRequest{}))
+	_, err := h.Client.Deploy(context.Background(), connect.NewRequest(&zettelv1.DeployRequest{}))
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeInternal {
@@ -249,7 +249,7 @@ func TestDeployRefusesADecisionTheContractDoesNotName(t *testing.T) {
 			h.Deployer.result = deploy.Result{Outcomes: []deploy.Outcome{tc.outcome}}
 
 			// Act
-			_, err := h.Client.Deploy(context.Background(), connect.NewRequest(&agentreplv1.DeployRequest{}))
+			_, err := h.Client.Deploy(context.Background(), connect.NewRequest(&zettelv1.DeployRequest{}))
 
 			// Assert
 			if connect.CodeOf(err) != connect.CodeInternal {
@@ -265,18 +265,18 @@ func TestDeployRefusesADecisionTheContractDoesNotName(t *testing.T) {
 func TestWatchDaemonRefusesARequestNamingNoBuild(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.WatchDaemonRequest
+		req  *zettelv1.WatchDaemonRequest
 	}{
-		{name: "no client", req: &agentreplv1.WatchDaemonRequest{}},
-		{name: "an Emacs naming no elisp build", req: &agentreplv1.WatchDaemonRequest{
-			Client: &agentreplv1.WatchDaemonRequest_Emacs{Emacs: &agentreplv1.WatchDaemonEmacs{Focus: unfocusedEditor(), Instance: testEditorInstance()}},
+		{name: "no client", req: &zettelv1.WatchDaemonRequest{}},
+		{name: "an Emacs naming no elisp build", req: &zettelv1.WatchDaemonRequest{
+			Client: &zettelv1.WatchDaemonRequest_Emacs{Emacs: &zettelv1.WatchDaemonEmacs{Focus: unfocusedEditor(), Instance: testEditorInstance()}},
 		}},
-		{name: "an Emacs naming no process identity", req: &agentreplv1.WatchDaemonRequest{
-			Client: &agentreplv1.WatchDaemonRequest_Emacs{Emacs: &agentreplv1.WatchDaemonEmacs{ElispBuild: "elisp-test", Focus: unfocusedEditor()}},
+		{name: "an Emacs naming no process identity", req: &zettelv1.WatchDaemonRequest{
+			Client: &zettelv1.WatchDaemonRequest_Emacs{Emacs: &zettelv1.WatchDaemonEmacs{ElispBuild: "elisp-test", Focus: unfocusedEditor()}},
 		}},
-		{name: "an Emacs stating a pid that is not positive", req: &agentreplv1.WatchDaemonRequest{
-			Client: &agentreplv1.WatchDaemonRequest_Emacs{Emacs: &agentreplv1.WatchDaemonEmacs{ElispBuild: "elisp-test", Focus: unfocusedEditor(),
-				Instance: testEditorInstance(), Process: &agentreplv1.EditorProcess{Pid: 0}}},
+		{name: "an Emacs stating a pid that is not positive", req: &zettelv1.WatchDaemonRequest{
+			Client: &zettelv1.WatchDaemonRequest_Emacs{Emacs: &zettelv1.WatchDaemonEmacs{ElispBuild: "elisp-test", Focus: unfocusedEditor(),
+				Instance: testEditorInstance(), Process: &zettelv1.EditorProcess{Pid: 0}}},
 		}},
 	}
 	for _, tc := range tests {
@@ -305,7 +305,7 @@ func TestWatchWebWorkspaceRefusesAPageNamingNoBuild(t *testing.T) {
 	defer cancel()
 
 	// Act
-	stream, err := h.Client.WatchWebWorkspace(ctx, connect.NewRequest(&agentreplv1.WatchWebWorkspaceRequest{Workspace: ref()}))
+	stream, err := h.Client.WatchWebWorkspace(ctx, connect.NewRequest(&zettelv1.WatchWebWorkspaceRequest{Workspace: ref()}))
 	err = firstStreamErr(stream, err)
 
 	// Assert
@@ -317,7 +317,7 @@ func TestWatchWebWorkspaceRefusesAPageNamingNoBuild(t *testing.T) {
 // openDaemonWatch opens one WatchDaemon stream as the named client and
 // returns once its handler is serving: a progress event published after the
 // open is received, and the handler registers its stream before it serves any.
-func openDaemonWatch(t *testing.T, h *harness, req *agentreplv1.WatchDaemonRequest, sync string) *connect.ServerStreamForClient[agentreplv1.WatchDaemonResponse] {
+func openDaemonWatch(t *testing.T, h *harness, req *zettelv1.WatchDaemonRequest, sync string) *connect.ServerStreamForClient[zettelv1.WatchDaemonResponse] {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -325,7 +325,7 @@ func openDaemonWatch(t *testing.T, h *harness, req *agentreplv1.WatchDaemonReque
 	if err != nil {
 		t.Fatalf("WatchDaemon: %v", err)
 	}
-	h.Server.(*server).MutationProgress(&agentreplv1.WorkspaceMutationProgress{OpId: sync})
+	h.Server.(*server).MutationProgress(&zettelv1.WorkspaceMutationProgress{OpId: sync})
 	for stream.Receive() {
 		if stream.Msg().GetMutationProgress().GetOpId() == sync {
 			return stream
@@ -335,12 +335,12 @@ func openDaemonWatch(t *testing.T, h *harness, req *agentreplv1.WatchDaemonReque
 	return nil
 }
 
-func emacsWatch(build string) *agentreplv1.WatchDaemonRequest {
-	return &agentreplv1.WatchDaemonRequest{Client: &agentreplv1.WatchDaemonRequest_Emacs{Emacs: &agentreplv1.WatchDaemonEmacs{Focus: unfocusedEditor(), ElispBuild: build, Instance: testEditorInstance()}}}
+func emacsWatch(build string) *zettelv1.WatchDaemonRequest {
+	return &zettelv1.WatchDaemonRequest{Client: &zettelv1.WatchDaemonRequest_Emacs{Emacs: &zettelv1.WatchDaemonEmacs{Focus: unfocusedEditor(), ElispBuild: build, Instance: testEditorInstance()}}}
 }
 
-func webviewWatch() *agentreplv1.WatchDaemonRequest {
-	return &agentreplv1.WatchDaemonRequest{Client: &agentreplv1.WatchDaemonRequest_Webview{Webview: &agentreplv1.WatchDaemonWebview{}}}
+func webviewWatch() *zettelv1.WatchDaemonRequest {
+	return &zettelv1.WatchDaemonRequest{Client: &zettelv1.WatchDaemonRequest_Webview{Webview: &zettelv1.WatchDaemonWebview{}}}
 }
 
 func TestTheElispReloadReachesOnlyTheNamedEmacsStream(t *testing.T) {
@@ -394,7 +394,7 @@ func TestAnOpenWebStreamReportsItsBuild(t *testing.T) {
 	s := h.Server.(*server)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	stream, err := h.Client.WatchWebWorkspace(ctx, connect.NewRequest(&agentreplv1.WatchWebWorkspaceRequest{Workspace: ref(), WebappBuild: "Web1"}))
+	stream, err := h.Client.WatchWebWorkspace(ctx, connect.NewRequest(&zettelv1.WatchWebWorkspaceRequest{Workspace: ref(), WebappBuild: "Web1"}))
 	if err != nil {
 		t.Fatalf("WatchWebWorkspace: %v", err)
 	}
@@ -437,10 +437,10 @@ func TestTheWebviewHostsPageStreamHoldsWhatItStatedWhileItStands(t *testing.T) {
 	generation := uint32(3)
 	tests := []struct {
 		name string
-		host *agentreplv1.WebhostPage
+		host *zettelv1.WebhostPage
 	}{
-		{name: "a host stating its reload generation", host: &agentreplv1.WebhostPage{WebappBuild: "Web1", ReloadGeneration: &generation}},
-		{name: "a host stating none", host: &agentreplv1.WebhostPage{WebappBuild: "Web1"}},
+		{name: "a host stating its reload generation", host: &zettelv1.WebhostPage{WebappBuild: "Web1", ReloadGeneration: &generation}},
+		{name: "a host stating none", host: &zettelv1.WebhostPage{WebappBuild: "Web1"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -449,8 +449,8 @@ func TestTheWebviewHostsPageStreamHoldsWhatItStatedWhileItStands(t *testing.T) {
 			s := h.Server.(*server)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			stream, err := h.Client.WatchPage(ctx, connect.NewRequest(&agentreplv1.WatchPageRequest{
-				Page: "webhost-1", Document: &agentreplv1.WatchPageRequest_Webhost{Webhost: tt.host},
+			stream, err := h.Client.WatchPage(ctx, connect.NewRequest(&zettelv1.WatchPageRequest{
+				Page: "webhost-1", Document: &zettelv1.WatchPageRequest_Webhost{Webhost: tt.host},
 			}))
 			if err != nil {
 				t.Fatalf("WatchPage: %v", err)
@@ -474,8 +474,8 @@ func TestAHeldHostPageGoesWithItsRelease(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	s := h.Server.(*server)
-	release := s.holdWebhostPage("webhost-1", &agentreplv1.WebhostPage{WebappBuild: "Web1"})
-	keep := s.holdWebhostPage("webhost-2", &agentreplv1.WebhostPage{WebappBuild: "Web2"})
+	release := s.holdWebhostPage("webhost-1", &zettelv1.WebhostPage{WebappBuild: "Web1"})
+	keep := s.holdWebhostPage("webhost-2", &zettelv1.WebhostPage{WebappBuild: "Web2"})
 	defer keep()
 
 	// Act
@@ -491,9 +491,9 @@ func TestHeldHostPagesAnswerInAttachOrderAsClones(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	s := h.Server.(*server)
-	first := &agentreplv1.WebhostPage{WebappBuild: "Web1"}
+	first := &zettelv1.WebhostPage{WebappBuild: "Web1"}
 	defer s.holdWebhostPage("webhost-1", first)()
-	defer s.holdWebhostPage("webhost-2", &agentreplv1.WebhostPage{WebappBuild: "Web2"})()
+	defer s.holdWebhostPage("webhost-2", &zettelv1.WebhostPage{WebappBuild: "Web2"})()
 	first.WebappBuild = "changed after the hold"
 
 	// Act
@@ -529,8 +529,8 @@ func TestWatchPageRefusesAHostNamingNoBuild(t *testing.T) {
 	defer cancel()
 
 	// Act
-	stream, dialErr := h.Client.WatchPage(ctx, connect.NewRequest(&agentreplv1.WatchPageRequest{
-		Page: "webhost-1", Document: &agentreplv1.WatchPageRequest_Webhost{Webhost: &agentreplv1.WebhostPage{}},
+	stream, dialErr := h.Client.WatchPage(ctx, connect.NewRequest(&zettelv1.WatchPageRequest{
+		Page: "webhost-1", Document: &zettelv1.WatchPageRequest_Webhost{Webhost: &zettelv1.WebhostPage{}},
 	}))
 	err := dialErr
 	if err == nil {
@@ -558,7 +558,7 @@ func TestTheHostReloadReachesEveryEmacsAndNoWebview(t *testing.T) {
 	if reached != 1 {
 		t.Fatalf("reached = %d, want the one Emacs", reached)
 	}
-	s.MutationProgress(&agentreplv1.WorkspaceMutationProgress{OpId: "after"})
+	s.MutationProgress(&zettelv1.WorkspaceMutationProgress{OpId: "after"})
 	for webview.Receive() {
 		if webview.Msg().GetReloadWebhost() != nil {
 			t.Fatalf("a webview was handed the host's reload")
@@ -589,8 +589,8 @@ func TestTheEdgesThatCanReloadTheWebviewHostReconcileIt(t *testing.T) {
 		want []string
 	}{
 		{name: "a host's page stream attaching", open: func(t *testing.T, h *harness, ctx context.Context) {
-			stream, err := h.Client.WatchPage(ctx, connect.NewRequest(&agentreplv1.WatchPageRequest{
-				Page: "webhost-1", Document: &agentreplv1.WatchPageRequest_Webhost{Webhost: &agentreplv1.WebhostPage{WebappBuild: "Web1"}},
+			stream, err := h.Client.WatchPage(ctx, connect.NewRequest(&zettelv1.WatchPageRequest{
+				Page: "webhost-1", Document: &zettelv1.WatchPageRequest_Webhost{Webhost: &zettelv1.WebhostPage{WebappBuild: "Web1"}},
 			}))
 			if err != nil || !stream.Receive() {
 				t.Fatalf("the host's page stream did not attach: %v", err)
@@ -603,7 +603,7 @@ func TestTheEdgesThatCanReloadTheWebviewHostReconcileIt(t *testing.T) {
 			openDaemonStream(t, h, ctx, emacsDaemonRequest)
 		}, want: []string{deploy.WebhostEdgeEmacsAttached}},
 		{name: "a webview's daemon stream attaching", open: func(t *testing.T, h *harness, ctx context.Context) {
-			openDaemonStream(t, h, ctx, &agentreplv1.WatchDaemonRequest{Client: &agentreplv1.WatchDaemonRequest_Webview{Webview: &agentreplv1.WatchDaemonWebview{}}})
+			openDaemonStream(t, h, ctx, &zettelv1.WatchDaemonRequest{Client: &zettelv1.WatchDaemonRequest_Webview{Webview: &zettelv1.WatchDaemonWebview{}}})
 		}},
 	}
 	for _, tt := range tests {
@@ -642,8 +642,8 @@ func emacsWatcher(s *server) *daemonWatcher {
 }
 
 // reloadPush is an addressed push for the tests.
-func reloadPush() *agentreplv1.WatchDaemonResponse {
-	return &agentreplv1.WatchDaemonResponse{Push: &agentreplv1.WatchDaemonResponse_ReloadElisp{ReloadElisp: &agentreplv1.DaemonReloadElisp{}}}
+func reloadPush() *zettelv1.WatchDaemonResponse {
+	return &zettelv1.WatchDaemonResponse{Push: &zettelv1.WatchDaemonResponse_ReloadElisp{ReloadElisp: &zettelv1.DaemonReloadElisp{}}}
 }
 
 func TestAnAddressedPushIsCountedUntilItsStreamSendsIt(t *testing.T) {
@@ -712,7 +712,7 @@ func TestWebStreamsTellTheHotReloadTheirBuilds(t *testing.T) {
 			s.holdWebBuild(testWorkspaceID, "Web1")
 			s.holdWebBuild(testWorkspaceID, "Web2")()
 		}, []string{"webview:" + string(testWorkspaceID) + ":Web1", "webview:" + string(testWorkspaceID) + ":Web2"}},
-		{"a web view host page attaching", func(s *server) { s.holdWebhostPage("webhost-3", &agentreplv1.WebhostPage{WebappBuild: "Web3"}) },
+		{"a web view host page attaching", func(s *server) { s.holdWebhostPage("webhost-3", &zettelv1.WebhostPage{WebappBuild: "Web3"}) },
 			[]string{"webhost:Web3"}},
 	}
 	for _, tt := range tests {

@@ -30,7 +30,7 @@ unchanged).
   no state). The badge is its own element message under figma-to-idl, beside
   the row's icon, because it is its own drawn box in the row's margin. The
   arms are the menu's vocabulary, not a copy of
-  `agentrepl.v1.PullRequestState`: the badge draws no merge commit, and the
+  `zettel.v1.PullRequestState`: the badge draws no merge commit, and the
   agent-facing state may grow arms the badge does not distinguish.
 - Only the menu row carries it, not `frontend.v1.TopbarTitleLink` (the single
   link a click opens directly): the owner asked for the dropdown, and the

@@ -48,13 +48,13 @@ describe("plan mode", () => {
 });
 
 describe("chess board", () => {
-  it("calls agent-repl's own board tool with a CEE session and its game", async () => {
+  it("calls Zettel's own board tool with a CEE session and its game", async () => {
     // Arrange + Act
     const driven = await driveScenario(["!chess-board"]);
 
     // Assert
     expect(toolUses(driven).map((t) => [t.name, t.input])).toEqual([
-      ["mcp__agent-repl__show_chess_board", { session_id: "fake-cee-session", game_id: "fake-game" }],
+      ["mcp__zettel__show_chess_board", { session_id: "fake-cee-session", game_id: "fake-game" }],
     ]);
   });
 });

@@ -25,7 +25,7 @@ import (
 // the composer, right tab underlined — but `last-command` came back
 // `evil-delete`. `evil-read-motion' performs no motion check: it accepts
 // whatever the key is bound to and `call-interactively's it, so
-// `agent-repl-switch-right' ran in full while the command loop attributed the
+// `zettel-workspace-switch-right' ran in full while the command loop attributed the
 // turn to the operator that swallowed it. Every later act in the same run read
 // the right command, because one chord is all a pending operator eats.
 //

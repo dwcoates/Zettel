@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // requestAndWait files the harness workspace's own-branch finish and runs its
@@ -260,7 +260,7 @@ func TestAnEnqueueCompactionCutByTheRequestsWithdrawalIsNoError(t *testing.T) {
 			t.Error("no request stood to withdraw during its enqueue compaction")
 		}
 	}
-	h.queueCompactionErr = fmt.Errorf("agent-repld: wait for the enqueue compaction: %w", context.Canceled)
+	h.queueCompactionErr = fmt.Errorf("zettel: wait for the enqueue compaction: %w", context.Canceled)
 
 	// Act
 	requestAndWait(t, h)
@@ -528,7 +528,7 @@ func TestADuplicateFinishAfterAFailedEnqueueCompactionNamesTheStandingRequest(t 
 	if !refused || refusal.Arm != ArmMergeOffQueue {
 		t.Fatalf("Enqueue = %v, want merge_off_queue", err)
 	}
-	if !strings.Contains(err.Error(), "agent-repld merge-queue requeue") || !strings.Contains(err.Error(), "discard") {
+	if !strings.Contains(err.Error(), "zettel merge-queue requeue") || !strings.Contains(err.Error(), "discard") {
 		t.Fatalf("refusal %q does not name where the request stands and its verbs", err)
 	}
 	if _, stands := h.entryOf(theWorkspace); stands {

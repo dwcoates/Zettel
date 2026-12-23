@@ -7,14 +7,14 @@ import (
 	"sync"
 	"time"
 
-	"agentrepl/logging/logsite"
-	newsdigestv1 "agentrepl/proto/newsdigest/v1"
+	"zettel/logging/logsite"
+	newsdigestv1 "zettel/proto/newsdigest/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
-	store "agent-repld/internal/newsdigeststore"
-	"agent-repld/internal/sweepguard"
+	"zettel/daemon/internal/dlog"
+	store "zettel/daemon/internal/newsdigeststore"
+	"zettel/daemon/internal/sweepguard"
 )
 
 // The triggers a run records.

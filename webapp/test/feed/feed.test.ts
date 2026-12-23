@@ -7,7 +7,7 @@ import { createControl } from "../../src/control.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { onResponseHighlightStates } from "../../src/feed/response-highlight.js";
 import { clone, create } from "@bufbuild/protobuf";
-import { WatchFeedResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_feed_pb";
+import { WatchFeedResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
 import {
   FeedBreadcrumbSchema,
   FeedPageSchema,
@@ -19,11 +19,11 @@ import {
 import {
   LoadFeedThroughResponseSchema,
   type LoadFeedThroughResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_load_feed_through_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_load_feed_through_pb";
 import { ConnectError, Code } from "@connectrpc/connect";
 import { withOrder } from "../feed-order.js";
-import { OpenFeedRequestSchema, OpenFeedResponseSchema, OpenFeedResumedSchema, type OpenFeedRequest, type OpenFeedResponse } from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_feed_pb";
-import { FoldMergeBubbleResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_fold_merge_bubble_pb";
+import { OpenFeedRequestSchema, OpenFeedResponseSchema, OpenFeedResumedSchema, type OpenFeedRequest, type OpenFeedResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
+import { FoldMergeBubbleResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_fold_merge_bubble_pb";
 import {
   clearClientFailures,
   onClientVerdict,

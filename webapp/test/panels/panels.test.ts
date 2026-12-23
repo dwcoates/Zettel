@@ -2,11 +2,11 @@
 import { describe, expect, it } from "vitest";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   SubmitPromptCommandPanelSchema,
   type SubmitPromptCommandPanel,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_submit_prompt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import {
   ContextPanelHeaderSchema,
   ContextPanelViewSchema,
@@ -24,7 +24,7 @@ import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace
 import { createTicker } from "../../src/clock.js";
 import type { FailureSink } from "../../src/failure/sink.js";
 import type { RowContext } from "../../src/feed/cards/context.js";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { type AppContext } from "../../src/rpc/context.js";
 import { testAppContext } from "../rpc/app-context.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
@@ -35,7 +35,7 @@ const SINK: FailureSink = { report: () => undefined, retract: () => undefined };
 
 function appContext(): AppContext {
   return testAppContext({
-    client: createAgentReplClient(createRouterTransport(({ service }) => service(AgentRepl, {}))),
+    client: createZettelClient(createRouterTransport(({ service }) => service(Zettel, {}))),
     workspace: WORKSPACE,
     ticker: createTicker(60_000),
     failures: SINK,

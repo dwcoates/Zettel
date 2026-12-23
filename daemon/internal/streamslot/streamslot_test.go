@@ -3,7 +3,7 @@ package streamslot_test
 import (
 	"testing"
 
-	"agent-repld/internal/streamslot"
+	"zettel/daemon/internal/streamslot"
 )
 
 func TestASlotHoldsNothingUntilAStreamAttaches(t *testing.T) {

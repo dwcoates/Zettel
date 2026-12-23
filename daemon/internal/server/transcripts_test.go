@@ -6,22 +6,22 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/workspace"
+	"zettel/daemon/internal/workspace"
 )
 
 func TestListWorkspaceTranscriptsAnswersWhatTheVerbListed(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.listTranscripts = []*agentreplv1.WorkspaceTranscript{
+	h.Verbs.listTranscripts = []*zettelv1.WorkspaceTranscript{
 		{VendorSessionId: "a"}, {VendorSessionId: "b"},
 	}
 
 	// Act.
 	resp, err := h.Client.ListWorkspaceTranscripts(context.Background(),
-		connect.NewRequest(&agentreplv1.ListWorkspaceTranscriptsRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.ListWorkspaceTranscriptsRequest{Workspace: ref()}))
 	if err != nil {
 		t.Fatalf("ListWorkspaceTranscripts: %v", err)
 	}
@@ -39,7 +39,7 @@ func TestListWorkspaceTranscriptsAnswersAnEmptyListAsASuccess(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.ListWorkspaceTranscripts(context.Background(),
-		connect.NewRequest(&agentreplv1.ListWorkspaceTranscriptsRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.ListWorkspaceTranscriptsRequest{Workspace: ref()}))
 	if err != nil {
 		t.Fatalf("ListWorkspaceTranscripts: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestListWorkspaceTranscriptsAnswersTheNoSessionArm(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.ListWorkspaceTranscripts(context.Background(),
-		connect.NewRequest(&agentreplv1.ListWorkspaceTranscriptsRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.ListWorkspaceTranscriptsRequest{Workspace: ref()}))
 	if err != nil {
 		t.Fatalf("ListWorkspaceTranscripts: %v", err)
 	}
@@ -80,7 +80,7 @@ func TestListWorkspaceTranscriptsAnswersTheUnreadableArmWithItsEvidence(t *testi
 
 	// Act.
 	resp, err := h.Client.ListWorkspaceTranscripts(context.Background(),
-		connect.NewRequest(&agentreplv1.ListWorkspaceTranscriptsRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.ListWorkspaceTranscriptsRequest{Workspace: ref()}))
 	if err != nil {
 		t.Fatalf("ListWorkspaceTranscripts: %v", err)
 	}
@@ -96,7 +96,7 @@ func TestListWorkspaceTranscriptsRefusesARefThatNamesNoWorkspace(t *testing.T) {
 	// Arrange, Act.
 	h := newHarness(t)
 	_, err := h.Client.ListWorkspaceTranscripts(context.Background(),
-		connect.NewRequest(&agentreplv1.ListWorkspaceTranscriptsRequest{}))
+		connect.NewRequest(&zettelv1.ListWorkspaceTranscriptsRequest{}))
 
 	// Assert.
 	if got := connectCode(t, err); got != connect.CodeInvalidArgument {
@@ -110,7 +110,7 @@ func TestBindWorkspaceSessionResolvesTheChosenConversationOntoTheVerb(t *testing
 
 	// Act.
 	resp, err := h.Client.BindWorkspaceSession(context.Background(),
-		connect.NewRequest(&agentreplv1.BindWorkspaceSessionRequest{Workspace: ref(), VendorSessionId: "b"}))
+		connect.NewRequest(&zettelv1.BindWorkspaceSessionRequest{Workspace: ref(), VendorSessionId: "b"}))
 	if err != nil {
 		t.Fatalf("BindWorkspaceSession: %v", err)
 	}
@@ -128,7 +128,7 @@ func TestBindWorkspaceSessionRefusesABlankVendorSessionID(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.BindWorkspaceSession(context.Background(),
-		connect.NewRequest(&agentreplv1.BindWorkspaceSessionRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.BindWorkspaceSessionRequest{Workspace: ref()}))
 
 	// Assert.
 	if got := connectCode(t, err); got != connect.CodeInvalidArgument {
@@ -146,7 +146,7 @@ func TestBindWorkspaceSessionAnswersTheUnknownTranscriptArmNamingTheID(t *testin
 
 	// Act.
 	resp, err := h.Client.BindWorkspaceSession(context.Background(),
-		connect.NewRequest(&agentreplv1.BindWorkspaceSessionRequest{Workspace: ref(), VendorSessionId: "invented"}))
+		connect.NewRequest(&zettelv1.BindWorkspaceSessionRequest{Workspace: ref(), VendorSessionId: "invented"}))
 	if err != nil {
 		t.Fatalf("BindWorkspaceSession: %v", err)
 	}
@@ -166,7 +166,7 @@ func TestBindWorkspaceSessionAnswersTheAlreadyBoundArm(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.BindWorkspaceSession(context.Background(),
-		connect.NewRequest(&agentreplv1.BindWorkspaceSessionRequest{Workspace: ref(), VendorSessionId: "a"}))
+		connect.NewRequest(&zettelv1.BindWorkspaceSessionRequest{Workspace: ref(), VendorSessionId: "a"}))
 	if err != nil {
 		t.Fatalf("BindWorkspaceSession: %v", err)
 	}
@@ -187,7 +187,7 @@ func TestBindWorkspaceSessionAnswersTheTranscriptActiveArmWithTheWriteInstant(t 
 
 	// Act.
 	resp, err := h.Client.BindWorkspaceSession(context.Background(),
-		connect.NewRequest(&agentreplv1.BindWorkspaceSessionRequest{Workspace: ref(), VendorSessionId: "b"}))
+		connect.NewRequest(&zettelv1.BindWorkspaceSessionRequest{Workspace: ref(), VendorSessionId: "b"}))
 	if err != nil {
 		t.Fatalf("BindWorkspaceSession: %v", err)
 	}
@@ -208,7 +208,7 @@ func TestBindWorkspaceSessionAnswersTheTranscriptHeldArmNamingTheHolder(t *testi
 
 	// Act.
 	resp, err := h.Client.BindWorkspaceSession(context.Background(),
-		connect.NewRequest(&agentreplv1.BindWorkspaceSessionRequest{Workspace: ref(), VendorSessionId: "b"}))
+		connect.NewRequest(&zettelv1.BindWorkspaceSessionRequest{Workspace: ref(), VendorSessionId: "b"}))
 	if err != nil {
 		t.Fatalf("BindWorkspaceSession: %v", err)
 	}
@@ -228,7 +228,7 @@ func TestBindWorkspaceSessionAnswersTheTurnInFlightArm(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.BindWorkspaceSession(context.Background(),
-		connect.NewRequest(&agentreplv1.BindWorkspaceSessionRequest{Workspace: ref(), VendorSessionId: "b"}))
+		connect.NewRequest(&zettelv1.BindWorkspaceSessionRequest{Workspace: ref(), VendorSessionId: "b"}))
 	if err != nil {
 		t.Fatalf("BindWorkspaceSession: %v", err)
 	}
@@ -249,7 +249,7 @@ func TestBindWorkspaceSessionAnswersTheStopFailedArmWithItsDetail(t *testing.T) 
 
 	// Act.
 	resp, err := h.Client.BindWorkspaceSession(context.Background(),
-		connect.NewRequest(&agentreplv1.BindWorkspaceSessionRequest{Workspace: ref(), VendorSessionId: "b"}))
+		connect.NewRequest(&zettelv1.BindWorkspaceSessionRequest{Workspace: ref(), VendorSessionId: "b"}))
 	if err != nil {
 		t.Fatalf("BindWorkspaceSession: %v", err)
 	}
@@ -270,7 +270,7 @@ func TestBindWorkspaceSessionAnswersTheStartFailedArmWithItsDetail(t *testing.T)
 
 	// Act.
 	resp, err := h.Client.BindWorkspaceSession(context.Background(),
-		connect.NewRequest(&agentreplv1.BindWorkspaceSessionRequest{Workspace: ref(), VendorSessionId: "b"}))
+		connect.NewRequest(&zettelv1.BindWorkspaceSessionRequest{Workspace: ref(), VendorSessionId: "b"}))
 	if err != nil {
 		t.Fatalf("BindWorkspaceSession: %v", err)
 	}
@@ -289,7 +289,7 @@ func TestBindWorkspaceSessionRelaysTheStartingSessionStage(t *testing.T) {
 
 	// Act.
 	if _, err := h.Client.BindWorkspaceSession(context.Background(),
-		connect.NewRequest(&agentreplv1.BindWorkspaceSessionRequest{
+		connect.NewRequest(&zettelv1.BindWorkspaceSessionRequest{
 			Workspace: ref(), VendorSessionId: "b", OpId: "op-bind",
 		})); err != nil {
 		t.Fatalf("BindWorkspaceSession: %v", err)
@@ -312,7 +312,7 @@ func TestBindWorkspaceSessionArmsNoReporterWithoutAnOpID(t *testing.T) {
 
 	// Act.
 	if _, err := h.Client.BindWorkspaceSession(context.Background(),
-		connect.NewRequest(&agentreplv1.BindWorkspaceSessionRequest{Workspace: ref(), VendorSessionId: "b"})); err != nil {
+		connect.NewRequest(&zettelv1.BindWorkspaceSessionRequest{Workspace: ref(), VendorSessionId: "b"})); err != nil {
 		t.Fatalf("BindWorkspaceSession: %v", err)
 	}
 

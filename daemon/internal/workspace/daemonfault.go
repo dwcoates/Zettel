@@ -3,8 +3,8 @@ package workspace
 import (
 	"context"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/wsm"
 )
 
 // raiseDaemonFault opens FAULT as a DAEMON-SCOPED fault unless one of its kind

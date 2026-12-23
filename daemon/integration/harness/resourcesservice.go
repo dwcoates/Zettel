@@ -6,12 +6,12 @@ import (
 	"sync"
 	"testing"
 
-	"agent-repld/integration/fakegit"
+	"zettel/daemon/integration/fakegit"
 )
 
 // EVERY DAEMON'S RESOURCE MEASURES AND SWEEPS RUN ON A REAL RESOURCE MANAGER
-// OF ITS TEST (cmd/agent-repl-resources), never the owner's
-// (~/.cache/agent-repl/sock/resources.sock): the agent API's PruneStorage and
+// OF ITS TEST (cmd/zettel-resources), never the owner's
+// (~/.cache/zettel/sock/resources.sock): the agent API's PruneStorage and
 // ReapWorktrees, the memory popups' process snapshot, the stall beat's web
 // footprint and every restart window go through it.
 //
@@ -49,7 +49,7 @@ func ResourcesSocketFor(stateDir string) string {
 // PATH with the scripted git first, and last the knobs the test set (EXTRA),
 // so a test's knob beats every default above it.
 func resourcesEnv(d *Daemon, home, fakeBin string, extra []string) []string {
-	env := []string{"AGENT_REPL_STATE_DIR=" + d.StateDir, "AGENT_REPL_LOCK_DIR=" + d.LockDir}
+	env := []string{"ZETTEL_STATE_DIR=" + d.StateDir, "ZETTEL_LOCK_DIR=" + d.LockDir}
 	env = append(env, debugLogEnv()...)
 	env = append(env,
 		fakegit.EnvStateFile+"="+d.Git.StateFile,

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 )
 
 // This file is WHICH HOOKS A STAGE RUNS FOR A WORKSPACE: the stages, the two
@@ -30,7 +30,7 @@ const (
 var Stages = []Stage{StageCreation, StageFinish, StagePreDeploy, StageDeploy, StagePostDeploy}
 
 // Key is the stage's key in the config file, which is also its spelling in
-// AGENT_REPL_HOOK_STAGE.
+// ZETTEL_HOOK_STAGE.
 func (s Stage) Key() string {
 	switch s {
 	case StageCreation:
@@ -49,11 +49,11 @@ func (s Stage) Key() string {
 
 // EnvHookStage is the environment variable every script hook reads its stage
 // from (Stage.Key).
-const EnvHookStage = "AGENT_REPL_HOOK_STAGE"
+const EnvHookStage = "ZETTEL_HOOK_STAGE"
 
 // EnvCallingWorkspace is the environment variable every script hook of a
 // workspace reads the workspace's worktree from (for a deploy, its owner's).
-const EnvCallingWorkspace = "AGENT_REPL_CALLING_WORKSPACE"
+const EnvCallingWorkspace = "ZETTEL_CALLING_WORKSPACE"
 
 // HookEnv is the environment every script hook of a workspace runs with
 // beside a stage's own: the workspace's worktree DIR, the STAGE, and the
@@ -69,7 +69,7 @@ func HookEnv(dir string, stage Stage, slackThread string) []string {
 }
 
 // Originator is the kind of workspace a hook list is for, decided only by who
-// created the workspace (agentrepl.v1.WorkspaceOriginator).
+// created the workspace (zettel.v1.WorkspaceOriginator).
 type Originator int
 
 // The kinds. THE ZERO VALUE IS NO KIND: every creator states its originator,
@@ -108,7 +108,7 @@ func ParseOriginator(spelled string) (Originator, error) {
 
 // Builtins is what the built-in defaults need from the running daemon.
 type Builtins struct {
-	// CheckoutRoot is the agent-repl module checkout the daemon was deployed
+	// CheckoutRoot is the Zettel module checkout the daemon was deployed
 	// from, where the built-in scripts live.
 	CheckoutRoot string
 }
@@ -127,10 +127,10 @@ const (
 	DefaultFinishPrompt = "Post a brief reply in the thread of the Slack message this workspace was created for (" +
 		SlackThreadPlaceholder + ") saying that this work's pull request was created, with a hyperlink to the pull request. " +
 		"Post it with the send-to-slack skill. Then store that Slack message's permalink as an owned link announcing the pull request: " +
-		"`agent-repld workspace link here -url <the Slack message's permalink> -label <two to eight words> -owned -announces <the pull request's url>`. " +
+		"`zettel workspace link here -url <the Slack message's permalink> -label <two to eight words> -owned -announces <the pull request's url>`. " +
 		"The pull request's url must already be one of this workspace's links. If this work opened no pull request, post nothing and store nothing."
 	// DefaultPostDeployScript is the emoji-ack post-deploy stage's default,
-	// relative to the agent-repl checkout: it reacts `:merged:` on every Slack
+	// relative to the Zettel checkout: it reacts `:merged:` on every Slack
 	// message whose stored link announces a merged pull request.
 	DefaultPostDeployScript = "bin/hooks/slack-merged-reaction.sh"
 	// DefaultPostDeployTimeoutSeconds bounds that script: it makes one daemon
@@ -140,12 +140,12 @@ const (
 
 // SlackForwardPrompt is the built-in directive appended to a prompt that
 // forwards a Slack reaction to an open workspace
-// (agentrepl.v1.SubmitPromptRequest.slack_forward): the recipient, workspace
+// (zettel.v1.SubmitPromptRequest.slack_forward): the recipient, workspace
 // NAME, tells THREAD in one brief reply that it took the reaction. It is the
 // only post a forwarded thread gets.
 func SlackForwardPrompt(thread, name string) string {
 	return "This prompt forwards a Slack message to this workspace: " + thread + ". " +
-		"Post one brief reply in that message's thread, in your own words, saying that the agent-repl workspace `" + name + "` has picked it up. " +
+		"Post one brief reply in that message's thread, in your own words, saying that the Zettel workspace `" + name + "` has picked it up. " +
 		"Post it with the send-to-slack skill, and post nothing else there unless the work calls for it."
 }
 
@@ -168,7 +168,7 @@ func (b Builtins) defaultHooks(stage Stage, kind Originator) []*repoconfigv1.Hoo
 		return []*repoconfigv1.Hook{PromptHook(DefaultFinishPrompt)}
 	case StagePostDeploy:
 		if b.CheckoutRoot == "" {
-			panic("lifecycleconfig: the post-deploy default asked for with no agent-repl checkout to find its script in")
+			panic("lifecycleconfig: the post-deploy default asked for with no Zettel checkout to find its script in")
 		}
 		return []*repoconfigv1.Hook{ScriptHook(filepath.Join(b.CheckoutRoot, DefaultPostDeployScript), DefaultPostDeployTimeoutSeconds)}
 	}

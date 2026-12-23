@@ -20,7 +20,7 @@ import (
 	"sync"
 	"time"
 
-	"agentrepl/logging/singletonsocket"
+	"zettel/logging/singletonsocket"
 )
 
 // EnvAddr is the environment variable the surface's address defaults from.
@@ -31,7 +31,7 @@ import (
 // would silently open several profiling listeners — the second of which would
 // fail to bind the first's socket — whenever an operator meant to profile just
 // one of them.
-const EnvAddr = "AGENT_REPL_SIDECAR_PPROF_ADDR"
+const EnvAddr = "ZETTEL_SIDECAR_PPROF_ADDR"
 
 // Path is the mount point every profile hangs off, matching net/http/pprof's
 // own convention so `go tool pprof` URLs need no translation.

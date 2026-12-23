@@ -1,11 +1,11 @@
 package wsm
 
 import (
-	"agent-repld/internal/sqlrows"
 	"context"
 	"fmt"
 	"testing"
 	"time"
+	"zettel/daemon/internal/sqlrows"
 )
 
 func TestARepositoryWithNoDeployOwesNoDeployCheck(t *testing.T) {

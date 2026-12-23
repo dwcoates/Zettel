@@ -8,7 +8,7 @@ package stack
 // whose processes write counters into a per-binary GOCOVERDIR, plus
 // NODE_V8_COVERAGE for the shim (set on the daemon by harness.StartDaemon and
 // inherited by every shim it spawns). The one knob is
-// AGENT_REPL_E2E_COVERAGE; unset, every helper here answers nil and the run
+// ZETTEL_E2E_COVERAGE; unset, every helper here answers nil and the run
 // is byte-for-byte the ordinary one.
 //
 // COUNTERS ONLY LAND ON A GRACEFUL EXIT: the store and the sidecar are both
@@ -23,7 +23,7 @@ package stack
 import (
 	"testing"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 )
 
 // coverageEnv answers the GOCOVERDIR assignment one spawned Go binary must

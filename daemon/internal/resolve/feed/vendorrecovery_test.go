@@ -3,10 +3,10 @@ package feed
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // A VENDOR THAT SERVES AGAIN ANSWERS ITS OUTAGE (vendorrecovery.go): the
@@ -34,7 +34,7 @@ func invalidRequest() *conversationv1.AgentFailure {
 }
 
 // outageTurn ends TURN on FAILURE with nothing drawn before it, as an
-// agent-repl retry of a turn the vendor failed does.
+// Zettel retry of a turn the vendor failed does.
 func (h *harness) outageTurn(turn string, failure *conversationv1.AgentFailure) {
 	h.t.Helper()
 	h.terminal(turn, nil, failure)

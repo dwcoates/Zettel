@@ -11,7 +11,7 @@
  * than a "no workspace" state nothing downstream could draw.
  *
  * `&log_level=<level>` carries the daemon process's effective
- * `AGENT_REPL_LOG_LEVEL` into the browser, whose JavaScript cannot read process
+ * `ZETTEL_LOG_LEVEL` into the browser, whose JavaScript cannot read process
  * environment directly. A missing value uses the contract's `info` level for
  * ordinary browser development; an invalid value is a boot failure.
  * `&log_level_until=<unix seconds>` is the end of that level's window: a level
@@ -19,7 +19,7 @@
  * a page reloaded from an address whose window has ended boots at info.
  *
  * `&editor=<id>` is the Emacs process whose web view holds this page
- * (agentrepl.v1.EditorInstance), which the page states unchanged on its stream
+ * (zettel.v1.EditorInstance), which the page states unchanged on its stream
  * so the daemon counts the view against that editor's own reports of it. An
  * Emacs of a build before it sends none; an empty one is a boot failure.
  *
@@ -46,7 +46,7 @@ export interface PageAddress {
   workspaceDir: string;
   /** Whether the browser-local dev composer is enabled. */
   composer: boolean;
-  /** The effective `AGENT_REPL_LOG_LEVEL` delivered by the host. */
+  /** The effective `ZETTEL_LOG_LEVEL` delivered by the host. */
   logLevel: ClientLogLevel;
   /** The end of that level's window, Unix seconds as delivered; undefined when absent. */
   logLevelUntil: string | undefined;

@@ -7,9 +7,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/lockwatch"
-	"agent-repld/internal/ratewindow"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/lockwatch"
+	"zettel/daemon/internal/ratewindow"
 )
 
 // lockHoldBudget is how long one hold of the resolver's mutex may last before
@@ -140,12 +140,12 @@ func (h *holdReport) held(held time.Duration, by uintptr) {
 }
 
 // functionAt names the function a caller program counter is in, without its
-// "agent-repld/internal/" prefix.
+// "zettel/daemon/internal/" prefix.
 func functionAt(pc uintptr) string {
 	frames := runtime.CallersFrames([]uintptr{pc})
 	frame, _ := frames.Next()
 	if frame.Function == "" {
 		return "unknown"
 	}
-	return strings.TrimPrefix(frame.Function, "agent-repld/internal/")
+	return strings.TrimPrefix(frame.Function, "zettel/daemon/internal/")
 }

@@ -7,10 +7,10 @@ import (
 	"sync"
 	"testing"
 
-	"agent-repld/internal/audiooutput"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/unconfigured/unconfiguredtest"
+	"zettel/daemon/internal/audiooutput"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/unconfigured/unconfiguredtest"
 )
 
 // fakeBackend records each posted banner and its target, reports the banner

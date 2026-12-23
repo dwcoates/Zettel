@@ -16,10 +16,10 @@ type MergeQueuePause struct {
 	At time.Time
 	// By is who asked for the pause.
 	By MergeQueuePauser
-	// Hard reports a hard stop (agentrepl.v1.UpdateMergeQueuePause.hard).
+	// Hard reports a hard stop (zettel.v1.UpdateMergeQueuePause.hard).
 	Hard bool
 	// ToLand reports a pause made to land a change
-	// (agentrepl.v1.UpdateMergeQueuePause.to_land): the only pause the queue
+	// (zettel.v1.UpdateMergeQueuePause.to_land): the only pause the queue
 	// bypass holder's end-of-turn let-through lifts. Any other pause -- one
 	// the owner asked for, one the host's fault made -- stands until it is
 	// resumed. False for a pause written before layout 137.

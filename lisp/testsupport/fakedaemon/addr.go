@@ -10,7 +10,7 @@ import (
 // (COMMON.md, "STATE ROOT").  The fake refuses to start without it rather
 // than falling back to ~/.claude-emacs: a fallback here would let a test run
 // write into the developer's real state tree.
-const stateDirEnv = "AGENT_REPL_STATE_DIR"
+const stateDirEnv = "ZETTEL_STATE_DIR"
 
 // addrFileName is the daemon-discovery file every client reads
 // (COMMON.md, "DAEMON ADDRESS").

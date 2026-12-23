@@ -2,7 +2,7 @@
 // page has replaced goes on subscribing.
 //
 // WHY IT EXISTS (2026-10-18). An unloaded page's script went on running in
-// WebKit. On 2026-10-17 agent-repl-response-tree's replaced page redialled its
+// WebKit. On 2026-10-17 zettel-response-tree's replaced page redialled its
 // feed every few seconds for ten minutes beside the page that replaced it, and
 // the leaked documents behind the web process's 11-18 GB footprint were pages
 // like it that outlived their unload. A page that serves a workspace after a
@@ -22,8 +22,8 @@ import (
 	"slices"
 	"sync"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 )
 
 const op = "daemon.server.superseded_page_active"

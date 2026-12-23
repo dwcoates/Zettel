@@ -8,10 +8,10 @@ import (
 	"sync"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/scriptrunner"
-	"agent-repld/internal/testsclient"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/scriptrunner"
+	"zettel/daemon/internal/testsclient"
+	"zettel/daemon/internal/wsm"
 )
 
 // fakeTestService is the test service the suite's gates run on: each run is

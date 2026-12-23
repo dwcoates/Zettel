@@ -1,6 +1,6 @@
 // workspace.proto — THE WORKSPACE IDENTITY VOCABULARY: the leaf package for
 // facts specific to a workspace that more than one surface shares. Imported
-// by frontend.v1 (join keys on drawn elements) and agentrepl.v1 (request
+// by frontend.v1 (join keys on drawn elements) and zettel.v1 (request
 // addressing) alike; imports nothing.
 //
 // IDENTITIES ARE DAEMON-MINTED ECHO TOKENS. A path has many spellings
@@ -21,7 +21,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file workspace/v1/workspace.proto.
  */
 export const file_workspace_v1_workspace: GenFile = /*@__PURE__*/
-  fileDesc("Chx3b3Jrc3BhY2UvdjEvd29ya3NwYWNlLnByb3RvEgx3b3Jrc3BhY2UudjEiJwoMV29ya3NwYWNlUmVmEgoKAmlkGAEgASgJEgsKA2RpchgCIAEoCSIoCg1SZXBvc2l0b3J5UmVmEgoKAmlkGAEgASgJEgsKA2RpchgCIAEoCUIqWihhZ2VudHJlcGwvcHJvdG8vd29ya3NwYWNlL3YxO3dvcmtzcGFjZXYxYgZwcm90bzM");
+  fileDesc("Chx3b3Jrc3BhY2UvdjEvd29ya3NwYWNlLnByb3RvEgx3b3Jrc3BhY2UudjEiJwoMV29ya3NwYWNlUmVmEgoKAmlkGAEgASgJEgsKA2RpchgCIAEoCSIoCg1SZXBvc2l0b3J5UmVmEgoKAmlkGAEgASgJEgsKA2RpchgCIAEoCUInWiV6ZXR0ZWwvcHJvdG8vd29ya3NwYWNlL3YxO3dvcmtzcGFjZXYxYgZwcm90bzM");
 
 /**
  * A workspace, as the daemon identifies it.

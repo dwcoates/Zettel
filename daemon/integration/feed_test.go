@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -97,8 +97,8 @@ func TestAFeedTextScaleFrameIsNotARowOnTheFeedTail(t *testing.T) {
 
 	// Act: nudge the daemon-global zoom, which pushes a FeedTextScale frame to
 	// every open feed's watch -- this tail included.
-	if _, err := f.d.Client().AdjustFeedTextScale(f.d.Ctx(), connect.NewRequest(&agentreplv1.AdjustFeedTextScaleRequest{
-		Direction: agentreplv1.AdjustFeedTextScaleDirection_ADJUST_FEED_TEXT_SCALE_DIRECTION_INCREASE,
+	if _, err := f.d.Client().AdjustFeedTextScale(f.d.Ctx(), connect.NewRequest(&zettelv1.AdjustFeedTextScaleRequest{
+		Direction: zettelv1.AdjustFeedTextScaleDirection_ADJUST_FEED_TEXT_SCALE_DIRECTION_INCREASE,
 	})); err != nil {
 		t.Fatalf("AdjustFeedTextScale = error %v, want the scale now in force", err)
 	}
@@ -113,8 +113,8 @@ func TestWatchFeedWithAnUnmintedTokenIsRefusedAtTheTransport(t *testing.T) {
 	f := newCanonical(t)
 
 	// Act
-	stream, err := f.d.Client().WatchFeed(f.d.Ctx(), connect.NewRequest(&agentreplv1.WatchFeedRequest{
-		Watch: &agentreplv1.FeedWatchToken{Value: "bogus-unminted-token"},
+	stream, err := f.d.Client().WatchFeed(f.d.Ctx(), connect.NewRequest(&zettelv1.WatchFeedRequest{
+		Watch: &zettelv1.FeedWatchToken{Value: "bogus-unminted-token"},
 	}))
 
 	// Assert
@@ -161,9 +161,9 @@ func TestGetFeedPageFirstThenNextWalksOlderPages(t *testing.T) {
 	})
 
 	// Act
-	first, err := f.d.Client().GetFeedPage(f.d.Ctx(), connect.NewRequest(&agentreplv1.GetFeedPageRequest{
+	first, err := f.d.Client().GetFeedPage(f.d.Ctx(), connect.NewRequest(&zettelv1.GetFeedPageRequest{
 		Workspace: f.ws,
-		Page:      &agentreplv1.GetFeedPageRequest_First{First: &agentreplv1.GetFeedPageFirst{}},
+		Page:      &zettelv1.GetFeedPageRequest_First{First: &zettelv1.GetFeedPageFirst{}},
 	}))
 	if err != nil {
 		t.Fatalf("GetFeedPage{first} = error %v, want a page", err)
@@ -174,7 +174,7 @@ func TestGetFeedPageFirstThenNextWalksOlderPages(t *testing.T) {
 	if first.Msg.GetSuccess().GetSuccess().GetHasMore() == nil {
 		t.Fatalf("GetFeedPage{first} over %d rows (page size %d) = %v, want has_more set: a second page must exist", n, harness.FeedPageSize, first.Msg)
 	}
-	next, err := f.d.Client().GetFeedPage(f.d.Ctx(), connect.NewRequest(&agentreplv1.GetFeedPageRequest{
+	next, err := f.d.Client().GetFeedPage(f.d.Ctx(), connect.NewRequest(&zettelv1.GetFeedPageRequest{
 		Workspace: f.ws,
 		Page:      olderThanOldestOf(first.Msg.GetSuccess()),
 	}))
@@ -212,8 +212,8 @@ func TestAWalkContinuesOnAnyConnection(t *testing.T) {
 	awaitRow(t, f, tail, "the last padded row", func(r *frontendv1.FeedRow) bool {
 		return r.GetActivity().GetResponse().GetSuccess().GetProse().GetProse().GetSource().GetMarkdown() == "row "+itoa(n-1)
 	})
-	first, err := f.d.Client().GetFeedPage(f.d.Ctx(), connect.NewRequest(&agentreplv1.GetFeedPageRequest{
-		Workspace: f.ws, Page: &agentreplv1.GetFeedPageRequest_First{First: &agentreplv1.GetFeedPageFirst{}},
+	first, err := f.d.Client().GetFeedPage(f.d.Ctx(), connect.NewRequest(&zettelv1.GetFeedPageRequest{
+		Workspace: f.ws, Page: &zettelv1.GetFeedPageRequest_First{First: &zettelv1.GetFeedPageFirst{}},
 	}))
 	requireRPCAnswered(t, "GetFeedPage{first}", first, err)
 	if first.Msg.GetSuccess().GetSuccess().GetHasMore() == nil {
@@ -221,7 +221,7 @@ func TestAWalkContinuesOnAnyConnection(t *testing.T) {
 	}
 
 	// Act: {next} naming that walk, on a second, independent connection.
-	resp, err := f.d.Dial().GetFeedPage(f.d.Ctx(), connect.NewRequest(&agentreplv1.GetFeedPageRequest{
+	resp, err := f.d.Dial().GetFeedPage(f.d.Ctx(), connect.NewRequest(&zettelv1.GetFeedPageRequest{
 		Workspace: f.ws, Page: olderThanOldestOf(first.Msg.GetSuccess()),
 	}))
 
@@ -583,7 +583,7 @@ func TestWatchFeedWithATokenWhosePinnedStartIsGoneIsRefusedAtTheTransport(t *tes
 	t.Parallel()
 	// Arrange: a daemon retaining exactly one published row per feed, and a
 	// token minted against a page opened before anything else lands.
-	f := newOpened(t, harness.Opts{ExtraEnv: []string{"AGENT_REPL_FEED_TAIL_RETENTION=1"}})
+	f := newOpened(t, harness.Opts{ExtraEnv: []string{"ZETTEL_FEED_TAIL_RETENTION=1"}})
 	// The sweep covers every test; the declared records are evidence of a refusal the test provokes.
 	f.d.ExpectWarnings("daemon.feed.tail_token_expired")
 	// THE WAIT FOR RESP-1 WATCHES FROM BEFORE ANYTHING IS PUBLISHED: with one
@@ -627,7 +627,7 @@ func TestWatchFeedWithATokenWhosePinnedStartIsGoneIsRefusedAtTheTransport(t *tes
 		}
 		return false
 	})
-	stream, err := f.d.Client().WatchFeed(f.d.Ctx(), connect.NewRequest(&agentreplv1.WatchFeedRequest{Watch: token}))
+	stream, err := f.d.Client().WatchFeed(f.d.Ctx(), connect.NewRequest(&zettelv1.WatchFeedRequest{Watch: token}))
 
 	// Assert: the stream never opens.
 	if err == nil {
@@ -699,8 +699,8 @@ func TestDetachedShellDrawsHeadAndSpoolTailFromWatchBashTail(t *testing.T) {
 
 // olderThanOldestOf asks for the page above the oldest row PAGE served, as a
 // client holding that page asks.
-func olderThanOldestOf(page *frontendv1.FeedPage) *agentreplv1.GetFeedPageRequest_OlderThan {
-	return &agentreplv1.GetFeedPageRequest_OlderThan{OlderThan: &agentreplv1.GetFeedPageOlderThan{
+func olderThanOldestOf(page *frontendv1.FeedPage) *zettelv1.GetFeedPageRequest_OlderThan {
+	return &zettelv1.GetFeedPageRequest_OlderThan{OlderThan: &zettelv1.GetFeedPageOlderThan{
 		OldestHeld: page.GetSuccess().GetRows()[0].GetOrder(),
 	}}
 }

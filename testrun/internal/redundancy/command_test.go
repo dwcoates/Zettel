@@ -1,7 +1,6 @@
 package redundancy
 
 import (
-	"agentrepl/testrun/internal/redundancy/proc"
 	"bytes"
 	"errors"
 	"flag"
@@ -11,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zettel/testrun/internal/redundancy/proc"
 )
 
 type bufLog struct{ bytes.Buffer }
@@ -126,7 +126,7 @@ func TestRunLogsAFailedMeasurementOnceAndWritesNothing(t *testing.T) {
 // pieces: a second deletion-file reader, list splitter or scratch directory
 // would drift from these.
 func TestNoAdapterRollsItsOwnCommandScaffold(t *testing.T) {
-	shapes := []string{"func readDeleteSet(", "func splitList(", `"agent-repl-redundancy-"`, "func WriteOutputs("}
+	shapes := []string{"func readDeleteSet(", "func splitList(", `"zettel-redundancy-"`, "func WriteOutputs("}
 	err := filepath.WalkDir(".", func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || path == "command.go" {
 			return err

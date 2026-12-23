@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
-	"agent-repld/internal/merge"
+	"zettel/daemon/integration/harness"
+	"zettel/daemon/internal/merge"
 
 	"connectrpc.com/connect"
 )
@@ -148,9 +148,9 @@ func TestOpenInEditorRelaysAWorkspaceFileOntoTheHostStream(t *testing.T) {
 	line := uint32(12)
 
 	// Act.
-	resp, err := f.d.Client().OpenInEditor(f.d.Ctx(), connect.NewRequest(&agentreplv1.OpenInEditorRequest{
+	resp, err := f.d.Client().OpenInEditor(f.d.Ctx(), connect.NewRequest(&zettelv1.OpenInEditorRequest{
 		Workspace: f.ws,
-		Target:    &agentreplv1.OpenInEditorRequest_WorkspaceFile{WorkspaceFile: &agentreplv1.OpenInEditorWorkspaceFile{Path: "lisp/core.el", Line: &line}},
+		Target:    &zettelv1.OpenInEditorRequest_WorkspaceFile{WorkspaceFile: &zettelv1.OpenInEditorWorkspaceFile{Path: "lisp/core.el", Line: &line}},
 	}))
 
 	// Assert.
@@ -158,7 +158,7 @@ func TestOpenInEditorRelaysAWorkspaceFileOntoTheHostStream(t *testing.T) {
 	if resp.Msg.GetSuccess() == nil {
 		t.Fatalf("OpenInEditor = (%v), want success", resp.Msg.GetResult())
 	}
-	push := awaitView(t, f, f.host, "the open_in_editor push", func(r *agentreplv1.WatchHostWorkspaceResponse) bool {
+	push := awaitView(t, f, f.host, "the open_in_editor push", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 		return r.GetOpenInEditor() != nil
 	})
 	if got := push.GetOpenInEditor(); got.GetPath() != "lisp/core.el" || got.GetLine() != 12 {
@@ -213,8 +213,8 @@ func TestARelaunchedDaemonReplaysARepairTurnInItsTabAlone(t *testing.T) {
 
 	// Act: relaunch; the resumed shim serves the repair turn from the store.
 	expectSessionKillRecords(s.d)
-	if _, err := s.d.Client().UpdateShutdownSchedule(s.d.Ctx(), connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-		Action: &agentreplv1.UpdateShutdownScheduleRequest_Now{Now: &agentreplv1.UpdateShutdownScheduleNow{
+	if _, err := s.d.Client().UpdateShutdownSchedule(s.d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+		Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
 			Reason: drainReasonOperator("the late reader under test"),
 		}},
 	})); err != nil {

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/usersetup"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/usersetup"
 )
 
 func TestPmsetWriteRunsTheGrantedInvocation(t *testing.T) {

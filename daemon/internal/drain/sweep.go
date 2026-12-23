@@ -6,17 +6,17 @@ import (
 	"fmt"
 	"time"
 
-	"agentrepl/logging/logsite"
-	shimv1 "agentrepl/proto/shim/v1"
+	"zettel/logging/logsite"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/bringup"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycle/ordinary"
-	"agent-repld/internal/sessionwhy"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/bringup"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lifecycle/ordinary"
+	"zettel/daemon/internal/sessionwhy"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimlife"
+	"zettel/daemon/internal/wsm"
 )
 
 // Sweep runs one pass of the idle sweep and reports what it parked.

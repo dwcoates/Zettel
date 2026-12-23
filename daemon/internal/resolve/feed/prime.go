@@ -6,11 +6,11 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/pullrefs"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ctxend"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/pullrefs"
+	"zettel/daemon/internal/wsm"
 )
 
 // A WORKSPACE IS PRIMED BEFORE THE MUTEX IS TAKEN FOR IT (storework.go). The

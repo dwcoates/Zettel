@@ -3,15 +3,15 @@ package topbar
 import (
 	"fmt"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 )
 
 // THE PRODUCTION-CHECKS CHIP is the daemon's view of the workspace's
-// repository's production checks (agentrepl.v1.UpdateProductionPause). It
+// repository's production checks (zettel.v1.UpdateProductionPause). It
 // rides the naming (Naming.ProductionChecks) so the strip the naming
 // completes already draws it, and a pause or a resume is stated alone
 // (SetProductionChecks) for every workspace of the repository, since the

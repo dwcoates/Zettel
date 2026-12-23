@@ -1,6 +1,6 @@
-# E2E scenario coverage audit (modules/app/agent-repl/e2e)
+# E2E scenario coverage audit (modules/app/zettel/e2e)
 
-Scope: does a test in the rebuilt `modules/app/agent-repl/e2e` suite drive
+Scope: does a test in the rebuilt `modules/app/zettel/e2e` suite drive
 each of the 69 named golden-capture scenarios through a real shim + real
 store + real sidecar against a hosted daemon, and assert on daemon-rendered
 output? Re-derived from source (20 area files, `SPEC.md` sections C and D,
@@ -20,7 +20,7 @@ been deleted and the named-scenario fake SDK did not yet exist on this
 branch. That mechanism now exists (`agent-shim/claude/shim/src/fake/`,
 registered `!name` scenarios) and a new suite — 20 area files, 98 `Test*`
 functions — has been built against it in
-`modules/app/agent-repl/e2e/*_e2e_test.go`.
+`modules/app/zettel/e2e/*_e2e_test.go`.
 
 - **69 of 69 goldens have at least one test written that names the scenario
   and asserts against daemon output** (compile-gate only; never executed).
@@ -251,7 +251,7 @@ comment plus the corresponding capture/manifest citation it names.
 
 ## Methodology
 
-**Counted as coverage**: a `modules/app/agent-repl/e2e` test whose header
+**Counted as coverage**: a `modules/app/zettel/e2e` test whose header
 comment and prompt selector name one of the 69 golden-capture scenarios (by
 its literal capture name or its documented registered `!name`, where the two
 differ — see the drift section below), driven through the real shim's
@@ -299,7 +299,7 @@ either way rather than depending on the fix).
 
 ## Manifest/registry naming drift — RECONCILED (2026-09-03)
 
-While writing the rebuilt `modules/app/agent-repl/e2e` suite, area writers
+While writing the rebuilt `modules/app/zettel/e2e` suite, area writers
 found that a GOLDEN's name and the fake SDK's REGISTERED scenario prompt
 often differ. `src/fake/registry.ts` matches on the scenario's own registered
 name, so driving a golden by its capture name silently reached nothing. Every

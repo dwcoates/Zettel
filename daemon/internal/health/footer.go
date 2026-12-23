@@ -5,9 +5,9 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // THE FAULT PARTITION — where every recorded fault kind lands on the footer.
@@ -26,12 +26,12 @@ import (
 //
 // The rulings' three rules (2026-09-13, the domains of 2026-10-02):
 //
-//  1. STATUS IS THE FAULT'S DOMAIN: `agent_repl_fault` for the faults that
-//     mean one of agent-repl's own services cannot serve the workspace (the
+//  1. STATUS IS THE FAULT'S DOMAIN: `zettel_fault` for the faults that
+//     mean one of Zettel's own services cannot serve the workspace (the
 //     session cannot be reached, or the daemon cannot serve it);
 //     `network_fault` for this machine being offline; `vendor_fault` for the
-//     vendor that will not start while agent-repl serves. Precedence
-//     agent_repl_fault > network_fault > vendor_fault, which is the ladder's.
+//     vendor that will not start while Zettel serves. Precedence
+//     zettel_fault > network_fault > vendor_fault, which is the ladder's.
 //  2. SUBSTATUS IS A BUCKET, onto the activity values — several kinds per
 //     bucket, no bucket minted to match one kind.
 //  3. ACTIVITY IS THE CAUSE: one fixed plain English sentence per kind, never
@@ -41,7 +41,7 @@ import (
 // NON-ESCALATING KINDS keep FaultStatusNone: the shim ANSWERED in every one of
 // them, so the status is left exactly as it stands and the strip draws
 // nothing for the fault, which is recorded. It is not only a wording question:
-// `agent_repl_fault` closes the webapp's composer, so escalating a failed
+// `zettel_fault` closes the webapp's composer, so escalating a failed
 // classifier run or an abandoned conversation would lock the user out of a
 // session that is serving perfectly.
 
@@ -53,19 +53,19 @@ const (
 	// FaultStatusNone is a NON-ESCALATING fault: the session is serving, so
 	// the strip stands unchanged.
 	FaultStatusNone FaultStatus = ""
-	// FaultStatusAgentReplFault is a fault that means one of agent-repl's own
+	// FaultStatusZettelFault is a fault that means one of Zettel's own
 	// services cannot serve the session: it cannot be reached, or the daemon
 	// cannot serve it.
-	FaultStatusAgentReplFault FaultStatus = "agent_repl_fault"
+	FaultStatusZettelFault FaultStatus = "zettel_fault"
 	// FaultStatusNetworkFault is a fault that means this machine cannot reach
 	// the network.
 	FaultStatusNetworkFault FaultStatus = "network_fault"
 	// FaultStatusVendorFault is a fault that means the vendor will not serve
-	// while agent-repl does.
+	// while Zettel does.
 	FaultStatusVendorFault FaultStatus = "vendor_fault"
 )
 
-// The substatus buckets: footer.proto's FooterStatusAgentReplFault,
+// The substatus buckets: footer.proto's FooterStatusZettelFault,
 // FooterStatusNetworkFault and FooterStatusVendorFault steps.
 const (
 	// FaultSubStatusStartFailed is a session that never came up.
@@ -124,7 +124,7 @@ const (
 	causeSevered     = "the connection to the agent process was lost"
 )
 
-// SubStatusCause is the cause of an agent-repl fault step that stands on the
+// SubStatusCause is the cause of a Zettel fault step that stands on the
 // link's own state, with no fault recorded. It answers "" for a step the link
 // never claims.
 func SubStatusCause(subStatus string) string {
@@ -142,15 +142,15 @@ func SubStatusCause(subStatus string) string {
 
 // sessionFaultCells is the partition for a WORKSPACE-scoped fault.
 var sessionFaultCells = map[string]FaultCell{
-	KindShimStartFailed:       {FaultStatusAgentReplFault, FaultSubStatusStartFailed, causeStartFailed},
-	KindResumeFailed:          {FaultStatusAgentReplFault, FaultSubStatusStartFailed, "the session could not be resumed"},
-	KindRelaunchResumeFailed:  {FaultStatusAgentReplFault, FaultSubStatusStartFailed, "the session could not be resumed"},
-	KindAdoptionWindowExpired: {FaultStatusAgentReplFault, FaultSubStatusStartFailed, "the session was not picked up when the daemon restarted"},
-	KindColdGateReopenFailed:  {FaultStatusAgentReplFault, FaultSubStatusStartFailed, "the session did not come back after its cold gate was answered"},
+	KindShimStartFailed:       {FaultStatusZettelFault, FaultSubStatusStartFailed, causeStartFailed},
+	KindResumeFailed:          {FaultStatusZettelFault, FaultSubStatusStartFailed, "the session could not be resumed"},
+	KindRelaunchResumeFailed:  {FaultStatusZettelFault, FaultSubStatusStartFailed, "the session could not be resumed"},
+	KindAdoptionWindowExpired: {FaultStatusZettelFault, FaultSubStatusStartFailed, "the session was not picked up when the daemon restarted"},
+	KindColdGateReopenFailed:  {FaultStatusZettelFault, FaultSubStatusStartFailed, "the session did not come back after its cold gate was answered"},
 
 	// A VENDOR THAT DID NOT START INSIDE A HEALTHY SHIM is a VENDOR FAULT,
 	// never `start_failed`, which names the shim PROCESS (footer.proto,
-	// FooterStatusAgentReplFault.substatus).
+	// FooterStatusZettelFault.substatus).
 	KindVendorStartRetrying: {FaultStatusVendorFault, FaultSubStatusVendorRetry, "Claude did not start and is being tried again"},
 	KindVendorStartRejected: {FaultStatusVendorFault, FaultSubStatusVendorRejection, vendorRefusedCause},
 	KindVendorStartFailed:   {FaultStatusVendorFault, FaultSubStatusVendorFailed, "Claude could not start · restart: SPC o C-c"},
@@ -159,14 +159,14 @@ var sessionFaultCells = map[string]FaultCell{
 	// vendor could give apart from one the vendor gave.
 	KindNetworkUnreachable: {FaultStatusNetworkFault, FaultSubStatusOffline, "this machine cannot reach the network"},
 
-	KindShimDied:      {FaultStatusAgentReplFault, FaultSubStatusDead, causeDead},
-	KindBounceDied:    {FaultStatusAgentReplFault, FaultSubStatusDead, "the agent process died while it was being restarted"},
-	KindSessionAbsent: {FaultStatusAgentReplFault, FaultSubStatusDead, "the workspace has no running session"},
+	KindShimDied:      {FaultStatusZettelFault, FaultSubStatusDead, causeDead},
+	KindBounceDied:    {FaultStatusZettelFault, FaultSubStatusDead, "the agent process died while it was being restarted"},
+	KindSessionAbsent: {FaultStatusZettelFault, FaultSubStatusDead, "the workspace has no running session"},
 
-	KindLinkSevered:      {FaultStatusAgentReplFault, FaultSubStatusSevered, causeSevered},
-	KindWatchOpenRefused: {FaultStatusAgentReplFault, FaultSubStatusSevered, "the daemon and the agent process disagree about what is running"},
+	KindLinkSevered:      {FaultStatusZettelFault, FaultSubStatusSevered, causeSevered},
+	KindWatchOpenRefused: {FaultStatusZettelFault, FaultSubStatusSevered, "the daemon and the agent process disagree about what is running"},
 
-	KindStateUnreadable: {FaultStatusAgentReplFault, FaultSubStatusDaemonImpaired, "the daemon cannot read its stored state"},
+	KindStateUnreadable: {FaultStatusZettelFault, FaultSubStatusDaemonImpaired, "the daemon cannot read its stored state"},
 
 	// NON-ESCALATING: the shim answered.
 	KindShimReported:          {},
@@ -175,7 +175,7 @@ var sessionFaultCells = map[string]FaultCell{
 	KindConversationAbandoned: {},
 	// NON-ESCALATING for the same reason and one more: the session is healthy
 	// and the answer's prose is on screen. What is missing is the workspace's
-	// ability to POINT AT it, and `agent_repl_fault` would close the composer over
+	// ability to POINT AT it, and `zettel_fault` would close the composer over
 	// a session that is serving perfectly. The three cases are told apart by
 	// the fault's own `why` evidence, which the arm carries.
 	KindFinalAnswerUnresolved: {},
@@ -190,15 +190,15 @@ var sessionFaultCells = map[string]FaultCell{
 // different things in each: a session's own bring-up that never happened, or
 // this daemon's handover that nobody claimed.
 var daemonFaultCells = map[string]FaultCell{
-	KindPromptsDirMissing:     {FaultStatusAgentReplFault, FaultSubStatusDaemonImpaired, "the daemon's prompt files are missing"},
-	KindWsmReadOnly:           {FaultStatusAgentReplFault, FaultSubStatusDaemonImpaired, "the daemon cannot save its state"},
-	KindLogSinkPoisoned:       {FaultStatusAgentReplFault, FaultSubStatusDaemonImpaired, "the daemon cannot write its log"},
-	KindSuccessorSpawnFailed:  {FaultStatusAgentReplFault, FaultSubStatusDaemonImpaired, "the daemon's replacement could not start"},
-	KindStateUnreadable:       {FaultStatusAgentReplFault, FaultSubStatusDaemonImpaired, "the daemon cannot read its stored state"},
-	KindAdoptionWindowExpired: {FaultStatusAgentReplFault, FaultSubStatusDaemonImpaired, "the daemon's replacement never took over"},
+	KindPromptsDirMissing:     {FaultStatusZettelFault, FaultSubStatusDaemonImpaired, "the daemon's prompt files are missing"},
+	KindWsmReadOnly:           {FaultStatusZettelFault, FaultSubStatusDaemonImpaired, "the daemon cannot save its state"},
+	KindLogSinkPoisoned:       {FaultStatusZettelFault, FaultSubStatusDaemonImpaired, "the daemon cannot write its log"},
+	KindSuccessorSpawnFailed:  {FaultStatusZettelFault, FaultSubStatusDaemonImpaired, "the daemon's replacement could not start"},
+	KindStateUnreadable:       {FaultStatusZettelFault, FaultSubStatusDaemonImpaired, "the daemon cannot read its stored state"},
+	KindAdoptionWindowExpired: {FaultStatusZettelFault, FaultSubStatusDaemonImpaired, "the daemon's replacement never took over"},
 	// NON-ESCALATING: the daemon that ran the deploy keeps serving on the
 	// build it already runs. A failed build installed nothing and a failed
-	// install restarted nothing, so `agent_repl_fault` would say the daemon cannot
+	// install restarted nothing, so `zettel_fault` would say the daemon cannot
 	// serve a session it is serving.
 	KindDeployFailed: {},
 	// NON-ESCALATING for the same reason: every session serves, and only its

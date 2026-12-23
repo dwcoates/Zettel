@@ -1,6 +1,6 @@
 # ForgetRepository
 
-The owner needs agent-repl to stop knowing some repositories entirely: their
+The owner needs Zettel to stop knowing some repositories entirely: their
 registry records, their workspaces' records and everything those own are
 deleted, while every file on disk (the repositories, their worktrees, their
 branches) is left exactly as it is. Before this change the only repository
@@ -13,10 +13,10 @@ at all.
 
 - Objective: one verb that forgets a repository, or every repository under a
   root directory, without touching disk (the owner's request, 2026-12-03).
-- What is built: an agentrepl.v1 rpc, its daemon verb, and the
-  `agent-repld repository forget` command. No frontend component: the editor
+- What is built: a zettel.v1 rpc, its daemon verb, and the
+  `zettel repository forget` command. No frontend component: the editor
   and the webapp already drop roster rows that stop arriving
-  (`agent-repl-roster-reconcile` tears down every tab whose row is gone), so
+  (`zettel-workspace-roster-reconcile` tears down every tab whose row is gone), so
   nothing new is drawn.
 - Systems: the daemon (registry, verb, server, CLI). The editor and webapp
   consume only the roster they already consume.
@@ -47,7 +47,7 @@ endpoint's shapes.
   `merge_pending`, `transferring_away` and `not_yet_adopted` for a workspace
   of a named repository.
 - WHY: the owner left a job, and the work repositories must no longer be
-  known to agent-repl, with nothing on disk touched; the root-directory form
+  known to Zettel, with nothing on disk touched; the root-directory form
   forgets every repository of that job in one request.
 - WHY a oneof for the target: the two forms name repositories through
   different authorities (git for a path, the registry for a directory). A

@@ -7,8 +7,8 @@ import (
 	"net/url"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/envc"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/envc"
 )
 
 // ProbeSite is the vendor-guard site the reachability check asks under: it

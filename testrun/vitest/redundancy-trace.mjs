@@ -6,7 +6,7 @@
 // The istanbul provider counts inside each instrumented module, into the
 // global coverage store; this diffs that store's statement counters around
 // every test and appends one JSON line per test to the file
-// AGENT_REPL_REDUNDANCY_TRACE names:
+// ZETTEL_REDUNDANCY_TRACE names:
 //
 //   {"file": "<test file>", "name": "<describe > ... > test>",
 //    "state": "pass"|"fail"|"skip", "ms": <duration>, "hit": ["<src>:<id>"],
@@ -25,9 +25,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fullName } from "./redundancy-names.mjs";
 
-const out = process.env.AGENT_REPL_REDUNDANCY_TRACE;
+const out = process.env.ZETTEL_REDUNDANCY_TRACE;
 if (!out) {
-  throw new Error("redundancy-trace.mjs: AGENT_REPL_REDUNDANCY_TRACE names no trace file");
+  throw new Error("redundancy-trace.mjs: ZETTEL_REDUNDANCY_TRACE names no trace file");
 }
 
 // The istanbul provider's store (@vitest/coverage-istanbul's coverage
@@ -56,7 +56,7 @@ function snapshot() {
 // wrappers live on it and record into the process, and each setup file run
 // only resets the current test's set. syncBuiltinESMExports carries the
 // wrappers to every `import { readFileSync } from "node:fs"`.
-const READS = Symbol.for("agent-repl.redundancy.reads");
+const READS = Symbol.for("zettel.redundancy.reads");
 
 function readPath(p) {
   if (typeof p === "string") return path.resolve(p);

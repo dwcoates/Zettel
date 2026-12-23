@@ -1,20 +1,38 @@
 package prompts
 
 import (
-	"agent-repld/internal/dlog"
 	"fmt"
+	"regexp"
 	"strings"
+	"zettel/daemon/internal/dlog"
 )
 
 // The metaprompt sentinels, pinned by ARCHITECTURE.md "Cross-system literals
-// the daemon consumes" and spelled by Emacs `agent-repl--meta-wrap`
+// the daemon consumes" and spelled by Emacs `zettel-workspace--meta-wrap`
 // (lisp/core.el): an injected span is MetaOpen + text + MetaClose. The daemon
 // wraps its OWN injected spans (one-shot decoration, add-support briefs, merge
 // briefs) with the same markers.
 const (
-	MetaOpen  = "<!--agent-repl:meta-->"
-	MetaClose = "<!--/agent-repl:meta-->"
+	MetaOpen  = "<!--zettel:meta-->"
+	MetaClose = "<!--/zettel:meta-->"
 )
+
+// A stored prompt outlives the name of the product that wrote it, so the
+// markers are read by their shape: whatever program name they carry.
+var (
+	metaOpenPattern  = regexp.MustCompile(`<!--[a-z][a-z-]*:meta-->`)
+	metaClosePattern = regexp.MustCompile(`<!--/[a-z][a-z-]*:meta-->`)
+)
+
+// findMarker answers where pattern's first match in s begins and ends, or
+// -1, -1 when s holds none.
+func findMarker(pattern *regexp.Regexp, s string) (start, end int) {
+	at := pattern.FindStringIndex(s)
+	if at == nil {
+		return -1, -1
+	}
+	return at[0], at[1]
+}
 
 // Wrap marks text as an injected span, so a drawn prompt can have it stripped
 // back out. The record keeps the full text; only the drawn text is stripped.
@@ -35,20 +53,19 @@ func StripSentinels(text string) (string, error) {
 	var out strings.Builder
 	rest := text
 	for {
-		open := strings.Index(rest, MetaOpen)
+		open, afterOpen := findMarker(metaOpenPattern, rest)
 		if open < 0 {
 			break
 		}
-		if stray := strings.Index(rest[:open], MetaClose); stray >= 0 {
+		if stray, _ := findMarker(metaClosePattern, rest[:open]); stray >= 0 {
 			return "", fmt.Errorf("prompts: an injected span closes at offset %d having never opened", len(text)-len(rest)+stray)
 		}
-		afterOpen := open + len(MetaOpen)
-		relClose := strings.Index(rest[afterOpen:], MetaClose)
+		relClose, relEnd := findMarker(metaClosePattern, rest[afterOpen:])
 		if relClose < 0 {
 			return "", fmt.Errorf("prompts: an injected span opens at offset %d and never closes", len(text)-len(rest)+open)
 		}
 		out.WriteString(rest[:open])
-		rest = rest[afterOpen+relClose+len(MetaClose):]
+		rest = rest[afterOpen+relEnd:]
 
 		// Collapse the whitespace the removal brought together.
 		before := out.String()
@@ -71,7 +88,7 @@ func StripSentinels(text string) (string, error) {
 		out.WriteString(separator)
 		rest = trimmedAfter
 	}
-	if stray := strings.Index(rest, MetaClose); stray >= 0 {
+	if stray, _ := findMarker(metaClosePattern, rest); stray >= 0 {
 		return "", fmt.Errorf("prompts: an injected span closes at offset %d having never opened", len(text)-len(rest)+stray)
 	}
 	out.WriteString(rest)

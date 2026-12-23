@@ -42,7 +42,7 @@ const file_newsdigest_v1_service_proto_rawDesc = "" +
 	"\vWatchDigest\x12!.newsdigest.v1.WatchDigestRequest\x1a\".newsdigest.v1.WatchDigestResponse0\x01\x12Z\n" +
 	"\rDismissDigest\x12#.newsdigest.v1.DismissDigestRequest\x1a$.newsdigest.v1.DismissDigestResponse\x12`\n" +
 	"\x0fRedisplayDigest\x12%.newsdigest.v1.RedisplayDigestRequest\x1a&.newsdigest.v1.RedisplayDigestResponse\x12Z\n" +
-	"\rRefreshDigest\x12#.newsdigest.v1.RefreshDigestRequest\x1a$.newsdigest.v1.RefreshDigestResponseB,Z*agentrepl/proto/newsdigest/v1;newsdigestv1b\x06proto3"
+	"\rRefreshDigest\x12#.newsdigest.v1.RefreshDigestRequest\x1a$.newsdigest.v1.RefreshDigestResponseB)Z'zettel/proto/newsdigest/v1;newsdigestv1b\x06proto3"
 
 var file_newsdigest_v1_service_proto_goTypes = []any{
 	(*WatchDigestRequest)(nil),      // 0: newsdigest.v1.WatchDigestRequest

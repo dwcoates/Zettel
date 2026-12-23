@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/testrun/internal/gobuild"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/gobuild"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/roster"
 )
 
 // moduleFixture is a module of the packages pkgs, each with the test source
@@ -318,7 +318,7 @@ func TestWidePinnedEnvPinsTheCoresItsSlotsGive(t *testing.T) {
 	}
 }
 
-// THE RULE (the /agent-repl-tests skill, "A Go module's test binaries are
+// THE RULE (the /zettel-tests skill, "A Go module's test binaries are
 // built by one command"): every Go suite of the roster plans one build unit
 // per pass (its ordinary pass, and its tagged integration pass), and no unit
 // builds one package's binary alone.

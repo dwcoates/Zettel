@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 func untoldOf(t *testing.T, s *store, subscriber WorkspaceID, repo RepoKey) (UntoldMergeNotice, bool) {

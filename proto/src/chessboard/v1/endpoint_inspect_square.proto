@@ -7,7 +7,7 @@ package chessboard.v1;
 
 import "chessboard/v1/board.proto";
 
-option go_package = "agentrepl/proto/chessboard/v1;chessboardv1";
+option go_package = "zettel/proto/chessboard/v1;chessboardv1";
 
 // A square click on a board.
 message InspectSquareRequest {

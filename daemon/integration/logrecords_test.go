@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 
-	"agentrepl/testrun/testenv"
+	"zettel/testrun/testenv"
 )
 
 // A TEST RUN COUNTS EACH TEST'S DAEMON LOG RECORDS (testenv.LogRecordsOut):

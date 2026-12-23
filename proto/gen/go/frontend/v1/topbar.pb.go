@@ -63,13 +63,13 @@
 package frontendv1
 
 import (
-	v11 "agentrepl/proto/conversation/v1"
-	v1 "agentrepl/proto/workspace/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v11 "zettel/proto/conversation/v1"
+	v1 "zettel/proto/workspace/v1"
 )
 
 const (
@@ -1787,7 +1787,7 @@ func (x *TopbarPersistentWifiTooltip) GetText() string {
 
 // THE PRODUCTION-CHECKS CHIP: one glyph stating whether the workspace's
 // repository's production checks are running or paused
-// (agentrepl.v1.UpdateProductionPause). It is the REPOSITORY'S standing, so
+// (zettel.v1.UpdateProductionPause). It is the REPOSITORY'S standing, so
 // every workspace of the repository draws the same chip, and a pause or a
 // resume restates it on each. Drawn as the persistent-wifi chip is: the glyph
 // is always black, and the standing arm paints the disc it sits on.
@@ -2292,7 +2292,7 @@ func (*TopbarProductionChecksAutoOff) Descriptor() ([]byte, []int) {
 }
 
 // THE RUN ROW: a click sends RunProductionCheck, which tells the production
-// lead at once to review everything production logged that agent-repl
+// lead at once to review everything production logged that Zettel
 // still keeps and to PROPOSE its dispatches for the user to approve. Offered
 // whether the automatic checks run or not.
 type TopbarProductionChecksRun struct {
@@ -3009,7 +3009,7 @@ func (*TopbarAccountOption_LoggedOut) isTopbarAccountOption_State() {}
 // imperative sentence stating the workspace's task, drawn in the summary's
 // purple whatever else the topbar states, never underlined and never a
 // control. It is a summary ONLY — the one the workspace's own agent set
-// (agentrepl.v1.SetWorkspaceSummary), or the vendor's own conversation title
+// (zettel.v1.SetWorkspaceSummary), or the vendor's own conversation title
 // while none stands — and never carries the workspace's name or its branch,
 // as a suffix or as a stand-in; the name is TopbarWorkspaceName's, drawn on
 // its own line.
@@ -3465,7 +3465,7 @@ func (*TopbarTitleChildMenuItemBadgeFinished) Descriptor() ([]byte, []int) {
 	return file_frontend_v1_topbar_proto_rawDescGZIP(), []int{52}
 }
 
-// A click on the row selects the child: agentrepl.v1.SelectWorkspace with
+// A click on the row selects the child: zettel.v1.SelectWorkspace with
 // `target`, which reopens a closed child, the same switch the sidebar row
 // makes.
 type TopbarTitleChildMenuItemSelect struct {
@@ -3514,7 +3514,7 @@ func (x *TopbarTitleChildMenuItemSelect) GetTarget() *v1.WorkspaceRef {
 }
 
 // The popup a hover on the heading shows beneath it: the long summary the
-// workspace's agent set (agentrepl.v1.SetWorkspaceSummaryRequest.long_summary),
+// workspace's agent set (zettel.v1.SetWorkspaceSummaryRequest.long_summary),
 // two to four sentences describing the workspace's task in more detail than
 // the one-sentence title can.
 type TopbarTitleDescription struct {
@@ -3709,9 +3709,9 @@ type TopbarWorkspaceNameLinkMenuItem struct {
 	// link being set again.
 	Badge *TopbarWorkspaceNameLinkBadge `protobuf:"bytes,5,opt,name=badge,proto3,oneof" json:"badge,omitempty"`
 	// Whether the workspace is subscribed to the link's updates through
-	// agent-repl: a GitHub pull request it follows and has not stopped
-	// following (agentrepl.v1.WorkspaceLinkOwnedFollowFollowing), or a Slack
-	// thread it subscribes to (agentrepl.v1.SlackThreadSubscription). Drawn as
+	// Zettel: a GitHub pull request it follows and has not stopped
+	// following (zettel.v1.WorkspaceLinkOwnedFollowFollowing), or a Slack
+	// thread it subscribes to (zettel.v1.SlackThreadSubscription). Drawn as
 	// a green "subscribed" badge beside the label, present if and only if the
 	// flag is set.
 	Subscribed    bool `protobuf:"varint,6,opt,name=subscribed,proto3" json:"subscribed,omitempty"`
@@ -4079,7 +4079,7 @@ type TopbarWorkspaceName struct {
 	// name's own size. UNSET for a name that wears no mark.
 	Prefix *WorkspaceNamePrefix `protobuf:"bytes,2,opt,name=prefix,proto3,oneof" json:"prefix,omitempty"`
 	// What a click on the name opens: the workspace's shown links
-	// (agentrepl.v1.ChangeWorkspaceLinks), and the name is then drawn
+	// (zettel.v1.ChangeWorkspaceLinks), and the name is then drawn
 	// underlined. UNSET while the menu shows none, and the name is then plain
 	// text.
 	Links         *TopbarWorkspaceNameLinks `protobuf:"bytes,3,opt,name=links,proto3,oneof" json:"links,omitempty"`
@@ -4517,9 +4517,9 @@ type TopbarConnectivity struct {
 	// Tooltip text, verbatim.
 	Title string `protobuf:"bytes,3,opt,name=title,proto3" json:"title,omitempty"`
 	// THE SESSION, shown in the dropdown clicking the indicator opens (owner,
-	// 2026-10-06). ABSENT before any session has begun (no agent-repl login and
+	// 2026-10-06). ABSENT before any session has begun (no Zettel login and
 	// no editor start this daemon has seen).
-	Session       *TopbarAgentReplSession `protobuf:"bytes,4,opt,name=session,proto3,oneof" json:"session,omitempty"`
+	Session       *TopbarZettelSession `protobuf:"bytes,4,opt,name=session,proto3,oneof" json:"session,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4575,15 +4575,15 @@ func (x *TopbarConnectivity) GetTitle() string {
 	return ""
 }
 
-func (x *TopbarConnectivity) GetSession() *TopbarAgentReplSession {
+func (x *TopbarConnectivity) GetSession() *TopbarZettelSession {
 	if x != nil {
 		return x.Session
 	}
 	return nil
 }
 
-// agent-repl's session: since the LATER of the last login made through
-// agent-repl and the start of this Emacs. The dropdown draws how long it has
+// Zettel's session: since the LATER of the last login made through
+// Zettel and the start of this Emacs. The dropdown draws how long it has
 // run, labeled by what began it.
 //
 // IT CARRIES NO NETWORK TRAFFIC. Fields 4 and 5 once counted the vendor
@@ -4591,7 +4591,7 @@ func (x *TopbarConnectivity) GetSession() *TopbarAgentReplSession {
 // them took one kernel network-statistics control socket per vendor process,
 // and those sockets are the inferred cause of the kernel's network buffer
 // (mbuf) exhaustion. No producer measures traffic, so none is stated.
-type TopbarAgentReplSession struct {
+type TopbarZettelSession struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// When the session began, epoch milliseconds. The client ticks the
 	// duration ("1h 12m") from it locally; the daemon never pushes a tick.
@@ -4600,27 +4600,27 @@ type TopbarAgentReplSession struct {
 	//
 	// Types that are valid to be assigned to Began:
 	//
-	//	*TopbarAgentReplSession_Login
-	//	*TopbarAgentReplSession_EditorStart
-	Began         isTopbarAgentReplSession_Began `protobuf_oneof:"began"`
+	//	*TopbarZettelSession_Login
+	//	*TopbarZettelSession_EditorStart
+	Began         isTopbarZettelSession_Began `protobuf_oneof:"began"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *TopbarAgentReplSession) Reset() {
-	*x = TopbarAgentReplSession{}
+func (x *TopbarZettelSession) Reset() {
+	*x = TopbarZettelSession{}
 	mi := &file_frontend_v1_topbar_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *TopbarAgentReplSession) String() string {
+func (x *TopbarZettelSession) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*TopbarAgentReplSession) ProtoMessage() {}
+func (*TopbarZettelSession) ProtoMessage() {}
 
-func (x *TopbarAgentReplSession) ProtoReflect() protoreflect.Message {
+func (x *TopbarZettelSession) ProtoReflect() protoreflect.Message {
 	mi := &file_frontend_v1_topbar_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -4632,60 +4632,60 @@ func (x *TopbarAgentReplSession) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TopbarAgentReplSession.ProtoReflect.Descriptor instead.
-func (*TopbarAgentReplSession) Descriptor() ([]byte, []int) {
+// Deprecated: Use TopbarZettelSession.ProtoReflect.Descriptor instead.
+func (*TopbarZettelSession) Descriptor() ([]byte, []int) {
 	return file_frontend_v1_topbar_proto_rawDescGZIP(), []int{71}
 }
 
-func (x *TopbarAgentReplSession) GetStartedAtMs() int64 {
+func (x *TopbarZettelSession) GetStartedAtMs() int64 {
 	if x != nil {
 		return x.StartedAtMs
 	}
 	return 0
 }
 
-func (x *TopbarAgentReplSession) GetBegan() isTopbarAgentReplSession_Began {
+func (x *TopbarZettelSession) GetBegan() isTopbarZettelSession_Began {
 	if x != nil {
 		return x.Began
 	}
 	return nil
 }
 
-func (x *TopbarAgentReplSession) GetLogin() *TopbarSessionBeganLogin {
+func (x *TopbarZettelSession) GetLogin() *TopbarSessionBeganLogin {
 	if x != nil {
-		if x, ok := x.Began.(*TopbarAgentReplSession_Login); ok {
+		if x, ok := x.Began.(*TopbarZettelSession_Login); ok {
 			return x.Login
 		}
 	}
 	return nil
 }
 
-func (x *TopbarAgentReplSession) GetEditorStart() *TopbarSessionBeganEditorStart {
+func (x *TopbarZettelSession) GetEditorStart() *TopbarSessionBeganEditorStart {
 	if x != nil {
-		if x, ok := x.Began.(*TopbarAgentReplSession_EditorStart); ok {
+		if x, ok := x.Began.(*TopbarZettelSession_EditorStart); ok {
 			return x.EditorStart
 		}
 	}
 	return nil
 }
 
-type isTopbarAgentReplSession_Began interface {
-	isTopbarAgentReplSession_Began()
+type isTopbarZettelSession_Began interface {
+	isTopbarZettelSession_Began()
 }
 
-type TopbarAgentReplSession_Login struct {
+type TopbarZettelSession_Login struct {
 	Login *TopbarSessionBeganLogin `protobuf:"bytes,2,opt,name=login,proto3,oneof"`
 }
 
-type TopbarAgentReplSession_EditorStart struct {
+type TopbarZettelSession_EditorStart struct {
 	EditorStart *TopbarSessionBeganEditorStart `protobuf:"bytes,3,opt,name=editor_start,json=editorStart,proto3,oneof"`
 }
 
-func (*TopbarAgentReplSession_Login) isTopbarAgentReplSession_Began() {}
+func (*TopbarZettelSession_Login) isTopbarZettelSession_Began() {}
 
-func (*TopbarAgentReplSession_EditorStart) isTopbarAgentReplSession_Began() {}
+func (*TopbarZettelSession_EditorStart) isTopbarZettelSession_Began() {}
 
-// A login made through agent-repl began the session.
+// A login made through Zettel began the session.
 type TopbarSessionBeganLogin struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -5229,15 +5229,15 @@ const file_frontend_v1_topbar_proto_rawDesc = "" +
 	"\x1fTopbarEffortSelectorUnsupported\"p\n" +
 	"\x12TopbarEffortOption\x127\n" +
 	"\x05level\x18\x01 \x01(\x0e2!.conversation.v1.AgentEffortLevelR\x05level\x12!\n" +
-	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\"\xa4\x01\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\"\xa1\x01\n" +
 	"\x12TopbarConnectivity\x12\x12\n" +
 	"\x04tone\x18\x01 \x01(\tR\x04tone\x12\x14\n" +
 	"\x05glyph\x18\x02 \x01(\tR\x05glyph\x12\x14\n" +
-	"\x05title\x18\x03 \x01(\tR\x05title\x12B\n" +
-	"\asession\x18\x04 \x01(\v2#.frontend.v1.TopbarAgentReplSessionH\x00R\asession\x88\x01\x01B\n" +
+	"\x05title\x18\x03 \x01(\tR\x05title\x12?\n" +
+	"\asession\x18\x04 \x01(\v2 .frontend.v1.TopbarZettelSessionH\x00R\asession\x88\x01\x01B\n" +
 	"\n" +
-	"\b_session\"\xfc\x01\n" +
-	"\x16TopbarAgentReplSession\x12\"\n" +
+	"\b_session\"\xf9\x01\n" +
+	"\x13TopbarZettelSession\x12\"\n" +
 	"\rstarted_at_ms\x18\x01 \x01(\x03R\vstartedAtMs\x12<\n" +
 	"\x05login\x18\x02 \x01(\v2$.frontend.v1.TopbarSessionBeganLoginH\x00R\x05login\x12O\n" +
 	"\feditor_start\x18\x03 \x01(\v2*.frontend.v1.TopbarSessionBeganEditorStartH\x00R\veditorStartB\a\n" +
@@ -5266,7 +5266,7 @@ const file_frontend_v1_topbar_proto_rawDesc = "" +
 	"&TOPBAR_WORKSPACE_NAME_LINK_ICON_GITHUB\x10\x01\x12)\n" +
 	"%TOPBAR_WORKSPACE_NAME_LINK_ICON_SLACK\x10\x02\x12'\n" +
 	"#TOPBAR_WORKSPACE_NAME_LINK_ICON_GNS\x10\x03\x12*\n" +
-	"&TOPBAR_WORKSPACE_NAME_LINK_ICON_NOTION\x10\x04B(Z&agentrepl/proto/frontend/v1;frontendv1b\x06proto3"
+	"&TOPBAR_WORKSPACE_NAME_LINK_ICON_NOTION\x10\x04B%Z#zettel/proto/frontend/v1;frontendv1b\x06proto3"
 
 var (
 	file_frontend_v1_topbar_proto_rawDescOnce sync.Once
@@ -5355,7 +5355,7 @@ var file_frontend_v1_topbar_proto_goTypes = []any{
 	(*TopbarEffortSelectorUnsupported)(nil),                   // 69: frontend.v1.TopbarEffortSelectorUnsupported
 	(*TopbarEffortOption)(nil),                                // 70: frontend.v1.TopbarEffortOption
 	(*TopbarConnectivity)(nil),                                // 71: frontend.v1.TopbarConnectivity
-	(*TopbarAgentReplSession)(nil),                            // 72: frontend.v1.TopbarAgentReplSession
+	(*TopbarZettelSession)(nil),                               // 72: frontend.v1.TopbarZettelSession
 	(*TopbarSessionBeganLogin)(nil),                           // 73: frontend.v1.TopbarSessionBeganLogin
 	(*TopbarSessionBeganEditorStart)(nil),                     // 74: frontend.v1.TopbarSessionBeganEditorStart
 	(*TokenBreakdownView)(nil),                                // 75: frontend.v1.TokenBreakdownView
@@ -5455,9 +5455,9 @@ var file_frontend_v1_topbar_proto_depIdxs = []int32{
 	70, // 82: frontend.v1.TopbarEffortSelectorSupported.current:type_name -> frontend.v1.TopbarEffortOption
 	70, // 83: frontend.v1.TopbarEffortSelectorSupported.options:type_name -> frontend.v1.TopbarEffortOption
 	84, // 84: frontend.v1.TopbarEffortOption.level:type_name -> conversation.v1.AgentEffortLevel
-	72, // 85: frontend.v1.TopbarConnectivity.session:type_name -> frontend.v1.TopbarAgentReplSession
-	73, // 86: frontend.v1.TopbarAgentReplSession.login:type_name -> frontend.v1.TopbarSessionBeganLogin
-	74, // 87: frontend.v1.TopbarAgentReplSession.editor_start:type_name -> frontend.v1.TopbarSessionBeganEditorStart
+	72, // 85: frontend.v1.TopbarConnectivity.session:type_name -> frontend.v1.TopbarZettelSession
+	73, // 86: frontend.v1.TopbarZettelSession.login:type_name -> frontend.v1.TopbarSessionBeganLogin
+	74, // 87: frontend.v1.TopbarZettelSession.editor_start:type_name -> frontend.v1.TopbarSessionBeganEditorStart
 	76, // 88: frontend.v1.TokenBreakdownView.sections:type_name -> frontend.v1.TokenBreakdownSection
 	77, // 89: frontend.v1.TokenBreakdownSection.heading:type_name -> frontend.v1.TokenBreakdownHeading
 	78, // 90: frontend.v1.TokenBreakdownSection.rows:type_name -> frontend.v1.TokenBreakdownRow
@@ -5540,8 +5540,8 @@ func file_frontend_v1_topbar_proto_init() {
 	}
 	file_frontend_v1_topbar_proto_msgTypes[70].OneofWrappers = []any{}
 	file_frontend_v1_topbar_proto_msgTypes[71].OneofWrappers = []any{
-		(*TopbarAgentReplSession_Login)(nil),
-		(*TopbarAgentReplSession_EditorStart)(nil),
+		(*TopbarZettelSession_Login)(nil),
+		(*TopbarZettelSession_EditorStart)(nil),
 	}
 	file_frontend_v1_topbar_proto_msgTypes[77].OneofWrappers = []any{}
 	type x struct{}

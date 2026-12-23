@@ -10,13 +10,13 @@ import (
 	"strconv"
 	"strings"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dirpath"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dirpath"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/wsm"
 )
 
 // OpenExternal opens a clicked link in the Chrome profile the session's
@@ -138,7 +138,7 @@ func (v *verbs) OpenDaemonFileInEditor(ctx context.Context, ws ids.WorkspaceID, 
 // repository with point on the commit. The target is echoed from the merge
 // head the daemon served, so it is not held to the worktree; a repository dir
 // that is not absolute is a client that built its own and is refused.
-func (v *verbs) OpenCommitLogInEditor(ctx context.Context, ws ids.WorkspaceID, target *agentreplv1.OpenInEditorCommitLog) error {
+func (v *verbs) OpenCommitLogInEditor(ctx context.Context, ws ids.WorkspaceID, target *zettelv1.OpenInEditorCommitLog) error {
 	_, log, err := v.owned(ctx, "OpenInEditor", ws)
 	if err != nil {
 		return err
@@ -158,7 +158,7 @@ func (v *verbs) OpenCommitLogInEditor(ctx context.Context, ws ids.WorkspaceID, t
 // workspace's host stream, verbatim: Emacs runs the command in its terminal
 // popup. The command is the code block the reader clicked, which the daemon
 // neither reads nor runs.
-func (v *verbs) RunInTerminal(ctx context.Context, ws ids.WorkspaceID, target *agentreplv1.OpenInEditorTerminalCommand) error {
+func (v *verbs) RunInTerminal(ctx context.Context, ws ids.WorkspaceID, target *zettelv1.OpenInEditorTerminalCommand) error {
 	_, log, err := v.owned(ctx, "OpenInEditor", ws)
 	if err != nil {
 		return err
@@ -184,13 +184,13 @@ const BriefLinkUnresolved = "feed-link-unresolved"
 const FaultKindUnknownFile = "unknown_file"
 
 // feedLinkResolverSite names this file's resolver for the question an
-// unresolved link sends, relative to the agent-repl module root, so the agent
+// unresolved link sends, relative to the Zettel module root, so the agent
 // asked to propose a fallback knows where to look.
 const feedLinkResolverSite = "daemon/internal/workspace/links.go (resolveFeedLink)"
 
-// bareLinkSubdir is where a BARE file name is looked for first: the agent-repl
+// bareLinkSubdir is where a BARE file name is looked for first: the Zettel
 // module inside the worktree, where the agents writing these links work.
-const bareLinkSubdir = "modules/app/agent-repl"
+const bareLinkSubdir = "modules/app/zettel"
 
 // UnresolvedLink is what OpenFeedLink answers for a link that named no file:
 // the href as clicked, and the question to submit to the workspace.
@@ -222,7 +222,7 @@ var lineSuffix = regexp.MustCompile(`^(.+):([1-9][0-9]*)$`)
 //  1. a HOME-RELATIVE path (`~/rest`), beneath home (dirpath.Absolute);
 //  2. an absolute path, as given;
 //  3. a path with a directory part, relative to the worktree root;
-//  4. a BARE name, under <worktree>/modules/app/agent-repl, then under the git
+//  4. a BARE name, under <worktree>/modules/app/zettel, then under the git
 //     project root of the worktree.
 //
 // An optional `:<line>` suffix is split off first. A resolved path may lie
@@ -368,10 +368,10 @@ func (v *verbs) linkQuestion(ctx context.Context, log dlog.Logger, href string, 
 		looked = append(looked, fmt.Sprintf("%d. `%s`", i+1, candidate))
 	}
 	question, err := v.composeBrief(ctx, log, opOpenInEditor, BriefLinkUnresolved, map[string]string{
-		"href":           href,
-		"candidates":     strings.Join(looked, "\n"),
-		"resolver":       filepath.Join(v.deps.CheckoutRoot, feedLinkResolverSite),
-		"agent_repl_dir": v.deps.CheckoutRoot,
+		"href":       href,
+		"candidates": strings.Join(looked, "\n"),
+		"resolver":   filepath.Join(v.deps.CheckoutRoot, feedLinkResolverSite),
+		"zettel_dir": v.deps.CheckoutRoot,
 	})
 	if err != nil {
 		return "", fmt.Errorf("open feed link %q: %w", href, err)

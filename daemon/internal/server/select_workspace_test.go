@@ -7,10 +7,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/workspace"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/workspace"
 )
 
 // standingDownSelect arranges a harness whose select verb answers the
@@ -28,7 +28,7 @@ func TestSelectWorkspaceOnADaemonStandingDownAnswersTheStandingDownArm(t *testin
 
 	// Act.
 	resp, err := h.Client.SelectWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -47,7 +47,7 @@ func TestSelectWorkspaceOnADaemonStandingDownWarnsNothing(t *testing.T) {
 
 	// Act.
 	if _, err := h.Client.SelectWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: ref()})); err != nil {
+		connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ref()})); err != nil {
 		t.Fatalf("SelectWorkspace: %v", err)
 	}
 
@@ -66,7 +66,7 @@ func TestSelectWorkspaceAnswersTheRosterRevisionItsSelectionIsIn(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.SelectWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -83,7 +83,7 @@ func TestSelectWorkspaceLetsGoOfEveryHeldBanner(t *testing.T) {
 
 	// Act.
 	if _, err := h.Client.SelectWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: ref()})); err != nil {
+		connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ref()})); err != nil {
 		t.Fatalf("SelectWorkspace: %v", err)
 	}
 
@@ -99,7 +99,7 @@ func TestARefusedSelectWorkspaceLetsGoOfNoBanner(t *testing.T) {
 
 	// Act.
 	if _, err := h.Client.SelectWorkspace(context.Background(),
-		connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: ref()})); err != nil {
+		connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ref()})); err != nil {
 		t.Fatalf("SelectWorkspace: %v", err)
 	}
 
@@ -125,7 +125,7 @@ func TestSelectWorkspaceCarriesTheSelectionHistoryToTheVerb(t *testing.T) {
 
 			// Act.
 			if _, err := h.Client.SelectWorkspace(context.Background(),
-				connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: ref(), KeepSelectionHistory: tt.keep})); err != nil {
+				connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ref(), KeepSelectionHistory: tt.keep})); err != nil {
 				t.Fatalf("SelectWorkspace: %v", err)
 			}
 
@@ -154,7 +154,7 @@ func TestSelectWorkspaceCarriesTheSwitchInstantToTheVerb(t *testing.T) {
 
 			// Act.
 			if _, err := h.Client.SelectWorkspace(context.Background(),
-				connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: ref(), SwitchStartedAtMs: tt.started})); err != nil {
+				connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ref(), SwitchStartedAtMs: tt.started})); err != nil {
 				t.Fatalf("SelectWorkspace: %v", err)
 			}
 

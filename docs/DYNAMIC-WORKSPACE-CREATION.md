@@ -25,22 +25,22 @@ workspace creation modes").
 | static fork | a name | current workspace's repository | supplied | none; the fork's parent is the current workspace |
 
 The child variants are their own commands, not a prefix argument (owner
-ruling, 2026-09-12; `lisp/verbs.el` `agent-repl-create-child-workspace`,
-`agent-repl-create-child-workspace-static`, bound `SPC TAB c` / `SPC TAB C`).
+ruling, 2026-09-12; `lisp/verbs.el` `zettel-workspace-create-child-workspace`,
+`zettel-create-child-workspace-static`, bound `SPC TAB c` / `SPC TAB C`).
 
 The static fork is the named counterpart of the dynamic fork
-(`agent-repl-fork-workspace-static`, bound `SPC TAB F`, beside the dynamic
+(`zettel-workspace-fork-workspace-static`, bound `SPC TAB F`, beside the dynamic
 fork's `SPC TAB f`): it asks a required name and no prompt, so the fork comes
 up idle on the forked conversation. Both fork commands share
-`agent-repl-verbs--create-fork`. The daemon accepts a fork carrying a name and
+`zettel-workspace-verbs--create-fork`. The daemon accepts a fork carrying a name and
 no prompt: `CreateWorkspaceStandard.name` and `CreateWorkspaceParent.fork` are
 independent in the proto, `validateCreateWorkspaceRequest` constrains neither,
 and `branchFor` takes a supplied name before it ever consults the prompt.
 
 The Emacs side already implements this shape:
-`agent-repl-verbs--dynamic-repository` (`lisp/verbs.el`) reads the repository
+`zettel-workspace-verbs--dynamic-repository` (`lisp/verbs.el`) reads the repository
 off the current workspace's roster section and refuses without one;
-`agent-repl-verbs--create-standard` asks the prompt for `dynamic` and the
+`zettel-workspace-verbs--create-standard` asks the prompt for `dynamic` and the
 repository plus a required name for `static`; the dynamic path sends no
 `base_ref` at all, and that absence IS "the repository's default branch"
 (`daemon/internal/workspace/create.go`: `baseRef == "" → Git.DefaultBranch`).
@@ -55,7 +55,7 @@ in this design adds a feed row for a failed create.
 Owner ruling, 2026-09-12. Implemented on branch `policy/repo-oneshot`, held
 unmerged pending this design.
 
-- A repository states its policy in `<repo main checkout root>/.agent-repl/prompts/`
+- A repository states its policy in `<repo main checkout root>/.zettel/prompts/`
   (`prompts.PolicyDirRel`, `daemon/internal/prompts/policy.go`).
 - Doom's policy is the module corpus, and only doom's:
   `prompts.IsModuleRepository(repoRoot, checkoutRoot)` answers true when the
@@ -94,7 +94,7 @@ continues in-process. It does NOT route through the dispatch JSON channel;
 that channel stays for genuinely out-of-band callers. The reasons, stated:
 
 - `CreateWorkspace` answers Emacs **synchronously**, and Emacs claims the
-  arrival on the answer: `agent-repl-verb-create` records why the minted
+  arrival on the answer: `zettel-workspace-verb-create` records why the minted
   `CreateWorkspaceSuccess.workspace` is about to arrive, the one place the
   minted identity exists before the roster push carries it (`lisp/verbs.el`).
   A create that detoured through a file channel would have no answer to claim
@@ -153,7 +153,7 @@ Two facts this design leans on:
 | `agent-shim/claude/shim-sidecar/` | reads the vendor's on-disk transcripts (`boottime_*.go`, `cycle.go`) | no; it makes no vendor calls at all |
 | `daemon/internal/account/` | `ConfigDirFor(dir)` routes a workspace path to its config root, `Read` reports the signed-in email, `FindTranscript`/`PortTranscript` locate and copy transcripts | supplies the account, not the call |
 
-Note a live gap: `buildJudge` (`daemon/cmd/agent-repld/graph.go:1000`) calls
+Note a live gap: `buildJudge` (`daemon/cmd/zettel/graph.go:1000`) calls
 `classifier.New(guard, "", promptsDir)` with an **empty** vendor binary, and
 `vendorJudge.Judge` refuses on `j.bin == ""`. In production today the
 classifier's headless run cannot fire. Whatever the naming call uses must
@@ -165,7 +165,7 @@ One package, extracted from the classifier's `runVendor`, used by both.
 
 ```
 headless.Run(ctx, Request{
-    Bin        string          // resolved: AGENT_REPL_CLAUDE_BIN, else "claude"
+    Bin        string          // resolved: ZETTEL_CLAUDE_BIN, else "claude"
     Model      string          // "haiku"
     ConfigDir  string          // account.Resolver.ConfigDirFor(repoRoot)
     Prompt     string          // on stdin, never argv
@@ -210,7 +210,7 @@ one.
 ### The mocking story
 
 Repo rule: every vendor call is mocked in every test; the fake SDK is used
-everywhere; `AGENT_REPL_FORBID_VENDOR_CALLS` makes every vendor entry point
+everywhere; `ZETTEL_FORBID_VENDOR_CALLS` makes every vendor entry point
 refuse loudly (module `AGENTS.md`, "No real Claude/Anthropic calls from
 tests").
 
@@ -218,9 +218,9 @@ tests").
 | --- | --- |
 | `internal/workspace` unit tests | a `namerFunc` seam on `verbs`, exactly the `loaderFunc`/`splicerFunc`/`runnerFunc` seams `classifier` already uses. No exec, no filesystem. |
 | `internal/headless` unit tests | a scripted `runnerFunc`; one test per outcome — good answer, bad answer, non-zero exit, timeout, guard refusal. |
-| daemon integration (`daemon/integration/harness`) | the harness already writes a fake `claude` and exports `AGENT_REPL_CLAUDE_BIN` (`harness/daemon.go:521`, `harness/fakes.go` `fakeClaudeScript`). The fake script gains a branch that answers a naming prompt with a canned three-word slug. |
+| daemon integration (`daemon/integration/harness`) | the harness already writes a fake `claude` and exports `ZETTEL_CLAUDE_BIN` (`harness/daemon.go:521`, `harness/fakes.go` `fakeClaudeScript`). The fake script gains a branch that answers a naming prompt with a canned three-word slug. |
 | `-fake` daemon mode | `contracts.Fake()` already swaps the classifier for `classifier.NewFake()`. A `naming.NewFake()` answers a deterministic slug derived from the prompt, so a fake-mode stack still creates workspaces with readable names. |
-| the guard | with `AGENT_REPL_FORBID_VENDOR_CALLS` set and no fake, the call refuses at `guard.Check("workspace_naming")` and the create returns the naming refusal arm. That is a first-class covered case, not an accident. |
+| the guard | with `ZETTEL_FORBID_VENDOR_CALLS` set and no fake, the call refuses at `guard.Check("workspace_naming")` and the create returns the naming refusal arm. That is a first-class covered case, not an accident. |
 
 ### The log lines
 
@@ -275,7 +275,7 @@ Alternative B2: reuse the two existing files, one chosen by whether a prefix
 is set. Rejected on the same ground — it keeps two files that differ only in a
 fact the daemon does not need the model to know.
 
-Alternative B3: put the brief in the repository's `.agent-repl/prompts/`
+Alternative B3: put the brief in the repository's `.zettel/prompts/`
 alongside the one-shot policy. Rejected as a default: naming is a property of
 this system's branch conventions, not of the repository's definition of
 "done". It could be added later as an OPTIONAL per-repository override without
@@ -345,9 +345,9 @@ rejected). **Open question (Q5).**
 ### Is the create already asynchronous from Emacs's view?
 
 **No.** `CreateWorkspace` is a unary rpc and Emacs waits for the answer:
-`agent-repl-verb-create` passes an `:on-success` that messages
-`agent-repl: workspace requested` and claims the minted workspace's arrival. The transport dial itself is a blocking
-loopback connect by design (`agent-repl-connect--open-socket`; module
+`zettel-workspace-verb-create` passes an `:on-success` that messages
+`zettel: workspace requested` and claims the minted workspace's arrival. The transport dial itself is a blocking
+loopback connect by design (`zettel-workspace-connect--open-socket`; module
 `AGENTS.md`, "ITS CONNECT BLOCKS, AND THAT IS NOT A TUNING CHOICE"), and the
 answer is what carries the minted `WorkspaceRef` the selection stands on.
 
@@ -503,8 +503,8 @@ part of the finish.
 
 | file | required for | must contain |
 | --- | --- | --- |
-| `.agent-repl/prompts/workspace-autonomous-preamble.md` | every one-shot | the "do not wait for further instructions" preamble; declares no placeholders |
-| `.agent-repl/prompts/oneshot-completion-directive.md` | every one-shot | the plain-English completion directive; declares no placeholders |
+| `.zettel/prompts/workspace-autonomous-preamble.md` | every one-shot | the "do not wait for further instructions" preamble; declares no placeholders |
+| `.zettel/prompts/oneshot-completion-directive.md` | every one-shot | the plain-English completion directive; declares no placeholders |
 
 Every file follows the corpus format: a first-line
 `<!-- used by: …; placeholders: … -->` header, then the text, with the
@@ -541,7 +541,7 @@ Ordered, small, each landable alone. Two are already written.
 | # | change | status |
 | --- | --- | --- |
 | 1 | **Repository one-shot and merge policy.** `prompts.Source`/`Files`, `requireOneShotPolicy`, the merge `actions` rule, the `one_shot_policy_missing` arm, the Emacs and webapp refusal wording, `docs/ONE-SHOT-POLICY.md`. | **written**, branch `policy/repo-oneshot`, 9 commits, unmerged pending this design |
-| 2 | **Four creation modes and the child commands.** `agent-repl-verbs--dynamic-repository`, `--create-standard`, `SPC TAB n/N/c/C`. | **landed on master** |
+| 2 | **Four creation modes and the child commands.** `zettel-workspace-verbs--dynamic-repository`, `--create-standard`, `SPC TAB n/N/c/C`. | **landed on master** |
 | 3 | `internal/headless`: the shared guarded exec, extracted from `classifier.runVendor`, with the classifier moved onto it and its empty-binary hole (`graph.go:1000`) closed. Pure refactor plus one bug fix; no naming yet. | **landed** (`create/headless-naming`) |
 | 4 | The naming brief, and retirement of the two `workspace-generation-name-*.md` fragments. Docs and corpus only. Landed as `prompts/workspace-name-from-prompt.md`, which declares `{{prompt}}` and `{{correction}}` — the retry's correction is spliced into the corpus's own words rather than appended by the daemon. | **landed** (`create/headless-naming`) |
 | 5 | The proto arm for a failed naming call (§6), landed as owner-settled text. Proto only, plus regenerated bindings. Owner settled Q1: ONE message, `cause` a STRING and not an enum, `answer` on the wire, `no_slug` kept for the promptless one-shot. | **landed** (`create/headless-naming`) |
@@ -565,7 +565,7 @@ message sites.
 | --- | --- | --- |
 | Q1 | The naming-failure refusal arm's shape (§6): one message with a cause enum, or four sibling arms? Does `answer` ride the wire? Does `no_slug` survive? | one message with a cause enum, `answer` included, `no_slug` kept for the promptless one-shot only |
 | Q2 | Does the command-file channel gain a `finish` field (§7)? | **RULED, 2026-09-12: no.** There is no finish choice at all; completion is the repository's own directive |
-| Q3 | Is the naming brief corpus-only, or may a repository override it in `.agent-repl/prompts/` (§4.1)? | corpus-only for now; a per-repository override is a later, additive change |
+| Q3 | Is the naming brief corpus-only, or may a repository override it in `.zettel/prompts/` (§4.1)? | corpus-only for now; a per-repository override is a later, additive change |
 | Q4 | Collision handling (§4.3): deterministic `-2`/`-3` suffix, or refuse with a `name_taken` arm? | the deterministic suffix |
 | Q5 | Retry policy for an invalid naming answer (§4.4): one retry, or none? | exactly one |
 | Q6 | Is the pre-answer `naming the workspace` minibuffer message wanted, and should the timeout be a daemon flag rather than a constant (§5)? | yes to the message; a constant until a measurement justifies a flag |

@@ -1,15 +1,15 @@
 package gomeasure
 
 import (
-	"agentrepl/testrun/internal/redundancy/proc"
 	"context"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
+	"zettel/testrun/internal/redundancy/proc"
 
-	"agentrepl/testrun/internal/redundancy"
+	"zettel/testrun/internal/redundancy"
 )
 
 // The real toolchain, end to end, on a module small enough to build twice

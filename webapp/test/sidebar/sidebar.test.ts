@@ -5,14 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { SELECTION_ANIMATIONS, SELECTION_NUMBER_RISE } from "../../src/sidebar/selection-fade.js";
 import { create } from "@bufbuild/protobuf";
 import { RosterPushSchema } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
-import { WatchWorkspaceRosterResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_workspace_roster_pb";
-import { GetMemoryOverviewResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_get_memory_overview_pb";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { WatchWorkspaceRosterResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_roster_pb";
+import { GetMemoryOverviewResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_get_memory_overview_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { type AppContext } from "../../src/rpc/context.js";
 import { testAppContext } from "../rpc/app-context.js";
-import { UpdateSidebarViewResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_sidebar_view_pb";
+import { UpdateSidebarViewResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
 import type { ServiceImpl } from "@connectrpc/connect";
 import {
   PREFS_KEY,
@@ -28,7 +28,7 @@ import type { RosterStreams } from "../../src/sidebar/roster-streams.js";
 import type {
   ListMergedWorkspacesRequest,
   ListMergedWorkspacesResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_list_merged_workspaces_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_list_merged_workspaces_pb";
 import { createRailSearch } from "../../src/sidebar/search.js";
 import { createAppSwitcher } from "../../src/sidebar/threads.js";
 import { createDropdowns } from "../../src/sidebar/dropdowns.js";
@@ -110,11 +110,11 @@ function throwingStorage(): Storage {
 
 function ctxFor(
   rosters = [roster()],
-  impl: Partial<ServiceImpl<typeof AgentRepl>> = {},
+  impl: Partial<ServiceImpl<typeof Zettel>> = {},
   failures: FailureSink = SINK,
 ): AppContext {
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       updateSidebarView: () => create(UpdateSidebarViewResponseSchema, { result: { case: "success", value: {} } }),
       ...rosterStream(rosters),
       ...sidebarTextScaleStream(),
@@ -123,7 +123,7 @@ function ctxFor(
     });
   });
   return testAppContext({
-    client: createAgentReplClient(transport),
+    client: createZettelClient(transport),
     workspace: WORKSPACE,
     ticker: fakeTicker(NOW),
     failures,
@@ -543,7 +543,7 @@ describe("mounting the rail: a switch to this workspace", () => {
     let selected = 0;
     let run = 0;
     const transport = createRouterTransport(({ service }) => {
-      service(AgentRepl, {
+      service(Zettel, {
         ...sidebarTextScaleStream(),
         watchWorkspaceRoster: async function* () {
           run += 1;
@@ -556,7 +556,7 @@ describe("mounting the rail: a switch to this workspace", () => {
       });
     });
     const ctx = testAppContext({
-      client: createAgentReplClient(transport),
+      client: createZettelClient(transport),
       workspace: WORKSPACE,
       ticker: fakeTicker(NOW),
       failures: SINK,
@@ -664,7 +664,7 @@ describe("mounting the rail", () => {
     const ticker = fakeTicker(NOW);
     const transport = createRouterTransport(({ service }) => {
       service(
-        AgentRepl,
+        Zettel,
         { ...sidebarTextScaleStream(), ...rosterStream([
           roster({
             repos: [
@@ -683,7 +683,7 @@ describe("mounting the rail", () => {
       );
     });
     const ctx = testAppContext({
-      client: createAgentReplClient(transport),
+      client: createZettelClient(transport),
       workspace: WORKSPACE,
       ticker,
       failures: SINK,
@@ -699,7 +699,7 @@ describe("mounting the rail", () => {
   it("opens the ONE global stream, with no workspace on it", async () => {
     let requests = 0;
     const transport = createRouterTransport(({ service }) => {
-      service(AgentRepl, {
+      service(Zettel, {
         ...sidebarTextScaleStream(),
         watchWorkspaceRoster: async function* () {
           requests += 1;
@@ -709,7 +709,7 @@ describe("mounting the rail", () => {
       });
     });
     const ctx = testAppContext({
-      client: createAgentReplClient(transport),
+      client: createZettelClient(transport),
       workspace: WORKSPACE,
       ticker: fakeTicker(NOW),
       failures: SINK,
@@ -728,7 +728,7 @@ describe("the roster stream's planned ending", () => {
     const failures = recordingFailures();
     let requests = 0;
     const transport = createRouterTransport(({ service }) => {
-      service(AgentRepl, {
+      service(Zettel, {
         ...sidebarTextScaleStream(),
         watchWorkspaceRoster: async function* () {
           requests += 1;
@@ -742,7 +742,7 @@ describe("the roster stream's planned ending", () => {
       });
     });
     const ctx = testAppContext({
-      client: createAgentReplClient(transport),
+      client: createZettelClient(transport),
       workspace: WORKSPACE,
       ticker: fakeTicker(NOW),
       failures,
@@ -1078,7 +1078,7 @@ describe("mounting the rail: a page no one can see", () => {
 });
 
 /** A roster stream the test pushes into, one roster at a time. */
-function pushedRosters(): { impl: Partial<ServiceImpl<typeof AgentRepl>>; push(roster: RosterStreams | RosterPush): void } {
+function pushedRosters(): { impl: Partial<ServiceImpl<typeof Zettel>>; push(roster: RosterStreams | RosterPush): void } {
   const queue: Array<RosterStreams | RosterPush> = [];
   let wake: (() => void) | null = null;
   return {
@@ -2041,7 +2041,7 @@ describe("the rail lets go of what the pointer raised when the user leaves it", 
 describe("mounting the rail: the roster's three streams", () => {
   afterEach(settleOwedDragClick);
   /** The rail mounted on a stream the test pushes into, over a daemon also answering IMPL (`MERGED_BAND`'s pages unless said). */
-  function mountStreams(impl: Partial<ServiceImpl<typeof AgentRepl>> = listMergedFrom([MERGED_BAND]), failures: FailureSink = SINK) {
+  function mountStreams(impl: Partial<ServiceImpl<typeof Zettel>> = listMergedFrom([MERGED_BAND]), failures: FailureSink = SINK) {
     const host = document.createElement("nav");
     document.body.append(host);
     const stream = pushedRosters();

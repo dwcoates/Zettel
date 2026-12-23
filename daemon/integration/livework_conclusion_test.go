@@ -5,9 +5,9 @@ package integration
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 )
 
 // TestAHungShellsConclusionFreesTheWorkspace is the 2026-09-27 wedge

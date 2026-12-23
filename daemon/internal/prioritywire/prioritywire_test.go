@@ -4,10 +4,10 @@ import (
 	"strings"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/watchkeys"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/watchkeys"
+	"zettel/daemon/internal/wsm"
 )
 
 var levels = []wsm.Priority{wsm.PriorityP05, wsm.PriorityP1, wsm.PriorityP2, wsm.PriorityP3}
@@ -38,7 +38,7 @@ func TestTheSpellingsAreTheCommandLines(t *testing.T) {
 }
 
 func TestAnUnsetLevelReadsAsNone(t *testing.T) {
-	for _, p := range []*agentreplv1.WorkspacePriority{nil, {}} {
+	for _, p := range []*zettelv1.WorkspacePriority{nil, {}} {
 		if _, ok := Of(p); ok {
 			t.Fatalf("Of(%v) read a level", p)
 		}

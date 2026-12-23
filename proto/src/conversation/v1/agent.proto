@@ -18,7 +18,7 @@ import "conversation/v1/slash_command.proto";
 import "conversation/v1/user.proto";
 import "conversation/v1/workflow.proto";
 
-option go_package = "agentrepl/proto/conversation/v1;conversationv1";
+option go_package = "zettel/proto/conversation/v1;conversationv1";
 
 // One frame of an agent's bounded stream. THE ARM IS WHAT THE STREAM IS
 // SAYING: growth, or one of the two ways it ends. A stream that ends WITHOUT a
@@ -310,9 +310,9 @@ message AgentFailure {
     SessionQueryDied query_died = 19;
   }
 
-  // AGENT-REPL RETRIES THIS FAILURE: the producer's own vendor-error retry
+  // ZETTEL RETRIES THIS FAILURE: the producer's own vendor-error retry
   // (SessionVendorErrorRetry) decided, at this very terminal, that a retry
-  // follows it. UNSET when no retry follows: the failure is not one agent-repl
+  // follows it. UNSET when no retry follows: the failure is not one Zettel
   // retries, or its retry chain gave up here (its window ran out, or a usage
   // wait ended), so this terminal is the failure that stands.
   //
@@ -327,11 +327,11 @@ message AgentFailure {
   // made, the session states SessionVendorErrorRetryAbandoned naming this
   // turn, and the failure is drawn then.
   //
-  // Set only on a main agent's terminal: agent-repl retries no subagent.
+  // Set only on a main agent's terminal: Zettel retries no subagent.
   optional AgentFailureRetryPromised retry_promised = 32;
 }
 
-// The retry agent-repl promised a failed turn (AgentFailure.retry_promised).
+// The retry Zettel promised a failed turn (AgentFailure.retry_promised).
 // It names which retry follows rather than when: the instant, or the wait for
 // the network, is the session's schedule (SessionVendorErrorRetry), which
 // changes after the terminal is written.

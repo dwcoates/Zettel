@@ -1,20 +1,20 @@
 package sidebar_test
 
 import (
-	"agentrepl/protohelpers/rosterwalk"
 	"fmt"
 	"maps"
 	"slices"
 	"testing"
 	"time"
+	"zettel/protohelpers/rosterwalk"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/repodivergence"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/repodivergence"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/wsm"
 
 	"google.golang.org/protobuf/proto"
 )

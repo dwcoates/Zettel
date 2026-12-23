@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/shim-store/internal/logging"
+	"zettel/shim-store/internal/logging"
 )
 
 // ---- the invariant: the store's own writes never contend ----

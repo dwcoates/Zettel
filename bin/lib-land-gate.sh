@@ -9,7 +9,7 @@
 #     uncommitted (the suite tests that worktree, and only commits land);
 #   - BRANCH contains MAIN's head, so the tree the suite tests is the tree the
 #     no-ff merge lands;
-#   - the full suite (`agent-repld test run -every-suite`) passes in that
+#   - the full suite (`zettel test run -every-suite`) passes in that
 #     worktree; its stream is kept in a log named on stderr;
 #   - neither MAIN's head nor BRANCH moved while the suite ran.
 # It answers 0 when the landing may go on, LAND_GATE_REFUSED when it may not,
@@ -58,7 +58,7 @@ land_gate() {
     suite_log="$(mktemp "${TMPDIR:-/tmp}/land-direct-suite.XXXXXX")" || { echo "land-direct: could not create the suite's log" >&2; return 2; }
     echo "[land-direct] running the full suite on $branch in $wt; its stream is in $suite_log" >&2
     rc=0
-    (cd "$wt" && agent-repld test run -workspace "$wt" -every-suite) >"$suite_log" 2>&1 || rc=$?
+    (cd "$wt" && zettel test run -workspace "$wt" -every-suite) >"$suite_log" 2>&1 || rc=$?
     if [ "$rc" -ne 0 ]; then
         echo "the full suite failed on $branch (exit $rc; its stream is in $suite_log); fix every failure on the branch and land again"
         return "$LAND_GATE_REFUSED"

@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
-// This file is the durable half of WORKSPACE GATHERS (agentrepl.v1
+// This file is the durable half of WORKSPACE GATHERS (zettel.v1
 // GatherWorkspaces): one workspace's question to many, each target's
 // resolution, and whether the caller was told. DURABLE because handovers and
 // restarts happen at every deploy, and a gather must outlive them: its latch

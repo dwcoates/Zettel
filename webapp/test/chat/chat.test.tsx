@@ -7,18 +7,18 @@ import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { awaitDom, recorded, type Recorded } from "../events.js";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
-import { ReportChatSightingsResponseSchema, type ReportChatSightingsRequest } from "../../../proto/gen/ts/agentrepl/v1/endpoint_report_chat_sightings_pb";
-import { SelectChatTextResponseSchema, type SelectChatTextRequest } from "../../../proto/gen/ts/agentrepl/v1/endpoint_select_chat_text_pb";
-import { SwitchChatSiblingResponseSchema, type SwitchChatSiblingRequest } from "../../../proto/gen/ts/agentrepl/v1/endpoint_switch_chat_sibling_pb";
-import { WatchChatResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_chat_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
+import { ReportChatSightingsResponseSchema, type ReportChatSightingsRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_report_chat_sightings_pb";
+import { SelectChatTextResponseSchema, type SelectChatTextRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_select_chat_text_pb";
+import { SwitchChatSiblingResponseSchema, type SwitchChatSiblingRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_switch_chat_sibling_pb";
+import { WatchChatResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_chat_pb";
 import { ChatViewSchema, type ChatView } from "../../../proto/gen/ts/frontend/v1/chat_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { mountChat, pathSwapped, pendingQuestionOf, shownPathOf, SIGHTING_BATCH_MS, type ChatHandle } from "../../src/chat/chat.js";
 import { HIGHLIGHT_CLASS, QUOTE_MARK_CLASS } from "../../src/chat/chat-view.js";
 import { CONVERSATION_DRAWN_ATTRIBUTE } from "../../src/feed/conversation-drawn.js";
 import { spyLog } from "../log-spy.js";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { testAppContext } from "../rpc/app-context.js";
 import { fakeTicker, SINK } from "../sidebar/harness.js";
 
@@ -53,7 +53,7 @@ function daemon() {
   const selected = recorded<SelectChatTextRequest>();
   const sighted = recorded<ReportChatSightingsRequest>();
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       async *watchChat(_request, context) {
         for (;;) {
           while (views.length > 0) {
@@ -120,7 +120,7 @@ afterEach(() => {
 
 function mount(d: ReturnType<typeof daemon>, shown = true): void {
   const ctx = testAppContext({
-    client: createAgentReplClient(d.transport),
+    client: createZettelClient(d.transport),
     workspace: THREAD,
     ticker: fakeTicker(),
     failures: SINK,

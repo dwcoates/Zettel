@@ -1,5 +1,5 @@
 /**
- * requests — every agentrepl request the feed universe sends, built in ONE
+ * requests — every zettel request the feed universe sends, built in ONE
  * place, symmetrically with the drawing side's `draw<Message>` functions.
  *
  * WHY A BUILDER PER REQUEST. The four identifier spaces are never
@@ -21,26 +21,26 @@ import {
   OpenFeedRequestSchema,
   type FeedResume,
   type OpenFeedRequest,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_feed_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
 import {
   WatchFeedRequestSchema,
   type WatchFeedRequest,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_feed_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
 import {
   GetFeedPageFirstSchema,
   GetFeedPageOlderThanSchema,
   GetFeedPageRequestSchema,
   type GetFeedPageRequest,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_get_feed_page_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
 import {
   LoadFeedThroughRequestSchema,
   type LoadFeedThroughRequest,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_load_feed_through_pb";
-import type { FeedWatchToken } from "../../../proto/gen/ts/agentrepl/v1/feed_token_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_load_feed_through_pb";
+import type { FeedWatchToken } from "../../../proto/gen/ts/zettel/v1/feed_token_pb";
 import {
   InterruptRequestSchema,
   type InterruptRequest,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_interrupt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
 
 /**
  * Open ONE feed: the workspace's root feed when FEED is undefined, or the

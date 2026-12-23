@@ -3,11 +3,11 @@ package feed
 import (
 	"google.golang.org/protobuf/encoding/protojson"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/protoarm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/protoarm"
 )
 
 // A CARD ASKED ABOUT. Every card the feed draws carries a question-mark

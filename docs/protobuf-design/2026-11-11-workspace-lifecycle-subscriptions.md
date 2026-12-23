@@ -12,7 +12,7 @@ conversation that produced this record.
 
 ## Landed changes
 
-### 1. `agentrepl.v1.WorkspaceNoticeEvent` gains deployed, evicted, cold_gated and the lifecycle bundle (2026-11-11)
+### 1. `zettel.v1.WorkspaceNoticeEvent` gains deployed, evicted, cold_gated and the lifecycle bundle (2026-11-11)
 
 - WHAT: `WORKSPACE_NOTICE_EVENT_DEPLOYED = 7`, `EVICTED = 8`, `COLD_GATED = 9`,
   and the request-only bundle `LIFECYCLE = 10`. `SubscribeWorkspaceRequest.events`
@@ -22,19 +22,19 @@ conversation that produced this record.
 - WHY: owner ruling: lifecycle outcomes are the normal subscription tier;
   turn-by-turn events stay an explicit opt-in because each notice wakes the
   subscriber at the cost of a full read of its context. `needs_input` does not
-  cover a cold gate (`agentrepl.v1.WorkspaceStatus.activity.cold_gate` is its
+  cover a cold gate (`zettel.v1.WorkspaceStatus.activity.cold_gate` is its
   own arm), so `cold_gated` is a new event.
 - ASSUMPTION (recorded): `LIFECYCLE` is an enum arm rather than a client-side
   expansion, so every client gets the same bundle and the daemon owns it.
 - CONSEQUENCE: a workspace subscribed to `deployed` is told only for a landing
-  whose deploy the daemon runs (agent-repl's own master), because the payment
+  whose deploy the daemon runs (Zettel's own master), because the payment
   of owed landing reports (`mergeworkspace.Service.PayOwed`) is where a deploy
   ends. A landing into a parent workspace has no deploy.
 - CONSEQUENCE: a nuke forgets the workspace and its subscriptions right after
   its close edge, so a `nuked` notice depends on the notifier reaching the edge
   first (recorded in `org/todo.md`).
 
-### 2. `agentrepl.v1.SubscribeMergeQueue` tells only depleted, paused and resumed (2026-11-11)
+### 2. `zettel.v1.SubscribeMergeQueue` tells only depleted, paused and resumed (2026-11-11)
 
 - WHAT: comments only in `endpoint_subscribe_merge_queue.proto`: no message,
   field or arm changed. A subscription is told the queue depleting, being

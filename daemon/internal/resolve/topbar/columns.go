@@ -1,9 +1,9 @@
 package topbar
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // THE SHARED COLUMNS a parent's footer draws on its child's row

@@ -7,14 +7,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/merge"
+	"zettel/daemon/internal/merge"
 )
 
 // productionRunRequest asks RunProductionCheck of theHeldRepository.
-func productionRunRequest() *connect.Request[agentreplv1.RunProductionCheckRequest] {
-	return connect.NewRequest(&agentreplv1.RunProductionCheckRequest{Repository: theHeldRepository})
+func productionRunRequest() *connect.Request[zettelv1.RunProductionCheckRequest] {
+	return connect.NewRequest(&zettelv1.RunProductionCheckRequest{Repository: theHeldRepository})
 }
 
 func TestARunProductionCheckAnswersTheLeadToldAndRestatesNothing(t *testing.T) {
@@ -38,12 +38,12 @@ func TestTheRunProductionCheckRefusalsAreAnswers(t *testing.T) {
 	cases := []struct {
 		name string
 		arm  string
-		got  func(*agentreplv1.RunProductionCheckError) bool
+		got  func(*zettelv1.RunProductionCheckError) bool
 	}{
 		{name: "an unknown repository", arm: merge.ArmUnknownRepository,
-			got: func(e *agentreplv1.RunProductionCheckError) bool { return e.GetUnknownRepository() != nil }},
+			got: func(e *zettelv1.RunProductionCheckError) bool { return e.GetUnknownRepository() != nil }},
 		{name: "a repository that checks no production", arm: merge.ArmProductionChecksOff,
-			got: func(e *agentreplv1.RunProductionCheckError) bool { return e.GetChecksOff() != nil }},
+			got: func(e *zettelv1.RunProductionCheckError) bool { return e.GetChecksOff() != nil }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -81,7 +81,7 @@ func TestRunProductionCheckRefusesARequestWithNoRepository(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	_, err := h.Client.RunProductionCheck(context.Background(), connect.NewRequest(&agentreplv1.RunProductionCheckRequest{}))
+	_, err := h.Client.RunProductionCheck(context.Background(), connect.NewRequest(&zettelv1.RunProductionCheckRequest{}))
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeInvalidArgument || len(h.Merge.productionRunScopes) != 0 {

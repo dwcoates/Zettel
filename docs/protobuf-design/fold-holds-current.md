@@ -15,7 +15,7 @@ Contract changes are pre-approved by the owner (2026-10-13 ruling: decide and ca
    - The COLLAPSED arm carries no such fact: expanding is always allowed, including a section the current workspace sits in.
    - Considered and rejected: the page checking whether its section draws a `data-current` row. The highlight can come from the page's own shown-ahead state rather than the wire, and the rule would then live in two places.
 
-2. `agentrepl.v1.UpdateSidebarViewError` gains `holds_current = 4`, and the superseded `agentrepl.v1.FoldRepositoryError` gains `holds_current = 2`.
+2. `zettel.v1.UpdateSidebarViewError` gains `holds_current = 4`, and the superseded `zettel.v1.FoldRepositoryError` gains `holds_current = 2`.
    - Why: the roster can be a push behind a switch, so the daemon refuses the collapse itself. The roster arm stops the gesture, and the refusal stops a stale page.
    - Consequence: the daemon's one fold path (`daemon/internal/workspace/foldrepository.go`, `foldTabs`) checks the current workspace under the selection lock (`verbs.selection`), the same lock `selectCurrent` holds. A switch racing the collapse is then wholly before or wholly after the check.
    - Consequence: the rule covers subsections as well as repositories. The owner asked about repositories, but the two folds share one path and one effect (tabs hidden, sessions stood down).
@@ -31,7 +31,7 @@ The arm's meaning narrowed; its shape did not change.
   was on before, among the open sections, in the same step
   (`workspace.verbs.landOffFold`, under the selection lock).
 - The editor's walking chords, the recency walk and the picker offer the tabs
-  of folded sections (`agent-repl-roster-navigable-tab-order`); the numerals
+  of folded sections (`zettel-roster-navigable-tab-order`); the numerals
   stay on the drawn tabs.
 
 ## Update (2026-11-15): a fold opens for nothing; it draws the working and the selected workspace

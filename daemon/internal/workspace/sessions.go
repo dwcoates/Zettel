@@ -15,40 +15,40 @@ import (
 	"golang.org/x/text/message"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/account"
-	"agent-repld/internal/bringup"
-	"agent-repld/internal/cachelapse"
-	"agent-repld/internal/changesignal"
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/features"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/headless"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/keyedmutex"
-	"agent-repld/internal/lifecycle/remote"
-	"agent-repld/internal/opentabs"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/ladder"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/resolve/topbar"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/shimsocket"
-	"agent-repld/internal/startingshim"
-	"agent-repld/internal/startslots"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/account"
+	"zettel/daemon/internal/bringup"
+	"zettel/daemon/internal/cachelapse"
+	"zettel/daemon/internal/changesignal"
+	"zettel/daemon/internal/ctxend"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/features"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/headless"
+	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/keyedmutex"
+	"zettel/daemon/internal/lifecycle/remote"
+	"zettel/daemon/internal/opentabs"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/resolve/ladder"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/resolve/topbar"
+	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimlife"
+	"zettel/daemon/internal/shimsocket"
+	"zettel/daemon/internal/startingshim"
+	"zettel/daemon/internal/startslots"
+	"zettel/daemon/internal/wsm"
 )
 
 // ProbeFunc probes ONE workspace's kernel lock, deriving the lock path from the
@@ -147,7 +147,7 @@ type FleetDeps struct {
 	// worktree (internal/owedworktrees): the service that makes it. REQUIRED.
 	OwedWorktrees OwedWorktreeAwaiter
 	// Features are the optional features that are on: they decide which of
-	// agent-repl's own tools an agent session offers (agentTools).
+	// Zettel's own tools an agent session offers (agentTools).
 	Features features.Set
 	// Network is the daemon's network state (netstate.Monitor): a new shim's
 	// bridge the vendor refused while the network is down, and a vendor start
@@ -222,7 +222,7 @@ type FleetDeps struct {
 	ShimBundle ShimBundle
 	// Fake forces the shim's offline scripted SDK.
 	Fake bool
-	// ForbidVendor sets AGENT_REPL_FORBID_VENDOR_CALLS on every spawn.
+	// ForbidVendor sets ZETTEL_FORBID_VENDOR_CALLS on every spawn.
 	ForbidVendor bool
 	// LockDir is the absolute directory the shim-held kernel locks live in,
 	// which the daemon only ever PROBES. It is resolved ONCE, at boot, by
@@ -337,11 +337,11 @@ type FleetDeps struct {
 	// pointed at another conversation. Nil tells nobody.
 	ColdGateRetired func(ws ids.WorkspaceID)
 	// AnswerColdGate answers WS's standing cold gate through the verb the
-	// editor's answer takes (agentrepl.v1.AnswerColdGate). A workspace turned
+	// editor's answer takes (zettel.v1.AnswerColdGate). A workspace turned
 	// to remote control while a gate stands has the gate answered by pay
 	// through it, since the remote lifecycle has no gate
 	// (putRemoteControlInForce). Required.
-	AnswerColdGate func(ctx context.Context, ws ids.WorkspaceID, answer *agentreplv1.AnswerColdGateRequest) error
+	AnswerColdGate func(ctx context.Context, ws ids.WorkspaceID, answer *zettelv1.AnswerColdGateRequest) error
 	// Lifecycles decides each workspace's lifecycle: a cold refusal of a
 	// workspace in remote control pays the read instead of being gated
 	// (askToStartSession), and only the ordinary lifecycle stands a gate.
@@ -1590,7 +1590,7 @@ func (f *Fleet) markStarting(ws ids.WorkspaceID, on bool) {
 // noteStartEnded tells the startup a bring-up's service-level failure. A
 // session that came up, a vendor that would not start, a restart that ended
 // the vendor run and a stand-down this daemon ordered have each said so (or
-// are no failure of agent-repl's); every other error is the bring-up failing.
+// are no failure of Zettel's); every other error is the bring-up failing.
 func (f *Fleet) noteStartEnded(ws ids.WorkspaceID, err error) {
 	if err == nil || errors.Is(err, ErrShimTaken) {
 		return
@@ -1697,7 +1697,7 @@ func (f *Fleet) timedStart(
 	udsPath := f.deps.SocketPath(ws)
 
 	// THE HOST SESSION IDENTITY IS DECIDED BEFORE THE SPAWN, because the shim
-	// is stamped with it (AGENT_REPL_SESSION_ID, for log correlation) and a
+	// is stamped with it (ZETTEL_SESSION_ID, for log correlation) and a
 	// stamp cannot be applied after the process is running. A RESUME keeps the
 	// identity it was given -- it is the same session -- and a FRESH start
 	// mints a new one, because a fresh conversation on one workspace is a new
@@ -1710,8 +1710,8 @@ func (f *Fleet) timedStart(
 		})
 	}
 	// THE DAEMON STAMPS THE IDENTITY IT HANDS THE SHIM. The shim is spawned
-	// with AGENT_REPL_SESSION_ID=<hostSessionID>, so every daemon record about
-	// this bring-up carries the same agent_repl_session_id its shim's records
+	// with ZETTEL_SESSION_ID=<hostSessionID>, so every daemon record about
+	// this bring-up carries the same zettel_session_id its shim's records
 	// do and the two sides of one session join on that field. The stamp is
 	// applied to a logger resolved fresh for THIS start, so a rotated identity
 	// restamps and nothing carries a previous session's id forward.
@@ -1740,7 +1740,7 @@ func (f *Fleet) timedStart(
 	// this moment: a severing ends there only once an agent watch opens again
 	// under the live shim (health.EdgeLinkRestored, the session watcher's).
 	f.closeOnEdge(ctx, log, ws, health.EdgeHealthyAttach)
-	// AGENT-REPL'S OWN SERVICES SERVE THE WORKSPACE from here, whatever the
+	// ZETTEL'S OWN SERVICES SERVE THE WORKSPACE from here, whatever the
 	// vendor goes on to do: this is the moment the editor's tab may open.
 	f.deps.Steps(ws, opentabs.Step{Kind: opentabs.StepServing})
 
@@ -2907,7 +2907,7 @@ func agentProfileLanding(standing *shimv1.SessionProfileAgentStanding, landing *
 	return &shimv1.SessionProfile{Kind: &shimv1.SessionProfile_Agent{Agent: &shimv1.SessionProfileAgent{Standing: standing, Landing: landing, Tools: tools}}}
 }
 
-// agentTools are agent-repl's own tools every agent session offers: the
+// agentTools are Zettel's own tools every agent session offers: the
 // chess board's only while the Chess.com features are on, since only they
 // serve the chess board service its boards are drawn from.
 func (f *Fleet) agentTools() *shimv1.SessionProfileAgentTools {
@@ -3000,7 +3000,7 @@ func (f *Fleet) agentStanding(ctx context.Context, log dlog.Logger, ws ids.Works
 // DefaultSummarizeBound (summarizeBeforeStart), so this window is the vendor
 // opening's alone, whatever the size of the conversation.
 //
-// AGENT_REPL_START_SESSION_BOUND overrides it; a malformed or non-positive
+// ZETTEL_START_SESSION_BOUND overrides it; a malformed or non-positive
 // value is REFUSED, never ignored.
 const DefaultStartSessionBound = 60 * time.Second
 
@@ -3658,7 +3658,7 @@ func recordedModel(previous string, started *conversationv1.SessionStarted) stri
 }
 
 // noteSDKVersion keeps the Agent SDK version a session start reported as the
-// one agent-repl runs. The shim states it on every start, so an empty one is
+// one Zettel runs. The shim states it on every start, so an empty one is
 // a malformed report: recorded at ERROR and not kept, never a guessed version.
 func (f *Fleet) noteSDKVersion(log dlog.Logger, version string) {
 	if version == "" {
@@ -3672,7 +3672,7 @@ func (f *Fleet) noteSDKVersion(log dlog.Logger, version string) {
 	f.sdkVersion = version
 	f.mu.Unlock()
 	if before != version {
-		log.Info(opBringUp, "the shim reported the Agent SDK version agent-repl runs", dlog.Context{
+		log.Info(opBringUp, "the shim reported the Agent SDK version Zettel runs", dlog.Context{
 			"sdk_version": version, "previous": before,
 		})
 	}
@@ -3985,15 +3985,15 @@ func (f *Fleet) CloseWatchers() {
 }
 
 // stampSession binds a workspace logger to the session identity the daemon
-// exported to that session's shim (AGENT_REPL_SESSION_ID), so daemon and shim
-// records of one session correlate through agent_repl_session_id. An empty
+// exported to that session's shim (ZETTEL_SESSION_ID), so daemon and shim
+// records of one session correlate through zettel_session_id. An empty
 // identity leaves the logger unstamped rather than writing an empty field.
 func stampSession(log dlog.Logger, hostSessionID string) dlog.Logger {
 	if hostSessionID == "" {
 		log.Debug("daemon.workspace.flow_decision", "selected a workspace flow branch: hostSessionID == \"\"", dlog.Context{"function": "workspace", "condition": "hostSessionID == \"\""})
 		return log
 	}
-	return log.With(dlog.Context{dlog.KeyAgentReplSessionID: hostSessionID})
+	return log.With(dlog.Context{dlog.KeyZettelSessionID: hostSessionID})
 }
 
 // retireReaped drops the workspace's session row when the process behind it is

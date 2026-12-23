@@ -11,7 +11,7 @@
 // (EnvFile), so `doom env` then a deploy delivers it.
 //
 // THE SETTINGS ARE THE ONES THE INSTALLER DECLARES: every requirement of kind
-// `env` in agent-repl's requirements.json (SettingNames), the one place the
+// `env` in Zettel's requirements.json (SettingNames), the one place the
 // per-user variables are listed. A setting Emacs states on the spawn itself
 // (EmacsStated) is Emacs's, and the file never overrides it.
 package userenv
@@ -22,17 +22,17 @@ import (
 	"sort"
 	"strings"
 
-	"agent-repld/internal/reqmanifest"
+	"zettel/daemon/internal/reqmanifest"
 )
 
 // EnvFile names the env file Emacs states on the daemon's spawn: Doom's
 // `doom-env-file`. Unset, the daemon was not started by Emacs (a test, the
 // sandbox) and its successors inherit its environment unchanged.
-const EnvFile = "AGENT_REPL_USER_ENV_FILE"
+const EnvFile = "ZETTEL_USER_ENV_FILE"
 
 // EmacsStated names the variables Emacs states on the spawn itself,
 // comma-separated, which the env file never overrides.
-const EmacsStated = "AGENT_REPL_EMACS_STATED_ENV"
+const EmacsStated = "ZETTEL_EMACS_STATED_ENV"
 
 // SettingNames is every `env` requirement's variable in the requirements
 // manifest at path, sorted.

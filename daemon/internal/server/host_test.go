@@ -10,18 +10,18 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/replyquote"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/replyquote"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/wsm"
 )
 
 // liveFacts is the arrangement a live session needs: an identity and a
@@ -32,7 +32,7 @@ func liveFacts() HostFacts {
 
 // composeHost arranges a server and composes one host view for the test
 // workspace, failing the test when the view was withheld.
-func composeHost(t *testing.T, h *harness) *agentreplv1.HostWorkspace {
+func composeHost(t *testing.T, h *harness) *zettelv1.HostWorkspace {
 	t.Helper()
 	surface := h.Server.(*server)
 	log, err := surface.workspaceLog(context.Background(), "WatchHostWorkspace", testWorkspaceID)
@@ -481,12 +481,12 @@ func TestBackfillRendersEveryState(t *testing.T) {
 	tests := []struct {
 		name  string
 		state BackfillState
-		want  func(*agentreplv1.HostBackfill) bool
+		want  func(*zettelv1.HostBackfill) bool
 	}{
-		{"none", BackfillNone, func(b *agentreplv1.HostBackfill) bool { return b.GetNone() != nil }},
-		{"pending", BackfillPending, func(b *agentreplv1.HostBackfill) bool { return b.GetPending() != nil }},
-		{"done", BackfillDone, func(b *agentreplv1.HostBackfill) bool { return b.GetDone() != nil }},
-		{"failed", BackfillFailed, func(b *agentreplv1.HostBackfill) bool { return b.GetFailed() != nil }},
+		{"none", BackfillNone, func(b *zettelv1.HostBackfill) bool { return b.GetNone() != nil }},
+		{"pending", BackfillPending, func(b *zettelv1.HostBackfill) bool { return b.GetPending() != nil }},
+		{"done", BackfillDone, func(b *zettelv1.HostBackfill) bool { return b.GetDone() != nil }},
+		{"failed", BackfillFailed, func(b *zettelv1.HostBackfill) bool { return b.GetFailed() != nil }},
 	}
 
 	for _, test := range tests {
@@ -715,7 +715,7 @@ func TestRepublishingAnUnchangedViewIsDropped(t *testing.T) {
 
 	// Act: an unchanged re-render, then a view that really moved.
 	surface.PublishHostWorkspace(ctx, testWorkspaceID)
-	sentinel := &agentreplv1.HostWorkspace{}
+	sentinel := &zettelv1.HostWorkspace{}
 	surface.hostStateTopic(testWorkspaceID).Publish(sentinel)
 
 	// Assert: the topic delivers in order, so the next value is the sentinel
@@ -1241,46 +1241,46 @@ func TestTheComposerGateFollowsTheOccupancyLeaseWithNothingParked(t *testing.T) 
 		held   bool
 		holder wsm.LeaseHolder
 		policy wsm.LeasePolicy
-		want   func(*agentreplv1.HostSessionLive) bool
+		want   func(*zettelv1.HostSessionLive) bool
 	}{
 		{
 			name: "no lease is open",
-			want: func(l *agentreplv1.HostSessionLive) bool { return l.GetOpen() != nil },
+			want: func(l *zettelv1.HostSessionLive) bool { return l.GetOpen() != nil },
 		},
 		{
 			name: "a merge holding work is open",
 			held: true, holder: wsm.HolderMerge, policy: wsm.PolicyHold,
-			want: func(l *agentreplv1.HostSessionLive) bool { return l.GetOpen() != nil },
+			want: func(l *zettelv1.HostSessionLive) bool { return l.GetOpen() != nil },
 		},
 		{
 			name: "a merge refusing work is merging",
 			held: true, holder: wsm.HolderMerge, policy: wsm.PolicyRefuse,
-			want: func(l *agentreplv1.HostSessionLive) bool { return l.GetMerging() != nil },
+			want: func(l *zettelv1.HostSessionLive) bool { return l.GetMerging() != nil },
 		},
 		{
 			name: "a merge lease an older build parked is merging",
 			held: true, holder: wsm.HolderMerge, policy: wsm.PolicyParked,
-			want: func(l *agentreplv1.HostSessionLive) bool { return l.GetMerging() != nil },
+			want: func(l *zettelv1.HostSessionLive) bool { return l.GetMerging() != nil },
 		},
 		{
 			name: "a restart is restarting",
 			held: true, holder: wsm.HolderRestart, policy: wsm.PolicyHold,
-			want: func(l *agentreplv1.HostSessionLive) bool { return l.GetRestarting() != nil },
+			want: func(l *zettelv1.HostSessionLive) bool { return l.GetRestarting() != nil },
 		},
 		{
 			name: "a drain is draining",
 			held: true, holder: wsm.HolderDrain, policy: wsm.PolicyHold,
-			want: func(l *agentreplv1.HostSessionLive) bool { return l.GetDraining() != nil },
+			want: func(l *zettelv1.HostSessionLive) bool { return l.GetDraining() != nil },
 		},
 		{
 			name: "a hibernation is draining",
 			held: true, holder: wsm.HolderHibernate, policy: wsm.PolicyHold,
-			want: func(l *agentreplv1.HostSessionLive) bool { return l.GetDraining() != nil },
+			want: func(l *zettelv1.HostSessionLive) bool { return l.GetDraining() != nil },
 		},
 		{
 			name: "a finish is draining",
 			held: true, holder: wsm.HolderFinish, policy: wsm.PolicyRefuse,
-			want: func(l *agentreplv1.HostSessionLive) bool { return l.GetDraining() != nil },
+			want: func(l *zettelv1.HostSessionLive) bool { return l.GetDraining() != nil },
 		},
 	}
 
@@ -1440,10 +1440,10 @@ func ptrTo[T any](v T) *T { return &v }
 // ---- the standing ask -----------------------------------------------------
 
 // standingPermissionAsk is a host-view ask naming a consent card.
-func standingPermissionAsk(row string) *agentreplv1.HostAsk {
-	return &agentreplv1.HostAsk{
+func standingPermissionAsk(row string) *zettelv1.HostAsk {
+	return &zettelv1.HostAsk{
 		Row:  &frontendv1.FeedId{Value: row},
-		Kind: &agentreplv1.HostAsk_Permission{Permission: &agentreplv1.HostAskPermission{}},
+		Kind: &zettelv1.HostAsk_Permission{Permission: &zettelv1.HostAskPermission{}},
 	}
 }
 
@@ -1452,7 +1452,7 @@ func standingPermissionAsk(row string) *agentreplv1.HostAsk {
 func TestTheHostViewCarriesTheFeedsStandingAsk(t *testing.T) {
 	tests := []struct {
 		name string
-		ask  *agentreplv1.HostAsk
+		ask  *zettelv1.HostAsk
 	}{
 		{"no ask standing leaves the field absent", nil},
 		{"a standing ask is carried as the feed states it", standingPermissionAsk("row-perm")},
@@ -1461,7 +1461,7 @@ func TestTheHostViewCarriesTheFeedsStandingAsk(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			h.Feed.hostAsks = map[ids.WorkspaceID]*agentreplv1.HostAsk{testWorkspaceID: tt.ask}
+			h.Feed.hostAsks = map[ids.WorkspaceID]*zettelv1.HostAsk{testWorkspaceID: tt.ask}
 
 			// Act.
 			view := composeHost(t, h)

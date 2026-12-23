@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/restarttiming/restarttimingtest"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/restarttiming/restarttimingtest"
 )
 
 func TestTheLauncherIsInstalledAndRestartedWhenItsReportedBuildIsStale(t *testing.T) {
@@ -131,7 +131,7 @@ func TestAPlatformWithNoLauncherDeploysNone(t *testing.T) {
 }
 
 func TestTheLauncherComponentHasItsWireArm(t *testing.T) {
-	if got := ComponentLauncher.Arm(); got != agentreplv1.DeployComponent_DEPLOY_COMPONENT_LAUNCHER {
+	if got := ComponentLauncher.Arm(); got != zettelv1.DeployComponent_DEPLOY_COMPONENT_LAUNCHER {
 		t.Fatalf("Arm = %v, want DEPLOY_COMPONENT_LAUNCHER", got)
 	}
 }

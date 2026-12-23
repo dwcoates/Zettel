@@ -8,27 +8,27 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // joinedOn is a standing: joined, mode on.
-func joinedOn() *agentreplv1.PersistentWifiState {
-	return &agentreplv1.PersistentWifiState{
-		Wifi: &agentreplv1.PersistentWifiState_Joined{Joined: &agentreplv1.PersistentWifiJoined{}},
-		Mode: &agentreplv1.PersistentWifiState_On{On: &agentreplv1.PersistentWifiModeOn{}},
+func joinedOn() *zettelv1.PersistentWifiState {
+	return &zettelv1.PersistentWifiState{
+		Wifi: &zettelv1.PersistentWifiState_Joined{Joined: &zettelv1.PersistentWifiJoined{}},
+		Mode: &zettelv1.PersistentWifiState_On{On: &zettelv1.PersistentWifiModeOn{}},
 	}
 }
 
 func TestUpdatePersistentWifiModeDelegatesAndAnswersTheControllersResponse(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.PersistentWifi.response = &agentreplv1.UpdatePersistentWifiModeResponse{
-		Result: &agentreplv1.UpdatePersistentWifiModeResponse_Success{
-			Success: &agentreplv1.UpdatePersistentWifiModeSuccess{State: joinedOn()},
+	h.PersistentWifi.response = &zettelv1.UpdatePersistentWifiModeResponse{
+		Result: &zettelv1.UpdatePersistentWifiModeResponse_Success{
+			Success: &zettelv1.UpdatePersistentWifiModeSuccess{State: joinedOn()},
 		},
 	}
-	req := &agentreplv1.UpdatePersistentWifiModeRequest{
-		Action: &agentreplv1.UpdatePersistentWifiModeRequest_Toggle{Toggle: &agentreplv1.UpdatePersistentWifiModeToggle{}},
+	req := &zettelv1.UpdatePersistentWifiModeRequest{
+		Action: &zettelv1.UpdatePersistentWifiModeRequest_Toggle{Toggle: &zettelv1.UpdatePersistentWifiModeToggle{}},
 	}
 
 	// Act.
@@ -52,7 +52,7 @@ func TestUpdatePersistentWifiModeRefusesARequestWithNoAction(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.UpdatePersistentWifiMode(context.Background(),
-		connect.NewRequest(&agentreplv1.UpdatePersistentWifiModeRequest{}))
+		connect.NewRequest(&zettelv1.UpdatePersistentWifiModeRequest{}))
 
 	// Assert.
 	var cerr *connect.Error
@@ -68,8 +68,8 @@ func TestUpdatePersistentWifiModeAnswersAnUnreachableServiceAsItsError(t *testin
 	// Arrange.
 	h := newHarness(t)
 	h.PersistentWifi.err = connect.NewError(connect.CodeUnavailable, errors.New("the service is down"))
-	req := &agentreplv1.UpdatePersistentWifiModeRequest{
-		Action: &agentreplv1.UpdatePersistentWifiModeRequest_On{On: &agentreplv1.UpdatePersistentWifiModeOn{}},
+	req := &zettelv1.UpdatePersistentWifiModeRequest{
+		Action: &zettelv1.UpdatePersistentWifiModeRequest_On{On: &zettelv1.UpdatePersistentWifiModeOn{}},
 	}
 
 	// Act.
@@ -107,12 +107,12 @@ func TestAnEmacsDaemonStreamIsToldThePersistentWifiStanding(t *testing.T) {
 func TestWhichDaemonStreamsSubscribeToThePersistentWifiStanding(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.WatchDaemonRequest
+		req  *zettelv1.WatchDaemonRequest
 		want int
 	}{
 		{"an Emacs stream subscribes", emacsDaemonRequest, 1},
-		{"a webview stream does not", &agentreplv1.WatchDaemonRequest{
-			Client: &agentreplv1.WatchDaemonRequest_Webview{Webview: &agentreplv1.WatchDaemonWebview{}},
+		{"a webview stream does not", &zettelv1.WatchDaemonRequest{
+			Client: &zettelv1.WatchDaemonRequest_Webview{Webview: &zettelv1.WatchDaemonWebview{}},
 		}, 0},
 	}
 	for _, tc := range tests {

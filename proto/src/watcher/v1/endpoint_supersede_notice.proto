@@ -14,7 +14,7 @@ package watcher.v1;
 import "watcher/v1/host.proto";
 import "watcher/v1/workspace.proto";
 
-option go_package = "agentrepl/proto/watcher/v1;watcherv1";
+option go_package = "zettel/proto/watcher/v1;watcherv1";
 
 // One untold notice to retire.
 message SupersedeNoticeRequest {

@@ -1,12 +1,12 @@
 // Command learn is the knowledge graph service: a singleton, launchd-managed
 // process that alone owns learn's SQLite database and serves learn.v1.Learn
-// to the agent-repl daemon over a unix domain socket with Connect.
+// to the Zettel daemon over a unix domain socket with Connect.
 //
 // Flags (every path is injectable, so a test can point it at a temp dir):
 //
-//	--socket  UDS path to serve on  (env AGENT_REPL_LEARN_SOCKET, else ~/.cache/agent-repl/sock/learn.sock)
+//	--socket  UDS path to serve on  (env ZETTEL_LEARN_SOCKET, else ~/.cache/zettel/sock/learn.sock)
 //	--db      graph database path   (~/zettel/learn.db — the user's data, beside their threads)
-//	--log     size-capped rotating log file (~/.cache/agent-repl/log/learn.log)
+//	--log     size-capped rotating log file (~/.cache/zettel/log/learn.log)
 package main
 
 import (
@@ -21,11 +21,11 @@ import (
 	"syscall"
 	"time"
 
-	"agentrepl/learn/internal/graph"
-	"agentrepl/learn/internal/server"
-	"agentrepl/learn/internal/zlog"
-	"agentrepl/logging/buildreport"
-	"agentrepl/logging/recordlog"
+	"zettel/learn/internal/graph"
+	"zettel/learn/internal/server"
+	"zettel/learn/internal/zlog"
+	"zettel/logging/buildreport"
+	"zettel/logging/recordlog"
 )
 
 // shutdownGrace bounds the orderly drain of in-flight requests.
@@ -125,9 +125,9 @@ func reportBuild(log *zlog.Logger) {
 
 func cacheDir(home string) string {
 	if d := os.Getenv("XDG_CACHE_HOME"); d != "" {
-		return filepath.Join(d, "agent-repl")
+		return filepath.Join(d, "zettel")
 	}
-	return filepath.Join(home, ".cache", "agent-repl")
+	return filepath.Join(home, ".cache", "zettel")
 }
 
 func envOr(name, def string) string {

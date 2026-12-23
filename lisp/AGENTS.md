@@ -6,54 +6,54 @@ sources into a running Emacs while implementing or testing a change.
 ## Logging
 
 `core.el` owns the Emacs logging boundary. Every production log site calls one
-of `agent-repl--log`, `agent-repl--log-verbose`, `agent-repl--info`,
-`agent-repl--warn`, `agent-repl--warn-once`, `agent-repl--error`, or
-`agent-repl--fatal`. Those rungs call `agent-repl--emit-log-record`; no other
-function may build a JSONL record or invoke `agent-repl--do-log-to-file`.
+of `zettel-workspace--log`, `zettel-workspace--log-verbose`, `zettel-workspace--info`,
+`zettel-workspace--warn`, `zettel-workspace--warn-once`, `zettel-workspace--error`, or
+`zettel-workspace--fatal`. Those rungs call `zettel-workspace--emit-log-record`; no other
+function may build a JSONL record or invoke `zettel-workspace--do-log-to-file`.
 
 Workspace records are written to a runtime-owned temporary target reached
 through `<workspace>/.claude/emacs/emacs.log`. The active file is capped at
 64 MiB and retains five completed generations, `.1` newest through `.5`
 oldest. The canonical symlink always names the active target path. Central
-records -- everything logged under the `:agent-repl-central` scope, such as
+records -- everything logged under the `:zettel-workspace-central` scope, such as
 creation, fork, kill, teardown and daemon administration -- go to the durable
-central sink `<state>/logs/emacs.central.log` (`agent-repl-log-file-name`),
+central sink `<state>/logs/emacs.central.log` (`zettel-workspace-log-file-name`),
 beside the daemon's `daemon.run.log`, through the same rungs and the same
 rotation. Its directory is held to the real-directory rule the workspace
 targets are minted under, and the retired OS-temporary default is redirected
 to it on reload. Every file Emacs writes is deleted three days after its last write
-(`agent-repl-log-retention-seconds`) by the bounded retention sweep
-`agent-repl--sweep-expired-log-files`, once at first idle and then hourly
+(`zettel-workspace-log-retention-seconds`) by the bounded retention sweep
+`zettel-workspace--sweep-expired-log-files`, once at first idle and then hourly
 (`logging-contract.md` "Retention").
 
 Every record contains timestamp, runtime, PID, level, verbosity, operation,
 message, and structured context. Workspace records also contain
-`workspace_dir` and `workspace_id`, plus `agent_repl_session_id` and
+`workspace_dir` and `workspace_id`, plus `zettel_session_id` and
 `claude_session_id` whenever the latest host push provides them. Request edges
-bind `request_id` through `agent-repl--with-log-context` so asynchronous
+bind `request_id` through `zettel-workspace--with-log-context` so asynchronous
 callbacks retain the same identity.
 
 A nil workspace argument is not permission to use the central sink. The
 logger resolves the request's dynamic workspace, the current buffer owner, or
 the current workspace. A genuinely process-wide call must match a prefix in
-`agent-repl--central-log-format-prefixes`, whose entry states the reason it is
+`zettel-workspace--central-log-format-prefixes`, whose entry states the reason it is
 central. An explicit workspace without a durable sink emits a central routing
 error, displays a warning, and aborts; it never reroutes the original record.
 
-`AGENT_REPL_LOG_LEVEL` is read at module load. Its exact vocabulary is
+`ZETTEL_LOG_LEVEL` is read at module load. Its exact vocabulary is
 `debug|info|warn|error`, with `info` when unset; an invalid value aborts load.
 A level other than `info` is a window: it holds only with an unexpired
-`AGENT_REPL_LOG_LEVEL_UNTIL` no more than five minutes away, and otherwise the
-load starts at `info` and says so at info (`agent-repl--log-level-window`,
-`../logging-contract.md`). `agent-repl-log-file-level` is the live Elisp knob
-and is reset from the environment on reload; `agent-repl-set-log-file-level`
-and `agent-repl-toggle-verbose-to-disk` open the same five-minute window
-(`agent-repl--log-level-expires-at`), and `agent-repl--log-level-tick` ends it
+`ZETTEL_LOG_LEVEL_UNTIL` no more than five minutes away, and otherwise the
+load starts at `info` and says so at info (`zettel-workspace--log-level-window`,
+`../logging-contract.md`). `zettel-workspace-log-file-level` is the live Elisp knob
+and is reset from the environment on reload; `zettel-workspace-set-log-file-level`
+and `zettel-workspace-toggle-verbose-to-disk` open the same five-minute window
+(`zettel-workspace--log-level-expires-at`), and `zettel-workspace--log-level-tick` ends it
 at info. A dropped record (below the level, no message) with a certainly
 central scope is neither routed nor built; a dropped workspace record is
 routed and its identity checked, never serialized. The wire codec logs one
 `elisp.wire.decoded`/`elisp.wire.encoded` record per top-level call
-(`agent-repl-wire-call`), never one per message. Verbose records use `level=debug` and
+(`zettel-workspace-wire-call`), never one per message. Verbose records use `level=debug` and
 `verbosity=verbose`, so the same threshold governs their persistence.
 
 Direct `message` calls are only for text the user must read. The source audit
@@ -66,7 +66,7 @@ workspace log sites.
 ## A workspace's link always follows the live daemon
 
 `host.el` moves a workspace onto a daemon through ONE walk,
-`agent-repl-host--reattach`, whatever started it. Its CLAIM is how the new
+`zettel-workspace-host--reattach`, whatever started it. Its CLAIM is how the new
 daemon is asked; everything after the claim is shared:
 
 | trigger | claim |
@@ -74,21 +74,21 @@ daemon is asked; everything after the claim is shared:
 | `transferred` push; `transferring_away` / `not_yet_adopted` refusal; successor accepted | `:adopt` (AdoptHostWorkspace, the handover rendezvous; the webview is reloaded BESIDE the adopt) |
 | host stream lost (`stream-lost`); host stream ended after the daemon's planned ending (`planned-ending`); a call finding its connection closed (`dead-connection`); a promotion that left the workspace on the old daemon (`promotion`); `link-up` | `:register` (RegisterWorkspace, idempotent by dir; the webview is reloaded after the subscribe) |
 
-Both end in `agent-repl-host--reattached`: the old stream cancelled, the
+Both end in `zettel-workspace-host--reattached`: the old stream cancelled, the
 host stream re-subscribed on the new daemon (which moves `:conn`/`:ref`, and
 so the page URL), INFO `elisp.host.reattached ... trigger=`, and
-`agent-repl-host-reattached-functions`.
+`zettel-workspace-host-reattached-functions`.
 
-- The target is ALWAYS `agent-repl-link-live`: the accepted primary the link
+- The target is ALWAYS `zettel-workspace-link-live`: the accepted primary the link
   resolved from `daemon.addr` or promoted from an announced successor. A
   workspace never follows an address of its own.
-- `agent-repl-host-conn` NEVER answers a dead connection: it starts the
+- `zettel-workspace-host-conn` NEVER answers a dead connection: it starts the
   reattach and answers the live daemon, or nil with no link.
 - With no link a workspace is marked `:detached` and INFO
   `elisp.host.reattach-awaiting-link` is written; the link-up edge (or a
   promotion) walks it. Nothing polls.
 - A loss on a daemon that is itself handing over waits for the successor's
-  promotion (`agent-repl-host-on-link-promote`), which walks every workspace
+  promotion (`zettel-workspace-host-on-link-promote`), which walks every workspace
   still on the old connection and every detached one.
 - Every walk carries a token; only the newest walk for a workspace may
   finish, and a close of a stream the workspace already left is stale.
@@ -102,7 +102,7 @@ so the page URL), INFO `elisp.host.reattached ... trigger=`, and
   frame, or an error after it, stays the loss it always was
   (`elisp.host.stream-lost` ERROR, `elisp.link.down` WARN, the roster's
   ERROR).
-- The roster stream follows the same rule (`agent-repl-roster--follow-live-daemon`):
+- The roster stream follows the same rule (`zettel-workspace-roster--follow-live-daemon`):
   an accepted stream that is lost is re-subscribed on the live daemon; with no
   link, or on a stream never accepted, the link's own edge re-subscribes.
 
@@ -119,10 +119,10 @@ daemon that had not adopted it and was refused `not_yet_adopted`: the
 MarkWorkspaceViewed and SelectWorkspace for every workspace with a loaded
 page, 1-3s before its adopt was answered. So (owner ruling, 2026-11-13):
 
-- Every async unary call passes ONE gate, `agent-repl-host-gate-call`,
-  which `rpc.el`'s `agent-repl-rpc--unary` routes every verb through; no
-  other source calls `agent-repl-connect-unary`
-  (`agent-repl-test-rpc-only-the-gates-send-reaches-the-unary-transport`).
+- Every async unary call passes ONE gate, `zettel-workspace-host-gate-call`,
+  which `rpc.el`'s `zettel-workspace-rpc--unary` routes every verb through; no
+  other source calls `zettel-workspace-connect-unary`
+  (`zettel-workspace-test-rpc-only-the-gates-send-reaches-the-unary-transport`).
 - A call naming a workspace (`:workspace` ref) whose adopt onto the call's
   daemon is unanswered is HELD on that workspace (INFO
   `elisp.host.call-held`); AdoptHostWorkspace itself never is. Every other
@@ -131,7 +131,7 @@ page, 1-3s before its adopt was answered. So (owner ruling, 2026-11-13):
   is sent, so the editor and its own UI act immediately. No
   `accept-process-output`, timer or blocking call stands on the input path.
 - The held calls are sent IN ORDER from the adopt's own answer
-  (`agent-repl-host--release-held`, INFO `elisp.host.held-calls-sent ...
+  (`zettel-workspace-host--release-held`, INFO `elisp.host.held-calls-sent ...
   outcome=`), each to the daemon the workspace stands on THEN: the
   successor once adopted, the daemon it was put back on after a refusal,
   a failure or a timeout. The hold is bounded by the adopt's own deadline
@@ -148,9 +148,9 @@ page, 1-3s before its adopt was answered. So (owner ruling, 2026-11-13):
 
 Owner ruling, 2026-09-28: held prompts survive outages and restarts of
 Emacs, the daemon and the shim. A submission that gets no answer, or a
-handover refusal, goes down ONE path, `agent-repl--input-hold`, which writes
+handover refusal, goes down ONE path, `zettel-workspace--input-hold`, which writes
 it through `held-ingress.el` into the daemon-owned ingress at
-`$AGENT_REPL_STATE_DIR/held-prompts/` (format: daemon ARCHITECTURE.md
+`$ZETTEL_STATE_DIR/held-prompts/` (format: daemon ARCHITECTURE.md
 "heldingress"), under the failed attempt's own idempotency key, atomically
 (temp name, then rename). The daemon ingests it into its held queue once it
 serves; Emacs never re-sends it and keeps no copy in memory. The composer's
@@ -167,7 +167,7 @@ DAEMON too, never by Emacs: it is submitted at once with
 never classifies or interjects it, and runs it as its own turn once the
 running one ends. Every hold path carries the delivery into the ingress
 entry, and a deferral refused by a merge, a cold gate or a session still
-coming up (`agent-repl--input-deferred-held-arms`) is held on disk rather
+coming up (`zettel-workspace--input-deferred-held-arms`) is held on disk rather
 than drawn as a refusal, because it already asked for "later". There is no
 in-memory deferral queue, finish-edge release or liveness gate; the same
 source scan fails on any of their names.
@@ -176,29 +176,29 @@ source scan fails on any of their names.
 
 The daemon tells every Emacs its standing loud faults on the one
 daemon-level stream Emacs holds, `WatchDaemon`, as `faults_standing`
-(`agentrepl.v1.DaemonFaultsStanding`): the whole set, replayed to a
+(`zettel.v1.DaemonFaultsStanding`): the whole set, replayed to a
 resubscribing stream. "Loud" is one rule (`health.FaultLoudLine`): a failed
 deploy, and a failed deploy's rollback.
 
-- `agent-repl-link--faults-standing` (`daemon-link.el`) surfaces each
+- `zettel-workspace-link--faults-standing` (`daemon-link.el`) surfaces each
   fault id ONCE: an ERROR record `elisp.link.daemon-fault` carrying the id,
-  the line and the typed fault, and one `agent-repl: <line>` echo for the
+  the line and the typed fault, and one `zettel: <line>` echo for the
   push's new faults together.
-- `agent-repl-link--surfaced-faults` remembers the ids across resubscribes,
-  reconnects, `agent-repl-link-teardown` and reloads; a replay is silent.
-- A deploy this Emacs asked for (`agent-repl-deploy`) that fails at its
+- `zettel-workspace-link--surfaced-faults` remembers the ids across resubscribes,
+  reconnects, `zettel-workspace-link-teardown` and reloads; a replay is silent.
+- A deploy this Emacs asked for (`zettel-workspace-deploy`) that fails at its
   build, install or service restart is ALSO such a fault, so the pushed line
   is the one echo: the verb records its refusal at ERROR and does not echo
-  it (`agent-repl-verbs--deploy-fault-arms`). Every other refusal is still
+  it (`zettel-workspace-verbs--deploy-fault-arms`). Every other refusal is still
   echoed by the verb.
 
 ## Workspace create/open/register progress
 
 Every gesture that makes or restores a workspace -- `SPC TAB n`, `N`, `C-n`, `c`,
 `C`, `f`, `o`, `O`, `p` and `SPC j .` -- reports each step it reaches
-through exactly one function, `agent-repl-workspace-progress-report` in
+through exactly one function, `zettel-workspace-workspace-progress-report` in
 `mutation-progress.el`. Its sentences live in one table,
-`agent-repl-workspace-progress-phases`, keyed by KIND (`:create`, `:open`,
+`zettel-workspace-workspace-progress-phases`, keyed by KIND (`:create`, `:open`,
 `:register`, `:register-repository`) and PHASE. No entry point words its own
 feedback: a new one supplies a kind and a phase, never a `message` call.
 
@@ -218,13 +218,13 @@ for a parked workspace), `:clearing-closed` (only for a closed one) and
 `entered_stage` oneof arm and refuses an arm it does not hold, an unset
 oneof, or the retired field-1 `stage` as a logged contract breach.
 
-The echo goes through `agent-repl--backend-phase`, the same startup-phase
+The echo goes through `zettel-workspace--backend-phase`, the same startup-phase
 channel the daemon build and bounce use: one call produces both the durable
 record and the minibuffer line. Details ride as FORMAT ARGUMENTS, never
 pasted into the sentence, because the log record's operation name is derived
 from the template and a runtime value must never become part of one. That is
 also why these sites are absent from the `message` audit above -- they reach
-the user through `agent-repl--emit-message`, which the audit already permits.
+the user through `zettel-workspace--emit-message`, which the audit already permits.
 
 A create is acked and worked in the daemon's background, so its terminal
 outcome arrives on the progress stream and the correlation seat retires the
@@ -232,12 +232,12 @@ op there. A create also carries `:accepted`, echoed when the ack lands
 unless a daemon stage already overtook it. EVERY REFUSAL OF A CREATE IS ITS
 `:failed` PHASE -- synchronous or streamed, `naming_failed` and
 `one_shot_policy_missing` included -- so it is an ERROR record and an
-`agent-repl: workspace creation FAILED: ...` minibuffer line, never a
+`zettel: workspace creation FAILED: ...` minibuffer line, never a
 WARNING left in *Messages*; only the two handover arms go to the handover
 instead. Every create mode (plain, child, static, fork, one-shot) sends
-through `agent-repl-verb-create`, so none has its own failure path. An OPEN is answered synchronously, so only its stages ride the
+through `zettel-workspace-verb-create`, so none has its own failure path. An OPEN is answered synchronously, so only its stages ride the
 stream: the verb retires the op itself on success, on refusal, and on a
-transport failure (`agent-repl-verbs--send`'s `:on-transport-failure`).
+transport failure (`zettel-workspace-verbs--send`'s `:on-transport-failure`).
 Nothing on the stream would ever retire it.
 
 ## A finish lands on the workspace selected before it
@@ -246,22 +246,22 @@ Owner ruling, 2026-09-30. When a workspace finishes, for ANY reason (the
 user's finish, or one the daemon makes, such as a workspace finishing once
 its merge lands), ONE rule decides what Emacs selects:
 
-- Every finish path tears the tab down through `agent-repl--ws-land-then-kill`:
-  the verbs' teardown (`agent-repl--kill-one-workspace`) and the roster
+- Every finish path tears the tab down through `zettel-workspace--ws-land-then-kill`:
+  the verbs' teardown (`zettel-workspace--kill-one-workspace`) and the roster
   push's teardown of a finished or vanished row
-  (`agent-repl-roster--tear-down-tab`). Nothing else chooses a landing.
-- `agent-repl--land-before-teardown` moves the user ONLY when they stand on
+  (`zettel-workspace-roster--tear-down-tab`). Nothing else chooses a landing.
+- `zettel-workspace--land-before-teardown` moves the user ONLY when they stand on
   the finishing workspace; standing on another workspace changes nothing.
-- The target (`agent-repl--teardown-landing-target`) is the first open
+- The target (`zettel-workspace--teardown-landing-target`) is the first open
   workspace in THE ONE selection-recency order,
-  `agent-repl-roster-selection-recency-order` (roster.el):
-  - this session's `agent-repl--workspace-history` first (maintained on every
+  `zettel-workspace-roster-selection-recency-order` (roster.el):
+  - this session's `zettel-workspace--workspace-history` first (maintained on every
     perspective activation, carried across renames by
-    `agent-repl--ws-rename-state`);
+    `zettel-workspace--ws-rename-state`);
   - then the roster row's durable `last_selected` instant, newest first, so a
     fresh Emacs still lands where the user was before;
   - then tab order, only for workspaces never selected at all.
-- `agent-repl--roster-recent-names` (`SPC … R`) orders by the same helper;
+- `zettel-workspace--roster-recent-names` (`SPC … R`) orders by the same helper;
   there is no second recency rule. The retired when-column `last_selected`
   arm is never read.
 - The source that decided (`history`, `roster`, `tab-order` or
@@ -271,9 +271,9 @@ its merge lands), ONE rule decides what Emacs selects:
 
 ## Verification
 
-Tests run through the daemon, naming only the tests the change added or changed (`agent-repld test run`); the `agent-repl-tests` skill says how, and the full suite is the merge queue's gate. A bare `emacs -batch`
+Tests run through the daemon, naming only the tests the change added or changed (`zettel test run`); the `zettel-tests` skill says how, and the full suite is the merge queue's gate. A bare `emacs -batch`
 load of `test-helpers.el` refuses to start. Byte-compile from
-`modules/app/agent-repl/`:
+`modules/app/zettel/`:
 
 ```bash
 bin/byte-compile.sh
@@ -297,22 +297,22 @@ first, in a tests round of its own: `test-rules-logging.el`,
 `test-rules-modules.el`, `test-rules-wire.el`, `test-rules-views.el`,
 `test-rules-suites.el` (rules over the suites themselves),
 `test-rules-declarations.el`, `test-rules-no-throw-on-input.el` and
-`test-rules-scan.el`. `test-agent-repl.el` loads none of them. A helper a
+`test-rules-scan.el`. `test-zettel.el` loads none of them. A helper a
 module's suite and a rule file both read lives in `test-helpers.el`.
 
 `test-rules-scan.el` fails any `ert-deftest` outside `test-rules-*.el` that
 reads elisp source (a file reader called on a `.el` path or listing), naming
 each; a test that reads elisp and is no rule (a binding observable only in its
 source, a module tree the test writes) is named with its reason in
-`agent-repl-test-rules-scan--allowed`.
+`zettel-workspace-test-rules-scan--allowed`.
 
 ### What is real and what is a mock in the ERT suites
 
-Two module-wide rules govern every `test-*.el` suite (`modules/app/agent-repl/AGENTS.md`): "Tests NEVER run real git or a real vendor" and "A system's integration tests run that system alone; every other system is a mock".
+Two module-wide rules govern every `test-*.el` suite (`modules/app/zettel/AGENTS.md`): "Tests NEVER run real git or a real vendor" and "A system's integration tests run that system alone; every other system is a mock".
 
 - Real: the elisp, the one system under test.
-- Daemon: the fake daemon (`lisp/testsupport/fakedaemon`) in the `test-integration-*.el` suites, and stubs everywhere else. No real `agent-repld` is started by any ERT suite.
-- Git: stubbed at the process boundary (as `test-core.el` does around `agent-repl--capture-process-output`), or the fake git executable (`bin/fake-git.sh`). Never the host's `git`.
+- Daemon: the fake daemon (`lisp/testsupport/fakedaemon`) in the `test-integration-*.el` suites, and stubs everywhere else. No real `zettel` is started by any ERT suite.
+- Git: stubbed at the process boundary (as `test-core.el` does around `zettel-workspace--capture-process-output`), or the fake git executable (`bin/fake-git.sh`). Never the host's `git`.
 - Emacs against the real daemon runs in no suite: the Emacs e2e layer was removed on 2026-11-13 (`e2e/AGENTS.md`, "The Emacs e2e layer was removed").
 
 ## Performance lessons (living document)
@@ -321,8 +321,8 @@ THIS SECTION IS A LIVING DOCUMENT. Whenever an important performance lesson
 about Emacs (the lisp) is found -- at runtime or in its tests -- add or update an entry
 here: what was slow or heavy, the evidence with numbers and the date, the fix
 and its commit (or the open item). Test-performance lessons also go into the
-`/agent-repl-tests` skill; runtime profiling and the perf-sensitive list live in
-`/agent-repl-profile`.
+`/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
+`/zettel-profile`.
 
 - Every workspace switch spends 80-180ms of elisp before the webview swap starts; ~118ms of it in the slowest case is covered by no record (first-switch investigation). Add records, then cut it.
 - Tests: an ERT integration file that takes 3.4s alone took 28s inside a loaded full run; bound waits by what is observed under realistic concurrency. The itest fixture's process-global host selection slot is scoped per scenario (efff6f77c).

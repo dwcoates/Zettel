@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // SUBJECT — a TaskStop RESULT naming an AGENT task, and one naming a task no

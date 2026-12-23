@@ -9,17 +9,17 @@ import (
 	"testing"
 	"time"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agentrepl/testrun/roster"
+	"zettel/testrun/roster"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/testcases"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/testcases"
+	"zettel/daemon/internal/wsm"
 )
 
 // fixGateCards answers every FeedFixGate WS's feed was drawn, in order, with
@@ -38,7 +38,7 @@ func fixGateCards(h *harness, ws ids.WorkspaceID) ([]*frontendv1.FeedFixGate, []
 	return cards, rows
 }
 
-const fixGateOutput = "[agent-repl-tests] daemon: starting\n[agent-repl-tests] daemon: passed in 2s\n"
+const fixGateOutput = "[zettel-tests] daemon: starting\n[zettel-tests] daemon: passed in 2s\n"
 
 func TestTheLeadsGateIsDrawnInItsFeedAsItRuns(t *testing.T) {
 	tests := []struct {
@@ -49,7 +49,7 @@ func TestTheLeadsGateIsDrawnInItsFeedAsItRuns(t *testing.T) {
 	}{
 		{name: "a passing gate settles its card passed", run: scriptedRun{Output: fixGateOutput, Code: 0}, wantOutcome: "succeeded"},
 		{name: "a failing gate settles its card failed, saying the fix goes back to work",
-			run: scriptedRun{Output: "[agent-repl-tests] daemon: starting\n[agent-repl-tests] daemon: FAILED in 2s\n", Code: 1}, wantOutcome: "failed",
+			run: scriptedRun{Output: "[zettel-tests] daemon: starting\n[zettel-tests] daemon: FAILED in 2s\n", Code: 1}, wantOutcome: "failed",
 			wantSummary: "the suite failed (exit 1); the fix goes back to work"},
 		{name: "a gate that could not run settles its card failed, saying so", run: scriptedRun{Code: 127}, wantOutcome: "failed",
 			wantSummary: "the gate did not run"},
@@ -273,7 +273,7 @@ func TestAFixGateRowIsARootCardRow(t *testing.T) {
 func TestALeadsFailingGateRecordsItsCasesForTheLeadsReruns(t *testing.T) {
 	// Arrange
 	h := finishing(t)
-	h.runner.runs = []scriptedRun{{Output: failedUnit("daemon:internal/merge#00", "daemon", "--- FAIL: TestA (0.01s)") + "[agent-repl-tests] daemon: FAILED in 2s\n", Code: 1}}
+	h.runner.runs = []scriptedRun{{Output: failedUnit("daemon:internal/merge#00", "daemon", "--- FAIL: TestA (0.01s)") + "[zettel-tests] daemon: FAILED in 2s\n", Code: 1}}
 
 	// Act
 	_ = h.o.FinishRemediation(context.Background(), "ws-fixer", aRemediationPatch)

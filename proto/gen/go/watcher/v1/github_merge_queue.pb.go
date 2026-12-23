@@ -6,7 +6,7 @@
 // notice the Watcher delivers (GithubMergeQueueNotice).
 //
 // THIS IS GITHUB'S MERGE QUEUE, the queue a repository's branch protection
-// runs on github.com, and nothing of agent-repl's own landing queue
+// runs on github.com, and nothing of Zettel's own landing queue
 // (merge_queue_status.proto, SubscribeMergeQueue), which shares only the
 // words.
 //
@@ -29,7 +29,7 @@
 // TOLD ONCE. What a subscriber was told is recorded with the subscription in
 // the same transaction as its notice, as for a pull request.//
 // THE MIRROR OF
-// agentrepl.v1's github_merge_queue.proto: every message, field name and number is the
+// zettel.v1's github_merge_queue.proto: every message, field name and number is the
 // same, so the daemon translates between the two on the wire, and its
 // descriptor-parity test fails the moment either side changes alone
 // (proto/AGENTS.md, "An auxiliary service's protos are its own").
@@ -910,7 +910,7 @@ const file_watcher_v1_github_merge_queue_proto_rawDesc = "" +
 	"\a_reason\"^\n" +
 	"#GithubMergeQueueActivityHeadChanged\x127\n" +
 	"\x05entry\x18\x01 \x01(\v2!.watcher.v1.GithubMergeQueueEntryR\x05entry\"!\n" +
-	"\x1fGithubMergeQueueActivityEmptiedB&Z$agentrepl/proto/watcher/v1;watcherv1b\x06proto3"
+	"\x1fGithubMergeQueueActivityEmptiedB#Z!zettel/proto/watcher/v1;watcherv1b\x06proto3"
 
 var (
 	file_watcher_v1_github_merge_queue_proto_rawDescOnce sync.Once

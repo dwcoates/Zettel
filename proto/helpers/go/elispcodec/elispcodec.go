@@ -19,8 +19,8 @@ import (
 )
 
 // Claim is one message the codec decodes and the fields it lets through:
-// a `agent-repl-wire--check-keys' allowlist, or a
-// `agent-repl-wire--decode-empty', which lets none through.
+// a `zettel-workspace-wire--check-keys' allowlist, or a
+// `zettel-workspace-wire--decode-empty', which lets none through.
 type Claim struct {
 	File    string
 	Message string
@@ -28,8 +28,8 @@ type Claim struct {
 }
 
 var (
-	checkKeys   = regexp.MustCompile(`\(agent-repl-wire--check-keys\s+"([A-Za-z0-9]+)"\s+[^\s()']+\s+'\(([^)]*)\)`)
-	decodeEmpty = regexp.MustCompile(`\(agent-repl-wire--decode-empty\s+"([A-Za-z0-9]+)"`)
+	checkKeys   = regexp.MustCompile(`\(zettel-workspace-wire--check-keys\s+"([A-Za-z0-9]+)"\s+[^\s()']+\s+'\(([^)]*)\)`)
+	decodeEmpty = regexp.MustCompile(`\(zettel-workspace-wire--decode-empty\s+"([A-Za-z0-9]+)"`)
 )
 
 // Claims answers every literal claim the elisp SOURCE (named FILE) makes.

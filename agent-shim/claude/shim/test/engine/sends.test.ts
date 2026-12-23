@@ -43,7 +43,7 @@ const reply = (echo: Record<string, unknown> = {}): SdkMessage =>
     ...echo,
   }) as unknown as SdkMessage;
 
-const subagentReply = (): SdkMessage => ({ ...reply(), parent_tool_use_id: "toolu_spawn" }) as unknown as SdkMessage;
+const subzettely = (): SdkMessage => ({ ...reply(), parent_tool_use_id: "toolu_spawn" }) as unknown as SdkMessage;
 
 const streamEvent = (echo: Record<string, unknown> = {}): SdkMessage =>
   ({
@@ -93,7 +93,7 @@ describe("stampedSends", () => {
   });
 
   it.each([
-    ["a subagent's frame, which the vendor never stamps", { ...subagentReply(), ...stamp(FIRST.uuid) }],
+    ["a subagent's frame, which the vendor never stamps", { ...subzettely(), ...stamp(FIRST.uuid) }],
     ["an unstamped reply", reply()],
     ["a hook, which is no reply", hook()],
     ["an empty single field", reply({ user_message_uuid: "" })],
@@ -119,7 +119,7 @@ describe("isTopLevelReply", () => {
     ["a top-level assistant message", reply(), true],
     ["a top-level stream event", streamEvent(), true],
     ["a thinking-tokens frame", thinking(), true],
-    ["a subagent's assistant message", subagentReply(), false],
+    ["a subagent's assistant message", subzettely(), false],
     ["a hook", hook(), false],
     ["a result", result(), false],
   ])("answers %s", (_name, message, expected) => {

@@ -12,23 +12,23 @@ import (
 	"io/fs"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/classifier"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lockwatch"
-	"agent-repld/internal/netstate"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/holds"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/startslots"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/classifier"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lockwatch"
+	"zettel/daemon/internal/netstate"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/resolve/holds"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/startslots"
+	"zettel/daemon/internal/wsm"
 )
 
 // The typed refusals this package answers with. Each is a fact about the
@@ -221,7 +221,7 @@ type Submission struct {
 	// Target, when set, is the bubble composer's addressed feed row — the
 	// prompt goes to THAT agent through UpdateAgent.prompt.
 	Target *feedid.Ref
-	// Delivery is how the prompt asked to be delivered (agentrepl.v1
+	// Delivery is how the prompt asked to be delivered (zettel.v1
 	// SubmitPromptDelivery). A DEFERRED prompt held behind a running turn is
 	// never classified, so it never interjects: it waits for the turn's end
 	// and runs as its own turn. It is stored on the hold, so every later
@@ -545,7 +545,7 @@ type TurnEdges interface {
 }
 
 // SubmissionTelemetry counts every submission the queue took, by its origin
-// (Deps.Submissions; runtimemetrics.Surface, agentrepl_prompts_submitted_total).
+// (Deps.Submissions; runtimemetrics.Surface, zettel_prompts_submitted_total).
 type SubmissionTelemetry interface {
 	CountPromptSubmitted(origin conversationv1.PromptOrigin)
 }

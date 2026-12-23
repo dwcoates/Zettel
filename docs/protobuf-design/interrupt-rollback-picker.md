@@ -14,8 +14,8 @@ before it.
 
 Emacs holds none of that list today: the daemon owns which prompts a rollback
 can reach (`daemon.internal.resolve.feed.resolver.RollbackPrompts()`), and
-`agentrepl.v1.PlanRollbackRequest` can only target the daemon's selection or
-the latest prompt. So the feature needs a contract change in `agentrepl.v1`.
+`zettel.v1.PlanRollbackRequest` can only target the daemon's selection or
+the latest prompt. So the feature needs a contract change in `zettel.v1`.
 
 ## Core design principles
 
@@ -30,7 +30,7 @@ the latest prompt. So the feature needs a contract change in `agentrepl.v1`.
 
 ## Landed changes
 
-### 1. `agentrepl.v1.InterruptNothingRunning.rollback` (the offer)
+### 1. `zettel.v1.InterruptNothingRunning.rollback` (the offer)
 
 - WHAT: an optional `InterruptNothingRunningRollback` with two arms,
   `immediate` (carrying a `RollbackToken`) and `choose` (empty). Unset when
@@ -60,7 +60,7 @@ the latest prompt. So the feature needs a contract change in `agentrepl.v1`.
     bareness. It does not. The check is a separate step in `RollBack`, because
     `sameEffects` is shared by every plan and must stay blind to bareness.
 
-### 2. `agentrepl.v1.PlanRollbackRequest.prompt` and the `named` target
+### 2. `zettel.v1.PlanRollbackRequest.prompt` and the `named` target
 
 - WHAT: an optional `frontend.v1.FeedId prompt` on the request, a
   `RollbackPlanTargetNamed named = 5` arm in `RollbackPlanTarget.chosen`, and
@@ -71,7 +71,7 @@ the latest prompt. So the feature needs a contract change in `agentrepl.v1`.
 - Alternatives lost: reusing `selected` would make RollBack end a selection
   that was never made.
 
-### 3. `agentrepl.v1.ListRollbackPrompts` (new endpoint)
+### 3. `zettel.v1.ListRollbackPrompts` (new endpoint)
 
 - WHAT: the prompts a rollback can reach, newest first. Each entry carries
   `prompt` (the row), `excerpt`, an optional `sent_at_ms` and optional
@@ -90,6 +90,6 @@ the latest prompt. So the feature needs a contract change in `agentrepl.v1`.
     history pages load newest first, so an arrival-order snapshot would take a
     later page's reading for an earlier prompt. Ordering by place is immune to
     load order.
-- Raw figures, not formatted text: agentrepl.v1 is the host surface, and the
+- Raw figures, not formatted text: zettel.v1 is the host surface, and the
   existing rollback confirmation also composes its text in Emacs from raw
   counts. The age ticks, so only the client can draw it.

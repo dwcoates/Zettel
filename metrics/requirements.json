@@ -5,7 +5,7 @@
     {
       "id": "victoria-metrics",
       "kind": "program",
-      "why": "stores 30 days of agent-repl's runtime metrics for agents to query (the agent-repl-metrics skill)",
+      "why": "stores 30 days of Zettel's runtime metrics for agents to query (the zettel-metrics skill)",
       "profile": "run",
       "platforms": [
         "darwin",
@@ -36,17 +36,17 @@
         "darwin",
         "linux"
       ],
-      "label": "com.agentrepl.victoriametrics",
+      "label": "com.zettel.victoriametrics",
       "args": [
-        "-storageDataPath=~/.cache/agent-repl/metrics/data",
+        "-storageDataPath=~/.cache/zettel/metrics/data",
         "-retentionPeriod=30d",
         "-httpListenAddr=127.0.0.1:8428",
-        "-promscrape.config=~/.cache/agent-repl/metrics/scrape.yml",
+        "-promscrape.config=~/.cache/zettel/metrics/scrape.yml",
         "-promscrape.fileSDCheckInterval=15s",
         "-search.latencyOffset=5s"
       ],
       "env": {
-        "AGENT_REPL_METRICS_ROOT": "~/.cache/agent-repl/metrics"
+        "ZETTEL_METRICS_ROOT": "~/.cache/zettel/metrics"
       },
       "log": {
         "stdout": "victoriametrics.log",

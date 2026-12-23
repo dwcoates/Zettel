@@ -29,8 +29,8 @@ its outcome oneof exist and are kept.
 
 ### `deparent_children` on the delivered and abandoned arms
 
-- WHAT: `agentrepl.v1.FinishWorkspaceDelivered.deparent_children` and
-  `agentrepl.v1.FinishWorkspaceAbandoned.deparent_children`, both `bool`, tag 2.
+- WHAT: `zettel.v1.FinishWorkspaceDelivered.deparent_children` and
+  `zettel.v1.FinishWorkspaceAbandoned.deparent_children`, both `bool`, tag 2.
 - WHY: the owner's "close and de-parent children" choice. It sits on the two
   arms that finish now rather than on the request, because a landing's finish
   is a merge, and a merge that would finish a parent over open children is
@@ -61,8 +61,8 @@ its outcome oneof exist and are kept.
 
 ### `parent_not_open` on `FinishWorkspaceError`
 
-- WHAT: `agentrepl.v1.FinishWorkspaceError.parent_not_open`
-  (`agentrepl.v1.WorkspaceParentNotOpen`, tag 25), set with its `finished` arm
+- WHAT: `zettel.v1.FinishWorkspaceError.parent_not_open`
+  (`zettel.v1.WorkspaceParentNotOpen`, tag 25), set with its `finished` arm
   when the workspace a landing lands into is finished.
 - WHY: the ruling requires a typed refusal for such a landing, reusing an
   existing one if it fits. `WorkspaceParentNotOpen` already names a landing

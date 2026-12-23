@@ -1,7 +1,7 @@
 /**
  * The production-checks chip: one pulse glyph immediately right of the
  * persistent-wifi chip, stating whether the workspace's REPOSITORY'S
- * production checks run or are paused (`agentrepl.v1.UpdateProductionPause`).
+ * production checks run or are paused (`zettel.v1.UpdateProductionPause`).
  * The daemon sets it only in a repository whose lifecycle config turns
  * production checks on, so the strip draws nothing in its place otherwise.
  *
@@ -25,8 +25,8 @@
  * change causes.
  */
 import { createControl, type Control } from "../control.js";
-import { RunProductionCheckResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_run_production_check_pb";
-import { UpdateProductionPauseResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_production_pause_pb";
+import { RunProductionCheckResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_run_production_check_pb";
+import { UpdateProductionPauseResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_production_pause_pb";
 import type {
   TopbarProductionChecks,
   TopbarProductionChecksAuto,

@@ -646,7 +646,7 @@ describe("drawFeedMergeTestsRunSeatWait: a run waiting for a RAM disk seat says 
         holders: [outside(4242)],
         reason: { case: "memory", value: { availableMib: 17408n, floorMib: 10240n } },
       }),
-      "waiting for memory for a RAM disk seat (held by a run outside agent-repl (pid 4242); 17.0 GB free, 10.0 GB must stay free) 1m 40s",
+      "waiting for memory for a RAM disk seat (held by a run outside zettel (pid 4242); 17.0 GB free, 10.0 GB must stay free) 1m 40s",
     ],
     [
       "a better rank going first, with no seat held",

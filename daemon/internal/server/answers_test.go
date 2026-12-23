@@ -8,16 +8,16 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/workspace"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/workspace"
 )
 
 // TestInterruptAnswersNothingRunningAsASuccess pins that "nothing was running"
@@ -29,9 +29,9 @@ func TestInterruptAnswersNothingRunningAsASuccess(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.Interrupt(context.Background(),
-		connect.NewRequest(&agentreplv1.InterruptRequest{
+		connect.NewRequest(&zettelv1.InterruptRequest{
 			Workspace: ref(),
-			Target:    &agentreplv1.InterruptRequest_Turn{Turn: &agentreplv1.InterruptTurn{}},
+			Target:    &zettelv1.InterruptRequest_Turn{Turn: &zettelv1.InterruptTurn{}},
 		}))
 
 	// Assert.
@@ -54,10 +54,10 @@ func TestInterruptOfATurnStopsTheWorkspacesRevisionsFirst(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.Interrupt(context.Background(),
-		connect.NewRequest(&agentreplv1.InterruptRequest{
+		connect.NewRequest(&zettelv1.InterruptRequest{
 			Workspace: ref(),
-			Target: &agentreplv1.InterruptRequest_Turn{Turn: &agentreplv1.InterruptTurn{
-				RollBackUnanswered: &agentreplv1.InterruptTurnRollBackUnanswered{},
+			Target: &zettelv1.InterruptRequest_Turn{Turn: &zettelv1.InterruptTurn{
+				RollBackUnanswered: &zettelv1.InterruptTurnRollBackUnanswered{},
 			}},
 		}))
 
@@ -82,9 +82,9 @@ func TestInterruptOfATurnWithNoRevisionStopsTheTurn(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.Interrupt(context.Background(),
-		connect.NewRequest(&agentreplv1.InterruptRequest{
+		connect.NewRequest(&zettelv1.InterruptRequest{
 			Workspace: ref(),
-			Target:    &agentreplv1.InterruptRequest_Turn{Turn: &agentreplv1.InterruptTurn{}},
+			Target:    &zettelv1.InterruptRequest_Turn{Turn: &zettelv1.InterruptTurn{}},
 		}))
 
 	// Assert.
@@ -109,9 +109,9 @@ func TestInterruptOfAgentsLeavesRevisionsRunning(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.Interrupt(context.Background(),
-		connect.NewRequest(&agentreplv1.InterruptRequest{
+		connect.NewRequest(&zettelv1.InterruptRequest{
 			Workspace: ref(),
-			Target:    &agentreplv1.InterruptRequest_AllAgents{AllAgents: &agentreplv1.InterruptAllAgents{}},
+			Target:    &zettelv1.InterruptRequest_AllAgents{AllAgents: &zettelv1.InterruptAllAgents{}},
 		}))
 
 	// Assert.
@@ -127,10 +127,10 @@ func TestInterruptOfAgentsLeavesRevisionsRunning(t *testing.T) {
 // answer: the response carries exactly the success handed to it.
 func TestInterruptSucceededAnswersTheSuccessItIsGiven(t *testing.T) {
 	// Arrange.
-	success := &agentreplv1.InterruptSuccess{Outcome: &agentreplv1.InterruptSuccess_NothingRunning{NothingRunning: &agentreplv1.InterruptNothingRunning{}}}
+	success := &zettelv1.InterruptSuccess{Outcome: &zettelv1.InterruptSuccess_NothingRunning{NothingRunning: &zettelv1.InterruptNothingRunning{}}}
 
 	// Act.
-	answered, err := interruptSucceeded(&agentreplv1.InterruptResponse{}, success)
+	answered, err := interruptSucceeded(&zettelv1.InterruptResponse{}, success)
 
 	// Assert.
 	if err != nil || answered.Msg.GetSuccess() != success {
@@ -147,9 +147,9 @@ func TestInterruptAnswersTheMergeQueueQuestionWithNoRollback(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.Interrupt(context.Background(),
-		connect.NewRequest(&agentreplv1.InterruptRequest{
+		connect.NewRequest(&zettelv1.InterruptRequest{
 			Workspace: ref(),
-			Target:    &agentreplv1.InterruptRequest_Turn{Turn: &agentreplv1.InterruptTurn{}},
+			Target:    &zettelv1.InterruptRequest_Turn{Turn: &zettelv1.InterruptTurn{}},
 		}))
 
 	// Assert.
@@ -170,9 +170,9 @@ func TestInterruptAnswersTheDetachedCount(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.Interrupt(context.Background(),
-		connect.NewRequest(&agentreplv1.InterruptRequest{
+		connect.NewRequest(&zettelv1.InterruptRequest{
 			Workspace: ref(),
-			Target:    &agentreplv1.InterruptRequest_AllAgents{AllAgents: &agentreplv1.InterruptAllAgents{}},
+			Target:    &zettelv1.InterruptRequest_AllAgents{AllAgents: &zettelv1.InterruptAllAgents{}},
 		}))
 
 	// Assert.
@@ -195,9 +195,9 @@ func TestInterruptAnswersTheTurnStillRunningNamingTheTurn(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.Interrupt(context.Background(),
-		connect.NewRequest(&agentreplv1.InterruptRequest{
+		connect.NewRequest(&zettelv1.InterruptRequest{
 			Workspace: ref(),
-			Target:    &agentreplv1.InterruptRequest_AllAgents{AllAgents: &agentreplv1.InterruptAllAgents{}},
+			Target:    &zettelv1.InterruptRequest_AllAgents{AllAgents: &zettelv1.InterruptAllAgents{}},
 		}))
 
 	// Assert.
@@ -218,9 +218,9 @@ func TestInterruptRaisesTheConfirmChallenge(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.Interrupt(context.Background(),
-		connect.NewRequest(&agentreplv1.InterruptRequest{
+		connect.NewRequest(&zettelv1.InterruptRequest{
 			Workspace: ref(),
-			Target:    &agentreplv1.InterruptRequest_Turn{Turn: &agentreplv1.InterruptTurn{}},
+			Target:    &zettelv1.InterruptRequest_Turn{Turn: &zettelv1.InterruptTurn{}},
 		}))
 
 	// Assert.
@@ -241,9 +241,9 @@ func TestInterruptDecodesTheDetachedTarget(t *testing.T) {
 
 	// Act.
 	if _, err := h.Client.Interrupt(context.Background(),
-		connect.NewRequest(&agentreplv1.InterruptRequest{
+		connect.NewRequest(&zettelv1.InterruptRequest{
 			Workspace: ref(),
-			Target: &agentreplv1.InterruptRequest_Detached{
+			Target: &zettelv1.InterruptRequest_Detached{
 				Detached: feedIDFor(testWorkspaceID),
 			},
 		})); err != nil {
@@ -268,8 +268,8 @@ func TestInterruptHandsAMergeTabToTheMergeOrchestrator(t *testing.T) {
 	h.Merge.tabRunning = true
 
 	// Act.
-	resp, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&agentreplv1.InterruptRequest{
-		Workspace: ref(), Target: &agentreplv1.InterruptRequest_MergeTab{MergeTab: mergeTabIDFor(testWorkspaceID)},
+	resp, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&zettelv1.InterruptRequest{
+		Workspace: ref(), Target: &zettelv1.InterruptRequest_MergeTab{MergeTab: mergeTabIDFor(testWorkspaceID)},
 	}))
 
 	// Assert.
@@ -289,8 +289,8 @@ func TestInterruptOfAMergeTabWithNothingRunningAnswersNothingRunning(t *testing.
 	h := newHarness(t)
 
 	// Act.
-	resp, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&agentreplv1.InterruptRequest{
-		Workspace: ref(), Target: &agentreplv1.InterruptRequest_MergeTab{MergeTab: mergeTabIDFor(testWorkspaceID)},
+	resp, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&zettelv1.InterruptRequest{
+		Workspace: ref(), Target: &zettelv1.InterruptRequest_MergeTab{MergeTab: mergeTabIDFor(testWorkspaceID)},
 	}))
 
 	// Assert.
@@ -304,8 +304,8 @@ func TestInterruptOfAnotherWorkspacesMergeTabIsNotMergeTab(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	resp, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&agentreplv1.InterruptRequest{
-		Workspace: ref(), Target: &agentreplv1.InterruptRequest_MergeTab{MergeTab: mergeTabIDFor("ws-other")},
+	resp, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&zettelv1.InterruptRequest{
+		Workspace: ref(), Target: &zettelv1.InterruptRequest_MergeTab{MergeTab: mergeTabIDFor("ws-other")},
 	}))
 
 	// Assert.
@@ -323,8 +323,8 @@ func TestInterruptAnswersTheOrchestratorsNotMergeTabRefusal(t *testing.T) {
 	h.Merge.tabErr = &merge.RefusalError{Arm: merge.ArmNotMergeTab, Workspace: testWorkspaceID, Reason: "no live tab"}
 
 	// Act.
-	resp, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&agentreplv1.InterruptRequest{
-		Workspace: ref(), Target: &agentreplv1.InterruptRequest_MergeTab{MergeTab: mergeTabIDFor(testWorkspaceID)},
+	resp, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&zettelv1.InterruptRequest{
+		Workspace: ref(), Target: &zettelv1.InterruptRequest_MergeTab{MergeTab: mergeTabIDFor(testWorkspaceID)},
 	}))
 
 	// Assert.
@@ -344,11 +344,11 @@ func TestAnswerPermissionMapsTheNoStandingOfferArm(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AnswerPermission(context.Background(),
-		connect.NewRequest(&agentreplv1.AnswerPermissionRequest{
+		connect.NewRequest(&zettelv1.AnswerPermissionRequest{
 			Workspace:  ref(),
 			Permission: permissionIDFor(testWorkspaceID, "ask-1"),
-			Answer: &agentreplv1.AnswerPermissionRequest_AllowStanding{
-				AllowStanding: &agentreplv1.AnswerPermissionAllowStanding{},
+			Answer: &zettelv1.AnswerPermissionRequest_AllowStanding{
+				AllowStanding: &zettelv1.AnswerPermissionAllowStanding{},
 			},
 		}))
 
@@ -366,13 +366,13 @@ func TestAnswerPermissionMapsTheNoStandingOfferArm(t *testing.T) {
 func TestAnswerPermissionHandsTheVerbTheDecisionAsked(t *testing.T) {
 	tests := []struct {
 		name   string
-		req    *agentreplv1.AnswerPermissionRequest
+		req    *zettelv1.AnswerPermissionRequest
 		assert func(t *testing.T, decision *conversationv1.AgentPermissionDecision)
 	}{
 		{
 			name: "allow once",
-			req: &agentreplv1.AnswerPermissionRequest{
-				Answer: &agentreplv1.AnswerPermissionRequest_AllowOnce{AllowOnce: &agentreplv1.AnswerPermissionAllowOnce{}},
+			req: &zettelv1.AnswerPermissionRequest{
+				Answer: &zettelv1.AnswerPermissionRequest_AllowOnce{AllowOnce: &zettelv1.AnswerPermissionAllowOnce{}},
 			},
 			assert: func(t *testing.T, decision *conversationv1.AgentPermissionDecision) {
 				if decision.GetAllowed().GetOnce() == nil {
@@ -382,9 +382,9 @@ func TestAnswerPermissionHandsTheVerbTheDecisionAsked(t *testing.T) {
 		},
 		{
 			name: "deny with a reason",
-			req: &agentreplv1.AnswerPermissionRequest{
-				Answer: &agentreplv1.AnswerPermissionRequest_Deny{Deny: &agentreplv1.AnswerPermissionDeny{
-					Reason: &agentreplv1.AnswerPermissionDenyReason{Text: "not needed"},
+			req: &zettelv1.AnswerPermissionRequest{
+				Answer: &zettelv1.AnswerPermissionRequest_Deny{Deny: &zettelv1.AnswerPermissionDeny{
+					Reason: &zettelv1.AnswerPermissionDenyReason{Text: "not needed"},
 				}},
 			},
 			assert: func(t *testing.T, decision *conversationv1.AgentPermissionDecision) {
@@ -395,8 +395,8 @@ func TestAnswerPermissionHandsTheVerbTheDecisionAsked(t *testing.T) {
 		},
 		{
 			name: "deny with no reason",
-			req: &agentreplv1.AnswerPermissionRequest{
-				Answer: &agentreplv1.AnswerPermissionRequest_Deny{Deny: &agentreplv1.AnswerPermissionDeny{}},
+			req: &zettelv1.AnswerPermissionRequest{
+				Answer: &zettelv1.AnswerPermissionRequest_Deny{Deny: &zettelv1.AnswerPermissionDeny{}},
 			},
 			assert: func(t *testing.T, decision *conversationv1.AgentPermissionDecision) {
 				if decision.GetDenied() == nil || decision.GetDenied().Message != nil {
@@ -443,10 +443,10 @@ func TestAnswerPermissionAnswersAShimUnknownAgentAsUnlanded(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.AnswerPermission(context.Background(),
-		connect.NewRequest(&agentreplv1.AnswerPermissionRequest{
+		connect.NewRequest(&zettelv1.AnswerPermissionRequest{
 			Workspace:  ref(),
 			Permission: permissionIDFor(testWorkspaceID, "ask-1"),
-			Answer:     &agentreplv1.AnswerPermissionRequest_Deny{Deny: &agentreplv1.AnswerPermissionDeny{}},
+			Answer:     &zettelv1.AnswerPermissionRequest_Deny{Deny: &zettelv1.AnswerPermissionDeny{}},
 		}))
 
 	// Assert.
@@ -469,11 +469,11 @@ func TestAnswerPermissionRenamesUnservedToAskNotStanding(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AnswerPermission(context.Background(),
-		connect.NewRequest(&agentreplv1.AnswerPermissionRequest{
+		connect.NewRequest(&zettelv1.AnswerPermissionRequest{
 			Workspace:  ref(),
 			Permission: permissionIDFor(testWorkspaceID, "ask-1"),
-			Answer: &agentreplv1.AnswerPermissionRequest_AllowOnce{
-				AllowOnce: &agentreplv1.AnswerPermissionAllowOnce{},
+			Answer: &zettelv1.AnswerPermissionRequest_AllowOnce{
+				AllowOnce: &zettelv1.AnswerPermissionAllowOnce{},
 			},
 		}))
 
@@ -498,10 +498,10 @@ func TestAnswerQuestionAnswersAskNotStanding(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AnswerQuestion(context.Background(),
-		connect.NewRequest(&agentreplv1.AnswerQuestionRequest{
+		connect.NewRequest(&zettelv1.AnswerQuestionRequest{
 			Workspace: ref(),
 			Question:  questionIDFor(testWorkspaceID, "ask-2"),
-			Answers: []*agentreplv1.AnswerQuestionAnswer{
+			Answers: []*zettelv1.AnswerQuestionAnswer{
 				{QuestionText: "which?", Chosen: []string{"a"}},
 			},
 		}))
@@ -524,10 +524,10 @@ func TestAnswerQuestionHandsTheVerbTheServedTextsAndLabels(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AnswerQuestion(context.Background(),
-		connect.NewRequest(&agentreplv1.AnswerQuestionRequest{
+		connect.NewRequest(&zettelv1.AnswerQuestionRequest{
 			Workspace: ref(),
 			Question:  questionIDFor(testWorkspaceID, "q-1"),
-			Answers:   []*agentreplv1.AnswerQuestionAnswer{{QuestionText: "Pick one", Chosen: []string{"A"}}},
+			Answers:   []*zettelv1.AnswerQuestionAnswer{{QuestionText: "Pick one", Chosen: []string{"A"}}},
 		}))
 
 	// Assert.
@@ -562,10 +562,10 @@ func TestAnswerQuestionOnAnUndecodableCardAnswersAskNotStanding(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AnswerQuestion(context.Background(),
-		connect.NewRequest(&agentreplv1.AnswerQuestionRequest{
+		connect.NewRequest(&zettelv1.AnswerQuestionRequest{
 			Workspace: ref(),
 			Question:  &frontendv1.FeedId{Value: "not-a-real-feed-id"},
-			Answers:   []*agentreplv1.AnswerQuestionAnswer{{QuestionText: "Pick one", Chosen: []string{"A"}}},
+			Answers:   []*zettelv1.AnswerQuestionAnswer{{QuestionText: "Pick one", Chosen: []string{"A"}}},
 		}))
 
 	// Assert.
@@ -596,10 +596,10 @@ func TestAnswerQuestionRenamesUnservedToUnservedValue(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AnswerQuestion(context.Background(),
-		connect.NewRequest(&agentreplv1.AnswerQuestionRequest{
+		connect.NewRequest(&zettelv1.AnswerQuestionRequest{
 			Workspace: ref(),
 			Question:  questionIDFor(testWorkspaceID, "ask-2"),
-			Answers: []*agentreplv1.AnswerQuestionAnswer{
+			Answers: []*zettelv1.AnswerQuestionAnswer{
 				{QuestionText: "which?", Chosen: []string{"invented"}},
 			},
 		}))
@@ -621,11 +621,11 @@ func TestAnswerColdGateRequiresACompactScope(t *testing.T) {
 
 	// Act.
 	_, err := h.Client.AnswerColdGate(context.Background(),
-		connect.NewRequest(&agentreplv1.AnswerColdGateRequest{
+		connect.NewRequest(&zettelv1.AnswerColdGateRequest{
 			Workspace: ref(),
 			Gate:      coldGateIDFor(testWorkspaceID),
-			Choice: &agentreplv1.AnswerColdGateRequest_Compact{
-				Compact: &agentreplv1.AnswerColdGateCompact{
+			Choice: &zettelv1.AnswerColdGateRequest_Compact{
+				Compact: &zettelv1.AnswerColdGateCompact{
 					Model: &conversationv1.AgentModel{Name: "claude-opus-5"},
 				},
 			},
@@ -643,11 +643,11 @@ func TestAnswerColdGateRequiresACompactScope(t *testing.T) {
 func TestAnswerColdGateHandsTheVerbTheRequestsChoice(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	req := &agentreplv1.AnswerColdGateRequest{
+	req := &zettelv1.AnswerColdGateRequest{
 		Workspace: ref(),
 		Gate:      coldGateIDFor(testWorkspaceID),
-		Choice: &agentreplv1.AnswerColdGateRequest_Compact{
-			Compact: &agentreplv1.AnswerColdGateCompact{
+		Choice: &zettelv1.AnswerColdGateRequest_Compact{
+			Compact: &zettelv1.AnswerColdGateCompact{
 				Model: &conversationv1.AgentModel{Name: "claude-opus-5"},
 				Scope: conversationv1.SessionCompactScope_SESSION_COMPACT_SCOPE_ALL,
 			},
@@ -677,10 +677,10 @@ func TestAnswerColdGateAnswersTheVerbsRefusalInBand(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.AnswerColdGate(context.Background(),
-		connect.NewRequest(&agentreplv1.AnswerColdGateRequest{
+		connect.NewRequest(&zettelv1.AnswerColdGateRequest{
 			Workspace: ref(),
 			Gate:      coldGateIDFor(testWorkspaceID),
-			Choice:    &agentreplv1.AnswerColdGateRequest_Pay{Pay: &agentreplv1.AnswerColdGatePay{}},
+			Choice:    &zettelv1.AnswerColdGateRequest_Pay{Pay: &zettelv1.AnswerColdGatePay{}},
 		}))
 
 	// Assert.
@@ -731,9 +731,9 @@ func TestInterruptAnswersNotDetachedWorkAsTheTypedArm(t *testing.T) {
 
 			// Act.
 			resp, err := h.Client.Interrupt(context.Background(),
-				connect.NewRequest(&agentreplv1.InterruptRequest{
+				connect.NewRequest(&zettelv1.InterruptRequest{
 					Workspace: ref(),
-					Target:    &agentreplv1.InterruptRequest_Detached{Detached: tc.detached},
+					Target:    &zettelv1.InterruptRequest_Detached{Detached: tc.detached},
 				}))
 
 			// Assert.
@@ -758,9 +758,9 @@ func TestInterruptAnswersTheShimsNoSessionAsTheTypedArm(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.Interrupt(context.Background(),
-		connect.NewRequest(&agentreplv1.InterruptRequest{
+		connect.NewRequest(&zettelv1.InterruptRequest{
 			Workspace: ref(),
-			Target:    &agentreplv1.InterruptRequest_Turn{Turn: &agentreplv1.InterruptTurn{}},
+			Target:    &zettelv1.InterruptRequest_Turn{Turn: &zettelv1.InterruptTurn{}},
 		}))
 
 	// Assert.
@@ -774,10 +774,10 @@ func TestInterruptAnswersTheShimsNoSessionAsTheTypedArm(t *testing.T) {
 
 // passColdGateRequest is a pass of the test workspace's gate by workspace
 // "w-parent".
-func passColdGateRequest() *agentreplv1.PassColdGateRequest {
-	return &agentreplv1.PassColdGateRequest{
+func passColdGateRequest() *zettelv1.PassColdGateRequest {
+	return &zettelv1.PassColdGateRequest{
 		Workspace: ref(),
-		Requester: &agentreplv1.WorkspaceRequesterWorkspace{Workspace: &workspacev1.WorkspaceRef{Id: "w-parent", Dir: "/tmp/w-parent"}},
+		Requester: &zettelv1.WorkspaceRequesterWorkspace{Workspace: &workspacev1.WorkspaceRef{Id: "w-parent", Dir: "/tmp/w-parent"}},
 	}
 }
 
@@ -810,10 +810,10 @@ func TestPassColdGateHandsTheVerbTheGatedWorkspace(t *testing.T) {
 func TestPassColdGateRequiresTheRequestingWorkspace(t *testing.T) {
 	tests := []struct {
 		name      string
-		requester *agentreplv1.WorkspaceRequesterWorkspace
+		requester *zettelv1.WorkspaceRequesterWorkspace
 	}{
 		{name: "no requester"},
-		{name: "a requester naming no workspace", requester: &agentreplv1.WorkspaceRequesterWorkspace{}},
+		{name: "a requester naming no workspace", requester: &zettelv1.WorkspaceRequesterWorkspace{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -842,12 +842,12 @@ func TestPassColdGateAnswersTheVerbsRefusalAsItsArm(t *testing.T) {
 	tests := []struct {
 		name string
 		arm  string
-		got  func(*agentreplv1.PassColdGateError) bool
+		got  func(*zettelv1.PassColdGateError) bool
 	}{
 		{name: "no gate stands", arm: workspace.ArmNoColdGate,
-			got: func(e *agentreplv1.PassColdGateError) bool { return e.GetNoColdGate() != nil }},
+			got: func(e *zettelv1.PassColdGateError) bool { return e.GetNoColdGate() != nil }},
 		{name: "the gate served no Haiku compaction", arm: workspace.ArmUnservedRemediation,
-			got: func(e *agentreplv1.PassColdGateError) bool { return e.GetUnservedRemediation() != nil }},
+			got: func(e *zettelv1.PassColdGateError) bool { return e.GetUnservedRemediation() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

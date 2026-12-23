@@ -22,7 +22,7 @@ public enum PostResult: Equatable, Sendable {
 /// The platform's notification center, as the launcher posts through it.
 public protocol BannerCenter: Sendable {
     /// Posts one banner, storing its click token for the click to return.
-    func post(_ banner: Agentrepl_V1_DesktopBanner) async -> PostResult
+    func post(_ banner: Zettel_V1_DesktopBanner) async -> PostResult
 }
 
 /// The operations the banner server's records carry.

@@ -5,7 +5,7 @@
  * through a script, and every call answers a JSON string Emacs records: the
  * call, the workspace it names, its outcome, anything the call adds, and every
  * note the document made since its last answer (lisp/webhost.el
- * `agent-repl--webhost-record-note' records each at its level). Built here
+ * `zettel-workspace--webhost-record-note' records each at its level). Built here
  * once, so the two documents answer in one shape, and drain the calls Emacs
  * queued before they started in one way (`runQueuedCalls`).
  */

@@ -11,18 +11,18 @@ import (
 	"sync"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	resourcemanagerv1 "agentrepl/proto/resourcemanager/v1"
-	watcherv1 "agentrepl/proto/watcher/v1"
+	resourcemanagerv1 "zettel/proto/resourcemanager/v1"
+	watcherv1 "zettel/proto/watcher/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/publish"
+	"zettel/daemon/internal/ctxend"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/publish"
 )
 
 // RequestGate is what an orderly exit waits on before it stops serving: the
@@ -466,11 +466,11 @@ var standingStreamPaths = serverStreamPaths()
 // refuses to mount any other, so a service mounted on the daemon is always one
 // whose streams the exit counts and ends.
 //
-// Regression, 2026-12-03: the set was read from agentrepl.v1 alone, so the
+// Regression, 2026-12-03: the set was read from zettel.v1 alone, so the
 // Watcher's standing watcher.v1.WatcherHost/WatchHotspot was counted as a call
 // still being answered, and every handover exit cut it.
 var servedServices = []protoreflect.ServiceDescriptor{
-	agentreplv1.File_agentrepl_v1_service_proto.Services().ByName("AgentRepl"),
+	zettelv1.File_zettel_v1_service_proto.Services().ByName("Zettel"),
 	watcherv1.File_watcher_v1_service_proto.Services().ByName("WatcherHost"),
 	resourcemanagerv1.File_resourcemanager_v1_service_proto.Services().ByName("ResourceManagerHost"),
 }

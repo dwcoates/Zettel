@@ -1,5 +1,5 @@
 // Package metrics is the ALWAYS-ON performance metrics surface every
-// long-lived Go runtime of agent-repl (the daemon, the store, the sidecar)
+// long-lived Go runtime of Zettel (the daemon, the store, the sidecar)
 // exposes through one shared implementation
 // (docs/PLAN-runtime-metrics.md).
 //

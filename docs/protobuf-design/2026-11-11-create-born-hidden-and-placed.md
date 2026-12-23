@@ -10,7 +10,7 @@ of filing itself as a preliminary task (owner request, 2026-11-11).
 - OBJECTIVE: the row of an intake is hidden from the transaction that inserts
   it, and the row of a created workspace is placed in the transaction that
   inserts it.
-- WHAT IS BUILT: two optional fields on `agentrepl.v1.CreateWorkspaceRequest`,
+- WHAT IS BUILT: two optional fields on `zettel.v1.CreateWorkspaceRequest`,
   the typed refusals they need, one register transaction in wsm, and three CLI
   flags on `workspace create`.
 - FRONTEND: none. The roster's `hidden` and subsection facts already exist.
@@ -19,7 +19,7 @@ of filing itself as a preliminary task (owner request, 2026-11-11).
 
 ## Landed changes
 
-### `agentrepl.v1.CreateWorkspaceRequest.hidden`
+### `zettel.v1.CreateWorkspaceRequest.hidden`
 
 - WHAT: `optional bool hidden = 15`, presence-based, true = born hidden.
 - WHY: a hide written after the insert leaves a window in which a roster
@@ -31,11 +31,11 @@ of filing itself as a preliminary task (owner request, 2026-11-11).
 - CONSEQUENCES: refused as invalid beside `async_merge`, whose workspace the
   queue creates hidden already.
 
-### `agentrepl.v1.CreateWorkspaceRequest.placement`
+### `zettel.v1.CreateWorkspaceRequest.placement`
 
-- WHAT: `optional agentrepl.v1.CreateWorkspacePlacement placement = 16` with a
+- WHAT: `optional zettel.v1.CreateWorkspacePlacement placement = 16` with a
   `target` oneof: `string subsection` (an existing subsection of the
-  repository, by name) or `agentrepl.v1.CreateWorkspaceNewSubsection
+  repository, by name) or `zettel.v1.CreateWorkspaceNewSubsection
   new_subsection` (`name`, `repeated string gather`).
 - WHY: the creator knows where the workspace belongs. Asking the created
   workspace to file itself costs it a first turn and shows it unsectioned
@@ -50,24 +50,24 @@ of filing itself as a preliminary task (owner request, 2026-11-11).
   - Gathered workspaces are named, and must be open, unsectioned, top-level
     workspaces of the create's repository and no main workspace.
 
-### Refusals (`agentrepl.v1.CreateWorkspaceError`, tags 55 to 61)
+### Refusals (`zettel.v1.CreateWorkspaceError`, tags 55 to 61)
 
-- `placement_on_child` (`agentrepl.v1.CreateWorkspacePlacementOnChild`): the
+- `placement_on_child` (`zettel.v1.CreateWorkspacePlacementOnChild`): the
   create has a parent. A child sits wherever its owner does.
 - `placement_on_merge_workspace`
-  (`agentrepl.v1.CreateWorkspacePlacementOnMergeWorkspace`): a placement beside
+  (`zettel.v1.CreateWorkspacePlacementOnMergeWorkspace`): a placement beside
   `async_merge`.
 - `placement_requires_workspace`
-  (`agentrepl.v1.CreateWorkspacePlacementRequiresWorkspace`): the requester is
+  (`zettel.v1.CreateWorkspacePlacementRequiresWorkspace`): the requester is
   the user, who has no agent to own a new subsection.
 - `unknown_placement_subsection`
-  (`agentrepl.v1.CreateWorkspaceUnknownPlacementSubsection`): no such
+  (`zettel.v1.CreateWorkspaceUnknownPlacementSubsection`): no such
   subsection in the repository.
 - `blank_placement_subsection_name`
-  (`agentrepl.v1.CreateWorkspaceBlankPlacementSubsectionName`).
-- `gather_unknown_workspace` (`agentrepl.v1.CreateWorkspaceGatherUnknownWorkspace`):
+  (`zettel.v1.CreateWorkspaceBlankPlacementSubsectionName`).
+- `gather_unknown_workspace` (`zettel.v1.CreateWorkspaceGatherUnknownWorkspace`):
   a gathered name no workspace of the repository carries.
-- `gather_not_gatherable` (`agentrepl.v1.CreateWorkspaceGatherNotGatherable`):
+- `gather_not_gatherable` (`zettel.v1.CreateWorkspaceGatherNotGatherable`):
   closed, a child, main, a merge workspace, already in a subsection, or named
   twice. Its `detail` says which.
 - Every refusal is an answer of the caller's own input: nothing is created.

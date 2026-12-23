@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/restarttiming"
+	"zettel/daemon/internal/restarttiming"
 )
 
 func TestRecorderKeepsEveryObservationInOrder(t *testing.T) {

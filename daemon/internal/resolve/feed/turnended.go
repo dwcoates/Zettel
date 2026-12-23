@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"strings"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/turnfault"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/turnfault"
 )
 
 // THE TURN'S TERMINAL — a row, so history replays how every turn ended and
@@ -129,7 +129,7 @@ func (r *resolver) drawTerminal(s *wsState, agent *conversationv1.AgentId, turn 
 			"a turn's terminal row has no feed to land on and was not drawn",
 			dlog.Context{"turn": string(*turn), "outcome": terminalArm(ended), "agent": agent.GetValue()})
 	case retried:
-		// A FAILURE AGENT-REPL RETRIES DRAWS NO ROW (retriedfailure.go).
+		// A FAILURE ZETTEL RETRIES DRAWS NO ROW (retriedfailure.go).
 		r.withholdRetriedFailure(s, *turn, at, row, failure)
 	default:
 		log.Debug("daemon.feed.turn_ended",

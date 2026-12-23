@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	newsdigestv1 "agentrepl/proto/newsdigest/v1"
+	newsdigestv1 "zettel/proto/newsdigest/v1"
 
 	"google.golang.org/protobuf/proto"
 )

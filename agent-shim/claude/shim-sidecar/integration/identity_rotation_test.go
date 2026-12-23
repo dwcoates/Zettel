@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // SUBJECT — a `/clear` ROTATION, and which book the new transcript writes to.
@@ -119,7 +119,7 @@ func TestARotationIsNotReadUntilItsLinkNamesItsBook(t *testing.T) {
 	options.StateDir = stateDir
 	// The gate's per-file decision is DEBUG, and it is the signal this subject
 	// waits on.
-	options.ExtraEnv = append(options.ExtraEnv, "AGENT_REPL_LOG_LEVEL=debug")
+	options.ExtraEnv = append(options.ExtraEnv, "ZETTEL_LOG_LEVEL=debug")
 	startSidecar(t, options)
 	g := newGrowingFile(t, tree.inactiveSessionPath(captured.Slug, rotationNewID))
 	for _, line := range captured.Lines[:8] {
@@ -151,20 +151,20 @@ func TestARotationIsNotReadUntilItsLinkNamesItsBook(t *testing.T) {
 	}
 }
 
-// TestASessionRunOutsideAgentReplIsNotRead: a transcript no shim ever wrote a
-// record for is a session run outside agent-repl, and no active workspace owns
+// TestASessionRunOutsideZettelIsNotRead: a transcript no shim ever wrote a
+// record for is a session run outside Zettel, and no active workspace owns
 // it, so it is never read (owner ruling, 2026-09-24). It used to be read and
 // booked under its own id.
-func TestASessionRunOutsideAgentReplIsNotRead(t *testing.T) {
+func TestASessionRunOutsideZettelIsNotRead(t *testing.T) {
 	t.Parallel()
-	// Arrange: a live agent-repl conversation, and an external session beside it.
+	// Arrange: a live Zettel conversation, and an external session beside it.
 	ctx, cancel := testContext(t)
 	defer cancel()
 	fake := startFakeStore(t)
 	tree := newVendorTree(t)
 	captured := loadCapturedSession(t)
 	options := defaultSidecarOptions(t, fake.Socket, tree)
-	options.ExtraEnv = append(options.ExtraEnv, "AGENT_REPL_LOG_LEVEL=debug")
+	options.ExtraEnv = append(options.ExtraEnv, "ZETTEL_LOG_LEVEL=debug")
 	startSidecar(t, options)
 
 	// Act.

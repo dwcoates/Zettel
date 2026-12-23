@@ -16,11 +16,11 @@ import { create } from "@bufbuild/protobuf";
 import {
   OpenFeedImageRequestSchema,
   OpenFeedImageResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_feed_image_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_image_pb";
 import {
   CloseFeedImageRequestSchema,
   CloseFeedImageResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_close_feed_image_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_close_feed_image_pb";
 import { createLogger } from "../log.js";
 import type { AppContext } from "../rpc/context.js";
 import { guardMalformed } from "../rpc/guard.js";

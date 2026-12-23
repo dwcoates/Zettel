@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // THE WORKSPACE STATE DATABASE IS THE USER'S DATA, and it is carried FORWARD,
@@ -151,7 +151,7 @@ func (k MigrationKind) String() string {
 //
 // EACH STEP REUSES THE FRESH-FILE DDL rather than restating it, so a migrated
 // file and a created one cannot drift into two different shapes. The one
-// exception is a table a later step reshapes (agent_repl_session: layout 21
+// exception is a table a later step reshapes (zettel_session: layout 21
 // created it, layout 26 dropped two of its columns; account_usage: layout 24
 // created it, layout 91 dropped the columns nothing produces;
 // workspace_summaries: layout 56 created it, layout 110 dropped its digest
@@ -176,12 +176,12 @@ var migrations = []migration{
 	{To: 18, Name: "rolled_back_turns", Kind: MigrationAdditive, DDL: rolledBackTurnsDDL},
 	{To: 19, Name: "news_digest", Kind: MigrationAdditive, DDL: newsDigestDDL},
 	{To: 20, Name: "news_digest_redisplay", Kind: MigrationAdditive, DDL: newsDigestRedisplayDDL},
-	{To: 21, Name: "agent_repl_session", Kind: MigrationAdditive, DDL: agentReplSessionLayout21DDL},
+	{To: 21, Name: "zettel_session", Kind: MigrationAdditive, DDL: zettelSessionLayout21DDL},
 	{To: 22, Name: "news_digest_history", Kind: MigrationAdditive, DDL: newsDigestHistoryDDL},
 	{To: 23, Name: "sidebar_view", Kind: MigrationAdditive, DDL: sidebarViewDDL},
 	{To: 24, Name: "account_usage", Kind: MigrationAdditive, DDL: accountUsageLayout24DDL},
 	{To: 25, Name: "account_usage_seat_spend", Kind: MigrationAdditive, DDL: accountUsageSeatDDL},
-	{To: 26, Name: "agent_repl_session_drop_traffic", Kind: MigrationBreaking, DDL: agentReplSessionDropTrafficDDL},
+	{To: 26, Name: "zettel_session_drop_traffic", Kind: MigrationBreaking, DDL: zettelSessionDropTrafficDDL},
 	{To: 27, Name: "reveal_gaps", Kind: MigrationAdditive, DDL: revealGapsDDL},
 	{To: 28, Name: "merge_progress", Kind: MigrationAdditive, DDL: mergeProgressDDL},
 	{To: 29, Name: "sidebar_view_maturity_folds", Kind: MigrationAdditive, DDL: maturityFoldsDDL},
@@ -700,7 +700,7 @@ const repositoriesFoldedDDL = `
 ALTER TABLE repositories ADD COLUMN folded INTEGER NOT NULL DEFAULT 0;
 `
 
-// mergeQueueSourceDDL adds WHAT a queued merge lands (agentrepl.v1
+// mergeQueueSourceDDL adds WHAT a queued merge lands (zettel.v1
 // MergeWorkspaceSource): its arm, the own-branch arm's keep_open, and the
 // other workspace or the branch the arm names. Every existing row is the
 // requester's own branch closed on landing (0, 0, NULL, NULL), which is
@@ -747,7 +747,7 @@ ALTER TABLE workspaces ADD COLUMN result_read INTEGER NOT NULL DEFAULT 0;
 `
 
 // heldPromptsDeliveryDDL adds how a held prompt asked to be delivered
-// (agentrepl.v1 SubmitPromptDelivery, as wsm.Delivery: 0 ordinary, 1
+// (zettel.v1 SubmitPromptDelivery, as wsm.Delivery: 0 ordinary, 1
 // deferred, 2 now; a later value needs no layout change). Every existing row is 0, the ordinary
 // delivery, by the column default -- exactly right: no build before this one
 // could hold a prompt any other way.

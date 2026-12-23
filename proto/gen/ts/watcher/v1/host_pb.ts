@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file watcher/v1/host.proto.
  */
 export const file_watcher_v1_host: GenFile = /*@__PURE__*/
-  fileDesc("ChV3YXRjaGVyL3YxL2hvc3QucHJvdG8SCndhdGNoZXIudjEiIQoQV2F0Y2hlclJlcXVlc3RJZBINCgV2YWx1ZRgBIAEoCUImWiRhZ2VudHJlcGwvcHJvdG8vd2F0Y2hlci92MTt3YXRjaGVydjFiBnByb3RvMw");
+  fileDesc("ChV3YXRjaGVyL3YxL2hvc3QucHJvdG8SCndhdGNoZXIudjEiIQoQV2F0Y2hlclJlcXVlc3RJZBINCgV2YWx1ZRgBIAEoCUIjWiF6ZXR0ZWwvcHJvdG8vd2F0Y2hlci92MTt3YXRjaGVydjFiBnByb3RvMw");
 
 /**
  * The Watcher's own id for one request that changes the daemon's state. The

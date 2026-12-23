@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CreateWorkspaceErrorSchema } from "../../proto/gen/ts/agentrepl/v1/endpoint_create_workspace_pb";
-import { SubmitPromptErrorSchema } from "../../proto/gen/ts/agentrepl/v1/endpoint_submit_prompt_pb";
+import { CreateWorkspaceErrorSchema } from "../../proto/gen/ts/zettel/v1/endpoint_create_workspace_pb";
+import { SubmitPromptErrorSchema } from "../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import { AGENT_ONLY_REFUSAL_ARMS, userRefusalArms } from "./agent-only-arms.js";
 import { oneofArms } from "./arms.js";
 

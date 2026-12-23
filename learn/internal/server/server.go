@@ -18,10 +18,10 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/learn/internal/graph"
-	"agentrepl/learn/internal/zlog"
-	learnv1 "agentrepl/proto/learn/v1"
-	"agentrepl/proto/learn/v1/learnv1connect"
+	"zettel/learn/internal/graph"
+	"zettel/learn/internal/zlog"
+	learnv1 "zettel/proto/learn/v1"
+	"zettel/proto/learn/v1/learnv1connect"
 
 	"connectrpc.com/connect"
 	"golang.org/x/net/http2"
@@ -30,7 +30,7 @@ import (
 
 // EnvSocket overrides the default socket path, so a test harness can point the
 // daemon and the service at a private socket without editing a command line.
-const EnvSocket = "AGENT_REPL_LEARN_SOCKET"
+const EnvSocket = "ZETTEL_LEARN_SOCKET"
 
 // Server is the Connect handler set plus the HTTP server that serves it.
 type Server struct {

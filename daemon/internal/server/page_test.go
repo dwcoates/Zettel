@@ -1,24 +1,24 @@
 package server
 
 import (
-	"agent-repld/internal/dlog"
 	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"testing"
 	"time"
+	"zettel/daemon/internal/dlog"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/loginrpc"
-	"agent-repld/internal/publish"
+	"zettel/daemon/internal/loginrpc"
+	"zettel/daemon/internal/publish"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 )
 
 // topbarView is one complete topbar view, distinguishable from the footer's so
@@ -34,9 +34,9 @@ func attachPageStream(
 	h *harness,
 	ctx context.Context,
 	page string,
-) *connect.ServerStreamForClient[agentreplv1.WatchPageResponse] {
+) *connect.ServerStreamForClient[zettelv1.WatchPageResponse] {
 	t.Helper()
-	stream, err := h.Client.WatchPage(ctx, connect.NewRequest(&agentreplv1.WatchPageRequest{Page: page}))
+	stream, err := h.Client.WatchPage(ctx, connect.NewRequest(&zettelv1.WatchPageRequest{Page: page}))
 	if err != nil {
 		t.Fatalf("open the page's stream: %v", err)
 	}
@@ -92,7 +92,7 @@ func TestAPageIsNotAttachedWhenTheInstalledWebappCannotBeRead(t *testing.T) {
 	defer cancel()
 
 	// Act.
-	stream, err := h.Client.WatchPage(ctx, connect.NewRequest(&agentreplv1.WatchPageRequest{Page: "page-1"}))
+	stream, err := h.Client.WatchPage(ctx, connect.NewRequest(&zettelv1.WatchPageRequest{Page: "page-1"}))
 	if err != nil {
 		t.Fatalf("open the page's stream: %v", err)
 	}
@@ -118,11 +118,11 @@ func TestPageCarriesASubscriptionsPushes(t *testing.T) {
 	stream := attachPageStream(t, h, ctx, "page-1")
 
 	// Act.
-	subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{
+	subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{
 		Page:         "page-1",
 		Subscription: "footer-1",
-		Request: &agentreplv1.SubscribePageRequest_Footer{
-			Footer: &agentreplv1.WatchFooterRequest{Workspace: ref()},
+		Request: &zettelv1.SubscribePageRequest_Footer{
+			Footer: &zettelv1.WatchFooterRequest{Workspace: ref()},
 		},
 	})
 	h.Footer.topic.Publish(footerView(42))
@@ -154,11 +154,11 @@ func TestSubscribePageAnswersOnlyOnceSubscribed(t *testing.T) {
 	stream := attachPageStream(t, h, ctx, "page-1")
 
 	// Act: publish strictly after the answer.
-	subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{
+	subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{
 		Page:         "page-1",
 		Subscription: "footer-1",
-		Request: &agentreplv1.SubscribePageRequest_Footer{
-			Footer: &agentreplv1.WatchFooterRequest{Workspace: ref()},
+		Request: &zettelv1.SubscribePageRequest_Footer{
+			Footer: &zettelv1.WatchFooterRequest{Workspace: ref()},
 		},
 	})
 	h.Footer.topic.Publish(footerView(7))
@@ -183,18 +183,18 @@ func TestPageCarriesTwoSubscriptionsAtOnce(t *testing.T) {
 	stream := attachPageStream(t, h, ctx, "page-1")
 	for _, sub := range []struct {
 		id  string
-		req *agentreplv1.SubscribePageRequest
+		req *zettelv1.SubscribePageRequest
 	}{
-		{"footer-1", &agentreplv1.SubscribePageRequest{
+		{"footer-1", &zettelv1.SubscribePageRequest{
 			Page: "page-1", Subscription: "footer-1",
-			Request: &agentreplv1.SubscribePageRequest_Footer{
-				Footer: &agentreplv1.WatchFooterRequest{Workspace: ref()},
+			Request: &zettelv1.SubscribePageRequest_Footer{
+				Footer: &zettelv1.WatchFooterRequest{Workspace: ref()},
 			},
 		}},
-		{"topbar-1", &agentreplv1.SubscribePageRequest{
+		{"topbar-1", &zettelv1.SubscribePageRequest{
 			Page: "page-1", Subscription: "topbar-1",
-			Request: &agentreplv1.SubscribePageRequest_Topbar{
-				Topbar: &agentreplv1.WatchTopbarRequest{Workspace: ref()},
+			Request: &zettelv1.SubscribePageRequest_Topbar{
+				Topbar: &zettelv1.WatchTopbarRequest{Workspace: ref()},
 			},
 		}},
 	} {
@@ -235,13 +235,13 @@ func TestPageCarriesTwoSubscriptionsAtOnce(t *testing.T) {
 
 // footerSubscription is a footer subscription on PAGE under ATTACHMENT, nil
 // for the attachment the page stands under.
-func footerSubscription(page string, attachment *agentreplv1.PageAttachment) *agentreplv1.SubscribePageRequest {
-	return &agentreplv1.SubscribePageRequest{
+func footerSubscription(page string, attachment *zettelv1.PageAttachment) *zettelv1.SubscribePageRequest {
+	return &zettelv1.SubscribePageRequest{
 		Page:         page,
 		Attachment:   attachment,
 		Subscription: "footer-1",
-		Request: &agentreplv1.SubscribePageRequest_Footer{
-			Footer: &agentreplv1.WatchFooterRequest{Workspace: ref()},
+		Request: &zettelv1.SubscribePageRequest_Footer{
+			Footer: &zettelv1.WatchFooterRequest{Workspace: ref()},
 		},
 	}
 }
@@ -256,27 +256,27 @@ func TestSubscribePageAnswersPageGoneForAnAttachmentThatIsOver(t *testing.T) {
 		attached bool
 		// attachment builds what the call echoes, from the one the page
 		// stands under.
-		attachment func(current *agentreplv1.PageAttachment) *agentreplv1.PageAttachment
+		attachment func(current *zettelv1.PageAttachment) *zettelv1.PageAttachment
 		why        string
 	}{
 		{
 			name:       "the page holds no stream on this daemon",
-			attachment: func(current *agentreplv1.PageAttachment) *agentreplv1.PageAttachment { return current },
+			attachment: func(current *zettelv1.PageAttachment) *zettelv1.PageAttachment { return current },
 			why:        "the page holds no stream on this daemon",
 		},
 		{
 			name:     "the page was issued a newer attachment",
 			attached: true,
-			attachment: func(current *agentreplv1.PageAttachment) *agentreplv1.PageAttachment {
-				return &agentreplv1.PageAttachment{Instance: current.GetInstance(), Sequence: current.GetSequence() + 1}
+			attachment: func(current *zettelv1.PageAttachment) *zettelv1.PageAttachment {
+				return &zettelv1.PageAttachment{Instance: current.GetInstance(), Sequence: current.GetSequence() + 1}
 			},
 			why: "the page was issued a newer attachment",
 		},
 		{
 			name:     "the daemon that issued the attachment no longer runs",
 			attached: true,
-			attachment: func(current *agentreplv1.PageAttachment) *agentreplv1.PageAttachment {
-				return &agentreplv1.PageAttachment{Instance: "daemon-that-exited", Sequence: current.GetSequence()}
+			attachment: func(current *zettelv1.PageAttachment) *zettelv1.PageAttachment {
+				return &zettelv1.PageAttachment{Instance: "daemon-that-exited", Sequence: current.GetSequence()}
 			},
 			why: "the daemon that issued the attachment no longer runs",
 		},
@@ -331,12 +331,12 @@ func TestAPageCallWithNoAttachmentIsMalformed(t *testing.T) {
 		call func(ctx context.Context, h *harness) error
 	}{
 		{name: "SubscribePage", call: func(ctx context.Context, h *harness) error {
-			_, err := h.Client.SubscribePage(ctx, connect.NewRequest(footerSubscription("page-1", &agentreplv1.PageAttachment{})))
+			_, err := h.Client.SubscribePage(ctx, connect.NewRequest(footerSubscription("page-1", &zettelv1.PageAttachment{})))
 			return err
 		}},
 		{name: "UnsubscribePage", call: func(ctx context.Context, h *harness) error {
-			_, err := h.Client.UnsubscribePage(ctx, connect.NewRequest(&agentreplv1.UnsubscribePageRequest{
-				Page: "page-1", Subscription: "footer-1", Attachment: &agentreplv1.PageAttachment{},
+			_, err := h.Client.UnsubscribePage(ctx, connect.NewRequest(&zettelv1.UnsubscribePageRequest{
+				Page: "page-1", Subscription: "footer-1", Attachment: &zettelv1.PageAttachment{},
 			}))
 			return err
 		}},
@@ -396,7 +396,7 @@ func TestUnsubscribePageUnderAnAttachmentThatIsOverEndsNothing(t *testing.T) {
 	stale.Sequence++
 
 	// Act.
-	_, err := h.Client.UnsubscribePage(ctx, connect.NewRequest(&agentreplv1.UnsubscribePageRequest{
+	_, err := h.Client.UnsubscribePage(ctx, connect.NewRequest(&zettelv1.UnsubscribePageRequest{
 		Page: "page-1", Subscription: "footer-1", Attachment: stale,
 	}))
 
@@ -422,10 +422,10 @@ func TestSubscribePageRefusesASecondSubscriptionOnOneId(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	attachPageStream(t, h, ctx, "page-1")
-	first := &agentreplv1.SubscribePageRequest{
+	first := &zettelv1.SubscribePageRequest{
 		Page: "page-1", Subscription: "footer-1",
-		Request: &agentreplv1.SubscribePageRequest_Footer{
-			Footer: &agentreplv1.WatchFooterRequest{Workspace: ref()},
+		Request: &zettelv1.SubscribePageRequest_Footer{
+			Footer: &zettelv1.WatchFooterRequest{Workspace: ref()},
 		},
 	}
 	subscribePage(t, ctx, h, first)
@@ -450,7 +450,7 @@ func TestASecondStreamForOnePageReplacesTheFirst(t *testing.T) {
 	h := newHarness(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	first, err := h.Client.WatchPage(ctx, connect.NewRequest(&agentreplv1.WatchPageRequest{Page: "page-1"}))
+	first, err := h.Client.WatchPage(ctx, connect.NewRequest(&zettelv1.WatchPageRequest{Page: "page-1"}))
 	if err != nil {
 		t.Fatalf("open the page's stream: %v", err)
 	}
@@ -485,11 +485,11 @@ func TestSubscribePageForwardsAWatchsOwnRefusal(t *testing.T) {
 	attachPageStream(t, h, ctx, "page-1")
 
 	// Act: a token this daemon never minted.
-	_, err := h.Client.SubscribePage(ctx, connect.NewRequest(&agentreplv1.SubscribePageRequest{
+	_, err := h.Client.SubscribePage(ctx, connect.NewRequest(&zettelv1.SubscribePageRequest{
 		Page: "page-1", Subscription: "feed-1",
-		Request: &agentreplv1.SubscribePageRequest_Feed{
-			Feed: &agentreplv1.WatchFeedRequest{
-				Watch: &agentreplv1.FeedWatchToken{Value: "never-minted", Instance: string(testInstance)},
+		Request: &zettelv1.SubscribePageRequest_Feed{
+			Feed: &zettelv1.WatchFeedRequest{
+				Watch: &zettelv1.FeedWatchToken{Value: "never-minted", Instance: string(testInstance)},
 			},
 		},
 	}))
@@ -512,21 +512,21 @@ func TestUnsubscribePageStopsOnlyThatSubscription(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stream := attachPageStream(t, h, ctx, "page-1")
-	for _, req := range []*agentreplv1.SubscribePageRequest{
+	for _, req := range []*zettelv1.SubscribePageRequest{
 		{Page: "page-1", Subscription: "footer-1",
-			Request: &agentreplv1.SubscribePageRequest_Footer{
-				Footer: &agentreplv1.WatchFooterRequest{Workspace: ref()},
+			Request: &zettelv1.SubscribePageRequest_Footer{
+				Footer: &zettelv1.WatchFooterRequest{Workspace: ref()},
 			}},
 		{Page: "page-1", Subscription: "topbar-1",
-			Request: &agentreplv1.SubscribePageRequest_Topbar{
-				Topbar: &agentreplv1.WatchTopbarRequest{Workspace: ref()},
+			Request: &zettelv1.SubscribePageRequest_Topbar{
+				Topbar: &zettelv1.WatchTopbarRequest{Workspace: ref()},
 			}},
 	} {
 		subscribePage(t, ctx, h, req)
 	}
 
 	// Act.
-	if _, err := h.Client.UnsubscribePage(ctx, connect.NewRequest(&agentreplv1.UnsubscribePageRequest{
+	if _, err := h.Client.UnsubscribePage(ctx, connect.NewRequest(&zettelv1.UnsubscribePageRequest{
 		Page: "page-1", Subscription: "footer-1",
 	})); err != nil {
 		t.Fatalf("unsubscribe the footer: %v", err)
@@ -566,7 +566,7 @@ func TestUnsubscribePageAcceptsAnAbsentSubscription(t *testing.T) {
 	attachPageStream(t, h, ctx, "page-1")
 
 	// Act.
-	_, err := h.Client.UnsubscribePage(ctx, connect.NewRequest(&agentreplv1.UnsubscribePageRequest{
+	_, err := h.Client.UnsubscribePage(ctx, connect.NewRequest(&zettelv1.UnsubscribePageRequest{
 		Page: "page-1", Subscription: "never-subscribed",
 	}))
 
@@ -584,7 +584,7 @@ func TestWatchPageRefusesAnUnnamedPage(t *testing.T) {
 	defer cancel()
 
 	// Act.
-	stream, dialErr := h.Client.WatchPage(ctx, connect.NewRequest(&agentreplv1.WatchPageRequest{}))
+	stream, dialErr := h.Client.WatchPage(ctx, connect.NewRequest(&zettelv1.WatchPageRequest{}))
 	var err error
 	if dialErr != nil {
 		err = dialErr
@@ -613,7 +613,7 @@ func TestSubscribePageRefusesAnEmptyRequest(t *testing.T) {
 	attachPageStream(t, h, ctx, "page-1")
 
 	// Act.
-	_, err := h.Client.SubscribePage(ctx, connect.NewRequest(&agentreplv1.SubscribePageRequest{
+	_, err := h.Client.SubscribePage(ctx, connect.NewRequest(&zettelv1.SubscribePageRequest{
 		Page: "page-1", Subscription: "nothing-1",
 	}))
 
@@ -638,10 +638,10 @@ func TestSubscriptionThatEndsOnItsOwnIsAnnounced(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stream := attachPageStream(t, h, ctx, "page-1")
-	subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{
+	subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{
 		Page: "page-1", Subscription: "login-1",
-		Request: &agentreplv1.SubscribePageRequest_LoginTerminal{
-			LoginTerminal: &agentreplv1.WatchLoginTerminalRequest{Workspace: ref()},
+		Request: &zettelv1.SubscribePageRequest_LoginTerminal{
+			LoginTerminal: &zettelv1.WatchLoginTerminalRequest{Workspace: ref()},
 		},
 	})
 
@@ -774,10 +774,10 @@ func TestPageStartsASubscriptionAddedMidStream(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stream := attachPageStream(t, h, ctx, "page-1")
-	subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{
+	subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{
 		Page: "page-1", Subscription: "footer-1",
-		Request: &agentreplv1.SubscribePageRequest_Footer{
-			Footer: &agentreplv1.WatchFooterRequest{Workspace: ref()},
+		Request: &zettelv1.SubscribePageRequest_Footer{
+			Footer: &zettelv1.WatchFooterRequest{Workspace: ref()},
 		},
 	})
 	h.Footer.topic.Publish(footerView(1))
@@ -786,10 +786,10 @@ func TestPageStartsASubscriptionAddedMidStream(t *testing.T) {
 	}
 
 	// Act: a second subscription, opened while the first is live.
-	subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{
+	subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{
 		Page: "page-1", Subscription: "topbar-1",
-		Request: &agentreplv1.SubscribePageRequest_Topbar{
-			Topbar: &agentreplv1.WatchTopbarRequest{Workspace: ref()},
+		Request: &zettelv1.SubscribePageRequest_Topbar{
+			Topbar: &zettelv1.WatchTopbarRequest{Workspace: ref()},
 		},
 	})
 	h.Topbar.topic.Publish(topbarView())
@@ -832,14 +832,14 @@ func TestUnsubscribingReleasesTheTopicItHeld(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	attachPageStream(t, h, ctx, "page-1")
-	for _, req := range []*agentreplv1.SubscribePageRequest{
+	for _, req := range []*zettelv1.SubscribePageRequest{
 		{Page: "page-1", Subscription: "footer-1",
-			Request: &agentreplv1.SubscribePageRequest_Footer{
-				Footer: &agentreplv1.WatchFooterRequest{Workspace: ref()},
+			Request: &zettelv1.SubscribePageRequest_Footer{
+				Footer: &zettelv1.WatchFooterRequest{Workspace: ref()},
 			}},
 		{Page: "page-1", Subscription: "topbar-1",
-			Request: &agentreplv1.SubscribePageRequest_Topbar{
-				Topbar: &agentreplv1.WatchTopbarRequest{Workspace: ref()},
+			Request: &zettelv1.SubscribePageRequest_Topbar{
+				Topbar: &zettelv1.WatchTopbarRequest{Workspace: ref()},
 			}},
 	} {
 		subscribePage(t, ctx, h, req)
@@ -847,7 +847,7 @@ func TestUnsubscribingReleasesTheTopicItHeld(t *testing.T) {
 	awaitSubscribers(t, "footer", &h.Footer.topic, 1)
 
 	// Act.
-	if _, err := h.Client.UnsubscribePage(ctx, connect.NewRequest(&agentreplv1.UnsubscribePageRequest{
+	if _, err := h.Client.UnsubscribePage(ctx, connect.NewRequest(&zettelv1.UnsubscribePageRequest{
 		Page: "page-1", Subscription: "footer-1",
 	})); err != nil {
 		t.Fatalf("unsubscribe the footer: %v", err)
@@ -868,15 +868,15 @@ func TestUnsubscribingAnnouncesTheEndAsUnsubscribed(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stream := attachPageStream(t, h, ctx, "page-1")
-	subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{
+	subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{
 		Page: "page-1", Subscription: "footer-1",
-		Request: &agentreplv1.SubscribePageRequest_Footer{
-			Footer: &agentreplv1.WatchFooterRequest{Workspace: ref()},
+		Request: &zettelv1.SubscribePageRequest_Footer{
+			Footer: &zettelv1.WatchFooterRequest{Workspace: ref()},
 		},
 	})
 
 	// Act.
-	if _, err := h.Client.UnsubscribePage(ctx, connect.NewRequest(&agentreplv1.UnsubscribePageRequest{
+	if _, err := h.Client.UnsubscribePage(ctx, connect.NewRequest(&zettelv1.UnsubscribePageRequest{
 		Page: "page-1", Subscription: "footer-1",
 	})); err != nil {
 		t.Fatalf("unsubscribe the footer: %v", err)
@@ -905,10 +905,10 @@ func TestASourceThatFinishesAnnouncesTheSourceEndedArm(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stream := attachPageStream(t, h, ctx, "page-1")
-	subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{
+	subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{
 		Page: "page-1", Subscription: "login-1",
-		Request: &agentreplv1.SubscribePageRequest_LoginTerminal{
-			LoginTerminal: &agentreplv1.WatchLoginTerminalRequest{Workspace: ref()},
+		Request: &zettelv1.SubscribePageRequest_LoginTerminal{
+			LoginTerminal: &zettelv1.WatchLoginTerminalRequest{Workspace: ref()},
 		},
 	})
 
@@ -946,14 +946,14 @@ func TestAFailedSubscriptionEndsAloneAndNamesItsError(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stream := attachPageStream(t, h, ctx, "page-1")
-	for _, req := range []*agentreplv1.SubscribePageRequest{
+	for _, req := range []*zettelv1.SubscribePageRequest{
 		{Page: "page-1", Subscription: "footer-1",
-			Request: &agentreplv1.SubscribePageRequest_Footer{
-				Footer: &agentreplv1.WatchFooterRequest{Workspace: ref()},
+			Request: &zettelv1.SubscribePageRequest_Footer{
+				Footer: &zettelv1.WatchFooterRequest{Workspace: ref()},
 			}},
 		{Page: "page-1", Subscription: "topbar-1",
-			Request: &agentreplv1.SubscribePageRequest_Topbar{
-				Topbar: &agentreplv1.WatchTopbarRequest{Workspace: ref()},
+			Request: &zettelv1.SubscribePageRequest_Topbar{
+				Topbar: &zettelv1.WatchTopbarRequest{Workspace: ref()},
 			}},
 	} {
 		subscribePage(t, ctx, h, req)
@@ -1005,7 +1005,7 @@ func TestAFailedSubscriptionCarriesTheDedicatedRpcsRefusal(t *testing.T) {
 	h := newHarness(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	dedicated, dialErr := h.Client.WatchFooter(ctx, connect.NewRequest(&agentreplv1.WatchFooterRequest{
+	dedicated, dialErr := h.Client.WatchFooter(ctx, connect.NewRequest(&zettelv1.WatchFooterRequest{
 		Workspace: &workspacev1.WorkspaceRef{Id: "no-such-workspace"},
 	}))
 	var refusal error
@@ -1050,18 +1050,18 @@ func TestAPageThatEndsReleasesEverySubscription(t *testing.T) {
 	defer cancel()
 	pageCtx, endPage := context.WithCancel(ctx)
 	attachPageStream(t, h, pageCtx, "page-1")
-	for _, req := range []*agentreplv1.SubscribePageRequest{
+	for _, req := range []*zettelv1.SubscribePageRequest{
 		{Page: "page-1", Subscription: "roster-1",
-			Request: &agentreplv1.SubscribePageRequest_Roster{
-				Roster: &agentreplv1.WatchWorkspaceRosterRequest{},
+			Request: &zettelv1.SubscribePageRequest_Roster{
+				Roster: &zettelv1.WatchWorkspaceRosterRequest{},
 			}},
 		{Page: "page-1", Subscription: "footer-1",
-			Request: &agentreplv1.SubscribePageRequest_Footer{
-				Footer: &agentreplv1.WatchFooterRequest{Workspace: ref()},
+			Request: &zettelv1.SubscribePageRequest_Footer{
+				Footer: &zettelv1.WatchFooterRequest{Workspace: ref()},
 			}},
 		{Page: "page-1", Subscription: "topbar-1",
-			Request: &agentreplv1.SubscribePageRequest_Topbar{
-				Topbar: &agentreplv1.WatchTopbarRequest{Workspace: ref()},
+			Request: &zettelv1.SubscribePageRequest_Topbar{
+				Topbar: &zettelv1.WatchTopbarRequest{Workspace: ref()},
 			}},
 	} {
 		subscribePage(t, ctx, h, req)
@@ -1105,13 +1105,13 @@ func TestASlowPageDoesNotStallATopicsOtherSubscribers(t *testing.T) {
 	pageCtx, endPage := context.WithCancel(ctx)
 	defer endPage()
 	surface.attachPage("stalled-page", pageCtx, endPage)
-	subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{
+	subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{
 		Page: "stalled-page", Subscription: "footer-1",
-		Request: &agentreplv1.SubscribePageRequest_Footer{
-			Footer: &agentreplv1.WatchFooterRequest{Workspace: ref()},
+		Request: &zettelv1.SubscribePageRequest_Footer{
+			Footer: &zettelv1.WatchFooterRequest{Workspace: ref()},
 		},
 	})
-	other, err := h.Client.WatchFooter(ctx, connect.NewRequest(&agentreplv1.WatchFooterRequest{
+	other, err := h.Client.WatchFooter(ctx, connect.NewRequest(&zettelv1.WatchFooterRequest{
 		Workspace: ref(),
 	}))
 	if err != nil {
@@ -1148,7 +1148,7 @@ func TestAPageSubscriptionReplaysWhatTheDedicatedRpcReplays(t *testing.T) {
 	h.Footer.topic.Publish(footerView(31))
 
 	// Act: the dedicated rpc's first frame, and the page's.
-	dedicated, err := h.Client.WatchFooter(ctx, connect.NewRequest(&agentreplv1.WatchFooterRequest{
+	dedicated, err := h.Client.WatchFooter(ctx, connect.NewRequest(&zettelv1.WatchFooterRequest{
 		Workspace: ref(),
 	}))
 	if err != nil {
@@ -1158,10 +1158,10 @@ func TestAPageSubscriptionReplaysWhatTheDedicatedRpcReplays(t *testing.T) {
 		t.Fatalf("the dedicated stream carried no first frame: %v", dedicated.Err())
 	}
 	stream := attachPageStream(t, h, ctx, "page-1")
-	subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{
+	subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{
 		Page: "page-1", Subscription: "footer-1",
-		Request: &agentreplv1.SubscribePageRequest_Footer{
-			Footer: &agentreplv1.WatchFooterRequest{Workspace: ref()},
+		Request: &zettelv1.SubscribePageRequest_Footer{
+			Footer: &zettelv1.WatchFooterRequest{Workspace: ref()},
 		},
 	})
 	if !stream.Receive() {
@@ -1192,7 +1192,7 @@ func TestSubscribingToAnotherWorkspaceIsRefusedAsTheDedicatedRpcRefuses(t *testi
 	elsewhere := &workspacev1.WorkspaceRef{Id: "somebody-elses-workspace"}
 
 	// Act: the dedicated rpc's refusal, and the mux's.
-	dedicated, dialErr := h.Client.WatchFooter(ctx, connect.NewRequest(&agentreplv1.WatchFooterRequest{
+	dedicated, dialErr := h.Client.WatchFooter(ctx, connect.NewRequest(&zettelv1.WatchFooterRequest{
 		Workspace: elsewhere,
 	}))
 	dedicatedErr := dialErr
@@ -1200,10 +1200,10 @@ func TestSubscribingToAnotherWorkspaceIsRefusedAsTheDedicatedRpcRefuses(t *testi
 		dedicated.Receive()
 		dedicatedErr = dedicated.Err()
 	}
-	_, muxedErr := h.Client.SubscribePage(ctx, connect.NewRequest(&agentreplv1.SubscribePageRequest{
+	_, muxedErr := h.Client.SubscribePage(ctx, connect.NewRequest(&zettelv1.SubscribePageRequest{
 		Page: "page-1", Subscription: "footer-1",
-		Request: &agentreplv1.SubscribePageRequest_Footer{
-			Footer: &agentreplv1.WatchFooterRequest{Workspace: elsewhere},
+		Request: &zettelv1.SubscribePageRequest_Footer{
+			Footer: &zettelv1.WatchFooterRequest{Workspace: elsewhere},
 		},
 	}))
 
@@ -1244,18 +1244,18 @@ func TestARefusedSubscriptionAnnouncesNothingOnThePage(t *testing.T) {
 
 	// Act: a refused subscription, then a live one whose push must be the very
 	// next frame the page reads.
-	if _, err := h.Client.SubscribePage(ctx, connect.NewRequest(&agentreplv1.SubscribePageRequest{
+	if _, err := h.Client.SubscribePage(ctx, connect.NewRequest(&zettelv1.SubscribePageRequest{
 		Page: "page-1", Subscription: "footer-refused",
-		Request: &agentreplv1.SubscribePageRequest_Footer{
-			Footer: &agentreplv1.WatchFooterRequest{Workspace: &workspacev1.WorkspaceRef{Id: "no-such-workspace"}},
+		Request: &zettelv1.SubscribePageRequest_Footer{
+			Footer: &zettelv1.WatchFooterRequest{Workspace: &workspacev1.WorkspaceRef{Id: "no-such-workspace"}},
 		},
 	})); err == nil {
 		t.Fatal("a subscription for an unknown workspace was accepted")
 	}
-	subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{
+	subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{
 		Page: "page-1", Subscription: "topbar-1",
-		Request: &agentreplv1.SubscribePageRequest_Topbar{
-			Topbar: &agentreplv1.WatchTopbarRequest{Workspace: ref()},
+		Request: &zettelv1.SubscribePageRequest_Topbar{
+			Topbar: &zettelv1.WatchTopbarRequest{Workspace: ref()},
 		},
 	})
 	h.Topbar.topic.Publish(topbarView())
@@ -1280,7 +1280,7 @@ func TestARefusedSubscriptionAnnouncesNothingOnThePage(t *testing.T) {
 // asserts the derivation covers the mux's own stream.
 func TestWatchPageIsNotHeldOpenByTheExitsGrace(t *testing.T) {
 	// Arrange, Act.
-	standing := standingStreamPaths[agentreplv1connect.AgentReplWatchPageProcedure]
+	standing := standingStreamPaths[zettelv1connect.ZettelWatchPageProcedure]
 
 	// Assert.
 	if !standing {
@@ -1294,7 +1294,7 @@ func TestWatchPageIsNotHeldOpenByTheExitsGrace(t *testing.T) {
 // a SubscribePage answer would leave a page believing a subscription exists.
 func TestSubscribePageIsHeldOpenUntilItsAnswerIsWritten(t *testing.T) {
 	// Arrange, Act.
-	standing := standingStreamPaths[agentreplv1connect.AgentReplSubscribePageProcedure]
+	standing := standingStreamPaths[zettelv1connect.ZettelSubscribePageProcedure]
 
 	// Assert.
 	if standing {
@@ -1332,10 +1332,10 @@ func TestASubscriptionThatAcceptsAndEndsAtOnceIsStillAccepted(t *testing.T) {
 	for attempt := 0; attempt < 50; attempt++ {
 		id := fmt.Sprintf("login-%d", attempt)
 		// A subscription accepted and ended at once must be answered accepted.
-		subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{
+		subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{
 			Page: "page-1", Subscription: id,
-			Request: &agentreplv1.SubscribePageRequest_LoginTerminal{
-				LoginTerminal: &agentreplv1.WatchLoginTerminalRequest{Workspace: ref()},
+			Request: &zettelv1.SubscribePageRequest_LoginTerminal{
+				LoginTerminal: &zettelv1.WatchLoginTerminalRequest{Workspace: ref()},
 			},
 		})
 	}
@@ -1345,8 +1345,8 @@ func TestASubscriptionThatAcceptsAndEndsAtOnceIsStillAccepted(t *testing.T) {
 
 // pageFramesToEnd reads a page's stream to its end, answering every frame and
 // the end's error.
-func pageFramesToEnd(stream *connect.ServerStreamForClient[agentreplv1.WatchPageResponse]) ([]*agentreplv1.WatchPageResponse, error) {
-	var frames []*agentreplv1.WatchPageResponse
+func pageFramesToEnd(stream *connect.ServerStreamForClient[zettelv1.WatchPageResponse]) ([]*zettelv1.WatchPageResponse, error) {
+	var frames []*zettelv1.WatchPageResponse
 	for stream.Receive() {
 		frames = append(frames, stream.Msg())
 	}
@@ -1363,14 +1363,14 @@ func TestAPlannedCloseEndsAPageInOrder(t *testing.T) {
 		name string
 		// subscribe opens the subscription and proves it live by reading one
 		// push off the page.
-		subscribe   func(t *testing.T, ctx context.Context, h *harness, stream *connect.ServerStreamForClient[agentreplv1.WatchPageResponse])
+		subscribe   func(t *testing.T, ctx context.Context, h *harness, stream *connect.ServerStreamForClient[zettelv1.WatchPageResponse])
 		wantEndings int
 	}{
 		{
 			name: "a roster subscription sends the roster's ending",
-			subscribe: func(t *testing.T, ctx context.Context, h *harness, stream *connect.ServerStreamForClient[agentreplv1.WatchPageResponse]) {
-				subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{Page: "page-1", Subscription: "roster-1",
-					Request: &agentreplv1.SubscribePageRequest_Roster{Roster: &agentreplv1.WatchWorkspaceRosterRequest{}}})
+			subscribe: func(t *testing.T, ctx context.Context, h *harness, stream *connect.ServerStreamForClient[zettelv1.WatchPageResponse]) {
+				subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{Page: "page-1", Subscription: "roster-1",
+					Request: &zettelv1.SubscribePageRequest_Roster{Roster: &zettelv1.WatchWorkspaceRosterRequest{}}})
 				h.Sidebar.topic.Publish(wholePush(1))
 				if !stream.Receive() || stream.Msg().GetPush().GetRoster().GetStreams() == nil {
 					t.Fatalf("prove the roster subscription: %v", stream.Err())
@@ -1380,9 +1380,9 @@ func TestAPlannedCloseEndsAPageInOrder(t *testing.T) {
 		},
 		{
 			name: "a footer subscription, whose rpc has no ending, sends nothing more",
-			subscribe: func(t *testing.T, ctx context.Context, h *harness, stream *connect.ServerStreamForClient[agentreplv1.WatchPageResponse]) {
-				subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{Page: "page-1", Subscription: "footer-1",
-					Request: &agentreplv1.SubscribePageRequest_Footer{Footer: &agentreplv1.WatchFooterRequest{Workspace: ref()}}})
+			subscribe: func(t *testing.T, ctx context.Context, h *harness, stream *connect.ServerStreamForClient[zettelv1.WatchPageResponse]) {
+				subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{Page: "page-1", Subscription: "footer-1",
+					Request: &zettelv1.SubscribePageRequest_Footer{Footer: &zettelv1.WatchFooterRequest{Workspace: ref()}}})
 				h.Footer.topic.Publish(footerView(7))
 				if !stream.Receive() || stream.Msg().GetPush().GetFooter() == nil {
 					t.Fatalf("prove the footer subscription: %v", stream.Err())
@@ -1439,8 +1439,8 @@ func TestEndingThePageStreamsEndsEachPageInOrder(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stream := attachPageStream(t, h, ctx, "page-1")
-	subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{Page: "page-1", Subscription: "footer-1",
-		Request: &agentreplv1.SubscribePageRequest_Footer{Footer: &agentreplv1.WatchFooterRequest{Workspace: ref()}}})
+	subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{Page: "page-1", Subscription: "footer-1",
+		Request: &zettelv1.SubscribePageRequest_Footer{Footer: &zettelv1.WatchFooterRequest{Workspace: ref()}}})
 	h.Footer.topic.Publish(footerView(7))
 	if !stream.Receive() || stream.Msg().GetPush().GetFooter() == nil {
 		t.Fatalf("prove the footer subscription: %v", stream.Err())
@@ -1480,7 +1480,7 @@ func TestEndingThePageStreamsStartsNothingThatWasNotStarted(t *testing.T) {
 			h := newHarness(t)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			var streams []*connect.ServerStreamForClient[agentreplv1.WatchPageResponse]
+			var streams []*connect.ServerStreamForClient[zettelv1.WatchPageResponse]
 			for _, page := range tt.pages {
 				streams = append(streams, attachPageStream(t, h, ctx, page))
 			}
@@ -1539,13 +1539,13 @@ func TestASubscriptionThePageEndingCutIsAnsweredPageGone(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stream := attachPageStream(t, h, ctx, "page-1")
-	answered := make(chan *connect.Response[agentreplv1.SubscribePageResponse], 1)
+	answered := make(chan *connect.Response[zettelv1.SubscribePageResponse], 1)
 	failed := make(chan error, 1)
 	go func() {
-		resp, err := h.Client.SubscribePage(ctx, connect.NewRequest(&agentreplv1.SubscribePageRequest{
+		resp, err := h.Client.SubscribePage(ctx, connect.NewRequest(&zettelv1.SubscribePageRequest{
 			Page: "page-1", Subscription: "login-1",
-			Request: &agentreplv1.SubscribePageRequest_LoginTerminal{
-				LoginTerminal: &agentreplv1.WatchLoginTerminalRequest{Workspace: ref()},
+			Request: &zettelv1.SubscribePageRequest_LoginTerminal{
+				LoginTerminal: &zettelv1.WatchLoginTerminalRequest{Workspace: ref()},
 			},
 		}))
 		if err != nil {
@@ -1591,9 +1591,9 @@ func TestAPageClosingAnswersANewSubscriptionPageGone(t *testing.T) {
 	page.mu.Unlock()
 
 	// Act
-	resp, err := h.Client.SubscribePage(ctx, connect.NewRequest(&agentreplv1.SubscribePageRequest{
+	resp, err := h.Client.SubscribePage(ctx, connect.NewRequest(&zettelv1.SubscribePageRequest{
 		Page: "page-1", Subscription: "footer-1",
-		Request: &agentreplv1.SubscribePageRequest_Footer{Footer: &agentreplv1.WatchFooterRequest{Workspace: ref()}},
+		Request: &zettelv1.SubscribePageRequest_Footer{Footer: &zettelv1.WatchFooterRequest{Workspace: ref()}},
 	}))
 
 	// Assert
@@ -1603,7 +1603,7 @@ func TestAPageClosingAnswersANewSubscriptionPageGone(t *testing.T) {
 }
 
 // subscribePage subscribes REQ on its page, failing the test on a refusal.
-func subscribePage(t *testing.T, ctx context.Context, h *harness, req *agentreplv1.SubscribePageRequest) {
+func subscribePage(t *testing.T, ctx context.Context, h *harness, req *zettelv1.SubscribePageRequest) {
 	t.Helper()
 	resp, err := h.Client.SubscribePage(ctx, connect.NewRequest(req))
 	if err != nil {
@@ -1694,8 +1694,8 @@ func TestAPageRosterSubscriptionSendsOnlyItsUnseenStreams(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stream := attachPageStream(t, h, ctx, "page-1")
-	subscribePage(t, ctx, h, &agentreplv1.SubscribePageRequest{Page: "page-1", Subscription: "roster-1",
-		Request: &agentreplv1.SubscribePageRequest_Roster{Roster: &agentreplv1.WatchWorkspaceRosterRequest{}}})
+	subscribePage(t, ctx, h, &zettelv1.SubscribePageRequest{Page: "page-1", Subscription: "roster-1",
+		Request: &zettelv1.SubscribePageRequest_Roster{Roster: &zettelv1.WatchWorkspaceRosterRequest{}}})
 	first := wholePush(1)
 
 	// Act.

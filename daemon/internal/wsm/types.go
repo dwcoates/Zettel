@@ -10,12 +10,12 @@ import (
 	"fmt"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/watchkeys"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/watchkeys"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -165,7 +165,7 @@ type Workspace struct {
 	// (see place.go).
 	Priority *Priority
 	// Backlogged reports whether the user moved the workspace into the roster's
-	// backlog (agentrepl.v1.SetWorkspaceBacklogged): off every grouping and
+	// backlog (zettel.v1.SetWorkspaceBacklogged): off every grouping and
 	// off the editor's tab bar, its session and tab untouched.
 	Backlogged bool
 	// ChildrenFolded reports whether the workspace's children are folded: their
@@ -512,7 +512,7 @@ type RegisterFacts struct {
 }
 
 // Priority is the roster's ordering priority, mirroring
-// agentrepl.v1.WorkspacePriority's arms (watchkeys).
+// zettel.v1.WorkspacePriority's arms (watchkeys).
 type Priority = watchkeys.Priority
 
 // The priority values, highest first.
@@ -542,7 +542,7 @@ type CreationJob struct {
 	// OneShot marks a one-shot workspace (created, prompted, merged, closed).
 	OneShot bool
 	// FinishPlacement is where the one-shot's finish joins the merge queue,
-	// fixed at its create (agentrepl.v1.CreateWorkspaceOneShot
+	// fixed at its create (zettel.v1.CreateWorkspaceOneShot
 	// .finish_placement); the zero value lets every finish name its own.
 	FinishPlacement FinishPlacement
 	// InitialPrompt is the prompt the workspace was created with, empty when
@@ -569,7 +569,7 @@ type MergeLayout struct {
 }
 
 // DeployHooks are the hooks a request or a creation supplies
-// (agentrepl.v1.CreateWorkspaceDeployHooks): each stage given here REPLACES the
+// (zettel.v1.CreateWorkspaceDeployHooks): each stage given here REPLACES the
 // repository's own hooks for that stage (repoconfig.v1.LifecycleConfig), and a
 // stage left empty runs the repository's. Each hook is a script or a prompt,
 // checked by lifecycleconfig.CheckHook at the boundary that built it.
@@ -989,7 +989,7 @@ const (
 	ActPermissionMode = "permission_mode"
 )
 
-// Delivery is how a held prompt asked to be delivered: agentrepl.v1's
+// Delivery is how a held prompt asked to be delivered: zettel.v1's
 // SubmitPromptDelivery, as the queue stores it.
 type Delivery int
 
@@ -1248,7 +1248,7 @@ type OrphanReport struct {
 type OrphanCut int
 
 const (
-	// ResumeCut owes each closed turn its resumption: agent-repl, not the
+	// ResumeCut owes each closed turn its resumption: Zettel, not the
 	// user, took the session away under it, and the next serving session
 	// continues it.
 	ResumeCut OrphanCut = iota
@@ -1353,7 +1353,7 @@ type Fault struct {
 // DrainSchedule is the deploy tooling's drain-and-exit control: at most one is
 // in force at a time.
 type DrainSchedule struct {
-	// Reason is why the daemon is draining, from agentrepl.v1.DrainReason.
+	// Reason is why the daemon is draining, from zettel.v1.DrainReason.
 	Reason string
 	// Deadline is when the daemon exits regardless of outstanding work.
 	Deadline time.Time
@@ -1390,7 +1390,7 @@ const (
 )
 
 // MergeMove is which way a one-place move takes a waiting merge in its queue
-// (agentrepl.v1.UpdateMergeQueueRequest's move_up and move_down arms).
+// (zettel.v1.UpdateMergeQueueRequest's move_up and move_down arms).
 type MergeMove int
 
 // The one-place moves. The zero value is no move, so a move left unset is
@@ -1470,7 +1470,7 @@ func (r MergeMoveResult) String() string {
 }
 
 // MergeSide is which side of its anchor a move to a place puts a waiting
-// merge (agentrepl.v1.UpdateMergeQueueMoveTo.place).
+// merge (zettel.v1.UpdateMergeQueueMoveTo.place).
 type MergeSide int
 
 // The sides. The zero value is no side, so a side left unset is refused
@@ -1499,7 +1499,7 @@ func (m MergeSide) valid() bool {
 }
 
 // MergePlace is where a move puts a waiting merge among the merges waiting on
-// its queue (agentrepl.v1.UpdateMergeQueueMove.place). Kind says which place;
+// its queue (zettel.v1.UpdateMergeQueueMove.place). Kind says which place;
 // Anchor is read only for MergePlaceBehind and Index only for MergePlaceIndex.
 type MergePlace struct {
 	// Kind is which place.
@@ -1606,38 +1606,38 @@ type MergeSource struct {
 	// failed merge's records and sentences give its anchor. Set exactly when
 	// Behind is, and only on a request.
 	BehindName string
-	// Version is how the merge moves agent-repl's version once it lands
-	// (agentrepl.v1.MergeWorkspaceRequest.version_increment), nil when it
+	// Version is how the merge moves Zettel's version once it lands
+	// (zettel.v1.MergeWorkspaceRequest.version_increment), nil when it
 	// moves none.
 	Version *VersionIncrement
 	// ProfileGate profiles the merge's test gate
-	// (agentrepl.v1.FinishWorkspaceRequest.profile_gate, or a one-shot's own,
+	// (zettel.v1.FinishWorkspaceRequest.profile_gate, or a one-shot's own,
 	// LandingEffects.ProfileGate): the gate runs its tests with testrun's
 	// --profile.
 	ProfileGate bool
 }
 
 // LandingEffects are what a ONE-SHOT does once its own branch lands, beyond
-// landing it, fixed when it was created (agentrepl.v1.CreateWorkspaceOneShot):
+// landing it, fixed when it was created (zettel.v1.CreateWorkspaceOneShot):
 // its creator decided them, never the one-shot. A workspace created with none
 // records nil.
 type LandingEffects struct {
 	// CloseAfter is another workspace closed once the one-shot lands
-	// (agentrepl.v1.CreateWorkspaceOneShot.close_after), empty for none.
+	// (zettel.v1.CreateWorkspaceOneShot.close_after), empty for none.
 	// Never the one-shot itself or its requester.
 	CloseAfter WorkspaceID
 	// CleanupDir is the worktree that had the one-shot's source branch checked
 	// out when it was created, removed once the one-shot lands
-	// (agentrepl.v1.CreateWorkspaceOneShot.cleanup_source_worktree); empty
+	// (zettel.v1.CreateWorkspaceOneShot.cleanup_source_worktree); empty
 	// when none was asked for or none qualified (a registered workspace's,
 	// the requester's, the main worktree).
 	CleanupDir string
 	// CompactRequester compacts the requesting workspace's conversation once
 	// the one-shot lands
-	// (agentrepl.v1.CreateWorkspaceOneShot.compact_requester_after).
+	// (zettel.v1.CreateWorkspaceOneShot.compact_requester_after).
 	CompactRequester bool
 	// ProfileGate profiles the one-shot's merge test gate
-	// (agentrepl.v1.CreateWorkspaceOneShot.profile_gate).
+	// (zettel.v1.CreateWorkspaceOneShot.profile_gate).
 	ProfileGate bool
 }
 

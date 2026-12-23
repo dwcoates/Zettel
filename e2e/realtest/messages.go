@@ -33,7 +33,7 @@ type messagePattern struct {
 
 var messagePatterns = []messagePattern{
 	{
-		// The module's own rungs. `agent-repl--warn` and `agent-repl--error`
+		// The module's own rungs. `zettel-workspace--warn` and `zettel-workspace--error`
 		// prepend these tags themselves (lisp/core.el), so a call site never
 		// spells them and a match is unambiguous.
 		re:     regexp.MustCompile(`\b(WARNING|ERROR):`),

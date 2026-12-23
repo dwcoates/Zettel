@@ -14,8 +14,8 @@ func TestARecordIsCountedByRuntimeLevelAndOperation(t *testing.T) {
 
 	// Assert
 	mustContain(t, body,
-		`agentrepl_log_records_total{level="error",operation="rpc.stream-transport-failure",runtime="webapp"} 2`,
-		`agentrepl_log_records_total{level="error",operation="daemon.webprocess.stall_beat",runtime="daemon"} 1`,
+		`zettel_log_records_total{level="error",operation="rpc.stream-transport-failure",runtime="webapp"} 2`,
+		`zettel_log_records_total{level="error",operation="daemon.webprocess.stall_beat",runtime="daemon"} 1`,
 	)
 }
 

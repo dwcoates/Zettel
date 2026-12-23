@@ -21,7 +21,7 @@
  * command was answered and never appears in a paged history, so nothing here
  * may assume a second draw of the same panel will ever happen.
  */
-import type { SubmitPromptCommandPanel } from "../../../proto/gen/ts/agentrepl/v1/endpoint_submit_prompt_pb";
+import type { SubmitPromptCommandPanel } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import type {
   AgentsPanelRow,
   AgentsPanelView,

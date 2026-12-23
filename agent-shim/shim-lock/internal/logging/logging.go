@@ -7,7 +7,7 @@
 // record therefore goes to stderr, which the shim drains and folds into its own
 // `shim-session-lock` records.
 //
-// The record SHAPE is the one every agent-repl Go runtime writes — the shared
+// The record SHAPE is the one every Zettel Go runtime writes — the shared
 // timestamp layout, the runtime name, the pid, the level, the operation, the
 // message, and a flat context map — so a shim-lock record joins against the
 // daemon's, the store's and the sidecar's by the same keys.
@@ -27,8 +27,8 @@ import (
 	"sync"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/logging/logsite"
+	sharedlogging "zettel/logging"
+	"zettel/logging/logsite"
 )
 
 // template is a log message's template: a string constant, never a value

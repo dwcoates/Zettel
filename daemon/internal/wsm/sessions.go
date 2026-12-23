@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
 // scanSession decodes one session row all-or-nothing. The terminal is a whole:
@@ -85,7 +85,7 @@ func (s *store) PutSession(ctx context.Context, sess Session) error {
 }
 
 // BindSession records a workspace's session bound to a DIFFERENT conversation
-// (agentrepl.v1 BindWorkspaceSession) and, in the same transaction, forgets
+// (zettel.v1 BindWorkspaceSession) and, in the same transaction, forgets
 // any fork it still owed. A made fork's lineage is the conversation's, keyed
 // by it (fork_lineage.vendor_session_id), so it stays with that conversation:
 // the conversation bound draws its own lineage, and a bind back onto a forked

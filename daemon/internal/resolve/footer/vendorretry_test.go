@@ -4,11 +4,11 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/health"
 )
 
 // vendorRetryScheduled is the shim stating its ATTEMPT-th retry at AT,
@@ -124,7 +124,7 @@ func TestARetryWaitingForTheNetworkHoldsNoPrompt(t *testing.T) {
 	// Assert: a prompt sent now is sent at once, and the shim's chain yields
 	// to it, so no prompt is stranded behind a retry that has not run.
 	if block, ok := h.r.VendorBlock(testWS); ok {
-		t.Fatalf("vendor block = %q, want none while agent-repl's retry waits for the network", block)
+		t.Fatalf("vendor block = %q, want none while Zettel's retry waits for the network", block)
 	}
 }
 
@@ -194,7 +194,7 @@ func TestAScheduledRetryCarriesNoAttemptLimit(t *testing.T) {
 
 	// Assert
 	if line := retryLine(t, h); line.MaxAttempt != nil {
-		t.Fatalf("max attempt = %v, want none: agent-repl's retry is bounded by time", line.GetMaxAttempt())
+		t.Fatalf("max attempt = %v, want none: Zettel's retry is bounded by time", line.GetMaxAttempt())
 	}
 }
 

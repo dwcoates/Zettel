@@ -1,12 +1,12 @@
 package merge
 
 import (
-	"agent-repld/internal/dlog"
 	"errors"
 	"fmt"
+	"zettel/daemon/internal/dlog"
 
-	"agent-repld/internal/ids"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/ids"
+	"zettel/logging/logsite"
 )
 
 // This file holds the merge orchestrator's PRE-STATE refusals.

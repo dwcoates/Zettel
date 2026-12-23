@@ -29,7 +29,7 @@ space with two members still drawn (unread, working) and three hidden draws
     box carries and which drives the strike-through: an expanded space never
     strikes its name, though its count may be non-zero.
   - The daemon computes both from one subtraction,
-    `agent-repld.internal.resolve.sidebar.hiddenOf()`, over the row family the
+    `zettel.internal.resolve.sidebar.hiddenOf()`, over the row family the
     resolver already builds; the space header is therefore stated after the
     family is composed (`openRow` in `daemon/internal/resolve/sidebar/sections.go`).
   - `frontend.v1.RosterBacklogSubsectionCount.members` is unchanged: a

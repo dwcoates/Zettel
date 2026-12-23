@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/testrun/internal/cores"
-	"agentrepl/testrun/internal/testdir"
+	"zettel/testrun/internal/cores"
+	"zettel/testrun/internal/testdir"
 )
 
 func TestNamesAreUniqueAndInRosterOrder(t *testing.T) {
@@ -138,14 +138,14 @@ func TestResolve(t *testing.T) {
 	tests := []struct {
 		name, path, want string
 	}{
-		{"a module-relative path", "daemon/go.mod", "/r/modules/app/agent-repl/daemon/go.mod"},
+		{"a module-relative path", "daemon/go.mod", "/r/modules/app/zettel/daemon/go.mod"},
 		{"a repository-relative path", "/.githooks/pre-commit", "/r/.githooks/pre-commit"},
-		{"a subtree keeps no trailing slash", "prompts/", "/r/modules/app/agent-repl/prompts"},
+		{"a subtree keeps no trailing slash", "prompts/", "/r/modules/app/zettel/prompts"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := Resolve("/r", "/r/modules/app/agent-repl", tt.path)
+			got := Resolve("/r", "/r/modules/app/zettel", tt.path)
 
 			// Assert
 			if got != tt.want {
@@ -303,6 +303,9 @@ func TestCheck(t *testing.T) {
 		{"a never-reused unit without a reason", Suite{Name: "s", Reuse: &Reuse{Never: map[string]string{"u": ""}}}, `never reused without a reason`},
 		{"a unit both declared and never reused", Suite{Name: "s", Reuse: &Reuse{Units: map[string][]string{"u": {"x/"}}, Never: map[string]string{"u": "why"}}},
 			`both declares its unit "u"'s inputs and names it never reused`},
+		{"a script suite reading a package's npm deps", Suite{Name: "s", Kind: Script, Reuse: &Reuse{}, NpmDeps: "pkg"}, ""},
+		{"npm deps on a suite that is not a script", Suite{Name: "s", Kind: GoModule, Reuse: &Reuse{}, NpmDeps: "pkg"},
+			"s declares NpmDeps, which only a Script suite may"},
 		{"a vitest suite's own batching", Suite{Name: "s", Kind: Vitest, Reuse: &Reuse{}, Batch: &Batching{Max: 24, Min: 6}}, ""},
 		{"an ERT suite's own batching", Suite{Name: "s", Kind: ERT, Reuse: &Reuse{}, Batch: &Batching{Max: 1, Min: 1}}, ""},
 		{"a batching on a suite that is not batched", Suite{Name: "s", Kind: GoModule, Reuse: &Reuse{}, Batch: &Batching{Max: 24, Min: 6}},

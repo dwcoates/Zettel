@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompts"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/prompts"
 )
 
 func TestOpenExternalOpensAnAbsoluteUrl(t *testing.T) {
@@ -69,8 +69,8 @@ func TestOpenExternalHandsTheBrowserTheWorkspacesGaps(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	slack := &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_SlackTeam{
-		SlackTeam: &agentreplv1.UnconfiguredSlackTeam{Subdomain: "acme"},
+	slack := &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_SlackTeam{
+		SlackTeam: &zettelv1.UnconfiguredSlackTeam{Subdomain: "acme"},
 	}}
 
 	// Act
@@ -374,7 +374,7 @@ func TestOpenCommitLogInEditor(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
 			f.workspace("w1", t.TempDir())
-			target := &agentreplv1.OpenInEditorCommitLog{RepositoryDir: tt.dir, Branch: "master", Commit: "abc123"}
+			target := &zettelv1.OpenInEditorCommitLog{RepositoryDir: tt.dir, Branch: "master", Commit: "abc123"}
 
 			// Act.
 			err := f.verbs.OpenCommitLogInEditor(context.Background(), ids.WorkspaceID(tt.workspace), target)
@@ -408,8 +408,8 @@ func TestOpenCommitLogInEditor(t *testing.T) {
 func linkBrief() prompts.Prompt {
 	return prompts.Prompt{
 		Name:         BriefLinkUnresolved,
-		Body:         "link {{href}} looked at {{candidates}} resolver {{resolver}} in {{agent_repl_dir}}",
-		Placeholders: []string{"href", "candidates", "resolver", "agent_repl_dir"},
+		Body:         "link {{href}} looked at {{candidates}} resolver {{resolver}} in {{zettel_dir}}",
+		Placeholders: []string{"href", "candidates", "resolver", "zettel_dir"},
 	}
 }
 
@@ -447,10 +447,10 @@ func relayedPath(t *testing.T, f *fixture) string {
 	return f.host.editorOpens[0].Path
 }
 
-func TestOpenFeedLinkResolvesABareNameUnderTheAgentReplModuleFirst(t *testing.T) {
+func TestOpenFeedLinkResolvesABareNameUnderTheZettelModuleFirst(t *testing.T) {
 	// Arrange: the name exists in both places.
 	f, dir := linkFixture(t)
-	touch(t, filepath.Join(dir, "modules/app/agent-repl/AGENTS.md"))
+	touch(t, filepath.Join(dir, "modules/app/zettel/AGENTS.md"))
 	touch(t, filepath.Join(dir, "AGENTS.md"))
 
 	// Act.
@@ -460,7 +460,7 @@ func TestOpenFeedLinkResolvesABareNameUnderTheAgentReplModuleFirst(t *testing.T)
 	if err != nil {
 		t.Fatalf("OpenFeedLink: %v", err)
 	}
-	if got, want := relayedPath(t, f), filepath.Join(dir, "modules/app/agent-repl/AGENTS.md"); got != want {
+	if got, want := relayedPath(t, f), filepath.Join(dir, "modules/app/zettel/AGENTS.md"); got != want {
 		t.Fatalf("relayed %q, want %q", got, want)
 	}
 }
@@ -648,7 +648,7 @@ func TestOpenFeedLinkComposesTheQuestionFromItsBrief(t *testing.T) {
 	}
 	assertCarries(t, "question", unresolved.Question,
 		"link nowhere.md",
-		filepath.Join(dir, "modules/app/agent-repl/nowhere.md"),
+		filepath.Join(dir, "modules/app/zettel/nowhere.md"),
 		filepath.Join(dir, "nowhere.md"),
 		filepath.Join(fixtureCheckoutRoot, feedLinkResolverSite),
 	)
@@ -821,7 +821,7 @@ func TestRunInTerminal(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
 			f.workspace("w1", t.TempDir())
-			target := &agentreplv1.OpenInEditorTerminalCommand{Command: "make -C proto all"}
+			target := &zettelv1.OpenInEditorTerminalCommand{Command: "make -C proto all"}
 
 			// Act.
 			err := f.verbs.RunInTerminal(context.Background(), ids.WorkspaceID(tt.workspace), target)

@@ -35,13 +35,13 @@ final class EmacsApplicationTests: XCTestCase {
     /// The shipped bundle plist leaves the key to bin/build-launcher.sh, which
     /// takes it from the emacs requirement: one source for the pinned app.
     func testTheCommittedPlistLeavesTheKeyToTheBuild() throws {
-        let plist = try String(contentsOf: agentReplRoot.appendingPathComponent("launcher/Bundle/Info.plist"), encoding: .utf8)
+        let plist = try String(contentsOf: zettelRoot.appendingPathComponent("launcher/Bundle/Info.plist"), encoding: .utf8)
         XCTAssertFalse(plist.contains(emacsApplicationKey))
     }
 
     /// No source resolves Emacs by its bundle ID, which every Emacs build shares.
     func testNoSourceResolvesEmacsByBundleID() throws {
-        let sources = agentReplRoot.appendingPathComponent("launcher/Sources")
+        let sources = zettelRoot.appendingPathComponent("launcher/Sources")
         let files = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)!
             .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
         for file in files {

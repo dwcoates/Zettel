@@ -6,19 +6,19 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import {
   CloseLoginErrorSchema,
   CloseLoginResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_close_login_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_close_login_pb";
 import {
   OpenLoginErrorSchema,
   OpenLoginResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_login_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_login_pb";
 import {
   SendLoginInputErrorSchema,
   SendLoginInputResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_send_login_input_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_send_login_input_pb";
 import {
   LoginTerminalOutputSchema,
   type LoginTerminalOutput,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_login_terminal_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_login_terminal_pb";
 import type { LoginLink } from "../../src/login/link.js";
 import {
   closeLogin,

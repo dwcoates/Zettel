@@ -3,8 +3,8 @@ package runtimemetrics
 import (
 	"github.com/prometheus/client_golang/prometheus"
 
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/wsm"
 )
 
 // The visibility series: how many workspaces stand in each visibility and
@@ -15,13 +15,13 @@ import (
 const (
 	// WorkspacesVisibleName is how many registry workspaces stand under each
 	// visibility and reason now.
-	WorkspacesVisibleName = "agentrepl_workspaces_visible"
+	WorkspacesVisibleName = "zettel_workspaces_visible"
 	// VisibilityChangesName counts every visibility change the roster
 	// derived, by the visibility it left, the one it took, and its reason.
-	VisibilityChangesName = "agentrepl_visibility_changes_total"
+	VisibilityChangesName = "zettel_visibility_changes_total"
 	// ResultsReadName counts every last turn result made read, by what read
 	// it.
-	ResultsReadName = "agentrepl_workspace_results_read_total"
+	ResultsReadName = "zettel_workspace_results_read_total"
 )
 
 // visibilityTelemetry holds the visibility series. Every reason's gauge and

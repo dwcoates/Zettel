@@ -1,9 +1,9 @@
 package sidebar
 
 import (
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // RenderLevel exposes renderLevel, the level a render's timing record is

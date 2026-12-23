@@ -16,10 +16,10 @@ import (
 	"fmt"
 	"runtime"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 )
 
 // Registry answers the directory the store registered a workspace at.

@@ -37,7 +37,7 @@ Every claim removed, with the one line that settles it. Full reasoning in §C.
 | row | what was struck | why |
 |---|---|---|
 | 5 | interrupt **keypress in Emacs** | no `Interrupt` client exists in elisp; `rpc.el` has no such verb and no command calls one |
-| 8 | ask reaching an **Emacs modeline** | the module's only modeline segment is `agent-repl-link-drain-segment`, which reports the daemon link |
+| 8 | ask reaching an **Emacs modeline** | the module's only modeline segment is `zettel-workspace-link-drain-segment`, which reports the daemon link |
 | 8, 9 | Emacs **answering** an ask | `AnswerQuestion` / `AnswerPermission` / `AnswerColdGate` have no elisp client |
 | 12 | webview **first paint** | nothing in the suite can observe rendering inside an xwidget |
 | 13, 15 | **tabs in the webapp** | the webapp is one page per workspace; the tab bar is Emacs's |
@@ -65,7 +65,7 @@ own language and each asserts against the seam in its own tests.
 |---|---|---|
 | daemon, store, sidecar (Go) | `agent-shim/logging/go/timestamp.go:Timestamp`, layout `2006-01-02T15:04:05.000000-07:00` | microsecond field, `time.Now()` precision |
 | shim, webapp (TypeScript) | `agent-shim/logging/ts/timestamp.ts:logTimestamp` | **millisecond** — the helper's own comment: "JavaScript resolves instants only to milliseconds, so the last three microsecond digits are always zero" |
-| Emacs (elisp) | `lisp/core.el:797 agent-repl--log-rfc3339-timestamp`, format `agent-repl--log-timestamp-format` = `"%FT%T.%6N%:z"` | microsecond |
+| Emacs (elisp) | `lisp/core.el:797 zettel-workspace--log-rfc3339-timestamp`, format `zettel-workspace--log-timestamp-format` = `"%FT%T.%6N%:z"` | microsecond |
 
 Every record also carries `runtime`, `pid`, `level`, a **stable `operation`
 name**, and a free-form `context` map. `daemon/integration/harness/logs.go:22
@@ -100,13 +100,13 @@ is 414 ms (`EMACS-LAYER-SPEC.md`, "The bounds, measured"). An instrument with
 
 The instrument that works is already precedented in this suite:
 `emacs_composer_e2e_test.go:armSubmissionObserver` advises the module's own
-public outbound verb (`agent-repl-rpc-submit-prompt`) and pushes what it saw
+public outbound verb (`zettel-workspace-rpc-submit-prompt`) and pushes what it saw
 onto an elisp variable the Go test reads later. The same shape, stamping
 `(float-time)` at each edge, gives an **in-Emacs** delta at microsecond
 resolution with the emacsclient round trip entirely outside the measurement.
 
 - The observers advise PUBLIC contract boundaries (an rpc verb, a hook on
-  `agent-repl-roster-update-functions`) — never a private helper. Reaching
+  `zettel-workspace-roster-update-functions`) — never a private helper. Reaching
   past a command into an internal is already a defect in this layer
   (`EMACS-LAYER-SPEC.md`, "Commands are invoked as commands").
 - The samples accumulate in one elisp variable and are read back ONCE at the
@@ -173,7 +173,7 @@ travel as ONE aggregated record at the end of a scenario, never one per event.
 | Emacs edge → Emacs edge | none needed — one process, one variable |
 | Go rpc → Go frame | the `TurnId` / `WorkspaceRef.id` in the response and the frame |
 | daemon log → daemon log | the promoted `workspace_id` field, plus turn identity **inside** `context` |
-| daemon log → Emacs log | `workspace_id` (both runtimes bind workspace identity into every record: `lisp/core.el:1081 agent-repl--log-add-workspace-identity`) |
+| daemon log → Emacs log | `workspace_id` (both runtimes bind workspace identity into every record: `lisp/core.el:1081 zettel-workspace--log-add-workspace-identity`) |
 | webapp page → Go test | the `ClientLog` rpc, `operation` matched verbatim, payload in `context` — the rendezvous `webapplayer_e2e_test.go`'s `wlPageMountedOperation` already uses |
 
 **Three correlation hazards, each of which will silently produce zero matches
@@ -188,7 +188,7 @@ if a reader assumes otherwise. All three are grounded in
    `context.workspace` key** (`wsm`, `workspace/verbs.go`, `rollout`,
    `handover`) that does NOT land in the promoted field. A reader keyed only
    on the promoted field misses those records entirely.
-3. **`request_id`, `agent_repl_session_id` and `claude_session_id` are
+3. **`request_id`, `zettel_session_id` and `claude_session_id` are
    declared in the record and populated by nothing in the daemon.** They look
    like correlation ids and are always empty. Reported in §H.
 
@@ -257,9 +257,9 @@ is removed.
 
 | hop | site |
 |---|---|
-| origin | `lisp/input.el:931` `(map! :map agent-repl-input-mode-map :ni "RET" #'agent-repl-send)` |
-| command | `lisp/input.el:855 agent-repl-send` → `:813 agent-repl--send` (origin `:user-sent`) → `agent-repl--input-submit` (rpc call at `input.el:650`) |
-| rpc | `agent-repl-rpc-submit-prompt` (`lisp/rpc.el:283`, `defverb` macro) → `SubmitPrompt` (`proto/src/agentrepl/v1/service.proto:68`, `endpoint_submit_prompt.proto`) |
+| origin | `lisp/input.el:931` `(map! :map zettel-workspace-input-mode-map :ni "RET" #'zettel-workspace-send)` |
+| command | `lisp/input.el:855 zettel-workspace-send` → `:813 zettel-workspace--send` (origin `:user-sent`) → `zettel-workspace--input-submit` (rpc call at `input.el:650`) |
+| rpc | `zettel-workspace-rpc-submit-prompt` (`lisp/rpc.el:283`, `defverb` macro) → `SubmitPrompt` (`proto/src/zettel/v1/service.proto:68`, `endpoint_submit_prompt.proto`) |
 | daemon | `daemon/internal/server/prompt.go:(*server).SubmitPrompt` → `prompthandler/handler.go:(*handler).Submit` → `promptqueue/submit.go:(*queue).Submit`; operations `daemon.server.submit_prompt`, `daemon.prompthandler.submit`, `daemon.promptqueue.submit`, `.deliver`, `.accept` |
 | push | `WatchFeed`, via the ONE feed write path: `promptqueue/deliver.go:(*queue).mirrorAccepted` → `resolve/feed/resolver.go:(*resolver).upsert` → `resolve/feed/tail.go:(*tailSub).enqueue` → `server/feed.go:(*server).WatchFeed`. Also `WatchFooter` (`daemon.footer.set_turn`) and `WatchWorkspaceRoster` (`daemon.sidebar.set_turn`) |
 | webapp receive | `webapp/src/rpc/streams.ts:watchStream.consume` |
@@ -274,7 +274,7 @@ optimistic** — `webapp/src/composer/composer.ts:send1` only remembers the
 round trip — so the webapp half is a genuine round-trip measurement in its
 own right.
 
-- **1a (Emacs layer, N=20):** `float-time` at the `agent-repl-send` advice
+- **1a (Emacs layer, N=20):** `float-time` at the `zettel-workspace-send` advice
   entry → the daemon's `daemon.prompthandler.submit` record for the same
   `workspace_id`. Clocks A3 + A1, same host. Budget PROVISIONAL 20/50 ms.
 - **1b (webapp layer, N=20):** page-side real clock at `composer.send1` →
@@ -289,28 +289,28 @@ added together with no instrument spanning them.
 These are **two different chains**, and the proposal treated them as one.
 
 - **2a — composer cleared. BUILD.** Clearing rides the UNARY ACK, not a push:
-  `lisp/input.el:628 agent-repl--input-on-success` → `:595
-  agent-repl--input-accepted`, which calls `(erase-buffer)` (guarded by
+  `lisp/input.el:628 zettel-workspace--input-on-success` → `:595
+  zettel-workspace--input-accepted`, which calls `(erase-buffer)` (guarded by
   `from-buffer`, which is `(null prompt)` at `input.el:846`) and logs
   `elisp.input.accepted`. Emacs layer, both stamps in Emacs (A3): advice on
-  `agent-repl-send` → advice on `agent-repl--input-accepted`. Budget
+  `zettel-workspace-send` → advice on `zettel-workspace--input-accepted`. Budget
   PROVISIONAL 15/40 ms. This is the single cleanest row in the document: one
   process, one clock, microsecond resolution, no correlation.
 - **2b — roster arm flips. BUILD, different budget.** The arm is
-  `lisp/roster.el:108 agent-repl-roster--status-by-id`, written by
-  `roster.el:557 agent-repl-roster--record-statuses` inside `roster.el:566
-  agent-repl-roster-apply`, reached from `roster.el:592
-  agent-repl-roster-on-push` on the `WatchWorkspaceRoster` stream. It does
+  `lisp/roster.el:108 zettel-workspace-roster--status-by-id`, written by
+  `roster.el:557 zettel-workspace-roster--record-statuses` inside `roster.el:566
+  zettel-workspace-roster-apply`, reached from `roster.el:592
+  zettel-workspace-roster-on-push` on the `WatchWorkspaceRoster` stream. It does
   not ride the ack and cannot share 2a's budget: it is a full server round
   trip plus a roster recomputation. Emacs layer, stamps at the `send` advice
-  and on `agent-repl-roster-update-functions` (the public hook
+  and on `zettel-workspace-roster-update-functions` (the public hook
   `roster.el:566` runs last). Budget PROVISIONAL 30/80 ms, matching the other
   push-carried rows rather than the ack-carried one.
 
 There is **no roster buffer** in Emacs; the roster surface is the tab bar
-(`lisp/status.el:1647 agent-repl--tabline-advice`, redraw
-`status.el:903 agent-repl--force-tab-bar-redraw`). 2b asserts on
-`agent-repl-roster--status-by-id`, per the readback table's rule "never
+(`lisp/status.el:1647 zettel-workspace--tabline-advice`, redraw
+`status.el:903 zettel-workspace--force-tab-bar-redraw`). 2b asserts on
+`zettel-workspace-roster--status-by-id`, per the readback table's rule "never
 scrape human text where a variable exists".
 
 ### 3a. First streamed token → visible in webapp — RESTATE
@@ -384,7 +384,7 @@ exception to N=20). Budget PROVISIONAL 5/15 ms.
   `.turn-ended[data-arm=…]`, settled bubble `[data-state="success"]`. Footer
   arm via `footer/strip.ts:drawFooterStatus`, `[data-arm]`. BUILD, webapp
   layer, budget PROVISIONAL 30/80 ms.
-- **4b Emacs.** "Arm idle" is `agent-repl-roster--status-by-id` returning to
+- **4b Emacs.** "Arm idle" is `zettel-workspace-roster--status-by-id` returning to
   a settled arm, on the same roster-push chain as 2b. BUILD, Emacs layer,
   same budget.
 - **Defect found, not fixed here:** `FINAL_ANSWER_CLASS = "final-response"`
@@ -397,11 +397,11 @@ exception to N=20). Budget PROVISIONAL 5/15 ms.
 ### 5. Interrupt keypress → arm interrupted in roster + footer — RESTATE (Emacs half STRUCK)
 
 **STRUCK, Emacs half:** there is no `Interrupt` client in elisp. `rpc
-Interrupt` is declared (`service.proto:88`) but no `agent-repl-rpc-interrupt`
+Interrupt` is declared (`service.proto:88`) but no `zettel-workspace-rpc-interrupt`
 verb exists in `lisp/rpc.el` and no elisp command calls it; the only elisp
 occurrence of the word is the decoded roster arm `:interrupted`
 (`lisp/wire-roster.el:213`). The closest elisp behavior is
-`agent-repl-rpc-restart-workspace` (`lisp/verbs.el:433`), which is a
+`zettel-workspace-rpc-restart-workspace` (`lisp/verbs.el:433`), which is a
 different operation. **There is no interrupt keypress in Emacs to time.**
 
 **RESTATE, webapp:** the origin is a click on
@@ -446,7 +446,7 @@ Webapp layer, N=20, budget PROVISIONAL 30/80 ms.
 
 Daemon operations: `daemon.promptqueue.hold` → `daemon.promptqueue.release` →
 `daemon.promptqueue.deliver`. The elisp side has its own finish-edge runner
-(`lisp/roster.el:496 agent-repl-roster--run-finish-edges`) but the deferral
+(`lisp/roster.el:496 zettel-workspace-roster--run-finish-edges`) but the deferral
 itself is daemon-owned, so the assertion belongs where both endpoints are
 daemon records (A1) or an rpc/frame pair (A2).
 
@@ -463,14 +463,14 @@ Go layer, N=20, budget PROVISIONAL 30/80 ms.
   30/80 ms.
 - **8b Emacs marker. RESTATE.** There is no ask-specific indicator. What
   exists is the generic, **daemon-owned attention marker** delivered on the
-  roster: variable `lisp/status.el:731 agent-repl-status--marker-on`, written
-  by `status.el:742 agent-repl-status--set-marker` from
-  `agent-repl-status-sync-attention` (registered on
-  `agent-repl-roster-update-functions` at `status.el:818`), read by
-  `status.el:747 agent-repl-status-attention-visible-p`. The assertion is on
+  roster: variable `lisp/status.el:731 zettel-workspace-status--marker-on`, written
+  by `status.el:742 zettel-workspace-status--set-marker` from
+  `zettel-workspace-status-sync-attention` (registered on
+  `zettel-workspace-roster-update-functions` at `status.el:818`), read by
+  `status.el:747 zettel-workspace-status-attention-visible-p`. The assertion is on
   that marker, and says so. Emacs layer, budget PROVISIONAL 30/80 ms.
 - **8c Emacs modeline. STRUCK.** The only modeline segment the module owns is
-  `agent-repl-link-drain-segment` (`lisp/daemon-link.el:706`/`:723`), which
+  `zettel-workspace-link-drain-segment` (`lisp/daemon-link.el:706`/`:723`), which
   reports the daemon LINK, not asks. No ask ever reaches a modeline.
 
 ### 9. Ask answered → card retired + next token — BUILD (webapp only)
@@ -515,19 +515,19 @@ only landing site is one variable.
 
 | hop | site |
 |---|---|
-| origin | `lisp/host.el:273 agent-repl-host-select`, driven by `host.el:319 agent-repl-host--on-workspace-activated` — a tab switch IS the select |
-| rpc | `agent-repl-rpc-select-workspace` (`lisp/rpc.el:212`) → `SelectWorkspace` (`service.proto:201`) |
+| origin | `lisp/host.el:273 zettel-workspace-host-select`, driven by `host.el:319 zettel-workspace-host--on-workspace-activated` — a tab switch IS the select |
+| rpc | `zettel-workspace-rpc-select-workspace` (`lisp/rpc.el:212`) → `SelectWorkspace` (`service.proto:201`) |
 | daemon | `server/workspaces.go:(*server).SelectWorkspace` → `workspace/select.go:(*verbs).Select`; operation `daemon.workspace.select` **only** — there is no `daemon.server.select_workspace` |
-| ack | `SelectWorkspaceResponse`, `:success` arm → `(setq agent-repl-host-last-selected-id …)` + log `elisp.host.selected`; `:error` → `host.el:251 agent-repl-host--on-refused` |
+| ack | `SelectWorkspaceResponse`, `:success` arm → `(setq zettel-workspace-host-last-selected-id …)` + log `elisp.host.selected`; `:error` → `host.el:251 zettel-workspace-host--on-refused` |
 | push | `workspace/verbs.go:(*verbs).republishRegistry` → `resolve/sidebar/resolver.go:(*resolver).SetRegistry` (`daemon.sidebar.set_registry`) then `SetSelected` (`daemon.sidebar.set_selected`) → `publish.Topic.Publish` — the WHOLE roster is republished, on `WatchWorkspaceRoster` |
-| Emacs apply | `roster.el:592 agent-repl-roster-on-push`; attention via `agent-repl-status-sync-attention` |
+| Emacs apply | `roster.el:592 zettel-workspace-roster-on-push`; attention via `zettel-workspace-status-sync-attention` |
 | webapp apply | `sidebar/sidebar.ts:mountSidebar` `onPush` → `sidebar/roster.ts:drawWorkspaceRoster`; header separately `topbar/topbar.ts:mountTopbar` `onPush` → `drawTopbarView` |
 
 - **11a. BUILD.** Command → ack landing. Emacs layer, both stamps in Emacs
-  (A3): advice on `agent-repl-host-select`, advice on the `:on-response`
+  (A3): advice on `zettel-workspace-host-select`, advice on the `:on-response`
   path. Budget PROVISIONAL 20/50 ms.
 - **11b. BUILD.** Command → roster push applied in Emacs. Emacs layer, second
-  stamp on `agent-repl-roster-update-functions`. Separate budget, because it
+  stamp on `zettel-workspace-roster-update-functions`. Separate budget, because it
   is a different chain; PROVISIONAL 30/80 ms.
 - **11c. BUILD.** `SelectWorkspace` unary → roster row `[data-current="true"]`
   in the webapp. Webapp layer. Budget PROVISIONAL 20/50 ms.
@@ -536,17 +536,17 @@ The "both clients" single assertion is retired (§B).
 
 ### 12. Open panel → webview live + first paint — RESTATE, "first paint" STRUCK
 
-**The panel open calls no RPC.** `lisp/panels.el:1112 agent-repl` (`SPC o C`)
-and `:1123 agent-repl-simple` (`SPC o c`) dispatch through
-`panels.el:1026 agent-repl--toggle` →
-`panels.el:995 agent-repl--panels-ensure-host-subscription` (which subscribes
-`WatchHostWorkspace` via `agent-repl-rpc-watch-host-workspace`,
+**The panel open calls no RPC.** `lisp/panels.el:1112 zettel` (`SPC o C`)
+and `:1123 zettel-workspace-simple` (`SPC o c`) dispatch through
+`panels.el:1026 zettel-workspace--toggle` →
+`panels.el:995 zettel-workspace--panels-ensure-host-subscription` (which subscribes
+`WatchHostWorkspace` via `zettel-workspace-rpc-watch-host-workspace`,
 `lisp/rpc.el:322`) → the frontend registry's `:open-fn`, which is
-`lisp/frontend.el:560 agent-repl--gui-open`. That builds a URL with
-`agent-repl-frontend-webview-url` and calls
-`frontend.el:372 agent-repl--frontend-ensure-webview-buffer` →
-`:169 agent-repl--frontend-make-webview-buffer` (an xwidget-webkit buffer) →
-`:472 agent-repl--frontend-display-webview`. `agent-repl-rpc-open-workspace`
+`lisp/frontend.el:560 zettel-workspace--gui-open`. That builds a URL with
+`zettel-workspace-frontend-webview-url` and calls
+`frontend.el:372 zettel-workspace--frontend-ensure-webview-buffer` →
+`:169 zettel-workspace--frontend-make-webview-buffer` (an xwidget-webkit buffer) →
+`:472 zettel-workspace--frontend-display-webview`. `zettel-workspace-rpc-open-workspace`
 (`rpc.el:238`) is a different verb, called only from `lisp/verbs.el:416`.
 
 - **STRUCK: "first paint."** Nothing in the suite can observe rendering
@@ -555,7 +555,7 @@ and `:1123 agent-repl-simple` (`SPC o c`) dispatch through
   fact, not a paint instant.
 - **BUILD, restated:** command invocation → webview buffer exists and the
   `WatchHostWorkspace` subscription is established. Emacs layer, A3 stamps at
-  `agent-repl--toggle` and `agent-repl--frontend-display-webview`. Budget
+  `zettel-workspace--toggle` and `zettel-workspace--frontend-display-webview`. Budget
   PROVISIONAL 300/600 ms, which is generous for a local buffer creation and
   should be expected to fall sharply once measured.
 
@@ -574,8 +574,8 @@ in the webapp are **merge bubble tabs** (`feed/merge/merge-body.ts`,
   `daemon.workspace.register`, `daemon.sidebar.row`. Webapp layer, budget
   PROVISIONAL 50/150 ms.
 - **13b. BUILD.** `CloseWorkspace` (`daemon.workspace.close`) → the tab leaves
-  `lisp/roster.el:113 agent-repl-roster--tab-order`, via
-  `roster.el:382 agent-repl-roster-reconcile`. Emacs layer, same budget.
+  `lisp/roster.el:113 zettel-workspace-roster--tab-order`, via
+  `roster.el:382 zettel-workspace-roster-reconcile`. Emacs layer, same budget.
 
 ### 14. Daemon loss → footer disconnected + Emacs modeline — SPLIT, both BUILD
 
@@ -598,14 +598,14 @@ in the webapp are **merge bubble tabs** (`feed/merge/merge-body.ts`,
   `streams.ts:waitBackoff` is 250 ms doubling to 5000 ms, so nothing on this
   path can be faster than the stream error itself surfaces. Webapp layer,
   budget PROVISIONAL 100/300 ms.
-- **14b Emacs.** `lisp/daemon-link.el:723 agent-repl-link--refresh-indicator`
-  sets `agent-repl-link-drain-segment` (computed by `:706
-  agent-repl-link--compute-drain-segment`) and calls
+- **14b Emacs.** `lisp/daemon-link.el:723 zettel-workspace-link--refresh-indicator`
+  sets `zettel-workspace-link-drain-segment` (computed by `:706
+  zettel-workspace-link--compute-drain-segment`) and calls
   `force-mode-line-update t`; installed into `global-mode-string` by
-  `daemon-link.el:730 agent-repl-link-install-indicator`. This is the
+  `daemon-link.el:730 zettel-workspace-link-install-indicator`. This is the
   sanctioned "the subject IS the rendered string" exception in
   `EMACS-LAYER-SPEC.md`. Emacs layer, budget PROVISIONAL 100/300 ms.
-  **Structural note:** `agent-repl-link--schedule-reconnect`
+  **Structural note:** `zettel-workspace-link--schedule-reconnect`
   (`daemon-link.el:415`) backs off 1.0 s → 5.0 s, so detection, not
   reconnection, is what 14b bounds.
 
@@ -628,9 +628,9 @@ in the webapp are **merge bubble tabs** (`feed/merge/merge-body.ts`,
 - **BUILD, restated:** daemon back → `consume`'s retraction block
   (`ctx.failures.retract("daemonUnreachable")` + `opts.onReconnected?.()`) →
   feed rehydrated. Webapp layer. Emacs equivalent: link up at
-  `daemon-link.el:339 agent-repl-link--accept-primary` (the one place the
-  link becomes up; runs `agent-repl-link-up-functions`, where
-  `agent-repl-roster-on-link-up` resubscribes). Emacs layer, separate
+  `daemon-link.el:339 zettel-workspace-link--accept-primary` (the one place the
+  link becomes up; runs `zettel-workspace-link-up-functions`, where
+  `zettel-workspace-roster-on-link-up` resubscribes). Emacs layer, separate
   assertion. Budget PROVISIONAL 300/800 ms each, and both are dominated by
   the backoff cadences named in 14 — see §E.
 
@@ -674,13 +674,13 @@ Go layer, N=20, budget PROVISIONAL 500/1500 ms, reusing
 ### 17. Cold start — BUILD, and 17a is nearly free
 
 - **17a Emacs launch → daemon link up, warm build.** Chain:
-  `config.el:386 (add-hook 'emacs-startup-hook #'agent-repl-daemon-schedule-ensure)`
-  → `lisp/daemon.el:1008 agent-repl-daemon-schedule-ensure` (idle timer,
-  `agent-repl-daemon-startup-idle-seconds` default **0**, `daemon.el:130`) →
-  `daemon.el:1023 agent-repl-daemon-ensure` → `:985 agent-repl-daemon--begin`
-  → probe/adopt or `agent-repl-daemon--build-and-start` →
-  `daemon-link.el:297 agent-repl-link-connect` → `:320
-  agent-repl-link--open-primary` → `:339 agent-repl-link--accept-primary`.
+  `config.el:386 (add-hook 'emacs-startup-hook #'zettel-workspace-daemon-schedule-ensure)`
+  → `lisp/daemon.el:1008 zettel-workspace-daemon-schedule-ensure` (idle timer,
+  `zettel-workspace-daemon-startup-idle-seconds` default **0**, `daemon.el:130`) →
+  `daemon.el:1023 zettel-workspace-daemon-ensure` → `:985 zettel-workspace-daemon--begin`
+  → probe/adopt or `zettel-workspace-daemon--build-and-start` →
+  `daemon-link.el:297 zettel-workspace-link-connect` → `:320
+  zettel-workspace-link--open-primary` → `:339 zettel-workspace-link--accept-primary`.
   Log operations along it: `elisp.daemon.ensure-scheduled`,
   `elisp.daemon.addr-absent`, `elisp.daemon.linking`, `elisp.link.open-pending`,
   `elisp.roster.subscribed`.
@@ -694,13 +694,13 @@ Go layer, N=20, budget PROVISIONAL 500/1500 ms, reusing
   `daemon-link` phases rather than re-derived. Emacs layer; the only new work
   is the percentile computation over `phases`.
 
-  **Structural note:** `daemon.el:789 agent-repl-daemon--boot-tick` polls at
-  `agent-repl-daemon-boot-poll-interval-seconds = 0.25s` (bounded by a 30 s
+  **Structural note:** `daemon.el:789 zettel-workspace-daemon--boot-tick` polls at
+  `zettel-workspace-daemon-boot-poll-interval-seconds = 0.25s` (bounded by a 30 s
   timeout), so cold start has a 250 ms quantum in it by construction.
 
 - **17b daemon start → first roster push. BUILD, but expect a near-zero
   number, and know why.** The roster is published BEFORE anything is served:
-  `daemon/cmd/agent-repld/graph.go`'s `Prime` hook calls
+  `daemon/cmd/zettel/graph.go`'s `Prime` hook calls
   `workspace/register.go:(*verbs).PublishRegistry` ("published the opening
   roster") ahead of the listener, and `publish.Topic.Subscribe` **replays the
   latest value to a new subscriber**. So a client subscribing after boot gets
@@ -923,7 +923,7 @@ probe numbers in the reason. Covered by `perf_decline_test.go`.
   catches "this got slower", which is the one a suite of absolute budgets
   with headroom will never catch.
 - A baseline is only ever rewritten deliberately, by a named make target
-  (`agent-repld test run -suite e2e-perf-baseline`), never automatically by a failing run. A
+  (`zettel test run -suite e2e-perf-baseline`), never automatically by a failing run. A
   baseline a red run can rewrite is not a baseline.
 - Baselines are recorded per host core count, because §C's numbers were taken
   on a 16-core host (`SPEC.md`'s own measurements say so) and a 4-core CI box
@@ -942,7 +942,7 @@ scheduler.
 - Every perf test is in one file per layer, guarded by a build tag `perf`, and
   **declares no `t.Parallel()`** — which is already how the Emacs-layer files
   behave.
-- Invocation, from `modules/app/agent-repl/e2e`, added to the Makefile beside
+- Invocation, from `modules/app/zettel/e2e`, added to the Makefile beside
   `test` and `coverage`:
 
   ```
@@ -995,12 +995,12 @@ and they are cheap, deterministic, and immune to machine load.
 | webapp | `webapp/src/lifecycle/lifecycle.ts:568` | adopt retry | 250 ms → 5000 ms, 60 s budget |
 | webapp | `webapp/src/sidebar/attention.ts:144` | `ATTENTION_PHASE_MS` | 500 ms per blink phase |
 | webapp | `webapp/src/clientlog-throttle.ts:70` | `DEFAULT_INTERVAL_MS` | 2000 ms log flush |
-| Emacs | `lisp/daemon.el:789` | `agent-repl-daemon-boot-poll-interval-seconds` | 250 ms (boot poll, 30 s cap) |
+| Emacs | `lisp/daemon.el:789` | `zettel-workspace-daemon-boot-poll-interval-seconds` | 250 ms (boot poll, 30 s cap) |
 | Emacs | `lisp/daemon-link.el:415` | reconnect backoff | 1.0 s → 5.0 s |
-| Emacs | `lisp/status.el:2313` | `agent-repl-ready-view-fade-delay` | 2.0 s (the repeating state-poll timer; comments calling it a "1 Hz heartbeat" are wrong about the period) |
-| Emacs | `lisp/status.el:774` | `agent-repl-status-blink-schedule` | 0.0/0.5/1.0/1.5/2.0 s |
+| Emacs | `lisp/status.el:2313` | `zettel-workspace-ready-view-fade-delay` | 2.0 s (the repeating state-poll timer; comments calling it a "1 Hz heartbeat" are wrong about the period) |
+| Emacs | `lisp/status.el:774` | `zettel-workspace-status-blink-schedule` | 0.0/0.5/1.0/1.5/2.0 s |
 | Emacs | `lisp/autosave.el:120` | autosave | 300 s |
-| Emacs | `lisp/host.el:265` | `agent-repl-host-handover-retry-delay` | 200 ms |
+| Emacs | `lisp/host.el:265` | `zettel-workspace-host-handover-retry-delay` | 200 ms |
 
 ### E2. The structural assertions
 
@@ -1016,8 +1016,8 @@ and they are cheap, deterministic, and immune to machine load.
    `clock.ts` — the invariant four files already declare in prose, never
    enforced. This is the assertion that keeps row 23a true over time.
 4. **Every declared timer is registered.** Emacs routes keyed timers through
-   `lisp/core.el:67 agent-repl--register-timer` into `agent-repl--timers`,
-   with `agent-repl--required-timer-keys` pinning the required set. Assert the
+   `lisp/core.el:67 zettel-workspace--register-timer` into `zettel-workspace--timers`,
+   with `zettel-workspace--required-timer-keys` pinning the required set. Assert the
    live set equals the declared set — an unregistered repeating timer is
    exactly the idle-CPU defect row 23 was aimed at.
 5. **The sidecar cadence a perf budget was measured under is stated.** Assert
@@ -1042,13 +1042,13 @@ measurement on first green run.
 
 | # | assertion | layer | origin stamp | terminal stamp | clock | budget p50/p95 |
 |---|---|---|---|---|---|---|
-| F1 | `agent-repl-send` → daemon accepted the prompt | Emacs | advice on `agent-repl-send` | daemon record `daemon.prompthandler.submit`, same `workspace_id` | A3 + A1 | 20/50 ms |
-| F2 | `agent-repl-send` → composer erased | Emacs | advice on `agent-repl-send` | advice on `agent-repl--input-accepted` | A3 only | 15/40 ms |
+| F1 | `zettel-workspace-send` → daemon accepted the prompt | Emacs | advice on `zettel-workspace-send` | daemon record `daemon.prompthandler.submit`, same `workspace_id` | A3 + A1 | 20/50 ms |
+| F2 | `zettel-workspace-send` → composer erased | Emacs | advice on `zettel-workspace-send` | advice on `zettel-workspace--input-accepted` | A3 only | 15/40 ms |
 | F3 | response frame received → response bubble in DOM | webapp | captured real clock at `consume` entry | `consume` return, first `[data-unit="response"]` present | A4 + A5 | 20/50 ms |
 | F5 | interrupt click → footer arm `interrupted` | webapp | real clock at `interruptControl`'s click handler | `consume` return for the footer frame carrying the arm | A4 + A5 | 30/80 ms |
 | F8 | ask raised → question card `[data-state]` drawn | webapp | daemon `daemon.feed.question` is the ORIGIN in daemon time; the page measures `consume`→DOM only | `consume` return, `[data-row-kind="question"]` present | A4 + A5 | 30/80 ms |
-| F11 | `agent-repl-host-select` → `SelectWorkspace` ack landed | Emacs | advice on `agent-repl-host-select` | advice on the ack path setting `agent-repl-host-last-selected-id` | A3 only | 20/50 ms |
-| F14 | daemon killed → `agent-repl-link-drain-segment` reports disconnected | Emacs | Go `time.Now()` at the kill, plus the elisp stamp at the segment refresh | advice on `agent-repl-link--refresh-indicator` | A3 + A2 | 100/300 ms |
+| F11 | `zettel-workspace-host-select` → `SelectWorkspace` ack landed | Emacs | advice on `zettel-workspace-host-select` | advice on the ack path setting `zettel-workspace-host-last-selected-id` | A3 only | 20/50 ms |
+| F14 | daemon killed → `zettel-workspace-link-drain-segment` reports disconnected | Emacs | Go `time.Now()` at the kill, plus the elisp stamp at the segment refresh | advice on `zettel-workspace-link--refresh-indicator` | A3 + A2 | 100/300 ms |
 | F17 | Emacs launch → daemon link up | Emacs | the existing `daemon-link` phase in `Emacs.record` | same | already recorded | derive from 20 recorded phases; observed max to date 265 ms |
 
 Why these eight first:
@@ -1139,14 +1139,14 @@ operation vocabulary is checked. Recommendation: **accept**, as part of F3.
    disagree; one of them is wrong.
 
 3. `lisp/status.el`'s comments describe the state-poll timer as a "1 Hz
-   heartbeat"; the actual period is `agent-repl-ready-view-fade-delay` = 2.0 s
+   heartbeat"; the actual period is `zettel-workspace-ready-view-fade-delay` = 2.0 s
    (`status.el:2313`).
 
 4. The proposal's premise that "the sidecar polls spools at 50 ms" describes
    this suite's harness override, not the sidecar. Production is 1 s / 30 s
    (`shim-sidecar/main.go:70-71`).
 
-5. `proto/src/agentrepl/v1/service.proto` declares `Interrupt`,
+5. `proto/src/zettel/v1/service.proto` declares `Interrupt`,
    `AnswerQuestion`, `AnswerPermission` and `AnswerColdGate`, and elisp has a
    client for none of them. That is a scope fact, not necessarily a defect,
    but four rows of the proposal assumed otherwise.
@@ -1159,7 +1159,7 @@ operation vocabulary is checked. Recommendation: **accept**, as part of F3.
    log-reading tool, this document's harness included, must special-case it.
 
 7. **Three declared correlation fields are never populated.** `request_id`,
-   `agent_repl_session_id` and `claude_session_id` are reserved and promoted
+   `zettel_session_id` and `claude_session_id` are reserved and promoted
    in `daemon/internal/dlog/record.go:41-46` and written by nothing in the
    daemon. A reader correlating on them gets silence, not an error.
 
@@ -1288,10 +1288,10 @@ test's doc comment; collected here so no reader has to hunt.
 
 | §F row | phase 1 built | deferred to phase 2 |
 |---|---|---|
-| F1 | the daemon's ack, timed in Go | the `float-time` stamp at the `agent-repl-send` advice |
-| F2 | — (2a rides the same ack as F1) | the stamp at `agent-repl--input-accepted` |
+| F1 | the daemon's ack, timed in Go | the `float-time` stamp at the `zettel-workspace-send` advice |
+| F2 | — (2a rides the same ack as F1) | the stamp at `zettel-workspace--input-accepted` |
 | F11 | the `SelectWorkspace` ack (11a) and the webapp sidebar's marker (11c) | 11b, the roster push applied in Emacs |
-| F14 | the daemon's publish path for a participant loss | 14b, `agent-repl-link-drain-segment` |
+| F14 | the daemon's publish path for a participant loss | 14b, `zettel-workspace-link-drain-segment` |
 | F17 | 17b, the roster replay | 17a, the recorded `daemon-link` boot phase |
 
 **Row 11c's rpc is issued from the page's own client, not from the Go driver.**
@@ -1411,8 +1411,8 @@ one to reuse.
     that wide, and widening the tolerance until it fits would leave a check that
     detects nothing. So the drift is REPORTED — loudly, naming the percentile,
     the baseline, the drift and this finding — while the ABSOLUTE budgets fail
-    hard on every run as normal. `agent-repld test run -suite e2e-perf-enforce` (or
-    `AGENT_REPL_E2E_PERF_BASELINE=enforce`) turns the failure on, and is the
+    hard on every run as normal. `zettel test run -suite e2e-perf-enforce` (or
+    `ZETTEL_E2E_PERF_BASELINE=enforce`) turns the failure on, and is the
     right invocation on a quiet or dedicated host.
 
     **This is not a fallback the phase chose for itself; it is finding 13 in a

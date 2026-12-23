@@ -1,7 +1,6 @@
 package server
 
 import (
-	"agentrepl/shim-store/internal/testclose"
 	"bytes"
 	"context"
 	"crypto/tls"
@@ -16,12 +15,13 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zettel/shim-store/internal/testclose"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/proto/store/v1/storev1connect"
-	"agentrepl/shim-store/internal/db"
-	"agentrepl/shim-store/internal/logging"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
+	"zettel/proto/store/v1/storev1connect"
+	"zettel/shim-store/internal/db"
+	"zettel/shim-store/internal/logging"
 
 	"connectrpc.com/connect"
 	"golang.org/x/net/http2"
@@ -30,7 +30,7 @@ import (
 func TestMain(m *testing.M) {
 	// Nothing in this package can reach a vendor, and the suite states so
 	// rather than relying on that remaining true.
-	if err := os.Setenv("AGENT_REPL_FORBID_VENDOR_CALLS", "1"); err != nil {
+	if err := os.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1"); err != nil {
 		panic(err)
 	}
 	os.Exit(m.Run())
@@ -3357,7 +3357,7 @@ func TestARefusedCallsRequestIdReachesItsOneRecord(t *testing.T) {
 	h.logs.Reset()
 	const requestID = "req-unit-refused-01"
 	req := connect.NewRequest(&storev1.OpenAgentSessionRequest{Agent: agentID("")})
-	req.Header().Set("X-Agent-Repl-Request-Id", requestID)
+	req.Header().Set("X-Zettel-Request-Id", requestID)
 
 	// Act.
 	resp, err := h.client.OpenAgentSession(context.Background(), req)

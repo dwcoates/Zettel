@@ -8,7 +8,7 @@ import (
 
 // RPCName is the histogram every unary rpc the daemon answers lands in,
 // labeled by `rpc` (its method) and `outcome` ("ok" or its Connect code).
-const RPCName = "agentrepl_rpc_seconds"
+const RPCName = "zettel_rpc_seconds"
 
 // rpcBuckets span a unary rpc from a cached read to a slow write.
 var rpcBuckets = []float64{0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}

@@ -3,16 +3,16 @@ package sidebar
 import (
 	"time"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/repodivergence"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/ladder"
-	"agent-repld/internal/semver"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/streamslot"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/repodivergence"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/resolve/ladder"
+	"zettel/daemon/internal/semver"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/streamslot"
+	"zettel/daemon/internal/wsm"
 )
 
 // wsState is one workspace's live session accumulation — the half of a row the
@@ -57,7 +57,7 @@ type wsState struct {
 	endAnswered bool
 	// turnFault is the TURN FAULT the last turn's close raised
 	// (ladder.ResolveTurnFault): `vendor_blocked` on the vendor rung, or
-	// `turn_died` on the agent-repl rung. It stands until the next turn
+	// `turn_died` on the Zettel rung. It stands until the next turn
 	// starts (owner ruling, 2026-10-06), and the footer raises the same fault
 	// from the same close.
 	turnFault ladder.TurnFault
@@ -87,7 +87,7 @@ type wsState struct {
 	liveWorkSeen bool
 
 	// vendorBlocked reports evidence that the block is the vendor's or the
-	// account's rather than agent-repl's.
+	// account's rather than Zettel's.
 	vendorBlocked bool
 	// rateLimits is the windows whose newest rate-limit verdict rejected the
 	// session; a rate-limit event sets vendorBlocked to whether any stands.
@@ -182,7 +182,7 @@ type wsState struct {
 	opening bool
 	// vendorStart is where the vendor-start run stands (SetVendorStart): the
 	// vendor rung draws it, and while it stands the link's own account of a
-	// dead route is not agent-repl's fault.
+	// dead route is not Zettel's fault.
 	vendorStart VendorStart
 	// networkFaults are the ids of the standing faults that say this machine
 	// cannot reach the network (NetworkFaultOpened): the network rung draws
@@ -593,7 +593,7 @@ type rosterState struct {
 	// gates are the shown cold gates by workspace (SetColdGate), each
 	// carried to the webhost's dock while its workspace is listed open.
 	gates map[ids.WorkspaceID]coldGate
-	// version is the agent-repl release the rail's header states
+	// version is the Zettel release the rail's header states
 	// (DeployedVersion), nil while none is resolved.
 	version *semver.Version
 	// versionReleasedAt is when that release's tag was made.

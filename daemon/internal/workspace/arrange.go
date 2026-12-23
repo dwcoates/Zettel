@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"slices"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/wsm"
 )
 
 // The ArrangeSidebar verbs: the repository grouping's arrangement, which the
@@ -222,7 +222,7 @@ func arrangementRefusal(log dlog.Logger, err error) *Refusal {
 	switch {
 	case errors.As(err, &sub):
 		return refuseWith(log, arrangeRPC, ArmUnknownSubsection, err.Error(), true,
-			map[string]any{"subsection": &agentreplv1.SubsectionRef{Id: string(sub.ID)}})
+			map[string]any{"subsection": &zettelv1.SubsectionRef{Id: string(sub.ID)}})
 	case errors.Is(err, wsm.ErrUnknownRepository):
 		return refuse(log, arrangeRPC, ArmUnknownRepository, err.Error(), true)
 	case errors.Is(err, wsm.ErrNotFound):

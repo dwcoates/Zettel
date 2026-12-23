@@ -4,7 +4,7 @@ syntax = "proto3";
 
 package resourcemanager.v1;
 
-option go_package = "agentrepl/proto/resourcemanager/v1;resourcemanagerv1";
+option go_package = "zettel/proto/resourcemanager/v1;resourcemanagerv1";
 
 message OpenWindowRequest {
   // The window's id, made by the daemon, which CloseWindow names. A request

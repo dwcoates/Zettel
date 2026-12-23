@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/refusalarm"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/refusalarm"
+	"zettel/daemon/internal/wsm"
 )
 
 func TestValidateSlugAcceptsTheNamingRule(t *testing.T) {
@@ -23,7 +23,7 @@ func TestValidateSlugAcceptsTheNamingRule(t *testing.T) {
 		{name: "one word", slug: "login"},
 		{name: "two words", slug: "flaky-login"},
 		{name: "three words", slug: "flaky-login-test"},
-		{name: "four words", slug: "agent-repl-emacs-bindings"},
+		{name: "four words", slug: "zettel-emacs-bindings"},
 		{name: "digits are words", slug: "bump-v2-deps"},
 	}
 	for _, tt := range tests {
@@ -120,7 +120,7 @@ func TestSlugWordCountCountsAlphanumericRuns(t *testing.T) {
 		answer string
 		want   int
 	}{
-		{name: "a well-shaped slug", answer: "agent-repl-input-shorter", want: 4},
+		{name: "a well-shaped slug", answer: "zettel-input-shorter", want: 3},
 		{name: "one word", answer: "login", want: 1},
 		{name: "a sentence", answer: "The name is flaky-login-test.", want: 6},
 		{name: "empty", answer: "", want: 0},
@@ -142,7 +142,7 @@ func TestSlugWordCountCountsAlphanumericRuns(t *testing.T) {
 // what the naming call's correction carries back to the model.
 func TestValidateSlugNamesAnOverLongAnswersWordCount(t *testing.T) {
 	// Arrange.
-	answer := "agent-repl-input-box-shorter"
+	answer := "zettel-input-box-much-shorter"
 
 	// Act.
 	err := ValidateSlug(answer)

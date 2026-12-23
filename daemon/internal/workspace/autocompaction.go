@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
-	shimv1 "agentrepl/proto/shim/v1"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
+	shimv1 "zettel/proto/shim/v1"
 )
 
 // opAutoCompaction is the operation every record of a workspace's

@@ -16,18 +16,18 @@ import (
 	"strconv"
 	"time"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/deployedversion"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/repodivergence"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/viewquiet"
-	"agent-repld/internal/vocab"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/deployedversion"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/publish"
+	"zettel/daemon/internal/repodivergence"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/viewquiet"
+	"zettel/daemon/internal/vocab"
+	"zettel/daemon/internal/wsm"
 )
 
 // Registry is the WSM-derived half of the roster: everything the durable
@@ -139,7 +139,7 @@ type Resolver interface {
 	// stream's release leaves its successor's reach standing.
 	AttachRecencyReach() (release func())
 	// ReportRecencyReach replaces, WHOLE, the standing stream's recency reach
-	// (agentrepl.v1.ReportRecencyReach): each open row whose workspace it
+	// (zettel.v1.ReportRecencyReach): each open row whose workspace it
 	// names carries that gutter (frontend.v1.RosterOpenRow.recency_gutter),
 	// and every other row none. ErrNoEmacsStream when no stream stands.
 	ReportRecencyReach(reach RecencyReach) error
@@ -186,7 +186,7 @@ type Resolver interface {
 	// later carries every change made before the call.
 	Revision() uint64
 	// MergedPage answers one page of merged workspaces' rows
-	// (agentrepl.v1.ListMergedWorkspaces), resolved on demand under the lock
+	// (zettel.v1.ListMergedWorkspaces), resolved on demand under the lock
 	// from the merged set the last push was resolved from, with that set's
 	// token. The rows are READS: resolving them feeds no durable sink and no
 	// departure. ErrMergedNotReady before any registry was published, and an
@@ -197,7 +197,7 @@ type Resolver interface {
 	// workspace is in both. False before any push.
 	MergedRows() ([]*frontendv1.RosterRow, *frontendv1.RosterPush, bool)
 	// SetInteracted records that the user interacted with the workspace AT
-	// (agentrepl.v1.ReportUserInteraction, or a link followed in its page):
+	// (zettel.v1.ReportUserInteraction, or a link followed in its page):
 	// the row is drawn viewed (frontend.v1.RosterRowViewed) on the arm it
 	// stands on now, until its next status change, and AT becomes the row's
 	// interaction recency (frontend.v1.RosterRowLastInteracted). It takes on
@@ -206,7 +206,7 @@ type Resolver interface {
 	SetInteracted(ws ids.WorkspaceID, at time.Time)
 	// SetUnviewed lowers the workspace's viewed fact because the user switched
 	// away with text still in its composer
-	// (agentrepl.v1.UserInteractionLeftWithDraft): the row is drawn unviewed
+	// (zettel.v1.UserInteractionLeftWithDraft): the row is drawn unviewed
 	// until the user's next interaction, and its interaction recency stands.
 	// Idempotent: a row that is not viewed changes nothing.
 	SetUnviewed(ws ids.WorkspaceID)
@@ -339,7 +339,7 @@ type Resolver interface {
 	// incumbent's roster stream ended. FN runs under the resolver's lock, so
 	// it returns at once and never calls the resolver.
 	NotifyNextPublication(fn func(revision uint64))
-	// DeployedVersion installs the agent-repl version the daemon deploys
+	// DeployedVersion installs the Zettel version the daemon deploys
 	// from, drawn in the rail's header as its bare release
 	// (frontend.v1.WorkspaceRoster.version); nil withdraws it. The deployed
 	// version's loop is the one caller.

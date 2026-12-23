@@ -53,7 +53,7 @@ SUPERSEDED IN SHAPE (2026-11-19): the glyph now rides
   so no roster publication can draw an emoji-ack row without its glyph.
 - One glyph decision in the daemon (`internal/resolve/nameglyph`), one drawing
   in the webapp (`src/name-glyph.ts`), one drawing in Emacs
-  (`agent-repl-name-glyph-string` in `lisp/core.el`).
+  (`zettel-name-glyph-string` in `lisp/core.el`).
 - Size: the webapp draws the glyph at `1em` with `line-height: 1`. Emacs
   scales it by the ratio of the text font's line height to the emoji font's,
   read from the fonts Emacs actually picks (measured 2026-11-18: Menlo 13px is

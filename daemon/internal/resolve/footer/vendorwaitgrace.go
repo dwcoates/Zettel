@@ -3,9 +3,9 @@ package footer
 import (
 	"time"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // THE VENDOR-WAIT GRACE.

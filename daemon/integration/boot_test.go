@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
-	"agent-repld/internal/rollout"
+	"zettel/daemon/integration/grantedclock"
+	"zettel/daemon/integration/harness"
+	"zettel/daemon/internal/rollout"
 
 	"connectrpc.com/connect"
 )
@@ -177,7 +177,7 @@ func TestJSONCodecServesRegisterAndAPerWorkspaceVerb(t *testing.T) {
 	ws := harness.Register(t, d, repo.Dir)
 
 	// Assert: a per-workspace verb round-trips too.
-	if _, err := d.Client().SelectWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: ws})); err != nil {
+	if _, err := d.Client().SelectWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ws})); err != nil {
 		t.Fatalf("SelectWorkspace over the JSON codec = error %v, want a success", err)
 	}
 
@@ -194,7 +194,7 @@ func TestJSONCodecServesRegisterAndAPerWorkspaceVerb(t *testing.T) {
 // ---- audit-3 critique 9: layout-version and corrupt-row boot refusals ----
 
 // TestBootRefusesACorruptTaskRow pins that a corrupt row of `tasks` fails the
-// boot, not just an rpc: cmd/agent-repld/run.go's Prime step runs
+// boot, not just an rpc: cmd/zettel/run.go's Prime step runs
 // verbs.PublishRegistry BEFORE the server ever serves (internal/workspace/
 // register.go: "a daemon that has just booted... would leave
 // WatchWorkspaceRoster with no value to deliver"), and PublishRegistry reads
@@ -208,7 +208,7 @@ func TestBootRefusesACorruptTaskRow(t *testing.T) {
 	// The run log is a symlink each runtime relinks onto its own file, so this
 	// daemon's sweep reads the SUCCESSOR's records; it declares the same list.
 	d.ExpectWarnings("daemon.cmd.serve", "daemon.workspace.register", "daemon.wsm.tasks")
-	created, err := d.Client().CreateTask(d.Ctx(), connect.NewRequest(&agentreplv1.CreateTaskRequest{Title: "land the rebuild"}))
+	created, err := d.Client().CreateTask(d.Ctx(), connect.NewRequest(&zettelv1.CreateTaskRequest{Title: "land the rebuild"}))
 	if err != nil {
 		t.Fatalf("CreateTask = error %v, want a task ref", err)
 	}
@@ -269,7 +269,7 @@ func TestBootRefusesACorruptSessionRowOfAnAdoptedWorkspace(t *testing.T) {
 	// The crash-restart's own stale daemon.addr is reported by the boot that
 	// overwrites it; TestAStaleAddressFileIsReportedAndOverwritten is where
 	// that record is the subject.
-	nd := harness.StartDaemon(t, harness.Opts{ExpectWarnings: []string{"daemon.boot.adopt", "daemon.wsm.session", "daemon.cmd.claim"}, StateDir: f.d.StateDir, ExtraEnv: []string{"AGENT_REPL_LOCK_DIR=" + f.d.LockDir}, ExpectEarlyExit: true})
+	nd := harness.StartDaemon(t, harness.Opts{ExpectWarnings: []string{"daemon.boot.adopt", "daemon.wsm.session", "daemon.cmd.claim"}, StateDir: f.d.StateDir, ExtraEnv: []string{"ZETTEL_LOCK_DIR=" + f.d.LockDir}, ExpectEarlyExit: true})
 	code := nd.AwaitExit()
 
 	// Assert
@@ -420,8 +420,8 @@ func TestBootServesThoughASurvivingShimIsUnreachable(t *testing.T) {
 	nd := harness.StartDaemon(t, harness.Opts{
 		StateDir: f.d.StateDir,
 		ExtraEnv: []string{
-			"AGENT_REPL_LOCK_DIR=" + f.d.LockDir,
-			"AGENT_REPL_BOOT_ADOPT_BOUND=300ms",
+			"ZETTEL_LOCK_DIR=" + f.d.LockDir,
+			"ZETTEL_BOOT_ADOPT_BOUND=300ms",
 		},
 		ExpectWarnings: []string{"daemon.boot.adopt", "daemon.shimclient.adopt", "daemon.rollout.reconcile"},
 	})
@@ -456,8 +456,8 @@ func TestAnUnhealthySurvivorIsAdoptedWithinTheBound(t *testing.T) {
 	nd := harness.StartDaemon(t, harness.Opts{
 		StateDir: f.d.StateDir,
 		ExtraEnv: []string{
-			"AGENT_REPL_LOCK_DIR=" + f.d.LockDir,
-			"AGENT_REPL_BOOT_ADOPT_BOUND=60s",
+			"ZETTEL_LOCK_DIR=" + f.d.LockDir,
+			"ZETTEL_BOOT_ADOPT_BOUND=60s",
 		},
 		ExpectWarnings: []string{"daemon.shimclient.ready", "daemon.health.open_fault", "daemon.health.session", "daemon.boot.adopt", "daemon.shimclient.adopt"},
 	})
@@ -483,7 +483,7 @@ func awaitSessionFault(t *testing.T, d *harness.Daemon, ws *workspacev1.Workspac
 	d.AwaitWorkspaceLogRecord(workspaceDir, "the adopted shim's opening diagnostics routed", func(r harness.LogRecord) bool {
 		return r.PID == d.PID() && r.Operation == "daemon.sessionwatcher.session_update_routed" && r.Context["arm"] == "diagnostics"
 	})
-	resp, err := d.Client().SessionHealth(d.Ctx(), connect.NewRequest(&agentreplv1.SessionHealthRequest{Workspace: ws}))
+	resp, err := d.Client().SessionHealth(d.Ctx(), connect.NewRequest(&zettelv1.SessionHealthRequest{Workspace: ws}))
 	if err != nil {
 		t.Fatalf("SessionHealth = error %v, want an answer carrying the adopted shim's fault", err)
 	}
@@ -567,8 +567,8 @@ func TestBootAnswersHealthWhileTheOpenWorkspacesSessionsComeUp(t *testing.T) {
 	// Arrange: one open workspace, then the daemon that served it stands down.
 	f := newOpened(t, harness.Opts{DurableState: true})
 	expectSessionKillRecords(f.d)
-	if _, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-		Action: &agentreplv1.UpdateShutdownScheduleRequest_Now{Now: &agentreplv1.UpdateShutdownScheduleNow{
+	if _, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+		Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
 			Reason: drainReasonOperator("the replacement under test"),
 		}},
 	})); err != nil {

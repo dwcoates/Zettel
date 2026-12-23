@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/sched"
-	"agentrepl/testrun/testenv"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/sched"
+	"zettel/testrun/testenv"
 )
 
 func unit(id string, p run.Profiler, env ...string) run.Spec {

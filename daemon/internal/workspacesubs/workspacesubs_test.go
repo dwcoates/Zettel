@@ -10,17 +10,17 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/briefprompt/briefprompttest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/briefprompt/briefprompttest"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/wsm"
 )
 
 const (
@@ -152,7 +152,7 @@ type fixture struct {
 	holds     *fakeHolds
 	judging   *fakeJudging
 	untold    *fakeUntold
-	status    func() *agentreplv1.WorkspaceStatus
+	status    func() *zettelv1.WorkspaceStatus
 	statusErr error
 	briefErr  error
 	mintErr   error
@@ -170,7 +170,7 @@ func newFixture() *fixture {
 		Holds:       f.holds,
 		Judging:     f.judging,
 		Untold:      f.untold,
-		Status: func(_ context.Context, ws ids.WorkspaceID) (*agentreplv1.WorkspaceStatus, error) {
+		Status: func(_ context.Context, ws ids.WorkspaceID) (*zettelv1.WorkspaceStatus, error) {
 			if f.statusErr != nil {
 				return nil, f.statusErr
 			}
@@ -202,14 +202,14 @@ func newFixture() *fixture {
 	return f
 }
 
-func idleStatus() *agentreplv1.WorkspaceStatus {
-	return &agentreplv1.WorkspaceStatus{
+func idleStatus() *zettelv1.WorkspaceStatus {
+	return &zettelv1.WorkspaceStatus{
 		Workspace:   &workspacev1.WorkspaceRef{Id: string(followed)},
 		Name:        "followed",
 		Branch:      "agent/followed",
-		MergeTarget: &agentreplv1.WorkspaceStatusMergeTarget{Target: &agentreplv1.WorkspaceStatusMergeTarget_Primary{Primary: &agentreplv1.WorkspaceStatusMergeTargetPrimary{}}},
-		Standing: &agentreplv1.WorkspaceStatusStanding{Standing: &agentreplv1.WorkspaceStatusStanding_Open{Open: &agentreplv1.WorkspaceStatusOpen{
-			Activity: &agentreplv1.WorkspaceStatusActivity{Activity: &agentreplv1.WorkspaceStatusActivity_Idle{Idle: &agentreplv1.WorkspaceStatusActivityIdle{}}}}}},
+		MergeTarget: &zettelv1.WorkspaceStatusMergeTarget{Target: &zettelv1.WorkspaceStatusMergeTarget_Primary{Primary: &zettelv1.WorkspaceStatusMergeTargetPrimary{}}},
+		Standing: &zettelv1.WorkspaceStatusStanding{Standing: &zettelv1.WorkspaceStatusStanding_Open{Open: &zettelv1.WorkspaceStatusOpen{
+			Activity: &zettelv1.WorkspaceStatusActivity{Activity: &zettelv1.WorkspaceStatusActivity_Idle{Idle: &zettelv1.WorkspaceStatusActivityIdle{}}}}}},
 	}
 }
 
@@ -255,7 +255,7 @@ func TestEachEdgeIsToldToTheSubscribersThatAskedForIt(t *testing.T) {
 		{name: "a pull request taken as its own", edge: func(s *Service) {
 			s.PullRequestOwned(followed, wsm.PullRequestKey{Owner: "acme", Repo: "definitions", Number: 7})
 		}, event: wsm.WorkspaceEventPullRequest,
-			words: "owns pull request https://github.com/acme/definitions/pull/7; to be told when it merges, follow it with `agent-repld workspace pr-subscribe here -pr https://github.com/acme/definitions/pull/7`."},
+			words: "owns pull request https://github.com/acme/definitions/pull/7; to be told when it merges, follow it with `zettel workspace pr-subscribe here -pr https://github.com/acme/definitions/pull/7`."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -287,10 +287,10 @@ func TestAParentIsToldAsTheParentAndASubscriberAsASubscriber(t *testing.T) {
 		wantNot       string
 	}{
 		{name: "a parent following its child", parentFollows: true,
-			want:    []string{"This is your child workspace `followed`'s one update to you, its conclusion", "agent-repld workspace subscribe followed -events turn_ended,needs_input"},
+			want:    []string{"This is your child workspace `followed`'s one update to you, its conclusion", "zettel workspace subscribe followed -events turn_ended,needs_input"},
 			wantNot: "unsubscribe"},
 		{name: "a subscriber", parentFollows: false,
-			want:    []string{"A workspace you subscribed to changed.", "unsubscribe through `agent-repld workspace unsubscribe`"},
+			want:    []string{"A workspace you subscribed to changed.", "unsubscribe through `zettel workspace unsubscribe`"},
 			wantNot: "Your child workspace"},
 	}
 	for _, tt := range tests {
@@ -404,23 +404,23 @@ func TestAnEdgeThatCannotBeToldIsRecorded(t *testing.T) {
 
 func TestStatusWordsStatesTheStatus(t *testing.T) {
 	ownerRef := &workspacev1.WorkspaceRef{Id: "ws-owner", Dir: "/wt/owner"}
-	into := &agentreplv1.WorkspaceStatusMergeTarget{Target: &agentreplv1.WorkspaceStatusMergeTarget_Workspace{Workspace: &agentreplv1.WorkspaceStatusMergeTargetWorkspace{
+	into := &zettelv1.WorkspaceStatusMergeTarget{Target: &zettelv1.WorkspaceStatusMergeTarget_Workspace{Workspace: &zettelv1.WorkspaceStatusMergeTargetWorkspace{
 		Workspace: ownerRef}}}
-	closed := &agentreplv1.WorkspaceStatusStanding{Standing: &agentreplv1.WorkspaceStatusStanding_Finished{Finished: &agentreplv1.WorkspaceStatusFinished{}}}
+	closed := &zettelv1.WorkspaceStatusStanding{Standing: &zettelv1.WorkspaceStatusStanding_Finished{Finished: &zettelv1.WorkspaceStatusFinished{}}}
 	tests := []struct {
 		name   string
-		status func() *agentreplv1.WorkspaceStatus
+		status func() *zettelv1.WorkspaceStatus
 		want   string
 	}{
 		{name: "an open workspace on the primary branch", status: idleStatus,
 			want: "Its status now: `followed`, on branch `agent/followed`, lands on the primary branch; open, idle."},
-		{name: "a closed backlogged child of its owner", status: func() *agentreplv1.WorkspaceStatus {
+		{name: "a closed backlogged child of its owner", status: func() *zettelv1.WorkspaceStatus {
 			s := idleStatus()
 			s.MergeTarget, s.Standing, s.Backlogged = into, closed, true
-			s.Owner = &agentreplv1.WorkspaceStatusOwner{Workspace: ownerRef}
+			s.Owner = &zettelv1.WorkspaceStatusOwner{Workspace: ownerRef}
 			return s
 		}, want: "Its status now: `followed`, on branch `agent/followed`, lands into the workspace at `/wt/owner`; closed, backlogged."},
-		{name: "an open peer landing into another workspace, which lands itself", status: func() *agentreplv1.WorkspaceStatus {
+		{name: "an open peer landing into another workspace, which lands itself", status: func() *zettelv1.WorkspaceStatus {
 			s := idleStatus()
 			s.MergeTarget = into
 			return s
@@ -462,11 +462,11 @@ func TestTheSupersedingNoticeCarriesTheStatusAsItNowStands(t *testing.T) {
 	f := newFixture()
 	f.subs.subs = []wsm.WorkspaceSubscription{subscribed(watcherA, wsm.WorkspaceEventTurnStarted, wsm.WorkspaceEventFinished)}
 	reads := 0
-	f.status = func() *agentreplv1.WorkspaceStatus {
+	f.status = func() *zettelv1.WorkspaceStatus {
 		reads++
 		st := idleStatus()
 		if reads > 1 {
-			st.Standing = &agentreplv1.WorkspaceStatusStanding{Standing: &agentreplv1.WorkspaceStatusStanding_Finished{Finished: &agentreplv1.WorkspaceStatusFinished{}}}
+			st.Standing = &zettelv1.WorkspaceStatusStanding{Standing: &zettelv1.WorkspaceStatusStanding_Finished{Finished: &zettelv1.WorkspaceStatusFinished{}}}
 		}
 		return st
 	}
@@ -568,20 +568,20 @@ func TestEventSentencePanicsOnAPullRequestMismatchedToItsEvent(t *testing.T) {
 }
 
 func TestEveryDeclaredWorkspaceNoticeEventHasItsStoreEvent(t *testing.T) {
-	want := map[agentreplv1.WorkspaceNoticeEvent]wsm.WorkspaceEvent{
-		agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_TURN_STARTED: wsm.WorkspaceEventTurnStarted,
-		agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_TURN_ENDED:   wsm.WorkspaceEventTurnEnded,
-		agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_NEEDS_INPUT:  wsm.WorkspaceEventNeedsInput,
-		agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_FINISHED:     wsm.WorkspaceEventFinished,
-		agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_PULL_REQUEST: wsm.WorkspaceEventPullRequest,
-		agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED:     wsm.WorkspaceEventDeployed,
-		agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_EVICTED:      wsm.WorkspaceEventEvicted,
-		agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_COLD_GATED:   wsm.WorkspaceEventColdGated,
+	want := map[zettelv1.WorkspaceNoticeEvent]wsm.WorkspaceEvent{
+		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_TURN_STARTED: wsm.WorkspaceEventTurnStarted,
+		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_TURN_ENDED:   wsm.WorkspaceEventTurnEnded,
+		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_NEEDS_INPUT:  wsm.WorkspaceEventNeedsInput,
+		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_FINISHED:     wsm.WorkspaceEventFinished,
+		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_PULL_REQUEST: wsm.WorkspaceEventPullRequest,
+		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED:     wsm.WorkspaceEventDeployed,
+		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_EVICTED:      wsm.WorkspaceEventEvicted,
+		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_COLD_GATED:   wsm.WorkspaceEventColdGated,
 	}
-	for number := range agentreplv1.WorkspaceNoticeEvent_name {
-		event := agentreplv1.WorkspaceNoticeEvent(number)
+	for number := range zettelv1.WorkspaceNoticeEvent_name {
+		event := zettelv1.WorkspaceNoticeEvent(number)
 		// The bundle is no event: TestTheLifecycleBundle... holds it.
-		if event == agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_UNSPECIFIED || event == agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_LIFECYCLE {
+		if event == zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_UNSPECIFIED || event == zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_LIFECYCLE {
 			continue
 		}
 		t.Run(event.String(), func(t *testing.T) {
@@ -592,7 +592,7 @@ func TestEveryDeclaredWorkspaceNoticeEventHasItsStoreEvent(t *testing.T) {
 			}
 
 			// Act
-			got := EventsOf([]agentreplv1.WorkspaceNoticeEvent{event})
+			got := EventsOf([]zettelv1.WorkspaceNoticeEvent{event})
 			back := EventProto(stored)
 
 			// Assert
@@ -605,21 +605,21 @@ func TestEveryDeclaredWorkspaceNoticeEventHasItsStoreEvent(t *testing.T) {
 
 func TestTheLifecycleBundleIsWhatASubscriptionNamingNoEventsHolds(t *testing.T) {
 	const (
-		bundle = agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_LIFECYCLE
-		turn   = agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_TURN_ENDED
+		bundle = zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_LIFECYCLE
+		turn   = zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_TURN_ENDED
 	)
 	lifecycle := wsm.NewWorkspaceEvents(wsm.WorkspaceEventFinished, wsm.WorkspaceEventDeployed, wsm.WorkspaceEventEvicted, wsm.WorkspaceEventColdGated)
 	tests := []struct {
 		name   string
-		events []agentreplv1.WorkspaceNoticeEvent
+		events []zettelv1.WorkspaceNoticeEvent
 		want   wsm.WorkspaceEvents
 	}{
 		{name: "no events", want: lifecycle},
-		{name: "the bundle named", events: []agentreplv1.WorkspaceNoticeEvent{bundle}, want: lifecycle},
-		{name: "the bundle named twice", events: []agentreplv1.WorkspaceNoticeEvent{bundle, bundle}, want: lifecycle},
-		{name: "the bundle and an event it holds", events: []agentreplv1.WorkspaceNoticeEvent{bundle, agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED}, want: lifecycle},
-		{name: "the bundle and a turn event asked for by name", events: []agentreplv1.WorkspaceNoticeEvent{bundle, turn}, want: lifecycle | wsm.NewWorkspaceEvents(wsm.WorkspaceEventTurnEnded)},
-		{name: "a turn event alone holds no lifecycle event", events: []agentreplv1.WorkspaceNoticeEvent{turn}, want: wsm.NewWorkspaceEvents(wsm.WorkspaceEventTurnEnded)},
+		{name: "the bundle named", events: []zettelv1.WorkspaceNoticeEvent{bundle}, want: lifecycle},
+		{name: "the bundle named twice", events: []zettelv1.WorkspaceNoticeEvent{bundle, bundle}, want: lifecycle},
+		{name: "the bundle and an event it holds", events: []zettelv1.WorkspaceNoticeEvent{bundle, zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED}, want: lifecycle},
+		{name: "the bundle and a turn event asked for by name", events: []zettelv1.WorkspaceNoticeEvent{bundle, turn}, want: lifecycle | wsm.NewWorkspaceEvents(wsm.WorkspaceEventTurnEnded)},
+		{name: "a turn event alone holds no lifecycle event", events: []zettelv1.WorkspaceNoticeEvent{turn}, want: wsm.NewWorkspaceEvents(wsm.WorkspaceEventTurnEnded)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -686,7 +686,7 @@ func TestEventsOfPanicsOnAnEventWithNoStoreEvent(t *testing.T) {
 	}()
 
 	// Act
-	EventsOf([]agentreplv1.WorkspaceNoticeEvent{agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_UNSPECIFIED})
+	EventsOf([]zettelv1.WorkspaceNoticeEvent{zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_UNSPECIFIED})
 }
 
 func TestEventProtoPanicsOnAnUndeclaredEvent(t *testing.T) {

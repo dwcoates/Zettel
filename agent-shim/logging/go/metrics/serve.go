@@ -16,7 +16,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/prometheus/common/expfmt"
 
-	"agentrepl/logging/metrics/storeimport"
+	"zettel/logging/metrics/storeimport"
 )
 
 // Path is the one route a metrics surface serves.
@@ -39,7 +39,7 @@ const StoreFile = storeimport.File
 type Config struct {
 	// Program is one of Programs.
 	Program string
-	// Root is the metrics root (production: ~/.cache/agent-repl/metrics).
+	// Root is the metrics root (production: ~/.cache/zettel/metrics).
 	// Empty is OFF.
 	Root string
 	// Registry is what /metrics serves.

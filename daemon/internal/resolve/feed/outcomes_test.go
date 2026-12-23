@@ -3,7 +3,7 @@ package feed
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // succeededHookEntry is a settled, succeeded hook: an entry that draws no row.

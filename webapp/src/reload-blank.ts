@@ -13,7 +13,7 @@
  * switch-latency.ts measures that. Both clocks are the host's wall clock
  * (wall-latency.ts).
  */
-import { ReportedLatencyKind } from "../../proto/gen/ts/agentrepl/v1/endpoint_report_latencies_pb";
+import { ReportedLatencyKind } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import type { Presence } from "./presence.js";
 import type { SwitchLatencyEnv } from "./switch-latency.js";
 import { recordWallLatency, type RecordLatency } from "./wall-latency.js";

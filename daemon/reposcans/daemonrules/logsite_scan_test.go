@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/logging/logsite/scan"
+	"zettel/logging/logsite/scan"
 
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
 // daemonLogCalls are the shapes of every dlog call: the four levels, each
@@ -23,7 +23,7 @@ var daemonLogCalls = scan.Calls(3, 1, 2, "Debug", "Info", "Warn", "Error")
 func TestEveryDaemonLogSiteIsSound(t *testing.T) {
 	// Arrange.
 	sourcescan.InPackage(t, daemonRootDir)
-	spec := scan.Spec{Runtime: "daemon", Module: "agent-repld", Root: ".", Calls: daemonLogCalls}
+	spec := scan.Spec{Runtime: "daemon", Module: "zettel", Root: ".", Calls: daemonLogCalls}
 
 	// Act and Assert.
 	started := time.Now()

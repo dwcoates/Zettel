@@ -1,12 +1,12 @@
 package wsm
 
 import (
-	"agent-repld/internal/sqlrows"
 	"context"
 	"errors"
 	"slices"
 	"testing"
 	"time"
+	"zettel/daemon/internal/sqlrows"
 )
 
 // productionRepo is a repository key for the production check tests, and

@@ -8,14 +8,14 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
 // THE RECORDS THE DEPLOY CHECKS LEAVE OUT (owner ruling, 2026-11-19). A
 // deploy check reads every warning and error since the last one, and some of
 // those are no problem a deploy could cause: a fault of something outside
-// agent-repl that passes on its own, or a one-off the user's own action
+// Zettel that passes on its own, or a one-off the user's own action
 // causes. Each such KIND of record is kept here, so the daemon drops its
 // records before it judges whether a window holds anything and before it
 // writes the window's digest. A window that holds only such records runs no
@@ -33,7 +33,7 @@ import (
 // deploy checks leave out, seeded with the kinds the owner ruled ignorable
 // before the table existed: the spell checker's no-reply, GitHub's 404 for a
 // gone parent comment, and every failure of the vendor query (owner ruling,
-// 2026-11-19: a vendor or a network problem, never agent-repl's).
+// 2026-11-19: a vendor or a network problem, never Zettel's).
 //
 // IT IS AN ADDITIVE STEP: the build reads the table from its first deploy
 // check, which runs while an older daemon may still serve. Marked a contract
@@ -49,7 +49,7 @@ CREATE TABLE deploy_ignored_records (
   PRIMARY KEY (operation, message_contains)
 );
 INSERT INTO deploy_ignored_records (operation, message_contains, why, added_at) VALUES
-  ('agent-repl.elisp-spell-no-reply-ws-s-buffer-s-word-s-process-s-pid-s-cause-s-outcome-reset', '',
+  ('zettel.elisp-spell-no-reply-ws-s-buffer-s-word-s-process-s-pid-s-cause-s-outcome-reset', '',
    'a one-off user-driven error: the spell checker gave no reply for a word', 1795132800000000000),
   ('daemon.ghclient.post', 'Parent comment not found',
    'GitHub''s own 404 for a comment whose parent is gone; it passes on its own', 1795132800000000000),

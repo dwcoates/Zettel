@@ -48,7 +48,7 @@ import "frontend/v1/feed.proto";
 import "frontend/v1/token_heat.proto";
 import "workspace/v1/workspace.proto";
 
-option go_package = "agentrepl/proto/frontend/v1;frontendv1";
+option go_package = "zettel/proto/frontend/v1;frontendv1";
 
 // ==========================================================================
 // THE FOOTER VIEW
@@ -167,20 +167,20 @@ message FooterStrip {
 //     1. an editor notice: a refusal, a rejection or a failure the editor's
 //        composer raised, drawn for five seconds;
 //     2. the daemon's restart, from its announcement until the daemon answers
-//        again, drawn from agentrepl.v1.WatchDaemon;
+//        again, drawn from zettel.v1.WatchDaemon;
 //     3. a deploy's progress on this workspace (FooterStrip.deploy).
 //
 // THE FAULT PARTITION — where every daemon fault kind lands on the strip.
 //
 // Three rules shape the mapping and are worked out here once.
 //
-//  1. STATUS IS THE FAULT'S DOMAIN. `agent_repl_fault` (BLUE, composer
-//     closed) carries the faults that mean one of agent-repl's own services
+//  1. STATUS IS THE FAULT'S DOMAIN. `zettel_fault` (BLUE, composer
+//     closed) carries the faults that mean one of Zettel's own services
 //     cannot serve the workspace; `network_fault` (BLUE) carries this
 //     machine being offline; `vendor_fault` (TURQUOISE, composer open,
 //     prompts held) carries everything the vendor (Claude, the Agent SDK)
-//     cannot do while agent-repl itself is fine. Precedence:
-//     agent_repl_fault > network_fault > vendor_fault.
+//     cannot do while Zettel itself is fine. Precedence:
+//     zettel_fault > network_fault > vendor_fault.
 //  2. SUBSTATUS IS A BUCKET, onto the activity values: several fault kinds
 //     land in one substatus, and no substatus was minted to match a kind
 //     one-for-one.
@@ -194,14 +194,14 @@ message FooterStrip {
 //
 //   | status           | substatus        | fault kinds                        |
 //   |------------------|------------------|------------------------------------|
-//   | agent_repl_fault | start_failed     | shim_start_failed, resume_failed,  |
+//   | zettel_fault | start_failed     | shim_start_failed, resume_failed,  |
 //   |                  |                  | relaunch_resume_failed,            |
 //   |                  |                  | adoption_window_expired (session), |
 //   |                  |                  | cold_gate_reopen_failed            |
-//   | agent_repl_fault | dead             | shim_died, bounce_died,            |
+//   | zettel_fault | dead             | shim_died, bounce_died,            |
 //   |                  |                  | session_absent                     |
-//   | agent_repl_fault | severed          | link_severed, watch_open_refused   |
-//   | agent_repl_fault | daemon_impaired  | prompts_dir_missing, wsm_read_only,|
+//   | zettel_fault | severed          | link_severed, watch_open_refused   |
+//   | zettel_fault | daemon_impaired  | prompts_dir_missing, wsm_read_only,|
 //   |                  |                  | log_sink_poisoned,                 |
 //   |                  |                  | successor_spawn_failed,            |
 //   |                  |                  | daemon_state_unreadable,           |
@@ -230,8 +230,8 @@ message FooterStrip {
 // shim that PUSHED a diagnostic is alive; a classifier run is a headless side
 // errand; an undetermined bounce disposition is an accounting question for a
 // human; an abandoned conversation is the record of what a SUCCESSFUL fresh
-// bring-up left behind. Saying `agent_repl_fault` of any of them would be false,
-// and it is not only a wording question: `agent_repl_fault` CLOSES THE COMPOSER
+// bring-up left behind. Saying `zettel_fault` of any of them would be false,
+// and it is not only a wording question: `zettel_fault` CLOSES THE COMPOSER
 // (webapp/src/main.ts), so escalating them would lock the user out of a
 // session that is serving perfectly.
 //
@@ -247,7 +247,7 @@ message FooterStrip {
 // `deploy_failed` is daemon-scoped and joins them because the daemon that ran
 // the deploy KEEPS SERVING on the build it already runs: a build that failed
 // installed nothing, an install that failed restarted nothing, and a service
-// that did not come back has its own faults. `agent_repl_fault` would close no
+// that did not come back has its own faults. `zettel_fault` would close no
 // composer, but it would still say the daemon cannot serve a session it is
 // serving. The fault's record names the step and its last line of output.
 //
@@ -266,7 +266,7 @@ message FooterStrip {
 //   |  the token ceiling, max turns, max      |  keeps its own `auth`,       |
 //   |  budget, a refusal, an execution error, |  `usage_limit` or `billing`) |
 //   |  every turn_failed stop reason)         |                              |
-//   | the vendor query died, or the agent     | agent_repl_fault · turn_died |
+//   | the vendor query died, or the agent     | zettel_fault · turn_died |
 //   |  process died, with the turn            |                              |
 //   | an interrupt, a Stop hook that ended    | no fault                     |
 //   |  the run, a deferred tool               |                              |
@@ -302,21 +302,21 @@ message FooterStatus {
     FooterStatusMerging merging = 5;
     // Detached work runs while the main thread is free.
     FooterStatusBackground background = 6;
-    // A VENDOR FAULT: agent-repl's own services serve this workspace, but
+    // A VENDOR FAULT: Zettel's own services serve this workspace, but
     // the vendor (Claude, the Agent SDK) cannot: an auth prompt, an exhausted
     // usage limit, a billing refusal, a vendor error, a retried API call, a
     // dead vendor query, or a vendor start being retried, rejected or given
     // up on. TURQUOISE: the workspace is USABLE — the composer stays OPEN and
     // a prompt sent meanwhile is held until the vendor serves again. Outranked
-    // by `agent_repl_fault` and `network_fault`.
+    // by `zettel_fault` and `network_fault`.
     FooterStatusVendorFault vendor_fault = 7;
     // Tag 8 is RETIRED: the asleep status died with hibernation leaving
     // the contract.
-    // AN AGENT-REPL FAULT: one of agent-repl's own services for this
+    // A ZETTEL FAULT: one of Zettel's own services for this
     // workspace is not serving — the shim is severed, dead or failed to
     // start, or the daemon itself is impaired. BLUE: the workspace is
     // unusable and the composer is CLOSED. It outranks every other fault.
-    FooterStatusAgentReplFault agent_repl_fault = 9;
+    FooterStatusZettelFault zettel_fault = 9;
     // A finish was requested and has not completed.
     FooterStatusFinishing finishing = 10;
     // MOMENTARY: context is being injected (memory, skills); falls back on
@@ -338,7 +338,7 @@ message FooterStatus {
     FooterStatusMerged merged = 14;
     // NO LONGER EMITTED: a failed turn's status is the fault its cause
     // names (owner ruling, 2026-10-06): `vendor_fault · vendor_error` or
-    // `agent_repl_fault · turn_died`. Kept so an older frame still decodes.
+    // `zettel_fault · turn_died`. Kept so an older frame still decodes.
     FooterStatusTurnFailed turn_failed = 15;
     // The session SERVES, but the daemon's view of it is compromised: a shim
     // component is dropping or delaying what it observes, or a shim taken
@@ -348,10 +348,10 @@ message FooterStatus {
     // It replaces `disconnected · degraded`, which is no longer emitted.
     FooterStatusDegraded degraded = 16;
     // A NETWORK FAULT: this machine cannot reach the network, so nothing
-    // that needs it (the vendor above all) can work, though agent-repl's own
+    // that needs it (the vendor above all) can work, though Zettel's own
     // services are up. Told apart from a vendor fault by the shim, which
     // separates an unreachable network from an answer the vendor gave. BLUE:
-    // the composer is CLOSED. Outranked only by `agent_repl_fault`.
+    // the composer is CLOSED. Outranked only by `zettel_fault`.
     FooterStatusNetworkFault network_fault = 17;
     // A PERMISSION GATE: a tool call the agent or one of its subagents made
     // waits on the user's consent, and the turn cannot go on until it is
@@ -370,7 +370,7 @@ message FooterStatus {
     // ruling, 2026-10-13): GREY, and the composer stays OPEN, a prompt sent
     // meanwhile is held until the session is up. It is the same coarse claim
     // as the roster's `init` arm, and ranks directly beneath
-    // `agent_repl_fault`.
+    // `zettel_fault`.
     FooterStatusStarting starting = 20;
     // A FINAL RESPONSE IS BEING UPDATED: the user sent a prompt while words
     // of a settled final response were highlighted, and the daemon is
@@ -764,7 +764,7 @@ message FooterStatusMerging {
     // workspace it drives to fall free. The roster draws it `merge_queued`.
     FooterSubStatusMergingAwaitingFree awaiting_free = 22;
     // The pull request this workspace owns stands in its repository's GitHub
-    // merge queue: GitHub, not agent-repl, lands it. The daemon follows the
+    // merge queue: GitHub, not Zettel, lands it. The daemon follows the
     // queue and restates the place on each read; nothing here is the
     // workspace's own doing beyond owning the pull request.
     FooterSubStatusMergingGithubMergeQueue github_merge_queue = 27;
@@ -1090,7 +1090,7 @@ message FooterStatusBackground {
   reserved 2, 1;
   reserved "quiet_stretch_ending";
   // Set while the workspace AWAITS CORRESPONDENCE from another workspace
-  // (agentrepl.v1.SetWorkspaceCorrespondence) and no turn runs: the reason
+  // (zettel.v1.SetWorkspaceCorrespondence) and no turn runs: the reason
   // the workspace stands in the background, whether or not detached work
   // runs too. UNSET while it awaits nothing.
   optional FooterStatusBackgroundAwaiting awaiting = 3;
@@ -1141,8 +1141,8 @@ message FooterStatusVendorFault {
     // which resolves `working`). The activity cell carries the retry line.
     FooterSubStatusVendorFaultApiRetrying api_retrying = 8;
   }
-  // Tag 7 (`daemon_impaired`) moved to `agent_repl_fault`: an impaired
-  // daemon is agent-repl's fault, never the vendor's.
+  // Tag 7 (`daemon_impaired`) moved to `zettel_fault`: an impaired
+  // daemon is Zettel's fault, never the vendor's.
   reserved 7, 5;
   reserved "daemon_impaired";
   // THE ACTIVITY CELL. ALWAYS SET. Why the vendor cannot serve, or the retry in
@@ -1186,7 +1186,7 @@ message FooterStatusVendorFaultCause {
   optional FooterStatusActivityAt retry_at = 2;
 }
 // The daemon itself is impaired; the fault line says how.
-message FooterSubStatusAgentReplFaultDaemonImpaired {}
+message FooterSubStatusZettelFaultDaemonImpaired {}
 
 // A DEPLOY'S PROGRESS, as one drawn line.
 //
@@ -1276,7 +1276,7 @@ message FooterStatusActivityUpdateComponent {
     // The news digest service, which makes and stands the daily Claude news
     // digest.
     FooterStatusActivityUpdateComponentNewsDigest news_digest = 13;
-    // The Resource Manager service, which measures every agent-repl process
+    // The Resource Manager service, which measures every Zettel process
     // and runs the daily storage sweep and landed-worktree reaper.
     FooterStatusActivityUpdateComponentResources resources = 14;
   }
@@ -1310,7 +1310,7 @@ message FooterStatusActivityUpdateComponentLogin {}
 message FooterStatusActivityUpdateComponentChessboard {}
 // The news digest service, which makes and stands the daily Claude news digest.
 message FooterStatusActivityUpdateComponentNewsDigest {}
-// The Resource Manager service, which measures every agent-repl process and
+// The Resource Manager service, which measures every Zettel process and
 // runs the daily storage sweep and landed-worktree reaper.
 message FooterStatusActivityUpdateComponentResources {}
 // One thing the deploy deferred on this workspace.
@@ -1326,53 +1326,53 @@ message FooterStatusActivityUpdateNote {
 message FooterStatusActivityUpdateNoteShimWhenIdle {}
 
 // The daemon's link to the session's shim is not serving.
-message FooterStatusAgentReplFault {
+message FooterStatusZettelFault {
   // The link's step.
   oneof substatus {
     // Tag 1 (`starting`) is RETIRED: a booting session is not a fault, and
     // is the `starting` status arm (owner ruling, 2026-10-13).
     // NO LONGER EMITTED: a link that serves with degradation is USABLE, so
     // it is the `degraded` status arm (owner ruling, 2026-09-28), never
-    // `agent_repl_fault`. Kept so an older frame still decodes.
-    FooterSubStatusAgentReplFaultDegraded degraded = 2;
+    // `zettel_fault`. Kept so an older frame still decodes.
+    FooterSubStatusZettelFaultDegraded degraded = 2;
     // The link was severed and reconnection is being attempted.
-    FooterSubStatusAgentReplFaultSevered severed = 3;
+    FooterSubStatusZettelFaultSevered severed = 3;
     // The shim process is gone.
-    FooterSubStatusAgentReplFaultDead dead = 4;
+    FooterSubStatusZettelFaultDead dead = 4;
     // The shim PROCESS failed to start, or a bring-up failed for a reason
     // that is not the vendor's. A vendor that did not start inside a healthy
     // shim is a `vendor_fault`, never this one.
-    FooterSubStatusAgentReplFaultStartFailed start_failed = 5;
+    FooterSubStatusZettelFaultStartFailed start_failed = 5;
     // The DAEMON itself is impaired: a fault stands that costs this session
     // something it needs from the daemon — its prompts directory, its state
     // client, its durable log sink, its own redeploy.
-    FooterSubStatusAgentReplFaultDaemonImpaired daemon_impaired = 10;
-    // THE LAST TURN DIED WITH AGENT-REPL'S OWN MACHINERY: its vendor query
+    FooterSubStatusZettelFaultDaemonImpaired daemon_impaired = 10;
+    // THE LAST TURN DIED WITH ZETTEL'S OWN MACHINERY: its vendor query
     // died, or the agent process died under it (a TURN FAULT, owner ruling,
     // 2026-10-06). It stands until the next turn starts, and the activity
     // cell's cause says which. The composer stays OPEN under it
     // (render-colors.json#composer_open_substatuses): the next prompt is what
     // ends it, so a closed composer would make the fault permanent.
-    FooterSubStatusAgentReplFaultTurnDied turn_died = 11;
+    FooterSubStatusZettelFaultTurnDied turn_died = 11;
   }
   // Tags 7–9 (`vendor_retry`, `vendor_rejection`, `vendor_failed`) moved to
   // `vendor_fault`: a vendor that will not start is the vendor's fault.
   reserved 1, 7, 8, 9, 6;
   reserved "starting", "vendor_retry", "vendor_rejection", "vendor_failed";
 
-  // THE ACTIVITY CELL. ALWAYS SET. Why agent-repl cannot serve the workspace.
+  // THE ACTIVITY CELL. ALWAYS SET. Why Zettel cannot serve the workspace.
   FooterActivityCause activity = 12;
 }
 // The link serves with degradation.
-message FooterSubStatusAgentReplFaultDegraded {}
+message FooterSubStatusZettelFaultDegraded {}
 // The link was severed and reconnection is being attempted.
-message FooterSubStatusAgentReplFaultSevered {}
+message FooterSubStatusZettelFaultSevered {}
 // The shim process is gone.
-message FooterSubStatusAgentReplFaultDead {}
+message FooterSubStatusZettelFaultDead {}
 // The shim failed to start.
-message FooterSubStatusAgentReplFaultStartFailed {}
-// The last turn died with agent-repl's own machinery.
-message FooterSubStatusAgentReplFaultTurnDied {}
+message FooterSubStatusZettelFaultStartFailed {}
+// The last turn died with Zettel's own machinery.
+message FooterSubStatusZettelFaultTurnDied {}
 // The vendor did not start and is being retried.
 message FooterSubStatusVendorFaultVendorRetry {}
 // The vendor refused the start; nothing retries.
@@ -1489,7 +1489,7 @@ message FooterActivitySettled {
 }
 
 // THE WORKSPACE'S ACTIVITY SENTENCE: what its last turn did, in the agent's
-// own words (agentrepl.v1.SetWorkspaceActivity). It stands until the agent
+// own words (zettel.v1.SetWorkspaceActivity). It stands until the agent
 // sets another or the conversation is cleared.
 message FooterActivitySentence {
   // Drawn verbatim. Never empty.
@@ -1544,10 +1544,10 @@ message FooterStatusActivityRetrying {
     // When the next attempt starts, so the line counts down to it, holding at
     // zero once it passes.
     FooterStatusActivityAt next_attempt = 3;
-    // The attempt is being made at this moment: agent-repl's own retry,
+    // The attempt is being made at this moment: Zettel's own retry,
     // stated as it is made (conversation.v1.SessionVendorErrorRetryAttempting).
     FooterStatusActivityRetryingNow retrying_now = 6;
-    // agent-repl's own retry waits for the network to return
+    // Zettel's own retry waits for the network to return
     // (conversation.v1.SessionVendorErrorRetryAwaitingNetwork): no instant
     // exists to count down to.
     FooterStatusActivityRetryingAwaitingNetwork awaiting_network = 7;
@@ -1954,7 +1954,7 @@ message FooterLiveWorkChips {
   // least one row.
   optional FooterChipChildren children = 8;
   // ⇉ — the workspaces this workspace is SUBSCRIBED to
-  // (agentrepl.v1.SubscribeWorkspace), open or not. Set iff the
+  // (zettel.v1.SubscribeWorkspace), open or not. Set iff the
   // subscriptions panel holds at least one row. It sits after the children
   // chip, so the strip's fallback reaches it last.
   optional FooterChipSubscriptions subscriptions = 9;
@@ -2239,7 +2239,7 @@ message FooterExpandedSubscriptions {
 // the summary; every later element is a column of its own, and the tokens,
 // duration and model columns mean what the agents panel's columns of the same
 // name mean, for the child's own session. The row is one row tall: the
-// child's turn activity (agentrepl.v1.SetWorkspaceActivity) is not drawn here
+// child's turn activity (zettel.v1.SetWorkspaceActivity) is not drawn here
 // (owner ruling, 2026-12-01; it read as detached from its row).
 message FooterChildRow {
   // The child's name, drawn verbatim in the canonical purple.
@@ -2304,7 +2304,7 @@ message FooterChildRowShortSummary {
   // The child's topbar title text, drawn verbatim.
   string text = 1;
 }
-// A click on the row selects the child: agentrepl.v1.SelectWorkspace with
+// A click on the row selects the child: zettel.v1.SelectWorkspace with
 // `target`, the same switch the sidebar row makes.
 message FooterChildRowSelect {
   // The child, echoed verbatim on the click.
@@ -2773,7 +2773,7 @@ message FooterSubStatusNetworkFaultOffline {}
 message FooterStatusNetworkFaultActivity {
   // That this machine cannot reach the network. ALWAYS SET.
   FooterActivityCause cause = 3;
-  // AGENT-REPL'S RETRY OF A FAILED TURN WAITS FOR THE NETWORK
+  // ZETTEL'S RETRY OF A FAILED TURN WAITS FOR THE NETWORK
   // (conversation.v1.SessionVendorErrorRetryAwaitingNetwork): the line goes
   // on to say the turn is retried when the network returns. UNSET when no
   // retry waits. The feed draws no failure for a turn whose retry is pending,

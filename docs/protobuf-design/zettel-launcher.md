@@ -2,9 +2,9 @@
 
 The owner's desktop banners stopped showing because a macOS Focus silenced
 `terminal-notifier`, an anonymous Homebrew tool whose banners carry its own
-terminal icon. The owner wants agent-repl to post its banners the way Slack or
+terminal icon. The owner wants Zettel to post its banners the way Slack or
 Chrome do: from an app bundle of its own, named Zettel (the coming name of
-agent-repl), with its own icon (a New York serif `Z` in the canonical purple),
+Zettel), with its own icon (a New York serif `Z` in the canonical purple),
 so that it has its own row in System Settings → Notifications and in each
 Focus's allowed apps. The owner ruled (2026-11-08): the app is named Zettel,
 it is RESIDENT, it lives in `~/Applications` so Spotlight and Finder show it,
@@ -56,7 +56,7 @@ design could only make it unlikely.
 Owner ruling (2026-11-21): the app is "the launcher", registered as
 Zettel.app. Its bundle ID is `app.zettel`, its launchd label
 `app.zettel.launcher`, and its socket holder `app.zettel.sockethold.launcher`.
-No name of the launcher carries `agentrepl`, because agent-repl is being
+No name of the launcher carries `zettel`, because Zettel is being
 renamed zettel; the permanent bundle ID in particular (macOS keys the
 notification permission and every Focus's allowed apps to it) must not name a
 system that is about to stop being called that. The rest follow the one name:
@@ -76,10 +76,10 @@ every banner and reports each click.
 ### 1. `launcher.v1`: what a daemon says to the launcher
 
 What: `proto/src/launcher/v1/launcher.proto`, with `PostBannerRequest` (an
-`agentrepl.v1.DesktopBanner` and `PostingDaemon.pid`), `PostBannerResponse`
-(either `agentrepl.v1.DesktopBannerPostOutcome`, one of posted, not_allowed or
+`zettel.v1.DesktopBanner` and `PostingDaemon.pid`), `PostBannerResponse`
+(either `zettel.v1.DesktopBannerPostOutcome`, one of posted, not_allowed or
 failed, or `PostBannerRefused`) and the socket at
-`~/.cache/agent-repl/sock/launcher.sock`.
+`~/.cache/zettel/sock/launcher.sock`.
 
 Why: the launcher is a server of its own socket, so what a daemon says to it
 is its own package, not part of the daemon's Connect surface.
@@ -126,7 +126,7 @@ Consequences and reasoning:
 - **`DesktopBannerPostOutcome` moved into `desktop_banner.proto`**, beside the
   banner, so `launcher.v1` imports one file for both.
 
-### 2. The DESKTOP BANNERS section of `agentrepl.v1` has one RPC
+### 2. The DESKTOP BANNERS section of `zettel.v1` has one RPC
 
 What: `WatchDesktopBanners` and `ReportDesktopBannerPosted` are deleted. The
 section (formerly DESKTOP NOTIFIER) keeps `ReportDesktopBannerClicked`.
@@ -165,16 +165,16 @@ address to report the click to the successor.
 
 ### 4. The launcher writes a build report; the launcher is a deploy component
 
-What: `~/.cache/agent-repl/run/launcher.build.json` (`{"pid","build"}`, the
-shared `agentrepl/logging/buildreport` shape, `buildreport.ServiceLauncher`);
-`DEPLOY_COMPONENT_LAUNCHER` in `agentrepl.v1.DeployComponent`;
+What: `~/.cache/zettel/run/launcher.build.json` (`{"pid","build"}`, the
+shared `zettel/logging/buildreport` shape, `buildreport.ServiceLauncher`);
+`DEPLOY_COMPONENT_LAUNCHER` in `zettel.v1.DeployComponent`;
 `FooterStatusActivityUpdateComponent.launcher` in `frontend.v1`.
 
 Why: with no stream, the launcher reports its build the way the store and the
 sidecar do, by a build-report file, so the deploy judges it with the same
 `serviceStaleness` every service uses (the first design's stream report and
 `deploy.Notifier.RunningBuild` are gone). The deploy then names the component
-on its own wire (`Deploy`'s outcomes, Emacs's `agent-repl-wire-deploy-components`)
+on its own wire (`Deploy`'s outcomes, Emacs's `zettel-workspace-wire-deploy-components`)
 and on the footer's update line, which renders arm names generically.
 `Restarter.RestartLauncher` ensures the launcher's socket holder
 (`Restarter.LauncherHolder`), registers the bundle with `lsregister -f`, then
@@ -186,7 +186,7 @@ value exist on every platform but are never sent on Linux.
 
 ### 5. One launcher at a time
 
-A `flock` on `~/.cache/agent-repl/run/launcher.lock` (released by the kernel
+A `flock` on `~/.cache/zettel/run/launcher.lock` (released by the kernel
 when the process dies) keeps one launcher running. A copy opened by hand while
 no resident launcher runs opens Emacs, runs `launchctl kickstart
 gui/<uid>/app.zettel.launcher` and exits; while the resident one runs, macOS

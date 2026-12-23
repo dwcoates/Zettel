@@ -7,12 +7,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
 const setModelOp = "daemon.server.set_workspace_model"
@@ -35,8 +35,8 @@ func setModelHarness(t *testing.T) (*harness, *dlog.TestLogger) {
 	return h, log
 }
 
-func setWorkspaceModel(h *harness, model string) (*connect.Response[agentreplv1.SetWorkspaceModelResponse], error) {
-	return h.Client.SetWorkspaceModel(context.Background(), connect.NewRequest(&agentreplv1.SetWorkspaceModelRequest{
+func setWorkspaceModel(h *harness, model string) (*connect.Response[zettelv1.SetWorkspaceModelResponse], error) {
+	return h.Client.SetWorkspaceModel(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceModelRequest{
 		Workspace: ref(), Requester: workspaceRequester(ref()), Model: &conversationv1.AgentModel{Name: model}}))
 }
 
@@ -46,7 +46,7 @@ func TestSetWorkspaceModelSetsTheModelOnlyAfterTheCompactionFinished(t *testing.
 	h.Turns.entered = make(chan struct{})
 	h.Turns.release = make(chan struct{})
 	type answer struct {
-		resp *connect.Response[agentreplv1.SetWorkspaceModelResponse]
+		resp *connect.Response[zettelv1.SetWorkspaceModelResponse]
 		err  error
 	}
 	answered := make(chan answer, 1)
@@ -84,41 +84,41 @@ func TestSetWorkspaceModelIsRefused(t *testing.T) {
 		name      string
 		model     string
 		arrange   func(h *harness)
-		got       func(*agentreplv1.SetWorkspaceModelError) bool
+		got       func(*zettelv1.SetWorkspaceModelError) bool
 		wantLevel string
 		wantArm   string
 		// untouched says nothing was compacted.
 		untouched bool
 	}{
 		{name: "a model outside the catalog", model: "gpt", untouched: true, wantLevel: "info", wantArm: "model_not_in_catalog",
-			got: func(e *agentreplv1.SetWorkspaceModelError) bool {
+			got: func(e *zettelv1.SetWorkspaceModelError) bool {
 				n := e.GetModelNotInCatalog()
 				return n.GetModel() == "gpt" && n.GetConfigDir() == "/home/.claude" && len(n.GetOptions()) == 2
 			}},
 		{name: "a login that served no catalog", model: "opus", untouched: true, wantLevel: "info", wantArm: "model_catalog_unknown",
 			arrange: func(h *harness) { h.Verbs.creationCatalog = workspace.CreationCatalog{ConfigDir: "/home/.claude"} },
-			got:     func(e *agentreplv1.SetWorkspaceModelError) bool { return e.GetModelCatalogUnknown() != nil }},
+			got:     func(e *zettelv1.SetWorkspaceModelError) bool { return e.GetModelCatalogUnknown() != nil }},
 		{name: "a finished workspace", model: "opus", untouched: true, wantLevel: "info", wantArm: "finished",
 			arrange: func(h *harness) {
 				ws := h.DB.workspaces[testWorkspaceID]
 				ws.Finished = true
 				h.DB.workspaces[testWorkspaceID] = ws
 			},
-			got: func(e *agentreplv1.SetWorkspaceModelError) bool { return e.GetFinished() != nil }},
+			got: func(e *zettelv1.SetWorkspaceModelError) bool { return e.GetFinished() != nil }},
 		{name: "a session at its cold gate", model: "opus", wantLevel: "debug", wantArm: "cold_gate",
 			arrange: func(h *harness) { h.Prompts.err = &workspace.Refusal{Arm: "cold_gate", Reason: "cold"} },
-			got:     func(e *agentreplv1.SetWorkspaceModelError) bool { return e.GetColdGate() != nil }},
+			got:     func(e *zettelv1.SetWorkspaceModelError) bool { return e.GetColdGate() != nil }},
 		{name: "a compaction that failed", model: "opus", wantLevel: "error", wantArm: "compaction_failed",
 			arrange: func(h *harness) { h.Turns.closes = wsm.CloseFailed },
-			got:     func(e *agentreplv1.SetWorkspaceModelError) bool { return e.GetCompactionFailed().GetHow() == "failed" }},
+			got:     func(e *zettelv1.SetWorkspaceModelError) bool { return e.GetCompactionFailed().GetHow() == "failed" }},
 		{name: "a compaction the user interrupted", model: "opus", wantLevel: "error", wantArm: "compaction_failed",
 			arrange: func(h *harness) { h.Turns.closes = wsm.CloseKilled },
-			got:     func(e *agentreplv1.SetWorkspaceModelError) bool { return e.GetCompactionFailed().GetHow() == "killed" }},
+			got:     func(e *zettelv1.SetWorkspaceModelError) bool { return e.GetCompactionFailed().GetHow() == "killed" }},
 		{name: "a vendor refusing the change", model: "opus", wantLevel: "error", wantArm: "vendor_refused",
 			arrange: func(h *harness) {
 				h.Verbs.setModelErr = &workspace.ShimRefusal{Arm: workspace.ArmShimVendorRefused, Detail: "no"}
 			},
-			got: func(e *agentreplv1.SetWorkspaceModelError) bool { return e.GetVendorRefused().GetDetail() == "no" }},
+			got: func(e *zettelv1.SetWorkspaceModelError) bool { return e.GetVendorRefused().GetDetail() == "no" }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -177,7 +177,7 @@ func TestSetWorkspaceModelRefusesAnUnknownWorkspace(t *testing.T) {
 	missing.Id = "ws-missing"
 
 	// Act
-	resp, err := h.Client.SetWorkspaceModel(context.Background(), connect.NewRequest(&agentreplv1.SetWorkspaceModelRequest{
+	resp, err := h.Client.SetWorkspaceModel(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceModelRequest{
 		Workspace: missing, Requester: userRequester(), Model: &conversationv1.AgentModel{Name: "opus"}}))
 
 	// Assert
@@ -189,17 +189,17 @@ func TestSetWorkspaceModelRefusesAnUnknownWorkspace(t *testing.T) {
 func TestSetWorkspaceModelRejectsAMalformedRequest(t *testing.T) {
 	tests := []struct {
 		name string
-		edit func(*agentreplv1.SetWorkspaceModelRequest)
+		edit func(*zettelv1.SetWorkspaceModelRequest)
 	}{
-		{name: "no model", edit: func(r *agentreplv1.SetWorkspaceModelRequest) { r.Model = nil }},
-		{name: "a blank model name", edit: func(r *agentreplv1.SetWorkspaceModelRequest) { r.Model = &conversationv1.AgentModel{} }},
-		{name: "no requester", edit: func(r *agentreplv1.SetWorkspaceModelRequest) { r.Requester = nil }},
+		{name: "no model", edit: func(r *zettelv1.SetWorkspaceModelRequest) { r.Model = nil }},
+		{name: "a blank model name", edit: func(r *zettelv1.SetWorkspaceModelRequest) { r.Model = &conversationv1.AgentModel{} }},
+		{name: "no requester", edit: func(r *zettelv1.SetWorkspaceModelRequest) { r.Requester = nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h, _ := setModelHarness(t)
-			req := &agentreplv1.SetWorkspaceModelRequest{Workspace: ref(), Requester: userRequester(), Model: &conversationv1.AgentModel{Name: "opus"}}
+			req := &zettelv1.SetWorkspaceModelRequest{Workspace: ref(), Requester: userRequester(), Model: &conversationv1.AgentModel{Name: "opus"}}
 			tt.edit(req)
 
 			// Act

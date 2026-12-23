@@ -8,11 +8,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
 // holdingBypass makes the test workspace hold its repository's queue bypass
@@ -22,9 +22,9 @@ func holdingBypass(h *harness) {
 }
 
 // bypassOneShotCreate is a one-shot create the test workspace asks for.
-func bypassOneShotCreate(h *harness) *agentreplv1.CreateWorkspaceRequest {
-	req := validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
-		r.Form = &agentreplv1.CreateWorkspaceRequest_OneShot{OneShot: &agentreplv1.CreateWorkspaceOneShot{
+func bypassOneShotCreate(h *harness) *zettelv1.CreateWorkspaceRequest {
+	req := validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+		r.Form = &zettelv1.CreateWorkspaceRequest_OneShot{OneShot: &zettelv1.CreateWorkspaceOneShot{
 			Prompt: workspace.SaidText("fix the feed"), Relationship: peerRelationship()}}
 		r.Requester = workspaceRequester(ref())
 	})
@@ -34,9 +34,9 @@ func bypassOneShotCreate(h *harness) *agentreplv1.CreateWorkspaceRequest {
 
 // bypassStandardCreate is a standard create the test workspace asks for,
 // under RELATIONSHIP.
-func bypassStandardCreate(h *harness, relationship *agentreplv1.WorkspaceRelationship) *agentreplv1.CreateWorkspaceRequest {
-	req := validCreate(func(r *agentreplv1.CreateWorkspaceRequest) {
-		r.Form = &agentreplv1.CreateWorkspaceRequest_Standard{Standard: &agentreplv1.CreateWorkspaceStandard{
+func bypassStandardCreate(h *harness, relationship *zettelv1.WorkspaceRelationship) *zettelv1.CreateWorkspaceRequest {
+	req := validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+		r.Form = &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{
 			InitialPrompt: workspace.SaidText("fix the feed"), Relationship: relationship}}
 		r.Requester = workspaceRequester(ref())
 	})
@@ -50,12 +50,12 @@ func bypassStandardCreate(h *harness, relationship *agentreplv1.WorkspaceRelatio
 func TestEveryCreateAskedWhileHoldingTheBypassModeIsRefused(t *testing.T) {
 	tests := []struct {
 		name string
-		req  func(h *harness) *agentreplv1.CreateWorkspaceRequest
+		req  func(h *harness) *zettelv1.CreateWorkspaceRequest
 	}{
-		{name: "a peer", req: func(h *harness) *agentreplv1.CreateWorkspaceRequest {
+		{name: "a peer", req: func(h *harness) *zettelv1.CreateWorkspaceRequest {
 			return bypassStandardCreate(h, peerRelationship())
 		}},
-		{name: "a child", req: func(h *harness) *agentreplv1.CreateWorkspaceRequest {
+		{name: "a child", req: func(h *harness) *zettelv1.CreateWorkspaceRequest {
 			return bypassStandardCreate(h, childRelationship(ref()))
 		}},
 		{name: "a one-shot", req: bypassOneShotCreate},
@@ -98,7 +98,7 @@ func TestMarkingAWorkspaceHoldingTheBypassModeAOneShotIsRefused(t *testing.T) {
 	holdingBypass(h)
 
 	// Act
-	_, err := h.Client.SetWorkspaceOneShot(context.Background(), connect.NewRequest(&agentreplv1.SetWorkspaceOneShotRequest{
+	_, err := h.Client.SetWorkspaceOneShot(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceOneShotRequest{
 		Workspace: ref(), Requester: workspaceRequester(ref()), OneShot: true}))
 
 	// Assert
@@ -113,7 +113,7 @@ func TestAOneShotMarkWhoseStandingCannotBeReadFails(t *testing.T) {
 	h.DB.bypassErr = errors.New("store down")
 
 	// Act
-	_, err := h.Client.SetWorkspaceOneShot(context.Background(), connect.NewRequest(&agentreplv1.SetWorkspaceOneShotRequest{
+	_, err := h.Client.SetWorkspaceOneShot(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceOneShotRequest{
 		Workspace: ref(), Requester: workspaceRequester(ref()), OneShot: true}))
 
 	// Assert

@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   OpenExternalResponseSchema,
   type OpenExternalResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_external_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { ForwardingLogger, setLogger } from "../../src/log.js";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { SUCCESSOR_HEADER, registerWorkspaceMoved } from "../../src/rpc/moved.js";
 import { WITHHELD_HEADER } from "../../src/rpc/withheld.js";
@@ -47,21 +47,21 @@ const UNKNOWN = [{ no: 999, wireType: 0, data: new Uint8Array([1]) }];
 /** A context whose client answers OpenExternal with whatever ANSWER builds. */
 function ctxAnswering(answer: () => OpenExternalResponse): UnaryContext {
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, { openExternal: () => answer() });
+    service(Zettel, { openExternal: () => answer() });
   });
-  return { client: createAgentReplClient(transport), isQuiesced: () => false, failures: NO_ANNOUNCED_OUTAGE, isAdopting: () => false, awaitAdopted: NOT_ADOPTING };
+  return { client: createZettelClient(transport), isQuiesced: () => false, failures: NO_ANNOUNCED_OUTAGE, isAdopting: () => false, awaitAdopted: NOT_ADOPTING };
 }
 
 /** A context whose client throws THROWN from OpenExternal. */
 function ctxThrowing(thrown: unknown): UnaryContext {
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       openExternal: () => {
         throw thrown;
       },
     });
   });
-  return { client: createAgentReplClient(transport), isQuiesced: () => false, failures: NO_ANNOUNCED_OUTAGE, isAdopting: () => false, awaitAdopted: NOT_ADOPTING };
+  return { client: createZettelClient(transport), isQuiesced: () => false, failures: NO_ANNOUNCED_OUTAGE, isAdopting: () => false, awaitAdopted: NOT_ADOPTING };
 }
 
 const call = (ctx: UnaryContext): Promise<OpenExternalResponse> =>
@@ -210,7 +210,7 @@ describe("the quiet window", () => {
     // ARRANGE
     let sent = 0;
     const transport = createRouterTransport(({ service }) => {
-      service(AgentRepl, {
+      service(Zettel, {
         openExternal: () => {
           sent += 1;
           return create(OpenExternalResponseSchema, { result: { case: "success", value: {} } });
@@ -218,7 +218,7 @@ describe("the quiet window", () => {
       });
     });
     const ctx: UnaryContext = {
-      client: createAgentReplClient(transport),
+      client: createZettelClient(transport),
       isQuiesced: () => true,
       failures: NO_ANNOUNCED_OUTAGE,
       isAdopting: () => false, awaitAdopted: NOT_ADOPTING,
@@ -261,7 +261,7 @@ describe("callUnary behind the page's in-place adoption", () => {
   function adoptingPage(): { ctx: AppContext; sent: () => number } {
     let sent = 0;
     const transport = createRouterTransport(({ service }) => {
-      service(AgentRepl, {
+      service(Zettel, {
         openExternal: () => {
           sent += 1;
           return create(OpenExternalResponseSchema, { result: { case: "success", value: {} } });
@@ -269,7 +269,7 @@ describe("callUnary behind the page's in-place adoption", () => {
       });
     });
     const ctx = testAppContext({
-      client: createAgentReplClient(transport),
+      client: createZettelClient(transport),
       workspace: WORKSPACE,
       ticker: createTicker(1000),
       failures: NO_ANNOUNCED_OUTAGE,
@@ -407,7 +407,7 @@ describe("the result oneof lookup", () => {
     // stream's messages do not, so there is no outcome arm to name.
     const lines = captureLog();
     const ctx: UnaryContext = {
-      client: createAgentReplClient(createRouterTransport(() => {})),
+      client: createZettelClient(createRouterTransport(() => {})),
       isQuiesced: () => false,
       failures: NO_ANNOUNCED_OUTAGE,
       isAdopting: () => false, awaitAdopted: NOT_ADOPTING,

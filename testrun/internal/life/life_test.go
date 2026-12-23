@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/reap"
+	"zettel/testrun/reap"
 )
 
 // recLog records every line logged.

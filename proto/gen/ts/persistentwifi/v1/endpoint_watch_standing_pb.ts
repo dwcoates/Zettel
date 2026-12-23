@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file persistentwifi/v1/endpoint_watch_standing.proto.
  */
 export const file_persistentwifi_v1_endpoint_watch_standing: GenFile = /*@__PURE__*/
-  fileDesc("Ci9wZXJzaXN0ZW50d2lmaS92MS9lbmRwb2ludF93YXRjaF9zdGFuZGluZy5wcm90bxIRcGVyc2lzdGVudHdpZmkudjEiFgoUV2F0Y2hTdGFuZGluZ1JlcXVlc3QiUQoVV2F0Y2hTdGFuZGluZ1Jlc3BvbnNlEjgKCHN0YW5kaW5nGAEgASgLMiYucGVyc2lzdGVudHdpZmkudjEuUGVyc2lzdGVudFdpZmlTdGF0ZUI0WjJhZ2VudHJlcGwvcHJvdG8vcGVyc2lzdGVudHdpZmkvdjE7cGVyc2lzdGVudHdpZml2MWIGcHJvdG8z", [file_persistentwifi_v1_standing]);
+  fileDesc("Ci9wZXJzaXN0ZW50d2lmaS92MS9lbmRwb2ludF93YXRjaF9zdGFuZGluZy5wcm90bxIRcGVyc2lzdGVudHdpZmkudjEiFgoUV2F0Y2hTdGFuZGluZ1JlcXVlc3QiUQoVV2F0Y2hTdGFuZGluZ1Jlc3BvbnNlEjgKCHN0YW5kaW5nGAEgASgLMiYucGVyc2lzdGVudHdpZmkudjEuUGVyc2lzdGVudFdpZmlTdGF0ZUIxWi96ZXR0ZWwvcHJvdG8vcGVyc2lzdGVudHdpZmkvdjE7cGVyc2lzdGVudHdpZml2MWIGcHJvdG8z", [file_persistentwifi_v1_standing]);
 
 /**
  * Opens the standing watch. It carries nothing: the standing is the machine's,

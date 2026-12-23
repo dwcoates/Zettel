@@ -7,21 +7,21 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/promptorigin"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/refusalarm"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/promptorigin"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/refusalarm"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
 // SubmitPrompt is the composer's submission, whole. The handler validates,
@@ -29,13 +29,13 @@ import (
 // prompt handler; recognition, mirroring and delivery all live there.
 func (s *server) SubmitPrompt(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SubmitPromptRequest],
-) (*connect.Response[agentreplv1.SubmitPromptResponse], error) {
+	req *connect.Request[zettelv1.SubmitPromptRequest],
+) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
 	const rpc = "SubmitPrompt"
 	if err := validateSubmitPromptRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.SubmitPromptResponse{}
+	resp := &zettelv1.SubmitPromptResponse{}
 	subject, r, err := s.resolveRef(ctx, rpc, req.Msg.GetWorkspace())
 	if err != nil {
 		return nil, failResolution(s.log, rpc, err)
@@ -83,7 +83,7 @@ func (s *server) SubmitPrompt(
 	// EVERY ANSWER FROM HERE ON IS ALSO THE SENDER'S ROW, for a prompt an agent
 	// sent: refuse and accept draw how the send fared in the sender's feed.
 	sent := sentPrompt{sentBy: sentBy, recipient: subject.Record.Name, key: req.Msg.GetIdempotencyKey(), said: req.Msg.GetSaid()}
-	refuse := func(r refusal) (*connect.Response[agentreplv1.SubmitPromptResponse], error) {
+	refuse := func(r refusal) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
 		s.drawSent(sent, feed.SentFate{Refused: &r.Reason})
 		return answer(resp, s.refuse(subject.Log, rpc, resp, r))
 	}
@@ -330,25 +330,25 @@ func (s *server) submitSender(ctx context.Context, subject resolved, ref *worksp
 // streams. (Landing 6.)
 func (s *server) encodeSubmitOutcome(
 	log dlog.Logger,
-	resp *agentreplv1.SubmitPromptResponse,
+	resp *zettelv1.SubmitPromptResponse,
 	outcome prompthandler.Outcome,
 ) *connect.Error {
 	switch outcome.Recognition {
 	case prompthandler.RecognizedPanel:
 		log.Debug("daemon.server.submit_prompt", "answered a recognized command panel", nil)
-		resp.Result = &agentreplv1.SubmitPromptResponse_Success{
-			Success: &agentreplv1.SubmitPromptSuccess{
-				Outcome: &agentreplv1.SubmitPromptSuccess_CommandPanel{CommandPanel: outcome.Panel},
+		resp.Result = &zettelv1.SubmitPromptResponse_Success{
+			Success: &zettelv1.SubmitPromptSuccess{
+				Outcome: &zettelv1.SubmitPromptSuccess_CommandPanel{CommandPanel: outcome.Panel},
 			},
 		}
 		return nil
 	case prompthandler.RecognizedRefused:
 		log.Debug("daemon.server.submit_prompt", "answered a recognized command refusal",
 			dlog.Context{"command": outcome.RefusedCommand})
-		resp.Result = &agentreplv1.SubmitPromptResponse_Success{
-			Success: &agentreplv1.SubmitPromptSuccess{
-				Outcome: &agentreplv1.SubmitPromptSuccess_CommandRefused{
-					CommandRefused: &agentreplv1.SubmitPromptCommandRefused{
+		resp.Result = &zettelv1.SubmitPromptResponse_Success{
+			Success: &zettelv1.SubmitPromptSuccess{
+				Outcome: &zettelv1.SubmitPromptSuccess_CommandRefused{
+					CommandRefused: &zettelv1.SubmitPromptCommandRefused{
 						Command: outcome.RefusedCommand,
 					},
 				},
@@ -357,9 +357,9 @@ func (s *server) encodeSubmitOutcome(
 		return nil
 	case prompthandler.RecognizedAskAnswer:
 		log.Debug("daemon.server.submit_prompt", "answered that the send was a standing ask's typed answer", nil)
-		resp.Result = &agentreplv1.SubmitPromptResponse_Success{
-			Success: &agentreplv1.SubmitPromptSuccess{
-				Outcome: &agentreplv1.SubmitPromptSuccess_AskAnswered{AskAnswered: &agentreplv1.SubmitPromptAskAnswered{}},
+		resp.Result = &zettelv1.SubmitPromptResponse_Success{
+			Success: &zettelv1.SubmitPromptSuccess{
+				Outcome: &zettelv1.SubmitPromptSuccess_AskAnswered{AskAnswered: &zettelv1.SubmitPromptAskAnswered{}},
 			},
 		}
 		return nil
@@ -367,10 +367,10 @@ func (s *server) encodeSubmitOutcome(
 		if outcome.Turn != "" {
 			log.Debug("daemon.server.submit_prompt", "answered the turn a context-cutting act runs as",
 				dlog.Context{"act": outcome.Act.Kind, "turn": string(outcome.Turn)})
-			resp.Result = &agentreplv1.SubmitPromptResponse_Success{
-				Success: &agentreplv1.SubmitPromptSuccess{
-					Outcome: &agentreplv1.SubmitPromptSuccess_Turn{
-						Turn: &agentreplv1.SubmitPromptTurn{
+			resp.Result = &zettelv1.SubmitPromptResponse_Success{
+				Success: &zettelv1.SubmitPromptSuccess{
+					Outcome: &zettelv1.SubmitPromptSuccess_Turn{
+						Turn: &zettelv1.SubmitPromptTurn{
 							Turn: &conversationv1.TurnId{Value: string(outcome.Turn)},
 						},
 					},
@@ -380,10 +380,10 @@ func (s *server) encodeSubmitOutcome(
 		}
 		log.Debug("daemon.server.submit_prompt", "answered an acted session command",
 			dlog.Context{"act": outcome.Act.Kind})
-		resp.Result = &agentreplv1.SubmitPromptResponse_Success{
-			Success: &agentreplv1.SubmitPromptSuccess{
-				Outcome: &agentreplv1.SubmitPromptSuccess_CommandActed{
-					CommandActed: &agentreplv1.SubmitPromptCommandActed{},
+		resp.Result = &zettelv1.SubmitPromptResponse_Success{
+			Success: &zettelv1.SubmitPromptSuccess{
+				Outcome: &zettelv1.SubmitPromptSuccess_CommandActed{
+					CommandActed: &zettelv1.SubmitPromptCommandActed{},
 				},
 			},
 		}
@@ -397,10 +397,10 @@ func (s *server) encodeSubmitOutcome(
 		}
 		log.Debug("daemon.server.submit_prompt", "answered the minted turn",
 			dlog.Context{"turn": string(outcome.Turn), "parked": outcome.Disposition.Parked()})
-		resp.Result = &agentreplv1.SubmitPromptResponse_Success{
-			Success: &agentreplv1.SubmitPromptSuccess{
-				Outcome: &agentreplv1.SubmitPromptSuccess_Turn{
-					Turn: &agentreplv1.SubmitPromptTurn{
+		resp.Result = &zettelv1.SubmitPromptResponse_Success{
+			Success: &zettelv1.SubmitPromptSuccess{
+				Outcome: &zettelv1.SubmitPromptSuccess_Turn{
+					Turn: &zettelv1.SubmitPromptTurn{
 						Turn: &conversationv1.TurnId{Value: string(outcome.Turn)},
 					},
 				},
@@ -414,13 +414,13 @@ func (s *server) encodeSubmitOutcome(
 // add-support brief. The brief's absence is LOUD, never papered over.
 func (s *server) RequestCommandSupport(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.RequestCommandSupportRequest],
-) (*connect.Response[agentreplv1.RequestCommandSupportResponse], error) {
+	req *connect.Request[zettelv1.RequestCommandSupportRequest],
+) (*connect.Response[zettelv1.RequestCommandSupportResponse], error) {
 	const rpc = "RequestCommandSupport"
 	if err := validateRequestCommandSupportRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.RequestCommandSupportResponse{}
+	resp := &zettelv1.RequestCommandSupportResponse{}
 	subject, r, err := s.resolveRef(ctx, rpc, req.Msg.GetWorkspace())
 	if err != nil {
 		return nil, failResolution(s.log, rpc, err)
@@ -437,8 +437,8 @@ func (s *server) RequestCommandSupport(
 	}
 	subject.Log.Info("daemon.server.request_command_support", "spawned a support workspace",
 		dlog.Context{"command": req.Msg.GetCommand(), "created": string(created.ID)})
-	resp.Result = &agentreplv1.RequestCommandSupportResponse_Success{
-		Success: &agentreplv1.RequestCommandSupportSuccess{Workspace: created.Ref()},
+	resp.Result = &zettelv1.RequestCommandSupportResponse_Success{
+		Success: &zettelv1.RequestCommandSupportSuccess{Workspace: created.Ref()},
 	}
 	return connect.NewResponse(resp), nil
 }

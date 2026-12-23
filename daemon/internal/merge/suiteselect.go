@@ -5,14 +5,14 @@ import (
 	"sort"
 	"strings"
 
-	"agentrepl/testrun/roster"
+	"zettel/testrun/roster"
 )
 
 // This file decides WHICH of the target repository's suites the test gate runs
 // for one merge.
 //
 // THE INTENDED DESIGN, OWNER-RULED (2026-10-12, amended 2026-10-14):
-// modules/app/agent-repl/AGENTS.md, "The merge queue's test gate and
+// modules/app/zettel/AGENTS.md, "The merge queue's test gate and
 // remediation contract". Do not change what a region selects, or what an empty
 // selection does, without a conversation with the owner first.
 //
@@ -28,7 +28,7 @@ import (
 //
 // DOCUMENTATION SELECTS NOTHING, and neither does anything outside the module
 // that no suite reads: the owner's own Doom configuration is exercised by no
-// agent-repl suite. The repository paths a roster harness DOES read (the git
+// Zettel suite. The repository paths a roster harness DOES read (the git
 // hooks, the .claude scripts, the repository's bin/) select exactly the suites
 // that read them. A selection that comes out EMPTY runs nothing at all
 // (gate.go).
@@ -38,7 +38,7 @@ import (
 // directory to the module makes the gate more conservative, never less, and
 // forgetting to map one costs time rather than correctness.
 
-// AllSuites is the test runner's roster (agentrepl/testrun/roster), in roster
+// AllSuites is the test runner's roster (zettel/testrun/roster), in roster
 // order. A selection is reported in this order, so it reads the way the run
 // reports. It IS the runner's list, imported rather than copied: a copy
 // drifted seven suites behind it.
@@ -69,10 +69,10 @@ func fullRunSuites() []string {
 // scriptHarnessSuites are the suites that test the module's own bin/ scripts.
 var scriptHarnessSuites = roster.Harnesses()
 
-// moduleRoot is where the agent-repl module sits in the repository. Every rule
+// moduleRoot is where the Zettel module sits in the repository. Every rule
 // is spelled relative to the repository root, because that is what a changed
 // path is.
-const moduleRoot = "modules/app/agent-repl/"
+const moduleRoot = "modules/app/zettel/"
 
 // matchKind is how one rule matches a repository-relative path.
 type matchKind int
@@ -264,10 +264,10 @@ var suiteRules = []suiteRule{
 	// The repository's bin/: the two workspace commands each have their
 	// harness; the background harness and testrun's roster-coverage test read
 	// its test scripts.
-	{Kind: matchExact, Path: "bin/agent_repl_workspace", Suites: []string{"workspace-cli-harness", shellcheck}},
-	{Kind: matchExact, Path: "bin/test-agent_repl_workspace.sh", Suites: []string{"workspace-cli-harness", backgroundHarness, testrunSuite, shellcheck}},
-	{Kind: matchExact, Path: "bin/agent_repl_workspace_open", Suites: []string{"workspace-open-cli-harness", shellcheck}},
-	{Kind: matchExact, Path: "bin/test-agent_repl_workspace_open.sh", Suites: []string{"workspace-open-cli-harness", backgroundHarness, testrunSuite, shellcheck}},
+	{Kind: matchExact, Path: "bin/zettel_workspace", Suites: []string{"workspace-cli-harness", shellcheck}},
+	{Kind: matchExact, Path: "bin/test-zettel_workspace.sh", Suites: []string{"workspace-cli-harness", backgroundHarness, testrunSuite, shellcheck}},
+	{Kind: matchExact, Path: "bin/zettel_workspace_open", Suites: []string{"workspace-open-cli-harness", shellcheck}},
+	{Kind: matchExact, Path: "bin/test-zettel_workspace_open.sh", Suites: []string{"workspace-open-cli-harness", backgroundHarness, testrunSuite, shellcheck}},
 	{Kind: matchSubtree, Path: "bin/", Suites: []string{backgroundHarness, testrunSuite, shellcheck}},
 }
 
@@ -358,7 +358,7 @@ func SelectSuites(paths []string) SuiteSelection {
 	}
 	suites := inRosterOrder(selected)
 	if len(suites) == 0 {
-		return SuiteSelection{Reason: fmt.Sprintf("%s select no suite: documentation, or paths outside agent-repl that no suite reads", namePaths(paths))}
+		return SuiteSelection{Reason: fmt.Sprintf("%s select no suite: documentation, or paths outside Zettel that no suite reads", namePaths(paths))}
 	}
 	return SuiteSelection{Suites: suites,
 		Reason: fmt.Sprintf("%s select %s", namePaths(paths), strings.Join(suites, ", "))}

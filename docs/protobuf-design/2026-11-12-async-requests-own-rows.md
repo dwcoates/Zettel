@@ -3,7 +3,7 @@
 A turn could ask for one async merge only. Every async request rode its
 requester's one `merge_queue` row (keyed by repository and workspace) until the
 requesting turn ended. So a second request in the same turn was refused
-(`agentrepl.v1.CreateWorkspaceError.async_merge_requester_queued`), and
+(`zettel.v1.CreateWorkspaceError.async_merge_requester_queued`), and
 `behind=` could not name a request made earlier in the same turn
 (`placement_behind_not_in_line`), because that request had not joined the
 line yet. The metaprompt's rule that a task's merge and its row fixes are
@@ -31,8 +31,8 @@ Designed autonomously (no co-design was asked for).
 ### `CreateWorkspaceError.async_merge_requester_queued` is retired
 
 - WHAT: tag 36 and the name `async_merge_requester_queued` are reserved on
-  `agentrepl.v1.CreateWorkspaceError`, and the message
-  `agentrepl.v1.CreateWorkspaceAsyncMergeRequesterQueued` is deleted.
+  `zettel.v1.CreateWorkspaceError`, and the message
+  `zettel.v1.CreateWorkspaceAsyncMergeRequesterQueued` is deleted.
 - WHY: no async request is refused for another the requester made, or for a
   merge of its own branch, so the refusal describes nothing that can happen.
 - CONSEQUENCES: the daemon's rename of the merge queue's `already_queued`
@@ -44,7 +44,7 @@ Designed autonomously (no co-design was asked for).
 
 ### `MergeQueuePlacement.behind` resolves against the requester's pending async requests
 
-- WHAT: the comment on `agentrepl.v1.MergeQueuePlacement.behind` now states that the
+- WHAT: the comment on `zettel.v1.MergeQueuePlacement.behind` now states that the
   named merge may be an async merge the same requester asked for and has not
   handed off yet, and that it is then placed directly behind it. No field
   changes.

@@ -1,7 +1,6 @@
 package harness
 
 import (
-	"agent-repld/internal/procgroup"
 	"context"
 	"errors"
 	"fmt"
@@ -11,6 +10,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"zettel/daemon/internal/procgroup"
 )
 
 // startIdle starts a process that runs until killed, and reaps it at cleanup.

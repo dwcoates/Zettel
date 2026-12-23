@@ -32,7 +32,7 @@ package frontend.v1;
 
 import "learn/v1/learn.proto";
 
-option go_package = "agentrepl/proto/frontend/v1;frontendv1";
+option go_package = "zettel/proto/frontend/v1;frontendv1";
 
 // The whole chat view of one thread.
 message ChatView {
@@ -65,7 +65,7 @@ message ChatViewConversation {
   // question is being answered. The shown path always ends at the pending
   // question's parent while one is in flight.
   optional ChatPending pending = 2;
-  // The node the user last asked to see (agentrepl.v1.ShowChatNode), which
+  // The node the user last asked to see (zettel.v1.ShowChatNode), which
   // the page brings into view when the sequence is one it has not acted on.
   // UNSET until the thread's first such ask.
   optional ChatReveal reveal = 3;

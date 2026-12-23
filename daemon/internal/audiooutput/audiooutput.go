@@ -1,7 +1,7 @@
 // Package audiooutput reads the device the host plays its sound through now:
 // CoreAudio's default output device, its transport, its UID and, where the
 // device has one, its current data source. The daemon reads it in a child of
-// its own binary (`agent-repld audio-output`), so a CoreAudio call that hangs
+// its own binary (`zettel audio-output`), so a CoreAudio call that hangs
 // costs that child's bound and never a daemon thread.
 package audiooutput
 

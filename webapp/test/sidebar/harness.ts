@@ -12,14 +12,14 @@ import type { RosterStreamName, RosterStreams } from "../../src/sidebar/roster-s
 import { wirePush } from "../roster-wire.js";
 import { clone, create, type MessageInitShape } from "@bufbuild/protobuf";
 import { createRouterTransport, type ServiceImpl } from "@connectrpc/connect";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
-import { UpdateSidebarViewResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_sidebar_view_pb";
-import { WatchWorkspaceRosterResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_workspace_roster_pb";
-import { WatchSidebarTextScaleResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_sidebar_text_scale_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
+import { UpdateSidebarViewResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
+import { WatchWorkspaceRosterResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_roster_pb";
+import { WatchSidebarTextScaleResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_text_scale_pb";
 import {
   ListMergedWorkspacesResponseSchema,
   type ListMergedWorkspacesResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_list_merged_workspaces_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_list_merged_workspaces_pb";
 import {
   RosterRowSchema,
   RosterRowDetailSchema,
@@ -61,7 +61,7 @@ export { backlogRow, openRow, spaceRow };
 import type { Ticker } from "../../src/clock.js";
 import { createDrawnStatusLog } from "../../src/drawn-status.js";
 import type { FailureSink } from "../../src/failure/sink.js";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { type AppContext } from "../../src/rpc/context.js";
 import { testAppContext } from "../rpc/app-context.js";
 import { AttentionRegistry } from "../../src/sidebar/attention.js";
@@ -166,15 +166,15 @@ export function fakeTimers(): Timers & { run(): boolean } {
  * IMPL says otherwise: every hover and fold asks it, so a suite about
  * something else need not script it.
  */
-export function appContext(impl: Partial<ServiceImpl<typeof AgentRepl>> = {}, ticker?: Ticker): AppContext {
+export function appContext(impl: Partial<ServiceImpl<typeof Zettel>> = {}, ticker?: Ticker): AppContext {
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       updateSidebarView: () => create(UpdateSidebarViewResponseSchema, { result: { case: "success", value: {} } }),
       ...impl,
     });
   });
   return testAppContext({
-    client: createAgentReplClient(transport),
+    client: createZettelClient(transport),
     workspace: WORKSPACE,
     ticker: ticker ?? fakeTicker(),
     failures: SINK,
@@ -257,7 +257,7 @@ export function pushOf(streams: RosterStreams, only?: readonly RosterStreamName[
  */
 export function rosterStream(
   pushes: ReadonlyArray<RosterStreams | RosterPush>,
-): Partial<ServiceImpl<typeof AgentRepl>> {
+): Partial<ServiceImpl<typeof Zettel>> {
   return {
     watchWorkspaceRoster: async function* () {
       for (const push of pushes) {
@@ -275,7 +275,7 @@ export function rosterStream(
  * nobody zoomed: the default scale over the daemon's range, then nothing, as
  * a standing stream does.
  */
-export function sidebarTextScaleStream(scale = 1): Partial<ServiceImpl<typeof AgentRepl>> {
+export function sidebarTextScaleStream(scale = 1): Partial<ServiceImpl<typeof Zettel>> {
   return {
     watchSidebarTextScale: async function* () {
       yield create(WatchSidebarTextScaleResponseSchema, { frame: { case: "scale", value: { scale, minScale: 0.5, maxScale: 3 } } });
@@ -556,7 +556,7 @@ export function allMergesLoaded(): MergedPages {
  * (`mergedGroup`): each group's rows ten at a time, at the token of the last
  * section listing it.
  */
-export function listMergedFrom(sections: readonly RosterMergedSection[]): Partial<ServiceImpl<typeof AgentRepl>> {
+export function listMergedFrom(sections: readonly RosterMergedSection[]): Partial<ServiceImpl<typeof Zettel>> {
   return {
     listMergedWorkspaces: (request) => {
       let found: { group: RosterMergedRepoGroup; token: bigint } | null = null;
@@ -722,7 +722,7 @@ export function roster(init: {
   /** The daemon-resolved open count's unfolded rows; unless said, the count. */
   openUnfolded?: number;
   current?: string;
-  /** The daemon-resolved agent-repl version; omitted = unset. */
+  /** The daemon-resolved Zettel version; omitted = unset. */
   version?: string;
   /**
    * Which open rows have a numbered tab, first tab first: each listed DRAWN

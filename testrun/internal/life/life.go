@@ -33,12 +33,12 @@ import (
 	"sync"
 	"syscall"
 
-	"agentrepl/testrun/internal/run"
+	"zettel/testrun/internal/run"
 )
 
 // EnvRole names the role a testrun process was started in: RoleRunner for
 // the sentinel's runner. The sentinel itself is started with none.
-const EnvRole = "AGENT_REPL_TESTRUN_ROLE"
+const EnvRole = "ZETTEL_TESTRUN_ROLE"
 
 // RoleRunner is the runner's EnvRole.
 const RoleRunner = "runner"

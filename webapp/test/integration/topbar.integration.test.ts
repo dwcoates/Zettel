@@ -20,8 +20,8 @@ import { create } from "@bufbuild/protobuf";
 import {
   TopbarAccountSchema,
 } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
-import { SetModelResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_model_pb";
-import { SetPermissionModeResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_permission_mode_pb";
+import { SetModelResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_model_pb";
+import { SetPermissionModeResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_permission_mode_pb";
 
 import { pressurePercentColor } from "../../src/pressure-color.js";
 import { cascadedValue, installStylesheet } from "../stylesheet.js";
@@ -108,37 +108,37 @@ describe("the connectivity glyph's session dropdown", () => {
     began: "login" as const,
   };
 
-  it("opens agent-repl's session below the strip from the glyph", async () => {
+  it("opens Zettel's session below the strip from the glyph", async () => {
     // Arrange
-    await withTopbar({ agentReplSession: SESSION });
+    await withTopbar({ zettelSession: SESSION });
     // Act
     await harness.click(".topbar-connectivity");
     // Assert
-    expect(harness.text('.topbar-reveal[data-reveal="agent-repl-session"] .topbar-session-duration .topbar-session-value')).not.toBe(
+    expect(harness.text('.topbar-reveal[data-reveal="zettel-workspace-session"] .topbar-session-duration .topbar-session-value')).not.toBe(
       "",
     );
   });
 
   it("states what began the session", async () => {
     // Arrange
-    await withTopbar({ agentReplSession: SESSION });
+    await withTopbar({ zettelSession: SESSION });
     // Act
     await harness.click(".topbar-connectivity");
     // Assert
-    expect(harness.text('.topbar-reveal[data-reveal="agent-repl-session"] .topbar-session-duration')).toContain(
+    expect(harness.text('.topbar-reveal[data-reveal="zettel-workspace-session"] .topbar-session-duration')).toContain(
       "since login",
     );
   });
 
   it("carries a newer push's session into the dropdown the reader has open", async () => {
     // Arrange
-    await withTopbar({ agentReplSession: SESSION });
+    await withTopbar({ zettelSession: SESSION });
     await harness.click(".topbar-connectivity");
     // Act
-    harness.fake.setTopbar(WORKSPACE_ID, topbarView({ agentReplSession: { ...SESSION, began: "editorStart" } }));
+    harness.fake.setTopbar(WORKSPACE_ID, topbarView({ zettelSession: { ...SESSION, began: "editorStart" } }));
     await harness.settle();
     // Assert
-    expect(harness.text('.topbar-reveal[data-reveal="agent-repl-session"] .topbar-session-duration')).toContain(
+    expect(harness.text('.topbar-reveal[data-reveal="zettel-workspace-session"] .topbar-session-duration')).toContain(
       "since Emacs started",
     );
   });
@@ -325,10 +325,10 @@ describe("connectivity", () => {
 
   it("draws the served title verbatim", async () => {
     // Arrange / Act
-    await withTopbar({ connectivityTitle: "connected to agent-repld" });
+    await withTopbar({ connectivityTitle: "connected to zettel" });
     // Assert
     expect(harness.$(".topbar-connectivity")?.getAttribute("title")).toBe(
-      "connected to agent-repld",
+      "connected to zettel",
     );
   });
 

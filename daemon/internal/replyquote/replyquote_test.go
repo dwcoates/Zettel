@@ -7,7 +7,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // text is a text block.
@@ -570,7 +570,7 @@ func TestCardQuestionText(t *testing.T) {
 			kind:  "activity.simple_tool_call",
 			json:  "{\n  \"name\": \"Bash\"\n}",
 			words: "why did this fail?",
-			want: "⟢ A question about a card agent-repl drew in this conversation's feed, quoted as the JSON it was drawn from (`activity.simple_tool_call`):\n\n" +
+			want: "⟢ A question about a card Zettel drew in this conversation's feed, quoted as the JSON it was drawn from (`activity.simple_tool_call`):\n\n" +
 				"```\n{\n  \"name\": \"Bash\"\n}\n```\n\n⟢ My message:\nwhy did this fail?",
 		},
 		{
@@ -578,7 +578,7 @@ func TestCardQuestionText(t *testing.T) {
 			kind:  "permission",
 			json:  "{\"text\": \"```\"}",
 			words: "ok?",
-			want: "⟢ A question about a card agent-repl drew in this conversation's feed, quoted as the JSON it was drawn from (`permission`):\n\n" +
+			want: "⟢ A question about a card Zettel drew in this conversation's feed, quoted as the JSON it was drawn from (`permission`):\n\n" +
 				"````\n{\"text\": \"```\"}\n````\n\n⟢ My message:\nok?",
 		},
 	}

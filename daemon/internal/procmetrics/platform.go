@@ -3,7 +3,7 @@ package procmetrics
 import "strings"
 
 // Platform is what tells one platform's kernel records apart: which figures
-// its kernel measures at all, and how agent-repl's services and Emacs's
+// its kernel measures at all, and how Zettel's services and Emacs's
 // WebKit processes show in its process table. A Reader answers its own
 // platform's (Reader.Platform), so classification and the collector never
 // branch on the platform they were built for.

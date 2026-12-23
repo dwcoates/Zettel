@@ -21,7 +21,7 @@
 // misses by a factor of five here (on Linux, its private anonymous memory,
 // resident or swapped). It is read through the metrics
 // collector's kernel reader (procmetrics), so the log record and the
-// agentrepl_process_footprint_bytes series read the same figure, and no tool
+// zettel_process_footprint_bytes series read the same figure, and no tool
 // is spawned to read it.
 package webfootprint
 
@@ -33,9 +33,9 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/clock"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/procmetrics"
+	"zettel/daemon/internal/clock"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/procmetrics"
 )
 
 // Every is how often the footprints are sampled.

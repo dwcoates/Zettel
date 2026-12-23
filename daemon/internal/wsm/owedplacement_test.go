@@ -1,10 +1,10 @@
 package wsm
 
 import (
-	"agent-repld/internal/sqlrows"
 	"context"
 	"testing"
 	"time"
+	"zettel/daemon/internal/sqlrows"
 )
 
 func TestTakeOwedPlacementNoteTakesAnOwedNoteOnce(t *testing.T) {

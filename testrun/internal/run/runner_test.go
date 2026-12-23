@@ -1,8 +1,6 @@
 package run
 
 import (
-	"agentrepl/testrun/internal/cores"
-	"agentrepl/testrun/testenv"
 	"bytes"
 	"context"
 	"errors"
@@ -14,9 +12,11 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zettel/testrun/internal/cores"
+	"zettel/testrun/testenv"
 
-	"agentrepl/testrun/internal/sched"
-	"agentrepl/testrun/internal/testtimes"
+	"zettel/testrun/internal/sched"
+	"zettel/testrun/internal/testtimes"
 )
 
 // script is what a fake unit does: print, then exit.
@@ -271,7 +271,7 @@ func TestRunReportsEachSuiteVerdict(t *testing.T) {
 			scripts:     map[string]script{},
 			suite:       "a",
 			wantOutcome: Passed,
-			wantLine:    "[agent-repl-tests] a: passed in ",
+			wantLine:    "[zettel-tests] a: passed in ",
 		},
 		{
 			name:        "one failing unit fails the suite with its exit code",
@@ -280,7 +280,7 @@ func TestRunReportsEachSuiteVerdict(t *testing.T) {
 			suite:       "a",
 			wantOutcome: Failed,
 			wantExit:    3,
-			wantErrLine: "[agent-repl-tests] ERROR: a failed after ",
+			wantErrLine: "[zettel-tests] ERROR: a failed after ",
 		},
 		{
 			name:        "exit 77, the retired decline status, is a failure",
@@ -326,7 +326,7 @@ func TestRunReportsEachSuiteVerdict(t *testing.T) {
 			if got.Outcome != tt.wantOutcome || got.Exit != tt.wantExit {
 				t.Fatalf("suite = %+v, want outcome %v exit %d", got, tt.wantOutcome, tt.wantExit)
 			}
-			if !strings.Contains(out.String(), "[agent-repl-tests] "+tt.suite+": starting") {
+			if !strings.Contains(out.String(), "[zettel-tests] "+tt.suite+": starting") {
 				t.Fatalf("no starting line in:\n%s", out)
 			}
 			if tt.wantLine != "" && !strings.Contains(out.String(), tt.wantLine) {
@@ -350,7 +350,7 @@ func TestRunSaysHowManyUnitsEachSuiteRunsAsItStarts(t *testing.T) {
 	}
 
 	// Assert
-	for _, want := range []string{"[agent-repl-tests] a: 3 units planned", "[agent-repl-tests] b: 1 units planned"} {
+	for _, want := range []string{"[zettel-tests] a: 3 units planned", "[zettel-tests] b: 1 units planned"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("stdout lacks %q:\n%s", want, out)
 		}
@@ -766,7 +766,7 @@ func TestRunBracketsEachUnitsOutputWithItsSuite(t *testing.T) {
 	}
 
 	// Assert
-	want := "[agent-repl-tests] unit ert#00 [ert] output:\nline one\nline two\n[agent-repl-tests] unit ert#00 [ert] ok, "
+	want := "[zettel-tests] unit ert#00 [ert] output:\nline one\nline two\n[zettel-tests] unit ert#00 [ert] ok, "
 	if !strings.Contains(out.String(), want) {
 		t.Fatalf("the block is not bracketed by its unit lines:\n%s", out)
 	}

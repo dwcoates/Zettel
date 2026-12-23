@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/proto/store/v1/storev1connect"
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	storev1 "zettel/proto/store/v1"
+	"zettel/proto/store/v1/storev1connect"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // The unit harness reads its own log the way the integration suite reads the

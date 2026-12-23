@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 type sliceWriter struct{ lines *[]string }

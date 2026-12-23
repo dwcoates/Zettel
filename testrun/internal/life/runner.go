@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"agentrepl/testrun/reap"
+	"zettel/testrun/reap"
 )
 
 // Runner is the runner's side of the run's lifetime: its session, its

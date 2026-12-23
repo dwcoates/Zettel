@@ -1,7 +1,6 @@
 package deploy
 
 import (
-	"agent-repld/internal/tempdirs/tempdirstest"
 	"context"
 	"errors"
 	"fmt"
@@ -13,15 +12,16 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zettel/daemon/internal/tempdirs/tempdirstest"
 
-	"agentrepl/logging/buildreport"
+	"zettel/logging/buildreport"
 
-	"agent-repld/internal/deployprogress"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/features"
-	"agent-repld/internal/holderensure"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/restarttiming/restarttimingtest"
+	"zettel/daemon/internal/deployprogress"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/features"
+	"zettel/daemon/internal/holderensure"
+	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/restarttiming/restarttimingtest"
 )
 
 // fakeServiceManager scripts the service manager. NO TEST EVER REACHES A LIVE
@@ -1853,7 +1853,7 @@ func TestRestartOnWaitsForTheStoppedProcessToExitBeforeStarting(t *testing.T) {
 func TestRestartHolderInstallsAHolderTheManagerDoesNotHold(t *testing.T) {
 	// The 2026-11-30 failure: a never-installed watcher holder has no
 	// definition, and starting it bootstrapped a plist no installer wrote.
-	holder := holderensure.Holder{ID: "socket-holder-watcher", Label: "com.agentrepl.sockethold.watcher", Service: "sockethold-watcher"}
+	holder := holderensure.Holder{ID: "socket-holder-watcher", Label: "com.zettel.sockethold.watcher", Service: "sockethold-watcher"}
 	cases := []struct {
 		name      string
 		statusErr error
@@ -1912,7 +1912,7 @@ func TestRestartHolderInstallsAHolderTheManagerDoesNotHold(t *testing.T) {
 }
 
 func TestRestartHolderKickstartsItThenProvesItServes(t *testing.T) {
-	holder := holderensure.Holder{ID: "socket-holder-daemon", Label: "com.agentrepl.sockethold.daemon", Service: "sockethold-daemon"}
+	holder := holderensure.Holder{ID: "socket-holder-daemon", Label: "com.zettel.sockethold.daemon", Service: "sockethold-daemon"}
 	cases := []struct {
 		name       string
 		restartErr error

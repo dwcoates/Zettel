@@ -23,11 +23,11 @@
         "darwin"
       ],
       "label": "app.zettel.sockethold.launcher",
-      "control": "~/.cache/agent-repl/sock/launcher-holder.sock",
+      "control": "~/.cache/zettel/sock/launcher-holder.sock",
       "sockets": [
         {
           "name": "launcher",
-          "unix": "~/.cache/agent-repl/sock/launcher.sock"
+          "unix": "~/.cache/zettel/sock/launcher.sock"
         }
       ],
       "log": "sockethold-launcher.log"
@@ -42,14 +42,14 @@
       ],
       "label": "app.zettel.launcher",
       "retires": [
-        "com.agentrepl.notifier"
+        "com.zettel.notifier"
       ],
       "args": [
         "--resident",
         "--log",
-        "~/.cache/agent-repl/log/launcher.log",
+        "~/.cache/zettel/log/launcher.log",
         "--holder",
-        "~/.cache/agent-repl/sock/launcher-holder.sock"
+        "~/.cache/zettel/sock/launcher-holder.sock"
       ],
       "log": {
         "stdout": "launcher.out.log",

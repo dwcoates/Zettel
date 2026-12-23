@@ -23,7 +23,7 @@ workspace. Pressing it again withdraws the question and puts the draft back.
 
 ## Landed changes
 
-### agentrepl.v1.AskAboutResponse (new endpoint)
+### zettel.v1.AskAboutResponse (new endpoint)
 
 - WHAT: a toggle rpc naming one final response's row. The daemon computes the
   toggle: the asked row withdraws, any other final response asks (moving a
@@ -36,7 +36,7 @@ workspace. Pressing it again withdraws the question and puts the draft back.
 - WHAT: state push (`none` / `asking{row}`) replayed on watch accept.
 - WHY: the pressed look must survive a page reload and agree with the holder.
 
-### agentrepl.v1.HostWorkspaceResponseQuestion (host watch, field 20)
+### zettel.v1.HostWorkspaceResponseQuestion (host watch, field 20)
 
 - WHAT: an event with four transition arms: `asked`, `moved`, `withdrawn`,
   `taken`.
@@ -47,7 +47,7 @@ workspace. Pressing it again withdraws the question and puts the draft back.
   set-aside draft to restore on withdrawal. The draft is still in the
   composer's history (the asked transition saved it there).
 
-### agentrepl.v1.SubmitPromptQuestionForked (SubmitPromptSuccess arm 7)
+### zettel.v1.SubmitPromptQuestionForked (SubmitPromptSuccess arm 7)
 
 - WHAT: a user prompt to the root feed sent while a question stands is taken
   by the question: the daemon starts a background child-fork create and

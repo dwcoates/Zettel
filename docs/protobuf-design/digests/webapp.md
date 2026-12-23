@@ -3,7 +3,7 @@
 DERIVED from figma-to-idl-redesign.md at 86fd2b543 — the canonical record WINS on any conflict. Do not edit; regenerate.
 
 Scope: everything in the design record that bears on the webapp — the
-`frontend.v1` components it draws, the `agentrepl.v1` verbs it calls, the
+`frontend.v1` components it draws, the `zettel.v1` verbs it calls, the
 figma→idl and server-driven-UI rules it must honor, and the rendering
 conventions that are its own responsibility.
 
@@ -15,7 +15,7 @@ conventions that are its own responsibility.
 
 `frontend.v1` is the figma→idl specification for the frontend: one `.proto`
 file per UI component, each component's props one message, RESOLVED BY THE
-SERVER and RENDERED VERBATIM by the client. `agentrepl.v1` is the API the
+SERVER and RENDERED VERBATIM by the client. `zettel.v1` is the API the
 webapp actually talks to, and it is COMPOSED OF `frontend.v1` messages carried
 on component-dedicated endpoints — the sidebar talks to a sidebar endpoint,
 likewise topbar, footer, feed. There is no god-endpoint.
@@ -23,9 +23,9 @@ likewise topbar, footer, feed. There is no god-endpoint.
 ### The drawn/called test
 
 What the client DRAWS is `frontend.v1`. What the client CALLS is
-`agentrepl.v1`. Requests are called, not drawn, so requests use shared typed
+`zettel.v1`. Requests are called, not drawn, so requests use shared typed
 identities (`WorkspaceRef`, `FeedId`); views use per-component element
-wrappers. `frontend.v1` never imports `agentrepl.v1`.
+wrappers. `frontend.v1` never imports `zettel.v1`.
 
 ### figma→idl takes PRECEDENCE over no-respell at the backend→frontend boundary
 
@@ -97,7 +97,7 @@ glance.
 
 ### Transport: Connect over one HTTP/2 connection
 
-`agentrepl.v1` is a Connect service (not gRPC) because of the clients — an
+`zettel.v1` is a Connect service (not gRPC) because of the clients — an
 xwidget WebKit view and elisp. Browser fetch cannot do gRPC bidi. All
 endpoints MULTIPLEX over the ONE HTTP/2 connection a webview already opens, so
 endpoint-per-component is an API fact, not a connection-per-component fact.
@@ -122,7 +122,7 @@ rule).
 
 ---
 
-## 2. THE agentrepl.v1 VERBS THE WEBAPP CALLS
+## 2. THE zettel.v1 VERBS THE WEBAPP CALLS
 
 Seven sections, 30 rpcs at stage-3 close. Every rpc returns
 `<RpcName>Response` — no rpc returns a foreign type directly; a stream of a

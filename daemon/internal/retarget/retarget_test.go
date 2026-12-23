@@ -8,15 +8,15 @@ import (
 	"strings"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/wsm"
 )
 
 // fakeVerbs records the retarget and the undo asked of it.
@@ -161,7 +161,7 @@ func TestRetargetNoticeNamesTheNewAndPreviousTargets(t *testing.T) {
 		{name: "to a parent workspace", change: toParent, want: []string{
 			"lands in the workspace `parent-ws`, whose checkout is `/wt/parent-ws`, as a child of the workspace `parent-ws`, which owns and coordinates it",
 			"used to land in the repository's main checkout at `/repo`, on its default branch `master`, as a top-level peer nobody coordinates",
-			"`agent-repld workspace finished here -placement back`",
+			"`zettel workspace finished here -placement back`",
 		}},
 		{name: "to top-level", change: func() wsm.ParentChange {
 			c := toParent()
@@ -170,7 +170,7 @@ func TestRetargetNoticeNamesTheNewAndPreviousTargets(t *testing.T) {
 		}, want: []string{
 			"lands in the repository's main checkout at `/repo`, on its default branch `master`",
 			"used to land in the workspace `parent-ws`",
-			"`agent-repld workspace finished here -placement back`",
+			"`zettel workspace finished here -placement back`",
 		}},
 		{name: "to a parent of another repository", change: func() wsm.ParentChange {
 			c := toParent()

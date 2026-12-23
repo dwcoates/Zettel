@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/refusalarm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/gitclient"
+	"zettel/daemon/internal/refusalarm"
 )
 
 // opCreateProject is the operation every record CreateProject writes is filed
@@ -22,7 +22,7 @@ const opCreateProject = "daemon.project.create"
 const rpcCreateProject = "CreateProject"
 
 // ProjectKind is which tree a new project is made in, and so which account
-// its sessions run under (agentrepl.v1.CreateProjectRequest.kind).
+// its sessions run under (zettel.v1.CreateProjectRequest.kind).
 type ProjectKind int
 
 const (
@@ -51,7 +51,7 @@ const PersonalProjectsDir = "workspace"
 const FirstCommitMessage = "Initial commit"
 
 // projectName is the one rule a project's name keeps
-// (agentrepl.v1.CreateProjectRequest.name): one path component of ASCII
+// (zettel.v1.CreateProjectRequest.name): one path component of ASCII
 // letters, digits, `.`, `_` and `-`, beginning with a letter or a digit, so
 // it can never climb out of its tree, hide itself, or read as a flag.
 var projectName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
@@ -147,7 +147,7 @@ func (v *verbs) makeProject(ctx context.Context, log dlog.Logger, dir string) (R
 }
 
 // refuseGitStep answers the git_failed refusal for STEP (the nested arm of
-// agentrepl.v1.CreateProjectGitFailed.step), carrying git's own words as its
+// zettel.v1.CreateProjectGitFailed.step), carrying git's own words as its
 // detail. Git's exit itself was recorded by the git client.
 func refuseGitStep(log dlog.Logger, dir, step string, err error) error {
 	detail := err.Error()

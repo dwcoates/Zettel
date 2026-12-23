@@ -6,12 +6,12 @@ import (
 	"errors"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
 // DeployHold is one repository's hold on its deploy stage
-// (agentrepl.v1.UpdateDeployHold): while Held, a deploy into the repository
+// (zettel.v1.UpdateDeployHold): while Held, a deploy into the repository
 // runs its pre_deploy stage, skips its deploy hook and records the skip.
 type DeployHold struct {
 	// Held reports whether the repository's deploy stage is held.

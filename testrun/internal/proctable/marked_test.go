@@ -139,7 +139,7 @@ func TestMarkedScanNamesEachProcessesProgramByItsArgvZero(t *testing.T) {
 		args []byte
 		want string
 	}{
-		{"a path names its base", procArgsBuf(1, "/tmp/bin/agent-repld", "/tmp/bin/agent-repld", "MARK=u"), "agent-repld"},
+		{"a path names its base", procArgsBuf(1, "/tmp/bin/zettel", "/tmp/bin/zettel", "MARK=u"), "zettel"},
 		{"a bare name is itself", procArgsBuf(1, "/bin/sh", "sh", "MARK=u"), "sh"},
 		{"an empty argv names none", procArgsBuf(0, "/bin/sh", "MARK=u"), ""},
 	}

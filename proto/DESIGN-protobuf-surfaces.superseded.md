@@ -1,4 +1,4 @@
-# DESIGN: the agent-repl protobuf surfaces
+# DESIGN: the Zettel protobuf surfaces
 
 ## The six surfaces
 
@@ -12,7 +12,7 @@ under `proto/src/`.
 |---|---|---|---|
 | **conversation.v1** | `conversation/v1/` | the message model — `MessageEntry`, `MessagePayload`, the content model, `TokenUsage`. Imports nothing; the leaf every other surface shares | everyone |
 | **frontend.v1** | `frontend/v1/` | the UI components the webapp renders — `feed`, `topbar`, `sidebar`, `footer`, and the commands those components send | daemon, webapp |
-| **agentrepl.v1** | `agentrepl/v1/` | the agent-repl API surface — `service AgentRepl`, the frame envelope a subscriber receives, the connect snapshot, and the acks | daemon, webapp |
+| **zettel.v1** | `zettel/v1/` | the Zettel API surface — `service Zettel`, the frame envelope a subscriber receives, the connect snapshot, and the acks | daemon, webapp |
 | **shim.v1** | `shim/v1/` | what traverses the daemon↔shim boundary and only that boundary: handshakes, commands, receipts, health, replay and page requests, `BookkeepingEntry`, and the `ExternalEntry`/`EntryDelivery`/`MessagePage` read half | shim, daemon |
 | **store.v1** | `store/v1/` | the producer-side internal half: which plane observed a record, the store's write identity, anything a producer could not convert | shim, sidecar, store ONLY |
 | **state.v1** | `state/v1/` | daemon-internal only, including the frozen schema the daemon marshals into its own SQLite store | daemon |
@@ -38,7 +38,7 @@ describes the process rather than the surface.
 
 **There are two kinds of package, and one exception.**
 
-BOUNDARY packages own envelopes and verbs — `agentrepl`, `shim`, `store`. Each
+BOUNDARY packages own envelopes and verbs — `zettel`, `shim`, `store`. Each
 is named for the boundary it describes, and what it holds is the vocabulary for
 crossing that boundary.
 
@@ -53,8 +53,8 @@ restarts. The other party is the daemon a week from now, which cannot be asked
 to upgrade in lockstep, so a field number there is permanent in a way no wire
 field is.
 
-**The test for `frontend` versus `agentrepl` is: is it DRAWN, or is it CALLED?**
-What the webapp renders is `frontend`. What it calls is `agentrepl`. That
+**The test for `frontend` versus `zettel` is: is it DRAWN, or is it CALLED?**
+What the webapp renders is `frontend`. What it calls is `zettel`. That
 question has one answer per message and does not require knowing who produced
 it — a `TopbarView` is drawn whether the daemon synthesized it or forwarded it,
 and `Subscribe` is called whether Emacs or the webapp is calling.
@@ -72,7 +72,7 @@ name was defensible on its own and indefensible in a set of six, all of which
 are protocols.
 
 **`gen/` and `go_package` deliberately did NOT move.** The Go import path is
-still `agentrepl/proto/<pkg>/v1`, so roughly 300 consumer files across the
+still `zettel/proto/<pkg>/v1`, so roughly 300 consumer files across the
 daemon, shim, sidecar, store and webapp need no edits at all. Only the SOURCE
 location moved, into `proto/src/<pkg>/v1/`. That is the whole reason a rename of
 this size was affordable: the thing every consumer names is the generated import
@@ -852,7 +852,7 @@ wanted and will not be reviewed. The absence of a migration is a DECISION, not
 an oversight to be helpfully corrected.
 
 **Sequencing.** The column and index are part of the implementation fan-out, not
-of this schema wave. They are inert until `agent-repld` can serve a scoped page.
+of this schema wave. They are inert until `zettel` can serve a scoped page.
 
 ## `frontend.v1.TypingDelta` is deleted; live typing is a `conversation.v1` record
 
@@ -863,7 +863,7 @@ straight to the daemon without touching the store.
 
 **Why it costs nothing today.** `TypingDelta` currently carries NO CONTENT. Its
 `delta` field is reserved with "NOTHING REPLACES IT", so the message is an
-envelope around nothing. `agent-repld.internal.frontend.translate.go:119` still
+envelope around nothing. `zettel.internal.frontend.translate.go:119` still
 sets `TypingDelta.Delta` — a field that does not exist — which is the daemon
 being written against a pre-reshape schema rather than a working path.
 
@@ -1155,9 +1155,9 @@ deleted message. Neither is touched here — this wave is proto and docs — and
 neither is deleted quietly during implementation without saying so. See the
 report accompanying this change for the full list.
 
-## `agentrepl.v1` is a Connect service, and the command oneof is gone
+## `zettel.v1` is a Connect service, and the command oneof is gone
 
-**Decided.** `service AgentRepl` in `agentrepl/v1/service.proto` replaces the
+**Decided.** `service Zettel` in `zettel/v1/service.proto` replaces the
 `FrontendCommand` message: 33 unary methods, one per arm the oneof used to
 carry, plus one server-streaming `Subscribe`. The oneof is DELETED, not kept
 alongside — the service is the method table, and two spellings of one thing is
@@ -1349,7 +1349,7 @@ service block is parsed and dropped. Adding `protoc-gen-connect-go` and
 `@connectrpc/protoc-gen-connect-es` to the Makefile is the wave's first step,
 not this one's.
 
-**Codegen.** `agentrepl/v1/service.proto` is added to the Makefile's `PROTOS`
+**Codegen.** `zettel/v1/service.proto` is added to the Makefile's `PROTOS`
 list, and plain `protoc` emits its messages and silently drops the service
 block — which is exactly the intended state until the plugins land.
 
@@ -1395,9 +1395,9 @@ This SUPERSEDES "Four per-method responses, and only four" above. That section
 recorded a service whose 33 unary methods shared one `CommandAck` and whose
 signatures reached into `frontend.v1` for their requests. Both are gone.
 
-### A request type is `agentrepl`, never `frontend` — the drawn/called test
+### A request type is `zettel`, never `frontend` — the drawn/called test
 
-`frontend.v1` holds what the webapp RENDERS. `agentrepl.v1` holds what it
+`frontend.v1` holds what the webapp RENDERS. `zettel.v1` holds what it
 CALLS. A `QueueForceCmd` was never drawn by anybody: it is the wire form of a
 click, addressed to a method on this service, and it reached `frontend.v1` only
 because the component that sends it is drawn there. That is proximity, not
@@ -1416,13 +1416,13 @@ Thirteen messages moved: `SubmitPromptCmd`, `InterruptCmd`,
 `PublishWorkspaceRosterCmd`, `CancelDetachedAgentsCmd`, `FirstPageCmd`,
 `NextPageCmd`. Each was checked first for a reference from inside `frontend.v1`
 — a view embedding a command would have forced a `frontend.v1` →
-`agentrepl.v1` import and inverted the dependency — and none had one. Every
+`zettel.v1` import and inverted the dependency — and none had one. Every
 reference was prose.
 
 The import direction that remains is the one that was always there:
-`agentrepl.v1` reads `frontend.v1`'s component types where a request genuinely
+`zettel.v1` reads `frontend.v1`'s component types where a request genuinely
 carries one (`PublishWorkspaceRosterRequest.roster`,
-`FirstPageRequest.scope`), and `frontend.v1` reads `agentrepl.v1.shared` for
+`FirstPageRequest.scope`), and `frontend.v1` reads `zettel.v1.shared` for
 the failure vocabulary. Nothing new points the wrong way.
 
 ### Every method gets its own response, and none of them is `CommandAck`
@@ -1451,7 +1451,7 @@ the verdict is still pushed.
 ### One file per endpoint, and the `endpoint_` prefix is the grouping
 
 `<Method>Request` and `<Method>Response` live together in
-`agentrepl/v1/endpoint_<snake_case_method>.proto` — `ForceQueueEntry` in
+`zettel/v1/endpoint_<snake_case_method>.proto` — `ForceQueueEntry` in
 `endpoint_force_queue_entry.proto`, and nothing else in it. The whole of what
 one method takes and returns is then one file, findable from the method name
 without a search, and a change to one endpoint touches one file instead of
@@ -1459,12 +1459,12 @@ appending to a 2000-line `shared.proto` that four unrelated surfaces also read.
 
 **They cannot live in a separate directory.** The Makefile generates with
 `--go_opt=paths=source_relative`, so a file's OUTPUT path is its source path:
-every file declaring `package agentrepl.v1` must sit in one directory or the
+every file declaring `package zettel.v1` must sit in one directory or the
 Go bindings for one proto package land in two, which does not compile. A
 `src/endpoints/` tree would emit `gen/go/endpoints/...` while the rest of
-`agentrepl.v1` emits `gen/go/agentrepl/v1/...`, and the two halves could not
+`zettel.v1` emits `gen/go/zettel/v1/...`, and the two halves could not
 refer to each other. The `endpoint_` PREFIX is what a directory would have
-been: it sorts the 34 files together, and `ls src/agentrepl/v1` reads as the
+been: it sorts the 34 files together, and `ls src/zettel/v1` reads as the
 method table.
 
 ### `Subscribe` streams a wrapper, and the wrapper is not free
@@ -1533,7 +1533,7 @@ The rule above is about failures that ANSWER something. A failure that happens
 on its own — a session dying mid-turn, a rate limit, a shim crash — is nobody's
 answer, and there is no request whose response could carry it. Those stay on
 the push stream as `frontend.v1.FailureCardView`, delivered inside
-`agentrepl.v1.SubscribeResponse`.
+`zettel.v1.SubscribeResponse`.
 
 This distinction is load-bearing and easy to lose. "No out-of-band errors",
 over-applied, deletes the failure card: the thing that tells a user their
@@ -1542,10 +1542,10 @@ session died while they were reading. The test is not "is this an error", it is
 
 ### The `FailureKind` split, and the inverted import it removes
 
-`agentrepl.v1.FailureKind` served both roles from one 62-arm oneof, and the
+`zettel.v1.FailureKind` served both roles from one 62-arm oneof, and the
 evidence that it must not is in the imports. `src/frontend/v1/feed.proto` line
-20 imported `agentrepl/v1/shared.proto` so that
-`frontend.v1.FailureCardView.kind` could be an `agentrepl.v1.FailureKind` — a
+20 imported `zettel/v1/shared.proto` so that
+`frontend.v1.FailureCardView.kind` could be a `zettel.v1.FailureKind` — a
 MODEL package importing a BOUNDARY package, backwards under the ownership
 scheme this document establishes. The model surface reached into the API
 surface because the API surface owned the word for "what went wrong".
@@ -1562,16 +1562,16 @@ The vocabulary splits by the drawn/called test:
   `FailureQueueEntryUninterruptibleTurn`, `FailureSessionHibernated`,
   `FailureReconnectSuperseded`, `FailureConversationUnresumable`,
   `FailureInterruptUndelivered`, the shim-delivery family, and the rest. These
-  stay in `agentrepl.v1` and become the arms the per-method error oneofs draw
+  stay in `zettel.v1` and become the arms the per-method error oneofs draw
   from.
 
-**`src/frontend/v1/feed.proto` now imports no `agentrepl/v1/*` at all.** That
+**`src/frontend/v1/feed.proto` now imports no `zettel/v1/*` at all.** That
 required moving one more thing: `SessionCommand`, which feed.proto also named.
 It goes to `conversation.v1`, where feed.proto's own comment had already
 claimed it lived, and where the argument that moved it out of `frontend.v1` in
 the first place — a stored conversation record cannot depend on the daemon's
 resolved output surface — is satisfied rather than reversed. A vocabulary that
-the feed, the footer, the daemon's recognizer and an agentrepl refusal all read
+the feed, the footer, the daemon's recognizer and a zettel refusal all read
 belongs in the leaf every surface may import.
 
 ### Nothing is duplicated across the split
@@ -1585,13 +1585,13 @@ daemon runs that funnel over both paths.
 
 They are not duplicated. The EVIDENCE message is declared once, in
 `frontend.v1`, and named from both sides; the ARM is what says whether an
-instance is an answer or an event. `agentrepl.v1` may import `frontend.v1`, and
+instance is an answer or an event. `zettel.v1` may import `frontend.v1`, and
 the reverse is exactly what the split removed, so the direction works out. The
 split is of the KIND ONEOF, not of the vocabulary.
 
 ### Request modes are arms, because a bool can lie
 
-`agentrepl.v1.InterruptRequest` carried `bool confirm_agents = 3`. Any client
+`zettel.v1.InterruptRequest` carried `bool confirm_agents = 3`. Any client
 could set it true without ever having shown a user a question — the wire could
 not distinguish "the user deliberately agreed to stop working subagents" from
 "this client wanted the gate to go away". Confirming is an ACT, and an act gets
@@ -1599,8 +1599,8 @@ an arm:
 
 ```proto
 oneof intent {
-  agentrepl.v1.InterruptUnconfirmed interrupt = 3;
-  agentrepl.v1.InterruptConfirmed   confirm_interrupt = 4;
+  zettel.v1.InterruptUnconfirmed interrupt = 3;
+  zettel.v1.InterruptConfirmed   confirm_interrupt = 4;
 }
 ```
 
@@ -1635,10 +1635,10 @@ The command was understood, correctly processed, and deliberately not
 performed. That is not an error. The answer is a question.
 
 ```proto
-message agentrepl.v1.InterruptSuccess {
+message zettel.v1.InterruptSuccess {
   oneof outcome {
-    agentrepl.v1.InterruptStopped         stopped = 1;
-    agentrepl.v1.InterruptConfirmRequired confirmation_required = 2;
+    zettel.v1.InterruptStopped         stopped = 1;
+    zettel.v1.InterruptConfirmRequired confirmation_required = 2;
   }
 }
 ```

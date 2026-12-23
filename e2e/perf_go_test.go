@@ -29,17 +29,17 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/e2e/kit/stack"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
-	"agentrepl/protohelpers/oneofarm"
-	"agentrepl/protohelpers/rosterwalk"
+	"zettel/e2e/kit/stack"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/protohelpers/oneofarm"
+	"zettel/protohelpers/rosterwalk"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 )
 
 // ===========================================================================
@@ -50,10 +50,10 @@ import (
 //
 // SPEC ROWS 1a AND 2a, GO-OBSERVABLE HALF. §C row 2a establishes that clearing
 // the composer rides the UNARY ACK and not a push
-// (`lisp/input.el:628 agent-repl--input-on-success`), so the ack's own latency
+// (`lisp/input.el:628 zettel-workspace--input-on-success`), so the ack's own latency
 // is the whole server-side term of both F1 and F2. The Emacs-side halves —
-// `float-time` at the `agent-repl-send` advice, and at
-// `agent-repl--input-accepted` — are phase 2.
+// `float-time` at the `zettel-workspace-send` advice, and at
+// `zettel-workspace--input-accepted` — are phase 2.
 //
 // The chain: `daemon/internal/server/prompt.go:(*server).SubmitPrompt` ->
 // `prompthandler/handler.go:(*handler).Submit` ->
@@ -96,8 +96,8 @@ func TestPerfSubmitPromptAck(t *testing.T) {
 // §C row 2b is explicit that the roster arm does NOT ride the ack: it is a
 // full server round trip plus a roster recomputation, reached from
 // `WatchWorkspaceRoster`, so it cannot share row 2a's budget. The Emacs half
-// (the stamp on `agent-repl-roster-update-functions`, writing
-// `agent-repl-roster--status-by-id`) is phase 2; this is the frame that half
+// (the stamp on `zettel-workspace-roster-update-functions`, writing
+// `zettel-workspace-roster--status-by-id`) is phase 2; this is the frame that half
 // waits for, timed where both endpoints are in one process.
 //
 // The terminal arm is `submitting` OR `thinking`: §C's chain runs
@@ -145,10 +145,10 @@ func TestPerfSubmitPromptToRosterArm(t *testing.T) {
 //
 // §C row 11 corrects the proposal's premise: the roster update does NOT ride
 // this ack — the ack's only landing site in Emacs is one variable
-// (`agent-repl-host-last-selected-id`). So the ack IS the hop, and the daemon
+// (`zettel-workspace-host-last-selected-id`). So the ack IS the hop, and the daemon
 // operation behind it is `daemon.workspace.select` ONLY; there is no
 // `daemon.server.select_workspace`. The Emacs stamps (advice on
-// `agent-repl-host-select` and on the `:on-response` path) are phase 2, and
+// `zettel-workspace-host-select` and on the `:on-response` path) are phase 2, and
 // row 11b's roster push is timed by TestPerfSubmitPromptToRosterArm's chain,
 // not here.
 func TestPerfSelectWorkspaceAck(t *testing.T) {
@@ -164,7 +164,7 @@ func TestPerfSelectWorkspaceAck(t *testing.T) {
 	for i := 0; i < PerfSamples; i++ {
 		start := time.Now()
 		if _, err := w.Client().SelectWorkspace(w.Ctx(),
-			connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: ws})); err != nil {
+			connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ws})); err != nil {
 			t.Fatalf("SelectWorkspace sample %d = error %v, want a success", i, err)
 		}
 		rec.Record(time.Since(start))
@@ -187,7 +187,7 @@ func TestPerfSelectWorkspaceAck(t *testing.T) {
 // dead daemon pushes nothing, so the disconnected state is drawn entirely
 // client-side. The webapp half of that cannot be timed either, because a
 // page-side clock cannot be subtracted from a Go instant (§A4) and killing the
-// daemon is a Go-side act. The Emacs half (`agent-repl-link-drain-segment`,
+// daemon is a Go-side act. The Emacs half (`zettel-workspace-link-drain-segment`,
 // §F14) is phase 2.
 //
 // WHAT IS LEFT, and it is a real hop with both endpoints in one process: the
@@ -203,7 +203,7 @@ func TestPerfSelectWorkspaceAck(t *testing.T) {
 // left as "the arm changed", because the resolver's own code settles which arm
 // a lost participant produces: `resolve/footer/status.go` resolves one hop
 // down while the other is held (`s.hostStream != s.webStream`) to
-// agent_repl_fault · severed, citing daemon.md
+// zettel_fault · severed, citing daemon.md
 // invariant 11 — "the workspace is not connected, and the footer says so
 // rather than drawing a status nobody is receiving".
 //
@@ -262,7 +262,7 @@ func TestPerfFooterFlipOnParticipantLoss(t *testing.T) {
 // result: a near-zero number, for a stated structural reason.
 //
 // The roster is published BEFORE anything is served —
-// `daemon/cmd/agent-repld/graph.go`'s Prime hook calls
+// `daemon/cmd/zettel/graph.go`'s Prime hook calls
 // `workspace/register.go:(*verbs).PublishRegistry` ahead of the listener — and
 // `publish.Topic.Subscribe` REPLAYS the latest value to a new subscriber. So a
 // client subscribing after boot gets the roster immediately with no wait, and

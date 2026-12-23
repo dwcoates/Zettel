@@ -8,8 +8,8 @@ import (
 	"net/url"
 	"os"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
 // THE WATCHER'S TABLES ARE ITS OWN (services/AGENTS.md, "An auxiliary service

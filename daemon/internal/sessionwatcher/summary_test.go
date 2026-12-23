@@ -4,9 +4,9 @@ import (
 	"sync"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // recordingSummarySink records every /clear the summary keeper is told of.

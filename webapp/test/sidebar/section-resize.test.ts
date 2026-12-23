@@ -12,7 +12,7 @@ import {
   UpdateSidebarViewResponseSchema,
   type UpdateSidebarViewRequest,
   type UpdateSidebarViewResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_sidebar_view_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
 import { BAND_SIZED_ATTRIBUTE, type FittedSection } from "../../src/sidebar/band-fit.js";
 import { BACKLOG_FOLD_KEY, MERGED_FOLD_KEY, OPEN_FOLD_KEY } from "../../src/sidebar/context.js";
 import { recorded } from "../events.js";

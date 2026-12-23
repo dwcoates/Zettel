@@ -4,12 +4,12 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/resolve/turnfault"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/resolve/turnfault"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/wsm"
 )
 
 // THE TURN FAULT (owner ruling, 2026-10-06): a failed turn's cause puts its
@@ -140,7 +140,7 @@ func TestANewTurnEndsTheTurnFault(t *testing.T) {
 		failure *conversationv1.AgentFailure
 	}{
 		{name: "a vendor turn fault", failure: maxTurns()},
-		{name: "an agent-repl turn fault", failure: queryDiedFailure()},
+		{name: "a Zettel turn fault", failure: queryDiedFailure()},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -172,7 +172,7 @@ func TestATurnFaultOutlivesASessionStart(t *testing.T) {
 	h.r.OnSessionStarted(testWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 
 	// Assert
-	if h.view(t).GetStrip().GetStatus().GetAgentReplFault().GetTurnDied() == nil {
+	if h.view(t).GetStrip().GetStatus().GetZettelFault().GetTurnDied() == nil {
 		t.Fatalf("status = %q, want the turn_died fault standing until the next turn", h.status(t))
 	}
 }
@@ -183,7 +183,7 @@ func TestACloseNoTerminalExplainedRaisesItsOwnFault(t *testing.T) {
 		how      wsm.TurnClose
 		wantStep string
 	}{
-		{name: "the agent process died", how: wsm.CloseAgentDied, wantStep: "agent_repl_fault·turn_died"},
+		{name: "the agent process died", how: wsm.CloseAgentDied, wantStep: "zettel_fault·turn_died"},
 		{name: "an orphaned turn", how: wsm.CloseOrphaned, wantStep: "vendor_fault·vendor_error"},
 		{name: "a failed close with no account", how: wsm.CloseFailed, wantStep: "vendor_fault·vendor_error"},
 	}
@@ -263,7 +263,7 @@ func TestACloseThisBuildDoesNotKnowIsAnInvariantViolationAndRaisesNothing(t *tes
 	h.r.SetTurnEnded(testWS, wsm.TurnClose(99))
 
 	// Assert
-	if got := h.status(t); got == "vendor_fault" || got == "agent_repl_fault" {
+	if got := h.status(t); got == "vendor_fault" || got == "zettel_fault" {
 		t.Fatalf("status = %q, want no fault raised for an unknown close", got)
 	}
 	found := false
@@ -356,7 +356,7 @@ func TestATurnDiedFaultGivesWayToTheLinksOwnStep(t *testing.T) {
 	h.r.OnLink(testWS, shimclient.LinkRedialing)
 
 	// Assert
-	if got := statusAndStep(h.view(t).GetStrip().GetStatus()); got != "agent_repl_fault·severed" {
+	if got := statusAndStep(h.view(t).GetStrip().GetStatus()); got != "zettel_fault·severed" {
 		t.Fatalf("status = %q, want the severed link's own step", got)
 	}
 }
@@ -372,7 +372,7 @@ func TestTheLinksStepStatesTheLinksCauseOverADeadTurns(t *testing.T) {
 	h.r.OnLink(testWS, shimclient.LinkRedialing)
 
 	// Assert
-	if got := agentReplLine(t, h); got != "the connection to the agent process was lost" {
+	if got := zettelLine(t, h); got != "the connection to the agent process was lost" {
 		t.Fatalf("cause = %q, want the severed link's", got)
 	}
 }
@@ -425,7 +425,7 @@ func TestASignInLiftsAnAccountFailureAndNoOther(t *testing.T) {
 	}{
 		{name: "a rejected credential returns the strip to idle", failure: authFailed(), want: "idle"},
 		{name: "an overload stands", failure: overloaded(0), want: "vendor_fault"},
-		{name: "a dead query stands", failure: queryDiedFailure(), want: "agent_repl_fault"},
+		{name: "a dead query stands", failure: queryDiedFailure(), want: "zettel_fault"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

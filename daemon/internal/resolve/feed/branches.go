@@ -3,13 +3,13 @@ package feed
 import (
 	"strings"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // RESPONSE BRANCHES AS WORDS. A prompt that updates a response from its
-// entries (agentrepl.v1.SUBMIT_PROMPT_DELIVERY_UPDATE_RESPONSE) names the
+// entries (zettel.v1.SUBMIT_PROMPT_DELIVERY_UPDATE_RESPONSE) names the
 // branches it answers by label; the revision wants them as the words a reader
 // would have highlighted. They are drawn as the tree the response draws them
 // in: each named branch under the branches it hangs from, in the response's

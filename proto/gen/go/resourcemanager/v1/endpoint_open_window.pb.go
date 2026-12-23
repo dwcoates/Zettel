@@ -211,7 +211,7 @@ const file_resourcemanager_v1_endpoint_open_window_proto_rawDesc = "" +
 	"\fWatchedGroup\x12\x18\n" +
 	"\aprocess\x18\x01 \x01(\tR\aprocess\x12\x1c\n" +
 	"\tworkspace\x18\x02 \x01(\tR\tworkspace\"\x14\n" +
-	"\x12OpenWindowResponseB6Z4agentrepl/proto/resourcemanager/v1;resourcemanagerv1b\x06proto3"
+	"\x12OpenWindowResponseB3Z1zettel/proto/resourcemanager/v1;resourcemanagerv1b\x06proto3"
 
 var (
 	file_resourcemanager_v1_endpoint_open_window_proto_rawDescOnce sync.Once

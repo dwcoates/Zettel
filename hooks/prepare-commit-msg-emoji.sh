@@ -3,7 +3,7 @@
 #   <type>(<branch>): <emoji> <description>
 #
 # Install into .git/hooks/prepare-commit-msg or use
-# M-x agent-repl-install-commit-emoji-hook from Emacs.
+# M-x zettel-workspace-install-commit-emoji-hook from Emacs.
 #
 # Convention enforced: <type>(<branch>): <emoji> <description>
 #

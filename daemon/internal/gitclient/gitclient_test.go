@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/dlog"
+	"zettel/logging/logsite"
 )
 
 // commitLine renders one line of commitFormat output.
@@ -498,8 +498,8 @@ func TestListRefs(t *testing.T) {
 		out  string
 		want []string
 	}{
-		{name: "every ref under the prefix, one a line", out: "refs/agent-repl/expired/ws/a\nrefs/agent-repl/expired/ws/b\n",
-			want: []string{"refs/agent-repl/expired/ws/a", "refs/agent-repl/expired/ws/b"}},
+		{name: "every ref under the prefix, one a line", out: "refs/zettel/expired/ws/a\nrefs/zettel/expired/ws/b\n",
+			want: []string{"refs/zettel/expired/ws/a", "refs/zettel/expired/ws/b"}},
 		{name: "no ref under the prefix is an empty answer", out: "", want: nil},
 	}
 	for _, tc := range cases {
@@ -509,7 +509,7 @@ func TestListRefs(t *testing.T) {
 			fake := newFakeGit(t, ok(tc.out, "for-each-ref"))
 
 			// Act.
-			got, err := git.ListRefs(context.Background(), "/repo", "refs/agent-repl/expired/ws/")
+			got, err := git.ListRefs(context.Background(), "/repo", "refs/zettel/expired/ws/")
 
 			// Assert.
 			if err != nil {
@@ -518,7 +518,7 @@ func TestListRefs(t *testing.T) {
 			if !slices.Equal(got, tc.want) {
 				t.Fatalf("ListRefs = %v, want %v", got, tc.want)
 			}
-			fake.assertSubject(0, "for-each-ref", "--format=%(refname)", "--sort=refname", "refs/agent-repl/expired/ws/")
+			fake.assertSubject(0, "for-each-ref", "--format=%(refname)", "--sort=refname", "refs/zettel/expired/ws/")
 		})
 	}
 }
@@ -529,7 +529,7 @@ func TestListRefsSurfacesAGitFailure(t *testing.T) {
 	newFakeGit(t, fails(128, "fatal: not a git repository", "for-each-ref"))
 
 	// Act.
-	_, err := git.ListRefs(context.Background(), "/repo", "refs/agent-repl/expired/ws/")
+	_, err := git.ListRefs(context.Background(), "/repo", "refs/zettel/expired/ws/")
 
 	// Assert.
 	if err == nil {
@@ -3481,7 +3481,7 @@ func TestCommitPathAnswersTheReadBackSha(t *testing.T) {
 func TestCommitPathFailureCarriesGitsEvidence(t *testing.T) {
 	// Arrange.
 	git, _ := newTestClient(t)
-	newFakeGit(t, fails(1, "[merge-queue] REFUSED: master moves only through the agent-repl merge queue.\n"))
+	newFakeGit(t, fails(1, "[merge-queue] REFUSED: master moves only through the Zettel merge queue.\n"))
 
 	// Act.
 	_, err := git.CommitPath(context.Background(), "/repo", "/repo/a.md", "update a")
@@ -3507,7 +3507,7 @@ func TestPreserveWorktreeSnapshotsThroughAPrivateIndexThenCreatesTheRef(t *testi
 	)
 
 	// Act.
-	sha, err := git.PreserveWorktree(context.Background(), "/repo", "/wt", "refs/agent-repl/reaped/wt/x", "reaped")
+	sha, err := git.PreserveWorktree(context.Background(), "/repo", "/wt", "refs/zettel/reaped/wt/x", "reaped")
 
 	// Assert.
 	if err != nil || sha != "ssss" {
@@ -3517,7 +3517,7 @@ func TestPreserveWorktreeSnapshotsThroughAPrivateIndexThenCreatesTheRef(t *testi
 	fake.assertSubject(1, "add", "--all")
 	fake.assertSubject(2, "write-tree")
 	fake.assertSubject(3, "commit-tree", "tttt", "-p", "HEAD", "-m", "reaped")
-	fake.assertSubject(4, "update-ref", "-m", "reaped", "refs/agent-repl/reaped/wt/x", "ssss", "")
+	fake.assertSubject(4, "update-ref", "-m", "reaped", "refs/zettel/reaped/wt/x", "ssss", "")
 	if dir := fake.call(4).dashCDir(); dir != "/repo" {
 		t.Fatalf("update-ref ran in %s, want the repository", dir)
 	}
@@ -3532,7 +3532,7 @@ func TestPreserveWorktreeStagesOnlyIntoThePrivateIndex(t *testing.T) {
 	)
 
 	// Act.
-	if _, err := git.PreserveWorktree(context.Background(), "/repo", "/wt", "refs/agent-repl/reaped/wt/x", "reaped"); err != nil {
+	if _, err := git.PreserveWorktree(context.Background(), "/repo", "/wt", "refs/zettel/reaped/wt/x", "reaped"); err != nil {
 		t.Fatalf("PreserveWorktree: %v", err)
 	}
 
@@ -3567,7 +3567,7 @@ func TestPreserveWorktreeFailingStepCreatesNoRef(t *testing.T) {
 	)
 
 	// Act.
-	_, err := git.PreserveWorktree(context.Background(), "/repo", "/wt", "refs/agent-repl/reaped/wt/x", "reaped")
+	_, err := git.PreserveWorktree(context.Background(), "/repo", "/wt", "refs/zettel/reaped/wt/x", "reaped")
 
 	// Assert.
 	var failure *Error
@@ -3586,11 +3586,11 @@ func TestPreserveWorktreeExistingRefIsARefusal(t *testing.T) {
 	git, _ := newTestClient(t)
 	newFakeGit(t,
 		ok("", "read-tree"), ok("", "add"), ok("tttt\n", "write-tree"), ok("ssss\n", "commit-tree"),
-		fails(128, "fatal: update_ref failed for ref 'refs/agent-repl/reaped/wt/x': reference already exists\n", "update-ref"),
+		fails(128, "fatal: update_ref failed for ref 'refs/zettel/reaped/wt/x': reference already exists\n", "update-ref"),
 	)
 
 	// Act.
-	_, err := git.PreserveWorktree(context.Background(), "/repo", "/wt", "refs/agent-repl/reaped/wt/x", "reaped")
+	_, err := git.PreserveWorktree(context.Background(), "/repo", "/wt", "refs/zettel/reaped/wt/x", "reaped")
 
 	// Assert.
 	var failure *Error
@@ -3606,7 +3606,7 @@ func TestPreserveWorktreeWithoutAPrivateIndexRunsNoGit(t *testing.T) {
 	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
 
 	// Act.
-	_, err := git.PreserveWorktree(context.Background(), "/repo", "/wt", "refs/agent-repl/reaped/wt/x", "reaped")
+	_, err := git.PreserveWorktree(context.Background(), "/repo", "/wt", "refs/zettel/reaped/wt/x", "reaped")
 
 	// Assert.
 	if err == nil {
@@ -3616,7 +3616,7 @@ func TestPreserveWorktreeWithoutAPrivateIndexRunsNoGit(t *testing.T) {
 		t.Fatalf("git ran %v without a private index", subjects(calls))
 	}
 	record, found := recordFor(surfaces.records(), "error", "daemon.gitclient.preserve_worktree")
-	if !found || record.Context["worktree_dir"] != "/wt" || record.Context["ref"] != "refs/agent-repl/reaped/wt/x" {
+	if !found || record.Context["worktree_dir"] != "/wt" || record.Context["ref"] != "refs/zettel/reaped/wt/x" {
 		t.Fatalf("the refusal record = %v (found %v), want the worktree and ref", record, found)
 	}
 }

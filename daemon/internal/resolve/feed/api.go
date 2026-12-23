@@ -13,23 +13,23 @@ import (
 	"errors"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/chessboardrpc"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lockwatch"
-	"agent-repld/internal/paint"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/pullrefs"
-	"agent-repld/internal/resolve/holds"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/unconfigured"
-	"agent-repld/internal/viewquiet"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/chessboardrpc"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lockwatch"
+	"zettel/daemon/internal/paint"
+	"zettel/daemon/internal/publish"
+	"zettel/daemon/internal/pullrefs"
+	"zettel/daemon/internal/resolve/holds"
+	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/unconfigured"
+	"zettel/daemon/internal/viewquiet"
+	"zettel/daemon/internal/wsm"
 )
 
 // The typed refusals the read side answers with. Each is a fact about the
@@ -76,7 +76,7 @@ type Tail interface {
 	// in flight (internal/inflight).
 	Publications(ctx context.Context) (<-chan Publication, func())
 	// Token is the watch token this tail answers to.
-	Token() *agentreplv1.FeedWatchToken
+	Token() *zettelv1.FeedWatchToken
 }
 
 // Resolver is the feed's whole surface: the watcher's sink, the daemon-fact
@@ -98,11 +98,11 @@ type Resolver interface {
 
 	// Tail opens the live row stream for one feed, pinned to the token minted
 	// by the OpenFeed that served this reader's page.
-	Tail(ctx context.Context, ws ids.WorkspaceID, feed feedid.Feed, token *agentreplv1.FeedWatchToken) (Tail, error)
+	Tail(ctx context.Context, ws ids.WorkspaceID, feed feedid.Feed, token *zettelv1.FeedWatchToken) (Tail, error)
 	// OpenPage answers OpenFeed: the NEWEST page of one feed, plus the watch
 	// token the tail echoes, plus — for the root feed only, nil otherwise — the
 	// held section as it stands at the token's pin.
-	OpenPage(ctx context.Context, ws ids.WorkspaceID, feed feedid.Feed) (*frontendv1.FeedPage, *agentreplv1.FeedWatchToken, *frontendv1.FeedHeld, error)
+	OpenPage(ctx context.Context, ws ids.WorkspaceID, feed feedid.Feed) (*frontendv1.FeedPage, *zettelv1.FeedWatchToken, *frontendv1.FeedHeld, error)
 	// OlderPage answers GetFeedPage's older_than arm: the page of rows sorting
 	// before oldestHeld, the order key of the oldest row the reader holds.
 	OlderPage(ctx context.Context, ws ids.WorkspaceID, feed feedid.Feed, oldestHeld string) (*frontendv1.FeedPage, error)
@@ -159,7 +159,7 @@ type Resolver interface {
 	SetPullTarget(ws ids.WorkspaceID, target *pullrefs.Target)
 	// SetPullTargetUnowned records that WS's `#<number>` references link
 	// nowhere because the account CONFIG_DIR its work is routed to has no
-	// GitHub owner (AGENT_REPL_GITHUB_OWNERS), though its repository is on
+	// GitHub owner (ZETTEL_GITHUB_OWNERS), though its repository is on
 	// GitHub: a configuration gap, which the first such reference its text
 	// holds reports to the Configuration Monitor.
 	SetPullTargetUnowned(ws ids.WorkspaceID, configDir string)
@@ -316,10 +316,10 @@ type Resolver interface {
 	// target) — the ask a user's typed send answers.
 	StandingAsk(ws ids.WorkspaceID, target *feedid.Ref) (StandingAsk, bool)
 	// HostAsk answers the root feed's oldest standing ask as the host view
-	// carries it (agentrepl.v1.HostWorkspace.ask), nil when none stands. It
+	// carries it (zettel.v1.HostWorkspace.ask), nil when none stands. It
 	// never takes the feed's lock, so the host view's composition can read it
 	// from anywhere (hostask.go).
-	HostAsk(ws ids.WorkspaceID) *agentreplv1.HostAsk
+	HostAsk(ws ids.WorkspaceID) *zettelv1.HostAsk
 	// WatchHostAsks yields every workspace whose HostAsk moved, from this call
 	// on, until ctx is cancelled. Every emission follows the move it
 	// announces, so a reader that recomposes on it reads the moved value.
@@ -347,7 +347,7 @@ type Resolver interface {
 	RollbackTarget(ws ids.WorkspaceID, row *frontendv1.FeedId) (RollbackTarget, bool)
 	// RollbackChoices answers the prompts a rollback can reach, oldest first,
 	// each with the context figure that stood just before it, for a reader to
-	// choose among (agentrepl.v1 ListRollbackPrompts).
+	// choose among (zettel.v1 ListRollbackPrompts).
 	RollbackChoices(ws ids.WorkspaceID) []RollbackChoice
 	// PromptFollowed reports whether agent output (a response bubble or a
 	// purple-titled card) is drawn after the prompt row in the root feed:
@@ -628,7 +628,7 @@ type Deps struct {
 	// which is what a test that is not about Slack channels wants.
 	SlackChannels SlackChannelSource
 	// SlackSubdomain is the subdomain of the Slack workspace SlackChannels'
-	// channels are on (the one AGENT_REPL_SLACK_TEAMS names). Empty links
+	// channels are on (the one ZETTEL_SLACK_TEAMS names). Empty links
 	// no channel.
 	SlackSubdomain string
 	// ResponseLinks stores the web links a settled response named as the

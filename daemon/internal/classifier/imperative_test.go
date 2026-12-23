@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/vendorcall"
+	"zettel/daemon/internal/vendorcall"
 
-	"agent-repld/internal/headless"
-	"agent-repld/internal/prompts"
+	"zettel/daemon/internal/headless"
+	"zettel/daemon/internal/prompts"
 )
 
 func TestFakeImperative(t *testing.T) {

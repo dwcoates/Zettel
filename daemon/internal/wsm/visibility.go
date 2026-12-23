@@ -67,7 +67,7 @@ func (ws Workspace) MergeSettled() bool {
 
 // InMergedBand reports whether the workspace is in the sidebar's merged set:
 // the workspaces the Recently Merged band counts and
-// agentrepl.v1.ListMergedWorkspaces pages. Its merge has settled, and it is
+// zettel.v1.ListMergedWorkspaces pages. Its merge has settled, and it is
 // no chat thread (listed only in the thread section). A hidden merge
 // workspace is never in it: a landed one is an ordinary closed workspace
 // (MergeHidden). It is the ONE spelling of that set, for the roster and every

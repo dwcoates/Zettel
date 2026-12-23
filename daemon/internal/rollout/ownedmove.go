@@ -3,9 +3,9 @@ package rollout
 import (
 	"context"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/standdown"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/standdown"
 )
 
 // opOwedMove is the operation taking up an owed move is recorded under.

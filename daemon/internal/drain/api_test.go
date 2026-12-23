@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/shimclient"
+	"zettel/daemon/internal/shimclient"
 )
 
 // TestTheSweepCadenceIsClampedToTheIdleCutoff pins that a cutoff shorter than

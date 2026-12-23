@@ -6,11 +6,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
-	"agentrepl/protohelpers/rosterwalk"
+	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/protohelpers/rosterwalk"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/sidebar"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/sidebar"
 )
 
 func olderGutter(presses uint32) *frontendv1.RosterOpenRowRecencyGutter {

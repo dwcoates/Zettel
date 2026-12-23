@@ -1,6 +1,6 @@
 # A supplied create name whose branch already exists
 
-A create that supplies a name (`agentrepl.v1.CreateWorkspaceStandard.name`)
+A create that supplies a name (`zettel.v1.CreateWorkspaceStandard.name`)
 whose branch already exists in the repository, while no registered workspace
 that has not landed holds it, reached `git worktree add -b` and failed with
 git's raw "a branch named ... already exists" (2026-11-03,

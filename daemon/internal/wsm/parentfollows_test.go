@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 func TestCreatedEdgeFollowsOnlyAnAgentsCreate(t *testing.T) {

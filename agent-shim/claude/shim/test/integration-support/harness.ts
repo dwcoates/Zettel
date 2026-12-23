@@ -32,7 +32,7 @@
  * Every spawn gets its own temp root, and every path the shim can write to
  * points inside it: the vendor account dir, the state dir, the LOCK dir (so a
  * test's workspace lock cannot contend with the developer's own running shim),
- * the mock's spool root, and the workspace cwd. `AGENT_REPL_FORBID_VENDOR_CALLS`
+ * the mock's spool root, and the workspace cwd. `ZETTEL_FORBID_VENDOR_CALLS`
  * is always set — nothing here may reach the real vendor.
  */
 import { spawn, type ChildProcess } from "node:child_process";
@@ -67,7 +67,7 @@ export const SHIM_LOCK_BINARY = path.join(PACKAGE_ROOT, "dist", "shim-lock");
  * The lock holder every spawn here uses unless it asks for the real one: a
  * stand-in speaking `shim-lock`'s protocol with no kernel lock behind it
  * (shim-lock-stand-in.sh). The cases about the lock itself pass
- * `AGENT_REPL_SHIM_LOCK_BIN: SHIM_LOCK_BINARY`.
+ * `ZETTEL_SHIM_LOCK_BIN: SHIM_LOCK_BINARY`.
  */
 export const STAND_IN_LOCK_BINARY = path.join(PACKAGE_ROOT, "test", "integration-support", "shim-lock-stand-in.sh");
 
@@ -81,7 +81,7 @@ export const VENDOR_HOLDER_BINARY = path.join(PACKAGE_ROOT, "dist", "vendor-hold
 /** The build identity every spawned shim reports on `SessionStarted`. */
 export const ITEST_BUILD_SHA = "itest";
 
-/** Distinguishes one spawn's `AGENT_REPL_SESSION_ID` from the next's. */
+/** Distinguishes one spawn's `ZETTEL_SESSION_ID` from the next's. */
 let spawnCounter = 0;
 
 /** Every path a spawned shim may write to, all inside one temp root. */
@@ -92,11 +92,11 @@ export interface ShimDirectories {
   readonly workspace: string;
   /** `CLAUDE_CONFIG_DIR`: the vendor account root the mock writes under. */
   readonly configDir: string;
-  /** `AGENT_REPL_STATE_DIR`. */
+  /** `ZETTEL_STATE_DIR`. */
   readonly stateDir: string;
-  /** `AGENT_REPL_LOCK_DIR`: where the two kernel lock files appear. */
+  /** `ZETTEL_LOCK_DIR`: where the two kernel lock files appear. */
   readonly lockDir: string;
-  /** `AGENT_REPL_FAKE_SPOOL_ROOT`: where the mock writes task spools. */
+  /** `ZETTEL_FAKE_SPOOL_ROOT`: where the mock writes task spools. */
   readonly spoolRoot: string;
   /** The file fd 3 is bound to (unless the spawn asked for a pipe). */
   readonly logPath: string;
@@ -190,7 +190,7 @@ const sharedLive: ShimHandle[] = [];
  * FAKE_COLD_GATE_LATER_ENV); every stamp the session writes stays honest.
  */
 export const RESUMED_TWO_HOURS_LATER: Readonly<Record<string, string>> = {
-  AGENT_REPL_FAKE_COLD_GATE_LATER_MS: String(2 * 60 * 60 * 1_000),
+  ZETTEL_FAKE_COLD_GATE_LATER_MS: String(2 * 60 * 60 * 1_000),
 };
 
 /** Create the temp tree one spawn writes into. */
@@ -261,20 +261,20 @@ export async function spawnShim(options: SpawnShimOptions = {}): Promise<ShimHan
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     CLAUDE_CONFIG_DIR: dirs.configDir,
-    AGENT_REPL_OWNED: "1",
-    AGENT_REPL_STATE_DIR: dirs.stateDir,
-    AGENT_REPL_LOCK_DIR: dirs.lockDir,
-    AGENT_REPL_SHIM_LOCK_BIN: STAND_IN_LOCK_BINARY,
-    AGENT_REPL_FAKE_SPOOL_ROOT: dirs.spoolRoot,
+    ZETTEL_OWNED: "1",
+    ZETTEL_STATE_DIR: dirs.stateDir,
+    ZETTEL_LOCK_DIR: dirs.lockDir,
+    ZETTEL_SHIM_LOCK_BIN: STAND_IN_LOCK_BINARY,
+    ZETTEL_FAKE_SPOOL_ROOT: dirs.spoolRoot,
     SHIM_BUILD_SHA: ITEST_BUILD_SHA,
-    AGENT_REPL_SESSION_ID: `host-itest-${++spawnCounter}`,
-    AGENT_REPL_FORBID_VENDOR_CALLS: "1",
+    ZETTEL_SESSION_ID: `host-itest-${++spawnCounter}`,
+    ZETTEL_FORBID_VENDOR_CALLS: "1",
     // Integration assertions consume the production remediation trace. The
     // runtime default remains info and is pinned independently in log.test.ts.
-    AGENT_REPL_LOG_LEVEL: "debug",
+    ZETTEL_LOG_LEVEL: "debug",
     // Debug is a window, never a standing level (proto/vocab/log-level-window.json):
     // the suite asks for the longest one there is.
-    AGENT_REPL_LOG_LEVEL_UNTIL: String(Math.floor(Date.now() / 1000) + 300),
+    ZETTEL_LOG_LEVEL_UNTIL: String(Math.floor(Date.now() / 1000) + 300),
     // THE PRODUCTION WINDOW, SCALED — not weakened. It is a `--fake`-only
     // override the shim refuses for a real session (`src/main.ts`), so the
     // production default is untouched; what changes is only how long a test
@@ -285,7 +285,7 @@ export async function spawnShim(options: SpawnShimOptions = {}): Promise<ShimHan
     // pulling, so the teardown waits out the whole thing. What those tests
     // assert is the ORDERING — the tail's terminal reaches the consumer before
     // the process goes — which 500ms establishes exactly as well as 5,000ms.
-    AGENT_REPL_FAKE_WATCHER_CONCLUSION_BUDGET_MS: "500",
+    ZETTEL_FAKE_WATCHER_CONCLUSION_BUDGET_MS: "500",
     // The retry schedule keeps its SHAPE — four rising delays, five attempts
     // before the failure is declared persistent, then the last step repeated —
     // and only shrinks the waiting, 10x down from the production
@@ -297,7 +297,7 @@ export async function spawnShim(options: SpawnShimOptions = {}): Promise<ShimHan
     // them. The 405ms total still leaves the transient-outage test, which
     // restores the store within one event-loop turn of an awaited rpc, orders
     // of magnitude of margin before a batch could exhaust.
-    AGENT_REPL_FAKE_STORE_BACKOFF_MS: "5,20,80,300",
+    ZETTEL_FAKE_STORE_BACKOFF_MS: "5,20,80,300",
   };
   // A PROFILING RUN PROFILES EVERY SHIM'S WHOLE LIFE into its test's
   // directory (profile.ts); a test's own env still wins.
@@ -418,10 +418,10 @@ async function teardown(handle: ShimHandle): Promise<void> {
     await handle.exited;
   }
   await handle.store?.close();
-  // AGENT_REPL_ITEST_KEEP leaves the temp tree in place so a failing run's
+  // ZETTEL_ITEST_KEEP leaves the temp tree in place so a failing run's
   // shim log can be read afterwards. Never set in CI: the trees are large
   // and one per spawn.
-  if (process.env.AGENT_REPL_ITEST_KEEP === "1") {
+  if (process.env.ZETTEL_ITEST_KEEP === "1") {
     process.stderr.write(`itest: kept ${handle.dirs.root}\n`);
     return;
   }
@@ -433,7 +433,7 @@ export async function runShim(
   argv: readonly string[],
   env: Readonly<Record<string, string | undefined>> = {},
 ): Promise<{ readonly exit: ShimExit; readonly stdout: string; readonly stderr: string }> {
-  const childEnv: NodeJS.ProcessEnv = { ...process.env, AGENT_REPL_FORBID_VENDOR_CALLS: "1" };
+  const childEnv: NodeJS.ProcessEnv = { ...process.env, ZETTEL_FORBID_VENDOR_CALLS: "1" };
   for (const [key, value] of Object.entries({ ...shimProfileEnv(process.env, currentTestName()), ...env })) {
     if (value === undefined) delete childEnv[key];
     else childEnv[key] = value;

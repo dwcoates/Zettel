@@ -30,16 +30,16 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/e2e/kit/stack"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/e2e/kit/stack"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/grantedclock"
+	"zettel/daemon/integration/harness"
 )
 
 // ---------------------------------------------------------------------------
@@ -52,9 +52,9 @@ import (
 // openFeed opens the workspace's root feed (feed == nil) or a bubble's own
 // sub-feed (feed != nil), answering the newest page and the token WatchFeed
 // echoes.
-func openFeed(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef, feed *frontendv1.FeedId) (*frontendv1.FeedPage, *agentreplv1.FeedWatchToken) {
+func openFeed(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef, feed *frontendv1.FeedId) (*frontendv1.FeedPage, *zettelv1.FeedWatchToken) {
 	t.Helper()
-	resp, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ws, Feed: feed}))
+	resp, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws, Feed: feed}))
 	if err != nil {
 		t.Fatalf("OpenFeed(feed=%v): %v", feed, err)
 	}
@@ -483,7 +483,7 @@ func testSubagentBubbleFromAReplayIsStillAddressable(t *testing.T) {
 	// Assert: the replayed row addresses the created agent's own feed, so an
 	// expand resolves rather than refusing as feed_undecodable.
 	sub, err := successor.Client().OpenFeed(successor.Ctx(),
-		connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ws, Feed: bubble.GetId()}))
+		connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws, Feed: bubble.GetId()}))
 	if err != nil {
 		t.Fatalf("OpenFeed(replayed bubble) = error %v, want a success", err)
 	}
@@ -539,9 +539,9 @@ func testSubagentDetachedSurvivesAnInterjection(t *testing.T) {
 	}
 
 	// ...and the agent it spawned is still live: its own stop is accepted.
-	resp, err := w.Client().Interrupt(w.Ctx(), connect.NewRequest(&agentreplv1.InterruptRequest{
+	resp, err := w.Client().Interrupt(w.Ctx(), connect.NewRequest(&zettelv1.InterruptRequest{
 		Workspace: ws,
-		Target:    &agentreplv1.InterruptRequest_Detached{Detached: bubbleRow.GetId()},
+		Target:    &zettelv1.InterruptRequest_Detached{Detached: bubbleRow.GetId()},
 	}))
 	if err != nil {
 		t.Fatalf("Interrupt(detached) after the interjection = error %v, want the live agent stopped", err)

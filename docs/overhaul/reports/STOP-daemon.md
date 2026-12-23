@@ -14,10 +14,10 @@ landing 7 relay).
 ## Board
 
 - Branch `overhaul/daemon`, worktree `~/.config/doom-overhaul/daemon`.
-- Unit: `cd modules/app/agent-repl/daemon && go build ./... && go vet ./... &&
-  AGENT_REPL_FORBID_VENDOR_CALLS=1 go test ./... -count=1` — 42 packages, 3741
+- Unit: `cd modules/app/zettel/daemon && go build ./... && go vet ./... &&
+  ZETTEL_FORBID_VENDOR_CALLS=1 go test ./... -count=1` — 42 packages, 3741
   tests, ~9 s, vet clean, `gofmt -l` clean.
-- Integration: `TMPDIR=/tmp AGENT_REPL_FORBID_VENDOR_CALLS=1 go test -tags
+- Integration: `TMPDIR=/tmp ZETTEL_FORBID_VENDOR_CALLS=1 go test -tags
   integration ./integration/... -count=1 -timeout 180s` — 539 pass, 4 skip,
   ZERO reds and zero undeclared warnings, 105-133 s.
   `TMPDIR=/tmp` is REQUIRED on macOS: `t.TempDir()` otherwise roots the state
@@ -27,10 +27,10 @@ landing 7 relay).
 - staticcheck (`./...` and `-tags integration ./...`) clean of U1000; one
   pre-existing S1016 style note in `internal/vocab/api.go`, ruled out of scope.
 - Sweep leaked fixtures ONLY when no agent is running a suite:
-  `pkill -9 -f agent-repl-integration-bin; pkill -9 -f
+  `pkill -9 -f zettel-integration-bin; pkill -9 -f
   '/private/tmp/ar[A-Za-z0-9]*/state'`, then remove `/private/tmp/ar*`,
-  `/private/tmp/agent-repl-integration-bin-*` and
-  `/private/tmp/agent-repl-*-{daemon,shim}-*.log` (find, not glob; /tmp is a
+  `/private/tmp/zettel-integration-bin-*` and
+  `/private/tmp/zettel-*-{daemon,shim}-*.log` (find, not glob; /tmp is a
   symlink, so use /private/tmp).
 
 ## What is built
@@ -49,7 +49,7 @@ porting), login (one pty per account root), externalbrowser, command-file
 ingress (general verbs, quarantine at parse and at apply), health, the boot
 sequence, the server (47 rpcs, publishers, asset origin, flush-on-accept, arm
 mapping), the cmd graph wiring, and the deploy chain (`bin/deploy-all.sh` →
-`(agent-repl-runtime-restart-await)`; `agent-shim/wire` deleted). Integration
+`(zettel-runtime-restart-await)`; `agent-shim/wire` deleted). Integration
 harness + fakeshim + fakegit + 14 suites.
 
 ## Deviations from docs/overhaul/daemon.md (all recorded there or in ARCHITECTURE.md)
@@ -62,7 +62,7 @@ harness + fakeshim + fakegit + 14 suites.
    engine is FLIPPED BACK to the prescribed prelaunch-then-wait and the
    fakeshim locks at StartSession. daemon.md "Ruling relay: shim relaunch vs
    the workspace lock".
-3. `server.Deps.SessionFacts` is REQUIRED in `cmd/agent-repld/graph.go`
+3. `server.Deps.SessionFacts` is REQUIRED in `cmd/zettel/graph.go`
    (buildGraph refuses when unwired) and produced by
    `workspace.Fleet.HostSessionFacts` (host_session_id minted at session
    creation, persisted in wsm.Session; generation = fleet spawn count). The
@@ -101,7 +101,7 @@ harness + fakeshim + fakegit + 14 suites.
     (`agent-shim/claude/shim/dist/.built-sha`), `SHIM_BUILD_SHA` when absent; a
     present-but-blank stamp refuses. Flagged fragile: a built stamp silently
     outranks a test env.
-14. The default-model fallback (`AGENT_REPL_DEFAULT_MODEL`, else `opus`) is
+14. The default-model fallback (`ZETTEL_DEFAULT_MODEL`, else `opus`) is
     retired by landing 7's optional `StartSessionFresh.model`.
 15. Log-sink eviction on close evicts the HANDLE (the link and its target stay
     on disk); dlog durable targets live under `<state>/logs/`, never the OS
@@ -112,13 +112,13 @@ harness + fakeshim + fakegit + 14 suites.
 Three tools, run by a sonnet-medium agent in its own worktree: `staticcheck`
 (U1000, both tag sets), `go test -coverprofile` across unit and integration,
 and `golang.org/x/tools/cmd/deadcode` whole-program reachability from
-`./cmd/agent-repld`.
+`./cmd/zettel`.
 
 METHODOLOGY FINDING, binding on anyone who repeats this: the coverprofile is
 NOT a dead-code oracle for this daemon. The integration tests exec the real
-`agent-repld`, the fakeshim and the fakegit as separate OS subprocesses, and
+`zettel`, the fakeshim and the fakegit as separate OS subprocesses, and
 `go test -coverprofile` only instruments in-process code, so nearly all of
-`cmd/agent-repld` and `internal/*` reads as a flat 0% no matter how
+`cmd/zettel` and `internal/*` reads as a flat 0% no matter how
 thoroughly the 534 integration tests drive it (only 7 functions in the whole
 `internal/` tree show a nonzero integration hit, all harness-called setup
 helpers). Whole-program reachability (`deadcode`) is the oracle that works
@@ -146,7 +146,7 @@ DELETED:
   `MergeHeadRowKey`. Production constructs the identical `RowKey{}` literal
   inline at every real call site.
 - `internal/merge`: `SelfRepoDir` (graph.go duplicates the
-  `AGENT_REPL_SELF_REPO_DIR` override inline); `testgate.go`
+  `ZETTEL_SELF_REPO_DIR` override inline); `testgate.go`
   `suiteStateRunning` (never named).
 - `internal/prompts`: `LoadAndSplice`. Every real call site does Load then
   `.Splice()`.
@@ -205,7 +205,7 @@ Protos ab7e681f2, bindings c10714a41, relay in `docs/overhaul/daemon.md`
    loudly, rather than arriving with an empty kind). The by-design red is
    green.
 2. `StartSessionFresh.model` is optional. The `DefaultModel` fallback,
-   `AGENT_REPL_DEFAULT_MODEL` and the built-in `opus` are deleted, including
+   `ZETTEL_DEFAULT_MODEL` and the built-in `opus` are deleted, including
    the AGENTS.md env row; `shimclient/validate.go` no longer requires the
    field. The effective model is read from `SessionStarted.effective_model`.
 3. `WatchSessionResponse` is a `oneof frame`. `shimclient.WatchSession` yields
@@ -245,7 +245,7 @@ The dead-code pass's live-code/dead-code pairs, resolved:
   through `sessionlock.ProbeWithLog`: held/free at DEBUG, could-not-tell at
   ERROR, an underivable lock path at ERROR (it previously returned silently).
   No `ExpectWarnings` list changed.
-- `shimclient.WithLockProbe` is WIRED in `cmd/agent-repld/graph.go`. It was a
+- `shimclient.WithLockProbe` is WIRED in `cmd/zettel/graph.go`. It was a
   real defect: `witnessAdoptedDeath` returned early on a nil probe, so an
   adopted shim whose socket was gone was redialed forever, no `ExitInfo` was
   ever published and the workspace stayed wedged on a process that was not
@@ -283,7 +283,7 @@ The dead-code pass's live-code/dead-code pairs, resolved:
   built: `merge.recoverDisplaced`, a boot sweep that resubmits every turn still
   marked displaced under `PROMPT_ORIGIN_MERGE_DISPLACED_TURN_RESUME`, and
   `merge.Deps.PauseAfterCapture`, a test-only pause (nil in production, wired
-  only from `AGENT_REPL_MERGE_PAUSE_AFTER_CAPTURE`) that holds a run in the
+  only from `ZETTEL_MERGE_PAUSE_AFTER_CAPTURE`) that holds a run in the
   window between the capture and everything that would close it. Exactly-once
   is arbitrated by the database: `wsm.ClaimDisplacedTurn` clears the mark under
   `WHERE displaced = 1` and reports whether THIS caller took the record, so the
@@ -453,7 +453,7 @@ wait-bound table stands unchanged.
 - No real git in any test: a fake `gitclient.Git` above the leaf, a scripted
   fake `git` executable first on PATH for the leaf itself, fixture data in the
   integration harness. No `git init`, no temp repositories, anywhere.
-- No vendor calls: `AGENT_REPL_FORBID_VENDOR_CALLS=1` in every test process.
+- No vendor calls: `ZETTEL_FORBID_VENDOR_CALLS=1` in every test process.
 - No `time.Sleep` for synchronization. Timeouts stay TIGHT: `DefaultTimeout` is
   5 s and is never raised; a longer wait gets its own row in the AGENTS.md
   wait-bound table with a one-line justification.

@@ -9,12 +9,12 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	rmv1 "agentrepl/proto/resourcemanager/v1"
-	"agentrepl/proto/resourcemanager/v1/resourcemanagerv1connect"
+	rmv1 "zettel/proto/resourcemanager/v1"
+	"zettel/proto/resourcemanager/v1/resourcemanagerv1connect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/h2cclient/h2ctest"
-	"agent-repld/internal/restarttiming"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/h2cclient/h2ctest"
+	"zettel/daemon/internal/restarttiming"
 )
 
 // fakeService is a scripted Resource Manager, recording what it was asked.

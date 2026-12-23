@@ -9,7 +9,7 @@
  * zooms it continuously: the page draws the scale the fingers reach on its own
  * (`TextScale.beginLive`, once a frame and without the glide), and when the
  * pinch ends it sets the scale it settled at (the surface's own set,
- * agentrepl.v1.SetFeedTextScale or agentrepl.v1.SetSidebarTextScale), which
+ * zettel.v1.SetFeedTextScale or zettel.v1.SetSidebarTextScale), which
  * the daemon clamps, persists and pushes to every other page.
  *
  * THE PINCH ARRIVES IN ONE OF TWO SHAPES, and both are taken:

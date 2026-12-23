@@ -1,11 +1,11 @@
 package server
 
 import (
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/persistentwifi"
-	"agent-repld/internal/wifitranslate"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/persistentwifi"
+	"zettel/daemon/internal/wifitranslate"
+	"zettel/logging/logsite"
 
 	"fmt"
 	"math"
@@ -14,14 +14,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/promptorigin"
-	"agent-repld/internal/slacklink"
+	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/promptorigin"
+	"zettel/daemon/internal/slacklink"
 )
 
 // THE VALIDATION INVARIANT (ARCHITECTURE.md "Cross-cutting conventions"): one
@@ -68,7 +68,7 @@ func validateRepositoryRef(field string, ref *workspacev1.RepositoryRef) *connec
 }
 
 // validateSubsectionRef is SubsectionRef's base function.
-func validateSubsectionRef(field string, ref *agentreplv1.SubsectionRef) *connect.Error {
+func validateSubsectionRef(field string, ref *zettelv1.SubsectionRef) *connect.Error {
 	if ref == nil {
 		return invalid(field, "a subsection ref is required")
 	}
@@ -79,7 +79,7 @@ func validateSubsectionRef(field string, ref *agentreplv1.SubsectionRef) *connec
 }
 
 // validateTaskRef is TaskRef's base function.
-func validateTaskRef(field string, ref *agentreplv1.TaskRef) *connect.Error {
+func validateTaskRef(field string, ref *zettelv1.TaskRef) *connect.Error {
 	if ref == nil {
 		return invalid(field, "a task ref is required")
 	}
@@ -173,7 +173,7 @@ func validateAgentModel(field string, model *conversationv1.AgentModel) *connect
 }
 
 // validateDrainReason is DrainReason's base function.
-func validateDrainReason(field string, reason *agentreplv1.DrainReason) *connect.Error {
+func validateDrainReason(field string, reason *zettelv1.DrainReason) *connect.Error {
 	if reason == nil {
 		return invalid(field, "a drain reason is required")
 	}
@@ -190,7 +190,7 @@ func validateDrainReason(field string, reason *agentreplv1.DrainReason) *connect
 // is REQUIRED NON-BLANK by drain_reason.proto: an operator arm whose note says
 // nothing is the operator arm saying nothing, which is what `maintenance`
 // already spells.
-func validateDrainReasonOperator(field string, operator *agentreplv1.DrainReasonOperator) *connect.Error {
+func validateDrainReasonOperator(field string, operator *zettelv1.DrainReasonOperator) *connect.Error {
 	if strings.TrimSpace(operator.GetNote()) == "" {
 		return invalid(field+".note", "an operator drain reason requires a non-blank note")
 	}
@@ -198,7 +198,7 @@ func validateDrainReasonOperator(field string, operator *agentreplv1.DrainReason
 }
 
 // validateSubmitPromptRequest is SubmitPromptRequest's base function.
-func validateSubmitPromptRequest(req *agentreplv1.SubmitPromptRequest) *connect.Error {
+func validateSubmitPromptRequest(req *zettelv1.SubmitPromptRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -258,31 +258,31 @@ func validateSubmitPromptRequest(req *agentreplv1.SubmitPromptRequest) *connect.
 // is required, a step's direction is required, and a left-view report names
 // its row: each is never sent unset, so a request missing one is
 // InvalidArgument rather than a typed refusal, exactly as the proto states.
-func validateSelectFeedRowRequest(req *agentreplv1.SelectFeedRowRequest) *connect.Error {
+func validateSelectFeedRowRequest(req *zettelv1.SelectFeedRowRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
 	switch move := req.GetMove().(type) {
-	case *agentreplv1.SelectFeedRowRequest_TurnBoundary:
+	case *zettelv1.SelectFeedRowRequest_TurnBoundary:
 		return validateSelectFeedRowStep("move.turn_boundary", move.TurnBoundary)
-	case *agentreplv1.SelectFeedRowRequest_Clear:
+	case *zettelv1.SelectFeedRowRequest_Clear:
 		return nil
-	case *agentreplv1.SelectFeedRowRequest_LeftView:
+	case *zettelv1.SelectFeedRowRequest_LeftView:
 		return validateFeedID("move.left_view.row", move.LeftView.GetRow())
-	case *agentreplv1.SelectFeedRowRequest_Bubble:
+	case *zettelv1.SelectFeedRowRequest_Bubble:
 		return validateFeedID("move.bubble.row", move.Bubble.GetRow())
-	case *agentreplv1.SelectFeedRowRequest_Answer:
+	case *zettelv1.SelectFeedRowRequest_Answer:
 		return validateRowLabel("move.answer", move.Answer.GetRow(), move.Answer.GetLabel(), "an answer names the label the reader clicked")
-	case *agentreplv1.SelectFeedRowRequest_Entry:
+	case *zettelv1.SelectFeedRowRequest_Entry:
 		return validateRowLabel("move.entry", move.Entry.GetRow(), move.Entry.GetLabel(), "an entry names its label")
-	case *agentreplv1.SelectFeedRowRequest_Branch:
+	case *zettelv1.SelectFeedRowRequest_Branch:
 		return validateRowLabel("move.branch", move.Branch.GetRow(), move.Branch.GetLabel(), "a branch names its node's label")
 	}
 	return invalid("move", "a selection move is required")
 }
 
 // validateFoldMergeBubbleRequest requires the workspace, the row and the fold.
-func validateFoldMergeBubbleRequest(req *agentreplv1.FoldMergeBubbleRequest) *connect.Error {
+func validateFoldMergeBubbleRequest(req *zettelv1.FoldMergeBubbleRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -296,8 +296,8 @@ func validateFoldMergeBubbleRequest(req *agentreplv1.FoldMergeBubbleRequest) *co
 }
 
 // validateSelectFeedRowStep requires a step's direction.
-func validateSelectFeedRowStep(field string, step *agentreplv1.SelectFeedRowStep) *connect.Error {
-	if step.GetDirection() == agentreplv1.SelectFeedRowDirection_SELECT_FEED_ROW_DIRECTION_UNSPECIFIED {
+func validateSelectFeedRowStep(field string, step *zettelv1.SelectFeedRowStep) *connect.Error {
+	if step.GetDirection() == zettelv1.SelectFeedRowDirection_SELECT_FEED_ROW_DIRECTION_UNSPECIFIED {
 		return invalid(field+".direction", "a selection step's direction is required")
 	}
 	return nil
@@ -307,8 +307,8 @@ func validateSelectFeedRowStep(field string, step *agentreplv1.SelectFeedRowStep
 // function. The scale is daemon-global, so unlike the per-workspace verbs there
 // is no workspace ref to validate — only the direction, whose UNSPECIFIED value
 // is never a legitimate nudge.
-func validateAdjustFeedTextScaleRequest(req *agentreplv1.AdjustFeedTextScaleRequest) *connect.Error {
-	if req.GetDirection() == agentreplv1.AdjustFeedTextScaleDirection_ADJUST_FEED_TEXT_SCALE_DIRECTION_UNSPECIFIED {
+func validateAdjustFeedTextScaleRequest(req *zettelv1.AdjustFeedTextScaleRequest) *connect.Error {
+	if req.GetDirection() == zettelv1.AdjustFeedTextScaleDirection_ADJUST_FEED_TEXT_SCALE_DIRECTION_UNSPECIFIED {
 		return invalid("direction", "a feed-text-scale direction is required")
 	}
 	return nil
@@ -318,14 +318,14 @@ func validateAdjustFeedTextScaleRequest(req *agentreplv1.AdjustFeedTextScaleRequ
 // The scale is daemon-global, so there is no workspace ref; the scale itself
 // must be a finite number above zero (an out-of-range one is clamped, not
 // refused).
-func validateSetFeedTextScaleRequest(req *agentreplv1.SetFeedTextScaleRequest) *connect.Error {
+func validateSetFeedTextScaleRequest(req *zettelv1.SetFeedTextScaleRequest) *connect.Error {
 	return validateTextScale(req.GetScale(), "a feed text scale must be a finite number above zero")
 }
 
 // validateSetSidebarTextScaleRequest is SetSidebarTextScaleRequest's base
 // function, SetFeedTextScaleRequest's twin: the scale must be a finite number
 // above zero (an out-of-range one is clamped, not refused).
-func validateSetSidebarTextScaleRequest(req *agentreplv1.SetSidebarTextScaleRequest) *connect.Error {
+func validateSetSidebarTextScaleRequest(req *zettelv1.SetSidebarTextScaleRequest) *connect.Error {
 	return validateTextScale(req.GetScale(), "a sidebar text scale must be a finite number above zero")
 }
 
@@ -340,7 +340,7 @@ func validateTextScale(scale float64, why string) *connect.Error {
 
 // validateReportComposerSelectionRequest is ReportComposerSelectionRequest's
 // base function: a selection of a known kind, naming something.
-func validateReportComposerSelectionRequest(req *agentreplv1.ReportComposerSelectionRequest) *connect.Error {
+func validateReportComposerSelectionRequest(req *zettelv1.ReportComposerSelectionRequest) *connect.Error {
 	sel := req.GetSelection()
 	if sel == nil {
 		return invalid("selection", "a composer selection is required")
@@ -357,7 +357,7 @@ func validateReportComposerSelectionRequest(req *agentreplv1.ReportComposerSelec
 
 // validateRequestCommandSupportRequest is RequestCommandSupportRequest's base
 // function.
-func validateRequestCommandSupportRequest(req *agentreplv1.RequestCommandSupportRequest) *connect.Error {
+func validateRequestCommandSupportRequest(req *zettelv1.RequestCommandSupportRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -371,7 +371,7 @@ func validateRequestCommandSupportRequest(req *agentreplv1.RequestCommandSupport
 // function. The vendor session id is an ECHO of a served value, so a blank one
 // is an illegal shape rather than an unknown_transcript: a client may not
 // invent one, and it certainly may not invent nothing.
-func validateBindWorkspaceSessionRequest(req *agentreplv1.BindWorkspaceSessionRequest) *connect.Error {
+func validateBindWorkspaceSessionRequest(req *zettelv1.BindWorkspaceSessionRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -382,7 +382,7 @@ func validateBindWorkspaceSessionRequest(req *agentreplv1.BindWorkspaceSessionRe
 }
 
 // validateOpenFeedRequest is OpenFeedRequest's base function.
-func validateOpenFeedRequest(req *agentreplv1.OpenFeedRequest) *connect.Error {
+func validateOpenFeedRequest(req *zettelv1.OpenFeedRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -404,7 +404,7 @@ func validateOpenFeedRequest(req *agentreplv1.OpenFeedRequest) *connect.Error {
 }
 
 // validateLoadFeedThroughRequest is LoadFeedThroughRequest's base function.
-func validateLoadFeedThroughRequest(req *agentreplv1.LoadFeedThroughRequest) *connect.Error {
+func validateLoadFeedThroughRequest(req *zettelv1.LoadFeedThroughRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -418,7 +418,7 @@ func validateLoadFeedThroughRequest(req *agentreplv1.LoadFeedThroughRequest) *co
 }
 
 // validateWatchFeedRequest is WatchFeedRequest's base function.
-func validateWatchFeedRequest(req *agentreplv1.WatchFeedRequest) *connect.Error {
+func validateWatchFeedRequest(req *zettelv1.WatchFeedRequest) *connect.Error {
 	if req.GetWatch() == nil {
 		return invalid("watch", "a watch token is required")
 	}
@@ -429,7 +429,7 @@ func validateWatchFeedRequest(req *agentreplv1.WatchFeedRequest) *connect.Error 
 }
 
 // validateGetFeedPageRequest is GetFeedPageRequest's base function.
-func validateGetFeedPageRequest(req *agentreplv1.GetFeedPageRequest) *connect.Error {
+func validateGetFeedPageRequest(req *zettelv1.GetFeedPageRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -459,7 +459,7 @@ func validateFeedRowOrder(field string, order *frontendv1.FeedRowOrder) *connect
 }
 
 // validateInterruptRequest is InterruptRequest's base function.
-func validateInterruptRequest(req *agentreplv1.InterruptRequest) *connect.Error {
+func validateInterruptRequest(req *zettelv1.InterruptRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -476,7 +476,7 @@ func validateInterruptRequest(req *agentreplv1.InterruptRequest) *connect.Error 
 }
 
 // validateAnswerPermissionRequest is AnswerPermissionRequest's base function.
-func validateAnswerPermissionRequest(req *agentreplv1.AnswerPermissionRequest) *connect.Error {
+func validateAnswerPermissionRequest(req *zettelv1.AnswerPermissionRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -490,7 +490,7 @@ func validateAnswerPermissionRequest(req *agentreplv1.AnswerPermissionRequest) *
 }
 
 // validateAnswerQuestionRequest is AnswerQuestionRequest's base function.
-func validateAnswerQuestionRequest(req *agentreplv1.AnswerQuestionRequest) *connect.Error {
+func validateAnswerQuestionRequest(req *zettelv1.AnswerQuestionRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -509,7 +509,7 @@ func validateAnswerQuestionRequest(req *agentreplv1.AnswerQuestionRequest) *conn
 }
 
 // validateAnswerQuestionAnswer is AnswerQuestionAnswer's base function.
-func validateAnswerQuestionAnswer(field string, answer *agentreplv1.AnswerQuestionAnswer) *connect.Error {
+func validateAnswerQuestionAnswer(field string, answer *zettelv1.AnswerQuestionAnswer) *connect.Error {
 	if answer == nil {
 		return invalid(field, "an answer is required")
 	}
@@ -521,7 +521,7 @@ func validateAnswerQuestionAnswer(field string, answer *agentreplv1.AnswerQuesti
 
 // validateUpdateQuestionDraftRequest is UpdateQuestionDraftRequest's base
 // function: every edit arm names its question, and a pick its option.
-func validateUpdateQuestionDraftRequest(req *agentreplv1.UpdateQuestionDraftRequest) *connect.Error {
+func validateUpdateQuestionDraftRequest(req *zettelv1.UpdateQuestionDraftRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -529,18 +529,18 @@ func validateUpdateQuestionDraftRequest(req *agentreplv1.UpdateQuestionDraftRequ
 		return err
 	}
 	switch edit := req.GetEdit().(type) {
-	case *agentreplv1.UpdateQuestionDraftRequest_Show:
+	case *zettelv1.UpdateQuestionDraftRequest_Show:
 		if edit.Show.GetQuestionText() == "" {
 			return invalid("show.question_text", "a show names the question it shows")
 		}
-	case *agentreplv1.UpdateQuestionDraftRequest_Pick:
+	case *zettelv1.UpdateQuestionDraftRequest_Pick:
 		if edit.Pick.GetQuestionText() == "" {
 			return invalid("pick.question_text", "a pick names the question it answers")
 		}
 		if edit.Pick.GetLabel() == "" {
 			return invalid("pick.label", "a pick names the option it clicks")
 		}
-	case *agentreplv1.UpdateQuestionDraftRequest_Confirm:
+	case *zettelv1.UpdateQuestionDraftRequest_Confirm:
 		if edit.Confirm.GetQuestionText() == "" {
 			return invalid("confirm.question_text", "a confirm names the question it confirms")
 		}
@@ -551,7 +551,7 @@ func validateUpdateQuestionDraftRequest(req *agentreplv1.UpdateQuestionDraftRequ
 }
 
 // validateAnswerColdGateRequest is AnswerColdGateRequest's base function.
-func validateAnswerColdGateRequest(req *agentreplv1.AnswerColdGateRequest) *connect.Error {
+func validateAnswerColdGateRequest(req *zettelv1.AnswerColdGateRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -569,7 +569,7 @@ func validateAnswerColdGateRequest(req *agentreplv1.AnswerColdGateRequest) *conn
 
 // validatePassColdGateRequest is PassColdGateRequest's base function: the
 // gated workspace and the workspace whose agent passes its gate.
-func validatePassColdGateRequest(req *agentreplv1.PassColdGateRequest) *connect.Error {
+func validatePassColdGateRequest(req *zettelv1.PassColdGateRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -581,7 +581,7 @@ func validatePassColdGateRequest(req *agentreplv1.PassColdGateRequest) *connect.
 
 // validateAnswerColdGateCompact is the payload both compact arms share, at
 // FIELD: a summarizer and a scope, neither defaulted.
-func validateAnswerColdGateCompact(field string, compact *agentreplv1.AnswerColdGateCompact) *connect.Error {
+func validateAnswerColdGateCompact(field string, compact *zettelv1.AnswerColdGateCompact) *connect.Error {
 	if err := validateAgentModel(field+".model", compact.GetModel()); err != nil {
 		return err
 	}
@@ -592,7 +592,7 @@ func validateAnswerColdGateCompact(field string, compact *agentreplv1.AnswerCold
 }
 
 // validateCreateWorkspaceRequest is CreateWorkspaceRequest's base function.
-func validateCreateWorkspaceRequest(req *agentreplv1.CreateWorkspaceRequest) *connect.Error {
+func validateCreateWorkspaceRequest(req *zettelv1.CreateWorkspaceRequest) *connect.Error {
 	if err := validateRepositoryRef("repository", req.GetRepository()); err != nil {
 		return err
 	}
@@ -671,11 +671,11 @@ func validateCreateWorkspaceRequest(req *agentreplv1.CreateWorkspaceRequest) *co
 	}
 	if req.Placement != nil {
 		switch req.GetPlacement().GetTarget().(type) {
-		case *agentreplv1.CreateWorkspacePlacement_Subsection:
+		case *zettelv1.CreateWorkspacePlacement_Subsection:
 			if strings.TrimSpace(req.GetPlacement().GetSubsection()) == "" {
 				return invalid("placement.subsection", "a placement into an existing subsection names it")
 			}
-		case *agentreplv1.CreateWorkspacePlacement_NewSubsection:
+		case *zettelv1.CreateWorkspacePlacement_NewSubsection:
 		default:
 			return invalid("placement.target", "a placement names an existing subsection or a new one")
 		}
@@ -690,10 +690,10 @@ func validateCreateWorkspaceRequest(req *agentreplv1.CreateWorkspaceRequest) *co
 			}
 		}
 	}
-	// WHO CREATED IT IS STATED, never inferred (agentrepl.v1.WorkspaceOriginator).
+	// WHO CREATED IT IS STATED, never inferred (zettel.v1.WorkspaceOriginator).
 	switch req.GetOriginator().GetOriginator().(type) {
-	case *agentreplv1.WorkspaceOriginator_UserOrWorkspace:
-	case *agentreplv1.WorkspaceOriginator_EmojiAck:
+	case *zettelv1.WorkspaceOriginator_UserOrWorkspace:
+	case *zettelv1.WorkspaceOriginator_EmojiAck:
 		if req.SlackOrigin == nil {
 			return invalid("originator.emoji_ack", "the emoji-ack system dispatches a workspace for a Slack message, which slack_origin names")
 		}
@@ -709,29 +709,29 @@ func validateCreateWorkspaceRequest(req *agentreplv1.CreateWorkspaceRequest) *co
 }
 
 // validateWorkspaceRequester is WorkspaceRequester's base function.
-func validateWorkspaceRequester(field string, r *agentreplv1.WorkspaceRequester) *connect.Error {
+func validateWorkspaceRequester(field string, r *zettelv1.WorkspaceRequester) *connect.Error {
 	switch asker := r.GetAsker().(type) {
-	case *agentreplv1.WorkspaceRequester_User:
+	case *zettelv1.WorkspaceRequester_User:
 		return nil
-	case *agentreplv1.WorkspaceRequester_Workspace:
+	case *zettelv1.WorkspaceRequester_Workspace:
 		return validateWorkspaceRef(field+".workspace.workspace", asker.Workspace.GetWorkspace())
 	}
 	return invalid(field, "a requester arm (user or workspace) is required")
 }
 
 // validateWorkspaceContextOrigin is WorkspaceContextOrigin's base function.
-func validateWorkspaceContextOrigin(field string, c *agentreplv1.WorkspaceContextOrigin) *connect.Error {
+func validateWorkspaceContextOrigin(field string, c *zettelv1.WorkspaceContextOrigin) *connect.Error {
 	switch origin := c.GetOrigin().(type) {
-	case *agentreplv1.WorkspaceContextOrigin_Fresh:
+	case *zettelv1.WorkspaceContextOrigin_Fresh:
 		return nil
-	case *agentreplv1.WorkspaceContextOrigin_Fork:
+	case *zettelv1.WorkspaceContextOrigin_Fork:
 		return validateWorkspaceRef(field+".fork.workspace", origin.Fork.GetWorkspace())
-	case *agentreplv1.WorkspaceContextOrigin_Subagent:
+	case *zettelv1.WorkspaceContextOrigin_Subagent:
 		if strings.TrimSpace(origin.Subagent.GetAgentId()) == "" {
 			return invalid(field+".subagent.agent_id", "a subagent fork names the subagent")
 		}
 		return nil
-	case *agentreplv1.WorkspaceContextOrigin_Transcript:
+	case *zettelv1.WorkspaceContextOrigin_Transcript:
 		if !filepath.IsAbs(origin.Transcript.GetPath()) {
 			return invalid(field+".transcript.path", "a transcript fork names its transcript by an absolute path")
 		}
@@ -741,11 +741,11 @@ func validateWorkspaceContextOrigin(field string, c *agentreplv1.WorkspaceContex
 }
 
 // validateWorkspaceRelationship is WorkspaceRelationship's base function.
-func validateWorkspaceRelationship(field string, r *agentreplv1.WorkspaceRelationship) *connect.Error {
+func validateWorkspaceRelationship(field string, r *zettelv1.WorkspaceRelationship) *connect.Error {
 	switch kind := r.GetKind().(type) {
-	case *agentreplv1.WorkspaceRelationship_Peer:
+	case *zettelv1.WorkspaceRelationship_Peer:
 		return nil
-	case *agentreplv1.WorkspaceRelationship_Child:
+	case *zettelv1.WorkspaceRelationship_Child:
 		return validateWorkspaceRef(field+".child.parent", kind.Child.GetParent())
 	}
 	return invalid(field, "a relationship arm (child or peer) is required")
@@ -753,18 +753,18 @@ func validateWorkspaceRelationship(field string, r *agentreplv1.WorkspaceRelatio
 
 // validateWorkspaceLandingTarget is WorkspaceLandingTarget's base function,
 // for a target that is set.
-func validateWorkspaceLandingTarget(field string, t *agentreplv1.WorkspaceLandingTarget) *connect.Error {
+func validateWorkspaceLandingTarget(field string, t *zettelv1.WorkspaceLandingTarget) *connect.Error {
 	switch target := t.GetTarget().(type) {
-	case *agentreplv1.WorkspaceLandingTarget_Primary:
+	case *zettelv1.WorkspaceLandingTarget_Primary:
 		return nil
-	case *agentreplv1.WorkspaceLandingTarget_Workspace:
+	case *zettelv1.WorkspaceLandingTarget_Workspace:
 		return validateWorkspaceRef(field+".workspace.workspace", target.Workspace.GetWorkspace())
 	}
 	return invalid(field, "a landing target arm (primary or workspace) is required")
 }
 
 // validateMergeQueuePlacement is MergeQueuePlacement's base function.
-func validateMergeQueuePlacement(field string, p *agentreplv1.MergeQueuePlacement) *connect.Error {
+func validateMergeQueuePlacement(field string, p *zettelv1.MergeQueuePlacement) *connect.Error {
 	if p.GetPlace() == nil {
 		return invalid(field, "a placement arm (back, front or behind) is required")
 	}
@@ -776,7 +776,7 @@ func validateMergeQueuePlacement(field string, p *agentreplv1.MergeQueuePlacemen
 
 // validateMergeWorkspaceVersionIncrement is MergeWorkspaceVersionIncrement's
 // base function; an unset increment is valid.
-func validateMergeWorkspaceVersionIncrement(field string, v *agentreplv1.MergeWorkspaceVersionIncrement) *connect.Error {
+func validateMergeWorkspaceVersionIncrement(field string, v *zettelv1.MergeWorkspaceVersionIncrement) *connect.Error {
 	if v == nil {
 		return nil
 	}
@@ -791,7 +791,7 @@ func validateMergeWorkspaceVersionIncrement(field string, v *agentreplv1.MergeWo
 
 // validateWorkspaceSourceBranch is WorkspaceSourceBranch's base function; an
 // unset source is valid.
-func validateWorkspaceSourceBranch(field string, source *agentreplv1.WorkspaceSourceBranch) *connect.Error {
+func validateWorkspaceSourceBranch(field string, source *zettelv1.WorkspaceSourceBranch) *connect.Error {
 	if source == nil {
 		return nil
 	}
@@ -803,7 +803,7 @@ func validateWorkspaceSourceBranch(field string, source *agentreplv1.WorkspaceSo
 
 // validateDeployHooks holds a request's own deploy hooks to the rules a
 // repository's config is held to (lifecycleconfig.CheckHook). Unset is no hooks.
-func validateDeployHooks(field string, hooks *agentreplv1.CreateWorkspaceDeployHooks) *connect.Error {
+func validateDeployHooks(field string, hooks *zettelv1.CreateWorkspaceDeployHooks) *connect.Error {
 	for i, hook := range hooks.GetPreDeploy() {
 		if err := lifecycleconfig.CheckHook(fmt.Sprintf("%s.pre_deploy[%d]", field, i), hook); err != nil {
 			return invalid(fmt.Sprintf("%s.pre_deploy[%d]", field, i), err.Error())
@@ -818,7 +818,7 @@ func validateDeployHooks(field string, hooks *agentreplv1.CreateWorkspaceDeployH
 }
 
 // validateWorkspacePriority is WorkspacePriority's base function.
-func validateWorkspacePriority(field string, p *agentreplv1.WorkspacePriority) *connect.Error {
+func validateWorkspacePriority(field string, p *zettelv1.WorkspacePriority) *connect.Error {
 	if p == nil {
 		return invalid(field, "a priority is required")
 	}
@@ -829,7 +829,7 @@ func validateWorkspacePriority(field string, p *agentreplv1.WorkspacePriority) *
 }
 
 // validateRegisterWorkspaceRequest is RegisterWorkspaceRequest's base function.
-func validateRegisterWorkspaceRequest(req *agentreplv1.RegisterWorkspaceRequest) *connect.Error {
+func validateRegisterWorkspaceRequest(req *zettelv1.RegisterWorkspaceRequest) *connect.Error {
 	if req.GetDir() == "" {
 		return invalid("dir", "a workspace directory is required")
 	}
@@ -838,7 +838,7 @@ func validateRegisterWorkspaceRequest(req *agentreplv1.RegisterWorkspaceRequest)
 
 // validateRegisterWorkspacesRequest is RegisterWorkspacesRequest's base
 // function: at least one dir, and none blank.
-func validateRegisterWorkspacesRequest(req *agentreplv1.RegisterWorkspacesRequest) *connect.Error {
+func validateRegisterWorkspacesRequest(req *zettelv1.RegisterWorkspacesRequest) *connect.Error {
 	if len(req.GetDirs()) == 0 {
 		return invalid("dirs", "at least one workspace directory is required")
 	}
@@ -854,7 +854,7 @@ func validateRegisterWorkspacesRequest(req *agentreplv1.RegisterWorkspacesReques
 // function. A blank path is a VALIDATION failure rather than an arm: the two
 // arms are about what a real path turned out to be, and an empty string is not
 // a path at all.
-func validateRegisterRepositoryRequest(req *agentreplv1.RegisterRepositoryRequest) *connect.Error {
+func validateRegisterRepositoryRequest(req *zettelv1.RegisterRepositoryRequest) *connect.Error {
 	if req.GetPath() == "" {
 		return invalid("path", "a path inside the repository is required")
 	}
@@ -864,13 +864,13 @@ func validateRegisterRepositoryRequest(req *agentreplv1.RegisterRepositoryReques
 // validateForgetRepositoryRequest is ForgetRepositoryRequest's base function.
 // An unset target and a blank path or directory are VALIDATION failures: none
 // names a repository at all.
-func validateForgetRepositoryRequest(req *agentreplv1.ForgetRepositoryRequest) *connect.Error {
+func validateForgetRepositoryRequest(req *zettelv1.ForgetRepositoryRequest) *connect.Error {
 	switch target := req.GetTarget().(type) {
-	case *agentreplv1.ForgetRepositoryRequest_Containing:
+	case *zettelv1.ForgetRepositoryRequest_Containing:
 		if target.Containing.GetPath() == "" {
 			return invalid("containing.path", "a path inside the repository is required")
 		}
-	case *agentreplv1.ForgetRepositoryRequest_Under:
+	case *zettelv1.ForgetRepositoryRequest_Under:
 		if target.Under.GetDir() == "" {
 			return invalid("under.dir", "the directory to forget the repositories under is required")
 		}
@@ -884,7 +884,7 @@ func validateForgetRepositoryRequest(req *agentreplv1.ForgetRepositoryRequest) *
 // blank name and an unset kind are VALIDATION failures: neither names a
 // project at all. A name that is present but breaks the name rule is the
 // invalid_name arm, which the verb answers.
-func validateCreateProjectRequest(req *agentreplv1.CreateProjectRequest) *connect.Error {
+func validateCreateProjectRequest(req *zettelv1.CreateProjectRequest) *connect.Error {
 	if strings.TrimSpace(req.GetName()) == "" {
 		return invalid("name", "a project needs a name")
 	}
@@ -897,13 +897,13 @@ func validateCreateProjectRequest(req *agentreplv1.CreateProjectRequest) *connec
 // validateCreateTaskRequest is CreateTaskRequest's base function. A blank title
 // is a REFUSAL arm rather than a validation failure, so only the unset field is
 // checked here.
-func validateCreateTaskRequest(req *agentreplv1.CreateTaskRequest) *connect.Error {
+func validateCreateTaskRequest(req *zettelv1.CreateTaskRequest) *connect.Error {
 	_ = req
 	return nil
 }
 
 // validateUpdateTaskRequest is UpdateTaskRequest's base function.
-func validateUpdateTaskRequest(req *agentreplv1.UpdateTaskRequest) *connect.Error {
+func validateUpdateTaskRequest(req *zettelv1.UpdateTaskRequest) *connect.Error {
 	if err := validateTaskRef("task", req.GetTask()); err != nil {
 		return err
 	}
@@ -915,7 +915,7 @@ func validateUpdateTaskRequest(req *agentreplv1.UpdateTaskRequest) *connect.Erro
 
 // validateAssignWorkspaceTaskRequest is AssignWorkspaceTaskRequest's base
 // function. An unset `task` is the UNASSIGN spelling, which is legal.
-func validateAssignWorkspaceTaskRequest(req *agentreplv1.AssignWorkspaceTaskRequest) *connect.Error {
+func validateAssignWorkspaceTaskRequest(req *zettelv1.AssignWorkspaceTaskRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -942,23 +942,23 @@ func validateModelPick(req modelPickRequest) *connect.Error {
 }
 
 // validateSetModelRequest is SetModelRequest's base function.
-func validateSetModelRequest(req *agentreplv1.SetModelRequest) *connect.Error {
+func validateSetModelRequest(req *zettelv1.SetModelRequest) *connect.Error {
 	return validateModelPick(req)
 }
 
 // validateSetDefaultModelRequest is SetDefaultModelRequest's base function:
 // the same echoed model SetModel takes.
-func validateSetDefaultModelRequest(req *agentreplv1.SetDefaultModelRequest) *connect.Error {
+func validateSetDefaultModelRequest(req *zettelv1.SetDefaultModelRequest) *connect.Error {
 	return validateModelPick(req)
 }
 
 // validateSetEffortRequest is SetEffortRequest's base function. The level is
 // an enum whose zero is unset, and a client never invents one.
-func validateRetryVendorErrorRequest(req *agentreplv1.RetryVendorErrorRequest) *connect.Error {
+func validateRetryVendorErrorRequest(req *zettelv1.RetryVendorErrorRequest) *connect.Error {
 	return validateWorkspaceRef("workspace", req.GetWorkspace())
 }
 
-func validateSetEffortRequest(req *agentreplv1.SetEffortRequest) *connect.Error {
+func validateSetEffortRequest(req *zettelv1.SetEffortRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -972,7 +972,7 @@ func validateSetEffortRequest(req *agentreplv1.SetEffortRequest) *connect.Error 
 }
 
 // validateSetPermissionModeRequest is SetPermissionModeRequest's base function.
-func validateSetPermissionModeRequest(req *agentreplv1.SetPermissionModeRequest) *connect.Error {
+func validateSetPermissionModeRequest(req *zettelv1.SetPermissionModeRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -985,7 +985,7 @@ func validateSetPermissionModeRequest(req *agentreplv1.SetPermissionModeRequest)
 // validateSelectAccountRequest is SelectAccountRequest's base function. The
 // root is an ECHO TOKEN — an option's own config_dir — so a blank one names
 // nothing the daemon could have served.
-func validateSelectAccountRequest(req *agentreplv1.SelectAccountRequest) *connect.Error {
+func validateSelectAccountRequest(req *zettelv1.SelectAccountRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -997,7 +997,7 @@ func validateSelectAccountRequest(req *agentreplv1.SelectAccountRequest) *connec
 
 // validateSetWorkspacePriorityRequest is SetWorkspacePriorityRequest's base
 // function. An unset priority is the CLEAR spelling, which is legal.
-func validateSetWorkspacePriorityRequest(req *agentreplv1.SetWorkspacePriorityRequest) *connect.Error {
+func validateSetWorkspacePriorityRequest(req *zettelv1.SetWorkspacePriorityRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -1009,7 +1009,7 @@ func validateSetWorkspacePriorityRequest(req *agentreplv1.SetWorkspacePriorityRe
 
 // validateReportUserInteractionRequest is ReportUserInteractionRequest's base
 // function: a workspace and the interaction's kind are both required.
-func validateReportUserInteractionRequest(req *agentreplv1.ReportUserInteractionRequest) *connect.Error {
+func validateReportUserInteractionRequest(req *zettelv1.ReportUserInteractionRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -1021,7 +1021,7 @@ func validateReportUserInteractionRequest(req *agentreplv1.ReportUserInteraction
 
 // validateReportPageStateRequest is ReportPageStateRequest's base function:
 // a workspace, a report arm, and for every arm but not_held its reason arm.
-func validateReportPageStateRequest(req *agentreplv1.ReportPageStateRequest) *connect.Error {
+func validateReportPageStateRequest(req *zettelv1.ReportPageStateRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -1033,23 +1033,23 @@ func validateReportPageStateRequest(req *agentreplv1.ReportPageStateRequest) *co
 		return invalid("report", "a report arm is required")
 	// A REASON IS REQUIRED, BUT ITS ARM MAY BE ONE THIS DAEMON DOES NOT NAME:
 	// a reason set with its oneof unassigned is an editor on another build
-	// (agentrepl.v1.ReportPageStateUnloadReason), whose report is recorded
+	// (zettel.v1.ReportPageStateUnloadReason), whose report is recorded
 	// with its reason unnamed (pageLoadReason, pageUnloadReason).
-	case *agentreplv1.ReportPageStateRequest_Loaded:
+	case *zettelv1.ReportPageStateRequest_Loaded:
 		if report.Loaded.GetReason() == nil {
 			return invalid("report.loaded.reason", "a load reason is required")
 		}
 		if p := report.Loaded.WebProcess; p != nil && p.GetPid() == 0 {
 			return invalid("report.loaded.web_process.pid", "a page view's process is a nonzero pid; a view with none sends no web_process")
 		}
-	case *agentreplv1.ReportPageStateRequest_Held:
+	case *zettelv1.ReportPageStateRequest_Held:
 		if report.Held.GetReason() == nil {
 			return invalid("report.held.reason", "a load reason is required")
 		}
 		if p := report.Held.WebProcess; p != nil && p.GetPid() == 0 {
 			return invalid("report.held.web_process.pid", "a page view's process is a nonzero pid; a view with none sends no web_process")
 		}
-	case *agentreplv1.ReportPageStateRequest_Unloaded:
+	case *zettelv1.ReportPageStateRequest_Unloaded:
 		if report.Unloaded.GetReason() == nil {
 			return invalid("report.unloaded.reason", "an unload reason is required")
 		}
@@ -1057,10 +1057,10 @@ func validateReportPageStateRequest(req *agentreplv1.ReportPageStateRequest) *co
 	return nil
 }
 
-// validateEditorInstance is agentrepl.v1.EditorInstance's base function where
+// validateEditorInstance is zettel.v1.EditorInstance's base function where
 // a request names its editor optionally: unset is an editor of a build before
 // the field, and a set one names its id.
-func validateEditorInstance(field string, editor *agentreplv1.EditorInstance) *connect.Error {
+func validateEditorInstance(field string, editor *zettelv1.EditorInstance) *connect.Error {
 	if editor != nil && editor.GetValue() == "" {
 		return invalid(field+".value", "a named editor's id is required")
 	}
@@ -1069,7 +1069,7 @@ func validateEditorInstance(field string, editor *agentreplv1.EditorInstance) *c
 
 // validateSetWorkspaceBackloggedRequest is SetWorkspaceBackloggedRequest's base
 // function: a workspace and the place asked for are both required.
-func validateSetWorkspaceBackloggedRequest(req *agentreplv1.SetWorkspaceBackloggedRequest) *connect.Error {
+func validateSetWorkspaceBackloggedRequest(req *zettelv1.SetWorkspaceBackloggedRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -1082,7 +1082,7 @@ func validateSetWorkspaceBackloggedRequest(req *agentreplv1.SetWorkspaceBacklogg
 // validateSetWorkspaceParentRequest is SetWorkspaceParentRequest's base
 // function: a workspace and the new target are both required, and a child_of
 // target names its parent.
-func validateSetWorkspaceParentRequest(req *agentreplv1.SetWorkspaceParentRequest) *connect.Error {
+func validateSetWorkspaceParentRequest(req *zettelv1.SetWorkspaceParentRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -1095,16 +1095,16 @@ func validateSetWorkspaceParentRequest(req *agentreplv1.SetWorkspaceParentReques
 		}
 	}
 	switch target := req.GetParent().(type) {
-	case *agentreplv1.SetWorkspaceParentRequest_ChildOf:
+	case *zettelv1.SetWorkspaceParentRequest_ChildOf:
 		return validateWorkspaceRef("child_of.parent", target.ChildOf.GetParent())
-	case *agentreplv1.SetWorkspaceParentRequest_TopLevel:
+	case *zettelv1.SetWorkspaceParentRequest_TopLevel:
 		return nil
-	case *agentreplv1.SetWorkspaceParentRequest_IntoNewSubsection:
+	case *zettelv1.SetWorkspaceParentRequest_IntoNewSubsection:
 		if strings.TrimSpace(target.IntoNewSubsection.GetName()) == "" {
 			return invalid("into_new_subsection.name", "a new subsection is named")
 		}
 		return nil
-	case *agentreplv1.SetWorkspaceParentRequest_Unchanged:
+	case *zettelv1.SetWorkspaceParentRequest_Unchanged:
 		if req.LandingTarget == nil {
 			return invalid("landing_target", "a retarget that keeps the relationship names where the merge lands")
 		}
@@ -1116,13 +1116,13 @@ func validateSetWorkspaceParentRequest(req *agentreplv1.SetWorkspaceParentReques
 
 // validateSwapWorkspacesRequest is SwapWorkspacesRequest's base function: two
 // refs naming two different workspaces.
-func validateSwapWorkspacesRequest(req *agentreplv1.SwapWorkspacesRequest) *connect.Error {
+func validateSwapWorkspacesRequest(req *zettelv1.SwapWorkspacesRequest) *connect.Error {
 	return validateWorkspacePair(req.GetWorkspace(), req.GetTarget(), "a workspace cannot swap with itself")
 }
 
 // validateMoveWorkspaceRequest is MoveWorkspaceRequest's base function: two
 // refs naming two different workspaces.
-func validateMoveWorkspaceRequest(req *agentreplv1.MoveWorkspaceRequest) *connect.Error {
+func validateMoveWorkspaceRequest(req *zettelv1.MoveWorkspaceRequest) *connect.Error {
 	return validateWorkspacePair(req.GetWorkspace(), req.GetTarget(), "a workspace cannot move onto its own tab")
 }
 
@@ -1144,15 +1144,15 @@ func validateWorkspacePair(workspace, target *workspacev1.WorkspaceRef, same str
 
 // validateUpdateSidebarViewRequest is UpdateSidebarViewRequest's base
 // function: a change arm, and within it every arm and ref it names.
-func validateUpdateSidebarViewRequest(req *agentreplv1.UpdateSidebarViewRequest) *connect.Error {
+func validateUpdateSidebarViewRequest(req *zettelv1.UpdateSidebarViewRequest) *connect.Error {
 	switch change := req.GetChange().(type) {
 	case nil:
 		return invalid("change", "a change arm is required")
-	case *agentreplv1.UpdateSidebarViewRequest_FoldSection:
+	case *zettelv1.UpdateSidebarViewRequest_FoldSection:
 		return validateSidebarViewFoldSection(change.FoldSection)
-	case *agentreplv1.UpdateSidebarViewRequest_SizeSections:
+	case *zettelv1.UpdateSidebarViewRequest_SizeSections:
 		return validateSidebarViewSizeSections(change.SizeSections)
-	case *agentreplv1.UpdateSidebarViewRequest_ShowSection:
+	case *zettelv1.UpdateSidebarViewRequest_ShowSection:
 		if change.ShowSection.GetSection().GetSection() == nil {
 			return invalid("show_section.section", "a section arm is required")
 		}
@@ -1163,7 +1163,7 @@ func validateUpdateSidebarViewRequest(req *agentreplv1.UpdateSidebarViewRequest)
 // validateSidebarViewSizeSections is SidebarViewSizeSections' base function:
 // at least one size, each with a section arm and a height arm, and no
 // section named twice.
-func validateSidebarViewSizeSections(size *agentreplv1.SidebarViewSizeSections) *connect.Error {
+func validateSidebarViewSizeSections(size *zettelv1.SidebarViewSizeSections) *connect.Error {
 	if len(size.GetSizes()) == 0 {
 		return invalid("size_sections.sizes", "at least one section size is required")
 	}
@@ -1188,11 +1188,11 @@ func validateSidebarViewSizeSections(size *agentreplv1.SidebarViewSizeSections) 
 
 // validateSidebarViewFoldSection is SidebarViewFoldSection's base function: a
 // section arm (a space's carrying its lead's ref) and a fold arm.
-func validateSidebarViewFoldSection(fold *agentreplv1.SidebarViewFoldSection) *connect.Error {
+func validateSidebarViewFoldSection(fold *zettelv1.SidebarViewFoldSection) *connect.Error {
 	switch section := fold.GetSection().(type) {
 	case nil:
 		return invalid("fold_section.section", "a section arm is required")
-	case *agentreplv1.SidebarViewFoldSection_Space:
+	case *zettelv1.SidebarViewFoldSection_Space:
 		if err := validateWorkspaceRef("fold_section.space", section.Space); err != nil {
 			return err
 		}
@@ -1209,29 +1209,29 @@ func validateSidebarViewFoldSection(fold *agentreplv1.SidebarViewFoldSection) *c
 // failure, as a blank task title is. Two repository refs naming one
 // repository by different spellings are caught after resolution (the
 // server's ArrangeSidebar).
-func validateArrangeSidebarRequest(req *agentreplv1.ArrangeSidebarRequest) *connect.Error {
+func validateArrangeSidebarRequest(req *zettelv1.ArrangeSidebarRequest) *connect.Error {
 	switch change := req.GetChange().(type) {
 	case nil:
 		return invalid("change", "a change arm is required")
-	case *agentreplv1.ArrangeSidebarRequest_CreateSubsection:
+	case *zettelv1.ArrangeSidebarRequest_CreateSubsection:
 		return validateRepositoryRef("create_subsection.repository", change.CreateSubsection.GetRepository())
-	case *agentreplv1.ArrangeSidebarRequest_RenameSubsection:
+	case *zettelv1.ArrangeSidebarRequest_RenameSubsection:
 		return validateSubsectionRef("rename_subsection.subsection", change.RenameSubsection.GetSubsection())
-	case *agentreplv1.ArrangeSidebarRequest_DeleteSubsection:
+	case *zettelv1.ArrangeSidebarRequest_DeleteSubsection:
 		return validateSubsectionRef("delete_subsection.subsection", change.DeleteSubsection.GetSubsection())
-	case *agentreplv1.ArrangeSidebarRequest_MoveSubsection:
+	case *zettelv1.ArrangeSidebarRequest_MoveSubsection:
 		return validateArrangeMoveSubsection(change.MoveSubsection)
-	case *agentreplv1.ArrangeSidebarRequest_MoveRepository:
+	case *zettelv1.ArrangeSidebarRequest_MoveRepository:
 		return validateArrangeMoveRepository(change.MoveRepository)
-	case *agentreplv1.ArrangeSidebarRequest_MoveRepositoryBlock:
+	case *zettelv1.ArrangeSidebarRequest_MoveRepositoryBlock:
 		return validateArrangeMoveRepositoryBlock(change.MoveRepositoryBlock)
-	case *agentreplv1.ArrangeSidebarRequest_MoveChild:
+	case *zettelv1.ArrangeSidebarRequest_MoveChild:
 		return validateArrangeMoveChild(change.MoveChild)
-	case *agentreplv1.ArrangeSidebarRequest_PlaceWorkspace:
+	case *zettelv1.ArrangeSidebarRequest_PlaceWorkspace:
 		return validateArrangePlaceWorkspace(change.PlaceWorkspace)
-	case *agentreplv1.ArrangeSidebarRequest_PlaceWorkspaces:
+	case *zettelv1.ArrangeSidebarRequest_PlaceWorkspaces:
 		return validateArrangePlaceWorkspaces(change.PlaceWorkspaces)
-	case *agentreplv1.ArrangeSidebarRequest_CreateAgentSubsection:
+	case *zettelv1.ArrangeSidebarRequest_CreateAgentSubsection:
 		return validateArrangeCreateAgentSubsection(change.CreateAgentSubsection)
 	}
 	return nil
@@ -1260,7 +1260,7 @@ func validateDistinctWorkspaceRefs(field string, refs []*workspacev1.WorkspaceRe
 
 // validateArrangeCreateAgentSubsection is ArrangeCreateAgentSubsection's base
 // function: a creator and at least one workspace, none twice.
-func validateArrangeCreateAgentSubsection(create *agentreplv1.ArrangeCreateAgentSubsection) *connect.Error {
+func validateArrangeCreateAgentSubsection(create *zettelv1.ArrangeCreateAgentSubsection) *connect.Error {
 	if err := validateWorkspaceRef("create_agent_subsection.created_by", create.GetCreatedBy()); err != nil {
 		return err
 	}
@@ -1269,21 +1269,21 @@ func validateArrangeCreateAgentSubsection(create *agentreplv1.ArrangeCreateAgent
 }
 
 // validateArrangeMoveSubsection is ArrangeMoveSubsection's base function.
-func validateArrangeMoveSubsection(move *agentreplv1.ArrangeMoveSubsection) *connect.Error {
+func validateArrangeMoveSubsection(move *zettelv1.ArrangeMoveSubsection) *connect.Error {
 	if err := validateSubsectionRef("move_subsection.subsection", move.GetSubsection()); err != nil {
 		return err
 	}
 	switch to := move.GetTo().(type) {
 	case nil:
 		return invalid("move_subsection.to", "a place arm is required")
-	case *agentreplv1.ArrangeMoveSubsection_Before:
+	case *zettelv1.ArrangeMoveSubsection_Before:
 		if err := validateSubsectionRef("move_subsection.before", to.Before); err != nil {
 			return err
 		}
 		if to.Before.GetId() == move.GetSubsection().GetId() {
 			return invalid("move_subsection.before", "a subsection cannot move before itself")
 		}
-	case *agentreplv1.ArrangeMoveSubsection_BeforeWorkspace:
+	case *zettelv1.ArrangeMoveSubsection_BeforeWorkspace:
 		return validateWorkspaceRef("move_subsection.before_workspace", to.BeforeWorkspace)
 	}
 	return nil
@@ -1291,7 +1291,7 @@ func validateArrangeMoveSubsection(move *agentreplv1.ArrangeMoveSubsection) *con
 
 // validateArrangeMoveRepositoryBlock is ArrangeMoveRepositoryBlock's base
 // function: a parent, a repository, and a place arm.
-func validateArrangeMoveRepositoryBlock(move *agentreplv1.ArrangeMoveRepositoryBlock) *connect.Error {
+func validateArrangeMoveRepositoryBlock(move *zettelv1.ArrangeMoveRepositoryBlock) *connect.Error {
 	if err := validateWorkspaceRef("move_repository_block.parent", move.GetParent()); err != nil {
 		return err
 	}
@@ -1301,7 +1301,7 @@ func validateArrangeMoveRepositoryBlock(move *agentreplv1.ArrangeMoveRepositoryB
 	switch to := move.GetTo().(type) {
 	case nil:
 		return invalid("move_repository_block.to", "a place arm is required")
-	case *agentreplv1.ArrangeMoveRepositoryBlock_Before:
+	case *zettelv1.ArrangeMoveRepositoryBlock_Before:
 		return validateRepositoryRef("move_repository_block.before", to.Before)
 	}
 	return nil
@@ -1309,14 +1309,14 @@ func validateArrangeMoveRepositoryBlock(move *agentreplv1.ArrangeMoveRepositoryB
 
 // validateArrangeMoveChild is ArrangeMoveChild's base function: a child, and
 // a place arm that is not the child itself.
-func validateArrangeMoveChild(move *agentreplv1.ArrangeMoveChild) *connect.Error {
+func validateArrangeMoveChild(move *zettelv1.ArrangeMoveChild) *connect.Error {
 	if err := validateWorkspaceRef("move_child.workspace", move.GetWorkspace()); err != nil {
 		return err
 	}
 	switch to := move.GetTo().(type) {
 	case nil:
 		return invalid("move_child.to", "a place arm is required")
-	case *agentreplv1.ArrangeMoveChild_Before:
+	case *zettelv1.ArrangeMoveChild_Before:
 		if err := validateWorkspaceRef("move_child.before", to.Before); err != nil {
 			return err
 		}
@@ -1328,28 +1328,28 @@ func validateArrangeMoveChild(move *agentreplv1.ArrangeMoveChild) *connect.Error
 }
 
 // validateArrangeMoveRepository is ArrangeMoveRepository's base function.
-func validateArrangeMoveRepository(move *agentreplv1.ArrangeMoveRepository) *connect.Error {
+func validateArrangeMoveRepository(move *zettelv1.ArrangeMoveRepository) *connect.Error {
 	if err := validateRepositoryRef("move_repository.repository", move.GetRepository()); err != nil {
 		return err
 	}
 	switch to := move.GetTo().(type) {
 	case nil:
 		return invalid("move_repository.to", "a place arm is required")
-	case *agentreplv1.ArrangeMoveRepository_Before:
+	case *zettelv1.ArrangeMoveRepository_Before:
 		return validateRepositoryRef("move_repository.before", to.Before)
 	}
 	return nil
 }
 
 // validateArrangePlaceWorkspace is ArrangePlaceWorkspace's base function.
-func validateArrangePlaceWorkspace(place *agentreplv1.ArrangePlaceWorkspace) *connect.Error {
+func validateArrangePlaceWorkspace(place *zettelv1.ArrangePlaceWorkspace) *connect.Error {
 	if err := validateWorkspaceRef("place_workspace.workspace", place.GetWorkspace()); err != nil {
 		return err
 	}
 	switch into := place.GetInto().(type) {
 	case nil:
 		return invalid("place_workspace.into", "a destination arm is required")
-	case *agentreplv1.ArrangePlaceWorkspace_Subsection:
+	case *zettelv1.ArrangePlaceWorkspace_Subsection:
 		if err := validateSubsectionRef("place_workspace.subsection", into.Subsection); err != nil {
 			return err
 		}
@@ -1357,14 +1357,14 @@ func validateArrangePlaceWorkspace(place *agentreplv1.ArrangePlaceWorkspace) *co
 	switch at := place.GetAt().(type) {
 	case nil:
 		return invalid("place_workspace.at", "a place arm is required")
-	case *agentreplv1.ArrangePlaceWorkspace_Before:
+	case *zettelv1.ArrangePlaceWorkspace_Before:
 		if err := validateWorkspaceRef("place_workspace.before", at.Before); err != nil {
 			return err
 		}
 		if at.Before.GetId() == place.GetWorkspace().GetId() {
 			return invalid("place_workspace.before", "a workspace cannot be placed before itself")
 		}
-	case *agentreplv1.ArrangePlaceWorkspace_BeforeSubsection:
+	case *zettelv1.ArrangePlaceWorkspace_BeforeSubsection:
 		return validateBeforeSubsection("place_workspace", at.BeforeSubsection, place.GetSubsection())
 	}
 	return nil
@@ -1373,7 +1373,7 @@ func validateArrangePlaceWorkspace(place *agentreplv1.ArrangePlaceWorkspace) *co
 // validateBeforeSubsection refuses a placement before subsection REF that is
 // malformed, or that names a destination subsection INTO: only a workspace
 // in no subsection stands before a subsection.
-func validateBeforeSubsection(field string, ref, into *agentreplv1.SubsectionRef) *connect.Error {
+func validateBeforeSubsection(field string, ref, into *zettelv1.SubsectionRef) *connect.Error {
 	if err := validateSubsectionRef(field+".before_subsection", ref); err != nil {
 		return err
 	}
@@ -1386,7 +1386,7 @@ func validateBeforeSubsection(field string, ref, into *agentreplv1.SubsectionRef
 // validateArrangePlaceWorkspaces is ArrangePlaceWorkspaces' base function: at
 // least one workspace, none twice, a destination and a place, and an anchor
 // that is none of the placed workspaces.
-func validateArrangePlaceWorkspaces(place *agentreplv1.ArrangePlaceWorkspaces) *connect.Error {
+func validateArrangePlaceWorkspaces(place *zettelv1.ArrangePlaceWorkspaces) *connect.Error {
 	seen, err := validateDistinctWorkspaceRefs("place_workspaces.workspaces", place.GetWorkspaces())
 	if err != nil {
 		return err
@@ -1394,7 +1394,7 @@ func validateArrangePlaceWorkspaces(place *agentreplv1.ArrangePlaceWorkspaces) *
 	switch into := place.GetInto().(type) {
 	case nil:
 		return invalid("place_workspaces.into", "a destination arm is required")
-	case *agentreplv1.ArrangePlaceWorkspaces_Subsection:
+	case *zettelv1.ArrangePlaceWorkspaces_Subsection:
 		if err := validateSubsectionRef("place_workspaces.subsection", into.Subsection); err != nil {
 			return err
 		}
@@ -1402,21 +1402,21 @@ func validateArrangePlaceWorkspaces(place *agentreplv1.ArrangePlaceWorkspaces) *
 	switch at := place.GetAt().(type) {
 	case nil:
 		return invalid("place_workspaces.at", "a place arm is required")
-	case *agentreplv1.ArrangePlaceWorkspaces_Before:
+	case *zettelv1.ArrangePlaceWorkspaces_Before:
 		if err := validateWorkspaceRef("place_workspaces.before", at.Before); err != nil {
 			return err
 		}
 		if seen[at.Before.GetId()] {
 			return invalid("place_workspaces.before", "the workspaces cannot be placed before one of themselves")
 		}
-	case *agentreplv1.ArrangePlaceWorkspaces_BeforeSubsection:
+	case *zettelv1.ArrangePlaceWorkspaces_BeforeSubsection:
 		return validateBeforeSubsection("place_workspaces", at.BeforeSubsection, place.GetSubsection())
 	}
 	return nil
 }
 
 // validateUpdateHeldPromptRequest is UpdateHeldPromptRequest's base function.
-func validateUpdateHeldPromptRequest(req *agentreplv1.UpdateHeldPromptRequest) *connect.Error {
+func validateUpdateHeldPromptRequest(req *zettelv1.UpdateHeldPromptRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -1435,7 +1435,7 @@ func validateUpdateHeldPromptRequest(req *agentreplv1.UpdateHeldPromptRequest) *
 // validateEditHeldPromptRequest is EditHeldPromptRequest's base function. A
 // commit carries the WHOLE new content, so a commit with no `said` is refused
 // here rather than answered as an arm.
-func validateEditHeldPromptRequest(req *agentreplv1.EditHeldPromptRequest) *connect.Error {
+func validateEditHeldPromptRequest(req *zettelv1.EditHeldPromptRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -1457,7 +1457,7 @@ func validateEditHeldPromptRequest(req *agentreplv1.EditHeldPromptRequest) *conn
 // validateFoldHeldPromptRequest is FoldHeldPromptRequest's base function. A
 // request naming one entry as both the folded prompt and the entry ahead is
 // malformed rather than a state of the queue.
-func validateFoldHeldPromptRequest(req *agentreplv1.FoldHeldPromptRequest) *connect.Error {
+func validateFoldHeldPromptRequest(req *zettelv1.FoldHeldPromptRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -1482,21 +1482,21 @@ func validateFoldHeldPromptRequest(req *agentreplv1.FoldHeldPromptRequest) *conn
 // validateUpdateClassifierPromptRequest is UpdateClassifierPromptRequest's
 // base function. The example's text may be empty (a prompt that was only an
 // image still had a verdict); its route may not.
-func validateUpdateClassifierPromptRequest(req *agentreplv1.UpdateClassifierPromptRequest) *connect.Error {
+func validateUpdateClassifierPromptRequest(req *zettelv1.UpdateClassifierPromptRequest) *connect.Error {
 	if strings.TrimSpace(req.GetInstruction()) == "" {
 		return invalid("instruction", "the change to make is required")
 	}
 	if req.GetExample() == nil {
 		return invalid("example", "the classified prompt the change was asked from is required")
 	}
-	if req.GetExample().GetRoute() == agentreplv1.ClassifierRoute_CLASSIFIER_ROUTE_UNSPECIFIED {
+	if req.GetExample().GetRoute() == zettelv1.ClassifierRoute_CLASSIFIER_ROUTE_UNSPECIFIED {
 		return invalid("example.route", "the classifier's verdict is required")
 	}
 	return nil
 }
 
 // validateAnswerMergeQueueOfferRequest is AnswerMergeQueueOfferRequest's base function.
-func validateAnswerMergeQueueOfferRequest(req *agentreplv1.AnswerMergeQueueOfferRequest) *connect.Error {
+func validateAnswerMergeQueueOfferRequest(req *zettelv1.AnswerMergeQueueOfferRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -1507,7 +1507,7 @@ func validateAnswerMergeQueueOfferRequest(req *agentreplv1.AnswerMergeQueueOffer
 }
 
 // validateUpdateMergeQueueRequest is UpdateMergeQueueRequest's base function.
-func validateUpdateMergeQueueRequest(req *agentreplv1.UpdateMergeQueueRequest) *connect.Error {
+func validateUpdateMergeQueueRequest(req *zettelv1.UpdateMergeQueueRequest) *connect.Error {
 	if req.GetAction() == nil {
 		return invalid("action", "a merge-queue action arm is required")
 	}
@@ -1552,9 +1552,9 @@ func validateUpdateMergeQueueRequest(req *agentreplv1.UpdateMergeQueueRequest) *
 			return err
 		}
 		switch place := to.GetPlace().(type) {
-		case *agentreplv1.UpdateMergeQueueMoveTo_AheadOf:
+		case *zettelv1.UpdateMergeQueueMoveTo_AheadOf:
 			return validateWorkspaceRef("move_to.ahead_of", place.AheadOf)
-		case *agentreplv1.UpdateMergeQueueMoveTo_Behind:
+		case *zettelv1.UpdateMergeQueueMoveTo_Behind:
 			return validateWorkspaceRef("move_to.behind", place.Behind)
 		}
 		return invalid("move_to.place", "a move to a place names the merge it goes beside")
@@ -1564,9 +1564,9 @@ func validateUpdateMergeQueueRequest(req *agentreplv1.UpdateMergeQueueRequest) *
 			return err
 		}
 		switch place := move.GetPlace().(type) {
-		case *agentreplv1.UpdateMergeQueueMove_Front, *agentreplv1.UpdateMergeQueueMove_Back, *agentreplv1.UpdateMergeQueueMove_Index:
+		case *zettelv1.UpdateMergeQueueMove_Front, *zettelv1.UpdateMergeQueueMove_Back, *zettelv1.UpdateMergeQueueMove_Index:
 			return nil
-		case *agentreplv1.UpdateMergeQueueMove_Behind:
+		case *zettelv1.UpdateMergeQueueMove_Behind:
 			if strings.TrimSpace(place.Behind.GetMerge()) == "" {
 				return invalid("move.behind.merge", "a move behind a merge names it as the queue lists it")
 			}
@@ -1578,14 +1578,14 @@ func validateUpdateMergeQueueRequest(req *agentreplv1.UpdateMergeQueueRequest) *
 		if req.GetRequester().GetWorkspace() == nil {
 			return invalid("requester", "only a merge queue lead's agent changes the records the deploy checks leave out")
 		}
-		var kind *agentreplv1.IgnoredRecordKind
+		var kind *zettelv1.IgnoredRecordKind
 		switch change := ignored.GetChange().(type) {
-		case *agentreplv1.UpdateMergeQueueIgnoredRecords_Add:
+		case *zettelv1.UpdateMergeQueueIgnoredRecords_Add:
 			kind = change.Add.GetKind()
 			if strings.TrimSpace(change.Add.GetWhy()) == "" {
 				return invalid("ignored_records.add.why", "an ignored kind of record says why it is ignored")
 			}
-		case *agentreplv1.UpdateMergeQueueIgnoredRecords_Remove:
+		case *zettelv1.UpdateMergeQueueIgnoredRecords_Remove:
 			kind = change.Remove.GetKind()
 		default:
 			return invalid("ignored_records.change", "a change to the ignored records adds a kind or removes one")
@@ -1624,7 +1624,7 @@ func validateUpdateMergeQueueRequest(req *agentreplv1.UpdateMergeQueueRequest) *
 
 // validateDispatch refuses a dispatch naming no problem, or a problem with
 // no statement or no evidence.
-func validateDispatch(d *agentreplv1.UpdateMergeQueueDeployCheckDispatch) *connect.Error {
+func validateDispatch(d *zettelv1.UpdateMergeQueueDeployCheckDispatch) *connect.Error {
 	if len(d.GetProblems()) == 0 {
 		return invalid("deploy check.dispatch.problems", "a dispatch states at least one problem")
 	}
@@ -1633,7 +1633,7 @@ func validateDispatch(d *agentreplv1.UpdateMergeQueueDeployCheckDispatch) *conne
 
 // validateProblems refuses, under FIELD, a problem with no statement, no
 // evidence, or a blank evidence record.
-func validateProblems(field string, problems []*agentreplv1.DeployProblem) *connect.Error {
+func validateProblems(field string, problems []*zettelv1.DeployProblem) *connect.Error {
 	for _, p := range problems {
 		if strings.TrimSpace(p.GetStatement()) == "" {
 			return invalid(field+".statement", "each problem says what is wrong")
@@ -1657,7 +1657,7 @@ func validateProblems(field string, problems []*agentreplv1.DeployProblem) *conn
 
 // validateGetMergeQueueStatusRequest is GetMergeQueueStatusRequest's base
 // function.
-func validateGetMergeQueueStatusRequest(req *agentreplv1.GetMergeQueueStatusRequest) *connect.Error {
+func validateGetMergeQueueStatusRequest(req *zettelv1.GetMergeQueueStatusRequest) *connect.Error {
 	if req.Repository != nil {
 		return validateRepositoryRef("repository", req.GetRepository())
 	}
@@ -1666,7 +1666,7 @@ func validateGetMergeQueueStatusRequest(req *agentreplv1.GetMergeQueueStatusRequ
 
 // validateSubscribeMergeQueueRequest is SubscribeMergeQueueRequest's base
 // function.
-func validateSubscribeMergeQueueRequest(req *agentreplv1.SubscribeMergeQueueRequest) *connect.Error {
+func validateSubscribeMergeQueueRequest(req *zettelv1.SubscribeMergeQueueRequest) *connect.Error {
 	if err := validateWorkspaceRef("subscriber", req.GetSubscriber()); err != nil {
 		return err
 	}
@@ -1678,7 +1678,7 @@ func validateSubscribeMergeQueueRequest(req *agentreplv1.SubscribeMergeQueueRequ
 
 // validateUnsubscribeMergeQueueRequest is UnsubscribeMergeQueueRequest's base
 // function.
-func validateUnsubscribeMergeQueueRequest(req *agentreplv1.UnsubscribeMergeQueueRequest) *connect.Error {
+func validateUnsubscribeMergeQueueRequest(req *zettelv1.UnsubscribeMergeQueueRequest) *connect.Error {
 	if err := validateWorkspaceRef("subscriber", req.GetSubscriber()); err != nil {
 		return err
 	}
@@ -1689,7 +1689,7 @@ func validateUnsubscribeMergeQueueRequest(req *agentreplv1.UnsubscribeMergeQueue
 }
 
 // validateRequeueMergeRequest is RequeueMergeRequest's base function.
-func validateRequeueMergeRequest(req *agentreplv1.RequeueMergeRequest) *connect.Error {
+func validateRequeueMergeRequest(req *zettelv1.RequeueMergeRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -1703,7 +1703,7 @@ func validateRequeueMergeRequest(req *agentreplv1.RequeueMergeRequest) *connect.
 }
 
 // validateDiscardMergeRequest is DiscardMergeRequest's base function.
-func validateDiscardMergeRequest(req *agentreplv1.DiscardMergeRequest) *connect.Error {
+func validateDiscardMergeRequest(req *zettelv1.DiscardMergeRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -1712,7 +1712,7 @@ func validateDiscardMergeRequest(req *agentreplv1.DiscardMergeRequest) *connect.
 
 // validateSubscribeWorkspaceRequest is SubscribeWorkspaceRequest's base
 // function.
-func validateSubscribeWorkspaceRequest(req *agentreplv1.SubscribeWorkspaceRequest) *connect.Error {
+func validateSubscribeWorkspaceRequest(req *zettelv1.SubscribeWorkspaceRequest) *connect.Error {
 	if err := validateWorkspaceRef("subscriber", req.GetSubscriber()); err != nil {
 		return err
 	}
@@ -1722,10 +1722,10 @@ func validateSubscribeWorkspaceRequest(req *agentreplv1.SubscribeWorkspaceReques
 	// NO EVENT IS THE LIFECYCLE BUNDLE (workspacesubs.EventsOf), so an empty
 	// list is a valid request.
 	for _, e := range req.GetEvents() {
-		if e == agentreplv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_UNSPECIFIED {
+		if e == zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_UNSPECIFIED {
 			return invalid("events", "an unspecified event is no event")
 		}
-		if _, declared := agentreplv1.WorkspaceNoticeEvent_name[int32(e)]; !declared {
+		if _, declared := zettelv1.WorkspaceNoticeEvent_name[int32(e)]; !declared {
 			return invalid("events", fmt.Sprintf("event %d is not declared", e))
 		}
 	}
@@ -1733,7 +1733,7 @@ func validateSubscribeWorkspaceRequest(req *agentreplv1.SubscribeWorkspaceReques
 }
 
 // validateGatherWorkspacesRequest is GatherWorkspacesRequest's base function.
-func validateGatherWorkspacesRequest(req *agentreplv1.GatherWorkspacesRequest) *connect.Error {
+func validateGatherWorkspacesRequest(req *zettelv1.GatherWorkspacesRequest) *connect.Error {
 	if err := validateWorkspaceRef("caller", req.GetCaller()); err != nil {
 		return err
 	}
@@ -1755,7 +1755,7 @@ func validateGatherWorkspacesRequest(req *agentreplv1.GatherWorkspacesRequest) *
 }
 
 // validateGetGatherStatusRequest is GetGatherStatusRequest's base function.
-func validateGetGatherStatusRequest(req *agentreplv1.GetGatherStatusRequest) *connect.Error {
+func validateGetGatherStatusRequest(req *zettelv1.GetGatherStatusRequest) *connect.Error {
 	if req.GetGather().GetId() == "" {
 		return invalid("gather", "the gather's ref is required")
 	}
@@ -1764,7 +1764,7 @@ func validateGetGatherStatusRequest(req *agentreplv1.GetGatherStatusRequest) *co
 
 // validateUnsubscribeWorkspaceRequest is UnsubscribeWorkspaceRequest's base
 // function.
-func validateUnsubscribeWorkspaceRequest(req *agentreplv1.UnsubscribeWorkspaceRequest) *connect.Error {
+func validateUnsubscribeWorkspaceRequest(req *zettelv1.UnsubscribeWorkspaceRequest) *connect.Error {
 	if err := validateWorkspaceRef("subscriber", req.GetSubscriber()); err != nil {
 		return err
 	}
@@ -1772,7 +1772,7 @@ func validateUnsubscribeWorkspaceRequest(req *agentreplv1.UnsubscribeWorkspaceRe
 }
 
 // validateCompactWorkspaceRequest is CompactWorkspaceRequest's base function.
-func validateCompactWorkspaceRequest(req *agentreplv1.CompactWorkspaceRequest) *connect.Error {
+func validateCompactWorkspaceRequest(req *zettelv1.CompactWorkspaceRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -1788,7 +1788,7 @@ func validateCompactWorkspaceRequest(req *agentreplv1.CompactWorkspaceRequest) *
 // validateSetWorkspaceModelRequest is SetWorkspaceModelRequest's base
 // function: the workspace, the requester, and the one model name a pick
 // carries.
-func validateSetWorkspaceModelRequest(req *agentreplv1.SetWorkspaceModelRequest) *connect.Error {
+func validateSetWorkspaceModelRequest(req *zettelv1.SetWorkspaceModelRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -1799,7 +1799,7 @@ func validateSetWorkspaceModelRequest(req *agentreplv1.SetWorkspaceModelRequest)
 }
 
 // validateEvaluateInEditorRequest is EvaluateInEditorRequest's base function.
-func validateEvaluateInEditorRequest(req *agentreplv1.EvaluateInEditorRequest) *connect.Error {
+func validateEvaluateInEditorRequest(req *zettelv1.EvaluateInEditorRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -1811,7 +1811,7 @@ func validateEvaluateInEditorRequest(req *agentreplv1.EvaluateInEditorRequest) *
 
 // validateAnswerEditorEvaluationRequest is AnswerEditorEvaluationRequest's
 // base function.
-func validateAnswerEditorEvaluationRequest(req *agentreplv1.AnswerEditorEvaluationRequest) *connect.Error {
+func validateAnswerEditorEvaluationRequest(req *zettelv1.AnswerEditorEvaluationRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -1826,14 +1826,14 @@ func validateAnswerEditorEvaluationRequest(req *agentreplv1.AnswerEditorEvaluati
 
 // validateSetWorkspaceCorrespondenceRequest is
 // SetWorkspaceCorrespondenceRequest's base function.
-func validateSetWorkspaceCorrespondenceRequest(req *agentreplv1.SetWorkspaceCorrespondenceRequest) *connect.Error {
+func validateSetWorkspaceCorrespondenceRequest(req *zettelv1.SetWorkspaceCorrespondenceRequest) *connect.Error {
 	if err := validateWorkspaceRequester("requester", req.GetRequester()); err != nil {
 		return err
 	}
 	switch mark := req.GetMark().(type) {
-	case *agentreplv1.SetWorkspaceCorrespondenceRequest_Awaiting:
+	case *zettelv1.SetWorkspaceCorrespondenceRequest_Awaiting:
 		return validateWorkspaceRef("awaiting.awaited", mark.Awaiting.GetAwaited())
-	case *agentreplv1.SetWorkspaceCorrespondenceRequest_Clear:
+	case *zettelv1.SetWorkspaceCorrespondenceRequest_Clear:
 		return nil
 	}
 	return invalid("mark", "a mark arm (awaiting or clear) is required")
@@ -1845,12 +1845,12 @@ func validateSetWorkspaceCorrespondenceRequest(req *agentreplv1.SetWorkspaceCorr
 // Whether a url is one the browser opens, a label one the menu draws, a url
 // one the workspace holds, and a show within the menu's cap, are the verb's
 // refusals, not a malformed request.
-func validateChangeWorkspaceLinksRequest(req *agentreplv1.ChangeWorkspaceLinksRequest) *connect.Error {
+func validateChangeWorkspaceLinksRequest(req *zettelv1.ChangeWorkspaceLinksRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
 	switch change := req.GetChange().(type) {
-	case *agentreplv1.ChangeWorkspaceLinksRequest_Set:
+	case *zettelv1.ChangeWorkspaceLinksRequest_Set:
 		if strings.TrimSpace(change.Set.GetUrl()) == "" {
 			return invalid("set.url", "a set names its url")
 		}
@@ -1861,12 +1861,12 @@ func validateChangeWorkspaceLinksRequest(req *agentreplv1.ChangeWorkspaceLinksRe
 			return invalid("set.ownership", "a set says whether the workspace's work made what the link points at (owned or reference)")
 		}
 		return nil
-	case *agentreplv1.ChangeWorkspaceLinksRequest_Remove:
+	case *zettelv1.ChangeWorkspaceLinksRequest_Remove:
 		if strings.TrimSpace(change.Remove.GetUrl()) == "" {
 			return invalid("remove.url", "a removal names its url; removing every link is the clear arm")
 		}
 		return nil
-	case *agentreplv1.ChangeWorkspaceLinksRequest_Show:
+	case *zettelv1.ChangeWorkspaceLinksRequest_Show:
 		urls := change.Show.GetUrls()
 		if len(urls) == 0 {
 			return invalid("show.urls", "a show names at least one url")
@@ -1882,9 +1882,9 @@ func validateChangeWorkspaceLinksRequest(req *agentreplv1.ChangeWorkspaceLinksRe
 			seen[url] = true
 		}
 		return nil
-	case *agentreplv1.ChangeWorkspaceLinksRequest_Clear:
+	case *zettelv1.ChangeWorkspaceLinksRequest_Clear:
 		return nil
-	case *agentreplv1.ChangeWorkspaceLinksRequest_Relabel:
+	case *zettelv1.ChangeWorkspaceLinksRequest_Relabel:
 		labels := change.Relabel.GetLabels()
 		if len(labels) == 0 {
 			return invalid("relabel.labels", "a relabel names at least one link")
@@ -1911,7 +1911,7 @@ func validateChangeWorkspaceLinksRequest(req *agentreplv1.ChangeWorkspaceLinksRe
 // a workspace and a name that is not blank. Whether the name follows the
 // naming rule, and whether it is free, are the verb's invalid_name and
 // name_taken refusals, not a malformed request.
-func validateSetWorkspaceNameRequest(req *agentreplv1.SetWorkspaceNameRequest) *connect.Error {
+func validateSetWorkspaceNameRequest(req *zettelv1.SetWorkspaceNameRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -1925,7 +1925,7 @@ func validateSetWorkspaceNameRequest(req *agentreplv1.SetWorkspaceNameRequest) *
 // function: a workspace ref, and a long and a short summary neither of which
 // is blank. Whether each part keeps its format is the rpc's verdict, never a
 // malformed request.
-func validateSetWorkspaceSummaryRequest(req *agentreplv1.SetWorkspaceSummaryRequest) *connect.Error {
+func validateSetWorkspaceSummaryRequest(req *zettelv1.SetWorkspaceSummaryRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -1941,7 +1941,7 @@ func validateSetWorkspaceSummaryRequest(req *agentreplv1.SetWorkspaceSummaryRequ
 // validateSetWorkspaceActivityRequest is SetWorkspaceActivityRequest's base
 // function: a workspace ref and an activity that is not blank. Whether the
 // activity keeps its format is the rpc's verdict, never a malformed request.
-func validateSetWorkspaceActivityRequest(req *agentreplv1.SetWorkspaceActivityRequest) *connect.Error {
+func validateSetWorkspaceActivityRequest(req *zettelv1.SetWorkspaceActivityRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -1954,7 +1954,7 @@ func validateSetWorkspaceActivityRequest(req *agentreplv1.SetWorkspaceActivityRe
 // validateValidateWorkspaceNameRequest is ValidateWorkspaceNameRequest's base
 // function: a name that is not blank. Whether the name keeps the naming rule
 // is the rpc's verdict, never a malformed request.
-func validateValidateWorkspaceNameRequest(req *agentreplv1.ValidateWorkspaceNameRequest) *connect.Error {
+func validateValidateWorkspaceNameRequest(req *zettelv1.ValidateWorkspaceNameRequest) *connect.Error {
 	if strings.TrimSpace(req.GetName()) == "" {
 		return invalid("name", "a name to judge is required")
 	}
@@ -1963,7 +1963,7 @@ func validateValidateWorkspaceNameRequest(req *agentreplv1.ValidateWorkspaceName
 
 // validateListCreationModelsRequest is ListCreationModelsRequest's base
 // function: the repository a create would be made in.
-func validateListCreationModelsRequest(req *agentreplv1.ListCreationModelsRequest) *connect.Error {
+func validateListCreationModelsRequest(req *zettelv1.ListCreationModelsRequest) *connect.Error {
 	if req.GetRepository() == nil {
 		return invalid("repository", "the repository a create would be made in is required")
 	}
@@ -1972,7 +1972,7 @@ func validateListCreationModelsRequest(req *agentreplv1.ListCreationModelsReques
 
 // validateUpdateDeployHoldRequest is UpdateDeployHoldRequest's base function:
 // a repository and an action arm.
-func validateUpdateDeployHoldRequest(req *agentreplv1.UpdateDeployHoldRequest) *connect.Error {
+func validateUpdateDeployHoldRequest(req *zettelv1.UpdateDeployHoldRequest) *connect.Error {
 	if req.GetRepository() == nil {
 		return invalid("repository", "the repository whose deploy stage is held or released is required")
 	}
@@ -1984,7 +1984,7 @@ func validateUpdateDeployHoldRequest(req *agentreplv1.UpdateDeployHoldRequest) *
 
 // validateUpdateProductionPauseRequest is UpdateProductionPauseRequest's base
 // function: a repository and an action arm.
-func validateUpdateProductionPauseRequest(req *agentreplv1.UpdateProductionPauseRequest) *connect.Error {
+func validateUpdateProductionPauseRequest(req *zettelv1.UpdateProductionPauseRequest) *connect.Error {
 	if req.GetRepository() == nil {
 		return invalid("repository", "the repository whose production checks are paused or resumed is required")
 	}
@@ -1995,7 +1995,7 @@ func validateUpdateProductionPauseRequest(req *agentreplv1.UpdateProductionPause
 }
 
 // validateRunProductionCheckRequest refuses a run naming no repository.
-func validateRunProductionCheckRequest(req *agentreplv1.RunProductionCheckRequest) *connect.Error {
+func validateRunProductionCheckRequest(req *zettelv1.RunProductionCheckRequest) *connect.Error {
 	if req.GetRepository() == nil {
 		return invalid("repository", "the repository whose repository lead runs the check is required")
 	}
@@ -2004,7 +2004,7 @@ func validateRunProductionCheckRequest(req *agentreplv1.RunProductionCheckReques
 
 // validateRollOutLandingRequest is RollOutLandingRequest's base function: a
 // named deploy carries its ledger.
-func validateRollOutLandingRequest(req *agentreplv1.RollOutLandingRequest) *connect.Error {
+func validateRollOutLandingRequest(req *zettelv1.RollOutLandingRequest) *connect.Error {
 	if req.Deploy != nil && strings.TrimSpace(req.GetDeploy().GetLedger()) == "" {
 		return invalid("deploy.ledger", "a named deploy carries its ledger")
 	}
@@ -2016,7 +2016,7 @@ func validateRollOutLandingRequest(req *agentreplv1.RollOutLandingRequest) *conn
 // validateUpdatePersistentWifiModeRequest refuses a request the persistent-wifi
 // service's own validator refuses (persistentwifi.ValidateUpdate, the one
 // validator), so the topbar's call is refused here before it is passed through.
-func validateUpdatePersistentWifiModeRequest(req *agentreplv1.UpdatePersistentWifiModeRequest) *connect.Error {
+func validateUpdatePersistentWifiModeRequest(req *zettelv1.UpdatePersistentWifiModeRequest) *connect.Error {
 	forService, err := wifitranslate.RequestToService(req)
 	if err != nil {
 		return invalid("action", err.Error())
@@ -2034,14 +2034,14 @@ func validateUpdatePersistentWifiModeRequest(req *agentreplv1.UpdatePersistentWi
 
 // validateUpdateRemoteControlModeRequest is UpdateRemoteControlModeRequest's
 // base function: a workspace, and one of the three action arms.
-func validateUpdateRemoteControlModeRequest(req *agentreplv1.UpdateRemoteControlModeRequest) *connect.Error {
+func validateUpdateRemoteControlModeRequest(req *zettelv1.UpdateRemoteControlModeRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
 	switch req.GetAction().(type) {
-	case *agentreplv1.UpdateRemoteControlModeRequest_On,
-		*agentreplv1.UpdateRemoteControlModeRequest_Off,
-		*agentreplv1.UpdateRemoteControlModeRequest_Toggle:
+	case *zettelv1.UpdateRemoteControlModeRequest_On,
+		*zettelv1.UpdateRemoteControlModeRequest_Off,
+		*zettelv1.UpdateRemoteControlModeRequest_Toggle:
 		return nil
 	case nil:
 		return invalid("action", "a remote-control action arm is required")
@@ -2053,13 +2053,13 @@ func validateUpdateRemoteControlModeRequest(req *agentreplv1.UpdateRemoteControl
 // function: a workspace, and one of the two action arms. The range of a `set`
 // is the daemon's to refuse in the answer (invalid_columns), so it is not
 // checked here.
-func validateUpdateTreeWrapColumnsRequest(req *agentreplv1.UpdateTreeWrapColumnsRequest) *connect.Error {
+func validateUpdateTreeWrapColumnsRequest(req *zettelv1.UpdateTreeWrapColumnsRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
 	switch req.GetAction().(type) {
-	case *agentreplv1.UpdateTreeWrapColumnsRequest_Set,
-		*agentreplv1.UpdateTreeWrapColumnsRequest_Clear:
+	case *zettelv1.UpdateTreeWrapColumnsRequest_Set,
+		*zettelv1.UpdateTreeWrapColumnsRequest_Clear:
 		return nil
 	case nil:
 		return invalid("action", "a tree-wrap action arm is required")
@@ -2068,14 +2068,14 @@ func validateUpdateTreeWrapColumnsRequest(req *agentreplv1.UpdateTreeWrapColumns
 }
 
 // validateDismissNewsDigestRequest refuses a dismiss naming no digest.
-func validateDismissNewsDigestRequest(req *agentreplv1.DismissNewsDigestRequest) *connect.Error {
+func validateDismissNewsDigestRequest(req *zettelv1.DismissNewsDigestRequest) *connect.Error {
 	if req.GetId().GetValue() == "" {
 		return invalid("id.value", "the digest being dismissed is required")
 	}
 	return nil
 }
 
-func validateUpdateShutdownScheduleRequest(req *agentreplv1.UpdateShutdownScheduleRequest) *connect.Error {
+func validateUpdateShutdownScheduleRequest(req *zettelv1.UpdateShutdownScheduleRequest) *connect.Error {
 	if req.GetAction() == nil {
 		return invalid("action", "a shutdown-schedule action arm is required")
 	}
@@ -2092,13 +2092,13 @@ func validateUpdateShutdownScheduleRequest(req *agentreplv1.UpdateShutdownSchedu
 }
 
 // validateClientLogRequest is ClientLogRequest's base function.
-func validateClientLogRequest(req *agentreplv1.ClientLogRequest) *connect.Error {
+func validateClientLogRequest(req *zettelv1.ClientLogRequest) *connect.Error {
 	switch req.GetSource().(type) {
-	case *agentreplv1.ClientLogRequest_Workspace:
+	case *zettelv1.ClientLogRequest_Workspace:
 		if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 			return err
 		}
-	case *agentreplv1.ClientLogRequest_Webhost:
+	case *zettelv1.ClientLogRequest_Webhost:
 	default:
 		return invalid("source", "a source arm (workspace or webhost) is required")
 	}
@@ -2106,7 +2106,7 @@ func validateClientLogRequest(req *agentreplv1.ClientLogRequest) *connect.Error 
 }
 
 // validateClientLogRecord is ClientLogRecord's base function.
-func validateClientLogRecord(field string, record *agentreplv1.ClientLogRecord) *connect.Error {
+func validateClientLogRecord(field string, record *zettelv1.ClientLogRecord) *connect.Error {
 	if record == nil {
 		return invalid(field, "a log record is required")
 	}
@@ -2129,7 +2129,7 @@ func validateClientLogRecord(field string, record *agentreplv1.ClientLogRecord) 
 }
 
 // validateOpenExternalRequest is OpenExternalRequest's base function.
-func validateOpenExternalRequest(req *agentreplv1.OpenExternalRequest) *connect.Error {
+func validateOpenExternalRequest(req *zettelv1.OpenExternalRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -2140,27 +2140,27 @@ func validateOpenExternalRequest(req *agentreplv1.OpenExternalRequest) *connect.
 }
 
 // validateOpenInEditorRequest is OpenInEditorRequest's base function.
-func validateOpenInEditorRequest(req *agentreplv1.OpenInEditorRequest) *connect.Error {
+func validateOpenInEditorRequest(req *zettelv1.OpenInEditorRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
 	switch target := req.GetTarget().(type) {
-	case *agentreplv1.OpenInEditorRequest_WorkspaceFile:
+	case *zettelv1.OpenInEditorRequest_WorkspaceFile:
 		if target.WorkspaceFile.GetPath() == "" {
 			return invalid("workspace_file.path", "a path is required")
 		}
-	case *agentreplv1.OpenInEditorRequest_MergeTestLog:
+	case *zettelv1.OpenInEditorRequest_MergeTestLog:
 		if target.MergeTestLog.GetValue() == "" {
 			return invalid("merge_test_log.value", "a test log token is required")
 		}
-	case *agentreplv1.OpenInEditorRequest_FeedLink:
+	case *zettelv1.OpenInEditorRequest_FeedLink:
 		if target.FeedLink.GetHref() == "" {
 			return invalid("feed_link.href", "an href is required")
 		}
 		if target.FeedLink.GetOnUnresolved() == nil {
 			return invalid("feed_link.on_unresolved", "an on_unresolved arm is required")
 		}
-	case *agentreplv1.OpenInEditorRequest_CommitLog:
+	case *zettelv1.OpenInEditorRequest_CommitLog:
 		switch {
 		case target.CommitLog.GetRepositoryDir() == "":
 			return invalid("commit_log.repository_dir", "a repository dir is required")
@@ -2169,7 +2169,7 @@ func validateOpenInEditorRequest(req *agentreplv1.OpenInEditorRequest) *connect.
 		case target.CommitLog.GetCommit() == "":
 			return invalid("commit_log.commit", "a commit is required")
 		}
-	case *agentreplv1.OpenInEditorRequest_TerminalCommand:
+	case *zettelv1.OpenInEditorRequest_TerminalCommand:
 		if strings.TrimSpace(target.TerminalCommand.GetCommand()) == "" {
 			return invalid("terminal_command.command", "a command is required")
 		}
@@ -2185,7 +2185,7 @@ func validateOpenInEditorRequest(req *agentreplv1.OpenInEditorRequest) *connect.
 // a landing through the queue needs a placement, and only the workspace's
 // recorded role says whether it lands directly, so the requirement is the
 // queue branch's (validateQueuedFinishPlacement).
-func validateFinishWorkspaceRequest(req *agentreplv1.FinishWorkspaceRequest) *connect.Error {
+func validateFinishWorkspaceRequest(req *zettelv1.FinishWorkspaceRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -2193,7 +2193,7 @@ func validateFinishWorkspaceRequest(req *agentreplv1.FinishWorkspaceRequest) *co
 		return err
 	}
 	switch req.GetOutcome().(type) {
-	case *agentreplv1.FinishWorkspaceRequest_Land:
+	case *zettelv1.FinishWorkspaceRequest_Land:
 		land := req.GetLand()
 		if p := land.GetPlacement(); p != nil {
 			if err := validateMergeQueuePlacement("land.placement", p); err != nil {
@@ -2203,10 +2203,10 @@ func validateFinishWorkspaceRequest(req *agentreplv1.FinishWorkspaceRequest) *co
 		if err := validateMergeWorkspaceVersionIncrement("land.version_increment", land.GetVersionIncrement()); err != nil {
 			return err
 		}
-	case *agentreplv1.FinishWorkspaceRequest_Delivered:
+	case *zettelv1.FinishWorkspaceRequest_Delivered:
 		d := req.GetDelivered()
 		return validateForcedFinish("delivered.force", req.GetRequester(), d.GetForce(), d.GetStand())
-	case *agentreplv1.FinishWorkspaceRequest_Abandoned:
+	case *zettelv1.FinishWorkspaceRequest_Abandoned:
 		a := req.GetAbandoned()
 		return validateForcedFinish("abandoned.force", req.GetRequester(), a.GetForce(), a.GetStand())
 	default:
@@ -2217,7 +2217,7 @@ func validateFinishWorkspaceRequest(req *agentreplv1.FinishWorkspaceRequest) *co
 
 // validateForcedFinish refuses a FORCE that is not the user's one-time finish:
 // only the user's confirmed gesture closes over unfinished work.
-func validateForcedFinish(field string, requester *agentreplv1.WorkspaceRequester, force, stand bool) *connect.Error {
+func validateForcedFinish(field string, requester *zettelv1.WorkspaceRequester, force, stand bool) *connect.Error {
 	if !force {
 		return nil
 	}
@@ -2233,7 +2233,7 @@ func validateForcedFinish(field string, requester *agentreplv1.WorkspaceRequeste
 // validateQueuedFinishPlacement refuses a landing through the queue that names
 // no placement: where it joins the line is the asker's to say
 // (FinishWorkspaceLand.placement). A direct landing never reads one.
-func validateQueuedFinishPlacement(req *agentreplv1.FinishWorkspaceLand) *connect.Error {
+func validateQueuedFinishPlacement(req *zettelv1.FinishWorkspaceLand) *connect.Error {
 	if req.GetPlacement() == nil {
 		return invalid("land.placement", "a landing through the merge queue names its placement (back, front or behind)")
 	}
@@ -2242,7 +2242,7 @@ func validateQueuedFinishPlacement(req *agentreplv1.FinishWorkspaceLand) *connec
 
 // validateAcceptHandedWorkspaceRequest is AcceptHandedWorkspaceRequest's base
 // function: the workspace's ref and the outgoing daemon's instance.
-func validateAcceptHandedWorkspaceRequest(req *agentreplv1.AcceptHandedWorkspaceRequest) *connect.Error {
+func validateAcceptHandedWorkspaceRequest(req *zettelv1.AcceptHandedWorkspaceRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -2253,7 +2253,7 @@ func validateAcceptHandedWorkspaceRequest(req *agentreplv1.AcceptHandedWorkspace
 }
 
 // validateSendLoginInputRequest is SendLoginInputRequest's base function.
-func validateSendLoginInputRequest(req *agentreplv1.SendLoginInputRequest) *connect.Error {
+func validateSendLoginInputRequest(req *zettelv1.SendLoginInputRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -2291,7 +2291,7 @@ func validateRowLabel(field string, row *frontendv1.FeedId, label, why string) *
 // agent sends from its repair turn: ARM's workspace WS is a valid ref, its
 // REASON is not blank (else NOREASON), and the requester is WS itself (else
 // NOTOWN).
-func validateOwnRepairAction(req *agentreplv1.UpdateMergeQueueRequest, arm string, ws *workspacev1.WorkspaceRef, reason, noReason, notOwn string) *connect.Error {
+func validateOwnRepairAction(req *zettelv1.UpdateMergeQueueRequest, arm string, ws *workspacev1.WorkspaceRef, reason, noReason, notOwn string) *connect.Error {
 	if err := validateWorkspaceRef(arm+".workspace", ws); err != nil {
 		return err
 	}

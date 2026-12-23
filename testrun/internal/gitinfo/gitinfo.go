@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/testrun/internal/command"
+	"zettel/testrun/internal/command"
 )
 
 // gitBinary is the git the runner runs; tests point it at a fake.

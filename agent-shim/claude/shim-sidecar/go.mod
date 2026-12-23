@@ -1,12 +1,12 @@
-module agentrepl/shim-claude-sidecar
+module zettel/shim-claude-sidecar
 
 go 1.24.0
 
 require (
-	agentrepl/logging v0.0.0
-	agentrepl/proto v0.0.0
-	agentrepl/protohelpers v0.0.0
-	agentrepl/testrun v0.0.0
+	zettel/logging v0.0.0
+	zettel/proto v0.0.0
+	zettel/protohelpers v0.0.0
+	zettel/testrun v0.0.0
 	connectrpc.com/connect v1.17.0
 	golang.org/x/sys v0.37.0
 	google.golang.org/protobuf v1.36.11
@@ -28,10 +28,10 @@ require (
 	golang.org/x/text v0.28.0 // indirect
 )
 
-replace agentrepl/proto => ../../../proto/gen/go
+replace zettel/proto => ../../../proto/gen/go
 
-replace agentrepl/protohelpers => ../../../proto/helpers/go
+replace zettel/protohelpers => ../../../proto/helpers/go
 
-replace agentrepl/logging => ../../logging/go
+replace zettel/logging => ../../logging/go
 
-replace agentrepl/testrun => ../../../testrun
+replace zettel/testrun => ../../../testrun

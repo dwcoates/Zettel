@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"agentrepl/testrun/internal/gitinfo"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/gitinfo"
+	"zettel/testrun/roster"
 )
 
 // Regions is how the repository is divided for the placement check: what
@@ -104,7 +104,7 @@ func ReportPlacement(log Logger, unplaced []string) bool {
 // Ignored is every path git ignores in a checkout, repository-relative: a
 // directory git ignores whole ends in "/", and everything under it is
 // ignored too (2026-11-13: `.claude/emacs/`'s session log links, rewritten at
-// each restart, and the daemon binary a build leaves in `cmd/agent-repld/`
+// each restart, and the daemon binary a build leaves in `cmd/zettel/`
 // re-ran every suite whose input tree held them).
 type Ignored []string
 

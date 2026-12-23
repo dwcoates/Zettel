@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/wsm"
 )
 
 // steppedAside queues the harness's own merge and steps it aside for a

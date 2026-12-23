@@ -9,13 +9,13 @@ import "strings"
 // CheckoutEnv).
 func WorldDaemonEnv(extra []string, spoolRoot, lockBin string) []string {
 	return append(append([]string{}, extra...),
-		"AGENT_REPL_FAKE_SPOOL_ROOT="+spoolRoot,
+		"ZETTEL_FAKE_SPOOL_ROOT="+spoolRoot,
 		// The shim inherits this from the daemon and spawns it for every
 		// kernel claim; without it no session starts at all.
-		"AGENT_REPL_SHIM_LOCK_BIN="+lockBin)
+		"ZETTEL_SHIM_LOCK_BIN="+lockBin)
 }
 
-// CheckoutEnv is agent-repld's checkout-root override (checkout.Env).
+// CheckoutEnv is zettel's checkout-root override (checkout.Env).
 //
 // THE CHECKOUT IS WHERE A DEPLOY INSTALLS. The daemon's own deploy judges and
 // installs against it: the daemon binary lands at <checkout>/daemon/bin, and
@@ -24,7 +24,7 @@ func WorldDaemonEnv(extra []string, spoolRoot, lockBin string) []string {
 // checkout (harness.BuildIdentityEnv), whose elisp is the build every harness
 // WatchDaemon stream reports — or a landing's deploy would install a test
 // daemon over this worktree's daemon/bin.
-const CheckoutEnv = "AGENT_REPL_CHECKOUT"
+const CheckoutEnv = "ZETTEL_CHECKOUT"
 
 // ValueOf answers the value of name in a KEY=VALUE list, or "" when absent.
 func ValueOf(env []string, name string) string {

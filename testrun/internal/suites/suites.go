@@ -18,7 +18,7 @@
 //   - Emacs is single-threaded.
 //
 // The one exception is a Script suite the roster gives a width (Slots): its
-// unit holds that many slots, is told the number in AGENT_REPL_UNIT_SLOTS,
+// unit holds that many slots, is told the number in ZETTEL_UNIT_SLOTS,
 // and caps itself to exactly that many cores.
 //
 // The parallelism lives in the scheduler, which can see every suite at once,
@@ -39,15 +39,15 @@ import (
 	"path/filepath"
 	"strings"
 
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/roster"
 )
 
 // Layout is where everything is.
 type Layout struct {
 	// Repo is the repository root.
 	Repo string
-	// Module is modules/app/agent-repl.
+	// Module is modules/app/zettel.
 	Module string
 	// Work is this run's scratch directory: prebuilt binaries, coverage data.
 	Work string
@@ -133,7 +133,7 @@ func Build(l Layout, s roster.Suite) (Units, error) {
 
 // UnitSlotsEnv tells a Script unit how many core slots it holds, which is
 // how many cores it may use.
-const UnitSlotsEnv = "AGENT_REPL_UNIT_SLOTS"
+const UnitSlotsEnv = "ZETTEL_UNIT_SLOTS"
 
 // PinnedEnv is the environment every unit adds to its own: the pins the
 // package comment promises, plus the GOFLAGS the caller already had.
@@ -183,6 +183,11 @@ func scriptUnits(l Layout, s roster.Suite) (Units, error) {
 	}
 	if s.Slots < 0 {
 		return Units{}, fmt.Errorf("suites: %s has a negative width %d", s.Name, s.Slots)
+	}
+	if s.NpmDeps != "" {
+		if err := ensureNpmDeps(l.Module, filepath.Join(l.Module, s.NpmDeps)); err != nil {
+			return Units{}, err
+		}
 	}
 	u := spec(s.Name, s.Name, filepath.Dir(path), append([]string{path}, s.Args...))
 	u.Slots = s.Slots

@@ -1,18 +1,18 @@
 package workspace
 
 import (
-	"agent-repld/internal/ids"
 	"context"
 	"errors"
 	"slices"
 	"strings"
 	"testing"
+	"zettel/daemon/internal/ids"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/prompts"
+	"zettel/daemon/internal/wsm"
 )
 
 // revertMessage is the record a queued merge-revert brief ends on.

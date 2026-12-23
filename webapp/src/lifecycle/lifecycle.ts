@@ -67,18 +67,18 @@ import {
   AdoptWebWorkspaceResponseSchema,
   type AdoptWebWorkspaceError,
   type WebWorkspacePage,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_adopt_web_workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_adopt_web_workspace_pb";
 import {
   WatchDaemonResponseSchema,
   type DaemonDrainScheduled,
   type DaemonShutdownAnnounced,
   type DaemonShutdownCause,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_daemon_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
 import {
   WatchWebWorkspaceResponseSchema,
   type WebWorkspaceSessionIdentity,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_web_workspace_pb";
-import type { DrainReason } from "../../../proto/gen/ts/agentrepl/v1/drain_reason_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_web_workspace_pb";
+import type { DrainReason } from "../../../proto/gen/ts/zettel/v1/drain_reason_pb";
 import { controlPlaneFailed } from "../failure/sink.js";
 import type { NewsDigestHandle } from "../news-digest/news-digest.js";
 import { formatElapsed } from "../duration.js";
@@ -160,12 +160,12 @@ export { workspaceMoved } from "../rpc/moved.js";
  */
 export function bindSessionIdentity(identity: WebWorkspaceSessionIdentity): void {
   bindLogContext({
-    agent_repl_session_id: identity.agentReplSessionId,
+    zettel_session_id: identity.zettelSessionId,
     claude_session_id: identity.claudeSessionId,
   });
   log.info("bound the page's session identity", {
     operation: "lifecycle.session_identity",
-    context: { has_session: identity.agentReplSessionId !== "" },
+    context: { has_session: identity.zettelSessionId !== "" },
   });
 }
 

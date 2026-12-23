@@ -8,18 +8,18 @@ import (
 	"strconv"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/netstate"
-	"agent-repld/internal/opentabs"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/netstate"
+	"zettel/daemon/internal/opentabs"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/wsm"
 )
 
 // THE VENDOR-START RETRY RUN (docs/protobuf-design/vendor-start-resilience.md,

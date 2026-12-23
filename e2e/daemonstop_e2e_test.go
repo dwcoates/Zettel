@@ -1,7 +1,7 @@
 // daemonstop_e2e_test.go — the host's stop, measured against the WHOLE world.
 //
 // THE DEFECT, MEASURED. Over one 24-scenario Emacs e2e run the teardown's
-// reaper found 17 surviving `agent-repld` processes, 24 surviving shims and
+// reaper found 17 surviving `zettel` processes, 24 surviving shims and
 // 48 surviving `shim-lock` holders, and the container's resident memory
 // climbed from 0.5 GiB to 3.1 GiB across a full run — enough that a second
 // concurrent sandbox OOM-killed the first. Two causes, one per layer:
@@ -28,12 +28,12 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/e2e/kit/stack"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/e2e/kit/stack"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/grantedclock"
+	"zettel/daemon/integration/harness"
 
 	"connectrpc.com/connect"
 )
@@ -77,7 +77,7 @@ func testHostRequestedStopLeavesNoProcessBehind(t *testing.T) {
 	}
 
 	// Act: exactly what Emacs sends (lisp/daemon.el's
-	// `agent-repl-frontend-daemon-stop`).
+	// `zettel-workspace-frontend-daemon-stop`).
 	//
 	// ON ITS OWN BOUND, NOT ON WHAT THE RUN HAS LEFT. w.Ctx() is the WHOLE
 	// RUN's budget, and everything above has already spent out of it: a real
@@ -89,10 +89,10 @@ func testHostRequestedStopLeavesNoProcessBehind(t *testing.T) {
 	// measured max, which is a failure bound for the stop and nothing else.
 	stopCtx, cancelStop := grantedclock.WithBound(w.Ctx(), stack.DefaultTimeout)
 	defer cancelStop()
-	resp, err := w.Client().UpdateShutdownSchedule(stopCtx, connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-		Action: &agentreplv1.UpdateShutdownScheduleRequest_Now{Now: &agentreplv1.UpdateShutdownScheduleNow{
-			Reason: &agentreplv1.DrainReason{Kind: &agentreplv1.DrainReason_Operator{
-				Operator: &agentreplv1.DrainReasonOperator{Note: "emacs"},
+	resp, err := w.Client().UpdateShutdownSchedule(stopCtx, connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+		Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
+			Reason: &zettelv1.DrainReason{Kind: &zettelv1.DrainReason_Operator{
+				Operator: &zettelv1.DrainReasonOperator{Note: "emacs"},
 			}},
 		}},
 	}))
@@ -184,10 +184,10 @@ func testAStopAfterACompletedTurnLeavesOnTheStop(t *testing.T) {
 	stopCtx, cancelStop := grantedclock.WithBound(w.Ctx(), stack.DefaultTimeout)
 	defer cancelStop()
 	started := time.Now()
-	resp, err := w.Client().UpdateShutdownSchedule(stopCtx, connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-		Action: &agentreplv1.UpdateShutdownScheduleRequest_Now{Now: &agentreplv1.UpdateShutdownScheduleNow{
-			Reason: &agentreplv1.DrainReason{Kind: &agentreplv1.DrainReason_Operator{
-				Operator: &agentreplv1.DrainReasonOperator{Note: "emacs"},
+	resp, err := w.Client().UpdateShutdownSchedule(stopCtx, connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+		Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
+			Reason: &zettelv1.DrainReason{Kind: &zettelv1.DrainReason_Operator{
+				Operator: &zettelv1.DrainReasonOperator{Note: "emacs"},
 			}},
 		}},
 	}))
@@ -236,10 +236,10 @@ func testACompletedTurnAndTeardownLeaveNoWatchTokenOutstanding(t *testing.T) {
 	// read is the second of the two one-shot reads.
 	stopCtx, cancelStop := grantedclock.WithBound(w.Ctx(), stack.DefaultTimeout)
 	defer cancelStop()
-	resp, err := w.Client().UpdateShutdownSchedule(stopCtx, connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-		Action: &agentreplv1.UpdateShutdownScheduleRequest_Now{Now: &agentreplv1.UpdateShutdownScheduleNow{
-			Reason: &agentreplv1.DrainReason{Kind: &agentreplv1.DrainReason_Operator{
-				Operator: &agentreplv1.DrainReasonOperator{Note: "emacs"},
+	resp, err := w.Client().UpdateShutdownSchedule(stopCtx, connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+		Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
+			Reason: &zettelv1.DrainReason{Kind: &zettelv1.DrainReason_Operator{
+				Operator: &zettelv1.DrainReasonOperator{Note: "emacs"},
 			}},
 		}},
 	}))

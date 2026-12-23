@@ -3,10 +3,10 @@ package feed
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/feedid"
+	"zettel/daemon/internal/feedid"
 )
 
 // THE PEER MESSAGE ROW. A message another Claude session sent in draws as its
@@ -89,10 +89,10 @@ func TestPeerMessageNamesASenderNoWorkspaceIsKnownForByItsSessionName(t *testing
 	h := newHarness(t)
 
 	// Act.
-	h.interSessionMessage("p1", "agent-repl-test-slimming-54", "", "found it")
+	h.interSessionMessage("p1", "zettel-test-slimming-54", "", "found it")
 
 	// Assert.
-	if got := fromLine(h.only(rootFeed()).GetPeerMessage().GetFrom()); got != "← unresolved agent-repl-test-slimming-54" {
+	if got := fromLine(h.only(rootFeed()).GetPeerMessage().GetFrom()); got != "← unresolved zettel-test-slimming-54" {
 		t.Fatalf("header = %q, want the sender's own session name, unresolved", got)
 	}
 }

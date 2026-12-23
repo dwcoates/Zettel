@@ -191,7 +191,7 @@ const file_watcher_v1_endpoint_report_links_changed_proto_rawDesc = "" +
 	"\x1aReportLinksChangedResponse\x12A\n" +
 	"\asuccess\x18\x01 \x01(\v2%.watcher.v1.ReportLinksChangedSuccessH\x00R\asuccessB\b\n" +
 	"\x06result\"\x1b\n" +
-	"\x19ReportLinksChangedSuccessB&Z$agentrepl/proto/watcher/v1;watcherv1b\x06proto3"
+	"\x19ReportLinksChangedSuccessB#Z!zettel/proto/watcher/v1;watcherv1b\x06proto3"
 
 var (
 	file_watcher_v1_endpoint_report_links_changed_proto_rawDescOnce sync.Once

@@ -1,9 +1,9 @@
 package sessionwatcher
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // THE VENDOR'S ACTIVITY LEVEL (owner ruling, 2026-10-30; conversation.v1

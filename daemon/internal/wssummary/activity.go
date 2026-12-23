@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/textline"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/textline"
 )
 
 // THE ACTIVITY IS THE SUMMARY AT TURN RESOLUTION. The summary states the
@@ -15,7 +15,7 @@ import (
 // full tree. The keeper stores it, draws it on the footer while nothing is in
 // flight (owner ruling, 2026-12-22; frontend.v1.FooterActivitySettled), and
 // drops it at a /clear; the workspace's status reads answer it too
-// (agentrepl.v1.WorkspaceStatus.turn_activity). Nothing is ever owed: a
+// (zettel.v1.WorkspaceStatus.turn_activity). Nothing is ever owed: a
 // workspace with no activity simply has none.
 
 // The bounds of an activity, in words: the short summary's, since both are

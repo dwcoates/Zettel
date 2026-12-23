@@ -10,7 +10,7 @@
 // 2026-12-05 an additive step the previous build could not read was landed,
 // and every workspace read of the serving daemon failed until a forced
 // bounce. So the gate builds both builds' state probe
-// (cmd/agent-repl-wsm-probe) and runs, against one fresh file:
+// (cmd/zettel-wsm-probe) and runs, against one fresh file:
 //
 //  1. the tip's incumbent: create the file and seed the tip's corpus, then
 //     wait;
@@ -25,8 +25,8 @@
 package handovercheck
 
 import (
-	"agent-repld/internal/childproc"
-	"agent-repld/internal/shorthash"
+	"zettel/daemon/internal/childproc"
+	"zettel/daemon/internal/shorthash"
 
 	"archive/tar"
 	"bufio"
@@ -47,10 +47,10 @@ import (
 
 // ProbePackage is the state probe's package, relative to the module's daemon
 // directory.
-const ProbePackage = "./cmd/agent-repl-wsm-probe"
+const ProbePackage = "./cmd/zettel-wsm-probe"
 
 // probeExitBreaking is the probe's exit for a join across a breaking step
-// (cmd/agent-repl-wsm-probe's ExitBreaking): part of its contract between
+// (cmd/zettel-wsm-probe's ExitBreaking): part of its contract between
 // builds.
 const probeExitBreaking = 3
 
@@ -72,8 +72,8 @@ const buildCores = 2
 type Request struct {
 	// Repo is the merging worktree's root, the rebased branch checked out.
 	Repo string
-	// Module is the agent-repl module's directory within the repository
-	// (modules/app/agent-repl), whose daemon directory holds the probe.
+	// Module is the Zettel module's directory within the repository
+	// (modules/app/zettel), whose daemon directory holds the probe.
 	Module string
 	// Tip is the commit the branch is rebased onto, whose build serves when
 	// the landing deploys.

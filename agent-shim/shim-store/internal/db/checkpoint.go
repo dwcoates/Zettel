@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	"agentrepl/shim-store/internal/logging"
+	"zettel/shim-store/internal/logging"
 )
 
 // CHECKPOINTS ARE BULK WORK, AND THEY NEVER RUN INSIDE ANYBODY'S COMMIT.

@@ -2,7 +2,7 @@
  * request — how a control OUTSIDE the topbar asks for the login flow.
  *
  * The page has ONE login overlay (`login.ts`, mounted in `main.ts`), opened by
- * the topbar's account cell through `agentrepl.v1.OpenLogin`. A feed row's
+ * the topbar's account cell through `zettel.v1.OpenLogin`. A feed row's
  * outcome marker offers the same "sign in" for an account cause (feed.proto
  * FeedOutcomeSignIn), and it must open THAT overlay rather than a second one:
  * so it raises this page-level request, and `main.ts` answers it with the

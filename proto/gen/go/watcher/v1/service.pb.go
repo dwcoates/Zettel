@@ -71,7 +71,7 @@ const file_watcher_v1_service_proto_rawDesc = "" +
 	"\x17ReportGithubDeployments\x12*.watcher.v1.ReportGithubDeploymentsRequest\x1a+.watcher.v1.ReportGithubDeploymentsResponse\x12W\n" +
 	"\x0eReportComments\x12!.watcher.v1.ReportCommentsRequest\x1a\".watcher.v1.ReportCommentsResponse\x12W\n" +
 	"\x0eReadGateChecks\x12!.watcher.v1.ReadGateChecksRequest\x1a\".watcher.v1.ReadGateChecksResponse\x12S\n" +
-	"\fWatchHotspot\x12\x1f.watcher.v1.WatchHotspotRequest\x1a .watcher.v1.WatchHotspotResponse0\x01B&Z$agentrepl/proto/watcher/v1;watcherv1b\x06proto3"
+	"\fWatchHotspot\x12\x1f.watcher.v1.WatchHotspotRequest\x1a .watcher.v1.WatchHotspotResponse0\x01B#Z!zettel/proto/watcher/v1;watcherv1b\x06proto3"
 
 var file_watcher_v1_service_proto_goTypes = []any{
 	(*SubscribePullRequestRequest)(nil),                // 0: watcher.v1.SubscribePullRequestRequest

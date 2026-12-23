@@ -6,13 +6,13 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
-func reportClicked(h *harness, workspace *workspacev1.WorkspaceRef) (*connect.Response[agentreplv1.ReportDesktopBannerClickedResponse], error) {
-	return h.Client.ReportDesktopBannerClicked(context.Background(), connect.NewRequest(&agentreplv1.ReportDesktopBannerClickedRequest{
-		Click: &agentreplv1.DesktopBannerClickToken{Workspace: workspace},
+func reportClicked(h *harness, workspace *workspacev1.WorkspaceRef) (*connect.Response[zettelv1.ReportDesktopBannerClickedResponse], error) {
+	return h.Client.ReportDesktopBannerClicked(context.Background(), connect.NewRequest(&zettelv1.ReportDesktopBannerClickedRequest{
+		Click: &zettelv1.DesktopBannerClickToken{Workspace: workspace},
 	}))
 }
 

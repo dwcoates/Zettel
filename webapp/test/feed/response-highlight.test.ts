@@ -9,7 +9,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import {
   SelectResponseTextResponseSchema,
   type SelectResponseTextRequest,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_select_response_text_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_select_response_text_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { FeedResponseHighlightSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";

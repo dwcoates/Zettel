@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"time"
 
-	"agentrepl/logging"
+	"zettel/logging"
 )
 
 // CapBytes is the per-workspace durable sink cap from logging-contract.md.
@@ -26,7 +26,7 @@ const HardCapBytes = CapBytes + CapBytes/10
 var SinkNames = []string{"daemon", "shim", "webapp", "sidecar"}
 
 // sinkFor names the sink a record at LEVEL of the sink NAME lands in: NAME's
-// warnings twin for a warn or error record (agentrepl/logging warnings.go),
+// warnings twin for a warn or error record (zettel/logging warnings.go),
 // NAME itself for every other.
 func sinkFor(name, level string) string {
 	if logging.IsWarningsLevel(level) {
@@ -262,7 +262,7 @@ func createTarget(logsDir, workspaceID, name string) (string, error) {
 	if err := os.MkdirAll(logsDir, 0o755); err != nil {
 		return "", fmt.Errorf("create the logs directory %q: %w", logsDir, err)
 	}
-	f, err := os.CreateTemp(logsDir, "agent-repl-"+workspaceID+"-"+name+"-*.log")
+	f, err := os.CreateTemp(logsDir, "zettel-"+workspaceID+"-"+name+"-*.log")
 	if err != nil {
 		return "", fmt.Errorf("create log target for %s.log: %w", name, err)
 	}

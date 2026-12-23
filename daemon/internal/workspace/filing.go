@@ -5,18 +5,18 @@ import (
 	"errors"
 	"fmt"
 
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // opFileIntoSpace is the operation a filing's records carry.
 const opFileIntoSpace = "daemon.workspace.file_into_space"
 
 // The arms a filing refuses under beside the retarget's own
-// (agentrepl.v1.SetWorkspaceParentError).
+// (zettel.v1.SetWorkspaceParentError).
 const (
 	// ArmLeadsASpace is a filing of a workspace that leads a space.
 	ArmLeadsASpace = "leads_a_space"

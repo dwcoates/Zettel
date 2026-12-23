@@ -10,10 +10,10 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	testrunv1 "agentrepl/proto/testrun/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
-	"agentrepl/testrun/internal/redundancy/gomeasure"
-	"agentrepl/testrun/internal/redundancy/vitestmeasure"
+	"zettel/testrun/internal/redundancy/gomeasure"
+	"zettel/testrun/internal/redundancy/vitestmeasure"
 )
 
 const repo = "/r"
@@ -124,7 +124,7 @@ func TestTheAdaptersParseWhatArgvWrites(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange: a repository holding the directories the request names,
-			// and the agent-repl module root the vitest parser climbs to.
+			// and the Zettel module root the vitest parser climbs to.
 			root := t.TempDir()
 			for _, d := range []string{"m/daemon/internal/x", "m/webapp", "m/testrun/roster"} {
 				if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {

@@ -18,21 +18,21 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/e2e/kit"
-	"agentrepl/logging/buildreport"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/proto/store/v1/storev1connect"
-	workspacev1 "agentrepl/proto/workspace/v1"
-	"agentrepl/testrun/testenv"
+	"zettel/e2e/kit"
+	"zettel/logging/buildreport"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	storev1 "zettel/proto/store/v1"
+	"zettel/proto/store/v1/storev1connect"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
+	"zettel/testrun/testenv"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/grantedclock"
+	"zettel/daemon/integration/harness"
 )
 
 // ===========================================================================
@@ -59,7 +59,7 @@ const HandoverChainTimeout = harness.HandoverChainTimeout
 
 // AdoptionChainTimeout is HandoverChainTimeout under the name the adoption
 // area uses at its call sites: a restart/adoption test chains a second real
-// agent-repld boot onto the same context, exactly the shape
+// zettel boot onto the same context, exactly the shape
 // HandoverChainTimeout's doc comment describes. Kept as a distinct name (not
 // a re-mint of the value) so an adoption test reads self-documenting at the
 // call site without the reader having to know the handover family shares its
@@ -128,7 +128,7 @@ type World struct {
 // to each spawned shim verbatim except for a fixed, small override set
 // (CLAUDE_CONFIG_DIR, SHIM_BUILD_SHA, state dir, session id,
 // forbid-vendor-calls) — never an allowlist. Known consumer: the fake SDK's
-// `AGENT_REPL_FAKE_REFUSE` (src/fake/index.ts) — "start" refuses every
+// `ZETTEL_FAKE_REFUSE` (src/fake/index.ts) — "start" refuses every
 // StartSession the whole process makes; "start-once" refuses only the
 // FIRST one, for retry-recovery coverage. This is how the refusals area
 // (test #54, StartSessionVendorStartFailed) provokes
@@ -270,7 +270,7 @@ func newWorld(t testing.TB, opts WorldOpts, family *lifecycleServices) *World {
 
 	// ONE spool root for the whole world. The fake SDK inside every shim
 	// this daemon spawns writes its task spools here (via
-	// AGENT_REPL_FAKE_SPOOL_ROOT, src/fake/index.ts), and the sidecar globs
+	// ZETTEL_FAKE_SPOOL_ROOT, src/fake/index.ts), and the sidecar globs
 	// exactly this tree (--spool-root). Two roots would mean the sidecar
 	// never sees a spool the fake wrote; worse, the fake's own default is
 	// the REAL vendor location /tmp/claude-<uid>, so leaving it unset does
@@ -410,7 +410,7 @@ func (w *World) NewRepoWorkspace(t testing.TB) (*harness.Repo, *workspacev1.Work
 // and fails t unless the daemon answers a success.
 func (w *World) RequireOpen(t testing.TB, ws *workspacev1.WorkspaceRef) {
 	t.Helper()
-	resp, err := w.Client().OpenWorkspace(w.Ctx(), connect.NewRequest(&agentreplv1.OpenWorkspaceRequest{Workspace: ws}))
+	resp, err := w.Client().OpenWorkspace(w.Ctx(), connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: ws}))
 	if err != nil {
 		t.Fatalf("OpenWorkspace(%s) = error %v, want a success", ws.GetId(), err)
 	}
@@ -450,8 +450,8 @@ func requireServicesOutlivedTheTest(t testing.TB, store *Store, sidecar *Sidecar
 type FooterWatch struct {
 	*harness.Stream[*frontendv1.FooterView]
 
-	host *harness.Stream[*agentreplv1.WatchHostWorkspaceResponse]
-	web  *harness.Stream[*agentreplv1.WatchWebWorkspaceResponse]
+	host *harness.Stream[*zettelv1.WatchHostWorkspaceResponse]
+	web  *harness.Stream[*zettelv1.WatchWebWorkspaceResponse]
 }
 
 // Close ends the footer stream and the participant pair held for it.
@@ -806,7 +806,7 @@ type Store struct {
 	Socket  string
 	DBPath  string
 	LogPath string
-	// lockDir is AGENT_REPL_LOCK_DIR for this store, kept so StartSameDB
+	// lockDir is ZETTEL_LOCK_DIR for this store, kept so StartSameDB
 	// restarts the same process onto the same private dir rather than
 	// re-deriving one.
 	lockDir string
@@ -825,7 +825,7 @@ type Store struct {
 
 // startStore launches the store on a named socket + database and blocks
 // until a real rpc against it succeeds — readiness is the store's own
-// statement, never an elapsed duration. lockDir is its AGENT_REPL_LOCK_DIR:
+// statement, never an elapsed duration. lockDir is its ZETTEL_LOCK_DIR:
 // the daemon's own lock dir, so the build report the store writes at boot is
 // the one the daemon's deploy reads.
 func startStore(t testing.TB, socket, dbPath, logPath, lockDir string) *Store {
@@ -835,14 +835,14 @@ func startStore(t testing.TB, socket, dbPath, logPath, lockDir string) *Store {
 		t.Fatalf("e2e: mkdir %s: %v", filepath.Dir(dbPath), err)
 	}
 	if lockDir == "" {
-		t.Fatal("e2e: the store needs the world's lock dir; an empty one would write its build report over the owner's own in ~/.cache/agent-repl/run")
+		t.Fatal("e2e: the store needs the world's lock dir; an empty one would write its build report over the owner's own in ~/.cache/zettel/run")
 	}
 	// The store's --log lives under the daemon's state root, so its argv names
 	// the state directory a daemon's stray reap matches on: it is the test's.
 	cmd := startService(t, "store", "start", bin, []string{"--socket", socket, "--db", dbPath, "--log", logPath}, lockDir,
-		"AGENT_REPL_STORE_SOCKET="+socket,
+		"ZETTEL_STORE_SOCKET="+socket,
 		// The store's database is thrown away with the world: no forced flushes.
-		"AGENT_REPL_TEST_SQLITE_UNSYNCED=1")
+		"ZETTEL_TEST_SQLITE_UNSYNCED=1")
 	s := &Store{
 		t:       t,
 		bin:     bin,
@@ -965,7 +965,7 @@ func (s *Store) StartSameDB(t testing.TB) {
 	}
 	// A restart is a NEW pid, spared anew.
 	cmd := startService(t, "store", "restart", s.bin, []string{"--socket", s.Socket, "--db", s.DBPath, "--log", s.LogPath}, s.lockDir,
-		"AGENT_REPL_STORE_SOCKET="+s.Socket, "AGENT_REPL_TEST_SQLITE_UNSYNCED=1")
+		"ZETTEL_STORE_SOCKET="+s.Socket, "ZETTEL_TEST_SQLITE_UNSYNCED=1")
 	s.cmd = cmd
 	s.stopped = false
 	s.exit = watchProcess(cmd)
@@ -1010,7 +1010,7 @@ type Sidecar struct {
 	// bin and args are exactly what this sidecar was launched with, kept so a
 	// Restart relaunches the same process rather than a re-derived one.
 	bin string
-	// lockDir is AGENT_REPL_LOCK_DIR, kept so a Restart reuses the same
+	// lockDir is ZETTEL_LOCK_DIR, kept so a Restart reuses the same
 	// private dir rather than re-deriving one.
 	lockDir string
 	args    []string
@@ -1035,7 +1035,7 @@ type Sidecar struct {
 // /tmp/claude-<uid>.
 func assertOneSpoolRoot(t testing.TB, shimEnv []string, s *Sidecar) {
 	t.Helper()
-	const key = "AGENT_REPL_FAKE_SPOOL_ROOT="
+	const key = "ZETTEL_FAKE_SPOOL_ROOT="
 	var exported string
 	found := false
 	for _, kv := range shimEnv {
@@ -1066,10 +1066,10 @@ type sidecarOpts struct {
 	// Staleness is the LOST-policy window set. Zero fields are omitted from
 	// the argv entirely, leaving the sidecar's own production defaults.
 	Staleness SidecarStaleness
-	// LockDir is the sidecar's AGENT_REPL_LOCK_DIR: where it writes its build
+	// LockDir is the sidecar's ZETTEL_LOCK_DIR: where it writes its build
 	// report. It is the daemon's own lock dir, so the report is the one the
 	// daemon's deploy reads. Empty is refused, because the default is the
-	// owner's real ~/.cache/agent-repl/run.
+	// owner's real ~/.cache/zettel/run.
 	LockDir string
 }
 
@@ -1080,13 +1080,13 @@ type sidecarOpts struct {
 func startSidecar(t testing.TB, bin string, opts sidecarOpts) *Sidecar {
 	t.Helper()
 	if opts.StateDir == "" {
-		// An empty --state-dir resolves to $AGENT_REPL_STATE_DIR and then to
+		// An empty --state-dir resolves to $ZETTEL_STATE_DIR and then to
 		// $HOME/.claude-emacs: a test sidecar would read the DEVELOPER'S live
 		// identity records. Refused rather than defaulted.
 		t.Fatal("e2e: the sidecar needs the world's state root; an empty --state-dir would point it at the developer's own ~/.claude-emacs")
 	}
 	if opts.LockDir == "" {
-		t.Fatal("e2e: the sidecar needs the world's lock dir; an empty one would write its build report over the owner's own in ~/.cache/agent-repl/run")
+		t.Fatal("e2e: the sidecar needs the world's lock dir; an empty one would write its build report over the owner's own in ~/.cache/zettel/run")
 	}
 	args := []string{
 		"--store-socket", opts.StoreSocket,
@@ -1124,7 +1124,7 @@ func startSidecar(t testing.TB, bin string, opts sidecarOpts) *Sidecar {
 		}
 	}
 	lockDir := opts.LockDir
-	cmd := startService(t, "sidecar", "start", bin, args, lockDir, "AGENT_REPL_STORE_SOCKET="+opts.StoreSocket)
+	cmd := startService(t, "sidecar", "start", bin, args, lockDir, "ZETTEL_STORE_SOCKET="+opts.StoreSocket)
 	s := &Sidecar{t: t, bin: bin, args: args, lockDir: lockDir, LogPath: opts.LogPath, SpoolRoot: opts.SpoolRoot, cmd: cmd, exit: watchProcess(cmd)}
 	t.Cleanup(s.Stop)
 	return s
@@ -1145,7 +1145,7 @@ func (w *World) ServiceBinaries() harness.ServiceBinaries {
 //
 // ONE DEFINITION, BECAUSE EVERY HAND-ROLLED COPY DRIFTED. A successor inherits
 // none of NewWorld's environment, and each site that restated it by hand
-// forgot a different piece: without AGENT_REPL_SHIM_LOCK_BIN the successor's
+// forgot a different piece: without ZETTEL_SHIM_LOCK_BIN the successor's
 // shims resolve the lock holder under an e2e $HOME that has none, the kernel
 // claim dies `spawn ENOENT`, and the start is refused `lock_holder_unavailable`
 // (once `conversation_owned`, for a conversation nobody holds); without the fake spool root they spool where
@@ -1163,7 +1163,7 @@ func (w *World) SuccessorOpts(t testing.TB) harness.Opts {
 	opts.ShimMain = requireShimBundle(t)
 	opts.RealStore = true
 	opts.ServiceBinaries = w.ServiceBinaries()
-	opts.ExtraEnv = kit.WorldDaemonEnv([]string{"AGENT_REPL_LOCK_DIR=" + w.LockDir}, w.Sidecar.SpoolRoot, requireLockBinary(t))
+	opts.ExtraEnv = kit.WorldDaemonEnv([]string{"ZETTEL_LOCK_DIR=" + w.LockDir}, w.Sidecar.SpoolRoot, requireLockBinary(t))
 	return opts
 }
 
@@ -1207,7 +1207,7 @@ func (s *Sidecar) Restart(t testing.TB) {
 		t.Fatalf("e2e: Restart on the shared World's sidecar; a test that restarts the sidecar owns its own World")
 	}
 	s.Stop()
-	cmd := startService(t, "sidecar", "restart", s.bin, s.args, s.lockDir, "AGENT_REPL_STORE_SOCKET="+storeSocketOf(s.args))
+	cmd := startService(t, "sidecar", "restart", s.bin, s.args, s.lockDir, "ZETTEL_STORE_SOCKET="+storeSocketOf(s.args))
 	s.cmd = cmd
 	// The new process is the one the end-of-test guarantee now judges, and it
 	// has not been stopped.
@@ -1298,7 +1298,7 @@ const e2ePromptOrigin = conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT
 // call the client's SubmitPrompt directly instead.
 func SubmitPrompt(t testing.TB, w *World, ws *workspacev1.WorkspaceRef, text string) *conversationv1.TurnId {
 	t.Helper()
-	resp, err := w.Client().SubmitPrompt(w.Ctx(), connect.NewRequest(&agentreplv1.SubmitPromptRequest{
+	resp, err := w.Client().SubmitPrompt(w.Ctx(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
 		Workspace: ws,
 		Said: &conversationv1.UserSaid{Content: &conversationv1.UserContent{Blocks: []*conversationv1.UserContentBlock{
 			{Block: &conversationv1.UserContentBlock_Text{Text: &conversationv1.TextBlock{Text: text}}},
@@ -1361,9 +1361,9 @@ func AwaitFeedRow(t testing.TB, w *World, ws *workspacev1.WorkspaceRef, what str
 // here), falling back to watching the tail otherwise. CLIENT is the world's
 // own daemon, or a successor a handover moved the workspace to. Bound by the
 // watch stream's own DefaultTimeout via harness.AwaitView; never sleeps.
-func AwaitFeedRowOn(t testing.TB, w *World, client agentreplv1connect.AgentReplClient, ws *workspacev1.WorkspaceRef, what string, pred func(*frontendv1.FeedRow) bool) *frontendv1.FeedRow {
+func AwaitFeedRowOn(t testing.TB, w *World, client zettelv1connect.ZettelClient, ws *workspacev1.WorkspaceRef, what string, pred func(*frontendv1.FeedRow) bool) *frontendv1.FeedRow {
 	t.Helper()
-	opened, err := client.OpenFeed(w.Ctx(), connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ws}))
+	opened, err := client.OpenFeed(w.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws}))
 	if err != nil {
 		t.Fatalf("OpenFeed: %v", err)
 	}
@@ -1515,11 +1515,11 @@ func startService(t testing.TB, service, verb, bin string, args []string, lockDi
 	t.Helper()
 	cmd := exec.Command(bin, args...)
 	cmd.Env = append(append(os.Environ(), env...),
-		"AGENT_REPL_FORBID_VENDOR_CALLS=1",
+		"ZETTEL_FORBID_VENDOR_CALLS=1",
 		// The world's lock dir keeps the boot's build-report write
-		// (agentrepl/logging/buildreport) out of the owner's real
-		// ~/.cache/agent-repl/run, and in the one the daemon's deploy reads.
-		"AGENT_REPL_LOCK_DIR="+lockDir,
+		// (zettel/logging/buildreport) out of the owner's real
+		// ~/.cache/zettel/run, and in the one the daemon's deploy reads.
+		"ZETTEL_LOCK_DIR="+lockDir,
 	)
 	cmd.Env = append(cmd.Env, coverageEnv(t, coverageSystemOf(service))...)
 	// A PROFILING RUN PROFILES THE SERVICE'S WHOLE LIFE into the test's own

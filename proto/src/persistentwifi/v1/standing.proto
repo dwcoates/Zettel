@@ -1,7 +1,7 @@
 // standing.proto — THE HOST MACHINE'S PERSISTENT-WIFI STANDING, the service's
 // own spelling of it, shared by the two endpoints that carry it: WatchStanding
 // and UpdateMode's success (what the change left standing). The daemon
-// translates it one to one into agentrepl.v1.PersistentWifiState; this
+// translates it one to one into zettel.v1.PersistentWifiState; this
 // package imports no core proto package.
 //
 // PERSISTENT WIFI MODE is the laptop's lid-closed operation: system sleep is
@@ -11,7 +11,7 @@
 // lost Wi-Fi connection is answered by joining the configured phone hotspot.
 // While the mode is on, a closed lid puts the machine in the LID-CLOSED QUIET
 // STATE (quiet): the display sleeps, the configured applications are frozen,
-// and agent-repl stops drawing views nobody can see, so the battery goes to
+// and Zettel stops drawing views nobody can see, so the battery goes to
 // agent work. Opening the lid or turning the mode off ends it. The daemon owns
 // both the reading and the change (it is the one process that outlives every
 // client).
@@ -23,7 +23,7 @@ syntax = "proto3";
 
 package persistentwifi.v1;
 
-option go_package = "agentrepl/proto/persistentwifi/v1;persistentwifiv1";
+option go_package = "zettel/proto/persistentwifi/v1;persistentwifiv1";
 
 // The machine's persistent-wifi standing as the daemon last read it: whether
 // it is on a Wi-Fi network, and whether closing the lid would keep it awake.
@@ -39,7 +39,7 @@ option go_package = "agentrepl/proto/persistentwifi/v1;persistentwifiv1";
 //
 // The daemon re-reads both facts on a short fixed cadence and immediately
 // after every UpdatePersistentWifiMode, and publishes only on a change, so a
-// change made outside agent-repl (a network dropping, `pmset` run by hand) is
+// change made outside Zettel (a network dropping, `pmset` run by hand) is
 // reflected within one cadence.
 message PersistentWifiState {
   // Whether the machine's Wi-Fi interface is joined to a network right now.
@@ -92,7 +92,7 @@ message PersistentWifiState {
   // stored choice alone decides, and while the power source is not heard.
   optional PersistentWifiAcHold ac_hold = 12;
   // The Mac is joined to the configured phone hotspot
-  // (AGENT_REPL_PERSISTENT_WIFI_HOTSPOT), as the service reads its joined
+  // (ZETTEL_PERSISTENT_WIFI_HOTSPOT), as the service reads its joined
   // network (persistentwifi.OnHotspot, the one reading). SET exactly then.
   // UNSET off the hotspot, with no network, with no hotspot configured, and
   // while the joined network's name is withheld. Every runtime slows the

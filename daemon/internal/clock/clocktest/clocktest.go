@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/clock"
+	"zettel/daemon/internal/clock"
 )
 
 // Scripted is a clock.Clock the test drives.

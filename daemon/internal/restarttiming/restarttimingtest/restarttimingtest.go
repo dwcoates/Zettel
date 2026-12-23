@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/restarttiming"
+	"zettel/daemon/internal/restarttiming"
 )
 
 // Recorder keeps every observation it is given, in order. The zero value is

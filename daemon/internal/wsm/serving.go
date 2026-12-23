@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"agent-repld/internal/dlog"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/dlog"
+	"zettel/logging/logsite"
 )
 
 // errEmptyInstance is the refusal of a serving write that names no daemon

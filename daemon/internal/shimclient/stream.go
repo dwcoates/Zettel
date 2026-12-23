@@ -1,10 +1,10 @@
 package shimclient
 
 import (
-	"agent-repld/internal/inflight"
 	"context"
 	"io"
 	"sync"
+	"zettel/daemon/internal/inflight"
 
 	"connectrpc.com/connect"
 )

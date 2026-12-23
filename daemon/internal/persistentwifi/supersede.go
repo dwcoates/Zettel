@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // KNOWN WI-FI IS GIVEN MACOS'S AUTO-JOIN BEFORE THE HOTSPOT (owner ruling,
@@ -26,7 +26,7 @@ import (
 //     interface is still on it or on none (Host.JoinHotspot's guard,
 //     wifi-helper/hotspot.swift's joinGuard).
 //
-// AGENT-REPL NEVER JOINS A KNOWN NETWORK ITSELF (owner rulings and evidence,
+// ZETTEL NEVER JOINS A KNOWN NETWORK ITSELF (owner rulings and evidence,
 // 2026-12-02 and 2026-12-04). The saved passwords sit in the System keychain,
 // which only airportd reads without an admin prompt, so an association asked
 // by CoreWLAN or by `networksetup -setairportnetwork` with no password fails
@@ -34,7 +34,7 @@ import (
 // one, and the failed association drops the network the Mac was on. A join of
 // a known network can only come from macOS's own auto-join (airportd's, or
 // WiFiAgent's when the lid is open). A known network whose Auto-Join macOS has
-// turned off is never joined by macOS either, and agent-repl cannot read that
+// turned off is never joined by macOS either, and Zettel cannot read that
 // setting (it lives in a root-only plist), so after the window the hotspot
 // answers it.
 //

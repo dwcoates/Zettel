@@ -23,7 +23,7 @@ ended without a live merge.
   tab-bar glyph). The webapp sidebar decodes the row but is not asked to draw
   the mark.
 - **Non-additive changes:** none to the wire. The tab bar's glyph precedence
-  in `agent-repl-status-tab-glyph` changes.
+  in `zettel-workspace-status-tab-glyph` changes.
 
 ## Owner rulings (2026-10-11)
 
@@ -58,7 +58,7 @@ ended without a live merge.
   (`daemon/internal/wsm/workspaces.go:648`, `daemon/internal/wsm/retire.go:78`),
   so it lives as long as the workspace. Evidence tier: existing code.
 - Two creation paths set it: the `CreateWorkspaceRequest.one_shot` form arm
-  (`daemon/internal/server/workspaces.go:124`, which `SPC` `agent-repl-create-oneshot`
+  (`daemon/internal/server/workspaces.go:124`, which `SPC` `zettel-workspace-create-oneshot`
   sends) and the command file's `one_shot` field
   (`daemon/internal/commandfile/create.go:31`). Evidence tier: existing code.
 - The `create-or-update-workspace` skill's `--one-shot` does NOT set the

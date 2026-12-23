@@ -5,7 +5,7 @@
 // resolver drew.
 package feedmarker
 
-import frontendv1 "agentrepl/proto/frontend/v1"
+import frontendv1 "zettel/proto/frontend/v1"
 
 // VendorNoticeLabel is the label of a vendor-synthesized notice's marker.
 const VendorNoticeLabel = "vendor notice"

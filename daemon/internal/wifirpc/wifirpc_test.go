@@ -13,16 +13,16 @@ import (
 
 	"connectrpc.com/connect"
 
-	persistentwifiv1 "agentrepl/proto/persistentwifi/v1"
-	"agentrepl/proto/persistentwifi/v1/persistentwifiv1connect"
+	persistentwifiv1 "zettel/proto/persistentwifi/v1"
+	"zettel/proto/persistentwifi/v1/persistentwifiv1connect"
 
-	"agent-repld/internal/clock/clocktest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/h2cclient"
-	"agent-repld/internal/heldlistenertest"
-	"agent-repld/internal/persistentwifi"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/tempdirs/tempdirstest"
+	"zettel/daemon/internal/clock/clocktest"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/h2cclient"
+	"zettel/daemon/internal/heldlistenertest"
+	"zettel/daemon/internal/persistentwifi"
+	"zettel/daemon/internal/publish"
+	"zettel/daemon/internal/tempdirs/tempdirstest"
 )
 
 // fakeController answers every Update with response and records each request.
@@ -493,7 +493,7 @@ func TestSocketUnderIsTheServicesSocketUnderHome(t *testing.T) {
 	got := SocketUnder("/home/u")
 
 	// Assert
-	if got != "/home/u/.cache/agent-repl/sock/persistent-wifi.sock" {
+	if got != "/home/u/.cache/zettel/sock/persistent-wifi.sock" {
 		t.Fatalf("SocketUnder() = %q", got)
 	}
 }

@@ -6,10 +6,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/inflight"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/inflight"
 )
 
 // opAwaitIdle is the test barrier's record.
@@ -21,12 +21,12 @@ const opAwaitIdle = "daemon.server.await_idle"
 // A daemon no test harness started refuses it (Deps.TestBarrier).
 func (s *server) AwaitIdle(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AwaitIdleRequest],
-) (*connect.Response[agentreplv1.AwaitIdleResponse], error) {
+	req *connect.Request[zettelv1.AwaitIdleRequest],
+) (*connect.Response[zettelv1.AwaitIdleResponse], error) {
 	if !s.deps.TestBarrier {
 		s.log.Info(opAwaitIdle, "refused the test barrier: no test harness started this daemon", nil)
-		return connect.NewResponse(&agentreplv1.AwaitIdleResponse{Result: &agentreplv1.AwaitIdleResponse_Error{
-			Error: &agentreplv1.AwaitIdleError{Cause: &agentreplv1.AwaitIdleError_NotTesting{NotTesting: &agentreplv1.AwaitIdleNotTesting{}}},
+		return connect.NewResponse(&zettelv1.AwaitIdleResponse{Result: &zettelv1.AwaitIdleResponse_Error{
+			Error: &zettelv1.AwaitIdleError{Cause: &zettelv1.AwaitIdleError_NotTesting{NotTesting: &zettelv1.AwaitIdleNotTesting{}}},
 		}}), nil
 	}
 	tracker := s.deps.InFlight
@@ -56,15 +56,15 @@ func (s *server) AwaitIdle(
 		s.log.Info(opAwaitIdle, "the test barrier's caller gave up while work was still in flight", dlog.Context{
 			"in_flight": inFlight, "sites": sites, "workspaces": workspaces, "cause": err.Error(),
 		})
-		return connect.NewResponse(&agentreplv1.AwaitIdleResponse{Result: &agentreplv1.AwaitIdleResponse_Error{
-			Error: &agentreplv1.AwaitIdleError{Cause: &agentreplv1.AwaitIdleError_StillBusy{
-				StillBusy: &agentreplv1.AwaitIdleStillBusy{InFlight: uint64(max(inFlight, 0)), Sites: sites},
+		return connect.NewResponse(&zettelv1.AwaitIdleResponse{Result: &zettelv1.AwaitIdleResponse_Error{
+			Error: &zettelv1.AwaitIdleError{Cause: &zettelv1.AwaitIdleError_StillBusy{
+				StillBusy: &zettelv1.AwaitIdleStillBusy{InFlight: uint64(max(inFlight, 0)), Sites: sites},
 			}},
 		}}), nil
 	}
 	streams := s.frames.written()
 	s.log.Debug(opAwaitIdle, "nothing is in flight; answered the test barrier", dlog.Context{"streams": len(streams)})
-	return connect.NewResponse(&agentreplv1.AwaitIdleResponse{Result: &agentreplv1.AwaitIdleResponse_Success{
-		Success: &agentreplv1.AwaitIdleSuccess{Streams: streams},
+	return connect.NewResponse(&zettelv1.AwaitIdleResponse{Result: &zettelv1.AwaitIdleResponse_Success{
+		Success: &zettelv1.AwaitIdleSuccess{Streams: streams},
 	}}), nil
 }

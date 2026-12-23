@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // THE IDLE CLOCK IS ONE DURABLE FACT, MOVED ONLY BY REAL WORK (owner rule,

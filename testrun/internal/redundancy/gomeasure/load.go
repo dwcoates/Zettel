@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"agentrepl/testrun/internal/redundancy/proc"
+	"zettel/testrun/internal/redundancy/proc"
 )
 
 // The load gate is proc's (proc/gate.go), with the Go adapter's defaults.

@@ -8,11 +8,11 @@
  * the feed's window: it is the webapp's own bundle loaded at `?sidebar=1`
  * (main.ts), in a second web view, and the rail fills it.
  *
- * Emacs reaches the page through `window.agentReplSidebar`, as it reaches the
- * host through `window.agentReplHost`, and in the same shape: every call
+ * Emacs reaches the page through `window.zettelSidebar`, as it reaches the
+ * host through `window.zettelHost`, and in the same shape: every call
  * states an end state and answers a JSON string naming the call, its outcome
  * and any notes the page made since the last answer. A call made before the
- * page has started is queued on `window.__agentReplSidebarPending` by the
+ * page has started is queued on `window.__zettelSidebarPending` by the
  * call's own script and run here, in order, the moment the page starts.
  *
  * The page talks to the daemon over its own connection (document.ts). Its
@@ -43,7 +43,7 @@ const log = createLogger("webapp.host.sidebar-page");
 export const SIDEBAR_ID = "ws-sidebar";
 
 /** The class the sidebar page's root wears. */
-export const SIDEBAR_ROOT_CLASS = "agent-repl-sidebar";
+export const SIDEBAR_ROOT_CLASS = "zettel-sidebar";
 
 /** How many notes an answer may carry; older ones are dropped first. */
 const NOTE_LIMIT = 20;
@@ -85,8 +85,8 @@ type PendingCall = (page: SidebarPage) => unknown;
 
 declare global {
   interface Window {
-    agentReplSidebar?: SidebarPage;
-    __agentReplSidebarPending?: PendingCall[];
+    zettelSidebar?: SidebarPage;
+    __zettelSidebarPending?: PendingCall[];
   }
 }
 
@@ -223,9 +223,9 @@ export function startSidebarPage(doc: Document, win: Window, deps: StartSidebarP
       return answer("setQuiet", null, value ? "quiet" : "unquiet");
     },
   };
-  win.agentReplSidebar = page;
-  const pending = win.__agentReplSidebarPending;
-  delete win.__agentReplSidebarPending;
+  win.zettelSidebar = page;
+  const pending = win.__zettelSidebarPending;
+  delete win.__zettelSidebarPending;
   runQueuedCalls(pending, page);
   return page;
 }

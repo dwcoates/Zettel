@@ -54,7 +54,7 @@
 # getpriority, never a variable it inherited.
 #
 # THE MARKER. Before it runs the command, this exports
-# AGENT_REPL_BACKGROUND_PRIORITY=<mechanism>. The runners that cannot be
+# ZETTEL_BACKGROUND_PRIORITY=<mechanism>. The runners that cannot be
 # wrapped from outside -- `emacs -batch` loading lisp/test-helpers.el, a vitest
 # config, the Go integration harness -- refuse to start without it, so a raw
 # `go test`/`npx vitest`/`emacs -batch` fails loudly instead of running at
@@ -64,12 +64,12 @@
 # lands in the change after the one that makes the daemon set the marker: the
 # merge gate that lands a change is run by the daemon already deployed, so a
 # refusal landed with the marking daemon would refuse its own gate. Once it
-# lands, a run is refused unless AGENT_REPL_TEST_RUN_BY_DAEMON=1, which the daemon sets on
+# lands, a run is refused unless ZETTEL_TEST_RUN_BY_DAEMON=1, which the daemon sets on
 # every test command it starts (daemon/internal/merge.TestCommandFor: the
-# merge queue's gates, agentrepl.v1.RunTests, RunRedundancy) and every process
+# merge queue's gates, zettel.v1.RunTests, RunRedundancy) and every process
 # of the run inherits. A test run by hand is refused here, before anything is
 # demoted; the marker is what the runners that cannot be wrapped wait for, so
-# they refuse too. Agents run tests with `agent-repld test run`.
+# they refuse too. Agents run tests with `zettel test run`.
 #
 # THE LIVE RUNTIME IS NEVER ROUTED THROUGH HERE. The daemon, shim, store and
 # sidecar, and the bin/build-frontend.sh steps the daemon's deploy runs, stay
@@ -81,7 +81,7 @@
 # The self-wrapping prologue a bash test entry point carries as its first
 # executable line (bin/test-background.sh's source scan requires it):
 #
-#   [[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "<dir>/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+#   [[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "<dir>/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 #
 # The command runs in the CURRENT directory; this wraps it, never relocates it.
 #
@@ -119,7 +119,7 @@ priority_read_niceness() {
 }
 
 # priority_exec MARK COMMAND... -- exec COMMAND at the target niceness. MARK
-# is `marker` to export AGENT_REPL_BACKGROUND_PRIORITY (a test run, which the
+# is `marker` to export ZETTEL_BACKGROUND_PRIORITY (a test run, which the
 # unwrappable runners wait for) or `unmarked` to export nothing.
 priority_exec() {
     local mark=$1
@@ -127,16 +127,16 @@ priority_exec() {
     local os niceness target increment
     os=$(uname -s) || priority_refuse "could not read the platform with uname"
 
-    # THE TARGET NICENESS: 19, unless AGENT_REPL_TEST_NICENESS names another
+    # THE TARGET NICENESS: 19, unless ZETTEL_TEST_NICENESS names another
     # from 1 to 19. Only the merge queue's gates name one (owner ruling
     # 2026-10-14): the queue's head runs at 10 and the merge behind it at 15,
     # so under contention the head's tests run before any other test run's,
     # and every one of them still yields to the owner's processes at 0.
     # Nothing here ever raises a priority: a run already at or past its target
     # runs as it is.
-    target=${AGENT_REPL_TEST_NICENESS:-19}
+    target=${ZETTEL_TEST_NICENESS:-19}
     if ! [[ $target =~ ^[0-9]+$ ]] || (( target < 1 || target > 19 )); then
-        priority_refuse "AGENT_REPL_TEST_NICENESS='$target' is not a niceness from 1 to 19"
+        priority_refuse "ZETTEL_TEST_NICENESS='$target' is not a niceness from 1 to 19"
     fi
 
     case $os in
@@ -144,10 +144,10 @@ priority_exec() {
             niceness=$(priority_read_niceness "$os") || priority_refuse "could not read this process's niceness"
             [[ $niceness =~ ^-?[0-9]+$ ]] || priority_refuse "the niceness read back is not a number: '$niceness'"
             if (( niceness >= target )); then
-                [[ $mark == marker ]] && export AGENT_REPL_BACKGROUND_PRIORITY=nice-$niceness
+                [[ $mark == marker ]] && export ZETTEL_BACKGROUND_PRIORITY=nice-$niceness
                 exec "$@"
             fi
-            [[ $mark == marker ]] && export AGENT_REPL_BACKGROUND_PRIORITY=nice-$target
+            [[ $mark == marker ]] && export ZETTEL_BACKGROUND_PRIORITY=nice-$target
             # TO EXACTLY THE TARGET, FROM WHEREVER IT STANDS. nice(1) adds its
             # increment to the current niceness, so `nice -n 19` from any
             # niceness above 0 overshoots to 20 (macOS's ceiling); the
@@ -172,8 +172,8 @@ priority_exec() {
 # sidecar and shim arms runtime profiling at boot and writes an armed marker
 # under the profiles root (proto/vocab/profile-session.json); left at the
 # default, every test-spawned runtime would mark itself in the operator's
-# ~/.cache/agent-repl/profiles, where bin/profile-agent-repl.sh would find and
+# ~/.cache/zettel/profiles, where bin/profile-zettel.sh would find and
 # signal it. An explicit setting is kept.
-export AGENT_REPL_PROFILE_ROOT="${AGENT_REPL_PROFILE_ROOT:-${TMPDIR:-/tmp}/agent-repl-test-profiles}"
+export ZETTEL_PROFILE_ROOT="${ZETTEL_PROFILE_ROOT:-${TMPDIR:-/tmp}/zettel-test-profiles}"
 
 priority_exec marker "$@"

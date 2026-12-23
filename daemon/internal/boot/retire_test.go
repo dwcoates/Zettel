@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/wsm"
 )
 
 const opRetire = "daemon.boot.retire_gone_repository"

@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/wsm"
 )
 
 func TestRestartDelegatesToTheRelaunchEngine(t *testing.T) {
@@ -659,7 +659,7 @@ func TestRelaunchFailedCarriesItsDetail(t *testing.T) {
 	}
 }
 
-func TestStartNotAgentReplFaultTellsADepartureOrAVendorFaultFromAFailure(t *testing.T) {
+func TestStartNotZettelFaultTellsADepartureOrAVendorFaultFromAFailure(t *testing.T) {
 	tests := []struct {
 		name    string
 		err     error
@@ -676,11 +676,11 @@ func TestStartNotAgentReplFaultTellsADepartureOrAVendorFaultFromAFailure(t *test
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act.
-			why, not := startNotAgentReplFault(tt.err)
+			why, not := startNotZettelFault(tt.err)
 
 			// Assert.
 			if not != tt.wantNot || (not && why == "") {
-				t.Fatalf("startNotAgentReplFault = (%q, %v), want %v with a reason", why, not, tt.wantNot)
+				t.Fatalf("startNotZettelFault = (%q, %v), want %v with a reason", why, not, tt.wantNot)
 			}
 		})
 	}

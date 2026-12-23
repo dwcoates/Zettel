@@ -19,7 +19,7 @@
     "task_started",
     "file:spool b<hex>.output terminated by EXIT="
   ],
-  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-agent-repl-capture-bash-detached-mKzMKH-cwd",
+  "cwd_slug": "-private-var-folders--m-7ff9yqwn6y91dgtws1zpsb680000gn-T-zettel-capture-bash-detached-mKzMKH-cwd",
   "api_key_source": "none",
   "auth_mode": "config_root",
   "captured_at": "2026-09-02T00:33:03.726Z",

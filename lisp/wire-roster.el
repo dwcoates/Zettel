@@ -10,7 +10,7 @@
 ;; unchanged, with the workspaces stream's rows carried apart from
 ;; its tree and only when they changed, under a whole or change basis.  A
 ;; merged workspace is in no stream: its row is paged by
-;; `agentrepl.v1.ListMergedWorkspaces', whose codec is also here.
+;; `zettel.v1.ListMergedWorkspaces', whose codec is also here.
 ;;
 ;; THE MESSAGE TREE IS THE UI TREE, and the decode preserves it exactly:
 ;; every drawn box is one message and every message is one plist, nesting
@@ -30,36 +30,36 @@
 ;; Cross-file forward declarations.  These sources load in the dependency
 ;; order config.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
-(declare-function agent-repl-wire--check-keys "wire-common")
-(declare-function agent-repl-wire--decode-bool "wire-common")
-(declare-function agent-repl-wire--decode-double "wire-common")
-(declare-function agent-repl-wire--decode-empty "wire-common")
-(declare-function agent-repl-wire--decode-int64 "wire-common")
-(declare-function agent-repl-wire--decode-uint32 "wire-common")
-(declare-function agent-repl-wire--decode-optional-uint32 "wire-common")
-(declare-function agent-repl-wire--decode-uint64 "wire-common")
-(declare-function agent-repl-wire--decode-message "wire-common")
-(declare-function agent-repl-wire--decode-oneof "wire-common")
-(declare-function agent-repl-wire--decode-oneof-message "wire-common")
-(declare-function agent-repl-wire--decode-optional-message "wire-common")
-(declare-function agent-repl-wire--decode-optional-string "wire-common")
-(declare-function agent-repl-wire--decode-optional-int64 "wire-common")
-(declare-function agent-repl-wire--decode-repeated "wire-common")
-(declare-function agent-repl-wire--decode-string "wire-common")
-(declare-function agent-repl-wire--decode-required-string "wire-common")
-(declare-function agent-repl-wire--decoded "wire-common")
-(declare-function agent-repl-wire-decode-daemon-stream-ending "wire-common")
-(declare-function agent-repl-wire-decode-feed-id "wire-common")
-(declare-function agent-repl-wire--encode-empty "wire-common")
-(declare-function agent-repl-wire--encoded "wire-common")
-(declare-function agent-repl-wire--fail "wire-common")
-(declare-function agent-repl-wire--object "wire-common")
-(declare-function agent-repl-wire--present-p "wire-common")
-(declare-function agent-repl-wire--raw "wire-common")
-(declare-function agent-repl-wire-decode-repository-ref "wire-common")
-(declare-function agent-repl-wire-encode-repository-ref "wire-common")
-(declare-function agent-repl-wire--encode-oneof "wire-common")
-(declare-function agent-repl-wire-decode-workspace-ref "wire-common")
+(declare-function zettel-workspace-wire--check-keys "wire-common")
+(declare-function zettel-workspace-wire--decode-bool "wire-common")
+(declare-function zettel-workspace-wire--decode-double "wire-common")
+(declare-function zettel-workspace-wire--decode-empty "wire-common")
+(declare-function zettel-workspace-wire--decode-int64 "wire-common")
+(declare-function zettel-workspace-wire--decode-uint32 "wire-common")
+(declare-function zettel-workspace-wire--decode-optional-uint32 "wire-common")
+(declare-function zettel-workspace-wire--decode-uint64 "wire-common")
+(declare-function zettel-workspace-wire--decode-message "wire-common")
+(declare-function zettel-workspace-wire--decode-oneof "wire-common")
+(declare-function zettel-workspace-wire--decode-oneof-message "wire-common")
+(declare-function zettel-workspace-wire--decode-optional-message "wire-common")
+(declare-function zettel-workspace-wire--decode-optional-string "wire-common")
+(declare-function zettel-workspace-wire--decode-optional-int64 "wire-common")
+(declare-function zettel-workspace-wire--decode-repeated "wire-common")
+(declare-function zettel-workspace-wire--decode-string "wire-common")
+(declare-function zettel-workspace-wire--decode-required-string "wire-common")
+(declare-function zettel-workspace-wire--decoded "wire-common")
+(declare-function zettel-workspace-wire-decode-daemon-stream-ending "wire-common")
+(declare-function zettel-workspace-wire-decode-feed-id "wire-common")
+(declare-function zettel-workspace-wire--encode-empty "wire-common")
+(declare-function zettel-workspace-wire--encoded "wire-common")
+(declare-function zettel-workspace-wire--fail "wire-common")
+(declare-function zettel-workspace-wire--object "wire-common")
+(declare-function zettel-workspace-wire--present-p "wire-common")
+(declare-function zettel-workspace-wire--raw "wire-common")
+(declare-function zettel-workspace-wire-decode-repository-ref "wire-common")
+(declare-function zettel-workspace-wire-encode-repository-ref "wire-common")
+(declare-function zettel-workspace-wire--encode-oneof "wire-common")
+(declare-function zettel-workspace-wire-decode-workspace-ref "wire-common")
 
 ;; wire-common.el is loaded immediately before this file by config.el's
 ;; module list; that ordering is the dependency, as it is everywhere else in
@@ -67,114 +67,114 @@
 
 ;;;; ---- Leaves ----
 
-(defun agent-repl-wire-decode-roster-label (value)
+(defun zettel-workspace-wire-decode-roster-label (value)
   "Decode VALUE as `RosterLabel', a plist `(:text)'.
 DISPLAY ONLY — the repo key or task id beside the header is the identity."
-  (let ((object (agent-repl-wire--object "RosterLabel" value)))
-    (agent-repl-wire--check-keys "RosterLabel" object '(text))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterLabel" value)))
+    (zettel-workspace-wire--check-keys "RosterLabel" object '(text))
+    (zettel-workspace-wire--decoded
      "RosterLabel"
-     (list :text (agent-repl-wire--decode-string "RosterLabel" 'text object)))))
+     (list :text (zettel-workspace-wire--decode-string "RosterLabel" 'text object)))))
 
-(defun agent-repl-wire-decode-roster-section-count (value)
+(defun zettel-workspace-wire-decode-roster-section-count (value)
   "Decode VALUE as `RosterSectionCount', a plist `(:workspaces)'.
 How many workspaces the section holds; the webview draws it while folded."
-  (let ((object (agent-repl-wire--object "RosterSectionCount" value)))
-    (agent-repl-wire--check-keys "RosterSectionCount" object '(workspaces))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterSectionCount" value)))
+    (zettel-workspace-wire--check-keys "RosterSectionCount" object '(workspaces))
+    (zettel-workspace-wire--decoded
      "RosterSectionCount"
-     (list :workspaces (agent-repl-wire--decode-uint32
+     (list :workspaces (zettel-workspace-wire--decode-uint32
                         "RosterSectionCount" 'workspaces object)))))
 
-(defun agent-repl-wire-decode-roster-open-count (value)
+(defun zettel-workspace-wire-decode-roster-open-count (value)
   "Decode VALUE as `RosterOpenCount', a plist `(:workspaces :unfolded)'.
 How many rows a part of the open-workspaces section lists, and how many
 of them no fold hides; the webview draws it.  Decoded because the codec
 refuses unknown fields."
-  (let ((object (agent-repl-wire--object "RosterOpenCount" value)))
-    (agent-repl-wire--check-keys "RosterOpenCount" object '(workspaces unfolded))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterOpenCount" value)))
+    (zettel-workspace-wire--check-keys "RosterOpenCount" object '(workspaces unfolded))
+    (zettel-workspace-wire--decoded
      "RosterOpenCount"
-     (list :workspaces (agent-repl-wire--decode-uint32
+     (list :workspaces (zettel-workspace-wire--decode-uint32
                         "RosterOpenCount" 'workspaces object)
-           :unfolded (agent-repl-wire--decode-uint32
+           :unfolded (zettel-workspace-wire--decode-uint32
                       "RosterOpenCount" 'unfolded object)))))
 
-(defun agent-repl-wire-decode-roster-fold-hides (value)
+(defun zettel-workspace-wire-decode-roster-fold-hides (value)
   "Decode VALUE as `RosterFoldHides', a plist `(:workspaces N)'.
 The fold indicator of a collapsed space (a repository's, a
 subsection's, or an open row's children): how many workspaces its fold
 hides, at every depth, never 0.  The webview draws it.  Decoded because
 the codec refuses unknown fields."
-  (let ((object (agent-repl-wire--object "RosterFoldHides" value)))
-    (agent-repl-wire--check-keys "RosterFoldHides" object '(workspaces))
-    (let ((workspaces (agent-repl-wire--decode-uint32 "RosterFoldHides" 'workspaces object)))
+  (let ((object (zettel-workspace-wire--object "RosterFoldHides" value)))
+    (zettel-workspace-wire--check-keys "RosterFoldHides" object '(workspaces))
+    (let ((workspaces (zettel-workspace-wire--decode-uint32 "RosterFoldHides" 'workspaces object)))
       (when (zerop workspaces)
-        (agent-repl-wire--fail "RosterFoldHides" 'workspaces "a fold indicator hides at least one workspace"))
-      (agent-repl-wire--decoded "RosterFoldHides" (list :workspaces workspaces)))))
+        (zettel-workspace-wire--fail "RosterFoldHides" 'workspaces "a fold indicator hides at least one workspace"))
+      (zettel-workspace-wire--decoded "RosterFoldHides" (list :workspaces workspaces)))))
 
-(defun agent-repl-wire-roster--decode-repository-name (message value)
+(defun zettel-workspace-wire-roster--decode-repository-name (message value)
   "Decode VALUE as MESSAGE, a repository message whose only field is `name'.
 Answers the plist `(:name NAME)'.  Every roster message that names a
 repository as its section is headed and carries nothing else (a row's
 repository) shares this one shape.  A repository block's divider also
 names the main workspace its name selects, so it decodes its own two
-fields (`agent-repl-wire-decode-roster-open-row-repository-divider')."
-  (let ((object (agent-repl-wire--object message value)))
-    (agent-repl-wire--check-keys message object '(name))
-    (agent-repl-wire--decoded
+fields (`zettel-workspace-wire-decode-roster-open-row-repository-divider')."
+  (let ((object (zettel-workspace-wire--object message value)))
+    (zettel-workspace-wire--check-keys message object '(name))
+    (zettel-workspace-wire--decoded
      message
-     (list :name (agent-repl-wire--decode-string message 'name object)))))
+     (list :name (zettel-workspace-wire--decode-string message 'name object)))))
 
-(defun agent-repl-wire-decode-roster-row-repository (value)
+(defun zettel-workspace-wire-decode-roster-row-repository (value)
   "Decode VALUE as `RosterRowRepository', a plist `(:name NAME)'.
 The repository the row's workspace belongs to, as its section is headed."
-  (agent-repl-wire-roster--decode-repository-name "RosterRowRepository" value))
+  (zettel-workspace-wire-roster--decode-repository-name "RosterRowRepository" value))
 
-(defun agent-repl-wire-decode-roster-row-name (value)
+(defun zettel-workspace-wire-decode-roster-row-name (value)
   "Decode VALUE as `RosterRowName', a plist `(:text :prefix)'.
 Never an identity or a join key: names collide across repos.  `:text' is
 the registry's slug alone; `:prefix' is the marks drawn before it
-\=(`agent-repl-wire-decode-workspace-name-prefix'), nil when it wears none."
-  (let ((object (agent-repl-wire--object "RosterRowName" value)))
-    (agent-repl-wire--check-keys "RosterRowName" object '(text prefix))
-    (agent-repl-wire--decoded
+\=(`zettel-workspace-wire-decode-workspace-name-prefix'), nil when it wears none."
+  (let ((object (zettel-workspace-wire--object "RosterRowName" value)))
+    (zettel-workspace-wire--check-keys "RosterRowName" object '(text prefix))
+    (zettel-workspace-wire--decoded
      "RosterRowName"
-     (list :text (agent-repl-wire--decode-string "RosterRowName" 'text object)
-           :prefix (agent-repl-wire--decode-optional-message
+     (list :text (zettel-workspace-wire--decode-string "RosterRowName" 'text object)
+           :prefix (zettel-workspace-wire--decode-optional-message
                     "RosterRowName" 'prefix object
-                    #'agent-repl-wire-decode-workspace-name-prefix)))))
+                    #'zettel-workspace-wire-decode-workspace-name-prefix)))))
 
-(defconst agent-repl-wire--workspace-name-priority-arms
+(defconst zettel-workspace-wire--workspace-name-priority-arms
   (mapcar (lambda (level)
             (list (intern level) level
                   (lambda (value)
-                    (agent-repl-wire--decode-empty
+                    (zettel-workspace-wire--decode-empty
                      (concat "WorkspaceNamePriority" (upcase level)) value))))
           '("p05" "p1" "p2" "p3"))
   "The arms of `WorkspaceNamePriority.level', each decoded as its level string.
 The level string is the arm's own name, which is also the picture's file
-name (`images/<level>.png') and a member of `agent-repl-priority-levels'.")
+name (`images/<level>.png') and a member of `zettel-workspace-priority-levels'.")
 
-(defun agent-repl-wire-decode-workspace-name-priority (value)
+(defun zettel-workspace-wire-decode-workspace-name-priority (value)
   "Decode VALUE as `WorkspaceNamePriority', its level string.
 The level is the set arm's name
-\(`agent-repl-wire--workspace-name-priority-arms')."
-  (let ((object (agent-repl-wire--object "WorkspaceNamePriority" value)))
-    (agent-repl-wire--check-keys "WorkspaceNamePriority" object '(p05 p1 p2 p3))
-    (plist-get (agent-repl-wire--decode-oneof
+\(`zettel-workspace-wire--workspace-name-priority-arms')."
+  (let ((object (zettel-workspace-wire--object "WorkspaceNamePriority" value)))
+    (zettel-workspace-wire--check-keys "WorkspaceNamePriority" object '(p05 p1 p2 p3))
+    (plist-get (zettel-workspace-wire--decode-oneof
                 "WorkspaceNamePriority" "level" object
-                agent-repl-wire--workspace-name-priority-arms)
+                zettel-workspace-wire--workspace-name-priority-arms)
                :arm)))
 
-(defun agent-repl-wire-decode-workspace-name-emoji-ack (value)
+(defun zettel-workspace-wire-decode-workspace-name-emoji-ack (value)
   "Decode VALUE as `WorkspaceNameEmojiAck', its glyph text.
 The thumbs up the daemon puts before an emoji-ack workspace\='s name."
-  (let ((object (agent-repl-wire--object "WorkspaceNameEmojiAck" value)))
-    (agent-repl-wire--check-keys "WorkspaceNameEmojiAck" object '(text))
-    (agent-repl-wire--decode-string "WorkspaceNameEmojiAck" 'text object)))
+  (let ((object (zettel-workspace-wire--object "WorkspaceNameEmojiAck" value)))
+    (zettel-workspace-wire--check-keys "WorkspaceNameEmojiAck" object '(text))
+    (zettel-workspace-wire--decode-string "WorkspaceNameEmojiAck" 'text object)))
 
-(defun agent-repl-wire-decode-workspace-name-prefix (value)
+(defun zettel-workspace-wire-decode-workspace-name-prefix (value)
   "Decode VALUE as `WorkspaceNamePrefix'.
 A plist `(:priority LEVEL :emoji-ack GLYPH)': the marks drawn before a
 workspace's name, in drawn order (the proto's field order).  LEVEL is the
@@ -182,73 +182,73 @@ priority icon's level string (\"p05\" \"p1\" \"p2\" \"p3\"), nil when
 unprioritized; GLYPH is the emoji-ack glyph\='s text, nil for a workspace
 the emoji-ack system did not create.  A set prefix carrying no mark is
 malformed: the daemon leaves it unset instead."
-  (let ((object (agent-repl-wire--object "WorkspaceNamePrefix" value)))
-    (agent-repl-wire--check-keys "WorkspaceNamePrefix" object '(priority emojiAck))
-    (let ((priority (agent-repl-wire--decode-optional-message
+  (let ((object (zettel-workspace-wire--object "WorkspaceNamePrefix" value)))
+    (zettel-workspace-wire--check-keys "WorkspaceNamePrefix" object '(priority emojiAck))
+    (let ((priority (zettel-workspace-wire--decode-optional-message
                      "WorkspaceNamePrefix" 'priority object
-                     #'agent-repl-wire-decode-workspace-name-priority))
-          (emoji-ack (agent-repl-wire--decode-optional-message
+                     #'zettel-workspace-wire-decode-workspace-name-priority))
+          (emoji-ack (zettel-workspace-wire--decode-optional-message
                       "WorkspaceNamePrefix" 'emojiAck object
-                      #'agent-repl-wire-decode-workspace-name-emoji-ack)))
+                      #'zettel-workspace-wire-decode-workspace-name-emoji-ack)))
       (unless (or priority emoji-ack)
-        (agent-repl-wire--fail "WorkspaceNamePrefix" 'priority
+        (zettel-workspace-wire--fail "WorkspaceNamePrefix" 'priority
                                "a set prefix carries at least one mark"))
-      (agent-repl-wire--decoded "WorkspaceNamePrefix"
+      (zettel-workspace-wire--decoded "WorkspaceNamePrefix"
                                 (list :priority priority :emoji-ack emoji-ack)))))
 
-(defun agent-repl-wire-decode-roster-row-current (value)
+(defun zettel-workspace-wire-decode-roster-row-current (value)
   "Decode VALUE as `RosterRowCurrent', a plist `(:current)'.
 Redundant with a comparison against the roster's `current' and
 deliberately so: the resolver states it once."
-  (let ((object (agent-repl-wire--object "RosterRowCurrent" value)))
-    (agent-repl-wire--check-keys "RosterRowCurrent" object '(current))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterRowCurrent" value)))
+    (zettel-workspace-wire--check-keys "RosterRowCurrent" object '(current))
+    (zettel-workspace-wire--decoded
      "RosterRowCurrent"
-     (list :current (agent-repl-wire--decode-bool
+     (list :current (zettel-workspace-wire--decode-bool
                      "RosterRowCurrent" 'current object)))))
 
-(defun agent-repl-wire-decode-roster-row-finished (value)
+(defun zettel-workspace-wire-decode-roster-row-finished (value)
   "Decode VALUE as `RosterRowFinished', a plist `(:finished)'.
 Finished is ORTHOGONAL to the lifecycle, which is why it is not a status arm."
-  (let ((object (agent-repl-wire--object "RosterRowFinished" value)))
-    (agent-repl-wire--check-keys "RosterRowFinished" object '(finished))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterRowFinished" value)))
+    (zettel-workspace-wire--check-keys "RosterRowFinished" object '(finished))
+    (zettel-workspace-wire--decoded
      "RosterRowFinished"
-     (list :finished (agent-repl-wire--decode-bool
+     (list :finished (zettel-workspace-wire--decode-bool
                       "RosterRowFinished" 'finished object)))))
 
-(defun agent-repl-wire-decode-roster-row-attention (value)
+(defun zettel-workspace-wire-decode-roster-row-attention (value)
   "Decode VALUE as `RosterRowAttention' and return t.
 The message is EMPTY and PRESENCE IS THE FACT, so the decoded value must
 be something other than nil — nil is how the optional field's absence is
 spelled, and an empty message decodes to nil everywhere else."
-  (agent-repl-wire--decode-empty "RosterRowAttention" value)
+  (zettel-workspace-wire--decode-empty "RosterRowAttention" value)
   t)
 
-(defun agent-repl-wire-decode-roster-row-viewed (value)
+(defun zettel-workspace-wire-decode-roster-row-viewed (value)
   "Decode VALUE as `RosterRowViewed' and return t.
 The DISPLAY MODE marker: present is PARTIAL and absent is FULL.  The
 message is EMPTY and PRESENCE IS THE FACT, exactly as for the attention
 marker above, so the decoded value must be something other than nil.
 
 EMACS DRAWS FROM IT.  The daemon is the single source of the mode: the
-tab bar reads it back (`agent-repl-roster-viewed-for-ws') exactly as the
+tab bar reads it back (`zettel-workspace-roster-viewed-for-ws') exactly as the
 webapp sidebar does, so the two surfaces cannot disagree.  Emacs only
 REPORTS the user\='s interaction that raises it
-\(`agent-repl-host-report-interaction'), and the row\='s next status
+\(`zettel-workspace-host-report-interaction'), and the row\='s next status
 change lowers it."
-  (agent-repl-wire--decode-empty "RosterRowViewed" value)
+  (zettel-workspace-wire--decode-empty "RosterRowViewed" value)
   t)
 
-(defconst agent-repl-wire-roster-row-idle-async-unread-arms
-  '((done :done agent-repl-wire-decode-roster-row-status-done)
-    (interrupted :interrupted agent-repl-wire-decode-roster-row-status-interrupted)
-    (turnFailed :turn-failed agent-repl-wire-decode-roster-row-status-turn-failed))
+(defconst zettel-workspace-wire-roster-row-idle-async-unread-arms
+  '((done :done zettel-workspace-wire-decode-roster-row-status-done)
+    (interrupted :interrupted zettel-workspace-wire-decode-roster-row-status-interrupted)
+    (turnFailed :turn-failed zettel-workspace-wire-decode-roster-row-status-turn-failed))
   "`RosterRowIdleAsyncUnread.turn_end''s arm table: (WIRE-KEY ARM-KEYWORD DECODER).
 Each arm is the turn end's own status arm message, so its keyword is the
 status arm keyword the tab bar\='s palette is keyed by.")
 
-(defun agent-repl-wire-decode-roster-row-idle-async-unread (value)
+(defun zettel-workspace-wire-decode-roster-row-idle-async-unread (value)
   "Decode VALUE as `RosterRowIdleAsyncUnread' and return the turn end\='s arm.
 The UNREAD-TURN-END marker of an `idle_async' row: the result of that turn
 end stands unread under the background.  Returns `:done', `:interrupted'
@@ -256,37 +256,37 @@ or `:turn-failed', the status arm keyword the turn end draws once the
 background ends.  An unset oneof is refused: the producer always names
 the turn end, and a color guessed here would be a second answer to a
 question only the daemon answers."
-  (let ((object (agent-repl-wire--object "RosterRowIdleAsyncUnread" value)))
-    (agent-repl-wire--check-keys
+  (let ((object (zettel-workspace-wire--object "RosterRowIdleAsyncUnread" value)))
+    (zettel-workspace-wire--check-keys
      "RosterRowIdleAsyncUnread" object
-     (mapcar #'car agent-repl-wire-roster-row-idle-async-unread-arms))
-    (plist-get (agent-repl-wire--decode-oneof
+     (mapcar #'car zettel-workspace-wire-roster-row-idle-async-unread-arms))
+    (plist-get (zettel-workspace-wire--decode-oneof
                 "RosterRowIdleAsyncUnread" 'turn_end object
-                agent-repl-wire-roster-row-idle-async-unread-arms)
+                zettel-workspace-wire-roster-row-idle-async-unread-arms)
                :arm)))
 
-(defun agent-repl-wire-decode-roster-row-page-loaded (value)
+(defun zettel-workspace-wire-decode-roster-row-page-loaded (value)
   "Decode VALUE as the empty message `RosterRowPageLoaded'."
-  (agent-repl-wire--decode-empty "RosterRowPageLoaded" value))
+  (zettel-workspace-wire--decode-empty "RosterRowPageLoaded" value))
 
-(defun agent-repl-wire-decode-roster-row-page-unloaded (value)
+(defun zettel-workspace-wire-decode-roster-row-page-unloaded (value)
   "Decode VALUE as the empty message `RosterRowPageUnloaded'."
-  (agent-repl-wire--decode-empty "RosterRowPageUnloaded" value))
+  (zettel-workspace-wire--decode-empty "RosterRowPageUnloaded" value))
 
-(defun agent-repl-wire-decode-roster-row-page (value)
+(defun zettel-workspace-wire-decode-roster-row-page (value)
   "Decode VALUE as `RosterRowPage' and return its arm, `:loaded' or `:unloaded'.
 The daemon\='s PAGE VERDICT: whether this editor holds the workspace\='s
 page.  The editor loads and unloads the page to match (`page-unload.el')
 and decides nothing itself beyond the cold gate\='s hold-back."
-  (let ((object (agent-repl-wire--object "RosterRowPage" value)))
-    (agent-repl-wire--check-keys "RosterRowPage" object '(loaded unloaded))
-    (plist-get (agent-repl-wire--decode-oneof
+  (let ((object (zettel-workspace-wire--object "RosterRowPage" value)))
+    (zettel-workspace-wire--check-keys "RosterRowPage" object '(loaded unloaded))
+    (plist-get (zettel-workspace-wire--decode-oneof
                 "RosterRowPage" 'page object
-                '((loaded :loaded agent-repl-wire-decode-roster-row-page-loaded)
-                  (unloaded :unloaded agent-repl-wire-decode-roster-row-page-unloaded)))
+                '((loaded :loaded zettel-workspace-wire-decode-roster-row-page-loaded)
+                  (unloaded :unloaded zettel-workspace-wire-decode-roster-row-page-unloaded)))
                :arm)))
 
-(defun agent-repl-wire-decode-roster-row-reviving (value)
+(defun zettel-workspace-wire-decode-roster-row-reviving (value)
   "Decode VALUE as `RosterRowReviving' and return t.
 The REVIVING marker: the daemon is bringing this parked workspace's
 session back up.  EMPTY, and PRESENCE IS THE FACT, as for the markers
@@ -296,27 +296,27 @@ EMACS DECODES IT AND DRAWS NOTHING FROM IT.  The marker is the webapp
 sidebar's shimmer and not a status arm, so the tab-bar's status (which
 is the arm) is unaffected.  It is decoded because the codec refuses
 unknown fields, and refusing this one would drop every roster push."
-  (agent-repl-wire--decode-empty "RosterRowReviving" value)
+  (zettel-workspace-wire--decode-empty "RosterRowReviving" value)
   t)
 
-(defun agent-repl-wire-decode-roster-row-detached-live (value)
+(defun zettel-workspace-wire-decode-roster-row-detached-live (value)
   "Decode VALUE as `RosterRowDetachedLive' and return t.
 The DETACHED-WORK marker: detached (background) work runs in this
 workspace right now, on whatever status arm the row stands.  EMPTY, and
 PRESENCE IS THE FACT, as for the markers above.  Emacs draws nothing
 from it: it is decoded because the codec refuses unknown fields."
-  (agent-repl-wire--decode-empty "RosterRowDetachedLive" value)
+  (zettel-workspace-wire--decode-empty "RosterRowDetachedLive" value)
   t)
 
-(defun agent-repl-wire-decode-roster-row-one-shot (value)
+(defun zettel-workspace-wire-decode-roster-row-one-shot (value)
   "Decode VALUE as `RosterRowOneShot' and return t.
 The ONE-SHOT mark: the workspace was created as a one-shot.  EMPTY, and
 PRESENCE IS THE FACT, as for the markers above.  Which status arms draw
 its glyph is the shared vocabulary's `one_shot_glyph_arms'."
-  (agent-repl-wire--decode-empty "RosterRowOneShot" value)
+  (zettel-workspace-wire--decode-empty "RosterRowOneShot" value)
   t)
 
-(defun agent-repl-wire-decode-roster-row-one-shots-member (value)
+(defun zettel-workspace-wire-decode-roster-row-one-shots-member (value)
   "Decode VALUE as `RosterRowOneShotsMember' and return t.
 The ONE-SHOTS MEMBER marker: the row is drawn inside its repository's
 one-shots space.  EMPTY, and PRESENCE IS THE FACT, as for the markers
@@ -326,10 +326,10 @@ EMACS DECODES IT AND DRAWS NOTHING FROM IT.  The marker keeps the webapp
 sidebar's member row on its ordinary mark, the space's header drawing
 the one-shot glyph.  It is decoded because the codec refuses unknown
 fields, and refusing this one would drop every roster push."
-  (agent-repl-wire--decode-empty "RosterRowOneShotsMember" value)
+  (zettel-workspace-wire--decode-empty "RosterRowOneShotsMember" value)
   t)
 
-(defun agent-repl-wire-decode-roster-row-merge-paused (value)
+(defun zettel-workspace-wire-decode-roster-row-merge-paused (value)
   "Decode VALUE as `RosterRowMergePaused' and return t.
 The MERGE-PAUSED marker: the merge queue holding the row\='s merge is
 paused.  EMPTY, and PRESENCE IS THE FACT, as for the markers above.
@@ -338,10 +338,10 @@ EMACS DECODES IT AND DRAWS NOTHING FROM IT.  The marker inks amber the
 webapp sidebar\='s merge indicators, and the tab bar is outside that
 ruling.  It is decoded because the codec refuses unknown fields, and
 refusing this one would drop every roster push."
-  (agent-repl-wire--decode-empty "RosterRowMergePaused" value)
+  (zettel-workspace-wire--decode-empty "RosterRowMergePaused" value)
   t)
 
-(defun agent-repl-wire-decode-roster-row-merge-turn (value)
+(defun zettel-workspace-wire-decode-roster-row-merge-turn (value)
   "Decode VALUE as `RosterRowMergeTurn' and return t.
 The MERGE-TURN marker: the workspace\='s own merge is in flight and its
 session runs a turn, which the row\='s status arm draws.  EMPTY, and
@@ -351,45 +351,45 @@ EMACS DECODES IT AND DRAWS NOTHING FROM IT.  The marker keeps the merge
 glyph on the webapp sidebar\='s row, and the tab wears the turn\='s color
 (owner request, 2026-11-15).  It is decoded because the codec refuses
 unknown fields, and refusing this one would drop every roster push."
-  (agent-repl-wire--decode-empty "RosterRowMergeTurn" value)
+  (zettel-workspace-wire--decode-empty "RosterRowMergeTurn" value)
   t)
 
-(defconst agent-repl-wire--roster-row-visibility-arms
-  '((notVisible :not-visible agent-repl-wire-decode-roster-visibility-not-visible)
+(defconst zettel-workspace-wire--roster-row-visibility-arms
+  '((notVisible :not-visible zettel-workspace-wire-decode-roster-visibility-not-visible)
     (unselectedVisible :unselected-visible
-                       agent-repl-wire-decode-roster-visibility-unselected-visible)
-    (selected :selected agent-repl-wire-decode-roster-visibility-selected))
+                       zettel-workspace-wire-decode-roster-visibility-unselected-visible)
+    (selected :selected zettel-workspace-wire-decode-roster-visibility-selected))
   "The arms of `RosterRowVisibility.visibility', as (WIRE ARM DECODER).")
 
-(defun agent-repl-wire-decode-roster-visibility-not-visible (value)
+(defun zettel-workspace-wire-decode-roster-visibility-not-visible (value)
   "Decode VALUE as the empty `RosterVisibilityNotVisible' and return t."
-  (agent-repl-wire--decode-empty "RosterVisibilityNotVisible" value)
+  (zettel-workspace-wire--decode-empty "RosterVisibilityNotVisible" value)
   t)
 
-(defun agent-repl-wire-decode-roster-visibility-unselected-visible (value)
+(defun zettel-workspace-wire-decode-roster-visibility-unselected-visible (value)
   "Decode VALUE as the empty `RosterVisibilityUnselectedVisible' and return t."
-  (agent-repl-wire--decode-empty "RosterVisibilityUnselectedVisible" value)
+  (zettel-workspace-wire--decode-empty "RosterVisibilityUnselectedVisible" value)
   t)
 
-(defun agent-repl-wire-decode-roster-visibility-selected (value)
+(defun zettel-workspace-wire-decode-roster-visibility-selected (value)
   "Decode VALUE as the empty `RosterVisibilitySelected' and return t."
-  (agent-repl-wire--decode-empty "RosterVisibilitySelected" value)
+  (zettel-workspace-wire--decode-empty "RosterVisibilitySelected" value)
   t)
 
-(defun agent-repl-wire-decode-roster-row-visibility (value)
+(defun zettel-workspace-wire-decode-roster-row-visibility (value)
   "Decode VALUE as `RosterRowVisibility' and return its arm.
 The arm is `:not-visible', `:unselected-visible' or `:selected'.  The
 daemon decides it (`wsm.Workspace.Visibility') and Emacs holds a
 workspace -- a perspective, a composer, a host stream and a page -- exactly
-while it is not `:not-visible' (`agent-repl-roster-row-visible-p').  Rows
+while it is not `:not-visible' (`zettel-workspace-roster-row-visible-p').  Rows
 and threads carry the one message alike.  An unset arm is a contract
 breach, never a default."
-  (plist-get (agent-repl-wire--decode-oneof-message
+  (plist-get (zettel-workspace-wire--decode-oneof-message
               "RosterRowVisibility" 'visibility value
-              agent-repl-wire--roster-row-visibility-arms)
+              zettel-workspace-wire--roster-row-visibility-arms)
              :arm))
 
-(defun agent-repl-wire-decode-roster-row-open-owned-pull-request (value)
+(defun zettel-workspace-wire-decode-roster-row-open-owned-pull-request (value)
   "Decode VALUE as `RosterRowOpenOwnedPullRequest' and return t.
 The OPEN-OWNED-PULL-REQUEST marker: the workspace owns a pull request
 that is still open.  EMPTY, and PRESENCE IS THE FACT, as for the markers
@@ -399,10 +399,10 @@ EMACS DECODES IT AND DRAWS NOTHING FROM IT.  The marker inks green the
 duration of the webapp sidebar\='s open row (owner request, 2026-11-19).
 It is decoded because the codec refuses unknown fields, and refusing this
 one dropped every roster push (deploy of 2026-11-20 06:29Z)."
-  (agent-repl-wire--decode-empty "RosterRowOpenOwnedPullRequest" value)
+  (zettel-workspace-wire--decode-empty "RosterRowOpenOwnedPullRequest" value)
   t)
 
-(defun agent-repl-wire-decode-roster-row-context-heat (value)
+(defun zettel-workspace-wire-decode-roster-row-context-heat (value)
   "Decode VALUE as `RosterRowContextHeat' and return its window fill.
 The CONTEXT-HEAT marker: the workspace's context holds at least 400,000
 tokens, and `windowFill' is the fraction of the window it fills.
@@ -410,200 +410,200 @@ tokens, and `windowFill' is the fraction of the window it fills.
 EMACS DECODES IT AND DRAWS NOTHING FROM IT.  The webapp sidebar inks the
 open row's duration by it.  It is decoded because the codec refuses
 unknown fields."
-  (let ((object (agent-repl-wire--object "RosterRowContextHeat" value)))
-    (agent-repl-wire--check-keys "RosterRowContextHeat" object '(windowFill))
-    (agent-repl-wire--decode-double "RosterRowContextHeat" 'windowFill object)))
+  (let ((object (zettel-workspace-wire--object "RosterRowContextHeat" value)))
+    (zettel-workspace-wire--check-keys "RosterRowContextHeat" object '(windowFill))
+    (zettel-workspace-wire--decode-double "RosterRowContextHeat" 'windowFill object)))
 
-(defun agent-repl-wire-decode-roster-row-opening (value)
+(defun zettel-workspace-wire-decode-roster-row-opening (value)
   "Decode VALUE as `RosterRowOpening' and return t.
 The OPENING marker: the editor is opening this workspace, whose status
 is `inactive' while it stands.  EMPTY, and PRESENCE IS THE FACT, as for
 the markers above.  Emacs draws nothing from it: the webapp sidebar
 draws the row grey and still selects it on a click, and Emacs decodes it
 because the codec refuses unknown fields."
-  (agent-repl-wire--decode-empty "RosterRowOpening" value)
+  (zettel-workspace-wire--decode-empty "RosterRowOpening" value)
   t)
 
-(defun agent-repl-wire-decode-roster-row-click-select (value)
+(defun zettel-workspace-wire-decode-roster-row-click-select (value)
   "Decode VALUE as the empty `RosterRowClickSelect' and return t."
-  (agent-repl-wire--decode-empty "RosterRowClickSelect" value)
+  (zettel-workspace-wire--decode-empty "RosterRowClickSelect" value)
   t)
 
-(defun agent-repl-wire-decode-roster-row-click-show (value)
+(defun zettel-workspace-wire-decode-roster-row-click-show (value)
   "Decode VALUE as the empty `RosterRowClickShow' and return t."
-  (agent-repl-wire--decode-empty "RosterRowClickShow" value)
+  (zettel-workspace-wire--decode-empty "RosterRowClickShow" value)
   t)
 
-(defun agent-repl-wire-decode-roster-row-click-reopen-revert (value)
+(defun zettel-workspace-wire-decode-roster-row-click-reopen-revert (value)
   "Decode VALUE as the empty `RosterRowClickReopenRevert' and return t."
-  (agent-repl-wire--decode-empty "RosterRowClickReopenRevert" value)
+  (zettel-workspace-wire--decode-empty "RosterRowClickReopenRevert" value)
   t)
 
-(defun agent-repl-wire-decode-roster-row-click-reopen (value)
+(defun zettel-workspace-wire-decode-roster-row-click-reopen (value)
   "Decode VALUE as `RosterRowClickReopen', a plist `(:revert REVERT)'.
 REVERT is t for a workspace whose merge landed, which the click may
 reopen to revert that merge, and nil for one that finished without merging."
-  (let ((object (agent-repl-wire--object "RosterRowClickReopen" value)))
-    (agent-repl-wire--check-keys "RosterRowClickReopen" object '(revert))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterRowClickReopen" value)))
+    (zettel-workspace-wire--check-keys "RosterRowClickReopen" object '(revert))
+    (zettel-workspace-wire--decoded
      "RosterRowClickReopen"
-     (list :revert (agent-repl-wire--decode-optional-message
+     (list :revert (zettel-workspace-wire--decode-optional-message
                     "RosterRowClickReopen" 'revert object
-                    #'agent-repl-wire-decode-roster-row-click-reopen-revert)))))
+                    #'zettel-workspace-wire-decode-roster-row-click-reopen-revert)))))
 
-(defconst agent-repl-wire--roster-row-click-arms
-  '((select :select agent-repl-wire-decode-roster-row-click-select)
-    (show :show agent-repl-wire-decode-roster-row-click-show)
-    (reopen :reopen agent-repl-wire-decode-roster-row-click-reopen))
+(defconst zettel-workspace-wire--roster-row-click-arms
+  '((select :select zettel-workspace-wire-decode-roster-row-click-select)
+    (show :show zettel-workspace-wire-decode-roster-row-click-show)
+    (reopen :reopen zettel-workspace-wire-decode-roster-row-click-reopen))
   "The arms of `RosterRowClick.click', as (WIRE ARM DECODER).")
 
-(defun agent-repl-wire-decode-roster-row-click (value)
+(defun zettel-workspace-wire-decode-roster-row-click (value)
   "Decode VALUE as `RosterRowClick', a plist `(:arm ARM :value VALUE)'.
 What a click on the row does in the webapp sidebar: ARM is `:select',
 `:show' or `:reopen', and VALUE that arm's decoded message.  EMACS
 DECODES IT AND DRAWS NOTHING FROM IT: it is decoded because the codec
 refuses unknown fields, and refusing this one would drop every roster
 push.  An unset arm is a contract breach, never a default."
-  (agent-repl-wire--decode-oneof-message
-   "RosterRowClick" 'click value agent-repl-wire--roster-row-click-arms))
+  (zettel-workspace-wire--decode-oneof-message
+   "RosterRowClick" 'click value zettel-workspace-wire--roster-row-click-arms))
 
-(defun agent-repl-wire-decode-roster-row-availability-pending (value)
+(defun zettel-workspace-wire-decode-roster-row-availability-pending (value)
   "Decode VALUE as the empty `RosterRowAvailabilityPending'.
 The daemon is still bringing the session up: the workspace is not opened."
-  (agent-repl-wire--decode-empty "RosterRowAvailabilityPending" value))
+  (zettel-workspace-wire--decode-empty "RosterRowAvailabilityPending" value))
 
-(defun agent-repl-wire-decode-roster-row-availability-available (value)
+(defun zettel-workspace-wire-decode-roster-row-availability-available (value)
   "Decode VALUE as the empty `RosterRowAvailabilityAvailable'.
 The workspace's shim link has connected: the workspace is opened."
-  (agent-repl-wire--decode-empty "RosterRowAvailabilityAvailable" value))
+  (zettel-workspace-wire--decode-empty "RosterRowAvailabilityAvailable" value))
 
-(defun agent-repl-wire-decode-roster-row-availability-unavailable (value)
+(defun zettel-workspace-wire-decode-roster-row-availability-unavailable (value)
   "Decode VALUE as the empty `RosterRowAvailabilityUnavailable'.
 The bring-up ended without a session: the workspace is opened and draws
 its start failure."
-  (agent-repl-wire--decode-empty "RosterRowAvailabilityUnavailable" value))
+  (zettel-workspace-wire--decode-empty "RosterRowAvailabilityUnavailable" value))
 
-(defconst agent-repl-wire-roster-row-availability-arms
-  '((pending :pending agent-repl-wire-decode-roster-row-availability-pending)
-    (available :available agent-repl-wire-decode-roster-row-availability-available)
-    (unavailable :unavailable agent-repl-wire-decode-roster-row-availability-unavailable))
+(defconst zettel-workspace-wire-roster-row-availability-arms
+  '((pending :pending zettel-workspace-wire-decode-roster-row-availability-pending)
+    (available :available zettel-workspace-wire-decode-roster-row-availability-available)
+    (unavailable :unavailable zettel-workspace-wire-decode-roster-row-availability-unavailable))
   "`RosterRowAvailability.availability''s arm table.
 Each entry is (WIRE-KEY ARM-KEYWORD DECODER).")
 
-(defun agent-repl-wire-decode-roster-row-availability (value)
+(defun zettel-workspace-wire-decode-roster-row-availability (value)
   "Decode VALUE as `RosterRowAvailability', a plist `(:arm ARM :value nil)'.
 Whether the daemon has this workspace's session to offer: the roster opens
 a workspace's tab only once its row leaves `:pending'.  AN UNSET ONEOF IS
 INVALID and is rejected loudly, as for the status."
-  (agent-repl-wire--decoded
+  (zettel-workspace-wire--decoded
    "RosterRowAvailability"
-   (agent-repl-wire--decode-oneof-message
+   (zettel-workspace-wire--decode-oneof-message
     "RosterRowAvailability" 'availability value
-    agent-repl-wire-roster-row-availability-arms)))
+    zettel-workspace-wire-roster-row-availability-arms)))
 
-(defun agent-repl-wire-roster--decode-instant (message value)
+(defun zettel-workspace-wire-roster--decode-instant (message value)
   "Decode VALUE as MESSAGE, an instant message whose only field is `atMs'.
 Answers the plist `(:at-ms)'.  Every roster instant (the durable last
 selection, the durable last turn end and each when-column arm) shares
 this one shape."
-  (let ((object (agent-repl-wire--object message value)))
-    (agent-repl-wire--check-keys message object '(atMs))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object message value)))
+    (zettel-workspace-wire--check-keys message object '(atMs))
+    (zettel-workspace-wire--decoded
      message
-     (list :at-ms (agent-repl-wire--decode-int64 message 'atMs object)))))
+     (list :at-ms (zettel-workspace-wire--decode-int64 message 'atMs object)))))
 
-(defun agent-repl-wire-decode-roster-row-last-selected (value)
+(defun zettel-workspace-wire-decode-roster-row-last-selected (value)
   "Decode VALUE as `RosterRowLastSelected', a plist `(:at-ms)'.
 The DURABLE instant the user last selected the workspace, epoch
 MILLISECONDS, read from the daemon's record so it survives an Emacs
 restart.  Emacs orders by it and never draws it
-\(`agent-repl-roster-selection-recency-order'); the when-column is
+\(`zettel-workspace-roster-selection-recency-order'); the when-column is
 `RosterRowWhen'."
-  (agent-repl-wire-roster--decode-instant "RosterRowLastSelected" value))
+  (zettel-workspace-wire-roster--decode-instant "RosterRowLastSelected" value))
 
-(defun agent-repl-wire-decode-roster-row-last-interacted (value)
+(defun zettel-workspace-wire-decode-roster-row-last-interacted (value)
   "Decode VALUE as `RosterRowLastInteracted', a plist `(:at-ms)'.
 The DURABLE instant the user last interacted with the workspace, epoch
 MILLISECONDS: the recency the daemon keeps from the user\='s interactions
 alone, which a selection does not move.  Emacs orders by it and never
-draws it \(`agent-repl-roster-selection-recency-order')."
-  (agent-repl-wire-roster--decode-instant "RosterRowLastInteracted" value))
+draws it \(`zettel-workspace-roster-selection-recency-order')."
+  (zettel-workspace-wire-roster--decode-instant "RosterRowLastInteracted" value))
 
-(defun agent-repl-wire-decode-roster-row-last-turn-ended (value)
+(defun zettel-workspace-wire-decode-roster-row-last-turn-ended (value)
   "Decode VALUE as `RosterRowLastTurnEnded', a plist `(:at-ms)'.
 The DURABLE instant the workspace's most recent turn closed, epoch
 MILLISECONDS, read from the daemon's turn record so it survives an Emacs
 restart.  Emacs orders by it and never draws it
-\(`agent-repl-roster-last-finished-name')."
-  (agent-repl-wire-roster--decode-instant "RosterRowLastTurnEnded" value))
+\(`zettel-workspace-roster-last-finished-name')."
+  (zettel-workspace-wire-roster--decode-instant "RosterRowLastTurnEnded" value))
 
-(defun agent-repl-wire-decode-roster-row-last-turn-boundary (value)
+(defun zettel-workspace-wire-decode-roster-row-last-turn-boundary (value)
   "Decode VALUE as `RosterRowLastTurnBoundary', a plist `(:at-ms)'.
 The instant one of the workspace's turns most recently STARTED or ENDED,
 whichever is newer, epoch MILLISECONDS, as the daemon resolves it.  Emacs
 orders by it and never draws it: the one-line tab bar keeps the tabs
-whose turns moved most recently (`agent-repl--tabline-recency-keep')."
-  (agent-repl-wire-roster--decode-instant "RosterRowLastTurnBoundary" value))
+whose turns moved most recently (`zettel-workspace--tabline-recency-keep')."
+  (zettel-workspace-wire-roster--decode-instant "RosterRowLastTurnBoundary" value))
 
-(defun agent-repl-wire-decode-roster-row-last-turn-started (value)
+(defun zettel-workspace-wire-decode-roster-row-last-turn-started (value)
   "Decode VALUE as `RosterRowLastTurnStarted', a plist `(:at-ms)'.
 The instant the workspace's most recent turn STARTED, running or closed,
 epoch MILLISECONDS, as the daemon resolves it.  Emacs orders by it and
-never draws it (`agent-repl-roster-last-started-name')."
-  (agent-repl-wire-roster--decode-instant "RosterRowLastTurnStarted" value))
+never draws it (`zettel-workspace-roster-last-started-name')."
+  (zettel-workspace-wire-roster--decode-instant "RosterRowLastTurnStarted" value))
 
-(defun agent-repl-wire-decode-roster-row-last-updated (value)
+(defun zettel-workspace-wire-decode-roster-row-last-updated (value)
   "Decode VALUE as `RosterRowLastUpdated', a plist `(:at-ms)'.
 The instant the workspace was LAST UPDATED, epoch MILLISECONDS: the
 latest of its lifecycle instants and of its last status change, resolved
 by the daemon.  Every row carries it.  Emacs orders by it and never
-draws it \(`agent-repl--switch-curated')."
-  (agent-repl-wire-roster--decode-instant "RosterRowLastUpdated" value))
+draws it \(`zettel-workspace--switch-curated')."
+  (zettel-workspace-wire-roster--decode-instant "RosterRowLastUpdated" value))
 
 ;;;; ---- The finish record ----
 
-(defun agent-repl-wire-decode-roster-row-finish-by-user (value)
+(defun zettel-workspace-wire-decode-roster-row-finish-by-user (value)
   "Decode VALUE as the empty `RosterRowFinishByUser': the user finished it."
-  (agent-repl-wire--decode-empty "RosterRowFinishByUser" value))
+  (zettel-workspace-wire--decode-empty "RosterRowFinishByUser" value))
 
-(defun agent-repl-wire-decode-roster-row-finish-by-agent (value)
+(defun zettel-workspace-wire-decode-roster-row-finish-by-agent (value)
   "Decode VALUE as the empty `RosterRowFinishByAgent': an agent finished it."
-  (agent-repl-wire--decode-empty "RosterRowFinishByAgent" value))
+  (zettel-workspace-wire--decode-empty "RosterRowFinishByAgent" value))
 
-(defun agent-repl-wire-decode-roster-row-finish-by-merge (value)
+(defun zettel-workspace-wire-decode-roster-row-finish-by-merge (value)
   "Decode VALUE as the empty `RosterRowFinishByMerge': its merge finished it."
-  (agent-repl-wire--decode-empty "RosterRowFinishByMerge" value))
+  (zettel-workspace-wire--decode-empty "RosterRowFinishByMerge" value))
 
-(defun agent-repl-wire-decode-roster-row-finish-by-daemon (value)
+(defun zettel-workspace-wire-decode-roster-row-finish-by-daemon (value)
   "Decode VALUE as the empty `RosterRowFinishByDaemon': the daemon finished it."
-  (agent-repl-wire--decode-empty "RosterRowFinishByDaemon" value))
+  (zettel-workspace-wire--decode-empty "RosterRowFinishByDaemon" value))
 
-(defconst agent-repl-wire-roster-row-finish-by-arms
-  '((user :user agent-repl-wire-decode-roster-row-finish-by-user)
-    (agent :agent agent-repl-wire-decode-roster-row-finish-by-agent)
-    (merge :merge agent-repl-wire-decode-roster-row-finish-by-merge)
-    (daemon :daemon agent-repl-wire-decode-roster-row-finish-by-daemon))
+(defconst zettel-workspace-wire-roster-row-finish-by-arms
+  '((user :user zettel-workspace-wire-decode-roster-row-finish-by-user)
+    (agent :agent zettel-workspace-wire-decode-roster-row-finish-by-agent)
+    (merge :merge zettel-workspace-wire-decode-roster-row-finish-by-merge)
+    (daemon :daemon zettel-workspace-wire-decode-roster-row-finish-by-daemon))
   "`RosterRowFinish.by''s arm table: (WIRE-KEY ARM-KEYWORD DECODER).")
 
-(defun agent-repl-wire-decode-roster-row-finish-landed (value)
+(defun zettel-workspace-wire-decode-roster-row-finish-landed (value)
   "Decode VALUE as the empty `RosterRowFinishLanded': the work landed."
-  (agent-repl-wire--decode-empty "RosterRowFinishLanded" value))
+  (zettel-workspace-wire--decode-empty "RosterRowFinishLanded" value))
 
-(defun agent-repl-wire-decode-roster-row-finish-delivered (value)
+(defun zettel-workspace-wire-decode-roster-row-finish-delivered (value)
   "Decode VALUE as the empty `RosterRowFinishDelivered': nothing to land."
-  (agent-repl-wire--decode-empty "RosterRowFinishDelivered" value))
+  (zettel-workspace-wire--decode-empty "RosterRowFinishDelivered" value))
 
-(defun agent-repl-wire-decode-roster-row-finish-abandoned (value)
+(defun zettel-workspace-wire-decode-roster-row-finish-abandoned (value)
   "Decode VALUE as the empty `RosterRowFinishAbandoned': the work was given up."
-  (agent-repl-wire--decode-empty "RosterRowFinishAbandoned" value))
+  (zettel-workspace-wire--decode-empty "RosterRowFinishAbandoned" value))
 
-(defconst agent-repl-wire-roster-row-finish-outcome-arms
-  '((landed :landed agent-repl-wire-decode-roster-row-finish-landed)
-    (delivered :delivered agent-repl-wire-decode-roster-row-finish-delivered)
-    (abandoned :abandoned agent-repl-wire-decode-roster-row-finish-abandoned))
+(defconst zettel-workspace-wire-roster-row-finish-outcome-arms
+  '((landed :landed zettel-workspace-wire-decode-roster-row-finish-landed)
+    (delivered :delivered zettel-workspace-wire-decode-roster-row-finish-delivered)
+    (abandoned :abandoned zettel-workspace-wire-decode-roster-row-finish-abandoned))
   "`RosterRowFinish.outcome''s arm table: (WIRE-KEY ARM-KEYWORD DECODER).")
 
-(defun agent-repl-wire-decode-roster-row-finish (value)
+(defun zettel-workspace-wire-decode-roster-row-finish (value)
   "Decode VALUE as `RosterRowFinish', a plist `(:at-ms MS :by ONEOF :outcome O)'.
 The DURABLE instant the workspace finished, epoch MILLISECONDS, who
 finished it, and how its work ended, read from the daemon's record so it
@@ -611,478 +611,478 @@ survives an Emacs restart.  Emacs filters and orders by it and never draws
 it (the `SPC p p' switcher offers the workspaces that most recently
 finished).  AN UNSET `by' IS INVALID and is rejected loudly.  O is nil for
 a finish recorded before outcomes were: nothing says how that work ended."
-  (let ((object (agent-repl-wire--object "RosterRowFinish" value)))
-    (agent-repl-wire--check-keys
+  (let ((object (zettel-workspace-wire--object "RosterRowFinish" value)))
+    (zettel-workspace-wire--check-keys
      "RosterRowFinish" object
-     (cons 'atMs (append (mapcar #'car agent-repl-wire-roster-row-finish-by-arms)
-                         (mapcar #'car agent-repl-wire-roster-row-finish-outcome-arms))))
-    (agent-repl-wire--decoded
+     (cons 'atMs (append (mapcar #'car zettel-workspace-wire-roster-row-finish-by-arms)
+                         (mapcar #'car zettel-workspace-wire-roster-row-finish-outcome-arms))))
+    (zettel-workspace-wire--decoded
      "RosterRowFinish"
-     (list :at-ms (agent-repl-wire--decode-int64 "RosterRowFinish" 'atMs object)
-           :by (agent-repl-wire--decode-oneof
+     (list :at-ms (zettel-workspace-wire--decode-int64 "RosterRowFinish" 'atMs object)
+           :by (zettel-workspace-wire--decode-oneof
                 "RosterRowFinish" 'by object
-                agent-repl-wire-roster-row-finish-by-arms)
-           :outcome (agent-repl-wire--decode-oneof
+                zettel-workspace-wire-roster-row-finish-by-arms)
+           :outcome (zettel-workspace-wire--decode-oneof
                      "RosterRowFinish" 'outcome object
-                     agent-repl-wire-roster-row-finish-outcome-arms t)))))
+                     zettel-workspace-wire-roster-row-finish-outcome-arms t)))))
 
 ;;;; ---- The when column ----
 ;;
 ;; REGRESSION WATCH (2026-09-15): this strict decoder rejects the whole
 ;; WatchWorkspaceRoster push on an unknown `shown' arm, which blanks the roster
 ;; and drops every tab to a stale blue status.  When the daemon adds a `when'
-;; arm, it MUST be added to `agent-repl-wire-roster-row-when-arms' in the same
+;; arm, it MUST be added to `zettel-workspace-wire-roster-row-when-arms' in the same
 ;; change, or the tab bar goes dark.  The decode and the allow-list both read
 ;; that one table, so they cannot disagree with each other.
 
-(defun agent-repl-wire-decode-roster-row-when-merged (value)
+(defun zettel-workspace-wire-decode-roster-row-when-merged (value)
   "Decode VALUE as `RosterRowWhenMerged', a plist `(:at-ms)'."
-  (agent-repl-wire-roster--decode-instant "RosterRowWhenMerged" value))
+  (zettel-workspace-wire-roster--decode-instant "RosterRowWhenMerged" value))
 
-(defun agent-repl-wire-roster--decode-started-at (message value)
+(defun zettel-workspace-wire-roster--decode-started-at (message value)
   "Decode VALUE as MESSAGE, a start message whose only field is `startedAtMs'.
 Answers the plist `(:started-at-ms)'.  Every counting when-column arm (a
 sync merge and a running turn) shares this one shape."
-  (let ((object (agent-repl-wire--object message value)))
-    (agent-repl-wire--check-keys message object '(startedAtMs))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object message value)))
+    (zettel-workspace-wire--check-keys message object '(startedAtMs))
+    (zettel-workspace-wire--decoded
      message
-     (list :started-at-ms (agent-repl-wire--decode-int64 message 'startedAtMs object)))))
+     (list :started-at-ms (zettel-workspace-wire--decode-int64 message 'startedAtMs object)))))
 
-(defun agent-repl-wire-decode-roster-row-when-turn-running (value)
+(defun zettel-workspace-wire-decode-roster-row-when-turn-running (value)
   "Decode VALUE as `RosterRowWhenTurnRunning', a plist `(:started-at-ms)'.
 The instant the running turn started, exactly the footer clock's."
-  (agent-repl-wire-roster--decode-started-at "RosterRowWhenTurnRunning" value))
+  (zettel-workspace-wire-roster--decode-started-at "RosterRowWhenTurnRunning" value))
 
-(defun agent-repl-wire-decode-roster-row-when-sync-merging (value)
+(defun zettel-workspace-wire-decode-roster-row-when-sync-merging (value)
   "Decode VALUE as `RosterRowWhenSyncMerging', a plist `(:started-at-ms)'.
 The instant the workspace's sync merge joined its repository's queue."
-  (agent-repl-wire-roster--decode-started-at "RosterRowWhenSyncMerging" value))
+  (zettel-workspace-wire-roster--decode-started-at "RosterRowWhenSyncMerging" value))
 
-(defun agent-repl-wire-decode-roster-row-when-no-turn-running (value)
+(defun zettel-workspace-wire-decode-roster-row-when-no-turn-running (value)
   "Decode VALUE as `RosterRowWhenNoTurnRunning'.
 A plist `(:last-turn-ended-at-ms)': the durable instant the workspace's
 last turn ended, epoch MILLISECONDS,
 nil when no turn of the workspace has ended."
-  (let ((object (agent-repl-wire--object "RosterRowWhenNoTurnRunning" value)))
-    (agent-repl-wire--check-keys "RosterRowWhenNoTurnRunning" object '(lastTurnEndedAtMs))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterRowWhenNoTurnRunning" value)))
+    (zettel-workspace-wire--check-keys "RosterRowWhenNoTurnRunning" object '(lastTurnEndedAtMs))
+    (zettel-workspace-wire--decoded
      "RosterRowWhenNoTurnRunning"
      (list :last-turn-ended-at-ms
-           (agent-repl-wire--decode-optional-int64
+           (zettel-workspace-wire--decode-optional-int64
             "RosterRowWhenNoTurnRunning" 'lastTurnEndedAtMs object)))))
 
-(defun agent-repl-wire-decode-roster-row-when-backlogged-cache (value)
+(defun zettel-workspace-wire-decode-roster-row-when-backlogged-cache (value)
   "Decode VALUE as `RosterRowWhenBackloggedCache', a plist `(:lapses-at-ms)'.
 When the backlogged workspace's prompt cache lapses, epoch MILLISECONDS."
-  (let ((object (agent-repl-wire--object "RosterRowWhenBackloggedCache" value)))
-    (agent-repl-wire--check-keys "RosterRowWhenBackloggedCache" object '(lapsesAtMs))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterRowWhenBackloggedCache" value)))
+    (zettel-workspace-wire--check-keys "RosterRowWhenBackloggedCache" object '(lapsesAtMs))
+    (zettel-workspace-wire--decoded
      "RosterRowWhenBackloggedCache"
-     (list :lapses-at-ms (agent-repl-wire--decode-int64
+     (list :lapses-at-ms (zettel-workspace-wire--decode-int64
                           "RosterRowWhenBackloggedCache" 'lapsesAtMs object)))))
 
-(defun agent-repl-wire-decode-roster-row-when-backlogged (value)
+(defun zettel-workspace-wire-decode-roster-row-when-backlogged (value)
   "Decode VALUE as `RosterRowWhenBacklogged', a plist `(:at-ms :cache)'.
 The instant the workspace was moved into the backlog, and the lapse
 of its prompt cache when the daemon knows it (nil otherwise).  Emacs
 draws no backlogged row, but the roster push carries them, so this
 decodes them whole."
-  (let ((object (agent-repl-wire--object "RosterRowWhenBacklogged" value)))
-    (agent-repl-wire--check-keys "RosterRowWhenBacklogged" object '(atMs cache))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterRowWhenBacklogged" value)))
+    (zettel-workspace-wire--check-keys "RosterRowWhenBacklogged" object '(atMs cache))
+    (zettel-workspace-wire--decoded
      "RosterRowWhenBacklogged"
-     (list :at-ms (agent-repl-wire--decode-int64 "RosterRowWhenBacklogged" 'atMs object)
-           :cache (agent-repl-wire--decode-optional-message
+     (list :at-ms (zettel-workspace-wire--decode-int64 "RosterRowWhenBacklogged" 'atMs object)
+           :cache (zettel-workspace-wire--decode-optional-message
                    "RosterRowWhenBacklogged" 'cache object
-                   #'agent-repl-wire-decode-roster-row-when-backlogged-cache)))))
+                   #'zettel-workspace-wire-decode-roster-row-when-backlogged-cache)))))
 
-(defconst agent-repl-wire-roster-row-when-arms
-  '((syncMerging :sync-merging agent-repl-wire-decode-roster-row-when-sync-merging)
-    (turnRunning :turn-running agent-repl-wire-decode-roster-row-when-turn-running)
-    (noTurnRunning :no-turn-running agent-repl-wire-decode-roster-row-when-no-turn-running)
-    (merged :merged agent-repl-wire-decode-roster-row-when-merged)
-    (backlogged :backlogged agent-repl-wire-decode-roster-row-when-backlogged))
+(defconst zettel-workspace-wire-roster-row-when-arms
+  '((syncMerging :sync-merging zettel-workspace-wire-decode-roster-row-when-sync-merging)
+    (turnRunning :turn-running zettel-workspace-wire-decode-roster-row-when-turn-running)
+    (noTurnRunning :no-turn-running zettel-workspace-wire-decode-roster-row-when-no-turn-running)
+    (merged :merged zettel-workspace-wire-decode-roster-row-when-merged)
+    (backlogged :backlogged zettel-workspace-wire-decode-roster-row-when-backlogged))
   "`RosterRowWhen.shown''s arm table: (WIRE-KEY ARM-KEYWORD DECODER).
 The ONE list of the when-column's arms: the oneof decode and the key
 allow-list both read it.")
 
-(defun agent-repl-wire-decode-roster-row-when-shown (value)
+(defun zettel-workspace-wire-decode-roster-row-when-shown (value)
   "Decode `RosterRowWhen''s `shown' oneof from the object VALUE.
 NEVER UNSET: every row has an arm to draw, `noTurnRunning' at the least."
-  (agent-repl-wire--decode-oneof
-   "RosterRowWhen" 'shown value agent-repl-wire-roster-row-when-arms))
+  (zettel-workspace-wire--decode-oneof
+   "RosterRowWhen" 'shown value zettel-workspace-wire-roster-row-when-arms))
 
-(defun agent-repl-wire-decode-roster-row-when (value)
+(defun zettel-workspace-wire-decode-roster-row-when (value)
   "Decode VALUE as `RosterRowWhen': the oneof plist."
-  (let ((object (agent-repl-wire--object "RosterRowWhen" value)))
-    (agent-repl-wire--check-keys "RosterRowWhen" object
-                                 (mapcar #'car agent-repl-wire-roster-row-when-arms))
-    (agent-repl-wire--decoded
-     "RosterRowWhen" (agent-repl-wire-decode-roster-row-when-shown object))))
+  (let ((object (zettel-workspace-wire--object "RosterRowWhen" value)))
+    (zettel-workspace-wire--check-keys "RosterRowWhen" object
+                                 (mapcar #'car zettel-workspace-wire-roster-row-when-arms))
+    (zettel-workspace-wire--decoded
+     "RosterRowWhen" (zettel-workspace-wire-decode-roster-row-when-shown object))))
 
 ;;;; ---- The detail panel ----
 
-(defun agent-repl-wire-decode-roster-row-detail-branch (value)
+(defun zettel-workspace-wire-decode-roster-row-detail-branch (value)
   "Decode VALUE as `RosterRowDetailBranch', a plist `(:name)'."
-  (let ((object (agent-repl-wire--object "RosterRowDetailBranch" value)))
-    (agent-repl-wire--check-keys "RosterRowDetailBranch" object '(name))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterRowDetailBranch" value)))
+    (zettel-workspace-wire--check-keys "RosterRowDetailBranch" object '(name))
+    (zettel-workspace-wire--decoded
      "RosterRowDetailBranch"
-     (list :name (agent-repl-wire--decode-string
+     (list :name (zettel-workspace-wire--decode-string
                   "RosterRowDetailBranch" 'name object)))))
 
-(defun agent-repl-wire-decode-roster-row-detail-parent-branch (value)
+(defun zettel-workspace-wire-decode-roster-row-detail-parent-branch (value)
   "Decode VALUE as `RosterRowDetailParentBranch', a plist `(:name)'."
-  (let ((object (agent-repl-wire--object "RosterRowDetailParentBranch" value)))
-    (agent-repl-wire--check-keys "RosterRowDetailParentBranch" object '(name))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterRowDetailParentBranch" value)))
+    (zettel-workspace-wire--check-keys "RosterRowDetailParentBranch" object '(name))
+    (zettel-workspace-wire--decoded
      "RosterRowDetailParentBranch"
-     (list :name (agent-repl-wire--decode-string
+     (list :name (zettel-workspace-wire--decode-string
                   "RosterRowDetailParentBranch" 'name object)))))
 
-(defun agent-repl-wire-decode-roster-row-detail-summary (value)
+(defun zettel-workspace-wire-decode-roster-row-detail-summary (value)
   "Decode VALUE as `RosterRowDetailSummary', a plist `(:text)'."
-  (let ((object (agent-repl-wire--object "RosterRowDetailSummary" value)))
-    (agent-repl-wire--check-keys "RosterRowDetailSummary" object '(text))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterRowDetailSummary" value)))
+    (zettel-workspace-wire--check-keys "RosterRowDetailSummary" object '(text))
+    (zettel-workspace-wire--decoded
      "RosterRowDetailSummary"
-     (list :text (agent-repl-wire--decode-string
+     (list :text (zettel-workspace-wire--decode-string
                   "RosterRowDetailSummary" 'text object)))))
 
-(defun agent-repl-wire-decode-roster-row-detail-commits (value)
+(defun zettel-workspace-wire-decode-roster-row-detail-commits (value)
   "Decode VALUE as `RosterRowDetailCommits', a plist `(:count)'.
 The count is how many commits the workspace's branch holds beyond its
 merge-base with its parent branch; zero is a real count, which protojson
 omits."
-  (let ((object (agent-repl-wire--object "RosterRowDetailCommits" value)))
-    (agent-repl-wire--check-keys "RosterRowDetailCommits" object '(count))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterRowDetailCommits" value)))
+    (zettel-workspace-wire--check-keys "RosterRowDetailCommits" object '(count))
+    (zettel-workspace-wire--decoded
      "RosterRowDetailCommits"
-     (list :count (agent-repl-wire--decode-uint32
+     (list :count (zettel-workspace-wire--decode-uint32
                    "RosterRowDetailCommits" 'count object)))))
 
-(defun agent-repl-wire-decode-roster-row-detail-child-receded (value)
+(defun zettel-workspace-wire-decode-roster-row-detail-child-receded (value)
   "Decode VALUE as `RosterRowDetailChildReceded' and return t.
 EMPTY, and PRESENCE IS THE FACT: the child's own row recedes."
-  (agent-repl-wire--decode-empty "RosterRowDetailChildReceded" value)
+  (zettel-workspace-wire--decode-empty "RosterRowDetailChildReceded" value)
   t)
 
-(defun agent-repl-wire-decode-roster-row-detail-child (value)
+(defun zettel-workspace-wire-decode-roster-row-detail-child (value)
   "Decode VALUE as `RosterRowDetailChild', a plist `(:workspace :name :receded)'.
 The workspace ref is required; `receded' is PRESENT OR ABSENT, presence
 being the fact that the child's own row recedes."
-  (let ((object (agent-repl-wire--object "RosterRowDetailChild" value)))
-    (agent-repl-wire--check-keys "RosterRowDetailChild" object '(workspace name receded))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterRowDetailChild" value)))
+    (zettel-workspace-wire--check-keys "RosterRowDetailChild" object '(workspace name receded))
+    (zettel-workspace-wire--decoded
      "RosterRowDetailChild"
-     (list :workspace (agent-repl-wire--decode-message
+     (list :workspace (zettel-workspace-wire--decode-message
                        "RosterRowDetailChild" 'workspace object
-                       #'agent-repl-wire-decode-workspace-ref)
-           :name (agent-repl-wire--decode-string
+                       #'zettel-workspace-wire-decode-workspace-ref)
+           :name (zettel-workspace-wire--decode-string
                   "RosterRowDetailChild" 'name object)
-           :receded (agent-repl-wire--decode-optional-message
+           :receded (zettel-workspace-wire--decode-optional-message
                      "RosterRowDetailChild" 'receded object
-                     #'agent-repl-wire-decode-roster-row-detail-child-receded)))))
+                     #'zettel-workspace-wire-decode-roster-row-detail-child-receded)))))
 
-(defun agent-repl-wire-decode-roster-row-detail (value)
+(defun zettel-workspace-wire-decode-roster-row-detail (value)
   "Decode VALUE as `RosterRowDetail', a plist of its lines.
 Each line is PRESENT OR ABSENT BY MESSAGE PRESENCE rather than by an empty
 string — the proto says so at the message — so an absent line decodes to
 nil and is omitted, never rendered blank.  This is the one place in the
 roster where an absent message field is not a breach.  `children' is a
 repeated field: absent (protojson omits an empty list) decodes to nil."
-  (let ((object (agent-repl-wire--object "RosterRowDetail" value)))
-    (agent-repl-wire--check-keys "RosterRowDetail" object
+  (let ((object (zettel-workspace-wire--object "RosterRowDetail" value)))
+    (zettel-workspace-wire--check-keys "RosterRowDetail" object
                                  '(branch parentBranch summary commits children mergeStages))
-    (agent-repl-wire--decoded
+    (zettel-workspace-wire--decoded
      "RosterRowDetail"
-     (list :branch (agent-repl-wire--decode-optional-message
+     (list :branch (zettel-workspace-wire--decode-optional-message
                     "RosterRowDetail" 'branch object
-                    #'agent-repl-wire-decode-roster-row-detail-branch)
-           :parent-branch (agent-repl-wire--decode-optional-message
+                    #'zettel-workspace-wire-decode-roster-row-detail-branch)
+           :parent-branch (zettel-workspace-wire--decode-optional-message
                            "RosterRowDetail" 'parentBranch object
-                           #'agent-repl-wire-decode-roster-row-detail-parent-branch)
-           :summary (agent-repl-wire--decode-optional-message
+                           #'zettel-workspace-wire-decode-roster-row-detail-parent-branch)
+           :summary (zettel-workspace-wire--decode-optional-message
                      "RosterRowDetail" 'summary object
-                     #'agent-repl-wire-decode-roster-row-detail-summary)
-           :commits (agent-repl-wire--decode-optional-message
+                     #'zettel-workspace-wire-decode-roster-row-detail-summary)
+           :commits (zettel-workspace-wire--decode-optional-message
                      "RosterRowDetail" 'commits object
-                     #'agent-repl-wire-decode-roster-row-detail-commits)
-           :children (agent-repl-wire--decode-repeated
+                     #'zettel-workspace-wire-decode-roster-row-detail-commits)
+           :children (zettel-workspace-wire--decode-repeated
                       "RosterRowDetail" 'children object
-                      #'agent-repl-wire-decode-roster-row-detail-child)))))
+                      #'zettel-workspace-wire-decode-roster-row-detail-child)))))
 
 ;;;; ---- The 23 status arms ----
 ;;
 ;; Each is EMPTY BY DESIGN: being set is the entire assertion, and a payload
 ;; would be a second place for the status to disagree with itself.
 
-(defun agent-repl-wire-decode-roster-row-status-submitting (value)
+(defun zettel-workspace-wire-decode-roster-row-status-submitting (value)
   "Decode VALUE as the empty `RosterRowStatusSubmitting'.
 The prompt\='s wait on the vendor has outlived the daemon\='s vendor-wait
 hold: inside the hold the daemon sends `thinking\=' instead, so the arm is
 drawn as it arrives."
-  (agent-repl-wire--decode-empty "RosterRowStatusSubmitting" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusSubmitting" value))
 
-(defun agent-repl-wire-decode-roster-row-status-thinking (value)
+(defun zettel-workspace-wire-decode-roster-row-status-thinking (value)
   "Decode VALUE as the empty `RosterRowStatusThinking'."
-  (agent-repl-wire--decode-empty "RosterRowStatusThinking" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusThinking" value))
 
-(defun agent-repl-wire-decode-roster-row-status-awaiting-response (value)
+(defun zettel-workspace-wire-decode-roster-row-status-awaiting-response (value)
   "Decode VALUE as the empty `RosterRowStatusAwaitingResponse'.
 A turn runs and its current request to the vendor API has not been
 answered past the daemon\='s vendor-wait hold: the footer\='s `working ·
 waiting\=' step with its `awaiting_response\=' reason.  Inside the hold the
 daemon sends `thinking\=' instead."
-  (agent-repl-wire--decode-empty "RosterRowStatusAwaitingResponse" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusAwaitingResponse" value))
 
-(defun agent-repl-wire-decode-roster-row-status-vendor-silent (value)
+(defun zettel-workspace-wire-decode-roster-row-status-vendor-silent (value)
   "Decode VALUE as the empty `RosterRowStatusVendorSilent'.
 A turn runs but the vendor has been silent past the daemon's
 vendor-silence threshold: the footer's `working · waiting' step with
 its `silent' reason."
-  (agent-repl-wire--decode-empty "RosterRowStatusVendorSilent" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusVendorSilent" value))
 
-(defun agent-repl-wire-decode-roster-row-status-clearing (value)
+(defun zettel-workspace-wire-decode-roster-row-status-clearing (value)
   "Decode VALUE as the empty `RosterRowStatusClearing'."
-  (agent-repl-wire--decode-empty "RosterRowStatusClearing" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusClearing" value))
 
-(defun agent-repl-wire-decode-roster-row-status-compacting (value)
+(defun zettel-workspace-wire-decode-roster-row-status-compacting (value)
   "Decode VALUE as the empty `RosterRowStatusCompacting'."
-  (agent-repl-wire--decode-empty "RosterRowStatusCompacting" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusCompacting" value))
 
-(defun agent-repl-wire-decode-roster-row-status-permission (value)
+(defun zettel-workspace-wire-decode-roster-row-status-permission (value)
   "Decode VALUE as the empty `RosterRowStatusPermission'."
-  (agent-repl-wire--decode-empty "RosterRowStatusPermission" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusPermission" value))
 
-(defun agent-repl-wire-decode-roster-row-status-question (value)
+(defun zettel-workspace-wire-decode-roster-row-status-question (value)
   "Decode VALUE as the empty `RosterRowStatusQuestion'.
 A question batch waits on the user's answers: a question gate."
-  (agent-repl-wire--decode-empty "RosterRowStatusQuestion" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusQuestion" value))
 
-(defun agent-repl-wire-decode-roster-row-status-done (value)
+(defun zettel-workspace-wire-decode-roster-row-status-done (value)
   "Decode VALUE as the empty `RosterRowStatusDone'."
-  (agent-repl-wire--decode-empty "RosterRowStatusDone" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusDone" value))
 
-(defun agent-repl-wire-decode-roster-row-status-interrupted (value)
+(defun zettel-workspace-wire-decode-roster-row-status-interrupted (value)
   "Decode VALUE as the empty `RosterRowStatusInterrupted'."
-  (agent-repl-wire--decode-empty "RosterRowStatusInterrupted" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusInterrupted" value))
 
-(defun agent-repl-wire-decode-roster-row-status-turn-failed (value)
+(defun zettel-workspace-wire-decode-roster-row-status-turn-failed (value)
   "Decode VALUE as the empty `RosterRowStatusTurnFailed'.
 The last turn ended by failing: a turn end like done and interrupted,
 with the same read rule, drawn blue."
-  (agent-repl-wire--decode-empty "RosterRowStatusTurnFailed" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusTurnFailed" value))
 
-(defun agent-repl-wire-decode-roster-row-status-ready (value)
+(defun zettel-workspace-wire-decode-roster-row-status-ready (value)
   "Decode VALUE as the empty `RosterRowStatusReady'.
 BOTH the idle and ready render states resolve here."
-  (agent-repl-wire--decode-empty "RosterRowStatusReady" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusReady" value))
 
-(defun agent-repl-wire-decode-roster-row-status-idle-async (value)
+(defun zettel-workspace-wire-decode-roster-row-status-idle-async (value)
   "Decode VALUE as the empty `RosterRowStatusIdleAsync'."
-  (agent-repl-wire--decode-empty "RosterRowStatusIdleAsync" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusIdleAsync" value))
 
-(defun agent-repl-wire-decode-roster-row-status-vendor-blocked (value)
+(defun zettel-workspace-wire-decode-roster-row-status-vendor-blocked (value)
   "Decode VALUE as the empty `RosterRowStatusVendorBlocked'."
-  (agent-repl-wire--decode-empty "RosterRowStatusVendorBlocked" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusVendorBlocked" value))
 
-(defun agent-repl-wire-decode-roster-row-status-turn-died (value)
+(defun zettel-workspace-wire-decode-roster-row-status-turn-died (value)
   "Decode VALUE as the empty `RosterRowStatusTurnDied'.
-The last turn died with agent-repl's own machinery (its vendor query, or
-the agent process): an agent-repl fault, standing until the next turn."
-  (agent-repl-wire--decode-empty "RosterRowStatusTurnDied" value))
+The last turn died with Zettel's own machinery (its vendor query, or
+the agent process): a Zettel fault, standing until the next turn."
+  (zettel-workspace-wire--decode-empty "RosterRowStatusTurnDied" value))
 
-(defun agent-repl-wire-decode-roster-row-status-vendor-fault (value)
+(defun zettel-workspace-wire-decode-roster-row-status-vendor-fault (value)
   "Decode VALUE as the empty `RosterRowStatusVendorFault'.
-The vendor will not start while agent-repl serves: a vendor fault."
-  (agent-repl-wire--decode-empty "RosterRowStatusVendorFault" value))
+The vendor will not start while Zettel serves: a vendor fault."
+  (zettel-workspace-wire--decode-empty "RosterRowStatusVendorFault" value))
 
-(defun agent-repl-wire-decode-roster-row-status-network-fault (value)
+(defun zettel-workspace-wire-decode-roster-row-status-network-fault (value)
   "Decode VALUE as the empty `RosterRowStatusNetworkFault'.
 This machine cannot reach the network: a network fault."
-  (agent-repl-wire--decode-empty "RosterRowStatusNetworkFault" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusNetworkFault" value))
 
-(defun agent-repl-wire-decode-roster-row-status-api-retrying (value)
+(defun zettel-workspace-wire-decode-roster-row-status-api-retrying (value)
   "Decode VALUE as the empty `RosterRowStatusApiRetrying'."
-  (agent-repl-wire--decode-empty "RosterRowStatusApiRetrying" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusApiRetrying" value))
 
-(defun agent-repl-wire-decode-roster-row-status-finishing (value)
+(defun zettel-workspace-wire-decode-roster-row-status-finishing (value)
   "Decode VALUE as the empty `RosterRowStatusFinishing'.
 A finish of the workspace was refused or stands: the footer's `finishing'
 status."
-  (agent-repl-wire--decode-empty "RosterRowStatusFinishing" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusFinishing" value))
 
-(defun agent-repl-wire-decode-roster-row-status-daemon-impaired (value)
+(defun zettel-workspace-wire-decode-roster-row-status-daemon-impaired (value)
   "Decode VALUE as the empty `RosterRowStatusDaemonImpaired'.
-The daemon itself cannot serve the workspace: an agent-repl fault."
-  (agent-repl-wire--decode-empty "RosterRowStatusDaemonImpaired" value))
+The daemon itself cannot serve the workspace: a Zettel fault."
+  (zettel-workspace-wire--decode-empty "RosterRowStatusDaemonImpaired" value))
 
-(defun agent-repl-wire-decode-roster-row-status-waiting (value)
+(defun zettel-workspace-wire-decode-roster-row-status-waiting (value)
   "Decode VALUE as the empty `RosterRowStatusWaiting'.
 The session waits on an interrupt landing; a permission, a question or
 a cold gate has its own arm."
-  (agent-repl-wire--decode-empty "RosterRowStatusWaiting" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusWaiting" value))
 
-(defun agent-repl-wire-decode-roster-row-status-init (value)
+(defun zettel-workspace-wire-decode-roster-row-status-init (value)
   "Decode VALUE as the empty `RosterRowStatusInit'."
-  (agent-repl-wire--decode-empty "RosterRowStatusInit" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusInit" value))
 
-(defun agent-repl-wire-decode-roster-row-status-severed (value)
+(defun zettel-workspace-wire-decode-roster-row-status-severed (value)
   "Decode VALUE as the empty `RosterRowStatusSevered'."
-  (agent-repl-wire--decode-empty "RosterRowStatusSevered" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusSevered" value))
 
-(defun agent-repl-wire-decode-roster-row-status-start-failed (value)
+(defun zettel-workspace-wire-decode-roster-row-status-start-failed (value)
   "Decode VALUE as the empty `RosterRowStatusStartFailed'."
-  (agent-repl-wire--decode-empty "RosterRowStatusStartFailed" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusStartFailed" value))
 
-(defun agent-repl-wire-decode-roster-row-status-degraded (value)
+(defun zettel-workspace-wire-decode-roster-row-status-degraded (value)
   "Decode VALUE as the empty `RosterRowStatusDegraded'."
-  (agent-repl-wire--decode-empty "RosterRowStatusDegraded" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusDegraded" value))
 
-(defun agent-repl-wire-decode-roster-row-status-dead (value)
+(defun zettel-workspace-wire-decode-roster-row-status-dead (value)
   "Decode VALUE as the empty `RosterRowStatusDead'."
-  (agent-repl-wire--decode-empty "RosterRowStatusDead" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusDead" value))
 
-(defun agent-repl-wire-decode-roster-row-status-merging (value)
+(defun zettel-workspace-wire-decode-roster-row-status-merging (value)
   "Decode VALUE as the empty `RosterRowStatusMerging'."
-  (agent-repl-wire--decode-empty "RosterRowStatusMerging" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusMerging" value))
 
-(defun agent-repl-wire-decode-roster-row-status-merge-queued (value)
+(defun zettel-workspace-wire-decode-roster-row-status-merge-queued (value)
   "Decode VALUE as the empty `RosterRowStatusMergeQueued'."
-  (agent-repl-wire--decode-empty "RosterRowStatusMergeQueued" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusMergeQueued" value))
 
-(defun agent-repl-wire-decode-roster-row-status-merge-failed (value)
+(defun zettel-workspace-wire-decode-roster-row-status-merge-failed (value)
   "Decode VALUE as the empty `RosterRowStatusMergeFailed'."
-  (agent-repl-wire--decode-empty "RosterRowStatusMergeFailed" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusMergeFailed" value))
 
-(defun agent-repl-wire-decode-roster-row-status-merged (value)
+(defun zettel-workspace-wire-decode-roster-row-status-merged (value)
   "Decode VALUE as the empty `RosterRowStatusMerged'."
-  (agent-repl-wire--decode-empty "RosterRowStatusMerged" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusMerged" value))
 
-(defun agent-repl-wire-decode-roster-row-status-none (value)
+(defun zettel-workspace-wire-decode-roster-row-status-none (value)
   "Decode VALUE as the empty `RosterRowStatusNone'.
 Distinct from an unset oneof: \"the resolver looked and there is none\" is
 an assertion, where an unset oneof is the absence of one."
-  (agent-repl-wire--decode-empty "RosterRowStatusNone" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusNone" value))
 
-(defun agent-repl-wire-decode-roster-row-status-inactive (value)
+(defun zettel-workspace-wire-decode-roster-row-status-inactive (value)
   "Decode VALUE as the empty `RosterRowStatusInactive'."
-  (agent-repl-wire--decode-empty "RosterRowStatusInactive" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusInactive" value))
 
-(defun agent-repl-wire-decode-roster-row-status-cold-gate (value)
+(defun zettel-workspace-wire-decode-roster-row-status-cold-gate (value)
   "Decode VALUE as the empty `RosterRowStatusColdGate'.
 The session is parked on its cold gate's answer."
-  (agent-repl-wire--decode-empty "RosterRowStatusColdGate" value))
+  (zettel-workspace-wire--decode-empty "RosterRowStatusColdGate" value))
 
-(defconst agent-repl-wire-roster-row-status-arms
-  '((submitting :submitting agent-repl-wire-decode-roster-row-status-submitting)
-    (thinking :thinking agent-repl-wire-decode-roster-row-status-thinking)
+(defconst zettel-workspace-wire-roster-row-status-arms
+  '((submitting :submitting zettel-workspace-wire-decode-roster-row-status-submitting)
+    (thinking :thinking zettel-workspace-wire-decode-roster-row-status-thinking)
     (awaitingResponse :awaiting-response
-                      agent-repl-wire-decode-roster-row-status-awaiting-response)
+                      zettel-workspace-wire-decode-roster-row-status-awaiting-response)
     (vendorSilent :vendor-silent
-                  agent-repl-wire-decode-roster-row-status-vendor-silent)
-    (clearing :clearing agent-repl-wire-decode-roster-row-status-clearing)
-    (compacting :compacting agent-repl-wire-decode-roster-row-status-compacting)
-    (permission :permission agent-repl-wire-decode-roster-row-status-permission)
-    (question :question agent-repl-wire-decode-roster-row-status-question)
-    (done :done agent-repl-wire-decode-roster-row-status-done)
-    (interrupted :interrupted agent-repl-wire-decode-roster-row-status-interrupted)
-    (turnFailed :turn-failed agent-repl-wire-decode-roster-row-status-turn-failed)
-    (ready :ready agent-repl-wire-decode-roster-row-status-ready)
-    (idleAsync :idle-async agent-repl-wire-decode-roster-row-status-idle-async)
+                  zettel-workspace-wire-decode-roster-row-status-vendor-silent)
+    (clearing :clearing zettel-workspace-wire-decode-roster-row-status-clearing)
+    (compacting :compacting zettel-workspace-wire-decode-roster-row-status-compacting)
+    (permission :permission zettel-workspace-wire-decode-roster-row-status-permission)
+    (question :question zettel-workspace-wire-decode-roster-row-status-question)
+    (done :done zettel-workspace-wire-decode-roster-row-status-done)
+    (interrupted :interrupted zettel-workspace-wire-decode-roster-row-status-interrupted)
+    (turnFailed :turn-failed zettel-workspace-wire-decode-roster-row-status-turn-failed)
+    (ready :ready zettel-workspace-wire-decode-roster-row-status-ready)
+    (idleAsync :idle-async zettel-workspace-wire-decode-roster-row-status-idle-async)
     (vendorBlocked :vendor-blocked
-                   agent-repl-wire-decode-roster-row-status-vendor-blocked)
+                   zettel-workspace-wire-decode-roster-row-status-vendor-blocked)
     (vendorFault :vendor-fault
-                 agent-repl-wire-decode-roster-row-status-vendor-fault)
+                 zettel-workspace-wire-decode-roster-row-status-vendor-fault)
     (networkFault :network-fault
-                  agent-repl-wire-decode-roster-row-status-network-fault)
+                  zettel-workspace-wire-decode-roster-row-status-network-fault)
     (apiRetrying :api-retrying
-                 agent-repl-wire-decode-roster-row-status-api-retrying)
-    (finishing :finishing agent-repl-wire-decode-roster-row-status-finishing)
+                 zettel-workspace-wire-decode-roster-row-status-api-retrying)
+    (finishing :finishing zettel-workspace-wire-decode-roster-row-status-finishing)
     (daemonImpaired :daemon-impaired
-                    agent-repl-wire-decode-roster-row-status-daemon-impaired)
-    (waiting :waiting agent-repl-wire-decode-roster-row-status-waiting)
-    (coldGate :cold-gate agent-repl-wire-decode-roster-row-status-cold-gate)
-    (init :init agent-repl-wire-decode-roster-row-status-init)
-    (severed :severed agent-repl-wire-decode-roster-row-status-severed)
-    (startFailed :start-failed agent-repl-wire-decode-roster-row-status-start-failed)
-    (degraded :degraded agent-repl-wire-decode-roster-row-status-degraded)
-    (dead :dead agent-repl-wire-decode-roster-row-status-dead)
-    (turnDied :turn-died agent-repl-wire-decode-roster-row-status-turn-died)
-    (merging :merging agent-repl-wire-decode-roster-row-status-merging)
-    (mergeQueued :merge-queued agent-repl-wire-decode-roster-row-status-merge-queued)
-    (mergeFailed :merge-failed agent-repl-wire-decode-roster-row-status-merge-failed)
-    (merged :merged agent-repl-wire-decode-roster-row-status-merged)
-    (none :none agent-repl-wire-decode-roster-row-status-none)
-    (inactive :inactive agent-repl-wire-decode-roster-row-status-inactive))
+                    zettel-workspace-wire-decode-roster-row-status-daemon-impaired)
+    (waiting :waiting zettel-workspace-wire-decode-roster-row-status-waiting)
+    (coldGate :cold-gate zettel-workspace-wire-decode-roster-row-status-cold-gate)
+    (init :init zettel-workspace-wire-decode-roster-row-status-init)
+    (severed :severed zettel-workspace-wire-decode-roster-row-status-severed)
+    (startFailed :start-failed zettel-workspace-wire-decode-roster-row-status-start-failed)
+    (degraded :degraded zettel-workspace-wire-decode-roster-row-status-degraded)
+    (dead :dead zettel-workspace-wire-decode-roster-row-status-dead)
+    (turnDied :turn-died zettel-workspace-wire-decode-roster-row-status-turn-died)
+    (merging :merging zettel-workspace-wire-decode-roster-row-status-merging)
+    (mergeQueued :merge-queued zettel-workspace-wire-decode-roster-row-status-merge-queued)
+    (mergeFailed :merge-failed zettel-workspace-wire-decode-roster-row-status-merge-failed)
+    (merged :merged zettel-workspace-wire-decode-roster-row-status-merged)
+    (none :none zettel-workspace-wire-decode-roster-row-status-none)
+    (inactive :inactive zettel-workspace-wire-decode-roster-row-status-inactive))
   "`RosterRow.status''s arm table: (WIRE-KEY ARM-KEYWORD DECODER).
 The whole declared vocabulary, in the proto's own order.  A test pins it
 against the checked-in Go bindings, so an arm landed in the contract
 without a decoder here fails loudly instead of decoding as an unknown
 field at some later push.")
 
-(defconst agent-repl-wire-roster-row-status-keywords
-  (mapcar #'cadr agent-repl-wire-roster-row-status-arms)
+(defconst zettel-workspace-wire-roster-row-status-keywords
+  (mapcar #'cadr zettel-workspace-wire-roster-row-status-arms)
   "Every `RosterRow.status' arm keyword, in the proto's order.
 status.el's color table is asserted row for row against this list.")
 
 ;;;; ---- RosterRow ----
 
-(defun agent-repl-wire-decode-roster-row-workspace-workspace (value)
+(defun zettel-workspace-wire-decode-roster-row-workspace-workspace (value)
   "Decode `RosterRowWorkspace''s `workspace' field VALUE as a WorkspaceRef."
-  (agent-repl-wire-decode-workspace-ref value))
+  (zettel-workspace-wire-decode-workspace-ref value))
 
-(defun agent-repl-wire-decode-roster-row-workspace (value)
+(defun zettel-workspace-wire-decode-roster-row-workspace (value)
   "Decode VALUE as `RosterRowWorkspace', a plist `(:workspace REF)'.
 The join key every gesture on the row travels back with."
-  (let ((object (agent-repl-wire--object "RosterRowWorkspace" value)))
-    (agent-repl-wire--check-keys "RosterRowWorkspace" object '(workspace))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterRowWorkspace" value)))
+    (zettel-workspace-wire--check-keys "RosterRowWorkspace" object '(workspace))
+    (zettel-workspace-wire--decoded
      "RosterRowWorkspace"
-     (list :workspace (agent-repl-wire--decode-message
+     (list :workspace (zettel-workspace-wire--decode-message
                        "RosterRowWorkspace" 'workspace object
-                       #'agent-repl-wire-decode-roster-row-workspace-workspace)))))
+                       #'zettel-workspace-wire-decode-roster-row-workspace-workspace)))))
 
-(defun agent-repl-wire-decode-roster-row-status (value)
+(defun zettel-workspace-wire-decode-roster-row-status (value)
   "Decode `RosterRow''s `status' oneof from the object VALUE.
 AN UNSET ONEOF IS INVALID and is rejected LOUDLY: a row with no lifecycle
 is a contract breach, not a default dot.  Two arms set is the same breach
 from the other side, and an arm this build does not know is refused as an
 unknown field by the row's key check."
-  (agent-repl-wire--decode-oneof
-   "RosterRow" 'status value agent-repl-wire-roster-row-status-arms))
+  (zettel-workspace-wire--decode-oneof
+   "RosterRow" 'status value zettel-workspace-wire-roster-row-status-arms))
 
-(defconst agent-repl-wire--roster-row-keys
+(defconst zettel-workspace-wire--roster-row-keys
   (append '(workspace attention viewed idleAsyncUnread reviving page detachedLive oneShot oneShotsMember opening click mergePaused mergeTurn openOwnedPullRequest contextHeat visibility lastSelected lastInteracted lastTurnEnded lastTurnBoundary lastTurnStarted finish lastUpdated availability name repository current when detail finished queue)
-          (mapcar #'car agent-repl-wire-roster-row-status-arms))
+          (mapcar #'car zettel-workspace-wire-roster-row-status-arms))
   "Every key `RosterRow' may carry: its own fields plus the 22 status arms.
 `queue', the row's standing in a merge queue, is accepted and not decoded:
 the sidebar draws it, and nothing in Emacs reads it.")
 
-(defconst agent-repl-wire--roster-row-identity-keys '(workspace)
+(defconst zettel-workspace-wire--roster-row-identity-keys '(workspace)
   "The one field of a `RosterRow' inside the workspaces tree on the wire.
 A named constant rather than a literal list at the check, because this
 decoder narrows `RosterRow' on purpose
-\(`agent-repl-wire-decode-roster-row-identity').")
+\(`zettel-workspace-wire-decode-roster-row-identity').")
 
-(defun agent-repl-wire-decode-roster-row-identity (value)
+(defun zettel-workspace-wire-decode-roster-row-identity (value)
   "Decode VALUE as a `RosterRow' that carries its identity alone.
 Returns `(:workspace W)'.  THIS IS THE FORM A ROW TAKES INSIDE THE
 WORKSPACES TREE ON THE WIRE (`frontend.v1.RosterPush'): the tree states
 structure, and each row\='s content rides in the push\='s `rows', joined by
-this identity (`agent-repl-roster--join-tree').  Any other field on such a
+this identity (`zettel-workspace-roster--join-tree').  Any other field on such a
 row is a breach, never ignored."
-  (let ((object (agent-repl-wire--object "RosterRow" value)))
-    (agent-repl-wire--check-keys "RosterRow" object agent-repl-wire--roster-row-identity-keys)
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterRow" value)))
+    (zettel-workspace-wire--check-keys "RosterRow" object zettel-workspace-wire--roster-row-identity-keys)
+    (zettel-workspace-wire--decoded
      "RosterRow"
-     (list :workspace (agent-repl-wire--decode-message
+     (list :workspace (zettel-workspace-wire--decode-message
                        "RosterRow" 'workspace object
-                       #'agent-repl-wire-decode-roster-row-workspace)))))
+                       #'zettel-workspace-wire-decode-roster-row-workspace)))))
 
-(defun agent-repl-wire-decode-roster-row (value)
+(defun zettel-workspace-wire-decode-roster-row (value)
   "Decode VALUE as `RosterRow'.
 Returns `(:workspace W :attention A :viewed V
 :idle-async-unread IU :reviving R :page PAGE
@@ -1097,113 +1097,113 @@ Returns `(:workspace W :attention A :viewed V
 S :current C :when WHEN :detail D :finished FINISHED)', with the message tree
 preserved as the contract spells it.  A row carries no family: each list
 nests its rows in its own row type (`RosterOpenRow')."
-  (let ((object (agent-repl-wire--object "RosterRow" value)))
-    (agent-repl-wire--check-keys "RosterRow" object agent-repl-wire--roster-row-keys)
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterRow" value)))
+    (zettel-workspace-wire--check-keys "RosterRow" object zettel-workspace-wire--roster-row-keys)
+    (zettel-workspace-wire--decoded
      "RosterRow"
-     (agent-repl-wire--check-roster-row-idle-async-unread
-     (list :workspace (agent-repl-wire--decode-message
+     (zettel-workspace-wire--check-roster-row-idle-async-unread
+     (list :workspace (zettel-workspace-wire--decode-message
                        "RosterRow" 'workspace object
-                       #'agent-repl-wire-decode-roster-row-workspace)
-           :attention (agent-repl-wire--decode-optional-message
+                       #'zettel-workspace-wire-decode-roster-row-workspace)
+           :attention (zettel-workspace-wire--decode-optional-message
                        "RosterRow" 'attention object
-                       #'agent-repl-wire-decode-roster-row-attention)
-           :viewed (agent-repl-wire--decode-optional-message
+                       #'zettel-workspace-wire-decode-roster-row-attention)
+           :viewed (zettel-workspace-wire--decode-optional-message
                     "RosterRow" 'viewed object
-                    #'agent-repl-wire-decode-roster-row-viewed)
-           :idle-async-unread (agent-repl-wire--decode-optional-message
+                    #'zettel-workspace-wire-decode-roster-row-viewed)
+           :idle-async-unread (zettel-workspace-wire--decode-optional-message
                                "RosterRow" 'idleAsyncUnread object
-                               #'agent-repl-wire-decode-roster-row-idle-async-unread)
-           :reviving (agent-repl-wire--decode-optional-message
+                               #'zettel-workspace-wire-decode-roster-row-idle-async-unread)
+           :reviving (zettel-workspace-wire--decode-optional-message
                       "RosterRow" 'reviving object
-                      #'agent-repl-wire-decode-roster-row-reviving)
-           :page (agent-repl-wire--decode-message
+                      #'zettel-workspace-wire-decode-roster-row-reviving)
+           :page (zettel-workspace-wire--decode-message
                   "RosterRow" 'page object
-                  #'agent-repl-wire-decode-roster-row-page)
-           :detached-live (agent-repl-wire--decode-optional-message
+                  #'zettel-workspace-wire-decode-roster-row-page)
+           :detached-live (zettel-workspace-wire--decode-optional-message
                            "RosterRow" 'detachedLive object
-                           #'agent-repl-wire-decode-roster-row-detached-live)
-           :one-shot (agent-repl-wire--decode-optional-message
+                           #'zettel-workspace-wire-decode-roster-row-detached-live)
+           :one-shot (zettel-workspace-wire--decode-optional-message
                       "RosterRow" 'oneShot object
-                      #'agent-repl-wire-decode-roster-row-one-shot)
-           :one-shots-member (agent-repl-wire--decode-optional-message
+                      #'zettel-workspace-wire-decode-roster-row-one-shot)
+           :one-shots-member (zettel-workspace-wire--decode-optional-message
                               "RosterRow" 'oneShotsMember object
-                              #'agent-repl-wire-decode-roster-row-one-shots-member)
-           :opening (agent-repl-wire--decode-optional-message
+                              #'zettel-workspace-wire-decode-roster-row-one-shots-member)
+           :opening (zettel-workspace-wire--decode-optional-message
                      "RosterRow" 'opening object
-                     #'agent-repl-wire-decode-roster-row-opening)
-           :click (agent-repl-wire--decode-message
+                     #'zettel-workspace-wire-decode-roster-row-opening)
+           :click (zettel-workspace-wire--decode-message
                    "RosterRow" 'click object
-                   #'agent-repl-wire-decode-roster-row-click)
-           :merge-paused (agent-repl-wire--decode-optional-message
+                   #'zettel-workspace-wire-decode-roster-row-click)
+           :merge-paused (zettel-workspace-wire--decode-optional-message
                           "RosterRow" 'mergePaused object
-                          #'agent-repl-wire-decode-roster-row-merge-paused)
-           :merge-turn (agent-repl-wire--decode-optional-message
+                          #'zettel-workspace-wire-decode-roster-row-merge-paused)
+           :merge-turn (zettel-workspace-wire--decode-optional-message
                         "RosterRow" 'mergeTurn object
-                        #'agent-repl-wire-decode-roster-row-merge-turn)
+                        #'zettel-workspace-wire-decode-roster-row-merge-turn)
            :open-owned-pull-request
-           (agent-repl-wire--decode-optional-message
+           (zettel-workspace-wire--decode-optional-message
             "RosterRow" 'openOwnedPullRequest object
-            #'agent-repl-wire-decode-roster-row-open-owned-pull-request)
+            #'zettel-workspace-wire-decode-roster-row-open-owned-pull-request)
            :context-heat
-           (agent-repl-wire--decode-optional-message
+           (zettel-workspace-wire--decode-optional-message
             "RosterRow" 'contextHeat object
-            #'agent-repl-wire-decode-roster-row-context-heat)
-           :visibility (agent-repl-wire--decode-message
+            #'zettel-workspace-wire-decode-roster-row-context-heat)
+           :visibility (zettel-workspace-wire--decode-message
                         "RosterRow" 'visibility object
-                        #'agent-repl-wire-decode-roster-row-visibility)
-           :last-selected (agent-repl-wire--decode-optional-message
+                        #'zettel-workspace-wire-decode-roster-row-visibility)
+           :last-selected (zettel-workspace-wire--decode-optional-message
                            "RosterRow" 'lastSelected object
-                           #'agent-repl-wire-decode-roster-row-last-selected)
-           :last-interacted (agent-repl-wire--decode-optional-message
+                           #'zettel-workspace-wire-decode-roster-row-last-selected)
+           :last-interacted (zettel-workspace-wire--decode-optional-message
                              "RosterRow" 'lastInteracted object
-                             #'agent-repl-wire-decode-roster-row-last-interacted)
-           :last-turn-ended (agent-repl-wire--decode-optional-message
+                             #'zettel-workspace-wire-decode-roster-row-last-interacted)
+           :last-turn-ended (zettel-workspace-wire--decode-optional-message
                              "RosterRow" 'lastTurnEnded object
-                             #'agent-repl-wire-decode-roster-row-last-turn-ended)
-           :last-turn-boundary (agent-repl-wire--decode-optional-message
+                             #'zettel-workspace-wire-decode-roster-row-last-turn-ended)
+           :last-turn-boundary (zettel-workspace-wire--decode-optional-message
                                 "RosterRow" 'lastTurnBoundary object
-                                #'agent-repl-wire-decode-roster-row-last-turn-boundary)
-           :last-turn-started (agent-repl-wire--decode-optional-message
+                                #'zettel-workspace-wire-decode-roster-row-last-turn-boundary)
+           :last-turn-started (zettel-workspace-wire--decode-optional-message
                                "RosterRow" 'lastTurnStarted object
-                               #'agent-repl-wire-decode-roster-row-last-turn-started)
-           :finish (agent-repl-wire--decode-optional-message
+                               #'zettel-workspace-wire-decode-roster-row-last-turn-started)
+           :finish (zettel-workspace-wire--decode-optional-message
                     "RosterRow" 'finish object
-                    #'agent-repl-wire-decode-roster-row-finish)
-           :last-updated (agent-repl-wire--decode-message
+                    #'zettel-workspace-wire-decode-roster-row-finish)
+           :last-updated (zettel-workspace-wire--decode-message
                           "RosterRow" 'lastUpdated object
-                          #'agent-repl-wire-decode-roster-row-last-updated)
-           :availability (agent-repl-wire--decode-message
+                          #'zettel-workspace-wire-decode-roster-row-last-updated)
+           :availability (zettel-workspace-wire--decode-message
                           "RosterRow" 'availability object
-                          #'agent-repl-wire-decode-roster-row-availability)
-           :name (agent-repl-wire--decode-message
+                          #'zettel-workspace-wire-decode-roster-row-availability)
+           :name (zettel-workspace-wire--decode-message
                   "RosterRow" 'name object
-                  #'agent-repl-wire-decode-roster-row-name)
-           :repository (agent-repl-wire--decode-optional-message
+                  #'zettel-workspace-wire-decode-roster-row-name)
+           :repository (zettel-workspace-wire--decode-optional-message
                         "RosterRow" 'repository object
-                        #'agent-repl-wire-decode-roster-row-repository)
-           :status (agent-repl-wire-decode-roster-row-status object)
-           :current (agent-repl-wire--decode-message
+                        #'zettel-workspace-wire-decode-roster-row-repository)
+           :status (zettel-workspace-wire-decode-roster-row-status object)
+           :current (zettel-workspace-wire--decode-message
                      "RosterRow" 'current object
-                     #'agent-repl-wire-decode-roster-row-current)
-           :when (agent-repl-wire--decode-message
+                     #'zettel-workspace-wire-decode-roster-row-current)
+           :when (zettel-workspace-wire--decode-message
                   "RosterRow" 'when object
-                  #'agent-repl-wire-decode-roster-row-when)
-           :detail (agent-repl-wire--decode-message
+                  #'zettel-workspace-wire-decode-roster-row-when)
+           :detail (zettel-workspace-wire--decode-message
                     "RosterRow" 'detail object
-                    #'agent-repl-wire-decode-roster-row-detail)
-           :finished (agent-repl-wire--decode-message
+                    #'zettel-workspace-wire-decode-roster-row-detail)
+           :finished (zettel-workspace-wire--decode-message
                       "RosterRow" 'finished object
-                      #'agent-repl-wire-decode-roster-row-finished))))))
+                      #'zettel-workspace-wire-decode-roster-row-finished))))))
 
-(defun agent-repl-wire--check-roster-row-idle-async-unread (row)
+(defun zettel-workspace-wire--check-roster-row-idle-async-unread (row)
   "Return the decoded ROW, refusing an unread-turn-end marker off `idle_async'.
 `RosterRowIdleAsyncUnread' stands only on an `idle_async' row; one on any
 other arm is a contract breach, refused loudly rather than drawn."
   (let ((end (plist-get row :idle-async-unread))
         (arm (plist-get (plist-get row :status) :arm)))
     (when (and end (not (eq arm :idle-async)))
-      (agent-repl-wire--fail
+      (zettel-workspace-wire--fail
        "RosterRow" 'idle_async_unread
        (format "the marker (turn end %s) stands on status %s, and only an idle_async row may carry it"
                end arm)))
@@ -1216,39 +1216,39 @@ other arm is a contract breach, refused loudly rather than drawn."
 ;; stands alone.  The roster lists every workspace in
 ;; exactly one of them.
 
-(defun agent-repl-wire--decode-row-list (message-name value decode-row)
+(defun zettel-workspace-wire--decode-row-list (message-name value decode-row)
   "Decode VALUE as MESSAGE-NAME, one list's rows: a plist `(:rows LIST)'.
 Every such message (`RosterBacklogRows', `RosterMergedRows',
 `RosterFinishedRows') is one repeated `rows' field in drawn order, each
 element decoded by DECODE-ROW."
-  (let ((object (agent-repl-wire--object message-name value)))
-    (agent-repl-wire--check-keys message-name object '(rows))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object message-name value)))
+    (zettel-workspace-wire--check-keys message-name object '(rows))
+    (zettel-workspace-wire--decoded
      message-name
-     (list :rows (agent-repl-wire--decode-repeated message-name 'rows object decode-row)))))
+     (list :rows (zettel-workspace-wire--decode-repeated message-name 'rows object decode-row)))))
 
-(defun agent-repl-wire-decode-roster-open-row-tab-numbered (value)
+(defun zettel-workspace-wire-decode-roster-open-row-tab-numbered (value)
   "Decode VALUE as `RosterOpenRowTabNumbered', a plist `(:number N)'.
 N counts from 1 in the Open section's walk, with no gap."
-  (let ((object (agent-repl-wire--object "RosterOpenRowTabNumbered" value)))
-    (agent-repl-wire--check-keys "RosterOpenRowTabNumbered" object '(number))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterOpenRowTabNumbered" value)))
+    (zettel-workspace-wire--check-keys "RosterOpenRowTabNumbered" object '(number))
+    (zettel-workspace-wire--decoded
      "RosterOpenRowTabNumbered"
-     (list :number (agent-repl-wire--decode-uint32 "RosterOpenRowTabNumbered" 'number object)))))
+     (list :number (zettel-workspace-wire--decode-uint32 "RosterOpenRowTabNumbered" 'number object)))))
 
-(defun agent-repl-wire-decode-roster-open-row-tab-folded (value)
+(defun zettel-workspace-wire-decode-roster-open-row-tab-folded (value)
   "Decode VALUE as the empty message `RosterOpenRowTabFolded'."
-  (agent-repl-wire--decode-empty "RosterOpenRowTabFolded" value))
+  (zettel-workspace-wire--decode-empty "RosterOpenRowTabFolded" value))
 
-(defun agent-repl-wire-decode-roster-open-row-tab-untabbed (value)
+(defun zettel-workspace-wire-decode-roster-open-row-tab-untabbed (value)
   "Decode VALUE as the empty message `RosterOpenRowTabUntabbed'."
-  (agent-repl-wire--decode-empty "RosterOpenRowTabUntabbed" value))
+  (zettel-workspace-wire--decode-empty "RosterOpenRowTabUntabbed" value))
 
-(defun agent-repl-wire-decode-roster-open-row-tab-unnumbered (value)
+(defun zettel-workspace-wire-decode-roster-open-row-tab-unnumbered (value)
   "Decode VALUE as the empty message `RosterOpenRowTabUnnumbered'."
-  (agent-repl-wire--decode-empty "RosterOpenRowTabUnnumbered" value))
+  (zettel-workspace-wire--decode-empty "RosterOpenRowTabUnnumbered" value))
 
-(defun agent-repl-wire-decode-roster-open-row-tab (value)
+(defun zettel-workspace-wire-decode-roster-open-row-tab (value)
   "Decode VALUE as `RosterOpenRowTab', a plist `(:tab ARM)'.
 THE ARM IS THE TAB: `:numbered' is drawn on the bar at its number,
 `:unnumbered' (a drawn row outside the space the number keys are narrowed
@@ -1256,215 +1256,216 @@ to) is drawn on the bar with no number, `:folded' (a space's fold covers
 it) is open but undrawn, and `:untabbed' \(a space's header whose lead
 takes no tab) is open and never a tab at all: it is never drawn and takes
 no number.  It is never unset: every open row states its tab."
-  (let ((object (agent-repl-wire--object "RosterOpenRowTab" value)))
-    (agent-repl-wire--check-keys "RosterOpenRowTab" object '(numbered folded untabbed unnumbered))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterOpenRowTab" value)))
+    (zettel-workspace-wire--check-keys "RosterOpenRowTab" object '(numbered folded untabbed unnumbered))
+    (zettel-workspace-wire--decoded
      "RosterOpenRowTab"
-     (list :tab (agent-repl-wire--decode-oneof
+     (list :tab (zettel-workspace-wire--decode-oneof
                  "RosterOpenRowTab" 'tab object
-                 '((numbered :numbered agent-repl-wire-decode-roster-open-row-tab-numbered)
-                   (folded :folded agent-repl-wire-decode-roster-open-row-tab-folded)
-                   (untabbed :untabbed agent-repl-wire-decode-roster-open-row-tab-untabbed)
-                   (unnumbered :unnumbered agent-repl-wire-decode-roster-open-row-tab-unnumbered)))))))
+                 '((numbered :numbered zettel-workspace-wire-decode-roster-open-row-tab-numbered)
+                   (folded :folded zettel-workspace-wire-decode-roster-open-row-tab-folded)
+                   (untabbed :untabbed zettel-workspace-wire-decode-roster-open-row-tab-untabbed)
+                   (unnumbered :unnumbered zettel-workspace-wire-decode-roster-open-row-tab-unnumbered)))))))
 
-(defun agent-repl-wire-decode-roster-open-row-repository-divider (value)
+(defun zettel-workspace-wire-decode-roster-open-row-repository-divider (value)
   "Decode VALUE as `RosterOpenRowRepositoryDivider'.
 The plist is `(:name NAME :main-workspace REF)': REF is the repository's
 main workspace a click on the name selects, nil when the daemon names none."
-  (let ((object (agent-repl-wire--object "RosterOpenRowRepositoryDivider" value)))
-    (agent-repl-wire--check-keys "RosterOpenRowRepositoryDivider" object '(name mainWorkspace))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterOpenRowRepositoryDivider" value)))
+    (zettel-workspace-wire--check-keys "RosterOpenRowRepositoryDivider" object '(name mainWorkspace))
+    (zettel-workspace-wire--decoded
      "RosterOpenRowRepositoryDivider"
-     (list :name (agent-repl-wire--decode-string
+     (list :name (zettel-workspace-wire--decode-string
                   "RosterOpenRowRepositoryDivider" 'name object)
-           :main-workspace (agent-repl-wire--decode-optional-message
+           :main-workspace (zettel-workspace-wire--decode-optional-message
                             "RosterOpenRowRepositoryDivider" 'mainWorkspace object
-                            #'agent-repl-wire-decode-workspace-ref)))))
+                            #'zettel-workspace-wire-decode-workspace-ref)))))
 
-(defun agent-repl-wire-decode-roster-open-row-children-collapsed (value)
+(defun zettel-workspace-wire-decode-roster-open-row-children-collapsed (value)
   "Decode VALUE as the empty message `RosterOpenRowChildrenCollapsed'."
-  (agent-repl-wire--decode-empty "RosterOpenRowChildrenCollapsed" value))
+  (zettel-workspace-wire--decode-empty "RosterOpenRowChildrenCollapsed" value))
 
-(defun agent-repl-wire-decode-roster-open-row-children-expanded (value)
+(defun zettel-workspace-wire-decode-roster-open-row-children-expanded (value)
   "Decode VALUE as the empty message `RosterOpenRowChildrenExpanded'.
 The arm is the fact: a collapse may always be asked."
-  (agent-repl-wire--decode-empty "RosterOpenRowChildrenExpanded" value))
+  (zettel-workspace-wire--decode-empty "RosterOpenRowChildrenExpanded" value))
 
-(defun agent-repl-wire-decode-roster-open-row-children-fold (value)
+(defun zettel-workspace-wire-decode-roster-open-row-children-fold (value)
   "Decode VALUE as `RosterOpenRowChildrenFold', a plist `(:fold ARM)'.
 `:collapsed' children have their tabs folded off the bar, `:expanded' are
 listed."
-  (let ((object (agent-repl-wire--object "RosterOpenRowChildrenFold" value)))
-    (agent-repl-wire--check-keys "RosterOpenRowChildrenFold" object '(expanded collapsed))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterOpenRowChildrenFold" value)))
+    (zettel-workspace-wire--check-keys "RosterOpenRowChildrenFold" object '(expanded collapsed))
+    (zettel-workspace-wire--decoded
      "RosterOpenRowChildrenFold"
-     (list :fold (agent-repl-wire--decode-oneof
+     (list :fold (zettel-workspace-wire--decode-oneof
                   "RosterOpenRowChildrenFold" 'fold object
-                  '((expanded :expanded agent-repl-wire-decode-roster-open-row-children-expanded)
-                    (collapsed :collapsed agent-repl-wire-decode-roster-open-row-children-collapsed)))))))
+                  '((expanded :expanded zettel-workspace-wire-decode-roster-open-row-children-expanded)
+                    (collapsed :collapsed zettel-workspace-wire-decode-roster-open-row-children-collapsed)))))))
 
-(defun agent-repl-wire-decode-roster-open-row-repository-block (value)
+(defun zettel-workspace-wire-decode-roster-open-row-repository-block (value)
   "Decode VALUE as `RosterOpenRowRepositoryBlock'.
 The plist is `(:repository REF :divider DIVIDER :rows ROWS)': one other
 repository's children of an open row, ROWS each an open row in drawn order."
-  (let ((object (agent-repl-wire--object "RosterOpenRowRepositoryBlock" value)))
-    (agent-repl-wire--check-keys "RosterOpenRowRepositoryBlock" object '(repository divider rows))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterOpenRowRepositoryBlock" value)))
+    (zettel-workspace-wire--check-keys "RosterOpenRowRepositoryBlock" object '(repository divider rows))
+    (zettel-workspace-wire--decoded
      "RosterOpenRowRepositoryBlock"
-     (list :repository (agent-repl-wire--decode-message
+     (list :repository (zettel-workspace-wire--decode-message
                         "RosterOpenRowRepositoryBlock" 'repository object
-                        #'agent-repl-wire-decode-repository-ref)
-           :divider (agent-repl-wire--decode-message
+                        #'zettel-workspace-wire-decode-repository-ref)
+           :divider (zettel-workspace-wire--decode-message
                      "RosterOpenRowRepositoryBlock" 'divider object
-                     #'agent-repl-wire-decode-roster-open-row-repository-divider)
-           :rows (agent-repl-wire--decode-repeated
+                     #'zettel-workspace-wire-decode-roster-open-row-repository-divider)
+           :rows (zettel-workspace-wire--decode-repeated
                   "RosterOpenRowRepositoryBlock" 'rows object
-                  #'agent-repl-wire-decode-roster-open-row)))))
+                  #'zettel-workspace-wire-decode-roster-open-row)))))
 
-(defun agent-repl-wire-decode-roster-open-row-recency-gutter-older (value)
+(defun zettel-workspace-wire-decode-roster-open-row-recency-gutter-older (value)
   "Decode VALUE as `RosterOpenRowRecencyGutterOlder', a plist `(:presses N)'.
 `s-[' lands on the row's tab in N presses, from 1."
-  (let ((object (agent-repl-wire--object "RosterOpenRowRecencyGutterOlder" value)))
-    (agent-repl-wire--check-keys "RosterOpenRowRecencyGutterOlder" object '(presses))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterOpenRowRecencyGutterOlder" value)))
+    (zettel-workspace-wire--check-keys "RosterOpenRowRecencyGutterOlder" object '(presses))
+    (zettel-workspace-wire--decoded
      "RosterOpenRowRecencyGutterOlder"
-     (list :presses (agent-repl-wire--decode-uint32 "RosterOpenRowRecencyGutterOlder" 'presses object)))))
+     (list :presses (zettel-workspace-wire--decode-uint32 "RosterOpenRowRecencyGutterOlder" 'presses object)))))
 
-(defun agent-repl-wire-decode-roster-open-row-recency-gutter-newer (value)
+(defun zettel-workspace-wire-decode-roster-open-row-recency-gutter-newer (value)
   "Decode VALUE as `RosterOpenRowRecencyGutterNewer', a plist `(:presses N)'.
 `s-]' lands on the row's tab in N presses, from 1."
-  (let ((object (agent-repl-wire--object "RosterOpenRowRecencyGutterNewer" value)))
-    (agent-repl-wire--check-keys "RosterOpenRowRecencyGutterNewer" object '(presses))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterOpenRowRecencyGutterNewer" value)))
+    (zettel-workspace-wire--check-keys "RosterOpenRowRecencyGutterNewer" object '(presses))
+    (zettel-workspace-wire--decoded
      "RosterOpenRowRecencyGutterNewer"
-     (list :presses (agent-repl-wire--decode-uint32 "RosterOpenRowRecencyGutterNewer" 'presses object)))))
+     (list :presses (zettel-workspace-wire--decode-uint32 "RosterOpenRowRecencyGutterNewer" 'presses object)))))
 
-(defun agent-repl-wire-decode-roster-open-row-recency-gutter (value)
+(defun zettel-workspace-wire-decode-roster-open-row-recency-gutter (value)
   "Decode VALUE as `RosterOpenRowRecencyGutter', a plist `(:reach ONEOF)'.
 The arm is the chord that reaches the row's tab in fewer presses: the
 gutter the sidebar draws, from the reach Emacs itself reported
 \(recency-reach.el)."
-  (let ((object (agent-repl-wire--object "RosterOpenRowRecencyGutter" value)))
-    (agent-repl-wire--check-keys "RosterOpenRowRecencyGutter" object '(older newer))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterOpenRowRecencyGutter" value)))
+    (zettel-workspace-wire--check-keys "RosterOpenRowRecencyGutter" object '(older newer))
+    (zettel-workspace-wire--decoded
      "RosterOpenRowRecencyGutter"
-     (list :reach (agent-repl-wire--decode-oneof
+     (list :reach (zettel-workspace-wire--decode-oneof
                    "RosterOpenRowRecencyGutter" 'reach object
-                   '((older :older agent-repl-wire-decode-roster-open-row-recency-gutter-older)
-                     (newer :newer agent-repl-wire-decode-roster-open-row-recency-gutter-newer)))))))
+                   '((older :older zettel-workspace-wire-decode-roster-open-row-recency-gutter-older)
+                     (newer :newer zettel-workspace-wire-decode-roster-open-row-recency-gutter-newer)))))))
 
-(defun agent-repl-wire-decode-roster-open-row-space-name (value)
+(defun zettel-workspace-wire-decode-roster-open-row-space-name (value)
   "Decode VALUE as `RosterOpenRowSpaceName', a plist `(:text TEXT)'.
 TEXT is the space's drawn name, never empty."
-  (let ((object (agent-repl-wire--object "RosterOpenRowSpaceName" value)))
-    (agent-repl-wire--check-keys "RosterOpenRowSpaceName" object '(text))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterOpenRowSpaceName" value)))
+    (zettel-workspace-wire--check-keys "RosterOpenRowSpaceName" object '(text))
+    (zettel-workspace-wire--decoded
      "RosterOpenRowSpaceName"
-     (list :text (agent-repl-wire--decode-required-string "RosterOpenRowSpaceName" 'text object)))))
+     (list :text (zettel-workspace-wire--decode-required-string "RosterOpenRowSpaceName" 'text object)))))
 
-(defun agent-repl-wire-decode-roster-open-row-space-repository (value)
+(defun zettel-workspace-wire-decode-roster-open-row-space-repository (value)
   "Decode VALUE as `RosterOpenRowSpaceRepository', `(:key KEY :divergence D)'.
 KEY is the repository's `RosterRepoKey', the identity every repository
 reader in Emacs takes; D its divergence, which only the webview draws."
-  (let ((object (agent-repl-wire--object "RosterOpenRowSpaceRepository" value)))
-    (agent-repl-wire--check-keys "RosterOpenRowSpaceRepository" object '(key divergence))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterOpenRowSpaceRepository" value)))
+    (zettel-workspace-wire--check-keys "RosterOpenRowSpaceRepository" object '(key divergence))
+    (zettel-workspace-wire--decoded
      "RosterOpenRowSpaceRepository"
-     (list :key (agent-repl-wire--decode-message
+     (list :key (zettel-workspace-wire--decode-message
                  "RosterOpenRowSpaceRepository" 'key object
-                 #'agent-repl-wire-decode-roster-repo-key)
-           :divergence (agent-repl-wire--decode-message
+                 #'zettel-workspace-wire-decode-roster-repo-key)
+           :divergence (zettel-workspace-wire--decode-message
                         "RosterOpenRowSpaceRepository" 'divergence object
-                        #'agent-repl-wire-decode-roster-repo-divergence)))))
+                        #'zettel-workspace-wire-decode-roster-repo-divergence)))))
 
-(defun agent-repl-wire--decode-space-subsection-key (message-name value)
+(defun zettel-workspace-wire--decode-space-subsection-key (message-name value)
   "Decode VALUE as MESSAGE-NAME, a space kind carrying one subsection key.
 `RosterOpenRowSpaceSubsection' and `RosterOpenRowSpaceOneShots' share the
 shape `(:key KEY)', KEY a `RosterSubsectionKey'.  Their `count' is
 accepted and not decoded: the sidebar draws it, and nothing in Emacs reads
 it."
-  (let ((object (agent-repl-wire--object message-name value)))
-    (agent-repl-wire--check-keys message-name object '(key count))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object message-name value)))
+    (zettel-workspace-wire--check-keys message-name object '(key count))
+    (zettel-workspace-wire--decoded
      message-name
-     (list :key (agent-repl-wire--decode-message
-                 message-name 'key object #'agent-repl-wire-decode-roster-subsection-key)))))
+     (list :key (zettel-workspace-wire--decode-message
+                 message-name 'key object #'zettel-workspace-wire-decode-roster-subsection-key)))))
 
-(defun agent-repl-wire-decode-roster-open-row-space-subsection (value)
+(defun zettel-workspace-wire-decode-roster-open-row-space-subsection (value)
   "Decode VALUE as `RosterOpenRowSpaceSubsection', a plist `(:key KEY)'."
-  (agent-repl-wire--decode-space-subsection-key "RosterOpenRowSpaceSubsection" value))
+  (zettel-workspace-wire--decode-space-subsection-key "RosterOpenRowSpaceSubsection" value))
 
-(defun agent-repl-wire-decode-roster-open-row-space-one-shots (value)
+(defun zettel-workspace-wire-decode-roster-open-row-space-one-shots (value)
   "Decode VALUE as `RosterOpenRowSpaceOneShots', a plist `(:key KEY)'."
-  (agent-repl-wire--decode-space-subsection-key "RosterOpenRowSpaceOneShots" value))
+  (zettel-workspace-wire--decode-space-subsection-key "RosterOpenRowSpaceOneShots" value))
 
-(defun agent-repl-wire-decode-roster-open-row-space-merge-queue (value)
+(defun zettel-workspace-wire-decode-roster-open-row-space-merge-queue (value)
   "Decode VALUE as `RosterOpenRowSpaceMergeQueue', the merge queue space's header.
 Its fields (`key', the `running' or `paused' run, `escalation',
 `count', `lastMerge') are
 accepted and not decoded: the sidebar draws them, and nothing in Emacs
 reads them.  The kind arm is the fact Emacs takes, so it decodes to nil,
 as an empty arm does."
-  (let ((object (agent-repl-wire--object "RosterOpenRowSpaceMergeQueue" value)))
-    (agent-repl-wire--check-keys "RosterOpenRowSpaceMergeQueue" object '(key running paused escalation count lastMerge))
+  (let ((object (zettel-workspace-wire--object "RosterOpenRowSpaceMergeQueue" value)))
+    (zettel-workspace-wire--check-keys "RosterOpenRowSpaceMergeQueue" object '(key running paused escalation count lastMerge))
     nil))
 
-(defun agent-repl-wire-decode-roster-open-row-space (value)
+(defun zettel-workspace-wire-decode-roster-open-row-space (value)
   "Decode VALUE as `RosterOpenRowSpace', a plist `(:name NAME :kind ARM)'.
 The header of the space an open row's workspace leads.  NAME is the
-space's drawn name (`agent-repl-wire-decode-roster-open-row-space-name');
+space's drawn name (`zettel-workspace-wire-decode-roster-open-row-space-name');
 ARM is its kind, exactly one of `:repository', `:subsection', `:one-shots'
 and `:merge-queue', never unset."
-  (let ((object (agent-repl-wire--object "RosterOpenRowSpace" value)))
-    (agent-repl-wire--check-keys "RosterOpenRowSpace" object
+  (let ((object (zettel-workspace-wire--object "RosterOpenRowSpace" value)))
+    (zettel-workspace-wire--check-keys "RosterOpenRowSpace" object
                                  '(name repository subsection oneShots mergeQueue))
-    (agent-repl-wire--decoded
+    (zettel-workspace-wire--decoded
      "RosterOpenRowSpace"
-     (list :name (agent-repl-wire--decode-message
+     (list :name (zettel-workspace-wire--decode-message
                   "RosterOpenRowSpace" 'name object
-                  #'agent-repl-wire-decode-roster-open-row-space-name)
-           :kind (agent-repl-wire--decode-oneof
+                  #'zettel-workspace-wire-decode-roster-open-row-space-name)
+           :kind (zettel-workspace-wire--decode-oneof
                   "RosterOpenRowSpace" 'kind object
-                  '((repository :repository agent-repl-wire-decode-roster-open-row-space-repository)
-                    (subsection :subsection agent-repl-wire-decode-roster-open-row-space-subsection)
-                    (oneShots :one-shots agent-repl-wire-decode-roster-open-row-space-one-shots)
-                    (mergeQueue :merge-queue agent-repl-wire-decode-roster-open-row-space-merge-queue)))))))
+                  '((repository :repository zettel-workspace-wire-decode-roster-open-row-space-repository)
+                    (subsection :subsection zettel-workspace-wire-decode-roster-open-row-space-subsection)
+                    (oneShots :one-shots zettel-workspace-wire-decode-roster-open-row-space-one-shots)
+                    (mergeQueue :merge-queue zettel-workspace-wire-decode-roster-open-row-space-merge-queue)))))))
 
 ;; Every arm of `RosterOpenRowFoldCover' is an empty message: the arm is the
 ;; row's standing under the folds.
-(defun agent-repl-wire-decode-roster-open-row-fold-cover-uncovered (value)
+(defun zettel-workspace-wire-decode-roster-open-row-fold-cover-uncovered (value)
   "Decode VALUE as the empty message `RosterOpenRowFoldCoverUncovered'."
-  (agent-repl-wire--decode-empty "RosterOpenRowFoldCoverUncovered" value))
+  (zettel-workspace-wire--decode-empty "RosterOpenRowFoldCoverUncovered" value))
 
-(defun agent-repl-wire-decode-roster-open-row-fold-cover-hidden (value)
+(defun zettel-workspace-wire-decode-roster-open-row-fold-cover-hidden (value)
   "Decode VALUE as the empty message `RosterOpenRowFoldCoverHidden'."
-  (agent-repl-wire--decode-empty "RosterOpenRowFoldCoverHidden" value))
+  (zettel-workspace-wire--decode-empty "RosterOpenRowFoldCoverHidden" value))
 
-(defun agent-repl-wire-decode-roster-open-row-fold-cover-surfaced (value)
+(defun zettel-workspace-wire-decode-roster-open-row-fold-cover-surfaced (value)
   "Decode VALUE as the empty message `RosterOpenRowFoldCoverSurfaced'."
-  (agent-repl-wire--decode-empty "RosterOpenRowFoldCoverSurfaced" value))
+  (zettel-workspace-wire--decode-empty "RosterOpenRowFoldCoverSurfaced" value))
 
-(defun agent-repl-wire-decode-roster-open-row-fold-cover (value)
+(defun zettel-workspace-wire-decode-roster-open-row-fold-cover (value)
   "Decode VALUE as `RosterOpenRowFoldCover'.
 The plist is `(:cover ARM :drawn-if-covered BOOL)'.
 `:uncovered' rows no fold covers; `:hidden' rows a fold covers and hides;
 `:surfaced' rows a fold covers and draws anyway.  `:drawn-if-covered' is t
 when a fold covering the row would draw it anyway, whichever arm it stands in."
-  (let ((object (agent-repl-wire--object "RosterOpenRowFoldCover" value)))
-    (agent-repl-wire--check-keys "RosterOpenRowFoldCover" object '(uncovered hidden surfaced drawnIfCovered))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterOpenRowFoldCover" value)))
+    (zettel-workspace-wire--check-keys "RosterOpenRowFoldCover" object '(uncovered hidden surfaced drawnIfCovered))
+    (zettel-workspace-wire--decoded
      "RosterOpenRowFoldCover"
-     (list :cover (agent-repl-wire--decode-oneof
+     (list :cover (zettel-workspace-wire--decode-oneof
                    "RosterOpenRowFoldCover" 'cover object
-                   '((uncovered :uncovered agent-repl-wire-decode-roster-open-row-fold-cover-uncovered)
-                     (hidden :hidden agent-repl-wire-decode-roster-open-row-fold-cover-hidden)
-                     (surfaced :surfaced agent-repl-wire-decode-roster-open-row-fold-cover-surfaced)))
-           :drawn-if-covered (agent-repl-wire--decode-bool
+                   '((uncovered :uncovered zettel-workspace-wire-decode-roster-open-row-fold-cover-uncovered)
+                     (hidden :hidden zettel-workspace-wire-decode-roster-open-row-fold-cover-hidden)
+                     (surfaced :surfaced zettel-workspace-wire-decode-roster-open-row-fold-cover-surfaced)))
+           :drawn-if-covered (zettel-workspace-wire--decode-bool
                               "RosterOpenRowFoldCover" 'drawnIfCovered object)))))
 
-(defun agent-repl-wire-decode-roster-open-row (value)
+(defun zettel-workspace-wire-decode-roster-open-row (value)
   "Decode VALUE as `RosterOpenRow'.  ITS ROW CARRIES ITS IDENTITY ALONE
-\(`agent-repl-wire-decode-roster-row-identity'): the content is the push\='s.
+(`zettel-workspace-wire-decode-roster-row-identity'): the content is the
+push='s.
 The plist is `(:row ROW :tab TAB :children ROWS :repository-blocks BLOCKS
 :children-fold FOLD :fold-cover COVER :recency-gutter GUTTER
 :fold-hides HIDES :space SPACE)'.  CHILDREN are
@@ -1473,499 +1474,503 @@ drawn order; BLOCKS are
 its children of other repositories, one `RosterOpenRowRepositoryBlock' per
 repository, drawn after CHILDREN.  FOLD is set exactly when the row has a
 child of either kind, and folds them all.  COVER is the row's standing under
-the folds (`agent-repl-wire-decode-roster-open-row-fold-cover').  GUTTER is
-the recency gutter (`agent-repl-wire-decode-roster-open-row-recency-gutter'),
+the folds (`zettel-workspace-wire-decode-roster-open-row-fold-cover').  GUTTER
+is
+the recency gutter
+(`zettel-workspace-wire-decode-roster-open-row-recency-gutter'),
 nil when the recency walk reaches no tab of the row soon.  HIDES is the
-row's fold indicator (`agent-repl-wire-decode-roster-fold-hides'), nil
+row's fold indicator (`zettel-workspace-wire-decode-roster-fold-hides'), nil
 unless its collapsed children fold hides a workspace.  SPACE is the space
 the row's workspace leads, drawn as that space's header
-\(`agent-repl-wire-decode-roster-open-row-space'), nil on an ordinary row:
+(`zettel-workspace-wire-decode-roster-open-row-space'), nil on an ordinary row:
 EVERY SPACE IS ITS LEAD'S ROW, so the Open section is one tree of this
 message."
-  (let ((object (agent-repl-wire--object "RosterOpenRow" value)))
-    (agent-repl-wire--check-keys "RosterOpenRow" object '(row tab children repositoryBlocks childrenFold foldCover recencyGutter foldHides space))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterOpenRow" value)))
+    (zettel-workspace-wire--check-keys "RosterOpenRow" object '(row tab children repositoryBlocks childrenFold foldCover recencyGutter foldHides space))
+    (zettel-workspace-wire--decoded
      "RosterOpenRow"
-     (list :row (agent-repl-wire--decode-message
-                 "RosterOpenRow" 'row object #'agent-repl-wire-decode-roster-row-identity)
-           :tab (agent-repl-wire--decode-message
-                 "RosterOpenRow" 'tab object #'agent-repl-wire-decode-roster-open-row-tab)
-           :children (agent-repl-wire--decode-repeated
-                      "RosterOpenRow" 'children object #'agent-repl-wire-decode-roster-open-row)
-           :repository-blocks (agent-repl-wire--decode-repeated
+     (list :row (zettel-workspace-wire--decode-message
+                 "RosterOpenRow" 'row object #'zettel-workspace-wire-decode-roster-row-identity)
+           :tab (zettel-workspace-wire--decode-message
+                 "RosterOpenRow" 'tab object #'zettel-workspace-wire-decode-roster-open-row-tab)
+           :children (zettel-workspace-wire--decode-repeated
+                      "RosterOpenRow" 'children object #'zettel-workspace-wire-decode-roster-open-row)
+           :repository-blocks (zettel-workspace-wire--decode-repeated
                                "RosterOpenRow" 'repositoryBlocks object
-                               #'agent-repl-wire-decode-roster-open-row-repository-block)
-           :children-fold (agent-repl-wire--decode-optional-message
+                               #'zettel-workspace-wire-decode-roster-open-row-repository-block)
+           :children-fold (zettel-workspace-wire--decode-optional-message
                            "RosterOpenRow" 'childrenFold object
-                           #'agent-repl-wire-decode-roster-open-row-children-fold)
-           :fold-cover (agent-repl-wire--decode-message
+                           #'zettel-workspace-wire-decode-roster-open-row-children-fold)
+           :fold-cover (zettel-workspace-wire--decode-message
                         "RosterOpenRow" 'foldCover object
-                        #'agent-repl-wire-decode-roster-open-row-fold-cover)
-           :recency-gutter (agent-repl-wire--decode-optional-message
+                        #'zettel-workspace-wire-decode-roster-open-row-fold-cover)
+           :recency-gutter (zettel-workspace-wire--decode-optional-message
                             "RosterOpenRow" 'recencyGutter object
-                            #'agent-repl-wire-decode-roster-open-row-recency-gutter)
-           :fold-hides (agent-repl-wire--decode-optional-message
+                            #'zettel-workspace-wire-decode-roster-open-row-recency-gutter)
+           :fold-hides (zettel-workspace-wire--decode-optional-message
                         "RosterOpenRow" 'foldHides object
-                        #'agent-repl-wire-decode-roster-fold-hides)
-           :space (agent-repl-wire--decode-optional-message
+                        #'zettel-workspace-wire-decode-roster-fold-hides)
+           :space (zettel-workspace-wire--decode-optional-message
                    "RosterOpenRow" 'space object
-                   #'agent-repl-wire-decode-roster-open-row-space)))))
+                   #'zettel-workspace-wire-decode-roster-open-row-space)))))
 
-(defun agent-repl-wire-roster--decode-key-number (message-name value)
+(defun zettel-workspace-wire-roster--decode-key-number (message-name value)
   "Decode VALUE as MESSAGE-NAME, a row's key number `{number}', and return it.
 The number a shown section's row takes from the number keys (B25), from 1."
-  (let ((object (agent-repl-wire--object message-name value)))
-    (agent-repl-wire--check-keys message-name object '(number))
-    (agent-repl-wire--decode-uint32 message-name 'number object)))
+  (let ((object (zettel-workspace-wire--object message-name value)))
+    (zettel-workspace-wire--check-keys message-name object '(number))
+    (zettel-workspace-wire--decode-uint32 message-name 'number object)))
 
-(defun agent-repl-wire-decode-roster-backlog-row-key-number (value)
+(defun zettel-workspace-wire-decode-roster-backlog-row-key-number (value)
   "Decode VALUE as `RosterBacklogRowKeyNumber' and return its number."
-  (agent-repl-wire-roster--decode-key-number "RosterBacklogRowKeyNumber" value))
+  (zettel-workspace-wire-roster--decode-key-number "RosterBacklogRowKeyNumber" value))
 
-(defun agent-repl-wire-decode-roster-merged-row-key-number (value)
+(defun zettel-workspace-wire-decode-roster-merged-row-key-number (value)
   "Decode VALUE as `RosterMergedRowKeyNumber' and return its number."
-  (agent-repl-wire-roster--decode-key-number "RosterMergedRowKeyNumber" value))
+  (zettel-workspace-wire-roster--decode-key-number "RosterMergedRowKeyNumber" value))
 
-(defun agent-repl-wire-decode-roster-backlog-row (value)
+(defun zettel-workspace-wire-decode-roster-backlog-row (value)
   "Decode VALUE as `RosterBacklogRow', a plist `(:row ROW :key-number K)'.
-ROW carries its identity alone (`agent-repl-wire-decode-roster-row-identity').
+ROW carries its identity alone
+(`zettel-workspace-wire-decode-roster-row-identity').
 A backlogged row stands alone: a move into the backlog clears the
 workspace's parent, so it has no family to nest.  K is the number
 `M-<number>' selects the row by while the Backlog is the section shown
-\(B25), nil while another section is."
-  (let ((object (agent-repl-wire--object "RosterBacklogRow" value)))
-    (agent-repl-wire--check-keys "RosterBacklogRow" object '(row keyNumber))
-    (agent-repl-wire--decoded
+(B25), nil while another section is."
+  (let ((object (zettel-workspace-wire--object "RosterBacklogRow" value)))
+    (zettel-workspace-wire--check-keys "RosterBacklogRow" object '(row keyNumber))
+    (zettel-workspace-wire--decoded
      "RosterBacklogRow"
-     (list :row (agent-repl-wire--decode-message
-                 "RosterBacklogRow" 'row object #'agent-repl-wire-decode-roster-row-identity)
-           :key-number (agent-repl-wire--decode-optional-message
+     (list :row (zettel-workspace-wire--decode-message
+                 "RosterBacklogRow" 'row object #'zettel-workspace-wire-decode-roster-row-identity)
+           :key-number (zettel-workspace-wire--decode-optional-message
                         "RosterBacklogRow" 'keyNumber object
-                        #'agent-repl-wire-decode-roster-backlog-row-key-number)))))
+                        #'zettel-workspace-wire-decode-roster-backlog-row-key-number)))))
 
-(defun agent-repl-wire-decode-roster-backlog-rows (value)
+(defun zettel-workspace-wire-decode-roster-backlog-rows (value)
   "Decode VALUE as `RosterBacklogRows', a plist `(:rows BACKLOG-ROWS)'."
-  (agent-repl-wire--decode-row-list "RosterBacklogRows" value #'agent-repl-wire-decode-roster-backlog-row))
+  (zettel-workspace-wire--decode-row-list "RosterBacklogRows" value #'zettel-workspace-wire-decode-roster-backlog-row))
 
-(defun agent-repl-wire-decode-roster-merged-row (value)
+(defun zettel-workspace-wire-decode-roster-merged-row (value)
   "Decode VALUE as `RosterMergedRow', a plist `(:row ROW :key-number K)'.
 It nests nothing.  K is the number `M-<number>' selects the row by while
 Recently Merged is the section shown (B25), nil while another section is."
-  (let ((object (agent-repl-wire--object "RosterMergedRow" value)))
-    (agent-repl-wire--check-keys "RosterMergedRow" object '(row keyNumber))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterMergedRow" value)))
+    (zettel-workspace-wire--check-keys "RosterMergedRow" object '(row keyNumber))
+    (zettel-workspace-wire--decoded
      "RosterMergedRow"
-     (list :row (agent-repl-wire--decode-message
-                 "RosterMergedRow" 'row object #'agent-repl-wire-decode-roster-row)
-           :key-number (agent-repl-wire--decode-optional-message
+     (list :row (zettel-workspace-wire--decode-message
+                 "RosterMergedRow" 'row object #'zettel-workspace-wire-decode-roster-row)
+           :key-number (zettel-workspace-wire--decode-optional-message
                         "RosterMergedRow" 'keyNumber object
-                        #'agent-repl-wire-decode-roster-merged-row-key-number)))))
+                        #'zettel-workspace-wire-decode-roster-merged-row-key-number)))))
 
-(defun agent-repl-wire-decode-roster-merged-rows (value)
+(defun zettel-workspace-wire-decode-roster-merged-rows (value)
   "Decode VALUE as `RosterMergedRows', a plist `(:rows MERGED-ROWS)'."
-  (agent-repl-wire--decode-row-list "RosterMergedRows" value #'agent-repl-wire-decode-roster-merged-row))
+  (zettel-workspace-wire--decode-row-list "RosterMergedRows" value #'zettel-workspace-wire-decode-roster-merged-row))
 
-(defun agent-repl-wire-decode-roster-finished-row (value)
+(defun zettel-workspace-wire-decode-roster-finished-row (value)
   "Decode VALUE as `RosterFinishedRow', a plist `(:row ROW)'.  It nests nothing."
-  (let ((object (agent-repl-wire--object "RosterFinishedRow" value)))
-    (agent-repl-wire--check-keys "RosterFinishedRow" object '(row))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterFinishedRow" value)))
+    (zettel-workspace-wire--check-keys "RosterFinishedRow" object '(row))
+    (zettel-workspace-wire--decoded
      "RosterFinishedRow"
-     (list :row (agent-repl-wire--decode-message
-                 "RosterFinishedRow" 'row object #'agent-repl-wire-decode-roster-row)))))
+     (list :row (zettel-workspace-wire--decode-message
+                 "RosterFinishedRow" 'row object #'zettel-workspace-wire-decode-roster-row)))))
 
-(defun agent-repl-wire-decode-roster-finished-rows (value)
+(defun zettel-workspace-wire-decode-roster-finished-rows (value)
   "Decode VALUE as `RosterFinishedRows', a plist `(:rows FINISHED-ROWS)'.
 Every finished workspace that is not a recent merge, which no section
 draws but the editor's switcher reaches."
-  (agent-repl-wire--decode-row-list "RosterFinishedRows" value #'agent-repl-wire-decode-roster-finished-row))
+  (zettel-workspace-wire--decode-row-list "RosterFinishedRows" value #'zettel-workspace-wire-decode-roster-finished-row))
 
 ;;;; ---- Sections ----
 
-(defun agent-repl-wire-decode-roster-section-header-label (value)
+(defun zettel-workspace-wire-decode-roster-section-header-label (value)
   "Decode `RosterSectionHeader''s `label' field VALUE as a RosterLabel."
-  (agent-repl-wire-decode-roster-label value))
+  (zettel-workspace-wire-decode-roster-label value))
 
-(defun agent-repl-wire-decode-roster-section-header-count (value)
+(defun zettel-workspace-wire-decode-roster-section-header-count (value)
   "Decode `RosterSectionHeader''s `count' field VALUE as a RosterSectionCount."
-  (agent-repl-wire-decode-roster-section-count value))
+  (zettel-workspace-wire-decode-roster-section-count value))
 
-(defun agent-repl-wire-decode-roster-section-header (value)
+(defun zettel-workspace-wire-decode-roster-section-header (value)
   "Decode VALUE as `RosterSectionHeader', a plist `(:label :count)'.
 Fold state is WEBVIEW-LOCAL and is no element of this view."
-  (let ((object (agent-repl-wire--object "RosterSectionHeader" value)))
-    (agent-repl-wire--check-keys "RosterSectionHeader" object '(label count))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterSectionHeader" value)))
+    (zettel-workspace-wire--check-keys "RosterSectionHeader" object '(label count))
+    (zettel-workspace-wire--decoded
      "RosterSectionHeader"
-     (list :label (agent-repl-wire--decode-message
+     (list :label (zettel-workspace-wire--decode-message
                    "RosterSectionHeader" 'label object
-                   #'agent-repl-wire-decode-roster-section-header-label)
-           :count (agent-repl-wire--decode-message
+                   #'zettel-workspace-wire-decode-roster-section-header-label)
+           :count (zettel-workspace-wire--decode-message
                    "RosterSectionHeader" 'count object
-                   #'agent-repl-wire-decode-roster-section-header-count)))))
+                   #'zettel-workspace-wire-decode-roster-section-header-count)))))
 
-(defun agent-repl-wire-decode-roster-repo-key-repository (value)
+(defun zettel-workspace-wire-decode-roster-repo-key-repository (value)
   "Decode `RosterRepoKey''s `repository' field VALUE as a RepositoryRef."
-  (agent-repl-wire-decode-repository-ref value))
+  (zettel-workspace-wire-decode-repository-ref value))
 
-(defun agent-repl-wire-decode-roster-repo-key (value)
+(defun zettel-workspace-wire-decode-roster-repo-key (value)
   "Decode VALUE as `RosterRepoKey', a plist `(:repository REF)'.
 The fold key and the join key — and the echo token CreateWorkspace takes
 back."
-  (let ((object (agent-repl-wire--object "RosterRepoKey" value)))
-    (agent-repl-wire--check-keys "RosterRepoKey" object '(repository))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterRepoKey" value)))
+    (zettel-workspace-wire--check-keys "RosterRepoKey" object '(repository))
+    (zettel-workspace-wire--decoded
      "RosterRepoKey"
-     (list :repository (agent-repl-wire--decode-message
+     (list :repository (zettel-workspace-wire--decode-message
                         "RosterRepoKey" 'repository object
-                        #'agent-repl-wire-decode-roster-repo-key-repository)))))
+                        #'zettel-workspace-wire-decode-roster-repo-key-repository)))))
 
-(defun agent-repl-wire-decode-roster-repo-divergence-pending (value)
+(defun zettel-workspace-wire-decode-roster-repo-divergence-pending (value)
   "Decode VALUE as the empty message `RosterRepoDivergencePending'."
-  (agent-repl-wire--decode-empty "RosterRepoDivergencePending" value))
+  (zettel-workspace-wire--decode-empty "RosterRepoDivergencePending" value))
 
-(defun agent-repl-wire-decode-roster-repo-divergence-counted (value)
+(defun zettel-workspace-wire-decode-roster-repo-divergence-counted (value)
   "Decode VALUE as `RosterRepoDivergenceCounted'.
 A plist `(:branch :upstream :ahead :behind)'."
-  (let ((object (agent-repl-wire--object "RosterRepoDivergenceCounted" value)))
-    (agent-repl-wire--check-keys "RosterRepoDivergenceCounted" object
+  (let ((object (zettel-workspace-wire--object "RosterRepoDivergenceCounted" value)))
+    (zettel-workspace-wire--check-keys "RosterRepoDivergenceCounted" object
                                  '(branch upstream ahead behind))
-    (agent-repl-wire--decoded
+    (zettel-workspace-wire--decoded
      "RosterRepoDivergenceCounted"
-     (list :branch (agent-repl-wire--decode-string
+     (list :branch (zettel-workspace-wire--decode-string
                     "RosterRepoDivergenceCounted" 'branch object)
-           :upstream (agent-repl-wire--decode-string
+           :upstream (zettel-workspace-wire--decode-string
                       "RosterRepoDivergenceCounted" 'upstream object)
-           :ahead (agent-repl-wire--decode-uint32
+           :ahead (zettel-workspace-wire--decode-uint32
                    "RosterRepoDivergenceCounted" 'ahead object)
-           :behind (agent-repl-wire--decode-uint32
+           :behind (zettel-workspace-wire--decode-uint32
                     "RosterRepoDivergenceCounted" 'behind object)))))
 
-(defun agent-repl-wire-decode-roster-repo-divergence-no-upstream (value)
+(defun zettel-workspace-wire-decode-roster-repo-divergence-no-upstream (value)
   "Decode VALUE as `RosterRepoDivergenceNoUpstream', a plist `(:branch)'."
-  (let ((object (agent-repl-wire--object "RosterRepoDivergenceNoUpstream" value)))
-    (agent-repl-wire--check-keys "RosterRepoDivergenceNoUpstream" object '(branch))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterRepoDivergenceNoUpstream" value)))
+    (zettel-workspace-wire--check-keys "RosterRepoDivergenceNoUpstream" object '(branch))
+    (zettel-workspace-wire--decoded
      "RosterRepoDivergenceNoUpstream"
-     (list :branch (agent-repl-wire--decode-string
+     (list :branch (zettel-workspace-wire--decode-string
                     "RosterRepoDivergenceNoUpstream" 'branch object)))))
 
-(defun agent-repl-wire-decode-roster-repo-divergence-failed (value)
+(defun zettel-workspace-wire-decode-roster-repo-divergence-failed (value)
   "Decode VALUE as `RosterRepoDivergenceFailed', a plist `(:reason)'."
-  (let ((object (agent-repl-wire--object "RosterRepoDivergenceFailed" value)))
-    (agent-repl-wire--check-keys "RosterRepoDivergenceFailed" object '(reason))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterRepoDivergenceFailed" value)))
+    (zettel-workspace-wire--check-keys "RosterRepoDivergenceFailed" object '(reason))
+    (zettel-workspace-wire--decoded
      "RosterRepoDivergenceFailed"
-     (list :reason (agent-repl-wire--decode-string
+     (list :reason (zettel-workspace-wire--decode-string
                     "RosterRepoDivergenceFailed" 'reason object)))))
 
-(defun agent-repl-wire-decode-roster-repo-divergence (value)
+(defun zettel-workspace-wire-decode-roster-repo-divergence (value)
   "Decode VALUE as `RosterRepoDivergence', a plist `(:state)'.
 The repository's primary branch against its upstream, which the webview
 draws as the section label's hover.  Emacs draws nothing from it, but the
 codec refuses unknown fields, so it is decoded and validated whole.  THE
 ARM IS THE MEASUREMENT'S OUTCOME, and it is never unset."
-  (let ((object (agent-repl-wire--object "RosterRepoDivergence" value)))
-    (agent-repl-wire--check-keys "RosterRepoDivergence" object
+  (let ((object (zettel-workspace-wire--object "RosterRepoDivergence" value)))
+    (zettel-workspace-wire--check-keys "RosterRepoDivergence" object
                                  '(pending counted noUpstream failed))
-    (agent-repl-wire--decoded
+    (zettel-workspace-wire--decoded
      "RosterRepoDivergence"
      (list :state
-           (agent-repl-wire--decode-oneof
+           (zettel-workspace-wire--decode-oneof
             "RosterRepoDivergence" 'state object
-            '((pending :pending agent-repl-wire-decode-roster-repo-divergence-pending)
-              (counted :counted agent-repl-wire-decode-roster-repo-divergence-counted)
-              (noUpstream :no-upstream agent-repl-wire-decode-roster-repo-divergence-no-upstream)
-              (failed :failed agent-repl-wire-decode-roster-repo-divergence-failed)))))))
+            '((pending :pending zettel-workspace-wire-decode-roster-repo-divergence-pending)
+              (counted :counted zettel-workspace-wire-decode-roster-repo-divergence-counted)
+              (noUpstream :no-upstream zettel-workspace-wire-decode-roster-repo-divergence-no-upstream)
+              (failed :failed zettel-workspace-wire-decode-roster-repo-divergence-failed)))))))
 
-(defun agent-repl-wire-decode-roster-subsection-key (value)
+(defun zettel-workspace-wire-decode-roster-subsection-key (value)
   "Decode VALUE as `RosterSubsectionKey', a plist `(:subsection-id)'.
 The ID, NOT the name: a subsection can be renamed without becoming another."
-  (let ((object (agent-repl-wire--object "RosterSubsectionKey" value)))
-    (agent-repl-wire--check-keys "RosterSubsectionKey" object '(subsectionId))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterSubsectionKey" value)))
+    (zettel-workspace-wire--check-keys "RosterSubsectionKey" object '(subsectionId))
+    (zettel-workspace-wire--decoded
      "RosterSubsectionKey"
-     (list :subsection-id (agent-repl-wire--decode-string
+     (list :subsection-id (zettel-workspace-wire--decode-string
                            "RosterSubsectionKey" 'subsectionId object)))))
 
-(defun agent-repl-wire-decode-roster-merged-section-header (value)
+(defun zettel-workspace-wire-decode-roster-merged-section-header (value)
   "Decode `RosterMergedSection''s `header' field VALUE.
 A plist `(:label L :count C)': the Recently Merged section's header
 carries its COUNT, every merged workspace of every group, since its rows
 are paged on demand and the count is then the only account of the merges
 not drawn."
-  (agent-repl-wire-decode-roster-section-header value))
+  (zettel-workspace-wire-decode-roster-section-header value))
 
-(defun agent-repl-wire-decode-roster-merged-repo-group-key (value)
+(defun zettel-workspace-wire-decode-roster-merged-repo-group-key (value)
   "Decode `RosterMergedRepoGroup''s `key' field VALUE as a RosterRepoKey."
-  (agent-repl-wire-decode-roster-repo-key value))
+  (zettel-workspace-wire-decode-roster-repo-key value))
 
-(defun agent-repl-wire-decode-roster-merged-repo-group-header-label (value)
+(defun zettel-workspace-wire-decode-roster-merged-repo-group-header-label (value)
   "Decode `RosterMergedRepoGroupHeader''s `label' field VALUE."
-  (agent-repl-wire-decode-roster-label value))
+  (zettel-workspace-wire-decode-roster-label value))
 
-(defun agent-repl-wire-decode-roster-merged-repo-group-header (value)
+(defun zettel-workspace-wire-decode-roster-merged-repo-group-header (value)
   "Decode VALUE as `RosterMergedRepoGroupHeader', a plist `(:label L)'.
 A group's header is its repository's label and nothing to toggle."
-  (let ((object (agent-repl-wire--object "RosterMergedRepoGroupHeader" value)))
-    (agent-repl-wire--check-keys "RosterMergedRepoGroupHeader" object '(label))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterMergedRepoGroupHeader" value)))
+    (zettel-workspace-wire--check-keys "RosterMergedRepoGroupHeader" object '(label))
+    (zettel-workspace-wire--decoded
      "RosterMergedRepoGroupHeader"
-     (list :label (agent-repl-wire--decode-message
+     (list :label (zettel-workspace-wire--decode-message
                    "RosterMergedRepoGroupHeader" 'label object
-                   #'agent-repl-wire-decode-roster-merged-repo-group-header-label)))))
+                   #'zettel-workspace-wire-decode-roster-merged-repo-group-header-label)))))
 
-(defun agent-repl-wire-decode-roster-merged-repo-group-count (value)
+(defun zettel-workspace-wire-decode-roster-merged-repo-group-count (value)
   "Decode VALUE as `RosterMergedRepoGroupCount', a plist `(:merges N)'."
-  (let ((object (agent-repl-wire--object "RosterMergedRepoGroupCount" value)))
-    (agent-repl-wire--check-keys "RosterMergedRepoGroupCount" object '(merges))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterMergedRepoGroupCount" value)))
+    (zettel-workspace-wire--check-keys "RosterMergedRepoGroupCount" object '(merges))
+    (zettel-workspace-wire--decoded
      "RosterMergedRepoGroupCount"
-     (list :merges (agent-repl-wire--decode-uint32
+     (list :merges (zettel-workspace-wire--decode-uint32
                     "RosterMergedRepoGroupCount" 'merges object)))))
 
-(defun agent-repl-wire-decode-roster-merged-repo-group-latest (value)
+(defun zettel-workspace-wire-decode-roster-merged-repo-group-latest (value)
   "Decode VALUE as `RosterMergedRepoGroupLatest', a plist `(:merged-at-ms MS)'."
-  (let ((object (agent-repl-wire--object "RosterMergedRepoGroupLatest" value)))
-    (agent-repl-wire--check-keys "RosterMergedRepoGroupLatest" object '(mergedAtMs))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterMergedRepoGroupLatest" value)))
+    (zettel-workspace-wire--check-keys "RosterMergedRepoGroupLatest" object '(mergedAtMs))
+    (zettel-workspace-wire--decoded
      "RosterMergedRepoGroupLatest"
-     (list :merged-at-ms (agent-repl-wire--decode-int64
+     (list :merged-at-ms (zettel-workspace-wire--decode-int64
                           "RosterMergedRepoGroupLatest" 'mergedAtMs object)))))
 
-(defun agent-repl-wire-decode-roster-merged-repo-group-recent-merge (value)
+(defun zettel-workspace-wire-decode-roster-merged-repo-group-recent-merge (value)
   "Decode VALUE as `RosterMergedRepoGroupRecentMerge'.
 A plist `(:merged-at-ms MS :commits N-or-nil)': COMMITS is nil when the
 daemon has no count for the merge, never zero for an uncounted one."
-  (let ((object (agent-repl-wire--object "RosterMergedRepoGroupRecentMerge" value)))
-    (agent-repl-wire--check-keys "RosterMergedRepoGroupRecentMerge" object
+  (let ((object (zettel-workspace-wire--object "RosterMergedRepoGroupRecentMerge" value)))
+    (zettel-workspace-wire--check-keys "RosterMergedRepoGroupRecentMerge" object
                                  '(mergedAtMs commits))
-    (agent-repl-wire--decoded
+    (zettel-workspace-wire--decoded
      "RosterMergedRepoGroupRecentMerge"
-     (list :merged-at-ms (agent-repl-wire--decode-int64
+     (list :merged-at-ms (zettel-workspace-wire--decode-int64
                           "RosterMergedRepoGroupRecentMerge" 'mergedAtMs object)
-           :commits (agent-repl-wire--decode-optional-uint32
+           :commits (zettel-workspace-wire--decode-optional-uint32
                      "RosterMergedRepoGroupRecentMerge" 'commits object)))))
 
-(defun agent-repl-wire-decode-roster-merged-repo-group-summary (value)
+(defun zettel-workspace-wire-decode-roster-merged-repo-group-summary (value)
   "Decode VALUE as `RosterMergedRepoGroupSummary'.
 A plist `(:count C :latest L :recent MERGES)': what a group's header says
 about ALL its merges, whichever pages of its rows are loaded.  Emacs draws
 none of it; it is decoded because the codec refuses unknown fields."
-  (let ((object (agent-repl-wire--object "RosterMergedRepoGroupSummary" value)))
-    (agent-repl-wire--check-keys "RosterMergedRepoGroupSummary" object
+  (let ((object (zettel-workspace-wire--object "RosterMergedRepoGroupSummary" value)))
+    (zettel-workspace-wire--check-keys "RosterMergedRepoGroupSummary" object
                                  '(count latest recent))
-    (agent-repl-wire--decoded
+    (zettel-workspace-wire--decoded
      "RosterMergedRepoGroupSummary"
-     (list :count (agent-repl-wire--decode-message
+     (list :count (zettel-workspace-wire--decode-message
                    "RosterMergedRepoGroupSummary" 'count object
-                   #'agent-repl-wire-decode-roster-merged-repo-group-count)
-           :latest (agent-repl-wire--decode-message
+                   #'zettel-workspace-wire-decode-roster-merged-repo-group-count)
+           :latest (zettel-workspace-wire--decode-message
                     "RosterMergedRepoGroupSummary" 'latest object
-                    #'agent-repl-wire-decode-roster-merged-repo-group-latest)
-           :recent (agent-repl-wire--decode-repeated
+                    #'zettel-workspace-wire-decode-roster-merged-repo-group-latest)
+           :recent (zettel-workspace-wire--decode-repeated
                     "RosterMergedRepoGroupSummary" 'recent object
-                    #'agent-repl-wire-decode-roster-merged-repo-group-recent-merge)))))
+                    #'zettel-workspace-wire-decode-roster-merged-repo-group-recent-merge)))))
 
-(defun agent-repl-wire-decode-roster-merged-repo-group (value)
+(defun zettel-workspace-wire-decode-roster-merged-repo-group (value)
   "Decode VALUE as `RosterMergedRepoGroup'.
 A plist `(:key :header :summary)'.  One repository in the Recently Merged
 section: its SUMMARY, never its rows, which are paged on demand
-\(`agent-repl-wire-decode-list-merged-workspaces-response')."
-  (let ((object (agent-repl-wire--object "RosterMergedRepoGroup" value)))
-    (agent-repl-wire--check-keys "RosterMergedRepoGroup" object
+\(`zettel-workspace-wire-decode-list-merged-workspaces-response')."
+  (let ((object (zettel-workspace-wire--object "RosterMergedRepoGroup" value)))
+    (zettel-workspace-wire--check-keys "RosterMergedRepoGroup" object
                                  '(key header summary))
-    (agent-repl-wire--decoded
+    (zettel-workspace-wire--decoded
      "RosterMergedRepoGroup"
-     (list :key (agent-repl-wire--decode-message
+     (list :key (zettel-workspace-wire--decode-message
                  "RosterMergedRepoGroup" 'key object
-                 #'agent-repl-wire-decode-roster-merged-repo-group-key)
-           :header (agent-repl-wire--decode-message
+                 #'zettel-workspace-wire-decode-roster-merged-repo-group-key)
+           :header (zettel-workspace-wire--decode-message
                     "RosterMergedRepoGroup" 'header object
-                    #'agent-repl-wire-decode-roster-merged-repo-group-header)
-           :summary (agent-repl-wire--decode-message
+                    #'zettel-workspace-wire-decode-roster-merged-repo-group-header)
+           :summary (zettel-workspace-wire--decode-message
                      "RosterMergedRepoGroup" 'summary object
-                     #'agent-repl-wire-decode-roster-merged-repo-group-summary)))))
+                     #'zettel-workspace-wire-decode-roster-merged-repo-group-summary)))))
 
-(defun agent-repl-wire-decode-roster-merged-section-expanded (value)
+(defun zettel-workspace-wire-decode-roster-merged-section-expanded (value)
   "Decode VALUE as the empty message `RosterMergedSectionExpanded'."
-  (agent-repl-wire--decode-empty "RosterMergedSectionExpanded" value))
+  (zettel-workspace-wire--decode-empty "RosterMergedSectionExpanded" value))
 
-(defun agent-repl-wire-decode-roster-merged-section-collapsed (value)
+(defun zettel-workspace-wire-decode-roster-merged-section-collapsed (value)
   "Decode VALUE as the empty message `RosterMergedSectionCollapsed'."
-  (agent-repl-wire--decode-empty "RosterMergedSectionCollapsed" value))
+  (zettel-workspace-wire--decode-empty "RosterMergedSectionCollapsed" value))
 
-(defun agent-repl-wire-decode-roster-merged-section-fold (object)
+(defun zettel-workspace-wire-decode-roster-merged-section-fold (object)
   "Decode `RosterMergedSection''s `fold' oneof from OBJECT.
 THE ARM IS THE FOLD, the daemon's view state; it is never unset."
-  (agent-repl-wire--decode-oneof
+  (zettel-workspace-wire--decode-oneof
    "RosterMergedSection" 'fold object
-   '((expanded :expanded agent-repl-wire-decode-roster-merged-section-expanded)
-     (collapsed :collapsed agent-repl-wire-decode-roster-merged-section-collapsed))))
+   '((expanded :expanded zettel-workspace-wire-decode-roster-merged-section-expanded)
+     (collapsed :collapsed zettel-workspace-wire-decode-roster-merged-section-collapsed))))
 
-(defun agent-repl-wire-decode-roster-merged-revision (value)
+(defun zettel-workspace-wire-decode-roster-merged-revision (value)
   "Decode VALUE as `RosterMergedRevision', a plist `(:revision N)'.
 The identity of one set of merged workspaces: only equality is read off it."
-  (let ((object (agent-repl-wire--object "RosterMergedRevision" value)))
-    (agent-repl-wire--check-keys "RosterMergedRevision" object '(revision))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterMergedRevision" value)))
+    (zettel-workspace-wire--check-keys "RosterMergedRevision" object '(revision))
+    (zettel-workspace-wire--decoded
      "RosterMergedRevision"
-     (list :revision (agent-repl-wire--decode-uint64
+     (list :revision (zettel-workspace-wire--decode-uint64
                       "RosterMergedRevision" 'revision object)))))
 
-(defun agent-repl-wire-decode-roster-merged-key-target (value)
+(defun zettel-workspace-wire-decode-roster-merged-key-target (value)
   "Decode VALUE as `RosterMergedKeyTarget', `(:number N :workspace REF)'.
 The merged workspace `M-N' selects while Recently Merged is shown (B25)."
-  (let ((object (agent-repl-wire--object "RosterMergedKeyTarget" value)))
-    (agent-repl-wire--check-keys "RosterMergedKeyTarget" object '(number workspace))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterMergedKeyTarget" value)))
+    (zettel-workspace-wire--check-keys "RosterMergedKeyTarget" object '(number workspace))
+    (zettel-workspace-wire--decoded
      "RosterMergedKeyTarget"
-     (list :number (agent-repl-wire--decode-uint32 "RosterMergedKeyTarget" 'number object)
-           :workspace (agent-repl-wire--decode-message
+     (list :number (zettel-workspace-wire--decode-uint32 "RosterMergedKeyTarget" 'number object)
+           :workspace (zettel-workspace-wire--decode-message
                        "RosterMergedKeyTarget" 'workspace object
-                       #'agent-repl-wire-decode-workspace-ref)))))
+                       #'zettel-workspace-wire-decode-workspace-ref)))))
 
-(defun agent-repl-wire-decode-roster-merged-section (value)
+(defun zettel-workspace-wire-decode-roster-merged-section (value)
   "Decode VALUE as `RosterMergedSection', the RECENTLY MERGED stream.
 A plist `(:header :groups :merged-revision :key-targets :fold)'.
 The Recently Merged section has no key of its own — the roster carries
 exactly one.  It holds one `RosterMergedRepoGroup' per repository with
-a recent merge.  KEY-TARGETS are the number keys\=' merged workspaces
-while the section is shown (`agent-repl-wire-decode-roster-merged-key-target'),
+a recent merge.  KEY-TARGETS are the number keys=' merged workspaces
+while the section is shown
+(`zettel-workspace-wire-decode-roster-merged-key-target'),
 nil while another is: the rows are paged, so the push states them."
-  (let ((object (agent-repl-wire--object "RosterMergedSection" value)))
-    (agent-repl-wire--check-keys "RosterMergedSection" object
+  (let ((object (zettel-workspace-wire--object "RosterMergedSection" value)))
+    (zettel-workspace-wire--check-keys "RosterMergedSection" object
                                  '(header groups mergedRevision keyTargets expanded collapsed fitted sized))
-    (agent-repl-wire--decoded
+    (zettel-workspace-wire--decoded
      "RosterMergedSection"
-     (list :header (agent-repl-wire--decode-message
+     (list :header (zettel-workspace-wire--decode-message
                     "RosterMergedSection" 'header object
-                    #'agent-repl-wire-decode-roster-merged-section-header)
-           :groups (agent-repl-wire--decode-repeated
+                    #'zettel-workspace-wire-decode-roster-merged-section-header)
+           :groups (zettel-workspace-wire--decode-repeated
                     "RosterMergedSection" 'groups object
-                    #'agent-repl-wire-decode-roster-merged-repo-group)
-           :merged-revision (agent-repl-wire--decode-message
+                    #'zettel-workspace-wire-decode-roster-merged-repo-group)
+           :merged-revision (zettel-workspace-wire--decode-message
                              "RosterMergedSection" 'mergedRevision object
-                             #'agent-repl-wire-decode-roster-merged-revision)
-           :key-targets (agent-repl-wire--decode-repeated
+                             #'zettel-workspace-wire-decode-roster-merged-revision)
+           :key-targets (zettel-workspace-wire--decode-repeated
                          "RosterMergedSection" 'keyTargets object
-                         #'agent-repl-wire-decode-roster-merged-key-target)
-           :fold (agent-repl-wire-decode-roster-merged-section-fold object)))))
+                         #'zettel-workspace-wire-decode-roster-merged-key-target)
+           :fold (zettel-workspace-wire-decode-roster-merged-section-fold object)))))
 
 ;;;; ---- The backlog ----
 
-(defun agent-repl-wire-decode-roster-backlog-section-header (value)
+(defun zettel-workspace-wire-decode-roster-backlog-section-header (value)
   "Decode `RosterBacklogSection''s `header' field VALUE."
-  (agent-repl-wire-decode-roster-section-header value))
+  (zettel-workspace-wire-decode-roster-section-header value))
 
-(defun agent-repl-wire-decode-roster-backlog-section-expanded (value)
+(defun zettel-workspace-wire-decode-roster-backlog-section-expanded (value)
   "Decode VALUE as the empty message `RosterBacklogSectionExpanded'."
-  (agent-repl-wire--decode-empty "RosterBacklogSectionExpanded" value))
+  (zettel-workspace-wire--decode-empty "RosterBacklogSectionExpanded" value))
 
-(defun agent-repl-wire-decode-roster-backlog-section-collapsed (value)
+(defun zettel-workspace-wire-decode-roster-backlog-section-collapsed (value)
   "Decode VALUE as the empty message `RosterBacklogSectionCollapsed'."
-  (agent-repl-wire--decode-empty "RosterBacklogSectionCollapsed" value))
+  (zettel-workspace-wire--decode-empty "RosterBacklogSectionCollapsed" value))
 
-(defun agent-repl-wire-decode-roster-backlog-section-fold (object)
+(defun zettel-workspace-wire-decode-roster-backlog-section-fold (object)
   "Decode `RosterBacklogSection''s `fold' oneof from OBJECT.
 THE ARM IS THE FOLD, the daemon's view state; it is never unset.  It folds
 sidebar rows only: a backlogged workspace is off the tab bar either way."
-  (agent-repl-wire--decode-oneof
+  (zettel-workspace-wire--decode-oneof
    "RosterBacklogSection" 'fold object
-   '((expanded :expanded agent-repl-wire-decode-roster-backlog-section-expanded)
-     (collapsed :collapsed agent-repl-wire-decode-roster-backlog-section-collapsed))))
+   '((expanded :expanded zettel-workspace-wire-decode-roster-backlog-section-expanded)
+     (collapsed :collapsed zettel-workspace-wire-decode-roster-backlog-section-collapsed))))
 
-(defun agent-repl-wire-decode-roster-backlog-section (value)
+(defun zettel-workspace-wire-decode-roster-backlog-section (value)
   "Decode VALUE as `RosterBacklogSection', a plist `(:header :backlog-rows :fold)'.
 It has no key of its own — the roster carries exactly one — so a `key' on
 the wire is an unknown field.  Its `spaces', the same rows grouped by
 repository and space, is accepted and not decoded: the sidebar draws it,
 and Emacs reads the flat `backlogRows', which hold the same rows in the
 same order."
-  (let ((object (agent-repl-wire--object "RosterBacklogSection" value)))
-    (agent-repl-wire--check-keys "RosterBacklogSection" object
+  (let ((object (zettel-workspace-wire--object "RosterBacklogSection" value)))
+    (zettel-workspace-wire--check-keys "RosterBacklogSection" object
                                  '(header backlogRows spaces expanded collapsed fitted sized))
-    (agent-repl-wire--decoded
+    (zettel-workspace-wire--decoded
      "RosterBacklogSection"
-     (list :header (agent-repl-wire--decode-message
+     (list :header (zettel-workspace-wire--decode-message
                     "RosterBacklogSection" 'header object
-                    #'agent-repl-wire-decode-roster-backlog-section-header)
-           :backlog-rows (agent-repl-wire--decode-message
+                    #'zettel-workspace-wire-decode-roster-backlog-section-header)
+           :backlog-rows (zettel-workspace-wire--decode-message
                          "RosterBacklogSection" 'backlogRows object
-                         #'agent-repl-wire-decode-roster-backlog-rows)
-           :fold (agent-repl-wire-decode-roster-backlog-section-fold object)))))
+                         #'zettel-workspace-wire-decode-roster-backlog-rows)
+           :fold (zettel-workspace-wire-decode-roster-backlog-section-fold object)))))
 
 ;;;; ---- The open-workspaces section ----
 
-(defun agent-repl-wire-decode-roster-open-section-label (value)
+(defun zettel-workspace-wire-decode-roster-open-section-label (value)
   "Decode `RosterOpenSection''s `label' field VALUE."
-  (agent-repl-wire-decode-roster-label value))
+  (zettel-workspace-wire-decode-roster-label value))
 
-(defun agent-repl-wire-decode-roster-open-section-expanded (value)
+(defun zettel-workspace-wire-decode-roster-open-section-expanded (value)
   "Decode VALUE as the empty message `RosterOpenSectionExpanded'."
-  (agent-repl-wire--decode-empty "RosterOpenSectionExpanded" value))
+  (zettel-workspace-wire--decode-empty "RosterOpenSectionExpanded" value))
 
-(defun agent-repl-wire-decode-roster-open-section-collapsed (value)
+(defun zettel-workspace-wire-decode-roster-open-section-collapsed (value)
   "Decode VALUE as the empty message `RosterOpenSectionCollapsed'."
-  (agent-repl-wire--decode-empty "RosterOpenSectionCollapsed" value))
+  (zettel-workspace-wire--decode-empty "RosterOpenSectionCollapsed" value))
 
-(defun agent-repl-wire-decode-roster-open-section (value)
+(defun zettel-workspace-wire-decode-roster-open-section (value)
   "Decode VALUE as `RosterOpenSection'.
 The result is a plist `(:label :fold)'.
 The heading over the repositories' spaces; its fold folds sidebar rows
 only, so the tab bar reads nothing off it.  It is decoded because the
 codec refuses unknown fields."
-  (let ((object (agent-repl-wire--object "RosterOpenSection" value)))
-    (agent-repl-wire--check-keys "RosterOpenSection" object
+  (let ((object (zettel-workspace-wire--object "RosterOpenSection" value)))
+    (zettel-workspace-wire--check-keys "RosterOpenSection" object
                                  '(label expanded collapsed))
-    (agent-repl-wire--decoded
+    (zettel-workspace-wire--decoded
      "RosterOpenSection"
-     (list :label (agent-repl-wire--decode-message
+     (list :label (zettel-workspace-wire--decode-message
                    "RosterOpenSection" 'label object
-                   #'agent-repl-wire-decode-roster-open-section-label)
-           :fold (agent-repl-wire--decode-oneof
+                   #'zettel-workspace-wire-decode-roster-open-section-label)
+           :fold (zettel-workspace-wire--decode-oneof
                   "RosterOpenSection" 'fold object
-                  '((expanded :expanded agent-repl-wire-decode-roster-open-section-expanded)
-                    (collapsed :collapsed agent-repl-wire-decode-roster-open-section-collapsed)))))))
+                  '((expanded :expanded zettel-workspace-wire-decode-roster-open-section-expanded)
+                    (collapsed :collapsed zettel-workspace-wire-decode-roster-open-section-collapsed)))))))
 
 ;;;; ---- The views and the roster ----
 
-(defun agent-repl-wire-decode-roster-repository-view-space (value)
+(defun zettel-workspace-wire-decode-roster-repository-view-space (value)
   "Decode one element of `RosterRepositoryView''s repeated `spaces'.
 VALUE is an open row that MUST lead a repository's space: the view holds
 one row per repository, the repository's lead, and every other space is a
 row beneath one.  A top-level row with no space, or with a space of another
 kind, is a breach."
-  (let* ((open (agent-repl-wire-decode-roster-open-row value))
+  (let* ((open (zettel-workspace-wire-decode-roster-open-row value))
          (kind (plist-get (plist-get open :space) :kind)))
     (unless (eq (plist-get kind :arm) :repository)
-      (agent-repl-wire--fail "RosterRepositoryView" 'spaces
+      (zettel-workspace-wire--fail "RosterRepositoryView" 'spaces
                              (format "a top-level row leads no repository's space (its space kind is %S)"
                                      (plist-get kind :arm))))
     open))
 
-(defun agent-repl-wire-decode-roster-repository-view (value)
+(defun zettel-workspace-wire-decode-roster-repository-view (value)
   "Decode VALUE as `RosterRepositoryView', `(:spaces LIST :open-count C)'.
 The rail's one grouping: the open workspaces, one SPACE per repository,
 each the repository's lead row (`RosterOpenRow' with a repository space),
 its members its children.  THE WHOLE OPEN SECTION IS THIS ONE TREE.
 Order is the resolver's; clients do not re-sort."
-  (let ((object (agent-repl-wire--object "RosterRepositoryView" value)))
-    (agent-repl-wire--check-keys "RosterRepositoryView" object '(spaces openCount))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterRepositoryView" value)))
+    (zettel-workspace-wire--check-keys "RosterRepositoryView" object '(spaces openCount))
+    (zettel-workspace-wire--decoded
      "RosterRepositoryView"
-     (list :spaces (agent-repl-wire--decode-repeated
+     (list :spaces (zettel-workspace-wire--decode-repeated
                     "RosterRepositoryView" 'spaces object
-                    #'agent-repl-wire-decode-roster-repository-view-space)
-           :open-count (agent-repl-wire--decode-message
+                    #'zettel-workspace-wire-decode-roster-repository-view-space)
+           :open-count (zettel-workspace-wire--decode-message
                         "RosterRepositoryView" 'openCount object
-                        #'agent-repl-wire-decode-roster-open-count)))))
+                        #'zettel-workspace-wire-decode-roster-open-count)))))
 
-(defun agent-repl-wire-decode-roster-current-workspace-workspace (value)
+(defun zettel-workspace-wire-decode-roster-current-workspace-workspace (value)
   "Decode `RosterCurrentWorkspace''s `workspace' field VALUE."
-  (agent-repl-wire-decode-workspace-ref value))
+  (zettel-workspace-wire-decode-workspace-ref value))
 
-(defun agent-repl-wire-decode-roster-current-workspace (value)
+(defun zettel-workspace-wire-decode-roster-current-workspace (value)
   "Decode VALUE as `RosterCurrentWorkspace'.
 The plist is `(:workspace REF :selection-id ID :switch-started-at-ms MS
 :departure-landing LANDING)'.
@@ -1974,48 +1979,48 @@ display name, which is not unique.  ID (\"\" when unset) and MS (nil when
 unset) key and time the sidebar's paint of the selection; Emacs reads
 neither, and they are decoded because the codec refuses unknown fields.
 LANDING is the workspace a close of REF lands the user on, nil when no
-other tab is drawn (`agent-repl--teardown-landing-target')."
-  (let ((object (agent-repl-wire--object "RosterCurrentWorkspace" value)))
-    (agent-repl-wire--check-keys "RosterCurrentWorkspace" object
+other tab is drawn (`zettel-workspace--teardown-landing-target')."
+  (let ((object (zettel-workspace-wire--object "RosterCurrentWorkspace" value)))
+    (zettel-workspace-wire--check-keys "RosterCurrentWorkspace" object
                                  '(workspace selectionId switchStartedAtMs departureLanding))
-    (agent-repl-wire--decoded
+    (zettel-workspace-wire--decoded
      "RosterCurrentWorkspace"
-     (list :workspace (agent-repl-wire--decode-message
+     (list :workspace (zettel-workspace-wire--decode-message
                        "RosterCurrentWorkspace" 'workspace object
-                       #'agent-repl-wire-decode-roster-current-workspace-workspace)
-           :selection-id (agent-repl-wire--decode-string
+                       #'zettel-workspace-wire-decode-roster-current-workspace-workspace)
+           :selection-id (zettel-workspace-wire--decode-string
                           "RosterCurrentWorkspace" 'selectionId object)
-           :switch-started-at-ms (agent-repl-wire--decode-optional-int64
+           :switch-started-at-ms (zettel-workspace-wire--decode-optional-int64
                                   "RosterCurrentWorkspace" 'switchStartedAtMs object)
-           :departure-landing (agent-repl-wire--decode-optional-message
+           :departure-landing (zettel-workspace-wire--decode-optional-message
                                "RosterCurrentWorkspace" 'departureLanding object
-                               #'agent-repl-wire-decode-workspace-ref)))))
+                               #'zettel-workspace-wire-decode-workspace-ref)))))
 
-(defun agent-repl-wire-decode-roster-version (value)
+(defun zettel-workspace-wire-decode-roster-version (value)
   "Decode VALUE as `RosterVersion', a plist `(:text :released-at)'.
-The agent-repl release the webview draws in the rail's header; the tab
+The Zettel release the webview draws in the rail's header; the tab
 bar reads nothing off it.  `released-at' is the release's date as the
 RFC 3339 string protobuf's JSON mapping gives a Timestamp.  Decoded
 because the codec refuses unknown fields."
-  (let ((object (agent-repl-wire--object "RosterVersion" value)))
-    (agent-repl-wire--check-keys "RosterVersion" object '(text releasedAt))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterVersion" value)))
+    (zettel-workspace-wire--check-keys "RosterVersion" object '(text releasedAt))
+    (zettel-workspace-wire--decoded
      "RosterVersion"
-     (list :text (agent-repl-wire--decode-string "RosterVersion" 'text object)
-           :released-at (agent-repl-wire--decode-optional-string
+     (list :text (zettel-workspace-wire--decode-string "RosterVersion" 'text object)
+           :released-at (zettel-workspace-wire--decode-optional-string
                          "RosterVersion" 'releasedAt object)))))
 
-(defun agent-repl-wire-decode-workspace-roster-repository (value)
+(defun zettel-workspace-wire-decode-workspace-roster-repository (value)
   "Decode `WorkspaceRoster''s `repository' field VALUE."
-  (agent-repl-wire-decode-roster-repository-view value))
+  (zettel-workspace-wire-decode-roster-repository-view value))
 
-(defun agent-repl-wire-decode-workspace-roster-backlog (value)
+(defun zettel-workspace-wire-decode-workspace-roster-backlog (value)
   "Decode `WorkspaceRoster''s `backlog' field VALUE."
-  (agent-repl-wire-decode-roster-backlog-section value))
+  (zettel-workspace-wire-decode-roster-backlog-section value))
 
-(defun agent-repl-wire-decode-workspace-roster-open (value)
+(defun zettel-workspace-wire-decode-workspace-roster-open (value)
   "Decode `WorkspaceRoster''s `open' field VALUE."
-  (agent-repl-wire-decode-roster-open-section value))
+  (zettel-workspace-wire-decode-roster-open-section value))
 
 
 ;;;; ---- The sidebar's apps: the switcher and the thread section ----
@@ -2025,75 +2030,75 @@ because the codec refuses unknown fields."
 ;; and picks among (threads.el), and the switcher is decoded whole so a
 ;; roster carrying it is a roster this codec reads.
 
-(defun agent-repl-wire-decode-roster-text (message-name value)
+(defun zettel-workspace-wire-decode-roster-text (message-name value)
   "Decode VALUE as MESSAGE-NAME, a message whose one field is `text'."
-  (let ((object (agent-repl-wire--object message-name value)))
-    (agent-repl-wire--check-keys message-name object '(text))
-    (agent-repl-wire--decode-string message-name 'text object)))
+  (let ((object (zettel-workspace-wire--object message-name value)))
+    (zettel-workspace-wire--check-keys message-name object '(text))
+    (zettel-workspace-wire--decode-string message-name 'text object)))
 
-(defun agent-repl-wire-decode-sidebar-app (value)
+(defun zettel-workspace-wire-decode-sidebar-app (value)
   "Decode VALUE as `SidebarApp', the arm keyword `:workspaces' or `:chat'."
-  (let ((object (agent-repl-wire--object "SidebarApp" value)))
-    (agent-repl-wire--check-keys "SidebarApp" object '(workspaces chat))
+  (let ((object (zettel-workspace-wire--object "SidebarApp" value)))
+    (zettel-workspace-wire--check-keys "SidebarApp" object '(workspaces chat))
     (plist-get
-     (agent-repl-wire--decode-oneof
+     (zettel-workspace-wire--decode-oneof
       "SidebarApp" 'app object
-      '((workspaces :workspaces agent-repl-wire-decode-sidebar-app-workspaces)
-        (chat :chat agent-repl-wire-decode-sidebar-app-chat)))
+      '((workspaces :workspaces zettel-workspace-wire-decode-sidebar-app-workspaces)
+        (chat :chat zettel-workspace-wire-decode-sidebar-app-chat)))
      :arm)))
 
-(defun agent-repl-wire-decode-sidebar-app-workspaces (value)
+(defun zettel-workspace-wire-decode-sidebar-app-workspaces (value)
   "Decode VALUE as the empty `SidebarAppWorkspaces'."
-  (agent-repl-wire--decode-empty "SidebarAppWorkspaces" value))
+  (zettel-workspace-wire--decode-empty "SidebarAppWorkspaces" value))
 
-(defun agent-repl-wire-decode-sidebar-app-chat (value)
+(defun zettel-workspace-wire-decode-sidebar-app-chat (value)
   "Decode VALUE as the empty `SidebarAppChat'."
-  (agent-repl-wire--decode-empty "SidebarAppChat" value))
+  (zettel-workspace-wire--decode-empty "SidebarAppChat" value))
 
-(defun agent-repl-wire-decode-roster-app-switcher-title (value)
+(defun zettel-workspace-wire-decode-roster-app-switcher-title (value)
   "Decode `RosterAppSwitcher''s `title' field VALUE as its text."
-  (agent-repl-wire-decode-roster-text "RosterAppSwitcherTitle" value))
+  (zettel-workspace-wire-decode-roster-text "RosterAppSwitcherTitle" value))
 
-(defun agent-repl-wire-decode-roster-app-switcher-option-label (value)
+(defun zettel-workspace-wire-decode-roster-app-switcher-option-label (value)
   "Decode `RosterAppSwitcherOption''s `label' field VALUE as its text."
-  (agent-repl-wire-decode-roster-text "RosterAppSwitcherOptionLabel" value))
+  (zettel-workspace-wire-decode-roster-text "RosterAppSwitcherOptionLabel" value))
 
 
-(defun agent-repl-wire-decode-roster-app-switcher-option-shown (value)
+(defun zettel-workspace-wire-decode-roster-app-switcher-option-shown (value)
   "Decode VALUE as the empty `RosterAppSwitcherOptionShown' and return t."
-  (agent-repl-wire--decode-empty "RosterAppSwitcherOptionShown" value)
+  (zettel-workspace-wire--decode-empty "RosterAppSwitcherOptionShown" value)
   t)
 
-(defun agent-repl-wire-decode-roster-app-switcher-option (value)
+(defun zettel-workspace-wire-decode-roster-app-switcher-option (value)
   "Decode VALUE as `RosterAppSwitcherOption', `(:label :app :shown)'."
-  (let ((object (agent-repl-wire--object "RosterAppSwitcherOption" value)))
-    (agent-repl-wire--check-keys "RosterAppSwitcherOption" object '(label app shown))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterAppSwitcherOption" value)))
+    (zettel-workspace-wire--check-keys "RosterAppSwitcherOption" object '(label app shown))
+    (zettel-workspace-wire--decoded
      "RosterAppSwitcherOption"
-     (list :label (agent-repl-wire--decode-message
+     (list :label (zettel-workspace-wire--decode-message
                    "RosterAppSwitcherOption" 'label object
-                   #'agent-repl-wire-decode-roster-app-switcher-option-label)
-           :app (agent-repl-wire--decode-message
-                 "RosterAppSwitcherOption" 'app object #'agent-repl-wire-decode-sidebar-app)
-           :shown (agent-repl-wire--decode-optional-message
+                   #'zettel-workspace-wire-decode-roster-app-switcher-option-label)
+           :app (zettel-workspace-wire--decode-message
+                 "RosterAppSwitcherOption" 'app object #'zettel-workspace-wire-decode-sidebar-app)
+           :shown (zettel-workspace-wire--decode-optional-message
                    "RosterAppSwitcherOption" 'shown object
-                   #'agent-repl-wire-decode-roster-app-switcher-option-shown)))))
+                   #'zettel-workspace-wire-decode-roster-app-switcher-option-shown)))))
 
-(defun agent-repl-wire-decode-roster-app-switcher (value)
+(defun zettel-workspace-wire-decode-roster-app-switcher (value)
   "Decode VALUE as `RosterAppSwitcher', `(:title :shown :options)'.
 SHOWN is the app keyword the rail shows, which follows the selection."
-  (let ((object (agent-repl-wire--object "RosterAppSwitcher" value)))
-    (agent-repl-wire--check-keys "RosterAppSwitcher" object '(title shown options))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterAppSwitcher" value)))
+    (zettel-workspace-wire--check-keys "RosterAppSwitcher" object '(title shown options))
+    (zettel-workspace-wire--decoded
      "RosterAppSwitcher"
-     (list :title (agent-repl-wire--decode-message
+     (list :title (zettel-workspace-wire--decode-message
                    "RosterAppSwitcher" 'title object
-                   #'agent-repl-wire-decode-roster-app-switcher-title)
-           :shown (agent-repl-wire--decode-message
-                   "RosterAppSwitcher" 'shown object #'agent-repl-wire-decode-sidebar-app)
-           :options (agent-repl-wire--decode-repeated
+                   #'zettel-workspace-wire-decode-roster-app-switcher-title)
+           :shown (zettel-workspace-wire--decode-message
+                   "RosterAppSwitcher" 'shown object #'zettel-workspace-wire-decode-sidebar-app)
+           :options (zettel-workspace-wire--decode-repeated
                      "RosterAppSwitcher" 'options object
-                     #'agent-repl-wire-decode-roster-app-switcher-option)))))
+                     #'zettel-workspace-wire-decode-roster-app-switcher-option)))))
 
 ;;;; ---- The section heading's menu ----
 ;;
@@ -2102,307 +2107,308 @@ SHOWN is the app keyword the rail shows, which follows the selection."
 ;; the section shown (B25), so the shown arm is read, and the options are
 ;; decoded whole so a roster carrying them is a roster this codec reads.
 
-(defun agent-repl-wire-decode-roster-shown-section-open (value)
+(defun zettel-workspace-wire-decode-roster-shown-section-open (value)
   "Decode VALUE as the empty `RosterShownSectionOpen'."
-  (agent-repl-wire--decode-empty "RosterShownSectionOpen" value))
+  (zettel-workspace-wire--decode-empty "RosterShownSectionOpen" value))
 
-(defun agent-repl-wire-decode-roster-shown-section-recently-merged (value)
+(defun zettel-workspace-wire-decode-roster-shown-section-recently-merged (value)
   "Decode VALUE as the empty `RosterShownSectionRecentlyMerged'."
-  (agent-repl-wire--decode-empty "RosterShownSectionRecentlyMerged" value))
+  (zettel-workspace-wire--decode-empty "RosterShownSectionRecentlyMerged" value))
 
-(defun agent-repl-wire-decode-roster-shown-section-backlog (value)
+(defun zettel-workspace-wire-decode-roster-shown-section-backlog (value)
   "Decode VALUE as the empty `RosterShownSectionBacklog'."
-  (agent-repl-wire--decode-empty "RosterShownSectionBacklog" value))
+  (zettel-workspace-wire--decode-empty "RosterShownSectionBacklog" value))
 
-(defun agent-repl-wire-decode-roster-shown-section (value)
+(defun zettel-workspace-wire-decode-roster-shown-section (value)
   "Decode VALUE as `RosterShownSection', the arm keyword of the section shown.
 One of `:open', `:recently-merged' or `:backlog'.  THE ARM IS THE SECTION:
 unset is malformed, and an arm this codec does not know is an unknown
 field."
   (plist-get
-   (agent-repl-wire--decode-oneof-message
+   (zettel-workspace-wire--decode-oneof-message
     "RosterShownSection" 'section value
-    '((open :open agent-repl-wire-decode-roster-shown-section-open)
-      (recentlyMerged :recently-merged agent-repl-wire-decode-roster-shown-section-recently-merged)
-      (backlog :backlog agent-repl-wire-decode-roster-shown-section-backlog)))
+    '((open :open zettel-workspace-wire-decode-roster-shown-section-open)
+      (recentlyMerged :recently-merged zettel-workspace-wire-decode-roster-shown-section-recently-merged)
+      (backlog :backlog zettel-workspace-wire-decode-roster-shown-section-backlog)))
    :arm))
 
-(defun agent-repl-wire-decode-roster-section-menu-option-label (value)
+(defun zettel-workspace-wire-decode-roster-section-menu-option-label (value)
   "Decode `RosterSectionMenuOption''s `label' field VALUE as its text."
-  (agent-repl-wire-decode-roster-text "RosterSectionMenuOptionLabel" value))
+  (zettel-workspace-wire-decode-roster-text "RosterSectionMenuOptionLabel" value))
 
-(defun agent-repl-wire-decode-roster-section-menu-option-shown (value)
+(defun zettel-workspace-wire-decode-roster-section-menu-option-shown (value)
   "Decode VALUE as the empty `RosterSectionMenuOptionShown' and return t."
-  (agent-repl-wire--decode-empty "RosterSectionMenuOptionShown" value)
+  (zettel-workspace-wire--decode-empty "RosterSectionMenuOptionShown" value)
   t)
 
-(defun agent-repl-wire-decode-roster-section-menu-option (value)
+(defun zettel-workspace-wire-decode-roster-section-menu-option (value)
   "Decode VALUE as `RosterSectionMenuOption', `(:label :section :shown)'.
 SECTION is the option's section keyword; SHOWN is t on the option drawn
 with the check mark, the section shown, and nil on the other two."
-  (let ((object (agent-repl-wire--object "RosterSectionMenuOption" value)))
-    (agent-repl-wire--check-keys "RosterSectionMenuOption" object '(label section shown))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterSectionMenuOption" value)))
+    (zettel-workspace-wire--check-keys "RosterSectionMenuOption" object '(label section shown))
+    (zettel-workspace-wire--decoded
      "RosterSectionMenuOption"
-     (list :label (agent-repl-wire--decode-message
+     (list :label (zettel-workspace-wire--decode-message
                    "RosterSectionMenuOption" 'label object
-                   #'agent-repl-wire-decode-roster-section-menu-option-label)
-           :section (agent-repl-wire--decode-message
+                   #'zettel-workspace-wire-decode-roster-section-menu-option-label)
+           :section (zettel-workspace-wire--decode-message
                      "RosterSectionMenuOption" 'section object
-                     #'agent-repl-wire-decode-roster-shown-section)
-           :shown (agent-repl-wire--decode-optional-message
+                     #'zettel-workspace-wire-decode-roster-shown-section)
+           :shown (zettel-workspace-wire--decode-optional-message
                    "RosterSectionMenuOption" 'shown object
-                   #'agent-repl-wire-decode-roster-section-menu-option-shown)))))
+                   #'zettel-workspace-wire-decode-roster-section-menu-option-shown)))))
 
-(defun agent-repl-wire-decode-roster-section-menu (value)
+(defun zettel-workspace-wire-decode-roster-section-menu (value)
   "Decode VALUE as `RosterSectionMenu', `(:shown SECTION :options OPTIONS)'.
 SECTION is the shown section's keyword
-(`agent-repl-wire-decode-roster-shown-section'), the one
-`agent-repl-roster-shown-section' answers."
-  (let ((object (agent-repl-wire--object "RosterSectionMenu" value)))
-    (agent-repl-wire--check-keys "RosterSectionMenu" object '(shown options))
-    (agent-repl-wire--decoded
+(`zettel-workspace-wire-decode-roster-shown-section'), the one
+`zettel-workspace-roster-shown-section' answers."
+  (let ((object (zettel-workspace-wire--object "RosterSectionMenu" value)))
+    (zettel-workspace-wire--check-keys "RosterSectionMenu" object '(shown options))
+    (zettel-workspace-wire--decoded
      "RosterSectionMenu"
-     (list :shown (agent-repl-wire--decode-message
+     (list :shown (zettel-workspace-wire--decode-message
                    "RosterSectionMenu" 'shown object
-                   #'agent-repl-wire-decode-roster-shown-section)
-           :options (agent-repl-wire--decode-repeated
+                   #'zettel-workspace-wire-decode-roster-shown-section)
+           :options (zettel-workspace-wire--decode-repeated
                      "RosterSectionMenu" 'options object
-                     #'agent-repl-wire-decode-roster-section-menu-option)))))
+                     #'zettel-workspace-wire-decode-roster-section-menu-option)))))
 
-(defun agent-repl-wire-decode-roster-thread-new-button (value)
+(defun zettel-workspace-wire-decode-roster-thread-new-button (value)
   "Decode VALUE as `RosterThreadNewButton', its label."
-  (let ((object (agent-repl-wire--object "RosterThreadNewButton" value)))
-    (agent-repl-wire--check-keys "RosterThreadNewButton" object '(label))
-    (agent-repl-wire--decode-string "RosterThreadNewButton" 'label object)))
+  (let ((object (zettel-workspace-wire--object "RosterThreadNewButton" value)))
+    (zettel-workspace-wire--check-keys "RosterThreadNewButton" object '(label))
+    (zettel-workspace-wire--decode-string "RosterThreadNewButton" 'label object)))
 
-(defun agent-repl-wire-decode-roster-thread-name (value)
+(defun zettel-workspace-wire-decode-roster-thread-name (value)
   "Decode `RosterThreadRow''s `name' field VALUE as its text."
-  (agent-repl-wire-decode-roster-text "RosterThreadName" value))
+  (zettel-workspace-wire-decode-roster-text "RosterThreadName" value))
 
-(defun agent-repl-wire-decode-roster-thread-summary (value)
+(defun zettel-workspace-wire-decode-roster-thread-summary (value)
   "Decode `RosterThreadRow''s `summary' field VALUE as its text."
-  (agent-repl-wire-decode-roster-text "RosterThreadSummary" value))
+  (zettel-workspace-wire-decode-roster-text "RosterThreadSummary" value))
 
-(defun agent-repl-wire-decode-roster-thread-current (value)
+(defun zettel-workspace-wire-decode-roster-thread-current (value)
   "Decode VALUE as the empty `RosterThreadCurrent' and return t."
-  (agent-repl-wire--decode-empty "RosterThreadCurrent" value)
+  (zettel-workspace-wire--decode-empty "RosterThreadCurrent" value)
   t)
 
-(defun agent-repl-wire-decode-roster-thread-open (value)
+(defun zettel-workspace-wire-decode-roster-thread-open (value)
   "Decode VALUE as the empty `RosterThreadOpen'."
-  (agent-repl-wire--decode-empty "RosterThreadOpen" value))
+  (zettel-workspace-wire--decode-empty "RosterThreadOpen" value))
 
-(defun agent-repl-wire-decode-roster-thread-archived (value)
+(defun zettel-workspace-wire-decode-roster-thread-archived (value)
   "Decode VALUE as the empty `RosterThreadArchived'."
-  (agent-repl-wire--decode-empty "RosterThreadArchived" value))
+  (zettel-workspace-wire--decode-empty "RosterThreadArchived" value))
 
-(defun agent-repl-wire-decode-roster-thread-standing (value)
+(defun zettel-workspace-wire-decode-roster-thread-standing (value)
   "Decode VALUE as `RosterThreadStanding', `(:arm :open|:archived :value nil)'.
 THE ARM IS THE STANDING, so an unset one is a contract breach."
-  (let ((object (agent-repl-wire--object "RosterThreadStanding" value)))
-    (agent-repl-wire--check-keys "RosterThreadStanding" object '(open archived))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterThreadStanding" value)))
+    (zettel-workspace-wire--check-keys "RosterThreadStanding" object '(open archived))
+    (zettel-workspace-wire--decoded
      "RosterThreadStanding"
-     (agent-repl-wire--decode-oneof
+     (zettel-workspace-wire--decode-oneof
       "RosterThreadStanding" 'standing object
-      '((open :open agent-repl-wire-decode-roster-thread-open)
-        (archived :archived agent-repl-wire-decode-roster-thread-archived))))))
+      '((open :open zettel-workspace-wire-decode-roster-thread-open)
+        (archived :archived zettel-workspace-wire-decode-roster-thread-archived))))))
 
 ;;;; ---- A thread's outline ----
 ;;
 ;; The webapp's rail draws it; Emacs reads it whole, so a roster carrying it
 ;; is a roster this codec reads.
 
-(defun agent-repl-wire-decode-learn-node-id (value)
+(defun zettel-workspace-wire-decode-learn-node-id (value)
   "Decode VALUE as `learn.v1.NodeId', the node's id string."
-  (let ((object (agent-repl-wire--object "NodeId" value)))
-    (agent-repl-wire--check-keys "NodeId" object '(id))
-    (agent-repl-wire--decode-string "NodeId" 'id object)))
+  (let ((object (zettel-workspace-wire--object "NodeId" value)))
+    (zettel-workspace-wire--check-keys "NodeId" object '(id))
+    (zettel-workspace-wire--decode-string "NodeId" 'id object)))
 
-(defun agent-repl-wire-decode-roster-thread-outline-label (value)
+(defun zettel-workspace-wire-decode-roster-thread-outline-label (value)
   "Decode VALUE as `RosterThreadOutlineLabel', `(:text S :question Q)'.
 TEXT is what a row draws (the question's abbreviation, or the question
 while it has none); QUESTION is the question whole."
-  (let ((object (agent-repl-wire--object "RosterThreadOutlineLabel" value)))
-    (agent-repl-wire--check-keys "RosterThreadOutlineLabel" object '(text question))
-    (list :text (agent-repl-wire--decode-string "RosterThreadOutlineLabel" 'text object)
-          :question (agent-repl-wire--decode-string "RosterThreadOutlineLabel" 'question object))))
+  (let ((object (zettel-workspace-wire--object "RosterThreadOutlineLabel" value)))
+    (zettel-workspace-wire--check-keys "RosterThreadOutlineLabel" object '(text question))
+    (list :text (zettel-workspace-wire--decode-string "RosterThreadOutlineLabel" 'text object)
+          :question (zettel-workspace-wire--decode-string "RosterThreadOutlineLabel" 'question object))))
 
-(defun agent-repl-wire-decode-roster-thread-outline-crumb (value)
+(defun zettel-workspace-wire-decode-roster-thread-outline-crumb (value)
   "Decode VALUE as `RosterThreadOutlineCrumb', `(:node ID :label L)'.
 LABEL is a decoded `RosterThreadOutlineLabel'."
-  (let ((object (agent-repl-wire--object "RosterThreadOutlineCrumb" value)))
-    (agent-repl-wire--check-keys "RosterThreadOutlineCrumb" object '(node label))
-    (list :node (agent-repl-wire--decode-message
-                 "RosterThreadOutlineCrumb" 'node object #'agent-repl-wire-decode-learn-node-id)
-          :label (agent-repl-wire--decode-message
+  (let ((object (zettel-workspace-wire--object "RosterThreadOutlineCrumb" value)))
+    (zettel-workspace-wire--check-keys "RosterThreadOutlineCrumb" object '(node label))
+    (list :node (zettel-workspace-wire--decode-message
+                 "RosterThreadOutlineCrumb" 'node object #'zettel-workspace-wire-decode-learn-node-id)
+          :label (zettel-workspace-wire--decode-message
                   "RosterThreadOutlineCrumb" 'label object
-                  #'agent-repl-wire-decode-roster-thread-outline-label))))
+                  #'zettel-workspace-wire-decode-roster-thread-outline-label))))
 
-(defun agent-repl-wire-decode-roster-thread-outline-breadcrumb-whole (value)
+(defun zettel-workspace-wire-decode-roster-thread-outline-breadcrumb-whole (value)
   "Decode VALUE as `RosterThreadOutlineBreadcrumbWhole', its crumbs."
-  (let ((object (agent-repl-wire--object "RosterThreadOutlineBreadcrumbWhole" value)))
-    (agent-repl-wire--check-keys "RosterThreadOutlineBreadcrumbWhole" object '(crumbs))
-    (agent-repl-wire--decode-repeated "RosterThreadOutlineBreadcrumbWhole" 'crumbs object
-                                      #'agent-repl-wire-decode-roster-thread-outline-crumb)))
+  (let ((object (zettel-workspace-wire--object "RosterThreadOutlineBreadcrumbWhole" value)))
+    (zettel-workspace-wire--check-keys "RosterThreadOutlineBreadcrumbWhole" object '(crumbs))
+    (zettel-workspace-wire--decode-repeated "RosterThreadOutlineBreadcrumbWhole" 'crumbs object
+                                      #'zettel-workspace-wire-decode-roster-thread-outline-crumb)))
 
-(defun agent-repl-wire-decode-roster-thread-outline-breadcrumb-elided (value)
+(defun zettel-workspace-wire-decode-roster-thread-outline-breadcrumb-elided (value)
   "Decode VALUE as `RosterThreadOutlineBreadcrumbElided'.
 The result is `(:first C :omitted N :last C)'."
-  (let ((object (agent-repl-wire--object "RosterThreadOutlineBreadcrumbElided" value)))
-    (agent-repl-wire--check-keys "RosterThreadOutlineBreadcrumbElided" object '(first omitted last))
-    (list :first (agent-repl-wire--decode-message
+  (let ((object (zettel-workspace-wire--object "RosterThreadOutlineBreadcrumbElided" value)))
+    (zettel-workspace-wire--check-keys "RosterThreadOutlineBreadcrumbElided" object '(first omitted last))
+    (list :first (zettel-workspace-wire--decode-message
                   "RosterThreadOutlineBreadcrumbElided" 'first object
-                  #'agent-repl-wire-decode-roster-thread-outline-crumb)
-          :omitted (agent-repl-wire--decode-uint32 "RosterThreadOutlineBreadcrumbElided" 'omitted object)
-          :last (agent-repl-wire--decode-message
+                  #'zettel-workspace-wire-decode-roster-thread-outline-crumb)
+          :omitted (zettel-workspace-wire--decode-uint32 "RosterThreadOutlineBreadcrumbElided" 'omitted object)
+          :last (zettel-workspace-wire--decode-message
                  "RosterThreadOutlineBreadcrumbElided" 'last object
-                 #'agent-repl-wire-decode-roster-thread-outline-crumb))))
+                 #'zettel-workspace-wire-decode-roster-thread-outline-crumb))))
 
-(defconst agent-repl-wire-roster-thread-outline-breadcrumb-arms
-  '((whole :whole agent-repl-wire-decode-roster-thread-outline-breadcrumb-whole)
-    (elided :elided agent-repl-wire-decode-roster-thread-outline-breadcrumb-elided))
+(defconst zettel-workspace-wire-roster-thread-outline-breadcrumb-arms
+  '((whole :whole zettel-workspace-wire-decode-roster-thread-outline-breadcrumb-whole)
+    (elided :elided zettel-workspace-wire-decode-roster-thread-outline-breadcrumb-elided))
   "`RosterThreadOutlineBreadcrumb.extent''s arms: (WIRE-KEY ARM-KEYWORD DECODER).")
 
-(defun agent-repl-wire-decode-roster-thread-outline-breadcrumb (value)
+(defun zettel-workspace-wire-decode-roster-thread-outline-breadcrumb (value)
   "Decode VALUE as `RosterThreadOutlineBreadcrumb', its extent oneof."
-  (agent-repl-wire--decode-oneof-message "RosterThreadOutlineBreadcrumb" 'extent value
-                                         agent-repl-wire-roster-thread-outline-breadcrumb-arms))
+  (zettel-workspace-wire--decode-oneof-message "RosterThreadOutlineBreadcrumb" 'extent value
+                                         zettel-workspace-wire-roster-thread-outline-breadcrumb-arms))
 
-(defun agent-repl-wire-decode-roster-thread-outline-folded (value)
+(defun zettel-workspace-wire-decode-roster-thread-outline-folded (value)
   "Decode VALUE as `RosterThreadOutlineFolded', the folded runs' count."
-  (let ((object (agent-repl-wire--object "RosterThreadOutlineFolded" value)))
-    (agent-repl-wire--check-keys "RosterThreadOutlineFolded" object '(runs))
-    (agent-repl-wire--decode-uint32 "RosterThreadOutlineFolded" 'runs object)))
+  (let ((object (zettel-workspace-wire--object "RosterThreadOutlineFolded" value)))
+    (zettel-workspace-wire--check-keys "RosterThreadOutlineFolded" object '(runs))
+    (zettel-workspace-wire--decode-uint32 "RosterThreadOutlineFolded" 'runs object)))
 
-(defconst agent-repl-wire-roster-thread-outline-place-arms
-  '((off :off (lambda (v) (agent-repl-wire--decode-empty "RosterThreadOutlineOff" v)))
-    (onPath :on-path (lambda (v) (agent-repl-wire--decode-empty "RosterThreadOutlineOnPath" v)))
-    (shown :shown (lambda (v) (agent-repl-wire--decode-empty "RosterThreadOutlineShown" v))))
+(defconst zettel-workspace-wire-roster-thread-outline-place-arms
+  '((off :off (lambda (v) (zettel-workspace-wire--decode-empty "RosterThreadOutlineOff" v)))
+    (onPath :on-path (lambda (v) (zettel-workspace-wire--decode-empty "RosterThreadOutlineOnPath" v)))
+    (shown :shown (lambda (v) (zettel-workspace-wire--decode-empty "RosterThreadOutlineShown" v))))
   "`RosterThreadOutlinePlace.place''s arms: (WIRE-KEY ARM-KEYWORD DECODER).")
 
-(defun agent-repl-wire-decode-roster-thread-outline-place (value)
+(defun zettel-workspace-wire-decode-roster-thread-outline-place (value)
   "Decode VALUE as `RosterThreadOutlinePlace', its place arm's keyword."
-  (plist-get (agent-repl-wire--decode-oneof-message "RosterThreadOutlinePlace" 'place value
-                                                    agent-repl-wire-roster-thread-outline-place-arms)
+  (plist-get (zettel-workspace-wire--decode-oneof-message "RosterThreadOutlinePlace" 'place value
+                                                    zettel-workspace-wire-roster-thread-outline-place-arms)
              :arm))
 
-(defun agent-repl-wire-decode-roster-thread-outline-row (value)
+(defun zettel-workspace-wire-decode-roster-thread-outline-row (value)
   "Decode VALUE as `RosterThreadOutlineRow',
 `(:node ID :label L :depth N :turns N :folded N :place P)', LABEL a
 decoded `RosterThreadOutlineLabel', FOLDED nil when nothing folds below
 the row."
-  (let ((object (agent-repl-wire--object "RosterThreadOutlineRow" value)))
-    (agent-repl-wire--check-keys "RosterThreadOutlineRow" object '(node label depth turns folded place))
-    (list :node (agent-repl-wire--decode-message
-                 "RosterThreadOutlineRow" 'node object #'agent-repl-wire-decode-learn-node-id)
-          :label (agent-repl-wire--decode-message
-                  "RosterThreadOutlineRow" 'label object #'agent-repl-wire-decode-roster-thread-outline-label)
-          :depth (agent-repl-wire--decode-uint32 "RosterThreadOutlineRow" 'depth object)
-          :turns (agent-repl-wire--decode-uint32 "RosterThreadOutlineRow" 'turns object)
-          :folded (agent-repl-wire--decode-optional-message
-                   "RosterThreadOutlineRow" 'folded object #'agent-repl-wire-decode-roster-thread-outline-folded)
-          :place (agent-repl-wire--decode-message
-                  "RosterThreadOutlineRow" 'place object #'agent-repl-wire-decode-roster-thread-outline-place))))
+  (let ((object (zettel-workspace-wire--object "RosterThreadOutlineRow" value)))
+    (zettel-workspace-wire--check-keys "RosterThreadOutlineRow" object '(node label depth turns folded place))
+    (list :node (zettel-workspace-wire--decode-message
+                 "RosterThreadOutlineRow" 'node object #'zettel-workspace-wire-decode-learn-node-id)
+          :label (zettel-workspace-wire--decode-message
+                  "RosterThreadOutlineRow" 'label object #'zettel-workspace-wire-decode-roster-thread-outline-label)
+          :depth (zettel-workspace-wire--decode-uint32 "RosterThreadOutlineRow" 'depth object)
+          :turns (zettel-workspace-wire--decode-uint32 "RosterThreadOutlineRow" 'turns object)
+          :folded (zettel-workspace-wire--decode-optional-message
+                   "RosterThreadOutlineRow" 'folded object #'zettel-workspace-wire-decode-roster-thread-outline-folded)
+          :place (zettel-workspace-wire--decode-message
+                  "RosterThreadOutlineRow" 'place object #'zettel-workspace-wire-decode-roster-thread-outline-place))))
 
-(defun agent-repl-wire-decode-roster-thread-outline (value)
+(defun zettel-workspace-wire-decode-roster-thread-outline (value)
   "Decode VALUE as `RosterThreadOutline', `(:breadcrumb B :rows ROWS)'."
-  (let ((object (agent-repl-wire--object "RosterThreadOutline" value)))
-    (agent-repl-wire--check-keys "RosterThreadOutline" object '(breadcrumb rows))
-    (list :breadcrumb (agent-repl-wire--decode-optional-message
+  (let ((object (zettel-workspace-wire--object "RosterThreadOutline" value)))
+    (zettel-workspace-wire--check-keys "RosterThreadOutline" object '(breadcrumb rows))
+    (list :breadcrumb (zettel-workspace-wire--decode-optional-message
                        "RosterThreadOutline" 'breadcrumb object
-                       #'agent-repl-wire-decode-roster-thread-outline-breadcrumb)
-          :rows (agent-repl-wire--decode-repeated "RosterThreadOutline" 'rows object
-                                                  #'agent-repl-wire-decode-roster-thread-outline-row))))
+                       #'zettel-workspace-wire-decode-roster-thread-outline-breadcrumb)
+          :rows (zettel-workspace-wire--decode-repeated "RosterThreadOutline" 'rows object
+                                                  #'zettel-workspace-wire-decode-roster-thread-outline-row))))
 
-(defun agent-repl-wire-decode-roster-thread-row (value)
+(defun zettel-workspace-wire-decode-roster-thread-row (value)
   "Decode VALUE as `RosterThreadRow',
 `(:thread REF :name :summary :current :standing S :outline O :visibility V
 :last-interacted LI)'.
 SUMMARY is nil when none is set; CURRENT is t on the selected thread;
-VISIBILITY is `agent-repl-wire-decode-roster-row-visibility''s, `:selected'
+VISIBILITY is `zettel-workspace-wire-decode-roster-row-visibility''s,
+`:selected'
 only on the thread that is the selection;
-STANDING is `agent-repl-wire-decode-roster-thread-standing''s; OUTLINE is
+STANDING is `zettel-workspace-wire-decode-roster-thread-standing''s; OUTLINE is
 nil on every row but the current thread's.  LAST-INTERACTED is
-`(:at-ms MS)', the thread\='s interaction recency, or nil when the user
+`(:at-ms MS)', the thread='s interaction recency, or nil when the user
 never interacted with it."
-  (let ((object (agent-repl-wire--object "RosterThreadRow" value)))
-    (agent-repl-wire--check-keys "RosterThreadRow" object '(thread name summary current standing outline visibility lastInteracted))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterThreadRow" value)))
+    (zettel-workspace-wire--check-keys "RosterThreadRow" object '(thread name summary current standing outline visibility lastInteracted))
+    (zettel-workspace-wire--decoded
      "RosterThreadRow"
-     (list :thread (agent-repl-wire--decode-message
-                    "RosterThreadRow" 'thread object #'agent-repl-wire-decode-workspace-ref)
-           :name (agent-repl-wire--decode-message
-                  "RosterThreadRow" 'name object #'agent-repl-wire-decode-roster-thread-name)
-           :summary (agent-repl-wire--decode-optional-message
+     (list :thread (zettel-workspace-wire--decode-message
+                    "RosterThreadRow" 'thread object #'zettel-workspace-wire-decode-workspace-ref)
+           :name (zettel-workspace-wire--decode-message
+                  "RosterThreadRow" 'name object #'zettel-workspace-wire-decode-roster-thread-name)
+           :summary (zettel-workspace-wire--decode-optional-message
                      "RosterThreadRow" 'summary object
-                     #'agent-repl-wire-decode-roster-thread-summary)
-           :current (agent-repl-wire--decode-optional-message
+                     #'zettel-workspace-wire-decode-roster-thread-summary)
+           :current (zettel-workspace-wire--decode-optional-message
                      "RosterThreadRow" 'current object
-                     #'agent-repl-wire-decode-roster-thread-current)
-           :standing (agent-repl-wire--decode-message
+                     #'zettel-workspace-wire-decode-roster-thread-current)
+           :standing (zettel-workspace-wire--decode-message
                       "RosterThreadRow" 'standing object
-                      #'agent-repl-wire-decode-roster-thread-standing)
-           :outline (agent-repl-wire--decode-optional-message
+                      #'zettel-workspace-wire-decode-roster-thread-standing)
+           :outline (zettel-workspace-wire--decode-optional-message
                      "RosterThreadRow" 'outline object
-                     #'agent-repl-wire-decode-roster-thread-outline)
-           :visibility (agent-repl-wire--decode-message
+                     #'zettel-workspace-wire-decode-roster-thread-outline)
+           :visibility (zettel-workspace-wire--decode-message
                         "RosterThreadRow" 'visibility object
-                        #'agent-repl-wire-decode-roster-row-visibility)
-           :last-interacted (agent-repl-wire--decode-optional-message
+                        #'zettel-workspace-wire-decode-roster-row-visibility)
+           :last-interacted (zettel-workspace-wire--decode-optional-message
                              "RosterThreadRow" 'lastInteracted object
-                             #'agent-repl-wire-decode-roster-thread-last-interacted)))))
+                             #'zettel-workspace-wire-decode-roster-thread-last-interacted)))))
 
-(defun agent-repl-wire-decode-roster-thread-last-interacted (value)
+(defun zettel-workspace-wire-decode-roster-thread-last-interacted (value)
   "Decode VALUE as `RosterThreadLastInteracted', a plist `(:at-ms)'.
 A thread row\='s own copy of the interaction recency
-\(`agent-repl-wire-decode-roster-row-last-interacted')."
-  (agent-repl-wire-roster--decode-instant "RosterThreadLastInteracted" value))
+\(`zettel-workspace-wire-decode-roster-row-last-interacted')."
+  (zettel-workspace-wire-roster--decode-instant "RosterThreadLastInteracted" value))
 
-(defun agent-repl-wire-decode-roster-thread-section (value)
+(defun zettel-workspace-wire-decode-roster-thread-section (value)
   "Decode VALUE as `RosterThreadSection', `(:new-thread LABEL :rows ROWS)'.
 ROWS are every open thread and then every archived one, each the one last
 interacted with first."
-  (let ((object (agent-repl-wire--object "RosterThreadSection" value)))
-    (agent-repl-wire--check-keys "RosterThreadSection" object '(newThread rows))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterThreadSection" value)))
+    (zettel-workspace-wire--check-keys "RosterThreadSection" object '(newThread rows))
+    (zettel-workspace-wire--decoded
      "RosterThreadSection"
-     (list :new-thread (agent-repl-wire--decode-message
+     (list :new-thread (zettel-workspace-wire--decode-message
                         "RosterThreadSection" 'newThread object
-                        #'agent-repl-wire-decode-roster-thread-new-button)
-           :rows (agent-repl-wire--decode-repeated
+                        #'zettel-workspace-wire-decode-roster-thread-new-button)
+           :rows (zettel-workspace-wire--decode-repeated
                   "RosterThreadSection" 'rows object
-                  #'agent-repl-wire-decode-roster-thread-row)))))
+                  #'zettel-workspace-wire-decode-roster-thread-row)))))
 
-(defun agent-repl-wire-decode-workspace-roster-current (value)
+(defun zettel-workspace-wire-decode-workspace-roster-current (value)
   "Decode `WorkspaceRoster''s optional `current' field VALUE."
-  (agent-repl-wire-decode-roster-current-workspace value))
+  (zettel-workspace-wire-decode-roster-current-workspace value))
 
-(defun agent-repl-wire-decode-workspace-roster-version (value)
+(defun zettel-workspace-wire-decode-workspace-roster-version (value)
   "Decode `WorkspaceRoster''s optional `version' field VALUE."
-  (agent-repl-wire-decode-roster-version value))
+  (zettel-workspace-wire-decode-roster-version value))
 
-(defun agent-repl-wire-decode-roster-cold-gate (value)
+(defun zettel-workspace-wire-decode-roster-cold-gate (value)
   "Decode VALUE as `RosterColdGate'.
 Returns `(:workspace REF :row ID)'.  THE CARD IS THE WEBHOST\='S TO DRAW
 \(webapp/src/host/gate.ts): Emacs hides the input from the host view\='s
 gate, never from this one, so the card is checked to be a message and not
 read further."
-  (let ((object (agent-repl-wire--object "RosterColdGate" value)))
-    (agent-repl-wire--check-keys "RosterColdGate" object '(workspace row gate))
-    (agent-repl-wire--decode-message "RosterColdGate" 'gate object
-                                     (lambda (gate) (agent-repl-wire--object "RosterColdGate.gate" gate)))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterColdGate" value)))
+    (zettel-workspace-wire--check-keys "RosterColdGate" object '(workspace row gate))
+    (zettel-workspace-wire--decode-message "RosterColdGate" 'gate object
+                                     (lambda (gate) (zettel-workspace-wire--object "RosterColdGate.gate" gate)))
+    (zettel-workspace-wire--decoded
      "RosterColdGate"
-     (list :workspace (agent-repl-wire--decode-message
+     (list :workspace (zettel-workspace-wire--decode-message
                        "RosterColdGate" 'workspace object
-                       #'agent-repl-wire-decode-workspace-ref)
-           :row (agent-repl-wire--decode-message
+                       #'zettel-workspace-wire-decode-workspace-ref)
+           :row (zettel-workspace-wire--decode-message
                  "RosterColdGate" 'row object
-                 #'agent-repl-wire-decode-feed-id)))))
+                 #'zettel-workspace-wire-decode-feed-id)))))
 
-(defun agent-repl-wire-decode-workspace-roster (value)
+(defun zettel-workspace-wire-decode-workspace-roster (value)
   "Decode VALUE as `WorkspaceRoster', the WORKSPACES stream's snapshot.
 Returns `(:repository V :open O :backlog H :current C-or-nil
 :version V-or-nil :app-switcher A :section-menu S :threads T
@@ -2410,58 +2416,58 @@ Returns `(:repository V :open O :backlog H :current C-or-nil
 NO TAB BAR MESSAGE: the Open section's rows are the tab bar, each stating
 its own tab.  The retired `recently_merged', `merge_queue', `closed' and
 `revision' are streams (or the push's revision) of their own
-\(`agent-repl-wire-decode-roster-push'), so each is an unknown field here."
-  (let ((object (agent-repl-wire--object "WorkspaceRoster" value)))
-    (agent-repl-wire--check-keys
+\(`zettel-workspace-wire-decode-roster-push'), so each is an unknown field here."
+  (let ((object (zettel-workspace-wire--object "WorkspaceRoster" value)))
+    (zettel-workspace-wire--check-keys
      "WorkspaceRoster" object
      '(repository open backlog current version appSwitcher sectionMenu threads coldGates))
-    (agent-repl-wire--decoded
+    (zettel-workspace-wire--decoded
      "WorkspaceRoster"
-     (list :repository (agent-repl-wire--decode-message
+     (list :repository (zettel-workspace-wire--decode-message
                         "WorkspaceRoster" 'repository object
-                        #'agent-repl-wire-decode-workspace-roster-repository)
-           :open (agent-repl-wire--decode-message
+                        #'zettel-workspace-wire-decode-workspace-roster-repository)
+           :open (zettel-workspace-wire--decode-message
                   "WorkspaceRoster" 'open object
-                  #'agent-repl-wire-decode-workspace-roster-open)
-           :backlog (agent-repl-wire--decode-message
+                  #'zettel-workspace-wire-decode-workspace-roster-open)
+           :backlog (zettel-workspace-wire--decode-message
                     "WorkspaceRoster" 'backlog object
-                    #'agent-repl-wire-decode-workspace-roster-backlog)
-           :current (agent-repl-wire--decode-optional-message
+                    #'zettel-workspace-wire-decode-workspace-roster-backlog)
+           :current (zettel-workspace-wire--decode-optional-message
                      "WorkspaceRoster" 'current object
-                     #'agent-repl-wire-decode-workspace-roster-current)
-           :version (agent-repl-wire--decode-optional-message
+                     #'zettel-workspace-wire-decode-workspace-roster-current)
+           :version (zettel-workspace-wire--decode-optional-message
                      "WorkspaceRoster" 'version object
-                     #'agent-repl-wire-decode-workspace-roster-version)
-           :app-switcher (agent-repl-wire--decode-message
+                     #'zettel-workspace-wire-decode-workspace-roster-version)
+           :app-switcher (zettel-workspace-wire--decode-message
                           "WorkspaceRoster" 'appSwitcher object
-                          #'agent-repl-wire-decode-roster-app-switcher)
-           :section-menu (agent-repl-wire--decode-message
+                          #'zettel-workspace-wire-decode-roster-app-switcher)
+           :section-menu (zettel-workspace-wire--decode-message
                           "WorkspaceRoster" 'sectionMenu object
-                          #'agent-repl-wire-decode-roster-section-menu)
-           :threads (agent-repl-wire--decode-message
+                          #'zettel-workspace-wire-decode-roster-section-menu)
+           :threads (zettel-workspace-wire--decode-message
                      "WorkspaceRoster" 'threads object
-                     #'agent-repl-wire-decode-roster-thread-section)
-           :cold-gates (agent-repl-wire--decode-repeated
+                     #'zettel-workspace-wire-decode-roster-thread-section)
+           :cold-gates (zettel-workspace-wire--decode-repeated
                         "WorkspaceRoster" 'coldGates object
-                        #'agent-repl-wire-decode-roster-cold-gate)))))
+                        #'zettel-workspace-wire-decode-roster-cold-gate)))))
 
 ;;;; ---- The push: the roster's streams and rows ----
 
-(defun agent-repl-wire-decode-roster-push-whole (value)
+(defun zettel-workspace-wire-decode-roster-push-whole (value)
   "Decode VALUE as the empty message `RosterPushWhole'."
-  (agent-repl-wire--decode-empty "RosterPushWhole" value))
+  (zettel-workspace-wire--decode-empty "RosterPushWhole" value))
 
-(defun agent-repl-wire-decode-roster-push-change (value)
+(defun zettel-workspace-wire-decode-roster-push-change (value)
   "Decode VALUE as `RosterPushChange', `(:base-revision N)'.
 N is the revision of the push the subscription was sent immediately before."
-  (let ((object (agent-repl-wire--object "RosterPushChange" value)))
-    (agent-repl-wire--check-keys "RosterPushChange" object '(baseRevision))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "RosterPushChange" value)))
+    (zettel-workspace-wire--check-keys "RosterPushChange" object '(baseRevision))
+    (zettel-workspace-wire--decoded
      "RosterPushChange"
-     (list :base-revision (agent-repl-wire--decode-uint64
+     (list :base-revision (zettel-workspace-wire--decode-uint64
                            "RosterPushChange" 'baseRevision object)))))
 
-(defun agent-repl-wire-decode-roster-push (value)
+(defun zettel-workspace-wire-decode-roster-push (value)
   "Decode VALUE as `RosterPush', the roster\='s streams and rows.
 Returns `(:revision N :workspaces W :recently-merged M :finished F
 :basis B :rows ROWS)'.  B is `(:arm :whole :value nil)' for the
@@ -2472,63 +2478,63 @@ alone, and NIL WHEN ABSENT; ROWS are the whole rows whose content the push
 carries, joined to the tree by identity.  Every stream is NIL WHEN ABSENT,
 meaning UNCHANGED since the last push the subscription was sent, never
 empty: whether a push applies is the consumer\='s to judge
-\(`agent-repl-roster-apply-push'), because only it holds the revision and
+\(`zettel-workspace-roster-apply-push'), because only it holds the revision and
 the rows."
-  (let ((object (agent-repl-wire--object "RosterPush" value)))
-    (agent-repl-wire--check-keys
+  (let ((object (zettel-workspace-wire--object "RosterPush" value)))
+    (zettel-workspace-wire--check-keys
      "RosterPush" object
      '(revision workspaces recentlyMerged finished whole change rows))
-    (agent-repl-wire--decoded
+    (zettel-workspace-wire--decoded
      "RosterPush"
-     (list :revision (agent-repl-wire--decode-uint64 "RosterPush" 'revision object)
-           :workspaces (agent-repl-wire--decode-optional-message
+     (list :revision (zettel-workspace-wire--decode-uint64 "RosterPush" 'revision object)
+           :workspaces (zettel-workspace-wire--decode-optional-message
                         "RosterPush" 'workspaces object
-                        #'agent-repl-wire-decode-workspace-roster)
-           :recently-merged (agent-repl-wire--decode-optional-message
+                        #'zettel-workspace-wire-decode-workspace-roster)
+           :recently-merged (zettel-workspace-wire--decode-optional-message
                              "RosterPush" 'recentlyMerged object
-                             #'agent-repl-wire-decode-roster-merged-section)
-           :finished (agent-repl-wire--decode-optional-message
+                             #'zettel-workspace-wire-decode-roster-merged-section)
+           :finished (zettel-workspace-wire--decode-optional-message
                       "RosterPush" 'finished object
-                      #'agent-repl-wire-decode-roster-finished-rows)
-           :basis (agent-repl-wire--decode-oneof
+                      #'zettel-workspace-wire-decode-roster-finished-rows)
+           :basis (zettel-workspace-wire--decode-oneof
                    "RosterPush" 'basis object
-                   '((whole :whole agent-repl-wire-decode-roster-push-whole)
-                     (change :change agent-repl-wire-decode-roster-push-change)))
-           :rows (agent-repl-wire--decode-repeated
+                   '((whole :whole zettel-workspace-wire-decode-roster-push-whole)
+                     (change :change zettel-workspace-wire-decode-roster-push-change)))
+           :rows (zettel-workspace-wire--decode-repeated
                   "RosterPush" 'rows object
-                  #'agent-repl-wire-decode-roster-row)))))
+                  #'zettel-workspace-wire-decode-roster-row)))))
 
 ;;;; ---- The rpc ----
 
-(defun agent-repl-wire-encode-watch-workspace-roster-request (value)
+(defun zettel-workspace-wire-encode-watch-workspace-roster-request (value)
   "Encode the WatchWorkspaceRosterRequest from VALUE — empty: the roster is global."
-  (agent-repl-wire--encoded
+  (zettel-workspace-wire--encoded
    "WatchWorkspaceRosterRequest"
-   (agent-repl-wire--encode-empty "WatchWorkspaceRosterRequest" value)))
+   (zettel-workspace-wire--encode-empty "WatchWorkspaceRosterRequest" value)))
 
-(defun agent-repl-wire-decode-watch-workspace-roster-response-streams (value)
+(defun zettel-workspace-wire-decode-watch-workspace-roster-response-streams (value)
   "Decode `WatchWorkspaceRosterResponse''s `streams' push arm VALUE."
-  (agent-repl-wire-decode-roster-push value))
+  (zettel-workspace-wire-decode-roster-push value))
 
-(defun agent-repl-wire-decode-watch-workspace-roster-response-ending (value)
+(defun zettel-workspace-wire-decode-watch-workspace-roster-response-ending (value)
   "Decode `WatchWorkspaceRosterResponse''s `ending' push arm VALUE."
-  (agent-repl-wire-decode-daemon-stream-ending value))
+  (zettel-workspace-wire-decode-daemon-stream-ending value))
 
-(defun agent-repl-wire-decode-watch-workspace-roster-response (value)
+(defun zettel-workspace-wire-decode-watch-workspace-roster-response (value)
   "Decode VALUE as `WatchWorkspaceRosterResponse', `(:arm ARM :value V)'.
 THE ARM IS WHAT THE FRAME CARRIES: `:streams' is a push of the roster's
-streams (`agent-repl-wire-decode-roster-push'), and `:ending' (value nil)
+streams (`zettel-workspace-wire-decode-roster-push'), and `:ending' (value nil)
 is the planned end of the stream, its last frame before a clean end.  The
 retired `roster' arm is an unknown field.  An unset oneof is a breach,
 never an empty sidebar."
-  (let ((object (agent-repl-wire--object "WatchWorkspaceRosterResponse" value)))
-    (agent-repl-wire--check-keys "WatchWorkspaceRosterResponse" object '(streams ending))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "WatchWorkspaceRosterResponse" value)))
+    (zettel-workspace-wire--check-keys "WatchWorkspaceRosterResponse" object '(streams ending))
+    (zettel-workspace-wire--decoded
      "WatchWorkspaceRosterResponse"
-     (agent-repl-wire--decode-oneof
+     (zettel-workspace-wire--decode-oneof
       "WatchWorkspaceRosterResponse" 'push object
-      '((streams :streams agent-repl-wire-decode-watch-workspace-roster-response-streams)
-        (ending :ending agent-repl-wire-decode-watch-workspace-roster-response-ending))))))
+      '((streams :streams zettel-workspace-wire-decode-watch-workspace-roster-response-streams)
+        (ending :ending zettel-workspace-wire-decode-watch-workspace-roster-response-ending))))))
 
 ;;;; ---- ListMergedWorkspaces: the merged rows, ten to a page ----
 ;;
@@ -2537,145 +2543,145 @@ never an empty sidebar."
 ;; reached by one request (endpoint_list_merged_workspaces.proto).  The request is encoded whole or
 ;; refused before anything is sent.
 
-(defun agent-repl-wire-encode-list-merged-workspaces-order (value)
+(defun zettel-workspace-wire-encode-list-merged-workspaces-order (value)
   "Encode VALUE, `(:arm ARM)', as `ListMergedWorkspacesOrder'.
 ARM is `:most-recently-merged' or `:most-recently-created', each an empty
 message: the arm is the order.  An unset
 or unknown order is refused: the daemon answers one as malformed."
-  (agent-repl-wire--encoded
+  (zettel-workspace-wire--encoded
    "ListMergedWorkspacesOrder"
-   (agent-repl-wire--encode-oneof
+   (zettel-workspace-wire--encode-oneof
     "ListMergedWorkspacesOrder" 'order value
     (list (list :most-recently-merged 'mostRecentlyMerged
-                (lambda (v) (agent-repl-wire--encode-empty "ListMergedWorkspacesOrderMerged" v)))
+                (lambda (v) (zettel-workspace-wire--encode-empty "ListMergedWorkspacesOrderMerged" v)))
           (list :most-recently-created 'mostRecentlyCreated
-                (lambda (v) (agent-repl-wire--encode-empty "ListMergedWorkspacesOrderCreated" v)))))))
+                (lambda (v) (zettel-workspace-wire--encode-empty "ListMergedWorkspacesOrderCreated" v)))))))
 
-(defun agent-repl-wire-encode-list-merged-workspaces-reach (value)
+(defun zettel-workspace-wire-encode-list-merged-workspaces-reach (value)
   "Encode VALUE, `(:arm ARM :value V)', as `ListMergedWorkspacesReach'.
 ARM `:pages' reaches V pages, a positive integer; ARM `:to-last', whose V
 is nil, reaches every page to the last.  An unset or unknown arm, and a
 reach of no pages, are refused: the daemon answers each as malformed."
-  (agent-repl-wire--encoded
+  (zettel-workspace-wire--encoded
    "ListMergedWorkspacesReach"
-   (agent-repl-wire--encode-oneof
+   (zettel-workspace-wire--encode-oneof
     "ListMergedWorkspacesReach" 'reach value
     (list (list :pages 'pages
                 (lambda (pages)
                   (unless (and (natnump pages) (> pages 0))
-                    (agent-repl-wire--fail "ListMergedWorkspacesReach" 'pages
+                    (zettel-workspace-wire--fail "ListMergedWorkspacesReach" 'pages
                                            "expected a positive integer"))
                   pages))
           (list :to-last 'toLast
-                (lambda (v) (agent-repl-wire--encode-empty "ListMergedWorkspacesReachToLast" v)))))))
+                (lambda (v) (zettel-workspace-wire--encode-empty "ListMergedWorkspacesReachToLast" v)))))))
 
-(defun agent-repl-wire-encode-list-merged-workspaces-request (value)
+(defun zettel-workspace-wire-encode-list-merged-workspaces-request (value)
   "Encode VALUE as `ListMergedWorkspacesRequest'.
 VALUE is `(:repository REF-or-nil :order ORDER :page N :reach REACH)': a
 nil REF asks for every repository's merged workspaces in one order, ORDER
-is `agent-repl-wire-encode-list-merged-workspaces-order''s, N is the
+is `zettel-workspace-wire-encode-list-merged-workspaces-order''s, N is the
 0-based page, a non-negative integer, and REACH is
-`agent-repl-wire-encode-list-merged-workspaces-reach''s, or nil for the
+`zettel-workspace-wire-encode-list-merged-workspaces-reach''s, or nil for the
 one page N names.  Page 0 is the proto3 default and rides the wire
 omitted, as protojson spells it."
   (let ((page (plist-get value :page))
         (repository (plist-get value :repository))
         (reach (plist-get value :reach)))
     (unless (natnump page)
-      (agent-repl-wire--fail "ListMergedWorkspacesRequest" 'page
+      (zettel-workspace-wire--fail "ListMergedWorkspacesRequest" 'page
                              "expected a non-negative integer"))
-    (agent-repl-wire--encoded
+    (zettel-workspace-wire--encoded
      "ListMergedWorkspacesRequest"
      (append
       (when repository
-        (list (cons 'repository (agent-repl-wire-encode-repository-ref repository))))
-      (list (cons 'order (agent-repl-wire-encode-list-merged-workspaces-order
+        (list (cons 'repository (zettel-workspace-wire-encode-repository-ref repository))))
+      (list (cons 'order (zettel-workspace-wire-encode-list-merged-workspaces-order
                           (plist-get value :order))))
       (unless (zerop page)
         (list (cons 'page page)))
       (when reach
-        (list (cons 'reach (agent-repl-wire-encode-list-merged-workspaces-reach reach))))))))
+        (list (cons 'reach (zettel-workspace-wire-encode-list-merged-workspaces-reach reach))))))))
 
-(defun agent-repl-wire-decode-list-merged-workspaces-last (value)
+(defun zettel-workspace-wire-decode-list-merged-workspaces-last (value)
   "Decode VALUE as `ListMergedWorkspacesSuccessLast', `(:rows ROWS)'.
 The last page: ROWS, a `RosterMergedRows', may be empty."
-  (let ((object (agent-repl-wire--object "ListMergedWorkspacesSuccessLast" value)))
-    (agent-repl-wire--check-keys "ListMergedWorkspacesSuccessLast" object '(rows))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "ListMergedWorkspacesSuccessLast" value)))
+    (zettel-workspace-wire--check-keys "ListMergedWorkspacesSuccessLast" object '(rows))
+    (zettel-workspace-wire--decoded
      "ListMergedWorkspacesSuccessLast"
-     (list :rows (agent-repl-wire--decode-message
+     (list :rows (zettel-workspace-wire--decode-message
                   "ListMergedWorkspacesSuccessLast" 'rows object
-                  #'agent-repl-wire-decode-roster-merged-rows)))))
+                  #'zettel-workspace-wire-decode-roster-merged-rows)))))
 
-(defun agent-repl-wire-decode-list-merged-workspaces-more (value)
+(defun zettel-workspace-wire-decode-list-merged-workspaces-more (value)
   "Decode VALUE as `ListMergedWorkspacesSuccessMore', `(:rows ROWS :omitted N)'.
 A full page with N merged workspaces after it."
-  (let ((object (agent-repl-wire--object "ListMergedWorkspacesSuccessMore" value)))
-    (agent-repl-wire--check-keys "ListMergedWorkspacesSuccessMore" object '(rows omitted))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "ListMergedWorkspacesSuccessMore" value)))
+    (zettel-workspace-wire--check-keys "ListMergedWorkspacesSuccessMore" object '(rows omitted))
+    (zettel-workspace-wire--decoded
      "ListMergedWorkspacesSuccessMore"
-     (list :rows (agent-repl-wire--decode-message
+     (list :rows (zettel-workspace-wire--decode-message
                   "ListMergedWorkspacesSuccessMore" 'rows object
-                  #'agent-repl-wire-decode-roster-merged-rows)
-           :omitted (agent-repl-wire--decode-uint32
+                  #'zettel-workspace-wire-decode-roster-merged-rows)
+           :omitted (zettel-workspace-wire--decode-uint32
                      "ListMergedWorkspacesSuccessMore" 'omitted object)))))
 
-(defun agent-repl-wire-decode-list-merged-workspaces-success (value)
+(defun zettel-workspace-wire-decode-list-merged-workspaces-success (value)
   "Decode VALUE as `ListMergedWorkspacesSuccess'.
 A plist `(:revision R :extent (:arm :last-or-:more :value V))'.  R is the
 `RosterMergedRevision' of the set the page was resolved from; the ARM IS
 THE COMPLETENESS, so no caller compares a count against the page size."
-  (let ((object (agent-repl-wire--object "ListMergedWorkspacesSuccess" value)))
-    (agent-repl-wire--check-keys "ListMergedWorkspacesSuccess" object '(revision last more))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "ListMergedWorkspacesSuccess" value)))
+    (zettel-workspace-wire--check-keys "ListMergedWorkspacesSuccess" object '(revision last more))
+    (zettel-workspace-wire--decoded
      "ListMergedWorkspacesSuccess"
-     (list :revision (agent-repl-wire--decode-message
+     (list :revision (zettel-workspace-wire--decode-message
                       "ListMergedWorkspacesSuccess" 'revision object
-                      #'agent-repl-wire-decode-roster-merged-revision)
-           :extent (agent-repl-wire--decode-oneof
+                      #'zettel-workspace-wire-decode-roster-merged-revision)
+           :extent (zettel-workspace-wire--decode-oneof
                     "ListMergedWorkspacesSuccess" 'extent object
-                    '((last :last agent-repl-wire-decode-list-merged-workspaces-last)
-                      (more :more agent-repl-wire-decode-list-merged-workspaces-more)))))))
+                    '((last :last zettel-workspace-wire-decode-list-merged-workspaces-last)
+                      (more :more zettel-workspace-wire-decode-list-merged-workspaces-more)))))))
 
-(defun agent-repl-wire-decode-list-merged-workspaces-unknown-repository (value)
+(defun zettel-workspace-wire-decode-list-merged-workspaces-unknown-repository (value)
   "Decode VALUE as `ListMergedWorkspacesUnknownRepository', `(:repository REF)'."
-  (let ((object (agent-repl-wire--object "ListMergedWorkspacesUnknownRepository" value)))
-    (agent-repl-wire--check-keys "ListMergedWorkspacesUnknownRepository" object '(repository))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "ListMergedWorkspacesUnknownRepository" value)))
+    (zettel-workspace-wire--check-keys "ListMergedWorkspacesUnknownRepository" object '(repository))
+    (zettel-workspace-wire--decoded
      "ListMergedWorkspacesUnknownRepository"
-     (list :repository (agent-repl-wire--decode-message
+     (list :repository (zettel-workspace-wire--decode-message
                         "ListMergedWorkspacesUnknownRepository" 'repository object
-                        #'agent-repl-wire-decode-repository-ref)))))
+                        #'zettel-workspace-wire-decode-repository-ref)))))
 
-(defun agent-repl-wire-decode-list-merged-workspaces-not-ready (value)
+(defun zettel-workspace-wire-decode-list-merged-workspaces-not-ready (value)
   "Decode VALUE as the empty `ListMergedWorkspacesNotReady': the arm is the fact."
-  (agent-repl-wire--decode-empty "ListMergedWorkspacesNotReady" value))
+  (zettel-workspace-wire--decode-empty "ListMergedWorkspacesNotReady" value))
 
-(defun agent-repl-wire-decode-list-merged-workspaces-error (value)
+(defun zettel-workspace-wire-decode-list-merged-workspaces-error (value)
   "Decode VALUE as `ListMergedWorkspacesError', `(:cause (:arm ARM :value V))'.
 ARM is `:unknown-repository' or `:not-ready'."
-  (let ((object (agent-repl-wire--object "ListMergedWorkspacesError" value)))
-    (agent-repl-wire--check-keys "ListMergedWorkspacesError" object
+  (let ((object (zettel-workspace-wire--object "ListMergedWorkspacesError" value)))
+    (zettel-workspace-wire--check-keys "ListMergedWorkspacesError" object
                                  '(unknownRepository notReady))
-    (agent-repl-wire--decoded
+    (zettel-workspace-wire--decoded
      "ListMergedWorkspacesError"
-     (list :cause (agent-repl-wire--decode-oneof
+     (list :cause (zettel-workspace-wire--decode-oneof
                    "ListMergedWorkspacesError" 'cause object
                    '((unknownRepository :unknown-repository
-                                        agent-repl-wire-decode-list-merged-workspaces-unknown-repository)
-                     (notReady :not-ready agent-repl-wire-decode-list-merged-workspaces-not-ready)))))))
+                                        zettel-workspace-wire-decode-list-merged-workspaces-unknown-repository)
+                     (notReady :not-ready zettel-workspace-wire-decode-list-merged-workspaces-not-ready)))))))
 
-(defun agent-repl-wire-decode-list-merged-workspaces-response (value)
+(defun zettel-workspace-wire-decode-list-merged-workspaces-response (value)
   "Decode VALUE as `ListMergedWorkspacesResponse', `(:arm ARM :value V)'.
 ARM is `:success' or `:error'; an unset result is a breach."
-  (let ((object (agent-repl-wire--object "ListMergedWorkspacesResponse" value)))
-    (agent-repl-wire--check-keys "ListMergedWorkspacesResponse" object '(success error))
-    (agent-repl-wire--decoded
+  (let ((object (zettel-workspace-wire--object "ListMergedWorkspacesResponse" value)))
+    (zettel-workspace-wire--check-keys "ListMergedWorkspacesResponse" object '(success error))
+    (zettel-workspace-wire--decoded
      "ListMergedWorkspacesResponse"
-     (agent-repl-wire--decode-oneof
+     (zettel-workspace-wire--decode-oneof
       "ListMergedWorkspacesResponse" 'result object
-      '((success :success agent-repl-wire-decode-list-merged-workspaces-success)
-        (error :error agent-repl-wire-decode-list-merged-workspaces-error))))))
+      '((success :success zettel-workspace-wire-decode-list-merged-workspaces-success)
+        (error :error zettel-workspace-wire-decode-list-merged-workspaces-error))))))
 
 (provide 'wire-roster)
 

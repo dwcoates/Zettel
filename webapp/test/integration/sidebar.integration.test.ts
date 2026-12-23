@@ -11,15 +11,15 @@
  * divergence from the Emacs tab bar is a defect. Fake timers make that
  * assertable rather than a matter of watching it.
  */
-import type { FinishWorkspaceRequest } from "../../../proto/gen/ts/agentrepl/v1/endpoint_finish_workspace_pb";
-import type { ListMergedWorkspacesRequest } from "../../../proto/gen/ts/agentrepl/v1/endpoint_list_merged_workspaces_pb";
+import type { FinishWorkspaceRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
+import type { ListMergedWorkspacesRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_list_merged_workspaces_pb";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RosterRowSchema, RosterRowWhenSchema } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 
 import { bootColdOnce, sharedMount, startHarness, type Harness } from "./harness";
 import { PREFS_KEY } from "../../src/sidebar/sidebar";
-import type { UpdateSidebarViewRequest } from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_sidebar_view_pb";
+import type { UpdateSidebarViewRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
 import {
   assertVocabCoversArms,
   isColoredMergeArm,

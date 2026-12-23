@@ -10,7 +10,7 @@
 //
 // THE SERVICE NEVER CALLS THE DAEMON. The daemon needs to know when an
 // account root's login flow opens and ends (it reads the root's login record
-// at both, which is how a login made through agent-repl is known to have
+// at both, which is how a login made through Zettel is known to have
 // completed), so it follows WatchFlows: a stream scoped to its connection,
 // which begins with the roots whose flow is open now and then tells each
 // opening and ending. A connection made while the service restarts queues on
@@ -38,7 +38,7 @@ import { file_login_v1_endpoint_watch_flows } from "./endpoint_watch_flows_pb";
  * Describes the file login/v1/service.proto.
  */
 export const file_login_v1_service: GenFile = /*@__PURE__*/
-  fileDesc("ChZsb2dpbi92MS9zZXJ2aWNlLnByb3RvEghsb2dpbi52MTLFAgoFTG9naW4SNQoET3BlbhIVLmxvZ2luLnYxLk9wZW5SZXF1ZXN0GhYubG9naW4udjEuT3BlblJlc3BvbnNlEkQKCVNlbmRJbnB1dBIaLmxvZ2luLnYxLlNlbmRJbnB1dFJlcXVlc3QaGy5sb2dpbi52MS5TZW5kSW5wdXRSZXNwb25zZRI4CgVDbG9zZRIWLmxvZ2luLnYxLkNsb3NlUmVxdWVzdBoXLmxvZ2luLnYxLkNsb3NlUmVzcG9uc2USOgoFV2F0Y2gSFi5sb2dpbi52MS5XYXRjaFJlcXVlc3QaFy5sb2dpbi52MS5XYXRjaFJlc3BvbnNlMAESSQoKV2F0Y2hGbG93cxIbLmxvZ2luLnYxLldhdGNoRmxvd3NSZXF1ZXN0GhwubG9naW4udjEuV2F0Y2hGbG93c1Jlc3BvbnNlMAFCIlogYWdlbnRyZXBsL3Byb3RvL2xvZ2luL3YxO2xvZ2ludjFiBnByb3RvMw", [file_login_v1_endpoint_close, file_login_v1_endpoint_open, file_login_v1_endpoint_send_input, file_login_v1_endpoint_watch, file_login_v1_endpoint_watch_flows]);
+  fileDesc("ChZsb2dpbi92MS9zZXJ2aWNlLnByb3RvEghsb2dpbi52MTLFAgoFTG9naW4SNQoET3BlbhIVLmxvZ2luLnYxLk9wZW5SZXF1ZXN0GhYubG9naW4udjEuT3BlblJlc3BvbnNlEkQKCVNlbmRJbnB1dBIaLmxvZ2luLnYxLlNlbmRJbnB1dFJlcXVlc3QaGy5sb2dpbi52MS5TZW5kSW5wdXRSZXNwb25zZRI4CgVDbG9zZRIWLmxvZ2luLnYxLkNsb3NlUmVxdWVzdBoXLmxvZ2luLnYxLkNsb3NlUmVzcG9uc2USOgoFV2F0Y2gSFi5sb2dpbi52MS5XYXRjaFJlcXVlc3QaFy5sb2dpbi52MS5XYXRjaFJlc3BvbnNlMAESSQoKV2F0Y2hGbG93cxIbLmxvZ2luLnYxLldhdGNoRmxvd3NSZXF1ZXN0GhwubG9naW4udjEuV2F0Y2hGbG93c1Jlc3BvbnNlMAFCH1odemV0dGVsL3Byb3RvL2xvZ2luL3YxO2xvZ2ludjFiBnByb3RvMw", [file_login_v1_endpoint_close, file_login_v1_endpoint_open, file_login_v1_endpoint_send_input, file_login_v1_endpoint_watch, file_login_v1_endpoint_watch_flows]);
 
 /**
  * @generated from service login.v1.Login

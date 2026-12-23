@@ -22,22 +22,22 @@
 // EVERY HOST TOOL RUNS THROUGH ONE INJECTED RUNNER, by absolute path, so a
 // unit test scripts every answer and no test ever touches the real machine's
 // power or network settings. The integration harness points
-// AGENT_REPL_PERSISTENT_WIFI_TOOLS_DIR at a directory of fakes.
+// ZETTEL_PERSISTENT_WIFI_TOOLS_DIR at a directory of fakes.
 package persistentwifi
 
 import (
 	"fmt"
 	"runtime"
 
-	"agent-repld/internal/appfreeze"
 	"path/filepath"
 	"strings"
+	"zettel/daemon/internal/appfreeze"
 )
 
 // EnvToolsDir replaces the directory EVERY host tool is resolved from: each
 // tool becomes `<dir>/<its base name>`. It is the test and operator knob, the
-// sibling of AGENT_REPL_BROWSER_CMD; unset is the production layout.
-const EnvToolsDir = "AGENT_REPL_PERSISTENT_WIFI_TOOLS_DIR"
+// sibling of ZETTEL_BROWSER_CMD; unset is the production layout.
+const EnvToolsDir = "ZETTEL_PERSISTENT_WIFI_TOOLS_DIR"
 
 // EnvHotspot names the phone hotspot the failover joins when Wi-Fi is lost
 // with the lid closed and the mode on. It is per-user and has no default:
@@ -45,7 +45,7 @@ const EnvToolsDir = "AGENT_REPL_PERSISTENT_WIFI_TOOLS_DIR"
 // pointing at the user guide. Either apostrophe spelling joins: the Wi-Fi
 // helper matches the phone's name either way (wifi-helper/hotspot.swift), as
 // Linux matches the saved connections (linuxHost.JoinHotspot).
-const EnvHotspot = "AGENT_REPL_PERSISTENT_WIFI_HOTSPOT"
+const EnvHotspot = "ZETTEL_PERSISTENT_WIFI_HOTSPOT"
 
 // Tools are the absolute paths of every host tool the package runs.
 type Tools struct {
@@ -82,7 +82,7 @@ type Tools struct {
 	// Log reads macOS's unified log: a failed hotspot join's record carries
 	// macOS's own DHCP lines for its window.
 	Log string
-	// WifiApp is agent-repl's Wi-Fi helper app (wifi-helper/), the one
+	// WifiApp is Zettel's Wi-Fi helper app (wifi-helper/), the one
 	// reader of the joined network's name and the visible networks' names:
 	// macOS names Wi-Fi networks only to an app allowed Location Services.
 	WifiApp string
@@ -107,19 +107,19 @@ func DefaultTools() Tools {
 	}
 }
 
-// WifiAppIn is where agent-repl installs its Wi-Fi helper app under HOME
+// WifiAppIn is where Zettel installs its Wi-Fi helper app under HOME
 // (wifi-helper/build.sh's default).
 func WifiAppIn(home string) string {
-	return filepath.Join(home, ".cache", "agent-repl", WifiAppName)
+	return filepath.Join(home, ".cache", "zettel", WifiAppName)
 }
 
 // WifiAppName is the Wi-Fi helper app's bundle name, installed by the deploy
 // (deploy.Live.WifiApp) and launched by the failover.
-const WifiAppName = "AgentReplWifi.app"
+const WifiAppName = "ZettelWifi.app"
 
 // wifiAppExecutable is the helper's executable inside its bundle
 // (wifi-helper/Info.plist's CFBundleExecutable).
-const wifiAppExecutable = "Contents/MacOS/agent-repl-wifi"
+const wifiAppExecutable = "Contents/MacOS/zettel-wifi"
 
 // ToolsIn is every tool resolved from one directory by its base name.
 func ToolsIn(dir string) Tools {

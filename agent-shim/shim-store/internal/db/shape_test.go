@@ -3,7 +3,7 @@ package db
 import (
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // observation builds one catalog observation; a test overrides only the field

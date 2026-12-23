@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/logging/metrics"
+	"zettel/logging/metrics"
 )
 
 func TestOpenMetricsSurface(t *testing.T) {

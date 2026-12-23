@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/externalbrowser"
-	"agent-repld/internal/usersetup"
+	"zettel/daemon/internal/externalbrowser"
+	"zettel/daemon/internal/usersetup"
 )
 
 func TestSlackTeamsFromEnv(t *testing.T) {

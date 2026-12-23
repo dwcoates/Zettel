@@ -8,11 +8,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	loginv1 "agentrepl/proto/login/v1"
-	"agentrepl/proto/login/v1/loginv1connect"
+	loginv1 "zettel/proto/login/v1"
+	"zettel/proto/login/v1/loginv1connect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/h2cclient"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/h2cclient"
 )
 
 // Operations the client's records carry.

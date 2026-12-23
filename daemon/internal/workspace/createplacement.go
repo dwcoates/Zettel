@@ -5,13 +5,13 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/wsm"
 )
 
 // The arm names a create's placement is refused under
-// (agentrepl.v1.CreateWorkspaceError, tags 55 to 61).
+// (zettel.v1.CreateWorkspaceError, tags 55 to 61).
 const (
 	// ArmPlacementOnChild is a placement on a workspace with a parent.
 	ArmPlacementOnChild = "placement_on_child"
@@ -35,7 +35,7 @@ const (
 )
 
 // CreatePlacement is where a create files the workspace it makes
-// (agentrepl.v1.CreateWorkspaceRequest.placement): an existing subsection by
+// (zettel.v1.CreateWorkspaceRequest.placement): an existing subsection by
 // name, or a new one gathering other workspaces by name. Exactly one is set.
 // The requester is the new subsection's creator.
 type CreatePlacement struct {

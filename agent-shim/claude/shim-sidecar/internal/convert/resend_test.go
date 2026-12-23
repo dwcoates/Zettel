@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // resendFixture is the captured re-send: a prompt, its attachment, the same

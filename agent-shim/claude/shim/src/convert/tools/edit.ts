@@ -1,5 +1,5 @@
 /**
- * convert/tools/edit.ts — the agent replaced a matched string inside a file.
+ * convert/tools/edit.ts — the Zettelaced a matched string inside a file.
  *
  * # The vendor already diffed this one
  *

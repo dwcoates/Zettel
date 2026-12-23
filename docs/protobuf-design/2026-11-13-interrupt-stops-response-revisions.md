@@ -15,17 +15,17 @@ press ended it. The owner asked that interrupts interrupt response updating.
 
 ## Iteration sequence
 
-One increment: the outcome arm on `agentrepl.v1.InterruptSuccess`, and the
-precedence stated on `agentrepl.v1.InterruptTurn`. Protocol, inventory and
+One increment: the outcome arm on `zettel.v1.InterruptSuccess`, and the
+precedence stated on `zettel.v1.InterruptTurn`. Protocol, inventory and
 conventions were unchanged, so the earlier stages were already settled.
 
 ## Landed changes
 
 ### `interrupted_revisions` outcome, revisions stopped first
 
-- WHAT: `agentrepl.v1.InterruptSuccess` gains the arm
-  `interrupted_revisions` (`agentrepl.v1.InterruptedRevisions`, a count), and
-  `agentrepl.v1.InterruptTurn.roll_back_unanswered`'s comment states that a
+- WHAT: `zettel.v1.InterruptSuccess` gains the arm
+  `interrupted_revisions` (`zettel.v1.InterruptedRevisions`, a count), and
+  `zettel.v1.InterruptTurn.roll_back_unanswered`'s comment states that a
   turn stop with revisions running stops those revisions instead of anything
   else.
 - WHY: the stop key must reach the rewrite the owner is watching.

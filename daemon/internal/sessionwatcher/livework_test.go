@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/internal/shimclient"
+	"zettel/daemon/internal/shimclient"
 )
 
 // The live-work ledger's invariant: an item leaves the live set exactly when

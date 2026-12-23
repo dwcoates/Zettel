@@ -1,6 +1,6 @@
 # "Send now" on a held prompt sends it now (2026-11-10)
 
-Design record for `agentrepl.v1.UpdateHeldPromptReleaseRefused.cause`,
+Design record for `zettel.v1.UpdateHeldPromptReleaseRefused.cause`,
 `frontend.v1.HeldPrompt.sent_now` and `frontend.v1.HeldPromptBadge.sent_now`.
 Autonomous design mode.
 
@@ -87,7 +87,7 @@ HeldPromptBadgeSentNow sent_now = 18;
 
 - The refusal carries no free text: each arm is a cause, and each client
   words it (`webapp` `releaseRefusedSentence`, Emacs
-  `agent-repl--input-release-refused-text`). A refusal with no cause is a
+  `zettel-workspace--input-release-refused-text`). A refusal with no cause is a
   malformed frame on both clients, and the daemon never answers one (a bare
   `promptqueue.ErrReleaseRefused` is not a typed refusal at the server).
 - `waits_for` is daemon-worded display text, as every held badge's words are

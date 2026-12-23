@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
-	"agent-repld/internal/watchkeys"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
+	"zettel/daemon/internal/watchkeys"
 )
 
 // This file is the durable half of GITHUB WORKFLOW-RUN SUBSCRIPTIONS

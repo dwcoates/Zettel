@@ -4,11 +4,11 @@ import { create } from "@bufbuild/protobuf";
 import {
   LoginTerminalOutputSchema,
   type LoginTerminalOutput,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_login_terminal_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_login_terminal_pb";
 import {
   SendLoginInputRequestSchema,
   SendLoginInputResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_send_login_input_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_send_login_input_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { connectLoginLink } from "../../src/login/link.js";
 import { appContext } from "../topbar/fixtures.js";

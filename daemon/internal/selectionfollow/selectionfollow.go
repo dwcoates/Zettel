@@ -18,10 +18,10 @@ import (
 	"context"
 	"errors"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/kernelevent"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/ctxend"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/kernelevent"
+	"zettel/logging/logsite"
 )
 
 const (

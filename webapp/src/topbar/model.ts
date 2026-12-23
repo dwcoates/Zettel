@@ -40,8 +40,8 @@ import {
   type ModelCapabilities,
   type ModelOption,
 } from "../../../proto/gen/ts/conversation/v1/api_pb";
-import { SetModelResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_model_pb";
-import { SetDefaultModelResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_default_model_pb";
+import { SetModelResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_model_pb";
+import { SetDefaultModelResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_default_model_pb";
 import type { TopbarModelSelector } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { createLogger } from "../log.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";

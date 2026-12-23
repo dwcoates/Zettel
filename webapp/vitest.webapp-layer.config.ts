@@ -4,7 +4,7 @@ import "../bin/require-background.mjs";
 import { defineConfig } from "vitest/config";
 import { protobufRuntimeAliases } from "./protobuf-runtime-aliases";
 import { viteCacheDir, vitestModuleCacheDir } from "./vite-cache";
-import { agentReplViteServer } from "../bin/vite-server.mjs";
+import { zettelViteServer } from "../bin/vite-server.mjs";
 
 /**
  * THE WEBAPP E2E LAYER — the real app against the REAL daemon.
@@ -12,7 +12,7 @@ import { agentReplViteServer } from "../bin/vite-server.mjs";
  * The third and last vitest project in this package, and the only one that
  * does not start its own server. The Go cross-system e2e world
  * (`e2e/webapplayer_e2e_test.go`) owns the whole quartet's lifecycle — real
- * store, real sidecar, real `agent-repld`, real shim over the fake SDK — and
+ * store, real sidecar, real `zettel`, real shim over the fake SDK — and
  * launches this project as a child process with the daemon's loopback address
  * in the environment. See `e2e/WEBAPP-LAYER-SPEC.md` for why lifecycle lives
  * there and not here (there is exactly ONE bring-up definition, and it is
@@ -23,7 +23,7 @@ import { agentReplViteServer } from "../bin/vite-server.mjs";
  * `go test` invocation that does. A run that found no daemon must never look
  * like a pass.
  *
- * AGENT_REPL_FORBID_VENDOR_CALLS is set as the same standing tripwire the
+ * ZETTEL_FORBID_VENDOR_CALLS is set as the same standing tripwire the
  * fake-daemon integration project sets: the vendor in this chain is the fake
  * SDK inside the real shim, and a component that reached for a network vendor
  * would find the flag.
@@ -35,7 +35,7 @@ export default defineConfig({
   // account, and test/vite-cache.test.ts for the check that keeps every
   // config in this package on it.
   cacheDir: viteCacheDir,
-  server: agentReplViteServer,
+  server: zettelViteServer,
   resolve: { alias: protobufRuntimeAliases },
   test: {
     fsModuleCachePath: vitestModuleCacheDir,
@@ -77,7 +77,7 @@ export default defineConfig({
     // file starts from a clean page and the real clock
     // (test/setup-shared-integration.ts) and stops the app it mounts.
     isolate: false,
-    env: { AGENT_REPL_FORBID_VENDOR_CALLS: "1" },
+    env: { ZETTEL_FORBID_VENDOR_CALLS: "1" },
     css: true,
     // NOT WIDENED FROM THE INTEGRATION PROJECT. 900ms is the measured bound
     // there (slowest healthy integration file: 274.8ms, ~3x) and it stays the

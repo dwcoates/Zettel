@@ -28,12 +28,12 @@ public func takeInstanceLock(at path: URL) throws -> Int32 {
     return fd
 }
 
-/// The name the launcher's build report carries (agentrepl/logging/
+/// The name the launcher's build report carries (zettel/logging/
 /// buildreport.ServiceLauncher).
 public let buildReportService = "launcher"
 
 /// Writes this process's build report into `dir`, in the shape every service
-/// reports in (agentrepl/logging/buildreport): its pid and the content hash
+/// reports in (zettel/logging/buildreport): its pid and the content hash
 /// of its executable, ATOMICALLY, so the daemon's deploy reads the previous
 /// report or this one, never half of one.
 public func writeBuildReport(dir: URL, pid: Int32, build: String) throws {

@@ -6,7 +6,7 @@ package learn.v1;
 
 import "learn/v1/learn.proto";
 
-option go_package = "agentrepl/proto/learn/v1;learnv1";
+option go_package = "zettel/proto/learn/v1;learnv1";
 
 // Searches every node's question and answer for QUERY's words. A node
 // matches when it holds every word, each as a word or the start of one,

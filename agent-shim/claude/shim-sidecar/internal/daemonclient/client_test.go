@@ -14,23 +14,23 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
-	"agentrepl/shim-claude-sidecar/internal/logging"
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 type clientLogServer struct {
-	response       *agentreplv1.ClientLogResponse
+	response       *zettelv1.ClientLogResponse
 	workspace      *workspacev1.WorkspaceRef
-	request        *agentreplv1.ClientLogRequest
+	request        *zettelv1.ClientLogRequest
 	rosterRequests int
 }
 
-func serveClientLog(t *testing.T, response *agentreplv1.ClientLogResponse) (*Client, *clientLogServer) {
+func serveClientLog(t *testing.T, response *zettelv1.ClientLogResponse) (*Client, *clientLogServer) {
 	t.Helper()
 	stateDir := t.TempDir()
 	workspaceDir, err := filepath.EvalSymlinks(t.TempDir())
@@ -44,16 +44,16 @@ func serveClientLog(t *testing.T, response *agentreplv1.ClientLogResponse) (*Cli
 		},
 	}
 	mux := http.NewServeMux()
-	mux.Handle(agentreplv1connect.AgentReplWatchWorkspaceRosterProcedure,
-		connect.NewServerStreamHandler(agentreplv1connect.AgentReplWatchWorkspaceRosterProcedure,
-			func(_ context.Context, _ *connect.Request[agentreplv1.WatchWorkspaceRosterRequest], stream *connect.ServerStream[agentreplv1.WatchWorkspaceRosterResponse]) error {
+	mux.Handle(zettelv1connect.ZettelWatchWorkspaceRosterProcedure,
+		connect.NewServerStreamHandler(zettelv1connect.ZettelWatchWorkspaceRosterProcedure,
+			func(_ context.Context, _ *connect.Request[zettelv1.WatchWorkspaceRosterRequest], stream *connect.ServerStream[zettelv1.WatchWorkspaceRosterResponse]) error {
 				recorder.rosterRequests++
 				return stream.Send(rosterResponse(recorder.workspace))
 			}))
-	mux.Handle(agentreplv1connect.AgentReplClientLogProcedure,
-		connect.NewUnaryHandler(agentreplv1connect.AgentReplClientLogProcedure,
-			func(_ context.Context, req *connect.Request[agentreplv1.ClientLogRequest]) (*connect.Response[agentreplv1.ClientLogResponse], error) {
-				recorder.request = proto.Clone(req.Msg).(*agentreplv1.ClientLogRequest)
+	mux.Handle(zettelv1connect.ZettelClientLogProcedure,
+		connect.NewUnaryHandler(zettelv1connect.ZettelClientLogProcedure,
+			func(_ context.Context, req *connect.Request[zettelv1.ClientLogRequest]) (*connect.Response[zettelv1.ClientLogResponse], error) {
+				recorder.request = proto.Clone(req.Msg).(*zettelv1.ClientLogRequest)
 				return connect.NewResponse(recorder.response), nil
 			}))
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -76,8 +76,8 @@ func serveClientLog(t *testing.T, response *agentreplv1.ClientLogResponse) (*Cli
 
 func TestForwardSendsACompleteSidecarClientLogRequest(t *testing.T) {
 	// Arrange.
-	client, server := serveClientLog(t, &agentreplv1.ClientLogResponse{
-		Result: &agentreplv1.ClientLogResponse_Success{Success: &agentreplv1.ClientLogSuccess{}},
+	client, server := serveClientLog(t, &zettelv1.ClientLogResponse{
+		Result: &zettelv1.ClientLogResponse_Success{Success: &zettelv1.ClientLogSuccess{}},
 	})
 	record := logging.ForwardRecord{
 		Timestamp: "2026-09-10T12:34:56.789000-04:00", PID: 4242,
@@ -118,8 +118,8 @@ func TestForwardSendsACompleteSidecarClientLogRequest(t *testing.T) {
 
 func TestForwardCachesTheRosterRefForTheSameDaemonAndWorkspace(t *testing.T) {
 	// Arrange.
-	client, server := serveClientLog(t, &agentreplv1.ClientLogResponse{
-		Result: &agentreplv1.ClientLogResponse_Success{Success: &agentreplv1.ClientLogSuccess{}},
+	client, server := serveClientLog(t, &zettelv1.ClientLogResponse{
+		Result: &zettelv1.ClientLogResponse_Success{Success: &zettelv1.ClientLogSuccess{}},
 	})
 	// The cache is only consulted INSIDE the freshness bound, so the bound is
 	// injected rather than raced: a machine slow enough to spend a second
@@ -187,7 +187,7 @@ func TestForwardRejectsANonLoopbackDaemonAddress(t *testing.T) {
 
 func TestForwardRefusesAResponseWithNoResultArm(t *testing.T) {
 	// Arrange.
-	client, server := serveClientLog(t, &agentreplv1.ClientLogResponse{})
+	client, server := serveClientLog(t, &zettelv1.ClientLogResponse{})
 	record := logging.ForwardRecord{
 		Level: "info", Operation: "sidecar.tail.read", Message: "read",
 		WorkspaceDir: server.workspace.GetDir(), WorkspaceID: "deadbeef",
@@ -204,8 +204,8 @@ func TestForwardRefusesAResponseWithNoResultArm(t *testing.T) {
 
 func TestForwardInvalidatesTheRosterRefAfterClientLogRefusal(t *testing.T) {
 	// Arrange.
-	client, server := serveClientLog(t, &agentreplv1.ClientLogResponse{
-		Result: &agentreplv1.ClientLogResponse_Error{Error: &agentreplv1.ClientLogError{}},
+	client, server := serveClientLog(t, &zettelv1.ClientLogResponse{
+		Result: &zettelv1.ClientLogResponse_Error{Error: &zettelv1.ClientLogError{}},
 	})
 	record := logging.ForwardRecord{
 		Level: "info", Operation: "sidecar.tail.read", Message: "read",
@@ -216,8 +216,8 @@ func TestForwardInvalidatesTheRosterRefAfterClientLogRefusal(t *testing.T) {
 	if _, err := client.Forward(record); err == nil {
 		t.Fatal("first Forward succeeded, want the fake daemon's refusal")
 	}
-	server.response = &agentreplv1.ClientLogResponse{
-		Result: &agentreplv1.ClientLogResponse_Success{Success: &agentreplv1.ClientLogSuccess{}},
+	server.response = &zettelv1.ClientLogResponse{
+		Result: &zettelv1.ClientLogResponse_Success{Success: &zettelv1.ClientLogSuccess{}},
 	}
 	if _, err := client.Forward(record); err != nil {
 		t.Fatalf("second Forward returned %v", err)
@@ -237,10 +237,10 @@ func TestForwardInvalidatesTheRosterRefAfterClientLogRefusal(t *testing.T) {
 // unattributed centrally rather than losing it.
 func TestForwardConcludesUnresolvableOnTheUnknownWorkspaceArm(t *testing.T) {
 	// Arrange.
-	client, server := serveClientLog(t, &agentreplv1.ClientLogResponse{
-		Result: &agentreplv1.ClientLogResponse_Error{Error: &agentreplv1.ClientLogError{
-			Cause: &agentreplv1.ClientLogError_UnknownWorkspace{
-				UnknownWorkspace: &agentreplv1.ClientLogUnknownWorkspace{},
+	client, server := serveClientLog(t, &zettelv1.ClientLogResponse{
+		Result: &zettelv1.ClientLogResponse_Error{Error: &zettelv1.ClientLogError{
+			Cause: &zettelv1.ClientLogError_UnknownWorkspace{
+				UnknownWorkspace: &zettelv1.ClientLogUnknownWorkspace{},
 			},
 		}},
 	})
@@ -262,8 +262,8 @@ func TestForwardConcludesUnresolvableOnTheUnknownWorkspaceArm(t *testing.T) {
 // the forwarder retries it rather than concluding the workspace departed.
 func TestForwardKeepsAnArmlessRefusalARealFailure(t *testing.T) {
 	// Arrange.
-	client, server := serveClientLog(t, &agentreplv1.ClientLogResponse{
-		Result: &agentreplv1.ClientLogResponse_Error{Error: &agentreplv1.ClientLogError{}},
+	client, server := serveClientLog(t, &zettelv1.ClientLogResponse{
+		Result: &zettelv1.ClientLogResponse_Error{Error: &zettelv1.ClientLogError{}},
 	})
 
 	// Act.
@@ -281,36 +281,36 @@ func TestForwardKeepsAnArmlessRefusalARealFailure(t *testing.T) {
 	}
 }
 
-// startFakeDaemon stands up a loopback AgentRepl whose roster stream runs the
+// startFakeDaemon stands up a loopback Zettel whose roster stream runs the
 // supplied handler, publishes its address in daemon.addr, and records whether
 // ClientLog was ever reached. It is the seam for exercising resolveWorkspace's
 // "roster delivered, dir absent" vs "roster stream errored" fork without the
 // canned single-send handler serveClientLog uses.
 func startFakeDaemon(
 	t *testing.T,
-	roster func(ctx context.Context, stream *connect.ServerStream[agentreplv1.WatchWorkspaceRosterResponse]) error,
+	roster func(ctx context.Context, stream *connect.ServerStream[zettelv1.WatchWorkspaceRosterResponse]) error,
 ) (client *Client, clientLogReached *bool) {
 	t.Helper()
 	stateDir := t.TempDir()
 	reached := new(bool)
 	mux := http.NewServeMux()
-	mux.Handle(agentreplv1connect.AgentReplWatchWorkspaceRosterProcedure,
-		connect.NewServerStreamHandler(agentreplv1connect.AgentReplWatchWorkspaceRosterProcedure,
-			func(ctx context.Context, _ *connect.Request[agentreplv1.WatchWorkspaceRosterRequest], stream *connect.ServerStream[agentreplv1.WatchWorkspaceRosterResponse]) error {
+	mux.Handle(zettelv1connect.ZettelWatchWorkspaceRosterProcedure,
+		connect.NewServerStreamHandler(zettelv1connect.ZettelWatchWorkspaceRosterProcedure,
+			func(ctx context.Context, _ *connect.Request[zettelv1.WatchWorkspaceRosterRequest], stream *connect.ServerStream[zettelv1.WatchWorkspaceRosterResponse]) error {
 				return roster(ctx, stream)
 			}))
-	mux.Handle(agentreplv1connect.AgentReplLocateWorkspaceProcedure,
-		connect.NewUnaryHandler(agentreplv1connect.AgentReplLocateWorkspaceProcedure,
-			func(context.Context, *connect.Request[agentreplv1.LocateWorkspaceRequest]) (*connect.Response[agentreplv1.LocateWorkspaceResponse], error) {
-				return connect.NewResponse(&agentreplv1.LocateWorkspaceResponse{
-					Result: &agentreplv1.LocateWorkspaceResponse_Success{Success: &agentreplv1.LocateWorkspaceSuccess{}}}), nil
+	mux.Handle(zettelv1connect.ZettelLocateWorkspaceProcedure,
+		connect.NewUnaryHandler(zettelv1connect.ZettelLocateWorkspaceProcedure,
+			func(context.Context, *connect.Request[zettelv1.LocateWorkspaceRequest]) (*connect.Response[zettelv1.LocateWorkspaceResponse], error) {
+				return connect.NewResponse(&zettelv1.LocateWorkspaceResponse{
+					Result: &zettelv1.LocateWorkspaceResponse_Success{Success: &zettelv1.LocateWorkspaceSuccess{}}}), nil
 			}))
-	mux.Handle(agentreplv1connect.AgentReplClientLogProcedure,
-		connect.NewUnaryHandler(agentreplv1connect.AgentReplClientLogProcedure,
-			func(_ context.Context, _ *connect.Request[agentreplv1.ClientLogRequest]) (*connect.Response[agentreplv1.ClientLogResponse], error) {
+	mux.Handle(zettelv1connect.ZettelClientLogProcedure,
+		connect.NewUnaryHandler(zettelv1connect.ZettelClientLogProcedure,
+			func(_ context.Context, _ *connect.Request[zettelv1.ClientLogRequest]) (*connect.Response[zettelv1.ClientLogResponse], error) {
 				*reached = true
-				return connect.NewResponse(&agentreplv1.ClientLogResponse{
-					Result: &agentreplv1.ClientLogResponse_Success{Success: &agentreplv1.ClientLogSuccess{}},
+				return connect.NewResponse(&zettelv1.ClientLogResponse{
+					Result: &zettelv1.ClientLogResponse_Success{Success: &zettelv1.ClientLogSuccess{}},
 				}), nil
 			}))
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -340,7 +340,7 @@ func TestForwardConcludesUnresolvableWhenDirAbsentFromDeliveredRoster(t *testing
 	if err != nil {
 		t.Fatalf("normalize the record's workspace: %v", err)
 	}
-	client, clientLogReached := startFakeDaemon(t, func(ctx context.Context, stream *connect.ServerStream[agentreplv1.WatchWorkspaceRosterResponse]) error {
+	client, clientLogReached := startFakeDaemon(t, func(ctx context.Context, stream *connect.ServerStream[zettelv1.WatchWorkspaceRosterResponse]) error {
 		if err := stream.Send(rosterResponse(&workspacev1.WorkspaceRef{Id: "other-id", Dir: otherDir})); err != nil {
 			return err
 		}
@@ -375,9 +375,9 @@ func TestForwardTreatsAPlannedEndingBeforeAnyRosterAsTheDaemonLeaving(t *testing
 	if err != nil {
 		t.Fatalf("normalize the record's workspace: %v", err)
 	}
-	client, clientLogReached := startFakeDaemon(t, func(_ context.Context, stream *connect.ServerStream[agentreplv1.WatchWorkspaceRosterResponse]) error {
-		return stream.Send(&agentreplv1.WatchWorkspaceRosterResponse{
-			Push: &agentreplv1.WatchWorkspaceRosterResponse_Ending{Ending: &agentreplv1.DaemonStreamEnding{}},
+	client, clientLogReached := startFakeDaemon(t, func(_ context.Context, stream *connect.ServerStream[zettelv1.WatchWorkspaceRosterResponse]) error {
+		return stream.Send(&zettelv1.WatchWorkspaceRosterResponse{
+			Push: &zettelv1.WatchWorkspaceRosterResponse_Ending{Ending: &zettelv1.DaemonStreamEnding{}},
 		})
 	})
 
@@ -409,7 +409,7 @@ func TestForwardTakesTransportPathWhenRosterStreamErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("normalize the record's workspace: %v", err)
 	}
-	client, clientLogReached := startFakeDaemon(t, func(_ context.Context, _ *connect.ServerStream[agentreplv1.WatchWorkspaceRosterResponse]) error {
+	client, clientLogReached := startFakeDaemon(t, func(_ context.Context, _ *connect.ServerStream[zettelv1.WatchWorkspaceRosterResponse]) error {
 		return connect.NewError(connect.CodeUnavailable, errors.New("the roster topic is not ready"))
 	})
 
@@ -432,8 +432,8 @@ func TestForwardTakesTransportPathWhenRosterStreamErrors(t *testing.T) {
 	}
 }
 
-func rosterResponse(ref *workspacev1.WorkspaceRef) *agentreplv1.WatchWorkspaceRosterResponse {
-	return &agentreplv1.WatchWorkspaceRosterResponse{Push: &agentreplv1.WatchWorkspaceRosterResponse_Streams{Streams: firstPush(&frontendv1.WorkspaceRoster{
+func rosterResponse(ref *workspacev1.WorkspaceRef) *zettelv1.WatchWorkspaceRosterResponse {
+	return &zettelv1.WatchWorkspaceRosterResponse{Push: &zettelv1.WatchWorkspaceRosterResponse_Streams{Streams: firstPush(&frontendv1.WorkspaceRoster{
 		Repository: &frontendv1.RosterRepositoryView{Spaces: []*frontendv1.RosterOpenRow{{Row: &frontendv1.RosterRow{
 			Workspace: &frontendv1.RosterRowWorkspace{Workspace: copyWorkspaceRef(ref)},
 		}}}},
@@ -465,8 +465,8 @@ func TestAddressLineTakesTheFirstLineOfTheAdvertisement(t *testing.T) {
 
 func TestReadyReportsALivePublishedDaemon(t *testing.T) {
 	// Arrange: serveClientLog publishes daemon.addr and starts a listener.
-	client, _ := serveClientLog(t, &agentreplv1.ClientLogResponse{
-		Result: &agentreplv1.ClientLogResponse_Success{Success: &agentreplv1.ClientLogSuccess{}},
+	client, _ := serveClientLog(t, &zettelv1.ClientLogResponse{
+		Result: &zettelv1.ClientLogResponse_Success{Success: &zettelv1.ClientLogSuccess{}},
 	})
 
 	// Act.
@@ -683,8 +683,8 @@ func TestClassifyForwardMarksANeverServedAddressAsBooting(t *testing.T) {
 // transient.
 func TestReadyMarksItsAddressAsSeenServing(t *testing.T) {
 	// Arrange: serveClientLog starts a real listener and publishes its address.
-	client, _ := serveClientLog(t, &agentreplv1.ClientLogResponse{
-		Result: &agentreplv1.ClientLogResponse_Success{Success: &agentreplv1.ClientLogSuccess{}},
+	client, _ := serveClientLog(t, &zettelv1.ClientLogResponse{
+		Result: &zettelv1.ClientLogResponse_Success{Success: &zettelv1.ClientLogSuccess{}},
 	})
 	address, ready := client.Ready()
 	if !ready {
@@ -864,7 +864,7 @@ type rosterDaemon struct {
 	// for; every other id succeeds.
 	unknown        map[string]struct{}
 	rosterRequests int
-	requests       []*agentreplv1.ClientLogRequest
+	requests       []*zettelv1.ClientLogRequest
 	// located is what LocateWorkspace answers for each directory (none for a
 	// directory it does not name); locateErr, when set, fails every call
 	// instead. locates counts the calls.
@@ -900,7 +900,7 @@ func (d *rosterDaemon) rosterReads() int {
 	return d.rosterRequests
 }
 
-func (d *rosterDaemon) lastRequest(t *testing.T) *agentreplv1.ClientLogRequest {
+func (d *rosterDaemon) lastRequest(t *testing.T) *zettelv1.ClientLogRequest {
 	t.Helper()
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -916,49 +916,49 @@ func startRosterDaemon(t *testing.T, stateDir string) *rosterDaemon {
 	t.Helper()
 	daemon := &rosterDaemon{}
 	mux := http.NewServeMux()
-	mux.Handle(agentreplv1connect.AgentReplWatchWorkspaceRosterProcedure,
-		connect.NewServerStreamHandler(agentreplv1connect.AgentReplWatchWorkspaceRosterProcedure,
-			func(_ context.Context, _ *connect.Request[agentreplv1.WatchWorkspaceRosterRequest], stream *connect.ServerStream[agentreplv1.WatchWorkspaceRosterResponse]) error {
+	mux.Handle(zettelv1connect.ZettelWatchWorkspaceRosterProcedure,
+		connect.NewServerStreamHandler(zettelv1connect.ZettelWatchWorkspaceRosterProcedure,
+			func(_ context.Context, _ *connect.Request[zettelv1.WatchWorkspaceRosterRequest], stream *connect.ServerStream[zettelv1.WatchWorkspaceRosterResponse]) error {
 				daemon.mu.Lock()
 				daemon.rosterRequests++
 				refs := append([]*workspacev1.WorkspaceRef(nil), daemon.refs...)
 				daemon.mu.Unlock()
 				return stream.Send(rosterResponseFor(refs))
 			}))
-	mux.Handle(agentreplv1connect.AgentReplLocateWorkspaceProcedure,
-		connect.NewUnaryHandler(agentreplv1connect.AgentReplLocateWorkspaceProcedure,
-			func(_ context.Context, req *connect.Request[agentreplv1.LocateWorkspaceRequest]) (*connect.Response[agentreplv1.LocateWorkspaceResponse], error) {
+	mux.Handle(zettelv1connect.ZettelLocateWorkspaceProcedure,
+		connect.NewUnaryHandler(zettelv1connect.ZettelLocateWorkspaceProcedure,
+			func(_ context.Context, req *connect.Request[zettelv1.LocateWorkspaceRequest]) (*connect.Response[zettelv1.LocateWorkspaceResponse], error) {
 				daemon.mu.Lock()
 				defer daemon.mu.Unlock()
 				daemon.locates++
 				if daemon.locateErr != nil {
 					return nil, daemon.locateErr
 				}
-				success := &agentreplv1.LocateWorkspaceSuccess{}
+				success := &zettelv1.LocateWorkspaceSuccess{}
 				if ref, ok := daemon.located[req.Msg.GetAt().GetDir()]; ok {
 					success.Workspaces = []*workspacev1.WorkspaceRef{ref}
 				}
-				return connect.NewResponse(&agentreplv1.LocateWorkspaceResponse{
-					Result: &agentreplv1.LocateWorkspaceResponse_Success{Success: success}}), nil
+				return connect.NewResponse(&zettelv1.LocateWorkspaceResponse{
+					Result: &zettelv1.LocateWorkspaceResponse_Success{Success: success}}), nil
 			}))
-	mux.Handle(agentreplv1connect.AgentReplClientLogProcedure,
-		connect.NewUnaryHandler(agentreplv1connect.AgentReplClientLogProcedure,
-			func(_ context.Context, req *connect.Request[agentreplv1.ClientLogRequest]) (*connect.Response[agentreplv1.ClientLogResponse], error) {
+	mux.Handle(zettelv1connect.ZettelClientLogProcedure,
+		connect.NewUnaryHandler(zettelv1connect.ZettelClientLogProcedure,
+			func(_ context.Context, req *connect.Request[zettelv1.ClientLogRequest]) (*connect.Response[zettelv1.ClientLogResponse], error) {
 				daemon.mu.Lock()
-				daemon.requests = append(daemon.requests, proto.Clone(req.Msg).(*agentreplv1.ClientLogRequest))
+				daemon.requests = append(daemon.requests, proto.Clone(req.Msg).(*zettelv1.ClientLogRequest))
 				_, refused := daemon.unknown[req.Msg.GetWorkspace().GetId()]
 				daemon.mu.Unlock()
 				if refused {
-					return connect.NewResponse(&agentreplv1.ClientLogResponse{
-						Result: &agentreplv1.ClientLogResponse_Error{Error: &agentreplv1.ClientLogError{
-							Cause: &agentreplv1.ClientLogError_UnknownWorkspace{
-								UnknownWorkspace: &agentreplv1.ClientLogUnknownWorkspace{},
+					return connect.NewResponse(&zettelv1.ClientLogResponse{
+						Result: &zettelv1.ClientLogResponse_Error{Error: &zettelv1.ClientLogError{
+							Cause: &zettelv1.ClientLogError_UnknownWorkspace{
+								UnknownWorkspace: &zettelv1.ClientLogUnknownWorkspace{},
 							},
 						}},
 					}), nil
 				}
-				return connect.NewResponse(&agentreplv1.ClientLogResponse{
-					Result: &agentreplv1.ClientLogResponse_Success{Success: &agentreplv1.ClientLogSuccess{}},
+				return connect.NewResponse(&zettelv1.ClientLogResponse{
+					Result: &zettelv1.ClientLogResponse_Success{Success: &zettelv1.ClientLogSuccess{}},
 				}), nil
 			}))
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -974,14 +974,14 @@ func startRosterDaemon(t *testing.T, stateDir string) *rosterDaemon {
 
 // rosterResponseFor replays a whole snapshot, which is what the roster topic
 // hands a fresh subscriber: one row per registered workspace, or none at all.
-func rosterResponseFor(refs []*workspacev1.WorkspaceRef) *agentreplv1.WatchWorkspaceRosterResponse {
+func rosterResponseFor(refs []*workspacev1.WorkspaceRef) *zettelv1.WatchWorkspaceRosterResponse {
 	rows := make([]*frontendv1.RosterOpenRow, 0, len(refs))
 	for _, ref := range refs {
 		rows = append(rows, &frontendv1.RosterOpenRow{Row: &frontendv1.RosterRow{
 			Workspace: &frontendv1.RosterRowWorkspace{Workspace: copyWorkspaceRef(ref)},
 		}})
 	}
-	return &agentreplv1.WatchWorkspaceRosterResponse{Push: &agentreplv1.WatchWorkspaceRosterResponse_Streams{Streams: firstPush(&frontendv1.WorkspaceRoster{
+	return &zettelv1.WatchWorkspaceRosterResponse{Push: &zettelv1.WatchWorkspaceRosterResponse_Streams{Streams: firstPush(&frontendv1.WorkspaceRoster{
 		Repository: &frontendv1.RosterRepositoryView{Spaces: rows},
 	})}}
 }
@@ -1354,8 +1354,8 @@ func TestForwardAsksTheRegistryForADirTheStreamsDoNotCarry(t *testing.T) {
 
 func TestForwardCarriesTheRecordsSiteAndTemplate(t *testing.T) {
 	// Arrange.
-	client, server := serveClientLog(t, &agentreplv1.ClientLogResponse{
-		Result: &agentreplv1.ClientLogResponse_Success{Success: &agentreplv1.ClientLogSuccess{}},
+	client, server := serveClientLog(t, &zettelv1.ClientLogResponse{
+		Result: &zettelv1.ClientLogResponse_Success{Success: &zettelv1.ClientLogSuccess{}},
 	})
 	record := logging.ForwardRecord{
 		Timestamp: "2026-09-10T12:34:56.789000-04:00", PID: 4242,

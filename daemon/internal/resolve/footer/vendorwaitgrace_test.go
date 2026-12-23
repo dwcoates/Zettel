@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // graceOf reads the published working step's within_grace, naming the step.

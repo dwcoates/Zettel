@@ -28,7 +28,7 @@ import {
 } from "../rpc/refuse.js";
 import { requireCase, unreachableArm } from "../rpc/strict.js";
 import { callUnary } from "../rpc/unary.js";
-import type { AgentReplClient } from "../rpc/client.js";
+import type { ZettelClient } from "../rpc/client.js";
 import type { TopbarContext } from "./context.js";
 
 /** A toggle response's result oneof: a success, or an error with a typed cause. */
@@ -49,7 +49,7 @@ export interface ChipToggle<Res extends ChipToggleResponse> {
   readonly rpc: string;
   /** The chip's operation, e.g. `topbar.remote-control`; records add a suffix. */
   readonly operation: string;
-  readonly send: (client: AgentReplClient) => Promise<Res>;
+  readonly send: (client: ZettelClient) => Promise<Res>;
   readonly schema: DescMessage;
   /** The causes only this endpoint answers with. */
   readonly causes: SentenceTable;

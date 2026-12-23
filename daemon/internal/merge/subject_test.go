@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/gitclient"
+	"zettel/daemon/internal/wsm"
 )
 
 // subjectOf resolves the harness workspace's subject for one source.

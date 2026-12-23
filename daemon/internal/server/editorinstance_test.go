@@ -7,7 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 func TestAnEmacsStreamIsJudgedByItsProcessIdentity(t *testing.T) {
@@ -66,8 +66,8 @@ func TestAnUnrecordableEmacsInstanceRefusesTheStream(t *testing.T) {
 	defer cancel()
 
 	// Act
-	stream, err := h.Client.WatchDaemon(ctx, connect.NewRequest(&agentreplv1.WatchDaemonRequest{
-		Client: &agentreplv1.WatchDaemonRequest_Emacs{Emacs: &agentreplv1.WatchDaemonEmacs{
+	stream, err := h.Client.WatchDaemon(ctx, connect.NewRequest(&zettelv1.WatchDaemonRequest{
+		Client: &zettelv1.WatchDaemonRequest_Emacs{Emacs: &zettelv1.WatchDaemonEmacs{
 			ElispBuild: "elisp-test", Focus: unfocusedEditor(), Instance: testEditorInstance()}},
 	}))
 	err = firstStreamErr(stream, err)
@@ -89,8 +89,8 @@ func TestAWebviewStreamIsNeverJudgedAsAnEmacs(t *testing.T) {
 	defer cancel()
 
 	// Act
-	stream, err := h.Client.WatchDaemon(ctx, connect.NewRequest(&agentreplv1.WatchDaemonRequest{
-		Client: &agentreplv1.WatchDaemonRequest_Webview{Webview: &agentreplv1.WatchDaemonWebview{}},
+	stream, err := h.Client.WatchDaemon(ctx, connect.NewRequest(&zettelv1.WatchDaemonRequest{
+		Client: &zettelv1.WatchDaemonRequest_Webview{Webview: &zettelv1.WatchDaemonWebview{}},
 	}))
 	if err != nil {
 		t.Fatalf("WatchDaemon: %v", err)

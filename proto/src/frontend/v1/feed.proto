@@ -64,7 +64,7 @@ import "frontend/v1/mcp_panel.proto";
 import "frontend/v1/context_panel.proto";
 import "workspace/v1/workspace.proto";
 
-option go_package = "agentrepl/proto/frontend/v1;frontendv1";
+option go_package = "zettel/proto/frontend/v1;frontendv1";
 
 // ==========================================================================
 // THE CONTAINER: identity, a row, and a page of rows.
@@ -101,7 +101,7 @@ message FeedId {
 // tail, so a newly arriving row does not pull the viewport
 // off it. A selection that is no longer visible is ended: the webapp reports
 // a selected row that has left the viewport entirely
-// (agentrepl.v1.SelectFeedRowLeftView), and the daemon answers with `none`.
+// (zettel.v1.SelectFeedRowLeftView), and the daemon answers with `none`.
 message FeedSelection {
   // Which row is selected, if any. Exactly one arm is set on every push.
   oneof selection {
@@ -163,11 +163,11 @@ message FeedSelectionRowViewport {
     // not followed again until the reader's next input.
     FeedSelectionRowViewportHold hold = 2;
     // The reader clicked a label this prompt's entry answers
-    // (agentrepl.v1.SelectFeedRowAnswer): center the row, as a step does, and
+    // (zettel.v1.SelectFeedRowAnswer): center the row, as a step does, and
     // flash the entry answering the label so the reader sees which one.
     FeedSelectionRowViewportReveal reveal = 3;
     // The reader clicked a prompt's entry answering a node of this response's
-    // tree (agentrepl.v1.SelectFeedRowEntry): center the row, as a step does,
+    // tree (zettel.v1.SelectFeedRowEntry): center the row, as a step does,
     // and box the node with its subtree for as long as this selection stands.
     FeedSelectionRowViewportRevealNode reveal_node = 4;
   }
@@ -402,7 +402,7 @@ message FeedRow {
   // field of this row, stated on every publication. Two publications of one
   // row carry equal revisions exactly when they are equal rows, whichever
   // daemon published them, so a reader that hands back the revision it holds
-  // (agentrepl.v1.FeedResume) is sent the row again only when it changed.
+  // (zettel.v1.FeedResume) is sent the row again only when it changed.
   // REQUIRED on every row a page or a push carries but a removal, which
   // states no content. Opaque: echoed, never parsed or compared for order.
   optional FeedRowRevision revision = 26;
@@ -474,7 +474,7 @@ message FeedTurnEarlierSteps {}
 
 message FeedRowRemoved {
   // PRESENT EXACTLY WHEN THE ROW WAS REMOVED BECAUSE ITS TURN IS BEING ROLLED
-  // BACK (agentrepl.v1.RollBack): withheld when the cut is made, or retired
+  // BACK (zettel.v1.RollBack): withheld when the cut is made, or retired
   // for good when the rollback settles. The client parks the ROOT feed at its
   // tail on one, so the reader lands where the conversation now ends (owner
   // request, 2026-10-20). Every other retirement leaves it UNSET and moves
@@ -569,20 +569,20 @@ message FeedPeerMessage {
 message FeedPeerMessageFrom {
   // The name drawn after the arrow, resolved by the daemon. Only a name: never
   // a socket path, and never the vendor's per-process session suffix for a
-  // sender that is one of agent-repl's own workspaces.
+  // sender that is one of Zettel's own workspaces.
   FeedPeerMessageFromName name = 1;
   // WHAT THE NAME NAMES. THE ARM IS HOW FAR THE SENDER IS RESOLVED.
   oneof sender {
-    // The sender is one of agent-repl's own workspaces, and `name` is its
+    // The sender is one of Zettel's own workspaces, and `name` is its
     // workspace name, the one the sidebar draws.
     FeedPeerMessageFromWorkspace workspace = 2;
-    // No agent-repl workspace is known to have sent the message: the sender is
-    // a session outside agent-repl, or its own record of the send has not
+    // No Zettel workspace is known to have sent the message: the sender is
+    // a session outside Zettel, or its own record of the send has not
     // landed yet. `name` is the session name the sender gave itself. The
     // daemon redraws the row in place, as `workspace`, when the sender's
     // record lands in a workspace.
     FeedPeerMessageFromUnresolved unresolved = 3;
-    // No agent-repl workspace is known to have sent the message, and the
+    // No Zettel workspace is known to have sent the message, and the
     // sender stated no session name, so `name` is the daemon's generic
     // stand-in for another session.
     FeedPeerMessageFromUnnamed unnamed = 4;
@@ -616,12 +616,12 @@ message FeedPeerMessageFromName {
   // Drawn verbatim. Never empty.
   string text = 1;
 }
-// The sender is one of agent-repl's workspaces.
+// The sender is one of Zettel's workspaces.
 message FeedPeerMessageFromWorkspace {}
-// No agent-repl workspace is known to have sent the message; the sender is
+// No Zettel workspace is known to have sent the message; the sender is
 // named by its own session name.
 message FeedPeerMessageFromUnresolved {}
-// No agent-repl workspace is known to have sent the message, and it stated no
+// No Zettel workspace is known to have sent the message, and it stated no
 // name.
 message FeedPeerMessageFromUnnamed {}
 
@@ -1168,7 +1168,7 @@ message FeedResponse {
   repeated FeedResponseAnswer answers = 10;
   // WHERE A REVISION OF THIS FINAL RESPONSE STANDS: the user highlighted words
   // in it and sent a prompt while they were highlighted, so the daemon asked
-  // for the response rewritten to answer it (agentrepl.v1.SelectResponseText).
+  // for the response rewritten to answer it (zettel.v1.SelectResponseText).
   // UNSET while no revision is pending and the last one did not fail. The
   // revised prose itself arrives in the ordinary `success` arm, with a reveal
   // pace, so the client types out what the revision changed.
@@ -1898,7 +1898,7 @@ message FeedTurnEndedErrored {
   //
   // ITS FAMILY FOLLOWS THE CAUSE: every cause the vendor ended or refused is a
   // `vendor_fault` marker; a query death and an agent-process death are an
-  // `agent_repl_fault` marker; a Stop hook that ended the run is `neutral`.
+  // `zettel_fault` marker; a Stop hook that ended the run is `neutral`.
   FeedOutcomeMarker marker = 25;
 }
 // The agent-process-death class. Empty: the arm is the cause.
@@ -2044,7 +2044,7 @@ message FeedTurnEndedInterruptedInterjection {}
 // the SHARED vocabulary (proto/vocab/render-colors.json
 // `feed_outcome_marker` and `feed_outcome_marker_glyphs`): neutral grey for
 // the user's own acts, hooks and a notice on its own, turquoise for a vendor
-// fault, blue for an agent-repl fault. Those are the colors the workspace
+// fault, blue for a Zettel fault. Those are the colors the workspace
 // status takes for the same event, so a card's border always matches the
 // status its event raised. The client holds no table of its own.
 //
@@ -2053,7 +2053,7 @@ message FeedTurnEndedInterruptedInterjection {}
 // each verbatim and derives nothing. AN EXPANSION FIELD IS SET ONLY WHEN ITS
 // SOURCE EXISTS: absent is "the daemon has no such fact", never a default.
 message FeedOutcomeMarker {
-  // The short label ("interrupted", "vendor error", "agent-repl", "Stop hook
+  // The short label ("interrupted", "vendor error", "zettel", "Stop hook
   // ended the run"), drawn verbatim.
   FeedOutcomeMarkerLabel label = 1;
   // The detail drawn after the label ("rate limited", "process died"). UNSET
@@ -2068,10 +2068,10 @@ message FeedOutcomeMarker {
     // The vendor ended or refused the work (the workspace status takes a
     // `vendor_fault`). Turquoise; expands.
     FeedOutcomeMarkerVendorFault vendor_fault = 4;
-    // agent-repl's own machinery died under the work: the vendor query or the
-    // agent process (the workspace status takes an `agent_repl_fault`). Blue;
+    // Zettel's own machinery died under the work: the vendor query or the
+    // agent process (the workspace status takes a `zettel_fault`). Blue;
     // expands.
-    FeedOutcomeMarkerAgentReplFault agent_repl_fault = 5;
+    FeedOutcomeMarkerZettelFault zettel_fault = 5;
   }
   // The VENDOR'S OWN NOTICES about this event, verbatim, oldest first: the
   // prose the vendor's tooling wrote into the conversation as if the agent
@@ -2107,10 +2107,10 @@ message FeedOutcomeMarkerVendorFault {
   // What the marker expands to. Always set.
   FeedOutcomeVendorFaultExpansion expansion = 1;
 }
-// The agent-repl-fault family.
-message FeedOutcomeMarkerAgentReplFault {
+// The zettel-fault family.
+message FeedOutcomeMarkerZettelFault {
   // What the marker expands to. Always set.
-  FeedOutcomeAgentReplFaultExpansion expansion = 1;
+  FeedOutcomeZettelFaultExpansion expansion = 1;
 }
 
 // A VENDOR FAULT'S EXPANSION, line by line, top to bottom.
@@ -2147,18 +2147,18 @@ message FeedOutcomeVendorFaultExpansion {
   optional FeedOutcomeAccount account = 7;
   // THE SIGN-IN ACTION, for an account cause (the credential was rejected,
   // the organization is not allowed). Its click starts the existing login
-  // flow (agentrepl.v1.OpenLogin), the same request the topbar's account cell
+  // flow (zettel.v1.OpenLogin), the same request the topbar's account cell
   // makes. UNSET for every other cause.
   optional FeedOutcomeSignIn sign_in = 8;
   // THE RESEND ACTION, when the turn produced nothing. UNSET otherwise.
   optional FeedOutcomeResend resend = 9;
 }
-// An AGENT-REPL FAULT'S EXPANSION, line by line, top to bottom.
+// A ZETTEL FAULT'S EXPANSION, line by line, top to bottom.
 //
 // NO EXIT CODE, NO PRINTED OUTPUT AND NO "OPEN LOG" LINE: a turn's close
 // carries only how and when it closed, and no request opens a workspace's
 // log, so none of the three has a source.
-message FeedOutcomeAgentReplFaultExpansion {
+message FeedOutcomeZettelFaultExpansion {
   // When it happened.
   FeedOutcomeTime time = 1;
   // What died. Always set.
@@ -2209,7 +2209,7 @@ message FeedOutcomeAccount {
 // the workspace's login flow.
 message FeedOutcomeSignIn {}
 // THE RESEND ACTION. Its click submits `said` again through the ordinary
-// submission (agentrepl.v1.SubmitPrompt, origin WEBAPP_CARD_ACTION), so the
+// submission (zettel.v1.SubmitPrompt, origin WEBAPP_CARD_ACTION), so the
 // prompt is held, classified and delivered exactly as a typed one is.
 message FeedOutcomeResend {
   // THE PROMPT AS IT WAS SAID, an ECHO VALUE the client hands back verbatim
@@ -2547,10 +2547,10 @@ message FeedShellLostProcessEnded {}
 // ==========================================================================
 
 // The consent card: the turn blocked on the user's permission for one gated
-// call. Buttons (allow once / always allow / deny) are agentrepl verbs
+// call. Buttons (allow once / always allow / deny) are zettel verbs
 // echoing this row's FeedId; the card's state change arrives as this row's
 // re-push. A deny WITH A REASON is typed in the editor's composer
-// (agentrepl.v1.SubmitPromptAskAnswered), never on the card.
+// (zettel.v1.SubmitPromptAskAnswered), never on the card.
 message FeedPermission {
   // The vendor's rendered sentence ("Claude wants to read foo.txt") —
   // resolved end to end; no consumer composes it from the tool.
@@ -2654,7 +2654,7 @@ message FeedPermissionAbandoned {
 
 // The question card: the turn blocked on a choice the agent posed — a batch
 // of one to four questions, radios or checkboxes per question. Answers are
-// an agentrepl verb echoing this row's FeedId plus the SERVED VALUES
+// a zettel verb echoing this row's FeedId plus the SERVED VALUES
 // (question text, option labels — the echo-the-value convention); the
 // card's state change arrives as this row's re-push. The free-text "Other"
 // escape is ALWAYS available, whether or not the agent asked for one: it is
@@ -2731,8 +2731,8 @@ message FeedQuestionOptionDescription {
 }
 // Open: awaiting the user's choices. THE DAEMON OWNS THE DRAFT: which
 // question is shown and what each has been given so far live daemon-side, so
-// a click on the card (agentrepl.v1.UpdateQuestionDraft) and a typed answer
-// from the editor (agentrepl.v1.SubmitPromptAskAnswered) edit one record. The
+// a click on the card (zettel.v1.UpdateQuestionDraft) and a typed answer
+// from the editor (zettel.v1.SubmitPromptAskAnswered) edit one record. The
 // batch is delivered by the daemon the moment every draft is answered; there
 // is no submit.
 message FeedQuestionOpen {
@@ -3060,8 +3060,8 @@ message FeedAgentPromptAddress {
     // It went OUT from the agent whose feed draws it: the sender's end.
     FeedAgentPromptAddressSent sent = 3;
     // It came IN to the agent whose feed draws it: an agent of this session
-    // prompted it, or another agent-repl workspace's agent did through the
-    // agent API (agentrepl.v1.SubmitPromptRequest.sent_by). A message IN from
+    // prompted it, or another Zettel workspace's agent did through the
+    // agent API (zettel.v1.SubmitPromptRequest.sent_by). A message IN from
     // another Claude session by the vendor's own messaging is a
     // FeedPeerMessage, never this: it opens no turn, while a prompt does.
     FeedAgentPromptAddressReceived received = 4;
@@ -3093,12 +3093,12 @@ message FeedAgentPromptAddressReceived {
   oneof sender {
     // An agent of this session.
     FeedAgentPromptAddressAgent agent = 1;
-    // Another agent-repl workspace's agent, through the agent API
-    // (`agent-repld workspace prompt`). See FeedAgentPromptAddressWorkspace.
+    // Another Zettel workspace's agent, through the agent API
+    // (`zettel workspace prompt`). See FeedAgentPromptAddressWorkspace.
     FeedAgentPromptAddressWorkspace workspace = 2;
   }
 }
-// An agent-repl workspace at the other end: WHAT `name` IS.
+// A Zettel workspace at the other end: WHAT `name` IS.
 message FeedAgentPromptAddressWorkspace {
   // THE ARM IS HOW FAR THE WORKSPACE IS NAMED.
   oneof identity {
@@ -3139,19 +3139,19 @@ message FeedAgentPromptAddressAgentIdentified {}
 message FeedAgentPromptAddressPeerSession {
   // WHAT `name` IS. THE ARM IS HOW FAR THE RECIPIENT IS RESOLVED.
   oneof recipient {
-    // The message reached one of agent-repl's own workspaces, and `name` is
+    // The message reached one of Zettel's own workspaces, and `name` is
     // its workspace name, the one the sidebar draws.
     FeedAgentPromptAddressPeerSessionWorkspace workspace = 1;
-    // No agent-repl workspace is known to hold the message: the recipient is
-    // a session outside agent-repl, or its copy has not landed yet. `name` is
+    // No Zettel workspace is known to hold the message: the recipient is
+    // a session outside Zettel, or its copy has not landed yet. `name` is
     // the address the caller wrote. The daemon redraws the row in place, as
     // `workspace`, when the recipient's copy lands in a workspace.
     FeedAgentPromptAddressPeerSessionUnresolved unresolved = 2;
   }
 }
-// The recipient is one of agent-repl's workspaces.
+// The recipient is one of Zettel's workspaces.
 message FeedAgentPromptAddressPeerSessionWorkspace {}
-// No agent-repl workspace is known to hold the message.
+// No Zettel workspace is known to hold the message.
 message FeedAgentPromptAddressPeerSessionUnresolved {}
 // A send that has not said which kind of agent it reached.
 message FeedAgentPromptAddressUnclassified {}
@@ -3347,7 +3347,7 @@ message FeedContextForked {
   // generation, the grandparent for the next, and so on. The label names it
   // (`FeedContextForkedSource.name` appears verbatim in the label's text), the
   // client draws that name in the canonical purple, and a click on it calls
-  // agentrepl.v1.SelectWorkspace with `workspace`. UNSET when the daemon
+  // zettel.v1.SelectWorkspace with `workspace`. UNSET when the daemon
   // cannot name the workspace (the read is recorded at ERROR): the label then
   // carries no name and nothing is clickable.
   optional FeedContextForkedSource source = 1;
@@ -3442,7 +3442,7 @@ message FeedWorktreeBranch {
 // ⑦ A CHILD WORKSPACE'S BUBBLE: the door to a child from the workspace that
 // made it. A BUBBLE ROW, like a subagent's: this message is its HEAD, and its
 // SUB-FEED is the CHILD'S OWN ROOT FEED, opened on the row's own FeedId
-// (agentrepl.v1.OpenFeedRequest.feed) and served from the child's workspace,
+// (zettel.v1.OpenFeedRequest.feed) and served from the child's workspace,
 // never copied into this one. A click on the child's name selects the child.
 //
 //   ┌─────────────────────────────────────────────────────────────────────┐
@@ -3468,7 +3468,7 @@ message FeedChild {
   // clock.
   FeedChildHead head = 1;
   // The child's summaries, drawn beneath the head. UNSET until the child's
-  // agent has set a summary (agentrepl.v1.SetWorkspaceSummary); the bubble
+  // agent has set a summary (zettel.v1.SetWorkspaceSummary); the bubble
   // is then the head alone.
   optional FeedChildSummary summary = 2;
   // Retired: the child's status color is the head's status mark's
@@ -3552,7 +3552,7 @@ message FeedChildName {
   optional FeedChildNameSelect select = 2;
 }
 
-// A click on the name selects the child: agentrepl.v1.SelectWorkspace with
+// A click on the name selects the child: zettel.v1.SelectWorkspace with
 // `target`, the same switch the sidebar row makes. A closed child is reopened
 // by that call, so the name never needs a second verb.
 message FeedChildNameSelect {
@@ -3570,13 +3570,13 @@ message FeedChildTarget {
   string text = 1;
   // The pull request the child's deploy goes through. PRESENT only when the
   // child owns exactly one GitHub pull request that was not closed unmerged,
-  // stored as an owned link (agentrepl.v1.WorkspaceLinkOwned). UNSET on every
+  // stored as an owned link (zettel.v1.WorkspaceLinkOwned). UNSET on every
   // other child, and until the link is stored.
   optional FeedChildTargetPullRequest pull_request = 2;
 }
 
 // The pull request a child's target opens, through
-// agentrepl.v1.AgentRepl.OpenExternal in the Chrome profile of the child's
+// zettel.v1.Zettel.OpenExternal in the Chrome profile of the child's
 // login, never in the page.
 message FeedChildTargetPullRequest {
   // The pull request's github.com url, as the owned link stores it.
@@ -3624,8 +3624,8 @@ message FeedChildStandingMergingWaiting {}
 message FeedChildStandingMergingMerging {}
 // The child landed. Badge word "merged", in green.
 message FeedChildStandingMerged {
-  // The agent-repl version the landing produced. PRESENT once a landing onto
-  // agent-repl's own master that carried a version increment has its version
+  // The Zettel version the landing produced. PRESENT once a landing onto
+  // Zettel's own master that carried a version increment has its version
   // tag; UNSET on every other landing.
   optional FeedChildVersion version = 1;
 }
@@ -3736,7 +3736,7 @@ message FeedMerge {
   reserved 5;
   // The question an interrupt of this merge's workspace raised: what to do
   // with the merge's place in the queue. PRESENT from the interrupt until it
-  // is answered (agentrepl.v1.AnswerMergeQueueOffer) or the merge ends; UNSET
+  // is answered (zettel.v1.AnswerMergeQueueOffer) or the merge ends; UNSET
   // otherwise. Raised only on a SYNC merge's bubble while it is pinned, and
   // only by an interrupt that found no turn running: the merge's place in the
   // queue is then the one thing the interrupt can be about.
@@ -3774,8 +3774,8 @@ message FeedMergeHead {
   // Tag 5 RETIRED (optional FeedMergeWorkspaceSwitch workspace_switch): the
   // switch to a hidden merge workspace went with the async merge.
   reserved 5;
-  // The agent-repl version this merge landed as. PRESENT once a merge onto
-  // agent-repl's own master that carried a version increment has landed and
+  // The Zettel version this merge landed as. PRESENT once a merge onto
+  // Zettel's own master that carried a version increment has landed and
   // its version tag exists, and from then on for the bubble's whole life,
   // folded or not; UNSET on every other merge, and while the merge runs.
   optional FeedMergeVersion version = 6;
@@ -3857,17 +3857,17 @@ message FeedMergeBranchLineTarget {
   string text = 1;
   // The pull request the merge deploys. PRESENT only when the merging
   // workspace owns exactly one GitHub pull request that was not closed unmerged, stored as
-  // an owned link (agentrepl.v1.WorkspaceLinkOwned): a repository whose
+  // an owned link (zettel.v1.WorkspaceLinkOwned): a repository whose
   // finish stage opens a pull request and whose deploy adds it to the GitHub
   // merge queue stores it that way. UNSET on every other merge, so
-  // agent-repl's own merges onto master draw a plain target. UNSET too until
+  // Zettel's own merges onto master draw a plain target. UNSET too until
   // the finish stage stores the link; the daemon draws the head again the
   // moment a workspace's links change.
   optional FeedMergeBranchLineTargetPullRequest pull_request = 2;
 }
 
 // The pull request a merge's target opens. The client draws the target as a
-// link that opens URL through agentrepl.v1.AgentRepl.OpenExternal, in the
+// link that opens URL through zettel.v1.Zettel.OpenExternal, in the
 // Chrome profile of the workspace's login, never in the page.
 message FeedMergeBranchLineTargetPullRequest {
   // The pull request's github.com url, as the owned link stores it.
@@ -3924,7 +3924,7 @@ message FeedMergeSuccess {
   string commit = 2;
   // WHERE THE COMMIT LANDED, which makes the head's commit a link: clicking it
   // opens the target branch's log in the editor with the commit selected
-  // (agentrepl.v1.OpenInEditorRequest.commit_log, echoed from here). UNSET on
+  // (zettel.v1.OpenInEditorRequest.commit_log, echoed from here). UNSET on
   // a head recorded before heads carried it, whose commit draws as plain text.
   optional FeedMergeLandedOn landed_on = 3;
 }
@@ -3986,7 +3986,7 @@ message FeedContextCutCompactionFailed {
 // site (daemon/internal/resolve/feed/mergefold.go).
 //
 // THE READER'S FOLD ALWAYS WINS. Each fold or unfold the reader makes
-// (agentrepl.v1.FoldMergeBubble) is recorded on this durable row with the
+// (zettel.v1.FoldMergeBubble) is recorded on this durable row with the
 // `reader` arm, and from then on every push, page, reload and restart carries
 // it, over any default, a success included. A client applies this message at
 // the bubble's first draw and again whenever a push CHANGES `folded`.
@@ -3999,7 +3999,7 @@ message FeedMergeFold {
     // everything else.
     FeedMergeFoldByDaemon daemon = 2;
     // The reader's explicit fold or unfold, recorded through
-    // agentrepl.v1.FoldMergeBubble; it outranks every default.
+    // zettel.v1.FoldMergeBubble; it outranks every default.
     FeedMergeFoldByReader reader = 3;
   }
 }
@@ -4070,7 +4070,7 @@ message FeedMergeFoldByReader {}
 // committing when the config has a local merge, then the `deploy` hook's tab
 // (absent when the repository is held or has none), then one per `post_deploy`
 // hook.
-// agent-repl's own deploy is queue | rebasing | tests | committing | deploy.
+// Zettel's own deploy is queue | rebasing | tests | committing | deploy.
 //
 // NOTHING PARKS. A conflict resolution or a fixing loop that gives up FAILS
 // the merge and hands the workspace back to the user (the bubble's error
@@ -4262,7 +4262,7 @@ message FeedMergeRebaseLine {
 // One replay beginning: how many commits of which branch are replayed onto
 // which target, at which of the target's commits. The branch and the target
 // are drawn in the merge purple; the tip is a link to the target branch's log
-// with the tip selected (agentrepl.v1.OpenInEditorRequest.commit_log, echoed
+// with the tip selected (zettel.v1.OpenInEditorRequest.commit_log, echoed
 // from `target`), drawn underlined in a slightly darker grey; the target is a
 // link that switches to the target's workspace, opening it first, when the
 // target's checkout is one.
@@ -4482,7 +4482,7 @@ message FeedMergeTestsRunOutput {
 
 // A DEPLOY MEDIATOR'S FIX AT ITS GATE (owner ruling, 2026-11-19): the full
 // suite the daemon runs on the lead's branch once its fix finishes,
-// before the fix lands directly (agentrepl.v1.FinishWorkspaceSuccess
+// before the fix lands directly (zettel.v1.FinishWorkspaceSuccess
 // .landing_directly). Drawn in the MEDIATOR'S OWN FEED, in the merge bubble's
 // frame (head, badge, clock) with no tab strip: its body is the tests tab's
 // run output and nothing else. ONE ROW PER GATE ATTEMPT, keyed by the
@@ -4803,21 +4803,21 @@ message FeedMergeTestsRunSeatHolder {
   // Who started the holding run. Set-but-unassigned is a holder this schema
   // revision does not name.
   oneof holder {
-    // A run an agent-repl workspace started: its own tests, or its merge's
+    // A run a Zettel workspace started: its own tests, or its merge's
     // gate.
     FeedMergeTestsRunSeatHolderWorkspace workspace = 1;
-    // A run started outside agent-repl, by hand: no workspace names it.
+    // A run started outside Zettel, by hand: no workspace names it.
     FeedMergeTestsRunSeatHolderOutside outside = 2;
   }
 }
 
-// A holding run an agent-repl workspace started.
+// A holding run a Zettel workspace started.
 message FeedMergeTestsRunSeatHolderWorkspace {
   // The workspace's name, drawn verbatim.
   string workspace_name = 1;
 }
 
-// A holding run started outside agent-repl.
+// A holding run started outside Zettel.
 message FeedMergeTestsRunSeatHolderOutside {
   // The holding runner's process id: the only name such a run has.
   uint32 pid = 1;
@@ -4887,7 +4887,7 @@ message FeedMergeTestLog {
 }
 // Names one test log the daemon holds for the workspace. Opaque to every
 // client: minted by the daemon, echoed back unchanged in
-// agentrepl.v1.OpenInEditorRequest.merge_test_log, never constructed.
+// zettel.v1.OpenInEditorRequest.merge_test_log, never constructed.
 message FeedMergeTestLogToken {
   // The daemon's own spelling of the log; never parsed by a client.
   string value = 1;
@@ -5087,7 +5087,7 @@ message FeedMergeTabHookScript {
   // The script that runs.
   FeedMergeHookScriptPath path = 3;
   // The log holding its standard output and error, drawn as its path: no
-  // agentrepl.v1.OpenInEditorRequest target opens a hook log yet (see
+  // zettel.v1.OpenInEditorRequest target opens a hook log yet (see
   // docs/protobuf-design/deploy-queue.md, "Open gaps").
   FeedMergeHookScriptLog log = 4;
   // The last lines of its output so far, oldest first. Empty until it writes.
@@ -5207,7 +5207,7 @@ message FeedMergeQueueWaiting {
 
 // ---- The question about a card ---------------------------------------------
 
-// The workspace's question about a card of the feed (agentrepl.v1
+// The workspace's question about a card of the feed (zettel.v1
 // .AskAboutResponse): which card's question-mark control the webapp draws
 // pressed. STATE, not an event: the root feed's watch carries it whenever it
 // changes and the moment a root watch is accepted, so a page that opens while
@@ -5236,7 +5236,7 @@ message FeedResponseQuestionAsking {
 
 // ---- The response highlight -----------------------------------------------
 
-// The workspace's highlight of words in a final response (agentrepl.v1
+// The workspace's highlight of words in a final response (zettel.v1
 // .SelectResponseText), as the daemon holds it. STATE, not an event: the root
 // feed's watch carries it whenever it changes and the moment a root watch is
 // accepted. The PAGE makes the highlight and paints it; this is how the page
@@ -5274,7 +5274,7 @@ message FeedResponseHighlightWords {
 // ---- The composer's entry ---------------------------------------------------
 
 // The node of a response's tree the entry point is on in the composer answers,
-// while the person types it (agentrepl.v1.ReportComposerEntries). The webapp
+// while the person types it (zettel.v1.ReportComposerEntries). The webapp
 // highlights that node's whole subtree, the node's lines and every node's
 // beneath it, until the state says otherwise. STATE, not an event: the root
 // feed's watch carries it whenever it changes and the moment a root watch is
@@ -5288,7 +5288,7 @@ message FeedComposerEntry {
     // Point's entry answers this node.
     FeedComposerEntryNode node = 2;
   }
-  // How many text edits the composer has had (agentrepl.v1.ReportComposerEntriesRequest.edits),
+  // How many text edits the composer has had (zettel.v1.ReportComposerEntriesRequest.edits),
   // as the last report stated it. The webapp takes down a hover box when it rises:
   // the person is typing, not pointing.
   uint64 edits = 3;

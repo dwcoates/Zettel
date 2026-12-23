@@ -8,13 +8,13 @@ import (
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/wsm"
 )
 
 func sentAnswer() *shimv1.SendKeepaliveSuccess {
@@ -44,7 +44,7 @@ func beatHarness(t *testing.T, records []wsm.Workspace, shims map[ids.WorkspaceI
 	return h
 }
 
-func outcomesOf(t *testing.T, resp *agentreplv1.SendBackloggedKeepalivesResponse) []string {
+func outcomesOf(t *testing.T, resp *zettelv1.SendBackloggedKeepalivesResponse) []string {
 	t.Helper()
 	success := resp.GetSuccess()
 	if success == nil {
@@ -235,7 +235,7 @@ func TestSetBeatOutcomeMapsEverySkipReasonTheShimNames(t *testing.T) {
 			skipped := &shimv1.SendKeepaliveSkipped{}
 			m := skipped.ProtoReflect()
 			m.Set(field, protoreflect.ValueOfMessage(m.NewField(field).Message()))
-			out := &agentreplv1.SendBackloggedKeepalivesWorkspace{}
+			out := &zettelv1.SendBackloggedKeepalivesWorkspace{}
 
 			// Act
 			SetBeatOutcome(out, skippedAnswer(skipped))
@@ -252,28 +252,28 @@ func TestSetBeatOutcomeCarriesEachSkipReasonsFacts(t *testing.T) {
 	tests := []struct {
 		name   string
 		reason *shimv1.SendKeepaliveSkipped
-		check  func(*agentreplv1.SendBackloggedKeepalivesSkipped) bool
+		check  func(*zettelv1.SendBackloggedKeepalivesSkipped) bool
 	}{
 		{name: "busy",
 			reason: &shimv1.SendKeepaliveSkipped{Reason: &shimv1.SendKeepaliveSkipped_MainAgentBusy{MainAgentBusy: &shimv1.SendKeepaliveSkippedMainAgentBusy{Detail: "a rollback is in progress"}}},
-			check: func(s *agentreplv1.SendBackloggedKeepalivesSkipped) bool {
+			check: func(s *zettelv1.SendBackloggedKeepalivesSkipped) bool {
 				return s.GetBusy().GetDetail() == "a rollback is in progress"
 			}},
 		{name: "detached work live",
 			reason: &shimv1.SendKeepaliveSkipped{Reason: &shimv1.SendKeepaliveSkipped_DetachedWorkLive{DetachedWorkLive: &shimv1.SendKeepaliveSkippedDetachedWorkLive{LiveItems: 3}}},
-			check: func(s *agentreplv1.SendBackloggedKeepalivesSkipped) bool {
+			check: func(s *zettelv1.SendBackloggedKeepalivesSkipped) bool {
 				return s.GetDetachedWorkLive().GetLiveItems() == 3
 			}},
 		{name: "cache lapsed",
 			reason: &shimv1.SendKeepaliveSkipped{Reason: &shimv1.SendKeepaliveSkipped_CacheLapsed{CacheLapsed: &shimv1.SendKeepaliveSkippedCacheLapsed{LapsedAtMs: 42}}},
-			check: func(s *agentreplv1.SendBackloggedKeepalivesSkipped) bool {
+			check: func(s *zettelv1.SendBackloggedKeepalivesSkipped) bool {
 				return s.GetCacheLapsed().GetLapsedAtMs() == 42
 			}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			out := &agentreplv1.SendBackloggedKeepalivesWorkspace{}
+			out := &zettelv1.SendBackloggedKeepalivesWorkspace{}
 
 			// Act
 			SetBeatOutcome(out, skippedAnswer(tt.reason))
@@ -305,7 +305,7 @@ func TestSetBeatOutcomeFailsHardOnAJudgmentItDoesNotName(t *testing.T) {
 			}()
 
 			// Act
-			SetBeatOutcome(&agentreplv1.SendBackloggedKeepalivesWorkspace{}, tt.answer)
+			SetBeatOutcome(&zettelv1.SendBackloggedKeepalivesWorkspace{}, tt.answer)
 		})
 	}
 }

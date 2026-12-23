@@ -9,11 +9,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	chessboardv1 "agentrepl/proto/chessboard/v1"
-	"agentrepl/proto/chessboard/v1/chessboardv1connect"
+	chessboardv1 "zettel/proto/chessboard/v1"
+	"zettel/proto/chessboard/v1/chessboardv1connect"
 
-	"agent-repld/internal/h2cclient"
-	"agent-repld/internal/tempdirs/tempdirstest"
+	"zettel/daemon/internal/h2cclient"
+	"zettel/daemon/internal/tempdirs/tempdirstest"
 )
 
 // serverFixture is a Server over a boardsFixture, served on a unix socket

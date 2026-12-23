@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/recordlock"
-	"agent-repld/internal/wsrecord"
+	"zettel/daemon/internal/gitclient"
+	"zettel/daemon/internal/recordlock"
+	"zettel/daemon/internal/wsrecord"
 )
 
 // sweepWith runs one sweep shaped by OPTS, failing on an error.

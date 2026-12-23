@@ -7,14 +7,14 @@ import (
 	"testing"
 	"time"
 
-	newsdigestv1 "agentrepl/proto/newsdigest/v1"
+	newsdigestv1 "zettel/proto/newsdigest/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/headless"
-	store "agent-repld/internal/newsdigeststore"
-	"agent-repld/internal/recordlock"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/headless"
+	store "zettel/daemon/internal/newsdigeststore"
+	"zettel/daemon/internal/recordlock"
 )
 
 func TestARefreshWithNewsStandsADigest(t *testing.T) {

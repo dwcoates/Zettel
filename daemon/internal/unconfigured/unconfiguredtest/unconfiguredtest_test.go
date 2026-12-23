@@ -3,11 +3,11 @@ package unconfiguredtest
 import (
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
-func slack(sub string) *agentreplv1.UnconfiguredFeature {
-	return &agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_SlackTeam{SlackTeam: &agentreplv1.UnconfiguredSlackTeam{Subdomain: sub}}}
+func slack(sub string) *zettelv1.UnconfiguredFeature {
+	return &zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_SlackTeam{SlackTeam: &zettelv1.UnconfiguredSlackTeam{Subdomain: sub}}}
 }
 
 func TestARecorderRecordsEveryReportForItsWorkspace(t *testing.T) {
@@ -32,11 +32,11 @@ func TestARecorderRecordsEveryReportForItsWorkspace(t *testing.T) {
 func TestArmNamesTheSetArm(t *testing.T) {
 	tests := []struct {
 		name    string
-		feature *agentreplv1.UnconfiguredFeature
+		feature *zettelv1.UnconfiguredFeature
 		want    string
 	}{
 		{name: "a set arm", feature: slack("a"), want: "slack_team"},
-		{name: "no arm", feature: &agentreplv1.UnconfiguredFeature{}, want: ""},
+		{name: "no arm", feature: &zettelv1.UnconfiguredFeature{}, want: ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

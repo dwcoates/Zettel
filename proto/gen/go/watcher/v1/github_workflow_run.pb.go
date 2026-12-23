@@ -21,7 +21,7 @@
 // its completion notice, so a run is never told twice to one subscription,
 // and a run that completed is never left followed.//
 // THE MIRROR OF
-// agentrepl.v1's github_workflow_run.proto: every message, field name and number is the
+// zettel.v1's github_workflow_run.proto: every message, field name and number is the
 // same, so the daemon translates between the two on the wire, and its
 // descriptor-parity test fails the moment either side changes alone
 // (proto/AGENTS.md, "An auxiliary service's protos are its own").
@@ -983,7 +983,7 @@ const file_watcher_v1_github_workflow_run_proto_rawDesc = "" +
 	"\"GithubWorkflowRunConclusionNeutral\"+\n" +
 	")GithubWorkflowRunConclusionActionRequired\"\"\n" +
 	" GithubWorkflowRunConclusionStale\"+\n" +
-	")GithubWorkflowRunConclusionStartupFailureB&Z$agentrepl/proto/watcher/v1;watcherv1b\x06proto3"
+	")GithubWorkflowRunConclusionStartupFailureB#Z!zettel/proto/watcher/v1;watcherv1b\x06proto3"
 
 var (
 	file_watcher_v1_github_workflow_run_proto_rawDescOnce sync.Once

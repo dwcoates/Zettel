@@ -6,7 +6,7 @@ import (
 	"syscall"
 	"time"
 
-	"agentrepl/testrun/internal/proctable"
+	"zettel/testrun/internal/proctable"
 )
 
 // OSTable is the host's process table.

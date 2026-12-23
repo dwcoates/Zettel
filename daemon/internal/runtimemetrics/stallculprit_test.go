@@ -5,39 +5,39 @@ import (
 	"math"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
-func named(symbol string) *agentreplv1.EditorStallFunction {
-	return &agentreplv1.EditorStallFunction{Function: &agentreplv1.EditorStallFunction_Named{Named: &agentreplv1.EditorStallFunctionNamed{Symbol: symbol}}}
+func named(symbol string) *zettelv1.EditorStallFunction {
+	return &zettelv1.EditorStallFunction{Function: &zettelv1.EditorStallFunction_Named{Named: &zettelv1.EditorStallFunctionNamed{Symbol: symbol}}}
 }
 
-func anonymous() *agentreplv1.EditorStallFunction {
-	return &agentreplv1.EditorStallFunction{Function: &agentreplv1.EditorStallFunction_Anonymous{Anonymous: &agentreplv1.EditorStallFunctionAnonymous{}}}
+func anonymous() *zettelv1.EditorStallFunction {
+	return &zettelv1.EditorStallFunction{Function: &zettelv1.EditorStallFunction_Anonymous{Anonymous: &zettelv1.EditorStallFunctionAnonymous{}}}
 }
 
-func stallOf(c *agentreplv1.EditorStallCulprit) *agentreplv1.ReportedEditorStall {
-	return &agentreplv1.ReportedEditorStall{Seconds: 0.2, Culprit: c}
+func stallOf(c *zettelv1.EditorStallCulprit) *zettelv1.ReportedEditorStall {
+	return &zettelv1.ReportedEditorStall{Seconds: 0.2, Culprit: c}
 }
 
 func TestValidateEditorStall(t *testing.T) {
-	timer := func(f *agentreplv1.EditorStallFunction) *agentreplv1.EditorStallCulprit {
-		return &agentreplv1.EditorStallCulprit{Work: &agentreplv1.EditorStallCulprit_Timer{Timer: &agentreplv1.EditorStallTimer{Function: f}}}
+	timer := func(f *zettelv1.EditorStallFunction) *zettelv1.EditorStallCulprit {
+		return &zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_Timer{Timer: &zettelv1.EditorStallTimer{Function: f}}}
 	}
 	tests := []struct {
 		name  string
-		stall *agentreplv1.ReportedEditorStall
+		stall *zettelv1.ReportedEditorStall
 		want  StallCulprit
 	}{
-		{name: "an agent-repl timer is labeled by its name", stall: stallOf(timer(named("agent-repl-roster--reconcile"))), want: StallCulprit{Source: "timer", Function: "agent-repl-roster--reconcile"}},
+		{name: "a Zettel timer is labeled by its name", stall: stallOf(timer(named("zettel-workspace-roster--reconcile"))), want: StallCulprit{Source: "timer", Function: "zettel-workspace-roster--reconcile"}},
 		{name: "a foreign timer is labeled other", stall: stallOf(timer(named("doom-modeline-update"))), want: StallCulprit{Source: "timer", Function: "other"}},
 		{name: "a closure timer is labeled anonymous", stall: stallOf(timer(anonymous())), want: StallCulprit{Source: "timer", Function: "anonymous"}},
-		{name: "a command", stall: stallOf(&agentreplv1.EditorStallCulprit{Work: &agentreplv1.EditorStallCulprit_Command{Command: &agentreplv1.EditorStallCommand{Function: named("agent-repl-switch")}}}), want: StallCulprit{Source: "command", Function: "agent-repl-switch"}},
-		{name: "a filter is labeled by its rpc method", stall: stallOf(&agentreplv1.EditorStallCulprit{Work: &agentreplv1.EditorStallCulprit_ProcessFilter{ProcessFilter: &agentreplv1.EditorStallProcessFilter{RpcMethod: "WatchHostWorkspace"}}}), want: StallCulprit{Source: "process_filter", Function: "WatchHostWorkspace"}},
-		{name: "a sentinel is labeled by its rpc method", stall: stallOf(&agentreplv1.EditorStallCulprit{Work: &agentreplv1.EditorStallCulprit_ProcessSentinel{ProcessSentinel: &agentreplv1.EditorStallProcessSentinel{RpcMethod: "ReportLatencies"}}}), want: StallCulprit{Source: "process_sentinel", Function: "ReportLatencies"}},
-		{name: "garbage collection", stall: stallOf(&agentreplv1.EditorStallCulprit{Work: &agentreplv1.EditorStallCulprit_GarbageCollection{GarbageCollection: &agentreplv1.EditorStallGarbageCollection{}}}), want: StallCulprit{Source: "garbage_collection"}},
-		{name: "unattributed", stall: stallOf(&agentreplv1.EditorStallCulprit{Work: &agentreplv1.EditorStallCulprit_Unattributed{Unattributed: &agentreplv1.EditorStallUnattributed{}}}), want: StallCulprit{Source: "unattributed"}},
-		{name: "a set but unassigned culprit is unknown", stall: stallOf(&agentreplv1.EditorStallCulprit{}), want: StallCulprit{Source: "unknown"}},
+		{name: "a command", stall: stallOf(&zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_Command{Command: &zettelv1.EditorStallCommand{Function: named("zettel-workspace-switch")}}}), want: StallCulprit{Source: "command", Function: "zettel-workspace-switch"}},
+		{name: "a filter is labeled by its rpc method", stall: stallOf(&zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_ProcessFilter{ProcessFilter: &zettelv1.EditorStallProcessFilter{RpcMethod: "WatchHostWorkspace"}}}), want: StallCulprit{Source: "process_filter", Function: "WatchHostWorkspace"}},
+		{name: "a sentinel is labeled by its rpc method", stall: stallOf(&zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_ProcessSentinel{ProcessSentinel: &zettelv1.EditorStallProcessSentinel{RpcMethod: "ReportLatencies"}}}), want: StallCulprit{Source: "process_sentinel", Function: "ReportLatencies"}},
+		{name: "garbage collection", stall: stallOf(&zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_GarbageCollection{GarbageCollection: &zettelv1.EditorStallGarbageCollection{}}}), want: StallCulprit{Source: "garbage_collection"}},
+		{name: "unattributed", stall: stallOf(&zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_Unattributed{Unattributed: &zettelv1.EditorStallUnattributed{}}}), want: StallCulprit{Source: "unattributed"}},
+		{name: "a set but unassigned culprit is unknown", stall: stallOf(&zettelv1.EditorStallCulprit{}), want: StallCulprit{Source: "unknown"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -53,19 +53,19 @@ func TestValidateEditorStall(t *testing.T) {
 }
 
 func TestValidateEditorStallRefusesAMalformedStall(t *testing.T) {
-	timer := func(f *agentreplv1.EditorStallFunction) *agentreplv1.EditorStallCulprit {
-		return &agentreplv1.EditorStallCulprit{Work: &agentreplv1.EditorStallCulprit_Timer{Timer: &agentreplv1.EditorStallTimer{Function: f}}}
+	timer := func(f *zettelv1.EditorStallFunction) *zettelv1.EditorStallCulprit {
+		return &zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_Timer{Timer: &zettelv1.EditorStallTimer{Function: f}}}
 	}
 	tests := []struct {
 		name  string
-		stall *agentreplv1.ReportedEditorStall
+		stall *zettelv1.ReportedEditorStall
 	}{
-		{name: "no culprit", stall: &agentreplv1.ReportedEditorStall{Seconds: 0.2}},
-		{name: "a negative duration", stall: &agentreplv1.ReportedEditorStall{Seconds: -1, Culprit: timer(anonymous())}},
-		{name: "a NaN duration", stall: &agentreplv1.ReportedEditorStall{Seconds: math.NaN(), Culprit: timer(anonymous())}},
+		{name: "no culprit", stall: &zettelv1.ReportedEditorStall{Seconds: 0.2}},
+		{name: "a negative duration", stall: &zettelv1.ReportedEditorStall{Seconds: -1, Culprit: timer(anonymous())}},
+		{name: "a NaN duration", stall: &zettelv1.ReportedEditorStall{Seconds: math.NaN(), Culprit: timer(anonymous())}},
 		{name: "an empty symbol", stall: stallOf(timer(named("")))},
-		{name: "a function neither named nor anonymous", stall: stallOf(timer(&agentreplv1.EditorStallFunction{}))},
-		{name: "a filter of no AgentRepl method", stall: stallOf(&agentreplv1.EditorStallCulprit{Work: &agentreplv1.EditorStallCulprit_ProcessFilter{ProcessFilter: &agentreplv1.EditorStallProcessFilter{RpcMethod: "NoSuchMethod"}}})},
+		{name: "a function neither named nor anonymous", stall: stallOf(timer(&zettelv1.EditorStallFunction{}))},
+		{name: "a filter of no Zettel method", stall: stallOf(&zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_ProcessFilter{ProcessFilter: &zettelv1.EditorStallProcessFilter{RpcMethod: "NoSuchMethod"}}})},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -83,7 +83,7 @@ func TestValidateEditorStallRefusesAMalformedStall(t *testing.T) {
 func TestAnEditorStallIsServedAsALatencyAndByCulprit(t *testing.T) {
 	// Arrange
 	s, _ := openSurface(t)
-	kind := EditorKinds[agentreplv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL]
+	kind := EditorKinds[zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL]
 	culprit := StallCulprit{Source: StallSourceProcessFilter, Function: "WatchHostWorkspace"}
 
 	// Act
@@ -93,10 +93,10 @@ func TestAnEditorStallIsServedAsALatencyAndByCulprit(t *testing.T) {
 
 	// Assert
 	mustContain(t, body,
-		`agentrepl_latency_seconds_count{latency="editor_stall",workspace=""} 2`,
-		`agentrepl_editor_stall_culprit_seconds_bucket{function="WatchHostWorkspace",source="process_filter",le="0.2"} 1`,
-		`agentrepl_editor_stall_culprit_seconds_count{function="WatchHostWorkspace",source="process_filter"} 2`,
-		`agentrepl_editor_stall_culprit_seconds_sum{function="WatchHostWorkspace",source="process_filter"} 0.4`,
+		`zettel_latency_seconds_count{latency="editor_stall",workspace=""} 2`,
+		`zettel_editor_stall_culprit_seconds_bucket{function="WatchHostWorkspace",source="process_filter",le="0.2"} 1`,
+		`zettel_editor_stall_culprit_seconds_count{function="WatchHostWorkspace",source="process_filter"} 2`,
+		`zettel_editor_stall_culprit_seconds_sum{function="WatchHostWorkspace",source="process_filter"} 0.4`,
 	)
 }
 

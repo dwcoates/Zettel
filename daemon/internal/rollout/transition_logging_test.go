@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 func TestRolloutStateTransitionsRecordTheirBeforeAndAfter(t *testing.T) {

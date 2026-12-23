@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"agentrepl/testrun/caselist"
-	"agentrepl/testrun/internal/redundancy"
-	"agentrepl/testrun/internal/redundancy/proc"
-	"agentrepl/testrun/internal/run"
+	"zettel/testrun/caselist"
+	"zettel/testrun/internal/redundancy"
+	"zettel/testrun/internal/redundancy/proc"
+	"zettel/testrun/internal/run"
 )
 
 // Args are `testrun redundancy vitest`'s arguments.

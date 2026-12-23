@@ -6,15 +6,15 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/workspace"
+	"zettel/daemon/internal/workspace"
 )
 
 // setEffortRequest picks LEVEL for the fixture workspace.
-func setEffortRequest(level conversationv1.AgentEffortLevel) *agentreplv1.SetEffortRequest {
-	return &agentreplv1.SetEffortRequest{Workspace: ref(), Effort: level}
+func setEffortRequest(level conversationv1.AgentEffortLevel) *zettelv1.SetEffortRequest {
+	return &zettelv1.SetEffortRequest{Workspace: ref(), Effort: level}
 }
 
 func TestSetEffortRelaysTheEchoedLevelToTheVerb(t *testing.T) {
@@ -65,27 +65,27 @@ func TestSetEffortAnswersEachRefusalByItsArm(t *testing.T) {
 	tests := []struct {
 		name string
 		err  error
-		want func(*agentreplv1.SetEffortError) bool
+		want func(*zettelv1.SetEffortError) bool
 	}{
 		{
 			name: "a level the selector never served",
 			err:  &workspace.Refusal{Arm: workspace.ArmEffortNotSupported, Reason: "not served"},
-			want: func(e *agentreplv1.SetEffortError) bool { return e.GetNotSupported() != nil },
+			want: func(e *zettelv1.SetEffortError) bool { return e.GetNotSupported() != nil },
 		},
 		{
 			name: "the shim's own not_supported",
 			err:  &workspace.ShimRefusal{Verb: "SetSessionEffort", Arm: workspace.ArmEffortNotSupported, Detail: "no"},
-			want: func(e *agentreplv1.SetEffortError) bool { return e.GetNotSupported() != nil },
+			want: func(e *zettelv1.SetEffortError) bool { return e.GetNotSupported() != nil },
 		},
 		{
 			name: "no session",
 			err:  &workspace.ShimRefusal{Verb: "SetSessionEffort", Arm: workspace.ArmShimNoSession, Detail: "no"},
-			want: func(e *agentreplv1.SetEffortError) bool { return e.GetNoSession() != nil },
+			want: func(e *zettelv1.SetEffortError) bool { return e.GetNoSession() != nil },
 		},
 		{
 			name: "the vendor's refusal carries its detail",
 			err:  &workspace.ShimRefusal{Verb: "SetSessionEffort", Arm: "vendor_refused", Detail: "the vendor said no"},
-			want: func(e *agentreplv1.SetEffortError) bool {
+			want: func(e *zettelv1.SetEffortError) bool {
 				return e.GetVendorRefused().GetDetail() == "the vendor said no"
 			},
 		},

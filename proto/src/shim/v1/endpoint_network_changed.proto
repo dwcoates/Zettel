@@ -21,7 +21,7 @@ syntax = "proto3";
 
 package shim.v1;
 
-option go_package = "agentrepl/proto/shim/v1;shimv1";
+option go_package = "zettel/proto/shim/v1;shimv1";
 
 // DELIBERATELY EMPTY: the call is the request. What changed is the daemon's
 // to record; whether anything waits is the shim's to judge.

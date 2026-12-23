@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // namedRepository registers the harness's target as the repository NAME, so
@@ -19,13 +19,13 @@ func namedRepository(h *harness, name string) {
 func TestRepositoryNameIsTheRegisteredRepositorysName(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	namedRepository(h, "agent-repl")
+	namedRepository(h, "zettel")
 
 	// Act
 	got := h.o.repositoryName(context.Background(), h.repoKey())
 
 	// Assert
-	if got != "agent-repl" {
+	if got != "zettel" {
 		t.Fatalf("repositoryName = %q, want the registered repository's name", got)
 	}
 }
@@ -33,7 +33,7 @@ func TestRepositoryNameIsTheRegisteredRepositorysName(t *testing.T) {
 func TestRepositoryNameReadsTheRegistryOnce(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	namedRepository(h, "agent-repl")
+	namedRepository(h, "zettel")
 	h.o.repositoryName(context.Background(), h.repoKey())
 	h.db.mu.Lock()
 	h.db.reposErr = errors.New("the registry is gone")
@@ -43,7 +43,7 @@ func TestRepositoryNameReadsTheRegistryOnce(t *testing.T) {
 	got := h.o.repositoryName(context.Background(), h.repoKey())
 
 	// Assert
-	if got != "agent-repl" {
+	if got != "zettel" {
 		t.Fatalf("repositoryName = %q, want the remembered name without a registry read", got)
 	}
 }
@@ -95,9 +95,9 @@ func TestALandedMergesMetricsNameItsRepository(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.emacsRepo()
-	namedRepository(h, "agent-repl")
+	namedRepository(h, "zettel")
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -107,14 +107,14 @@ func TestALandedMergesMetricsNameItsRepository(t *testing.T) {
 	}
 
 	// Assert
-	got := h.meter.recordedFor("agent-repl")
+	got := h.meter.recordedFor("zettel")
 	for _, want := range []string{SpanTotal + ":" + OutcomeLanded, "rounds:tests:landed:1", "change:enqueued:", "head:" + HeadExitLanded} {
 		if !slices.ContainsFunc(got, func(e string) bool { return e == want }) {
-			t.Errorf("recorded for agent-repl = %v, want %q", got, want)
+			t.Errorf("recorded for zettel = %v, want %q", got, want)
 		}
 	}
 	if !slices.ContainsFunc(got, func(e string) bool { return len(e) > 5 && e[:5] == "step:" }) {
-		t.Errorf("recorded for agent-repl = %v, want a step", got)
+		t.Errorf("recorded for zettel = %v, want a step", got)
 	}
 	if other := h.meter.recordedFor("zettel-emacs"); len(other) != 0 {
 		t.Errorf("recorded for zettel-emacs = %v, want nothing from another repository's merge", other)

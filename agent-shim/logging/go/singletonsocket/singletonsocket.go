@@ -5,7 +5,7 @@
 // and is reclaimed.
 //
 // It lives in the logging module because that is the one Go module every
-// agent-repl Go service already requires. It writes no log records: each
+// Zettel Go service already requires. It writes no log records: each
 // failure is an *Error naming the step that failed, and the result says
 // whether a stale socket was reclaimed, so the calling service logs every
 // outcome through its own canonical logger.

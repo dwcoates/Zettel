@@ -2106,7 +2106,7 @@ func TestAWorktreeOfAnExistingBranchChecksItOut(t *testing.T) {
 // oneBranchFetch is the daemon's fetch of origin's BRANCH into its private ref.
 func oneBranchFetch(dir, branch string) []string {
 	return []string{"-C", dir, "fetch", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--no-auto-maintenance",
-		"origin", "+refs/heads/" + branch + ":refs/agent-repl/origin/" + branch}
+		"origin", "+refs/heads/" + branch + ":refs/zettel/origin/" + branch}
 }
 
 func TestAOneBranchFetchWritesThePrivateRefItResolvesTo(t *testing.T) {
@@ -2116,7 +2116,7 @@ func TestAOneBranchFetchWritesThePrivateRefItResolvesTo(t *testing.T) {
 
 	// Act.
 	fetched := Run(s, "/", oneBranchFetch(dir, "main"))
-	got := Run(s, "/", []string{"-C", dir, "rev-parse", "refs/agent-repl/origin/main"})
+	got := Run(s, "/", []string{"-C", dir, "rev-parse", "refs/zettel/origin/main"})
 
 	// Assert.
 	if fetched.Exit != 0 || strings.TrimSpace(got.Stdout) != repo.RemoteHeads["main"] {
@@ -2149,7 +2149,7 @@ func TestAOneBranchFetchIsUntouchedByARaceOnAnotherRef(t *testing.T) {
 	got := Run(s, "/", oneBranchFetch(dir, "main"))
 
 	// Assert.
-	if got.Exit != 0 || repo.Refs["refs/agent-repl/origin/main"] != repo.RemoteHeads["main"] {
+	if got.Exit != 0 || repo.Refs["refs/zettel/origin/main"] != repo.RemoteHeads["main"] {
 		t.Fatalf("one-branch fetch = %+v, refs %v; want the private ref written", got, repo.Refs)
 	}
 }
@@ -2158,7 +2158,7 @@ func TestAOneBranchFetchLosesARaceOnItsOwnRef(t *testing.T) {
 	// Arrange.
 	s, repo, dir := world(t)
 	repo.RemoteHeads = map[string]string{"main": "abcdefabcdefabcdefabcdefabcdefabcdefabcd"}
-	repo.RacingRefs = []string{"refs/agent-repl/origin/main"}
+	repo.RacingRefs = []string{"refs/zettel/origin/main"}
 
 	// Act.
 	got := Run(s, "/", oneBranchFetch(dir, "main"))
@@ -2207,7 +2207,7 @@ func TestWorktreeAddCutsANewBranchFromAFetchedPrivateRef(t *testing.T) {
 	wt := filepath.Join(t.TempDir(), "wt")
 
 	// Act.
-	got := Run(s, "/", []string{"-C", dir, "worktree", "add", "-b", "feature", wt, "refs/agent-repl/origin/main"})
+	got := Run(s, "/", []string{"-C", dir, "worktree", "add", "-b", "feature", wt, "refs/zettel/origin/main"})
 
 	// Assert.
 	if got.Exit != 0 || repo.BranchHeads["feature"] != repo.RemoteHeads["main"] {
@@ -2236,10 +2236,10 @@ func TestUpdateRefCreatesANewRef(t *testing.T) {
 	head := repo.BranchHeads["main"]
 
 	// Act.
-	got := Run(s, "/", []string{"-C", dir, "update-ref", "-m", "keep", "refs/agent-repl/reaped/x/1", head, ""})
+	got := Run(s, "/", []string{"-C", dir, "update-ref", "-m", "keep", "refs/zettel/reaped/x/1", head, ""})
 
 	// Assert.
-	if got.Exit != 0 || repo.Refs["refs/agent-repl/reaped/x/1"] != head {
+	if got.Exit != 0 || repo.Refs["refs/zettel/reaped/x/1"] != head {
 		t.Fatalf("update-ref create = %+v, refs %v, want the ref at %s", got, repo.Refs, head)
 	}
 }
@@ -2248,10 +2248,10 @@ func TestUpdateRefCreateRefusesAnExistingRef(t *testing.T) {
 	// Arrange.
 	s, repo, dir := world(t)
 	head := repo.BranchHeads["main"]
-	Run(s, "/", []string{"-C", dir, "update-ref", "-m", "keep", "refs/agent-repl/reaped/x/1", head, ""})
+	Run(s, "/", []string{"-C", dir, "update-ref", "-m", "keep", "refs/zettel/reaped/x/1", head, ""})
 
 	// Act.
-	got := Run(s, "/", []string{"-C", dir, "update-ref", "-m", "keep", "refs/agent-repl/reaped/x/1", head, ""})
+	got := Run(s, "/", []string{"-C", dir, "update-ref", "-m", "keep", "refs/zettel/reaped/x/1", head, ""})
 
 	// Assert.
 	if got.Exit != 128 || !strings.Contains(got.Stderr, "already exists") {
@@ -2264,7 +2264,7 @@ func TestUpdateRefCreateRefusesAnUnknownCommit(t *testing.T) {
 	s, repo, dir := world(t)
 
 	// Act.
-	got := Run(s, "/", []string{"-C", dir, "update-ref", "-m", "keep", "refs/agent-repl/reaped/x/1", "0123456789012345678901234567890123456789", ""})
+	got := Run(s, "/", []string{"-C", dir, "update-ref", "-m", "keep", "refs/zettel/reaped/x/1", "0123456789012345678901234567890123456789", ""})
 
 	// Assert.
 	if got.Exit != 128 || len(repo.Refs) != 0 {
@@ -2361,18 +2361,18 @@ func TestForEachRefListsEveryRefUnderAPrefix(t *testing.T) {
 		prefix string
 		want   string
 	}{
-		{name: "the refs under the prefix, sorted", prefix: "refs/agent-repl/expired/ws1/",
-			want: "refs/agent-repl/expired/ws1/20261101T000000Z\nrefs/agent-repl/expired/ws1/20261110T000000Z\n"},
-		{name: "a prefix no ref is under answers no line", prefix: "refs/agent-repl/expired/ws3/", want: ""},
+		{name: "the refs under the prefix, sorted", prefix: "refs/zettel/expired/ws1/",
+			want: "refs/zettel/expired/ws1/20261101T000000Z\nrefs/zettel/expired/ws1/20261110T000000Z\n"},
+		{name: "a prefix no ref is under answers no line", prefix: "refs/zettel/expired/ws3/", want: ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange: two workspaces' preservations, written out of order.
 			s, repo, dir := world(t)
 			repo.Refs = map[string]string{
-				"refs/agent-repl/expired/ws1/20261110T000000Z": "c2",
-				"refs/agent-repl/expired/ws1/20261101T000000Z": "c1",
-				"refs/agent-repl/expired/ws2/20261105T000000Z": "c3",
+				"refs/zettel/expired/ws1/20261110T000000Z": "c2",
+				"refs/zettel/expired/ws1/20261101T000000Z": "c1",
+				"refs/zettel/expired/ws2/20261105T000000Z": "c3",
 			}
 
 			// Act.

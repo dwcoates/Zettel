@@ -60,23 +60,23 @@ There is no stale lock to reap and no PID-reuse hazard.
 
 ## Where the binary lives
 
-`bin/build-frontend.sh lock` builds it to `~/.cache/agent-repl/bin/shim-lock`,
+`bin/build-frontend.sh lock` builds it to `~/.cache/zettel/bin/shim-lock`,
 beside `shim-store` and `shim-claude-sidecar`, and `lock` is in the script's
 DEFAULT target set because the shim cannot start a session without it. The
-shim resolves it from `AGENT_REPL_SHIM_LOCK_BIN` when set, and from that cache
+shim resolves it from `ZETTEL_SHIM_LOCK_BIN` when set, and from that cache
 path otherwise; every suite that spawns a real shim sets the override at a
 binary it built itself.
 
 ## Tests
 
-Tests run through the daemon, naming only the tests the change added or changed (`agent-repld test run`); the `agent-repl-tests` skill says how, and the full suite is the merge queue's gate.
+Tests run through the daemon, naming only the tests the change added or changed (`zettel test run`); the `zettel-tests` skill says how, and the full suite is the merge queue's gate.
 
 The suite re-executes its own test binary as the holder (`TestMain` honors
 `SHIM_LOCK_TEST_HELPER_ARGS`), so it drives REAL child processes and REAL
 kernel locks with no build step. It synchronizes on the ready line and on
 process exit — never on a clock.
 
-Its coverage is a coverage run of its suite (`agent-repld test run -suite lock
+Its coverage is a coverage run of its suite (`zettel test run -suite lock
 -coverage`).
 
 ## Performance lessons (living document)
@@ -85,7 +85,7 @@ THIS SECTION IS A LIVING DOCUMENT. Whenever an important performance lesson
 about shim-lock is found -- at runtime or in its tests -- add or update an entry
 here: what was slow or heavy, the evidence with numbers and the date, the fix
 and its commit (or the open item). Test-performance lessons also go into the
-`/agent-repl-tests` skill; runtime profiling and the perf-sensitive list live in
-`/agent-repl-profile`.
+`/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
+`/zettel-profile`.
 
 - No lesson recorded yet.

@@ -12,7 +12,7 @@ import { conversationv1, shimv1 } from "../../src/proto.js";
 
 /**
  * The legal agent session profile every suite starts from: a linked
- * workspace landing through the merge queue, offering none of agent-repl's
+ * workspace landing through the merge queue, offering none of Zettel's
  * own tools. A suite that needs another standing, landing or tool states its
  * own profile.
  */

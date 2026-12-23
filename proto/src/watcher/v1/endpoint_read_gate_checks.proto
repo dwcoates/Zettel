@@ -4,14 +4,14 @@
 // A pull request's checks conclude once its gate checks have (repoconfig.v1
 // PullRequestFollowing.gate_checks). The Watcher reads the config file at the
 // pull request's head commit from GitHub, and the daemon parses it, because
-// `.agent-repl/lifecycle.yaml` is the daemon's format and a second parser
+// `.zettel/lifecycle.yaml` is the daemon's format and a second parser
 // would drift from it.
 
 syntax = "proto3";
 
 package watcher.v1;
 
-option go_package = "agentrepl/proto/watcher/v1;watcherv1";
+option go_package = "zettel/proto/watcher/v1;watcherv1";
 
 // One config file's text.
 message ReadGateChecksRequest {

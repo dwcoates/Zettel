@@ -67,7 +67,7 @@ describe("the carry's shape", () => {
   });
 
   it("is the bundle's own once the bundler wrote it", () => {
-    vi.stubGlobal("AGENT_REPL_CARRY_SHAPE", "abc");
+    vi.stubGlobal("ZETTEL_CARRY_SHAPE", "abc");
     try {
       expect(carryShape()).toBe("abc");
     } finally {

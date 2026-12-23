@@ -1,7 +1,6 @@
 package h2cclient
 
 import (
-	"agent-repld/internal/tempdirs/tempdirstest"
 	"context"
 	"errors"
 	"io"
@@ -9,6 +8,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"testing"
+	"zettel/daemon/internal/tempdirs/tempdirstest"
 
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"

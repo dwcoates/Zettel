@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // opForgetRepository is the operation every record of a repository forget is
@@ -29,8 +29,8 @@ type ForgottenRepository struct {
 	Workspaces []wsm.Workspace
 }
 
-// ForgetRepository makes agent-repl stop knowing the repository PATH lies in:
-// the undo for RegisterRepository (agentrepl.v1 ForgetRepository). PATH is
+// ForgetRepository makes Zettel stop knowing the repository PATH lies in:
+// the undo for RegisterRepository (zettel.v1 ForgetRepository). PATH is
 // resolved exactly as RegisterRepository resolves it, and a repository the
 // registry does not hold is the unknown_repository refusal.
 func (v *verbs) ForgetRepository(ctx context.Context, path string) (ForgottenRepository, error) {
@@ -54,7 +54,7 @@ func (v *verbs) ForgetRepository(ctx context.Context, path string) (ForgottenRep
 		return forgotten[0], nil
 	}
 	return ForgottenRepository{}, refuseWith(log, rpcForgetRepository, ArmUnknownRepository,
-		fmt.Sprintf("%q lies in the repository %q, which agent-repl does not know", path, dir), false,
+		fmt.Sprintf("%q lies in the repository %q, which Zettel does not know", path, dir), false,
 		map[string]any{"dir": dir})
 }
 

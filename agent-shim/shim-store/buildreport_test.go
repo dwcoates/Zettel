@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/logging/buildreport"
-	"agentrepl/shim-store/internal/logging"
+	"zettel/logging/buildreport"
+	"zettel/shim-store/internal/logging"
 )
 
 // buildReportRecord decodes the fields buildreport's own tests need, which

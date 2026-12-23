@@ -10,7 +10,7 @@ import {
   ReportUserInteractionTransferringAwaySchema,
   type ReportUserInteractionRequest,
   type ReportUserInteractionResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_report_user_interaction_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_report_user_interaction_pb";
 import {
   INTERACTION_REPORT_SPACING_MS,
   READER_SCROLL_WINDOW_MS,
@@ -18,7 +18,7 @@ import {
   type InteractionReportContext,
 } from "../../src/feed/interaction-report.js";
 import { createLocalFailures } from "../../src/failure/local.js";
-import type { AgentReplClient } from "../../src/rpc/client.js";
+import type { ZettelClient } from "../../src/rpc/client.js";
 import { workspaceRef } from "../../src/rpc/workspace-ref.js";
 import { READER_INPUTS } from "../../src/scroll.js";
 import { settableScrollTop } from "../dom-rect.js";
@@ -45,7 +45,7 @@ function context(): InteractionReportContext {
       sent.push(request);
       return answer();
     },
-  } as unknown as AgentReplClient;
+  } as unknown as ZettelClient;
   return {
     client,
     failures: createLocalFailures(),

@@ -1,12 +1,12 @@
 package wsm
 
 import (
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/pullrefs"
-	"agent-repld/internal/slacklink"
-	"agent-repld/internal/watchkeys"
 	"context"
 	"database/sql"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/pullrefs"
+	"zettel/daemon/internal/slacklink"
+	"zettel/daemon/internal/watchkeys"
 )
 
 // THE WATCHER'S FORMER TABLES (watcherservice.go). Every table below lives in

@@ -2,9 +2,9 @@
 
 The owner's `laptop_keep_alive` script (in `~/bin`) toggles lid-closed operation:
 it joins a phone hotspot, disables system sleep with `pmset`, and dims the
-display, or undoes all three. The owner asked for it to move into agent-repl:
+display, or undoes all three. The owner asked for it to move into Zettel:
 the daemon owns the reading and the change, Emacs triggers it over its one
-daemon-level connection (`agent-repl-persistent-wifi-mode-toggle`, `SPC j w`),
+daemon-level connection (`zettel-workspace-persistent-wifi-mode-toggle`, `SPC j w`),
 and both Emacs and the webapp's topbar show the standing. The owner directed
 that every protobuf decision be made without their input (2026-10-01).
 
@@ -18,7 +18,7 @@ that every protobuf decision be made without their input (2026-10-01).
 
 ## Landed changes
 
-### 1. `agentrepl.v1.PersistentWifiState` (shared, `persistent_wifi.proto`)
+### 1. `zettel.v1.PersistentWifiState` (shared, `persistent_wifi.proto`)
 
 - WHAT: two independent oneofs, `wifi {joined, not_joined}` and
   `mode {on, off}`. Each left unassigned means the daemon could not read that
@@ -75,7 +75,7 @@ that every protobuf decision be made without their input (2026-10-01).
     the late-subscriber invariant test compares the first frame of the driven
     topic only, since an Emacs stream merges several standing topics.
   - Every harness that boots a real daemon (daemon integration, e2e Emacs
-    layer) points `AGENT_REPL_PERSISTENT_WIFI_TOOLS_DIR` at stateful fake
+    layer) points `ZETTEL_PERSISTENT_WIFI_TOOLS_DIR` at stateful fake
     `sudo`/`pmset`/`networksetup`/`ipconfig`, so no test touches the real
     machine.
 
@@ -84,7 +84,7 @@ that every protobuf decision be made without their input (2026-10-01).
 - WHAT: a chip between the context chip and the warning chip, with its own
   `wifi` and `mode` oneofs (frontend vocabulary, resolved from the state above by
   the topbar resolver) and a daemon-composed tooltip.
-- WHY: figma-to-idl; the frontend package cannot import `agentrepl.v1`, and the
+- WHY: figma-to-idl; the frontend package cannot import `zettel.v1`, and the
   chip's arms are what it paints: wifi joined is a green glyph, not joined red,
   unread muted; mode on puts the glyph on a blue disc it is just inscribed in.
 - Consequence: the chip's red and green are its own paints, not the
@@ -250,7 +250,7 @@ quiet state, not the switch.
   (`daemon/internal/persistentwifi/power.go`): IOKit's limited-power
   notification (`IOPSCreateLimitedPowerNotification`, read by
   `IOPSGetProvidingPowerSourceType`) in `notify_darwin.go`, a fake socket or
-  fixed state through `AGENT_REPL_PERSISTENT_WIFI_POWER_SOURCE` beside the
+  fixed state through `ZETTEL_PERSISTENT_WIFI_POWER_SOURCE` beside the
   fake lid. `energyWanted` (`energy.go`) is the one decision: the quiet state
   on battery lowers (recording the mode in use first, as section 10); on AC
   power, or with the quiet state left, a recorded mode is restored; with the
@@ -329,7 +329,7 @@ quiet state, not the switch.
   network", -3900 tmpErr), likely because an idle iPhone hotspot stops
   broadcasting until Instant Hotspot wakes it. The owner retired the dwell.
 - HOW THE NAMES ARE READ: macOS names Wi-Fi networks only to an app allowed
-  Location Services, so the scan is agent-repl's Wi-Fi helper app
+  Location Services, so the scan is Zettel's Wi-Fi helper app
   (`wifi-helper/`, CoreWLAN), launched with `open` so the permission is the
   helper's own, answering in a file (`scan.go`). The installer builds it
   (`app_build`, rebuilt only when its sources change, so macOS keeps the
@@ -359,7 +359,7 @@ quiet state, not the switch.
 - WHAT: with the lid closed and the mode on, a Wi-Fi interface joined to
   nothing is answered by joining the configured hotspot, and nothing else.
   The failover's known-network step (`joinVisibleKnown`) and the
-  `AGENT_REPL_PERSISTENT_WIFI_JOIN_KNOWN` setting that turned it off are
+  `ZETTEL_PERSISTENT_WIFI_JOIN_KNOWN` setting that turned it off are
   removed (owner ruling, 2026-11-26).
 - WHY: macOS's own auto-join rejoined saved networks with the lid closed
   (2026-11-26 13:06:52 and 13:08:12, `airportd` `Joining network` on
@@ -418,11 +418,11 @@ quiet state, not the switch.
   - The controller (`daemon/internal/persistentwifi`), the application
     freezer (`daemon/internal/appfreeze`) and the thaw guard moved out of
     the daemon into their own launchd and systemd service,
-    `com.agentrepl.persistent-wifi` (`daemon/cmd/agent-repl-wifi`). The lid
+    `com.zettel.persistent-wifi` (`daemon/cmd/zettel-wifi`). The lid
     and power-source watchers, the `pmset` settings, the display sleep, the
     freeze and the Wi-Fi failover (sections 13 and 14, unchanged) run there.
   - The daemon keeps `UpdatePersistentWifiMode` and the standing the topbar
-    watches (`agentrepl.v1.WatchDaemonResponse.persistent_wifi`), and
+    watches (`zettel.v1.WatchDaemonResponse.persistent_wifi`), and
     passes both through to the service (`daemon/internal/wifirpc`).
   - New contract `persistentwifi.v1.PersistentWifi`
     (`proto/src/persistentwifi/v1/`): `UpdateMode` carries the service's own
@@ -442,7 +442,7 @@ quiet state, not the switch.
   new daemon was up, and a fault in the Wi-Fi code took the daemon down.
 - Consequences:
   - THE SERVICE'S SOCKET IS A SOCKET HOLDER'S
-    (`com.agentrepl.sockethold.persistent-wifi`), so the daemon's connect
+    (`com.zettel.sockethold.persistent-wifi`), so the daemon's connect
     queues until the service accepts. The daemon follows the standing per
     CONNECTION: a stream that ends after serving a standing is reopened at
     once and is told the current standing again; a connection that never
@@ -452,10 +452,10 @@ quiet state, not the switch.
   - THE LID-CLOSED QUIET STATE REACHES THE DAEMON AS THE STANDING'S `quiet`
     ARM. The daemon moves its own view gate (`viewquiet`) from it, so its
     views stop and its page views freeze exactly as before; the gate's
-    metrics (`agentrepl_view_renders_skipped_total`) stay on the daemon. The
-    controller no longer holds the gate. The gauge (`agentrepl_lid_quiet`)
-    and the freeze counters (`agentrepl_app_freezes_total`,
-    `agentrepl_app_thaws_total`) are the service's, on its own
+    metrics (`zettel_view_renders_skipped_total`) stay on the daemon. The
+    controller no longer holds the gate. The gauge (`zettel_lid_quiet`)
+    and the freeze counters (`zettel_app_freezes_total`,
+    `zettel_app_thaws_total`) are the service's, on its own
     `persistent-wifi` metrics registry (`wifimetrics`).
   - THE STATE ROOT'S FROZEN SET AND ENERGY RECORD KEEP THEIR PLACE
     (`persistent-wifi/` under the state root), so a frozen set a daemon left
@@ -464,37 +464,37 @@ quiet state, not the switch.
     closed leaves its guard to thaw the set, and its next boot adopts any
     that remains.
   - THE SERVICE'S SOURCE STAMP IS ITS OWN PACKAGE CLOSURE
-    (`bin/lib-deploy-stamp.sh`, `agent-repl-wifi`), so a daemon deploy that
+    (`bin/lib-deploy-stamp.sh`, `zettel-wifi`), so a daemon deploy that
     changes nothing the service compiles from leaves it running.
   - THE PER-USER SETTINGS REACH THE SERVICE BY ITS DEFINITION, not by a
-    shell profile: `AGENT_REPL_PERSISTENT_WIFI_HOTSPOT` and
-    `AGENT_REPL_PERSISTENT_WIFI_FREEZE_APPS` are rendered into the service's
+    shell profile: `ZETTEL_PERSISTENT_WIFI_HOTSPOT` and
+    `ZETTEL_PERSISTENT_WIFI_FREEZE_APPS` are rendered into the service's
     launchd or systemd definition from the environment the installer or the
     deploy renders it in (`env_passthrough`). A changed value takes effect
     when the definition is rendered again.
   - THE INSTALLER CHECKS AND PROPOSES THE FREEZE LIST. The `freeze_apps`
-    requirement (`persistent-wifi-freeze-apps`) runs `agent-repl-wifi
+    requirement (`persistent-wifi-freeze-apps`) runs `zettel-wifi
     freeze-config`, which reports what the value freezes through the same
     refusals the service starts under (`none` exits 3: nothing frozen). The
-    install skill then runs `agent-repl-wifi freeze-survey`
+    install skill then runs `zettel-wifi freeze-survey`
     (`appfreeze.Survey`: macOS `top -l 2 -s 3 -o power`, Linux two `ps` CPU
     samples, plus `appfreeze.SurveyTraffic`: macOS `nettop -P -L 2 -s 3 -d
     -x -t wifi`, Linux two `ss -tinp` samples, bounded at 17s, 2.5 times the
     6.8s the macOS samples took together on 2026-12-02), which prints the
     applications ranked by network traffic then energy, minus those
-    configured, `neverFrozen`, agent-repl's own, `claude` or a VPN (a VPN's
+    configured, `neverFrozen`, Zettel's own, `claude` or a VPN (a VPN's
     bytes are other applications' and are noted, never attributed), and
     writes the user's chosen list as the variable.
   - THE INSTALLER CHECKS THE HOTSPOT'S LOW-DATA SETTING. The
     `hotspot_low_data` requirement (`persistent-wifi-hotspot-low-data`) runs
-    `agent-repl-wifi hotspot-data check|set|confirm`
+    `zettel-wifi hotspot-data check|set|confirm`
     (`hotspotdata.Check`, `Set`, `Confirm`). Linux reads and sets
     NetworkManager's `connection.metered` on the hotspot's connection. macOS's
     per-network Low Data Mode is in a root-only plist and has no command, so
     the owner switches it in System Settings and `confirm` records it.
   - THE ONE-TIME UNDO OF AN EARLIER BUILD'S LID DIM STAYS (owner ruling,
     2026-11-26): at startup the service reads the `persistent_wifi_lid_dim`
-    row from the daemon's state database (`cmd/agent-repl-wifi/lidim.go`,
+    row from the daemon's state database (`cmd/zettel-wifi/lidim.go`,
     which never creates the file or the table), sets the display back to the
     kept level and clears the row, with `restoreLegacyDimLocked`'s error
     records and tests unchanged.
@@ -547,7 +547,7 @@ quiet state, not the switch.
 
 ### 16. Joined needs an address; the mode change touches no network (2026-12-01)
 
-- WHAT: `PersistentWifiJoined` (both `persistentwifi.v1` and `agentrepl.v1`)
+- WHAT: `PersistentWifiJoined` (both `persistentwifi.v1` and `zettel.v1`)
   now means an active link that holds an IPv4 address a network gave it; an
   active link with no address, or only a self-assigned 169.254.0.0/16 one, is
   `not_joined` (comments only). `UpdatePersistentWifiModeSuccess.hotspot = 2`
@@ -569,7 +569,7 @@ quiet state, not the switch.
     `persistentwifi.hotspotOutcome` rather than a proto message: it was only
     ever recorded in the failover's log records, never sent.
   - `wifitranslate`'s hotspot mapping, the elisp wire decoder's hotspot arms
-    and `agent-repl-persistent-wifi--hotspot-text` are deleted with the
+    and `zettel-persistent-wifi--hotspot-text` are deleted with the
     field; the toggle's echo names the power, energy and display steps only.
   - `leaveHotspot`, `restartRadio`, `stillOnHotspot` and the `Host`'s
     `Disconnect`, `CanDisconnect` and `SetRadio` lose their only caller and
@@ -630,9 +630,9 @@ quiet state, not the switch.
     (`wifi-helper/hotspot.swift`'s `joinGuard`), checking right after the
     phone's wake and right before its associate. A refusal is the stage
     `on_other_network`, never a failure.
-  - Joined, the hotspot stays: agent-repl never leaves it, and no scan runs
+  - Joined, the hotspot stays: Zettel never leaves it, and no scan runs
     while the Mac is on it.
-- AGENT-REPL NEVER JOINS A KNOWN NETWORK ITSELF. The first version did, in
+- ZETTEL NEVER JOINS A KNOWN NETWORK ITSELF. The first version did, in
   two forms, and neither can work for a network with a password. The saved
   passwords sit in the System keychain, which only airportd reads without an
   admin prompt:
@@ -654,7 +654,7 @@ quiet state, not the switch.
   show: a network whose Auto-Join is off in macOS (2026-12-04: Ellsworth_bedroom,
   `Known network profile is disabled`) is never joined by macOS, and the
   setting lives in the root-only `/Library/Preferences/com.apple.wifi.known-networks.plist`,
-  which agent-repl does not read (the owner has not ruled on a sudo grant
+  which Zettel does not read (the owner has not ruled on a sudo grant
   for it). Leaving the hotspot could leave the Mac on no network. The same
   limit is why the window ends in the hotspot: a known network macOS has
   not joined in 30s is one it will not join.
@@ -693,9 +693,9 @@ The owner approved, on 2026-12-02, cutting how much traffic the Mac sends
 while it is on the phone hotspot, from the runtime side.
 
 **The wire.** `persistentwifi.v1.PersistentWifiState.on_hotspot = 13` and
-`agentrepl.v1.PersistentWifiState.on_hotspot = 13` (`PersistentWifiOnHotspot`,
+`zettel.v1.PersistentWifiState.on_hotspot = 13` (`PersistentWifiOnHotspot`,
 empty), translated one to one. The service sets it exactly while the joined
-network is the configured hotspot (`AGENT_REPL_PERSISTENT_WIFI_HOTSPOT`), by
+network is the configured hotspot (`ZETTEL_PERSISTENT_WIFI_HOTSPOT`), by
 `persistentwifi.OnHotspot`, the one reading of it (either apostrophe
 spelling). A withheld network name, no network and no configured hotspot
 leave it unset, and so does a standing the daemon publishes for a service it
@@ -713,7 +713,7 @@ The Watcher reopens it after a daemon restart, and while none is open its
 polls keep their normal pace. A watch that never served is recorded at ERROR,
 and one that ended after serving at INFO; neither stops a follow.
 
-**The inventory.** Every periodic job agent-repl runs that reaches the
+**The inventory.** Every periodic job Zettel runs that reaches the
 network rather than loopback, as of 2026-12-02, and what happens on the
 hotspot:
 
@@ -736,9 +736,9 @@ Emacs's timers, the webapp's intervals, the store, the sidecar, the metrics
 scrape and the persistent-wifi failover's own retries reach no remote host.
 The vendor CLI's own background traffic (its remote-control bridge, OAuth
 refresh and MCP servers) and the gns-sockets plugin's poll are not
-agent-repl's to pace.
+Zettel's to pace.
 
-**The WARP pause.** `AGENT_REPL_PERSISTENT_WIFI_PAUSE_WARP=on` (default
+**The WARP pause.** `ZETTEL_PERSISTENT_WIFI_PAUSE_WARP=on` (default
 off, since an employer can require the VPN; the install asks) disconnects a
 connected Cloudflare WARP while the Mac is on the hotspot (`warp-cli
 disconnect`), and connects it again (`warp-cli connect`) when the Mac is on

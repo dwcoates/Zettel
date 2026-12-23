@@ -6,10 +6,10 @@ sets up can be typed at once.
 
 ## Landed changes
 
-### `agentrepl.v1.WatchHostWorkspaceResponse.push` gains `final_response_clicked`
+### `zettel.v1.WatchHostWorkspaceResponse.push` gains `final_response_clicked`
 
 - **What changed.** A new event arm, `final_response_clicked` (field 11),
-  carrying the empty `agentrepl.v1.HostWorkspaceFinalResponseClicked`.
+  carrying the empty `zettel.v1.HostWorkspaceFinalResponseClicked`.
 - **Why.** Selecting a final response makes it the reply target, and the
   reader's next act is typing that reply. The keyboard is in the webview
   after a click, so Emacs must be told to move it.

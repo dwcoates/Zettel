@@ -631,15 +631,15 @@ unmarked is DISCRETIONARY by default.
 11. INVARIANT — CONNECTIVITY TRUTH PER HOP (the user's specification,
    2026-08-28): a workspace's connected state is witnessed ONLY by the
    liveness of its three standing streams — shim.v1 WatchSession for
-   daemon↔shim, agentrepl.v1 WatchWebWorkspace for webapp↔daemon,
-   agentrepl.v1 WatchHostWorkspace for Emacs↔daemon — the workspace is
+   daemon↔shim, zettel.v1 WatchWebWorkspace for webapp↔daemon,
+   zettel.v1 WatchHostWorkspace for Emacs↔daemon — the workspace is
    CONNECTED iff all are live, and any one down means not connected.
    Silence on a live stream is never evidence of anything.
    - THE WEB HOP IS DOWN ONLY FOR A PAGE THAT WENT AWAY (owner ruling,
      2026-10-20: an unloaded page is a performance measure, never a state
      the user sees). A page that has not yet connected since its host
      stream opened, or that Emacs reported unloading on purpose
-     (agentrepl.v1 ReportPageUnloading, sent before the unload), is
+     (zettel.v1 ReportPageUnloading, sent before the unload), is
      AWAITED, and an awaited hop counts as live. Only a page that
      connected and whose WatchWebWorkspace then ended unannounced breaks
      the hop (server.participantHopsLocked).
@@ -904,7 +904,7 @@ All packages under `proto/src/`. Each service file (`service.proto`) lists
 every rpc with one `endpoint_<rpc>.proto` per rpc; shared vocabulary gets
 its own file only when >1 endpoint needs it.
 
-- `agentrepl/v1` — the Connect service the daemon SERVES to Emacs and the
+- `zettel/v1` — the Connect service the daemon SERVES to Emacs and the
   webapp. Sections mirror drawn components plus control surfaces:
   - FEED: SubmitPrompt; OpenFeed → WatchFeed (open mints the token, watch
     tails it) + GetFeedPage (daemon-held walk, first/next); Interrupt;
@@ -929,7 +929,7 @@ its own file only when >1 endpoint needs it.
   drawn component: feed (self-similar — a subagent bubble IS a feed),
   sidebar, topbar, footer, daemon_hold (the held tray), the slash panels
   (status/context/agents/help/mcp/todos), failure (the entry-less failure
-  vocabulary). Never imports `agentrepl.v1`; both import `workspace.v1`.
+  vocabulary). Never imports `zettel.v1`; both import `workspace.v1`.
 - `shim/v1` — the service the daemon CONSUMES, one shim per session.
   Sections: Session (StartSession/WatchSession/SetSessionModel/
   SetSessionPermissionMode/KillSession), Agent (StartTurn/WatchAgent/
@@ -983,7 +983,7 @@ its own file only when >1 endpoint needs it.
     the gap above the caller's own known-through mark).
   - END is a Kill that refuses while work is live unless forced and NAMES
     what it killed; narrow stops stay single-target (UpdateAgent.stop,
-    StopBash, StopWorkflow, agentrepl Interrupt) — plus the ONE
+    StopBash, StopWorkflow, zettel Interrupt) — plus the ONE
     fan-wide verb ruled 2026-08-29: CancelDetachedAgents stops every
     detached agent, and Interrupt with live agents refuses with
     confirm_required{live_agent_count}, answered by a confirm resend.
@@ -1232,11 +1232,11 @@ its own file only when >1 endpoint needs it.
   boot).
 - ENV CONTRACTS (all four): `-fake` forces the offline scripted-SDK mode
   onto every session including respawns (the mock plane the projectlead's
-  no-real-calls mandate rides); `AGENT_REPL_FORBID_VENDOR_CALLS` hard-
-  refuses at every vendor exec site; `AGENT_REPL_STATE_DIR` is a NAMED
+  no-real-calls mandate rides); `ZETTEL_FORBID_VENDOR_CALLS` hard-
+  refuses at every vendor exec site; `ZETTEL_STATE_DIR` is a NAMED
   cross-process contract — daemon, Emacs, and the skills must resolve
   the SAME state root, and divergence is a loud misconfig (it silently
-  drops messages otherwise); `AGENT_REPL_OWNED` is propagated through
+  drops messages otherwise); `ZETTEL_OWNED` is propagated through
   the shim spawn env so vendor hook scripts recognize our processes.
 - PPROF: an opt-in, LOCAL-ONLY profiling surface (unix socket or
   loopback; wildcard refused), opened BEFORE dependency boot so a wedged
@@ -1293,32 +1293,32 @@ its own file only when >1 endpoint needs it.
 - R1: momentary footer statuses are retired by a daemon-side one-shot
   successor push. R3: WatchDaemon serves Emacs AND every webview. R13: the
   held-prompt classifier is the daemon's own headless vendor run, guarded by
-  AGENT_REPL_FORBID_VENDOR_CALLS, with a scripted `-fake` mode. R14: no
+  ZETTEL_FORBID_VENDOR_CALLS, with a scripted `-fake` mode. R14: no
   daemon fact is ever written to the store.
 - The daemon keys every WorkspaceRef on `id` and REFUSES a ref whose `dir`
   disagrees with the registry. A merged, closed or killed workspace's roster
   row carries `closed = true` (Emacs derives its tab set from it); a nuked
-  workspace leaves the roster. Emacs launches `daemon/bin/agent-repld` with
+  workspace leaves the roster. Emacs launches `daemon/bin/zettel` with
   no required argv (state via the env); a successor is spawned with the
   daemon's own joining argument. agent-shim/wire is deleted by the daemon
   rewrite once nothing imports it.
 
 - CROSS-SYSTEM PROCESS CONTRACTS (project lead, kickoff): one state root
-  `$AGENT_REPL_STATE_DIR` (default ~/.claude-emacs); the daemon binds ONE
+  `$ZETTEL_STATE_DIR` (default ~/.claude-emacs); the daemon binds ONE
   loopback TCP listener serving Connect (HTTP/1.1 + h2c, binary + JSON) and
   the webapp assets on one origin, writes `127.0.0.1:<port>` to
-  `$AGENT_REPL_STATE_DIR/daemon.addr` (atomic replace; removed on orderly
+  `$ZETTEL_STATE_DIR/daemon.addr` (atomic replace; removed on orderly
   exit; a joining successor writes it only after it owns every workspace);
   the webview URL is `http://<daemon.addr>/?workspace=<id>&dir=<dir>`
   (`&composer=1` only in dev mode); the shim is spawned as `node
   agent-shim/claude/shim/dist/main.js --listen <uds> --store-socket <uds>
-  --log-fd 3 [--fake]` with CLAUDE_CONFIG_DIR, AGENT_REPL_OWNED=1,
-  AGENT_REPL_STATE_DIR, SHIM_BUILD_SHA (tests add
-  AGENT_REPL_FORBID_VENDOR_CALLS=1), cwd = the workspace; session facts
+  --log-fd 3 [--fake]` with CLAUDE_CONFIG_DIR, ZETTEL_OWNED=1,
+  ZETTEL_STATE_DIR, SHIM_BUILD_SHA (tests add
+  ZETTEL_FORBID_VENDOR_CALLS=1), cwd = the workspace; session facts
   travel only in StartSession; readiness = the first healthy `diagnostics`
-  push on WatchSession; the store serves on ~/.cache/agent-repl/sock/
-  store.sock (tests: env AGENT_REPL_STORE_SOCKET, a flag beats it); kernel
-  locks live in ~/.cache/agent-repl/run/ — `workspace-<md5hex(symlink-resolved
+  push on WatchSession; the store serves on ~/.cache/zettel/sock/
+  store.sock (tests: env ZETTEL_STORE_SOCKET, a flag beats it); kernel
+  locks live in ~/.cache/zettel/run/ — `workspace-<md5hex(symlink-resolved
   abs dir)[:8]>.lock` (shim-held from StartSession to process death, per the
   2026-09-02 relay ruling below; the daemon probes ONLY this one,
   flock LOCK_EX|LOCK_NB) and `session-<vendor session id>.lock` (taken
@@ -1333,7 +1333,7 @@ its own file only when >1 endpoint needs it.
 - StartTurnSuccess.page is the opening page; page_size/known_through on the request are live.
 - UpdateAgent prompt to a subagent refuses `not_deliverable` (SDK limit); DetachForeground refuses `unsupported` when the SDK cannot initiate a detachment. Both surface honestly in the feed; whether the controls are hidden this wave is the user's call (put to the user).
 - AgentId minting rule (proto comment on AgentId): main = original vendor session id; subagent = spawning call's tool_use_id. The daemon never derives a spawn unit's identity from an AgentId even though the bytes coincide.
-- FILE-PLANE-ONLY facts: AgentContextInjected, the write/edit `diagnostics` consequence arm and SessionUpdate.context_budget_warning arrive only through the store tail (WatchAgent replay/follow), never on the shim's live WatchSession; the daemon must not wait for them on the session stream.
+- FILE-PLANE-ONLY facts: AgentContextInjected, the write/edit `diagnostics` consequence arm and SessionUpdate.context_budget_warning arrive only through the store tail (WatchZettelay/follow), never on the shim's live WatchSession; the daemon must not wait for them on the session stream.
 - Left unset by the stream plane (never invented): subagent spawn_depth/working_dir/transcript_suppressed/structured_result, worktree provenance/cleanup, AgentActivity.effort, ApiRateLimited.retry_after_ms from a result, AgentHookStart.gated_call, a foreground bash's termination, an image bash result's media_type.
 - Your error-arm batch is landing 4.
 

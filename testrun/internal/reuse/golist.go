@@ -13,8 +13,8 @@ import (
 	"strings"
 	"sync"
 
-	"agentrepl/testrun/internal/command"
-	"agentrepl/testrun/internal/cores"
+	"zettel/testrun/internal/command"
+	"zettel/testrun/internal/cores"
 )
 
 // GoPackage is the part of one `go list -json` record the input set needs.

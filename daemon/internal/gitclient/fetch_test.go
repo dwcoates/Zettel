@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/recordlock"
+	"zettel/daemon/internal/recordlock"
 )
 
 func TestPrivateRemoteRefNamesTheDaemonsOwnNamespace(t *testing.T) {
@@ -16,8 +16,8 @@ func TestPrivateRemoteRefNamesTheDaemonsOwnNamespace(t *testing.T) {
 	got := PrivateRemoteRef("origin", "master")
 
 	// Assert.
-	if got != "refs/agent-repl/origin/master" {
-		t.Fatalf("PrivateRemoteRef = %q, want refs/agent-repl/origin/master", got)
+	if got != "refs/zettel/origin/master" {
+		t.Fatalf("PrivateRemoteRef = %q, want refs/zettel/origin/master", got)
 	}
 }
 
@@ -42,16 +42,16 @@ func TestFetchBranchFetchesOnlyThatBranchIntoItsPrivateRef(t *testing.T) {
 	// Act.
 	ref, err := git.FetchBranch(context.Background(), repoDir, "origin", "master")
 
-	// Assert: one refspec, forced, into refs/agent-repl/*; no tag, no
+	// Assert: one refspec, forced, into refs/zettel/*; no tag, no
 	// FETCH_HEAD, no submodule, no maintenance; no whole-remote fetch.
 	if err != nil {
 		t.Fatalf("FetchBranch: %v", err)
 	}
-	if ref != "refs/agent-repl/origin/master" {
+	if ref != "refs/zettel/origin/master" {
 		t.Fatalf("FetchBranch answered %q, want the private ref", ref)
 	}
 	fake.assertSubject(1, "fetch", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no",
-		"--no-auto-maintenance", "origin", "+refs/heads/master:refs/agent-repl/origin/master")
+		"--no-auto-maintenance", "origin", "+refs/heads/master:refs/zettel/origin/master")
 }
 
 func TestFetchBranchResolvesTheRepositoryItLocks(t *testing.T) {
@@ -109,7 +109,7 @@ func TestFetchBranchFailurePropagatesTheGitEvidence(t *testing.T) {
 	}
 	args, _ := record.Context["args"].([]string)
 	if record.Context["dir"] != repoDir || !strings.Contains(record.Context["stderr"].(string), "could not read") ||
-		!containsArg(args, "+refs/heads/master:refs/agent-repl/origin/master") {
+		!containsArg(args, "+refs/heads/master:refs/zettel/origin/master") {
 		t.Fatalf("the ERROR record = %+v, want the dir, the refspec and git's stderr", record.Context)
 	}
 }
@@ -149,7 +149,7 @@ func TestFetchBranchWhoseLockCannotBeTakenFetchesNothingAndSaysWhy(t *testing.T)
 	fake.assertNever("fetch")
 	record, found := recordFor(surfaces.records(), "error", "daemon.gitclient.fetch_branch")
 	stderr, _ := record.Context["stderr"].(string)
-	if !found || record.Context["dir"] != repoDir || !strings.Contains(stderr, "agent-repl fetch lock: taking "+filepath.Join(commonDir, fetchLockName)) {
+	if !found || record.Context["dir"] != repoDir || !strings.Contains(stderr, "Zettel fetch lock: taking "+filepath.Join(commonDir, fetchLockName)) {
 		t.Fatalf("the ERROR record = %+v (found %v), want the dir and the lock the helper could not take", record.Context, found)
 	}
 }
@@ -185,11 +185,11 @@ func TestFetchBranchCalledOffWhileAnotherHoldsTheLockFetchesNothing(t *testing.T
 
 func TestFetchEnvNamesTheLockGitAndTheRefLockWait(t *testing.T) {
 	// Act.
-	got := fetchEnv("/repo/.git/agent-repl-fetch.lock")
+	got := fetchEnv("/repo/.git/zettel-fetch.lock")
 
 	// Assert.
 	want := []string{
-		fetchLockEnv + "=/repo/.git/agent-repl-fetch.lock",
+		fetchLockEnv + "=/repo/.git/zettel-fetch.lock",
 		fetchGitEnv + "=" + gitBinary,
 		"GIT_CONFIG_COUNT=1",
 		"GIT_CONFIG_KEY_0=core.filesRefLockTimeout",

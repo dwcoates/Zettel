@@ -22,7 +22,7 @@ did not carry it.
      `LastSelectedAt` on every roster push; unset when never selected. Closed
      rows carry it too.
    - Consumers: Emacs orders by it (the landing after a close, and
-     `agent-repl-open-most-recent-workspace`) through one helper; the webapp
+     `zettel-workspace-open-most-recent-workspace`) through one helper; the webapp
      decodes it and draws nothing from it.
    - Sweep: `RosterRowWhenLastSelected` / `RosterRowWhen.last_selected` is a
      candidate for removal (no producer; kept for wire compatibility with older

@@ -1,11 +1,11 @@
 package kernelevent
 
 import (
-	"agent-repld/internal/inflight"
 	"context"
 	"errors"
 	"fmt"
 	"os"
+	"zettel/daemon/internal/inflight"
 )
 
 // ErrNothingToWatch is Follow's error once none of its paths exists.

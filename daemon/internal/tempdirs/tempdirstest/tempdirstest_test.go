@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/tempdirs"
+	"zettel/daemon/internal/tempdirs"
 )
 
 func TestMain(m *testing.M) { os.Exit(Main(m)) }
@@ -26,7 +26,7 @@ func TestGuardExemptsOnlyTheRunsOwnTemporaryRoot(t *testing.T) {
 			t.Cleanup(func() { _ = os.RemoveAll(dir) })
 			return dir
 		}, refused: false},
-		{name: "another temporary folder", dir: func(*testing.T) string { return "/tmp/agent-repl-not-this-run" }, refused: true},
+		{name: "another temporary folder", dir: func(*testing.T) string { return "/tmp/zettel-not-this-run" }, refused: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

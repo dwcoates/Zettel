@@ -1,24 +1,24 @@
 //go:build integration
 
-// Package integration exercises a real agent-repld process against fakes of
+// Package integration exercises a real zettel process against fakes of
 // every neighbor. Build tag `integration`; run it with
 // `go test -tags integration ./integration/...`.
 package integration
 
 import (
-	"agentrepl/protohelpers/rosterwalk"
 	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"zettel/protohelpers/rosterwalk"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 
 	"connectrpc.com/connect"
 )
@@ -36,8 +36,8 @@ type fixture struct {
 	// host and web are the workspace's two client-hop streams, held open for
 	// the fixture's life so the workspace reads CONNECTED. They are the
 	// fixture's own: a test that wants to observe those streams opens its own.
-	host *harness.Stream[*agentreplv1.WatchHostWorkspaceResponse]
-	web  *harness.Stream[*agentreplv1.WatchWebWorkspaceResponse]
+	host *harness.Stream[*zettelv1.WatchHostWorkspaceResponse]
+	web  *harness.Stream[*zettelv1.WatchWebWorkspaceResponse]
 	// oldestHeld is the order of the oldest row the fixture's pages served it
 	// (feedPage), so an older page is asked for above it, as a client asks.
 	oldestHeld *frontendv1.FeedRowOrder
@@ -175,15 +175,15 @@ func (f *fixture) open() {
 // selectWorkspace makes this workspace the current one.
 func (f *fixture) selectWorkspace() {
 	f.t.Helper()
-	if _, err := f.d.Client().SelectWorkspace(f.d.Ctx(), connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: f.ws})); err != nil {
+	if _, err := f.d.Client().SelectWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: f.ws})); err != nil {
 		f.t.Fatalf("SelectWorkspace = error %v, want a success", err)
 	}
 }
 
 // submit submits a prompt to the fixture's workspace.
-func (f *fixture) submit(text, key string, origin conversationv1.PromptOrigin) *agentreplv1.SubmitPromptResponse {
+func (f *fixture) submit(text, key string, origin conversationv1.PromptOrigin) *zettelv1.SubmitPromptResponse {
 	f.t.Helper()
-	return f.submitRaw(&agentreplv1.SubmitPromptRequest{
+	return f.submitRaw(&zettelv1.SubmitPromptRequest{
 		Workspace:      f.ws,
 		Said:           said(text),
 		IdempotencyKey: key,
@@ -192,7 +192,7 @@ func (f *fixture) submit(text, key string, origin conversationv1.PromptOrigin) *
 }
 
 // submitRaw sends a SubmitPrompt exactly as given.
-func (f *fixture) submitRaw(req *agentreplv1.SubmitPromptRequest) *agentreplv1.SubmitPromptResponse {
+func (f *fixture) submitRaw(req *zettelv1.SubmitPromptRequest) *zettelv1.SubmitPromptResponse {
 	f.t.Helper()
 	resp, err := f.d.Client().SubmitPrompt(f.d.Ctx(), connect.NewRequest(req))
 	if err != nil {
@@ -202,9 +202,9 @@ func (f *fixture) submitRaw(req *agentreplv1.SubmitPromptRequest) *agentreplv1.S
 }
 
 // openFeed opens a feed and answers its first page and watch token.
-func (f *fixture) openFeed(feed *frontendv1.FeedId) (*frontendv1.FeedPage, *agentreplv1.FeedWatchToken) {
+func (f *fixture) openFeed(feed *frontendv1.FeedId) (*frontendv1.FeedPage, *zettelv1.FeedWatchToken) {
 	f.t.Helper()
-	resp, err := f.d.Client().OpenFeed(f.d.Ctx(), connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: f.ws, Feed: feed}))
+	resp, err := f.d.Client().OpenFeed(f.d.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: f.ws, Feed: feed}))
 	if err != nil {
 		f.t.Fatalf("OpenFeed = error %v, want a page and a token", err)
 	}
@@ -217,9 +217,9 @@ func (f *fixture) openFeed(feed *frontendv1.FeedId) (*frontendv1.FeedPage, *agen
 
 // openFeedOnceCarrying answers the root feed's page and token once the page
 // satisfies the predicate (openFeedUntil).
-func (f *fixture) openFeedOnceCarrying(what string, pred func(*frontendv1.FeedPage) bool) (*frontendv1.FeedPage, *agentreplv1.FeedWatchToken) {
+func (f *fixture) openFeedOnceCarrying(what string, pred func(*frontendv1.FeedPage) bool) (*frontendv1.FeedPage, *zettelv1.FeedWatchToken) {
 	f.t.Helper()
-	return openFeedUntil(f.t, f.d, f.d.Client(), func() (*frontendv1.FeedPage, *agentreplv1.FeedWatchToken) { return f.openFeed(nil) }, what, pred)
+	return openFeedUntil(f.t, f.d, f.d.Client(), func() (*frontendv1.FeedPage, *zettelv1.FeedWatchToken) { return f.openFeed(nil) }, what, pred)
 }
 
 // openFeedUntil opens a feed (open) until its page satisfies pred, and
@@ -228,7 +228,7 @@ func (f *fixture) openFeedOnceCarrying(what string, pred func(*frontendv1.FeedPa
 // change to a feed's rows is published on its tail, so the page is opened
 // again on each row the tail (client's WatchFeed of the first open's token)
 // delivers, never on a timer.
-func openFeedUntil(t *testing.T, d *harness.Daemon, client feedWatcher, open func() (*frontendv1.FeedPage, *agentreplv1.FeedWatchToken), what string, pred func(*frontendv1.FeedPage) bool) (*frontendv1.FeedPage, *agentreplv1.FeedWatchToken) {
+func openFeedUntil(t *testing.T, d *harness.Daemon, client feedWatcher, open func() (*frontendv1.FeedPage, *zettelv1.FeedWatchToken), what string, pred func(*frontendv1.FeedPage) bool) (*frontendv1.FeedPage, *zettelv1.FeedWatchToken) {
 	t.Helper()
 	page, token := open()
 	if pred(page) {
@@ -249,7 +249,7 @@ func openFeedUntil(t *testing.T, d *harness.Daemon, client feedWatcher, open fun
 
 // feedWatcher is the one call openFeedUntil makes of a client.
 type feedWatcher interface {
-	WatchFeed(context.Context, *connect.Request[agentreplv1.WatchFeedRequest]) (*connect.ServerStreamForClient[agentreplv1.WatchFeedResponse], error)
+	WatchFeed(context.Context, *connect.Request[zettelv1.WatchFeedRequest]) (*connect.ServerStreamForClient[zettelv1.WatchFeedResponse], error)
 }
 
 // awaitRowInFeed answers a row of a feed that satisfies the predicate, looking
@@ -543,7 +543,7 @@ func rosterOpenRow(roster *frontendv1.RosterPush, id string) *frontendv1.RosterO
 }
 
 // mergedRows pages every merged workspace's row, most recently merged first,
-// across every repository (agentrepl.v1.ListMergedWorkspaces), with the
+// across every repository (zettel.v1.ListMergedWorkspaces), with the
 // merged-set token every page carried; the test fails when two pages carry
 // different tokens.
 func mergedRows(t *testing.T, d *harness.Daemon) ([]*frontendv1.RosterRow, uint64) {
@@ -551,9 +551,9 @@ func mergedRows(t *testing.T, d *harness.Daemon) ([]*frontendv1.RosterRow, uint6
 	var out []*frontendv1.RosterRow
 	var token uint64
 	for page := uint32(0); ; page++ {
-		resp, err := d.Client().ListMergedWorkspaces(d.Ctx(), connect.NewRequest(&agentreplv1.ListMergedWorkspacesRequest{
-			Order: &agentreplv1.ListMergedWorkspacesOrder{Order: &agentreplv1.ListMergedWorkspacesOrder_MostRecentlyMerged{
-				MostRecentlyMerged: &agentreplv1.ListMergedWorkspacesOrderMerged{}}},
+		resp, err := d.Client().ListMergedWorkspaces(d.Ctx(), connect.NewRequest(&zettelv1.ListMergedWorkspacesRequest{
+			Order: &zettelv1.ListMergedWorkspacesOrder{Order: &zettelv1.ListMergedWorkspacesOrder_MostRecentlyMerged{
+				MostRecentlyMerged: &zettelv1.ListMergedWorkspacesOrderMerged{}}},
 			Page: page,
 		}))
 		if err != nil {
@@ -610,8 +610,8 @@ func rosterNests(roster *frontendv1.RosterPush, parentID, childID string) bool {
 }
 
 // healthRequest is the DaemonHealth probe used as a liveness check.
-func healthRequest() *connect.Request[agentreplv1.DaemonHealthRequest] {
-	return connect.NewRequest(&agentreplv1.DaemonHealthRequest{})
+func healthRequest() *connect.Request[zettelv1.DaemonHealthRequest] {
+	return connect.NewRequest(&zettelv1.DaemonHealthRequest{})
 }
 
 // worktreeOf adds a named worktree to a repository and answers its directory.
@@ -634,9 +634,9 @@ func writeCommit(t *testing.T, repo *harness.Repo, worktree, file, content strin
 // NOTHING EVER WROTE TO, so every caller fataled with "no registered directory
 // recorded for workspace". The cache is gone; harness.Register already answers
 // the ref with the dir on it.)
-func setPriority(t *testing.T, d *harness.Daemon, ws *workspacev1.WorkspaceRef, p *agentreplv1.WorkspacePriority) {
+func setPriority(t *testing.T, d *harness.Daemon, ws *workspacev1.WorkspaceRef, p *zettelv1.WorkspacePriority) {
 	t.Helper()
-	req := &agentreplv1.SetWorkspacePriorityRequest{Workspace: ws, Priority: p}
+	req := &zettelv1.SetWorkspacePriorityRequest{Workspace: ws, Priority: p}
 	if _, err := d.Client().SetWorkspacePriority(d.Ctx(), connect.NewRequest(req)); err != nil {
 		t.Fatalf("SetWorkspacePriority(%s) = error %v, want a success", ws.GetId(), err)
 	}
@@ -645,8 +645,8 @@ func setPriority(t *testing.T, d *harness.Daemon, ws *workspacev1.WorkspaceRef, 
 // reportScrolled reports that the user scrolled ws's feed, as its page does.
 func reportScrolled(t *testing.T, d *harness.Daemon, ws *workspacev1.WorkspaceRef) {
 	t.Helper()
-	req := &agentreplv1.ReportUserInteractionRequest{Workspace: ws, Interaction: &agentreplv1.UserInteraction{
-		Kind: &agentreplv1.UserInteraction_FeedScrolled{FeedScrolled: &agentreplv1.UserInteractionFeedScrolled{}}}}
+	req := &zettelv1.ReportUserInteractionRequest{Workspace: ws, Interaction: &zettelv1.UserInteraction{
+		Kind: &zettelv1.UserInteraction_FeedScrolled{FeedScrolled: &zettelv1.UserInteractionFeedScrolled{}}}}
 	resp, err := d.Client().ReportUserInteraction(d.Ctx(), connect.NewRequest(req))
 	if err != nil {
 		t.Fatalf("ReportUserInteraction(%s) = error %v, want a success", ws.GetId(), err)
@@ -819,7 +819,7 @@ func scriptedClaudeEnv(t *testing.T, script string) string {
 	if err := os.WriteFile(claude, []byte(script), 0o755); err != nil {
 		t.Fatalf("write the fake claude: %v", err)
 	}
-	return "AGENT_REPL_CLAUDE_BIN=" + claude
+	return "ZETTEL_CLAUDE_BIN=" + claude
 }
 
 func TestScriptedClaudeEnvPointsAtAnExecutableScript(t *testing.T) {
@@ -827,7 +827,7 @@ func TestScriptedClaudeEnvPointsAtAnExecutableScript(t *testing.T) {
 	binding := scriptedClaudeEnv(t, "#!/bin/sh\necho hi\n")
 
 	// Assert.
-	path, ok := strings.CutPrefix(binding, "AGENT_REPL_CLAUDE_BIN=")
+	path, ok := strings.CutPrefix(binding, "ZETTEL_CLAUDE_BIN=")
 	info, err := os.Stat(path)
 	if !ok || err != nil || info.Mode().Perm()&0o100 == 0 {
 		t.Fatalf("binding %q: stat %v, want an executable script", binding, err)

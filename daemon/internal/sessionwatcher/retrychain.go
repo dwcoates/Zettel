@@ -3,9 +3,9 @@ package sessionwatcher
 import (
 	"context"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // retryLink is where one promised failure's retry chain went: the turn that
@@ -38,7 +38,7 @@ func (w *watcher) moveRetryChainLocked(turn ids.TurnID, how TurnClose, retryProm
 			next := turn
 			link.next = &next
 			close(link.moved)
-			w.log.Info("daemon.sessionwatcher.retry_chain_moved", "the turn that ended after a failure agent-repl retries continues its work", dlog.Context{
+			w.log.Info("daemon.sessionwatcher.retry_chain_moved", "the turn that ended after a failure Zettel retries continues its work", dlog.Context{
 				"failed_turn": string(failed), "turn_id": string(turn), "close": how.String(), "retry_promised": retryPromised,
 			})
 		}
@@ -53,14 +53,14 @@ func (w *watcher) moveRetryChainLocked(turn ids.TurnID, how TurnClose, retryProm
 	if cause, early := w.takeEarlyAbandonLocked(turn); early {
 		link.abandoned = true
 		close(link.moved)
-		w.log.Info("daemon.sessionwatcher.retry_chain_abandoned", "the retry agent-repl promised a failed turn was never made; the failure ends its work", dlog.Context{
+		w.log.Info("daemon.sessionwatcher.retry_chain_abandoned", "the retry Zettel promised a failed turn was never made; the failure ends its work", dlog.Context{
 			"failed_turn": string(turn), "cause": cause, "before_terminal": true,
 		})
 		return
 	}
 	awaited := turn
 	w.retryAwaited = &awaited
-	w.log.Info("daemon.sessionwatcher.retry_chain_opened", "the turn failed with a retry agent-repl promised; its work ends with the retry's", dlog.Context{
+	w.log.Info("daemon.sessionwatcher.retry_chain_opened", "the turn failed with a retry Zettel promised; its work ends with the retry's", dlog.Context{
 		"turn_id": string(turn),
 	})
 }
@@ -114,14 +114,14 @@ func (w *watcher) abandonRetryLocked(failed ids.TurnID, cause string) {
 	if w.retryAwaited != nil && *w.retryAwaited == failed {
 		w.retryAwaited = nil
 	}
-	w.log.Info("daemon.sessionwatcher.retry_chain_abandoned", "the retry agent-repl promised a failed turn was never made; the failure ends its work", dlog.Context{
+	w.log.Info("daemon.sessionwatcher.retry_chain_abandoned", "the retry Zettel promised a failed turn was never made; the failure ends its work", dlog.Context{
 		"failed_turn": string(failed), "cause": cause,
 	})
 }
 
 // AwaitTurnSettled blocks until the work TURN was opened for ends, and
 // reports how its last turn closed. A turn that ended any way but a failure
-// agent-repl retries is its own end. One that failed with a retry promised
+// Zettel retries is its own end. One that failed with a retry promised
 // ends with the turn that continues it, followed link by link, or with its
 // failure once the chain is abandoned. Waits answer as AwaitTurnEnd's do; the
 // watcher closing under a chain still awaiting its next turn answers

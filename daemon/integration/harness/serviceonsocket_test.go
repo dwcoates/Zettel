@@ -9,7 +9,7 @@ import (
 func TestAServiceOnSocketsEnvironment(t *testing.T) {
 	// Arrange
 	host := []string{"GIT_DIR=/elsewhere", "KEPT=1", "HOME=/from/the/host"}
-	extra := []string{"AGENT_REPL_STATE_DIR=/tmp/w/state", "HOME=/from/the/service"}
+	extra := []string{"ZETTEL_STATE_DIR=/tmp/w/state", "HOME=/from/the/service"}
 
 	// Act
 	env := serviceOnSocketEnv(host, extra)
@@ -31,7 +31,7 @@ func TestAServiceOnSocketsEnvironment(t *testing.T) {
 			}
 		}},
 		{name: "the service's own variables reach it", assert: func(t *testing.T) {
-			if !slices.Contains(env, "AGENT_REPL_STATE_DIR=/tmp/w/state") {
+			if !slices.Contains(env, "ZETTEL_STATE_DIR=/tmp/w/state") {
 				t.Fatalf("env %v carries none of the service's variables", env)
 			}
 		}},

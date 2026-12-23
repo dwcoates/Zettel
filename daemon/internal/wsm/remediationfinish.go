@@ -9,13 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/semver"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/semver"
+	"zettel/daemon/internal/sqlrows"
 )
 
 // remediationFinishesDDL is the layout-139 addition: the FINISH of a deploy
-// remediation workspace (agentrepl.v1.FinishWorkspaceSuccess
+// remediation workspace (zettel.v1.FinishWorkspaceSuccess
 // .landing_directly), one row per workspace finishing. The daemon runs the
 // full gate on its branch, lands it directly on the main branch, and deploys,
 // and each step is recorded here BEFORE it starts: the deploy restarts the

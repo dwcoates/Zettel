@@ -6,11 +6,11 @@ import (
 	"errors"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
-// THE PRODUCTION PAUSE (agentrepl.v1.UpdateProductionPause). A repository's
+// THE PRODUCTION PAUSE (zettel.v1.UpdateProductionPause). A repository's
 // production checks can be paused: while they are, no span is owed, so its
 // repository lead is told none. Pausing drops every span owed and not yet
 // decided, and a span that ends during the pause is skipped, never owed, so

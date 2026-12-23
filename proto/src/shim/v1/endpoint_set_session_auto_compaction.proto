@@ -17,7 +17,7 @@ package shim.v1;
 
 import "shim/v1/endpoint_start_session.proto";
 
-option go_package = "agentrepl/proto/shim/v1;shimv1";
+option go_package = "zettel/proto/shim/v1;shimv1";
 
 // The setting to apply.
 message SetSessionAutoCompactionRequest {

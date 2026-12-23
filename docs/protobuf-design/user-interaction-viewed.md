@@ -19,10 +19,10 @@ dwell-filtered history.
   element is added, one is removed (the view-dwell fade).
 - SYSTEMS: daemon (resolver, wsm, server), Emacs (status, host, input,
   workspace, roster, wire codecs), webapp (sidebar rows, feed scroll owner).
-- NON-ADDITIVE: `agentrepl.v1.MarkWorkspaceViewed` and
-  `agentrepl.v1.ReportViewDwell` are deleted; `frontend.v1.RosterRowViewDwell`
+- NON-ADDITIVE: `zettel.v1.MarkWorkspaceViewed` and
+  `zettel.v1.ReportViewDwell` are deleted; `frontend.v1.RosterRowViewDwell`
   and `frontend.v1.RosterRow.view_dwell` are deleted;
-  `agentrepl.v1.HostWorkspaceLinkFollowed` is deleted, because the daemon now
+  `zettel.v1.HostWorkspaceLinkFollowed` is deleted, because the daemon now
   records a followed link as an interaction itself; the durable
   `workspaces.result_read` column is retired.
 - Clicking a link in a page and moving through the feed with Emacs keys count
@@ -50,7 +50,7 @@ roster row's markers.
 
 ## Landed changes
 
-### `agentrepl.v1.ReportUserInteraction` replaces the two viewed verbs
+### `zettel.v1.ReportUserInteraction` replaces the two viewed verbs
 
 - WHAT: a new rpc and endpoint file; `MarkWorkspaceViewed` and
   `ReportViewDwell` are deleted with their endpoint files.
@@ -64,7 +64,7 @@ roster row's markers.
   has the same effect. A `oneof` of empty arms is kept so the record names
   it and a later kind lands as an arm.
 
-### `agentrepl.v1.HostWorkspaceLinkFollowed` is deleted
+### `zettel.v1.HostWorkspaceLinkFollowed` is deleted
 
 - WHAT: the host-stream event and its field (23, reserved).
 - WHY: the daemon receives every followed link itself (OpenExternal,

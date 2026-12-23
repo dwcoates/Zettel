@@ -1,8 +1,8 @@
 // Package newsdigestfront is the daemon's side of the news digest service
-// (cmd/agent-repl-newsdigest, newsdigest.v1.NewsDigest): a PASSTHROUGH. The
+// (cmd/zettel-newsdigest, newsdigest.v1.NewsDigest): a PASSTHROUGH. The
 // daemon holds no digest logic. It follows the service's standing digest and
 // translates it into the frontends' own message (frontend.v1.NewsDigestOverlay
-// inside agentrepl.v1.NewsDigestStanding), and passes the dismissal, the refresh
+// inside zettel.v1.NewsDigestStanding), and passes the dismissal, the refresh
 // and the redisplay through, each translated one to one. The service imports no
 // core proto; every translation is here, and every one has a unit test.
 package newsdigestfront
@@ -16,21 +16,21 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	newsdigestv1 "agentrepl/proto/newsdigest/v1"
-	"agentrepl/proto/newsdigest/v1/newsdigestv1connect"
+	newsdigestv1 "zettel/proto/newsdigest/v1"
+	"zettel/proto/newsdigest/v1/newsdigestv1connect"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/clock"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/h2cclient"
-	"agent-repld/internal/publish"
+	"zettel/daemon/internal/clock"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/h2cclient"
+	"zettel/daemon/internal/publish"
 )
 
 // EnvSocket overrides the service socket's default path (the service's own
 // constant, newsdigestrpc.EnvSocket, spells the same name): the daemon's
 // --newsdigest-socket beats it. It is stated here too so the daemon's closure
 // never imports the service's server.
-const EnvSocket = "AGENT_REPL_NEWS_DIGEST_SOCKET"
+const EnvSocket = "ZETTEL_NEWS_DIGEST_SOCKET"
 
 // Operations the client's records carry.
 const (
@@ -67,7 +67,7 @@ type Deps struct {
 	Log dlog.Logger
 	// Clock times the first-standing bound. REQUIRED.
 	Clock clock.Clock
-	// SDKVersion answers the Agent SDK version agent-repl runs, as the shim
+	// SDKVersion answers the Agent SDK version Zettel runs, as the shim
 	// last reported it; false when none has. The service does not know it, so
 	// the daemon states it on every digest it translates. REQUIRED.
 	SDKVersion func() (string, bool)
@@ -100,7 +100,7 @@ type Client struct {
 	clock      clock.Clock
 	sdkVersion func() (string, bool)
 	bound      time.Duration
-	topic      publish.Topic[*agentreplv1.NewsDigestStanding]
+	topic      publish.Topic[*zettelv1.NewsDigestStanding]
 }
 
 // New answers a client over deps.
@@ -134,11 +134,11 @@ func Dial(socketPath string) (newsdigestv1connect.NewsDigestClient, func()) {
 
 // Topic is the standing the service last published, translated, replayed to
 // every subscriber (the Emacs WatchDaemon streams).
-func (c *Client) Topic() *publish.Topic[*agentreplv1.NewsDigestStanding] { return &c.topic }
+func (c *Client) Topic() *publish.Topic[*zettelv1.NewsDigestStanding] { return &c.topic }
 
 // Dismiss passes the dismissal through. A call that cannot reach the service
 // is recorded and answered as ErrUnavailable.
-func (c *Client) Dismiss(ctx context.Context, req *agentreplv1.DismissNewsDigestRequest) (*agentreplv1.DismissNewsDigestResponse, error) {
+func (c *Client) Dismiss(ctx context.Context, req *zettelv1.DismissNewsDigestRequest) (*zettelv1.DismissNewsDigestResponse, error) {
 	resp, err := c.rpc.DismissDigest(ctx, connect.NewRequest(dismissToService(req)))
 	if err != nil {
 		return nil, c.unavailable(opDismiss, err)
@@ -151,7 +151,7 @@ func (c *Client) Dismiss(ctx context.Context, req *agentreplv1.DismissNewsDigest
 }
 
 // Refresh passes the refresh through.
-func (c *Client) Refresh(ctx context.Context) (*agentreplv1.RefreshNewsDigestResponse, error) {
+func (c *Client) Refresh(ctx context.Context) (*zettelv1.RefreshNewsDigestResponse, error) {
 	resp, err := c.rpc.RefreshDigest(ctx, connect.NewRequest(&newsdigestv1.RefreshDigestRequest{}))
 	if err != nil {
 		return nil, c.unavailable(opRefresh, err)

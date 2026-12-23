@@ -12,7 +12,7 @@
 package latestmodel
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // Ledger is each agent's latest model, by agent id.

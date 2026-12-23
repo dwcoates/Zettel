@@ -3,7 +3,7 @@ package feed
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // modelFrame is one of an agent's API responses naming MODEL, riding a

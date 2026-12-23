@@ -8,12 +8,12 @@ import (
 	"slices"
 	"strings"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/sqlrows"
 )
 
-// THE SIDEBAR'S ARRANGEMENT is three durable orders (agentrepl.v1
+// THE SIDEBAR'S ARRANGEMENT is three durable orders (zettel.v1
 // ArrangeSidebar), which the repository grouping draws and the tab bar walks,
 // all stored on the space tree (spaces.go):
 //

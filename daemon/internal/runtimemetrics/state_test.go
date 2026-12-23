@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/wsm"
 )
 
 // fakeCounter answers arranged counts, or an error, and keeps the deadline
@@ -45,15 +45,15 @@ func writeSized(t *testing.T, dir, name string, size int) {
 
 func TestLogRuntime(t *testing.T) {
 	tests := []struct{ name, want string }{
-		{"agent-repl-c66e3ae73cdf4323-daemon-1968687598.log", "daemon"},
-		{"agent-repl-99808d49-shim-12.log", "shim"},
-		{"agent-repl-c66e3ae73cdf4323-webapp-3987465320.log.1", "webapp"},
-		{"agent-repl-c66e3ae73cdf4323-emacs-v2Wiej.log", "emacs"},
+		{"zettel-c66e3ae73cdf4323-daemon-1968687598.log", "daemon"},
+		{"zettel-99808d49-shim-12.log", "shim"},
+		{"zettel-c66e3ae73cdf4323-webapp-3987465320.log.1", "webapp"},
+		{"zettel-c66e3ae73cdf4323-emacs-v2Wiej.log", "emacs"},
 		{"daemon.run.log", "daemon"},
 		{"daemon.run.log.3", "daemon"},
 		{"daemon.stdio.log", "daemon"},
 		{"emacs.central.log.2", "emacs"},
-		{"agent-repl-c66e3ae73cdf4323-mystery-1.log", "other"},
+		{"zettel-c66e3ae73cdf4323-mystery-1.log", "other"},
 		{"notes.txt", "other"},
 	}
 	for _, tt := range tests {
@@ -69,9 +69,9 @@ func TestTheStateCollectorServesLogsDatabaseAndWorkspaces(t *testing.T) {
 	// Arrange
 	s, _ := openSurface(t)
 	logs := t.TempDir()
-	writeSized(t, logs, "agent-repl-aaaa-daemon-1.log", 100)
+	writeSized(t, logs, "zettel-aaaa-daemon-1.log", 100)
 	writeSized(t, logs, "daemon.run.log", 50)
-	writeSized(t, logs, "agent-repl-aaaa-shim-2.log", 7)
+	writeSized(t, logs, "zettel-aaaa-shim-2.log", 7)
 	dbPath := filepath.Join(t.TempDir(), "wsm.db")
 	writeSized(t, filepath.Dir(dbPath), "wsm.db", 4096)
 	counter := &fakeCounter{counts: []wsm.WorkspaceCount{
@@ -89,14 +89,14 @@ func TestTheStateCollectorServesLogsDatabaseAndWorkspaces(t *testing.T) {
 
 	// Assert
 	mustContain(t, body,
-		`agentrepl_log_bytes{runtime="daemon"} 150`,
-		`agentrepl_log_files{runtime="daemon"} 2`,
-		`agentrepl_log_bytes{runtime="shim"} 7`,
-		`agentrepl_db_bytes{db="wsm",file="db"} 4096`,
-		`agentrepl_workspaces{repository="doom",state="open"} 2`,
-		`agentrepl_workspaces{repository="doom",state="backlogged"} 1`,
-		`agentrepl_workspaces{repository="doom",state="closed"} 1`,
-		`agentrepl_workspaces{repository="learn",state="open"} 3`,
+		`zettel_log_bytes{runtime="daemon"} 150`,
+		`zettel_log_files{runtime="daemon"} 2`,
+		`zettel_log_bytes{runtime="shim"} 7`,
+		`zettel_db_bytes{db="wsm",file="db"} 4096`,
+		`zettel_workspaces{repository="doom",state="open"} 2`,
+		`zettel_workspaces{repository="doom",state="backlogged"} 1`,
+		`zettel_workspaces{repository="doom",state="closed"} 1`,
+		`zettel_workspaces{repository="learn",state="open"} 3`,
 	)
 }
 
@@ -135,10 +135,10 @@ func TestAFailedWorkspaceReadIsRecordedOnceAndOmitsOnlyTheWorkspaces(t *testing.
 	body := scrape(t, s)
 
 	// Assert
-	if strings.Contains(body, "agentrepl_workspaces{") {
+	if strings.Contains(body, "zettel_workspaces{") {
 		t.Fatalf("a failed read still served workspaces:\n%s", body)
 	}
-	mustContain(t, body, `agentrepl_log_files{runtime="daemon"} 1`)
+	mustContain(t, body, `zettel_log_files{runtime="daemon"} 1`)
 	var errs []dlog.Record
 	for _, r := range log.Records() {
 		if r.Level == dlog.LevelError && r.Context["step"] == "workspaces" {

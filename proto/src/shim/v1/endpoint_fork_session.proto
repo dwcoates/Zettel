@@ -34,7 +34,7 @@ package shim.v1;
 import "conversation/v1/agent_activity.proto";
 import "shim/v1/fork_point.proto";
 
-option go_package = "agentrepl/proto/shim/v1;shimv1";
+option go_package = "zettel/proto/shim/v1;shimv1";
 
 // Fork a conversation into this shim.
 message ForkSessionRequest {

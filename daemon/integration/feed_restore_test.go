@@ -7,15 +7,15 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 )
 
 // FEED RESTORATION AFTER A RESTART (owner principle, 2026-10-02: the vendor
-// and its state never gate agent-repl's own functions). A restarted daemon
+// and its state never gate Zettel's own functions). A restarted daemon
 // serves a workspace's conversation from the store through its shim, whatever
 // the vendor session is doing: parked at its cold gate, being retried, or
 // refused. Only a workspace with no shim at all serves what it holds, and the
@@ -44,8 +44,8 @@ func restarted(f *fixture, profile harness.ShimProfile, expect ...string) *fixtu
 	t := f.t
 	t.Helper()
 	expectSessionKillRecords(f.d)
-	if _, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-		Action: &agentreplv1.UpdateShutdownScheduleRequest_Now{Now: &agentreplv1.UpdateShutdownScheduleNow{
+	if _, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+		Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
 			Reason: drainReasonOperator("the restart under test"),
 		}},
 	})); err != nil {

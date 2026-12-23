@@ -7,8 +7,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // revisedRow is a page row with an id and the revision it was published at.
@@ -27,8 +27,8 @@ func pageOf(rows ...*frontendv1.FeedRow) *frontendv1.FeedPage {
 }
 
 // heldAt is one row a reader holds at REVISION.
-func heldAt(id, revision string) *agentreplv1.FeedResumeHeldRow {
-	return &agentreplv1.FeedResumeHeldRow{
+func heldAt(id, revision string) *zettelv1.FeedResumeHeldRow {
+	return &zettelv1.FeedResumeHeldRow{
 		Id:       &frontendv1.FeedId{Value: id},
 		Revision: &frontendv1.FeedRowRevision{Digest: revision},
 	}
@@ -58,25 +58,25 @@ func rowIDsOf(rows []*frontendv1.FeedRow) []string {
 func TestResumedOpenFeed(t *testing.T) {
 	tests := []struct {
 		name         string
-		held         []*agentreplv1.FeedResumeHeldRow
+		held         []*zettelv1.FeedResumeHeldRow
 		wantRows     []string
 		wantStanding []string
 	}{
 		{
 			name:         "a reader holding every row at its revision is sent no row",
-			held:         []*agentreplv1.FeedResumeHeldRow{heldAt("a", "r1"), heldAt("b", "r2")},
+			held:         []*zettelv1.FeedResumeHeldRow{heldAt("a", "r1"), heldAt("b", "r2")},
 			wantRows:     []string{},
 			wantStanding: []string{"a", "b"},
 		},
 		{
 			name:         "a row held at an older revision is sent again",
-			held:         []*agentreplv1.FeedResumeHeldRow{heldAt("a", "r1"), heldAt("b", "r-old")},
+			held:         []*zettelv1.FeedResumeHeldRow{heldAt("a", "r1"), heldAt("b", "r-old")},
 			wantRows:     []string{"b"},
 			wantStanding: []string{"a", "b"},
 		},
 		{
 			name:         "a row the reader does not hold is sent",
-			held:         []*agentreplv1.FeedResumeHeldRow{heldAt("a", "r1")},
+			held:         []*zettelv1.FeedResumeHeldRow{heldAt("a", "r1")},
 			wantRows:     []string{"b"},
 			wantStanding: []string{"a", "b"},
 		},
@@ -92,13 +92,13 @@ func TestResumedOpenFeed(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
 			h.Feed.page = pageOf(revisedRow("a", "r1"), revisedRow("b", "r2"))
-			h.Feed.token = &agentreplv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
+			h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
 
 			// Act.
 			resp, err := h.Client.OpenFeed(context.Background(),
-				connect.NewRequest(&agentreplv1.OpenFeedRequest{
+				connect.NewRequest(&zettelv1.OpenFeedRequest{
 					Workspace: ref(),
-					Resume:    &agentreplv1.FeedResume{Held: tt.held},
+					Resume:    &zettelv1.FeedResume{Held: tt.held},
 				}))
 
 			// Assert.
@@ -125,11 +125,11 @@ func TestFirstOpenFeedIsNotResumed(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	h.Feed.page = pageOf(revisedRow("a", "r1"))
-	h.Feed.token = &agentreplv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
+	h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
 
 	// Act.
 	resp, err := h.Client.OpenFeed(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ref()}))
+		connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
@@ -149,13 +149,13 @@ func TestResumedOpenOfAFailedPageAnswersTheFailure(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	h.Feed.page = &frontendv1.FeedPage{Result: &frontendv1.FeedPage_Error{Error: &frontendv1.FeedPageError{}}}
-	h.Feed.token = &agentreplv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
+	h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
 
 	// Act.
 	resp, err := h.Client.OpenFeed(context.Background(),
-		connect.NewRequest(&agentreplv1.OpenFeedRequest{
+		connect.NewRequest(&zettelv1.OpenFeedRequest{
 			Workspace: ref(),
-			Resume:    &agentreplv1.FeedResume{Held: []*agentreplv1.FeedResumeHeldRow{heldAt("a", "r1")}},
+			Resume:    &zettelv1.FeedResume{Held: []*zettelv1.FeedResumeHeldRow{heldAt("a", "r1")}},
 		}))
 
 	// Assert.
@@ -175,11 +175,11 @@ func TestResumedOpenOfAFailedPageAnswersTheFailure(t *testing.T) {
 func TestResumeWithAMalformedHeldRowIsInvalidArgument(t *testing.T) {
 	tests := []struct {
 		name string
-		held *agentreplv1.FeedResumeHeldRow
+		held *zettelv1.FeedResumeHeldRow
 	}{
-		{name: "no id", held: &agentreplv1.FeedResumeHeldRow{Revision: &frontendv1.FeedRowRevision{Digest: "r1"}}},
+		{name: "no id", held: &zettelv1.FeedResumeHeldRow{Revision: &frontendv1.FeedRowRevision{Digest: "r1"}}},
 		{name: "an empty revision", held: heldAt("a", "")},
-		{name: "no revision", held: &agentreplv1.FeedResumeHeldRow{Id: &frontendv1.FeedId{Value: "a"}}},
+		{name: "no revision", held: &zettelv1.FeedResumeHeldRow{Id: &frontendv1.FeedId{Value: "a"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -188,9 +188,9 @@ func TestResumeWithAMalformedHeldRowIsInvalidArgument(t *testing.T) {
 
 			// Act.
 			_, err := h.Client.OpenFeed(context.Background(),
-				connect.NewRequest(&agentreplv1.OpenFeedRequest{
+				connect.NewRequest(&zettelv1.OpenFeedRequest{
 					Workspace: ref(),
-					Resume:    &agentreplv1.FeedResume{Held: []*agentreplv1.FeedResumeHeldRow{tt.held}},
+					Resume:    &zettelv1.FeedResume{Held: []*zettelv1.FeedResumeHeldRow{tt.held}},
 				}))
 
 			// Assert.

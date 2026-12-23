@@ -1,6 +1,6 @@
 /**
  * response-highlight — WORDS HIGHLIGHTED IN A FINAL RESPONSE, told to the
- * daemon (agentrepl.v1.SelectResponseText) and painted until the reader lets
+ * daemon (zettel.v1.SelectResponseText) and painted until the reader lets
  * go of them.
  *
  * While the reader's selection holds words of one final response's prose, the
@@ -41,7 +41,7 @@ import type { FeedResponseHighlight } from "../../../proto/gen/ts/frontend/v1/fe
 import {
   SelectResponseTextRequestSchema,
   SelectResponseTextResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_select_response_text_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_select_response_text_pb";
 import { createLogger } from "../log.js";
 import type { AppContext } from "../rpc/context.js";
 import { controlCall } from "../rpc/control-call.js";
@@ -127,7 +127,7 @@ export interface HighlightPaint {
 }
 
 /**
- * The page's paint: the CSS Custom Highlight API, which every WebKit agent-repl
+ * The page's paint: the CSS Custom Highlight API, which every WebKit Zettel
  * runs in has. A page without it cannot keep a highlight past the focus
  * leaving, so a paint there fails loudly rather than letting the purple vanish
  * with nothing said.
@@ -139,7 +139,7 @@ export const cssHighlightPaint: HighlightPaint = {
         operation: "feed.response-highlight.unpaintable",
         context: { painting: range !== null },
       });
-      throw new Error("agent-repl: the CSS Custom Highlight API is missing, so a response highlight cannot be painted");
+      throw new Error("zettel: the CSS Custom Highlight API is missing, so a response highlight cannot be painted");
     }
     if (range === null) {
       CSS.highlights.delete(RESPONSE_HIGHLIGHT_NAME);
@@ -311,7 +311,7 @@ export function installResponseHighlight(
           operation: "feed.response-highlight.stateless",
           context: { row: held.row },
         });
-        throw new Error("agent-repl: a FeedResponseHighlight arrived with no state arm set");
+        throw new Error("zettel: a FeedResponseHighlight arrived with no state arm set");
     }
   });
   doc.addEventListener("pointerdown", onPointerDown, { capture: true });

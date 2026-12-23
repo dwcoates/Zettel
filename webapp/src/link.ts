@@ -29,12 +29,12 @@
  * AN OUTWARD LINK OPENS IN THE USER'S CHROME, NEVER IN THIS WEBVIEW
  * (INTENTIONAL, OWNER-RULED 2026-10-26 -- DO NOT CHANGE). Every http(s) link a
  * page draws opens through OpenExternal, which launches Chrome in the profile
- * the workspace's agent-repl login signs in as (work or personal,
+ * the workspace's Zettel login signs in as (work or personal,
  * daemon/internal/externalbrowser). That holds for EVERY click on the link:
  * a modified click (meta, ctrl, shift, alt) and a middle click are claimed
  * too, never "left to the platform", because inside Emacs the platform is
  * this webview -- an unclaimed click on a `target="_blank"` or plain anchor
- * navigates the whole agent-repl host to the site (2026-10-26, 17:06: a
+ * navigates the whole Zettel host to the site (2026-10-26, 17:06: a
  * link opened in the xwidget and the page was lost until the host reloaded).
  * `installNavigationGuard` catches any outward link a surface did not route,
  * and Emacs's host takes back any navigation that still slips through
@@ -52,12 +52,12 @@ import { createLogger } from "./log.js";
 import {
   OpenExternalResponseSchema,
   type OpenExternalError,
-} from "../../proto/gen/ts/agentrepl/v1/endpoint_open_external_pb";
+} from "../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
 import {
   OpenInEditorResponseSchema,
   type OpenInEditorError,
   type OpenInEditorUnknownMergeTestLog,
-} from "../../proto/gen/ts/agentrepl/v1/endpoint_open_in_editor_pb";
+} from "../../proto/gen/ts/zettel/v1/endpoint_open_in_editor_pb";
 import { codeOfBlockControl } from "./code-block.js";
 import { isFileLinkHref } from "./href.js";
 import { RUN_CONTROL_CLASS } from "./run-control.js";
@@ -491,7 +491,7 @@ export function claimsClick(event: MouseEvent): boolean {
  * NOT `claimsClick`. Leaving a modified or middle click "to the platform" is
  * right only for an href-less editor link, where the platform has nothing to
  * open. On an anchor with an href the platform is this webview, which would
- * navigate the agent-repl host to the site.
+ * navigate the Zettel host to the site.
  */
 function claimsOutwardClick(event: MouseEvent): boolean {
   if (event.defaultPrevented) return false;

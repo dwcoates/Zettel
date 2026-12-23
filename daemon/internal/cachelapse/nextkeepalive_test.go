@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 func TestStateNextKeepalives(t *testing.T) {

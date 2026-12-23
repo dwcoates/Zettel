@@ -7,9 +7,9 @@ import (
 	"regexp"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsrecord"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/wsrecord"
+	"zettel/logging/logsite"
 )
 
 // The logs rule's reasons.
@@ -32,9 +32,9 @@ type Logs interface {
 }
 
 // workspaceLog reads the minted workspace id out of a per-workspace log
-// file's name (dlog's createTarget: `agent-repl-<id>-<runtime>-<suffix>.log`
+// file's name (dlog's createTarget: `zettel-<id>-<runtime>-<suffix>.log`
 // and its generations).
-var workspaceLog = regexp.MustCompile(`^agent-repl-([0-9a-f]+)-[a-z]+-[A-Za-z0-9]+\.log(\.[0-9]+)?$`)
+var workspaceLog = regexp.MustCompile(`^zettel-([0-9a-f]+)-[a-z]+-[A-Za-z0-9]+\.log(\.[0-9]+)?$`)
 
 // sweepLogs applies the logs rule: every daemon-written log file of a CLOSED
 // workspace nobody touched for LogsAfter is removed, with the canonical links
@@ -47,7 +47,7 @@ var workspaceLog = regexp.MustCompile(`^agent-repl-([0-9a-f]+)-[a-z]+-[A-Za-z0-9
 // LastTouched only ages a workspace that is already closed.
 //
 // THE WRITERS' OWN RETENTION DOES NOT REACH THESE FILES. It removes a file
-// LogsRetention after its LAST WRITE (agentrepl/logging retention.go), and the
+// LogsRetention after its LAST WRITE (zettel/logging retention.go), and the
 // daemon goes on writing a few records an hour into the log of a workspace
 // nobody uses, so such a file's last write is always recent and it is kept at
 // whatever size it reached (2026-11-11: 1.2 GB across 77 workspaces untouched

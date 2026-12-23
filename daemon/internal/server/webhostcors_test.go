@@ -35,7 +35,7 @@ func TestWithWebhostCORS(t *testing.T) {
 				served = true
 				w.WriteHeader(http.StatusOK)
 			}))
-			r := httptest.NewRequest(tt.method, "/agentrepl.v1.AgentRepl/WatchPage", nil)
+			r := httptest.NewRequest(tt.method, "/zettel.v1.Zettel/WatchPage", nil)
 			r.Header.Set("Origin", tt.origin)
 			if tt.preflight {
 				r.Header.Set("Access-Control-Request-Method", http.MethodPost)

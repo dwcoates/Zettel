@@ -8,18 +8,18 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // webviewDaemonRequest is a webview's WatchDaemon request.
-var webviewDaemonRequest = &agentreplv1.WatchDaemonRequest{
-	Client: &agentreplv1.WatchDaemonRequest_Webview{Webview: &agentreplv1.WatchDaemonWebview{}},
+var webviewDaemonRequest = &zettelv1.WatchDaemonRequest{
+	Client: &zettelv1.WatchDaemonRequest_Webview{Webview: &zettelv1.WatchDaemonWebview{}},
 }
 
 // shownDigest is a standing digest with id.
-func shownDigest(id string) *agentreplv1.NewsDigestStanding {
-	return &agentreplv1.NewsDigestStanding{Standing: &agentreplv1.NewsDigestStanding_Shown{
+func shownDigest(id string) *zettelv1.NewsDigestStanding {
+	return &zettelv1.NewsDigestStanding{Standing: &zettelv1.NewsDigestStanding_Shown{
 		Shown: &frontendv1.NewsDigestOverlay{Id: &frontendv1.NewsDigestId{Value: id}},
 	}}
 }
@@ -27,10 +27,10 @@ func shownDigest(id string) *agentreplv1.NewsDigestStanding {
 func TestDismissNewsDigestDelegatesAndAnswersTheDigestsResponse(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.NewsDigest.dismiss = &agentreplv1.DismissNewsDigestResponse{Result: &agentreplv1.DismissNewsDigestResponse_Success{
-		Success: &agentreplv1.DismissNewsDigestSuccess{},
+	h.NewsDigest.dismiss = &zettelv1.DismissNewsDigestResponse{Result: &zettelv1.DismissNewsDigestResponse_Success{
+		Success: &zettelv1.DismissNewsDigestSuccess{},
 	}}
-	req := &agentreplv1.DismissNewsDigestRequest{Id: &frontendv1.NewsDigestId{Value: "d1"}}
+	req := &zettelv1.DismissNewsDigestRequest{Id: &frontendv1.NewsDigestId{Value: "d1"}}
 
 	// Act.
 	resp, err := h.Client.DismissNewsDigest(context.Background(), connect.NewRequest(req))
@@ -49,7 +49,7 @@ func TestDismissNewsDigestRefusesARequestNamingNoDigest(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	_, err := h.Client.DismissNewsDigest(context.Background(), connect.NewRequest(&agentreplv1.DismissNewsDigestRequest{}))
+	_, err := h.Client.DismissNewsDigest(context.Background(), connect.NewRequest(&zettelv1.DismissNewsDigestRequest{}))
 
 	// Assert.
 	var cerr *connect.Error
@@ -65,7 +65,7 @@ func TestDismissNewsDigestAnswersAStoreFailureAsInternal(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	h.NewsDigest.dismissErr = errors.New("the store failed")
-	req := &agentreplv1.DismissNewsDigestRequest{Id: &frontendv1.NewsDigestId{Value: "d1"}}
+	req := &zettelv1.DismissNewsDigestRequest{Id: &frontendv1.NewsDigestId{Value: "d1"}}
 
 	// Act.
 	_, err := h.Client.DismissNewsDigest(context.Background(), connect.NewRequest(req))
@@ -80,14 +80,14 @@ func TestDismissNewsDigestAnswersAStoreFailureAsInternal(t *testing.T) {
 func TestRefreshNewsDigestDelegatesAndAnswersTheDigestsResponse(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.NewsDigest.refresh = &agentreplv1.RefreshNewsDigestResponse{Result: &agentreplv1.RefreshNewsDigestResponse_Error{
-		Error: &agentreplv1.RefreshNewsDigestError{Cause: &agentreplv1.RefreshNewsDigestError_AlreadyRunning{
-			AlreadyRunning: &agentreplv1.RefreshNewsDigestAlreadyRunning{},
+	h.NewsDigest.refresh = &zettelv1.RefreshNewsDigestResponse{Result: &zettelv1.RefreshNewsDigestResponse_Error{
+		Error: &zettelv1.RefreshNewsDigestError{Cause: &zettelv1.RefreshNewsDigestError_AlreadyRunning{
+			AlreadyRunning: &zettelv1.RefreshNewsDigestAlreadyRunning{},
 		}},
 	}}
 
 	// Act.
-	resp, err := h.Client.RefreshNewsDigest(context.Background(), connect.NewRequest(&agentreplv1.RefreshNewsDigestRequest{}))
+	resp, err := h.Client.RefreshNewsDigest(context.Background(), connect.NewRequest(&zettelv1.RefreshNewsDigestRequest{}))
 
 	// Assert.
 	if err != nil || resp.Msg.GetError().GetAlreadyRunning() == nil {
@@ -104,7 +104,7 @@ func TestRefreshNewsDigestAnswersAFailureAsInternal(t *testing.T) {
 	h.NewsDigest.refreshErr = errors.New("the store failed")
 
 	// Act.
-	_, err := h.Client.RefreshNewsDigest(context.Background(), connect.NewRequest(&agentreplv1.RefreshNewsDigestRequest{}))
+	_, err := h.Client.RefreshNewsDigest(context.Background(), connect.NewRequest(&zettelv1.RefreshNewsDigestRequest{}))
 
 	// Assert.
 	var cerr *connect.Error
@@ -163,7 +163,7 @@ func TestALateWebviewDaemonStreamIsHandedTheStandingDigest(t *testing.T) {
 func TestWhichDaemonStreamsSubscribeToTheNewsDigestStanding(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.WatchDaemonRequest
+		req  *zettelv1.WatchDaemonRequest
 		want int
 	}{
 		{"a webview stream subscribes", webviewDaemonRequest, 1},

@@ -95,8 +95,8 @@ the next response starts.
 - Consequences:
   - The daemon, the webapp and Emacs each assert the new table against the
     schema.
-  - The Emacs working ring (`agent-repl--working-states`) is the red arms plus
-    `agent-repl-status-vendor-wait-arms`, so a grey turn is still a turn running.
+  - The Emacs working ring (`zettel-workspace--working-states`) is the red arms plus
+    `zettel-workspace-status-vendor-wait-arms`, so a grey turn is still a turn running.
   - The Emacs tab palette has no row for the three grey arms, so their tabs are
     uncolored.
 

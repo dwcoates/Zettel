@@ -27,8 +27,8 @@ import { followBox } from "../overlay/follow-box.js";
 import {
   DismissNewsDigestResponseSchema,
   type DismissNewsDigestError,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_dismiss_news_digest_pb";
-import type { NewsDigestStanding } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_daemon_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_dismiss_news_digest_pb";
+import type { NewsDigestStanding } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
 import type {
   NewsDigestIpoGuess,
   NewsDigestIpoOutlook,
@@ -311,7 +311,7 @@ export function drawOverlay(
 export const SDK_VERSION_UNKNOWN = "unknown";
 
 /**
- * "SDK Version: <version>", the Agent SDK agent-repl runs as the daemon knows
+ * "SDK Version: <version>", the Agent SDK Zettel runs as the daemon knows
  * it; the unknown arm is said, never left blank. The arm is `data-sdk-version`.
  */
 export function drawSdkVersion(sdk: NewsDigestSdkVersion, path: string): HTMLElement {
@@ -368,7 +368,7 @@ export function drawSection(ctx: AppContext, section: NewsDigestSection, path: s
 /**
  * "Since last week": its heading, then either the week's regression risks,
  * each drawn as any section's item with its reason under the summary, or the
- * daemon's sentence saying nothing could regress agent-repl. The outcome arm
+ * daemon's sentence saying nothing could regress Zettel. The outcome arm
  * is the section's `data-week`.
  */
 export function drawWeek(ctx: AppContext, week: NewsDigestWeek, path: string): HTMLElement {

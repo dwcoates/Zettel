@@ -1,16 +1,16 @@
 package workspace
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
 	"context"
 	"errors"
 	"fmt"
 	"testing"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/wsm"
 )
 
 func TestSetModelGoesThroughTheQueue(t *testing.T) {

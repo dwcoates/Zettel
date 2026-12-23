@@ -22,9 +22,9 @@ autonomously: the owner did not ask to design the protobufs together.
   row for, like the other GitHub notices.
 - Systems: daemon (`prwatch` watcher, `ghclient` leaf, the server's agent-API
   handlers, prompt-origin classification, the feed's author label), state
-  store `wsm` (two new tables), the `agent-repld` CLI, Emacs
+  store `wsm` (two new tables), the `zettel` CLI, Emacs
   (`lisp/wire-common.el`'s list of origins no client sends), the fake daemon
-  (`lisp/testsupport/fakedaemon`), harness (the `/agent-repl-workspaces`
+  (`lisp/testsupport/fakedaemon`), harness (the `/zettel-workspaces`
   skill, a new brief).
 - Non-additive changes: none. Every change is a new message, rpc, file or
   enum value.
@@ -43,7 +43,7 @@ autonomously: the owner did not ask to design the protobufs together.
 
 ## Iteration sequence
 
-Transport: the existing ConnectRPC `agentrepl.v1.AgentRepl` service. Suite:
+Transport: the existing ConnectRPC `zettel.v1.Zettel` service. Suite:
 the three rpcs join the AGENT API section after the GitHub merge-queue rpcs.
 Order walked top-down by containment: the shared file
 `github_workflow_run.proto`, then the three endpoints, then the prompt
@@ -54,7 +54,7 @@ as the merge-queue subscription does.
 
 ## Landed changes
 
-### 1. `agentrepl/v1/github_workflow_run.proto` (new, shared)
+### 1. `zettel/v1/github_workflow_run.proto` (new, shared)
 
 WHAT: `GithubWorkflowRunRef` (repository plus `uint64 run_id`),
 `GithubWorkflowRunSubscription`, `GithubWorkflowRun` (workflow name, head

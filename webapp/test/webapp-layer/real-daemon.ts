@@ -13,14 +13,14 @@ import { inject } from "vitest";
 import { startAppAgainst, type MountedApp, type HarnessOptions } from "../integration/harness";
 
 /** The gate: set only by the Go driver that owns the daemon's lifecycle. */
-const GATE = "AGENT_REPL_WEBAPP_LAYER";
+const GATE = "ZETTEL_WEBAPP_LAYER";
 /** `http://<host:port>` read from the daemon's own `daemon.addr`. */
-const DAEMON_URL = "AGENT_REPL_E2E_DAEMON_URL";
+const DAEMON_URL = "ZETTEL_E2E_DAEMON_URL";
 /** The workspace `RegisterWorkspace` minted for this run. */
-const WORKSPACE_ID = "AGENT_REPL_E2E_WORKSPACE_ID";
-const WORKSPACE_DIR = "AGENT_REPL_E2E_WORKSPACE_DIR";
+const WORKSPACE_ID = "ZETTEL_E2E_WORKSPACE_ID";
+const WORKSPACE_DIR = "ZETTEL_E2E_WORKSPACE_DIR";
 /** The webapp build the daemon serves, which the page states as its own. */
-const WEBAPP_BUILD = "AGENT_REPL_E2E_WEBAPP_BUILD";
+const WEBAPP_BUILD = "ZETTEL_E2E_WEBAPP_BUILD";
 
 /**
  * The world a WARM driver (layer-server.mjs) hands this run, through vitest's
@@ -44,7 +44,7 @@ declare module "vitest" {
 const HOW_TO_RUN =
   "the webapp e2e layer is driven by the Go cross-system world, which owns the real " +
   "store/sidecar/daemon/shim lifecycle: run it as " +
-  "`go test ./modules/app/agent-repl/e2e -run TestWebappLayer`, not as a bare vitest invocation";
+  "`go test ./modules/app/zettel/e2e -run TestWebappLayer`, not as a bare vitest invocation";
 
 export interface RealDaemon {
   /** The daemon's base url, as the app's transport is pointed at it. */
@@ -94,7 +94,7 @@ export function realDaemon(): RealDaemon {
  * Mount the real app against the real daemon, addressed to the real
  * workspace, through the SAME mount path the fake-daemon integration suite
  * uses (`startAppAgainst`). Nothing is stubbed between a component and the
- * wire; the wire's far end is a live `agent-repld`.
+ * wire; the wire's far end is a live `zettel`.
  */
 export async function startAgainstRealDaemon(
   options: Omit<HarnessOptions, "workspaceId" | "workspaceDir" | "webappBuild" | "arrange"> = {},

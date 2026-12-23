@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // writeScript writes an executable shell script named name into dir and
@@ -493,11 +493,11 @@ func TestRunCores(t *testing.T) {
 func TestRunLinesWithAddsItsEnvironment(t *testing.T) {
 	// Arrange.
 	dir := t.TempDir()
-	script := writeScript(t, dir, "env.sh", "echo \"$AGENT_REPL_HOOK_PROBE\"\n")
+	script := writeScript(t, dir, "env.sh", "echo \"$ZETTEL_HOOK_PROBE\"\n")
 	r := newRunner(t)
 
 	// Act.
-	run, err := r.RunLinesWith(context.Background(), dir, []string{script}, Options{Env: []string{"AGENT_REPL_HOOK_PROBE=set-by-caller"}}, nil)
+	run, err := r.RunLinesWith(context.Background(), dir, []string{script}, Options{Env: []string{"ZETTEL_HOOK_PROBE=set-by-caller"}}, nil)
 
 	// Assert.
 	if err != nil || run.ExitCode != 0 {

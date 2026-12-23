@@ -9,14 +9,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/ratelimittest"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/ratelimittest"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/wsm"
 )
 
 // TestRouteActivityGoesToTheFourSinksThatDrawFromIt covers the ordinary
@@ -410,7 +410,7 @@ func TestRouteResponseRevision(t *testing.T) {
 // TestRouteApiErrorIsRecordedOnceByTheWatcher covers the failure's ONE owner:
 // the watcher states it at INFO, with the agent and the vendor's message, as
 // it routes it. INFO because the vendor retries its own failed request and no
-// one in agent-repl can act on it; the sinks it routes to draw it for the user.
+// one in Zettel can act on it; the sinks it routes to draw it for the user.
 func TestRouteApiErrorIsRecordedOnceByTheWatcher(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, Session{Started: sessionStarted("turn-1")})
@@ -1171,7 +1171,7 @@ func TestRouteSessionUpdateArms(t *testing.T) {
 		{
 			// The countdown, and the hold it lifts, are the footer's; an
 			// abandoned retry draws the failure the feed withheld.
-			name:   "agent-repl's vendor-error retry is the footer's, then the feed's",
+			name:   "Zettel's vendor-error retry is the footer's, then the feed's",
 			update: vendorErrorRetryUpdate(),
 			want:   []string{"footer.OnSessionUpdate", "feed.OnSessionUpdate"},
 		},
@@ -1476,12 +1476,12 @@ func TestActivityToolName(t *testing.T) {
 			want: "SubagentHandback",
 		},
 		{
-			name: "agent-repl's board call is named by its qualified tool",
+			name: "Zettel's board call is named by its qualified tool",
 			act: &conversationv1.AgentActivity{
 				ActivityId: &conversationv1.AgentActivityId{Value: "act-1"},
 				Item:       &conversationv1.AgentActivity_ChessBoard{ChessBoard: &conversationv1.AgentChessBoard{}},
 			},
-			want: "mcp__agent-repl__show_chess_board",
+			want: "mcp__zettel__show_chess_board",
 		},
 		{
 			name: "a notifications read is named by its vendor tool",
@@ -3277,7 +3277,7 @@ func TestSessionArmNamesTheCompactionAndNetworkResumeArms(t *testing.T) {
 		{name: "the standing network-resume waits", update: networkResumeWaitsUpdate(), want: "network_resume_waits"},
 		{name: "a network-resume outcome", update: networkResumeOutcomeUpdate(), want: "network_resume_outcome"},
 		{name: "the vendor's effort", update: effortChangedUpdate(), want: "effort_changed"},
-		{name: "agent-repl's vendor-error retry", update: vendorErrorRetryUpdate(), want: "vendor_error_retry"},
+		{name: "Zettel's vendor-error retry", update: vendorErrorRetryUpdate(), want: "vendor_error_retry"},
 		{name: "a joining prompt withdrawn", update: joinWithdrawnUpdate("turn-2", "turn-1"), want: "join_withdrawn"},
 	}
 	for _, tt := range tests {
@@ -3752,9 +3752,9 @@ func TestAReannouncedStartTellsTheLifecycleSinkItsResumeHandle(t *testing.T) {
 
 func TestShowChessBoardToolNameMatchesTheVocabulary(t *testing.T) {
 	// Arrange.
-	raw, err := os.ReadFile("../../../proto/vocab/agent-repl-tools.json")
+	raw, err := os.ReadFile("../../../proto/vocab/zettel-tools.json")
 	if err != nil {
-		t.Fatalf("read the agent-repl tools vocabulary: %v", err)
+		t.Fatalf("read the Zettel tools vocabulary: %v", err)
 	}
 	var vocab struct {
 		Tools []struct {

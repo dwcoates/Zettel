@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"errors"
 
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-store/internal/logging"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-store/internal/logging"
 )
 
 // detachedwork.go — WHAT KIND of detached work one unit left as, and whether

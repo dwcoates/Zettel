@@ -15,7 +15,7 @@ syntax = "proto3";
 
 package frontend.v1;
 
-option go_package = "agentrepl/proto/frontend/v1;frontendv1";
+option go_package = "zettel/proto/frontend/v1;frontendv1";
 
 // The panel, resolved. EMPTY rows means no init has landed yet, which the
 // panel draws as the rows it owns and nothing more — absence rendering

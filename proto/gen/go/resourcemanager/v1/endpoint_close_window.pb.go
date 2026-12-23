@@ -112,7 +112,7 @@ const file_resourcemanager_v1_endpoint_close_window_proto_rawDesc = "" +
 	".resourcemanager/v1/endpoint_close_window.proto\x12\x12resourcemanager.v1\"1\n" +
 	"\x12CloseWindowRequest\x12\x1b\n" +
 	"\twindow_id\x18\x01 \x01(\tR\bwindowId\"\x15\n" +
-	"\x13CloseWindowResponseB6Z4agentrepl/proto/resourcemanager/v1;resourcemanagerv1b\x06proto3"
+	"\x13CloseWindowResponseB3Z1zettel/proto/resourcemanager/v1;resourcemanagerv1b\x06proto3"
 
 var (
 	file_resourcemanager_v1_endpoint_close_window_proto_rawDescOnce sync.Once

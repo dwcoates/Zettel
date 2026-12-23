@@ -88,7 +88,7 @@ final class BannerExchangeTests: XCTestCase {
 
             // Assert
             XCTAssertEqual(got, want, "\(result)")
-            XCTAssertEqual(center.posted.map(\.group.id), ["agent-repl:ws1"], "\(result)")
+            XCTAssertEqual(center.posted.map(\.group.id), ["zettel:ws1"], "\(result)")
             XCTAssertEqual(log.first(level, record)?.context["daemon_pid"], "4242", "\(result)")
         }
     }

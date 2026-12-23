@@ -64,7 +64,7 @@ import (
 	"syscall"
 	"time"
 
-	"agentrepl/logging/recordlog"
+	"zettel/logging/recordlog"
 )
 
 // runtimeName is the runtime every holder record carries.
@@ -418,8 +418,8 @@ func writeAtomically(path string, data []byte) error {
 
 func defaultLog() string {
 	if d := os.Getenv("XDG_CACHE_HOME"); d != "" {
-		return filepath.Join(d, "agent-repl", "log", "vendor-holder.log")
+		return filepath.Join(d, "zettel", "log", "vendor-holder.log")
 	}
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".cache", "agent-repl", "log", "vendor-holder.log")
+	return filepath.Join(home, ".cache", "zettel", "log", "vendor-holder.log")
 }

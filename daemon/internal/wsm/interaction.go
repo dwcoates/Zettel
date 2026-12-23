@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // This file is the durable half of the user's INTERACTION with a workspace:
@@ -12,7 +12,7 @@ import (
 // roster draws the row viewed by, and when that interaction was
 // (last_interacted_at), which the recency walk orders by. Both are written
 // from the one report the user's interaction makes
-// (agentrepl.v1.ReportUserInteraction), so a restart of the daemon draws
+// (zettel.v1.ReportUserInteraction), so a restart of the daemon draws
 // every row viewed or not as it stood and keeps the recency it had.
 
 // interactionDDL is the layout-198 addition: workspaces.viewed_status, the

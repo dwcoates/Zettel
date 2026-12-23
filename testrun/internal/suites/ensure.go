@@ -3,8 +3,9 @@ package suites
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
-	"agentrepl/testrun/internal/command"
+	"zettel/testrun/internal/command"
 )
 
 // runEnsure runs a module script that makes something ready before units are
@@ -17,4 +18,10 @@ func runEnsure(what, path string, args ...string) error {
 		return fmt.Errorf("suites: %w", err)
 	}
 	return nil
+}
+
+// ensureNpmDeps makes the npm deps of DIR, a package of MODULE, satisfy its
+// lockfile through the one sanctioned path (bin/ensure-deps.sh).
+func ensureNpmDeps(module, dir string) error {
+	return runEnsure("ensure the npm deps of "+dir, filepath.Join(module, "bin", "ensure-deps.sh"), dir)
 }

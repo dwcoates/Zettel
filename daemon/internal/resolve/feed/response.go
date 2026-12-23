@@ -1,17 +1,17 @@
 package feed
 
 import (
-	"agent-repld/internal/prose"
 	"strings"
+	"zettel/daemon/internal/prose"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/turnfault"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/turnfault"
+	"zettel/daemon/internal/wsm"
 )
 
 // THE PROSE FOLD. The shim forwards each fragment as the vendor emits it and

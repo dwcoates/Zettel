@@ -4,7 +4,7 @@
  *
  * A workspace is viewed exactly when the user has interacted with it since its
  * status last changed, and the editor's recency walk orders workspaces by when
- * the user last did (agentrepl.v1.ReportUserInteraction). Scrolling the feed is
+ * the user last did (zettel.v1.ReportUserInteraction). Scrolling the feed is
  * one of those interactions, and only the page sees it, so the page reports it.
  *
  * ONLY THE READER'S OWN INPUT COUNTS. The report rides the very events the
@@ -45,7 +45,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   ReportUserInteractionRequestSchema,
   ReportUserInteractionResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_report_user_interaction_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_report_user_interaction_pb";
 import { createLogger } from "../log.js";
 import type { AppContext } from "../rpc/context.js";
 import { callUnary } from "../rpc/unary.js";

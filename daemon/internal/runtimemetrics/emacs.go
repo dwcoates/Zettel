@@ -1,12 +1,12 @@
 package runtimemetrics
 
 import (
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/streamslot"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/streamslot"
 )
 
 // EmacsProcess is the pid of the Emacs whose WatchDaemon stream stands on this
-// daemon (agentrepl.v1.WatchDaemonEmacs.process), SCOPED TO THAT STREAM: the
+// daemon (zettel.v1.WatchDaemonEmacs.process), SCOPED TO THAT STREAM: the
 // stream attaches it, its end releases it, and a later stream supersedes it.
 // The collector measures that Emacs, and the WebKit processes it is
 // responsible for, as long as it stands.

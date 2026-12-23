@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // WorkspaceReconnect is ONE workspace's client connection coming back after
@@ -136,7 +136,7 @@ type expectation struct {
 // ordinary switch or a page opened later is not a reconnect.
 //
 // The time every workspace took to come back is the slowest workspace's:
-// the largest agentrepl_workspace_restart_last_seconds of the restart.
+// the largest zettel_workspace_restart_last_seconds of the restart.
 type Reconnects struct {
 	recorder Recorder
 	windows  Windows

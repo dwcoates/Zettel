@@ -31,7 +31,7 @@
  * been answered with an arm that cannot apply to it, so it reads here as the
  * plain refusal it is and the call site logs the oddity.
  */
-import { InterruptErrorSchema, type InterruptError } from "../../proto/gen/ts/agentrepl/v1/endpoint_interrupt_pb";
+import { InterruptErrorSchema, type InterruptError } from "../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
 import { createLogger } from "./log.js";
 import { crossCuttingSentence } from "./rpc/refuse.js";
 import { unreachableArm } from "./rpc/strict.js";

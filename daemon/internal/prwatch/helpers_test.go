@@ -12,18 +12,18 @@ import (
 	"testing"
 	"time"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
+	watcherv1 "zettel/proto/watcher/v1"
 
-	"agent-repld/internal/clock/clocktest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ghclient"
-	"agent-repld/internal/ghrefs"
-	"agent-repld/internal/hotspotpace"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/watcherhost/watcherhosttest"
-	"agent-repld/internal/watcherstore"
-	"agent-repld/internal/watcherstore/watcherstoretest"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/clock/clocktest"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ghclient"
+	"zettel/daemon/internal/ghrefs"
+	"zettel/daemon/internal/hotspotpace"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/watcherhost/watcherhosttest"
+	"zettel/daemon/internal/watcherstore"
+	"zettel/daemon/internal/watcherstore/watcherstoretest"
+	"zettel/daemon/internal/wsm"
 )
 
 // GITHUB IS NEVER CALLED: fakeGH answers each path from a script, and the
@@ -430,7 +430,7 @@ type gql struct {
 	// departures answers MergeQueueDepartures, as prFacts does.
 	departures map[uint32]string
 	// configs answers LifecycleConfigAt: each commit's
-	// `.agent-repl/lifecycle.yaml` text. A commit absent holds no file.
+	// `.zettel/lifecycle.yaml` text. A commit absent holds no file.
 	configs map[string]string
 	// fail fails every query of a name with its error.
 	fail map[string]error

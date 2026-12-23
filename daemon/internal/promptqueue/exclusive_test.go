@@ -6,8 +6,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/ids"
 )
 
 func TestExclusivelyRunsTheWorkOnce(t *testing.T) {

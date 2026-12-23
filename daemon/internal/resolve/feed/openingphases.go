@@ -3,7 +3,7 @@ package feed
 import (
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // openingPhases is where one opening's time went, each wait and step summed

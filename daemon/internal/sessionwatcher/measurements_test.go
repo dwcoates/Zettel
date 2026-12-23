@@ -3,7 +3,7 @@ package sessionwatcher
 import (
 	"testing"
 
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
 )
 
 func measurementsFrame(sent uint64) *shimv1.ShimMeasurements {

@@ -475,7 +475,7 @@ const file_conversation_v1_peer_proto_rawDesc = "" +
 	"\f_delivery_id\"2\n" +
 	"\x1cPeerMessageSenderSessionName\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\"\x1d\n" +
-	"\x1bPeerMessageSubagentHandbackB0Z.agentrepl/proto/conversation/v1;conversationv1b\x06proto3"
+	"\x1bPeerMessageSubagentHandbackB-Z+zettel/proto/conversation/v1;conversationv1b\x06proto3"
 
 var (
 	file_conversation_v1_peer_proto_rawDescOnce sync.Once

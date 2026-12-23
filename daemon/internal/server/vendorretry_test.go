@@ -6,44 +6,44 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/workspace"
+	"zettel/daemon/internal/workspace"
 )
 
 // retryVendorErrorRequest names the fixture workspace.
-func retryVendorErrorRequest() *agentreplv1.RetryVendorErrorRequest {
-	return &agentreplv1.RetryVendorErrorRequest{Workspace: ref()}
+func retryVendorErrorRequest() *zettelv1.RetryVendorErrorRequest {
+	return &zettelv1.RetryVendorErrorRequest{Workspace: ref()}
 }
 
 func TestRetryVendorErrorAnswersEachShimOutcomeByItsArm(t *testing.T) {
 	tests := []struct {
 		name     string
 		answered *shimv1.RetryVendorErrorNowResponse
-		want     func(*agentreplv1.RetryVendorErrorSuccess) bool
+		want     func(*zettelv1.RetryVendorErrorSuccess) bool
 	}{
 		{
 			name:     "retried",
 			answered: &shimv1.RetryVendorErrorNowResponse{Outcome: &shimv1.RetryVendorErrorNowResponse_Retried{Retried: &shimv1.RetryVendorErrorNowRetried{}}},
-			want:     func(s *agentreplv1.RetryVendorErrorSuccess) bool { return s.GetRetried() != nil },
+			want:     func(s *zettelv1.RetryVendorErrorSuccess) bool { return s.GetRetried() != nil },
 		},
 		{
 			name:     "nothing scheduled",
 			answered: &shimv1.RetryVendorErrorNowResponse{Outcome: &shimv1.RetryVendorErrorNowResponse_NothingScheduled{NothingScheduled: &shimv1.RetryVendorErrorNowNothingScheduled{}}},
-			want:     func(s *agentreplv1.RetryVendorErrorSuccess) bool { return s.GetNothingScheduled() != nil },
+			want:     func(s *zettelv1.RetryVendorErrorSuccess) bool { return s.GetNothingScheduled() != nil },
 		},
 		{
 			name:     "busy carries its detail",
 			answered: &shimv1.RetryVendorErrorNowResponse{Outcome: &shimv1.RetryVendorErrorNowResponse_Busy{Busy: &shimv1.RetryVendorErrorNowBusy{Detail: "a turn is in flight"}}},
-			want: func(s *agentreplv1.RetryVendorErrorSuccess) bool {
+			want: func(s *zettelv1.RetryVendorErrorSuccess) bool {
 				return s.GetBusy().GetDetail() == "a turn is in flight"
 			},
 		},
 		{
 			name:     "ended carries its detail",
 			answered: &shimv1.RetryVendorErrorNowResponse{Outcome: &shimv1.RetryVendorErrorNowResponse_Ended{Ended: &shimv1.RetryVendorErrorNowEnded{Detail: "the session is standing down"}}},
-			want: func(s *agentreplv1.RetryVendorErrorSuccess) bool {
+			want: func(s *zettelv1.RetryVendorErrorSuccess) bool {
 				return s.GetEnded().GetDetail() == "the session is standing down"
 			},
 		},
@@ -89,7 +89,7 @@ func TestRetryVendorErrorRefusesAMissingWorkspace(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	_, err := h.Client.RetryVendorError(context.Background(), connect.NewRequest(&agentreplv1.RetryVendorErrorRequest{}))
+	_, err := h.Client.RetryVendorError(context.Background(), connect.NewRequest(&zettelv1.RetryVendorErrorRequest{}))
 
 	// Assert.
 	if connect.CodeOf(err) != connect.CodeInvalidArgument || h.Verbs.retries != 0 {

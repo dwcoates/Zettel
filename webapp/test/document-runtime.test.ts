@@ -3,7 +3,7 @@
 // src/document-runtime.ts.
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { ClientLogRequest } from "../../proto/gen/ts/agentrepl/v1/endpoint_client_log_pb";
+import type { ClientLogRequest } from "../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 import { codeBlockHtml } from "../src/code-block.js";
 import { installForwardingLogger, installTextAffordances, startPageRuntime } from "../src/document-runtime.js";
 import { clientLogRecorder } from "./rpc/client-log-recorder.js";

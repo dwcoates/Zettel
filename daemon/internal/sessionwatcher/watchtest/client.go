@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/proflabel"
-	"agent-repld/internal/shimclient"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/proflabel"
+	"zettel/daemon/internal/shimclient"
 )
 
 // waitDeadline bounds every wait the fake makes on its test's behalf.

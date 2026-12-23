@@ -2,7 +2,7 @@
 
 ## Functions
 
-### `agent-repl--notify-backend-terminal-notifier (title message)`
+### `zettel-workspace--notify-backend-terminal-notifier (title message)`
 Sends a desktop notification via `terminal-notifier` using `call-process`.
 
 | # | Edge Case | Test Status |
@@ -13,7 +13,7 @@ Sends a desktop notification via `terminal-notifier` using `call-process`.
 | 4 | Very long title or message strings | Not covered |
 | 5 | Non-ASCII / Unicode characters in title/message | Not covered |
 
-### `agent-repl--notify-backend-osascript (title message)`
+### `zettel-workspace--notify-backend-osascript (title message)`
 Sends a desktop notification via `osascript` using `start-process`.
 
 | # | Edge Case | Test Status |
@@ -26,32 +26,32 @@ Sends a desktop notification via `osascript` using `start-process`.
 | 6 | Non-ASCII / Unicode characters in title/message | Not covered |
 | 7 | `start-process` returning nil (process creation failure) | Not covered (function ignores return value) |
 
-### `agent-repl--select-notification-backend ()`
+### `zettel-workspace--select-notification-backend ()`
 Selects the best available notification backend based on `executable-find`.
 
 | # | Edge Case | Test Status |
 |---|-----------|-------------|
-| 1 | `terminal-notifier` is found -- returns `#'agent-repl--notify-backend-terminal-notifier` | Covered |
-| 2 | `terminal-notifier` is NOT found -- falls back to `#'agent-repl--notify-backend-osascript` | Covered |
+| 1 | `terminal-notifier` is found -- returns `#'zettel-workspace--notify-backend-terminal-notifier` | Covered |
+| 2 | `terminal-notifier` is NOT found -- falls back to `#'zettel-workspace--notify-backend-osascript` | Covered |
 | 3 | Both backends unavailable (osascript is always the fallback, never checked) | Implicitly covered by case 2 |
 
-### `agent-repl--notification-backend` (defvar)
-Variable set at load time by calling `agent-repl--select-notification-backend`.
+### `zettel-workspace--notification-backend` (defvar)
+Variable set at load time by calling `zettel-workspace--select-notification-backend`.
 
 | # | Edge Case | Test Status |
 |---|-----------|-------------|
 | 1 | Variable is bound after loading | Covered |
 | 2 | Variable holds a callable function | Covered |
 
-### `agent-repl--notify (title message)`
+### `zettel-workspace--notify (title message)`
 High-level dispatch: logs then funcalls the backend.
 
 | # | Edge Case | Test Status |
 |---|-----------|-------------|
 | 1 | Dispatches title and message to the current backend function | Covered |
-| 2 | Calls `agent-repl--log` when `agent-repl-debug` is non-nil | Covered |
+| 2 | Calls `zettel-workspace--log` when `zettel-debug` is non-nil | Covered |
 | 3 | Logging happens before backend dispatch (ordering) | Covered |
-| 4 | Does not error when `agent-repl-debug` is nil | Covered |
+| 4 | Does not error when `zettel-debug` is nil | Covered |
 | 5 | Backend function signals an error (no error handling in notify) | Not covered |
 
 ## Summary
@@ -68,4 +68,4 @@ All uncovered cases are low-risk scenarios:
 1. **Very long strings** -- `call-process` and `start-process` handle argument length at the OS level; no Elisp-level concern.
 2. **Non-ASCII/Unicode** -- would exercise encoding paths in process invocation, but `call-process`/`start-process` pass strings through unchanged.
 3. **`start-process` returning nil** -- the osascript backend discards the return value, so there is nothing to assert.
-4. **Backend function signaling an error** -- `agent-repl--notify` has no error handling; this is a design choice (let errors propagate), not a bug.
+4. **Backend function signaling an error** -- `zettel-workspace--notify` has no error handling; this is a design choice (let errors propagate), not a bug.

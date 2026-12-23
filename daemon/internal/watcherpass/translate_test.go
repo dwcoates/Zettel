@@ -8,13 +8,13 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	watcherv1 "agentrepl/proto/watcher/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	watcherv1 "zettel/proto/watcher/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // THE MIRRORS ARE CHECKED BY THEIR DESCRIPTORS. Every watcher.v1 message
-// named like an agentrepl.v1 one is its mirror, field for field and number for
+// named like a zettel.v1 one is its mirror, field for field and number for
 // number, but for the exceptions below; so a core change that gains, loses or
 // respells a field fails here before Translate ever drops it.
 
@@ -27,9 +27,9 @@ var mirrorExceptions = map[protoreflect.FullName][]protoreflect.Name{
 	"workspace.v1.RepositoryRef": {"dir"},
 	// Refusals the daemon makes itself, before the Watcher is asked: a text
 	// naming no pull request or run, and an origin not on github.com.
-	"agentrepl.v1.SubscribePullRequestError":       {"unparsable"},
-	"agentrepl.v1.SubscribeGithubMergeQueueError":  {"not_on_github"},
-	"agentrepl.v1.SubscribeGithubWorkflowRunError": {"unparsable", "not_on_github"},
+	"zettel.v1.SubscribePullRequestError":       {"unparsable"},
+	"zettel.v1.SubscribeGithubMergeQueueError":  {"not_on_github"},
+	"zettel.v1.SubscribeGithubWorkflowRunError": {"unparsable", "not_on_github"},
 }
 
 // mirrorOf names the core message or enum watcher.v1's NAME mirrors.
@@ -41,7 +41,7 @@ func mirrorOf(name protoreflect.FullName) protoreflect.FullName {
 		return "workspace.v1.RepositoryRef"
 	}
 	if rest, ok := strings.CutPrefix(string(name), "watcher.v1."); ok {
-		return protoreflect.FullName("agentrepl.v1." + rest)
+		return protoreflect.FullName("zettel.v1." + rest)
 	}
 	return name
 }
@@ -180,7 +180,7 @@ func TestTranslateAnswersTheMirrorFieldForField(t *testing.T) {
 		Ended: &watcherv1.UnsubscribePullRequestSuccess_Unsubscribed{Unsubscribed: &watcherv1.UnsubscribePullRequestSuccessUnsubscribed{}}}}}
 
 	// Act
-	got := Translate(from, &agentreplv1.UnsubscribePullRequestResponse{})
+	got := Translate(from, &zettelv1.UnsubscribePullRequestResponse{})
 
 	// Assert
 	if got.GetSuccess().GetUnsubscribed() == nil {
@@ -199,13 +199,13 @@ func TestTranslatePanicsOnAMessageThatDoesNotReadAsItsMirror(t *testing.T) {
 	}()
 
 	// Act
-	Translate(from, &agentreplv1.SubscribePullRequestResponse{})
+	Translate(from, &zettelv1.SubscribePullRequestResponse{})
 }
 
 func TestFillDirsFillsEveryRefByItsID(t *testing.T) {
 	// Arrange
-	msg := &agentreplv1.ListSlackThreadSubscriptionsResponse{Result: &agentreplv1.ListSlackThreadSubscriptionsResponse_Success{Success: &agentreplv1.ListSlackThreadSubscriptionsSuccess{
-		Subscriptions: []*agentreplv1.SlackThreadSubscription{{Subscriber: &workspacev1.WorkspaceRef{Id: "w1"}}, {Subscriber: &workspacev1.WorkspaceRef{Id: "gone"}},
+	msg := &zettelv1.ListSlackThreadSubscriptionsResponse{Result: &zettelv1.ListSlackThreadSubscriptionsResponse_Success{Success: &zettelv1.ListSlackThreadSubscriptionsSuccess{
+		Subscriptions: []*zettelv1.SlackThreadSubscription{{Subscriber: &workspacev1.WorkspaceRef{Id: "w1"}}, {Subscriber: &workspacev1.WorkspaceRef{Id: "gone"}},
 			{Subscriber: &workspacev1.WorkspaceRef{Id: "w1", Dir: "/kept"}}}}}}
 	dirs := Dirs{Workspace: func(id string) string { return map[string]string{"w1": "/w1"}[id] }}
 

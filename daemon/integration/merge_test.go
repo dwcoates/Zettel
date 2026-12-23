@@ -8,21 +8,21 @@ import (
 	"strings"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	shimv1 "agentrepl/proto/shim/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	shimv1 "zettel/proto/shim/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 
 	"connectrpc.com/connect"
 )
 
 // merge_test.go exercises FinishWorkspace, UpdateMergeQueue, AnswerMergeQueueOffer
 // and the deploy queue's visible effects (feed sub-feed, footer, roster, host
-// composer) against repositories whose `.agent-repl/lifecycle.yaml` the harness
-// writes (Repo.DeploysAsAgentRepl for agent-repl's own), with a FAKE bin/test-all.sh
+// composer) against repositories whose `.zettel/lifecycle.yaml` the harness
+// writes (Repo.DeploysAsZettel for Zettel's own), with a FAKE bin/test-all.sh
 // (Repo.TestAllScript) checked in to the repository, so the gate runs it from
 // the tree it tests, and the deploy's fake build at d.Deploy. Conflicts are
 // scripted with repo.ScriptConflict; there is no real git anywhere.
@@ -50,7 +50,7 @@ import (
 func mergeBlockedQueueFixture(t *testing.T) (front, behind *fixture, repo *harness.Repo, d *harness.Daemon) {
 	t.Helper()
 	repo = harness.NewRepo(t)
-	repo.DeploysAsAgentRepl()
+	repo.DeploysAsZettel()
 	d = harness.StartDaemon(t, harness.Opts{DurableState: true})
 	repoRef := mergeRepositoryRef(t, d, repo)
 
@@ -89,8 +89,8 @@ func TestUpdateMergeQueueEvictRemovesOneWorkspacesQueuedMerge(t *testing.T) {
 	})
 
 	// Act
-	resp, err := behind.d.Client().UpdateMergeQueue(behind.d.Ctx(), connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{Requester: harness.User(),
-		Action: &agentreplv1.UpdateMergeQueueRequest_Evict{Evict: &agentreplv1.UpdateMergeQueueEvict{Workspace: behind.ws}},
+	resp, err := behind.d.Client().UpdateMergeQueue(behind.d.Ctx(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{Requester: harness.User(),
+		Action: &zettelv1.UpdateMergeQueueRequest_Evict{Evict: &zettelv1.UpdateMergeQueueEvict{Workspace: behind.ws}},
 	}))
 	requireRPCSuccess(t, "UpdateMergeQueue(evict)", resp, err)
 
@@ -103,8 +103,8 @@ func TestUpdateMergeQueueEvictRemovesOneWorkspacesQueuedMerge(t *testing.T) {
 	}
 
 	// Act / Assert: evicting again finds nothing queued.
-	resp2, err := behind.d.Client().UpdateMergeQueue(behind.d.Ctx(), connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{Requester: harness.User(),
-		Action: &agentreplv1.UpdateMergeQueueRequest_Evict{Evict: &agentreplv1.UpdateMergeQueueEvict{Workspace: behind.ws}},
+	resp2, err := behind.d.Client().UpdateMergeQueue(behind.d.Ctx(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{Requester: harness.User(),
+		Action: &zettelv1.UpdateMergeQueueRequest_Evict{Evict: &zettelv1.UpdateMergeQueueEvict{Workspace: behind.ws}},
 	}))
 	if err != nil {
 		t.Fatalf("UpdateMergeQueue(evict again) = error %v, want a success carrying no_such_queued_merge", err)
@@ -180,7 +180,7 @@ func mergeCleanRepo(t *testing.T) (f *fixture, d *harness.Daemon, repo *harness.
 	t.Helper()
 	repo = harness.NewRepo(t)
 	script = repo.TestAllScript()
-	repo.DeploysAsAgentRepl()
+	repo.DeploysAsZettel()
 	// A merge-spanning wait chains dozens of subprocesses; see harness.MergeChainTimeout.
 	d = harness.StartDaemon(t, harness.Opts{DurableState: true, Timeout: harness.MergeChainTimeout})
 	repoRef := mergeRepositoryRef(t, d, repo)
@@ -280,12 +280,12 @@ func TestALandedMergeIsSeenByEveryObserver(t *testing.T) {
 
 // holdDeploys asks d to hold, or (release) to release, REPOSITORY's deploy
 // stage.
-func holdDeploys(t *testing.T, d *harness.Daemon, repository *workspacev1.RepositoryRef, release bool) *agentreplv1.UpdateDeployHoldResponse {
+func holdDeploys(t *testing.T, d *harness.Daemon, repository *workspacev1.RepositoryRef, release bool) *zettelv1.UpdateDeployHoldResponse {
 	t.Helper()
-	req := &agentreplv1.UpdateDeployHoldRequest{Repository: repository,
-		Action: &agentreplv1.UpdateDeployHoldRequest_Hold{Hold: &agentreplv1.UpdateDeployHoldHold{}}}
+	req := &zettelv1.UpdateDeployHoldRequest{Repository: repository,
+		Action: &zettelv1.UpdateDeployHoldRequest_Hold{Hold: &zettelv1.UpdateDeployHoldHold{}}}
 	if release {
-		req.Action = &agentreplv1.UpdateDeployHoldRequest_Release{Release: &agentreplv1.UpdateDeployHoldRelease{}}
+		req.Action = &zettelv1.UpdateDeployHoldRequest_Release{Release: &zettelv1.UpdateDeployHoldRelease{}}
 	}
 	resp, err := d.Client().UpdateDeployHold(d.Ctx(), connect.NewRequest(req))
 	if err != nil {
@@ -322,14 +322,14 @@ func heldLanding(t *testing.T) (*harness.Daemon, *workspacev1.RepositoryRef) {
 	script := repo.TestAllScript()
 	script.SetExitCode(0)
 	script.SetStdout("daemon: passed in 1s\n")
-	repo.DeploysAsAgentRepl()
+	repo.DeploysAsZettel()
 	d1 := harness.StartDaemon(t, harness.Opts{DurableState: true, Timeout: harness.MergeChainTimeout})
 	if resp := holdDeploys(t, d1, mergeRepositoryRef(t, d1, repo), false); resp.GetSuccess().GetHeld() == nil {
 		t.Fatalf("hold = %v, want held", resp)
 	}
 	d1.Stop()
 	d2 := harness.StartDaemon(t, harness.Opts{StateDir: d1.StateDir, Timeout: harness.MergeChainTimeout,
-		ExtraEnv: []string{"AGENT_REPL_LOCK_DIR=" + d1.LockDir}})
+		ExtraEnv: []string{"ZETTEL_LOCK_DIR=" + d1.LockDir}})
 	inherited := d2.AwaitLogRecord(d2.RunLogPath(), "the inherited hold", func(r harness.LogRecord) bool {
 		return r.Operation == "daemon.merge.recover" && strings.HasPrefix(r.Message, "a repository's deploy stage is held")
 	})
@@ -338,7 +338,7 @@ func heldLanding(t *testing.T) (*harness.Daemon, *workspacev1.RepositoryRef) {
 	}
 	repoRef := mergeRepositoryRef(t, d2, repo)
 	f := mergeCreateChild(t, d2, repoRef, "held", "do the held thing", nil)
-	writeCommit(t, repo, f.ws.GetDir(), "modules/app/agent-repl/daemon/cmd/agent-repld/main.go", "landed while held\n")
+	writeCommit(t, repo, f.ws.GetDir(), "modules/app/zettel/daemon/cmd/zettel/main.go", "landed while held\n")
 	root := f.watchRootFeed()
 	if _, err := d2.Client().FinishWorkspace(d2.Ctx(), connect.NewRequest(harness.FinishRequest(f.ws))); err != nil {
 		t.Fatalf("FinishWorkspace = error %v, want the deploy enqueued", err)
@@ -351,9 +351,9 @@ func heldLanding(t *testing.T) (*harness.Daemon, *workspacev1.RepositoryRef) {
 
 // ---------------------------------------------------------------------------
 // The rollout runs only where the repository's deploy config asks for it:
-// agent-repl's deploy hook runs for landings on main alone (runs_for: main),
+// Zettel's deploy hook runs for landings on main alone (runs_for: main),
 // and a repository whose config names no deploy hook never rolls out. The two
-// tests below are the two ways of being "half right": agent-repl's local merge
+// tests below are the two ways of being "half right": Zettel's local merge
 // landing in a parent workspace's worktree, and a deploy of hooks alone.
 // ---------------------------------------------------------------------------
 
@@ -387,7 +387,7 @@ func TestPrePromptTabRunsUnderTheLeaseAndParentsItsRowsToItsTabNotTheRoot(t *tes
 	script := repo.TestAllScript()
 	script.SetExitCode(0)
 	script.SetStdout("daemon: passed in 1s\n")
-	repo.DeploysAsAgentRepl()
+	repo.DeploysAsZettel()
 	d := harness.StartDaemon(t, harness.Opts{Timeout: harness.MergeChainTimeout})
 	repoRef := mergeRepositoryRef(t, d, repo)
 	f := mergeCreateChild(t, d, repoRef, "prepromptrepo", "do the feature", harness.PreDeployPrompts("run the setup script"))
@@ -508,7 +508,7 @@ func TestPrePromptTabRunsUnderTheLeaseAndParentsItsRowsToItsTabNotTheRoot(t *tes
 // through wsm's conditional ClaimDisplacedTurn so the merge's own release and
 // the sweep can never both submit one turn. The hook exists too:
 // merge.Deps.PauseAfterCapture, nil in production, wired only from
-// AGENT_REPL_MERGE_PAUSE_AFTER_CAPTURE, holds a run in exactly the window a
+// ZETTEL_MERGE_PAUSE_AFTER_CAPTURE, holds a run in exactly the window a
 // crash has to land in.
 func TestADisplacedUserTurnIsResubmittedExactlyOnceAcrossADaemonBounce(t *testing.T) {
 	t.Parallel()
@@ -557,10 +557,10 @@ func displacedTurnAcrossABounce(t *testing.T) (*fixture, *harness.Daemon, *shimv
 	script.SetExitCode(0)
 	script.SetStdout("daemon: passed in 1s\n")
 	rendezvous := filepath.Join(t.TempDir(), "capture.rendezvous")
-	repo.DeploysAsAgentRepl()
+	repo.DeploysAsZettel()
 	// A merge-spanning wait chains dozens of subprocesses; see harness.MergeChainTimeout.
 	d := harness.StartDaemon(t, harness.Opts{DurableState: true, Timeout: harness.MergeChainTimeout, ExtraEnv: []string{
-		"AGENT_REPL_MERGE_PAUSE_AFTER_CAPTURE=" + rendezvous,
+		"ZETTEL_MERGE_PAUSE_AFTER_CAPTURE=" + rendezvous,
 	}})
 	// The sweep covers every test; these declared records are evidence of the
 	// crash this test stages. A turn left in flight by a killed daemon is
@@ -582,10 +582,10 @@ func displacedTurnAcrossABounce(t *testing.T) (*fixture, *harness.Daemon, *shimv
 	d.AwaitFileExists(rendezvous)
 	d.Kill()
 
-	repo.DeploysAsAgentRepl()
+	repo.DeploysAsZettel()
 	// A merge-spanning wait chains dozens of subprocesses; see harness.MergeChainTimeout.
 	d2 := harness.StartDaemon(t, harness.Opts{StateDir: d.StateDir, Timeout: harness.MergeChainTimeout, ExtraEnv: []string{
-		"AGENT_REPL_LOCK_DIR=" + d.LockDir,
+		"ZETTEL_LOCK_DIR=" + d.LockDir,
 	}})
 	displacedBounceWarnings(d2)
 	f.d = d2
@@ -618,7 +618,7 @@ func TestTheTestsTabPaintsANSISpansFromTheScriptedOutput(t *testing.T) {
 	f, d, repo, script := mergeCleanRepo(t)
 	script.SetExitCode(0)
 	script.SetStdout("\x1b[32mall green\x1b[0m\ndaemon: passed in 1s\n")
-	writeCommit(t, repo, f.ws.GetDir(), "modules/app/agent-repl/daemon/internal/merge/paint.go", "touched\n")
+	writeCommit(t, repo, f.ws.GetDir(), "modules/app/zettel/daemon/internal/merge/paint.go", "touched\n")
 
 	// THE FEED IS SUBSCRIBED BEFORE THE MERGE IS ENQUEUED. A landing tears the
 	// merged workspace's worktree down, and the feed resolves its log sink by
@@ -675,7 +675,7 @@ func TestTheTestsTabPaintsANSISpansFromTheScriptedOutput(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // The merge ledger holds the tab intervals. NO rpc serves it (grepped
-// modules/app/agent-repl/proto and internal/wsm/mergeledger.go); it is
+// modules/app/zettel/proto and internal/wsm/mergeledger.go); it is
 // persisted only in the workspace state database's merge_tab_intervals table,
 // so this test reads it directly with harness.WithDB, ONLY AFTER stopping the
 // daemon, per that helper's own documented contract.
@@ -730,14 +730,14 @@ func mergeFindRepoKey(r *frontendv1.RosterPush, dir string) *workspacev1.Reposit
 // mergeCreateChild creates a top-level child workspace in a repository via
 // CreateWorkspace (recording real layout facts), waits for its fake shim to
 // spawn, and concludes its initial turn so the workspace starts idle.
-func mergeCreateChild(t *testing.T, d *harness.Daemon, repoRef *workspacev1.RepositoryRef, name, prompt string, hooks *agentreplv1.CreateWorkspaceDeployHooks) *fixture {
+func mergeCreateChild(t *testing.T, d *harness.Daemon, repoRef *workspacev1.RepositoryRef, name, prompt string, hooks *zettelv1.CreateWorkspaceDeployHooks) *fixture {
 	t.Helper()
-	resp, err := d.Client().CreateWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.CreateWorkspaceRequest{
-		Originator:    &agentreplv1.WorkspaceOriginator{Originator: &agentreplv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &agentreplv1.WorkspaceOriginatorUserOrWorkspace{}}},
+	resp, err := d.Client().CreateWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.CreateWorkspaceRequest{
+		Originator:    &zettelv1.WorkspaceOriginator{Originator: &zettelv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &zettelv1.WorkspaceOriginatorUserOrWorkspace{}}},
 		Repository:    repoRef,
 		Requester:     harness.User(),
 		ContextOrigin: harness.Fresh(),
-		Form: &agentreplv1.CreateWorkspaceRequest_Standard{Standard: &agentreplv1.CreateWorkspaceStandard{
+		Form: &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{
 			Relationship:  harness.Peer(),
 			InitialPrompt: said(prompt),
 			Name:          strPtr(name),
@@ -860,13 +860,13 @@ func TestAQueuedMergeWhoseSessionParksAtItsColdGateKeepsItsPlaceInTheQueue(t *te
 	expectSessionKillRecords(d)
 	// PAUSED, so nothing the restart cuts can let behind run before its
 	// session comes up: a paused queue advances nothing.
-	if resp, err := d.Client().UpdateMergeQueue(d.Ctx(), connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{Requester: harness.User(),
-		Action: &agentreplv1.UpdateMergeQueueRequest_Pause{Pause: &agentreplv1.UpdateMergeQueuePause{}},
+	if resp, err := d.Client().UpdateMergeQueue(d.Ctx(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{Requester: harness.User(),
+		Action: &zettelv1.UpdateMergeQueueRequest_Pause{Pause: &zettelv1.UpdateMergeQueuePause{}},
 	})); err != nil || resp.Msg.GetError() != nil {
 		t.Fatalf("UpdateMergeQueue(pause) = %v, %v, want the queue paused", resp, err)
 	}
-	if _, err := d.Client().UpdateShutdownSchedule(d.Ctx(), connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-		Action: &agentreplv1.UpdateShutdownScheduleRequest_Now{Now: &agentreplv1.UpdateShutdownScheduleNow{
+	if _, err := d.Client().UpdateShutdownSchedule(d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+		Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
 			Reason: drainReasonOperator("the restart under test"),
 		}},
 	})); err != nil {

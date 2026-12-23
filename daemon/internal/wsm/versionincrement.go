@@ -5,17 +5,17 @@ import (
 	"fmt"
 	"strings"
 
-	"agent-repld/internal/semver"
+	"zettel/daemon/internal/semver"
 )
 
 // This file is the durable half of a MERGE'S VERSION INCREMENT
-// (agentrepl.v1.MergeWorkspaceVersionIncrement): how a merge onto agent-repl's
+// (zettel.v1.MergeWorkspaceVersionIncrement): how a merge onto Zettel's
 // master moves the version, and the changelog line its tag carries. It rides
 // the merge's queue row (MergeSource.Version), and an async request's
 // hand-off carries it onto the merge workspace's own row, because the version
 // is computed when the merge LANDS.
 
-// VersionIncrement is one merge's move of agent-repl's version.
+// VersionIncrement is one merge's move of Zettel's version.
 type VersionIncrement struct {
 	// Part is the number the merge moves.
 	Part semver.Part

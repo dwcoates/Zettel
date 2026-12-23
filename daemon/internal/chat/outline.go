@@ -3,10 +3,10 @@ package chat
 import (
 	"context"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
-	learnv1 "agentrepl/proto/learn/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	learnv1 "zettel/proto/learn/v1"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // THE OUTLINE: a thread's branches around its shown path, drawn under its row

@@ -7,16 +7,16 @@ import (
 	"path/filepath"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sessionlock"
-	"agent-repld/internal/wsrecord"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/wsrecord"
 )
 
-// Reason is why an entry was deleted (agentrepl.v1.PruneStorageReason).
+// Reason is why an entry was deleted (zettel.v1.PruneStorageReason).
 type Reason string
 
 // KeepReason is why an entry was left alone
-// (agentrepl.v1.PruneStorageKeepReason).
+// (zettel.v1.PruneStorageKeepReason).
 type KeepReason string
 
 // The shim rule's reasons: why an entry was deleted or kept.

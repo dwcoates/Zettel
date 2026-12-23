@@ -7,21 +7,21 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/gather"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/gather"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // Gathers runs workspace gathers (internal/gather).
 type Gathers interface {
 	// Create makes a gather and answers it.
-	Create(ctx context.Context, req gather.Request) (*agentreplv1.GatherWorkspacesResponse, error)
+	Create(ctx context.Context, req gather.Request) (*zettelv1.GatherWorkspacesResponse, error)
 	// Status answers one gather as it stands now.
-	Status(ctx context.Context, id wsm.GatherID) (*agentreplv1.GetGatherStatusResponse, error)
+	Status(ctx context.Context, id wsm.GatherID) (*zettelv1.GetGatherStatusResponse, error)
 }
 
 // GatherWorkspaces asks every named workspace the same question on the
@@ -30,14 +30,14 @@ type Gathers interface {
 // `workspace prompt` meets and both feeds draw the send.
 func (s *server) GatherWorkspaces(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.GatherWorkspacesRequest],
-) (*connect.Response[agentreplv1.GatherWorkspacesResponse], error) {
+	req *connect.Request[zettelv1.GatherWorkspacesRequest],
+) (*connect.Response[zettelv1.GatherWorkspacesResponse], error) {
 	if err := validateGatherWorkspacesRequest(req.Msg); err != nil {
 		return nil, err
 	}
 	msg := req.Msg
 	caller := msg.GetCaller()
-	submit := func(ctx context.Context, target wsm.Workspace, key string) (ids.TurnID, *agentreplv1.SubmitPromptError, error) {
+	submit := func(ctx context.Context, target wsm.Workspace, key string) (ids.TurnID, *zettelv1.SubmitPromptError, error) {
 		resp, err := s.SubmitPrompt(ctx, connect.NewRequest(agentSentPrompt(target, caller, msg.GetSaid(), key, msg.GetAsUser())))
 		if err != nil {
 			return "", nil, err
@@ -67,8 +67,8 @@ func (s *server) GatherWorkspaces(
 // GetGatherStatus answers one gather as it stands now.
 func (s *server) GetGatherStatus(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.GetGatherStatusRequest],
-) (*connect.Response[agentreplv1.GetGatherStatusResponse], error) {
+	req *connect.Request[zettelv1.GetGatherStatusRequest],
+) (*connect.Response[zettelv1.GetGatherStatusResponse], error) {
 	if err := validateGetGatherStatusRequest(req.Msg); err != nil {
 		return nil, err
 	}
@@ -84,8 +84,8 @@ func (s *server) GetGatherStatus(
 // own send when AS_USER. Every prompt the daemon sends on a workspace's behalf
 // (a gather's, a card question's) is built here, so each meets exactly the
 // refusals `workspace prompt` meets.
-func agentSentPrompt(to wsm.Workspace, sender *workspacev1.WorkspaceRef, said *conversationv1.UserSaid, key string, asUser bool) *agentreplv1.SubmitPromptRequest {
-	return &agentreplv1.SubmitPromptRequest{
+func agentSentPrompt(to wsm.Workspace, sender *workspacev1.WorkspaceRef, said *conversationv1.UserSaid, key string, asUser bool) *zettelv1.SubmitPromptRequest {
+	return &zettelv1.SubmitPromptRequest{
 		Workspace: to.Ref(), Said: said, IdempotencyKey: key,
 		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, SentBy: sender, AsUser: asUser,
 	}

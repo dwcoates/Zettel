@@ -212,9 +212,9 @@ describe("convertPeerMessage", () => {
     expect(convertPeerMessage(message, foldContext())).toBeUndefined();
   });
 
-  it("returns undefined for agent-repl's own peer message, whose prompt row the shim already wrote", () => {
+  it("returns undefined for Zettel's own peer message, whose prompt row the shim already wrote", () => {
     // Arrange
-    const message = peerRecord({ from: "agent-repl:parser-fix", fromMode: "prompting", hostInjected: true });
+    const message = peerRecord({ from: "zettel:parser-fix", fromMode: "prompting", hostInjected: true });
     // Act & Assert
     expect(convertPeerMessage(message, foldContext())).toBeUndefined();
   });
@@ -230,9 +230,9 @@ describe("convertPeerMessage", () => {
 describe("interSessionOf — what the vendor says about the sender", () => {
   it("states the sender's asserted session name", () => {
     // Arrange, Act
-    const inter = interSessionOf({ kind: "peer", name: "agent-repl-test-slimming-54" });
+    const inter = interSessionOf({ kind: "peer", name: "zettel-test-slimming-54" });
     // Assert
-    expect(inter.senderSessionName?.text).toBe("agent-repl-test-slimming-54");
+    expect(inter.senderSessionName?.text).toBe("zettel-test-slimming-54");
   });
 
   it("leaves the session name UNSET when the vendor states only whitespace", () => {
@@ -277,9 +277,9 @@ describe("convertUserRecord routing", () => {
     expect(entries.map((e) => e.item.kind)).toEqual(["peer"]);
   });
 
-  it("drops agent-repl's own peer message under R15, as its own prompt", () => {
+  it("drops Zettel's own peer message under R15, as its own prompt", () => {
     // Arrange
-    const message = peerRecord({ from: "agent-repl:parser-fix", hostInjected: true });
+    const message = peerRecord({ from: "zettel:parser-fix", hostInjected: true });
     // Act & Assert
     expect(convert(message)).toEqual([]);
   });
@@ -294,7 +294,7 @@ describe("convertUserRecord routing", () => {
 
 describe("isOwnPeerAddress", () => {
   it.each([
-    ["agent-repl's own address", "agent-repl:parser-fix", true],
+    ["Zettel's own address", "zettel:parser-fix", true],
     ["another session's socket address", "uds:/tmp/cc-socks/5398.sock", false],
     ["an in-session sender's name", "Explore", false],
     ["no address at all", undefined, false],

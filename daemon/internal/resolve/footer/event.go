@@ -5,12 +5,12 @@ import (
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/protoarm"
-	"agent-repld/internal/textline"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/protoarm"
+	"zettel/daemon/internal/textline"
 )
 
 // THE EVENTS THE STRIP DOES NOT DRAW: something the session just did or just

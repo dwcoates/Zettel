@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
 )
 
 // THE COMPOSER'S ENTRIES are a prompt still being typed: each entry targets a

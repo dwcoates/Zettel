@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/classifier"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/classifier"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // newVendorBlockHarness is the harness whose delivered turns stand in flight
@@ -334,7 +334,7 @@ func TestAForceReleaseOfAVendorBlockHoldWaitsForTheVendor(t *testing.T) {
 
 func TestTheVendorServingWhileNoSessionIsUpReleasesNothing(t *testing.T) {
 	// Arrange: the block lifted, but the session went down meanwhile (an
-	// agent-repl fault) -- the session's coming up releases the holds.
+	// Zettel fault) -- the session's coming up releases the holds.
 	h := newVendorBlockHarness(t)
 	h.footer.standVendorBlock("usage_limit")
 	submitAll(t, h, "t1")

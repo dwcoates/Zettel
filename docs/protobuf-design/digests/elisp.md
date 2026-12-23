@@ -37,7 +37,7 @@ field names are cited so the schema can be looked up.
 
 ## 2. Transport and encoding
 
-- `agentrepl.v1` is a CONNECT service, not gRPC, BECAUSE of its two clients:
+- `zettel.v1` is a CONNECT service, not gRPC, BECAUSE of its two clients:
   an xwidget WebKit view and elisp.
 
 - PROTOJSON is the elisp codec. Connect serves binary or JSON per client, so
@@ -72,8 +72,8 @@ field names are cited so the schema can be looked up.
   identifier. `RepositoryRef` is the same construction for a repo's main
   worktree; clients get one from the roster's repo sections.
 
-- These live in a NEW LEAF PACKAGE `workspace.v1`, not in `agentrepl.v1`,
-  because `frontend.v1` must not import `agentrepl.v1`.
+- These live in a NEW LEAF PACKAGE `workspace.v1`, not in `zettel.v1`,
+  because `frontend.v1` must not import `zettel.v1`.
 
 - The refs are TYPED ECHO TOKENS: the daemon mints, the client echoes back
   unchanged. A client that CONSTRUCTS an id rather than echoing one is wrong in
@@ -365,7 +365,7 @@ the merge began stay held.
     `SetWorkspaceRosterView` never exists. The roster carries BOTH groupings
     fully resolved and the client draws the one its local preference picks.
 
-- MERGE ROUND-TRIPS. `agentrepl.v1/shared.proto` is deleted: `MergeStatus` →
+- MERGE ROUND-TRIPS. `zettel.v1/shared.proto` is deleted: `MergeStatus` →
   the feed's merge bubble; `MergeDequeueOffer` → the tray's `HeldOffer`,
   answered by `AnswerHeldOffer`; `HibernationDetail` → dead with hibernation.
   The merge queue's visible state rides the merge bubbles' queue tabs and the

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"agentrepl/shim-store/internal/logging"
+	"zettel/shim-store/internal/logging"
 
 	"connectrpc.com/connect"
 )

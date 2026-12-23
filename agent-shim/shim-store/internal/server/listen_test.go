@@ -1,7 +1,6 @@
 package server
 
 import (
-	"agentrepl/shim-store/internal/testclose"
 	"crypto/rand"
 	"encoding/hex"
 	"io"
@@ -9,8 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zettel/shim-store/internal/testclose"
 
-	"agentrepl/shim-store/internal/logging"
+	"zettel/shim-store/internal/logging"
 )
 
 // shortSocketPath builds a unix socket path inside the platform's sun_path

@@ -18,7 +18,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   UpdateSidebarViewRequestSchema,
   UpdateSidebarViewResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_sidebar_view_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
 import type { RosterSectionMenu, RosterShownSection } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { createLogger } from "../log.js";
 import type { DaemonContext } from "../rpc/context.js";

@@ -76,7 +76,7 @@ describe("contextBucketOf", () => {
 });
 
 describe("the cache prices", () => {
-  const WEIGHTS = JSON.parse(readFileSync(new URL("../../../../../skills/agent-repl-metrics/spend-weights.json", import.meta.url), "utf8")) as {
+  const WEIGHTS = JSON.parse(readFileSync(new URL("../../../../../skills/zettel-metrics/spend-weights.json", import.meta.url), "utf8")) as {
     kinds: Record<string, number>;
   };
 

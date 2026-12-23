@@ -17,7 +17,7 @@ Mode: autonomous (pre-approved by the owner).
 ## Assumptions (autonomous mode)
 
 - The figma→idl surface is `frontend.v1` (the roster); the arrangement verb
-  surface is `agentrepl.v1.ArrangeSidebar`.
+  surface is `zettel.v1.ArrangeSidebar`.
 - Systems: daemon (resolver + wsm store + ArrangeSidebar verb), webapp
   (sidebar drawing + drag), editor lisp (wire decode + tab-bar walk).
 - Non-additive: `frontend.v1.RosterOpenRow.repository_divider` is retired.
@@ -43,10 +43,10 @@ Mode: autonomous (pre-approved by the owner).
 - CONSEQUENCES: every walker of open rows (daemon tab numbering, webapp
   `tab-numbers.ts`, `entries.ts`, `keyed-rows.ts`, lisp `roster.el` walk) must
   visit `children` then each block's `rows`, in that order, which is also the
-  tab order. The lisp decoder `agent-repl-wire-decode-roster-open-row` must
+  tab order. The lisp decoder `zettel-workspace-wire-decode-roster-open-row` must
   accept `repositoryBlocks` and stop accepting `repositoryDivider`.
 
-### 2. `agentrepl.v1.ArrangeSidebarRequest.move_repository_block`
+### 2. `zettel.v1.ArrangeSidebarRequest.move_repository_block`
 
 - WHAT: `ArrangeMoveRepositoryBlock { parent, repository, oneof to { before,
   end } }` (arm 10, after master's `by_agent` took 9) and error arm `no_repository_block` (13, after master's `main_workspace_not_sortable` took 12).

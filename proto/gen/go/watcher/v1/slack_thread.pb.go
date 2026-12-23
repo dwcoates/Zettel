@@ -3,7 +3,7 @@
 // message read from the thread.
 //
 // HOW THE WATCHER READS SLACK. Every read and every post runs the user's own
-// `gns` command line (the one way agent-repl reaches Slack): a thread's new
+// `gns` command line (the one way Zettel reaches Slack): a thread's new
 // messages stream from the channel's echo pipe
 // (`gns pipe read user.<login>.tools.slack.channel.<channel>.echo --follow
 // --tag thread_ts:<root>`), the Watcher's cursor into that pipe is durable, and
@@ -27,7 +27,7 @@
 // subscription's nonces is its own and is dropped as it arrives.
 //
 // THE MIRROR OF
-// agentrepl.v1's slack_thread.proto: every message, field name and number is the
+// zettel.v1's slack_thread.proto: every message, field name and number is the
 // same, so the daemon translates between the two on the wire, and its
 // descriptor-parity test fails the moment either side changes alone
 // (proto/AGENTS.md, "An auxiliary service's protos are its own").
@@ -975,7 +975,7 @@ const file_watcher_v1_slack_thread_proto_rawDesc = "" +
 	"\x02ts\x18\x01 \x01(\tR\x02ts\x12\x16\n" +
 	"\x06author\x18\x02 \x01(\tR\x06author\x12\x12\n" +
 	"\x04text\x18\x03 \x01(\tR\x04text\x12\x19\n" +
-	"\bown_post\x18\x04 \x01(\bR\aownPostB&Z$agentrepl/proto/watcher/v1;watcherv1b\x06proto3"
+	"\bown_post\x18\x04 \x01(\bR\aownPostB#Z!zettel/proto/watcher/v1;watcherv1b\x06proto3"
 
 var (
 	file_watcher_v1_slack_thread_proto_rawDescOnce sync.Once

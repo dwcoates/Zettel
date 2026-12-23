@@ -518,7 +518,7 @@ describe("code spans that are home-relative paths", () => {
   });
 
   it("inline leaves a non-path code span plain", () => {
-    expect(inline("run `agent-repl-send`")).toBe("run <code>agent-repl-send</code>");
+    expect(inline("run `zettel-workspace-send`")).toBe("run <code>zettel-workspace-send</code>");
   });
 
   it("inline does not nest a ~/ code span inside an explicit link", () => {

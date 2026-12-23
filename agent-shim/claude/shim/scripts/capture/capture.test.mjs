@@ -25,7 +25,7 @@ import { describe, expect, it, vi } from "vitest";
 import { TOKEN_ENV_VARS } from "./auth.mjs";
 import { isPromptDriven } from "./worlds.mjs";
 import {
-  AGENT_REPL_STATE_ENV_VARS,
+  ZETTEL_STATE_ENV_VARS,
   CAPTURE_FLAG,
   CaptureRefusedError,
   EXIT_REFUSED,
@@ -45,7 +45,7 @@ import {
   findCaptureResidue,
   fireTriggers,
   lateReclaimSlug,
-  liveAgentReplStateDir,
+  liveZettelStateDir,
   liveDispatchesNaming,
   loadPrompts,
   mergeTreeAnonymized,
@@ -455,11 +455,11 @@ describe("createWorld", () => {
   });
 });
 
-describe("childEnvFor — a capture never reaches the live agent-repl state root", () => {
+describe("childEnvFor — a capture never reaches the live Zettel state root", () => {
   const TOKEN_AUTH = { mode: "inherited_token", tokenVar: "ANTHROPIC_API_KEY" };
-  const WORLD = { configDir: "/scratch/config", agentReplStateDir: "/scratch/agent-repl-state" };
+  const WORLD = { configDir: "/scratch/config", zettelStateDir: "/scratch/zettel-workspace-state" };
 
-  it.each(AGENT_REPL_STATE_ENV_VARS)("points %s at the world's scratch state root", (name) => {
+  it.each(ZETTEL_STATE_ENV_VARS)("points %s at the world's scratch state root", (name) => {
     // Arrange
     const env = { HOME: "/home/op" };
 
@@ -467,18 +467,18 @@ describe("childEnvFor — a capture never reaches the live agent-repl state root
     const out = childEnvFor(TOKEN_AUTH, WORLD, env);
 
     // Assert
-    expect(out[name]).toBe("/scratch/agent-repl-state");
+    expect(out[name]).toBe("/scratch/zettel-workspace-state");
   });
 
-  it("overrides an inherited AGENT_REPL_STATE_DIR naming the live root", () => {
+  it("overrides an inherited ZETTEL_STATE_DIR naming the live root", () => {
     // Arrange
-    const env = { AGENT_REPL_STATE_DIR: "/home/op/.claude-emacs" };
+    const env = { ZETTEL_STATE_DIR: "/home/op/.claude-emacs" };
 
     // Act
     const out = childEnvFor(TOKEN_AUTH, WORLD, env);
 
     // Assert
-    expect(out.AGENT_REPL_STATE_DIR).toBe("/scratch/agent-repl-state");
+    expect(out.ZETTEL_STATE_DIR).toBe("/scratch/zettel-workspace-state");
   });
 
   it("keeps the daemon's ownership mark", () => {
@@ -486,7 +486,7 @@ describe("childEnvFor — a capture never reaches the live agent-repl state root
     const out = childEnvFor(TOKEN_AUTH, WORLD, {});
 
     // Assert
-    expect(out.AGENT_REPL_OWNED).toBe("1");
+    expect(out.ZETTEL_OWNED).toBe("1");
   });
 
   it("keeps the account root the auth mode names", () => {
@@ -498,13 +498,13 @@ describe("childEnvFor — a capture never reaches the live agent-repl state root
   });
 });
 
-describe("createWorld's agent-repl state root", () => {
+describe("createWorld's Zettel state root", () => {
   it("lives inside the world's scratch", () => {
     // Act
     const world = createWorld({ mode: "inherited_token", tokenVar: "ANTHROPIC_API_KEY" }, "state-root");
 
     // Assert
-    expect(world.agentReplStateDir).toBe(path.join(world.scratch, "agent-repl-state"));
+    expect(world.zettelStateDir).toBe(path.join(world.scratch, "zettel-workspace-state"));
   });
 
   it("exists before the vendor starts", () => {
@@ -512,26 +512,26 @@ describe("createWorld's agent-repl state root", () => {
     const world = createWorld({ mode: "inherited_token", tokenVar: "ANTHROPIC_API_KEY" }, "state-root");
 
     // Assert
-    expect(existsSync(world.agentReplStateDir)).toBe(true);
+    expect(existsSync(world.zettelStateDir)).toBe(true);
   });
 });
 
-describe("liveAgentReplStateDir", () => {
+describe("liveZettelStateDir", () => {
   it("is ~/.claude-emacs when nothing relocates it", () => {
-    expect(liveAgentReplStateDir({}, "/home/op")).toBe("/home/op/.claude-emacs");
+    expect(liveZettelStateDir({}, "/home/op")).toBe("/home/op/.claude-emacs");
   });
 
-  it("follows AGENT_REPL_STATE_DIR when the operator set one", () => {
-    expect(liveAgentReplStateDir({ AGENT_REPL_STATE_DIR: "/elsewhere" }, "/home/op")).toBe("/elsewhere");
+  it("follows ZETTEL_STATE_DIR when the operator set one", () => {
+    expect(liveZettelStateDir({ ZETTEL_STATE_DIR: "/elsewhere" }, "/home/op")).toBe("/elsewhere");
   });
 
-  it("treats an empty AGENT_REPL_STATE_DIR as unset", () => {
-    expect(liveAgentReplStateDir({ AGENT_REPL_STATE_DIR: "" }, "/home/op")).toBe("/home/op/.claude-emacs");
+  it("treats an empty ZETTEL_STATE_DIR as unset", () => {
+    expect(liveZettelStateDir({ ZETTEL_STATE_DIR: "" }, "/home/op")).toBe("/home/op/.claude-emacs");
   });
 });
 
 describe("liveDispatchesNaming — the live-registry tripwire", () => {
-  const NEEDLE = "/tmp/agent-repl-capture-x-abc";
+  const NEEDLE = "/tmp/zettel-capture-x-abc";
 
   function stateRoot(files) {
     const root = mkdtempSync(path.join(tmpdir(), "capture-tripwire-"));
@@ -1148,12 +1148,12 @@ describe("waitForVendorChildExit — the ordering hole's structural fix", () => 
 });
 
 describe("findCaptureResidue", () => {
-  it("finds an agent-repl-capture-* directory left under projects/", () => {
+  it("finds a zettel-capture-* directory left under projects/", () => {
     const accountRoot = realpathSync(mkdtempSync(path.join(tmpdir(), "capture-residue-")));
     const residue = path.join(
       accountRoot,
       "projects",
-      "-private-var-folders-agent-repl-capture-prose-streamed-abc123-cwd",
+      "-private-var-folders-zettel-capture-prose-streamed-abc123-cwd",
     );
     mkdirSync(residue, { recursive: true });
     expect(findCaptureResidue(accountRoot)).toEqual([residue]);
@@ -1176,7 +1176,7 @@ describe("findCaptureResidue", () => {
 describe("assertNoCaptureResidue", () => {
   it("does nothing under a non-config-root auth mode", () => {
     const accountRoot = realpathSync(mkdtempSync(path.join(tmpdir(), "capture-residue-")));
-    mkdirSync(path.join(accountRoot, "projects", "agent-repl-capture-leftover"), {
+    mkdirSync(path.join(accountRoot, "projects", "zettel-capture-leftover"), {
       recursive: true,
     });
     expect(() =>
@@ -1194,7 +1194,7 @@ describe("assertNoCaptureResidue", () => {
 
   it("throws — loud, never silent — naming the exact residue path", () => {
     const accountRoot = realpathSync(mkdtempSync(path.join(tmpdir(), "capture-residue-")));
-    const residue = path.join(accountRoot, "projects", "agent-repl-capture-leftover");
+    const residue = path.join(accountRoot, "projects", "zettel-capture-leftover");
     mkdirSync(residue, { recursive: true });
     expect(() => assertNoCaptureResidue({ mode: AUTH_CONFIG_ROOT }, [{ accountRoot }])).toThrow(
       new RegExp(residue.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),

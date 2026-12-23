@@ -10,17 +10,17 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	"zettel/logging/logsite"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/backoff"
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/daemonaddr"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/backoff"
+	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/daemonaddr"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/wsm"
 )
 
 // FaultAdoptionExpired is the fault kind an expired adoption window records.
@@ -301,11 +301,11 @@ func (c *controller) beginHandover(ctx context.Context, ask Ask) (*handoverPlan,
 	c.fixServed(slot, address, workspaces, untransferable, fields)
 
 	announced := daemonaddr.ClientAddress(c.deps.SharedAddress(), address)
-	c.deps.Announcer.ShutdownAnnounced(&agentreplv1.DaemonShutdownAnnounced{
+	c.deps.Announcer.ShutdownAnnounced(&zettelv1.DaemonShutdownAnnounced{
 		Address: &announced,
-		Cause: &agentreplv1.DaemonShutdownCause{
-			Kind: &agentreplv1.DaemonShutdownCause_SelfMergeRollout{
-				SelfMergeRollout: &agentreplv1.DaemonShutdownSelfMergeRollout{},
+		Cause: &zettelv1.DaemonShutdownCause{
+			Kind: &zettelv1.DaemonShutdownCause_SelfMergeRollout{
+				SelfMergeRollout: &zettelv1.DaemonShutdownSelfMergeRollout{},
 			},
 		},
 		ExpectedOutageMs: int64(c.deps.ExpectedOutage / 1e6),

@@ -9,9 +9,9 @@ package handler
 // so these methods are deliberately thin adapters onto the typed conversion.
 
 import (
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-claude-sidecar/internal/convert"
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/convert"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // seamObserver adapts the reader's plain callbacks to the converter's typed

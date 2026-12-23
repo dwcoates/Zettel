@@ -9,9 +9,9 @@ import (
 	"sort"
 	"strings"
 
-	storev1 "agentrepl/proto/store/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/structpb"
+	storev1 "zettel/proto/store/v1"
 )
 
 // shape.go — THE SHAPE CATALOG OF EVERY LINE THIS SIDECAR DOES NOT STORE

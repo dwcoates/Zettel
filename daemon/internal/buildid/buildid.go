@@ -32,7 +32,7 @@ import (
 	"strings"
 	"sync"
 
-	"agentrepl/logging/buildreport"
+	"zettel/logging/buildreport"
 )
 
 // File answers a file's content hash.
@@ -60,7 +60,7 @@ func Webapp(dist string) (string, error) {
 
 // loadModule is config.el's loader form, anchored at the start of a line
 // exactly as the loader's own top-level calls are written.
-var loadModule = regexp.MustCompile(`^\(agent-repl--load-module "([^"]+)"\)`)
+var loadModule = regexp.MustCompile(`^\(zettel-workspace--load-module "([^"]+)"\)`)
 
 // ElispModules answers the module names config.el loads, in load order.
 func ElispModules(moduleRoot string) ([]string, error) {
@@ -80,7 +80,7 @@ func ElispModules(moduleRoot string) ([]string, error) {
 		return nil, fmt.Errorf("buildid: scan %s: %w", config, err)
 	}
 	if len(modules) == 0 {
-		return nil, fmt.Errorf("buildid: %s loads no module through agent-repl--load-module", config)
+		return nil, fmt.Errorf("buildid: %s loads no module through zettel-workspace--load-module", config)
 	}
 	return modules, nil
 }

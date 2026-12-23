@@ -6,7 +6,7 @@ package testservice.v1;
 
 import "testservice/v1/run.proto";
 
-option go_package = "agentrepl/proto/testservice/v1;testservicev1";
+option go_package = "zettel/proto/testservice/v1;testservicev1";
 
 // Watches RUN from line FROM_LINE on. The stream sends every recorded line
 // from FROM_LINE in order, then each new one as the run writes it, and ends

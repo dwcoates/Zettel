@@ -5,20 +5,20 @@ import (
 	"strings"
 	"testing"
 
-	testrunv1 "agentrepl/proto/testrun/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
-	"agentrepl/testrun/internal/gobuild"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/sched"
-	"agentrepl/testrun/internal/suites"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/gobuild"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/sched"
+	"zettel/testrun/internal/suites"
+	"zettel/testrun/roster"
 )
 
 // layout places the module where the repository keeps it; resolution is path
 // arithmetic, so no file needs to exist.
-var layout = suites.Layout{Repo: "/r", Module: "/r/modules/app/agent-repl"}
+var layout = suites.Layout{Repo: "/r", Module: "/r/modules/app/zettel"}
 
-const mod = "modules/app/agent-repl/"
+const mod = "modules/app/zettel/"
 
 func goAll(dir string) *testrunv1.TestSelection {
 	return &testrunv1.TestSelection{Target: &testrunv1.TestSelection_GoPackage{GoPackage: &testrunv1.TestSelectionGoPackage{
@@ -233,22 +233,22 @@ func TestNarrowRunsOnlyTheNamedGoTests(t *testing.T) {
 
 func TestNarrowToOneSubtestBuildsItsPackage(t *testing.T) {
 	// Arrange
-	r, err := Resolve(request(goNamed(mod+"daemon/cmd/agent-repld", sub("TestB", []string{"an_accepted_move"}))), layout)
+	r, err := Resolve(request(goNamed(mod+"daemon/cmd/zettel", sub("TestB", []string{"an_accepted_move"}))), layout)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Act
-	got, err := r.Narrow(suiteNamed(t, "daemon"), goUnits("daemon", "cmd/agent-repld"))
+	got, err := r.Narrow(suiteNamed(t, "daemon"), goUnits("daemon", "cmd/zettel"))
 
 	// Assert
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Splits) != 1 || got.Splits[0].Group != "daemon:cmd/agent-repld/TestB/an_accepted_move" {
+	if len(got.Splits) != 1 || got.Splits[0].Group != "daemon:cmd/zettel/TestB/an_accepted_move" {
 		t.Fatalf("splits = %+v, want the subtest path's own", got.Splits)
 	}
-	if b := builtPackages(t, got); !reflect.DeepEqual(b, [][]string{{"cmd/agent-repld"}}) {
+	if b := builtPackages(t, got); !reflect.DeepEqual(b, [][]string{{"cmd/zettel"}}) {
 		t.Fatalf("builds = %v, want the subtest's package built", b)
 	}
 }

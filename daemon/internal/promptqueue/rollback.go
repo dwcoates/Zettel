@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/holdfold"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/promptorigin"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/holdfold"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/promptorigin"
+	"zettel/daemon/internal/wsm"
 )
 
 const (
@@ -99,7 +99,7 @@ func (q *queue) RollBack(ctx context.Context, ws ids.WorkspaceID, since time.Tim
 }
 
 // RollBackHeld is the stop key taking back a prompt the user sent while a turn
-// runs, before anything answered it (agentrepl.v1.InterruptTurn
+// runs, before anything answered it (zettel.v1.InterruptTurn
 // .roll_back_unanswered): a HELD prompt is rolled back just as a sent one is,
 // so long as nothing a reader sees as the agent answering has been drawn in
 // the root feed since it was queued (feed.Resolver.AnsweredSince). The

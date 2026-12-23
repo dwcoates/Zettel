@@ -1,5 +1,5 @@
 // Package sessionwhy says WHY each live session is up: the one reason, from a
-// closed vocabulary, that agentrepl_sessions_up counts it under. A session is
+// closed vocabulary, that zettel_sessions_up counts it under. A session is
 // up because work runs in it, because something keeps it up on purpose (the
 // user looking at it, remote control, a settings visit, a keep-alive, its
 // park grace), or because a stand-down that should have taken it has not (the
@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // Reason is why a live session is up.
@@ -228,7 +228,7 @@ func (t *Table) Facts(ws ids.WorkspaceID) Facts {
 
 // Census answers why every session this daemon holds up is up, from the
 // fleet's live sessions and the table. It is THE ONE SOURCE every count of
-// sessions up reads (the agentrepl_sessions_up gauge, the session state of
+// sessions up reads (the zettel_sessions_up gauge, the session state of
 // each loaded page, the sidebar's version hover), so no two can disagree.
 type Census struct {
 	// Live answers every workspace this daemon holds a shim for

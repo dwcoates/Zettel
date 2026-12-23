@@ -53,8 +53,8 @@ npm run generate
 
 ## Testing
 
-Tests run through the daemon (`agent-repld test run -suite tree-sitter-tldr`;
-the `agent-repl-tests` skill says how). The `tree-sitter-tldr` roster suite runs each grammar's corpus
+Tests run through the daemon (`zettel test run -suite tree-sitter-tldr`;
+the `zettel-tests` skill says how). The `tree-sitter-tldr` roster suite runs each grammar's corpus
 (`<grammar>/test/corpus/`, one case per edge) and checks every committed
 generated file. A corpus expectation is written by `tree-sitter test --update`
 and then read by hand: `--update` records whatever the grammar does, right or

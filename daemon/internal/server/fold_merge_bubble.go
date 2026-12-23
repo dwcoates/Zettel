@@ -6,7 +6,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // FoldMergeBubble records the reader's fold on a merge bubble. See
@@ -17,13 +17,13 @@ import (
 // and restart (resolve/feed/mergefold.go).
 func (s *server) FoldMergeBubble(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.FoldMergeBubbleRequest],
-) (*connect.Response[agentreplv1.FoldMergeBubbleResponse], error) {
+	req *connect.Request[zettelv1.FoldMergeBubbleRequest],
+) (*connect.Response[zettelv1.FoldMergeBubbleResponse], error) {
 	const rpc = "FoldMergeBubble"
 	if err := validateFoldMergeBubbleRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.FoldMergeBubbleResponse{}
+	resp := &zettelv1.FoldMergeBubbleResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -37,6 +37,6 @@ func (s *server) FoldMergeBubble(
 			Fields: map[string]any{"row": row},
 		}))
 	}
-	resp.Result = &agentreplv1.FoldMergeBubbleResponse_Success{Success: &agentreplv1.FoldMergeBubbleSuccess{}}
+	resp.Result = &zettelv1.FoldMergeBubbleResponse_Success{Success: &zettelv1.FoldMergeBubbleSuccess{}}
 	return connect.NewResponse(resp), nil
 }

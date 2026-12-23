@@ -23,12 +23,12 @@ import (
 
 // EnvHotspot names the hotspot (the macOS network name, the Linux connection
 // name); persistentwifi reads the same variable.
-const EnvHotspot = "AGENT_REPL_PERSISTENT_WIFI_HOTSPOT"
+const EnvHotspot = "ZETTEL_PERSISTENT_WIFI_HOTSPOT"
 
 // ToolTimeout bounds one `nmcli` call. NOT YET MEASURED: nmcli exists only on
 // a Linux host, and the install was developed on a Mac with none (2026-12-02),
 // so this is a provisional bound for a local D-Bus call. The first Linux run
-// of `agent-repl-wifi hotspot-data check` times it, and the bound is then
+// of `zettel-wifi hotspot-data check` times it, and the bound is then
 // resized to two to three times that.
 const ToolTimeout = 2 * time.Second
 
@@ -61,7 +61,7 @@ type Exec func(ctx context.Context, argv []string) (string, error)
 var ErrNotSettable = errors.New("the hotspot's Low Data Mode cannot be set without the owner")
 
 // MacOSWalkthrough is what the owner does on macOS.
-const MacOSWalkthrough = "open System Settings > Wi-Fi, click Details next to the hotspot, turn on Low data mode, then run `agent-repl-wifi hotspot-data confirm`"
+const MacOSWalkthrough = "open System Settings > Wi-Fi, click Details next to the hotspot, turn on Low data mode, then run `zettel-wifi hotspot-data confirm`"
 
 // Check reads the hotspot's standing. stateDir is where macOS's confirmation lives.
 func Check(ctx context.Context, goos, hotspot, stateDir string, run Exec) (Result, error) {

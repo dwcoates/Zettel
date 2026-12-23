@@ -8,7 +8,7 @@ import (
 	"strings"
 	"syscall"
 
-	"agentrepl/testrun/internal/cores"
+	"zettel/testrun/internal/cores"
 )
 
 // SandboxExec is the seatbelt launcher every keyed unit starts under.
@@ -71,14 +71,14 @@ var canonicalEnv = map[string]string{
 // conditions (its temp root, its RAM disk, its logs, its priority), which a
 // test uses to place things and never as an input.
 var runScopedEnvNames = map[string]bool{
-	"TMPDIR":                           true,
-	"AGENT_REPL_TEST_SHORT_BASE":       true,
-	"AGENT_REPL_TEST_RUN_LOG":          true,
-	"AGENT_REPL_INTEGRATION_ARTIFACTS": true,
-	"AGENT_REPL_E2E_ARTIFACTS":         true,
-	"AGENT_REPL_PROFILE_ROOT":          true,
-	cores.EnvBackground:                true,
-	"AGENT_REPL_TEST_NICENESS":         true,
+	"TMPDIR":                       true,
+	"ZETTEL_TEST_SHORT_BASE":       true,
+	"ZETTEL_TEST_RUN_LOG":          true,
+	"ZETTEL_INTEGRATION_ARTIFACTS": true,
+	"ZETTEL_E2E_ARTIFACTS":         true,
+	"ZETTEL_PROFILE_ROOT":          true,
+	cores.EnvBackground:            true,
+	"ZETTEL_TEST_NICENESS":         true,
 	// The run's mark on its units, so a run nested in one is refused.
 	cores.NestedEnv: true,
 	// The unit's tag, which the runner sets as it starts the unit, after the

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"agentrepl/logging/sockethold"
+	"zettel/logging/sockethold"
 )
 
 func TestStartGrantsTheSocketsItHolds(t *testing.T) {

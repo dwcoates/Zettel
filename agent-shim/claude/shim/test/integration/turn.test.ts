@@ -1774,7 +1774,7 @@ describe("keep-alives", () => {
     const gate = detachGate();
     try {
       // Arrange: a real turn, a keep-alive after it, then the turn that backgrounds the shell.
-      const shim = await spawnShim({ env: { AGENT_REPL_FAKE_DETACH_GATE: gate.path } });
+      const shim = await spawnShim({ env: { ZETTEL_FAKE_DETACH_GATE: gate.path } });
       await shim.clients.h1.startSession(freshSession());
       turnStarted(await shim.clients.h1.startTurn(startTurnRequest({ turn: "t1", text: "before the shell" })));
       await servedLanded(shim, "before the shell");
@@ -2412,7 +2412,7 @@ describe("RollBackSession", () => {
 
   test("files the vendor cannot restore refuse files_not_restorable", async () => {
     // ITS OWN SHIM: the only case needing a vendor that refuses to rewind files.
-    const shim = await spawnShim({ env: { AGENT_REPL_FAKE_REFUSE: "rewind_files" } });
+    const shim = await spawnShim({ env: { ZETTEL_FAKE_REFUSE: "rewind_files" } });
     await shim.clients.h1.startSession(freshSession());
     await wholeTurn(shim, "t1", "!md");
     await wholeTurn(shim, "t2", "!md");
@@ -2455,7 +2455,7 @@ describe("StartTurn of an agent's prompt", () => {
     expect([prompt.origin, entryFrame(terminal)?.result.case]).toEqual([conversationv1.PromptOrigin.AGENT_SENT, "success"]);
   });
 
-  test("the vendor files the prompt as a peer message from agent-repl", async () => {
+  test("the vendor files the prompt as a peer message from Zettel", async () => {
     const { shim, started } = await canonicalSession();
     const mine = since(shim, [started.vendorSessionId]);
     const watch = openStream((options) => shim.clients.h1.watchAgent(watchAgentRequest(), options));
@@ -2467,7 +2467,7 @@ describe("StartTurn of an agent's prompt", () => {
     await untilTerminal(watch);
 
     const record = mine.transcript(started.vendorSessionId).find((line) => line.uuid === promptVendorUuid(turn));
-    expect(record?.origin).toMatchObject({ kind: "peer", from: "agent-repl:parser-fix", fromMode: "prompting" });
+    expect(record?.origin).toMatchObject({ kind: "peer", from: "zettel:parser-fix", fromMode: "prompting" });
   });
 
   test("a sender whose class is not this session's is refused vendor_refused, not left to stall", async () => {

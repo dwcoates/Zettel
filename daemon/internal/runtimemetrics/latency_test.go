@@ -1,18 +1,18 @@
 package runtimemetrics
 
 import (
-	"agent-repld/internal/powerlabels/powerlabelstest"
 	"context"
 	"errors"
 	"math"
 	"strings"
 	"testing"
+	"zettel/daemon/internal/powerlabels/powerlabelstest"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/wsm"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
@@ -39,17 +39,17 @@ func mustContain(t *testing.T, body string, want ...string) {
 }
 
 func TestValidateReportedLatency(t *testing.T) {
-	switchRepeat := agentreplv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_REPEAT
+	switchRepeat := zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_REPEAT
 	tests := []struct {
 		name    string
-		latency *agentreplv1.ReportedLatency
+		latency *zettelv1.ReportedLatency
 		want    string
 	}{
-		{name: "a known kind and a finite duration", latency: &agentreplv1.ReportedLatency{Kind: switchRepeat, Seconds: 0.08}, want: "switch_repeat"},
-		{name: "an unspecified kind", latency: &agentreplv1.ReportedLatency{Seconds: 0.08}},
-		{name: "a negative duration", latency: &agentreplv1.ReportedLatency{Kind: switchRepeat, Seconds: -1}},
-		{name: "a NaN duration", latency: &agentreplv1.ReportedLatency{Kind: switchRepeat, Seconds: math.NaN()}},
-		{name: "an infinite duration", latency: &agentreplv1.ReportedLatency{Kind: switchRepeat, Seconds: math.Inf(1)}},
+		{name: "a known kind and a finite duration", latency: &zettelv1.ReportedLatency{Kind: switchRepeat, Seconds: 0.08}, want: "switch_repeat"},
+		{name: "an unspecified kind", latency: &zettelv1.ReportedLatency{Seconds: 0.08}},
+		{name: "a negative duration", latency: &zettelv1.ReportedLatency{Kind: switchRepeat, Seconds: -1}},
+		{name: "a NaN duration", latency: &zettelv1.ReportedLatency{Kind: switchRepeat, Seconds: math.NaN()}},
+		{name: "an infinite duration", latency: &zettelv1.ReportedLatency{Kind: switchRepeat, Seconds: math.Inf(1)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -103,7 +103,7 @@ func TestAHistogramIsServedAsOneCumulativeSeries(t *testing.T) {
 func TestAnObservedLatencyIsServedInItsBuckets(t *testing.T) {
 	// Arrange
 	s, _ := openSurface(t)
-	kind := ReportedKinds[agentreplv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_REPEAT]
+	kind := ReportedKinds[zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_REPEAT]
 
 	// Act
 	s.ObserveLatency("ws1", kind, 0.04)
@@ -112,29 +112,29 @@ func TestAnObservedLatencyIsServedInItsBuckets(t *testing.T) {
 
 	// Assert
 	mustContain(t, body,
-		`agentrepl_latency_seconds_bucket{latency="switch_repeat",workspace="ws1",le="0.033"} 0`,
-		`agentrepl_latency_seconds_bucket{latency="switch_repeat",workspace="ws1",le="0.05"} 1`,
-		`agentrepl_latency_seconds_bucket{latency="switch_repeat",workspace="ws1",le="0.2"} 2`,
-		`agentrepl_latency_seconds_count{latency="switch_repeat",workspace="ws1"} 2`,
-		`agentrepl_latency_seconds_sum{latency="switch_repeat",workspace="ws1"} 0.19`,
+		`zettel_latency_seconds_bucket{latency="switch_repeat",workspace="ws1",le="0.033"} 0`,
+		`zettel_latency_seconds_bucket{latency="switch_repeat",workspace="ws1",le="0.05"} 1`,
+		`zettel_latency_seconds_bucket{latency="switch_repeat",workspace="ws1",le="0.2"} 2`,
+		`zettel_latency_seconds_count{latency="switch_repeat",workspace="ws1"} 2`,
+		`zettel_latency_seconds_sum{latency="switch_repeat",workspace="ws1"} 0.19`,
 	)
 }
 
 func TestValidateEditorLatency(t *testing.T) {
-	stall := agentreplv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL
+	stall := zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL
 	tests := []struct {
 		name    string
-		latency *agentreplv1.ReportedEditorLatency
+		latency *zettelv1.ReportedEditorLatency
 		want    string
 	}{
-		{name: "a stall", latency: &agentreplv1.ReportedEditorLatency{Kind: stall, Seconds: 0.2}, want: "editor_stall"},
-		{name: "an elisp reload", latency: &agentreplv1.ReportedEditorLatency{Kind: agentreplv1.EditorLatencyKind_EDITOR_LATENCY_KIND_ELISP_RELOAD, Seconds: 0.2}, want: "elisp_reload"},
-		{name: "an input wait", latency: &agentreplv1.ReportedEditorLatency{Kind: agentreplv1.EditorLatencyKind_EDITOR_LATENCY_KIND_INPUT_WAIT, Seconds: 0.2}, want: "editor_input_wait"},
-		{name: "a viewed reattach", latency: &agentreplv1.ReportedEditorLatency{Kind: agentreplv1.EditorLatencyKind_EDITOR_LATENCY_KIND_VIEWED_REATTACH, Seconds: 0.2}, want: "viewed_reattach"},
-		{name: "an unspecified kind", latency: &agentreplv1.ReportedEditorLatency{Seconds: 0.2}},
-		{name: "a negative duration", latency: &agentreplv1.ReportedEditorLatency{Kind: stall, Seconds: -1}},
-		{name: "a NaN duration", latency: &agentreplv1.ReportedEditorLatency{Kind: stall, Seconds: math.NaN()}},
-		{name: "an infinite duration", latency: &agentreplv1.ReportedEditorLatency{Kind: stall, Seconds: math.Inf(1)}},
+		{name: "a stall", latency: &zettelv1.ReportedEditorLatency{Kind: stall, Seconds: 0.2}, want: "editor_stall"},
+		{name: "an elisp reload", latency: &zettelv1.ReportedEditorLatency{Kind: zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_ELISP_RELOAD, Seconds: 0.2}, want: "elisp_reload"},
+		{name: "an input wait", latency: &zettelv1.ReportedEditorLatency{Kind: zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_INPUT_WAIT, Seconds: 0.2}, want: "editor_input_wait"},
+		{name: "a viewed reattach", latency: &zettelv1.ReportedEditorLatency{Kind: zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_VIEWED_REATTACH, Seconds: 0.2}, want: "viewed_reattach"},
+		{name: "an unspecified kind", latency: &zettelv1.ReportedEditorLatency{Seconds: 0.2}},
+		{name: "a negative duration", latency: &zettelv1.ReportedEditorLatency{Kind: stall, Seconds: -1}},
+		{name: "a NaN duration", latency: &zettelv1.ReportedEditorLatency{Kind: stall, Seconds: math.NaN()}},
+		{name: "an infinite duration", latency: &zettelv1.ReportedEditorLatency{Kind: stall, Seconds: math.Inf(1)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -160,27 +160,27 @@ func TestAnEditorLatencyIsServedUnderNoWorkspace(t *testing.T) {
 	s, _ := openSurface(t)
 
 	// Act
-	s.ObserveEditorLatency(EditorKinds[agentreplv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL], 0.15)
+	s.ObserveEditorLatency(EditorKinds[zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL], 0.15)
 	body := scrape(t, s)
 
 	// Assert
 	mustContain(t, body,
-		`agentrepl_latency_seconds_bucket{latency="editor_stall",workspace="",le="0.1"} 0`,
-		`agentrepl_latency_seconds_bucket{latency="editor_stall",workspace="",le="0.2"} 1`,
-		`agentrepl_latency_seconds_count{latency="editor_stall",workspace=""} 1`,
+		`zettel_latency_seconds_bucket{latency="editor_stall",workspace="",le="0.1"} 0`,
+		`zettel_latency_seconds_bucket{latency="editor_stall",workspace="",le="0.2"} 1`,
+		`zettel_latency_seconds_count{latency="editor_stall",workspace=""} 1`,
 	)
 }
 
 func TestAWorkspaceForgetKeepsTheEditorsLatencies(t *testing.T) {
 	// Arrange
 	s, _ := openSurface(t)
-	s.ObserveEditorLatency(EditorKinds[agentreplv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL], 0.15)
+	s.ObserveEditorLatency(EditorKinds[zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL], 0.15)
 
 	// Act
 	s.ForgetWorkspace("ws1")
 
 	// Assert
-	mustContain(t, scrape(t, s), `agentrepl_latency_seconds_count{latency="editor_stall",workspace=""} 1`)
+	mustContain(t, scrape(t, s), `zettel_latency_seconds_count{latency="editor_stall",workspace=""} 1`)
 }
 
 // frame builds a shim frame for counting run since with traffic and, when
@@ -219,35 +219,35 @@ func TestShimFramesFold(t *testing.T) {
 			name:   "a first frame adds its figures whole",
 			frames: []*shimv1.ShimMeasurements{frame(100, 500, 9000, ones(1), 1, 1.5)},
 			want: []string{
-				`agentrepl_vendor_bytes_sent_total{workspace="ws1"} 500`,
-				`agentrepl_vendor_bytes_received_total{workspace="ws1"} 9000`,
-				`agentrepl_latency_seconds_count{latency="vendor_first_output",workspace="ws1"} 1`,
+				`zettel_vendor_bytes_sent_total{workspace="ws1"} 500`,
+				`zettel_vendor_bytes_received_total{workspace="ws1"} 9000`,
+				`zettel_latency_seconds_count{latency="vendor_first_output",workspace="ws1"} 1`,
 			},
 		},
 		{
 			name:   "a later frame of the same run adds only its growth",
 			frames: []*shimv1.ShimMeasurements{frame(100, 500, 9000, ones(1), 1, 1.5), frame(100, 800, 9500, ones(3), 3, 4.5)},
 			want: []string{
-				`agentrepl_vendor_bytes_sent_total{workspace="ws1"} 800`,
-				`agentrepl_vendor_bytes_received_total{workspace="ws1"} 9500`,
-				`agentrepl_latency_seconds_count{latency="vendor_first_output",workspace="ws1"} 3`,
-				`agentrepl_latency_seconds_sum{latency="vendor_first_output",workspace="ws1"} 4.5`,
+				`zettel_vendor_bytes_sent_total{workspace="ws1"} 800`,
+				`zettel_vendor_bytes_received_total{workspace="ws1"} 9500`,
+				`zettel_latency_seconds_count{latency="vendor_first_output",workspace="ws1"} 3`,
+				`zettel_latency_seconds_sum{latency="vendor_first_output",workspace="ws1"} 4.5`,
 			},
 		},
 		{
 			name:   "a new counting run adds its figures whole, never going backwards",
 			frames: []*shimv1.ShimMeasurements{frame(100, 500, 9000, ones(2), 2, 3), frame(200, 100, 1000, ones(1), 1, 1)},
 			want: []string{
-				`agentrepl_vendor_bytes_sent_total{workspace="ws1"} 600`,
-				`agentrepl_vendor_bytes_received_total{workspace="ws1"} 10000`,
-				`agentrepl_latency_seconds_count{latency="vendor_first_output",workspace="ws1"} 3`,
+				`zettel_vendor_bytes_sent_total{workspace="ws1"} 600`,
+				`zettel_vendor_bytes_received_total{workspace="ws1"} 10000`,
+				`zettel_latency_seconds_count{latency="vendor_first_output",workspace="ws1"} 3`,
 			},
 		},
 		{
 			name:   "a frame that leaves a kind out keeps that kind's figures",
 			frames: []*shimv1.ShimMeasurements{frame(100, 500, 9000, ones(2), 2, 3), frame(100, 600, 9000, nil, 0, 0), frame(100, 600, 9000, ones(4), 4, 6)},
 			want: []string{
-				`agentrepl_latency_seconds_count{latency="vendor_first_output",workspace="ws1"} 4`,
+				`zettel_latency_seconds_count{latency="vendor_first_output",workspace="ws1"} 4`,
 			},
 		},
 	}
@@ -286,7 +286,7 @@ func TestAShimThatCountsNoTrafficPublishesNoTrafficSeries(t *testing.T) {
 	if strings.Contains(body, VendorBytesSentName+"{") || strings.Contains(body, VendorBytesReceivedName+"{") {
 		t.Fatalf("an uncounted traffic was published:\n%s", body)
 	}
-	mustContain(t, body, `agentrepl_latency_seconds_count{latency="vendor_first_output",workspace="ws1"} 1`)
+	mustContain(t, body, `zettel_latency_seconds_count{latency="vendor_first_output",workspace="ws1"} 1`)
 }
 
 func TestAnInvalidShimFrameIsRefusedOncePerCause(t *testing.T) {
@@ -343,7 +343,7 @@ func TestAShimFigureGoingBackwardsWithinARunIsRefused(t *testing.T) {
 	s.FoldShimMeasurements("ws1", frame(100, 400, 9000, ones(2), 2, 3))
 
 	// Assert
-	mustContain(t, scrape(t, s), `agentrepl_vendor_bytes_sent_total{workspace="ws1"} 500`)
+	mustContain(t, scrape(t, s), `zettel_vendor_bytes_sent_total{workspace="ws1"} 500`)
 	var refused bool
 	for _, r := range log.Records() {
 		if r.Level == "error" && strings.Contains(r.Context["error"].(string), "vendor traffic went from 500/9000 to 400/9000") {
@@ -364,7 +364,7 @@ func TestAValidFrameAfterARefusalIsRecordedAsRecovered(t *testing.T) {
 	s.FoldShimMeasurements("ws1", frame(100, 5, 5, nil, 0, 0))
 
 	// Assert
-	mustContain(t, scrape(t, s), `agentrepl_vendor_bytes_sent_total{workspace="ws1"} 5`)
+	mustContain(t, scrape(t, s), `zettel_vendor_bytes_sent_total{workspace="ws1"} 5`)
 	var recovered bool
 	for _, r := range log.Records() {
 		if r.Level == "info" && r.Message == "a shim's measurements are folded again" {
@@ -427,9 +427,9 @@ func TestObserveForgets(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			s, _ := openSurface(t)
-			s.ObserveLatency("ws1", ReportedKinds[agentreplv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PAGE_BOOT], 0.2)
+			s.ObserveLatency("ws1", ReportedKinds[zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PAGE_BOOT], 0.2)
 			s.FoldShimMeasurements("ws1", frame(100, 5, 5, nil, 0, 0))
-			s.ObserveLatency("ws2", ReportedKinds[agentreplv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PAGE_BOOT], 0.2)
+			s.ObserveLatency("ws2", ReportedKinds[zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PAGE_BOOT], 0.2)
 			db := s.ObserveForgets(forgettingDB{err: tt.forgetErr})
 
 			// Act
@@ -443,7 +443,7 @@ func TestObserveForgets(t *testing.T) {
 			if gone := !strings.Contains(body, `workspace="ws1"`); gone != tt.wantGone {
 				t.Fatalf("ws1 series gone = %v, want %v:\n%s", gone, tt.wantGone, body)
 			}
-			mustContain(t, body, `agentrepl_latency_seconds_count{latency="page_boot",workspace="ws2"} 1`)
+			mustContain(t, body, `zettel_latency_seconds_count{latency="page_boot",workspace="ws2"} 1`)
 		})
 	}
 }
@@ -481,9 +481,9 @@ func TestAShimsHeapIsServedAsItsLastSnapshot(t *testing.T) {
 
 	// Assert
 	mustContain(t, body,
-		`agentrepl_shim_heap_bytes{kind="used",workspace="ws1"} 15`,
-		`agentrepl_shim_heap_bytes{kind="total",workspace="ws1"} 20`,
-		`agentrepl_shim_heap_bytes{kind="external",workspace="ws1"} 4`,
+		`zettel_shim_heap_bytes{kind="used",workspace="ws1"} 15`,
+		`zettel_shim_heap_bytes{kind="total",workspace="ws1"} 20`,
+		`zettel_shim_heap_bytes{kind="external",workspace="ws1"} 4`,
 	)
 }
 
@@ -499,7 +499,7 @@ func TestANewShimRunWithNoHeapYetDropsTheOldHeap(t *testing.T) {
 	body := scrape(t, s)
 
 	// Assert
-	if strings.Contains(body, "agentrepl_shim_heap_bytes{") {
+	if strings.Contains(body, "zettel_shim_heap_bytes{") {
 		t.Fatalf("the old process's heap outlived its run:\n%s", body)
 	}
 }
@@ -516,7 +516,7 @@ func TestAForgottenWorkspaceLosesItsShimHeap(t *testing.T) {
 	body := scrape(t, s)
 
 	// Assert
-	if strings.Contains(body, "agentrepl_shim_heap_bytes{") {
+	if strings.Contains(body, "zettel_shim_heap_bytes{") {
 		t.Fatalf("a forgotten workspace's heap was still served:\n%s", body)
 	}
 }
@@ -559,10 +559,10 @@ func TestAShimsUpdateGapHistogramFoldsUnderItsOwnLatencyName(t *testing.T) {
 
 	// Assert
 	mustContain(t, body,
-		`agentrepl_latency_seconds_count{latency="vendor_update_gap",workspace="ws1"} 3`,
-		`agentrepl_latency_seconds_sum{latency="vendor_update_gap",workspace="ws1"} 7.5`,
-		`agentrepl_latency_seconds_bucket{latency="vendor_update_gap",workspace="ws1",le="45"} 3`,
-		`agentrepl_latency_seconds_bucket{latency="vendor_update_gap",workspace="ws1",le="0.5"} 2`,
+		`zettel_latency_seconds_count{latency="vendor_update_gap",workspace="ws1"} 3`,
+		`zettel_latency_seconds_sum{latency="vendor_update_gap",workspace="ws1"} 7.5`,
+		`zettel_latency_seconds_bucket{latency="vendor_update_gap",workspace="ws1",le="45"} 3`,
+		`zettel_latency_seconds_bucket{latency="vendor_update_gap",workspace="ws1",le="0.5"} 2`,
 	)
 	for _, r := range log.Records() {
 		if r.Level == "error" {

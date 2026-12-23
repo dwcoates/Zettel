@@ -1,13 +1,13 @@
 package feed
 
 import (
-	"agent-repld/internal/prose"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/daemon/internal/prose"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/wsm"
 )
 
 // THINKING IS THE AGENT'S INTERMEDIATE REASONING drawn as its own bubble, one

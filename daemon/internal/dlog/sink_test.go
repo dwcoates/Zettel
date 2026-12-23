@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/logging"
+	"zettel/logging"
 )
 
 // newWorkspace makes a temp workspace directory and its daemon-minted id.
@@ -660,8 +660,8 @@ func TestMintedTargetNameCarriesTheMintedWorkspaceID(t *testing.T) {
 
 	// Assert.
 	base := filepath.Base(s.target)
-	if !strings.HasPrefix(base, "agent-repl-"+id+"-daemon-") {
-		t.Fatalf("target %q is not named agent-repl-<minted id>-daemon-*", base)
+	if !strings.HasPrefix(base, "zettel-"+id+"-daemon-") {
+		t.Fatalf("target %q is not named zettel-<minted id>-daemon-*", base)
 	}
 	if !s.mintedTarget {
 		t.Fatalf("the sink does not report having minted its target")
@@ -680,7 +680,7 @@ func TestOpenSinkKeepsAppendingToADirectoryHashNamedTarget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WorkspaceDirHash: %v", err)
 	}
-	legacy := filepath.Join(logsDir, "agent-repl-"+hash+"-daemon-123456.log")
+	legacy := filepath.Join(logsDir, "zettel-"+hash+"-daemon-123456.log")
 	if err := os.WriteFile(legacy, []byte("{\"old\":true}\n"), 0o600); err != nil {
 		t.Fatalf("write the legacy target: %v", err)
 	}

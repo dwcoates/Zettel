@@ -12,8 +12,8 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
-	"agent-repld/internal/dirpath"
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dirpath"
+	"zettel/daemon/internal/dlog"
 )
 
 // identityFile is the vendor CLI's own name for the file that records the

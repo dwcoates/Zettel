@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
-	"agent-repld/internal/ratelimittest"
+	"zettel/daemon/integration/harness"
+	"zettel/daemon/internal/ratelimittest"
 
 	"connectrpc.com/connect"
 )
@@ -37,7 +37,7 @@ func TestFooterStatusTreeFollowsIdleWorkingDone(t *testing.T) {
 	f.shim.Hang()
 	submitted := make(chan error, 1)
 	go func() {
-		_, err := f.d.Client().SubmitPrompt(f.d.Ctx(), connect.NewRequest(&agentreplv1.SubmitPromptRequest{
+		_, err := f.d.Client().SubmitPrompt(f.d.Ctx(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
 			Workspace:      f.ws,
 			Said:           said("do it"),
 			IdempotencyKey: "k-tree",
@@ -240,11 +240,11 @@ func TestWatchWebWorkspaceOpensWithTheOpenedWorkspacesSessionIdentity(t *testing
 
 	// Assert.
 	push := harness.AwaitView(t, f.d.Ctx(), web, "WatchWebWorkspace: the opened workspace's session identity",
-		func(r *agentreplv1.WatchWebWorkspaceResponse) bool {
-			return r.GetSessionIdentity().GetAgentReplSessionId() != ""
+		func(r *zettelv1.WatchWebWorkspaceResponse) bool {
+			return r.GetSessionIdentity().GetZettelSessionId() != ""
 		})
-	if got := push.GetSessionIdentity().GetAgentReplSessionId(); got == "" {
-		t.Fatalf("WatchWebWorkspace on an opened workspace = agent_repl_session_id %q, want the operated session's", got)
+	if got := push.GetSessionIdentity().GetZettelSessionId(); got == "" {
+		t.Fatalf("WatchWebWorkspace on an opened workspace = zettel_session_id %q, want the operated session's", got)
 	}
 }
 
@@ -278,7 +278,7 @@ func TestFooterLinkDeathFlipsToSeveredAndTheDaemonRedials(t *testing.T) {
 
 	// Assert: the footer flips to disconnected.severed and the roster agrees.
 	awaitFooter(t, f, footer, "disconnected.severed after the link dies", func(v *frontendv1.FooterView) bool {
-		return v.GetStrip().GetStatus().GetAgentReplFault().GetSevered() != nil
+		return v.GetStrip().GetStatus().GetZettelFault().GetSevered() != nil
 	})
 	awaitRoster(t, f.d, roster, "the roster's severed status", func(r *frontendv1.RosterPush) bool {
 		row := rosterRow(r, f.ws.GetId())
@@ -297,7 +297,7 @@ func TestFooterShimExitFlipsToDeadAndStopsRedials(t *testing.T) {
 	// THE REVIVAL'S HELD START IS BOUNDED SHORT, so the daemon settles on its
 	// failure and the test barrier can say nothing more is coming (the
 	// suite's default bound is the production minute).
-	f := newOpened(t, harness.Opts{ExtraEnv: []string{"AGENT_REPL_START_SESSION_BOUND=300ms"}})
+	f := newOpened(t, harness.Opts{ExtraEnv: []string{"ZETTEL_START_SESSION_BOUND=300ms"}})
 	f.remoteControlOff()
 	// The exit was not attributed to a daemon-requested kill, so
 	// publishExit's ELSE branch fires: daemon.shimclient.exit at ERROR
@@ -337,7 +337,7 @@ func TestFooterShimExitFlipsToDeadAndStopsRedials(t *testing.T) {
 
 	// Assert: the footer flips to disconnected.dead and the roster agrees.
 	awaitFooter(t, f, footer, "disconnected.dead after the shim exits", func(v *frontendv1.FooterView) bool {
-		return v.GetStrip().GetStatus().GetAgentReplFault().GetDead() != nil
+		return v.GetStrip().GetStatus().GetZettelFault().GetDead() != nil
 	})
 	awaitRoster(t, f.d, roster, "the roster's dead status", func(r *frontendv1.RosterPush) bool {
 		row := rosterRow(r, f.ws.GetId())
@@ -352,7 +352,7 @@ func TestFooterShimExitFlipsToDeadAndStopsRedials(t *testing.T) {
 	harness.ExpectNoPushMatching(t, footer,
 		"no redial once the shim is dead: the footer never steps to severed",
 		func(v *frontendv1.FooterView) bool {
-			return v.GetStrip().GetStatus().GetAgentReplFault().GetSevered() != nil
+			return v.GetStrip().GetStatus().GetZettelFault().GetSevered() != nil
 		})
 }
 
@@ -448,7 +448,7 @@ func TestFooterReturnsToNotConnectedWhenTheWebHopGoesAway(t *testing.T) {
 
 	// Assert
 	awaitFooter(t, f, footer, "disconnected once the web hop is cancelled", func(v *frontendv1.FooterView) bool {
-		return v.GetStrip().GetStatus().GetAgentReplFault() != nil
+		return v.GetStrip().GetStatus().GetZettelFault() != nil
 	})
 }
 

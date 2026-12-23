@@ -1,11 +1,11 @@
 // Package editorinstance tells a FULL EMACS RESTART apart from a reconnect.
 //
 // Every Emacs WatchDaemon carries the Emacs process's identity
-// (agentrepl.v1.WatchDaemonEmacs.instance), minted once when Emacs starts and
+// (zettel.v1.WatchDaemonEmacs.instance), minted once when Emacs starts and
 // the same on every stream it opens until it exits. The daemon records the
 // last one it saw DURABLY (wsm's editor_instance), so a daemon restart under a
 // live Emacs reads that Emacs's reconnect as the same Emacs, and only a new
-// process reads as new. A new Emacs begins agent-repl's session here (Starts).
+// process reads as new. A new Emacs begins Zettel's session here (Starts).
 // What else a new Emacs is owed (the day's digest stood
 // again; the startup bring-up) is the caller's to do.
 //
@@ -25,15 +25,15 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/ctxend"
+	"zettel/daemon/internal/dlog"
 )
 
 // op is the operation every record here is written under.
 const op = "daemon.editorinstance.connected"
 
-// Starts is told of every new Emacs process: it begins agent-repl's session
-// (internal/agentreplsession).
+// Starts is told of every new Emacs process: it begins Zettel's session
+// (internal/zettelsession).
 type Starts interface {
 	EditorStarted(ctx context.Context, at time.Time)
 }
@@ -102,7 +102,7 @@ func (t *Tracker) Connected(ctx context.Context, instance string) (bool, error) 
 	}
 	if isNew {
 		t.log.Info(op, "a new Emacs process connected", fields)
-		// A NEW EMACS BEGINS AGENT-REPL'S SESSION; a reconnect, and a daemon
+		// A NEW EMACS BEGINS ZETTEL'S SESSION; a reconnect, and a daemon
 		// restart under the same Emacs, keep the one standing.
 		t.starts.EditorStarted(ctx, at)
 	} else {

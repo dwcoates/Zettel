@@ -18,7 +18,7 @@
 ;;
 ;; 1. THE FINISH-EDGE REACTION'S HELPER.  The finish edge itself is the
 ;;    roster row's RUNNING -> SETTLED transition (roster.el owns it and runs
-;;    `agent-repl-roster-finish-functions'), and the magit refresh needs
+;;    `zettel-workspace-roster-finish-functions'), and the magit refresh needs
 ;;    knowledge only this process has: which magit buffers are looking at
 ;;    the workspace's worktree.  The desktop banner a turn end earns is the
 ;;    daemon's (it posts every banner, decided on Emacs's reported focus).
@@ -35,7 +35,7 @@
 ;; file is expanded; config.el loads it first.
 (require 'log-site)
 
-(declare-function agent-repl--path-canonical "core" (path))
+(declare-function zettel-workspace--path-canonical "core" (path))
 (declare-function magit-refresh "ext:magit" ())
 
 ;;;; ---- Model preferences ------------------------------------------------
@@ -47,7 +47,7 @@
 
 ;;;; ---- The magit refresh ------------------------------------------------
 
-(defun agent-repl--refresh-magit-status-for-dir (dir &optional ws)
+(defun zettel-workspace--refresh-magit-status-for-dir (dir &optional ws)
   "Refresh any magit-status buffer whose `default-directory' canonicalizes to DIR.
 
 REACTION (2) OF THE FINISH EDGE.  The turn ended, so the worktree the
@@ -56,21 +56,21 @@ only this process knows which buffers those are.
 
 WS is used for the log context only; a directory-keyed caller passes
 nil.  No-op when DIR is nil or nothing is looking at it."
-  (if-let* ((canonical (and dir (agent-repl--path-canonical dir))))
+  (if-let* ((canonical (and dir (zettel-workspace--path-canonical dir))))
       (let ((refreshed 0))
         (dolist (buf (buffer-list))
           (when (and (buffer-live-p buf)
                      (with-current-buffer buf
                        (and (eq major-mode 'magit-status-mode)
-                            (equal (agent-repl--path-canonical default-directory)
+                            (equal (zettel-workspace--path-canonical default-directory)
                                    canonical))))
-            (agent-repl--log ws "elisp.session.magit-refresh: dir={dir} buffer={buffer}"
+            (zettel-workspace--log ws "elisp.session.magit-refresh: dir={dir} buffer={buffer}"
                              :dir canonical :buffer (buffer-name buf))
             (with-current-buffer buf (magit-refresh))
             (setq refreshed (1+ refreshed))))
-        (agent-repl--log ws "elisp.session.magit-refresh: complete dir={dir} refreshed={refreshed}"
+        (zettel-workspace--log ws "elisp.session.magit-refresh: complete dir={dir} refreshed={refreshed}"
                          :dir canonical :refreshed refreshed))
-    (agent-repl--log ws "elisp.session.magit-refresh: skipped dir={dir} reason=no-directory" :dir (prin1-to-string dir))))
+    (zettel-workspace--log ws "elisp.session.magit-refresh: skipped dir={dir} reason=no-directory" :dir (prin1-to-string dir))))
 
-(provide 'agent-repl-session)
+(provide 'zettel-workspace-session)
 ;;; session.el ends here

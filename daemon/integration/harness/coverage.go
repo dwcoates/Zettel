@@ -10,13 +10,13 @@ package harness
 // Node's is NODE_V8_COVERAGE, which every `node` process honours by writing a
 // v8 coverage JSON on exit.
 //
-// Everything here is INERT unless AGENT_REPL_E2E_COVERAGE names a directory:
+// Everything here is INERT unless ZETTEL_E2E_COVERAGE names a directory:
 // CoverageRoot answers "" and every helper answers nil, so an ordinary run
 // builds and starts exactly the processes it always did.
 //
 // COUNTERS ONLY LAND ON A GRACEFUL EXIT. The Go runtime writes a binary's
 // counters when main returns or os.Exit is called; a SIGKILLed process writes
-// nothing at all. agent-repld, shim-store and shim-claude-sidecar each
+// nothing at all. zettel, shim-store and shim-claude-sidecar each
 // install a SIGTERM handler and leave through their own main, so the bounded
 // SIGTERM-first Stop paths (Daemon.Stop, the e2e Store/Sidecar stops) are the
 // ones that produce data. Daemon.Kill deliberately does not, which is why
@@ -28,7 +28,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"agentrepl/testrun/testenv"
+	"zettel/testrun/testenv"
 )
 
 // CoverageEnvVar names the directory every spawned system writes its coverage

@@ -181,7 +181,7 @@ const file_frontend_v1_agents_panel_proto_rawDesc = "" +
 	"\vdescription\x18\x02 \x01(\v2#.frontend.v1.AgentsPanelDescriptionH\x00R\vdescription\x88\x01\x01B\x0e\n" +
 	"\f_description\",\n" +
 	"\x16AgentsPanelDescription\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04textB(Z&agentrepl/proto/frontend/v1;frontendv1b\x06proto3"
+	"\x04text\x18\x01 \x01(\tR\x04textB%Z#zettel/proto/frontend/v1;frontendv1b\x06proto3"
 
 var (
 	file_frontend_v1_agents_panel_proto_rawDescOnce sync.Once

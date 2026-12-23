@@ -120,31 +120,31 @@ func TestScriptRequirementsRunsItsVerbInTheModuleRoot(t *testing.T) {
 		wantErr string
 	}{
 		{name: "a define's zero exit writes the definition", run: func(r ScriptRequirements) error { return r.Define(context.Background(), TestsLabel) },
-			argv: workEnv + " /m/bin/requirements.sh define-service com.agentrepl.tests", answer: runAnswer{code: 0}},
+			argv: workEnv + " /m/bin/requirements.sh define-service com.zettel.tests", answer: runAnswer{code: 0}},
 		{name: "a define's non-zero exit is a failure in the script's words", run: func(r ScriptRequirements) error { return r.Define(context.Background(), TestsLabel) },
-			argv: workEnv + " /m/bin/requirements.sh define-service com.agentrepl.tests", answer: runAnswer{out: "define-service: no service entry", code: 1},
-			wantErr: "requirements.sh define-service com.agentrepl.tests exited 1: define-service: no service entry"},
+			argv: workEnv + " /m/bin/requirements.sh define-service com.zettel.tests", answer: runAnswer{out: "define-service: no service entry", code: 1},
+			wantErr: "requirements.sh define-service com.zettel.tests exited 1: define-service: no service entry"},
 		{name: "a define that could not run is a failure", run: func(r ScriptRequirements) error { return r.Define(context.Background(), TestsLabel) },
-			argv: workEnv + " /m/bin/requirements.sh define-service com.agentrepl.tests", answer: runAnswer{err: errors.New("exec: not found")},
+			argv: workEnv + " /m/bin/requirements.sh define-service com.zettel.tests", answer: runAnswer{err: errors.New("exec: not found")},
 			wantErr: "exec: not found"},
 		{name: "a stand-in script runs in place of the checkout's", run: func(r ScriptRequirements) error {
 			r.Script = "/fake/requirements.sh"
 			return r.Define(context.Background(), TestsLabel)
-		}, argv: workEnv + " /fake/requirements.sh define-service com.agentrepl.tests", answer: runAnswer{code: 0}},
+		}, argv: workEnv + " /fake/requirements.sh define-service com.zettel.tests", answer: runAnswer{code: 0}},
 		{name: "a daemon routing no work root states the root empty, never an inherited one", run: func(r ScriptRequirements) error {
 			r.WorkConfigRoot = ""
 			return r.Define(context.Background(), TestsLabel)
-		}, argv: "/usr/bin/env MULTI_REPO_CONFIG_DIR= /m/bin/requirements.sh define-service com.agentrepl.tests", answer: runAnswer{code: 0}},
+		}, argv: "/usr/bin/env MULTI_REPO_CONFIG_DIR= /m/bin/requirements.sh define-service com.zettel.tests", answer: runAnswer{code: 0}},
 		{name: "a holder ensure's zero exit loads the holder", run: func(r ScriptRequirements) error { return r.EnsureHolder(context.Background(), "socket-holder-store") },
 			argv: workEnv + " /m/bin/requirements.sh ensure-holder socket-holder-store", answer: runAnswer{code: 0}},
 		{name: "a holder ensure's non-zero exit is a failure in the script's words", run: func(r ScriptRequirements) error { return r.EnsureHolder(context.Background(), "socket-holder-store") },
 			argv: workEnv + " /m/bin/requirements.sh ensure-holder socket-holder-store", answer: runAnswer{out: "install: bootstrap failed", code: 1},
 			wantErr: "requirements.sh ensure-holder socket-holder-store exited 1: install: bootstrap failed"},
 		{name: "a service ensure's zero exit brings the service up", run: func(r ScriptRequirements) error { return r.EnsureService(context.Background(), WifiLabel) },
-			argv: workEnv + " /m/bin/requirements.sh ensure-service com.agentrepl.persistent-wifi", answer: runAnswer{code: 0}},
+			argv: workEnv + " /m/bin/requirements.sh ensure-service com.zettel.persistent-wifi", answer: runAnswer{code: 0}},
 		{name: "a service ensure's non-zero exit is a failure in the script's words", run: func(r ScriptRequirements) error { return r.EnsureService(context.Background(), WifiLabel) },
-			argv: workEnv + " /m/bin/requirements.sh ensure-service com.agentrepl.persistent-wifi", answer: runAnswer{out: "ensure-service: service-persistent-wifi: building persistent-wifi failed", code: 1},
-			wantErr: "requirements.sh ensure-service com.agentrepl.persistent-wifi exited 1: ensure-service: service-persistent-wifi: building persistent-wifi failed"},
+			argv: workEnv + " /m/bin/requirements.sh ensure-service com.zettel.persistent-wifi", answer: runAnswer{out: "ensure-service: service-persistent-wifi: building persistent-wifi failed", code: 1},
+			wantErr: "requirements.sh ensure-service com.zettel.persistent-wifi exited 1: ensure-service: service-persistent-wifi: building persistent-wifi failed"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

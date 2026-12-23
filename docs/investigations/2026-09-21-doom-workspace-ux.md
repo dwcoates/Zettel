@@ -32,8 +32,8 @@ master `54a53fa1e`; `docs/overhaul/daemon.md`; the one-shot agent's transcript.
   `daemon/internal/merge/terminal.go:516` — i.e. only when a change lands
   through the daemon's own merge orchestrator on the self repository.
 - CONFIRMED: `bin/deploy-all.sh` never reaches it. Step 5 evals
-  `(agent-repl-runtime-restart-await)`, which calls
-  `agent-repl-frontend-daemon-stop` (`lisp/daemon.el:1749`), which sends
+  `(zettel-runtime-restart-await)`, which calls
+  `zettel-workspace-frontend-daemon-stop` (`lisp/daemon.el:1749`), which sends
   `UpdateShutdownSchedule{now}`.
 - CONFIRMED: `now` is `drain.controller.ShutdownNow`
   (`daemon/internal/drain/controller.go:286`). Its own doc comment: "takes no
@@ -42,7 +42,7 @@ master `54a53fa1e`; `docs/overhaul/daemon.md`; the one-shot agent's transcript.
   spawns, and exits. The announcement carries no successor address, so every
   client reads a plain bounce.
 - CONFIRMED in logs: three such restarts at 14:18:28, 14:29:11, 14:39:14, each
-  preceded by `agent-repl.backend-restart-beginning`, each ending with
+  preceded by `zettel.backend-restart-beginning`, each ending with
   `daemon.shimclient.kill force=true` and the footer going
   interrupted → disconnected → idle.
 - CONFIRMED: `deploy-all.sh` also kickstarts the store and boots out the

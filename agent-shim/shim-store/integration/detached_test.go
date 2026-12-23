@@ -10,10 +10,10 @@
 package integration
 
 import (
-	"agentrepl/shim-store/internal/testclose"
 	"testing"
+	"zettel/shim-store/internal/testclose"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 const (

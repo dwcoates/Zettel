@@ -4,9 +4,9 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // THE EDITOR PROMPTS: a sidebar button whose answer must be typed or picked,
@@ -22,7 +22,7 @@ const armNoEditor = "no_editor"
 // relayEditorPrompt pushes PUSH to every connected Emacs, asking it to open
 // PROMPT, and answers whether an Emacs was reached. When none was, RESP is
 // refused `no_editor` and the Connect error refuse answers is handed back.
-func (s *server) relayEditorPrompt(rpc string, resp proto.Message, push *agentreplv1.WatchDaemonResponse, prompt string) (bool, *connect.Error) {
+func (s *server) relayEditorPrompt(rpc string, resp proto.Message, push *zettelv1.WatchDaemonResponse, prompt string) (bool, *connect.Error) {
 	reached := s.pushToEditors(rpc, push, everyEditor, nil)
 	if reached == 0 {
 		return false, s.refuse(s.log, rpc, resp, s.fill(refusal{Arm: armNoEditor, Reason: "no Emacs is connected to open the " + prompt}))

@@ -1,14 +1,14 @@
 package e2e
 
 import (
-	"agentrepl/e2e/kit/stack"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/e2e/kit/stack"
+	workspacev1 "zettel/proto/workspace/v1"
 
-	"agent-repld/integration/harness"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"zettel/daemon/integration/harness"
 )
 
 func testNewRepoWorkspaceRegistersTheRepositoryItMinted(t *testing.T) {

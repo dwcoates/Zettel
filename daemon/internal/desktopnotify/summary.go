@@ -5,15 +5,15 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/account"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/headless"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/runecap"
-	"agent-repld/internal/standdown"
-	"agent-repld/internal/textline"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/account"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/headless"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/prompts"
+	"zettel/daemon/internal/runecap"
+	"zettel/daemon/internal/standdown"
+	"zettel/daemon/internal/textline"
+	"zettel/logging/logsite"
 )
 
 // opSummary is the operation the turn summary's records carry.

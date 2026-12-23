@@ -9,7 +9,7 @@ package dlog
 import (
 	"os"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 )
 
 // Context is one record's structured context: the resolved inputs, the branch
@@ -136,7 +136,7 @@ type Surfaces interface {
 	// RetainDirectory adds dir to the hourly retention pass: every log family
 	// in it that owned names and no writer holds is pruned by
 	// logging.DefaultRetention. owned must name only files written under the
-	// shared lock agentrepl/logging takes (a RotatingFile or CreateLocked). A
+	// shared lock zettel/logging takes (a RotatingFile or CreateLocked). A
 	// directory that does not exist yet is an ordinary state: it has nothing
 	// to prune.
 	RetainDirectory(dir string, owned func(base string) bool)
@@ -187,7 +187,7 @@ type Borrowed interface {
 	// everybody (and the freed fd number is then handed to unrelated opens).
 	File() *os.File
 	// WarningsFile is the sink's warnings twin's own open file, where the
-	// borrower writes its warn and error records (agentrepl/logging
+	// borrower writes its warn and error records (zettel/logging
 	// warnings.go); borrowed under the same terms as File.
 	WarningsFile() *os.File
 	// Close is a no-op; the surfaces own the sink's lifetime.

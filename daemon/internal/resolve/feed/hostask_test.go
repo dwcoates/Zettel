@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // THE HOST VIEW'S ASK: the root feed's oldest standing card, projected onto
@@ -15,7 +15,7 @@ import (
 // on every move.
 
 // hostAskOptionLabels answers a question view's option labels, in order.
-func hostAskOptionLabels(q *agentreplv1.HostAskQuestion) []string {
+func hostAskOptionLabels(q *zettelv1.HostAskQuestion) []string {
 	options := q.GetSingleSelect().GetOptions()
 	if multi := q.GetMultiSelect(); multi != nil {
 		options = multi.GetOptions()

@@ -6,21 +6,21 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	kinds "agent-repld/internal/detachedkindtest"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/protoarm"
-	"agent-repld/internal/ratelimittest"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/ladder"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/vocab"
-	"agent-repld/internal/wsm"
+	kinds "zettel/daemon/internal/detachedkindtest"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/protoarm"
+	"zettel/daemon/internal/ratelimittest"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/resolve/ladder"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/vocab"
+	"zettel/daemon/internal/wsm"
 )
 
 // ONE STATUS, EVERY SURFACE (owner ruling, 2026-09-28). The footer strip, the
@@ -432,25 +432,25 @@ var walkRows = []walkRow{
 	{merge: "none", link: "no session", turn: "the retried call answered", parked: false, read: false},
 	// footer working/thinking (unpinned/transient), roster thinking
 	{merge: "none", link: "connected", turn: "the retried call answered", parked: false, read: false},
-	// footer agent_repl_fault/turn_died (salient/at), roster turn_died
+	// footer zettel_fault/turn_died (salient/at), roster turn_died
 	{merge: "none", link: "connected", turn: "the query died mid-turn", parked: false, read: false},
-	// footer agent_repl_fault/severed (unpinned/enduring), roster severed
+	// footer zettel_fault/severed (unpinned/enduring), roster severed
 	{merge: "none", link: "redialing", turn: "no turn", parked: false, read: false},
-	// footer agent_repl_fault/severed (salient/at), roster severed
+	// footer zettel_fault/severed (salient/at), roster severed
 	{merge: "none", link: "redialing", turn: "the query died mid-turn", parked: false, read: false},
-	// footer agent_repl_fault/severed (unpinned/transient), roster severed
+	// footer zettel_fault/severed (unpinned/transient), roster severed
 	{merge: "none", link: "redialing", turn: "the retried call answered", parked: false, read: false},
-	// footer agent_repl_fault/dead (unpinned/enduring), roster dead
+	// footer zettel_fault/dead (unpinned/enduring), roster dead
 	{merge: "none", link: "dead after serving", turn: "no turn", parked: false, read: false},
-	// footer agent_repl_fault/dead (salient/at), roster dead
+	// footer zettel_fault/dead (salient/at), roster dead
 	{merge: "none", link: "dead after serving", turn: "the query died mid-turn", parked: false, read: false},
-	// footer agent_repl_fault/dead (unpinned/transient), roster dead
+	// footer zettel_fault/dead (unpinned/transient), roster dead
 	{merge: "none", link: "dead after serving", turn: "the retried call answered", parked: false, read: false},
-	// footer agent_repl_fault/start_failed (unpinned/enduring), roster start_failed
+	// footer zettel_fault/start_failed (unpinned/enduring), roster start_failed
 	{merge: "none", link: "dead before serving", turn: "no turn", parked: false, read: false},
-	// footer agent_repl_fault/start_failed (salient/at), roster start_failed
+	// footer zettel_fault/start_failed (salient/at), roster start_failed
 	{merge: "none", link: "dead before serving", turn: "the query died mid-turn", parked: false, read: false},
-	// footer agent_repl_fault/start_failed (unpinned/transient), roster start_failed
+	// footer zettel_fault/start_failed (unpinned/transient), roster start_failed
 	{merge: "none", link: "dead before serving", turn: "the retried call answered", parked: false, read: false},
 	// footer degraded/observation (unpinned/enduring), roster degraded
 	{merge: "none", link: "degraded", turn: "no turn", parked: false, read: false},
@@ -573,7 +573,7 @@ func TestTheFooterAndTheRosterAgreeWhereTheWalkNeverReaches(t *testing.T) {
 		{name: "a refused close", wantFooter: "finishing/blocked", want: "finishing", apply: func(t *testing.T, s *surfaces) {
 			s.footer.SetFinishing(theWS, &footer.FinishBlocked{Reason: "held_prompts", Detail: "a prompt is held"})
 		}},
-		{name: "a daemon-scoped fault", wantFooter: "agent_repl_fault/daemon_impaired", want: "daemon_impaired", apply: func(t *testing.T, s *surfaces) {
+		{name: "a daemon-scoped fault", wantFooter: "zettel_fault/daemon_impaired", want: "daemon_impaired", apply: func(t *testing.T, s *surfaces) {
 			s.footer.OpenFault("", footerFault(t, "fault-1", health.KindWsmReadOnly, true))
 		}},
 		{name: "a clear running", wantFooter: "working/clearing", want: "clearing", apply: func(t *testing.T, s *surfaces) {

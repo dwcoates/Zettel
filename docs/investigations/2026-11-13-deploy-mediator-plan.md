@@ -43,7 +43,7 @@
    hidden, opus/medium, on the repository's main branch tip), compact it, and
    prompt it with the mediation brief (the window's start, the version, how to
    decide). Record `prompted_at`.
-5. DECISION. `agent-repld merge-queue mediation approve|escalate -summary
+5. DECISION. `zettel merge-queue mediation approve|escalate -summary
    TEXT` from the mediator workspace, whose own repository it decides (rpc `UpdateMergeQueueMediation`). Both
    clear the debt and kick the queue; escalate also notifies the user.
    Remediation needs no verb: the mediator's own deploy owes the next round.
@@ -61,15 +61,15 @@
 ## Progress
 
 - [x] 1 config (schema and check; the `deploy_mediator` line in
-  `.agent-repl/lifecycle.yaml` lands only AFTER the daemon that parses it is
+  `.zettel/lifecycle.yaml` lands only AFTER the daemon that parses it is
   deployed: the running daemon reads the worktree's and master's config and
   refuses an unknown field, so landing them together breaks the deploy)
 - [x] 2 debt (wsm layout 132, internal/wsm/mediation.go)
 - [x] 3 hold (merge.queueHeld)
-- [x] 4 driver (internal/merge/mediation.go, deployprogress.Edges, cmd/agent-repld/mediationhook.go)
+- [x] 4 driver (internal/merge/mediation.go, deployprogress.Edges, cmd/zettel/mediationhook.go)
 - [x] 5 decision (UpdateMergeQueue mediation arm, `merge-queue mediation`)
 - [x] 6 undecided turn end (mediationTurnEnded)
 - [x] 7 session landing + metaprompt section
 - [x] 8 sidebar (frontend.v1.RosterRepoMergeQueue.mediation, a purple label beside the repository's name)
 - [x] full suite, land, deploy (0.432.0)
-- [x] the `deploy_mediator` line in `.agent-repl/lifecycle.yaml`, after 0.432.0 parses it
+- [x] the `deploy_mediator` line in `.zettel/lifecycle.yaml`, after 0.432.0 parses it

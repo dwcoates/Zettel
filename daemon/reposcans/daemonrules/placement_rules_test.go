@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
 // EVERY RULE TEST OF THE DAEMON LIVES IN REPOSCANS. A rule test, one that
@@ -25,7 +25,7 @@ import (
 
 // sourceReaders are the packages that read Go source: the parser, and the
 // log-site scan every runtime's log calls are checked by.
-var sourceReaders = map[string]bool{"go/parser": true, "agentrepl/logging/logsite/scan": true}
+var sourceReaders = map[string]bool{"go/parser": true, "zettel/logging/logsite/scan": true}
 
 // goSourceReads answers, for one parsed Go file, every reason it reads Go
 // source: an import of a source reader (sourceReaders), or a filesystem read whose arguments name a
@@ -115,7 +115,7 @@ func TestGoSourceReadsFindsEveryWayATestReadsSource(t *testing.T) {
 		want []string
 	}{
 		{"an import of go/parser", "package p\nimport \"go/parser\"\nvar _ = parser.ParseFile\n", []string{"import: go/parser"}},
-		{"an import of the log-site scan", "package p\nimport \"agentrepl/logging/logsite/scan\"\nvar _ = scan.Require\n", []string{"import: agentrepl/logging/logsite/scan"}},
+		{"an import of the log-site scan", "package p\nimport \"zettel/logging/logsite/scan\"\nvar _ = scan.Require\n", []string{"import: zettel/logging/logsite/scan"}},
 		{"a read of one source file", "package p\nimport \"os\"\nfunc TestX() { os.ReadFile(\"resolver.go\") }\n", []string{"TestX: os.ReadFile of Go source"}},
 		{"a glob of the sources", "package p\nimport \"path/filepath\"\nfunc TestX() { filepath.Glob(filepath.Join(\"..\", \"*.go\")) }\n", []string{"TestX: path/filepath.Glob of Go source"}},
 		{"a walk keeping .go paths", "package p\nimport (\"path/filepath\"; \"strings\")\nfunc TestX() { filepath.WalkDir(\".\", func(p string, _ any, _ error) error { _ = strings.HasSuffix(p, \".go\"); return nil }) }\n", []string{"TestX: path/filepath.WalkDir of Go source"}},

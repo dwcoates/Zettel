@@ -13,7 +13,6 @@
 package scriptrunner
 
 import (
-	"agentrepl/logging/childgroup"
 	"bytes"
 	"context"
 	"errors"
@@ -23,9 +22,10 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"zettel/logging/childgroup"
 
-	"agent-repld/internal/childproc"
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/childproc"
+	"zettel/daemon/internal/dlog"
 )
 
 // Runner runs a script in a directory. It is stateless beyond its logger, so

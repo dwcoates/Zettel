@@ -4,11 +4,11 @@ import (
 	"context"
 	"database/sql"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // This file is layout 238's row repair: the landed workspace event is retired
-// (agentrepl.v1.WorkspaceNoticeEvent reserves it), because no notice says a
+// (zettel.v1.WorkspaceNoticeEvent reserves it), because no notice says a
 // branch landed, only that its change deployed. A stored subscription whose
 // events held the landed bit holds the deployed bit instead.
 

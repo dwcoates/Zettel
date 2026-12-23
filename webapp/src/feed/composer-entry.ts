@@ -49,7 +49,7 @@ export const COMPOSER_RIGHT_PROPERTY = "--composer-right";
  * person typed in the composer, which a hover box (branch-hover.ts) takes
  * down on. The box of the composer's own entry is not touched by it.
  */
-export const COMPOSER_EDITED_EVENT = "agent-repl:composer-edited";
+export const COMPOSER_EDITED_EVENT = "zettel:composer-edited";
 
 /** The node ENTRY names, or undefined for none. A push with no state, or a node naming no row, is refused. */
 function nodeOf(entry: FeedComposerEntry): BoxedNode | undefined {

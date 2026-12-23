@@ -14,7 +14,7 @@
 // where it is counted once).
 package freshinput
 
-import conversationv1 "agentrepl/proto/conversation/v1"
+import conversationv1 "zettel/proto/conversation/v1"
 
 // Of answers one API response's fresh input. A nil usage is zero: it states
 // nothing, so it adds nothing.

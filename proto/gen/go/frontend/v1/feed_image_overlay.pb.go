@@ -230,7 +230,7 @@ const file_frontend_v1_feed_image_overlay_proto_rawDesc = "" +
 	"\x05state\"\x18\n" +
 	"\x16FeedImageOverlayClosed\"I\n" +
 	"\x14FeedImageOverlayOpen\x121\n" +
-	"\x05image\x18\x01 \x01(\v2\x1b.frontend.v1.FeedImageBlockR\x05imageB(Z&agentrepl/proto/frontend/v1;frontendv1b\x06proto3"
+	"\x05image\x18\x01 \x01(\v2\x1b.frontend.v1.FeedImageBlockR\x05imageB%Z#zettel/proto/frontend/v1;frontendv1b\x06proto3"
 
 var (
 	file_frontend_v1_feed_image_overlay_proto_rawDescOnce sync.Once

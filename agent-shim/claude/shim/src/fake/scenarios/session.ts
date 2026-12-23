@@ -626,7 +626,7 @@ const COLD_SEED = scenario({
   prompt: "!cold-seed",
   emits:
     "an ordinary turn whose assistant line reports a context ABOVE the cold-gate floor, so a resume the cold gate " +
-    "judges lapsed (AGENT_REPL_FAKE_COLD_GATE_LATER_MS) or a model switch is refused rather than let through",
+    "judges lapsed (ZETTEL_FAKE_COLD_GATE_LATER_MS) or a model switch is refused rather than let through",
   writes: "the assistant line (with its usage), the prompt line and the turn record, all stamped at the fake's own now",
   arms: "SessionColdLapsed on a resume judged later than the cache window; SessionCold on a model switch",
   run(ctx) {
@@ -637,7 +637,7 @@ const COLD_SEED = scenario({
     // a seed that left it there would produce a session that resumes warm.
     //
     // NOTHING HERE IS BACK-DATED. The lapse is the gate's reading of the time
-    // passed, moved by the shim's `--fake`-only AGENT_REPL_FAKE_COLD_GATE_LATER_MS
+    // passed, moved by the shim's `--fake`-only ZETTEL_FAKE_COLD_GATE_LATER_MS
     // (src/main.ts). Stamping the assistant line hours in the past made the
     // turn's answer precede its own prompt, which the live stream had stamped
     // now, and the book's order then depended on which producer wrote first.

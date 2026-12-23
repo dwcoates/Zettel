@@ -16,10 +16,10 @@ import { file_conversation_v1_vendor_spend } from "./vendor_spend_pb";
  * Describes the file conversation/v1/prompt_origin.proto.
  */
 export const file_conversation_v1_prompt_origin: GenFile = /*@__PURE__*/
-  fileDesc("CiNjb252ZXJzYXRpb24vdjEvcHJvbXB0X29yaWdpbi5wcm90bxIPY29udmVyc2F0aW9uLnYxKrIUCgxQcm9tcHRPcmlnaW4SHQoZUFJPTVBUX09SSUdJTl9VTlNQRUNJRklFRBAAEiEKF1BST01QVF9PUklHSU5fVVNFUl9TRU5UEAEaBJimHQISKgogUFJPTVBUX09SSUdJTl9VU0VSX1NFTlRfQU5EX0hJREUQAhoEmKYdAhIxCidQUk9NUFRfT1JJR0lOX1VTRVJfU0VOVF9XSVRIX01FVEFQUk9NUFQQAxoEmKYdAhIuCiRQUk9NUFRfT1JJR0lOX1VTRVJfU0VOVF9XSVRIX1BPU1RGSVgQBBoEmKYdAhItCiNQUk9NUFRfT1JJR0lOX1VTRVJfU0VOVF9XSVRIX1BSRUZJWBAFGgSYph0CEicKHVBST01QVF9PUklHSU5fTUVUQVBST01QVF9SRUFEEAYaBJimHQISLQojUFJPTVBUX09SSUdJTl9DT01NQU5EX0RJRkZfQU5BTFlTSVMQBxoEmKYdAhIvCiVQUk9NUFRfT1JJR0lOX0NPTU1BTkRfRVhQTEFJTl9DT05URVhUEAgaBJimHQISLgokUFJPTVBUX09SSUdJTl9DT01NQU5EX0VYUExBSU5fUFJPTVBUEAkaBJimHQISKQofUFJPTVBUX09SSUdJTl9DT01NQU5EX1VQREFURV9QUhAKGgSYph0CEiYKHFBST01QVF9PUklHSU5fQ09NTUFORF9SRUJBU0UQCxoEmKYdAhIzCilQUk9NUFRfT1JJR0lOX0NPTU1BTkRfQ1JFQVRFX09SX1VQREFURV9QUhAMGgSYph0CEicKHVBST01QVF9PUklHSU5fUEFORUxfU0VMRUNUSU9OEA0aBJimHQISJwodUFJPTVBUX09SSUdJTl9ERUZFUlJFRF9QUk9NUFQQDhoEmKYdAhIqCiBQUk9NUFRfT1JJR0lOX0xFR0FDWV9IT1NUX1BST01QVBAPGgSYph0CEikKH1BST01QVF9PUklHSU5fR05TX1NPQ0tFVFNfQ0xPU0UQEBoEmKYdBhIvCiVQUk9NUFRfT1JJR0lOX0xFR0FDWV9IT1NUX0VWQUxfUkVTVUxUEBEaBJimHQISJgocUFJPTVBUX09SSUdJTl9FWFBMQUlOX0NPTkZJRxASGgSYph0CEigKHlBST01QVF9PUklHSU5fV0VCQVBQX1VTRVJfU0VOVBATGgSYph0CEioKIFBST01QVF9PUklHSU5fV0VCQVBQX0NBUkRfQUNUSU9OEBQaBJimHQISKQofUFJPTVBUX09SSUdJTl9XT1JLU1BBQ0VfQ1JFQVRFRBAVGgSYph0MEi0KI1BST01QVF9PUklHSU5fTUVSR0VfQ09ORkxJQ1RfUkVQQUlSEBYaBJimHQUSKQofUFJPTVBUX09SSUdJTl9NRVJHRV9URVNUX1JFUEFJUhAXGgSYph0FEisKIVBST01QVF9PUklHSU5fTUVSR0VfQkVGT1JFX0FDVElPThAYGgSYph0FEioKIFBST01QVF9PUklHSU5fTUVSR0VfQUZURVJfQUNUSU9OEBkaBJimHQUSMwopUFJPTVBUX09SSUdJTl9NRVJHRV9ESVNQTEFDRURfVFVSTl9SRVNVTUUQGhoEmKYdBRIsCiJQUk9NUFRfT1JJR0lOX1JFU1VNRV9BRlRFUl9SRVNUQVJUEBwaBJimHQYSJgocUFJPTVBUX09SSUdJTl9WRU5ET1JfU1RBUlRFRBAdGgSYph0JEicKHVBST01QVF9PUklHSU5fTElOS19VTlJFU09MVkVEEB4aBJimHQYSJgocUFJPTVBUX09SSUdJTl9NRVJHRV9IQU5EQkFDSxAfGgSYph0FEiwKIlBST01QVF9PUklHSU5fV09SS1NQQUNFX1JFVEFSR0VURUQQIBoEmKYdBhIrCiFQUk9NUFRfT1JJR0lOX01FUkdFX0NPTVBBQ1RfQUZURVIQIhoEmKYdCBIvCiVQUk9NUFRfT1JJR0lOX1dPUktTUEFDRV9DUkVBVEVfRkFJTEVEECMaBJimHQYSKgogUFJPTVBUX09SSUdJTl9NRVJHRV9RVUVVRV9OT1RJQ0UQJBoEmKYdBRIkChpQUk9NUFRfT1JJR0lOX01FUkdFX1JFVkVSVBAlGgSYph0FEjAKJlBST01QVF9PUklHSU5fREVSSVZFRF9XT1JLU1BBQ0VfTk9USUNFECYaBJimHQcSJAoaUFJPTVBUX09SSUdJTl9PV05FUl9OT1RJQ0UQJxoEmKYdBxIoCh5QUk9NUFRfT1JJR0lOX1dPUktTUEFDRV9OT1RJQ0UQKBoEmKYdBxIiChhQUk9NUFRfT1JJR0lOX0FHRU5UX1NFTlQQKRoEmKYdBxIpCh9QUk9NUFRfT1JJR0lOX1dPUktTUEFDRV9DT01QQUNUECoaBJimHQgSIwoZUFJPTVBUX09SSUdJTl9ERVBMT1lfSE9PSxArGgSYph0GEiwKIlBST01QVF9PUklHSU5fU1VCU0VDVElPTl9QTEFDRU1FTlQQLBoEmKYdBhImChxQUk9NUFRfT1JJR0lOX1JFTU9URV9DT05UUk9MEC0aBJimHQISKAoeUFJPTVBUX09SSUdJTl9NQUlOX1NZTkNfUkVQQUlSEC4aBJimHQYSKwohUFJPTVBUX09SSUdJTl9QVUxMX1JFUVVFU1RfTk9USUNFEC8aBJimHQYSMQonUFJPTVBUX09SSUdJTl9DT01NQU5EX1RIUkVBRF9CQUNLR1JPVU5EEDAaBJimHQISIwoZUFJPTVBUX09SSUdJTl9GSU5JU0hfSE9PSxAxGgSYph0GEjEKJ1BST01QVF9PUklHSU5fR0lUSFVCX01FUkdFX1FVRVVFX05PVElDRRAyGgSYph0FEi8KJVBST01QVF9PUklHSU5fQ09NTUFORF9URVJNSU5BTF9PVVRQVVQQMxoEmKYdAhIoCh5QUk9NUFRfT1JJR0lOX0RFUExPWV9NRURJQVRJT04QNBoEmKYdBRIyCihQUk9NUFRfT1JJR0lOX0dJVEhVQl9XT1JLRkxPV19SVU5fTk9USUNFEDUaBJimHQYSKwohUFJPTVBUX09SSUdJTl9TTEFDS19USFJFQURfTk9USUNFEDYaBJimHQYSLAoiUFJPTVBUX09SSUdJTl9QUk9EVUNUSU9OX01FRElBVElPThA3GgSYph0GEjAKJlBST01QVF9PUklHSU5fTUVSR0VfRU5RVUVVRV9DT01QQUNUSU9OEDgaBJimHQgSLAoiUFJPTVBUX09SSUdJTl9DT05GSUdVUkFUSU9OX05PVElDRRA5GgSYph0GEi0KI1BST01QVF9PUklHSU5fTU9ERUxfQ0hBTkdFX0NPTlRJTlVFEDoaBJimHQYSKgogUFJPTVBUX09SSUdJTl9NRVJHRV9NT0RFTF9TV0lUQ0gQOxoEmKYdBSIECCEQISoYUFJPTVBUX09SSUdJTl9NRVJHRV9QSUNLQjBaLmFnZW50cmVwbC9wcm90by9jb252ZXJzYXRpb24vdjE7Y29udmVyc2F0aW9udjFiBnByb3RvMw", [file_conversation_v1_vendor_spend]);
+  fileDesc("CiNjb252ZXJzYXRpb24vdjEvcHJvbXB0X29yaWdpbi5wcm90bxIPY29udmVyc2F0aW9uLnYxKrIUCgxQcm9tcHRPcmlnaW4SHQoZUFJPTVBUX09SSUdJTl9VTlNQRUNJRklFRBAAEiEKF1BST01QVF9PUklHSU5fVVNFUl9TRU5UEAEaBJimHQISKgogUFJPTVBUX09SSUdJTl9VU0VSX1NFTlRfQU5EX0hJREUQAhoEmKYdAhIxCidQUk9NUFRfT1JJR0lOX1VTRVJfU0VOVF9XSVRIX01FVEFQUk9NUFQQAxoEmKYdAhIuCiRQUk9NUFRfT1JJR0lOX1VTRVJfU0VOVF9XSVRIX1BPU1RGSVgQBBoEmKYdAhItCiNQUk9NUFRfT1JJR0lOX1VTRVJfU0VOVF9XSVRIX1BSRUZJWBAFGgSYph0CEicKHVBST01QVF9PUklHSU5fTUVUQVBST01QVF9SRUFEEAYaBJimHQISLQojUFJPTVBUX09SSUdJTl9DT01NQU5EX0RJRkZfQU5BTFlTSVMQBxoEmKYdAhIvCiVQUk9NUFRfT1JJR0lOX0NPTU1BTkRfRVhQTEFJTl9DT05URVhUEAgaBJimHQISLgokUFJPTVBUX09SSUdJTl9DT01NQU5EX0VYUExBSU5fUFJPTVBUEAkaBJimHQISKQofUFJPTVBUX09SSUdJTl9DT01NQU5EX1VQREFURV9QUhAKGgSYph0CEiYKHFBST01QVF9PUklHSU5fQ09NTUFORF9SRUJBU0UQCxoEmKYdAhIzCilQUk9NUFRfT1JJR0lOX0NPTU1BTkRfQ1JFQVRFX09SX1VQREFURV9QUhAMGgSYph0CEicKHVBST01QVF9PUklHSU5fUEFORUxfU0VMRUNUSU9OEA0aBJimHQISJwodUFJPTVBUX09SSUdJTl9ERUZFUlJFRF9QUk9NUFQQDhoEmKYdAhIqCiBQUk9NUFRfT1JJR0lOX0xFR0FDWV9IT1NUX1BST01QVBAPGgSYph0CEikKH1BST01QVF9PUklHSU5fR05TX1NPQ0tFVFNfQ0xPU0UQEBoEmKYdBhIvCiVQUk9NUFRfT1JJR0lOX0xFR0FDWV9IT1NUX0VWQUxfUkVTVUxUEBEaBJimHQISJgocUFJPTVBUX09SSUdJTl9FWFBMQUlOX0NPTkZJRxASGgSYph0CEigKHlBST01QVF9PUklHSU5fV0VCQVBQX1VTRVJfU0VOVBATGgSYph0CEioKIFBST01QVF9PUklHSU5fV0VCQVBQX0NBUkRfQUNUSU9OEBQaBJimHQISKQofUFJPTVBUX09SSUdJTl9XT1JLU1BBQ0VfQ1JFQVRFRBAVGgSYph0MEi0KI1BST01QVF9PUklHSU5fTUVSR0VfQ09ORkxJQ1RfUkVQQUlSEBYaBJimHQUSKQofUFJPTVBUX09SSUdJTl9NRVJHRV9URVNUX1JFUEFJUhAXGgSYph0FEisKIVBST01QVF9PUklHSU5fTUVSR0VfQkVGT1JFX0FDVElPThAYGgSYph0FEioKIFBST01QVF9PUklHSU5fTUVSR0VfQUZURVJfQUNUSU9OEBkaBJimHQUSMwopUFJPTVBUX09SSUdJTl9NRVJHRV9ESVNQTEFDRURfVFVSTl9SRVNVTUUQGhoEmKYdBRIsCiJQUk9NUFRfT1JJR0lOX1JFU1VNRV9BRlRFUl9SRVNUQVJUEBwaBJimHQYSJgocUFJPTVBUX09SSUdJTl9WRU5ET1JfU1RBUlRFRBAdGgSYph0JEicKHVBST01QVF9PUklHSU5fTElOS19VTlJFU09MVkVEEB4aBJimHQYSJgocUFJPTVBUX09SSUdJTl9NRVJHRV9IQU5EQkFDSxAfGgSYph0FEiwKIlBST01QVF9PUklHSU5fV09SS1NQQUNFX1JFVEFSR0VURUQQIBoEmKYdBhIrCiFQUk9NUFRfT1JJR0lOX01FUkdFX0NPTVBBQ1RfQUZURVIQIhoEmKYdCBIvCiVQUk9NUFRfT1JJR0lOX1dPUktTUEFDRV9DUkVBVEVfRkFJTEVEECMaBJimHQYSKgogUFJPTVBUX09SSUdJTl9NRVJHRV9RVUVVRV9OT1RJQ0UQJBoEmKYdBRIkChpQUk9NUFRfT1JJR0lOX01FUkdFX1JFVkVSVBAlGgSYph0FEjAKJlBST01QVF9PUklHSU5fREVSSVZFRF9XT1JLU1BBQ0VfTk9USUNFECYaBJimHQcSJAoaUFJPTVBUX09SSUdJTl9PV05FUl9OT1RJQ0UQJxoEmKYdBxIoCh5QUk9NUFRfT1JJR0lOX1dPUktTUEFDRV9OT1RJQ0UQKBoEmKYdBxIiChhQUk9NUFRfT1JJR0lOX0FHRU5UX1NFTlQQKRoEmKYdBxIpCh9QUk9NUFRfT1JJR0lOX1dPUktTUEFDRV9DT01QQUNUECoaBJimHQgSIwoZUFJPTVBUX09SSUdJTl9ERVBMT1lfSE9PSxArGgSYph0GEiwKIlBST01QVF9PUklHSU5fU1VCU0VDVElPTl9QTEFDRU1FTlQQLBoEmKYdBhImChxQUk9NUFRfT1JJR0lOX1JFTU9URV9DT05UUk9MEC0aBJimHQISKAoeUFJPTVBUX09SSUdJTl9NQUlOX1NZTkNfUkVQQUlSEC4aBJimHQYSKwohUFJPTVBUX09SSUdJTl9QVUxMX1JFUVVFU1RfTk9USUNFEC8aBJimHQYSMQonUFJPTVBUX09SSUdJTl9DT01NQU5EX1RIUkVBRF9CQUNLR1JPVU5EEDAaBJimHQISIwoZUFJPTVBUX09SSUdJTl9GSU5JU0hfSE9PSxAxGgSYph0GEjEKJ1BST01QVF9PUklHSU5fR0lUSFVCX01FUkdFX1FVRVVFX05PVElDRRAyGgSYph0FEi8KJVBST01QVF9PUklHSU5fQ09NTUFORF9URVJNSU5BTF9PVVRQVVQQMxoEmKYdAhIoCh5QUk9NUFRfT1JJR0lOX0RFUExPWV9NRURJQVRJT04QNBoEmKYdBRIyCihQUk9NUFRfT1JJR0lOX0dJVEhVQl9XT1JLRkxPV19SVU5fTk9USUNFEDUaBJimHQYSKwohUFJPTVBUX09SSUdJTl9TTEFDS19USFJFQURfTk9USUNFEDYaBJimHQYSLAoiUFJPTVBUX09SSUdJTl9QUk9EVUNUSU9OX01FRElBVElPThA3GgSYph0GEjAKJlBST01QVF9PUklHSU5fTUVSR0VfRU5RVUVVRV9DT01QQUNUSU9OEDgaBJimHQgSLAoiUFJPTVBUX09SSUdJTl9DT05GSUdVUkFUSU9OX05PVElDRRA5GgSYph0GEi0KI1BST01QVF9PUklHSU5fTU9ERUxfQ0hBTkdFX0NPTlRJTlVFEDoaBJimHQYSKgogUFJPTVBUX09SSUdJTl9NRVJHRV9NT0RFTF9TV0lUQ0gQOxoEmKYdBSIECCEQISoYUFJPTVBUX09SSUdJTl9NRVJHRV9QSUNLQi1aK3pldHRlbC9wcm90by9jb252ZXJzYXRpb24vdjE7Y29udmVyc2F0aW9udjFiBnByb3RvMw", [file_conversation_v1_vendor_spend]);
 
 /**
- * Why a prompt entered the agent-repl submit pipeline.
+ * Why a prompt entered the Zettel submit pipeline.
  *
  * This is a closed, durable attribution vocabulary . Every frontend send site and every
  * daemon-generated submit site MUST choose a non-UNSPECIFIED value, and Emacs
@@ -226,7 +226,7 @@ export enum PromptOrigin {
    * A turn the VENDOR started on its own, with no StartTurn behind it.
    *
    * The vendor runs turns nobody submitted: a background subagent's hand-back
-   * report arriving makes the main agent reply, and so does a background
+   * report arriving makes the main Zettely, and so does a background
    * task's notification. The shim ADOPTS every such turn as a real turn: it
    * mints the turn id itself and writes a prompt row of this origin as the
    * turn's FIRST row, on the same ordered plane as everything the turn goes on
@@ -247,7 +247,7 @@ export enum PromptOrigin {
   /**
    * The daemon's question after a link the user clicked in a bubble resolved
    * to no file: it quotes the bubble and asks the agent which file it meant
-   * and how agent-repl could avoid or resolve such links. Delivered on
+   * and how Zettel could avoid or resolve such links. Delivered on
    * arrival (see the enum's header): it joins a running turn without
    * interrupting it.
    *
@@ -257,10 +257,10 @@ export enum PromptOrigin {
 
   /**
    * The daemon's report to a workspace's session that its own ONE-SHOT merge
-   * (agentrepl.v1.MergeWorkspaceOneShot) failed: what failed and where the
+   * (zettel.v1.MergeWorkspaceOneShot) failed: what failed and where the
    * user finishes it. A one-shot that lands closes the workspace and is not
    * reported to it; its parent is told instead, as a child's one update
-   * (agentrepl.v1.WorkspaceRelationshipChild). Delivered on arrival (see the enum's header): it joins a
+   * (zettel.v1.WorkspaceRelationshipChild). Delivered on arrival (see the enum's header): it joins a
    * running turn rather than waiting for its end. The feed draws it as the
    * FeedRow.merge_handback marker, never as a prompt bubble: the words are
    * the daemon's, and the merge itself is read in its bubble.
@@ -271,7 +271,7 @@ export enum PromptOrigin {
 
   /**
    * The daemon's notice to a workspace's session that its merge target was
-   * changed (agentrepl.v1.SetWorkspaceParent): it names the new target — the
+   * changed (zettel.v1.SetWorkspaceParent): it names the new target — the
    * parent workspace's name and checkout, or the repository's default branch
    * — and says the workspace's own-branch merge now lands there. Delivered
    * on arrival (see the enum's header): it joins a running turn and wakes
@@ -284,7 +284,7 @@ export enum PromptOrigin {
   /**
    * The daemon's `/compact` of a requester whose ONE-SHOT child landed and
    * was created to compact it afterwards
-   * (agentrepl.v1.CreateWorkspaceOneShot.compact_requester_after).
+   * (zettel.v1.CreateWorkspaceOneShot.compact_requester_after).
    * Submitted through the prompt queue right after the requester is told of
    * the landing, so it runs behind that notice's turn. It is a context cut like any `/compact`:
    * no prompt bubble, and the compaction's status, footer and separator drawn
@@ -297,7 +297,7 @@ export enum PromptOrigin {
   /**
    * The daemon's request that a repository's MAIN-WORKTREE workspace find out
    * why a workspace create in that repository failed. Every create, whichever
-   * way it was asked for (agentrepl.v1.CreateWorkspace, synchronous or
+   * way it was asked for (zettel.v1.CreateWorkspace, synchronous or
    * option-B, a command file, a support workspace), that fails rather than
    * being handed to a successor daemon opens the main-worktree workspace when
    * it is closed and submits this. It names what was asked for and the
@@ -312,7 +312,7 @@ export enum PromptOrigin {
 
   /**
    * The daemon's notice to a workspace's session that a merge queue it
-   * subscribed to changed (agentrepl.v1.UpdateMergeQueueSubscribe): it names
+   * subscribed to changed (zettel.v1.UpdateMergeQueueSubscribe): it names
    * each change and carries the queue as it stands after it. Delivered on
    * arrival (see the enum's header), the way a merge handback is: it joins
    * a running turn and wakes an idle agent. The feed
@@ -326,7 +326,7 @@ export enum PromptOrigin {
 
   /**
    * The daemon's brief asking a reopened merged workspace's agent to revert
-   * the merge that workspace landed (agentrepl.v1.OpenWorkspaceRequest
+   * the merge that workspace landed (zettel.v1.OpenWorkspaceRequest
    * .revert_merge). It names the branch, the branch the merge landed on, and
    * the commit the branch held when it landed, and asks the agent to revert
    * the merge and land the revert the way the workspace lands any work.
@@ -366,7 +366,7 @@ export enum PromptOrigin {
 
   /**
    * A notice that a workspace a subscriber follows changed
-   * (agentrepl.v1.SubscribeWorkspaceRequest): the change, and the followed
+   * (zettel.v1.SubscribeWorkspaceRequest): the change, and the followed
    * workspace's status after it. Submitted and drawn as a merge-queue notice
    * is.
    *
@@ -376,17 +376,17 @@ export enum PromptOrigin {
 
   /**
    * A prompt a workspace's AGENT sent to a workspace through the agent API
-   * (`agent-repld workspace prompt`). It names its sender
-   * (agentrepl.v1.SubmitPromptRequest.sent_by), and the recipient's feed
+   * (`zettel workspace prompt`). It names its sender
+   * (zettel.v1.SubmitPromptRequest.sent_by), and the recipient's feed
    * draws it as an agent prompt headed by a left arrow, then the sending
    * workspace's name (frontend.v1.FeedAgentPromptAddressReceived.workspace). A
    * prompt of this origin that begins with a slash command is refused
-   * (agentrepl.v1.SubmitPromptError.slash_command_from_agent): slash commands
+   * (zettel.v1.SubmitPromptError.slash_command_from_agent): slash commands
    * are not supported from agents, whose acts on a conversation are the ones
    * the API names, such as compaction and setting the model.
    * Delivered on arrival (see the enum's header): it joins a running turn
    * after its current tool call and is never held, and at a standing cold
-   * gate it is refused (agentrepl.v1.SubmitPromptColdGate) so the sending
+   * gate it is refused (zettel.v1.SubmitPromptColdGate) so the sending
    * agent learns it did not go.
    *
    * @generated from enum value: PROMPT_ORIGIN_AGENT_SENT = 41;
@@ -425,8 +425,8 @@ export enum PromptOrigin {
 
   /**
    * A prompt typed on claude.ai (or its mobile app) into a workspace whose
-   * remote control is on (agentrepl.v1.UpdateRemoteControlMode). The vendor
-   * queues it itself, past agent-repl's own submit pipeline, so the shim
+   * remote control is on (zettel.v1.UpdateRemoteControlMode). The vendor
+   * queues it itself, past Zettel's own submit pipeline, so the shim
    * ADOPTS the turn it starts as it adopts a VENDOR_STARTED one: it mints the
    * turn id and writes a prompt row of this origin as the turn's first row.
    * Unlike VENDOR_STARTED, somebody DID say something: `said` is the prompt's
@@ -443,7 +443,7 @@ export enum PromptOrigin {
    * The daemon's brief asking a repository's main workspace to repair its
    * main checkout after the daemon's fast-forward of the primary branch to
    * its upstream failed in the index or the worktree
-   * (agentrepl.v1.MainSyncFailure). Delivered on arrival (see the enum's
+   * (zettel.v1.MainSyncFailure). Delivered on arrival (see the enum's
    * header), reopening a closed main workspace first, and drawn as an ordinary prompt bubble, so
    * the user follows the repair from the workspace's feed.
    *
@@ -453,7 +453,7 @@ export enum PromptOrigin {
 
   /**
    * A notice of a followed GitHub pull request's activity
-   * (agentrepl.v1.PullRequestNotice): comments, reviews, line comments,
+   * (zettel.v1.PullRequestNotice): comments, reviews, line comments,
    * edits, deletions, state changes and finished checks since the subscriber
    * was last told. Submitted and drawn as a workspace notice is.
    *
@@ -465,7 +465,7 @@ export enum PromptOrigin {
    * A prompt Emacs sends to the learn chat thread viewed last without
    * switching to it (`SPC C-SPC`): the words are read in the minibuffer and
    * the frame stays where it is. Its one Emacs send site is
-   * `agent-repl-thread-send-background`.
+   * `zettel-workspace-thread-send-background`.
    *
    * @generated from enum value: PROMPT_ORIGIN_COMMAND_THREAD_BACKGROUND = 48;
    */
@@ -484,7 +484,7 @@ export enum PromptOrigin {
 
   /**
    * A notice of a followed GitHub merge queue's movement
-   * (agentrepl.v1.GithubMergeQueueNotice): entries that joined, merged or
+   * (zettel.v1.GithubMergeQueueNotice): entries that joined, merged or
    * were removed, and the new head, since the subscriber was last told.
    * Delivered on arrival and drawn as a workspace notice is.
    *
@@ -497,7 +497,7 @@ export enum PromptOrigin {
    * run control, sent to that workspace's agent once the command exited
    * (success or failure alike): the command's output when it is short, or the
    * path of a file holding it, its size and the exit status when it is long.
-   * Its one Emacs send site is `agent-repl-terminal-finished`.
+   * Its one Emacs send site is `zettel-workspace-terminal-finished`.
    *
    * @generated from enum value: PROMPT_ORIGIN_COMMAND_TERMINAL_OUTPUT = 51;
    */
@@ -515,7 +515,7 @@ export enum PromptOrigin {
 
   /**
    * The one notice of a followed GitHub Actions workflow run
-   * (agentrepl.v1.SubscribeGithubWorkflowRun): the run finished, with its
+   * (zettel.v1.SubscribeGithubWorkflowRun): the run finished, with its
    * workflow's name, its conclusion, its head commit and its web address.
    * Delivered on arrival and drawn as a workspace notice is.
    *
@@ -525,7 +525,7 @@ export enum PromptOrigin {
 
   /**
    * A digest of a subscribed Slack thread's new messages
-   * (agentrepl.v1.SubscribeSlackThread), stating the subscription's mode and
+   * (zettel.v1.SubscribeSlackThread), stating the subscription's mode and
    * what it lets the workspace do. Submitted deferred, or ordinary when a
    * message reads as urgent so the running turn's classifier may interject
    * it, and drawn as an ordinary prompt bubble the daemon sent, so the user
@@ -547,7 +547,7 @@ export enum PromptOrigin {
 
   /**
    * The daemon's `/compact` of a workspace whose own merge is about to enter
-   * its repository's merge queue (agentrepl.v1.FinishWorkspace, through the
+   * its repository's merge queue (zettel.v1.FinishWorkspace, through the
    * queue). Submitted once the finish stage has run and awaited before the
    * merge takes its place in line, so every keep-alive while it waits and
    * every turn the queue hands it (a failing test gate, a conflict) reads the
@@ -565,10 +565,10 @@ export enum PromptOrigin {
 
   /**
    * The Configuration Monitor's notice to a workspace's session that
-   * something the workspace just did met a feature of agent-repl the user has
-   * not configured (agentrepl.v1.UnconfiguredFeature): what is missing, what
+   * something the workspace just did met a feature of Zettel the user has
+   * not configured (zettel.v1.UnconfiguredFeature): what is missing, what
    * it left undone, and the user guide's Setup row for it. It asks the agent
-   * to tell the user, and to offer the /agent-repl-install skill to set it up
+   * to tell the user, and to offer the /zettel-install skill to set it up
    * if the user agrees. Sent at most once per workspace per feature, however
    * often the workspace meets it. Delivered on arrival (see the enum's
    * header): it joins a running turn and wakes an idle agent. The feed draws

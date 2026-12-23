@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	chessboardv1 "agentrepl/proto/chessboard/v1"
+	chessboardv1 "zettel/proto/chessboard/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // boardsWait bounds a test's wait for a board to settle: every backend

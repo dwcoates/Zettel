@@ -1,4 +1,4 @@
-// Package childgroup is what every agent-repl process that spawns a child
+// Package childgroup is what every Zettel process that spawns a child
 // shares about that child: the environment it must not inherit, and the
 // kill of the process group it leads.
 package childgroup
@@ -14,7 +14,7 @@ import (
 // repository, an index, or an object store independently of a child's
 // working directory or `git -C dir`. A hook-leaked GIT_DIR is a real,
 // previously observed source of bogus work-tree errors, so no child an
-// agent-repl process spawns inherits any of them. This is the ONE list: the
+// Zettel process spawns inherits any of them. This is the ONE list: the
 // daemon's git client, its script runner, its test harness and the test
 // service all scrub through it.
 var RepositorySelectors = []string{

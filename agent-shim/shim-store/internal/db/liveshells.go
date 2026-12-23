@@ -3,7 +3,7 @@ package db
 import (
 	"context"
 
-	"agentrepl/shim-store/internal/logging"
+	"zettel/shim-store/internal/logging"
 )
 
 // liveshells.go — every detached SHELL run the record holds no terminal for

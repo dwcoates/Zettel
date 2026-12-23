@@ -26,20 +26,20 @@ This change ran as a one-shot workspace with contract changes pre-approved by th
 - Why: only the one-shot subsection carried it.
 - Consequences: a one-shot filed in a named subsection folds with it. A fold still spares a one-shot's session (`wsm.Workspace.FoldSpare`, `open-tabs.md`), so the unattended work is never stood down by a fold.
 
-### 3. `agentrepl.v1.ArrangePlaceWorkspace(s).keep_one_shot` is retired
+### 3. `zettel.v1.ArrangePlaceWorkspace(s).keep_one_shot` is retired
 
 - What: field 7 of both messages is reserved with its name. `wsm.OneShotMarks` and the mark-clearing placement write are deleted.
 - Why: the mark was cleared on a placement only so the drop would take the family out of the one-shot subsection. Without it, clearing the mark would silently stop a one-shot from finishing unattended.
-- Consequences: `agent-repld workspace place` sends no flag, and every placement leaves every mark as it is.
+- Consequences: `zettel workspace place` sends no flag, and every placement leaves every mark as it is.
 
-### 4. `agentrepl.v1.ArrangedEntry.one_shot` and `ArrangedOneShot` are retired
+### 4. `zettel.v1.ArrangedEntry.one_shot` and `ArrangedOneShot` are retired
 
 - What: field 3 is reserved with its name, and the message is deleted.
 - Why: `GetSidebarArrangement` answers what the sidebar draws, and the sidebar draws a one-shot where it is arranged.
 
 ### 5. Leaving the one-shot state no longer asks the workspace to file itself
 
-- What: documented on `agentrepl.v1.SetWorkspaceOneShot`, with no shape change. The daemon no longer sends `conversation.v1.PromptOrigin.PROMPT_ORIGIN_SUBSECTION_PLACEMENT`.
+- What: documented on `zettel.v1.SetWorkspaceOneShot`, with no shape change. The daemon no longer sends `conversation.v1.PromptOrigin.PROMPT_ORIGIN_SUBSECTION_PLACEMENT`.
 - Why: the brief (owner request, 2026-10-26) existed because a workspace leaving the one-shot subsection landed back among the unsectioned rows. A one-shot now stays where it is arranged, so an unmark has nothing to file.
 - Consequences:
   - `workspace.Verbs.TakeBackOneShot` answers only an error, and `PendingPlacement` and `SubmitPlacement` are deleted.

@@ -8,10 +8,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 )
 
 // TestARestartOverAMergeWaitingForItsWorkspaceRestartsAndTheMergeLands
@@ -48,7 +48,7 @@ func TestARestartOverAMergeWaitingForItsWorkspaceRestartsAndTheMergeLands(t *tes
 	})
 
 	// Act.
-	resp, err := d.Client().RestartWorkspace(d.Ctx(), connect.NewRequest(&agentreplv1.RestartWorkspaceRequest{Workspace: f.ws}))
+	resp, err := d.Client().RestartWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.RestartWorkspaceRequest{Workspace: f.ws}))
 
 	// Assert: the restart happened, and the merge then started and landed.
 	if err != nil || resp.Msg.GetSuccess() == nil {

@@ -19,16 +19,16 @@ when a finish's deploy fails.
 
 ## Landed decisions
 
-- `agentrepl.v1.CreateWorkspaceRequest.slack_origin`
-  (`agentrepl.v1.CreateWorkspaceSlackOrigin.thread_url`) names the message.
+- `zettel.v1.CreateWorkspaceRequest.slack_origin`
+  (`zettel.v1.CreateWorkspaceSlackOrigin.thread_url`) names the message.
   - A link that is not an https `<workspace>.slack.com/archives/<channel>/p<ts>`
     message link is Connect InvalidArgument; so is the field beside
     `async_merge`.
   - The daemon records it (`workspace_slack_origins`, layout 93) and stores it
     among the links as a reference labelled "Originating Slack thread".
-- `agentrepl.v1.WorkspaceLink.ownership` and
-  `agentrepl.v1.ChangeWorkspaceLinksSet.ownership`
-  (`agentrepl.v1.WorkspaceLinkOwnership`: `owned` or `reference`).
+- `zettel.v1.WorkspaceLink.ownership` and
+  `zettel.v1.ChangeWorkspaceLinksSet.ownership`
+  (`zettel.v1.WorkspaceLinkOwnership`: `owned` or `reference`).
   - REQUIRED on a set, so every link says which it is; a relabel sets it anew.
   - A link stored before ownership existed reads `reference`
     (`workspace_links.owned`, layout 92, default 0).

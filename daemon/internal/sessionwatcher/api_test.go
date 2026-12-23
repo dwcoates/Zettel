@@ -1,11 +1,11 @@
 package sessionwatcher
 
 import (
-	"agent-repld/internal/sessionwatcher/watchtest"
 	"reflect"
 	"testing"
+	"zettel/daemon/internal/sessionwatcher/watchtest"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // TestLiveWorkSetEmpty covers the freeness half the watcher answers with: an

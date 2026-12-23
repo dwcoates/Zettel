@@ -251,7 +251,7 @@ const file_shim_v1_endpoint_describe_carry_proto_rawDesc = "" +
 	"\x14DescribeCarrySuccess\x12)\n" +
 	"\x05shape\x18\x01 \x01(\v2\x13.shim.v1.CarryShapeR\x05shape\".\n" +
 	"\x14DescribeCarryFailure\x12\x16\n" +
-	"\x06detail\x18\x01 \x01(\tR\x06detailB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"\x06detail\x18\x01 \x01(\tR\x06detailB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_describe_carry_proto_rawDescOnce sync.Once

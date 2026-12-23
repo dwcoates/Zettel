@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/logging/metrics"
+	"zettel/logging/metrics"
 
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -100,7 +100,7 @@ func TestTheStoreSurfaceServesItsDatabaseSize(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 
 	// Assert
-	if !strings.Contains(string(body), `agentrepl_db_bytes{db="events",file="db"} 2048`) {
+	if !strings.Contains(string(body), `zettel_db_bytes{db="events",file="db"} 2048`) {
 		t.Fatalf("scrape lacks the database size:\n%s", body)
 	}
 }
@@ -322,7 +322,7 @@ func TestRegisterPeerMessages(t *testing.T) {
 		body, _ := io.ReadAll(resp.Body)
 
 		// Assert
-		if !strings.Contains(string(body), `agentrepl_peer_messages{end="sender"} 4`) {
+		if !strings.Contains(string(body), `zettel_peer_messages{end="sender"} 4`) {
 			t.Fatalf("scrape lacks the peer message count:\n%s", body)
 		}
 	})
@@ -347,7 +347,7 @@ func TestRegisterPeerMessages(t *testing.T) {
 		}
 		var found bool
 		for _, r := range decodeStoreRecords(t, durable) {
-			if r.Operation == "store.metrics" && r.Level == "error" && strings.Contains(r.Message, "could not register agentrepl_peer_messages") {
+			if r.Operation == "store.metrics" && r.Level == "error" && strings.Contains(r.Message, "could not register zettel_peer_messages") {
 				found = true
 			}
 		}

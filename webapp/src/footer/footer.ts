@@ -59,7 +59,7 @@ import {
   WatchFooterResponseSchema,
   type WatchFooterRequest,
   type WatchFooterResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_footer_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_footer_pb";
 import type { FeedId } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { HoverStamp } from "../feed/hover-stamp.js";
 import type { FooterExpanded, FooterView } from "../../../proto/gen/ts/frontend/v1/footer_pb";
@@ -105,7 +105,7 @@ const log = createLogger("webapp.footer.footer");
 
 /** Where the open panel is remembered, per workspace. */
 export function panelStorageKey(workspaceId: string): string {
-  return `agent-repl.footer.panel.${workspaceId}`;
+  return `zettel.footer.panel.${workspaceId}`;
 }
 
 export interface FooterDeps {
@@ -524,7 +524,7 @@ export function mountFooter(
   /** Tell every subscriber which status arm this push carried. */
   function publishStatus(): void {
     // THE CLIENT'S VERDICT IS NOT PUBLISHED TO THE COMPOSER GATE, and that is
-    // deliberate. R7 closes the composer on a PUSHED `agent_repl_fault` because
+    // deliberate. R7 closes the composer on a PUSHED `zettel_fault` because
     // the daemon says the session is gone; a client verdict says the last
     // thing this page sent did not arrive -- and the only thing that lifts it
     // is the user sending something that does. Closing the composer over it

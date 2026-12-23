@@ -13,12 +13,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dirpath"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
-	"agent-repld/internal/tempdirs"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/ctxend"
+	"zettel/daemon/internal/dirpath"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
+	"zettel/daemon/internal/tempdirs"
+	"zettel/logging/logsite"
 )
 
 // LayoutVersion is the schema version this build writes. The file carries its

@@ -3,7 +3,7 @@
  *
  * WHY IT EXISTS. The footer strip and the sidebar row each draw a workspace's
  * status from their own stream, and a disagreement between them (owner's
- * report, 2026-10-08: the footer read "agent repl fault" while the rail and
+ * report, 2026-10-08: the footer read "Zettel fault" while the rail and
  * tab read working) could only be reconstructed from the DAEMON's records of
  * what it published -- never from what the page actually put on screen. A
  * client verdict, which overrides the daemon's view on the strip, left no

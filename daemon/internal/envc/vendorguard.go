@@ -16,7 +16,7 @@ func NewVendorGuard(c Contracts) VendorGuard {
 }
 
 // Check returns nil when site may invoke the vendor, and a ForbiddenError
-// naming the site when AGENT_REPL_FORBID_VENDOR_CALLS is set. The caller
+// naming the site when ZETTEL_FORBID_VENDOR_CALLS is set. The caller
 // surfaces the error; it is never defaulted away.
 func (g VendorGuard) Check(site string) error {
 	if !g.forbidden {

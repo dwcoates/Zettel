@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agentrepl/testrun/internal/testtimes"
+	"zettel/testrun/internal/testtimes"
 )
 
 // ItemLinePrefix opens every per-item timing line a chunk prints:

@@ -1,7 +1,7 @@
 {
   "_comment": [
     "THE ELISP BUILD ALGORITHM, held to one answer in two languages (WatchDaemonRequest.elisp_build).",
-    "Emacs computes it from the bytes it loaded (config.el's agent-repl--load-module); the daemon computes it from the checkout.",
+    "Emacs computes it from the bytes it loaded (config.el's zettel-workspace--load-module); the daemon computes it from the checkout.",
     "Each case lists the modules in config.el's load order; a null content is a module the loader names whose file is absent.",
     "Contents are written as UTF-8 bytes. want = sha256 hex of the lines '<name>\\t<sha256 hex of the file bytes>\\n' in order.",
     "Asserted by daemon/internal/buildid (Go) and lisp/test-elisp-build.el (ERT)."
@@ -12,35 +12,35 @@
       "modules": [
         {
           "name": "core",
-          "content": ";;; core.el\n(provide 'agent-repl-core)\n"
+          "content": ";;; core.el\n(provide 'zettel-workspace-core)\n"
         },
         {
           "name": "status",
-          "content": ";;; status.el\n(defvar agent-repl--x 1)\n"
+          "content": ";;; status.el\n(defvar zettel-workspace--x 1)\n"
         }
       ],
-      "want": "4f1cf57208e44c4bfec171e76ab8a0f1daf22dcc39d8cd0651c9a51a659c8570"
+      "want": "a26ff3510b4547003fbc0bb8e3edcf32567bcbe87720ec91da917ef0a2f766d5"
     },
     {
       "name": "the same files in the other order hash differently",
       "modules": [
         {
           "name": "status",
-          "content": ";;; status.el\n(defvar agent-repl--x 1)\n"
+          "content": ";;; status.el\n(defvar zettel-workspace--x 1)\n"
         },
         {
           "name": "core",
-          "content": ";;; core.el\n(provide 'agent-repl-core)\n"
+          "content": ";;; core.el\n(provide 'zettel-workspace-core)\n"
         }
       ],
-      "want": "9b45f4ddeadc95d605d88f593f5a01ba1228480f6f1aa3b3f9cb9a92999f8b03"
+      "want": "c9952bdffdd008bbb0c66d253e657378399219e69e5f8fff09c8e2a0ec2513dd"
     },
     {
       "name": "a module the loader names with no file contributes nothing",
       "modules": [
         {
           "name": "core",
-          "content": ";;; core.el\n(provide 'agent-repl-core)\n"
+          "content": ";;; core.el\n(provide 'zettel-workspace-core)\n"
         },
         {
           "name": "ghost",
@@ -48,10 +48,10 @@
         },
         {
           "name": "status",
-          "content": ";;; status.el\n(defvar agent-repl--x 1)\n"
+          "content": ";;; status.el\n(defvar zettel-workspace--x 1)\n"
         }
       ],
-      "want": "4f1cf57208e44c4bfec171e76ab8a0f1daf22dcc39d8cd0651c9a51a659c8570"
+      "want": "a26ff3510b4547003fbc0bb8e3edcf32567bcbe87720ec91da917ef0a2f766d5"
     },
     {
       "name": "non-ASCII bytes are hashed as the file's bytes",

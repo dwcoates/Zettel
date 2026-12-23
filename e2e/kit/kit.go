@@ -1,6 +1,6 @@
 // Package kit is the e2e harness's own code that builds no world: what the
-// e2e scenarios (agentrepl/e2e) and the scans of their sources
-// (agentrepl/e2e/kit/scans) share, kept here so its tests run in a unit the
+// e2e scenarios (zettel/e2e) and the scans of their sources
+// (zettel/e2e/kit/scans) share, kept here so its tests run in a unit the
 // test runner can reuse rather than in the e2e suite, which never is.
 package kit
 

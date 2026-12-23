@@ -17,7 +17,7 @@ Design mode: autonomous.
 
 - Objective: re-announcing every workspace at a link edge can never end in a
   timeout from contention on the daemon's state database.
-- Built: one rpc, `agentrepl.v1.RegisterWorkspaces`, plus its daemon handler,
+- Built: one rpc, `zettel.v1.RegisterWorkspaces`, plus its daemon handler,
   the fake daemon's handler, and the Emacs codec and caller.
 - No frontend component.
 - Systems: daemon (`internal/server`, `internal/workspace`), Emacs

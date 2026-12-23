@@ -12,10 +12,10 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/wsm"
 )
 
 // fakeStore is the durable record in memory, with its two failures.
@@ -63,13 +63,13 @@ func newKeeper(t *testing.T, store *fakeStore, now func() time.Time) (*Keeper, *
 }
 
 // latest answers the record in force, nil when the topic holds none.
-func latest(k *Keeper) *agentreplv1.HostComposerSelections {
+func latest(k *Keeper) *zettelv1.HostComposerSelections {
 	v, _ := k.Topic().Latest()
 	return v
 }
 
-func selections(commands, workspaces, channels []string) *agentreplv1.HostComposerSelections {
-	return &agentreplv1.HostComposerSelections{Commands: commands, Workspaces: workspaces, Channels: channels}
+func selections(commands, workspaces, channels []string) *zettelv1.HostComposerSelections {
+	return &zettelv1.HostComposerSelections{Commands: commands, Workspaces: workspaces, Channels: channels}
 }
 
 type taking struct {
@@ -82,7 +82,7 @@ func TestSelectedOrdersTheRecord(t *testing.T) {
 		name    string
 		stored  []wsm.ComposerSelection
 		takings []taking
-		want    *agentreplv1.HostComposerSelections
+		want    *zettelv1.HostComposerSelections
 	}{
 		{name: "nothing taken holds no record"},
 		{

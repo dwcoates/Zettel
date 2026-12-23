@@ -17,9 +17,9 @@ import (
 	"sync"
 	"time"
 
-	"agentrepl/testrun/internal/cores"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/testtimes"
+	"zettel/testrun/internal/cores"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/testtimes"
 )
 
 // Every is how often the sampler reads. A test shorter than it shares its

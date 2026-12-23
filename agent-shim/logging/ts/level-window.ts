@@ -2,8 +2,8 @@
  * The log level window every TypeScript runtime answers identically.
  *
  * A level other than info is a WINDOW, never a standing setting:
- * `AGENT_REPL_LOG_LEVEL` selects debug, warn or error only together with
- * `AGENT_REPL_LOG_LEVEL_UNTIL`, the Unix second the window ends at, no more
+ * `ZETTEL_LOG_LEVEL` selects debug, warn or error only together with
+ * `ZETTEL_LOG_LEVEL_UNTIL`, the Unix second the window ends at, no more
  * than five minutes after the runtime reads it. Anything else starts at info,
  * and a window that ends while the runtime runs reverts to info by itself.
  * `agent-shim/logging/go` (window.go) holds the same answer for Go and
@@ -14,7 +14,7 @@
 export type WindowLevel = "debug" | "info" | "warn" | "error";
 
 /** The environment variable naming a level window's end. */
-export const UNTIL_ENV = "AGENT_REPL_LOG_LEVEL_UNTIL";
+export const UNTIL_ENV = "ZETTEL_LOG_LEVEL_UNTIL";
 
 /** The longest a level other than info may last, in seconds. */
 export const WINDOW_SECONDS = 300;
@@ -58,7 +58,7 @@ export function selectLevel(
   level: string | undefined,
   until: string | undefined,
   nowMs: number,
-  label = "AGENT_REPL_LOG_LEVEL",
+  label = "ZETTEL_LOG_LEVEL",
 ): LevelSelection {
   const parsed = level === undefined ? "info" : parseWindowLevel(level, label);
   let endMs: number | null = null;

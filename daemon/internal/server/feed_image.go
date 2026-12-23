@@ -5,12 +5,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/publish"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/publish"
 )
 
 const opFeedImage = "daemon.server.feed_image"
@@ -25,13 +25,13 @@ const opFeedImage = "daemon.server.feed_image"
 // workspace's root feed watch.
 func (s *server) OpenFeedImage(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.OpenFeedImageRequest],
-) (*connect.Response[agentreplv1.OpenFeedImageResponse], error) {
+	req *connect.Request[zettelv1.OpenFeedImageRequest],
+) (*connect.Response[zettelv1.OpenFeedImageResponse], error) {
 	const rpc = "OpenFeedImage"
 	if err := validateOpenFeedImageRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.OpenFeedImageResponse{}
+	resp := &zettelv1.OpenFeedImageResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -41,7 +41,7 @@ func (s *server) OpenFeedImage(
 		from  string
 	)
 	switch arm := req.Msg.GetImage().(type) {
-	case *agentreplv1.OpenFeedImageRequest_Composer:
+	case *zettelv1.OpenFeedImageRequest_Composer:
 		from = "composer"
 		resolved, err := s.deps.Images.Composer(arm.Composer.GetImage())
 		if err != nil {
@@ -52,7 +52,7 @@ func (s *server) OpenFeedImage(
 			}))
 		}
 		image = resolved
-	case *agentreplv1.OpenFeedImageRequest_Drawn:
+	case *zettelv1.OpenFeedImageRequest_Drawn:
 		from = "drawn"
 		if err := s.deps.Images.Drawn(arm.Drawn.GetImage()); err != nil {
 			return answer(resp, s.refuse(subject.Log, rpc, resp, refusal{
@@ -69,7 +69,7 @@ func (s *server) OpenFeedImage(
 	subject.Log.Info(opFeedImage, "an image was opened over the feed", dlog.Context{
 		"from": from, "src": image.GetSrc(), "alt": image.GetAlt(),
 	})
-	resp.Result = &agentreplv1.OpenFeedImageResponse_Success{Success: &agentreplv1.OpenFeedImageSuccess{}}
+	resp.Result = &zettelv1.OpenFeedImageResponse_Success{Success: &zettelv1.OpenFeedImageSuccess{}}
 	return connect.NewResponse(resp), nil
 }
 
@@ -78,20 +78,20 @@ func (s *server) OpenFeedImage(
 // the overlay is closed either way.
 func (s *server) CloseFeedImage(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.CloseFeedImageRequest],
-) (*connect.Response[agentreplv1.CloseFeedImageResponse], error) {
+	req *connect.Request[zettelv1.CloseFeedImageRequest],
+) (*connect.Response[zettelv1.CloseFeedImageResponse], error) {
 	const rpc = "CloseFeedImage"
 	if err := validateWorkspaceRef("workspace", req.Msg.GetWorkspace()); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.CloseFeedImageResponse{}
+	resp := &zettelv1.CloseFeedImageResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
 	}
 	s.imageOverlayTopic(subject.Record.ID).Publish(closedImageOverlay())
 	subject.Log.Info(opFeedImage, "the image over the feed was closed", nil)
-	resp.Result = &agentreplv1.CloseFeedImageResponse_Success{Success: &agentreplv1.CloseFeedImageSuccess{}}
+	resp.Result = &zettelv1.CloseFeedImageResponse_Success{Success: &zettelv1.CloseFeedImageSuccess{}}
 	return connect.NewResponse(resp), nil
 }
 
@@ -111,17 +111,17 @@ func (s *server) imageOverlayTopic(ws ids.WorkspaceID) *publish.Topic[*frontendv
 
 // validateOpenFeedImageRequest refuses a request naming no workspace or no
 // image as InvalidArgument.
-func validateOpenFeedImageRequest(req *agentreplv1.OpenFeedImageRequest) *connect.Error {
+func validateOpenFeedImageRequest(req *zettelv1.OpenFeedImageRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
 	switch arm := req.GetImage().(type) {
-	case *agentreplv1.OpenFeedImageRequest_Composer:
+	case *zettelv1.OpenFeedImageRequest_Composer:
 		if arm.Composer.GetImage() == nil {
 			return invalid("image.composer.image", "the composer's image is required")
 		}
 		return nil
-	case *agentreplv1.OpenFeedImageRequest_Drawn:
+	case *zettelv1.OpenFeedImageRequest_Drawn:
 		if arm.Drawn.GetImage() == nil {
 			return invalid("image.drawn.image", "the drawn image is required")
 		}

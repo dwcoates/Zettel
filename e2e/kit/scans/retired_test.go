@@ -1,7 +1,6 @@
 package scans
 
 import (
-	"agentrepl/testrun/gofunc"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -11,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"zettel/testrun/gofunc"
 )
 
 // STEPS RETIRED TO A SYSTEM'S OWN TIER (owner ruling, 2026-11-13: the
@@ -23,7 +23,7 @@ import (
 // proven. Section (f) of the document pins each such step: the scenario it
 // drove, and its replacement tests in the runner's own selection syntax
 // (`-go DIR=TestName`, `-vitest FILE=suite test`, AGENTS.md's
-// `agent-repld test run`). A pinned replacement that does not exist fails
+// `zettel test run`). A pinned replacement that does not exist fails
 // the check, so a renamed or deleted replacement cannot leave the scenario
 // counted. A scenario counts as covered by its retirement only when the pins
 // prove both halves: one replacement in the shim's tier and one in the
@@ -51,7 +51,7 @@ type retiredStep struct {
 }
 
 // retiredPin is one replacement test: `-go DIR=TestName` or `-vitest
-// FILE=suite test`, paths relative to the agent-repl module.
+// FILE=suite test`, paths relative to the zettel module.
 type retiredPin struct {
 	flag, path, name string
 }

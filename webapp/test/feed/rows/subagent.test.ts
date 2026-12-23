@@ -7,7 +7,7 @@ import {
   FeedSubagentSettledSchema,
   FeedSubagentSettlingSchema,
 } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
-import { InterruptResponseSchema } from "../../../../proto/gen/ts/agentrepl/v1/endpoint_interrupt_pb";
+import { InterruptResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
 import { INTERRUPT_ERROR_ARMS } from "../../../src/interrupt-error.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import {

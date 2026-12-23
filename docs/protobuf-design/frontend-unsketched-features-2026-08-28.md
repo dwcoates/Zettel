@@ -9,7 +9,7 @@ Audit date: 2026-08-28. Read-only pass; nothing but this file was written.
 2. Every `proto/src/frontend/v1/*.proto` read in full — feed (1841), footer
    (1219), failure (533), sidebar (399), daemon_hold (269), topbar (255), and
    the six panel files.
-3. Cross-checked against `proto/src/agentrepl/v1/*.proto` (36 endpoint files
+3. Cross-checked against `proto/src/zettel/v1/*.proto` (36 endpoint files
    + `service.proto`) to find proto-implied affordances with no verb, and
    against `webapp/src/` for the mechanisms that exist today.
 4. `figma-to-idl-redesign.md` grepped and section-read at every point where
@@ -70,7 +70,7 @@ Audit date: 2026-08-28. Read-only pass; nothing but this file was written.
 
 - **Surface**: `StatusPanelView`, `TodosPanelView`, `AgentsPanelView`,
   `McpPanelView`, `ContextPanelView`, `HelpPanelView`.
-- **Proto evidence**: `agentrepl/v1/endpoint_submit_prompt.proto:56-90`
+- **Proto evidence**: `zettel/v1/endpoint_submit_prompt.proto:56-90`
   (panels ride `SubmitPromptSuccess` only); `status_panel.proto:20-29`,
   `mcp_panel.proto:9-24`, etc. ("the WEBAPP owns the rendering").
 - **Unspecified**: a panel is a unary response payload, not a row and not a
@@ -132,7 +132,7 @@ Audit date: 2026-08-28. Read-only pass; nothing but this file was written.
   sketch.
 - **Proto evidence**: `daemon_hold.proto:8` (sketch shows `[accept]`),
   `daemon_hold.proto:148-164` (`HeldPromptAccepted.accepted`);
-  `agentrepl/v1/endpoint_update_held_prompt.proto:24-33` — the action oneof
+  `zettel/v1/endpoint_update_held_prompt.proto:24-33` — the action oneof
   is `release | drop` only.
 - **Unspecified**: nothing can set the acceptance. Either the button does not
   exist (and the field is dead) or a verb is missing; the record decides
@@ -224,7 +224,7 @@ Audit date: 2026-08-28. Read-only pass; nothing but this file was written.
 ### 14. `SubmitPrompt`'s sub-feed targeting has no UI
 
 - **Surface**: composer targeting, merge-parked guidance.
-- **Proto evidence**: `agentrepl/v1/endpoint_submit_prompt.proto:38`
+- **Proto evidence**: `zettel/v1/endpoint_submit_prompt.proto:38`
   (`optional frontend.v1.FeedId feed`), `feed.proto:1672-1683`
   (`FeedMergeTabParked` — "everything the user types while parked is
   delivered to this tab's agent").

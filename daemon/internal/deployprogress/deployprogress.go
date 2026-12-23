@@ -13,7 +13,7 @@
 package deployprogress
 
 import (
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // Phase is where a deploy has got to.
@@ -85,7 +85,7 @@ const (
 	// Claude news digest.
 	NewsDigest Component = "news_digest"
 	// Resources is the Resource Manager service, which measures every
-	// agent-repl process and runs the storage sweep and the worktree reaper.
+	// Zettel process and runs the storage sweep and the worktree reaper.
 	Resources Component = "resources"
 	// Launcher is the launcher, Zettel.app, which posts every macOS desktop
 	// banner.

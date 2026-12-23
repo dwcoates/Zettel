@@ -6,16 +6,16 @@ import (
 	"fmt"
 	"time"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/classifier"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/classifier"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/wsm"
 )
 
 // hold parks a submission. It records the durable hold FIRST — the tray is a
@@ -276,7 +276,7 @@ func (q *queue) deferredVerdict(sub Submission) (wsm.Classification, bool) {
 
 // sentNowOnHold answers the "Send now" mark a held prompt is recorded with:
 // one a prompt sent now carries from the moment it is held, so it goes as a
-// released held prompt does (agentrepl.v1.SubmitPromptDelivery NOW). Every
+// released held prompt does (zettel.v1.SubmitPromptDelivery NOW). Every
 // other prompt is held unmarked.
 func (q *queue) sentNowOnHold(sub Submission) *wsm.SentNow {
 	if sub.Delivery != wsm.DeliveryNow {
@@ -471,7 +471,7 @@ func (q *queue) verdictFor(ctx context.Context, sub Submission, running ids.Turn
 // logJudgeFailure records a classifier that failed, at the level its cause
 // earns. A CLASSIFIER THE NETWORK FAILED is the expected consequence of an
 // outage this machine is in (2026-11-08: a 16-minute DNS outage killed two
-// `claude -p` runs at their timeout), not an agent-repl defect, so it is
+// `claude -p` runs at their timeout), not a Zettel defect, so it is
 // recorded at info with the network's evidence; any other cause is a defect,
 // at error. The verdict is the same either way: the prompt waits for the
 // running turn to end.

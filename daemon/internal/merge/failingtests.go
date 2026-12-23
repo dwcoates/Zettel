@@ -9,21 +9,21 @@ import (
 	"slices"
 	"strings"
 
-	testrunv1 "agentrepl/proto/testrun/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
-	"agentrepl/testrun/roster"
+	"zettel/testrun/roster"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shellword"
-	"agent-repld/internal/testcases"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/shellword"
+	"zettel/daemon/internal/testcases"
 )
 
 // This file reads a failing gate run's archive for every failing TEST, not
 // just every failing suite, and writes them where the fixing agent works
 // (owner ruling, 2026-10-12): the remediation runs exactly these tests while
 // it fixes, and leaves the selected suites to the gate's next run. The
-// contract is modules/app/agent-repl/AGENTS.md, "The merge queue's test gate
+// contract is modules/app/zettel/AGENTS.md, "The merge queue's test gate
 // and remediation contract".
 //
 // THE ARCHIVE IS THE RUNNER'S OWN OUTPUT (testrun): each unit's output is
@@ -44,7 +44,7 @@ import (
 // names the failing tests of the gate run a fixing attempt repairs. It is kept
 // out of commits by the repository's info/exclude, never by a tracked
 // .gitignore.
-const FailingTestsFile = ".agent-repl-merge-failing-tests"
+const FailingTestsFile = ".zettel-merge-failing-tests"
 
 // goFailLine is `go test -v`'s line for a failing test or subtest.
 var goFailLine = regexp.MustCompile(`^\s*--- FAIL: (\S+) \(`)
@@ -87,7 +87,7 @@ type failingSuite struct {
 // TestRunCommand is how a fixing agent runs tests: through the daemon, which
 // starts every test run (bin/background.sh refuses any other), by the
 // installed front door.
-const TestRunCommand = "~/.claude/skills/agent-repl-workspaces/agent-repld test run"
+const TestRunCommand = "~/.claude/skills/zettel-workspaces/zettel test run"
 
 // failingGroup is the failing tests one selection runs.
 type failingGroup struct {
@@ -129,7 +129,7 @@ func (s *failingSuite) add(key string, selections func([]string) []*testrunv1.Te
 	s.groups = append(s.groups, &failingGroup{key: key, selections: selections, names: []string{name}, shown: []string{shown}})
 }
 
-// flags spells the group's selections as `agent-repld test run` flags, their
+// flags spells the group's selections as `zettel test run` flags, their
 // paths under WORKTREE.
 func (g *failingGroup) flags(worktree string) []string {
 	var out []string
@@ -139,7 +139,7 @@ func (g *failingGroup) flags(worktree string) []string {
 	return out
 }
 
-// command is the group's `agent-repld test run` command line.
+// command is the group's `zettel test run` command line.
 func (g *failingGroup) command(worktree string) string {
 	return TestRunCommand + " " + strings.Join(g.flags(worktree), " ")
 }
@@ -181,7 +181,7 @@ func unnamedCase(worktree, suite, unit string) *testrunv1.TestSelection {
 	return testcases.Suite(suite)
 }
 
-// repoPath is PATH, a path under the agent-repl module, relative to the
+// repoPath is PATH, a path under the Zettel module, relative to the
 // repository: a roster path starting with "/" is the repository's own.
 func repoPath(path string) string {
 	if rest, ok := strings.CutPrefix(path, "/"); ok {
@@ -551,7 +551,7 @@ func (r *run) excludeFromCommits(ctx context.Context, name string) error {
 }
 
 // recordFailingCases adds every case a failing gate run names (found.cases)
-// to workspace WS's record of its cases, which `agent-repld test run -rerun`
+// to workspace WS's record of its cases, which `zettel test run -rerun`
 // runs: the branch's agent may never have run them itself. A failure to
 // record is the gate's, failing the fixing attempt loudly.
 func (o *orchestrator) recordFailingCases(ctx context.Context, ws ids.WorkspaceID, found failingTests, fields dlog.Context) error {

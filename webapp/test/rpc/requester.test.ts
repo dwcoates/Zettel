@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { WorkspaceRequesterSchema } from "../../../proto/gen/ts/agentrepl/v1/workspace_topology_pb";
+import { WorkspaceRequesterSchema } from "../../../proto/gen/ts/zettel/v1/workspace_topology_pb";
 import { userRequester } from "../../src/rpc/requester.js";
 
 describe("userRequester", () => {

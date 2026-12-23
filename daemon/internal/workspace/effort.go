@@ -1,21 +1,21 @@
 package workspace
 
 import (
-	"agent-repld/internal/standdown"
 	"context"
 	"errors"
 	"fmt"
 	"slices"
+	"zettel/daemon/internal/standdown"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/claudesettings"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/effortlevel"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shimclient"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/claudesettings"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/effortlevel"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/wsm"
 )
 
 // THE EFFORT SELECTOR'S VERB AND ITS STARTING LEVEL (design record

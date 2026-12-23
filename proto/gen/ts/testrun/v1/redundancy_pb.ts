@@ -4,8 +4,8 @@
 // catches, and "catches" is measured by mutants killed (owner ruling,
 // 2026-10-14). `testrun redundancy` is the one tool that measures it; this is
 // its request, which the daemon hands the workspace's runner whole
-// (agentrepl.v1.RunRedundancy). Every field is one of the tool's flags,
-// documented in modules/app/agent-repl/AGENTS.md, "Which tests are redundant".
+// (zettel.v1.RunRedundancy). Every field is one of the tool's flags,
+// documented in modules/app/zettel/AGENTS.md, "Which tests are redundant".
 //
 // Every path is RELATIVE TO THE REPOSITORY ROOT, as a selection's is, except
 // `out_dir`, which is absolute: the measurement writes outside the checkout.
@@ -23,7 +23,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file testrun/v1/redundancy.proto.
  */
 export const file_testrun_v1_redundancy: GenFile = /*@__PURE__*/
-  fileDesc("Cht0ZXN0cnVuL3YxL3JlZHVuZGFuY3kucHJvdG8SCnRlc3RydW4udjEipgEKEVJlZHVuZGFuY3lSZXF1ZXN0EiYKAmdvGAEgASgLMhgudGVzdHJ1bi52MS5SZWR1bmRhbmN5R29IABIuCgZ2aXRlc3QYAiABKAsyHC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lWaXRlc3RIABIuCgZyZXBvcnQYAyABKAsyHC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lSZXBvcnRIAEIJCgdjb21tYW5kIvYCChVSZWR1bmRhbmN5TWVhc3VyZW1lbnQSDwoHb3V0X2RpchgBIAEoCRIwCgh1bml2ZXJzZRgCIAEoDjIeLnRlc3RydW4udjEuUmVkdW5kYW5jeVVuaXZlcnNlEh4KEW1heF9jb3ZlcmFnZV9kcm9wGAMgASgBSACIAQESEAoIYmFzZWxpbmUYBCABKAkSFAoMZGVsZXRlX2Nhc2VzGAUgAygJEgwKBHBpbnMYBiADKAkSGAoLb3ZlcmhlYWRfdXMYByABKANIAYgBARIUCgxrZWVwX3NjcmF0Y2gYCCABKAgSFQoIbWF4X2xvYWQYCSABKAFIAogBARIaCg1xdWlldF93YWl0X21zGAogASgDSAOIAQESEgoFcHJvY3MYCyABKAVIBIgBAUIUChJfbWF4X2NvdmVyYWdlX2Ryb3BCDgoMX292ZXJoZWFkX3VzQgsKCV9tYXhfbG9hZEIQCg5fcXVpZXRfd2FpdF9tc0IICgZfcHJvY3MirgMKDFJlZHVuZGFuY3lHbxI2CgttZWFzdXJlbWVudBgBIAEoCzIhLnRlc3RydW4udjEuUmVkdW5kYW5jeU1lYXN1cmVtZW50EhIKCm1vZHVsZV9kaXIYAiABKAkSMgoHcGFja2FnZRgDIAEoCzIfLnRlc3RydW4udjEuUmVkdW5kYW5jeUdvUGFja2FnZUgAEj0KDXJvc3Rlcl9zdWl0ZXMYBCABKAsyJC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lHb1Jvc3RlclN1aXRlc0gAEjMKBnN1aXRlcxgFIAEoCzIhLnRlc3RydW4udjEuUmVkdW5kYW5jeUdvU3VpdGVMaXN0SAASDgoGbXV0YXRlGAYgAygJEhEKBHJ1bnMYByABKAVIAYgBARIzCglwaW5fY2FsbHMYCCABKAsyIC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lHb1BpbkNhbGxzEhAKCGVzdGltYXRlGAkgASgIEhoKDWhhbmdfYm91bmRfbXMYCiABKANIAogBAUIJCgdzdWJqZWN0QgcKBV9ydW5zQhAKDl9oYW5nX2JvdW5kX21zIloKE1JlZHVuZGFuY3lHb1BhY2thZ2USDwoHcGFja2FnZRgBIAEoCRISCgp0ZXN0X2ZpbGVzGAIgAygJEgwKBHRhZ3MYAyABKAkSEAoIcHJvZ3JhbXMYBCADKAkiKQoYUmVkdW5kYW5jeUdvUm9zdGVyU3VpdGVzEg0KBW5hbWVzGAEgAygJIkYKFVJlZHVuZGFuY3lHb1N1aXRlTGlzdBItCgZzdWl0ZXMYASADKAsyHS50ZXN0cnVuLnYxLlJlZHVuZGFuY3lHb1N1aXRlInYKEVJlZHVuZGFuY3lHb1N1aXRlEg8KB3BhY2thZ2UYASABKAkSDAoEdGFncxgCIAEoCRISCgp0ZXN0X2ZpbGVzGAMgAygJEhAKCHByb2dyYW1zGAQgAygJEgwKBGtlcHQYBSABKAgSDgoGbW9kdWxlGAYgASgJIiUKFFJlZHVuZGFuY3lHb1BpbkNhbGxzEg0KBWNhbGxzGAEgAygJIqsBChBSZWR1bmRhbmN5Vml0ZXN0EjYKC21lYXN1cmVtZW50GAEgASgLMiEudGVzdHJ1bi52MS5SZWR1bmRhbmN5TWVhc3VyZW1lbnQSEwoLcGFja2FnZV9kaXIYAiABKAkSDgoGc3lzdGVtGAMgASgJEg4KBmNvbmZpZxgEIAEoCRIOCgZtdXRhdGUYBSADKAkSEQoEcnVucxgGIAEoBUgAiAEBQgcKBV9ydW5zItABChBSZWR1bmRhbmN5UmVwb3J0EhgKEG1lYXN1cmVtZW50X2ZpbGUYASABKAkSMAoIdW5pdmVyc2UYAiABKA4yHi50ZXN0cnVuLnYxLlJlZHVuZGFuY3lVbml2ZXJzZRIYCgtvdmVyaGVhZF91cxgDIAEoA0gAiAEBEh4KEW1heF9jb3ZlcmFnZV9kcm9wGAQgASgBSAGIAQESEAoIYmFzZWxpbmUYBSABKAlCDgoMX292ZXJoZWFkX3VzQhQKEl9tYXhfY292ZXJhZ2VfZHJvcCp9ChJSZWR1bmRhbmN5VW5pdmVyc2USIwofUkVEVU5EQU5DWV9VTklWRVJTRV9VTlNQRUNJRklFRBAAEiIKHlJFRFVOREFOQ1lfVU5JVkVSU0VfS0lMTFNfT05MWRABEh4KGlJFRFVOREFOQ1lfVU5JVkVSU0VfU1RSSUNUEAJCJlokYWdlbnRyZXBsL3Byb3RvL3Rlc3RydW4vdjE7dGVzdHJ1bnYxYgZwcm90bzM");
+  fileDesc("Cht0ZXN0cnVuL3YxL3JlZHVuZGFuY3kucHJvdG8SCnRlc3RydW4udjEipgEKEVJlZHVuZGFuY3lSZXF1ZXN0EiYKAmdvGAEgASgLMhgudGVzdHJ1bi52MS5SZWR1bmRhbmN5R29IABIuCgZ2aXRlc3QYAiABKAsyHC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lWaXRlc3RIABIuCgZyZXBvcnQYAyABKAsyHC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lSZXBvcnRIAEIJCgdjb21tYW5kIvYCChVSZWR1bmRhbmN5TWVhc3VyZW1lbnQSDwoHb3V0X2RpchgBIAEoCRIwCgh1bml2ZXJzZRgCIAEoDjIeLnRlc3RydW4udjEuUmVkdW5kYW5jeVVuaXZlcnNlEh4KEW1heF9jb3ZlcmFnZV9kcm9wGAMgASgBSACIAQESEAoIYmFzZWxpbmUYBCABKAkSFAoMZGVsZXRlX2Nhc2VzGAUgAygJEgwKBHBpbnMYBiADKAkSGAoLb3ZlcmhlYWRfdXMYByABKANIAYgBARIUCgxrZWVwX3NjcmF0Y2gYCCABKAgSFQoIbWF4X2xvYWQYCSABKAFIAogBARIaCg1xdWlldF93YWl0X21zGAogASgDSAOIAQESEgoFcHJvY3MYCyABKAVIBIgBAUIUChJfbWF4X2NvdmVyYWdlX2Ryb3BCDgoMX292ZXJoZWFkX3VzQgsKCV9tYXhfbG9hZEIQCg5fcXVpZXRfd2FpdF9tc0IICgZfcHJvY3MirgMKDFJlZHVuZGFuY3lHbxI2CgttZWFzdXJlbWVudBgBIAEoCzIhLnRlc3RydW4udjEuUmVkdW5kYW5jeU1lYXN1cmVtZW50EhIKCm1vZHVsZV9kaXIYAiABKAkSMgoHcGFja2FnZRgDIAEoCzIfLnRlc3RydW4udjEuUmVkdW5kYW5jeUdvUGFja2FnZUgAEj0KDXJvc3Rlcl9zdWl0ZXMYBCABKAsyJC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lHb1Jvc3RlclN1aXRlc0gAEjMKBnN1aXRlcxgFIAEoCzIhLnRlc3RydW4udjEuUmVkdW5kYW5jeUdvU3VpdGVMaXN0SAASDgoGbXV0YXRlGAYgAygJEhEKBHJ1bnMYByABKAVIAYgBARIzCglwaW5fY2FsbHMYCCABKAsyIC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lHb1BpbkNhbGxzEhAKCGVzdGltYXRlGAkgASgIEhoKDWhhbmdfYm91bmRfbXMYCiABKANIAogBAUIJCgdzdWJqZWN0QgcKBV9ydW5zQhAKDl9oYW5nX2JvdW5kX21zIloKE1JlZHVuZGFuY3lHb1BhY2thZ2USDwoHcGFja2FnZRgBIAEoCRISCgp0ZXN0X2ZpbGVzGAIgAygJEgwKBHRhZ3MYAyABKAkSEAoIcHJvZ3JhbXMYBCADKAkiKQoYUmVkdW5kYW5jeUdvUm9zdGVyU3VpdGVzEg0KBW5hbWVzGAEgAygJIkYKFVJlZHVuZGFuY3lHb1N1aXRlTGlzdBItCgZzdWl0ZXMYASADKAsyHS50ZXN0cnVuLnYxLlJlZHVuZGFuY3lHb1N1aXRlInYKEVJlZHVuZGFuY3lHb1N1aXRlEg8KB3BhY2thZ2UYASABKAkSDAoEdGFncxgCIAEoCRISCgp0ZXN0X2ZpbGVzGAMgAygJEhAKCHByb2dyYW1zGAQgAygJEgwKBGtlcHQYBSABKAgSDgoGbW9kdWxlGAYgASgJIiUKFFJlZHVuZGFuY3lHb1BpbkNhbGxzEg0KBWNhbGxzGAEgAygJIqsBChBSZWR1bmRhbmN5Vml0ZXN0EjYKC21lYXN1cmVtZW50GAEgASgLMiEudGVzdHJ1bi52MS5SZWR1bmRhbmN5TWVhc3VyZW1lbnQSEwoLcGFja2FnZV9kaXIYAiABKAkSDgoGc3lzdGVtGAMgASgJEg4KBmNvbmZpZxgEIAEoCRIOCgZtdXRhdGUYBSADKAkSEQoEcnVucxgGIAEoBUgAiAEBQgcKBV9ydW5zItABChBSZWR1bmRhbmN5UmVwb3J0EhgKEG1lYXN1cmVtZW50X2ZpbGUYASABKAkSMAoIdW5pdmVyc2UYAiABKA4yHi50ZXN0cnVuLnYxLlJlZHVuZGFuY3lVbml2ZXJzZRIYCgtvdmVyaGVhZF91cxgDIAEoA0gAiAEBEh4KEW1heF9jb3ZlcmFnZV9kcm9wGAQgASgBSAGIAQESEAoIYmFzZWxpbmUYBSABKAlCDgoMX292ZXJoZWFkX3VzQhQKEl9tYXhfY292ZXJhZ2VfZHJvcCp9ChJSZWR1bmRhbmN5VW5pdmVyc2USIwofUkVEVU5EQU5DWV9VTklWRVJTRV9VTlNQRUNJRklFRBAAEiIKHlJFRFVOREFOQ1lfVU5JVkVSU0VfS0lMTFNfT05MWRABEh4KGlJFRFVOREFOQ1lfVU5JVkVSU0VfU1RSSUNUEAJCI1ohemV0dGVsL3Byb3RvL3Rlc3RydW4vdjE7dGVzdHJ1bnYxYgZwcm90bzM");
 
 /**
  * One measurement or report.
@@ -101,7 +101,7 @@ export type RedundancyMeasurement = Message<"testrun.v1.RedundancyMeasurement"> 
 
   /**
    * The pinned coverage baseline, e.g.
-   * "modules/app/agent-repl/testrun/coverage-baseline.json" (-baseline); ""
+   * "modules/app/zettel/testrun/coverage-baseline.json" (-baseline); ""
    * holds each system to the measured population's own coverage.
    *
    * @generated from field: string baseline = 4;
@@ -182,7 +182,7 @@ export type RedundancyGo = Message<"testrun.v1.RedundancyGo"> & {
 
   /**
    * The Go module whose packages are mutated (-module), e.g.
-   * "modules/app/agent-repl/daemon". "" is the one roster suite's own module,
+   * "modules/app/zettel/daemon". "" is the one roster suite's own module,
    * and only with `roster_suites` naming one suite.
    *
    * @generated from field: string module_dir = 2;
@@ -394,7 +394,7 @@ export type RedundancyGoSuite = Message<"testrun.v1.RedundancyGoSuite"> & {
   kept: boolean;
 
   /**
-   * Its Go module, relative to the agent-repl module, when it is not the
+   * Its Go module, relative to the Zettel module, when it is not the
    * measurement's own.
    *
    * @generated from field: string module = 6;
@@ -444,7 +444,7 @@ export type RedundancyVitest = Message<"testrun.v1.RedundancyVitest"> & {
   measurement?: RedundancyMeasurement | undefined;
 
   /**
-   * REQUIRED. The npm package directory, e.g. "modules/app/agent-repl/webapp"
+   * REQUIRED. The npm package directory, e.g. "modules/app/zettel/webapp"
    * (-package).
    *
    * @generated from field: string package_dir = 2;

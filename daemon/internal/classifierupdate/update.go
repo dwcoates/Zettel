@@ -31,13 +31,13 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/atomicfile"
-	"agent-repld/internal/classifier"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/headless"
-	"agent-repld/internal/mdfence"
-	"agent-repld/internal/prompts"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/atomicfile"
+	"zettel/daemon/internal/classifier"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/headless"
+	"zettel/daemon/internal/mdfence"
+	"zettel/daemon/internal/prompts"
+	"zettel/logging/logsite"
 )
 
 // The rewrite call.
@@ -54,7 +54,7 @@ const (
 	// few kilobytes.
 	RunTimeout = 3 * time.Minute
 	// CommitSubject is the subject line of every rewrite's commit.
-	CommitSubject = "chore(agent-repl/prompts): update the queue routing classifier prompt"
+	CommitSubject = "chore(zettel/prompts): update the queue routing classifier prompt"
 )
 
 // The slot markers. The classifier brief's `{{name}}` placeholders are shown

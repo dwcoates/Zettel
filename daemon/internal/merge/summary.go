@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/semver"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/semver"
+	"zettel/daemon/internal/wsm"
 )
 
-// The facts the merge queue summary (agentrepl.v1.GetMergeQueueSummary) is
+// The facts the merge queue summary (zettel.v1.GetMergeQueueSummary) is
 // composed from, beyond what the queue's status already answers: the pause's
 // record, the deploy hold, each merge's place marks, and the active merge's
 // repairs and version. Everything is read in one pass per queue, and the text

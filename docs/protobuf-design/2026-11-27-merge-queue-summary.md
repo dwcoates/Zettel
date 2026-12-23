@@ -8,9 +8,9 @@ table, no markdown, no JSON. Design ran in autonomous mode.
 ## Assumptions
 
 - Objective: an owner reads "how is the queue" on a phone from one command.
-- Built: one rpc, `agentrepl.v1.GetMergeQueueSummary`, and one CLI verb,
-  `agent-repld merge-queue summary [-repository here|DIR|-all] [-window AGE]`.
-- No frontend component: this is the agent API section of `agentrepl.v1`.
+- Built: one rpc, `zettel.v1.GetMergeQueueSummary`, and one CLI verb,
+  `zettel merge-queue summary [-repository here|DIR|-all] [-window AGE]`.
+- No frontend component: this is the agent API section of `zettel.v1`.
 - Non-additive changes: none. `merge_landings` gains two nullable columns
   (layout 225), which the previous build never names.
 

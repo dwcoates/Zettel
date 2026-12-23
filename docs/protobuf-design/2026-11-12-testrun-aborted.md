@@ -7,8 +7,8 @@
 A named ERT selection failed in the runner's reuse step (it read
 `lisp/test-wire-verbs.el/test-wire-verbs.el`). The runner logged the error
 and exited 1 without writing any event, so the daemon could only answer
-`agentrepl.v1.RunTestsError.runner_failed` with the log's tail, and
-`agentrepl.v1` `RunTests`'s caller printed "the run did not report how it
+`zettel.v1.RunTestsError.runner_failed` with the log's tail, and
+`zettel.v1` `RunTests`'s caller printed "the run did not report how it
 ended". Every failure between resolving the selection and planning ended
 this way: deciding reuse, the placement check, the shared programs, the
 coverage baseline, the plan, the webapp build.

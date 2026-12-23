@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureLogRecords, forwardedRecord, type LogCapture } from "../log-capture.js";
 import { INTERRUPT_OUTCOME_MS } from "../../src/feed/stop-control.js";
 import { create } from "@bufbuild/protobuf";
-import { WatchFooterResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_footer_pb";
+import { WatchFooterResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_footer_pb";
 import {
   FooterExpandedFocusSchema,
   FooterStripSchema,

@@ -10,11 +10,11 @@
 package integration
 
 import (
-	"agentrepl/shim-store/internal/testclose"
 	"context"
 	"testing"
+	"zettel/shim-store/internal/testclose"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // supersededPair writes "A" and then settles the SAME upsert_key with

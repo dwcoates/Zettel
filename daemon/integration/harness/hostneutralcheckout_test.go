@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/internal/chessboard"
+	"zettel/daemon/internal/chessboard"
 )
 
 func TestHostNeutralCheckoutEnvClearsTheEngineDir(t *testing.T) {

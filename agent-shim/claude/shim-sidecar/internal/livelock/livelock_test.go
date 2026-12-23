@@ -8,7 +8,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	if err := os.Setenv("AGENT_REPL_FORBID_VENDOR_CALLS", "1"); err != nil {
+	if err := os.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1"); err != nil {
 		panic(err)
 	}
 	os.Exit(m.Run())
@@ -34,13 +34,13 @@ func lockFile(t *testing.T, path string, how int) {
 
 func TestPathIsTheSharedWorkspaceLockSpelling(t *testing.T) {
 	// Arrange.
-	dir := "/run/agent-repl"
+	dir := "/run/zettel"
 
 	// Act.
 	got := Path(dir, "e3c68b4e")
 
 	// Assert.
-	if want := "/run/agent-repl/workspace-e3c68b4e.lock"; got != want {
+	if want := "/run/zettel/workspace-e3c68b4e.lock"; got != want {
 		t.Fatalf("Path = %q, want %q", got, want)
 	}
 }

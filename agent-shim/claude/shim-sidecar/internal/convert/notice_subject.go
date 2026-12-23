@@ -3,7 +3,7 @@ package convert
 import (
 	"regexp"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // WHAT A VENDOR NOTICE IS ABOUT (conversation.v1.AgentResponseSynthesizedNotice.

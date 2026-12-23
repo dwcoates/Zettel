@@ -101,11 +101,11 @@ function spawnShim(tag: string): Spawned {
       env: {
         ...process.env,
         CLAUDE_CONFIG_DIR: path.join(scratch, "account"),
-        AGENT_REPL_OWNED: "1",
+        ZETTEL_OWNED: "1",
         SHIM_BUILD_SHA: "dist-smoke",
-        AGENT_REPL_STATE_DIR: path.join(scratch, "state"),
-        AGENT_REPL_LOCK_DIR: lockDir,
-        AGENT_REPL_FORBID_VENDOR_CALLS: "1",
+        ZETTEL_STATE_DIR: path.join(scratch, "state"),
+        ZETTEL_LOCK_DIR: lockDir,
+        ZETTEL_FORBID_VENDOR_CALLS: "1",
       },
     },
   );

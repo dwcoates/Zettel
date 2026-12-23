@@ -5,7 +5,7 @@ package integration
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // skillsChangedUpdate is the shim's statement that its vendor's skill set went
@@ -33,7 +33,7 @@ func TestAStaleSkillSetReplacesAnIdleSessionsShim(t *testing.T) {
 	f.shim.ExpectStartSession()
 
 	// Act
-	f.shim.PushSessionUpdate(skillsChangedUpdate("/config/skills/agent-repl-workspaces"))
+	f.shim.PushSessionUpdate(skillsChangedUpdate("/config/skills/zettel-workspaces"))
 
 	// Assert: the session resumes on the replacement shim.
 	resume := f.d.ShimAt(prelaunchControlSocket(f.d, f.ws, 1)).ExpectStartSession()

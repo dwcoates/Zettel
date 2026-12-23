@@ -113,7 +113,7 @@ func TestTheERTDriverListsTheTestsOfTheFilesItIsAsked(t *testing.T) {
 			dir := ertFixture(t, tt.files)
 
 			// Act
-			out, code := runDriverForm(t, dir, "(agent-repl-testrun-ert-list "+strconv.Quote(dir+"/")+" "+lispList(tt.list)+")")
+			out, code := runDriverForm(t, dir, "(zettel-workspace-testrun-ert-list "+strconv.Quote(dir+"/")+" "+lispList(tt.list)+")")
 
 			// Assert
 			if code != tt.wantExit {

@@ -10,41 +10,41 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/account"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/replyquote"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/account"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/replyquote"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
 // openFeedLink clicks one feed link in the source row.
-func openFeedLink(t *testing.T, h *harness, href, source string) *agentreplv1.OpenInEditorResponse {
+func openFeedLink(t *testing.T, h *harness, href, source string) *zettelv1.OpenInEditorResponse {
 	t.Helper()
 	return openFeedLinkOn(t, h, href, source, true)
 }
 
 // reportArm is on_unresolved's `report` arm.
-func reportArm() *agentreplv1.OpenInEditorFeedLink_Report {
-	return &agentreplv1.OpenInEditorFeedLink_Report{Report: &agentreplv1.OpenInEditorFeedLinkReport{}}
+func reportArm() *zettelv1.OpenInEditorFeedLink_Report {
+	return &zettelv1.OpenInEditorFeedLink_Report{Report: &zettelv1.OpenInEditorFeedLinkReport{}}
 }
 
 // openFeedLinkOn clicks one feed link carrying on_unresolved's `report` arm
 // when report is set, its `web_fallback` arm otherwise.
-func openFeedLinkOn(t *testing.T, h *harness, href, source string, report bool) *agentreplv1.OpenInEditorResponse {
+func openFeedLinkOn(t *testing.T, h *harness, href, source string, report bool) *zettelv1.OpenInEditorResponse {
 	t.Helper()
-	link := &agentreplv1.OpenInEditorFeedLink{Href: href, SourceRow: &frontendv1.FeedId{Value: source}}
+	link := &zettelv1.OpenInEditorFeedLink{Href: href, SourceRow: &frontendv1.FeedId{Value: source}}
 	if report {
 		link.OnUnresolved = reportArm()
 	} else {
-		link.OnUnresolved = &agentreplv1.OpenInEditorFeedLink_WebFallback{WebFallback: &agentreplv1.OpenInEditorFeedLinkWebFallback{}}
+		link.OnUnresolved = &zettelv1.OpenInEditorFeedLink_WebFallback{WebFallback: &zettelv1.OpenInEditorFeedLinkWebFallback{}}
 	}
-	resp, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&agentreplv1.OpenInEditorRequest{
+	resp, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&zettelv1.OpenInEditorRequest{
 		Workspace: ref(),
-		Target:    &agentreplv1.OpenInEditorRequest_FeedLink{FeedLink: link},
+		Target:    &zettelv1.OpenInEditorRequest_FeedLink{FeedLink: link},
 	}))
 	if err != nil {
 		t.Fatalf("OpenInEditor: %v", err)
@@ -197,9 +197,9 @@ func TestAFailedQuestionSubmissionFailsTheClickLoudly(t *testing.T) {
 	h.Prompts.err = errors.New("the queue is closed")
 
 	// Act.
-	_, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&agentreplv1.OpenInEditorRequest{
+	_, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&zettelv1.OpenInEditorRequest{
 		Workspace: ref(),
-		Target: &agentreplv1.OpenInEditorRequest_FeedLink{FeedLink: &agentreplv1.OpenInEditorFeedLink{
+		Target: &zettelv1.OpenInEditorRequest_FeedLink{FeedLink: &zettelv1.OpenInEditorFeedLink{
 			Href: "nowhere.md", SourceRow: &frontendv1.FeedId{Value: "row-1"}, OnUnresolved: reportArm(),
 		}},
 	}))
@@ -215,9 +215,9 @@ func TestOpenInEditorRefusesAFeedLinkWithNoHref(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	_, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&agentreplv1.OpenInEditorRequest{
+	_, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&zettelv1.OpenInEditorRequest{
 		Workspace: ref(),
-		Target:    &agentreplv1.OpenInEditorRequest_FeedLink{FeedLink: &agentreplv1.OpenInEditorFeedLink{}},
+		Target:    &zettelv1.OpenInEditorRequest_FeedLink{FeedLink: &zettelv1.OpenInEditorFeedLink{}},
 	}))
 
 	// Assert.
@@ -272,9 +272,9 @@ func TestOpenInEditorRefusesAFeedLinkWithNoOnUnresolvedArm(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	_, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&agentreplv1.OpenInEditorRequest{
+	_, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&zettelv1.OpenInEditorRequest{
 		Workspace: ref(),
-		Target: &agentreplv1.OpenInEditorRequest_FeedLink{FeedLink: &agentreplv1.OpenInEditorFeedLink{
+		Target: &zettelv1.OpenInEditorRequest_FeedLink{FeedLink: &zettelv1.OpenInEditorFeedLink{
 			Href: "AGENTS.md", SourceRow: &frontendv1.FeedId{Value: "row-1"},
 		}},
 	}))

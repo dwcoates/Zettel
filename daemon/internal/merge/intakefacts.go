@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // THE WINDOW'S GROUPS. Every warning and error since the repository's last
@@ -42,7 +42,7 @@ type LogReader func(ctx context.Context, repoDir string, since, until time.Time)
 // that does not decode is an error naming it.
 //
 // A RECORD MARKED TRANSIENT (dlog.TransientKey) is left out: a passing
-// outage of something outside agent-repl is no problem a deploy caused or a
+// outage of something outside Zettel is no problem a deploy caused or a
 // fixer could fix (owner ruling, 2026-11-17).
 func ParseLogLines(text string) ([]LogRecord, error) {
 	var out []LogRecord

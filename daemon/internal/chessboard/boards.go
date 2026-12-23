@@ -13,10 +13,10 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	chessboardv1 "agentrepl/proto/chessboard/v1"
+	chessboardv1 "zettel/proto/chessboard/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/inflight"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/inflight"
 )
 
 // callTimeout bounds one CEE call: a widget resolution walks the whole game

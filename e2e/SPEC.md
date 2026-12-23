@@ -12,70 +12,70 @@ looks like it does, that goes in section F, not into an assumption here.
 
 ## A. Module placement decision
 
-**Decision: `modules/app/agent-repl/e2e` gets its OWN `go.mod`
-(`module agentrepl/e2e`), importing `agent-repld/integration/harness` by
+**Decision: `modules/app/zettel/e2e` gets its OWN `go.mod`
+(`module zettel/e2e`), importing `zettel/daemon/integration/harness` by
 `replace`.** Not a package inside `daemon/`.
 
 ### Why
 
-The daemon module (`daemon/go.mod`, `module agent-repld`) and the store
-module (`agent-shim/shim-store/go.mod`, `module agentrepl/shim-store`) are
-the only two Go modules under `modules/app/agent-repl` today; the sidecar
+The daemon module (`daemon/go.mod`, `module zettel`) and the store
+module (`agent-shim/shim-store/go.mod`, `module zettel/shim-store`) are
+the only two Go modules under `modules/app/zettel` today; the sidecar
 (`agent-shim/claude/shim-sidecar/go.mod`, `module
-agentrepl/shim-claude-sidecar`) is a third. `daemon/integration/harness` is
-`package harness`, importable as `agent-repld/integration/harness` — it
-lives inside the `agent-repld` module but NOT under `internal/`, so nothing
+zettel/shim-claude-sidecar`) is a third. `daemon/integration/harness` is
+`package harness`, importable as `zettel/daemon/integration/harness` — it
+lives inside the `zettel` module but NOT under `internal/`, so nothing
 about Go's visibility rules stops another module from importing it.
 
 Putting the e2e suite as a package under `daemon/` (the way the deleted
-`daemon/e2e` was, before the cutover: `git show 23cc6a672^:modules/app/agent-repl/daemon/e2e/e2e_test.go`)
+`daemon/e2e` was, before the cutover: `git show 23cc6a672^:modules/app/zettel/daemon/e2e/e2e_test.go`)
 would make every e2e test file literally live in the daemon's own module
 tree. That directly conflicts with `feedback_proto_foundation_protos_only` /
 the fanout discipline this overhaul runs under: the daemon lead's tree is
 the daemon lead's, and cross-system test authorship is not a daemon-tree
 change. It also conflicts with the task's own instruction that the e2e
-directory is `modules/app/agent-repl/e2e`, a sibling of `daemon/`, not a
+directory is `modules/app/zettel/e2e`, a sibling of `daemon/`, not a
 subdirectory of it.
 
 A sibling module importing an exported, non-`internal` package from another
 module by `replace` is the normal Go pattern for this (it is exactly how
 `agent-shim/shim-store` and `agent-shim/claude/shim-sidecar` already import
-`agentrepl/proto` and `agentrepl/logging` from sibling directories). The one
+`zettel/proto` and `zettel/logging` from sibling directories). The one
 wrinkle: Go replace directives are NOT transitive. `daemon/go.mod` replaces
-`agentrepl/proto => ../proto/gen/go` and `agentrepl/logging =>
-../agent-shim/logging/go`, but those replaces apply only when `agent-repld`
-is the main module. When `agentrepl/e2e` is the main module and it imports
-`agent-repld/integration/harness`, which itself imports
-`agentrepl/proto/...` and `agentrepl/logging`, the e2e module's own `go.mod`
+`zettel/proto => ../proto/gen/go` and `zettel/logging =>
+../agent-shim/logging/go`, but those replaces apply only when `zettel`
+is the main module. When `zettel/e2e` is the main module and it imports
+`zettel/daemon/integration/harness`, which itself imports
+`zettel/proto/...` and `zettel/logging`, the e2e module's own `go.mod`
 must repeat those two replaces itself, or the build fails to resolve
-`agentrepl/proto`/`agentrepl/logging` at all (there is no such module
+`zettel/proto`/`zettel/logging` at all (there is no such module
 published anywhere — they only exist as local paths).
 
-### `modules/app/agent-repl/e2e/go.mod`
+### `modules/app/zettel/e2e/go.mod`
 
 ```
-module agentrepl/e2e
+module zettel/e2e
 
 go 1.23.0
 
 require (
-	agent-repld v0.0.0-00010101000000-000000000000
-	agentrepl/proto v0.0.0
-	agentrepl/logging v0.0.0
+	zettel v0.0.0-00010101000000-000000000000
+	zettel/proto v0.0.0
+	zettel/logging v0.0.0
 	connectrpc.com/connect v1.17.0
 	google.golang.org/protobuf v1.36.11
 	golang.org/x/net v0.43.0
 )
 
-replace agent-repld => ../daemon
+replace zettel => ../daemon
 
-replace agentrepl/proto => ../proto/gen/go
+replace zettel/proto => ../proto/gen/go
 
-replace agentrepl/logging => ../agent-shim/logging/go
+replace zettel/logging => ../agent-shim/logging/go
 ```
 
 The store module (`agent-shim/shim-store`) and the sidecar module
-(`agent-shim/claude/shim-sidecar`) are NOT Go dependencies of `agentrepl/e2e`
+(`agent-shim/claude/shim-sidecar`) are NOT Go dependencies of `zettel/e2e`
 — the suite never imports their packages. It builds their binaries with
 `exec.Command("go", "build", ...)` run with `cmd.Dir` set to each module's
 own directory, exactly as the deleted `daemon/e2e`'s `buildShimStore` did and
@@ -86,7 +86,7 @@ the parent — it resolves its own `go.mod` on its own.
 ### The one daemon-tree change: an additive harness seam
 
 `daemon/integration/harness` was built to run a real daemon against FAKES of
-every neighbor (its own package doc, verbatim: "runs a REAL agent-repld
+every neighbor (its own package doc, verbatim: "runs a REAL zettel
 process against FAKES of every neighbor"). Two things in it are hardwired to
 those fakes in a way the e2e suite cannot reuse as-is. Both are additive:
 zero-value behavior is byte-for-byte what every existing `daemon/integration`
@@ -94,13 +94,13 @@ test already gets, so no existing test's behavior changes.
 
 **Seam 1 — `harness.MainAt(m *testing.M, moduleRoot string) int`, new exported func in `daemon/integration/harness/harness.go`.**
 
-`harness.Main` builds `agent-repld`, the fake shim, and the fake `git`
+`harness.Main` builds `zettel`, the fake shim, and the fake `git`
 by locating the daemon module root via `moduleRoot()`, which walks UP from
 `os.Getwd()` looking for the nearest `go.mod`. That walk is safe only when
-the calling test binary's module IS `agent-repld` (`daemon/integration`'s
-own suites). Called from `agentrepl/e2e`'s `TestMain`, `os.Getwd()` is
-somewhere under `modules/app/agent-repl/e2e`, which has its OWN `go.mod` —
-the walk stops there and `go build ./cmd/agent-repld` runs in the wrong
+the calling test binary's module IS `zettel` (`daemon/integration`'s
+own suites). Called from `zettel/e2e`'s `TestMain`, `os.Getwd()` is
+somewhere under `modules/app/zettel/e2e`, which has its OWN `go.mod` —
+the walk stops there and `go build ./cmd/zettel` runs in the wrong
 module and fails.
 
 Fix by refactoring `Main` into a thin wrapper over a new exported entry
@@ -109,7 +109,7 @@ point that takes the module root explicitly:
 ```go
 // MainAt is Main, except the daemon module root is given explicitly
 // instead of discovered by walking up from the working directory. A
-// suite outside the agent-repld module (agentrepl/e2e) cannot use the
+// suite outside the zettel module (zettel/e2e) cannot use the
 // cwd-walk — its own go.mod would be found first — so it resolves its
 // own relative path to daemon/ and calls this instead of Main.
 func MainAt(m *testing.M, moduleRoot string) int {
@@ -128,11 +128,11 @@ func Main(m *testing.M) int {
 
 `Main`'s behavior is unchanged (same two lines of error handling, same
 delegate). `daemon/integration`'s own `TestMain` (`func TestMain(m
-*testing.M) { os.Exit(harness.Main(m)) }`) is untouched. `agentrepl/e2e`'s
+*testing.M) { os.Exit(harness.Main(m)) }`) is untouched. `zettel/e2e`'s
 `TestMain` computes the daemon module directory relative to its own source
 file (the same pattern the deleted suite's `repoRoot()` used:
 `filepath.Abs(filepath.Join("..", "daemon"))` from a file at
-`modules/app/agent-repl/e2e/...`) and calls `harness.MainAt(m, thatPath)`.
+`modules/app/zettel/e2e/...`) and calls `harness.MainAt(m, thatPath)`.
 
 **Seam 2 — three new `Opts` fields, in the same file, `daemon/integration/harness/daemon.go`.**
 
@@ -175,16 +175,16 @@ if opts.ShimMain != "" {
 }
 // d.StoreSocket set from opts.StoreSocket if non-empty, else the existing
 // filepath.Join(sockRoot, "store.sock") mint, BEFORE the args slice and
-// AGENT_REPL_STORE_SOCKET env line are built (both already read d.StoreSocket).
+// ZETTEL_STORE_SOCKET env line are built (both already read d.StoreSocket).
 ```
 
 Nothing else changes: `--fake` still gets passed by default (`opts.NoFake`
-false, unchanged), `AGENT_REPL_CLAUDE_BIN` still points at the fake `claude`
+false, unchanged), `ZETTEL_CLAUDE_BIN` still points at the fake `claude`
 (the e2e suite never exercises the login pty or the classifier — those stay
 out of scope, see B), the scripted fake `git` STAYS on `PATH` exactly as in
 `daemon/integration` (ruling 4 REVERSED: this suite mocks every external
 dependency, git included), and
-`AGENT_REPL_FORBID_VENDOR_CALLS=1` is already set unconditionally. `--fake`
+`ZETTEL_FORBID_VENDOR_CALLS=1` is already set unconditionally. `--fake`
 on the REAL shim selects its `src/fake` mocked vendor by prompt-text
 scenario name (`fake/registry.ts`) — this is the intended, documented way to
 drive the real shim without touching the vendor, not a harness invention.
@@ -210,9 +210,9 @@ value.
 
 | Binary | Built by | Source | Skip condition |
 |---|---|---|---|---|
-| `agent-repld` | `harness.MainAt` (via seam 1) | `daemon/cmd/agent-repld` | `go` on PATH (else the whole run fails hard — the daemon is not optional) |
+| `zettel` | `harness.MainAt` (via seam 1) | `daemon/cmd/zettel` | `go` on PATH (else the whole run fails hard — the daemon is not optional) |
 | fake `git` | `harness.MainAt` | `daemon/integration/fakegit/git` | same |
-| real shim bundle | new `e2e` build helper, modeled on the deleted `daemon/e2e`'s `buildShim` | `agent-shim/claude/shim`, `node build.mjs` | `node` on PATH; `agent-shim/claude/shim/node_modules` present — **loud `requireDependency` FAILURE, never an implicit `npm ci`** (a skip only under `AGENT_REPL_E2E_ALLOW_MISSING_DEPS=1`; see `kit/stack/precondition.go`) |
+| real shim bundle | new `e2e` build helper, modeled on the deleted `daemon/e2e`'s `buildShim` | `agent-shim/claude/shim`, `node build.mjs` | `node` on PATH; `agent-shim/claude/shim/node_modules` present — **loud `requireDependency` FAILURE, never an implicit `npm ci`** (a skip only under `ZETTEL_E2E_ALLOW_MISSING_DEPS=1`; see `kit/stack/precondition.go`) |
 | `shim-store` | new `e2e` build helper, modeled on the deleted `daemon/e2e`'s `buildShimStore` and on `shim-sidecar/integration/helpers_test.go`'s `storeBinary` | `agent-shim/shim-store` (`go build -o <bin> .`) | `go` on PATH (already required) |
 | `shim-sidecar` | same pattern | `agent-shim/claude/shim-sidecar` (`go build -o <bin> .`) | same |
 
@@ -263,8 +263,8 @@ the daemon, never directly by the test):
 - `sidecar` — spawned with `--store-socket <the store's socket>`,
   `--config-roots <the daemon's per-account CLAUDE_CONFIG_DIR roots,
   comma-joined>`, `--spool-root <a fresh temp dir>`, `--log <a fresh temp
-  file>`, plus the four interval/window flags below. `AGENT_REPL_STORE_SOCKET`
-  and `AGENT_REPL_FORBID_VENDOR_CALLS=1` in its environment (mirrors
+  file>`, plus the four interval/window flags below. `ZETTEL_STORE_SOCKET`
+  and `ZETTEL_FORBID_VENDOR_CALLS=1` in its environment (mirrors
   `startSidecar` in `shim-sidecar/integration/helpers_test.go` verbatim).
 - `daemon` — `harness.StartDaemon(t, harness.Opts{ShimNode: node, ShimMain:
   shimBundle, StoreSocket: store.Socket, ...})`. `d.DefaultConfigDir` / `d.MultiRepoConfigDir` — ALREADY
@@ -298,16 +298,16 @@ warning sweep, over the fresh workspaces it registers (`World.NewWorkspace`).
 A World costs about 2.7s to build and tear down; a workspace inside a
 running one about 0.3s (docs/investigations/2026-10-14-test-shared-setup-lzb.md).
 Which tests keep `NewWorld` instead is ruled by
-`modules/app/agent-repl/AGENTS.md`, "Integration tests share one canonical
+`modules/app/zettel/AGENTS.md`, "Integration tests share one canonical
 process, each case on its own slice".
 
-`AGENT_REPL_FORBID_VENDOR_CALLS=1` in EVERY spawned process's environment —
+`ZETTEL_FORBID_VENDOR_CALLS=1` in EVERY spawned process's environment —
 daemon, sidecar, store, and (inherited) shim — with no exception. This is
 already how `daemon/integration` behaves; nothing new.
 
 ### Running the suite — parallelism, and every bound it rests on
 
-**The invocation, from `modules/app/agent-repl/e2e`:**
+**The invocation, from `modules/app/zettel/e2e`:**
 
 ```
 go test -count=1 -timeout 45m -parallel 8 ./...
@@ -319,7 +319,7 @@ runs one prebuild process for the daemon/store/sidecar/lock/shim artifacts,
 and distributes top-level tests across scheduler chunks. Each chunk carries
 `GOMAXPROCS=2` and `-test.parallel=1`; the scheduler, not `go test`, owns the
 host-wide parallelism and runs on `runtime.NumCPU()-3` slots. Chunk sizing is
-chosen from `~/.cache/agent-repl/test-history.<conditions>.json` rather than
+chosen from `~/.cache/zettel/test-history.<conditions>.json` rather than
 fixed here.
 
 `-parallel 8` is not decoration. **Every test in this package declares
@@ -340,7 +340,7 @@ had to be made safe for it:
 | state root, config roots, lock dir, prompts, webapp dist | per-daemon, minted by `harness.StartDaemon` under its own `t.TempDir()` |
 | spool root | one `t.TempDir()` per world, handed to the shims AND the sidecar (`assertOneSpoolRoot`) |
 | fake git state | a per-daemon state file, named to each daemon through `fakegit.EnvStateFile` |
-| built binaries | direct runs use `sync.Once` per binary in one test process; `testrun` adds one prebuild process and every chunk reads the same required artifacts through `AGENT_REPL_TEST_PREBUILT` |
+| built binaries | direct runs use `sync.Once` per binary in one test process; `testrun` adds one prebuild process and every chunk reads the same required artifacts through `ZETTEL_TEST_PREBUILT` |
 | stray-reaping exemptions | a package-level map keyed by pid, mutex-guarded, entries removed at each owner's cleanup |
 | process environment | nothing in this package calls `t.Setenv`, `os.Setenv` or `os.Chdir`; every lever travels through `Opts.ExtraEnv` into one daemon's own environment |
 
@@ -415,7 +415,7 @@ left e2e, see "Refusal arms" below), not that the run is retried.
 Exactly the deleted `daemon/e2e`'s three: no `node` on `PATH` → skip; no
 `agent-shim/claude/shim/node_modules` → skip naming the exact `npm ci`
 command and directory; no `go` on `PATH` → skip (this one is unlikely to
-ever fire since building `agent-repld` itself already needs `go`, so it is
+ever fire since building `zettel` itself already needs `go`, so it is
 really the same precondition, checked defensively at the shim-store/sidecar
 build sites too). **The harness never runs `npm ci` or `go mod download`
 itself.**
@@ -455,7 +455,7 @@ had to re-run the test with instrumentation added.
 starts, so LIFO cleanup runs it AFTER the daemon and its shims have exited and
 flushed) collects that one directory, and only when `t.Failed()`:
 
-- `AGENT_REPL_E2E_ARTIFACTS=<dir>` set → every sink is copied whole into
+- `ZETTEL_E2E_ARTIFACTS=<dir>` set → every sink is copied whole into
   `<dir>/<test name with '/' flattened>/`, and the destination is named in the
   test output.
 - unset (the default) → each sink's last 64 KiB, cut forward to a record
@@ -513,7 +513,7 @@ retires every `storedAssistantEvent`-seeded pre-restart fixture named in
 ### Frontends: none
 
 No webapp, no WebSocket, no Emacs. Every test dials the daemon's Connect
-API directly (`agentreplv1connect.AgentReplClient`, same client type
+API directly (`zettelv1connect.ZettelClient`, same client type
 `harness.Daemon.client` already wraps) and asserts on watch-stream frames
 (`WatchFeed` and the root feed's held section on it, `WatchAgentSession`
 equivalents, footer/
@@ -559,7 +559,7 @@ never an ad hoc duration at the call site. This suite needs at minimum:
   `HandoverChainTimeout` — reuse that constant directly if the shape
   matches, rather than mint a same-value twin).
 - `AdoptionChainTimeout` (restart/adoption tests chain a SECOND real
-  `agent-repld` boot onto the same context, exactly the case
+  `zettel` boot onto the same context, exactly the case
   `HandoverChainTimeout`'s doc comment describes — reuse it).
 - A store-outage window bound for degraded-state tests: the sidecar's own
   integration suite already picked `UnownedSpoolWindow: 200ms` as "a subject
@@ -570,14 +570,14 @@ never an ad hoc duration at the call site. This suite needs at minimum:
 
 ### Every external dependency is MOCKED (USER RULING, reverses ruling 4)
 
-Only the systems WE OWN run for real in this suite: `agent-repld`, the
+Only the systems WE OWN run for real in this suite: `zettel`, the
 shim, `shim-store`, `shim-sidecar`. Everything else is mocked, here exactly
 as everywhere else in the repo:
 
 - **git** is the SCRIPTED FAKE GIT the daemon harness already installs. No
   real `git`, no real repositories, no hermetic git environment, no
   `NewRealRepo`. `Opts.SkipFakeGit` is never set.
-- **the vendor** is the fake SDK. `AGENT_REPL_FORBID_VENDOR_CALLS=1`.
+- **the vendor** is the fake SDK. `ZETTEL_FORBID_VENDOR_CALLS=1`.
 - **the network** is not used at all. `web-fetch` / `web-search` goldens are
   driven as fake-SDK scenarios like every other scenario.
 - no real vendor binaries anywhere.
@@ -621,7 +621,7 @@ place.
   daemon owns deploys (the `Deploy` rpc, and the one deploy every landing on
   its own checkout runs): it builds into staging, judges each running
   process's build against the fresh one BY CONTENT HASH, and installs into
-  its checkout (`AGENT_REPL_CHECKOUT`). A shim's build is the content hash of
+  its checkout (`ZETTEL_CHECKOUT`). A shim's build is the content hash of
   the bundle it was spawned from (`--shim-main`), so the real bundle the
   suite builds is its own identity and nothing has to be pinned for it. Three
   things keep every deploy a world runs honest:
@@ -630,12 +630,12 @@ place.
     `main_test.go`): a deploy's install lands there, never over this
     worktree's `daemon/bin`, and its fresh elisp build is the one every
     harness `WatchDaemon` stream reports.
-  - **The build is fake and stages what runs.** `AGENT_REPL_DEPLOY_BUILDER`
+  - **The build is fake and stages what runs.** `ZETTEL_DEPLOY_BUILDER`
     names the harness's `DeployBuilder`, which stages the running bundle, the
     served dist and the harness daemon binary (`harness.DeployCurrent`), so a
     deploy decides everything up to date unless a test stages another build
     (`StageDeployBuild(harness.DeployStaleDaemon)` for a handover).
-    `AGENT_REPL_LAUNCHCTL` is a recording fake, so no deploy reaches launchd.
+    `ZETTEL_LAUNCHCTL` is a recording fake, so no deploy reaches launchd.
   - **The real services report where the deploy reads.** The store and the
     sidecar write their own build reports into the daemon's lock dir
     (`harness.LockDirFor`), and the fake build stages copies of those very
@@ -659,7 +659,7 @@ Both helpers are unit-tested in `kit/stack/harness_selftest_test.go`.
 ### Grep gate
 
 A `TestMain`-time check (before `m.Run()`) that fails the whole run if any
-`_test.go` file under `modules/app/agent-repl/e2e` contains:
+`_test.go` file under `modules/app/zettel/e2e` contains:
 
 - a call naming a store write verb directly (`WriteBatch`, or any
   `storev1connect` client method whose name is not a `Watch`/`Get`/`Open`
@@ -684,7 +684,7 @@ way `AGENTS.md`-style "structural gate" checks do elsewhere in this repo.
 ## C. Test list, by area
 
 Each entry: **name** — scenario(s) driven — contract citation — frames
-asserted. "Frames" names the `agentreplv1`/`frontendv1` shapes the daemon
+asserted. "Frames" names the `zettelv1`/`frontendv1` shapes the daemon
 renders on `WatchFeed` (its held section included)/`WatchAgentSession`/footer-topbar
 streams, per `PROTO-CHANGES.md`'s landing ledger and the per-system contract
 docs. File-per-area grouping is given in section E.
@@ -845,7 +845,7 @@ docs. File-per-area grouping is given in section E.
     test; see `testdata/captures/MANIFEST.md`.
 34. **REMOVED — project-lead ruling, 2026-09-04**: `TestVendorBackgroundedSubagent`
     was a perpetual skip (its drivable half ran, then it always skipped —
-    `DetachForeground` has no `agentrepl.v1` caller and no fake-SDK scenario
+    `DetachForeground` has no `zettel.v1` caller and no fake-SDK scenario
     backgrounds a subagent) and is deleted rather than kept as noise. The
     golden this item drove, `ctrl-b-detach-of-foreground-subagent`, stays
     reachable-only with no e2e test. `DetachForeground`'s confirm/refusal
@@ -879,7 +879,7 @@ docs. File-per-area grouping is given in section E.
     hold keeps the requester open past the landing (owner ruling,
     2026-10-01). The window is held by a pre-deploy prompt hook parked on the
     fake vendor's turn gate, never raced.
-40. **MergeBubbleCoalescesIntoOneFeedRow** — drives a real deploy (agent-repl's
+40. **MergeBubbleCoalescesIntoOneFeedRow** — drives a real deploy (Zettel's
     deploy config and a hooks-only one both) — everything produced during the
     deploy lands on ONE
     feed bubble (own `FeedId`, `OpenFeed`/`WatchFeed`).
@@ -1127,15 +1127,15 @@ Section D is the authoritative row-by-row mapping.
 `go test -cover` on this package would measure nothing worth having: every
 system under test is a SEPARATE PROCESS. Coverage therefore comes from
 instrumented BUILDS plus per-process output directories, and one knob turns
-all of it on: `AGENT_REPL_E2E_COVERAGE=<dir>`.
+all of it on: `ZETTEL_E2E_COVERAGE=<dir>`.
 
 **The invocation** is a coverage run of the suite through the daemon:
 
 ```
-agent-repld test run -suite e2e -coverage
+zettel test run -suite e2e -coverage
 ```
 
-The runner sets `AGENT_REPL_E2E_COVERAGE` for the suite's packages, runs them
+The runner sets `ZETTEL_E2E_COVERAGE` for the suite's packages, runs them
 at the roster's parallelism, and its last unit (`testrun coverage-baseline`)
 merges every Go counter into the baseline and reports the shim's reach beside
 it. The profiles stay in the run's work directory, named in its log.
@@ -1144,7 +1144,7 @@ it. The profiles stay in the run's work directory, named in its log.
 
 | System | Instrumented by | Output |
 |---|---|---|
-| `agent-repld` | `go build -cover` (harness `MainAt`) | `GOCOVERDIR=<dir>/agent-repld`, set by `harness.StartDaemon` |
+| `zettel` | `go build -cover` (harness `MainAt`) | `GOCOVERDIR=<dir>/zettel`, set by `harness.StartDaemon` |
 | `shim-store` | `go build -cover` (`goBuildCovered`) | `GOCOVERDIR=<dir>/shim-store`, set at both spawn sites |
 | `shim-claude-sidecar` | `go build -cover` (`goBuildCovered`) | `GOCOVERDIR=<dir>/shim-claude-sidecar` |
 | the TypeScript shim | `NODE_V8_COVERAGE`, set on the DAEMON and inherited by every shim it spawns (`shimclient.spawnEnv` copies the daemon's environment forward verbatim outside its fixed override set) | `<dir>/shim`, remapped through the bundle's source map |
@@ -1190,7 +1190,7 @@ byte-for-byte what it was, so the bundle's build identity is unchanged.
 
 | System | Statement coverage |
 |---|---|
-| `agent-repld` | **54.5%** |
+| `zettel` | **54.5%** |
 | `shim-store` | **60.2%** |
 | `shim-claude-sidecar` | **63.7%** |
 | shim TypeScript (`agent-shim/**` sources, 94 files) | **82.6%** (24926/30182) |
@@ -1400,7 +1400,7 @@ SPEC APPROVED. Dispositions, binding on every writer:
      `StartSessionFresh`/`StartSessionResume` — a proto/production change,
      out of scope and unnecessary.
    - The fake SDK ALREADY has the documented lever: the whole-process env
-     var `AGENT_REPL_FAKE_REFUSE=start` (`src/fake/index.ts` lines 124-142,
+     var `ZETTEL_FAKE_REFUSE=start` (`src/fake/index.ts` lines 124-142,
      which state outright that these arms are "answers to CONTROL CALLS,
      not to a turn", so no scenario prompt can reach them). A `start-once`
      variant refuses only the FIRST StartSession, for retry recovery.
@@ -1410,7 +1410,7 @@ SPEC APPROVED. Dispositions, binding on every writer:
      daemon + store + sidecar PER TEST: the blast radius is one test's
      world.
 
-   Therefore: test #54 sets `AGENT_REPL_FAKE_REFUSE=start` on its world's
+   Therefore: test #54 sets `ZETTEL_FAKE_REFUSE=start` on its world's
    shim environment via the harness's extra-shim-env option, and the
    retry-recovery test uses `start-once`. Branch
    `overhaul/shim-e2e-startfail` was opened for a scenario addition and
@@ -1553,7 +1553,7 @@ for bugs.
   logs. An e2e harness that builds its own argv is a SECOND spelling of the
   launch contract and can drift from the one that ships; the e2e daemon start
   should derive its argv from the elisp launcher's own builder
-  (`agent-repl-daemon--argv` in `lisp/daemon.el`, and the account roots in
+  (`zettel-workspace-daemon--argv` in `lisp/daemon.el`, and the account roots in
   `daemon/integration/harness/daemon.go`) rather than restating it. Until that
   is settled, the guard against a missing root lives in
   `daemon/integration/boot_test.go` (`TestBootRefusesWithoutAnAccountRoot`) and

@@ -12,7 +12,7 @@ then the roster's comments.
 
 ## Landed changes
 
-### agentrepl.v1 merge queue status: one deploy mediator
+### zettel.v1 merge queue status: one deploy mediator
 
 - WHAT: `MergeQueueStatusAdvanceMediating` gains `deploy_mediator` (tag 8,
   optional). The four stage messages lose their workspace fields (rolling
@@ -43,7 +43,7 @@ then the roster's comments.
   (tag 31), empty arms drawn "testing fix" and "deploying fix".
 - WHY: a mediator whose finish gates, lands or deploys stands by with its
   session ended, and the footer drew that planned stand-by as the
-  `agent_repl_fault · dead` fault (owner ruling, 2026-11-17: "testing fix"
+  `zettel_fault · dead` fault (owner ruling, 2026-11-17: "testing fix"
   and "deploying fix").
 - CONSEQUENCES: the merge orchestrator surfaces the finish as merge facts
   (`state: merging`, one of the two steps) on the footer and the roster,

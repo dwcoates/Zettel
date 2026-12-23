@@ -6,7 +6,7 @@ a named removal / dead-code entry, or a deliberate ignore. Implicit accounting
 counts (e.g. "no client-side derivation" covers `permission-preview.ts`; "type-out
 pacing is the client's" in `feed.proto` covers `smooth.ts`). Contract files under
 `proto/src/` were consulted to decide whether an implicit home exists. Paths are
-relative to `modules/app/agent-repl/`.
+relative to `modules/app/zettel/`.
 
 A FINDING is a real, live feature with NO accounting either way.
 
@@ -21,7 +21,7 @@ A FINDING is a real, live feature with NO accounting either way.
      "the account label draws the email, or 'logged out' as a warning state"
      (`webapp.md:106`) — and `topbar.proto:75-85` has `TopbarAccountLoggedIn` /
      `TopbarAccountLoggedOut` arms. Nothing in the plan, and no rpc in
-     `proto/src/agentrepl/v1/`, lets the user ACT on "logged out": there is no
+     `proto/src/zettel/v1/`, lets the user ACT on "logged out": there is no
      `Login`/`OpenLoginTerminal` verb, no pty stream, and no ruling that the
      login TUI is dropped. The current flow also rides an HTTP side-channel
      (`httpBase`) plus a raw ws pty, both of which the Connect-only port deletes.
@@ -44,17 +44,17 @@ A FINDING is a real, live feature with NO accounting either way.
    - Confidence: HIGH.
 
 3. **The host JS-eval hook surface — the only way Emacs drives the webview.**
-   - Evidence: `webapp/src/host.ts:22` (`agentReplParkAtTail`), `:56`
-     (`agentReplCloseTopbarMenus`), `:79` (`agentReplRecoverNow`), `:109`
-     (`agentReplAdjustTextScale`); `nav.ts:49` (`agentReplNavigate`);
-     `search.ts:67` (`agentReplSearch`); `recovery-probe.ts:161`
-     (`agentReplRecoveryProbe`); installed at `main.ts:711, 715, 1417, 1426,
+   - Evidence: `webapp/src/host.ts:22` (`zettelParkAtTail`), `:56`
+     (`zettelCloseTopbarMenus`), `:79` (`zettelRecoverNow`), `:109`
+     (`zettelAdjustTextScale`); `nav.ts:49` (`zettelNavigate`);
+     `search.ts:67` (`zettelSearch`); `recovery-probe.ts:161`
+     (`zettelRecoveryProbe`); installed at `main.ts:711, 715, 1417, 1426,
      1673, 750, 696`.
    - Why unaccounted: the plan settles the daemon-facing transport wholesale but
      never mentions the Emacs↔webview channel. It becomes MORE load-bearing after
      the port, not less: the plan makes the webview composer-less
      (`webapp.md:281`), which removes the keyboard driver these hooks duplicate,
-     leaving `window.agentRepl*` as the sole input path. Nothing says which hooks
+     leaving `window.zettel*` as the sole input path. Nothing says which hooks
      survive, who re-installs them, or what replaces them.
    - Confidence: HIGH.
 
@@ -97,7 +97,7 @@ A FINDING is a real, live feature with NO accounting either way.
      `webapp/src/ungated.ts:43` (`UNGATED_PERMISSION_MODES`), `:101`
      (`ungatedBannerHtml`), `:124` (`unswitchableModeOptionHtml`), painted at
      `main.ts:1116` and `main.ts:1103`.
-   - Why unaccounted: `agentrepl/v1` has no set-permission-mode rpc (only
+   - Why unaccounted: `zettel/v1` has no set-permission-mode rpc (only
      `SetModel`), `endpoint_submit_prompt.proto` carries no mode field, and
      `topbar.proto`'s warning arms (`:150-159`) have no ungated/bypass arm. The
      plan's topbar spec lists "model selector, context chip, warning chip"
@@ -141,7 +141,7 @@ A FINDING is a real, live feature with NO accounting either way.
       `main.ts:804` (`addSupport: (command) => requestSupportWorkspace(...)` —
       it SPAWNS A WORKSPACE to implement the missing command).
     - Why unaccounted: the plan covers the daemon-answered command panels
-      (`webapp.md:224-227`) but never the refusal case; `agentrepl/v1` has no
+      (`webapp.md:224-227`) but never the refusal case; `zettel/v1` has no
       verb for "create a workspace to add support for command X", and the current
       path is another `httpBase` side-call the Connect-only port deletes.
     - Confidence: MEDIUM-HIGH.

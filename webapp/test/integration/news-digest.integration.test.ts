@@ -7,8 +7,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 
-import type { DismissNewsDigestRequest } from "../../../proto/gen/ts/agentrepl/v1/endpoint_dismiss_news_digest_pb";
-import type { NewsDigestStandingSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_daemon_pb";
+import type { DismissNewsDigestRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_dismiss_news_digest_pb";
+import type { NewsDigestStandingSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
 
 import { bootColdOnce, startHarness, type Harness } from "./harness";
 
@@ -29,7 +29,7 @@ const shown: MessageInitShape<typeof NewsDigestStandingSchema> = {
       header: { title: { text: "Claude news · Oct 2" }, period: { fromMs: 1_727_769_600_000n, toMs: 1_727_856_000_000n } },
       sections: [
         {
-          heading: { text: "Affects the agent-repl backend" },
+          heading: { text: "Affects the Zettel backend" },
           kind: { kind: { case: "backend", value: {} } },
           items: [
             {

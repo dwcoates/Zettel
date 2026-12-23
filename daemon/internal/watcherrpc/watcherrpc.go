@@ -3,7 +3,7 @@
 // host service (watcher.v1.WatcherHost), which the service dials.
 //
 // BOTH ENDS ARE HELD. The service's socket is a socket holder's
-// (com.agentrepl.sockethold.watcher), so a daemon's call made while the
+// (com.zettel.sockethold.watcher), so a daemon's call made while the
 // service restarts queues until it accepts; the daemon's address is its own
 // holder's shared one, read from daemon.addr at each dial, so a host call made
 // while the daemon hands over queues for the daemon that accepts next.
@@ -18,19 +18,19 @@ import (
 
 	"connectrpc.com/connect"
 
-	watcherv1 "agentrepl/proto/watcher/v1"
-	"agentrepl/proto/watcher/v1/watcherv1connect"
+	watcherv1 "zettel/proto/watcher/v1"
+	"zettel/proto/watcher/v1/watcherv1connect"
 
-	"agent-repld/internal/daemonaddr"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/h2cclient"
-	"agent-repld/internal/h2cserver"
-	"agent-repld/internal/servicemain"
+	"zettel/daemon/internal/daemonaddr"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/h2cclient"
+	"zettel/daemon/internal/h2cserver"
+	"zettel/daemon/internal/servicemain"
 )
 
 // EnvSocket overrides the service socket's default path, so a test harness
 // can point the daemon and the service at a private socket.
-const EnvSocket = "AGENT_REPL_WATCHER_SOCKET"
+const EnvSocket = "ZETTEL_WATCHER_SOCKET"
 
 // Server serves watcher.v1.Watcher over Connect on a listener.
 type Server struct {

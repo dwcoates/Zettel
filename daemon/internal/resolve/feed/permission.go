@@ -3,11 +3,11 @@ package feed
 import (
 	"strings"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
 )
 
 // ④ BLOCKING THE TURN ON THE USER: consent, and a choice. Two cards, mirroring

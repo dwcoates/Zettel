@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/semver"
+	"zettel/daemon/internal/semver"
 )
 
 func TestARequestKeepsItsVersionIncrementInTheQueue(t *testing.T) {

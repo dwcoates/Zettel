@@ -5,9 +5,9 @@ import (
 	"maps"
 	"slices"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // A JOINING SUCCESSOR WRITES NOTHING, AND WRITES WHAT IT WITHHELD AT ITS

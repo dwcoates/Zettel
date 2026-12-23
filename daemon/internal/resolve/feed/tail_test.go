@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/feedid"
+	"zettel/daemon/internal/feedid"
 )
 
 // tailRows adapts a tail's publications to the rows they carry, in order: a
@@ -218,7 +218,7 @@ func TestTailRefusesATokenThisDaemonNeverMinted(t *testing.T) {
 
 	// Act.
 	_, err := h.resolver.Tail(context.Background(), testWorkspace, rootFeed(),
-		&agentreplv1.FeedWatchToken{Value: "forged", Instance: string(testInstance)})
+		&zettelv1.FeedWatchToken{Value: "forged", Instance: string(testInstance)})
 
 	// Assert.
 	if !errors.Is(err, ErrUnknownToken) {
@@ -235,7 +235,7 @@ func TestTailRefusesATokenAnotherDaemonMinted(t *testing.T) {
 	// a different feed in each.
 	h := newHarness(t)
 	_, token := h.openPage(rootFeed(), "reader-1")
-	foreign := &agentreplv1.FeedWatchToken{Value: token.GetValue(), Instance: "another-daemon"}
+	foreign := &zettelv1.FeedWatchToken{Value: token.GetValue(), Instance: "another-daemon"}
 
 	// Act.
 	_, err := h.resolver.Tail(context.Background(), testWorkspace, rootFeed(), foreign)
@@ -358,7 +358,7 @@ func (h *harness) follow(feed feedid.Feed, reader testReader) <-chan *frontendv1
 }
 
 // tailFrom opens the tail a token pins, ending it with the test.
-func (h *harness) tailFrom(feed feedid.Feed, token *agentreplv1.FeedWatchToken) <-chan *frontendv1.FeedRow {
+func (h *harness) tailFrom(feed feedid.Feed, token *zettelv1.FeedWatchToken) <-chan *frontendv1.FeedRow {
 	h.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	h.t.Cleanup(cancel)

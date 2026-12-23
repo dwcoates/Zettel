@@ -1,9 +1,9 @@
 # services/
 
 The services the platform's service manager keeps running: the shim-ecosystem
-services `com.agentrepl.shim-store` and `com.agentrepl.shim-claude-sidecar`,
-the knowledge-graph service `com.agentrepl.learn`, the test service
-`com.agentrepl.tests`, the Login service `com.agentrepl.login` (the vendor's login terminal per account root, with its socket holder), the news digest service `com.agentrepl.news-digest` (`daemon/AGENTS.md`, "The news digest is its own service"), the Resource Manager `com.agentrepl.resources`, the metrics store `com.agentrepl.victoriametrics`, and,
+services `com.zettel.shim-store` and `com.zettel.shim-claude-sidecar`,
+the knowledge-graph service `com.zettel.learn`, the test service
+`com.zettel.tests`, the Login service `com.zettel.login` (the vendor's login terminal per account root, with its socket holder), the news digest service `com.zettel.news-digest` (`daemon/AGENTS.md`, "The news digest is its own service"), the Resource Manager `com.zettel.resources`, the metrics store `com.zettel.victoriametrics`, and,
 on macOS alone, the launcher `app.zettel.launcher` (Zettel.app; `launcher/AGENTS.md`)
 with its socket holder `app.zettel.sockethold.launcher`. launchd runs them on macOS and the user's own systemd
 manager (`systemctl --user`) on Linux; on both they start at login and are
@@ -88,12 +88,12 @@ holds neither. `bin/test-requirements.sh` holds the rendering to
 Each entry's `args` are a contract with that service's `main.go`. Nothing beyond what the service needs is
 passed; every other flag keeps its default.
 
-- `com.agentrepl.shim-store` — `--socket` (the Connect-over-UDS server path,
-  `~/.cache/agent-repl/sock/store.sock`), `--db`
-  (`~/.cache/agent-repl/store/events.db`) and `--metrics-root`
-  (`~/.cache/agent-repl/metrics`). `--log`, `--pprof` and
+- `com.zettel.shim-store` — `--socket` (the Connect-over-UDS server path,
+  `~/.cache/zettel/sock/store.sock`), `--db`
+  (`~/.cache/zettel/store/events.db`) and `--metrics-root`
+  (`~/.cache/zettel/metrics`). `--log`, `--pprof` and
   `--watch-buffer` stay at their defaults.
-- `com.agentrepl.shim-claude-sidecar` — `--store-socket` (the same store
+- `com.zettel.shim-claude-sidecar` — `--store-socket` (the same store
   socket), `--config-roots` (the Claude config roots whose transcripts and
   spools are observed: `~/.claude` and the work account's root, which a
   deploy renders from the daemon's own `-multi-repo-config-dir`, never from
@@ -101,51 +101,51 @@ passed; every other flag keeps its default.
   `--spool-root`, and `--state-dir` (`~/.claude-emacs`,
   the state root holding the shim's identity records — how a rotated vendor
   session id resolves to the conversation's original one), and
-  `--metrics-root` (`~/.cache/agent-repl/metrics`). `--log`,
+  `--metrics-root` (`~/.cache/zettel/metrics`). `--log`,
   `--poll-interval` (1s) and `--rescan-interval` (30s) stay at their defaults.
 
-- `com.agentrepl.learn` — `--socket` (`~/.cache/agent-repl/sock/learn.sock`),
+- `com.zettel.learn` — `--socket` (`~/.cache/zettel/sock/learn.sock`),
   `--db` (`~/zettel/learn.db`, beside the threads' directories, because the
   graph is the user's data and never cache) and `--log`
-  (`~/.cache/agent-repl/log/learn.log`). `AGENT_REPL_LEARN_SOCKET` is its
+  (`~/.cache/zettel/log/learn.log`). `ZETTEL_LEARN_SOCKET` is its
   test-only socket override, deliberately not set. The daemon keeps it loaded
   and on the installed build at every boot and deploy
   (`daemon/internal/deploy/services.go`); nothing else depends on its socket.
-- `com.agentrepl.tests` — `--socket` (`~/.cache/agent-repl/sock/tests.sock`),
-  `--runs` (`~/.cache/agent-repl/tests/runs`, the run registry) and `--log`
-  (`~/.cache/agent-repl/log/tests.log`). Every merge queue gate runs on it,
+- `com.zettel.tests` — `--socket` (`~/.cache/zettel/sock/tests.sock`),
+  `--runs` (`~/.cache/zettel/tests/runs`, the run registry) and `--log`
+  (`~/.cache/zettel/log/tests.log`). Every merge queue gate runs on it,
   never in the daemon: the gate records its run's id in the merge's progress,
   and a merge resumed on the next daemon watches that run again from its first
-  line, so a daemon deploy never cuts a gate. `AGENT_REPL_TESTS_SOCKET` is its
+  line, so a daemon deploy never cuts a gate. `ZETTEL_TESTS_SOCKET` is its
   test-only socket override, deliberately not set, which the daemon's
   `--tests-socket` beats; `--listen-fd` serves an already-listening socket a
   test harness binds and hands over (`daemon/integration/harness/testservice.go`),
   so a client's connect queues until the service accepts. The daemon keeps it
   loaded and current exactly as it keeps learn.
-- `com.agentrepl.persistent-wifi` — `--socket` (the Connect-over-UDS server
-  path, `~/.cache/agent-repl/sock/persistent-wifi.sock`), `--holder` (the
+- `com.zettel.persistent-wifi` — `--socket` (the Connect-over-UDS server
+  path, `~/.cache/zettel/sock/persistent-wifi.sock`), `--holder` (the
   socket holder's control socket,
-  `~/.cache/agent-repl/sock/persistent-wifi-holder.sock`, from which it takes
+  `~/.cache/zettel/sock/persistent-wifi-holder.sock`, from which it takes
   the listening socket, so the daemon's connects queue until it accepts),
   `--state-dir` (`~/.claude-emacs`, whose `persistent-wifi/` directory keeps
   the frozen set and the recorded energy mode, and whose `logs/` holds its run
   log) and `--metrics-root`. `--listen-fd` serves an already-listening socket
   a test harness hands over (`daemon/integration/harness/wifiservice.go`),
-  and `AGENT_REPL_PERSISTENT_WIFI_SOCKET` is the daemon's test-only socket
+  and `ZETTEL_PERSISTENT_WIFI_SOCKET` is the daemon's test-only socket
   override, deliberately not set. The service owns the lid and power-source
   watchers, the `pmset` settings, the display sleep, the application freeze
   and the Wi-Fi failover (`docs/protobuf-design/persistent-wifi.md`, section
   15); the daemon passes the topbar's mode change through to it and follows
   its standing. The service is a command of the daemon's module
-  (`daemon/cmd/agent-repl-wifi`), and its source stamp is its own package
+  (`daemon/cmd/zettel-wifi`), and its source stamp is its own package
   closure (`bin/lib-deploy-stamp.sh`), so a daemon deploy that changes
   nothing it compiles from leaves it running. The hotspot's name and the
   freeze list are the two per-user variables it reads, which its definition
   carries (`env_passthrough`), since no service manager inherits a shell
   profile.
-- `com.agentrepl.watcher` — `--socket` (the Connect-over-UDS server path,
-  `~/.cache/agent-repl/sock/watcher.sock`), `--holder` (its socket holder's
-  control socket, `~/.cache/agent-repl/sock/watcher-holder.sock`, from which
+- `com.zettel.watcher` — `--socket` (the Connect-over-UDS server path,
+  `~/.cache/zettel/sock/watcher.sock`), `--holder` (its socket holder's
+  control socket, `~/.cache/zettel/sock/watcher-holder.sock`, from which
   it takes the listening socket, so the daemon's calls queue while it
   restarts), `--state-dir` (`~/.claude-emacs`, where its `watcher.db` sits
   beside the daemon's `wsm.db`, which it attaches read-only, and whose
@@ -156,71 +156,71 @@ passed; every other flag keeps its default.
   `watcher.v1.WatcherHost`, which it dials at the address `daemon.addr`
   names at each dial (`docs/protobuf-design/watcher.md`). `--listen-fd`
   serves an already-listening socket a test harness hands over, and
-  `AGENT_REPL_WATCHER_SOCKET` is the daemon's test-only socket override,
+  `ZETTEL_WATCHER_SOCKET` is the daemon's test-only socket override,
   deliberately not set. The service is a command of the daemon's module
-  (`daemon/cmd/agent-repl-watcher`), and its source stamp is its own package
+  (`daemon/cmd/zettel-watcher`), and its source stamp is its own package
   closure (`bin/lib-deploy-stamp.sh`), so a daemon deploy that changes
   nothing it compiles from leaves it running.
-- `com.agentrepl.chessboard` — `--socket` (the Connect-over-UDS server path,
-  `~/.cache/agent-repl/sock/chessboard.sock`), `--holder` (the socket holder's
-  control socket, `~/.cache/agent-repl/sock/chessboard-holder.sock`, from which
+- `com.zettel.chessboard` — `--socket` (the Connect-over-UDS server path,
+  `~/.cache/zettel/sock/chessboard.sock`), `--holder` (the socket holder's
+  control socket, `~/.cache/zettel/sock/chessboard-holder.sock`, from which
   it takes the listening socket, so the daemon's connects queue until it
   accepts), `--state-dir` (`~/.claude-emacs`, whose `logs/` holds its run log)
   and `--metrics-root`. `--listen-fd` serves an already-listening socket a test
   harness hands over (`daemon/integration/harness/chessboardservice.go`), and
-  `AGENT_REPL_CHESSBOARD_SOCKET` is the daemon's test-only socket override,
+  `ZETTEL_CHESSBOARD_SOCKET` is the daemon's test-only socket override,
   deliberately not set. The service builds the widget and `cee-webapp` from the
   explanation-engine checkout, starts `cee-webapp`, and keeps each feed chess
   board's state (`docs/protobuf-design/chessboard.md`); the daemon passes the
   feed's boards, the square clicks and the widget bundle through to it. It is a
-  command of the daemon's module (`daemon/cmd/agent-repl-chessboard`) whose
+  command of the daemon's module (`daemon/cmd/zettel-chessboard`) whose
   closure imports only `chessboard.v1`, and its source stamp is that closure
   (`bin/lib-deploy-stamp.sh`), so a daemon, frontend or core proto change leaves
   it running. Its definition carries `PATH` (it runs `npm`, `go`, `gns` and
   `pkill`), and the two variables that name the checkout
   (`CEE_AGENT_EXPLANATION_ENGINE_DIR`, `MULTI_REPO_ROOT`) through
   `env_passthrough`, since no service manager inherits a shell profile.
-- `com.agentrepl.resources` — the Resource Manager: `--socket` (the
-  Connect-over-UDS server path, `~/.cache/agent-repl/sock/resources.sock`),
+- `com.zettel.resources` — the Resource Manager: `--socket` (the
+  Connect-over-UDS server path, `~/.cache/zettel/sock/resources.sock`),
   `--holder` (its socket holder's control socket,
-  `~/.cache/agent-repl/sock/resources-holder.sock`, from which it takes the
+  `~/.cache/zettel/sock/resources-holder.sock`, from which it takes the
   listening socket, so the daemon's connects queue until it accepts),
   `--state-dir` (`~/.claude-emacs`: the daemon's database it reads through a
   read-only connection of its own, the shim sockets it finds live sessions
   by, the logs it ages and its run log `logs/resources.run.log`) and
   `--metrics-root`. `--listen-fd` serves an already-listening socket a test
-  harness hands over, and `AGENT_REPL_RESOURCES_SOCKET` is the daemon's
+  harness hands over, and `ZETTEL_RESOURCES_SOCKET` is the daemon's
   test-only socket override, deliberately not set. The service owns the
   process collector and its restart windows, the web-content sampler, the
   storage sweep and the landed-worktree reaper
   (`docs/protobuf-design/resource-manager.md`); the daemon passes
   `PruneStorage` and `ReapWorktrees` through to it and serves it one host verb.
   Its source stamp is its own package closure (`bin/lib-deploy-stamp.sh`).
-  The reaper's `AGENT_REPL_WORKTREE_REAP_*` knobs are read from its
+  The reaper's `ZETTEL_WORKTREE_REAP_*` knobs are read from its
   environment, not the daemon's.
 - `app.zettel.launcher` — `--resident` (started by launchd, so the app
   stays in the background rather than opening Emacs as an open by hand does),
-  `--log` (`~/.cache/agent-repl/log/launcher.log`) and `--holder` (the
-  holder's control socket, `~/.cache/agent-repl/sock/launcher-holder.sock`,
+  `--log` (`~/.cache/zettel/log/launcher.log`) and `--holder` (the
+  holder's control socket, `~/.cache/zettel/sock/launcher-holder.sock`,
   from which it takes the listening socket `launcher.sock`); the contract is
   `launcher/Sources/ZettelLauncher/Options.swift`. The state root
   (`daemon.addr`) keeps the daemon's own default. A macOS deploy installs and
   restarts it (`daemon/internal/deploy`, `Restarter.RestartLauncher`), and the install and every deploy retire the
-  old `com.agentrepl.notifier` launch agent (the entry's `retires` list).
+  old `com.zettel.notifier` launch agent (the entry's `retires` list).
 
-`AGENT_REPL_STATE_DIR` is the sidecar's `--state-dir` default, and the same
+`ZETTEL_STATE_DIR` is the sidecar's `--state-dir` default, and the same
 variable the daemon resolves and exports into every shim it spawns; the two
 processes must agree on one root or the identity records the shim writes are
 not the ones the sidecar reads.
 
-`AGENT_REPL_STORE_SOCKET` is the TEST-ONLY override of the socket default (the
+`ZETTEL_STORE_SOCKET` is the TEST-ONLY override of the socket default (the
 store's `--socket`, the sidecar's `--store-socket`); an explicit flag always
 beats it. It is deliberately NOT set in any entry's `env`: the OS-managed services
 are pinned to the real socket path by their explicit flags, so no environment
 can move a production service off it.
 
 `--metrics-root` is the ALWAYS-ON metrics surface's root, the same one the
-daemon's launcher passes (`agent-repl-daemon-metrics-root`): each service
+daemon's launcher passes (`zettel-workspace-daemon-metrics-root`): each service
 listens on an ephemeral loopback port and advertises it in
 `targets/<program>.json` under it, which VictoriaMetrics reads
 (`docs/PLAN-runtime-metrics.md`). Profiling (`--pprof`) stays opt-in and
@@ -241,7 +241,7 @@ beside it, rebuilds and redeploys only when its own code changes. Its
 protos are `proto/AGENTS.md`'s "An auxiliary service's protos are its own,
 and import no core package"; the rest of its isolation is here.
 
-- ITS GO CLOSURE IS ITS OWN. A service's command (`daemon/cmd/agent-repl-<service>`)
+- ITS GO CLOSURE IS ITS OWN. A service's command (`daemon/cmd/zettel-<service>`)
   and every package it imports reach no core proto package and no daemon
   package that does. Its deploy stamp is that closure
   (`bin/lib-deploy-stamp.sh`), so anything inside it rebuilds the service; a
@@ -273,7 +273,7 @@ THIS SECTION IS A LIVING DOCUMENT. Whenever an important performance lesson
 about these services is found -- at runtime or in its tests -- add or update an entry
 here: what was slow or heavy, the evidence with numbers and the date, the fix
 and its commit (or the open item). Test-performance lessons also go into the
-`/agent-repl-tests` skill; runtime profiling and the perf-sensitive list live in
-`/agent-repl-profile`.
+`/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
+`/zettel-profile`.
 
 - A job's process stuck in uninterruptible I/O cannot take SIGTERM, so launchd waits out ExitTimeOut (20s for the sidecar) before killing it; the sidecar's 29s restart came from a spool glob that stat'ed a dead RAM-disk mount (741051189). Never let a service's hot path stat paths outside what it owns.

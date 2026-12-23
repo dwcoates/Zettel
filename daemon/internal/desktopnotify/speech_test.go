@@ -12,25 +12,25 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/audiooutput"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/unconfigured/unconfiguredtest"
-	"agent-repld/internal/wsm"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	"zettel/daemon/internal/audiooutput"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/unconfigured/unconfiguredtest"
+	"zettel/daemon/internal/wsm"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // fakeStanding answers one scripted persistent-wifi standing.
 type fakeStanding struct {
-	state *agentreplv1.PersistentWifiState
+	state *zettelv1.PersistentWifiState
 	ok    bool
 }
 
-func (s fakeStanding) Latest() (*agentreplv1.PersistentWifiState, bool) { return s.state, s.ok }
+func (s fakeStanding) Latest() (*zettelv1.PersistentWifiState, bool) { return s.state, s.ok }
 
 // modeOn answers a standing with persistent wifi mode on and its lid as
 // setLid leaves it, unassigned (not yet heard) when setLid sets nothing.
-func modeOn(setLid func(*agentreplv1.PersistentWifiState)) fakeStanding {
-	state := &agentreplv1.PersistentWifiState{Mode: &agentreplv1.PersistentWifiState_On{On: &agentreplv1.PersistentWifiModeOn{}}}
+func modeOn(setLid func(*zettelv1.PersistentWifiState)) fakeStanding {
+	state := &zettelv1.PersistentWifiState{Mode: &zettelv1.PersistentWifiState_On{On: &zettelv1.PersistentWifiModeOn{}}}
 	setLid(state)
 	return fakeStanding{state: state, ok: true}
 }
@@ -38,12 +38,12 @@ func modeOn(setLid func(*agentreplv1.PersistentWifiState)) fakeStanding {
 // wifiOn is the standing a banner is read aloud under (the mode on and the
 // lid closed), and wifiOff the mode off with the lid closed.
 var (
-	wifiOn = modeOn(func(s *agentreplv1.PersistentWifiState) {
-		s.Lid = &agentreplv1.PersistentWifiState_LidClosed{LidClosed: &agentreplv1.PersistentWifiLidClosed{}}
+	wifiOn = modeOn(func(s *zettelv1.PersistentWifiState) {
+		s.Lid = &zettelv1.PersistentWifiState_LidClosed{LidClosed: &zettelv1.PersistentWifiLidClosed{}}
 	})
-	wifiOff = fakeStanding{state: &agentreplv1.PersistentWifiState{
-		Mode: &agentreplv1.PersistentWifiState_Off{Off: &agentreplv1.PersistentWifiModeOff{}},
-		Lid:  &agentreplv1.PersistentWifiState_LidClosed{LidClosed: &agentreplv1.PersistentWifiLidClosed{}},
+	wifiOff = fakeStanding{state: &zettelv1.PersistentWifiState{
+		Mode: &zettelv1.PersistentWifiState_Off{Off: &zettelv1.PersistentWifiModeOff{}},
+		Lid:  &zettelv1.PersistentWifiState_LidClosed{LidClosed: &zettelv1.PersistentWifiLidClosed{}},
 	}, ok: true}
 )
 
@@ -182,7 +182,7 @@ func (r *speechRunner) spoken() []string {
 	return out
 }
 
-var darwinSpeech = SpeechPlatformFor("darwin", "/bin/agent-repld")
+var darwinSpeech = SpeechPlatformFor("darwin", "/bin/zettel")
 
 // deviceLine is the audio-output verb's line for device.
 func deviceLine(device audiooutput.Device) string {
@@ -229,9 +229,9 @@ var (
 
 // lidOpen is persistent wifi off with the lid open: a banner's hearing reads
 // no audio output.
-var lidOpen = fakeStanding{state: &agentreplv1.PersistentWifiState{
-	Mode: &agentreplv1.PersistentWifiState_Off{Off: &agentreplv1.PersistentWifiModeOff{}},
-	Lid:  &agentreplv1.PersistentWifiState_LidOpen{LidOpen: &agentreplv1.PersistentWifiLidOpen{}},
+var lidOpen = fakeStanding{state: &zettelv1.PersistentWifiState{
+	Mode: &zettelv1.PersistentWifiState_Off{Off: &zettelv1.PersistentWifiModeOff{}},
+	Lid:  &zettelv1.PersistentWifiState_LidOpen{LidOpen: &zettelv1.PersistentWifiLidOpen{}},
 }, ok: true}
 
 // quietSpeech is the speech of a notifier test about something else: macOS
@@ -252,7 +252,7 @@ type speechFixture struct {
 func newSpeechFixture(goos string, standing WifiStanding, runner *speechRunner) speechFixture {
 	log := dlog.NewTestLogger()
 	f := speechFixture{backend: &fakeBackend{}, chime: &fakeChime{}, runner: runner, log: log}
-	f.speech = NewSpeech(goos, SpeechPlatformFor(goos, "/bin/agent-repld"), runner, standing)
+	f.speech = NewSpeech(goos, SpeechPlatformFor(goos, "/bin/zettel"), runner, standing)
 	f.notifier = New(Deps{
 		Focus: NewFocus(log), Backend: f.backend, Chime: f.chime,
 		Speech: f.speech, Clicks: &fakeClicks{}, Workspaces: named, Configuration: &unconfiguredtest.Recorder{}, Log: log,
@@ -299,19 +299,19 @@ func TestSpeechIsSilentUnlessEveryConditionHolds(t *testing.T) {
 		wantRuns  int
 	}{
 		{name: "persistent wifi off", goos: "darwin", standing: wifiOff, audio: onAirpods, wantLevel: "info", wantBy: SilenceWifiOff, wantRuns: 2},
-		{name: "the lid open", goos: "darwin", standing: modeOn(func(s *agentreplv1.PersistentWifiState) {
-			s.Lid = &agentreplv1.PersistentWifiState_LidOpen{LidOpen: &agentreplv1.PersistentWifiLidOpen{}}
+		{name: "the lid open", goos: "darwin", standing: modeOn(func(s *zettelv1.PersistentWifiState) {
+			s.Lid = &zettelv1.PersistentWifiState_LidOpen{LidOpen: &zettelv1.PersistentWifiLidOpen{}}
 		}), audio: onAirpods, wantLevel: "info", wantBy: SilenceLidNotClosed, wantLid: "open"},
-		{name: "a machine with no lid", goos: "darwin", standing: modeOn(func(s *agentreplv1.PersistentWifiState) {
-			s.Lid = &agentreplv1.PersistentWifiState_NoLid{NoLid: &agentreplv1.PersistentWifiNoLid{}}
+		{name: "a machine with no lid", goos: "darwin", standing: modeOn(func(s *zettelv1.PersistentWifiState) {
+			s.Lid = &zettelv1.PersistentWifiState_NoLid{NoLid: &zettelv1.PersistentWifiNoLid{}}
 		}), audio: onAirpods, wantLevel: "info", wantBy: SilenceLidNotClosed, wantLid: "no_lid"},
-		{name: "the lid not yet heard", goos: "darwin", standing: modeOn(func(*agentreplv1.PersistentWifiState) {}), audio: onAirpods, wantLevel: "info", wantBy: SilenceLidNotClosed, wantLid: "unheard"},
-		{name: "the lid unwatched", goos: "darwin", standing: modeOn(func(s *agentreplv1.PersistentWifiState) {
-			s.Lid = &agentreplv1.PersistentWifiState_LidUnwatched{LidUnwatched: &agentreplv1.PersistentWifiLidUnwatched{Detail: "no IOKit port"}}
+		{name: "the lid not yet heard", goos: "darwin", standing: modeOn(func(*zettelv1.PersistentWifiState) {}), audio: onAirpods, wantLevel: "info", wantBy: SilenceLidNotClosed, wantLid: "unheard"},
+		{name: "the lid unwatched", goos: "darwin", standing: modeOn(func(s *zettelv1.PersistentWifiState) {
+			s.Lid = &zettelv1.PersistentWifiState_LidUnwatched{LidUnwatched: &zettelv1.PersistentWifiLidUnwatched{Detail: "no IOKit port"}}
 		}), audio: onAirpods, wantLevel: "info", wantBy: SilenceLidNotClosed, wantLid: "unwatched"},
 		{name: "persistent wifi not yet read", goos: "darwin", standing: fakeStanding{}, wantLevel: "info", wantBy: SilenceWifiUnread},
 		{name: "airpods absent", goos: "darwin", standing: wifiOn, audio: onSpeakers, wantLevel: "info", wantBy: SilenceNoPrivateDevice, wantRuns: 1},
-		{name: "the audio read fails", goos: "darwin", standing: wifiOn, audio: speechAnswer{err: errors.New("agent-repld: signal: killed")}, wantLevel: "info", wantBy: SilenceOutputUnreadable, wantRuns: 1},
+		{name: "the audio read fails", goos: "darwin", standing: wifiOn, audio: speechAnswer{err: errors.New("zettel: signal: killed")}, wantLevel: "info", wantBy: SilenceOutputUnreadable, wantRuns: 1},
 		{name: "the audio output is unreadable", goos: "darwin", standing: wifiOn, audio: speechAnswer{stdout: "not json"}, wantLevel: "info", wantBy: SilenceOutputUnreadable, wantRuns: 1},
 		{name: "a platform with no speech", goos: "linux", standing: wifiOn, wantLevel: "info", wantBy: SilenceUnsupported},
 	}
@@ -706,7 +706,7 @@ func TestHear(t *testing.T) {
 			// Arrange
 			runner := newSpeechRunner(tc.audio, rendered)
 			log := dlog.NewTestLogger()
-			s := NewSpeech(tc.goos, SpeechPlatformFor(tc.goos, "/bin/agent-repld"), runner, tc.standing)
+			s := NewSpeech(tc.goos, SpeechPlatformFor(tc.goos, "/bin/zettel"), runner, tc.standing)
 
 			// Act
 			h := s.Hear(context.Background(), log)
@@ -1010,7 +1010,7 @@ func TestSpeechPlatformFor(t *testing.T) {
 		want SpeechPlatform
 	}{
 		{name: "macOS speaks through say and reads CoreAudio through the daemon's own verb", goos: "darwin", want: SpeechPlatform{
-			Say: "/usr/bin/say", Player: "/usr/bin/afplay", AudioOutput: "/bin/agent-repld", AudioOutputArgs: []string{audiooutput.Verb},
+			Say: "/usr/bin/say", Player: "/usr/bin/afplay", AudioOutput: "/bin/zettel", AudioOutputArgs: []string{audiooutput.Verb},
 			Bluetooth: "/usr/sbin/system_profiler", BluetoothArgs: []string{"SPBluetoothDataType", "-json"},
 		}},
 		{name: "linux speaks nothing", goos: "linux", want: SpeechPlatform{}},
@@ -1018,7 +1018,7 @@ func TestSpeechPlatformFor(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			got := SpeechPlatformFor(tc.goos, "/bin/agent-repld")
+			got := SpeechPlatformFor(tc.goos, "/bin/zettel")
 
 			// Assert
 			if !reflect.DeepEqual(got, tc.want) {
@@ -1036,9 +1036,9 @@ func TestSpeechPlatformWithOverrides(t *testing.T) {
 		want                          [4]string
 	}{
 		{name: "every program overridden", platform: darwinSpeech, say: "/fake/say", player: "/fake/chime", audio: "/fake/audio", bluetooth: "/fake/bt", want: [4]string{"/fake/say", "/fake/chime", "/fake/audio", "/fake/bt"}},
-		{name: "none overridden", platform: darwinSpeech, want: [4]string{"/usr/bin/say", "/usr/bin/afplay", "/bin/agent-repld", "/usr/sbin/system_profiler"}},
-		{name: "one overridden", platform: darwinSpeech, bluetooth: "/fake/bt", want: [4]string{"/usr/bin/say", "/usr/bin/afplay", "/bin/agent-repld", "/fake/bt"}},
-		{name: "the player overridden", platform: darwinSpeech, player: "/fake/chime", want: [4]string{"/usr/bin/say", "/fake/chime", "/bin/agent-repld", "/usr/sbin/system_profiler"}},
+		{name: "none overridden", platform: darwinSpeech, want: [4]string{"/usr/bin/say", "/usr/bin/afplay", "/bin/zettel", "/usr/sbin/system_profiler"}},
+		{name: "one overridden", platform: darwinSpeech, bluetooth: "/fake/bt", want: [4]string{"/usr/bin/say", "/usr/bin/afplay", "/bin/zettel", "/fake/bt"}},
+		{name: "the player overridden", platform: darwinSpeech, player: "/fake/chime", want: [4]string{"/usr/bin/say", "/fake/chime", "/bin/zettel", "/usr/sbin/system_profiler"}},
 		{name: "an unsupported platform stays silent", platform: SpeechPlatform{}, say: "/fake/say", player: "/fake/chime", audio: "/fake/audio", bluetooth: "/fake/bt"},
 	}
 	for _, tc := range cases {
@@ -1081,22 +1081,22 @@ func TestNewSpeechRefusesAHalfWiredSpeech(t *testing.T) {
 func TestLidName(t *testing.T) {
 	cases := []struct {
 		name string
-		lid  func(*agentreplv1.PersistentWifiState)
+		lid  func(*zettelv1.PersistentWifiState)
 		want string
 	}{
-		{name: "open", lid: func(s *agentreplv1.PersistentWifiState) {
-			s.Lid = &agentreplv1.PersistentWifiState_LidOpen{LidOpen: &agentreplv1.PersistentWifiLidOpen{}}
+		{name: "open", lid: func(s *zettelv1.PersistentWifiState) {
+			s.Lid = &zettelv1.PersistentWifiState_LidOpen{LidOpen: &zettelv1.PersistentWifiLidOpen{}}
 		}, want: "open"},
-		{name: "closed", lid: func(s *agentreplv1.PersistentWifiState) {
-			s.Lid = &agentreplv1.PersistentWifiState_LidClosed{LidClosed: &agentreplv1.PersistentWifiLidClosed{}}
+		{name: "closed", lid: func(s *zettelv1.PersistentWifiState) {
+			s.Lid = &zettelv1.PersistentWifiState_LidClosed{LidClosed: &zettelv1.PersistentWifiLidClosed{}}
 		}, want: "closed"},
-		{name: "no lid", lid: func(s *agentreplv1.PersistentWifiState) {
-			s.Lid = &agentreplv1.PersistentWifiState_NoLid{NoLid: &agentreplv1.PersistentWifiNoLid{}}
+		{name: "no lid", lid: func(s *zettelv1.PersistentWifiState) {
+			s.Lid = &zettelv1.PersistentWifiState_NoLid{NoLid: &zettelv1.PersistentWifiNoLid{}}
 		}, want: "no_lid"},
-		{name: "unwatched", lid: func(s *agentreplv1.PersistentWifiState) {
-			s.Lid = &agentreplv1.PersistentWifiState_LidUnwatched{LidUnwatched: &agentreplv1.PersistentWifiLidUnwatched{}}
+		{name: "unwatched", lid: func(s *zettelv1.PersistentWifiState) {
+			s.Lid = &zettelv1.PersistentWifiState_LidUnwatched{LidUnwatched: &zettelv1.PersistentWifiLidUnwatched{}}
 		}, want: "unwatched"},
-		{name: "not yet heard", lid: func(*agentreplv1.PersistentWifiState) {}, want: "unheard"},
+		{name: "not yet heard", lid: func(*zettelv1.PersistentWifiState) {}, want: "unheard"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

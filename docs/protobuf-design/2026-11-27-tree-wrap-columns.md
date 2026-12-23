@@ -25,7 +25,7 @@ design, 2026-11-27.
 
 ## Landed changes
 
-- `agentrepl.v1.UpdateTreeWrapColumns` (new endpoint file, `service.proto`).
+- `zettel.v1.UpdateTreeWrapColumns` (new endpoint file, `service.proto`).
   `set` carries columns, `clear` returns to automatic. The outcome oneof
   follows the package convention, with `invalid_columns` carrying the range.
 - `frontend.v1.TopbarView.tree_wrap` (field 19, `frontend.v1.TopbarTreeWrap`):
@@ -41,5 +41,5 @@ design, 2026-11-27.
   (`TopbarTreeWrap`, `TopbarTreeWrapAuto`, `TopbarTreeWrapColumns`,
   `TopbarTreeWrapOption`, `TopbarTreeWrapTooltip`) are removed; field 19 and the
   name `tree_wrap` are reserved. The setting stays settable only through
-  `agentrepl.v1.UpdateTreeWrapColumns`. The webapp therefore has no channel for
+  `zettel.v1.UpdateTreeWrapColumns`. The webapp therefore has no channel for
   the width, so its ceiling on the bubble's budget is removed with the selector.

@@ -1,5 +1,5 @@
 /**
- * The feed suites' shared fixtures: a scripted `AgentRepl`, row builders, and a
+ * The feed suites' shared fixtures: a scripted `Zettel`, row builders, and a
  * stub renderer registry.
  *
  * NOT A SUITE — vitest collects only `*.test.ts`, so this file is imported by
@@ -14,57 +14,57 @@ import type { EditorIngressEntry } from "../../src/held/editor-ingress.js";
 import { UserSaidSchema } from "../../../proto/gen/ts/conversation/v1/user_pb";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
-import { AgentRepl } from "../../../proto/gen/ts/agentrepl/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   OpenFeedResponseSchema,
   type OpenFeedRequest,
   type OpenFeedResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_feed_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
 import {
   WatchFeedResponseSchema,
   type WatchFeedRequest,
   type WatchFeedResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_feed_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
 import {
   GetFeedPageResponseSchema,
   type GetFeedPageRequest,
   type GetFeedPageResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_get_feed_page_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
 import {
   InterruptResponseSchema,
   type InterruptRequest,
   type InterruptResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_interrupt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
 import {
   SelectFeedRowResponseSchema,
   type SelectFeedRowRequest,
   type SelectFeedRowResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_select_feed_row_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_select_feed_row_pb";
 import {
   FoldMergeBubbleResponseSchema,
   type FoldMergeBubbleRequest,
   type FoldMergeBubbleResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_fold_merge_bubble_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_fold_merge_bubble_pb";
 import {
   SubmitPromptResponseSchema,
   type SubmitPromptRequest,
   type SubmitPromptResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_submit_prompt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import {
   type LoadFeedThroughRequest,
   type LoadFeedThroughResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_load_feed_through_pb";
-import { FeedWatchTokenSchema } from "../../../proto/gen/ts/agentrepl/v1/feed_token_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_load_feed_through_pb";
+import { FeedWatchTokenSchema } from "../../../proto/gen/ts/zettel/v1/feed_token_pb";
 import {
   OpenFeedImageResponseSchema,
   type OpenFeedImageRequest,
   type OpenFeedImageResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_feed_image_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_image_pb";
 import {
   CloseFeedImageResponseSchema,
   type CloseFeedImageRequest,
   type CloseFeedImageResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_close_feed_image_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_close_feed_image_pb";
 import {
   FeedHeldItemSchema,
   FeedHeldSchema,
@@ -97,7 +97,7 @@ import {
 import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
 import { createTicker, type Ticker } from "../../src/clock.js";
 import type { ClientFailureArm, FailureSink } from "../../src/failure/sink.js";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { type AppContext } from "../../src/rpc/context.js";
 import { testAppContext } from "../rpc/app-context.js";
 import { orderFor } from "../feed-order.js";
@@ -259,7 +259,7 @@ export function harness(script: FeedScript = {}): Harness {
   const channels = script.channels ?? new Map<string, Channel<WatchFeedResponse>>();
   const sink = new RecordingSink();
   const transport = createRouterTransport(({ service }) => {
-    service(AgentRepl, {
+    service(Zettel, {
       openFeed: (req) => {
         calls.openFeed.push(req);
         return script.openFeed?.(req) ?? openSuccess(page([]), tokenFor(req));
@@ -334,7 +334,7 @@ export function harness(script: FeedScript = {}): Harness {
     });
   });
   const ctx = testAppContext({
-    client: createAgentReplClient(transport),
+    client: createZettelClient(transport),
     workspace: WORKSPACE,
     ticker: script.ticker ?? createTicker(1000),
     failures: sink,
@@ -587,9 +587,9 @@ export function turnEndedRow(
 /**
  * A turn's FAULT ending for TURN: the errored terminal whose outcome marker is
  * FAMILY's, the "vendor error" card for `vendorFault` (an overload) and the
- * "agent-repl" card for `agentReplFault` (a query death).
+ * "zettel" card for `zettelFault` (a query death).
  */
-export function faultEndingRow(id: string, turn: string, family: "vendorFault" | "agentReplFault" = "vendorFault"): FeedRow {
+export function faultEndingRow(id: string, turn: string, family: "vendorFault" | "zettelFault" = "vendorFault"): FeedRow {
   const marker: MessageInitShape<typeof FeedOutcomeMarkerSchema> =
     family === "vendorFault"
       ? {
@@ -598,9 +598,9 @@ export function faultEndingRow(id: string, turn: string, family: "vendorFault" |
           family: { case: "vendorFault" as const, value: { expansion: { errorType: { text: "overloaded" } } } },
         }
       : {
-          label: { text: "agent-repl" },
+          label: { text: "zettel" },
           detail: { text: "the query died" },
-          family: { case: "agentReplFault" as const, value: { expansion: {} } },
+          family: { case: "zettelFault" as const, value: { expansion: {} } },
         };
   return create(FeedRowSchema, {
     id: feedId(id),

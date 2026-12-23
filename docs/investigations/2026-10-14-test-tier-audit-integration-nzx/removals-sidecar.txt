@@ -31,7 +31,7 @@
 ./integration:TestARenamedTranscriptIsRewoundOnceForTheWholeFile
 ./integration:TestARotatedTranscriptsRecordsLandInTheOriginalsBook
 ./integration:TestARotationIsNotReadUntilItsLinkNamesItsBook
-./integration:TestASessionRunOutsideAgentReplIsNotRead
+./integration:TestASessionRunOutsideZettelIsNotRead
 ./integration:TestASidechainWithoutItsMetaIsHeldRatherThanIngested
 ./integration:TestASidechainIsIngestedOnceItsMetaAppears
 ./integration:TestASubagentsFramesFormItsOwnBook

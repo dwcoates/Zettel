@@ -3,8 +3,8 @@ package feed
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -201,7 +201,7 @@ func TestOnlyAFaultEndingTakesNotices(t *testing.T) {
 		fault bool
 	}{
 		{name: "a vendor fault", row: ending(&frontendv1.FeedOutcomeMarker{Family: &frontendv1.FeedOutcomeMarker_VendorFault{VendorFault: &frontendv1.FeedOutcomeMarkerVendorFault{}}}), fault: true},
-		{name: "an agent-repl fault", row: ending(&frontendv1.FeedOutcomeMarker{Family: &frontendv1.FeedOutcomeMarker_AgentReplFault{AgentReplFault: &frontendv1.FeedOutcomeMarkerAgentReplFault{}}}), fault: true},
+		{name: "a Zettel fault", row: ending(&frontendv1.FeedOutcomeMarker{Family: &frontendv1.FeedOutcomeMarker_ZettelFault{ZettelFault: &frontendv1.FeedOutcomeMarkerZettelFault{}}}), fault: true},
 		{name: "a neutral ending", row: ending(neutralMarker("Stop hook ended the run", ""))},
 		{name: "a row that is no ending", row: &frontendv1.FeedRow{}},
 	}

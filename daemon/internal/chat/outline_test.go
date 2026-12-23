@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // THE OUTLINE: runs, the window around the shown run, the breadcrumb above it,

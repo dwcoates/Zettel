@@ -24,7 +24,7 @@
  * bound is already full, and every drop is counted and reported to the daemon
  * as its own record at the next flush.
  */
-import type { ClientLogRecord } from "../../proto/gen/ts/agentrepl/v1/endpoint_client_log_pb";
+import type { ClientLogRecord } from "../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 
 /** Pushes one record toward the daemon; false means the socket refused it. */
 export type ClientLogSend = (record: ClientLogRecord) => boolean;

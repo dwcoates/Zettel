@@ -6,18 +6,18 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/merge"
-	"agent-repld/internal/workspace"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/workspace"
 )
 
 // requeueRequest is the user's requeue of the harness workspace's merge at
 // the back.
-func requeueRequest() *agentreplv1.RequeueMergeRequest {
-	return &agentreplv1.RequeueMergeRequest{Workspace: ref(), Requester: userRequester(),
-		Placement: &agentreplv1.MergeQueuePlacement{Place: &agentreplv1.MergeQueuePlacement_Back{Back: &agentreplv1.MergeQueuePlacementBack{}}}}
+func requeueRequest() *zettelv1.RequeueMergeRequest {
+	return &zettelv1.RequeueMergeRequest{Workspace: ref(), Requester: userRequester(),
+		Placement: &zettelv1.MergeQueuePlacement{Place: &zettelv1.MergeQueuePlacement_Back{Back: &zettelv1.MergeQueuePlacementBack{}}}}
 }
 
 func TestRequeueMergeAnswersThePlaceInLine(t *testing.T) {
@@ -97,15 +97,15 @@ func TestRequeueMergeChecksTheModelAgainstTheCatalogFirst(t *testing.T) {
 func TestRequeueMergeAnswersEachRefusalAsItsArm(t *testing.T) {
 	cases := []struct {
 		arm  string
-		want func(*agentreplv1.RequeueMergeError) bool
+		want func(*zettelv1.RequeueMergeError) bool
 	}{
-		{arm: merge.ArmUnknownMerge, want: func(e *agentreplv1.RequeueMergeError) bool { return e.GetUnknownMerge() != nil }},
-		{arm: merge.ArmStillQueued, want: func(e *agentreplv1.RequeueMergeError) bool { return e.GetStillQueued() != nil }},
-		{arm: merge.ArmBranchGone, want: func(e *agentreplv1.RequeueMergeError) bool { return e.GetBranchGone().GetBranch() == "feature" }},
-		{arm: merge.ArmAlreadyLanded, want: func(e *agentreplv1.RequeueMergeError) bool { return e.GetAlreadyLanded() != nil }},
-		{arm: merge.ArmWorkspaceClosed, want: func(e *agentreplv1.RequeueMergeError) bool { return e.GetWorkspaceFinished() != nil }},
-		{arm: merge.ArmColdGated, want: func(e *agentreplv1.RequeueMergeError) bool { return e.GetColdGated() != nil }},
-		{arm: merge.ArmPlacementBehindNotInLine, want: func(e *agentreplv1.RequeueMergeError) bool { return e.GetPlacementBehindNotInLine() != nil }},
+		{arm: merge.ArmUnknownMerge, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetUnknownMerge() != nil }},
+		{arm: merge.ArmStillQueued, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetStillQueued() != nil }},
+		{arm: merge.ArmBranchGone, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetBranchGone().GetBranch() == "feature" }},
+		{arm: merge.ArmAlreadyLanded, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetAlreadyLanded() != nil }},
+		{arm: merge.ArmWorkspaceClosed, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetWorkspaceFinished() != nil }},
+		{arm: merge.ArmColdGated, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetColdGated() != nil }},
+		{arm: merge.ArmPlacementBehindNotInLine, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetPlacementBehindNotInLine() != nil }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.arm, func(t *testing.T) {
@@ -142,10 +142,10 @@ func TestRequeueMergeRefusesAMissingPlacement(t *testing.T) {
 func TestDiscardMergeAnswersEachRefusalAsItsArm(t *testing.T) {
 	cases := []struct {
 		arm  string
-		want func(*agentreplv1.DiscardMergeError) bool
+		want func(*zettelv1.DiscardMergeError) bool
 	}{
-		{arm: merge.ArmUnknownMerge, want: func(e *agentreplv1.DiscardMergeError) bool { return e.GetUnknownMerge() != nil }},
-		{arm: merge.ArmStillQueued, want: func(e *agentreplv1.DiscardMergeError) bool { return e.GetStillQueued() != nil }},
+		{arm: merge.ArmUnknownMerge, want: func(e *zettelv1.DiscardMergeError) bool { return e.GetUnknownMerge() != nil }},
+		{arm: merge.ArmStillQueued, want: func(e *zettelv1.DiscardMergeError) bool { return e.GetStillQueued() != nil }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.arm, func(t *testing.T) {
@@ -154,7 +154,7 @@ func TestDiscardMergeAnswersEachRefusalAsItsArm(t *testing.T) {
 			h.Merge.discardErr = &merge.RefusalError{Arm: tc.arm, Workspace: testWorkspaceID, Reason: "refused"}
 
 			// Act.
-			resp, err := h.Client.DiscardMerge(context.Background(), connect.NewRequest(&agentreplv1.DiscardMergeRequest{Workspace: ref(), Requester: userRequester()}))
+			resp, err := h.Client.DiscardMerge(context.Background(), connect.NewRequest(&zettelv1.DiscardMergeRequest{Workspace: ref(), Requester: userRequester()}))
 
 			// Assert.
 			if err != nil || !tc.want(resp.Msg.GetError()) {

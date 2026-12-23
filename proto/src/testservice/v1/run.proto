@@ -4,7 +4,7 @@ syntax = "proto3";
 
 package testservice.v1;
 
-option go_package = "agentrepl/proto/testservice/v1;testservicev1";
+option go_package = "zettel/proto/testservice/v1;testservicev1";
 
 // One run, as the service names it. Minted by StartRun; opaque to callers.
 message RunId {

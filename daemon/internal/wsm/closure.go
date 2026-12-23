@@ -1,11 +1,11 @@
 package wsm
 
 import (
-	"agent-repld/internal/sqlrows"
 	"database/sql"
 	"errors"
 	"fmt"
 	"time"
+	"zettel/daemon/internal/sqlrows"
 )
 
 // This file is the durable half of a workspace's FINISH RECORD
@@ -132,7 +132,7 @@ func (c FinishCause) IsGesture() bool {
 }
 
 // FinishOutcome says how a finished workspace's work ended
-// (agentrepl.v1.FinishWorkspaceRequest.outcome).
+// (zettel.v1.FinishWorkspaceRequest.outcome).
 type FinishOutcome string
 
 // The outcomes a finish records.

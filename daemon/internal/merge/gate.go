@@ -10,13 +10,13 @@ import (
 	"sync"
 	"time"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/resolve/footer"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/resolve/footer"
 
-	"agentrepl/testrun/seatwait"
+	"zettel/testrun/seatwait"
 )
 
 // This file is the gate's RUN: the selected suites run on the rebased branch
@@ -679,7 +679,7 @@ func (g *gateRun) runnerEdge(line string) {
 }
 
 // testrunPrefix opens every line the test runner itself prints.
-const testrunPrefix = "[agent-repl-tests]"
+const testrunPrefix = "[zettel-tests]"
 
 // since is the seconds since the gate began.
 func (g *gateRun) since() float64 { return g.r.o.deps.Now().Sub(g.begun).Seconds() }

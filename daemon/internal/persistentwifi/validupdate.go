@@ -3,7 +3,7 @@ package persistentwifi
 import (
 	"errors"
 
-	persistentwifiv1 "agentrepl/proto/persistentwifi/v1"
+	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 )
 
 // ErrNoAction refuses a mode change that names no action.

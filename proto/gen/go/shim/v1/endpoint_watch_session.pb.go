@@ -10,12 +10,12 @@
 package shimv1
 
 import (
-	v1 "agentrepl/proto/conversation/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
 )
 
 const (
@@ -667,7 +667,7 @@ const file_shim_v1_endpoint_watch_session_proto_rawDesc = "" +
 	"\x1dSHIM_LATENCY_KIND_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eSHIM_LATENCY_KIND_FIRST_OUTPUT\x10\x01\x12&\n" +
 	"\"SHIM_LATENCY_KIND_EVENT_LOOP_DELAY\x10\x02\x12 \n" +
-	"\x1cSHIM_LATENCY_KIND_UPDATE_GAP\x10\x03B Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"\x1cSHIM_LATENCY_KIND_UPDATE_GAP\x10\x03B\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_watch_session_proto_rawDescOnce sync.Once

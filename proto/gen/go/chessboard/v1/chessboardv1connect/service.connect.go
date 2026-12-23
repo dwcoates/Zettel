@@ -16,12 +16,12 @@
 package chessboardv1connect
 
 import (
-	v1 "agentrepl/proto/chessboard/v1"
 	connect "connectrpc.com/connect"
 	context "context"
 	errors "errors"
 	http "net/http"
 	strings "strings"
+	v1 "zettel/proto/chessboard/v1"
 )
 
 // This is a compile-time assertion to ensure that this generated file and the connect package are

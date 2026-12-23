@@ -8,18 +8,18 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
 // The four "act on what is on screen" verbs. Each one decodes the clicked row's
@@ -62,7 +62,7 @@ func (s *server) interruptRow(rpc string, ws ids.WorkspaceID, id *frontendv1.Fee
 // interruptMergeTab answers an Interrupt aimed at an agentic merge tab
 // (InterruptRequest.merge_tab): a row that does not decode, belongs to another
 // workspace, or is no live agentic tab is the `not_merge_tab` refusal.
-func (s *server) interruptMergeTab(ctx context.Context, rpc string, subject resolved, tab *frontendv1.FeedId, resp *agentreplv1.InterruptResponse) (*connect.Response[agentreplv1.InterruptResponse], error) {
+func (s *server) interruptMergeTab(ctx context.Context, rpc string, subject resolved, tab *frontendv1.FeedId, resp *zettelv1.InterruptResponse) (*connect.Response[zettelv1.InterruptResponse], error) {
 	ref, refused := s.interruptRow(rpc, subject.Record.ID, tab, merge.ArmNotMergeTab)
 	if refused != nil {
 		return answer(resp, s.refuse(subject.Log, rpc, resp, *refused))
@@ -74,11 +74,11 @@ func (s *server) interruptMergeTab(ctx context.Context, rpc string, subject reso
 		}
 		return nil, fail(subject.Log, rpc, err)
 	}
-	success := &agentreplv1.InterruptSuccess{}
+	success := &zettelv1.InterruptSuccess{}
 	if running {
-		success.Outcome = &agentreplv1.InterruptSuccess_InterruptedTurn{InterruptedTurn: &agentreplv1.InterruptedTurn{}}
+		success.Outcome = &zettelv1.InterruptSuccess_InterruptedTurn{InterruptedTurn: &zettelv1.InterruptedTurn{}}
 	} else {
-		success.Outcome = &agentreplv1.InterruptSuccess_NothingRunning{NothingRunning: &agentreplv1.InterruptNothingRunning{}}
+		success.Outcome = &zettelv1.InterruptSuccess_NothingRunning{NothingRunning: &zettelv1.InterruptNothingRunning{}}
 	}
 	subject.Log.Debug("daemon.server.interrupt", "answered what the merge-tab interrupt stopped", dlog.Context{"running": running})
 	return interruptSucceeded(resp, success)
@@ -86,8 +86,8 @@ func (s *server) interruptMergeTab(ctx context.Context, rpc string, subject reso
 
 // interruptSucceeded is THE ONE way Interrupt answers a stop: RESP carrying
 // SUCCESS, whatever the stop did.
-func interruptSucceeded(resp *agentreplv1.InterruptResponse, success *agentreplv1.InterruptSuccess) (*connect.Response[agentreplv1.InterruptResponse], error) {
-	resp.Result = &agentreplv1.InterruptResponse_Success{Success: success}
+func interruptSucceeded(resp *zettelv1.InterruptResponse, success *zettelv1.InterruptSuccess) (*connect.Response[zettelv1.InterruptResponse], error) {
+	resp.Result = &zettelv1.InterruptResponse_Success{Success: success}
 	return connect.NewResponse(resp), nil
 }
 
@@ -125,13 +125,13 @@ func (s *server) askRow(
 // agents answers the confirm_required challenge.
 func (s *server) Interrupt(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.InterruptRequest],
-) (*connect.Response[agentreplv1.InterruptResponse], error) {
+	req *connect.Request[zettelv1.InterruptRequest],
+) (*connect.Response[zettelv1.InterruptResponse], error) {
 	const rpc = "Interrupt"
 	if err := validateInterruptRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.InterruptResponse{}
+	resp := &zettelv1.InterruptResponse{}
 	subject, r, err := s.resolveRef(ctx, rpc, req.Msg.GetWorkspace())
 	if err != nil {
 		return nil, failResolution(s.log, rpc, err)
@@ -156,9 +156,9 @@ func (s *server) Interrupt(
 		if stopped := s.deps.Revisions.Stop(subject.Record.ID); stopped > 0 {
 			subject.Log.Debug("daemon.server.interrupt", "answered that the stop stopped the workspace's response revisions",
 				dlog.Context{"revisions": stopped})
-			return interruptSucceeded(resp, &agentreplv1.InterruptSuccess{
-				Outcome: &agentreplv1.InterruptSuccess_InterruptedRevisions{
-					InterruptedRevisions: &agentreplv1.InterruptedRevisions{Count: int64(stopped)},
+			return interruptSucceeded(resp, &zettelv1.InterruptSuccess{
+				Outcome: &zettelv1.InterruptSuccess_InterruptedRevisions{
+					InterruptedRevisions: &zettelv1.InterruptedRevisions{Count: int64(stopped)},
 				},
 			})
 		}
@@ -201,14 +201,14 @@ func (s *server) Interrupt(
 		}
 		return nil, fail(subject.Log, rpc, err)
 	}
-	success := &agentreplv1.InterruptSuccess{}
+	success := &zettelv1.InterruptSuccess{}
 	switch {
 	case outcome.MergeQueueOffered:
-		success.Outcome = &agentreplv1.InterruptSuccess_MergeQueueOffered{
-			MergeQueueOffered: &agentreplv1.InterruptMergeQueueOffered{},
+		success.Outcome = &zettelv1.InterruptSuccess_MergeQueueOffered{
+			MergeQueueOffered: &zettelv1.InterruptMergeQueueOffered{},
 		}
 	case outcome.NothingRunning:
-		nothing := &agentreplv1.InterruptNothingRunning{}
+		nothing := &zettelv1.InterruptNothingRunning{}
 		if target.Turn {
 			// A TURN STOP WITH NOTHING RUNNING IS THE STOP KEY'S SECOND PRESS:
 			// it offers rolling the latest prompt back.
@@ -218,7 +218,7 @@ func (s *server) Interrupt(
 			}
 			nothing.Rollback = offer
 		}
-		success.Outcome = &agentreplv1.InterruptSuccess_NothingRunning{NothingRunning: nothing}
+		success.Outcome = &zettelv1.InterruptSuccess_NothingRunning{NothingRunning: nothing}
 	case outcome.RolledBack:
 		if unanswered == nil {
 			return nil, fail(subject.Log, rpc, errors.New("the verbs rolled back a prompt the stop never planned"))
@@ -230,24 +230,24 @@ func (s *server) Interrupt(
 		// A STOP OF DETACHED WORK THAT REACHED NONE WHILE THE TURN RUNS: the
 		// answer names the turn, so the caller never reads a busy workspace
 		// as idle and knows the turn stop is the one that ends it.
-		success.Outcome = &agentreplv1.InterruptSuccess_TurnStillRunning{
-			TurnStillRunning: &agentreplv1.InterruptTurnStillRunning{
+		success.Outcome = &zettelv1.InterruptSuccess_TurnStillRunning{
+			TurnStillRunning: &zettelv1.InterruptTurnStillRunning{
 				Turn: &conversationv1.TurnId{Value: string(*outcome.TurnStillRunning)},
 			},
 		}
 	case outcome.Turn:
-		interrupted := &agentreplv1.InterruptedTurn{}
+		interrupted := &zettelv1.InterruptedTurn{}
 		if outcome.RollbackRefused != nil {
 			cause, err := s.rollBackErrorOf(subject.Log, rpc, outcome.RollbackRefused)
 			if err != nil {
 				return nil, err
 			}
-			interrupted.NotRolledBack = &agentreplv1.InterruptedTurnNotRolledBack{Cause: cause}
+			interrupted.NotRolledBack = &zettelv1.InterruptedTurnNotRolledBack{Cause: cause}
 		}
-		success.Outcome = &agentreplv1.InterruptSuccess_InterruptedTurn{InterruptedTurn: interrupted}
+		success.Outcome = &zettelv1.InterruptSuccess_InterruptedTurn{InterruptedTurn: interrupted}
 	default:
-		success.Outcome = &agentreplv1.InterruptSuccess_InterruptedDetached{
-			InterruptedDetached: &agentreplv1.InterruptedDetached{
+		success.Outcome = &zettelv1.InterruptSuccess_InterruptedDetached{
+			InterruptedDetached: &zettelv1.InterruptedDetached{
 				Count: int64(outcome.DetachedCount),
 			},
 		}
@@ -261,18 +261,18 @@ func (s *server) Interrupt(
 // rolledBackHeld answers a turn stop that took back the held prompt HELD
 // rather than stopping the turn: its words return to the composer exactly as
 // a rolled-back sent prompt's do (InterruptRolledBackUnanswered).
-func (s *server) rolledBackHeld(log dlog.Logger, held wsm.HeldPrompt, resp *agentreplv1.InterruptResponse) (*connect.Response[agentreplv1.InterruptResponse], error) {
+func (s *server) rolledBackHeld(log dlog.Logger, held wsm.HeldPrompt, resp *zettelv1.InterruptResponse) (*connect.Response[zettelv1.InterruptResponse], error) {
 	log.Debug("daemon.server.interrupt", "answered that the stop took back a held prompt and left the turn running",
 		dlog.Context{"turn": string(held.Turn)})
-	return interruptSucceeded(resp, &agentreplv1.InterruptSuccess{Outcome: rolledBackUnanswered(log, held.Said)})
+	return interruptSucceeded(resp, &zettelv1.InterruptSuccess{Outcome: rolledBackUnanswered(log, held.Said)})
 }
 
 // rolledBackUnanswered is the ONE answer to a stop that took a prompt back,
 // the running turn's or a held one: SAID's words (composerWords), for the
 // composer to hold again.
-func rolledBackUnanswered(log dlog.Logger, said *conversationv1.UserSaid) *agentreplv1.InterruptSuccess_RolledBackUnanswered {
-	return &agentreplv1.InterruptSuccess_RolledBackUnanswered{
-		RolledBackUnanswered: &agentreplv1.InterruptRolledBackUnanswered{Prompt: composerWords(log, said)},
+func rolledBackUnanswered(log dlog.Logger, said *conversationv1.UserSaid) *zettelv1.InterruptSuccess_RolledBackUnanswered {
+	return &zettelv1.InterruptSuccess_RolledBackUnanswered{
+		RolledBackUnanswered: &zettelv1.InterruptRolledBackUnanswered{Prompt: composerWords(log, said)},
 	}
 }
 
@@ -281,13 +281,13 @@ func rolledBackUnanswered(log dlog.Logger, said *conversationv1.UserSaid) *agent
 // actually OFFERED, so a client can never write a rule it was not shown.
 func (s *server) AnswerPermission(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AnswerPermissionRequest],
-) (*connect.Response[agentreplv1.AnswerPermissionResponse], error) {
+	req *connect.Request[zettelv1.AnswerPermissionRequest],
+) (*connect.Response[zettelv1.AnswerPermissionResponse], error) {
 	const rpc = "AnswerPermission"
 	if err := validateAnswerPermissionRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.AnswerPermissionResponse{}
+	resp := &zettelv1.AnswerPermissionResponse{}
 	subject, ref, refusedWith, refused, err := s.askRow(ctx, rpc, req.Msg.GetWorkspace(), req.Msg.GetPermission(), resp)
 	if err != nil {
 		return nil, err
@@ -330,8 +330,8 @@ func (s *server) AnswerPermission(
 			workspace.ArmUnservedAnswer: "ask_not_standing",
 		}))
 	}
-	resp.Result = &agentreplv1.AnswerPermissionResponse_Success{
-		Success: &agentreplv1.AnswerPermissionSuccess{},
+	resp.Result = &zettelv1.AnswerPermissionResponse_Success{
+		Success: &zettelv1.AnswerPermissionSuccess{},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -340,13 +340,13 @@ func (s *server) AnswerPermission(
 // question text and option labels.
 func (s *server) AnswerQuestion(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AnswerQuestionRequest],
-) (*connect.Response[agentreplv1.AnswerQuestionResponse], error) {
+	req *connect.Request[zettelv1.AnswerQuestionRequest],
+) (*connect.Response[zettelv1.AnswerQuestionResponse], error) {
 	const rpc = "AnswerQuestion"
 	if err := validateAnswerQuestionRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.AnswerQuestionResponse{}
+	resp := &zettelv1.AnswerQuestionResponse{}
 	subject, ref, refusedWith, refused, err := s.askRow(ctx, rpc, req.Msg.GetWorkspace(), req.Msg.GetQuestion(), resp)
 	if err != nil {
 		return nil, err
@@ -382,8 +382,8 @@ func (s *server) AnswerQuestion(
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err,
 			map[string]string{workspace.ArmUnservedAnswer: "unserved_value"}))
 	}
-	resp.Result = &agentreplv1.AnswerQuestionResponse_Success{
-		Success: &agentreplv1.AnswerQuestionSuccess{},
+	resp.Result = &zettelv1.AnswerQuestionResponse_Success{
+		Success: &zettelv1.AnswerQuestionSuccess{},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -394,13 +394,13 @@ func (s *server) AnswerQuestion(
 // label), which the verbs check against the batch.
 func (s *server) UpdateQuestionDraft(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateQuestionDraftRequest],
-) (*connect.Response[agentreplv1.UpdateQuestionDraftResponse], error) {
+	req *connect.Request[zettelv1.UpdateQuestionDraftRequest],
+) (*connect.Response[zettelv1.UpdateQuestionDraftResponse], error) {
 	const rpc = "UpdateQuestionDraft"
 	if err := validateUpdateQuestionDraftRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.UpdateQuestionDraftResponse{}
+	resp := &zettelv1.UpdateQuestionDraftResponse{}
 	subject, ref, refusedWith, refused, err := s.askRow(ctx, rpc, req.Msg.GetWorkspace(), req.Msg.GetQuestion(), resp)
 	if err != nil {
 		return nil, err
@@ -411,11 +411,11 @@ func (s *server) UpdateQuestionDraft(
 
 	var edit feed.QuestionEdit
 	switch arm := req.Msg.GetEdit().(type) {
-	case *agentreplv1.UpdateQuestionDraftRequest_Show:
+	case *zettelv1.UpdateQuestionDraftRequest_Show:
 		edit = feed.QuestionEdit{Kind: feed.EditShow, Question: arm.Show.GetQuestionText()}
-	case *agentreplv1.UpdateQuestionDraftRequest_Pick:
+	case *zettelv1.UpdateQuestionDraftRequest_Pick:
 		edit = feed.QuestionEdit{Kind: feed.EditPick, Question: arm.Pick.GetQuestionText(), Label: arm.Pick.GetLabel()}
-	case *agentreplv1.UpdateQuestionDraftRequest_Confirm:
+	case *zettelv1.UpdateQuestionDraftRequest_Confirm:
 		edit = feed.QuestionEdit{Kind: feed.EditConfirm, Question: arm.Confirm.GetQuestionText()}
 	default:
 		// VALIDATED ABOVE: an unset arm never reaches here.
@@ -431,8 +431,8 @@ func (s *server) UpdateQuestionDraft(
 			workspace.ArmShimNoOpenAsk:  "ask_not_standing",
 		}))
 	}
-	resp.Result = &agentreplv1.UpdateQuestionDraftResponse_Success{
-		Success: &agentreplv1.UpdateQuestionDraftSuccess{},
+	resp.Result = &zettelv1.UpdateQuestionDraftResponse_Success{
+		Success: &zettelv1.UpdateQuestionDraftSuccess{},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -441,13 +441,13 @@ func (s *server) UpdateQuestionDraft(
 // pay, clear or compact{model, scope}.
 func (s *server) AnswerColdGate(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AnswerColdGateRequest],
-) (*connect.Response[agentreplv1.AnswerColdGateResponse], error) {
+	req *connect.Request[zettelv1.AnswerColdGateRequest],
+) (*connect.Response[zettelv1.AnswerColdGateResponse], error) {
 	const rpc = "AnswerColdGate"
 	if err := validateAnswerColdGateRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.AnswerColdGateResponse{}
+	resp := &zettelv1.AnswerColdGateResponse{}
 	subject, r, err := s.resolveRef(ctx, rpc, req.Msg.GetWorkspace())
 	if err != nil {
 		return nil, failResolution(s.log, rpc, err)
@@ -459,8 +459,8 @@ func (s *server) AnswerColdGate(
 	if err := s.deps.Verbs.AnswerColdGate(ctx, subject.Record.ID, req.Msg); err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
-	resp.Result = &agentreplv1.AnswerColdGateResponse_Success{
-		Success: &agentreplv1.AnswerColdGateSuccess{},
+	resp.Result = &zettelv1.AnswerColdGateResponse_Success{
+		Success: &zettelv1.AnswerColdGateSuccess{},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -470,13 +470,13 @@ func (s *server) AnswerColdGate(
 // request carries no choice, so an agent can neither pay nor clear.
 func (s *server) PassColdGate(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.PassColdGateRequest],
-) (*connect.Response[agentreplv1.PassColdGateResponse], error) {
+	req *connect.Request[zettelv1.PassColdGateRequest],
+) (*connect.Response[zettelv1.PassColdGateResponse], error) {
 	const rpc = "PassColdGate"
 	if err := validatePassColdGateRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.PassColdGateResponse{}
+	resp := &zettelv1.PassColdGateResponse{}
 	subject, r, err := s.resolveRef(ctx, rpc, req.Msg.GetWorkspace())
 	if err != nil {
 		return nil, failResolution(s.log, rpc, err)
@@ -489,6 +489,6 @@ func (s *server) PassColdGate(
 	}
 	subject.Log.Info("daemon.server.pass_cold_gate", "a workspace passed the cold gate by compacting all the context by Haiku",
 		dlog.Context{"requester": req.Msg.GetRequester().GetWorkspace().GetId()})
-	resp.Result = &agentreplv1.PassColdGateResponse_Success{Success: &agentreplv1.PassColdGateSuccess{}}
+	resp.Result = &zettelv1.PassColdGateResponse_Success{Success: &zettelv1.PassColdGateSuccess{}}
 	return connect.NewResponse(resp), nil
 }

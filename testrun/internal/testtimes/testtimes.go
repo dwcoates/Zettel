@@ -31,61 +31,61 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/logging/metrics/storeimport"
-	"agentrepl/testrun/internal/gotest"
+	"zettel/logging/metrics/storeimport"
+	"zettel/testrun/internal/gotest"
 )
 
 // The environment the merge queue's gate names the push with.
 const (
-	EnvRoot    = "AGENT_REPL_TEST_METRICS_ROOT"
-	EnvTrigger = "AGENT_REPL_TEST_METRICS_TRIGGER"
+	EnvRoot    = "ZETTEL_TEST_METRICS_ROOT"
+	EnvTrigger = "ZETTEL_TEST_METRICS_TRIGGER"
 	// EnvMerge, EnvWorkspace and EnvGate name the merge a gate's run belongs
 	// to: its lease ID, its workspace's name, and which of the merge's runs
 	// this is. The merge queue's gate names all three or none.
-	EnvMerge     = "AGENT_REPL_TEST_METRICS_MERGE"
-	EnvWorkspace = "AGENT_REPL_TEST_METRICS_WORKSPACE"
-	EnvGate      = "AGENT_REPL_TEST_METRICS_GATE"
+	EnvMerge     = "ZETTEL_TEST_METRICS_MERGE"
+	EnvWorkspace = "ZETTEL_TEST_METRICS_WORKSPACE"
+	EnvGate      = "ZETTEL_TEST_METRICS_GATE"
 )
 
 // SeriesName is the gauge every test's time lands in, one sample per run.
-const SeriesName = "agentrepl_test_seconds"
+const SeriesName = "zettel_test_seconds"
 
 // CPUSeriesName is the gauge every test's CPU lands in, one sample per run,
 // labeled as SeriesName (AttributeCPU says how a test's share is measured).
-const CPUSeriesName = "agentrepl_test_cpu_seconds"
+const CPUSeriesName = "zettel_test_cpu_seconds"
 
 // ProcessesSeriesName is the gauge every test's share of the processes its
 // unit started lands in, beside its CPU (AttributeCPU).
-const ProcessesSeriesName = "agentrepl_test_processes_started"
+const ProcessesSeriesName = "zettel_test_processes_started"
 
 // ProgramCPUSeriesName is the gauge every test's CPU by program lands in
 // (Test.Programs), labeled as SeriesName and with the program (Program).
-const ProgramCPUSeriesName = "agentrepl_test_program_cpu_seconds"
+const ProgramCPUSeriesName = "zettel_test_program_cpu_seconds"
 
 // LogRecordsSeriesName is the gauge every test's counted log records land in,
 // for the tests whose harness counts them (Test.LogRecords).
-const LogRecordsSeriesName = "agentrepl_test_log_records"
+const LogRecordsSeriesName = "zettel_test_log_records"
 
 // SuiteSeriesName is the gauge every suite's slot time lands in, one sample
 // per run.
-const SuiteSeriesName = "agentrepl_test_suite_seconds"
+const SuiteSeriesName = "zettel_test_suite_seconds"
 
 // The gauges every unit's resource use lands in, one sample per run each: a
 // unit is one process (a chunk of tests, a build, a harness group), the
 // finest grain the kernel accounts resources at.
 const (
-	UnitWallSeriesName        = "agentrepl_test_unit_wall_seconds"
-	UnitCPUSeriesName         = "agentrepl_test_unit_cpu_seconds"
-	UnitMaxRSSSeriesName      = "agentrepl_test_unit_max_rss_bytes"
-	UnitBlockReadsSeriesName  = "agentrepl_test_unit_block_reads"
-	UnitBlockWritesSeriesName = "agentrepl_test_unit_block_writes"
+	UnitWallSeriesName        = "zettel_test_unit_wall_seconds"
+	UnitCPUSeriesName         = "zettel_test_unit_cpu_seconds"
+	UnitMaxRSSSeriesName      = "zettel_test_unit_max_rss_bytes"
+	UnitBlockReadsSeriesName  = "zettel_test_unit_block_reads"
+	UnitBlockWritesSeriesName = "zettel_test_unit_block_writes"
 	// UnitProgramCPUSeriesName is the unit's CPU by program (Unit.Programs),
 	// one sample per program the unit's tree ran.
-	UnitProgramCPUSeriesName = "agentrepl_test_unit_program_cpu_seconds"
+	UnitProgramCPUSeriesName = "zettel_test_unit_program_cpu_seconds"
 	// UnitPhaseCPUSeriesName is the CPU the unit's harness told apart by
 	// phase (Unit.Phases, testenv.PhasesOut), one sample per phase it
 	// recorded.
-	UnitPhaseCPUSeriesName = "agentrepl_test_unit_phase_cpu_seconds"
+	UnitPhaseCPUSeriesName = "zettel_test_unit_phase_cpu_seconds"
 )
 
 // CompletionToAdmissionSeriesName is the gauge the time from a unit's
@@ -93,7 +93,7 @@ const (
 // sample per run for each unit that completed while a unit waited
 // (Unit.CompletionGap), labeled as the unit series and with the admitted
 // unit's suite (admitted_suite; AnotherRun for another run's unit).
-const CompletionToAdmissionSeriesName = "agentrepl_test_completion_to_admission_seconds"
+const CompletionToAdmissionSeriesName = "zettel_test_completion_to_admission_seconds"
 
 // AnotherRun is the admitted_suite of a unit another run on the host holds.
 const AnotherRun = "(another run)"
@@ -103,15 +103,15 @@ const AnotherRun = "(another run)"
 const (
 	// UnitAdmissionWaitSeriesName is from the unit's ask for core seats to
 	// its admission.
-	UnitAdmissionWaitSeriesName = "agentrepl_test_unit_admission_wait_seconds"
+	UnitAdmissionWaitSeriesName = "zettel_test_unit_admission_wait_seconds"
 	// UnitAdmissionIdleGapSeriesName is from the last unit end during the
 	// wait to the admission; no sample when no unit ended during it.
-	UnitAdmissionIdleGapSeriesName = "agentrepl_test_unit_admission_idle_gap_seconds"
+	UnitAdmissionIdleGapSeriesName = "zettel_test_unit_admission_idle_gap_seconds"
 	// UnitAdmissionHoldsSeriesName counts the governor's decisions that held
 	// the waiting unit back, labeled with each reason (cores.HoldReason).
-	UnitAdmissionHoldsSeriesName = "agentrepl_test_unit_admission_holds"
+	UnitAdmissionHoldsSeriesName = "zettel_test_unit_admission_holds"
 	// UnitAdmissionHeldSeriesName is how long each reason held it.
-	UnitAdmissionHeldSeriesName = "agentrepl_test_unit_admission_held_seconds"
+	UnitAdmissionHeldSeriesName = "zettel_test_unit_admission_held_seconds"
 )
 
 // The gauges every CPU governor decision over the run's window lands in, one
@@ -122,26 +122,26 @@ const (
 const (
 	// GovernorDecisionSeriesName is how long each decision took, its reads
 	// included, labeled with its cause.
-	GovernorDecisionSeriesName = "agentrepl_test_governor_decision_seconds"
+	GovernorDecisionSeriesName = "zettel_test_governor_decision_seconds"
 	// GovernorIntervalSeriesName is the time since the decision before,
 	// labeled with its cause; no sample for a governor's first.
-	GovernorIntervalSeriesName = "agentrepl_test_governor_decision_interval_seconds"
+	GovernorIntervalSeriesName = "zettel_test_governor_decision_interval_seconds"
 	// GovernorLoadSeriesName is the load each measured decision decided on,
 	// labeled with its part (LoadParts).
-	GovernorLoadSeriesName = "agentrepl_test_governor_load_cores"
+	GovernorLoadSeriesName = "zettel_test_governor_load_cores"
 	// GovernorLimitSeriesName is the limits in force, labeled with the
 	// bound (target or ceiling) and the limits' name.
-	GovernorLimitSeriesName = "agentrepl_test_governor_limit_cores"
+	GovernorLimitSeriesName = "zettel_test_governor_limit_cores"
 	// GovernorWaitingSeriesName is how many units waited at each decision.
-	GovernorWaitingSeriesName = "agentrepl_test_governor_waiting_units"
+	GovernorWaitingSeriesName = "zettel_test_governor_waiting_units"
 	// GovernorAdmittedSeriesName is how many each decision admitted.
-	GovernorAdmittedSeriesName = "agentrepl_test_governor_admitted_units"
+	GovernorAdmittedSeriesName = "zettel_test_governor_admitted_units"
 	// GovernorHeldSeriesName is how many waiting units each decision held
 	// back, labeled with the reason; no sample for a reason holding none.
-	GovernorHeldSeriesName = "agentrepl_test_governor_held_units"
+	GovernorHeldSeriesName = "zettel_test_governor_held_units"
 	// GovernorDecisionsSeriesName is how many decisions the run's window
 	// held, labeled with their cause, one sample per run.
-	GovernorDecisionsSeriesName = "agentrepl_test_governor_decisions"
+	GovernorDecisionsSeriesName = "zettel_test_governor_decisions"
 )
 
 // Decision is one CPU governor decision (cores.JournalEntry), in seconds and
@@ -165,25 +165,25 @@ type Decision struct {
 // RunIdleCapacitySeriesName is the gauge a run's idle capacity lands in: how
 // long any of its units waited while the tests' measured cores were under
 // their target (Run.IdleCapacitySeconds), labeled as RunSeriesName.
-const RunIdleCapacitySeriesName = "agentrepl_test_run_idle_capacity_seconds"
+const RunIdleCapacitySeriesName = "zettel_test_run_idle_capacity_seconds"
 
 // RunCPUSeriesName is the gauge a run's CPU lands in: the sum of its units'
 // CPU, labeled as RunSeriesName.
-const RunCPUSeriesName = "agentrepl_test_run_cpu_seconds"
+const RunCPUSeriesName = "zettel_test_run_cpu_seconds"
 
 // RunSeriesName is the gauge a whole run's wall time lands in, from its
 // first unit's start to its last unit's end, one sample per run;
 // RunPredictedSeriesName the plan's predicted makespan beside it.
 const (
-	RunSeriesName          = "agentrepl_test_run_seconds"
-	RunPredictedSeriesName = "agentrepl_test_run_predicted_seconds"
+	RunSeriesName          = "zettel_test_run_seconds"
+	RunPredictedSeriesName = "zettel_test_run_predicted_seconds"
 )
 
 // SuiteUnitsSeriesName is the gauge every suite's unit count lands in, one
 // sample per run for each state: "run" (units that ran, each a process) and
 // "reused" (units a pass record let the run skip). Batching trades these:
 // larger batches start fewer processes and reuse less after a change.
-const SuiteUnitsSeriesName = "agentrepl_test_suite_units"
+const SuiteUnitsSeriesName = "zettel_test_suite_units"
 
 // The unit states SuiteUnitsSeriesName is labeled with.
 const (
@@ -456,7 +456,7 @@ func ParseGo(suite, pkg string, out []byte) ([]Test, error) {
 }
 
 // ertResultLine is an ERT batch result line: its outcome word, name and
-// seconds ("   passed  3/13  agent-repl-test-x (0.000231 sec)").
+// seconds ("   passed  3/13  zettel-test-x (0.000231 sec)").
 var ertResultLine = regexp.MustCompile(`^\s*(passed|FAILED|skipped)\s+\d+/\d+\s+(\S+)\s+\(([0-9.]+) sec\)`)
 
 // ertOutcomes maps an ERT result word to its outcome.
@@ -520,7 +520,7 @@ type vitestTest struct {
 var vitestOutcomes = map[string]string{"pass": Pass, "fail": Fail, "skip": Skip, "todo": Skip}
 
 // VitestTestsEnv names the tests file items-reporter.mjs writes.
-const VitestTestsEnv = "AGENT_REPL_TESTRUN_TESTS"
+const VitestTestsEnv = "ZETTEL_TESTRUN_TESTS"
 
 // ParseVitest reads items-reporter.mjs's tests file at PATH, each test named
 // "<file relative to DIR> > <its suites and name>".

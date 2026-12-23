@@ -7,24 +7,24 @@ import (
 	"sync"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/feedorder"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/keyedmutex"
-	"agent-repld/internal/latestmodel"
-	"agent-repld/internal/paint"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/pullrefs"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/feedorder"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/keyedmutex"
+	"zettel/daemon/internal/latestmodel"
+	"zettel/daemon/internal/paint"
+	"zettel/daemon/internal/publish"
+	"zettel/daemon/internal/pullrefs"
+	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/wsm"
 )
 
 // errNotARow is what a family function answers for a frame that DRAWS NOTHING
@@ -64,7 +64,7 @@ type resolver struct {
 	// askMu guards hostAsks, which is read OFF mu (hostask.go).
 	askMu sync.Mutex
 	// hostAsks is each workspace's standing ask as the host view carries it.
-	hostAsks map[ids.WorkspaceID]*agentreplv1.HostAsk
+	hostAsks map[ids.WorkspaceID]*zettelv1.HostAsk
 	// askChanges announces every workspace whose hostAsks entry moved.
 	askChanges publish.Events[ids.WorkspaceID]
 	// labelChanges announces every workspace whose root feed changed what a
@@ -321,7 +321,7 @@ type wsState struct {
 	// ending: a turn that produced nothing offers to resend its prompt on its
 	// ending's outcome marker (marker.go).
 	turnProduced map[ids.TurnID]bool
-	// awaitingRestart are the agent-repl-fault endings drawn live that wait
+	// awaitingRestart are the zettel-fault endings drawn live that wait
 	// on the session's next start, which says on each that the restart that
 	// followed worked (marker.go).
 	awaitingRestart []restartWatch
@@ -490,7 +490,7 @@ type wsState struct {
 	liveEndings map[ids.TurnID]TurnEnding
 
 	// THE RETRIED FAILURES (retriedfailure.go). withheldEndings keeps each
-	// errored row whose failure agent-repl promised to retry, off the feed;
+	// errored row whose failure Zettel promised to retry, off the feed;
 	// abandonedRetries names each turn whose promised retry was abandoned, so
 	// its failure draws whichever of the terminal and the abandonment comes
 	// second.
@@ -742,7 +742,7 @@ func newResolver(deps Deps) (*resolver, error) {
 		tokens:            map[string]*watchToken{},
 		loggers:           map[ids.WorkspaceID]dlog.Logger{},
 		held:              map[ids.WorkspaceID]*heldState{},
-		hostAsks:          map[ids.WorkspaceID]*agentreplv1.HostAsk{},
+		hostAsks:          map[ids.WorkspaceID]*zettelv1.HostAsk{},
 		deliveries:        map[string]*peerDelivery{},
 		pullTargets:       map[ids.WorkspaceID]pullrefs.Target{},
 		pullUnowned:       map[ids.WorkspaceID]string{},

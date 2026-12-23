@@ -1,4 +1,4 @@
-# Fake-SDK scenario coverage matrix — agent-repl
+# Fake-SDK scenario coverage matrix — Zettel
 
 SELF-VERIFYING. Every mechanical fact below is DERIVED and asserted by
 `e2e/kit/scans/scenariomatrix_test.go` (`TestScenarioMatrixMatchesReality`),
@@ -11,7 +11,7 @@ table they summarized. Two agents nearly wrote duplicate tests off it. So it
 is no longer maintained by hand; it is regenerated:
 
 ```bash
-(cd e2e/kit && AGENT_REPL_MATRIX_WRITE=1 go test ./scans -run TestScenarioMatrixMatchesReality)
+(cd e2e/kit && ZETTEL_MATRIX_WRITE=1 go test ./scans -run TestScenarioMatrixMatchesReality)
 ```
 
 ## What is derived, and from where
@@ -173,7 +173,7 @@ Two further limits, stated rather than hidden:
 | `!model-fallback` | grounded | — | — | ✓ | ✓ | session-footer | Both halves are pinned by its goldens (frames.json, feed.json); the `session-footer` seam is wired by TestTurns/RateLimitSevenDayWindowFeedsTheWeeklyAllowance. | covered |
 | `!monitor-deadline` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
 | `!monitor-persistent` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `<!--agent-repl:network-resume-->` (marker) | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario; the shim's own network-resume prompt selects it, and the shim integration suite drives it end to end (test/integration/detached.test.ts). | uncovered |
+| `<!--zettel:network-resume-->` (marker) | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario; the shim's own network-resume prompt selects it, and the shim integration suite drives it end to end (test/integration/detached.test.ts). | uncovered |
 | `!perm-allow-once` | grounded | — | — | ✓ | ✓ | answer-path | Both halves are pinned by its goldens (frames.json, feed.json); the `answer-path` seam is wired by TestFaults/PermissionAskAnsweredArms. | covered |
 | `!perm-allow-standing` | grounded | permission_e2e_test.go | — | ✓ | ✓ | answer-path | Go: TestFaults/PermissionAskAnsweredArms/AllowStanding asserts AllowedStanding()!=nil. | covered |
 | `!perm-allow-standing-mode` | grounded | — | cards.layer.test.ts | — | — | — | Web: cards.layer asserts [data-permission=allowStanding] selector. | covered |
@@ -291,7 +291,7 @@ each row's `Strongest assertion` cell, which is where a reader can act on it.
 - `!subagent-detached-live`
 - `!subagent-network-failed`
 - `!subagent-resumed`
-- `<!--agent-repl:network-resume-->` (marker)
+- `<!--zettel:network-resume-->` (marker)
 
 <!-- END DERIVED: uncovered -->
 
@@ -386,7 +386,7 @@ An e2e step whose assertion one system proves alone is retired into that
 system's integration tier. Once it is gone no e2e test drives its scenario,
 so each such step is pinned here: the scenario it drove, and its replacement
 tests in the runner's own selection syntax (`-go DIR=TestName`,
-`-vitest FILE=suite test`, relative to the agent-repl module). The check
+`-vitest FILE=suite test`, relative to the Zettel module). The check
 (`e2e/kit/scans/retired_test.go`) fails a pin naming a test that does not
 exist, a step that is still live, or a row that does not prove both halves
 (one replacement in the shim's tier, one in the daemon's). A row that passes
@@ -477,7 +477,7 @@ either, but none exists on this branch.
 - **DetachForeground applied to a foreground subagent** (formerly SPEC.md
   #34, `TestVendorBackgroundedSubagent`, golden
   `ctrl-b-detach-of-foreground-subagent`): `DetachForeground` (shim.v1) has
-  no caller-facing `agentrepl.v1` rpc or daemon-internal trigger on this
+  no caller-facing `zettel.v1` rpc or daemon-internal trigger on this
   branch (`daemon/internal/sessionwatcher/fakes_test.go`'s fake client
   panics on it — "sessionwatcher must not call DetachForeground" — and
   `endpoint_interrupt.proto` is STOP-only), and no fake-SDK scenario
@@ -495,7 +495,7 @@ either, but none exists on this branch.
   once `backgroundTasks(unit)` reports the vendor already holds live
   background work for it, while a stale/unknown subagent tool_use id is
   refused `unknownUnit`) and `agent-shim/claude/shim/test/engine/session.test.ts`.
-  Still no caller-facing `agentrepl.v1` rpc or daemon-internal trigger, and
+  Still no caller-facing `zettel.v1` rpc or daemon-internal trigger, and
   no fake-SDK scenario backgrounds a subagent the way `shell.ts`'s
   `VENDOR_BACKGROUNDED` backgrounds a Bash call, so the deleted e2e test's
   scenario remains an e2e-level GAP — this closes only the shim-unit

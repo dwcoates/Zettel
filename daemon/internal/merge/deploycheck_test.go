@@ -9,16 +9,16 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"agent-repld/internal/desktopnotify"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/desktopnotify"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/wsm"
 )
 
 // deployStarted is the instant the harness's deploys begin.
@@ -714,7 +714,7 @@ func TestACheckNoIntakeDecidesIsReleased(t *testing.T) {
 		{name: "a config that checks no deploys now releases it", wantReleased: true,
 			dropChecks: func(h *harness) { h.config.DeployChecks = nil }},
 		{name: "a repository with no lifecycle config releases it", wantReleased: true,
-			dropChecks: func(h *harness) { h.configErr = &lifecycleconfig.MissingError{Path: "/r/.agent-repl/lifecycle.yaml"} }},
+			dropChecks: func(h *harness) { h.configErr = &lifecycleconfig.MissingError{Path: "/r/.zettel/lifecycle.yaml"} }},
 		{name: "a config that cannot be read leaves it owed",
 			dropChecks: func(h *harness) { h.configErr = errors.New("yaml: broken") }},
 		{name: "a config still checking its deploys leaves it to the intake",

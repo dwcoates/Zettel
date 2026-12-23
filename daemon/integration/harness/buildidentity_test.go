@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agent-repld/internal/buildid"
+	"zettel/daemon/internal/buildid"
 )
 
 // TestBuildIdentityEnvPinsOneString pins the invariant the whole suite depends
@@ -18,9 +18,9 @@ func TestBuildIdentityEnvPinsOneString(t *testing.T) {
 		key  string
 		want string
 	}{
-		{name: "the checkout is the harness's own", key: "AGENT_REPL_CHECKOUT", want: "/pinned"},
+		{name: "the checkout is the harness's own", key: "ZETTEL_CHECKOUT", want: "/pinned"},
 		{name: "the exported shim build is the fake's", key: "SHIM_BUILD_SHA", want: FakeShimDefaultBuildSHA},
-		{name: "the deployed build is the same string", key: "AGENT_REPL_DEPLOY_STAMP", want: FakeShimDefaultBuildSHA},
+		{name: "the deployed build is the same string", key: "ZETTEL_DEPLOY_STAMP", want: FakeShimDefaultBuildSHA},
 	}
 
 	for _, tc := range tests {

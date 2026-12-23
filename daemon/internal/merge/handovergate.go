@@ -9,9 +9,9 @@ import (
 	"slices"
 	"strings"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/handovercheck"
-	"agent-repld/internal/resolve/footer"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/handovercheck"
+	"zettel/daemon/internal/resolve/footer"
 )
 
 // This file is the gate's HANDOVER CHECK (internal/handovercheck): once a

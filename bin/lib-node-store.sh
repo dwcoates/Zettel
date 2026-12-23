@@ -9,7 +9,7 @@
 # sourced by build-frontend.sh (link_node_modules) and ensure-deps.sh. Sourced,
 # never executed.
 #
-# THE STORE. $AGENT_REPL_NODE_STORE (default ~/.cache/agent-repl/node-store)
+# THE STORE. $ZETTEL_NODE_STORE (default ~/.cache/zettel/node-store)
 # holds one ENTRY per package and lockfile hash, `<name>-<key>/`, carrying that
 # package's manifests and a node_modules every checkout with that lockfile links
 # to (`<checkout>/node_modules -> <entry>/node_modules`).
@@ -27,7 +27,7 @@
 #     A second repairer WAITS for it, then re-checks: the entry the first one
 #     repaired is healthy, and the second skips. A lock whose pid is dead is
 #     broken, loudly. The wait is bounded
-#     ($AGENT_REPL_NODE_STORE_REPAIR_WAIT_SECS, default 900) and a timeout
+#     ($ZETTEL_NODE_STORE_REPAIR_WAIT_SECS, default 900) and a timeout
 #     fails the repair rather than installing beside a live holder.
 #   - NEVER A HALF TREE. The install runs in a fresh tree beside the live one,
 #     `<entry>/.trees/<id>/`, and `<entry>/node_modules` becomes a symlink to
@@ -60,11 +60,11 @@ NODE_STORE_PACKAGES=(agent-shim/claude/shim webapp tree-sitter-tldr)
 # 5.2s (2026-11-14). 50s is three times the slowest. An install past it hung,
 # as tree-sitter-cli's postinstall did for 30+ minutes on 2026-11-09 (a bare
 # https.get with no timeout) and held the merge queue with it.
-NODE_STORE_INSTALL_SECS="${AGENT_REPL_NODE_INSTALL_SECS:-50}"
+NODE_STORE_INSTALL_SECS="${ZETTEL_NODE_INSTALL_SECS:-50}"
 
 # node_store_root — the store's root directory.
 node_store_root() {
-    printf '%s\n' "${AGENT_REPL_NODE_STORE:-${XDG_CACHE_HOME:-$HOME/.cache}/agent-repl/node-store}"
+    printf '%s\n' "${ZETTEL_NODE_STORE:-${XDG_CACHE_HOME:-$HOME/.cache}/zettel/node-store}"
 }
 
 # node_store_key DIR — a short content hash of DIR's dependency manifest, so a
@@ -250,13 +250,22 @@ node_store_rename_over() {
 }
 
 # node_store_lock ENTRY — take ENTRY's exclusive repair lock, waiting for a
-# live holder and breaking a dead one's. Fails, loudly, when the wait times out.
+# live holder and breaking a dead one's. Fails, loudly, when the wait times out,
+# and at once when the lock cannot be made for any reason but a holder having
+# it: a directory this process may not write never becomes writable by waiting.
 node_store_lock() {
-    local entry="$1" lock holder waited=0 announced=0
-    local limit="${AGENT_REPL_NODE_STORE_REPAIR_WAIT_SECS:-900}"
+    local entry="$1" lock holder refusal waited=0 announced=0
+    local limit="${ZETTEL_NODE_STORE_REPAIR_WAIT_SECS:-900}"
     lock="$(dirname "$entry")/.$(basename "$entry").lock"
     mkdir -p "$(dirname "$entry")"
-    while ! mkdir "$lock" 2>/dev/null; do
+    while ! refusal="$(LC_ALL=C mkdir "$lock" 2>&1)"; do
+        case "$refusal" in
+            *"File exists"*) ;;
+            *)
+                node_store_say "could not take the repair lock $lock: $refusal"
+                return 1
+                ;;
+        esac
         holder="$(cat "$lock/pid" 2>/dev/null || true)"
         if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
             node_store_say "breaking $lock: its holder (pid $holder) is gone"

@@ -37,7 +37,7 @@ purged automatically three days later.
   abandoned (owner answer "sure", 2026-12-14).
   - Landed: the workspace's work landed through its repository's deploy
     (its merge).
-  - Delivered: the work ended with nothing for agent-repl to land, such as an
+  - Delivered: the work ended with nothing for Zettel to land, such as an
     answered question, a finished investigation, or a change landed by other
     means (every pull request the workspace owns merged).
   - Abandoned: the work was given up.

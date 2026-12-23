@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createAgentReplClient } from "../../src/rpc/client.js";
+import { createZettelClient } from "../../src/rpc/client.js";
 import { connectionRequestIds, createDaemonTransport, createPageTransport, REQUEST_ID_HEADER } from "../../src/rpc/transport.js";
 import { beginPage, endPage } from "../../src/page-teardown.js";
 import { createDaemonOrigin } from "../../src/rpc/daemon-origin.js";
@@ -25,7 +25,7 @@ describe("createDaemonTransport", () => {
   it("uses the injected fetch rather than the page's for a real call", async () => {
     // ARRANGE
     const fetchFn = vi.fn(async () => new Response(new Uint8Array(), { status: 500 }));
-    const client = createAgentReplClient(
+    const client = createZettelClient(
       createDaemonTransport("http://localhost:8080", {
         fetch: fetchFn as unknown as typeof globalThis.fetch,
       }),
@@ -44,7 +44,7 @@ describe("createDaemonTransport", () => {
       seen.push(new Headers(init?.headers).get("content-type") ?? undefined);
       return new Response(new Uint8Array(), { status: 500 });
     });
-    const client = createAgentReplClient(
+    const client = createZettelClient(
       createDaemonTransport("http://localhost:8080", {
         fetch: fetchFn as unknown as typeof globalThis.fetch,
       }),
@@ -66,7 +66,7 @@ describe("createDaemonTransport", () => {
       signal = init?.signal;
       return new Response(new Uint8Array(), { status: 500 });
     });
-    const client = createAgentReplClient(
+    const client = createZettelClient(
       createDaemonTransport("http://localhost:8080", { fetch: fetchFn as unknown as typeof globalThis.fetch, signal: page.signal }),
     );
     await expect(client.daemonHealth({}, own === undefined ? {} : { signal: own })).rejects.toBeDefined();
@@ -94,7 +94,7 @@ describe("createDaemonTransport", () => {
             init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
           }),
       );
-      const client = createAgentReplClient(
+      const client = createZettelClient(
         createDaemonTransport("http://localhost:8080", { fetch: fetchFn as unknown as typeof globalThis.fetch, signal: page.signal }),
       );
       const call = client.daemonHealth({}, own === undefined ? {} : { signal: own });
@@ -124,7 +124,7 @@ describe("createDaemonTransport", () => {
       remove(...args);
     }) as AbortSignal["removeEventListener"];
     const answer = vi.fn(async () => new Response(new Uint8Array(), { status: 500 }));
-    const client = createAgentReplClient(
+    const client = createZettelClient(
       createDaemonTransport("http://localhost:8080", { fetch: answer as unknown as typeof globalThis.fetch, signal: page.signal }),
     );
     // Act
@@ -141,7 +141,7 @@ describe("createDaemonTransport", () => {
       return new Response(new Uint8Array(), { status: 500 });
     });
     const daemon = createDaemonOrigin("http://host.localhost:1000");
-    const client = createAgentReplClient(createDaemonTransport(daemon, { fetch: fetchFn as unknown as typeof globalThis.fetch }));
+    const client = createZettelClient(createDaemonTransport(daemon, { fetch: fetchFn as unknown as typeof globalThis.fetch }));
     await expect(client.daemonHealth({})).rejects.toBeDefined();
 
     // Act
@@ -150,8 +150,8 @@ describe("createDaemonTransport", () => {
 
     // Assert
     expect(urls).toEqual([
-      "http://host.localhost:1000/agentrepl.v1.AgentRepl/DaemonHealth",
-      "http://host.localhost:2000/agentrepl.v1.AgentRepl/DaemonHealth",
+      "http://host.localhost:1000/zettel.v1.Zettel/DaemonHealth",
+      "http://host.localhost:2000/zettel.v1.Zettel/DaemonHealth",
     ]);
   });
 
@@ -165,7 +165,7 @@ describe("createDaemonTransport", () => {
       seen.push(new Headers(init?.headers).get(REQUEST_ID_HEADER));
       return new Response(new Uint8Array(), { status: 500 });
     });
-    const client = createAgentReplClient(
+    const client = createZettelClient(
       createDaemonTransport("http://localhost:8080", {
         fetch: fetchFn as unknown as typeof globalThis.fetch,
         ...(ids ? { requestId: connectionRequestIds("webhost", "c1") } : {}),
@@ -217,7 +217,7 @@ describe("createPageTransport", () => {
     const recorded = recordingFetch();
     vi.stubGlobal("fetch", recorded.fetch);
     try {
-      const daemon = createAgentReplClient(createPageTransport("http://localhost:8080", client, "c1"));
+      const daemon = createZettelClient(createPageTransport("http://localhost:8080", client, "c1"));
       // Act
       await expect(daemon.daemonHealth({})).rejects.toBeDefined();
       await expect(daemon.daemonHealth({})).rejects.toBeDefined();
@@ -234,7 +234,7 @@ describe("createPageTransport", () => {
     const recorded = recordingFetch();
     vi.stubGlobal("fetch", recorded.fetch);
     try {
-      const daemon = createAgentReplClient(createPageTransport("http://localhost:8080", "page", "c1"));
+      const daemon = createZettelClient(createPageTransport("http://localhost:8080", "page", "c1"));
       await expect(daemon.daemonHealth({})).rejects.toBeDefined();
       // Act
       endPage();

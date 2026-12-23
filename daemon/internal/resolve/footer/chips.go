@@ -5,16 +5,16 @@ import (
 	"sort"
 	"time"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/figures"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/protoarm"
-	"agent-repld/internal/resolve/ladder"
-	"agent-repld/internal/resolve/turnfault"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/figures"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/protoarm"
+	"zettel/daemon/internal/resolve/ladder"
+	"zettel/daemon/internal/resolve/turnfault"
 )
 
 // OnActivity advances the status tree, the token accounting, the live-work
@@ -504,7 +504,7 @@ func (r *resolver) OnAgentTerminal(ws ids.WorkspaceID, agent *conversationv1.Age
 			case ladder.VendorBlocked:
 				s.blocked = r.blockFor(failure)
 				return
-			case ladder.VendorFailed, ladder.AgentReplFailed, ladder.NetworkFailed:
+			case ladder.VendorFailed, ladder.ZettelFailed, ladder.NetworkFailed:
 				return
 			case ladder.ExpectedStop, ladder.NoFailure:
 				// An expected stop reads exactly as a completion: idle·done.

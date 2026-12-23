@@ -5,12 +5,12 @@ import (
 	"sync"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/procmetrics"
-	"agent-repld/internal/restarttiming/restarttimingtest"
-	"agent-repld/internal/storagesweep"
-	"agent-repld/internal/webfootprint"
-	"agent-repld/internal/worktreereap"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/procmetrics"
+	"zettel/daemon/internal/restarttiming/restarttimingtest"
+	"zettel/daemon/internal/storagesweep"
+	"zettel/daemon/internal/webfootprint"
+	"zettel/daemon/internal/worktreereap"
 )
 
 // harness is a Server over fakes; its handlers are called directly.

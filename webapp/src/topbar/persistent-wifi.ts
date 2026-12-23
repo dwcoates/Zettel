@@ -14,8 +14,8 @@
  * of "settled" this end has.
  *
  * A CONTROL AS WELL AS A STATUS (owner request, 2026-10-02): clicking the
- * glyph turns the mode over through `agentrepl.v1.UpdatePersistentWifiMode`'s
- * `toggle` arm, the same endpoint and arm `agent-repl-persistent-wifi-mode-toggle`
+ * glyph turns the mode over through `zettel.v1.UpdatePersistentWifiMode`'s
+ * `toggle` arm, the same endpoint and arm `zettel-workspace-persistent-wifi-mode-toggle`
  * sends from Emacs. The DAEMON resolves the toggle from the mode it reads at
  * that moment and runs the whole change (power settings, energy mode,
  * display), so
@@ -23,7 +23,7 @@
  * the chip redraws from the push the change causes.
  */
 import { createControl, type Control } from "../control.js";
-import { UpdatePersistentWifiModeResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_persistent_wifi_mode_pb";
+import { UpdatePersistentWifiModeResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_persistent_wifi_mode_pb";
 import type { TopbarPersistentWifi } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { createLogger } from "../log.js";
 import type { SentenceTable } from "../rpc/refuse.js";
@@ -197,7 +197,7 @@ export async function togglePersistentWifiMode(
 
 /**
  * THE ONE READ of a success's step outcome: the required step `field` of
- * `agentrepl.v1.UpdatePersistentWifiModeSuccess`, whose `message` type holds
+ * `zettel.v1.UpdatePersistentWifiModeSuccess`, whose `message` type holds
  * its outcome in a required `outcome` oneof. Answers the set arm's name, and
  * throws a malformed-view error naming the path when either is absent.
  */

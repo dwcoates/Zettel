@@ -1,4 +1,4 @@
-# agent-repl/
+# zettel/
 
 The Claude REPL: an Emacs frontend (`lisp/*.el`), a resident Go daemon (`daemon/`), a
 per-session TypeScript shim driving the Claude SDK (`agent-shim/claude/shim/`), a
@@ -20,7 +20,7 @@ it is the one word for its concept in code, protos and docs alike: see
 On macOS the desktop notifications are posted by Zettel.app, a Swift app of
 this module (`launcher/`), the launcher, not by the daemon or any Homebrew
 tool: see `launcher/AGENTS.md`. "Zettel" there is the app's user-facing name, the
-coming name of agent-repl; the knowledge-graph service in `learn/` is a
+coming name of Zettel; the knowledge-graph service in `learn/` is a
 different system.
 
 The repo-wide rules in the top-level `AGENTS.md` apply here in full; this file
@@ -29,7 +29,7 @@ of its surfaces shares.
 
 ## Developer docs: `docs/developer/`
 
-`docs/developer/` holds the developer reference for how agent-repl's subsystems
+`docs/developer/` holds the developer reference for how Zettel's subsystems
 behave across their code, one file per subsystem. `shim-lifecycle.md` covers
 when a shim runs, and the keep-alives. `remote-control.md` covers making a
 workspace's session reachable from claude.ai. These files are living documents.
@@ -52,7 +52,7 @@ Owner rule, reaffirmed 2026-10-06: no test of any form — unit, integration, e2
 
 ## A system's integration tests run that system alone; every other system is a mock
 
-Owner rule, 2026-10-14. A system's unit and integration tests run exactly one real agent-repl system: the one under test. Every other system it talks to (daemon, shim, store, sidecar, webapp, Emacs), and every external dependency (git, the vendor), is a mock of that system. Only the e2e suite (`e2e/`) runs several real systems together.
+Owner rule, 2026-10-14. A system's unit and integration tests run exactly one real Zettel system: the one under test. Every other system it talks to (daemon, shim, store, sidecar, webapp, Emacs), and every external dependency (git, the vendor), is a mock of that system. Only the e2e suite (`e2e/`) runs several real systems together.
 
 - Why: a system's suite then depends only on that system's own source, its mocks and the shared contracts (`proto/`, the shared Go modules). A change confined to one system can be shown, from the paths it touches, to leave every other system's unit and integration suites unaffected, so a run may skip them. One real peer system inside an integration suite breaks that proof for the whole suite.
 - Each test directory's own `AGENTS.md` names the mocks it uses for each peer.
@@ -80,7 +80,7 @@ Owner rule, 2026-10-14. A test lives at the cheapest tier whose fakes still let 
 
 ### An e2e test proves a seam between real systems, and nothing else
 
-- An e2e test (`e2e/`) is warranted only when its assertion needs several real agent-repl systems running together: a contract, an ordering or a handover that crosses a seam between two real processes.
+- An e2e test (`e2e/`) is warranted only when its assertion needs several real Zettel systems running together: a contract, an ordering or a handover that crosses a seam between two real processes.
 - A test names its seam in its doc comment (`Seam: <producer> -> <consumer>, <what crosses>`). A test that cannot name one does not belong in `e2e/`.
 - A behavior that one system computes alone is proven in that system's own tiers above. That covers a refusal the daemon formats, a row the daemon projects from frames, what the webapp draws for a view, an Emacs-local command and the fake vendor's own output.
 - Emacs's own behavior is proven in ERT against the fake daemon (`lisp/testsupport/fakedaemon`). No e2e layer drives Emacs: the Emacs e2e layer and its Doom tier, which proved what only a booted Doom shows (a `map!` leader binding, a popup's placement, persp-mode's workspace recycling), were removed on 2026-11-13 (`e2e/AGENTS.md`, "The Emacs e2e layer was removed").
@@ -107,7 +107,7 @@ Owner rule, 2026-10-14. A table test runs the cases that reach distinct behavior
   - per-arm e2e and integration tables re-proving mappings that ms unit tables already pin.
 - This rule decides only how many cases a table runs. Which tier a test belongs at is the tier rule's question ("A test lives at the cheapest tier that can prove it").
 - Which service process a case runs against is "Integration tests share one canonical process, each case on its own slice".
-- Removing a row from an existing table follows the coverage rule in `skills/agent-repl-tests/SKILL.md`: the remaining rows must kill every mutant the removed one killed.
+- Removing a row from an existing table follows the coverage rule in `skills/zettel-tests/SKILL.md`: the remaining rows must kill every mutant the removed one killed.
 
 ## Elisp layout
 
@@ -124,8 +124,8 @@ path and would not find them anywhere else:
 Sources resolve module-root siblings (`prompts/`, `images/`, `hooks/`, `bin/`,
 `skills/`, `metaprompt.md`, `webapp/`) by climbing one level out of `lisp/`.
 
-An agent runs ERT tests through the daemon (`agent-repld test run -ert
-lisp/test-<module>.el[=test-a,test-b]`); the `agent-repl-tests` skill says how.
+An agent runs ERT tests through the daemon (`zettel test run -ert
+lisp/test-<module>.el[=test-a,test-b]`); the `zettel-tests` skill says how.
 
 `bin/test-all.sh` runs without coverage by default; pass `--coverage` only
 when coverage is the question being asked, never for routine verification.
@@ -154,14 +154,14 @@ helper every test entry point goes through.
 - Any other platform: REFUSED with exit 78, never run at normal priority.
 - It is idempotent: a process already at niceness 19 or above (read with
   `getpriority`, not from the environment) runs its command straight through.
-- It exports `AGENT_REPL_BACKGROUND_PRIORITY`, and only it sets it.
+- It exports `ZETTEL_BACKGROUND_PRIORITY`, and only it sets it.
 
 How each kind of entry point routes through it:
 
 - Every bash test entry point (`test-*.sh`, `test-all.sh`,
   the coverage and repeat runners, the `.claude/` test hooks) carries this
   prologue as its FIRST executable line:
-  `[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"`
+  `[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"`
 - Every Makefile test recipe runs under `$(BACKGROUND)`, defined with the
   standard `BACKGROUND := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))<rel>/bin/background.sh)`.
 - Every npm `test*`, `coverage*` and `smoke` script and its `pre*` hook starts
@@ -172,7 +172,7 @@ How each kind of entry point routes through it:
   `WithRunRoot` (daemon integration and e2e) returns 1.
   - So a bare `npx vitest`, `emacs -batch -l lisp/test-*.el` or
     `go test -tags integration` fails loudly; an agent runs tests through
-    `agent-repld test run`, which runs them inside the helper.
+    `zettel test run`, which runs them inside the helper.
 - The e2e sandbox entrypoint execs every command through the helper.
 - The live runtime and the deploy builds (the daemon's deploy, `build-frontend.sh`,
   the services `bin/requirements.sh` renders, the non-test `lisp/*.el`, npm `build`/`dev`) are NEVER demoted.
@@ -184,7 +184,7 @@ or deploy path that references it.
 ### Never load the machine to reproduce a flake (owner ruling, 2026-10-06)
 
 No artificial CPU load, ever, to reproduce a flaky or timing-dependent failure:
-no CPU load (`agent-repld test run -cpu-load`), no busy loops, no batches
+no CPU load (`zettel test run -cpu-load`), no busy loops, no batches
 oversubscribed to stress the machine. That machine is the owner's working one; on 2026-10-06 an agent's
 32 load loops plus 48 test processes (load average 173) preceded the owner's
 keyboard dying, twice that evening.
@@ -199,7 +199,7 @@ Instead:
   occurrence, in a test run or in production, carries the evidence, and the
   diagnosis resumes from those records.
 
-CPU load remains for the owner's own use only: `agent-repld test run
+CPU load remains for the owner's own use only: `zettel test run
 -cpu-load N -as-user`, which the daemon refuses from any workspace and runs
 through `bin/with-cpu-load.sh` itself. No agent asks for it unless the owner
 does.
@@ -209,9 +209,9 @@ does.
 Tests are not free: every suite here is sized to fill the machine, and runs
 from several agents multiply. How broad a run is, at every stage, is the
 metaprompt's rule (`metaprompt-merge-queue.md`, "When to run which tests"): only the tests the change
-added or changed, and the workspace's own recorded cases (`agent-repld test run -rerun`);
+added or changed, and the workspace's own recorded cases (`zettel test run -rerun`);
 every other test runs only in the merge queue's gate. How an agent
-names those tests and runs them through the daemon is the `agent-repl-tests`
+names those tests and runs them through the daemon is the `zettel-tests`
 skill's.
 
 - The full suite runs through `bin/test-all.sh`, never a hand-assembled set
@@ -231,17 +231,17 @@ skill's.
   always in their suites; the webapp layer runs in `e2e`. `test:webkit` is the one suite outside the roster.
 - The repository's own harnesses are suites too: `install-harness`
   (`.claude/test-install.sh`) and `workspace-cli-harness` /
-  `workspace-open-cli-harness` (`bin/test-agent_repl_workspace{,_open}.sh` at
+  `workspace-open-cli-harness` (`bin/test-zettel_workspace{,_open}.sh` at
   the repository root).
 
 ### Read the run's own log, never a file you redirected it into
 
 Every `bin/test-all.sh` run writes its whole output to its own file and prints
 the path as its FIRST line and again, with the exit status, as its LAST:
-`[agent-repl-tests] this run's full log: <path>`.
+`[zettel-tests] this run's full log: <path>`.
 
-- The path is `/tmp/agent-repl-test-runs/<UTC timestamp>-<pid>/test-all.log`
-  (`AGENT_REPL_TEST_LOG_ROOT` moves the root); the newest 100 runs are kept.
+- The path is `/tmp/zettel-test-runs/<UTC timestamp>-<pid>/test-all.log`
+  (`ZETTEL_TEST_LOG_ROOT` moves the root); the newest 100 runs are kept.
 - Read that file for a run's results. Never redirect a run into a path of your
   own choosing, and never into a scratchpad file: scratchpad directories are
   shared between sessions, and on 2026-10-06 two agents that both wrote
@@ -266,7 +266,7 @@ shared by every test run on the host (below), and the whole run is at
 background priority (`bin/background.sh`), so it always yields the CPU to
 the owner's live runtime, input handling and apps. A host too small to budget one whole core is refused. The planner chooses each suite's chunk count by simulating
 the run against EWMA unit timings in
-`~/.cache/agent-repl/test-history.<conditions>.json` (one history per set of
+`~/.cache/zettel/test-history.<conditions>.json` (one history per set of
 run conditions, e.g. `ramdisk-io-default`, so timings taken at another I/O
 tier never feed this one's plan), then assigns the longest remaining
 dependency chain first. Parallelism belongs to this scheduler:
@@ -283,7 +283,7 @@ dependency chain first. Parallelism belongs to this scheduler:
 - slow shell harnesses expose `--list` / `--only` groups and per-group timing.
 - a unit that cannot be pinned to one core holds a WIDTH of slots and caps
   itself to exactly that many cores; testrun hands the width over in
-  `AGENT_REPL_UNIT_SLOTS`. A vitest suite's typecheck is two
+  `ZETTEL_UNIT_SLOTS`. A vitest suite's typecheck is two
   slots wide, because `tsc` measured 1.5-1.75 cores and cannot be pinned.
   The run's "not pinned to its width" line judges reaped CPU against the
   width. It cannot see CPU spent in a VM or by an unreaped descendant, and
@@ -306,7 +306,7 @@ SKIPS every unit whose INPUT KEY already has a green record. Code:
 `testrun/internal/reuse` (`units.go` decides, skips, confines and records;
 `derive.go` cuts suites into units); the declarations: `testrun/roster`
 (`Suite.Reuse`, `Suite.NeverReused`). How a test author declares a read is
-the `/agent-repl-tests` skill, "Every suite declares its inputs; reuse is per
+the `/zettel-tests` skill, "Every suite declares its inputs; reuse is per
 unit".
 
 - **The unit** is what the runner records one pass for: a Go package (unit
@@ -420,8 +420,8 @@ unit".
   listed nowhere`) without stopping reuse.
 - **`testrun plan [--json] [--suites a,b] [--no-reuse]`** prints what a run
   would run and reuse, unit by unit, without running anything. The records
-  live in `~/.cache/agent-repl/test-passes/<suite>@<unit>/` (`/` spelled
-  `%`; `AGENT_REPL_TEST_PASSES` overrides it): a small pass record per key,
+  live in `~/.cache/zettel/test-passes/<suite>@<unit>/` (`/` spelled
+  `%`; `ZETTEL_TEST_PASSES` overrides it): a small pass record per key,
   the newest pass and the last outcome with their manifests, and at most the
   newest 32 passes per unit.
 
@@ -431,7 +431,7 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
 16-core host, drove the host past 100%):
 
 - THE HOST'S CORES ARE SEATED. `testrun/internal/cores` keeps one pool of
-  core seats, one per budgeted core, in `/tmp/agent-repl-test-cores`
+  core seats, one per budgeted core, in `/tmp/zettel-test-cores`
   (`cores.DefaultDir`), and every run on the host shares it. A unit takes as
   many seats as it is wide before it starts and gives them back when it exits,
   so however many runs overlap, the widths of every running unit on the host
@@ -441,7 +441,7 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
   run's unit is refused (`cores.NestedEnv`), since it would wait on seats its
   own ancestor holds.
 - PRIORITY ORDERS THEM. `bin/background.sh` demotes every test run to the
-  niceness `AGENT_REPL_TEST_NICENESS` names, 19 by default; the merge queue's
+  niceness `ZETTEL_TEST_NICENESS` names, 19 by default; the merge queue's
   head gate names 10 and the merge behind it 15 (`merge.HeadNice`,
   `merge.SpeculativeNice`). That niceness is also the run's rank for core
   seats (`cores.Rank`): a run never gathers seats while a run that outranks it
@@ -457,10 +457,10 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
   `cores.PoweredLimits`, 50% and 55% (owner rulings, 2026-11-17 and 2026-11-20),
   and with the lid also closed under persistent wifi mode (sleep disabled)
   `cores.ClosedLidLimits`, 70% and 90% (owner ruling, 2026-11-21): the governor
-  reads the host's power, energy mode and lid (`agentrepl/logging/hostpower`)
+  reads the host's power, energy mode and lid (`zettel/logging/hostpower`)
   at every read, so unplugging, lid open or closed, returns the base limits for the next unit
   admitted. `cores.Governor` reads every second the host's busy cores
-  (`agentrepl/logging/hostcpu`) and the tests' own cores: every process
+  (`zettel/logging/hostcpu`) and the tests' own cores: every process
   carrying `cores.NestedEnv`, which each run sets on its units and every
   descendant inherits, counted own CPU plus reaped children's
   (`proctable.Marked`, `cores.TestsCPU`). The rest of the host is the
@@ -541,8 +541,8 @@ A test case may be removed only if the cases that remain catch every bug it
 catches. "Catches" is measured by MUTANTS KILLED, not lines reached (owner
 ruling, 2026-10-14), and `testrun redundancy` is the one tool that measures
 it. Never delete a test on a judgement of overlap alone. The daemon runs it
-(`agent-repld test redundancy go|vitest|report`, with the flags below); the
-`agent-repl-tests` skill says how.
+(`zettel test redundancy go|vitest|report`, with the flags below); the
+`zettel-tests` skill says how.
 
 - `go -module daemon -pkg ./internal/workspace -tests sessions_test.go -out DIR`
   measures each leaf case alone: its reached blocks (unioned over `-runs`,
@@ -563,7 +563,7 @@ it. Never delete a test on a judgement of overlap alone. The daemon runs it
     either universe (`-universe kills-only`, the default, or `strict`,
     which also keeps every reached block) without measuring again.
 - Mutants are a SCHEMA (`internal/redundancy/gomut`): every mutant is
-  compiled into one binary behind `AGENT_REPL_MUTANT`, applied through `go
+  compiled into one binary behind `ZETTEL_MUTANT`, applied through `go
   -overlay`, so no source file is ever written.
 - `vitest -package agent-shim/claude/shim -mutate 'src/**/*.ts,!src/fake/**' -out DIR`
   is the same measurement for a vitest package. It traces each test's
@@ -678,14 +678,14 @@ unreachable from a live process.
 - TEST DATABASES SKIP FORCED FLUSHES (`synchronous=OFF`).
   - In process: `wsm.WithUnsyncedWrites()`, the store's unexported
     `Options.unsynced`.
-  - Separate processes: `AGENT_REPL_TEST_SQLITE_UNSYNCED=1`, honored by the
-    daemon and the store only beside `AGENT_REPL_FORBID_VENDOR_CALLS`; with the
+  - Separate processes: `ZETTEL_TEST_SQLITE_UNSYNCED=1`, honored by the
+    daemon and the store only beside `ZETTEL_FORBID_VENDOR_CALLS`; with the
     flag and without the guard (or with any other value) they refuse to boot,
     and an honored flag is recorded at INFO. Every harness that spawns a daemon
     or store sets it.
 - A TEST DAEMON'S STATE LIVES IN MEMORY unless it must outlive the process.
-  - Separate processes: `AGENT_REPL_TEST_STATE_IN_MEMORY=1`, honored by the
-    daemon only beside `AGENT_REPL_FORBID_VENDOR_CALLS` and refused by a
+  - Separate processes: `ZETTEL_TEST_STATE_IN_MEMORY=1`, honored by the
+    daemon only beside `ZETTEL_FORBID_VENDOR_CALLS` and refused by a
     joining daemon; recorded at INFO.
   - The daemon integration harness sets it for every freshly minted state root
     unless `harness.Opts{DurableState: true}`. A test that starts a successor
@@ -709,7 +709,7 @@ unreachable from a live process.
     the sentinel dies, a gate's SIGKILL included, the kernel closes it; the
     runner reads EOF, cancels the run, reaps its session (never itself, its
     warden or the sentinel), releases its disk and exits non-zero. Its last
-    lines go to `AGENT_REPL_TEST_RUN_LOG` once the relay is gone.
+    lines go to `ZETTEL_TEST_RUN_LOG` once the relay is gone.
   - The runner starts a WARDEN first, in a session of its own, and holds the
     write end of the warden's lifeline. A runner killed outright never says
     `done`; the warden reaps the runner's session, then reclaims its RAM
@@ -734,10 +734,10 @@ unreachable from a live process.
 - THE RUN'S ROOT IS A RAM DISK on macOS (`testrun/internal/ramdisk`).
   - Mounted at `/tmp/artr-<pid>` (APFS), so paths stay temporary to the
     registration guard and short enough for sockets; exported to units as
-    `AGENT_REPL_TEST_SHORT_BASE`, which the daemon integration harness's run
+    `ZETTEL_TEST_SHORT_BASE`, which the daemon integration harness's run
     roots and the unit tests' exempt root follow (`tempdirstest.ShortBase`).
   - Sized `ramdisk.DefaultSizeMiB`, 4 GiB (override
-    `AGENT_REPL_TEST_RAMDISK_MIB`): a full run's measured peak is 2511 MiB
+    `ZETTEL_TEST_RAMDISK_MIB`): a full run's measured peak is 2511 MiB
     (2026-10-23), which every run now logs at release (`RAM disk use: peak`).
     A RAM disk holds at most its size in memory, and tends toward all of it.
   - ITS UNITS RUN AT THE DEFAULT I/O TIER (`taskpolicy -d default`, owner
@@ -754,7 +754,7 @@ unreachable from a live process.
   - Always detached when the run ends; a refused detach is forced and
     reported, naming what held it (`lsof +f -- <mount>`, read before the
     force). A run killed outright leaves an flock'd record in
-    `/tmp/agent-repl-test-ramdisks`, and the next run reclaims the disk.
+    `/tmp/zettel-test-ramdisks`, and the next run reclaims the disk.
   - EVERY MEMBER OF THE RUN IS REAPED before a detach, by a release or a
     reclaim (`reap.Reap`, above): its session, and any process whose command
     line OR environment names the mount. By command line alone, a dead
@@ -790,10 +790,10 @@ unreachable from a live process.
       line naming the devices, their pids and whether those live, and the
       probes' answers or timeouts; the run's result is unaffected.
     - It also opens ONE workspace, `ramdisk-leak-investigation`, through the
-      installed agent CLI (`~/.claude/skills/agent-repl-workspaces/agent-repld
-      workspace create ... -as-user`; `AGENT_REPL_TEST_WORKSPACE_DISPATCH`
+      installed agent CLI (`~/.claude/skills/zettel-workspaces/zettel
+      workspace create ... -as-user`; `ZETTEL_TEST_WORKSPACE_DISPATCH`
       overrides the CLI), its prompt naming the evidence and the run's log
-      (`AGENT_REPL_TEST_RUN_LOG`, set by `bin/test-all.sh`).
+      (`ZETTEL_TEST_RUN_LOG`, set by `bin/test-all.sh`).
     - No other is created while a worktree on a branch of that name exists,
       and two runs never open two: the daemon refuses a second create of the
       branch, and the refused run finds the other's worktree open. No daemon,
@@ -871,7 +871,7 @@ go.mod files pinning it, whenever a third-party module path is required at more
 than one version.
 
 - Our own modules replaced by a local path (`replace ... => ./` or `../`, such as
-  `agentrepl/proto` and `agentrepl/logging`) are exempt, detected from each
+  `zettel/proto` and `zettel/logging`) are exempt, detected from each
   go.mod's own `replace` directives.
 - `go.mod` files under `node_modules`, `testdata`, `fixture` and `fixtures` are
   skipped.
@@ -894,7 +894,7 @@ adds:
   (`testrun/internal/history`, `PeakDecay`), and a unit never measured at five
   times the longest unit the host knows
   (`testrun/internal/plan` `bound`). A unit that legitimately got slower is
-  re-measured with `agent-repld test run -remeasure`; it is never given a
+  re-measured with `zettel test run -remeasure`; it is never given a
   hand-picked limit.
 - **A unit's limit counts only the unit's own work.** Its deadline is fixed
   once it holds its cores, and only after `testrun/internal/gocache` has made
@@ -912,11 +912,11 @@ adds:
 ### Test wait/timeout bounds are measured, not guessed
 
 Every synchronization wait in `test-integration-*.el` funnels through
-`agent-repl-itest--wait-until` (`lisp/test-integration-helpers.el`), which
+`zettel-workspace-itest--wait-until` (`lisp/test-integration-helpers.el`), which
 polls via `accept-process-output` — never `sleep-for`/`sit-for`, which would
 block the very process I/O a predicate is waiting on. Its bounds were sized
 by running all seven `test-integration-*.el` suites plus the full
-`test-agent-repl.el` unit run once, recording each test's own ERT-reported
+`test-zettel.el` unit run once, recording each test's own ERT-reported
 duration, and setting each bound to roughly 3x the slowest HEALTHY case it
 has to cover (never to fix a flake — a bound that only just barely passes on
 a slow run is a race, not a bound, and gets a code fix instead of a bigger
@@ -924,12 +924,12 @@ number).
 
 | bound | site | old | new | basis |
 |---|---|---|---|---|
-| `agent-repl-itest-default-timeout` | shared default for every unadorned `wait-until`/`await-*` call | 15s | 14s | slowest healthy wait observed anywhere in the suite run was the link suite's own handover/reconnect scenarios (~4.7s); 3x ≈ 14s |
-| boot-timeout logged/surfaced (3 sites, `test-integration-daemon.el`) | `agent-repl-itest--wait-until` after `agent-repl-daemon-boot-timeout-seconds` fires | 5s | 4s | those scenarios' own boot-timeout fixtures run 1.0–2.0s; observed wait tops out at ~1.4s; 3x ≈ 4.2s |
-| restart's own ensure build/start-ran (4 sites, `test-integration-daemon.el`) | file-flag checks after a restart's cold-start ensure | 5s | 3s | the flag file is touched synchronously once `agent-repl-daemon-ensure` proceeds; no observed case needs more than a fraction of a second |
+| `zettel-workspace-itest-default-timeout` | shared default for every unadorned `wait-until`/`await-*` call | 15s | 14s | slowest healthy wait observed anywhere in the suite run was the link suite's own handover/reconnect scenarios (~4.7s); 3x ≈ 14s |
+| boot-timeout logged/surfaced (3 sites, `test-integration-daemon.el`) | `zettel-workspace-itest--wait-until` after `zettel-workspace-daemon-boot-timeout-seconds` fires | 5s | 4s | those scenarios' own boot-timeout fixtures run 1.0–2.0s; observed wait tops out at ~1.4s; 3x ≈ 4.2s |
+| restart's own ensure build/start-ran (4 sites, `test-integration-daemon.el`) | file-flag checks after a restart's cold-start ensure | 5s | 3s | the flag file is touched synchronously once `zettel-workspace-daemon-ensure` proceeds; no observed case needs more than a fraction of a second |
 | restart-abandonment message (`test-integration-daemon.el`) | echo-area message after a refused stop | 5s | 3s | same shape as the build/start-ran checks above |
 | indicator-names-the-cause loop (`test-integration-link.el`) | per-case wait inside a `dolist` whose whole multi-case test runs in ~0.2s | 2s | 1s | still >3x any single case's real share of that 0.2s |
-| fake-daemon exit on teardown (`test-integration-helpers.el`) | `agent-repl-itest--stop-daemon`, runs after EVERY scenario in every suite | 5s | 5s (unchanged) | genuinely needs longer: this reclaims a REAL OS process via its own graceful-shutdown path after every single test, and a slow CI machine is exactly the case a bound exists to tolerate — a spurious failure here still falls through to `delete-process` |
+| fake-daemon exit on teardown (`test-integration-helpers.el`) | `zettel-workspace-itest--stop-daemon`, runs after EVERY scenario in every suite | 5s | 5s (unchanged) | genuinely needs longer: this reclaims a REAL OS process via its own graceful-shutdown path after every single test, and a slow CI machine is exactly the case a bound exists to tolerate — a spurious failure here still falls through to `delete-process` |
 | fake daemon's own HTTP graceful-shutdown grace (`lisp/testsupport/fakedaemon/main.go`) | `context.WithTimeout` around `httpServer.Shutdown` | 2s | 2s (never reached) | the exit path now aborts every standing stream first (`abortAllStreams`), so `Shutdown` returns on its own rather than waiting this out; the bound survives as the backstop it was always meant to be |
 
 Re-measure before loosening any of these: `git log -p` on this section names
@@ -953,7 +953,7 @@ So it is now derived and enforced by `e2e/kit/scans/scenariomatrix_test.go`
 the `e2e-kit` suite, spawns nothing and drives no scenario:
 
 ```bash
-(cd e2e/kit && AGENT_REPL_MATRIX_WRITE=1 go test ./scans -run TestScenarioMatrixMatchesReality)
+(cd e2e/kit && ZETTEL_MATRIX_WRITE=1 go test ./scans -run TestScenarioMatrixMatchesReality)
 ```
 
 - The canonical scenario list comes from `src/fake/scenarios/*.ts`,
@@ -981,7 +981,7 @@ PASSING scenario costs, which is a different question and the one that decides
 what the suite costs to run.
 
 - **A wait samples at 2ms, and only when it has to.**
-  `agent-repl-itest--wait-until` passes `nil` to `accept-process-output`, which
+  `zettel-workspace-itest--wait-until` passes `nil` to `accept-process-output`, which
   returns the moment ANY process output arrives — so a predicate over Emacs's
   own state is already woken by the event, and the interval is the floor under
   a predicate whose fact lives on the DAEMON (a subscriber count, a recorded
@@ -989,11 +989,11 @@ what the suite costs to run.
   wait in the suite slept a whole slot: 454 waits, 10.0s of an 11.5s machine run.
 
 - **Nothing here spawns a process to speak HTTP, production included.**
-  `agent-repl-itest--control` speaks HTTP/1.1 over `make-network-process` to
+  `zettel-workspace-itest--control` speaks HTTP/1.1 over `make-network-process` to
   127.0.0.1. It is called several times by every scenario — twice by the reset
   alone, then once per turn of every `--await-*` poll — so a `curl` child per
   call cost 471 spawns and 3.3s of a 9.4s roster run. Production's transport
-  dials the same way now, through `agent-repl-connect--open-socket`; that is
+  dials the same way now, through `zettel-workspace-connect--open-socket`; that is
   the one boundary these suites run for real on purpose, and it was the
   largest remaining per-scenario cost (~270 spawns, ~3.7s, in a machine run)
   until it stopped being a spawn at all. Measured on one box, alternating
@@ -1012,7 +1012,7 @@ what the suite costs to run.
   `transferred` pushes outright: sockets open, daemon pushing, Emacs
   delivering nothing, no workspace adopted, no promotion.
 
-  THE RESPONSE DECODING IS SHARED, NOT COPIED. `agent-repl-connect--reader` —
+  THE RESPONSE DECODING IS SHARED, NOT COPIED. `zettel-workspace-connect--reader` —
   status line, then a body under a `Content-Length`, `Transfer-Encoding:
   chunked`, or the close — is production's, and the harness calls it rather
   than keeping a second decoder of its own. curl used to do that decoding on
@@ -1022,19 +1022,19 @@ what the suite costs to run.
 
 - **A duration a scenario WRITES is a fixture, not a contract.**
   An announced `expected_outage_ms`, a rebound
-  `agent-repl-daemon-boot-timeout-seconds`, a rebound
-  `agent-repl-daemon-boot-poll-interval-seconds`: none of these is what any
+  `zettel-workspace-daemon-boot-timeout-seconds`, a rebound
+  `zettel-workspace-daemon-boot-poll-interval-seconds`: none of these is what any
   scenario asserts. Size them by the tolerance the assertion actually allows
   itself — an order of magnitude over it — never by what production ships.
   Three link scenarios were spending 1.5s each and three daemon scenarios a
   second each proving only that the client honors the window at all.
 
 - **A push needs a SUBSCRIBER, not a ref.**
-  `agent-repl-host-ref` is minted when `RegisterWorkspace` answers, strictly
+  `zettel-workspace-host-ref` is minted when `RegisterWorkspace` answers, strictly
   before the `WatchHostWorkspace` subscription behind it is registered
   daemon-side. A push in that window reaches nobody and the scenario waits out
   its whole deadline for a state delivered to no one. Every push after a
-  subscribe goes through `agent-repl-itest--await-subscriber` first. Three
+  subscribe goes through `zettel-workspace-itest--await-subscriber` first. Three
   scenarios were relying on the old 20ms poll to hide the window.
 
 What those rules bought, measured by running each suite at the branch point
@@ -1043,7 +1043,7 @@ and at the tip alternately on one machine, so both sides met the same load
 
 | suite | before | after |
 |---|---|---|
-| `test-agent-repl.el` (everything, 3695 -> 3701 tests) | 209.7 | 58.8 |
+| `test-zettel.el` (everything, 3695 -> 3701 tests) | 209.7 | 58.8 |
 | `test-integration-link.el` | 64.3 | 5.7 |
 | `test-integration-host.el` | 33.7 | 7.9 |
 | `test-integration-composer.el` | 30.4 | 9.7 |
@@ -1057,37 +1057,37 @@ and at the tip alternately on one machine, so both sides met the same load
   external-boundary guards back — and the continuation behind it reaches them
   and errors out of a sentinel, aborting the whole batch run and naming
   whichever test happened to be running.
-  `agent-repl-itest--reset-cold-start` therefore drops the sentinel whenever
+  `zettel-workspace-itest--reset-cold-start` therefore drops the sentinel whenever
   the process OBJECT exists, not only while it is live, and cancels the
   departure wait alongside the boot wait.
 
 ### Integration suites restore a REGISTERED boundary, by name and per scenario
 
 The batch harness replaces every entry of
-`agent-repl--external-boundary-functions` with a guard that errors, and that
+`zettel-workspace--external-boundary-functions` with a guard that errors, and that
 stays true for `test-integration-*.el` too — with one sanctioned exception.
 An integration scenario exists precisely to drive one external boundary
 against a real, harmless, test-owned target: the transport's
-`agent-repl-connect--open-socket` against a fake daemon on loopback, and cold
-start's `agent-repl--frontend-run-build-script` /
-`agent-repl--frontend-spawn-daemon` / `agent-repl--frontend-artifact-exists-p`
+`zettel-workspace-connect--open-socket` against a fake daemon on loopback, and cold
+start's `zettel-workspace--frontend-run-build-script` /
+`zettel-workspace--frontend-spawn-daemon` / `zettel-workspace--frontend-artifact-exists-p`
 against stub scripts in the scenario's own temp dir. Those are restored
 through the harness's own restore path
-(`agent-repl-itest--real-boundary`, which signals unless the symbol is in
-`agent-repl--external-boundary-functions`), BY NAME and PER SCENARIO, while
+(`zettel-workspace-itest--real-boundary`, which signals unless the symbol is in
+`zettel-workspace--external-boundary-functions`), BY NAME and PER SCENARIO, while
 every other guard stays armed. This is the sanctioned way to write an
 integration scenario, not a bypass of the guard: an unregistered boundary
 cannot be restored at all, and a scenario that reaches for one fails loudly.
 
 ### ONE fake daemon serves a whole suite run
 
-`agent-repl-itest--with-fake-daemon` hands every scenario the SAME fake-daemon
+`zettel-workspace-itest--with-fake-daemon` hands every scenario the SAME fake-daemon
 process — started lazily on the first scenario, reaped on `kill-emacs-hook`.
 A process boot costs seconds and the integration suites run hundreds of
 scenarios, so a per-test spawn is the single largest cost in the run.
 
 The saving is only allowed to exist because the cleaning is TOTAL, and it
-happens on the way IN (`agent-repl-itest--begin-scenario`), never on the way
+happens on the way IN (`zettel-workspace-itest--begin-scenario`), never on the way
 out, so a scenario that dies mid-way cannot poison its successor:
 `/_fake/reset` clears the recording, the scripted table, the snapshots and
 every armed gate and ends every standing stream; the shared state root is
@@ -1099,7 +1099,7 @@ previous scenario's dying transport children can still land a request.
 A scenario may still stop the shared daemon — cold start's absent-address
 cases must — and the accessor respawns into the same state root next time.
 A scenario that needs TWO live daemons (a handover) still spawns its own
-successor through `agent-repl-itest--with-second-daemon`, which re-publishes
+successor through `zettel-workspace-itest--with-second-daemon`, which re-publishes
 the primary's address once the successor is reaped. Those two are the only
 sanctioned reasons to pay a spawn; `test-integration-fixture.el` pins the
 isolation guarantee that makes the sharing safe.
@@ -1133,13 +1133,13 @@ Owner rulings, 2026-10-14 and 2026-11-20. An integration test tests the API cont
 ### A fixture workspace directory is process-private and swept per scenario
 
 Every `:project-dir` an integration scenario registers comes from
-`agent-repl-itest--fixture-dir`, under one pid-keyed root. Never write a
+`zettel-workspace-itest--fixture-dir`, under one pid-keyed root. Never write a
 literal `/tmp/itest-...` path into a suite again, and never let two scenarios
 inherit one directory's contents.
 
 Both rules exist because a REGISTERED WORKSPACE'S RECORDS ARE REACHABLE ONLY
 THROUGH THAT DIRECTORY'S CANONICAL `.claude/emacs/emacs.log` SYMLINK, and
-`agent-repl--workspace-emacs-log-target` re-points that link at its own
+`zettel-workspace--workspace-emacs-log-target` re-points that link at its own
 runtime-owned target whenever it finds it naming someone else's:
 
 - **Across processes**, two suite runs sharing a fixed directory are two such
@@ -1153,15 +1153,15 @@ runtime-owned target whenever it finds it naming someone else's:
   by the previous scenario's record for the same operation, and the assertion
   behind it reads THAT record's arguments.
 
-`agent-repl-itest--begin-scenario` therefore sweeps the fixture root exactly
+`zettel-workspace-itest--begin-scenario` therefore sweeps the fixture root exactly
 as it sweeps the state root; production recreates the `.claude` tree the
 moment it routes a record.
 
 ### A fixture that shortens the reconnect interval must cap its ceiling too
 
-`agent-repl-link--reconnect-tick` DOUBLES its interval on every poll that
-finds no daemon, up to `agent-repl-link-reconnect-max-interval-seconds`. A
-fixture that binds only `agent-repl-link-reconnect-interval-seconds` still
+`zettel-workspace-link--reconnect-tick` DOUBLES its interval on every poll that
+finds no daemon, up to `zettel-workspace-link-reconnect-max-interval-seconds`. A
+fixture that binds only `zettel-workspace-link-reconnect-interval-seconds` still
 pays the 5s production ceiling, so a scenario that stops a daemon and waits
 for a successor spends its deadline on backoff that has nothing to do with
 what it asserts. Bind both, at every site that binds either.
@@ -1176,7 +1176,7 @@ Emacs SIGHUPs every child from `kill-emacs`, so quitting the editor took
 the daemon with it. The adopt-on-restart path was unreachable in practice
 and unmeasurable in a realtest: restarting Emacs always respawned.
 
-The spawn now goes through a detacher, `agent-repl-daemon--spawn-argv`
+The spawn now goes through a detacher, `zettel-workspace-daemon--spawn-argv`
 (`lisp/daemon.el`): a `/bin/sh` that sets SIGHUP to ignore, redirects the
 child's stdout and stderr to `<state>/logs/daemon.stdio.log`, and then
 EXECs the daemon.
@@ -1187,11 +1187,11 @@ EXECs the daemon.
 - The redirection matters just as much as the trap. On Emacs's own pipe,
   the daemon's first log line after the editor exits would meet a closed
   read end and die of SIGPIPE: a detach that only held until the daemon
-  next spoke. `agent-repl--frontend-stdio-log-tail` reads that file back,
+  next spoke. `zettel-workspace--frontend-stdio-log-tail` reads that file back,
   and the boot wait's "exited before it published its address" record
   carries both it and the run-log tail.
 - It is an `exec`, so the pid Emacs holds IS the daemon's. The sentinel,
-  the boot wait's exit branch and `agent-repl-daemon--spawned-here-p` all
+  the boot wait's exit branch and `zettel-workspace-daemon--spawned-here-p` all
   keep watching the real process.
 - The daemon takes the file over at boot (`daemon/internal/dlog/stdio.go`):
   it re-opens `daemon.stdio.log` as a rotating file and duplicates it onto
@@ -1200,7 +1200,7 @@ EXECs the daemon.
 
 STOPPING IT IS STILL DELIBERATE AND STILL EMACS'S TO DO. The stop verb is
 `UpdateShutdownSchedule{now}` over the link
-(`agent-repl-frontend-daemon-stop`), and the restart verb sequences that
+(`zettel-workspace-frontend-daemon-stop`), and the restart verb sequences that
 stop ahead of a fresh ensure. Neither ever signalled the process object,
 so neither lost anything to the detach. Only the implicit death-on-exit is
 gone.
@@ -1244,10 +1244,10 @@ kill -SIGUSR2 <pid>
 
 ## Runtime investigations go through one skill
 
-For any current or historical agent-repl behavior, use the complete controller
+For any current or historical Zettel behavior, use the complete controller
 at
-`<current-repository-root>/modules/app/agent-repl/skills/agent-repl-debug/SKILL.md`
-through `/agent-repl-debug`. The skill
+`<current-repository-root>/modules/app/zettel/skills/zettel-debug/SKILL.md`
+through `/zettel-debug`. The skill
 derives the relevant evidence playbooks and owns operational procedures for
 health, readiness, identity correlation, structured logs, SSM and store SQL,
 testing and coverage, and observability-gap reporting. Keep implementation
@@ -1282,7 +1282,7 @@ feature branch.
 - Commit the instrumentation (with its tests) on a branch of its own, cut from
   the investigation's branch or from master, and ask a landing child to land it
   (`workspace create -source-branch BRANCH -one-shot`, through
-  `/agent-repl-workspaces`). The investigating workspace stays open and keeps
+  `/zettel-workspaces`). The investigating workspace stays open and keeps
   working while the child lands.
 - The queue's landing deploys the build, and the child's one-line landing
   report arrives in the investigating session only once the running runtime
@@ -1295,11 +1295,11 @@ feature branch.
 - A report saying the rollouts are held or the deploy failed means the
   runtime does NOT carry the records yet; it is not the cue.
 - Elisp instrumentation needs no merge: it is hot-loaded through
-  `/agent-repl-runtime`, as the debug skill's observability loop says.
+  `/zettel-runtime`, as the debug skill's observability loop says.
 
 ## The sidebar's arrangement is the tab bar's order
 
-The repository grouping's ARRANGEMENT is daemon state (`agentrepl.v1.ArrangeSidebar`,
+The repository grouping's ARRANGEMENT is daemon state (`zettel.v1.ArrangeSidebar`,
 `wsm/arrange.go`): the repositories' order, each repository's WALK (its
 unsectioned roots, then its named subsections: a repository always draws its
 own rows above all its subsections, `wsm/walk.go`), and
@@ -1337,7 +1337,7 @@ subsection.
   drawn as the subsection's header (`frontend.v1.RosterOpenRow.space`,
   `resolve/sidebar/taborder.go`'s `openTree`); every reader walks it through
   one helper per language (`rosterwalk`, `webapp/src/sidebar/entries.ts`,
-  `agent-repl-roster-spaces`).
+  `zettel-workspace-roster-spaces`).
 - A subsection's point in the walk is its lead's place in the workspaces'
   place space, so a row leaving moves no subsection and a landing that shifts
   places shifts the lead with them. Every arrangement write goes through
@@ -1356,54 +1356,54 @@ subsection.
 ## Runtime operations go through one door and one skill
 
 Building, bouncing, hard bouncing, deploying, hot-reloading, health checks,
-logs and one-off daemon requests all go through `bin/agent-repl-runtime <verb>`
-(`help` lists the verbs; `call METHOD` reaches any unary AgentRepl rpc through
-`agent-repld call`), and agents operate it through `/agent-repl-runtime`
-(`skills/agent-repl-runtime/`), whose terminology table fixes what
+logs and one-off daemon requests all go through `bin/zettel-runtime <verb>`
+(`help` lists the verbs; `call METHOD` reaches any unary Zettel rpc through
+`zettel call`), and agents operate it through `/zettel-runtime`
+(`skills/zettel-runtime/`), whose terminology table fixes what
 "hard bounce", "bounce", "deploy", "workspace restart" and "hot reload" mean.
 The scripts behind the verbs stay where their other callers reach them, but a
 person or an agent uses the door.
 
 A bounce (and so a hard bounce) stands down EVERY daemon serving the live state
-root, not only the one `daemon.addr` names: any `agent-repld` holding the
+root, not only the one `daemon.addr` names: any `zettel` holding the
 state root's `wsm.db` or `daemon.lock` open is stopped, whatever build path it
 runs from, so a handover's leftover incumbent or successor never outlives it.
 
 **Any change to build, deploy, bounce or daemon-request infrastructure updates
-`bin/agent-repl-runtime`, its harness (`bin/test-agent-repl-runtime.sh`), the
-`/agent-repl-runtime` skill and this section in the same commit.** When
+`bin/zettel-runtime`, its harness (`bin/test-zettel-runtime.sh`), the
+`/zettel-runtime` skill and this section in the same commit.** When
 an agent may run a deploy, a bounce or any other forced stop is that skill's
 rule (step 2): every forced stop is an emergency last resort.
 
-## The agent API is agent-repld's CLI, and the skills say when to use it
+## The agent API is zettel's CLI, and the skills say when to use it
 
-Design record: `docs/protobuf-design/agent-repld-api.md`. Every operation an
-agent performs on agent-repl is one `agent-repld <noun> <verb>` command over
-the serving daemon's RPCs (`daemon/cmd/agent-repld/agentcli.go`). No agent
+Design record: `docs/protobuf-design/zettel-api.md`. Every operation an
+agent performs on Zettel is one `zettel <noun> <verb>` command over
+the serving daemon's RPCs (`daemon/cmd/zettel/agentcli.go`). No agent
 operation writes a command file; that ingress is retired.
 
 - **The daemon owns each command's meaning, flags and refusals.** A skill says
   WHEN and WHY to use a command and points at it; it never restates the
   command's rules, so two skills naming one command cannot disagree.
-- **Skills are organized by the agent's task**, and named `agent-repl-*`:
-  `/agent-repl-workspaces`, `/agent-repl-merge-queue`, `/agent-repl-runtime`,
-  `/agent-repl-debug`, `/agent-repl-profile`, `/agent-repl-tests` and
-  `/agent-repl-install`.
+- **Skills are organized by the agent's task**, and named `zettel-*`:
+  `/zettel-workspaces`, `/zettel-merge-queue`, `/zettel-runtime`,
+  `/zettel-debug`, `/zettel-profile`, `/zettel-tests` and
+  `/zettel-install`.
 - **Every skill that calls the CLI carries a relative symlink to
-  `bin/agent-repld`**, and names the INSTALLED link
-  (`~/.claude/skills/<skill>/agent-repld`). The installed skill links into
+  `bin/zettel`**, and names the INSTALLED link
+  (`~/.claude/skills/<skill>/zettel`). The installed skill links into
   the main checkout, so a call always runs the main checkout's build of the
   daemon. The daemon's briefs (`prompts/`) name commands the same way.
 - **One question to many workspaces is a gather, never a fan of prompts that
-  ask for replies.** `agent-repld workspace gather` and `workspace
-  gather-status` (`internal/gather`, `agentrepl.v1.GatherWorkspaces`) bring
+  ask for replies.** `zettel workspace gather` and `workspace
+  gather-status` (`internal/gather`, `zettel.v1.GatherWorkspaces`) bring
   every target's answer back as one notice; how an agent uses them is
-  `/agent-repl-workspaces`', and how the daemon follows each answer is
+  `/zettel-workspaces`', and how the daemon follows each answer is
   `daemon/AGENTS.md`'s turn successions section.
 - **A workspace that asked another for an update once a condition is met is
   sent that update when the condition is met, without asking the user.** The
-  asking workspace's request is the authorization (`/agent-repl-workspaces`).
-- **`daemon/cmd/agent-repld/skillsurface_test.go` keeps the surface whole**:
+  asking workspace's request is the authorization (`/zettel-workspaces`).
+- **`daemon/cmd/zettel/skillsurface_test.go` keeps the surface whole**:
   every command a skill or a brief names exists, every agent command is
   reachable from a skill, and every skill that calls the CLI carries the
   front door. A command added, renamed or retired updates its skill in the
@@ -1416,7 +1416,7 @@ fixes 6-8). The rule that every agent lands only through the queue is the
 metaprompt's merge-queue landing section (`metaprompt-merge-queue.md`, "Master
 moves only through the merge queue"; a workspace holding the queue bypass mode
 reads `metaprompt-queue-bypass.md` in its place), and how an agent
-lands is `/agent-repl-merge-queue`'s. This section is the code that holds it.
+lands is `/zettel-merge-queue`'s. This section is the code that holds it.
 
 - A workspace's own merge lands in the target recorded at its creation: master
   for a workspace made off the main checkout, its PARENT's checkout for a child
@@ -1424,11 +1424,11 @@ lands is `/agent-repl-merge-queue`'s. This section is the code that holds it.
   master only when its parent lands. The verb finds a child's own row wherever
   the roster nests it (`proto/helpers/go/rosterwalk`).
 - `.githooks/reference-transaction` refuses any move of master the queue did
-  not make (its fast-forward runs git with `AGENT_REPL_MERGE_QUEUE=1`), and names
-  the skill in its refusal. `AGENT_REPL_OWNER_OVERRIDE=1` is the owner's escape
+  not make (its fast-forward runs git with `ZETTEL_MERGE_QUEUE=1`), and names
+  the skill in its refusal. `ZETTEL_OWNER_OVERRIDE=1` is the owner's escape
   hatch and says it bypassed the queue.
 - ENFORCEMENT IS OFF until the lead switches it on after deploying the queue:
-  `git config agentrepl.mergeQueueEnforce true` (off, the hook is a silent no-op).
+  `git config zettel.mergeQueueEnforce true` (off, the hook is a silent no-op).
   Until then the hand merges the next section describes still land.
 
 ## A release is pushed only when the user asks for it (owner ruling, 2026-12-19)
@@ -1438,7 +1438,7 @@ release tag (`release-<version>`) to origin, unless the user asked for that
 push in the current conversation. A request in an earlier conversation, a
 standing habit, and a landing that finished are none of them that ask.
 
-- The one automatic push is `.agent-repl/lifecycle.yaml`'s `queue_drained`
+- The one automatic push is `.zettel/lifecycle.yaml`'s `queue_drained`
   hook, which runs `bin/push-release.sh` when the merge queue drains. It is the
   lifecycle's own step, not an agent's, so this rule does not govern it, and
   the owner decides separately whether the hook stays.
@@ -1484,7 +1484,7 @@ Owner request, 2026-11-30. Code: `daemon/internal/prompthandler/handler.go`
 - THE STORE'S RECORD IS THE MARK. The merge is owed back in line exactly while
   its request stands off its queue for that cause, so a restart cannot lose it.
   The workspace's turn end (`merge.Orchestrator.StepAsideTurnEnded`, called
-  from the turn-end hook `cmd/agent-repld/deploycheckhook.go`) requeues it as
+  from the turn-end hook `cmd/zettel/deploycheckhook.go`) requeues it as
   itself at the back, unless the workspace still holds a prompt to deliver. A
   prompt the queue refuses puts it back at once.
 - A merge that is admitted or running is never stepped aside: its lease holds
@@ -1600,7 +1600,7 @@ like an improvement still needs that conversation. Code:
 - **Remediation runs only the failing tests.** After a failing gate the daemon
   reads every failing test out of the archive and writes them, grouped by
   suite with the command that runs exactly that group, to
-  `.agent-repl-merge-failing-tests` at the root of the merging worktree. The
+  `.zettel-merge-failing-tests` at the root of the merging worktree. The
   file is kept out of commits through the repository's `info/exclude`. A failed
   unit whose tests cannot be named is said so, pointing at its block in the
   archive. The fixing brief carries the same list inline and names the file;
@@ -1622,7 +1622,7 @@ like an improvement still needs that conversation. Code:
   spend a whole run to fail as before.
 - **A race is found by the daemon, and its fix is the merge queue lead's**
   (owner ruling, 2026-11-25). Every gate's runner writes its typed results
-  beside its log (`AGENT_REPL_TEST_EVENTS_FILE`), each test under the digest
+  beside its log (`ZETTEL_TEST_EVENTS_FILE`), each test under the digest
   of the inputs it reads: its file's own key in a batch, so a targeted rerun
   of one test agrees with the gate's batch of many files. A test that failed
   in a gate and then passed on the same digest, in the repair's rerun or any
@@ -1634,8 +1634,8 @@ like an improvement still needs that conversation. Code:
   head; any other failure keeps the rule above.
 - **A repair its agent cannot finish is given up, never left broken** (owner
   ruling, 2026-11-17). From a conflict resolution or a fixing attempt, the
-  merge's own agent runs `agentrepl.v1.UpdateMergeQueueRequest.give_up`
-  (`agent-repld merge-queue give-up -reason TEXT`): the merge leaves the queue
+  merge's own agent runs `zettel.v1.UpdateMergeQueueRequest.give_up`
+  (`zettel merge-queue give-up -reason TEXT`): the merge leaves the queue
   at once as an eviction takes it (`orchestrator.GiveUp`, cause `gave_up`), a
   standing rebase is aborted, and no test run starts. A give-up from a
   workspace running no repair turn is refused `no_repair_turn`. The briefs
@@ -1644,8 +1644,8 @@ like an improvement still needs that conversation. Code:
   fail, and say what the give-up leaves the agent (`run.afterGiveUp`).
 - **A branch whose work is already on the target is declared, never dropped
   in silence** (2026-12-14). From a conflict resolution, the merge's own agent
-  runs `agentrepl.v1.UpdateMergeQueueRequest.already_landed`
-  (`agent-repld merge-queue already-landed -reason TEXT`) when the target
+  runs `zettel.v1.UpdateMergeQueueRequest.already_landed`
+  (`zettel merge-queue already-landed -reason TEXT`) when the target
   already carries all of the branch's work under other commits, and resolves
   the commit to change nothing. The declaration is recorded on the merge's
   resolved rebase (`wsm.ResolvedRebase.AlreadyLanded`), so a rebase that then
@@ -1675,7 +1675,7 @@ like an improvement still needs that conversation. Code:
   for every landing whose changed paths select the `daemon` suite (a queued
   merge's and a merge queue lead's direct remediation), the gate builds the
   target tip's state probe (the incumbent, since every landing deploys) and
-  the branch's (`daemon/cmd/agent-repl-wsm-probe`), and against one fresh
+  the branch's (`daemon/cmd/zettel-wsm-probe`), and against one fresh
   file runs: the tip seeding its corpus, the branch joining with its additive
   steps, the tip reading, writing and reading again on the handle it opened
   before the join, and the branch reading what the tip wrote.
@@ -1747,7 +1747,7 @@ IMMEDIATELY by whoever receives the report, as a `--no-ff` merge commit.
 ## A generated workspace cleans up after itself, and its dispatcher never does
 
 Owner ruling (2026-10-14). A workspace generated through
-`/agent-repl-workspaces` (`agent-repld workspace create`) owns its own end. Its landing closes it, removes
+`/zettel-workspaces` (`zettel workspace create`) owns its own end. Its landing closes it, removes
 its worktree and deletes its branch: the "deleted and removed in the same
 breath" bullet of the section above, carried out by the landing itself.
 
@@ -1825,7 +1825,7 @@ the parent's feed and no second kind of queue member; the one-shot effects
 Owner design, standing (2026-09-23; supersedes the 2026-09-21 "deploy
 immediately with bin/deploy-all.sh" ruling). THERE IS NO DEPLOY SCRIPT. The
 daemon owns deploys (`daemon/internal/deploy`, `Deploy{force}` in
-`proto/src/agentrepl/v1/endpoint_deploy.proto`): it builds, decides what is
+`proto/src/zettel/v1/endpoint_deploy.proto`): it builds, decides what is
 out of date, and restarts what is, WHEN it may.
 
 - A COMPLETE CHANGE landing on master — a merge commit — gets exactly ONE
@@ -1835,8 +1835,8 @@ out of date, and restarts what is, WHEN it may.
     landed, and never waits on the build.
   - A change merged onto master by hand is followed by ONE deploy, in the same
     breath and never behind a question:
-    `modules/app/agent-repl/daemon/bin/agent-repld deploy` (or
-    `M-x agent-repl-deploy` in Emacs).
+    `modules/app/zettel/daemon/bin/zettel deploy` (or
+    `M-x zettel-workspace-deploy` in Emacs).
 - A change whose tests are red is not landed, so it is not deployed.
 - The deploy's answer is its DECISIONS, one per component; what follows
   arrives on the surfaces that already carry it. A build failure deploys
@@ -1926,12 +1926,12 @@ How the daemon puts each component into service:
      the webapp in every view once per build (the shown page in its own
      view, the webhost's chrome view and the sidebar; every other page is
      deferred until it is shown) however many workspaces are told
-     (`agent-repl-webhost-reload-onto`).
+     (`zettel-workspace-webhost-reload-onto`).
      A host still stale after its reload was pushed is judged by its RELOAD
-     GENERATION (`agentrepl.v1.WebhostPage.reload_generation`, owner ruling
+     GENERATION (`zettel.v1.WebhostPage.reload_generation`, owner ruling
      2026-11-13): Emacs counts the host's loads since it created it and
      hands each document its generation in its URL (`reload=<n>`,
-     `agent-repl-webhost-document-url`), the document states it on its page
+     `zettel-workspace-webhost-document-url`), the document states it on its page
      stream, and the daemon records the highest generation a stale host
      stood at when it pushed (`deploy.ReconcileWebhost`). A stale host at or
      below it has not reloaded yet (its two documents attach together; DEBUG);
@@ -2018,7 +2018,7 @@ with `AskUserQuestion` before it merges.
   memory, battery, disk or log volume, or test-run time: a new per-event or
   per-workspace cost, a new watcher, poll or timer, a wider scan, a lost cache,
   a blocking call on a hot path, a larger frame or payload, a slower or heavier
-  test tier. The perf-sensitive areas listed by `/agent-repl-profile` always
+  test tier. The perf-sensitive areas listed by `/zettel-profile` always
   count. A cost that is constant, one-off and small does not.
 - **What the question carries.** The impact itself, measured where it can be
   and estimated with its basis where it cannot. Then the options: one or more
@@ -2048,7 +2048,7 @@ looks real, to surface to the user rather than land silently.
 ## A repository's one-shot policy is its own
 
 Owner ruling, 2026-09-12. A repository states its one-shot and merge policy in
-`.agent-repl/prompts/` at its main checkout root. This module's own `prompts/`
+`.zettel/prompts/` at its main checkout root. This module's own `prompts/`
 corpus is the policy of exactly ONE repository — the one this checkout lives in
 — and is never a fallback for another. A repository that states none has its
 one-shot creates REFUSED by the daemon (`CreateWorkspaceError`'s
@@ -2059,17 +2059,17 @@ the filesystem to decide it.
 
 ## A repository joins the roster from any path inside it, with its main worktree
 
-`SPC j .` (`agent-repl-register-repository`) registers a REPOSITORY **and the
+`SPC j .` (`zettel-workspace-register-repository`) registers a REPOSITORY **and the
 repository's main worktree as a workspace**. It is not `SPC TAB p`, and the
 two are easy to confuse:
 
 | binding | command | rpc | what enters the roster |
 |---|---|---|---|
-| `SPC TAB p` | `agent-repl-add-project-workspace` ("Add project directory") | `RegisterWorkspace` | a WORKSPACE at the DIRECTORY you name, whose repository row is minted as a side effect |
-| `SPC j .` | `agent-repl-register-repository` ("Register repository from file") | `RegisterRepository` | a REPOSITORY resolved from any path inside it, PLUS a workspace at its main worktree |
+| `SPC TAB p` | `zettel-workspace-add-project-workspace` ("Add project directory") | `RegisterWorkspace` | a WORKSPACE at the DIRECTORY you name, whose repository row is minted as a side effect |
+| `SPC j .` | `zettel-workspace-register-repository` ("Register repository from file") | `RegisterRepository` | a REPOSITORY resolved from any path inside it, PLUS a workspace at its main worktree |
 
 It exists because a repository had exactly one way in — that side effect — so
-`agent-repl-verbs--read-repository` (the picker of `SPC TAB C-n`, `agent-repl-create-workspace-in-repository`)
+`zettel-workspace-verbs--read-repository` (the picker of `SPC TAB C-n`, `zettel-workspace-create-workspace-in-repository`)
 could offer only repositories some workspace had already minted, and a checkout
 nobody had worked in yet could not be named at all.
 
@@ -2082,7 +2082,7 @@ THE MAIN WORKTREE IS REGISTERED AS A WORKSPACE TOO (owner ruling, 2026-09-14:
 "I expect the main repo to be added as an actual workspace as well"). The first
 landing stopped at the repository row, and a repository with no workspace is
 NOT SELECTABLE as a repository row: a repository with no workspace has no row
-`SPC p p` (`agent-repl-switch-to-project`) could offer, so registering the
+`SPC p p` (`zettel-workspace-switch-to-project`) could offer, so registering the
 repository you were standing in still left you unable to switch to it.
 
 That registration is the SAME ONE `RegisterWorkspace` runs — `internal/workspace`'s
@@ -2100,7 +2100,7 @@ which are INDEPENDENT: a repository registered before this ruling landed is
 already known while its workspace is minted now. The ack says both.
 
 IT BECOMES SELECTABLE WHEN THE ROSTER PUSH LANDS, not when the command returns.
-The editor's registry is built by `agent-repl-roster-reconcile`, and the daemon
+The editor's registry is built by `zettel-workspace-roster-reconcile`, and the daemon
 republishes the roster as the LAST act of the registration — before it answers —
 so the push is on the wire ahead of the ack rather than waiting for a later one.
 
@@ -2110,18 +2110,18 @@ the webapp's sidebar may drop an empty section.
 
 ## `SPC p p` offers the current and recent workspaces, `SPC p P` every known one
 
-Owner request, 2026-10-14. `SPC p p` (`agent-repl-switch-to-project`) offers
+Owner request, 2026-10-14. `SPC p p` (`zettel-workspace-switch-to-project`) offers
 the open workspaces, the backlogged ones, the 25 most recently MERGED and the 25
-the USER most recently finished (`agent-repl--switch-curated`). "The user
+the USER most recently finished (`zettel-workspace--switch-curated`). "The user
 finished it" is the daemon's finish record (`frontend.v1.RosterRowFinish`, its
 `user` arm: FinishWorkspace from the editor), never inferred in Emacs: a
 workspace the daemon, an agent or a merge finished is left out, and so is one
 whose finish predates the record. `SPC p P`
-(`agent-repl-switch-to-any-workspace`) offers every known workspace, which is
+(`zettel-workspace-switch-to-any-workspace`) offers every known workspace, which is
 what `SPC p p` offered before.
 
 Both offer their workspaces MOST RECENTLY UPDATED FIRST, whichever section
-each sits in (owner request, 2026-10-14; `agent-repl--switch-by-recency`). The
+each sits in (owner request, 2026-10-14; `zettel-workspace--switch-by-recency`). The
 instant is the daemon's `frontend.v1.RosterRow.last_updated`: the latest of the
 workspace's lifecycle instants (created, turn start or close, closed or
 killed, backlogged, merged) and of its last status change, which the daemon keeps
@@ -2129,14 +2129,14 @@ durable (`wsm` layout 54, `status_changed_at`). Emacs orders by it and never
 derives it. See `docs/protobuf-design/roster-last-updated.md`.
 
 Once the input narrows the list, the CURRENT REPOSITORY'S MAIN WORKSPACE tops
-the matches (owner request, 2026-10-30; `agent-repl--switch-hoist-main`):
+the matches (owner request, 2026-10-30; `zettel-workspace--switch-hoist-main`):
 typing "main" matches every repository's main workspace, and the one wanted
 is the current repository's. The main workspace is the offered one whose
 directory is the repository's (the daemon's `IsMainWorktree`), the repository
 being the roster section's key for the current workspace. Ivy ignores a
 table's `display-sort-function`, so once ivy has defined its match sorters the
-read binds one (`agent-repl--switch-read`) and every other UI reads the table's display sort;
-both rank through the one helper (`agent-repl--switch-rank`), and the
+read binds one (`zettel-workspace--switch-read`) and every other UI reads the table's display sort;
+both rank through the one helper (`zettel-workspace--switch-rank`), and the
 unfiltered list keeps its recency order.
 
 A workspace whose VISIBLE NAME matches the input ranks above one that matches
@@ -2150,14 +2150,14 @@ ranking logs the narrowed top candidates at debug
 
 Both draw each line with the sidebar's status mark before the name (a grey
 dot for a closed or merged row, `◌` in the status color for a backlogged one,
-`agent-repl-status-roster-mark` otherwise) and three columns after it: the
-state, how long ago the last turn ended (`agent-repl-format-age`) and the
+`zettel-workspace-status-roster-mark` otherwise) and three columns after it: the
+state, how long ago the last turn ended (`zettel-workspace-format-age`) and the
 branch's commits past its merge-base. The columns ride in the completion
 table's `affixation-function`, never in the candidate string.
 
 Owner ruling, 2026-09-20. The switcher's candidate list is built from THE DAEMON'S ROSTER
-(`agent-repl-verbs--all-rows`), which is the source of what exists. Emacs's
-own `agent-repl--workspaces` table is not: it holds the workspaces that have
+(`zettel-workspace-verbs--all-rows`), which is the source of what exists. Emacs's
+own `zettel-workspace--workspaces` table is not: it holds the workspaces that have
 a PERSPECTIVE STANDING IN THIS EMACS, which excluded three real kinds of
 workspace the user could not otherwise reach — one that was closed or killed,
 one the daemon knows that no roster push has been reconciled into the table
@@ -2167,15 +2167,15 @@ local perspective for any other reason.
 A live local workspace the roster does not carry is still offered, because
 the push and the registry reconcile asynchronously and the switcher must
 never drop the workspace the user is standing in. persp-mode's own
-perspectives (`main`, `none`) are never candidates; `agent-repl--live-ws-names`
+perspectives (`main`, `none`) are never candidates; `zettel-workspace--live-ws-names`
 excludes them at its source.
 
 Picking one is TWO behaviors and exactly two. A workspace whose tab is
-standing is an editor-local `agent-repl--ws-switch` and costs no round trip.
-Anything else goes through `agent-repl-verb-open` — the same `OpenWorkspace`
+standing is an editor-local `zettel-workspace--ws-switch` and costs no round trip.
+Anything else goes through `zettel-workspace-verb-open` — the same `OpenWorkspace`
 verb `SPC TAB C-r` runs, with the same `mutation-progress.el` stage reporting —
-and the landing is registered with `agent-repl-verbs-select-minted` under
-`agent-repl-verbs--land-on-tab`, so it fires when the roster push brings the
+and the landing is registered with `zettel-workspace-verbs-select-minted` under
+`zettel-workspace-verbs--land-on-tab`, so it fires when the roster push brings the
 tab and lands BY IDENTITY rather than by directory. Never add a second open
 path here: a switcher that opened workspaces its own way is a second
 mechanism to disagree with the first.
@@ -2234,20 +2234,20 @@ That covers what the control does, its confirmation if any, and its limits.
 The guide is how the owner learns a control exists, and a control missing
 from it goes unused. Controls that predate the guide are not backfilled.
 
-## agent-repl names no person: per-user values are configuration
+## Zettel names no person: per-user values are configuration
 
-agent-repl is run by more than one person, so no file in it names the person
+Zettel is run by more than one person, so no file in it names the person
 who wrote it, and no person's value is a default.
 
 - Organization-level values stay literal.
   - These are the `@chess.com` domain, GNS, the browser login flow, the `ChessCom` GitHub org, and the `~/.claude-chesscom` work config root.
-  - Each holds only while its optional feature is on (`AGENT_REPL_CHESSCOM`, `AGENT_REPL_SLACK`), which `/agent-repl-install`'s "Optional features" defines.
+  - Each holds only while its optional feature is on (`ZETTEL_CHESSCOM`, `ZETTEL_SLACK`), which `/zettel-install`'s "Optional features" defines.
 - Person-level values are configuration, documented in the Setup section of `docs/USER-GUIDE.md`.
   - These include account emails, Chrome profiles, the phone hotspot and branch prefixes.
   - A new per-user value lands with its row in that table, in the same change.
   - A missing or unmatched value fails loudly and points at that section. In the daemon, build the error with `usersetup.Errorf`.
 - Missing configuration a workspace meets is told to it by the Configuration Monitor (`daemon/internal/configmonitor`), a red-bordered item in its feed.
-  - The rule and how to add a watched value are `/agent-repl-install`'s, section "Missing configuration is told to the workspace that meets it".
+  - The rule and how to add a watched value are `/zettel-install`'s, section "Missing configuration is told to the workspace that meets it".
 - Home paths are never written into code or tests.
   - Code finds the home at run time.
   - A synthetic path in a test is a neutral absolute path such as `/work/<probe>`.
@@ -2284,11 +2284,11 @@ Every commit, whether made by an agent, a merge, or a hook, is authored and comm
 - Two guards enforce it, both comparing against `git config --global user.name` / `user.email` and refusing when no global identity is set.
   - `.githooks/pre-commit` refuses a commit whose `git var GIT_AUTHOR_IDENT` or `GIT_COMMITTER_IDENT` differs, naming every environment variable and `git config --show-origin` value that could have set it. A cherry-pick or rebase keeps its replayed author, so the hook checks only its committer.
   - The merge queue checks every commit from the target's tip to the merge commit just before the fast-forward (`daemon/internal/merge/identity.go`), and a mismatch fails the merge with the target unmoved.
-  - An outside contributor's commit is refused by the local merge (`pre_deploy.local_merge` in `.agent-repl/lifecycle.yaml`), which lands only this machine's work. A repository whose deploy has no local merge lands its commits through its own upstream, which recorded their identities, so its deploys are not checked.
+  - An outside contributor's commit is refused by the local merge (`pre_deploy.local_merge` in `.zettel/lifecycle.yaml`), which lands only this machine's work. A repository whose deploy has no local merge lands its commits through its own upstream, which recorded their identities, so its deploys are not checked.
 
 ## Linux runs on freedesktop standards, and some of it is untested on real hardware (owner ruling, 2026-11-14)
 
-agent-repl runs on a Linux desktop through freedesktop standards, never one distribution: `systemd --user`, logind, NetworkManager, power-profiles-daemon, X11, `xdg-open`, `notify-send`.
+Zettel runs on a Linux desktop through freedesktop standards, never one distribution: `systemd --user`, logind, NetworkManager, power-profiles-daemon, X11, `xdg-open`, `notify-send`.
 
 - **What has run on Linux**, in a Lima VM (Ubuntu, aarch64, no GPU, no radio, no lid):
   - the installer, building zettel-emacs (X11 GTK3, xwidgets) and every other requirement;
@@ -2310,13 +2310,13 @@ agent-repl runs on a Linux desktop through freedesktop standards, never one dist
 
 ## Requirements: the manifests are the one record of what a machine needs
 
-Everything agent-repl needs on a machine is an entry in a requirement
+Everything Zettel needs on a machine is an entry in a requirement
 manifest, and `bin/requirements.sh` is the one program that reads them.
 `.claude/install.sh` runs it, `doom doctor` reports from it, and the
-`/agent-repl-install` skill drives it on a new machine.
+`/zettel-install` skill drives it on a new machine.
 
 - **Where entries live.**
-  - `requirements.json` at the module root holds agent-repl-wide entries: Emacs, Doom, the Claude CLI, the banner program, environment variables, skills, the pre-commit hook, and module-wide dev tools.
+  - `requirements.json` at the module root holds zettel-wide entries: Emacs, Doom, the Claude CLI, the banner program, environment variables, skills, the pre-commit hook, and module-wide dev tools.
   - The daemon reads the module root's `requirements.json` at boot (`paths.RequirementsManifest`): its `env` entries are the per-user settings every daemon it spawns refreshes from Emacs's env file (`internal/userenv`), so a checkout without a readable one refuses the daemon's boot rather than its first deploy.
   - The same read names the configured Emacs app (`install.source.<platform>.app` of the `emacs` entry, `internal/emacsapp`), whose executables every merge gate's PATH names first (`gateEnv`; the test runner reads the same entry through the same parse, `testrun/emacsapp`, for the `PATH` its units run with): the daemon's own PATH is the one Doom's env file held when Emacs started, and after the app's rename (2026-12-19) it named a directory that no longer existed, so every ERT gate failed on `execvp() of 'emacs'` (2026-12-21). A manifest naming no Emacs refuses the boot; a configured app with no executable is a `daemon.merge.gate_emacs` WARN.
   - Every daemon reader of a manifest reads it through `internal/reqmanifest.Read`, never its own `os.ReadFile` and `json.Unmarshal`.
@@ -2343,7 +2343,7 @@ manifest, and `bin/requirements.sh` is the one program that reads them.
   - `command` is an absolute path, `invocations` the argument strings it is run with, and `file` the name of the file under `/etc/sudoers.d/` that grants them.
   - Check parses `sudo -n -l` and never runs the command: an invocation counts only when a `NOPASSWD` grant as root lists it exactly, the bare command, or `ALL`. A listing sudo refuses grants none.
   - It reports `needs-user` naming exactly the missing invocations, and its fix is one command that writes every invocation to the file, checks it with `sudo visudo -c -f`, and installs it with `sudo install -m 0440 -o root -g wheel`. No existing sudoers file is edited, and a line another file already grants is a harmless duplicate.
-- **The `emacs` entry pins zettel-emacs, a fork of Emacs carrying the patches agent-repl needs.**
+- **The `emacs` entry pins zettel-emacs, a fork of Emacs carrying the patches Zettel needs.**
   - `revision` is the fork's commit, and check compares it to the installed Emacs's `emacs-repository-version`; `configuration_features` must all appear in its `system-configuration-features`.
   - `install.source` builds that commit with one build block per platform (`darwin`, `linux`): the block's `deps` for this machine's package manager first, then `autogen.sh`, `configure` with the block's arguments, `make` and `make install`, in a checkout under the cache (`src/<repo>`).
     - On macOS the new app replaces the block's `app` only once it is built, and the previous one is moved aside, never deleted.
@@ -2354,20 +2354,20 @@ manifest, and `bin/requirements.sh` is the one program that reads them.
   - The fork carries upstream `4e855f90` (Emacs 31.1) backported, which lifts configure's WebKitGTK ceiling (`< 2.41.92`) that every current distribution is above, and turns off the offscreen view's hardware acceleration that made newer WebKitGTK abort.
   - It carries upstream `d587ce8c` backported, so it builds against tree-sitter 0.26, which dropped `ts_language_version`, and upstream `6df1d33b`, so a web view keeps its first page load on WebKitGTK.
   - Its own `src/xterm.c` change leaves a GLX error to the GDK trap of GTK or WebKitGTK that made the request: a trap popped without a sync let the error reach Emacs's handler, which killed Emacs on an X server without DRI3.
-  - Its own `src/nsxwidget.m` change sets `WKWebView.inspectable` on every macOS web view (the host's and the sidebar's) from macOS 13.3, where WebKit stopped offering a web view to Safari's Develop menu unless asked, so the web content process's JS heap can be snapshotted (`/agent-repl-profile`).
+  - Its own `src/nsxwidget.m` change sets `WKWebView.inspectable` on every macOS web view (the host's and the sidebar's) from macOS 13.3, where WebKit stopped offering a web view to Safari's Develop menu unless asked, so the web content process's JS heap can be snapshotted (`/zettel-profile`).
   - tree-sitter is linked statically (`TREE_SITTER_LIBS`), so a Homebrew upgrade of it cannot stop the app from starting.
   - A change to the fork's patches is a new commit there and a new `revision` here, in the same change.
   - The commit is pushed to the fork's `learn-30.2` branch before the change that moves `revision` lands, because install fetches the pinned commit from the fork; a pin to a commit the fork lacks fails every install.
-  - `learn-30.2` only ever moves forward: it is never rebased or force-pushed, so every revision agent-repl ever pinned stays fetchable.
+  - `learn-30.2` only ever moves forward: it is never rebased or force-pushed, so every revision Zettel ever pinned stays fetchable.
 - **A retired skill stays in the manifest, marked `"retired": true`.**
   - Install then removes the link it once made on every machine, and leaves a file of the user's at that name alone.
   - Deleting the entry instead would leave every other machine with a dangling link.
-- **Profiles.** `run` is what using agent-repl needs, and `dev` is what building and testing it needs.
+- **Profiles.** `run` is what using Zettel needs, and `dev` is what building and testing it needs.
 - **Statuses.** `install` acts only on `missing` and `outdated` entries.
   - `needs-user` is a value or a choice only the user can supply, or a file of theirs that is never overwritten.
   - `failed` is a broken entry, which nothing papers over.
   - An `optional` entry never fails a run, and is always reported.
-- **An entry of an optional feature carries `enabled_by`.** It is needed only while a feature it names is on; while all are off the installer removes what it left and the daemon skips it. The features and the rule are `/agent-repl-install`'s, section "Optional features".
+- **An entry of an optional feature carries `enabled_by`.** It is needed only while a feature it names is on; while all are off the installer removes what it left and the daemon skips it. The features and the rule are `/zettel-install`'s, section "Optional features".
 
 ### Every change keeps the manifests true
 
@@ -2379,7 +2379,7 @@ manifest, and `bin/requirements.sh` is the one program that reads them.
 ### A run that finds a manifest inadequate fixes it, generically
 
 An agent running `bin/requirements.sh` (directly, through `.claude/install.sh`,
-or through `/agent-repl-install`) that hits a failure the manifests should have
+or through `/zettel-install`) that hits a failure the manifests should have
 prevented fixes the manifests or the runner, not the machine.
 
 - The fix is generic: it holds for every machine and every person.
@@ -2394,16 +2394,16 @@ prevented fixes the manifests or the runner, not the machine.
 ## The editor popup is the one place a file opens
 
 Emacs has ONE path that shows a file or directory the system points at, named
-**the editor popup**: `agent-repl-popup-open PATH [LINE]` in `lisp/popup.el`. It
+**the editor popup**: `zettel-workspace-popup-open PATH [LINE]` in `lisp/popup.el`. It
 takes the place of the current workspace's view (the webapp's window), leaving
 the composer and the sidebar exactly as they were; it is focused on open and
 closed (buffer killed, the view put back) by `q` in command mode; a file opens at LINE (1-indexed,
 the top when absent) and a directory opens in dired. A path that does not exist
-is refused, never created. It shares its display with `agent-repl-popup-show`
-(a buffer rather than a path), so every agent-repl popup has one geometry.
+is refused, never created. It shares its display with `zettel-workspace-popup-show`
+(a buffer rather than a path), so every Zettel popup has one geometry.
 
-- **Every agent-repl file open goes through it.** Its callers are the
-  `WatchHostWorkspace` stream's `open_in_editor` push (`agent-repl-host--open-in-editor`), the plan
+- **Every Zettel file open goes through it.** Its callers are the
+  `WatchHostWorkspace` stream's `open_in_editor` push (`zettel-workspace-host--open-in-editor`), the plan
   bubble's edit button and every findings-row location jump (both ride that
   push), the worktree divider's paths and `commands.el`'s link-code, and
   `notes.el`'s notes file. A call site never calls `find-file` or
@@ -2413,7 +2413,7 @@ is refused, never created. It shares its display with `agent-repl-popup-show`
   `OpenInEditor{feed_link}` and the DAEMON resolves the href, in this order:
   a home-relative path (`~/rest`, beneath the daemon's home); an absolute
   path; a path relative to the worktree root; a bare name as
-  `<worktree>/modules/app/agent-repl/<name>`, then `<git root>/<name>`. A
+  `<worktree>/modules/app/zettel/<name>`, then `<git root>/<name>`. A
   resolved link is relayed to Emacs as the same `open_in_editor` push a
   `workspace_file` target produces. An unresolved link draws the footer's
   transient "unknown file <name>" line (no status change) and queues a
@@ -2422,7 +2422,7 @@ is refused, never created. It shares its display with `agent-repl-popup-show`
   resolution of its own.
 - **Deliberate exceptions, not file-opening for a reference:** switching to a
   project opens that project's most recent file in the ordinary editor window
-  (`commands.el`, `agent-repl--switch-to-project`), and a new worktree's
+  (`commands.el`, `zettel-workspace--switch-to-project`), and a new worktree's
   initial buffers are added to its perspective without being shown
   (`worktree.el`). Neither is a popup.
 
@@ -2430,12 +2430,12 @@ is refused, never created. It shares its display with `agent-repl-popup-show`
 
 Every file or directory an agent names in a prompt, a response, a plan, a
 report or a commit message is written as its full path on disk, starting at
-the home directory: `~/.config/doom/modules/app/agent-repl/webapp/src/footer/footer.ts`,
-with an optional `:<line>` suffix (`~/.config/doom/modules/app/agent-repl/daemon/internal/workspace/links.go:193`).
+the home directory: `~/.config/doom/modules/app/zettel/webapp/src/footer/footer.ts`,
+with an optional `:<line>` suffix (`~/.config/doom/modules/app/zettel/daemon/internal/workspace/links.go:193`).
 This holds for an agent's visible reasoning as much as for its answer, because
 the feed renders both and both are clicked. Files TRACKED in the repository
 (this file, code comments, design docs) keep naming paths relative to the
-agent-repl module, as they do throughout: a checkout can live anywhere, and
+Zettel module, as they do throughout: a checkout can live anywhere, and
 those paths are read in the source, not clicked in a bubble.
 
 - **Name the copy in your own worktree.** A workspace on a feature branch
@@ -2446,7 +2446,7 @@ those paths are read in the source, not clicked in a bubble.
   reader's workspace holds.
 - **Never** a bare file name (`footer.ts`), a path relative to your working
   directory (`daemon/internal/workspace/links.go` while in
-  `~/.config/doom/modules/app/agent-repl`), a path relative to the repository
+  `~/.config/doom/modules/app/zettel`), a path relative to the repository
   root, or an absolute path through a user's home (`/Users/<name>/...`).
 
 Why:
@@ -2454,15 +2454,15 @@ Why:
 - **It names exactly one file.** The feed link resolver
   (`daemon/internal/workspace/links.go`, `resolveFeedLink`) expands a leading
   `~/` to the daemon's home and opens that file, first in its order
-  (`OpenInEditorFeedLink` in `proto/src/agentrepl/v1/endpoint_open_in_editor.proto`).
+  (`OpenInEditorFeedLink` in `proto/src/zettel/v1/endpoint_open_in_editor.proto`).
   A bare name is looked for in two fixed places only, so a file anywhere
   deeper fails to open (2026-10-08: a bare `footer.ts` in a bubble resolved to
-  `modules/app/agent-repl/footer.ts` and the repository root, and the real
+  `modules/app/zettel/footer.ts` and the repository root, and the real
   `webapp/src/footer/footer.ts` was never found). A relative path is joined to
   the worktree root, which is wrong whenever the writer meant another
   directory.
 - **It names no person.** An absolute path through `/Users/<name>` writes a
-  user's name into the record, which agent-repl never does ("agent-repl names
+  user's name into the record, which Zettel never does ("zettel names
   no person" above); `~/` says the same thing for whoever reads it.
 - **It reads the same everywhere.** It does not depend on the writer's working
   directory, and a shell expands it as written, so the user can paste it into
@@ -2525,12 +2525,12 @@ origin, moves all four together. There is no partial selection, such as a
 sidebar that draws a workspace selected while the frame shows another.
 
 - A selection made in Emacs (a key, a picker, a banner) is
-  `agent-repl-host-request-switch`, which moves the frame on the request.
+  `zettel-workspace-host-request-switch`, which moves the frame on the request.
 - A selection made in a page (a rail row, a merge queue entry, a thread, a
-  feed's jump) is `agentrepl.v1.SelectInEditor`, built by
+  feed's jump) is `zettel.v1.SelectInEditor`, built by
   `webapp.src.sidebar.verbs.buildSelectInEditorRequest()`, which the daemon
   relays to Emacs as that same switch. A page never sends
-  `agentrepl.v1.SelectWorkspace`. The roster's follow of a daemon-made select
+  `zettel.v1.SelectWorkspace`. The roster's follow of a daemon-made select
   waits on an active minibuffer, so a page's `SelectWorkspace` left the
   frame behind (a merge queue entry's click, 2026-11-11).
   `webapp/test/sidebar/verbs.test.ts` ("a page's selection") pins it.
@@ -2580,19 +2580,19 @@ remove. How a service is cut off from the core protos is `proto/AGENTS.md`'s
 "An auxiliary service's protos are its own, and import no core package"; the
 rest of its isolation is `services/AGENTS.md`'s "An auxiliary service is
 isolated from the daemon". Moving code out of the daemon follows
-`/agent-repl-extract-service`.
+`/zettel-extract-service`.
 
 ## An outward link opens in the workspace's Chrome, never in the webview
 
 Owner ruling, standing (2026-10-26). AN INTENTIONAL FEATURE: DO NOT CHANGE IT.
-Every http(s) link in the agent-repl feed or anywhere else on a page opens in
-Chrome, in the profile the workspace's agent-repl login signs in as (work or
+Every http(s) link in the Zettel feed or anywhere else on a page opens in
+Chrome, in the profile the workspace's Zettel login signs in as (work or
 personal), through `OpenExternal` (`daemon/internal/externalbrowser`). It
 NEVER opens in the xwidget.
 
 - Every click on such a link is claimed: modified (meta, ctrl, shift, alt)
   and middle clicks too. Inside Emacs the "platform" a click could be left to
-  is the agent-repl webview itself, and an unclaimed click navigates the whole
+  is the Zettel webview itself, and an unclaimed click navigates the whole
   host to the site (2026-10-26, 17:06).
 - `webapp/src/link.ts` holds the rule: the structured link, the prose
   interceptor, and the page-wide `installNavigationGuard` for any outward link
@@ -2601,7 +2601,7 @@ NEVER opens in the xwidget.
   ERROR (`elisp.webhost.navigated-away`, `lisp/webhost.el`). That record means
   a page drew an unrouted link: fix the page, never the take-back.
 - A Slack permalink is the one link that skips Chrome (owner ruling,
-  2026-11-09): on a subdomain `AGENT_REPL_SLACK_TEAMS` names, `OpenExternal`
+  2026-11-09): on a subdomain `ZETTEL_SLACK_TEAMS` names, `OpenExternal`
   hands it to the Slack app as a `slack://` deep link
   (`daemon/internal/externalbrowser/slack.go`). Chrome would open a tab whose
   page redirects to the app and stays behind, and landing on that tab later
@@ -2676,10 +2676,10 @@ Every record names the log call that wrote it (`site`, a stable key, and
 the rule. Which sites fired in a window, how often, and one record each, is
 answered from the daemon's per-deploy tallies rather than the logs, so it
 holds for windows whose files have aged out:
-`agent-repld logs sites -since WHEN [-until WHEN] [-level warn]`
-(`agentrepl.v1.ListLogSites`). Read the records themselves with `bin/logs.sh`.
+`zettel logs sites -since WHEN [-until WHEN] [-level warn]`
+(`zettel.v1.ListLogSites`). Read the records themselves with `bin/logs.sh`.
 
-`bin/logs.sh` is the one reader for persisted agent-repl records. It resolves a
+`bin/logs.sh` is the one reader for persisted Zettel records. It resolves a
 workspace by daemon ID, absolute directory, or daemon display name; reads the
 current file plus rotation generations `.1` (newest) through `.5` (oldest);
 merges every selected runtime by timestamp; and fails with the source path and
@@ -2693,26 +2693,26 @@ sinks can be read.
 | evidence | path, including retained generations | writer process | format | select a run window | attribution | level switch |
 |---|---|---|---|---|---|---|
 | Emacs echo-area history | `*Messages*`; this is a live buffer, not a log and has no rotation files | Emacs | Emacs buffer text | read the live buffer, then delimit the relevant timestamps manually | buffer and message text only | none; this is not the durable logger |
-| workspace Emacs | `<workspace>/.claude/emacs/emacs.log`; canonical symlink to its runtime-owned target, with `.1` through `.5` beside that target | Emacs | contract JSONL | `bin/logs.sh --workspace <id\|dir\|name> --runtime emacs --since <RFC3339\|duration> --until <RFC3339>` | `workspace_id`, `workspace_dir`, session and request fields when known | `AGENT_REPL_LOG_LEVEL` |
-| workspace daemon | `<workspace>/.claude/emacs/daemon.log`; canonical symlink to its daemon-owned target, with target `.1` through `.5` | `agent-repld` | contract JSONL | the workspace recipe above with `--runtime daemon` | `workspace_id`, `workspace_dir`, session and request fields when known | `AGENT_REPL_LOG_LEVEL` |
-| workspace shim | `<workspace>/.claude/emacs/shim.log`; canonical symlink to the daemon-owned target written through inherited file descriptor `3`, with target `.1` through `.5` | `claude-shim` | contract JSONL | the workspace recipe above with `--runtime shim` | `workspace_id`, `workspace_dir`, `agent_repl_session_id`, `claude_session_id`, `pid`, and `request_id` when known | `AGENT_REPL_LOG_LEVEL` |
-| workspace webapp | `<workspace>/.claude/emacs/webapp.log`; canonical symlink to its daemon-owned target, with target `.1` through `.5` | browser forwards; `agent-repld` persists | contract JSONL | the workspace recipe above with `--runtime webapp` | `workspace_id`, `workspace_dir`, `connection_id`, and session/request fields when known | `AGENT_REPL_LOG_LEVEL` |
-| workspace sidecar | `<workspace>/.claude/emacs/sidecar.log`; canonical symlink to its daemon-owned target, with target `.1` through `.5` | `shim-claude-sidecar` forwards; `agent-repld` persists | contract JSONL | the workspace recipe above with `--runtime sidecar` | `workspace_id`, `workspace_dir`, `claude_session_id`, `pid`, and file context | `AGENT_REPL_LOG_LEVEL` |
-| central Emacs | `~/.claude-emacs/logs/emacs.central.log` and `.1` through `.5`; `AGENT_REPL_EMACS_GLOBAL_LOG` names a customized live path | Emacs | contract JSONL | `bin/logs.sh --central --runtime emacs --since <RFC3339\|duration> --until <RFC3339>` | genuine global records have no workspace; `pid` and known session/request fields remain | `AGENT_REPL_LOG_LEVEL` |
-| central daemon run | `~/.claude-emacs/logs/daemon.run.log` and `.1` through `.5`; `$AGENT_REPL_STATE_DIR/logs/` replaces the default root | `agent-repld` | contract JSONL | the central recipe above with `--runtime daemon` | genuine global records have no workspace; `pid` and `request_id` remain when known | `AGENT_REPL_LOG_LEVEL` |
-| central store | `~/.cache/agent-repl/log/shim-store.log` and `.1` through `.5`; `$XDG_CACHE_HOME/agent-repl/log/` replaces the default root | `shim-store` | contract JSONL | the central recipe above with `--runtime store` | `pid`, `request_id`, `agent_id`, and book keys when known | `AGENT_REPL_LOG_LEVEL` |
-| central sidecar | `~/.cache/agent-repl/log/shim-claude-sidecar.log` and `.1` through `.5`; `$XDG_CACHE_HOME/agent-repl/log/` replaces the default root | `shim-claude-sidecar` | contract JSONL | the central recipe above with `--runtime sidecar` | genuine global records have no workspace; `pid`, agent, and file keys remain when known | `AGENT_REPL_LOG_LEVEL` |
+| workspace Emacs | `<workspace>/.claude/emacs/emacs.log`; canonical symlink to its runtime-owned target, with `.1` through `.5` beside that target | Emacs | contract JSONL | `bin/logs.sh --workspace <id\|dir\|name> --runtime emacs --since <RFC3339\|duration> --until <RFC3339>` | `workspace_id`, `workspace_dir`, session and request fields when known | `ZETTEL_LOG_LEVEL` |
+| workspace daemon | `<workspace>/.claude/emacs/daemon.log`; canonical symlink to its daemon-owned target, with target `.1` through `.5` | `zettel` | contract JSONL | the workspace recipe above with `--runtime daemon` | `workspace_id`, `workspace_dir`, session and request fields when known | `ZETTEL_LOG_LEVEL` |
+| workspace shim | `<workspace>/.claude/emacs/shim.log`; canonical symlink to the daemon-owned target written through inherited file descriptor `3`, with target `.1` through `.5` | `claude-shim` | contract JSONL | the workspace recipe above with `--runtime shim` | `workspace_id`, `workspace_dir`, `zettel_session_id`, `claude_session_id`, `pid`, and `request_id` when known | `ZETTEL_LOG_LEVEL` |
+| workspace webapp | `<workspace>/.claude/emacs/webapp.log`; canonical symlink to its daemon-owned target, with target `.1` through `.5` | browser forwards; `zettel` persists | contract JSONL | the workspace recipe above with `--runtime webapp` | `workspace_id`, `workspace_dir`, `connection_id`, and session/request fields when known | `ZETTEL_LOG_LEVEL` |
+| workspace sidecar | `<workspace>/.claude/emacs/sidecar.log`; canonical symlink to its daemon-owned target, with target `.1` through `.5` | `shim-claude-sidecar` forwards; `zettel` persists | contract JSONL | the workspace recipe above with `--runtime sidecar` | `workspace_id`, `workspace_dir`, `claude_session_id`, `pid`, and file context | `ZETTEL_LOG_LEVEL` |
+| central Emacs | `~/.claude-emacs/logs/emacs.central.log` and `.1` through `.5`; `ZETTEL_EMACS_GLOBAL_LOG` names a customized live path | Emacs | contract JSONL | `bin/logs.sh --central --runtime emacs --since <RFC3339\|duration> --until <RFC3339>` | genuine global records have no workspace; `pid` and known session/request fields remain | `ZETTEL_LOG_LEVEL` |
+| central daemon run | `~/.claude-emacs/logs/daemon.run.log` and `.1` through `.5`; `$ZETTEL_STATE_DIR/logs/` replaces the default root | `zettel` | contract JSONL | the central recipe above with `--runtime daemon` | genuine global records have no workspace; `pid` and `request_id` remain when known | `ZETTEL_LOG_LEVEL` |
+| central store | `~/.cache/zettel/log/shim-store.log` and `.1` through `.5`; `$XDG_CACHE_HOME/zettel/log/` replaces the default root | `shim-store` | contract JSONL | the central recipe above with `--runtime store` | `pid`, `request_id`, `agent_id`, and book keys when known | `ZETTEL_LOG_LEVEL` |
+| central sidecar | `~/.cache/zettel/log/shim-claude-sidecar.log` and `.1` through `.5`; `$XDG_CACHE_HOME/zettel/log/` replaces the default root | `shim-claude-sidecar` | contract JSONL | the central recipe above with `--runtime sidecar` | genuine global records have no workspace; `pid`, agent, and file keys remain when known | `ZETTEL_LOG_LEVEL` |
 
 The level switch is a five-minute WINDOW for anything but `info`: a level
-other than `info` holds only with `AGENT_REPL_LOG_LEVEL_UNTIL`, the Unix second
+other than `info` holds only with `ZETTEL_LOG_LEVEL_UNTIL`, the Unix second
 it ends at, no more than five minutes ahead; every runtime then reverts to
 `info` by itself and records the revert at info, and a runtime started with a
 leftover level and no live window comes up at `info` (`logging-contract.md`,
 `proto/vocab/log-level-window.json`). Turn debug on everywhere with
-`launchctl setenv AGENT_REPL_LOG_LEVEL debug` plus
-`launchctl setenv AGENT_REPL_LOG_LEVEL_UNTIL "$(( $(date +%s) + 300 ))"`, then
+`launchctl setenv ZETTEL_LOG_LEVEL debug` plus
+`launchctl setenv ZETTEL_LOG_LEVEL_UNTIL "$(( $(date +%s) + 300 ))"`, then
 bounce what should pick it up; Emacs alone also takes
-`agent-repl-set-log-file-level` at runtime, under the same window.
+`zettel-workspace-set-log-file-level` at runtime, under the same window.
 
 Read `*Messages*` from the GUI Emacs through its application binary and the
 server socket under `$TMPDIR/emacs501/`:
@@ -2723,14 +2723,14 @@ server socket under `$TMPDIR/emacs501/`:
   --eval '(with-current-buffer "*Messages*" (buffer-substring-no-properties (point-min) (point-max)))'
 ```
 
-Build stamps are evidence, not logs. `~/.cache/agent-repl/bin/` contains the
+Build stamps are evidence, not logs. `~/.cache/zettel/bin/` contains the
 installed `shim-store`, `shim-claude-sidecar`, `shim-lock` and `vendor-holder`
 binaries plus their `.<name>.built-sha` and `.<name>.source-tree` one-line stamps, written by
 `bin/build-frontend.sh` and installed beside each artifact by the daemon's
 deploy. The store's and the sidecar's own build reports (pid plus content
-hash, under `~/.cache/agent-repl/run/`) are what a deploy judges them by. None
+hash, under `~/.cache/zettel/run/`) are what a deploy judges them by. None
 of these have timestamps, rotations, workspace attribution, severity, or
-`AGENT_REPL_LOG_LEVEL` behavior; use `bin/readiness-report.sh` to compare them
+`ZETTEL_LOG_LEVEL` behavior; use `bin/readiness-report.sh` to compare them
 with the source tree and running artifacts. A `.source-tree` stamp is the id of
 the files the artifact's build reads (`bin/lib-deploy-stamp.sh`, the one table
 `build-frontend.sh` and `readiness-report.sh` both read), so a change to code a
@@ -2745,10 +2745,10 @@ answer to a database that has outgrown its machine — not pruning, and not a
 migration.
 
 ```sh
-AGENT_REPL_STORE_RESET=1 modules/app/agent-repl/bin/store-reset.sh
+ZETTEL_STORE_RESET=1 modules/app/zettel/bin/store-reset.sh
 ```
 
-It refuses unless `AGENT_REPL_STORE_RESET` is exactly `1`. `--keep-down`
+It refuses unless `ZETTEL_STORE_RESET` is exactly `1`. `--keep-down`
 removes the files and leaves both services stopped. The sidecar stops first and
 starts last (its cursors live in the file being removed), and the store's socket
 is waited on in between — the same recorded safe order the daemon's deploy uses.
@@ -2765,7 +2765,7 @@ daemon-known workspace and central sink:
 ```sh
 from="2026-09-10T14:00:00-04:00"
 to="2026-09-10T14:30:00-04:00"
-modules/app/agent-repl/bin/logs.sh --harvest "$from" "$to"
+modules/app/zettel/bin/logs.sh --harvest "$from" "$to"
 ```
 
 The harvest table groups by workspace ID and directory, level, runtime,
@@ -2815,27 +2815,27 @@ has nothing incremental to append to).
    each?" — `--tally`, one `count level runtime operation` line per group,
    sorted by count descending:
    ```sh
-   modules/app/agent-repl/bin/logs.sh --all --level warn --since 30m --tally
+   modules/app/zettel/bin/logs.sh --all --level warn --since 30m --tally
    ```
 2. "Show me ONE representative record per operation." — add `--sample N`
    (default a small N such as 1); with `--tally` it follows the count table,
    used alone it prints just the sample lines:
    ```sh
-   modules/app/agent-repl/bin/logs.sh --all --level warn --since 30m --tally --sample 1
+   modules/app/zettel/bin/logs.sh --all --level warn --since 30m --tally --sample 1
    ```
 3. "What is the timeline of the interesting records for one
    process/workspace?" — `--timeline`, one `time level operation message`
    line per record in time order, message truncated to `--width` (default
    120):
    ```sh
-   modules/app/agent-repl/bin/logs.sh --workspace <id|dir|name> --since 1h --runtime shim --timeline
+   modules/app/zettel/bin/logs.sh --workspace <id|dir|name> --since 1h --runtime shim --timeline
    ```
 4. "Give me the full message and context for exactly one operation." —
    narrow with `--runtime`/`--level` and `--match` on the operation name,
    then `--fields` to print exactly the named top-level or `context` fields,
    nothing else:
    ```sh
-   modules/app/agent-repl/bin/logs.sh --workspace <id|dir|name> --since 1h --runtime shim \
+   modules/app/zettel/bin/logs.sh --workspace <id|dir|name> --since 1h --runtime shim \
      --match '"operation":"shim\.turn\.' --fields operation,message,cause
    ```
 
@@ -2930,7 +2930,7 @@ publication; they fill in as they arrive. Gating on one is what left the strip
 BLANK for as long as a session-less state stood.
 
 **The title is the workspace SUMMARY its own agent sets**
-(`agentrepl.v1.SetWorkspaceSummary`, `agent-repld workspace summary`). The
+(`zettel.v1.SetWorkspaceSummary`, `zettel workspace summary`). The
 daemon distills nothing: `daemon/internal/wssummary` stores what the agent
 set (`wsm` `workspace_summaries`), draws it in the topbar
 (`topbar.Resolver.SetSummary`), draws it again at every registration, and
@@ -2968,7 +2968,7 @@ READER folds it, with ONE exception: a merge that ended in success.
   publication (`settleMergeFold`) and every restore
   (`resettleRestoredMergeFold`).
 - **The reader's fold always wins.** Each fold or unfold the reader makes is
-  sent as `agentrepl.v1.FoldMergeBubble`
+  sent as `zettel.v1.FoldMergeBubble`
   (`webapp/src/feed/fold-merge-bubble.ts`), and the daemon records it on the
   bubble's durable head row under `FeedMergeFold.decided_by.reader`. Every
   later push, page, reload and daemon restart carries it over the default,
@@ -3021,21 +3021,21 @@ them in code, comments, tests and prose.
 
 - **full** — the whole `[N] <workspace-name>` entry carries the status color.
 - **partial** — only `[N]` carries it; the name region falls back to the bar's
-  own ground (`agent-repl-tab-unarmed`).
+  own ground (`zettel-workspace-tab-unarmed`).
 
 **THE RULE IS AN IF AND ONLY IF, PLUS THE VIEWED MODE.** A tab is partial
-whenever that workspace's agent-repl panels — the webapp panel AND the input
+whenever that workspace's Zettel panels — the webapp panel AND the input
 window — are closed, and full when they are open AND the user has not already
 seen what the workspace is showing. Nothing else may decide it: not selection,
 not the arm. Ruling 5 (2026-09-13) had "panels open" as the whole rule; the
 viewed mode beside it is the next section's.
 
-Where it is executable: `agent-repl--ws-agent-open-p` (status.el) is the
-panels-open fact, `agent-repl--ws-display-state` applies the rule and returns
-nil for partial, `agent-repl--ws-bracket-state` answers the orthogonal question
-of what color `[N]` carries either way, and `agent-repl--tab-spec-bracket-only`
+Where it is executable: `zettel-workspace--ws-agent-open-p` (status.el) is the
+panels-open fact, `zettel-workspace--ws-display-state` applies the rule and returns
+nil for partial, `zettel-workspace--ws-bracket-state` answers the orthogonal question
+of what color `[N]` carries either way, and `zettel-workspace--tab-spec-bracket-only`
 builds the partial appearance. A flip between the two extents is recorded once,
-at DEBUG, by `agent-repl--note-tab-background-mode`, with the reason.
+at DEBUG, by `zettel-workspace--note-tab-background-mode`, with the reason.
 
 The three axes on a tab are independent, and each says one thing:
 
@@ -3057,7 +3057,7 @@ exactly these senses, and each is decided by the daemon alone.
 | **recency** | when the user last interacted with the workspace, the order the recency walk steps along | `frontend.v1.RosterRowLastInteracted` |
 
 - The one input to viewed and to recency is the user's interaction
-  (`agentrepl.v1.ReportUserInteraction`, and a link followed in a page).
+  (`zettel.v1.ReportUserInteraction`, and a link followed in a page).
 - Visible reads viewed in one clause only: an unviewed turn-end row stays
   visible under a fold. A working workspace is visible whatever viewed says.
 - A selection is none of the three: switching to a workspace views nothing
@@ -3089,7 +3089,7 @@ else, so they cannot disagree.
   reader's own wheel, touch, scroll bar and keys,
   `webapp/src/feed/interaction-report.ts`), typing in its composer and a
   turn-boundary step through its feed with the editor's keys (Emacs reports
-  them, `agent-repl-host-report-interaction`, host.el), and a link followed in
+  them, `zettel-workspace-host-report-interaction`, host.el), and a link followed in
   its page (the daemon records the click itself, `recordLinkFollowed`).
 - Every arm can be viewed, a running turn's included. A working workspace
   stays visible whatever the marker says, so PARTIAL never unloads it.
@@ -3099,35 +3099,35 @@ else, so they cannot disagree.
 | | applies PARTIAL | restores FULL |
 |---|---|---|
 | daemon (the source) | `sidebar.Resolver.SetInteracted` records the arm the user interacted on | every status change clears it (`resolver.row`); the fact is durable (`workspaces.viewed_status`) |
-| Emacs (renders the marker) | reports the user's interaction (`agent-repl-host-report-interaction`) | nothing: the tab draws from the row (`agent-repl--tab-viewed-p`, status.el) |
+| Emacs (renders the marker) | reports the user's interaction (`zettel-workspace-host-report-interaction`) | nothing: the tab draws from the row (`zettel-workspace--tab-viewed-p`, status.el) |
 | webapp (renders the marker) | reports the reader's scroll; `viewedMode` (webapp/src/sidebar/viewed.ts) draws it | the same function, from the wire alone |
 
 **RECENCY IS THE DAEMON'S TOO.** Emacs keeps no visit history: the recency
 walk (`s-[`, `s-]`), the jump to the previous workspace and the landing after
 a close order by the roster's interaction instant
-(`agent-repl-roster-selection-recency-order`, roster.el), led by the workspace
-shown, or by a running walk's origin (`agent-repl--recency-walk-origin`).
+(`zettel-workspace-roster-selection-recency-order`, roster.el), led by the workspace
+shown, or by a running walk's origin (`zettel-workspace--recency-walk-origin`).
 
 **THE WALK SKIPS MERGED AND CLOSED WORKSPACES** (owner ruling, 2026-12-21).
 `s-[`/`s-]` step over the Open section and the Backlog alone
-(`agent-repl-roster-unmerged-entries`, roster.el), never the Recently Merged
+(`zettel-workspace-roster-unmerged-entries`, roster.el), never the Recently Merged
 section or a finished row. A merged workspace that was reopened is an open one,
 so the walk reaches it.
 **THE PREVIOUS-WORKSPACE JUMP SPANS EVERY SECTION** (owner ruling,
 2026-12-15): its ring also holds the Recently Merged section
-(`agent-repl-roster-selectable-entries`, its merged pages read as `SPC p p`
+(`zettel-workspace-roster-selectable-entries`, its merged pages read as `SPC p p`
 reads them).
 A step or jump to a not-open workspace selects it by ref
-(`agent-repl-host-request-switch-ref`), so the sidebar's section follows it.
+(`zettel-host-request-switch-ref`), so the sidebar's section follows it.
 Deliberately SECTION-SCOPED, not unified: the tab cycle (`s-{`/`s-}`) and the
 working ring walk the tab bar; the number keys select within the shown section
-(`agent-repl-roster-section-key-target`); the most-recent cycle and `SPC SPC`
+(`zettel-workspace-roster-section-key-target`); the most-recent cycle and `SPC SPC`
 stay on open workspaces.
 
 ## Main components and systems go by their canonical names, and no others
 
 Every agent, in every response, commit message, comment and doc, names a
-main component or system of agent-repl by its CANONICAL name only: the name
+main component or system of Zettel by its CANONICAL name only: the name
 its directory, element or program carries. A synonym, metaphor or nickname
 (owner ruling, 2026-10-13: "rail" for the sidebar) makes the reader translate,
 and a reader who does not know the code cannot.
@@ -3151,10 +3151,10 @@ and a reader who does not know the code cannot.
   a **page view** (`lisp/webhost.el`);
 - Emacs in its role toward the daemon (registering, selecting and watching
   workspaces, `lisp/host.el`): write **Emacs**, or name the message or rpc in full
-  (`agentrepl.v1.WatchHostWorkspace`, `HostWorkspace.gate`);
+  (`zettel.v1.WatchHostWorkspace`, `HostWorkspace.gate`);
 - the computer everything runs on: write **machine**.
 
-A code identifier that contains the word (`agent-repl-host-ref`,
+A code identifier that contains the word (`zettel-workspace-host-ref`,
 `webapp/src/host/`, `test-integration-host.el`) is quoted as the identifier
 it is; only the bare prose word is banned.
 
@@ -3165,14 +3165,14 @@ used in what an agent writes.
 ## "WatchDaemon", "the daemon watching in Emacs" and "the editor stream" are one thing
 
 All three names mean Emacs's `WatchDaemon` subscription
-(`agentrepl.v1.WatchDaemon` with the `WatchDaemonEmacs` client arm): the one
+(`zettel.v1.WatchDaemon` with the `WatchDaemonEmacs` client arm): the one
 long-lived daemon stream an Emacs process holds, carrying the roster, the
 elisp reload, persistent Wi-Fi and the daemon's standing faults. Use any of
 the three; never use them for the per-workspace
 `WatchHostWorkspace` stream, which is named by that rpc name and never "the host stream".
 
 - **`WatchDaemonEmacs.instance` is required.** Emacs mints one `EditorInstance`
-  per process (`agent-repl-editor-instance`), and the daemon refuses a watch
+  per process (`zettel-workspace-editor-instance`), and the daemon refuses a watch
   without it.
 - **The editor's opens are NOT on this stream.** Emacs asks for its
   workspaces with `OpenTabs` (`lisp/open-tabs.el`,
@@ -3189,13 +3189,13 @@ Owner, 2026-10-02. A gate is a choice whose answer replaces the composer;
 only the cold gate is one today. While it stands the daemon states it twice
 from the one cold-gate standing: `HostWorkspace.gate` on the `WatchHostWorkspace` stream and
 the root feed's standing `FeedColdGate` row. Emacs reads the first
-(`agent-repl-input-hidden-p`, `lisp/window.el`) and lays the workspace out
+(`zettel-workspace-input-hidden-p`, `lisp/window.el`) and lays the workspace out
 with no input window; the webapp reads the second (`src/feed/gate-dock.ts`)
 and moves the banner into `#gate-dock`, a full-width row at the page's very
 bottom spanning the sidebar's column too (the sidebar keeps its height),
 drawing no inline gate. The card, border included, is exactly the bordered
 composer's height, and that height is one for every workspace (owner,
-2026-12-21): both come from `agent-repl-window--input-box-pixels`
+2026-12-21): both come from `zettel-workspace-window--input-box-pixels`
 (`lisp/window.el`), Emacs tells every page and the chrome view whenever it
 changes (`--gate-dock-height`), and never measures it off a window. Only an
 open submenu or an error line grows the card; a short composer takes its
@@ -3210,7 +3210,7 @@ other cannot see.
 
 **A gate and a composer are never on screen together** (owner, 2026-12-22).
 Emacs lays the composer out, so it alone admits a gate:
-`agent-repl-window-sync-gate-admission` (`lisp/window.el`) admits a
+`zettel-workspace-window-sync-gate-admission` (`lisp/window.el`) admits a
 workspace's gate only while the gate stands and no window shows its composer,
 withdraws it before the composer is back, and runs again inside every
 redisplay that changes a window's buffer. The page (`gateAdmitted`,
@@ -3250,7 +3250,7 @@ refines the idle rung's detail (an unread turn end).
 | Green | Ready for you: idle, or waiting on your input. | Yes | ready, done, interrupted; a permission gate (roster and footer `permission`), a question gate (roster and footer `question`) and a cold gate (roster `cold_gate`, footer `waiting · cold_gate`), the same green as done; waiting (an interrupt landing); a merge that landed (`merged`) or failed (`merge_failed`, owner ruling 2026-10-13: its merge glyph is inked red, `glyph_inks`); footer `idle`, `waiting`, `interrupted`; a Stop hook's deliberate stop and a deferred tool read as done |
 | Purple | A merge is in progress; the daemon holds the workspace. | No: the composer is closed. | `merge_queued` (in line, or holding the workspace until it falls free; footer `merging · enqueued` or `merging · awaiting_free`, owner ruling 2026-10-13), `merging`; and, as a row marker beside any status rather than a status, an async merge of the workspace's own branch (the sidebar's plain dot and the tab's `[N]` bracket, owner request 2026-10-13) |
 | Turquoise | Something unexpected went wrong and wants your attention, but the workspace is usable. | Yes | roster `turn_failed` (a failed turn restored from the durable record only; live, a failed turn stands as its fault, below); `degraded`; every VENDOR FAULT: roster `vendor_fault` / footer `vendor_fault · vendor_retry`, `vendor_rejection`, `vendor_failed` (the vendor will not start), roster `vendor_blocked` / footer `vendor_fault · auth`, `usage_limit`, `billing`, `vendor_error` (a vendor or account block, and every turn the vendor ended or refused, until the next turn starts), roster and footer `api_retrying` (the vendor is retrying the turn's failed API call) |
-| Blue | The workspace is unusable right now. | No: the composer is closed (except under `turn_died` and a standing finish's `finishing · waiting`, declared in `composer_open_substatuses`). | every AGENT-REPL FAULT: roster `severed`, `dead`, `start_failed`, `turn_died`, `daemon_impaired` / footer `agent_repl_fault · degraded`, `severed`, `dead`, `start_failed`, `daemon_impaired`, `turn_died` (the last turn's vendor query or agent process died, until the next turn starts); every NETWORK FAULT: roster `network_fault` / footer `network_fault · offline`; a refused close: roster and footer `closing`; a standing close request waiting on its blockers: footer `closing · waiting` (`waiting to close`), which yields to a turn in flight and to a wait on the user |
+| Blue | The workspace is unusable right now. | No: the composer is closed (except under `turn_died` and a standing finish's `finishing · waiting`, declared in `composer_open_substatuses`). | every ZETTEL FAULT: roster `severed`, `dead`, `start_failed`, `turn_died`, `daemon_impaired` / footer `zettel_fault · degraded`, `severed`, `dead`, `start_failed`, `daemon_impaired`, `turn_died` (the last turn's vendor query or agent process died, until the next turn starts); every NETWORK FAULT: roster `network_fault` / footer `network_fault · offline`; a refused close: roster and footer `closing`; a standing close request waiting on its blockers: footer `closing · waiting` (`waiting to close`), which yields to a turn in flight and to a wait on the user |
 | Grey (uncolored) | Nothing is wrong and nothing runs. | Yes | `none` (never had a session); `inactive`, incidentally inactive (no open perspective, or being opened, the row's `opening` marker, which still selects on a click); a booting session, roster `init` / footer `starting` (owner ruling 2026-10-13: an expected step, never a fault, so the composer stays open and a prompt is held until the session is up) |
 
 ### The vendor-wait grace
@@ -3301,7 +3301,7 @@ no surface picks a color of its own:
 |---|---|
 | Green | idle: ready for you |
 | Red | working |
-| Purple | merging; also agent-repl's own flair color (The canonical purple, above) |
+| Purple | merging; also Zettel's own flair color (The canonical purple, above) |
 | Orange | compaction; also flair, beside the purple |
 | Yellow | background: detached work runs while the main thread is idle |
 | Blue | disconnected or detached from the daemon: unusable right now; also a turn waiting on the vendor (`working · submitting`, `working · waiting`), which is usable |
@@ -3318,17 +3318,17 @@ exactly ONE of three domains, named for whose services are failing.
 
 | Domain | Whose services fail | Color | Composer | Roster arms | Footer status |
 |---|---|---|---|---|---|
-| `agent_repl_fault` | agent-repl's own: the daemon, the shim, the store, the sidecar, the link between them | Blue | Closed | `severed`, `dead`, `start_failed`, `turn_died`, `daemon_impaired` | `agent_repl_fault` |
+| `zettel_fault` | Zettel's own: the daemon, the shim, the store, the sidecar, the link between them | Blue | Closed | `severed`, `dead`, `start_failed`, `turn_died`, `daemon_impaired` | `zettel_fault` |
 | `network_fault` | this machine's network: the vendor cannot be reached at all | Blue | Closed | `network_fault` | `network_fault · offline` |
 | `vendor_fault` | the vendor's or the account's: it will not start, refuses, blocks or retries | Turquoise | Open | `vendor_fault`, `vendor_blocked`, `api_retrying` | `vendor_fault` |
 
-- **Precedence is `agent_repl_fault` > `network_fault` > `vendor_fault`**, on
+- **Precedence is `zettel_fault` > `network_fault` > `vendor_fault`**, on
   the footer, the roster, the health wire and the ladder alike
-  (`daemon/internal/resolve/ladder`: `AgentReplFault` above `NetworkFault`
+  (`daemon/internal/resolve/ladder`: `ZettelFault` above `NetworkFault`
   above `VendorFault`). A vendor that cannot be reached because the machine is
   offline is a network fault, and a network that cannot be judged because the
-  shim is down is an agent-repl fault. The one exception is an IMPAIRED
-  DAEMON (`daemon_impaired`): it is an agent-repl fault and stays blue, but
+  shim is down is a Zettel fault. The one exception is an IMPAIRED
+  DAEMON (`daemon_impaired`): it is a Zettel fault and stays blue, but
   it stands on its own ladder rung directly above idle, below every other
   rung (owner ruling, 2026-11-13: "daemon impaired should only override the
   idle status, it shouldn't override the working status"). A daemon-wide
@@ -3353,7 +3353,7 @@ exactly ONE of three domains, named for whose services are failing.
   and never sent; nothing is classified while it sits there. When the block
   stops standing (the footer's vendor-serves edge: a session start, a
   rate-limit verdict that is not rejected, a new turn, the retried call
-  answered, the retried turn ending, agent-repl scheduling its own retry) the
+  answered, the retried turn ending, Zettel scheduling its own retry) the
   held prompts are popped in order and classified THEN, each against what is
   ahead of it, and delivered per the verdict
   (`daemon/internal/promptqueue/vendorblock.go`).
@@ -3368,7 +3368,7 @@ exactly ONE of three domains, named for whose services are failing.
   arrival wait (`wsm.ArrivalWait`) that the one event it waits on drives, never
   as a held prompt: the store refuses such a hold
   (`daemon/internal/promptqueue/arrival.go`).
-- **A turn the vendor failed is retried by agent-repl, and a prompt sent
+- **A turn the vendor failed is retried by Zettel, and a prompt sent
   meanwhile is the retry** (owner ruling, 2026-10-20). The vendor runs with
   its own API retries off (`CLAUDE_CODE_MAX_RETRIES=0`); the shim retries a
   turn that failed retryably every 30 seconds, or at an exhausted usage
@@ -3379,12 +3379,12 @@ exactly ONE of three domains, named for whose services are failing.
   never counting up; and NO PROMPT IS HELD (`footer.Resolver.VendorBlock`
   answers none): a prompt sent then goes at once and is itself the retry.
   `RET` in an empty composer asks for the retry now
-  (`agentrepl.v1.RetryVendorError` → `shim.v1.RetryVendorErrorNow`), with
+  (`zettel.v1.RetryVendorError` → `shim.v1.RetryVendorErrorNow`), with
   nothing sent as content. The rule lives in
   `agent-shim/claude/shim/src/engine/vendor-error-retry.ts`; the footer's
   half in `daemon/internal/resolve/footer/vendorretry.go`.
 - **`network_unreachable` is recorded at INFO**, in the shim and the daemon:
-  the machine being offline is the environment, not an agent-repl defect.
+  the machine being offline is the environment, not a Zettel defect.
 
 The rules that keep this true:
 
@@ -3404,7 +3404,7 @@ The rules that keep this true:
   during the retry is held after reconnect, unclassified (owner ruling,
   2026-10-06, superseding 2026-10-01's interrupt-the-wait), and is classified
   against the running turn when the retry ends.
-- **Blue is only "unusable", and only an agent-repl or a network fault is
+- **Blue is only "unusable", and only a Zettel or a network fault is
   blue.** Something that went wrong while the workspace stays usable is
   turquoise, never blue; a vendor fault is always turquoise. An expected state that awaits you (a
   permission ask) is green, never blue. A merge never parks: one that gives up
@@ -3427,8 +3427,8 @@ The rules that keep this true:
   TURN FAULT both the footer and the roster raise from the same close (owner
   ruling, 2026-10-06): a vendor fault (turquoise; footer `vendor_fault ·
   vendor_error` or the block's own step, roster `vendor_blocked`), an
-  agent-repl fault for a query or agent-process death (blue; footer
-  `agent_repl_fault · turn_died`, roster `turn_died`, composer left open), or
+  Zettel fault for a query or agent-process death (blue; footer
+  `zettel_fault · turn_died`, roster `turn_died`, composer left open), or
   none for an interrupt or an expected stop. It stands until the next turn
   starts, and the footer's activity line is the daemon's per-cause sentence
   (`resolve/turnfault`), the one the feed's turn-end row carries. The feed
@@ -3440,18 +3440,18 @@ The rules that keep this true:
   outranks only idle (owner ruling, 2026-11-13), so a turn, a gate, a
   degraded view or a vendor fault is drawn over it, and it is blue only on a
   workspace that would otherwise read idle. A parked session reads idle under
-  it, as it did when the impaired daemon stood on the agent-repl fault rung.
+  it, as it did when the impaired daemon stood on the Zettel fault rung.
 - **The sidebar's view state is the daemon's, so the sidebar looks the same
   in every workspace's page** (owner rulings, 2026-10-06). Every section's
   fold (a space's `RosterOpenRow.children_fold`, `RosterMergedSection.fold`,
   `RosterBacklogSection.fold`) and the grouping shown (`WorkspaceRoster.shown`)
   ride the roster push, change through ONE verb,
-  `agentrepl.v1.UpdateSidebarView`, and are durable (`wsm` layout 23). The
+  `zettel.v1.UpdateSidebarView`, and are durable (`wsm` layout 23). The
   webapp paints a gesture at once and holds it until the push agrees
   (`webapp/src/sidebar/view.ts`, `view-change.ts`); nothing about the view is
   kept in `localStorage`. A repository's fold also drives the Emacs tab bar,
   which hides a collapsed repository's workspaces, numbering and navigating
-  only the drawn tabs (`agent-repl-roster-drawn-tab-order`). A dropdown (a
+  only the drawn tabs (`zettel-workspace-roster-drawn-tab-order`). A dropdown (a
   row's menu, a task's menu, a row's detail popover) or a form is NOT view
   state: it is transient to the page that opened it. Every sidebar dropdown
   shares ONE dismiss rule (`webapp/src/sidebar/dropdowns.ts`): a click in the
@@ -3462,7 +3462,7 @@ The rules that keep this true:
   `webapp/src/vocab.ts#composerClosedFor`). The gate is derived from the color,
   never from a list of arm names, with one kind of exception: a substatus
   DECLARED in `render-colors.json#composer_open_substatuses` keeps it open
-  under a closing color (`agent_repl_fault · turn_died` alone: its fault ends
+  under a closing color (`zettel_fault · turn_died` alone: its fault ends
   at the next turn, so a closed composer would make it permanent;
   `api_retrying` is a vendor fault and turquoise, open by its color). A merge in flight (purple) leaves it open:
   what is submitted is held until the merge ends, and a prompt held so keeps
@@ -3481,7 +3481,7 @@ The rules that keep this true:
 ## The canonical orange
 
 Owner rulings, 2026-10-30 and 2026-11-09. The canonical orange is the one
-orange of agent-repl's surfaces, and every other use of orange is either a
+orange of Zettel's surfaces, and every other use of orange is either a
 status signal or reads it.
 
 - **The token is `--canonical-orange`**, declared once in
@@ -3530,7 +3530,7 @@ stays the stylesheet's disc. Owner rulings, 2026-10-13.
   (`:ascent center`) it leaves the row unchanged up to the text row's height
   and grows it one pixel past
   (`docs/investigations/2026-10-13-tab-bar-icon-heights.md`). So the height is
-  the MEASURED text row (`agent-repl-status-glyph-image-height`), and the row
+  the MEASURED text row (`zettel-workspace-status-glyph-image-height`), and the row
   holding an image of that height is measured beside it: a row that grew fails
   hard. A taller tab-bar row is the defect this exists to prevent (the one row of
   tabs then clips in the tab bar's allotted space), so never size a tab glyph
@@ -3539,7 +3539,7 @@ stays the stylesheet's disc. Owner rulings, 2026-10-13.
   (`frame-scale-factor`) and drawn back down, so they are as sharp as the text
   on a Retina screen.
 - **A text frame draws the glyph's character** from
-  `agent-repl-status-glyph-chars`, since it cannot draw an image.
+  `zettel-workspace-status-glyph-chars`, since it cannot draw an image.
 
 ## The "expanded footer" is what the progress footer's detail section is called
 
@@ -3641,10 +3641,10 @@ raise: that is exactly how three kinds came to have a path and sixteen did not.
 
 | status | substatus | fault kinds |
 | --- | --- | --- |
-| `agent_repl_fault` | `start_failed` | `shim_start_failed`, `resume_failed`, `relaunch_resume_failed`, `adoption_window_expired` (session scope), `cold_gate_reopen_failed` |
-| `agent_repl_fault` | `dead` | `shim_died`, `bounce_died`, `session_absent` |
-| `agent_repl_fault` | `severed` | `link_severed`, `watch_open_refused` |
-| `agent_repl_fault` | `daemon_impaired` | `prompts_dir_missing`, `wsm_read_only`, `log_sink_poisoned`, `successor_spawn_failed`, `daemon_state_unreadable`, `adoption_window_expired` (daemon scope) |
+| `zettel_fault` | `start_failed` | `shim_start_failed`, `resume_failed`, `relaunch_resume_failed`, `adoption_window_expired` (session scope), `cold_gate_reopen_failed` |
+| `zettel_fault` | `dead` | `shim_died`, `bounce_died`, `session_absent` |
+| `zettel_fault` | `severed` | `link_severed`, `watch_open_refused` |
+| `zettel_fault` | `daemon_impaired` | `prompts_dir_missing`, `wsm_read_only`, `log_sink_poisoned`, `successor_spawn_failed`, `daemon_state_unreadable`, `adoption_window_expired` (daemon scope) |
 | `network_fault` | `offline` | `network_unreachable` |
 | `vendor_fault` | `vendor_retry` | `vendor_start_retrying` |
 | `vendor_fault` | `vendor_rejection` | `vendor_start_rejected` |
@@ -3652,7 +3652,7 @@ raise: that is exactly how three kinds came to have a path and sixteen did not.
 | unchanged | unchanged | `shim_reported`, `classifier_failed`, `bounce_unknown`, `conversation_abandoned`, `deploy_failed` (daemon scope) — NON-ESCALATING |
 
 The three statuses are the three fault domains ("The three fault domains",
-above): `agent_repl_fault` and `network_fault` are blue, `vendor_fault` is
+above): `zettel_fault` and `network_fault` are blue, `vendor_fault` is
 turquoise, ranked in that order when several stand.
 
 The activity cell under a fault is its kind's one fixed plain English cause
@@ -3695,14 +3695,14 @@ footer: each stands in its record, the log, and the topbar's warning strip. The 
 diagnostic is alive, a classifier run is a headless side errand, an undetermined
 bounce disposition is an accounting question for a human, and an abandoned
 conversation is what a SUCCESSFUL fresh bring-up left behind. It is not a
-wording question — `agent_repl_fault` closes the webapp's composer
+wording question — `zettel_fault` closes the webapp's composer
 (`webapp/src/main.ts`), so escalating any of them would lock the user out of a
 session that is serving perfectly.
 
 **A DAEMON-SCOPED FAULT STANDS ON EVERY WORKSPACE'S STRIP**, because it is every
 workspace that is owed the service the daemon cannot give.
 
-**THE LINK STATE STILL OUTRANKS A FAULT** for the agent-repl fault step: the link
+**THE LINK STATE STILL OUTRANKS A FAULT** for the Zettel fault step: the link
 state is the live truth about the link, and a fault is the standing record
 beside it.
 
@@ -3740,14 +3740,14 @@ line is unrepresentable rather than ranked:
 
 | statuses | the one source |
 | --- | --- |
-| `idle`, `interrupted`, `merged`, `background` (and `turn_failed`) | the workspace's own activity sentence (`agent-repld workspace activity`), or the account's usage while none is set |
+| `idle`, `interrupted`, `merged`, `background` (and `turn_failed`) | the workspace's own activity sentence (`zettel workspace activity`), or the account's usage while none is set |
 | `working` | the account's usage, or, once a response has stalled, how long the vendor has been silent |
 | `permission`, `question`, `starting`, `loading`, `updating` | the account's usage |
 | `waiting` | the wakeup's countdown and reason, or the interrupt landing; the usage where the step has no line |
 | `merging` | the running step's own line; the usage where the step has none |
 | `finishing` | what blocks the finish |
 | `vendor_fault` | the cause, with its retry instant; or the retry in progress |
-| `agent_repl_fault`, `network_fault`, `degraded`, `merge_failed` | the cause |
+| `zettel_fault`, `network_fault`, `degraded`, `merge_failed` | the cause |
 
 **WHAT STANDS OVER THE STATUS'S OWN LINE,** first to last. Each replaces the
 line whole and gives it back when it ends:
@@ -3777,7 +3777,7 @@ on. Do NOT add a timed line for a new event.
 
 **AN EDITOR NOTICE SAYS A REFUSAL, A REJECTION OR A FAILURE, AND NOTHING ELSE.**
 The composer has no mode line (owner ruling, 2026-10-31), so Emacs hands these
-to the page through its web view (`agent-repl--input-notify`, the page message
+to the page through its web view (`zettel-workspace--input-notify`, the page message
 `editorNotice`), because most happen while the daemon cannot be reached. A
 prompt held, a held-prompt edit beginning, and a prompt already submitted went
 as asked: they are logged and draw nothing.
@@ -3878,7 +3878,7 @@ pids, the views told, the roster republished):
   one whose remote control is on). The cutoff defaults to **24 hours** (owner
   ruling, 2026-10-28; `--idle-cutoff`, `0` disables the sweep), and the cache
   keeper owes no keep-alive past it, so a park past the cutoff carries none.
-  `AGENT_REPL_HIBERNATE_IDLE_CUTOFF_MS` overrides it for tests; its name
+  `ZETTEL_HIBERNATE_IDLE_CUTOFF_MS` overrides it for tests; its name
   predates the one park and is kept so an existing setting still holds. The
   cutoff is measured on the IDLE CLOCK (`wsm.Workspace.LastWorkAt`, written
   by `wsm.RecordWork` alone), which only real work moves: a prompt the user
@@ -4012,7 +4012,7 @@ so the fresh-input rate is a SHARE and the expensive share is fresh + write.
 ## `conversation.v1` is what a producer saw, and the daemon only ever adds its own bookkeeping
 
 `conversation.v1` is designed to be rendered DIRECTLY by a frontend. A
-conversation record reaches the GUI as itself: `agent-repld` never synthesizes
+conversation record reaches the GUI as itself: `zettel` never synthesizes
 one, and never re-encodes one on its way out. The only thing the daemon
 contributes is its own bookkeeping — facts it worked out that no producer ever
 observed.
@@ -4021,7 +4021,7 @@ observed.
 record states something a PRODUCER observed, and there are exactly two
 producers: `claude-shim`, per session, watching the vendor SDK live — the
 stream plane — and `shim-claude-sidecar`, reading the vendor's on-disk
-transcripts — the file plane. `agent-repld` produces nothing here; it consumes
+transcripts — the file plane. `zettel` produces nothing here; it consumes
 what those two wrote. A daemon-minted `conversation.v1` record asserts an
 observation nobody made.
 
@@ -4046,8 +4046,8 @@ code rides in `conversation.v1`, the verdict rides in `frontend.v1`, and
 neither restates the other.
 
 THIS IS A TARGET, NOT A DESCRIPTION OF THE TREE. The first half holds today:
-`agent-repld` constructs `conversation.v1` messages at exactly three sites,
-all inside `agent-repld.internal.tokenusage.fromCounters()`, and both of its
+`zettel` constructs `conversation.v1` messages at exactly three sites,
+all inside `zettel.internal.tokenusage.fromCounters()`, and both of its
 callers are converting the daemon's OWN durable records
 (`state.v1.VendorTokenUsage`, `state.v1.TokenUsageTotals`) into the canonical
 shape for display — the daemon reading its own bookkeeping, per the section
@@ -4147,14 +4147,14 @@ THE DEPLOY IS THE DAEMON'S, for every component alike — shim, webapp, daemon,
 store, sidecar and elisp, and on macOS the Wi-Fi helper app, which rides with
 the daemon and is replaced only when the source hash it carries changes, its
 replaced build's waiting Location Services asks stopped with it (see
-"A deploy never ends a turn unless it is FORCED" above). Nobody hand-builds into `~/.cache/agent-repl/bin`, hand-
+"A deploy never ends a turn unless it is FORCED" above). Nobody hand-builds into `~/.cache/zettel/bin`, hand-
 kickstarts a service or hand-loads elisp to deploy a change: those paths skip
 the staleness judgement and the recorded safe order, and they are how a
 service ends up running a binary no build report accounts for.
 
 ```sh
-modules/app/agent-repl/daemon/bin/agent-repld deploy          # decisions, one line per component
-modules/app/agent-repl/daemon/bin/agent-repld deploy -force   # ENDS RUNNING TURNS
+modules/app/zettel/daemon/bin/zettel deploy          # decisions, one line per component
+modules/app/zettel/daemon/bin/zettel deploy -force   # ENDS RUNNING TURNS
 ```
 
 `bin/build-frontend.sh` (no `--out`) is still how Emacs's cold start builds a
@@ -4171,12 +4171,12 @@ re-ingested).
 
 `KeepAlive` restarts a failing service forever, so a broken deploy presents as a
 service that is "running" while doing nothing. Read the tail of
-`~/.cache/agent-repl/log/shim-{store,claude-sidecar}.log` and confirm the steady
+`~/.cache/zettel/log/shim-{store,claude-sidecar}.log` and confirm the steady
 state — for the sidecar, `store link UP`, not a repeating `store link DOWN`.
 
 ## No real Claude/Anthropic calls from tests
 
-`AGENT_REPL_FORBID_VENDOR_CALLS`, set to any non-empty value, makes every
+`ZETTEL_FORBID_VENDOR_CALLS`, set to any non-empty value, makes every
 vendor entry point refuse loudly: `daemon/internal/vendorguard` returns an
 error at the queue classifier's `claude -p` exec and at the login pty, and
 `agent-shim/claude/shim/src/vendor-guard.ts` throws at the one chokepoint that
@@ -4191,7 +4191,7 @@ never set it.
   on this machine (Emacs.app, `emacs` interactive, emacsclient, probe
   instances included); only the lead does, and only through
   `bin/realtest.sh` or a deliberate owner-facing action.**
-  - Batch ERT suites (`agent-repld test run -ert ...`, which the daemon runs
+  - Batch ERT suites (`zettel test run -ert ...`, which the daemon runs
     as `emacs -batch`) remain allowed because they open no frame and no server.
   - A realtest starts Emacs once per test with `open -g -a Emacs` only.
   - Reason (owner, 2026-09-11): an agent's repeated `Emacs -Q` probes stole
@@ -4203,8 +4203,8 @@ never set it.
 - A sweep is `bin/realtest.sh <numbers or names>`, and the script sequences it:
   one `go test` per realtest, with the world each one's precondition demands
   established between them (`e2e/REALTEST-SPEC.md`, "The entry point").
-  - `AGENT_REPL_REALTEST_TAKEOVER=1` covers every editor quit in the run;
-    stopping the daemon for realtest 3 needs `AGENT_REPL_REALTEST_STOP_DAEMON=1`
+  - `ZETTEL_REALTEST_TAKEOVER=1` covers every editor quit in the run;
+    stopping the daemon for realtest 3 needs `ZETTEL_REALTEST_STOP_DAEMON=1`
     on top of it, and without that consent realtest 3 is skipped.
   - Exit 78 means some realtests never ran; 0 means everything asked for ran
     and passed. Never read a skip as a pass.
@@ -4240,7 +4240,7 @@ A realtest's harvest reads only its own run window. That is not the whole
 truth: warnings and errors also land between runs (deploy restarts, boot
 catch-up, the owner's own use, leftovers a run failed to clean), and the
 owner sees them in the live Emacs. Every WARN/ERROR/non-record in ANY
-agent-repl log source, and every `*Warnings*` entry the module raises, is a
+Zettel log source, and every `*Warnings*` entry the module raises, is a
 finding the moment it exists, whether or not a test was running. Before a
 sweep, the gap since the previous sweep is scanned and its findings recorded
 in the run's manifest; a run leaves the owner's state exactly as it found
@@ -4249,7 +4249,7 @@ never dismiss, never let a popup stand unexplained.
 
 ## Zero warnings, zero errors, in every system's logs — standing order
 
-The owner wants NO warnings and NO errors in the logs of ANY agent-repl
+The owner wants NO warnings and NO errors in the logs of ANY Zettel
 system: daemon, shim, store, sidecar, webapp, Emacs. Not "acceptable",
 not "known", not "benign". A warning is remediated in exactly one of two
 ways: FIX the condition that raised it, or, ONLY when it is genuinely
@@ -4275,11 +4275,11 @@ Neither the omission nor the label is acceptable.
 ## Performance lessons (living document)
 
 THIS SECTION IS A LIVING DOCUMENT. Whenever an important performance lesson
-about agent-repl as a whole is found -- at runtime or in its tests -- add or update an entry
+about Zettel as a whole is found -- at runtime or in its tests -- add or update an entry
 here: what was slow or heavy, the evidence with numbers and the date, the fix
 and its commit (or the open item). Test-performance lessons also go into the
-`/agent-repl-tests` skill; runtime profiling and the perf-sensitive list live in
-`/agent-repl-profile`.
+`/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
+`/zettel-profile`.
 
 - Test runs share the machine with no host gate (owner ruling, 2026-10-14); every run is at nice 19. A workspace runs only the tests its work added or changed; the full suite runs only as the merge queue's gate (owner ruling, 2026-11-15).
 - Direct pushes to master outside the merge queue move the target under gates that already passed, and that work is thrown away; master that is red makes every gate inherit the failure (same report). Land only what was rebased onto master and tested there.

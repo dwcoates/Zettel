@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // Run drives the schedule for the daemon's whole serving lifetime. It first

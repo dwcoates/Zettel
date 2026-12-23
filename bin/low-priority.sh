@@ -5,7 +5,7 @@
 #
 # Only bin/realtest.sh calls it: a realtest drives the owner's live editor, so
 # it is no test run the daemon starts, but it must still yield the processor to
-# the live runtime. Because it exports no AGENT_REPL_BACKGROUND_PRIORITY, no
+# the live runtime. Because it exports no ZETTEL_BACKGROUND_PRIORITY, no
 # test runner (vitest, ERT, the Go integration harness) starts under it.
 #
 # Usage:

@@ -10,7 +10,7 @@
 //
 // THE SERVICE NEVER CALLS THE DAEMON. The daemon needs to know when an
 // account root's login flow opens and ends (it reads the root's login record
-// at both, which is how a login made through agent-repl is known to have
+// at both, which is how a login made through Zettel is known to have
 // completed), so it follows WatchFlows: a stream scoped to its connection,
 // which begins with the roots whose flow is open now and then tells each
 // opening and ending. A connection made while the service restarts queues on
@@ -50,7 +50,7 @@ const file_login_v1_service_proto_rawDesc = "" +
 	"\x05Close\x12\x16.login.v1.CloseRequest\x1a\x17.login.v1.CloseResponse\x12:\n" +
 	"\x05Watch\x12\x16.login.v1.WatchRequest\x1a\x17.login.v1.WatchResponse0\x01\x12I\n" +
 	"\n" +
-	"WatchFlows\x12\x1b.login.v1.WatchFlowsRequest\x1a\x1c.login.v1.WatchFlowsResponse0\x01B\"Z agentrepl/proto/login/v1;loginv1b\x06proto3"
+	"WatchFlows\x12\x1b.login.v1.WatchFlowsRequest\x1a\x1c.login.v1.WatchFlowsResponse0\x01B\x1fZ\x1dzettel/proto/login/v1;loginv1b\x06proto3"
 
 var file_login_v1_service_proto_goTypes = []any{
 	(*OpenRequest)(nil),        // 0: login.v1.OpenRequest

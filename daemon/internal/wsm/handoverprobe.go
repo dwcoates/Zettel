@@ -25,7 +25,7 @@ import (
 // So every build carries the same three entry points, and the merge queue's
 // gate runs the target tip's build (the incumbent the landing deploys over)
 // and the branch's build (the successor) against ONE file
-// (daemon/internal/handovercheck, driving cmd/agent-repl-wsm-probe):
+// (daemon/internal/handovercheck, driving cmd/zettel-wsm-probe):
 //
 //   - SeedCorpus writes one row of every shape the build writes, through its
 //     own write API and never raw SQL (TestTheCorpusFillsEveryTable);

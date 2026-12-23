@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/testrun/roster"
+	"zettel/testrun/roster"
 )
 
 func TestUnplacedNamesEveryFileNoRegionHolds(t *testing.T) {

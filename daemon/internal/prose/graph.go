@@ -7,7 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // segmentWidth is the width, in code points, of one rail or connector segment

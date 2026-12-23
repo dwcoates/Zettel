@@ -6,17 +6,17 @@ import (
 	"fmt"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/drain"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/drain"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // THE KEEP-LIVE VERB IS THE SCHEDULED BEAT, ASKED FOR NOW (owner request,
-// 2026-11-20; agentrepl.v1.KeepLiveWorkspace). An agent that must touch many
+// 2026-11-20; zettel.v1.KeepLiveWorkspace). An agent that must touch many
 // parked workspaces' sessions -- a model change across all of them -- used to
 // start each shim and leave it up for hours (37 settings visits on
 // 2026-11-20, 24 idle shims at once). The verb instead runs THE ONE
@@ -46,7 +46,7 @@ const (
 // answer is bounded by AnswerBound, the scheduled beat's own.
 const (
 	// KeepLiveStartBound bounds a parked session's restore through its
-	// keep-alive going out: agentrepl_shim_start_seconds{cause="keepalive"}
+	// keep-alive going out: zettel_shim_start_seconds{cause="keepalive"}
 	// measured p99.9 27.3s over 30 days (p99 7.8s over 1,990 starts in 7),
 	// 2026-11-20. A run waiting for a restore slot gets one bound per round
 	// of MaxRestores starts ahead of it.
@@ -97,20 +97,20 @@ type keepLiveRun struct {
 	// ack step is bounded by the answer's own (answerBy).
 	by time.Time
 	// ack is the vendor's answer, once it came.
-	ack *agentreplv1.KeepLiveWorkspaceAck
+	ack *zettelv1.KeepLiveWorkspaceAck
 	// steps are the steps taken, in order, for the closing record.
 	steps []string
 	// dones are the verb calls waiting on the run; a second call for the
 	// same workspace joins the first run.
-	dones []chan<- *agentreplv1.KeepLiveWorkspaceResponse
+	dones []chan<- *zettelv1.KeepLiveWorkspaceResponse
 }
 
 // KeepLive runs the keep-alive subroutine on WS now and answers how it ended
-// (agentrepl.v1.KeepLiveWorkspace). The wait is bounded by the run's own step
+// (zettel.v1.KeepLiveWorkspace). The wait is bounded by the run's own step
 // bounds, which this keeper's loop takes as it takes every deadline; ctx
 // ending abandons the wait, not the run.
-func (k *Keeper) KeepLive(ctx context.Context, ws ids.WorkspaceID) (*agentreplv1.KeepLiveWorkspaceResponse, error) {
-	done := make(chan *agentreplv1.KeepLiveWorkspaceResponse, 1)
+func (k *Keeper) KeepLive(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.KeepLiveWorkspaceResponse, error) {
+	done := make(chan *zettelv1.KeepLiveWorkspaceResponse, 1)
 	k.enqueue(edge{ws: ws, kind: edgeKeepLive, keepLive: done, why: "an agent asked to keep the workspace live"})
 	select {
 	case resp := <-done:
@@ -122,22 +122,22 @@ func (k *Keeper) KeepLive(ctx context.Context, ws ids.WorkspaceID) (*agentreplv1
 
 // beginKeepLive starts a keep-live run on WS, answering DONE at once when the
 // workspace cannot be kept live, and joining a run already under way.
-func (k *Keeper) beginKeepLive(ctx context.Context, ws ids.WorkspaceID, done chan<- *agentreplv1.KeepLiveWorkspaceResponse) {
+func (k *Keeper) beginKeepLive(ctx context.Context, ws ids.WorkspaceID, done chan<- *zettelv1.KeepLiveWorkspaceResponse) {
 	log := k.deps.Log.Global().With(dlog.Context{"workspace": string(ws), "trigger": triggerKeepLive})
 	if run := k.keepLives[ws]; run != nil {
 		run.dones = append(run.dones, done)
 		log.Info(opDrive, "a keep-live is already running on the workspace; the call waits on it", dlog.Context{"step": run.step.String()})
 		return
 	}
-	refuse := func(outcome string, cause *agentreplv1.KeepLiveWorkspaceError, fields dlog.Context) {
+	refuse := func(outcome string, cause *zettelv1.KeepLiveWorkspaceError, fields dlog.Context) {
 		log.Info(opDrive, "the workspace was not kept live", dlog.Merge(fields, dlog.Context{"outcome": outcome}))
 		done <- keepLiveError(cause)
 	}
 	record, err := k.deps.DB.Workspace(ctx, ws)
 	switch {
 	case errors.Is(err, wsm.ErrNotFound):
-		refuse("unknown_workspace", &agentreplv1.KeepLiveWorkspaceError{Cause: &agentreplv1.KeepLiveWorkspaceError_UnknownWorkspace{
-			UnknownWorkspace: &agentreplv1.KeepLiveWorkspaceUnknownWorkspace{},
+		refuse("unknown_workspace", &zettelv1.KeepLiveWorkspaceError{Cause: &zettelv1.KeepLiveWorkspaceError_UnknownWorkspace{
+			UnknownWorkspace: &zettelv1.KeepLiveWorkspaceUnknownWorkspace{},
 		}}, nil)
 		return
 	case err != nil:
@@ -145,19 +145,19 @@ func (k *Keeper) beginKeepLive(ctx context.Context, ws ids.WorkspaceID, done cha
 		done <- keepLiveError(registryUnreadable(err.Error()))
 		return
 	case record.Finished:
-		refuse("closed", &agentreplv1.KeepLiveWorkspaceError{Cause: &agentreplv1.KeepLiveWorkspaceError_Finished{
-			Finished: &agentreplv1.KeepLiveWorkspaceFinished{},
+		refuse("closed", &zettelv1.KeepLiveWorkspaceError{Cause: &zettelv1.KeepLiveWorkspaceError_Finished{
+			Finished: &zettelv1.KeepLiveWorkspaceFinished{},
 		}}, nil)
 		return
 	}
 	if _, gated := k.deps.ColdGate(ws); gated {
-		refuse("cold_gated", &agentreplv1.KeepLiveWorkspaceError{Cause: &agentreplv1.KeepLiveWorkspaceError_ColdGated{
-			ColdGated: &agentreplv1.KeepLiveWorkspaceColdGated{},
+		refuse("cold_gated", &zettelv1.KeepLiveWorkspaceError{Cause: &zettelv1.KeepLiveWorkspaceError_ColdGated{
+			ColdGated: &zettelv1.KeepLiveWorkspaceColdGated{},
 		}}, nil)
 		return
 	}
 	now := k.deps.Clock.Now()
-	run := &keepLiveRun{ws: ws, step: stepStart, by: now.Add(KeepLiveStartBound), dones: []chan<- *agentreplv1.KeepLiveWorkspaceResponse{done}}
+	run := &keepLiveRun{ws: ws, step: stepStart, by: now.Add(KeepLiveStartBound), dones: []chan<- *zettelv1.KeepLiveWorkspaceResponse{done}}
 	k.keepLives[ws] = run
 	log.Info(opDrive, "keeping the workspace live: its keep-alive is due now", nil)
 	// THE ONE SUBROUTINE (TestTheVerbAndTheScheduledBeatShareOneSubroutine).
@@ -229,7 +229,7 @@ func (k *Keeper) keepLiveSent(ws ids.WorkspaceID, withinGrace bool) (running, st
 // keepLiveFailed ends WS's run with CAUSE. STANDDOWN asks a session the run
 // started to stand down, so no shim it started is left up; a failure whose
 // own path already parks the session (a lapsed cache) passes false.
-func (k *Keeper) keepLiveFailed(ws ids.WorkspaceID, outcome string, cause *agentreplv1.KeepLiveWorkspaceError, standDown bool) {
+func (k *Keeper) keepLiveFailed(ws ids.WorkspaceID, outcome string, cause *zettelv1.KeepLiveWorkspaceError, standDown bool) {
 	run := k.keepLives[ws]
 	if run == nil {
 		return
@@ -243,10 +243,10 @@ func (k *Keeper) keepLiveFailed(ws ids.WorkspaceID, outcome string, cause *agent
 
 // keepLiveBusy ends WS's run: the session's work keeps the cache warm, and
 // nothing was sent or stopped.
-func (k *Keeper) keepLiveBusy(ws ids.WorkspaceID, busy *agentreplv1.KeepLiveWorkspaceBusy) {
+func (k *Keeper) keepLiveBusy(ws ids.WorkspaceID, busy *zettelv1.KeepLiveWorkspaceBusy) {
 	if run := k.keepLives[ws]; run != nil {
-		k.finishKeepLive(run, "busy", &agentreplv1.KeepLiveWorkspaceResponse{Result: &agentreplv1.KeepLiveWorkspaceResponse_Success{
-			Success: &agentreplv1.KeepLiveWorkspaceSuccess{Outcome: &agentreplv1.KeepLiveWorkspaceSuccess_Busy{Busy: busy}},
+		k.finishKeepLive(run, "busy", &zettelv1.KeepLiveWorkspaceResponse{Result: &zettelv1.KeepLiveWorkspaceResponse_Success{
+			Success: &zettelv1.KeepLiveWorkspaceSuccess{Outcome: &zettelv1.KeepLiveWorkspaceSuccess_Busy{Busy: busy}},
 		}})
 	}
 }
@@ -254,7 +254,7 @@ func (k *Keeper) keepLiveBusy(ws ids.WorkspaceID, busy *agentreplv1.KeepLiveWork
 // keepLiveAnswered takes the vendor's answer for WS's run: ACK, or nil when
 // none came within AnswerBound. A session the rules stand down waits for the
 // stand-down; one they leave up ends the run now.
-func (k *Keeper) keepLiveAnswered(ws ids.WorkspaceID, ack *agentreplv1.KeepLiveWorkspaceAck, standDown bool) {
+func (k *Keeper) keepLiveAnswered(ws ids.WorkspaceID, ack *zettelv1.KeepLiveWorkspaceAck, standDown bool) {
 	run := k.keepLives[ws]
 	if run == nil {
 		return
@@ -266,8 +266,8 @@ func (k *Keeper) keepLiveAnswered(ws ids.WorkspaceID, ack *agentreplv1.KeepLiveW
 	run.ack = ack
 	run.steps = append(run.steps, "vendor_answered")
 	if !standDown {
-		k.finishBeaten(run, &agentreplv1.KeepLiveWorkspaceBeaten{After: &agentreplv1.KeepLiveWorkspaceBeaten_LeftUp{
-			LeftUp: &agentreplv1.KeepLiveWorkspaceLeftUp{Rule: withinGraceRule},
+		k.finishBeaten(run, &zettelv1.KeepLiveWorkspaceBeaten{After: &zettelv1.KeepLiveWorkspaceBeaten_LeftUp{
+			LeftUp: &zettelv1.KeepLiveWorkspaceLeftUp{Rule: withinGraceRule},
 		}})
 		return
 	}
@@ -296,18 +296,18 @@ func (k *Keeper) keepLiveStoodDown(run *keepLiveRun, outcome drain.CycleOutcome)
 	}
 	switch {
 	case outcome.Failed:
-		k.finishKeepLive(run, "stand_down_failed", keepLiveError(&agentreplv1.KeepLiveWorkspaceError{Cause: &agentreplv1.KeepLiveWorkspaceError_StandDownFailed{
-			StandDownFailed: &agentreplv1.KeepLiveWorkspaceStandDownFailed{Detail: outcome.Why},
+		k.finishKeepLive(run, "stand_down_failed", keepLiveError(&zettelv1.KeepLiveWorkspaceError{Cause: &zettelv1.KeepLiveWorkspaceError_StandDownFailed{
+			StandDownFailed: &zettelv1.KeepLiveWorkspaceStandDownFailed{Detail: outcome.Why},
 		}}))
 	case outcome.Down:
 		run.steps = append(run.steps, "stood_down")
-		k.finishBeaten(run, &agentreplv1.KeepLiveWorkspaceBeaten{After: &agentreplv1.KeepLiveWorkspaceBeaten_StoodDown{
-			StoodDown: &agentreplv1.KeepLiveWorkspaceStoodDown{},
+		k.finishBeaten(run, &zettelv1.KeepLiveWorkspaceBeaten{After: &zettelv1.KeepLiveWorkspaceBeaten_StoodDown{
+			StoodDown: &zettelv1.KeepLiveWorkspaceStoodDown{},
 		}})
 	default:
 		run.steps = append(run.steps, "left_up")
-		k.finishBeaten(run, &agentreplv1.KeepLiveWorkspaceBeaten{After: &agentreplv1.KeepLiveWorkspaceBeaten_LeftUp{
-			LeftUp: &agentreplv1.KeepLiveWorkspaceLeftUp{Rule: outcome.Why},
+		k.finishBeaten(run, &zettelv1.KeepLiveWorkspaceBeaten{After: &zettelv1.KeepLiveWorkspaceBeaten_LeftUp{
+			LeftUp: &zettelv1.KeepLiveWorkspaceLeftUp{Rule: outcome.Why},
 		}})
 	}
 }
@@ -335,45 +335,45 @@ func (k *Keeper) timedOut(run *keepLiveRun, step keepLiveStep, bound, expected t
 		"workspace": string(run.ws), "trigger": triggerKeepLive, "step": step.String(),
 		"bound": bound.String(), "expected": expected.String(), "steps": run.steps,
 	})
-	timed := &agentreplv1.KeepLiveWorkspaceTimedOut{BoundMs: bound.Milliseconds(), ExpectedMs: expected.Milliseconds()}
+	timed := &zettelv1.KeepLiveWorkspaceTimedOut{BoundMs: bound.Milliseconds(), ExpectedMs: expected.Milliseconds()}
 	switch step {
 	case stepStart:
-		timed.Step = &agentreplv1.KeepLiveWorkspaceTimedOut_Start{Start: &agentreplv1.KeepLiveWorkspaceTimedOutStart{}}
+		timed.Step = &zettelv1.KeepLiveWorkspaceTimedOut_Start{Start: &zettelv1.KeepLiveWorkspaceTimedOutStart{}}
 	case stepAck:
-		timed.Step = &agentreplv1.KeepLiveWorkspaceTimedOut_Ack{Ack: &agentreplv1.KeepLiveWorkspaceTimedOutAck{}}
+		timed.Step = &zettelv1.KeepLiveWorkspaceTimedOut_Ack{Ack: &zettelv1.KeepLiveWorkspaceTimedOutAck{}}
 	case stepStandDown:
-		timed.Step = &agentreplv1.KeepLiveWorkspaceTimedOut_StandDown{StandDown: &agentreplv1.KeepLiveWorkspaceTimedOutStandDown{}}
+		timed.Step = &zettelv1.KeepLiveWorkspaceTimedOut_StandDown{StandDown: &zettelv1.KeepLiveWorkspaceTimedOutStandDown{}}
 	}
 	if run.started && step == stepStart {
 		k.deps.CycleDown(run.ws, run.startedAt, nil)
 		run.steps = append(run.steps, "stand_down_asked")
 	}
-	k.finishKeepLive(run, "timed_out_"+step.String(), keepLiveError(&agentreplv1.KeepLiveWorkspaceError{
-		Cause: &agentreplv1.KeepLiveWorkspaceError_TimedOut{TimedOut: timed},
+	k.finishKeepLive(run, "timed_out_"+step.String(), keepLiveError(&zettelv1.KeepLiveWorkspaceError{
+		Cause: &zettelv1.KeepLiveWorkspaceError_TimedOut{TimedOut: timed},
 	}))
 }
 
 // finishBeaten ends RUN beaten, its start and ack as the run took them.
-func (k *Keeper) finishBeaten(run *keepLiveRun, beaten *agentreplv1.KeepLiveWorkspaceBeaten) {
+func (k *Keeper) finishBeaten(run *keepLiveRun, beaten *zettelv1.KeepLiveWorkspaceBeaten) {
 	if run.started {
-		beaten.Start = &agentreplv1.KeepLiveWorkspaceBeaten_Started{Started: &agentreplv1.KeepLiveWorkspaceStarted{}}
+		beaten.Start = &zettelv1.KeepLiveWorkspaceBeaten_Started{Started: &zettelv1.KeepLiveWorkspaceStarted{}}
 	} else {
-		beaten.Start = &agentreplv1.KeepLiveWorkspaceBeaten_AlreadyUp{AlreadyUp: &agentreplv1.KeepLiveWorkspaceAlreadyUp{}}
+		beaten.Start = &zettelv1.KeepLiveWorkspaceBeaten_AlreadyUp{AlreadyUp: &zettelv1.KeepLiveWorkspaceAlreadyUp{}}
 	}
 	beaten.Ack = run.ack
 	outcome := "beaten_stood_down"
 	if beaten.GetLeftUp() != nil {
 		outcome = "beaten_left_up"
 	}
-	k.finishKeepLive(run, outcome, &agentreplv1.KeepLiveWorkspaceResponse{Result: &agentreplv1.KeepLiveWorkspaceResponse_Success{
-		Success: &agentreplv1.KeepLiveWorkspaceSuccess{Outcome: &agentreplv1.KeepLiveWorkspaceSuccess_Beaten{Beaten: beaten}},
+	k.finishKeepLive(run, outcome, &zettelv1.KeepLiveWorkspaceResponse{Result: &zettelv1.KeepLiveWorkspaceResponse_Success{
+		Success: &zettelv1.KeepLiveWorkspaceSuccess{Outcome: &zettelv1.KeepLiveWorkspaceSuccess_Beaten{Beaten: beaten}},
 	}})
 }
 
 // finishKeepLive answers every call waiting on RUN, records how it ended, and
 // re-plans the workspace's beat from its clock, since the run made it due
 // now.
-func (k *Keeper) finishKeepLive(run *keepLiveRun, outcome string, resp *agentreplv1.KeepLiveWorkspaceResponse) {
+func (k *Keeper) finishKeepLive(run *keepLiveRun, outcome string, resp *zettelv1.KeepLiveWorkspaceResponse) {
 	delete(k.keepLives, run.ws)
 	k.deps.Log.Global().Info(opDrive, "the keep-live ended", dlog.Context{
 		"workspace": string(run.ws), "trigger": triggerKeepLive, "outcome": outcome,
@@ -387,54 +387,54 @@ func (k *Keeper) finishKeepLive(run *keepLiveRun, outcome string, resp *agentrep
 
 // answeredAck and failedAck map a lapse the shim restated, and a
 // keep-alive's failed request, onto the verb's ack.
-func answeredAck(lapsesAt time.Time) *agentreplv1.KeepLiveWorkspaceAck {
-	return &agentreplv1.KeepLiveWorkspaceAck{Answer: &agentreplv1.KeepLiveWorkspaceAck_Answered{
-		Answered: &agentreplv1.KeepLiveWorkspaceAnswered{LapsesAtMs: lapsesAt.UnixMilli()},
+func answeredAck(lapsesAt time.Time) *zettelv1.KeepLiveWorkspaceAck {
+	return &zettelv1.KeepLiveWorkspaceAck{Answer: &zettelv1.KeepLiveWorkspaceAck_Answered{
+		Answered: &zettelv1.KeepLiveWorkspaceAnswered{LapsesAtMs: lapsesAt.UnixMilli()},
 	}}
 }
 
-func failedAck(detail string) *agentreplv1.KeepLiveWorkspaceAck {
-	return &agentreplv1.KeepLiveWorkspaceAck{Answer: &agentreplv1.KeepLiveWorkspaceAck_RequestFailed{
-		RequestFailed: &agentreplv1.KeepLiveWorkspaceRequestFailed{Detail: detail},
+func failedAck(detail string) *zettelv1.KeepLiveWorkspaceAck {
+	return &zettelv1.KeepLiveWorkspaceAck{Answer: &zettelv1.KeepLiveWorkspaceAck_RequestFailed{
+		RequestFailed: &zettelv1.KeepLiveWorkspaceRequestFailed{Detail: detail},
 	}}
 }
 
 // busyOf maps the shim's busy judgment onto the verb's busy answer.
-func busyOf(skipped *shimv1.SendKeepaliveSkipped) *agentreplv1.KeepLiveWorkspaceBusy {
+func busyOf(skipped *shimv1.SendKeepaliveSkipped) *zettelv1.KeepLiveWorkspaceBusy {
 	if live := skipped.GetDetachedWorkLive(); live != nil {
-		return &agentreplv1.KeepLiveWorkspaceBusy{Work: &agentreplv1.KeepLiveWorkspaceBusy_DetachedWork{
-			DetachedWork: &agentreplv1.KeepLiveWorkspaceBusyDetachedWork{LiveItems: live.GetLiveItems()},
+		return &zettelv1.KeepLiveWorkspaceBusy{Work: &zettelv1.KeepLiveWorkspaceBusy_DetachedWork{
+			DetachedWork: &zettelv1.KeepLiveWorkspaceBusyDetachedWork{LiveItems: live.GetLiveItems()},
 		}}
 	}
-	return &agentreplv1.KeepLiveWorkspaceBusy{Work: &agentreplv1.KeepLiveWorkspaceBusy_MainAgent{
-		MainAgent: &agentreplv1.KeepLiveWorkspaceBusyMainAgent{Detail: skipped.GetMainAgentBusy().GetDetail()},
+	return &zettelv1.KeepLiveWorkspaceBusy{Work: &zettelv1.KeepLiveWorkspaceBusy_MainAgent{
+		MainAgent: &zettelv1.KeepLiveWorkspaceBusyMainAgent{Detail: skipped.GetMainAgentBusy().GetDetail()},
 	}}
 }
 
-func keepLiveError(cause *agentreplv1.KeepLiveWorkspaceError) *agentreplv1.KeepLiveWorkspaceResponse {
-	return &agentreplv1.KeepLiveWorkspaceResponse{Result: &agentreplv1.KeepLiveWorkspaceResponse_Error{Error: cause}}
+func keepLiveError(cause *zettelv1.KeepLiveWorkspaceError) *zettelv1.KeepLiveWorkspaceResponse {
+	return &zettelv1.KeepLiveWorkspaceResponse{Result: &zettelv1.KeepLiveWorkspaceResponse_Error{Error: cause}}
 }
 
-func registryUnreadable(detail string) *agentreplv1.KeepLiveWorkspaceError {
-	return &agentreplv1.KeepLiveWorkspaceError{Cause: &agentreplv1.KeepLiveWorkspaceError_RegistryUnreadable{
-		RegistryUnreadable: &agentreplv1.KeepLiveWorkspaceRegistryUnreadable{Detail: detail},
+func registryUnreadable(detail string) *zettelv1.KeepLiveWorkspaceError {
+	return &zettelv1.KeepLiveWorkspaceError{Cause: &zettelv1.KeepLiveWorkspaceError_RegistryUnreadable{
+		RegistryUnreadable: &zettelv1.KeepLiveWorkspaceRegistryUnreadable{Detail: detail},
 	}}
 }
 
-func beatFailed(detail string) *agentreplv1.KeepLiveWorkspaceError {
-	return &agentreplv1.KeepLiveWorkspaceError{Cause: &agentreplv1.KeepLiveWorkspaceError_BeatFailed{
-		BeatFailed: &agentreplv1.KeepLiveWorkspaceBeatFailed{Detail: detail},
+func beatFailed(detail string) *zettelv1.KeepLiveWorkspaceError {
+	return &zettelv1.KeepLiveWorkspaceError{Cause: &zettelv1.KeepLiveWorkspaceError_BeatFailed{
+		BeatFailed: &zettelv1.KeepLiveWorkspaceBeatFailed{Detail: detail},
 	}}
 }
 
-func startFailed(detail string) *agentreplv1.KeepLiveWorkspaceError {
-	return &agentreplv1.KeepLiveWorkspaceError{Cause: &agentreplv1.KeepLiveWorkspaceError_StartFailed{
-		StartFailed: &agentreplv1.KeepLiveWorkspaceStartFailed{Detail: detail},
+func startFailed(detail string) *zettelv1.KeepLiveWorkspaceError {
+	return &zettelv1.KeepLiveWorkspaceError{Cause: &zettelv1.KeepLiveWorkspaceError_StartFailed{
+		StartFailed: &zettelv1.KeepLiveWorkspaceStartFailed{Detail: detail},
 	}}
 }
 
-func owesNoKeepalive(reason string) *agentreplv1.KeepLiveWorkspaceError {
-	return &agentreplv1.KeepLiveWorkspaceError{Cause: &agentreplv1.KeepLiveWorkspaceError_OwesNoKeepalive{
-		OwesNoKeepalive: &agentreplv1.KeepLiveWorkspaceOwesNoKeepalive{Reason: reason},
+func owesNoKeepalive(reason string) *zettelv1.KeepLiveWorkspaceError {
+	return &zettelv1.KeepLiveWorkspaceError{Cause: &zettelv1.KeepLiveWorkspaceError_OwesNoKeepalive{
+		OwesNoKeepalive: &zettelv1.KeepLiveWorkspaceOwesNoKeepalive{Reason: reason},
 	}}
 }

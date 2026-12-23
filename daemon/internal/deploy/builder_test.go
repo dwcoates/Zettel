@@ -13,14 +13,14 @@ import (
 	"testing"
 	"time"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/hotreload"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/restarttiming"
-	"agent-repld/internal/restarttiming/restarttimingtest"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/hotreload"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/restarttiming/restarttimingtest"
 )
 
 func newScriptBuilder(t *testing.T, answers map[string]runAnswer) (*ScriptBuilder, *scriptedRunner, *dlog.TestLogger) {
@@ -28,7 +28,7 @@ func newScriptBuilder(t *testing.T, answers map[string]runAnswer) (*ScriptBuilde
 	runner := &scriptedRunner{answers: answers}
 	log := dlog.NewTestLogger()
 	return &ScriptBuilder{
-		ModuleRoot: "/checkout/modules/app/agent-repl",
+		ModuleRoot: "/checkout/modules/app/zettel",
 		LogDir:     t.TempDir(),
 		Runner:     runner,
 		Clock:      newStepClock(),
@@ -74,9 +74,9 @@ func (o *stepObserver) Told() []string {
 }
 
 const (
-	protoStep  = "bash /checkout/modules/app/agent-repl/bin/build-frontend.sh proto"
-	targetStep = "bash /checkout/modules/app/agent-repl/bin/build-frontend.sh --out /staging/1 "
-	wifiStep   = "bash /checkout/modules/app/agent-repl/wifi-helper/build.sh /staging/1/wifi-helper/AgentReplWifi.app --reuse /home/.cache/agent-repl/AgentReplWifi.app"
+	protoStep  = "bash /checkout/modules/app/zettel/bin/build-frontend.sh proto"
+	targetStep = "bash /checkout/modules/app/zettel/bin/build-frontend.sh --out /staging/1 "
+	wifiStep   = "bash /checkout/modules/app/zettel/wifi-helper/build.sh /staging/1/wifi-helper/ZettelWifi.app --reuse /home/.cache/zettel/ZettelWifi.app"
 )
 
 // sortedCopy is xs sorted, for comparing what concurrent steps did.
@@ -348,9 +348,9 @@ func TestStagedNamesTheBuildFrontendLayout(t *testing.T) {
 	for got, want := range map[string]string{
 		s.ShimMain():            "/s/agent-shim/claude/shim/dist/main.js",
 		s.WebappDist():          "/s/webapp/dist",
-		s.DaemonBin():           "/s/daemon/bin/agent-repld",
+		s.DaemonBin():           "/s/daemon/bin/zettel",
 		s.CacheBin("shim-lock"): "/s/cache-bin/shim-lock",
-		s.WifiApp():             "/s/wifi-helper/AgentReplWifi.app",
+		s.WifiApp():             "/s/wifi-helper/ZettelWifi.app",
 	} {
 		if got != want {
 			t.Fatalf("staged path = %q, want %q", got, want)
@@ -400,7 +400,7 @@ func TestTheWifiHelperIsBuiltByItsOwnBuildWhereThePlatformHasOne(t *testing.T) {
 		installed string
 		want      bool
 	}{
-		{name: "the platform with a helper builds it, reusing the installed app", installed: "/home/.cache/agent-repl/AgentReplWifi.app", want: true},
+		{name: "the platform with a helper builds it, reusing the installed app", installed: "/home/.cache/zettel/ZettelWifi.app", want: true},
 		{name: "a platform with none does not", installed: "", want: false},
 	}
 	for _, tc := range tests {
@@ -425,7 +425,7 @@ func TestTheWifiHelperIsBuiltByItsOwnBuildWhereThePlatformHasOne(t *testing.T) {
 func TestAFailedWifiHelperBuildNamesItsStep(t *testing.T) {
 	// Arrange
 	b, _, _ := newScriptBuilder(t, map[string]runAnswer{wifiStep: {out: "swiftc: error: no such module", code: 1}})
-	b.WifiInstalled = "/home/.cache/agent-repl/AgentReplWifi.app"
+	b.WifiInstalled = "/home/.cache/zettel/ZettelWifi.app"
 
 	// Act
 	err := b.Build(context.Background(), "/staging/1")
@@ -451,7 +451,7 @@ func TestWifiSourceHash(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			app := filepath.Join(t.TempDir(), "AgentReplWifi.app")
+			app := filepath.Join(t.TempDir(), "ZettelWifi.app")
 			if tc.content != nil {
 				writeFile(t, filepath.Join(app, "Contents", "Resources", "source-sha256"), *tc.content)
 			}

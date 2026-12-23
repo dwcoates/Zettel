@@ -11,34 +11,34 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/replyquote"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/prompts"
+	"zettel/daemon/internal/replyquote"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
 // keepFilesPlan builds a PlanRollback request that keeps files.
-func keepFilesPlan() *agentreplv1.PlanRollbackRequest {
-	return &agentreplv1.PlanRollbackRequest{
+func keepFilesPlan() *zettelv1.PlanRollbackRequest {
+	return &zettelv1.PlanRollbackRequest{
 		Workspace: ref(),
-		Files:     &agentreplv1.PlanRollbackRequest_KeepFiles{KeepFiles: &agentreplv1.PlanRollbackKeepFiles{}},
+		Files:     &zettelv1.PlanRollbackRequest_KeepFiles{KeepFiles: &zettelv1.PlanRollbackKeepFiles{}},
 	}
 }
 
 // restoreFilesPlan builds a PlanRollback request that restores files.
-func restoreFilesPlan() *agentreplv1.PlanRollbackRequest {
-	return &agentreplv1.PlanRollbackRequest{
+func restoreFilesPlan() *zettelv1.PlanRollbackRequest {
+	return &zettelv1.PlanRollbackRequest{
 		Workspace: ref(),
-		Files:     &agentreplv1.PlanRollbackRequest_RestoreFiles{RestoreFiles: &agentreplv1.PlanRollbackRestoreFiles{}},
+		Files:     &zettelv1.PlanRollbackRequest_RestoreFiles{RestoreFiles: &zettelv1.PlanRollbackRestoreFiles{}},
 	}
 }
 
@@ -51,13 +51,13 @@ func seedPlannable(h *harness) {
 }
 
 // rollBackRequest builds a RollBack request naming TOKEN.
-func rollBackRequest(token string) *agentreplv1.RollBackRequest {
-	return &agentreplv1.RollBackRequest{Workspace: ref(), Token: &agentreplv1.RollbackToken{Value: token}}
+func rollBackRequest(token string) *zettelv1.RollBackRequest {
+	return &zettelv1.RollBackRequest{Workspace: ref(), Token: &zettelv1.RollbackToken{Value: token}}
 }
 
 // planToken plans REQ, fails the test unless it planned, and answers the
 // minted token.
-func planToken(t *testing.T, h *harness, req *agentreplv1.PlanRollbackRequest) string {
+func planToken(t *testing.T, h *harness, req *zettelv1.PlanRollbackRequest) string {
 	t.Helper()
 	resp, err := h.Client.PlanRollback(context.Background(), connect.NewRequest(req))
 	if err != nil {
@@ -87,7 +87,7 @@ func multiBlockSaid(texts ...string) *conversationv1.UserSaid {
 func TestPlanRollbackRequiresFiles(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	req := &agentreplv1.PlanRollbackRequest{Workspace: ref()}
+	req := &zettelv1.PlanRollbackRequest{Workspace: ref()}
 
 	// Act.
 	_, err := h.Client.PlanRollback(context.Background(), connect.NewRequest(req))
@@ -654,7 +654,7 @@ func TestSaidText(t *testing.T) {
 }
 
 // namedPlan builds a PlanRollback request, keeping files, that names ROW.
-func namedPlan(row string) *agentreplv1.PlanRollbackRequest {
+func namedPlan(row string) *zettelv1.PlanRollbackRequest {
 	req := keepFilesPlan()
 	req.Prompt = feedIDs(row)[0]
 	return req
@@ -662,12 +662,12 @@ func namedPlan(row string) *agentreplv1.PlanRollbackRequest {
 
 // turnStopNothingRunning calls a turn Interrupt the verbs answer with
 // nothing_running, and answers the offer it carried.
-func turnStopNothingRunning(t *testing.T, h *harness) *agentreplv1.InterruptNothingRunningRollback {
+func turnStopNothingRunning(t *testing.T, h *harness) *zettelv1.InterruptNothingRunningRollback {
 	t.Helper()
 	h.Verbs.interruptOutcome = workspace.InterruptOutcome{NothingRunning: true}
-	resp, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&agentreplv1.InterruptRequest{
+	resp, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&zettelv1.InterruptRequest{
 		Workspace: ref(),
-		Target:    &agentreplv1.InterruptRequest_Turn{Turn: &agentreplv1.InterruptTurn{}},
+		Target:    &zettelv1.InterruptRequest_Turn{Turn: &zettelv1.InterruptTurn{}},
 	}))
 	if err != nil {
 		t.Fatalf("Interrupt: %v", err)
@@ -779,9 +779,9 @@ func TestInterruptNothingRunningOnTheFanWideTargetOffersNoRollback(t *testing.T)
 	h.Verbs.interruptOutcome = workspace.InterruptOutcome{NothingRunning: true}
 
 	// Act.
-	resp, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&agentreplv1.InterruptRequest{
+	resp, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&zettelv1.InterruptRequest{
 		Workspace: ref(),
-		Target:    &agentreplv1.InterruptRequest_AllAgents{AllAgents: &agentreplv1.InterruptAllAgents{}},
+		Target:    &zettelv1.InterruptRequest_AllAgents{AllAgents: &zettelv1.InterruptAllAgents{}},
 	}))
 
 	// Assert.
@@ -803,9 +803,9 @@ func TestInterruptNothingRunningSurfacesAPlanningFailure(t *testing.T) {
 	h.Verbs.interruptOutcome = workspace.InterruptOutcome{NothingRunning: true}
 
 	// Act.
-	_, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&agentreplv1.InterruptRequest{
+	_, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&zettelv1.InterruptRequest{
 		Workspace: ref(),
-		Target:    &agentreplv1.InterruptRequest_Turn{Turn: &agentreplv1.InterruptTurn{}},
+		Target:    &zettelv1.InterruptRequest_Turn{Turn: &zettelv1.InterruptTurn{}},
 	}))
 
 	// Assert.
@@ -959,12 +959,12 @@ func TestPlanLatestPromptSurfacesAPlanningFailure(t *testing.T) {
 
 // stopRollingBack sends the stop key's turn stop, which asks to roll an
 // unanswered prompt back.
-func stopRollingBack(t *testing.T, h *harness) (*connect.Response[agentreplv1.InterruptResponse], error) {
+func stopRollingBack(t *testing.T, h *harness) (*connect.Response[zettelv1.InterruptResponse], error) {
 	t.Helper()
-	return h.Client.Interrupt(context.Background(), connect.NewRequest(&agentreplv1.InterruptRequest{
+	return h.Client.Interrupt(context.Background(), connect.NewRequest(&zettelv1.InterruptRequest{
 		Workspace: ref(),
-		Target: &agentreplv1.InterruptRequest_Turn{Turn: &agentreplv1.InterruptTurn{
-			RollBackUnanswered: &agentreplv1.InterruptTurnRollBackUnanswered{},
+		Target: &zettelv1.InterruptRequest_Turn{Turn: &zettelv1.InterruptTurn{
+			RollBackUnanswered: &zettelv1.InterruptTurnRollBackUnanswered{},
 		}},
 	}))
 }
@@ -1053,9 +1053,9 @@ func TestInterruptWithoutTheOptInNeverRollsBack(t *testing.T) {
 	h.Verbs.interruptOutcome = workspace.InterruptOutcome{Turn: true}
 
 	// Act.
-	_, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&agentreplv1.InterruptRequest{
+	_, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&zettelv1.InterruptRequest{
 		Workspace: ref(),
-		Target:    &agentreplv1.InterruptRequest_Turn{Turn: &agentreplv1.InterruptTurn{}},
+		Target:    &zettelv1.InterruptRequest_Turn{Turn: &zettelv1.InterruptTurn{}},
 	}))
 
 	// Assert.
@@ -1071,12 +1071,12 @@ func TestInterruptRollingBackRefusedRelaysWhyThePromptStayed(t *testing.T) {
 	tests := []struct {
 		name  string
 		err   error
-		check func(*agentreplv1.RollBackError) bool
+		check func(*zettelv1.RollBackError) bool
 	}{
 		{name: "unseen prompt", err: &workspace.ShimRefusal{Arm: workspace.ArmShimUnseenPrompt},
-			check: func(c *agentreplv1.RollBackError) bool { return c.GetUnseenPrompt() != nil }},
+			check: func(c *zettelv1.RollBackError) bool { return c.GetUnseenPrompt() != nil }},
 		{name: "holds changed", err: promptqueue.ErrHoldsChanged,
-			check: func(c *agentreplv1.RollBackError) bool { return c.GetPlanStale() != nil }},
+			check: func(c *zettelv1.RollBackError) bool { return c.GetPlanStale() != nil }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1182,7 +1182,7 @@ func TestInterruptRollingBackEndsTheRolledBackPromptsSelection(t *testing.T) {
 
 // resendRollback plans a files-keeping rollback of a prompt that SAID, and
 // answers the RollBack request carrying the resend EDIT.
-func resendRollback(t *testing.T, h *harness, said *conversationv1.UserSaid, edit *agentreplv1.RollBackResend) *agentreplv1.RollBackRequest {
+func resendRollback(t *testing.T, h *harness, said *conversationv1.UserSaid, edit *zettelv1.RollBackResend) *zettelv1.RollBackRequest {
 	t.Helper()
 	h.Feed.prompts = feedIDs("p1")
 	h.Feed.rollbackTargetOK = true
@@ -1194,10 +1194,10 @@ func resendRollback(t *testing.T, h *harness, said *conversationv1.UserSaid, edi
 }
 
 // wholeResend is a resend of the whole prompt TEXT.
-func wholeResend(text string) *agentreplv1.RollBackResend {
-	return &agentreplv1.RollBackResend{
+func wholeResend(text string) *zettelv1.RollBackResend {
+	return &zettelv1.RollBackResend{
 		IdempotencyKey: "k-resend", Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT,
-		Edit: &agentreplv1.RollBackResend_Whole{Whole: &agentreplv1.RollBackResendWhole{Said: said(text)}},
+		Edit: &zettelv1.RollBackResend_Whole{Whole: &zettelv1.RollBackResendWhole{Said: said(text)}},
 	}
 }
 
@@ -1207,7 +1207,7 @@ func TestRollBackResendSubmitsWhatItSends(t *testing.T) {
 	tests := []struct {
 		name   string
 		rolled *conversationv1.UserSaid
-		resend *agentreplv1.RollBackResend
+		resend *zettelv1.RollBackResend
 		want   *conversationv1.UserSaid
 	}{
 		{name: "a whole prompt", rolled: said("the old words"), resend: wholeResend("the new words"), want: said("the new words")},
@@ -1259,14 +1259,14 @@ func TestRollBackWithoutAResendSubmitsNothing(t *testing.T) {
 func TestRollBackResendIsValidated(t *testing.T) {
 	tests := []struct {
 		name   string
-		resend *agentreplv1.RollBackResend
+		resend *zettelv1.RollBackResend
 	}{
-		{name: "no idempotency key", resend: func() *agentreplv1.RollBackResend { r := wholeResend("x"); r.IdempotencyKey = ""; return r }()},
-		{name: "no origin", resend: func() *agentreplv1.RollBackResend { r := wholeResend("x"); r.Origin = 0; return r }()},
-		{name: "no edit", resend: func() *agentreplv1.RollBackResend { r := wholeResend("x"); r.Edit = nil; return r }()},
-		{name: "a whole edit with no prompt", resend: func() *agentreplv1.RollBackResend {
+		{name: "no idempotency key", resend: func() *zettelv1.RollBackResend { r := wholeResend("x"); r.IdempotencyKey = ""; return r }()},
+		{name: "no origin", resend: func() *zettelv1.RollBackResend { r := wholeResend("x"); r.Origin = 0; return r }()},
+		{name: "no edit", resend: func() *zettelv1.RollBackResend { r := wholeResend("x"); r.Edit = nil; return r }()},
+		{name: "a whole edit with no prompt", resend: func() *zettelv1.RollBackResend {
 			r := wholeResend("x")
-			r.Edit = &agentreplv1.RollBackResend_Whole{Whole: &agentreplv1.RollBackResendWhole{}}
+			r.Edit = &zettelv1.RollBackResend_Whole{Whole: &zettelv1.RollBackResendWhole{}}
 			return r
 		}()},
 	}
@@ -1369,9 +1369,9 @@ func TestInterruptWithoutRollingBackNeverTakesBackAHeldPrompt(t *testing.T) {
 	h.Verbs.interruptOutcome = workspace.InterruptOutcome{Turn: true}
 
 	// Act.
-	_, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&agentreplv1.InterruptRequest{
+	_, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&zettelv1.InterruptRequest{
 		Workspace: ref(),
-		Target:    &agentreplv1.InterruptRequest_Turn{Turn: &agentreplv1.InterruptTurn{}},
+		Target:    &zettelv1.InterruptRequest_Turn{Turn: &zettelv1.InterruptTurn{}},
 	}))
 
 	// Assert.

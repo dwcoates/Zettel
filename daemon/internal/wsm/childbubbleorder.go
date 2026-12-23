@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"slices"
 
-	"agentrepl/logging/logsite"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedorder"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedorder"
 )
 
 // LAYOUT 228 RE-KEYS EVERY STORED CHILD BUBBLE AT ITS CHILD'S CREATION. A

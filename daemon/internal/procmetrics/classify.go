@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"agent-repld/internal/restarttiming"
+	"zettel/daemon/internal/restarttiming"
 )
 
 // The process label's values, spelled once in restarttiming, whose resource
@@ -47,16 +47,16 @@ const (
 	sidecarName = "shim-claude-sidecar"
 	// wifiName is the persistent-wifi service's binary (buildreport.ServicePersistentWifi
 	// names the same one).
-	wifiName = "agent-repl-wifi"
+	wifiName = "zettel-wifi"
 	// watcherName is the Watcher service's binary (buildreport.ServiceWatcher
 	// names the same one).
-	watcherName = "agent-repl-watcher"
+	watcherName = "zettel-watcher"
 	// chessboardName is the chess board service's binary
 	// (buildreport.ServiceChessboard names the same one).
-	chessboardName = "agent-repl-chessboard"
+	chessboardName = "zettel-chessboard"
 	// newsDigestName is the news digest service's binary
 	// (buildreport.ServiceNewsDigest names the same one).
-	newsDigestName = "agent-repl-newsdigest"
+	newsDigestName = "zettel-newsdigest"
 	nodeName       = "node"
 	// holderName is the vendor holder's binary (deploy.VendorHolderBinary
 	// names the same one).
@@ -70,7 +70,7 @@ type Group struct {
 	Workspace string
 }
 
-// classification is one scrape's answer: each agent-repl process's group,
+// classification is one scrape's answer: each Zettel process's group,
 // the argv reads that failed for a reason other than the process exiting,
 // and the names of Emacs's WebKit processes whose role webkitRoles does not
 // name, which are measured in no group.
@@ -80,7 +80,7 @@ type classification struct {
 	unknownWebKit []string
 }
 
-// classify sorts the host's processes into agent-repl's groups (see the
+// classify sorts the host's processes into Zettel's groups (see the
 // package comment for the rules). self is the Resource Manager, daemon the
 // daemon (0 while it is down), emacs the pid of the
 // Emacs whose stream stands (0 for none), sockDir the directory its shims

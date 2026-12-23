@@ -15,8 +15,8 @@ package convert
 // the ORIGINAL call instant so a drawn clock measures the spawn, not the answer.
 
 import (
-	conversationv1 "agentrepl/proto/conversation/v1"
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // subagentSettled converts an Agent tool result into the spawn's unit.

@@ -4,13 +4,13 @@ import (
 	"context"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/pullrefs"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/pullrefs"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
 // PullReferenceStore is the durable record of the pull requests each
@@ -154,8 +154,8 @@ func (r *resolver) linkPulls(ws ids.WorkspaceID, parsed *frontendv1.ParsedProse,
 		if unowned && pullrefs.Unhomed(markdown, links, arriving && ends) {
 			// THE GAP IS MET where a reference stays plain text only for want
 			// of an owner; the monitor tells the workspace once.
-			r.gapsFor(ws).Unconfigured(&agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_GithubOwner{
-				GithubOwner: &agentreplv1.UnconfiguredGithubOwner{ConfigDir: configDir},
+			r.gapsFor(ws).Unconfigured(&zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_GithubOwner{
+				GithubOwner: &zettelv1.UnconfiguredGithubOwner{ConfigDir: configDir},
 			}})
 		}
 		linked, named := pullrefs.Linkify(markdown, links, arriving && ends)

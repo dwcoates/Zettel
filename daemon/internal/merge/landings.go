@@ -5,15 +5,15 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // This file is EVERY LANDING'S RECORD: the one helper each landing site calls
 // once it has landed on its repository's main branch, naming the path it took
 // (wsm merge_landings), and the reads of those records
-// (agentrepl.v1.ListMergeLandings). The landing sites:
+// (zettel.v1.ListMergeLandings). The landing sites:
 //
 //   - the queue's own landing (run.recordQueueLanding, from concludedTerminal);
 //   - the merge queue lead's direct landing (remediationLand);

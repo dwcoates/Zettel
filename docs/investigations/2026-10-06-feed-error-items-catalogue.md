@@ -4,7 +4,7 @@ Date: 2026-10-06. Research only; no code changed. Master a9a309305.
 
 Purpose: before removing "feed failure cards" in favor of salient errors in the footer, list every error or warning that is drawn as its own item in (or inside the host of) a feed.
 
-Paths below are relative to `modules/app/agent-repl/`. Abbreviations: `feed.proto` = `proto/src/frontend/v1/feed.proto`; `res/` = `daemon/internal/resolve/feed/`; `wa/` = `webapp/src/`.
+Paths below are relative to `modules/app/zettel/`. Abbreviations: `feed.proto` = `proto/src/frontend/v1/feed.proto`; `res/` = `daemon/internal/resolve/feed/`; `wa/` = `webapp/src/`.
 
 ## 0. Findings that change the framing
 
@@ -27,7 +27,7 @@ Paths below are relative to `modules/app/agent-repl/`. Abbreviations: `feed.prot
 
 ## 1. The catalogue
 
-Class key: FACT = part of what happened in the conversation; SYS = agent-repl, vendor or client machinery fault; BOTH = a fact with a system cause or a system fault told as a feed event.
+Class key: FACT = part of what happened in the conversation; SYS = Zettel, vendor or client machinery fault; BOTH = a fact with a system cause or a system fault told as a feed event.
 
 Rows 1.x are the 22 arms of one row kind, FeedTurnEnded.errored; the shared producer and renderer are given once.
 
@@ -51,7 +51,7 @@ Rows 1.x are the 22 arms of one row kind, FeedTurnEnded.errored; the shared prod
 | 1.10 | `max_tokens` | response cut at token ceiling | BOTH | "turn cut short at the token ceiling" |
 | 1.11 | `max_output_tokens` | request refused at output ceiling | SYS (vendor) | "output ceiling refused the request" |
 | 1.12 | `refusal` | model refused to continue (witnessed only by the response frame, `res/response.go:187-196`) | BOTH (model act, ruled as turn failure) | "model refused to continue - no answer" |
-| 1.13 | `query_died` (unexpected_eof / iterator_failure) | agent stream closed or SDK iterator threw (`res/turnended.go:577-667`) | SYS (agent-repl/vendor SDK) | already footer: keep "vendor query died - the next prompt restarts it" |
+| 1.13 | `query_died` (unexpected_eof / iterator_failure) | agent stream closed or SDK iterator threw (`res/turnended.go:577-667`) | SYS (zettel/vendor SDK) | already footer: keep "vendor query died - the next prompt restarts it" |
 | 1.14 | `billing_error` | vendor billing refusal | SYS (account) | "billing error - check the account" |
 | 1.15 | `model_not_found` | model id unknown | SYS (config) | "model not found" |
 | 1.16 | `oauth_org_not_allowed` | org not permitted | SYS (account) | "this organization is not allowed" |
@@ -88,7 +88,7 @@ Related, same bubble, not an error: `interrupted` (`wa/feed/rows/turn-ended.ts:1
 | 17 | Permission denied undecidable | `res/permission.go:286`; `feed.proto:1743` | classifier reached no verdict, no rule applied, call denied "for want of a decider" | `badge err` + class `arm-deniedUndecidable`, daemon text verbatim (`permission.ts:254-260`) | BOTH (the gate machinery failed to decide) | "permission undecidable - call denied for want of a decider" |
 | 18 | Permission denied by user | `res/permission.go:264`; `feed.proto:1749` | user clicked deny | `badge err` "denied by user" (`permission.ts:83`, `:246`) | FACT; the proto itself says "a DENIAL IS AN ANSWER, not an error" (`feed.proto:1725`) | none; consider restyling away from error red |
 | 19 | Agent prompt refused (`FeedAgentPrompt.refused`) | `res/sendmessage.go:207-212`; `feed.proto:1969-1997` | an agent's send to another agent was refused | prompt-delivery marker wearing `.refused`, plus the producer's reason (`wa/feed/rows/agent-prompt.ts:119-153`) | FACT | none |
-| 20 | Command refused card (`FeedCommandRefused`) | `res/resolver.go:1293-1301` (`UpsertCommandRefused`, non-durable, root feed); `feed.proto:371-396` | user typed a recognized-but-unsupported command (`/agents`, `/help`, ...) | `command-refused` card: command (monospace), daemon sentence, optional "Engineer support for it" button (`wa/panels/refused.ts:41-110`); button failure draws an inline refusal | SYS (agent-repl feature gap) and not part of the vendor conversation (synthesized, never stored) | transient footer line "/agents is not supported here" (the support offer needs a new home; see section 4) |
+| 20 | Command refused card (`FeedCommandRefused`) | `res/resolver.go:1293-1301` (`UpsertCommandRefused`, non-durable, root feed); `feed.proto:371-396` | user typed a recognized-but-unsupported command (`/agents`, `/help`, ...) | `command-refused` card: command (monospace), daemon sentence, optional "Engineer support for it" button (`wa/panels/refused.ts:41-110`); button failure draws an inline refusal | SYS (Zettel feature gap) and not part of the vendor conversation (synthesized, never stored) | transient footer line "/agents is not supported here" (the support offer needs a new home; see section 4) |
 | 21 | Compaction failed divider | `res/separation.go:233-243`; `feed.proto:2139`, `:2329` | a compaction was attempted and failed | `sep-compaction-failed` line in the divider slot, producer's error verbatim, `log.warn` (`wa/feed/rows/separation.ts:229-238`) | BOTH | already in footer as `context_budget` "compaction failed - ..." (`footer.proto:393-399`); also an evidence rider in item 1 |
 | 22 | Compaction cold-read warning | no daemon producer; `feed.proto:2179-2185` | compaction re-read at the uncached rate | `sep-cold-read`: "read cold: N uncached input tokens", `log.warn` (`separation.ts:207-220`) | SYS (cost waste) | "compaction re-read N uncached tokens" |
 | 23 | Merge failed / abandoned terminal | `daemon/internal/merge/terminal.go:96` (failed), `:702` (abandoned); `feed.proto:2308-2326` | merge gave up, or left the queue unrun (user drop, dequeue, workspace closed, daemon shutdown) | `merge-error`: clock, badge "failed" / "abandoned", daemon summary (`wa/feed/merge/merge.ts:143-165`) | FACT (the merge is the work) and SYS | already footer `merge_failed` (conflicts / tests / other, turquoise); keep the summary sentence there |
@@ -123,7 +123,7 @@ Daemon status arms and salient lines (`footer.proto`):
 
 | Surface | Source | Condition |
 |---|---|---|
-| `agent_repl_fault` (blue, composer closed) | `daemon/internal/health/footer.go`, `kinds.go` | shim start failed, resume failed, relaunch resume failed, adoption window expired, cold-gate reopen failed (`KindColdGateReopenFailed`), shim died, bounce died, session absent, link severed, daemon impaired |
+| `zettel_fault` (blue, composer closed) | `daemon/internal/health/footer.go`, `kinds.go` | shim start failed, resume failed, relaunch resume failed, adoption window expired, cold-gate reopen failed (`KindColdGateReopenFailed`), shim died, bounce died, session absent, link severed, daemon impaired |
 | `vendor_fault` (turquoise, usable) | `health/footer.go:106-110` | vendor start retrying / rejected / failed; auth prompt, usage limit, billing, vendor error, retried API call |
 | `network_fault` (blue) | `KindNetworkUnreachable` | machine offline |
 | `turn_failed` (turquoise) | `footer.proto:408` | last turn failed, NO cause text (the feed row is the account) |
@@ -158,7 +158,7 @@ Feed items catalogued: 38 numbered rows, plus the 22 arms inside item 1 (one dra
 
 1. Clearly footer-bound (system faults, no conversation content):
    - page error `history_replay_truncated` (25), malformed row placeholder (26), compaction cold-read (22), subagent/shell "lost sight of" (13, 15), and the transport-class refusals at "older" and bubble heads (27-29, which already file `unary_transport`/`feed_not_tailing`).
-   - Turn-ended arms that are plainly vendor, account or agent-repl machinery: 1.1-1.9, 1.11, 1.13-1.16, 1.19, 1.22.
+   - Turn-ended arms that are plainly vendor, account or Zettel machinery: 1.1-1.9, 1.11, 1.13-1.16, 1.19, 1.22.
    - The command-refused card (20) is synthesized, never stored and not part of the vendor conversation; it is a product limitation, so it fits the footer better than a feed row.
 
 2. Clearly stays in the feed (it is what happened in the conversation):

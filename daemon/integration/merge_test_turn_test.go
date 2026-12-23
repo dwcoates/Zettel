@@ -11,9 +11,9 @@ import (
 	"syscall"
 	"testing"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 
 	"connectrpc.com/connect"
 )
@@ -155,7 +155,7 @@ func TestTwoMergesOfARepositoryAlternateTheTestTurnAndTheirGatesNeverOverlap(t *
 	// Arrange: two children of one repository, each with work to land.
 	repo := harness.NewRepo(t)
 	gate := newTurnGate(t, repo)
-	repo.DeploysAsAgentRepl()
+	repo.DeploysAsZettel()
 	d := harness.StartDaemon(t, harness.Opts{DurableState: true, Timeout: harness.MergeChainTimeout,
 		ExpectWarnings: []string{"daemon.merge.tests", "daemon.scriptrunner.run"}})
 	repoRef := mergeRepositoryRef(t, d, repo)

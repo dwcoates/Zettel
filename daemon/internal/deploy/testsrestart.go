@@ -1,15 +1,15 @@
 package deploy
 
 import (
-	"agentrepl/logging/logsite"
 	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"time"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/kernelevent"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/kernelevent"
 )
 
 // A RESTART OF THE TEST SERVICE TAKES EVERY MERGE GATE'S RUN OFF IT FIRST,
@@ -30,7 +30,7 @@ type TestRuns interface {
 
 // testsAnswerBound bounds the wait for the test service to answer once its
 // restart was asked. It is two and a half times the longest of its six
-// restarts from 2026-11-17 to 2026-11-21 in ~/.cache/agent-repl/log/tests.log,
+// restarts from 2026-11-17 to 2026-11-21 in ~/.cache/zettel/log/tests.log,
 // timed from "received a termination signal" to "listening on the tests
 // socket": 41ms, 52ms, 82ms, 130ms, 260ms, and 10.07s (2026-11-18 09:47:29,
 // the service manager's relaunch throttle).

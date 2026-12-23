@@ -15,42 +15,42 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
+	shimv1 "zettel/proto/shim/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/account"
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/claudesettings"
-	"agent-repld/internal/creategate"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/headless"
-	"agent-repld/internal/health"
-	"agent-repld/internal/hoststall"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/netstate"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/prompts"
-	"agent-repld/internal/pullrefs"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/resolve/sidebar"
-	"agent-repld/internal/resolve/topbar"
-	"agent-repld/internal/rollout"
-	"agent-repld/internal/scriptrunner"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/turnlatch"
-	"agent-repld/internal/unconfigured"
-	"agent-repld/internal/unconfigured/unconfiguredtest"
-	"agent-repld/internal/wsm"
-	"agent-repld/internal/wsm/wsmtest"
+	"zettel/daemon/internal/account"
+	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/claudesettings"
+	"zettel/daemon/internal/creategate"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/gitclient"
+	"zettel/daemon/internal/headless"
+	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/hoststall"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/netstate"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/prompts"
+	"zettel/daemon/internal/pullrefs"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/resolve/topbar"
+	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/scriptrunner"
+	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/shimlife"
+	"zettel/daemon/internal/turnlatch"
+	"zettel/daemon/internal/unconfigured"
+	"zettel/daemon/internal/unconfigured/unconfiguredtest"
+	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wsm/wsmtest"
 )
 
 // fixedNow is the instant every stamping assertion is made against.
@@ -3776,9 +3776,9 @@ func (s *fakeSidebar) snapshot() (calls []string, selected []ids.WorkspaceID, re
 type fakeHost struct {
 	editorOpens []editorOpen
 	// commitLogOpens records every relayed open_commit_log target.
-	commitLogOpens []*agentreplv1.OpenInEditorCommitLog
+	commitLogOpens []*zettelv1.OpenInEditorCommitLog
 	// terminalRuns records every relayed run_in_terminal command.
-	terminalRuns []*agentreplv1.OpenInEditorTerminalCommand
+	terminalRuns []*zettelv1.OpenInEditorTerminalCommand
 	reloads      []ids.WorkspaceID
 	// hostPublishes records every host-state republish the verbs asked for.
 	hostPublishes []ids.WorkspaceID
@@ -3804,11 +3804,11 @@ func (h *fakeHost) OpenInEditor(ws ids.WorkspaceID, path string, line *uint32) {
 	h.editorOpens = append(h.editorOpens, editorOpen{ws, path, line})
 }
 
-func (h *fakeHost) OpenCommitLog(_ ids.WorkspaceID, target *agentreplv1.OpenInEditorCommitLog) {
+func (h *fakeHost) OpenCommitLog(_ ids.WorkspaceID, target *zettelv1.OpenInEditorCommitLog) {
 	h.commitLogOpens = append(h.commitLogOpens, target)
 }
 
-func (h *fakeHost) RunInTerminal(_ ids.WorkspaceID, target *agentreplv1.OpenInEditorTerminalCommand) {
+func (h *fakeHost) RunInTerminal(_ ids.WorkspaceID, target *zettelv1.OpenInEditorTerminalCommand) {
 	h.terminalRuns = append(h.terminalRuns, target)
 }
 
@@ -4957,11 +4957,11 @@ func newFixture(t *testing.T) *fixture {
 
 // fixtureCheckoutRoot is the module checkout the fixture's daemon was deployed
 // from. It is deliberately OUTSIDE every fixture repository, so a fixture
-// repository's one-shot policy is its own `.agent-repl/prompts` — which is
+// repository's one-shot policy is its own `.zettel/prompts` — which is
 // what every repository but one is. A test that needs the CORPUS source, i.e.
 // the one repository the daemon's checkout lives in, calls
 // `fixture.ownRepository`.
-const fixtureCheckoutRoot = "/checkout/modules/app/agent-repl"
+const fixtureCheckoutRoot = "/checkout/modules/app/zettel"
 
 // fixturePolicy is the fixture's policy probe: a directory holds exactly the
 // briefs the fixture's loader was given.
@@ -4991,7 +4991,7 @@ func (p fixturePolicy) Text(_ string, name string) (string, error) {
 // so its one-shot policy is the daemon's corpus rather than its own tree.
 func (f *fixture) ownRepository(t *testing.T, dir string) {
 	t.Helper()
-	f.mutable(t).deps.CheckoutRoot = filepath.Join(dir, "modules", "app", "agent-repl")
+	f.mutable(t).deps.CheckoutRoot = filepath.Join(dir, "modules", "app", "zettel")
 }
 
 // mutable exposes the concrete verbs so a test can rearrange a collaborator
@@ -6110,7 +6110,7 @@ type fakeWatcherFollows struct {
 	wakeErr            error
 	slack              []string
 	slackErr           error
-	subs               map[ids.WorkspaceID]map[wsm.PullRequestKey]*agentreplv1.PullRequestSubscription
+	subs               map[ids.WorkspaceID]map[wsm.PullRequestKey]*zettelv1.PullRequestSubscription
 	subsErr            error
 	subscriptionsAsked int
 }
@@ -6125,7 +6125,7 @@ func (w *fakeWatcherFollows) SubscribeSlackThreadAtCreation(_ context.Context, w
 	return w.slackErr
 }
 
-func (w *fakeWatcherFollows) PullRequestSubscriptions(_ context.Context, ws ids.WorkspaceID) (map[wsm.PullRequestKey]*agentreplv1.PullRequestSubscription, error) {
+func (w *fakeWatcherFollows) PullRequestSubscriptions(_ context.Context, ws ids.WorkspaceID) (map[wsm.PullRequestKey]*zettelv1.PullRequestSubscription, error) {
 	w.subscriptionsAsked++
 	return w.subs[ws], w.subsErr
 }

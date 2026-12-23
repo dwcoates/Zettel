@@ -1,8 +1,8 @@
 package workspace
 
 import (
-	"agent-repld/internal/account"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/account"
+	"zettel/daemon/internal/wsm"
 )
 
 // accountRootFor answers the account root a workspace's session spends from.

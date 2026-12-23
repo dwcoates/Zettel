@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
 	"connectrpc.com/connect"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // Streams are ACCEPTED on response headers, which the daemon flushes the
@@ -38,17 +38,17 @@ func openStream[Res any](t *testing.T, server *fakeServer, stream, workspaceID s
 	return opened, cancel
 }
 
-func openHost(t *testing.T, server *fakeServer, client agentreplv1connectClient, id string) (*connect.ServerStreamForClient[agentreplv1.WatchHostWorkspaceResponse], context.CancelFunc) {
+func openHost(t *testing.T, server *fakeServer, client zettelv1connectClient, id string) (*connect.ServerStreamForClient[zettelv1.WatchHostWorkspaceResponse], context.CancelFunc) {
 	t.Helper()
-	return openStream(t, server, streamHost, id, func(ctx context.Context) (*connect.ServerStreamForClient[agentreplv1.WatchHostWorkspaceResponse], error) {
-		return client.WatchHostWorkspace(ctx, connect.NewRequest(&agentreplv1.WatchHostWorkspaceRequest{
+	return openStream(t, server, streamHost, id, func(ctx context.Context) (*connect.ServerStreamForClient[zettelv1.WatchHostWorkspaceResponse], error) {
+		return client.WatchHostWorkspace(ctx, connect.NewRequest(&zettelv1.WatchHostWorkspaceRequest{
 			Workspace: &workspacev1.WorkspaceRef{Id: id, Dir: "/tmp/" + id}}))
 	})
 }
 
-func openDaemon(t *testing.T, server *fakeServer, client agentreplv1connectClient) (*connect.ServerStreamForClient[agentreplv1.WatchDaemonResponse], context.CancelFunc) {
+func openDaemon(t *testing.T, server *fakeServer, client zettelv1connectClient) (*connect.ServerStreamForClient[zettelv1.WatchDaemonResponse], context.CancelFunc) {
 	t.Helper()
-	stream, cancel := openStream(t, server, streamDaemon, "", func(ctx context.Context) (*connect.ServerStreamForClient[agentreplv1.WatchDaemonResponse], error) {
+	stream, cancel := openStream(t, server, streamDaemon, "", func(ctx context.Context) (*connect.ServerStreamForClient[zettelv1.WatchDaemonResponse], error) {
 		return client.WatchDaemon(ctx, connect.NewRequest(emacsWatchDaemon()))
 	})
 	// Every Emacs stream's first frame is its elisp verdict.

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"agent-repld/internal/prompts"
+	"zettel/daemon/internal/prompts"
 )
 
 func TestComposeListsTheRequestsOldestFirstUnderOneHeader(t *testing.T) {

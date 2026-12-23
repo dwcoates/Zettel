@@ -3,7 +3,7 @@ package persistentwifi
 import (
 	"testing"
 
-	persistentwifiv1 "agentrepl/proto/persistentwifi/v1"
+	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 )
 
 func TestOutcomeArmNamesTheSetArm(t *testing.T) {

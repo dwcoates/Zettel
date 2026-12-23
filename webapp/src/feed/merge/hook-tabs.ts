@@ -11,7 +11,7 @@
  * A PROMPT HOOK draws nothing of its own: it is an agentic tab whose content is
  * the turn's rows (tab-panels.ts), exactly as any agent stream.
  *
- * THE LOG IS DRAWN AS ITS PATH, NOT A LINK: no agentrepl.v1.OpenInEditorRequest
+ * THE LOG IS DRAWN AS ITS PATH, NOT A LINK: no zettel.v1.OpenInEditorRequest
  * target can open a file in the daemon's state root other than a test log by
  * its token. docs/protobuf-design/deploy-queue.md records the gap.
  */

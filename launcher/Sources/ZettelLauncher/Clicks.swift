@@ -5,7 +5,7 @@ import ZettelProto
 /// The one procedure the launcher calls on a daemon.
 public protocol Daemon: Sendable {
     /// Reports one click.
-    func reportClicked(_ request: Agentrepl_V1_ReportDesktopBannerClickedRequest) async throws -> Agentrepl_V1_ReportDesktopBannerClickedResponse
+    func reportClicked(_ request: Zettel_V1_ReportDesktopBannerClickedRequest) async throws -> Zettel_V1_ReportDesktopBannerClickedResponse
 }
 
 /// Builds the Daemon at one address.
@@ -19,7 +19,7 @@ public struct ConnectDaemon: Daemon {
 
     public init(address: String) { client = ConnectClient(address: address) }
 
-    public func reportClicked(_ request: Agentrepl_V1_ReportDesktopBannerClickedRequest) async throws -> Agentrepl_V1_ReportDesktopBannerClickedResponse {
+    public func reportClicked(_ request: Zettel_V1_ReportDesktopBannerClickedRequest) async throws -> Zettel_V1_ReportDesktopBannerClickedResponse {
         try await client.unary("ReportDesktopBannerClicked", request, timeout: Self.reportTimeout)
     }
 }
@@ -56,9 +56,9 @@ public actor ClickReporter {
     /// stored on the banner. The click is reported to the advertised daemon,
     /// and to the address it names when it has handed the workspace on.
     public func clicked(token: Data) async {
-        let click: Agentrepl_V1_DesktopBannerClickToken
+        let click: Zettel_V1_DesktopBannerClickToken
         do {
-            click = try Agentrepl_V1_DesktopBannerClickToken(serializedBytes: token)
+            click = try Zettel_V1_DesktopBannerClickToken(serializedBytes: token)
         } catch {
             log.error(ClickOp.click, "a clicked banner carried no readable click token", ["cause": "\(error)"])
             return
@@ -68,13 +68,13 @@ public actor ClickReporter {
             log.error(ClickOp.click, "a banner was clicked while no daemon is advertised; it selects nothing", ["workspace": workspace])
             return
         }
-        var request = Agentrepl_V1_ReportDesktopBannerClickedRequest()
+        var request = Zettel_V1_ReportDesktopBannerClickedRequest()
         request.click = click
         await report(request, to: address, workspace: workspace, redirected: false)
     }
 
-    private func report(_ request: Agentrepl_V1_ReportDesktopBannerClickedRequest, to address: String, workspace: String, redirected: Bool) async {
-        let response: Agentrepl_V1_ReportDesktopBannerClickedResponse
+    private func report(_ request: Zettel_V1_ReportDesktopBannerClickedRequest, to address: String, workspace: String, redirected: Bool) async {
+        let response: Zettel_V1_ReportDesktopBannerClickedResponse
         do {
             response = try await dial(address).reportClicked(request)
         } catch {

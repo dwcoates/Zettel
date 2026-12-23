@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agentrepl/testrun/internal/command"
-	"agentrepl/testrun/internal/command/commandtest"
+	"zettel/testrun/internal/command"
+	"zettel/testrun/internal/command/commandtest"
 )
 
 func TestEveryHangingPlanningCommandFailsAtItsBound(t *testing.T) {

@@ -14,7 +14,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   InterruptResponseSchema,
   InterruptSuccessSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_interrupt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
 import {
   FooterActivitySettledSchema,
   FooterAgentRowWaitingForApiSchema,
@@ -367,14 +367,14 @@ describe("the activity cell", () => {
 
   it("draws a fault's cause verbatim", async () => {
     // Arrange / Act
-    await withFooter({ status: "agentReplFault" });
+    await withFooter({ status: "zettelFault" });
     // Assert
-    expect(harness.text(".footer-activity-cause")).toBe("agent-repl lost this workspace's agent");
+    expect(harness.text(".footer-activity-cause")).toBe("Zettel lost this workspace's agent");
   });
 
   it("replaces a fault's cause when the status recovers", async () => {
     // Arrange
-    await withFooter({ status: "agentReplFault" });
+    await withFooter({ status: "zettelFault" });
     // Act
     harness.fake.setFooter(WORKSPACE_ID, footerView({ status: "idle" }));
     await harness.settle();
@@ -1395,14 +1395,14 @@ describe("the shells panel's runtime clock", () => {
 describe("the activity line's relative age", () => {
   it("reads the age since the served instant", async () => {
     // Arrange / Act: stamped AT the epoch, so the age is what the clock has run.
-    await withFooter({ status: "agentReplFault", activityAtMs: 10_000n });
+    await withFooter({ status: "zettelFault", activityAtMs: 10_000n });
     // Assert
     expect(harness.text(".footer-activity-age")).toBe("· 0s ago");
   });
 
   it("grows into minutes as time passes", async () => {
     // Arrange
-    await withFooter({ status: "agentReplFault", activityAtMs: 10_000n });
+    await withFooter({ status: "zettelFault", activityAtMs: 10_000n });
     // Act
     await harness.tick(120_000);
     // Assert
@@ -1411,7 +1411,7 @@ describe("the activity line's relative age", () => {
 
   it("truncates rather than rounding the second level", async () => {
     // Arrange
-    await withFooter({ status: "agentReplFault", activityAtMs: 10_000n });
+    await withFooter({ status: "zettelFault", activityAtMs: 10_000n });
     // Act
     await harness.tick(130_000);
     // Assert

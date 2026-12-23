@@ -26,7 +26,7 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/testrun/internal/command"
+	"zettel/testrun/internal/command"
 )
 
 // ShimReachDir is the directory each spawned shim writes its v8 profiles to,

@@ -3,13 +3,13 @@
 # bin/hooks/slack-merged-reaction.sh, the built-in post_deploy hook of an
 # emoji-ack workspace.
 #
-# NOTHING REAL IS CALLED. `agent-repld`, `gh` and `gns` are fakes on PATH: the
+# NOTHING REAL IS CALLED. `zettel`, `gh` and `gns` are fakes on PATH: the
 # daemon's answer is a fixture file, GitHub answers each pull request's state
 # from a fixture directory, and every `gns` call is recorded and answered from
 # a fixture.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 # shellcheck source=/dev/null
@@ -20,16 +20,16 @@ SCRIPT="$THIS_DIR/hooks/slack-merged-reaction.sh"
 # shellcheck source=lib-harness-report.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
 
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/agent-repl-merged-reaction-test.XXXXXX")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-merged-reaction-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 FAKE_BIN="$TMP/bin"
 mkdir -p "$FAKE_BIN"
-# agent-repld: answers `workspace status` with $TMP/status.json, or fails when
+# zettel: answers `workspace status` with $TMP/status.json, or fails when
 # $TMP/status.fail exists.
-cat >"$FAKE_BIN/agent-repld" <<FAKE
+cat >"$FAKE_BIN/zettel" <<FAKE
 #!/usr/bin/env bash
-echo "\$*" >>"$TMP/agent-repld.calls"
+echo "\$*" >>"$TMP/zettel.calls"
 [ ! -e "$TMP/status.fail" ] || { echo "the daemon is down" >&2; exit 1; }
 cat "$TMP/status.json"
 FAKE
@@ -77,7 +77,7 @@ reference() { printf '{"url":"%s","label":"Originating Slack thread","ownership"
 # react — run the hook as the daemon does. RUN_RC and RUN_OUT hold its outcome.
 react() {
   set +e
-  RUN_OUT="$(AGENT_REPL_CALLING_WORKSPACE=/work/ws "$SCRIPT" 2>&1)"
+  RUN_OUT="$(ZETTEL_CALLING_WORKSPACE=/work/ws "$SCRIPT" 2>&1)"
   RUN_RC=$?
   set -e
 }
@@ -88,7 +88,7 @@ test_a_merged_announcement_gets_the_reaction() {
   links "$(owned "$PR1")" "$(announcing "$POST1" "$PR1")" "$(reference "https://acme.slack.com/archives/C0123/p1729999999000100")"
   react
   if [ "$RUN_RC" -eq 0 ] && [ "$(gns_calls)" = "slack react --channel C0123 --ts 1730000000.123456 --emoji merged" ] &&
-    grep_in "$(cat "$TMP/agent-repld.calls")" -qxF "workspace status /work/ws"; then
+    grep_in "$(cat "$TMP/zettel.calls")" -qxF "workspace status /work/ws"; then
     pass "the Slack message announcing a merged pull request gets :merged:, found through the workspace's own links"
   else
     fail "the Slack message announcing a merged pull request gets :merged:, found through the workspace's own links" "exit=$RUN_RC" "$RUN_OUT" "gns: $(gns_calls)"
@@ -195,10 +195,10 @@ test_an_announcement_that_is_no_slack_message_fails_the_hook() {
 test_a_hook_with_no_workspace_is_refused() {
   reset
   set +e
-  RUN_OUT="$(env -u AGENT_REPL_CALLING_WORKSPACE "$SCRIPT" 2>&1)"
+  RUN_OUT="$(env -u ZETTEL_CALLING_WORKSPACE "$SCRIPT" 2>&1)"
   RUN_RC=$?
   set -e
-  if [ "$RUN_RC" -eq 1 ] && grep_in "$RUN_OUT" -qF "AGENT_REPL_CALLING_WORKSPACE is unset"; then
+  if [ "$RUN_RC" -eq 1 ] && grep_in "$RUN_OUT" -qF "ZETTEL_CALLING_WORKSPACE is unset"; then
     pass "a run with no calling workspace is refused"
   else
     fail "a run with no calling workspace is refused" "exit=$RUN_RC" "$RUN_OUT"

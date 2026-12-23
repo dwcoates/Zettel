@@ -14,7 +14,7 @@ import (
 // every workspace page dials the daemon that served it, on its own origin.
 
 // webhostOrigin is the web view host's origin on any daemon's port
-// (lisp/webhost.el `agent-repl-webhost-url`).
+// (lisp/webhost.el `zettel-workspace-webhost-url`).
 var webhostOrigin = regexp.MustCompile(`^http://host\.localhost:[0-9]+$`)
 
 // connectExposedHeaders are the response headers a Connect client reads.

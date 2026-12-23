@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"agent-repld/internal/textline"
+	"zettel/daemon/internal/textline"
 )
 
 const turnActivity = "Moved the footer's stall detail into its own row."

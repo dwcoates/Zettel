@@ -8,11 +8,11 @@ import (
 	"slices"
 	"strings"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
-// A FAMILY STAYS IN ONE LIST OF THE ROSTER (agentrepl.v1 family.proto). A
+// A FAMILY STAYS IN ONE LIST OF THE ROSTER (zettel.v1 family.proto). A
 // child workspace merges into its parent's worktree and is drawn and tabbed
 // right after it, so a parent never leaves the Open section while a child is
 // open, and no open child is made under a parent outside it. The rules, each
@@ -214,7 +214,7 @@ func openLanders(ctx context.Context, q sqlrows.Querier, id WorkspaceID, descend
 }
 
 // OpenChildren answers PARENT's open direct children (openChildSQL), in place
-// order: the workspaces it coordinates (agentrepl.v1.WorkspaceStatus.children).
+// order: the workspaces it coordinates (zettel.v1.WorkspaceStatus.children).
 func (s *store) OpenChildren(ctx context.Context, parent WorkspaceID) ([]FamilyRef, error) {
 	var out []FamilyRef
 	err := s.read(ctx, "daemon.wsm.open_children", dlog.Context{"parent": string(parent)}, func(ctx context.Context) error {
@@ -267,7 +267,7 @@ func refuseOpenChildren(ctx context.Context, q familyQuerier, id WorkspaceID) er
 }
 
 // ChildrenPolicy is what a user's or an agent's finish does with the
-// workspace's open family (agentrepl.v1.FinishWorkspaceDelivered
+// workspace's open family (zettel.v1.FinishWorkspaceDelivered
 // .deparent_children).
 type ChildrenPolicy int
 

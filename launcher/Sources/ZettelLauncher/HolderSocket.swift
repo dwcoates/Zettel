@@ -1,6 +1,6 @@
 import Foundation
 
-/// The socket holder's two answers (agentrepl/logging/sockethold).
+/// The socket holder's two answers (zettel/logging/sockethold).
 let holderStatusOK = UInt8(ascii: "1")
 let holderStatusRefused = UInt8(ascii: "0")
 
@@ -23,7 +23,7 @@ public func unixSocketAddress(_ path: String) -> sockaddr_un? {
 /// Takes the listening socket `name` from the socket holder serving
 /// `control`: one line naming it, then one status byte with the socket's fd
 /// attached (SCM_RIGHTS), or a refusal and its reason
-/// (agentrepl/logging/sockethold.Take). The holder owns the socket for good,
+/// (zettel/logging/sockethold.Take). The holder owns the socket for good,
 /// so it outlives every restart of the launcher, and a daemon's dial made
 /// while the launcher is down queues in its backlog.
 public func takeHeldSocket(control: String, name: String) throws -> Int32 {

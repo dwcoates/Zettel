@@ -11,7 +11,7 @@ import (
 	"context"
 	"testing"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // healedVersion is the conversion version the re-read runs under, one past

@@ -16,12 +16,12 @@
 package shimv1
 
 import (
-	v1 "agentrepl/proto/conversation/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
 )
 
 const (
@@ -395,7 +395,7 @@ const file_shim_v1_endpoint_hibernate_proto_rawDesc = "" +
 	"\x04live\x18\x04 \x01(\v2\x1c.conversation.v1.SessionLiveH\x00R\x04liveB\x06\n" +
 	"\x04kindJ\x04\b\x02\x10\x03R\x11compaction_failed\"\x17\n" +
 	"\x15HibernateTurnInFlight\"\x14\n" +
-	"\x12HibernateNoSessionB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"\x12HibernateNoSessionB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_hibernate_proto_rawDescOnce sync.Once

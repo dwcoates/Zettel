@@ -1,7 +1,7 @@
 # GitHub merge queue following: protobuf design record
 
 A workspace that lands work through a repository's GITHUB merge queue (not
-agent-repl's own landing queue) has no way to learn that its pull request
+Zettel's own landing queue) has no way to learn that its pull request
 joined the queue, moved up it, was removed from it, or landed, short of
 reading GitHub itself. The owner asked (2026-11-06) for the daemon to follow
 the GitHub merge queue in two ways: per pull request, so a workspace learns
@@ -16,8 +16,8 @@ the protobufs together.
   request through its base branch's GitHub merge queue, and may follow a
   whole queue.
 - What is built: a new event on the existing pull-request subscription
-  (`agentrepl.v1.PullRequestNoticeEvent`), new activity arms on
-  `agentrepl.v1.PullRequestActivity`, and a new subscription kind, to a
+  (`zettel.v1.PullRequestNoticeEvent`), new activity arms on
+  `zettel.v1.PullRequestActivity`, and a new subscription kind, to a
   repository branch's merge queue, with its own three agent-API rpcs and its
   own notice.
 - Frontend component: none. Both notices are deferred prompts the feed draws
@@ -25,10 +25,10 @@ the protobufs together.
 - Systems: daemon (`prwatch` watcher and reader, the `ghclient` leaf which
   gains a GraphQL call, the server's agent-API handlers, prompt-origin
   classification, the feed's author labels), state store `wsm` (one new event
-  bit, two new tables), the `agent-repld` CLI (new verbs and the new event
+  bit, two new tables), the `zettel` CLI (new verbs and the new event
   name), Emacs (`lisp/wire-common.el`'s list of origins no client sends), the
   fake daemon (`lisp/testsupport/fakedaemon`), harness (the
-  `/agent-repl-workspaces` skill, a new brief).
+  `/zettel-workspaces` skill, a new brief).
 - Non-additive changes: none to the wire. Every proto change is a new enum
   value, a new oneof arm, a new optional field, a new message or a new rpc.
   An owned link's subscription asks for every event, so every owned pull
@@ -50,7 +50,7 @@ the protobufs together.
 
 ## Iteration sequence
 
-Transport: the existing ConnectRPC `agentrepl.v1.AgentRepl` service. Suites:
+Transport: the existing ConnectRPC `zettel.v1.Zettel` service. Suites:
 the three new rpcs join the AGENT API section beside the pull-request rpcs.
 Order walked, top-down by containment: (1) the shared merge-queue vocabulary
 in `pull_request.proto` (entry state, position) and the pull request's new
@@ -120,7 +120,7 @@ and emptied.
 WHY: the owner's second case, responding to the queue whenever it moves.
 
 Reasoning that settled it:
-- Every name carries `Github` so nothing reads as agent-repl's own landing
+- Every name carries `Github` so nothing reads as Zettel's own landing
   queue (`MergeQueue*`, `SubscribeMergeQueue`), which the owner named as a
   different thing.
 - The subscription has no event filter. Every change to a queue is the same

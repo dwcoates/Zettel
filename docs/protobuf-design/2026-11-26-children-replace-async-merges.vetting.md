@@ -6,9 +6,9 @@
   subagent's transcript, the `agent-<id>.jsonl` side transcript it writes
   under its spawning session's directory, the way it forks a main session's
   transcript.
-- **Affected if false**: `agentrepl.v1.WorkspaceContextOriginSubagent` and
-  the `subagent` arm of `agentrepl.v1.WorkspaceContextOrigin`, and
-  `agentrepl.v1.CreateWorkspaceUnknownSubagent`.
+- **Affected if false**: `zettel.v1.WorkspaceContextOriginSubagent` and
+  the `subagent` arm of `zettel.v1.WorkspaceContextOrigin`, and
+  `zettel.v1.CreateWorkspaceUnknownSubagent`.
   - Without it, a child landing a subagent's branch can only fork its
     spawning workspace, as the async merge's subagent maker did.
 - **How to verify**: in the shim's fork path

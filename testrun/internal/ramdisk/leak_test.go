@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/proctable"
-	"agentrepl/testrun/reap"
+	"zettel/testrun/internal/proctable"
+	"zettel/testrun/reap"
 )
 
 // liveRecord writes a record and holds its lock for the test's life.

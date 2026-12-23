@@ -3,12 +3,12 @@ package feed
 import (
 	"strings"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedmarker"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedmarker"
 )
 
 // A VENDOR NOTICE AND THE FAULT IT REPORTS ARE ONE CARD. The vendor's tooling
@@ -101,10 +101,10 @@ func noticeText(row *frontendv1.FeedRow) (string, bool) {
 }
 
 // faultEndingMarker is ROW's marker when ROW is a turn ending that raised a
-// fault (a vendor or an agent-repl fault), nil otherwise.
+// fault (a vendor or a Zettel fault), nil otherwise.
 func faultEndingMarker(row *frontendv1.FeedRow) *frontendv1.FeedOutcomeMarker {
 	marker := row.GetTurnEnded().GetErrored().GetMarker()
-	if marker.GetVendorFault() == nil && marker.GetAgentReplFault() == nil {
+	if marker.GetVendorFault() == nil && marker.GetZettelFault() == nil {
 		return nil
 	}
 	return marker

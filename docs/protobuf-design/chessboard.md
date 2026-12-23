@@ -1,13 +1,13 @@
 # Chess board service (`chessboard.v1`)
 
 The chess board feed's backend moves out of the daemon into its own auxiliary service,
-`daemon/cmd/agent-repl-chessboard`, per section 5.4 of `docs/investigations/2026-11-26-daemon-refactor-plan.md` and the
-procedure `/agent-repl-extract-service`. The design below was settled autonomously (owner direction, 2026-11-27).
+`daemon/cmd/zettel-chessboard`, per section 5.4 of `docs/investigations/2026-11-26-daemon-refactor-plan.md` and the
+procedure `/zettel-extract-service`. The design below was settled autonomously (owner direction, 2026-11-27).
 
 ## Core design principles
 
 - **Frontends never see this package.** The daemon translates each message one to one into `frontend.v1` and
-  `agentrepl.v1`, and holds no chess logic.
+  `zettel.v1`, and holds no chess logic.
   - Consequence: the feed's `frontend.v1.FeedChessBoard`, the square token and the heading are composed by the daemon.
   - Does not claim: that the messages are shaped like `frontend.v1`. They are shaped for the service's own state.
 - **The package imports no core package and no other service's package.** Every field is spelled in it.
@@ -59,7 +59,7 @@ procedure `/agent-repl-extract-service`. The design below was settled autonomous
 
 ### 5. Deploying the chess board service
 
-- `agentrepl.v1.DeployComponent` has `DEPLOY_COMPONENT_CHESSBOARD` (13), so a deploy reports the service as its own
+- `zettel.v1.DeployComponent` has `DEPLOY_COMPONENT_CHESSBOARD` (13), so a deploy reports the service as its own
   component, and `frontend.v1.FooterStatusActivityUpdateComponent` gains `chessboard` (12,
   `FooterStatusActivityUpdateComponentChessboard {}`), so the footer's update line names it among what a deploy
   restarts. The webapp draws a component by its arm's name, so it needs nothing more.

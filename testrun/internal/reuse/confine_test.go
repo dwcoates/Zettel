@@ -7,27 +7,27 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/testrun/internal/cores"
+	"zettel/testrun/internal/cores"
 )
 
 func TestConfinedEnvKeepsOnlyWhatTheKeyCoversOrTheRunOwns(t *testing.T) {
 	// Arrange
 	environ := []string{
 		"HOME=/h", "PATH=/bin", "GOFLAGS=-p=1", "CGO_ENABLED=0", // keyed
-		"TMPDIR=/t", "AGENT_REPL_TEST_SHORT_BASE=/s", "AGENT_REPL_BACKGROUND_PRIORITY=nice-19", // run-scoped
-		"AGENT_REPL_TEST_CORE_SEATS_HELD=42",                                      // run-scoped
-		"AGENT_REPL_TEST_PROGRAMS=/p",                                             // the unit's own
-		"CLAUDE_CONFIG_DIR=/c", "AGENT_REPL_LOG_LEVEL=debug", "TERM_SESSION_ID=x", // dropped
+		"TMPDIR=/t", "ZETTEL_TEST_SHORT_BASE=/s", "ZETTEL_BACKGROUND_PRIORITY=nice-19", // run-scoped
+		"ZETTEL_TEST_CORE_SEATS_HELD=42",                                      // run-scoped
+		"ZETTEL_TEST_PROGRAMS=/p",                                             // the unit's own
+		"CLAUDE_CONFIG_DIR=/c", "ZETTEL_LOG_LEVEL=debug", "TERM_SESSION_ID=x", // dropped
 		"GOPRIVATE=example.com/*", "GOPROXY=off", "LANG=en_US.UTF-8", "LC_ALL=C", "TZ=UTC", // dropped
 		"GOENV=/somewhere/go.env", // canonical, overridden
 	}
 
 	// Act
-	got := ConfinedEnv(environ, map[string]bool{"AGENT_REPL_TEST_PROGRAMS": true})
+	got := ConfinedEnv(environ, map[string]bool{"ZETTEL_TEST_PROGRAMS": true})
 
 	// Assert
 	want := []string{"HOME=/h", "PATH=/bin", "GOFLAGS=-p=1", "CGO_ENABLED=0", "TMPDIR=/t",
-		"AGENT_REPL_TEST_SHORT_BASE=/s", "AGENT_REPL_BACKGROUND_PRIORITY=nice-19", "AGENT_REPL_TEST_CORE_SEATS_HELD=42", "AGENT_REPL_TEST_PROGRAMS=/p",
+		"ZETTEL_TEST_SHORT_BASE=/s", "ZETTEL_BACKGROUND_PRIORITY=nice-19", "ZETTEL_TEST_CORE_SEATS_HELD=42", "ZETTEL_TEST_PROGRAMS=/p",
 		"GOENV=off"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("ConfinedEnv = %v, want %v", got, want)
@@ -36,7 +36,7 @@ func TestConfinedEnvKeepsOnlyWhatTheKeyCoversOrTheRunOwns(t *testing.T) {
 
 func TestKeyedEnvHoldsOnlyKeyedValues(t *testing.T) {
 	// Act
-	got := KeyedEnv([]string{"PATH=/bin", "GOFLAGS=-p=1", "TMPDIR=/t", "AGENT_REPL_LOG_LEVEL=debug", "GOPRIVATE=x", "LANG=C", "GOENV=/e"})
+	got := KeyedEnv([]string{"PATH=/bin", "GOFLAGS=-p=1", "TMPDIR=/t", "ZETTEL_LOG_LEVEL=debug", "GOPRIVATE=x", "LANG=C", "GOENV=/e"})
 
 	// Assert
 	want := map[string]string{"PATH": "/bin", "GOFLAGS": "-p=1", "GOENV": "off"}
@@ -54,7 +54,7 @@ func TestTheConfinedEnvironmentIsTheSameUnderEveryStartingProcess(t *testing.T) 
 	// Arrange
 	shared := []string{"HOME=/h", "PATH=/bin", "USER=u", "LOGNAME=u", "SHELL=/bin/zsh"}
 	daemon := append(slices.Clone(shared), "GOPRIVATE=example.com/*", "LANG=en_US.UTF-8", "LC_TERMINAL=iTerm2")
-	service := append(slices.Clone(shared), "XPC_SERVICE_NAME=agent-repl-tests", "GOENV=/elsewhere")
+	service := append(slices.Clone(shared), "XPC_SERVICE_NAME=zettel-tests", "GOENV=/elsewhere")
 
 	// Act
 	keyDaemon, keyService := KeyedEnv(daemon), KeyedEnv(service)

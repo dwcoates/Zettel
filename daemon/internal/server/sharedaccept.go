@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // SharedAccept is the daemon's listener: its own private one, which every

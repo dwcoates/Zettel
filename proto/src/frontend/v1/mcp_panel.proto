@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package frontend.v1;
 
-option go_package = "agentrepl/proto/frontend/v1;frontendv1";
+option go_package = "zettel/proto/frontend/v1;frontendv1";
 
 // THE /mcp PANEL: each MCP server and where it stands, from the vendor's
 // structured status answer. Daemon-resolved; the WEBAPP owns the rendering.

@@ -5,7 +5,7 @@
 - Carries merges of `overhaul/shim` 731aa5f00 and `overhaul/integration` (landing 6: protos d46e601e7, bindings 8a98e4fca).
 - Agent worktrees under ~/.config/doom-overhaul/store-agents/: NONE. No agents running. The lead is parked, resident.
 
-## Verified green at 6e2795771 (both with -race, AGENT_REPL_FORBID_VENDOR_CALLS=1)
+## Verified green at 6e2795771 (both with -race, ZETTEL_FORBID_VENDOR_CALLS=1)
 - Store (agent-shim/shim-store): build, vet, gofmt, staticcheck U1000 zero, `go test -race -count=1 ./...` 6/6 ok.
 - Sidecar (agent-shim/claude/shim-sidecar): same gate, 9/9 ok (integration ~230s with node; mock scenarios included).
 
@@ -43,6 +43,6 @@ Not deleted: agent-shim/wire — still imported by the daemon; its deletion belo
 
 ## Cross-team facts recorded for integration (unchanged)
 - Pins: connectrpc.com/connect v1.17.0 + golang.org/x/net v0.43.0, go 1.23.x everywhere.
-- Private test socket: env AGENT_REPL_STORE_SOCKET; a flag beats it (store --socket, sidecar --store-socket).
+- Private test socket: env ZETTEL_STORE_SOCKET; a flag beats it (store --socket, sidecar --store-socket).
 - Connect standing streams: consumers cancel the stream context; acceptance is silent, refusal is CodeNotFound on first Receive; servers flush headers on accepting a stream.
-- Correlation keys: producer, agent_id, vendor_session_id, book_agent_id, write_id, upsert_key, position, write_seq, watch_token_hash, rpc, refusal_site, refusal_kind, statement, file_id, path, offset, task_id, activity_id, turn_id, reason, attempt, backoff_ms; request_id via X-Agent-Repl-Request-Id (store only; the sidecar serves no inbound rpc).
+- Correlation keys: producer, agent_id, vendor_session_id, book_agent_id, write_id, upsert_key, position, write_seq, watch_token_hash, rpc, refusal_site, refusal_kind, statement, file_id, path, offset, task_id, activity_id, turn_id, reason, attempt, backoff_ms; request_id via X-Zettel-Request-Id (store only; the sidecar serves no inbound rpc).

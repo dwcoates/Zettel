@@ -7,13 +7,13 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/resolve/feed"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/publish"
+	"zettel/daemon/internal/resolve/feed"
 )
 
 const opComposerEntries = "daemon.server.composer_entries"
@@ -30,7 +30,7 @@ const opComposerEntries = "daemon.server.composer_entries"
 //   - the root feed's watch: the node point's entry answers
 //     (frontend.v1.FeedComposerEntry), which the webapp highlights;
 //   - the host view: the labels that answer nothing
-//     (agentrepl.v1.HostComposerEntries), which Emacs marks.
+//     (zettel.v1.HostComposerEntries), which Emacs marks.
 //
 // WHILE A PROMPT IS SELECTED the composer is editing a sent prompt's entry
 // (selectEntry) or replying to a prompt: neither answers a response the
@@ -67,13 +67,13 @@ func (s *server) composerReply(ws ids.WorkspaceID) (*frontendv1.FeedId, bool) {
 // endpoint_report_composer_entries.proto.
 func (s *server) ReportComposerEntries(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ReportComposerEntriesRequest],
-) (*connect.Response[agentreplv1.ReportComposerEntriesResponse], error) {
+	req *connect.Request[zettelv1.ReportComposerEntriesRequest],
+) (*connect.Response[zettelv1.ReportComposerEntriesResponse], error) {
 	const rpc = "ReportComposerEntries"
 	if err := validateReportComposerEntriesRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.ReportComposerEntriesResponse{}
+	resp := &zettelv1.ReportComposerEntriesResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -87,14 +87,14 @@ func (s *server) ReportComposerEntries(
 		"labels": len(report.labels), "at_point": report.atPoint,
 	})
 	s.composerChanges.Emit(ws)
-	resp.Result = &agentreplv1.ReportComposerEntriesResponse_Success{Success: &agentreplv1.ReportComposerEntriesSuccess{}}
+	resp.Result = &zettelv1.ReportComposerEntriesResponse_Success{Success: &zettelv1.ReportComposerEntriesSuccess{}}
 	return connect.NewResponse(resp), nil
 }
 
 // validateReportComposerEntriesRequest refuses a request naming no workspace,
 // an empty label, or no entry at point, or a point entry the labels do not
 // hold, as InvalidArgument.
-func validateReportComposerEntriesRequest(req *agentreplv1.ReportComposerEntriesRequest) *connect.Error {
+func validateReportComposerEntriesRequest(req *zettelv1.ReportComposerEntriesRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
@@ -104,8 +104,8 @@ func validateReportComposerEntriesRequest(req *agentreplv1.ReportComposerEntries
 		}
 	}
 	switch at := req.GetAtPoint().GetAt().(type) {
-	case *agentreplv1.ComposerEntryAtPoint_None:
-	case *agentreplv1.ComposerEntryAtPoint_Entry:
+	case *zettelv1.ComposerEntryAtPoint_None:
+	case *zettelv1.ComposerEntryAtPoint_Entry:
 		if !slices.Contains(req.GetLabels(), at.Entry.GetLabel()) {
 			return invalid("at_point.entry.label", "the entry at point is one of the reported labels")
 		}
@@ -119,13 +119,13 @@ func validateReportComposerEntriesRequest(req *agentreplv1.ReportComposerEntries
 // answers. See endpoint_find_entry_neighbor.proto.
 func (s *server) FindEntryNeighbor(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.FindEntryNeighborRequest],
-) (*connect.Response[agentreplv1.FindEntryNeighborResponse], error) {
+	req *connect.Request[zettelv1.FindEntryNeighborRequest],
+) (*connect.Response[zettelv1.FindEntryNeighborResponse], error) {
 	const rpc = "FindEntryNeighbor"
 	if err := validateFindEntryNeighborRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.FindEntryNeighborResponse{}
+	resp := &zettelv1.FindEntryNeighborResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -133,33 +133,33 @@ func (s *server) FindEntryNeighbor(
 	ws := subject.Record.ID
 	label := req.Msg.GetLabel()
 	way := neighborWayOf(req.Msg.GetDirection())
-	success := &agentreplv1.FindEntryNeighborSuccess{Neighbor: &agentreplv1.FindEntryNeighborSuccess_None{None: &agentreplv1.FindEntryNeighborNone{}}}
+	success := &zettelv1.FindEntryNeighborSuccess{Neighbor: &zettelv1.FindEntryNeighborSuccess_None{None: &zettelv1.FindEntryNeighborNone{}}}
 	reply, answers := s.composerReply(ws)
 	neighbor, ok := "", false
 	if answers {
 		neighbor, ok = s.deps.Feed.EntryNeighbor(ws, reply, label, way)
 	}
 	if ok {
-		success.Neighbor = &agentreplv1.FindEntryNeighborSuccess_Found{Found: &agentreplv1.FindEntryNeighborFound{Label: neighbor}}
+		success.Neighbor = &zettelv1.FindEntryNeighborSuccess_Found{Found: &zettelv1.FindEntryNeighborFound{Label: neighbor}}
 	}
 	subject.Log.Debug(opComposerEntries, "answered an entry line's neighbor", dlog.Context{
 		"label": label, "way": way.String(), "reply": reply.GetValue(), "answers": answers, "neighbor": neighbor, "found": ok,
 	})
-	resp.Result = &agentreplv1.FindEntryNeighborResponse_Success{Success: success}
+	resp.Result = &zettelv1.FindEntryNeighborResponse_Success{Success: success}
 	return connect.NewResponse(resp), nil
 }
 
 // neighborWayOf is the feed's NeighborWay for DIRECTION, which validation
 // has seen name a way.
-func neighborWayOf(direction *agentreplv1.EntryNeighborDirection) feed.NeighborWay {
+func neighborWayOf(direction *zettelv1.EntryNeighborDirection) feed.NeighborWay {
 	switch direction.GetWay().(type) {
-	case *agentreplv1.EntryNeighborDirection_Next:
+	case *zettelv1.EntryNeighborDirection_Next:
 		return feed.NeighborNext
-	case *agentreplv1.EntryNeighborDirection_Previous:
+	case *zettelv1.EntryNeighborDirection_Previous:
 		return feed.NeighborPrevious
-	case *agentreplv1.EntryNeighborDirection_Following:
+	case *zettelv1.EntryNeighborDirection_Following:
 		return feed.NeighborFollowing
-	case *agentreplv1.EntryNeighborDirection_Enclosing:
+	case *zettelv1.EntryNeighborDirection_Enclosing:
 		return feed.NeighborEnclosing
 	}
 	panic(fmt.Sprintf("FindEntryNeighbor: validated direction carries way %T", direction.GetWay()))
@@ -167,7 +167,7 @@ func neighborWayOf(direction *agentreplv1.EntryNeighborDirection) feed.NeighborW
 
 // validateFindEntryNeighborRequest refuses a request naming no workspace, no
 // label or no direction as InvalidArgument.
-func validateFindEntryNeighborRequest(req *agentreplv1.FindEntryNeighborRequest) *connect.Error {
+func validateFindEntryNeighborRequest(req *zettelv1.FindEntryNeighborRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}

@@ -18,15 +18,15 @@ import (
 	"regexp"
 	"strings"
 
-	"agent-repld/internal/dirpath"
-	"agent-repld/internal/mdinline"
-	"agent-repld/internal/usersetup"
+	"zettel/daemon/internal/dirpath"
+	"zettel/daemon/internal/mdinline"
+	"zettel/daemon/internal/usersetup"
 )
 
 // EnvOwners names the GitHub owner of each further account root, as
 // comma-separated `<config-dir>=<owner>` pairs. A config dir may start with
 // `~/`. A pair naming the work root replaces its built-in owner.
-const EnvOwners = "AGENT_REPL_GITHUB_OWNERS"
+const EnvOwners = "ZETTEL_GITHUB_OWNERS"
 
 // WorkOwner is the GitHub organization the Chess.com work account's
 // repositories live under, the work root's built-in owner while the Chess.com

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # run.sh — the show-chess-game skill's driver: finding a CEE CLI session and
-# the game live in it, for agent-repl's show_chess_board tool.
+# the game live in it, for Zettel's show_chess_board tool.
 #
 # Verbs:
 #   --list-sessions        Print every CEE CLI session id, one per line.

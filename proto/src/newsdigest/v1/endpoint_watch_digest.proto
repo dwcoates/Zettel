@@ -7,7 +7,7 @@ package newsdigest.v1;
 
 import "newsdigest/v1/digest.proto";
 
-option go_package = "agentrepl/proto/newsdigest/v1;newsdigestv1";
+option go_package = "zettel/proto/newsdigest/v1;newsdigestv1";
 
 // Opens the standing watch. It carries nothing: the standing is the
 // machine's, never a caller's.

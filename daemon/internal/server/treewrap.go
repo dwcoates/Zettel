@@ -6,9 +6,9 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/wsm"
 )
 
 // UpdateTreeWrapColumns sets or clears the column width a workspace's response
@@ -17,13 +17,13 @@ import (
 // width outside the accepted range answers invalid_columns with the range.
 func (s *server) UpdateTreeWrapColumns(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateTreeWrapColumnsRequest],
-) (*connect.Response[agentreplv1.UpdateTreeWrapColumnsResponse], error) {
+	req *connect.Request[zettelv1.UpdateTreeWrapColumnsRequest],
+) (*connect.Response[zettelv1.UpdateTreeWrapColumnsResponse], error) {
 	const rpc = "UpdateTreeWrapColumns"
 	if err := validateUpdateTreeWrapColumnsRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.UpdateTreeWrapColumnsResponse{}
+	resp := &zettelv1.UpdateTreeWrapColumnsResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -32,8 +32,8 @@ func (s *server) UpdateTreeWrapColumns(
 	if err := s.deps.Verbs.UpdateTreeWrapColumns(ctx, subject.Record.ID, columns); err != nil {
 		var outside *wsm.TreeWrapRangeError
 		if errors.As(err, &outside) {
-			resp.Result = &agentreplv1.UpdateTreeWrapColumnsResponse_Error{Error: &agentreplv1.UpdateTreeWrapColumnsError{
-				Cause: &agentreplv1.UpdateTreeWrapColumnsError_InvalidColumns{InvalidColumns: &agentreplv1.UpdateTreeWrapColumnsInvalidColumns{
+			resp.Result = &zettelv1.UpdateTreeWrapColumnsResponse_Error{Error: &zettelv1.UpdateTreeWrapColumnsError{
+				Cause: &zettelv1.UpdateTreeWrapColumnsError_InvalidColumns{InvalidColumns: &zettelv1.UpdateTreeWrapColumnsInvalidColumns{
 					Requested: outside.Requested, Minimum: wsm.MinTreeWrapColumns, Maximum: wsm.MaxTreeWrapColumns,
 				}},
 			}}
@@ -41,20 +41,20 @@ func (s *server) UpdateTreeWrapColumns(
 		}
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
-	standing := &agentreplv1.UpdateTreeWrapColumnsSuccess{
-		Standing: &agentreplv1.UpdateTreeWrapColumnsSuccess_Auto{Auto: &agentreplv1.UpdateTreeWrapColumnsStandingAuto{}},
+	standing := &zettelv1.UpdateTreeWrapColumnsSuccess{
+		Standing: &zettelv1.UpdateTreeWrapColumnsSuccess_Auto{Auto: &zettelv1.UpdateTreeWrapColumnsStandingAuto{}},
 	}
 	if columns != nil {
-		standing.Standing = &agentreplv1.UpdateTreeWrapColumnsSuccess_Columns{
-			Columns: &agentreplv1.UpdateTreeWrapColumnsStandingColumns{Columns: *columns},
+		standing.Standing = &zettelv1.UpdateTreeWrapColumnsSuccess_Columns{
+			Columns: &zettelv1.UpdateTreeWrapColumnsStandingColumns{Columns: *columns},
 		}
 	}
-	resp.Result = &agentreplv1.UpdateTreeWrapColumnsResponse_Success{Success: standing}
+	resp.Result = &zettelv1.UpdateTreeWrapColumnsResponse_Success{Success: standing}
 	return connect.NewResponse(resp), nil
 }
 
 // treeWrapColumnsOf is the width a validated request asks: nil for clear.
-func treeWrapColumnsOf(req *agentreplv1.UpdateTreeWrapColumnsRequest) *uint32 {
+func treeWrapColumnsOf(req *zettelv1.UpdateTreeWrapColumnsRequest) *uint32 {
 	if set := req.GetSet(); set != nil {
 		columns := set.GetColumns()
 		return &columns

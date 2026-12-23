@@ -3,7 +3,7 @@
 // src/viewed-downtime.ts.
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ReportedLatencyKind } from "../../proto/gen/ts/agentrepl/v1/endpoint_report_latencies_pb";
+import { ReportedLatencyKind } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import { createPresence, type PresenceSource } from "../src/presence.js";
 import { watchViewedDowntime } from "../src/viewed-downtime.js";
 import { FakeLatencyEnv } from "./fake-latency-env.js";

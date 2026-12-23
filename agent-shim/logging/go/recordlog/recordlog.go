@@ -1,6 +1,6 @@
-// Package recordlog is the one record writer of agent-repl's standalone
+// Package recordlog is the one record writer of Zettel's standalone
 // services (learn, the test service): every record a service writes goes
-// through a Logger, as one JSON line in the record shape every agent-repl
+// through a Logger, as one JSON line in the record shape every Zettel
 // runtime shares (timestamp, runtime, pid, level, verbosity, operation,
 // message, site, template, context), so bin/logs.sh merges it with the
 // others. Each service names its runtime once, at New.
@@ -20,8 +20,8 @@ import (
 	"sync"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/logging/logsite"
+	sharedlogging "zettel/logging"
+	"zettel/logging/logsite"
 )
 
 // template is a log message's template: a string constant, never a value
@@ -149,11 +149,11 @@ func (l *Logger) write(level, operation, template, function string, ctx Context)
 }
 
 // Open opens RUNTIME's log at PATH: a size-capped rotating file, its level
-// chosen by AGENT_REPL_LOG_LEVEL and sharedlogging.UntilEnvironment, records
+// chosen by ZETTEL_LOG_LEVEL and sharedlogging.UntilEnvironment, records
 // the file refuses written to TERMINAL. The selection's note, when it has
 // one, is the first record. It answers the logger and the file's close.
 func Open(runtime, path string, terminal io.Writer, getenv func(string) string, clock func() time.Time) (*Logger, func() error, error) {
-	selection, err := sharedlogging.SelectLevel(getenv("AGENT_REPL_LOG_LEVEL"), getenv(sharedlogging.UntilEnvironment), clock())
+	selection, err := sharedlogging.SelectLevel(getenv("ZETTEL_LOG_LEVEL"), getenv(sharedlogging.UntilEnvironment), clock())
 	if err != nil {
 		return nil, nil, err
 	}

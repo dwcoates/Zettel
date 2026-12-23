@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/wsm"
 )
 
 // windowFixture is a fixture whose log holds, in the hour after t0, siteA at

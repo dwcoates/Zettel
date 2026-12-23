@@ -1,11 +1,11 @@
 package stack
 
 import (
-	"agentrepl/e2e/kit"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"zettel/e2e/kit"
 )
 
 // The harness's own unit tests: the two helpers whose silent misbehavior does

@@ -129,7 +129,7 @@ export {
 export interface CliArgs {
   /** The unix socket to serve shim.v1 on. */
   readonly listen?: string;
-  /** The store's unix socket. Falls back to AGENT_REPL_STORE_SOCKET. */
+  /** The store's unix socket. Falls back to ZETTEL_STORE_SOCKET. */
   readonly storeSocket?: string;
   /** The inherited, already-open durable log descriptor. Always 3. */
   readonly logFd?: 3;
@@ -249,14 +249,14 @@ export function requireServingArgs(
 // environment
 // ---------------------------------------------------------------------------
 
-/** The default state root, shared with every other agent-repl process. */
+/** The default state root, shared with every other Zettel process. */
 export const DEFAULT_STATE_DIR_NAME = ".claude-emacs";
 
 /** The env var naming the store socket when `--store-socket` is absent. */
-export const STORE_SOCKET_ENV = "AGENT_REPL_STORE_SOCKET";
+export const STORE_SOCKET_ENV = "ZETTEL_STORE_SOCKET";
 
 /** The env var the daemon sets to prove it spawned us. */
-export const OWNED_ENV = "AGENT_REPL_OWNED";
+export const OWNED_ENV = "ZETTEL_OWNED";
 
 /**
  * The daemon's own correlation id for this shim, for LOGGING ONLY.
@@ -265,7 +265,7 @@ export const OWNED_ENV = "AGENT_REPL_OWNED";
  * It exists so a daemon log line and a shim log line about the same host
  * session can be joined without either side inferring the other's identity.
  */
-export const SESSION_ID_ENV = "AGENT_REPL_SESSION_ID";
+export const SESSION_ID_ENV = "ZETTEL_SESSION_ID";
 
 /**
  * The cold gate's lateness override, honored ONLY under `--fake`.
@@ -278,7 +278,7 @@ export const SESSION_ID_ENV = "AGENT_REPL_SESSION_ID";
  * NOW instead, and nothing else. A production shim never judges a cache as if
  * later than it is.
  */
-export const FAKE_COLD_GATE_LATER_ENV = "AGENT_REPL_FAKE_COLD_GATE_LATER_MS";
+export const FAKE_COLD_GATE_LATER_ENV = "ZETTEL_FAKE_COLD_GATE_LATER_MS";
 
 /**
  * Resolve one `--fake`-only millisecond override.
@@ -347,7 +347,7 @@ export function resolveColdGateLaterMs(env: NodeJS.ProcessEnv, fake: boolean, lo
  * Refused for a real session: a production shim told to give up on a tail
  * immediately would cut streams exactly where a terminal was owed.
  */
-export const FAKE_WATCHER_CONCLUSION_BUDGET_ENV = "AGENT_REPL_FAKE_WATCHER_CONCLUSION_BUDGET_MS";
+export const FAKE_WATCHER_CONCLUSION_BUDGET_ENV = "ZETTEL_FAKE_WATCHER_CONCLUSION_BUDGET_MS";
 
 /**
  * Resolve the watcher-conclusion budget for this process.
@@ -383,7 +383,7 @@ export function resolveWatcherConclusionBudgetMs(
  * Refused for a real session: a production shim told to retry with no backoff
  * would hammer a store that is merely restarting.
  */
-export const FAKE_STORE_BACKOFF_ENV = "AGENT_REPL_FAKE_STORE_BACKOFF_MS";
+export const FAKE_STORE_BACKOFF_ENV = "ZETTEL_FAKE_STORE_BACKOFF_MS";
 
 /**
  * Resolve the store retry policy for this process.
@@ -453,15 +453,15 @@ export function resolveRetryPolicy(
  * session: a production shim told to probe every millisecond, or to give up
  * at once, would break the owner's ruling.
  */
-export const FAKE_NETWORK_RESUME_INTERVAL_ENV = "AGENT_REPL_FAKE_NETWORK_RESUME_INTERVAL_MS";
-export const FAKE_NETWORK_RESUME_WINDOW_ENV = "AGENT_REPL_FAKE_NETWORK_RESUME_WINDOW_MS";
+export const FAKE_NETWORK_RESUME_INTERVAL_ENV = "ZETTEL_FAKE_NETWORK_RESUME_INTERVAL_MS";
+export const FAKE_NETWORK_RESUME_WINDOW_ENV = "ZETTEL_FAKE_NETWORK_RESUME_WINDOW_MS";
 
 /**
  * The mocked vendor's API REACHABILITY GATE: a path whose existence IS the
  * API being reachable. Unset under `--fake` means always reachable. Honored
  * only under `--fake`, where no probe ever touches a network.
  */
-export const FAKE_API_REACHABLE_GATE_ENV = "AGENT_REPL_FAKE_API_REACHABLE_GATE";
+export const FAKE_API_REACHABLE_GATE_ENV = "ZETTEL_FAKE_API_REACHABLE_GATE";
 
 /** Resolve the network-resume probe interval; `undefined` means the module constant. */
 export function resolveNetworkResumeIntervalMs(env: NodeJS.ProcessEnv, fake: boolean, log: typeof MAIN_LIFECYCLE_LOGGER = MAIN_LIFECYCLE_LOGGER): number | undefined {
@@ -510,7 +510,7 @@ export function resolveReachabilityProbe(env: NodeJS.ProcessEnv, fake: boolean, 
 export interface ShimEnvironment {
   /** The vendor account root the agent binary must read. */
   readonly claudeConfigDir: string;
-  /** The one state root every agent-repl process shares. */
+  /** The one state root every Zettel process shares. */
   readonly stateDir: string;
   /**
    * The content hash (lowercase hex SHA-256) of the `dist/main.js` bundle the
@@ -521,7 +521,7 @@ export interface ShimEnvironment {
   /** Where the store is listening. */
   readonly storeSocket: string;
   /** The daemon's correlation id, when it exported one. Logging only. */
-  readonly agentReplSessionId?: string;
+  readonly zettelSessionId?: string;
 }
 
 /**
@@ -534,7 +534,7 @@ export interface ShimEnvironment {
  * process from, stated by the daemon at spawn time; the daemon's deploy
  * compares it against a freshly built bundle's own hash to bounce a stale
  * survivor, and defaulting it would make every shim look current.
- * `AGENT_REPL_OWNED=1` is the daemon's own mark — a shim started by hand has
+ * `ZETTEL_OWNED=1` is the daemon's own mark — a shim started by hand has
  * no daemon to serve, no session facts coming, and no business taking the
  * workspace lock a real one needs.
  */
@@ -571,18 +571,18 @@ export function resolveEnvironment(
     );
   }
   const stateDir =
-    env.AGENT_REPL_STATE_DIR === undefined || env.AGENT_REPL_STATE_DIR === ""
+    env.ZETTEL_STATE_DIR === undefined || env.ZETTEL_STATE_DIR === ""
       ? path.join(home, DEFAULT_STATE_DIR_NAME)
-      : env.AGENT_REPL_STATE_DIR;
-  const agentReplSessionId = env[SESSION_ID_ENV];
+      : env.ZETTEL_STATE_DIR;
+  const zettelSessionId = env[SESSION_ID_ENV];
   return {
     claudeConfigDir,
     stateDir,
     shimBuildSha: buildSha,
     storeSocket,
-    ...(agentReplSessionId === undefined || agentReplSessionId === ""
+    ...(zettelSessionId === undefined || zettelSessionId === ""
       ? {}
-      : { agentReplSessionId }),
+      : { zettelSessionId }),
   };
 }
 
@@ -766,7 +766,7 @@ export function workspaceIdFromListenSocket(listen: string): string {
 /**
  * The shim's own identity in its log records, before a session exists.
  *
- * `agent_repl_session_id` normally names the daemon's session, but no spawn
+ * `zettel_session_id` normally names the daemon's session, but no spawn
  * argument carries one any more (session facts travel only in `StartSession`,
  * which is an rpc that has not arrived yet). So the process names itself, in a
  * form that CORRELATES: it is keyed by THE DAEMON'S OWN workspace id, the same
@@ -781,7 +781,7 @@ export function processIdentity(workspaceId: string): string {
 
 /** Where the log's correlation id came from, so the record says which it used. */
 export interface LogCorrelation {
-  readonly agentReplSessionId: string;
+  readonly zettelSessionId: string;
   readonly source: "daemon_env" | "self_named";
 }
 
@@ -798,10 +798,10 @@ export function logCorrelation(
   environment: ShimEnvironment,
   workspaceId: string,
 ): LogCorrelation {
-  const exported = environment.agentReplSessionId;
+  const exported = environment.zettelSessionId;
   return exported === undefined || exported === ""
-    ? { agentReplSessionId: processIdentity(workspaceId), source: "self_named" }
-    : { agentReplSessionId: exported, source: "daemon_env" };
+    ? { zettelSessionId: processIdentity(workspaceId), source: "self_named" }
+    : { zettelSessionId: exported, source: "daemon_env" };
 }
 
 /**
@@ -1027,7 +1027,7 @@ export async function main(deps: MainDeps = PRODUCTION_MAIN_DEPS): Promise<void>
     warningsFd: args.warningsFd,
     cwd,
     workspaceId,
-    agentReplSessionId: correlation.agentReplSessionId,
+    zettelSessionId: correlation.zettelSessionId,
   });
 
   const identity = runtimeIdentity();
@@ -1050,7 +1050,7 @@ export async function main(deps: MainDeps = PRODUCTION_MAIN_DEPS): Promise<void>
       sdk_version: identity.sdkVersion,
       agent_binary_version: identity.agentBinaryVersion ?? "",
       fake: args.fake,
-      agent_repl_session_id_source: correlation.source,
+      zettel_session_id_source: correlation.source,
       outcome: "startup_arguments_validated",
     },
     "validated the spawn contract and configured durable logging",
@@ -1187,7 +1187,7 @@ export async function main(deps: MainDeps = PRODUCTION_MAIN_DEPS): Promise<void>
   process.on("SIGINT", handlers.onSigint);
   const keepaliveResetHandlers = keepaliveResetSignalHandler(engine, deps.lifecycle);
   process.on("SIGUSR2", keepaliveResetHandlers.onSigusr2);
-  // RUNTIME PROFILING: bin/profile-agent-repl.sh opens a session and sends
+  // RUNTIME PROFILING: bin/profile-zettel.sh opens a session and sends
   // SIGWINCH, and the shim profiles itself into it (src/profiling.ts).
   armRuntimeProfiling(deps.lifecycle, {
     env: process.env,

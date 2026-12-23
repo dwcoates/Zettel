@@ -3,7 +3,7 @@
 # wire contract?
 #
 # The hard bounce hot-loads the checkout's elisp into the outgoing Emacs before
-# the stand-down (bin/agent-repl-runtime). That is safe only while the daemon
+# the stand-down (bin/zettel-runtime). That is safe only while the daemon
 # serving that Emacs speaks the same contract: a decoder newer than the daemon
 # refuses the daemon's last pushes as contract breaches (observed 2026-10-06: a
 # newly required oneof, RosterMergedSection.fold, refused twice in the stand-down
@@ -15,11 +15,11 @@
 #   exit 2  unknown: no running daemon, a stale running binary, or an
 #           unreadable build stamp -- the caller treats it as changed
 #
-# Honored environment: AGENT_REPL_RUNTIME_READINESS (the readiness report).
+# Honored environment: ZETTEL_RUNTIME_READINESS (the readiness report).
 set -uo pipefail
 
 MODULE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-READINESS="${AGENT_REPL_RUNTIME_READINESS:-$MODULE_DIR/bin/readiness-report.sh}"
+READINESS="${ZETTEL_RUNTIME_READINESS:-$MODULE_DIR/bin/readiness-report.sh}"
 
 report="$("$READINESS" 2>/dev/null)" || { echo "unknown: the readiness report failed"; exit 2; }
 sha="$(printf '%s' "$report" | python3 -c '

@@ -12,16 +12,16 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/drain"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/refusalarm"
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/drain"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/refusalarm"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
 // TestScheduleEncodesTheReasonBeforeItIsDurable pins that the drain reason is
@@ -29,17 +29,17 @@ import (
 func TestScheduleEncodesTheReasonBeforeItIsDurable(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	reason := &agentreplv1.DrainReason{
-		Kind: &agentreplv1.DrainReason_Operator{
-			Operator: &agentreplv1.DrainReasonOperator{Note: "rolling out"},
+	reason := &zettelv1.DrainReason{
+		Kind: &zettelv1.DrainReason_Operator{
+			Operator: &zettelv1.DrainReasonOperator{Note: "rolling out"},
 		},
 	}
 
 	// Act.
 	if _, err := h.Client.UpdateShutdownSchedule(context.Background(),
-		connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-			Action: &agentreplv1.UpdateShutdownScheduleRequest_Schedule{
-				Schedule: &agentreplv1.UpdateShutdownScheduleSchedule{AtMs: 1_700_000_000_000, Reason: reason},
+		connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+			Action: &zettelv1.UpdateShutdownScheduleRequest_Schedule{
+				Schedule: &zettelv1.UpdateShutdownScheduleSchedule{AtMs: 1_700_000_000_000, Reason: reason},
 			},
 		})); err != nil {
 		t.Fatalf("UpdateShutdownSchedule: %v", err)
@@ -66,9 +66,9 @@ func TestCancelWithNothingScheduledIsRefused(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.UpdateShutdownSchedule(context.Background(),
-		connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-			Action: &agentreplv1.UpdateShutdownScheduleRequest_Cancel{
-				Cancel: &agentreplv1.UpdateShutdownScheduleCancel{},
+		connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+			Action: &zettelv1.UpdateShutdownScheduleRequest_Cancel{
+				Cancel: &zettelv1.UpdateShutdownScheduleCancel{},
 			},
 		}))
 
@@ -89,11 +89,11 @@ func TestShutdownNowCarriesTheReasonUnencoded(t *testing.T) {
 
 	// Act.
 	if _, err := h.Client.UpdateShutdownSchedule(context.Background(),
-		connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-			Action: &agentreplv1.UpdateShutdownScheduleRequest_Now{
-				Now: &agentreplv1.UpdateShutdownScheduleNow{
-					Reason: &agentreplv1.DrainReason{
-						Kind: &agentreplv1.DrainReason_Deploy{Deploy: &agentreplv1.DrainReasonDeploy{}},
+		connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+			Action: &zettelv1.UpdateShutdownScheduleRequest_Now{
+				Now: &zettelv1.UpdateShutdownScheduleNow{
+					Reason: &zettelv1.DrainReason{
+						Kind: &zettelv1.DrainReason_Deploy{Deploy: &zettelv1.DrainReasonDeploy{}},
 					},
 				},
 			},
@@ -115,9 +115,9 @@ func TestUnsetRepositoryPausesEveryQueue(t *testing.T) {
 
 	// Act.
 	if _, err := h.Client.UpdateMergeQueue(context.Background(),
-		connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(),
-			Action: &agentreplv1.UpdateMergeQueueRequest_Pause{
-				Pause: &agentreplv1.UpdateMergeQueuePause{},
+		connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
+			Action: &zettelv1.UpdateMergeQueueRequest_Pause{
+				Pause: &zettelv1.UpdateMergeQueuePause{},
 			},
 		})); err != nil {
 		t.Fatalf("UpdateMergeQueue: %v", err)
@@ -137,9 +137,9 @@ func TestSetRepositoryScopesThePause(t *testing.T) {
 
 	// Act.
 	if _, err := h.Client.UpdateMergeQueue(context.Background(),
-		connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(),
-			Action: &agentreplv1.UpdateMergeQueueRequest_Pause{
-				Pause: &agentreplv1.UpdateMergeQueuePause{
+		connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
+			Action: &zettelv1.UpdateMergeQueueRequest_Pause{
+				Pause: &zettelv1.UpdateMergeQueuePause{
 					Repository: &workspacev1.RepositoryRef{Id: "repo-1"},
 				},
 			},
@@ -171,9 +171,9 @@ func TestAResumeUnpausesTheQueueItNames(t *testing.T) {
 
 			// Act.
 			resp, err := h.Client.UpdateMergeQueue(context.Background(),
-				connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(),
-					Action: &agentreplv1.UpdateMergeQueueRequest_Resume{
-						Resume: &agentreplv1.UpdateMergeQueueResume{Repository: tt.repository},
+				connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
+					Action: &zettelv1.UpdateMergeQueueRequest_Resume{
+						Resume: &zettelv1.UpdateMergeQueueResume{Repository: tt.repository},
 					},
 				}))
 
@@ -202,9 +202,9 @@ func TestAResumeUnpausesTheQueueItNames(t *testing.T) {
 func hardPause(t *testing.T, h *harness) {
 	t.Helper()
 	if _, err := h.Client.UpdateMergeQueue(context.Background(),
-		connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(),
-			Action: &agentreplv1.UpdateMergeQueueRequest_Pause{
-				Pause: &agentreplv1.UpdateMergeQueuePause{
+		connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
+			Action: &zettelv1.UpdateMergeQueueRequest_Pause{
+				Pause: &zettelv1.UpdateMergeQueuePause{
 					Repository: &workspacev1.RepositoryRef{Id: "repo-1"},
 					Hard:       true,
 				},
@@ -246,8 +246,8 @@ func TestAnOrdinaryPauseIsNoHardStop(t *testing.T) {
 
 	// Act.
 	if _, err := h.Client.UpdateMergeQueue(context.Background(),
-		connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(),
-			Action: &agentreplv1.UpdateMergeQueueRequest_Pause{Pause: &agentreplv1.UpdateMergeQueuePause{}},
+		connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
+			Action: &zettelv1.UpdateMergeQueueRequest_Pause{Pause: &zettelv1.UpdateMergeQueuePause{}},
 		})); err != nil {
 		t.Fatalf("UpdateMergeQueue: %v", err)
 	}
@@ -273,8 +273,8 @@ func TestAPauseCarriesWhetherItWasMadeToLand(t *testing.T) {
 
 			// Act.
 			if _, err := h.Client.UpdateMergeQueue(context.Background(),
-				connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(),
-					Action: &agentreplv1.UpdateMergeQueueRequest_Pause{Pause: &agentreplv1.UpdateMergeQueuePause{ToLand: tt.toLand}},
+				connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
+					Action: &zettelv1.UpdateMergeQueueRequest_Pause{Pause: &zettelv1.UpdateMergeQueuePause{ToLand: tt.toLand}},
 				})); err != nil {
 				t.Fatalf("UpdateMergeQueue: %v", err)
 			}
@@ -298,9 +298,9 @@ func TestUnknownRepositoryIsAnAnswer(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.UpdateMergeQueue(context.Background(),
-		connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(),
-			Action: &agentreplv1.UpdateMergeQueueRequest_Pause{
-				Pause: &agentreplv1.UpdateMergeQueuePause{
+		connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
+			Action: &zettelv1.UpdateMergeQueueRequest_Pause{
+				Pause: &zettelv1.UpdateMergeQueuePause{
 					Repository: &workspacev1.RepositoryRef{Id: "repo-nope"},
 				},
 			},
@@ -319,18 +319,18 @@ func TestUnknownRepositoryIsAnAnswer(t *testing.T) {
 // workspace, with the move each asks for.
 func moveRequests() []struct {
 	name string
-	req  *agentreplv1.UpdateMergeQueueRequest
+	req  *zettelv1.UpdateMergeQueueRequest
 	move wsm.MergeMove
 } {
 	return []struct {
 		name string
-		req  *agentreplv1.UpdateMergeQueueRequest
+		req  *zettelv1.UpdateMergeQueueRequest
 		move wsm.MergeMove
 	}{
-		{name: "up", move: wsm.MergeMoveUp, req: &agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(),
-			Action: &agentreplv1.UpdateMergeQueueRequest_MoveUp{MoveUp: &agentreplv1.UpdateMergeQueueMoveUp{Workspace: ref()}}}},
-		{name: "down", move: wsm.MergeMoveDown, req: &agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(),
-			Action: &agentreplv1.UpdateMergeQueueRequest_MoveDown{MoveDown: &agentreplv1.UpdateMergeQueueMoveDown{Workspace: ref()}}}},
+		{name: "up", move: wsm.MergeMoveUp, req: &zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
+			Action: &zettelv1.UpdateMergeQueueRequest_MoveUp{MoveUp: &zettelv1.UpdateMergeQueueMoveUp{Workspace: ref()}}}},
+		{name: "down", move: wsm.MergeMoveDown, req: &zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
+			Action: &zettelv1.UpdateMergeQueueRequest_MoveDown{MoveDown: &zettelv1.UpdateMergeQueueMoveDown{Workspace: ref()}}}},
 	}
 }
 
@@ -365,26 +365,26 @@ func TestMoveMovesTheNamedWorkspacesMerge(t *testing.T) {
 func TestMoveToMovesTheNamedMergeBesideItsAnchor(t *testing.T) {
 	tests := []struct {
 		name  string
-		place func(*agentreplv1.UpdateMergeQueueMoveTo)
+		place func(*zettelv1.UpdateMergeQueueMoveTo)
 		side  wsm.MergeSide
 	}{
-		{name: "ahead of", side: wsm.MergeSideAheadOf, place: func(to *agentreplv1.UpdateMergeQueueMoveTo) {
-			to.Place = &agentreplv1.UpdateMergeQueueMoveTo_AheadOf{AheadOf: ref()}
+		{name: "ahead of", side: wsm.MergeSideAheadOf, place: func(to *zettelv1.UpdateMergeQueueMoveTo) {
+			to.Place = &zettelv1.UpdateMergeQueueMoveTo_AheadOf{AheadOf: ref()}
 		}},
-		{name: "behind", side: wsm.MergeSideBehind, place: func(to *agentreplv1.UpdateMergeQueueMoveTo) {
-			to.Place = &agentreplv1.UpdateMergeQueueMoveTo_Behind{Behind: ref()}
+		{name: "behind", side: wsm.MergeSideBehind, place: func(to *zettelv1.UpdateMergeQueueMoveTo) {
+			to.Place = &zettelv1.UpdateMergeQueueMoveTo_Behind{Behind: ref()}
 		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			to := &agentreplv1.UpdateMergeQueueMoveTo{Workspace: ref()}
+			to := &zettelv1.UpdateMergeQueueMoveTo{Workspace: ref()}
 			tt.place(to)
 
 			// Act.
-			resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{
-				Requester: userRequester(), Action: &agentreplv1.UpdateMergeQueueRequest_MoveTo{MoveTo: to}}))
+			resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{
+				Requester: userRequester(), Action: &zettelv1.UpdateMergeQueueRequest_MoveTo{MoveTo: to}}))
 
 			// Assert.
 			if err != nil {
@@ -405,13 +405,13 @@ func TestMoveToMovesTheNamedMergeBesideItsAnchor(t *testing.T) {
 // that a success names the roster's revision, whether the arm acts on one
 // merge or on a whole queue, so a page holds its drawing until that roster.
 func TestUpdateMergeQueueAnswersTheRevisionOfTheRosterThatCarriesTheAction(t *testing.T) {
-	moveTo := &agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(), Action: &agentreplv1.UpdateMergeQueueRequest_MoveTo{
-		MoveTo: &agentreplv1.UpdateMergeQueueMoveTo{Workspace: ref(), Place: &agentreplv1.UpdateMergeQueueMoveTo_AheadOf{AheadOf: ref()}}}}
-	pause := &agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(),
-		Action: &agentreplv1.UpdateMergeQueueRequest_Pause{Pause: &agentreplv1.UpdateMergeQueuePause{}}}
+	moveTo := &zettelv1.UpdateMergeQueueRequest{Requester: userRequester(), Action: &zettelv1.UpdateMergeQueueRequest_MoveTo{
+		MoveTo: &zettelv1.UpdateMergeQueueMoveTo{Workspace: ref(), Place: &zettelv1.UpdateMergeQueueMoveTo_AheadOf{AheadOf: ref()}}}}
+	pause := &zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
+		Action: &zettelv1.UpdateMergeQueueRequest_Pause{Pause: &zettelv1.UpdateMergeQueuePause{}}}
 	tests := []struct {
 		name     string
-		req      *agentreplv1.UpdateMergeQueueRequest
+		req      *zettelv1.UpdateMergeQueueRequest
 		revision uint64
 	}{
 		{name: "a move", req: moveTo, revision: 7},
@@ -444,12 +444,12 @@ func TestUpdateMergeQueueAnswersTheRevisionOfTheRosterThatCarriesTheAction(t *te
 func TestMoveToAnUnknownAnchorIsAnAnswer(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	to := &agentreplv1.UpdateMergeQueueMoveTo{Workspace: ref(),
-		Place: &agentreplv1.UpdateMergeQueueMoveTo_Behind{Behind: &workspacev1.WorkspaceRef{Id: "nobody", Dir: "/nowhere"}}}
+	to := &zettelv1.UpdateMergeQueueMoveTo{Workspace: ref(),
+		Place: &zettelv1.UpdateMergeQueueMoveTo_Behind{Behind: &workspacev1.WorkspaceRef{Id: "nobody", Dir: "/nowhere"}}}
 
 	// Act.
-	resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{
-		Requester: userRequester(), Action: &agentreplv1.UpdateMergeQueueRequest_MoveTo{MoveTo: to}}))
+	resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{
+		Requester: userRequester(), Action: &zettelv1.UpdateMergeQueueRequest_MoveTo{MoveTo: to}}))
 
 	// Assert.
 	if err != nil {
@@ -468,11 +468,11 @@ func TestMoveToAnUnknownAnchorIsAnAnswer(t *testing.T) {
 func TestMoveToWithNoPlaceOrNoWorkspaceIsInvalid(t *testing.T) {
 	tests := []struct {
 		name string
-		to   *agentreplv1.UpdateMergeQueueMoveTo
+		to   *zettelv1.UpdateMergeQueueMoveTo
 	}{
-		{name: "no place", to: &agentreplv1.UpdateMergeQueueMoveTo{Workspace: ref()}},
-		{name: "no workspace", to: &agentreplv1.UpdateMergeQueueMoveTo{Place: &agentreplv1.UpdateMergeQueueMoveTo_Behind{Behind: ref()}}},
-		{name: "an empty anchor", to: &agentreplv1.UpdateMergeQueueMoveTo{Workspace: ref(), Place: &agentreplv1.UpdateMergeQueueMoveTo_AheadOf{AheadOf: &workspacev1.WorkspaceRef{}}}},
+		{name: "no place", to: &zettelv1.UpdateMergeQueueMoveTo{Workspace: ref()}},
+		{name: "no workspace", to: &zettelv1.UpdateMergeQueueMoveTo{Place: &zettelv1.UpdateMergeQueueMoveTo_Behind{Behind: ref()}}},
+		{name: "an empty anchor", to: &zettelv1.UpdateMergeQueueMoveTo{Workspace: ref(), Place: &zettelv1.UpdateMergeQueueMoveTo_AheadOf{AheadOf: &workspacev1.WorkspaceRef{}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -480,8 +480,8 @@ func TestMoveToWithNoPlaceOrNoWorkspaceIsInvalid(t *testing.T) {
 			h := newHarness(t)
 
 			// Act.
-			_, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{
-				Requester: userRequester(), Action: &agentreplv1.UpdateMergeQueueRequest_MoveTo{MoveTo: tt.to}}))
+			_, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{
+				Requester: userRequester(), Action: &zettelv1.UpdateMergeQueueRequest_MoveTo{MoveTo: tt.to}}))
 
 			// Assert.
 			if connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -499,7 +499,7 @@ func TestMoveToWithNoPlaceOrNoWorkspaceIsInvalid(t *testing.T) {
 func TestAPauseNamesWhoAskedForIt(t *testing.T) {
 	tests := []struct {
 		name      string
-		requester *agentreplv1.WorkspaceRequester
+		requester *zettelv1.WorkspaceRequester
 		hard      bool
 		want      merge.Pauser
 	}{
@@ -513,9 +513,9 @@ func TestAPauseNamesWhoAskedForIt(t *testing.T) {
 			h := newHarness(t)
 
 			// Act.
-			if _, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{
+			if _, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{
 				Requester: tt.requester,
-				Action:    &agentreplv1.UpdateMergeQueueRequest_Pause{Pause: &agentreplv1.UpdateMergeQueuePause{Hard: tt.hard}},
+				Action:    &zettelv1.UpdateMergeQueueRequest_Pause{Pause: &zettelv1.UpdateMergeQueuePause{Hard: tt.hard}},
 			})); err != nil {
 				t.Fatalf("UpdateMergeQueue: %v", err)
 			}
@@ -556,26 +556,26 @@ func TestMoveOfNothingQueuedIsAnAnswer(t *testing.T) {
 // cause set, and the admitted blocker named inside its cause, never a
 // success.
 func TestAMoveThatMovesNothingIsAnsweredMoveBlocked(t *testing.T) {
-	blocker := &agentreplv1.UpdateMergeQueueMoveBlocker{Workspace: &workspacev1.WorkspaceRef{Id: "ws-head", Dir: "/w/head"}, Name: "pr-status-link-badges"}
+	blocker := &zettelv1.UpdateMergeQueueMoveBlocker{Workspace: &workspacev1.WorkspaceRef{Id: "ws-head", Dir: "/w/head"}, Name: "pr-status-link-badges"}
 	tests := []struct {
 		name   string
 		fields map[string]any
-		check  func(t *testing.T, blocked *agentreplv1.UpdateMergeQueueMoveBlocked)
+		check  func(t *testing.T, blocked *zettelv1.UpdateMergeQueueMoveBlocked)
 	}{
 		{name: "not waiting", fields: map[string]any{"cause": refusalarm.Nested("not_waiting")},
-			check: func(t *testing.T, blocked *agentreplv1.UpdateMergeQueueMoveBlocked) {
+			check: func(t *testing.T, blocked *zettelv1.UpdateMergeQueueMoveBlocked) {
 				if blocked.GetNotWaiting() == nil {
 					t.Fatalf("cause = %v, want not_waiting", blocked.GetCause())
 				}
 			}},
 		{name: "at the edge", fields: map[string]any{"cause": refusalarm.Nested("at_edge")},
-			check: func(t *testing.T, blocked *agentreplv1.UpdateMergeQueueMoveBlocked) {
+			check: func(t *testing.T, blocked *zettelv1.UpdateMergeQueueMoveBlocked) {
 				if blocked.GetAtEdge() == nil {
 					t.Fatalf("cause = %v, want at_edge", blocked.GetCause())
 				}
 			}},
 		{name: "blocked by an admitted merge", fields: map[string]any{"cause": refusalarm.Nested("admitted"), "blocker": blocker},
-			check: func(t *testing.T, blocked *agentreplv1.UpdateMergeQueueMoveBlocked) {
+			check: func(t *testing.T, blocked *zettelv1.UpdateMergeQueueMoveBlocked) {
 				if got := blocked.GetAdmitted().GetBlocker(); !proto.Equal(got, blocker) {
 					t.Fatalf("blocker = %v, want %v", got, blocker)
 				}
@@ -608,12 +608,12 @@ func TestAMoveThatMovesNothingIsAnsweredMoveBlocked(t *testing.T) {
 func TestMoveWithNoWorkspaceIsInvalid(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.UpdateMergeQueueRequest
+		req  *zettelv1.UpdateMergeQueueRequest
 	}{
-		{name: "up", req: &agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(),
-			Action: &agentreplv1.UpdateMergeQueueRequest_MoveUp{MoveUp: &agentreplv1.UpdateMergeQueueMoveUp{}}}},
-		{name: "down", req: &agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(),
-			Action: &agentreplv1.UpdateMergeQueueRequest_MoveDown{MoveDown: &agentreplv1.UpdateMergeQueueMoveDown{}}}},
+		{name: "up", req: &zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
+			Action: &zettelv1.UpdateMergeQueueRequest_MoveUp{MoveUp: &zettelv1.UpdateMergeQueueMoveUp{}}}},
+		{name: "down", req: &zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
+			Action: &zettelv1.UpdateMergeQueueRequest_MoveDown{MoveDown: &zettelv1.UpdateMergeQueueMoveDown{}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -639,12 +639,12 @@ func TestMoveWithNoWorkspaceIsInvalid(t *testing.T) {
 func TestUnhealthyDaemonIsAnAnswer(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Health.daemon = &agentreplv1.DaemonHealthResponse{
-		Result: &agentreplv1.DaemonHealthResponse_Success{
-			Success: &agentreplv1.DaemonHealthSuccess{
-				Health: &agentreplv1.DaemonHealthSuccess_Unhealthy{
-					Unhealthy: &agentreplv1.DaemonUnhealthy{
-						Faults: []*agentreplv1.DaemonFault{{Detail: "the prompts directory is gone"}},
+	h.Health.daemon = &zettelv1.DaemonHealthResponse{
+		Result: &zettelv1.DaemonHealthResponse_Success{
+			Success: &zettelv1.DaemonHealthSuccess{
+				Health: &zettelv1.DaemonHealthSuccess_Unhealthy{
+					Unhealthy: &zettelv1.DaemonUnhealthy{
+						Faults: []*zettelv1.DaemonFault{{Detail: "the prompts directory is gone"}},
 					},
 				},
 			},
@@ -653,7 +653,7 @@ func TestUnhealthyDaemonIsAnAnswer(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.DaemonHealth(context.Background(),
-		connect.NewRequest(&agentreplv1.DaemonHealthRequest{}))
+		connect.NewRequest(&zettelv1.DaemonHealthRequest{}))
 
 	// Assert.
 	if err != nil {
@@ -686,7 +686,7 @@ func TestDaemonHealthRendersItsReportsErrorByItsCause(t *testing.T) {
 			h.Health.daemonErr = tt.err
 
 			// Act.
-			_, err := h.Client.DaemonHealth(context.Background(), connect.NewRequest(&agentreplv1.DaemonHealthRequest{}))
+			_, err := h.Client.DaemonHealth(context.Background(), connect.NewRequest(&zettelv1.DaemonHealthRequest{}))
 
 			// Assert.
 			if connect.CodeOf(err) != tt.wantCode {
@@ -712,7 +712,7 @@ func TestSessionHealthOfAnUnknownWorkspaceIsTheTypedArm(t *testing.T) {
 	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
 
 	// Act.
-	resp, err := h.Client.SessionHealth(context.Background(), connect.NewRequest(&agentreplv1.SessionHealthRequest{
+	resp, err := h.Client.SessionHealth(context.Background(), connect.NewRequest(&zettelv1.SessionHealthRequest{
 		Workspace: &workspacev1.WorkspaceRef{Id: "no-such-workspace", Dir: "/tmp/no-such-workspace"},
 	}))
 
@@ -738,27 +738,27 @@ func TestSessionHealthOfAnUnknownWorkspaceIsTheTypedArm(t *testing.T) {
 func TestClientLogKeepsTheClientsLevel(t *testing.T) {
 	tests := []struct {
 		name  string
-		level func(*agentreplv1.ClientLogRecord)
+		level func(*zettelv1.ClientLogRecord)
 		want  string
 	}{
-		{name: "debug", level: func(r *agentreplv1.ClientLogRecord) {
-			r.Level = &agentreplv1.ClientLogRecord_Debug{Debug: &agentreplv1.ClientLogLevelDebug{}}
+		{name: "debug", level: func(r *zettelv1.ClientLogRecord) {
+			r.Level = &zettelv1.ClientLogRecord_Debug{Debug: &zettelv1.ClientLogLevelDebug{}}
 		}, want: dlog.LevelDebug},
-		{name: "info", level: func(r *agentreplv1.ClientLogRecord) {
-			r.Level = &agentreplv1.ClientLogRecord_Info{Info: &agentreplv1.ClientLogLevelInfo{}}
+		{name: "info", level: func(r *zettelv1.ClientLogRecord) {
+			r.Level = &zettelv1.ClientLogRecord_Info{Info: &zettelv1.ClientLogLevelInfo{}}
 		}, want: dlog.LevelInfo},
-		{name: "warn", level: func(r *agentreplv1.ClientLogRecord) {
-			r.Level = &agentreplv1.ClientLogRecord_Warn{Warn: &agentreplv1.ClientLogLevelWarn{}}
+		{name: "warn", level: func(r *zettelv1.ClientLogRecord) {
+			r.Level = &zettelv1.ClientLogRecord_Warn{Warn: &zettelv1.ClientLogLevelWarn{}}
 		}, want: dlog.LevelWarn},
-		{name: "error", level: func(r *agentreplv1.ClientLogRecord) {
-			r.Level = &agentreplv1.ClientLogRecord_Error{Error: &agentreplv1.ClientLogLevelError{}}
+		{name: "error", level: func(r *zettelv1.ClientLogRecord) {
+			r.Level = &zettelv1.ClientLogRecord_Error{Error: &zettelv1.ClientLogLevelError{}}
 		}, want: dlog.LevelError},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			record := &agentreplv1.ClientLogRecord{
+			record := &zettelv1.ClientLogRecord{
 				Site: "0123456789ab", Template: "a test record",
 				Operation: "webapp.render.slow",
 				Message:   "a render took too long",
@@ -766,8 +766,8 @@ func TestClientLogKeepsTheClientsLevel(t *testing.T) {
 			tc.level(record)
 
 			// Act.
-			resp, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&agentreplv1.ClientLogRequest{
-				Source: &agentreplv1.ClientLogRequest_Workspace{Workspace: ref()},
+			resp, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&zettelv1.ClientLogRequest{
+				Source: &zettelv1.ClientLogRequest_Workspace{Workspace: ref()},
 				Record: record,
 			}))
 
@@ -791,24 +791,24 @@ func TestClientLogKeepsTheClientsLevel(t *testing.T) {
 func TestClientLogRoutesEachRuntimeToItsOwningSink(t *testing.T) {
 	tests := []struct {
 		name    string
-		runtime func(*agentreplv1.ClientLogRecord)
+		runtime func(*zettelv1.ClientLogRecord)
 		want    string
 	}{
 		{name: "an unset runtime keeps the historical webapp route", want: dlog.RuntimeWebapp},
-		{name: "the webapp arm", runtime: func(r *agentreplv1.ClientLogRecord) {
-			r.Runtime = &agentreplv1.ClientLogRecord_Webapp{Webapp: &agentreplv1.ClientLogRuntimeWebapp{}}
+		{name: "the webapp arm", runtime: func(r *zettelv1.ClientLogRecord) {
+			r.Runtime = &zettelv1.ClientLogRecord_Webapp{Webapp: &zettelv1.ClientLogRuntimeWebapp{}}
 		}, want: dlog.RuntimeWebapp},
-		{name: "the sidecar arm", runtime: func(r *agentreplv1.ClientLogRecord) {
-			r.Runtime = &agentreplv1.ClientLogRecord_Sidecar{Sidecar: &agentreplv1.ClientLogRuntimeSidecar{}}
+		{name: "the sidecar arm", runtime: func(r *zettelv1.ClientLogRecord) {
+			r.Runtime = &zettelv1.ClientLogRecord_Sidecar{Sidecar: &zettelv1.ClientLogRuntimeSidecar{}}
 		}, want: dlog.RuntimeSidecar},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			record := &agentreplv1.ClientLogRecord{
+			record := &zettelv1.ClientLogRecord{
 				Site: "0123456789ab", Template: "a test record",
-				Level:     &agentreplv1.ClientLogRecord_Warn{Warn: &agentreplv1.ClientLogLevelWarn{}},
+				Level:     &zettelv1.ClientLogRecord_Warn{Warn: &zettelv1.ClientLogLevelWarn{}},
 				Operation: "client.render",
 				Message:   "a render stalled",
 			}
@@ -817,8 +817,8 @@ func TestClientLogRoutesEachRuntimeToItsOwningSink(t *testing.T) {
 			}
 
 			// Act.
-			if _, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&agentreplv1.ClientLogRequest{
-				Source: &agentreplv1.ClientLogRequest_Workspace{Workspace: ref()},
+			if _, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&zettelv1.ClientLogRequest{
+				Source: &zettelv1.ClientLogRequest_Workspace{Workspace: ref()},
 				Record: record,
 			})); err != nil {
 				t.Fatalf("ClientLog: %v", err)
@@ -841,11 +841,11 @@ func TestClientLogForwardsTheClientsTimestamp(t *testing.T) {
 	want := time.Date(2026, 9, 10, 12, 34, 56, 789000000, time.FixedZone("client", -4*60*60)).Format(time.RFC3339Nano)
 
 	// Act.
-	if _, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&agentreplv1.ClientLogRequest{
-		Source: &agentreplv1.ClientLogRequest_Workspace{Workspace: ref()},
-		Record: &agentreplv1.ClientLogRecord{
+	if _, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&zettelv1.ClientLogRequest{
+		Source: &zettelv1.ClientLogRequest_Workspace{Workspace: ref()},
+		Record: &zettelv1.ClientLogRecord{
 			Site: "0123456789ab", Template: "a test record",
-			Level:     &agentreplv1.ClientLogRecord_Info{Info: &agentreplv1.ClientLogLevelInfo{}},
+			Level:     &zettelv1.ClientLogRecord_Info{Info: &zettelv1.ClientLogLevelInfo{}},
 			Operation: "webapp.render",
 			Message:   "rendered",
 			Timestamp: want,
@@ -865,11 +865,11 @@ func TestClientLogForwardsTheClientsVerboseClass(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	if _, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&agentreplv1.ClientLogRequest{
-		Source: &agentreplv1.ClientLogRequest_Workspace{Workspace: ref()},
-		Record: &agentreplv1.ClientLogRecord{
+	if _, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&zettelv1.ClientLogRequest{
+		Source: &zettelv1.ClientLogRequest_Workspace{Workspace: ref()},
+		Record: &zettelv1.ClientLogRecord{
 			Site: "0123456789ab", Template: "a test record",
-			Level:     &agentreplv1.ClientLogRecord_Info{Info: &agentreplv1.ClientLogLevelInfo{}},
+			Level:     &zettelv1.ClientLogRecord_Info{Info: &zettelv1.ClientLogLevelInfo{}},
 			Operation: "webapp.trace",
 			Message:   "traced",
 			Verbose:   true,
@@ -889,11 +889,11 @@ func TestClientLogForwardsTheClientsNormalClass(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	if _, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&agentreplv1.ClientLogRequest{
-		Source: &agentreplv1.ClientLogRequest_Workspace{Workspace: ref()},
-		Record: &agentreplv1.ClientLogRecord{
+	if _, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&zettelv1.ClientLogRequest{
+		Source: &zettelv1.ClientLogRequest_Workspace{Workspace: ref()},
+		Record: &zettelv1.ClientLogRecord{
 			Site: "0123456789ab", Template: "a test record",
-			Level:     &agentreplv1.ClientLogRecord_Info{Info: &agentreplv1.ClientLogLevelInfo{}},
+			Level:     &zettelv1.ClientLogRecord_Info{Info: &zettelv1.ClientLogLevelInfo{}},
 			Operation: "webapp.render",
 			Message:   "rendered",
 			Verbose:   false,
@@ -919,11 +919,11 @@ func TestClientLogRecordsNothingOfItsOwnOnSuccess(t *testing.T) {
 	})
 
 	// Act.
-	if _, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&agentreplv1.ClientLogRequest{
-		Source: &agentreplv1.ClientLogRequest_Workspace{Workspace: ref()},
-		Record: &agentreplv1.ClientLogRecord{
+	if _, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&zettelv1.ClientLogRequest{
+		Source: &zettelv1.ClientLogRequest_Workspace{Workspace: ref()},
+		Record: &zettelv1.ClientLogRecord{
 			Site: "0123456789ab", Template: "a test record",
-			Level:     &agentreplv1.ClientLogRecord_Info{Info: &agentreplv1.ClientLogLevelInfo{}},
+			Level:     &zettelv1.ClientLogRecord_Info{Info: &zettelv1.ClientLogLevelInfo{}},
 			Operation: "webapp.render",
 			Message:   "rendered",
 		},
@@ -950,11 +950,11 @@ func TestClientLogAnswersTheLandedUnknownWorkspaceArm(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	resp, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&agentreplv1.ClientLogRequest{
-		Source: &agentreplv1.ClientLogRequest_Workspace{Workspace: &workspacev1.WorkspaceRef{Id: "ws-forgotten"}},
-		Record: &agentreplv1.ClientLogRecord{
+	resp, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&zettelv1.ClientLogRequest{
+		Source: &zettelv1.ClientLogRequest_Workspace{Workspace: &workspacev1.WorkspaceRef{Id: "ws-forgotten"}},
+		Record: &zettelv1.ClientLogRecord{
 			Site: "0123456789ab", Template: "a test record",
-			Level:     &agentreplv1.ClientLogRecord_Info{Info: &agentreplv1.ClientLogLevelInfo{}},
+			Level:     &zettelv1.ClientLogRecord_Info{Info: &zettelv1.ClientLogLevelInfo{}},
 			Operation: "webapp.render",
 			Message:   "a late line after the close",
 		},
@@ -980,11 +980,11 @@ func TestClientLogRecordsTheUnknownWorkspaceRefusalAtInfo(t *testing.T) {
 	})
 
 	// Act.
-	if _, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&agentreplv1.ClientLogRequest{
-		Source: &agentreplv1.ClientLogRequest_Workspace{Workspace: &workspacev1.WorkspaceRef{Id: "ws-forgotten"}},
-		Record: &agentreplv1.ClientLogRecord{
+	if _, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&zettelv1.ClientLogRequest{
+		Source: &zettelv1.ClientLogRequest_Workspace{Workspace: &workspacev1.WorkspaceRef{Id: "ws-forgotten"}},
+		Record: &zettelv1.ClientLogRecord{
 			Site: "0123456789ab", Template: "a test record",
-			Level:     &agentreplv1.ClientLogRecord_Info{Info: &agentreplv1.ClientLogLevelInfo{}},
+			Level:     &zettelv1.ClientLogRecord_Info{Info: &zettelv1.ClientLogLevelInfo{}},
 			Operation: "webapp.render",
 			Message:   "a late line after the close",
 		},
@@ -1025,11 +1025,11 @@ func TestClientLogFilesARecordWhoseRefEchoesAMovedDirectory(t *testing.T) {
 	stale := testWorkspaceDir + "-before-the-rename"
 
 	// Act.
-	resp, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&agentreplv1.ClientLogRequest{
-		Source: &agentreplv1.ClientLogRequest_Workspace{Workspace: &workspacev1.WorkspaceRef{Id: string(testWorkspaceID), Dir: stale}},
-		Record: &agentreplv1.ClientLogRecord{
+	resp, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&zettelv1.ClientLogRequest{
+		Source: &zettelv1.ClientLogRequest_Workspace{Workspace: &workspacev1.WorkspaceRef{Id: string(testWorkspaceID), Dir: stale}},
+		Record: &zettelv1.ClientLogRecord{
 			Site: "0123456789ab", Template: "a test record",
-			Level:     &agentreplv1.ClientLogRecord_Info{Info: &agentreplv1.ClientLogLevelInfo{}},
+			Level:     &zettelv1.ClientLogRecord_Info{Info: &zettelv1.ClientLogLevelInfo{}},
 			Operation: "webapp.render",
 			Message:   "a line written before the page was re-pointed",
 		},
@@ -1104,11 +1104,11 @@ func TestClientLogIsFiledWhateverTheServingStanding(t *testing.T) {
 			h.Ownership.standing = tc.standing
 
 			// Act.
-			resp, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&agentreplv1.ClientLogRequest{
-				Source: &agentreplv1.ClientLogRequest_Workspace{Workspace: ref()},
-				Record: &agentreplv1.ClientLogRecord{
+			resp, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&zettelv1.ClientLogRequest{
+				Source: &zettelv1.ClientLogRequest_Workspace{Workspace: ref()},
+				Record: &zettelv1.ClientLogRecord{
 					Site: "0123456789ab", Template: "a test record",
-					Level:     &agentreplv1.ClientLogRecord_Info{Info: &agentreplv1.ClientLogLevelInfo{}},
+					Level:     &zettelv1.ClientLogRecord_Info{Info: &zettelv1.ClientLogLevelInfo{}},
 					Operation: "sidecar.tail.pickup",
 					Message:   "a record forwarded across the handover",
 				},
@@ -1133,11 +1133,11 @@ func TestClientLogIsFiledWhateverTheServingStanding(t *testing.T) {
 
 // clientLogOnce sends one ordinary forwarded record.
 func clientLogOnce(h *harness) error {
-	_, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&agentreplv1.ClientLogRequest{
-		Source: &agentreplv1.ClientLogRequest_Workspace{Workspace: ref()},
-		Record: &agentreplv1.ClientLogRecord{
+	_, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&zettelv1.ClientLogRequest{
+		Source: &zettelv1.ClientLogRequest_Workspace{Workspace: ref()},
+		Record: &zettelv1.ClientLogRecord{
 			Site: "0123456789ab", Template: "a test record",
-			Level:     &agentreplv1.ClientLogRecord_Info{Info: &agentreplv1.ClientLogLevelInfo{}},
+			Level:     &zettelv1.ClientLogRecord_Info{Info: &zettelv1.ClientLogLevelInfo{}},
 			Operation: "webapp.drain.banner",
 			Message:   "a record forwarded while the daemon goes away",
 		},
@@ -1195,18 +1195,18 @@ func TestClientLogWhoseCallerLeftRecordsNoError(t *testing.T) {
 func TestEveryQueuedMergeArmSharesOneAnswer(t *testing.T) {
 	arms := []struct {
 		name string
-		req  func(ref *workspacev1.WorkspaceRef) *agentreplv1.UpdateMergeQueueRequest
+		req  func(ref *workspacev1.WorkspaceRef) *zettelv1.UpdateMergeQueueRequest
 	}{
-		{name: "evict", req: func(ref *workspacev1.WorkspaceRef) *agentreplv1.UpdateMergeQueueRequest {
-			return &agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(), Action: &agentreplv1.UpdateMergeQueueRequest_Evict{Evict: &agentreplv1.UpdateMergeQueueEvict{Workspace: ref}}}
+		{name: "evict", req: func(ref *workspacev1.WorkspaceRef) *zettelv1.UpdateMergeQueueRequest {
+			return &zettelv1.UpdateMergeQueueRequest{Requester: userRequester(), Action: &zettelv1.UpdateMergeQueueRequest_Evict{Evict: &zettelv1.UpdateMergeQueueEvict{Workspace: ref}}}
 		}},
-		{name: "move_up", req: func(ref *workspacev1.WorkspaceRef) *agentreplv1.UpdateMergeQueueRequest {
-			return &agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(), Action: &agentreplv1.UpdateMergeQueueRequest_MoveUp{MoveUp: &agentreplv1.UpdateMergeQueueMoveUp{Workspace: ref}}}
+		{name: "move_up", req: func(ref *workspacev1.WorkspaceRef) *zettelv1.UpdateMergeQueueRequest {
+			return &zettelv1.UpdateMergeQueueRequest{Requester: userRequester(), Action: &zettelv1.UpdateMergeQueueRequest_MoveUp{MoveUp: &zettelv1.UpdateMergeQueueMoveUp{Workspace: ref}}}
 		}},
-		{name: "move_down", req: func(ref *workspacev1.WorkspaceRef) *agentreplv1.UpdateMergeQueueRequest {
-			return &agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(), Action: &agentreplv1.UpdateMergeQueueRequest_MoveDown{MoveDown: &agentreplv1.UpdateMergeQueueMoveDown{Workspace: ref}}}
+		{name: "move_down", req: func(ref *workspacev1.WorkspaceRef) *zettelv1.UpdateMergeQueueRequest {
+			return &zettelv1.UpdateMergeQueueRequest{Requester: userRequester(), Action: &zettelv1.UpdateMergeQueueRequest_MoveDown{MoveDown: &zettelv1.UpdateMergeQueueMoveDown{Workspace: ref}}}
 		}},
-		{name: "give_up", req: func(ref *workspacev1.WorkspaceRef) *agentreplv1.UpdateMergeQueueRequest {
+		{name: "give_up", req: func(ref *workspacev1.WorkspaceRef) *zettelv1.UpdateMergeQueueRequest {
 			return giveUpRequest(ref, ref, "the conflict needs a redesign")
 		}},
 	}
@@ -1214,15 +1214,15 @@ func TestEveryQueuedMergeArmSharesOneAnswer(t *testing.T) {
 		name      string
 		ref       *workspacev1.WorkspaceRef
 		refused   bool
-		wantArm   func(*agentreplv1.UpdateMergeQueueResponse) bool
+		wantArm   func(*zettelv1.UpdateMergeQueueResponse) bool
 		wantDrove bool
 	}{
 		{name: "an unknown workspace", ref: &workspacev1.WorkspaceRef{Id: "ws-forgotten", Dir: "/nowhere"},
-			wantArm: func(r *agentreplv1.UpdateMergeQueueResponse) bool { return r.GetError().GetUnknownWorkspace() != nil }},
+			wantArm: func(r *zettelv1.UpdateMergeQueueResponse) bool { return r.GetError().GetUnknownWorkspace() != nil }},
 		{name: "an orchestrator refusal", ref: ref(), refused: true, wantDrove: true,
-			wantArm: func(r *agentreplv1.UpdateMergeQueueResponse) bool { return r.GetError().GetNoSuchQueuedMerge() != nil }},
+			wantArm: func(r *zettelv1.UpdateMergeQueueResponse) bool { return r.GetError().GetNoSuchQueuedMerge() != nil }},
 		{name: "success", ref: ref(), wantDrove: true,
-			wantArm: func(r *agentreplv1.UpdateMergeQueueResponse) bool { return r.GetSuccess() != nil }},
+			wantArm: func(r *zettelv1.UpdateMergeQueueResponse) bool { return r.GetSuccess() != nil }},
 	}
 	for _, arm := range arms {
 		for _, tc := range cases {
@@ -1253,9 +1253,9 @@ func TestEveryQueuedMergeArmSharesOneAnswer(t *testing.T) {
 }
 
 // giveUpRequest is a give-up of WS's merge, asked by ASKER, saying REASON.
-func giveUpRequest(asker, ws *workspacev1.WorkspaceRef, reason string) *agentreplv1.UpdateMergeQueueRequest {
-	return &agentreplv1.UpdateMergeQueueRequest{Requester: workspaceRequester(asker), Action: &agentreplv1.UpdateMergeQueueRequest_GiveUp{
-		GiveUp: &agentreplv1.UpdateMergeQueueGiveUp{Workspace: ws, Reason: reason}}}
+func giveUpRequest(asker, ws *workspacev1.WorkspaceRef, reason string) *zettelv1.UpdateMergeQueueRequest {
+	return &zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(asker), Action: &zettelv1.UpdateMergeQueueRequest_GiveUp{
+		GiveUp: &zettelv1.UpdateMergeQueueGiveUp{Workspace: ws, Reason: reason}}}
 }
 
 func TestUpdateMergeQueueGivesUpTheAskersOwnMergeWithItsReason(t *testing.T) {
@@ -1278,14 +1278,14 @@ func TestUpdateMergeQueueRefusesAGiveUpThatIsNotTheMergesOwnAgents(t *testing.T)
 	other := &workspacev1.WorkspaceRef{Id: "ws-other", Dir: "/tmp/other"}
 	tests := []struct {
 		name string
-		req  *agentreplv1.UpdateMergeQueueRequest
+		req  *zettelv1.UpdateMergeQueueRequest
 	}{
 		{name: "another workspace's agent", req: giveUpRequest(other, ref(), "the conflict needs a redesign")},
-		{name: "the user", req: &agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(), Action: &agentreplv1.UpdateMergeQueueRequest_GiveUp{
-			GiveUp: &agentreplv1.UpdateMergeQueueGiveUp{Workspace: ref(), Reason: "the conflict needs a redesign"}}}},
+		{name: "the user", req: &zettelv1.UpdateMergeQueueRequest{Requester: userRequester(), Action: &zettelv1.UpdateMergeQueueRequest_GiveUp{
+			GiveUp: &zettelv1.UpdateMergeQueueGiveUp{Workspace: ref(), Reason: "the conflict needs a redesign"}}}},
 		{name: "a blank reason", req: giveUpRequest(ref(), ref(), "  ")},
-		{name: "no workspace", req: &agentreplv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &agentreplv1.UpdateMergeQueueRequest_GiveUp{
-			GiveUp: &agentreplv1.UpdateMergeQueueGiveUp{Reason: "the conflict needs a redesign"}}}},
+		{name: "no workspace", req: &zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_GiveUp{
+			GiveUp: &zettelv1.UpdateMergeQueueGiveUp{Reason: "the conflict needs a redesign"}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1319,9 +1319,9 @@ func TestUpdateMergeQueueAnswersAGiveUpWithNoRepairTurnAsItsArm(t *testing.T) {
 
 // alreadyLandedRequest is an already-landed declaration of WS's merge, asked
 // by ASKER, saying REASON.
-func alreadyLandedRequest(asker, ws *workspacev1.WorkspaceRef, reason string) *agentreplv1.UpdateMergeQueueRequest {
-	return &agentreplv1.UpdateMergeQueueRequest{Requester: workspaceRequester(asker), Action: &agentreplv1.UpdateMergeQueueRequest_AlreadyLanded{
-		AlreadyLanded: &agentreplv1.UpdateMergeQueueAlreadyLanded{Workspace: ws, Reason: reason}}}
+func alreadyLandedRequest(asker, ws *workspacev1.WorkspaceRef, reason string) *zettelv1.UpdateMergeQueueRequest {
+	return &zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(asker), Action: &zettelv1.UpdateMergeQueueRequest_AlreadyLanded{
+		AlreadyLanded: &zettelv1.UpdateMergeQueueAlreadyLanded{Workspace: ws, Reason: reason}}}
 }
 
 func TestUpdateMergeQueueRecordsTheAskersAlreadyLandedDeclarationWithItsReason(t *testing.T) {
@@ -1344,11 +1344,11 @@ func TestUpdateMergeQueueRefusesAnAlreadyLandedDeclarationThatIsNotTheMergesOwnA
 	other := &workspacev1.WorkspaceRef{Id: "ws-other", Dir: "/tmp/other"}
 	tests := []struct {
 		name string
-		req  *agentreplv1.UpdateMergeQueueRequest
+		req  *zettelv1.UpdateMergeQueueRequest
 	}{
 		{name: "another workspace's agent", req: alreadyLandedRequest(other, ref(), "on master")},
-		{name: "the user", req: &agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(), Action: &agentreplv1.UpdateMergeQueueRequest_AlreadyLanded{
-			AlreadyLanded: &agentreplv1.UpdateMergeQueueAlreadyLanded{Workspace: ref(), Reason: "on master"}}}},
+		{name: "the user", req: &zettelv1.UpdateMergeQueueRequest{Requester: userRequester(), Action: &zettelv1.UpdateMergeQueueRequest_AlreadyLanded{
+			AlreadyLanded: &zettelv1.UpdateMergeQueueAlreadyLanded{Workspace: ref(), Reason: "on master"}}}},
 		{name: "a blank reason", req: alreadyLandedRequest(ref(), ref(), "  ")},
 	}
 	for _, tt := range tests {
@@ -1386,11 +1386,11 @@ func TestClientLogFilesAWebhostRecordCentrally(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	if _, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&agentreplv1.ClientLogRequest{
-		Source: &agentreplv1.ClientLogRequest_Webhost{Webhost: &agentreplv1.ClientLogWebhost{}},
-		Record: &agentreplv1.ClientLogRecord{
+	if _, err := h.Client.ClientLog(context.Background(), connect.NewRequest(&zettelv1.ClientLogRequest{
+		Source: &zettelv1.ClientLogRequest_Webhost{Webhost: &zettelv1.ClientLogWebhost{}},
+		Record: &zettelv1.ClientLogRecord{
 			Site: "0123456789ab", Template: "a test record",
-			Level:     &agentreplv1.ClientLogRecord_Info{Info: &agentreplv1.ClientLogLevelInfo{}},
+			Level:     &zettelv1.ClientLogRecord_Info{Info: &zettelv1.ClientLogLevelInfo{}},
 			Operation: "sidebar.roster",
 			Message:   "drew the roster",
 		},
@@ -1415,8 +1415,8 @@ func TestUpdateMergeQueueRefusesAnUnnamedRequester(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	_, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{
-		Action: &agentreplv1.UpdateMergeQueueRequest_Evict{Evict: &agentreplv1.UpdateMergeQueueEvict{Workspace: ref()}}}))
+	_, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{
+		Action: &zettelv1.UpdateMergeQueueRequest_Evict{Evict: &zettelv1.UpdateMergeQueueEvict{Workspace: ref()}}}))
 
 	// Assert.
 	if got := connectCode(t, err); got != connect.CodeInvalidArgument {
@@ -1430,40 +1430,40 @@ func TestUpdateMergeQueueRefusesAnUnnamedRequester(t *testing.T) {
 func TestUpdateMergeQueueRecordsWhoAsked(t *testing.T) {
 	tests := []struct {
 		name      string
-		requester *agentreplv1.WorkspaceRequester
-		action    func() *agentreplv1.UpdateMergeQueueRequest
+		requester *zettelv1.WorkspaceRequester
+		action    func() *zettelv1.UpdateMergeQueueRequest
 		want      dlog.Context
 	}{
 		{
 			name:      "a workspace's agent evicting a merge",
 			requester: agent(),
-			action: func() *agentreplv1.UpdateMergeQueueRequest {
-				return &agentreplv1.UpdateMergeQueueRequest{Action: &agentreplv1.UpdateMergeQueueRequest_Evict{Evict: &agentreplv1.UpdateMergeQueueEvict{Workspace: ref()}}}
+			action: func() *zettelv1.UpdateMergeQueueRequest {
+				return &zettelv1.UpdateMergeQueueRequest{Action: &zettelv1.UpdateMergeQueueRequest_Evict{Evict: &zettelv1.UpdateMergeQueueEvict{Workspace: ref()}}}
 			},
 			want: dlog.Context{"action": "evict", "requested_by": merge.RequestedByAgent.String(), "asker": "ws-asker", "target": ref().GetId()},
 		},
 		{
 			name:      "a workspace's agent moving a merge to the front",
 			requester: agent(),
-			action: func() *agentreplv1.UpdateMergeQueueRequest {
-				return &agentreplv1.UpdateMergeQueueRequest{Action: &agentreplv1.UpdateMergeQueueRequest_Move{Move: &agentreplv1.UpdateMergeQueueMove{
-					Workspace: ref(), Place: &agentreplv1.UpdateMergeQueueMove_Front{Front: &agentreplv1.UpdateMergeQueueMoveFront{}}}}}
+			action: func() *zettelv1.UpdateMergeQueueRequest {
+				return &zettelv1.UpdateMergeQueueRequest{Action: &zettelv1.UpdateMergeQueueRequest_Move{Move: &zettelv1.UpdateMergeQueueMove{
+					Workspace: ref(), Place: &zettelv1.UpdateMergeQueueMove_Front{Front: &zettelv1.UpdateMergeQueueMoveFront{}}}}}
 			},
 			want: dlog.Context{"action": "move", "requested_by": merge.RequestedByAgent.String(), "asker": "ws-asker", "target": ref().GetId()},
 		},
 		{
 			name:      "the user pausing every queue",
 			requester: userRequester(),
-			action: func() *agentreplv1.UpdateMergeQueueRequest {
-				return &agentreplv1.UpdateMergeQueueRequest{Action: &agentreplv1.UpdateMergeQueueRequest_Pause{Pause: &agentreplv1.UpdateMergeQueuePause{}}}
+			action: func() *zettelv1.UpdateMergeQueueRequest {
+				return &zettelv1.UpdateMergeQueueRequest{Action: &zettelv1.UpdateMergeQueueRequest_Pause{Pause: &zettelv1.UpdateMergeQueuePause{}}}
 			},
 			want: dlog.Context{"action": "pause", "requested_by": merge.RequestedByUser.String()},
 		},
 		{
 			name:      "the user resuming every queue",
 			requester: userRequester(),
-			action: func() *agentreplv1.UpdateMergeQueueRequest {
-				return &agentreplv1.UpdateMergeQueueRequest{Action: &agentreplv1.UpdateMergeQueueRequest_Resume{Resume: &agentreplv1.UpdateMergeQueueResume{}}}
+			action: func() *zettelv1.UpdateMergeQueueRequest {
+				return &zettelv1.UpdateMergeQueueRequest{Action: &zettelv1.UpdateMergeQueueRequest_Resume{Resume: &zettelv1.UpdateMergeQueueResume{}}}
 			},
 			want: dlog.Context{"action": "resume", "requested_by": merge.RequestedByUser.String()},
 		},
@@ -1496,38 +1496,38 @@ func TestUpdateMergeQueueRecordsWhoAsked(t *testing.T) {
 }
 
 // aDispatch is a dispatch of one problem to REMEDIATION's workspace.
-func aDispatch(remediation *agentreplv1.UpdateMergeQueueDeployCheckDispatch) *agentreplv1.UpdateMergeQueueDeployCheck {
-	remediation.Problems = []*agentreplv1.DeployProblem{{Statement: "the reaper errors", Evidence: []string{"{record}"}}}
-	return &agentreplv1.UpdateMergeQueueDeployCheck{Summary: "clean", Decision: &agentreplv1.UpdateMergeQueueDeployCheck_Dispatch{Dispatch: remediation}}
+func aDispatch(remediation *zettelv1.UpdateMergeQueueDeployCheckDispatch) *zettelv1.UpdateMergeQueueDeployCheck {
+	remediation.Problems = []*zettelv1.DeployProblem{{Statement: "the reaper errors", Evidence: []string{"{record}"}}}
+	return &zettelv1.UpdateMergeQueueDeployCheck{Summary: "clean", Decision: &zettelv1.UpdateMergeQueueDeployCheck_Dispatch{Dispatch: remediation}}
 }
 
 func TestUpdateMergeQueueHandsTheIntakesDecisionOn(t *testing.T) {
 	problems := []merge.DeployProblem{{Statement: "the reaper errors", Evidence: []string{"{record}"}}}
 	tests := []struct {
 		name     string
-		decision *agentreplv1.UpdateMergeQueueDeployCheck
+		decision *zettelv1.UpdateMergeQueueDeployCheck
 		want     merge.Decision
 	}{
-		{name: "an approval", decision: &agentreplv1.UpdateMergeQueueDeployCheck{Summary: "clean",
-			Decision: &agentreplv1.UpdateMergeQueueDeployCheck_Approve{Approve: &agentreplv1.UpdateMergeQueueDeployCheckApprove{}}},
+		{name: "an approval", decision: &zettelv1.UpdateMergeQueueDeployCheck{Summary: "clean",
+			Decision: &zettelv1.UpdateMergeQueueDeployCheck_Approve{Approve: &zettelv1.UpdateMergeQueueDeployCheckApprove{}}},
 			want: merge.Decision{Kind: merge.DeployCheckApprove, Summary: "clean"}},
-		{name: "an approval naming its ignored groups", decision: &agentreplv1.UpdateMergeQueueDeployCheck{Summary: "clean",
-			Decision: &agentreplv1.UpdateMergeQueueDeployCheck_Approve{Approve: &agentreplv1.UpdateMergeQueueDeployCheckApprove{
-				Ignored: []*agentreplv1.DeployProblem{{Statement: "the reaper errors", Evidence: []string{"{record}"}}}}}},
+		{name: "an approval naming its ignored groups", decision: &zettelv1.UpdateMergeQueueDeployCheck{Summary: "clean",
+			Decision: &zettelv1.UpdateMergeQueueDeployCheck_Approve{Approve: &zettelv1.UpdateMergeQueueDeployCheckApprove{
+				Ignored: []*zettelv1.DeployProblem{{Statement: "the reaper errors", Evidence: []string{"{record}"}}}}}},
 			want: merge.Decision{Kind: merge.DeployCheckApprove, Summary: "clean", Problems: problems}},
-		{name: "an escalation", decision: &agentreplv1.UpdateMergeQueueDeployCheck{Summary: "clean",
-			Decision: &agentreplv1.UpdateMergeQueueDeployCheck_Escalate{Escalate: &agentreplv1.UpdateMergeQueueDeployCheckEscalate{}}},
+		{name: "an escalation", decision: &zettelv1.UpdateMergeQueueDeployCheck{Summary: "clean",
+			Decision: &zettelv1.UpdateMergeQueueDeployCheck_Escalate{Escalate: &zettelv1.UpdateMergeQueueDeployCheckEscalate{}}},
 			want: merge.Decision{Kind: merge.DeployCheckEscalate, Summary: "clean"}},
-		{name: "an escalation with its findings", decision: &agentreplv1.UpdateMergeQueueDeployCheck{Summary: "clean",
-			Decision: &agentreplv1.UpdateMergeQueueDeployCheck_Escalate{Escalate: &agentreplv1.UpdateMergeQueueDeployCheckEscalate{
-				Problems: []*agentreplv1.DeployProblem{{Statement: "the reaper errors", Evidence: []string{"{record}"}}}}}},
+		{name: "an escalation with its findings", decision: &zettelv1.UpdateMergeQueueDeployCheck{Summary: "clean",
+			Decision: &zettelv1.UpdateMergeQueueDeployCheck_Escalate{Escalate: &zettelv1.UpdateMergeQueueDeployCheckEscalate{
+				Problems: []*zettelv1.DeployProblem{{Statement: "the reaper errors", Evidence: []string{"{record}"}}}}}},
 			want: merge.Decision{Kind: merge.DeployCheckEscalate, Summary: "clean", Problems: problems}},
-		{name: "a dispatch", decision: aDispatch(&agentreplv1.UpdateMergeQueueDeployCheckDispatch{}),
+		{name: "a dispatch", decision: aDispatch(&zettelv1.UpdateMergeQueueDeployCheckDispatch{}),
 			want: merge.Decision{Kind: merge.DeployCheckDispatch, Summary: "clean", Problems: problems}},
-		{name: "a dispatch naming the race findings a problem is", decision: &agentreplv1.UpdateMergeQueueDeployCheck{Summary: "clean",
-			Decision: &agentreplv1.UpdateMergeQueueDeployCheck_Dispatch{Dispatch: &agentreplv1.UpdateMergeQueueDeployCheckDispatch{
-				Problems: []*agentreplv1.DeployProblem{{Statement: "TestRacy races", Evidence: []string{"lost"},
-					RaceFindings: []*agentreplv1.QueueRaceFindingRef{{Suite: "daemon", Test: "TestRacy"}}}}}}},
+		{name: "a dispatch naming the race findings a problem is", decision: &zettelv1.UpdateMergeQueueDeployCheck{Summary: "clean",
+			Decision: &zettelv1.UpdateMergeQueueDeployCheck_Dispatch{Dispatch: &zettelv1.UpdateMergeQueueDeployCheckDispatch{
+				Problems: []*zettelv1.DeployProblem{{Statement: "TestRacy races", Evidence: []string{"lost"},
+					RaceFindings: []*zettelv1.QueueRaceFindingRef{{Suite: "daemon", Test: "TestRacy"}}}}}}},
 			want: merge.Decision{Kind: merge.DeployCheckDispatch, Summary: "clean", Problems: []merge.DeployProblem{{Statement: "TestRacy races", Evidence: []string{"lost"},
 				RaceFindings: []wsm.RaceFindingRef{{Suite: "daemon", Test: "TestRacy"}}}}}},
 	}
@@ -1537,8 +1537,8 @@ func TestUpdateMergeQueueHandsTheIntakesDecisionOn(t *testing.T) {
 			h := newHarness(t)
 
 			// Act.
-			resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{
-				Requester: agent(), Action: &agentreplv1.UpdateMergeQueueRequest_DeployCheck{DeployCheck: tt.decision}}))
+			resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{
+				Requester: agent(), Action: &zettelv1.UpdateMergeQueueRequest_DeployCheck{DeployCheck: tt.decision}}))
 
 			// Assert.
 			if err != nil || resp.Msg.GetSuccess() == nil {
@@ -1556,9 +1556,9 @@ func TestUpdateMergeQueueReleasesTheRepositorysEscalation(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{
+	resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{
 		Requester: userRequester(),
-		Action: &agentreplv1.UpdateMergeQueueRequest_ReleaseEscalation{ReleaseEscalation: &agentreplv1.UpdateMergeQueueReleaseEscalation{
+		Action: &zettelv1.UpdateMergeQueueRequest_ReleaseEscalation{ReleaseEscalation: &zettelv1.UpdateMergeQueueReleaseEscalation{
 			Repository: &workspacev1.RepositoryRef{Id: "repo-1", Dir: "/tmp/repo"}}}}))
 
 	// Assert.
@@ -1575,9 +1575,9 @@ func TestUpdateMergeQueueRefusesAReleaseNamingNoRepository(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	_, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{
+	_, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{
 		Requester: userRequester(),
-		Action:    &agentreplv1.UpdateMergeQueueRequest_ReleaseEscalation{ReleaseEscalation: &agentreplv1.UpdateMergeQueueReleaseEscalation{}}}))
+		Action:    &zettelv1.UpdateMergeQueueRequest_ReleaseEscalation{ReleaseEscalation: &zettelv1.UpdateMergeQueueReleaseEscalation{}}}))
 
 	// Assert.
 	if connect.CodeOf(err) != connect.CodeInvalidArgument || len(h.Merge.releasedEscalations) != 0 {
@@ -1589,31 +1589,31 @@ func TestUpdateMergeQueueAnswersADeployCheckRefusal(t *testing.T) {
 	tests := []struct {
 		name    string
 		refusal *merge.RefusalError
-		got     func(*agentreplv1.UpdateMergeQueueError) bool
+		got     func(*zettelv1.UpdateMergeQueueError) bool
 	}{
 		{name: "not the intake", refusal: &merge.RefusalError{Arm: merge.ArmNotMergeQueueLead, Reason: "no intake"},
-			got: func(e *agentreplv1.UpdateMergeQueueError) bool { return e.GetNotMergeQueueLead() != nil }},
+			got: func(e *zettelv1.UpdateMergeQueueError) bool { return e.GetNotMergeQueueLead() != nil }},
 		{name: "no escalation held", refusal: &merge.RefusalError{Arm: merge.ArmNoEscalationHeld, Reason: "none"},
-			got: func(e *agentreplv1.UpdateMergeQueueError) bool { return e.GetNoEscalationHeld() != nil }},
+			got: func(e *zettelv1.UpdateMergeQueueError) bool { return e.GetNoEscalationHeld() != nil }},
 		{name: "the bound reached", refusal: &merge.RefusalError{Arm: merge.ArmRemediationBoundReached, Reason: "four",
 			Fields: map[string]any{"remediations_before_escalation": uint32(4)}},
-			got: func(e *agentreplv1.UpdateMergeQueueError) bool {
+			got: func(e *zettelv1.UpdateMergeQueueError) bool {
 				return e.GetRemediationBoundReached().GetRemediationsBeforeEscalation() == 4
 			}},
 		{name: "groups no one owns", refusal: &merge.RefusalError{Arm: merge.ArmProblemsUnowned, Reason: "one",
 			Fields: map[string]any{"groups": []string{"op: msg (new)"}}},
-			got: func(e *agentreplv1.UpdateMergeQueueError) bool {
+			got: func(e *zettelv1.UpdateMergeQueueError) bool {
 				groups := e.GetProblemsUnowned().GetGroups()
 				return len(groups) == 1 && groups[0] == "op: msg (new)"
 			}},
 		{name: "an unknown race finding", refusal: &merge.RefusalError{Arm: merge.ArmUnknownRaceFinding, Reason: "none",
-			Fields: map[string]any{"finding": &agentreplv1.QueueRaceFindingRef{Suite: "e2e", Test: "TestLanding"}}},
-			got: func(e *agentreplv1.UpdateMergeQueueError) bool {
+			Fields: map[string]any{"finding": &zettelv1.QueueRaceFindingRef{Suite: "e2e", Test: "TestLanding"}}},
+			got: func(e *zettelv1.UpdateMergeQueueError) bool {
 				return e.GetUnknownRaceFinding().GetFinding().GetTest() == "TestLanding"
 			}},
 		{name: "groups past their fixes", refusal: &merge.RefusalError{Arm: merge.ArmProblemsRecurring, Reason: "one",
 			Fields: map[string]any{"groups": []string{"op: msg (3 fixes)"}}},
-			got: func(e *agentreplv1.UpdateMergeQueueError) bool {
+			got: func(e *zettelv1.UpdateMergeQueueError) bool {
 				groups := e.GetProblemsRecurring().GetGroups()
 				return len(groups) == 1 && groups[0] == "op: msg (3 fixes)"
 			}},
@@ -1625,9 +1625,9 @@ func TestUpdateMergeQueueAnswersADeployCheckRefusal(t *testing.T) {
 			h.Merge.decideErr = tt.refusal
 
 			// Act.
-			resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{
-				Requester: agent(), Action: &agentreplv1.UpdateMergeQueueRequest_DeployCheck{DeployCheck: &agentreplv1.UpdateMergeQueueDeployCheck{Summary: "x",
-					Decision: &agentreplv1.UpdateMergeQueueDeployCheck_Approve{Approve: &agentreplv1.UpdateMergeQueueDeployCheckApprove{}}}}}))
+			resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{
+				Requester: agent(), Action: &zettelv1.UpdateMergeQueueRequest_DeployCheck{DeployCheck: &zettelv1.UpdateMergeQueueDeployCheck{Summary: "x",
+					Decision: &zettelv1.UpdateMergeQueueDeployCheck_Approve{Approve: &zettelv1.UpdateMergeQueueDeployCheckApprove{}}}}}))
 
 			// Assert.
 			if err != nil || !tt.got(resp.Msg.GetError()) {
@@ -1639,22 +1639,22 @@ func TestUpdateMergeQueueAnswersADeployCheckRefusal(t *testing.T) {
 
 // ignoredAdd and ignoredRemove are the two changes to the records the deploy
 // checks leave out.
-func ignoredAdd(kind *agentreplv1.IgnoredRecordKind, why string) *agentreplv1.UpdateMergeQueueIgnoredRecords {
-	return &agentreplv1.UpdateMergeQueueIgnoredRecords{Change: &agentreplv1.UpdateMergeQueueIgnoredRecords_Add{
-		Add: &agentreplv1.UpdateMergeQueueIgnoredRecordsAdd{Kind: kind, Why: why}}}
+func ignoredAdd(kind *zettelv1.IgnoredRecordKind, why string) *zettelv1.UpdateMergeQueueIgnoredRecords {
+	return &zettelv1.UpdateMergeQueueIgnoredRecords{Change: &zettelv1.UpdateMergeQueueIgnoredRecords_Add{
+		Add: &zettelv1.UpdateMergeQueueIgnoredRecordsAdd{Kind: kind, Why: why}}}
 }
 
-func ignoredRemove(kind *agentreplv1.IgnoredRecordKind) *agentreplv1.UpdateMergeQueueIgnoredRecords {
-	return &agentreplv1.UpdateMergeQueueIgnoredRecords{Change: &agentreplv1.UpdateMergeQueueIgnoredRecords_Remove{
-		Remove: &agentreplv1.UpdateMergeQueueIgnoredRecordsRemove{Kind: kind}}}
+func ignoredRemove(kind *zettelv1.IgnoredRecordKind) *zettelv1.UpdateMergeQueueIgnoredRecords {
+	return &zettelv1.UpdateMergeQueueIgnoredRecords{Change: &zettelv1.UpdateMergeQueueIgnoredRecords_Remove{
+		Remove: &zettelv1.UpdateMergeQueueIgnoredRecordsRemove{Kind: kind}}}
 }
 
 func TestUpdateMergeQueueChangesTheIgnoredRecordsOnTheLeadsWord(t *testing.T) {
 	text := "Parent comment not found"
-	kind := &agentreplv1.IgnoredRecordKind{Operation: "daemon.ghclient.post", MessageContains: &text}
+	kind := &zettelv1.IgnoredRecordKind{Operation: "daemon.ghclient.post", MessageContains: &text}
 	tests := []struct {
 		name        string
-		change      *agentreplv1.UpdateMergeQueueIgnoredRecords
+		change      *zettelv1.UpdateMergeQueueIgnoredRecords
 		wantAdded   int
 		wantRemoved int
 	}{
@@ -1667,8 +1667,8 @@ func TestUpdateMergeQueueChangesTheIgnoredRecordsOnTheLeadsWord(t *testing.T) {
 			h := newHarness(t)
 
 			// Act.
-			resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{
-				Requester: agent(), Action: &agentreplv1.UpdateMergeQueueRequest_IgnoredRecords{IgnoredRecords: tt.change}}))
+			resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{
+				Requester: agent(), Action: &zettelv1.UpdateMergeQueueRequest_IgnoredRecords{IgnoredRecords: tt.change}}))
 
 			// Assert.
 			if err != nil || resp.Msg.GetSuccess() == nil {
@@ -1691,9 +1691,9 @@ func TestUpdateMergeQueueAnswersARefusedChangeToTheIgnoredRecords(t *testing.T) 
 	h.Merge.ignoreErr = &merge.RefusalError{Arm: merge.ArmNotMergeQueueLead, Reason: "this workspace is no repository's merge queue lead"}
 
 	// Act.
-	resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{
-		Requester: agent(), Action: &agentreplv1.UpdateMergeQueueRequest_IgnoredRecords{
-			IgnoredRecords: ignoredAdd(&agentreplv1.IgnoredRecordKind{Operation: "op"}, "why")}}))
+	resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{
+		Requester: agent(), Action: &zettelv1.UpdateMergeQueueRequest_IgnoredRecords{
+			IgnoredRecords: ignoredAdd(&zettelv1.IgnoredRecordKind{Operation: "op"}, "why")}}))
 
 	// Assert.
 	if err != nil || resp.Msg.GetError() == nil {
@@ -1705,15 +1705,15 @@ func TestUpdateMergeQueueRefusesAMalformedChangeToTheIgnoredRecords(t *testing.T
 	empty := ""
 	tests := []struct {
 		name      string
-		requester *agentreplv1.WorkspaceRequester
-		change    *agentreplv1.UpdateMergeQueueIgnoredRecords
+		requester *zettelv1.WorkspaceRequester
+		change    *zettelv1.UpdateMergeQueueIgnoredRecords
 	}{
-		{name: "no change", requester: agent(), change: &agentreplv1.UpdateMergeQueueIgnoredRecords{}},
-		{name: "the user changing them", requester: userRequester(), change: ignoredAdd(&agentreplv1.IgnoredRecordKind{Operation: "op"}, "why")},
-		{name: "an add with no reason", requester: agent(), change: ignoredAdd(&agentreplv1.IgnoredRecordKind{Operation: "op"}, " ")},
-		{name: "an add naming no operation", requester: agent(), change: ignoredAdd(&agentreplv1.IgnoredRecordKind{Operation: " "}, "why")},
-		{name: "a remove naming no operation", requester: agent(), change: ignoredRemove(&agentreplv1.IgnoredRecordKind{})},
-		{name: "a message text set empty", requester: agent(), change: ignoredAdd(&agentreplv1.IgnoredRecordKind{Operation: "op", MessageContains: &empty}, "why")},
+		{name: "no change", requester: agent(), change: &zettelv1.UpdateMergeQueueIgnoredRecords{}},
+		{name: "the user changing them", requester: userRequester(), change: ignoredAdd(&zettelv1.IgnoredRecordKind{Operation: "op"}, "why")},
+		{name: "an add with no reason", requester: agent(), change: ignoredAdd(&zettelv1.IgnoredRecordKind{Operation: "op"}, " ")},
+		{name: "an add naming no operation", requester: agent(), change: ignoredAdd(&zettelv1.IgnoredRecordKind{Operation: " "}, "why")},
+		{name: "a remove naming no operation", requester: agent(), change: ignoredRemove(&zettelv1.IgnoredRecordKind{})},
+		{name: "a message text set empty", requester: agent(), change: ignoredAdd(&zettelv1.IgnoredRecordKind{Operation: "op", MessageContains: &empty}, "why")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1721,8 +1721,8 @@ func TestUpdateMergeQueueRefusesAMalformedChangeToTheIgnoredRecords(t *testing.T
 			h := newHarness(t)
 
 			// Act.
-			_, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{
-				Requester: tt.requester, Action: &agentreplv1.UpdateMergeQueueRequest_IgnoredRecords{IgnoredRecords: tt.change}}))
+			_, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{
+				Requester: tt.requester, Action: &zettelv1.UpdateMergeQueueRequest_IgnoredRecords{IgnoredRecords: tt.change}}))
 
 			// Assert.
 			if got := connectCode(t, err); got != connect.CodeInvalidArgument {
@@ -1738,34 +1738,34 @@ func TestUpdateMergeQueueRefusesAMalformedChangeToTheIgnoredRecords(t *testing.T
 func TestUpdateMergeQueueRefusesAMalformedDeployCheck(t *testing.T) {
 	tests := []struct {
 		name        string
-		requester   *agentreplv1.WorkspaceRequester
-		deployCheck *agentreplv1.UpdateMergeQueueDeployCheck
+		requester   *zettelv1.WorkspaceRequester
+		deployCheck *zettelv1.UpdateMergeQueueDeployCheck
 	}{
-		{name: "no decision", requester: agent(), deployCheck: &agentreplv1.UpdateMergeQueueDeployCheck{Summary: "x"}},
-		{name: "a blank summary", requester: agent(), deployCheck: &agentreplv1.UpdateMergeQueueDeployCheck{Summary: " ",
-			Decision: &agentreplv1.UpdateMergeQueueDeployCheck_Approve{Approve: &agentreplv1.UpdateMergeQueueDeployCheckApprove{}}}},
-		{name: "the user deciding", requester: userRequester(), deployCheck: &agentreplv1.UpdateMergeQueueDeployCheck{Summary: "x",
-			Decision: &agentreplv1.UpdateMergeQueueDeployCheck_Approve{Approve: &agentreplv1.UpdateMergeQueueDeployCheckApprove{}}}},
-		{name: "a dispatch stating no problem", requester: agent(), deployCheck: &agentreplv1.UpdateMergeQueueDeployCheck{Summary: "x",
-			Decision: &agentreplv1.UpdateMergeQueueDeployCheck_Dispatch{Dispatch: &agentreplv1.UpdateMergeQueueDeployCheckDispatch{}}}},
-		{name: "a problem with no statement", requester: agent(), deployCheck: &agentreplv1.UpdateMergeQueueDeployCheck{Summary: "x",
-			Decision: &agentreplv1.UpdateMergeQueueDeployCheck_Dispatch{Dispatch: &agentreplv1.UpdateMergeQueueDeployCheckDispatch{
-				Problems: []*agentreplv1.DeployProblem{{Statement: " ", Evidence: []string{"r"}}}}}}},
-		{name: "a problem with no evidence", requester: agent(), deployCheck: &agentreplv1.UpdateMergeQueueDeployCheck{Summary: "x",
-			Decision: &agentreplv1.UpdateMergeQueueDeployCheck_Dispatch{Dispatch: &agentreplv1.UpdateMergeQueueDeployCheckDispatch{
-				Problems: []*agentreplv1.DeployProblem{{Statement: "s"}}}}}},
-		{name: "an escalation's problem with no evidence", requester: agent(), deployCheck: &agentreplv1.UpdateMergeQueueDeployCheck{Summary: "x",
-			Decision: &agentreplv1.UpdateMergeQueueDeployCheck_Escalate{Escalate: &agentreplv1.UpdateMergeQueueDeployCheckEscalate{
-				Problems: []*agentreplv1.DeployProblem{{Statement: "s"}}}}}},
-		{name: "an approval's ignored group with no evidence", requester: agent(), deployCheck: &agentreplv1.UpdateMergeQueueDeployCheck{Summary: "x",
-			Decision: &agentreplv1.UpdateMergeQueueDeployCheck_Approve{Approve: &agentreplv1.UpdateMergeQueueDeployCheckApprove{
-				Ignored: []*agentreplv1.DeployProblem{{Statement: "s"}}}}}},
-		{name: "a race finding with no test", requester: agent(), deployCheck: &agentreplv1.UpdateMergeQueueDeployCheck{Summary: "x",
-			Decision: &agentreplv1.UpdateMergeQueueDeployCheck_Dispatch{Dispatch: &agentreplv1.UpdateMergeQueueDeployCheckDispatch{
-				Problems: []*agentreplv1.DeployProblem{{Statement: "s", Evidence: []string{"r"}, RaceFindings: []*agentreplv1.QueueRaceFindingRef{{Suite: "daemon"}}}}}}}},
-		{name: "a blank evidence record", requester: agent(), deployCheck: &agentreplv1.UpdateMergeQueueDeployCheck{Summary: "x",
-			Decision: &agentreplv1.UpdateMergeQueueDeployCheck_Dispatch{Dispatch: &agentreplv1.UpdateMergeQueueDeployCheckDispatch{
-				Problems: []*agentreplv1.DeployProblem{{Statement: "s", Evidence: []string{" "}}}}}}},
+		{name: "no decision", requester: agent(), deployCheck: &zettelv1.UpdateMergeQueueDeployCheck{Summary: "x"}},
+		{name: "a blank summary", requester: agent(), deployCheck: &zettelv1.UpdateMergeQueueDeployCheck{Summary: " ",
+			Decision: &zettelv1.UpdateMergeQueueDeployCheck_Approve{Approve: &zettelv1.UpdateMergeQueueDeployCheckApprove{}}}},
+		{name: "the user deciding", requester: userRequester(), deployCheck: &zettelv1.UpdateMergeQueueDeployCheck{Summary: "x",
+			Decision: &zettelv1.UpdateMergeQueueDeployCheck_Approve{Approve: &zettelv1.UpdateMergeQueueDeployCheckApprove{}}}},
+		{name: "a dispatch stating no problem", requester: agent(), deployCheck: &zettelv1.UpdateMergeQueueDeployCheck{Summary: "x",
+			Decision: &zettelv1.UpdateMergeQueueDeployCheck_Dispatch{Dispatch: &zettelv1.UpdateMergeQueueDeployCheckDispatch{}}}},
+		{name: "a problem with no statement", requester: agent(), deployCheck: &zettelv1.UpdateMergeQueueDeployCheck{Summary: "x",
+			Decision: &zettelv1.UpdateMergeQueueDeployCheck_Dispatch{Dispatch: &zettelv1.UpdateMergeQueueDeployCheckDispatch{
+				Problems: []*zettelv1.DeployProblem{{Statement: " ", Evidence: []string{"r"}}}}}}},
+		{name: "a problem with no evidence", requester: agent(), deployCheck: &zettelv1.UpdateMergeQueueDeployCheck{Summary: "x",
+			Decision: &zettelv1.UpdateMergeQueueDeployCheck_Dispatch{Dispatch: &zettelv1.UpdateMergeQueueDeployCheckDispatch{
+				Problems: []*zettelv1.DeployProblem{{Statement: "s"}}}}}},
+		{name: "an escalation's problem with no evidence", requester: agent(), deployCheck: &zettelv1.UpdateMergeQueueDeployCheck{Summary: "x",
+			Decision: &zettelv1.UpdateMergeQueueDeployCheck_Escalate{Escalate: &zettelv1.UpdateMergeQueueDeployCheckEscalate{
+				Problems: []*zettelv1.DeployProblem{{Statement: "s"}}}}}},
+		{name: "an approval's ignored group with no evidence", requester: agent(), deployCheck: &zettelv1.UpdateMergeQueueDeployCheck{Summary: "x",
+			Decision: &zettelv1.UpdateMergeQueueDeployCheck_Approve{Approve: &zettelv1.UpdateMergeQueueDeployCheckApprove{
+				Ignored: []*zettelv1.DeployProblem{{Statement: "s"}}}}}},
+		{name: "a race finding with no test", requester: agent(), deployCheck: &zettelv1.UpdateMergeQueueDeployCheck{Summary: "x",
+			Decision: &zettelv1.UpdateMergeQueueDeployCheck_Dispatch{Dispatch: &zettelv1.UpdateMergeQueueDeployCheckDispatch{
+				Problems: []*zettelv1.DeployProblem{{Statement: "s", Evidence: []string{"r"}, RaceFindings: []*zettelv1.QueueRaceFindingRef{{Suite: "daemon"}}}}}}}},
+		{name: "a blank evidence record", requester: agent(), deployCheck: &zettelv1.UpdateMergeQueueDeployCheck{Summary: "x",
+			Decision: &zettelv1.UpdateMergeQueueDeployCheck_Dispatch{Dispatch: &zettelv1.UpdateMergeQueueDeployCheckDispatch{
+				Problems: []*zettelv1.DeployProblem{{Statement: "s", Evidence: []string{" "}}}}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1773,8 +1773,8 @@ func TestUpdateMergeQueueRefusesAMalformedDeployCheck(t *testing.T) {
 			h := newHarness(t)
 
 			// Act.
-			_, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{
-				Requester: tt.requester, Action: &agentreplv1.UpdateMergeQueueRequest_DeployCheck{DeployCheck: tt.deployCheck}}))
+			_, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{
+				Requester: tt.requester, Action: &zettelv1.UpdateMergeQueueRequest_DeployCheck{DeployCheck: tt.deployCheck}}))
 
 			// Assert.
 			if got := connectCode(t, err); got != connect.CodeInvalidArgument {
@@ -1785,10 +1785,10 @@ func TestUpdateMergeQueueRefusesAMalformedDeployCheck(t *testing.T) {
 }
 
 // moveWith is a move arm request putting ref()'s merge on PLACE.
-func moveWith(place func(*agentreplv1.UpdateMergeQueueMove)) *agentreplv1.UpdateMergeQueueRequest {
-	move := &agentreplv1.UpdateMergeQueueMove{Workspace: ref()}
+func moveWith(place func(*zettelv1.UpdateMergeQueueMove)) *zettelv1.UpdateMergeQueueRequest {
+	move := &zettelv1.UpdateMergeQueueMove{Workspace: ref()}
 	place(move)
-	return &agentreplv1.UpdateMergeQueueRequest{Requester: userRequester(), Action: &agentreplv1.UpdateMergeQueueRequest_Move{Move: move}}
+	return &zettelv1.UpdateMergeQueueRequest{Requester: userRequester(), Action: &zettelv1.UpdateMergeQueueRequest_Move{Move: move}}
 }
 
 // TestMovePutsTheNamedMergeOnItsPlace pins that each place of a move reaches
@@ -1796,20 +1796,20 @@ func moveWith(place func(*agentreplv1.UpdateMergeQueueMove)) *agentreplv1.Update
 func TestMovePutsTheNamedMergeOnItsPlace(t *testing.T) {
 	tests := []struct {
 		name  string
-		place func(*agentreplv1.UpdateMergeQueueMove)
+		place func(*zettelv1.UpdateMergeQueueMove)
 		want  merge.MovePlace
 	}{
-		{name: "front", want: merge.MovePlace{Kind: wsm.MergePlaceFront}, place: func(m *agentreplv1.UpdateMergeQueueMove) {
-			m.Place = &agentreplv1.UpdateMergeQueueMove_Front{Front: &agentreplv1.UpdateMergeQueueMoveFront{}}
+		{name: "front", want: merge.MovePlace{Kind: wsm.MergePlaceFront}, place: func(m *zettelv1.UpdateMergeQueueMove) {
+			m.Place = &zettelv1.UpdateMergeQueueMove_Front{Front: &zettelv1.UpdateMergeQueueMoveFront{}}
 		}},
-		{name: "back", want: merge.MovePlace{Kind: wsm.MergePlaceBack}, place: func(m *agentreplv1.UpdateMergeQueueMove) {
-			m.Place = &agentreplv1.UpdateMergeQueueMove_Back{Back: &agentreplv1.UpdateMergeQueueMoveBack{}}
+		{name: "back", want: merge.MovePlace{Kind: wsm.MergePlaceBack}, place: func(m *zettelv1.UpdateMergeQueueMove) {
+			m.Place = &zettelv1.UpdateMergeQueueMove_Back{Back: &zettelv1.UpdateMergeQueueMoveBack{}}
 		}},
-		{name: "behind", want: merge.MovePlace{Kind: wsm.MergePlaceBehind, Behind: "two"}, place: func(m *agentreplv1.UpdateMergeQueueMove) {
-			m.Place = &agentreplv1.UpdateMergeQueueMove_Behind{Behind: &agentreplv1.UpdateMergeQueueMoveBehind{Merge: "two"}}
+		{name: "behind", want: merge.MovePlace{Kind: wsm.MergePlaceBehind, Behind: "two"}, place: func(m *zettelv1.UpdateMergeQueueMove) {
+			m.Place = &zettelv1.UpdateMergeQueueMove_Behind{Behind: &zettelv1.UpdateMergeQueueMoveBehind{Merge: "two"}}
 		}},
-		{name: "index", want: merge.MovePlace{Kind: wsm.MergePlaceIndex, Index: 3}, place: func(m *agentreplv1.UpdateMergeQueueMove) {
-			m.Place = &agentreplv1.UpdateMergeQueueMove_Index{Index: &agentreplv1.UpdateMergeQueueMoveIndex{Index: 3}}
+		{name: "index", want: merge.MovePlace{Kind: wsm.MergePlaceIndex, Index: 3}, place: func(m *zettelv1.UpdateMergeQueueMove) {
+			m.Place = &zettelv1.UpdateMergeQueueMove_Index{Index: &zettelv1.UpdateMergeQueueMoveIndex{Index: 3}}
 		}},
 	}
 	for _, tt := range tests {
@@ -1840,16 +1840,16 @@ func TestMoveAnswersEachRefusalAsItsArm(t *testing.T) {
 	tests := []struct {
 		name    string
 		refusal *merge.RefusalError
-		wantArm func(*agentreplv1.UpdateMergeQueueResponse) bool
+		wantArm func(*zettelv1.UpdateMergeQueueResponse) bool
 	}{
 		{name: "no waiting merge", refusal: &merge.RefusalError{Arm: merge.ArmNoSuchQueuedMerge, Reason: "nothing waiting"},
-			wantArm: func(r *agentreplv1.UpdateMergeQueueResponse) bool { return r.GetError().GetNoSuchQueuedMerge() != nil }},
+			wantArm: func(r *zettelv1.UpdateMergeQueueResponse) bool { return r.GetError().GetNoSuchQueuedMerge() != nil }},
 		{name: "behind a merge not in line", refusal: &merge.RefusalError{Arm: merge.ArmPlacementBehindNotInLine, Reason: "none", Fields: map[string]any{"behind": "nowhere"}},
-			wantArm: func(r *agentreplv1.UpdateMergeQueueResponse) bool {
+			wantArm: func(r *zettelv1.UpdateMergeQueueResponse) bool {
 				return r.GetError().GetPlacementBehindNotInLine().GetBehind() == "nowhere"
 			}},
 		{name: "an index out of range", refusal: &merge.RefusalError{Arm: merge.ArmIndexOutOfRange, Reason: "past the end", Fields: map[string]any{"index": uint32(5), "waiting": uint32(2)}},
-			wantArm: func(r *agentreplv1.UpdateMergeQueueResponse) bool {
+			wantArm: func(r *zettelv1.UpdateMergeQueueResponse) bool {
 				arm := r.GetError().GetIndexOutOfRange()
 				return arm.GetIndex() == 5 && arm.GetWaiting() == 2
 			}},
@@ -1861,8 +1861,8 @@ func TestMoveAnswersEachRefusalAsItsArm(t *testing.T) {
 			h.Merge.moveErr = tt.refusal
 
 			// Act.
-			resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(moveWith(func(m *agentreplv1.UpdateMergeQueueMove) {
-				m.Place = &agentreplv1.UpdateMergeQueueMove_Back{Back: &agentreplv1.UpdateMergeQueueMoveBack{}}
+			resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(moveWith(func(m *zettelv1.UpdateMergeQueueMove) {
+				m.Place = &zettelv1.UpdateMergeQueueMove_Back{Back: &zettelv1.UpdateMergeQueueMoveBack{}}
 			})))
 
 			// Assert.
@@ -1881,12 +1881,12 @@ func TestMoveAnswersEachRefusalAsItsArm(t *testing.T) {
 func TestMoveMissingItsWorkspaceOrPlaceIsInvalid(t *testing.T) {
 	tests := []struct {
 		name string
-		move *agentreplv1.UpdateMergeQueueMove
+		move *zettelv1.UpdateMergeQueueMove
 	}{
-		{name: "no workspace", move: &agentreplv1.UpdateMergeQueueMove{Place: &agentreplv1.UpdateMergeQueueMove_Front{Front: &agentreplv1.UpdateMergeQueueMoveFront{}}}},
-		{name: "no place", move: &agentreplv1.UpdateMergeQueueMove{Workspace: ref()}},
-		{name: "behind no merge", move: &agentreplv1.UpdateMergeQueueMove{Workspace: ref(),
-			Place: &agentreplv1.UpdateMergeQueueMove_Behind{Behind: &agentreplv1.UpdateMergeQueueMoveBehind{Merge: " "}}}},
+		{name: "no workspace", move: &zettelv1.UpdateMergeQueueMove{Place: &zettelv1.UpdateMergeQueueMove_Front{Front: &zettelv1.UpdateMergeQueueMoveFront{}}}},
+		{name: "no place", move: &zettelv1.UpdateMergeQueueMove{Workspace: ref()}},
+		{name: "behind no merge", move: &zettelv1.UpdateMergeQueueMove{Workspace: ref(),
+			Place: &zettelv1.UpdateMergeQueueMove_Behind{Behind: &zettelv1.UpdateMergeQueueMoveBehind{Merge: " "}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1894,8 +1894,8 @@ func TestMoveMissingItsWorkspaceOrPlaceIsInvalid(t *testing.T) {
 			h := newHarness(t)
 
 			// Act.
-			_, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&agentreplv1.UpdateMergeQueueRequest{
-				Requester: userRequester(), Action: &agentreplv1.UpdateMergeQueueRequest_Move{Move: tt.move}}))
+			_, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{
+				Requester: userRequester(), Action: &zettelv1.UpdateMergeQueueRequest_Move{Move: tt.move}}))
 
 			// Assert.
 			if got := connect.CodeOf(err); got != connect.CodeInvalidArgument {

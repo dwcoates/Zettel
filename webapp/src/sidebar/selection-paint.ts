@@ -20,7 +20,7 @@
  * `switch_sidebar` latency (proto/vocab/latencies.json), measured on the
  * host's wall clock the keystroke was stamped with (wall-latency.ts).
  */
-import { ReportedLatencyKind } from "../../../proto/gen/ts/agentrepl/v1/endpoint_report_latencies_pb";
+import { ReportedLatencyKind } from "../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import type { RosterCurrentWorkspace } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createLogger } from "../log.js";

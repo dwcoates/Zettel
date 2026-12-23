@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"agent-repld/internal/inflight"
+	"zettel/daemon/internal/inflight"
 )
 
 // written is one write the Writer made.

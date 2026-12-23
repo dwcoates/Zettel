@@ -3,9 +3,9 @@ package sidebar_test
 import (
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/resolve/footer"
+	"zettel/daemon/internal/resolve/footer"
 )
 
 // authFailure is the vendor rejecting the credential.

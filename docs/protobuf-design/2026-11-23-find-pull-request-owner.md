@@ -11,13 +11,13 @@ from the code and is stated as such.
 
 - **Objective.** One gesture in the feed reaches the workspace that made a
   pull request from any link to it.
-- **Systems.** `agentrepl.v1` (one new unary endpoint), the daemon (the store
+- **Systems.** `zettel.v1` (one new unary endpoint), the daemon (the store
   query and the handler), and the webapp (the prose link router). Emacs is
   untouched: the switch is the feed's existing jump (`SelectInEditor`).
 - **No non-additive change.** Every existing message and endpoint is kept.
 - **"Owns" means the canonical owned link.** A workspace owns a pull request
   when it stored the pull request's link owned
-  (`agentrepl.v1.WorkspaceLinkOwned`), which is the same set
+  (`zettel.v1.WorkspaceLinkOwned`), which is the same set
   `wsm.OwnedPullRequestLinks` names. Evidence tier: existing code.
 
 ## Iteration sequence

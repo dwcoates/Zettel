@@ -164,7 +164,7 @@ func TestSkillRunbookFindingsOnSyntheticSkills(t *testing.T) {
 // runbooks name each other exactly. Every finding is listed, not just the first.
 func TestWorkspacesSkillRunbooksStayShortAndRouted(t *testing.T) {
 	// Arrange.
-	dir := filepath.Join(moduleRootDir(t), "skills", "agent-repl-workspaces")
+	dir := filepath.Join(moduleRootDir(t), "skills", "zettel-workspaces")
 
 	// Act.
 	findings := skillRunbookFindings(t, dir)

@@ -16,10 +16,10 @@
  */
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { WatchChatResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_chat_pb.js";
-import { SwitchChatSiblingResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_switch_chat_sibling_pb.js";
-import { SelectChatTextResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_select_chat_text_pb.js";
-import { ReportChatSightingsResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_report_chat_sightings_pb.js";
+import { WatchChatResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_chat_pb.js";
+import { SwitchChatSiblingResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_switch_chat_sibling_pb.js";
+import { SelectChatTextResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_select_chat_text_pb.js";
+import { ReportChatSightingsResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_report_chat_sightings_pb.js";
 import type { ChatReveal, ChatView } from "../../../proto/gen/ts/frontend/v1/chat_pb.js";
 import { queryAll } from "../dom.js";
 import { createLogger } from "../log.js";

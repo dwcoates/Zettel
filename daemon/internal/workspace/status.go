@@ -5,28 +5,28 @@ import (
 	"errors"
 	"fmt"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/ctxend"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ctxend"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/wsm"
 )
 
 const opStatus = "daemon.workspace.status"
 
 // Status answers the workspace's status as an agent reads it
-// (agentrepl.v1.WorkspaceStatus): what it is, where its branch lands, and,
+// (zettel.v1.WorkspaceStatus): what it is, where its branch lands, and,
 // when it is open, what its session is doing, projected from the footer's
 // status, which is THE workspace status every surface projects.
 //
 // It never answers "open" for a workspace whose finish removed its directory:
 // a finish is recorded before its worktree goes (finish.go).
-func (v *verbs) Status(ctx context.Context, ws ids.WorkspaceID) (*agentreplv1.WorkspaceStatus, error) {
+func (v *verbs) Status(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.WorkspaceStatus, error) {
 	record, err := v.deps.DB.Workspace(ctx, ws)
 	if errors.Is(err, wsm.ErrNotFound) {
 		return nil, refuse(v.deps.Log.Global(), "GetWorkspaceStatus", ArmUnknownWorkspace, fmt.Sprintf("no workspace %q is registered", ws), true)
@@ -58,7 +58,7 @@ func (v *verbs) Status(ctx context.Context, ws ids.WorkspaceID) (*agentreplv1.Wo
 			logsite.Msg("could not read the activity of the workspace whose status was asked"), dlog.Context{"workspace": string(ws)})
 		return nil, fmt.Errorf("status: read the activity of %q: %w", ws, err)
 	}
-	out := &agentreplv1.WorkspaceStatus{
+	out := &zettelv1.WorkspaceStatus{
 		Workspace:   record.Ref(),
 		Name:        record.Name,
 		Branch:      record.Branch,
@@ -88,43 +88,43 @@ func (v *verbs) Status(ctx context.Context, ws ids.WorkspaceID) (*agentreplv1.Wo
 		return nil, err
 	}
 	if record.Finished {
-		out.Standing = &agentreplv1.WorkspaceStatusStanding{Standing: &agentreplv1.WorkspaceStatusStanding_Finished{Finished: &agentreplv1.WorkspaceStatusFinished{}}}
+		out.Standing = &zettelv1.WorkspaceStatusStanding{Standing: &zettelv1.WorkspaceStatusStanding_Finished{Finished: &zettelv1.WorkspaceStatusFinished{}}}
 		return out, nil
 	}
 	activity, err := v.activityOf(ws)
 	if err != nil {
 		return nil, err
 	}
-	out.Standing = &agentreplv1.WorkspaceStatusStanding{Standing: &agentreplv1.WorkspaceStatusStanding_Open{Open: &agentreplv1.WorkspaceStatusOpen{Activity: activity}}}
+	out.Standing = &zettelv1.WorkspaceStatusStanding{Standing: &zettelv1.WorkspaceStatusStanding_Open{Open: &zettelv1.WorkspaceStatusOpen{Activity: activity}}}
 	return out, nil
 }
 
 // mergeTargetOf answers where RECORD's branch lands: the workspace whose
 // worktree its creation job targets (wsm.Workspace.LandsInto), the primary
 // branch otherwise.
-func (v *verbs) mergeTargetOf(ctx context.Context, record wsm.Workspace) (*agentreplv1.WorkspaceStatusMergeTarget, error) {
+func (v *verbs) mergeTargetOf(ctx context.Context, record wsm.Workspace) (*zettelv1.WorkspaceStatusMergeTarget, error) {
 	if record.LandsInto == nil {
-		return &agentreplv1.WorkspaceStatusMergeTarget{Target: &agentreplv1.WorkspaceStatusMergeTarget_Primary{Primary: &agentreplv1.WorkspaceStatusMergeTargetPrimary{}}}, nil
+		return &zettelv1.WorkspaceStatusMergeTarget{Target: &zettelv1.WorkspaceStatusMergeTarget_Primary{Primary: &zettelv1.WorkspaceStatusMergeTargetPrimary{}}}, nil
 	}
 	into, err := v.refOf(ctx, *record.LandsInto, "the workspace it lands into")
 	if err != nil {
 		return nil, err
 	}
-	return &agentreplv1.WorkspaceStatusMergeTarget{Target: &agentreplv1.WorkspaceStatusMergeTarget_Workspace{Workspace: &agentreplv1.WorkspaceStatusMergeTargetWorkspace{
+	return &zettelv1.WorkspaceStatusMergeTarget{Target: &zettelv1.WorkspaceStatusMergeTarget_Workspace{Workspace: &zettelv1.WorkspaceStatusMergeTargetWorkspace{
 		Workspace: into}}}, nil
 }
 
 // relationshipOf fills OUT's relationship facts from RECORD: child or peer,
 // its owner, who asked for it, and its open children.
-func (v *verbs) relationshipOf(ctx context.Context, record wsm.Workspace, out *agentreplv1.WorkspaceStatus) error {
-	out.Relationship = &agentreplv1.WorkspaceStatusRelationship{Kind: &agentreplv1.WorkspaceStatusRelationship_Peer{Peer: &agentreplv1.WorkspaceStatusRelationshipPeer{}}}
+func (v *verbs) relationshipOf(ctx context.Context, record wsm.Workspace, out *zettelv1.WorkspaceStatus) error {
+	out.Relationship = &zettelv1.WorkspaceStatusRelationship{Kind: &zettelv1.WorkspaceStatusRelationship_Peer{Peer: &zettelv1.WorkspaceStatusRelationshipPeer{}}}
 	if record.Parent != nil {
 		parent, err := v.refOf(ctx, *record.Parent, "its owner")
 		if err != nil {
 			return err
 		}
-		out.Relationship = &agentreplv1.WorkspaceStatusRelationship{Kind: &agentreplv1.WorkspaceStatusRelationship_Child{Child: &agentreplv1.WorkspaceStatusRelationshipChild{Parent: parent}}}
-		out.Owner = &agentreplv1.WorkspaceStatusOwner{Workspace: parent}
+		out.Relationship = &zettelv1.WorkspaceStatusRelationship{Kind: &zettelv1.WorkspaceStatusRelationship_Child{Child: &zettelv1.WorkspaceStatusRelationshipChild{Parent: parent}}}
+		out.Owner = &zettelv1.WorkspaceStatusOwner{Workspace: parent}
 	}
 	if record.RequestedBy != nil {
 		creator, err := v.refOf(ctx, *record.RequestedBy, "the workspace that asked for it")
@@ -172,9 +172,9 @@ func (v *verbs) logStatusRead(err error, cut, failed logsite.Message, fields dlo
 // it carries the gate's address. A merge in flight is reported as merging
 // whatever the strip draws: a turn the merge runs is drawn as the turn
 // (resolve/ladder), and the workspace is still held by its merge under it.
-func (v *verbs) activityOf(ws ids.WorkspaceID) (*agentreplv1.WorkspaceStatusActivity, error) {
+func (v *verbs) activityOf(ws ids.WorkspaceID) (*zettelv1.WorkspaceStatusActivity, error) {
 	if gate, standing := v.deps.Cards.ColdGate(ws); standing {
-		return &agentreplv1.WorkspaceStatusActivity{Activity: &agentreplv1.WorkspaceStatusActivity_ColdGate{ColdGate: &agentreplv1.WorkspaceStatusActivityColdGate{
+		return &zettelv1.WorkspaceStatusActivity{Activity: &zettelv1.WorkspaceStatusActivity_ColdGate{ColdGate: &zettelv1.WorkspaceStatusActivityColdGate{
 			Gate: coldGateRowID(ws, gate.VendorSessionID)}}}, nil
 	}
 	if v.deps.Footer.MergeStartedAt(ws) != nil {
@@ -194,14 +194,14 @@ func (v *verbs) activityOf(ws ids.WorkspaceID) (*agentreplv1.WorkspaceStatusActi
 // a status with no arm (or one the projection does not declare). A cold gate
 // whose card is already spent is its answer being carried out, which brings
 // the session back up.
-func ActivityOf(status *frontendv1.FooterStatus) (*agentreplv1.WorkspaceStatusActivity, bool) {
-	idle := &agentreplv1.WorkspaceStatusActivity{Activity: &agentreplv1.WorkspaceStatusActivity_Idle{Idle: &agentreplv1.WorkspaceStatusActivityIdle{}}}
-	running := &agentreplv1.WorkspaceStatusActivity{Activity: &agentreplv1.WorkspaceStatusActivity_TurnRunning{TurnRunning: &agentreplv1.WorkspaceStatusActivityTurnRunning{}}}
-	starting := &agentreplv1.WorkspaceStatusActivity{Activity: &agentreplv1.WorkspaceStatusActivity_Starting{Starting: &agentreplv1.WorkspaceStatusActivityStarting{}}}
-	needs := func(ask *agentreplv1.WorkspaceStatusActivityNeedsInput) *agentreplv1.WorkspaceStatusActivity {
-		return &agentreplv1.WorkspaceStatusActivity{Activity: &agentreplv1.WorkspaceStatusActivity_NeedsInput{NeedsInput: ask}}
+func ActivityOf(status *frontendv1.FooterStatus) (*zettelv1.WorkspaceStatusActivity, bool) {
+	idle := &zettelv1.WorkspaceStatusActivity{Activity: &zettelv1.WorkspaceStatusActivity_Idle{Idle: &zettelv1.WorkspaceStatusActivityIdle{}}}
+	running := &zettelv1.WorkspaceStatusActivity{Activity: &zettelv1.WorkspaceStatusActivity_TurnRunning{TurnRunning: &zettelv1.WorkspaceStatusActivityTurnRunning{}}}
+	starting := &zettelv1.WorkspaceStatusActivity{Activity: &zettelv1.WorkspaceStatusActivity_Starting{Starting: &zettelv1.WorkspaceStatusActivityStarting{}}}
+	needs := func(ask *zettelv1.WorkspaceStatusActivityNeedsInput) *zettelv1.WorkspaceStatusActivity {
+		return &zettelv1.WorkspaceStatusActivity{Activity: &zettelv1.WorkspaceStatusActivity_NeedsInput{NeedsInput: ask}}
 	}
-	fault := &agentreplv1.WorkspaceStatusActivity{Activity: &agentreplv1.WorkspaceStatusActivity_Fault{Fault: &agentreplv1.WorkspaceStatusActivityFault{
+	fault := &zettelv1.WorkspaceStatusActivity{Activity: &zettelv1.WorkspaceStatusActivity_Fault{Fault: &zettelv1.WorkspaceStatusActivityFault{
 		Description: footer.StatusWords(status)}}}
 	switch arm := status.GetStatus().(type) {
 	case *frontendv1.FooterStatus_Idle, *frontendv1.FooterStatus_Interrupted, *frontendv1.FooterStatus_Merged,
@@ -219,16 +219,16 @@ func ActivityOf(status *frontendv1.FooterStatus) (*agentreplv1.WorkspaceStatusAc
 		}
 		return running, true
 	case *frontendv1.FooterStatus_Permission:
-		return needs(&agentreplv1.WorkspaceStatusActivityNeedsInput{Ask: &agentreplv1.WorkspaceStatusActivityNeedsInput_Permission{
-			Permission: &agentreplv1.WorkspaceStatusActivityNeedsInputPermission{}}}), true
+		return needs(&zettelv1.WorkspaceStatusActivityNeedsInput{Ask: &zettelv1.WorkspaceStatusActivityNeedsInput_Permission{
+			Permission: &zettelv1.WorkspaceStatusActivityNeedsInputPermission{}}}), true
 	case *frontendv1.FooterStatus_Question:
-		return needs(&agentreplv1.WorkspaceStatusActivityNeedsInput{Ask: &agentreplv1.WorkspaceStatusActivityNeedsInput_Question{
-			Question: &agentreplv1.WorkspaceStatusActivityNeedsInputQuestion{}}}), true
+		return needs(&zettelv1.WorkspaceStatusActivityNeedsInput{Ask: &zettelv1.WorkspaceStatusActivityNeedsInput_Question{
+			Question: &zettelv1.WorkspaceStatusActivityNeedsInputQuestion{}}}), true
 	case *frontendv1.FooterStatus_Merging:
 		return mergingActivity(), true
 	case *frontendv1.FooterStatus_Starting, *frontendv1.FooterStatus_Loading:
 		return starting, true
-	case *frontendv1.FooterStatus_VendorFault, *frontendv1.FooterStatus_AgentReplFault,
+	case *frontendv1.FooterStatus_VendorFault, *frontendv1.FooterStatus_ZettelFault,
 		*frontendv1.FooterStatus_NetworkFault, *frontendv1.FooterStatus_Degraded:
 		return fault, true
 	}
@@ -236,14 +236,14 @@ func ActivityOf(status *frontendv1.FooterStatus) (*agentreplv1.WorkspaceStatusAc
 }
 
 // mergingActivity is the activity of a workspace its merge in flight holds.
-func mergingActivity() *agentreplv1.WorkspaceStatusActivity {
-	return &agentreplv1.WorkspaceStatusActivity{Activity: &agentreplv1.WorkspaceStatusActivity_Merging{Merging: &agentreplv1.WorkspaceStatusActivityMerging{}}}
+func mergingActivity() *zettelv1.WorkspaceStatusActivity {
+	return &zettelv1.WorkspaceStatusActivity{Activity: &zettelv1.WorkspaceStatusActivity_Merging{Merging: &zettelv1.WorkspaceStatusActivityMerging{}}}
 }
 
 // finishRequestOf fills OUT's standing finish request from RECORD: when it was
 // registered, who asked, the outcome it records, and what blocks the finish as
 // the status is read. Nothing is filled while none stands.
-func (v *verbs) finishRequestOf(ctx context.Context, record wsm.Workspace, out *agentreplv1.WorkspaceStatus) error {
+func (v *verbs) finishRequestOf(ctx context.Context, record wsm.Workspace, out *zettelv1.WorkspaceStatus) error {
 	request := record.FinishRequest
 	if request == nil {
 		return nil
@@ -253,20 +253,20 @@ func (v *verbs) finishRequestOf(ctx context.Context, record wsm.Workspace, out *
 	if err != nil {
 		return fmt.Errorf("status: %w", err)
 	}
-	status := &agentreplv1.WorkspaceStatusFinishRequest{RequestedAtMs: request.At.UnixMilli(), Waits: waits.Proto()}
+	status := &zettelv1.WorkspaceStatusFinishRequest{RequestedAtMs: request.At.UnixMilli(), Waits: waits.Proto()}
 	switch request.By {
 	case wsm.FinishByUser:
-		status.RequestedBy = &agentreplv1.WorkspaceStatusFinishRequest_User{User: &agentreplv1.WorkspaceStatusFinishRequestByUser{}}
+		status.RequestedBy = &zettelv1.WorkspaceStatusFinishRequest_User{User: &zettelv1.WorkspaceStatusFinishRequestByUser{}}
 	case wsm.FinishByAgent:
-		status.RequestedBy = &agentreplv1.WorkspaceStatusFinishRequest_Agent{Agent: &agentreplv1.WorkspaceStatusFinishRequestByAgent{}}
+		status.RequestedBy = &zettelv1.WorkspaceStatusFinishRequest_Agent{Agent: &zettelv1.WorkspaceStatusFinishRequestByAgent{}}
 	default:
 		panic(fmt.Sprintf("workspace: %s's standing finish request names the cause %q, which the registry never stores", record.ID, request.By))
 	}
 	switch request.Outcome {
 	case wsm.OutcomeDelivered:
-		status.Outcome = &agentreplv1.WorkspaceStatusFinishRequest_Delivered{Delivered: &agentreplv1.WorkspaceStatusFinishRequestDelivered{}}
+		status.Outcome = &zettelv1.WorkspaceStatusFinishRequest_Delivered{Delivered: &zettelv1.WorkspaceStatusFinishRequestDelivered{}}
 	case wsm.OutcomeAbandoned:
-		status.Outcome = &agentreplv1.WorkspaceStatusFinishRequest_Abandoned{Abandoned: &agentreplv1.WorkspaceStatusFinishRequestAbandoned{}}
+		status.Outcome = &zettelv1.WorkspaceStatusFinishRequest_Abandoned{Abandoned: &zettelv1.WorkspaceStatusFinishRequestAbandoned{}}
 	default:
 		panic(fmt.Sprintf("workspace: %s's standing finish request records the outcome %s, which no request carries", record.ID, request.Outcome))
 	}

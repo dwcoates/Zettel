@@ -1,6 +1,6 @@
 package dlog
 
-import "agentrepl/logging/logsite"
+import "zettel/logging/logsite"
 
 // Nowhere answers a Logger that records nothing: the default of a component
 // that logs nowhere until its owner hands it a real Logger (a store handle

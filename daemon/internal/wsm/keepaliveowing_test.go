@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/clock/clocktest"
+	"zettel/daemon/internal/clock/clocktest"
 )
 
 func TestSetKeepaliveOwing(t *testing.T) {

@@ -3,7 +3,7 @@ package feed
 import (
 	"testing"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // The accumulators hold exactly what the wire cannot restate. Each resolves on

@@ -122,7 +122,7 @@ export const HOLDER_ANSWER_TIMEOUT_MS = 5_000;
  * directory, and a shim that only ever looked in the deploy location would
  * take its locks with whatever binary the machine happened to have installed.
  */
-export const LOCK_BIN_ENV = "AGENT_REPL_SHIM_LOCK_BIN";
+export const LOCK_BIN_ENV = "ZETTEL_SHIM_LOCK_BIN";
 
 /**
  * The `shim-lock` binary this process spawns: the override when set, otherwise
@@ -132,7 +132,7 @@ export const LOCK_BIN_ENV = "AGENT_REPL_SHIM_LOCK_BIN";
 export function lockBinaryPath(): string {
   const override = process.env[LOCK_BIN_ENV];
   if (override !== undefined && override !== "") return override;
-  return path.join(os.homedir(), ".cache", "agent-repl", "bin", "shim-lock");
+  return path.join(os.homedir(), ".cache", "zettel", "bin", "shim-lock");
 }
 
 /**
@@ -144,13 +144,13 @@ export function lockBinaryPath(): string {
  * both processes read is that agreement. Unset (or empty) keeps the default,
  * which is the convention the deployed daemon probes.
  */
-export const LOCK_DIR_ENV = "AGENT_REPL_LOCK_DIR";
+export const LOCK_DIR_ENV = "ZETTEL_LOCK_DIR";
 
 /** The directory the kernel locks live in: a sibling of sock/ and store/. */
 export function lockDir(): string {
   const override = process.env[LOCK_DIR_ENV];
   if (override !== undefined && override !== "") return override;
-  return path.join(os.homedir(), ".cache", "agent-repl", "run");
+  return path.join(os.homedir(), ".cache", "zettel", "run");
 }
 
 /** The lock file for sessionId. */
@@ -292,7 +292,7 @@ export function acquireSessionLock(sessionId: string): Promise<LockRelease> {
     kind: "session",
     subject: `session ${sessionId}`,
     file: lockPath(sessionId),
-    context: { agent_repl_session_id: sessionId },
+    context: { zettel_session_id: sessionId },
   });
 }
 

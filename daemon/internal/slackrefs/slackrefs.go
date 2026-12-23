@@ -13,7 +13,7 @@ package slackrefs
 import (
 	"strings"
 
-	"agent-repld/internal/mdinline"
+	"zettel/daemon/internal/mdinline"
 )
 
 // maxName is the longest channel name Slack accepts.

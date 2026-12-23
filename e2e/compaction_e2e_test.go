@@ -44,16 +44,16 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/e2e/kit/stack"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	"zettel/e2e/kit/stack"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/grantedclock"
+	"zettel/daemon/integration/harness"
 )
 
 // ---------------------------------------------------------------------------
@@ -80,7 +80,7 @@ func cpNewWorkspace(t *testing.T, w *stack.World) (*workspacev1.WorkspaceRef, st
 // divider)" — so it cannot be found by matching the turn id).
 func cpOpenFeedRows(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef) []*frontendv1.FeedRow {
 	t.Helper()
-	resp, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: ws}))
+	resp, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws}))
 	if err != nil {
 		t.Fatalf("OpenFeed: %v", err)
 	}
@@ -125,7 +125,7 @@ func cpDriveObservingInProgress(t *testing.T, w *stack.World, ws *workspacev1.Wo
 	baseline := stack.CursorOffsetsUnder(before, harness.ProjectDir(configDir, ws.GetDir()))
 
 	// The footer's participant pair must stand for the turn: without a host
-	// and a web stream open the strip reads `agent_repl_fault · severed`.
+	// and a web stream open the strip reads `zettel_fault · severed`.
 	// Its views are drained, not read: the record below is the observation.
 	footer := w.WatchFooter(ws)
 	defer footer.Close()

@@ -30,7 +30,7 @@ import (
 	"syscall"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // The fake's channel to itself. None of these names is repository-selecting,
@@ -580,7 +580,7 @@ func (s *testSurfaces) records() []dlog.Record { return s.global.Records() }
 // newTestClient builds the client under test.
 func newTestClient(t *testing.T) (Git, *testSurfaces) {
 	t.Helper()
-	t.Setenv("AGENT_REPL_FORBID_VENDOR_CALLS", "1")
+	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
 
 	surfaces := newTestSurfaces()
 	git, err := New(surfaces)

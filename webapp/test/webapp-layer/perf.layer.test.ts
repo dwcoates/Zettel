@@ -2,7 +2,7 @@
  * THE PERF AREA — `e2e/PERF-SPEC.md` §F, the rows the WEBAPP layer hosts.
  *
  * Five assertions, all against the real chain (real store, real sidecar, real
- * agent-repld, real shim over the fake SDK, the real webapp in jsdom):
+ * zettel, real shim over the fake SDK, the real webapp in jsdom):
  *
  *   perf-prompt-bubble    row 1b  — send click -> the prompt bubble is drawn
  *   perf-response-bubble  row 3a  — response frame -> the response bubble
@@ -38,8 +38,8 @@ import {
 } from "./perf";
 
 /** The second workspace row 11c alternates the selection between. */
-const WORKSPACE_ID_B = "AGENT_REPL_E2E_WORKSPACE_ID_B";
-const WORKSPACE_DIR_B = "AGENT_REPL_E2E_WORKSPACE_DIR_B";
+const WORKSPACE_ID_B = "ZETTEL_E2E_WORKSPACE_ID_B";
+const WORKSPACE_DIR_B = "ZETTEL_E2E_WORKSPACE_DIR_B";
 
 /**
  * One sample's own budget. It bounds a HANG, not a measurement: the probe
@@ -268,7 +268,7 @@ it(
 //
 // THE OWNER'S FRAMING, and what this actually covers: "switching workspaces
 // (Emacs tabs) is reflected in the webapp sidebar more-or-less instantly."
-// The Emacs-originated half — RET on a tab -> `agent-repl-host-select` ->
+// The Emacs-originated half — RET on a tab -> `zettel-workspace-host-select` ->
 // `SelectWorkspace` sent (`lisp/host.el:273`) — is phase 2 with the other
 // Emacs rows. What this measures is everything after that: the roster frame
 // the daemon publishes (`workspace/verbs.go:(*verbs).republishRegistry` ->

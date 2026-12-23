@@ -1,6 +1,6 @@
 package ladder
 
-import "agent-repld/internal/wsm"
+import "zettel/daemon/internal/wsm"
 
 // TurnEnd is how a turn's end reads: the roster's turn-end arm, and the
 // desktop banner a turn end raises. Both read it from ResolveTurnEnd, so the
@@ -76,10 +76,10 @@ const (
 	// VendorTurnFault is a turn the vendor ended or refused: the footer's
 	// `vendor_fault`, the roster's `vendor_blocked`, turquoise.
 	VendorTurnFault
-	// AgentReplTurnFault is a turn agent-repl's own machinery ended (the
+	// ZettelTurnFault is a turn Zettel's own machinery ended (the
 	// vendor query died, the agent process died): the footer's
-	// `agent_repl_fault · turn_died`, the roster's `turn_died`, blue.
-	AgentReplTurnFault
+	// `zettel_fault · turn_died`, the roster's `turn_died`, blue.
+	ZettelTurnFault
 	// NetworkTurnFault is a turn whose request never reached the API. It
 	// draws no status of its own: the session's network fault, stood from the
 	// same failure, is the footer's `network_fault` and the roster's, and it
@@ -95,8 +95,8 @@ func (f TurnFault) String() string {
 		return "none"
 	case VendorTurnFault:
 		return "vendor"
-	case AgentReplTurnFault:
-		return "agent_repl"
+	case ZettelTurnFault:
+		return "zettel"
 	case NetworkTurnFault:
 		return "network"
 	default:
@@ -114,7 +114,7 @@ func (f TurnFault) String() string {
 // stop reason, a vendor turn fault. An ORPHANED close is the `closed:orphaned`
 // stop reason, a vendor turn fault too: the ruling names every turn_failed
 // stop reason a vendor fault. The AGENT PROCESS dying under the turn is
-// agent-repl's own machinery.
+// Zettel's own machinery.
 //
 // AN EXPECTED STOP RAISES NO FAULT on any failing close, exactly as
 // ResolveTurnEnd reads it `done`: the terminal said the stop was configured or
@@ -130,8 +130,8 @@ func ResolveTurnFault(how wsm.TurnClose, class FailureClass) (TurnFault, bool) {
 	switch {
 	case class == ExpectedStop:
 		return NoTurnFault, true
-	case how == wsm.CloseAgentDied, class == AgentReplFailed:
-		return AgentReplTurnFault, true
+	case how == wsm.CloseAgentDied, class == ZettelFailed:
+		return ZettelTurnFault, true
 	case class == NetworkFailed:
 		return NetworkTurnFault, true
 	default:

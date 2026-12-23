@@ -15,8 +15,8 @@ import (
 	"testing"
 )
 
-// marker is the agent-repl module root, relative to its repository root.
-const marker = "modules/app/agent-repl"
+// marker is the Zettel module root, relative to its repository root.
+const marker = "modules/app/zettel"
 
 // Here is the running test's package directory.
 func Here(t testing.TB) string {
@@ -28,8 +28,8 @@ func Here(t testing.TB) string {
 	return dir
 }
 
-// ModuleRoot is the agent-repl module root (the directory ending in
-// modules/app/agent-repl) the running test's package sits in.
+// ModuleRoot is the Zettel module root (the directory ending in
+// modules/app/zettel) the running test's package sits in.
 func ModuleRoot(t testing.TB) string {
 	t.Helper()
 	root, err := moduleRootFrom(Here(t))

@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; AN AGENT EVALUATES ELISP IN THE RUNNING EDITOR THROUGH THE DAEMON
-;; (agentrepl.v1 EvaluateInEditor).  The daemon pushes the text on the
+;; (zettel.v1 EvaluateInEditor).  The daemon pushes the text on the
 ;; editor's daemon stream (`DaemonEvaluate'), host.el hands it here, and the
 ;; outcome rides back on AnswerEditorEvaluation.
 ;;
@@ -29,7 +29,7 @@
 (require 'cl-lib)
 (require 'subr-x)
 
-(defun agent-repl-evaluate--read-forms (text)
+(defun zettel-workspace-evaluate--read-forms (text)
   "Read every form in TEXT, in order.
 Signals the reader's own error when TEXT does not read."
   (with-temp-buffer
@@ -43,7 +43,7 @@ Signals the reader's own error when TEXT does not read."
         (forward-comment (buffer-size)))
       (nreverse forms))))
 
-(defun agent-repl-evaluate--printed (value)
+(defun zettel-workspace-evaluate--printed (value)
   "Answer VALUE's `EditorEvaluationValue' plist (:printed P :readable B).
 Printed with `print-circle', so a circular value prints finitely; it is
 readable when its print reads back as an `equal' value."
@@ -56,13 +56,13 @@ readable when its print reads back as an `equal' value."
                      (error nil))))
     (list :printed printed :readable (and readable t))))
 
-(defun agent-repl-evaluate--messages-since (marker)
+(defun zettel-workspace-evaluate--messages-since (marker)
   "Answer the `*Messages*' lines added after MARKER, oldest first."
   (with-current-buffer (messages-buffer)
     (let ((added (buffer-substring-no-properties marker (point-max))))
       (split-string added "\n" t))))
 
-(defun agent-repl-evaluate-text (text)
+(defun zettel-workspace-evaluate-text (text)
   "Read and evaluate TEXT in the current buffer, answering its outcome plist.
 Every form is read first, then each is evaluated with lexical binding;
 the value is the last form's, nil for text holding none.  See the file
@@ -72,12 +72,12 @@ commentary for the plist's shape."
     (unwind-protect
         (let ((outcome
                (condition-case err
-                   (let ((forms (agent-repl-evaluate--read-forms text)))
+                   (let ((forms (zettel-workspace-evaluate--read-forms text)))
                      (condition-case err
                          (let (value)
                            (dolist (form forms)
                              (setq value (eval form t)))
-                           (list :arm :value :value (agent-repl-evaluate--printed value)))
+                           (list :arm :value :value (zettel-workspace-evaluate--printed value)))
                        (t
                         (list :arm :eval-error
                               :value (list :error-symbol (prin1-to-string (car err))
@@ -87,9 +87,9 @@ commentary for the plist's shape."
                  (t
                   (list :arm :read-error :value (list :message (error-message-string err)))))))
           (list :outcome outcome
-                :messages (agent-repl-evaluate--messages-since marker)))
+                :messages (zettel-workspace-evaluate--messages-since marker)))
       (set-marker marker nil))))
 
-(provide 'agent-repl-evaluate)
+(provide 'zettel-workspace-evaluate)
 
 ;;; evaluate.el ends here

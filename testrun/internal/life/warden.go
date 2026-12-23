@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"agentrepl/testrun/reap"
+	"zettel/testrun/reap"
 )
 
 // Warden is a warden's work once its runner is gone.

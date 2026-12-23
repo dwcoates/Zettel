@@ -3,7 +3,7 @@ package topbar
 import (
 	"testing"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // requestOf is the sign-in request the workspace's last view carries, "" for

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# lib-service.sh — the ONE driver of agent-repl's services under the platform's
+# lib-service.sh — the ONE driver of Zettel's services under the platform's
 # service manager: launchd's user domain on macOS, `systemd --user' on Linux.
 #
 # Every script that asks whether a service runs, stops, starts or (re)loads one
@@ -11,10 +11,10 @@
 #
 # A sourcing script sets SERVICE_PLATFORM (darwin or linux) before calling any
 # function, from its own reading of the platform or from service_host_platform.
-# Honored environment: AGENT_REPL_SERVICE_PLATFORM (service_host_platform's
-# answer, for a harness), AGENT_REPL_LAUNCHCTL and AGENT_REPL_SYSTEMCTL (the tool
-# driven, default the one on PATH), AGENT_REPL_LAUNCH_AGENTS_DIR and
-# AGENT_REPL_SYSTEMD_USER_DIR (where definitions are installed).
+# Honored environment: ZETTEL_SERVICE_PLATFORM (service_host_platform's
+# answer, for a harness), ZETTEL_LAUNCHCTL and ZETTEL_SYSTEMCTL (the tool
+# driven, default the one on PATH), ZETTEL_LAUNCH_AGENTS_DIR and
+# ZETTEL_SYSTEMD_USER_DIR (where definitions are installed).
 #
 # Each function answers the tool's own status: a caller decides whether a
 # non-zero answer is its own error to report. A function of several steps
@@ -22,26 +22,26 @@
 # SERVICE_FAILED_STEP, spelled as the tool is ("systemctl --user enable ..."),
 # for the caller's report to name.
 
-SERVICE_LAUNCHCTL="${AGENT_REPL_LAUNCHCTL:-launchctl}"
-SERVICE_SYSTEMCTL="${AGENT_REPL_SYSTEMCTL:-systemctl}"
-SERVICE_LAUNCH_AGENTS_DIR="${AGENT_REPL_LAUNCH_AGENTS_DIR:-$HOME/Library/LaunchAgents}"
+SERVICE_LAUNCHCTL="${ZETTEL_LAUNCHCTL:-launchctl}"
+SERVICE_SYSTEMCTL="${ZETTEL_SYSTEMCTL:-systemctl}"
+SERVICE_LAUNCH_AGENTS_DIR="${ZETTEL_LAUNCH_AGENTS_DIR:-$HOME/Library/LaunchAgents}"
 # SERVICE_FAILED_STEP is read by the sourcing script's report.
 # shellcheck disable=SC2034
 SERVICE_FAILED_STEP=""
-SERVICE_SYSTEMD_USER_DIR="${AGENT_REPL_SYSTEMD_USER_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user}"
+SERVICE_SYSTEMD_USER_DIR="${ZETTEL_SYSTEMD_USER_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user}"
 
 # service_host_platform: this host's platform, darwin or linux, or
-# AGENT_REPL_SERVICE_PLATFORM when a hermetic harness names one; any other
+# ZETTEL_SERVICE_PLATFORM when a hermetic harness names one; any other
 # host is refused (non-zero, said on stderr).
 service_host_platform() {
-    if [ -n "${AGENT_REPL_SERVICE_PLATFORM:-}" ]; then
-        printf '%s\n' "$AGENT_REPL_SERVICE_PLATFORM"
+    if [ -n "${ZETTEL_SERVICE_PLATFORM:-}" ]; then
+        printf '%s\n' "$ZETTEL_SERVICE_PLATFORM"
         return
     fi
     case "$(uname -s)" in
         Darwin) echo darwin ;;
         Linux) echo linux ;;
-        *) echo "lib-service: $(uname -s) has no service manager agent-repl drives" >&2; return 1 ;;
+        *) echo "lib-service: $(uname -s) has no service manager Zettel drives" >&2; return 1 ;;
     esac
 }
 

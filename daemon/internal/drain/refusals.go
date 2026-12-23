@@ -1,9 +1,9 @@
 package drain
 
 import (
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/ratewindow"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/ratewindow"
 )
 
 // refusalWindow is the rate-limited refusal record's state: one WARN per

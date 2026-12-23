@@ -20,13 +20,13 @@ import {
   UpdateProductionPauseResponseSchema,
   type UpdateProductionPauseRequest,
   type UpdateProductionPauseResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_update_production_pause_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_update_production_pause_pb";
 import {
   RunProductionCheckErrorSchema,
   RunProductionCheckResponseSchema,
   type RunProductionCheckRequest,
   type RunProductionCheckResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_run_production_check_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_run_production_check_pb";
 import { RepositoryRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { DISC_VIEW_BOX } from "../../src/topbar/disc-glyph.js";

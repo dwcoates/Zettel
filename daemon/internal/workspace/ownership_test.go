@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/rollout"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/rollout"
 )
 
 // fakeRolloutStanding is a rollout.Controller answering only the standing.

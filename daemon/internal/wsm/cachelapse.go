@@ -6,8 +6,8 @@ import (
 	"errors"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
 // This file is the durable half of a BACKLOGGED WORKSPACE'S CACHE LAPSE

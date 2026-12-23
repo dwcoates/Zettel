@@ -1,9 +1,6 @@
 package server
 
 import (
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/server/servertest"
 	"context"
 	"errors"
 	"io"
@@ -18,8 +15,11 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/server/servertest"
 
-	"agentrepl/proto/watcher/v1/watcherv1connect"
+	"zettel/proto/watcher/v1/watcherv1connect"
 )
 
 // TestAwaitQuietWaitsForACallStillBeingAnswered pins the whole point of the
@@ -39,7 +39,7 @@ func TestAwaitQuietWaitsForACallStillBeingAnswered(t *testing.T) {
 	answered := make(chan struct{})
 	go func() {
 		defer close(answered)
-		resp, err := httpServer.Client().Get(httpServer.URL + "/agentrepl.v1.AgentRepl/SelectWorkspace")
+		resp, err := httpServer.Client().Get(httpServer.URL + "/zettel.v1.Zettel/SelectWorkspace")
 		if err == nil {
 			_ = resp.Body.Close()
 		}
@@ -76,7 +76,7 @@ func TestAwaitQuietReportsTheCallsItGaveUpOn(t *testing.T) {
 	defer httpServer.Close()
 	defer close(release)
 	go func() {
-		resp, err := httpServer.Client().Get(httpServer.URL + "/agentrepl.v1.AgentRepl/SelectWorkspace")
+		resp, err := httpServer.Client().Get(httpServer.URL + "/zettel.v1.Zettel/SelectWorkspace")
 		if err == nil {
 			_ = resp.Body.Close()
 		}
@@ -108,7 +108,7 @@ func parkedCall(t *testing.T, log dlog.Logger, release <-chan struct{}) (*Servin
 	answered := make(chan struct{})
 	go func() {
 		defer close(answered)
-		resp, err := httpServer.Client().Get(httpServer.URL + "/agentrepl.v1.AgentRepl/SelectWorkspace")
+		resp, err := httpServer.Client().Get(httpServer.URL + "/zettel.v1.Zettel/SelectWorkspace")
 		if err == nil {
 			_ = resp.Body.Close()
 		}
@@ -166,7 +166,7 @@ func TestAwaitQuietRecordsTheCallsItGaveUpOnAtWarn(t *testing.T) {
 
 // answeringCallEntry matches one entry of a record's "calls" or "unanswered":
 // the call's procedure, its peer and how long it had been answered.
-var answeringCallEntry = regexp.MustCompile(`^/agentrepl\.v1\.AgentRepl/SelectWorkspace from 127\.0\.0\.1:\d+ for \d+ms$`)
+var answeringCallEntry = regexp.MustCompile(`^/zettel\.v1\.Zettel/SelectWorkspace from 127\.0\.0\.1:\d+ for \d+ms$`)
 
 // TestAwaitQuietNamesTheCallsItGaveUpOn pins that the expired bound's record
 // names each call it gives up on by procedure and peer, so the record alone
@@ -210,7 +210,7 @@ func TestAStreamUnwrittenUnderACallStillBeingAnsweredNamesTheCall(t *testing.T) 
 	}), log)
 	url := serveHeld(t, serving, &held, release)
 	go func() {
-		resp, err := h2cClient().Post(url+"/agentrepl.v1.AgentRepl/SelectWorkspace", "application/proto", nil)
+		resp, err := h2cClient().Post(url+"/zettel.v1.Zettel/SelectWorkspace", "application/proto", nil)
 		if err == nil {
 			_ = resp.Body.Close()
 		}
@@ -247,7 +247,7 @@ func TestAwaitQuietDoesNotWaitForAStandingStream(t *testing.T) {
 	defer httpServer.Close()
 	defer close(release)
 	go func() {
-		resp, err := httpServer.Client().Get(httpServer.URL + "/agentrepl.v1.AgentRepl/WatchDaemon")
+		resp, err := httpServer.Client().Get(httpServer.URL + "/zettel.v1.Zettel/WatchDaemon")
 		if err == nil {
 			_ = resp.Body.Close()
 		}
@@ -268,16 +268,16 @@ func TestStandingStreamPathsComeFromTheDescriptor(t *testing.T) {
 	paths := serverStreamPaths()
 
 	// Assert
-	if !paths["/agentrepl.v1.AgentRepl/WatchDaemon"] {
+	if !paths["/zettel.v1.Zettel/WatchDaemon"] {
 		t.Fatalf("WatchDaemon is not in the standing-stream set: %v", paths)
 	}
-	if paths["/agentrepl.v1.AgentRepl/SelectWorkspace"] {
+	if paths["/zettel.v1.Zettel/SelectWorkspace"] {
 		t.Fatal("SelectWorkspace, a unary verb, is in the standing-stream set")
 	}
 }
 
 // TestStandingStreamPathsCoverEveryServedService pins that the set reads every
-// service the daemon serves, not agentrepl.v1 alone: the Watcher's hotspot
+// service the daemon serves, not zettel.v1 alone: the Watcher's hotspot
 // watch counted as a call was cut by every handover exit (2026-12-03).
 func TestStandingStreamPathsCoverEveryServedService(t *testing.T) {
 	// Arrange, Act
@@ -301,7 +301,7 @@ func TestMountServiceRefusesAServiceTheExitDoesNotKnow(t *testing.T) {
 		path      string
 		wantPanic bool
 	}{
-		{"the daemon's own service", "/agentrepl.v1.AgentRepl/", false},
+		{"the daemon's own service", "/zettel.v1.Zettel/", false},
 		{"the watcher's host service", "/watcher.v1.WatcherHost/", false},
 		{"the resource manager's host service", "/resourcemanager.v1.ResourceManagerHost/", false},
 		{"a service not in servedServices", "/watcher.v1.Watcher/", true},
@@ -388,7 +388,7 @@ func heldAnswer(t *testing.T, log dlog.Logger, release chan struct{}) (*Serving,
 	answered := make(chan struct{})
 	go func() {
 		defer close(answered)
-		resp, err := h2cClient().Post(url+"/agentrepl.v1.AgentRepl/SelectWorkspace", "application/proto", nil)
+		resp, err := h2cClient().Post(url+"/zettel.v1.Zettel/SelectWorkspace", "application/proto", nil)
 		if err == nil {
 			_, _ = io.Copy(io.Discard, resp.Body)
 			_ = resp.Body.Close()
@@ -506,7 +506,7 @@ func TestAnH2cUpgradeIsRefused(t *testing.T) {
 	reached := false
 	log := dlog.NewTestLogger()
 	serving := H2C(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }), log)
-	req := httptest.NewRequest(http.MethodGet, "/agentrepl.v1.AgentRepl/SelectWorkspace", nil)
+	req := httptest.NewRequest(http.MethodGet, "/zettel.v1.Zettel/SelectWorkspace", nil)
 	req.Header.Set("Connection", "Upgrade, HTTP2-Settings")
 	req.Header.Set("Upgrade", "h2c")
 	req.Header.Set("HTTP2-Settings", "")
@@ -526,7 +526,7 @@ func TestAnH2cUpgradeIsRecordedAtError(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
 	serving := H2C(http.NotFoundHandler(), log)
-	req := httptest.NewRequest(http.MethodGet, "/agentrepl.v1.AgentRepl/SelectWorkspace", nil)
+	req := httptest.NewRequest(http.MethodGet, "/zettel.v1.Zettel/SelectWorkspace", nil)
 	req.Header.Set("Upgrade", "h2c")
 
 	// Act.
@@ -534,7 +534,7 @@ func TestAnH2cUpgradeIsRecordedAtError(t *testing.T) {
 
 	// Assert.
 	got := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Operation: "daemon.server.h2c_upgrade_refused"})
-	if len(got) != 1 || got[0].Level != dlog.LevelError || got[0].Context["path"] != "/agentrepl.v1.AgentRepl/SelectWorkspace" {
+	if len(got) != 1 || got[0].Level != dlog.LevelError || got[0].Context["path"] != "/zettel.v1.Zettel/SelectWorkspace" {
 		t.Fatalf("records = %+v, want one ERROR naming the path", got)
 	}
 }
@@ -670,7 +670,7 @@ func standingStreamServingLogged(t *testing.T, ended <-chan struct{}, held *writ
 		<-ended
 		held.hold()
 	}), log)
-	return serving, serveHeld(t, serving, held, release) + "/agentrepl.v1.AgentRepl/WatchDaemon"
+	return serving, serveHeld(t, serving, held, release) + "/zettel.v1.Zettel/WatchDaemon"
 }
 
 // openStream opens the standing stream and answers once its headers arrived,
@@ -878,7 +878,7 @@ func goAwayServing(t *testing.T, log dlog.Logger) (serving *Serving, addr string
 func answeredConn(t *testing.T, addr string) *servertest.Conn {
 	t.Helper()
 	conn := servertest.Dial(t, addr)
-	conn.Request(t, 1, "/agentrepl.v1.AgentRepl/SelectWorkspace")
+	conn.Request(t, 1, "/zettel.v1.Zettel/SelectWorkspace")
 	if _, err := conn.Await(servertest.Ended(1)); err != nil {
 		t.Fatalf("stream 1 was never answered: %v", err)
 	}
@@ -916,7 +916,7 @@ func TestAStreamOpenedAfterTheGoAwayIsNeverAdmitted(t *testing.T) {
 
 	// Act: a call after the GOAWAY, then a PING whose answer proves the
 	// server read past it.
-	conn.Request(t, 3, "/agentrepl.v1.AgentRepl/SelectWorkspace")
+	conn.Request(t, 3, "/zettel.v1.Zettel/SelectWorkspace")
 	conn.Ping(t, [8]byte{1})
 	if _, err := conn.Await(servertest.PingAck); err != nil {
 		t.Fatalf("no PING acknowledgement: %v", err)
@@ -1037,7 +1037,7 @@ func TestAHandlersPanic(t *testing.T) {
 			log := dlog.NewTestLogger()
 			serving := &Serving{log: log}
 			handler := serving.recordingPanics(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic(tc.panicked) }))
-			req := httptest.NewRequest(http.MethodPost, "/agentrepl.v1.AgentRepl/FindWorkspaces", nil)
+			req := httptest.NewRequest(http.MethodPost, "/zettel.v1.Zettel/FindWorkspaces", nil)
 			var passedOn any
 
 			// Act.
@@ -1068,7 +1068,7 @@ func TestTheServingHandlerRecordsItsHandlersPanic(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
 	serving := H2C(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("boom") }), log)
-	req := httptest.NewRequest(http.MethodPost, "/agentrepl.v1.AgentRepl/FindWorkspaces", nil)
+	req := httptest.NewRequest(http.MethodPost, "/zettel.v1.Zettel/FindWorkspaces", nil)
 
 	// Act.
 	func() {

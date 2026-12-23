@@ -8,13 +8,13 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 )
 
-func TestAnAgentsMergeOntoAgentReplsMasterTagsItsLandingAndDrawsTheVersion(t *testing.T) {
+func TestAnAgentsMergeOntoZettelsMasterTagsItsLandingAndDrawsTheVersion(t *testing.T) {
 	t.Parallel()
 	// Arrange: master carries the version 0.4.7, and the workspace has work.
 	s := newSourcedRepo(t)
@@ -23,10 +23,10 @@ func TestAnAgentsMergeOntoAgentReplsMasterTagsItsLandingAndDrawsTheVersion(t *te
 	root := s.f.watchRootFeed()
 
 	// Act: the agent asks for a minor increment.
-	resp, err := s.d.Client().FinishWorkspace(s.d.Ctx(), connect.NewRequest(harness.FinishRequest(s.f.ws, func(req *agentreplv1.FinishWorkspaceRequest) {
+	resp, err := s.d.Client().FinishWorkspace(s.d.Ctx(), connect.NewRequest(harness.FinishRequest(s.f.ws, func(req *zettelv1.FinishWorkspaceRequest) {
 		req.Requester = harness.AskedBy(s.f.ws)
-		req.GetLand().VersionIncrement = &agentreplv1.MergeWorkspaceVersionIncrement{ChangelogLine: "Merges record a version",
-			Increment: &agentreplv1.MergeWorkspaceVersionIncrement_Minor{Minor: &agentreplv1.MergeWorkspaceVersionIncrementMinor{}}}
+		req.GetLand().VersionIncrement = &zettelv1.MergeWorkspaceVersionIncrement{ChangelogLine: "Merges record a version",
+			Increment: &zettelv1.MergeWorkspaceVersionIncrement_Minor{Minor: &zettelv1.MergeWorkspaceVersionIncrementMinor{}}}
 	})))
 	requireRPCAnswered(t, "FinishWorkspace", resp, err)
 	// The agent's own merge enters the queue compacted, so the session is

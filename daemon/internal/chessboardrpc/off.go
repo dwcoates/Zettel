@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"net/http"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/features"
-	"agent-repld/internal/unconfigured"
+	"zettel/daemon/internal/features"
+	"zettel/daemon/internal/unconfigured"
 )
 
 // OffReason is the line an off daemon's board draws in place of the widget.
@@ -25,8 +25,8 @@ type Off struct{}
 // Board answers s's bubble, unavailable, and reports the off features to
 // GAPS, the Gaps of the workspace whose feed holds the board.
 func (Off) Board(s Session, gaps unconfigured.Gaps) *frontendv1.FeedChessBoard {
-	gaps.Unconfigured(&agentreplv1.UnconfiguredFeature{Feature: &agentreplv1.UnconfiguredFeature_ChesscomFeatures{
-		ChesscomFeatures: &agentreplv1.UnconfiguredChesscomFeatures{Refused: "drawing the chess board of the CEE session " + s.ID},
+	gaps.Unconfigured(&zettelv1.UnconfiguredFeature{Feature: &zettelv1.UnconfiguredFeature_ChesscomFeatures{
+		ChesscomFeatures: &zettelv1.UnconfiguredChesscomFeatures{Refused: "drawing the chess board of the CEE session " + s.ID},
 	}})
 	return offBubble(s)
 }

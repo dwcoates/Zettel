@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/envc"
+	"zettel/daemon/internal/envc"
 )
 
 // EnvTestKeepaliveInterval compresses a TEST RUN's keep-alive cadence: the
@@ -15,13 +15,13 @@ import (
 // interval is fifty-two minutes: an end-to-end suite that must watch a beat
 // go out, rewind, and be waited out by a real prompt cannot wait that long,
 // and nothing else can make a beat come due. The shim's own cadence lever
-// (AGENT_REPL_FAKE_KEEPALIVE_INTERVAL_MS) did this until the shim stopped
+// (ZETTEL_FAKE_KEEPALIVE_INTERVAL_MS) did this until the shim stopped
 // scheduling beats, and is gone with it.
 //
 // ONLY THE CADENCE IS COMPRESSED. The shim hold and RestoreLead keep their
 // production values, so a test world's beats never cycle its session down:
 // what the suite observes is a run of beats on one live shim.
-const EnvTestKeepaliveInterval = "AGENT_REPL_TEST_KEEPALIVE_INTERVAL"
+const EnvTestKeepaliveInterval = "ZETTEL_TEST_KEEPALIVE_INTERVAL"
 
 // IntervalFromEnv answers the keep-alive interval for this process:
 // KeepaliveInterval, or EnvTestKeepaliveInterval's value in a test run.

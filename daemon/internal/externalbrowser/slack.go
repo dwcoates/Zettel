@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"agent-repld/internal/usersetup"
+	"zettel/daemon/internal/usersetup"
 )
 
 // A SLACK LINK OPENS IN THE SLACK APP, NEVER IN A BROWSER TAB.
@@ -20,14 +20,14 @@ import (
 //
 // The deep link names the Slack workspace by its TEAM ID, which a permalink
 // does not carry: the permalink names only its subdomain. Which team ID a
-// subdomain is belongs to the person running agent-repl, so it is read from
+// subdomain is belongs to the person running Zettel, so it is read from
 // EnvSlackTeams; a link whose subdomain is not named there goes to the browser
 // as any other link does.
 
 // EnvSlackTeams names the Slack workspaces whose links open in the Slack app,
 // as comma-separated `<subdomain>=<team-id>` pairs, such as
 // `acme=T0123ABCD`.
-const EnvSlackTeams = "AGENT_REPL_SLACK_TEAMS"
+const EnvSlackTeams = "ZETTEL_SLACK_TEAMS"
 
 // SlackTeams is the team ID of each Slack subdomain, keyed by the subdomain.
 type SlackTeams map[string]string

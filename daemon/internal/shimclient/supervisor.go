@@ -12,12 +12,12 @@ import (
 	"syscall"
 	"time"
 
-	"agent-repld/internal/childproc"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/envc"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/startingshim"
+	"zettel/daemon/internal/childproc"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/envc"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/startingshim"
 )
 
 // The spawn environment's own names, beside envc's four contracts. They are
@@ -29,16 +29,16 @@ const (
 	// EnvShimBuildSHA is SHIM_BUILD_SHA: the bundle the shim was built from,
 	// which the rollout's build-staleness check compares against.
 	EnvShimBuildSHA = "SHIM_BUILD_SHA"
-	// EnvSessionID is AGENT_REPL_SESSION_ID: the host session identity, for
+	// EnvSessionID is ZETTEL_SESSION_ID: the host session identity, for
 	// LOG CORRELATION only. Session facts still travel exclusively in
 	// StartSession.
-	EnvSessionID = "AGENT_REPL_SESSION_ID"
-	// EnvWorkspaceDir is AGENT_REPL_WORKSPACE_DIR: the directory of the
+	EnvSessionID = "ZETTEL_SESSION_ID"
+	// EnvWorkspaceDir is ZETTEL_WORKSPACE_DIR: the directory of the
 	// workspace the shim serves. The shim's vendor session, every command it
-	// runs and every subagent it starts inherit it, so `agent-repld ... here`
+	// runs and every subagent it starts inherit it, so `zettel ... here`
 	// run from a separate worktree nested under some workspace's directory
 	// (an Agent-tool worktree) still names the workspace that asked.
-	EnvWorkspaceDir = "AGENT_REPL_WORKSPACE_DIR"
+	EnvWorkspaceDir = "ZETTEL_WORKSPACE_DIR"
 )
 
 // shimLogFD is the descriptor the shim writes its own log to: fd 3, the
@@ -56,7 +56,7 @@ const shimSpawnGateFD = 4
 const shimReadyFD = 5
 
 // shimWarningsFD is the descriptor the shim writes its warn and error records
-// to: fd 6, the already-open warnings twin of its log (agentrepl/logging
+// to: fd 6, the already-open warnings twin of its log (zettel/logging
 // warnings.go), fourth of cmd.ExtraFiles.
 const shimWarningsFD = 6
 

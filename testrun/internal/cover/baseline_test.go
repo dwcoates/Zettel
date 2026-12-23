@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/redundancy"
+	"zettel/testrun/internal/redundancy"
 )
 
 // counterTree makes a cover root whose two Go counter directories sit at
@@ -19,7 +19,7 @@ import (
 func counterTree(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	for _, d := range []string{"daemon/000", "spawned/daemon-002/agent-repld"} {
+	for _, d := range []string{"daemon/000", "spawned/daemon-002/zettel"} {
 		dir := filepath.Join(root, d)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -41,10 +41,10 @@ func profileTool(profile string, calls *[][]string) Runner {
 }
 
 const mergedProfile = `mode: atomic
-agent-repld/internal/a/a.go:1.1,2.1 6 1
-agent-repld/internal/a/a.go:3.1,4.1 4 0
-agentrepl/logging/log.go:1.1,2.1 5 0
-agentrepl/e2e/harness/h.go:1.1,2.1 9 3
+zettel/daemon/internal/a/a.go:1.1,2.1 6 1
+zettel/daemon/internal/a/a.go:3.1,4.1 4 0
+zettel/logging/log.go:1.1,2.1 5 0
+zettel/e2e/harness/h.go:1.1,2.1 9 3
 `
 
 func TestBaselineMergesEveryTierPerSystem(t *testing.T) {
@@ -57,7 +57,7 @@ func TestBaselineMergesEveryTierPerSystem(t *testing.T) {
 	}
 	in := BaselineInput{
 		CoverRoot: root, Commit: "abc123", Now: time.Date(2026, 10, 15, 1, 2, 3, 0, time.UTC),
-		GoSystems: map[string]string{"agent-repld": "daemon", "agentrepl/logging": "logging"},
+		GoSystems: map[string]string{"zettel/daemon": "daemon", "zettel/logging": "logging"},
 		Vitest:    map[string]VitestReports{"webapp": {Unit: istanbul}},
 		Selection: Selection{Every: true},
 	}
@@ -69,21 +69,21 @@ func TestBaselineMergesEveryTierPerSystem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantIn := "-i=" + filepath.Join(root, "daemon/000") + "," + filepath.Join(root, "spawned/daemon-002/agent-repld")
+	wantIn := "-i=" + filepath.Join(root, "daemon/000") + "," + filepath.Join(root, "spawned/daemon-002/zettel")
 	if len(calls) != 1 || calls[0][3] != wantIn {
 		t.Fatalf("covdata calls = %v, want one over both directories", calls)
 	}
-	d := got.Systems["agent-repld"]
+	d := got.Systems["zettel/daemon"]
 	if d.Percent != 60 || d.Statements != 10 || d.Floor != 55 || !strings.Contains(d.Tiers, "spawned") {
 		t.Errorf("daemon = %+v, want 60%% of 10, floor 55", d)
 	}
-	if l := got.Systems["agentrepl/logging"]; l.Percent != 0 || l.Statements != 5 || l.Floor != 0 {
+	if l := got.Systems["zettel/logging"]; l.Percent != 0 || l.Statements != 5 || l.Floor != 0 {
 		t.Errorf("logging = %+v, want 0%% of 5, floor 0", l)
 	}
 	if w := got.Systems["webapp"]; w.Percent != 75 || w.Statements != 4 || w.Floor != 70 || w.Tiers != "vitest: unit, merged by statement" || w.Provisional {
 		t.Errorf("webapp = %+v, want 75%% of 4", w)
 	}
-	if _, ok := got.Systems["agentrepl/e2e"]; ok || len(got.Systems) != 3 {
+	if _, ok := got.Systems["zettel/e2e"]; ok || len(got.Systems) != 3 {
 		t.Errorf("systems = %v: the e2e harness is no system", got.Systems)
 	}
 	if got.Commit != "abc123" || got.Measured != "2026-10-15T01:02:03Z" {
@@ -120,8 +120,8 @@ func TestBaselineRefuses(t *testing.T) {
 			name:    "a system no counter covers",
 			root:    counterTree,
 			tool:    func(c *[][]string) Runner { return profileTool(mergedProfile, c) },
-			systems: map[string]string{"agentrepl/shim-store": "store"},
-			want:    "no counter of the run covers agentrepl/shim-store (suite store)",
+			systems: map[string]string{"zettel/shim-store": "store"},
+			want:    "no counter of the run covers zettel/shim-store (suite store)",
 		},
 		{
 			name:   "a vitest report that is missing",
@@ -141,15 +141,15 @@ func TestBaselineRefuses(t *testing.T) {
 			name:    "a selected system no counter covers",
 			root:    counterTree,
 			tool:    func(c *[][]string) Runner { return profileTool(mergedProfile, c) },
-			systems: map[string]string{"agent-repld": "daemon", "agentrepl/shim-store": "store"},
+			systems: map[string]string{"zettel/daemon": "daemon", "zettel/shim-store": "store"},
 			sel:     Selection{Suites: []string{"e2e", "store"}},
-			want:    "no counter of the run covers agentrepl/shim-store (suite store)",
+			want:    "no counter of the run covers zettel/shim-store (suite store)",
 		},
 		{
 			name:    "a selection that measured no system",
 			root:    func(t *testing.T) string { return t.TempDir() },
 			tool:    func(c *[][]string) Runner { return profileTool(mergedProfile, c) },
-			systems: map[string]string{"agent-repld": "daemon"},
+			systems: map[string]string{"zettel/daemon": "daemon"},
 			sel:     Selection{Suites: []string{"e2e-kit"}},
 			want:    "the suites e2e-kit measured no coverage system",
 		},
@@ -169,7 +169,7 @@ func TestBaselineRefuses(t *testing.T) {
 		{
 			name: "a merged profile without its mode line",
 			root: counterTree,
-			tool: func(c *[][]string) Runner { return profileTool("agent-repld/a.go:1.1,2.1 1 1\n", c) },
+			tool: func(c *[][]string) Runner { return profileTool("zettel/daemon/a.go:1.1,2.1 1 1\n", c) },
 			want: "the merged profile",
 		},
 	}
@@ -179,7 +179,7 @@ func TestBaselineRefuses(t *testing.T) {
 			var calls [][]string
 			systems := tt.systems
 			if systems == nil {
-				systems = map[string]string{"agent-repld": "daemon"}
+				systems = map[string]string{"zettel/daemon": "daemon"}
 			}
 			sel := tt.sel
 			if sel.Suites == nil {
@@ -275,7 +275,7 @@ func TestRunBaselineWritesTheMergedFile(t *testing.T) {
 	a := BaselineArgs{Module: "/m", Work: work, Commit: "c", Out: out, Selection: Selection{Every: true}}
 
 	// Act
-	_, err := RunBaseline(profileTool(mergedProfile, &calls), a, map[string]string{"agent-repld": "daemon"}, []string{"webapp"}, time.Now())
+	_, err := RunBaseline(profileTool(mergedProfile, &calls), a, map[string]string{"zettel/daemon": "daemon"}, []string{"webapp"}, time.Now())
 
 	// Assert
 	if err != nil {
@@ -510,7 +510,7 @@ func TestBaselineOfASelectionReportsOnlyWhatItsSuitesReached(t *testing.T) {
 	layer := writeReport(t, filepath.Join(dir, "l.json"), statementsJSON("/w/src/a.ts", 1, 0, 0))
 	in := BaselineInput{
 		CoverRoot: root, Commit: "c",
-		GoSystems: map[string]string{"agent-repld": "daemon", "agentrepl/shim-store": "store"},
+		GoSystems: map[string]string{"zettel/daemon": "daemon", "zettel/shim-store": "store"},
 		Vitest:    map[string]VitestReports{"webapp": {Tiers: map[string][]string{"e2e webapp layer": {layer}}}},
 		Selection: Selection{Suites: []string{"e2e", "e2e-kit"}},
 	}
@@ -526,7 +526,7 @@ func TestBaselineOfASelectionReportsOnlyWhatItsSuitesReached(t *testing.T) {
 		t.Fatalf("systems = %v, want the daemon and the webapp only", got.Systems)
 	}
 	const why = "a partial measurement: only the suites e2e, e2e-kit ran"
-	if d := got.Systems["agent-repld"]; d.Percent != 60 || d.Tiers != "go: e2e, e2e-kit only, spawned systems included" || !d.Provisional || d.Reason != why {
+	if d := got.Systems["zettel/daemon"]; d.Percent != 60 || d.Tiers != "go: e2e, e2e-kit only, spawned systems included" || !d.Provisional || d.Reason != why {
 		t.Errorf("daemon = %+v", d)
 	}
 	if w := got.Systems["webapp"]; w.Percent*3 != 100 || !w.Provisional || w.Reason != why {
@@ -540,7 +540,7 @@ func TestBaselineOfASelectionWithoutGoCountersMergesNoProfile(t *testing.T) {
 	unit := writeReport(t, filepath.Join(t.TempDir(), "unit.json"), statementsJSON("/w/src/a.ts", 1, 1, 0))
 	in := BaselineInput{
 		CoverRoot: t.TempDir(), Commit: "c",
-		GoSystems: map[string]string{"agent-repld": "daemon"},
+		GoSystems: map[string]string{"zettel/daemon": "daemon"},
 		Vitest:    map[string]VitestReports{"webapp": {Unit: unit, Missing: "no layer"}},
 		Selection: Selection{Suites: []string{"webapp"}},
 	}
@@ -683,7 +683,7 @@ func TestRunBaselineOfTheE2ESuitesAlone(t *testing.T) {
 	// e2e-emacs left the roster): spawned counters and the layer's reports, no
 	// unit report.
 	work := t.TempDir()
-	dir := filepath.Join(work, "cover", "spawned", "e2e-000", "agent-repld")
+	dir := filepath.Join(work, "cover", "spawned", "e2e-000", "zettel")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -696,7 +696,7 @@ func TestRunBaselineOfTheE2ESuitesAlone(t *testing.T) {
 	a := BaselineArgs{Module: "/m", Work: work, Commit: "c", Out: out, Selection: Selection{Suites: []string{"e2e", "e2e-kit"}}}
 
 	// Act
-	_, err := RunBaseline(profileTool(mergedProfile, &calls), a, map[string]string{"agent-repld": "daemon", "agentrepl/logging": "logging"}, []string{"webapp", "shim"}, time.Now())
+	_, err := RunBaseline(profileTool(mergedProfile, &calls), a, map[string]string{"zettel/daemon": "daemon", "zettel/logging": "logging"}, []string{"webapp", "shim"}, time.Now())
 
 	// Assert
 	if err != nil {
@@ -706,7 +706,7 @@ func TestRunBaselineOfTheE2ESuitesAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Systems) != 3 || !got.Systems["webapp"].Provisional || !got.Systems["agent-repld"].Provisional {
+	if len(got.Systems) != 3 || !got.Systems["webapp"].Provisional || !got.Systems["zettel/daemon"].Provisional {
 		t.Fatalf("baseline = %+v, want the daemon, logging and the webapp, each partial", got.Systems)
 	}
 }
@@ -714,8 +714,8 @@ func TestRunBaselineOfTheE2ESuitesAlone(t *testing.T) {
 func TestSystemLines(t *testing.T) {
 	// Arrange
 	f := &redundancy.BaselineFile{Systems: map[string]redundancy.SystemBaseline{
-		"webapp":      {Percent: 50, Statements: 4, Floor: 45, Tiers: "vitest: unit", Provisional: true, Reason: "partial"},
-		"agent-repld": {Percent: 60, Statements: 10, Floor: 55, Tiers: "go: e2e only"},
+		"webapp":        {Percent: 50, Statements: 4, Floor: 45, Tiers: "vitest: unit", Provisional: true, Reason: "partial"},
+		"zettel/daemon": {Percent: 60, Statements: 10, Floor: 55, Tiers: "go: e2e only"},
 	}}
 
 	// Act
@@ -723,8 +723,8 @@ func TestSystemLines(t *testing.T) {
 
 	// Assert
 	want := []string{
-		"agent-repld 60.00% of 10 statements (floor 55.00%; go: e2e only)",
 		"webapp 50.00% of 4 statements (floor 45.00%; vitest: unit; provisional: partial)",
+		"zettel/daemon 60.00% of 10 statements (floor 55.00%; go: e2e only)",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("lines = %q, want %q", got, want)
@@ -826,7 +826,7 @@ func TestRunBaselineOfAWebappSelectionWithoutACoverRoot(t *testing.T) {
 	a := BaselineArgs{Module: "/m", Work: work, Commit: "c", Out: out, Selection: Selection{Suites: []string{"webapp"}}}
 
 	// Act
-	_, err := RunBaseline(profileTool(mergedProfile, &calls), a, map[string]string{"agent-repld": "daemon"}, []string{"webapp", "shim"}, time.Now())
+	_, err := RunBaseline(profileTool(mergedProfile, &calls), a, map[string]string{"zettel/daemon": "daemon"}, []string{"webapp", "shim"}, time.Now())
 
 	// Assert
 	if err != nil {
@@ -856,7 +856,7 @@ func TestRunBaselineOfEverySuiteWithoutACoverRootFails(t *testing.T) {
 	a := BaselineArgs{Module: "/m", Work: work, Commit: "c", Out: out, Selection: Selection{Every: true}}
 
 	// Act
-	_, err := RunBaseline(profileTool(mergedProfile, &calls), a, map[string]string{"agent-repld": "daemon"}, []string{"webapp"}, time.Now())
+	_, err := RunBaseline(profileTool(mergedProfile, &calls), a, map[string]string{"zettel/daemon": "daemon"}, []string{"webapp"}, time.Now())
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "a coverage run of every suite wrote no cover root at "+filepath.Join(work, "cover")) {

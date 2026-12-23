@@ -3,17 +3,17 @@ package topbar
 import (
 	"strings"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // SetPersistentWifi states the machine's persistent-wifi standing on every
 // strip, present and future. It is a daemon-scoped fact like a daemon warning:
 // the resolver holds the one standing and every workspace's view projects it.
-func (r *resolver) SetPersistentWifi(state *agentreplv1.PersistentWifiState) {
+func (r *resolver) SetPersistentWifi(state *zettelv1.PersistentWifiState) {
 	chip := persistentWifiChip(state)
 	r.eachStrip("daemon.topbar.persistent_wifi", logsite.Msg("the topbar took the persistent-wifi standing on every strip"),
 		dlog.Context{"tooltip": chip.GetTooltip().GetText()},
@@ -33,7 +33,7 @@ const persistentWifiTooltip = "Closing laptop lid disables agents"
 // one thing the arms cannot say -- an unassigned arm draws as muted, which the
 // contract (topbar.proto, TopbarPersistentWifi) promises the tooltip explains
 // -- so only then does a second sentence name what could not be read.
-func persistentWifiChip(state *agentreplv1.PersistentWifiState) *frontendv1.TopbarPersistentWifi {
+func persistentWifiChip(state *zettelv1.PersistentWifiState) *frontendv1.TopbarPersistentWifi {
 	chip := &frontendv1.TopbarPersistentWifi{}
 	// A SERVICE THE DAEMON CANNOT REACH HAS NO FACT TO DRAW: every arm stays
 	// unassigned (the muted glyph the contract promises the tooltip explains),
@@ -86,7 +86,7 @@ func persistentWifiChip(state *agentreplv1.PersistentWifiState) *frontendv1.Topb
 // persistentWifiLid projects the lid onto the chip's lid arm and answers the
 // tooltip's lid sentence; empty while the lid is not yet heard. The arm paints nothing, so the
 // sentence is how the reader learns the lid.
-func persistentWifiLid(chip *frontendv1.TopbarPersistentWifi, state *agentreplv1.PersistentWifiState) string {
+func persistentWifiLid(chip *frontendv1.TopbarPersistentWifi, state *zettelv1.PersistentWifiState) string {
 	var sentences []string
 	switch {
 	case state.GetLidOpen() != nil:

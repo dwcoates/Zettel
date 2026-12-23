@@ -8,9 +8,9 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // THE COMPOSER'S ENTRIES: what a report targets is pushed on the root feed's
@@ -19,16 +19,16 @@ import (
 
 // composerReportRequest is a ReportComposerEntries of LABELS with point on AT ("" for
 // no entry).
-func composerReportRequest(at string, labels ...string) *agentreplv1.ReportComposerEntriesRequest {
-	point := &agentreplv1.ComposerEntryAtPoint{At: &agentreplv1.ComposerEntryAtPoint_None{None: &agentreplv1.ComposerEntryAtPointNone{}}}
+func composerReportRequest(at string, labels ...string) *zettelv1.ReportComposerEntriesRequest {
+	point := &zettelv1.ComposerEntryAtPoint{At: &zettelv1.ComposerEntryAtPoint_None{None: &zettelv1.ComposerEntryAtPointNone{}}}
 	if at != "" {
-		point = &agentreplv1.ComposerEntryAtPoint{At: &agentreplv1.ComposerEntryAtPoint_Entry{Entry: &agentreplv1.ComposerEntryAtPointEntry{Label: at}}}
+		point = &zettelv1.ComposerEntryAtPoint{At: &zettelv1.ComposerEntryAtPoint_Entry{Entry: &zettelv1.ComposerEntryAtPointEntry{Label: at}}}
 	}
-	return &agentreplv1.ReportComposerEntriesRequest{Workspace: ref(), Labels: labels, AtPoint: point}
+	return &zettelv1.ReportComposerEntriesRequest{Workspace: ref(), Labels: labels, AtPoint: point}
 }
 
 // report sends REQ, failing the test unless it is answered success.
-func report(t *testing.T, h *harness, req *agentreplv1.ReportComposerEntriesRequest) {
+func report(t *testing.T, h *harness, req *zettelv1.ReportComposerEntriesRequest) {
 	t.Helper()
 	resp, err := h.Client.ReportComposerEntries(context.Background(), connect.NewRequest(req))
 	if err != nil || resp.Msg.GetSuccess() == nil {
@@ -37,9 +37,9 @@ func report(t *testing.T, h *harness, req *agentreplv1.ReportComposerEntriesRequ
 }
 
 // receiveComposerEntry reads the watch stream until a composer-entry frame arrives.
-func receiveComposerEntry(t *testing.T, stream *connect.ServerStreamForClient[agentreplv1.WatchFeedResponse]) *frontendv1.FeedComposerEntry {
+func receiveComposerEntry(t *testing.T, stream *connect.ServerStreamForClient[zettelv1.WatchFeedResponse]) *frontendv1.FeedComposerEntry {
 	t.Helper()
-	return receivePush(t, stream, "a composer entry", (*agentreplv1.WatchFeedResponse).GetComposerEntry)
+	return receivePush(t, stream, "a composer entry", (*zettelv1.WatchFeedResponse).GetComposerEntry)
 }
 
 // awaitUnanswered waits for the host view to carry WANT as the labels
@@ -264,12 +264,12 @@ func TestALateRootWatchIsToldTheStandingHighlight(t *testing.T) {
 func TestReportComposerEntriesRefusesAMalformedReport(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.ReportComposerEntriesRequest
+		req  *zettelv1.ReportComposerEntriesRequest
 	}{
-		{"no entry at point stated", &agentreplv1.ReportComposerEntriesRequest{Workspace: ref(), Labels: []string{"3.1"}}},
+		{"no entry at point stated", &zettelv1.ReportComposerEntriesRequest{Workspace: ref(), Labels: []string{"3.1"}}},
 		{"a point entry the labels do not hold", composerReportRequest("4.1", "3.1")},
 		{"an empty label", composerReportRequest("", "")},
-		{"no workspace", &agentreplv1.ReportComposerEntriesRequest{AtPoint: composerReportRequest("").GetAtPoint()}},
+		{"no workspace", &zettelv1.ReportComposerEntriesRequest{AtPoint: composerReportRequest("").GetAtPoint()}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -304,22 +304,22 @@ func TestReportComposerEntriesOnAnUnknownWorkspaceIsRefused(t *testing.T) {
 }
 
 // neighborRequest is a FindEntryNeighbor of LABEL, NEXT or previous.
-func neighborRequest(label string, way *agentreplv1.EntryNeighborDirection) *agentreplv1.FindEntryNeighborRequest {
-	return &agentreplv1.FindEntryNeighborRequest{Workspace: ref(), Label: label, Direction: way}
+func neighborRequest(label string, way *zettelv1.EntryNeighborDirection) *zettelv1.FindEntryNeighborRequest {
+	return &zettelv1.FindEntryNeighborRequest{Workspace: ref(), Label: label, Direction: way}
 }
 
 // Each direction FindEntryNeighbor is asked for.
 var (
-	wayNext      = &agentreplv1.EntryNeighborDirection{Way: &agentreplv1.EntryNeighborDirection_Next{Next: &agentreplv1.EntryNeighborNext{}}}
-	wayPrevious  = &agentreplv1.EntryNeighborDirection{Way: &agentreplv1.EntryNeighborDirection_Previous{Previous: &agentreplv1.EntryNeighborPrevious{}}}
-	wayFollowing = &agentreplv1.EntryNeighborDirection{Way: &agentreplv1.EntryNeighborDirection_Following{Following: &agentreplv1.EntryNeighborFollowing{}}}
-	wayEnclosing = &agentreplv1.EntryNeighborDirection{Way: &agentreplv1.EntryNeighborDirection_Enclosing{Enclosing: &agentreplv1.EntryNeighborEnclosing{}}}
+	wayNext      = &zettelv1.EntryNeighborDirection{Way: &zettelv1.EntryNeighborDirection_Next{Next: &zettelv1.EntryNeighborNext{}}}
+	wayPrevious  = &zettelv1.EntryNeighborDirection{Way: &zettelv1.EntryNeighborDirection_Previous{Previous: &zettelv1.EntryNeighborPrevious{}}}
+	wayFollowing = &zettelv1.EntryNeighborDirection{Way: &zettelv1.EntryNeighborDirection_Following{Following: &zettelv1.EntryNeighborFollowing{}}}
+	wayEnclosing = &zettelv1.EntryNeighborDirection{Way: &zettelv1.EntryNeighborDirection_Enclosing{Enclosing: &zettelv1.EntryNeighborEnclosing{}}}
 )
 
 func TestFindEntryNeighborAnswersTheFeedsNeighbor(t *testing.T) {
 	tests := []struct {
 		name  string
-		way   *agentreplv1.EntryNeighborDirection
+		way   *zettelv1.EntryNeighborDirection
 		want  string
 		found bool
 	}{
@@ -377,11 +377,11 @@ func TestFindEntryNeighborWhileAPromptIsSelectedAnswersNone(t *testing.T) {
 func TestFindEntryNeighborRefusesAMalformedRequest(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.FindEntryNeighborRequest
+		req  *zettelv1.FindEntryNeighborRequest
 	}{
 		{"no label", neighborRequest("", wayNext)},
-		{"no direction", &agentreplv1.FindEntryNeighborRequest{Workspace: ref(), Label: "3.1"}},
-		{"no workspace", &agentreplv1.FindEntryNeighborRequest{Label: "3.1", Direction: neighborRequest("3.1", wayNext).GetDirection()}},
+		{"no direction", &zettelv1.FindEntryNeighborRequest{Workspace: ref(), Label: "3.1"}},
+		{"no workspace", &zettelv1.FindEntryNeighborRequest{Label: "3.1", Direction: neighborRequest("3.1", wayNext).GetDirection()}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

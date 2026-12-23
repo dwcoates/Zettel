@@ -4,7 +4,7 @@ Owner request, 2026-11-11. While the lid is closed with persistent wifi mode
 on, the machine does no work for a screen nobody sees, so the most agent work
 is done per unit of battery energy. One daemon-owned state, "lid closed and
 mode on" (the QUIET state), freezes a configured list of applications, stops
-agent-repl's own drawing (daemon view resolution, webapp animation and
+Zettel's own drawing (daemon view resolution, webapp animation and
 polling, Emacs repaint timers), and sleeps the display instead of dimming it.
 Every effect is undone when the lid opens or the mode goes off.
 
@@ -17,13 +17,13 @@ Design mode: AUTONOMOUS.
   freezer with a durable frozen set, a view gate the four view resolvers
   (sidebar, footer, topbar, feed tails) follow, a display sleep replacing the
   lid dim, Emacs and webapp idling, a Spotlight exclusion.
-- Frontend: the quiet state rides `agentrepl.v1.PersistentWifiState`, which
+- Frontend: the quiet state rides `zettel.v1.PersistentWifiState`, which
   Emacs takes on the daemon-level stream. The webapp pages learn it from
   Emacs through the host page (the same channel presence rides), not from a
   frontend.v1 view, because the views stop resolving while quiet. The topbar
   chip needs no new element: nobody sees it while the lid is closed, and the
   quiet state is over by the time anyone can.
-- Systems: proto (agentrepl.v1), daemon (persistentwifi, a new freezer
+- Systems: proto (zettel.v1), daemon (persistentwifi, a new freezer
   package, the four resolvers, the composition root), Emacs
   (`lisp/persistent-wifi.el` and the repaint timers), webapp (host, presence,
   the shared ticker), the fake daemon and the integration harness.
@@ -34,8 +34,8 @@ Design mode: AUTONOMOUS.
 
 ## Iteration sequence
 
-1. `agentrepl.v1.PersistentWifiState` (the shared standing).
-2. `agentrepl.v1.UpdatePersistentWifiModeDisplay` (the step outcome).
+1. `zettel.v1.PersistentWifiState` (the shared standing).
+2. `zettel.v1.UpdatePersistentWifiModeDisplay` (the step outcome).
 
 ## Landed changes
 

@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
 // This file is the durable half of RESUMING A TURN THE DAEMON'S OWN STAND-DOWN

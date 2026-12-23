@@ -6,8 +6,8 @@ import (
 	"io"
 	"testing"
 
-	sharedlogging "agentrepl/logging"
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	sharedlogging "zettel/logging"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 func TestCallFailureStatesEachOutcomeAtItsLevel(t *testing.T) {

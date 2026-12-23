@@ -1,7 +1,7 @@
 package wsm
 
 // This file is the durable half of COMPACT AFTER MERGE
-// (agentrepl.v1.MergeWorkspaceSourceOwnBranchDetached.compact_after): an
+// (zettel.v1.MergeWorkspaceSourceOwnBranchDetached.compact_after): an
 // async merge whose requester asked to have its conversation compacted once
 // the branch lands. The ask rides the requester's detached request
 // (MergeSource.CompactAfter) until the merge workspace is forked, and the

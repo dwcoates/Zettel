@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/redundancy"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/redundancy"
+	"zettel/testrun/roster"
 )
 
 func TestParseArgsDefaults(t *testing.T) {
@@ -135,7 +135,7 @@ func TestCommandWritesTheMeasurementAndTheReport(t *testing.T) {
 func TestParseArgsReadsASuitesFile(t *testing.T) {
 	// Arrange
 	path := filepath.Join(t.TempDir(), "suites.json")
-	body := `[{"Package":"./internal/workspace"},{"Package":"./integration","Tags":"integration","Programs":["agent-repld"],"Kept":true}]`
+	body := `[{"Package":"./internal/workspace"},{"Package":"./integration","Tags":"integration","Programs":["zettel"],"Kept":true}]`
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestParseArgsReadsASuitesFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Suite{{Package: "./internal/workspace"}, {Package: "./integration", Tags: "integration", Programs: []string{"agent-repld"}, Kept: true}}
+	want := []Suite{{Package: "./internal/workspace"}, {Package: "./integration", Tags: "integration", Programs: []string{"zettel"}, Kept: true}}
 	if !reflect.DeepEqual(a.Suites, want) {
 		t.Fatalf("suites = %+v", a.Suites)
 	}
@@ -259,7 +259,7 @@ func TestParseArgsMeasuresARosterSuitesEveryPackage(t *testing.T) {
 		if s.Package == "./internal/workspace" && s.Tags == "" && len(s.Programs) == 0 {
 			sawUnit = true
 		}
-		if s.Package == "./integration" && s.Tags == "integration" && reflect.DeepEqual(s.Programs, []string{"agent-repld", "fakeshim", "git", "agent-repl-tests", "agent-repl-wifi", "agent-repl-login", "agent-repl-chessboard", "agent-repl-newsdigest", "agent-repl-resources"}) {
+		if s.Package == "./integration" && s.Tags == "integration" && reflect.DeepEqual(s.Programs, []string{"zettel", "fakeshim", "git", "zettel-tests", "zettel-wifi", "zettel-login", "zettel-chessboard", "zettel-newsdigest", "zettel-resources"}) {
 			sawIntegration = true
 		}
 	}

@@ -1,14 +1,14 @@
-module agentrepl/e2e
+module zettel/e2e
 
 go 1.24.0
 
 require (
-	agent-repld v0.0.0-00010101000000-000000000000
-	agentrepl/e2e/kit v0.0.0
-	agentrepl/logging v0.0.0
-	agentrepl/proto v0.0.0
-	agentrepl/protohelpers v0.0.0
-	agentrepl/testrun v0.0.0
+	zettel/daemon v0.0.0-00010101000000-000000000000
+	zettel/e2e/kit v0.0.0
+	zettel/logging v0.0.0
+	zettel/proto v0.0.0
+	zettel/protohelpers v0.0.0
+	zettel/testrun v0.0.0
 	connectrpc.com/connect v1.17.0
 	golang.org/x/net v0.43.0
 	google.golang.org/protobuf v1.36.11
@@ -16,8 +16,8 @@ require (
 )
 
 require (
-	agentrepl/tldr v0.0.0 // indirect
-	agentrepl/tldrprompt v0.0.0 // indirect
+	zettel/tldr v0.0.0 // indirect
+	zettel/tldrprompt v0.0.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/creack/pty v1.1.24 // indirect
@@ -44,18 +44,18 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 )
 
-replace agent-repld => ../daemon
+replace zettel/daemon => ../daemon
 
-replace agentrepl/proto => ../proto/gen/go
+replace zettel/proto => ../proto/gen/go
 
-replace agentrepl/protohelpers => ../proto/helpers/go
+replace zettel/protohelpers => ../proto/helpers/go
 
-replace agentrepl/logging => ../agent-shim/logging/go
+replace zettel/logging => ../agent-shim/logging/go
 
-replace agentrepl/testrun => ../testrun
+replace zettel/testrun => ../testrun
 
-replace agentrepl/tldr => ../tree-sitter-tldr/tldr/src
+replace zettel/tldr => ../tree-sitter-tldr/tldr/src
 
-replace agentrepl/tldrprompt => ../tree-sitter-tldr/tldr_prompt/src
+replace zettel/tldrprompt => ../tree-sitter-tldr/tldr_prompt/src
 
-replace agentrepl/e2e/kit => ./kit
+replace zettel/e2e/kit => ./kit

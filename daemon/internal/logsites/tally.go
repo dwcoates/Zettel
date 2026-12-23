@@ -1,7 +1,7 @@
 // Package logsites tallies every log record of every runtime's sinks into
 // the daemon's per-deploy record of the log sites that fired, and answers a
 // window of time from it (logging-contract.md "Log sites",
-// agentrepl.v1.ListLogSites).
+// zettel.v1.ListLogSites).
 //
 // ONE PASS READS EVERY SINK FROM ITS OWN CURSOR, to the end of its last
 // whole line, and adds what it read to the (deploy, site, level, bucket) rows
@@ -41,10 +41,10 @@ import (
 	"sync"
 	"time"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/wsm"
 )
 
 const opPass = "daemon.logsites.pass"
@@ -136,7 +136,7 @@ type Report struct {
 	// Records is how many records were credited to a site.
 	Records int64
 	// Unkeyed is how many records named no site: a record written before its
-	// runtime keyed its sites, or by a runtime outside agent-repl.
+	// runtime keyed its sites, or by a runtime outside Zettel.
 	Unkeyed int64
 	// Earlier is how many records predate every kept deploy.
 	Earlier int64
@@ -381,7 +381,7 @@ func readChunk(ctx context.Context, r *bufio.Reader, from int64, bounds wsm.LogS
 		}
 		if !bytes.Contains(line, siteField) {
 			// No site field: a record written before its runtime keyed its
-			// sites, or by a runtime outside agent-repl. It is credited to no
+			// sites, or by a runtime outside Zettel. It is credited to no
 			// site whenever it was written, so it is counted without being
 			// decoded (a first pass over three days of such records read 7.7
 			// GB, 2026-11-21).

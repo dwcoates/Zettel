@@ -8,10 +8,10 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/clock"
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/clock"
+	"zettel/daemon/internal/dlog"
 
-	"agentrepl/logging/causelog"
+	"zettel/logging/causelog"
 
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -163,22 +163,22 @@ func New(deps Deps) (*Collector, error) {
 		seen:            map[int]pidState{},
 		totals:          map[Group]*totals{},
 		hostBase:        map[string]float64{},
-		cpu:             desc("agentrepl_process_cpu_seconds_total", "CPU seconds (user and system) a group of agent-repl processes, and every child they reaped, used since the daemon started.", labels),
-		read:            desc("agentrepl_process_disk_read_bytes_total", "Bytes a group read from disk since the daemon started.", labels),
-		write:           desc("agentrepl_process_disk_written_bytes_total", "Bytes a group wrote to disk since the daemon started.", labels),
-		energy:          desc("agentrepl_process_energy_joules_total", "Energy the kernel attributes to a group since the daemon started (macOS only: Linux attributes none).", labels),
-		resident:        desc("agentrepl_process_resident_bytes", "Resident memory of a group's live processes.", labels),
-		footprint:       desc("agentrepl_process_footprint_bytes", "Physical footprint (compressed and swapped included) of a group's live processes.", labels),
-		threads:         desc("agentrepl_process_threads", "Threads in a group's live processes.", labels),
-		fds:             desc("agentrepl_process_open_fds", "Open file descriptors in a group's live processes.", labels),
-		count:           desc("agentrepl_process_count", "Live processes in a group.", labels),
-		hostCPU:         desc("agentrepl_host_cpu_seconds_total", "CPU seconds every processor spent in each mode since the daemon started.", []string{"mode"}),
-		hostMemory:      desc("agentrepl_host_memory_bytes", "Physical memory by state.", []string{"state"}),
-		hostMemoryTotal: desc("agentrepl_host_memory_total_bytes", "All physical memory.", nil),
-		hostPressure:    desc("agentrepl_host_memory_pressure", "The kernel's memory pressure level: 1 normal, 2 warning, 4 critical (macOS only).", nil),
-		hostDiskFree:    desc("agentrepl_host_disk_free_bytes", "Free bytes on the volume holding the state root.", nil),
-		hostDiskTotal:   desc("agentrepl_host_disk_total_bytes", "Size of the volume holding the state root.", nil),
-		hostOnBattery:   desc("agentrepl_host_on_battery", "1 while the host runs on battery, 0 on AC.", nil),
+		cpu:             desc("zettel_process_cpu_seconds_total", "CPU seconds (user and system) a group of Zettel processes, and every child they reaped, used since the daemon started.", labels),
+		read:            desc("zettel_process_disk_read_bytes_total", "Bytes a group read from disk since the daemon started.", labels),
+		write:           desc("zettel_process_disk_written_bytes_total", "Bytes a group wrote to disk since the daemon started.", labels),
+		energy:          desc("zettel_process_energy_joules_total", "Energy the kernel attributes to a group since the daemon started (macOS only: Linux attributes none).", labels),
+		resident:        desc("zettel_process_resident_bytes", "Resident memory of a group's live processes.", labels),
+		footprint:       desc("zettel_process_footprint_bytes", "Physical footprint (compressed and swapped included) of a group's live processes.", labels),
+		threads:         desc("zettel_process_threads", "Threads in a group's live processes.", labels),
+		fds:             desc("zettel_process_open_fds", "Open file descriptors in a group's live processes.", labels),
+		count:           desc("zettel_process_count", "Live processes in a group.", labels),
+		hostCPU:         desc("zettel_host_cpu_seconds_total", "CPU seconds every processor spent in each mode since the daemon started.", []string{"mode"}),
+		hostMemory:      desc("zettel_host_memory_bytes", "Physical memory by state.", []string{"state"}),
+		hostMemoryTotal: desc("zettel_host_memory_total_bytes", "All physical memory.", nil),
+		hostPressure:    desc("zettel_host_memory_pressure", "The kernel's memory pressure level: 1 normal, 2 warning, 4 critical (macOS only).", nil),
+		hostDiskFree:    desc("zettel_host_disk_free_bytes", "Free bytes on the volume holding the state root.", nil),
+		hostDiskTotal:   desc("zettel_host_disk_total_bytes", "Size of the volume holding the state root.", nil),
+		hostOnBattery:   desc("zettel_host_on_battery", "1 while the host runs on battery, 0 on AC.", nil),
 	}, nil
 }
 
@@ -281,7 +281,7 @@ func (c *Collector) collectProcesses(ch chan<- prometheus.Metric) {
 	}
 }
 
-// sample reads every agent-repl process once, folds the read into the
+// sample reads every Zettel process once, folds the read into the
 // counters and the latest snapshot, and answers each group's gauges and a
 // copy of its counters; false when the host's processes could not be listed.
 func (c *Collector) sample() (map[Group]gauges, map[Group]totals, bool) {
@@ -405,7 +405,7 @@ func (c *Collector) listedBefore(pid int, start int64) bool {
 // oweLeavers records, for every sampled process that has left since the last
 // sample, its last lifetime against the live parent that will reap it, and
 // drops what is owed by a process that has itself left. A child whose parent
-// is no process of agent-repl's (reparented to launchd) is reaped elsewhere,
+// is no process of Zettel's (reparented to launchd) is reaped elsewhere,
 // so nothing is owed. Called with c.mu held.
 func (c *Collector) oweLeavers(live map[int]pidState) {
 	if c.reaped == nil {

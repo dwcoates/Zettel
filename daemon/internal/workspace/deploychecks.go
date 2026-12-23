@@ -5,15 +5,15 @@ import (
 	"fmt"
 	"slices"
 
-	"agentrepl/logging/logsite"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/shimlife"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/shimlife"
+	"zettel/daemon/internal/wsm"
 )
 
 // THE DEPLOY MEDIATOR (repoconfig.v1.LifecycleConfig.deploy_checks; owner
@@ -394,7 +394,7 @@ func (v *verbs) answerColdGateByCompaction(ctx context.Context, verb string, ws 
 		return false, nil
 	}
 	compact := defaultSummarizerAnswer()
-	answer := &agentreplv1.AnswerColdGateRequest{Choice: &agentreplv1.AnswerColdGateRequest_Compact{Compact: compact}}
+	answer := &zettelv1.AnswerColdGateRequest{Choice: &zettelv1.AnswerColdGateRequest_Compact{Compact: compact}}
 	log.Log(dlog.LevelInfo, opDeployChecks, why, nil)
 	if err := v.answerColdGate(ctx, ws, answer, settled); err != nil {
 		return false, err

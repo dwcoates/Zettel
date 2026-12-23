@@ -1,6 +1,6 @@
 # Quiet vendor-error retries
 
-A main turn that fails on a failure agent-repl retries itself (the shim's
+A main turn that fails on a failure Zettel retries itself (the shim's
 vendor-error retry: a retryable API failure on a timer, or an `unreachable`
 failure waiting on the network) drew a red turn-error row in the feed while the
 retry waited. The owner ruled (2026-11-15) that a failure the shim will retry

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/childproc"
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/childproc"
+	"zettel/daemon/internal/dlog"
 )
 
 // --- the environment contract, as a pure function -----------------------

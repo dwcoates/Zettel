@@ -12,19 +12,19 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/gitclient"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/gitclient"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/wsm"
 )
 
 // TestOtherRepoTabSequence covers the other method: landing, tests and PR work
@@ -166,7 +166,7 @@ func TestAPostDeployHookFailureFailsTheDeployAndKeepsTheLanding(t *testing.T) {
 	h.configurePromptHooks(nil, []string{"after"})
 	h.briefs["after"] = nil
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gatePasses("daemon")
 	h.turnCloses = []wsm.TurnClose{wsm.CloseFailed}
 	enqueue(t, h)
@@ -242,7 +242,7 @@ func TestAResolvedConflictCommitsNothingOfTheDaemonsOwn(t *testing.T) {
 	h.emacsRepo()
 	h.git.outcomes = append(h.git.outcomes, mergeConflicted("a.go"))
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -290,7 +290,7 @@ func TestGateSelectsSuitesFromTheLandedRange(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/webapp/src/App.tsx"}
+	h.git.changed = []string{"modules/app/zettel/webapp/src/App.tsx"}
 	h.gatePasses("build-frontend-harness", "webapp")
 	enqueue(t, h)
 
@@ -318,7 +318,7 @@ func TestGatePassesNoNarrowingForTheFullSet(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/tools/unknown/main.go"}
+	h.git.changed = []string{"modules/app/zettel/tools/unknown/main.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -342,7 +342,7 @@ func TestFixesLoopOpensASecondRunInTheOneTestsTab(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gateFails("daemon")
 	h.gatePasses("daemon")
 	enqueue(t, h)
@@ -377,7 +377,7 @@ func TestTestsTabCarriesPaintedSpans(t *testing.T) {
 	// The whole-module scans are a region whose blast radius is a SINGLE
 	// suite, which is what keeps this test about one painted span rather than
 	// about the selector's fan-out.
-	h.git.changed = []string{"modules/app/agent-repl/daemon/reposcans/scan.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/reposcans/scan.go"}
 	h.gatePasses("repo-scans")
 	enqueue(t, h)
 
@@ -407,7 +407,7 @@ func TestGateArchivesEveryRun(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -587,7 +587,7 @@ func TestTheRepositorysPreDeployHooksRun(t *testing.T) {
 	h.emacsRepo()
 	h.repoPreHooks("run the repository's checklist")
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -612,7 +612,7 @@ func TestAPreDeployHookTabRunsAddressedAndSettlesSucceeded(t *testing.T) {
 	h.emacsRepo()
 	h.repoPreHooks("run the repository's checklist")
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -644,7 +644,7 @@ func TestTheRepositorysPostDeployHooksRun(t *testing.T) {
 	h.emacsRepo()
 	h.repoPostHooks("announce the landing")
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -671,7 +671,7 @@ func TestARequestsHooksReplaceTheRepositorysForTheirStage(t *testing.T) {
 	h.repoPreHooks("the repository's precondition")
 	h.repoPostHooks("the repository's announcement")
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -691,14 +691,14 @@ func TestARequestsHooksReplaceTheRepositorysForTheirStage(t *testing.T) {
 	}
 }
 
-// TestAConfigWithNoHooksRunsNone covers agent-repl's own config: a local merge
+// TestAConfigWithNoHooksRunsNone covers Zettel's own config: a local merge
 // and no prompt hook in any stage.
 func TestAConfigWithNoHooksRunsNone(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -724,7 +724,7 @@ func TestAConfigThatBreaksAfterEnqueueFailsTheDeploy(t *testing.T) {
 	h.emacsRepo()
 	enqueue(t, h)
 	h.mu.Lock()
-	h.configErr = &lifecycleconfig.InvalidError{Path: "/repo/.agent-repl/lifecycle.yaml", Detail: "pre_deploy is required"}
+	h.configErr = &lifecycleconfig.InvalidError{Path: "/repo/.zettel/lifecycle.yaml", Detail: "pre_deploy is required"}
 	h.mu.Unlock()
 
 	// Act.
@@ -750,7 +750,7 @@ func TestAFailingSuiteIsStillATestFailure(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gateFails("daemon")
 	h.gatePasses("daemon")
 	enqueue(t, h)
@@ -775,7 +775,7 @@ func TestTheMergeIsNeverMadeInTheTarget(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -799,7 +799,7 @@ func TestAPassingGateFastForwardsTheTargetToTheTestedCommit(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -844,7 +844,7 @@ func TestAFailedMergeLeavesTheTargetUntouched(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
 			h.emacsRepo()
-			h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+			h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 			tc.setup(h)
 			enqueue(t, h)
 			ctx, cancel := context.WithCancel(context.Background())
@@ -874,7 +874,7 @@ func TestALandingWhoseRangeWillNotReadStillConcludesAsMerged(t *testing.T) {
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
 	h.git.landedErr = errors.New("fatal: bad revision")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -1017,8 +1017,8 @@ func TestMachineryTheBranchAlreadyChangedIsNotARepairsChange(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/internal/merge/run.go"}
-	h.git.changedIn["master...feature"] = [][]string{{"modules/app/agent-repl/daemon/internal/merge/run.go"}}
+	h.git.changed = []string{"modules/app/zettel/daemon/internal/merge/run.go"}
+	h.git.changedIn["master...feature"] = [][]string{{"modules/app/zettel/daemon/internal/merge/run.go"}}
 	h.gateFails("daemon")
 	h.gatePasses("daemon")
 	enqueue(t, h)
@@ -1080,8 +1080,8 @@ func TestAConflictResolutionMayChangeTheMergeMachinery(t *testing.T) {
 	// Arrange: the branch changes no machinery, and its resolution does.
 	h := newHarness(t)
 	landing(h, 2)
-	h.git.rebaseConflicts[2] = []string{"modules/app/agent-repl/daemon/internal/merge/run.go"}
-	h.git.changedIn["master...feature"] = [][]string{{}, {"modules/app/agent-repl/daemon/internal/merge/run.go"}}
+	h.git.rebaseConflicts[2] = []string{"modules/app/zettel/daemon/internal/merge/run.go"}
+	h.git.changedIn["master...feature"] = [][]string{{}, {"modules/app/zettel/daemon/internal/merge/run.go"}}
 
 	// Act.
 	admitted(t, h)
@@ -1102,8 +1102,8 @@ func TestATestRepairKeepsAResolvedConflictsMachineryAsTheBranchs(t *testing.T) {
 	// Arrange: a resolution edits the merge package, then a test repair runs.
 	h := newHarness(t)
 	landing(h, 2)
-	h.git.rebaseConflicts[2] = []string{"modules/app/agent-repl/daemon/internal/merge/run.go"}
-	h.git.changed = []string{"modules/app/agent-repl/daemon/internal/merge/run.go"}
+	h.git.rebaseConflicts[2] = []string{"modules/app/zettel/daemon/internal/merge/run.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/internal/merge/run.go"}
 	h.runner.runs = nil
 	h.gateFails("daemon")
 	h.gatePasses("daemon")
@@ -1128,7 +1128,7 @@ func landing(h *harness, n int) {
 	h.emacsRepo()
 	h.git.between = commits(n)
 	h.landsCleanly("merge0000commit")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gatePasses("daemon")
 }
 
@@ -1900,11 +1900,11 @@ func TestIsMachinery(t *testing.T) {
 		path string
 		want bool
 	}{
-		{"modules/app/agent-repl/daemon/internal/merge/gate.go", true},
-		{"modules/app/agent-repl/bin/test-all.sh", true},
-		{"modules/app/agent-repl/testrun/internal/sched/plan.go", true},
-		{"modules/app/agent-repl/bin/test-e2e.sh", false},
-		{"modules/app/agent-repl/daemon/internal/server/server.go", false},
+		{"modules/app/zettel/daemon/internal/merge/gate.go", true},
+		{"modules/app/zettel/bin/test-all.sh", true},
+		{"modules/app/zettel/testrun/internal/sched/plan.go", true},
+		{"modules/app/zettel/bin/test-e2e.sh", false},
+		{"modules/app/zettel/daemon/internal/server/server.go", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
@@ -3182,7 +3182,7 @@ func TestAMergeAtAColdGatedWorkspaceFailsForTheUserAtInfo(t *testing.T) {
 	// Arrange: a failing gate sends a fixing prompt to a cold-gated session.
 	h := newHarness(t)
 	h.emacsRepo()
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gateFails("daemon")
 	h.queue.mu.Lock()
 	h.queue.err = &promptqueue.ColdGateRefusal{Detail: "the conversation is cold at 839,928 context tokens"}
@@ -3322,7 +3322,7 @@ func TestARebaseWhoseResolvedRebaseCannotBeClearedOnceItFinishedFailsTheMerge(t 
 
 // EVERY FIXING ATTEMPT IS TOLD TO RERUN THE WORKSPACE'S RECORD: the brief
 // goes out before each attempt, the first and the last alike, and each
-// carries `agent-repld test run -rerun`.
+// carries `zettel test run -rerun`.
 func TestEveryFixingAttemptsBriefRunsTheWorkspacesRecordedCases(t *testing.T) {
 	for attempt := 1; attempt <= MaxFixAttempts; attempt++ {
 		t.Run(fmt.Sprintf("attempt %d", attempt), func(t *testing.T) {
@@ -3339,7 +3339,7 @@ func TestEveryFixingAttemptsBriefRunsTheWorkspacesRecordedCases(t *testing.T) {
 			text, err := r.fixBrief(attempt, []string{"daemon"}, "/logs/x.log", "tail", "the failing tests", "master")
 
 			// Assert
-			if err != nil || !strings.Contains(text, "Run `agent-repld test run -rerun`.") || !strings.Contains(text, fmt.Sprintf("This is fixing attempt %d of %d.", attempt, MaxFixAttempts)) {
+			if err != nil || !strings.Contains(text, "Run `zettel test run -rerun`.") || !strings.Contains(text, fmt.Sprintf("This is fixing attempt %d of %d.", attempt, MaxFixAttempts)) {
 				t.Fatalf("brief for attempt %d (%v):\n%s\nwant it to run the workspace's recorded cases", attempt, err, text)
 			}
 		})

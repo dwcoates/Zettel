@@ -1,13 +1,13 @@
-;;; driver.el --- Run one chunk of the agent-repl ERT suite -*- lexical-binding: t; -*-
+;;; driver.el --- Run one chunk of the Zettel ERT suite -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; The test runner (modules/app/agent-repl/testrun) splits the ERT suite into
+;; The test runner (modules/app/zettel/testrun) splits the ERT suite into
 ;; chunks of test FILES and runs each chunk in its own batch Emacs, one core
 ;; each.  This is the chunk's entry point:
 ;;
 ;;   emacs -batch -Q -l ert -l testrun/ert/driver.el \
-;;     --eval '(agent-repl-testrun-ert "LISP-DIR" (quote CHUNK) (quote ROSTER))'
+;;     --eval '(zettel-workspace-testrun-ert "LISP-DIR" (quote CHUNK) (quote ROSTER))'
 ;;
 ;; A fourth argument, NAMES, narrows the chunk's files to single tests: an
 ;; alist of a chunk file to the test symbols of that file to run.  A file with
@@ -16,7 +16,7 @@
 ;; empty run, and one file's names never narrow another (2026-11-13: two
 ;; `-ert FILE=NAMES' flags checked every name against each file).
 ;;
-;; ROSTER is every file `lisp/test-agent-repl.el' loads, in its order, the
+;; ROSTER is every file `lisp/test-zettel.el' loads, in its order, the
 ;; helpers included (they define tests too); CHUNK is
 ;; this process's share of it.  The driver loads the shared helpers and the
 ;; chunk's files in roster order, exactly as the aggregator would, then runs
@@ -36,7 +36,7 @@
 ;; (testtimes.AttributeCPU).
 ;;
 ;; A PROFILING RUN (testrun.v1.TestRunRequest.profile) names the unit's
-;; profiles directory in AGENT_REPL_TEST_PROFILE_DIR (testenv.ProfileDir).
+;; profiles directory in ZETTEL_TEST_PROFILE_DIR (testenv.ProfileDir).
 ;; The driver then samples the chunk's whole life, its loads included, with
 ;; the elisp CPU profiler, and writes two files there before it exits:
 ;;
@@ -56,40 +56,40 @@
 
 (require 'ert)
 
-(defun agent-repl-testrun-ert--own-p (file test)
+(defun zettel-workspace-testrun-ert--own-p (file test)
   "Whether TEST is defined in FILE (a bare file name)."
   (equal file (and (ert-test-file-name test)
                    (file-name-nondirectory (ert-test-file-name test)))))
 
-(defun agent-repl-testrun-ert--own-tests (file &optional names)
+(defun zettel-workspace-testrun-ert--own-tests (file &optional names)
   "Selector for the tests defined in FILE (a bare file name).
 With NAMES, only those of them."
   `(satisfies ,(lambda (test)
-                 (and (agent-repl-testrun-ert--own-p file test)
+                 (and (zettel-workspace-testrun-ert--own-p file test)
                       (or (null names) (memq (ert-test-name test) names))))))
 
-(defun agent-repl-testrun-ert--stamp-start (test)
+(defun zettel-workspace-testrun-ert--stamp-start (test)
   "Print the line saying TEST starts now (testtimes.StartLine)."
   (message "TESTRUN-TEST-START %.6f %s" (float-time) (ert-test-name test)))
 
-(defconst agent-repl-testrun-ert--profile-env "AGENT_REPL_TEST_PROFILE_DIR"
+(defconst zettel-workspace-testrun-ert--profile-env "ZETTEL_TEST_PROFILE_DIR"
   "The variable naming a profiling run's directory for this unit.")
 
-(defconst agent-repl-testrun-ert--profile-top 80
+(defconst zettel-workspace-testrun-ert--profile-top 80
   "How many functions each kind of `ert.cpu.top.tsv' lists.")
 
-(defun agent-repl-testrun-ert--profile-dir ()
+(defun zettel-workspace-testrun-ert--profile-dir ()
   "The profiles directory a profiling run gives this unit, or nil.
 An empty value is no profiling run; a relative one is a broken run, which
 signals rather than profiling into the working directory."
-  (let ((dir (getenv agent-repl-testrun-ert--profile-env)))
+  (let ((dir (getenv zettel-workspace-testrun-ert--profile-env)))
     (cond ((or (null dir) (string-empty-p dir)) nil)
           ((not (file-name-absolute-p dir))
-           (error "agent-repl-testrun: %s names %S, which is not absolute"
-                  agent-repl-testrun-ert--profile-env dir))
+           (error "zettel-workspace-testrun: %s names %S, which is not absolute"
+                  zettel-workspace-testrun-ert--profile-env dir))
           (t dir))))
 
-(defun agent-repl-testrun-ert--profile-counts (log)
+(defun zettel-workspace-testrun-ert--profile-counts (log)
   "Return (TOTAL . SELF) sample counts per function from profiler LOG.
 LOG maps each sampled backtrace (a vector, innermost frame first) to its
 samples.  TOTAL counts a function once per backtrace it is anywhere on;
@@ -112,7 +112,7 @@ function's printed name."
      log)
     (cons total self)))
 
-(defun agent-repl-testrun-ert--profile-top-lines (counts kind all)
+(defun zettel-workspace-testrun-ert--profile-top-lines (counts kind all)
   "Return the hottest of COUNTS as `ert.cpu.top.tsv' lines labeled KIND.
 ALL is every sample of the profile, which each share is of."
   (let (rows)
@@ -122,23 +122,23 @@ ALL is every sample of the profile, which each share is of."
               (format "%d\t%.1f%%\t%s\t%s" (cdr row)
                       (if (zerop all) 0.0 (/ (* 100.0 (cdr row)) all))
                       kind (car row)))
-            (seq-take rows agent-repl-testrun-ert--profile-top))))
+            (seq-take rows zettel-workspace-testrun-ert--profile-top))))
 
-(defun agent-repl-testrun-ert--profile-write (profile dir)
+(defun zettel-workspace-testrun-ert--profile-write (profile dir)
   "Write PROFILE (`profiler-cpu-profile') and its hottest functions into DIR."
   (let* ((log (profiler-profile-log profile))
          (all 0))
     (maphash (lambda (_ samples) (setq all (+ all samples))) log)
     (profiler-write-profile profile (expand-file-name "ert.cpu.eprofile" dir))
-    (let ((counts (agent-repl-testrun-ert--profile-counts log)))
+    (let ((counts (zettel-workspace-testrun-ert--profile-counts log)))
       (with-temp-file (expand-file-name "ert.cpu.top.tsv" dir)
         (insert (format "# %d samples\n" all))
         (insert "samples\tshare\tkind\tfunction\n")
-        (dolist (line (append (agent-repl-testrun-ert--profile-top-lines (car counts) "total" all)
-                              (agent-repl-testrun-ert--profile-top-lines (cdr counts) "self" all)))
+        (dolist (line (append (zettel-workspace-testrun-ert--profile-top-lines (car counts) "total" all)
+                              (zettel-workspace-testrun-ert--profile-top-lines (cdr counts) "self" all)))
           (insert line "\n"))))))
 
-(defun agent-repl-testrun-ert (dir chunk roster &optional names)
+(defun zettel-workspace-testrun-ert (dir chunk roster &optional names)
   "Run the ERT test files CHUNK from DIR, ordered and checked against ROSTER.
 NAMES is an alist of a CHUNK file to the tests of it to run; a file with
 no entry runs whole."
@@ -150,17 +150,17 @@ no entry runs whole."
       (startup-redirect-eln-cache eln-dir))
     (setq attempt-stack-overflow-recovery nil
           attempt-orderly-shutdown-on-fatal-signal nil)
-    (advice-add 'ert-run-test :before #'agent-repl-testrun-ert--stamp-start)
+    (advice-add 'ert-run-test :before #'zettel-workspace-testrun-ert--stamp-start)
     (unwind-protect
         (let ((ordered (seq-filter (lambda (f) (member f chunk)) roster))
-              (profile-dir (agent-repl-testrun-ert--profile-dir))
+              (profile-dir (zettel-workspace-testrun-ert--profile-dir))
               (load-seconds nil)
               (unexpected 0))
           ;; Inside the protected run, so a broken chunk exits 2 like any
           ;; other broken run.
           (dolist (file chunk)
             (unless (member file roster)
-              (error "agent-repl-testrun: %s is not on the roster" file)))
+              (error "zettel-workspace-testrun: %s is not on the roster" file)))
           ;; A profiling run samples everything from here on: the helpers'
           ;; and the chunk's loads, and every test.
           (when profile-dir
@@ -180,18 +180,18 @@ no entry runs whole."
             (let* ((path (ert-test-file-name test))
                    (file (and path (file-name-nondirectory path))))
               (unless (member file roster)
-                (error "agent-repl-testrun: test `%s' is defined in %s, which lisp/test-agent-repl.el does not load, so no chunk would run it"
+                (error "zettel-workspace-testrun: test `%s' is defined in %s, which lisp/test-zettel.el does not load, so no chunk would run it"
                        (ert-test-name test) (or path "no file")))))
           (dolist (entry names)
             (unless (member (car entry) chunk)
-              (error "agent-repl-testrun: tests are named for %s, which is not in the chunk %s" (car entry) chunk))
+              (error "zettel-workspace-testrun: tests are named for %s, which is not in the chunk %s" (car entry) chunk))
             (dolist (name (cdr entry))
               (unless (and (ert-test-boundp name)
-                           (agent-repl-testrun-ert--own-p (car entry) (ert-get-test name)))
-                (error "agent-repl-testrun: %s defines no test `%s'" (car entry) name))))
+                           (zettel-workspace-testrun-ert--own-p (car entry) (ert-get-test name)))
+                (error "zettel-workspace-testrun: %s defines no test `%s'" (car entry) name))))
           (dolist (file ordered)
             (let* ((start (float-time))
-                   (stats (ert-run-tests-batch (agent-repl-testrun-ert--own-tests file (cdr (assoc file names))))))
+                   (stats (ert-run-tests-batch (zettel-workspace-testrun-ert--own-tests file (cdr (assoc file names))))))
               (setq unexpected (+ unexpected (ert-stats-completed-unexpected stats)))
               (message "TESTRUN-ITEM %s %.6f" file
                        (+ (cdr (assoc file load-seconds)) (- (float-time) start)))))
@@ -200,7 +200,7 @@ no entry runs whole."
             ;; read after the stop, never before (profiler.el
             ;; `profiler-stop').
             (profiler-stop)
-            (agent-repl-testrun-ert--profile-write (profiler-cpu-profile) profile-dir))
+            (zettel-workspace-testrun-ert--profile-write (profiler-cpu-profile) profile-dir))
           (when eln-dir
             (ignore-errors (delete-directory eln-dir t)))
           (kill-emacs (if (zerop unexpected) 0 1)))
@@ -212,7 +212,7 @@ no entry runs whole."
           (ignore-errors (delete-directory eln-dir t)))
         (kill-emacs 2)))))
 
-(defun agent-repl-testrun-ert-list (dir files)
+(defun zettel-workspace-testrun-ert-list (dir files)
   "Print the tests each of FILES in DIR defines, running none.
 A rerun's existence check (testrun's suites.Lister.ERTNames): the shared
 helpers load first and then each of FILES, as a chunk loads them, and each
@@ -236,9 +236,9 @@ Exit status is 0 once every file loaded, 2 when one could not."
               (princ (format "TESTRUN-NAME %s %s\n" file (ert-test-name test))))))
         (kill-emacs 0))
     (error
-     (message "agent-repl-testrun: listing %s failed: %S" files err)
+     (message "zettel-workspace-testrun: listing %s failed: %S" files err)
      (kill-emacs 2))))
 
-(provide 'agent-repl-testrun-ert)
+(provide 'zettel-workspace-testrun-ert)
 
 ;;; driver.el ends here

@@ -11,10 +11,10 @@ import (
 	"strings"
 	"sync"
 
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/suites"
-	"agentrepl/testrun/reusewhy"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/suites"
+	"zettel/testrun/reusewhy"
+	"zettel/testrun/roster"
 )
 
 // REUSE IS PER UNIT. A suite is cut into the units the runner records one
@@ -818,7 +818,7 @@ func RecordOutcomes(d Deps, mode Mode, verdicts []SuiteVerdict, results []run.Re
 			d.Log.Infof("%s: reuse: recorded %d passed and %d failed units", sv.Suite.Name, recorded, failures)
 		}
 		if failures > 0 {
-			d.Log.Infof("%s ran confined to each unit's own inputs: %s (testrun/roster; the /agent-repl-tests skill, \"Every suite declares its inputs; reuse is per unit\")", sv.Suite.Name, confinedRefusal("Reuse"))
+			d.Log.Infof("%s ran confined to each unit's own inputs: %s (testrun/roster; the /zettel-tests skill, \"Every suite declares its inputs; reuse is per unit\")", sv.Suite.Name, confinedRefusal("Reuse"))
 		}
 	}
 	return nil

@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/chessboard"
-	"agent-repld/internal/chessboardrpc"
+	"zettel/daemon/internal/chessboard"
+	"zettel/daemon/internal/chessboardrpc"
 )
 
 // EVERY DAEMON'S CHESS BOARDS RUN ON A REAL CHESS BOARD SERVICE OF ITS TEST,
-// never the owner's (~/.cache/agent-repl/sock/chessboard.sock): the service
+// never the owner's (~/.cache/zettel/sock/chessboard.sock): the service
 // builds and runs the CEE CLI's widget backend from the explanation-engine
 // checkout it resolves, and one resolving the host's would run real npm, go
 // and gns. The service is given the daemon's host-neutral checkout
@@ -23,7 +23,7 @@ import (
 // service outlives each of those daemons.
 
 // chessboardServiceStopBound bounds the service's exit on SIGTERM: its
-// orderly drain (cmd/agent-repl-chessboard's shutdownGrace) and the process's
+// orderly drain (cmd/zettel-chessboard's shutdownGrace) and the process's
 // own exit, the bound the persistent-wifi service's stop holds on the same
 // server.
 const chessboardServiceStopBound = 2 * 5 * time.Second
@@ -55,10 +55,10 @@ func ensureChessboardService(t testing.TB, d *Daemon, home, multiRoot string) st
 		socket: socket,
 		args:   []string{"--state-dir", d.StateDir},
 		env: append([]string{
-			"AGENT_REPL_LOCK_DIR=" + d.LockDir,
-			"AGENT_REPL_STATE_DIR=" + d.StateDir,
+			"ZETTEL_LOCK_DIR=" + d.LockDir,
+			"ZETTEL_STATE_DIR=" + d.StateDir,
 			chessboardrpc.EnvSocket + "=" + socket,
-			"AGENT_REPL_LOG_LEVEL=debug",
+			"ZETTEL_LOG_LEVEL=debug",
 			"HOME=" + home,
 			chessboard.MultiRepoRootEnv + "=" + multiRoot,
 		}, HostNeutralCheckoutEnv()...),

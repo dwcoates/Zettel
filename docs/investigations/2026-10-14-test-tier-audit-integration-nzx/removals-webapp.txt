@@ -353,7 +353,7 @@ test/integration/sidebar.integration.test.ts:a roster with no current workspace 
 test/integration/sidebar.integration.test.ts:a task section's done check > draws the done state the header carries
 test/integration/sidebar.integration.test.ts:a task section's done check > offers the reopen change on a done task
 test/integration/sidebar.integration.test.ts:a task section's done check > offers the complete change on an open task
-test/integration/topbar.integration.test.ts:the connectivity glyph's session dropdown > opens agent-repl's session below the strip from the glyph
+test/integration/topbar.integration.test.ts:the connectivity glyph's session dropdown > opens Zettel's session below the strip from the glyph
 test/integration/topbar.integration.test.ts:the connectivity glyph's session dropdown > states what began the session
 test/integration/topbar.integration.test.ts:the connectivity glyph's session dropdown > carries a newer push's session into the dropdown the reader has open
 test/integration/topbar.integration.test.ts:the connectivity glyph's session dropdown > opens the account options from a glyph that carries no session
@@ -627,7 +627,7 @@ test/integration/footer.integration.test.ts:the status cell > carries the interr
 test/integration/footer.integration.test.ts:the status cell > carries the merging arm
 test/integration/footer.integration.test.ts:the status cell > carries the background arm
 test/integration/footer.integration.test.ts:the status cell > carries the vendorFault arm
-test/integration/footer.integration.test.ts:the status cell > carries the agentReplFault arm
+test/integration/footer.integration.test.ts:the status cell > carries the zettelFault arm
 test/integration/footer.integration.test.ts:the status cell > carries the starting arm
 test/integration/footer.integration.test.ts:the status cell > carries the networkFault arm
 test/integration/footer.integration.test.ts:the status cell > carries the closing arm
@@ -645,7 +645,7 @@ test/integration/footer.integration.test.ts:the status cell > paints the interru
 test/integration/footer.integration.test.ts:the status cell > paints the merging arm the vocabulary's color
 test/integration/footer.integration.test.ts:the status cell > paints the background arm the vocabulary's color
 test/integration/footer.integration.test.ts:the status cell > paints the vendorFault arm the vocabulary's color
-test/integration/footer.integration.test.ts:the status cell > paints the agentReplFault arm the vocabulary's color
+test/integration/footer.integration.test.ts:the status cell > paints the zettelFault arm the vocabulary's color
 test/integration/footer.integration.test.ts:the status cell > paints the starting arm the vocabulary's color
 test/integration/footer.integration.test.ts:the status cell > paints the networkFault arm the vocabulary's color
 test/integration/footer.integration.test.ts:the status cell > paints the closing arm the vocabulary's color
@@ -695,11 +695,11 @@ test/integration/footer.integration.test.ts:substatuses > draws 'vendorFault'/'v
 test/integration/footer.integration.test.ts:substatuses > draws 'vendorFault'/'vendorRejection'
 test/integration/footer.integration.test.ts:substatuses > draws 'vendorFault'/'vendorFailed'
 test/integration/footer.integration.test.ts:substatuses > draws 'vendorFault'/'apiRetrying'
-test/integration/footer.integration.test.ts:substatuses > draws 'agentReplFault'/'degraded'
-test/integration/footer.integration.test.ts:substatuses > draws 'agentReplFault'/'severed'
-test/integration/footer.integration.test.ts:substatuses > draws 'agentReplFault'/'dead'
-test/integration/footer.integration.test.ts:substatuses > draws 'agentReplFault'/'startFailed'
-test/integration/footer.integration.test.ts:substatuses > draws 'agentReplFault'/'daemonImpaired'
+test/integration/footer.integration.test.ts:substatuses > draws 'zettelFault'/'degraded'
+test/integration/footer.integration.test.ts:substatuses > draws 'zettelFault'/'severed'
+test/integration/footer.integration.test.ts:substatuses > draws 'zettelFault'/'dead'
+test/integration/footer.integration.test.ts:substatuses > draws 'zettelFault'/'startFailed'
+test/integration/footer.integration.test.ts:substatuses > draws 'zettelFault'/'daemonImpaired'
 test/integration/footer.integration.test.ts:substatuses > draws 'networkFault'/'offline'
 test/integration/footer.integration.test.ts:substatuses > draws 'closing'/'blocked'
 test/integration/footer.integration.test.ts:substatuses > draws 'loading'/'memory'
@@ -775,11 +775,11 @@ test/integration/footer.integration.test.ts:the activity cell > draws the 'retry
 test/integration/footer.integration.test.ts:the activity cell > draws the 'vendorStart' salient line under 'vendorFault'
 test/integration/footer.integration.test.ts:the activity cell > draws the 'turnEnded' salient line under 'vendorFault'
 test/integration/footer.integration.test.ts:the activity cell > draws the 'notification' salient line under 'vendorFault'
-test/integration/footer.integration.test.ts:the activity cell > draws the 'startFailed' salient line under 'agentReplFault'
-test/integration/footer.integration.test.ts:the activity cell > draws the 'fault' salient line under 'agentReplFault'
-test/integration/footer.integration.test.ts:the activity cell > draws the 'update' salient line under 'agentReplFault'
-test/integration/footer.integration.test.ts:the activity cell > draws the 'turnEnded' salient line under 'agentReplFault'
-test/integration/footer.integration.test.ts:the activity cell > draws the 'notification' salient line under 'agentReplFault'
+test/integration/footer.integration.test.ts:the activity cell > draws the 'startFailed' salient line under 'zettelFault'
+test/integration/footer.integration.test.ts:the activity cell > draws the 'fault' salient line under 'zettelFault'
+test/integration/footer.integration.test.ts:the activity cell > draws the 'update' salient line under 'zettelFault'
+test/integration/footer.integration.test.ts:the activity cell > draws the 'turnEnded' salient line under 'zettelFault'
+test/integration/footer.integration.test.ts:the activity cell > draws the 'notification' salient line under 'zettelFault'
 test/integration/footer.integration.test.ts:the activity cell > draws the 'startFailed' salient line under 'starting'
 test/integration/footer.integration.test.ts:the activity cell > draws the 'fault' salient line under 'starting'
 test/integration/footer.integration.test.ts:the activity cell > draws the 'update' salient line under 'starting'
@@ -825,7 +825,7 @@ test/integration/footer.integration.test.ts:the activity cell > draws the enduri
 test/integration/footer.integration.test.ts:the activity cell > draws the enduring line under merging when nothing else stands
 test/integration/footer.integration.test.ts:the activity cell > draws the enduring line under background when nothing else stands
 test/integration/footer.integration.test.ts:the activity cell > draws the enduring line under vendorFault when nothing else stands
-test/integration/footer.integration.test.ts:the activity cell > draws the enduring line under agentReplFault when nothing else stands
+test/integration/footer.integration.test.ts:the activity cell > draws the enduring line under zettelFault when nothing else stands
 test/integration/footer.integration.test.ts:the activity cell > draws the enduring line under starting when nothing else stands
 test/integration/footer.integration.test.ts:the activity cell > draws the enduring line under networkFault when nothing else stands
 test/integration/footer.integration.test.ts:the activity cell > draws the enduring line under closing when nothing else stands

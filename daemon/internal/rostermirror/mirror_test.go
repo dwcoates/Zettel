@@ -12,14 +12,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
-	"agentrepl/protohelpers/rosterwalk"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/protohelpers/rosterwalk"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/rostermirror/rostermirrortest"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/rostermirror/rostermirrortest"
 )
 
 // awaitBound bounds every wait on the mirror's goroutine. Each wait is for an
@@ -179,7 +179,7 @@ func done(r *frontendv1.RosterRow) {
 }
 
 // rosterFrame is one WHOLE roster push whose closed stream carries ROWS.
-func rosterFrame(rows ...*frontendv1.RosterFinishedRow) *agentreplv1.WatchWorkspaceRosterResponse {
+func rosterFrame(rows ...*frontendv1.RosterFinishedRow) *zettelv1.WatchWorkspaceRosterResponse {
 	return wholeFrame(&frontendv1.RosterPush{Finished: &frontendv1.RosterFinishedRows{Rows: rows}})
 }
 
@@ -196,7 +196,7 @@ func wire(push *frontendv1.RosterPush) *frontendv1.RosterPush {
 
 // wholeFrame is PUSH as a subscription's first frame: revision 1, every stream
 // (the ones PUSH leaves out empty) and every row.
-func wholeFrame(push *frontendv1.RosterPush) *agentreplv1.WatchWorkspaceRosterResponse {
+func wholeFrame(push *frontendv1.RosterPush) *zettelv1.WatchWorkspaceRosterResponse {
 	whole := &frontendv1.RosterPush{Revision: 1, Workspaces: push.Workspaces,
 		RecentlyMerged: push.RecentlyMerged, Finished: push.Finished}
 	if whole.Workspaces == nil {
@@ -215,7 +215,7 @@ func wholeFrame(push *frontendv1.RosterPush) *agentreplv1.WatchWorkspaceRosterRe
 
 // changeFrame is PUSH as the change after wholeFrame: revision 2 based on 1,
 // carrying the streams PUSH sets and, with a workspaces tree, its rows.
-func changeFrame(push *frontendv1.RosterPush) *agentreplv1.WatchWorkspaceRosterResponse {
+func changeFrame(push *frontendv1.RosterPush) *zettelv1.WatchWorkspaceRosterResponse {
 	change := &frontendv1.RosterPush{Revision: 2, Workspaces: push.Workspaces,
 		RecentlyMerged: push.RecentlyMerged, Finished: push.Finished}
 	out := wire(change)
@@ -224,8 +224,8 @@ func changeFrame(push *frontendv1.RosterPush) *agentreplv1.WatchWorkspaceRosterR
 }
 
 // streamsFrame is one roster push carrying PUSH's streams.
-func streamsFrame(push *frontendv1.RosterPush) *agentreplv1.WatchWorkspaceRosterResponse {
-	return &agentreplv1.WatchWorkspaceRosterResponse{Push: &agentreplv1.WatchWorkspaceRosterResponse_Streams{Streams: push}}
+func streamsFrame(push *frontendv1.RosterPush) *zettelv1.WatchWorkspaceRosterResponse {
+	return &zettelv1.WatchWorkspaceRosterResponse{Push: &zettelv1.WatchWorkspaceRosterResponse_Streams{Streams: push}}
 }
 
 // workspacesStream is a workspaces stream drawing OPEN in the open section
@@ -245,8 +245,8 @@ func workspacesStream(open, backlog []*frontendv1.RosterFinishedRow) *frontendv1
 	}
 }
 
-func endingFrame() *agentreplv1.WatchWorkspaceRosterResponse {
-	return &agentreplv1.WatchWorkspaceRosterResponse{Push: &agentreplv1.WatchWorkspaceRosterResponse_Ending{Ending: &agentreplv1.DaemonStreamEnding{}}}
+func endingFrame() *zettelv1.WatchWorkspaceRosterResponse {
+	return &zettelv1.WatchWorkspaceRosterResponse{Push: &zettelv1.WatchWorkspaceRosterResponse_Ending{Ending: &zettelv1.DaemonStreamEnding{}}}
 }
 
 func TestNewRefusesAMissingDependency(t *testing.T) {

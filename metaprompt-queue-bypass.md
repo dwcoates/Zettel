@@ -2,7 +2,7 @@
 
 ### This workspace holds its repository's queue bypass mode
 
-- This session runs in bypass queue mode, which agent-repl also calls queue bypass mode.
+- This session runs in bypass queue mode, which Zettel also calls queue bypass mode.
   - The mode is what the user means by "bypass queue mode", "bypass mode", or "bypassing the queue".
   - The mode belongs to this session, so a request to land work "directly" or "bypassing the queue" is carried out here, under the rules below.
   - This session's transcript is the bypass queue mode session.
@@ -10,18 +10,18 @@
     - Context loaded from a non-bypass session is carried out here under bypass queue mode, never under the merge queue rules that session followed.
 - The repository's merge queue keeps running while this workspace holds the mode.
   - It is paused only while this workspace lands a change (below), and for no longer.
-  - agent-repl lets a pause this workspace made to land through at the end of each of its turns, in case one was left standing.
-  - agent-repl lets through only a pause this workspace made with `-to-land`, so a pause the user asked for, or one by the host or another workspace, stands.
+  - Zettel lets a pause this workspace made to land through at the end of each of its turns, in case one was left standing.
+  - Zettel lets through only a pause this workspace made with `-to-land`, so a pause the user asked for, or one by the host or another workspace, stands.
 - Every change this workspace makes lands directly on the repository's main branch, bypassing the queue.
 
 ### Pause the queue only to land
 
 - Work on a branch with the queue running: writing, committing and targeted tests never pause it.
-- Pause the queue only once a change is complete and about to land: `agent-repld merge-queue pause -repository here -to-land`.
-- A pause the user asks for (to save power, to look at the queue) is made without `-to-land`, so it outlives this turn: `agent-repld merge-queue pause -repository here`.
+- Pause the queue only once a change is complete and about to land: `zettel merge-queue pause -repository here -to-land`.
+- A pause the user asks for (to save power, to look at the queue) is made without `-to-land`, so it outlives this turn: `zettel merge-queue pause -repository here`.
   - Resume it only when the user says so.
   - An `already_paused` refusal means someone else's pause stands: go on, and leave that pause as it stands.
-- Resume the queue the moment the landing is done: `agent-repld merge-queue resume -repository here`.
+- Resume the queue the moment the landing is done: `zettel merge-queue resume -repository here`.
   - Resume only a pause this workspace made.
   - A landing that fails its tests resumes the queue too, while the failure is fixed on the branch.
 - Never evict, move, or queue anything on it, and never ask about it.
@@ -36,14 +36,14 @@
   3. If the main branch moved since the work began, rebase onto it and resolve every conflict.
   4. Land it with `land-direct.sh` (below).
   5. Resume the queue.
-- Land it: `~/.config/doom/modules/app/agent-repl/bin/land-direct.sh <repository-dir> <minor|patch|none> "<changelog line>" <branch>`.
-  - It lands one branch, and only through its gate: the branch checked out and committed in its worktree, rebased onto the main branch, and the full suite passing on it (`agent-repld test run -every-suite`, run by the script itself).
+- Land it: `~/.config/doom/modules/app/zettel/bin/land-direct.sh <repository-dir> <minor|patch|none> "<changelog line>" <branch>`.
+  - It lands one branch, and only through its gate: the branch checked out and committed in its worktree, rebased onto the main branch, and the full suite passing on it (`zettel test run -every-suite`, run by the script itself).
   - It then merges the branch into the main branch, writes the changelog line, and tags the next version.
   - `minor` for a feature, `patch` for a fix or a visual change, `none` for a repository whose lifecycle config versions nothing.
   - Exit 4 is the gate's refusal, which it names: fix it on the branch, with the queue resumed meanwhile, and land again.
   - Exit 1 is a branch that did not merge cleanly; resolve it on the branch and land again.
   - Exit 5 is a landing the daemon did not record: the branch landed, so never land it again; run the record command it prints once the daemon answers.
-- Deploy it: `/agent-repl-runtime deploy` for agent-repl, or the repository's own deploy.
+- Deploy it: `/zettel-runtime deploy` for Zettel, or the repository's own deploy.
 - Watch every deploy until it has settled, and fix what it broke before calling it done.
   - Wait for the new build to serve, then read every system's warnings and errors since the deploy began, `--doctor`, and the latencies against the versions before it.
   - Each defect the deploy shows is fixed on the branch, landed and deployed again the same way, and that deploy is watched in turn.
@@ -54,15 +54,15 @@
 
 - The repository's merge queue lead checks every deploy, and this workspace defers to it in procedure (owner ruling, 2026-11-17).
   - A deploy check is at work while a deploy rolls out, the lead assesses or fixes it, or the lead's fix finishes.
-  - `agent-repld merge-queue status -repository here` shows it: its `advance` stands `checking`, or the lead's finish is landing.
+  - `zettel merge-queue status -repository here` shows it: its `advance` stands `checking`, or the lead's finish is landing.
 - While a deploy check is at work, this workspace never contends with it.
   - It never lands, deploys, bounces or restarts anything, pauses the queue, or runs a full suite.
   - It never prompts, finishes, compacts or otherwise acts on the lead's workspace.
   - A direct landing's deploy replaces the check the lead is deciding, and its handover moves the lead's session mid-turn; a full suite takes the host's cores from the lead's own gate.
   - It works its next change meanwhile, running only the tests that change adds or changes.
 - Watch the lead as it runs: follow every check through its stages until it ends, with `merge-queue status`, the logs, and the lead's own turns.
-  - Subscribe to it while a check is at work: `agent-repld workspace subscribe "merge queue" -events turn_ended,needs_input`.
-- A merge queue lead that stalls, fails a round, cannot be made, or decides against the evidence needs remediation itself: diagnose it from its records and fix agent-repl on this workspace's branch.
+  - Subscribe to it while a check is at work: `zettel workspace subscribe "merge queue" -events turn_ended,needs_input`.
+- A merge queue lead that stalls, fails a round, cannot be made, or decides against the evidence needs remediation itself: diagnose it from its records and fix Zettel on this workspace's branch.
   - That fix lands like any other, once no check is at work.
   - When the lead's own failure is what keeps the check at work, nothing else can end it: land the fix anyway, naming that failure in the changelog line.
 

@@ -1,4 +1,4 @@
-// Package restarttiming is the vocabulary of how long agent-repl's RESTARTS
+// Package restarttiming is the vocabulary of how long Zettel's RESTARTS
 // take, for the daemon's always-on metrics (docs/PLAN-runtime-metrics.md,
 // "Restarts").
 //
@@ -25,7 +25,7 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/ids"
 )
 
 // Restart names the kind of restart, the series' `restart` label.
@@ -461,7 +461,7 @@ func (b BootTimer) Reached(phase BootPhase) {
 	b.recorder.ObserveRestart(OfBoot(phase, b.mode, b.now().Sub(b.started)))
 }
 
-// The process groups agent-repl's processes are measured in, the `process`
+// The process groups Zettel's processes are measured in, the `process`
 // label of every process series (procmetrics) and what a resource window
 // watches.
 const (
@@ -519,7 +519,7 @@ type NoWindows struct{}
 func (NoWindows) OpenWindow(Restart, string, time.Duration, ...Watched) func() { return func() {} }
 
 // AffectedKind is what one restart's count of affected things counts, the
-// `phase` of agentrepl_restart_affected.
+// `phase` of zettel_restart_affected.
 type AffectedKind string
 
 // The affected kinds.

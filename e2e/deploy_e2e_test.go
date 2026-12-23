@@ -31,17 +31,17 @@ import (
 
 	"connectrpc.com/connect"
 
-	"agentrepl/e2e/kit"
-	"agentrepl/e2e/kit/stack"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/e2e/kit"
+	"zettel/e2e/kit/stack"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 )
 
 // dpUnforced is an unforced deploy: it ends no turn.
-func dpUnforced() *connect.Request[agentreplv1.DeployRequest] {
-	return connect.NewRequest(&agentreplv1.DeployRequest{})
+func dpUnforced() *connect.Request[zettelv1.DeployRequest] {
+	return connect.NewRequest(&zettelv1.DeployRequest{})
 }
 
 // dpStaleDaemonWorld is a world whose deploys find the daemon stale.
@@ -54,7 +54,7 @@ func dpStaleDaemonWorld(t *testing.T) *stack.World {
 
 // dpOutcome answers a successful deploy's decision for one component, or
 // fails naming the whole answer.
-func dpOutcome(t *testing.T, resp *connect.Response[agentreplv1.DeployResponse], component agentreplv1.DeployComponent) *agentreplv1.DeployComponentOutcome {
+func dpOutcome(t *testing.T, resp *connect.Response[zettelv1.DeployResponse], component zettelv1.DeployComponent) *zettelv1.DeployComponentOutcome {
 	t.Helper()
 	for _, o := range resp.Msg.GetSuccess().GetComponents() {
 		if o.GetComponent() == component {
@@ -67,9 +67,9 @@ func dpOutcome(t *testing.T, resp *connect.Response[agentreplv1.DeployResponse],
 
 // dpHandingOver answers a deploy's daemon decision, which must be the
 // handover.
-func dpHandingOver(t *testing.T, resp *connect.Response[agentreplv1.DeployResponse]) *agentreplv1.DeployHandingOver {
+func dpHandingOver(t *testing.T, resp *connect.Response[zettelv1.DeployResponse]) *zettelv1.DeployHandingOver {
 	t.Helper()
-	daemon := dpOutcome(t, resp, agentreplv1.DeployComponent_DEPLOY_COMPONENT_DAEMON)
+	daemon := dpOutcome(t, resp, zettelv1.DeployComponent_DEPLOY_COMPONENT_DAEMON)
 	if daemon.GetHandingOver() == nil {
 		t.Fatalf("Deploy's daemon decision = %v, want handing_over", daemon)
 	}
@@ -77,9 +77,9 @@ func dpHandingOver(t *testing.T, resp *connect.Response[agentreplv1.DeployRespon
 }
 
 // dpAwaitAnnounced answers the handover's announcement off WatchDaemon.
-func dpAwaitAnnounced(t *testing.T, w *stack.World, stream *harness.Stream[*agentreplv1.WatchDaemonResponse]) *agentreplv1.DaemonShutdownAnnounced {
+func dpAwaitAnnounced(t *testing.T, w *stack.World, stream *harness.Stream[*zettelv1.WatchDaemonResponse]) *zettelv1.DaemonShutdownAnnounced {
 	t.Helper()
-	return harness.AwaitView(t, w.Ctx(), stream, "shutdown_announced", func(r *agentreplv1.WatchDaemonResponse) bool {
+	return harness.AwaitView(t, w.Ctx(), stream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetShutdownAnnounced() != nil
 	}).GetShutdownAnnounced()
 }
@@ -108,8 +108,8 @@ func testADeployThatFindsTheDaemonStaleHandsOverAFreeWorkspace(t *testing.T) {
 	}
 	// Assert: the real services report the fresh build, so the deploy left
 	// them alone.
-	for _, service := range []agentreplv1.DeployComponent{
-		agentreplv1.DeployComponent_DEPLOY_COMPONENT_STORE, agentreplv1.DeployComponent_DEPLOY_COMPONENT_SIDECAR,
+	for _, service := range []zettelv1.DeployComponent{
+		zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE, zettelv1.DeployComponent_DEPLOY_COMPONENT_SIDECAR,
 	} {
 		if o := dpOutcome(t, resp, service); o.GetUpToDate() == nil {
 			t.Fatalf("%s = %v, want up to date: the world's real service runs the staged binary", service, o)
@@ -129,7 +129,7 @@ func testADeployThatFindsTheDaemonStaleHandsOverAFreeWorkspace(t *testing.T) {
 		t.Fatalf("the incumbent's exit code = %d, want an orderly 0 after the handover", code)
 	}
 	adAwaitAddrFileChange(t, w.Daemon, addr)
-	if _, err := adDial(addr).SelectWorkspace(w.Ctx(), connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: ws})); err != nil {
+	if _, err := adDial(addr).SelectWorkspace(w.Ctx(), connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ws})); err != nil {
 		t.Fatalf("SelectWorkspace on the successor = error %v, want the transferred workspace served", err)
 	}
 }
@@ -201,9 +201,9 @@ func testADeployOverARunningTurnHandsItOverAndEndsNothing(t *testing.T) {
 
 	// Act: the turn ends the way its USER ends it, on the daemon that now
 	// serves it — the deploy never did.
-	stop, err := successor.Interrupt(w.Ctx(), connect.NewRequest(&agentreplv1.InterruptRequest{
+	stop, err := successor.Interrupt(w.Ctx(), connect.NewRequest(&zettelv1.InterruptRequest{
 		Workspace: ws,
-		Target:    &agentreplv1.InterruptRequest_Turn{Turn: &agentreplv1.InterruptTurn{}},
+		Target:    &zettelv1.InterruptRequest_Turn{Turn: &zettelv1.InterruptTurn{}},
 	}))
 	if err != nil {
 		t.Fatalf("Interrupt(turn) on the successor: %v", err)
@@ -273,7 +273,7 @@ func testASuccessorThatFinishedJoiningAcceptsADeploy(t *testing.T) {
 		t.Fatalf("the second handover announced %q, want the shared address %q", second, first)
 	}
 	adAwaitAddrFileChange(t, w.Daemon, second)
-	if _, err := adDial(second).SelectWorkspace(w.Ctx(), connect.NewRequest(&agentreplv1.SelectWorkspaceRequest{Workspace: ws})); err != nil {
+	if _, err := adDial(second).SelectWorkspace(w.Ctx(), connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ws})); err != nil {
 		t.Fatalf("SelectWorkspace on the third daemon = error %v, want the workspace served", err)
 	}
 }

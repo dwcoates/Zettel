@@ -12,8 +12,8 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/envc"
-	"agent-repld/internal/headless"
+	"zettel/daemon/internal/envc"
+	"zettel/daemon/internal/headless"
 )
 
 // ExplicitInterrupts is the fast path: a prompt whose FIRST WORD is one of

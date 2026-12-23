@@ -23,7 +23,7 @@ inventory or convention stage is touched.
 
 ## Landed changes
 
-### `agentrepl.v1.PageSubscriptionFailed.withheld` (field 4)
+### `zettel.v1.PageSubscriptionFailed.withheld` (field 4)
 
 - WHAT: an optional empty message, set when the dedicated rpc's refusal was
   `not_visible`.
@@ -43,7 +43,7 @@ inventory or convention stage is touched.
 
 Sweep: nothing obviated.
 
-### `agentrepl.v1.ReportPageStateLoadReason` and `ReportPageStateUnloadReason`: an unnamed arm is recorded, never refused
+### `zettel.v1.ReportPageStateLoadReason` and `ReportPageStateUnloadReason`: an unnamed arm is recorded, never refused
 
 - WHAT: comments only. A reason message whose `oneof` is unassigned is now
   read as a reason this daemon's revision does not name, and the daemon

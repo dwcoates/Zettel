@@ -6,12 +6,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/workspace"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/workspace"
 )
 
 // The session-shape verbs (model, permission mode) and the daemon-hold tray's
@@ -21,13 +21,13 @@ import (
 // SetModel switches the session's model to the echoed catalog token.
 func (s *server) SetModel(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetModelRequest],
-) (*connect.Response[agentreplv1.SetModelResponse], error) {
+	req *connect.Request[zettelv1.SetModelRequest],
+) (*connect.Response[zettelv1.SetModelResponse], error) {
 	const rpc = "SetModel"
 	if err := validateSetModelRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.SetModelResponse{}
+	resp := &zettelv1.SetModelResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -41,7 +41,7 @@ func (s *server) SetModel(
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err,
 			map[string]string{workspace.ArmShimModelNotInCatalog: workspace.ArmNotInCatalog}))
 	}
-	resp.Result = &agentreplv1.SetModelResponse_Success{Success: &agentreplv1.SetModelSuccess{}}
+	resp.Result = &zettelv1.SetModelResponse_Success{Success: &zettelv1.SetModelSuccess{}}
 	return connect.NewResponse(resp), nil
 }
 
@@ -50,13 +50,13 @@ func (s *server) SetModel(
 // the topbar stream; no running session changes.
 func (s *server) SetDefaultModel(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetDefaultModelRequest],
-) (*connect.Response[agentreplv1.SetDefaultModelResponse], error) {
+	req *connect.Request[zettelv1.SetDefaultModelRequest],
+) (*connect.Response[zettelv1.SetDefaultModelResponse], error) {
 	const rpc = "SetDefaultModel"
 	if err := validateSetDefaultModelRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.SetDefaultModelResponse{}
+	resp := &zettelv1.SetDefaultModelResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -64,7 +64,7 @@ func (s *server) SetDefaultModel(
 	if err := s.deps.Verbs.SetDefaultModel(ctx, subject.Record.ID, req.Msg.GetModel().GetName()); err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
-	resp.Result = &agentreplv1.SetDefaultModelResponse_Success{Success: &agentreplv1.SetDefaultModelSuccess{}}
+	resp.Result = &zettelv1.SetDefaultModelResponse_Success{Success: &zettelv1.SetDefaultModelSuccess{}}
 	return connect.NewResponse(resp), nil
 }
 
@@ -73,13 +73,13 @@ func (s *server) SetDefaultModel(
 // turn ends; the selector's new state arrives on the topbar stream.
 func (s *server) SetEffort(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetEffortRequest],
-) (*connect.Response[agentreplv1.SetEffortResponse], error) {
+	req *connect.Request[zettelv1.SetEffortRequest],
+) (*connect.Response[zettelv1.SetEffortResponse], error) {
 	const rpc = "SetEffort"
 	if err := validateSetEffortRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.SetEffortResponse{}
+	resp := &zettelv1.SetEffortResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -87,7 +87,7 @@ func (s *server) SetEffort(
 	if err := s.deps.Verbs.SetEffort(ctx, subject.Record.ID, req.Msg.GetEffort()); err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
-	resp.Result = &agentreplv1.SetEffortResponse_Success{Success: &agentreplv1.SetEffortSuccess{}}
+	resp.Result = &zettelv1.SetEffortResponse_Success{Success: &zettelv1.SetEffortSuccess{}}
 	return connect.NewResponse(resp), nil
 }
 
@@ -95,13 +95,13 @@ func (s *server) SetEffort(
 // what the topbar's picker served.
 func (s *server) SetPermissionMode(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SetPermissionModeRequest],
-) (*connect.Response[agentreplv1.SetPermissionModeResponse], error) {
+	req *connect.Request[zettelv1.SetPermissionModeRequest],
+) (*connect.Response[zettelv1.SetPermissionModeResponse], error) {
 	const rpc = "SetPermissionMode"
 	if err := validateSetPermissionModeRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.SetPermissionModeResponse{}
+	resp := &zettelv1.SetPermissionModeResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -109,8 +109,8 @@ func (s *server) SetPermissionMode(
 	if err := s.deps.Verbs.SetPermissionMode(ctx, subject.Record.ID, req.Msg.GetMode()); err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
-	resp.Result = &agentreplv1.SetPermissionModeResponse_Success{
-		Success: &agentreplv1.SetPermissionModeSuccess{},
+	resp.Result = &zettelv1.SetPermissionModeResponse_Success{
+		Success: &zettelv1.SetPermissionModeSuccess{},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -123,13 +123,13 @@ func (s *server) SetPermissionMode(
 // root's login flow next, exactly as the logged-out cell's own click does.
 func (s *server) SelectAccount(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.SelectAccountRequest],
-) (*connect.Response[agentreplv1.SelectAccountResponse], error) {
+	req *connect.Request[zettelv1.SelectAccountRequest],
+) (*connect.Response[zettelv1.SelectAccountResponse], error) {
 	const rpc = "SelectAccount"
 	if err := validateSelectAccountRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.SelectAccountResponse{}
+	resp := &zettelv1.SelectAccountResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -140,8 +140,8 @@ func (s *server) SelectAccount(
 	}
 	subject.Log.Info("daemon.server.select_account", "the workspace switched account roots",
 		dlog.Context{"config_dir": req.Msg.GetConfigDir(), "logged_in": loggedIn})
-	resp.Result = &agentreplv1.SelectAccountResponse_Success{
-		Success: &agentreplv1.SelectAccountSuccess{LoggedIn: loggedIn},
+	resp.Result = &zettelv1.SelectAccountResponse_Success{
+		Success: &zettelv1.SelectAccountSuccess{LoggedIn: loggedIn},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -150,13 +150,13 @@ func (s *server) SelectAccount(
 // Both are the queue's own verbs.
 func (s *server) UpdateHeldPrompt(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.UpdateHeldPromptRequest],
-) (*connect.Response[agentreplv1.UpdateHeldPromptResponse], error) {
+	req *connect.Request[zettelv1.UpdateHeldPromptRequest],
+) (*connect.Response[zettelv1.UpdateHeldPromptResponse], error) {
 	const rpc = "UpdateHeldPrompt"
 	if err := validateUpdateHeldPromptRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.UpdateHeldPromptResponse{}
+	resp := &zettelv1.UpdateHeldPromptResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -180,8 +180,8 @@ func (s *server) UpdateHeldPrompt(
 	}
 	subject.Log.Debug("daemon.server.update_held_prompt", "acted on a held prompt",
 		dlog.Context{"turn": string(turn)})
-	resp.Result = &agentreplv1.UpdateHeldPromptResponse_Success{
-		Success: &agentreplv1.UpdateHeldPromptSuccess{},
+	resp.Result = &zettelv1.UpdateHeldPromptResponse_Success{
+		Success: &zettelv1.UpdateHeldPromptSuccess{},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -192,13 +192,13 @@ func (s *server) UpdateHeldPrompt(
 // workspace, which is what the claim is scoped to.
 func (s *server) EditHeldPrompt(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.EditHeldPromptRequest],
-) (*connect.Response[agentreplv1.EditHeldPromptResponse], error) {
+	req *connect.Request[zettelv1.EditHeldPromptRequest],
+) (*connect.Response[zettelv1.EditHeldPromptResponse], error) {
 	const rpc = "EditHeldPrompt"
 	if err := validateEditHeldPromptRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.EditHeldPromptResponse{}
+	resp := &zettelv1.EditHeldPromptResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -225,8 +225,8 @@ func (s *server) EditHeldPrompt(
 	}
 	subject.Log.Debug("daemon.server.edit_held_prompt", "ran a held-prompt edit step",
 		dlog.Context{"turn": string(turn), "step": step})
-	resp.Result = &agentreplv1.EditHeldPromptResponse_Success{
-		Success: &agentreplv1.EditHeldPromptSuccess{},
+	resp.Result = &zettelv1.EditHeldPromptResponse_Success{
+		Success: &zettelv1.EditHeldPromptSuccess{},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -237,13 +237,13 @@ func (s *server) EditHeldPrompt(
 // client saw ahead.
 func (s *server) FoldHeldPrompt(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.FoldHeldPromptRequest],
-) (*connect.Response[agentreplv1.FoldHeldPromptResponse], error) {
+	req *connect.Request[zettelv1.FoldHeldPromptRequest],
+) (*connect.Response[zettelv1.FoldHeldPromptResponse], error) {
 	const rpc = "FoldHeldPrompt"
 	if err := validateFoldHeldPromptRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.FoldHeldPromptResponse{}
+	resp := &zettelv1.FoldHeldPromptResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -255,8 +255,8 @@ func (s *server) FoldHeldPrompt(
 	}
 	subject.Log.Debug("daemon.server.fold_held_prompt", "folded a held prompt into the one ahead",
 		dlog.Context{"turn": string(turn), "above_turn": string(above)})
-	resp.Result = &agentreplv1.FoldHeldPromptResponse_Success{
-		Success: &agentreplv1.FoldHeldPromptSuccess{},
+	resp.Result = &zettelv1.FoldHeldPromptResponse_Success{
+		Success: &zettelv1.FoldHeldPromptSuccess{},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -265,13 +265,13 @@ func (s *server) FoldHeldPrompt(
 // in a workspace's pinned merge bubble: evict, prioritize, or cancel.
 func (s *server) AnswerMergeQueueOffer(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.AnswerMergeQueueOfferRequest],
-) (*connect.Response[agentreplv1.AnswerMergeQueueOfferResponse], error) {
+	req *connect.Request[zettelv1.AnswerMergeQueueOfferRequest],
+) (*connect.Response[zettelv1.AnswerMergeQueueOfferResponse], error) {
 	const rpc = "AnswerMergeQueueOffer"
 	if err := validateAnswerMergeQueueOfferRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp := &agentreplv1.AnswerMergeQueueOfferResponse{}
+	resp := &zettelv1.AnswerMergeQueueOfferResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -282,8 +282,8 @@ func (s *server) AnswerMergeQueueOffer(
 	}
 	subject.Log.Debug("daemon.server.answer_merge_queue_offer", "answered the merge-queue question",
 		dlog.Context{"answer": decision.String()})
-	resp.Result = &agentreplv1.AnswerMergeQueueOfferResponse_Success{
-		Success: &agentreplv1.AnswerMergeQueueOfferSuccess{},
+	resp.Result = &zettelv1.AnswerMergeQueueOfferResponse_Success{
+		Success: &zettelv1.AnswerMergeQueueOfferSuccess{},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -291,13 +291,13 @@ func (s *server) AnswerMergeQueueOffer(
 // queueOfferAnswer maps a validated request's decision arm to the
 // orchestrator's answer. Validation has already refused an unset arm, so an
 // arm this switch does not know is an invariant violation.
-func queueOfferAnswer(req *agentreplv1.AnswerMergeQueueOfferRequest) merge.QueueOfferAnswer {
+func queueOfferAnswer(req *zettelv1.AnswerMergeQueueOfferRequest) merge.QueueOfferAnswer {
 	switch req.GetDecision().(type) {
-	case *agentreplv1.AnswerMergeQueueOfferRequest_Evict:
+	case *zettelv1.AnswerMergeQueueOfferRequest_Evict:
 		return merge.QueueOfferEvict
-	case *agentreplv1.AnswerMergeQueueOfferRequest_Prioritize:
+	case *zettelv1.AnswerMergeQueueOfferRequest_Prioritize:
 		return merge.QueueOfferPrioritize
-	case *agentreplv1.AnswerMergeQueueOfferRequest_Cancel:
+	case *zettelv1.AnswerMergeQueueOfferRequest_Cancel:
 		return merge.QueueOfferCancel
 	}
 	panic(fmt.Sprintf("server: undeclared AnswerMergeQueueOfferRequest.decision arm %T", req.GetDecision()))

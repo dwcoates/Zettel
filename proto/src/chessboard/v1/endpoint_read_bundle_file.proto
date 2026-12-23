@@ -5,7 +5,7 @@ syntax = "proto3";
 
 package chessboard.v1;
 
-option go_package = "agentrepl/proto/chessboard/v1;chessboardv1";
+option go_package = "zettel/proto/chessboard/v1;chessboardv1";
 
 // Asks for one file of the widget bundle.
 message ReadBundleFileRequest {

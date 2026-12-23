@@ -304,7 +304,7 @@ const file_login_v1_endpoint_watch_proto_rawDesc = "" +
 	"WatchBytes\x12\x12\n" +
 	"\x04data\x18\x01 \x01(\fR\x04data\"\r\n" +
 	"\vWatchClosed\"\x12\n" +
-	"\x10WatchNoLoginOpenB\"Z agentrepl/proto/login/v1;loginv1b\x06proto3"
+	"\x10WatchNoLoginOpenB\x1fZ\x1dzettel/proto/login/v1;loginv1b\x06proto3"
 
 var (
 	file_login_v1_endpoint_watch_proto_rawDescOnce sync.Once

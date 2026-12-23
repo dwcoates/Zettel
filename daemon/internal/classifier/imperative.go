@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"agent-repld/internal/envc"
-	"agent-repld/internal/headless"
+	"zettel/daemon/internal/envc"
+	"zettel/daemon/internal/headless"
 )
 
 // BriefImperative is the imperative question's brief, read from the prompts

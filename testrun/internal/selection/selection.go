@@ -22,11 +22,11 @@ import (
 	"sort"
 	"strings"
 
-	testrunv1 "agentrepl/proto/testrun/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/suites"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/suites"
+	"zettel/testrun/roster"
 )
 
 // kind is which framework a target belongs to.
@@ -295,7 +295,7 @@ func resolveGo(p *testrunv1.TestSelectionGoPackage, l suites.Layout) (roster.Sui
 // ertPath answers an ERT selection's file relative to the repository root.
 // A bare file name (no directory) names the file of that name in the ERT
 // suite's own directory, so `test-wire-verbs.el` and
-// `modules/app/agent-repl/lisp/test-wire-verbs.el` select the same unit.
+// `modules/app/zettel/lisp/test-wire-verbs.el` select the same unit.
 func ertPath(l suites.Layout, file string) (string, error) {
 	if file == "" || strings.ContainsRune(file, '/') {
 		return file, nil

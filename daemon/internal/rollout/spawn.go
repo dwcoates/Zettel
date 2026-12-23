@@ -12,10 +12,10 @@ import (
 	"syscall"
 	"time"
 
-	"agent-repld/internal/atomicfile"
-	"agent-repld/internal/childproc"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/kernelevent"
+	"zettel/daemon/internal/atomicfile"
+	"zettel/daemon/internal/childproc"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/kernelevent"
 )
 
 // JoiningFlag is the successor's binding argv spelling. Go's flag package
@@ -103,7 +103,7 @@ type ProcessSpawner struct {
 	StateDir string
 	// Argv is the incumbent's CONFIGURATION argv: the flags every daemon it
 	// spawns inherits, and none of the flags that said how it booted. The
-	// daemon's own flag parse builds it (agent-repld's parseFlags), so a
+	// daemon's own flag parse builds it (zettel's parseFlags), so a
 	// boot flag is excluded by where it is declared, not by a strip list.
 	Argv []string
 	// Timeout bounds the wait. A successor that never reports is a failed

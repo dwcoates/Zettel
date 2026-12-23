@@ -1,5 +1,5 @@
 // Package newsdigestrpc is the news digest service's Connect surface
-// (newsdigest.v1.NewsDigest). The service (cmd/agent-repl-newsdigest) owns the
+// (newsdigest.v1.NewsDigest). The service (cmd/zettel-newsdigest) owns the
 // digest (internal/newsdigest); the daemon's client (internal/newsdigestfront)
 // follows the standing digest and passes the dismissal, the refresh and the
 // redisplay through. This package imports no core proto: the service's
@@ -14,20 +14,20 @@ import (
 
 	"connectrpc.com/connect"
 
-	newsdigestv1 "agentrepl/proto/newsdigest/v1"
-	"agentrepl/proto/newsdigest/v1/newsdigestv1connect"
+	newsdigestv1 "zettel/proto/newsdigest/v1"
+	"zettel/proto/newsdigest/v1/newsdigestv1connect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/h2cserver"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/publish"
-	"agent-repld/internal/servicemain"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/h2cserver"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/publish"
+	"zettel/daemon/internal/servicemain"
 )
 
 // EnvSocket overrides the service socket's default path, so a test harness
 // can point the daemon and the service at a private socket without editing a
 // command line. The daemon's --newsdigest-socket beats it.
-const EnvSocket = "AGENT_REPL_NEWS_DIGEST_SOCKET"
+const EnvSocket = "ZETTEL_NEWS_DIGEST_SOCKET"
 
 // errDraining refuses a watch asked of a server that is shutting down.
 var errDraining = errors.New("newsdigestrpc: the news digest service is shutting down")

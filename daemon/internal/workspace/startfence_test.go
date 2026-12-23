@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/shimclient"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/shimclient"
 )
 
 // underWay runs a start of WS that holds the start gate, as a real start

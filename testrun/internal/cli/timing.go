@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/testrun/internal/atomicfile"
+	"zettel/testrun/internal/atomicfile"
 )
 
 // CSVHeader is test_time.csv's header.

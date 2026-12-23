@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/testrun/internal/command"
+	"zettel/testrun/internal/command"
 )
 
 // InvestigationName is the investigation workspace's name: stable, so the
@@ -20,11 +20,11 @@ import (
 const InvestigationName = "ramdisk-leak-investigation"
 
 // EnvDispatch overrides the agent CLI the investigation is created through:
-// the installed front door, ~/.claude/skills/agent-repl-workspaces/agent-repld.
-const EnvDispatch = "AGENT_REPL_TEST_WORKSPACE_DISPATCH"
+// the installed front door, ~/.claude/skills/zettel-workspaces/zettel.
+const EnvDispatch = "ZETTEL_TEST_WORKSPACE_DISPATCH"
 
 // EnvRunLog names the run's full log file; bin/test-all.sh exports it.
-const EnvRunLog = "AGENT_REPL_TEST_RUN_LOG"
+const EnvRunLog = "ZETTEL_TEST_RUN_LOG"
 
 // GitBound is how long `git worktree list --porcelain` may run: measured on
 // the owner's host (2026-10-12) at 19-23ms warm and 142ms cold, and just over
@@ -40,16 +40,16 @@ const DispatchBound = 25 * time.Second
 // Investigation is how a run opens the one workspace that investigates a RAM
 // disk leak or a wedged disk manager.
 type Investigation struct {
-	// Module is the agent-repl module the run tests; its repository's main
+	// Module is the Zettel module the run tests; its repository's main
 	// worktree is where the workspace is cut.
 	Module string
 	// Git runs git within a bound.
 	Git BoundedRunner
-	// Dispatch runs one agent CLI command (`agent-repld ARGS...`), within
+	// Dispatch runs one agent CLI command (`zettel ARGS...`), within
 	// DispatchBound, and answers what it printed on stdout (the daemon's
 	// answer, as protojson) beside its failure.
 	Dispatch func(args []string) ([]byte, error)
-	// StateDir is the agent-repl state root: its daemon.addr says a daemon
+	// StateDir is the Zettel state root: its daemon.addr says a daemon
 	// serves.
 	StateDir string
 	// RunLog is the run's log file; empty when the run was not told it.
@@ -80,7 +80,7 @@ func (m Manager) EnsureInvestigation(inv Investigation, t *Trouble) (Investigati
 	}
 	addr := filepath.Join(inv.StateDir, "daemon.addr")
 	if _, err := os.Stat(addr); err != nil {
-		return InvestigationOutcome{}, fmt.Errorf("no agent-repl daemon serves to create the investigation workspace (%w)", err)
+		return InvestigationOutcome{}, fmt.Errorf("no Zettel daemon serves to create the investigation workspace (%w)", err)
 	}
 	printed, dispatchErr := inv.Dispatch(createArgs(root, investigationPrompt(t, inv.RunLog)))
 	if dispatchErr == nil {
@@ -108,7 +108,7 @@ func mainWorktree(inv Investigation) (string, error) {
 
 // createAnswer is the part of the daemon's CreateWorkspaceResponse, as the
 // agent CLI prints it (protojson), that says the name is already held
-// (agentrepl.v1.CreateWorkspaceError.name_held).
+// (zettel.v1.CreateWorkspaceError.name_held).
 type createAnswer struct {
 	Error struct {
 		NameHeld *struct {
@@ -163,7 +163,7 @@ func readMainWorktree(porcelain string) string {
 // evidence, and what the owner wants done with it.
 func investigationPrompt(t *Trouble, runLog string) string {
 	var b strings.Builder
-	b.WriteString("The agent-repl test runner (modules/app/agent-repl/testrun, package internal/ramdisk) refused to attach its RAM disk and ran on the ordinary disk instead, because ")
+	b.WriteString("The Zettel test runner (modules/app/zettel/testrun, package internal/ramdisk) refused to attach its RAM disk and ran on the ordinary disk instead, because ")
 	switch {
 	case t.Lock != nil:
 		fmt.Fprintf(&b, "the RAM disk registry lock %s was not taken within %s (processes with it open: %s).\n\n", t.Lock.Path, t.Lock.Bound, t.Lock.Holders)
@@ -219,7 +219,7 @@ func writeBlock(b *strings.Builder, heading, body string) {
 }
 
 // ScriptDispatch is the real Investigation.Dispatch: it runs `<cli> ARGS...`
-// (the installed agent-repld front door), within bound, and answers what it
+// (the installed zettel front door), within bound, and answers what it
 // printed on stdout, which a refused create's arm is read from. A missing CLI,
 // a failure and a timeout are each an error naming the command, with
 // everything it printed.

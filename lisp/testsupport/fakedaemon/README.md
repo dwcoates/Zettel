@@ -1,11 +1,11 @@
 # fakedaemon — the mocked NEIGHBOR for Emacs's integration suite
 
-A Go program that speaks `agentrepl.v1` the way the real daemon does, so the
+A Go program that speaks `zettel.v1` the way the real daemon does, so the
 elisp integration suite can send input to a running Emacs-side stack and
 assert on the output without any other real system in the picture.
 
 It mocks Emacs's neighbor and **composes nothing**: no shim, no store, no
-webapp, no vendor. `AGENT_REPL_FORBID_VENDOR_CALLS=1` is expected in its
+webapp, no vendor. `ZETTEL_FORBID_VENDOR_CALLS=1` is expected in its
 environment, and nothing here can reach a vendor even without it.
 
 ## Why a real Connect server rather than an elisp stub
@@ -23,13 +23,13 @@ the wire wrong:
 
 ## Process contract
 
-- `AGENT_REPL_STATE_DIR` **must** be set; the fake refuses to start without
+- `ZETTEL_STATE_DIR` **must** be set; the fake refuses to start without
   it. There is no fallback state root — divergence is a loud misconfig.
 - It binds `127.0.0.1:0`, then writes `127.0.0.1:<port>\n` to
-  `$AGENT_REPL_STATE_DIR/daemon.addr` by atomic rename, and **removes** that
+  `$ZETTEL_STATE_DIR/daemon.addr` by atomic rename, and **removes** that
   file on orderly exit (before closing the listener, so a client re-reading
   the file never finds an address that is already refusing).
-- One mux serves `agentrepl.v1` (JSON and binary codecs, HTTP/1.1 and h2c)
+- One mux serves `zettel.v1` (JSON and binary codecs, HTTP/1.1 and h2c)
   and the `/_fake/` control plane on the same origin.
 - Structured JSON logs, one record per line, to stderr.
 - Two instances can run at once, which is how handover scenarios are staged:
@@ -65,7 +65,7 @@ registry: `WatchHostWorkspace` (keyed by workspace id), `WatchDaemon` and
 **stands** until the client cancels or the control plane ends it.
 `OpenTabs` is Emacs's fourth stream and the one that ends by itself: every
 workspace it names is answered `opened` `ready`, in order, then `finished`. Every other
-`agentrepl.v1` stream belongs to the webapp; the fake answers those
+`zettel.v1` stream belongs to the webapp; the fake answers those
 `unimplemented` so a wrong caller fails loudly instead of hanging.
 
 **Acceptance is the header block.** A standing stream is ACCEPTED the moment
@@ -164,7 +164,7 @@ request context too, and answers `canceled`.
 
 A suite drives one instance like this:
 
-1. Start the process with a **private** `AGENT_REPL_STATE_DIR`, then wait for
+1. Start the process with a **private** `ZETTEL_STATE_DIR`, then wait for
    `daemon.addr` to appear. Never poll with a sleep — the elisp helper waits
    through `accept-process-output` under a deadline.
 2. Read the address from that file, exactly as production does.
@@ -201,7 +201,7 @@ GOFLAGS=-mod=mod GOPROXY=off go test ./...
 
 Pins: `connectrpc.com/connect v1.17.0`, `golang.org/x/net v0.43.0`,
 `google.golang.org/protobuf v1.36.11`, `go 1.23`, and
-`replace agentrepl/proto => ../../../proto/gen/go`. connect v1.20.0 needs
+`replace zettel/proto => ../../../proto/gen/go`. connect v1.20.0 needs
 Go 1.25 and does **not** build here.
 
 The built binary is never tracked; `test-integration-helpers.el` builds it

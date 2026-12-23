@@ -54,7 +54,7 @@ func TestModuleRootFrom(t *testing.T) {
 		{"a package below it", "/r/" + marker + "/testrun/internal/run", "/r/" + marker, false},
 		{"the nearest of two", "/r/" + marker + "/x/" + marker + "/y", "/r/" + marker + "/x/" + marker, false},
 		{"a tree with no module root", "/elsewhere/testrun", "", true},
-		{"a partial marker", "/r/app/agent-repl", "", true},
+		{"a partial marker", "/r/app/zettel", "", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

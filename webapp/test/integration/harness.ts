@@ -47,7 +47,7 @@ import type { FeedId, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb"
 import { composerClosedFor } from "../../src/vocab.js";
 import { shellElements, type ShellElements } from "../../src/shell";
 import { createDaemonTransport } from "../../src/rpc/transport";
-import { createAgentReplClient } from "../../src/rpc/client";
+import { createZettelClient } from "../../src/rpc/client";
 import { createAppContext, type AppContext } from "../../src/rpc/context";
 import { workspaceRef } from "../../src/rpc/workspace-ref";
 import { DEFAULT_TICK_MS, createTicker } from "../../src/clock";
@@ -78,7 +78,7 @@ import { mountLoginOverlay, type LoginHandle } from "../../src/login/login";
 import type { TerminalFactory } from "../../src/login/terminal";
 import { adoptAtBoot, startLifecycle } from "../../src/lifecycle/lifecycle";
 import { mountNewsDigest } from "../../src/news-digest/news-digest";
-import type { SubmitPromptCommandPanel } from "../../../proto/gen/ts/agentrepl/v1/endpoint_submit_prompt_pb";
+import type { SubmitPromptCommandPanel } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 
 import { resetPageState } from "../page-state";
 import { createFakeDaemon, FAKE_DAEMON_WEBAPP_BUILD, type FakeDaemon, type FeedKey } from "./fake-daemon";
@@ -191,7 +191,7 @@ function fetchAcceptingJsdomSignals(
  * THE MOUNTED APP: every query and control that is about the PAGE.
  *
  * Split out of `Harness` so the identical mount can be driven against a
- * daemon this harness did not start — the real `agent-repld` the Go e2e
+ * daemon this harness did not start — the real `zettel` the Go e2e
  * world spawns (see `e2e/WEBAPP-LAYER-SPEC.md`). Everything a test asserts on
  * lives here; only the three fake-daemon-scripting members `Harness` adds do
  * not, so no existing integration file changes.
@@ -357,7 +357,7 @@ export interface HarnessOptions {
   /** The workspace the page is addressed to. */
   workspaceId?: string;
   workspaceDir?: string;
-  /** The page-delivered `AGENT_REPL_LOG_LEVEL`. */
+  /** The page-delivered `ZETTEL_LOG_LEVEL`. */
   logLevel?: ClientLogLevel;
   /** Script the daemon before anything mounts (the cold-open case). */
   arrange?(fake: FakeDaemon): void;
@@ -748,7 +748,7 @@ async function mountApp(
   const transport = createDaemonTransport(baseUrl, {
     fetch: fetchAcceptingJsdomSignals(globalThis.fetch, inFlight, dispatcher),
   });
-  const client = createAgentReplClient(transport);
+  const client = createZettelClient(transport);
   const ticker = createTicker();
   // MAIN.TS'S OWN ORDER: the topbar is mounted before any stream.
   const sink = createLocalFailures();

@@ -1,6 +1,6 @@
 # A merge queue subscription ends when its queue depletes
 
-A workspace subscribed to a merge queue (`agentrepl.v1.SubscribeMergeQueue`)
+A workspace subscribed to a merge queue (`zettel.v1.SubscribeMergeQueue`)
 was woken by every later change until it unsubscribed or closed. Each notice
 costs the subscribing session a full read of its context, so a subscription
 forgotten after the work it watched had landed was expensive. The owner asked
@@ -14,7 +14,7 @@ comment-only contract change.
 
 ### The subscription's documented lifetime gains the depletion (2026-10-31)
 
-- WHAT: comments only, in `proto/src/agentrepl/v1/endpoint_subscribe_merge_queue.proto`:
+- WHAT: comments only, in `proto/src/zettel/v1/endpoint_subscribe_merge_queue.proto`:
   the file's LIFETIME paragraph, `SubscribeMergeQueueDepletes` and
   `SubscribeMergeQueueDeploys`. No message, field or arm changed, so the wire
   is unchanged and the regenerated bindings differ only in comments.

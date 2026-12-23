@@ -3,13 +3,13 @@ package daemonrules
 import (
 	"testing"
 
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
 // internalProcmetricsDir is the package these rules hold, under the daemon module's root.
 const internalProcmetricsDir = "internal/procmetrics"
 
-// The host's CPU times are read by agentrepl/logging/hostcpu alone, the one
+// The host's CPU times are read by zettel/logging/hostcpu alone, the one
 // reader testrun's CPU governor shares, so the two can never disagree on what
 // the host's load is.
 func TestTheHostsCPUTimesAreReadThroughHostcpu(t *testing.T) {

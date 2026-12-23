@@ -4,7 +4,7 @@
  * pinch), so the rail zooms exactly as the feed does.
  *
  * The daemon pushes the sidebar's scale on the sidebar's own stream
- * (agentrepl.v1.WatchSidebarTextScale, a WatchPage `sidebarTextScale`
+ * (zettel.v1.WatchSidebarTextScale, a WatchPage `sidebarTextScale`
  * subscription); every absolute rail font size multiplies
  * `--sidebar-text-scale` (see styles.css), and the rail's em sizes ride its
  * base.

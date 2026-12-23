@@ -1,4 +1,4 @@
-// Package deployedversion resolves the agent-repl version the daemon deploys
+// Package deployedversion resolves the Zettel version the daemon deploys
 // from, and keeps it current for everything that states it: the metrics
 // surface's version series (runtimemetrics) and the rail's header
 // (frontend.v1.WorkspaceRoster.version).
@@ -8,17 +8,17 @@
 package deployedversion
 
 import (
-	"agent-repld/internal/shorthash"
-	"agent-repld/internal/standdown"
 	"context"
 	"errors"
 	"fmt"
 	"time"
+	"zettel/daemon/internal/shorthash"
+	"zettel/daemon/internal/standdown"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/semver"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/semver"
 
-	"agentrepl/logging/causelog"
+	"zettel/logging/causelog"
 )
 
 // Operation names every record the loop writes.

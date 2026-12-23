@@ -6,12 +6,12 @@ import (
 	"errors"
 	"fmt"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // slackOriginsDDL is the layout-93 addition: the Slack thread a workspace was
-// created to act on (agentrepl.v1.CreateWorkspaceSlackOrigin), which a
-// repository's hooks read (AGENT_REPL_SLACK_THREAD, `{{slack_thread}}`). A
+// created to act on (zettel.v1.CreateWorkspaceSlackOrigin), which a
+// repository's hooks read (ZETTEL_SLACK_THREAD, `{{slack_thread}}`). A
 // workspace has at
 // most one, recorded once at creation. IT IS ADDITIVE: a new table the
 // previous build never names.

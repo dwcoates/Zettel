@@ -11,11 +11,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // fakeStore is the durable record in memory, with its two failures.
@@ -51,13 +51,13 @@ func newKeeper(t *testing.T, store *fakeStore, open ...string) (*Keeper, *dlog.T
 }
 
 // latest answers W's record in force, nil when the topic holds none.
-func latest(k *Keeper, w ids.WorkspaceID) *agentreplv1.HostWorkspaceMentions {
+func latest(k *Keeper, w ids.WorkspaceID) *zettelv1.HostWorkspaceMentions {
 	v, _ := k.Topic(w).Latest()
 	return v
 }
 
-func mentions(commands, workspaces []string) *agentreplv1.HostWorkspaceMentions {
-	return &agentreplv1.HostWorkspaceMentions{Commands: commands, Workspaces: workspaces}
+func mentions(commands, workspaces []string) *zettelv1.HostWorkspaceMentions {
+	return &zettelv1.HostWorkspaceMentions{Commands: commands, Workspaces: workspaces}
 }
 
 func TestAnsweredOrdersTheRecord(t *testing.T) {
@@ -68,7 +68,7 @@ func TestAnsweredOrdersTheRecord(t *testing.T) {
 	tests := []struct {
 		name    string
 		answers []answer
-		want    *agentreplv1.HostWorkspaceMentions
+		want    *zettelv1.HostWorkspaceMentions
 	}{
 		{name: "a workspace that mentioned nothing holds no record"},
 		{name: "a response mentioning nothing holds no record", answers: []answer{{"plain prose", 10}}},

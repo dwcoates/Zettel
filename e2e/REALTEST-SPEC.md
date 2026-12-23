@@ -20,10 +20,10 @@ fake daemon, elisp-driven acts. A realtest has no fixture at all. It drives:
   something about the product, because that configuration is the product's
   actual deployment;
 - the real `~/.claude-emacs` state, the real store and sidecar under
-  `~/.cache/agent-repl`, the daemon and shim deployed from master, and the
+  `~/.cache/zettel`, the daemon and shim deployed from master, and the
   owner's real `~/.claude` transcripts.
 
-The ONE substitution is the vendor. `AGENT_REPL_FORBID_VENDOR_CALLS=1` is set on
+The ONE substitution is the vendor. `ZETTEL_FORBID_VENDOR_CALLS=1` is set on
 the Emacs process and inherited by everything it spawns, so no real Claude call
 can occur. The owner may lift it per test.
 
@@ -64,7 +64,7 @@ That is no longer the policy.
   run's findings over the window server's mood would throw the run away. What
   DOES stop the take is this harness failing its own part — a helper that will
   not compile, a token that could not be written — and then
-  `AGENT_REPL_REALTEST_FOCUS_HELD` stays unset, every press restores focus the
+  `ZETTEL_REALTEST_FOCUS_HELD` stays unset, every press restores focus the
   old way, and no handback is owed.
 - **Where focus ends up is judged against whichever policy is in force**
   (`focusAfterPressesNote`). Under the sweep's policy Emacs still holding focus
@@ -75,7 +75,7 @@ That is no longer the policy.
 
 A run leaves the owner's state exactly as it found it. The editor was the one
 exception, and the owner's own logs caught it: the sweep launches Emacs with
-`AGENT_REPL_FORBID_VENDOR_CALLS=1`, the sweep left the last such editor
+`ZETTEL_FORBID_VENDOR_CALLS=1`, the sweep left the last such editor
 standing, and from that moment the owner's day-to-day editor WAS the guarded
 one. Every daemon it spawned, and every daemon `bin/deploy-all.sh` restarted
 through it, inherited the guard, so the owner's real workspaces were talking to
@@ -93,7 +93,7 @@ after the focus handback, so a failure, a panic and an interrupt all reach it.
 - **A GUARDED editor is quit**, through `quit_standing_emacs` — the same
   consented takeover path the sweep already uses. An editor this run started
   needs no further answer; one that was already standing needs
-  `AGENT_REPL_REALTEST_TAKEOVER=1`, and without it the guarded editor is left
+  `ZETTEL_REALTEST_TAKEOVER=1`, and without it the guarded editor is left
   and that is stated loudly, with the remedy.
 - **A GUARD-FREE editor is left exactly alone.** There is nothing to restore,
   and quitting the owner's own editor to launch an identical one would be a
@@ -112,10 +112,10 @@ after the focus handback, so a failure, a panic and an interrupt all reach it.
   rather than spawning one, so a guarded daemon left up makes the new editor a
   fake vendor's editor exactly as before. Stopping it ends every live session it
   holds, which is why it runs under the consent that already covers that,
-  `AGENT_REPL_REALTEST_STOP_DAEMON=1`. Without that consent the daemon is LEFT
+  `ZETTEL_REALTEST_STOP_DAEMON=1`. Without that consent the daemon is LEFT
   and the run says so loudly and names the pid. THE STOP GOES THROUGH THE
   DAEMON'S OWN DOOR — `UpdateShutdownSchedule{now}`, the same rpc the editor's
-  `agent-repl-frontend-daemon-stop` sends — because a bare SIGTERM stands no
+  `zettel-workspace-frontend-daemon-stop` sends — because a bare SIGTERM stands no
   session down and leaves its shims for the next daemon to report as
   unaccounted-for bounces. SIGTERM is the fallback when nothing answers that
   door, and taking it is always stated; never SIGKILL, for the same reason
@@ -174,7 +174,7 @@ none — so the script holds a world table (`NUMBER|TEST|EMACS|DAEMON`) and
 establishes each test's world before running it. It quits the editor the
 previous realtest left for a cold-start test, leaves it standing for realtests
 2 and 4, and stops the daemon for realtest 3 only under
-`AGENT_REPL_REALTEST_STOP_DAEMON=1`. A world it cannot establish makes that
+`ZETTEL_REALTEST_STOP_DAEMON=1`. A world it cannot establish makes that
 realtest a SKIP with its reason printed, never a pass and never a run into a
 guaranteed failure; a failing realtest does not stop the ones after it.
 `bin/test-realtest.sh` asserts that every `TestRealtest*` in `e2e/realtest/`
@@ -183,7 +183,7 @@ world it needs.
 
 Two rules follow, and they apply to every realtest after the first:
 
-- **Its own subdirectory of `AGENT_REPL_REALTEST_OUT`.** The script exports one
+- **Its own subdirectory of `ZETTEL_REALTEST_OUT`.** The script exports one
   of those for the whole run — every invocation in a sweep shares it — so two
   realtests writing `MANIFEST.md` to the same path would leave only the second
   one's. Realtest 4 writes `realtest-4/` beneath it; realtest 1 predates the
@@ -204,11 +204,11 @@ worse than not running:
 | refusal | why |
 |---|---|
 | a deployed system is not at this checkout's revision | a realtest against a stale daemon measures a build nobody has, and its findings send the owner after defects that were fixed days ago. `bin/readiness-report.sh` is the judge — the same `.source-tree` stamp comparison `bin/build-frontend.sh` rebuilds on, so a system this declines on is exactly a system a plain build will rebuild |
-| the plan would quit an editor the run did not start, and `AGENT_REPL_REALTEST_TAKEOVER=1` is not set | a cold start has to quit the standing editor, and that is the owner's editor with the owner's unsaved work in it. The script does not make that decision. The refusal states how many quits the plan holds, and that one answer covers all of them: an editor the run itself started is the run's own artifact, not the owner's session |
-| a daemon is running without the vendor guard in its environment, and `AGENT_REPL_REALTEST_STOP_DAEMON=1` is not set | Emacs ADOPTS an answering daemon and never kills one, so the new Emacs would inherit it and it would spawn shims with the real SDK reachable. The refusal names the pid and names the consent as the remedy. WITH that consent this is not a refusal at all: the run quits the standing editor first (under the takeover, so it cannot bring an unguarded daemon straight back up), then stops the daemon through its own door (`UpdateShutdownSchedule{now}`, SIGTERM only as a stated fallback) inside the same bound realtest 3's world uses, and says "the owner's unguarded daemon pid N was stopped under AGENT_REPL_REALTEST_STOP_DAEMON so the realtest's Emacs spawns a guarded one". This is the ordinary case: every sweep's handback leaves the owner a guard-free daemon, so every sweep opens against one |
+| the plan would quit an editor the run did not start, and `ZETTEL_REALTEST_TAKEOVER=1` is not set | a cold start has to quit the standing editor, and that is the owner's editor with the owner's unsaved work in it. The script does not make that decision. The refusal states how many quits the plan holds, and that one answer covers all of them: an editor the run itself started is the run's own artifact, not the owner's session |
+| a daemon is running without the vendor guard in its environment, and `ZETTEL_REALTEST_STOP_DAEMON=1` is not set | Emacs ADOPTS an answering daemon and never kills one, so the new Emacs would inherit it and it would spawn shims with the real SDK reachable. The refusal names the pid and names the consent as the remedy. WITH that consent this is not a refusal at all: the run quits the standing editor first (under the takeover, so it cannot bring an unguarded daemon straight back up), then stops the daemon through its own door (`UpdateShutdownSchedule{now}`, SIGTERM only as a stated fallback) inside the same bound realtest 3's world uses, and says "the owner's unguarded daemon pid N was stopped under ZETTEL_REALTEST_STOP_DAEMON so the realtest's Emacs spawns a guarded one". This is the ordinary case: every sweep's handback leaves the owner a guard-free daemon, so every sweep opens against one |
 | a workspace row in the owner's registry names a directory under `~/.claude-emacs/realtest/` | it belongs to a PREVIOUS sweep, and while it stands the owner's editor reports a stale registry row every time that workspace is touched. See "The leftovers a sweep must not leave" below. The refusal lists every row and ends with the one-line remedy, `bin/realtest.sh --clean-leftovers` |
-| a shim listening under the state directory's `sock/`, or a `shim-lock`, is running without the guard, and `AGENT_REPL_REALTEST_STOP_DAEMON=1` is not set | the daemon ADOPTS a shim that is already listening rather than spawning a fresh one, so the guard on the daemon never reaches it. Realtest 1's first run proved the hole: a shim spawned the day before by an unguarded daemon kept submitting a keepalive prompt to the real vendor every four minutes for the whole run. Every such process is enumerated (`pgrep -f` for the shim's `dist/main.js` and for `shim-lock`, then `ps -Eww` per pid) and the refusal names each pid and its socket, and names the consent as the remedy |
-| the same, WITH `AGENT_REPL_REALTEST_STOP_DAEMON=1` | not a refusal. A DAEMON'S SHIMS OUTLIVE IT BY DESIGN, so stopping the unguarded daemon leaves them listening and the run's own daemon would adopt them — which is why a sweep that had just stopped the daemon under consent still declined here, with the owner's editor already quit. The consent that stops the daemon stands its sessions down too: after the daemon is gone (nothing left to respawn a shim behind the stop) each listed shim and `shim-lock` gets SIGTERM — never SIGKILL — and is given the same bound the daemon stop uses to exit and for its socket to disappear. Each one is stated by pid and socket: "the owner's unguarded shim pid N listening on S was stopped under AGENT_REPL_REALTEST_STOP_DAEMON so the realtest's daemon spawns a guarded one". The table is then re-read from the kernel, and a shim that came back declines |
+| a shim listening under the state directory's `sock/`, or a `shim-lock`, is running without the guard, and `ZETTEL_REALTEST_STOP_DAEMON=1` is not set | the daemon ADOPTS a shim that is already listening rather than spawning a fresh one, so the guard on the daemon never reaches it. Realtest 1's first run proved the hole: a shim spawned the day before by an unguarded daemon kept submitting a keepalive prompt to the real vendor every four minutes for the whole run. Every such process is enumerated (`pgrep -f` for the shim's `dist/main.js` and for `shim-lock`, then `ps -Eww` per pid) and the refusal names each pid and its socket, and names the consent as the remedy |
+| the same, WITH `ZETTEL_REALTEST_STOP_DAEMON=1` | not a refusal. A DAEMON'S SHIMS OUTLIVE IT BY DESIGN, so stopping the unguarded daemon leaves them listening and the run's own daemon would adopt them — which is why a sweep that had just stopped the daemon under consent still declined here, with the owner's editor already quit. The consent that stops the daemon stands its sessions down too: after the daemon is gone (nothing left to respawn a shim behind the stop) each listed shim and `shim-lock` gets SIGTERM — never SIGKILL — and is given the same bound the daemon stop uses to exit and for its socket to disappear. Each one is stated by pid and socket: "the owner's unguarded shim pid N listening on S was stopped under ZETTEL_REALTEST_STOP_DAEMON so the realtest's daemon spawns a guarded one". The table is then re-read from the kernel, and a shim that came back declines |
 
 The backups come BEFORE the takeover refusal. An operator who is told to set the
 flag then re-runs against state that already has a copy.
@@ -217,15 +217,15 @@ Environment:
 
 | variable | effect |
 |---|---|
-| `AGENT_REPL_REALTEST_TAKEOVER=1` | authorizes quitting the running Emacs, for every quit in the run |
-| `AGENT_REPL_REALTEST_STOP_DAEMON=1` | authorizes standing the owner's sessions down (the daemon through its own `UpdateShutdownSchedule{now}` door — `e2e/realtest/daemonstop.go`, driven by `TestOrderlyDaemonStop` — with SIGTERM as a stated fallback; the shims it orphans by SIGTERM), for every stop in the run: realtest 3's world, the preflight's UNGUARDED daemon (the editor is quit first, then the daemon stopped, then the shims it left listening), and the handback's guarded one. Without it realtest 3 is skipped, the preflight declines over an unguarded daemon, and the handback leaves a guarded one standing and says so |
-| `AGENT_REPL_REALTEST_MEASURE=1` | the phase budgets are reported and NOT enforced (see "Budgets") |
-| `AGENT_REPL_REALTEST_OUT` | where the run directory lands |
-| `AGENT_REPL_REALTEST_EMACS_SOCKET` | the Emacs server socket, when it is not `$TMPDIR/emacs<uid>/server` |
-| `AGENT_REPL_REALTEST_EMACSCLIENT` | the `emacsclient` to use; the script exports the one it used so its refusals and the run's probes cannot end up on two different clients |
-| `AGENT_REPL_REALTEST=1` | set by the script; without it every `TestRealtest*` skips |
-| `AGENT_REPL_REALTEST_FOCUS` | `take` or `give-back`, set by the script for its two focus harness checks and by nothing else |
-| `AGENT_REPL_REALTEST_FOCUS_HELD=1` | set by the script for each realtest, but ONLY once its own focus take actually ran: it tells every press that the sweep owns the desktop and no press may hand focus back |
+| `ZETTEL_REALTEST_TAKEOVER=1` | authorizes quitting the running Emacs, for every quit in the run |
+| `ZETTEL_REALTEST_STOP_DAEMON=1` | authorizes standing the owner's sessions down (the daemon through its own `UpdateShutdownSchedule{now}` door — `e2e/realtest/daemonstop.go`, driven by `TestOrderlyDaemonStop` — with SIGTERM as a stated fallback; the shims it orphans by SIGTERM), for every stop in the run: realtest 3's world, the preflight's UNGUARDED daemon (the editor is quit first, then the daemon stopped, then the shims it left listening), and the handback's guarded one. Without it realtest 3 is skipped, the preflight declines over an unguarded daemon, and the handback leaves a guarded one standing and says so |
+| `ZETTEL_REALTEST_MEASURE=1` | the phase budgets are reported and NOT enforced (see "Budgets") |
+| `ZETTEL_REALTEST_OUT` | where the run directory lands |
+| `ZETTEL_REALTEST_EMACS_SOCKET` | the Emacs server socket, when it is not `$TMPDIR/emacs<uid>/server` |
+| `ZETTEL_REALTEST_EMACSCLIENT` | the `emacsclient` to use; the script exports the one it used so its refusals and the run's probes cannot end up on two different clients |
+| `ZETTEL_REALTEST=1` | set by the script; without it every `TestRealtest*` skips |
+| `ZETTEL_REALTEST_FOCUS` | `take` or `give-back`, set by the script for its two focus harness checks and by nothing else |
+| `ZETTEL_REALTEST_FOCUS_HELD=1` | set by the script for each realtest, but ONLY once its own focus take actually ran: it tells every press that the sweep owns the desktop and no press may hand focus back |
 
 The gate is deliberately doubled: the `realtest` build tag keeps these tests out
 of `go test ./...`, and the environment variable keeps them out of a tagged run
@@ -236,7 +236,7 @@ that did not come through the script.
 `bin/lib-realtest-backup.sh`, before anything is launched:
 
 - `~/.claude-emacs/wsm.db` with its `-wal` and `-shm` siblings;
-- `~/.cache/agent-repl/store/events.db` with the same siblings.
+- `~/.cache/zettel/store/events.db` with the same siblings.
 
 Each goes to a `.realtest-bak-<stamp>` sibling and every path is printed and
 written to `backups.txt` in the run directory.
@@ -257,7 +257,7 @@ There is exactly one launch method (owner ruling, 2026-09-11):
 
 | method | how |
 |---|---|
-| `open -gj -a /Applications/Emacs.app --env AGENT_REPL_FORBID_VENDOR_CALLS=1` | `-g` asks LaunchServices not to bring the application forward and `-j` launches it hidden. It is used because it asks for the behavior instead of correcting for it |
+| `open -gj -a /Applications/Emacs.app --env ZETTEL_FORBID_VENDOR_CALLS=1` | `-g` asks LaunchServices not to bring the application forward and `-j` launches it hidden. It is used because it asks for the behavior instead of correcting for it |
 
 `-g` alone did not hold on run 3's cold launch: a GUI app's first launch
 activated Emacs despite `-g` and moved focus from Chrome to Emacs. `-j` launches
@@ -290,8 +290,8 @@ row 24).
 The vendor guard is then VERIFIED against the kernel's copy of each process's
 environment (`ps -Eww`), for the Emacs process and for the daemon — whether that
 daemon was spawned by this Emacs or adopted. The launcher stating it, the elisp
-passing it through (`agent-repl-daemon--environment` strips only
-`AGENT_REPL_STATE_DIR` and `MULTI_REPO_ROOT`, to restate them) and the daemon
+passing it through (`zettel-workspace-daemon--environment` strips only
+`ZETTEL_STATE_DIR` and `MULTI_REPO_ROOT`, to restate them) and the daemon
 passing it on again (`spawnEnv` in `daemon/internal/shimclient/supervisor.go`)
 are all readable in the source; none of them is the same fact as the process
 standing here having it.
@@ -430,7 +430,7 @@ minibuffer reads answered, because those reads are a `require-match`
 `completing-read` and a directory-name prompt, and typing into either with
 synthetic keystrokes would test the completion UI rather than the product.
 Nothing reaches past a command into the verb layer: a test that called
-`agent-repl-verb-create` would be testing the wire call and saying nothing
+`zettel-workspace-verb-create` would be testing the wire call and saying nothing
 about the command the owner invokes.
 
 **THE QUIT PRESS CARRIES A DIAGNOSTIC CAPTURE, AND IT IS NOT A FIX.** As of the
@@ -474,7 +474,7 @@ held fewer; it now registers `rt4-bootstrap-N` scratch repositories under its
 run directory through the same substrate realtests 5 through 8 use, waits for
 each registry row and drawn tab, and closes and deletes them on the way out
 including on failure. A bootstrap that mints no workspace names the vendor guard
-and `AGENT_REPL_FAKE_SHIMS=1` as the first suspect in its failure message
+and `ZETTEL_FAKE_SHIMS=1` as the first suspect in its failure message
 (docs/REALTEST-JUDGEMENT-CALLS.md, row 60).
 
 **One `-run` invocation per act realtest.** Each performs a cold start, and a
@@ -523,13 +523,13 @@ leftovers guard, the harvest — is the workspace-act substrate above, unchanged
 realtest supplies a command's minibuffer answers through the probe transport,
 because typing into a `require-match` `completing-read` would test the
 completion UI rather than the product. That reasoning inverts here:
-`agent-repl-send` reads the COMPOSER rather than taking an argument, so a
+`zettel-workspace-send` reads the COMPOSER rather than taking an argument, so a
 prompt inserted through a probe would be testing the send with the composer
 removed from it — and the composer is half of what the plan's item names. So
 `SPC o v` leaves the editor standing in the composer, `i` enters insert state, the prompt's
 characters are posted from a keycode table (`rt9PromptKeys`), `<escape>`
 returns to normal state, and `RET` — the composer's own send key
-(`lisp/input.el`, `agent-repl-input-mode-map`, `:ni "RET"`) — is the act. The
+(`lisp/input.el`, `zettel-workspace-input-mode-map`, `:ni "RET"`) — is the act. The
 prompt is lowercase letters and spaces only, because a shifted character would
 need a modifier the table deliberately does not carry.
 
@@ -541,7 +541,7 @@ the prompt the editor actually holds rather than the one the run meant to type
 assertion after it.
 
 **`SPC o v` IS A TOGGLE, AND IT IS PROVEN BY ITS EFFECT, NOT BY A PROMPT.**
-`agent-repl-focus-input` selects the composer from anywhere else and jumps BACK
+`zettel-workspace-focus-input` selects the composer from anywhere else and jumps BACK
 to the workspace's webview when the editor already stands in the composer
 (`lisp/panels.el`). A minted workspace auto-selects its composer on arrival
 (`maybe-autoselect-input`, branch=select-input-win), so the run's FIRST press
@@ -660,7 +660,7 @@ root, running no realtest at all. It is what the start refusal names.
 **Removal is always THROUGH THE PRODUCT.** Close, then forget — `Forget`
 refuses an open workspace (`daemon/internal/workspace/forget.go`) — written
 into the daemon's command-file ingress, the same door
-`agent-repl workspace-dispatch` scripts use, and waited for in the registry.
+`zettel workspace-dispatch` scripts use, and waited for in the registry.
 Nothing ever edits `wsm.db`: a harness that repaired the registry itself would
 be hiding a product path that does not undo what it does, and the read of that
 database is a snapshot copy for the reasons `state.go` gives.
@@ -733,7 +733,7 @@ row 40). Realtest 1 therefore reads the startup in two windows:
 every realtest that asserts a paint. It brings Emacs forward, waits for the
 panels, RE-ISSUES the focus edge up to three times while it waits, checks focus
 was restored to where it started, and reports how many edges the paint needed.
-The re-issuing is not padding: `agent-repl--webview-precreate-drain` pops one
+The re-issuing is not padding: `zettel-workspace--webview-precreate-drain` pops one
 workspace per tick and re-checks its hold before each, so the remaining queue
 re-parks the instant Emacs is visible-but-unfocused again, and the driver hands
 focus back about 0.3s after each keypress by design. One edge is the healthy
@@ -786,9 +786,9 @@ lookup, the startup-feedback reader, and the run tail.
 
 | # | test | precondition | what it adds |
 |---|---|---|---|
-| 1 | `TestRealtestStartTheEditor` | no Emacs answering; `bin/realtest.sh` quits a standing one under `AGENT_REPL_REALTEST_TAKEOVER=1`, before this and before every other cold-start realtest in a sweep | the baseline: every phase, tab, panel, key self-test and harvest |
+| 1 | `TestRealtestStartTheEditor` | no Emacs answering; `bin/realtest.sh` quits a standing one under `ZETTEL_REALTEST_TAKEOVER=1`, before this and before every other cold-start realtest in a sweep | the baseline: every phase, tab, panel, key self-test and harvest |
 | 2 | `TestRealtestRestartWithTheDaemonUp` | exactly one daemon already serving | the QUIT is the test's own act, and the daemon must be ADOPTED: `elisp.daemon.adopted` present, `elisp.daemon.started` absent, the lifecycle settling on `adopted` and never `ready`, `Phases.DaemonPath` reading "adopted", and the daemon's pid unchanged across the restart |
-| 3 | `TestRealtestStartWithTheDaemonDown` | NO daemon running; the test refuses and names the pid rather than stopping the owner's. The runner stops it under `AGENT_REPL_REALTEST_STOP_DAEMON=1`, and skips realtest 3 without that consent | the daemon must be SPAWNED, and the user-visible feedback during the wait is asserted: the mode-line lifecycle `starting` → `linking` → `ready`, and the minibuffer echoes "starting the daemon…", "linking to the daemon…", "daemon ready", "loading workspaces (n/m)…" |
+| 3 | `TestRealtestStartWithTheDaemonDown` | NO daemon running; the test refuses and names the pid rather than stopping the owner's. The runner stops it under `ZETTEL_REALTEST_STOP_DAEMON=1`, and skips realtest 3 without that consent | the daemon must be SPAWNED, and the user-visible feedback during the wait is asserted: the mode-line lifecycle `starting` → `linking` → `ready`, and the minibuffer echoes "starting the daemon…", "linking to the daemon…", "daemon ready", "loading workspaces (n/m)…" |
 
 Two things about the feedback assertions, both easy to get wrong:
 
@@ -882,7 +882,7 @@ measured, not guessed").
 So realtest 1 is a measurement first and a gate second, and the two are
 distinguished in the open:
 
-- `AGENT_REPL_REALTEST_MEASURE=1` — the one cold start runs, every phase timing
+- `ZETTEL_REALTEST_MEASURE=1` — the one cold start runs, every phase timing
   is reported at the site, the manifest is written, the LOG HARVEST is enforced,
   and the output says once that the phase budgets are not. Nothing green here
   can be mistaken for a passed budget.
@@ -913,10 +913,10 @@ The sources are the ones `logging-contract.md` names, and nothing else:
 | source | what |
 |---|---|
 | the five canonical per-workspace links | `<workspace>/.claude/emacs/{emacs,daemon,shim,webapp,sidecar}.log`, read through the LINK and never through a target path constructed by a reader |
-| the elisp global sink | `agent-repl-log-file-name` — `~/.claude-emacs/logs/emacs.central.log`, plus `.prev`. Both earlier defaults (`~/.claude-emacs/doom-agent-repl.log` and `$TMPDIR/doom-agent-repl-<uid>/doom-agent-repl.log`) are retired and hold only historical records; no run harvests them |
+| the elisp global sink | `zettel-workspace-log-file-name` — `~/.claude-emacs/logs/emacs.central.log`, plus `.prev`. Both earlier defaults (`~/.claude-emacs/doom-zettel.log` and `$TMPDIR/doom-zettel-<uid>/doom-zettel.log`) are retired and hold only historical records; no run harvests them |
 | the daemon's global sink | `~/.claude-emacs/logs/daemon.run.log` and its rotation siblings |
-| the two services' global sinks | `~/.cache/agent-repl/log/shim-store.log`, `shim-claude-sidecar.log`, with rotation siblings |
-| the two services' stderr | `~/.cache/agent-repl/log/*.err.log` |
+| the two services' global sinks | `~/.cache/zettel/log/shim-store.log`, `shim-claude-sidecar.log`, with rotation siblings |
+| the two services' stderr | `~/.cache/zettel/log/*.err.log` |
 | Emacs's `*Messages*` | read through `emacsclient`; a cold start makes the whole buffer the run window |
 | Emacs's `*Warnings*` | read through the same probe, by the BETWEEN-SWEEPS scan only. A realtest's own window has no use for it — a cold start's editor has raised no warnings yet — but the gap between sweeps is exactly where the buffer the owner sees fills up |
 

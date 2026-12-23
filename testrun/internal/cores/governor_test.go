@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/logging/hostcpu"
-	"agentrepl/logging/hostpower"
-	"agentrepl/testrun/internal/seats"
+	"zettel/logging/hostcpu"
+	"zettel/logging/hostpower"
+	"zettel/testrun/internal/seats"
 )
 
 func TestLimitsName(t *testing.T) {

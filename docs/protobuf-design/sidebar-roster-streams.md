@@ -31,7 +31,7 @@ a whole roster is still every subscription's first frame.
   first push of every subscription carries every stream. There is no row-level
   add, remove or patch message anywhere.
 - **Reopens.** `frontend.v1.WorkspaceRoster` as the one whole-roster message;
-  `agentrepl.v1.WatchWorkspaceRosterResponse.roster`.
+  `zettel.v1.WatchWorkspaceRosterResponse.roster`.
 - **Does not claim.** It does not forbid the webapp keeping DOM for a section
   whose snapshot is equal to the one it drew (`keepOrDraw`): that is drawing,
   not wire.
@@ -42,7 +42,7 @@ a whole roster is still every subscription's first frame.
   longer in the roster. The roster keeps only metadata about them.
 - **Consequences.** `frontend.v1.RosterMergedRepoGroup.merged_rows` is
   retired; the group carries `frontend.v1.RosterMergedRepoGroupSummary`. Rows
-  come from `agentrepl.v1.ListMergedWorkspaces`. Every daemon and editor reader
+  come from `zettel.v1.ListMergedWorkspaces`. Every daemon and editor reader
   of merged rows moves to that request or to the registry.
 - **Does not claim.** Closed workspaces that never merged are not "finished"
   in this sense: they stay on a stream (the closed stream), because the editor
@@ -63,7 +63,7 @@ a whole roster is still every subscription's first frame.
 
 The default sequence, walked alone: transport (unchanged: the existing
 `WatchWorkspaceRoster` server stream and the page mux
-`agentrepl.v1.PageFrame`, which wraps the response unchanged) → endpoint
+`zettel.v1.PageFrame`, which wraps the response unchanged) → endpoint
 inventory (the stream's response, one new unary rpc) → conventions (the
 package's `oneof result { success; error; }`, kept) → shapes, the stream
 container first, then the merged section, then the new endpoint.
@@ -86,7 +86,7 @@ container first, then the merged section, then the new endpoint.
 
 **What.** New `frontend.v1.RosterPush { revision, optional workspaces,
 optional merge_queue, optional recently_merged, optional closed }`.
-`agentrepl.v1.WatchWorkspaceRosterResponse.push` gains `streams` (tag 3) and
+`zettel.v1.WatchWorkspaceRosterResponse.push` gains `streams` (tag 3) and
 retires `roster` (tag 1). `frontend.v1.WorkspaceRoster` keeps the open
 repository view, backlog, open-section heading, selection, version, app
 switcher, threads and cold gates, and retires `recently_merged` (3),
@@ -105,7 +105,7 @@ undrawn by the webapp but decoded by it and by Emacs on every one. They change
 only when a workspace closes or reopens, so they are a stream of their own.
 
 **Why the revision moved to the push.** Verbs answer a revision
-(`agentrepl.v1.OpenTabsOpenedReady.roster_revision`,
+(`zettel.v1.OpenTabsOpenedReady.roster_revision`,
 `SelectWorkspaceSuccess`, `SetWorkspaceNameSuccess`, ...) meaning "every
 roster at or above it carries the change". A per-stream revision would break
 that: a push at R that leaves `workspaces` out (unchanged) would leave a
@@ -149,7 +149,7 @@ cannot cover them. Instead:
 - `frontend.v1.RosterMergedSection.merged_revision` is a
   `frontend.v1.RosterMergedRevision`: the push revision in which the SET of
   merged workspaces last changed. Every page answer carries the same token
-  (`agentrepl.v1.ListMergedWorkspacesSuccess.revision`).
+  (`zettel.v1.ListMergedWorkspacesSuccess.revision`).
 - The set changes only in a push that also moves the workspace out of (merge
   landing) or into (merged workspace reopened) the workspaces stream.
 - The page draws its loaded pages only when every one carries the summary's
@@ -248,7 +248,7 @@ owner has not asked for. If the owner reads "identity and order only" as
 excluding it, that is a one-field removal plus the clock's removal from
 `webapp/src/sidebar/merge-queue-view.ts` `drawRosterMergeQueueWaiting`.
 
-### 5. `agentrepl.v1.ListMergedWorkspaces`
+### 5. `zettel.v1.ListMergedWorkspaces`
 
 **What.** New `endpoint_list_merged_workspaces.proto`; service entry in the
 SIDEBAR section. Request: `optional repository` (unset = every repository),
@@ -277,12 +277,12 @@ more { rows, omitted } } }` | `error { unknown_repository | not_ready }`.
 | `daemon/internal/resolve/sidebar/rowof.go` `findRow` / `Row` | `rosterwalk.AllRows` of the last roster | the last push's streams, and a merged workspace's row resolved on demand |
 | `daemon/internal/composermentions/roster.go` `RosterNames` | open + backlogged of the roster | the same, off the workspaces stream (merged were never read) |
 | `daemon/internal/rostermirror/mirror.go` | every row of each roster | holds the latest snapshot of each stream it is sent and reads open, backlogged and closed; merged workspaces are never served, so never mirrored |
-| `daemon/internal/server/workspace_mentions.go`, `daemon/cmd/agent-repld/agentcli.go` | `rosterwalk.OpenRows(roster)` | the workspaces stream |
+| `daemon/internal/server/workspace_mentions.go`, `daemon/cmd/zettel/agentcli.go` | `rosterwalk.OpenRows(roster)` | the workspaces stream |
 | `proto/helpers/go/rosterwalk` `MergedRows`, `AllRows` | merged rows of the roster | `MergedRows` removed; `AllRows` walks a push's streams |
-| Emacs `lisp/roster.el` `agent-repl-roster-walk` | merged band rows walked | not walked; the closed stream walked |
+| Emacs `lisp/roster.el` `zettel-workspace-roster-walk` | merged band rows walked | not walked; the closed stream walked |
 | Emacs switcher `lisp/commands.el` (`SPC p p`, `SPC p P`) | merged rows off the roster | `ListMergedWorkspaces`, every repository, most recently merged: the first three pages for the 25 most recent, every page for `SPC p P` |
-| Emacs verbs name lookups (`lisp/verbs.el` `agent-repl-verbs--all-rows`) | every walked row, merged included | streams first, then the merged pages |
-| Emacs log retention (`lisp/core.el` `agent-repl--roster-workspace-dirs`) | every walked row's dir, merged included | streams' dirs plus every merged page's dirs |
+| Emacs verbs name lookups (`lisp/verbs.el` `zettel-workspace-verbs--all-rows`) | every walked row, merged included | streams first, then the merged pages |
+| Emacs log retention (`lisp/core.el` `zettel-workspace--roster-workspace-dirs`) | every walked row's dir, merged included | streams' dirs plus every merged page's dirs |
 
 ### 7. The webapp's merged band loads and unloads for real
 

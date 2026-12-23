@@ -7,14 +7,14 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	testrunv1 "agentrepl/proto/testrun/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/testcases"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/testcases"
 )
 
-// testcases.go — the workspace's record of its test cases, which `agent-repld
-// test run -rerun` runs (agentrepl.v1.RunTestsRerun). EVERY RUN A WORKSPACE
+// testcases.go — the workspace's record of its test cases, which `zettel
+// test run -rerun` runs (zettel.v1.RunTestsRerun). EVERY RUN A WORKSPACE
 // STARTS IS RECORDED, as the cases it named (testcases.Of), before it runs;
 // a dry run runs nothing and records nothing. A RERUN RUNS THE RECORD, each
 // case its own selection, with the runner told to drop every case the tree no

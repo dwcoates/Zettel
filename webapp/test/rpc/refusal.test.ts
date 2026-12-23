@@ -4,8 +4,8 @@ import {
   FinishWorkspaceErrorSchema,
   FinishWorkspaceTransferringAwaySchema,
   FinishWorkspaceWorkspaceRefMismatchSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_finish_workspace_pb";
-import { OpenInEditorErrorSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_open_in_editor_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
+import { OpenInEditorErrorSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_open_in_editor_pb";
 import { oneofArms } from "../arms.js";
 import { isMalformedView } from "../../src/rpc/malformed.js";
 import { spyLog } from "../log-spy.js";

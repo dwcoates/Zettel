@@ -14,9 +14,9 @@ package server
 import (
 	"context"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
-	"agentrepl/shim-store/internal/db"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
+	"zettel/shim-store/internal/db"
 )
 
 // The storage layer's result types, aliased so `*db.DB` satisfies Store with

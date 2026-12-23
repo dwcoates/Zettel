@@ -8,7 +8,7 @@ import {
 import {
   SelectInEditorResponseSchema,
   type SelectInEditorRequest,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_select_in_editor_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
 import { scriptedAppContext } from "../../rpc/app-context.js";
 import { RecordingSink, WORKSPACE } from "../harness.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";

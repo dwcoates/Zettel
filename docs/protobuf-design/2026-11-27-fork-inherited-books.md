@@ -7,7 +7,7 @@ task still runs in the parent. The fork's shim asked the store for the task's
 originating call under its own lineage, found none, and warned that the
 notification names no originating call (production, 2026-11-28T01:14:46Z,
 workspace `extract-service-skill-landing`, task `ae240f16f5d5ea241` spawned
-by the parent `agent-repl-refactor-plan`). The shim knew nothing of its
+by the parent `zettel-refactor-plan`). The shim knew nothing of its
 lineage, so it could tell an origin's task from a real defect only by guessing.
 
 ## Assumptions (autonomous design)

@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
 // THE DAEMON'S FORMER WATCHER TABLES ARE HISTORY (watchertables.go): no build

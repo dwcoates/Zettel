@@ -1,7 +1,6 @@
 package harness
 
 import (
-	"agent-repld/internal/procgroup"
 	"bufio"
 	"context"
 	"errors"
@@ -16,6 +15,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"zettel/daemon/internal/procgroup"
 )
 
 // TestKillNeverSignalsAReapedProcess pins the property that keeps the cleanup

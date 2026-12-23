@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	sharedlogging "agentrepl/logging"
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	sharedlogging "zettel/logging"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 func TestAFileScopedDiagnosticReachesClientLogWithItsCompleteShape(t *testing.T) {
@@ -19,7 +19,7 @@ func TestAFileScopedDiagnosticReachesClientLogWithItsCompleteShape(t *testing.T)
 	captured := loadCapturedSession(t)
 	workspaceDir := t.TempDir()
 	opts := defaultSidecarOptions(t, store.Socket, tree)
-	opts.ExtraEnv = []string{"AGENT_REPL_LOG_LEVEL=debug"}
+	opts.ExtraEnv = []string{"ZETTEL_LOG_LEVEL=debug"}
 	process := startSidecar(t, opts)
 	transcript := newGrowingFile(t, tree.sessionPath(captured.Slug, captured.Session))
 
@@ -29,7 +29,7 @@ func TestAFileScopedDiagnosticReachesClientLogWithItsCompleteShape(t *testing.T)
 			retargetSession(t, decodeRecord(t, line), captured.Session, workspaceDir)))
 	}
 	awaitCursorInBatches(ctx, t, store, transcript.Path(), transcript.Offset())
-	request := process.Daemon.awaitRequest(ctx, func(req *agentreplv1.ClientLogRequest) bool {
+	request := process.Daemon.awaitRequest(ctx, func(req *zettelv1.ClientLogRequest) bool {
 		return req.GetRecord().GetOperation() == "convert-line"
 	})
 

@@ -19,7 +19,7 @@
  *
  * A TYPED ANSWER IS THE EDITOR'S. The free-text "Other" escape is always
  * available, and it is typed in the editor's composer: a plain send made while
- * the card stands answers its shown question (agentrepl.v1.
+ * the card stands answers its shown question (zettel.v1.
  * SubmitPromptAskAnswered). The card draws what was typed; it has no text field
  * of its own.
  *
@@ -51,7 +51,7 @@ import { setInlineMarkdown } from "../../markdown.js";
 import {
   UpdateQuestionDraftResponseSchema,
   type UpdateQuestionDraftResponse,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_update_question_draft_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_update_question_draft_pb";
 import {
   FeedQuestionGivenAnswerSchema,
   type FeedQuestion,

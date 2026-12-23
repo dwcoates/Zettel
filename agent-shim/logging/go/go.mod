@@ -1,4 +1,4 @@
-module agentrepl/logging
+module zettel/logging
 
 go 1.24.0
 

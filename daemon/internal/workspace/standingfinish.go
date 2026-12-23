@@ -6,15 +6,15 @@ import (
 	"fmt"
 	"strings"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/wsm"
 )
 
 const opStandingFinish = "daemon.workspace.standing_finish"
@@ -22,7 +22,7 @@ const opStandingFinish = "daemon.workspace.standing_finish"
 // FinishWaits is everything that blocks a delivered or abandoned finish: the
 // quietness blockers (blockedClose) and, for a user's or an agent's finish,
 // the family rule (wsm.HasOpenChildrenError). Each clears on its own, which is
-// what lets a finish stand (agentrepl.v1.FinishWorkspaceDelivered.stand).
+// what lets a finish stand (zettel.v1.FinishWorkspaceDelivered.stand).
 type FinishWaits struct {
 	// Blocked is the quietness evidence, nil while the workspace is quiet.
 	Blocked *footer.FinishBlocked
@@ -60,15 +60,15 @@ func (w FinishWaits) standing() *footer.FinishBlocked {
 	return &out
 }
 
-// Proto is W on the wire (agentrepl.v1.WorkspaceFinishWaits): the quietness
+// Proto is W on the wire (zettel.v1.WorkspaceFinishWaits): the quietness
 // evidence with its composed sentence, and the family refusal's members.
-func (w FinishWaits) Proto() *agentreplv1.WorkspaceFinishWaits {
-	out := &agentreplv1.WorkspaceFinishWaits{}
+func (w FinishWaits) Proto() *zettelv1.WorkspaceFinishWaits {
+	out := &zettelv1.WorkspaceFinishWaits{}
 	if w.Blocked != nil {
 		out.Blocked = finishBlockedProto(w.Blocked)
 	}
 	if f := w.Family; f != nil {
-		out.OpenChildren = &agentreplv1.WorkspaceHasOpenChildren{
+		out.OpenChildren = &zettelv1.WorkspaceHasOpenChildren{
 			Parent: f.Parent.Ref(), Children: familyRefs(f.Children), LandingInto: familyRefs(f.LandingInto),
 		}
 	}
@@ -76,12 +76,12 @@ func (w FinishWaits) Proto() *agentreplv1.WorkspaceFinishWaits {
 }
 
 // finishBlockedProto is BLOCKED on the wire
-// (agentrepl.v1.WorkspaceFinishBlocked): THE ONE MAPPING of the quietness
+// (zettel.v1.WorkspaceFinishBlocked): THE ONE MAPPING of the quietness
 // evidence, which the `blocked` refusal (refuseBlockedFinish) and a standing
 // finish's waits (FinishWaits.Proto) both carry, so the two can never say it
 // differently.
-func finishBlockedProto(b *footer.FinishBlocked) *agentreplv1.WorkspaceFinishBlocked {
-	return &agentreplv1.WorkspaceFinishBlocked{
+func finishBlockedProto(b *footer.FinishBlocked) *zettelv1.WorkspaceFinishBlocked {
+	return &zettelv1.WorkspaceFinishBlocked{
 		TurnInFlight: b.TurnInFlight, LiveWork: b.LiveWork,
 		MergeQueued: b.MergeQueued, Summary: b.Detail,
 	}
@@ -153,7 +153,7 @@ func (v *verbs) finishWaits(ctx context.Context, log dlog.Logger, record wsm.Wor
 
 // FinishStanding is a delivered or abandoned finish, as OUTCOME, that STANDS
 // when something that clears on its own blocks it
-// (agentrepl.v1.FinishWorkspaceDelivered.stand): a workspace whose running
+// (zettel.v1.FinishWorkspaceDelivered.stand): a workspace whose running
 // turn is all the finish waits on, or that is quiet with no open children,
 // finishes now through Finish, which interrupts that turn (answering nil),
 // and any other is registered as the workspace's standing finish request by

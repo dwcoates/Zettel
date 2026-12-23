@@ -3,8 +3,8 @@ package sessionwatcher
 import (
 	"sync"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/lockwatch"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/lockwatch"
 )
 
 // THE ROSTER AND THE TOPBAR ARE TOLD OFF THE WATCHER'S LOCK.
@@ -27,7 +27,7 @@ import (
 // own hold queued has reached its view, exactly as a call made under the
 // lock had.
 //
-// THE ROSTER IS TOLD THROUGH ITS POSTING VIEW (cmd/agent-repld graph.go), so
+// THE ROSTER IS TOLD THROUGH ITS POSTING VIEW (cmd/zettel graph.go), so
 // a roster edge only takes its place in the roster's queue and the delivery
 // lock is never held across a roster render (sidebar combine.go's lock
 // order): on 2026-11-23 a handover's successor fired the stall on this lock

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"agent-repld/internal/semver"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/semver"
+	"zettel/daemon/internal/wsm"
 )
 
 func TestAOneShotRequestMarksTheRequesterAndRepublishesTheRoster(t *testing.T) {
@@ -41,10 +41,10 @@ func TestAOneShotMergeClosesTheRequesterOnceItLands(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/agent-repl/daemon/x.go"}
+	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
 	h.gatePasses("daemon")
 	h.git.tagsMerged = []string{"0.0.1"}
-	// An agent's merge onto agent-repl's master names its version increment.
+	// An agent's merge onto Zettel's master names its version increment.
 	source := ownBranch
 	source.Version = &wsm.VersionIncrement{Part: semver.Patch, ChangelogLine: "Fix the footer"}
 	if err := h.requestOneShot(t, source); err != nil {

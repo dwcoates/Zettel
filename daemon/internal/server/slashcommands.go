@@ -5,11 +5,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 )
 
 // SlashCommandCatalogs answers a workspace's standing slash-command catalog,
@@ -24,10 +24,10 @@ type SlashCommandCatalogs interface {
 // error: a workspace whose session has not read its runtime yet is ordinary.
 func (s *server) ListSlashCommands(
 	ctx context.Context,
-	req *connect.Request[agentreplv1.ListSlashCommandsRequest],
-) (*connect.Response[agentreplv1.ListSlashCommandsResponse], error) {
+	req *connect.Request[zettelv1.ListSlashCommandsRequest],
+) (*connect.Response[zettelv1.ListSlashCommandsResponse], error) {
 	const rpc = "ListSlashCommands"
-	resp := &agentreplv1.ListSlashCommandsResponse{}
+	resp := &zettelv1.ListSlashCommandsResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
@@ -37,8 +37,8 @@ func (s *server) ListSlashCommands(
 		subject.Log.Debug("daemon.server.list_slash_commands", "answered that no catalog has been stated", dlog.Context{
 			"branch": "unstated",
 		})
-		resp.Result = &agentreplv1.ListSlashCommandsResponse_Success{Success: &agentreplv1.ListSlashCommandsSuccess{
-			Catalog: &agentreplv1.ListSlashCommandsSuccess_Unstated{Unstated: &agentreplv1.ListSlashCommandsUnstated{}},
+		resp.Result = &zettelv1.ListSlashCommandsResponse_Success{Success: &zettelv1.ListSlashCommandsSuccess{
+			Catalog: &zettelv1.ListSlashCommandsSuccess_Unstated{Unstated: &zettelv1.ListSlashCommandsUnstated{}},
 		}}
 		return connect.NewResponse(resp), nil
 	}
@@ -46,8 +46,8 @@ func (s *server) ListSlashCommands(
 		"branch":   "stated",
 		"commands": len(catalog.GetCommands()),
 	})
-	resp.Result = &agentreplv1.ListSlashCommandsResponse_Success{Success: &agentreplv1.ListSlashCommandsSuccess{
-		Catalog: &agentreplv1.ListSlashCommandsSuccess_Stated{Stated: &agentreplv1.ListSlashCommandsStated{Catalog: catalog}},
+	resp.Result = &zettelv1.ListSlashCommandsResponse_Success{Success: &zettelv1.ListSlashCommandsSuccess{
+		Catalog: &zettelv1.ListSlashCommandsSuccess_Stated{Stated: &zettelv1.ListSlashCommandsStated{Catalog: catalog}},
 	}}
 	return connect.NewResponse(resp), nil
 }

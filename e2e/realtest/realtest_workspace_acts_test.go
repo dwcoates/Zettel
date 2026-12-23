@@ -117,7 +117,7 @@ var (
 		Why:       "the workspace prefix of the leader map; on its own it only opens that prefix",
 	}
 	// wsActNewWorkspaceKey is the `n` of `SPC TAB n`, bound to
-	// `agent-repl-create-workspace` (lisp/keybindings.el).
+	// `zettel-workspace-create-workspace` (lisp/keybindings.el).
 	//
 	// IT IS THE DYNAMIC CREATE (owner ruling, 2026-09-12): it asks for the
 	// initial prompt and NOTHING else. The repository is the one the current
@@ -131,7 +131,7 @@ var (
 		Why:       "completes `SPC TAB n`, which opens the create command's initial-prompt read",
 	}
 	// wsActRegisterKey is the `C-n` of `SPC TAB C-n`, bound to
-	// `agent-repl-add-project-workspace`.
+	// `zettel-workspace-add-project-workspace`.
 	wsActRegisterKey = Chord{
 		Emacs:     "C-n",
 		Keycode:   45,
@@ -139,10 +139,10 @@ var (
 		Why:       "completes `SPC TAB C-n`, which opens the register command's directory prompt",
 	}
 	// wsActOpenKey is the `O` of `SPC TAB O`, bound to
-	// `agent-repl-open-workspace`.
+	// `zettel-workspace-open-workspace`.
 	//
 	// SHIFTED SINCE THE 2026-09-12 OWNER RULING. `SPC TAB o` is the one-shot
-	// create now (`agent-repl-create-oneshot`), and re-opening a closed
+	// create now (`zettel-workspace-create-oneshot`), and re-opening a closed
 	// workspace moved to the capital. A harness still pressing the lowercase
 	// one raises "One-shot commission: " and would create a workspace where it
 	// meant to re-open one, which is what the 2026-09-13 sweep did.
@@ -368,8 +368,8 @@ func wsActScratchRepo(t *testing.T, parent, name string) string {
 
 	steps := [][]string{
 		{"init", "-b", "master"},
-		{"-c", "user.name=agent-repl realtest", "-c", "user.email=realtest@localhost", "add", "README.md"},
-		{"-c", "user.name=agent-repl realtest", "-c", "user.email=realtest@localhost",
+		{"-c", "user.name=zettel realtest", "-c", "user.email=realtest@localhost", "add", "README.md"},
+		{"-c", "user.name=zettel realtest", "-c", "user.email=realtest@localhost",
 			"-c", "commit.gpgsign=false", "commit", "-m", "the scratch repository's one commit"},
 	}
 	for _, args := range steps {
@@ -510,11 +510,11 @@ func wsActRosterRows(ctx context.Context, client *Client) ([]wsActRow, error) {
 	raw, err := client.Read(ctx, `(mapcar
   (lambda (row)
     (format "%s\037%s\037%s\037%s"
-            (or (plist-get (agent-repl-verbs--row-ref row) :id) "")
-            (or (agent-repl-verbs--row-name row) "")
-            (or (plist-get (agent-repl-verbs--row-ref row) :dir) "")
-            (if (agent-repl-verbs--row-closed-p row) "closed" "open")))
-  (agent-repl-verbs--all-rows))`)
+            (or (plist-get (zettel-verbs--row-ref row) :id) "")
+            (or (zettel-verbs--row-name row) "")
+            (or (plist-get (zettel-verbs--row-ref row) :dir) "")
+            (if (zettel-verbs--row-closed-p row) "closed" "open")))
+  (zettel-workspace-verbs--all-rows))`)
 	if err != nil {
 		return nil, err
 	}
@@ -556,7 +556,7 @@ func wsActRowByDir(rows []wsActRow, dir string) (wsActRow, bool) {
 // wsActTabOrder reads the names of the tabs Emacs has actually drawn, in the
 // order the bar draws them.
 //
-// `agent-repl-roster--tab-order` is the ONE list the bar is drawn from
+// `zettel-workspace-roster--tab-order` is the ONE list the bar is drawn from
 // (lisp/roster.el sets it at the end of every reconcile), so it is the
 // editor's own answer to "which tabs exist" rather than a second reckoning
 // this side would have to keep in step.
@@ -567,9 +567,9 @@ func wsActRowByDir(rows []wsActRow, dir string) (wsActRow, bool) {
 // which is exactly what a nuke does to the log that would have recorded its
 // own teardown.
 func wsActTabOrder(ctx context.Context, client *Client) ([]string, error) {
-	raw, err := client.Read(ctx, `(if (boundp 'agent-repl-roster--tab-order)
-    (append agent-repl-roster--tab-order nil)
-  (error "agent-repl: the roster holds no tab order"))`)
+	raw, err := client.Read(ctx, `(if (boundp 'zettel-workspace-roster--tab-order)
+    (append zettel-workspace-roster--tab-order nil)
+  (error "zettel: the roster holds no tab order"))`)
 	if err != nil {
 		return nil, err
 	}
@@ -599,9 +599,9 @@ func wsActRepoSections(ctx context.Context, client *Client) ([]wsActSection, err
 	raw, err := client.Read(ctx, `(mapcar
   (lambda (section)
     (format "%s\037%s"
-            (or (agent-repl-verbs--section-label section) "")
-            (or (plist-get (agent-repl-verbs--section-ref section) :dir) "")))
-  (agent-repl-verbs--repo-sections))`)
+            (or (zettel-verbs--section-label section) "")
+            (or (plist-get (zettel-verbs--section-ref section) :dir) "")))
+  (zettel-verbs--repo-sections))`)
 	if err != nil {
 		return nil, err
 	}
@@ -635,7 +635,7 @@ func wsActSectionForDir(sections []wsActSection, dir string) (wsActSection, bool
 // Trailing separators are dropped and both sides are canonicalized where the
 // path still exists, because the daemon normalizes what it is handed and
 // Emacs adds a trailing separator of its own (`file-name-as-directory` in
-// `agent-repl-add-project-workspace`). A comparison that took either spelling
+// `zettel-workspace-add-project-workspace`). A comparison that took either spelling
 // literally would report a registered directory as unregistered.
 func wsActSameDir(a, b string) bool {
 	norm := func(p string) string {
@@ -675,7 +675,7 @@ func wsActSameDir(a, b string) bool {
 // completed the sequence (realtest 7 does exactly this).
 //
 // Nothing here reaches past a command into the verb layer. A test that called
-// `agent-repl-verb-create` would be testing the wire call and saying nothing
+// `zettel-workspace-verb-create` would be testing the wire call and saying nothing
 // about the command the owner actually invokes.
 
 // wsActRegisterDirectory registers `dir` through `SPC TAB C-n`'s command.
@@ -683,7 +683,7 @@ func wsActRegisterDirectory(ctx context.Context, client *Client, dir string) err
 	form := fmt.Sprintf(`(progn
   (require 'cl-lib)
   (cl-letf (((symbol-function 'read-directory-name) (lambda (&rest _) %q)))
-    (call-interactively #'agent-repl-add-project-workspace))
+    (call-interactively #'zettel-workspace-add-project-workspace))
   t)`, dir)
 	_, err := client.Read(ctx, form)
 	return err
@@ -695,7 +695,7 @@ func wsActRegisterDirectory(ctx context.Context, client *Client, dir string) err
 // its repository from the workspace the editor is standing on and lets the
 // daemon mint the name, so the only read to answer is "Initial prompt: ".
 // Neither a repository nor a name is a parameter here any more: a caller that
-// wants to name either wants `agent-repl-create-workspace-static`, which is a
+// wants to name either wants `zettel-create-workspace-static`, which is a
 // different command on a different key.
 //
 // THE PROMPT IS LEFT BLANK, and that is a choice about what these realtests are
@@ -725,7 +725,7 @@ func wsActCreateWorkspace(ctx context.Context, client *Client) error {
             ((symbol-function 'completing-read)
              (lambda (prompt &rest _)
                (error "realtest: the dynamic create asked a completing-read it should not ask: %S" prompt))))
-    (call-interactively #'agent-repl-create-workspace))
+    (call-interactively #'zettel-workspace-create-workspace))
   t)`
 	_, err := client.Read(ctx, form)
 	return err
@@ -741,12 +741,12 @@ func wsActCreateWorkspace(ctx context.Context, client *Client) error {
 // and, if that repository were one of the owner's, would be a realtest writing
 // where the standing decision says it may not.
 //
-// It calls `agent-repl-verbs--section-of-ws` rather than re-deriving the
+// It calls `zettel-verbs--section-of-ws` rather than re-deriving the
 // section this side, so the check and the act cannot disagree.
 func wsActDynamicRepository(ctx context.Context, client *Client) (string, error) {
-	return client.ReadString(ctx, `(let* ((section (agent-repl-verbs--section-of-ws
-                                    (agent-repl--ws-current-name)))
-        (ref (and section (agent-repl-verbs--section-ref section))))
+	return client.ReadString(ctx, `(let* ((section (zettel-verbs--section-of-ws
+                                    (zettel-workspace--ws-current-name)))
+        (ref (and section (zettel-verbs--section-ref section))))
    (or (plist-get ref :dir) ""))`)
 }
 
@@ -775,7 +775,7 @@ func wsActRequireDynamicRepository(ctx context.Context, t *testing.T, client *Cl
 // nothing is stubbed. Abandoned, because a realtest's scratch work is given
 // up, and an abandoned finish is never refused for uncommitted changes.
 func wsActFinishWorkspace(ctx context.Context, client *Client, name string) error {
-	_, err := client.Read(ctx, fmt.Sprintf(`(progn (agent-repl-finish-workspace %q :abandoned) t)`, name))
+	_, err := client.Read(ctx, fmt.Sprintf(`(progn (zettel-workspace-finish-workspace %q :abandoned) t)`, name))
 	return err
 }
 
@@ -785,7 +785,7 @@ func wsActOpenWorkspace(ctx context.Context, client *Client, name string) error 
 	form := fmt.Sprintf(`(progn
   (require 'cl-lib)
   (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) %q)))
-    (call-interactively #'agent-repl-open-workspace))
+    (call-interactively #'zettel-workspace-open-workspace))
   t)`, name)
 	_, err := client.Read(ctx, form)
 	return err
@@ -806,7 +806,7 @@ func wsActMinibufferPrompt(ctx context.Context, client *Client) (string, error) 
 // it reached the command the plan says it is bound to.
 //
 // THE PROOF IS THE COMMAND'S OWN FIRST PROMPT. `SPC TAB O` is
-// `agent-repl-open-workspace` and nothing else asks "Open workspace: ", so that
+// `zettel-workspace-open-workspace` and nothing else asks "Open workspace: ", so that
 // prompt standing in the minibuffer is evidence the keymap resolved the chord —
 // evidence that an elisp call performing the same act could never produce.
 // `(recent-keys)` is read alongside it, exactly as realtest 1's key self-test

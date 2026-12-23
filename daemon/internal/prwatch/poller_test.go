@@ -11,12 +11,12 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ghclient"
-	"agent-repld/internal/hotspotpace"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/watcherhost"
-	"agent-repld/internal/watcherstore"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ghclient"
+	"zettel/daemon/internal/hotspotpace"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/watcherhost"
+	"zettel/daemon/internal/watcherstore"
 )
 
 func TestANewCommentIsToldOnceUnderItsOrigin(t *testing.T) {
@@ -162,7 +162,7 @@ func TestRejectedCredentialsAreToldOncePerFailure(t *testing.T) {
 
 	// Assert
 	told := r.told()
-	if len(told) != 1 || !contains(told[0], "GitHub rejected agent-repl's credentials") {
+	if len(told) != 1 || !contains(told[0], "GitHub rejected Zettel's credentials") {
 		t.Fatalf("told = %q, want one notice of the rejected credentials", told)
 	}
 	if _, ok := dlog.FindRecord(r.log.Records(), dlog.RecordQuery{Level: "info", Operation: opPoll,
@@ -660,7 +660,7 @@ func TestAnUnusableConfigFailsTheSubscription(t *testing.T) {
 
 	// Assert
 	subs, _ := r.db.WorkspacePullRequestSubscriptions(context.Background(), r.ws)
-	if len(subs) != 1 || subs[0].Failing == nil || !contains(subs[0].Failing.Detail, "o/r@head2:.agent-repl/lifecycle.yaml") {
+	if len(subs) != 1 || subs[0].Failing == nil || !contains(subs[0].Failing.Detail, "o/r@head2:.zettel/lifecycle.yaml") {
 		t.Fatalf("subscriptions = %+v, want one failing, naming the file", subs)
 	}
 	if told := r.told(); len(told) != 0 {

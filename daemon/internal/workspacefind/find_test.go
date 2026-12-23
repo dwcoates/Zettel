@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/wsm"
 )
 
 // at is a fixed instant DAYS days into the fixture's calendar.
@@ -436,7 +436,7 @@ func TestIsAgentTurn(t *testing.T) {
 		{name: "a user prompt", turn: turn("w", conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, "", 0), want: true},
 		{name: "a prompt another workspace sent", turn: turn("w", conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, "", 0), want: true},
 		{name: "a daemon brief", turn: turn("w", conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_CREATED, "", 0), want: true},
-		{name: "a skill the user typed", turn: turn("w", conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, "/agent-repl-install", 0), want: true},
+		{name: "a skill the user typed", turn: turn("w", conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, "/zettel-install", 0), want: true},
 		{name: "a typed compaction", turn: turn("w", conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, "/compact keep the plan", 0), want: false},
 		{name: "the daemon's compaction", turn: turn("w", conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_COMPACT, "", 0), want: false},
 		{name: "a restart's re-drive", turn: turn("w", conversationv1.PromptOrigin_PROMPT_ORIGIN_RESUME_AFTER_RESTART, "", 0), want: false},

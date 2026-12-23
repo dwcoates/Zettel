@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	rmv1 "agentrepl/proto/resourcemanager/v1"
+	rmv1 "zettel/proto/resourcemanager/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/procmetrics"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/procmetrics"
 )
 
 // advertised is a daemon.addr naming address.

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/testtimes"
-	"agentrepl/testrun/testenv"
+	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/testenv"
 )
 
 // The ERT chunk driver (testrun/ert/driver.el) is run here the way an ERT
@@ -37,9 +37,9 @@ func runDriver(t *testing.T, dir string, chunk, roster []string) (string, int) {
 // file with none runs whole), as the suite's chunk builder passes them.
 func runDriverNamed(t *testing.T, dir string, chunk, roster []string, names map[string][]string) (string, int) {
 	t.Helper()
-	form := "(agent-repl-testrun-ert " + strconv.Quote(dir+"/") + " " + lispList(chunk) + " " + lispList(roster) + ")"
+	form := "(zettel-workspace-testrun-ert " + strconv.Quote(dir+"/") + " " + lispList(chunk) + " " + lispList(roster) + ")"
 	if byFile := lispNamesByFile(chunk, names); byFile != "" {
-		form = "(agent-repl-testrun-ert " + strconv.Quote(dir+"/") + " " + lispList(chunk) + " " + lispList(roster) + " " + byFile + ")"
+		form = "(zettel-workspace-testrun-ert " + strconv.Quote(dir+"/") + " " + lispList(chunk) + " " + lispList(roster) + " " + byFile + ")"
 	}
 	return runDriverForm(t, dir, form)
 }
@@ -170,7 +170,7 @@ func TestERTDriver(t *testing.T) {
 
 func TestERTDriverRefusesAnInteractiveEmacs(t *testing.T) {
 	// Arrange: the driver's guard, evaluated with batch mode masked.
-	form := "(let ((noninteractive nil)) (condition-case err (agent-repl-testrun-ert \"/\" nil nil) (user-error (princ (cadr err)) (kill-emacs 0))) (kill-emacs 1))"
+	form := "(let ((noninteractive nil)) (condition-case err (zettel-workspace-testrun-ert \"/\" nil nil) (user-error (princ (cadr err)) (kill-emacs 0))) (kill-emacs 1))"
 	cmd := exec.Command("emacs", "-batch", "-Q", "-l", "ert", "-l", ertDriver(t), "--eval", form)
 	cmd.Env = os.Environ()
 
@@ -277,7 +277,7 @@ func TestERTDriverRefusesNamesOutsideTheirFile(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			dir := twoFileFixture(t)
-			form := "(agent-repl-testrun-ert " + strconv.Quote(dir+"/") + " " + lispList(tt.chunk) + " " + lispList([]string{"test-helpers.el", "test-a.el", "test-b.el"}) +
+			form := "(zettel-workspace-testrun-ert " + strconv.Quote(dir+"/") + " " + lispList(tt.chunk) + " " + lispList([]string{"test-helpers.el", "test-a.el", "test-b.el"}) +
 				" " + lispNamesByFile([]string{"test-a.el", "test-b.el"}, tt.names) + ")"
 
 			// Act
@@ -318,7 +318,7 @@ func TestERTDriverStampsEveryTestsStartForItsCPUShare(t *testing.T) {
 
 // chunkForm is the driver call running CHUNK of DIR against ROSTER.
 func chunkForm(dir string, chunk, roster []string) string {
-	return "(agent-repl-testrun-ert " + strconv.Quote(dir+"/") + " " + lispList(chunk) + " " + lispList(roster) + ")"
+	return "(zettel-workspace-testrun-ert " + strconv.Quote(dir+"/") + " " + lispList(chunk) + " " + lispList(roster) + ")"
 }
 
 func TestERTDriverProfilesAChunkIntoItsProfilesDirectory(t *testing.T) {

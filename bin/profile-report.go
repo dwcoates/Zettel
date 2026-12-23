@@ -1,5 +1,5 @@
 // profile-report.go summarizes one runtime profiling session for
-// bin/profile-agent-repl.sh: per-process CPU and memory from the sampler, the
+// bin/profile-zettel.sh: per-process CPU and memory from the sampler, the
 // hottest frames of every runtime's profile, and the user-visible latencies
 // read off real INFO log edges, ranked by how far each is over the budget a
 // user perceives for that interaction.

@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"agentrepl/testrun/roster"
+	"zettel/testrun/roster"
 )
 
 // goModFile reads a go.mod's module path and the module paths it requires.

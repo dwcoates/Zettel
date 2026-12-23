@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 )
 
 // The message is keyed by the function that called Msg: this test.
@@ -16,7 +16,7 @@ func TestMsgRecordsItsTemplateAndTheFunctionThatMadeIt(t *testing.T) {
 	if m.Template() != "shim {shim} stalled" {
 		t.Errorf("Template = %q", m.Template())
 	}
-	if want := "agentrepl/logging/logsite_test.TestMsgRecordsItsTemplateAndTheFunctionThatMadeIt"; m.Function() != want {
+	if want := "zettel/logging/logsite_test.TestMsgRecordsItsTemplateAndTheFunctionThatMadeIt"; m.Function() != want {
 		t.Errorf("Function = %q, want %q", m.Function(), want)
 	}
 	if m.IsZero() {

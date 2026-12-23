@@ -3,7 +3,7 @@
 //
 // THE USER ASKING FOR THE RETRY NOW (owner ruling, 2026-10-20). A main turn
 // the vendor ended on a retryable failure is retried by the shim on
-// agent-repl's cadence (conversation.v1.SessionVendorErrorRetry); pressing RET
+// Zettel's cadence (conversation.v1.SessionVendorErrorRetry); pressing RET
 // in an empty composer asks for that retry now instead of at the end of the
 // countdown. NOTHING IS SENT AS CONTENT by the caller: the retry is the
 // shim's own continue prompt, exactly as a scheduled one is.
@@ -375,7 +375,7 @@ const file_shim_v1_endpoint_retry_vendor_error_now_proto_rawDesc = "" +
 	"\x17RetryVendorErrorNowBusy\x12\x16\n" +
 	"\x06detail\x18\x01 \x01(\tR\x06detail\"2\n" +
 	"\x18RetryVendorErrorNowEnded\x12\x16\n" +
-	"\x06detail\x18\x01 \x01(\tR\x06detailB Z\x1eagentrepl/proto/shim/v1;shimv1b\x06proto3"
+	"\x06detail\x18\x01 \x01(\tR\x06detailB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_retry_vendor_error_now_proto_rawDescOnce sync.Once

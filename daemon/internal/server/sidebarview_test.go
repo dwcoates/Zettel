@@ -7,42 +7,42 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/workspace"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
-func foldChange(section *agentreplv1.SidebarViewFoldSection) *agentreplv1.UpdateSidebarViewRequest {
-	return &agentreplv1.UpdateSidebarViewRequest{
-		Change: &agentreplv1.UpdateSidebarViewRequest_FoldSection{FoldSection: section},
+func foldChange(section *zettelv1.SidebarViewFoldSection) *zettelv1.UpdateSidebarViewRequest {
+	return &zettelv1.UpdateSidebarViewRequest{
+		Change: &zettelv1.UpdateSidebarViewRequest_FoldSection{FoldSection: section},
 	}
 }
 
-func collapseFold() *agentreplv1.SidebarViewFoldSection_Collapse {
-	return &agentreplv1.SidebarViewFoldSection_Collapse{Collapse: &agentreplv1.SidebarViewCollapse{}}
+func collapseFold() *zettelv1.SidebarViewFoldSection_Collapse {
+	return &zettelv1.SidebarViewFoldSection_Collapse{Collapse: &zettelv1.SidebarViewCollapse{}}
 }
 
-func expandFold() *agentreplv1.SidebarViewFoldSection_Expand {
-	return &agentreplv1.SidebarViewFoldSection_Expand{Expand: &agentreplv1.SidebarViewExpand{}}
+func expandFold() *zettelv1.SidebarViewFoldSection_Expand {
+	return &zettelv1.SidebarViewFoldSection_Expand{Expand: &zettelv1.SidebarViewExpand{}}
 }
 
-func mergedSection() *agentreplv1.SidebarViewFoldSection_RecentlyMerged {
-	return &agentreplv1.SidebarViewFoldSection_RecentlyMerged{RecentlyMerged: &agentreplv1.SidebarViewRecentlyMerged{}}
+func mergedSection() *zettelv1.SidebarViewFoldSection_RecentlyMerged {
+	return &zettelv1.SidebarViewFoldSection_RecentlyMerged{RecentlyMerged: &zettelv1.SidebarViewRecentlyMerged{}}
 }
 
-func backlogSection() *agentreplv1.SidebarViewFoldSection_Backlog {
-	return &agentreplv1.SidebarViewFoldSection_Backlog{Backlog: &agentreplv1.SidebarViewBacklog{}}
+func backlogSection() *zettelv1.SidebarViewFoldSection_Backlog {
+	return &zettelv1.SidebarViewFoldSection_Backlog{Backlog: &zettelv1.SidebarViewBacklog{}}
 }
 
-func openSection() *agentreplv1.SidebarViewFoldSection_Open {
-	return &agentreplv1.SidebarViewFoldSection_Open{Open: &agentreplv1.SidebarViewOpen{}}
+func openSection() *zettelv1.SidebarViewFoldSection_Open {
+	return &zettelv1.SidebarViewFoldSection_Open{Open: &zettelv1.SidebarViewOpen{}}
 }
 
 // sent answers the call's success, failing the test on anything else.
-func sent(t *testing.T, h *harness, req *agentreplv1.UpdateSidebarViewRequest) {
+func sent(t *testing.T, h *harness, req *zettelv1.UpdateSidebarViewRequest) {
 	t.Helper()
 	resp, err := h.Client.UpdateSidebarView(context.Background(), connect.NewRequest(req))
 	if err != nil {
@@ -56,15 +56,15 @@ func sent(t *testing.T, h *harness, req *agentreplv1.UpdateSidebarViewRequest) {
 func TestUpdateSidebarViewHandsASectionFoldToTheVerb(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.SidebarViewFoldSection
+		req  *zettelv1.SidebarViewFoldSection
 		want sectionFold
 	}{
-		{"expand the merged band", &agentreplv1.SidebarViewFoldSection{Section: mergedSection(), Fold: expandFold()}, sectionFold{merged: true, folded: false}},
-		{"collapse the merged band", &agentreplv1.SidebarViewFoldSection{Section: mergedSection(), Fold: collapseFold()}, sectionFold{merged: true, folded: true}},
-		{"collapse the backlog", &agentreplv1.SidebarViewFoldSection{Section: backlogSection(), Fold: collapseFold()}, sectionFold{backlogged: true, folded: true}},
-		{"expand the backlog", &agentreplv1.SidebarViewFoldSection{Section: backlogSection(), Fold: expandFold()}, sectionFold{backlogged: true, folded: false}},
-		{"collapse the open section", &agentreplv1.SidebarViewFoldSection{Section: openSection(), Fold: collapseFold()}, sectionFold{open: true, folded: true}},
-		{"expand the open section", &agentreplv1.SidebarViewFoldSection{Section: openSection(), Fold: expandFold()}, sectionFold{open: true, folded: false}},
+		{"expand the merged band", &zettelv1.SidebarViewFoldSection{Section: mergedSection(), Fold: expandFold()}, sectionFold{merged: true, folded: false}},
+		{"collapse the merged band", &zettelv1.SidebarViewFoldSection{Section: mergedSection(), Fold: collapseFold()}, sectionFold{merged: true, folded: true}},
+		{"collapse the backlog", &zettelv1.SidebarViewFoldSection{Section: backlogSection(), Fold: collapseFold()}, sectionFold{backlogged: true, folded: true}},
+		{"expand the backlog", &zettelv1.SidebarViewFoldSection{Section: backlogSection(), Fold: expandFold()}, sectionFold{backlogged: true, folded: false}},
+		{"collapse the open section", &zettelv1.SidebarViewFoldSection{Section: openSection(), Fold: collapseFold()}, sectionFold{open: true, folded: true}},
+		{"expand the open section", &zettelv1.SidebarViewFoldSection{Section: openSection(), Fold: expandFold()}, sectionFold{open: true, folded: false}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -85,7 +85,7 @@ func TestUpdateSidebarViewHandsASectionFoldToTheVerb(t *testing.T) {
 func TestASpaceFoldNamesTheRequestIDItsClientSent(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	req := connect.NewRequest(foldChange(&agentreplv1.SidebarViewFoldSection{Section: spaceSection("sub-1"), Fold: collapseFold()}))
+	req := connect.NewRequest(foldChange(&zettelv1.SidebarViewFoldSection{Section: spaceSection("sub-1"), Fold: collapseFold()}))
 	req.Header().Set(requestIDHeader, "webhost-c1-8")
 
 	// Act
@@ -105,7 +105,7 @@ func TestUpdateSidebarViewFailsAVerbError(t *testing.T) {
 	h.Verbs.sectionFoldErr = errors.New("disk I/O error")
 
 	// Act
-	_, err := h.Client.UpdateSidebarView(context.Background(), connect.NewRequest(foldChange(&agentreplv1.SidebarViewFoldSection{Section: mergedSection(), Fold: collapseFold()})))
+	_, err := h.Client.UpdateSidebarView(context.Background(), connect.NewRequest(foldChange(&zettelv1.SidebarViewFoldSection{Section: mergedSection(), Fold: collapseFold()})))
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeInternal {
@@ -116,12 +116,12 @@ func TestUpdateSidebarViewFailsAVerbError(t *testing.T) {
 func TestValidateUpdateSidebarViewRequestRefusesAnIncompleteRequest(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.UpdateSidebarViewRequest
+		req  *zettelv1.UpdateSidebarViewRequest
 	}{
-		{"no change arm", &agentreplv1.UpdateSidebarViewRequest{}},
-		{"a fold with no section arm", foldChange(&agentreplv1.SidebarViewFoldSection{Fold: expandFold()})},
-		{"a space fold with no ref", foldChange(&agentreplv1.SidebarViewFoldSection{Section: &agentreplv1.SidebarViewFoldSection_Space{}, Fold: expandFold()})},
-		{"a fold with no fold arm", foldChange(&agentreplv1.SidebarViewFoldSection{Section: mergedSection()})},
+		{"no change arm", &zettelv1.UpdateSidebarViewRequest{}},
+		{"a fold with no section arm", foldChange(&zettelv1.SidebarViewFoldSection{Fold: expandFold()})},
+		{"a space fold with no ref", foldChange(&zettelv1.SidebarViewFoldSection{Section: &zettelv1.SidebarViewFoldSection_Space{}, Fold: expandFold()})},
+		{"a fold with no fold arm", foldChange(&zettelv1.SidebarViewFoldSection{Section: mergedSection()})},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -142,7 +142,7 @@ func TestUpdateSidebarViewRefusesAnInvalidRequestBeforeTheVerb(t *testing.T) {
 
 	// Act
 	_, err := h.Client.UpdateSidebarView(context.Background(), connect.NewRequest(
-		foldChange(&agentreplv1.SidebarViewFoldSection{Section: &agentreplv1.SidebarViewFoldSection_Space{}, Fold: collapseFold()})))
+		foldChange(&zettelv1.SidebarViewFoldSection{Section: &zettelv1.SidebarViewFoldSection_Space{}, Fold: collapseFold()})))
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -153,18 +153,18 @@ func TestUpdateSidebarViewRefusesAnInvalidRequestBeforeTheVerb(t *testing.T) {
 	}
 }
 
-func spaceSection(id string) *agentreplv1.SidebarViewFoldSection_Space {
-	return &agentreplv1.SidebarViewFoldSection_Space{Space: &workspacev1.WorkspaceRef{Id: id}}
+func spaceSection(id string) *zettelv1.SidebarViewFoldSection_Space {
+	return &zettelv1.SidebarViewFoldSection_Space{Space: &workspacev1.WorkspaceRef{Id: id}}
 }
 
 func TestUpdateSidebarViewHandsASpaceFoldToTheVerb(t *testing.T) {
 	tests := []struct {
 		name string
-		fold *agentreplv1.SidebarViewFoldSection
+		fold *zettelv1.SidebarViewFoldSection
 		want string
 	}{
-		{"collapse", &agentreplv1.SidebarViewFoldSection{Section: spaceSection("w-1"), Fold: collapseFold()}, `FoldSpace w-1 true by UpdateSidebarView ""`},
-		{"expand", &agentreplv1.SidebarViewFoldSection{Section: spaceSection("w-1"), Fold: expandFold()}, `FoldSpace w-1 false by UpdateSidebarView ""`},
+		{"collapse", &zettelv1.SidebarViewFoldSection{Section: spaceSection("w-1"), Fold: collapseFold()}, `FoldSpace w-1 true by UpdateSidebarView ""`},
+		{"expand", &zettelv1.SidebarViewFoldSection{Section: spaceSection("w-1"), Fold: expandFold()}, `FoldSpace w-1 false by UpdateSidebarView ""`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -189,7 +189,7 @@ func TestUpdateSidebarViewAnswersAnUnknownWorkspace(t *testing.T) {
 
 	// Act
 	resp, err := h.Client.UpdateSidebarView(context.Background(), connect.NewRequest(
-		foldChange(&agentreplv1.SidebarViewFoldSection{Section: spaceSection("gone"), Fold: collapseFold()})))
+		foldChange(&zettelv1.SidebarViewFoldSection{Section: spaceSection("gone"), Fold: collapseFold()})))
 
 	// Assert
 	if err != nil {
@@ -206,7 +206,7 @@ func TestUpdateSidebarViewRefusesASpaceFoldWithNoId(t *testing.T) {
 
 	// Act
 	_, err := h.Client.UpdateSidebarView(context.Background(), connect.NewRequest(
-		foldChange(&agentreplv1.SidebarViewFoldSection{Section: spaceSection(""), Fold: collapseFold()})))
+		foldChange(&zettelv1.SidebarViewFoldSection{Section: spaceSection(""), Fold: collapseFold()})))
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -217,39 +217,39 @@ func TestUpdateSidebarViewRefusesASpaceFoldWithNoId(t *testing.T) {
 	}
 }
 
-func sizeChange(sizes ...*agentreplv1.SidebarViewSectionSize) *agentreplv1.UpdateSidebarViewRequest {
-	return &agentreplv1.UpdateSidebarViewRequest{
-		Change: &agentreplv1.UpdateSidebarViewRequest_SizeSections{SizeSections: &agentreplv1.SidebarViewSizeSections{Sizes: sizes}},
+func sizeChange(sizes ...*zettelv1.SidebarViewSectionSize) *zettelv1.UpdateSidebarViewRequest {
+	return &zettelv1.UpdateSidebarViewRequest{
+		Change: &zettelv1.UpdateSidebarViewRequest_SizeSections{SizeSections: &zettelv1.SidebarViewSizeSections{Sizes: sizes}},
 	}
 }
 
-func sizedLines(n uint32) *agentreplv1.SidebarViewSectionSize_Lines {
-	return &agentreplv1.SidebarViewSectionSize_Lines{Lines: &agentreplv1.SidebarViewSectionLines{Lines: n}}
+func sizedLines(n uint32) *zettelv1.SidebarViewSectionSize_Lines {
+	return &zettelv1.SidebarViewSectionSize_Lines{Lines: &zettelv1.SidebarViewSectionLines{Lines: n}}
 }
 
-func fittedHeight() *agentreplv1.SidebarViewSectionSize_Fitted {
-	return &agentreplv1.SidebarViewSectionSize_Fitted{Fitted: &agentreplv1.SidebarViewSectionFitted{}}
+func fittedHeight() *zettelv1.SidebarViewSectionSize_Fitted {
+	return &zettelv1.SidebarViewSectionSize_Fitted{Fitted: &zettelv1.SidebarViewSectionFitted{}}
 }
 
-func sizeMerged() *agentreplv1.SidebarViewSectionSize_RecentlyMerged {
-	return &agentreplv1.SidebarViewSectionSize_RecentlyMerged{RecentlyMerged: &agentreplv1.SidebarViewRecentlyMerged{}}
+func sizeMerged() *zettelv1.SidebarViewSectionSize_RecentlyMerged {
+	return &zettelv1.SidebarViewSectionSize_RecentlyMerged{RecentlyMerged: &zettelv1.SidebarViewRecentlyMerged{}}
 }
 
-func sizeBacklog() *agentreplv1.SidebarViewSectionSize_Backlog {
-	return &agentreplv1.SidebarViewSectionSize_Backlog{Backlog: &agentreplv1.SidebarViewBacklog{}}
+func sizeBacklog() *zettelv1.SidebarViewSectionSize_Backlog {
+	return &zettelv1.SidebarViewSectionSize_Backlog{Backlog: &zettelv1.SidebarViewBacklog{}}
 }
 
 func TestUpdateSidebarViewHandsTheSectionSizesToTheVerb(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.UpdateSidebarViewRequest
+		req  *zettelv1.UpdateSidebarViewRequest
 		want []wsm.SectionHeightChange
 	}{
 		{
 			name: "two bands sized in one request, in order",
 			req: sizeChange(
-				&agentreplv1.SidebarViewSectionSize{Section: sizeMerged(), Height: sizedLines(0)},
-				&agentreplv1.SidebarViewSectionSize{Section: sizeBacklog(), Height: sizedLines(9)},
+				&zettelv1.SidebarViewSectionSize{Section: sizeMerged(), Height: sizedLines(0)},
+				&zettelv1.SidebarViewSectionSize{Section: sizeBacklog(), Height: sizedLines(9)},
 			),
 			want: []wsm.SectionHeightChange{
 				{Section: wsm.BandMerged, Height: wsm.SizedHeight(0)},
@@ -258,7 +258,7 @@ func TestUpdateSidebarViewHandsTheSectionSizesToTheVerb(t *testing.T) {
 		},
 		{
 			name: "a section fitted again",
-			req:  sizeChange(&agentreplv1.SidebarViewSectionSize{Section: sizeBacklog(), Height: fittedHeight()}),
+			req:  sizeChange(&zettelv1.SidebarViewSectionSize{Section: sizeBacklog(), Height: fittedHeight()}),
 			want: []wsm.SectionHeightChange{{Section: wsm.BandBacklog, Height: wsm.FittedHeight()}},
 		},
 	}
@@ -290,14 +290,14 @@ func TestUpdateSidebarViewHandsTheSectionSizesToTheVerb(t *testing.T) {
 func TestValidateUpdateSidebarViewRequestRefusesAnIncompleteSize(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.UpdateSidebarViewRequest
+		req  *zettelv1.UpdateSidebarViewRequest
 	}{
 		{"no size at all", sizeChange()},
-		{"a size with no section arm", sizeChange(&agentreplv1.SidebarViewSectionSize{Height: sizedLines(1)})},
-		{"a size with no height arm", sizeChange(&agentreplv1.SidebarViewSectionSize{Section: sizeBacklog()})},
+		{"a size with no section arm", sizeChange(&zettelv1.SidebarViewSectionSize{Height: sizedLines(1)})},
+		{"a size with no height arm", sizeChange(&zettelv1.SidebarViewSectionSize{Section: sizeBacklog()})},
 		{"a section sized twice", sizeChange(
-			&agentreplv1.SidebarViewSectionSize{Section: sizeBacklog(), Height: sizedLines(1)},
-			&agentreplv1.SidebarViewSectionSize{Section: sizeBacklog(), Height: fittedHeight()},
+			&zettelv1.SidebarViewSectionSize{Section: sizeBacklog(), Height: sizedLines(1)},
+			&zettelv1.SidebarViewSectionSize{Section: sizeBacklog(), Height: fittedHeight()},
 		)},
 	}
 	for _, tt := range tests {
@@ -336,7 +336,7 @@ func TestUpdateSidebarViewFailsASizeVerbError(t *testing.T) {
 
 	// Act
 	_, err := h.Client.UpdateSidebarView(context.Background(), connect.NewRequest(
-		sizeChange(&agentreplv1.SidebarViewSectionSize{Section: sizeBacklog(), Height: sizedLines(3)})))
+		sizeChange(&zettelv1.SidebarViewSectionSize{Section: sizeBacklog(), Height: sizedLines(3)})))
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeInternal {
@@ -344,9 +344,9 @@ func TestUpdateSidebarViewFailsASizeVerbError(t *testing.T) {
 	}
 }
 
-func showSectionChange(section *frontendv1.RosterShownSection) *agentreplv1.UpdateSidebarViewRequest {
-	return &agentreplv1.UpdateSidebarViewRequest{
-		Change: &agentreplv1.UpdateSidebarViewRequest_ShowSection{ShowSection: &agentreplv1.SidebarViewShowSection{Section: section}},
+func showSectionChange(section *frontendv1.RosterShownSection) *zettelv1.UpdateSidebarViewRequest {
+	return &zettelv1.UpdateSidebarViewRequest{
+		Change: &zettelv1.UpdateSidebarViewRequest_ShowSection{ShowSection: &zettelv1.SidebarViewShowSection{Section: section}},
 	}
 }
 

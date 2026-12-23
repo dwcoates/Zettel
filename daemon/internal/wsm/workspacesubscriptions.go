@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
 // This file is the durable half of WORKSPACE SUBSCRIPTIONS
-// (agentrepl.v1.SubscribeWorkspace): which workspace's agent is told which of
+// (zettel.v1.SubscribeWorkspace): which workspace's agent is told which of
 // another workspace's lifecycle edges. DURABLE for the reason a merge queue
 // subscription is: a landing in the daemon's own checkout restarts the
 // daemon, and a subscription a restart dropped would end at the very change
@@ -42,7 +42,7 @@ CREATE INDEX workspace_subscriptions_followed ON workspace_subscriptions(followe
 `
 
 // WorkspaceEvent is one lifecycle edge a workspace subscription may ask for
-// (agentrepl.v1.WorkspaceNoticeEvent). ITS VALUES ARE DURABLE bit positions
+// (zettel.v1.WorkspaceNoticeEvent). ITS VALUES ARE DURABLE bit positions
 // and must not be renumbered.
 type WorkspaceEvent int
 
@@ -186,7 +186,7 @@ ALTER TABLE workspaces ADD COLUMN parent_updated_at INTEGER;
 
 // ParentFollowedEvents are the edges a child's open parent that follows it
 // (Workspace.ParentFollows) is told without subscribing
-// (agentrepl.v1.WorkspaceRelationship.child): ONE UPDATE, the
+// (zettel.v1.WorkspaceRelationship.child): ONE UPDATE, the
 // child's conclusion, and nothing after it (owner request, 2026-11-10:
 // constant traffic between workspaces is rarely wanted).
 //

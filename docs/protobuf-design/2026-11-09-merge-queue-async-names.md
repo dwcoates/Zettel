@@ -16,7 +16,7 @@ This change ran as a one-shot workspace with contract changes pre-approved by th
 ### 1. `frontend.v1.RosterMergeQueueSubject.name` is the async merge's own name for an async merge
 
 - What: for an async merge, `name` is its merge workspace's registry name, or, before that workspace is forked, the name its detached request reserved (`wsm.MergeSource.DetachName`). For a sync merge it stays the credited workspace's name.
-- Why: the requester's name drew several async merges from one workspace identically (owner's screenshot: `escape-emacs-agent-repl` three times in one queue).
+- Why: the requester's name drew several async merges from one workspace identically (owner's screenshot: `escape-emacs-zettel` three times in one queue).
 - Consequences: the daemon's `merge.creditOf` answers the name with the credit, carried on `sidebar.QueueEntry.AsyncName`. An entry whose `AsyncName` contradicts its `Async` is an invariant violation, recorded and not drawn. The webapp draws `name` verbatim, so it needs no change.
 
 ### 2. A click on an async merge still selects its requester and reveals the merge's own bubble

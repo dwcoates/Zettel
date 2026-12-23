@@ -62,7 +62,7 @@ import "conversation/v1/api.proto";
 import "frontend/v1/workspace_name_prefix.proto";
 import "workspace/v1/workspace.proto";
 
-option go_package = "agentrepl/proto/frontend/v1;frontendv1";
+option go_package = "zettel/proto/frontend/v1;frontendv1";
 
 // One workspace's topbar, resolved completely by the daemon. The client
 // renders each element verbatim and derives nothing.
@@ -145,7 +145,7 @@ message TopbarView {
   // the client then draws nothing in its place.
   optional TopbarProductionChecks production_checks = 18;
   // Field 19 was the tree-wrap selector, removed by owner ruling (2026-11-27):
-  // the width is set only through agentrepl.v1.UpdateTreeWrapColumns.
+  // the width is set only through zettel.v1.UpdateTreeWrapColumns.
   reserved 19;
   reserved "tree_wrap";
 }
@@ -344,7 +344,7 @@ message TopbarPersistentWifiTooltip {
 
 // THE PRODUCTION-CHECKS CHIP: one glyph stating whether the workspace's
 // repository's production checks are running or paused
-// (agentrepl.v1.UpdateProductionPause). It is the REPOSITORY'S standing, so
+// (zettel.v1.UpdateProductionPause). It is the REPOSITORY'S standing, so
 // every workspace of the repository draws the same chip, and a pause or a
 // resume restates it on each. Drawn as the persistent-wifi chip is: the glyph
 // is always black, and the standing arm paints the disc it sits on.
@@ -431,7 +431,7 @@ message TopbarProductionChecksAutoOn {}
 message TopbarProductionChecksAutoOff {}
 
 // THE RUN ROW: a click sends RunProductionCheck, which tells the production
-// lead at once to review everything production logged that agent-repl
+// lead at once to review everything production logged that Zettel
 // still keeps and to PROPOSE its dispatches for the user to approve. Offered
 // whether the automatic checks run or not.
 message TopbarProductionChecksRun {
@@ -571,7 +571,7 @@ message TopbarAccountOption {
 // imperative sentence stating the workspace's task, drawn in the summary's
 // purple whatever else the topbar states, never underlined and never a
 // control. It is a summary ONLY — the one the workspace's own agent set
-// (agentrepl.v1.SetWorkspaceSummary), or the vendor's own conversation title
+// (zettel.v1.SetWorkspaceSummary), or the vendor's own conversation title
 // while none stands — and never carries the workspace's name or its branch,
 // as a suffix or as a stand-in; the name is TopbarWorkspaceName's, drawn on
 // its own line.
@@ -644,7 +644,7 @@ message TopbarTitleChildMenuItemBadge {
 message TopbarTitleChildMenuItemBadgeMerged {}
 // The child finished without landing.
 message TopbarTitleChildMenuItemBadgeFinished {}
-// A click on the row selects the child: agentrepl.v1.SelectWorkspace with
+// A click on the row selects the child: zettel.v1.SelectWorkspace with
 // `target`, which reopens a closed child, the same switch the sidebar row
 // makes.
 message TopbarTitleChildMenuItemSelect {
@@ -653,7 +653,7 @@ message TopbarTitleChildMenuItemSelect {
 }
 
 // The popup a hover on the heading shows beneath it: the long summary the
-// workspace's agent set (agentrepl.v1.SetWorkspaceSummaryRequest.long_summary),
+// workspace's agent set (zettel.v1.SetWorkspaceSummaryRequest.long_summary),
 // two to four sentences describing the workspace's task in more detail than
 // the one-sentence title can.
 message TopbarTitleDescription {
@@ -708,9 +708,9 @@ message TopbarWorkspaceNameLinkMenuItem {
   // link being set again.
   optional TopbarWorkspaceNameLinkBadge badge = 5;
   // Whether the workspace is subscribed to the link's updates through
-  // agent-repl: a GitHub pull request it follows and has not stopped
-  // following (agentrepl.v1.WorkspaceLinkOwnedFollowFollowing), or a Slack
-  // thread it subscribes to (agentrepl.v1.SlackThreadSubscription). Drawn as
+  // Zettel: a GitHub pull request it follows and has not stopped
+  // following (zettel.v1.WorkspaceLinkOwnedFollowFollowing), or a Slack
+  // thread it subscribes to (zettel.v1.SlackThreadSubscription). Drawn as
   // a green "subscribed" badge beside the label, present if and only if the
   // flag is set.
   bool subscribed = 6;
@@ -776,7 +776,7 @@ message TopbarWorkspaceName {
   // name's own size. UNSET for a name that wears no mark.
   optional WorkspaceNamePrefix prefix = 2;
   // What a click on the name opens: the workspace's shown links
-  // (agentrepl.v1.ChangeWorkspaceLinks), and the name is then drawn
+  // (zettel.v1.ChangeWorkspaceLinks), and the name is then drawn
   // underlined. UNSET while the menu shows none, and the name is then plain
   // text.
   optional TopbarWorkspaceNameLinks links = 3;
@@ -860,13 +860,13 @@ message TopbarConnectivity {
   // Tooltip text, verbatim.
   string title = 3;
   // THE SESSION, shown in the dropdown clicking the indicator opens (owner,
-  // 2026-10-06). ABSENT before any session has begun (no agent-repl login and
+  // 2026-10-06). ABSENT before any session has begun (no Zettel login and
   // no editor start this daemon has seen).
-  optional TopbarAgentReplSession session = 4;
+  optional TopbarZettelSession session = 4;
 }
 
-// agent-repl's session: since the LATER of the last login made through
-// agent-repl and the start of this Emacs. The dropdown draws how long it has
+// Zettel's session: since the LATER of the last login made through
+// Zettel and the start of this Emacs. The dropdown draws how long it has
 // run, labeled by what began it.
 //
 // IT CARRIES NO NETWORK TRAFFIC. Fields 4 and 5 once counted the vendor
@@ -874,7 +874,7 @@ message TopbarConnectivity {
 // them took one kernel network-statistics control socket per vendor process,
 // and those sockets are the inferred cause of the kernel's network buffer
 // (mbuf) exhaustion. No producer measures traffic, so none is stated.
-message TopbarAgentReplSession {
+message TopbarZettelSession {
   // When the session began, epoch milliseconds. The client ticks the
   // duration ("1h 12m") from it locally; the daemon never pushes a tick.
   int64 started_at_ms = 1;
@@ -886,7 +886,7 @@ message TopbarAgentReplSession {
   reserved 4, 5;
   reserved "bytes_received", "bytes_sent";
 }
-// A login made through agent-repl began the session.
+// A login made through Zettel began the session.
 message TopbarSessionBeganLogin {}
 // This Emacs starting began the session.
 message TopbarSessionBeganEditorStart {}

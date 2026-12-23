@@ -4,9 +4,9 @@ import { containing } from "./expect-shapes.js";
 import { writeSync } from "node:fs";
 import { siteKey } from "../../../logging/ts/logsite.js";
 
-const priorVerbose = process.env.AGENT_REPL_LOG_VERBOSE;
-const priorLevel = process.env.AGENT_REPL_LOG_LEVEL;
-const priorUntil = process.env.AGENT_REPL_LOG_LEVEL_UNTIL;
+const priorVerbose = process.env.ZETTEL_LOG_VERBOSE;
+const priorLevel = process.env.ZETTEL_LOG_LEVEL;
+const priorUntil = process.env.ZETTEL_LOG_LEVEL_UNTIL;
 const mockedWriteSync = vi.mocked(writeSync);
 
 async function freshLog() {
@@ -21,25 +21,25 @@ function record(line: string): { message?: string } {
 
 describe("shim runtime logging", () => {
   beforeEach(() => {
-    process.env.AGENT_REPL_LOG_LEVEL = "debug";
+    process.env.ZETTEL_LOG_LEVEL = "debug";
     // A level other than info is a window (proto/vocab/log-level-window.json).
-    process.env.AGENT_REPL_LOG_LEVEL_UNTIL = String(Math.floor(Date.now() / 1000) + 300);
+    process.env.ZETTEL_LOG_LEVEL_UNTIL = String(Math.floor(Date.now() / 1000) + 300);
     mockedWriteSync.mockReset();
     mockedWriteSync.mockImplementation(((...args: unknown[]) => args[3] as number));
   });
   afterEach(() => {
     vi.restoreAllMocks();
-    if (priorVerbose === undefined) delete process.env.AGENT_REPL_LOG_VERBOSE;
-    else process.env.AGENT_REPL_LOG_VERBOSE = priorVerbose;
-    if (priorLevel === undefined) delete process.env.AGENT_REPL_LOG_LEVEL;
-    else process.env.AGENT_REPL_LOG_LEVEL = priorLevel;
-    if (priorUntil === undefined) delete process.env.AGENT_REPL_LOG_LEVEL_UNTIL;
-    else process.env.AGENT_REPL_LOG_LEVEL_UNTIL = priorUntil;
+    if (priorVerbose === undefined) delete process.env.ZETTEL_LOG_VERBOSE;
+    else process.env.ZETTEL_LOG_VERBOSE = priorVerbose;
+    if (priorLevel === undefined) delete process.env.ZETTEL_LOG_LEVEL;
+    else process.env.ZETTEL_LOG_LEVEL = priorLevel;
+    if (priorUntil === undefined) delete process.env.ZETTEL_LOG_LEVEL_UNTIL;
+    else process.env.ZETTEL_LOG_LEVEL_UNTIL = priorUntil;
   });
 
   async function configured() {
     const log = await freshLog();
-    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/canonical/workspace", workspaceId: "00000000000000dd", agentReplSessionId: "agent-session-1" });
+    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/canonical/workspace", workspaceId: "00000000000000dd", zettelSessionId: "agent-session-1" });
     return log;
   }
 
@@ -74,7 +74,7 @@ describe("shim runtime logging", () => {
     log.bindLog("shim.test.log", { component: "shim-test", operation: "shim.test.persist" }).debug({ request_id: "request-1" }, "store write accepted");
     expect(mockedWriteSync).toHaveBeenCalledWith(3, expect.any(Buffer), 0, expect.any(Number));
     expect(terminal).toHaveLength(1);
-    expect(logRecordsSince(0)[0]).toMatchObject({ workspace_dir: "/canonical/workspace", workspace_id: "00000000000000dd", agent_repl_session_id: "agent-session-1", request_id: "request-1" });
+    expect(logRecordsSince(0)[0]).toMatchObject({ workspace_dir: "/canonical/workspace", workspace_id: "00000000000000dd", zettel_session_id: "agent-session-1", request_id: "request-1" });
   });
 
   it.each([
@@ -84,9 +84,9 @@ describe("shim runtime logging", () => {
     ["error", ["error"]],
   ] as const)("persists and mirrors only %s-or-higher records", async (minimum, expected) => {
     // Arrange.
-    process.env.AGENT_REPL_LOG_LEVEL = minimum;
+    process.env.ZETTEL_LOG_LEVEL = minimum;
     const log = await freshLog();
-    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/canonical/workspace", workspaceId: "00000000000000dd", agentReplSessionId: "agent-session-1" });
+    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/canonical/workspace", workspaceId: "00000000000000dd", zettelSessionId: "agent-session-1" });
     const terminal = stderr();
     const logger = log.bindLog("shim.test.log", { operation: "shim.test.threshold" });
 
@@ -119,11 +119,11 @@ describe("shim runtime logging", () => {
     expect(fds).toEqual([fd]);
   });
 
-  it("uses info as the persistence and mirror threshold when AGENT_REPL_LOG_LEVEL is absent", async () => {
+  it("uses info as the persistence and mirror threshold when ZETTEL_LOG_LEVEL is absent", async () => {
     // Arrange.
-    delete process.env.AGENT_REPL_LOG_LEVEL;
+    delete process.env.ZETTEL_LOG_LEVEL;
     const log = await freshLog();
-    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/canonical/workspace", workspaceId: "00000000000000dd", agentReplSessionId: "agent-session-1" });
+    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/canonical/workspace", workspaceId: "00000000000000dd", zettelSessionId: "agent-session-1" });
     const terminal = stderr();
     const logger = log.bindLog("shim.test.log", { operation: "shim.test.default-threshold" });
 
@@ -194,7 +194,7 @@ describe("shim runtime logging", () => {
     const configureAt = async (clock: { at: number }) => {
       const log = await freshLog();
       log.configureLog({
-        fd: 3, warningsFd: 6, cwd: "/canonical/workspace", workspaceId: "00000000000000dd", agentReplSessionId: "agent-session-1",
+        fd: 3, warningsFd: 6, cwd: "/canonical/workspace", workspaceId: "00000000000000dd", zettelSessionId: "agent-session-1",
         now: () => clock.at,
       });
       return log;
@@ -202,7 +202,7 @@ describe("shim runtime logging", () => {
 
     it("starts a debug level with no window at info and says so at info", async () => {
       // Arrange.
-      delete process.env.AGENT_REPL_LOG_LEVEL_UNTIL;
+      delete process.env.ZETTEL_LOG_LEVEL_UNTIL;
       const clock = { at: 1_000_000_000 };
 
       // Act.
@@ -218,7 +218,7 @@ describe("shim runtime logging", () => {
     it("admits debug records before the window ends", async () => {
       // Arrange.
       const clock = { at: 1_000_000_000 };
-      process.env.AGENT_REPL_LOG_LEVEL_UNTIL = String(1_000_000 + 300);
+      process.env.ZETTEL_LOG_LEVEL_UNTIL = String(1_000_000 + 300);
       const log = await configureAt(clock);
       const mark = logSinkMark();
       clock.at = 1_000_299_000;
@@ -233,7 +233,7 @@ describe("shim runtime logging", () => {
     it("reverts to info when the window ends and records the revert at info", async () => {
       // Arrange.
       const clock = { at: 1_000_000_000 };
-      process.env.AGENT_REPL_LOG_LEVEL_UNTIL = String(1_000_000 + 300);
+      process.env.ZETTEL_LOG_LEVEL_UNTIL = String(1_000_000 + 300);
       const log = await configureAt(clock);
       const mark = logSinkMark();
       clock.at = 1_000_300_000;
@@ -249,25 +249,25 @@ describe("shim runtime logging", () => {
 
     it("refuses a malformed window without configuring the sink", async () => {
       // Arrange.
-      process.env.AGENT_REPL_LOG_LEVEL_UNTIL = "soon";
+      process.env.ZETTEL_LOG_LEVEL_UNTIL = "soon";
       const log = await freshLog();
 
       // Act + Assert.
-      expect(() => log.configureLog({ fd: 3, warningsFd: 6, cwd: "/canonical/workspace", workspaceId: "00000000000000dd", agentReplSessionId: "agent-session-1" })).toThrow(
-        /AGENT_REPL_LOG_LEVEL_UNTIL must be a Unix second/,
+      expect(() => log.configureLog({ fd: 3, warningsFd: 6, cwd: "/canonical/workspace", workspaceId: "00000000000000dd", zettelSessionId: "agent-session-1" })).toThrow(
+        /ZETTEL_LOG_LEVEL_UNTIL must be a Unix second/,
       );
       expect(mockedWriteSync).not.toHaveBeenCalled();
     });
   });
 
-  it.each(["", "trace", "INFO"])("rejects invalid AGENT_REPL_LOG_LEVEL value %j without configuring the sink", async (value) => {
+  it.each(["", "trace", "INFO"])("rejects invalid ZETTEL_LOG_LEVEL value %j without configuring the sink", async (value) => {
     // Arrange.
-    process.env.AGENT_REPL_LOG_LEVEL = value;
+    process.env.ZETTEL_LOG_LEVEL = value;
     const log = await freshLog();
 
     // Act + Assert.
-    expect(() => log.configureLog({ fd: 3, warningsFd: 6, cwd: "/canonical/workspace", workspaceId: "00000000000000dd", agentReplSessionId: "agent-session-1" })).toThrow(
-      /AGENT_REPL_LOG_LEVEL must be one of debug\|info\|warn\|error/,
+    expect(() => log.configureLog({ fd: 3, warningsFd: 6, cwd: "/canonical/workspace", workspaceId: "00000000000000dd", zettelSessionId: "agent-session-1" })).toThrow(
+      /ZETTEL_LOG_LEVEL must be one of debug\|info\|warn\|error/,
     );
     expect(mockedWriteSync).not.toHaveBeenCalled();
   });
@@ -279,7 +279,7 @@ describe("shim runtime logging", () => {
 
   it("states the daemon's workspace id without resolving cwd, and propagates learned Claude identity", async () => {
     const log = await freshLog();
-    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/workspace/link-is-intentional", workspaceId: "00000000000000dd", agentReplSessionId: "a" });
+    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/workspace/link-is-intentional", workspaceId: "00000000000000dd", zettelSessionId: "a" });
     const logger = log.bindLog("shim.test.log", { operation: "shim.test.identity" });
     logger.debug({}, "before");
     log.setClaudeSessionId("claude-42");
@@ -295,7 +295,7 @@ describe("shim runtime logging", () => {
   it("never derives the workspace id from the workspace directory", async () => {
     // Arrange.
     const log = await freshLog();
-    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/workspace/link-is-intentional", workspaceId: "0100059cb65649bc", agentReplSessionId: "a" });
+    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/workspace/link-is-intentional", workspaceId: "0100059cb65649bc", zettelSessionId: "a" });
 
     // Act.
     log.bindLog("shim.test.log", { operation: "shim.test.identity" }).debug({}, "one record");
@@ -309,7 +309,7 @@ describe("shim runtime logging", () => {
   it("keeps its own md5 workspace key as a context field", async () => {
     // Arrange.
     const log = await freshLog();
-    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/workspace/link-is-intentional", workspaceId: "0100059cb65649bc", agentReplSessionId: "a" });
+    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/workspace/link-is-intentional", workspaceId: "0100059cb65649bc", zettelSessionId: "a" });
 
     // Act.
     log.bindLog("shim.test.log", { operation: "shim.test.identity" }).debug({}, "one record");
@@ -325,7 +325,7 @@ describe("shim runtime logging", () => {
     const terminal = stderr();
     const logger = log.bindLog("shim.test.log", { operation: "shim.test.verbose" });
     logger.logVerbose({}, "hidden");
-    process.env.AGENT_REPL_LOG_VERBOSE = "1";
+    process.env.ZETTEL_LOG_VERBOSE = "1";
     logger.logVerbose({}, "shown");
     expect(mockedWriteSync).toHaveBeenCalledTimes(2);
     expect(terminal).toHaveLength(1);
@@ -333,10 +333,10 @@ describe("shim runtime logging", () => {
 
   it("subjects verbose-class records to the debug level threshold", async () => {
     // Arrange.
-    process.env.AGENT_REPL_LOG_LEVEL = "info";
-    process.env.AGENT_REPL_LOG_VERBOSE = "1";
+    process.env.ZETTEL_LOG_LEVEL = "info";
+    process.env.ZETTEL_LOG_VERBOSE = "1";
     const log = await freshLog();
-    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/canonical/workspace", workspaceId: "00000000000000dd", agentReplSessionId: "agent-session-1" });
+    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/canonical/workspace", workspaceId: "00000000000000dd", zettelSessionId: "agent-session-1" });
     const terminal = stderr();
 
     // Act.
@@ -359,14 +359,14 @@ describe("shim runtime logging", () => {
   });
 
   it.each([
-    [{ fd: -1, warningsFd: 6, cwd: "/workspace", workspaceId: "00000000000000dd", agentReplSessionId: "agent" }, "fd"],
-    [{ fd: 3, warningsFd: -1, cwd: "/workspace", workspaceId: "00000000000000dd", agentReplSessionId: "agent" }, "warnings fd"],
-    [{ fd: 3, warningsFd: 3, cwd: "/workspace", workspaceId: "00000000000000dd", agentReplSessionId: "agent" }, "warnings fd"],
-    [{ fd: 3, warningsFd: 6, cwd: "", workspaceId: "00000000000000dd", agentReplSessionId: "agent" }, "cwd"],
-    [{ fd: 3, warningsFd: 6, cwd: "/workspace", workspaceId: "00000000000000dd", agentReplSessionId: "" }, "session id"],
+    [{ fd: -1, warningsFd: 6, cwd: "/workspace", workspaceId: "00000000000000dd", zettelSessionId: "agent" }, "fd"],
+    [{ fd: 3, warningsFd: -1, cwd: "/workspace", workspaceId: "00000000000000dd", zettelSessionId: "agent" }, "warnings fd"],
+    [{ fd: 3, warningsFd: 3, cwd: "/workspace", workspaceId: "00000000000000dd", zettelSessionId: "agent" }, "warnings fd"],
+    [{ fd: 3, warningsFd: 6, cwd: "", workspaceId: "00000000000000dd", zettelSessionId: "agent" }, "cwd"],
+    [{ fd: 3, warningsFd: 6, cwd: "/workspace", workspaceId: "00000000000000dd", zettelSessionId: "" }, "session id"],
     // A WORKSPACE RECORD OWES A WORKSPACE ID, so an absent one is a refusal
     // rather than a record filed under nothing.
-    [{ fd: 3, warningsFd: 6, cwd: "/workspace", workspaceId: "", agentReplSessionId: "agent" }, "workspace id"],
+    [{ fd: 3, warningsFd: 6, cwd: "/workspace", workspaceId: "", zettelSessionId: "agent" }, "workspace id"],
   ])("rejects invalid logger configuration %o without sink mutation", async (config, expected) => {
     const log = await freshLog();
     expect(() => log.configureLog(config)).toThrow(expected);
@@ -375,7 +375,7 @@ describe("shim runtime logging", () => {
 
   it("rejects a second logger configuration without replacing the original sink", async () => {
     const log = await configured();
-    expect(() => log.configureLog({ fd: 4, warningsFd: 7, cwd: "/other", workspaceId: "00000000000000dd", agentReplSessionId: "other" })).toThrow("already been configured");
+    expect(() => log.configureLog({ fd: 4, warningsFd: 7, cwd: "/other", workspaceId: "00000000000000dd", zettelSessionId: "other" })).toThrow("already been configured");
     log.bindLog("shim.test.log", { operation: "shim.test.immutable" }).debug({}, "first sink remains");
     expect(mockedWriteSync).toHaveBeenCalledWith(3, expect.any(Buffer), 0, expect.any(Number));
   });
@@ -413,7 +413,7 @@ describe("shim runtime logging", () => {
     const log = await freshLog();
     const terminal = stderr();
     expect(() => log.bindLog("shim.test.log", { operation: "shim.test.unconfigured" }).debug({}, "nope")).toThrow("not configured");
-    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/canonical", workspaceId: "00000000000000dd", agentReplSessionId: "a" });
+    log.configureLog({ fd: 3, warningsFd: 6, cwd: "/canonical", workspaceId: "00000000000000dd", zettelSessionId: "a" });
     expect(() => log.bindLog("shim.test.log", {}).debug({}, "nope")).toThrow("operation");
     expect(mockedWriteSync).not.toHaveBeenCalled();
     expect(terminal).toEqual([]);
@@ -467,7 +467,7 @@ describe("shim runtime logging", () => {
     });
     expect(record(bootstrapTerminal[0]).message).toContain("bootstrap");
     vi.clearAllMocks();
-    bootstrapLog.configureLog({ fd: 3, warningsFd: 6, cwd: "/canonical/workspace", workspaceId: "00000000000000dd", agentReplSessionId: "agent-session-1" });
+    bootstrapLog.configureLog({ fd: 3, warningsFd: 6, cwd: "/canonical/workspace", workspaceId: "00000000000000dd", zettelSessionId: "agent-session-1" });
     const configuredTerminal = stderr();
     bootstrapFatal(new Error("configured"));
     expect(logRecordsSince(0)[0]).toMatchObject({
@@ -878,19 +878,19 @@ describe("shim runtime logging", () => {
     });
 
     it.each([
-      ["no_expiry", undefined, 'log level "debug" ignored without AGENT_REPL_LOG_LEVEL_UNTIL; starting at info'],
+      ["no_expiry", undefined, 'log level "debug" ignored without ZETTEL_LOG_LEVEL_UNTIL; starting at info'],
       ["expired", -60, 'log level "debug" ignored: its window ended at {until}; starting at info'],
       ["beyond_window", 3600, 'log level "debug" ignored: its window ends at {until}, more than 300s away; starting at info'],
     ] as const)("words the %s startup level decision as the shared level window does", async (_outcome, offsetSeconds, words) => {
       // Arrange
       const nowMs = 1_800_000_000_000;
       const until = offsetSeconds === undefined ? undefined : String(nowMs / 1000 + offsetSeconds);
-      if (until === undefined) delete process.env.AGENT_REPL_LOG_LEVEL_UNTIL;
-      else process.env.AGENT_REPL_LOG_LEVEL_UNTIL = until;
+      if (until === undefined) delete process.env.ZETTEL_LOG_LEVEL_UNTIL;
+      else process.env.ZETTEL_LOG_LEVEL_UNTIL = until;
       const log = await freshLog();
 
       // Act
-      log.configureLog({ fd: 3, warningsFd: 6, cwd: "/canonical/workspace", workspaceId: "00000000000000dd", agentReplSessionId: "agent-session-1", now: () => nowMs });
+      log.configureLog({ fd: 3, warningsFd: 6, cwd: "/canonical/workspace", workspaceId: "00000000000000dd", zettelSessionId: "agent-session-1", now: () => nowMs });
 
       // Assert
       expect(logRecordsSince(0).map((r) => r.message)).toEqual([words.replace("{until}", until ?? "")]);
@@ -899,9 +899,9 @@ describe("shim runtime logging", () => {
     it("words a level window's end as the shared level window does", async () => {
       // Arrange
       let nowMs = 1_800_000_000_000;
-      process.env.AGENT_REPL_LOG_LEVEL_UNTIL = String(nowMs / 1000 + 60);
+      process.env.ZETTEL_LOG_LEVEL_UNTIL = String(nowMs / 1000 + 60);
       const log = await freshLog();
-      log.configureLog({ fd: 3, warningsFd: 6, cwd: "/canonical/workspace", workspaceId: "00000000000000dd", agentReplSessionId: "agent-session-1", now: () => nowMs });
+      log.configureLog({ fd: 3, warningsFd: 6, cwd: "/canonical/workspace", workspaceId: "00000000000000dd", zettelSessionId: "agent-session-1", now: () => nowMs });
       nowMs += 120_000;
 
       // Act

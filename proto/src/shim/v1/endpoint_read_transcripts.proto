@@ -24,7 +24,7 @@ package shim.v1;
 
 import "conversation/v1/api.proto";
 
-option go_package = "agentrepl/proto/shim/v1;shimv1";
+option go_package = "zettel/proto/shim/v1;shimv1";
 
 // Ask for the conversations filed under this shim's working directory. The
 // shim resolves the directory from its own identity, so the request names

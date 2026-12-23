@@ -25,7 +25,7 @@ import "conversation/v1/api.proto";
 import "conversation/v1/content_blocks.proto";
 import "google/protobuf/struct.proto";
 
-option go_package = "agentrepl/proto/conversation/v1;conversationv1";
+option go_package = "zettel/proto/conversation/v1;conversationv1";
 
 // One unit of in-turn work, at whatever state it has reached.
 message AgentActivity {
@@ -135,9 +135,9 @@ message AgentActivity {
     AgentSkillUse skill_use = 5;
     // The agent reading a file.
     AgentRead read = 6;
-    // The agent replacing a file's contents wholesale, or creating it.
+    // The Zettelacing a file's contents wholesale, or creating it.
     AgentWrite write = 7;
-    // The agent replacing a matched string inside an existing file.
+    // The Zettelacing a matched string inside an existing file.
     AgentEdit edit = 8;
     // The agent searching file contents for a pattern.
     AgentGrep grep = 9;
@@ -490,9 +490,9 @@ message AgentReportFindingsFailure {
 
 // ---- Chess board: a CEE CLI session's game shown to the reader ----
 
-// The agent asked agent-repl to show the reader a chess board for a CEE CLI
-// session, through agent-repl's own `show_chess_board` tool. The call names
-// the session and nothing else: agent-repl reads no chess data, and what the
+// The agent asked Zettel to show the reader a chess board for a CEE CLI
+// session, through Zettel's own `show_chess_board` tool. The call names
+// the session and nothing else: Zettel reads no chess data, and what the
 // board draws is resolved from the session by the daemon when it draws the
 // board, so a board whose session has since gone away is drawn as unavailable
 // rather than from anything recorded here.
@@ -537,7 +537,7 @@ message AgentChessBoardFailure {
 
 // A CEE CLI session and the game loaded in it: the pair every CEE request
 // that reads a session's game carries (CEE's own `CeeSessionMetadata`).
-// Both values are CEE's, handed through verbatim; agent-repl never
+// Both values are CEE's, handed through verbatim; Zettel never
 // interprets either.
 message AgentChessBoardSession {
   // The CEE CLI daemon's session id, as `gns cee session list` names it.
@@ -797,7 +797,7 @@ message AgentReadNotificationsFailure {
 // ---- Sending files to the user: the vendor's own file delivery ----
 
 // One SendUserFile tool call. The vendor uploads each named file and hands it
-// to the user's Claude app with the agent's caption; agent-repl delivers
+// to the user's Claude app with the agent's caption; Zettel delivers
 // nothing itself and only records the call.
 message AgentSendUserFile {
   // Where the call stands: the tool-call lifecycle every call shares. The set

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"agentrepl/logging/sockethold"
+	"zettel/logging/sockethold"
 )
 
 // Start serves FILES, by name, on a fresh control socket until the test

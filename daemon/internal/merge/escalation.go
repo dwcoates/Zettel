@@ -6,12 +6,12 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // THE ESCALATION (owner rulings, 2026-11-15 and 2026-11-17). Every
@@ -124,7 +124,7 @@ func (o *orchestrator) escalationBriefText(repoDir string, m wsm.DeployCheck, to
 // the deploy already, and otherwise before anything looked at it.
 func notRunStanding(told bool) string {
 	if told {
-		return "after you were told of it, so agent-repl no longer follows what you do with the check: decide it yourself as below."
+		return "after you were told of it, so Zettel no longer follows what you do with the check: decide it yourself as below."
 	}
 	return "before you were told of it, so nothing has looked at that deploy yet."
 }

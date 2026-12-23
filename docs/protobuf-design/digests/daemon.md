@@ -4,7 +4,7 @@ DERIVED from figma-to-idl-redesign.md at 86fd2b543 — the canonical record WINS
 
 Scope: every decision, principle, consequence and gotcha in the record bearing on the daemon
 — session orchestration, WSM/state, prompt queue and holds, merge orchestration, view
-resolvers and publishers, `agentrepl.v1` serving, `shim.v1` consumption, accounting, failure
+resolvers and publishers, `zettel.v1` serving, `shim.v1` consumption, accounting, failure
 classification, push cadence and clock conventions, and the identity rulings it enforces.
 
 ## 1. STANDING PRINCIPLES THE DAEMON LIVES UNDER
@@ -114,7 +114,7 @@ A path is never an identity. `RegisterWorkspace` PROVIDES the path (any spelling
 daemon MINTS the opaque id, returned on success. Both refs carry `{id, dir}` where `dir` is
 a normalized directory NOT to be used as an identifier. The daemon owns normalization. They
 live in the `workspace.v1` leaf package so `frontend.v1` can import identity without
-importing `agentrepl.v1`.
+importing `zettel.v1`.
 
 ### The typed echo token pattern
 The provider mints a wrapper message, embeds it in what it serves, and the request field is
@@ -665,7 +665,7 @@ The daemon NEVER asks "is Emacs focused". Emacs owns presentation policy (unfocu
 notification that raises the frame and selects the tab; focused+unselected → tab-bar blink;
 selected → nothing).
 
-## 11. THE agentrepl.v1 SERVICE THE DAEMON SERVES
+## 11. THE zettel.v1 SERVICE THE DAEMON SERVES
 
 Connect, not gRPC, because the clients are an xwidget WebKit view and elisp; all endpoints
 multiplex over the ONE HTTP/2 connection, so one-connection is true at the socket level and
@@ -745,7 +745,7 @@ untyped exception, written verbatim to the daemon's on-disk log; Emacs never cal
   API failures into this record's kind, NOT into ten `FailureKind` arms.
 - `FailureKind` shrank to the entry-less residue: machinery (session/shim/internal) plus
   client-local. Every entry-correlated arm left the oneof; its EVIDENCE MESSAGES survive and
-  are imported by the feed's error arms and by `agentrepl.v1` error responses. Nothing draws
+  are imported by the feed's error arms and by `zettel.v1` error responses. Nothing draws
   the residue as rows — footer/topbar/gate state draw them.
 - ONE FAILURE, ONE HOME. The response row's error arm carries NO reason (why a response died
   is the turn terminal's fact); turn-level max-tokens/refusal renderings resolve from the LAST

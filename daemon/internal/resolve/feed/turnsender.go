@@ -1,18 +1,18 @@
 package feed
 
 import (
-	"agentrepl/logging/logsite"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/feedid"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // A PROMPT ANOTHER WORKSPACE'S AGENT SENT (PROMPT_ORIGIN_AGENT_SENT, through
-// `agent-repld workspace prompt`) is headed the way every agent-to-agent
+// `zettel workspace prompt`) is headed the way every agent-to-agent
 // prompt is (agentaddress.go): a left arrow, then the sending workspace's
 // name. The sender is a DAEMON fact, recorded on the turn (wsm.Turn.SentBy):
 // the prompt queue hands it here as it records the turn (SenderTurn), a
@@ -120,7 +120,7 @@ func (r *resolver) recordedSenders(ws ids.WorkspaceID, turns []ids.TurnID) map[i
 }
 
 // THE SENDER'S END OF A PROMPT ITS AGENT SENT ANOTHER WORKSPACE. The daemon
-// takes the send itself (agentrepl.v1.SubmitPrompt naming `sent_by`), so it
+// takes the send itself (zettel.v1.SubmitPrompt naming `sent_by`), so it
 // draws the sent row in the sender's root feed at that moment, headed by the
 // recipient workspace's name then a right arrow, as a send reaching another
 // workspace is (sentToPeerSession). The row is DURABLE, so a restart draws it

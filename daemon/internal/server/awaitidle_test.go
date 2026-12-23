@@ -6,11 +6,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	workspacev1 "agentrepl/proto/workspace/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/inflight"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/inflight"
 )
 
 func TestAwaitIdle(t *testing.T) {
@@ -48,7 +48,7 @@ func TestAwaitIdle(t *testing.T) {
 				}
 				cancel()
 			}
-			req := &agentreplv1.AwaitIdleRequest{BoundMs: 5000}
+			req := &zettelv1.AwaitIdleRequest{BoundMs: 5000}
 			for _, ws := range tc.scope {
 				req.Workspaces = append(req.Workspaces, &workspacev1.WorkspaceRef{Id: ws})
 			}
@@ -62,16 +62,16 @@ func TestAwaitIdle(t *testing.T) {
 			}
 			got := ""
 			switch r := resp.Msg.GetResult().(type) {
-			case *agentreplv1.AwaitIdleResponse_Success:
+			case *zettelv1.AwaitIdleResponse_Success:
 				got = "success"
 				if len(r.Success.GetStreams()) != 1 || r.Success.GetStreams()[0].GetStreamTag() != "tagged" {
 					t.Fatalf("streams = %v, want the tagged stream", r.Success.GetStreams())
 				}
-			case *agentreplv1.AwaitIdleResponse_Error:
+			case *zettelv1.AwaitIdleResponse_Error:
 				switch c := r.Error.GetCause().(type) {
-				case *agentreplv1.AwaitIdleError_NotTesting:
+				case *zettelv1.AwaitIdleError_NotTesting:
 					got = "not_testing"
-				case *agentreplv1.AwaitIdleError_StillBusy:
+				case *zettelv1.AwaitIdleError_StillBusy:
 					got = "still_busy"
 					if c.StillBusy.GetInFlight() != 1 {
 						t.Fatalf("in_flight = %d, want 1", c.StillBusy.GetInFlight())

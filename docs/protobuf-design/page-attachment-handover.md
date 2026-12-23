@@ -18,7 +18,7 @@ Design mode: autonomous. Landing: ONE landing, with no compatibility path
 - Objective: a page's subscriptions are only ever evaluated by the daemon that
   holds the page's stream, and a workspace's data reaches the page from the
   daemon that serves the workspace, whichever daemons those are.
-- Systems: the daemon (`daemon/internal/server`, `daemon/cmd/agent-repld`,
+- Systems: the daemon (`daemon/internal/server`, `daemon/cmd/zettel`,
   `daemon/internal/resolve/feed`), the webapp (`webapp/src/rpc`), the test
   fakes (`webapp/test`, `lisp/testsupport/fakedaemon`, `daemon/integration`).
 - Frontend: no drawn element changes. The page files nothing for the new
@@ -54,7 +54,7 @@ Design mode: autonomous. Landing: ONE landing, with no compatibility path
 
 ## Landed changes
 
-### The page attachment (`agentrepl.v1.PageAttachment`)
+### The page attachment (`zettel.v1.PageAttachment`)
 
 - What: `PageAttached` carries a `PageAttachment` (the issuing daemon's
   instance id and a sequence it never reissues). `SubscribePageRequest` and
@@ -71,7 +71,7 @@ Design mode: autonomous. Landing: ONE landing, with no compatibility path
   changes in the same landing.
 - `ReportPageDrawn` is deliberately unchanged: it is keyed by page but its
   fact belongs with the workspace's serving daemon, which learns of a relayed
-  page from the relay itself (the `Agent-Repl-Relayed-Page` request header).
+  page from the relay itself (the `Zettel-Relayed-Page` request header).
 
 ### The outcome of `SubscribePage`
 
@@ -85,7 +85,7 @@ Design mode: autonomous. Landing: ONE landing, with no compatibility path
 - `UnsubscribePageResponse` stays empty: an attachment that is over is the
   state an unsubscribe asks for.
 
-### The `moved` ending (`agentrepl.v1.PageSubscriptionMoved`)
+### The `moved` ending (`zettel.v1.PageSubscriptionMoved`)
 
 - What: `PageSubscriptionEnded.how` gains `moved`.
 - Why: a relayed body whose serving daemon ended it cleanly (it stood down)
@@ -94,7 +94,7 @@ Design mode: autonomous. Landing: ONE landing, with no compatibility path
 - Not used for a handed-away workspace: that still ends `failed` with
   `handed_away`, and the page raises its move notice as before.
 
-### The feed token's minter (`agentrepl.v1.FeedWatchToken.instance`)
+### The feed token's minter (`zettel.v1.FeedWatchToken.instance`)
 
 - What: the token names the daemon instance that minted it.
 - Why: the pin is in that daemon's memory, the token value is a per-daemon
@@ -115,8 +115,8 @@ Landed on the workspace's branch, in one landing:
   `instanceTarget`, `servingTarget`, `pipeStream`), `relay.go`
   (`relayTarget`, `relayWatch`), `page.go` (attachment mint and check,
   `pageGone`, newer attach replaces older, `holdRelayedPage`), `accept.go`
-  (`Agent-Repl-Accepted`, `withAcceptHook`). `daemon/internal/resolve/feed`
-  mints tokens under its instance. `daemon/cmd/agent-repld/sharedtake.go`
+  (`Zettel-Accepted`, `withAcceptHook`). `daemon/internal/resolve/feed`
+  mints tokens under its instance. `daemon/cmd/zettel/sharedtake.go`
   resolves an instance's address (`instanceAddress`).
 - Webapp (`webapp/src/rpc`): `page-streams.ts`, `streams.ts`
   (`StreamHandle.reopen`), `planned-reopen.ts`.

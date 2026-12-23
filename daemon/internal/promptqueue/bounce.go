@@ -6,16 +6,16 @@ import (
 	"fmt"
 	"io/fs"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/bounce"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/inflight"
-	"agent-repld/internal/sessionwatcher"
-	"agent-repld/internal/startslots"
-	"agent-repld/internal/wsm"
-	"agentrepl/logging/logsite"
+	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/startslots"
+	"zettel/daemon/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // opBounce is the bounce registry's operation. Every decision the registry

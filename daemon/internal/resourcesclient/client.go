@@ -19,11 +19,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	rmv1 "agentrepl/proto/resourcemanager/v1"
-	"agentrepl/proto/resourcemanager/v1/resourcemanagerv1connect"
+	rmv1 "zettel/proto/resourcemanager/v1"
+	"zettel/proto/resourcemanager/v1/resourcemanagerv1connect"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/h2cclient"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/h2cclient"
 )
 
 // Operations the client's records carry.
@@ -36,7 +36,7 @@ const (
 // the daemon's --resources-socket beats it. It is the service's own
 // resourcesrpc.EnvSocket, spelled again so the daemon does not import the
 // service's package.
-const EnvSocket = "AGENT_REPL_RESOURCES_SOCKET"
+const EnvSocket = "ZETTEL_RESOURCES_SOCKET"
 
 // ErrUnavailable is a call that never reached the service or never came
 // back: the service is down, restarting, or its socket is absent.

@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
 // queuedCreatesDDL is the layout-86 addition: every create held until the
-// network is restored (agentrepl.v1.CreateWorkspaceWaitingForNetwork). A row
+// network is restored (zettel.v1.CreateWorkspaceWaitingForNetwork). A row
 // is keyed by its NORMALIZED REQUEST, so two identical creates can never both
 // be held: the key is the dedup, enforced by the table rather than by a
 // caller remembering to check. spec is the create's request in the workspace
@@ -34,7 +34,7 @@ type QueuedCreate struct {
 	// Key is the create's normalized request: the identity two identical
 	// requests share.
 	Key string
-	// ID is the pending create's ref (agentrepl.v1.PendingCreateRef.id).
+	// ID is the pending create's ref (zettel.v1.PendingCreateRef.id).
 	ID string
 	// Spec is the create's request, encoded by the workspace package, which
 	// alone reads it.

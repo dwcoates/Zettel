@@ -18,10 +18,10 @@
 ;;                           the thresholds that pace them
 ;;   the process             its resident size (`process-attributes')
 ;;   buffers                 how many, their bytes in all, and the largest
-;;                           `agent-repl-heap-census-top' by name and size
-;;   agent-repl's variables  every bound `agent-repl' variable holding a hash
+;;                           `zettel-workspace-heap-census-top' by name and size
+;;   Zettel's variables  every bound `zettel' variable holding a hash
 ;;                           table, list, vector or string, the largest
-;;                           `agent-repl-heap-census-top' by element count
+;;                           `zettel-workspace-heap-census-top' by element count
 ;;
 ;; A variable's elements are COUNTED, never turned into bytes: Emacs offers
 ;; no measure of one object's size, and an estimate would read as a
@@ -29,7 +29,7 @@
 ;; what it holds.
 ;;
 ;; IT RUNS WHEN THE EDITOR IS IDLE, at most once per
-;; `agent-repl-heap-census-interval-seconds'.  The census forces a full
+;; `zettel-workspace-heap-census-interval-seconds'.  The census forces a full
 ;; collection, which costs what any collection costs (about 68ms at 145MB);
 ;; on an idle timer no command waits on it, and once per half hour it adds
 ;; one collection to the editor's roughly nine a minute.  An editor never
@@ -45,29 +45,29 @@
 (require 'seq)
 
 
-(defconst agent-repl-heap-census--central
-  '(:agent-repl-central "the editor's heap spans every workspace")
+(defconst zettel-workspace-heap-census--central
+  '(:zettel-workspace-central "the editor's heap spans every workspace")
   "The log scope of every census record.")
 
-(defconst agent-repl-heap-census-interval-seconds 1800
+(defconst zettel-workspace-heap-census-interval-seconds 1800
   "The fewest seconds between two censuses.")
 
-(defconst agent-repl-heap-census-idle-seconds 30
+(defconst zettel-workspace-heap-census-idle-seconds 30
   "Seconds the editor must be idle before a census runs.")
 
-(defconst agent-repl-heap-census-top 10
+(defconst zettel-workspace-heap-census-top 10
   "How many buffers and how many variables a census names.")
 
-(defconst agent-repl-heap-census-variable-prefix "agent-repl"
+(defconst zettel-workspace-heap-census-variable-prefix "zettel"
   "The prefix of the variables a census counts the elements of.")
 
-(defvar agent-repl-heap-census--timer nil
+(defvar zettel-workspace-heap-census--timer nil
   "The repeating idle timer that runs the census, or nil.")
 
-(defvar agent-repl-heap-census--last nil
+(defvar zettel-workspace-heap-census--last nil
   "The `float-time' the last census ran at, or nil before the first.")
 
-(defun agent-repl-heap-census--live-bytes (counts)
+(defun zettel-workspace-heap-census--live-bytes (counts)
   "Answer the live bytes by kind in COUNTS, as `garbage-collect' returns them.
 Each entry is (NAME SIZE USED [FREE]); the live bytes of a kind are SIZE
 times USED.  The `heap' entry states the allocator's own totals in
@@ -78,7 +78,7 @@ kilobytes, not objects, and is left out.  The answer is an alist of
                  collect (cons name (* size used)))
         (lambda (a b) (> (cdr a) (cdr b)))))
 
-(defun agent-repl-heap-census--elements (value)
+(defun zettel-workspace-heap-census--elements (value)
   "Answer how many elements VALUE holds, or nil when it is no container.
 A hash table counts its entries, a list its conses (a dotted or circular
 list as far as `safe-length' walks it), a vector or a string its length."
@@ -87,7 +87,7 @@ list as far as `safe-length' walks it), a vector or a string its length."
    ((consp value) (safe-length value))
    ((or (vectorp value) (stringp value)) (length value))))
 
-(defun agent-repl-heap-census--largest-variables (prefix n)
+(defun zettel-workspace-heap-census--largest-variables (prefix n)
   "Answer the N bound variables named with PREFIX holding the most elements.
 The answer is a list of (SYMBOL . ELEMENTS), most first; a variable whose
 value is no container, or holds nothing, is left out."
@@ -96,12 +96,12 @@ value is no container, or holds nothing, is left out."
      (lambda (symbol)
        (when (and (boundp symbol)
                   (string-prefix-p prefix (symbol-name symbol)))
-         (let ((elements (agent-repl-heap-census--elements (symbol-value symbol))))
+         (let ((elements (zettel-workspace-heap-census--elements (symbol-value symbol))))
            (when (and elements (> elements 0))
              (push (cons symbol elements) found))))))
     (seq-take (sort found (lambda (a b) (> (cdr a) (cdr b)))) n)))
 
-(defun agent-repl-heap-census--largest-buffers (n)
+(defun zettel-workspace-heap-census--largest-buffers (n)
   "Answer the buffer count, their bytes in all, and the N largest.
 The answer is (COUNT BYTES LARGEST), LARGEST a list of (NAME . BYTES), most
 first.  A buffer's bytes are its text's (`position-bytes' at its end)."
@@ -116,7 +116,7 @@ first.  A buffer's bytes are its text's (`position-bytes' at its end)."
           (apply #'+ (mapcar #'cdr sizes))
           (seq-take (sort sizes (lambda (a b) (> (cdr a) (cdr b)))) n))))
 
-(defun agent-repl-heap-census-take ()
+(defun zettel-workspace-heap-census-take ()
   "Measure what holds the heap and record it as one `elisp.heap-census' record.
 A collection that does not run (`garbage-collect' answers nil while
 collection is inhibited) is recorded at WARN and no census is recorded:
@@ -127,15 +127,15 @@ census was recorded."
          (gc-ms (round (* 1000 (- (float-time) started)))))
     (if (null counts)
         (progn
-          (agent-repl--warn agent-repl-heap-census--central
+          (zettel-workspace--warn zettel-workspace-heap-census--central
                             "elisp.heap-census.gc-inhibited: the census's collection did not run; no census was recorded")
           nil)
-      (let* ((by-kind (agent-repl-heap-census--live-bytes counts))
-             (buffers (agent-repl-heap-census--largest-buffers agent-repl-heap-census-top))
-             (variables (agent-repl-heap-census--largest-variables
-                         agent-repl-heap-census-variable-prefix agent-repl-heap-census-top)))
-        (agent-repl--info
-         agent-repl-heap-census--central
+      (let* ((by-kind (zettel-workspace-heap-census--live-bytes counts))
+             (buffers (zettel-workspace-heap-census--largest-buffers zettel-workspace-heap-census-top))
+             (variables (zettel-workspace-heap-census--largest-variables
+                         zettel-workspace-heap-census-variable-prefix zettel-workspace-heap-census-top)))
+        (zettel-workspace--info
+         zettel-workspace-heap-census--central
          "elisp.heap-census: live_bytes={live_bytes} by_kind={by_kind} census_gc_ms={census_gc_ms} gcs_done={gcs_done} gc_elapsed_s={gc_elapsed_s} gc_cons_threshold={gc_cons_threshold} gc_cons_percentage={gc_cons_percentage} rss_kb={rss_kb} buffers={buffers} buffer_bytes={buffer_bytes} largest_buffers={largest_buffers} largest_variables={largest_variables}"
          :live_bytes (apply #'+ (mapcar #'cdr by-kind)) :by_kind (prin1-to-string by-kind)
          :census_gc_ms gc-ms :gcs_done gcs-done :gc_elapsed_s (format "%.1f" gc-elapsed)
@@ -145,29 +145,31 @@ census was recorded."
          :largest_buffers (prin1-to-string (nth 2 buffers)) :largest_variables (prin1-to-string variables))
         t))))
 
-(defun agent-repl-heap-census--on-idle ()
-  "Take a census when none was taken in `agent-repl-heap-census-interval-seconds'."
+(defun zettel-workspace-heap-census--on-idle ()
+  "Take a census when none was taken in
+`zettel-workspace-heap-census-interval-seconds'."
   (let ((now (float-time)))
-    (when (or (null agent-repl-heap-census--last)
-              (>= (- now agent-repl-heap-census--last) agent-repl-heap-census-interval-seconds))
-      (setq agent-repl-heap-census--last now)
-      (agent-repl-heap-census-take))))
+    (when (or (null zettel-workspace-heap-census--last)
+              (>= (- now zettel-workspace-heap-census--last) zettel-workspace-heap-census-interval-seconds))
+      (setq zettel-workspace-heap-census--last now)
+      (zettel-workspace-heap-census-take))))
 
-(defun agent-repl-heap-census-schedule ()
-  "Arm the census on every idle stretch of `agent-repl-heap-census-idle-seconds'.
+(defun zettel-workspace-heap-census-schedule ()
+  "Arm the census on every idle stretch of
+`zettel-workspace-heap-census-idle-seconds'.
 Re-arming cancels the timer an earlier call armed, so a reload never leaves
 two running.  Answers the timer."
-  (when (timerp agent-repl-heap-census--timer)
-    (cancel-timer agent-repl-heap-census--timer))
-  (setq agent-repl-heap-census--timer
-        (run-with-idle-timer agent-repl-heap-census-idle-seconds t
-                             #'agent-repl-heap-census--on-idle))
-  (agent-repl--info agent-repl-heap-census--central
+  (when (timerp zettel-workspace-heap-census--timer)
+    (cancel-timer zettel-workspace-heap-census--timer))
+  (setq zettel-workspace-heap-census--timer
+        (run-with-idle-timer zettel-workspace-heap-census-idle-seconds t
+                             #'zettel-workspace-heap-census--on-idle))
+  (zettel-workspace--info zettel-workspace-heap-census--central
                     "elisp.heap-census.scheduled: idle_s={idle_s} interval_s={interval_s} top={top}"
-                    :idle_s agent-repl-heap-census-idle-seconds
-                    :interval_s agent-repl-heap-census-interval-seconds
-                    :top agent-repl-heap-census-top)
-  agent-repl-heap-census--timer)
+                    :idle_s zettel-workspace-heap-census-idle-seconds
+                    :interval_s zettel-workspace-heap-census-interval-seconds
+                    :top zettel-workspace-heap-census-top)
+  zettel-workspace-heap-census--timer)
 
 (provide 'heap-census)
 ;;; heap-census.el ends here

@@ -8,7 +8,7 @@
 # no caller for them or their helpers.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -38,12 +38,12 @@ FILE="$TMP/file"
 test_each_platform_asks_in_its_own_spelling() {
   local mac linux
   : >"$TMP/transcript"
-  AGENT_REPL_STAT_PLATFORM=Darwin stat_mtime "$FILE" >/dev/null
-  AGENT_REPL_STAT_PLATFORM=Darwin stat_size "$FILE" >/dev/null
+  ZETTEL_STAT_PLATFORM=Darwin stat_mtime "$FILE" >/dev/null
+  ZETTEL_STAT_PLATFORM=Darwin stat_size "$FILE" >/dev/null
   mac="$(cat "$TMP/transcript")"
   : >"$TMP/transcript"
-  AGENT_REPL_STAT_PLATFORM=Linux stat_mtime "$FILE" >/dev/null
-  AGENT_REPL_STAT_PLATFORM=Linux stat_size "$FILE" >/dev/null
+  ZETTEL_STAT_PLATFORM=Linux stat_mtime "$FILE" >/dev/null
+  ZETTEL_STAT_PLATFORM=Linux stat_size "$FILE" >/dev/null
   linux="$(cat "$TMP/transcript")"
   if [ "$mac" = "stat -f %m $FILE"$'\n'"stat -f %z $FILE" ] && [ "$linux" = "stat -c %Y $FILE"$'\n'"stat -c %s $FILE" ]; then
     pass "macOS asks BSD stat's -f spelling and Linux GNU stat's -c, one call each"
@@ -53,7 +53,7 @@ test_each_platform_asks_in_its_own_spelling() {
 test_a_failed_stat_is_answered_never_retried() {
   local rc=0
   : >"$TMP/transcript"
-  AGENT_REPL_STAT_PLATFORM=Linux stat_size "$TMP/absent" >/dev/null || rc=$?
+  ZETTEL_STAT_PLATFORM=Linux stat_size "$TMP/absent" >/dev/null || rc=$?
   if [ "$rc" -ne 0 ] && [ "$(wc -l <"$TMP/transcript")" -eq 1 ]; then
     pass "a failed stat answers its failure after one call, never the other spelling"
   else fail "failed stat" "rc=$rc" "$(cat "$TMP/transcript")"; fi
@@ -61,7 +61,7 @@ test_a_failed_stat_is_answered_never_retried() {
 
 test_the_field_is_answered() {
   local got
-  got="$(AGENT_REPL_STAT_PLATFORM=Linux stat_mtime "$FILE")"
+  got="$(ZETTEL_STAT_PLATFORM=Linux stat_mtime "$FILE")"
   if [ "$got" = 42 ]; then pass "the field stat printed is the answer"; else fail "field" "$got"; fi
 }
 

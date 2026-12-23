@@ -24,7 +24,7 @@ func TestParseReadsBackEveryWaitLine(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange: the line as the runner's log prefixes it.
-			line := "[agent-repl-tests] " + tc.wait.Line()
+			line := "[zettel-tests] " + tc.wait.Line()
 
 			// Act
 			got, ok, err := Parse(line)
@@ -42,8 +42,8 @@ func TestParseIgnoresLinesThatAreNotWaits(t *testing.T) {
 		name string
 		line string
 	}{
-		{name: "a suite line", line: "[agent-repl-tests] daemon: starting"},
-		{name: "a took line", line: "[agent-repl-tests] " + TookLine(0, 5, "", reading())},
+		{name: "a suite line", line: "[zettel-tests] daemon: starting"},
+		{name: "a took line", line: "[zettel-tests] " + TookLine(0, 5, "", reading())},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -98,10 +98,10 @@ func TestEnded(t *testing.T) {
 		line string
 		want bool
 	}{
-		{name: "a seat taken ends the wait", line: "[agent-repl-tests] " + TookLine(1, 5, "1m40s", reading()), want: true},
-		{name: "no seat taken ends the wait", line: "[agent-repl-tests] " + FailedLine(errors.New("boom")), want: true},
-		{name: "a wait line does not end it", line: "[agent-repl-tests] " + Wait{Reason: Memory, Reading: reading()}.Line(), want: false},
-		{name: "an unrelated line does not end it", line: "[agent-repl-tests] daemon: 3 units planned", want: false},
+		{name: "a seat taken ends the wait", line: "[zettel-tests] " + TookLine(1, 5, "1m40s", reading()), want: true},
+		{name: "no seat taken ends the wait", line: "[zettel-tests] " + FailedLine(errors.New("boom")), want: true},
+		{name: "a wait line does not end it", line: "[zettel-tests] " + Wait{Reason: Memory, Reading: reading()}.Line(), want: false},
+		{name: "an unrelated line does not end it", line: "[zettel-tests] daemon: 3 units planned", want: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

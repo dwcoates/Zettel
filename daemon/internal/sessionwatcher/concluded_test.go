@@ -5,7 +5,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // concludedWork marks an announcement as made at the work's conclusion.

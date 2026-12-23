@@ -11,12 +11,12 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	persistentwifiv1 "agentrepl/proto/persistentwifi/v1"
-	"agentrepl/proto/persistentwifi/v1/persistentwifiv1connect"
+	persistentwifiv1 "zettel/proto/persistentwifi/v1"
+	"zettel/proto/persistentwifi/v1/persistentwifiv1connect"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/clock/clocktest"
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/clock/clocktest"
+	"zettel/daemon/internal/dlog"
 )
 
 // stubService is a persistent-wifi service whose answers are set by the test.
@@ -36,7 +36,7 @@ func (s *stubService) UpdateMode(_ context.Context, req *connect.Request[persist
 }
 
 // clientOver answers a Client whose service is stub, served in process.
-func clientOver(t *testing.T, stub *stubService, log dlog.Logger, heard func(*agentreplv1.PersistentWifiState)) *Client {
+func clientOver(t *testing.T, stub *stubService, log dlog.Logger, heard func(*zettelv1.PersistentWifiState)) *Client {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.Handle(persistentwifiv1connect.NewPersistentWifiHandler(stub))
@@ -74,10 +74,10 @@ func TestUpdateTranslatesTheRequestOutAndTheResponseBack(t *testing.T) {
 			State: &persistentwifiv1.PersistentWifiState{Mode: &persistentwifiv1.PersistentWifiState_On{On: &persistentwifiv1.PersistentWifiModeOn{}}},
 		}},
 	}}
-	c := clientOver(t, stub, dlog.NewTestLogger(), func(*agentreplv1.PersistentWifiState) {})
+	c := clientOver(t, stub, dlog.NewTestLogger(), func(*zettelv1.PersistentWifiState) {})
 
 	// Act
-	resp, err := c.Update(context.Background(), &agentreplv1.UpdatePersistentWifiModeRequest{Action: &agentreplv1.UpdatePersistentWifiModeRequest_On{On: &agentreplv1.UpdatePersistentWifiModeOn{}}})
+	resp, err := c.Update(context.Background(), &zettelv1.UpdatePersistentWifiModeRequest{Action: &zettelv1.UpdatePersistentWifiModeRequest_On{On: &zettelv1.UpdatePersistentWifiModeOn{}}})
 
 	// Assert
 	if err != nil {
@@ -86,8 +86,8 @@ func TestUpdateTranslatesTheRequestOutAndTheResponseBack(t *testing.T) {
 	if len(stub.got) != 1 || stub.got[0].GetOn() == nil {
 		t.Fatalf("the service was handed %v, want one on request", stub.got)
 	}
-	want := &agentreplv1.UpdatePersistentWifiModeResponse{Result: &agentreplv1.UpdatePersistentWifiModeResponse_Success{Success: &agentreplv1.UpdatePersistentWifiModeSuccess{
-		State: &agentreplv1.PersistentWifiState{Mode: &agentreplv1.PersistentWifiState_On{On: &agentreplv1.PersistentWifiModeOn{}}},
+	want := &zettelv1.UpdatePersistentWifiModeResponse{Result: &zettelv1.UpdatePersistentWifiModeResponse_Success{Success: &zettelv1.UpdatePersistentWifiModeSuccess{
+		State: &zettelv1.PersistentWifiState{Mode: &zettelv1.PersistentWifiState_On{On: &zettelv1.PersistentWifiModeOn{}}},
 	}}}
 	if !proto.Equal(resp, want) {
 		t.Fatalf("response = %v, want %v", resp, want)
@@ -98,10 +98,10 @@ func TestUpdateAnswersAServiceThatCannotBeReachedAsUnavailableAndRecordsIt(t *te
 	// Arrange
 	stub := &stubService{err: connect.NewError(connect.CodeInternal, errors.New("boom"))}
 	log := dlog.NewTestLogger()
-	c := clientOver(t, stub, log, func(*agentreplv1.PersistentWifiState) {})
+	c := clientOver(t, stub, log, func(*zettelv1.PersistentWifiState) {})
 
 	// Act
-	resp, err := c.Update(context.Background(), &agentreplv1.UpdatePersistentWifiModeRequest{Action: &agentreplv1.UpdatePersistentWifiModeRequest_Toggle{Toggle: &agentreplv1.UpdatePersistentWifiModeToggle{}}})
+	resp, err := c.Update(context.Background(), &zettelv1.UpdatePersistentWifiModeRequest{Action: &zettelv1.UpdatePersistentWifiModeRequest_Toggle{Toggle: &zettelv1.UpdatePersistentWifiModeToggle{}}})
 
 	// Assert
 	if resp != nil || connect.CodeOf(err) != connect.CodeUnavailable {
@@ -114,14 +114,14 @@ func TestUpdateAnswersAServiceThatCannotBeReachedAsUnavailableAndRecordsIt(t *te
 
 func TestTheUnreachableStandingStartPublishesIsTranslatedTopicAndReceiver(t *testing.T) {
 	// Arrange
-	var heard []*agentreplv1.PersistentWifiState
-	c := clientOver(t, &stubService{}, dlog.NewTestLogger(), func(s *agentreplv1.PersistentWifiState) { heard = append(heard, s) })
+	var heard []*zettelv1.PersistentWifiState
+	c := clientOver(t, &stubService{}, dlog.NewTestLogger(), func(s *zettelv1.PersistentWifiState) { heard = append(heard, s) })
 
 	// Act
 	c.Start()
 
 	// Assert
-	want := &agentreplv1.PersistentWifiState{ServiceUnreachable: &agentreplv1.PersistentWifiServiceUnreachable{Detail: "the persistent-wifi service has not answered since this daemon started"}}
+	want := &zettelv1.PersistentWifiState{ServiceUnreachable: &zettelv1.PersistentWifiServiceUnreachable{Detail: "the persistent-wifi service has not answered since this daemon started"}}
 	if len(heard) != 1 || !proto.Equal(heard[0], want) {
 		t.Fatalf("the receiver heard %v, want %v", heard, want)
 	}

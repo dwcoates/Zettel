@@ -1,5 +1,5 @@
 // Package runtimemetrics is the daemon's always-on metrics surface
-// (docs/PLAN-runtime-metrics.md): the shared agentrepl/metrics listener, the
+// (docs/PLAN-runtime-metrics.md): the shared zettel/metrics listener, the
 // daemon's registry, and the collectors only the daemon owns.
 //
 // Every collector here runs on the scrape's own goroutine, inside the
@@ -13,11 +13,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/powerlabels"
-	"agent-repld/internal/restarttiming"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/powerlabels"
+	"zettel/daemon/internal/restarttiming"
 
-	"agentrepl/logging/metrics"
+	"zettel/logging/metrics"
 
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -149,7 +149,7 @@ func (s *Surface) Close() {
 }
 
 // SetWindows names where the restart windows go: the Resource Manager's
-// process collector, which measures every process agent-repl runs. The off
+// process collector, which measures every process Zettel runs. The off
 // surface keeps none.
 func (s *Surface) SetWindows(w restarttiming.Windows) {
 	if s == nil {

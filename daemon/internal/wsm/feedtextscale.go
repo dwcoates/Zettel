@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"math"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // DefaultFeedTextScale is the feed text zoom multiplier when no preference has

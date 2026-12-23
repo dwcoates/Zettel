@@ -1824,7 +1824,7 @@ const file_conversation_v1_api_proto_rawDesc = "" +
 	"\vModelMarker\x12\x1c\n" +
 	"\x18MODEL_MARKER_UNSPECIFIED\x10\x00\x12+\n" +
 	"\x16MODEL_MARKER_SYNTHETIC\x10\x01\x1a\x0f\x8a\xa6\x1d\v<synthetic>:U\n" +
-	"\x14model_marker_literal\x12!.google.protobuf.EnumValueOptions\x18\xe1\xd4\x03 \x01(\tR\x12modelMarkerLiteralB0Z.agentrepl/proto/conversation/v1;conversationv1b\x06proto3"
+	"\x14model_marker_literal\x12!.google.protobuf.EnumValueOptions\x18\xe1\xd4\x03 \x01(\tR\x12modelMarkerLiteralB-Z+zettel/proto/conversation/v1;conversationv1b\x06proto3"
 
 var (
 	file_conversation_v1_api_proto_rawDescOnce sync.Once

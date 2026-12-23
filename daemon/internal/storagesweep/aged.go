@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // The aged rule's reasons.

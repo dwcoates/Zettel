@@ -4,8 +4,8 @@ import XCTest
 import ZettelProto
 @testable import ZettelLauncher
 
-/// The repository's agent-repl root, from this file's place in it.
-let agentReplRoot = URL(fileURLWithPath: #filePath)
+/// The repository's Zettel root, from this file's place in it.
+let zettelRoot = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
 final class LogTests: XCTestCase {
@@ -14,7 +14,7 @@ final class LogTests: XCTestCase {
     func testTheTimestampMatchesTheSharedContract() throws {
         // Arrange
         let vocab = try JSONSerialization.jsonObject(
-            with: Data(contentsOf: agentReplRoot.appendingPathComponent("proto/vocab/log-timestamp.json"))) as! [String: Any]
+            with: Data(contentsOf: zettelRoot.appendingPathComponent("proto/vocab/log-timestamp.json"))) as! [String: Any]
         let example = vocab["example"] as! [String: Any]
         let instant = ISO8601DateFormatter.withFractionalSeconds.date(from: example["instant"] as! String)!
 
@@ -183,19 +183,19 @@ final class OptionsTests: XCTestCase {
     func testTheDefaultsAreTheDaemonsStateRootTheCacheLogTheHeldSocketAndTheRunDirectory() throws {
         let options = try parseOptions([], environment: [:], home: home)
         XCTAssertEqual(options, Options(stateDir: URL(fileURLWithPath: "/Users/someone/.claude-emacs"),
-                                        logPath: URL(fileURLWithPath: "/Users/someone/.cache/agent-repl/log/launcher.log"),
-                                        holder: "/Users/someone/.cache/agent-repl/sock/launcher-holder.sock",
-                                        runDir: URL(fileURLWithPath: "/Users/someone/.cache/agent-repl/run"),
+                                        logPath: URL(fileURLWithPath: "/Users/someone/.cache/zettel/log/launcher.log"),
+                                        holder: "/Users/someone/.cache/zettel/sock/launcher-holder.sock",
+                                        runDir: URL(fileURLWithPath: "/Users/someone/.cache/zettel/run"),
                                         resident: false))
     }
 
     func testTheRunDirectoryFollowsTheServicesEnvironment() throws {
-        let options = try parseOptions([], environment: ["AGENT_REPL_LOCK_DIR": "/tmp/run"], home: home)
+        let options = try parseOptions([], environment: ["ZETTEL_LOCK_DIR": "/tmp/run"], home: home)
         XCTAssertEqual(options.runDir, URL(fileURLWithPath: "/tmp/run"))
     }
 
     func testTheStateRootFollowsTheDaemonsEnvironment() throws {
-        let options = try parseOptions([], environment: ["AGENT_REPL_STATE_DIR": "/tmp/state"], home: home)
+        let options = try parseOptions([], environment: ["ZETTEL_STATE_DIR": "/tmp/state"], home: home)
         XCTAssertEqual(options.stateDir, URL(fileURLWithPath: "/tmp/state"))
     }
 
@@ -251,7 +251,7 @@ final class NotificationCenterTests: XCTestCase {
         XCTAssertEqual(content.body, "done")
         XCTAssertNil(content.sound)
         let token = try XCTUnwrap(clickToken(from: content.userInfo))
-        XCTAssertEqual(try Agentrepl_V1_DesktopBannerClickToken(serializedBytes: token), banner.click)
+        XCTAssertEqual(try Zettel_V1_DesktopBannerClickToken(serializedBytes: token), banner.click)
     }
 
     /// Settings that draw a banner: allowed, alerts on, banner style.

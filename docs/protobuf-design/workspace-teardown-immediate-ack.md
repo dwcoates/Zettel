@@ -17,19 +17,19 @@
 
 ## Landed shape (mirrors CreateWorkspace's option B)
 
-- `agentrepl.v1.KillWorkspaceRequest.op_id` and
-  `agentrepl.v1.NukeWorkspaceRequest.op_id` (tag 2, optional): presence opts
+- `zettel.v1.KillWorkspaceRequest.op_id` and
+  `zettel.v1.NukeWorkspaceRequest.op_id` (tag 2, optional): presence opts
   into the immediate ack.
-- `agentrepl.v1.KillWorkspaceResponse.accepted` and
-  `agentrepl.v1.NukeWorkspaceResponse.accepted` (tag 3), echoing the op id.
+- `zettel.v1.KillWorkspaceResponse.accepted` and
+  `zettel.v1.NukeWorkspaceResponse.accepted` (tag 3), echoing the op id.
   - Answered once every ownership refusal is ruled out and the workspace is
     marked closed and the roster republished.
-- `agentrepl.v1.WorkspaceMutationProgress.kill` (tag 4) and `.nuke` (tag 5):
+- `zettel.v1.WorkspaceMutationProgress.kill` (tag 4) and `.nuke` (tag 5):
   exactly one terminal push per accepted verb.
-  - `agentrepl.v1.WorkspaceKillProgress`: `succeeded` or
+  - `zettel.v1.WorkspaceKillProgress`: `succeeded` or
     `failed{internal}`.
-  - `agentrepl.v1.WorkspaceNukeProgress`: `succeeded` or
-    `failed{refusal: agentrepl.v1.NukeWorkspaceError | internal}`; after
+  - `zettel.v1.WorkspaceNukeProgress`: `succeeded` or
+    `failed{refusal: zettel.v1.NukeWorkspaceError | internal}`; after
     the ack only `git_failed` can arrive as a refusal.
 - Unset `op_id` keeps the synchronous form unchanged.
 

@@ -9,22 +9,22 @@ import (
 	"sync"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
-	repoconfigv1 "agentrepl/proto/repoconfig/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"agent-repld/internal/dirpath"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/lifecycleconfig"
-	"agent-repld/internal/resolve/footer"
-	"agent-repld/internal/scriptrunner"
-	"agent-repld/internal/shorthash"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dirpath"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/scriptrunner"
+	"zettel/daemon/internal/shorthash"
+	"zettel/daemon/internal/wsm"
 )
 
 // This file is a merge's DEPLOY: the three deploy stages its repository's
-// `.agent-repl/lifecycle.yaml` (repoconfig.v1.LifecycleConfig) describes, and
+// `.zettel/lifecycle.yaml` (repoconfig.v1.LifecycleConfig) describes, and
 // the hooks they run. Which hooks a stage runs is the deploy OWNER's kind's
 // (lifecycleconfig.Builtins.Hooks): the repository's list for that kind, or
 // the kind's built-in default.
@@ -54,11 +54,11 @@ const (
 	TabPostDeploy = "post_deploy"
 )
 
-// The deploy config refusals' arms (agentrepl.v1.FinishWorkspaceError). An
+// The deploy config refusals' arms (zettel.v1.FinishWorkspaceError). An
 // async request's are its CreateWorkspaceError arms, renamed by its handler.
 const (
 	// ArmNoDeployConfig refuses a deploy into a repository with no
-	// `.agent-repl/lifecycle.yaml`. Its `path` field names the file.
+	// `.zettel/lifecycle.yaml`. Its `path` field names the file.
 	ArmNoDeployConfig = "no_deploy_config"
 	// ArmDeployConfigInvalid refuses a deploy into a repository whose config
 	// is unusable. Its `path` and `detail` fields name the file and why.
@@ -69,9 +69,9 @@ const (
 const (
 	// EnvCallingWorkspace is the full path of the deploy owner's worktree.
 	EnvCallingWorkspace = lifecycleconfig.EnvCallingWorkspace
-	// EnvDeployLedger is the deploy's ledger (agentrepl.v1.DeployLedger), which
+	// EnvDeployLedger is the deploy's ledger (zettel.v1.DeployLedger), which
 	// a script names when it calls back into the daemon about this deploy.
-	EnvDeployLedger = "AGENT_REPL_DEPLOY_LEDGER"
+	EnvDeployLedger = "ZETTEL_DEPLOY_LEDGER"
 	// EnvDeployDaemon is the address of the daemon running the deploy, which a
 	// script dials when it calls back about this deploy. A handover can leave
 	// the address file naming the OTHER daemon for the length of a hook, and
@@ -79,7 +79,7 @@ const (
 	// landing's roll-out-landing reached the outgoing daemon, which refused
 	// "a deploy this daemon is not running", and the landed change was never
 	// deployed.
-	EnvDeployDaemon = "AGENT_REPL_DEPLOY_DAEMON"
+	EnvDeployDaemon = "ZETTEL_DEPLOY_DAEMON"
 )
 
 // scriptTailLines is how many of a script hook's last output lines its tab
@@ -189,7 +189,7 @@ func (t deployTarget) untested() bool {
 func (t deployTarget) testScript() string {
 	path := lifecycleconfig.TestScript(t.cfg)
 	if path == "" {
-		panic("merge: a run with no agent_repl_suites test step asked for its test script")
+		panic("merge: a run with no zettel_suites test step asked for its test script")
 	}
 	return path
 }

@@ -32,7 +32,7 @@ for every row, and the editor only orders by it.
 - The row resolver stamps the live instant the moment a row's published arm
   moves (`sidebar.resolver.noteStatusChange`, beside `logArmChange`) and
   hands it to the status change sink once the lock is released, the same way
-  the last turn result reaches `wsm.SetResult`. `agent-repld.rosterStatusChanges`
+  the last turn result reaches `wsm.SetResult`. `zettel.rosterStatusChanges`
   is the sink; a failed write is recorded at ERROR as
   `daemon.cmd.roster_status_changes`.
 - The row states the later of the live and the durable instant, so a restart
@@ -42,7 +42,7 @@ for every row, and the editor only orders by it.
 ### The editor
 
 - `lisp/wire-roster.el` decodes it as `:last-updated`.
-- `agent-repl--switch-by-recency` orders both `SPC p p` and `SPC p P` by it,
+- `zettel-workspace--switch-by-recency` orders both `SPC p p` and `SPC p P` by it,
   newest first, keeping the roster's order between ties. A live local
   workspace no roster push carries yet ranks first: it is being registered
   now.

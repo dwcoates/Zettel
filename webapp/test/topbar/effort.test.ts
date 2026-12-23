@@ -4,7 +4,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   SetEffortErrorSchema,
   SetEffortResponseSchema,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_effort_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_set_effort_pb";
 import { AgentEffortLevel } from "../../../proto/gen/ts/conversation/v1/api_pb";
 import {
   TopbarEffortOptionSchema,

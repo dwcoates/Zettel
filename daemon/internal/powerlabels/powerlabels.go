@@ -5,9 +5,9 @@
 package powerlabels
 
 import (
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 
-	"agentrepl/logging/hostpower"
+	"zettel/logging/hostpower"
 )
 
 // Operation is the canonical log operation of every record this package

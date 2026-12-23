@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // subjectArmName names the arm NOTICE set, as the shared fixture spells it.

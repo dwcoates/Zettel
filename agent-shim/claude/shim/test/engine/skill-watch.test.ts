@@ -480,7 +480,7 @@ describe("SkillSetWatch coming live", () => {
 
     // Act
     logRecordsDuring(() => {
-      for (const w of fsys.watches.get("/tmp/agent-repl-skill-probe-1") ?? []) w.onError(new Error("probe watch broke"));
+      for (const w of fsys.watches.get("/tmp/zettel-skill-probe-1") ?? []) w.onError(new Error("probe watch broke"));
     });
 
     // Assert
@@ -496,7 +496,7 @@ describe("SkillSetWatch coming live", () => {
     changes.length = 0;
 
     // Act
-    const records = logRecordsDuring(() => fsys.fire("/tmp/agent-repl-skill-probe-1", "probe-1"));
+    const records = logRecordsDuring(() => fsys.fire("/tmp/zettel-skill-probe-1", "probe-1"));
 
     // Assert
     expect([changes, records]).toEqual([[], []]);
@@ -581,7 +581,7 @@ describe("SkillSetWatch coming live", () => {
   it("reports every root at ERROR when its probe directory cannot be watched", () => {
     // Arrange
     const { fsys, changes, watch } = arrange();
-    fsys.unwatchable.add("/tmp/agent-repl-skill-probe-1");
+    fsys.unwatchable.add("/tmp/zettel-skill-probe-1");
 
     // Act
     const records = logRecordsDuring(() => watch.start());
@@ -655,7 +655,7 @@ describe("SkillSetWatch coming live", () => {
     watch.abandon();
 
     // Act
-    const records = logRecordsDuring(() => fsys.fire("/tmp/agent-repl-skill-probe-1", "probe-1"));
+    const records = logRecordsDuring(() => fsys.fire("/tmp/zettel-skill-probe-1", "probe-1"));
 
     // Assert
     expect([changes, records]).toEqual([[], []]);
@@ -669,7 +669,7 @@ describe("SkillSetWatch coming live", () => {
 
     // Act
     const records = logRecordsDuring(() => {
-      for (const w of fsys.watches.get("/tmp/agent-repl-skill-probe-1") ?? []) w.onError(new Error("probe watch broke"));
+      for (const w of fsys.watches.get("/tmp/zettel-skill-probe-1") ?? []) w.onError(new Error("probe watch broke"));
     });
 
     // Assert

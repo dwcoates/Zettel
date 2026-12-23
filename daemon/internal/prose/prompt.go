@@ -5,11 +5,11 @@ import (
 	"strings"
 	"sync"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 
-	tldrprompt "agentrepl/tldrprompt"
+	tldrprompt "zettel/tldrprompt"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
 )

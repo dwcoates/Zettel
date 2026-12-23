@@ -1,6 +1,6 @@
 package wsm
 
-import workspacev1 "agentrepl/proto/workspace/v1"
+import workspacev1 "zettel/proto/workspace/v1"
 
 // Ref is the workspace as every wire names it: its id and its dir. It is the
 // ONE place a workspace record becomes a workspace.v1.WorkspaceRef, so no

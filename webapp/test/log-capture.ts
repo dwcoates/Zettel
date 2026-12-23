@@ -7,7 +7,7 @@
  * `ClientLogRecord`'s own level arm. The unit setup installs a forwarding
  * logger whose sink discards; this one keeps what it was handed.
  */
-import type { ClientLogRecord } from "../../proto/gen/ts/agentrepl/v1/endpoint_client_log_pb";
+import type { ClientLogRecord } from "../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 import type { ClientLogLevel } from "../src/log.js";
 import * as logModule from "../src/log.js";
 

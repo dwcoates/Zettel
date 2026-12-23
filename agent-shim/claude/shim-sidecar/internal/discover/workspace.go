@@ -10,7 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
-	sharedlogging "agentrepl/logging"
+	sharedlogging "zettel/logging"
 )
 
 // ErrNoCWDYet is the attribution read's answer for a transcript that is on

@@ -5,7 +5,7 @@ Investigations owed on assumptions about systems outside the contract.
 ## WebKit opens a new connection for each unary call
 
 - Assumption: because the daemon answers every HTTP/1.1 call with
-  `Connection: close` (`daemon/cmd/agent-repld/run.go`, `closingHTTP1`), a page's
+  `Connection: close` (`daemon/cmd/zettel/run.go`, `closingHTTP1`), a page's
   unary call after the claim yield is always a new connection, accepted by the
   claim holder.
 - Affected if false: nothing in the contract. Routing by
@@ -28,5 +28,5 @@ Investigations owed on assumptions about systems outside the contract.
   `server.TestARelayedSubscriptionAnswersOnceItsTargetAcceptsWithNothingPushed`
   and `server.TestAForwardedStreamIsAcceptedWhenItsTargetAcceptsWithNothingPushed`:
   both answer with no message sent. The target states its acceptance in the
-  `Agent-Repl-Accepted` response header, since a refused stream answers
+  `Zettel-Accepted` response header, since a refused stream answers
   headers too.

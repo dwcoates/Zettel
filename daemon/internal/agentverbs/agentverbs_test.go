@@ -38,13 +38,13 @@ func TestSlashCommandRefusalSaysSlashCommandsAreNotSupportedAndNamesTheReplaceme
 		absent  []string
 	}{
 		{name: "/compact names its one verb and usage", command: "/compact",
-			want:   []string{"slash commands are not supported from agents", "/compact", "agent-repld workspace " + CompactUsage},
+			want:   []string{"slash commands are not supported from agents", "/compact", "zettel workspace " + CompactUsage},
 			absent: []string{"workspace model"}},
 		{name: "/model names its one verb and usage", command: "/model",
-			want:   []string{"slash commands are not supported from agents", "/model", "agent-repld workspace " + ModelUsage},
+			want:   []string{"slash commands are not supported from agents", "/model", "zettel workspace " + ModelUsage},
 			absent: []string{"workspace compact"}},
 		{name: "another command names both verbs", command: "/clear",
-			want: []string{"slash commands are not supported from agents", "/clear", "`agent-repld workspace compact` for /compact", "`agent-repld workspace model` for /model"}},
+			want: []string{"slash commands are not supported from agents", "/clear", "`zettel workspace compact` for /compact", "`zettel workspace model` for /model"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
-	"agent-repld/internal/watchkeys"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
+	"zettel/daemon/internal/watchkeys"
 )
 
 // This file is the durable half of GITHUB MERGE QUEUE SUBSCRIPTIONS
@@ -16,7 +16,7 @@ import (
 // workspace's agent is told about which repository branch's GitHub merge
 // queue, what it was already told (TOLD, the poller's snapshot, opaque here),
 // how the Watcher's reads of the queue fare, and the notices it is owed. It is
-// GitHub's queue, never agent-repl's own landing queue (mergequeue*.go).
+// GitHub's queue, never Zettel's own landing queue (mergequeue*.go).
 //
 // It keeps a pull-request subscription's guarantees, through the same
 // helpers (githubnotices.go): TOLD is advanced by compare-and-set together

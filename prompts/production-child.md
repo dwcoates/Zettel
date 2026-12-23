@@ -9,6 +9,6 @@ If you are an `investigation`, the fix is unclear or turns on how the user wants
 
 Your siblings, dispatched beside you for other problems:{{siblings}}
 
-If you suspect your work converges with a sibling's, tell that sibling with `agent-repld workspace prompt`, then tell the repository's lead, who decides whether to fold one of you into the other. Do not merge your work with a sibling's yourself.
+If you suspect your work converges with a sibling's, tell that sibling with `zettel workspace prompt`, then tell the repository's lead, who decides whether to fold one of you into the other. Do not merge your work with a sibling's yourself.
 
-Your finish joins the front of the merge queue: `agent-repld workspace finished here` names no placement. You never land anything any other way.
+Your finish joins the front of the merge queue: `zettel workspace finished here` names no placement. You never land anything any other way.

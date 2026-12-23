@@ -38,7 +38,7 @@
 // page kept a process under pressure. Since each process now holds one
 // document, the error names that document, its latest census (elements, feed
 // rows, animations), and its own process's footprint: the page view's process
-// as Emacs reported it (agentrepl.v1.PageWebProcess, held by pageheld), read
+// as Emacs reported it (zettel.v1.PageWebProcess, held by pageheld), read
 // from the Resource Manager's per-process sample. A webhost document's process
 // is not reported, so its error says so.
 package stallbeat
@@ -50,9 +50,9 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/resourcesclient"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resourcesclient"
 )
 
 const op = "daemon.webprocess.stall_beat"

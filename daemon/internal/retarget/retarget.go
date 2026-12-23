@@ -1,8 +1,8 @@
 // Package retarget changes where a workspace's merge lands AND tells the
-// workspace's session, as one operation (agentrepl.v1.SetWorkspaceParent).
+// workspace's session, as one operation (zettel.v1.SetWorkspaceParent).
 //
 // A retarget nobody told the agent about is how work lands in the wrong place:
-// the agent runs `/agent-repl-merge-queue one-shot` believing its merge lands where it did
+// the agent runs `/zettel-merge-queue one-shot` believing its merge lands where it did
 // when it was created. So this package is the ONLY caller of the verb that
 // records a retarget, and it never returns success unless the notice is queued
 // in the workspace's session. A notice that cannot be queued undoes the
@@ -16,15 +16,15 @@ import (
 	"fmt"
 	"strings"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/promptqueue"
-	"agent-repld/internal/resolve/feed"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/wsm"
 )
 
 // op is the operation every record of this package carries.

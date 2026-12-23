@@ -1,6 +1,6 @@
 /**
  * nest — a workspace row dropped onto another row becomes that workspace's
- * CHILD (agentrepl.v1 SetWorkspaceParent, the `child_of` arm), and a nested
+ * CHILD (zettel.v1 SetWorkspaceParent, the `child_of` arm), and a nested
  * row dropped among the top-level rows becomes TOP-LEVEL there (the
  * `top_level` arm, then the placement the drop asked for).
  *
@@ -29,7 +29,7 @@ import {
   type SetWorkspaceParentError,
   type SetWorkspaceParentRequest,
   type SetWorkspaceParentResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_workspace_parent_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_parent_pb";
 import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createLogger } from "../log.js";
 import { parentNotOpenSentence } from "../rpc/family-refusal.js";

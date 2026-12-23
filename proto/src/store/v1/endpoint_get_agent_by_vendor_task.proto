@@ -26,7 +26,7 @@ package store.v1;
 
 import "conversation/v1/agent_activity.proto";
 
-option go_package = "agentrepl/proto/store/v1;storev1";
+option go_package = "zettel/proto/store/v1;storev1";
 
 // Ask which agent one vendor task locator names.
 message GetAgentByVendorTaskRequest {

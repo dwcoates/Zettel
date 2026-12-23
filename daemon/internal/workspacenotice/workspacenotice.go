@@ -1,5 +1,5 @@
 // Package workspacenotice tells workspaces about the workspaces DERIVED from
-// them (agentrepl.v1.CreateWorkspaceRequest): the workspace whose branch a new
+// them (zettel.v1.CreateWorkspaceRequest): the workspace whose branch a new
 // workspace was cut from, and the workspace whose conversation it forked.
 //
 // WHO IS TOLD WHAT. A derived workspace has up to two sources -- its owner
@@ -31,15 +31,15 @@ import (
 	"fmt"
 	"strings"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/briefprompt"
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/merge"
-	"agent-repld/internal/noticeloop"
-	"agent-repld/internal/prompthandler"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/briefprompt"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/noticeloop"
+	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/wsm"
 )
 
 // op is the operation every record of this package carries.
@@ -121,7 +121,7 @@ type Deps struct {
 	// told of its family (tellFamily). Off, each notice it would have sent is
 	// counted as suppressed and nothing is submitted: a family notice starts
 	// a turn in every sibling, reviving parked ones (owner ruling,
-	// 2026-11-15, AGENT_REPL_SIBLING_NOTICES).
+	// 2026-11-15, ZETTEL_SIBLING_NOTICES).
 	FamilyNotices bool
 	// MintKey mints an idempotency key for one submission.
 	MintKey func(prefix string) (string, error)

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-repld/reposcans/internal/sourcescan"
+	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
 // internalLifecycleconfigDir is the package these rules hold, under the daemon module's root.
@@ -91,7 +91,7 @@ func TestNoProductionCodeReadsTheTestScriptByHand(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if strings.Contains(string(raw), "GetAgentReplSuites()") {
+		if strings.Contains(string(raw), "GetZettelSuites()") {
 			byHand = append(byHand, path)
 		}
 		return nil

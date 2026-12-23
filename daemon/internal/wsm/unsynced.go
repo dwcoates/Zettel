@@ -3,7 +3,7 @@ package wsm
 import (
 	"fmt"
 
-	"agent-repld/internal/envc"
+	"zettel/daemon/internal/envc"
 )
 
 // EnvTestUnsyncedWrites asks a TEST RUN's daemon to open its state database
@@ -13,7 +13,7 @@ import (
 // A test run's databases are thrown away when the run ends, so the fsync per
 // commit buys nothing, and a full run's hundreds of them starved the owner's
 // live store of disk bandwidth (owner ruling, 2026-10-06).
-const EnvTestUnsyncedWrites = "AGENT_REPL_TEST_SQLITE_UNSYNCED"
+const EnvTestUnsyncedWrites = "ZETTEL_TEST_SQLITE_UNSYNCED"
 
 // UnsyncedFromEnv reads EnvTestUnsyncedWrites at boot.
 //

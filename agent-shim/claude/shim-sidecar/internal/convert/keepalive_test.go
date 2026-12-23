@@ -28,7 +28,7 @@ func kaLine(t *testing.T, fields map[string]any) string {
 	return string(out)
 }
 
-// kaPrompt is a prompt agent-repl submitted, opening the turn `promptID`.
+// kaPrompt is a prompt Zettel submitted, opening the turn `promptID`.
 func kaPrompt(t *testing.T, uuid, parent, promptID, text string) string {
 	t.Helper()
 	fields := map[string]any{
@@ -139,6 +139,13 @@ func TestKeepaliveRecordsAreClassifiedByTheirLinks(t *testing.T) {
 			name: "the keep-alive prompt itself",
 			lines: func(t *testing.T) []string {
 				return []string{kaPrompt(t, "k1", "", "pk", ka)}
+			},
+			wantStored: false,
+		},
+		{
+			name: "a keep-alive prompt written under another program name",
+			lines: func(t *testing.T) []string {
+				return []string{kaPrompt(t, "k1", "", "pk", "<!--earlier-name:keepalive-->\n.")}
 			},
 			wantStored: false,
 		},
@@ -499,6 +506,9 @@ func TestTheSeedAndTheLivePathReadTheSameFacts(t *testing.T) {
 		name string
 		line func(t *testing.T) string
 	}{
+		{name: "a prompt marked under another program name", line: func(t *testing.T) string {
+			return kaPrompt(t, "k1", "a0", "pk", "<!--earlier-name:keepalive-->\n.")
+		}},
 		{name: "a marked prompt", line: func(t *testing.T) string { return kaPrompt(t, "k1", "a0", "pk", ka) }},
 		{name: "a prompt with no promptId", line: func(t *testing.T) string { return kaPrompt(t, "k1", "", "", ka) }},
 		{name: "a meta record", line: func(t *testing.T) string { return kaMeta(t, "m1", "k1", "pk", "reminder") }},

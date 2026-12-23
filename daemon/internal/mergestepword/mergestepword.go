@@ -5,7 +5,7 @@
 package mergestepword
 
 import (
-	"agent-repld/internal/resolve/footer"
+	"zettel/daemon/internal/resolve/footer"
 )
 
 // words is every merge step's drawn word. A merge that has not started,
@@ -43,7 +43,7 @@ func Of(step footer.MergeStep) string {
 // drawn in on its row in the merge queue's space (frontend.v1.RosterRowQueueWord,
 // owner ruling A9: always one word), and how far along the merge's steps it
 // stands: the queue draws the member furthest along highest (ruling A15).
-// A merge in a GitHub merge queue never stands in agent-repl's queue, so its
+// A merge in a GitHub merge queue never stands in Zettel's queue, so its
 // step has no queue word.
 var queueWords = map[footer.MergeStep]QueueWord{
 	footer.StepAwaitingFree:       {Text: "finishing", Progress: 1},
@@ -72,7 +72,7 @@ type QueueWord struct {
 }
 
 // QueueWordOf is STEP's word in the merge queue's space. A step a merge in
-// agent-repl's queue never stands on is a bug, and panics.
+// Zettel's queue never stands on is a bug, and panics.
 func QueueWordOf(step footer.MergeStep) QueueWord {
 	word, ok := queueWords[step]
 	if !ok {

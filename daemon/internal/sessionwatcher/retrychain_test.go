@@ -5,14 +5,14 @@ import (
 	"errors"
 	"testing"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	shimv1 "agentrepl/proto/shim/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
-// frameFailed is the main agent's failed terminal, with the retry agent-repl
+// frameFailed is the main agent's failed terminal, with the retry Zettel
 // promises it when PROMISED (conversation.v1.AgentFailure.retry_promised).
 func frameFailed(agent string, promised bool) *conversationv1.AgentFrame {
 	failure := &conversationv1.AgentFailure{
@@ -61,7 +61,7 @@ func TestAwaitTurnSettledFollowsTheRetryChain(t *testing.T) {
 			want:  wsm.CloseCompleted,
 		},
 		{
-			name:  "a failure agent-repl does not retry is its own end",
+			name:  "a failure Zettel does not retry is its own end",
 			steps: []retryStep{{main: entryFrameAt(frameFailed("main-1", false), "ptr-2")}},
 			want:  wsm.CloseFailed,
 		},

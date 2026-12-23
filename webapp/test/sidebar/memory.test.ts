@@ -3,12 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { GetMemoryOverviewResponseSchema } from "../../../proto/gen/ts/agentrepl/v1/endpoint_get_memory_overview_pb";
+import { GetMemoryOverviewResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_get_memory_overview_pb";
 import { factHome } from "../../src/sidebar/detail-more.js";
 import {
   GetWorkspaceMemoryResponseSchema,
   type GetWorkspaceMemoryRequest,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_get_workspace_memory_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_get_workspace_memory_pb";
 import {
   SidebarMemoryOverviewSchema,
   SidebarMemoryStrainSchema,

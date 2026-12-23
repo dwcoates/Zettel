@@ -87,14 +87,14 @@
 ### Editors hold the person's words, never a quote
 
 - A held prompt being edited is handed to the editor as the person's words
-  alone (`agentrepl.v1.HostHeldPromptEdit.said`).
-- The commit (`agentrepl.v1.EditHeldPromptCommit.said`) replaces those words,
+  alone (`zettel.v1.HostHeldPromptEdit.said`).
+- The commit (`zettel.v1.EditHeldPromptCommit.said`) replaces those words,
   and the daemon puts the held prompt's quotes back ahead of them.
   - An edit changes what the person typed, never what they replied to.
   - A commit carrying a quote block is refused, because the editor is never
     handed one.
 - A rolled-back prompt returns to the composer as the person's words alone
-  (`agentrepl.v1.RollBackSuccess.prompt`).
+  (`zettel.v1.RollBackSuccess.prompt`).
   - A resend replies to whatever is selected when it is sent.
 - Only the comments of these three fields changed.
 
@@ -111,7 +111,7 @@
   block included, and the store keeps that record.
 - A replay after a restart reads the same record back, and the feed resolver
   resolves its quote block into the feed's quote arm again.
-- The vendor's own transcript holds the flattened text, but agent-repl's own
+- The vendor's own transcript holds the flattened text, but Zettel's own
   prompts are never drawn from the transcript, so that copy never reaches a
   bubble.
 
@@ -122,9 +122,9 @@
 - `frontend.v1.FeedUserPromptBlock`: new `quote` arm.
 - `frontend.v1.FeedAgentPromptBlock`: new `quote` arm.
 - `frontend.v1.FeedQuoteBlock`: new message, one text field.
-- `agentrepl.v1.HostHeldPromptEdit.said`,
-  `agentrepl.v1.EditHeldPromptCommit.said` and
-  `agentrepl.v1.RollBackSuccess.prompt`: comments only, saying a quote is
+- `zettel.v1.HostHeldPromptEdit.said`,
+  `zettel.v1.EditHeldPromptCommit.said` and
+  `zettel.v1.RollBackSuccess.prompt`: comments only, saying a quote is
   left out.
 - Every change adds an arm or a message, or changes a comment, so no package
   version changes.

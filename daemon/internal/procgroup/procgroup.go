@@ -1,5 +1,5 @@
 // Package procgroup is the daemon's reading and signalling of process
-// groups. Every reading and signal is agentrepl/logging/childgroup's, shared
+// groups. Every reading and signal is zettel/logging/childgroup's, shared
 // with the test service; what stays here is AwaitGone, which waits on the
 // daemon's kernel exit events (kernelevent).
 package procgroup
@@ -8,9 +8,9 @@ import (
 	"context"
 	"fmt"
 
-	"agent-repld/internal/kernelevent"
+	"zettel/daemon/internal/kernelevent"
 
-	"agentrepl/logging/childgroup"
+	"zettel/logging/childgroup"
 )
 
 // State is the kernel's own account of whether a process can still run an

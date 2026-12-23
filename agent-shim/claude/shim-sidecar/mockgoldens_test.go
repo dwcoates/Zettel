@@ -9,7 +9,7 @@ package main
 // wrote) is checked in at testdata/scenario-goldens/<scenario>/tree, generated
 // and kept fresh by the shim's own suite (agent-shim/claude/shim/test/fake/
 // goldens.ts). This suite never boots the shim: it materializes the tree into
-// the harness's roots and runs the real cycle over it (agent-repl/AGENTS.md,
+// the harness's roots and runs the real cycle over it (zettel/AGENTS.md,
 // "A system's integration tests run that system alone").
 //
 // EACH SUBTEST IS ONE EDGE: one scenario, ingested, and asserted. Every subtest
@@ -39,12 +39,12 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
 
-	sharedlogging "agentrepl/logging"
+	sharedlogging "zettel/logging"
 
-	"agentrepl/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/discover"
 )
 
 // goldenRoot is where the shim's suite keeps the scenario goldens.

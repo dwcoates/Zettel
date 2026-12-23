@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/logging/hostpower"
+	"zettel/logging/hostpower"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/usersetup"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/usersetup"
 )
 
 // energyModeLowPower is `pmset -a powermode`'s Low Power Mode, which the

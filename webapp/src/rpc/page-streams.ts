@@ -100,7 +100,7 @@ import {
   type PageFrame,
   type SubscribePageRequest,
   type WatchPageResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_watch_page_pb.js";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb.js";
 import { reportClientFailure } from "./link.js";
 import { MalformedView } from "./malformed.js";
 import { watchStream, type StreamContext, type StreamHandle } from "./streams.js";
@@ -297,7 +297,7 @@ function newAttachment(): Attachment {
 }
 
 /**
- * Which document opens the page's stream (agentrepl.v1
+ * Which document opens the page's stream (zettel.v1
  * WatchPageRequest.document): one of Emacs's own web views, stating the
  * webapp build it was loaded from and the host's reload generation, or one
  * workspace's page, naming its workspace, which the daemon counts as a page

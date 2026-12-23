@@ -5,12 +5,12 @@ import (
 	"database/sql"
 	"errors"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/sqlrows"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
 // THE CONFIGURATION NOTICES A WORKSPACE WAS TOLD: one row per unconfigured
-// feature (agentrepl.v1.UnconfiguredFeature, keyed by its arm's name) the
+// feature (zettel.v1.UnconfiguredFeature, keyed by its arm's name) the
 // Configuration Monitor told the workspace about (internal/configmonitor).
 // A workspace is told of each feature at most once, so a row stands for the
 // workspace's whole life, across every daemon restart and handover, and goes

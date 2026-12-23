@@ -8,13 +8,13 @@ import (
 	"sort"
 	"strings"
 
-	"agentrepl/testrun/internal/command"
-	"agentrepl/testrun/internal/cover"
-	"agentrepl/testrun/internal/gotest"
-	"agentrepl/testrun/internal/run"
-	"agentrepl/testrun/internal/sched"
-	"agentrepl/testrun/internal/testtimes"
-	"agentrepl/testrun/roster"
+	"zettel/testrun/internal/command"
+	"zettel/testrun/internal/cover"
+	"zettel/testrun/internal/gotest"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/sched"
+	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/roster"
 )
 
 // vitestFilesUnder lists a package's test files under CONFIG ("" is its
@@ -22,7 +22,7 @@ import (
 // deps satisfy the lockfile through the one sanctioned path
 // (bin/ensure-deps.sh).
 func vitestFilesUnder(module, dir, config string) ([]string, error) {
-	if err := runEnsure(fmt.Sprintf("ensure the npm deps of %s", dir), filepath.Join(module, "bin", "ensure-deps.sh"), dir); err != nil {
+	if err := ensureNpmDeps(module, dir); err != nil {
 		return nil, err
 	}
 	args := []string{"vitest", "list", "--filesOnly", "--json"}
@@ -374,13 +374,13 @@ func VitestNamePattern(names []string) string {
 }
 
 // VitestItemsEnv names the file testrun/vitest/items-reporter.mjs writes.
-const VitestItemsEnv = "AGENT_REPL_TESTRUN_ITEMS"
+const VitestItemsEnv = "ZETTEL_TESTRUN_ITEMS"
 
 // CoverageLoadedOnlyEnv tells a vitest suite's config that its chunk reports
 // coverage of only the files it loaded: a coverage chunk is confined to its
 // own files' inputs, so its config leaves `coverage.include` unset, and the
 // suite's one coverage merge applies it.
-const CoverageLoadedOnlyEnv = "AGENT_REPL_COVERAGE_LOADED_ONLY"
+const CoverageLoadedOnlyEnv = "ZETTEL_COVERAGE_LOADED_ONLY"
 
 // ParseVitestItems reads one chunk's items-reporter output: each test file's
 // whole cost to its chunk, keyed by its path relative to the package.

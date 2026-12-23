@@ -4,7 +4,7 @@ import (
 	"os"
 	"strings"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 )
 
 // destination is one durable sink a logger writes to: a workspace sink or the

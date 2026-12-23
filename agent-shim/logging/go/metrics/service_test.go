@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"agentrepl/logging/logsite"
+	"zettel/logging/logsite"
 )
 
 // recorded is every record a service surface wrote, its message rendered
@@ -151,7 +151,7 @@ func TestOpenServicesRecordsAreKeyedWhereTheyAreWritten(t *testing.T) {
 	}
 
 	// Assert
-	if len(rec.functions) != 1 || rec.functions[0] != "agentrepl/logging/metrics.openService" {
+	if len(rec.functions) != 1 || rec.functions[0] != "zettel/logging/metrics.openService" {
 		t.Fatalf("functions = %v, want the one record made in openService", rec.functions)
 	}
 }

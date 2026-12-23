@@ -1,7 +1,6 @@
 package gotest
 
 import (
-	"agentrepl/testrun/internal/testdir"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -9,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"zettel/testrun/internal/testdir"
 )
 
 func TestTopPatternSelectsEveryNamedTopAndNoOther(t *testing.T) {

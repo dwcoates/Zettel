@@ -5,7 +5,7 @@
  * `SessionPushes.push`: an update, and every fault opening or closing (the
  * diagnostics are pushed on each). So a test waiting for such a state judges
  * it now and again after every push, and the push is the event (the
- * agent-repl-tests skill, "Synchronization: events, never time").
+ * zettel-tests skill, "Synchronization: events, never time").
  */
 import type { SessionPushes } from "../src/engine/pushes.js";
 import { Waiters } from "./waiters.js";

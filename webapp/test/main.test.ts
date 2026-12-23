@@ -35,8 +35,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { create } from "@bufbuild/protobuf";
-import { ClientLogResponseSchema } from "../../proto/gen/ts/agentrepl/v1/endpoint_client_log_pb";
-import type { SubmitPromptCommandPanel } from "../../proto/gen/ts/agentrepl/v1/endpoint_submit_prompt_pb";
+import { ClientLogResponseSchema } from "../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
+import type { SubmitPromptCommandPanel } from "../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import type { PageClient } from "../src/rpc/transport.js";
 import { dispatchPageTransition } from "./page-transition.js";
 
@@ -228,7 +228,7 @@ async function runBoot(rec: BootRecord): Promise<void> {
     }),
   }));
   vi.doMock("../src/rpc/client.js", () => ({
-    createAgentReplClient: vi.fn(() => ({
+    createZettelClient: vi.fn(() => ({
       clientLog: (request: ClientLogCall) => {
         rec.clientLogs.push(request);
         // A SINK THAT REJECTS is how the daemon being unreachable reaches the
@@ -775,9 +775,9 @@ describe("the boot", { timeout: BOOT_TIMEOUT_MS }, () => {
   test("closes the gate, naming the arm, when the footer's color is blue", async () => {
     await bootMain();
 
-    page.onFooterStatus?.("agentReplFault");
+    page.onFooterStatus?.("zettelFault");
 
-    expect(page.gateSet).toHaveBeenCalledWith("closed", "agentReplFault");
+    expect(page.gateSet).toHaveBeenCalledWith("closed", "zettelFault");
   });
 
   test("draws a dev-mode command panel beside the composer that asked for it", async () => {
@@ -813,13 +813,13 @@ function filedCauses(arm: string): unknown[] {
 /** Put the page in its own Emacs web view: the message handler Emacs registers on every web view. */
 function embedInWebhost(): { post: ReturnType<typeof vi.fn> } {
   const post = vi.fn();
-  vi.stubGlobal("webkit", { messageHandlers: { agentRepl: { postMessage: post } } });
+  vi.stubGlobal("webkit", { messageHandlers: { zettel: { postMessage: post } } });
   return { post };
 }
 
 /** Deliver DATA to the page as Emacs posting it into its web view. */
 function fromWebhost(data: unknown): void {
-  (window as unknown as { agentReplPage: { post(data: unknown): string } }).agentReplPage.post(data);
+  (window as unknown as { zettelPage: { post(data: unknown): string } }).zettelPage.post(data);
 }
 
 describe("a page in the webhost", { timeout: BOOT_TIMEOUT_MS }, () => {
@@ -835,7 +835,7 @@ describe("a page in the webhost", { timeout: BOOT_TIMEOUT_MS }, () => {
     embedInWebhost();
     await bootMain();
 
-    fromWebhost({ channel: "agent-repl-host", kind: "presence", shown: true });
+    fromWebhost({ channel: "zettel-workspace-host", kind: "presence", shown: true });
 
     expect(page.feedWorkspaceSelected).toHaveBeenCalledTimes(1);
   });

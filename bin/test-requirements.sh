@@ -2,7 +2,7 @@
 # Hermetic tests for bin/requirements.sh.
 #
 # NOTHING REAL IS INSTALLED, LOADED OR READ. Each case builds its own module
-# dir (AGENT_REPL_REQUIREMENTS_ROOT) holding a manifest written for the case, a
+# dir (ZETTEL_REQUIREMENTS_ROOT) holding a manifest written for the case, a
 # fake HOME, and a stub dir that is the only non-system dir on PATH: brew, go,
 # launchctl, emacs, terminal-notifier and the build script are stubs that
 # record their argv in a transcript. The skill_link and git_hook kinds and the
@@ -15,7 +15,7 @@
 # by name (declare -F), so shellcheck sees no caller for them or their helpers.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -105,10 +105,10 @@ run() {
   read -r -a extra <<<"${EXTRA_ENV:-}"
   set +e
   OUT="$(env -i HOME="$CASE/home" PATH="$CASE/stubs:/usr/bin:/bin" STUB_DIR="$CASE/stubs" \
-    AGENT_REPL_REQUIREMENTS_ROOT="$CASE/module" AGENT_REPL_REQUIREMENTS_PLATFORM="${PLATFORM:-darwin}" \
-    AGENT_REPL_REQUIREMENTS_BUILD="$CASE/stubs/build" AGENT_REPL_LAUNCHCTL="$CASE/stubs/launchctl" \
-    AGENT_REPL_SYSTEMCTL="$CASE/stubs/systemctl" \
-    AGENT_REPL_BACKGROUND_PRIORITY=1 ${extra[@]+"${extra[@]}"} \
+    ZETTEL_REQUIREMENTS_ROOT="$CASE/module" ZETTEL_REQUIREMENTS_PLATFORM="${PLATFORM:-darwin}" \
+    ZETTEL_REQUIREMENTS_BUILD="$CASE/stubs/build" ZETTEL_LAUNCHCTL="$CASE/stubs/launchctl" \
+    ZETTEL_SYSTEMCTL="$CASE/stubs/systemctl" \
+    ZETTEL_BACKGROUND_PRIORITY=1 ${extra[@]+"${extra[@]}"} \
     /bin/bash "$RUNNER" "$@" 2>&1)"
   RC=$?
   set -e
@@ -125,7 +125,7 @@ VERSIONED='{"id": "tool", "kind": "program", "why": "the case needs it", "profil
 
 test_the_real_manifests_honor_the_contract() {
   set +e
-  OUT="$(env -i HOME="$TMP" PATH="/usr/bin:/bin" AGENT_REPL_REQUIREMENTS_PLATFORM=darwin /bin/bash "$RUNNER" list 2>&1)"
+  OUT="$(env -i HOME="$TMP" PATH="/usr/bin:/bin" ZETTEL_REQUIREMENTS_PLATFORM=darwin /bin/bash "$RUNNER" list 2>&1)"
   RC=$?
   set -e
   if [ "$RC" -eq 0 ] && grep -q '^service-launcher	' <<<"$OUT" && grep -q '^service-shim-store	' <<<"$OUT"; then
@@ -153,7 +153,7 @@ test_every_linux_program_names_its_package_for_each_main_linux_package_manager()
 
 test_the_real_manifests_load_on_linux_with_every_service() {
   set +e
-  OUT="$(env -i HOME="$TMP" PATH="/usr/bin:/bin" AGENT_REPL_REQUIREMENTS_PLATFORM=linux /bin/bash "$RUNNER" list 2>&1)"
+  OUT="$(env -i HOME="$TMP" PATH="/usr/bin:/bin" ZETTEL_REQUIREMENTS_PLATFORM=linux /bin/bash "$RUNNER" list 2>&1)"
   RC=$?
   set -e
   if [ "$RC" -eq 0 ] && grep -q '^service-shim-store	' <<<"$OUT" && grep -q '^service-shim-claude-sidecar	' <<<"$OUT" \
@@ -198,19 +198,19 @@ test_every_checked_in_hook_has_a_git_hook_entry() {
 }
 
 # ---------------------------------------------------------------------------
-# The skill availability table (skills/agent-repl-install/SKILL.md).
+# The skill availability table (skills/zettel-install/SKILL.md).
 # ---------------------------------------------------------------------------
 
 # availability_rows AVAILABILITY: the skill names the install skill's table
 # lists with AVAILABILITY (global or repository), one per line, sorted.
 availability_rows() {
-  sed -n 's/^| `\/\([^`]*\)` | '"$1"' | .*/\1/p' "$MODULE/skills/agent-repl-install/SKILL.md" | sort
+  sed -n 's/^| `\/\([^`]*\)` | '"$1"' | .*/\1/p' "$MODULE/skills/zettel-install/SKILL.md" | sort
 }
 
 # live_skill_links: the names of the skills the manifest links globally from
 # this module and has not retired, one per line, sorted.
 live_skill_links() {
-  jq -r '.requirements[] | select(.kind == "skill_link" and (.retired | not) and ((.source.repo // "") | startswith("modules/app/agent-repl/skills/"))) | .name' \
+  jq -r '.requirements[] | select(.kind == "skill_link" and (.retired | not) and ((.source.repo // "") | startswith("modules/app/zettel/skills/"))) | .name' \
     "$MODULE/requirements.json" | sort
 }
 
@@ -441,7 +441,7 @@ test_install_runs_each_linux_package_managers_own_install() {
   local pm want
   while IFS='|' read -r pm want; do
     new_case; manifest "[$LINUX_PROGRAM]"; fake_linux_package_managers
-    EXTRA_ENV="AGENT_REPL_REQUIREMENTS_PACKAGE_MANAGER=$pm" PLATFORM=linux run install
+    EXTRA_ENV="ZETTEL_REQUIREMENTS_PACKAGE_MANAGER=$pm" PLATFORM=linux run install
     if [ "$RC" -eq 0 ] && ran "sudo -n $want" && ! ran "apt-get update"; then
       pass "install through $pm runs: $want"
     else fail "$pm install" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
@@ -460,7 +460,7 @@ test_the_linux_package_manager_is_apt_before_dnf() {
 
 test_a_failed_linux_install_names_the_command_to_run() {
   new_case; manifest "[$LINUX_PROGRAM]"; fake_linux_package_managers
-  EXTRA_ENV="STUB_SUDO_EXIT=1 AGENT_REPL_REQUIREMENTS_PACKAGE_MANAGER=dnf" PLATFORM=linux run install
+  EXTRA_ENV="STUB_SUDO_EXIT=1 ZETTEL_REQUIREMENTS_PACKAGE_MANAGER=dnf" PLATFORM=linux run install
   if [ "$RC" -eq 1 ] && has "ERROR: install: sudo dnf install -y tool-rpm failed" \
      && has "install: tool was not installed; it needs you: sudo dnf install -y tool-rpm" && has "missing     tool:"; then
     pass "a linux install sudo cannot run fails and names the command for the user"
@@ -469,7 +469,7 @@ test_a_failed_linux_install_names_the_command_to_run() {
 
 test_a_linux_entry_without_this_managers_package_says_to_add_it() {
   new_case; manifest "[$(jq -c 'del(.install.dnf)' <<<"$LINUX_PROGRAM")]"; fake_linux_package_managers
-  EXTRA_ENV="AGENT_REPL_REQUIREMENTS_PACKAGE_MANAGER=dnf" PLATFORM=linux run install
+  EXTRA_ENV="ZETTEL_REQUIREMENTS_PACKAGE_MANAGER=dnf" PLATFORM=linux run install
   if [ "$RC" -eq 1 ] && has "Fix: no dnf package is declared for it; add install.dnf to its manifest entry" && ! ran "sudo"; then
     pass "a linux entry with no package for the machine's manager installs nothing and says to add one"
   else fail "no package" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
@@ -497,8 +497,8 @@ test_a_linux_entry_go_installs_without_a_package() {
 
 test_an_unknown_package_manager_override_is_refused() {
   new_case; manifest "[$LINUX_PROGRAM]"
-  EXTRA_ENV="AGENT_REPL_REQUIREMENTS_PACKAGE_MANAGER=yum" PLATFORM=linux run check
-  if [ "$RC" -eq 2 ] && has "AGENT_REPL_REQUIREMENTS_PACKAGE_MANAGER=yum is not one of: apt dnf pacman zypper"; then
+  EXTRA_ENV="ZETTEL_REQUIREMENTS_PACKAGE_MANAGER=yum" PLATFORM=linux run check
+  if [ "$RC" -eq 2 ] && has "ZETTEL_REQUIREMENTS_PACKAGE_MANAGER=yum is not one of: apt dnf pacman zypper"; then
     pass "an unknown package manager override is refused"
   else fail "pm override" "rc=$RC" "$OUT"; fi
 }
@@ -521,7 +521,7 @@ RELEASED() { printf '%s\n' "$CASE/home/.local/bin/tool"; }
 
 test_install_installs_a_pinned_release_into_the_bin_dir() {
   release_case
-  EXTRA_ENV="AGENT_REPL_REQUIREMENTS_ARCH=aarch64" PLATFORM=linux run install
+  EXTRA_ENV="ZETTEL_REQUIREMENTS_ARCH=aarch64" PLATFORM=linux run install
   if [ "$RC" -eq 0 ] && [ -x "$(RELEASED)" ] && [ "$("$(RELEASED)")" = "tool 1.2.3" ] && ran "curl -fsSL --retry 2 -o" \
      && has "install: tool: installed $(RELEASED) from https://example.test/tool-arm64.tar.gz" && has "ok          tool: $(RELEASED)" \
      && [ ! -e "$CASE/home/.local/bin/.tool.new" ]; then
@@ -531,7 +531,7 @@ test_install_installs_a_pinned_release_into_the_bin_dir() {
 
 test_a_missing_release_program_names_the_download_as_its_fix() {
   release_case
-  EXTRA_ENV="AGENT_REPL_REQUIREMENTS_ARCH=arm64" PLATFORM=linux run check
+  EXTRA_ENV="ZETTEL_REQUIREMENTS_ARCH=arm64" PLATFORM=linux run check
   if [ "$RC" -eq 1 ] && has "Fix: download the pinned https://example.test/tool-arm64.tar.gz and install its tool-prod as $(RELEASED)" && [ ! -s "$CASE/transcript" ]; then
     pass "a missing release program's fix names the pinned download, and check downloads nothing"
   else fail "release fix" "rc=$RC" "$OUT"; fi
@@ -539,7 +539,7 @@ test_a_missing_release_program_names_the_download_as_its_fix() {
 
 test_a_release_unlike_its_pin_installs_nothing() {
   release_case 0000000000000000000000000000000000000000000000000000000000000000
-  EXTRA_ENV="AGENT_REPL_REQUIREMENTS_ARCH=arm64" PLATFORM=linux run install
+  EXTRA_ENV="ZETTEL_REQUIREMENTS_ARCH=arm64" PLATFORM=linux run install
   if [ "$RC" -eq 1 ] && has "ERROR: install: tool: https://example.test/tool-arm64.tar.gz has sha256" \
      && has "not the pinned 0000000000000000000000000000000000000000000000000000000000000000; the upstream copy changed, so re-pin the entry" \
      && [ ! -e "$(RELEASED)" ]; then
@@ -549,7 +549,7 @@ test_a_release_unlike_its_pin_installs_nothing() {
 
 test_a_machine_with_no_pinned_release_installs_nothing_and_says_to_pin_one() {
   release_case
-  EXTRA_ENV="AGENT_REPL_REQUIREMENTS_ARCH=x86_64" PLATFORM=linux run install
+  EXTRA_ENV="ZETTEL_REQUIREMENTS_ARCH=x86_64" PLATFORM=linux run install
   if [ "$RC" -eq 1 ] && has "ERROR: install: tool: no release is pinned for linux-amd64; add install.release.linux-amd64 to its manifest entry" \
      && has "Fix: no release is pinned for linux-amd64" && ! ran "curl" && [ ! -e "$(RELEASED)" ]; then
     pass "a machine the entry pins no release for downloads nothing and says which pin to add"
@@ -558,7 +558,7 @@ test_a_machine_with_no_pinned_release_installs_nothing_and_says_to_pin_one() {
 
 test_a_release_lacking_its_program_installs_nothing() {
   release_case "" other-name
-  EXTRA_ENV="AGENT_REPL_REQUIREMENTS_ARCH=arm64" PLATFORM=linux run install
+  EXTRA_ENV="ZETTEL_REQUIREMENTS_ARCH=arm64" PLATFORM=linux run install
   if [ "$RC" -eq 1 ] && has "ERROR: install: tool: https://example.test/tool-arm64.tar.gz holds no other-name; fix the entry's install.release.file" && [ ! -e "$(RELEASED)" ]; then
     pass "a release archive lacking the entry's program is refused and installs nothing"
   else fail "release file" "rc=$RC" "$OUT"; fi
@@ -567,7 +567,7 @@ test_a_release_lacking_its_program_installs_nothing() {
 test_a_failed_release_download_installs_nothing() {
   release_case
   write_stub curl 'exit 22'
-  EXTRA_ENV="AGENT_REPL_REQUIREMENTS_ARCH=arm64" PLATFORM=linux run install
+  EXTRA_ENV="ZETTEL_REQUIREMENTS_ARCH=arm64" PLATFORM=linux run install
   if [ "$RC" -eq 1 ] && has "ERROR: install: tool: downloading https://example.test/tool-arm64.tar.gz failed" && [ ! -e "$(RELEASED)" ]; then
     pass "a failed release download is reported and installs nothing"
   else fail "release download" "rc=$RC" "$OUT"; fi
@@ -577,7 +577,7 @@ test_a_release_that_is_not_an_archive_installs_nothing() {
   release_case
   printf 'not an archive\n' >"$CASE/rel/fixture.tar.gz"
   manifest "$(jq -c --arg pin "$(shasum -a 256 "$CASE/rel/fixture.tar.gz" | cut -d' ' -f1)" '.requirements | .[0].install.release["linux-arm64"].sha256 = $pin' "$CASE/module/requirements.json")"
-  EXTRA_ENV="AGENT_REPL_REQUIREMENTS_ARCH=arm64" PLATFORM=linux run install
+  EXTRA_ENV="ZETTEL_REQUIREMENTS_ARCH=arm64" PLATFORM=linux run install
   if [ "$RC" -eq 1 ] && has "ERROR: install: tool: https://example.test/tool-arm64.tar.gz is not a tar.gz tar can unpack" && [ ! -e "$(RELEASED)" ]; then
     pass "a release that is not a tar.gz is reported and installs nothing"
   else fail "release archive" "rc=$RC" "$OUT"; fi
@@ -611,7 +611,7 @@ test_machine_names_the_platform_and_the_publishers_arch() {
   # shellcheck source=/dev/null
   REQUIREMENTS_SH_LIB=1 source "$RUNNER"
   while read -r arch want; do
-    got="$(AGENT_REPL_REQUIREMENTS_PLATFORM=linux AGENT_REPL_REQUIREMENTS_ARCH="$arch" machine)"
+    got="$(ZETTEL_REQUIREMENTS_PLATFORM=linux ZETTEL_REQUIREMENTS_ARCH="$arch" machine)"
     [ "$got" = "$want" ] || bad="$bad [$arch -> $got, want $want]"
   done <<'CASES'
 aarch64 linux-arm64
@@ -657,9 +657,9 @@ FREEZE_ENTRY='{"id": "freeze", "kind": "freeze_apps", "why": "w", "profile": "ru
 
 # freeze_binary BODY: the built program in the case's cache bin dir.
 freeze_binary() {
-  mkdir -p "$CASE/home/.cache/agent-repl/bin"
-  printf '#!/bin/sh\n%s\n' "$1" >"$CASE/home/.cache/agent-repl/bin/freezer"
-  chmod +x "$CASE/home/.cache/agent-repl/bin/freezer"
+  mkdir -p "$CASE/home/.cache/zettel/bin"
+  printf '#!/bin/sh\n%s\n' "$1" >"$CASE/home/.cache/zettel/bin/freezer"
+  chmod +x "$CASE/home/.cache/zettel/bin/freezer"
 }
 
 test_a_freeze_list_is_ok_and_reported() {
@@ -713,7 +713,7 @@ test_an_unmarked_hotspot_is_installed_with_set() {
   new_case; manifest "[$HOTSPOT_ENTRY]"
   freeze_binary 'if [ "$2" = set ]; then touch "$(dirname "$0")/set-ran"; echo marked; exit 0; fi; if [ -e "$(dirname "$0")/set-ran" ]; then echo marked; exit 0; fi; echo "not marked"; exit 4'
   run install
-  if [ -e "$CASE/home/.cache/agent-repl/bin/set-ran" ] && has "ok          hotspot: marked"; then pass "an unmarked hotspot is installed with set"; else fail "hotspot set" "rc=$RC" "$OUT"; fi
+  if [ -e "$CASE/home/.cache/zettel/bin/set-ran" ] && has "ok          hotspot: marked"; then pass "an unmarked hotspot is installed with set"; else fail "hotspot set" "rc=$RC" "$OUT"; fi
 }
 
 test_a_hotspot_only_the_owner_can_mark_needs_the_user() {
@@ -934,7 +934,7 @@ fake_linux_source_build() {
 test_installing_a_linux_emacs_source_installs_deps_then_builds_into_the_prefix() {
   new_case; source_manifest; fake_emacs 30.2 "" 636f166cfc86 "GTK3 XWIDGETS NATIVE_COMP"; fake_linux_source_build
   PLATFORM=linux run install
-  local src="$CASE/home/.cache/agent-repl/src/zettel-emacs" deps gccjit
+  local src="$CASE/home/.cache/zettel/src/zettel-emacs" deps gccjit
   deps="$(grep -n "apt-get -o DPkg::Lock::Timeout=600 install -y autoconf libgtk-3-dev" "$CASE/transcript" | sed -n 1p | cut -d: -f1)"
   gccjit="$(grep -n "apt-get -o DPkg::Lock::Timeout=600 install -y libgccjit-14-dev" "$CASE/transcript" | sed -n 1p | cut -d: -f1)"
   if [ "$RC" -eq 0 ] && ran "sudo -n apt-get update -q" && [ -n "$deps" ] && [ -n "$gccjit" ] && [ "$deps" -lt "$gccjit" ] \
@@ -948,7 +948,7 @@ test_installing_a_linux_emacs_source_installs_deps_then_builds_into_the_prefix()
 
 test_a_linux_emacs_source_without_this_managers_deps_builds_nothing() {
   new_case; source_manifest; fake_emacs 30.2 "" 636f166cfc86 "GTK3 XWIDGETS NATIVE_COMP"; fake_linux_source_build
-  EXTRA_ENV="AGENT_REPL_REQUIREMENTS_PACKAGE_MANAGER=pacman" PLATFORM=linux run install
+  EXTRA_ENV="ZETTEL_REQUIREMENTS_PACKAGE_MANAGER=pacman" PLATFORM=linux run install
   if [ "$RC" -eq 1 ] && has "ERROR: install: emacs: no pacman build dependencies are declared for it; add install.source.linux.deps.pacman to its manifest entry" \
      && ! ran "sudo" && ! ran "configure " && ! ran "make "; then
     pass "a linux emacs source with no deps for the machine's manager builds nothing and says to add them"
@@ -957,7 +957,7 @@ test_a_linux_emacs_source_without_this_managers_deps_builds_nothing() {
 
 test_a_failed_linux_emacs_dependency_install_builds_nothing() {
   new_case; source_manifest; fake_emacs 30.2 "" 636f166cfc86 "GTK3 XWIDGETS NATIVE_COMP"; fake_linux_source_build
-  EXTRA_ENV="STUB_SUDO_EXIT=1 AGENT_REPL_REQUIREMENTS_PACKAGE_MANAGER=dnf" PLATFORM=linux run install
+  EXTRA_ENV="STUB_SUDO_EXIT=1 ZETTEL_REQUIREMENTS_PACKAGE_MANAGER=dnf" PLATFORM=linux run install
   if [ "$RC" -eq 1 ] && has "ERROR: install: sudo dnf install -y autoconf libgccjit-devel failed" && ! ran "configure " && ! ran "make "; then
     pass "a failed linux dependency install builds nothing"
   else fail "linux deps failure" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
@@ -967,7 +967,7 @@ test_installing_an_emacs_source_builds_and_replaces_the_app() {
   new_case; source_manifest; fake_emacs 30.2 "" 636f166cfc86 "NS XWIDGETS NATIVE_COMP"; fake_source_build
   : >"$CASE/stubs/.brew-has-autoconf"
   run install
-  local src="$CASE/home/.cache/agent-repl/src/zettel-emacs"
+  local src="$CASE/home/.cache/zettel/src/zettel-emacs"
   if [ "$RC" -eq 0 ] && ran "brew install tree-sitter" && ! ran "brew install autoconf" \
      && ran "git -C $src fetch -q --depth 1 https://example.test/fork/zettel-emacs.git $PINNED" \
      && ran "git -C $src checkout -q --force $PINNED" && ran "autogen.sh " \
@@ -1059,7 +1059,7 @@ test_an_emacs_install_without_a_signing_identity_signs_nothing() {
 test_a_failed_emacs_source_configure_leaves_the_app() {
   new_case; source_manifest; fake_emacs 30.2 "" 636f166cfc86 "NS XWIDGETS NATIVE_COMP"; fake_source_build
   EXTRA_ENV="STUB_CONFIGURE_EXIT=1" run install
-  if [ "$RC" -eq 1 ] && has "ERROR: install: emacs: configure in $CASE/home/.cache/agent-repl/src/zettel-emacs failed; config.log there says why" \
+  if [ "$RC" -eq 1 ] && has "ERROR: install: emacs: configure in $CASE/home/.cache/zettel/src/zettel-emacs failed; config.log there says why" \
      && ! ran "make " && [ "$(cat "$CASE/Applications/Zettel Emacs.app/marker")" = old ] && no_backup; then
     pass "a failed configure stops the build and leaves the installed app"
   else fail "configure failure" "rc=$RC" "$OUT"; fi
@@ -1068,7 +1068,7 @@ test_a_failed_emacs_source_configure_leaves_the_app() {
 test_a_source_build_that_makes_no_app_leaves_the_app() {
   new_case; source_manifest; fake_emacs 30.2 "" 636f166cfc86 "NS XWIDGETS NATIVE_COMP"; fake_source_build
   EXTRA_ENV="STUB_MAKE_NO_APP=1" run install
-  if [ "$RC" -eq 1 ] && has "ERROR: install: emacs: the build made no $CASE/home/.cache/agent-repl/src/zettel-emacs/nextstep/Emacs.app" \
+  if [ "$RC" -eq 1 ] && has "ERROR: install: emacs: the build made no $CASE/home/.cache/zettel/src/zettel-emacs/nextstep/Emacs.app" \
      && [ "$(cat "$CASE/Applications/Zettel Emacs.app/marker")" = old ] && no_backup; then
     pass "a build that makes no app leaves the installed app"
   else fail "no app" "rc=$RC" "$OUT"; fi
@@ -1229,8 +1229,8 @@ echo %s >"$1/Contents/Resources/source-sha256"
 
 # built_helper HASH: the helper already built in the cache, stamped HASH.
 built_helper() {
-  mkdir -p "$CASE/home/.cache/agent-repl/Helper.app/Contents/Resources"
-  echo "$1" >"$CASE/home/.cache/agent-repl/Helper.app/Contents/Resources/source-sha256"
+  mkdir -p "$CASE/home/.cache/zettel/Helper.app/Contents/Resources"
+  echo "$1" >"$CASE/home/.cache/zettel/Helper.app/Contents/Resources/source-sha256"
 }
 
 # helper_open STANDING: an `open` that answers a scan with STANDING in the
@@ -1255,7 +1255,7 @@ test_an_app_built_from_the_checkouts_sources_is_ok() {
 test_an_app_not_built_is_missing_and_install_builds_it() {
   new_case; manifest "[$APP_BUILD]"; helper_build abc
   run install
-  if [ "$RC" -eq 0 ] && has "helper is missing" && ran "helper-build $CASE/home/.cache/agent-repl/Helper.app" && has "ok          helper:"; then
+  if [ "$RC" -eq 0 ] && has "helper is missing" && ran "helper-build $CASE/home/.cache/zettel/Helper.app" && has "ok          helper:"; then
     pass "install builds an app that is not built"
   else fail "app not built" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
 }
@@ -1263,7 +1263,7 @@ test_an_app_not_built_is_missing_and_install_builds_it() {
 test_an_app_built_from_other_sources_is_outdated_and_rebuilt() {
   new_case; manifest "[$APP_BUILD]"; helper_build new; built_helper old
   run install
-  if [ "$RC" -eq 0 ] && has "helper is outdated" && ran "helper-build $CASE/home/.cache/agent-repl/Helper.app"; then
+  if [ "$RC" -eq 0 ] && has "helper is outdated" && ran "helper-build $CASE/home/.cache/zettel/Helper.app"; then
     pass "install rebuilds an app built from other sources"
   else fail "app from other sources" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
 }
@@ -1331,6 +1331,14 @@ test_a_listed_signing_identity_is_ok() {
   else fail "listed identity" "rc=$RC" "$OUT"; fi
 }
 
+test_a_missing_signing_identity_the_user_names_is_theirs_to_fix() {
+  new_case; manifest "[$SIGNING]"; signing_security no
+  EXTRA_ENV="ZETTEL_SIGNING_IDENTITY=mine" run install
+  if [ "$RC" -eq 1 ] && has 'no code-signing identity named "mine", which ZETTEL_SIGNING_IDENTITY names' && ! ran "security import"; then
+    pass "a missing signing identity the user names needs the user, and install makes none"
+  else fail "the user's missing identity" "rc=$RC" "$OUT"; fi
+}
+
 test_install_makes_a_missing_signing_identity_in_the_login_keychain() {
   new_case; manifest "[$SIGNING]"; signing_security no
   run install
@@ -1384,7 +1392,7 @@ test_the_wifi_helper_is_built_after_its_signing_identity() {
 # sudo_grant.
 # ---------------------------------------------------------------------------
 
-GRANT='{"id": "grant", "kind": "sudo_grant", "why": "w", "profile": "run", "platforms": ["darwin"], "command": "/usr/bin/pm", "invocations": ["-a x 1", "-a x 0", "-a y 1"], "file": "agent-repl-pm"}'
+GRANT='{"id": "grant", "kind": "sudo_grant", "why": "w", "profile": "run", "platforms": ["darwin"], "command": "/usr/bin/pm", "invocations": ["-a x 1", "-a x 0", "-a y 1"], "file": "zettel-pm"}'
 
 # fake_sudo_listing LISTING: `sudo -n -l` prints the listing's grants under
 # sudo's own header; every other sudo call is recorded and refused.
@@ -1508,7 +1516,7 @@ test_a_sudo_grant_fix_checks_then_installs_every_invocation() {
   local want
   want="$(printf '%s\n' "me ALL=(root) NOPASSWD: /usr/bin/pm -a x 1" "me ALL=(root) NOPASSWD: /usr/bin/pm -a x 0" "me ALL=(root) NOPASSWD: /usr/bin/pm -a y 1")"
   if [ "$RC" -eq 0 ] && [ "$(cat "$CASE/stubs/.installed")" = "$want" ] && [ "$(cat "$CASE/stubs/.checked")" = "$want" ] \
-    && grep -q '^install -m 0440 -o root -g wheel .* /etc/sudoers.d/agent-repl-pm$' "$CASE/transcript"; then
+    && grep -q '^install -m 0440 -o root -g wheel .* /etc/sudoers.d/zettel-pm$' "$CASE/transcript"; then
     pass "a sudo grant's fix checks with visudo, then installs every invocation as root's 0440 file"
   else fail "sudo grant fix" "rc=$RC" "$(cat "$CASE/stubs/.installed" 2>/dev/null)" "$(cat "$CASE/transcript")"; fi
 }
@@ -1528,12 +1536,12 @@ test_uninstall_names_the_command_that_removes_a_sudo_grant() {
   new_case; manifest "[$GRANT]"
   local sudoers
   sudoers="$(mktemp -d "$CASE/sudoers.XXXXXX")"
-  : >"$sudoers/agent-repl-pm"
+  : >"$sudoers/zettel-pm"
   set +e
   OUT="$(SUDOERS="$sudoers" REQUIREMENTS_SH_LIB=1 bash -c '. "$1"; SUDOERS_DIR="$SUDOERS"; uninstall_entry "$2"' _ "$RUNNER" "$GRANT" 2>&1)"
   RC=$?
   set -e
-  if [ "$RC" -eq 0 ] && has "uninstall: $sudoers/agent-repl-pm is root's; remove it with \`sudo rm $sudoers/agent-repl-pm\`" && [ -e "$sudoers/agent-repl-pm" ]; then
+  if [ "$RC" -eq 0 ] && has "uninstall: $sudoers/zettel-pm is root's; remove it with \`sudo rm $sudoers/zettel-pm\`" && [ -e "$sudoers/zettel-pm" ]; then
     pass "uninstall leaves a sudo grant's file and names the command that removes it"
   else fail "sudo grant uninstall" "rc=$RC" "$OUT"; fi
 }
@@ -1560,9 +1568,9 @@ test_a_sudo_grant_invocation_sudoers_would_misread_is_refused() {
 }
 
 test_a_sudo_grant_file_sudo_would_skip_is_refused() {
-  new_case; manifest "[$(jq -c '.file = "agent-repl.pm"' <<<"$GRANT")]"
+  new_case; manifest "[$(jq -c '.file = "zettel.pm"' <<<"$GRANT")]"
   run check
-  if [ "$RC" -eq 2 ] && has "a sudo_grant file is a plain name sudo reads from /etc/sudoers.d, not agent-repl.pm"; then pass "a sudo grant file sudo would skip is refused"
+  if [ "$RC" -eq 2 ] && has "a sudo_grant file is a plain name sudo reads from /etc/sudoers.d, not zettel.pm"; then pass "a sudo grant file sudo would skip is refused"
   else fail "skipped sudo grant file" "rc=$RC" "$OUT"; fi
 }
 
@@ -1578,12 +1586,12 @@ test_the_real_pmset_grant_covers_every_persistent_wifi_invocation() {
 # service.
 # ---------------------------------------------------------------------------
 
-SVC_ENTRY='{"id": "svc", "kind": "service", "why": "w", "profile": "run", "platforms": ["darwin", "linux"], "label": "com.example.svc", "args": ["--socket", "~/.cache/agent-repl/sock/svc.sock", "--roots", "~/a,~/b", "--say", "5% of $HOME & <more>"], "log": {"stdout": "svc.out.log", "stderr": "svc.err.log"}, "build_target": "svc", "binary": "svc"}'
+SVC_ENTRY='{"id": "svc", "kind": "service", "why": "w", "profile": "run", "platforms": ["darwin", "linux"], "label": "com.example.svc", "args": ["--socket", "~/.cache/zettel/sock/svc.sock", "--roots", "~/a,~/b", "--say", "5% of $HOME & <more>"], "log": {"stdout": "svc.out.log", "stderr": "svc.err.log"}, "build_target": "svc", "binary": "svc"}'
 
 service_case() {
   new_case
   manifest "[$SVC_ENTRY]"
-  write_stub build 'mkdir -p "$HOME/.cache/agent-repl/bin" && printf "#!/bin/sh\n" >"$HOME/.cache/agent-repl/bin/svc" && chmod +x "$HOME/.cache/agent-repl/bin/svc"'
+  write_stub build 'mkdir -p "$HOME/.cache/zettel/bin" && printf "#!/bin/sh\n" >"$HOME/.cache/zettel/bin/svc" && chmod +x "$HOME/.cache/zettel/bin/svc"'
 }
 
 test_install_builds_renders_and_loads_a_launchd_service() {
@@ -1604,8 +1612,8 @@ test_install_builds_renders_and_loads_a_launchd_service() {
   done <<EOF
 <string>com.example.svc</string>
         <string>/usr/bin/env</string>
-        <string>$h/.cache/agent-repl/bin/svc</string>
-        <string>$h/.cache/agent-repl/sock/svc.sock</string>
+        <string>$h/.cache/zettel/bin/svc</string>
+        <string>$h/.cache/zettel/sock/svc.sock</string>
         <string>$h/a,$h/b</string>
         <string>5% of \$HOME &amp; &lt;more&gt;</string>
     <key>RunAtLoad</key>
@@ -1613,8 +1621,8 @@ test_install_builds_renders_and_loads_a_launchd_service() {
     <integer>10</integer>
     <integer>20</integer>
     <string>Interactive</string>
-    <string>$h/.cache/agent-repl/log/svc.out.log</string>
-    <string>$h/.cache/agent-repl/log/svc.err.log</string>
+    <string>$h/.cache/zettel/log/svc.out.log</string>
+    <string>$h/.cache/zettel/log/svc.err.log</string>
 EOF
   # The one ProcessType is Interactive: Standard clamps a service and its
   # test runs to utility's priority 20 (measured 2026-11-17).
@@ -1629,12 +1637,12 @@ EOF
 # socket_holder.
 # ---------------------------------------------------------------------------
 
-HOLDER_ENTRY='{"id": "holder", "kind": "socket_holder", "why": "w", "profile": "run", "platforms": ["darwin", "linux"], "label": "com.example.hold", "control": "~/.cache/agent-repl/sock/hold.sock", "sockets": [{"name": "store", "unix": "~/.cache/agent-repl/sock/s.sock"}, {"name": "daemon", "tcp": "127.0.0.1"}], "log": "hold.log"}'
+HOLDER_ENTRY='{"id": "holder", "kind": "socket_holder", "why": "w", "profile": "run", "platforms": ["darwin", "linux"], "label": "com.example.hold", "control": "~/.cache/zettel/sock/hold.sock", "sockets": [{"name": "store", "unix": "~/.cache/zettel/sock/s.sock"}, {"name": "daemon", "tcp": "127.0.0.1"}], "log": "hold.log"}'
 
 holder_case() {
   new_case
   manifest "[$HOLDER_ENTRY]"
-  write_stub build 'mkdir -p "$HOME/.cache/agent-repl/bin" && printf "#!/bin/sh\n" >"$HOME/.cache/agent-repl/bin/sockethold" && chmod +x "$HOME/.cache/agent-repl/bin/sockethold"'
+  write_stub build 'mkdir -p "$HOME/.cache/zettel/bin" && printf "#!/bin/sh\n" >"$HOME/.cache/zettel/bin/sockethold" && chmod +x "$HOME/.cache/zettel/bin/sockethold"'
 }
 
 # The holder's plist, with the case's home spelled HOME, as the golden holds it.
@@ -1721,7 +1729,7 @@ test_ensure_holder_installs_and_loads_the_holder_it_names() {
   holder_case
   run ensure-holder holder
   if [ "$RC" -eq 0 ] && ran "build sockethold" && ran "launchctl bootstrap gui/$(id -u)" \
-     && [ -d "$CASE/home/.cache/agent-repl/sock" ] && has "ensure-holder: com.example.hold is loaded" \
+     && [ -d "$CASE/home/.cache/zettel/sock" ] && has "ensure-holder: com.example.hold is loaded" \
      && diff <(holder_plist_of_case) "$THIS_DIR/testdata/socket-holder.plist" >/dev/null; then
     pass "ensure-holder renders the holder's plist as install does, and loads it"
   else fail "ensure-holder" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
@@ -1760,9 +1768,9 @@ test_ensure_service_builds_a_missing_binary_writes_the_definition_and_loads() {
   service_case
   run ensure-service com.example.svc
   local plist="$CASE/home/Library/LaunchAgents/com.example.svc.plist"
-  if [ "$RC" -eq 0 ] && ran "build svc" && [ -x "$CASE/home/.cache/agent-repl/bin/svc" ] && [ -f "$plist" ] \
+  if [ "$RC" -eq 0 ] && ran "build svc" && [ -x "$CASE/home/.cache/zettel/bin/svc" ] && [ -f "$plist" ] \
      && ran "launchctl bootstrap gui/$(id -u) $plist" && ! ran "launchctl bootout" \
-     && has "ensure-service: built svc into $CASE/home/.cache/agent-repl/bin/svc" \
+     && has "ensure-service: built svc into $CASE/home/.cache/zettel/bin/svc" \
      && has "ensure-service: wrote $plist" && has "ensure-service: com.example.svc is loaded"; then
     pass "ensure-service builds a missing binary, writes the rendered plist and loads the service"
   else fail "ensure-service missing binary" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
@@ -1774,7 +1782,7 @@ test_ensure_service_with_its_binary_present_builds_nothing_and_leaves_a_loaded_s
   : >"$CASE/transcript"
   run ensure-service com.example.svc
   if [ "$RC" -eq 0 ] && ! ran "build" && ! ran "launchctl bootout" && ! ran "launchctl bootstrap" \
-     && has "ensure-service: $CASE/home/.cache/agent-repl/bin/svc is installed; nothing was built" \
+     && has "ensure-service: $CASE/home/.cache/zettel/bin/svc is installed; nothing was built" \
      && has "ensure-service: com.example.svc is already loaded; nothing was reloaded"; then
     pass "ensure-service with its binary installed builds nothing and leaves a loaded service as it is"
   else fail "ensure-service binary present" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
@@ -1782,9 +1790,9 @@ test_ensure_service_with_its_binary_present_builds_nothing_and_leaves_a_loaded_s
 
 test_ensure_service_with_its_binary_present_loads_an_unloaded_service() {
   service_case
-  mkdir -p "$CASE/home/.cache/agent-repl/bin"
-  printf '#!/bin/sh\n' >"$CASE/home/.cache/agent-repl/bin/svc"
-  chmod +x "$CASE/home/.cache/agent-repl/bin/svc"
+  mkdir -p "$CASE/home/.cache/zettel/bin"
+  printf '#!/bin/sh\n' >"$CASE/home/.cache/zettel/bin/svc"
+  chmod +x "$CASE/home/.cache/zettel/bin/svc"
   run ensure-service com.example.svc
   if [ "$RC" -eq 0 ] && ! ran "build" && ran "launchctl bootstrap gui/$(id -u)" \
      && has "ensure-service: com.example.svc is loaded"; then
@@ -1860,8 +1868,8 @@ test_define_service_writes_the_rendered_plist_without_building_or_loading() {
   service_case
   run define-service com.example.svc
   local plist="$CASE/home/Library/LaunchAgents/com.example.svc.plist"
-  if [ "$RC" -eq 0 ] && [ -f "$plist" ] && grep -qF "<string>$CASE/home/.cache/agent-repl/bin/svc</string>" "$plist" \
-     && [ -d "$CASE/home/.cache/agent-repl/sock" ] && ! ran "build" && ! ran "launchctl" && has "define-service: wrote $plist"; then
+  if [ "$RC" -eq 0 ] && [ -f "$plist" ] && grep -qF "<string>$CASE/home/.cache/zettel/bin/svc</string>" "$plist" \
+     && [ -d "$CASE/home/.cache/zettel/sock" ] && ! ran "build" && ! ran "launchctl" && has "define-service: wrote $plist"; then
     pass "define-service writes the rendered plist and touches no build or service manager"
   else fail "define-service" "rc=$RC" "$OUT" "$(cat "$CASE/transcript" 2>/dev/null)"; fi
 }
@@ -1895,7 +1903,7 @@ test_define_service_needs_a_label() {
 test_a_rendered_service_expands_its_arguments_placeholders() {
   new_case
   manifest "[$(jq -c '.args = ["--config-roots", "{claude-config-roots}"]' <<<"$SVC_ENTRY")]"
-  write_stub build 'mkdir -p "$HOME/.cache/agent-repl/bin" && printf "#!/bin/sh\n" >"$HOME/.cache/agent-repl/bin/svc" && chmod +x "$HOME/.cache/agent-repl/bin/svc"'
+  write_stub build 'mkdir -p "$HOME/.cache/zettel/bin" && printf "#!/bin/sh\n" >"$HOME/.cache/zettel/bin/svc" && chmod +x "$HOME/.cache/zettel/bin/svc"'
   EXTRA_ENV="MULTI_REPO_CONFIG_DIR=$CASE/home/.claude-work" run install
   local plist="$CASE/home/Library/LaunchAgents/com.example.svc.plist"
   if [ "$RC" -eq 0 ] && grep -qF "<string>$CASE/home/.claude,$CASE/home/.claude-work</string>" "$plist"; then
@@ -1909,7 +1917,7 @@ test_a_rendered_service_expands_its_arguments_placeholders() {
 test_a_rendered_service_carries_the_passthrough_variables_it_names_that_are_set() {
   new_case
   manifest "[$(jq -c '.env_passthrough = ["SVC_HOTSPOT", "SVC_UNSET"]' <<<"$SVC_ENTRY")]"
-  write_stub build 'mkdir -p "$HOME/.cache/agent-repl/bin" && printf "#!/bin/sh\n" >"$HOME/.cache/agent-repl/bin/svc" && chmod +x "$HOME/.cache/agent-repl/bin/svc"'
+  write_stub build 'mkdir -p "$HOME/.cache/zettel/bin" && printf "#!/bin/sh\n" >"$HOME/.cache/zettel/bin/svc" && chmod +x "$HOME/.cache/zettel/bin/svc"'
   EXTRA_ENV="SVC_HOTSPOT=Phone" run define-service com.example.svc
   local plist="$CASE/home/Library/LaunchAgents/com.example.svc.plist"
   if [ "$RC" -eq 0 ] && grep -qF "<key>SVC_HOTSPOT</key>" "$plist" && grep -qF "<string>Phone</string>" "$plist" \
@@ -1951,12 +1959,12 @@ test_install_builds_renders_and_starts_a_systemd_service() {
   while IFS= read -r want; do
     grep -qxF -- "$want" "$unit" || bad="$bad [$want]"
   done <<EOF
-ExecStart="/usr/bin/env" "$h/.cache/agent-repl/bin/svc" "--socket" "$h/.cache/agent-repl/sock/svc.sock" "--roots" "$h/a,$h/b" "--say" "5%% of \$\$HOME & <more>"
+ExecStart="/usr/bin/env" "$h/.cache/zettel/bin/svc" "--socket" "$h/.cache/zettel/sock/svc.sock" "--roots" "$h/a,$h/b" "--say" "5%% of \$\$HOME & <more>"
 Restart=always
 RestartSec=10
 TimeoutStopSec=20
-StandardOutput=append:$h/.cache/agent-repl/log/svc.out.log
-StandardError=append:$h/.cache/agent-repl/log/svc.err.log
+StandardOutput=append:$h/.cache/zettel/log/svc.out.log
+StandardError=append:$h/.cache/zettel/log/svc.err.log
 WantedBy=default.target
 EOF
   if [ -z "$bad" ] && ! grep -q "^Environment=" "$unit"; then
@@ -2035,7 +2043,7 @@ test_install_retires_the_services_an_entry_replaced() {
   new_case
   local old='{"id": "svc", "kind": "service", "why": "w", "profile": "run", "platforms": ["darwin", "linux"], "label": "com.example.svc", "retires": ["com.example.old"], "args": [], "log": {"stdout": "svc.out.log", "stderr": "svc.err.log"}, "build_target": "svc", "binary": "svc"}'
   manifest "[$old]"
-  write_stub build 'mkdir -p "$HOME/.cache/agent-repl/bin" && printf "#!/bin/sh\n" >"$HOME/.cache/agent-repl/bin/svc" && chmod +x "$HOME/.cache/agent-repl/bin/svc"'
+  write_stub build 'mkdir -p "$HOME/.cache/zettel/bin" && printf "#!/bin/sh\n" >"$HOME/.cache/zettel/bin/svc" && chmod +x "$HOME/.cache/zettel/bin/svc"'
   local plist="$CASE/home/Library/LaunchAgents/com.example.old.plist"
   mkdir -p "$CASE/home/Library/LaunchAgents"
   : >"$plist"
@@ -2048,7 +2056,7 @@ test_install_retires_the_services_an_entry_replaced() {
   # A machine that never had it retires nothing.
   new_case
   manifest "[$old]"
-  write_stub build 'mkdir -p "$HOME/.cache/agent-repl/bin" && printf "#!/bin/sh\n" >"$HOME/.cache/agent-repl/bin/svc" && chmod +x "$HOME/.cache/agent-repl/bin/svc"'
+  write_stub build 'mkdir -p "$HOME/.cache/zettel/bin" && printf "#!/bin/sh\n" >"$HOME/.cache/zettel/bin/svc" && chmod +x "$HOME/.cache/zettel/bin/svc"'
   run install
   if [ "$RC" -eq 0 ] && ! ran "bootout" && ! has "retired service"; then pass "install retires nothing on a machine that never had the replaced service"
   else fail "absent retired service" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
@@ -2058,12 +2066,12 @@ test_uninstall_removes_the_service() {
   service_case
   run install
   run uninstall
-  if [ "$RC" -eq 0 ] && [ ! -e "$CASE/home/Library/LaunchAgents/com.example.svc.plist" ] && [ ! -e "$CASE/home/.cache/agent-repl/bin/svc" ] \
+  if [ "$RC" -eq 0 ] && [ ! -e "$CASE/home/Library/LaunchAgents/com.example.svc.plist" ] && [ ! -e "$CASE/home/.cache/zettel/bin/svc" ] \
      && ran "launchctl bootout gui/$(id -u)"; then pass "uninstall boots the launchd service out and removes its plist and binary"; else fail "service uninstall" "rc=$RC" "$OUT"; fi
   service_case
   PLATFORM=linux run install
   PLATFORM=linux run uninstall
-  if [ "$RC" -eq 0 ] && [ ! -e "$CASE/home/.config/systemd/user/com.example.svc.service" ] && [ ! -e "$CASE/home/.cache/agent-repl/bin/svc" ] \
+  if [ "$RC" -eq 0 ] && [ ! -e "$CASE/home/.config/systemd/user/com.example.svc.service" ] && [ ! -e "$CASE/home/.cache/zettel/bin/svc" ] \
      && ran "systemctl --user disable --now com.example.svc.service" && [ "$(grep -c "systemctl --user daemon-reload" "$CASE/transcript")" -eq 2 ]; then
     pass "uninstall stops and disables the systemd service, removes its unit and binary, and reloads systemd"
   else fail "systemd service uninstall" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
@@ -2083,7 +2091,7 @@ test_install_loads_a_command_service_without_building_and_copies_its_files() {
   tool svcd ""
   run install
   local plist="$CASE/home/Library/LaunchAgents/com.example.svcd.plist"
-  if [ "$RC" -eq 0 ] && ! ran "build " && cmp -s "$CASE/module/cfg/scrape.yml" "$CASE/home/.cache/agent-repl/metrics/scrape.yml" \
+  if [ "$RC" -eq 0 ] && ! ran "build " && cmp -s "$CASE/module/cfg/scrape.yml" "$CASE/home/.cache/zettel/metrics/scrape.yml" \
      && ran "launchctl bootstrap gui/$(id -u) $plist" && has "ok          svcd: com.example.svcd running" \
      && grep -qF "<string>svcd</string>" "$plist" && grep -qF "<string>-data=$CASE/home/d</string>" "$plist" \
      && grep -qF "<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>" "$plist" && grep -qF "<string>$CASE/home/r</string>" "$plist"; then
@@ -2119,7 +2127,7 @@ test_a_changed_service_file_is_outdated_and_reinstalled() {
   : >"$CASE/transcript"
   run install
   if [ "$RC" -eq 0 ] && has "svcd is outdated" && has "lacks the module's copy of metrics/scrape.yml" \
-     && cmp -s "$CASE/module/cfg/scrape.yml" "$CASE/home/.cache/agent-repl/metrics/scrape.yml" && ran "launchctl bootout gui/$(id -u)" && ran "launchctl bootstrap gui/$(id -u)"; then
+     && cmp -s "$CASE/module/cfg/scrape.yml" "$CASE/home/.cache/zettel/metrics/scrape.yml" && ran "launchctl bootout gui/$(id -u)" && ran "launchctl bootstrap gui/$(id -u)"; then
     pass "a service file that differs from the module's is outdated, copied again and the service restarted"
   else fail "stale service file" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
 }
@@ -2129,7 +2137,7 @@ test_uninstall_removes_a_command_services_files_and_leaves_its_command() {
   tool svcd ""
   run install
   run uninstall
-  if [ "$RC" -eq 0 ] && [ ! -e "$CASE/home/.cache/agent-repl/metrics/scrape.yml" ] && [ -x "$CASE/stubs/svcd" ] \
+  if [ "$RC" -eq 0 ] && [ ! -e "$CASE/home/.cache/zettel/metrics/scrape.yml" ] && [ -x "$CASE/stubs/svcd" ] \
      && [ ! -e "$CASE/home/Library/LaunchAgents/com.example.svcd.plist" ]; then
     pass "uninstall removes a command service's plist and files and leaves the installed command alone"
   else fail "command service uninstall" "rc=$RC" "$OUT"; fi
@@ -2146,12 +2154,12 @@ program_service_case() {
 }
 
 test_a_service_with_a_program_runs_from_it() {
-  program_service_case 'for d in "$HOME/.cache/agent-repl/bin/Svc.app/Contents/MacOS" "$HOME/Applications/Svc.app/Contents/MacOS"; do mkdir -p "$d" && printf "#!/bin/sh\n" >"$d/Svc" && chmod +x "$d/Svc"; done'
+  program_service_case 'for d in "$HOME/.cache/zettel/bin/Svc.app/Contents/MacOS" "$HOME/Applications/Svc.app/Contents/MacOS"; do mkdir -p "$d" && printf "#!/bin/sh\n" >"$d/Svc" && chmod +x "$d/Svc"; done'
   run install
   local plist="$CASE/home/Library/LaunchAgents/com.example.svc.plist" h="$CASE/home"
   if [ "$RC" -eq 0 ] && has "ok          svc: com.example.svc running from $plist" \
      && grep -qF "<string>$h/Applications/Svc.app/Contents/MacOS/Svc</string>" "$plist" \
-     && ! grep -qF "$h/.cache/agent-repl/bin/Svc.app" "$plist"; then
+     && ! grep -qF "$h/.cache/zettel/bin/Svc.app" "$plist"; then
     pass "a service with a program runs from it, not from the cache"
   else fail "service program" "rc=$RC" "$OUT" "$(cat "$plist" 2>/dev/null)"; fi
 }
@@ -2166,9 +2174,9 @@ test_a_service_with_a_program_needs_no_cache_binary() {
 
 test_a_service_whose_program_is_not_installed_is_missing() {
   program_service_case ''
-  mkdir -p "$CASE/home/.cache/agent-repl/bin/Svc.app/Contents/MacOS"
-  printf '#!/bin/sh\n' >"$CASE/home/.cache/agent-repl/bin/Svc.app/Contents/MacOS/Svc"
-  chmod +x "$CASE/home/.cache/agent-repl/bin/Svc.app/Contents/MacOS/Svc"
+  mkdir -p "$CASE/home/.cache/zettel/bin/Svc.app/Contents/MacOS"
+  printf '#!/bin/sh\n' >"$CASE/home/.cache/zettel/bin/Svc.app/Contents/MacOS/Svc"
+  chmod +x "$CASE/home/.cache/zettel/bin/Svc.app/Contents/MacOS/Svc"
   run check
   if [ "$RC" -eq 1 ] && has "missing     svc: $CASE/home/Applications/Svc.app/Contents/MacOS/Svc is not installed"; then
     pass "a built service whose program is not installed is missing, naming the program"
@@ -2236,7 +2244,7 @@ download_case() {
   write_stub curl 'while [ "$#" -gt 0 ]; do [ "$1" = -o ] && { cp "$STUB_DIR/../zip/fixture.zip" "$2"; exit 0; }; shift; done; exit 7'
 }
 
-DICT_FILE() { printf '%s\n' "$CASE/home/.cache/agent-repl/dictionaries/en-test.dic"; }
+DICT_FILE() { printf '%s\n' "$CASE/home/.cache/zettel/dictionaries/en-test.dic"; }
 
 test_a_missing_download_fails_the_check_with_its_fix() {
   download_case
@@ -2308,7 +2316,7 @@ test_uninstall_removes_a_download() {
   download_case
   run install
   run uninstall
-  if [ "$RC" -eq 0 ] && [ ! -e "$(DICT_FILE)" ] && [ ! -d "$CASE/home/.cache/agent-repl/dictionaries" ] && has "uninstall: removed"; then
+  if [ "$RC" -eq 0 ] && [ ! -e "$(DICT_FILE)" ] && [ ! -d "$CASE/home/.cache/zettel/dictionaries" ] && has "uninstall: removed"; then
     pass "uninstall removes the downloaded files and their emptied dir"
   else fail "download uninstall" "rc=$RC" "$OUT"; fi
 }
@@ -2524,8 +2532,8 @@ test_an_empty_enabled_by_is_refused() {
 test_a_feature_variable_neither_on_nor_off_refuses_the_run() {
   new_case
   manifest "[$PROGRAM]"
-  EXTRA_ENV="AGENT_REPL_SLACK=yes" run check
-  if [ "$RC" -eq 2 ] && has 'load: AGENT_REPL_SLACK is "yes", but only on or off turn the slack feature on or off'; then
+  EXTRA_ENV="ZETTEL_SLACK=yes" run check
+  if [ "$RC" -eq 2 ] && has 'load: ZETTEL_SLACK is "yes", but only on or off turn the slack feature on or off'; then
     pass "a feature variable that is neither on nor off refuses the run"
   else fail "bad feature value" "rc=$RC" "$OUT"; fi
 }
@@ -2534,7 +2542,7 @@ test_an_entry_whose_feature_is_off_is_met_without_being_checked() {
   new_case
   manifest "[$OFF_PROGRAM]"
   run install
-  if [ "$RC" -eq 0 ] && has "ok          tool: off: AGENT_REPL_CHESSCOM is not on" && ! ran "brew"; then
+  if [ "$RC" -eq 0 ] && has "ok          tool: off: ZETTEL_CHESSCOM is not on" && ! ran "brew"; then
     pass "an entry whose feature is off is met as off, and nothing of it is installed"
   else fail "off entry" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
 }
@@ -2542,7 +2550,7 @@ test_an_entry_whose_feature_is_off_is_met_without_being_checked() {
 test_an_entry_whose_feature_is_on_is_checked_as_itself() {
   new_case
   manifest "[$OFF_PROGRAM]"
-  EXTRA_ENV="AGENT_REPL_CHESSCOM=on" run check
+  EXTRA_ENV="ZETTEL_CHESSCOM=on" run check
   if [ "$RC" -eq 1 ] && has "missing     tool: tool is not on PATH"; then
     pass "an entry whose feature is on is checked as itself"
   else fail "on entry" "rc=$RC" "$OUT"; fi
@@ -2551,7 +2559,7 @@ test_an_entry_whose_feature_is_on_is_checked_as_itself() {
 test_an_entry_of_two_features_is_checked_when_either_is_on() {
   new_case
   manifest "[${OFF_PROGRAM/\[\"chesscom\"\]/[\"chesscom\", \"slack\"]}]"
-  EXTRA_ENV="AGENT_REPL_SLACK=on" run check
+  EXTRA_ENV="ZETTEL_SLACK=on" run check
   if [ "$RC" -eq 1 ] && has "missing     tool: tool is not on PATH"; then
     pass "an entry of two features is checked when either one is on"
   else fail "either feature" "rc=$RC" "$OUT"; fi
@@ -2564,9 +2572,9 @@ test_install_removes_the_service_of_a_feature_turned_off() {
   : >"$CASE/transcript"
   run install
   local plist="$CASE/home/Library/LaunchAgents/com.example.svc.plist"
-  if [ "$RC" -eq 0 ] && has "install: svc is outdated (com.example.svc is still installed, but AGENT_REPL_CHESSCOM is not on)" \
-     && ran "launchctl bootout gui/$(id -u) $plist" && [ ! -e "$plist" ] && [ ! -e "$CASE/home/.cache/agent-repl/bin/svc" ] \
-     && has "ok          svc: off: AGENT_REPL_CHESSCOM is not on"; then
+  if [ "$RC" -eq 0 ] && has "install: svc is outdated (com.example.svc is still installed, but ZETTEL_CHESSCOM is not on)" \
+     && ran "launchctl bootout gui/$(id -u) $plist" && [ ! -e "$plist" ] && [ ! -e "$CASE/home/.cache/zettel/bin/svc" ] \
+     && has "ok          svc: off: ZETTEL_CHESSCOM is not on"; then
     pass "install boots out and deletes the service of a feature turned off"
   else fail "off service" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
 }
@@ -2579,7 +2587,7 @@ test_install_removes_the_socket_holder_of_a_feature_turned_off() {
   run install
   local plist="$CASE/home/Library/LaunchAgents/com.example.hold.plist"
   if [ "$RC" -eq 0 ] && ran "launchctl bootout gui/$(id -u) $plist" && [ ! -e "$plist" ] \
-     && has "ok          holder: off: AGENT_REPL_CHESSCOM is not on"; then
+     && has "ok          holder: off: ZETTEL_CHESSCOM is not on"; then
     pass "install unloads and deletes the socket holder of a feature turned off"
   else fail "off holder" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
 }
@@ -2601,11 +2609,11 @@ test_the_ensure_verbs_refuse_an_entry_whose_feature_is_off() {
   manifest "[${SVC_ENTRY/\"kind\"/\"enabled_by\": [\"chesscom\"], \"kind\"}, ${HOLDER_ENTRY/\"kind\"/\"enabled_by\": [\"chesscom\"], \"kind\"}]"
   local bad=""
   run ensure-service com.example.svc
-  { [ "$RC" -eq 1 ] && has "ensure-service: svc is off: AGENT_REPL_CHESSCOM is not on"; } || bad="$bad [ensure-service rc=$RC $OUT]"
+  { [ "$RC" -eq 1 ] && has "ensure-service: svc is off: ZETTEL_CHESSCOM is not on"; } || bad="$bad [ensure-service rc=$RC $OUT]"
   run define-service com.example.svc
-  { [ "$RC" -eq 1 ] && has "define-service: svc is off: AGENT_REPL_CHESSCOM is not on"; } || bad="$bad [define-service rc=$RC $OUT]"
+  { [ "$RC" -eq 1 ] && has "define-service: svc is off: ZETTEL_CHESSCOM is not on"; } || bad="$bad [define-service rc=$RC $OUT]"
   run ensure-holder holder
-  { [ "$RC" -eq 1 ] && has "ensure-holder: holder is off: AGENT_REPL_CHESSCOM is not on"; } || bad="$bad [ensure-holder rc=$RC $OUT]"
+  { [ "$RC" -eq 1 ] && has "ensure-holder: holder is off: ZETTEL_CHESSCOM is not on"; } || bad="$bad [ensure-holder rc=$RC $OUT]"
   if [ -z "$bad" ] && ! ran "launchctl" && ! ran "build"; then
     pass "ensure-service, define-service and ensure-holder refuse an entry whose feature is off"
   else fail "ensure verbs on an off entry:$bad" "$(cat "$CASE/transcript")"; fi

@@ -26,18 +26,18 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/testrun/internal/seats"
+	"zettel/testrun/internal/seats"
 )
 
 // DefaultDir is where the host's core seats live; every run on the host
 // shares it.
-const DefaultDir = "/tmp/agent-repl-test-cores"
+const DefaultDir = "/tmp/zettel-test-cores"
 
 // NestedEnv marks a unit's process tree as holding core seats. A test run
 // started inside a unit would take seats from the pool its own enclosing unit
 // already holds part of, and could wait forever on its own ancestor; Check
 // refuses that run instead.
-const NestedEnv = "AGENT_REPL_TEST_CORE_SEATS_HELD"
+const NestedEnv = "ZETTEL_TEST_CORE_SEATS_HELD"
 
 // Budget is the host's pool of core seats: the highest target the tests may
 // average (ClosedLidLimits) of numCPU rounded down, all a run may hold on an
@@ -63,7 +63,7 @@ func Check(getenv func(string) string) error {
 
 // EnvBackground is the marker bin/background.sh exports to every test run:
 // nice-<niceness>, the niceness the run was demoted to.
-const EnvBackground = "AGENT_REPL_BACKGROUND_PRIORITY"
+const EnvBackground = "ZETTEL_BACKGROUND_PRIORITY"
 
 // Rank is this run's priority among the runs sharing the host's cores: its
 // niceness, as bin/background.sh demoted it (the merge queue's head 10, the
@@ -84,7 +84,7 @@ func Rank(getenv func(string) string) (int, error) {
 // run ungoverned (the daemon's merge.TestUngovernedEnv, the same name): "1"
 // gives the run every core of the host from a pool of its own, with no CPU
 // governor. Any other value is refused, never read as unset.
-const UngovernedEnv = "AGENT_REPL_TEST_UNGOVERNED"
+const UngovernedEnv = "ZETTEL_TEST_UNGOVERNED"
 
 // Plan is how one run holds the host's cores: how many seats it plans on,
 // the directory its seat pool lives in, and whether a CPU governor holds its

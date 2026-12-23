@@ -4,7 +4,7 @@
  *
  * WHY IT EXISTS: a test that reaches the real SDK spends the user's tokens and
  * makes the suite non-hermetic and non-deterministic. Every test harness in
- * this repo therefore sets AGENT_REPL_FORBID_VENDOR_CALLS, and this module
+ * this repo therefore sets ZETTEL_FORBID_VENDOR_CALLS, and this module
  * turns that variable into a STRUCTURAL impossibility rather than a convention:
  * there is exactly one place that can load the SDK, and with the variable set
  * that place throws.
@@ -23,7 +23,7 @@
  */
 
 /** The environment variable that forbids real vendor calls. */
-export const FORBID_VENDOR_CALLS_ENV = "AGENT_REPL_FORBID_VENDOR_CALLS";
+export const FORBID_VENDOR_CALLS_ENV = "ZETTEL_FORBID_VENDOR_CALLS";
 
 /**
  * Thrown by {@link assertVendorCallsAllowed}. A distinct class so a unit test

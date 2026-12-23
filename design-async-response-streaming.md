@@ -3,7 +3,7 @@
 Status: **IMPLEMENTED.** The seam, the three renderers, and the fixes below
 all shipped. This document is kept as the record of WHY, and of what was
 deliberately left out (§1.4, §2.5).
-Scope: `modules/app/agent-repl/` (`agent-shim/claude/shim/`, `daemon/`,
+Scope: `modules/app/zettel/` (`agent-shim/claude/shim/`, `daemon/`,
 `webapp/`).
 
 > **Citation note.** This document cites `shared/protocol.md`, the
@@ -37,11 +37,11 @@ prose coupling stops at that one line.
 The types the analogy genuinely fails for are `Skill`, `auth_status`, and
 `compact_boundary` — see §1.4.
 
-All `path:line` anchors are relative to `modules/app/agent-repl/` unless absolute.
+All `path:line` anchors are relative to `modules/app/zettel/` unless absolute.
 
 Grounding for the SDK surface: `@anthropic-ai/claude-agent-sdk@0.1.77`, read from the
 resolved install at
-`~/.cache/agent-repl/node-store/shim-d871d1a51d2fab56/node_modules/@anthropic-ai/claude-agent-sdk/`
+`~/.cache/zettel/node-store/shim-d871d1a51d2fab56/node_modules/@anthropic-ai/claude-agent-sdk/`
 (the `agent-shim/claude/shim/` directory has no local `node_modules`;
 `agent-shim/claude/shim/package.json` declares `^0.1.0` and
 `agent-shim/claude/shim/package-lock.json` pins `0.1.77`). Transcript evidence is from ~60 real

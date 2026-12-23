@@ -3,12 +3,12 @@ package server
 import (
 	"fmt"
 
-	"agentrepl/protohelpers/storewrite"
+	"zettel/protohelpers/storewrite"
 
-	"agentrepl/shim-store/internal/db"
+	"zettel/shim-store/internal/db"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
-	storev1 "agentrepl/proto/store/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // The refusal sites. THESE ARE THE VOCABULARY the failure `kind` arms are
@@ -301,7 +301,7 @@ func validateEntryBatch(b *storev1.EntryBatch, carriesShapes bool) *refusal {
 // ---- use sites: one per request, each delegating to the child's base ----
 
 // validateWriteBatchRequest is storewrite.ValidateWriteBatchRequest: the rules
-// live in agentrepl/protohelpers/storewrite, once, so every fake store a
+// live in zettel/protohelpers/storewrite, once, so every fake store a
 // producer's suite runs against validates exactly as this server does.
 func validateWriteBatchRequest(req *storev1.WriteBatchRequest) *refusal {
 	return fromStorewrite(storewrite.ValidateWriteBatchRequest(req))

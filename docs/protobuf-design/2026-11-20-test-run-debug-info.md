@@ -15,6 +15,6 @@ opt-in that keeps it, documented as a temporary debugging measure only.
 - WHY: dropping DWARF saves link CPU in every run. A debugger is the only consumer of DWARF, and stack traces and failure file:line come from the line table, which `-w` keeps.
 - ASSUMPTION (design mode is autonomous): a bool fits, like its siblings `remeasure`, `no_reuse` and `plan_only`. It selects a build option and does not change how any sibling field is read, so the two-arm oneof rule for interpretation-selecting bools does not apply.
 - CONSEQUENCES:
-  - `agent-repld test run` gains `-debug-info` (`daemon/cmd/agent-repld/testcli.go`).
+  - `zettel test run` gains `-debug-info` (`daemon/cmd/zettel/testcli.go`).
   - testrun's `cli.Args` carries it into `suites.Layout`, which hands it to every test build (`gobuild.Options`) and every program build (`suites.ProgramBuild`).
   - The option changes no verdict, so reuse and recording treat a debug-info run like any other run.

@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"agentrepl/logging/logsite"
-	persistentwifiv1 "agentrepl/proto/persistentwifi/v1"
+	"zettel/logging/logsite"
+	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 const opWarp = "daemon.persistentwifi.warp"
@@ -36,7 +36,7 @@ const opWarp = "daemon.persistentwifi.warp"
 // EnvPauseWarp turns the WARP pause on: "on" pauses WARP while the Mac is on
 // the hotspot, "off" or unset never touches WARP (the default, since an
 // employer can require the VPN). Any other value is refused.
-const EnvPauseWarp = "AGENT_REPL_PERSISTENT_WIFI_PAUSE_WARP"
+const EnvPauseWarp = "ZETTEL_PERSISTENT_WIFI_PAUSE_WARP"
 
 // warpCliName is the base name of Cloudflare's WARP command-line client.
 const warpCliName = "warp-cli"

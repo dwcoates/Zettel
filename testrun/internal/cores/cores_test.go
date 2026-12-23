@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"agentrepl/testrun/internal/seats"
+	"zettel/testrun/internal/seats"
 )
 
 type recLog struct {
@@ -377,7 +377,7 @@ func TestPlanForGivesEachRunItsBudgetPoolAndGovernor(t *testing.T) {
 		{name: "an ungoverned run on a host of one core is refused", ungoverned: "1", numCPU: 1,
 			wantErr: "which is not one seat"},
 		{name: "a marker that is not 1 is refused", ungoverned: "yes", numCPU: 16,
-			wantErr: `AGENT_REPL_TEST_UNGOVERNED="yes" is not the "1"`},
+			wantErr: `ZETTEL_TEST_UNGOVERNED="yes" is not the "1"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

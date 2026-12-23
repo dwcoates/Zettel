@@ -12,7 +12,7 @@ import (
 // package exports it to every unit). When it is set, the short roots this
 // package and the integration harness make go there instead of /tmp, so their
 // files never reach the SSD.
-const EnvShortBase = "AGENT_REPL_TEST_SHORT_BASE"
+const EnvShortBase = "ZETTEL_TEST_SHORT_BASE"
 
 // DefaultShortBase is where the short roots go outside a run on a RAM disk.
 const DefaultShortBase = "/tmp"

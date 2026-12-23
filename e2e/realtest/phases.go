@@ -47,10 +47,10 @@ const (
 	// whole life of this file and consequently never once observed this
 	// phase: across the 23 MANIFEST.md runs under ~/.claude-emacs/realtest/
 	// there is not a single `ensure-command` record, because that record is
-	// written by `agent-repl-frontend-daemon-ensure` — the INTERACTIVE
+	// written by `zettel-workspace-frontend-daemon-ensure` — the INTERACTIVE
 	// command, the retry a person invokes after a build failure — and a
 	// startup never invokes it. What config.el actually registers on
-	// `emacs-startup-hook` is `agent-repl-daemon-schedule-ensure`, whose
+	// `emacs-startup-hook` is `zettel-workspace-daemon-schedule-ensure`, whose
 	// record is `elisp.daemon.ensure-scheduled idle=N` (46 of them in the
 	// same history). That is the commanding this phase names, so that is
 	// what is matched.
@@ -89,10 +89,10 @@ const (
 	// PhaseFirstRoster is spawn to the first roster reconcile: the daemon
 	// pushed the workspace set and Emacs applied it. Its marker is
 	// `elisp.roster.reconcile: tabs=N order=(...)`, written by
-	// `agent-repl-roster-reconcile` once the tab walk has settled the order.
+	// `zettel-workspace-roster-reconcile` once the tab walk has settled the order.
 	//
 	// That record existed but was invisible until 2026-09-12: roster.el wrote
-	// it through `agent-repl--log`, which is the DEBUG rung, and the durable
+	// it through `zettel-workspace--log`, which is the DEBUG rung, and the durable
 	// sink's default level is `info`, so it never reached any file. Across
 	// the same 23-run history there are 108 `elisp.roster.tab-open` records
 	// (INFO, written by the very same walk) and zero `elisp.roster.reconcile`
@@ -256,9 +256,9 @@ type Phases struct {
 //
 // THE GLOBAL MODULE LOG IS NOT ENOUGH. The workspace-agnostic markers
 // (module-loaded, daemon-spawned, link-up, roster-subscribed, first-roster,
-// webview-armed) land in `agent-repl-log-file-name`, but `tab-open` and one
+// webview-armed) land in `zettel-workspace-log-file-name`, but `tab-open` and one
 // of panel-painted's two markers — `watch-load: load-changed` — are
-// workspace-owned records, and lisp/core.el's `agent-repl--do-log-to-file`
+// workspace-owned records, and lisp/core.el's `zettel-workspace--do-log-to-file`
 // routes those to the workspace's own canonical `.claude/emacs/emacs.log` sink,
 // never to the global log. (Panel-painted's other marker, `precreate-created`,
 // is written on the central sink like webview-armed's markers, and so lands

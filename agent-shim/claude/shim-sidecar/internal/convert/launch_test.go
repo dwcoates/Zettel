@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"agentrepl/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/logging"
 )
 
 // launch_test.go — WHAT A LAUNCH REPORTS TO OWNER RESOLUTION.

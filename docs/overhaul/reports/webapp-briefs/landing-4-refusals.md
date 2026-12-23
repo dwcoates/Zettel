@@ -1,10 +1,10 @@
 # landing-4-refusals — typed `<Rpc>Error` arms at every already-merged call site
 
-Read first, whole: the preamble (§2 refusal rule, §5b hooks). Landing 4 gave every agentrepl.v1
+Read first, whole: the preamble (§2 refusal rule, §5b hooks). Landing 4 gave every zettel.v1
 `<Rpc>Error` a typed `cause` oneof: the cross-cutting four on every per-workspace rpc
 (unknown_workspace, workspace_ref_mismatch{registry_dir}, transferring_away{address},
-not_yet_adopted) plus per-rpc arms. Read each endpoint proto under proto/src/agentrepl/v1 for the
-rpcs below and the generated `<Rpc>ErrorSchema` in proto/gen/ts/agentrepl/v1.
+not_yet_adopted) plus per-rpc arms. Read each endpoint proto under proto/src/zettel/v1 for the
+rpcs below and the generated `<Rpc>ErrorSchema` in proto/gen/ts/zettel/v1.
 
 Scope — make every refusal site render every arm as `.refusal[data-arm="<case>"]` with a short
 per-arm sentence carrying the arm's fact (registry_dir / address / any per-arm text), an unset

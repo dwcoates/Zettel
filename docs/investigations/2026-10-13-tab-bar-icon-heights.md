@@ -52,7 +52,7 @@ at 8.5 points while the text's `f` ascender is about 9.9.
 
 ## The snowflake fix (landed with this document)
 
-`agent-repl-status-glyph-height` (lisp/status.el) asked `font-at` which font
+`zettel-status-glyph-height` (lisp/status.el) asked `font-at` which font
 draws a glyph. For `❄️` (U+2744 U+FE0F) it answered Menlo, while Emacs composes
 the sequence with Apple Color Emoji, so the snowflake stayed at 13px and grew
 every row to 18px. Each glyph is now sized by measuring the row it lays out
@@ -82,7 +82,7 @@ SVG at each height, `:ascent` as listed, beside Menlo 13px text whose row is
   pixel more grows it.  Each of the six real pictures measured the same: 15px
   keeps a 15px row, 16px makes it 16.
 - So every picture is drawn at the MEASURED text row's height, centered
-  (`agent-repl-status-glyph-image-height` in `lisp/status.el`), and that
+  (`zettel-workspace-status-glyph-image-height` in `lisp/status.el`), and that
   function measures the row holding the image beside the text's and fails
   hard if it grew.
 - Each SVG's viewBox is 16 units tall and its picture touches the top and
@@ -101,7 +101,7 @@ and exits (60s safety exit):
 
 ```sh
 OUT=/tmp/tabicons.txt; open -gjnW -a /Applications/Emacs.app --env TABICONS_OUT=$OUT \
-  --args -Q -l $PWD/modules/app/agent-repl/docs/investigations/2026-10-13-tab-bar-icon-heights/measure.el
+  --args -Q -l $PWD/modules/app/zettel/docs/investigations/2026-10-13-tab-bar-icon-heights/measure.el
 cat $OUT
 ```
 

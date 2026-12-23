@@ -1,6 +1,6 @@
 // Package popuprelay carries the sidebar's popups to the shown workspace's
 // page, and what the reader does on the page's copy back to the sidebar
-// (agentrepl.v1 sidebar_popup_relay.proto).
+// (zettel.v1 sidebar_popup_relay.proto).
 //
 // WHY IT EXISTS (2026-12-14). A row's detail panel and verb menu open over the
 // feed, beside the sidebar. The sidebar is a web view of its own and cannot
@@ -37,9 +37,9 @@ import (
 	"slices"
 	"sync"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 const op = "daemon.popuprelay"
@@ -53,12 +53,12 @@ const QueueDepth = 32
 
 // pageSub is one shown page's popup subscription.
 type pageSub struct {
-	queue chan *agentreplv1.SidebarPopupToPage
+	queue chan *zettelv1.SidebarPopupToPage
 }
 
 // replySub is one sidebar's reply subscription.
 type replySub struct {
-	queue chan *agentreplv1.SidebarPopupToSidebar
+	queue chan *zettelv1.SidebarPopupToSidebar
 }
 
 // Hub routes popup changes to the shown pages and gestures to sidebars by
@@ -70,7 +70,7 @@ type Hub struct {
 	// pages is every shown page's subscription.
 	pages map[*pageSub]struct{}
 	// standing is each sidebar's last show not yet hidden, by its token.
-	standing map[string]*agentreplv1.SidebarPopupToPage
+	standing map[string]*zettelv1.SidebarPopupToPage
 	// sidebars is the reply subscription of each sidebar, by its token. A
 	// sidebar holds one: a newer subscription under the same token replaces
 	// the older.
@@ -85,7 +85,7 @@ func New(log dlog.Logger) *Hub {
 	return &Hub{
 		log:      log,
 		pages:    map[*pageSub]struct{}{},
-		standing: map[string]*agentreplv1.SidebarPopupToPage{},
+		standing: map[string]*zettelv1.SidebarPopupToPage{},
 		sidebars: map[string]*replySub{},
 	}
 }
@@ -93,8 +93,8 @@ func New(log dlog.Logger) *Hub {
 // WatchPopups subscribes a shown page to the sidebar's popups, and answers the
 // queue its stream drains, already holding every standing popup, and the
 // release that ends the subscription. The release is idempotent.
-func (h *Hub) WatchPopups() (<-chan *agentreplv1.SidebarPopupToPage, func()) {
-	sub := &pageSub{queue: make(chan *agentreplv1.SidebarPopupToPage, QueueDepth)}
+func (h *Hub) WatchPopups() (<-chan *zettelv1.SidebarPopupToPage, func()) {
+	sub := &pageSub{queue: make(chan *zettelv1.SidebarPopupToPage, QueueDepth)}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, sidebar := range slices.Sorted(maps.Keys(h.standing)) {
@@ -115,11 +115,11 @@ func (h *Hub) WatchPopups() (<-chan *agentreplv1.SidebarPopupToPage, func()) {
 // on the pages' copies of its popups, and answers the queue its stream drains
 // and the release. A second subscription under the same token replaces the
 // first, whose release then leaves the second alone.
-func (h *Hub) WatchReplies(sidebar string) (<-chan *agentreplv1.SidebarPopupToSidebar, func()) {
+func (h *Hub) WatchReplies(sidebar string) (<-chan *zettelv1.SidebarPopupToSidebar, func()) {
 	if sidebar == "" {
 		panic("popuprelay: a sidebar subscribes to its replies under its own token, and named none")
 	}
-	sub := &replySub{queue: make(chan *agentreplv1.SidebarPopupToSidebar, QueueDepth)}
+	sub := &replySub{queue: make(chan *zettelv1.SidebarPopupToSidebar, QueueDepth)}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.sidebars[sidebar] = sub
@@ -139,7 +139,7 @@ func (h *Hub) WatchReplies(sidebar string) (<-chan *agentreplv1.SidebarPopupToSi
 // standing one (a hide of its key), queues it on every shown page's
 // subscription, and answers how many took it. A subscription whose queue is
 // full is recorded at ERROR and not counted.
-func (h *Hub) Relay(change *agentreplv1.SidebarPopupToPage) int {
+func (h *Hub) Relay(change *zettelv1.SidebarPopupToPage) int {
 	sidebar := change.GetSidebar().GetPage()
 	if sidebar == "" {
 		panic("popuprelay: a relayed change names its sidebar, and this one named none")
@@ -147,13 +147,13 @@ func (h *Hub) Relay(change *agentreplv1.SidebarPopupToPage) int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	switch c := change.GetChange().(type) {
-	case *agentreplv1.SidebarPopupToPage_Show:
+	case *zettelv1.SidebarPopupToPage_Show:
 		h.standing[sidebar] = change
-	case *agentreplv1.SidebarPopupToPage_Hide:
+	case *zettelv1.SidebarPopupToPage_Hide:
 		if standing, ok := h.standing[sidebar]; ok && standing.GetShow().GetKey() == c.Hide.GetKey() {
 			delete(h.standing, sidebar)
 		}
-	case *agentreplv1.SidebarPopupToPage_DismissKey:
+	case *zettelv1.SidebarPopupToPage_DismissKey:
 		// A key press is no standing state.
 	default:
 		panic(fmt.Sprintf("popuprelay: a relayed change of arm %T, which this hub does not name", c))
@@ -169,7 +169,7 @@ func (h *Hub) Relay(change *agentreplv1.SidebarPopupToPage) int {
 
 // queueLocked queues CHANGE on SUB, recording a full queue at ERROR. The
 // caller holds h.mu.
-func (h *Hub) queueLocked(sub *pageSub, change *agentreplv1.SidebarPopupToPage) bool {
+func (h *Hub) queueLocked(sub *pageSub, change *zettelv1.SidebarPopupToPage) bool {
 	select {
 	case sub.queue <- change:
 		return true
@@ -183,7 +183,7 @@ func (h *Hub) queueLocked(sub *pageSub, change *agentreplv1.SidebarPopupToPage) 
 // Reply queues GESTURE on the reply subscription of the sidebar SIDEBAR, and
 // answers whether it took it: false when no such sidebar is subscribed here,
 // or when its queue is full, which is recorded at ERROR.
-func (h *Hub) Reply(sidebar string, gesture *agentreplv1.SidebarPopupToSidebar) bool {
+func (h *Hub) Reply(sidebar string, gesture *zettelv1.SidebarPopupToSidebar) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	sub, ok := h.sidebars[sidebar]
@@ -201,13 +201,13 @@ func (h *Hub) Reply(sidebar string, gesture *agentreplv1.SidebarPopupToSidebar) 
 }
 
 // changeName names CHANGE's arm, for a record.
-func changeName(change *agentreplv1.SidebarPopupToPage) string {
+func changeName(change *zettelv1.SidebarPopupToPage) string {
 	switch change.GetChange().(type) {
-	case *agentreplv1.SidebarPopupToPage_Show:
+	case *zettelv1.SidebarPopupToPage_Show:
 		return "show"
-	case *agentreplv1.SidebarPopupToPage_Hide:
+	case *zettelv1.SidebarPopupToPage_Hide:
 		return "hide"
-	case *agentreplv1.SidebarPopupToPage_DismissKey:
+	case *zettelv1.SidebarPopupToPage_DismissKey:
 		return "dismiss_key"
 	default:
 		return "unset"
@@ -215,15 +215,15 @@ func changeName(change *agentreplv1.SidebarPopupToPage) string {
 }
 
 // gestureName names GESTURE's arm, for a record.
-func gestureName(gesture *agentreplv1.SidebarPopupToSidebar) string {
+func gestureName(gesture *zettelv1.SidebarPopupToSidebar) string {
 	switch gesture.GetGesture().(type) {
-	case *agentreplv1.SidebarPopupToSidebar_Pointer:
+	case *zettelv1.SidebarPopupToSidebar_Pointer:
 		return "pointer"
-	case *agentreplv1.SidebarPopupToSidebar_Click:
+	case *zettelv1.SidebarPopupToSidebar_Click:
 		return "click"
-	case *agentreplv1.SidebarPopupToSidebar_Input:
+	case *zettelv1.SidebarPopupToSidebar_Input:
 		return "input"
-	case *agentreplv1.SidebarPopupToSidebar_Dismiss:
+	case *zettelv1.SidebarPopupToSidebar_Dismiss:
 		return "dismiss"
 	default:
 		return "unset"

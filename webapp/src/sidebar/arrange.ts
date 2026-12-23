@@ -1,6 +1,6 @@
 /**
  * arrange — how the repository grouping is ARRANGED, and the one way a
- * gesture changes it (agentrepl.v1 ArrangeSidebar).
+ * gesture changes it (zettel.v1 ArrangeSidebar).
  *
  * THE ARRANGEMENT IS THE DAEMON'S AND THE TAB BAR'S. Repositories, a
  * repository's subsections, and which subsection a workspace sits in are
@@ -25,7 +25,7 @@ import {
   type ArrangeSidebarError,
   type ArrangeSidebarRequest,
   type ArrangeSidebarResponse,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_arrange_sidebar_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_arrange_sidebar_pb";
 import { createDrawingHold } from "../hold.js";
 import { createLogger } from "../log.js";
 import { unreachableArm } from "../rpc/strict.js";

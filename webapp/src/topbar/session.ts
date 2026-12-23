@@ -1,5 +1,5 @@
 /**
- * The connectivity indicator's dropdown: agent-repl's SESSION (owner ruling,
+ * The connectivity indicator's dropdown: Zettel's SESSION (owner ruling,
  * 2026-10-06) — how long it has run and what began it. The vendor traffic it
  * once also drew was removed with the traffic measurement (owner ruling,
  * 2026-10-06), whose kernel sockets are the inferred cause of the kernel's
@@ -9,7 +9,7 @@
  * the session's start; the duration is this page's now against it, repainted
  * by the one shared ticker, and the daemon never pushes a tick.
  *
- * THE ARM IS THE CAUSE. A login made through agent-repl or this Emacs starting
+ * THE ARM IS THE CAUSE. A login made through Zettel or this Emacs starting
  * began the session; the row says which.
  *
  * NO SESSION, NO DROPDOWN. Before any session began the indicator carries none
@@ -21,7 +21,7 @@
  * the account options; the glyph's click is taken here and goes no further, so
  * one click opens one dropdown.
  */
-import type { TopbarAgentReplSession } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
+import type { TopbarZettelSession } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { formatTickedAge } from "../duration.js";
 import { tickWhileShown } from "../feed/ticking.js";
 import { createLogger } from "../log.js";
@@ -32,19 +32,19 @@ import { asAnchor } from "./strip.js";
 const log = createLogger("webapp.topbar.session");
 
 /** The reveal's name, and its anchor's. */
-export const SESSION_REVEAL = "agent-repl-session";
+export const SESSION_REVEAL = "zettel-workspace-session";
 
 /**
  * Wire the connectivity glyph's dropdown, when the view carries a session.
  */
-export function bindAgentReplSessionReveal(
+export function bindZettelSessionReveal(
   glyph: HTMLElement,
-  session: TopbarAgentReplSession | undefined,
+  session: TopbarZettelSession | undefined,
   tc: TopbarContext,
 ): void {
   if (session === undefined) return;
   asAnchor(glyph, SESSION_REVEAL);
-  const body = (): HTMLElement => drawAgentReplSession(session, tc);
+  const body = (): HTMLElement => drawZettelSession(session, tc);
   // Registered as it is drawn, so a push arriving while the dropdown is open
   // re-opens it with THIS push's session.
   tc.reveals.register(SESSION_REVEAL, SESSION_REVEAL, body);
@@ -55,16 +55,16 @@ export function bindAgentReplSessionReveal(
 }
 
 /** The dropdown: the session's span, ticking, labeled by what began it. */
-export function drawAgentReplSession(u: TopbarAgentReplSession, tc: TopbarContext): HTMLElement {
-  const began = requireCase(u.began, "TopbarAgentReplSession.began");
-  const startedAt = msOf(u.startedAtMs, "TopbarAgentReplSession.started_at_ms");
-  log.debug("drawing agent-repl's session", {
-    operation: "topbar.agent-repl-session",
+export function drawZettelSession(u: TopbarZettelSession, tc: TopbarContext): HTMLElement {
+  const began = requireCase(u.began, "TopbarZettelSession.began");
+  const startedAt = msOf(u.startedAtMs, "TopbarZettelSession.started_at_ms");
+  log.debug("drawing Zettel's session", {
+    operation: "topbar.zettel-workspace-session",
     context: { began: began.case, started_at_ms: startedAt },
   });
 
   const panel = document.createElement("div");
-  panel.className = "topbar-agent-repl-session list-rows";
+  panel.className = "topbar-zettel-session list-rows";
   panel.setAttribute("data-began", began.case);
 
   const duration = row("topbar-session-duration", beganLabel(began.case));
@@ -85,7 +85,7 @@ function beganLabel(arm: string): string {
     case "editorStart":
       return "since Emacs started";
     default:
-      return unreachableArm("TopbarAgentReplSession.began", arm);
+      return unreachableArm("TopbarZettelSession.began", arm);
   }
 }
 

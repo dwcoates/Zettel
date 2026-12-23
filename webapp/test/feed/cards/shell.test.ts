@@ -6,7 +6,7 @@ import {
   InterruptErrorSchema,
   InterruptResponseSchema,
   type InterruptResponse,
-} from "../../../../proto/gen/ts/agentrepl/v1/endpoint_interrupt_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
 import {
   FeedRowSchema,
   FeedShellCompletedFailedSchema,

@@ -1,13 +1,13 @@
 # Logging — the contract and the work
 
-The owner's ruling, 2026-09-10: every agent-repl system logs through one
+The owner's ruling, 2026-09-10: every Zettel system logs through one
 function per codebase; every record guarantees time and debugging context;
 debug/info/warn/error coverage is thorough; a workspace's whole log is
 retrievable efficiently; and all of it is codified in AGENTS.md.
 
 ## The contract is `logging-contract.md`
 
-`modules/app/agent-repl/logging-contract.md` already states the shared
+`modules/app/zettel/logging-contract.md` already states the shared
 record schema, the per-workspace persistence layout
 (`<workspace>/.claude/emacs/{emacs,daemon,shim,webapp,sidecar}.log`, each a
 canonical symlink to a runtime-owned target), runtime ownership, the
@@ -34,10 +34,10 @@ audit found, which are the work.
 3. Coverage: `error` never swallowed and always carrying the error text;
    `warn` only for a defect or a named decision; `info` for every lifecycle
    edge; `debug` for request boundaries, state transitions and decisions.
-   One switch, `AGENT_REPL_LOG_LEVEL` (`debug|info|warn|error`, default
+   One switch, `ZETTEL_LOG_LEVEL` (`debug|info|warn|error`, default
    `info`), honored by every system without a rebuild; a level other than
    `info` is a window of at most five minutes named by
-   `AGENT_REPL_LOG_LEVEL_UNTIL` (`../logging-contract.md`).
+   `ZETTEL_LOG_LEVEL_UNTIL` (`../logging-contract.md`).
 4. Retrieval: ONE reader, `bin/logs.sh`, that answers a workspace (by id, dir
    or name), the central records, or everything, merged by timestamp,
   filtered by level and runtime, and `--harvest <from> <to>` for every
@@ -45,7 +45,7 @@ audit found, which are the work.
   (the realtest remediation bar). An unavailable sink does not block readable
   peers; other modes summarize those findings on stderr. The reader exits
   nonzero when none of the selected sinks can be read.
-  `scripts/agent-repl-log-discovery.sh` is what it grows from. Reading logs is
+  `scripts/zettel-log-discovery.sh` is what it grows from. Reading logs is
   expensive: `--tally`, `--sample`, `--fields`, and `--timeline` are compact
   query modes for the questions that recur (what happened and how often, one
   representative record per operation, a window's timeline, the full message
@@ -57,7 +57,7 @@ audit found, which are the work.
   snapshot passed with `--messages` — are queryable the same compact way; the
   reader synthesizes their `operation`/`runtime`/`level` fields rather than
   requiring a separate look.
-5. Rotation everywhere: size cap with N generations (`agentrepl/logging`'s
+5. Rotation everywhere: size cap with N generations (`zettel/logging`'s
    `OpenRotating`); never truncate-and-lose, never poison.
 6. Codified: the module's AGENTS.md carries the layout, every log path, the
    reader and a harvest recipe; each system's AGENTS.md carries its function,
@@ -66,7 +66,7 @@ audit found, which are the work.
 ## Gaps (audit 2026-09-10) → the work
 
 Daemon — landed
-- `AGENT_REPL_LOG_LEVEL` governs persisted and mirrored levels.
+- `ZETTEL_LOG_LEVEL` governs persisted and mirrored levels.
 - `ClientLogRecord.runtime` routes forwarded records to `webapp.log` or
   `sidecar.log`; an unset arm preserves the historical webapp route.
 - forwarded records retain their client timestamp and verbosity class.
@@ -83,8 +83,8 @@ Shim (TypeScript)
 - no explicit `debug` level at any site; 163 `warn` / 102 `error` / 10
   `info` is an inverted pyramid. Give the API one method per level, reclassify
   every site, add debug records at request boundaries and state transitions.
-- `AGENT_REPL_LOG_VERBOSE` gates only the stderr mirror; honor
-  `AGENT_REPL_LOG_LEVEL`.
+- `ZETTEL_LOG_VERBOSE` gates only the stderr mirror; honor
+  `ZETTEL_LOG_LEVEL`.
 
 Store and sidecar (Go)
 - DONE: sidecar config-root files resolve the transcript's authoritative `cwd`
@@ -92,29 +92,29 @@ Store and sidecar (Go)
   `workspace_dir`/`workspace_id`/`claude_session_id`, and carry that scope over
   spawn observations to claimed spools. Store request loggers stamp the
   `agent_id`/book they concern (sorted plural keys for a mixed batch).
-- DONE: `agentrepl.v1.ClientLogRecord.runtime.sidecar` lets every file-scoped
+- DONE: `zettel.v1.ClientLogRecord.runtime.sidecar` lets every file-scoped
   sidecar diagnostic retain its originating timestamp, verbosity, level,
   operation, message, context, PID, Claude session, and workspace ref while the
   daemon persists it into workspace `sidecar.log`. An ordered forwarding worker
   keeps ClientLog latency and failures off the tailer's path, and shutdown
   drains records already accepted by the logger. Global lifecycle records remain
   in the sidecar's own rotating sink.
-- DONE: both processes honor `AGENT_REPL_LOG_LEVEL`; verbose request/state
+- DONE: both processes honor `ZETTEL_LOG_LEVEL`; verbose request/state
   records are `debug`, lifecycle remains `info`, decisions/refusals are `warn`,
   and owned failures are `error`.
 - DONE: one AST-backed bypass lint per Go process names the sanctioned
   bootstrap and canonical-sink writers.
 
 Emacs (lisp) — closed
-- `agent-repl--emit-log-record` is the sole record builder and writer caller;
+- `zettel-workspace--emit-log-record` is the sole record builder and writer caller;
   every logging rung is a thin wrapper, and `test-core.el` scans production
   sources for bypasses.
 - nil-workspace calls resolve through the request edge, buffer owner, or
   current workspace. Genuinely process-wide format prefixes carry an explicit
-  reason in `agent-repl--central-log-format-prefixes`, which the source audit
+  reason in `zettel-workspace--central-log-format-prefixes`, which the source audit
   enforces. An unroutable workspace writes a correlated central error, warns
   visibly, and aborts without writing the original record globally.
-- workspace records read `agent_repl_session_id` from `host.el`; verb and
+- workspace records read `zettel_session_id` from `host.el`; verb and
   SubmitPrompt boundaries propagate request identity through their callbacks,
   and each inbound roster push receives one correlation id.
 - Emacs targets rotate before crossing 64 MiB, retaining five completed
@@ -124,9 +124,9 @@ Emacs (lisp) — closed
 - Every log file is deleted three days after its last write, by its own
   writer or by a pruner that proves no writer holds it (`logging-contract.md`
   "Retention").
-- `agent-repl--log-verbose` emits `level=debug`, `verbosity=verbose` and is
-  durably governed by `AGENT_REPL_LOG_LEVEL` like every other Emacs record.
-  The load-time default is `info`; `agent-repl-log-file-level` remains the
+- `zettel-workspace--log-verbose` emits `level=debug`, `verbosity=verbose` and is
+  durably governed by `ZETTEL_LOG_LEVEL` like every other Emacs record.
+  The load-time default is `info`; `zettel-workspace-log-file-level` remains the
   live Elisp knob and is reset from the environment on module reload.
 - `test-core.el` parses every hand-written production `lisp/*.el` form. Each
   direct `message` call is named in a file/function/template allowlist with a
@@ -138,7 +138,7 @@ Webapp (closed 2026-09-10)
   than a nested copy of the whole record.
 - one `log` object exposes one method per level. The retired client-only
   verbose-console switch is gone, and the existing webview URL boot seam
-  delivers `AGENT_REPL_LOG_LEVEL` as `log_level` without a rebuild.
+  delivers `ZETTEL_LOG_LEVEL` as `log_level` without a rebuild.
 
 Reader and docs
 - Landed in this work: `bin/logs.sh` as specified; the module AGENTS.md "Logs"

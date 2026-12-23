@@ -1,7 +1,7 @@
 //go:build integration
 
 // Package integration: THE PAGE MUX. One browser page, one connection, every
-// standing view it draws. See proto/src/agentrepl/v1/endpoint_watch_page.proto
+// standing view it draws. See proto/src/zettel/v1/endpoint_watch_page.proto
 // and daemon/internal/server/page.go.
 package integration
 
@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	"agentrepl/proto/agentrepl/v1/agentreplv1connect"
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 
-	"agent-repld/integration/grantedclock"
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/grantedclock"
+	"zettel/daemon/integration/harness"
 
 	"connectrpc.com/connect"
 	"golang.org/x/net/http2"
@@ -64,10 +64,10 @@ func (c *countingDialer) count() int {
 func pageFrames(
 	t *testing.T,
 	ctx context.Context,
-	stream *connect.ServerStreamForClient[agentreplv1.WatchPageResponse],
-) <-chan *agentreplv1.WatchPageResponse {
+	stream *connect.ServerStreamForClient[zettelv1.WatchPageResponse],
+) <-chan *zettelv1.WatchPageResponse {
 	t.Helper()
-	frames := make(chan *agentreplv1.WatchPageResponse, 256)
+	frames := make(chan *zettelv1.WatchPageResponse, 256)
 	go func() {
 		defer close(frames)
 		for stream.Receive() {
@@ -95,9 +95,9 @@ func TestOnePageHoldsEveryViewOverOneConnection(t *testing.T) {
 	f := newInGroup(t, groupShutdownSchedule)
 	ctx := f.d.Ctx()
 	dialer := &countingDialer{}
-	page := agentreplv1connect.NewAgentReplClient(dialer.client(), "http://"+f.d.Addr)
+	page := zettelv1connect.NewZettelClient(dialer.client(), "http://"+f.d.Addr)
 
-	stream, err := page.WatchPage(ctx, connect.NewRequest(&agentreplv1.WatchPageRequest{Page: "page-everything"}))
+	stream, err := page.WatchPage(ctx, connect.NewRequest(&zettelv1.WatchPageRequest{Page: "page-everything"}))
 	if err != nil {
 		t.Fatalf("WatchPage = error %v, want the page's one stream", err)
 	}
@@ -109,30 +109,30 @@ func TestOnePageHoldsEveryViewOverOneConnection(t *testing.T) {
 	attachment := first.GetAttached().GetAttachment()
 
 	// The two views that must be OPENED before they can be watched.
-	feedResp, err := page.OpenFeed(ctx, connect.NewRequest(&agentreplv1.OpenFeedRequest{Workspace: f.ws}))
+	feedResp, err := page.OpenFeed(ctx, connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: f.ws}))
 	if err != nil || feedResp.Msg.GetSuccess() == nil {
 		t.Fatalf("OpenFeed = (%v, %v), want a success minting a watch token", feedResp, err)
 	}
-	if _, err := page.OpenLogin(ctx, connect.NewRequest(&agentreplv1.OpenLoginRequest{Workspace: f.ws})); err != nil {
+	if _, err := page.OpenLogin(ctx, connect.NewRequest(&zettelv1.OpenLoginRequest{Workspace: f.ws})); err != nil {
 		t.Fatalf("OpenLogin = error %v, want a success", err)
 	}
 
 	// Act: seven subscriptions, on the one stream.
-	subscriptions := []*agentreplv1.SubscribePageRequest{
-		{Subscription: "roster", Request: &agentreplv1.SubscribePageRequest_Roster{
-			Roster: &agentreplv1.WatchWorkspaceRosterRequest{}}},
-		{Subscription: "web", Request: &agentreplv1.SubscribePageRequest_WebWorkspace{
-			WebWorkspace: &agentreplv1.WatchWebWorkspaceRequest{Workspace: f.ws, WebappBuild: harness.FakeWebappEntry}}},
-		{Subscription: "daemon", Request: &agentreplv1.SubscribePageRequest_Daemon{
-			Daemon: &agentreplv1.WatchDaemonRequest{Client: &agentreplv1.WatchDaemonRequest_Webview{Webview: &agentreplv1.WatchDaemonWebview{}}}}},
-		{Subscription: "topbar", Request: &agentreplv1.SubscribePageRequest_Topbar{
-			Topbar: &agentreplv1.WatchTopbarRequest{Workspace: f.ws}}},
-		{Subscription: "footer", Request: &agentreplv1.SubscribePageRequest_Footer{
-			Footer: &agentreplv1.WatchFooterRequest{Workspace: f.ws}}},
-		{Subscription: "feed", Request: &agentreplv1.SubscribePageRequest_Feed{
-			Feed: &agentreplv1.WatchFeedRequest{Watch: feedResp.Msg.GetSuccess().GetWatch()}}},
-		{Subscription: "login", Request: &agentreplv1.SubscribePageRequest_LoginTerminal{
-			LoginTerminal: &agentreplv1.WatchLoginTerminalRequest{Workspace: f.ws}}},
+	subscriptions := []*zettelv1.SubscribePageRequest{
+		{Subscription: "roster", Request: &zettelv1.SubscribePageRequest_Roster{
+			Roster: &zettelv1.WatchWorkspaceRosterRequest{}}},
+		{Subscription: "web", Request: &zettelv1.SubscribePageRequest_WebWorkspace{
+			WebWorkspace: &zettelv1.WatchWebWorkspaceRequest{Workspace: f.ws, WebappBuild: harness.FakeWebappEntry}}},
+		{Subscription: "daemon", Request: &zettelv1.SubscribePageRequest_Daemon{
+			Daemon: &zettelv1.WatchDaemonRequest{Client: &zettelv1.WatchDaemonRequest_Webview{Webview: &zettelv1.WatchDaemonWebview{}}}}},
+		{Subscription: "topbar", Request: &zettelv1.SubscribePageRequest_Topbar{
+			Topbar: &zettelv1.WatchTopbarRequest{Workspace: f.ws}}},
+		{Subscription: "footer", Request: &zettelv1.SubscribePageRequest_Footer{
+			Footer: &zettelv1.WatchFooterRequest{Workspace: f.ws}}},
+		{Subscription: "feed", Request: &zettelv1.SubscribePageRequest_Feed{
+			Feed: &zettelv1.WatchFeedRequest{Watch: feedResp.Msg.GetSuccess().GetWatch()}}},
+		{Subscription: "login", Request: &zettelv1.SubscribePageRequest_LoginTerminal{
+			LoginTerminal: &zettelv1.WatchLoginTerminalRequest{Workspace: f.ws}}},
 	}
 	for _, req := range subscriptions {
 		req.Page = "page-everything"
@@ -146,8 +146,8 @@ func TestOnePageHoldsEveryViewOverOneConnection(t *testing.T) {
 	// The two views nothing has published to yet: a prompt makes a feed row,
 	// and a scheduled drain makes a daemon-level fact.
 	f.submit("draw every view at once", "k-page-mux-all-seven", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT)
-	if _, err := f.d.Client().UpdateShutdownSchedule(ctx, connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-		Action: &agentreplv1.UpdateShutdownScheduleRequest_Schedule{Schedule: &agentreplv1.UpdateShutdownScheduleSchedule{
+	if _, err := f.d.Client().UpdateShutdownSchedule(ctx, connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+		Action: &zettelv1.UpdateShutdownScheduleRequest_Schedule{Schedule: &zettelv1.UpdateShutdownScheduleSchedule{
 			AtMs: time.Now().Add(time.Hour).UnixMilli(), Reason: drainReasonDeploy(),
 		}},
 	})); err != nil {
@@ -156,8 +156,8 @@ func TestOnePageHoldsEveryViewOverOneConnection(t *testing.T) {
 	// The schedule takes a drain lease of every workspace, and a lease still
 	// held keeps the repository from being forgotten when the case ends.
 	t.Cleanup(func() {
-		if _, err := f.d.Client().UpdateShutdownSchedule(context.Background(), connect.NewRequest(&agentreplv1.UpdateShutdownScheduleRequest{
-			Action: &agentreplv1.UpdateShutdownScheduleRequest_Cancel{Cancel: &agentreplv1.UpdateShutdownScheduleCancel{}},
+		if _, err := f.d.Client().UpdateShutdownSchedule(context.Background(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+			Action: &zettelv1.UpdateShutdownScheduleRequest_Cancel{Cancel: &zettelv1.UpdateShutdownScheduleCancel{}},
 		})); err != nil {
 			t.Errorf("UpdateShutdownSchedule{cancel} = error %v, want a success", err)
 		}
@@ -165,14 +165,14 @@ func TestOnePageHoldsEveryViewOverOneConnection(t *testing.T) {
 
 	// Assert: every subscription is heard from, each in the arm its own rpc
 	// owns, and the page never opened a second connection.
-	want := map[string]func(*agentreplv1.PageFrame) bool{
-		"roster": func(p *agentreplv1.PageFrame) bool { return p.GetRoster() != nil },
-		"web":    func(p *agentreplv1.PageFrame) bool { return p.GetWebWorkspace() != nil },
-		"daemon": func(p *agentreplv1.PageFrame) bool { return p.GetDaemon() != nil },
-		"topbar": func(p *agentreplv1.PageFrame) bool { return p.GetTopbar() != nil },
-		"footer": func(p *agentreplv1.PageFrame) bool { return p.GetFooter() != nil },
-		"feed":   func(p *agentreplv1.PageFrame) bool { return p.GetFeed() != nil },
-		"login":  func(p *agentreplv1.PageFrame) bool { return p.GetLoginTerminal() != nil },
+	want := map[string]func(*zettelv1.PageFrame) bool{
+		"roster": func(p *zettelv1.PageFrame) bool { return p.GetRoster() != nil },
+		"web":    func(p *zettelv1.PageFrame) bool { return p.GetWebWorkspace() != nil },
+		"daemon": func(p *zettelv1.PageFrame) bool { return p.GetDaemon() != nil },
+		"topbar": func(p *zettelv1.PageFrame) bool { return p.GetTopbar() != nil },
+		"footer": func(p *zettelv1.PageFrame) bool { return p.GetFooter() != nil },
+		"feed":   func(p *zettelv1.PageFrame) bool { return p.GetFeed() != nil },
+		"login":  func(p *zettelv1.PageFrame) bool { return p.GetLoginTerminal() != nil },
 	}
 	heard := map[string]bool{}
 	for len(heard) < len(want) {
@@ -202,9 +202,9 @@ func TestOnePageHoldsEveryViewOverOneConnection(t *testing.T) {
 func awaitPageFrame(
 	t *testing.T,
 	ctx context.Context,
-	frames <-chan *agentreplv1.WatchPageResponse,
+	frames <-chan *zettelv1.WatchPageResponse,
 	what string,
-) *agentreplv1.WatchPageResponse {
+) *zettelv1.WatchPageResponse {
 	t.Helper()
 	wait, cancel := grantedclock.WithBound(ctx, harness.DefaultTimeout)
 	defer cancel()
@@ -223,7 +223,7 @@ func awaitPageFrame(
 
 // missingSubscriptions names the subscriptions still unheard from, so a stalled
 // mux says WHICH view never pushed rather than only that something did not.
-func missingSubscriptions(want map[string]func(*agentreplv1.PageFrame) bool, heard map[string]bool) string {
+func missingSubscriptions(want map[string]func(*zettelv1.PageFrame) bool, heard map[string]bool) string {
 	var missing []string
 	for name := range want {
 		if !heard[name] {

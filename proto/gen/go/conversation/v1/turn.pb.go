@@ -1,6 +1,6 @@
 // turn.proto — THE IDENTITY OF A TURN, shared vocabulary.
 //
-// A vocabulary every surface reads: an agentrepl.v1 submission is answered
+// A vocabulary every surface reads: a zettel.v1 submission is answered
 // with one, the daemon holds a prompt under one, the shim's turn bookkeeping
 // names one, EVERY history entry produced within a turn carries it
 // (HistoryEntryAt.turn), and the daemon stamps the feed rows a turn produced
@@ -426,7 +426,7 @@ const file_conversation_v1_turn_proto_rawDesc = "" +
 	"\x10TurnKilledForced\x12B\n" +
 	"\fstopped_work\x18\x01 \x03(\v2\x1f.conversation.v1.DetachedWorkIdR\vstoppedWork\"H\n" +
 	"\bTurnLive\x12<\n" +
-	"\tlive_work\x18\x01 \x03(\v2\x1f.conversation.v1.DetachedWorkIdR\bliveWorkB0Z.agentrepl/proto/conversation/v1;conversationv1b\x06proto3"
+	"\tlive_work\x18\x01 \x03(\v2\x1f.conversation.v1.DetachedWorkIdR\bliveWorkB-Z+zettel/proto/conversation/v1;conversationv1b\x06proto3"
 
 var (
 	file_conversation_v1_turn_proto_rawDescOnce sync.Once

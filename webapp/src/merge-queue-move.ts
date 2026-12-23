@@ -4,9 +4,9 @@
  * (`sidebar/merge-queue-view.ts`) and a merge bubble's queue tab
  * (`feed/merge/queue.ts`). A drop is named by the waiting merge it now stands
  * beside, never by an index, so a queue that moved meanwhile cannot misplace
- * it (`agentrepl.v1.UpdateMergeQueueMoveTo`).
+ * it (`zettel.v1.UpdateMergeQueueMoveTo`).
  */
-import type { UpdateMergeQueueMoveTo } from "../../proto/gen/ts/agentrepl/v1/endpoint_update_merge_queue_pb";
+import type { UpdateMergeQueueMoveTo } from "../../proto/gen/ts/zettel/v1/endpoint_update_merge_queue_pb";
 import type { DragSpec } from "./drag.js";
 import type { WorkspaceRef } from "../../proto/gen/ts/workspace/v1/workspace_pb";
 

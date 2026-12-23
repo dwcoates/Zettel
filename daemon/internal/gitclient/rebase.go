@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/shellword"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/shellword"
 )
 
 // This file holds the merge queue's REBASE and the other git the queue's
@@ -311,7 +311,7 @@ func (c *client) AddWorktree(ctx context.Context, repoDir, worktreeDir, branch s
 // writeRebaseTodo writes the todo list a rebase of commits replays: a pick per
 // commit, and a break after every pick but the last.
 func writeRebaseTodo(commits []string) (string, error) {
-	f, err := os.CreateTemp("", "agent-repl-rebase-todo-*")
+	f, err := os.CreateTemp("", "zettel-rebase-todo-*")
 	if err != nil {
 		return "", fmt.Errorf("gitclient: creating the rebase todo list: %w", err)
 	}

@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"testing"
 
-	"agent-repld/internal/dlog"
+	"zettel/daemon/internal/dlog"
 )
 
 // memStore is an in-memory Store whose every operation can fail, and which
@@ -78,19 +78,19 @@ func (c *countTelemetry) CountAppThawed(app string) { c.thawed = append(c.thawed
 // agent session spawned (under the sidecar).
 var table = []Process{
 	{PID: 90, PPID: 1, Path: "/Applications/Emacs.app/Contents/MacOS/Emacs"},
-	{PID: 100, PPID: 90, Path: "/Users/u/agent-repl/daemon/bin/agent-repld"},
+	{PID: 100, PPID: 90, Path: "/Users/u/zettel/daemon/bin/zettel"},
 	{PID: 200, PPID: 1, Path: "/Applications/Slack.app/Contents/MacOS/Slack"},
 	{PID: 201, PPID: 200, Path: "/Applications/Slack.app/Contents/Frameworks/Slack Helper.app/Contents/MacOS/Slack Helper"},
 	{PID: 202, PPID: 1, Path: "/Applications/Slack.app/Contents/Frameworks/Squirrel.framework/Resources/ShipIt"},
 	{PID: 300, PPID: 1, Path: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"},
 	{PID: 301, PPID: 300, Path: "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Helpers/Google Chrome Helper (Renderer).app/Contents/MacOS/Google Chrome Helper (Renderer)"},
 	{PID: 400, PPID: 1, Path: "/Applications/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"},
-	{PID: 500, PPID: 1, Path: "/Users/u/.cache/agent-repl/bin/shim-claude-sidecar"},
+	{PID: 500, PPID: 1, Path: "/Users/u/.cache/zettel/bin/shim-claude-sidecar"},
 	{PID: 501, PPID: 500, Path: "/opt/homebrew/bin/node"},
 	{PID: 502, PPID: 501, Path: "/Applications/Spotify.app/Contents/MacOS/Spotify"},
 }
 
-var protection = Protection{Selves: func() []int { return []int{100} }, PathPrefixes: []string{"/Users/u/agent-repl/daemon/bin", "/Users/u/.cache/agent-repl"}}
+var protection = Protection{Selves: func() []int { return []int{100} }, PathPrefixes: []string{"/Users/u/zettel/daemon/bin", "/Users/u/.cache/zettel"}}
 
 type rig struct {
 	f      *Freezer
@@ -366,9 +366,9 @@ func TestProtectionCoversEveryConnectedDaemonsTreeWhileItsConnectionLives(t *tes
 	// A configured application's process (200) whose parent is the daemon: it
 	// is what an agent session of the daemon spawned.
 	tree := []Process{
-		{PID: 7, PPID: 1, Path: "/Users/u/.cache/agent-repl/bin/agent-repl-wifi"},
+		{PID: 7, PPID: 1, Path: "/Users/u/.cache/zettel/bin/zettel-wifi"},
 		{PID: 90, PPID: 1, Path: "/usr/local/bin/editor-wrapper"},
-		{PID: 100, PPID: 90, Path: "/Users/u/worktrees/x/daemon/bin/agent-repld"},
+		{PID: 100, PPID: 90, Path: "/Users/u/worktrees/x/daemon/bin/zettel"},
 		{PID: 200, PPID: 100, Path: "/Applications/Slack.app/Contents/MacOS/Slack"},
 		{PID: 300, PPID: 1, Path: "/Applications/Slack.app/Contents/Frameworks/Slack Helper.app/Contents/MacOS/Slack Helper"},
 	}

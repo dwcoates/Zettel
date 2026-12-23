@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/envc"
+	"zettel/daemon/internal/envc"
 )
 
 // serve answers every request with handler, for the test's lifetime.
@@ -119,7 +119,7 @@ func TestAGuardedFetchPassesWhenTheGuardAllows(t *testing.T) {
 	}
 }
 
-// forbiddingGuard is the vendor guard under AGENT_REPL_FORBID_VENDOR_CALLS.
+// forbiddingGuard is the vendor guard under ZETTEL_FORBID_VENDOR_CALLS.
 type forbiddingGuard struct{}
 
 func (forbiddingGuard) Check(site string) error { return &envc.ForbiddenError{Site: site} }

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	v1 "agentrepl/proto/agentrepl/v1"
+	v1 "zettel/proto/zettel/v1"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"

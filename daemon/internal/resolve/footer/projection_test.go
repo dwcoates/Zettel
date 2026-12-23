@@ -7,10 +7,10 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	frontendv1 "agentrepl/proto/frontend/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
-	"agent-repld/internal/health"
-	"agent-repld/internal/ids"
+	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/ids"
 )
 
 // statusEdges records every workspace the status edge was told, in order.
@@ -61,8 +61,8 @@ func TestStatusResolvesAWorkspaceTheFooterNeverSawFromTheDaemonFaults(t *testing
 	got := h.r.Status(ids.WorkspaceID("ws-never-seen"))
 
 	// Assert
-	if name := statusName(got); name != "agent_repl_fault" {
-		t.Fatalf("Status = %q, want the daemon fault's agent_repl_fault", name)
+	if name := statusName(got); name != "zettel_fault" {
+		t.Fatalf("Status = %q, want the daemon fault's zettel_fault", name)
 	}
 }
 

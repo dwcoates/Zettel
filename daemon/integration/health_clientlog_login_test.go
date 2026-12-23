@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
-	conversationv1 "agentrepl/proto/conversation/v1"
-	frontendv1 "agentrepl/proto/frontend/v1"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -77,14 +77,14 @@ func TestADaemonRestartDoesNotReopenAClosedPromptsDirFault(t *testing.T) {
 	if err := os.RemoveAll(d.PromptsDir); err != nil {
 		t.Fatalf("removing the prompts dir: %v", err)
 	}
-	if _, err := d.Client().RequestCommandSupport(d.Ctx(), connect.NewRequest(&agentreplv1.RequestCommandSupportRequest{
+	if _, err := d.Client().RequestCommandSupport(d.Ctx(), connect.NewRequest(&zettelv1.RequestCommandSupportRequest{
 		Workspace: ws,
 		Command:   "/status",
 	})); err == nil {
 		t.Log("RequestCommandSupport succeeded before the dir was restored; the fault is asserted below regardless")
 	}
 	harness.LinkPrompts(t, d.PromptsDir)
-	if _, err := d.Client().RequestCommandSupport(d.Ctx(), connect.NewRequest(&agentreplv1.RequestCommandSupportRequest{
+	if _, err := d.Client().RequestCommandSupport(d.Ctx(), connect.NewRequest(&zettelv1.RequestCommandSupportRequest{
 		Workspace: ws,
 		Command:   "/status2",
 	})); err != nil {
@@ -136,7 +136,7 @@ func TestSessionHealthRelaysAnUnhealthyDiagnosticsPush(t *testing.T) {
 		return r.Operation == "daemon.health.open_fault"
 	})
 
-	resp, err := f.d.Client().SessionHealth(f.d.Ctx(), connect.NewRequest(&agentreplv1.SessionHealthRequest{Workspace: f.ws}))
+	resp, err := f.d.Client().SessionHealth(f.d.Ctx(), connect.NewRequest(&zettelv1.SessionHealthRequest{Workspace: f.ws}))
 
 	// Assert
 	if err != nil {
@@ -184,11 +184,11 @@ func TestSessionHealthAfterTheShimExitsReportsShimDied(t *testing.T) {
 	// Act: the fake shim process exits outright, mid-session.
 	f.shim.Exit(1, "simulated crash")
 	awaitFooter(t, f, footer, "disconnected.dead once the shim exits", func(v *frontendv1.FooterView) bool {
-		return v.GetStrip().GetStatus().GetAgentReplFault().GetDead() != nil
+		return v.GetStrip().GetStatus().GetZettelFault().GetDead() != nil
 	})
 
 	// Assert
-	resp, err := f.d.Client().SessionHealth(f.d.Ctx(), connect.NewRequest(&agentreplv1.SessionHealthRequest{Workspace: f.ws}))
+	resp, err := f.d.Client().SessionHealth(f.d.Ctx(), connect.NewRequest(&zettelv1.SessionHealthRequest{Workspace: f.ws}))
 	if err != nil {
 		t.Fatalf("SessionHealth = error %v, want a success carrying the fault", err)
 	}
@@ -230,12 +230,12 @@ func TestALinkSeveredUnderALiveShimIsReportedUntilItServesAgain(t *testing.T) {
 
 	// Assert: drawn severed, then the severing closed on its own edge.
 	awaitFooter(t, f, footer, "disconnected.severed once the link dies", func(v *frontendv1.FooterView) bool {
-		return v.GetStrip().GetStatus().GetAgentReplFault().GetSevered() != nil
+		return v.GetStrip().GetStatus().GetZettelFault().GetSevered() != nil
 	})
 	f.d.AwaitOwnRunLogRecord("the severing closed once the link served again", func(r harness.LogRecord) bool {
 		return r.Operation == "daemon.health.close_on_edge" && r.Context["kind"] == "link_severed" && r.Context["edge"] == "link_restored"
 	})
-	resp, err := f.d.Client().SessionHealth(f.d.Ctx(), connect.NewRequest(&agentreplv1.SessionHealthRequest{Workspace: f.ws}))
+	resp, err := f.d.Client().SessionHealth(f.d.Ctx(), connect.NewRequest(&zettelv1.SessionHealthRequest{Workspace: f.ws}))
 	if err != nil || resp.Msg.GetSuccess().GetHealthy() == nil {
 		t.Fatalf("SessionHealth = (%v, %v), want healthy once the link serves again", resp, err)
 	}
@@ -261,11 +261,11 @@ func TestClientLogWritesARecordIntoTheWebappSink(t *testing.T) {
 	}
 
 	// Act
-	resp, err := f.d.Client().ClientLog(f.d.Ctx(), connect.NewRequest(&agentreplv1.ClientLogRequest{
-		Source: &agentreplv1.ClientLogRequest_Workspace{Workspace: f.ws},
-		Record: &agentreplv1.ClientLogRecord{
+	resp, err := f.d.Client().ClientLog(f.d.Ctx(), connect.NewRequest(&zettelv1.ClientLogRequest{
+		Source: &zettelv1.ClientLogRequest_Workspace{Workspace: f.ws},
+		Record: &zettelv1.ClientLogRecord{
 			Site: "0123456789ab", Template: "a test record",
-			Level:     &agentreplv1.ClientLogRecord_Info{Info: &agentreplv1.ClientLogLevelInfo{}},
+			Level:     &zettelv1.ClientLogRecord_Info{Info: &zettelv1.ClientLogLevelInfo{}},
 			Operation: "command-dispatch.deferred",
 			Message:   "the webview deferred a command",
 			Context:   context,
@@ -311,7 +311,7 @@ func TestOpenLoginSpawnsThePtyAndReplaysItsScrollback(t *testing.T) {
 	f := newRegisteredInGroup(t, groupLoginTerminal)
 
 	// Act
-	resp, err := f.d.Client().OpenLogin(f.d.Ctx(), connect.NewRequest(&agentreplv1.OpenLoginRequest{Workspace: f.ws}))
+	resp, err := f.d.Client().OpenLogin(f.d.Ctx(), connect.NewRequest(&zettelv1.OpenLoginRequest{Workspace: f.ws}))
 	if err != nil {
 		t.Fatalf("OpenLogin = error %v, want a success", err)
 	}
@@ -338,7 +338,7 @@ func TestOpenExternalInvokesTheConfiguredLauncher(t *testing.T) {
 	url := "https://example.invalid/report/" + f.ws.GetId()
 
 	// Act
-	if _, err := f.d.Client().OpenExternal(f.d.Ctx(), connect.NewRequest(&agentreplv1.OpenExternalRequest{
+	if _, err := f.d.Client().OpenExternal(f.d.Ctx(), connect.NewRequest(&zettelv1.OpenExternalRequest{
 		Workspace: f.ws,
 		Url:       url,
 	})); err != nil {
@@ -360,7 +360,7 @@ func TestOpenExternalInvokesTheConfiguredLauncher(t *testing.T) {
 // TestOpenExternalWithNoBrowserConfiguredAnswersNoBrowserConfigured exercises
 // OpenExternalError's no_browser_configured arm. The daemon is started with
 // `--no-browser`, which is the operator's explicit statement that this host
-// has no external browser: cmd/agent-repld/graph.go then leaves the Browser
+// has no external browser: cmd/zettel/graph.go then leaves the Browser
 // dependency nil and internal/workspace/links.go refuses.
 func TestOpenExternalWithNoBrowserConfiguredAnswersNoBrowserConfigured(t *testing.T) {
 	t.Parallel()
@@ -370,7 +370,7 @@ func TestOpenExternalWithNoBrowserConfiguredAnswersNoBrowserConfigured(t *testin
 	f := newRegistered(t, harness.Opts{ExtraArgs: []string{"--no-browser"}, ExpectWarnings: []string{"daemon.cmd.graph"}})
 
 	// Act
-	resp, err := f.d.Client().OpenExternal(f.d.Ctx(), connect.NewRequest(&agentreplv1.OpenExternalRequest{
+	resp, err := f.d.Client().OpenExternal(f.d.Ctx(), connect.NewRequest(&zettelv1.OpenExternalRequest{
 		Workspace: f.ws,
 		Url:       "https://example.invalid/report",
 	}))
@@ -390,10 +390,10 @@ func TestOpenExternalWithNoBrowserConfiguredAnswersNoBrowserConfigured(t *testin
 
 // loginAwaitMarker reads terminal bytes until the accumulated output carries
 // the text, so a marker split across writes still satisfies the wait.
-func loginAwaitMarker(t *testing.T, f *fixture, s *harness.Stream[*agentreplv1.LoginTerminalOutput], want string) {
+func loginAwaitMarker(t *testing.T, f *fixture, s *harness.Stream[*zettelv1.LoginTerminalOutput], want string) {
 	t.Helper()
 	var seen strings.Builder
-	harness.AwaitView(t, f.d.Ctx(), s, "the terminal text "+want, func(o *agentreplv1.LoginTerminalOutput) bool {
+	harness.AwaitView(t, f.d.Ctx(), s, "the terminal text "+want, func(o *zettelv1.LoginTerminalOutput) bool {
 		seen.Write(o.GetBytes().GetData())
 		return strings.Contains(seen.String(), want)
 	})

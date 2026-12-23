@@ -14,12 +14,12 @@
 package storev1
 
 import (
-	v1 "agentrepl/proto/conversation/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
 )
 
 const (
@@ -151,7 +151,7 @@ const file_store_v1_endpoint_watch_bash_run_proto_rawDesc = "" +
 	"\x03run\x18\x01 \x01(\v2 .conversation.v1.AgentActivityIdR\x03run\x12&\n" +
 	"\x0fawait_first_row\x18\x02 \x01(\bR\rawaitFirstRow\"B\n" +
 	"\x14WatchBashRunResponse\x12*\n" +
-	"\x03row\x18\x01 \x01(\v2\x18.store.v1.StoreAgentBashR\x03rowB\"Z agentrepl/proto/store/v1;storev1b\x06proto3"
+	"\x03row\x18\x01 \x01(\v2\x18.store.v1.StoreAgentBashR\x03rowB\x1fZ\x1dzettel/proto/store/v1;storev1b\x06proto3"
 
 var (
 	file_store_v1_endpoint_watch_bash_run_proto_rawDescOnce sync.Once

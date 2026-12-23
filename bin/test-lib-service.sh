@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hermetic tests for bin/lib-service.sh, the one driver of agent-repl's
+# Hermetic tests for bin/lib-service.sh, the one driver of Zettel's
 # services. launchctl and systemctl are stubs that record their argv: no test
 # reaches the host's service manager.
 
@@ -8,7 +8,7 @@
 # no caller for them or their helpers.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${AGENT_REPL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -35,8 +35,8 @@ exit 0
 EOF
   chmod +x "$TMP/$tool"
 done
-export AGENT_REPL_LAUNCHCTL="$TMP/launchctl" AGENT_REPL_SYSTEMCTL="$TMP/systemctl"
-export AGENT_REPL_LAUNCH_AGENTS_DIR="$TMP/agents" AGENT_REPL_SYSTEMD_USER_DIR="$TMP/units"
+export ZETTEL_LAUNCHCTL="$TMP/launchctl" ZETTEL_SYSTEMCTL="$TMP/systemctl"
+export ZETTEL_LAUNCH_AGENTS_DIR="$TMP/agents" ZETTEL_SYSTEMD_USER_DIR="$TMP/units"
 
 # shellcheck source=lib-service.sh
 . "$THIS_DIR/lib-service.sh"
@@ -153,8 +153,8 @@ test_an_unset_platform_is_refused() {
 
 test_the_host_platform_takes_the_harness_override() {
   local got
-  got="$(AGENT_REPL_SERVICE_PLATFORM=linux service_host_platform)"
-  if [ "$got" = linux ]; then pass "service_host_platform answers AGENT_REPL_SERVICE_PLATFORM when set"; else fail "override" "$got"; fi
+  got="$(ZETTEL_SERVICE_PLATFORM=linux service_host_platform)"
+  if [ "$got" = linux ]; then pass "service_host_platform answers ZETTEL_SERVICE_PLATFORM when set"; else fail "override" "$got"; fi
 }
 
 # The call sites share the driver: no script but the library runs launchctl or

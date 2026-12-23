@@ -5,13 +5,13 @@ import {
   SetWorkspaceParentErrorSchema,
   SetWorkspaceParentResponseSchema,
   type SetWorkspaceParentRequest,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_set_workspace_parent_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_parent_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { buildNestRequest, buildUnnestRequest, sendNest, sendUnnest, setWorkspaceParentRefusal } from "../../src/sidebar/nest.js";
 import {
   ArrangeSidebarResponseSchema,
   type ArrangeSidebarRequest,
-} from "../../../proto/gen/ts/agentrepl/v1/endpoint_arrange_sidebar_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_arrange_sidebar_pb";
 import type { ArrangeChange } from "../../src/sidebar/arrange.js";
 import { createArrangeHold } from "../../src/sidebar/arrange.js";
 import { spyLog } from "../log-spy.js";

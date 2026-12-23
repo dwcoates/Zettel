@@ -274,7 +274,7 @@ describe("resolveEnvironment", () => {
 
     // Act, Assert.
     expect(() => resolveEnvironment(env, servingArgs(), "/home/dev")).toThrow(
-      /AGENT_REPL_OWNED=1 is required/,
+      /ZETTEL_OWNED=1 is required/,
     );
   });
 
@@ -284,7 +284,7 @@ describe("resolveEnvironment", () => {
 
     // Act, Assert.
     expect(() => resolveEnvironment(env, servingArgs(), "/home/dev")).toThrow(
-      /AGENT_REPL_OWNED=1 is required/,
+      /ZETTEL_OWNED=1 is required/,
     );
   });
 
@@ -298,7 +298,7 @@ describe("resolveEnvironment", () => {
     );
   });
 
-  it("falls back to AGENT_REPL_STORE_SOCKET when the flag is absent", () => {
+  it("falls back to ZETTEL_STORE_SOCKET when the flag is absent", () => {
     // Arrange.
     const env = spawnEnv({ [STORE_SOCKET_ENV]: "/env/store.sock" });
     const args = servingArgs({ storeSocket: undefined });
@@ -342,7 +342,7 @@ describe("resolveEnvironment", () => {
 
   it("honors an explicit state root", () => {
     // Arrange.
-    const env = spawnEnv({ AGENT_REPL_STATE_DIR: "/var/state" });
+    const env = spawnEnv({ ZETTEL_STATE_DIR: "/var/state" });
 
     // Act.
     const environment = resolveEnvironment(env, servingArgs(), "/home/dev");
@@ -353,7 +353,7 @@ describe("resolveEnvironment", () => {
 
   it("treats an EMPTY state root as unset rather than as the filesystem root", () => {
     // Arrange.
-    const env = spawnEnv({ AGENT_REPL_STATE_DIR: "" });
+    const env = spawnEnv({ ZETTEL_STATE_DIR: "" });
 
     // Act.
     const environment = resolveEnvironment(env, servingArgs(), "/home/dev");
@@ -373,7 +373,7 @@ describe("lockDir", () => {
     const resolved = lockDir();
 
     // Assert.
-    expect(resolved).toMatch(/\.cache\/agent-repl\/run$/);
+    expect(resolved).toMatch(/\.cache\/zettel\/run$/);
     if (original !== undefined) process.env[LOCK_DIR_ENV] = original;
   });
 
@@ -400,7 +400,7 @@ describe("lockDir", () => {
     const resolved = lockDir();
 
     // Assert.
-    expect(resolved).toMatch(/\.cache\/agent-repl\/run$/);
+    expect(resolved).toMatch(/\.cache\/zettel\/run$/);
     if (original === undefined) delete process.env[LOCK_DIR_ENV];
     else process.env[LOCK_DIR_ENV] = original;
   });
@@ -909,17 +909,17 @@ describe("the store retry backoff override", () => {
 });
 
 describe("logCorrelation", () => {
-  const env = (agentReplSessionId?: string): ShimEnvironment => ({
+  const env = (zettelSessionId?: string): ShimEnvironment => ({
     claudeConfigDir: "/accounts/primary",
     stateDir: "/state",
     shimBuildSha: "abc1234",
     storeSocket: "/tmp/store.sock",
-    ...(agentReplSessionId === undefined ? {} : { agentReplSessionId }),
+    ...(zettelSessionId === undefined ? {} : { zettelSessionId }),
   });
 
   it("uses the daemon's exported id when it exported one", () => {
     expect(logCorrelation(env("daemon-id-1"), "0100059cb65649bc")).toEqual({
-      agentReplSessionId: "daemon-id-1",
+      zettelSessionId: "daemon-id-1",
       source: "daemon_env",
     });
   });
@@ -928,7 +928,7 @@ describe("logCorrelation", () => {
     const correlation = logCorrelation(env(), "0100059cb65649bc");
 
     expect(correlation.source).toBe("self_named");
-    expect(correlation.agentReplSessionId).toBe(processIdentity("0100059cb65649bc"));
+    expect(correlation.zettelSessionId).toBe(processIdentity("0100059cb65649bc"));
   });
 
   it("self-names when the daemon exported an empty string", () => {
@@ -962,7 +962,7 @@ describe("queryFactory", () => {
 
   it("writes the workspace's trust entry BEFORE the vendor is constructed", async () => {
     // AN UNTRUSTED WORKSPACE RUNS WITH ITS PERMISSION ALLOWLISTS DROPPED, and
-    // the vendor says so on stderr and nowhere else. Every agent-repl workspace
+    // the vendor says so on stderr and nowhere else. Every Zettel workspace
     // is a worktree no human ever opened interactively, so the shim grants the
     // trust itself — synchronously, before the query exists, which is what this
     // asserts by reading the file before the returned promise is awaited.
@@ -994,7 +994,7 @@ describe("queryFactory", () => {
   it("without --fake, builds a factory whose calls the vendor-guard refuses", async () => {
     const create = queryFactory(false, env, cwd);
 
-    // AGENT_REPL_FORBID_VENDOR_CALLS=1 is set for every test run in this
+    // ZETTEL_FORBID_VENDOR_CALLS=1 is set for every test run in this
     // worktree; constructing the real-query factory never touches the vendor,
     // only CALLING it does, which is exactly what is pinned here.
     await expect(create(spec())).rejects.toThrow();
@@ -1250,8 +1250,8 @@ describe("main", () => {
     process.argv = ["node", "/shim/dist/main.js", ...argv];
     // HERMETIC: the shim is spawned with exactly the daemon's environment, so
     // the harness replaces the runner's rather than layering over it. A suite
-    // run from inside an agent-repl session inherits that session's
-    // AGENT_REPL_* exports, which would otherwise decide the outcome.
+    // run from inside a Zettel session inherits that session's
+    // ZETTEL_* exports, which would otherwise decide the outcome.
     for (const key of Object.keys(process.env)) {
       if (key !== "PATH" && key !== "HOME" && key !== "TMPDIR") delete process.env[key];
     }
@@ -1357,7 +1357,7 @@ describe("main", () => {
 
   it("records the whole resolved spawn contract before it serves", async () => {
     // Arrange.
-    const h = await harness(SERVING, { AGENT_REPL_SESSION_ID: "daemon-session-7" });
+    const h = await harness(SERVING, { ZETTEL_SESSION_ID: "daemon-session-7" });
 
     // Act.
     h.run();
@@ -1370,7 +1370,7 @@ describe("main", () => {
       claude_config_dir: "/accounts/primary",
       shim_build_sha: "abc1234",
       fake: false,
-      agent_repl_session_id_source: "daemon_env",
+      zettel_session_id_source: "daemon_env",
       lock_dir: lockDir(),
       lock_binary: lockBinaryPath(),
     });
@@ -1613,7 +1613,7 @@ describe("main", () => {
 
     // Assert — a record with no correlation id at all is the one outcome
     // neither side can recover from.
-    expect(record.fields["agent_repl_session_id_source"]).toBe("self_named");
+    expect(record.fields["zettel_session_id_source"]).toBe("self_named");
   });
 
   it("hands the engine the mocked vendor query factory under --fake", async () => {

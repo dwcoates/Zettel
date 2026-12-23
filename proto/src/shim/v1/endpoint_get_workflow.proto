@@ -9,7 +9,7 @@ import "conversation/v1/agent.proto";
 import "conversation/v1/detached_work.proto";
 import "conversation/v1/workflow.proto";
 
-option go_package = "agentrepl/proto/shim/v1;shimv1";
+option go_package = "zettel/proto/shim/v1;shimv1";
 
 // Which run.
 message GetWorkflowRequest {

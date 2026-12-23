@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	conversationv1 "agentrepl/proto/conversation/v1"
+	conversationv1 "zettel/proto/conversation/v1"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/netstate"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/netstate"
 )
 
 // restated is a lapse the shim restates, falling at AT.

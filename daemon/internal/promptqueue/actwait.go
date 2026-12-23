@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"agent-repld/internal/dlog"
-	"agent-repld/internal/ids"
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // AN ACT ITS CALLER AWAITS ANSWERS ONCE THE SESSION HAS APPLIED IT
@@ -109,7 +109,7 @@ func (q *queue) retireHolds(ctx context.Context, turns []ids.TurnID, why wsm.Tom
 // actApplyBound bounds how long an awaited act's caller waits for the session
 // to apply it. THE MEASUREMENT (2026-12-20): an awaited act is applied once
 // the workspace's session serves, and the slowest part is a revived session's
-// start, `agentrepl_shim_start_seconds` over the 30 days to 2026-12-20: 7069
+// start, `zettel_shim_start_seconds` over the 30 days to 2026-12-20: 7069
 // starts, p50 1.2s, p99 68s. An act that found a served session applied in
 // 22ms (the one held-then-applied pair the daemon logs kept). The bound is
 // 2.5 times the 68s p99, so a healthy revival never trips it and a wait that

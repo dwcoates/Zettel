@@ -64,7 +64,7 @@
      #141414 dark, the 2026-10-27/28 "a touch above the feed" rulings) is
      retired, so the topbar can never drift from the sidebar. The
      dark value resolves to #1a1713, which Emacs's input window and
-     minibuffer (agent-repl-input-background, lisp/input.el) wear too. */
+     minibuffer (zettel-workspace-input-background, lisp/input.el) wear too. */
   --sidebar-ground: color-mix(in srgb, var(--sidebar-base) 88%, #000000);
   /* THE COMPOSER'S OWN FILL, which the cold gate's card paints. The light
      theme's composer is this page's own, on the shared ground; the dark
@@ -103,7 +103,7 @@
      below step off it in the same grey. */
   /* A KNOWN SLASH COMMAND in a user prompt (src/feed/rows/known-commands.ts):
      the purple the Emacs composer marks it in while it is typed
-     (`agent-repl-command-completion-known`), THE CANONICAL PURPLE, the purple
+     (`zettel-workspace-command-completion-known`), THE CANONICAL PURPLE, the purple
      status --blocked (owner request, 2026-11-10; it was a lighter purple). */
   --known-command: var(--blocked);
   /* THE RESPONSE BUBBLE'S FILL IS THE TOOL CARD'S FILL (owner ruling,
@@ -176,7 +176,7 @@
   --token-heat-2: var(--thinking);
   --token-heat-3: var(--err);
   /* Agent boot: the same blue the Emacs tab-bar paints the :init state
-     (`agent-repl--color-init-blue'), so a starting workspace reads as one
+     (`zettel-workspace--color-init-blue'), so a starting workspace reads as one
      state across both renderers instead of red in one and blue in the other. */
   /* --init, the blue status: render-colors.json#color_values (src/vocab.ts). */
   /* The revival teal: the cold gate's card and a held prompt's badge while
@@ -276,7 +276,7 @@
      canonical purple ring instead (.bubble.entry-selected, below). */
   --selected-entry: #2563eb;
   /* THE CANONICAL ORANGE (owner ruling, 2026-10-30): the one orange a new
-     use of orange reads, rather than a hue of its own (agent-repl/AGENTS.md
+     use of orange reads, rather than a hue of its own (zettel/AGENTS.md
      "The canonical orange"). It began as the answered branch's pastel
      orange and was taken darker and richer (owner request, 2026-10-30): in
      OKLCH, lightness -0.13, chroma x1.45, hue -3 degrees. */
@@ -571,7 +571,7 @@
        lighter than the feed (owner requests, 2026-10-28). */
     --sidebar-base: #1d1a16;
     /* Emacs's composer text area: the shared ground (#1a1713) lifted 3%
-       toward white (`agent-repl--input-fill-color', lisp/input.el). Written
+       toward white (`zettel-workspace--input-fill-color', lisp/input.el). Written
        as the hex Emacs rounds to; a color-mix of --sidebar-ground paints one
        step off it. */
     --composer-fill: #211e1a;
@@ -867,7 +867,7 @@ body {
   border-bottom: 1px solid var(--border);
 }
 #ws-sidebar .sb-title { font-weight: 600; font-size: calc(0.95rem * var(--sidebar-text-scale)); }
-/* THE AGENT-REPL VERSION (owner request, 2026-10-21): small, in a grey
+/* THE ZETTEL VERSION (owner request, 2026-10-21): small, in a grey
    mixed most of the way into the rail's ground so it reads only when looked
    for. Mixed from the theme's tokens, so either theme's ground and grey carry
    it. Tucked into the head's top-right corner, out of the title's line, and
@@ -6750,7 +6750,7 @@ bubble-body.bubble-body { display: block; }
    2026-10-20): a fault marker, and a vendor notice drawn on its own. A tool
    card's shell, width and type, framed by the response bubble's 0.3px
    hairline in the family's color, which is the color of the workspace status
-   the event raised: turquoise for a vendor fault, blue for an agent-repl
+   the event raised: turquoise for a vendor fault, blue for a Zettel
    fault, grey for a notice that raised none. A fault card is a `.tool-fold`
    whose expansion is its `.tool-output`, so it opens and closes on a click
    exactly as a tool card does (the `.tool-fold` rules above). The root's tone
@@ -6791,7 +6791,7 @@ bubble-body.bubble-body { display: block; }
 .prompt-block-unsupported { color: var(--muted); font-style: italic; }
 /* AN IMAGE IS A THUMBNAIL (owner ruling, 2026-10-14): every image, large or
    small, is scaled to the same fixed height -- the height the Emacs input
-   window draws it at (`agent-repl-image-thumbnail-height') -- and never wider
+   window draws it at (`zettel-workspace-image-thumbnail-height') -- and never wider
    than the bubble it sits in. `object-fit: contain' keeps the aspect ratio
    when the width cap bites, and the block display puts it on its own line
    between the words around it. */
@@ -8825,7 +8825,7 @@ bubble-body.bubble-body { display: block; }
   text-align: center;
 }
 
-/* A glyph that opens agent-repl's session says it can be clicked. */
+/* A glyph that opens Zettel's session says it can be clicked. */
 .topbar-connectivity[data-reveal-anchor] {
   cursor: pointer;
 }
@@ -9295,7 +9295,7 @@ bubble-body.bubble-body { display: block; }
 }
 /* A folded bubble's head shows no commit: it is the expanded head's detail. */
 .bubble-fold:not([data-expanded="true"]) > .bubble-head .merge-head-end .merge-commit { display: none; }
-/* The version a merge onto agent-repl's master landed as (version.ts): the
+/* The version a merge onto Zettel's master landed as (version.ts): the
    number the merge incremented is green, the rest muted. */
 .merge-version { color: var(--muted); font-variant-numeric: tabular-nums; }
 .merge-version-incremented { color: var(--ok); }

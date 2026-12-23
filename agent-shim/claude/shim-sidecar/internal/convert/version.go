@@ -16,7 +16,7 @@ package convert
 import (
 	"strconv"
 
-	storev1 "agentrepl/proto/store/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // ConversionVersion is the version of this package's conversion of a vendor

@@ -65,7 +65,7 @@ describe("detachGate", () => {
 
     // Act
     const handRolled = readdirSync(suites).filter((file) =>
-      /function detachGate\(|AGENT_REPL_FAKE_DETACH_GATE: (?!gate\.path)/.test(readFileSync(join(suites, file), "utf8")),
+      /function detachGate\(|ZETTEL_FAKE_DETACH_GATE: (?!gate\.path)/.test(readFileSync(join(suites, file), "utf8")),
     );
 
     // Assert

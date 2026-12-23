@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/integration/harness"
+	"zettel/daemon/integration/harness"
 )
 
 // TestADaemonStandsDownWhenWhatItOwnsOnDiskVanishes removes, from under a
@@ -31,7 +31,7 @@ func TestADaemonStandsDownWhenWhatItOwnsOnDiskVanishes(t *testing.T) {
 		want string
 	}{
 		// TWO LOSSES, CHOSEN (AGENTS.md, "A table's cases are chosen, never
-		// enumerated"). The root watch (cmd/agent-repld/rootwatch.go) does
+		// enumerated"). The root watch (cmd/zettel/rootwatch.go) does
 		// not depend on which file went; which loss the claim names is
 		// daemonaddr's Claim.Verify, pinned per file by TestVerify (a removed
 		// root, daemon.lock and daemon.addr alike). The served workspace's

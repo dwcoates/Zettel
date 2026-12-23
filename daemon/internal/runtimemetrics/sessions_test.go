@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"agent-repld/internal/ids"
-	"agent-repld/internal/sessionwhy"
-	"agent-repld/internal/shimlife"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/sessionwhy"
+	"zettel/daemon/internal/shimlife"
 )
 
 func TestSessionsUpAreServedByReasonAndWorkspace(t *testing.T) {
@@ -33,9 +33,9 @@ func TestSessionsUpAreServedByReasonAndWorkspace(t *testing.T) {
 
 	// Assert
 	mustContain(t, body,
-		`agentrepl_sessions_up{reason="working",workspace="a"} 1`,
-		`agentrepl_sessions_up{reason="remote_control",workspace="b"} 1`,
-		`agentrepl_sessions_up{reason="stand_down_deferred_busy",workspace="c"} 1`,
+		`zettel_sessions_up{reason="working",workspace="a"} 1`,
+		`zettel_sessions_up{reason="remote_control",workspace="b"} 1`,
+		`zettel_sessions_up{reason="stand_down_deferred_busy",workspace="c"} 1`,
 	)
 }
 
@@ -49,9 +49,9 @@ func TestAParkIsObservedByItsReason(t *testing.T) {
 
 	// Assert
 	mustContain(t, body,
-		`agentrepl_session_idle_before_park_seconds_bucket{reason="idle",le="1200"} 0`,
-		`agentrepl_session_idle_before_park_seconds_bucket{reason="idle",le="1500"} 1`,
-		`agentrepl_session_idle_before_park_seconds_count{reason="idle"} 1`,
+		`zettel_session_idle_before_park_seconds_bucket{reason="idle",le="1200"} 0`,
+		`zettel_session_idle_before_park_seconds_bucket{reason="idle",le="1500"} 1`,
+		`zettel_session_idle_before_park_seconds_count{reason="idle"} 1`,
 	)
 }
 

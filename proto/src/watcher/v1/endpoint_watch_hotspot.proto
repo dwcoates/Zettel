@@ -16,7 +16,7 @@ syntax = "proto3";
 
 package watcher.v1;
 
-option go_package = "agentrepl/proto/watcher/v1;watcherv1";
+option go_package = "zettel/proto/watcher/v1;watcherv1";
 
 // The follow. It carries nothing.
 message WatchHotspotRequest {}

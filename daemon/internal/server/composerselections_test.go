@@ -9,13 +9,13 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	agentreplv1 "agentrepl/proto/agentrepl/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
-	"agent-repld/internal/wsm"
+	"zettel/daemon/internal/wsm"
 )
 
-func commandSelection(name string) *agentreplv1.ComposerSelection {
-	return &agentreplv1.ComposerSelection{Kind: &agentreplv1.ComposerSelection_Command{Command: &agentreplv1.ComposerSelectionCommand{Name: name}}}
+func commandSelection(name string) *zettelv1.ComposerSelection {
+	return &zettelv1.ComposerSelection{Kind: &zettelv1.ComposerSelection_Command{Command: &zettelv1.ComposerSelectionCommand{Name: name}}}
 }
 
 // TestReportComposerSelectionRecordsEachKind pins that every kind of selection
@@ -23,13 +23,13 @@ func commandSelection(name string) *agentreplv1.ComposerSelection {
 func TestReportComposerSelectionRecordsEachKind(t *testing.T) {
 	tests := []struct {
 		name      string
-		selection *agentreplv1.ComposerSelection
+		selection *zettelv1.ComposerSelection
 		want      fakeSelection
 	}{
 		{"a command", commandSelection("compact"), fakeSelection{Kind: wsm.ComposerSelectionCommand, Name: "compact"}},
-		{"a workspace", &agentreplv1.ComposerSelection{Kind: &agentreplv1.ComposerSelection_Workspace{Workspace: &agentreplv1.ComposerSelectionWorkspace{Name: "alpha"}}},
+		{"a workspace", &zettelv1.ComposerSelection{Kind: &zettelv1.ComposerSelection_Workspace{Workspace: &zettelv1.ComposerSelectionWorkspace{Name: "alpha"}}},
 			fakeSelection{Kind: wsm.ComposerSelectionWorkspace, Name: "alpha"}},
-		{"a channel", &agentreplv1.ComposerSelection{Kind: &agentreplv1.ComposerSelection_Channel{Channel: &agentreplv1.ComposerSelectionChannel{Name: "eng"}}},
+		{"a channel", &zettelv1.ComposerSelection{Kind: &zettelv1.ComposerSelection_Channel{Channel: &zettelv1.ComposerSelectionChannel{Name: "eng"}}},
 			fakeSelection{Kind: wsm.ComposerSelectionChannel, Name: "eng"}},
 	}
 	for _, tt := range tests {
@@ -39,7 +39,7 @@ func TestReportComposerSelectionRecordsEachKind(t *testing.T) {
 
 			// Act.
 			resp, err := h.Client.ReportComposerSelection(context.Background(),
-				connect.NewRequest(&agentreplv1.ReportComposerSelectionRequest{Selection: tt.selection}))
+				connect.NewRequest(&zettelv1.ReportComposerSelectionRequest{Selection: tt.selection}))
 
 			// Assert.
 			if err != nil {
@@ -64,7 +64,7 @@ func TestReportComposerSelectionAnswersAFailedWriteAsNotRecorded(t *testing.T) {
 
 	// Act.
 	resp, err := h.Client.ReportComposerSelection(context.Background(),
-		connect.NewRequest(&agentreplv1.ReportComposerSelectionRequest{Selection: commandSelection("compact")}))
+		connect.NewRequest(&zettelv1.ReportComposerSelectionRequest{Selection: commandSelection("compact")}))
 
 	// Assert.
 	if err != nil {
@@ -80,11 +80,11 @@ func TestReportComposerSelectionAnswersAFailedWriteAsNotRecorded(t *testing.T) {
 func TestReportComposerSelectionRefusesAMalformedRequest(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *agentreplv1.ReportComposerSelectionRequest
+		req  *zettelv1.ReportComposerSelectionRequest
 	}{
-		{"no selection", &agentreplv1.ReportComposerSelectionRequest{}},
-		{"no kind", &agentreplv1.ReportComposerSelectionRequest{Selection: &agentreplv1.ComposerSelection{}}},
-		{"an empty name", &agentreplv1.ReportComposerSelectionRequest{Selection: commandSelection("")}},
+		{"no selection", &zettelv1.ReportComposerSelectionRequest{}},
+		{"no kind", &zettelv1.ReportComposerSelectionRequest{Selection: &zettelv1.ComposerSelection{}}},
+		{"an empty name", &zettelv1.ReportComposerSelectionRequest{Selection: commandSelection("")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -108,20 +108,20 @@ func TestReportComposerSelectionRefusesAMalformedRequest(t *testing.T) {
 func TestTheHostStreamServesTheComposerSelections(t *testing.T) {
 	tests := []struct {
 		name    string
-		before  *agentreplv1.HostComposerSelections
-		after   *agentreplv1.HostComposerSelections
-		wantAll []*agentreplv1.HostComposerSelections
+		before  *zettelv1.HostComposerSelections
+		after   *zettelv1.HostComposerSelections
+		wantAll []*zettelv1.HostComposerSelections
 	}{
 		{
 			name:    "the record in force is the first push",
-			before:  &agentreplv1.HostComposerSelections{Commands: []string{"compact"}, Channels: []string{"eng"}},
-			wantAll: []*agentreplv1.HostComposerSelections{{Commands: []string{"compact"}, Channels: []string{"eng"}}},
+			before:  &zettelv1.HostComposerSelections{Commands: []string{"compact"}, Channels: []string{"eng"}},
+			wantAll: []*zettelv1.HostComposerSelections{{Commands: []string{"compact"}, Channels: []string{"eng"}}},
 		},
 		{
 			name:   "a change after the open is pushed",
-			before: &agentreplv1.HostComposerSelections{Commands: []string{"a"}},
-			after:  &agentreplv1.HostComposerSelections{Commands: []string{"b", "a"}},
-			wantAll: []*agentreplv1.HostComposerSelections{
+			before: &zettelv1.HostComposerSelections{Commands: []string{"a"}},
+			after:  &zettelv1.HostComposerSelections{Commands: []string{"b", "a"}},
+			wantAll: []*zettelv1.HostComposerSelections{
 				{Commands: []string{"a"}},
 				{Commands: []string{"b", "a"}},
 			},
@@ -134,14 +134,14 @@ func TestTheHostStreamServesTheComposerSelections(t *testing.T) {
 			topic := h.Selections.Topic()
 			topic.Publish(tt.before)
 			stream := dialHostStream(t, h, t.Context())
-			next := func() *agentreplv1.HostComposerSelections {
-				return receivePush(t, stream, "a composer selections push", func(r *agentreplv1.WatchHostWorkspaceResponse) *agentreplv1.HostComposerSelections {
+			next := func() *zettelv1.HostComposerSelections {
+				return receivePush(t, stream, "a composer selections push", func(r *zettelv1.WatchHostWorkspaceResponse) *zettelv1.HostComposerSelections {
 					return r.GetComposerSelections()
 				})
 			}
 
 			// Act.
-			got := []*agentreplv1.HostComposerSelections{next()}
+			got := []*zettelv1.HostComposerSelections{next()}
 			if tt.after != nil {
 				topic.Publish(tt.after)
 				got = append(got, next())

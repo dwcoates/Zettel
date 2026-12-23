@@ -100,7 +100,7 @@ func (c *StderrCapture) Close() error {
 // unlinkedFile makes a temporary file and removes its name at once, leaving
 // only the open descriptor.
 func unlinkedFile(stream string) (*os.File, error) {
-	f, err := os.CreateTemp("", "agent-repld-child-"+stream+"-*")
+	f, err := os.CreateTemp("", "zettel-child-"+stream+"-*")
 	if err != nil {
 		return nil, fmt.Errorf("childproc: make the child's %s file: %w", stream, err)
 	}
