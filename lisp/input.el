@@ -77,6 +77,7 @@
 (require 'subr-x)
 (require 'color)
 
+(declare-function zettel-home "home" (&optional path))
 (declare-function zettel-workspace--ws-put "workspace" (ws key val))
 (declare-function zettel-workspace-host-report-interaction "host" (ws kind))
 (defvar zettel-workspace--prompt-queue-drain-origin)
