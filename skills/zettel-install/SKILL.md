@@ -73,7 +73,7 @@ Every skill Zettel ships, and where agents can load it. A GLOBAL skill is linked
 
 | Argument | Behaviour |
 |---|---|
-| *(none)* | Check, install with the user's consent, walk the user through what remains, fix inadequate manifests, and finish with `zettel-doom doctor`. |
+| *(none)* | Check, install with the user's consent, walk the user through what remains, fix inadequate manifests, and finish by refreshing Zettel Emacs and checking again. |
 | `check` | Report every requirement's status and stop. Changes nothing. |
 
 ## Steps
@@ -146,11 +146,11 @@ Every skill Zettel ships, and where agents can load it. A GLOBAL skill is linked
     - `EXIT CODE 1:` A suite failed. Fix the failure, then restart step 4's verification.
   - Ambiguity only the user can resolve goes in the response's dedicated setup branch, and is NEVER guessed.
 
-5. Refresh Doom and confirm.
+5. Refresh Zettel Emacs and confirm.
   - Call `run.sh --finish` from this skill's base directory.
-    - `EXIT CODE 0:` Doom is refreshed and the doctor found nothing. Report the machine ready.
-    - `EXIT CODE 1:` The doctor reported findings. Relay them, then return to step 0.
-    - `EXIT CODE 2:` Doom could not be refreshed. IMMEDIATELY terminate and surface the raw error.
+    - `EXIT CODE 0:` Zettel Emacs is refreshed and every requirement is met. Report the machine ready.
+    - `EXIT CODE 1:` A requirement is unmet. Relay its line, then return to step 0.
+    - `EXIT CODE 2:` Zettel Emacs could not be refreshed. IMMEDIATELY terminate and surface the raw error.
 
 ## Notes
 

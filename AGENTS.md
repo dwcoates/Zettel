@@ -137,7 +137,7 @@ stay at the module root, because Doom's module loader resolves them by exact
 path and would not find them anywhere else:
 
 - `config.el`: a bridge to `doom/app/zettel/`, the Doom module.
-- `packages.el`: read by Doom's package manager.
+- `packages.el`: a bridge to `doom/app/zettel/packages.el`, read by Doom's package manager.
 - `doctor.el`: a bridge to `doom/app/zettel/doctor.el`, read by `doom doctor`.
 
 `lisp/loader.el` loads every source, in any Emacs. Nothing in `lisp/` may ask
@@ -395,7 +395,7 @@ unit".
   itself sandboxed cannot confine, so it reuses and records nothing, and says
   so.
 - **Every keyed unit runs in ONE canonical environment**, whichever process
-  started its run (the daemon, from Doom's env file, or the launchd tests
+  started its run (the daemon, from Emacs's env file, or the launchd tests
   service): the runner sets `PATH` itself (below), keeps only the variables a
   test can behave differently on, and keys their values (`HOME`, `PATH`,
   `USER`, `LOGNAME`, `SHELL`, and the `GO*` and `CGO_*` build settings), sets
@@ -2357,6 +2357,33 @@ Zettel runs on a Linux desktop through freedesktop standards, never one distribu
   - a clipboard image offered only as TIFF, which only macOS converts (`lisp/clipboard-image.el`); X11 offers PNG beside it;
   - the test runner's RAM disk: a Linux run's root is on `/tmp`, which most distributions mount as `tmpfs`.
 
+## Zettel Emacs: the init directory Zettel ships
+
+`emacs/` is the init directory `bin/zettel-emacs` starts Zettel Emacs with:
+plain Emacs, with only the packages Zettel uses.
+
+- `early-init.el` points everything Emacs writes at `emacs/` under Zettel's
+  home, and puts `lisp/` last on the load path, since `lisp/magit.el` and
+  others are named as a package is.
+- `init.el` loads the shell environment, the packages, the defaults, the
+  person's `config.el` and `custom.el` (`lisp/user-config.el`), and Zettel,
+  in that order.
+- `packages.json` is the one list of packages. Each has its git repository and
+  a full commit hash. A package is added only when `lisp/` or `init.el` uses it
+  or another package loads it.
+  - The installer (`emacs_packages`) clones each into `emacs/packages/` under
+    the home, builds its native module, and compiles it (`zettel-packages.el`).
+    It builds a package again when its entry, the commit of a package it needs,
+    or the Emacs build changes.
+  - `doom/app/zettel/packages.el` pins the same commits for a Doom user;
+    `bin/test-requirements.sh` holds the two equal.
+  - A person's own packages stand in `config/packages.json` under the home, in
+    the same shape (`docs/USER-GUIDE.md`, "Zettel Emacs").
+- `zettel-env.el` writes the login shell's environment to `env` in the state
+  directory (`env_file`, and `bin/zettel-emacs-refresh`). It starts the shell
+  with nothing but the user's name and home, so the file is the same whatever
+  program ran it, and `zettel-env-omitted` names what is left out.
+
 ## Requirements: the manifests are the one record of what a machine needs
 
 Everything Zettel needs on a machine is an entry in a requirement
@@ -2365,9 +2392,9 @@ manifest, and `bin/requirements.sh` is the one program that reads them.
 `/zettel-install` skill drives it on a new machine.
 
 - **Where entries live.**
-  - `requirements.json` at the module root holds zettel-wide entries: Emacs, Doom, the Claude CLI, the banner program, environment variables, skills, the pre-commit hook, and module-wide dev tools.
+  - `requirements.json` at the module root holds zettel-wide entries: Emacs, its packages, the shell environment, the Claude CLI, the banner program, environment variables, skills, the pre-commit hook, and module-wide dev tools.
   - The daemon reads the module root's `requirements.json` at boot (`paths.RequirementsManifest`): its `env` entries are the per-user settings every daemon it spawns refreshes from Emacs's env file (`internal/userenv`), so a checkout without a readable one refuses the daemon's boot rather than its first deploy.
-  - The same read names the configured Emacs app (`install.source.<platform>.app` of the `emacs` entry, `internal/emacsapp`), whose executables every merge gate's PATH names first (`gateEnv`; the test runner reads the same entry through the same parse, `testrun/emacsapp`, for the `PATH` its units run with): the daemon's own PATH is the one Doom's env file held when Emacs started, and after the app's rename (2026-12-19) it named a directory that no longer existed, so every ERT gate failed on `execvp() of 'emacs'` (2026-12-21). A manifest naming no Emacs refuses the boot; a configured app with no executable is a `daemon.merge.gate_emacs` WARN.
+  - The same read names the configured Emacs app (`install.source.<platform>.app` of the `emacs` entry, `internal/emacsapp`), whose executables every merge gate's PATH names first (`gateEnv`; the test runner reads the same entry through the same parse, `testrun/emacsapp`, for the `PATH` its units run with): the daemon's own PATH is the one the env file held when Emacs started, and after the app's rename (2026-12-19) it named a directory that no longer existed, so every ERT gate failed on `execvp() of 'emacs'` (2026-12-21). A manifest naming no Emacs refuses the boot; a configured app with no executable is a `daemon.merge.gate_emacs` WARN.
   - Every daemon reader of a manifest reads it through `internal/reqmanifest.Read`, never its own `os.ReadFile` and `json.Unmarshal`.
   - Each system keeps its own `requirements.json` beside its code (`lisp/`, `daemon/`, `webapp/`, `proto/`, `e2e/`, `agent-shim/claude/shim/`, `agent-shim/shim-lock/`, `agent-shim/vendor-holder/`, `agent-shim/shim-store/`, `agent-shim/claude/shim-sidecar/`, `learn/`), and the root's `includes` names every one of them.
   - An id two systems share (a toolchain like `go` or `node`) is declared identically in each, and the runner refuses any difference.
@@ -2379,7 +2406,7 @@ manifest, and `bin/requirements.sh` is the one program that reads them.
   - A program some Linux distribution does not package names a pinned `release` instead (VictoriaMetrics, which Fedora lacks, and whose Debian package starts a system-wide copy on the same port): the publisher's archive for each machine (`linux-arm64`, `linux-amd64`), its sha256, and the `file` inside it. Install checks the archive against the pin and puts the program into the user's bin dir; an archive that differs is refused, and the fix is a new pin.
   - A program is looked for on PATH and then in the user's bin dir (`~/.local/bin`), where a release and the Linux Emacs build are installed. Whether that dir is on the user's PATH is the `command_link` entry's to report, once.
   - A Linux machine whose package manager an entry has no package for reports the entry `missing` with "add install.<manager>": the manifest is inadequate, and the fix is the missing package name.
-- **The runner names no requirement.** It knows only the kinds an entry may be (`program`, `emacs`, `env`, `freeze_apps`, `hotspot_low_data`, `group`, `app_permission`, `app_build`, `location_permission`, `sudo_grant`, `skill_link`, `command_link`, `git_hook`, `service`, `download`, `playwright_browser`), and checks and installs each kind one way.
+- **The runner names no requirement.** It knows only the kinds an entry may be (`program`, `emacs`, `env`, `freeze_apps`, `hotspot_low_data`, `group`, `app_permission`, `app_build`, `location_permission`, `sudo_grant`, `skill_link`, `command_link`, `git_hook`, `service`, `socket_holder`, `signing_identity`, `emacs_packages`, `env_file`, `download`, `playwright_browser`), and checks and installs each kind one way.
   - A new dependency is a manifest entry, never a script edit.
   - A dependency no kind can express is a new kind, added to the runner with its tests in `bin/test-requirements.sh`. It is never shell embedded in a manifest.
 - **A `service` is one entry the runner renders for the platform's service manager**: a launchd plist on macOS, a systemd user unit on Linux (`services/AGENTS.md`). No plist or unit is checked in.

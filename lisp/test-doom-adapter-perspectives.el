@@ -61,7 +61,7 @@
                   ((symbol-function '+zettel-set-doom-workspaces) (lambda () (push 'workspaces order))))
           (+zettel-load))
         (should (equal (reverse order) want))
-        (should (file-exists-p (expand-file-name "zettel.el" (car load-path))))))))
+        (should (file-exists-p (expand-file-name "zettel.el" (car (last load-path)))))))))
 
 (ert-deftest zettel-doom-adapter-test-keys/zettels-leader-keys-go-under-dooms ()
   "Zettel's leader commands are bound in Doom's leader map and named by its key."

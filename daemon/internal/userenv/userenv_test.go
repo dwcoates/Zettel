@@ -105,6 +105,21 @@ func TestParseEnvFileReadsTheListPastDoomsHeader(t *testing.T) {
 	}
 }
 
+// The writer is emacs/zettel-env.el, whose own test pins the same text.
+func TestParseEnvFileReadsWhatZettelWrites(t *testing.T) {
+	// Arrange
+	body := ";; The environment of your login shell, written by `zettel-emacs-refresh'.\n" +
+		"(\"A=say \\\"hi\\\" \\\\ there\"\n \"B=one\ntwo\")\n"
+
+	// Act
+	got, err := ParseEnvFile([]byte(body))
+
+	// Assert
+	if err != nil || len(got) != 2 || got["A"] != `say "hi" \ there` || got["B"] != "one\ntwo" {
+		t.Fatalf("ParseEnvFile = %q, %v; want both values whole", got, err)
+	}
+}
+
 func TestParseEnvFileFailures(t *testing.T) {
 	tests := []struct {
 		name, body, want string

@@ -1719,8 +1719,10 @@ is stated on the spawn rather than assumed."
                                (string-prefix-p "ZETTEL_USER_ENV_FILE=" entry)))
                          env)))))
 
-(defcustom zettel-workspace-env-file (zettel-home "config/env")
+(defcustom zettel-workspace-env-file (expand-file-name "env" (zettel-home-state-dir))
   "The file that holds the user's shell environment, for the daemon to read.
+It can hold secrets, so it stands in the state directory and never in
+`config/', which a user may keep in a repository.
 Every new daemon takes the per-user settings requirements.json declares from
 it.  Comment lines open with `;'; the rest is one parenthesized list of
 strings, each NAME=VALUE.  With no such file, a new daemon inherits the

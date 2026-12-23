@@ -87,6 +87,18 @@ Return the files it loads and the warnings it shows, as (LOADED . WARNINGS)."
         (should (equal (car result) loaded))
         (should (eq (and (cdr result) t) warned))))))
 
+(ert-deftest zettel-workspace-config-test-feature/stands-last-on-the-load-path ()
+  "However a configuration adds Zettel's directory, packages are found before it."
+  (let ((dir (directory-file-name zettel-workspace-test--module-dir)))
+    (dolist (added (list dir (file-name-as-directory dir)))
+      (ert-info (added)
+        (let* ((others (cons "/packages/magit" (remove dir (mapcar #'directory-file-name (remq nil load-path)))))
+               (load-path (cons added others)))
+          ;; Act
+          (zettel-workspace-config-test--load-feature '(xwidget-zettel-pages))
+          ;; Assert
+          (should (equal load-path (append others (list dir)))))))))
+
 ;;;; ---- Tests: loaded-version SHA ----
 
 (ert-deftest zettel-workspace-config-test-version/defvar-defaults-nil ()

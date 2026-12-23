@@ -549,10 +549,10 @@ a root the daemon has never heard of."
       ;; Assert
       (should-not (seq-find (lambda (e) (string-prefix-p "ZETTEL_USER_ENV_FILE=" e)) env)))))
 
-(ert-deftest zettel-workspace-test-daemon-env-file-stands-in-the-home-s-config ()
-  "The env file is `env' in the home's `config/', beside the user's own files."
+(ert-deftest zettel-workspace-test-daemon-env-file-stands-in-the-state-directory ()
+  "The env file is `env' in the state directory, never in the user's `config/'."
   (should (equal (eval (car (get 'zettel-workspace-env-file 'standard-value)) t)
-                 (zettel-home "config/env"))))
+                 (expand-file-name "env" (zettel-home-state-dir)))))
 
 (ert-deftest zettel-workspace-test-daemon-environment-names-what-emacs-states ()
   "The variables Emacs states itself are named once, so the env file never
