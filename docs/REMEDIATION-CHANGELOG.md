@@ -1834,3 +1834,4 @@ commit and docs/REALTEST-JUDGEMENT-CALLS.md hold that.
 - 2026-12-23 zettel-extraction (landed in queue bypass mode): Zettel keeps everything it installs and stores under one directory, and a second install can run beside the first.
 - 2026-12-23 zettel-extraction (landed in queue bypass mode): Zettel starts normally after a scheduled shutdown instead of shutting down again, and the Doom chess module is gone.
 - 2026-12-23 deploy-mediator (landed in queue bypass mode): A canceled scheduled shutdown no longer stops the daemon, and a deploy's handover is never cut short by one.
+- 2026-12-23 zettel-extraction (landed in queue bypass mode): Zettel installs a Doom Emacs of its own beside your Emacs, keeps your settings in a directory of yours, and adds the zettel-emacs and zettel-doom commands.
