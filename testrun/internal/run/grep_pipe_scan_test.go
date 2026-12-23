@@ -26,7 +26,7 @@ var pipedEarlyExit = regexp.MustCompile(`(^|[^|])\|\s*(grep\b[^|;&)]*\s-[A-Za-z]
 
 func TestNoSuiteScriptPipesIntoAnEarlyExitingReader(t *testing.T) {
 	// Arrange
-	module, repo := testdir.ModuleRoot(t), testdir.RepoRoot(t)
+	module, repo := testdir.RepoRoot(t), testdir.RepoRoot(t)
 	var scripts []string
 	for _, glob := range []string{
 		filepath.Join(module, "bin", "*.sh"),

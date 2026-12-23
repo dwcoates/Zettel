@@ -1,26 +1,23 @@
 #!/usr/bin/env bash
 # The shell scripts' lint gate: shellcheck, at warning severity, over every
-# shell script of the Zettel module and of the repository's hooks,
-# .claude scripts and bin/. Exits 1 when shellcheck reports anything, so a
+# shell script of the repository. Exits 1 when shellcheck reports anything, so a
 # new warning fails the `shellcheck` suite instead of landing.
 #
 #   bin/shellcheck.sh           check every script
-#   bin/shellcheck.sh --roots   print the roots it reads, spelled as the
-#                               roster spells paths (a leading "/" is the
-#                               repository root); the roster's Reuse for the
+#   bin/shellcheck.sh --roots   print the roots it reads, relative to the
+#                               repository root; the roster's Reuse for the
 #                               suite declares exactly these
 #   bin/shellcheck.sh --files   print the scripts it checks, one per line,
 #                               relative to the repository root
 #
 # A script is a file named *.sh, or a file in a bin/ or a hooks directory
 # whose first line is a sh or bash shebang. node_modules trees are not the
-# module's own, so the walk skips them, and it never descends into another
+# repository's own, so the walk skips them, and it never descends into another
 # checkout: .claude/worktrees, where Claude Code keeps whole copies of the
 # repository, or any directory holding a .git of its own.
 set -euo pipefail
 
-MODULE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REPO_DIR="$(cd "$MODULE_DIR/../../.." && pwd)"
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 ROOTS=(
     bin/
@@ -31,18 +28,9 @@ ROOTS=(
     tree-sitter-tldr/
     wifi-helper/
     agent-shim/claude/shim/test/integration-support/
-    /.githooks/
-    /.claude/
-    /bin/
+    .githooks/
+    .claude/
 )
-
-# resolve ROOT: the root's directory on disk.
-resolve() {
-    case "$1" in
-        /*) printf '%s/%s\n' "$REPO_DIR" "${1#/}" ;;
-        *) printf '%s/%s\n' "$MODULE_DIR" "$1" ;;
-    esac
-}
 
 # is_script FILE: whether FILE is a shell script this gate checks.
 is_script() {
@@ -58,7 +46,7 @@ is_script() {
 files() {
     local root dir file
     for root in "${ROOTS[@]}"; do
-        dir="$(resolve "$root")"
+        dir="$REPO_DIR/$root"
         [ -d "$dir" ] || {
             printf 'shellcheck.sh: the root %s (%s) is not a directory\n' "$root" "$dir" >&2
             return 1

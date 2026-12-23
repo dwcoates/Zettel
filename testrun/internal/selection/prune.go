@@ -197,7 +197,7 @@ func (p *pruning) locateGo(g *testrunv1.TestSelectionGoPackage) (string, func() 
 	if err != nil {
 		return err.Error(), nil, nil
 	}
-	dir := filepath.Join(roster.Resolve(p.l.Repo, p.l.Module, s.Path), filepath.FromSlash(rel))
+	dir := filepath.Join(roster.Resolve(p.l.Repo, s.Path), filepath.FromSlash(rel))
 	tests, err := p.list.GoTests(dir, s.IntegrationTags)
 	if err != nil {
 		return "", nil, fmt.Errorf("list the tests of %s: %w", what, err)
@@ -224,7 +224,7 @@ func (p *pruning) locateVitest(f *testrunv1.TestSelectionVitestFile) (string, fu
 	if err != nil {
 		return err.Error(), nil, nil
 	}
-	key := vitestKey{dir: roster.Resolve(p.l.Repo, p.l.Module, s.Path), unit: s.VitestConfig, integration: s.IntegrationConfig}
+	key := vitestKey{dir: roster.Resolve(p.l.Repo, s.Path), unit: s.VitestConfig, integration: s.IntegrationConfig}
 	if !slices.Contains(p.vitest[key], rel) {
 		p.vitest[key] = append(p.vitest[key], rel)
 	}
@@ -260,7 +260,7 @@ func (p *pruning) locateERT(f *testrunv1.TestSelectionErtFile) (string, func() s
 	if err != nil {
 		return err.Error(), nil, nil
 	}
-	lispDir := roster.Resolve(p.l.Repo, p.l.Module, s.Path)
+	lispDir := roster.Resolve(p.l.Repo, s.Path)
 	_, files, err := suites.ERTFiles(lispDir, s)
 	if err != nil {
 		return "", nil, fmt.Errorf("list the ERT roster for %s: %w", what, err)
@@ -323,7 +323,7 @@ func (p *pruning) listNames() error {
 		}
 		names := map[string][]string{}
 		for _, config := range configs {
-			got, err := p.list.VitestNames(p.l.Module, key.dir, config, files)
+			got, err := p.list.VitestNames(p.l.Repo, key.dir, config, files)
 			if err != nil {
 				return fmt.Errorf("list the vitest tests of %s: %w", key.dir, err)
 			}
@@ -335,7 +335,7 @@ func (p *pruning) listNames() error {
 	}
 	p.ertNames = map[string]map[string][]string{}
 	for lispDir, files := range p.ert {
-		names, err := p.list.ERTNames(p.l.Module, lispDir, files)
+		names, err := p.list.ERTNames(p.l.Repo, lispDir, files)
 		if err != nil {
 			return fmt.Errorf("list the ERT tests of %s: %w", lispDir, err)
 		}

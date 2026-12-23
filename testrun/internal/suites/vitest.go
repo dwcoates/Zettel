@@ -72,7 +72,7 @@ const KnipSlots = 2
 // adds chunk blobs and their merged report only when explicitly requested.
 func vitestUnits(l Layout, s roster.Suite) (Units, error) {
 	dir := l.resolve(s.Path)
-	files, err := vitestFilesUnder(l.Module, dir, s.VitestConfig)
+	files, err := vitestFilesUnder(l.Repo, dir, s.VitestConfig)
 	if err != nil {
 		return Units{}, err
 	}
@@ -90,7 +90,7 @@ func vitestUnits(l Layout, s roster.Suite) (Units, error) {
 	if err != nil || s.IntegrationConfig == "" {
 		return u, err
 	}
-	ifiles, err := vitestFilesUnder(l.Module, dir, s.IntegrationConfig)
+	ifiles, err := vitestFilesUnder(l.Repo, dir, s.IntegrationConfig)
 	if err != nil {
 		return Units{}, err
 	}
@@ -166,7 +166,7 @@ func vitestIntegrationSplits(l Layout, s roster.Suite, dir string, batches []Fil
 	if err := os.MkdirAll(filepath.Join(work, "items"), 0o755); err != nil {
 		return nil, fmt.Errorf("suites: create %s: %w", work, err)
 	}
-	reporter := filepath.Join(l.Module, "testrun", "vitest", "items-reporter.mjs")
+	reporter := filepath.Join(l.Repo, "testrun", "vitest", "items-reporter.mjs")
 	named := func(id string, items []string, byItem map[string][]string) run.Spec {
 		names := FlatNames(items, byItem)
 		tag := unitTag(id)
@@ -223,7 +223,7 @@ func vitestUnitsForBatches(l Layout, s roster.Suite, dir string, batches []FileB
 			return Units{}, fmt.Errorf("suites: create %s: %w", d, err)
 		}
 	}
-	reporter := filepath.Join(l.Module, "testrun", "vitest", "items-reporter.mjs")
+	reporter := filepath.Join(l.Repo, "testrun", "vitest", "items-reporter.mjs")
 	if len(batches) == 0 {
 		return Units{}, fmt.Errorf("suites: %s has no batch of test files to run", s.Name)
 	}

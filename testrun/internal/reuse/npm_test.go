@@ -61,8 +61,8 @@ func TestNodeModulesMismatchNeedsBothLocks(t *testing.T) {
 func TestARunOnAStaleInstallRecordsNothing(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	write(t, f.d.Repo, fixtureModule+"/web/package-lock.json", lockJSON)
-	write(t, f.d.Repo, fixtureModule+"/web/node_modules/.package-lock.json", `{"packages": {}}`)
+	write(t, f.d.Repo, "web/package-lock.json", lockJSON)
+	write(t, f.d.Repo, "web/node_modules/.package-lock.json", `{"packages": {}}`)
 	s := harnessSuite
 	s.Reuse = &roster.Reuse{Generated: []string{"web/node_modules/"}}
 	v := f.decide(t, Reusing, s, harnessUnits())

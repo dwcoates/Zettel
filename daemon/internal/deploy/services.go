@@ -340,7 +340,7 @@ func (r *Restarter) restartStore(ctx context.Context, reload bool) error {
 	if _, err := os.Stat(definition); err != nil {
 		r.Log.Error(opServices, "the sidecar's service definition is missing; nothing was stopped", dlog.WithCause(fields, err))
 		return fmt.Errorf("deploy: the store restart boots the sidecar out and needs %s to bring it back: %w "+
-			"(re-run .claude/install.sh)", definition, err)
+			"(re-run bin/zettel-install)", definition, err)
 	}
 	// THE STORE'S HOLDER AND ITS DEFINITION ARE SETTLED BEFORE ANYTHING IS
 	// STOPPED: a store whose definition takes its sockets from a holder that
@@ -438,7 +438,7 @@ func (r *Restarter) restartLauncher(ctx context.Context) error {
 	}
 	// A SERVICE THAT IS NOT LOADED IS STARTED from its installed definition,
 	// which starts the installed app; one whose definition the installer
-	// never wrote fails naming .claude/install.sh.
+	// never wrote fails naming bin/zettel-install.
 	bootstrapped, err := r.ensureLoaded(ctx, LauncherLabel, fields)
 	if err != nil {
 		return err

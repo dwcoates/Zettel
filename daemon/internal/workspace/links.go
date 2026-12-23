@@ -184,13 +184,9 @@ const BriefLinkUnresolved = "feed-link-unresolved"
 const FaultKindUnknownFile = "unknown_file"
 
 // feedLinkResolverSite names this file's resolver for the question an
-// unresolved link sends, relative to the Zettel module root, so the agent
+// unresolved link sends, relative to the Zettel repository, so the agent
 // asked to propose a fallback knows where to look.
 const feedLinkResolverSite = "daemon/internal/workspace/links.go (resolveFeedLink)"
-
-// bareLinkSubdir is where a BARE file name is looked for first: the Zettel
-// module inside the worktree, where the agents writing these links work.
-const bareLinkSubdir = "modules/app/zettel"
 
 // UnresolvedLink is what OpenFeedLink answers for a link that named no file:
 // the href as clicked, and the question to submit to the workspace.
@@ -255,7 +251,7 @@ func resolveFeedLink(worktree, home, href string) feedLink {
 	case strings.ContainsRune(name, '/'):
 		out.candidates = []string{filepath.Join(worktree, name)}
 	default:
-		out.candidates = []string{filepath.Join(worktree, bareLinkSubdir, name)}
+		out.candidates = []string{filepath.Join(worktree, name)}
 		if root, ok := gitProjectRoot(worktree); ok {
 			out.candidates = append(out.candidates, filepath.Join(root, name))
 		}

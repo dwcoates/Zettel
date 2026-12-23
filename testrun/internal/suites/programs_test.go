@@ -11,7 +11,7 @@ import (
 
 func TestProgramUnitsBuildEachNeededProgramOnce(t *testing.T) {
 	// Arrange: two suites ask for overlapping programs.
-	l := Layout{Module: "/m", Work: "/w"}
+	l := Layout{Repo: "/m", Work: "/w"}
 	needed := []string{"shim-store", "zettel", "shim-store", "git"}
 
 	// Act.
@@ -36,7 +36,7 @@ func TestProgramUnitsBuildEachNeededProgramOnce(t *testing.T) {
 
 func TestTheDaemonProgramIsLinkedToTheRunsMockedGit(t *testing.T) {
 	// Act.
-	specs, err := ProgramUnits(Layout{Module: "/m", Work: "/w"}, []string{"zettel"}, func(p roster.Program) string { return p.Owner })
+	specs, err := ProgramUnits(Layout{Repo: "/m", Work: "/w"}, []string{"zettel"}, func(p roster.Program) string { return p.Owner })
 
 	// Assert.
 	if err != nil || len(specs) != 1 {
@@ -62,7 +62,7 @@ func TestProgramUnitsRefuseAProgramTheRosterDoesNotHold(t *testing.T) {
 func TestAPackageThatRunsProgramsWaitsForThemAndIsToldWhere(t *testing.T) {
 	// Arrange.
 	module := goPackageFixture(t, "func TestA(t *testing.T) {}\n")
-	l := Layout{Module: module, Work: t.TempDir()}
+	l := Layout{Repo: module, Work: t.TempDir()}
 	s := roster.Suite{Name: "store", Programs: map[string][]string{"p": {"shim-store"}}}
 
 	// Act.
@@ -92,7 +92,7 @@ func TestAPackageThatRunsProgramsWaitsForThemAndIsToldWhere(t *testing.T) {
 func TestTheTaggedIntegrationPassWaitsForItsPrograms(t *testing.T) {
 	// Arrange.
 	module := goPackageFixture(t, "func TestA(t *testing.T) {}\n")
-	l := Layout{Module: module, Work: t.TempDir()}
+	l := Layout{Repo: module, Work: t.TempDir()}
 	s := roster.Suite{Name: "daemon", IntegrationTags: "integration", IntegrationPackages: "./p",
 		Programs: map[string][]string{"p": {"zettel", "git"}}}
 
@@ -116,7 +116,7 @@ func TestProgramBuildPutsExtraFlagsBeforeTheOutput(t *testing.T) {
 	p, _ := roster.LookupProgram("shim-store")
 
 	// Act
-	argv, dir, err := ProgramBuild(Layout{Module: "/m", Work: "/w"}, p, "-overlay", "/o.json")
+	argv, dir, err := ProgramBuild(Layout{Repo: "/m", Work: "/w"}, p, "-overlay", "/o.json")
 
 	// Assert
 	if err != nil {
@@ -131,7 +131,7 @@ func TestProgramBuildPutsExtraFlagsBeforeTheOutput(t *testing.T) {
 func TestProgramUnitsBuildWhatProgramBuildSays(t *testing.T) {
 	// Every roster program's unit is exactly its ProgramBuild, so no build
 	// of a program drifts from the run's.
-	l := Layout{Module: "/m", Work: "/w"}
+	l := Layout{Repo: "/m", Work: "/w"}
 	for _, p := range roster.Programs {
 		specs, err := ProgramUnits(l, []string{p.Name}, func(roster.Program) string { return "x" })
 		if err != nil {
@@ -167,7 +167,7 @@ func TestProgramBuildLinksDebugInfoOnlyWhenAsked(t *testing.T) {
 			p, _ := roster.LookupProgram(tt.program)
 
 			// Act
-			argv, _, err := ProgramBuild(Layout{Module: "/m", Work: "/w", DebugInfo: tt.debugInfo}, p)
+			argv, _, err := ProgramBuild(Layout{Repo: "/m", Work: "/w", DebugInfo: tt.debugInfo}, p)
 
 			// Assert
 			if err != nil || !reflect.DeepEqual(argv, tt.want) {
@@ -183,7 +183,7 @@ func TestProgramBuildLinksDebugInfoOnlyWhenAsked(t *testing.T) {
 // debug-information default.
 func TestEveryLinkInARunTakesItsFlagsFromLinkFlags(t *testing.T) {
 	for _, debugInfo := range []bool{false, true} {
-		l := Layout{Module: "/m", Work: "/w", Self: "/testrun", DebugInfo: debugInfo}
+		l := Layout{Repo: "/m", Work: "/w", Self: "/testrun", DebugInfo: debugInfo}
 		for _, p := range roster.Programs {
 			// Arrange
 			var links []string
@@ -236,7 +236,7 @@ func TestEveryProgramUnitIsAPinnedBuild(t *testing.T) {
 	}
 
 	// Act
-	specs, err := ProgramUnits(Layout{Module: "/m", Work: "/w"}, names, func(p roster.Program) string { return p.Owner })
+	specs, err := ProgramUnits(Layout{Repo: "/m", Work: "/w"}, names, func(p roster.Program) string { return p.Owner })
 
 	// Assert
 	if err != nil || len(specs) != len(names) {

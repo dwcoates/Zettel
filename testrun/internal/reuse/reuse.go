@@ -39,9 +39,8 @@ type Logger interface {
 
 // Deps are a reuse decision's seams to the outside.
 type Deps struct {
-	// Repo and Module are the checkout's root and the Zettel module root,
-	// both resolved through symlinks.
-	Repo, Module string
+	// Repo is the checkout's root, resolved through symlinks.
+	Repo string
 	// DenyRoots are every checkout of the repository on the host (this one
 	// included), resolved: the profile refuses reads under all of them.
 	DenyRoots []string
@@ -136,7 +135,7 @@ func SuiteInputs(d Deps, s roster.Suite) (*InputSet, error) {
 			}
 		}
 	case roster.GoModule, roster.E2E:
-		dir := roster.Resolve(d.Repo, d.Module, s.Path)
+		dir := roster.Resolve(d.Repo, s.Path)
 		tagSets := []string{""}
 		if s.IntegrationTags != "" {
 			tagSets = append(tagSets, s.IntegrationTags)
@@ -182,7 +181,7 @@ func SuiteInputs(d Deps, s roster.Suite) (*InputSet, error) {
 		if err := addRunnerDir(d, set, "testrun/ert"); err != nil {
 			return nil, err
 		}
-		pkgs, err := d.GoList(filepath.Join(roster.Resolve(d.Repo, d.Module, s.Path), "testsupport", "fakedaemon"), "", false, ".")
+		pkgs, err := d.GoList(filepath.Join(roster.Resolve(d.Repo, s.Path), "testsupport", "fakedaemon"), "", false, ".")
 		if err != nil {
 			return nil, err
 		}
@@ -266,7 +265,7 @@ func addPrograms(d Deps, set *InputSet, s roster.Suite) error {
 // subtree (a trailing "/").
 func RepoPath(d Deps, p string) (string, bool, error) {
 	tree := strings.HasSuffix(p, "/")
-	rel, err := filepath.Rel(d.Repo, roster.Resolve(d.Repo, d.Module, p))
+	rel, err := filepath.Rel(d.Repo, roster.Resolve(d.Repo, p))
 	if err != nil {
 		return "", false, err
 	}

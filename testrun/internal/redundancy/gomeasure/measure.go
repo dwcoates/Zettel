@@ -461,7 +461,7 @@ func (m *measurer) buildPrograms(ctx context.Context, work string, cover bool, e
 	if err != nil {
 		return "", nil, err
 	}
-	l := suites.Layout{Module: root, Work: work, Coverage: cover}
+	l := suites.Layout{Repo: root, Work: work, Coverage: cover}
 	if err := os.MkdirAll(l.ProgramsDir(), 0o755); err != nil {
 		return "", nil, fmt.Errorf("gomeasure: %w", err)
 	}

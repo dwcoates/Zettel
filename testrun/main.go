@@ -622,7 +622,7 @@ func coverageBaselineCmd(log *run.Log, argv []string) int {
 		log.Errorf("%v", err)
 		return 2
 	}
-	goSystems, err := suites.SystemModules(suites.Layout{Module: a.Module})
+	goSystems, err := suites.SystemModules(suites.Layout{Repo: a.Module})
 	if err != nil {
 		log.Errorf("coverage-baseline: %v", err)
 		return 1
@@ -961,7 +961,7 @@ func planCmd(log *run.Log, argv []string) int {
 		}
 	}
 	r := reuse.Runner{Deps: d, Files: func() ([]string, error) { return reuse.ExecRepoFiles(d.Repo) }}
-	layout := suites.Layout{Repo: d.Repo, Module: d.Module, Work: work, Self: self}
+	layout := suites.Layout{Repo: d.Repo, Work: work, Self: self}
 	sandboxErr := r.Probe()
 	var verdicts []reuse.SuiteVerdict
 	for _, s := range selected {

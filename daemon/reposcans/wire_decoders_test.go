@@ -74,7 +74,7 @@ type decoder struct {
 // many checks each file has that are not literal.
 func readDecoders(t *testing.T) ([]decoder, map[string]int) {
 	t.Helper()
-	lispDir := filepath.Join(moduleRootDir(t), "lisp")
+	lispDir := filepath.Join(repoRoot(t), "lisp")
 	files, err := repofiles.Glob(filepath.Join(lispDir, "wire*.el"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no wire files under %s: %v", lispDir, err)
@@ -207,7 +207,7 @@ func rosterRowKeys(t *testing.T, source string) []string {
 // the literal scan above passes a computed list over.
 func TestTheRosterRowDecoderListsExactlyItsMessagesFields(t *testing.T) {
 	// Arrange
-	source, err := os.ReadFile(filepath.Join(moduleRootDir(t), "lisp", "wire-roster.el"))
+	source, err := os.ReadFile(filepath.Join(repoRoot(t), "lisp", "wire-roster.el"))
 	if err != nil {
 		t.Fatalf("read wire-roster.el: %v", err)
 	}
@@ -276,7 +276,7 @@ var (
 // scan above passes the helper over, since its message name is an argument.
 func TestEveryRosterRevisionSuccessHoldsThatFieldAlone(t *testing.T) {
 	// Arrange
-	lispDir := filepath.Join(moduleRootDir(t), "lisp")
+	lispDir := filepath.Join(repoRoot(t), "lisp")
 	common, err := os.ReadFile(filepath.Join(lispDir, "wire-common.el"))
 	if err != nil {
 		t.Fatalf("read wire-common.el: %v", err)

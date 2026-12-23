@@ -35,7 +35,7 @@ func e2eUnitsForPackages(l Layout, s roster.Suite, dir string, pkgs []string) (U
 		}
 		var extra []run.Spec
 		if rel == "." {
-			pre := p.prebuild(filepath.Join(work, "prebuilt"), strconv.Quote(filepath.Join(l.Module, "bin", "ensure-e2e-deps.sh")))
+			pre := p.prebuild(filepath.Join(work, "prebuilt"), strconv.Quote(filepath.Join(l.Repo, "bin", "ensure-e2e-deps.sh")))
 			extra = append(extra, pre)
 			p.Timeout = "45m"
 		}

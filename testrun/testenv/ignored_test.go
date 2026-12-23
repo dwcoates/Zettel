@@ -17,7 +17,7 @@ func TestIgnoredHas(t *testing.T) {
 		{rel: ".claude/emacs", want: true},
 		{rel: ".claude/emacs/daemon.log", want: true},
 		{rel: ".claude/emacsy", want: false},
-		{rel: ".claude/install.sh", want: false},
+		{rel: "bin/zettel-install", want: false},
 		{rel: "daemon/cmd/zettel/zettel", want: true},
 		{rel: "daemon/cmd/zettel/main.go", want: false},
 	}

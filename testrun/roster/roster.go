@@ -385,15 +385,14 @@ var Suites = []Suite{
 	{Name: "doctor-harness", Kind: Script, Path: "scripts/test-agent-shim-doctor.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
 	{Name: "bounce-harness", Kind: Script, Path: "scripts/test-bounce-zettel-forcefully.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
 	{Name: "log-discovery-harness", Kind: Script, Path: "scripts/test-zettel-log-discovery.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
-	{Name: "rename-harness", Kind: Script, Path: "scripts/rename/test-rename.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
 	{Name: "second-install-harness", Kind: Script, Path: "scripts/second-install/test-second-install.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
-	{Name: "precommit-harness", Kind: Script, Path: "/.githooks/test-pre-commit.sh", Reuse: scripts(fakeGitScripts)},
-	{Name: "safe-test-run-harness", Kind: Script, Path: "/.claude/test-safe-test-run.sh", Reuse: scripts(fakeGitScripts, "lisp/test-zettel.el")},
-	{Name: "merge-queue-hook-harness", Kind: Script, Path: "/.githooks/test-reference-transaction.sh", Reuse: scripts(fakeGitScripts)},
-	{Name: "release-tag-hook-harness", Kind: Script, Path: "/.githooks/test-pre-push.sh", Reuse: scripts(fakeGitScripts)},
-	{Name: "install-harness", Kind: Script, Path: "/.claude/test-install.sh", Reuse: scripts(fakeGitScripts)},
-	{Name: "workspace-cli-harness", Kind: Script, Path: "/bin/test-zettel_workspace.sh", Reuse: scripts(fakeGitScripts)},
-	{Name: "workspace-open-cli-harness", Kind: Script, Path: "/bin/test-zettel_workspace_open.sh", Reuse: scripts(fakeGitScripts)},
+	{Name: "precommit-harness", Kind: Script, Path: ".githooks/test-pre-commit.sh", Reuse: scripts(fakeGitScripts)},
+	{Name: "safe-test-run-harness", Kind: Script, Path: ".claude/test-safe-test-run.sh", Reuse: scripts(fakeGitScripts, "lisp/test-zettel.el")},
+	{Name: "merge-queue-hook-harness", Kind: Script, Path: ".githooks/test-reference-transaction.sh", Reuse: scripts(fakeGitScripts)},
+	{Name: "release-tag-hook-harness", Kind: Script, Path: ".githooks/test-pre-push.sh", Reuse: scripts(fakeGitScripts)},
+	{Name: "install-harness", Kind: Script, Path: "bin/test-zettel-install.sh", Reuse: scripts(fakeGitScripts)},
+	{Name: "workspace-cli-harness", Kind: Script, Path: "bin/test-zettel_workspace.sh", Reuse: scripts(fakeGitScripts)},
+	{Name: "workspace-open-cli-harness", Kind: Script, Path: "bin/test-zettel_workspace_open.sh", Reuse: scripts(fakeGitScripts)},
 	{Name: "ert", Kind: ERT, Path: "lisp", Reuse: &Reuse{Units: map[string][]string{
 		// What a test file reads from the suite's directory as data.
 		"test-threads.el":      {"lisp/open-chats.zettel-workspace-chats"},
@@ -514,7 +513,7 @@ var Suites = []Suite{
 	// the packages with temp-directory tests read their build graphs alone.
 	{Name: "repo-scans", Kind: GoModule, Path: "daemon/reposcans", Rules: true,
 		Reuse: &Reuse{SourcesOnly: true, Units: map[string][]string{
-			".": {"./", "/.githooks/", "/.claude/", "/bin/"},
+			".": {"./"},
 			// The daemon's sources, the briefs the merge queue's rule
 			// loads, and the local modules `go list` resolves for the
 			// service-isolation rule.
@@ -676,7 +675,7 @@ var Suites = []Suite{
 // shell scripts: `bin/shellcheck.sh --roots`, spelled as Suite.Path is.
 var ShellcheckRoots = []string{
 	"bin/", "scripts/", "hooks/", "proto/scripts/", "skills/", "tree-sitter-tldr/", "wifi-helper/",
-	"agent-shim/claude/shim/test/integration-support/", "/.githooks/", "/.claude/", "/bin/",
+	"agent-shim/claude/shim/test/integration-support/", ".githooks/", ".claude/",
 }
 
 // harness is a script suite's declaration: its one unit, the whole suite,
@@ -695,7 +694,7 @@ var moduleScripts = []string{"bin/"}
 // bin/lib-fake-git-fixture.sh or bin/lib-worktrees.sh reaches: the module's
 // scripts, the repository's checked-in hooks it installs into each fixture,
 // and its .claude and bin scripts it runs there.
-var fakeGitScripts = []string{"bin/", "scripts/", "/.githooks/", "/.claude/", "/bin/"}
+var fakeGitScripts = []string{"bin/", "scripts/", ".githooks/", ".claude/"}
 
 // loggingDensityInputs are the trees the logging-density report scans: every
 // system's logging calls.
@@ -834,10 +833,10 @@ var daemonUnitInputs = map[string][]string{
 	// every merge gate runs is held to the manifest as it is written.
 	"internal/emacsapp": {"requirements.json"},
 	// gitclient pins the markers the merge queue's hook spells.
-	"internal/gitclient": {"/.githooks/reference-transaction"},
+	"internal/gitclient": {".githooks/reference-transaction"},
 	// lifecycleconfig pins the repository's own lifecycle config to the
 	// pipeline its queue runs, and to the scripts it names.
-	"internal/lifecycleconfig": {"/.zettel/", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/push-release.sh", "bin/hooks/"},
+	"internal/lifecycleconfig": {".zettel/", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/push-release.sh", "bin/hooks/"},
 	// The harness's deploy configuration reads the briefs and the landing
 	// script, and the pinned checkout copies the module's requirements
 	// manifest. Its stand-in requirements script carries the shell's own rule
@@ -855,7 +854,7 @@ var daemonUnitInputs = map[string][]string{
 	// boots reads the module's requirements manifest (requireManifest), which
 	// the pinned checkout links in.
 	"integration[integration]": {"daemon/internal/wsm/testdata/layout3.sql", "prompts/", "proto/vocab/", "skills/", "bin/zettel",
-		"/.githooks/reference-transaction", "/.zettel/", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/lib-home.sh",
+		".githooks/reference-transaction", ".zettel/", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/lib-home.sh",
 		"bin/push-release.sh", "bin/hooks/", "testdata/scenario-goldens/", "requirements.json"},
 }
 
@@ -874,7 +873,7 @@ var e2eInputs = append([]string{
 	"proto/gen/ts/", "proto/ts/", "agent-shim/logging/ts/", "proto/vocab/", "images/",
 	// What a booted daemon and its sessions read: the briefs, the skills, the
 	// vocabulary, the manifest and the repository's lifecycle and hooks.
-	"prompts/", "skills/", "requirements.json", "testdata/", "/.zettel/", "/.githooks/reference-transaction",
+	"prompts/", "skills/", "requirements.json", "testdata/", ".zettel/", ".githooks/reference-transaction",
 	// The scripts the worlds and the webapp layer run.
 	"bin/zettel", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/push-release.sh", "bin/hooks/",
 	"bin/ensure-e2e-deps.sh", "bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/background.sh",
@@ -915,13 +914,11 @@ var AlwaysRunRegions = append([]string{
 	// and timing history the harnesses read.
 	"config.el", "doctor.el", "packages.el", "logging-contract.md",
 	"requirements.json", "test_time.csv",
-	// Outside the module: the hooks, the .claude scripts and the repository's
-	// bin/ each have their harness.
-	"/.githooks/", "/.claude/", "/bin/",
+	// The hooks and the .claude scripts each have their harness.
+	".githooks/", ".claude/",
 }, metapromptFiles...)
 
-// ReadByNoSuite are the files and subtrees no suite reads: prose, the
-// owner's own Doom configuration, and the Wi-Fi helper app no suite builds. Each entry is reviewed: none may be broad
+// ReadByNoSuite are the files and subtrees no suite reads: prose, and the Wi-Fi helper app no suite builds. Each entry is reviewed: none may be broad
 // enough to take in code a suite should test.
 var ReadByNoSuite = []string{
 	// The module's prose.
@@ -934,13 +931,7 @@ var ReadByNoSuite = []string{
 	"test-coverage-input.md", "test-coverage-keybindings.md", "test-coverage-notifications.md",
 	"test-coverage-overlay.md", "test-coverage-panels.md", "test-coverage-sentinel.md", "test-coverage-session.md",
 	"test-coverage-status.md", "test-coverage-worktree.md",
-	// The owner's own Doom configuration, which no Zettel suite loads.
-	"/config.el", "/init.el", "/packages.el", "/metaprompt.md", "/snippets/", "/modules/lang/", "/modules/config/",
-	"/clean-emacs.sh", "/.claude-repl-history", "/.gitignore",
-	// The agents' sandbox's own state, which no suite reads.
-	"/.agents-sandbox/",
-	// The repository's prose.
-	"/docs/", "/AGENTS.md", "/CLAUDE.md", "/README.md", "/SIDECAR-AUDIT-1.md", "/STORE-AUDIT-1.md",
+	"CLAUDE.md", "README.md", "LICENSE",
 }
 
 // NotSuites is every test-named script that is deliberately NOT a suite, with
@@ -1118,15 +1109,11 @@ func (s Suite) Batching() Batching {
 // Batched reports whether the suite's files are cut into batches.
 func (s Suite) Batched() bool { return s.Kind == Vitest || s.Kind == ERT }
 
-// Resolve turns a roster path into an absolute one: a path starting with "/"
-// is relative to the repository root REPO, any other to the Zettel module
-// root MODULE. It is the one reading of the convention Suite.Path, Reuse's
+// Resolve turns a roster path, relative to the repository root ROOT, into an
+// absolute one. It is the one reading of the convention Suite.Path, Reuse's
 // paths and the placement lists are spelled in.
-func Resolve(repo, module, p string) string {
-	if strings.HasPrefix(p, "/") {
-		return filepath.Join(repo, filepath.FromSlash(p[1:]))
-	}
-	return filepath.Join(module, filepath.FromSlash(p))
+func Resolve(root, p string) string {
+	return filepath.Join(root, filepath.FromSlash(p))
 }
 
 // Names is the roster's names, in roster order.

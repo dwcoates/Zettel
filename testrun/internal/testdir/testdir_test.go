@@ -20,53 +20,59 @@ func TestHereIsThePackageDirectory(t *testing.T) {
 	}
 }
 
-func TestModuleRootIsTheMarkedAncestor(t *testing.T) {
-	// Act
-	got := ModuleRoot(t)
-
-	// Assert
-	if !strings.HasSuffix(filepath.ToSlash(got), "/"+marker) {
-		t.Fatalf("ModuleRoot() = %q, want a directory ending in %q", got, marker)
-	}
-	if _, err := os.Stat(filepath.Join(got, "testrun", "go.mod")); err != nil {
-		t.Fatalf("ModuleRoot() = %q, which holds no testrun module: %v", got, err)
-	}
-}
-
-func TestRepoRootIsTheModuleRootLessTheMarker(t *testing.T) {
+func TestRepoRootHoldsTheMarkerAndThisModule(t *testing.T) {
 	// Act
 	got := RepoRoot(t)
 
 	// Assert
-	if want := filepath.Join(got, marker); want != ModuleRoot(t) {
-		t.Fatalf("RepoRoot() = %q, want the repository holding %q", got, ModuleRoot(t))
+	for _, held := range []string{marker, "testrun/go.mod"} {
+		if _, err := os.Stat(filepath.Join(got, filepath.FromSlash(held))); err != nil {
+			t.Fatalf("RepoRoot() = %q, which holds no %s: %v", got, held, err)
+		}
 	}
 }
 
-func TestModuleRootFrom(t *testing.T) {
+func TestRootFrom(t *testing.T) {
 	tests := []struct {
-		name    string
-		dir     string
-		want    string
-		wantErr bool
+		name string
+		// marked are the marked directories and dir the start, all beneath
+		// the test's directory; want is "" when no ancestor is marked.
+		marked []string
+		dir    string
+		want   string
 	}{
-		{"the module root itself", "/r/" + marker, "/r/" + marker, false},
-		{"a package below it", "/r/" + marker + "/testrun/internal/run", "/r/" + marker, false},
-		{"the nearest of two", "/r/" + marker + "/x/" + marker + "/y", "/r/" + marker + "/x/" + marker, false},
-		{"a tree with no module root", "/elsewhere/testrun", "", true},
-		{"a partial marker", "/r/app/zettel", "", true},
+		{"the root itself", []string{"r"}, "r", "r"},
+		{"a package below it", []string{"r"}, "r/testrun/internal/run", "r"},
+		{"the nearest of two", []string{"r", "r/x"}, "r/x/y", "r/x"},
+		{"a tree with no marker", nil, "elsewhere/testrun", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			tmp := t.TempDir()
+			for _, dir := range tt.marked {
+				file := filepath.Join(tmp, dir, filepath.FromSlash(marker))
+				if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(file, nil, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			dir := filepath.Join(tmp, tt.dir)
+
 			// Act
-			got, err := moduleRootFrom(tt.dir)
+			got, err := rootFrom(dir)
 
 			// Assert
-			if (err != nil) != tt.wantErr || got != tt.want {
-				t.Fatalf("moduleRootFrom(%q) = (%q, %v), want (%q, error %v)", tt.dir, got, err, tt.want, tt.wantErr)
+			if tt.want == "" {
+				if err == nil || !strings.Contains(err.Error(), dir) {
+					t.Fatalf("rootFrom(%q) = (%q, %v), want an error naming the start", dir, got, err)
+				}
+				return
 			}
-			if err != nil && !strings.Contains(err.Error(), tt.dir) {
-				t.Fatalf("err = %v, want it to name %q", err, tt.dir)
+			if want := filepath.Join(tmp, tt.want); err != nil || got != want {
+				t.Fatalf("rootFrom(%q) = (%q, %v), want %q", dir, got, err, want)
 			}
 		})
 	}
@@ -77,7 +83,7 @@ func TestModuleRootFrom(t *testing.T) {
 // under -trimpath, so a test locating itself by it breaks every run.
 func TestNoGoTestFindsItselfByItsCompiledPath(t *testing.T) {
 	// Arrange
-	module := ModuleRoot(t)
+	module := RepoRoot(t)
 	self := filepath.Join(Here(t), "testdir_test.go")
 	var sources []string
 	err := filepath.WalkDir(module, func(path string, d fs.DirEntry, err error) error {

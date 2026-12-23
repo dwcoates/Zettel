@@ -172,22 +172,13 @@ func unnamedCase(worktree, suite, unit string) *testrunv1.TestSelection {
 			if i := strings.IndexAny(pkg, "#:["); i >= 0 {
 				pkg = pkg[:i]
 			}
-			dir := filepath.ToSlash(filepath.Join(moduleRoot, s.Path, pkg))
+			dir := filepath.ToSlash(filepath.Join(s.Path, pkg))
 			if info, err := os.Stat(filepath.Join(worktree, dir)); pkg != "" && err == nil && info.IsDir() {
 				return testcases.GoPackage(dir, nil)
 			}
 		}
 	}
 	return testcases.Suite(suite)
-}
-
-// repoPath is PATH, a path under the Zettel module, relative to the
-// repository: a roster path starting with "/" is the repository's own.
-func repoPath(path string) string {
-	if rest, ok := strings.CutPrefix(path, "/"); ok {
-		return rest
-	}
-	return filepath.ToSlash(filepath.Join(moduleRoot, path))
 }
 
 // readFailingTests reads every failing test out of a run's archived output.
@@ -253,7 +244,7 @@ func readUnit(found *failingTests, unit, suiteName string, lines []string) {
 	case suite.Kind == roster.GoModule || suite.Kind == roster.E2E:
 		rel, _, ok := goUnitPackage(unit, suiteName)
 		if ok {
-			dir := repoPath(filepath.Join(suite.Path, rel))
+			dir := filepath.ToSlash(filepath.Join(suite.Path, rel))
 			named = readGoUnit(s, lines, unit[:strings.LastIndex(unit, "#")], func(names []string) []*testrunv1.TestSelection {
 				return []*testrunv1.TestSelection{testcases.GoPackage(dir, deepest(names))}
 			})
@@ -332,7 +323,7 @@ func readERTUnit(s *failingSuite, suite roster.Suite, lines []string) bool {
 		}
 	}
 	for _, file := range files {
-		path := repoPath(filepath.Join(suite.Path, file))
+		path := filepath.ToSlash(filepath.Join(suite.Path, file))
 		selections := func(names []string) []*testrunv1.TestSelection {
 			return []*testrunv1.TestSelection{testcases.ErtFile(path, names)}
 		}
@@ -352,7 +343,7 @@ func readVitestUnit(s *failingSuite, unit string, suite roster.Suite, lines []st
 		// to name.
 		return false
 	}
-	dir := repoPath(suite.Path)
+	dir := suite.Path
 	byFile := map[string][]string{}
 	whole := map[string]bool{}
 	var files []string
@@ -405,7 +396,7 @@ func readVitestUnit(s *failingSuite, unit string, suite roster.Suite, lines []st
 // readScriptUnit reads a shell harness's failure lines. A harness runs whole:
 // its cases have no names of their own to select by.
 func readScriptUnit(s *failingSuite, suite roster.Suite, lines []string) bool {
-	script := repoPath(suite.Path)
+	script := suite.Path
 	selections := func([]string) []*testrunv1.TestSelection {
 		return []*testrunv1.TestSelection{testcases.Harness(script, nil)}
 	}

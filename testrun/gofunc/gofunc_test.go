@@ -64,7 +64,7 @@ var handRolledParamCheck = regexp.MustCompile(`Sel\.Name == ("T"|"F"|"M"|param)`
 
 func TestEveryTestShapeCheckGoesThroughIsTestFunc(t *testing.T) {
 	// Arrange
-	module := testdir.ModuleRoot(t)
+	module := testdir.RepoRoot(t)
 	var found []string
 
 	// Act

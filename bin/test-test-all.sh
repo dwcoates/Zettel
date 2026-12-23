@@ -16,7 +16,7 @@ set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_SRC="$THIS_DIR/test-all.sh"
-REAL_SAFE_TEST_RUN="$(cd "$THIS_DIR/../../../.." && pwd)/.claude/safe-test-run.sh"
+REAL_SAFE_TEST_RUN="$(cd "$THIS_DIR/.." && pwd)/.claude/safe-test-run.sh"
 CSVHeader="run_id,recorded_at_utc,commit,branch,suite,duration_seconds,measure"
 # shellcheck source=/dev/null
 . "$THIS_DIR/lib-fake-git-fixture.sh"

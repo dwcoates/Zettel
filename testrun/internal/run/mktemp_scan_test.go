@@ -21,7 +21,7 @@ var bareMktemp = regexp.MustCompile(`\bmktemp((\s+-[A-Za-z]+)*)\s*($|[);|&]|-t\b
 
 func TestNoSuiteScriptMakesATempFileWithoutNamingItsParent(t *testing.T) {
 	// Arrange
-	module, repo := testdir.ModuleRoot(t), testdir.RepoRoot(t)
+	module, repo := testdir.RepoRoot(t), testdir.RepoRoot(t)
 	var scripts []string
 	for _, dir := range []string{filepath.Join(module, "bin"), filepath.Join(module, "scripts"), filepath.Join(repo, ".githooks"), filepath.Join(repo, ".claude"), filepath.Join(repo, "bin")} {
 		matches, err := filepath.Glob(filepath.Join(dir, "*.sh"))

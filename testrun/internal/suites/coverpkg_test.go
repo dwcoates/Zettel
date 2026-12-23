@@ -35,7 +35,7 @@ func systemTree(t *testing.T) Layout {
 			t.Fatal(err)
 		}
 	}
-	return Layout{Module: root, Work: "/w", Coverage: true}
+	return Layout{Repo: root, Work: "/w", Coverage: true}
 }
 
 func TestGoModFileReadsTheModuleAndItsRequires(t *testing.T) {
@@ -43,7 +43,7 @@ func TestGoModFileReadsTheModuleAndItsRequires(t *testing.T) {
 	l := systemTree(t)
 
 	// Act
-	module, requires, err := goModFile(filepath.Join(l.Module, "daemon"))
+	module, requires, err := goModFile(filepath.Join(l.Repo, "daemon"))
 
 	// Assert
 	if err != nil {
@@ -104,7 +104,7 @@ func TestCoverPkgNamesTheModuleAndTheSystemsItRequires(t *testing.T) {
 	l := systemTree(t)
 
 	// Act
-	got, err := coverPkg(l, filepath.Join(l.Module, "daemon"))
+	got, err := coverPkg(l, filepath.Join(l.Repo, "daemon"))
 
 	// Assert: logging is a system, proto is not.
 	if err != nil {
@@ -168,7 +168,7 @@ func TestSpawnedSystemCoverageReachesTheChunksThatSpawnThem(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			module := goPackageFixture(t, "func TestA(t *testing.T) {}\n")
-			l := Layout{Module: module, Work: t.TempDir(), Self: "/testrun", Coverage: tt.coverage}
+			l := Layout{Repo: module, Work: t.TempDir(), Self: "/testrun", Coverage: tt.coverage}
 			s := roster.Suite{Name: "m", Programs: map[string][]string{"p": tt.programs}}
 			spawned := testenv.Coverage + "=" + SpawnedCovDir(l, "m", 0)
 
@@ -196,7 +196,7 @@ func TestSpawnedSystemCoverageReachesTheChunksThatSpawnThem(t *testing.T) {
 func TestACoverageRunsE2EChunksMeasureTheSystemsTheySpawn(t *testing.T) {
 	// Arrange
 	module := goPackageFixture(t, "func TestA(t *testing.T) {}\n")
-	l := Layout{Module: module, Work: t.TempDir(), Self: "/testrun", Coverage: true}
+	l := Layout{Repo: module, Work: t.TempDir(), Self: "/testrun", Coverage: true}
 	s := roster.Suite{Name: "e2e", Programs: map[string][]string{"p": {"shim-store"}}}
 
 	// Act
@@ -218,7 +218,7 @@ func TestACoverageRunsE2EChunksMeasureTheSystemsTheySpawn(t *testing.T) {
 func TestACoverageRunsTaggedIntegrationPassMeasuresTheSystemsItSpawns(t *testing.T) {
 	// Arrange: the daemon's integration tier is a build-tagged pass of its own.
 	module := goPackageFixture(t, "func TestA(t *testing.T) {}\n")
-	l := Layout{Module: module, Work: t.TempDir(), Self: "/testrun", Coverage: true}
+	l := Layout{Repo: module, Work: t.TempDir(), Self: "/testrun", Coverage: true}
 	s := roster.Suite{Name: "daemon", IntegrationTags: "integration", Programs: map[string][]string{"p": {"zettel"}}}
 
 	// Act
@@ -240,7 +240,7 @@ func TestGoSuitePackagesListsBothPasses(t *testing.T) {
 	write(t, filepath.Join(module, "q", "q.go"), "package q\n", 0o644)
 	write(t, filepath.Join(module, "q", "q_test.go"), "//go:build integration\n\npackage q\nimport \"testing\"\nfunc TestI(t *testing.T) {}\n", 0o644)
 	s := roster.Suite{Name: "m", Path: "/", IntegrationTags: "integration", IntegrationPackages: "./q"}
-	l := Layout{Repo: module, Module: module}
+	l := Layout{Repo: module}
 
 	// Act
 	pkgs, ipkgs, err := GoSuitePackages(l, s)
@@ -261,7 +261,7 @@ func TestGoSuitePackagesRefusesATagWithNoTaggedPackage(t *testing.T) {
 	s := roster.Suite{Name: "m", Path: "/", IntegrationTags: "integration", IntegrationPackages: "./r"}
 
 	// Act
-	_, _, err := GoSuitePackages(Layout{Repo: module, Module: module}, s)
+	_, _, err := GoSuitePackages(Layout{Repo: module}, s)
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "no integration-tagged tested packages") {

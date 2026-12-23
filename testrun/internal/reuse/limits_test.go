@@ -31,7 +31,7 @@ func TestEveryHangingPlanningCommandFailsAtItsBound(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(src, "a.proto"), nil, 0o644); err != nil {
 				t.Fatal(err)
 			}
-			bindings, err := ExecBindings(module, module)
+			bindings, err := ExecBindings(module)
 			return bindings != nil, err
 		}},
 		{name: "the sandbox probe", limit: &sandboxProbeLimit, want: "probe the sandbox", run: func(t *testing.T) (bool, error) {

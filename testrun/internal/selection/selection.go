@@ -305,7 +305,7 @@ func ertPath(l suites.Layout, file string) (string, error) {
 		if s.Kind != roster.ERT {
 			continue
 		}
-		rel, err := filepath.Rel(l.Repo, roster.Resolve(l.Repo, l.Module, s.Path))
+		rel, err := filepath.Rel(l.Repo, roster.Resolve(l.Repo, s.Path))
 		if err != nil {
 			return "", fmt.Errorf("ERT file %s: the %s suite's directory is outside the repository: %w", file, s.Name, err)
 		}
@@ -333,7 +333,7 @@ func owningDir(l suites.Layout, path, what string, kinds ...roster.Kind) (roster
 		if !slices.Contains(kinds, s.Kind) {
 			continue
 		}
-		dir := roster.Resolve(l.Repo, l.Module, s.Path)
+		dir := roster.Resolve(l.Repo, s.Path)
 		rel, err := filepath.Rel(dir, abs)
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			continue
@@ -358,10 +358,10 @@ func owningERT(l suites.Layout, path string) (roster.Suite, string, error) {
 	if err != nil {
 		return roster.Suite{}, "", err
 	}
-	dir := roster.Resolve(l.Repo, l.Module, s.Path)
+	dir := roster.Resolve(l.Repo, s.Path)
 	var aggregated *roster.Suite
 	for _, c := range roster.Suites {
-		if c.Kind != roster.ERT || roster.Resolve(l.Repo, l.Module, c.Path) != dir {
+		if c.Kind != roster.ERT || roster.Resolve(l.Repo, c.Path) != dir {
 			continue
 		}
 		if c.ERTFiles == "" {
@@ -419,7 +419,7 @@ func owningScript(l suites.Layout, path string) (roster.Suite, error) {
 	abs := filepath.Join(l.Repo, filepath.FromSlash(path))
 	var owners []roster.Suite
 	for _, s := range roster.Suites {
-		if (s.Kind == roster.Script || s.Kind == roster.SplitScript) && roster.Resolve(l.Repo, l.Module, s.Path) == abs {
+		if (s.Kind == roster.Script || s.Kind == roster.SplitScript) && roster.Resolve(l.Repo, s.Path) == abs {
 			owners = append(owners, s)
 		}
 	}

@@ -6,7 +6,7 @@
 # fake HOME, and a stub dir that is the only non-system dir on PATH: brew, go,
 # launchctl, emacs, terminal-notifier and the build script are stubs that
 # record their argv in a transcript. The skill_link and git_hook kinds and the
-# legacy-hook purge are covered by .claude/test-install.sh, which drives this
+# legacy-hook purge are covered by bin/test-zettel-install.sh, which drives this
 # runner through install.sh against a fake-git repository.
 
 # shellcheck disable=SC2016,SC2329
@@ -214,7 +214,7 @@ test_every_value_the_user_supplies_has_a_guide_row() {
 # machine whose hooks directory holds copies (no core.hooksPath) has them all.
 test_every_checked_in_hook_has_a_git_hook_entry() {
   local missing="" hook name
-  for hook in "$MODULE/../../../.githooks"/*; do
+  for hook in "$MODULE/.githooks"/*; do
     name="${hook##*/}"
     case "$name" in test-*) continue ;; esac
     jq -e --arg h "$name" '[.requirements[]? | select(.kind == "git_hook" and .hook == $h)] | length == 1' \

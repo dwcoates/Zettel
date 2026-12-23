@@ -175,7 +175,7 @@ func TestSelectSuitesNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "the installer selects its harness, the background scan and the worktrees library's",
-			paths: []string{".claude/install.sh"},
+			paths: []string{"bin/zettel-install"},
 			want:  []string{"install-harness", "background-harness", "worktrees-lib-harness", "shellcheck"},
 		},
 		{
@@ -352,9 +352,9 @@ func TestSelectSuitesABinScriptSelectsEveryHarness(t *testing.T) {
 	got := SelectSuites([]string{"bin/background.sh"})
 
 	// Assert.
-	want := strings.Join(inRosterOrder(setOf(append(roster.Harnesses(), "repo-scans"))), ",")
+	want := strings.Join(inRosterOrder(setOf(append(roster.Harnesses(), "testrun", "shellcheck", "repo-scans"))), ",")
 	if got.Full || strings.Join(got.Suites, ",") != want {
-		t.Fatalf("a bin/ change selected %v, want every bin/ harness and repo-scans: %s", got.Suites, want)
+		t.Fatalf("a bin/ change selected %v, want every bin/ harness, testrun, shellcheck and repo-scans: %s", got.Suites, want)
 	}
 }
 
@@ -377,8 +377,8 @@ func TestSelectSuitesSelectsNothing(t *testing.T) {
 		{name: "the module's plans", paths: []string{"plans/lazy-tail-first-replay-plan.md"}},
 		{name: "the module's todo table", paths: []string{"org/todo.md"}},
 		{name: "Markdown at the module root", paths: []string{"AGENTS.md"}},
-		{name: "the owner's Doom configuration", paths: []string{"config.el"}},
-		{name: "another module of the configuration", paths: []string{"modules/lang/personal-cc/config.el"}},
+		{name: "the license", paths: []string{"LICENSE"}},
+		{name: "git's attributes", paths: []string{".gitattributes"}},
 		{name: ".claude prose", paths: []string{".claude/agents/opus-medium.md"}},
 		{name: "the repository's settings", paths: []string{".claude/settings.json"}},
 	}

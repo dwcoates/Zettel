@@ -47,7 +47,7 @@ func TestTheHandoverCheckRunsOnceTheSuitesPass(t *testing.T) {
 		t.Fatalf("the check ran %d times, want once", len(asked))
 	}
 	req := asked[0]
-	if req.Module != "modules/app/zettel" || req.Tip == "" || req.Repo == "" || filepath.Dir(req.WorkDir) != LogsDir(h.stateDir) {
+	if req.Tip == "" || req.Repo == "" || filepath.Dir(req.WorkDir) != LogsDir(h.stateDir) {
 		t.Fatalf("the check was asked %+v, want the module, the tip, the branch and a work directory among the queue's logs", req)
 	}
 	if _, err := os.Stat(req.WorkDir); !os.IsNotExist(err) {

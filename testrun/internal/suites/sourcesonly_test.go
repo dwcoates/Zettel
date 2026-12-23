@@ -24,7 +24,7 @@ func TestOnlyASourceReadingSuitesChunksAreToldWhatGitIgnores(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			l := Layout{Module: "/m", Work: "/w", IgnoredList: tt.list}
+			l := Layout{Repo: "/m", Work: "/w", IgnoredList: tt.list}
 			s := roster.Suite{Name: "scans", Kind: roster.GoModule, Path: "scans", Reuse: tt.reuse}
 
 			// Act

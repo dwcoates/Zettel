@@ -47,8 +47,6 @@ import (
 type Layout struct {
 	// Repo is the repository root.
 	Repo string
-	// Module is modules/app/zettel.
-	Module string
 	// Work is this run's scratch directory: prebuilt binaries, coverage data.
 	Work string
 	// Self is the testrun binary, for the units it runs itself.
@@ -177,7 +175,7 @@ func spec(id, suite, dir string, argv []string, env ...string) run.Spec {
 // resolve is a roster path: relative to the module, or to the repository when
 // it starts with "/".
 func (l Layout) resolve(p string) string {
-	return roster.Resolve(l.Repo, l.Module, p)
+	return roster.Resolve(l.Repo, p)
 }
 
 func scriptUnits(l Layout, s roster.Suite) (Units, error) {
@@ -189,7 +187,7 @@ func scriptUnits(l Layout, s roster.Suite) (Units, error) {
 		return Units{}, fmt.Errorf("suites: %s has a negative width %d", s.Name, s.Slots)
 	}
 	if s.NpmDeps != "" {
-		if err := ensureNpmDeps(l.Module, filepath.Join(l.Module, s.NpmDeps)); err != nil {
+		if err := ensureNpmDeps(l.Repo, filepath.Join(l.Repo, s.NpmDeps)); err != nil {
 			return Units{}, err
 		}
 	}

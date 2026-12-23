@@ -7,20 +7,19 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 // Env is the environment override for the checkout root.
 const Env = "ZETTEL_CHECKOUT"
 
-// marker is the module-root directory name, relative to a repository root,
-// that identifies a checkout of Zettel.
-const marker = "modules/app/zettel"
+// marker is the file, relative to the repository root, that identifies a
+// checkout of Zettel: the table naming Zettel's own home directory, which no
+// other project carries.
+const marker = "proto/vocab/home.json"
 
 // Root resolves the checkout root: $ZETTEL_CHECKOUT when set, otherwise
-// the nearest ancestor of exePath that contains the marker
-// "modules/app/zettel". The answer is the module root, i.e. the
-// "modules/app/zettel" directory itself.
+// the nearest ancestor of exePath that holds the marker file. The answer is the
+// repository root.
 //
 // When the environment variable is set, it is used verbatim (cleaned with
 // filepath.Clean) and is not validated against the marker, because an
@@ -28,11 +27,8 @@ const marker = "modules/app/zettel"
 //
 // Absent the environment variable, exePath's symlinks are resolved first (a
 // failure to resolve them falls back to the given path rather than failing),
-// and the search walks upward from the executable's directory. At each
-// ancestor, that ancestor is the root if its path ends with the marker, or
-// if it contains the marker as a subdirectory, in which case
-// "<ancestor>" is the root; whichever is found first
-// walking up wins.
+// and the search walks upward from the executable's directory; the first
+// ancestor that holds the marker wins.
 //
 // If neither the environment variable nor the walk yields a root, Root
 // returns a loud error naming exePath and Env rather than a guessed or
@@ -41,7 +37,7 @@ func Root(exePath string) (string, error) {
 	return resolveRoot(exePath, builtFrom)
 }
 
-// builtFrom is the module root this binary was built from, stamped at link
+// builtFrom is the repository root this binary was built from, stamped at link
 // time (BuiltFromLink) by bin/build-frontend.sh. It is empty in a binary
 // nobody stamped (a test harness's or a hand-run `go build`), which then
 // resolves through the environment or its own location, or is refused.
@@ -77,12 +73,8 @@ func resolveRoot(exePath, stamp string) (string, error) {
 
 	dir := filepath.Dir(resolved)
 	for {
-		if hasMarkerSuffix(dir) {
+		if holdsMarker(dir) {
 			return dir, nil
-		}
-		candidate := filepath.Join(dir, marker)
-		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
-			return candidate, nil
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
@@ -92,7 +84,7 @@ func resolveRoot(exePath, stamp string) (string, error) {
 	}
 
 	// THE BINARY WAS NOT DEPLOYED INTO THE CHECKOUT. A staged deploy build
-	// lands outside the tree, so the module root stamped into it at build
+	// lands outside the tree, so the repository root stamped into it at build
 	// time names the tree it was built from: the same tree a deployed binary
 	// would have been copied out of.
 	if stamp == "" {
@@ -101,11 +93,6 @@ func resolveRoot(exePath, stamp string) (string, error) {
 			exePath, marker, builtFromSymbol, Env)
 	}
 	root := filepath.Clean(stamp)
-	if !hasMarkerSuffix(root) {
-		return "", fmt.Errorf(
-			"resolve Zettel checkout: no ancestor of %q contains %q, and the stamped root %q is not a %q module root; set %s to override",
-			exePath, marker, stamp, marker, Env)
-	}
 	// A checkout that moved after the binary was built leaves a stamp that no
 	// longer exists.
 	info, err := os.Stat(root)
@@ -119,23 +106,12 @@ func resolveRoot(exePath, stamp string) (string, error) {
 			"resolve Zettel checkout: no ancestor of %q contains %q, and the stamped root %q is not a directory; set %s to override",
 			exePath, marker, stamp, Env)
 	}
+	if !holdsMarker(root) {
+		return "", fmt.Errorf(
+			"resolve Zettel checkout: no ancestor of %q contains %q, and the stamped root %q does not hold it either; set %s to override",
+			exePath, marker, stamp, Env)
+	}
 	return root, nil
-}
-
-// RepoRoot answers the repository root that contains the module root root:
-// root with its trailing "modules/app/zettel" segments removed. A root that
-// does not end in the marker (an unvalidated $ZETTEL_CHECKOUT) names no
-// repository, so RepoRoot refuses it loudly rather than guessing one.
-func RepoRoot(root string) (string, error) {
-	clean := filepath.Clean(root)
-	if !hasMarkerSuffix(clean) {
-		return "", fmt.Errorf("checkout: %q is not a %q module root, so it names no repository root", root, marker)
-	}
-	repo := clean
-	for range strings.Split(marker, "/") {
-		repo = filepath.Dir(repo)
-	}
-	return repo, nil
 }
 
 // VocabDir is the shared render vocabulary beneath root: the render-colors and
@@ -144,16 +120,11 @@ func VocabDir(root string) string {
 	return filepath.Join(root, "proto", "vocab")
 }
 
-// hasMarkerSuffix reports whether dir's path ends with the marker's
-// segments, i.e. dir is itself the "modules/app/zettel" directory.
-func hasMarkerSuffix(dir string) bool {
-	markerSegments := strings.Split(marker, "/")
-	dirSegments := strings.Split(filepath.ToSlash(dir), "/")
-	if len(dirSegments) < len(markerSegments) {
-		return false
-	}
-	tail := dirSegments[len(dirSegments)-len(markerSegments):]
-	return strings.Join(tail, "/") == marker
+// holdsMarker reports whether dir is a checkout's root, i.e. holds the marker
+// file.
+func holdsMarker(dir string) bool {
+	info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(marker)))
+	return err == nil && info.Mode().IsRegular()
 }
 
 // ShimMain is the compiled shim entry point beneath root.
@@ -175,19 +146,6 @@ func PromptsDir(root string) string {
 // build took beside its binary (bin/build-frontend.sh snapshot_lifecycle_config).
 func LifecycleSnapshot(root string) string {
 	return filepath.Join(root, "daemon", "bin", "lifecycle.yaml")
-}
-
-// Repository is the root of the repository the module root ROOT sits in: ROOT
-// with the marker's directories taken off. ROOT is always a module root
-// (Root answers one), so a ROOT that does not end with the marker is a
-// broken invariant and panics.
-func Repository(root string) string {
-	clean := filepath.Clean(root)
-	repo, ok := strings.CutSuffix(clean, string(filepath.Separator)+filepath.FromSlash(marker))
-	if !ok {
-		panic(fmt.Sprintf("checkout: %s is no Zettel module root (it does not end with %s)", root, marker))
-	}
-	return repo
 }
 
 // RequirementsManifest is the installer's requirements manifest beneath root:

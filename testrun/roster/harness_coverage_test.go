@@ -79,7 +79,7 @@ func claudeHarnesses(repo string) ([]string, error) {
 
 func TestEveryHarnessScriptIsRosteredOrExcluded(t *testing.T) {
 	// Arrange
-	module, repo := testdir.ModuleRoot(t), testdir.RepoRoot(t)
+	module, repo := testdir.RepoRoot(t), testdir.RepoRoot(t)
 	scripts := harnessScripts(t, module, repo)
 	if len(scripts) == 0 {
 		t.Fatal("found no harness scripts: the layout this test assumes moved")
@@ -106,7 +106,7 @@ func TestEveryHarnessScriptIsRosteredOrExcluded(t *testing.T) {
 
 func TestEveryExclusionNamesAScriptThatExists(t *testing.T) {
 	// Arrange
-	module, repo := testdir.ModuleRoot(t), testdir.RepoRoot(t)
+	module, repo := testdir.RepoRoot(t), testdir.RepoRoot(t)
 	scripts := harnessScripts(t, module, repo)
 
 	// Act / Assert
@@ -127,9 +127,9 @@ func TestClaudeHarnessesNeverEntersANestedCheckout(t *testing.T) {
 		want  []string
 	}{
 		{name: "a harness of this repository is found", files: []string{".claude/skills/q/test-run.sh"}, want: []string{"/.claude/skills/q/test-run.sh"}},
-		{name: "a copy under .claude/worktrees is skipped", files: []string{".claude/worktrees/agent-1/.claude/test-install.sh"}, want: nil},
+		{name: "a copy under .claude/worktrees is skipped", files: []string{".claude/worktrees/agent-1/bin/test-zettel-install.sh"}, want: nil},
 		{name: "a directory with its own .git is skipped", files: []string{".claude/vendor/other/.git", ".claude/vendor/other/test-x.sh"}, want: nil},
-		{name: "a script not named test is ignored", files: []string{".claude/install.sh"}, want: nil},
+		{name: "a script not named test is ignored", files: []string{"bin/zettel-install"}, want: nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

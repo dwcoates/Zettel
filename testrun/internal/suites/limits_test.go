@@ -58,7 +58,7 @@ func TestEveryHangingListingFailsAtItsBound(t *testing.T) {
 		{name: "a harness's --list", limit: &harnessListLimit, want: "list h's harness items", run: func(t *testing.T) error {
 			module := t.TempDir()
 			write(t, filepath.Join(module, "h.sh"), commandtest.Hang, 0o755)
-			_, err := Lister{}.HarnessGroups(Layout{Repo: module, Module: module}, roster.Suite{Name: "h", Kind: roster.SplitScript, Path: "h.sh"})
+			_, err := Lister{}.HarnessGroups(Layout{Repo: module}, roster.Suite{Name: "h", Kind: roster.SplitScript, Path: "h.sh"})
 			return err
 		}},
 		{name: "go list", limit: &goListLimit, want: "list the packages of ./...", run: func(t *testing.T) error {

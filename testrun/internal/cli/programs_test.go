@@ -39,7 +39,7 @@ func TestProgramUnitsAreReportedUnderTheirOwnersOrTheFirstConsumer(t *testing.T)
 			}
 
 			// Act.
-			u, err := programUnits(suites.Layout{Module: "/m", Work: "/w"}, selected, built, make([]error, len(selected)))
+			u, err := programUnits(suites.Layout{Repo: "/m", Work: "/w"}, selected, built, make([]error, len(selected)))
 
 			// Assert.
 			if err != nil {

@@ -103,7 +103,7 @@ func TestHoldingIsInnermostFirstAndPerFile(t *testing.T) {
 func TestNoOtherFileReadsAProfileItself(t *testing.T) {
 	// Arrange
 	self := filepath.Join(testdir.Here(t), "goprofile_test.go")
-	module := filepath.Join(testdir.ModuleRoot(t), "testrun")
+	module := filepath.Join(testdir.RepoRoot(t), "testrun")
 	var found []string
 
 	// Act

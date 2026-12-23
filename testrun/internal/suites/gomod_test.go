@@ -24,7 +24,7 @@ func TestPkgOfMakesThePackageAsItsBuildDoes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			l := Layout{Module: "/m", Work: "/w", Self: "/testrun"}
+			l := Layout{Repo: "/m", Work: "/w", Self: "/testrun"}
 			s := roster.Suite{Name: "daemon",
 				TestParallel: map[string]roster.Parallel{"internal/x": {Tests: 4, Slots: 2}},
 				Programs:     map[string][]string{"internal/x": {"fakeshim"}}}

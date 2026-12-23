@@ -100,7 +100,7 @@ func ertUnits(l Layout, s roster.Suite) (Units, error) {
 		// -buildvcs=false: a test build never asks git to stamp the binary
 		// (no test runs real git, owner rule).
 		[]string{"go", "build", "-buildvcs=false", "-o", fake, "."}, "GOPROXY=off", GoFlagsEnv("-mod=mod"))
-	driver := filepath.Join(l.Module, "testrun", "ert", "driver.el")
+	driver := filepath.Join(l.Repo, "testrun", "ert", "driver.el")
 	rosterForm := lispList(files)
 	named := func(id string, items []string, byItem map[string][]string) run.Spec {
 		form := fmt.Sprintf("(zettel-workspace-testrun-ert %s %s %s)",

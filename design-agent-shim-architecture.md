@@ -707,7 +707,7 @@ cherry-pick and writes the resulting transition into the SSM.
 ## 13. Lifecycle & supervision
 
 - `shim-store` and `shim-claude-sidecar`: launchd user agents (`KeepAlive`,
-  `RunAtLoad`), installed by `.claude/install.sh`; plists under
+  `RunAtLoad`), installed by `bin/zettel-install`; plists under
   `launchd/`.
 - claude-shims: spawned/supervised by the daemon (existing model), except
   they now survive daemon death until their session ends.
@@ -1065,7 +1065,7 @@ corpus.
 **G12 supervision + install:**
 - `launchd/com.zettel.shim-store.plist`,
   `launchd/com.zettel.shim-claude-sidecar.plist` — KeepAlive user agents.
-- `.claude/install.sh` additions — build + `launchctl bootstrap` both
+- `bin/zettel-install` additions — build + `launchctl bootstrap` both
   services; idempotent re-install.
 - `scripts/agent-shim-doctor.sh` — connectivity/liveness check across all
   sockets (diagnostics, §12).
@@ -1092,7 +1092,7 @@ corpus.
 | `merge-handlers.el` | delete producers; keep conflict-UX consumer reacting to pushed state |
 | `install.el` | delete managed settings hooks |
 | `webapp/src/{main,store,protocol,tasks,topbar}.ts` + `index.html` + `styles.css` | one-change cutover: `main.ts` onMessage decodes `frontend.v1` (`frontend-proto.ts`) → `state-adapter.ts` effects → `store.ingest`; `protocol.ts` drops the daemon→webapp frame vocab (keeps data types + commands); `store.ts` replaces `applyRaw`/reducers with `ingest(effects)`; session task roster comes from `TaskCatalog`; degraded banner added. `wslog.ts` unchanged (keeps only `ClientLogCmd`); `render.ts` unchanged (still consumes the store item/state model) |
-| `.claude/install.sh` | G12 additions |
+| `bin/zettel-install` | G12 additions |
 | `AGENTS.md` | post-implementation: component docs, debugging pointers for the new logs |
 
 ## 15. Testing strategy

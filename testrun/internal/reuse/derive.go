@@ -234,7 +234,7 @@ const rosterPackage = "zettel/testrun/roster"
 // key, so editing one suite's Reuse declaration moved all 968 units' keys and
 // the next run reran everything.
 func runnerPackages(d Deps) ([]GoPackage, error) {
-	pkgs, err := d.GoList(roster.Resolve(d.Repo, d.Module, "testrun"), "", false, ".")
+	pkgs, err := d.GoList(roster.Resolve(d.Repo, "testrun"), "", false, ".")
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +274,7 @@ func goGroupUnit(suite, group string) (name, rel, tags string, err error) {
 }
 
 func deriveGo(d Deps, s roster.Suite, u suites.Units) ([]Unit, []string, error) {
-	dir := roster.Resolve(d.Repo, d.Module, s.Path)
+	dir := roster.Resolve(d.Repo, s.Path)
 	modulePath, err := gobuild.ModulePath(dir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("reuse: %s: %w", s.Name, err)
@@ -483,7 +483,7 @@ func addProgramGraphs(d Deps, set *InputSet, s roster.Suite, names []string, pla
 		if !ok {
 			return fmt.Errorf("reuse: %s runs the program %q, which the roster does not declare", s.Name, n)
 		}
-		pkgs, err := d.GoList(roster.Resolve(d.Repo, d.Module, p.Module), "", false, p.Package)
+		pkgs, err := d.GoList(roster.Resolve(d.Repo, p.Module), "", false, p.Package)
 		if err != nil {
 			return err
 		}
@@ -819,7 +819,7 @@ func deriveERT(d Deps, s roster.Suite, u suites.Units) ([]Unit, []string, error)
 		}
 		b.infra = append(b.infra, a.ID)
 	}
-	fake, err := d.GoList(filepath.Join(roster.Resolve(d.Repo, d.Module, s.Path), "testsupport", "fakedaemon"), "", false, ".")
+	fake, err := d.GoList(filepath.Join(roster.Resolve(d.Repo, s.Path), "testsupport", "fakedaemon"), "", false, ".")
 	if err != nil {
 		return nil, nil, err
 	}

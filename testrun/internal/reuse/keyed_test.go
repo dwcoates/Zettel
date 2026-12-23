@@ -17,7 +17,7 @@ import (
 func keyedSubject(t *testing.T, f fixture) (*InputSet, Facts) {
 	t.Helper()
 	set := NewInputSet()
-	if err := set.AddTree(fixtureModule + "/prompts"); err != nil {
+	if err := set.AddTree("prompts"); err != nil {
 		t.Fatal(err)
 	}
 	return set, Facts{Suite: "subject", Toolchain: map[string]string{"go": "go1.24"}}
@@ -44,8 +44,8 @@ func TestDecideKeyed(t *testing.T) {
 		{"a record of the same key", Reusing, recordSubject, true, ""},
 		{"a record of an earlier key", Reusing, func(t *testing.T, f fixture, set *InputSet, facts Facts) {
 			recordSubject(t, f, set, facts)
-			write(t, f.d.Repo, fixtureModule+"/prompts/p.md", "changed")
-		}, false, "inputs changed since its newest green record: " + fixtureModule + "/prompts/p.md"},
+			write(t, f.d.Repo, "prompts/p.md", "changed")
+		}, false, "inputs changed since its newest green record: " + "prompts/p.md"},
 		{"--no-reuse", NoReuse, recordSubject, false, "this run reuses nothing (--no-reuse, --record or --coverage)"},
 		{"a targeted run", Targeted, recordSubject, false, "a targeted run neither reuses nor records"},
 	}
@@ -268,7 +268,7 @@ func TestTheRecorderRecordsNothingForInputsThatMoved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(t, f.d.Repo, fixtureModule+"/prompts/p.md", "edited mid-run")
+	write(t, f.d.Repo, "prompts/p.md", "edited mid-run")
 
 	// Act
 	ok, err := newRecorder(f.d).record("subject", "the subject", set, facts, dec.Key, 1, false)
@@ -277,7 +277,7 @@ func TestTheRecorderRecordsNothingForInputsThatMoved(t *testing.T) {
 	if err != nil || ok {
 		t.Fatalf("record = %v, %v; want nothing recorded and no error", ok, err)
 	}
-	if want := "the subject: not recorded, its inputs changed while it ran: " + fixtureModule + "/prompts/p.md"; !slices.Contains(f.log.errs, want) {
+	if want := "the subject: not recorded, its inputs changed while it ran: " + "prompts/p.md"; !slices.Contains(f.log.errs, want) {
 		t.Fatalf("errors = %q, want %q", f.log.errs, want)
 	}
 	if _, found, _ := f.d.Store.Newest("subject"); found {
@@ -293,7 +293,7 @@ func TestTheRecorderRecordsNothingForAnInputRemovedWhileItRan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.RemoveAll(filepath.Join(f.d.Repo, fixtureModule, "prompts")); err != nil {
+	if err := os.RemoveAll(filepath.Join(f.d.Repo, "prompts")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -304,7 +304,7 @@ func TestTheRecorderRecordsNothingForAnInputRemovedWhileItRan(t *testing.T) {
 	if err != nil || ok {
 		t.Fatalf("record = %v, %v; want nothing recorded and no error", ok, err)
 	}
-	if want := "the subject: not recorded, its inputs changed while it ran: " + fixtureModule + "/prompts was removed"; !slices.Contains(f.log.errs, want) {
+	if want := "the subject: not recorded, its inputs changed while it ran: " + "prompts was removed"; !slices.Contains(f.log.errs, want) {
 		t.Fatalf("errors = %q, want %q", f.log.errs, want)
 	}
 	if _, found, _ := f.d.Store.Last("subject"); found {
@@ -323,8 +323,8 @@ func TestTheRecorderRecordsPastAnIgnoredPathMadeWhileTheRunRan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(t, f.d.Repo, fixtureModule+"/prompts/node_modules/.bin/tool", "installed mid-run")
-	f.d.ListIgnored = func() (Ignored, error) { return Ignored{fixtureModule + "/prompts/node_modules/"}, nil }
+	write(t, f.d.Repo, "prompts/node_modules/.bin/tool", "installed mid-run")
+	f.d.ListIgnored = func() (Ignored, error) { return Ignored{"prompts/node_modules/"}, nil }
 
 	// Act
 	ok, err := newRecorder(f.d).record("subject", "the subject", set, facts, dec.Key, 1, false)
@@ -345,7 +345,7 @@ func TestTheRecorderFails(t *testing.T) {
 			f.d.Head = func() (string, string, bool, error) { return "", "", false, errors.New("no git") }
 		}, "reuse: read the checkout's HEAD: no git"},
 		{"a store that cannot be written", func(t *testing.T, f *fixture) {
-			f.d.Store.Dir = filepath.Join(f.d.Repo, fixtureModule, "prompts", "p.md")
+			f.d.Store.Dir = filepath.Join(f.d.Repo, "prompts", "p.md")
 		}, "reuse: create "},
 		{"no way to read what git ignores now", func(t *testing.T, f *fixture) {
 			f.d.ListIgnored = nil
@@ -383,12 +383,12 @@ func TestTheRecorderFails(t *testing.T) {
 func TestEveryUnitKindIsDecidedAndRecordedAlike(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	write(t, f.d.Repo, fixtureModule+"/bin/lib-x.sh", "x() { :; }")
+	write(t, f.d.Repo, "bin/lib-x.sh", "x() { :; }")
 	harness := f.decide(t, Reusing, harnessSuite, harnessUnits())
 	lock := f.decide(t, Reusing, lockSuite, lockUnits())
 	f.record(t, Reusing, run.Passed, harness, lock)
-	write(t, f.d.Repo, fixtureModule+"/bin/lib-x.sh", "x() { true; }")
-	write(t, f.d.Repo, fixtureModule+"/prompts/p.md", "changed")
+	write(t, f.d.Repo, "bin/lib-x.sh", "x() { true; }")
+	write(t, f.d.Repo, "prompts/p.md", "changed")
 
 	// Act
 	harnessAfter := f.decide(t, Reusing, harnessSuite, harnessUnits())

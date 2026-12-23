@@ -56,7 +56,7 @@ func TestAModulePlansOneBuildOverEveryPackage(t *testing.T) {
 		"b": "func TestB(t *testing.T) {}\n",
 		"c": "func helper() {}\n",
 	})
-	l := Layout{Module: module, Work: t.TempDir(), Self: "/testrun"}
+	l := Layout{Repo: module, Work: t.TempDir(), Self: "/testrun"}
 
 	// Act
 	u, err := goModuleUnitsForPackages(l, roster.Suite{Name: "m"}, module, []string{"a", "b", "c"})
@@ -100,7 +100,7 @@ func TestAModulePlansOneBuildOverEveryPackage(t *testing.T) {
 func TestAnIntegrationPassHasABuildOfItsOwnUnderItsTags(t *testing.T) {
 	// Arrange
 	module := moduleFixture(t, map[string]string{"integration": "func TestI(t *testing.T) {}\n"})
-	l := Layout{Module: module, Work: t.TempDir(), Self: "/testrun"}
+	l := Layout{Repo: module, Work: t.TempDir(), Self: "/testrun"}
 	s := roster.Suite{Name: "m", IntegrationTags: "integration", IntegrationPackages: "./integration"}
 
 	// Act
@@ -128,7 +128,7 @@ func TestTheE2EPrebuildRunsBetweenTheBuildAndTheRootPackagesChunks(t *testing.T)
 		".":    "func TestRoot(t *testing.T) {}\n",
 		"util": "func TestUtil(t *testing.T) {}\n",
 	})
-	l := Layout{Module: module, Work: t.TempDir(), Self: "/testrun"}
+	l := Layout{Repo: module, Work: t.TempDir(), Self: "/testrun"}
 
 	// Act
 	u, err := e2eUnitsForPackages(l, roster.Suite{Name: "e2e"}, module, []string{".", "util"})
@@ -257,7 +257,7 @@ func TestARenamedSplitRunsTheBinaryItsBuildBuilds(t *testing.T) {
 		"cmd/repld": "func TestA(t *testing.T) { t.Run(\"a case\", func(t *testing.T) {}) }\n",
 		"other":     "func TestZ(t *testing.T) {}\n",
 	})
-	l := Layout{Module: module, Work: t.TempDir(), Self: "/testrun"}
+	l := Layout{Repo: module, Work: t.TempDir(), Self: "/testrun"}
 	u, err := goModuleUnitsForPackages(l, roster.Suite{Name: "m"}, module, []string{"cmd/repld", "other"})
 	if err != nil {
 		t.Fatal(err)
@@ -327,7 +327,7 @@ func TestEveryRosterGoSuitePlansOneBuildPerPass(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := Layout{Repo: filepath.Join(module, "..", "..", ".."), Module: module, Work: t.TempDir(), Self: "/testrun"}
+	l := Layout{Repo: filepath.Join(module, "..", "..", ".."), Work: t.TempDir(), Self: "/testrun"}
 	for _, s := range roster.Suites {
 		if s.Kind != roster.GoModule && s.Kind != roster.E2E {
 			continue

@@ -77,19 +77,19 @@ func sessionContext(path, session string) *Context {
 // corpusRoot locates testdata/corpus from this package.
 func corpusRoot(t *testing.T) string {
 	t.Helper()
-	root := repoModuleRoot(t)
+	root := repoRoot(t)
 	return filepath.Join(root, "testdata", "corpus")
 }
 
 // projectsRoot locates the real captured transcript tree.
 func projectsRoot(t *testing.T) string {
 	t.Helper()
-	return filepath.Join(repoModuleRoot(t), "testdata", "projects")
+	return filepath.Join(repoRoot(t), "testdata", "projects")
 }
 
-// repoModuleRoot walks up to modules/app/zettel, which holds both testdata
+// repoRoot walks up to the repository root, which holds both testdata
 // and projects.
-func repoModuleRoot(t *testing.T) string {
+func repoRoot(t *testing.T) string {
 	t.Helper()
 	dir, err := os.Getwd()
 	if err != nil {
@@ -105,7 +105,7 @@ func repoModuleRoot(t *testing.T) string {
 		}
 		dir = parent
 	}
-	t.Fatalf("could not locate modules/app/zettel from %s", dir)
+	t.Fatalf("could not locate the repository root from %s", dir)
 	return ""
 }
 

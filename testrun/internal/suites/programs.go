@@ -59,7 +59,7 @@ func ProgramBuild(l Layout, p roster.Program, extra ...string) ([]string, string
 		links = append(links, "-X "+link.Var+"="+filepath.Join(l.ProgramsDir(), link.Program))
 	}
 	argv = append(argv, gobuild.LinkFlags(l.DebugInfo, links...)...)
-	dir := filepath.Join(l.Module, p.Module)
+	dir := filepath.Join(l.Repo, p.Module)
 	// A coverage run instruments every system it spawns, so the reach of its
 	// integration and e2e tiers counts; never a fake (roster.Fake).
 	if l.Coverage && !p.Fake {

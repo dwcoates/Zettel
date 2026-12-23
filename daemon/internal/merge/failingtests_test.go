@@ -654,7 +654,7 @@ func TestAFixingAttemptsBriefCarriesTheFailingTestCasesInline(t *testing.T) {
 	// Assert.
 	got := fixingBriefValues(t, h)["failing_tests"]
 	written, err := os.ReadFile(filepath.Join(h.sourceD, FailingTestsFile))
-	if err != nil || got != string(written) || !strings.Contains(got, "- TestInline") || !strings.Contains(got, TestRunCommand+" -go '"+filepath.Join(h.sourceD, moduleRoot, "daemon", "internal", "merge")+"=TestInline'") {
+	if err != nil || got != string(written) || !strings.Contains(got, "- TestInline") || !strings.Contains(got, TestRunCommand+" -go '"+filepath.Join(h.sourceD, "daemon", "internal", "merge")+"=TestInline'") {
 		t.Fatalf("err %v: brief carries %q, file holds %q, want the file's body naming TestInline and its targeted run", err, got, written)
 	}
 }
@@ -798,14 +798,14 @@ func TestNoFailingTestCommandRunsATestByHand(t *testing.T) {
 func caseWorktree(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, moduleRoot, "daemon", "internal", "merge"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "daemon", "internal", "merge"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return dir
 }
 
 func TestAFailingRunsCasesAreEachTestItNamesAndEachUnitItCouldNot(t *testing.T) {
-	const merge = moduleRoot + "daemon/internal/merge"
+	const merge = "daemon/internal/merge"
 	tests := []struct {
 		name string
 		out  string
@@ -815,11 +815,11 @@ func TestAFailingRunsCasesAreEachTestItNamesAndEachUnitItCouldNot(t *testing.T) 
 			out:  failedUnit("daemon:internal/merge#00", "daemon", "--- FAIL: TestA (0.01s)", "    --- FAIL: TestB/one_case (0.00s)", "--- FAIL: TestB (0.01s)"),
 			want: []*testrunv1.TestSelection{testcases.GoPackage(merge, []string{"TestA"}), testcases.GoPackage(merge, []string{"TestB"})}},
 		{name: "each failing vitest test", out: failedUnit("webapp#00", "webapp", " FAIL  test/feed.test.ts > feed > draws a row"),
-			want: []*testrunv1.TestSelection{testcases.VitestFile(moduleRoot+"webapp/test/feed.test.ts", "feed draws a row")}},
+			want: []*testrunv1.TestSelection{testcases.VitestFile("webapp/test/feed.test.ts", "feed draws a row")}},
 		{name: "each failing ERT test", out: failedUnit("ert#00", "ert", "   FAILED  1/2  zettel-workspace-a (0.1 sec) at test-core.el:12"),
-			want: []*testrunv1.TestSelection{testcases.ErtFile(moduleRoot+"lisp/test-core.el", []string{"zettel-workspace-a"})}},
+			want: []*testrunv1.TestSelection{testcases.ErtFile("lisp/test-core.el", []string{"zettel-workspace-a"})}},
 		{name: "a failing harness, whole", out: failedUnit("background-harness", "background-harness", "FAIL - the pipe"),
-			want: []*testrunv1.TestSelection{testcases.Harness(moduleRoot+"bin/test-background.sh", nil)}},
+			want: []*testrunv1.TestSelection{testcases.Harness("bin/test-background.sh", nil)}},
 		{name: "an unnamed unit of a Go package in the tree, as its package", out: failedUnit("daemon:internal/merge:vet", "daemon", "vet: broken"),
 			want: []*testrunv1.TestSelection{testcases.GoPackage(merge, nil)}},
 		{name: "an unnamed unit naming no package in the tree, as its suite", out: failedUnit("daemon:build", "daemon", "build: broken"),
@@ -877,7 +877,7 @@ func TestWriteFailingTestsRecordsTheRunsCasesForTheWorkspace(t *testing.T) {
 	_, err := r.writeFailingTests(context.Background(), archive)
 
 	// Assert
-	want := []*testrunv1.TestSelection{testcases.GoPackage(moduleRoot+"daemon/internal/merge", []string{"TestA"})}
+	want := []*testrunv1.TestSelection{testcases.GoPackage("daemon/internal/merge", []string{"TestA"})}
 	got := h.db.testCases[r.ws]
 	if err != nil || !slices.EqualFunc(got, want, func(a, b *testrunv1.TestSelection) bool { return testcases.Key(a) == testcases.Key(b) }) {
 		t.Fatalf("err %v, recorded %v; want %v", err, got, want)

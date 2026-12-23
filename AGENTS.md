@@ -253,7 +253,7 @@ skill's.
   The store's and the sidecar's `integration` packages are untagged and were
   always in their suites; the webapp layer runs in `e2e`. `test:webkit` is the one suite outside the roster.
 - The repository's own harnesses are suites too: `install-harness`
-  (`.claude/test-install.sh`) and `workspace-cli-harness` /
+  (`bin/test-zettel-install.sh`) and `workspace-cli-harness` /
   `workspace-open-cli-harness` (`bin/test-zettel_workspace{,_open}.sh` at
   the repository root).
 
@@ -2358,7 +2358,7 @@ Zettel runs on a Linux desktop through freedesktop standards, never one distribu
 
 Everything Zettel needs on a machine is an entry in a requirement
 manifest, and `bin/requirements.sh` is the one program that reads them.
-`.claude/install.sh` runs it, `doom doctor` reports from it, and the
+`bin/zettel-install` runs it, `doom doctor` reports from it, and the
 `/zettel-install` skill drives it on a new machine.
 
 - **Where entries live.**
@@ -2424,7 +2424,7 @@ manifest, and `bin/requirements.sh` is the one program that reads them.
 
 ### A run that finds a manifest inadequate fixes it, generically
 
-An agent running `bin/requirements.sh` (directly, through `.claude/install.sh`,
+An agent running `bin/requirements.sh` (directly, through `bin/zettel-install`,
 or through `/zettel-install`) that hits a failure the manifests should have
 prevented fixes the manifests or the runner, not the machine.
 

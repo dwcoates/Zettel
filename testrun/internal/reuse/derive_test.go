@@ -37,7 +37,7 @@ func TestDeriveAScriptSuiteIsOneWholeUnit(t *testing.T) {
 	if len(su.Units) != 1 || su.Units[0].Name != "" || !slices.Equal(su.Units[0].Specs, []string{"harness"}) {
 		t.Fatalf("units = %+v, want the one whole-suite unit", su.Units)
 	}
-	if !su.Units[0].Set.Contains(fixtureModule+"/bin/test-x.sh") || !su.Envelope.Contains(fixtureModule+"/bin/lib-x.sh") {
+	if !su.Units[0].Set.Contains("bin/test-x.sh") || !su.Envelope.Contains("bin/lib-x.sh") {
 		t.Fatalf("set = %+v, want the script and its declared input", su.Units[0].Set)
 	}
 }
@@ -63,8 +63,8 @@ func TestDeriveGoGivesEachPackageItsOwnVetCheck(t *testing.T) {
 	// Arrange: the root package is tested; x has no test files, so its vet
 	// check is its whole unit.
 	f := newFixture(t)
-	write(t, f.d.Repo, fixtureModule+"/lock/x/x.go", "package x")
-	lockDir := filepath.Join(f.d.Module, "lock")
+	write(t, f.d.Repo, "lock/x/x.go", "package x")
+	lockDir := filepath.Join(f.d.Repo, "lock")
 	f.d.GoList = func(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error) {
 		pkgs, err := fakeGoList(dir, tags, tests, patterns...)
 		if dir == lockDir {
@@ -89,7 +89,7 @@ func TestDeriveGoGivesEachPackageItsOwnVetCheck(t *testing.T) {
 	if !slices.Equal(byName["."].Specs, []string{"lock:.", "lock:.:vet"}) {
 		t.Errorf("the tested package's specs = %v, want its split and its vet check", byName["."].Specs)
 	}
-	if !slices.Equal(byName["x"].Specs, []string{"lock:x:vet"}) || !byName["x"].Set.Contains(fixtureModule+"/lock/x/x.go") {
+	if !slices.Equal(byName["x"].Specs, []string{"lock:x:vet"}) || !byName["x"].Set.Contains("lock/x/x.go") {
 		t.Errorf("the untested package's unit = %+v, want its vet check over its own files", byName["x"])
 	}
 	if _, ok := byName["vet"]; ok {
@@ -103,8 +103,8 @@ func TestDeriveGoGivesEachPackageItsOwnVetCheck(t *testing.T) {
 func TestDeriveGoCutsAModuleIntoPackagesVetsAndInfra(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	write(t, f.d.Repo, fixtureModule+"/lock/x/x.go", "package x")
-	lockDir := filepath.Join(f.d.Module, "lock")
+	write(t, f.d.Repo, "lock/x/x.go", "package x")
+	lockDir := filepath.Join(f.d.Repo, "lock")
 	f.d.GoList = func(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error) {
 		pkgs, err := fakeGoList(dir, tags, tests, patterns...)
 		if dir == lockDir && tests {
@@ -142,10 +142,10 @@ func TestDeriveGoCutsAModuleIntoPackagesVetsAndInfra(t *testing.T) {
 	if !slices.Equal(su.Infra, []string{"lock:build", "lock:build[integration]"}) {
 		t.Errorf("infra = %v, want the module builds", su.Infra)
 	}
-	if !byName["."].Set.Contains(fixtureModule + "/prompts/p.md") {
+	if !byName["."].Set.Contains("prompts/p.md") {
 		t.Error("the root package's declared input is not in its set")
 	}
-	if byName["vet"].Set.Contains(fixtureModule + "/prompts/p.md") {
+	if byName["vet"].Set.Contains("prompts/p.md") {
 		t.Error("a unit's declared input leaked into another unit's set")
 	}
 }
@@ -153,10 +153,10 @@ func TestDeriveGoCutsAModuleIntoPackagesVetsAndInfra(t *testing.T) {
 func TestDeriveGoPlacesThePackagesATestBinaryLinksAndTheProgramsItStarts(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	write(t, f.d.Repo, fixtureModule+"/lock/dep/dep.go", "package dep")
-	write(t, f.d.Repo, fixtureModule+"/learn/go.mod", "module learn")
-	write(t, f.d.Repo, fixtureModule+"/learn/main.go", "package main")
-	lockDir := filepath.Join(f.d.Module, "lock")
+	write(t, f.d.Repo, "lock/dep/dep.go", "package dep")
+	write(t, f.d.Repo, "learn/go.mod", "module learn")
+	write(t, f.d.Repo, "learn/main.go", "package main")
+	lockDir := filepath.Join(f.d.Repo, "lock")
 	f.d.GoList = func(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error) {
 		if dir != lockDir || !tests {
 			return fakeGoList(dir, tags, tests, patterns...)
@@ -180,7 +180,7 @@ func TestDeriveGoPlacesThePackagesATestBinaryLinksAndTheProgramsItStarts(t *test
 	}
 	set := unitsByName(su)["."].Set
 	for _, p := range []string{"/lock/dep/dep.go", "/learn/main.go", "/testrun/main.go"} {
-		if !set.Contains(fixtureModule + p) {
+		if !set.Contains(strings.TrimPrefix(p, "/")) {
 			t.Errorf("the package's set does not place %s", p)
 		}
 	}
@@ -189,8 +189,8 @@ func TestDeriveGoPlacesThePackagesATestBinaryLinksAndTheProgramsItStarts(t *test
 func TestDeriveGoKeysASubtestSelectionOnItsPackagesTestBinary(t *testing.T) {
 	// Arrange: a selection narrowed to one subtest groups it under its path.
 	f := newFixture(t)
-	write(t, f.d.Repo, fixtureModule+"/lock/dep/dep.go", "package dep")
-	lockDir := filepath.Join(f.d.Module, "lock")
+	write(t, f.d.Repo, "lock/dep/dep.go", "package dep")
+	lockDir := filepath.Join(f.d.Repo, "lock")
 	f.d.GoList = func(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error) {
 		if dir != lockDir || !tests {
 			return fakeGoList(dir, tags, tests, patterns...)
@@ -212,7 +212,7 @@ func TestDeriveGoKeysASubtestSelectionOnItsPackagesTestBinary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Derive = %v, want the subtest keyed on its package's test binary", err)
 	}
-	if set := unitsByName(su)["./TestLock/a_case"].Set; set == nil || !set.Contains(fixtureModule+"/lock/dep/dep.go") {
+	if set := unitsByName(su)["./TestLock/a_case"].Set; set == nil || !set.Contains("lock/dep/dep.go") {
 		t.Fatalf("the subtest's set does not place the package's test binary's links")
 	}
 }
@@ -234,9 +234,9 @@ func integrationFixture(t *testing.T, f *fixture) (roster.Suite, suites.Units) {
 		"/learn/main_test.go":               "package main",
 		"/testrun/main_test.go":             "package main",
 	} {
-		write(t, f.d.Repo, fixtureModule+p, body)
+		write(t, f.d.Repo, strings.TrimPrefix(p, "/"), body)
 	}
-	lockDir := filepath.Join(f.d.Module, "lock")
+	lockDir := filepath.Join(f.d.Repo, "lock")
 	f.d.GoList = func(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error) {
 		mod := &GoModule{GoMod: filepath.Join(dir, "go.mod")}
 		switch filepath.Base(dir) {
@@ -283,7 +283,7 @@ func TestAnIntegrationPassIsKeyedOnWhatItsBuildsCompileAndWhatItReads(t *testing
 		{name: "a module's go.mod", edit: "/lock/go.mod"},
 		{name: "a declared data file", edit: "/prompts/p.md"},
 		{name: "ignored build output among the declared data", edit: "/prompts/out.bin",
-			ignored: Ignored{fixtureModule + "/prompts/out.bin"}, reused: true},
+			ignored: Ignored{"prompts/out.bin"}, reused: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -299,7 +299,7 @@ func TestAnIntegrationPassIsKeyedOnWhatItsBuildsCompileAndWhatItReads(t *testing
 				if strings.HasSuffix(tt.edit, "go.mod") {
 					body = "module lock\n\ngo 1.24"
 				}
-				write(t, f.d.Repo, fixtureModule+tt.edit, body)
+				write(t, f.d.Repo, strings.TrimPrefix(tt.edit, "/"), body)
 			}
 			f.d.Hashes = NewHashCache()
 
@@ -328,11 +328,11 @@ func TestAnIntegrationPassCannotReadAFileNoBuildCompiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	set := unitsByName(su)["integration[integration]"].Set
-	if !slices.Contains(set.Dirs(), fixtureModule+"/lock/integration") {
+	if !slices.Contains(set.Dirs(), "lock/integration") {
 		t.Errorf("Dirs = %v, want the tested package's directory, its binary's working directory", set.Dirs())
 	}
 	for _, p := range []string{"/lock/dep/dep_test.go", "/lock/dep/AGENTS.md", "/learn/main_test.go"} {
-		if set.Contains(fixtureModule + p) {
+		if set.Contains(strings.TrimPrefix(p, "/")) {
 			t.Errorf("the integration pass may read %s", p)
 		}
 	}
@@ -453,7 +453,7 @@ func webFixture(t *testing.T, f fixture) roster.Suite {
 		"/web/src/main.ts":                      `import "./engine.ts";`,
 		"/web/src/engine.ts":                    "export {}",
 	} {
-		write(t, f.d.Repo, fixtureModule+p, body)
+		write(t, f.d.Repo, strings.TrimPrefix(p, "/"), body)
 	}
 	return roster.Suite{Name: "web", Kind: roster.Vitest, Path: "web", IntegrationConfig: "vitest.integration.config.ts",
 		IntegrationBuild: []string{"npm", "run", "build"}, IntegrationEntries: []string{"build.mjs", "src/main.ts"},
@@ -498,7 +498,7 @@ func TestDeriveVitestKeysABatchOnEveryMembersGraph(t *testing.T) {
 		t.Fatalf("units = %+v, want the batch both holding both files", su.Units)
 	}
 	for _, p := range []string{"test/a.test.ts", "src/a.ts", "test/b.test.ts", "src/b.ts", "vitest.config.ts"} {
-		if !both.Set.Contains(fixtureModule + "/web/" + p) {
+		if !both.Set.Contains("web/" + p) {
 			t.Errorf("the batch's set does not place %s", p)
 		}
 	}
@@ -534,12 +534,12 @@ func TestDeriveVitestKeysEachBatchMemberOnItsOwnGraphAlone(t *testing.T) {
 		{b, []string{"test/b.test.ts", "src/b.ts", "vitest.config.ts", "src/dom.ts"}, []string{"test/a.test.ts", "src/a.ts"}},
 	} {
 		for _, p := range tc.has {
-			if !tc.set.Contains(fixtureModule + "/web/" + p) {
+			if !tc.set.Contains("web/" + p) {
 				t.Errorf("a member's set does not place %s", p)
 			}
 		}
 		for _, p := range tc.lack {
-			if tc.set.Contains(fixtureModule + "/web/" + p) {
+			if tc.set.Contains("web/" + p) {
 				t.Errorf("a member's set places its batch-mate's %s", p)
 			}
 		}
@@ -566,36 +566,36 @@ func TestDeriveVitestKeysEachFileOnItsOwnImportGraph(t *testing.T) {
 	byName := unitsByName(su)
 	a := byName["test/a.test.ts"].Set
 	for _, p := range []string{"test/a.test.ts", "src/a.ts", "vitest.config.ts", "alias.ts", "test/setup.ts", "test/global.ts", "src/dom.ts", "package.json"} {
-		if !a.Contains(fixtureModule + "/web/" + p) {
+		if !a.Contains("web/" + p) {
 			t.Errorf("a.test.ts's set does not place %s", p)
 		}
 	}
-	if !a.Contains(fixtureModule + "/testrun/vitest/items-reporter.mjs") {
+	if !a.Contains("testrun/vitest/items-reporter.mjs") {
 		t.Error("a.test.ts's set does not place the runner's reporter")
 	}
-	if a.Contains(fixtureModule+"/web/src/b.ts") || a.Contains(fixtureModule+"/web/test/b.test.ts") {
+	if a.Contains("web/src/b.ts") || a.Contains("web/test/b.test.ts") {
 		t.Error("a.test.ts's set places another file's graph")
 	}
 	for _, d := range []string{"web", "web/src", "web/test", "web/test/integration"} {
-		if !slices.Contains(a.Dirs(), fixtureModule+"/"+d) {
+		if !slices.Contains(a.Dirs(), d) {
 			t.Errorf("a.test.ts's set does not list %s, which vitest's discovery walks", d)
 		}
 	}
-	if slices.Contains(a.Dirs(), fixtureModule+"/web/node_modules") {
+	if slices.Contains(a.Dirs(), "web/node_modules") {
 		t.Error("a.test.ts's set lists the generated node_modules")
 	}
 	i := byName["test/integration/i.test.ts"].Set
 	for _, p := range []string{"vitest.integration.config.ts", "vitest.config.ts", "test/setup.ts", "test/integration/fixture.json"} {
-		if !i.Contains(fixtureModule + "/web/" + p) {
+		if !i.Contains("web/" + p) {
 			t.Errorf("the integration file's set does not place %s", p)
 		}
 	}
-	if i.Contains(fixtureModule + "/web/test/integration/unimported.json") {
+	if i.Contains("web/test/integration/unimported.json") {
 		t.Error("the integration file's set places what nothing names")
 	}
 	for _, check := range []string{"typecheck", "knip"} {
 		set := byName[check].Set
-		if set == nil || !set.Contains(fixtureModule+"/web/src/b.ts") || !set.Contains(fixtureModule+"/web/test/integration/unimported.json") {
+		if set == nil || !set.Contains("web/src/b.ts") || !set.Contains("web/test/integration/unimported.json") {
 			t.Errorf("the %s does not read the package's whole tree", check)
 		}
 	}
@@ -639,7 +639,7 @@ func TestDeriveVitestKeysEachIntegrationMemberOnWhatItsBuildCompiles(t *testing.
 				t.Fatal("no set")
 			}
 			for _, p := range compiled {
-				if got := tc.set.Contains(fixtureModule + "/web/" + p); got != tc.has {
+				if got := tc.set.Contains("web/" + p); got != tc.has {
 					t.Errorf("the set places %s = %v, want %v", p, got, tc.has)
 				}
 			}
@@ -662,10 +662,10 @@ func TestDeriveVitestFailures(t *testing.T) {
 			u.Splits = append(u.Splits, suites.Split{Group: "web[integration]/test/a.test.ts", Items: []string{"test/c.test.ts"}})
 		}, "cuts two splits into the batch test/a.test.ts"},
 		{"a setup file that is not there", func(f fixture, _ *suites.Units) {
-			write(t, f.d.Repo, fixtureModule+"/web/vitest.config.ts", `export default { test: { setupFiles: ["./test/gone.ts"] } }`)
+			write(t, f.d.Repo, "web/vitest.config.ts", `export default { test: { setupFiles: ["./test/gone.ts"] } }`)
 		}, "names the setup file"},
 		{"an integration entry that is not a file", func(f fixture, _ *suites.Units) {
-			if err := os.Remove(filepath.Join(f.d.Repo, fixtureModule, "web", "src", "main.ts")); err != nil {
+			if err := os.Remove(filepath.Join(f.d.Repo, "web", "src", "main.ts")); err != nil {
 				t.Fatal(err)
 			}
 		}, "web declares the integration entry src/main.ts, which is not a file"},
@@ -704,7 +704,7 @@ func lispFixture(t *testing.T, f fixture) roster.Suite {
 		"/lisp/testsupport/fakedaemon/go.mod": "module fakedaemon",
 		"/testrun/ert/driver.el":              "d",
 	} {
-		write(t, f.d.Repo, fixtureModule+p, body)
+		write(t, f.d.Repo, strings.TrimPrefix(p, "/"), body)
 	}
 	return roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp", Reuse: &roster.Reuse{}}
 }
@@ -736,7 +736,7 @@ func TestDeriveERTKeysABatchOnWhatEveryMemberLoads(t *testing.T) {
 		t.Fatalf("units = %+v, want the batch pooled holding both files", su.Units)
 	}
 	for _, p := range []string{"/lisp/test-a.el", "/lisp/a-fixtures.el", "/lisp/test-b.el"} {
-		if !pooled.Set.Contains(fixtureModule + p) {
+		if !pooled.Set.Contains(strings.TrimPrefix(p, "/")) {
 			t.Errorf("the batch's set does not place %s", p)
 		}
 	}
@@ -761,10 +761,10 @@ func TestDeriveERTKeysEachBatchMemberOnWhatItAloneLoads(t *testing.T) {
 	if a == nil || b == nil {
 		t.Fatalf("member sets = %v, want one per member", pooled.MemberSets)
 	}
-	if !a.Contains(fixtureModule+"/lisp/a-fixtures.el") || b.Contains(fixtureModule+"/lisp/a-fixtures.el") {
+	if !a.Contains("lisp/a-fixtures.el") || b.Contains("lisp/a-fixtures.el") {
 		t.Fatal("test-a.el's own load belongs to its set alone")
 	}
-	if !b.Contains(fixtureModule+"/lisp/test-b.el") || a.Contains(fixtureModule+"/lisp/test-b.el") {
+	if !b.Contains("lisp/test-b.el") || a.Contains("lisp/test-b.el") {
 		t.Fatal("test-b.el belongs to its own set alone")
 	}
 	if strings.Contains(pooled.MemberDescs["test-a.el"], "pooled") {
@@ -805,14 +805,14 @@ func TestDeriveERTKeysEachFileOnWhatItLoads(t *testing.T) {
 	byName := unitsByName(su)
 	a, b := byName["test-a.el"].Set, byName["test-b.el"].Set
 	for _, p := range []string{"/config.el", "/lisp/core.el", "/lisp/test-helpers.el", "/lisp/test-a.el", "/lisp/a-fixtures.el", "/testrun/ert/driver.el", "/lisp/testsupport/fakedaemon/go.mod"} {
-		if !a.Contains(fixtureModule + p) {
+		if !a.Contains(strings.TrimPrefix(p, "/")) {
 			t.Errorf("test-a.el's set does not place %s", p)
 		}
 	}
-	if !slices.Contains(a.Dirs(), fixtureModule+"/lisp") {
+	if !slices.Contains(a.Dirs(), "lisp") {
 		t.Error("test-a.el's set does not list the suite's directory, Emacs's default directory")
 	}
-	if b.Contains(fixtureModule+"/lisp/test-a.el") || b.Contains(fixtureModule+"/lisp/a-fixtures.el") {
+	if b.Contains("lisp/test-a.el") || b.Contains("lisp/a-fixtures.el") {
 		t.Error("test-b.el's set places what only test-a.el loads")
 	}
 	if !slices.Equal(su.Infra, []string{"ert:fakedaemon"}) {
@@ -829,7 +829,7 @@ func TestDeriveERTFailures(t *testing.T) {
 		{"a spec of no known kind", func(_ fixture, u *suites.Units) { u.Atomic = append(u.Atomic, spec("ert:mystery")) }, "is no file's or the fake daemon's build"},
 		{"a group of no batch", func(_ fixture, u *suites.Units) { u.Splits[0].Group = "ert" }, "is no batch group of ert"},
 		{"a module config.el loads that is not there", func(f fixture, _ *suites.Units) {
-			write(t, f.d.Repo, fixtureModule+"/config.el", `(zettel-workspace--load-module "gone")`)
+			write(t, f.d.Repo, "config.el", `(zettel-workspace--load-module "gone")`)
 		}, "loads the module gone"},
 	}
 	for _, tt := range tests {
@@ -863,7 +863,7 @@ func TestTheEnvelopeHoldsEveryUnitsInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !su.Envelope.Contains(fixtureModule + "/config.el") {
+	if !su.Envelope.Contains("config.el") {
 		t.Fatal("the envelope does not hold a unit's input")
 	}
 }
@@ -1011,14 +1011,14 @@ func TestDeriveGoRefusesWhatGitIgnoresOnlyForASuiteReadingSources(t *testing.T) 
 		sourcesOnly bool
 		want        []string
 	}{
-		{name: "a suite reading sources alone", sourcesOnly: true, want: []string{fixtureModule + "/lock/built"}},
+		{name: "a suite reading sources alone", sourcesOnly: true, want: []string{"lock/built"}},
 		{name: "any other suite"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
-			f.d.Ignored = Ignored{fixtureModule + "/lock/built"}
+			f.d.Ignored = Ignored{"lock/built"}
 			s := lockSuite
 			r := *s.Reuse
 			r.SourcesOnly = tt.sourcesOnly

@@ -34,7 +34,7 @@ set -euo pipefail
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 HELPER="$THIS_DIR/background.sh"
 MODULE_DIR="$(cd "$THIS_DIR/.." && pwd -P)"
-REPO_ROOT="$(cd "$MODULE_DIR/../../.." && pwd -P)"
+REPO_ROOT="$MODULE_DIR"
 
 # shellcheck source=lib-harness-report.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"

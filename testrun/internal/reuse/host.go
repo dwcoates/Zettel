@@ -19,13 +19,12 @@ import (
 func HostDeps(module, self, profileDir string, seats SeatHolder, log Logger) (Deps, error) {
 	abs, err := filepath.Abs(module)
 	if err != nil {
-		return Deps{}, fmt.Errorf("reuse: resolve the module root %s: %w", module, err)
+		return Deps{}, fmt.Errorf("reuse: resolve the repository root %s: %w", module, err)
 	}
-	realModule, err := filepath.EvalSymlinks(abs)
+	repo, err := filepath.EvalSymlinks(abs)
 	if err != nil {
-		return Deps{}, fmt.Errorf("reuse: resolve the module root %s: %w", module, err)
+		return Deps{}, fmt.Errorf("reuse: resolve the repository root %s: %w", module, err)
 	}
-	repo := filepath.Clean(filepath.Join(realModule, "..", "..", ".."))
 	roots, err := checkouts(repo)
 	if err != nil {
 		return Deps{}, err
@@ -38,12 +37,12 @@ func HostDeps(module, self, profileDir string, seats SeatHolder, log Logger) (De
 	if err != nil {
 		return Deps{}, err
 	}
-	bindings, err := ExecBindings(repo, realModule)
+	bindings, err := ExecBindings(repo)
 	if err != nil {
 		return Deps{}, err
 	}
 	return Deps{
-		Repo: repo, Module: realModule, DenyRoots: roots, Ignored: ignored, Bindings: bindings,
+		Repo: repo, DenyRoots: roots, Ignored: ignored, Bindings: bindings,
 		ListIgnored: func() (Ignored, error) { return ExecIgnored(repo) },
 		Store:       Store{Dir: storeDir}, GoList: MemoGoList(HeldGoList(seats, ExecGoList)), Hashes: NewHashCache(),
 		Toolchain: hostToolchain(), Environ: os.Environ(),

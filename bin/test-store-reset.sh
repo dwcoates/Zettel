@@ -132,7 +132,7 @@ arrange() { # CASE-NAME
         ln -s "$root/cache/zettel" "$home"
     done
     # The installed plists a bootstrap needs, named exactly as
-    # .claude/install.sh installs them.
+    # bin/zettel-install installs them.
     printf 'plist\n' >"$root/LaunchAgents/com.zettel.shim-store.plist"
     printf 'plist\n' >"$root/LaunchAgents/com.zettel.shim-claude-sidecar.plist"
     printf 'db\n'  >"$root/cache/zettel/store/events.db"

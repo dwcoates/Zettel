@@ -52,7 +52,7 @@ func handFoldedPushes(root string) ([]string, error) {
 // hand-rolled folds drift apart, the way one once held only two streams.
 func TestNoGoReaderFoldsAPushByHand(t *testing.T) {
 	// Arrange
-	root := moduleRootDir(t)
+	root := repoRoot(t)
 
 	// Act
 	offenders, err := handFoldedPushes(root)

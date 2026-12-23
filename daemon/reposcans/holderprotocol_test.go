@@ -21,7 +21,7 @@ var holderSpellings = regexp.MustCompile(`UnixRights|ParseUnixRights|"return "|"
 // request or a status itself.
 func TestOnlyTheSocketHolderPackageSpeaksItsProtocol(t *testing.T) {
 	// Arrange
-	root := moduleRootDir(t)
+	root := repoRoot(t)
 	home := filepath.Join(root, "agent-shim", "logging", "go", "sockethold")
 	scans, err := filepath.Abs(".")
 	if err != nil {

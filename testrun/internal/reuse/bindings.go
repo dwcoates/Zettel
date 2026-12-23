@@ -313,12 +313,11 @@ func goSanitized(path string) string {
 	}, path)
 }
 
-// ExecBindings indexes the module's protobuf sources (MODULE/proto/src) by
+// ExecBindings indexes the repository's protobuf sources (REPO/proto/src) by
 // asking protoc for their descriptors with no source info, the generated
-// code living under MODULE/proto/gen/ (both repository-relative through
-// REPO).
-func ExecBindings(repo, module string) (*Bindings, error) {
-	src := filepath.Join(module, "proto", "src")
+// code living under REPO/proto/gen/.
+func ExecBindings(repo string) (*Bindings, error) {
+	src := filepath.Join(repo, "proto", "src")
 	var files []string
 	err := filepath.WalkDir(src, func(p string, e os.DirEntry, err error) error {
 		if err != nil {
@@ -357,7 +356,7 @@ func ExecBindings(repo, module string) (*Bindings, error) {
 	if err := proto.Unmarshal(raw, set); err != nil {
 		return nil, fmt.Errorf("reuse: parse the descriptor set: %w", err)
 	}
-	gen, err := filepath.Rel(repo, filepath.Join(module, "proto", "gen"))
+	gen, err := filepath.Rel(repo, filepath.Join(repo, "proto", "gen"))
 	if err != nil {
 		return nil, err
 	}

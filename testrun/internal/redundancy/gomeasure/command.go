@@ -67,7 +67,7 @@ func rosterSuites(names, module string) ([]Suite, string, error) {
 	if len(list) > 1 && module == "" {
 		return nil, "", fmt.Errorf("-roster-suite names several suites, so -module must name the mutated one")
 	}
-	l := suites.Layout{Module: root}
+	l := suites.Layout{Repo: root}
 	var out []Suite
 	for _, name := range list {
 		s, ok := roster.Lookup(name)

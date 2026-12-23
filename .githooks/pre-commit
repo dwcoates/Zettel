@@ -23,7 +23,7 @@
 # Install once per clone:
 #   git config core.hooksPath .githooks
 #
-# Installed by .claude/install.sh into the repo's git hooks dir.  The
+# Installed by bin/zettel-install into the repo's git hooks dir.  The
 # marker string below lets install/uninstall recognize this script as
 # managed (so it can be refreshed or removed without touching foreign
 # pre-commit hooks).  Don't edit the marker.

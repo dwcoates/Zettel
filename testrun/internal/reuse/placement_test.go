@@ -22,22 +22,22 @@ func TestUnplacedNamesEveryFileNoRegionHolds(t *testing.T) {
 		t.Fatal(err)
 	}
 	files := []string{
-		fixtureModule + "/lock/lock.go",           // the keyed suite's build graph
-		fixtureModule + "/prompts/p.md",           // the keyed suite's declared input
-		fixtureModule + "/bin/test-background.sh", // a never-reused suite's own script
-		fixtureModule + "/e2e/world_test.go",      // a never-reused suite's own tree
-		fixtureModule + "/scripts/x.sh",           // an always-run region
-		fixtureModule + "/docs/guide.md",          // read by no suite
-		"README.md",                               // read by no suite, at the repository root
-		fixtureModule + "/newsystem/main.go",      // nowhere
-		fixtureModule + "/lock/sub/inner.go",      // under a flat directory, so nowhere
+		"lock/lock.go",           // the keyed suite's build graph
+		"prompts/p.md",           // the keyed suite's declared input
+		"bin/test-background.sh", // a never-reused suite's own script
+		"e2e/world_test.go",      // a never-reused suite's own tree
+		"scripts/x.sh",           // an always-run region
+		"docs/guide.md",          // read by no suite
+		"README.md",              // read by no suite, at the repository root
+		"newsystem/main.go",      // nowhere
+		"lock/sub/inner.go",      // under a flat directory, so nowhere
 	}
 
 	// Act
 	got := regions.Unplaced(files)
 
 	// Assert
-	want := []string{fixtureModule + "/lock/sub/inner.go", fixtureModule + "/newsystem/main.go"}
+	want := []string{"lock/sub/inner.go", "newsystem/main.go"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("Unplaced = %v, want %v", got, want)
 	}
@@ -91,7 +91,7 @@ func TestTheRostersPlacementListsAreNarrow(t *testing.T) {
 	// that broad would place code no suite tests.
 	for _, list := range [][]string{roster.AlwaysRunRegions, roster.ReadByNoSuite} {
 		for _, p := range list {
-			if p == "/" || p == "./" || p == "" || p == "/modules/" || p == "/modules/app/" {
+			if p == "/" || p == "./" || p == "" {
 				t.Errorf("%q is too broad to be a placement", p)
 			}
 		}
@@ -107,10 +107,9 @@ func TestPlaceRosterPath(t *testing.T) {
 		dirs    []string
 		trees   []string
 	}{
-		{"a subtree", "prompts/", false, nil, nil, []string{fixtureModule + "/prompts"}},
-		{"a file", "bin/x.sh", false, []string{fixtureModule + "/bin/x.sh"}, nil, nil},
-		{"a file with its directory's listing", "bin/x.sh", true, []string{fixtureModule + "/bin/x.sh"}, []string{fixtureModule + "/bin"}, nil},
-		{"a repository-relative file", "/README.md", false, []string{"README.md"}, nil, nil},
+		{"a subtree", "prompts/", false, nil, nil, []string{"prompts"}},
+		{"a file", "bin/x.sh", false, []string{"bin/x.sh"}, nil, nil},
+		{"a file with its directory's listing", "bin/x.sh", true, []string{"bin/x.sh"}, []string{"bin"}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

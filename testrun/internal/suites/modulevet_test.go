@@ -77,7 +77,7 @@ func TestGoVetCheckRefusesOneCheckForTwoPackages(t *testing.T) {
 func TestAModulePassVetsEachPackageByItsOwnCheck(t *testing.T) {
 	// Arrange: p has tests; q, untested, is only vetted.
 	module := goPackageFixture(t, "func TestA(t *testing.T) {}\n")
-	l := Layout{Module: module, Work: t.TempDir(), Self: "/testrun"}
+	l := Layout{Repo: module, Work: t.TempDir(), Self: "/testrun"}
 
 	// Act
 	u, err := goModuleUnitsForPackages(l, roster.Suite{Name: "m"}, module, []string{"p"}, "q")

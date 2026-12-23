@@ -138,14 +138,14 @@ func TestResolve(t *testing.T) {
 	tests := []struct {
 		name, path, want string
 	}{
-		{"a module-relative path", "daemon/go.mod", "/r/daemon/go.mod"},
-		{"a repository-relative path", "/.githooks/pre-commit", "/r/.githooks/pre-commit"},
+		{"a file", "daemon/go.mod", "/r/daemon/go.mod"},
+		{"a hidden directory's file", ".githooks/pre-commit", "/r/.githooks/pre-commit"},
 		{"a subtree keeps no trailing slash", "prompts/", "/r/prompts"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := Resolve("/r", "/r", tt.path)
+			got := Resolve("/r", tt.path)
 
 			// Assert
 			if got != tt.want {
@@ -507,7 +507,7 @@ func TestTheShimsIntegrationEntriesAreItsBundlesEntryAndBuildScript(t *testing.T
 	if !ok {
 		t.Fatal("the roster holds no shim suite")
 	}
-	pkg := Resolve(testdir.RepoRoot(t), testdir.ModuleRoot(t), s.Path)
+	pkg := Resolve(testdir.RepoRoot(t), s.Path)
 	script, err := os.ReadFile(filepath.Join(pkg, "build.mjs"))
 	if err != nil {
 		t.Fatal(err)
@@ -669,7 +669,7 @@ func TestCheckRefusesTwoSuitesWritingOneBuildDirectory(t *testing.T) {
 // the launcher suite's.
 func TestTheProtoSuiteBuildsItsSwiftPluginOutsideTheLaunchersBuildDirectory(t *testing.T) {
 	// Arrange
-	module := testdir.ModuleRoot(t)
+	module := testdir.RepoRoot(t)
 	proto, okProto := Lookup("proto")
 	launcher, okLauncher := Lookup("launcher")
 	if !okProto || !okLauncher {

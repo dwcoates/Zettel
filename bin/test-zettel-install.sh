@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
-# test-install.sh — tests for .claude/install.sh.
+# test-zettel-install.sh — tests for bin/zettel-install.
 #
 # Each test builds a self-contained synthetic repo in a tmpdir
-# (install.sh + manifest + pre-commit hook + local-skill dirs), inits it
-# as a git repo, and runs install.sh against a fake HOME.  The real host
+# (zettel-install + manifest + pre-commit hook + local-skill dirs), inits it
+# as a git repo, and runs zettel-install against a fake HOME.  The real host
 # ~/.claude/ and the real repo's git config are never touched.
 #
 # NO REAL GIT RUNS HERE (owner rule).  The synthetic repo is bin/fake-git.sh's
-# model (its repository directory is .fakegit, so the hooks dir install.sh
+# model (its repository directory is .fakegit, so the hooks dir zettel-install
 # resolves is .fakegit/hooks), installed as the only `git` on PATH for the
-# harness and install.sh; the harness refuses to start if any other `git`
+# harness and zettel-install; the harness refuses to start if any other `git`
 # would answer.
 #
 # Focuses on the skill install/uninstall logic (always symlink straight
 # to the canonical impl, NO cache fallback, FAIL HARD when an impl is
 # absent) and the pre-commit hook install/uninstall logic.
 #
-# Run with:   bash .claude/test-install.sh
+# Run with:   bash bin/test-zettel-install.sh
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -33,19 +33,19 @@ mkdir -p "$FAKE_GIT_BIN"
 ln -s "$REPO_ROOT/bin/fake-git.sh" "$FAKE_GIT_BIN/git"
 export PATH="$FAKE_GIT_BIN:$PATH"
 if [ "$(command -v git)" != "$FAKE_GIT_BIN/git" ]; then
-  echo "test-install.sh: the fake git is not the git on PATH; refusing to run real git" >&2
+  echo "test-zettel-install.sh: the fake git is not the git on PATH; refusing to run real git" >&2
   exit 2
 fi
 
-# shellcheck source=../bin/lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../bin/lib-harness-report.sh"
+# shellcheck source=lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
 
-# Local skills install.sh expects to find under skills/.
+# Local skills zettel-install expects to find under skills/.
 # zettel-debug is deliberately absent: it is PROJECT-scoped (checked-in
 # <repo>/.claude/skills symlink), not a user-level installed skill.
 LOCAL_SKILL_NAMES=( zettel-profile zettel-tests zettel-runtime zettel-merge-queue zettel-workspaces )
 
-# Build a synthetic repo containing a fresh copy of install.sh and the
+# Build a synthetic repo containing a fresh copy of zettel-install and the
 # requirements runner it delegates to, the pre-commit hook, and a requirements
 # manifest naming the local skills, the hook, and one external skill 'foo'
 # whose source is $1 (reached through FOO_SKILL_ROOT, as a real external skill
@@ -57,7 +57,7 @@ mkfake_repo() {
   local impl_path="${1:-$root/impl/foo}"
   local module="$root"
   mkdir -p "$root/.claude" "$root/.githooks" "$module/bin" "$module/skills"
-  cp "$REPO_ROOT/.claude/install.sh" "$root/.claude/install.sh"
+  cp "$REPO_ROOT/bin/zettel-install" "$root/bin/zettel-install"
   cp "$REPO_ROOT/bin/requirements.sh" "$module/bin/requirements.sh"
   cp "$REPO_ROOT/bin/lib-worktrees.sh" "$module/bin/lib-worktrees.sh"
   cp "$REPO_ROOT/bin/lib-service.sh" "$module/bin/lib-service.sh"
@@ -65,7 +65,7 @@ mkfake_repo() {
   cp "$REPO_ROOT/bin/lib-doom.sh" "$module/bin/lib-doom.sh"
   cp "$REPO_ROOT/bin/lib-signing.sh" "$module/bin/lib-signing.sh"
   cp "$REPO_ROOT/.githooks/pre-commit" "$root/.githooks/pre-commit"
-  chmod +x "$root/.claude/install.sh" "$module/bin/requirements.sh" "$root/.githooks/pre-commit"
+  chmod +x "$root/bin/zettel-install" "$module/bin/requirements.sh" "$root/.githooks/pre-commit"
   # Create the default impl only when the caller did not supply one.
   if [ -z "${1:-}" ]; then
     mkdir -p "$root/impl/foo"
@@ -104,14 +104,14 @@ mkfake_home() {
   echo "$home"
 }
 
-# Run install.sh in the isolated repo with fake HOME, capturing the exit
+# Run zettel-install in the isolated repo with fake HOME, capturing the exit
 # code into LAST_RC and stdout+stderr into $repo/.install.log.
 LAST_RC=0
 run_install() {
   local repo="$1" home="$2" action="${3:-install}"
   set +e
   HOME="$home" FOO_SKILL_ROOT="$(cat "$repo/.foo-skill-root")" MULTI_REPO_CONFIG_DIR="${WORK_CONFIG:-}" \
-    bash "$repo/.claude/install.sh" "$action" >"$repo/.install.log" 2>&1
+    bash "$repo/bin/zettel-install" "$action" >"$repo/.install.log" 2>&1
   LAST_RC=$?
   set -e
 }
@@ -265,21 +265,21 @@ test_install_rejects_nonmain_worktree_impl() {
   cleanup "$repo" "$home"
 }
 
-# --- install: local skills link to the MAIN worktree even when install.sh
+# --- install: local skills link to the MAIN worktree even when zettel-install
 #     is invoked from a linked worktree (symlinks must never dangle on prune) ---
 test_local_skills_link_to_main_worktree() {
   local repo home; repo="$(mkfake_repo)"; home="$(mkfake_home)"
   git -C "$repo" add -A
   git -C "$repo" commit -qm init >/dev/null
   git -C "$repo" worktree add -q --detach "$repo/linked-wt" >/dev/null
-  # Invoke install.sh from the LINKED worktree's own checkout.
+  # Invoke zettel-install from the LINKED worktree's own checkout.
   set +e
   HOME="$home" FOO_SKILL_ROOT="$(cat "$repo/.foo-skill-root")" \
-    bash "$repo/linked-wt/.claude/install.sh" install >"$repo/.install.log" 2>&1
+    bash "$repo/linked-wt/bin/zettel-install" install >"$repo/.install.log" 2>&1
   LAST_RC=$?
   set -e
   local actual; actual="$(readlink "$home/.claude/skills/zettel-profile" 2>/dev/null || echo MISSING)"
-  # install.sh links to the PHYSICAL main-worktree path (matching git's
+  # zettel-install links to the PHYSICAL main-worktree path (matching git's
   # canonical `worktree list` output), so canonicalize the tmpdir-based
   # expectation too (mktemp yields /var/... which symlinks to /private/var/...
   # on macOS).
@@ -742,7 +742,7 @@ run_install_path() {
   local repo="$1" home="$2" bin="$3" prefix="$4" action="${5:-install}"
   set +e
   HOME="$home" FOO_SKILL_ROOT="$(cat "$repo/.foo-skill-root")" ZETTEL_BIN_DIR="$bin" PATH="$prefix:$PATH" \
-    bash "$repo/.claude/install.sh" "$action" >"$repo/.install.log" 2>&1
+    bash "$repo/bin/zettel-install" "$action" >"$repo/.install.log" 2>&1
   LAST_RC=$?
   set -e
 }
@@ -864,7 +864,7 @@ test_every_link_kind_checks_through_check_link() {
   fi
 }
 
-echo "=== test-install.sh ==="
+echo "=== test-zettel-install.sh ==="
 test_install_fresh_symlinks_to_impl
 test_install_default_action_exits_zero
 test_uninstall_default_action_exits_zero

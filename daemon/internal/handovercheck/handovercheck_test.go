@@ -144,10 +144,10 @@ func request(t *testing.T) (Request, *bytes.Buffer) {
 	t.Helper()
 	log := &bytes.Buffer{}
 	repo := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(repo, "modules", "app", "zettel", "daemon"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(repo, "daemon"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return Request{Repo: repo, Module: "modules/app/zettel", Tip: "0123456789abcdef", WorkDir: t.TempDir(), Log: log}, log
+	return Request{Repo: repo, Tip: "0123456789abcdef", WorkDir: t.TempDir(), Log: log}, log
 }
 
 func TestCheckVerdicts(t *testing.T) {

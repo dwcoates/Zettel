@@ -145,7 +145,7 @@ func TestHandChildWalksTellsAListFromATree(t *testing.T) {
 
 func TestChildGettersReadsTheGeneratedCode(t *testing.T) {
 	// Arrange
-	generated := filepath.Join(moduleRootDir(t), "proto", "gen")
+	generated := filepath.Join(repoRoot(t), "proto", "gen")
 
 	// Act
 	got := childGetters(t, generated)

@@ -55,7 +55,7 @@ func TestTheLogSiteScanGuardRecognizesAHandRolledScan(t *testing.T) {
 // runtime's scan fails the same way on the same faults.
 func TestEveryLogSiteScanTakesTheSharedShape(t *testing.T) {
 	// Arrange
-	root := moduleRootDir(t)
+	root := repoRoot(t)
 	var found []string
 
 	// Act
@@ -99,7 +99,7 @@ func TestEveryLogSiteScanTakesTheSharedShape(t *testing.T) {
 // and the one render every logger shares.
 func TestNoLoggerGuardsAForwardedMessageByHand(t *testing.T) {
 	// Arrange
-	root := moduleRootDir(t)
+	root := repoRoot(t)
 
 	// Act
 	err := repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {

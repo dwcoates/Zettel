@@ -35,7 +35,7 @@ func TestBaselineUnitWaitsForEveryChunkAndReport(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			l := suites.Layout{Repo: "/r", Module: "/r/m", Work: "/w"}
+			l := suites.Layout{Repo: "/r", Work: "/w"}
 			d := Deps{Self: "/testrun", RunLog: "/logs/run-1/test-all.log", Git: func(string) (string, string, error) { return "master", "abc123", nil }}
 
 			// Act
@@ -64,7 +64,7 @@ func TestBaselineUnitArgvParses(t *testing.T) {
 	for _, selected := range [][]string{nil, {"e2e", "e2e-kit"}} {
 		// Arrange
 		d := Deps{Self: "/testrun", RunLog: "/logs/x.log", Git: func(string) (string, string, error) { return "master", "c", nil }}
-		u, _, err := baselineUnit(suites.Layout{Repo: "/r", Module: "/m", Work: "/w"}, d, selected, nil)
+		u, _, err := baselineUnit(suites.Layout{Repo: "/r", Work: "/w"}, d, selected, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -2535,7 +2535,7 @@ func deployConfigFiles(p paths, log dlog.Logger) lifecycleconfig.Files {
 			dlog.Context{"snapshot": p.LifecycleSnapshot, "cause": err.Error()})
 		return lifecycleconfig.OnDisk{}
 	}
-	repository := checkout.Repository(p.Checkout)
+	repository := p.Checkout
 	log.Info(graphOperation, "this daemon reads its own repository's deploy config from its build's snapshot",
 		dlog.Context{"snapshot": p.LifecycleSnapshot, "repository": repository})
 	return lifecycleconfig.Pinned{Repository: repository, Snapshot: p.LifecycleSnapshot, Disk: lifecycleconfig.OnDisk{}}

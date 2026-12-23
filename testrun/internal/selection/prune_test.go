@@ -89,7 +89,7 @@ func pruneTree(t *testing.T) suites.Layout {
 			t.Fatal(err)
 		}
 	}
-	return suites.Layout{Repo: repo, Module: module}
+	return suites.Layout{Repo: repo}
 }
 
 // aLister is the listing of pruneTree's cases as they stand.
@@ -115,30 +115,30 @@ func TestPruneKeepsOrDropsEachCase(t *testing.T) {
 		sel        *testrunv1.TestSelection
 		wantDetail string // "" keeps the case
 	}{
-		{name: "a Go package that holds tests is kept", sel: goAll(mod + "daemon/internal/merge")},
-		{name: "a Go test the package defines is kept", sel: goNamed(mod+"daemon/internal/merge", whole("TestLands"))},
-		{name: "a renamed Go test is dropped", sel: goNamed(mod+"daemon/internal/merge", whole("TestLandsOld")), wantDetail: "no longer defines TestLandsOld"},
-		{name: "a deleted Go package is dropped", sel: goAll(mod + "daemon/internal/gone"), wantDetail: "no longer in the tree"},
-		{name: "a Go package with no test left is dropped", sel: goAll(mod + "daemon/internal/empty"), wantDetail: "holds no test any more"},
-		{name: "a vitest test the file collects is kept", sel: vitestNamed(mod+"webapp/test/feed.test.ts", "feed draws a row")},
-		{name: "a vitest describe block the file collects is kept", sel: vitestNamed(mod+"webapp/test/feed.test.ts", "feed")},
-		{name: "a vitest test named as vitest joins its levels is kept", sel: vitestNamed(mod+"webapp/test/feed.test.ts", "feed > draws a row")},
-		{name: "a whole vitest file the suite collects is kept", sel: vitestAll(mod + "webapp/test/feed.test.ts")},
-		{name: "a renamed vitest test is dropped", sel: vitestNamed(mod+"webapp/test/feed.test.ts", "feed draws a column"), wantDetail: `no longer defines "feed draws a column"`},
-		{name: "a name that only prefixes a word of a test is dropped", sel: vitestNamed(mod+"webapp/test/feed.test.ts", "feed draw"), wantDetail: "no longer defines"},
-		{name: "a deleted vitest file is dropped", sel: vitestAll(mod + "webapp/test/gone.test.ts"), wantDetail: "no longer in the tree"},
-		{name: "a vitest file no config collects is dropped", sel: vitestAll(mod + "webapp/test/uncollected.test.ts"), wantDetail: "collects no test in it"},
+		{name: "a Go package that holds tests is kept", sel: goAll("daemon/internal/merge")},
+		{name: "a Go test the package defines is kept", sel: goNamed("daemon/internal/merge", whole("TestLands"))},
+		{name: "a renamed Go test is dropped", sel: goNamed("daemon/internal/merge", whole("TestLandsOld")), wantDetail: "no longer defines TestLandsOld"},
+		{name: "a deleted Go package is dropped", sel: goAll("daemon/internal/gone"), wantDetail: "no longer in the tree"},
+		{name: "a Go package with no test left is dropped", sel: goAll("daemon/internal/empty"), wantDetail: "holds no test any more"},
+		{name: "a vitest test the file collects is kept", sel: vitestNamed("webapp/test/feed.test.ts", "feed draws a row")},
+		{name: "a vitest describe block the file collects is kept", sel: vitestNamed("webapp/test/feed.test.ts", "feed")},
+		{name: "a vitest test named as vitest joins its levels is kept", sel: vitestNamed("webapp/test/feed.test.ts", "feed > draws a row")},
+		{name: "a whole vitest file the suite collects is kept", sel: vitestAll("webapp/test/feed.test.ts")},
+		{name: "a renamed vitest test is dropped", sel: vitestNamed("webapp/test/feed.test.ts", "feed draws a column"), wantDetail: `no longer defines "feed draws a column"`},
+		{name: "a name that only prefixes a word of a test is dropped", sel: vitestNamed("webapp/test/feed.test.ts", "feed draw"), wantDetail: "no longer defines"},
+		{name: "a deleted vitest file is dropped", sel: vitestAll("webapp/test/gone.test.ts"), wantDetail: "no longer in the tree"},
+		{name: "a vitest file no config collects is dropped", sel: vitestAll("webapp/test/uncollected.test.ts"), wantDetail: "collects no test in it"},
 		{name: "an ERT file the roster loads is kept", sel: ertAll("test-wire.el")},
 		{name: "an ERT test the file defines is kept", sel: ertNamed("test-wire.el", "test-wire-decodes")},
 		{name: "a renamed ERT test is dropped", sel: ertNamed("test-wire.el", "test-wire-encodes"), wantDetail: "no longer defines test-wire-encodes"},
 		{name: "an ERT file the roster no longer loads is dropped", sel: ertAll("test-orphan.el"), wantDetail: "roster no longer loads it"},
 		{name: "a deleted ERT file is dropped", sel: ertAll("test-gone.el"), wantDetail: "no longer in the tree"},
 		{name: "an ERT file a suite's own glob runs is kept", sel: ertAll("test-rules-scan.el")},
-		{name: "a harness group it lists is kept", sel: harness(mod+"bin/test-readiness-report.sh", "report")},
-		{name: "a whole harness is kept", sel: harness(mod + "bin/test-background.sh")},
-		{name: "a harness group it no longer lists is dropped", sel: harness(mod+"bin/test-readiness-report.sh", "gone"), wantDetail: "no longer lists the group gone"},
-		{name: "a group of a harness that lists none is dropped", sel: harness(mod+"bin/test-background.sh", "report"), wantDetail: "no longer lists groups"},
-		{name: "a deleted harness is dropped", sel: harness(mod + "bin/test-gone.sh"), wantDetail: "no longer in the tree"},
+		{name: "a harness group it lists is kept", sel: harness("bin/test-readiness-report.sh", "report")},
+		{name: "a whole harness is kept", sel: harness("bin/test-background.sh")},
+		{name: "a harness group it no longer lists is dropped", sel: harness("bin/test-readiness-report.sh", "gone"), wantDetail: "no longer lists the group gone"},
+		{name: "a group of a harness that lists none is dropped", sel: harness("bin/test-background.sh", "report"), wantDetail: "no longer lists groups"},
+		{name: "a deleted harness is dropped", sel: harness("bin/test-gone.sh"), wantDetail: "no longer in the tree"},
 		{name: "a roster suite is kept", sel: suiteSel("daemon")},
 		{name: "a suite the roster dropped is dropped", sel: suiteSel("retired-suite"), wantDetail: "no such suite any more"},
 	}
@@ -171,7 +171,7 @@ func TestPruneKeepsOrDropsEachCase(t *testing.T) {
 func TestPruneKeepsTheRequestsOptionsAndOrder(t *testing.T) {
 	// Arrange
 	l := pruneTree(t)
-	a, gone, b := goNamed(mod+"daemon/internal/merge", whole("TestLands")), suiteSel("retired-suite"), ertAll("test-wire.el")
+	a, gone, b := goNamed("daemon/internal/merge", whole("TestLands")), suiteSel("retired-suite"), ertAll("test-wire.el")
 	req := &testrunv1.TestRunRequest{Selections: []*testrunv1.TestSelection{a, gone, b}, DropMissing: true, PlanOnly: true, Remeasure: true}
 
 	// Act
@@ -189,9 +189,9 @@ func TestPruneListsAVitestPackageOncePerConfig(t *testing.T) {
 	l := pruneTree(t)
 	list := aLister()
 	req := &testrunv1.TestRunRequest{DropMissing: true, Selections: []*testrunv1.TestSelection{
-		vitestNamed(mod+"webapp/test/feed.test.ts", "feed draws a row"),
-		vitestNamed(mod+"webapp/test/feed.test.ts", "feed scrolls"),
-		vitestAll(mod + "webapp/test/uncollected.test.ts"),
+		vitestNamed("webapp/test/feed.test.ts", "feed draws a row"),
+		vitestNamed("webapp/test/feed.test.ts", "feed scrolls"),
+		vitestAll("webapp/test/uncollected.test.ts"),
 	}}
 
 	// Act
@@ -209,7 +209,7 @@ func TestPruneFindsAVitestFileItsIntegrationConfigCollects(t *testing.T) {
 	l := pruneTree(t)
 	list := aLister()
 	list.vitest["vitest.integration.config.ts"] = map[string][]string{"test/uncollected.test.ts": {"integration > boots"}}
-	sel := vitestNamed(mod+"webapp/test/uncollected.test.ts", "integration boots")
+	sel := vitestNamed("webapp/test/uncollected.test.ts", "integration boots")
 
 	// Act
 	kept, dropped, err := Prune(&testrunv1.TestRunRequest{DropMissing: true, Selections: []*testrunv1.TestSelection{sel}}, l, list)
@@ -233,7 +233,7 @@ func TestPruneListsARuleFileUnderItsSuitesOwnConfig(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			l := pruneTree(t)
-			rule := filepath.Join(l.Module, "webapp", "rules", "a.rules.test.ts")
+			rule := filepath.Join(l.Repo, "webapp", "rules", "a.rules.test.ts")
 			if err := os.MkdirAll(filepath.Dir(rule), 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -242,7 +242,7 @@ func TestPruneListsARuleFileUnderItsSuitesOwnConfig(t *testing.T) {
 			}
 			list := aLister()
 			list.vitest[tt.config] = map[string][]string{"rules/a.rules.test.ts": {"the rule > holds"}}
-			sel := vitestNamed(mod+"webapp/rules/a.rules.test.ts", "the rule holds")
+			sel := vitestNamed("webapp/rules/a.rules.test.ts", "the rule holds")
 
 			// Act
 			kept, dropped, err := Prune(&testrunv1.TestRunRequest{DropMissing: true, Selections: []*testrunv1.TestSelection{sel}}, l, list)
@@ -269,10 +269,10 @@ func TestPruneRefusesASelectionThatIsNotOneCase(t *testing.T) {
 		name string
 		sel  *testrunv1.TestSelection
 	}{
-		{name: "two Go tests", sel: goNamed(mod+"daemon/internal/merge", whole("TestLands"), whole("TestFails"))},
-		{name: "a Go subtest path", sel: goNamed(mod+"daemon/internal/merge", sub("TestLands", []string{"a_case"}))},
-		{name: "two vitest names", sel: vitestNamed(mod+"webapp/test/feed.test.ts", "feed scrolls", "feed draws a row")},
-		{name: "two harness groups", sel: harness(mod+"bin/test-readiness-report.sh", "report", "summary")},
+		{name: "two Go tests", sel: goNamed("daemon/internal/merge", whole("TestLands"), whole("TestFails"))},
+		{name: "a Go subtest path", sel: goNamed("daemon/internal/merge", sub("TestLands", []string{"a_case"}))},
+		{name: "two vitest names", sel: vitestNamed("webapp/test/feed.test.ts", "feed scrolls", "feed draws a row")},
+		{name: "two harness groups", sel: harness("bin/test-readiness-report.sh", "report", "summary")},
 		{name: "every suite", sel: &testrunv1.TestSelection{Target: &testrunv1.TestSelection_EverySuite{EverySuite: &testrunv1.TestSelectionEverySuite{}}}},
 		{name: "no target", sel: &testrunv1.TestSelection{}},
 	}
@@ -298,10 +298,10 @@ func TestPruneFailsOnAListingThatFailsRatherThanDropping(t *testing.T) {
 		errOn string
 		sel   *testrunv1.TestSelection
 	}{
-		{name: "the Go listing", errOn: "go", sel: goAll(mod + "daemon/internal/merge")},
-		{name: "the vitest listing", errOn: "vitest", sel: vitestAll(mod + "webapp/test/feed.test.ts")},
+		{name: "the Go listing", errOn: "go", sel: goAll("daemon/internal/merge")},
+		{name: "the vitest listing", errOn: "vitest", sel: vitestAll("webapp/test/feed.test.ts")},
 		{name: "the ERT listing", errOn: "ert", sel: ertNamed("test-wire.el", "test-wire-decodes")},
-		{name: "the harness listing", errOn: "harness", sel: harness(mod+"bin/test-readiness-report.sh", "report")},
+		{name: "the harness listing", errOn: "harness", sel: harness("bin/test-readiness-report.sh", "report")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -327,7 +327,7 @@ func TestPruneFailsOnAListingThatFailsRatherThanDropping(t *testing.T) {
 // collects the file, so each is named as the run names it.
 func vitest5Npx(t *testing.T, l suites.Layout, file string, parsed, collected []string) {
 	t.Helper()
-	webapp := filepath.Join(l.Module, "webapp")
+	webapp := filepath.Join(l.Repo, "webapp")
 	bin := t.TempDir()
 	answer := func(names []string) string {
 		entries := []map[string]string{}
@@ -345,7 +345,7 @@ func vitest5Npx(t *testing.T, l suites.Layout, file string, parsed, collected []
 		filepath.Join(bin, "collected.json"): answer(collected),
 		filepath.Join(bin, "npx"): "#!/bin/sh\ncase \" $* \" in\n*\" --staticParse=false \"*) cat '" + bin + "/collected.json' ;;\n" +
 			"*) cat '" + bin + "/parsed.json' ;;\nesac\n",
-		filepath.Join(l.Module, "bin", "ensure-deps.sh"):                "#!/bin/sh\n",
+		filepath.Join(l.Repo, "bin", "ensure-deps.sh"):                  "#!/bin/sh\n",
 		filepath.Join(webapp, "node_modules", "vitest", "package.json"): `{"version":"5.1.1"}`,
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -378,7 +378,7 @@ func TestPruneJudgesAVitestCaseByTheTitlesVitestCollects(t *testing.T) {
 			// Arrange
 			l := pruneTree(t)
 			vitest5Npx(t, l, file, parsed, collected)
-			sel := vitestNamed(mod+"webapp/"+file, tt.want)
+			sel := vitestNamed("webapp/"+file, tt.want)
 			req := &testrunv1.TestRunRequest{Selections: []*testrunv1.TestSelection{sel}, DropMissing: true}
 
 			// Act

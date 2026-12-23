@@ -213,7 +213,7 @@ func TestExecBindingsIndexesTheProtoSources(t *testing.T) {
 	}
 
 	// Act
-	b, err := ExecBindings(repo, filepath.Join(repo, "m"))
+	b, err := ExecBindings(repo)
 
 	// Assert
 	if err != nil {

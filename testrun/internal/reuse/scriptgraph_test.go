@@ -3,6 +3,7 @@ package reuse
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"zettel/testrun/roster"
@@ -16,7 +17,7 @@ var graphSuite = roster.Suite{Name: "graph", Kind: roster.Script, Path: "bin/tes
 func graphFixture(t *testing.T) fixture {
 	t.Helper()
 	f := newFixture(t)
-	bin := filepath.Join(f.d.Module, "bin")
+	bin := filepath.Join(f.d.Repo, "bin")
 	for name, body := range map[string]string{
 		"test-g.sh": `. "$(dirname "$0")/lib-a.sh"`,
 		"lib-a.sh":  `"$BIN/helper.sh" --go`,
@@ -42,11 +43,11 @@ func TestAScriptGraphPlacesEveryScriptItsScriptsName(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"/bin/test-g.sh", "/bin/lib-a.sh", "/bin/helper.sh"} {
-		if !set.Contains(fixtureModule + p) {
+		if !set.Contains(strings.TrimPrefix(p, "/")) {
 			t.Errorf("the envelope does not place %s", p)
 		}
 	}
-	if set.Contains(fixtureModule + "/bin/other.sh") {
+	if set.Contains("bin/other.sh") {
 		t.Error("the envelope places a script no placed script names")
 	}
 }
@@ -64,7 +65,7 @@ func TestAScriptGraphPlacesItsDirectorysListing(t *testing.T) {
 	}
 	found := false
 	for _, d := range set.Dirs() {
-		if d == fixtureModule+"/bin" {
+		if d == "bin" {
 			found = true
 		}
 	}
@@ -83,7 +84,7 @@ func TestAChangeToAScriptNoPlacedScriptNamesMovesNoKey(t *testing.T) {
 	before := mustKey(t, f.d.Repo, set, Facts{})
 
 	// Act
-	if err := os.WriteFile(filepath.Join(f.d.Module, "bin", "other.sh"), []byte("echo changed"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(f.d.Repo, "bin", "other.sh"), []byte("echo changed"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	after := mustKey(t, f.d.Repo, set, Facts{})
@@ -97,13 +98,13 @@ func TestAChangeToAScriptNoPlacedScriptNamesMovesNoKey(t *testing.T) {
 func TestAScriptGraphLeavesOutWhatGitIgnores(t *testing.T) {
 	// Arrange: lib-a.sh names a binary a build leaves in bin/.
 	f := graphFixture(t)
-	if err := os.WriteFile(filepath.Join(f.d.Module, "bin", "lib-a.sh"), []byte(`"$BIN/helper.sh"; "$BIN/built-tool"`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(f.d.Repo, "bin", "lib-a.sh"), []byte(`"$BIN/helper.sh"; "$BIN/built-tool"`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(f.d.Module, "bin", "built-tool"), []byte("binary"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(f.d.Repo, "bin", "built-tool"), []byte("binary"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	f.d.Ignored = Ignored{fixtureModule + "/bin/built-tool"}
+	f.d.Ignored = Ignored{"bin/built-tool"}
 
 	// Act
 	set, err := SuiteInputs(f.d, graphSuite)
@@ -112,7 +113,7 @@ func TestAScriptGraphLeavesOutWhatGitIgnores(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if set.Contains(fixtureModule + "/bin/built-tool") {
+	if set.Contains("bin/built-tool") {
 		t.Fatal("the envelope places a file git ignores")
 	}
 }
@@ -120,13 +121,13 @@ func TestAScriptGraphLeavesOutWhatGitIgnores(t *testing.T) {
 func TestAScriptGraphNamesNoLinkToADirectory(t *testing.T) {
 	// Arrange: bin/skill links to a directory, and the script names it.
 	f := graphFixture(t)
-	if err := os.MkdirAll(filepath.Join(f.d.Module, "prompts", "skill"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(f.d.Repo, "prompts", "skill"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Join(f.d.Module, "prompts", "skill"), filepath.Join(f.d.Module, "bin", "skill")); err != nil {
+	if err := os.Symlink(filepath.Join(f.d.Repo, "prompts", "skill"), filepath.Join(f.d.Repo, "bin", "skill")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(f.d.Module, "bin", "test-g.sh"), []byte(`. "$(dirname "$0")/lib-a.sh"; ls skill`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(f.d.Repo, "bin", "test-g.sh"), []byte(`. "$(dirname "$0")/lib-a.sh"; ls skill`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -137,7 +138,7 @@ func TestAScriptGraphNamesNoLinkToADirectory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SuiteInputs: %v, want a link to a directory left out of the graph", err)
 	}
-	if set.Contains(fixtureModule + "/bin/skill") {
+	if set.Contains("bin/skill") {
 		t.Fatal("the envelope places a link to a directory as a script")
 	}
 }

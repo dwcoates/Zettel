@@ -14,7 +14,7 @@ func TestRootEnvironmentOverrideWins(t *testing.T) {
 	// Arrange: an exePath that would otherwise resolve via the walk, and an
 	// environment override pointing somewhere unrelated and unmarked.
 	tmp := t.TempDir()
-	moduleRoot := filepath.Join(tmp, "modules", "app", "zettel")
+	moduleRoot := filepath.Join(tmp)
 	if err := os.MkdirAll(filepath.Join(moduleRoot, "daemon"), 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
@@ -34,57 +34,49 @@ func TestRootEnvironmentOverrideWins(t *testing.T) {
 	}
 }
 
-// TestRootModuleRootAncestor verifies that when the executable lives beneath
-// a "modules/app/zettel" directory, that directory itself is the root.
-func TestRootModuleRootAncestor(t *testing.T) {
-	// Arrange: <tmp>/daemon/zettel.
-	tmp := t.TempDir()
-	moduleRoot := filepath.Join(tmp, "modules", "app", "zettel")
-	daemonDir := filepath.Join(moduleRoot, "daemon")
-	if err := os.MkdirAll(daemonDir, 0o755); err != nil {
+// mark makes dir a checkout's root: it writes the marker file into it.
+func mark(t *testing.T, dir string) {
+	t.Helper()
+	file := filepath.Join(dir, filepath.FromSlash(marker))
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	exePath := filepath.Join(daemonDir, "zettel")
-
-	// Act.
-	got, err := Root(exePath)
-
-	// Assert.
-	if err != nil {
-		t.Fatalf("Root() error = %v", err)
-	}
-	if got != moduleRoot {
-		t.Fatalf("Root() = %q, want %q", got, moduleRoot)
+	if err := os.WriteFile(file, []byte("{}"), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
 	}
 }
 
-// TestRootRepositoryRootAncestor verifies that when an ancestor of the
-// executable contains "modules/app/zettel" as a subdirectory (rather
-// than being that directory itself), the root is that subdirectory.
-func TestRootRepositoryRootAncestor(t *testing.T) {
-	// Arrange: <tmp>/repo exists, and the executable
-	// lives at <tmp>/repo/some/other/deploy/zettel, well outside it.
-	tmp := t.TempDir()
-	repoRoot := filepath.Join(tmp, "repo")
-	moduleRoot := filepath.Join(repoRoot, "modules", "app", "zettel")
-	if err := os.MkdirAll(moduleRoot, 0o755); err != nil {
-		t.Fatalf("MkdirAll: %v", err)
+// TestRootIsTheNearestMarkedAncestor verifies that the first directory above
+// the executable that holds the marker is the root.
+func TestRootIsTheNearestMarkedAncestor(t *testing.T) {
+	tests := []struct {
+		name string
+		// marked are the marked directories, and exe the executable, all
+		// beneath the test's directory.
+		marked []string
+		exe    string
+		want   string
+	}{
+		{"an executable in the checkout", []string{"repo"}, "repo/daemon/zettel", "repo"},
+		{"the nearest of two", []string{"repo", "repo/nested"}, "repo/nested/bin/zettel", "repo/nested"},
 	}
-	deployDir := filepath.Join(repoRoot, "some", "other", "deploy")
-	if err := os.MkdirAll(deployDir, 0o755); err != nil {
-		t.Fatalf("MkdirAll: %v", err)
-	}
-	exePath := filepath.Join(deployDir, "zettel")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			unsetEnv(t)
+			tmp := t.TempDir()
+			for _, dir := range tt.marked {
+				mark(t, filepath.Join(tmp, dir))
+			}
 
-	// Act.
-	got, err := Root(exePath)
+			// Act.
+			got, err := Root(filepath.Join(tmp, tt.exe))
 
-	// Assert.
-	if err != nil {
-		t.Fatalf("Root() error = %v", err)
-	}
-	if got != moduleRoot {
-		t.Fatalf("Root() = %q, want %q", got, moduleRoot)
+			// Assert.
+			if want := filepath.Join(tmp, tt.want); err != nil || got != want {
+				t.Fatalf("Root() = (%q, %v), want %q", got, err, want)
+			}
+		})
 	}
 }
 
@@ -117,7 +109,7 @@ func TestDerivedPaths(t *testing.T) {
 // and lives with the protos.
 func TestVocabDirIsBeneathTheProtoTree(t *testing.T) {
 	// Arrange
-	root := filepath.Join("/checkout", "modules", "app", "zettel")
+	root := filepath.Join("/checkout")
 
 	// Act
 	got := VocabDir(root)
@@ -144,15 +136,13 @@ func TestShimBuildStampIsBesideTheCompiledEntryPoint(t *testing.T) {
 	}
 }
 
-// stampedTree builds a marked module root on disk and an executable path
+// stampedTree builds a marked checkout on disk and an executable path
 // outside it, so only the stamp can name the checkout.
 func stampedTree(t *testing.T) (root, exePath string) {
 	t.Helper()
 	unsetEnv(t)
-	root = filepath.Join(t.TempDir(), "repo", "modules", "app", "zettel")
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		t.Fatalf("MkdirAll: %v", err)
-	}
+	root = filepath.Join(t.TempDir(), "repo")
+	mark(t, root)
 	return root, filepath.Join(t.TempDir(), "bin", "zettel")
 }
 
@@ -196,12 +186,12 @@ func TestResolveRootRefusesWhenNothingNamesACheckout(t *testing.T) {
 		mentions []string
 	}{
 		{"an unstamped binary", func(*testing.T, string) string { return "" }, []string{builtFromSymbol}},
-		{"a stamp that is no module root", func(_ *testing.T, root string) string { return filepath.Dir(root) }, []string{"is not a"}},
+		{"a stamp that is no checkout", func(_ *testing.T, root string) string { return filepath.Dir(root) }, []string{"does not hold it either"}},
 		{"a checkout that moved after the build", func(_ *testing.T, root string) string {
-			return filepath.Join(filepath.Dir(root), "gone", "modules", "app", "zettel")
+			return filepath.Join(filepath.Dir(root), "gone")
 		}, []string{"unusable", "no such file"}},
 		{"a stamped root that is a file", func(t *testing.T, root string) string {
-			file := filepath.Join(filepath.Dir(root), "file", "modules", "app", "zettel")
+			file := filepath.Join(filepath.Dir(root), "file")
 			if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 				t.Fatalf("MkdirAll: %v", err)
 			}
@@ -250,72 +240,5 @@ func unsetEnv(t *testing.T) {
 	t.Setenv(Env, "restored-by-cleanup")
 	if err := os.Unsetenv(Env); err != nil {
 		t.Fatalf("Unsetenv(%s) = %v", Env, err)
-	}
-}
-
-// TestRepoRoot verifies the repository root is the module root less the
-// marker, and that a root not ending in the marker is refused.
-func TestRepoRoot(t *testing.T) {
-	tests := []struct {
-		name    string
-		root    string
-		want    string
-		wantErr bool
-	}{
-		{name: "a module root answers its repository", root: "/home/u/.config/doom", want: "/home/u/.config/doom"},
-		{name: "a trailing separator is cleaned first", root: "/repo/", want: "/repo"},
-		{name: "an unmarked root is refused", root: "/pinned", wantErr: true},
-		{name: "a partial marker is refused", root: "/repo/app/zettel", wantErr: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange: tt.root.
-
-			// Act.
-			got, err := RepoRoot(tt.root)
-
-			// Assert.
-			if tt.wantErr {
-				if err == nil || !strings.Contains(err.Error(), tt.root) {
-					t.Fatalf("RepoRoot(%q) = %q, %v; want an error naming the root", tt.root, got, err)
-				}
-				return
-			}
-			if err != nil || got != tt.want {
-				t.Fatalf("RepoRoot(%q) = %q, %v; want %q", tt.root, got, err, tt.want)
-			}
-		})
-	}
-}
-
-func TestRepositoryIsTheModuleRootWithTheMarkerTakenOff(t *testing.T) {
-	// Act
-	got := Repository("/home/u/.config/doom")
-
-	// Assert
-	if got != "/home/u/.config/doom" {
-		t.Fatalf("Repository = %q, want the repository root", got)
-	}
-}
-
-func TestRepositoryOfARootWithoutTheMarkerPanics(t *testing.T) {
-	// Assert
-	defer func() {
-		if recover() == nil {
-			t.Fatal("Repository of a non-module root did not panic")
-		}
-	}()
-
-	// Act
-	Repository("/tmp/elsewhere")
-}
-
-func TestLifecycleSnapshotSitsBesideTheDaemonBinary(t *testing.T) {
-	// Act
-	got := LifecycleSnapshot("/r")
-
-	// Assert
-	if got != "/r/daemon/bin/lifecycle.yaml" {
-		t.Fatalf("LifecycleSnapshot = %q", got)
 	}
 }

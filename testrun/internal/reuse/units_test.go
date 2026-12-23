@@ -89,8 +89,8 @@ func TestAnUnchangedEnvironmentLogsNoEnvironmentLine(t *testing.T) {
 func installedWeb(t *testing.T, f fixture) roster.Suite {
 	t.Helper()
 	s := webFixture(t, f)
-	write(t, f.d.Repo, fixtureModule+"/web/package-lock.json", `{"packages": {}}`)
-	write(t, f.d.Repo, fixtureModule+"/web/node_modules/.package-lock.json", `{"packages": {}}`)
+	write(t, f.d.Repo, "web/package-lock.json", `{"packages": {}}`)
+	write(t, f.d.Repo, "web/node_modules/.package-lock.json", `{"packages": {}}`)
 	return s
 }
 
@@ -111,7 +111,7 @@ func TestABatchRunsOnlyTheMembersWhoseOwnInputsChanged(t *testing.T) {
 	f := newFixture(t)
 	s := installedWeb(t, f)
 	f.record(t, Reusing, run.Passed, f.decide(t, Reusing, s, webBatchUnits()))
-	write(t, f.d.Repo, fixtureModule+"/web/src/b.ts", "export const b = 2")
+	write(t, f.d.Repo, "web/src/b.ts", "export const b = 2")
 
 	// Act
 	v := f.decide(t, Reusing, s, webBatchUnits())
@@ -122,7 +122,7 @@ func TestABatchRunsOnlyTheMembersWhoseOwnInputsChanged(t *testing.T) {
 	if both.Reused != nil || !slices.Equal(both.RunMembers(), []string{"test/b.test.ts"}) {
 		t.Fatalf("both runs %v (reused %v), want only test/b.test.ts", both.RunMembers(), both.Reused != nil)
 	}
-	if both.Why.Kind != WhyInputsChanged || !slices.Contains(both.Why.Changed, fixtureModule+"/web/src/b.ts") {
+	if both.Why.Kind != WhyInputsChanged || !slices.Contains(both.Why.Changed, "web/src/b.ts") {
 		t.Fatalf("why = %+v, want src/b.ts changed", both.Why)
 	}
 	var items []string
@@ -223,7 +223,7 @@ func TestReportSaysHowManyOfABatchsFilesRun(t *testing.T) {
 	f := newFixture(t)
 	s := installedWeb(t, f)
 	f.record(t, Reusing, run.Passed, f.decide(t, Reusing, s, webBatchUnits()))
-	write(t, f.d.Repo, fixtureModule+"/web/src/b.ts", "export const b = 2")
+	write(t, f.d.Repo, "web/src/b.ts", "export const b = 2")
 	log := &logLines{}
 
 	// Act

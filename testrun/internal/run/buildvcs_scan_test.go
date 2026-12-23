@@ -22,7 +22,7 @@ var goBuildCall = regexp.MustCompile(`"go",\s*"build"|:=\s*\[\]string\{"build"[,
 func TestEveryGoBuildATestRunsRefusesTheVCSStamp(t *testing.T) {
 	// Arrange
 	self := filepath.Join(testdir.Here(t), "buildvcs_scan_test.go")
-	module := testdir.ModuleRoot(t)
+	module := testdir.RepoRoot(t)
 	var sources []string
 	err := filepath.WalkDir(module, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {

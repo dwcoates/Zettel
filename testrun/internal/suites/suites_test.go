@@ -100,7 +100,7 @@ func TestEveryBuiltSpecCarriesThePins(t *testing.T) {
 	// Arrange: a script suite and a hand-built spec share one constructor.
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "bin", "t.sh"), "#!/bin/sh\n", 0o755)
-	l := Layout{Repo: dir, Module: dir}
+	l := Layout{Repo: dir}
 
 	// Act
 	u, err := Build(l, roster.Suite{Name: "s", Kind: roster.Script, Path: "bin/t.sh"})
@@ -129,20 +129,12 @@ func TestScriptUnits(t *testing.T) {
 		wantErr  string
 	}{
 		{
-			name:  "a module-relative script runs with its arguments",
+			name:  "a script runs with its arguments",
 			suite: roster.Suite{Name: "proto", Kind: roster.Script, Path: "bin/r.sh", Args: []string{"proto"}},
 			arrange: func(t *testing.T, repo string) {
-				write(t, filepath.Join(repo, "m", "bin", "r.sh"), "#!/bin/sh\n", 0o755)
+				write(t, filepath.Join(repo, "bin", "r.sh"), "#!/bin/sh\n", 0o755)
 			},
-			wantArgv: func(repo string) []string { return []string{filepath.Join(repo, "m", "bin", "r.sh"), "proto"} },
-		},
-		{
-			name:  "a leading slash is relative to the repository",
-			suite: roster.Suite{Name: "hook", Kind: roster.Script, Path: "/.githooks/t.sh"},
-			arrange: func(t *testing.T, repo string) {
-				write(t, filepath.Join(repo, ".githooks", "t.sh"), "#!/bin/sh\n", 0o755)
-			},
-			wantArgv: func(repo string) []string { return []string{filepath.Join(repo, ".githooks", "t.sh")} },
+			wantArgv: func(repo string) []string { return []string{filepath.Join(repo, "bin", "r.sh"), "proto"} },
 		},
 		{
 			name:    "a missing script is refused",
@@ -154,7 +146,7 @@ func TestScriptUnits(t *testing.T) {
 			name:  "a script that is not executable is refused",
 			suite: roster.Suite{Name: "x", Kind: roster.Script, Path: "bin/r.sh"},
 			arrange: func(t *testing.T, repo string) {
-				write(t, filepath.Join(repo, "m", "bin", "r.sh"), "#!/bin/sh\n", 0o644)
+				write(t, filepath.Join(repo, "bin", "r.sh"), "#!/bin/sh\n", 0o644)
 			},
 			wantErr: "is not executable",
 		},
@@ -164,7 +156,7 @@ func TestScriptUnits(t *testing.T) {
 			// Arrange
 			repo := t.TempDir()
 			tt.arrange(t, repo)
-			l := Layout{Repo: repo, Module: filepath.Join(repo, "m")}
+			l := Layout{Repo: repo}
 
 			// Act
 			u, err := scriptUnits(l, tt.suite)
@@ -206,7 +198,7 @@ func TestScriptUnitsInstallTheNpmDepsTheirScriptReads(t *testing.T) {
 			write(t, filepath.Join(dir, "bin", "ensure-deps.sh"), tt.ensure, 0o755)
 
 			// Act
-			_, err := scriptUnits(Layout{Repo: dir, Module: dir}, roster.Suite{Name: "x", Kind: roster.Script, Path: "bin/r.sh", NpmDeps: tt.deps})
+			_, err := scriptUnits(Layout{Repo: dir}, roster.Suite{Name: "x", Kind: roster.Script, Path: "bin/r.sh", NpmDeps: tt.deps})
 
 			// Assert
 			if tt.wantErr != "" {
@@ -251,7 +243,7 @@ func TestScriptUnitsCarryTheirWidth(t *testing.T) {
 			write(t, filepath.Join(repo, "bin", "e.sh"), "#!/bin/sh\n", 0o755)
 
 			// Act
-			u, err := scriptUnits(Layout{Repo: repo, Module: repo}, roster.Suite{Name: "e", Path: "bin/e.sh", Slots: tt.slots})
+			u, err := scriptUnits(Layout{Repo: repo}, roster.Suite{Name: "e", Path: "bin/e.sh", Slots: tt.slots})
 
 			// Assert
 			if tt.wantErr != "" {
@@ -801,7 +793,7 @@ func TestGoModuleCoverageModes(t *testing.T) {
 		t.Run(map[bool]string{false: "ordinary run", true: "coverage run"}[coverage], func(t *testing.T) {
 			// Arrange
 			module := goPackageFixture(t, "func TestA(t *testing.T) {}\n")
-			l := Layout{Module: module, Work: t.TempDir(), Self: "/testrun", Coverage: coverage}
+			l := Layout{Repo: module, Work: t.TempDir(), Self: "/testrun", Coverage: coverage}
 			s := roster.Suite{Name: "m"}
 
 			// Act
@@ -828,7 +820,7 @@ func TestVitestCoverageModes(t *testing.T) {
 		t.Run(map[bool]string{false: "ordinary run", true: "coverage run"}[coverage], func(t *testing.T) {
 			// Arrange
 			dir := t.TempDir()
-			l := Layout{Module: dir, Work: t.TempDir(), Coverage: coverage}
+			l := Layout{Repo: dir, Work: t.TempDir(), Coverage: coverage}
 			s := roster.Suite{Name: "webapp"}
 
 			// Act
@@ -874,7 +866,7 @@ func TestVitestChecksRunInThePackageOnTheCoresTheyUse(t *testing.T) {
 		t.Run(tt.id, func(t *testing.T) {
 			// Arrange
 			dir := t.TempDir()
-			l := Layout{Module: dir, Work: t.TempDir(), Self: "/testrun"}
+			l := Layout{Repo: dir, Work: t.TempDir(), Self: "/testrun"}
 
 			// Act
 			u, err := vitestUnitsForBatches(l, roster.Suite{Name: "webapp"}, dir, soloBatches([]string{"src/a.test.ts"}))
@@ -990,7 +982,7 @@ func TestEveryItemChunkReadsTheSharedItemLine(t *testing.T) {
 	module := t.TempDir()
 	write(t, filepath.Join(module, "lisp", "test-zettel.el"),
 		"(load (expand-file-name \"test-helpers.el\" dir) nil t)\n(load (expand-file-name \"x\" dir) nil t)\n", 0o644)
-	ert, err := ertUnits(Layout{Repo: module, Module: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp"})
+	ert, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1079,7 +1071,7 @@ func TestTheE2EModuleIsVettedWhole(t *testing.T) {
 	}
 	for kind, units := range build {
 		t.Run(kind, func(t *testing.T) {
-			l := Layout{Module: module, Work: t.TempDir()}
+			l := Layout{Repo: module, Work: t.TempDir()}
 
 			// Act
 			u, err := units(l, roster.Suite{Name: "m"}, module, []string{"p"})
@@ -1125,7 +1117,7 @@ func TestEveryVetTagGetsItsOwnVetUnit(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			// Arrange
 			module := goPackageFixture(t, "func TestA(t *testing.T) {}\n")
-			l := Layout{Module: module, Work: t.TempDir()}
+			l := Layout{Repo: module, Work: t.TempDir()}
 
 			// Act
 			u, err := units(l, roster.Suite{Name: "m", VetTags: []string{"perf", "realtest"}}, module, []string{"p"})
@@ -1151,7 +1143,7 @@ func TestEveryVetTagGetsItsOwnVetUnit(t *testing.T) {
 func TestTheIntegrationPassVetsEachPackageUnderItsTag(t *testing.T) {
 	// Arrange
 	module := goPackageFixture(t, "func TestA(t *testing.T) {}\n")
-	l := Layout{Module: module, Work: t.TempDir(), Self: "/testrun"}
+	l := Layout{Repo: module, Work: t.TempDir(), Self: "/testrun"}
 	s := roster.Suite{Name: "m", IntegrationTags: "integration", IntegrationPackages: "./p"}
 
 	// Act
@@ -1299,7 +1291,7 @@ func TestGoTopLevelTestsUnderTagsIncludesTheTaggedTests(t *testing.T) {
 func TestGoIntegrationUnitsBuildAndVetUnderTheTags(t *testing.T) {
 	// Arrange
 	module := goPackageFixture(t, "func TestA(t *testing.T) {}\n")
-	l := Layout{Module: module, Work: t.TempDir()}
+	l := Layout{Repo: module, Work: t.TempDir()}
 	s := roster.Suite{Name: "daemon", IntegrationTags: "integration", IntegrationPackages: "./p"}
 
 	// Act
@@ -1329,7 +1321,7 @@ func TestGoIntegrationUnitsBuildAndVetUnderTheTags(t *testing.T) {
 func TestVitestIntegrationSplitRunsUnderItsConfig(t *testing.T) {
 	// Arrange
 	dir := t.TempDir()
-	l := Layout{Module: dir, Work: t.TempDir()}
+	l := Layout{Repo: dir, Work: t.TempDir()}
 	s := roster.Suite{Name: "webapp", IntegrationConfig: "vitest.integration.config.ts"}
 
 	// Act
@@ -1364,7 +1356,7 @@ func TestVitestIntegrationSplitCoversEachChunkInACoverageRun(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			dir, work := t.TempDir(), t.TempDir()
-			l := Layout{Module: dir, Work: work, Coverage: tt.coverage}
+			l := Layout{Repo: dir, Work: work, Coverage: tt.coverage}
 			s := roster.Suite{Name: "webapp", IntegrationConfig: "vitest.integration.config.ts"}
 			splits, err := vitestIntegrationSplits(l, s, dir, soloBatches([]string{"test/integration/a.integration.test.ts"}))
 			if err != nil {
@@ -1441,7 +1433,7 @@ func TestTheRosterRunsTheRepositoryHarnesses(t *testing.T) {
 	// These three ran only by hand until 2026-10-06, so no full run covered
 	// the install script or the repository's workspace CLIs.
 	for _, tc := range []struct{ name, path string }{
-		{"install-harness", "/.claude/test-install.sh"},
+		{"install-harness", "/bin/test-zettel-install.sh"},
 		{"workspace-cli-harness", "/bin/test-zettel_workspace.sh"},
 		{"workspace-open-cli-harness", "/bin/test-zettel_workspace_open.sh"},
 	} {
@@ -1462,7 +1454,7 @@ func TestTheRosterRunsTheRepositoryHarnesses(t *testing.T) {
 func TestTheVitestMergeUnitWritesWhereTheBaselineReads(t *testing.T) {
 	// Arrange
 	dir := t.TempDir()
-	l := Layout{Module: dir, Work: t.TempDir(), Coverage: true}
+	l := Layout{Repo: dir, Work: t.TempDir(), Coverage: true}
 	s := roster.Suite{Name: "webapp"}
 
 	// Act
@@ -1493,7 +1485,7 @@ func TestEveryChunkKindReadsItsTestTimes(t *testing.T) {
 	module := t.TempDir()
 	write(t, filepath.Join(module, "lisp", "test-zettel.el"),
 		"(load (expand-file-name \"test-helpers.el\" dir) nil t)\n(load (expand-file-name \"x\" dir) nil t)\n", 0o644)
-	ert, err := ertUnits(Layout{Repo: module, Module: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp"})
+	ert, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1504,7 +1496,7 @@ func TestEveryChunkKindReadsItsTestTimes(t *testing.T) {
 		t.Fatal(err)
 	}
 	vitestDir := t.TempDir()
-	vitest, err := vitestUnitsForBatches(Layout{Module: vitestDir, Work: t.TempDir()}, roster.Suite{Name: "webapp"}, vitestDir, soloBatches([]string{"a.test.ts"}))
+	vitest, err := vitestUnitsForBatches(Layout{Repo: vitestDir, Work: t.TempDir()}, roster.Suite{Name: "webapp"}, vitestDir, soloBatches([]string{"a.test.ts"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1626,7 +1618,7 @@ func TestGoPkgNamedChunkRefusesTwoPaths(t *testing.T) {
 
 func TestVitestNamedChunkPassesItsNames(t *testing.T) {
 	// Arrange
-	l := Layout{Repo: t.TempDir(), Module: t.TempDir(), Work: t.TempDir()}
+	l := Layout{Repo: t.TempDir(), Work: t.TempDir()}
 	u, err := vitestUnitsForBatches(l, roster.Suite{Name: "webapp"}, t.TempDir(), soloBatches([]string{"src/a.test.ts"}))
 	if err != nil {
 		t.Fatal(err)
@@ -1645,7 +1637,7 @@ func TestVitestNamedChunkPassesItsNames(t *testing.T) {
 func TestEachVitestBatchIsOneSplitHoldingItsFiles(t *testing.T) {
 	// Arrange
 	dir := t.TempDir()
-	l := Layout{Module: dir, Work: t.TempDir(), Coverage: true}
+	l := Layout{Repo: dir, Work: t.TempDir(), Coverage: true}
 	batches := []FileBatch{
 		{Name: "sidebar", Files: []string{"test/sidebar/a.test.ts", "test/sidebar/b.test.ts"}},
 		{Name: "topbar", Files: []string{"test/topbar/a.test.ts"}},
@@ -1677,7 +1669,7 @@ func TestEachVitestBatchIsOneSplitHoldingItsFiles(t *testing.T) {
 
 func TestVitestUnitsForNoBatchIsRefused(t *testing.T) {
 	// Act
-	_, err := vitestUnitsForBatches(Layout{Module: t.TempDir(), Work: t.TempDir()}, roster.Suite{Name: "webapp"}, t.TempDir(), nil)
+	_, err := vitestUnitsForBatches(Layout{Repo: t.TempDir(), Work: t.TempDir()}, roster.Suite{Name: "webapp"}, t.TempDir(), nil)
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "no batch of test files") {
@@ -1698,7 +1690,7 @@ func TestERTFilesRunInBatchesAfterTheFakeDaemon(t *testing.T) {
 	}
 
 	// Act
-	u, err := ertUnits(Layout{Repo: module, Module: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp"})
+	u, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp"})
 
 	// Assert
 	if err != nil {
@@ -1771,7 +1763,7 @@ func TestVitestSuiteWithItsOwnConfig(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			dir := t.TempDir()
-			l := Layout{Module: dir, Work: t.TempDir(), Self: "/testrun", Coverage: tt.coverage}
+			l := Layout{Repo: dir, Work: t.TempDir(), Self: "/testrun", Coverage: tt.coverage}
 
 			// Act
 			u, err := vitestUnitsForBatches(l, own, dir, soloBatches([]string{"rules/a.rules.test.ts"}))
@@ -1805,7 +1797,7 @@ func TestVitestSuiteWithItsOwnConfig(t *testing.T) {
 func TestVitestOrdinarySuiteRunsUnderNoConfigFlag(t *testing.T) {
 	// Arrange
 	dir := t.TempDir()
-	l := Layout{Module: dir, Work: t.TempDir()}
+	l := Layout{Repo: dir, Work: t.TempDir()}
 
 	// Act
 	u, err := vitestUnitsForBatches(l, roster.Suite{Name: "webapp", Kind: roster.Vitest}, dir, soloBatches([]string{"test/a.test.ts"}))
@@ -2019,7 +2011,7 @@ func TestEveryVitestConfigReportsOnlyLoadedFilesInACoverageChunk(t *testing.T) {
 // a Go chunk is its test binary, a vitest batch is node, a check is neither.
 func TestEveryChunkNamesItsProfiler(t *testing.T) {
 	dir := t.TempDir()
-	l := Layout{Module: dir, Work: t.TempDir()}
+	l := Layout{Repo: dir, Work: t.TempDir()}
 	goModule := goPackageFixture(t, "func TestA(t *testing.T) {}\n")
 	_, goSplit, err := goPkg{Suite: "m", Module: goModule, Rel: "p", Bin: "/b", Self: "/testrun", After: "m:build"}.units()
 	if err != nil {
@@ -2062,7 +2054,7 @@ func TestEveryChunkNamesItsProfiler(t *testing.T) {
 // goroutine's stack; every other unit keeps SIGTERM (zero).
 func TestEveryChunkNamesItsKillSignal(t *testing.T) {
 	dir := t.TempDir()
-	l := Layout{Module: dir, Work: t.TempDir()}
+	l := Layout{Repo: dir, Work: t.TempDir()}
 	goModule := goPackageFixture(t, "func TestA(t *testing.T) {}\n")
 	_, goSplit, err := goPkg{Suite: "m", Module: goModule, Rel: "p", Bin: "/b", Self: "/testrun", After: "m:build"}.units()
 	if err != nil {

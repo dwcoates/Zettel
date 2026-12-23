@@ -76,10 +76,10 @@ test_files_lists_scripts_and_bin_shebang_files_alone() {
     "skills/s/run.sh=$CLEAN" \
     "skills/s/node_modules/dep/x.sh=$WARNS" \
     ".githooks/pre-commit=$CLEAN" \
-    ".claude/install.sh=$CLEAN" \
+    "bin/zettel-install=$CLEAN" \
     "bin/workspace=$CLEAN")"
   run_gate "$module" --files
-  want='.claude/install.sh
+  want='bin/zettel-install
 .githooks/pre-commit
 bin/workspace
 bin/a.sh
@@ -96,12 +96,12 @@ skills/s/run.sh'
 test_files_never_descends_into_another_checkout() {
   local module
   module="$(fixture \
-    ".claude/install.sh=$CLEAN" \
-    ".claude/worktrees/copy/.claude/install.sh=$WARNS" \
+    "bin/zettel-install=$CLEAN" \
+    ".claude/worktrees/copy/bin/zettel-install=$WARNS" \
     ".claude/skills/nested/.git=gitdir: elsewhere" \
     ".claude/skills/nested/run.sh=$WARNS")"
   run_gate "$module" --files
-  if [ "$RC" -eq 0 ] && grep -qx '.claude/install.sh' <<<"$OUT" && ! grep -qF 'worktrees' <<<"$OUT" && ! grep -qF 'nested' <<<"$OUT"; then
+  if [ "$RC" -eq 0 ] && grep -qx 'bin/zettel-install' <<<"$OUT" && ! grep -qF 'worktrees' <<<"$OUT" && ! grep -qF 'nested' <<<"$OUT"; then
     pass "--files skips .claude/worktrees and every directory holding a .git of its own"
   else
     fail "--files skips .claude/worktrees and every directory holding a .git of its own" "rc=$RC" "$OUT"

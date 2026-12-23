@@ -20,7 +20,7 @@ func TestEveryRestatementOfTheLogRetentionMatchesTheLibrary(t *testing.T) {
 		{file: "bin/logs-reader.go", want: "const sinkRetention = 72 * time.Hour"},
 		{file: "lisp/core.el", want: "(defcustom zettel-workspace-log-retention-seconds (* 3 86400)"},
 	}
-	root := moduleRootDir(t)
+	root := repoRoot(t)
 	for _, tc := range cases {
 		t.Run(tc.file, func(t *testing.T) {
 			// Arrange.
@@ -71,7 +71,7 @@ func TestEveryRestatementOfTheStorageSweepWindowsMatchesThePackage(t *testing.T)
 		{name: "the contract, the aged window", file: "proto/src/zettel/v1/endpoint_prune_storage.proto", want: "A cache directory's entry older than five days."},
 		{name: "the contract, the logs window", file: "proto/src/zettel/v1/endpoint_prune_storage.proto", want: "of a workspace nobody touched for five days"},
 	}
-	root := moduleRootDir(t)
+	root := repoRoot(t)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
@@ -102,7 +102,7 @@ func TestEveryRestatementOfTheClosedWorkspaceExpiryMatchesTheReaper(t *testing.T
 		{name: "the runtime skill", file: "skills/zettel-runtime/SKILL.md", want: "the worktree of every closed workspace nobody\n  touched for three days"},
 		{name: "the contract", file: "proto/src/zettel/v1/endpoint_reap_worktrees.proto", want: "closed and nobody has touched it for three days"},
 	}
-	root := moduleRootDir(t)
+	root := repoRoot(t)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.

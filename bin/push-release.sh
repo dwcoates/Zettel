@@ -16,7 +16,7 @@
 # release-<version> already names another commit, or the push failed).
 set -euo pipefail
 
-HOOK="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/.githooks/pre-push"
+HOOK="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.githooks/pre-push"
 # shellcheck source=/dev/null
 . "$HOOK"
 

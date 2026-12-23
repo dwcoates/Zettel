@@ -16,7 +16,7 @@ import (
 // shellcheckOutput runs bin/shellcheck.sh with arg and answers its lines.
 func shellcheckOutput(t *testing.T, arg string) []string {
 	t.Helper()
-	cmd := exec.Command(filepath.Join(moduleRootDir(t), "bin", "shellcheck.sh"), arg)
+	cmd := exec.Command(filepath.Join(repoRoot(t), "bin", "shellcheck.sh"), arg)
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("bin/shellcheck.sh %s: %v", arg, err)
@@ -71,15 +71,15 @@ func TestEveryShellScriptSelectsTheShellcheckSuite(t *testing.T) {
 // selects that gate.
 func TestEveryByteCompiledSourceSelectsTheByteCompileSuite(t *testing.T) {
 	// Arrange.
-	root := moduleRootDir(t)
+	root := repoRoot(t)
 	sources, err := repofiles.Glob(filepath.Join(root, "lisp", "*.el"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	paths := []string{moduleRoot + "bin/byte-compile.sh", moduleRoot + "bin/compile-prelude.el"}
+	paths := []string{"bin/byte-compile.sh", "bin/compile-prelude.el"}
 	for _, src := range sources {
 		if !strings.HasPrefix(filepath.Base(src), "test-") {
-			paths = append(paths, moduleRoot+"lisp/"+filepath.Base(src))
+			paths = append(paths, "lisp/"+filepath.Base(src))
 		}
 	}
 	if len(paths) == 2 {

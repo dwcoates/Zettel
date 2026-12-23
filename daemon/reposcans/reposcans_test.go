@@ -15,14 +15,9 @@ import (
 	"zettel/testrun/roster"
 )
 
-// moduleRoot is where the Zettel module sits in the repository: a changed
-// path, as the merge gate's selection reads it, is spelled from the
-// repository root.
-const moduleRoot = "modules/app/zettel/"
-
-// moduleRootDir is the Zettel module root on disk, two directories up:
+// repoRoot is the repository root on disk, two directories up:
 // the tree every scan here reads.
-func moduleRootDir(t *testing.T) string {
+func repoRoot(t *testing.T) string {
 	t.Helper()
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
@@ -37,7 +32,7 @@ func moduleRootDir(t *testing.T) string {
 // import can never leave a merge's gate blind to it.
 func TestEveryGoSuiteIsSelectedByEveryLocalModuleItReplaces(t *testing.T) {
 	// Arrange: the module root on disk, two directories up.
-	root := moduleRootDir(t)
+	root := repoRoot(t)
 	replace := regexp.MustCompile(`=>\s*(\.\.?/\S*)`)
 	checked := 0
 	for _, suite := range roster.Suites {
@@ -53,7 +48,7 @@ func TestEveryGoSuiteIsSelectedByEveryLocalModuleItReplaces(t *testing.T) {
 			if err != nil || strings.HasPrefix(dep, "..") {
 				t.Fatalf("%s replaces %s outside the module: %v", suite.Name, m[1], err)
 			}
-			path := moduleRoot + filepath.ToSlash(dep) + "/x.go"
+			path := filepath.ToSlash(dep) + "/x.go"
 			checked++
 
 			// Act.
@@ -90,7 +85,7 @@ func importedSource(dep string) string {
 
 func TestEveryVitestSuiteIsSelectedByEveryTreeItImports(t *testing.T) {
 	// Arrange: the module root on disk, two directories up.
-	root := moduleRootDir(t)
+	root := repoRoot(t)
 	importRe := regexp.MustCompile(`(?:from|import)\s*\(?\s*['"](\.\.?/[^'"]+)['"]`)
 	checked := map[string]bool{}
 	for _, suite := range roster.Suites {
@@ -122,7 +117,7 @@ func TestEveryVitestSuiteIsSelectedByEveryTreeItImports(t *testing.T) {
 					if err != nil || strings.HasPrefix(dep, "..") {
 						return fmt.Errorf("%s imports %s outside the module", path, m[1])
 					}
-					changed := moduleRoot + importedSource(filepath.ToSlash(dep))
+					changed := importedSource(filepath.ToSlash(dep))
 					if checked[suite.Name+" "+changed] {
 						continue
 					}
@@ -155,7 +150,7 @@ func TestEveryVitestSuiteIsSelectedByEveryTreeItImports(t *testing.T) {
 // a source to say; a line that is only a comment is not read.
 func TestNoSystemsIntegrationSuiteRunsAnotherSystem(t *testing.T) {
 	// Arrange: the module root on disk, two directories up.
-	root := moduleRootDir(t)
+	root := repoRoot(t)
 	tests := []struct {
 		dir string
 		// skip is a subdirectory that is not this system's own suite: the
@@ -218,7 +213,7 @@ func TestNoSystemsIntegrationSuiteRunsAnotherSystem(t *testing.T) {
 // how one reader came to miss child workspaces while the others saw them.
 func TestRosterwalkIsTheOnlyChildWalk(t *testing.T) {
 	// Arrange: the Zettel root, two directories up.
-	root := moduleRootDir(t)
+	root := repoRoot(t)
 	if _, err := os.Stat(filepath.Join(root, "daemon", "go.mod")); err != nil {
 		t.Fatalf("%s is not the Zettel root: %v", root, err)
 	}
@@ -278,7 +273,7 @@ func TestRosterwalkIsTheOnlyChildWalk(t *testing.T) {
 // ValidateWriteBatchRequest, and no other Go file restates its rules.
 func TestTheStoreAndEveryFakeValidateThroughThisPackage(t *testing.T) {
 	// Arrange: the Zettel root, two directories up.
-	root := moduleRootDir(t)
+	root := repoRoot(t)
 	callers := []string{
 		"agent-shim/shim-store/internal/server/validate.go",
 		"agent-shim/claude/shim-sidecar/integration/helpers_test.go",
@@ -331,7 +326,7 @@ func TestTheStoreAndEveryFakeValidateThroughThisPackage(t *testing.T) {
 // Name.
 func TestTestsNameArmsOnlyThroughOneofarm(t *testing.T) {
 	// Arrange: the Zettel root, two directories up.
-	root := moduleRootDir(t)
+	root := repoRoot(t)
 	var offenders []string
 
 	// Act.
@@ -409,7 +404,7 @@ func TestNoSuiteSpellsTheServingPredicateItself(t *testing.T) {
 // occupied/stale/non-socket/owner-only rules can never drift between them.
 func TestSingletonServicesBindThroughTheSharedHelper(t *testing.T) {
 	// Arrange
-	root := moduleRootDir(t)
+	root := repoRoot(t)
 	handRolled := regexp.MustCompile(`net\.Listen\("unix"`)
 	scanned := 0
 	for _, dir := range []string{"agent-shim/shim-store", "agent-shim/claude/shim-sidecar", "learn"} {
@@ -450,7 +445,7 @@ func TestSingletonServicesBindThroughTheSharedHelper(t *testing.T) {
 // variables, the script runner and the test harness seven).
 func TestChildgroupIsTheOnlyRepositorySelectorList(t *testing.T) {
 	// Arrange: the Zettel root, two directories up.
-	root := moduleRootDir(t)
+	root := repoRoot(t)
 	owner := filepath.Join(root, "agent-shim", "logging", "go", "childgroup")
 	generated := filepath.Join(root, "proto", "gen")
 	scans, err := filepath.Abs(".")

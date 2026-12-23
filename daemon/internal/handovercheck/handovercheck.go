@@ -72,9 +72,6 @@ const buildCores = 2
 type Request struct {
 	// Repo is the merging worktree's root, the rebased branch checked out.
 	Repo string
-	// Module is the Zettel module's directory within the repository
-	// (modules/app/zettel), whose daemon directory holds the probe.
-	Module string
 	// Tip is the commit the branch is rebased onto, whose build serves when
 	// the landing deploys.
 	Tip string
@@ -138,7 +135,7 @@ func (c *Checker) Check(ctx context.Context, req Request) (Verdict, error) {
 }
 
 func (c *Checker) check(ctx context.Context, req Request) (Verdict, error) {
-	daemon := path.Join(req.Module, "daemon")
+	const daemon = "daemon"
 	probeMain := path.Join(daemon, strings.TrimPrefix(ProbePackage, "./"), "main.go")
 	if _, err := c.output(ctx, req, req.Repo, "git", "cat-file", "-e", req.Tip+":"+probeMain); err != nil {
 		var exit *exec.ExitError

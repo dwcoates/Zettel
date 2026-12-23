@@ -59,7 +59,7 @@ func unformattedGoFiles(root string) ([]string, error) {
 // unformatted files accumulated across the daemon's packages).
 func TestEveryGoFileIsGofmtClean(t *testing.T) {
 	// Arrange.
-	root := moduleRootDir(t)
+	root := repoRoot(t)
 
 	// Act.
 	files, err := unformattedGoFiles(root)

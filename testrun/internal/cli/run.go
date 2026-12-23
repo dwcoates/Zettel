@@ -186,8 +186,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		}
 	}
 	layout := suites.Layout{
-		Repo:        repoRoot(moduleRoot),
-		Module:      moduleRoot,
+		Repo:        moduleRoot,
 		Work:        d.Work,
 		Self:        d.Self,
 		Coverage:    a.Coverage,
@@ -476,12 +475,6 @@ func settleRun(ctx context.Context, d Deps, a Args, in settleInputs) (int, strin
 	return 0, ""
 }
 
-// repoRoot is the checkout root a module root sits three directories under
-// (modules/app/zettel).
-func repoRoot(moduleRoot string) string {
-	return filepath.Clean(filepath.Join(moduleRoot, "..", "..", ".."))
-}
-
 // inRosterOrder sorts verdicts the way the roster lists their suites, so
 // what a run records and reports never depends on which suite finished first.
 func inRosterOrder(rs []run.SuiteResult) []run.SuiteResult {
@@ -754,7 +747,7 @@ func FinishRecord(d Deps, moduleRoot, recordOut string) int {
 		log.Errorf("%v", err)
 		return 1
 	}
-	branch, commit, err := d.Git(repoRoot(moduleRoot))
+	branch, commit, err := d.Git(moduleRoot)
 	if err != nil {
 		log.Errorf("could not resolve the current git branch and commit: %v", err)
 		return 1
@@ -837,10 +830,10 @@ func baselineUnit(layout suites.Layout, d Deps, selected []string, planned []sui
 			}
 		}
 	}
-	argv := []string{d.Self, "coverage-baseline", "-module", layout.Module, "-work", layout.Work, "-commit", commit, "-out", BaselineFile(d.RunLog)}
+	argv := []string{d.Self, "coverage-baseline", "-module", layout.Repo, "-work", layout.Work, "-commit", commit, "-out", BaselineFile(d.RunLog)}
 	sp := run.Spec{
 		Argv: append(argv, cover.SelectionOf(selected).Args()...),
-		Dir:  layout.Module,
+		Dir:  layout.Repo,
 		Env:  suites.PinnedEnv(),
 	}
 	sp.ID, sp.Suite, sp.Deps = BaselineUnitID, "coverage", deps
@@ -888,7 +881,7 @@ func programUnits(layout suites.Layout, selected []roster.Suite, built []suites.
 // that ends here: refused when a selection names no one case or every case
 // was dropped, aborted when a listing failed.
 func prune(d Deps, ev *events.Emitter, req *testrunv1.TestRunRequest, moduleRoot string) (*testrunv1.TestRunRequest, int) {
-	layout := suites.Layout{Repo: repoRoot(moduleRoot), Module: moduleRoot, Work: d.Work, Self: d.Self}
+	layout := suites.Layout{Repo: moduleRoot, Work: d.Work, Self: d.Self}
 	kept, dropped, err := selection.Prune(req, layout, d.Lister)
 	switch {
 	case errors.Is(err, selection.ErrNotOneCase):

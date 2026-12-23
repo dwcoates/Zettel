@@ -113,7 +113,7 @@ unset ZETTEL_TEST_ALL_LOGGED
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MODULE_ROOT="$(cd "$THIS_DIR/.." && pwd)"
-REPO_ROOT="$(cd "$MODULE_ROOT/../../.." && pwd)"
+REPO_ROOT="$MODULE_ROOT"
 RUN_TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-test-all.XXXXXX")"
 trap 'rm -rf "$RUN_TMP"' EXIT
 

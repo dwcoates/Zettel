@@ -14,7 +14,7 @@ set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 LIB="$THIS_DIR/lib-harness-report.sh"
-REPO="$(cd "$THIS_DIR/../../../.." && pwd -P)"
+REPO="$(cd "$THIS_DIR/.." && pwd -P)"
 
 # shellcheck source=lib-harness-report.sh
 . "$LIB"

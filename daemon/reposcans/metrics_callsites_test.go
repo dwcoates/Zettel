@@ -18,7 +18,7 @@ import (
 // surface without its build info or record its decisions its own way.
 func TestEveryRuntimeOpensItsMetricsThroughTheSharedHelpers(t *testing.T) {
 	// Arrange
-	root := moduleRootDir(t)
+	root := repoRoot(t)
 	runtimes := map[string]struct {
 		dir    string
 		helper string
@@ -76,7 +76,7 @@ func TestEveryRuntimeOpensItsMetricsThroughTheSharedHelpers(t *testing.T) {
 // histogram by hand could serve its buckets differently from every other.
 func TestTheDaemonBuildsEveryHistogramSeriesInOnePlace(t *testing.T) {
 	// Arrange
-	dir := filepath.Join(moduleRootDir(t), "daemon", "internal")
+	dir := filepath.Join(repoRoot(t), "daemon", "internal")
 	direct := regexp.MustCompile(`\bprometheus\.MustNewConstHistogram\(`)
 
 	// Act
@@ -114,7 +114,7 @@ func TestTheDaemonBuildsEveryHistogramSeriesInOnePlace(t *testing.T) {
 // port is lost, and a push under another job writes series no scrape writes.
 func TestTheStoreFileNamesTheStoreTheServiceRuns(t *testing.T) {
 	// Arrange
-	root := moduleRootDir(t)
+	root := repoRoot(t)
 	read := func(rel string) string {
 		raw, err := os.ReadFile(filepath.Join(root, rel))
 		if err != nil {

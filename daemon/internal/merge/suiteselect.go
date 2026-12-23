@@ -69,11 +69,6 @@ func fullRunSuites() []string {
 // scriptHarnessSuites are the suites that test the module's own bin/ scripts.
 var scriptHarnessSuites = roster.Harnesses()
 
-// moduleRoot is where the Zettel module sits in the repository. Every rule
-// is spelled relative to the repository root, because that is what a changed
-// path is.
-const moduleRoot = "modules/app/zettel/"
-
 // matchKind is how one rule matches a repository-relative path.
 type matchKind int
 
@@ -137,25 +132,34 @@ var suiteRules = []suiteRule{
 	// The runner itself and the scripts it delegates to. A change to any of them
 	// can invalidate any suite in the roster, so they take the full set rather
 	// than the harness subset their directory otherwise maps to.
-	{Kind: matchSubtree, Path: moduleRoot + "testrun/", Full: true},
-	{Kind: matchExact, Path: moduleRoot + "bin/test-all.sh", Full: true},
-	{Kind: matchExact, Path: moduleRoot + "bin/report-logging-density.sh", Full: true},
+	{Kind: matchSubtree, Path: "testrun/", Full: true},
+	{Kind: matchExact, Path: "bin/test-all.sh", Full: true},
+	{Kind: matchExact, Path: "bin/report-logging-density.sh", Full: true},
 	// The byte-compile gate and its prelude: the gate, and the harnesses.
-	{Kind: matchExact, Path: moduleRoot + "bin/byte-compile.sh", Suites: append(append([]string(nil), scriptHarnessSuites...), byteCompile, repoScans)},
-	{Kind: matchExact, Path: moduleRoot + "bin/compile-prelude.el", Suites: append(append([]string(nil), scriptHarnessSuites...), byteCompile, repoScans)},
+	{Kind: matchExact, Path: "bin/byte-compile.sh", Suites: append(append([]string(nil), scriptHarnessSuites...), byteCompile, repoScans)},
+	{Kind: matchExact, Path: "bin/compile-prelude.el", Suites: append(append([]string(nil), scriptHarnessSuites...), byteCompile, repoScans)},
 	// THE VITE SERVER EVERY VITE AND VITEST CONFIG SERVES THE MODULE THROUGH:
 	// the webapp's and the shim's suites and builds read it, and what runs them.
-	{Kind: matchExact, Path: moduleRoot + "bin/vite-server.mjs", Suites: viteServerSuites},
-	{Kind: matchExact, Path: moduleRoot + "bin/vite-server.d.mts", Suites: viteServerSuites},
+	{Kind: matchExact, Path: "bin/vite-server.mjs", Suites: viteServerSuites},
+	{Kind: matchExact, Path: "bin/vite-server.d.mts", Suites: viteServerSuites},
 	// repo-scans reads the Go sources here too.
-	{Kind: matchSubtree, Path: moduleRoot + "bin/", Suites: append(append([]string(nil), scriptHarnessSuites...), repoScans)},
+	// The commands of bin/ and their harnesses: the background harness and
+	// testrun's roster-coverage test read every test script, the worktrees
+	// library's harness greps the installer.
+	{Kind: matchExact, Path: "bin/zettel_workspace", Suites: []string{"workspace-cli-harness", shellcheck}},
+	{Kind: matchExact, Path: "bin/test-zettel_workspace.sh", Suites: []string{"workspace-cli-harness", backgroundHarness, testrunSuite, shellcheck}},
+	{Kind: matchExact, Path: "bin/zettel_workspace_open", Suites: []string{"workspace-open-cli-harness", shellcheck}},
+	{Kind: matchExact, Path: "bin/test-zettel_workspace_open.sh", Suites: []string{"workspace-open-cli-harness", backgroundHarness, testrunSuite, shellcheck}},
+	{Kind: matchExact, Path: "bin/zettel-install", Suites: []string{"install-harness", backgroundHarness, worktreesLibHarness, shellcheck}},
+	{Kind: matchExact, Path: "bin/test-zettel-install.sh", Suites: []string{"install-harness", backgroundHarness, worktreesLibHarness, testrunSuite, shellcheck}},
+	{Kind: matchSubtree, Path: "bin/", Suites: append(append([]string(nil), scriptHarnessSuites...), testrunSuite, shellcheck, repoScans)},
 
 	// The e2e harness, its own module (the world every scenario builds, and
 	// its world-free helpers): its own suite, and the cross-system suite,
 	// which imports it.
-	{Kind: matchSubtree, Path: moduleRoot + "e2e/kit/", Suites: []string{"e2e-kit", "e2e", repoScans}},
+	{Kind: matchSubtree, Path: "e2e/kit/", Suites: []string{"e2e-kit", "e2e", repoScans}},
 	// The cross-system suite lives in e2e/; e2e-kit's scans read its sources.
-	{Kind: matchSubtree, Path: moduleRoot + "e2e/", Suites: []string{"e2e-kit", "e2e", repoScans}},
+	{Kind: matchSubtree, Path: "e2e/", Suites: []string{"e2e-kit", "e2e", repoScans}},
 
 	// ONE SYSTEM, ITS OWN SUITES, PLUS THE END-TO-END SUITES THAT RUN IT.
 	// Every world of the end-to-end suite runs the store, the sidecar, the
@@ -165,53 +169,53 @@ var suiteRules = []suiteRule{
 	// THE WEBAPP'S PARSED-PROSE FIXTURE IS THE DAEMON'S ANSWER: the daemon's
 	// prose suite writes it from its inputs and fails while it is stale, and
 	// the webapp's tests draw from it.
-	{Kind: matchSubtree, Path: moduleRoot + "webapp/test/fixtures/", Suites: []string{"daemon", "webapp", "webapp-rules", "webapp-webkit", repoScans}},
+	{Kind: matchSubtree, Path: "webapp/test/fixtures/", Suites: []string{"daemon", "webapp", "webapp-rules", "webapp-webkit", repoScans}},
 	// e2e-kit reads the webapp layer's areas (its scenario matrix) and its driver's boot budget.
-	{Kind: matchSubtree, Path: moduleRoot + "webapp/", Suites: []string{"webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "e2e-kit", "e2e", repoScans}},
+	{Kind: matchSubtree, Path: "webapp/", Suites: []string{"webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "e2e-kit", "e2e", repoScans}},
 	// The whole-module scans are their own suite; nothing else reads them.
-	{Kind: matchSubtree, Path: moduleRoot + "daemon/reposcans/", Suites: []string{repoScans}},
-	{Kind: matchSubtree, Path: moduleRoot + "daemon/", Suites: []string{"daemon", "e2e-kit", "e2e", repoScans}},
+	{Kind: matchSubtree, Path: "daemon/reposcans/", Suites: []string{repoScans}},
+	{Kind: matchSubtree, Path: "daemon/", Suites: []string{"daemon", "e2e-kit", "e2e", repoScans}},
 	// The sidecar's mocked vendor IS the shim's fake mode, built from this tree,
 	// and e2e-kit's scenario matrix reads its scenarios and its AGENTS.md.
-	{Kind: matchSubtree, Path: moduleRoot + "agent-shim/claude/shim/", Suites: []string{"shim", "sidecar", "e2e-kit", "e2e", repoScans, shellcheck}},
-	{Kind: matchSubtree, Path: moduleRoot + "agent-shim/claude/shim-sidecar/", Suites: []string{"sidecar", "e2e", repoScans}},
-	{Kind: matchSubtree, Path: moduleRoot + "agent-shim/shim-store/", Suites: []string{"store", "e2e", repoScans}},
+	{Kind: matchSubtree, Path: "agent-shim/claude/shim/", Suites: []string{"shim", "sidecar", "e2e-kit", "e2e", repoScans, shellcheck}},
+	{Kind: matchSubtree, Path: "agent-shim/claude/shim-sidecar/", Suites: []string{"sidecar", "e2e", repoScans}},
+	{Kind: matchSubtree, Path: "agent-shim/shim-store/", Suites: []string{"store", "e2e", repoScans}},
 	// learn, the knowledge graph service: its own suite.
-	{Kind: matchSubtree, Path: moduleRoot + "learn/", Suites: []string{"learn", repoScans}},
+	{Kind: matchSubtree, Path: "learn/", Suites: []string{"learn", repoScans}},
 	// the test service, which runs every merge gate: its own suite.
-	{Kind: matchSubtree, Path: moduleRoot + "testservice/", Suites: []string{"testservice", repoScans}},
+	{Kind: matchSubtree, Path: "testservice/", Suites: []string{"testservice", repoScans}},
 	// The shim's integration files, and the sidecar's mocked vendor, spawn the
 	// real lock helper.
-	{Kind: matchSubtree, Path: moduleRoot + "agent-shim/shim-lock/", Suites: []string{"lock", "shim", "sidecar", "e2e", repoScans}},
+	{Kind: matchSubtree, Path: "agent-shim/shim-lock/", Suites: []string{"lock", "shim", "sidecar", "e2e", repoScans}},
 	// So do they the real vendor holder; every world's vendor is the mocked
 	// one, which is no process to hold.
-	{Kind: matchSubtree, Path: moduleRoot + "agent-shim/vendor-holder/", Suites: []string{"vendor-holder", "shim", repoScans}},
-	{Kind: matchSubtree, Path: moduleRoot + "agent-shim/sockethold/", Suites: []string{"sockethold", "e2e", repoScans}},
+	{Kind: matchSubtree, Path: "agent-shim/vendor-holder/", Suites: []string{"vendor-holder", "shim", repoScans}},
+	{Kind: matchSubtree, Path: "agent-shim/sockethold/", Suites: []string{"sockethold", "e2e", repoScans}},
 
 	// SHARED BY SEVERAL SYSTEMS: their consumers, plus the end-to-end suites.
 	// The logging module's Go half is replaced into the daemon, the store, the
 	// sidecar, the lock helper, the vendor holder, the test runner, learn and the test service; its TS half is imported by the shim and the
 	// webapp (whose build harness builds the webapp).
-	{Kind: matchSubtree, Path: moduleRoot + "agent-shim/logging/", Suites: []string{
+	{Kind: matchSubtree, Path: "agent-shim/logging/", Suites: []string{
 		"logging", "logging-density", "daemon", "store", "sidecar", "lock", "vendor-holder", "sockethold", "learn", "testservice", "shim", "webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", testrunSuite, "e2e-kit", "e2e", repoScans}},
 	// The TLDR-tree grammars: their consumer, the daemon (which parses every
 	// drawn text with tldr through cgo, internal/prose, and holds its reading
 	// to tldr's golden answers), the end-to-end suites whose real daemon serves
 	// that parse, and the scans that read the Go binding's go.mod. Each later
 	// consumer joins this list as it starts parsing with them.
-	{Kind: matchSubtree, Path: moduleRoot + "tree-sitter-tldr/", Suites: []string{"tree-sitter-tldr", "daemon", "e2e-kit", "e2e", repoScans, shellcheck}},
+	{Kind: matchSubtree, Path: "tree-sitter-tldr/", Suites: []string{"tree-sitter-tldr", "daemon", "e2e-kit", "e2e", repoScans, shellcheck}},
 
 	// The wire contract every producer and consumer is generated from, and the
 	// Go helpers beside it: every system and suite reads it, so every suite
 	// runs.
-	{Kind: matchSubtree, Path: moduleRoot + "proto/", Full: true},
+	{Kind: matchSubtree, Path: "proto/", Full: true},
 
 	// THE BRIEFS ARE THE DAEMON'S INPUT, not prose: the daemon composes every
 	// merge and repair prompt from prompts/, its suite pins each brief's
 	// placeholders (internal/prompts), and its integration harness copies them
 	// into every test daemon. A broken placeholder would land untested and then
 	// fail every merge's brief, so prompts/ selects the daemon suite.
-	{Kind: matchSubtree, Path: moduleRoot + "prompts/", Suites: []string{"daemon", "e2e"}},
+	{Kind: matchSubtree, Path: "prompts/", Suites: []string{"daemon", "e2e"}},
 
 	// DOCUMENTATION SELECTS NOTHING. The module's docs/, plans/ and org/
 	// (the todo table of noticed deficiencies) hold prose, and so does every Markdown file at
@@ -219,22 +223,22 @@ var suiteRules = []suiteRule{
 	// own suite reads back (test/metaprompt.test.ts). Markdown deeper in the
 	// tree belongs to its system's region above: a suite may read it (the
 	// shim's AGENTS.md, a testdata MANIFEST.md, a skill's SKILL.md).
-	{Kind: matchSubtree, Path: moduleRoot + "docs/", Suites: []string{}},
-	{Kind: matchSubtree, Path: moduleRoot + "plans/", Suites: []string{}},
-	{Kind: matchSubtree, Path: moduleRoot + "org/", Suites: []string{}},
+	{Kind: matchSubtree, Path: "docs/", Suites: []string{}},
+	{Kind: matchSubtree, Path: "plans/", Suites: []string{}},
+	{Kind: matchSubtree, Path: "org/", Suites: []string{}},
 	// Every metaprompt the shim composes a session's metaprompt from, which its suite,
 	// the sidecar's and the e2e suites read back.
-	{Kind: matchDirFile, Path: moduleRoot, Prefix: "metaprompt", Suffix: ".md", Suites: []string{"shim", "sidecar", "e2e"}},
-	{Kind: matchDirFile, Path: moduleRoot, Suffix: ".md", Suites: []string{}},
+	{Kind: matchDirFile, Path: "", Prefix: "metaprompt", Suffix: ".md", Suites: []string{"shim", "sidecar", "e2e"}},
+	{Kind: matchDirFile, Path: "", Suffix: ".md", Suites: []string{}},
 
 	// The module's elisp: every source and suite lives in lisp/, while the three
 	// files Doom's module loader resolves by exact path (config.el, packages.el,
 	// doctor.el) stay directly at the module root. `ert` carries Emacs's unit
 	// and integration tests both.
-	{Kind: matchDirFile, Path: moduleRoot, Suffix: ".el", Suites: []string{"ert", "ert-rules"}},
+	{Kind: matchDirFile, Path: "", Suffix: ".el", Suites: []string{"ert", "ert-rules"}},
 	// The repo scans read the wire decoders against the schema
 	// (reposcans/wire_decoders_test.go).
-	{Kind: matchSubtree, Path: moduleRoot + "lisp/", Suites: []string{"ert", "ert-rules", byteCompile, repoScans}},
+	{Kind: matchSubtree, Path: "lisp/", Suites: []string{"ert", "ert-rules", byteCompile, repoScans}},
 
 	// OUTSIDE THE MODULE, the paths a roster harness reads select exactly the
 	// suites that read them (roster.Suites spells them with a leading "/").
@@ -257,18 +261,13 @@ var suiteRules = []suiteRule{
 	// roster-coverage test walks .claude for test scripts.
 	{Kind: matchExact, Path: ".claude/safe-test-run.sh", Suites: []string{"safe-test-run-harness", backgroundHarness, worktreesLibHarness, shellcheck}},
 	{Kind: matchExact, Path: ".claude/test-safe-test-run.sh", Suites: []string{"safe-test-run-harness", backgroundHarness, worktreesLibHarness, testrunSuite, shellcheck}},
-	{Kind: matchExact, Path: ".claude/install.sh", Suites: []string{"install-harness", backgroundHarness, worktreesLibHarness, shellcheck}},
-	{Kind: matchExact, Path: ".claude/test-install.sh", Suites: []string{"install-harness", backgroundHarness, worktreesLibHarness, testrunSuite, shellcheck}},
 	{Kind: matchDirFile, Path: ".claude/", Suffix: ".sh", Suites: []string{backgroundHarness, worktreesLibHarness, testrunSuite, shellcheck}},
 	{Kind: matchSubtreeFile, Path: ".claude/", Suffix: ".sh", Suites: []string{worktreesLibHarness, testrunSuite, shellcheck}},
-	// The repository's bin/: the two workspace commands each have their
-	// harness; the background harness and testrun's roster-coverage test read
-	// its test scripts.
-	{Kind: matchExact, Path: "bin/zettel_workspace", Suites: []string{"workspace-cli-harness", shellcheck}},
-	{Kind: matchExact, Path: "bin/test-zettel_workspace.sh", Suites: []string{"workspace-cli-harness", backgroundHarness, testrunSuite, shellcheck}},
-	{Kind: matchExact, Path: "bin/zettel_workspace_open", Suites: []string{"workspace-open-cli-harness", shellcheck}},
-	{Kind: matchExact, Path: "bin/test-zettel_workspace_open.sh", Suites: []string{"workspace-open-cli-harness", backgroundHarness, testrunSuite, shellcheck}},
-	{Kind: matchSubtree, Path: "bin/", Suites: []string{backgroundHarness, testrunSuite, shellcheck}},
+	// What is left of .claude is prose and Claude Code's settings, and these
+	// root files are read by no suite.
+	{Kind: matchSubtree, Path: ".claude/", Suites: []string{}},
+	{Kind: matchExact, Path: "LICENSE", Suites: []string{}},
+	{Kind: matchExact, Path: ".gitattributes", Suites: []string{}},
 }
 
 // maxReasonPaths bounds how many touched paths the recorded reason names before
@@ -338,12 +337,8 @@ func SelectSuites(paths []string) SuiteSelection {
 	for _, path := range paths {
 		rule, ok := ruleFor(path)
 		if !ok {
-			// OUTSIDE THE MODULE, AN UNMAPPED PATH IS THE OWNER'S OWN
-			// CONFIGURATION, which no suite exercises: it selects nothing.
-			// Inside the module, unknown beats wrong.
-			if strings.HasPrefix(path, moduleRoot) {
-				unmapped = append(unmapped, path)
-			}
+			// Unknown beats wrong.
+			unmapped = append(unmapped, path)
 			continue
 		}
 		if rule.Full {

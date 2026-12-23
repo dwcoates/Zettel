@@ -157,7 +157,7 @@ fi
 if [ "$KEEP_DOWN" -eq 0 ]; then
     for label in "$STORE_LABEL" "$SIDECAR_LABEL"; do
         definition="$(service_definition_path "$label")"
-        [ -f "$definition" ] || die "$definition is missing; this reset stops the services and needs their definitions to bring them back. Nothing was stopped and nothing was removed. Re-run .claude/install.sh to reinstall them."
+        [ -f "$definition" ] || die "$definition is missing; this reset stops the services and needs their definitions to bring them back. Nothing was stopped and nothing was removed. Re-run bin/zettel-install to reinstall them."
     done
 fi
 

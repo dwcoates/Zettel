@@ -87,7 +87,7 @@ func TestResultLineReadsOutcomeNameAndSeconds(t *testing.T) {
 // test-func check would drift from these.
 func TestNoOtherFileReimplementsTheseConventions(t *testing.T) {
 	// Arrange
-	module := filepath.Join(testdir.ModuleRoot(t), "testrun")
+	module := filepath.Join(testdir.RepoRoot(t), "testrun")
 	shapes := map[string]*regexp.Regexp{
 		"a -v result-line regexp":      regexp.MustCompile("--- \\(PASS\\|FAIL"),
 		"a -test.run alternation":      regexp.MustCompile(`"\^\(" \+ strings\.Join`),

@@ -280,7 +280,7 @@ func TestALeadsFailingGateRecordsItsCasesForTheLeadsReruns(t *testing.T) {
 
 	// Assert
 	got := h.db.testCases["ws-fixer"]
-	if len(got) != 1 || testcases.Key(got[0]) != testcases.Key(testcases.GoPackage(moduleRoot+"daemon/internal/merge", []string{"TestA"})) {
+	if len(got) != 1 || testcases.Key(got[0]) != testcases.Key(testcases.GoPackage("daemon/internal/merge", []string{"TestA"})) {
 		t.Fatalf("recorded %v for the lead, want its gate's failing TestA", got)
 	}
 }

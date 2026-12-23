@@ -102,7 +102,7 @@ func (o *orchestrator) runHandoverCheck(ctx context.Context, dir, tip, path, wor
 	}
 	defer func() { err = errors.Join(err, out.Close()) }()
 	return o.deps.HandoverCheck(ctx, handovercheck.Request{
-		Repo: dir, Module: strings.TrimSuffix(moduleRoot, "/"), Tip: tip, WorkDir: work, Log: out,
+		Repo: dir, Tip: tip, WorkDir: work, Log: out,
 	})
 }
 

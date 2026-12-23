@@ -79,7 +79,7 @@ func oldNameSites(root string) ([]string, error) {
 // back by merging.
 func TestNothingSpellsTheOldProductName(t *testing.T) {
 	// Arrange.
-	root := moduleRootDir(t)
+	root := repoRoot(t)
 
 	// Act.
 	sites, err := oldNameSites(root)

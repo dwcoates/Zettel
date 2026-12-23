@@ -6,12 +6,12 @@ user guide"). Controls that predate this guide are not all listed yet.
 
 ## Setup
 
-Run `bash .claude/install.sh` from this repository, or ask an agent to run
+Run `bash bin/zettel-install` from this repository, or ask an agent to run
 `/zettel-install`. It installs everything Zettel needs that is missing:
 Emacs with xwidgets and a Doom Emacs of Zettel's own (next section), the Go and Node toolchains, Zettel (the launcher: the app that posts
 Zettel's desktop notifications, installed in `~/Applications`; opening it opens Emacs, and Emacs's startup brings up the backend),
 `hunspell` and the input window's spelling dictionary, the Claude Code skills, the `zettel` command on your `PATH`, the git hook, and the store, sidecar and metrics-store (VictoriaMetrics) services. It then
-lists what only you can provide. `bash .claude/install.sh check` reports the
+lists what only you can provide. `bash bin/zettel-install check` reports the
 same thing without changing anything, and `zettel-doom doctor` reports it too.
 
 Zettel names no person and holds no person's values as defaults. The
@@ -835,7 +835,7 @@ The input window underlines misspelled words as you type.
 - Setting `zettel-workspace-input-spellcheck` to `nil` turns spellchecking off for input windows opened after the change.
 - If `hunspell` or the dictionary is missing, the input window is not spellchecked.
   - The Zettel log names what is missing, once.
-  - `bash .claude/install.sh` installs both.
+  - `bash bin/zettel-install` installs both.
 
 ## Completing workspace names in the input window
 
