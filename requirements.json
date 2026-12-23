@@ -70,7 +70,7 @@
     {
       "id": "emacs",
       "kind": "emacs",
-      "why": "Zettel is a Doom Emacs module, and its panel is an xwidget-webkit webview; it runs on zettel-emacs, Emacs 30.2 with the patches its webviews need: on macOS each web view's own mouse cursor and the keyboard handed back to Emacs when its window is left or a web view leaves its window, and every web view inspectable in Safari's Web Inspector, and the primitives that give every workspace page a web view and web content process of its own (a page view attached hidden to its window so WebKit keeps it live, a page's script messages delivered as xwidget events, and each view's process id; the feature `xwidget-zettel-pages`), a killed xwidget never drawn, so a display spec naming one cannot crash redisplay, and on Linux the WebKitGTK and tree-sitter of current distributions, a web view's first page load kept, and GTK's own GLX errors left to GTK, backported from Emacs 31.1 where upstream has them (4e855f90, d587ce8c, 6df1d33b)",
+      "why": "Zettel's frontend is Emacs, and its panel is an xwidget-webkit webview; it runs on zettel-emacs, Emacs 30.2 with the patches its webviews need: on macOS each web view's own mouse cursor and the keyboard handed back to Emacs when its window is left or a web view leaves its window, and every web view inspectable in Safari's Web Inspector, and the primitives that give every workspace page a web view and web content process of its own (a page view attached hidden to its window so WebKit keeps it live, a page's script messages delivered as xwidget events, and each view's process id; the feature `xwidget-zettel-pages`), a killed xwidget never drawn, so a display spec naming one cannot crash redisplay, and on Linux the WebKitGTK and tree-sitter of current distributions, a web view's first page load kept, and GTK's own GLX errors left to GTK, backported from Emacs 31.1 where upstream has them (4e855f90, d587ce8c, 6df1d33b)",
       "profile": "run",
       "platforms": [
         "darwin",
@@ -305,17 +305,25 @@
       }
     },
     {
-      "id": "doom",
-      "kind": "doom",
-      "why": "Zettel runs as a module of this Doom Emacs, which is its own: installed in its home, configured by the module's doom directory, sharing nothing with a Doom of yours",
+      "id": "emacs-packages",
+      "kind": "emacs_packages",
+      "why": "Zettel Emacs runs on these packages, each at a pinned commit and in Zettel's own home, sharing nothing with another Emacs of yours",
       "profile": "run",
       "platforms": [
         "darwin",
         "linux"
       ],
-      "repo": "https://github.com/doomemacs/doomemacs",
-      "revision": "4f4911fed96739aebbb6d1dbadf0cadbd418fb9a",
-      "config": "doom"
+      "manifest": "emacs/packages.json"
+    },
+    {
+      "id": "shell-environment",
+      "kind": "env_file",
+      "why": "Emacs and the daemon run with what your shell profile sets, which macOS gives no app it opens",
+      "profile": "run",
+      "platforms": [
+        "darwin",
+        "linux"
+      ]
     },
     {
       "id": "curl",
@@ -695,7 +703,7 @@
     {
       "id": "zettel-emacs-on-path",
       "kind": "command_link",
-      "why": "starts Zettel's Emacs on Zettel's own Doom from a shell, and is how Linux starts it",
+      "why": "starts Zettel Emacs from a shell, and is how Linux starts it",
       "profile": "run",
       "name": "zettel-emacs",
       "source": {
@@ -703,13 +711,13 @@
       }
     },
     {
-      "id": "zettel-doom-on-path",
+      "id": "zettel-emacs-refresh-on-path",
       "kind": "command_link",
-      "why": "runs a command of Zettel's own Doom: env after a change to your shell profile, sync after one to your packages",
+      "why": "gives Zettel Emacs a change to your shell profile or to the packages you added",
       "profile": "run",
-      "name": "zettel-doom",
+      "name": "zettel-emacs-refresh",
       "source": {
-        "repo": "bin/zettel-doom"
+        "repo": "bin/zettel-emacs-refresh"
       }
     },
     {
