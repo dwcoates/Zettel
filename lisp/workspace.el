@@ -728,10 +728,10 @@ and session with no hash entry to reach them by, so the caller's bug must
 surface rather than be absorbed.
 
 The ONLY sanctioned caller is the roster's purge of a tombstone whose
-name the daemon now gives another workspace
-\(`zettel-workspace-roster--purge-foreign-tombstone'): the daemon frees a name
-once its workspace is purged, so the identity it held there is
-one nothing can revive."
+name the daemon now gives another workspace, or a workspace whose live tab
+stands under another name (`zettel-workspace-roster--purge-stale-tombstone'):
+the daemon frees a name once its workspace is purged, and a live tab holds
+its workspace's identity itself, so nothing can revive the tombstone."
   (unless (zettel-workspace--ws-known-p ws)
     (zettel-workspace--log ws "ws-forget: REJECT ws={ws} reason=unregistered" :ws (prin1-to-string ws))
     (error "zettel: ws-forget: workspace %S is not registered" ws))
