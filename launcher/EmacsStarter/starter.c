@@ -1,10 +1,10 @@
 // starter.c: the executable "Zettel Emacs.app" opens with.
 //
-// macOS opens an app with no arguments, and Emacs takes the Doom to run only as
-// one (--init-directory), so an Emacs opened from the Dock ran whatever stands
+// macOS opens an app with no arguments, and Emacs takes its init directory only
+// as one (--init-directory), so an Emacs opened from the Dock ran whatever stands
 // in ~/.config/emacs. This program is the bundle's CFBundleExecutable instead:
 // it hands over to bin/zettel-emacs of the checkout Zettel was installed from,
-// which starts the bundle's own Emacs with Zettel's Doom. It replaces itself at
+// which starts the bundle's own Emacs on Zettel's init directory. It replaces itself at
 // each step (execv), so the process macOS opened is the Emacs it shows.
 //
 // Contents/Resources/zettel-home, which the installer writes, names the home

@@ -2,13 +2,14 @@
 // file the user's shell environment is kept in.
 //
 // A SETTING SET AFTER THE DAEMON STARTED MUST REACH ITS SUCCESSOR. Emacs
-// starts the first daemon with its own environment, which Doom loads from the
-// env file `doom env` writes (`doom-env-file`), and every later daemon a
+// starts the first daemon with its own environment, which comes from the env
+// file `zettel-emacs-refresh` writes (`doom env`, in a Doom Emacs of the
+// user's own), and every later daemon a
 // rollout spawns used to copy its predecessor's environment whole. So a
 // setting added to the shell profile after Emacs started (the persistent-wifi
 // hotspot, 2026-11-12) never reached any daemon until a bounce. Now every
 // successor takes each per-user setting fresh from the env file Emacs named
-// (EnvFile), so `doom env` then a deploy delivers it.
+// (EnvFile), so writing that file again and then a deploy delivers it.
 //
 // THE SETTINGS ARE THE ONES THE INSTALLER DECLARES: every requirement of kind
 // `env` in Zettel's requirements.json (SettingNames), the one place the
@@ -25,8 +26,7 @@ import (
 	"zettel/daemon/internal/reqmanifest"
 )
 
-// EnvFile names the env file Emacs states on the daemon's spawn: Doom's
-// `doom-env-file`. Unset, the daemon was not started by Emacs (a test, the
+// EnvFile names the env file Emacs states on the daemon's spawn. Unset, the daemon was not started by Emacs (a test, the
 // sandbox) and its successors inherit its environment unchanged.
 const EnvFile = "ZETTEL_USER_ENV_FILE"
 
@@ -60,7 +60,7 @@ func SettingNames(path string) ([]string, error) {
 	return names, nil
 }
 
-// ParseEnvFile reads a Doom env file: comment lines (`;;`) and one
+// ParseEnvFile reads an env file as Doom writes it, and Zettel after it: comment lines (`;;`) and one
 // parenthesized list of double-quoted NAME=VALUE strings, `\"` and `\\`
 // escaped. A later entry of one name wins, as Doom's own loader lets it.
 //
@@ -108,7 +108,7 @@ func ParseEnvFile(data []byte) (map[string]string, error) {
 
 // listStart answers the index of the env file's list's `(`: past every
 // comment (`;` to the end of its line) and the whitespace between them.
-// Anything else before the list is not a Doom env file.
+// Anything else before the list is not an env file.
 func listStart(text string) (int, error) {
 	for i := 0; i < len(text); i++ {
 		switch c := text[i]; {

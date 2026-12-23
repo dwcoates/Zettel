@@ -5,8 +5,8 @@
 // THE CONFIGURED APP IS THE ONE EMACS THAT COUNTS where the platform names
 // one (macOS's install.source.darwin.app), as the installer's own check
 // says (bin/requirements.sh check_emacs). The daemon's PATH is Emacs's,
-// which Doom loaded from the env file `doom env` wrote, so it names the
-// Emacs app's directory as it stood when that file was written: renaming
+// loaded from the env file `zettel-emacs-refresh` wrote (`doom env`, in a Doom
+// Emacs), so it names the Emacs app's directory as it stood then: renaming
 // the app (2026-12-19, /Applications/Emacs.app became
 // /Applications/Zettel Emacs.app) left every merge gate's ERT suite failing
 // on `execvp() of 'emacs'` until a daemon started from a refreshed file.
