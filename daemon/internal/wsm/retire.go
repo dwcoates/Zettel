@@ -25,11 +25,13 @@ import (
 // intent or unfinished work; each answers ErrRepositoryInUse, naming what was
 // found, and writes nothing.
 func (s *store) RetireRepository(ctx context.Context, id RepoID) (RetireReport, error) {
-	return s.deleteRepository(ctx, "daemon.wsm.retire_repository", id, append([]inUseCheck{
-		{"open workspaces", `SELECT count(*) FROM workspaces WHERE repo_id = ? AND closed = 0 AND leads NOT IN ('repository', 'subsection', 'one_shots', 'merge_queue')`, false},
-		{"undelivered held prompts", `SELECT count(*) FROM held_prompts JOIN workspaces ON workspaces.id = held_prompts.workspace_id
+	return s.deleteRepository(ctx, "daemon.wsm.retire_repository", id, []inUseCheck{
+		{"open workspaces", `SELECT count(*), min(id) FROM workspaces WHERE repo_id = ? AND closed = 0 AND leads NOT IN ('repository', 'subsection', 'one_shots', 'merge_queue')`, false},
+		{"undelivered held prompts", `SELECT count(*), min(workspaces.id) FROM held_prompts JOIN workspaces ON workspaces.id = held_prompts.workspace_id
 		   WHERE workspaces.repo_id = ? AND held_prompts.tombstone_kind IS NULL`, false},
-	}, mergeWorkChecks...))
+		{"leases", leasesUnder, false},
+		queueEntriesCheck,
+	})
 }
 
 // ForgetRepository deletes a repository's record and every workspace record
@@ -38,30 +40,39 @@ func (s *store) RetireRepository(ctx context.Context, id RepoID) (RetireReport, 
 // its workspaces may be open and may hold undelivered prompts, because
 // forgetting the repository is the user discarding them.
 //
-// IT STILL REFUSES MERGE WORK (ErrRepositoryInUse): a lease or a merge-queue
-// entry is a merge some driver is running or will run against these rows,
-// and deleting them under it would leave that driver stepping a workspace
-// that is gone. The caller evicts the merge first.
+// IT STILL REFUSES MERGE WORK (ErrRepositoryInUse): a merge's lease or a
+// merge-queue entry is a merge some driver is running or will run against
+// these rows, and deleting them under it would leave that driver stepping a
+// workspace that is gone. The caller evicts the merge first.
+//
+// ANY OTHER HOLDER'S LEASE GOES WITH ITS WORKSPACE, as in a workspace's own
+// forget: a park, a relaunch or a drain holds the workspace for a session the
+// forget has stood down. Counted as a merge, an idle park under way refused the forget with a
+// merge nobody had asked for (2026-12-23).
 func (s *store) ForgetRepository(ctx context.Context, id RepoID) (RetireReport, error) {
-	return s.deleteRepository(ctx, "daemon.wsm.forget_repository", id, mergeWorkChecks)
+	return s.deleteRepository(ctx, "daemon.wsm.forget_repository", id, []inUseCheck{
+		{"merge leases", leasesUnder + fmt.Sprintf(` AND leases.holder = %d`, int(HolderMerge)), false},
+		queueEntriesCheck,
+	})
 }
 
 // inUseCheck is one refusal of a repository deletion: QUERY counts the rows
-// that keep the repository, asked with the repository's id, and its dir as
-// well when withDir is set.
+// that keep the repository and names the workspace of one of them (NULL when
+// it counts none). It is asked with the repository's id, and its dir as well
+// when withDir is set.
 type inUseCheck struct {
 	what    string
 	query   string
 	withDir bool
 }
 
-// mergeWorkChecks are the refusals both deletions share: a merge running
-// (a lease) or waiting (a queue entry) against the repository.
-var mergeWorkChecks = []inUseCheck{
-	{"leases", `SELECT count(*) FROM leases JOIN workspaces ON workspaces.id = leases.workspace_id WHERE workspaces.repo_id = ?`, false},
-	{"merge-queue entries", `SELECT count(*) FROM merge_queue WHERE workspace_id IN (SELECT id FROM workspaces WHERE repo_id = ?)
-	   OR repo_key = ?`, true},
-}
+// leasesUnder counts the leases of a repository's workspaces.
+const leasesUnder = `SELECT count(*), min(workspaces.id) FROM leases JOIN workspaces ON workspaces.id = leases.workspace_id WHERE workspaces.repo_id = ?`
+
+// queueEntriesCheck refuses both deletions while a merge waits against the
+// repository.
+var queueEntriesCheck = inUseCheck{"merge-queue entries", `SELECT count(*), min(workspace_id) FROM merge_queue WHERE workspace_id IN (SELECT id FROM workspaces WHERE repo_id = ?)
+	   OR repo_key = ?`, true}
 
 // deleteRepository is the ONE body of both repository deletions: it refuses
 // with ErrRepositoryInUse on the first of CHECKS that counts a row, writing
@@ -87,11 +98,12 @@ func (s *store) deleteRepository(ctx context.Context, op string, id RepoID, chec
 				args = append(args, repoDir)
 			}
 			var n int
-			if err := tx.QueryRowContext(ctx, check.query, args...).Scan(&n); err != nil {
+			var held sql.NullString
+			if err := tx.QueryRowContext(ctx, check.query, args...).Scan(&n, &held); err != nil {
 				return err
 			}
 			if n > 0 {
-				return fmt.Errorf("wsm: repository %s has %d %s: %w", id, n, check.what, ErrRepositoryInUse)
+				return &RepositoryInUseError{Repo: id, What: check.what, Count: n, Workspace: WorkspaceID(held.String)}
 			}
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT id FROM workspaces WHERE repo_id = ? ORDER BY id`, id)

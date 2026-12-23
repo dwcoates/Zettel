@@ -291,9 +291,10 @@ type DB interface {
 	// ForgetRepository deletes a repository's record together with every
 	// workspace registered under it, in one transaction, open ones and their
 	// held prompts included: the user asked for the repository to be
-	// forgotten. It refuses with ErrRepositoryInUse while a merge is running
-	// (a lease) or waiting (a merge-queue entry) against it; an unknown
-	// repository is ErrNotFound.
+	// forgotten. It refuses with a RepositoryInUseError naming the
+	// merge's workspace while a merge is running (a merge's lease) or waiting
+	// (a merge-queue entry) against it; any other holder's lease goes with its
+	// workspace. An unknown repository is ErrNotFound.
 	ForgetRepository(ctx context.Context, id RepoID) (RetireReport, error)
 
 	// PutCreationJob records a workspace's merge geometry, configured actions

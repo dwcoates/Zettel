@@ -346,15 +346,18 @@ func TestForgetRepositoryNamesThePendingMergesWorkspace(t *testing.T) {
 func TestForgetRepositoryAnswersAMergeTheDeletionRefusedAsMergePending(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	repo, _ := forgettableRepository(t, f, "repo-a", "", 0)
+	repo, workspaces := forgettableRepository(t, f, "repo-a", "", 0)
 	pointGitAt(f, repo.Dir)
-	f.db.forgetRepositoryErr = fmt.Errorf("wsm: repository repo-a has 1 merge-queue entries: %w", wsm.ErrRepositoryInUse)
+	f.db.forgetRepositoryErr = &wsm.RepositoryInUseError{Repo: repo.ID, What: "merge-queue entries", Count: 1, Workspace: workspaces[0].ID}
 
 	// Act
 	_, err := f.verbs.ForgetRepository(context.Background(), repo.Dir)
 
 	// Assert
-	asRefusal(t, err, ArmMergePending)
+	refusal := asRefusal(t, err, ArmMergePending)
+	if refusal.Fields["workspace"] == nil || refusal.Fields["merge_state"] != "queued" {
+		t.Fatalf("refusal fields = %+v, want the merging workspace and its state", refusal.Fields)
+	}
 }
 
 func TestForgetRepositoryFailuresKeepTheRepositoryAndSaySo(t *testing.T) {
@@ -362,6 +365,8 @@ func TestForgetRepositoryFailuresKeepTheRepositoryAndSaySo(t *testing.T) {
 		name    string
 		arrange func(f *fixture, ws wsm.Workspace)
 		message string
+		// cause is the failure the answer wraps; nil is errFake.
+		cause error
 	}{
 		{name: "the registered repositories cannot be read", message: "could not read the registered repositories; nothing was forgotten", arrange: func(f *fixture, _ wsm.Workspace) {
 			f.db.listRepositoriesErr = errFake
@@ -379,6 +384,9 @@ func TestForgetRepositoryFailuresKeepTheRepositoryAndSaySo(t *testing.T) {
 			f.fleet.live[ws.ID] = true
 			f.fleet.stopErr = errFake
 		}},
+		{name: "the merging workspace cannot be read", message: "could not read the workspace whose merge kept the repository; it is still registered", cause: wsm.ErrNotFound, arrange: func(f *fixture, _ wsm.Workspace) {
+			f.db.forgetRepositoryErr = &wsm.RepositoryInUseError{What: "merge-queue entries", Count: 1, Workspace: "absent"}
+		}},
 		{name: "the registry deletion fails", message: "could not delete the repository's records; it is still registered", arrange: func(f *fixture, _ wsm.Workspace) {
 			f.db.forgetRepositoryErr = errFake
 		}},
@@ -390,12 +398,16 @@ func TestForgetRepositoryFailuresKeepTheRepositoryAndSaySo(t *testing.T) {
 			repo, workspaces := forgettableRepository(t, f, "repo-a", "", 0)
 			pointGitAt(f, repo.Dir)
 			tt.arrange(f, workspaces[0])
+			cause := tt.cause
+			if cause == nil {
+				cause = errFake
+			}
 
 			// Act
 			_, err := f.verbs.ForgetRepository(context.Background(), repo.Dir)
 
 			// Assert
-			if !errors.Is(err, errFake) {
+			if !errors.Is(err, cause) {
 				t.Fatalf("ForgetRepository = %v, want the failure wrapped", err)
 			}
 			if _, refused := AsRefusal(err); refused {

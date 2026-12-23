@@ -200,11 +200,20 @@ func (v *verbs) forgetRepository(ctx context.Context, log dlog.Logger, repositor
 		"workspaces": len(workspaces),
 	})
 	report, err := v.deps.DB.ForgetRepository(ctx, repository.ID)
-	if errors.Is(err, wsm.ErrRepositoryInUse) {
+	var inUse *wsm.RepositoryInUseError
+	if errors.As(err, &inUse) {
 		// A merge queued after the judgment, which the deletion's own
 		// transaction refused: nothing was deleted.
-		return ForgottenRepository{}, refuse(log, rpcForgetRepository, ArmMergePending,
-			fmt.Sprintf("a merge reached the queue of %q while it was being forgotten: %v", repository.Dir, err), false)
+		merging, readErr := v.deps.DB.Workspace(ctx, inUse.Workspace)
+		if readErr != nil {
+			log.Error(opForgetRepository, "could not read the workspace whose merge kept the repository; it is still registered", dlog.Context{
+				"workspace": string(inUse.Workspace), "kept_by": err.Error(), "cause": readErr.Error(),
+			})
+			return ForgottenRepository{}, fmt.Errorf("forget repository %q: read the merging workspace %q: %w", repository.Dir, inUse.Workspace, readErr)
+		}
+		return ForgottenRepository{}, refuseWith(log, rpcForgetRepository, ArmMergePending,
+			fmt.Sprintf("a merge of workspace %q reached the queue of %q while it was being forgotten: %v", merging.Name, repository.Dir, err), false,
+			map[string]any{"workspace": merging.Ref(), "merge_state": "queued"})
 	}
 	if err != nil {
 		log.Error(opForgetRepository, "could not delete the repository's records; it is still registered", dlog.Context{"cause": err.Error()})
